@@ -190,7 +190,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
           onRetry={() => void referencia.refetch()}
         />
       ) : !data ? null : data.sin_calculo ? (
-        <PanelEmpty size="sm" title="Sin puntos que simular" hint={MOTIVOS_SIN_CALCULO[data.sin_calculo]} />
+        <PanelEmpty size="linea" title="Sin puntos que simular" hint={MOTIVOS_SIN_CALCULO[data.sin_calculo]} />
       ) : (
         <>
           <div className="text-tf-meta text-muted-foreground flex flex-wrap items-center gap-1.5">
@@ -370,7 +370,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                     className={cn(propio.isPlaceholderData && "opacity-50")}
                   >
                     <PanelEmpty
-                      size="sm"
+                      size="linea"
                       title="Sin puntos que simular"
                       hint={MOTIVOS_SIN_CALCULO[propio.data.sin_calculo]}
                     />

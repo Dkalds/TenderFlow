@@ -50,7 +50,7 @@ export const PLURAL_TIPO: Record<string, string> = {
 /**
  * A dónde lleva cada resultado.
  *
- * - Expediente: su ficha en Detalle.
+ * - Expediente: su ficha en Detalle (la paleta la abre en el panel, `abrirFicha`).
  * - Empresa: el dossier del competidor, por su id del maestro.
  * - Órgano: el ranking de órganos con el filtro sembrado. Hasta que exista el
  *   maestro de órganos (C1.2) el id es el nombre normalizado, no una entidad

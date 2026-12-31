@@ -51,6 +51,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/filters", () => ({
   useFilters: () => ({ ...estado.filtros, ...setters }),
   useFilterParams: () => estado.params,
+  useWithFilters: () => (path: string) => path,
 }));
 vi.mock("@/lib/scope-history", () => ({ useScopeHistory: () => ({ ...estado.historial, undo, redo }) }));
 vi.mock("@/lib/ui-store", () => ({
@@ -284,6 +285,21 @@ describe("ScopeBar — pantallas de subconjunto", () => {
     expect(setters.resetFilters).not.toHaveBeenCalled();
   });
 
+  // En Geografía el mapa resalta la comunidad que se pulsa: «no aplica» lo desmentía.
+  it.each([
+    [{ ccaa: "Galicia" }, "La comunidad se resalta aquí, no recorta", "Quitarlo"],
+    [
+      { ccaa: "Galicia", importe_min: "100000" },
+      "La comunidad se resalta aquí, no recorta · 1 filtro activo no aplica en esta pantalla",
+      "Quitarlos",
+    ],
+    [{ importe_min: "100000" }, "1 filtro activo no aplica en esta pantalla", "Quitarlo"],
+  ])("en Mercado › Geografía, con %j dice «%s»", (params, texto, quitar) => {
+    montar({ vista: "geografia", params });
+    expect(screen.getByText(texto)).toBeInTheDocument();
+    expect(boton(quitar)).toBeInTheDocument();
+  });
+
   it("se calla cuando todo lo activo cae dentro del subconjunto", () => {
     montar({ ruta: "/radar", params: { tecnologia: "SAP" }, filtros: { tecnologias: ["SAP"] } });
     expect(screen.queryByText(/no aplica[n]? en esta pantalla/)).not.toBeInTheDocument();
@@ -364,6 +380,17 @@ describe.each(["/mercado", "/mi-perfil"])("ScopeBar — con y sin ámbito (%s)",
   });
 });
 
+it("Buscar, Exportar y la campana van fuera de la caja que se desplaza", () => {
+  // Al final de esa caja, con la ficha anclada la campana quedaba fuera de la vista.
+  const { container } = montar();
+  const caja = container.querySelector<HTMLElement>('[data-slot="ambito-desplazable"]')!;
+  expect(caja).toContainElement(boton("+ Añadir"));
+  for (const util of [boton("Buscar"), boton("Exportar ámbito"), screen.getByTestId("campana")]) {
+    expect(container.querySelector("header")).toContainElement(util);
+    expect(caja).not.toContainElement(util);
+  }
+});
+
 it("la campana se monta una sola vez al pasar entre pantallas con y sin ámbito", () => {
   // Remontarla perdería el menú abierto y repetiría la consulta.
   const { rerender } = montar();
@@ -426,6 +453,27 @@ describe("ScopeBar — editor del ámbito", () => {
     expect(opcion).toHaveAttribute("aria-selected", marcada);
     fireEvent.click(opcion);
     expect(setters.setCcaas).toHaveBeenCalledWith(resultado);
+  });
+
+  it("donde solo se acota por una parte, dice por qué no y dónde se puede", async () => {
+    montar({ ruta: "/radar" });
+    fireEvent.click(boton("+ Añadir"));
+    expect(await screen.findByText(/no se acota por/)).toHaveTextContent(
+      "Esta pantalla no se acota por búsqueda, periodo, comunidad, estado o importe.",
+    );
+    expect(screen.getByRole("link", { name: "ve a Licitaciones" })).toHaveAttribute("href", "/detalle");
+  });
+
+  it("donde se aplica el ámbito entero no dice nada, aunque falten los filtros propios del listado", async () => {
+    const { editor } = await abrirEditor();
+    expect(editor.queryByText(/no se acota por/)).not.toBeInTheDocument();
+  });
+
+  it("al cambiar de pantalla el editor se cierra: la barra no se desmonta", async () => {
+    const { rerender } = await abrirEditor();
+    ver({ ruta: "/detalle" });
+    rerender(<ScopeBar />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("sin filtros activos no ofrece limpiar el ámbito", async () => {

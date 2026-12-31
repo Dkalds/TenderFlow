@@ -3,11 +3,14 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { EnlaceIr, Panel, PanelError, PanelLoading, panelDePestana } from "@/components/console/panel";
 import { ScrollEdgeDelProveedor, ScrollEdgeProvider, ScrollEdgeSentinel } from "@/components/layout/scroll-edge";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { useActiveOrganizationId, useOrganizationMembers } from "@/hooks/use-organization";
-import { usePursuit } from "@/hooks/use-pursuits";
+import { esTerminal, usePursuit } from "@/hooks/use-pursuits";
+import { useTituloPestana } from "@/hooks/use-titulo-pestana";
+import { separarFormula } from "@/lib/formula-titulo";
 import { llevarA } from "@/lib/llevar-a";
 import { cn } from "@/lib/utils";
 import type { LugarPaso } from "../../_lib/salida-fase";
@@ -20,8 +23,8 @@ import { FilasPlegables, Tramo } from "./fila-plegable";
 import { HistorialFicha } from "./historial-ficha";
 import { MatrizPlegada } from "./matriz-plegada";
 import { PrecargaFicha, idDeRuta } from "./precarga-ficha";
-import { QueToca } from "./que-toca";
-import { PestanaDiferida, type TabKey } from "./secciones-diferidas";
+import { PreparacionCerrada, QueToca } from "./que-toca";
+import { PESTANAS, PestanaDiferida } from "./secciones-diferidas";
 
 const RevisionOferta = dynamic(() => import("./revision-oferta").then((modulo) => modulo.RevisionOferta), {
   loading: () => <PanelLoading height={56} />,
@@ -56,6 +59,9 @@ const ANCLA_DE_LUGAR = {
   kit: "ficha-kit",
 } as const;
 
+/** `?tab=`: la pestaña se enlaza y sobrevive a una recarga; sin valor, o con uno que no existe, «Resumen». */
+const PESTANA_EN_URL = parseAsStringLiteral(PESTANAS).withDefault("resumen").withOptions({ history: "replace" });
+
 const REJILLA = "grid items-start gap-x-6 gap-y-5 xl:grid-cols-[minmax(0,1fr)_340px]";
 
 /**
@@ -85,7 +91,7 @@ const REJILLA = "grid items-start gap-x-6 gap-y-5 xl:grid-cols-[minmax(0,1fr)_34
 export function FichaOportunidad() {
   const params = useParams<{ id: string }>();
   const { data: pursuit, isPending, error, refetch } = usePursuit(params.id ?? null);
-  const [tab, setTab] = React.useState<TabKey>("resumen");
+  const [tab, setTab] = useQueryState("tab", PESTANA_EN_URL);
   const [editando, setEditando] = React.useState<Editable | null>(null);
   const [camposAbiertos, setCamposAbiertos] = React.useState(false);
   const [entregaAbierta, setEntregaAbierta] = React.useState(false);
@@ -100,6 +106,9 @@ export function FichaOportunidad() {
   // pregunta por él: si fuese de otra, la API responde 403.
   const organizacionActiva = useActiveOrganizationId();
   const miembros = useOrganizationMembers(pursuit?.organization_id ?? organizacionActiva);
+  useTituloPestana(
+    pursuit?.tender_title ? `${separarFormula(pursuit.tender_title).resto} · ${pursuit.licitacion_id}` : null,
+  );
   // Va como primer hijo del `div` raíz en las tres salidas de abajo, y eso es
   // lo que hace que React no lo desmonte al llegar el pursuit: sus consultas
   // pasan a los componentes de «Resumen» sin quedarse un instante sin
@@ -154,7 +163,15 @@ export function FichaOportunidad() {
       llevarA(ANCLA_DE_LUGAR[lugar]);
     }
   };
+  const abrirPliego = () => {
+    void setTab("pliego");
+    // El enlace desaparece con la pestaña: el foco va a la pestaña de destino
+    // en vez de caer al `body`.
+    requestAnimationFrame(() => document.getElementById("ficha-tab-pliego")?.focus());
+  };
+  const cerrada = esTerminal(pursuit.status);
   const columnaDatos = <ColumnaDatos pursuit={pursuit} editando={editando} onEditar={setEditando} />;
+  const kit = <KitPresentacionPanel pursuitId={pursuit.id} organizationId={pursuit.organization_id} />;
 
   return (
     // Por debajo de `xl` la cabecera scrollea con el contenido: con título,
@@ -183,7 +200,7 @@ export function FichaOportunidad() {
         objetoId={objetoId}
         etiquetas={etiquetas.data}
         tab={tab}
-        onTab={setTab}
+        onTab={(destino) => void setTab(destino)}
         onCompletar={completar}
         onEntrega={() => completar("entrega")}
       />
@@ -212,25 +229,21 @@ export function FichaOportunidad() {
                 {/* Cierre asistido: sólo aparece cuando la ingesta ya conoce una
                     adjudicación de este expediente. */}
                 {pursuit.adjudicacion && <AdjudicacionDetectada pursuit={pursuit} />}
-                <QueToca
-                  pursuit={pursuit}
-                  onCompletar={completar}
-                  onAbrirPliego={() => {
-                    setTab("pliego");
-                    // El enlace desaparece con la pestaña: el foco va a la
-                    // pestaña de destino en vez de caer al `body`.
-                    requestAnimationFrame(() => document.getElementById("ficha-tab-pliego")?.focus());
-                  }}
-                />
+                <QueToca pursuit={pursuit} onCompletar={completar} onAbrirPliego={abrirPliego} />
                 <DecisionComite key={version} pursuit={pursuit} />
               </div>
 
               {columnaDatos}
 
               <div className="flex min-w-0 flex-col gap-8 xl:col-start-1">
-                <Tramo titulo="Preparar la oferta">
-                  <KitPresentacionPanel pursuitId={pursuit.id} organizationId={pursuit.organization_id} />
+                <Tramo titulo={cerrada ? "Cómo se preparó la oferta" : "Preparar la oferta"}>
+                  {cerrada ? null : kit}
                   <FilasPlegables>
+                    {cerrada ? (
+                      <PreparacionCerrada pursuit={pursuit} onAbrirPliego={abrirPliego}>
+                        {kit}
+                      </PreparacionCerrada>
+                    ) : null}
                     <TareasOferta key={pursuit.id} pursuitId={pursuit.id} organizationId={pursuit.organization_id} />
                     <div id="ficha-entrega" tabIndex={-1} className="outline-none">
                       <RevisionOferta

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TimelineItem } from "../types";
-import { anchoImporte, fechaPublicacionCorta, ordenarPublicaciones } from "../ultimas-publicaciones-data";
+import { anchoImporte, fechaPublicacionCorta, ordenarPublicaciones, plazoAbierto } from "../ultimas-publicaciones-data";
 
 describe("ordenarPublicaciones", () => {
   const fila = (id_externo: string, extra: Partial<TimelineItem>) => ({ id_externo, ...extra }) as TimelineItem;
@@ -10,14 +10,36 @@ describe("ordenarPublicaciones", () => {
     fila("C", { fuente: "placsp" }),
   ];
   const POR_IMPORTE = [fila("A", { importe: null }), fila("B", { importe: 5 }), fila("C", { importe: 9 })];
+  const AHORA = new Date("2026-10-08T12:00:00+02:00");
+  const POR_CIERRE = [
+    fila("A", { estado: "PUB", fecha_limite: "2026-10-30" }),
+    fila("B", { estado: "PUB", fecha_limite: "2026-10-01" }),
+    fila("C", { estado: "PUB", fecha_limite: "2026-10-12" }),
+  ];
 
   it.each([
     ["el origen por el nombre del portal, no por su clave interna", POR_FUENTE, "fuente", "asc", ["B", "C", "A"]],
     ["el importe de mayor a menor, sin valor al final", POR_IMPORTE, "importe", "desc", ["C", "B", "A"]],
     ["el importe de menor a mayor, sin valor al final", POR_IMPORTE, "importe", "asc", ["B", "C", "A"]],
+    [
+      "lo que antes cierra primero, y lo que ya no admite oferta al final",
+      POR_CIERRE,
+      "fecha_limite",
+      "asc",
+      ["C", "A", "B"],
+    ],
   ] as const)("ordena %s, sin mutar la lista que recibe", (_caso, items, columna, sentido, ids) => {
-    expect(ordenarPublicaciones(items, columna, sentido).map((f) => f.id_externo)).toEqual(ids);
+    expect(ordenarPublicaciones(items, columna, sentido, AHORA).map((f) => f.id_externo)).toEqual(ids);
     expect(items.map((f) => f.id_externo)).toEqual(["A", "B", "C"]);
+  });
+
+  it.each([
+    ["sin fecha límite", {}],
+    ["con una API anterior, que no la manda", { fecha_limite: undefined }],
+    ["resuelta, aunque la fecha no haya pasado", { estado: "RES", fecha_limite: "2026-10-20" }],
+    ["con la fecha pasada", { estado: "PUB", fecha_limite: "2026-10-01" }],
+  ])("plazoAbierto: %s no hay días que contar", (_caso, extra) => {
+    expect(plazoAbierto(fila("A", extra), AHORA)).toBeNull();
   });
 });
 

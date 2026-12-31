@@ -7,13 +7,14 @@
 
 import dynamic from "next/dynamic";
 
+import type { EstacionalidadEntry } from "@/components/charts/organos-charts";
 import { CotaScore } from "@/components/console/chip-banda";
 import { BarraReparto, Muestra } from "@/components/console/dibujos";
 import { PanelLoading, SectionTitle } from "@/components/console/panel";
-import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
+import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
+import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Pista } from "@/components/ui/pista";
 import { SERIE_RESTO } from "@/lib/chart-colors";
-import { urlHttp } from "@/lib/url-http";
 import { formatCurrency, formatDate, formatNumber, formatPercent } from "@/lib/utils";
 
 import type { Adjudicatario, TopScoredItem } from "../_hooks/use-organos-view";
@@ -84,10 +85,10 @@ export function AdjudicatariosCuota({ adjudicatarios }: { adjudicatarios: Adjudi
   );
 }
 
-export function CuandoPublica({ estacionalidad }: { estacionalidad: { mes_numero: number; count: number }[] }) {
+export function CuandoPublica({ estacionalidad }: { estacionalidad: EstacionalidadEntry[] }) {
   return (
     <section>
-      <SectionTitle as="h3" hint="licitaciones por mes del año">
+      <SectionTitle as="h3" hint="media de licitaciones de cada mes">
         Cuándo publica
       </SectionTitle>
       <OrganosEstacionalidadChart data={estacionalidad} height={ALTO_MESES} />
@@ -96,7 +97,7 @@ export function CuandoPublica({ estacionalidad }: { estacionalidad: { mes_numero
 }
 
 /**
- * Las mejor puntuadas, una línea cada una. El color de la cota sale de la
+ * Las mejor puntuadas: cada una abre su ficha, como en el resto de listas. El color de la cota sale de la
  * **banda que da la API**, la misma que colorea el Radar.
  */
 export function MejorPuntuadas({
@@ -115,7 +116,12 @@ export function MejorPuntuadas({
     <section>
       <SectionTitle
         as="h3"
-        hint={items.length ? `${formatNumber(visibles.length)} de ${formatNumber(items.length)}` : undefined}
+        // La ficha a la que enlazan puntúa con tu perfil: sin decirlo, la misma licitación tiene dos notas.
+        hint={
+          items.length
+            ? `${formatNumber(visibles.length)} de ${formatNumber(items.length)}, sin contar tu perfil`
+            : undefined
+        }
       >
         Mejor puntuadas
       </SectionTitle>
@@ -125,28 +131,25 @@ export function MejorPuntuadas({
       <ul className="space-y-1.5" hidden={!items.length}>
         {visibles.map((s) => {
           const titulo = s.titulo ?? s.id_externo;
-          const enlace = urlHttp(s.url);
           return (
-            <li key={s.id_externo} className="text-tf-meta flex items-center gap-2">
+            <li key={s.id_externo} className="text-tf-meta flex items-start gap-2">
               <span className="flex-none">
                 <span className="sr-only">Puntuación, banda {s.banda ?? "sin puntuar"}: </span>
                 <CotaScore score={s.score} banda={s.banda} />
               </span>
-              <Pista contenido={titulo}>
-                {enlace ? (
-                  <a
-                    href={enlace}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-primary min-w-0 flex-1 truncate font-medium hover:underline"
+              <div className="min-w-0 flex-1">
+                <Pista contenido={titulo}>
+                  <EnlaceFicha
+                    idExterno={s.id_externo}
+                    className="hover:text-primary line-clamp-2 font-medium transition-colors"
                   >
-                    {titulo}
-                    <AvisoPestanaNueva />
-                  </a>
-                ) : (
-                  <span className="min-w-0 flex-1 truncate font-medium">{titulo}</span>
+                    <TituloLicitacion titulo={titulo} />
+                  </EnlaceFicha>
+                </Pista>
+                {s.importe != null && (
+                  <span className="tf-tnum text-muted-foreground block">{formatCurrency(s.importe)}</span>
                 )}
-              </Pista>
+              </div>
             </li>
           );
         })}

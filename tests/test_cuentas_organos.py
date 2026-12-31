@@ -357,6 +357,11 @@ def test_la_ficha_cuenta_lo_de_sus_organos_en_su_universo_y_su_ventana(
     }
     assert publicaciones["ambito"]["universo"]
     assert "90" in publicaciones["ambito"]["ventana"]
+    # Abiertas, las mismas dos que la tarjeta: la vieja sigue en plazo aunque no
+    # entre en la ventana del bloque.
+    resumen = e.viewer.pedir("GET", "/resumen")
+    assert publicaciones["abiertas"] == resumen["filas"][0]["abiertas"] == 2
+    assert publicaciones["ambito_abiertas"] == resumen["ambito_abiertas"]
 
     vencimientos = ficha["vencimientos"]
     # Un contrato con dos adjudicatarios: un contrato, dos filas.

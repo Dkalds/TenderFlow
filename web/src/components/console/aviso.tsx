@@ -67,7 +67,8 @@ export function Aviso({
       <Icono className={cn("mt-px h-3.5 w-3.5 flex-none", estilo.icono)} aria-hidden="true" />
       <div className="min-w-0 flex-1">
         {title && <p className="font-semibold">{title}</p>}
-        {children != null && <div className={cn(title && "mt-0.5")}>{children}</div>}
+        {/* Tope de línea: a 1920 px una nota de método pasaba de 200 caracteres. */}
+        {children != null && <div className={cn("max-w-[80ch]", title && "mt-0.5")}>{children}</div>}
       </div>
       {action && <div className="flex-none self-center max-md:basis-full max-md:pl-5.5">{action}</div>}
     </div>

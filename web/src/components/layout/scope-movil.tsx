@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import dynamic from "next/dynamic";
+import { usePathname } from "next/navigation";
 import { ChevronDown } from "lucide-react";
+import type { FueraDeAmbito } from "@/components/layout/scope-barras";
 import type { Chip } from "@/components/layout/scope-chips";
 import { ICONO_CONCEPTO } from "@/lib/iconos";
 
@@ -18,7 +20,7 @@ export interface BarraAmbitoMovilProps {
   chips: Chip[];
   /** «15 licitaciones», o «—» mientras llega. */
   recuento: string;
-  outOfScopeCount: number;
+  fueraDeAmbito: FueraDeAmbito | null;
   onClearOutOfScope: () => void;
   historial: { canUndo: boolean; canRedo: boolean; undo: () => void; redo: () => void };
   /** El mismo editor que el popover de escritorio (búsqueda, fechas, CCAA…). */
@@ -42,8 +44,16 @@ export interface BarraAmbitoMovilProps {
  * abajo, donde llega el pulgar.
  */
 export function BarraAmbitoMovil(props: BarraAmbitoMovilProps) {
-  const { chips, recuento, outOfScopeCount, onAbrir } = props;
+  const { chips, recuento, fueraDeAmbito, onAbrir } = props;
+  // El editor enlaza a Licitaciones y la barra no se desmonta al navegar: se
+  // cierra al cambiar de ruta, y no vuelve a abrirse sola al regresar.
+  const pathname = usePathname();
   const [abierta, setAbierta] = React.useState(false);
+  const [rutaVista, setRutaVista] = React.useState(pathname);
+  if (rutaVista !== pathname) {
+    setRutaVista(pathname);
+    setAbierta(false);
+  }
   // Se monta al abrirla por primera vez y se queda montada: así anima también
   // al cerrarse.
   const [montada, setMontada] = React.useState(false);
@@ -72,7 +82,7 @@ export function BarraAmbitoMovil(props: BarraAmbitoMovilProps) {
         )}
         <span className="text-muted-foreground min-w-0 flex-1 truncate">
           {resumen}
-          {outOfScopeCount > 0 && ` · ${outOfScopeCount} no ${outOfScopeCount === 1 ? "aplica" : "aplican"}`}
+          {fueraDeAmbito && ` · ${fueraDeAmbito.corto}`}
         </span>
         <span className="tf-tnum text-muted-foreground flex-none">{recuento}</span>
         <ChevronDown className="text-muted-foreground h-3.5 w-3.5 flex-none" aria-hidden="true" />

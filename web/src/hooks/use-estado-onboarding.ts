@@ -7,6 +7,7 @@ import { pursuitKeys } from "@/hooks/use-pursuits";
 import {
   organizacionResuelta,
   useActiveOrganizationId,
+  useOrganizacionPersonal,
   useOrganizations,
   useRolActivo,
 } from "@/hooks/use-organization";
@@ -25,6 +26,7 @@ import { organizationKeys, watchlistKeys } from "@/lib/query-keys";
  * | --------- | -------------------------------------- | --------------------------------------------------- |
  * | capacidad | `GET /organizations/{id}/capabilities` | `campos_incompletos` no trae certificaciones ni facturación… |
  * |           | `GET /organizations/{id}/nifs`         | …y hay al menos un NIF                              |
+ * |           | `GET /organizations`                   | nunca en la organización personal, que no declara ninguno |
  * | alerta    | `GET /watchlist/rules`                 | hay al menos una regla                              |
  * | pursuit   | `GET /pursuits`                        | `total > 0`                                         |
  *
@@ -72,6 +74,7 @@ export function useSenalesOnboarding(activo: boolean): Partial<Record<PasoId, Se
   const organizations = useOrganizations();
   const organizationId = useActiveOrganizationId();
   const rol = useRolActivo();
+  const esPersonal = useOrganizacionPersonal();
   const conOrganizacion = typeof organizationId === "number";
   const gestiona = rol !== undefined && ROLES_GESTORES.has(rol);
 
@@ -79,14 +82,14 @@ export function useSenalesOnboarding(activo: boolean): Partial<Record<PasoId, Se
     queryKey: organizationKeys.capabilities(organizationId),
     queryFn: () =>
       fetchWithAuth<Schemas["OrganizationCapabilitiesOut"]>(`/api/v1/organizations/${organizationId}/capabilities`),
-    enabled: activo && conOrganizacion,
+    enabled: activo && conOrganizacion && !esPersonal,
     staleTime: STALE,
   });
 
   const nifs = useQuery({
     queryKey: organizationKeys.nifs(organizationId),
     queryFn: () => fetchWithAuth<Schemas["OrganizationNifsOut"]>(`/api/v1/organizations/${organizationId}/nifs`),
-    enabled: activo && conOrganizacion && gestiona,
+    enabled: activo && conOrganizacion && gestiona && !esPersonal,
     staleTime: STALE,
   });
 
@@ -116,17 +119,18 @@ export function useSenalesOnboarding(activo: boolean): Partial<Record<PasoId, Se
   });
 
   // Sin organización resuelta todavía, cargando; sin ninguna (`null`) o con el
-  // listado roto no hay contra quién preguntar: sin comprobar.
+  // listado roto no hay contra quién preguntar: sin comprobar. El id se adelanta
+  // al listado, y hasta que llega no se sabe si es la personal, que pide otro paso.
   const perfil: SenalPaso =
     organizations.isError || organizationId === null
       ? "error"
-      : !conOrganizacion
+      : !conOrganizacion || !organizations.data
         ? "cargando"
         : senalDe(capacidad, (datos) => !faltaCapacidad(datos));
   const nif: SenalPaso = rol === undefined ? "cargando" : gestiona ? senalDe(nifs, hayNif) : "error";
 
   return {
-    capacidad: senalCapacidad(perfil, nif),
+    capacidad: !esPersonal && senalCapacidad(perfil, nif),
     alerta: senalDe(reglas, hayRegla),
     // Si el listado de organizaciones falla, el de pursuits nunca llega a
     // pedirse: quedaría en «cargando» para siempre, que es mentira.

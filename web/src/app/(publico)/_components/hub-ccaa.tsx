@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { listarLicitaciones } from "@/lib/publico-api";
+import { listarLicitaciones, obtenerHubs } from "@/lib/publico-api";
 import { nombreEnMapa } from "@/components/charts/mapa-espana";
 import { migasJsonLd } from "@/lib/jsonld";
 import { rutaPublicaDePagina } from "@/lib/paginacion-hubs";
@@ -10,6 +10,7 @@ import { Costa } from "./costa";
 import { JsonLd } from "./json-ld";
 import { ListadoLicitaciones } from "./listado-licitaciones";
 import { Paginacion } from "./paginacion";
+import { enPlazoDelHub } from "./plazo";
 import { CierrePublico } from "./cierre-publico";
 import { metadatosPublicos } from "./metadatos-publicos";
 
@@ -33,17 +34,30 @@ import { metadatosPublicos } from "./metadatos-publicos";
 
 const POR_PAGINA = 50;
 
-/** Nombre presentable a partir del slug, para titulares y metadatos. */
-function nombreDesdeSlug(slug: string): string {
-  if (slug === CCAA_SIN_ASIGNAR) return "sin comunidad autónoma asignada";
-  return slug
-    .split("-")
-    .map((palabra) => (palabra.length > 2 ? palabra[0].toUpperCase() + palabra.slice(1) : palabra))
-    .join(" ");
+const SIN_COMUNIDAD = "sin comunidad autónoma asignada";
+
+/**
+ * El nombre de la comunidad y su tramo del listado, o `null` si no hay página.
+ *
+ * El nombre sale de un anuncio y no del slug, que ha perdido las tildes. Como en
+ * el hub por órgano, metadatos y página comparten la petición.
+ */
+async function comunidadDe(ccaa: string, pagina: number) {
+  const [hubs, listado] = await Promise.all([
+    obtenerHubs(),
+    listarLicitaciones({ ccaa, limit: POR_PAGINA, offset: (pagina - 1) * POR_PAGINA }),
+  ]);
+  if (listado.items.length === 0) return null;
+  const deLaFuente = listado.items[0].ccaa;
+  const nombre = ccaa === CCAA_SIN_ASIGNAR || !deLaFuente ? SIN_COMUNIDAD : nombreEnMapa(deLaFuente);
+  const hub = hubs.ccaa.find((h) => h.slug === ccaa);
+  return { nombre, enPlazo: enPlazoDelHub(hub, listado.items, listado.total), ...listado };
 }
 
-export function metadatosHubCcaa(ccaa: string, pagina: number): Metadata {
-  const nombre = nombreDesdeSlug(ccaa);
+export async function metadatosHubCcaa(ccaa: string, pagina: number): Promise<Metadata> {
+  const comunidad = await comunidadDe(ccaa, pagina);
+  if (!comunidad) return {};
+  const { nombre } = comunidad;
   const titulo = `Licitaciones de tecnología en ${nombre}`;
   const descripcion = `Concursos públicos de tecnología en ${nombre}: objeto, órgano de contratación, presupuesto y plazos, con enlace al anuncio oficial.`;
 
@@ -60,11 +74,7 @@ export function metadatosHubCcaa(ccaa: string, pagina: number): Metadata {
 }
 
 export async function paginaHubCcaa(ccaa: string, pagina: number) {
-  const { items: licitaciones, total } = await listarLicitaciones({
-    ccaa,
-    limit: POR_PAGINA,
-    offset: (pagina - 1) * POR_PAGINA,
-  });
+  const comunidad = await comunidadDe(ccaa, pagina);
 
   // Un hub vacío es contenido delgado por definición: no hay nada que indexar
   // y, si Google lo rastrea, cuenta como página de baja calidad del dominio.
@@ -73,10 +83,9 @@ export async function paginaHubCcaa(ccaa: string, pagina: number) {
   // ese segundo caso (ver `lib/publico-api.ts`), de modo que la revalidación
   // horaria no puede sustituir un hub bueno por un 404 indexable. Una página
   // más allá de la última también llega vacía, y también es un 404.
-  if (licitaciones.length === 0) notFound();
+  if (!comunidad) notFound();
+  const { nombre, enPlazo, items: licitaciones, total } = comunidad;
 
-  const nombre = nombreDesdeSlug(ccaa);
-  const enMapa = nombreEnMapa(licitaciones[0].ccaa ?? "");
   const migas = [
     { nombre: "Inicio", ruta: "/" },
     { nombre, ruta: rutaHubCcaa(ccaa) },
@@ -88,21 +97,21 @@ export async function paginaHubCcaa(ccaa: string, pagina: number) {
 
       <BandaPagina
         titulo={`Licitaciones de tecnología en ${nombre}`}
-        lado={<Costa tierra comunidad={enMapa} className="hidden lg:block" />}
+        lado={<Costa tierra comunidad={nombre} className="hidden lg:block" />}
       >
         <EntradaBanda>
           Concursos públicos con componente de tecnología enterprise publicados por órganos de contratación{" "}
-          {nombre === "sin comunidad autónoma asignada" ? "sin comunidad asignada en la fuente" : `de ${nombre}`}. Cada
-          ficha enlaza al anuncio original del perfil del contratante.
+          {nombre === SIN_COMUNIDAD ? "sin comunidad asignada en la fuente" : `de ${nombre}`}. Cada ficha enlaza al
+          anuncio original del perfil del contratante.
         </EntradaBanda>
-        <TotalBanda total={total} />
+        <TotalBanda total={total} enPlazo={enPlazo} />
       </BandaPagina>
 
       <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
         <ListadoLicitaciones
           licitaciones={licitaciones}
           jsonLdNombre={`Licitaciones en ${nombre}`}
-          omitir={[enMapa]}
+          omitir={[nombre]}
           className={HOJA_BANDA}
         />
 

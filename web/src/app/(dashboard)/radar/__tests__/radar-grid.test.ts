@@ -9,9 +9,10 @@ import { MQ_INSPECTOR_ANCLADO, MQ_INSPECTOR_SHEET, MQ_TABLA_RADAR } from "../_ho
  * Presupuesto de la columna de acciones y del ancho de la tabla. jsdom no mide:
  * la medida real vive en `e2e/responsive.spec.ts`; esto fija la aritmética.
  *
- * Botón de icono 26 px (`lg:w-6.5`), hueco 6 (`lg:gap-1.5`), «Abrir» ~50 px.
+ * Botón de icono 26 px (`lg:w-6.5`), hueco 6 (`lg:gap-1.5`), «Abrir» ~50 px y
+ * «Ver ficha» ~74.
  */
-const acciones = (iconos: number) => iconos * 26 + 50 + iconos * 6;
+const acciones = (iconos: number, conTexto: number) => iconos * 26 + conTexto + iconos * 6;
 
 /** `lg:gap-3` entre columnas y `lg:px-3.5` a cada lado de la fila. */
 const HUECO_COLUMNAS = 12;
@@ -50,10 +51,10 @@ function breakpointDeTailwind(nombre: "md" | "lg" | "xl"): string {
 
 describe("RADAR_GRID", () => {
   it.each([
-    ["lg", 3], // con «Ver ficha», que en `xl` desaparece
-    ["xl", 2],
-  ] as const)("en %s la columna de acciones aloja «Abrir» y %i iconos", (prefijo, iconos) => {
-    expect(px(columnas(prefijo).at(-1)!)).toBeGreaterThanOrEqual(acciones(iconos));
+    ["lg", 3, "Abrir", 50], // el tercero abre el inspector, que en `xl` ya está a la vista
+    ["xl", 2, "Ver ficha", 74],
+  ] as const)("en %s la columna de acciones aloja %i iconos y «%s»", (prefijo, iconos, _texto, ancho) => {
+    expect(px(columnas(prefijo).at(-1)!)).toBeGreaterThanOrEqual(acciones(iconos, ancho));
   });
 
   it("desde xl la rejilla es la de lg sin la columna de Tecnología", () => {

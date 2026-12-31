@@ -52,6 +52,8 @@ const LICITACION: LicitacionDetail = {
   band: "Caliente",
 };
 
+const SIN_PERFIL = { afinidad_origen: "ninguno", perfil: "ok" } as LicitacionDetail["score_signals"];
+
 const pendiente = () => new Promise(() => {});
 
 function pintar(props: Partial<React.ComponentProps<typeof DetalleFichaCompleta>> = {}) {
@@ -118,6 +120,18 @@ describe("DetalleFichaCompleta", () => {
     expect(siguiente).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(siguiente);
     expect(onIr).toHaveBeenCalledExactlyOnceWith(anterior);
+  });
+
+  it("fuera de la página de la tabla no hay flechas ni posición", () => {
+    pintar();
+    expect(screen.queryByRole("button", { name: /^Licitación (anterior|siguiente)$/ })).not.toBeInTheDocument();
+  });
+
+  it("si la puntuación se hizo sin el perfil de la empresa, lo avisa con el camino a completarlo", () => {
+    pintar({ licitacion: { ...LICITACION, score_signals: SIN_PERFIL } });
+    const aviso = screen.getByRole("note");
+    expect(aviso).toHaveTextContent("No nos consta a qué se dedica tu empresa");
+    expect(within(aviso).getByRole("link", { name: "Completar mi perfil" })).toHaveAttribute("href", "/mi-perfil");
   });
 
   it("deja a la vista el dossier y el enlace al portal, con abrir la oportunidad por delante", () => {

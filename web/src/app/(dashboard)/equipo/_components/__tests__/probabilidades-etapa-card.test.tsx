@@ -28,6 +28,8 @@ describe("ProbabilidadesEtapaCard", () => {
   it("pinta las etapas del backend en el orden del workflow, con el default como pista", async () => {
     pintar();
     expect(await screen.findByLabelText("Preparando oferta (%)")).toHaveValue("70");
+    // Sin cambios no hay nada que guardar.
+    expect(screen.getByRole("button", { name: /Guardar probabilidades/ })).toBeDisabled();
     const identificada = screen.getByLabelText("Identificada (%)");
     expect(identificada).toHaveValue("");
     expect(identificada).toHaveAttribute("placeholder", "10 (por defecto)");

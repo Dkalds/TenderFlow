@@ -143,6 +143,14 @@ export function GeografiaTablaProvincias({
   isLoading: boolean;
 }) {
   const conAmbito = useScopedHref();
+  // La tabla lista las provincias de todas las comunidades: con la del ámbito en
+  // el enlace, las de las demás abrirían un listado vacío.
+  const hrefProvincia = (provincia: string) => {
+    const [ruta, query] = conAmbito(`/detalle?provincia=${encodeURIComponent(provincia)}`).split("?");
+    const params = new URLSearchParams(query);
+    params.delete("ccaa");
+    return `${ruta}?${params}`;
+  };
   return (
     <Panel>
       <PanelTitle title="Provincias" hint="Pulsa una para ver sus licitaciones" />
@@ -169,11 +177,8 @@ export function GeografiaTablaProvincias({
             {filas.map((item, idx) => (
               <TableRow key={idx}>
                 <TableCell className="font-medium">
-                  {/* F1.1 — la provincia sólo la filtra el listado: el
-                      enlace abre Detalle con ella y con el resto del
-                      ámbito que ya estaba puesto. */}
                   <Link
-                    href={conAmbito(`/detalle?provincia=${encodeURIComponent(item.provincia)}`)}
+                    href={hrefProvincia(item.provincia)}
                     aria-label={`Ver las licitaciones de ${item.provincia}`}
                     className="hover:text-primary inline-flex min-h-6 items-center transition-colors"
                   >

@@ -7,7 +7,8 @@
  * no dice nada hasta que se ve en qué zona de la regla cae. Por eso cada celda
  * lleva debajo el gráfico mínimo que la sitúa.
  *
- * «Oferta única» recibe el mismo trato que en `/resumen`: con cobertura
+ * «Oferta única» y «Adjudicaciones a pymes» dependen de un dato que no todas las
+ * fuentes traen, y reciben el mismo trato que en `/resumen`: con cobertura
  * insuficiente no se pinta un número atenuado, se dice qué falta. Y «Cuándo se
  * adjudica» es lo que antes ocupaba una pestaña con dos ejes Y: doce columnas
  * bastan para ver en qué mes se concentra el año.
@@ -23,7 +24,7 @@ import { ROTULO_DATO, StatCell, StatStrip } from "@/components/console/panel";
 import { GlosarioHint } from "@/components/ui/glosario-hint";
 import { Skeleton } from "@/components/ui/skeleton";
 import { celdaSaludPorPct } from "@/lib/cobertura";
-import { EMPTY, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
+import { EMPTY, formatCurrency, formatNumber } from "@/lib/utils";
 
 import { mesPico, type EstacionalidadPoint } from "../_hooks/competidores-series";
 import type { CompetitorsData } from "../_hooks/competidores-types";
@@ -109,8 +110,13 @@ export function CompetidoresCifras({
     "licitaciones con un solo ofertante",
   );
   const conOfertaUnica = ofertaUnica.value !== EMPTY && data?.pct_oferta_unica != null;
+  const pymes = celdaSaludPorPct(
+    data?.pct_pyme_declaradas,
+    data?.cobertura_pyme_pct,
+    "de las que dicen el tamaño de la empresa",
+  );
   // Sin adjudicaciones en el ámbito la API manda sus valores por defecto (0):
-  // no es un mercado sin concentración ni sin pymes, es un ámbito vacío.
+  // no es un mercado sin concentración, es un ámbito vacío.
   const vacio = !data || data.total_adjudicaciones === 0;
 
   // Tira quieta: las cifras aparecen a la vez, sin entrada escalonada. Es una
@@ -155,9 +161,13 @@ export function CompetidoresCifras({
       <StatCell
         label="Adjudicaciones a pymes"
         badge={<GlosarioHint termino="pyme" />}
-        value={vacio ? EMPTY : formatPercent(data.pct_pyme)}
-        grafico={vacio ? undefined : <BarraPct pct={data.pct_pyme} />}
-        hint={vacio ? undefined : `de las ${formatNumber(data.total_adjudicaciones)} del ámbito`}
+        value={pymes.value}
+        grafico={
+          pymes.value !== EMPTY && data?.pct_pyme_declaradas != null ? (
+            <BarraPct pct={data.pct_pyme_declaradas} />
+          ) : undefined
+        }
+        hint={isLoading ? undefined : pymes.hint}
         loading={isLoading}
       />
     </StatStrip>

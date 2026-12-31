@@ -121,14 +121,14 @@ export function CompetidoresBajas() {
                 <TableHead>{etiquetaGrupo}</TableHead>
                 <TableHead className="text-right">Contratos</TableHead>
                 <TableHead className="text-right">Baja media</TableHead>
-                <TableHead className="w-[28%] whitespace-nowrap">Rango</TableHead>
-                <TableHead className="text-right whitespace-nowrap">Ofertas / exped.</TableHead>
+                <TableHead>Rango</TableHead>
+                <TableHead className="text-right">Ofertas / exped.</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {(todas ? items : items.slice(0, FILAS_BAJAS)).map((fila, i) => (
                 <TableRow key={`${fila.grupo_id ?? ""}-${fila.grupo ?? i}`}>
-                  <TableCell className="max-w-44 sm:max-w-64">
+                  <TableCell className="max-w-44 sm:max-w-48 min-[90rem]:max-w-64">
                     <Pista contenido={nombreSegmento(por, fila.grupo)}>
                       <span className="block truncate font-medium">{nombreSegmento(por, fila.grupo)}</span>
                     </Pista>

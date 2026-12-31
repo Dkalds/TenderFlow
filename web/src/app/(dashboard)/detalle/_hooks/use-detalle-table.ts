@@ -118,7 +118,10 @@ export function useDetalleTableState({
     [alcanzables],
   );
 
-  const toggleSort = useCallback((columnId: string) => setSorting((current) => nextSorting(current, columnId)), []);
+  const toggleSort = useCallback(
+    (columnId: string) => setSorting((current) => nextSorting(current, columnId)),
+    [setSorting],
+  );
 
   const toggleRow = useCallback((id: string) => setRowSelection((current) => toggleRowSelection(current, id)), []);
 

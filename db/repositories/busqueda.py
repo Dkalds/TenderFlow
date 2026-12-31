@@ -13,23 +13,34 @@ resultados diferentes para el mismo órgano.
 
 from __future__ import annotations
 
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from db.database import connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
-from db.sql_fragments import FOLD_TABLE, escape_like, fold_expr, organo_normalizado_sql
+from db.sql_fragments import (
+    FOLD_TABLE,
+    escape_like,
+    fold_expr,
+    importe_select_sql,
+    organo_normalizado_sql,
+)
+from shared.estados import abierta_sql
 
 __all__ = ["BusquedaRepository", "EmpresaPorNif", "ResultadoPaleta"]
 
 
 class ResultadoPaleta(TypedDict):
-    """Una fila de las cuatro búsquedas de la paleta: las cuatro proyectan lo mismo."""
+    """Una fila de las cuatro búsquedas de la paleta."""
 
     #: ``id_externo``, ``empresa_id`` (entero), órgano normalizado o
     #: ``pursuits.id::text``, según la consulta.
     id: str | int
     titulo: str | None
     subtitulo: str | None
+    #: Solo los proyecta la consulta de expedientes.
+    estado: NotRequired[str | None]
+    fecha_limite: NotRequired[str | None]
+    importe: NotRequired[float | None]
 
 
 class EmpresaPorNif(TypedDict):
@@ -65,17 +76,19 @@ class BusquedaRepository:
         # ids lexicográficamente menores.
         with connect_read() as c:
             cur = c.execute(
-                "SELECT id, titulo, subtitulo FROM ("
+                "SELECT id, titulo, subtitulo, estado, fecha_limite, importe FROM ("
                 "  SELECT id_externo AS id, titulo, organo_contratacion AS subtitulo, "
-                "         1 AS exacto "
+                f"         estado, fecha_limite, {importe_select_sql(None)}, 1 AS exacto "
                 "  FROM licitaciones "
                 "  WHERE id_externo = %s "
                 "  UNION ALL "
-                "  SELECT id_externo, titulo, organo_contratacion, 0 AS exacto "
+                "  SELECT id_externo, titulo, organo_contratacion, "
+                f"         estado, fecha_limite, {importe_select_sql(None)}, 0 AS exacto "
                 "  FROM licitaciones "
                 f" WHERE id_externo <> %s AND {fold_expr('titulo')} LIKE %s "
                 ") b "
-                "ORDER BY exacto DESC, id "
+                # A igual relevancia, lo que sigue abierto antes que lo cerrado.
+                f"ORDER BY exacto DESC, ({abierta_sql()}) DESC, id "
                 "LIMIT %s",
                 (termino.strip(), termino.strip(), _patron(termino), limite),
             )

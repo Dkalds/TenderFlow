@@ -17,7 +17,9 @@ import { PanelEsqueleto } from "@/components/pursuits/panel-esqueleto";
 import { useUpdatePursuit, type Pursuit } from "@/hooks/use-pursuits";
 import { formatCurrency } from "@/lib/utils";
 
-export type TabKey = "resumen" | "expediente" | "pliego" | "precio" | "adjuntos" | "conversacion";
+/** Los valores de `?tab=`. */
+export const PESTANAS = ["resumen", "expediente", "pliego", "precio", "adjuntos", "conversacion"] as const;
+export type TabKey = (typeof PESTANAS)[number];
 
 /** Las pestañas de la ficha, en el orden del trabajo sobre la oportunidad. */
 export function pestanasDeFicha(pursuit: Pursuit): { key: TabKey; label: string; badge?: number }[] {

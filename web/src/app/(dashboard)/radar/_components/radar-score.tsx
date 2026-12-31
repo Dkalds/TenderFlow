@@ -43,12 +43,13 @@ export function RadarScore({
           onClick={(e) => e.stopPropagation()}
           aria-label={
             tender.score != null
-              ? `Ver de qué está hecha la puntuación ${Math.round(tender.score)}`
-              : "Este expediente no está puntuado"
+              ? // Empieza por lo que se ve: es lo que dice quien maneja la página por voz.
+                `${[Math.round(tender.score), tender.band].filter((x) => x != null && x !== "").join(" ")}: ver de qué está hecha la puntuación`
+              : "Sin puntuar: este expediente no tiene puntuación"
           }
           className="focus-visible:ring-ring relative z-10 flex w-14 flex-none cursor-pointer flex-col items-center gap-1 self-start rounded-md focus-visible:ring-2 focus-visible:outline-none lg:w-full lg:flex-row lg:gap-2 lg:self-center"
         >
-          <CotaScore score={tender.score} banda={tender.band} size={compacta ? "sm" : "md"} />
+          <CotaScore score={tender.score} banda={tender.band} size={compacta ? "sm" : "md"} />{" "}
           {/* La huella es de la tabla: en la ficha de móvil el sitio es del título. */}
           <span className="flex min-w-0 flex-col items-start gap-1">
             <HuellaScore

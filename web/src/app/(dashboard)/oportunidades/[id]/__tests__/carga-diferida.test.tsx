@@ -7,7 +7,8 @@
  * piden sus datos, no lo que pinta.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render as renderBase, screen } from "@testing-library/react";
+import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
 
 const h = vi.hoisted(() => {
   const descargados = new Set<string>();
@@ -49,6 +50,10 @@ vi.mock("@/hooks/use-pursuit-kit", () => ({
   usePursuitKit: vi.fn(() => ({ data: undefined })),
   useControlOferta: () => ({ consulta: { data: undefined, error: null }, guardar: {} }),
 }));
+vi.mock("@/hooks/use-pursuit-tasks", () => ({
+  usePursuitTasks: vi.fn(() => ({ data: [] })),
+  useProximaAccion: () => ({ texto: null, vence: null }),
+}));
 vi.mock("@/lib/export", () => ({ triggerDownload: vi.fn() }));
 
 // Lo que se pinta de entrada: estático, doblado a lo mínimo.
@@ -60,7 +65,8 @@ vi.mock("@/components/pursuits/pursuit-presenters", () => ({
 vi.mock("@/components/pursuits/checklist-go-no-go", () => ({ ChecklistGoNoGo: () => <p>contraste</p> }));
 vi.mock("@/components/pursuits/adjudicacion-detectada", () => ({ AdjudicacionDetectada: () => null }));
 vi.mock("@/components/pursuits/pursuit-activity", () => ({ PursuitActivity: () => null }));
-vi.mock("@/components/pursuits/kit-presentacion", () => ({ KitPresentacionPanel: () => null }));
+vi.mock("@/components/pursuits/kit-presentacion", () => ({ KitPresentacionPanel: () => <p>kit</p> }));
+vi.mock("../_components/tareas-oferta", () => ({ TareasOferta: () => null }));
 vi.mock("@/components/etiquetas/etiquetas-objeto", () => ({ EtiquetasEditor: () => null }));
 vi.mock("../_components/decision-comite", () => ({ DecisionComite: () => <p>decisión del comité</p> }));
 vi.mock("../_components/ficha-datos", () => ({ FichaDatos: () => null }));
@@ -86,8 +92,13 @@ import { useEtiquetas, useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { useOrganizationMembers } from "@/hooks/use-organization";
 import { usePursuitChecklist } from "@/hooks/use-pursuit-checklist";
 import { usePursuitKit } from "@/hooks/use-pursuit-kit";
+import { usePursuitTasks } from "@/hooks/use-pursuit-tasks";
 import { FichaOportunidad } from "../_components/ficha-view";
 import { oportunidad } from "../../__tests__/oportunidad";
+
+/** `render` con la URL que lee la ficha (`?tab=`). */
+const render = (ui: React.ReactElement, searchParams = "") =>
+  renderBase(ui, { wrapper: withNuqsTestingAdapter({ searchParams, hasMemory: true }) });
 
 // El primer import dinámico transforma el módulo: con la máquina cargada pasa
 // de los 5 s por defecto, así que la espera y el test tienen margen propio.
@@ -182,6 +193,35 @@ describe("ficha de la oportunidad — pestañas bajo demanda", TEST_LENTO, () =>
     expect(screen.queryByText("contraste")).toBeNull();
     expect(usePursuitChecklist).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["conversacion", "Conversación"],
+    ["no-existe", "Resumen"],
+  ])("la URL dice en qué pestaña se abre (?tab=%s)", (valor, nombre) => {
+    render(<FichaOportunidad />, `?tab=${valor}`);
+    expect(screen.getByRole("tab", { name: nombre })).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+describe("ficha de la oportunidad — cerrada", TEST_LENTO, () => {
+  it("el contraste y el kit no piden trabajo: van plegados, y se pueden consultar", async () => {
+    h.pursuit.data = oportunidad({ status: "won", decision: "go" });
+    render(<FichaOportunidad />);
+
+    expect(screen.getByRole("heading", { name: "Cómo se preparó la oferta" })).toBeInTheDocument();
+    expect(screen.queryByText("contraste")).toBeNull();
+    expect(screen.queryByText("kit")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Checklist y kit/ }));
+    expect(screen.getByText("contraste")).toBeInTheDocument();
+    expect(await screen.findByText("kit", {}, DESCARGA)).toBeInTheDocument();
+  });
+});
+
+it("la pestaña del navegador dice de qué oportunidad es, sin la fórmula del título", () => {
+  h.pursuit.data = oportunidad({ tender_title: "Servicio de mantenimiento de la plataforma documental" });
+  render(<FichaOportunidad />);
+  expect(document.title).toMatch(/plataforma documental · 2026\/0410 \| Outvey$/);
 });
 
 describe("ficha de la oportunidad — sin cascada", () => {
@@ -190,9 +230,10 @@ describe("ficha de la oportunidad — sin cascada", () => {
     h.pursuit.data = undefined;
   });
 
-  it("mientras llega el pursuit ya se piden contraste, kit, etiquetas y miembros con el id de la URL", () => {
+  it("mientras llega el pursuit ya se piden contraste, kit, tareas, etiquetas y miembros con el id de la URL", () => {
     render(<FichaOportunidad />);
 
+    expect(usePursuitTasks).toHaveBeenCalledWith(9);
     expect(usePursuitChecklist).toHaveBeenCalledWith(9);
     expect(usePursuitKit).toHaveBeenCalledWith(9);
     expect(useEtiquetas).toHaveBeenCalled();

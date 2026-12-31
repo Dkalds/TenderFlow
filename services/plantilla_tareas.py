@@ -227,10 +227,6 @@ def instanciar_en_pursuit(
         if fila is not None:
             creadas += 1
 
-    if creadas:
-        from services.pursuit_tasks import sincronizar_next_action
-
-        sincronizar_next_action(organization_id, pursuit_id)
     log.info(
         "tareas_plantilla_creadas",
         origen="plantilla",

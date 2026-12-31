@@ -39,7 +39,8 @@ def equipo(client) -> tuple[int, dict[str, str]]:
 @pytest.mark.parametrize(
     "url",
     [
-        "/api/v1/analytics/scoring?exclude_dismissed=true&organization_id={org}",
+        "/api/v1/analytics/scoring?exclude_dismissed=true&exclude_con_oportunidad=true"
+        "&organization_id={org}",
         "/api/v1/analytics/resumen/desde-mi-ultima-visita?organization_id={org}",
         "/api/v1/organizations/{org}/capabilities",
     ],

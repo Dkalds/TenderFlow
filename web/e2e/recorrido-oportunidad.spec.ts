@@ -1,7 +1,7 @@
 import type { Page, Response } from "@playwright/test";
 import { test, expect } from "./cuenta-desechable";
 import { SEED_LICITACION } from "./fixtures";
-import { seleccionarFilaDelRadar } from "./radar-fila";
+import { abrirOportunidadDelInspector, seleccionarFilaDelRadar } from "./radar-fila";
 
 /**
  * Una oportunidad, del Radar a la oferta en preparación, por la consola.
@@ -38,9 +38,9 @@ test("una oportunidad va del Radar a la oferta en preparación, abriendo en su c
 
   // ── Del expediente a la oportunidad ──────────────────────────────────────
   await page.goto("/radar");
-  const fila = await seleccionarFilaDelRadar(page, TITULO);
+  await seleccionarFilaDelRadar(page, TITULO);
   const alta = await escritura(page, "POST", /\/api\/v1\/pursuits(\?|$)/, () =>
-    fila.getByRole("button", { name: /^Abrir oportunidad/ }).click(),
+    abrirOportunidadDelInspector(page).click(),
   );
   expect(alta.status(), "POST /pursuits").toBe(201);
 
@@ -175,8 +175,8 @@ test("el comité ve la oportunidad a pantalla completa y decide sin salir de ell
   // CU-40
   test.setTimeout(60_000);
   await page.goto("/radar");
-  const fila = await seleccionarFilaDelRadar(page, TITULO);
-  await fila.getByRole("button", { name: /^Abrir oportunidad/ }).click();
+  await seleccionarFilaDelRadar(page, TITULO);
+  await abrirOportunidadDelInspector(page).click();
   await page.waitForURL(/\/oportunidades\/\d+$/);
   const rutaFicha = new URL(page.url()).pathname;
 

@@ -11,6 +11,7 @@ import pytest
 
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuit_tasks import PursuitTasksRepository
+from db.repositories.pursuits import PursuitRepository
 from services.organizations import OrganizationPermissionError
 from services.plantilla_tareas import (
     PlantillaTareas,
@@ -53,7 +54,7 @@ def test_pasar_a_preparing_crea_las_tareas_una_sola_vez(equipo) -> None:
 
     pursuit, _ = create_pursuit(owner, PursuitCreate(licitacion_id="LIC-1", organization_id=org))
     for cambio in (
-        PursuitUpdate(status="qualifying"),
+        PursuitUpdate(status="qualifying", next_action="Llamar al órgano"),
         PursuitUpdate(status="go_no_go", decision="go", decision_reason="Encaje"),
         PursuitUpdate(status="preparing"),
     ):
@@ -66,9 +67,14 @@ def test_pasar_a_preparing_crea_las_tareas_una_sola_vez(equipo) -> None:
     assert repetida == 0
     tareas = PursuitTasksRepository().list_by_pursuit(org, pursuit.id)
     assert sorted((t["titulo"], t["vence"]) for t in tareas) == [
+        # Lo que el equipo había apuntado a mano no lo borra el método.
+        ("Llamar al órgano", None),
         ("Precio", None),
         ("Revisión legal", "2026-11-21"),
     ]
+    ficha = PursuitRepository().get(org, pursuit.id)
+    assert ficha is not None
+    assert (ficha["next_action"], ficha["next_action_due"]) == ("Revisión legal", "2026-11-21")
 
 
 def test_owner_y_admin_la_sustituyen_y_un_member_solo_la_lee(tmp_db, equipo) -> None:

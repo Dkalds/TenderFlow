@@ -20,7 +20,7 @@ import { FASES } from "../_lib/fases";
 export function TableroVacio() {
   return (
     // En móvil se desplaza el tablero entero; desde `md`, esta caja.
-    <div className="px-4 pt-1 pb-4 max-md:flex-none md:relative md:min-h-0 md:flex-1 md:overflow-y-auto md:px-6">
+    <div className="px-4 pt-4 pb-4 max-md:flex-none md:relative md:min-h-0 md:flex-1 md:overflow-y-auto md:px-6">
       <div className={SUPERFICIE_PANEL}>
         <PanelEmpty
           size="pagina"

@@ -64,6 +64,58 @@ describe("useCalendarioView", () => {
     expect(monthlyData).toEqual([{ mes: "Mar", count: 5, importe: 1050 }]);
   });
 
+  it("los próximos 7 días salen del año cargado, sin otra petición", async () => {
+    const { result, urls } = montar();
+    await waitFor(() => expect(result.current.proximos7).toHaveLength(7));
+    expect(result.current.proximos7.slice(0, 3)).toEqual([
+      { fecha: `${anio}-03-01`, count: 0 },
+      { fecha: `${anio}-03-02`, count: 4 },
+      { fecha: `${anio}-03-03`, count: 0 },
+    ]);
+    expect(urls()).toHaveLength(1);
+  });
+
+  it("a caballo de dos años pide su rango, y mientras no llega no los da por ceros", async () => {
+    let servirRango = false;
+    const sietes = { ...VENCIMIENTOS, dias: [{ fecha: `${anio + 1}-01-02`, count: 7, importe: 1 }] };
+    const { result, urls, client } = montarConAmbito(useCalendarioView, "?ccaa=Galicia", (ruta) =>
+      ruta.includes(`desde=${anio}-12-30`)
+        ? servirRango
+          ? sietes
+          : null
+        : { ...VENCIMIENTOS, kpis: { ...VENCIMIENTOS.kpis, hoy: `${anio}-12-30` } },
+    );
+    await waitFor(() => expect(urls()).toHaveLength(2));
+    expect(Object.fromEntries(urls()[1].searchParams)).toMatchObject({
+      desde: `${anio}-12-30`,
+      hasta: `${anio + 1}-01-05`,
+      ccaa: "Galicia",
+    });
+    expect(result.current.proximos7).toEqual([]);
+
+    servirRango = true;
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(result.current.proximos7).toHaveLength(7));
+    expect(result.current.proximos7[3]).toEqual({ fecha: `${anio + 1}-01-02`, count: 7 });
+  });
+
+  it("al cambiar de año sigue cargando hasta que llega el suyo: no pinta el anterior como ceros", async () => {
+    let servirSiguiente = false;
+    const siguiente = { ...VENCIMIENTOS, desde: `${anio + 1}-01-01`, hasta: `${anio + 1}-12-31` };
+    const { result, client } = montarConAmbito(useCalendarioView, "", (ruta) =>
+      ruta.includes(`desde=${anio + 1}-01-01`) ? (servirSiguiente ? siguiente : null) : VENCIMIENTOS,
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    act(() => result.current.setSelectedYear(anio + 1));
+    expect(result.current.vencimientos).toBeDefined();
+    expect(result.current.isLoading).toBe(true);
+
+    servirSiguiente = true;
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+  });
+
   it("el conmutador cambia a publicaciones y pide la serie diaria", async () => {
     const { result, urls } = montar();
     act(() => result.current.setModo("publicaciones"));

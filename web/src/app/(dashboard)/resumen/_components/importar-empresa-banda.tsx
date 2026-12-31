@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useOrganizacionPersonal } from "@/hooks/use-organization";
 import type { Schemas } from "@/lib/api-types";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import type { EmpresaRow } from "../../competencia/_hooks/use-maestro";
@@ -12,7 +13,11 @@ type Adjudicacion = Schemas["CompetitiveCompanyAwardDTO"];
 export function ImportarEmpresaBanda({ empresa, historial }: { empresa: EmpresaRow; historial: Adjudicacion[] }) {
   const importar = useImportarEmpresa();
   const [importado, setImportado] = useState(false);
-  const propuesta = construirPropuestaEmpresa(empresa, historial);
+  const esPersonal = useOrganizacionPersonal();
+  const completa = construirPropuestaEmpresa(empresa, historial);
+  // La personal no declara NIF ni capacidad: guardados ahí, no se verían en ninguna pantalla.
+  const propuesta = esPersonal ? { ...completa, nif: null, referencias: [] } : completa;
+  const quedaFuera = esPersonal && (completa.nif !== null || completa.referencias.length > 0);
   const hayPropuesta =
     propuesta.nif !== null ||
     propuesta.tecnologias.length > 0 ||
@@ -36,6 +41,11 @@ export function ImportarEmpresaBanda({ empresa, historial }: { empresa: EmpresaR
             .filter(Boolean)
             .join(" · ")}
         </p>
+        {quedaFuera && (
+          <p className="text-muted-foreground">
+            El NIF y las referencias se declaran en una organización compartida, no en la personal.
+          </p>
+        )}
       </div>
       {importado ? (
         <span role="status" className="text-success font-medium">

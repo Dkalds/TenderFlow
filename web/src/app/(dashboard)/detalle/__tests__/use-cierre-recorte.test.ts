@@ -6,9 +6,11 @@ const DESDE = { cierre_desde: "2026-08-26" };
 const HASTA = { cierre_hasta: "2026-08-27" };
 
 it.each([
-  ["2026-08-26", "2026-08-27", { ...DESDE, ...HASTA }, "Cierra 2026-08-26 → 2026-08-27"],
-  [null, "2026-08-27", HASTA, "Cierra hasta 2026-08-27"],
-  ["2026-08-26", null, DESDE, "Cierra desde 2026-08-26"],
+  ["2026-08-26", "2026-08-27", { ...DESDE, ...HASTA }, "Cierra del 26 ago 2026 al 27 ago 2026"],
+  // Un solo día, como lo enlaza el calendario de Mercado.
+  ["2026-08-26", "2026-08-26", { ...DESDE, cierre_hasta: "2026-08-26" }, "Cierra el 26 ago 2026"],
+  [null, "2026-08-27", HASTA, "Cierra hasta el 27 ago 2026"],
+  ["2026-08-26", null, DESDE, "Cierra desde el 26 ago 2026"],
   // El backend responde 422 a una fecha ilegible, y un 422 vacía la tabla: no viaja.
   ["27/08/2026", "mañana", {}, null],
   [null, null, {}, null],

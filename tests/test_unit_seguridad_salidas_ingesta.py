@@ -344,7 +344,6 @@ def test_borrar_una_tarea_acota_por_su_oportunidad() -> None:
     with (
         patch.object(tareas, "alcance_resuelto", alcance),
         patch.object(tareas, "_require_pursuit"),
-        patch.object(tareas, "sincronizar_next_action"),
         patch.object(tareas._repo, "delete", return_value=True) as borrar,
     ):
         tareas.delete_task(7, 99, 12, organization_id=5)

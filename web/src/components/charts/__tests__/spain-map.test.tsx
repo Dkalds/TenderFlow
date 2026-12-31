@@ -41,7 +41,11 @@ describe("SpainMap", () => {
   it("marca las comunidades del ámbito", () => {
     render(<SpainMap data={DATA} activas={new Set(["Galicia"])} onCcaaClick={vi.fn()} />);
     expect(screen.getByRole("button", { name: /^Galicia/ })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: /^Cataluña/ })).toHaveAttribute("aria-pressed", "false");
+    const fuera = screen.getByRole("button", { name: /^Cataluña/ });
+    expect(fuera).toHaveAttribute("aria-pressed", "false");
+    // Se apaga el dibujo, no la cifra.
+    expect(fuera.getAttribute("class")).toContain("[&_path]:opacity-35");
+    expect(fuera.getAttribute("class")).not.toMatch(/(^|\s)opacity-35/);
   });
 
   it("al enfocar una comunidad enseña su cifra entera", () => {

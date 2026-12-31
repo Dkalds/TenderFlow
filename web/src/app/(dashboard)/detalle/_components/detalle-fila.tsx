@@ -10,7 +10,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { estadoLabel } from "@/lib/estados";
 import { cn, formatCompactCurrency, formatCurrency, formatFechaExpediente } from "@/lib/utils";
 import type { MergedRow } from "../_hooks/detalle-table-model";
-import { DiasPlazo, FiltroCruzado, Procedimiento, RotuloMovil, Tecnologia } from "./detalle-celdas";
+import { FiltroCruzado, Procedimiento, RotuloMovil, Tecnologia } from "./detalle-celdas";
+import { DiasPlazo } from "./dias-plazo";
 
 const SEPARADOR = <span aria-hidden="true">·</span>;
 
@@ -165,7 +166,8 @@ export function DetalleFila({
                   activo={ccaaOn}
                   onToggle={onToggleCcaa}
                   className={cn(
-                    "rounded-sm px-0.5 transition-colors",
+                    // Diana de 24 px en la tarjeta sin que la línea crezca (WCAG 2.5.8).
+                    "rounded-sm px-0.5 transition-colors max-md:-my-1 max-md:py-1",
                     ccaaOn ? "bg-primary-selected text-primary font-medium" : "hover:text-foreground",
                   )}
                 />

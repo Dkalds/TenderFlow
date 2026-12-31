@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
 import { type FiltroEtiqueta, useFiltroEtiqueta } from "@/components/etiquetas/filtro-etiqueta";
 import { useHidratado } from "@/hooks/use-hidratado";
-import { useCreatePursuit } from "@/hooks/use-pursuits";
+import { useCreatePursuit, useExpedientesAbiertos } from "@/hooks/use-pursuits";
 import { useSeguimiento } from "@/hooks/use-seguimiento";
 import { useOrganizationStore } from "@/hooks/use-organization";
 import { useFilters } from "@/lib/filters";
@@ -18,7 +18,6 @@ import {
   type ScoringSignals,
   esBandaConocida,
   useDismissRadarTender,
-  useRadar,
   useRadarDismissals,
   useRadarFollowedTenders,
   useRestoreRadarTender,
@@ -29,6 +28,7 @@ import { useExplicacionesAbiertas } from "./use-explicaciones-abiertas";
 import { useFilaActiva } from "./use-fila-activa";
 import { type RadarFiltros, useRadarFiltros } from "./use-radar-filtros";
 import { type RadarProximasConsola, useRadarProximas } from "./use-radar-proximas";
+import { useRadarRanking } from "./use-radar-ranking";
 import { type ConfirmacionRestaurar, useRadarDescartadas } from "./use-radar-descartadas";
 
 /** Estado y acciones de la consola del Radar, fuera del árbol de render. */
@@ -37,6 +37,7 @@ export { SEGMENTS, SORTS, type SegmentKey, type SortKey } from "./radar-segmento
 
 /** Marca de la última visita, para el punto «nueva» de cada fila. */
 const LAST_VISIT_KEY = "radar-last-visit";
+const SIN_SEGUIDAS: ReadonlySet<string> = new Set();
 
 export interface RadarConsola extends RadarFiltros {
   rows: RadarTender[];
@@ -70,15 +71,19 @@ export interface RadarConsola extends RadarFiltros {
   marcarExplicacion: (tender: RadarTender) => void;
   /** F1.6 — filtro por etiqueta de favorito, sobre las filas ya cargadas. */
   etiqueta: FiltroEtiqueta;
-  ranking: ReturnType<typeof useRadar>["data"];
+  /** El ranking de la vista activa, con su total. */
+  ranking: Ranking["vista"]["data"];
+  recortadas: Ranking["recortadas"];
 }
+
+type Ranking = ReturnType<typeof useRadarRanking>;
 
 export function useRadarConsola(): RadarConsola {
   const router = useRouter();
   const filters = useFilters();
   const tecnologia = filters.tecnologias[0] ?? null;
   const filtros = useRadarFiltros();
-  const { data, isLoading, error, refetch } = useRadar(tecnologia, filtros.soloElegibles, filtros.deMisAlertas);
+  const { bandeja, vista, totalTodas, recortadas } = useRadarRanking(tecnologia, filtros);
   const descartes = useRadarDismissals();
   const { data: dismissedIds = [], decisiones, organizationId } = descartes;
   const dismissTender = useDismissRadarTender();
@@ -98,16 +103,18 @@ export function useRadarConsola(): RadarConsola {
   // sobrevive a la sesión y no se apaga mientras estás mirando la lista.
   // El servidor no lo conoce: mientras hidrata, como si no hubiera visita previa.
   const [visitaGuardada] = React.useState<number>(() => getJSON<number>(LAST_VISIT_KEY, 0));
-  const lastVisit = useHidratado() ? visitaGuardada : 0;
+  const hidratado = useHidratado();
+  const lastVisit = hidratado ? visitaGuardada : 0;
   React.useEffect(() => {
     return () => {
       setJSON(LAST_VISIT_KEY, Date.now());
     };
   }, []);
 
-  const followedIds = seguimiento.ids;
+  // El marco (ficha flotante) lo pide antes: puede estar ya en caché sin que el servidor lo pintara.
+  const followedIds = hidratado ? seguimiento.ids : SIN_SEGUIDAS;
 
-  const all = React.useMemo(() => data?.items ?? [], [data]);
+  const all = React.useMemo(() => vista.data?.items ?? [], [vista.data]);
 
   const restore = React.useCallback(
     (idExterno: string, equipo = false) => restoreTender.mutate(equipo ? { idExterno, equipo } : idExterno),
@@ -117,9 +124,9 @@ export function useRadarConsola(): RadarConsola {
   // entrar: los dos segmentos se hidratan por id y cuentan el total real (con 9
   // seguidas y 6 fuera del corte, «Siguiendo» decía 3).
   const delEquipo = new Set(decisiones?.historial?.filter((d) => d.equipo && d.vigente).map((d) => d.id_externo));
-  const descartadas = useRadarDescartadas(dismissedIds, segment === "descartadas", restore, delEquipo);
+  const descartadas = useRadarDescartadas(dismissedIds, segment === "descartadas", restore, delEquipo, tecnologia);
   const idsSeguidos = React.useMemo(() => [...followedIds].sort(), [followedIds]);
-  const seguidas = useRadarFollowedTenders(idsSeguidos, segment === "siguiendo");
+  const seguidas = useRadarFollowedTenders(idsSeguidos, segment === "siguiendo", tecnologia);
 
   // «Próximas» no tiene score ni plazo y trae su propio total.
   const proximas = useRadarProximas();
@@ -128,16 +135,14 @@ export function useRadarConsola(): RadarConsola {
   const etiqueta = useFiltroEtiqueta("favorito", idsVisibles);
   const pasaEtiqueta = etiqueta.pasa;
 
-  const counts = React.useMemo(
-    () => ({
-      bandeja: all.filter((t) => !dismissed.has(t.id_externo) && !followedIds.has(t.id_externo)).length,
-      proximas: proximas.total,
-      siguiendo: followedIds.size,
-      descartadas: descartadas.vigentes.length,
-      todas: all.length,
-    }),
-    [all, dismissed, descartadas.vigentes, followedIds, proximas.total],
-  );
+  const porRevisar = (t: RadarTender) => !dismissed.has(t.id_externo) && !followedIds.has(t.id_externo);
+  const counts = {
+    bandeja: bandeja.data?.items.filter(porRevisar).length ?? null,
+    proximas: proximas.total,
+    siguiendo: !hidratado || seguimiento.isLoading ? null : followedIds.size,
+    descartadas: descartes.data ? descartadas.vigentes.length : null,
+    todas: totalTodas,
+  };
 
   const rows = React.useMemo(() => {
     // La bandeja «Próximas» la pinta `RadarProximas` con sus propias filas: no
@@ -162,10 +167,10 @@ export function useRadarConsola(): RadarConsola {
   }, [all, descartadas.items, seguidas.items, segment, sort, dismissed, followedIds, pasaEtiqueta]);
 
   const cargando =
-    isLoading ||
+    vista.isLoading ||
     (segment === "siguiendo" && seguidas.isLoading) ||
     (segment === "descartadas" && descartadas.isLoading);
-  const { active, activeIndex, setSelected } = useFilaActiva(rows, cargando);
+  const { active, activeIndex, setSelected } = useFilaActiva(rows, cargando, useExpedientesAbiertos());
 
   const setSegment = React.useCallback(
     (next: SegmentKey) => {
@@ -177,9 +182,8 @@ export function useRadarConsola(): RadarConsola {
 
   const { marcar: marcarExplicacion, abierta: explicacionAbierta } = useExplicacionesAbiertas();
 
-  // Descartar, silenciar y posponer (F5.6) son el mismo POST con otra acción.
-  // El score y la banda viajan con él: son los que el usuario tenía delante al
-  // decidir, y no se pueden reconstruir después (revisión v93).
+  // Descartar, silenciar y posponer son el mismo POST con otra acción. El score y la
+  // banda que se tenían delante al decidir viajan con él: después no se reconstruyen.
   const aplazar = React.useCallback(
     (tender: RadarTender, accion?: AccionAplazar, dias?: number, opciones?: OpcionesDescarte) => {
       const titulo = !accion
@@ -200,8 +204,7 @@ export function useRadarConsola(): RadarConsola {
           ...opciones,
         },
         {
-          // El aviso con «Deshacer» sale tras confirmarse el POST: evita que
-          // un DELETE rápido llegue antes que el alta y se pierda.
+          // Tras confirmarse el POST: un «Deshacer» rápido llegaría antes que el alta y se perdería.
           onSuccess: () => {
             toast(titulo, {
               description: tender.titulo ?? undefined,
@@ -268,11 +271,12 @@ export function useRadarConsola(): RadarConsola {
     counts,
     proximas,
     ...filtros,
-    ranking: data,
-    signals: data?.signals,
+    ranking: vista.data,
+    recortadas,
+    signals: vista.data?.signals,
     isLoading: cargando,
-    error: error ?? descartes.error,
-    refetch: descartes.error ? descartes.refetch : refetch,
+    error: vista.error ?? descartes.error,
+    refetch: descartes.error ? descartes.refetch : vista.refetch,
     setSegment,
     setSelected,
     dismissedCount: descartadas.confirmacion.total,

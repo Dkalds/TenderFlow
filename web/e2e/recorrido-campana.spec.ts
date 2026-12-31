@@ -73,8 +73,8 @@ test("la campana enseña solo lo tuyo, lo marca al abrirlo y pausa la regla sin 
   const mencion = menu.getByRole("menuitem", { name: `${MENCION} (sin leer)` });
   await expect(alerta).toBeVisible();
   await expect(mencion).toBeVisible();
-  // Las dos llevan a la oportunidad: el expediente de la regla ya es una del equipo.
-  await expect(mencion).toHaveAttribute("href", `/oportunidades/${pid}`);
+  // Las dos llevan a la oportunidad (el expediente de la regla ya es una del equipo); la mención, a su hilo.
+  await expect(mencion).toHaveAttribute("href", `/oportunidades/${pid}?tab=conversacion`);
   await expect(alerta).toHaveAttribute("href", `/oportunidades/${pid}`);
   // Solo lo suyo: los expedientes publicados estos días son del Resumen, no de aquí.
   await expect(menu.getByRole("menuitem", { name: /\(sin leer\)/ })).toHaveCount(2);
@@ -85,7 +85,7 @@ test("la campana enseña solo lo tuyo, lo marca al abrirlo y pausa la regla sin 
   // ── Abrir la mención la marca a ella sola ────────────────────────────────
   await campana(page, 2).click();
   await mencion.click();
-  await page.waitForURL(`**/oportunidades/${pid}`);
+  await page.waitForURL((url) => url.pathname === `/oportunidades/${pid}`);
   await expect(page.getByRole("heading", { level: 1, name: SEED_LICITACION.tituloRadar })).toBeVisible();
   await expect(campana(page, 1)).toBeVisible();
 

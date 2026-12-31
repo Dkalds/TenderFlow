@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * Los gráficos de Tecnologías: cuánto pesa cada una, en licitaciones y en
- * importe, y su evolución mensual (con su conmutador de métrica).
+ * Los gráficos de Tecnologías: cuánto pesa cada una y su evolución mensual,
+ * cada uno con su conmutador entre licitaciones e importe.
  */
 
+import { useState } from "react";
 import dynamic from "next/dynamic";
 
 import { Panel, PanelEmpty, PanelLoading, PanelTitle, Segmented } from "@/components/console/panel";
@@ -77,43 +78,37 @@ export function TecnologiasBarras({
   importeBar: TecnologiaItem[];
   isLoading: boolean;
 }) {
+  const [metrica, setMetrica] = useState<TrendMetric>("count");
+  const enEuros = metrica === "importe";
+  const barras = enEuros ? importeBar : volumeBar;
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <Panel className="min-w-0">
-        <PanelTitle title="Licitaciones por tecnología" />
-        {isLoading ? (
-          <PanelLoading height={420} />
-        ) : volumeBar.length > 0 ? (
-          <BarrasTecnologia
-            data={volumeBar}
-            categoria="tecnologia"
-            valor="count"
-            serie="Licitaciones"
-            formato={formatNumber}
-            detalle={(t) => `${formatNumber(t.count)} · ${formatCurrency(t.importe)}`}
-          />
-        ) : (
-          <PanelEmpty title="Ninguna tecnología" hint={VACIO} size="sm" />
-        )}
-      </Panel>
-
-      <Panel className="min-w-0">
-        <PanelTitle title="Importe por tecnología" />
-        {isLoading ? (
-          <PanelLoading height={420} />
-        ) : importeBar.length > 0 ? (
-          <BarrasTecnologia
-            data={importeBar}
-            categoria="tecnologia"
-            valor="importe"
-            serie="Importe"
-            formato={formatCompactCurrency}
-            detalle={(t) => `${formatCurrency(t.importe)} · ${formatNumber(t.count)} licitaciones`}
-          />
-        ) : (
-          <PanelEmpty title="Ninguna tecnología" hint={VACIO} size="sm" />
-        )}
-      </Panel>
-    </div>
+    <Panel className="min-w-0">
+      <PanelTitle
+        title="Qué tecnologías pesan más"
+        actions={
+          <Segmented value={metrica} onChange={setMetrica} options={METRICAS} aria-label="Métrica de las barras" />
+        }
+      />
+      {isLoading ? (
+        <PanelLoading height={420} />
+      ) : barras.length > 0 ? (
+        <BarrasTecnologia
+          data={barras}
+          categoria="tecnologia"
+          valor={metrica}
+          serie={enEuros ? "Importe" : "Licitaciones"}
+          formato={enEuros ? formatCompactCurrency : formatNumber}
+          detalle={(t) =>
+            enEuros
+              ? `${formatCurrency(t.importe)} · ${formatNumber(t.count)} licitaciones`
+              : `${formatNumber(t.count)} · ${formatCurrency(t.importe)}`
+          }
+        />
+      ) : volumeBar.length > 0 ? (
+        <PanelEmpty title="Sin importes" hint="Ninguna licitación con tecnología publica su importe." size="sm" />
+      ) : (
+        <PanelEmpty title="Ninguna tecnología" hint={VACIO} size="sm" />
+      )}
+    </Panel>
   );
 }

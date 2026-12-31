@@ -6,15 +6,16 @@
  * en el `page.tsx` de la ruta.
  */
 
-import { PanelError } from "@/components/console/panel";
+import { EnlaceIr, PanelError } from "@/components/console/panel";
 import { ExportPopover } from "@/components/export-popover";
+import { useScopedHref } from "@/lib/filters";
 
 import { useGeografiaView } from "../_hooks/use-geografia-view";
 import { GeografiaRanking, GeografiaReparto } from "./geografia-graficos";
 import { GeografiaMapa } from "./geografia-mapa";
 import { GeografiaTablaCcaa, GeografiaTablaProvincias } from "./geografia-tablas";
 import { TitularVista } from "./titular-vista";
-import { titularGeografia } from "./titulares";
+import { titularComunidad, titularGeografia } from "./titulares";
 
 export default function GeografiaView() {
   const {
@@ -40,19 +41,22 @@ export default function GeografiaView() {
     error,
     refetch,
   } = useGeografiaView();
+  const scopedHref = useScopedHref();
 
   if (error) {
     return <PanelError title="No se pudo cargar la geografía" error={error} onRetry={refetch} />;
   }
 
   const hayElegida = activeCcaa.size > 0;
+  // Con varias no hay cifra servida que las sume, y aquí no se suma.
+  const elegida = activeCcaa.size === 1 ? items.find((i) => activeCcaa.has(i.ccaa)) : undefined;
 
   return (
     <div className="space-y-4">
       <TitularVista
         // La API reparte todas las comunidades aunque el ámbito tenga alguna:
-        // con una elegida, la frase hablaría de otras.
-        titular={hayElegida ? null : titularGeografia(items, top3Concentration)}
+        // con una elegida, la frase de la concentración hablaría de otras.
+        titular={hayElegida ? titularComunidad(elegida) : titularGeografia(items, top3Concentration)}
         pregunta="Dónde se licita en el ámbito actual"
         detalle={
           hayElegida
@@ -62,6 +66,8 @@ export default function GeografiaView() {
               }. Pulsa una en el mapa o en los gráficos para quedarte con ella.`
         }
       >
+        {/* Sin cifra: esta vista cuenta todo lo publicado y el listado, solo lo de tecnología. */}
+        {hayElegida && <EnlaceIr href={scopedHref("/detalle")}>Ver sus licitaciones</EnlaceIr>}
         <ExportPopover extraParams={{ recurso: "geografia" }} label="Exportar geografía" />
       </TitularVista>
 

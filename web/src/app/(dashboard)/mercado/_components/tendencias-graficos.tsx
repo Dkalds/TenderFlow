@@ -51,7 +51,10 @@ export function TendenciasVolumen({ series, isLoading }: { series: TrendPoint[];
             <CartesianGrid vertical={false} />
             <XAxis dataKey="period" tickFormatter={(p: string) => formatMonth(p, true)} minTickGap={16} />
             <YAxis width={44} tickFormatter={(v: number) => formatNumber(v)} allowDecimals={false} />
-            <Tooltip formatter={(value) => [formatNumber(value as number), "Licitaciones"]} />
+            <Tooltip
+              labelFormatter={(m) => formatMonth(String(m), true)}
+              formatter={(value) => [formatNumber(value as number), "Licitaciones"]}
+            />
             <Bar
               dataKey="count"
               fill={SERIE_PRINCIPAL}
@@ -79,7 +82,10 @@ export function TendenciasAcumulado({ data, isLoading }: { data: CumulativePoint
             <XAxis dataKey="period" tickFormatter={(p: string) => formatMonth(p, true)} minTickGap={16} />
             {/* 80 px: con 64, «1,6 mil M €» perdía el primer dígito. */}
             <YAxis width={80} tickFormatter={(v: number) => formatCompactCurrency(v)} />
-            <Tooltip formatter={(value) => [formatCurrency(value as number), "Acumulado"]} />
+            <Tooltip
+              labelFormatter={(m) => formatMonth(String(m), true)}
+              formatter={(value) => [formatCurrency(value as number), "Acumulado"]}
+            />
             <Area
               type="monotone"
               dataKey="importe_acumulado"

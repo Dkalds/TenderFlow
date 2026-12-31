@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import type { PipelineAgenda } from "@/hooks/use-pursuits";
 
 /**
@@ -44,7 +44,7 @@ const {
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
   dismissMutate: vi.fn((_vars?: unknown, opts?: { onSuccess?: () => void }) => opts?.onSuccess?.()),
   createPursuit: vi.fn().mockResolvedValue({ id: 42, organization_id: 3 }),
-  updatePursuit: { mutate: vi.fn<(cambio: unknown, opts: { onSuccess: () => void }) => void>(), isPending: false },
+  updatePursuit: { mutate: vi.fn(), isPending: false, alAceptar: undefined as (() => void) | undefined },
   moverMutate: vi.fn(),
   // Retirar va con `mutateAsync`: son varias seguidas y hay que saber cuáles
   // salieron. Decidir es una sola y va con `mutate`.
@@ -78,7 +78,8 @@ vi.mock("@/hooks/use-pursuits", () => ({
     return agendaState;
   },
   useCreatePursuit: () => ({ mutateAsync: createPursuit, isPending: false }),
-  useUpdatePursuit: () => updatePursuit,
+  useUpdatePursuit: (_id: unknown, _meta: unknown, alAceptar?: () => void) =>
+    Object.assign(updatePursuit, { alAceptar }),
   useMoverPursuit: () => ({ mutate: moverMutate, mutateAsync: moverAsync, isPending: false }),
 }));
 vi.mock("@/hooks/use-pursuit-tasks", () => ({
@@ -512,9 +513,9 @@ describe("AgendaView — una fila por clase de compromiso", () => {
     expect(
       screen.getByText("Plazo de presentación · Preparando oferta · Adri Speck · Junta de Andalucía"),
     ).toBeInTheDocument();
-    // Tarea: el título es lo que hay que hacer, y la meta dice de qué es.
+    // Tarea: el título es lo que hay que hacer, y la meta dice de quién y de qué es.
     expect(screen.getByText("Pedir el certificado de solvencia")).toBeInTheDocument();
-    expect(screen.getByText("Acción de «Mantenimiento S/4» · En cualificación")).toBeInTheDocument();
+    expect(screen.getByText("Acción · Junta de Andalucía · En cualificación · Mantenimiento S/4")).toBeInTheDocument();
     // Contrato con ventana abierta: cuándo se espera la relicitación y cuándo
     // vence de verdad el contrato — dos fechas distintas.
     expect(screen.getByText(/Ventana de relicitación · SESCAM · contrato vence el/)).toBeInTheDocument();
@@ -525,6 +526,19 @@ describe("AgendaView — una fila por clase de compromiso", () => {
     expect(filas().getByText("dom 16 ago")).toBeInTheDocument();
     expect(filas().getByText("3 d")).toBeInTheDocument();
     expect(filas().getByText("31 ene 2027")).toBeInTheDocument();
+  });
+
+  it("la fórmula administrativa del título se salta en la tarea y se atenúa en la señal", () => {
+    const titulo = "El objeto del presente contrato es la contratación de los servicios de migración a S/4HANA";
+    pintar({ items: [{ ...TAREA, titulo }] });
+    expect(
+      filas().getByRole("button", { name: /: Pedir.*En cualificación · servicios de migración a S\/4HANA/ }),
+    ).toBeInTheDocument();
+    cleanup();
+
+    irA("/mi-pipeline?carril=triaje");
+    pintar({ items: [{ ...SENAL, titulo }] });
+    expect(filas().getByText(/^El objeto del presente contrato/)).toHaveClass("text-muted-foreground");
   });
 
   it("ofrece una sola acción primaria por clase", () => {
@@ -700,7 +714,7 @@ it("AgendaView — la revisión de un contrato ganado (CU-49) se registra: compl
   pintar({ items: [{ ...TAREA, status: "won", titulo: "Soporte SAP SESCAM" }] });
   const destino = "/oportunidades?vista=cartera&obligaciones=11";
 
-  expect(filas().getByText(/Obligación del contrato «Soporte SAP SESCAM»/)).toBeInTheDocument();
+  expect(filas().getByText("Obligación del contrato · Junta de Andalucía · Soporte SAP SESCAM")).toBeInTheDocument();
   expect(filas().queryByRole("button", { name: /Completar/ })).not.toBeInTheDocument();
   pulsar(/Registrar revisión/, filas());
   expect(push).toHaveBeenLastCalledWith(destino);
@@ -734,6 +748,21 @@ describe("AgendaView — inspector", () => {
     expect(casillas.map((casilla) => casilla.getAttribute("aria-checked"))).toEqual(["false", "true"]);
     fireEvent.click(casillas[0]);
     expect(actualizarTarea).toHaveBeenCalledWith({ pursuitId: 11, taskId: 77, estado: "hecha" });
+  });
+
+  it("una tarea enseña el plazo de su oportunidad aunque el filtro la deje fuera, y sin ella no dice nada", () => {
+    irA("/mi-pipeline?filtro=accion_vencida");
+    const tarea = { ...TAREA, cuenta_en: ["accion_vencida" as const] };
+    pintar({ items: [item(), tarea] });
+    const linea = inspector().getByText("Presentación").closest("div")!;
+    expect(linea).toHaveTextContent(/3 d\s*16 ago 2026/);
+    // El tono de la Agenda: la semana, en ámbar.
+    expect(within(linea).getByText("3 d")).toHaveClass("text-warning");
+    cleanup();
+
+    pintar({ items: [tarea] });
+    expect(inspector().queryByText("Presentación")).toBeNull();
+    expect(inspector().getByText("Interna")).toBeInTheDocument();
   });
 
   it("añade una tarea con su fecha", () => {
@@ -1233,7 +1262,8 @@ describe("AgendaView — la próxima acción a medias", () => {
   });
 
   describe("mientras se guarda", () => {
-    const responderGuardado = () => act(() => updatePursuit.mutate.mock.lastCall![1].onSuccess());
+    // Lo que hace el hook al contestar la API, antes de releer la agenda.
+    const responderGuardado = () => act(() => updatePursuit.alAceptar!());
 
     /** Escribe `texto` y pulsa «Guardar». `llega` pinta la acción y la versión que manda después la API. */
     function guardar(pursuitId: number, texto: string) {
@@ -1248,10 +1278,12 @@ describe("AgendaView — la próxima acción a medias", () => {
 
     it("no pierde el texto nuevo editado con el guardado pendiente", () => {
       const llega = guardar(901, "Llamar al cliente");
-      expect(updatePursuit.mutate).toHaveBeenCalledWith(
-        { next_action: "Llamar al cliente", next_action_due: "2026-08-15", expected_version: 1 },
-        expect.objectContaining({ onSuccess: expect.any(Function) }),
-      );
+      // Sin callbacks: los de `mutate` se pierden si la relectura remonta el editor.
+      expect(updatePursuit.mutate).toHaveBeenCalledWith({
+        next_action: "Llamar al cliente",
+        next_action_due: "2026-08-15",
+        expected_version: 1,
+      });
 
       updatePursuit.isPending = true;
       llega("Enviar borrador", 1);
@@ -1267,6 +1299,15 @@ describe("AgendaView — la próxima acción a medias", () => {
       expect(campo()).toHaveValue("Llamar al cliente y confirmar pliego");
       expect(inspector().getByText("Borrador sin guardar, recuperado")).toBeInTheDocument();
       expect(inspector().getByRole("button", { name: "Guardar" })).toBeEnabled();
+    });
+
+    it("lo escrito entre la respuesta y la relectura de la agenda tampoco se pierde", () => {
+      const llega = guardar(904, "Llamar al cliente");
+      responderGuardado();
+      redactar("Llamar al cliente el lunes");
+      llega("Llamar al cliente", 2);
+
+      expect(campo()).toHaveValue("Llamar al cliente el lunes");
     });
 
     it("conserva también el borrador si se vuelve al valor original", () => {

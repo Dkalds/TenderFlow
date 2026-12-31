@@ -49,7 +49,8 @@ const REGLAS = "/api/v1/watchlist/rules";
 const PURSUITS = "/api/v1/pursuits";
 
 const CAPACIDAD = "Completa la capacidad de tu organización";
-const ALERTA = "Revisa tu alerta";
+const CREAR_ORGANIZACION = "Crea tu organización";
+const ALERTA = "Crea tu primera alerta";
 const OPORTUNIDAD = "Abre tu primera oportunidad";
 
 const incompletos = (...campos_incompletos: string[]) => ({ organization_id: 1, campos_incompletos });
@@ -68,7 +69,9 @@ const conRegla = (active: boolean) => ({
 const conPursuits = (total: number) => ({
   [PURSUITS]: { items: [], total, limit: 50, offset: 0, organization_id: 1 },
 });
-const comoRol = (role: string) => ({ [ORGANIZACIONES]: [{ id: 1, name: "Acme", role }] });
+const comoRol = (role: string, is_personal = false) => ({
+  [ORGANIZACIONES]: [{ id: 1, name: "Acme", role, is_personal }],
+});
 
 /** La cuenta recién creada: nada declarado, nada abierto. */
 const CUENTA_NUEVA = {
@@ -132,6 +135,28 @@ describe("PrimerosPasos", () => {
     expect(screen.queryByText(/bienvenid/i)).not.toBeInTheDocument();
   });
 
+  it("en la organización personal, el paso es crear una compartida: ahí no hay capacidad que completar", async () => {
+    Object.assign(backend.respuestas, comoRol("owner", true));
+    renderBanda({ sinPerfil: true });
+    await esperarResuelto(0);
+
+    expect(screen.queryByText(CAPACIDAD)).toBeNull();
+    expect(screen.getByText(CREAR_ORGANIZACION).closest("a")).toHaveAttribute(
+      "href",
+      "/equipo?tab=organizacion#nueva-organizacion",
+    );
+    expect(filaDe(CREAR_ORGANIZACION).getByText(/^en ella declaras a qué se dedica/)).toBeInTheDocument();
+    expect(rutasPedidas()).not.toContain(NIFS);
+  });
+
+  it("el botón sólido es solo el del primer paso pendiente", async () => {
+    Object.assign(backend.respuestas, conPursuits(1));
+    renderBanda();
+    await esperarResuelto(1);
+    expect(screen.getByText("Crear la alerta").className).toContain("bg-primary");
+    expect(screen.getByText("Completar en Equipo").className).not.toContain("bg-primary");
+  });
+
   it("CU-34: del NIF a una licitación y una alerta editable, sin guardar la identidad ni crear reglas", async () => {
     renderBanda();
     const campo = await screen.findByLabelText("Nombre o NIF de tu empresa", {}, { timeout: 5000 });
@@ -144,7 +169,8 @@ describe("PrimerosPasos", () => {
     pulsar("Madrid");
     pulsar("Ayuntamiento");
     pulsar("CPV 7221");
-    fireEvent.change(screen.getByLabelText("Tecnología"), { target: { value: "ERP" } });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Tecnología" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: /ERP/ }));
     pulsar("Ver licitaciones");
     const seguir = await screen.findByRole("button", { name: "Seguir Soporte de aplicaciones" });
     const consulta = rutasPedidas().find((url) => url.startsWith("/api/v1/licitaciones/cursor?"));
@@ -193,7 +219,7 @@ describe("PrimerosPasos", () => {
     ],
     // Lo que falta del perfil sí puede leerlo quien no gestiona la organización.
     ["capacidad incompleta vista por un miembro", comoRol("member"), CAPACIDAD, "pendiente"],
-    ["alerta pausada: revisarla es tenerla", conRegla(false), ALERTA, "hecho"],
+    ["alerta pausada: ya está creada", conRegla(false), ALERTA, "hecho"],
     ["una oportunidad abierta", conPursuits(1), OPORTUNIDAD, "hecho"],
   ])("%s", async (_caso, respuestas, titulo, estado) => {
     Object.assign(backend.respuestas, respuestas);
@@ -298,7 +324,7 @@ describe("PrimerosPasos · posición", () => {
   it("arriba explica el ámbito en vez de la franja del marco, y «Ocultar» cierra las dos cosas", async () => {
     renderBanda({ posicion: "arriba" });
     await esperarResuelto(0);
-    expect(ambito()).toHaveTextContent(/El ámbito filtra todas las pantallas/);
+    expect(ambito()).toHaveTextContent(/El ámbito filtra las pantallas que llevan su barra/);
 
     pulsar("Ocultar los primeros pasos");
     expect(ambitoIntroVista()).toBe(true);

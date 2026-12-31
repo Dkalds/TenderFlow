@@ -66,10 +66,10 @@ export const PASOS: readonly DefinicionPaso[] = [
   },
   {
     id: "alerta",
-    titulo: "Revisa tu alerta",
+    titulo: "Crea tu primera alerta",
     gana: "elige qué novedades quieres recibir y con qué frecuencia",
     href: "/mi-watchlist",
-    cta: "Revisar la alerta",
+    cta: "Crear la alerta",
     icon: ICONO_ESPACIO["mi-watchlist"],
   },
   {
@@ -81,6 +81,14 @@ export const PASOS: readonly DefinicionPaso[] = [
     icon: ICONO_ESPACIO.equipo,
   },
 ];
+
+/** El último paso en la organización personal, que no declara NIF ni capacidad: antes hay que crear una. */
+const CREAR_ORGANIZACION: Pick<DefinicionPaso, "titulo" | "gana" | "href" | "cta"> = {
+  titulo: "Crea tu organización",
+  gana: "en ella declaras NIF, certificaciones y facturación: sin ellos, el checklist de cada pliego contesta «desconocido»",
+  href: "/equipo?tab=organizacion#nueva-organizacion",
+  cta: "Crearla en Equipo",
+};
 
 export interface PasoDerivado extends DefinicionPaso {
   estado: EstadoPaso;
@@ -94,8 +102,12 @@ export function estadoDe(senal: SenalPaso | undefined): EstadoPaso {
   return "desconocido";
 }
 
-export function derivarPasos(senales: Partial<Record<PasoId, SenalPaso>>): PasoDerivado[] {
-  return PASOS.map((paso) => ({ ...paso, estado: estadoDe(senales[paso.id]) }));
+export function derivarPasos(senales: Partial<Record<PasoId, SenalPaso>>, esPersonal = false): PasoDerivado[] {
+  return PASOS.map((paso) => ({
+    ...paso,
+    ...(esPersonal && paso.id === "capacidad" ? CREAR_ORGANIZACION : null),
+    estado: estadoDe(senales[paso.id]),
+  }));
 }
 
 /**

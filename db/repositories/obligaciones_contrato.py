@@ -14,7 +14,11 @@ from contextlib import contextmanager
 
 from db.connection import _PgConnAdapter
 from db.database import connect, now_utc_iso
-from db.repositories.pursuit_tasks import MAX_TITULO
+from db.repositories.pursuit_tasks import (
+    MAX_TITULO,
+    adoptar_accion_manual,
+    derivar_next_action,
+)
 from db.repositories.pursuits import ObligacionEventRow, PursuitRepository
 
 
@@ -28,6 +32,9 @@ class CambioObligaciones:
         self._organization_id = organization_id
         self._pursuit_id = pursuit_id
         self._actor_user_id = actor_user_id
+        #: Si cambió alguna tarea. Sin eso no hay nada que derivar, y hacerlo
+        #: borraría una próxima acción escrita a mano.
+        self.toco_tareas = False
 
     def eventos(self) -> list[ObligacionEventRow]:
         """Los del contrato hasta ahora: nadie puede añadir otro hasta terminar."""
@@ -57,6 +64,11 @@ class CambioObligaciones:
         )
 
     def crear_tarea(self, titulo: str, *, vence: str, responsable_user_id: int | None) -> int:
+        # Si ya se cerró una tarea aquí, ``next_action`` es su título y no algo escrito a mano.
+        if not self.toco_tareas:
+            adoptar_accion_manual(
+                self._conn, self._organization_id, self._pursuit_id, titulo_nuevo=titulo
+            )
         ahora = now_utc_iso()
         fila = self._conn.execute(
             "INSERT INTO pursuit_tasks "
@@ -74,6 +86,7 @@ class CambioObligaciones:
             ),
         ).fetchone()
         assert fila is not None  # Un INSERT … RETURNING siempre devuelve su fila.
+        self.toco_tareas = True
         return int(fila[0])
 
     def mover_tarea(self, tarea_id: int, *, vence: str, responsable_user_id: int | None) -> bool:
@@ -91,25 +104,29 @@ class CambioObligaciones:
                 self._organization_id,
             ),
         )
-        return bool(cur.rowcount)
+        movida = bool(cur.rowcount)
+        self.toco_tareas |= movida
+        return movida
 
     def cerrar_tarea(self, tarea_id: int) -> None:
         """La da por hecha, si seguía abierta."""
-        self._conn.execute(
+        cur = self._conn.execute(
             "UPDATE pursuit_tasks SET estado = 'hecha', updated_at = %s "
             "WHERE id = %s AND pursuit_id = %s AND organization_id = %s "
             "AND estado IN ('pendiente', 'en_curso') AND deleted_at IS NULL",
             (now_utc_iso(), tarea_id, self._pursuit_id, self._organization_id),
         )
+        self.toco_tareas |= bool(cur.rowcount)
 
     def borrar_tarea(self, tarea_id: int) -> None:
         """Borrado lógico, si seguía abierta: una hecha es historial del equipo."""
-        self._conn.execute(
+        cur = self._conn.execute(
             "UPDATE pursuit_tasks SET deleted_at = now() "
             "WHERE id = %s AND pursuit_id = %s AND organization_id = %s "
             "AND estado IN ('pendiente', 'en_curso') AND deleted_at IS NULL",
             (tarea_id, self._pursuit_id, self._organization_id),
         )
+        self.toco_tareas |= bool(cur.rowcount)
 
 
 @contextmanager
@@ -120,17 +137,20 @@ def cambio_en_exclusiva(
 
     El segundo que llega espera aquí y lee ya lo que escribió el primero.
     ``NO KEY`` porque basta para eso y deja insertar comentarios o tareas, que
-    solo comprueban que la oportunidad existe. Dentro no se abre otra conexión
-    ni se escribe en ``pursuits``: ``next_action`` se deriva después.
+    solo comprueban que la oportunidad existe. Dentro no se abre otra conexión, y
+    ``next_action`` se deriva al salir, en la misma transacción.
     """
     with connect() as conn:
         conn.execute(
             "SELECT 1 FROM pursuits WHERE id = %s AND organization_id = %s FOR NO KEY UPDATE",
             (pursuit_id, organization_id),
         )
-        yield CambioObligaciones(
+        cambio = CambioObligaciones(
             conn,
             organization_id=organization_id,
             pursuit_id=pursuit_id,
             actor_user_id=actor_user_id,
         )
+        yield cambio
+        if cambio.toco_tareas:
+            derivar_next_action(conn, organization_id, pursuit_id)

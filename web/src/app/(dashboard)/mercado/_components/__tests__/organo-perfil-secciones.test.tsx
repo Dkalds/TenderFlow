@@ -17,6 +17,13 @@ const DESDE = "Puntuadas entre las publicadas después del 12 mar 2024.";
 const pintar = (props: Partial<Parameters<typeof MejorPuntuadas>[0]>) =>
   render(<MejorPuntuadas items={ITEMS} {...props} />, { wrapper: TooltipProvider });
 
+it("cada título abre su ficha y lleva su importe solo si se publicó", () => {
+  pintar({ items: [{ ...ITEMS[0], url: "https://fuente.example/1", importe: 12_500 }, ITEMS[1]] });
+  expect(screen.getByRole("link", { name: "Mantenimiento SAP" })).toHaveAttribute("href", "/detalle?lic=L-1");
+  expect(screen.getAllByRole("link")).toHaveLength(2);
+  expect(screen.getAllByText(/€$/)).toHaveLength(1);
+});
+
 it("sin corte no añade nota", () => {
   pintar({});
   expect(screen.queryByText(/Puntuadas entre/)).toBeNull();

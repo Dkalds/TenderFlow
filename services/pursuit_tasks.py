@@ -1,8 +1,8 @@
 """Tareas de una oportunidad: permisos y forma de salida (C6.1).
 
-El SQL está en `db/repositories/pursuit_tasks.py`. Aquí vive quién puede qué y
-la derivación de `next_action`, que sigue siendo el campo que leen el tablero,
-la agenda y el ICS.
+Aquí vive quién puede qué. El SQL está en `db/repositories/pursuit_tasks.py`, y
+con él la derivación de `next_action`, que sigue siendo el campo que leen el
+tablero, la agenda y el ICS.
 """
 
 from __future__ import annotations
@@ -11,12 +11,9 @@ from typing import Any
 
 from db.repositories.pursuit_tasks import ESTADOS, PursuitTasksRepository, TareaRow
 from db.repositories.pursuits import PursuitRepository
-from observability.logging import get_logger
 from services.organizations import alcance_resuelto, require_active_member
 from services.pursuits import PursuitNotFoundError
 from shared.dates import hoy_peninsular
-
-log = get_logger(__name__)
 
 _repo = PursuitTasksRepository()
 _pursuits = PursuitRepository()
@@ -72,7 +69,6 @@ def create_task(
         )
         if fila is None:
             raise PursuitNotFoundError("Oportunidad no encontrada.")
-        sincronizar_next_action(resolved_id, pursuit_id)
         return fila
 
 
@@ -95,7 +91,6 @@ def update_task(
         fila = _repo.update(resolved_id, task_id, pursuit_id=pursuit_id, **cambios)
         if fila is None:
             raise PursuitTaskNotFoundError("Tarea no encontrada.")
-        sincronizar_next_action(resolved_id, pursuit_id)
         return fila
 
 
@@ -106,7 +101,6 @@ def delete_task(
         _require_pursuit(resolved_id, pursuit_id)
         if not _repo.delete(resolved_id, task_id, pursuit_id=pursuit_id):
             raise PursuitTaskNotFoundError("Tarea no encontrada.")
-        sincronizar_next_action(resolved_id, pursuit_id)
 
 
 def agenda(user_id: int, *, organization_id: int | None = None, limit: int = 100) -> list[TareaRow]:
@@ -162,32 +156,3 @@ def emitir_tareas_que_vencen(fecha: str | None = None) -> int:
         )
         emitidos += 1
     return emitidos
-
-
-def sincronizar_next_action(organization_id: int, pursuit_id: int) -> None:
-    """Deja `next_action` reflejando la tarea abierta más urgente.
-
-    `next_action` **no se retira** (el tablero, la agenda y el ICS lo leen): se
-    convierte en una vista derivada. Se recalcula tras cada escritura y no al
-    leer porque los consumidores son muchos y las escrituras pocas; recalcular
-    al leer haría que cada carga del tablero escribiera en `pursuits`.
-
-    Fail-open: si la sincronización falla, la tarea ya está guardada y el campo
-    derivado se corrige en la siguiente escritura. Perder la tarea por no poder
-    actualizar un campo que se puede recalcular sería el peor intercambio.
-    """
-    try:
-        siguiente = _repo.siguiente_accion(organization_id, pursuit_id)
-        _pursuits.set_next_action_derivada(
-            organization_id,
-            pursuit_id,
-            titulo=siguiente["titulo"] if siguiente else None,
-            vence=siguiente["vence"] if siguiente else None,
-        )
-    except Exception:
-        log.warning(
-            "pursuit_next_action_sync_failed",
-            pursuit_id=pursuit_id,
-            organization_id=organization_id,
-            exc_info=True,
-        )

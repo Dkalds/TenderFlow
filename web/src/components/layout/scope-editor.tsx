@@ -8,12 +8,13 @@ import { ETIQUETA_CAMPO } from "@/components/ui/field";
 import { InputImporte } from "@/components/ui/input-importe";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { SearchAutocomplete } from "@/components/ui/search-autocomplete";
+import { EnlaceIr } from "@/components/console/panel";
 import { FiltrosListadoEditor } from "@/components/layout/scope-filtros-listado";
 import { useDebounce } from "@/hooks/use-debounce";
 import type { MetaFilters } from "@/hooks/use-meta-filters";
 import type { ValorDiferido } from "@/hooks/use-valor-diferido";
 import { estadoLabel } from "@/lib/estados";
-import { useFilters } from "@/lib/filters";
+import { useFilters, useWithFilters } from "@/lib/filters";
 import type { GlobalFilterKey } from "@/lib/navigation";
 import { useSearchHistory } from "@/lib/search-history";
 import { nombreTecnologia } from "@/lib/tecnologias";
@@ -60,6 +61,20 @@ const IMPORTE_PRESETS = [
   { label: "> 1M", value: 1_000_000 },
 ];
 
+/** Cómo se nombra cada filtro dentro de una frase. */
+const NOMBRE_FILTRO: Record<GlobalFilterKey, string> = {
+  q: "búsqueda",
+  fecha: "periodo",
+  ccaa: "comunidad",
+  tecnologia: "tecnología",
+  estado: "estado",
+  importe: "importe",
+  procedimiento: "procedimiento",
+  provincia: "provincia",
+  importe_max: "importe máximo",
+};
+const LISTA_O = new Intl.ListFormat("es", { type: "disjunction" });
+
 /**
  * Atajos de valor del editor (periodos, importes). Pequeños pero con la diana
  * mínima de 24 px (WCAG 2.5.8); en móvil, donde el editor va en una hoja a
@@ -78,6 +93,7 @@ export function ScopeEditor({
   shows,
   singleTecnologia,
   busqueda,
+  noOfrecidos,
 }: {
   meta: MetaFilters | undefined;
   shows: (key: GlobalFilterKey) => boolean;
@@ -87,8 +103,11 @@ export function ScopeEditor({
    * cerrarse, y cerrarlo antes de que venza la espera perdería lo tecleado.
    */
   busqueda: ValorDiferido<string>;
+  /** Los filtros del ámbito que esta pantalla no aplica: al final se dice dónde están. */
+  noOfrecidos: readonly GlobalFilterKey[];
 }) {
   const filters = useFilters();
+  const withFilters = useWithFilters();
   const { history, addToHistory } = useSearchHistory();
 
   // Importe: input local con debounce de 400ms antes de tocar la URL, igual que
@@ -258,6 +277,13 @@ export function ScopeEditor({
 
       {/* F1.1 — sólo en las pantallas que los declaran (opt-in). */}
       <FiltrosListadoEditor filters={filters} meta={meta} shows={shows} />
+
+      {noOfrecidos.length > 0 && (
+        <p className="text-tf-meta text-muted-foreground">
+          Esta pantalla no se acota por {LISTA_O.format(noOfrecidos.map((clave) => NOMBRE_FILTRO[clave]))}. Para eso,{" "}
+          <EnlaceIr href={withFilters("/detalle")}>ve a Licitaciones</EnlaceIr>
+        </p>
+      )}
     </div>
   );
 }

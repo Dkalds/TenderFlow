@@ -982,6 +982,38 @@ class CuentasRepository:
 
     # ── Resumen de la lista y ficha (F1.5) ──────────────────────────────────
 
+    def _resumen_publicaciones(
+        self, conn: _Conexion, organization_id: int, cuenta_id: int | None = None
+    ) -> list[_FilaPublicacionesResumen]:
+        """Abiertas hoy y última publicación, de todas las cuentas o de una.
+
+        Una sola consulta para la tarjeta y la ficha: con dos, la ficha acabaría
+        diciendo otro número que la tarjeta que llevó a ella.
+        """
+        return typed_rows(
+            _FilaPublicacionesResumen,
+            rows_to_dicts(
+                conn.execute(
+                    "SELECT co.cuenta_id, "
+                    f"       COUNT(*) FILTER (WHERE {_ABIERTA}) AS abiertas, "
+                    "       MAX(l.primera_extraccion) AS ultima_publicacion "
+                    "FROM cuenta_organos co "
+                    f"{_JOIN_LICITACIONES}"
+                    f"WHERE co.organization_id = %s AND {_UNIVERSO} "
+                    f"  AND {exclude_duplicados_sql()} "
+                    "  AND (%s::bigint IS NULL OR co.cuenta_id = %s) "
+                    "GROUP BY co.cuenta_id",
+                    (organization_id, cuenta_id, cuenta_id),
+                )
+            ),
+        )
+
+    def abiertas_de_cuenta(self, organization_id: int, cuenta_id: int) -> int:
+        """Las que la tarjeta de la cuenta cuenta como abiertas hoy, sin ventana de fechas."""
+        with connect_read() as conn:
+            filas = self._resumen_publicaciones(conn, organization_id, cuenta_id)
+        return int(filas[0]["abiertas"]) if filas else 0
+
     def resumen(self, organization_id: int, *, meses_vencimiento: int) -> list[ResumenCuentaRow]:
         """Por cuenta: abiertas hoy, última publicación, contratos que vencen y
         oportunidades activas. Tres agregados por ``cuenta_id``, uno por tabla.
@@ -991,22 +1023,7 @@ class CuentasRepository:
         """
         fecha_fin = fecha_fin_sql()
         with connect_read() as conn:
-            publicaciones = typed_rows(
-                _FilaPublicacionesResumen,
-                rows_to_dicts(
-                    conn.execute(
-                        "SELECT co.cuenta_id, "
-                        f"       COUNT(*) FILTER (WHERE {_ABIERTA}) AS abiertas, "
-                        "       MAX(l.primera_extraccion) AS ultima_publicacion "
-                        "FROM cuenta_organos co "
-                        f"{_JOIN_LICITACIONES}"
-                        f"WHERE co.organization_id = %s AND {_UNIVERSO} "
-                        f"  AND {exclude_duplicados_sql()} "
-                        "GROUP BY co.cuenta_id",
-                        (organization_id,),
-                    )
-                ),
-            )
+            publicaciones = self._resumen_publicaciones(conn, organization_id)
             vencimientos = typed_rows(
                 _FilaVencenResumen,
                 rows_to_dicts(

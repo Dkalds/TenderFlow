@@ -196,11 +196,6 @@ export const analyticsKeys = {
    */
   overview: (params: Record<string, string>) =>
     ["analytics", "overview", "recuento-ambito", "/api/v1/analytics/overview", params] as const,
-  /** Score de las filas visibles de `detalle` (batch por `id_externo`). */
-  /** El score se calcula con el perfil de la organización: sin ella en la clave,
-   *  cambiar de organización servía el de la anterior desde la caché. */
-  scoringBatch: (organizationId: OrganizacionDeClave, ids: readonly string[]) =>
-    ["scoring-batch", organizationId, ids] as const,
   /**
    * Diff personal del Resumen (`GET /analytics/resumen/desde-mi-ultima-visita`,
    * F5.4). No se comparte con `resumen/novedades`: es otra pregunta y otro
@@ -224,11 +219,20 @@ export const analyticsKeys = {
 export const radarKeys = {
   all: ["radar"] as const,
   scoring: ["radar", "scoring"] as const,
+  /**
+   * Score de unas licitaciones sueltas (las filas de `detalle`, una ficha). Se
+   * calcula con el perfil de la organización: sin ella en la clave, cambiar de
+   * organización servía el de la anterior desde la caché. Cuelga de `scoring`,
+   * que es lo que invalida guardar el perfil o los pesos.
+   */
+  scoringBatch: (organizationId: OrganizacionDeClave, ids: readonly string[], tecnologia?: string) =>
+    ["radar", "scoring", organizationId, "batch", ids, tecnologia ?? null] as const,
   scopedScoring: (
     organizationId: OrganizacionDeClave,
     tecnologia: string | null,
     soloElegibles = false,
     deMisAlertas = false,
+    conOportunidad = false,
   ) =>
     [
       "radar",
@@ -237,12 +241,15 @@ export const radarKeys = {
       tecnologia,
       ...(soloElegibles ? ["elegibles"] : []),
       ...(deMisAlertas ? ["alertas"] : []),
+      ...(conOportunidad ? ["con-oportunidad"] : []),
     ] as const,
+  // Cuelga de `scoring`: lo que invalida el ranking (pesos, una oportunidad que cambia de fase) la alcanza.
   porIds: (
     segmento: "dismissed-tenders" | "followed-tenders",
     organizationId: OrganizacionDeClave,
     visibles: readonly string[],
-  ) => ["radar", segmento, organizationId, visibles] as const,
+    tecnologia: string | null = null,
+  ) => ["radar", "scoring", organizationId, segmento, visibles, tecnologia] as const,
   dismissals: ["radar", "dismissals"] as const,
   descartes: (organizationId: OrganizacionDeClave) => ["radar", "dismissals", organizationId] as const,
   proximas: (limite: number) => ["radar", "proximas", limite] as const,
@@ -401,6 +408,8 @@ export const searchKeys = {
 
 export const pursuitKeys = {
   all: PURSUITS_RAIZ,
+  /** `mutationKey` del alta: el Radar mira con ella qué expediente se está abriendo. */
+  crear: ["pursuits", "crear"] as const,
   /** Prefijo de todos los listados/tableros de oportunidades (`pursuitKeys.list`). */
   lists: ["pursuits", "list"] as const,
   list: (filters: object) => ["pursuits", "list", filters] as const,

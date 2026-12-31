@@ -36,6 +36,12 @@ describe("FichaLicitacion", () => {
     expect(screen.queryByText(/Hasta el/)).not.toBeInTheDocument();
   });
 
+  it("nombra el CPV con el nombre que trae el anuncio", async () => {
+    const cpv_nombre = "Servicios de implementación de software";
+    render(await ficha.default(conAnuncio({ cpv: "72263000-6", cpv_nombre })));
+    expect(screen.getByText("CPV").nextElementSibling).toHaveTextContent(`72263000-6 ${cpv_nombre}`);
+  });
+
   it("un estado sin traducción no se publica: ni el código ni un rótulo inventado", async () => {
     render(await ficha.default(conAnuncio({ estado: "ADM" })));
 

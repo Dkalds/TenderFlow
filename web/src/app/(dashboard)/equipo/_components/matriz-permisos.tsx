@@ -26,14 +26,16 @@ const ESCALONES: { rol: keyof typeof ROLE_LABELS; puede: { que: string; donde: s
     rol: "admin",
     puede: [
       { que: "Declarar NIF y capacidad", donde: "Pestaña Organización" },
-      { que: "Invitar y quitar miembros", donde: "Equipo" },
+      { que: "Invitar y quitar miembros", donde: "Y cambiar su rol, salvo el de otro administrador" },
+      { que: "Claves de API, webhooks e integraciones", donde: "Pestaña Integraciones" },
+      { que: "Ver Dirección", donde: "Resultados, carga y actividad del equipo" },
     ],
   },
   {
     rol: "owner",
     puede: [
-      { que: "Cambiar el rol de otros", donde: "Equipo" },
-      { que: "Ops y administración", donde: "Cola de errores, claves de API, feature flags" },
+      { que: "Nombrar administradores y cambiar su rol", donde: "Pestaña Miembros" },
+      { que: "Traspasar o borrar la organización", donde: "Pestaña Organización" },
     ],
   },
 ];

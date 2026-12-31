@@ -12,6 +12,9 @@ const estado = vi.hoisted(() => ({
   ficha: undefined as unknown,
   error: null as Error | null,
   puedeEscribir: true,
+  abrir: vi.fn(),
+  cartera: {} as { data?: { licitacion_id: string }[]; isPending: boolean },
+  conPursuit: {} as { data?: Map<string, number>; isPending: boolean },
 }));
 
 vi.mock("next/navigation", () => ({
@@ -20,6 +23,14 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/toast", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
 vi.mock("@/hooks/use-organization", () => ({ usePuedeEscribir: () => estado.puedeEscribir }));
+vi.mock("@/hooks/use-abrir-oportunidad", () => ({
+  useAbrirOportunidad: (licitacionId: string) => ({ abrir: () => estado.abrir(licitacionId), abriendo: false }),
+}));
+vi.mock("@/hooks/use-cartera", () => ({ useCartera: () => estado.cartera }));
+vi.mock("@/hooks/use-pursuits", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/use-pursuits")>()),
+  useLicitacionesConPursuit: () => estado.conPursuit,
+}));
 vi.mock("@/hooks/use-etiquetas", () => ({ useEtiquetasDe: () => ({ data: {} }) }));
 vi.mock("@/components/etiquetas/etiquetas-objeto", () => ({
   EtiquetasEditor: () => <button type="button">Etiquetas</button>,
@@ -44,6 +55,7 @@ vi.mock("@/hooks/use-cuentas", () => {
   };
 });
 
+import { diaISO } from "@/lib/utils";
 import FichaCuentaPage from "@/app/(dashboard)/cuentas/[id]/page";
 
 const AMBITOS = {
@@ -131,6 +143,8 @@ beforeEach(() => {
   estado.ficha = ficha();
   estado.error = null;
   estado.puedeEscribir = true;
+  estado.cartera = { data: [], isPending: false };
+  estado.conPursuit = { data: new Map(), isPending: false };
 });
 
 describe("FichaCuentaPage", () => {
@@ -211,8 +225,61 @@ describe("FichaCuentaPage", () => {
 
     const cabecera = within(screen.getByRole("banner"));
     expect(cabecera.queryByRole("button", { name: /Editar|Dejar de seguir/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Añadir|Quitar|^Etiquetas$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Añadir|Quitar|Anticipar|^Etiquetas$/ })).toBeNull();
     expect(screen.getByText("Mantenimiento ERP")).toBeInTheDocument();
+  });
+
+  it("dice cuántas hay abiertas hoy y enlaza a las de cada órgano", () => {
+    const base = ficha();
+    const ventana = "Plazo de ofertas abierto hoy y expediente no cerrado.";
+    const publicaciones = { ...base.publicaciones, abiertas: 16, ambito_abiertas: { universo: "", ventana } };
+    estado.ficha = { ...base, publicaciones };
+    render(<FichaCuentaPage />);
+
+    expect(screen.getByText("16 abiertas hoy")).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(ventana))).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /^Ver las abiertas de/ })).toHaveLength(2);
+    expect(screen.getByRole("link", { name: `Ver las abiertas de ${ECONOMIA}` })).toHaveAttribute(
+      "href",
+      `/detalle?solo_abiertas=true&cierre_desde=${diaISO()}&q=${encodeURIComponent(ECONOMIA)}`,
+    );
+  });
+
+  it("sin el recuento de la API no dice cuántas hay abiertas", () => {
+    render(<FichaCuentaPage />);
+    expect(screen.queryByText(/abiertas? hoy/)).toBeNull();
+  });
+
+  it("anticipa la renovación de un contrato que vence", () => {
+    render(<FichaCuentaPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Anticipar la renovación de Mantenimiento ERP" }));
+    expect(estado.abrir).toHaveBeenCalledWith("MAD-VENCE");
+  });
+
+  it("lo que ya es del equipo se marca en vez de anticiparse, y la cartera manda", () => {
+    const anticipar = () => screen.queryByRole("button", { name: /Anticipar/ });
+    estado.conPursuit = { data: new Map([["MAD-VENCE", 7]]), isPending: false };
+    render(<FichaCuentaPage />);
+    expect(screen.getByRole("link", { name: "Ver oportunidad" })).toHaveAttribute("href", "/oportunidades/7");
+    expect(anticipar()).toBeNull();
+    cleanup();
+
+    estado.cartera = { data: [{ licitacion_id: "MAD-VENCE" }], isPending: false };
+    render(<FichaCuentaPage />);
+    expect(screen.getByText("En tu cartera")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Ver oportunidad" })).toBeNull();
+    expect(anticipar()).toBeNull();
+  });
+
+  it("no ofrece anticipar mientras no sabe si el contrato ya es del equipo", () => {
+    estado.cartera = { isPending: true };
+    render(<FichaCuentaPage />);
+    expect(screen.queryByRole("button", { name: /Anticipar/ })).toBeNull();
+  });
+
+  it("la pestaña lleva el nombre de la cuenta", () => {
+    render(<FichaCuentaPage />);
+    expect(document.title).toBe("Ayuntamiento de Madrid | Outvey");
   });
 
   it("un enlace que no es de ninguna cuenta lo dice sin pedir nada", () => {

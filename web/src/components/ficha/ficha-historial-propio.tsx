@@ -14,7 +14,7 @@
  */
 
 import * as React from "react";
-import Link from "next/link";
+import { EnlaceDeclararNif } from "@/components/enlace-declarar-nif";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { Fact, PanelEmpty, PanelError, PanelLoading, PanelTitle } from "@/components/console/panel";
 import { useHistorialPropio } from "@/hooks/use-licitacion";
@@ -78,11 +78,7 @@ export function FichaHistorialPropio({ licitacionId }: { licitacionId: string })
           size="sm"
           title="Declara el NIF de tu organización"
           hint="Sin él no se puede reconocer lo que has ganado."
-          action={
-            <Link href="/equipo?tab=organizacion#nif" className="text-primary text-tf-meta font-medium hover:underline">
-              Declararlo en Equipo › Organización
-            </Link>
-          }
+          action={<EnlaceDeclararNif />}
         />
       </section>
     );

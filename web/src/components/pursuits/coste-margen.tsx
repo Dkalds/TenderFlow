@@ -167,7 +167,7 @@ function Editor({ coste, pursuitId, licitacionId }: { coste: CosteOferta; pursui
       <form onSubmit={enviar} noValidate className="space-y-3">
         {filas.length === 0 ? (
           <PanelEmpty
-            size="sm"
+            size="linea"
             title="Falta el coste de la oferta"
             hint="Añade lo que te cuesta ejecutar el contrato y verás el margen de tu oferta prevista y de cada escenario."
           />
@@ -256,7 +256,7 @@ export function CosteMargenPanel({ pursuitId, licitacionId }: { pursuitId: numbe
         </div>
       ) : (
         <PanelEmpty
-          size="sm"
+          size="linea"
           title="Falta el coste de la oferta"
           hint="Tu rol es de solo lectura: cuando alguien del equipo lo añada, verás aquí el margen."
         />

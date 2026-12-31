@@ -26,7 +26,7 @@ export function HojaAmbito({
   onOpenChange,
   chips,
   recuento,
-  outOfScopeCount,
+  fueraDeAmbito,
   onClearOutOfScope,
   historial,
   editor,
@@ -67,17 +67,13 @@ export function HojaAmbito({
 
         {/* `relative`, como toda caja con scroll de la consola. */}
         <div className="relative min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
-          {outOfScopeCount > 0 && (
+          {fueraDeAmbito && (
             <div className="bg-muted text-tf-meta text-muted-foreground flex items-start gap-2 rounded-md px-3 py-2">
               <Info className="mt-0.5 h-3.5 w-3.5 flex-none" aria-hidden="true" />
-              <span className="flex-1">
-                {outOfScopeCount === 1
-                  ? "1 filtro activo no aplica en esta pantalla."
-                  : `${outOfScopeCount} filtros activos no aplican en esta pantalla.`}
-              </span>
+              <span className="flex-1">{fueraDeAmbito.texto}</span>
               <Button variant="ghost" size="sm" onClick={onClearOutOfScope}>
                 <RotateCcw aria-hidden="true" />
-                {outOfScopeCount === 1 ? "Quitarlo" : "Quitarlos"}
+                {fueraDeAmbito.quitar}
               </Button>
             </div>
           )}

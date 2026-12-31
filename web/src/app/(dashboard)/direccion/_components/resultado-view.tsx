@@ -72,12 +72,12 @@ type Cuadro = Schemas["CuadroDireccion"];
  * El desglose del valor ponderado, en la pantalla que lo pinta. Sin `periodo`:
  * Rendimiento entra en el histórico, la misma foto de hoy que esta tarjeta.
  */
-const ENLACES_TARJETA: Partial<Record<string, EnlaceTarjeta>> = {
-  valor_ponderado: {
-    href: "/oportunidades?vista=rendimiento",
-    texto: "Reparto por trimestre en Rendimiento",
-  },
+const REPARTO: EnlaceTarjeta = {
+  href: "/oportunidades?vista=rendimiento",
+  texto: "Reparto por trimestre en Rendimiento",
 };
+/** Donde se pone importe a las que no cuentan. Sin prometer solo esas: el tablero no las filtra. */
+const TABLERO: EnlaceTarjeta = { href: "/oportunidades", texto: "Abrir el tablero de Oportunidades" };
 
 const euros = (valor: number) => `${formatNumber(valor, "es-ES", { decimales: 2 })} €`;
 
@@ -172,7 +172,7 @@ function Preventa({ cuadro }: { cuadro: Cuadro }) {
               </li>
             ))}
           </ol>
-          <p className="text-muted-foreground">
+          <p className="text-muted-foreground max-w-[80ch]">
             Abre la oportunidad para contrastar las diferencias por criterio cuando haya acta. En las pérdidas, el saldo
             descuenta solo la preventa registrada.
           </p>
@@ -193,6 +193,7 @@ function Contenido({ cuadro, onVerHistorico }: { cuadro: Cuadro; onVerHistorico:
   const sinBaseHistorica = (cuadro.cierres_historico ?? 0) < minimo;
   const sinBaseVentana = !sinBaseHistorica && (cuadro.cierres ?? 0) < minimo;
   const tarjetas = cuadro.tarjetas ?? [];
+  const enlaces = { valor_ponderado: cuadro.pipeline_sin_importe ? [TABLERO, REPARTO] : [REPARTO] };
   // La organización del cuadro y no la activa: la personal llega aquí resuelta.
   const objetivo = cuadro.objetivo ? (
     <ObjetivoDireccion objetivo={cuadro.objetivo} organizationId={cuadro.organization_id} />
@@ -205,14 +206,16 @@ function Contenido({ cuadro, onVerHistorico }: { cuadro: Cuadro; onVerHistorico:
     return (
       <>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <TarjetasDireccion tarjetas={pipeline} enlaces={ENLACES_TARJETA} />
+          <TarjetasDireccion tarjetas={pipeline} enlaces={enlaces} />
           {objetivo}
         </div>
         <div className={cuadro.pendientes_resultado ? "grid grid-cols-1 gap-4 lg:grid-cols-2" : "grid grid-cols-1"}>
           <SinBaseDireccion cuadro={cuadro} />
           <PendientesResultado cuadro={cuadro} titulo="Lo que falta por registrar" />
         </div>
-        {cuadro.historial_publico ? <HistorialPublico historial={cuadro.historial_publico} /> : null}
+        {cuadro.historial_publico ? (
+          <HistorialPublico historial={cuadro.historial_publico} organizationId={cuadro.organization_id} />
+        ) : null}
         {/* Retirarse o quedar desierta no suma cierres, pero es trabajo que se ve. */}
         {cuadro.retiradas > 0 || cuadro.desiertas > 0 ? <PerdidasDireccion cuadro={cuadro} /> : null}
       </>
@@ -221,7 +224,7 @@ function Contenido({ cuadro, onVerHistorico }: { cuadro: Cuadro; onVerHistorico:
 
   return (
     <>
-      <TarjetasDireccion tarjetas={tarjetas} enlaces={ENLACES_TARJETA} />
+      <TarjetasDireccion tarjetas={tarjetas} enlaces={enlaces} />
       {objetivo}
       {sinBaseVentana ? (
         <PocosCierresEnVentana cuadro={cuadro} onVerHistorico={onVerHistorico} />

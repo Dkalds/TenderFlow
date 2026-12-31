@@ -32,7 +32,7 @@ describe("CrearOrganizacionForm", () => {
     expect(screen.getByRole("button", { name: /Crear organización/ })).toBeDisabled();
   });
 
-  it("manda el nombre recortado y vacía el campo al crear", async () => {
+  it("manda el nombre recortado, vacía el campo al crear y lleva a la identidad fiscal de la nueva", async () => {
     crear.mockResolvedValue({});
     render(<CrearOrganizacionForm />);
     const campo = enviarNombre("  Equipo Comercial ");
@@ -40,6 +40,7 @@ describe("CrearOrganizacionForm", () => {
     await waitFor(() => expect(crear).toHaveBeenCalledWith("Equipo Comercial"));
     await waitFor(() => expect(campo).toHaveValue(""));
     expect(toast.success).toHaveBeenCalledWith("Organización creada");
+    expect(window.location.href).toMatch(/\/equipo\?tab=organizacion#nif$/);
   });
 
   it("un nombre de más de 200 caracteres se explica debajo del campo", async () => {

@@ -96,6 +96,23 @@ def test_los_resultados_se_cuentan_por_tipo_y_no_dejan_huecos(repo: Any) -> None
     ]
 
 
+def test_un_expediente_dice_su_estado_su_plazo_y_su_importe(repo: Any) -> None:
+    comun = {"titulo": "Soporte", "subtitulo": None, "estado": "PUB", "fecha_limite": "2099-01-15"}
+    repo(
+        expedientes=[{"id": "E1", **comun, "importe": 9_000.0}, {"id": "E2", **comun, "importe": 0}]
+    )
+
+    con_importe, sin_importe = buscar_global("soporte").resultados
+
+    assert (con_importe.estado, con_importe.fecha_limite, con_importe.importe) == (
+        "PUB",
+        "2099-01-15",
+        9_000.0,
+    )
+    # Un 0 en la fuente es «no informado».
+    assert sin_importe.importe is None
+
+
 @pytest.mark.parametrize(
     ("valor", "esperado"),
     [

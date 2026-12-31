@@ -31,16 +31,40 @@ describe("useRadar", () => {
     ["sin tecnología", null, ""],
     // Filtrar en cliente el top-24 ya cortado dejaba vacía la bandeja de una tecnología con licitaciones vivas.
     ["con tecnología la manda al backend", "Salesforce", "&tecnologia=Salesforce"],
-  ])("%s pide el top-24 de mercado sin lo descartado y respeta su orden y sus campos", async (_caso, tec, query) => {
-    const opportunities = [scored("PRIMERA", 20), scored("SEGUNDA", 91)];
-    const fetchMock = servirApi(() => ({ opportunities }));
+  ])(
+    "%s pide el top-24 de mercado sin lo descartado ni lo que ya es oportunidad y respeta su orden y sus campos",
+    async (_caso, tec, query) => {
+      const opportunities = [scored("PRIMERA", 20), scored("SEGUNDA", 91)];
+      const fetchMock = servirApi(() => ({ opportunities }));
 
-    const { result } = montar(() => useRadar(tec));
-    await waitFor(() => expect(result.current.data?.items).toEqual(opportunities));
+      const { result } = montar(() => useRadar(tec));
+      await waitFor(() => expect(result.current.data?.items).toEqual(opportunities));
 
-    expect(pedidas(fetchMock).filter((p) => !p.includes("/organizations"))).toEqual([
-      `GET /api/v1/analytics/scoring?limit=24&exclude_dismissed=true${query}&organization_id=7`,
-    ]);
+      expect(pedidas(fetchMock).filter((p) => !p.includes("/organizations"))).toEqual([
+        `GET /api/v1/analytics/scoring?limit=24&exclude_dismissed=true&exclude_con_oportunidad=true${query}&organization_id=7`,
+      ]);
+    },
+  );
+
+  it("CU-10: con lo que ya es oportunidad es otra consulta, y no se pide hasta que hace falta", async () => {
+    const fetchMock = servirApi((url) => ({
+      opportunities: url.includes("exclude_con_oportunidad") ? [scored("LIBRE")] : [scored("LIBRE"), scored("ABIERTA")],
+    }));
+    const { result, rerender } = montar(
+      (enabled: boolean) => ({
+        bandeja: useRadar(),
+        todas: useRadar(null, false, false, { conOportunidad: true, enabled }),
+      }),
+      { initialProps: false },
+    );
+    await waitFor(() => expect(result.current.bandeja.data?.items).toHaveLength(1));
+    const rankings = () => pedidas(fetchMock).filter((p) => p.includes("/scoring"));
+    expect(rankings()).toHaveLength(1);
+
+    rerender(true);
+    await waitFor(() => expect(result.current.todas.data?.items).toHaveLength(2));
+    expect(rankings()[1]).toBe("GET /api/v1/analytics/scoring?limit=24&exclude_dismissed=true&organization_id=7");
+    expect(result.current.bandeja.data?.items).toHaveLength(1);
   });
 
   it("«De mis alertas» lo filtra el backend y pide más filas que el ranking", async () => {
@@ -50,7 +74,7 @@ describe("useRadar", () => {
     await waitFor(() => expect(result.current.data).toMatchObject({ items: [scored("A")], reglasActivas: 1 }));
 
     expect(pedidas(fetchMock).filter((p) => !p.includes("/organizations"))).toEqual([
-      "GET /api/v1/analytics/scoring?limit=100&exclude_dismissed=true&de_mis_alertas=true&organization_id=7",
+      "GET /api/v1/analytics/scoring?limit=100&exclude_dismissed=true&exclude_con_oportunidad=true&de_mis_alertas=true&organization_id=7",
     ]);
   });
 
@@ -74,6 +98,16 @@ describe("useRadar", () => {
     unmount();
     await waitFor(() => expect(ranking().signal.aborted).toBe(true));
   });
+});
+
+it.each([
+  ["Siguiendo", useRadarFollowedTenders],
+  ["Descartadas", useRadarDismissedTenders],
+])("«%s» puntúa con la tecnología del ámbito, como el ranking y la ficha de al lado", async (_nombre, useSegmento) => {
+  const fetchMock = servirApi(() => ({ opportunities: [scored("GLOBAL")] }));
+  const { result } = montar(() => useSegmento(["GLOBAL"], true, "SAP"));
+  await waitFor(() => expect(result.current.items).toHaveLength(1));
+  expect(pedidas(fetchMock, "/scoring")).toEqual([expect.stringContaining("ids=GLOBAL&tecnologia=SAP")]);
 });
 
 describe("datos previos mientras llega la respuesta nueva", () => {

@@ -46,7 +46,7 @@ SEGMENTACIONES_HHI = ("cpv", "ccaa", "organo", "tecnologia")
 MIN_CONTRATOS_HHI = 5
 
 HHI = PrecalculoPorDimension(
-    "cm_hhi",
+    "cm_hhi_v2",
     TypeAdapter(list[mercado_repo.FilaHhi]),
     lambda: {
         corte: mercado_repo.concentracion_hhi(segment_by=corte, min_contratos=MIN_CONTRATOS_HHI)
@@ -116,14 +116,14 @@ def metric_scope(
         window_to=date.today().isoformat(),
         computed_at=datetime.now(UTC).isoformat(),
         caveat=(
-            "El denominador depende de la cobertura de fuentes y de las reglas de inclusión "
-            "vigentes. Versiones vacías corresponden a filas históricas anteriores al linaje."
+            "Solo cuenta las adjudicaciones de las fuentes que seguimos, "
+            "no todo el mercado español."
         ),
     )
 
 
 #: El alcance sin filtros, que acompaña a los HHI guardados.
-SCOPE_GLOBAL = Precalculo("cm_scope", TypeAdapter(MetricScope), metric_scope)
+SCOPE_GLOBAL = Precalculo("cm_scope_v2", TypeAdapter(MetricScope), metric_scope)
 
 
 def _fecha_adjudicacion_plausible(row: mercado_repo.Fila) -> date | None:

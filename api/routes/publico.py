@@ -31,6 +31,7 @@ mantiene ``KNOWN_5XX`` a cero: una referencia inventada tiene que acabar en un
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime
 from typing import Literal, NamedTuple
 
@@ -194,6 +195,7 @@ def _a_dto(
         url=fila["url"],
         fuente=fila["fuente"] or "placsp",
         actualizado=_fecha(fila["fecha_extraccion"], "actualizado"),
+        en_plazo=fila["en_plazo"],
         lotes=[
             LotePublico(
                 numero=lote["numero"],
@@ -239,6 +241,10 @@ async def listar_publicas(
     offset: int = Query(0, ge=0, le=1_000_000),
 ) -> Pagina[LicitacionPublica]:
     """Anuncios publicables, del más reciente al más antiguo.
+
+    Con ``ccaa``, ``cpv`` u ``organo`` van primero los que admiten ofertas
+    (``en_plazo``) y después los cerrados, también entre páginas; dentro de
+    cada grupo, del más reciente al más antiguo.
 
     ``total`` es el recuento real con los filtros aplicados, no el tamaño de la
     página. Lo necesita la paginación del hub: sin él no se puede saber si hay
@@ -326,6 +332,8 @@ class HubCpv(BaseModel):
     #: ``None`` si el código no es del vocabulario CPV: no se le pone el de su familia.
     #: Campo ADITIVO.
     nombre: str | None = None
+    #: De ``total``, los que admiten ofertas ahora. Campo ADITIVO.
+    en_plazo: int | None = Field(default=None, ge=0)
 
 
 class HubOrgano(BaseModel):
@@ -334,6 +342,8 @@ class HubOrgano(BaseModel):
     slug: str
     nombre: str
     total: int = Field(ge=0)
+    #: De ``total``, los que admiten ofertas ahora. Campo ADITIVO.
+    en_plazo: int | None = Field(default=None, ge=0)
 
 
 class Hubs(BaseModel):
@@ -388,7 +398,10 @@ def _cargar_hubs() -> _InstantaneaHubs:
         ccaa = _repo.hubs_ccaa()
         cpv = _repo.hubs_cpv()
         organo = _repo.organos_publicos()
-        en_plazo = {str(h["slug"]): int(h["total"]) for h in _repo.en_plazo_por_ccaa()}
+        en_plazo = _repo.en_plazo()
+        vivos_ccaa = Counter(v["ccaa_slug"] for v in en_plazo)
+        vivos_cpv = Counter(v["cpv"] for v in en_plazo)
+        vivos_organo = Counter(v["organo_slug"] for v in en_plazo)
         return _InstantaneaHubs(
             hubs=Hubs(
                 ccaa=[
@@ -396,7 +409,7 @@ def _cargar_hubs() -> _InstantaneaHubs:
                         slug=str(h["slug"]),
                         nombre=str(h["nombre"]),
                         total=int(h["total"]),
-                        en_plazo=en_plazo.get(str(h["slug"]), 0),
+                        en_plazo=vivos_ccaa[str(h["slug"])],
                     )
                     for h in ccaa
                 ],
@@ -405,12 +418,18 @@ def _cargar_hubs() -> _InstantaneaHubs:
                         codigo=str(h["codigo"]),
                         total=int(h["total"]),
                         nombre=CPV_NAMES.get(str(h["codigo"])),
+                        en_plazo=vivos_cpv[str(h["codigo"])],
                     )
                     for h in cpv
                 ],
-                en_plazo=sum(en_plazo.values()),
+                en_plazo=len(en_plazo),
                 organo=[
-                    HubOrgano(slug=str(h["slug"]), nombre=str(h["nombre"]), total=int(h["total"]))
+                    HubOrgano(
+                        slug=str(h["slug"]),
+                        nombre=str(h["nombre"]),
+                        total=int(h["total"]),
+                        en_plazo=vivos_organo[str(h["slug"])],
+                    )
                     for h in organo
                     if h["con_hub"]
                 ],

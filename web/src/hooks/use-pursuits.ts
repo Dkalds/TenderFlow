@@ -7,7 +7,7 @@
  * campo que la API deja de enviar (o que nunca envió) rompe el typecheck aquí
  * en vez de llegar a la pantalla como `undefined`.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiMutate, fetchWithAuth, type ApiQueryValue } from "@/lib/api-client";
 import { primeraVez, registrarEvento } from "@/lib/analytics";
 import { organizacionResuelta, useActiveOrganizationId, type OrganizacionActiva } from "@/hooks/use-organization";
@@ -51,6 +51,11 @@ export type EstadoTerminal = (typeof ESTADOS_TERMINALES)[number];
 
 export function esTerminal(status: PursuitStatus): status is EstadoTerminal {
   return (ESTADOS_TERMINALES as readonly PursuitStatus[]).includes(status);
+}
+
+/** Si aún hay oferta que entregar: entregada o cerrada, el plazo de presentación ya no aprieta. */
+export function faltaPresentar(status: PursuitStatus): boolean {
+  return status !== "submitted" && !esTerminal(status);
 }
 
 export type PursuitDecision = Pursuit["decision"];
@@ -232,6 +237,7 @@ export function useCreatePursuit(meta?: QueryFeedbackMeta) {
   const queryClient = useQueryClient();
   const organizationId = useActiveOrganizationId();
   return useMutation({
+    mutationKey: pursuitKeys.crear,
     meta: { errorTitle: "No se pudo crear la oportunidad", ...meta },
     mutationFn: (input: CreatePursuitInput) =>
       apiMutate<Pursuit>("POST", "/api/v1/pursuits", {
@@ -250,6 +256,14 @@ export function useCreatePursuit(meta?: QueryFeedbackMeta) {
       registrarEvento("pursuit_creado", { primera_vez: primeraVez("pursuit") });
       return invalidatePursuits(queryClient, pursuit?.id != null ? String(pursuit.id) : undefined);
     },
+  });
+}
+
+/** Los expedientes que se están abriendo como oportunidad o se acaban de abrir, se pulse donde se pulse. */
+export function useExpedientesAbiertos(): string[] {
+  return useMutationState({
+    filters: { mutationKey: pursuitKeys.crear, predicate: ({ state }) => state.status !== "error" },
+    select: ({ state }) => (state.variables as CreatePursuitInput).licitacion_id,
   });
 }
 
@@ -282,6 +296,8 @@ export function useUpdatePursuit(id: string | number, meta?: QueryFeedbackMeta, 
           ...(input.status === "lost" && input.outcome_reason_code ? { motivo: input.outcome_reason_code } : {}),
         });
       }
+      // Cada fila del Radar dice en qué fase va su oportunidad, y un resultado también la cierra.
+      if (input.status || input.outcome) void queryClient.invalidateQueries({ queryKey: radarKeys.scoring });
       // La misma clave que lee `usePursuit`, organización incluida: sin ella el
       // detalle se sembraba en una entrada que nadie consulta y la vista se
       // quedaba esperando al refetch de la invalidación.
@@ -329,6 +345,7 @@ export function useMoverPursuit(meta?: QueryFeedbackMeta, options?: { invalidar?
             ? { motivo: variables.outcome_reason_code }
             : {}),
         });
+        void queryClient.invalidateQueries({ queryKey: radarKeys.scoring });
       }
       const pursuitId = String(variables.id);
       queryClient.setQueryData([...pursuitKeys.detail(pursuitId), organizationId], pursuit);

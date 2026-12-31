@@ -6,8 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { SpaceShell, useSpaceView } from "@/components/layout/space-shell";
 import { VistaEsqueleto } from "@/components/layout/space-shell-esqueleto";
 import { CONSOLE_SPACES } from "@/lib/console-spaces";
-import { ExportarCrm } from "./_components/exportar-crm";
-import { TableroFiltros } from "./_components/tablero-filtros";
+import { TableroAcciones } from "./_components/tablero-acciones";
 import TableroView from "./_components/tablero-view";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
 import { escribirFiltros, FILTROS_VACIOS, filtrosDeUrl, type FiltrosTablero } from "./_lib/filtros-tablero";
@@ -71,19 +70,7 @@ export default function OportunidadesPage() {
       spaceKey="oportunidades"
       view={view}
       onViewChange={setView}
-      actions={
-        esTablero ? (
-          <>
-            {/* En móvil los filtros se abren desde el tablero (`TableroMovil`):
-                aquí quedaban fuera de la pantalla, a la derecha. */}
-            <div className="flex-none max-md:hidden">
-              <TableroFiltros filtros={filtros} onCambiar={cambiarFiltros} />
-            </div>
-            {/* F6.3 — el tablero entero como CSV para el CRM. */}
-            <ExportarCrm />
-          </>
-        ) : undefined
-      }
+      actions={esTablero ? <TableroAcciones filtros={filtros} onCambiar={cambiarFiltros} /> : undefined}
       // Sin relleno ni scroll propio sólo en el tablero: sus columnas hacen
       // su propio scroll. Cartera y Rendimiento son paneles normales.
       bleed={esTablero}

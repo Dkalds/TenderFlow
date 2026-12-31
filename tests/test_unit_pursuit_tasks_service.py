@@ -1,6 +1,7 @@
-"""Tareas de una oportunidad (C6.1): quién puede, qué se rechaza y qué se sincroniza.
+"""Tareas de una oportunidad (C6.1): quién puede y qué se rechaza.
 
 Los repositorios se sustituyen por dobles con su firma y se llama al servicio de verdad.
+La derivación de ``next_action`` va contra Postgres en ``tests/test_c6_captura.py``.
 """
 
 from __future__ import annotations
@@ -43,7 +44,6 @@ def pursuits(monkeypatch: pytest.MonkeyPatch) -> Mock:
 @pytest.fixture
 def repo(monkeypatch: pytest.MonkeyPatch, alcance: Mock, miembro: Mock, pursuits: Mock) -> Mock:
     doble = create_autospec(PursuitTasksRepository, instance=True)
-    doble.siguiente_accion.return_value = None
     monkeypatch.setattr(mod, "_repo", doble)
     return doble
 
@@ -109,38 +109,3 @@ def test_una_tarea_que_no_vuelve_no_existe(repo: Mock) -> None:
         mod.update_task(1, 3, 5, titulo="Otro")
     with pytest.raises(mod.PursuitTaskNotFoundError):
         mod.delete_task(1, 3, 5)
-
-
-@pytest.mark.parametrize(
-    "escribir",
-    [
-        lambda: mod.create_task(1, 3, titulo="Revisar"),
-        lambda: mod.update_task(1, 3, 5, estado="hecha"),
-        lambda: mod.delete_task(1, 3, 5),
-    ],
-    ids=["crear", "actualizar", "borrar"],
-)
-@pytest.mark.parametrize(
-    ("siguiente", "derivada"),
-    [
-        ({"titulo": "Otra", "vence": "2026-10-01"}, {"titulo": "Otra", "vence": "2026-10-01"}),
-        # Sin tarea abierta, la derivada se vacía en vez de quedarse obsoleta.
-        (None, {"titulo": None, "vence": None}),
-    ],
-    ids=["con_siguiente", "sin_siguiente"],
-)
-def test_toda_escritura_sincroniza_la_accion_siguiente(
-    repo: Mock, pursuits: Mock, escribir: Any, siguiente: Any, derivada: Any
-) -> None:
-    repo.siguiente_accion.return_value = siguiente
-
-    escribir()
-
-    pursuits.set_next_action_derivada.assert_called_once_with(7, 3, **derivada)
-
-
-def test_un_fallo_al_derivar_no_pierde_la_tarea(repo: Mock) -> None:
-    """Fail-open: la tarea ya está guardada y el campo se recalcula luego."""
-    repo.siguiente_accion.side_effect = RuntimeError("BD caída")
-
-    assert mod.create_task(1, 3, titulo="Revisar") is repo.create.return_value

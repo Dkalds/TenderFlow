@@ -112,7 +112,7 @@ async function expectBasicAccessibility(page: Page): Promise<void> {
   });
 
   const result = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     // Sin `disableRules`: WCAG 2.2 AA entero bloquea.
     //
     // Hasta el 2026-09-18 había un ratchet de cuatro reglas desactivadas.

@@ -100,6 +100,17 @@ def test_lo_descartado_en_el_radar_no_entra_en_la_vista_previa():
     assert not {o.id_externo for o in previa.opportunities} & set(descartadas)
 
 
+def test_lo_que_ya_tiene_oportunidad_no_entra_en_la_vista_previa():
+    """La Bandeja no lo enseña: la muestra prometería filas que no van a salir."""
+    with patch(
+        "db.repositories.pursuits.PursuitRepository.licitacion_ids", return_value={"L029", "L027"}
+    ):
+        previa = _previa(_PRUEBA)
+
+    assert previa.total_scored == 28
+    assert not {o.id_externo for o in previa.opportunities} & {"L029", "L027"}
+
+
 def test_el_limite_acota_las_dos_listas():
     previa = _previa(_PRUEBA, limit=3)
 

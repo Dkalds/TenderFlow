@@ -43,9 +43,9 @@ afterEach(() => vi.resetAllMocks());
 
 describe("DesdeUltimaVisita", () => {
   it("pide el diff con la organización activa y enlaza cada cambio a su expediente", async () => {
-    apiGet.mockResolvedValue(
-      diff([novedad(1), novedad(2, { subtipo: "pursuit", titulo: "Tu equipo movió «Soporte SAP»" })]),
-    );
+    const titulo = `Soporte SAP ${"de los sistemas de información ".repeat(5)}del Ayuntamiento`;
+    const detalle = "Tu equipo la pasó a «Preparando oferta».";
+    apiGet.mockResolvedValue(diff([novedad(1), novedad(2, { subtipo: "pursuit", titulo, detalle })]));
     renderBanda();
 
     expect(await screen.findByRole("heading", { name: /^2 cambios en lo que sigues desde el / })).toBeInTheDocument();
@@ -57,7 +57,9 @@ describe("DesdeUltimaVisita", () => {
       "href",
       "/detalle?lic=ES-1",
     );
-    expect(screen.getByText("Tu equipo movió «Soporte SAP»")).toBeInTheDocument();
+    // El título entero, sin cortar: lo recorta el ancho de la línea, no el texto.
+    expect(screen.getByText(titulo)).toBeInTheDocument();
+    expect(screen.getByText(detalle)).toBeInTheDocument();
     expect(screen.queryByText(/no se mira más atrás/)).not.toBeInTheDocument();
     await waitFor(() =>
       expect(registrarEvento).toHaveBeenCalledWith("espacio_abierto", {

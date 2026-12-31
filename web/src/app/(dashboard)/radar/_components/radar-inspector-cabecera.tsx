@@ -12,12 +12,14 @@ import { estadoLabel } from "@/lib/estados";
 import { fuenteLinkLabel } from "@/lib/fuentes";
 import { riesgoLabel } from "@/lib/riesgos";
 import { urlHttp } from "@/lib/url-http";
-import { daysLeft } from "@/lib/utils";
+import { daysLeft, formatCurrency } from "@/lib/utils";
 
 /**
  * Cabecera del inspector: la cota de la señal con su banda dicha al lado, el
- * expediente con la salida a su anuncio, el título y la línea que resume por
- * qué mirarla.
+ * expediente con la salida a su anuncio, el título, quién lo convoca y la línea
+ * que resume por qué mirarla, que empieza por el importe. El órgano y el importe
+ * van aquí y no en los datos del cuerpo: con el desglose delante quedaban bajo
+ * el corte, y son lo primero que se pregunta.
  *
  * Sin score se dice «Sin puntuar»; con score y una banda que no es de las
  * cuatro no se nombra ninguna, en vez de inventarla.
@@ -26,7 +28,7 @@ import { daysLeft } from "@/lib/utils";
  * escribe `fuenteLinkLabel` con el nombre de la fuente: «Ver en PLACSP» dice a
  * dónde lleva.
  *
- * Los avisos de riesgo desplazan a la línea de estado y no se suman a ella: si
+ * Los avisos de riesgo desplazan al estado y al plazo y no se suman a ellos: si
  * el scoring marcó algo (plazo imposible, criterio subjetivo…), eso es lo que
  * hay que leer primero. Cuando no hay avisos se dice el estado y el plazo, cada
  * uno declarando su ausencia si la fuente no lo publica.
@@ -38,6 +40,12 @@ export function InspectorCabecera({ tender, onClose }: { tender: RadarTender; on
   const days = daysLeft(tender.fecha_limite);
   const nombreBanda = tender.score == null ? "Sin puntuar" : esBandaConocida(tender.band) ? tender.band : null;
   const anuncio = urlHttp(tender.url);
+  const importe =
+    tender.importe != null ? (
+      <span className="tf-tnum text-tf-body text-foreground font-semibold">{formatCurrency(tender.importe)}</span>
+    ) : (
+      <span className="text-tf-body text-muted-foreground">Sin importe publicado</span>
+    );
 
   return (
     <div className="border-divider flex-none border-b px-4.5 pt-4 pb-4">
@@ -74,14 +82,18 @@ export function InspectorCabecera({ tender, onClose }: { tender: RadarTender; on
           </Button>
         )}
       </div>
-      <h2 className="font-display text-tf-lede mb-2 text-pretty">
+      <h2 className="font-display text-tf-lede mb-1 text-pretty">
         {/* En el Sheet, la ficha se abre en su lugar y no encima. */}
         <EnlaceFicha idExterno={tender.id_externo} onClick={onClose} className="hover:underline">
           {tender.titulo}
         </EnlaceFicha>
       </h2>
+      <p className="text-tf-body text-muted-foreground mb-2 text-pretty">
+        {tender.organo_contratacion ?? "Sin órgano informado"}
+      </p>
       {tender.risk_flags?.length ? (
-        <ul className="flex flex-wrap gap-1.5">
+        <ul className="flex flex-wrap items-center gap-1.5">
+          <li className="mr-1">{importe}</li>
           {tender.risk_flags.map((flag) => (
             <li key={flag}>
               <Badge variant="warning" size="sm">
@@ -93,6 +105,7 @@ export function InspectorCabecera({ tender, onClose }: { tender: RadarTender; on
         </ul>
       ) : (
         <p className="text-tf-body text-muted-foreground text-pretty">
+          {importe}.{" "}
           {tender.estado ? (
             <>
               {/* F1.8 — la etiqueta y no el código crudo (`PUB`), con su ayuda. */}

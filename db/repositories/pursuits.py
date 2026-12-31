@@ -441,7 +441,7 @@ class CruceCompetidorRow(TypedDict):
 
 
 class PursuitConcurrencyError(RuntimeError):
-    """La versión cambió entre lectura y escritura."""
+    """Lo leído ya no vale: cambió la versión, o la próxima acción sale de una tarea."""
 
 
 class PursuitRepository:
@@ -873,6 +873,16 @@ class PursuitRepository:
             did_update = updated is not None
             if not did_update:
                 raise PursuitConcurrencyError("La oportunidad fue modificada por otra persona.")
+            # Tras el UPDATE, con la fila ya bloqueada: nadie crea una tarea en medio.
+            # Lo escrito a mano se perdería al derivar en la siguiente escritura de una.
+            if {"next_action", "next_action_due"} & changes.keys() and conn.execute(
+                "SELECT 1 FROM pursuit_tasks WHERE organization_id = %s AND pursuit_id = %s "
+                "AND estado IN ('pendiente', 'en_curso') AND deleted_at IS NULL LIMIT 1",
+                (organization_id, pursuit_id),
+            ).fetchone():
+                raise PursuitConcurrencyError(
+                    "La próxima acción sale de las tareas abiertas: cámbiala en la tarea."
+                )
             self._append_event(
                 conn,
                 pursuit_id=pursuit_id,
@@ -904,38 +914,6 @@ class PursuitRepository:
             ):
                 self._emitir_asignacion(conn, resultado, actor_user_id=actor_user_id)
             return resultado
-
-    def set_next_action_derivada(
-        self,
-        organization_id: int,
-        pursuit_id: int,
-        *,
-        titulo: str | None,
-        vence: str | None,
-    ) -> None:
-        """Refleja en `next_action` la tarea abierta más urgente (C6.1).
-
-        **No pasa por `update()` a propósito**, y las tres diferencias importan:
-
-        - No incrementa `version`. `next_action` deja de ser una decisión del
-          usuario y pasa a ser un campo derivado; hacerlo subir la versión haría
-          que marcar una tarea como hecha provocase un conflicto de concurrencia
-          a quien estuviera editando la oportunidad en otra pestaña.
-        - No escribe en `pursuit_events`. El ledger registra decisiones; un
-          campo recalculado no lo es, y anotarlo llenaría el historial de ruido
-          justo donde se lee la historia de la decisión.
-        - No toca `updated_by_user_id`. Quien cerró una tarea no ha «modificado
-          la oportunidad»: atribuírselo falsearía el rastro.
-
-        La tarea sigue siendo la fuente; esto es una copia para los consumidores
-        que ya leían el campo.
-        """
-        with connect() as conn:
-            conn.execute(
-                "UPDATE pursuits SET next_action = %s, next_action_due = %s "
-                "WHERE organization_id = %s AND id = %s",
-                (titulo, vence, organization_id, pursuit_id),
-            )
 
     def list_events(self, organization_id: int, pursuit_id: int) -> list[PursuitEventRow]:
         with connect_read() as conn:

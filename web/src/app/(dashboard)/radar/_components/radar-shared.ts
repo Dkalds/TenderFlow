@@ -33,18 +33,18 @@
  * también con la ficha del expediente abierta al lado, más ancha que el
  * inspector, sin una rejilla aparte.
  *
- * La columna de acciones mide 116 px: descartar + seguir (26 px cada uno, `gap`
- * de 6) + «Abrir» suman ~113, y los botones de icono son `flex-none` para no
- * bajar de los 24 px de WCAG 2.5.8. **Entre `lg` y `xl` hay un cuarto botón**,
- * «Ver ficha», porque ahí el inspector es un `Sheet` y no hay otro disparador
- * (`conFicha`, que sale de `useModoInspector()`): son ~143 px, y la columna pasa
- * a 148. `responsive.spec.ts` lo mide a 1024 px.
+ * La columna de acciones mide 140 px desde `xl`: descartar + seguir (26 px cada
+ * uno, `gap` de 6) + «Ver ficha» suman ~138, y los botones de icono son
+ * `flex-none` para no bajar de los 24 px de WCAG 2.5.8. **Entre `lg` y `xl` son
+ * cuatro botones**, porque ahí el inspector es un `Sheet` y hace falta el icono
+ * que lo abre junto a «Abrir» (`modo`, que sale de `useModoInspector()`): son
+ * ~143 px, y la columna pasa a 148. `responsive.spec.ts` lo mide a 1024 px.
  *
  * **A partir de `xl` la tabla no lleva columna de Tecnología**: el inspector
  * anclado se come 432 px y la tecnología pasa a la segunda línea del título.
  */
 export const RADAR_GRID =
-  "lg:grid-cols-[108px_1fr_132px_100px_96px_148px] xl:grid-cols-[108px_1fr_100px_88px_116px] lg:gap-3 lg:px-3.5";
+  "lg:grid-cols-[108px_1fr_132px_100px_96px_148px] xl:grid-cols-[108px_1fr_100px_88px_140px] lg:gap-3 lg:px-3.5";
 
 /** Banda de scoring que devuelve el backend (`Caliente|Atractiva|Tibia|Descarte`). */
 const TEXTO_BANDA: Record<string, string> = {

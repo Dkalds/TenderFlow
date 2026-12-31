@@ -252,10 +252,10 @@ export function PursuitActivity({
                   {resto.map((cambio) => (
                     <li key={cambio.campo} className="text-tf-micro">
                       <span className="text-muted-foreground">{CAMPO_LEGIBLE[cambio.campo] ?? cambio.campo}:</span>{" "}
-                      <span className="text-muted-foreground/80">
+                      <span className="text-muted-foreground">
                         {valorLegible(cambio.campo, cambio.desde, miembros)}
                       </span>
-                      <span aria-hidden="true" className="text-muted-foreground/60">
+                      <span aria-hidden="true" className="text-muted-foreground">
                         {" → "}
                       </span>
                       <span className="font-medium">{valorLegible(cambio.campo, cambio.hasta, miembros)}</span>

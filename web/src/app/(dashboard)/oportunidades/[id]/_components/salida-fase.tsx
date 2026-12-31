@@ -4,7 +4,7 @@ import * as React from "react";
 import dynamic from "next/dynamic";
 import { Check } from "lucide-react";
 import { toast } from "@/lib/toast";
-import { SUPERFICIE_PANEL, TONO_PANEL } from "@/components/console/panel";
+import { EnlaceIr, SUPERFICIE_PANEL, TONO_PANEL } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { statusLabel } from "@/components/pursuits/pursuit-presenters";
 import { useUpdatePursuit, type Pursuit, type PursuitStatus, type UpdatePursuitInput } from "@/hooks/use-pursuits";
@@ -172,6 +172,12 @@ export function SalidaDeFase({ pursuit, onCompletar }: { pursuit: Pursuit; onCom
           </Button>
         ) : null}
         <p className="text-muted-foreground text-tf-meta min-w-[14rem] flex-1">{bloqueo ?? salida.nota}</p>
+        {/* Ganada, lo que toca ya no está en esta ficha: es ejecutar el contrato. */}
+        {pursuit.status === "won" ? (
+          <EnlaceIr href={`/oportunidades?vista=cartera&obligaciones=${pursuit.id}`}>
+            Ver el contrato en Cartera
+          </EnlaceIr>
+        ) : null}
       </div>
 
       {cerrando ? (

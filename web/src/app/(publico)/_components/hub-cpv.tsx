@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { listarLicitaciones } from "@/lib/publico-api";
+import { listarLicitaciones, obtenerHubs } from "@/lib/publico-api";
 import { migasJsonLd } from "@/lib/jsonld";
 import { rutaPublicaDePagina } from "@/lib/paginacion-hubs";
 import { rutaHubCpv } from "@/lib/slug";
@@ -8,6 +8,7 @@ import { BandaPagina, EntradaBanda, HOJA_BANDA, TotalBanda } from "./banda-pagin
 import { JsonLd } from "./json-ld";
 import { ListadoLicitaciones } from "./listado-licitaciones";
 import { Paginacion } from "./paginacion";
+import { enPlazoDelHub } from "./plazo";
 import { CierrePublico } from "./cierre-publico";
 import { metadatosPublicos, tituloParaMetadatos } from "./metadatos-publicos";
 
@@ -147,6 +148,7 @@ export async function paginaHubCpv(codigo: string, pagina: number) {
   const listado = await listadoDe(codigo, pagina);
   if (!listado) notFound();
   const { titulo, nombre, division, items: licitaciones, total } = listado;
+  const hub = (await obtenerHubs()).cpv.find((h) => h.codigo === codigo);
 
   const migas = [
     { nombre: "Inicio", ruta: "/" },
@@ -157,19 +159,20 @@ export async function paginaHubCpv(codigo: string, pagina: number) {
     <>
       <JsonLd datos={migasJsonLd(migas)} />
 
-      <BandaPagina titulo={titulo}>
+      {/* Espacio duro: el código no se separa de su sigla al partir el titular. */}
+      <BandaPagina titulo={titulo.replace("CPV ", "CPV\u00a0")}>
         <EntradaBanda>
           Concursos públicos clasificados bajo el código CPV {codigo}
           {!nombre && division && (
             <>
               {" "}
-              — <span className="text-foreground font-medium">{division}</span>—
+              (división {codigo.slice(0, 2)}, <span className="text-foreground font-medium">{division}</span>)
             </>
           )}
           , publicados por órganos de contratación españoles. Cada ficha enlaza al anuncio original del perfil del
           contratante.
         </EntradaBanda>
-        <TotalBanda total={total} />
+        <TotalBanda total={total} enPlazo={enPlazoDelHub(hub, licitaciones, total)} />
       </BandaPagina>
 
       <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">

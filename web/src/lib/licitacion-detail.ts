@@ -1,4 +1,10 @@
-import type { Adjudicatario, Lote, ModificacionesDeLicitacion } from "@/lib/api-types";
+import type {
+  Adjudicatario,
+  Lote,
+  ModificacionesDeLicitacion,
+  ScoredOpportunity,
+  ScoringSignalsHealth,
+} from "@/lib/api-types";
 import type { SistemaContratacion } from "@/lib/sistema-contratacion";
 
 /** Ficha de licitación tal como la consumen /detalle, el inspector y el comparador. */
@@ -60,4 +66,27 @@ export interface LicitacionDetail {
   /** Puntos máximos de cada dimensión del desglose. */
   score_pesos?: Record<string, number>;
   risk_flags?: string[];
+  /** Con qué señales se calculó el score: dice si falta el perfil de la empresa. */
+  score_signals?: ScoringSignalsHealth | null;
+}
+
+/**
+ * La ficha con su puntuación. `GET /licitaciones/{id}` no la trae: llega aparte,
+ * de `GET /analytics/scoring`, y puede no llegar.
+ */
+export function conPuntuacion(
+  ficha: LicitacionDetail,
+  puntuada: ScoredOpportunity | null | undefined,
+  signals?: ScoringSignalsHealth | null,
+): LicitacionDetail {
+  if (!puntuada) return ficha;
+  return {
+    ...ficha,
+    score: puntuada.score,
+    band: puntuada.band,
+    score_desglose: puntuada.desglose,
+    score_pesos: puntuada.pesos,
+    risk_flags: puntuada.risk_flags,
+    score_signals: signals,
+  };
 }

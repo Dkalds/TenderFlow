@@ -3,9 +3,11 @@ import { screen } from "@testing-library/react";
 import { fetchPorRuta, renderConQuery } from "@/components/pliego/__tests__/pliego-render";
 import { callUrl } from "@/test/respuesta-api";
 
+const { organizacion } = vi.hoisted(() => ({ organizacion: { personal: false } }));
 vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 7,
   organizacionResuelta: () => true,
+  useOrganizacionPersonal: () => organizacion.personal,
 }));
 
 import { FichaHistorialPropio } from "@/components/ficha/ficha-historial-propio";
@@ -31,10 +33,16 @@ function montar(respuesta: object) {
 }
 
 describe("FichaHistorialPropio", () => {
-  it("sin NIF declarado manda a declararlo en vez de enseñar ceros", async () => {
+  it.each([
+    ["de equipo", false, "/equipo?tab=organizacion#nif"],
+    // La personal no tiene dónde declararlo: se la manda a crear la de equipo.
+    ["personal", true, "/equipo?tab=organizacion#nueva-organizacion"],
+  ])("sin NIF declarado en una organización %s manda a donde se arregla", async (_caso, personal, destino) => {
+    organizacion.personal = personal;
     const fetchMock = montar({ identidad_conocida: false });
 
     expect(await screen.findByText("Declara el NIF de tu organización")).toBeInTheDocument();
+    expect(screen.getByRole("link")).toHaveAttribute("href", destino);
     expect(callUrl(fetchMock.mock.calls[0])).toBe("/api/v1/licitaciones/EXP-1/historial-propio?organization_id=7");
   });
 

@@ -13,7 +13,12 @@ import pandas as pd
 from config.scoring_weights import dimension_weights
 from services.analytics.affinity import PortfolioOrigen
 from services.analytics.scoring_explicacion import HechosDeFila, explicar
-from services.analytics.scoring_signals import CompetenciaStats, MargenStats
+from services.analytics.scoring_signals import (
+    ORIGEN_BASELINE,
+    ORIGEN_SIN_PREDICCIONES,
+    CompetenciaStats,
+    MargenStats,
+)
 from shared.cpv import cpv4 as _cpv4
 
 # ── F1.4: riesgo de anulación o desierto ────────────────────────────────────
@@ -348,15 +353,28 @@ def _media_ofertas(cpv4s: list[str | None], stats: CompetenciaStats) -> list[flo
 
 def _baja_esperada(
     ids: list[str], cpv4s: list[str | None], stats: MargenStats
-) -> list[float | None]:
-    """p50 de la licitación → baja media del CPV-4 → baja media global."""
+) -> tuple[list[float | None], list[str]]:
+    """p50 de la licitación → baja media del CPV-4 → baja media global, y el origen de cada una.
+
+    El origen es el que cita la frase de la fila: ``baseline`` («histórico del
+    CPV») solo si la cifra es la media de su CPV-4.
+    """
+    # Un p50 del baseline es la media suavizada de un segmento, no la del CPV-4.
+    origen_p50 = ORIGEN_SIN_PREDICCIONES if stats.origen == ORIGEN_BASELINE else stats.origen
     bajas: list[float | None] = []
+    origenes: list[str] = []
     for id_externo, cpv4 in zip(ids, cpv4s, strict=True):
         baja = stats.p50_por_licitacion.get(id_externo)
+        origen = origen_p50
         if baja is None and cpv4 is not None:
             baja = stats.baja_media_por_cpv4.get(cpv4)
-        bajas.append(stats.baja_media_global if baja is None else baja)
-    return bajas
+            origen = ORIGEN_BASELINE
+        if baja is None:
+            baja = stats.baja_media_global
+            origen = ORIGEN_SIN_PREDICCIONES
+        bajas.append(baja)
+        origenes.append(origen)
+    return bajas, origenes
 
 
 def _organo_anula(
@@ -405,7 +423,8 @@ class _Puntuaciones:
     flags: dict[str, _Bools]
     media_ofertas: list[float | None]
     baja_esperada: list[float | None]
-    margen_origen: str
+    #: De dónde salió cada ``baja_esperada``; el del lote entero va en la salud.
+    margen_origen: list[str]
     afinidad_metodo: str
     #: Puntos máximos de cada dimensión del desglose (el riesgo no tiene: resta).
     pesos: dict[str, int]
@@ -424,7 +443,7 @@ class _Puntuaciones:
                 },
                 media_ofertas=self.media_ofertas[i],
                 baja_esperada=self.baja_esperada[i],
-                margen_origen=self.margen_origen,
+                margen_origen=self.margen_origen[i],
                 afinidad_metodo=self.afinidad_metodo,
                 risk_flags=tuple(flags),
             )
@@ -584,7 +603,7 @@ def _puntuar(df: pd.DataFrame, ctx: _ScoringContext) -> _Puntuaciones:
     )
 
     # 4. Margen
-    bajas = _baja_esperada(ids, cpv4s, ctx.margen_stats)
+    bajas, origenes_margen = _baja_esperada(ids, cpv4s, ctx.margen_stats)
     desglose["margen"], fraccion["margen"], flags["sin_prediccion"] = _dim_margen(
         bajas, w.get("margen", 0)
     )
@@ -632,7 +651,7 @@ def _puntuar(df: pd.DataFrame, ctx: _ScoringContext) -> _Puntuaciones:
         flags=flags,
         media_ofertas=medias,
         baja_esperada=bajas,
-        margen_origen=ctx.margen_stats.origen,
+        margen_origen=origenes_margen,
         afinidad_metodo=ctx.affinity_method,
         pesos={dimension: w.get(dimension, 0) for dimension in fraccion},
     )

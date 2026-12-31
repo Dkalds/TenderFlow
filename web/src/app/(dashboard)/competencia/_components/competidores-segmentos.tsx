@@ -106,7 +106,7 @@ export function CompetidoresSegmentos() {
     <Panel>
       <PanelTitle
         title="Concentración por segmento"
-        hint="todo el histórico observado; no sigue la barra de ámbito"
+        hint="todo el histórico, sin el ámbito"
         actions={<GlosarioHint termino="hhi" />}
       />
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -145,8 +145,8 @@ export function CompetidoresSegmentos() {
       ) : (
         <div className="space-y-3">
           <p className="text-tf-body text-muted-foreground">
-            {formatNumber(items.length)} segmentos con {formatNumber(MIN_CONTRATOS_HHI)} contratos o más. Elige uno para
-            ver quién se lo reparte y a qué baja.
+            {items.length === 1 ? "1 segmento" : `${formatNumber(items.length)} segmentos`} con{" "}
+            {formatNumber(MIN_CONTRATOS_HHI)} contratos o más. Elige uno para ver quién se lo reparte y a qué baja.
           </p>
           <ul
             aria-label="Segmentos por concentración"

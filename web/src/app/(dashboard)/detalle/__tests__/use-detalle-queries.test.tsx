@@ -8,7 +8,8 @@ import { beforeEach, expect, it } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
 import { servir } from "@/test/respuesta-api";
-import { useDetalleQueries } from "../_hooks/use-detalle-queries";
+import type { LicitacionDetail } from "@/lib/licitacion-detail";
+import { tituloDePestana, useDetalleQueries } from "../_hooks/use-detalle-queries";
 import { useDetalleTableState } from "../_hooks/use-detalle-table";
 import { row } from "./detalle-fixtures";
 
@@ -85,6 +86,17 @@ it("cambiar los filtros vuelve a pedir el total, y el anterior no se arrastra", 
   expect(result.current.queries.data?.total).toBe(40);
   expect(listados.at(-1)!.get("ccaa")).toBe("MD");
   vuelveAContar();
+});
+
+it.each([
+  [
+    { titulo: "El objeto del contrato es el servicio de limpieza", expediente: "2026/0410" },
+    "servicio de limpieza · 2026/0410",
+  ],
+  [{ titulo: "Mantenimiento ".repeat(9), expediente: null }, `${"Mantenimiento ".repeat(9).slice(0, 60)}… · EXP-1`],
+  [{ titulo: null, expediente: "2026/0410" }, "2026/0410"],
+])("tituloDePestana(%j)", (campos, esperado) => {
+  expect(tituloDePestana({ id_externo: "EXP-1", ...campos } as LicitacionDetail)).toBe(esperado);
 });
 
 it("cambiar el orden también vuelve a la primera página y a contar", async () => {

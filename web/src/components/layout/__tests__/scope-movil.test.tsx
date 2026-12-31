@@ -4,36 +4,44 @@
  * está todo lo que la barra de escritorio pone a la vista.
  */
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 
+const ruta = vi.hoisted(() => ({ actual: "/radar" }));
+vi.mock("next/navigation", () => ({ usePathname: () => ruta.actual }));
 vi.mock("@/components/layout/menus-diferidos", () => ({
   VistasDiferidas: () => <button type="button">Vistas</button>,
   ExportarDiferido: ({ label }: { label: string }) => <button type="button">{label}</button>,
 }));
 
+import { describirFueraDeAmbito } from "@/components/layout/scope-barras";
 import { BarraAmbitoMovil, type BarraAmbitoMovilProps } from "@/components/layout/scope-movil";
 
 /** Monta la barra y devuelve su fila y los avisos que emite. */
 function montar(extra: Partial<BarraAmbitoMovilProps> = {}) {
   const quitar = vi.fn();
   const onAbrir = vi.fn();
-  render(
+  const barra = () => (
     <BarraAmbitoMovil
       chips={[
         { key: "Tecnología", value: "SAP", remove: quitar },
         { key: "CCAA", value: "Madrid", remove: vi.fn() },
       ]}
       recuento="42 licitaciones"
-      outOfScopeCount={0}
+      fueraDeAmbito={null}
       onClearOutOfScope={vi.fn()}
       historial={{ canUndo: true, canRedo: false, undo: vi.fn(), redo: vi.fn() }}
       editor={<p>editor del ámbito</p>}
       onAbrir={onAbrir}
       extraExport={{}}
       {...extra}
-    />,
+    />
   );
-  return { fila: screen.getByRole("button", { name: /^Ámbito/ }), quitar, onAbrir };
+  const { rerender } = render(barra());
+  const irA = (otra: string) => {
+    ruta.actual = otra;
+    rerender(barra());
+  };
+  return { fila: screen.getByRole("button", { name: /^Ámbito/ }), quitar, onAbrir, irA };
 }
 
 /** La hoja llega con `next/dynamic` al abrirse. */
@@ -43,14 +51,29 @@ async function abrirHoja(fila: HTMLElement) {
 }
 
 describe("BarraAmbitoMovil", () => {
+  it("se cierra al cambiar de pantalla, y al volver no se abre sola", async () => {
+    const { fila, irA } = montar();
+    await abrirHoja(fila);
+    irA("/detalle");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    irA("/radar");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("resume en una fila los filtros, cuántos son y el recuento, y solo existe por debajo de md", () => {
     const { fila } = montar();
     expect(fila).toHaveClass("md:hidden");
     expect(fila).toHaveTextContent("Ámbito2Tecnología SAP · CCAA Madrid42 licitaciones");
   });
 
-  it("sin filtros lo dice, y avisa de los que la pantalla no aplica", () => {
-    expect(montar({ chips: [], outOfScopeCount: 1 }).fila).toHaveTextContent("Sin filtros · 1 no aplica");
+  it.each([
+    [1, false, "Sin filtros · 1 no aplica"],
+    [2, false, "Sin filtros · 2 no aplican"],
+    [1, true, "Sin filtros · 1 se resalta"],
+    [2, true, "Sin filtros · 1 se resalta · 1 no aplica"],
+  ])("sin filtros lo dice, y avisa de los %i que no recortan (resalta la comunidad: %s)", (cuantos, resalta, texto) => {
+    const fueraDeAmbito = describirFueraDeAmbito(cuantos, resalta);
+    expect(montar({ chips: [], fueraDeAmbito }).fila).toHaveTextContent(texto);
   });
 
   it("abre una hoja con los chips, el editor, deshacer, vistas, exportar y «Ver»", { timeout: 30_000 }, async () => {

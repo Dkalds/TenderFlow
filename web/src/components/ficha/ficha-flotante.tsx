@@ -13,23 +13,24 @@
  * que la lista siga viva y otro clic cambie la ficha en vez de cerrarla. Se
  * cierra con Esc, con la X o navegando atrás. Es el mismo `DetailInspector` que
  * el de `/detalle`, así que no hay dos fichas que puedan divergir; «Ficha
- * completa» lleva a `/detalle` con la tabla.
+ * completa» lleva a `/detalle`, que sabe volver a esta pantalla.
  *
- * `GET /licitaciones/{id}` no trae el score, y aquí no hay tabla que lo
- * aporte: la ficha lo omite, como con un permalink de `/detalle` que no está en
- * la página.
+ * `GET /licitaciones/{id}` no trae el score: se pide aparte por el id y la ficha
+ * no lo espera.
  */
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useModoInspector } from "@/app/(dashboard)/radar/_hooks/use-media-query";
 import { DetailInspector } from "@/components/detail-inspector";
 import { PanelError } from "@/components/console/panel";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useHidratado } from "@/hooks/use-hidratado";
-import { useLicitacion } from "@/hooks/use-licitacion";
-import type { LicitacionDetail } from "@/lib/licitacion-detail";
-import { rutaFicha, useFichaFlotante } from "./enlace-ficha";
+import { useLicitacion, usePuntuacion } from "@/hooks/use-licitacion";
+import { useFilters } from "@/lib/filters";
+import { conPuntuacion, type LicitacionDetail } from "@/lib/licitacion-detail";
+import { useFichaFlotante } from "./enlace-ficha";
+import { rutaFichaCompleta } from "./origen-ficha";
 
 export function FichaFlotante() {
   const [abierta, setVer] = useFichaFlotante();
@@ -37,6 +38,7 @@ export function FichaFlotante() {
   const [idExterno, setIdExterno] = React.useState(abierta);
   if (abierta && abierta !== idExterno) setIdExterno(abierta);
   const router = useRouter();
+  const pathname = usePathname();
   const modo = useModoInspector();
   // En la hidratación `modo` es el del servidor («tarjeta»): sin esto, con
   // `?ver=` en la URL el escritorio montaba un instante el Sheet modal.
@@ -45,6 +47,13 @@ export function FichaFlotante() {
   // El mismo GET y la misma clave que /detalle, que lo tipa con `lib/licitacion-detail`
   // (campos opcionales como `null`): de ahí el `as` del inspector.
   const { data, error, refetch } = useLicitacion(idExterno);
+  // Las listas de estas dos pantallas puntúan con la tecnología del ámbito: sin
+  // ella, la misma licitación salía con otra puntuación en la ficha de al lado.
+  const { tecnologias } = useFilters();
+  const puntuaConTecnologia = pathname === "/radar" || pathname === "/resumen";
+  const { data: puntuacion } = usePuntuacion(idExterno, puntuaConTecnologia ? tecnologias[0] : undefined);
+  // Anclada junto al Radar, el aviso de perfil ya lo da su lista: dos veces sobra.
+  const signals = anclada && pathname === "/radar" ? null : puntuacion?.signals;
   const cerrar = () => void setVer(null, { history: "replace" });
 
   // El `Sheet` trae su Esc; la columna anclada no, y lo mismo vale para el
@@ -81,9 +90,9 @@ export function FichaFlotante() {
       // Una ficha por expediente: el scroll y la pestaña no pasan a la siguiente.
       <DetailInspector
         key={data.id_externo}
-        licitacion={data as LicitacionDetail}
+        licitacion={conPuntuacion(data as LicitacionDetail, puntuacion?.puntuada, signals)}
         onClose={cerrar}
-        onExpandir={() => router.push(`${rutaFicha(data.id_externo)}&ficha=completa`)}
+        onExpandir={() => router.push(rutaFichaCompleta(data.id_externo, pathname + window.location.search))}
       />
     ) : error ? (
       <PanelError title="No se pudo abrir la ficha" error={error} onRetry={() => void refetch()} className="m-4" />

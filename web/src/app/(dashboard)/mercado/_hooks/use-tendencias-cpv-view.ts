@@ -43,6 +43,11 @@ export interface CpvTableRow {
   indice: number;
 }
 
+/** El nombre oficial del CPV; vacío si la API no lo conoce, que entonces repite el código en `label`. */
+export function nombreCpv(serie: CpvSeries | undefined): string {
+  return serie?.label && serie.label !== serie.cpv ? serie.label : "";
+}
+
 /** Lo que acepta `/forecast/volume?cpv=`: 8 dígitos y dígito de control opcional. */
 export function esCpvPrevisible(cpv: string): boolean {
   return /^\d{8}(-\d)?$/.test(cpv);
@@ -145,11 +150,10 @@ export function useTendenciasCpvView() {
   const cpvTableData = useMemo<CpvTableRow[]>(() => {
     return topCpvs.map((item, idx) => {
       const indice = allCpvs.findIndex((c) => c.cpv === item.cpv);
-      const label = allCpvs[indice]?.label ?? "";
       return {
         rank: idx + 1,
         cpv: item.cpv,
-        label: label === item.cpv ? "" : label,
+        label: nombreCpv(allCpvs[indice]),
         count: item.count,
         importe: item.importe_total,
         indice,

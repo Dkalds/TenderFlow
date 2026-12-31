@@ -379,7 +379,7 @@ def test_instante_sql_rechaza_columnas_sin_sombra() -> None:
             False,
             "AND h.captured_at >= %s ORDER BY h.captured_at DESC",
             ["d.created_at::timestamptz >= %s::timestamptz"],
-            "AND e.created_at >= %s ORDER BY e.created_at DESC",
+            "AND e.created_at >= %s ORDER BY e.pursuit_id, e.created_at DESC",
         ),
         (
             True,
@@ -390,7 +390,7 @@ def test_instante_sql_rechaza_columnas_sin_sombra() -> None:
                 f"{_instante('d.created_at')} >= %s::timestamptz",
             ],
             f"AND {_instante('e.created_at')} >= %s::timestamptz "
-            f"ORDER BY {_instante('e.created_at')} DESC",
+            f"ORDER BY e.pursuit_id, {_instante('e.created_at')} DESC",
         ),
     ],
     ids=["apagado", "encendido"],
@@ -417,7 +417,7 @@ def test_novedades_compara_instantes_solo_con_el_flag(
     assert ["_ts" in s for s in emitido()] == [encendido] * 3
     # Lo proyectado sigue siendo el texto: ningún DTO cambia de tipo.
     assert "SELECT h.id_externo, h.captured_at," in sql_historial
-    assert "SELECT e.pursuit_id, e.event_type, e.created_at," in sql_pursuits
+    assert "SELECT u.pursuit_id, u.created_at," in sql_pursuits
 
 
 @pytest.mark.parametrize(

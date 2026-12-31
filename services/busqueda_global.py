@@ -73,6 +73,11 @@ class ResultadoBusqueda(BaseModel):
     #: `True` sólo para la identificación por NIF exacto: la paleta abre el
     #: perfil sin pasar por la lista.
     exacto: bool = False
+    #: Solo en `expediente`, y null si no constan: el código de estado (`PUB`,
+    #: `ADJ`…), el cierre del plazo en ISO y el importe de licitación en euros.
+    estado: str | None = None
+    fecha_limite: str | None = None
+    importe: float | None = None
 
 
 class BusquedaGlobal(BaseModel):
@@ -105,6 +110,9 @@ def _fila(
     subtitulo: str | None = None,
     *,
     exacto: bool = False,
+    estado: str | None = None,
+    fecha_limite: str | None = None,
+    importe: float | None = None,
 ) -> ResultadoBusqueda:
     return ResultadoBusqueda(
         tipo=tipo,
@@ -112,6 +120,10 @@ def _fila(
         titulo=str(titulo or id_),
         subtitulo=str(subtitulo) if subtitulo else None,
         exacto=exacto,
+        estado=estado,
+        fecha_limite=fecha_limite,
+        # Un 0 es «no informado», como en el Radar.
+        importe=importe or None,
     )
 
 
@@ -176,7 +188,15 @@ def buscar_global(
         try:
             for fila in cargar():
                 resultados.append(
-                    _fila(tipo, fila["id"], fila.get("titulo"), fila.get("subtitulo"))
+                    _fila(
+                        tipo,
+                        fila["id"],
+                        fila.get("titulo"),
+                        fila.get("subtitulo"),
+                        estado=fila.get("estado"),
+                        fecha_limite=fila.get("fecha_limite"),
+                        importe=fila.get("importe"),
+                    )
                 )
         except Exception:
             log.warning("busqueda_global_error", tipo=tipo, exc_info=True)

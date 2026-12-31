@@ -77,7 +77,8 @@ function RailButton({ space, active, href }: { space: ConsoleSpace; active: bool
           onClick={() => registrarEvento("espacio_abierto", { espacio: space.key, origen: "rail" })}
           aria-current={active ? "page" : undefined}
           className={cn(
-            "group flex w-full flex-none flex-col items-center gap-0.5 rounded-md px-px py-0.5 transition-colors focus-visible:-outline-offset-2",
+            // `scroll-mb-4`: al traerlo a la vista, por encima del desvanecido de abajo.
+            "group flex w-full flex-none scroll-mb-4 flex-col items-center gap-0.5 rounded-md px-px py-0.5 transition-colors focus-visible:-outline-offset-2",
             active ? "text-rail-foreground" : "text-rail-muted hover:text-rail-foreground",
           )}
         >
@@ -125,6 +126,15 @@ export function ConsoleRail() {
     initDensity();
   }, []);
 
+  // Con poco alto los destinos se desplazan, y al entrar en Equipo o en Ajustes
+  // el activo quedaba bajo el pliegue. El nº de espacios cuenta: crece al llegar
+  // el rol de la organización y empuja a los de abajo.
+  const cajaRef = React.useRef<HTMLDivElement>(null);
+  const visibles = groups.reduce((total, entry) => total + entry.items.length, 0);
+  React.useEffect(() => {
+    cajaRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest" });
+  }, [activeKey, visibles]);
+
   return (
     <>
       <nav
@@ -143,7 +153,10 @@ export function ConsoleRail() {
             de este scroll, y con poco alto (1280×600) alargaba el documento.
             `desvanecer-abajo` y no una barra de scroll: con quince destinos y
             menos de ~850 px de alto, el último se corta y eso dice que hay más. */}
-        <div className="desvanecer-abajo relative flex min-h-0 w-full flex-1 [scrollbar-width:none] flex-col items-center overflow-y-auto pb-4 [&::-webkit-scrollbar]:hidden">
+        <div
+          ref={cajaRef}
+          className="desvanecer-abajo relative flex min-h-0 w-full flex-1 [scrollbar-width:none] flex-col items-center overflow-y-auto pb-4 [&::-webkit-scrollbar]:hidden"
+        >
           {groups.map((entry, index) => (
             <React.Fragment key={entry.group}>
               {/* El primer grupo del pie se come el hueco libre: arriba queda lo
@@ -184,7 +197,11 @@ export function ConsoleRail() {
         data-slot="barra-superior-movil"
         className="bg-rail text-rail-foreground sticky top-0 z-40 flex h-12 flex-none items-center gap-1 pr-2 pl-3 [--ring:var(--sol)] md:hidden"
       >
-        <Link href={withFilters("/resumen")} aria-label="Outvey · ir al resumen" className="min-w-0 rounded-md">
+        <Link
+          href={withFilters("/resumen")}
+          aria-label="Outvey Sector público · ir al resumen"
+          className="min-w-0 rounded-md"
+        >
           <OutveyLogo boxSize={28} sobreMarco />
         </Link>
         {/* Los tres botones son los de la consola (`ghost`), pensados para ir

@@ -3,6 +3,7 @@
 import { useEtiquetas } from "@/hooks/use-etiquetas";
 import { usePursuitChecklist } from "@/hooks/use-pursuit-checklist";
 import { usePursuitKit } from "@/hooks/use-pursuit-kit";
+import { usePursuitTasks } from "@/hooks/use-pursuit-tasks";
 
 /**
  * El id de la URL como id de oportunidad, o `null` si no lo parece:
@@ -19,7 +20,7 @@ export function idDeRuta(id: string | undefined): number | null {
  * solo depende del id de la URL y de la organización activa.
  *
  * Era una cascada: `/organizations` → `/pursuits/{id}` → y solo entonces el
- * contraste del pliego, el kit y las etiquetas, porque los componentes que
+ * contraste del pliego, el kit, las tareas y las etiquetas, porque los componentes que
  * los piden no se montan hasta que llega el pursuit. Aquí se piden con los
  * mismos hooks —las mismas claves—, así que al montarse la pestaña encuentran
  * la respuesta, o la petición en vuelo, y nada se pide dos veces. Cada hook
@@ -34,6 +35,7 @@ export function idDeRuta(id: string | undefined): number | null {
 export function PrecargaFicha({ pursuitId }: { pursuitId: number }) {
   usePursuitChecklist(pursuitId);
   usePursuitKit(pursuitId);
+  usePursuitTasks(pursuitId);
   useEtiquetas();
   return null;
 }

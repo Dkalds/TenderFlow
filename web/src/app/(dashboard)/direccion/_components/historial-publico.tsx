@@ -9,18 +9,35 @@
 import Link from "next/link";
 
 import { EnlaceIr, Panel, PanelTitle } from "@/components/console/panel";
+import { useOrganizations } from "@/hooks/use-organization";
 import type { Schemas } from "@/lib/api-types";
 import { EMPTY, formatCompactCurrency, formatCurrency, formatDate, formatNumber } from "@/lib/utils";
 
 type Historial = Schemas["HistorialPublico"];
 
-export function HistorialPublico({ historial }: { historial: Historial }) {
+export function HistorialPublico({ historial, organizationId }: { historial: Historial; organizationId: number }) {
   const muestra = historial.muestra ?? [];
+  // La personal no declara NIF: mandarla a declararlo acaba en una pantalla sin ese panel.
+  const personal = useOrganizations().data?.find((org) => org.id === organizationId)?.is_personal === true;
+  if (historial.nifs === 0 && personal) {
+    return (
+      <Panel>
+        <PanelTitle as="h2" title="Contratos que ya has ganado" />
+        <p className="text-tf-body max-w-[80ch]">
+          El NIF se declara en una organización de equipo. Crea la tuya y aquí saldrán los contratos que ganó en los
+          últimos años, según las adjudicaciones publicadas y sin registrar nada a mano.
+        </p>
+        <EnlaceIr href="/equipo?tab=organizacion#nueva-organizacion" className="mt-3">
+          Crear la organización en Equipo
+        </EnlaceIr>
+      </Panel>
+    );
+  }
   if (historial.nifs === 0) {
     return (
       <Panel>
         <PanelTitle as="h2" title="Contratos que ya has ganado" />
-        <p className="text-tf-body">
+        <p className="text-tf-body max-w-[80ch]">
           Declara el NIF de tu empresa y aquí saldrán los contratos que ganó en los últimos años, según las
           adjudicaciones publicadas y sin registrar nada a mano.
         </p>
@@ -38,12 +55,18 @@ export function HistorialPublico({ historial }: { historial: Historial }) {
         hint={`Publicados a tu NIF desde el ${formatDate(historial.desde)}`}
       />
       {historial.contratos === 0 ? (
-        <p className="text-tf-body">
-          No hay adjudicaciones publicadas a tu NIF en ese plazo. Si tu empresa concurre con otro, añádelo en{" "}
-          <Link href="/equipo?tab=organizacion#nif" className="text-primary hover:underline">
-            Equipo
-          </Link>
-          .
+        <p className="text-tf-body max-w-[80ch]">
+          No hay adjudicaciones publicadas a tu NIF en ese plazo.
+          {personal ? null : (
+            <>
+              {" "}
+              Si tu empresa concurre con otro, añádelo en{" "}
+              <Link href="/equipo?tab=organizacion#nif" className="text-primary hover:underline">
+                Equipo
+              </Link>
+              .
+            </>
+          )}
         </p>
       ) : (
         <>

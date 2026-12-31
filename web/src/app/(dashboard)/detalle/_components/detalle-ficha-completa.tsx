@@ -52,7 +52,7 @@ function BotonPaso({
  * Se abre desde el inspector («Abrir la ficha completa», `?ficha=completa`) y
  * es la ficha de /detalle por debajo de `md`, donde no cabe el inspector. Conserva el
  * permalink (`?lic=`), y J/K pasan a la licitación anterior o siguiente de la
- * página de la tabla.
+ * página de la tabla; si no está en ella, no hay flechas.
  *
  * La pantalla mide `h-full` y lo que se desplaza es su cuerpo (`relative`,
  * para que los absolutos de dentro no alarguen el documento): la barra de
@@ -65,6 +65,7 @@ export function DetalleFichaCompleta({
   onReintentar,
   pasos,
   onIr,
+  rotuloVolver = "Volver a la tabla",
   onVolver,
 }: {
   idExterno: string;
@@ -74,6 +75,8 @@ export function DetalleFichaCompleta({
   /** La posición en la página de la tabla y sus vecinas, para J/K y las flechas. */
   pasos: PasosDeFicha;
   onIr: (paso: PasoDeFicha) => void;
+  /** Con un origen en la URL, el nombre de la pantalla a la que se vuelve. */
+  rotuloVolver?: string;
   onVolver: () => void;
 }) {
   const { posicion, anterior, siguiente } = pasos;
@@ -83,7 +86,7 @@ export function DetalleFichaCompleta({
       <div className="border-divider flex min-h-11 flex-none flex-wrap items-center gap-2 border-b px-4 py-1.5 md:px-6">
         <Button type="button" variant="ghost" size="sm" onClick={onVolver} className="-ml-2.5">
           <ArrowLeft aria-hidden="true" />
-          Volver a la tabla
+          {rotuloVolver}
         </Button>
         {/* Con la ficha cargada, el expediente lo dice su cabecera. */}
         {!licitacion && (
@@ -97,14 +100,16 @@ export function DetalleFichaCompleta({
             <span className="max-md:sr-only"> en esta página</span>
           </span>
         )}
-        <div className="flex gap-1.5">
-          <BotonPaso etiqueta="Licitación anterior" atajo="K" onClick={anterior ? () => onIr(anterior) : null}>
-            <ChevronLeft aria-hidden="true" />
-          </BotonPaso>
-          <BotonPaso etiqueta="Licitación siguiente" atajo="J" onClick={siguiente ? () => onIr(siguiente) : null}>
-            <ChevronRight aria-hidden="true" />
-          </BotonPaso>
-        </div>
+        {(anterior || siguiente) && (
+          <div className="flex gap-1.5">
+            <BotonPaso etiqueta="Licitación anterior" atajo="K" onClick={anterior ? () => onIr(anterior) : null}>
+              <ChevronLeft aria-hidden="true" />
+            </BotonPaso>
+            <BotonPaso etiqueta="Licitación siguiente" atajo="J" onClick={siguiente ? () => onIr(siguiente) : null}>
+              <ChevronRight aria-hidden="true" />
+            </BotonPaso>
+          </div>
+        )}
       </div>
 
       <div className="relative min-h-0 flex-1 overflow-y-auto">

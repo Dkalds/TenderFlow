@@ -8,6 +8,7 @@ import { BandaPagina, EntradaBanda, HOJA_BANDA, TotalBanda } from "./banda-pagin
 import { JsonLd } from "./json-ld";
 import { ListadoLicitaciones } from "./listado-licitaciones";
 import { Paginacion } from "./paginacion";
+import { enPlazoDelHub } from "./plazo";
 import { CierrePublico } from "./cierre-publico";
 import { metadatosPublicos } from "./metadatos-publicos";
 
@@ -20,9 +21,9 @@ import { metadatosPublicos } from "./metadatos-publicos";
  * `/publico/hubs` o del propio anuncio, así que la página no expone nada que
  * no viaje ya en cada ficha pública (`scripts/check_public_surface.py`).
  *
- * El nombre **no** se reconstruye desde el slug, al revés que el hub de CCAA:
- * un órgano es un nombre largo y con mayúsculas propias («Consejería de…»), y
- * adivinarlo desde `consejeria-de-…` daría un titular falso. Sale del hub si el
+ * El nombre **no** se reconstruye desde el slug: un órgano es un nombre largo y
+ * con mayúsculas propias («Consejería de…»), y adivinarlo desde
+ * `consejeria-de-…` daría un titular falso. Sale del hub si el
  * órgano lo tiene y, si no llega al umbral del índice (uno o dos anuncios), del
  * propio anuncio que lista: la página existe aunque no esté en el índice de
  * órganos. Sin anuncios es un 404.
@@ -51,8 +52,9 @@ async function organoDe(slug: string, pagina: number) {
   // la última). Un fallo de la API lanza en `listarLicitaciones` y la copia
   // ISR anterior se sigue sirviendo (ver `lib/publico-api.ts`).
   if (listado.items.length === 0) return null;
-  const nombre = (organo ?? []).find((hub) => hub.slug === slug)?.nombre ?? listado.items[0].organo_contratacion;
-  return nombre ? { nombre, ...listado } : null;
+  const hub = (organo ?? []).find((h) => h.slug === slug);
+  const nombre = hub?.nombre ?? listado.items[0].organo_contratacion;
+  return nombre ? { nombre, enPlazo: enPlazoDelHub(hub, listado.items, listado.total), ...listado } : null;
 }
 
 export async function metadatosHubOrgano(slug: string, pagina: number): Promise<Metadata> {
@@ -73,7 +75,7 @@ export async function metadatosHubOrgano(slug: string, pagina: number): Promise<
 export async function paginaHubOrgano(slug: string, pagina: number) {
   const organo = await organoDe(slug, pagina);
   if (!organo) notFound();
-  const { nombre, items: licitaciones, total } = organo;
+  const { nombre, enPlazo, items: licitaciones, total } = organo;
 
   const migas = [
     { nombre: "Inicio", ruta: "/" },
@@ -91,7 +93,7 @@ export async function paginaHubOrgano(slug: string, pagina: number) {
           Concursos públicos con componente de tecnología enterprise publicados por {nombre}. Cada ficha enlaza al
           anuncio original del perfil del contratante.
         </EntradaBanda>
-        <TotalBanda total={total} />
+        <TotalBanda total={total} enPlazo={enPlazo} />
       </BandaPagina>
 
       <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
