@@ -52,7 +52,7 @@ def test_todos_los_documentos_son_accesibles(generador: str) -> None:
     # El visor muestra el título y no el nombre del fichero.
     assert bool(raiz["/ViewerPreferences"].get_object()["/DisplayDocTitle"])
     assert lector.metadata.title
-    assert lector.metadata.author == "TenderFlow"
+    assert lector.metadata.author == "Outvey"
     # Sin árbol de estructura el lector de pantalla no tiene orden de lectura.
     assert "/StructTreeRoot" in raiz
     assert bool(raiz["/MarkInfo"]["/Marked"])

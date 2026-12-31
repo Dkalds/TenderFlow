@@ -149,7 +149,7 @@ def generate_atom_feed(
     lics = lics[:limit]
 
     actualizado = _rfc3339(lics[0].get("fecha_publicacion"), ahora) if lics else ahora
-    titulo = "Alertas de TenderFlow" if reglas else "Alertas de TenderFlow — sin alertas activas"
+    titulo = "Alertas de Outvey" if reglas else "Alertas de Outvey — sin alertas activas"
     parts: list[str] = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<feed xmlns="http://www.w3.org/2005/Atom">',
@@ -164,7 +164,7 @@ def generate_atom_feed(
         f"  <id>urn:watchlist:{user_id}</id>",
         f"  <updated>{actualizado}</updated>",
         # Atom exige autor en el feed si las entradas no lo llevan.
-        "  <author><name>TenderFlow</name></author>",
+        "  <author><name>Outvey</name></author>",
         # Sin la query: el enlace `self` lo lee el lector y no debe repetir la
         # clave que vino en `?token=`.
         '  <link rel="self" type="application/atom+xml" href="/api/v1/watchlist/feed.xml"/>',

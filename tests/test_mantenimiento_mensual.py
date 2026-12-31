@@ -119,7 +119,7 @@ def test_lo_que_no_se_midio_sale_sin_medir_y_lo_que_esta_fuera_primero() -> None
         anterior,
     )
 
-    assert asunto == "TenderFlow 2026-11: 1 fuera de objetivo"
+    assert asunto == "Outvey 2026-11: 1 fuera de objetivo"
     assert [li for li in texto.splitlines() if li][1:] == [
         "Frescura | 40,5 h | ≤ 36 h | FUERA",
         "Tamaño de la base | 12.610 MB | +4.026",

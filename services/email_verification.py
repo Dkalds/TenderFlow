@@ -53,8 +53,8 @@ log = get_logger(__name__)
 VERIFICACION_TTL_HORAS = 24
 _RESET_TTL_MINUTOS = 30
 
-_ASUNTO_VERIFICAR = "Activa tu cuenta de TenderFlow"
-_ASUNTO_YA_TIENES = "Ya tienes una cuenta en TenderFlow"
+_ASUNTO_VERIFICAR = "Activa tu cuenta de Outvey"
+_ASUNTO_YA_TIENES = "Ya tienes una cuenta en Outvey"
 
 
 def issue_verification_token() -> tuple[str, str, str]:
@@ -79,7 +79,7 @@ def _documento(parrafos: list[str], boton: str, pie: str) -> str:
         + cuerpo
         + boton
         + f'<p style="color:{SECUNDARIO}">{html.escape(pie)}</p>'
-        + f'<p style="{ESTILO_PIE};margin-top:24px">TenderFlow · '
+        + f'<p style="{ESTILO_PIE};margin-top:24px">Outvey · '
         "inteligencia de licitaciones públicas de tecnología</p>" + CERRAR_DOCUMENTO
     )
 
@@ -94,13 +94,13 @@ def send_verification_email(email: str, token: str) -> bool:
         return False
     parrafos = [
         "Hola:",
-        "Para terminar de crear tu cuenta de TenderFlow, abre el enlace y elige la "
+        "Para terminar de crear tu cuenta de Outvey, abre el enlace y elige la "
         "contraseña con la que vas a entrar. Puede ser la misma que escribiste al "
         "darte de alta.",
         f"El enlace caduca en {VERIFICACION_TTL_HORAS} horas y sólo puede usarse una vez.",
     ]
     pie = "Si no has creado una cuenta, ignora este correo: sin abrir el enlace no se activa."
-    texto = "\n\n".join([*parrafos, enlace, pie, "— TenderFlow"])
+    texto = "\n\n".join([*parrafos, enlace, pie, "— Outvey"])
     enviado = enviar_email_transaccional(
         to_addr=email,
         subject=_ASUNTO_VERIFICAR,
@@ -123,14 +123,13 @@ def send_existing_account_email(email: str, reset_token: str) -> bool:
         return False
     parrafos = [
         "Hola:",
-        "Alguien ha intentado crear una cuenta de TenderFlow con esta dirección, "
-        "pero ya tienes una.",
+        "Alguien ha intentado crear una cuenta de Outvey con esta dirección, pero ya tienes una.",
         "Puedes entrar con Google o con tu contraseña. Si no la recuerdas, o si "
         "hasta ahora entrabas solo con Google, elige una nueva con este enlace. "
         f"Caduca en {_RESET_TTL_MINUTOS} minutos y sólo puede usarse una vez.",
     ]
     pie = "Si no has sido tú, ignora este correo: tu cuenta no ha cambiado."
-    texto = "\n\n".join([*parrafos, enlace, pie, "— TenderFlow"])
+    texto = "\n\n".join([*parrafos, enlace, pie, "— Outvey"])
     enviado = enviar_email_transaccional(
         to_addr=email,
         subject=_ASUNTO_YA_TIENES,

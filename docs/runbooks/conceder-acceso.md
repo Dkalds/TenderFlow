@@ -1,6 +1,6 @@
 # Runbook: conceder acceso a quien lo ha solicitado
 
-El acceso a TenderFlow es **por solicitud**. La de un correo de empresa se
+El acceso a Outvey es **por solicitud**. La de un correo de empresa se
 concede sola; las demás esperan en la cola de Ops a que decida una persona.
 Este runbook dice qué hace la regla y cómo se atiende lo que deja.
 

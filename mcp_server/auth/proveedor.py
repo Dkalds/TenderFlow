@@ -2,7 +2,7 @@
 
 El MCP es su propio Authorization Server, como exige la especificación MCP
 para los conectores de claude.ai, y delega la identidad en Google. Solo un
-administrador activo de TenderFlow con acceso OAuth permitido obtiene tokens de
+administrador activo de Outvey con acceso OAuth permitido obtiene tokens de
 administración.
 
 Con ``MCP_CLIENTES_ENABLED`` emite además tokens de **cliente**
@@ -13,14 +13,14 @@ de la petición.
 
 Cómo lo maneja el SDK (``mcp==2.3.0``)
 --------------------------------------
-- ``/register`` (DCR) → :meth:`ProveedorTenderFlow.register_client`. Con
+- ``/register`` (DCR) → :meth:`ProveedorOutvey.register_client`. Con
   ``MCP_CIMD_HOSTS``, un cliente puede en su lugar identificarse con la URL de su
   documento (:mod:`mcp_server.auth.cimd`), que resuelve ``get_client``.
-- ``/authorize`` → :meth:`~ProveedorTenderFlow.authorize`: guarda la petición
+- ``/authorize`` → :meth:`~ProveedorOutvey.authorize`: guarda la petición
   (``pendiente``, 10 min) y manda a Google. Google vuelve a nuestro callback,
-  que llama a :meth:`~ProveedorTenderFlow.iniciar_consentimiento`, muestra la
+  que llama a :meth:`~ProveedorOutvey.iniciar_consentimiento`, muestra la
   pantalla de consentimiento (+ TOTP si la cuenta lo tiene) y al confirmar
-  llama a :meth:`~ProveedorTenderFlow.confirmar_consentimiento` (ambas rutas
+  llama a :meth:`~ProveedorOutvey.confirmar_consentimiento` (ambas rutas
   las monta el servidor).
 - ``/token`` con ``authorization_code``: el SDK llama a
   ``load_authorization_code``, comprueba él mismo caducidad, cliente,
@@ -389,7 +389,7 @@ def redirect_uri_admitido(uri: str) -> bool:
     para Claude Code y MCP Inspector, que escuchan en un puerto local.
 
     Un https cualquiera no basta: el registro es abierto y Google solo enseña el
-    selector de cuenta de la app de TenderFlow, ya consentida. Un atacante que
+    selector de cuenta de la app de Outvey, ya consentida. Un atacante que
     registrase ``https://evil.example/cb`` y le pasara a un admin un enlace a
     ``/authorize`` con su client_id y su PKCE recibiría el código del admin y lo
     canjearía (*confused deputy*, que las buenas prácticas de seguridad de MCP
@@ -452,7 +452,7 @@ def _concesion_de(credencial: AuthorizationCode | RefreshToken) -> Concesion:
 # ---------------------------------------------------------------------------
 
 
-class ProveedorTenderFlow(
+class ProveedorOutvey(
     OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToken, AccessToken]
 ):
     """Proveedor OAuth del MCP: DCR, login con Google y tokens opacos rotativos."""

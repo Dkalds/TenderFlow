@@ -258,7 +258,7 @@ test.describe("Superficie pública sin sesión", () => {
     await page.goto("/#solicitar-acceso");
 
     const formulario = page.locator("form#solicitar-acceso");
-    await formulario.locator('input[name="email"]').fill("e2e@tenderflow.example");
+    await formulario.locator('input[name="email"]').fill("e2e@outvey.example");
     await formulario.locator('input[name="empresa"]').fill("E2E");
     await formulario.locator('input[name="consentimiento"]').check();
     await formulario.locator('button[type="submit"]').click();
@@ -280,7 +280,7 @@ test.describe("Superficie pública sin sesión", () => {
     // impide llegar al servidor sin marcar la casilla — que es justo la
     // primera línea de defensa, y por eso también se verifica arriba.
     const respuesta = await page.request.post("/api/v1/publico/solicitudes-acceso", {
-      form: { email: "sin-consentimiento@tenderflow.example" },
+      form: { email: "sin-consentimiento@outvey.example" },
       maxRedirects: 0,
     });
 

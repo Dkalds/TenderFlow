@@ -6,7 +6,7 @@ const limpiar = (parcial: Partial<ErrorEvent>) => limpiarEvento({ type: undefine
 
 describe("sinQuery", () => {
   it.each([
-    ["https://tenderflow.es/mercado?tecnologia=SAP&organo=Acme#fila", "https://tenderflow.es/mercado"],
+    ["https://outvey.example/mercado?tecnologia=SAP&organo=Acme#fila", "https://outvey.example/mercado"],
     ["/radar#detalle", "/radar"],
     ["/oportunidades/42", "/oportunidades/42"],
   ])("%s queda en %s", (url, limpia) => {
@@ -18,13 +18,13 @@ describe("limpiarEvento", () => {
   it("la URL y el Referer viajan sin query", () => {
     const { request } = limpiar({
       request: {
-        url: "https://tenderflow.es/mercado?empresa=Acme+SL",
-        headers: { Referer: "https://tenderflow.es/cuentas?q=Acme", "User-Agent": "Firefox" },
+        url: "https://outvey.example/mercado?empresa=Acme+SL",
+        headers: { Referer: "https://outvey.example/cuentas?q=Acme", "User-Agent": "Firefox" },
       },
     });
     expect(request).toEqual({
-      url: "https://tenderflow.es/mercado",
-      headers: { Referer: "https://tenderflow.es/cuentas", "User-Agent": "Firefox" },
+      url: "https://outvey.example/mercado",
+      headers: { Referer: "https://outvey.example/cuentas", "User-Agent": "Firefox" },
     });
   });
 
@@ -44,7 +44,7 @@ describe("limpiarEvento", () => {
     const { request } = limpiar({
       request: {
         headers: {
-          Host: "tenderflow.es",
+          Host: "outvey.example",
           "user-agent": "Firefox",
           cookie: "session=valor",
           Authorization: "Bearer valor",
@@ -55,7 +55,7 @@ describe("limpiarEvento", () => {
         },
       },
     });
-    expect(request?.headers).toEqual({ Host: "tenderflow.es", "user-agent": "Firefox" });
+    expect(request?.headers).toEqual({ Host: "outvey.example", "user-agent": "Firefox" });
   });
 
   it("la ruta que apunta el SDK de Next viaja sin query", () => {

@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { TenderFlowLogo } from "@/components/layout/tenderflow-logo";
+import { OutveyLogo } from "@/components/layout/outvey-logo";
 import { MARCA_SIMBOLO } from "@/lib/marca";
 
-describe("TenderFlowLogo", () => {
+describe("OutveyLogo", () => {
   it("pinta el símbolo de lib/marca, decorativo y sin sombra, con el wordmark y la línea de sector", () => {
-    const { container } = render(<TenderFlowLogo />);
+    const { container } = render(<OutveyLogo />);
     const svg = container.querySelector("svg")!;
     expect(svg).toHaveAttribute("aria-hidden", "true");
     expect(svg.querySelector("path")).toHaveAttribute("d", MARCA_SIMBOLO);
@@ -19,13 +19,13 @@ describe("TenderFlowLogo", () => {
   });
 
   it("con showText a false deja solo la marca", () => {
-    const { container } = render(<TenderFlowLogo showText={false} />);
+    const { container } = render(<OutveyLogo showText={false} />);
     expect(container.querySelector("svg")).toBeInTheDocument();
     expect(container.textContent).toBe("");
   });
 
   it("el símbolo mide lo que dice boxSize", () => {
-    const { container } = render(<TenderFlowLogo boxSize={26} />);
+    const { container } = render(<OutveyLogo boxSize={26} />);
     expect(container.querySelector("svg")).toHaveClass("size-[26px]");
   });
 });

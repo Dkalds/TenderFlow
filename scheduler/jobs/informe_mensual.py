@@ -586,7 +586,7 @@ def _vercel(cierre: datetime) -> list[Metrica]:
         "GET",
         "https://api.vercel.com/v1/billing/charges"
         f"?teamId={equipo}&from={desde:%Y-%m-%dT%H:%M:%SZ}&to={hasta:%Y-%m-%dT%H:%M:%SZ}",
-        headers={"Authorization": f"Bearer {token}", "User-Agent": "tenderflow"},
+        headers={"Authorization": f"Bearer {token}", "User-Agent": "outvey"},
         timeout_seconds=60,
         allowed_hosts=frozenset({"api.vercel.com"}),
     ) as respuesta:
@@ -673,7 +673,7 @@ def componer(
 ) -> tuple[str, str, str]:
     """``(asunto, texto, html)`` del correo."""
     fuera = [m for m in metricas if m.cumple is False]
-    asunto = f"TenderFlow {periodo}: " + (
+    asunto = f"Outvey {periodo}: " + (
         f"{len(fuera)} fuera de objetivo" if fuera else "todo dentro de objetivo"
     )
     comparado = (

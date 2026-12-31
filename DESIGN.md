@@ -1,5 +1,5 @@
 ---
-name: TenderFlow
+name: Outvey
 description: Inteligencia de licitaciones TI del sector público español; un atlas del mercado, marco verde pino y la puntuación pintada como profundidad.
 colors:
   primary: "hsl(164 84% 22%)"
@@ -138,7 +138,7 @@ components:
     rounded: "{rounded.md}"
 ---
 
-# Design System: TenderFlow
+# Design System: Outvey
 
 Lenguaje visual de `web/` (Next.js 16, React 19, Tailwind v4, primitivos Radix e
 iconos lucide). **El código manda**: cada regla vive en el código o en el
@@ -163,7 +163,7 @@ mismo commit. La verdad de producto (usuarios, voz, posicionamiento) está en
 
 **Creative North Star: "El atlas del mercado"**
 
-La contratación pública es un territorio, y TenderFlow es su mapa físico: papel
+La contratación pública es un territorio, y Outvey es su mapa físico: papel
 claro con un punto de verde, láminas blancas, un marco verde pino que no se mueve
 y la puntuación pintada como la profundidad del mar. Lo hondo es intenso y se ve
 desde lejos; la orilla se aclara. El color hace un trabajo, que es enseñar dónde mirar, y por eso
@@ -554,7 +554,7 @@ autor las retiró: `design-taste-frontend` (en todas sus versiones), `gpt-taste`
 `improve-animations`), `web-design-guidelines`, `vercel-composition-patterns` y
 `seo` (los metadatos salen de la Metadata API de Next).
 
-| Regla de la skill | En TenderFlow |
+| Regla de la skill | En Outvey |
 |---|---|
 | Stagger en lo que entra a la vez (`emil-design-eng`) | **No aplica** en la consola: el stagger solo va en el hero de la portada |
 | Desplegables hasta 250 ms, modales y cajones hasta 500 (`emil-design-eng`) | **No aplica**: 150 ms por defecto y ≤ 200 ms en la consola; `Sheet` y `Dialog`, 300 al entrar y 200 al salir |

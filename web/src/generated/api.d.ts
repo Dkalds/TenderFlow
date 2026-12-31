@@ -3683,7 +3683,7 @@ export interface paths {
         };
         /**
          * Clientes MCP conectados a mi cuenta
-         * @description Los clientes que pueden consultar TenderFlow en nombre de la persona, y cómo añadir otro.
+         * @description Los clientes que pueden consultar Outvey en nombre de la persona, y cómo añadir otro.
          *
          *     Hasta 2026-12 solo los veía el operador, con ``scripts/mcp_revocar.py``.
          */
@@ -7113,7 +7113,7 @@ export interface components {
          * AgendaHito
          * @description Un plazo que fija el pliego, con su cita y de dónde sale su fecha.
          *
-         *     ``origen_fecha`` separa lo que el pliego dice de lo que calcula TenderFlow:
+         *     ``origen_fecha`` separa lo que el pliego dice de lo que calcula Outvey:
          *     ``leida`` (la fecha está escrita en el pliego), ``calculada`` (el pliego da
          *     un plazo relativo y ``explicacion`` dice desde qué fecha se contó) o NULL
          *     (no se puede fechar con lo que consta: se enseña ``texto`` y su cita).
@@ -14074,7 +14074,7 @@ export interface components {
         };
         /**
          * OrganizationInvitationOut
-         * @description Invitación a un correo que todavía no tiene cuenta en TenderFlow.
+         * @description Invitación a un correo que todavía no tiene cuenta en Outvey.
          *
          *     Es la contraparte de :class:`OrganizationMembershipOut` para el intervalo
          *     en el que aún no hay persona a la que apuntar: ``organization_memberships``
@@ -15819,7 +15819,7 @@ export interface components {
          * @description Cuerpo de **toda** respuesta de error de la API (RFC 9457).
          *
          *     ``type`` es un URI opaco y estable por condición (namespace histórico
-         *     ``licitaciones-sap``, ADR-015): un cliente decide por él, no por el texto
+         *     ``licitaciones-sap``, ADR-050): un cliente decide por él, no por el texto
          *     de ``detail``. ``title`` es la frase HTTP en inglés del estándar y
          *     ``detail`` el motivo en español para la persona.
          */

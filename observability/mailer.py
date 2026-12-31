@@ -192,7 +192,7 @@ _RESEND_URL = "https://api.resend.com/emails"
 _RESEND_HOST = "api.resend.com"
 _POSTMARK_URL = "https://api.postmarkapp.com/email"
 _POSTMARK_HOST = "api.postmarkapp.com"
-_USER_AGENT = "TenderFlow-mailer/1.0"
+_USER_AGENT = "Outvey-mailer/1.0"
 #: Cuánto del cuerpo de error de un proveedor se conserva en ``ResultadoEnvio``.
 _MAX_ERROR_PROVEEDOR = 300
 #: Resend solo admite ASCII alfanumérico, guion y guion bajo en las etiquetas.

@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "RED metrics (Rate, Errors, Duration) for the Licitaciones SAP REST API. Versionado en repo: observability/grafana/dashboards/api_red.json.",
+  "description": "RED metrics (Rate, Errors, Duration) for the Outvey REST API. Versionado en repo: observability/grafana/dashboards/api_red.json.",
   "editable": true,
   "graphTooltip": 1,
   "panels": [

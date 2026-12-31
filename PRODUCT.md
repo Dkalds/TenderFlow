@@ -2,7 +2,7 @@
 
 <!-- impeccable:product-schema 1 -->
 
-Verdad de producto de TenderFlow para el trabajo de diseño. El lenguaje visual
+Verdad de producto de Outvey para el trabajo de diseño. El lenguaje visual
 vive en [DESIGN.md](DESIGN.md); las decisiones del dueño y las reglas de la casa,
 en [docs/UX_AUDIT.md](docs/UX_AUDIT.md); los recorridos, en
 [docs/casos-de-uso.md](docs/casos-de-uso.md). Si algo de aquí contradice a esas
@@ -43,7 +43,7 @@ salir a buscarlos, y cada cifra en la que se apoya dice de dónde sale.
 
 ## Positioning
 
-**Confianza en el dato** («TenderFlow vende confianza en el dato»,
+**Confianza en el dato** («Outvey vende confianza en el dato»,
 docs/UX_AUDIT.md). Cada número dice de dónde sale y cuándo no hay bastante para
 decirlo; las estimaciones se rotulan como «estimación», «parcial» o «sin datos
 suficientes». El producto no devuelve probabilidad de ganar, y lo dice.
@@ -103,11 +103,11 @@ referencia nombrado; el trabajo de diseño no inventa uno ni tablas comparativas
 
 ## Brand Commitments
 
-- Nombre: Outvey en la web. Todo lo demás sigue diciendo TenderFlow: correos, API,
-  MCP, PDF, calendario, avisos a Slack y Teams, segundo factor y documentación.
-  No encabeza los títulos SEO de la
-  superficie pública. Símbolo: una O en dos mitades, de un solo color, con fuente
-  única en `web/src/lib/marca.ts` (`web/src/components/layout/tenderflow-logo.tsx`);
+- Nombre: Outvey, en todas partes. Lo que ya está conectado o guardado conserva
+  «tenderflow» como identificador, y la lista está en
+  [ADR-050](docs/adr/ADR-050-identidad-outvey.md). No encabeza los títulos SEO de
+  la superficie pública. Símbolo: una O en dos mitades, de un solo color, con fuente única en
+  `web/src/lib/marca.ts` (`web/src/components/layout/outvey-logo.tsx`);
   `web/public/favicon.svg` lleva un dibujo propio para que el corte se vea a 16 px.
 - Voz: solo castellano peninsular, con tuteo; nada de voseo ni vosotros. La
   interfaz no narra su implementación. Lo verifica
@@ -138,7 +138,7 @@ referencia nombrado; el trabajo de diseño no inventa uno ni tablas comparativas
 4. **Superficie con datos reales o no hay superficie.** Nada de placeholders ni
    cifras fabricadas; antes de añadir una pantalla se comprueba que ninguna
    existente cubre el caso (AGENTS.md §0).
-5. **La fuente oficial manda.** TenderFlow ordena y explica; el anuncio oficial
+5. **La fuente oficial manda.** Outvey ordena y explica; el anuncio oficial
    es la referencia y siempre está a un enlace.
 
 ## Accessibility & Inclusion

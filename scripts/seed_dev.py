@@ -1,11 +1,11 @@
-"""Seed de datos de desarrollo para Tenderflow.
+"""Seed de datos de desarrollo para Outvey.
 
 Inserta datos mínimos para que el entorno local arranque sin errores 404 en la UI:
   - Schema inicializado (alembic upgrade head o init_db)
   - ~20 licitaciones de ejemplo vía upsert_licitaciones_with_history (camino real)
   - Adjudicaciones de ejemplo vía replace_adjudicaciones_batch
-  - Usuario demo (demo@tenderflow.dev / demo1234!) + API key (impresa en stdout)
-  - Usuario admin (admin@tenderflow.dev / admin1234!) con is_admin activo
+  - Usuario demo (demo@outvey.dev / demo1234!) + API key (impresa en stdout)
+  - Usuario admin (admin@outvey.dev / admin1234!) con is_admin activo
   - Con --with-predicciones: filas sintéticas en predicciones_baja (marca demo=True)
 
 Uso:
@@ -531,7 +531,7 @@ def step_usuario_demo() -> tuple[int, str]:
 
     from db.users import create_user, get_user_by_email
 
-    email = "demo@tenderflow.dev"
+    email = "demo@outvey.dev"
     existing = get_user_by_email(email)
     if existing:
         user_id: int = int(existing["id"])
@@ -573,7 +573,7 @@ def step_usuario_admin() -> int:
 
     from db.users import create_user, get_user_by_email, set_admin_by_email
 
-    email = "admin@tenderflow.dev"
+    email = "admin@outvey.dev"
     existing = get_user_by_email(email)
     if existing:
         user_id: int = int(existing["id"])
@@ -754,7 +754,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    print("== Tenderflow seed_dev ==\n")
+    print("== Outvey seed_dev ==\n")
 
     try:
         step_init_db()

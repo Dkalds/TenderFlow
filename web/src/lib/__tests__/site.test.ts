@@ -12,13 +12,13 @@ describe("SITE_URL", () => {
   it.each([
     [
       "prefiere NEXT_PUBLIC_SITE_URL sobre la variable de Vercel",
-      "https://tenderflow.es",
-      "tenderflow.vercel.app",
-      "https://tenderflow.es",
+      "https://outvey.example",
+      "outvey.vercel.app",
+      "https://outvey.example",
     ],
-    // Con la barra, los canonical saldrían como "https://tenderflow.es//cpv".
-    ["quita la barra final del override explícito", "https://tenderflow.es/", undefined, "https://tenderflow.es"],
-    ["usa el dominio de producción de Vercel", undefined, "tenderflow.vercel.app", "https://tenderflow.vercel.app"],
+    // Con la barra, los canonical saldrían como "https://outvey.example//cpv".
+    ["quita la barra final del override explícito", "https://outvey.example/", undefined, "https://outvey.example"],
+    ["usa el dominio de producción de Vercel", undefined, "outvey.vercel.app", "https://outvey.vercel.app"],
     ["cae en localhost cuando no hay ninguna de las dos", undefined, undefined, "http://localhost:3000"],
   ])("%s", async (_caso, explicita, vercel, esperada) => {
     expect((await importarSite(explicita, vercel)).SITE_URL).toBe(esperada);

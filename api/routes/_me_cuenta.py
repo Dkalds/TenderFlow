@@ -150,7 +150,7 @@ def _como_conectar(user_id: int) -> McpConnectOut | None:
 
 @router.get("/me/mcp-clients", summary="Clientes MCP conectados a mi cuenta")
 async def list_my_mcp_clients(ctx: Principal = Depends(require_any_auth)) -> McpClientsResult:
-    """Los clientes que pueden consultar TenderFlow en nombre de la persona, y cómo añadir otro.
+    """Los clientes que pueden consultar Outvey en nombre de la persona, y cómo añadir otro.
 
     Hasta 2026-12 solo los veía el operador, con ``scripts/mcp_revocar.py``.
     """

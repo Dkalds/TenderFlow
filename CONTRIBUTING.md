@@ -1,6 +1,6 @@
 # Contribuir al proyecto
 
-Guía para contribuir a TenderFlow.
+Guía para contribuir a Outvey.
 
 ## Configuración inicial
 

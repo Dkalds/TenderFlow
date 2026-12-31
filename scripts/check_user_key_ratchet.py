@@ -2,7 +2,7 @@
 """Ratchet de ``user_key``: la lista de ficheros que la usan solo puede encoger.
 
 D18 del plan de arquitectura 2026-09 v2, fase 1. La identidad interna de
-TenderFlow se deriva hoy del correo (``shared.identity.user_key_from_email``),
+Outvey se deriva hoy del correo (``shared.identity.user_key_from_email``),
 así que cambiar de dirección pierde favoritos, reglas, vistas, descartes,
 notificaciones y oportunidades. La fase 2 (T4) migra a ``user_id`` con columna
 doble y lectura dual; hasta entonces lo que hay que impedir es que el problema

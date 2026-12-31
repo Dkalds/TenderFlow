@@ -12,7 +12,7 @@ from shared.numeric import formatear_euros
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Métricas de resultado de TenderFlow")
+    parser = argparse.ArgumentParser(description="Métricas de resultado de Outvey")
     parser.add_argument("--from", dest="period_from", help="Inicio ISO inclusivo")
     parser.add_argument("--to", dest="period_to", help="Fin ISO exclusivo")
     parser.add_argument("--json", action="store_true", help="Salida JSON completa")
@@ -34,7 +34,7 @@ def main() -> None:
         if totals.median_decision_time_hours is None
         else f"{totals.median_decision_time_hours:.1f} h"
     )
-    print("TenderFlow · métricas de producto")
+    print("Outvey · métricas de producto")
     print("Unidad de conteo:           oportunidad (una por lote, no por expediente)")
     print(f"Oportunidades identificadas: {totals.pursuits_identified}")
     print(f"Ofertas presentadas:        {totals.pursuits_submitted}")

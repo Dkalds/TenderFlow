@@ -190,7 +190,7 @@ def _esquema_de(
 def _exportar_openapi() -> Path:
     from scripts.export_openapi import export_openapi
 
-    destino = Path(tempfile.gettempdir()) / "tenderflow_openapi_contract.json"
+    destino = Path(tempfile.gettempdir()) / "outvey_openapi_contract.json"
     export_openapi(destino)
     return destino
 

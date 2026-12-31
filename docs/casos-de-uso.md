@@ -305,7 +305,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   enlace que apaga ese aviso y ningún otro, sin iniciar sesión.
 - Ve sus sesiones abiertas, con la actual marcada, y cierra una o todas las
   demás sin salir de la suya.
-- Ve las aplicaciones que consultan TenderFlow en su nombre y desconecta la que
+- Ve las aplicaciones que consultan Outvey en su nombre y desconecta la que
   quiera.
 - Cambia su contraseña dando la actual (Ajustes › Seguridad): sigue dentro,
   sus otras sesiones y sus claves de API personales dejan de valer, y le llega
@@ -829,7 +829,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   penalidades, anexos sin publicar), cada una con sus dos partes y su página. La
   añade a las preguntas o la descarta.
 - Anota sus propias dudas, las copia o las descarga, y las envía él en la
-  plataforma del órgano: TenderFlow no envía nada. Después anota qué día las
+  plataforma del órgano: Outvey no envía nada. Después anota qué día las
   envió y qué contestaron, y puede enlazar el documento de la respuesta.
 - Corregir no borra lo anterior: cada cambio queda en el historial de la
   oportunidad.

@@ -506,7 +506,7 @@
     },
     "EMAIL_FROM_NAME": {
       "alias": "None",
-      "default": "'TenderFlow'",
+      "default": "'Outvey'",
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'str'>",

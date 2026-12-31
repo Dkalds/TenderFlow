@@ -1,10 +1,10 @@
 # Diseño de la API REST
 
-Convenciones y contratos de la API REST de TenderFlow. Nota: los identificadores
+Convenciones y contratos de la API REST de Outvey. Nota: los identificadores
 `type` de RFC 7807 usan el namespace histórico `licitaciones-sap` (ver ejemplo
 más abajo) — es un URI opaco, no una URL real, y no se ha renombrado porque
 requeriría coordinar a los consumidores de la API (ver
-[ADR-015](adr/ADR-015-identidad-tenderflow.md)).
+[ADR-050](adr/ADR-050-identidad-outvey.md)).
 
 ## Qué parte de esta API es un contrato
 
@@ -144,7 +144,7 @@ el contrato que el cliente generado ya parsea, y la RFC 9457 fija las del error.
 Los mensajes para personas (`detail`) van en español. El `type` del error es un
 URI opaco y estable por condición —es lo que un cliente compara, nunca el
 texto— y conserva el namespace histórico `licitaciones-sap` (ver la nota del
-principio y [ADR-015](adr/ADR-015-identidad-tenderflow.md)).
+principio y [ADR-050](adr/ADR-050-identidad-outvey.md)).
 
 ### Errores: RFC 9457 `application/problem+json`
 

@@ -25,7 +25,7 @@ Todo el correo del proyecto —de operación y de producto— entra por
 
 | Correo | Quién lo dispara | Función de entrada |
 |---|---|---|
-| Alertas de operación (`[TenderFlow] [WARN] …`) | `scheduler/*`, `services/ml/*`, healthcheck en GitHub Actions | `observability.alerts.notify` → `_send_smtp` |
+| Alertas de operación (`[Outvey] [WARN] …`) | `scheduler/*`, `services/ml/*`, healthcheck en GitHub Actions | `observability.alerts.notify` → `_send_smtp` |
 | Digest de watchlist (diario / semanal / inmediato) | `scheduler/watchlist_alerts.py::send_pending_digests` | `enviar_email_transaccional(…, unsubscribe_url=…)` |
 | Evento suelto (asignación, comentario) | `scheduler/jobs/event_dispatch.py` | `enviar_email_transaccional` |
 | Novedades de las empresas vigiladas | `scheduler/competitor_alerts.py` | `enviar_email_transaccional(…, unsubscribe_url=…)` |
@@ -77,7 +77,7 @@ documentadas en `.env.example`):
 |---|---|---|
 | `EMAIL_BACKEND` | `smtp` | `smtp` · `resend` · `postmark` · `console` (solo desarrollo: con `ENV=prod` o `staging` el arranque lo rechaza) |
 | `EMAIL_FROM` | `""` → `ALERT_SMTP_USER` | Dirección remitente. Con un ESP, **obligatoria** y de un dominio verificado |
-| `EMAIL_FROM_NAME` | `TenderFlow` | Nombre que se muestra: `TenderFlow <no-reply@…>` |
+| `EMAIL_FROM_NAME` | `Outvey` | Nombre que se muestra: `Outvey <no-reply@…>` |
 | `EMAIL_REPLY_TO` | `""` | Reply-To global (un buzón de soporte, por ejemplo) |
 | `EMAIL_API_KEY` | `""` | Clave del ESP. Secreto: solo por variable de entorno, nunca en el repo |
 | `EMAIL_WEBHOOK_SECRET` | `""` | Autentica los rebotes y quejas del ESP (§5.1). Secreto |

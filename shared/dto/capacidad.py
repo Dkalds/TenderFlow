@@ -177,7 +177,7 @@ class OrganizationReferencia(BaseModel):
     tecnologia: SafeStr | None = Field(default=None, max_length=100)
     #: ``licitaciones.id_externo`` cuando la referencia salió de la propia
     #: plataforma. Que sea opcional es deliberado: el histórico de una
-    #: organización empieza mucho antes de que use TenderFlow.
+    #: organización empieza mucho antes de que use Outvey.
     expediente_id: SafeStr | None = Field(default=None, max_length=200)
 
 

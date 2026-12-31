@@ -70,7 +70,7 @@ AgendaContador = Literal["plazo_semana", "accion_vencida", "go_no_go", "sin_paso
 class AgendaHito(BaseModel):
     """Un plazo que fija el pliego, con su cita y de dónde sale su fecha.
 
-    ``origen_fecha`` separa lo que el pliego dice de lo que calcula TenderFlow:
+    ``origen_fecha`` separa lo que el pliego dice de lo que calcula Outvey:
     ``leida`` (la fecha está escrita en el pliego), ``calculada`` (el pliego da
     un plazo relativo y ``explicacion`` dice desde qué fecha se contó) o NULL
     (no se puede fechar con lo que consta: se enseña ``texto`` y su cita).

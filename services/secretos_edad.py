@@ -211,7 +211,7 @@ def avisar(ahora: datetime | None = None) -> list[SecretoViejo]:
         lineas.append(f"- {s.nombre} ({s.plano}): {edad}, {limite}. {_DOC}{VIGILADOS[s.nombre]}")
     if any(s.al_menos for s in lista):
         lineas.append(
-            "\n«Al menos»: se cuenta desde que TenderFlow empezó a mirarlo; antes de esa "
+            "\n«Al menos»: se cuenta desde que Outvey empezó a mirarlo; antes de esa "
             "fecha la edad no se conoce, así que la real es mayor."
         )
     lineas.append("\nAl cambiar el valor la cuenta se reinicia sola: no hay que apuntar nada.")

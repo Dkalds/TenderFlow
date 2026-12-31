@@ -94,7 +94,7 @@ def test_el_correo_ya_tienes_cuenta_enlaza_al_restablecimiento(buzon: MagicMock)
     ev.send_existing_account_email(_CORREO, "reset-tok")
 
     kwargs = buzon.call_args.kwargs
-    assert kwargs["subject"] == "Ya tienes una cuenta en TenderFlow"
+    assert kwargs["subject"] == "Ya tienes una cuenta en Outvey"
     assert f"{_ORIGEN}/restablecer-contrasena#token=reset-tok" in kwargs["texto"]
 
 

@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Adaptive Card 1.5 (subconjunto verificable)",
-  "description": "Subconjunto del esquema publicado en http://adaptivecards.io/schemas/adaptive-card.json, recortado a los elementos que TenderFlow emite (TextBlock y FactSet) y al sobre de adjunto que exige el webhook entrante de Microsoft Teams. Se recorta a propósito: el esquema completo arrastra 40 tipos de elemento y 20 acciones que este producto no genera, y un esquema que nadie entiende no es un contrato, es un adorno. Lo que sí se conserva literal son los campos que Teams rechaza si faltan o vienen mal: type, $schema, version y la forma de body.",
+  "description": "Subconjunto del esquema publicado en http://adaptivecards.io/schemas/adaptive-card.json, recortado a los elementos que Outvey emite (TextBlock y FactSet) y al sobre de adjunto que exige el webhook entrante de Microsoft Teams. Se recorta a propósito: el esquema completo arrastra 40 tipos de elemento y 20 acciones que este producto no genera, y un esquema que nadie entiende no es un contrato, es un adorno. Lo que sí se conserva literal son los campos que Teams rechaza si faltan o vienen mal: type, $schema, version y la forma de body.",
   "type": "object",
   "required": ["type", "attachments"],
   "properties": {

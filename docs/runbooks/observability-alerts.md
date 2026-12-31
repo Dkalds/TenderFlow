@@ -39,7 +39,7 @@ Los avisos que se reevalúan en cada pasada salen una vez y luego una al día:
 | Aviso | Clave | Cuándo vuelve a salir antes de un día |
 |---|---|---|
 | `[pipeline] paso <paso> falló` | `pipeline_step:<paso>` | Si el paso termina `ok` y se rompe otra vez |
-| `Healthcheck tenderflow` (degradado) | `healthcheck:degraded:<huella>` | Si cambia el conjunto de avisos. La huella ignora las cifras (`dlq_above_threshold:53` → `:57`) y conserva los nombres (`fuente_atrasada:ted`) |
+| `Healthcheck Outvey` (degradado) | `healthcheck:degraded:<huella>` | Si cambia el conjunto de avisos. La huella ignora las cifras (`dlq_above_threshold:53` → `:57`) y conserva los nombres (`fuente_atrasada:ted`) |
 | `Ingesta: N fuente(s) sin datos frescos` | `ingesta_fuentes:<atrasadas>\|<sin registro>\|<sin datos nuevos>` | Si cambia qué fuentes están en cada lista |
 
 - **Para que vuelva a avisar ya**: borra el lock con
@@ -205,7 +205,7 @@ Mientras no esté la App usa, como hasta ahora, un token personal
 **Puesta en marcha (una vez, el propietario).**
 
 1. Abrir <https://github.com/settings/apps/new> con la cuenta dueña del repositorio.
-2. Rellenar: *GitHub App name*, uno libre (p. ej. `tenderflow-turnos`); *Homepage URL*, la
+2. Rellenar: *GitHub App name*, uno libre (p. ej. `outvey-turnos`); *Homepage URL*, la
    del repositorio; en *Webhook*, desmarcar **Active**.
 3. En *Permissions → Repository permissions*, **Actions: Read and write**. Nada más:
    *Metadata: Read-only* se marca solo y es obligatorio.
@@ -331,9 +331,9 @@ credenciales SMTP.
 
 | Lo que pasa | Plano | Dónde mirar primero |
 |---|---|---|
-| Llega un email `[TenderFlow] [WARN] …`, `[ERROR] …` o `[CRITICAL] Ingesta: …` | A | §7, por título de alerta |
-| Llega un email `[TenderFlow] [CRITICAL] <alertname>` | B | `observability/alert_rules.yml`, la regla por `alertname`; su `description` dice por dónde empezar |
-| Llega un email `[TenderFlow] [CRITICAL] Crítico: …` | A | El healthcheck (§1): el asunto nombra la causa |
+| Llega un email `[Outvey] [WARN] …`, `[ERROR] …` o `[CRITICAL] Ingesta: …` | A | §7, por título de alerta |
+| Llega un email `[Outvey] [CRITICAL] <alertname>` | B | `observability/alert_rules.yml`, la regla por `alertname`; su `description` dice por dónde empezar |
+| Llega un email `[Outvey] [CRITICAL] Crítico: …` | A | El healthcheck (§1): el asunto nombra la causa |
 | **Deja de llegar el `Watchdog`** | B | El canal entero está caído: Prometheus, Alertmanager o el transporte (§3) |
 | No llega nada y sospechás igual | ambos | `alert_delivery_failed_total` (§4) y la tabla `ops_events` en la BD |
 

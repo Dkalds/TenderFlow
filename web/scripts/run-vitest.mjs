@@ -82,7 +82,7 @@ if (!Number.isFinite(minimoEsperado) || minimoEsperado < 1) {
   process.exit(2);
 }
 
-const dirTemporal = mkdtempSync(join(tmpdir(), "tenderflow-vitest-"));
+const dirTemporal = mkdtempSync(join(tmpdir(), "outvey-vitest-"));
 const ficheroInforme = join(dirTemporal, "vitest-report.json");
 
 /**

@@ -88,7 +88,7 @@ function IndiceDeSecciones() {
  * el órgano y el CPV (CU-35). Debajo dos columnas: a la izquierda lo que publica
  * el expediente —el expediente en sí, sus requisitos (lotes, criterios,
  * garantías y solvencia del anuncio) y los pliegos con su ficha y el guion—;
- * a la derecha lo que TenderFlow calcula sobre él —puntuación, competencia,
+ * a la derecha lo que Outvey calcula sobre él —puntuación, competencia,
  * baja, simulador y parecidos— y su historia, eventos y recursos. Por debajo
  * de ~1000 px las dos columnas se apilan.
  *

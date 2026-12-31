@@ -109,8 +109,8 @@ class TestCorreoDeAcceso:
         # es lo que hace diagnosticable un correo que no llega.
         (
             lambda to, **k: _entregar_email(recipient=to, **k),
-            "ops@tenderflow.example",
-            "ops@tenderflow.example",
+            "ops@outvey.example",
+            "ops@outvey.example",
         ),
     ],
     ids=["producto-solo-el-dominio", "alerta-de-operacion"],
@@ -119,9 +119,9 @@ def test_que_direccion_registra_el_transporte(enviar, destinatario, registrado):
     ajustes = SimpleNamespace(
         EMAIL_BACKEND="smtp",
         EMAIL_FROM="",
-        EMAIL_FROM_NAME="TenderFlow",
+        EMAIL_FROM_NAME="Outvey",
         EMAIL_REPLY_TO="",
-        ALERT_SMTP_USER="bot@tenderflow.example",
+        ALERT_SMTP_USER="bot@outvey.example",
         ALERT_SMTP_PASSWORD=SimpleNamespace(get_secret_value=lambda: "clave-de-app"),
         ALERT_SMTP_HOST="smtp.example",
         ALERT_SMTP_PORT=587,

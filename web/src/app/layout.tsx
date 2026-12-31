@@ -24,7 +24,7 @@ export const viewport: Viewport = {
  * tenerlas — ningún unfurler las resuelve.
  *
  * `robots: noindex` es el **default de toda la aplicación** a propósito.
- * TenderFlow es hoy un dashboard privado entero: no hay una sola ruta que deba
+ * Outvey es hoy un dashboard privado entero: no hay una sola ruta que deba
  * indexarse salvo `/login`, y ésa se marca explícitamente en su propio layout.
  * Cuando exista el grupo de rutas públicas, será ese grupo el que revierta la
  * herencia con `index: true`, y no al revés. El default seguro es el que no

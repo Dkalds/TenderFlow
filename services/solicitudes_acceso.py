@@ -48,7 +48,7 @@ from services.email_html import (
 
 log = get_logger(__name__)
 
-_ASUNTO_ACCESO = "Tu acceso a TenderFlow ya está activo"
+_ASUNTO_ACCESO = "Tu acceso a Outvey ya está activo"
 
 #: Ventana de agrupación del aviso al operador. Un correo cada 15 minutos como
 #: mucho, con la cuenta de pendientes dentro.
@@ -113,10 +113,10 @@ def _cuerpo_acceso(empresa: str | None, enlace: str | None, email: str) -> tuple
     )
     enlace_alta = f"{enlace}?modo=registro&email={quote(email)}" if enlace else None
 
-    lineas = [f"{saludo}:", "", "Ya tienes acceso a TenderFlow.", "", pasos]
+    lineas = [f"{saludo}:", "", "Ya tienes acceso a Outvey.", "", pasos]
     if enlace_alta and enlace:
         lineas += ["", f"Crear mi cuenta: {enlace_alta}", f"Entrar con Google: {enlace}"]
-    lineas += ["", cierre, "", "— TenderFlow"]
+    lineas += ["", cierre, "", "— Outvey"]
     texto = "\n".join(lineas)
 
     # `empresa` es texto que escribió el visitante en un formulario público: se
@@ -134,11 +134,11 @@ def _cuerpo_acceso(empresa: str | None, enlace: str | None, email: str) -> tuple
     )
     cuerpo_html = (
         abrir_documento(max_ancho=600) + f"<p>{saludo_html}:</p>"
-        "<p><strong>Ya tienes acceso a TenderFlow.</strong></p>"
+        "<p><strong>Ya tienes acceso a Outvey.</strong></p>"
         f"<p>{html.escape(pasos)}</p>"
         f"{botones}"
         f'<p style="color:{SECUNDARIO}">{html.escape(cierre)}</p>'
-        f'<p style="{ESTILO_PIE};margin-top:24px">TenderFlow · '
+        f'<p style="{ESTILO_PIE};margin-top:24px">Outvey · '
         "inteligencia de licitaciones públicas de tecnología</p>" + CERRAR_DOCUMENTO
     )
     return texto, cuerpo_html

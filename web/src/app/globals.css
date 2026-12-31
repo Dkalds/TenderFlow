@@ -28,7 +28,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Tokens de TenderFlow.
+ * Tokens de Outvey.
  *
  * La paleta es la de un mapa físico. Papel frío y tarjetas blancas; el verde
  * pino (`--primary`) es lo que se puede hacer; el marco (`--rail`) es el mismo

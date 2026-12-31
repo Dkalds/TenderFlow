@@ -13,7 +13,7 @@ const LADO = {
   32: "size-[32px]",
 } as const;
 
-interface TenderFlowLogoProps {
+interface OutveyLogoProps {
   /** Muestra u oculta el wordmark junto a la marca. */
   showText?: boolean;
   /** Lado del símbolo, en px. */
@@ -29,7 +29,7 @@ interface TenderFlowLogoProps {
  * la regla de la casa permite la display; la línea de sector, en sans a 12 px y
  * en frase.
  */
-export function TenderFlowLogo({ showText = true, boxSize = 32, sobreMarco = false, className }: TenderFlowLogoProps) {
+export function OutveyLogo({ showText = true, boxSize = 32, sobreMarco = false, className }: OutveyLogoProps) {
   return (
     <span className={cn("flex items-center gap-2", className)}>
       {/* El dibujo sale de `lib/marca.ts`, la única copia que comparten el logo, el rail y las imágenes OG. */}

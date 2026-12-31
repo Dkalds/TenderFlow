@@ -15,7 +15,7 @@ vi.mock("@/lib/auth", () => ({
 
 import SeguridadView from "@/app/(dashboard)/ajustes/_components/seguridad-view";
 
-const URI = "otpauth://totp/TenderFlow:ana%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=TenderFlow";
+const URI = "otpauth://totp/Outvey:ana%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Outvey";
 const CLAVE = "JBSW Y3DP EHPK 3PXP";
 const RECUPERACION = Array.from({ length: 10 }, (_, i) => `${i}`.repeat(16));
 const EMPEZAR = "POST /api/v1/auth/totp/setup";

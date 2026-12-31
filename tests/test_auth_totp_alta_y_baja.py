@@ -85,11 +85,11 @@ def test_el_alta_abandonada_se_puede_reempezar(sesion):
     assert _activo(sesion)
 
 
-def test_el_emisor_es_tenderflow(sesion):
+def test_el_emisor_es_outvey(sesion):
     uri = unquote(sesion.post("/auth/totp/setup").json()["otpauth_uri"])
 
-    assert "issuer=TenderFlow" in uri
-    assert uri.startswith("otpauth://totp/TenderFlow:mfa@example.com")
+    assert "issuer=Outvey" in uri
+    assert uri.startswith("otpauth://totp/Outvey:mfa@example.com")
 
 
 def test_activo_no_se_reempieza_ni_se_quita_sin_un_codigo(sesion):

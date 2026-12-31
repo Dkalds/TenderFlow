@@ -91,7 +91,7 @@ def test_send_pending_digests_sends_and_marks_sent(
     envio.assert_called_once()
     correo = envio.call_args.kwargs
     assert correo["to_addr"] == "dest@example.com"
-    assert "TenderFlow" in correo["subject"]
+    assert "Outvey" in correo["subject"]
     assert "[INFO]" not in correo["subject"]
     assert "LIC-dest@example.com" in correo["texto"]
     with connect() as c:

@@ -5,8 +5,8 @@ import type { Metadata } from "next";
  *
  * Lleva el identificador y no solo la palabra «Oportunidad» porque el caso de
  * uso es justamente comparar: un analista abre tres expedientes en tres
- * pestañas y todas se llamaban «TenderFlow», así que la pestaña, el marcador y
- * el historial no servían para volver a ninguno.
+ * pestañas y todas se llamaban como la marca, así que la pestaña, el marcador
+ * y el historial no servían para volver a ninguno.
  *
  * No se resuelve aquí el título real del anuncio a propósito: exigiría una
  * llamada autenticada desde el servidor, y el identificador ya está en la URL —

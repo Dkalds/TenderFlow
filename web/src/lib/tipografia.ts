@@ -2,7 +2,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import localFont from "next/font/local";
 
 /**
- * Las tres familias tipográficas de TenderFlow, declaradas una sola vez.
+ * Las tres familias tipográficas de Outvey, declaradas una sola vez.
  *
  * (Se llama `tipografia` y no `fuentes` porque `lib/fuentes.ts` ya es otra
  * cosa: las fuentes de datos de una licitación y cómo se rotula su enlace.)

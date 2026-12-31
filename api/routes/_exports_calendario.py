@@ -80,7 +80,7 @@ def _safe_ics_url(value: object) -> str | None:
     return candidate
 
 
-def _generate_ics(items: list[dict[str, Any]], cal_name: str = "Tenderflow") -> str:
+def _generate_ics(items: list[dict[str, Any]], cal_name: str = "Outvey") -> str:
     """Genera contenido ICS (iCalendar) para una lista de eventos.
 
     Cada item debe tener: uid, dtstart (str ISO), summary, description, url.
@@ -89,7 +89,7 @@ def _generate_ics(items: list[dict[str, Any]], cal_name: str = "Tenderflow") -> 
     lines: list[str] = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//Tenderflow//ES",
+        "PRODID:-//Outvey//ES",
         f"X-WR-CALNAME:{_ics_escape(cal_name)}",
         "CALSCALE:GREGORIAN",
         "METHOD:PUBLISH",
@@ -382,7 +382,7 @@ async def calendario_ics(
 
     def _construir_ics() -> tuple[bytes, int]:
         events = _eventos_calendario(owner_id, organization_id)
-        contenido = _generate_ics(events, cal_name="TenderFlow - Compromisos").encode("utf-8")
+        contenido = _generate_ics(events, cal_name="Outvey - Compromisos").encode("utf-8")
         return contenido, len(events)
 
     ics_bytes, n_events = await run_db(_construir_ics)
@@ -391,7 +391,7 @@ async def calendario_ics(
         content=ics_bytes,
         media_type="text/calendar; charset=utf-8",
         headers={
-            "Content-Disposition": 'attachment; filename="tenderflow.ics"',
+            "Content-Disposition": 'attachment; filename="outvey.ics"',
             # Con el enlace firmado no hay cookie ni cabecera: el middleware de
             # ETag no la ve como autenticada y no pondría ninguna directiva, así
             # que un proxy intermedio podría guardar el calendario de alguien.

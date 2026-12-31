@@ -89,7 +89,7 @@
   "tags": ["licitaciones", "scraper"],
   "templating": {"list": []},
   "time": {"from": "now-24h", "to": "now"},
-  "title": "Licitaciones SAP — Scraper",
+  "title": "Outvey — Scraper",
   "uid": "licitaciones-scraper",
   "version": 1
 }

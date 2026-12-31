@@ -312,7 +312,7 @@ describe("alertaDeBusqueda", () => {
   function alerta(datos: Partial<Parameters<typeof alertaDeBusqueda>[0]>) {
     const base = { consulta: "", ccaa: [], tecnologia: [], interpretacion: null };
     const { href, sinGuardar } = alertaDeBusqueda({ ...base, ...datos });
-    const url = new URL(href, "https://tenderflow.test");
+    const url = new URL(href, "https://outvey.example");
     expect(url.pathname).toBe("/mi-watchlist");
     return [JSON.parse(url.searchParams.get("prefill") ?? "{}"), sinGuardar];
   }

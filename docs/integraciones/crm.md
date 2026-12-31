@@ -34,7 +34,7 @@ aquí y no en el destino: el payload tiene que ser usable sin configurar nada.
 Los nombres elegidos son los del embudo estándar, que Salesforce y Dynamics
 comparten.
 
-| Estado en TenderFlow | Etapa en el CRM |
+| Estado en Outvey | Etapa en el CRM |
 |---|---|
 | `identified` | Prospecting |
 | `qualifying` | Qualification |

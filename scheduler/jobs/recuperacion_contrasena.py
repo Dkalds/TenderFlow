@@ -131,7 +131,7 @@ def _post(base_url: str, ruta: str, cuerpo: dict[str, str]) -> tuple[int, str]:
     with pinned_https_request(
         "POST",
         f"{base_url}{_AUTH}{ruta}",
-        headers={"Content-Type": "application/json", "User-Agent": "tenderflow"},
+        headers={"Content-Type": "application/json", "User-Agent": "outvey"},
         body=json.dumps(cuerpo).encode(),
         timeout_seconds=60,
     ) as respuesta:

@@ -40,7 +40,7 @@ from mcp_server.auth.proveedor import (
     AlmacenOAuthPostgres,
     ConsentimientoPendiente,
     ErrorConsentimiento,
-    ProveedorTenderFlow,
+    ProveedorOutvey,
 )
 from shared.auth_core import generate_oauth_state
 from tests.mcp_comun import (
@@ -80,12 +80,12 @@ def mundo() -> Mundo:
 
 
 @pytest.fixture()
-def proveedor(mundo: Mundo) -> ProveedorTenderFlow:
+def proveedor(mundo: Mundo) -> ProveedorOutvey:
     return mundo.proveedor()
 
 
 @pytest.fixture()
-async def flujo(proveedor: ProveedorTenderFlow, mundo: Mundo) -> Flujo:
+async def flujo(proveedor: ProveedorOutvey, mundo: Mundo) -> Flujo:
     cliente = await registrar(proveedor)
     mundo.limites.clear()
     return Flujo(proveedor, cliente)
@@ -131,7 +131,7 @@ def _desde_la_ip(ip: str | None) -> Iterator[None]:
     ],
 )
 async def test_registro_rechaza_redirect_fuera_de_la_allowlist(
-    proveedor: ProveedorTenderFlow, mundo: Mundo, redirect: str
+    proveedor: ProveedorOutvey, mundo: Mundo, redirect: str
 ) -> None:
     with pytest.raises(RegistrationError) as e:
         await proveedor.register_client(cliente_nuevo(REDIRECT, redirect))
@@ -141,13 +141,13 @@ async def test_registro_rechaza_redirect_fuera_de_la_allowlist(
     assert mundo.almacen.clientes == {}
 
 
-async def test_registro_rechaza_sin_redirect_uris(proveedor: ProveedorTenderFlow) -> None:
+async def test_registro_rechaza_sin_redirect_uris(proveedor: ProveedorOutvey) -> None:
     with pytest.raises(RegistrationError):
         await proveedor.register_client(cliente_nuevo(redirect_uris=None))
 
 
 async def test_registro_acepta_los_callbacks_de_claude_y_loopback(
-    proveedor: ProveedorTenderFlow, mundo: Mundo
+    proveedor: ProveedorOutvey, mundo: Mundo
 ) -> None:
     uris = [
         REDIRECT,
@@ -164,7 +164,7 @@ async def test_registro_acepta_los_callbacks_de_claude_y_loopback(
 
 
 async def test_registro_acepta_un_redirect_extra_solo_si_esta_configurado(
-    proveedor: ProveedorTenderFlow, monkeypatch: pytest.MonkeyPatch
+    proveedor: ProveedorOutvey, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with pytest.raises(RegistrationError):
         await proveedor.register_client(cliente_nuevo(CHATGPT))
@@ -201,7 +201,7 @@ _LOOPBACKS = [f"http://localhost:{6000 + n}/cb" for n in range(6)]
     ],
 )
 async def test_registro_rechaza_metadatos_desmedidos(
-    proveedor: ProveedorTenderFlow, mundo: Mundo, campos: dict[str, object]
+    proveedor: ProveedorOutvey, mundo: Mundo, campos: dict[str, object]
 ) -> None:
     """El DCR es abierto y escribe en la base de producción: todo campo tiene tope."""
     with pytest.raises(RegistrationError) as e:
@@ -210,7 +210,7 @@ async def test_registro_rechaza_metadatos_desmedidos(
     assert mundo.almacen.clientes == {}
 
 
-async def test_registro_admite_los_topes_justos(proveedor: ProveedorTenderFlow) -> None:
+async def test_registro_admite_los_topes_justos(proveedor: ProveedorOutvey) -> None:
     await registrar(
         proveedor,
         client_name="x" * 200,
@@ -232,7 +232,7 @@ _REGISTRO = ("mcp:oauth:registro", 30, 3600)
     ids=["global", "por_ip"],
 )
 async def test_registro_con_rate_limit_y_el_de_la_ip_antes_que_el_global(
-    proveedor: ProveedorTenderFlow, mundo: Mundo, ip: str | None, cubos: list[Any]
+    proveedor: ProveedorOutvey, mundo: Mundo, ip: str | None, cubos: list[Any]
 ) -> None:
     """Una sola IP no puede agotar el cupo de todos: su cubo se mira primero."""
     with _desde_la_ip(ip):
@@ -248,7 +248,7 @@ async def test_registro_con_rate_limit_y_el_de_la_ip_antes_que_el_global(
 
 
 async def test_cliente_con_redirect_ya_no_admitido_no_existe(
-    proveedor: ProveedorTenderFlow, mundo: Mundo, monkeypatch: pytest.MonkeyPatch
+    proveedor: ProveedorOutvey, mundo: Mundo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """``get_client`` vuelve a pasar la allowlist a lo ya registrado."""
     mundo.almacen.guardar_cliente(
@@ -438,7 +438,7 @@ async def test_login_con_totp_acepta_recovery_code_y_bloquea_tras_fallos(
 
 @pytest.mark.parametrize("state", ["", "abc", "0" * 32 + ":123:firma", "a:b:c"])
 async def test_state_falsificado_lanza_authorize_error(
-    proveedor: ProveedorTenderFlow, state: str
+    proveedor: ProveedorOutvey, state: str
 ) -> None:
     with pytest.raises(AuthorizeError) as e:
         await proveedor.iniciar_consentimiento(state, "g-ana", None)
@@ -700,7 +700,7 @@ def test_almacen_postgres_delega_en_db_mcp_oauth(nombre: str) -> None:
 def google_config(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "id-google.apps.example")
     monkeypatch.setenv(
-        "MCP_GOOGLE_REDIRECT_URI", "https://mcp.tenderflow.example/oauth/google/callback"
+        "MCP_GOOGLE_REDIRECT_URI", "https://mcp.outvey.example/oauth/google/callback"
     )
 
 
@@ -710,7 +710,7 @@ def test_url_de_google(google_config: None) -> None:
     assert url.startswith("https://accounts.google.com/o/oauth2/v2/auth?")
     assert query(url) == {
         "client_id": "id-google.apps.example",
-        "redirect_uri": "https://mcp.tenderflow.example/oauth/google/callback",
+        "redirect_uri": "https://mcp.outvey.example/oauth/google/callback",
         "response_type": "code",
         "scope": "openid email",
         "state": state,
@@ -738,7 +738,7 @@ async def test_identidad_de_google(google_config: None) -> None:
     assert str(enviada.url) == "https://oauth2.googleapis.com/token"
     form = query("?" + enviada.content.decode())
     assert form["code"] == "codigo" and form["grant_type"] == "authorization_code"
-    assert form["redirect_uri"] == "https://mcp.tenderflow.example/oauth/google/callback"
+    assert form["redirect_uri"] == "https://mcp.outvey.example/oauth/google/callback"
     assert verificados == [("jwt", "id-google.apps.example", "n" * 32)]
 
 
@@ -779,14 +779,14 @@ _REGISTRO_PUBLICO = {"redirect_uris": [REDIRECT], "token_endpoint_auth_method": 
 
 
 @contextlib.asynccontextmanager
-async def _por_el_sdk(proveedor: ProveedorTenderFlow) -> AsyncIterator[httpx.AsyncClient]:
+async def _por_el_sdk(proveedor: ProveedorOutvey) -> AsyncIterator[httpx.AsyncClient]:
     """Las rutas OAuth del SDK, con el middleware que liga el login al navegador."""
     from mcp_server.servidor import _CookieDeLogin
 
     app = Starlette(
         routes=create_auth_routes(
             proveedor,
-            AnyHttpUrl("https://mcp.tenderflow.example"),
+            AnyHttpUrl("https://mcp.outvey.example"),
             client_registration_options=ClientRegistrationOptions(
                 enabled=True, valid_scopes=["mcp"], default_scopes=["mcp"]
             ),
@@ -794,7 +794,7 @@ async def _por_el_sdk(proveedor: ProveedorTenderFlow) -> AsyncIterator[httpx.Asy
     )
     app.add_middleware(_CookieDeLogin, segura=True)
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="https://mcp.tenderflow.example"
+        transport=httpx.ASGITransport(app=app), base_url="https://mcp.outvey.example"
     ) as http:
         yield http
 
@@ -816,7 +816,7 @@ async def _authorize(http: httpx.AsyncClient, client_id: str) -> httpx.Response:
 
 
 async def _canje(
-    http: httpx.AsyncClient, proveedor: ProveedorTenderFlow, client_id: str
+    http: httpx.AsyncClient, proveedor: ProveedorOutvey, client_id: str
 ) -> dict[str, str]:
     """``/authorize`` del SDK y la vuelta de Google: el cuerpo con el que pedir ``/token``."""
     r = await _authorize(http, client_id)
@@ -840,7 +840,7 @@ def _error(r: httpx.Response) -> tuple[int, str]:
 
 
 async def test_flujo_completo_por_los_handlers_del_sdk(
-    proveedor: ProveedorTenderFlow, mundo: Mundo
+    proveedor: ProveedorOutvey, mundo: Mundo
 ) -> None:
     """``/register`` → ``/authorize`` → callback → ``/token`` (código y refresh) con el SDK."""
     async with _por_el_sdk(proveedor) as http:
@@ -884,7 +884,7 @@ async def test_flujo_completo_por_los_handlers_del_sdk(
 
 
 async def test_authorize_por_el_sdk_manda_la_cookie_que_liga_el_login_al_navegador(
-    proveedor: ProveedorTenderFlow,
+    proveedor: ProveedorOutvey,
 ) -> None:
     async with _por_el_sdk(proveedor) as http:
         client_id = (await http.post("/register", json=_REGISTRO_PUBLICO)).json()["client_id"]
@@ -897,7 +897,7 @@ async def test_authorize_por_el_sdk_manda_la_cookie_que_liga_el_login_al_navegad
 
 
 async def test_cliente_confidencial_sin_secreto_en_el_almacen(
-    proveedor: ProveedorTenderFlow, mundo: Mundo, monkeypatch: pytest.MonkeyPatch
+    proveedor: ProveedorOutvey, mundo: Mundo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """``/register`` con secreto: el almacén no lo guarda y ``/token`` lo comprueba igual."""
     monkeypatch.setattr(settings, "SIGNING_KEY", SecretStr("k" * 40))
@@ -926,7 +926,7 @@ async def test_cliente_confidencial_sin_secreto_en_el_almacen(
 
 
 async def test_cliente_registrado_antes_conserva_su_secreto(
-    proveedor: ProveedorTenderFlow, mundo: Mundo
+    proveedor: ProveedorOutvey, mundo: Mundo
 ) -> None:
     """Un cliente con el secreto guardado (anterior al derivado) sigue autenticando con él."""
     datos = {

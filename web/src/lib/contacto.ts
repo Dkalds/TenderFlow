@@ -1,7 +1,7 @@
 /**
  * Canal de solicitud de acceso de la superficie pública.
  *
- * El acceso a TenderFlow es por concesión: en producción el alta con correo y
+ * El acceso a Outvey es por concesión: en producción el alta con correo y
  * contraseña solo vale para un correo con el acceso concedido (si no, la API
  * responde 403 `access_not_granted`), así que el CTA "Solicita acceso"
  * necesita un destino real o es un fondo de saco. El

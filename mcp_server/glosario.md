@@ -1,4 +1,4 @@
-# Glosario de TenderFlow (léelo antes de escribir SQL)
+# Glosario de Outvey (léelo antes de escribir SQL)
 
 Base: Postgres, solo lectura, 500 filas por consulta y 15 s por sentencia. Para contar, sumar o listar contratos, `FROM licitaciones_unicas` (§1). `licitaciones`, la tabla de debajo, es grande (su tamaño actual es `filas_aprox` en `describir_esquema`): filtra siempre (fecha, `estado`, `fuente`, órgano) y agrega en SQL en vez de traer filas. Cada ejemplo de abajo es válido contra el esquema visible.
 

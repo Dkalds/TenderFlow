@@ -267,7 +267,7 @@ def test_es_un_correo_de_producto_y_dice_como_dejar_de_vigilar(
 
     assert check_and_notify() == 1
     (mensaje,) = buzon.mensajes
-    assert mensaje.subject == "TenderFlow · Novedades en 1 empresa que vigilas"
+    assert mensaje.subject == "Outvey · Novedades en 1 empresa que vigilas"
     assert "https://app.example.test/competencia" in mensaje.text
     assert 'href="https://app.example.test/competencia"' in mensaje.html
 

@@ -537,13 +537,13 @@ def asunto_digest(
     cierran = f" · {contar(urgentes, 'cierra', 'cierran')} esta semana" if urgentes else ""
     if (novedades or vencimientos) and not total:
         frase = _frase_avisos(avisos, otros_avisos, vencimientos, donde="en lo que sigues")
-        return f"TenderFlow · {frase}"
+        return f"Outvey · {frase}"
     vencen = f" · {contar(vencimientos, 'vence', 'vencen')} en tu segmento" if vencimientos else ""
     if novedades:
         return (
-            f"TenderFlow · {total} {plural} {cuando} y {novedades} {_plural_avisos(novedades)}"
+            f"Outvey · {total} {plural} {cuando} y {novedades} {_plural_avisos(novedades)}"
         ).strip() + f"{cierran}{vencen}"
-    return f"TenderFlow · {total} {plural} {cuando}".strip() + f"{cierran}{vencen}"
+    return f"Outvey · {total} {plural} {cuando}".strip() + f"{cierran}{vencen}"
 
 
 def contar_avisos(bloques: list[BloqueDigest]) -> tuple[int, int]:
@@ -668,7 +668,7 @@ def render_digest(
             "Mi Watchlist).</p>"
         )
     partes_html.append(
-        f'<p style="{ESTILO_PIE};margin-top:16px">TenderFlow · '
+        f'<p style="{ESTILO_PIE};margin-top:16px">Outvey · '
         "inteligencia de licitaciones públicas de tecnología</p>" + CERRAR_DOCUMENTO
     )
     return "\n".join(texto).rstrip() + "\n", "".join(partes_html)
@@ -803,8 +803,8 @@ def _tarjeta_html(t: _Tarjeta) -> str:
 def asunto_evento(titulo_evento: str, licitacion_id: str | None) -> str:
     """Asunto del correo de un evento personal."""
     if licitacion_id:
-        return f"TenderFlow · {titulo_evento} ({licitacion_id})"
-    return f"TenderFlow · {titulo_evento}"
+        return f"Outvey · {titulo_evento} ({licitacion_id})"
+    return f"Outvey · {titulo_evento}"
 
 
 def render_evento(
@@ -868,7 +868,7 @@ def render_evento(
         abrir_documento(),
         f'<p style="font-size:15px;font-weight:600">{titulo_html}</p>',
         f'<p style="color:{SECUNDARIO}">{html.escape(cuerpo).replace(chr(10), "<br>")}</p>',
-        f'<p style="{ESTILO_PIE};margin-top:24px">TenderFlow · {pie}</p>' + CERRAR_DOCUMENTO,
+        f'<p style="{ESTILO_PIE};margin-top:24px">Outvey · {pie}</p>' + CERRAR_DOCUMENTO,
     ]
     return "\n".join(texto).rstrip() + "\n", "".join(partes)
 

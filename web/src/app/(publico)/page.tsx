@@ -13,7 +13,7 @@ import { CierreLanding } from "./_components/landing-cierre";
 import { UltimosPublicados } from "./_components/ultimos-publicados";
 
 /**
- * Landing pública — la única página de TenderFlow que un buscador puede
+ * Landing pública — la única página de Outvey que un buscador puede
  * indexar, y la primera pantalla de quien llega sin cuenta.
  *
  * El contenido es Server Component y no depende de hidratación: lo que un
@@ -57,8 +57,8 @@ import { UltimosPublicados } from "./_components/ultimos-publicados";
  * (el ancho, el titular de sección, la entrada del hero) en
  * `_components/landing-piel.ts`: es lo que impide que diverjan.
  *
- * `title.absolute` evita la plantilla `%s | TenderFlow` que declara el layout
- * raíz: en la portada duplicaría la marca ("TenderFlow … | TenderFlow") y se
+ * `title.absolute` evita la plantilla `%s | Outvey` que declara el layout
+ * raíz: en la portada duplicaría la marca ("Outvey … | Outvey") y se
  * comería caracteres del título en el resultado de búsqueda.
  */
 /**

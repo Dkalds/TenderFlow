@@ -64,8 +64,7 @@ export function SegundoFactorAlta({
           <p className="text-muted-foreground mt-1 max-w-[62ch]">
             <span className="max-md:hidden">Escanea este código con la app. Si no puedes, elige</span>
             <span className="md:hidden">Abre la app con el botón de abajo, o elige en ella</span> añadir una cuenta con
-            clave de configuración y escribe la clave. Es basada en tiempo y de seis cifras. En la app aparecerá como
-            TenderFlow, el nombre anterior de Outvey.
+            clave de configuración y escribe la clave. Es basada en tiempo y de seis cifras.
           </p>
           {secreto && (
             // Con su zona de silencio y siempre en negro sobre blanco, también en

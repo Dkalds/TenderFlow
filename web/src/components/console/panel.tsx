@@ -46,7 +46,7 @@ export { clasePestana, claseContador, useTeclasPestanas } from "./pestanas";
  * - **Iconos**: los títulos de panel, tarjeta, sección y hoja no llevan icono
  *   (salvo el chevron de un desplegable, a la derecha). Un botón con texto no
  *   lleva icono salvo `Download` = exportar, `Plus` = crear, `RotateCcw` =
- *   reintentar, y `ExternalLink` detrás del texto cuando sale de TenderFlow. Un
+ *   reintentar, y `ExternalLink` detrás del texto cuando sale de Outvey. Un
  *   botón solo-icono lleva `aria-label` y `Tooltip`. El mapa entidad → icono
  *   está en `lib/iconos.ts`.
  * - **Vacíos** con `PanelEmpty`, **errores** con `PanelError`, **avisos** con
@@ -688,7 +688,7 @@ type EnlaceIrProps = Omit<React.ComponentProps<typeof Link>, "children" | "class
 };
 
 /**
- * «Ir a» dentro de TenderFlow: texto en primario con `ArrowRight` detrás. El
+ * «Ir a» dentro de Outvey: texto en primario con `ArrowRight` detrás. El
  * hover solo cambia el color (se ve decenas de veces al día: no se desplaza
  * nada). La flecha es un icono con `aria-hidden`; nunca un «→» en el texto, que
  * el lector de pantalla leería. Para salir de la app, `ExternalLink`. Con el

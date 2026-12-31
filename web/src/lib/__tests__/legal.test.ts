@@ -49,7 +49,7 @@ describe("identificación del responsable", () => {
 
   it("un NIF con el control equivocado no se publica, y es la única laguna", async () => {
     const legal = await importarLegal({
-      responsable: "Tenderflow Analytics, S.L.",
+      responsable: "Outvey Analytics, S.L.",
       nif: "B12345675",
       domicilio: "Paseo de la Castellana 100, 28046 Madrid",
     });
@@ -61,12 +61,12 @@ describe("identificación del responsable", () => {
 
   it("con los tres datos válidos los publica recortados y no falta nada", async () => {
     const legal = await importarLegal({
-      responsable: "  Tenderflow Analytics, S.L. ",
+      responsable: "  Outvey Analytics, S.L. ",
       nif: " B12345674 ",
       domicilio: " Paseo de la Castellana 100, 28046 Madrid ",
     });
 
-    expect(legal.LEGAL_RESPONSABLE).toBe("Tenderflow Analytics, S.L.");
+    expect(legal.LEGAL_RESPONSABLE).toBe("Outvey Analytics, S.L.");
     expect(legal.LEGAL_NIF).toBe("B12345674");
     expect(legal.LEGAL_DOMICILIO).toBe("Paseo de la Castellana 100, 28046 Madrid");
     expect(legal.identificacionCompleta()).toBe(true);

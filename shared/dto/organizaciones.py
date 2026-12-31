@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, mo
 
 from shared.dto.primitivas import PgDateTime, SafeStr
 
-# ── Organizaciones y pursuits (Fase 1 TenderFlow) ──────────────────────────
+# ── Organizaciones y pursuits (Fase 1 Outvey) ──────────────────────────────
 
 OrganizationRole = Literal["owner", "admin", "member", "viewer"]
 OrganizationMembershipStatus = Literal["active", "invited", "suspended", "revoked"]
@@ -303,7 +303,7 @@ OrganizationInvitationStatus = Literal["invited", "accepted", "revoked", "expire
 
 
 class OrganizationInvitationOut(BaseModel):
-    """Invitación a un correo que todavía no tiene cuenta en TenderFlow.
+    """Invitación a un correo que todavía no tiene cuenta en Outvey.
 
     Es la contraparte de :class:`OrganizationMembershipOut` para el intervalo
     en el que aún no hay persona a la que apuntar: ``organization_memberships``

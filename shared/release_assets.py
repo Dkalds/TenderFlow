@@ -337,7 +337,7 @@ def _descargar_desde_cdn(location: str, dest: Path) -> None:
         raise ValueError("Redirect del asset sin cabecera Location")
     with _pedir(
         location,
-        headers={"Accept": "application/octet-stream", "User-Agent": "tenderflow"},
+        headers={"Accept": "application/octet-stream", "User-Agent": "outvey"},
         timeout_seconds=_TIMEOUT_DESCARGA_SEGUNDOS,
         allowed_hosts=_ASSET_CDN_HOSTS,
     ) as cdn_response:
@@ -431,7 +431,7 @@ def _volcar(response: PinnedHttpsResponse, dest: Path) -> None:
 
 
 def _headers(accept: str, *, token: str) -> dict[str, str]:
-    headers = {"Accept": accept, "User-Agent": "tenderflow"}
+    headers = {"Accept": accept, "User-Agent": "outvey"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     return headers

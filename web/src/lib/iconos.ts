@@ -17,7 +17,7 @@
  * - La IA se nombra, no se adorna: `MessageSquareText` en `text-muted-foreground`
  *   donde haga falta un glifo. Nunca `Sparkles`.
  * - Sin icono decorativo delante de títulos de panel, tarjeta o sección.
- * - `ExternalLink` solo para salir de TenderFlow; «ir a» dentro de la app es
+ * - `ExternalLink` solo para salir de Outvey; «ir a» dentro de la app es
  *   `ArrowRight` detrás del texto (`EnlaceIr`).
  */
 import {
@@ -90,9 +90,9 @@ export const ICONO_CONCEPTO = {
   exportar: Download,
   crear: Plus,
   reintentar: RotateCcw,
-  /** «Ir a» dentro de TenderFlow, detrás del texto. */
+  /** «Ir a» dentro de Outvey, detrás del texto. */
   ir: ArrowRight,
-  /** Salir de TenderFlow (fuente oficial, PLACSP, documentación externa). */
+  /** Salir de Outvey (fuente oficial, PLACSP, documentación externa). */
   salir: ExternalLink,
   seguir: Eye,
   favorito: Star,

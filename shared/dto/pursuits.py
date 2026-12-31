@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from shared.dto.paginacion import MAX_PAGE_LIMIT
 from shared.dto.primitivas import PgDateTime, SafeStr
 
-# ── Vocabularios de oportunidades (Fase 1 TenderFlow) ──────────────────────
+# ── Vocabularios de oportunidades (Fase 1 Outvey) ──────────────────────────
 
 PursuitStatus = Literal[
     "identified",

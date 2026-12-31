@@ -121,7 +121,7 @@ _ARGS_AUDITABLES_CLIENTE = frozenset(
 _MAX_FILTRO_AUDITADO = 300
 ERROR_INTERNO = "Error interno; revisa los logs del servidor"
 #: Un cliente no tiene logs que revisar.
-ERROR_INTERNO_CLIENTE = "TenderFlow no pudo responder. Inténtalo de nuevo en unos minutos."
+ERROR_INTERNO_CLIENTE = "Outvey no pudo responder. Inténtalo de nuevo en unos minutos."
 #: La consulta se hizo, pero su fila de auditoría no se pudo escribir.
 ERROR_SIN_RASTRO = (
     "No se pudo registrar esta consulta en la auditoría y por eso no se entrega el resultado.\n"
@@ -428,7 +428,7 @@ async def auditar_rechazo(nombre: str, argumentos: Mapping[str, object], error: 
 def _comprobar_perfil(perfil: Perfil) -> IdentidadCliente | None:
     """El token tiene que ser del perfil de la tool; devuelve la identidad si es de cliente.
 
-    El servidor ya lo comprueba al entrar (``_ServidorTenderFlow``): esto lo repite
+    El servidor ya lo comprueba al entrar (``_ServidorOutvey``): esto lo repite
     pegado a la ejecución, para que ningún camino llegue a la tool sin pasarlo.
     """
     if perfil_del_token() != perfil:

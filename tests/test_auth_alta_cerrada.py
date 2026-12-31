@@ -249,7 +249,7 @@ def test_alta_sobre_cuenta_verificada_no_toca_la_contrasena_y_avisa(client, buzo
     create_user(email=_ANA, password_hash=hash_password(_PASSWORD))
 
     assert _alta(client, password=_OTRA).status_code == 202
-    assert buzon.enviados[-1]["subject"] == "Ya tienes una cuenta en TenderFlow"
+    assert buzon.enviados[-1]["subject"] == "Ya tienes una cuenta en Outvey"
     assert buzon.ultimo_token("/restablecer-contrasena")
     assert _login(client).status_code == 200
 
@@ -384,6 +384,6 @@ def test_credenciales_que_faltan_por_backend(valores: dict[str, Any], faltan: li
         "ALERT_SMTP_PASSWORD": SecretStr(""),
         "EMAIL_API_KEY": SecretStr(""),
         "EMAIL_FROM": "",
-        "EMAIL_FROM_NAME": "TenderFlow",
+        "EMAIL_FROM_NAME": "Outvey",
     }
     assert credenciales_que_faltan(MagicMock(**(base | valores))) == faltan

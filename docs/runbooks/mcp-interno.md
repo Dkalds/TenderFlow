@@ -1,4 +1,4 @@
-# Runbook: MCP interno de TenderFlow
+# Runbook: MCP interno de Outvey
 
 Servidor MCP de **solo lectura** para que el equipo (admins) pregunte a la base
 de datos desde Claude u otro cliente MCP. Decisión y riesgos aceptados:

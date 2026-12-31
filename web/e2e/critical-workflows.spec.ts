@@ -119,7 +119,7 @@ test.describe("Flujos de trabajo críticos", () => {
     // ejercita de punta a punta contra Postgres.
     //
     // Cuenta desechable, nunca la del seed: el borrado anonimiza el usuario y
-    // revoca sus sesiones, así que hacerlo sobre `demo@tenderflow.dev` dejaría
+    // revoca sus sesiones, así que hacerlo sobre `demo@outvey.dev` dejaría
     // sin autenticación al resto de la suite.
     //
     // El alta self-service la abre `ALLOW_SELF_REGISTRATION`, declarada en el
@@ -128,7 +128,7 @@ test.describe("Flujos de trabajo críticos", () => {
     // equivocado; `web/e2e/login.spec.ts` ya documentaba que en producción la
     // bandera está apagada y `register` responde 403.
     const sello = Date.now();
-    // `@example.com` y no `@tenderflow.test`: `email-validator` —el que hay
+    // `@example.com` y no `@outvey.test`: `email-validator` —el que hay
     // detrás de `EmailStr`— rechaza los TLD de uso especial, así que `.test`
     // devolvía 422 («value is not a valid email address»). Es el mismo dominio
     // que usa `tests/test_auth_register.py`, que sí pasa. El sello temporal

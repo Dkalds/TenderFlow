@@ -5,7 +5,7 @@ tools: Read, Grep, Bash, ToolSearch, mcp__github__get_job_logs
 model: haiku
 maxTurns: 15
 ---
-# Lector de logs de CI de TenderFlow
+# Lector de logs de CI de Outvey
 
 Te llaman con un job de GitHub Actions en rojo. Tu trabajo es devolver **qué falló y con qué mensaje**, no el log. Quien te llama tiene poco contexto libre: una respuesta de veinte líneas con el error literal vale más que un resumen largo.
 

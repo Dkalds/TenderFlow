@@ -16,7 +16,7 @@ from pydantic import AnyUrl
 from starlette.testclient import TestClient
 
 from mcp_server.auth import cimd
-from mcp_server.auth.proveedor import REINTENTO_CIMD, TTL_CIMD, ProveedorTenderFlow
+from mcp_server.auth.proveedor import REINTENTO_CIMD, TTL_CIMD, ProveedorOutvey
 from shared.outbound_http import PinnedHttpsResponse
 from tests.mcp_comun import GoogleFalso, Mundo
 
@@ -191,12 +191,12 @@ def mundo() -> Mundo:
 
 
 @pytest.fixture()
-def proveedor(mundo: Mundo, publicado: Publicado) -> ProveedorTenderFlow:
+def proveedor(mundo: Mundo, publicado: Publicado) -> ProveedorOutvey:
     return mundo.proveedor(leer_cimd=publicado)
 
 
 async def test_el_cliente_sale_de_su_documento_y_se_guarda(
-    proveedor: ProveedorTenderFlow, publicado: Publicado, mundo: Mundo
+    proveedor: ProveedorOutvey, publicado: Publicado, mundo: Mundo
 ) -> None:
     cliente = await proveedor.get_client(URL)
     assert cliente is not None
@@ -214,7 +214,7 @@ async def test_el_cliente_sale_de_su_documento_y_se_guarda(
 
 
 async def test_si_el_documento_deja_de_responder_vale_la_copia(
-    proveedor: ProveedorTenderFlow, publicado: Publicado, mundo: Mundo
+    proveedor: ProveedorOutvey, publicado: Publicado, mundo: Mundo
 ) -> None:
     await proveedor.get_client(URL)
     publicado.documentos[URL] = None
@@ -223,7 +223,7 @@ async def test_si_el_documento_deja_de_responder_vale_la_copia(
 
 
 async def test_un_redirect_fuera_de_la_allowlist_no_entra(
-    proveedor: ProveedorTenderFlow, publicado: Publicado, mundo: Mundo
+    proveedor: ProveedorOutvey, publicado: Publicado, mundo: Mundo
 ) -> None:
     publicado.documentos[URL] = {**CLAUDE, "redirect_uris": [CALLBACK, "https://evil.example/cb"]}
     assert await proveedor.get_client(URL) is None
@@ -231,7 +231,7 @@ async def test_un_redirect_fuera_de_la_allowlist_no_entra(
 
 
 async def test_un_host_no_permitido_ni_se_descarga_ni_vale_su_copia(
-    proveedor: ProveedorTenderFlow, publicado: Publicado, monkeypatch: pytest.MonkeyPatch
+    proveedor: ProveedorOutvey, publicado: Publicado, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert await proveedor.get_client("https://evil.example/doc") is None
     assert publicado.leidas == []
@@ -241,7 +241,7 @@ async def test_un_host_no_permitido_ni_se_descarga_ni_vale_su_copia(
 
 
 async def test_descargar_tiene_su_propio_cupo(
-    proveedor: ProveedorTenderFlow, publicado: Publicado, mundo: Mundo
+    proveedor: ProveedorOutvey, publicado: Publicado, mundo: Mundo
 ) -> None:
     mundo.negadas.add("mcp:oauth:cimd")
     assert await proveedor.get_client(URL) is None
@@ -250,7 +250,7 @@ async def test_descargar_tiene_su_propio_cupo(
 
 
 async def test_un_documento_caido_no_se_descarga_en_cada_uso(
-    proveedor: ProveedorTenderFlow, publicado: Publicado, mundo: Mundo
+    proveedor: ProveedorOutvey, publicado: Publicado, mundo: Mundo
 ) -> None:
     publicado.documentos[URL] = None
     for _ in range(3):
@@ -262,7 +262,7 @@ async def test_un_documento_caido_no_se_descarga_en_cada_uso(
 
 
 async def test_claude_code_puede_escuchar_en_cualquier_puerto(
-    proveedor: ProveedorTenderFlow,
+    proveedor: ProveedorOutvey,
 ) -> None:
     """Publica su loopback sin puerto (RFC 8252 §7.3): con la comparación exacta no entraba."""
     cliente = await proveedor.get_client(URL_CODE)

@@ -296,9 +296,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 # ---------------------------------------------------------------------------
 
 app = FastAPI(
-    title="TenderFlow — API REST",
+    title="Outvey — API REST",
     description=(
-        "API de TenderFlow para consultar licitaciones, adjudicaciones y analítica "
+        "API de Outvey para consultar licitaciones, adjudicaciones y analítica "
         "del Sector Público español (PLACSP, PSCP, TED y fuentes autonómicas).\n\n"
         "**Autenticación**: los endpoints protegidos declaran en OpenAPI si aceptan "
         "sesión, `X-API-Key` o ambas. `/publico/*`, `/health` y el inicio de sesión "
@@ -335,7 +335,7 @@ app = FastAPI(
         },
     ],
     contact={
-        "name": "TenderFlow maintainers",
+        "name": "Outvey maintainers",
         "url": "https://github.com/Dkalds/TenderFlow",
     },
     license_info={"name": "MIT"},

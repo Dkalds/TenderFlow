@@ -1,9 +1,9 @@
 ---
-title: "Documentación de TenderFlow"
+title: "Documentación de Outvey"
 tags: [indice]
 ---
 
-# Documentación de TenderFlow
+# Documentación de Outvey
 
 Nota de inicio de `docs/`: dónde está cada cosa. Las reglas para trabajar en el
 repo no viven aquí sino en [AGENTS.md](../AGENTS.md), en la raíz.

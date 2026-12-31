@@ -304,6 +304,6 @@ def arrancar_en_hilo() -> CronPlane | None:
         return None
 
     plano = CronPlane()
-    hilo = threading.Thread(target=plano.run_forever, name="tenderflow-cron", daemon=True)
+    hilo = threading.Thread(target=plano.run_forever, name="outvey-cron", daemon=True)
     hilo.start()
     return plano

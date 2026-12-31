@@ -1,4 +1,4 @@
-"""Prompts MCP reutilizables para preguntas analíticas frecuentes en TenderFlow.
+"""Prompts MCP reutilizables para preguntas analíticas frecuentes en Outvey.
 
 Encapsulan las reglas de dominio de ``glosario.md`` (duplicados confirmados,
 base de importes sin IVA, UTEs en ``adjudicaciones``, criterios de precio con
@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 _REGLAS_CUOTA = (
-    "Reglas obligatorias del glosario de TenderFlow:\n"
+    "Reglas obligatorias del glosario de Outvey:\n"
     "1. Localiza primero el `empresa_id` canónico en `empresas` / `empresa_aliases` "
     "(nunca agrupes por nombre en texto libre).\n"
     "2. Cruza con `adjudicaciones` por `empresa_id` (y solo por `nif` si `empresa_id` es NULL).\n"
@@ -47,7 +47,7 @@ def baja_media_organo(
     filtro_tec = f" y tecnología `{tecnologia}`" if tecnologia else ""
     return (
         f"Calcula la baja media de adjudicación en el órgano «{organo}»{filtro_tec} desde {desde}.\n\n"
-        "Reglas obligatorias del glosario de TenderFlow:\n"
+        "Reglas obligatorias del glosario de Outvey:\n"
         "1. Resuelve el órgano en `organos` / `organo_aliases` (por `organo_id` y `dir3`).\n"
         "2. Cruza `adjudicaciones a` con `licitaciones_unicas l` (sin duplicados) y no mezcles bases de IVA: exige `l.importe_tipo = 'sin_iva' AND l.importe_base_sin_iva > 0` "
         "y `a.lote_id IS NULL` (o compara contra `lotes.importe` si analizas por lote).\n"
@@ -87,7 +87,7 @@ def cartera_cliente(organizacion: str) -> str:
     return (
         f"Resume la cartera de oportunidades (`pursuits`) de la organización «{organizacion}».\n\n"
         "Son datos de cliente: consúltalos con `consultar_sql_clientes`.\n\n"
-        "Reglas obligatorias del glosario de TenderFlow:\n"
+        "Reglas obligatorias del glosario de Outvey:\n"
         "1. Busca el `id` exacto en `organizations` y filtra siempre por `organization_id`.\n"
         "2. Desglosa por `status` (`identified`, `qualifying`, `go_no_go`, `preparing`, `submitted`, "
         "`won`, `lost`, `withdrawn`), `decision` y `outcome`.\n"

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { TenderFlowLogo } from "@/components/layout/tenderflow-logo";
+import { OutveyLogo } from "@/components/layout/outvey-logo";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CampanaDiferida, MenuCuentaDiferido } from "@/components/layout/menus-diferidos";
 import {
@@ -145,7 +145,7 @@ export function ConsoleRail() {
         className="bg-rail sticky top-0 hidden h-dvh w-[92px] shrink-0 flex-col items-center gap-1 py-3 [--ring:var(--sol)] md:flex"
       >
         <Link href={withFilters("/resumen")} aria-label="Outvey · ir al resumen" className="mb-3 shrink-0 rounded-md">
-          <TenderFlowLogo showText={false} boxSize={32} sobreMarco />
+          <OutveyLogo showText={false} boxSize={32} sobreMarco />
         </Link>
 
         {/* `relative`, como toda caja con scroll del dashboard: un absoluto de
@@ -192,7 +192,7 @@ export function ConsoleRail() {
           el contenido, y el corte con el contenido lo marca el borde de
           aquélla. Fondo sólido y no vidrio: la barra va encima de la columna,
           no encima del contenido. El logotipo es el de la marca
-          (`TenderFlowLogo`), con el wordmark en la display a 16 px. */}
+          (`OutveyLogo`), con el wordmark en la display a 16 px. */}
       <div
         data-slot="barra-superior-movil"
         className="bg-rail text-rail-foreground sticky top-0 z-40 flex h-12 flex-none items-center gap-1 pr-2 pl-3 [--ring:var(--sol)] md:hidden"
@@ -202,7 +202,7 @@ export function ConsoleRail() {
           aria-label="Outvey Sector público · ir al resumen"
           className="min-w-0 rounded-md"
         >
-          <TenderFlowLogo boxSize={28} sobreMarco />
+          <OutveyLogo boxSize={28} sobreMarco />
         </Link>
         {/* Los tres botones son los de la consola (`ghost`), pensados para ir
             sobre papel: aquí su tinta y su hover son los del marco. */}

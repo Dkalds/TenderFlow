@@ -7,7 +7,7 @@ import { rutasRastreables } from "@/lib/rutas-publicas";
  *
  * La regla se lee al revés de lo habitual: **se bloquea todo y se abre lo
  * público**, en vez de abrir todo y enumerar lo privado. Es el reflejo honesto
- * del producto —TenderFlow es un dashboard privado con una superficie pública
+ * del producto —Outvey es un dashboard privado con una superficie pública
  * delante, no al revés— y sobre todo es la política que falla en la dirección
  * segura: una ruta de dashboard nueva nace bloqueada sin que nadie se acuerde
  * de añadirla, mientras que la lista inversa dejaría expuesta cada pantalla

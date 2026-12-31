@@ -241,7 +241,7 @@ def test_si_el_correo_no_sale_se_entera_el_operador(avisos):
 
 
 def test_conceder_a_mano_despues_deja_la_concesion_a_nombre_de_la_persona(avisos):
-    admin = crear_usuario("operadora@tenderflow.example")
+    admin = crear_usuario("operadora@outvey.example")
     _revisar("ana@cliente.es")
 
     concedida = grant_access_request(_solicitud("ana@cliente.es"), "email", granted_by=admin)

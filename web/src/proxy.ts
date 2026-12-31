@@ -22,7 +22,7 @@ import { esPaginaPrerenderizada, esPaginaPublica } from "@/lib/rutas-publicas";
 // el proxy, y sin exención devolvían un 307 a `/login`: Google no podía
 // leer el robots ni el sitemap, y el unfurler de Slack/LinkedIn/WhatsApp
 // recibía la pantalla de login en vez de la imagen Open Graph, de modo que
-// cada enlace compartido de TenderFlow salía sin preview por muy correctos que
+// cada enlace compartido de Outvey salía sin preview por muy correctos que
 // fueran los meta tags.
 //
 // `"/sitemap"` cubre tanto `/sitemap.xml` como los `/sitemap/[id].xml` que
@@ -44,6 +44,7 @@ const RECURSOS_PUBLICOS = [
   // difícil de ver desde dentro del producto.
   "/_vercel",
   "/favicon.ico",
+  "/favicon.svg",
   "/robots.txt",
   "/sitemap",
   "/manifest.webmanifest",

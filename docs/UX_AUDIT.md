@@ -5,7 +5,7 @@ del uso y lo que queda abierto. El diagnóstico original (2026-08) y el detalle 
 cada arreglo (los números F que cita el código) están en
 [la versión larga](https://github.com/Dkalds/TenderFlow/blob/3691ae7/docs/UX_AUDIT.md).
 
-TenderFlow vende **confianza en el dato**: cada incoherencia de formato o de
+Outvey vende **confianza en el dato**: cada incoherencia de formato o de
 etiquetado se cobra en credibilidad, no solo en estética. Lo que no repite este
 documento está en [DESIGN.md](../DESIGN.md) (lenguaje visual),
 [frontend-data-invariants.md](frontend-data-invariants.md) (ADR-014) y
@@ -135,7 +135,7 @@ código citan estos números.
    delante de un título; nunca Sparkles, emojis ni un dólar para euros; un
    icono, un concepto (`lib/iconos.ts`).
 9. **«Ir a»**: `EnlaceIr`; `ArrowUpRight`/`ExternalLink` solo para salir de
-   TenderFlow; filas enlazadas enteras, sin flecha; «→» solo para rangos y
+   Outvey; filas enlazadas enteras, sin flecha; «→» solo para rangos y
    cambios, y «›» para rutas («Mercado › Órganos»).
 10. **Vacíos**: `PanelEmpty` con título y pista concretos; sin baldosa de icono
     ni caja de borde discontinuo. Donde lo normal es que no haya nada,

@@ -73,7 +73,7 @@ services:
     # con postgres:17-alpine sin pgvector, rompiendo `alembic upgrade head`
     # exactamente en el setup local que documenta tests/conftest.py.
     image: pgvector/pgvector:0.8.2-pg17
-    container_name: tenderflow-postgres-dev
+    container_name: outvey-postgres-dev
     restart: unless-stopped
     environment:
       POSTGRES_USER: tenderflow

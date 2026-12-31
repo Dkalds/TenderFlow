@@ -18,7 +18,7 @@ Dos pasos::
 
     # 2. Tras etiquetar (rellenar `es_ti` y, si es TI, `tecnologia`), mandar las
     #    etiquetas a la API como revisión humana, igual que el formulario de /ops:
-    TENDERFLOW_API_KEY=... python scripts/muestra_etiquetado_ti.py importar \\
+    OUTVEY_API_KEY=... python scripts/muestra_etiquetado_ti.py importar \\
         --entrada data/etiquetado/muestra_ti.jsonl --api-url https://<api>
 
 Después, ``scripts/exportar_golden_ti.py`` regenera el golden como siempre.
@@ -211,10 +211,10 @@ def _generar(args: argparse.Namespace) -> int:
 def _importar(args: argparse.Namespace) -> int:
     from config.keywords import TECH_LABELS
 
-    api_key = os.environ.get("TENDERFLOW_API_KEY", "")
+    api_key = os.environ.get("OUTVEY_API_KEY", "")
     if not api_key:
         print(
-            "muestra_etiquetado_ti: falta TENDERFLOW_API_KEY (scope feedback:write)",
+            "muestra_etiquetado_ti: falta OUTVEY_API_KEY (scope feedback:write)",
             file=sys.stderr,
         )
         return 2

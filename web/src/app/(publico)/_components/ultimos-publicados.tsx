@@ -12,7 +12,7 @@ import { PlazoEnFila } from "./plazo-en-visita";
 /**
  * Los últimos anuncios publicados, en la hoja que monta sobre la banda del hero.
  *
- * La portada enseñaba una captura de un expediente inventado. TenderFlow vende
+ * La portada enseñaba una captura de un expediente inventado. Outvey vende
  * que el dato está ahí y está fresco, y para eso una foto vale menos que el
  * dato mismo: cinco expedientes reales, cada uno con su enlace a la ficha.
  *

@@ -57,7 +57,7 @@ def test_la_etiqueta_es_el_nombre_de_la_regla_o_sus_criterios(
 
 def test_asunto_sin_prefijo_de_severidad() -> None:
     asunto = asunto_digest("daily", 3)
-    assert asunto.startswith("TenderFlow")
+    assert asunto.startswith("Outvey")
     assert "[INFO]" not in asunto
     assert "3 licitaciones nuevas de hoy" in asunto
     assert "1 licitación nueva" in asunto_digest("immediate", 1)

@@ -263,7 +263,7 @@ def test_el_proveedor_mcp_mira_la_allowlist_una_vez_y_verifica_el_state_en_un_hi
         "oauth_provider": "google",
         "oauth_sub": "sub-1",
     }
-    prov = proveedor.ProveedorTenderFlow(
+    prov = proveedor.ProveedorOutvey(
         almacen=MagicMock(),
         google=MagicMock(),
         usuarios=lambda _email: usuario,

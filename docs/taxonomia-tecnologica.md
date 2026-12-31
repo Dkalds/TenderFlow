@@ -1,10 +1,10 @@
 # Taxonomía tecnológica
 
-Qué labels de tecnología reconoce TenderFlow, de qué tipo es cada uno y por
+Qué labels de tecnología reconoce Outvey, de qué tipo es cada uno y por
 qué existe. La fuente de verdad es `config/keywords.py` (`TECHNOLOGY_KEYWORDS`,
 `TECH_CATEGORIAS`, `TECH_LABEL_TIPO`, `TECH_DEFINICIONES`); este documento
 explica el criterio, no lo sustituye. Decisión de producto (D40,
-2026-09-14): TenderFlow es un radar tecnológico para integradores TI, y la
+2026-09-14): Outvey es un radar tecnológico para integradores TI, y la
 taxonomía se ensancha dentro de TI, por categorías además de fabricantes, no
 hacia otros sectores.
 

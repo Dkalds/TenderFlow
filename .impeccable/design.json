@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-30T20:32:01+00:00",
-  "title": "Design System: TenderFlow",
+  "title": "Design System: Outvey",
   "extensions": {
     "colorMeta": {
       "primary": {
@@ -725,7 +725,7 @@
   ],
   "narrative": {
     "northStar": "El atlas del mercado",
-    "overview": "La contratación pública es un territorio, y TenderFlow es su mapa físico: papel claro con un punto de verde, láminas blancas, un marco verde pino que no se mueve y la puntuación pintada como la profundidad del mar. Lo hondo es intenso y se ve desde lejos; la orilla se aclara. El color hace un trabajo, que es enseñar dónde mirar, y por eso puede ser intenso donde está y no estar donde no toca.\n\nAire arriba, listas densas (decisión del dueño, 2026-12-30): la cabecera, las cifras y los paneles respiran; las tablas de trabajo conservan su densidad (unas once filas en el Radar y diez en Licitaciones a 1440 × 900).\n\nLa portada pública habla el mismo idioma con más superficie de pino, más tamaño y composición editorial. Las páginas públicas abren con una banda de pino (`banda-pagina.tsx`) bajo una cabecera sólida, sin rótulo sobre el titular; el mapa lleva la costa dibujada como curvas de nivel (`costa.tsx`). Nada se mueve si no explica algo; el movimiento completo está en docs/frontend-motion.md.",
+    "overview": "La contratación pública es un territorio, y Outvey es su mapa físico: papel claro con un punto de verde, láminas blancas, un marco verde pino que no se mueve y la puntuación pintada como la profundidad del mar. Lo hondo es intenso y se ve desde lejos; la orilla se aclara. El color hace un trabajo, que es enseñar dónde mirar, y por eso puede ser intenso donde está y no estar donde no toca.\n\nAire arriba, listas densas (decisión del dueño, 2026-12-30): la cabecera, las cifras y los paneles respiran; las tablas de trabajo conservan su densidad (unas once filas en el Radar y diez en Licitaciones a 1440 × 900).\n\nLa portada pública habla el mismo idioma con más superficie de pino, más tamaño y composición editorial. Las páginas públicas abren con una banda de pino (`banda-pagina.tsx`) bajo una cabecera sólida, sin rótulo sobre el titular; el mapa lleva la costa dibujada como curvas de nivel (`costa.tsx`). Nada se mueve si no explica algo; el movimiento completo está en docs/frontend-motion.md.",
     "keyCharacteristics": [
       "Un marco oscuro (rail, barra superior e inferior del móvil) y un contenido claro.",
       "Verde pino para actuar; sol solo para decir «estás aquí»; azul de profundidad para puntuar.",

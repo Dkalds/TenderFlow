@@ -68,7 +68,7 @@ _CHUNK = 1 << 20
 # Subcarpeta propia dentro del temp: los artefactos se nombran por el basename
 # del path registrado (``sap_classifier.pkl``, ``baja_model-3fa9c1d2e4b5.pkl``),
 # demasiado genérico para soltarlo en la raíz de un directorio compartido.
-_CACHE_SUBDIR = "tenderflow-models"
+_CACHE_SUBDIR = "outvey-models"
 # Caracteres del sha256 que lleva el nombre de un artefacto
 # (``baja_model-3fa9c1d2e4b5.pkl``): 48 bits. Con unas decenas de versiones
 # por modelo la probabilidad de colisión es despreciable, y el nombre sigue

@@ -4,7 +4,7 @@ tags: [integraciones, webhooks, seguridad]
 
 # Webhooks: formatos (JSON, Slack, Teams), firma y rotación del secret
 
-Cada entrega de TenderFlow —evento del catálogo, `ping` de prueba o reintento—
+Cada entrega de Outvey —evento del catálogo, `ping` de prueba o reintento—
 es un `POST` con cuerpo JSON y tres cabeceras de autenticidad calculadas con
 el `secret` del webhook. El `secret` se devuelve **una sola vez**: al crear el
 webhook (`POST /api/v1/webhooks`) y al rotarlo
@@ -49,7 +49,7 @@ un `owner` o `admin` los revisa y los reactiva con `PATCH {"active": true}`.
 # Tu endpoint: JSON crudo (el formato por defecto; el campo puede omitirse)
 curl -X POST https://<api>/api/v1/webhooks \
   -H "X-API-Key: <clave con scope admin>" -H "Content-Type: application/json" \
-  -d '{"name": "erp", "url": "https://erp.example.com/hooks/tenderflow",
+  -d '{"name": "erp", "url": "https://erp.example.com/hooks/outvey",
        "event_types": ["pursuit.*"], "formato": "json"}'
 
 # Slack: la URL es la del webhook entrante que creas en la app de Slack del canal
@@ -129,7 +129,7 @@ enseña en la notificación del móvil y en los clientes que no pintan bloques):
       "elements": [
         {
           "type": "mrkdwn",
-          "text": "TenderFlow · pursuit.assigned · 2026-09-06T08:00:00+00:00"
+          "text": "Outvey · pursuit.assigned · 2026-09-06T08:00:00+00:00"
         }
       ]
     }
@@ -171,7 +171,7 @@ enseña en la notificación del móvil y en los clientes que no pintan bloques):
           },
           {
             "type": "TextBlock",
-            "text": "TenderFlow · pursuit.assigned · 2026-09-06T08:00:00+00:00",
+            "text": "Outvey · pursuit.assigned · 2026-09-06T08:00:00+00:00",
             "isSubtle": true,
             "spacing": "Small",
             "wrap": true
@@ -342,7 +342,7 @@ la ventana de replay: un reintento tardío (el sexto cae a unos treinta minutos
 del evento) llega con un sello más viejo que la ventana de cinco minutos. Si
 quieres aceptar reintentos, deduplica por `X-Webhook-Delivery` y aplica la
 ventana solo a identificadores que no hayas visto; si prefieres rechazarlos,
-la ventana estricta es una decisión válida — TenderFlow los reintentará hasta
+la ventana estricta es una decisión válida — Outvey los reintentará hasta
 agotar el cupo y desactivará el webhook.
 
 ## Verificar una entrega

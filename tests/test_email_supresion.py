@@ -128,10 +128,10 @@ def smtp(monkeypatch):
         SimpleNamespace(
             EMAIL_BACKEND="smtp",
             EMAIL_FROM="",
-            EMAIL_FROM_NAME="TenderFlow",
+            EMAIL_FROM_NAME="Outvey",
             EMAIL_REPLY_TO="",
             EMAIL_API_KEY=SecretStr(""),
-            ALERT_SMTP_USER="bot@tenderflow.example",
+            ALERT_SMTP_USER="bot@outvey.example",
             ALERT_SMTP_PASSWORD=SecretStr("clave-de-app"),
             ALERT_SMTP_HOST="smtp.example",
             ALERT_SMTP_PORT=587,
@@ -329,7 +329,7 @@ def test_volver_a_activar_una_alerta_retira_la_queja_pero_no_el_rebote(client):
 
 
 def test_un_administrador_ve_el_correo_suspendido_y_lo_restablece(client):
-    admin = abrir_sesion("operadora@tenderflow.example", client)
+    admin = abrir_sesion("operadora@outvey.example", client)
     set_admin(admin.user_id, True)
     ana = crear_usuario("Ana@cliente.example")
     registrar_incidencia(proveedor="resend", tipo="rebote", emails=["ana@cliente.example"])

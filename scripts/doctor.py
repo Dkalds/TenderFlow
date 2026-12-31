@@ -246,7 +246,7 @@ def check_writable_dirs() -> bool:
 
 
 def main() -> int:
-    print("== Tenderflow doctor ==\n")
+    print("== Outvey doctor ==\n")
     results = [
         check_python(),
         check_packages(),

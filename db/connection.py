@@ -444,7 +444,7 @@ def _make_pg_configure(*, read_only: bool) -> Callable[[Connection[TupleRow]], N
 #: conocida de una conexión: su apertura o su última devolución al pool.
 #: ``psycopg_pool`` guarda sus propias marcas en la conexión igual
 #: (``_created_at``, ``_expire_at``), y así la marca muere con ella.
-_ATRIBUTO_ACTIVIDAD = "_tenderflow_ultima_actividad"
+_ATRIBUTO_ACTIVIDAD = "_outvey_ultima_actividad"
 
 #: Una conexión que lleva más que esto sin usarse se verifica antes de
 #: entregarla (segundos). Por debajo de cualquier timeout de inactividad
@@ -567,7 +567,7 @@ def _build_pool(*, read_only: bool) -> ConnectionPool[Connection[TupleRow]]:
             configure=_make_pg_configure(read_only=read_only),
             check=_make_pg_check(read_only=read_only),
             open=True,
-            name=f"tenderflow-{name}",
+            name=f"outvey-{name}",
             **lifecycle,
         )
     except Exception as exc:
