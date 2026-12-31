@@ -56,7 +56,6 @@ _ESTADO_DEL_RECHAZO: dict[type[Exception], int] = {
     cuentas.UltimoOrganoError: 409,
     cuentas.EtiquetaLimiteError: 409,
     CuotaDeJobsExcedida: 429,
-    LLMBudgetExceeded: 429,
 }
 
 #: Media type de todo error de la API (RFC 9457).
@@ -439,6 +438,10 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     for tipo, status_code in _ESTADO_DEL_RECHAZO.items():
         app.add_exception_handler(tipo, partial(rechazo_handler, status_code))
+
+    @app.exception_handler(LLMBudgetExceeded)
+    async def tope_de_ia_handler(_request: Request, exc: LLMBudgetExceeded) -> JSONResponse:
+        return respuesta_problema(_problema(429, exc.para_personas))
 
     @app.exception_handler(IAApagada)
     async def ia_apagada_handler(_request: Request, exc: IAApagada) -> JSONResponse:

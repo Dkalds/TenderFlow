@@ -65,7 +65,7 @@ function Gasto({
   );
 }
 
-function QuienMas({ titulo, cuentas }: { titulo: string; cuentas?: GastoDeCuenta[] | null }) {
+function QuienMas({ titulo, cuentas, vacio }: { titulo: string; cuentas?: GastoDeCuenta[] | null; vacio: string }) {
   return (
     <div className="min-w-0">
       <SectionTitle as="h3">{titulo}</SectionTitle>
@@ -79,7 +79,7 @@ function QuienMas({ titulo, cuentas }: { titulo: string; cuentas?: GastoDeCuenta
           ))}
         </ul>
       ) : (
-        <p className="text-tf-meta text-muted-foreground">{cuentas ? "Nadie ha gastado hoy." : "Sin dato."}</p>
+        <p className="text-tf-meta text-muted-foreground">{cuentas ? vacio : "Sin dato."}</p>
       )}
     </div>
   );
@@ -191,14 +191,29 @@ export function IaCard() {
               />
             </StatStrip>
             <p className="text-tf-meta text-muted-foreground mt-3 max-w-prose">
-              Es un importe de referencia para limitar el uso: NVIDIA no lo factura. No cuenta el etiquetado que corre
-              con cada carga de datos, que no llega al contador. El día y el mes empiezan a medianoche UTC.
+              Es un importe de referencia para limitar el uso: NVIDIA no lo factura. El etiquetado y el consenso que
+              corren con cada carga de datos ni suman aquí ni se cortan con el tope: solo se paran apagando la IA. El
+              día y el mes empiezan a medianoche UTC.
             </p>
           </div>
 
           <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
-            <QuienMas titulo="Organizaciones que más gastan hoy" cuentas={ia.organizaciones} />
-            <QuienMas titulo="Personas que más gastan hoy" cuentas={ia.usuarios} />
+            <QuienMas
+              titulo="Organizaciones que más gastan hoy"
+              cuentas={ia.organizaciones}
+              vacio="Ninguna organización ha gastado hoy. Lo de las organizaciones personales sale en personas."
+            />
+            <QuienMas
+              titulo="Personas que más gastan hoy"
+              cuentas={ia.usuarios}
+              vacio="Ninguna persona ha gastado hoy."
+            />
+            {ia.trabajos_automaticos_hoy_usd != null && (
+              <p className="md:col-span-2">
+                Trabajos automáticos: <span className="tf-tnum">{usd(ia.trabajos_automaticos_hoy_usd)}</span>. Es lo de
+                hoy que no es de ninguna organización ni persona, como leer pliegos de noche o examinar modelos.
+              </p>
+            )}
           </div>
 
           <div>

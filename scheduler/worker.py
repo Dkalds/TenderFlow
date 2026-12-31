@@ -117,7 +117,7 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
         get_budget_guard().check(sujeto, organizacion)
     except LLMBudgetExceeded as exc:
         if organizacion is not None:
-            raise JobSinReintento(str(exc)) from exc
+            raise JobSinReintento(exc.para_personas) from exc
         log.info("ficha_sin_ia", licitacion_id=licitacion_id, motivo=exc.motivo)
         return {"licitacion_id": licitacion_id, "omitida": True}
     reintentable = run_background_extraction(

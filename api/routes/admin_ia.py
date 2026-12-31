@@ -72,9 +72,12 @@ class EstadoIA(BaseModel):
     modo: Literal["corta", "avisa"]
     hoy: GastoDeVentana
     mes: GastoDeVentana
-    #: Quién ha gastado más hoy. ``None`` = sin dato; vacía = nadie.
+    #: Quién ha gastado más hoy. ``None`` = sin dato; vacía = ninguna. Lo de una
+    #: organización personal solo sale en ``usuarios``.
     organizaciones: list[GastoDeCuenta] | None = None
     usuarios: list[GastoDeCuenta] | None = None
+    #: Lo de hoy que no gastó ninguna persona, ni por tanto su organización.
+    trabajos_automaticos_hoy_usd: float | None = None
     modelos: list[ModeloDeTarea]
 
 
@@ -129,6 +132,10 @@ async def estado_ia(_admin: Principal = Depends(require_admin)) -> EstadoIA:
         mes=_ventana(gasto.mes if gasto else None, guard.monthly_limit_usd),
         organizaciones=_quien_mas(gasto.organizaciones, organizaciones) if gasto else None,
         usuarios=_quien_mas(gasto.usuarios, usuarios) if gasto else None,
+        # Solo se restan las personas: lo de una organización ya va en quien la usó.
+        trabajos_automaticos_hoy_usd=(
+            max(0.0, gasto.hoy - sum(gasto.usuarios.values())) if gasto else None
+        ),
         modelos=[
             _modelo_de("etiquetado", settings.LLM_TECH_LABELING_MODEL, filas),
             _modelo_de("fichas", settings.PLIEGO_FACTS_MODEL, filas),

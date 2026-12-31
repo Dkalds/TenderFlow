@@ -56,8 +56,29 @@ describe("IaCard", () => {
     expect(screen.getByText("Tope de 5,00 US$: 64 % gastado")).toBeInTheDocument();
     expect(screen.getByText("Al llegar a un tope, se corta")).toBeInTheDocument();
     expect(screen.getByText("Consultora Norte")).toBeInTheDocument();
-    expect(screen.getByText("Nadie ha gastado hoy.")).toBeInTheDocument();
+    expect(screen.getByText("Ninguna persona ha gastado hoy.")).toBeInTheDocument();
     expect(screen.getByText(/NVIDIA no lo factura/)).toBeInTheDocument();
+  });
+
+  it("dice qué parte de hoy no es de nadie, y qué no para el tope", async () => {
+    montar({ trabajos_automaticos_hoy_usd: 0.7 });
+
+    const linea = await screen.findByText(/^Trabajos automáticos/);
+    expect(linea).toHaveTextContent("0,70 US$");
+    expect(linea).toHaveTextContent("no es de ninguna organización ni persona");
+    expect(screen.getByText(/etiquetado y el consenso que corren con cada carga de datos/)).toHaveTextContent(
+      "ni suman aquí ni se cortan con el tope: solo se paran apagando la IA",
+    );
+  });
+
+  it("si solo gasta gente en su organización personal, no dice que no haya gastado nadie", async () => {
+    montar({ organizaciones: [], usuarios: [{ id: 7, nombre: "carla@example.test", gastado_usd: 1 }] });
+
+    expect(await screen.findByText(/^Ninguna organización ha gastado hoy/)).toHaveTextContent(
+      "Lo de las organizaciones personales sale en personas.",
+    );
+    expect(screen.getByText("carla@example.test")).toBeInTheDocument();
+    expect(screen.queryByText(/Ninguna persona/)).not.toBeInTheDocument();
   });
 
   it.each([
@@ -76,7 +97,7 @@ describe("IaCard", () => {
     expect(await screen.findAllByText("Sin dato")).toHaveLength(2);
     expect(screen.getAllByText("Sin dato.")).toHaveLength(2);
     expect(screen.getByText("No se pudo leer el contador de gasto. Tope de 5,00 US$.")).toBeInTheDocument();
-    expect(screen.queryByText("Nadie ha gastado hoy.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/ha gastado hoy|^Trabajos automáticos/)).not.toBeInTheDocument();
   });
 
   it("dice qué sacó cada modelo, y si el examen aún no ha corrido cuál se usa", async () => {

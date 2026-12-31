@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -14,6 +15,7 @@ from config import settings
 from db.feature_flags import FLAG_IA_APAGADA, set_flag
 from db.repositories import modelos_llm
 from db.repositories.modelos_llm import Evaluacion
+from db.users import anonymize_user
 from llm.budget import BudgetGuard, IAApagada
 from tests.escenarios import sembrar_licitacion
 from tests.test_llm_budget import FakeRedis
@@ -70,6 +72,34 @@ def test_dice_lo_gastado_y_quien_mas_gasta_hoy(admin: Any, guard: BudgetGuard) -
     ]
 
 
+def test_lo_de_los_trabajos_automaticos_es_lo_que_no_gasto_ninguna_persona(
+    admin: Any, guard: BudgetGuard
+) -> None:
+    """Sin restar dos veces a una persona y su equipo, ni sumar lo de quien borró su cuenta hoy."""
+    ana = crear_usuario("ana@example.test")
+    borrada = crear_usuario("borrada@example.test")
+    guard.record(1.0, str(ana), str(crear_organizacion("Equipo")))
+    guard.record(0.5, str(borrada))
+    guard.record(3.2)
+    anonymize_user(borrada)
+
+    estado = admin.get(RUTA).json()
+
+    assert estado["trabajos_automaticos_hoy_usd"] == pytest.approx(3.2)
+    assert [u["nombre"] for u in estado["usuarios"]] == ["ana@example.test", "Cuenta eliminada"]
+
+
+def test_sin_trabajos_automaticos_el_redondeo_no_da_un_gasto_negativo(
+    admin: Any, guard: BudgetGuard
+) -> None:
+    personas = [crear_usuario(f"p{i}@example.test") for i in range(3)]
+    # Sumadas de una en una, como en Redis, dan un pelo menos que con ``sum``.
+    for usd, persona in zip((0.1, 0.4, 0.1), personas, strict=True):
+        guard.record(usd, str(persona))
+
+    assert admin.get(RUTA).json()["trabajos_automaticos_hoy_usd"] == 0
+
+
 def test_sin_redis_no_hay_dato_en_vez_de_un_cero(
     admin: Any, guard: BudgetGuard, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -82,6 +112,7 @@ def test_sin_redis_no_hay_dato_en_vez_de_un_cero(
     assert estado["hoy"] == {"gastado_usd": None, "tope_usd": 5.0, "pct": None}
     assert estado["mes"] == {"gastado_usd": None, "tope_usd": None, "pct": None}
     assert (estado["organizaciones"], estado["usuarios"]) == (None, None)
+    assert estado["trabajos_automaticos_hoy_usd"] is None
 
 
 def test_dice_que_modelo_hace_cada_tarea_y_que_saco(admin: Any, guard: BudgetGuard) -> None:
@@ -142,11 +173,27 @@ def test_un_porcentaje_a_medias_no_la_apaga(admin: Any, guard: BudgetGuard) -> N
     ],
     ids=["asistente", "resumen", "guion", "ficha"],
 )
-def test_apagada_quien_la_pide_lee_que_la_apago_el_administrador(
+@pytest.mark.parametrize(
+    ("apagada", "tipo", "detalle"),
+    [
+        (True, TIPO_IA_APAGADA, "La IA está apagada por el administrador de la plataforma."),
+        (
+            False,
+            "https://licitaciones-sap/errors/too-many-requests",
+            "La plataforma ha llegado a su límite de uso de la IA por hoy. "
+            "Vuelve a intentarlo mañana.",
+        ),
+    ],
+    ids=["apagada", "tope-agotado"],
+)
+def test_sin_ia_quien_la_pide_lee_por_que_sin_importes(
     client: Any,
     auth: dict[str, str],
     guard: BudgetGuard,
     monkeypatch: pytest.MonkeyPatch,
+    apagada: bool,
+    tipo: str,
+    detalle: str,
     ruta: str,
     cuerpo: dict[str, Any] | None,
 ) -> None:
@@ -156,14 +203,17 @@ def test_apagada_quien_la_pide_lee_que_la_apago_el_administrador(
     sembrar_licitacion("EXP-IA", "Mantenimiento SAP")
     # El guion mira la IA solo si hay pliego que leer; aquí basta con que llegue a mirarla.
     monkeypatch.setattr("api.routes.licitaciones.pliegos.generar_guion", lambda _id: guard.check())
-    set_flag(FLAG_IA_APAGADA)
+    if apagada:
+        set_flag(FLAG_IA_APAGADA)
+    else:
+        monkeypatch.setattr("observability.alerts.notify", MagicMock(return_value="enviada"))
+        guard.record(5.0032)
 
     respuesta = client.post(f"/api/v1/{ruta}", json=cuerpo, headers=auth)
 
     assert respuesta.status_code == 429, respuesta.text
     problema = respuesta.json()
-    assert problema["type"] == TIPO_IA_APAGADA
-    assert problema["detail"] == "La IA está apagada por el administrador de la plataforma."
+    assert (problema["type"], problema["detail"]) == (tipo, detalle)
     assert not JobsRepository().buscar_activo(
         tipo=TIPO_FICHA_PLIEGO, campo="licitacion_id", valor="EXP-IA"
     )

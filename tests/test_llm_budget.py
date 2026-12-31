@@ -143,6 +143,45 @@ def test_enforce_lanza_con_presupuesto_agotado(limites, gasto, dias, ventana):
 
 
 @pytest.mark.parametrize(
+    ("limites", "frase"),
+    [
+        (
+            {"daily": 1.0},
+            "La plataforma ha llegado a su límite de uso de la IA por hoy. "
+            "Vuelve a intentarlo mañana.",
+        ),
+        (
+            {"monthly": 1.0},
+            "La plataforma ha llegado a su límite de uso de la IA por este mes. "
+            "Vuelve a intentarlo el mes que viene.",
+        ),
+        (
+            {"daily_limit_usd_per_org": 1.0},
+            "Tu organización ha llegado a su límite de uso de la IA por hoy. "
+            "Vuelve a intentarlo mañana.",
+        ),
+        (
+            {"daily_limit_usd_per_user": 1.0},
+            "Has llegado a tu límite de uso de la IA por hoy. Vuelve a intentarlo mañana.",
+        ),
+    ],
+    ids=["dia", "mes", "organizacion", "persona"],
+)
+def test_quien_topa_lee_a_quien_corta_y_el_importe_queda_en_el_log(monkeypatch, limites, frase):
+    avisado = MagicMock()
+    monkeypatch.setattr(budget_mod.log, "warning", avisado)
+    g = _guard(**{"daily": 100.0, "monthly": 100.0, **limites})
+    g.record(1.5, "7", "3")
+    with pytest.raises(LLMBudgetExceeded) as exc_info:
+        g.check("7", "3")
+    assert exc_info.value.para_personas == frase
+    assert (avisado.call_args.kwargs["spent_usd"], avisado.call_args.kwargs["limit_usd"]) == (
+        1.5,
+        1,
+    )
+
+
+@pytest.mark.parametrize(
     ("limites", "gasto"),
     [({"daily": 1.0}, 0.99), ({"daily": 0.0, "monthly": 0.0}, 9999.0)],
     ids=["por debajo", "limite cero desactiva la ventana"],
@@ -220,6 +259,12 @@ def test_avisa_una_vez_al_80_y_otra_al_agotarse(notify):
     assert "80 % del tope del día" in cerca.args[1]
     assert "agotado el tope del día" in agotado.args[1]
     assert "0,80 USD de 1,00" in cerca.args[2]
+    # El cierre de cada carga corre sin Redis: el tope no lo para, y apagar la IA sí.
+    for correo in (cerca, agotado):
+        se_para, sigue = correo.args[2].split("se paran hasta mañana")
+        assert "etiquetado" not in se_para and "consenso" not in se_para
+        assert "El etiquetado y el consenso que corren con cada carga de datos siguen" in sigue
+        assert "solo se paran apagando la IA" in sigue
     dia = datetime.fromtimestamp(FrozenClock.t, tz=UTC).date().isoformat()
     assert cerca.kwargs["dedup_key"] == f"llm:budget:daily:{dia}:cerca"
     # La ventana del aviso no puede acabar antes que la del tope: se repetiría.
@@ -460,7 +505,7 @@ def test_ask_devuelve_429_con_presupuesto_agotado(client, auth, monkeypatch):
     _agotado(monkeypatch, "enforce")
     resp = _preguntar(client, auth)
     assert resp.status_code == 429
-    assert "Presupuesto LLM" in resp.json()["detail"]
+    assert resp.json()["detail"].startswith("La plataforma ha llegado a su límite de uso de la IA")
 
 
 def test_ask_en_monitor_no_corta(client, auth, monkeypatch):

@@ -240,6 +240,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/ia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gasto de la IA, topes, quién la usa hoy y modelo de cada tarea */
+        get: operations["estado_ia_api_v1_admin_ia_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/pliegos": {
         parameters: {
             query?: never;
@@ -4144,11 +4161,9 @@ export interface paths {
          * Activar una versión concreta (rollback o promote)
          * @description Activa la ``version`` indicada. Requiere ser administrador.
          *
-         *     Antes exigía ``require_scope("admin")``, que solo entiende de API keys: un
-         *     administrador con sesión de navegador no podía activar ni revertir un
-         *     modelo desde ``/ops``, que es donde el producto pone ese botón. Para una
-         *     API key no cambia nada — ``require_any_auth`` solo la marca ``is_admin``
-         *     si su dueño lo es *y* la key lleva scope ``admin`` o ``*``.
+         *     La consola no tiene botón para esto: se llama a mano, con la sesión de un
+         *     administrador o con una API key. ``require_any_auth`` solo marca la key
+         *     ``is_admin`` si su dueño lo es *y* lleva scope ``admin`` o ``*``.
          *
          *     En el registro queda ``manual``; quién fue, en ``audit_log``: las métricas de
          *     una versión las lee cualquier usuario por los dos GET de arriba.
@@ -11610,6 +11625,26 @@ export interface components {
              */
             sin_importe: number;
         };
+        /** EstadoIA */
+        EstadoIA: {
+            /** Apagada */
+            apagada: boolean;
+            hoy: components["schemas"]["GastoDeVentana"];
+            mes: components["schemas"]["GastoDeVentana"];
+            /** Modelos */
+            modelos: components["schemas"]["ModeloDeTarea"][];
+            /**
+             * Modo
+             * @enum {string}
+             */
+            modo: "corta" | "avisa";
+            /** Organizaciones */
+            organizaciones?: components["schemas"]["GastoDeCuenta"][] | null;
+            /** Trabajos Automaticos Hoy Usd */
+            trabajos_automaticos_hoy_usd?: number | null;
+            /** Usuarios */
+            usuarios?: components["schemas"]["GastoDeCuenta"][] | null;
+        };
         /** EstadoPreguntas */
         EstadoPreguntas: {
             /** Activo */
@@ -12529,6 +12564,27 @@ export interface components {
             porcentaje?: number | null;
             /** Tipo Codigo */
             tipo_codigo?: string | null;
+        };
+        /** GastoDeCuenta */
+        GastoDeCuenta: {
+            /** Gastado Usd */
+            gastado_usd: number;
+            /** Id */
+            id: number;
+            /** Nombre */
+            nombre: string;
+        };
+        /**
+         * GastoDeVentana
+         * @description Lo gastado en un día o un mes (UTC), en USD.
+         */
+        GastoDeVentana: {
+            /** Gastado Usd */
+            gastado_usd?: number | null;
+            /** Pct */
+            pct?: number | null;
+            /** Tope Usd */
+            tope_usd?: number | null;
         };
         /**
          * GastoPreventa
@@ -14108,6 +14164,34 @@ export interface components {
             trained_on_n_samples: number | null;
             /** Version */
             version: number;
+        };
+        /**
+         * ModeloDeTarea
+         * @description El modelo que hace una tarea por lotes y lo que sacó en su examen.
+         */
+        ModeloDeTarea: {
+            /** Aprobado */
+            aprobado: boolean;
+            /**
+             * Degradado
+             * @default false
+             */
+            degradado: boolean;
+            /** Evaluado At */
+            evaluado_at?: string | null;
+            /** Examinados */
+            examinados: number;
+            /** Medida */
+            medida?: number | null;
+            /** Modelo */
+            modelo: string;
+            /**
+             * Tarea
+             * @enum {string}
+             */
+            tarea: "etiquetado" | "fichas";
+            /** Titular Desde */
+            titular_desde?: string | null;
         };
         /**
          * ModeloPliego
@@ -22484,6 +22568,48 @@ export interface operations {
             };
         };
     };
+    estado_ia_api_v1_admin_ia_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoIA"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     resumen_pliegos_api_v1_admin_pliegos_get: {
         parameters: {
             query?: never;
@@ -30157,6 +30283,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description Presupuesto LLM agotado o IA apagada */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description Error: cualquier código no listado (RFC 9457). */
             default: {
                 headers: {
@@ -30213,7 +30348,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Presupuesto LLM agotado */
+            /** @description Presupuesto LLM agotado o IA apagada */
             429: {
                 headers: {
                     [name: string]: unknown;

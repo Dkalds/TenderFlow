@@ -133,8 +133,6 @@ class LLMBudgetExceeded(RuntimeError):
         self.spent = spent
         self.limit = limit
         self.scope = scope
-        # El mensaje llega al usuario en el 429: sin distinguir el ámbito, quien
-        # agota su propia cuota cree que el servicio entero está caído.
         ambito = {
             "user": "de tu cuenta",
             "org": "de tu organización",
@@ -150,6 +148,21 @@ class LLMBudgetExceeded(RuntimeError):
         """En corto, para el resumen de un trabajo por lotes."""
         return f"presupuesto {self.window} agotado"
 
+    @property
+    def para_personas(self) -> str:
+        """Lo que lee quien pidió la IA, sin importes: el global es de toda la plataforma.
+
+        Dice a quién corta: sin eso, quien agota su cuota cree que está todo caído.
+        """
+        quien = {
+            "user": "Has llegado a tu límite",
+            "org": "Tu organización ha llegado a su límite",
+        }.get(self.scope, "La plataforma ha llegado a su límite")
+        plazo, vuelve = (
+            ("este mes", "el mes que viene") if self.window == "monthly" else ("hoy", "mañana")
+        )
+        return f"{quien} de uso de la IA por {plazo}. Vuelve a intentarlo {vuelve}."
+
 
 class IAApagada(LLMBudgetExceeded):
     """El administrador apagó la IA: para quien llama, lo mismo que un tope agotado."""
@@ -163,6 +176,10 @@ class IAApagada(LLMBudgetExceeded):
     @property
     def motivo(self) -> str:
         return "la IA está apagada"
+
+    @property
+    def para_personas(self) -> str:
+        return str(self)
 
 
 @dataclass(frozen=True)
@@ -488,8 +505,11 @@ class BudgetGuard:
             efecto = "El tope solo avisa (LLM_BUDGET_MODE=monitor): la IA sigue contestando."
         else:
             efecto = (
-                f"{'El' if agotado else 'Al llegar al tope, el'} asistente, las fichas y el "
-                f"etiquetado se paran hasta {vuelve} (00:00 UTC)."
+                f"{'El' if agotado else 'Al llegar al tope, el'} asistente, los resúmenes, los "
+                f"guiones y la lectura de pliegos y actas se paran hasta {vuelve} (00:00 UTC). "
+                # El cierre de una carga corre sin Redis: no ve lo que han gastado los demás.
+                "El etiquetado y el consenso que corren con cada carga de datos siguen: solo se "
+                "paran apagando la IA."
             )
         titulo = "agotado el tope" if agotado else "gastado más del 80 % del tope"
         resultado = notify(
@@ -518,15 +538,16 @@ class BudgetGuard:
         # el sufijo en `window` distingue las series sin tocar el contrato.
         label = window if scope == "global" else f"{window}_{scope}"
         llm_budget_exceeded_total.labels(window=label, mode=self.mode).inc()
-        if self.mode == "enforce":
-            raise LLMBudgetExceeded(window, spent, limit, scope=scope)
         log.warning(
-            "llm_budget_exceeded_monitor",
+            "llm_budget_exceeded",
+            mode=self.mode,
             window=window,
             scope=scope,
             spent_usd=round(spent, 4),
             limit_usd=limit,
         )
+        if self.mode == "enforce":
+            raise LLMBudgetExceeded(window, spent, limit, scope=scope)
 
     def check(self, scope_key: str | None = None, org_key: str | None = None) -> None:
         """Verifica los presupuestos; lanza :class:`LLMBudgetExceeded` en enforce.

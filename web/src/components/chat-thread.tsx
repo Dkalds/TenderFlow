@@ -27,10 +27,10 @@ import type {
  * Mensaje humano para el fallo de una llamada del asistente. `ask-stream` lanza
  * un `ApiError` con el estado HTTP y el `detail` de la API, o el error de red
  * del navegador: ni uno ni otro se enseñan tal cual (D6). Del `ApiError` solo
- * cuenta el estado: su `detail` («CSRF token mismatch», el presupuesto agotado
- * con sus importes) es para soporte y va al «Detalle técnico» plegado de
- * `PanelError`, con `detalleDeFalloIA`. Salvo con la IA apagada: ahí el estado
- * diría «demasiadas peticiones», y el `detail` es lo que pasa.
+ * cuenta el estado: su `detail` («CSRF token mismatch», qué límite de uso se
+ * agotó) es para soporte y va al «Detalle técnico» plegado de `PanelError`, con
+ * `detalleDeFalloIA`. Salvo con la IA apagada: ahí el estado diría «demasiadas
+ * peticiones», y el `detail` es lo que pasa.
  */
 export function mensajeDeFalloIA(error: unknown): string {
   if (error instanceof ApiError) {
