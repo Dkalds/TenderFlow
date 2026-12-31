@@ -256,7 +256,7 @@ graph LR
     API --> Verif["healthcheck · alineación<br/>de schema · smoke"]
     Verif -->|"si pasa"| MCP["Render<br/>tenderflow-mcp"]
     Verif -->|"si falla"| Volver["vuelve al commit<br/>anterior y avisa"]
-    Master -->|"integración Git de Vercel: construye"| Web["Vercel<br/>web"]
+    Entrega -->|"si web/ cambió, pide construirla"| Web["Vercel<br/>web"]
     Verif -->|"si pasa, publica"| Web
     Push -.->|"solo ramas preview/…"| Web
 ```

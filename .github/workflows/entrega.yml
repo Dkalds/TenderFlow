@@ -257,11 +257,12 @@ jobs:
             echo "Vercel construye la web: ${ahora#* }"
             exit 0
           done
-          if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)" != "$COMMIT_SHA" ]; then
+          punta=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
+          if [ "$punta" != "$COMMIT_SHA" ]; then
             echo "::notice title=Web de otro commit::master avanzó y Vercel construye la punta: la web de este sale con la próxima entrega."
             exit 0
           fi
-          echo "::error title=Web sin construir::Vercel aceptó la petición, pero en un minuto no empezó ningún despliegue."
+          echo "::error title=Web sin construir::Vercel aceptó la petición, pero en un minuto no empezó ningún despliegue. Su último estado en este commit: ${antes#* }"
           exit 1
 
   # Nada que desplegar en la API: la web de este commit ya puede publicarse.

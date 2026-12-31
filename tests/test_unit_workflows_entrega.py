@@ -213,8 +213,10 @@ _SIN_CUPO = "2 failure Deployment rate limited"
         (_HOOK, "201", "null null null", _SIN_CUPO, "ESTE", 1, 1),
         # Al relanzar el job, el rechazo de antes no es la respuesta de ahora.
         (_HOOK, "201", _SIN_CUPO, "3 pending Building", "ESTE", 0, 1),
-        # Un 201 al que no sigue nada: el hook dejó de construir.
+        # Un 201 al que no sigue nada: Vercel no repite un rechazo igual, o el hook no construye.
         (_HOOK, "201", _SIN_CUPO, _SIN_CUPO, "ESTE", 1, 1),
+        # GitHub no contesta: no saberlo no es un verde.
+        (_HOOK, "201", "null null null", "null null null", "", 1, 1),
         # Entró otro commit y se construye ese: su entrega pide lo que falte.
         (_HOOK, "201", "null null null", "null null null", "OTRO", 0, 1),
         ("", "", "null null null", "null null null", "ESTE", 1, 0),
@@ -234,7 +236,7 @@ def test_pedir_la_web(
     llamado = tmp_path / "llamado"
     dobles = {
         "curl": f'echo "$*" >> {llamado}\nprintf {http or 0}',
-        "gh": f'case "$*" in *commits/master*) echo {punta};; *ESTE/statuses*) '
+        "gh": f'case "$*" in *commits/master*) echo {punta}; [ -n "{punta}" ];; *ESTE/statuses*) '
         f'if [ -e {llamado} ]; then echo "{despues}"; else echo "{antes}"; fi;; '
         "*) exit 1;; esac",
         "sleep": "",
@@ -258,6 +260,8 @@ def test_pedir_la_web(
         },
     )
     assert r.returncode == codigo
+    if despues == _SIN_CUPO:  # el motivo decide si se espera o se revierte
+        assert "rate limited" in r.stdout
     lineas = llamado.read_text(encoding="utf-8").splitlines() if llamado.exists() else []
     assert len(lineas) == llamadas
     assert all(linea.endswith(hook) for linea in lineas)

@@ -73,10 +73,14 @@ tags: [adr]
   cupo con el que había que probarlo. La primera petición recibió un 201 y un segundo
   después el rechazo, así que el job espera a que el commit tenga un estado `Vercel` nuevo
   y falla si es un rechazo o si no llega. La prueba es la entrega de este cambio, que toca
-  `web/`: si Vercel no construye, llega el correo y se revierte el commit. Cambia el punto
-  de Consecuencias sobre `web/`: con la CI en rojo, o la entrega parada o apagada, la web no
-  está ni construida, y *Force Promote* no tiene qué publicar. La pide `deploy.yml` lanzado a
-  mano sobre la punta de `master`; con la API caída, un `POST` al hook y *Force Promote*.
+  `web/`: si Vercel no construye, llega el correo. Con «rate limited» se espera, porque la
+  entrega siguiente la vuelve a pedir; por cualquier otro motivo se revierte el commit.
+  Cambia el punto de Consecuencias sobre `web/`: en los casos en que la web espera (CI en
+  rojo, entrega parada, apagada o sin configurar, `skip_smoke`, tras una vuelta atrás)
+  puede no estar ni construida, y *Force Promote* no tiene qué publicar. La pide `deploy.yml`
+  lanzado a mano sobre la punta de `master`, si la API pasa el smoke. Tras una vuelta atrás o
+  con la API caída, un `POST` al hook y *Force Promote*: `deploy.yml` volvería a desplegar
+  la API que se quitó.
 
 ---
 
