@@ -29,6 +29,7 @@ from db.repositories.diagnostico_expediente import (
 )
 from db.repositories.tender_fact_sheets import EstadoFicha, TenderFactSheetsRepository
 from services.aviso_no_recibido import id_vigente_de
+from services.dedupe import expediente_del_pliego
 from services.motivos_ficha import motivo_de_ficha
 from shared.identity import Principal
 
@@ -207,6 +208,8 @@ async def diagnostico_expediente(
         repo = DiagnosticoExpedienteRepository()
         with lecturas_agrupadas():
             marcas = repo.duplicados(vigente)
+            # Una copia confirmada no tiene pliegos propios: la app enseña los de la original.
+            pliego = expediente_del_pliego(vigente)
             return DiagnosticoExpediente(
                 id_externo=vigente,
                 titulo=cabecera["titulo"],
@@ -218,8 +221,8 @@ async def diagnostico_expediente(
                 en_plazo=cabecera["en_plazo"],
                 copia_de=_pares(marcas, es_la_copia=True),
                 copias=_pares(marcas, es_la_copia=False),
-                documentos=_documentos(repo.documentos(vigente)),
-                ficha=_ficha(TenderFactSheetsRepository().estado(vigente)),
+                documentos=_documentos(repo.documentos(pliego)),
+                ficha=_ficha(TenderFactSheetsRepository().estado(pliego)),
                 tecnologias=[_tecnologia(t) for t in tecnologias.items],
                 organo=OrganoDiagnostico(
                     nombre=cabecera["organo_contratacion"],

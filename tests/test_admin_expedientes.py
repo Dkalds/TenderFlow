@@ -96,6 +96,33 @@ def test_dice_de_quien_es_copia_y_que_copias_tiene(client, admin) -> None:
     ]
 
 
+def test_una_copia_confirmada_ensena_el_pliego_y_la_ficha_de_la_original(client, admin) -> None:
+    for id_externo in ("ted:1-2026", "ted:2-2026", _ID):
+        sembrar_licitacion(id_externo, "Soporte SAP")
+    marcar("ted:1-2026", _ID)
+    # Sin confirmar puede ser otro contrato, y su pliego no es suyo.
+    marcar("ted:2-2026", _ID, "pending")
+    DocumentosRepository().upsert_meta(
+        _ID, [DocumentoReferencia(tipo="legal", uri="https://example.test/pcap.pdf")]
+    )
+    TenderFactSheetsRepository().upsert(
+        licitacion_id=_ID,
+        status="extracted",
+        extraction_version="v1",
+        model="modelo-a",
+        facts={"lots": []},
+        field_count=0,
+        evidence_count=0,
+    )
+
+    copia = client.get(f"{RUTA}/ted:1-2026", headers=admin).json()
+    dudosa = client.get(f"{RUTA}/ted:2-2026", headers=admin).json()
+
+    assert copia["documentos"] == [{"estado": "pending", "motivo": None, "n": 1}]
+    assert copia["ficha"]["estado"] == "extracted"
+    assert (dudosa["documentos"], dudosa["ficha"]) == ([], None)
+
+
 def test_los_documentos_se_agrupan_por_motivo_y_sin_el_token_del_enlace(client, admin) -> None:
     sembrar_licitacion(_ID, "Soporte SAP")
     repo = DocumentosRepository()

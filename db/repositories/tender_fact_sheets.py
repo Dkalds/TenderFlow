@@ -9,7 +9,7 @@ from typing import Any, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
-from db.repositories.documentos import registrar_demanda
+from db.repositories.documentos import _sin_publicar_sql, registrar_demanda
 from db.repositories.publico import _EN_PLAZO_SQL
 from db.sql_fragments import (
     exclude_duplicados_presentacion_sql,
@@ -71,6 +71,8 @@ class PliegoEnPlazo(TypedDict):
     fecha_limite: str | None
     con_documentos: bool
     con_texto: bool
+    #: Los ``documentos.status`` que hay, con ``sin_publicar`` para lo que PLACSP aún no sirve.
+    estados_documentos: list[str]
     ficha_visible: bool
     ficha_fallida: bool
     error_detail: str | None
@@ -111,7 +113,7 @@ class TenderFactSheetsRepository:
                 rows_to_dicts(
                     c.execute(
                         "SELECT l.id_externo, l.titulo, l.fecha_limite, "
-                        "  doc.con_documentos, doc.con_texto, "
+                        "  doc.con_documentos, doc.con_texto, doc.estados_documentos, "
                         f"  COALESCE(tf.status {FICHA_VISIBLE_SQL}, false) AS ficha_visible, "
                         "  COALESCE(tf.status = 'failed', false) AS ficha_fallida, "
                         "  tf.error_detail, COALESCE(tf.attempts, 0) AS intentos "
@@ -119,7 +121,10 @@ class TenderFactSheetsRepository:
                         "LEFT JOIN tender_fact_sheets tf ON tf.licitacion_id = l.id_externo "
                         "CROSS JOIN LATERAL ("
                         "  SELECT COUNT(*) > 0 AS con_documentos, "
-                        "         COALESCE(bool_or(d.status = 'extracted'), false) AS con_texto "
+                        "         COALESCE(bool_or(d.status = 'extracted'), false) AS con_texto, "
+                        f"         COALESCE(array_agg(DISTINCT CASE WHEN {_sin_publicar_sql()} "
+                        "           THEN 'sin_publicar' ELSE d.status END), '{}') "
+                        "           AS estados_documentos "
                         "  FROM documentos d WHERE d.licitacion_id = l.id_externo "
                         "  AND d.tipo <> 'acta' AND d.retirado_at IS NULL) doc "
                         f"WHERE {_EN_PLAZO_SQL} AND {exclude_duplicados_presentacion_sql()} "

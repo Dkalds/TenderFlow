@@ -212,13 +212,19 @@ export function ResultadoDiagnostico({ d }: { d: Diagnostico }) {
           {d.errores_ingesta.map((e) => (
             <div key={e.id}>
               <p>
-                Entrada {e.id} · {e.agotado ? "ya no se reintenta sola" : "se reintentará"} · último intento el{" "}
+                Entrada {e.id} · {e.agotado ? "agotada" : "abierta"} · último intento el{" "}
                 {formatDateTime(e.ultimo_intento_at)}
               </p>
               <Literal>{e.error}</Literal>
             </div>
           ))}
-          {d.errores_ingesta.length === 0 && <Nada>Ninguno sin resolver</Nada>}
+          {d.errores_ingesta.length === 0 ? (
+            <Nada>Ninguno sin resolver</Nada>
+          ) : (
+            <p className="text-tf-meta text-muted-foreground">
+              Una entrada, abierta o agotada, se cierra sola si el expediente vuelve a llegar de la fuente y entra bien.
+            </p>
+          )}
         </Bloque>
       </dl>
     </div>

@@ -79,6 +79,14 @@ describe("Diagnóstico de un expediente", () => {
           ultimo_intento_at: "2026-12-30T08:00:00+00:00",
           agotado: true,
         },
+        {
+          id: 8,
+          fuente: "placsp",
+          error: "ValueError: fecha ilegible",
+          intentos: 0,
+          ultimo_intento_at: "2026-12-30T08:00:00+00:00",
+          agotado: false,
+        },
       ],
     } satisfies Schemas["DiagnosticoExpediente"]);
 
@@ -94,7 +102,9 @@ describe("Diagnóstico de un expediente", () => {
       ["Órgano", /espera decisión/, "#organos"],
       ["Empresas", /Consultora Dudosa SL/, "/competencia?vista=revision"],
       ["Datos reportados", /Importe erróneo/, "#reportes"],
-      ["Errores de la ingesta", /ya no se reintenta sola/, "/ops?vista=ejecuciones"],
+      ["Errores de la ingesta", /Entrada 7 · agotada/, "/ops?vista=ejecuciones"],
+      ["Errores de la ingesta", /Entrada 8 · abierta/, "/ops?vista=ejecuciones"],
+      ["Errores de la ingesta", /se cierra sola si el expediente vuelve a llegar/, "/ops?vista=ejecuciones"],
     ];
     for (const [rotulo, texto, destino] of espera) {
       expect(bloque(rotulo).getByText(texto)).toBeInTheDocument();
@@ -105,6 +115,8 @@ describe("Diagnóstico de un expediente", () => {
       ).toContain(destino);
     }
     expect(bloque("Estado y plazo").getByText(/Ya no admite ofertas/)).toBeInTheDocument();
+    // El reintento automático no vuelve a leer un aviso suelto: no se promete.
+    expect(screen.queryByText(/reintent/)).not.toBeInTheDocument();
   });
 
   it("uno que no existe se dice claro, sin tratarlo como un fallo", async () => {

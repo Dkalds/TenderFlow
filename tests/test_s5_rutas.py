@@ -110,6 +110,33 @@ def test_extract_async_devuelve_202_con_job_id_sin_llamar_al_llm(client, cabecer
     assert _extraer(client, cabeceras, "EXP-1").json()["job_id"] == cuerpo["job_id"]
 
 
+def test_extract_async_no_encola_lo_que_ya_lee_otro(client, cabeceras, otra_organizacion):
+    """La ficha es de todos: leerla a la vez para dos la pagaría dos veces."""
+    from db.database import connect_read
+
+    sembrar_licitacion("EXP-1", "Mantenimiento SAP")
+    sembrar_licitacion("EXP-2", "Mantenimiento SAP")
+    enqueue(
+        TIPO_FICHA_PLIEGO,
+        {"licitacion_id": "EXP-1", "model": "m"},
+        organization_id=otra_organizacion,
+    )
+    # La anticipada que espera turno no cuenta: quien la pide la adelanta.
+    enqueue(TIPO_FICHA_PLIEGO, {"licitacion_id": "EXP-2", "model": "m", "anticipada": True})
+
+    ajena = _extraer(client, cabeceras, "EXP-1")
+    adelantada = _extraer(client, cabeceras, "EXP-2")
+
+    # Está en marcha, pero el trabajo no es suyo y su id no se publica.
+    assert (ajena.status_code, ajena.json()["running"], ajena.json()["job_id"]) == (202, True, None)
+    assert isinstance(adelantada.json()["job_id"], int)
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT payload_json::jsonb ->> 'licitacion_id', COUNT(*) FROM jobs GROUP BY 1"
+        ).fetchall()
+    assert {str(lic): n for lic, n in filas} == {"EXP-1": 1, "EXP-2": 2}
+
+
 def test_extract_async_404_antes_de_encolar(client, cabeceras):
     """Un id inexistente no deja un job girando contra una FK que lo rechaza."""
     from db.database import connect_read

@@ -5,8 +5,8 @@
  * fallan las fichas y qué se hizo cada día.
  *
  * Solo cuenta lo que hoy admite ofertas: sobre todo el archivo, un día en el que no
- * sale ninguna ficha no se nota. Los que tienen el texto leído y no la ficha se
- * listan por fecha de cierre y se pueden adelantar a la tanda diaria.
+ * sale ninguna ficha no se nota. Los que tienen documentos y no la ficha se listan
+ * por fecha de cierre, con el motivo, y se pide su lectura si puede servir.
  */
 
 import { useState } from "react";
@@ -96,24 +96,24 @@ function Motivos({ motivos }: { motivos: PliegosResumen["motivos"] }) {
 function SinFicha({ resumen }: { resumen: PliegosResumen }) {
   // Una sola confirmación armada en toda la lista.
   const [armada, setArmada] = useState<string | null>(null);
-  const [pedidos, setPedidos] = useState<readonly string[]>([]);
   const leer = useLeerPliego();
   const filas = resumen.sin_ficha;
 
   return (
     <section>
-      <SectionTitle as="h3">Con texto y todavía sin ficha</SectionTitle>
+      <SectionTitle as="h3">Con documentos y todavía sin ficha</SectionTitle>
       {filas.length === 0 ? (
-        <PanelEmpty size="linea" title="Todo lo que tiene texto leído tiene ya su ficha" />
+        <PanelEmpty size="linea" title="Todo lo que tiene documentos tiene ya su ficha" />
       ) : (
         <>
           <p className="text-tf-meta text-muted-foreground mb-3 max-w-prose">
-            Los que antes cierran, primero. Se leen solos, por tandas diarias, salvo los que fallaron tres veces o por
-            sus documentos: esos esperan a que cambie algún documento o a que los pidas tú. Cada lectura tarda unos
-            minutos y gasta unos 0,03 $ de tu cupo diario de IA.
+            Los que antes cierran, primero. Los que ya tienen texto se leen solos, por tandas diarias, salvo los que
+            fallaron por sus documentos o tres veces por algo que no es del proveedor de IA: esos esperan a que cambie
+            algún documento o a que los pidas tú. Los que van sin botón no se pueden leer ahora, aunque los pidas. Cada
+            lectura tarda unos minutos y gasta unos 0,03 $ de tu cupo diario de IA.
           </p>
           <ul
-            aria-label="Expedientes en plazo con texto y sin ficha"
+            aria-label="Expedientes en plazo con documentos y sin ficha"
             className="divide-divider border-divider divide-y rounded-md border"
           >
             {filas.map((fila) => (
@@ -131,11 +131,11 @@ function SinFicha({ resumen }: { resumen: PliegosResumen }) {
                       ` · ${formatNumber(fila.intentos)} ${fila.intentos === 1 ? "intento" : "intentos"}`}
                   </p>
                 </div>
-                {pedidos.includes(fila.id_externo) ? (
+                {resumen.en_cola?.includes(fila.id_externo) ? (
                   <p role="status" className="text-tf-meta text-muted-foreground">
                     En cola
                   </p>
-                ) : (
+                ) : fila.se_puede_pedir ? (
                   <BotonesDecision
                     opciones={[
                       {
@@ -148,21 +148,16 @@ function SinFicha({ resumen }: { resumen: PliegosResumen }) {
                     armada={armada === fila.id_externo ? true : null}
                     ocupado={leer.isPending}
                     onArmar={(aceptar) => setArmada(aceptar === null ? null : fila.id_externo)}
-                    onConfirmar={() =>
-                      leer.mutate(fila.id_externo, {
-                        onSuccess: () => setPedidos((antes) => [...antes, fila.id_externo]),
-                        onSettled: () => setArmada(null),
-                      })
-                    }
+                    onConfirmar={() => leer.mutate(fila.id_externo, { onSettled: () => setArmada(null) })}
                   />
-                )}
+                ) : null}
               </li>
             ))}
           </ul>
           <AvisoRecorte
             mostrados={filas.length}
             total={resumen.sin_ficha_total}
-            nota="Al salir la ficha de estos, entran los siguientes."
+            nota="Al salir la ficha de estos o acabar su plazo, entran los siguientes."
           />
         </>
       )}

@@ -1,4 +1,5 @@
 /** Ops › Ejecuciones: en qué paso se queda cada pliego en plazo y pedir que se lea uno. */
+import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import type { Schemas } from "@/lib/api-types";
@@ -23,9 +24,17 @@ const RESUMEN: Schemas["PliegosResumen"] = {
       titulo: "Soporte SAP",
       fecha_limite: "2027-01-02T12:00:00+00:00",
       motivo: "El proveedor de IA contestó en blanco",
+      se_puede_pedir: true,
       intentos: 2,
     },
-    { id_externo: "ted:2", titulo: "Licencias", fecha_limite: "2027-01-03", motivo: null, intentos: 0 },
+    {
+      id_externo: "ted:2",
+      titulo: "Licencias",
+      fecha_limite: "2027-01-03",
+      motivo: null,
+      se_puede_pedir: true,
+      intentos: 0,
+    },
   ],
   generado_at: "2026-12-31T08:00:00+00:00",
 };
@@ -71,6 +80,56 @@ describe("Pliegos de lo que está en plazo", () => {
     ]);
     // El que nunca se intentó no se «vuelve» a leer.
     expect((await filaDe("Licencias")).getByRole("button", { name: "Leer ahora: Licencias" })).toBeEnabled();
+  });
+
+  it("al salir de la pestaña y volver, lo pedido sigue en cola y no se ofrece otra vez", async () => {
+    function ConPestanas() {
+      const [dentro, setDentro] = useState(true);
+      return (
+        <>
+          <button onClick={() => setDentro(!dentro)}>Cambiar de pestaña</button>
+          {dentro && <PliegosCard />}
+        </>
+      );
+    }
+    montarOps(<ConPestanas />, (_url, metodo) =>
+      metodo === "GET" ? RESUMEN : { licitacion_id: "placsp:1:EXP/1", running: true },
+    );
+    let fila = await filaDe("Soporte SAP");
+    fireEvent.click(fila.getByRole("button", { name: "Volver a leer: Soporte SAP" }));
+    fireEvent.click(fila.getByRole("button", { name: /^Confirmar/ }));
+    await fila.findByText("En cola");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar de pestaña" }));
+    expect(screen.queryByText("Soporte SAP")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar de pestaña" }));
+
+    fila = await filaDe("Soporte SAP");
+    expect(fila.getByText("En cola")).toBeInTheDocument();
+    expect(fila.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("si pedirlo no serviría, dice por qué y no pone el botón", async () => {
+    montar({
+      ...RESUMEN,
+      sin_ficha: [
+        {
+          ...RESUMEN.sin_ficha[0],
+          motivo: "El pliego está escaneado y no se le pudo sacar el texto",
+          se_puede_pedir: false,
+        },
+      ],
+    });
+
+    const fila = await filaDe("Soporte SAP");
+    expect(fila.getByText(/está escaneado/)).toBeInTheDocument();
+    expect(fila.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("dice cuáles esperan a que alguien los pida y cuáles se releen solos", async () => {
+    montar();
+
+    expect(await screen.findByText(/tres veces por algo que no es del proveedor de IA/)).toBeInTheDocument();
   });
 
   it("si la petición se rechaza, la fila no dice que está en cola", async () => {

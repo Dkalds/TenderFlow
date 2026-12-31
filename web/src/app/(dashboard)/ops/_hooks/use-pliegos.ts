@@ -9,12 +9,13 @@ import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { adminKeys, fichaKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 
-export type PliegosResumen = Schemas["PliegosResumen"];
+/** `en_cola`: lo pedido desde aquí. La API no lo dice, porque guarda la misma lista diez minutos. */
+export type PliegosResumen = Schemas["PliegosResumen"] & { en_cola?: readonly string[] };
 
 export function usePliegos() {
   return useQuery({
     queryKey: adminKeys.pliegos,
-    queryFn: () => apiGet("/api/v1/admin/pliegos"),
+    queryFn: (): Promise<PliegosResumen> => apiGet("/api/v1/admin/pliegos"),
     // La API la guarda diez minutos: volver a la pestaña no trae nada nuevo antes.
     staleTime: 10 * 60_000,
     meta: META_ERROR_EN_LINEA,
@@ -33,6 +34,10 @@ export function useLeerPliego() {
     onSuccess: (estado, id) => {
       toast.success("Pliego en cola: la ficha estará en unos minutos.");
       queryClient.setQueryData(fichaKeys.estado(id), estado);
+      queryClient.setQueryData<PliegosResumen>(
+        adminKeys.pliegos,
+        (antes) => antes && { ...antes, en_cola: [...(antes.en_cola ?? []), id] },
+      );
     },
     meta: { errorTitle: "No se pudo mandar a leer el pliego" },
   });

@@ -8,6 +8,7 @@ comprueba que las dos listas están enteras aquí.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Final, Literal, NamedTuple
 
 OrigenFallo = Literal["documento", "proveedor", "otro"]
@@ -43,6 +44,31 @@ _DEL_PROVEEDOR: Final[dict[str, str]] = {
 
 #: Cómo acaba todo ``json.JSONDecodeError`` y qué dice el extractor sin JSON.
 _ILEGIBLES: Final = ("(char ", "no devolvió un objeto JSON")
+
+
+class MotivoSinTexto(NamedTuple):
+    texto: str
+    #: Pedir la lectura solo vuelve a intentar lo pendiente y lo fallido (``ensure_documents_ready``).
+    se_puede_pedir: bool
+
+
+#: Por estado de sus documentos. Manda el primero que haya: delante, lo que aún se puede intentar.
+_SIN_TEXTO: Final[dict[str, MotivoSinTexto]] = {
+    "pending": MotivoSinTexto("Quedan documentos por descargar", True),
+    "error": MotivoSinTexto("No se pudieron descargar o leer los documentos", True),
+    "downloaded": MotivoSinTexto("Los documentos están descargados, pero sin leer", False),
+    "sin_publicar": MotivoSinTexto(_DEL_DOCUMENTO["ha publicado el pliego"], False),
+    "unsupported": MotivoSinTexto(_DEL_DOCUMENTO["en un formato que todavía no"], False),
+    "sin_texto": MotivoSinTexto(_DEL_DOCUMENTO["sin capa de texto"], False),
+}
+
+
+def motivo_sin_texto(estados: Collection[str]) -> MotivoSinTexto:
+    """Por qué un expediente con documentos no tiene texto del que sacar la ficha."""
+    for estado, motivo in _SIN_TEXTO.items():
+        if estado in estados:
+            return motivo
+    return MotivoSinTexto(_DEL_DOCUMENTO["No hay texto por página"], False)
 
 
 def motivo_de_ficha(error_detail: str | None) -> MotivoFicha:

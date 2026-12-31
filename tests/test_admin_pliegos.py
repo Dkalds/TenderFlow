@@ -106,16 +106,59 @@ def test_el_embudo_cuenta_solo_lo_que_admite_ofertas_y_una_vez(client, admin) ->
     ]
 
 
-def test_los_que_tienen_texto_y_no_ficha_salen_por_fecha_de_cierre(client, admin) -> None:
+def test_los_que_tienen_documentos_y_no_ficha_salen_por_fecha_de_cierre(client, admin) -> None:
     _sembrar()
 
     datos = client.get(RUTA, headers=admin).json()
 
-    assert datos["sin_ficha_total"] == 2
+    assert datos["sin_ficha_total"] == 3
     assert [(e["id_externo"], e["motivo"], e["intentos"]) for e in datos["sin_ficha"]] == [
         ("EN-BLANCO", "El proveedor de IA contestó en blanco", 1),
         ("SIN-FICHA", None, 0),
+        ("SIN-LEER", "Quedan documentos por descargar", 0),
     ]
+    assert all(e["se_puede_pedir"] for e in datos["sin_ficha"])
+
+
+@pytest.mark.parametrize(
+    ("estados", "motivo", "se_puede_pedir"),
+    [
+        (["pending", "error"], "Quedan documentos por descargar", True),
+        (["error", "sin_texto"], "No se pudieron descargar o leer los documentos", True),
+        (["downloaded"], "Los documentos están descargados, pero sin leer", False),
+        (["unsupported"], "El pliego está en un formato que no sabemos leer", False),
+        (["sin_texto"], "El pliego está escaneado y no se le pudo sacar el texto", False),
+    ],
+)
+def test_sin_texto_el_motivo_es_el_estado_de_sus_documentos(
+    client, admin, estados: list[str], motivo: str, se_puede_pedir: bool
+) -> None:
+    sembrar_licitacion("SIN-TEXTO", "Contrato sin texto")
+    for tipo, estado in zip(("legal", "technical"), estados, strict=False):
+        documento = _documento("SIN-TEXTO", leido=False, tipo=tipo)
+        with connect() as c:
+            c.execute("UPDATE documentos SET status = %s WHERE id = %s", (estado, documento))
+    # Un intento anterior no manda: dice lo que pasaba entonces con los documentos.
+    _ficha("SIN-TEXTO", "failed", error=_SIN_PLIEGO)
+
+    (fila,) = client.get(RUTA, headers=admin).json()["sin_ficha"]
+
+    assert (fila["motivo"], fila["se_puede_pedir"]) == (motivo, se_puede_pedir)
+    assert fila["intentos"] == 1
+
+
+@pytest.mark.parametrize("estado", ["pending", "error"])
+def test_lo_que_placsp_aun_no_ha_publicado_no_se_puede_pedir(client, admin, estado: str) -> None:
+    sembrar_licitacion("ANUNCIADO", "Contrato anunciado", tipos_anuncio="DOC_CN")
+    uri = "https://contrataciondelestado.es/FileSystem/servlet/GetDocumentByIdServlet?x=1"
+    DocumentosRepository().upsert_meta("ANUNCIADO", [DocumentoReferencia(tipo="legal", uri=uri)])
+    with connect() as c:
+        c.execute("UPDATE documentos SET status = %s", (estado,))
+
+    (fila,) = client.get(RUTA, headers=admin).json()["sin_ficha"]
+
+    assert fila["motivo"] == "PLACSP anuncia el pliego, pero aún no lo ha publicado"
+    assert fila["se_puede_pedir"] is False
 
 
 def test_un_acta_o_un_documento_retirado_no_son_pliego(tmp_db) -> None:

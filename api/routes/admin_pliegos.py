@@ -22,7 +22,7 @@ from db.repositories.tender_fact_sheets import (
     PliegoEnPlazo,
     TenderFactSheetsRepository,
 )
-from services.motivos_ficha import OrigenFallo, motivo_de_ficha
+from services.motivos_ficha import OrigenFallo, motivo_de_ficha, motivo_sin_texto
 from shared.dates import hoy_peninsular
 from shared.identity import Principal
 
@@ -65,13 +65,15 @@ class DiaDeFichas(BaseModel):
 
 
 class PliegoSinFicha(BaseModel):
-    """Un expediente en plazo con texto leído y sin ficha que enseñar."""
+    """Un expediente en plazo con documentos y sin ficha que enseñar."""
 
     id_externo: str
     titulo: str | None = None
     fecha_limite: str | None = None
-    #: ``None``: aún no se ha intentado.
+    #: ``None``: tiene texto y aún no se ha intentado.
     motivo: str | None = None
+    #: Falso cuando a sus documentos no les cambiaría nada pedir la lectura.
+    se_puede_pedir: bool
     intentos: int = Field(ge=0)
 
 
@@ -94,11 +96,29 @@ def _dias_seguidos(filas: Sequence[FichasDelDia], *, hoy: date) -> list[DiaDeFic
     return dias
 
 
+def _sin_ficha(e: PliegoEnPlazo) -> PliegoSinFicha:
+    motivo: str | None = None
+    se_puede_pedir = True
+    if not e["con_texto"]:
+        # Aunque la ficha fallara antes: sus documentos pueden haber cambiado desde entonces.
+        motivo, se_puede_pedir = motivo_sin_texto(e["estados_documentos"])
+    elif e["ficha_fallida"]:
+        motivo = motivo_de_ficha(e["error_detail"]).texto
+    return PliegoSinFicha(
+        id_externo=e["id_externo"],
+        titulo=e["titulo"],
+        fecha_limite=e["fecha_limite"],
+        motivo=motivo,
+        se_puede_pedir=se_puede_pedir,
+        intentos=e["intentos"],
+    )
+
+
 def componer_resumen(
     expedientes: Sequence[PliegoEnPlazo], fichas: Sequence[FichasDelDia], *, ahora: datetime
 ) -> PliegosResumen:
     motivos = Counter(motivo_de_ficha(e["error_detail"]) for e in expedientes if e["ficha_fallida"])
-    sin_ficha = [e for e in expedientes if e["con_texto"] and not e["ficha_visible"]]
+    sin_ficha = [e for e in expedientes if e["con_documentos"] and not e["ficha_visible"]]
     return PliegosResumen(
         embudo=EmbudoPliegos(
             en_plazo=len(expedientes),
@@ -112,16 +132,7 @@ def componer_resumen(
         ],
         dias=_dias_seguidos(fichas, hoy=hoy_peninsular(ahora)),
         sin_ficha_total=len(sin_ficha),
-        sin_ficha=[
-            PliegoSinFicha(
-                id_externo=e["id_externo"],
-                titulo=e["titulo"],
-                fecha_limite=e["fecha_limite"],
-                motivo=motivo_de_ficha(e["error_detail"]).texto if e["ficha_fallida"] else None,
-                intentos=e["intentos"],
-            )
-            for e in sin_ficha[:_MAX_SIN_FICHA]
-        ],
+        sin_ficha=[_sin_ficha(e) for e in sin_ficha[:_MAX_SIN_FICHA]],
         generado_at=ahora.isoformat(),
     )
 
