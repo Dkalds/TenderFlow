@@ -1,5 +1,5 @@
+import { Sitio } from "@/components/console/sitio";
 import { cn } from "@/lib/utils";
-import { Sitio } from "../../_components/sitio";
 import { eje, enX, enY, HILO } from "../_lib/rio-ficha";
 import type { Hito, Sitios, Tramo, Vida } from "../_lib/vida-contrato";
 import { TramoRio } from "./tramo-rio";

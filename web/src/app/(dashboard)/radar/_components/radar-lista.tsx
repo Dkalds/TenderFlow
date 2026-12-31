@@ -9,7 +9,7 @@ import type { Descarte } from "./radar-descarte-motivo";
 import { RadarEsqueleto } from "./radar-esqueleto";
 import { RadarFila } from "./radar-fila";
 import { RADAR_GRID } from "./radar-shared";
-import { RadarVacio, type VacioDeAlertas } from "./radar-vacio";
+import { RadarVacio, type VacioConFiltro } from "./radar-vacio";
 import type { ModoInspector } from "../_hooks/use-media-query";
 
 /**
@@ -59,7 +59,7 @@ export function RadarLista({
   onExplicacion,
   afinidadOrigen,
   descarte,
-  alertas,
+  filtro,
   primeras,
 }: {
   listRef: React.RefObject<HTMLDivElement | null>;
@@ -82,8 +82,8 @@ export function RadarLista({
    *  desglose: es de la petición, no de la fila. */
   afinidadOrigen?: string | null;
   descarte: Descarte;
-  /** Con «De mis alertas» puesto, para que el vacío hable de las reglas. */
-  alertas?: VacioDeAlertas;
+  /** Con «De mis alertas» o «Para ti» puestos, para que el vacío hable de las reglas o del perfil. */
+  filtro?: VacioConFiltro;
   /** Cuántas llegaron de un ranking recortado, si ya no queda ninguna en la bandeja. */
   primeras?: number;
 }) {
@@ -103,7 +103,7 @@ export function RadarLista({
       ) : isLoading ? (
         <RadarEsqueleto barras={9} />
       ) : showEmpty ? (
-        <RadarVacio alertas={alertas} primeras={primeras} />
+        <RadarVacio filtro={filtro} primeras={primeras} />
       ) : (
         rows.map((tender, index) => {
           const publicado = tender.fecha_publicacion ? new Date(tender.fecha_publicacion).getTime() : 0;

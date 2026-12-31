@@ -32,7 +32,7 @@ describe("CONSOLE_SPACES", () => {
 
   it("lo de cada día va arriba y lo que se configura, al pie", () => {
     const enElPie = CONSOLE_SPACES.filter((space) => GRUPOS_AL_PIE.has(space.group)).map((space) => space.key);
-    expect(enElPie).toEqual(expect.arrayContaining(["ajustes", "ops"]));
+    expect(enElPie).toEqual(expect.arrayContaining(["mi-perfil", "ops"]));
     expect(enElPie).not.toContain("mi-pipeline");
     expect(enElPie).not.toContain("mi-watchlist");
     // El pie es la cola del orden: un grupo diario detrás quedaría pegado abajo.
@@ -181,7 +181,7 @@ describe("legacyRedirects frente a los espacios", () => {
     expect(redirects).toEqual(
       expect.arrayContaining([
         { from: "/competidores", to: "/competencia?vista=competidores" },
-        { from: "/mi-cuenta", to: "/ajustes?vista=privacidad" },
+        { from: "/mi-cuenta", to: "/mi-perfil?vista=privacidad" },
         { from: "/pipeline-alertas", to: "/mi-pipeline?vista=agenda" },
         { from: "/renovaciones", to: "/mi-pipeline?vista=renovaciones" },
       ]),

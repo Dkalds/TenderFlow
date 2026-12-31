@@ -80,6 +80,35 @@ NUEVAS: dict[str, str] = {
         "compiten son los admitidos, no una estimación. La ficha gana además el campo "
         "sistema_contratacion, que es lo que decide si se pide esta ruta."
     ),
+    "POST /api/v1/me/profile/encaje": (
+        "Se miró POST /me/profile/preview, que puntúa el universo de la Bandeja y no lleva lo "
+        "cerrado, lo descartado ni lo que está fuera del ámbito, que es justo lo que alguien "
+        "echa en falta; y GET /licitaciones/{id}, que no sabe de un perfil sin guardar. Esta "
+        "dice por qué una licitación concreta es para ti o no y qué cambio la traería (CU-17)."
+    ),
+    "GET /api/v1/me/profile/propuesta": (
+        "Se miró GET /competitive/empresas/{id}/perfil y GET /empresas/{id}/adjudicaciones: dan "
+        "los contratos y sus agregados por CPV y comunidad, no las palabras de sus títulos ni un "
+        "rango de importe, y derivarlos en la pantalla sería calcular analítica en el cliente "
+        "(CU-17)."
+    ),
+    "PUT /api/v1/me/notification-preferences/entrega": (
+        "Se miró PUT /me/notification-preferences, que recibe una lista de tipo, canal y "
+        "frecuencia por organización: la pausa, el relevo y el día y la hora del resumen son de "
+        "la persona y se guardan juntos, no por tipo ni por organización. Se leen en el GET que "
+        "ya había (CU-19)."
+    ),
+    "GET /api/v1/me/notification-preferences/repaso": (
+        "Se miró GET /notifications/alerts, que lista lo que ya llegó a la campana, y GET "
+        "/me/notification-preferences, que son los ajustes: ninguna dice qué habrían mandado "
+        "estos ajustes con el perfil de hoy ni en cuántos correos, y contarlo en la pantalla "
+        "sería calcular analítica en el cliente (CU-19)."
+    ),
+    "POST /api/v1/me/notification-preferences/prueba": (
+        "Se miró POST /notifications/webhooks/{id}/ping, que prueba un webhook de la "
+        "organización: ninguna ruta manda un correo de avisos a petición de quien lo va a "
+        "recibir, y sin él no se sabe cómo llega el resumen hasta que llega (CU-19)."
+    ),
     "GET /api/v1/me/consultas-recientes": (
         "Se miró GET /saved-filters, que guarda instantáneas del ámbito (comunidades, "
         "tecnologías, fechas) para que otras pantallas las restauren, no frases; y GET "

@@ -85,21 +85,13 @@ export const SPACE_VIEWS: Record<string, SpaceView[]> = {
     { key: "carga", label: "Equipo" },
     { key: "detalle", label: "Detalle" },
   ],
-  // Ajustes (C7.5). Nace con contenido real y no como espacio vacío: por eso el
-  // plan lo secuenció **después** de C2.1 (sesiones), C2.3 (claves) y C2.7
-  // (preferencias) — sin ellos habría sido una pestaña con el tema y poco más.
-  //
-  // Reordenado en 2026-12: se entra por quién eres y no por la lista de
-  // sesiones, que pasa a ser una sección de Seguridad (`VISTAS_FUSIONADAS`).
-  // `privacidad` absorbe `/mi-cuenta`, cuyo cuerpo eran las dos cosas que tiene
-  // hoy: descargar los datos y borrar la cuenta. `?vista=cuenta` sigue viva y
-  // enlaza allí.
-  ajustes: [
-    { key: "cuenta", label: "Cuenta" },
-    { key: "seguridad", label: "Seguridad" },
-    { key: "notificaciones", label: "Notificaciones" },
-    { key: "claves", label: "Claves de API" },
-    { key: "privacidad", label: "Privacidad", from: "mi-cuenta" },
+  // Desde 2026-12-31 es el único sitio de la persona: qué busca, de qué se la
+  // avisa y su cuenta. Ajustes, que tenía lo segundo y lo tercero repartido en
+  // cinco pestañas, dejó de ser espacio (`ESPACIOS_ABSORBIDOS`).
+  "mi-perfil": [
+    { key: "que-busco", label: "Qué busco" },
+    { key: "avisos", label: "Avisos" },
+    { key: "cuenta", label: "Mi cuenta", from: "ajustes" },
   ],
   // Reagrupación 2026-10: el orden es el del turno de guardia —¿falla algo?,
   // ¿corrió?, ¿llegó bien el dato?— y al final lo que no es vigilancia sino
@@ -156,7 +148,8 @@ export const VISTAS_FUSIONADAS: Record<string, VistaFusionada[]> = {
     { key: "flags", from: "feature-flags", en: "administracion", ancla: "feature-flags" },
     { key: "webhooks", from: "webhooks", en: "administracion", ancla: "webhooks" },
   ],
-  ajustes: [{ key: "sesiones", en: "seguridad", ancla: "sesiones" }],
+  // Descargar los datos y borrar la cuenta, que fueron `/mi-cuenta`.
+  "mi-perfil": [{ key: "privacidad", from: "mi-cuenta", en: "cuenta", ancla: "tus-datos" }],
   // Los nombres que tuvieron las dos vistas de la Agenda en Mi Pipeline.
   "mi-pipeline": [
     { key: "pipeline", en: "agenda" },
@@ -187,6 +180,8 @@ export interface EspacioAbsorbido {
 export const ESPACIOS_ABSORBIDOS: readonly EspacioAbsorbido[] = [
   { slug: "empresas", en: "competencia", vistas: { maestro: "empresas", revision: "revision" } },
   { slug: "cuentas", en: "organos", vistas: { mercado: "todos" } },
+  // Las demás de Ajustes son hoy secciones de «Mi cuenta», donde ya lleva su ruta.
+  { slug: "ajustes", en: "mi-perfil", vistas: { notificaciones: "avisos", privacidad: "privacidad" } },
 ];
 
 /**
@@ -206,7 +201,6 @@ export const BUILT_SPACE_ROUTES: readonly string[] = [
   "mi-pipeline",
   "mi-watchlist",
   "mi-perfil",
-  "ajustes",
   "organos",
   "direccion",
   "equipo",

@@ -167,6 +167,13 @@ def ejecutar_despacho_eventos(job: Job) -> dict[str, object]:
     }
 
 
+def ejecutar_resumen_a_su_hora(job: Job) -> dict[str, object]:
+    """El resumen de quien eligió esta hora. Repetirlo no manda otro."""
+    from scheduler.watchlist_alerts import enviar_resumenes_a_su_hora
+
+    return {"turno": job.payload.get("turno"), "enviados": enviar_resumenes_a_su_hora()}
+
+
 def ejecutar_puntuaciones_acta(job: Job) -> dict[str, str]:
     """Lee las puntuaciones por licitador del acta de la mesa de un expediente.
 

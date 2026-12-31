@@ -321,8 +321,18 @@ botón de encender.
 - **La densidad compacta de Licitaciones es una línea por fila**: en escritorio no
   lleva expediente, CPV ni publicación, que están en la cómoda y en la ficha. La
   tarjeta del móvil los lleva en las dos.
-- **Menú**: el trabajo diario arriba; perfil, ajustes y organización, al pie
-  (`GRUPOS_AL_PIE`).
+- **Mi perfil es el único sitio de la persona**, desde el 2026-12-31: Qué busco, Avisos
+  y Mi cuenta. Ajustes desaparece del menú y sus direcciones, también las de los correos
+  ya enviados, redirigen por `ESPACIOS_ABSORBIDOS`.
+  - Qué busco se guarda con un botón, porque se prueba antes de decidir y el mar enseña
+    el efecto. Avisos se guarda al tocar, y Mi cuenta, cada cosa en su sitio.
+  - Cada aviso tiene una sola elección, dónde lo ves (al momento, en el resumen, solo en
+    la app o nada), y no un interruptor por canal. Los del perfil van juntos y solo
+    eligen qué llega al momento: el resto espera al resumen, o en la app si no lo hay.
+  - «Para ti» es lo que tiene una palabra o un CPV del perfil, cae en su zona y en su
+    rango y no lleva nada de lo que apartaste. Es un filtro, no una puntuación: la misma
+    regla decide los avisos y el botón «Para ti» del Radar (`services/analytics/para_ti.py`).
+- **Menú**: el trabajo diario arriba; perfil y organización, al pie (`GRUPOS_AL_PIE`).
 - **La ficha de una licitación tiene cinco apartados, los mismos en el panel y en la
   completa**: Resumen (puntuación, cronología y lo esencial), Requisitos,
   Guion, Competencia y Documentos. Una función nueva entra en el que le toca, no al

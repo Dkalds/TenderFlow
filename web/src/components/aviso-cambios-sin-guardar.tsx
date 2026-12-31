@@ -19,9 +19,13 @@
  */
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+
+// Llega con el primer cambio: hasta entonces no hay nada que preguntar.
+const cargarDialogo = () =>
+  import("@/components/dialogo-cambios-sin-guardar").then((modulo) => modulo.DialogoCambiosSinGuardar);
+const DialogoCambiosSinGuardar = dynamic(cargarDialogo);
 
 /** Destino dentro de la consola al que apunta el clic, o `null` si no hay que preguntar. */
 function destinoInterno(evento: MouseEvent): string | null {
@@ -45,6 +49,7 @@ export function AvisoCambiosSinGuardar({ activo }: { activo: boolean }) {
 
   useEffect(() => {
     if (!activo) return;
+    void cargarDialogo().catch(() => {});
     const alCerrar = (evento: BeforeUnloadEvent) => evento.preventDefault();
     const alPulsar = (evento: MouseEvent) => {
       const interno = destinoInterno(evento);
@@ -63,27 +68,12 @@ export function AvisoCambiosSinGuardar({ activo }: { activo: boolean }) {
   if (destino == null) return null;
 
   return (
-    <Dialog open onOpenChange={(abierto) => (abierto ? undefined : setDestino(null))}>
-      <DialogContent className="w-[420px] max-w-[calc(100vw-2rem)] p-5">
-        <DialogTitle>Tienes cambios sin guardar</DialogTitle>
-        <DialogDescription className="mt-1 mb-4">
-          Si sales ahora se pierden. Puedes quedarte y guardarlos antes.
-        </DialogDescription>
-        <div className="flex items-center justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={() => setDestino(null)}>
-            Seguir editando
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => {
-              setDestino(null);
-              router.push(destino);
-            }}
-          >
-            Salir sin guardar
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <DialogoCambiosSinGuardar
+      onQuedarse={() => setDestino(null)}
+      onSalir={() => {
+        setDestino(null);
+        router.push(destino);
+      }}
+    />
   );
 }

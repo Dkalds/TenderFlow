@@ -539,11 +539,11 @@ test.describe("Poco alto (1100×520)", () => {
   });
 
   test("el rail trae a la vista el destino activo, por encima del desvanecido", async ({ page }) => {
-    // Ajustes va en el último grupo: a este alto quedaba bajo el pliegue y nada
+    // Equipo va en el último grupo: a este alto quedaba bajo el pliegue y nada
     // decía dónde estabas.
-    await page.goto("/ajustes");
+    await page.goto("/equipo");
     const activo = page.getByRole("navigation", { name: "Espacios" }).locator('[aria-current="page"]');
-    await expect(activo).toHaveText("Ajustes", { timeout: 20_000 });
+    await expect(activo).toHaveText("Equipo", { timeout: 20_000 });
     await expect
       .poll(() =>
         activo.evaluate((el) => {

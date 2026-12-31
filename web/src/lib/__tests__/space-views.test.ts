@@ -26,7 +26,7 @@ describe("SPACE_VIEWS", () => {
       oportunidades: ["tablero", "cartera", "rendimiento"],
       "mi-pipeline": ["agenda", "renovaciones"],
       direccion: ["resultado", "carga", "detalle"],
-      ajustes: ["cuenta", "seguridad", "notificaciones", "claves", "privacidad"],
+      "mi-perfil": ["que-busco", "avisos", "cuenta"],
       ops: ["observabilidad", "clientes", "ejecuciones", "calidad", "etiquetado", "administracion"],
     });
     expect(SPACE_VIEWS["mi-pipeline"].map((view) => view.label)).toEqual(["Pendiente", "Renovaciones"]);
@@ -68,13 +68,25 @@ describe("ESPACIOS_ABSORBIDOS", () => {
         has: [{ type: "query", key: "vista", value: "mercado" }],
         destination: "/organos?vista=todos",
       },
+      {
+        source: "/ajustes",
+        has: [{ type: "query", key: "vista", value: "notificaciones" }],
+        destination: "/mi-perfil?vista=avisos",
+      },
+      {
+        source: "/ajustes",
+        has: [{ type: "query", key: "vista", value: "privacidad" }],
+        destination: "/mi-perfil?vista=privacidad",
+      },
     ]);
   });
 
   it.each(ESPACIOS_ABSORBIDOS)("las vistas de $slug acaban en vistas vivas de $en", ({ slug, en, vistas }) => {
     expect(BUILT_SPACE_ROUTES).not.toContain(slug);
     expect(BUILT_SPACE_ROUTES).toContain(en);
-    expect(clavesDe(en)).toEqual(expect.arrayContaining(Object.values(vistas)));
+    // Una fusionada también vale: la página la resuelve a su sección.
+    const queEntran = [...clavesDe(en), ...(VISTAS_FUSIONADAS[en] ?? []).map(({ key }) => key)];
+    expect(queEntran).toEqual(expect.arrayContaining(Object.values(vistas)));
     // Y la ruta sin `?vista=` también entra, por el `from` de una vista.
     expect(SPACE_VIEWS[en].some((view) => view.from === slug)).toBe(true);
   });
@@ -116,8 +128,9 @@ describe("legacyRedirects", () => {
     ["/pipeline-alertas", "/mi-pipeline?vista=agenda"],
     ["/empresas", "/competencia?vista=empresas"],
     ["/cuentas", "/organos?vista=seguidos"],
-    // Lleva a exportar y borrar, que es lo que tenía, no a la pestaña «Cuenta».
-    ["/mi-cuenta", "/ajustes?vista=privacidad"],
+    // Lleva a exportar y borrar, que es lo que tenía, no al principio de «Mi cuenta».
+    ["/mi-cuenta", "/mi-perfil?vista=privacidad"],
+    ["/ajustes", "/mi-perfil?vista=cuenta"],
     // Vistas fusionadas: conservan su `?vista=`, que la página resuelve a su sección.
     ["/feature-flags", "/ops?vista=flags"],
     ["/webhooks", "/ops?vista=webhooks"],

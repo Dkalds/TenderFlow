@@ -130,6 +130,19 @@ def ultima_visita_ficha(user_id: int, licitacion_id: str) -> str | None:
     return row[0] if row else None
 
 
+def titulos_de_fichas_vistas(user_id: int, *, limite: int) -> list[str]:
+    """Los títulos de las últimas fichas que abrió el usuario, la más reciente primero."""
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT l.titulo FROM notification_reads r "
+            "JOIN licitaciones l ON l.id_externo = substr(r.notification_id, %s) "
+            f"WHERE {_IDENT_ID} AND starts_with(r.notification_id, %s) AND l.titulo IS NOT NULL "
+            "ORDER BY r.read_at DESC LIMIT %s",
+            (len(PREFIJO_VISTA_FICHA) + 1, user_id, user_id, PREFIJO_VISTA_FICHA, limite),
+        ).fetchall()
+    return [str(fila[0]) for fila in filas]
+
+
 def _mover_marca(user_id: int, notification_id: str) -> str:
     ahora = now_utc_iso()
     with connect() as c:

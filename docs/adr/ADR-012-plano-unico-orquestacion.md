@@ -95,3 +95,16 @@ el cron pasa a otro plano, se deshabilitan los workflows, y un workflow
 deshabilitado no lo relanzan ni el vigía ni el rescate. Dos procesos de la API a la
 vez se excluyen con `job_locks`, y la concurrencia de cada workflow impide dos
 pasadas simultáneas.
+
+## Revisión 2026-12-31: el resumen, a la hora de cada persona
+
+Quien elige día y hora para su resumen (`user_notification_settings`, v243) lo recibe
+a esa hora y no al cerrar la pasada. Tampoco es un segundo plano: el reloj sigue
+siendo la pasada del plano dueño, que deja encolada en `jobs` la próxima entrega de
+cada hora elegida (`resumen_a_su_hora`, con `run_after`), y quien la ejecuta es el
+consumidor de la cola de ADR-028. Guardar los ajustes encola también la suya.
+
+Si la cola no la atiende, la recoge la pasada siguiente: cada pasada manda los
+resúmenes cuya hora ya pasó. Cada persona se reclama con un único `UPDATE … RETURNING`
+que anota el día, así que cola y pasada a la vez no mandan dos. Quien no ha elegido
+nada sigue en la ventana de siempre.

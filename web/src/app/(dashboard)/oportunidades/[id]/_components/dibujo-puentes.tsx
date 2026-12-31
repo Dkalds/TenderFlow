@@ -1,7 +1,7 @@
+import { Sitio } from "@/components/console/sitio";
 import { Pista } from "@/components/ui/pista";
 import type { ChecklistVeredicto } from "@/hooks/use-pursuit-checklist";
 import { cn } from "@/lib/utils";
-import { Sitio } from "../../_components/sitio";
 import { loTuyo, MAX_ROTULADOS, sitiosDePuentes, VEREDICTO, type FamiliaEncaje, type Requisito } from "../_lib/encaje";
 import { eje, enX } from "../_lib/rio-ficha";
 import { TramoRio } from "./tramo-rio";

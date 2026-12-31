@@ -8,7 +8,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Recuadro } from "@/app/(dashboard)/oportunidades/_components/banda";
+import { Recuadro } from "@/components/layout/banda";
 import { PanelEmpty, PanelError } from "@/components/console/panel";
 import { abrirFicha } from "@/components/ficha/enlace-ficha";
 import { VistaMarcoEsqueleto } from "@/components/layout/marco-esqueleto";

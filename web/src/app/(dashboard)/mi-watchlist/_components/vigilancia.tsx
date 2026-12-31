@@ -12,7 +12,7 @@ import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ArrowLeft, Plus } from "lucide-react";
-import { Recuadro } from "@/app/(dashboard)/oportunidades/_components/banda";
+import { Recuadro } from "@/components/layout/banda";
 import { PanelError } from "@/components/console/panel";
 import { MARCO } from "@/components/layout/marco";
 import { VistaMarcoEsqueleto } from "@/components/layout/marco-esqueleto";

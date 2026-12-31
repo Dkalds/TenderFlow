@@ -1,7 +1,7 @@
+import { Sitio } from "@/components/console/sitio";
 import { usePursuitKit, resumenKit } from "@/hooks/use-pursuit-kit";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { cn } from "@/lib/utils";
-import { Sitio } from "../../_components/sitio";
 import { GO_NO_GO } from "../../_lib/en-juego";
 import { boyaDe, DIQUE_FICHA, fasesDe, type FaseFicha } from "../_lib/fases-ficha";
 import { eje, enX, enY } from "../_lib/rio-ficha";

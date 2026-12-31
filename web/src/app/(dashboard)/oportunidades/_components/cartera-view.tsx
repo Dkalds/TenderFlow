@@ -18,6 +18,7 @@
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { PanelEmpty, PanelError } from "@/components/console/panel";
+import { Recuadro } from "@/components/layout/banda";
 import { VistaMarcoEsqueleto } from "@/components/layout/marco-esqueleto";
 import { type CarteraResumen, useCartera, useCarteraResumen } from "@/hooks/use-cartera";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -26,7 +27,6 @@ import type { ContratoCartera } from "@/lib/cartera";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
 import { diaISO } from "@/lib/utils";
 import { cabeceraContratos, type Eje, ejeDeMeses, ordenarContratos } from "../_lib/contratos";
-import { Recuadro } from "./banda";
 import { ContratosAncho } from "./cartera/contratos-ancho";
 import { ContratosEstrecho } from "./cartera/contratos-estrecho";
 import { ObligacionesHoja } from "./cartera/obligaciones-hoja";

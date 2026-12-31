@@ -71,16 +71,22 @@ function refrescarTriaje(qc: QueryClient) {
  *
  * Con `deMisAlertas` no es una selección del mercado sino una lista que hay que
  * acabar: por eso pide más filas, y `total` dice si aun así se queda corta.
+ *
+ * `paraTi` deja solo lo que encaja con «Qué busco» de Mi perfil.
  */
 export function useRadar(
   tecnologia: string | null = null,
   soloElegibles = false,
   deMisAlertas = false,
-  { conOportunidad = false, enabled = true }: { conOportunidad?: boolean; enabled?: boolean } = {},
+  {
+    conOportunidad = false,
+    paraTi = false,
+    enabled = true,
+  }: { conOportunidad?: boolean; paraTi?: boolean; enabled?: boolean } = {},
 ) {
   const organizationId = useActiveOrganizationId();
   const scoring = useQuery({
-    queryKey: radarKeys.scopedScoring(organizationId, tecnologia, soloElegibles, deMisAlertas, conOportunidad),
+    queryKey: radarKeys.scopedScoring(organizationId, tecnologia, soloElegibles, deMisAlertas, conOportunidad, paraTi),
     queryFn: async ({ signal }) => {
       const ranking = await apiGet("/api/v1/analytics/scoring", {
         params: {
@@ -90,6 +96,7 @@ export function useRadar(
             exclude_con_oportunidad: !conOportunidad || undefined,
             solo_elegibles: soloElegibles || undefined,
             de_mis_alertas: deMisAlertas || undefined,
+            para_ti: paraTi || undefined,
             // `null`/`""` no llegan a la URL: sin tecnología seleccionada el
             // ranking es el global, no el de la tecnología vacía.
             tecnologia: tecnologia || undefined,
@@ -102,6 +109,7 @@ export function useRadar(
       // filtro lo ignora y devuelve el mercado entero, que no es de tus alertas.
       if (deMisAlertas && ranking.reglas_activas == null)
         throw new Error("El filtro de alertas aún no está disponible.");
+      if (paraTi && ranking.terminos_perfil == null) throw new Error("Ahora mismo no se puede leer tu perfil.");
       return ranking;
     },
     // El ranking se puntúa con los pesos del perfil de la organización activa:
@@ -116,10 +124,12 @@ export function useRadar(
     // éste es el parpadeo que `OrganizacionActiva` existe para evitar. Pasa al
     // cambiar de organización y cuando `/organizations` corrige la que
     // `useActiveOrganizationId` había adelantado.
-    // Tampoco vale el de antes al poner o quitar «De mis alertas»: enseñaría como
-    // tuyo lo que no ha encontrado ninguna regla.
+    // Tampoco vale el de antes al poner o quitar «De mis alertas» o «Para ti»:
+    // enseñaría como tuyo lo que no ha encontrado ninguna regla o no es de tu perfil.
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[2] === organizationId && previousQuery?.queryKey.includes("alertas", 4) === deMisAlertas
+      previousQuery?.queryKey[2] === organizationId &&
+      previousQuery?.queryKey.includes("alertas", 4) === deMisAlertas &&
+      previousQuery?.queryKey.includes("para-ti", 4) === paraTi
         ? previous
         : undefined,
     meta: META_ERROR_EN_LINEA,
@@ -130,7 +140,13 @@ export function useRadar(
 
   return {
     data: scoring.data
-      ? { items, signals, total: scoring.data.total_scored, reglasActivas: scoring.data.reglas_activas }
+      ? {
+          items,
+          signals,
+          total: scoring.data.total_scored,
+          reglasActivas: scoring.data.reglas_activas,
+          terminosPerfil: scoring.data.terminos_perfil,
+        }
       : undefined,
     isLoading: scoring.isPending,
     isPlaceholderData: scoring.isPlaceholderData,

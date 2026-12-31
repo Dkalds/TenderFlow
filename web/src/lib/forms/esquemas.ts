@@ -131,17 +131,26 @@ export const nuevaRegla = esquemaDeDto("WatchlistRuleBody")(
 
 /* ------------------------------------------------------------------ Perfil */
 
-/** `api/routes/me.py::UserProfileBody`. */
+// `MAX_KEYWORDS_AFINIDAD` y `MAX_LONGITUD_KEYWORD` (`services/analytics/affinity.py`).
+const palabras = z
+  .array(z.string().check(z.maxLength(60, "Una palabra tiene como máximo 60 caracteres.")))
+  .check(z.maxLength(50, "Máximo 50 palabras."));
+
+/** `api/routes/_me_profile.py::UserProfileBody`. */
 const perfil = esquemaDeDto("UserProfileBody")(
   {
     weights: z.record(z.string(), z.int().check(z.minimum(0), z.maximum(100))),
-    afinidad_keywords: z.array(z.string()),
+    afinidad_keywords: palabras,
+    excluidas: palabras,
     // `_CPV_RE` y `_MAX_CPVS` del backend.
     cpvs: z
       .array(z.string().check(z.regex(/^\d{4,8}$/, "Un CPV son entre 4 y 8 dígitos.")))
       .check(z.maxLength(50, "Máximo 50 CPVs por perfil.")),
-    importe_min: importeOpcional,
-    importe_max: importeOpcional,
+    // Se eligen en el mapa: no se teclean.
+    ccaa: z.array(z.string()),
+    // Los pone un deslizador: ya son números.
+    importe_min: z.nullable(z.number()),
+    importe_max: z.nullable(z.number()),
     visibility: z.enum(["private", "organization"]),
   },
   // Siempre la organización activa: no es un campo que se edite aquí.
@@ -153,7 +162,7 @@ const perfil = esquemaDeDto("UserProfileBody")(
  * rango». El backend lo guardaría igual, así que se para aquí.
  */
 export const perfilFormulario = perfil.esquema.check(
-  z.refine((valores) => rangoDelDerecho(importeDeTexto(valores.importe_min), importeDeTexto(valores.importe_max)), {
+  z.refine((valores) => rangoDelDerecho(valores.importe_min, valores.importe_max), {
     path: ["importe_max"],
     message: "El máximo no puede ser menor que el mínimo.",
   }),
@@ -327,11 +336,12 @@ export const webhook = esquemaDeDto("WebhookCreate")(
 /* ------------------------------------------------------------------ Cuenta */
 
 /** `api/routes/_me_cuenta.py::MyAccountUpdate`. */
-export const miNombre = esquemaDeDto("MyAccountUpdate")(
+export const misDatos = esquemaDeDto("MyAccountUpdate")(
   {
     display_name: z
       .string()
       .check(z.trim(), z.minLength(1, "Escribe tu nombre."), z.maxLength(100, "Máximo 100 caracteres.")),
+    cargo: textoOpcional(100),
   },
   [],
 );
@@ -339,7 +349,7 @@ export const miNombre = esquemaDeDto("MyAccountUpdate")(
 /* ---------------------------------------------------- Cambio de contraseña */
 
 /**
- * `api/routes/auth.py::PasswordChangeRequest` (Ajustes › Seguridad). La nueva
+ * `api/routes/auth.py::PasswordChangeRequest` (Mi perfil › Mi cuenta). La nueva
  * con la misma política que el alta; si la actual es buena lo dice solo el
  * backend.
  */
@@ -367,7 +377,7 @@ export const CONTRATOS_DE_FORMULARIO: Readonly<Record<string, ContratoDto>> = {
   nuevaRegla: nuevaRegla.contrato,
   perfil: perfil.contrato,
   organizacion: organizacion.contrato,
-  miNombre: miNombre.contrato,
+  misDatos: misDatos.contrato,
   claveDeOrganizacion: claveDeOrganizacion.contrato,
   invitacion: invitacion.contrato,
   probabilidadesEtapa: probabilidadesEtapa.contrato,

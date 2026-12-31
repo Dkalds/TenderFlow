@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRadar } from "@/hooks/use-radar";
-import type { SegmentKey } from "./radar-segmentos";
+import type { RadarFiltros } from "./use-radar-filtros";
 
 /**
  * Los dos rankings del Radar: el de la Bandeja, sin lo que ya es una
@@ -14,9 +14,9 @@ import type { SegmentKey } from "./radar-segmentos";
  */
 export function useRadarRanking(
   tecnologia: string | null,
-  { segment, soloElegibles, deMisAlertas }: { segment: SegmentKey; soloElegibles: boolean; deMisAlertas: boolean },
+  { segment, soloElegibles, deMisAlertas, paraTi }: RadarFiltros,
 ) {
-  const bandeja = useRadar(tecnologia, soloElegibles, deMisAlertas);
+  const bandeja = useRadar(tecnologia, soloElegibles, deMisAlertas, { paraTi });
   const [todasVista, setTodasVista] = React.useState(false);
   if (segment === "todas" && !todasVista) setTodasVista(true);
 
@@ -25,7 +25,7 @@ export function useRadarRanking(
   // «De mis alertas» ya no trae las que tienen oportunidad: las dos bandejas son la misma lista.
   // Con la Bandeja entera se mantiene viva tras visitarla, para que su contador no se quede viejo.
   const pedirTodas = !deMisAlertas && (segment === "todas" || (todasVista && entera));
-  const todas = useRadar(tecnologia, soloElegibles, false, { conOportunidad: true, enabled: pedirTodas });
+  const todas = useRadar(tecnologia, soloElegibles, false, { conOportunidad: true, paraTi, enabled: pedirTodas });
 
   const deTodas = pedirTodas ? todas.data : deMisAlertas || recortada ? bandeja.data : undefined;
   return {

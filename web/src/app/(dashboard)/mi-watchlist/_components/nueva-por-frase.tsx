@@ -10,7 +10,7 @@
 
 import { useId, useState } from "react";
 import type * as React from "react";
-import { FraseBanda } from "@/app/(dashboard)/oportunidades/_components/banda";
+import { FraseBanda } from "@/components/layout/banda";
 import { PanelEmpty, PanelTitle, Segmented, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { MARCO } from "@/components/layout/marco";
 import { Button } from "@/components/ui/button";

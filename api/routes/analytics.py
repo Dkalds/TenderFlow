@@ -333,6 +333,13 @@ def scoring(
             "organizacion, en cualquier estado, antes de ordenar y cortar. Se ignora en modo ids."
         ),
     ),
+    para_ti: bool = Query(
+        default=False,
+        description=(
+            "Solo lo que encaja con el perfil del usuario: una de sus palabras o CPV, en sus "
+            "comunidades y dentro de su importe. Se ignora en modo ids."
+        ),
+    ),
     _user: Principal = Depends(require_organization()),
 ) -> ScoringResult:
     """Opportunity scoring — ranked by commercial potential, or page-aligned by ids.
@@ -355,6 +362,7 @@ def scoring(
         solo_elegibles=solo_elegibles,
         de_mis_alertas=de_mis_alertas,
         exclude_con_oportunidad=exclude_con_oportunidad,
+        para_ti=para_ti,
     )
     # Hasta 16 lecturas seguidas: en una conexión son un viaje cada una y no tres.
     with lecturas_agrupadas():

@@ -91,18 +91,24 @@ CPV_SUGERIDOS = (
 )
 
 
+def cpv_nombre(code: str) -> str | None:
+    """El nombre oficial del código o, si no lo tiene, el del grupo que lo contiene."""
+    if code in CPV_NAMES:
+        return CPV_NAMES[code]
+    for length in (8, 7, 6, 5, 4, 3, 2):
+        prefix = code[:length].ljust(8, "0")
+        if prefix in CPV_NAMES:
+            return CPV_NAMES[prefix]
+    return None
+
+
 def cpv_label(code: str | None) -> str:
     """Devuelve etiqueta legible para un código CPV."""
     if not code or not isinstance(code, str):
         return "—"
     code = code.strip()
-    if code in CPV_NAMES:
-        return f"{code} · {CPV_NAMES[code]}"
-    for length in (8, 7, 6, 5, 4, 3, 2):
-        prefix = code[:length].ljust(8, "0")
-        if prefix in CPV_NAMES:
-            return f"{code} · {CPV_NAMES[prefix]}"
-    return code
+    nombre = cpv_nombre(code)
+    return f"{code} · {nombre}" if nombre else code
 
 
 # ── Etiquetas de tecnología ─────────────────────────────────────────────

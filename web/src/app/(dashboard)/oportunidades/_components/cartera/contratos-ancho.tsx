@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { SUPERFICIE_PANEL } from "@/components/console/panel";
+import { Sitio } from "@/components/console/sitio";
 import { MARCO } from "@/components/layout/marco";
 import { Button } from "@/components/ui/button";
 import { fechaCorta } from "@/lib/adjudicacion-prevista";
@@ -9,7 +10,6 @@ import { type ContratoCartera, plazoRestante } from "@/lib/cartera";
 import { cn, formatCompactCurrency } from "@/lib/utils";
 import { barraDe, type Eje, haTerminado, pideRenovacion } from "../../_lib/contratos";
 import type { DatosContratos } from "../cartera-view";
-import { Sitio } from "../sitio";
 import { BarraContrato, LeyendaContratos, RayaHoy } from "./barra-contrato";
 import { Compromisos } from "./compromisos";
 import { ContratoFicha } from "./contrato-ficha";

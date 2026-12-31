@@ -230,6 +230,7 @@ export const radarKeys = {
     soloElegibles = false,
     deMisAlertas = false,
     conOportunidad = false,
+    paraTi = false,
   ) =>
     [
       "radar",
@@ -238,6 +239,7 @@ export const radarKeys = {
       tecnologia,
       ...(soloElegibles ? ["elegibles"] : []),
       ...(deMisAlertas ? ["alertas"] : []),
+      ...(paraTi ? ["para-ti"] : []),
       ...(conOportunidad ? ["con-oportunidad"] : []),
     ] as const,
   // Cuelga de `scoring`: lo que invalida el ranking (pesos, una oportunidad que cambia de fase) la alcanza.
@@ -622,14 +624,26 @@ export const perfilKeys = {
   /** Perfil de scoring del usuario (`GET /me/profile`). */
   me: ["me", "profile"] as const,
   /**
-   * Vista previa del Radar con un perfil sin guardar (`POST /me/profile/preview`).
-   * Cuelga de `me` a propósito: la respuesta compara contra el perfil
-   * guardado, así que guardar, borrar o aplicar una propuesta la dejan vieja
-   * aunque el cuerpo no cambie —el «sube 6 puestos» de antes de guardar ya
-   * no es verdad después—, y esas tres cosas ya invalidan `me`.
+   * Prefijo de lo que se calcula con el perfil. Cuelga de `me` a propósito: la
+   * vista previa compara contra el perfil guardado, así que guardar, borrar o
+   * aplicar una propuesta la dejan vieja aunque el cuerpo no cambie —el «sube 6»
+   * de antes de guardar ya no es verdad después—.
    */
+  calculado: ["me", "profile", "calculado"] as const,
+  /** Lo que sale con un perfil sin guardar (`POST /me/profile/preview`). */
   preview: (organizationId: OrganizacionDeClave, cuerpo: string) =>
-    ["me", "profile", "preview", organizationId, cuerpo] as const,
+    ["me", "profile", "calculado", "preview", organizationId, cuerpo] as const,
+  /** Por qué una licitación es para ti, o no, con ese perfil (`POST /me/profile/encaje`). */
+  encaje: (cuerpo: string, licitacionId: string | null) =>
+    ["me", "profile", "calculado", "encaje", cuerpo, licitacionId] as const,
+  /** Las dos últimas semanas de avisos con el perfil guardado (`GET /me/notification-preferences/repaso`). */
+  repaso: (organizationId: OrganizacionDeClave) => ["me", "profile", "calculado", "repaso", organizationId] as const,
+  /** Prefijo del repaso: cambia también al tocar los ajustes de avisos. */
+  repasos: ["me", "profile", "calculado", "repaso"] as const,
+  /** Perfil propuesto desde los contratos de una empresa (`GET /me/profile/propuesta`). */
+  propuesta: (empresaId: number) => ["propuesta-de-perfil", empresaId] as const,
+  /** Empresas por nombre o NIF, para elegir la tuya. */
+  empresas: (texto: string) => ["propuesta-de-perfil", "empresas", texto] as const,
 };
 
 export const calendarioKeys = {

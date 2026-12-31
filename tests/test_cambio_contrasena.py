@@ -209,7 +209,7 @@ def test_quien_entra_con_un_proveedor_pide_por_correo_su_primera_contrasena(clie
         _CHANGE, json={"current_password": PASSWORD, "new_password": _NUEVA}, headers=cab
     )
     assert cambio.status_code == 409
-    assert "Pide en Ajustes" in cambio.json()["detail"]
+    assert "Pide en Mi perfil" in cambio.json()["detail"]
 
     with patch.object(servicio, "send_password_reset_email") as enviar:
         respuesta = client.post("/api/v1/auth/password/first", headers=cab)

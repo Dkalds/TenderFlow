@@ -317,20 +317,20 @@ function paginaDe(slug: string, vista?: string | null): NavPage | undefined {
 }
 
 /**
- * ¿La pantalla es de la persona y no del mercado? En Ajustes no hay ningún dato
- * que exportar, filtrar ni actualizar: la barra de ámbito deja solo Buscar y la
- * campana.
+ * ¿La pantalla es de la persona y no del mercado? En Mi perfil no hay ningún
+ * dato que exportar, filtrar ni actualizar: la barra de ámbito deja solo Buscar
+ * y la campana.
  */
 export function esPantallaDeCuenta(pathname: string): boolean {
-  return pathname.replace(/^\//, "").split("/")[0] === "ajustes";
+  return pathname.replace(/^\//, "").split("/")[0] === "mi-perfil";
 }
 
 /**
  * Espacios que no leen el ámbito y no absorben ninguna ruta que lo declare: sin
  * esto caían en «ruta desconocida = todos» y la barra ofrecía filtros que no
- * cambiaban nada en Dirección ni en Ajustes.
+ * cambiaban nada en Dirección.
  */
-const ESPACIOS_SIN_AMBITO: ReadonlySet<string> = new Set(["direccion", "ajustes"]);
+const ESPACIOS_SIN_AMBITO: ReadonlySet<string> = new Set(["direccion"]);
 
 /** En Órganos, las listas de todo el mercado. Lo que sigue el equipo y la ficha se ven enteros. */
 const ORGANOS_CON_AMBITO: ReadonlySet<string | null | undefined> = new Set(["todos", "reparto"]);

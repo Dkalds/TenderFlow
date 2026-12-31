@@ -17,22 +17,28 @@ licitaciones publicadas después de este momento.
 
 from __future__ import annotations
 
+from collections.abc import Collection
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from db.email_supresion import esta_suprimida
 from db.events import append_domain_event
-from db.repositories import uso_diario
+from db.repositories import notification_settings, uso_diario
 from db.watchlist import list_entries_por_clave, matches_licitacion, update_last_notified
 from observability import AlertLevel, get_logger, notify
 from observability.alerts import ResultadoAlerta, enviar_email_transaccional
+from scheduler.jobs.event_dispatch import anotar_plazos_del_resumen, pasar_plazos_al_relevo
 from scheduler.pipeline_pasos import EnvioDeCorreoFallido
+from services.entrega_avisos import repartir_cola
 from services.watchlist import (
+    alguno_enviado,
     load_pending_digests,
     mark_digests_sent,
     query_licitaciones_batch,
     reencolar_digests,
 )
+from shared.dates import ahora_peninsular
 from shared.numeric import formatear_euros
 from shared.types import JsonDict
 from shared.user_key import user_key
@@ -209,7 +215,16 @@ def _con_pliegos(bloques: list[BloqueDigest]) -> list[BloqueDigest]:
 FRECUENCIAS_DIGEST: tuple[str, ...] = ("immediate", "daily", "weekly")
 
 
-def send_pending_digests(frequency: str = "daily") -> int:
+def enviar_resumenes_a_su_hora(ahora: datetime | None = None) -> int:
+    """El resumen de quien eligió hora y le toca ya. Repetirlo no manda otro."""
+    local = ahora_peninsular(ahora)
+    quienes = notification_settings.reclamar_resumenes(local.date(), local.hour)
+    return send_pending_digests("daily", a_su_hora=quienes) if quienes else 0
+
+
+def send_pending_digests(
+    frequency: str = "daily", *, a_su_hora: Collection[int] | None = None
+) -> int:
     """Envía los digests pendientes para la frecuencia indicada.
 
     Agrupa todas las coincidencias pendientes no enviadas por destinatario,
@@ -225,6 +240,8 @@ def send_pending_digests(frequency: str = "daily") -> int:
         frequency: ``'immediate'``, ``'daily'`` o ``'weekly'`` — filtra qué
             pending_digests procesar. ``immediate`` existe desde 2026-09: las
             reglas con esa frecuencia encolaban filas que nadie drenaba.
+        a_su_hora: solo el resumen de estas personas, a la hora que eligieron
+            (:func:`services.entrega_avisos.repartir_cola`).
 
     Returns:
         Número de emails de digest que el transporte dio por enviados.
@@ -238,7 +255,9 @@ def send_pending_digests(frequency: str = "daily") -> int:
             f"frequency debe ser una de {', '.join(FRECUENCIAS_DIGEST)}, no {frequency!r}"
         )
 
-    rows = load_pending_digests(frequency)
+    rows = pasar_plazos_al_relevo(
+        repartir_cola(load_pending_digests(frequency), frequency, a_su_hora)
+    )
 
     if not rows:
         log.debug("send_pending_digests_nothing", frequency=frequency)
@@ -280,8 +299,8 @@ def send_pending_digests(frequency: str = "daily") -> int:
         else:
             by_recipient[recipient][int(row["entry_id"])].append(row)
         user_key_de.setdefault(recipient, str(row.get("user_key") or ""))
-        claves_de[recipient].add(str(row.get("user_key") or ""))
-        ids_de[recipient].append(int(row["id"]))
+        claves_de[recipient].update(row["en_cola"].values())
+        ids_de[recipient].extend(row["en_cola"])
 
     def enviar_a(recipient: str) -> bool:
         by_entry = by_recipient.get(recipient, {})
@@ -324,10 +343,18 @@ def send_pending_digests(frequency: str = "daily") -> int:
                 )
             )
 
+        avisos = bloques_de_avisos(avisos_de.get(recipient, []), base_url)
+        # Lo que ya trae una regla no se repite entre lo que es para ti: la regla dice más.
+        vistas = {lic["id_externo"] for b in bloques for lic in b.licitaciones}
+        for bloque in (b for b in avisos if b.del_perfil):
+            nuevas = [lic for lic in bloque.licitaciones if lic["id_externo"] not in vistas]
+            if nuevas:
+                bloques.append(replace(bloque, licitaciones=primero_lo_que_cierra(nuevas)))
+                vistas.update(lic["id_externo"] for lic in nuevas)
         # El cupo del correo se reparte por orden de bloque: la regla con algo que
         # cierra pronto va antes, o el asunto anunciaría lo que el recorte tapa.
         bloques.sort(key=lambda b: not cierra_pronto(b.licitaciones[0]))
-        bloques.extend(bloques_de_avisos(avisos_de.get(recipient, []), base_url))
+        bloques.extend(b for b in avisos if not b.del_perfil)
         bloques = _con_pliegos(bloques)
 
         n = sum(len(b.licitaciones) for b in bloques if not b.es_aviso)
@@ -383,6 +410,11 @@ def send_pending_digests(frequency: str = "daily") -> int:
             # No le saldrá nunca: se salta en vez de reintentarse tres días.
             mark_digests_sent(ids_de[recipient])
             continue
+        claves = sorted(claves_de[recipient])
+        if alguno_enviado(ids_de[recipient], user_keys=claves):
+            # El resumen de su hora se ha adelantado: lo que quede sale en la pasada siguiente.
+            reencolar_digests(ids_de[recipient], user_keys=claves, fallo=False)
+            continue
         dominio = recipient.rpartition("@")[2] or "desconocido"
         try:
             enviado = enviar_a(recipient)
@@ -393,11 +425,12 @@ def send_pending_digests(frequency: str = "daily") -> int:
             enviado = False
         if enviado:
             mark_digests_sent(ids_de[recipient])
+            anotar_plazos_del_resumen(avisos_de.get(recipient, []))
             uso_diario.sumar("resumen_enviado")
             emails_sent += 1
             continue
         fallidos += 1
-        perdidas = reencolar_digests(ids_de[recipient], user_keys=sorted(claves_de[recipient]))
+        perdidas = reencolar_digests(ids_de[recipient], user_keys=claves)
         if perdidas:
             log.warning("watchlist_digest_perdido", recipient_dominio=dominio, filas=perdidas)
 

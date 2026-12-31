@@ -202,7 +202,7 @@ def test_cada_aviso_del_digest_trae_su_propia_baja() -> None:
     solo_avisos, html = _render(avisos, base, pie)
     assert f"{base}/api/v1/notifications/baja?u=7&tipo=licitacion.documento_nuevo&t=" in solo_avisos
     assert "Dejar de recibir este aviso por correo</a>" in html
-    assert f"{base}/ajustes?vista=notificaciones" in solo_avisos
+    assert f"{base}/mi-perfil?vista=avisos" in solo_avisos
     assert pie not in solo_avisos
 
     con_regla, _ = _render([_REGLA, *avisos], base, pie)

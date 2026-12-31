@@ -141,7 +141,7 @@ def test_el_correo_del_aviso_lleva_su_enlace_de_baja(tmp_db, correos, monkeypatc
     (correo,) = correos
     assert f"u={responsable}&tipo=pursuit.assigned&t=" in correo["baja"]
     assert correo["baja"] in correo["texto"]
-    assert "/ajustes?vista=notificaciones" in correo["texto"]
+    assert "/mi-perfil?vista=avisos" in correo["texto"]
 
 
 def test_quien_se_asigna_a_si_mismo_no_recibe_email_ni_alerta(tmp_db, correos):

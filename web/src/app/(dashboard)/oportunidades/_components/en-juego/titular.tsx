@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { ArrowRight, RadioTower } from "lucide-react";
+import { CifraBanda, CifrasBanda, FraseBanda } from "@/components/layout/banda";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { PursuitMetrics } from "@/hooks/use-pursuits";
 import { cn, formatCompactCurrency, formatNumber } from "@/lib/utils";
 import { fraseDeDecision, ponderadoDe, type EnJuego } from "../../_lib/en-juego";
-import { CifraBanda, CifrasBanda, FraseBanda } from "../banda";
 
 export function Titular({
   enJuego,

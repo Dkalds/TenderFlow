@@ -71,7 +71,7 @@ def process_password_reset_request(email: str) -> None:
 def enviar_enlace_primera_contrasena(user_id: int, email: str) -> None:
     """Manda el enlace para ponerse la primera contraseña.
 
-    Lo pide la propia persona desde Ajustes, porque entra con un proveedor.
+    Lo pide la propia persona desde Mi perfil, porque entra con un proveedor.
     Corre en segundo plano y **nunca lanza**, como
     :func:`process_password_reset_request`.
     """

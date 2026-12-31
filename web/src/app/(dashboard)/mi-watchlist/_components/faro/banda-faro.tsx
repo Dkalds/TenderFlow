@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import { FraseBanda } from "@/app/(dashboard)/oportunidades/_components/banda";
+import { FraseBanda } from "@/components/layout/banda";
 import { MARCO } from "@/components/layout/marco";
 import { cn } from "@/lib/utils";
 import { FaroDibujo } from "./faro-dibujo";

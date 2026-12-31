@@ -81,9 +81,10 @@ class Membresia(TypedDict):
 
 
 class Miembro(Membresia):
-    """Una membresía con el nombre y el correo de la cuenta (``users``)."""
+    """Una membresía con el nombre, el cargo y el correo de la cuenta (``users``)."""
 
     display_name: str | None
+    cargo: str | None
     email: str | None
 
 
@@ -277,7 +278,7 @@ class OrganizationRepository:
                 self._retirar_huellas_de_gestor(conn, organization_id, user_id)
             row = conn.execute(
                 "SELECT m.organization_id, m.user_id, m.role, m.status, "
-                "m.created_at, m.updated_at, u.display_name, u.email "
+                "m.created_at, m.updated_at, u.display_name, u.cargo, u.email "
                 "FROM organization_memberships m "
                 "JOIN users u ON u.id = m.user_id "
                 "WHERE m.organization_id = %s AND m.user_id = %s",
@@ -403,7 +404,7 @@ class OrganizationRepository:
         with connect_read() as conn:
             cur = conn.execute(
                 "SELECT m.organization_id, m.user_id, m.role, m.status, "
-                "m.created_at, m.updated_at, u.display_name, u.email "
+                "m.created_at, m.updated_at, u.display_name, u.cargo, u.email "
                 "FROM organization_memberships m "
                 "JOIN users u ON u.id = m.user_id "
                 "WHERE m.organization_id = %s ORDER BY m.role, m.user_id",

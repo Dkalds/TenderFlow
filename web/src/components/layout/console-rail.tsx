@@ -126,7 +126,7 @@ export function ConsoleRail() {
     initDensity();
   }, []);
 
-  // Con poco alto los destinos se desplazan, y al entrar en Equipo o en Ajustes
+  // Con poco alto los destinos se desplazan, y al entrar en Equipo o en Mi perfil
   // el activo quedaba bajo el pliegue. El nº de espacios cuenta: crece al llegar
   // el rol de la organización y empuja a los de abajo.
   const cajaRef = React.useRef<HTMLDivElement>(null);

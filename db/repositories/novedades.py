@@ -8,11 +8,18 @@ sin usarlo.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from db.database import connect_read
 from db.repositories.base import rows_to_dicts
-from db.sql_fragments import fechas_ts_lectura_activa, instante_sql, param_instante_sql
+from db.sql_fragments import (
+    cortes_publicacion_noticia,
+    fechas_ts_lectura_activa,
+    instante_sql,
+    param_instante_sql,
+)
+from shared.dates import instante_utc
 
 __all__ = [
     "AvisosSeguidosRepository",
@@ -210,6 +217,25 @@ class AvisosSeguidosRepository:
     la mayoría de filas nuevas sean de expedientes que no sigue nadie y por
     eso no vuelvan en la consulta.
     """
+
+    def abiertas_vistas_entre(self, *, desde_iso: str, hasta_iso: str) -> dict[str, datetime]:
+        """Cuándo entró en la base cada expediente de ``(desde_iso, hasta_iso]`` aún en plazo.
+
+        «Nuevo» es ``primera_extraccion``, como en las reglas: la fecha de la fuente
+        llega con retraso en una de cada cinco altas. El corte por ``fecha_limite`` es
+        el prefiltro con índice; el cierre exacto lo mira quien puntúa.
+        """
+        primera = instante_sql("licitaciones", "primera_extraccion", "l")
+        param = param_instante_sql()
+        plazo, _ = cortes_publicacion_noticia(desde_iso)
+        with connect_read() as c:
+            filas = c.execute(
+                f"SELECT l.id_externo, {primera} FROM licitaciones l "
+                f"WHERE l.fecha_limite >= %s AND {primera} > {param} AND {primera} <= {param}",
+                (plazo, desde_iso, hasta_iso),
+            ).fetchall()
+        vistas = {str(id_externo): instante_utc(cuando) for id_externo, cuando in filas}
+        return {id_externo: cuando for id_externo, cuando in vistas.items() if cuando}
 
     def max_documento_id(self) -> int:
         with connect_read() as c:

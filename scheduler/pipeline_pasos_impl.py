@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
@@ -527,6 +528,16 @@ def _esperar_fichas_del_resumen(fichas: list[int]) -> None:
         log.warning("digest_fichas_failed", error=str(e), exc_info=True)
 
 
+def _programar_resumenes_a_su_hora() -> None:
+    from services.entrega_avisos import programar_resumenes
+
+    try:
+        programar_resumenes()
+    except Exception as e:
+        _contar_error("resumenes_a_su_hora")
+        log.warning("resumenes_a_su_hora_failed", error=str(e), exc_info=True)
+
+
 def _run_digests() -> dict[str, str]:
     """Drena ``pending_digests`` para las tres frecuencias.
 
@@ -539,6 +550,9 @@ def _run_digests() -> dict[str, str]:
       admitía daily/weekly y aquí sólo se invocaban esas dos.
     - ``daily`` y ``weekly``: una vez por periodo, con la primera pasada que caiga
       en la ventana de entrega (:func:`_es_ventana_de_entrega`).
+    - El diario de quien eligió días y hora sale por la cola a esa hora
+      (``TIPO_RESUMEN_A_SU_HORA``). Cada pasada encola las siguientes entregas y
+      manda las que hayan pasado de hora sin que nadie las hiciera.
 
     Antes de 2026-08 ni daily ni weekly se enviaban en producción, porque
     ``send_pending_digests`` sólo estaba registrado en el plano APScheduler,
@@ -552,16 +566,16 @@ def _run_digests() -> dict[str, str]:
         EnvioDeCorreoFallido: si entre las tres frecuencias había resúmenes que
             enviar y no salió ninguno. Se lanza al final, con las tres ya recorridas.
     """
-    from scheduler.watchlist_alerts import send_pending_digests
+    from scheduler.watchlist_alerts import enviar_resumenes_a_su_hora, send_pending_digests
 
     enviados = 0
     fallidos = 0
     sin_preparar = 0
 
-    def enviar(frecuencia: str) -> None:
+    def enviar(mandar: Callable[[], int]) -> None:
         nonlocal enviados, fallidos, sin_preparar
         try:
-            enviados += send_pending_digests(frecuencia)
+            enviados += mandar()
         except EnvioDeCorreoFallido as exc:
             # No sube: `_run_periodic` reabriría la ventana y la pasada siguiente
             # mandaría otro diario. Lo que no salió ya vuelve por `immediate`.
@@ -574,10 +588,12 @@ def _run_digests() -> dict[str, str]:
         return resultado
 
     resultado: dict[str, str] = {}
-    enviar("immediate")
+    enviar(lambda: send_pending_digests("immediate"))
     resultado["immediate"] = "ok"
     fichas = _pedir_fichas_del_resumen()
     _pedir_fichas_del_radar(len(fichas))
+    _programar_resumenes_a_su_hora()
+    enviar(enviar_resumenes_a_su_hora)
     if not _es_ventana_de_entrega():
         log.debug("pipeline_digests_fuera_de_ventana")
         resultado["daily"] = "skipped"
@@ -586,11 +602,13 @@ def _run_digests() -> dict[str, str]:
 
     def enviar_diario() -> None:
         _esperar_fichas_del_resumen(fichas)
-        enviar("daily")
+        enviar(lambda: send_pending_digests("daily"))
 
     resultado["daily"] = _run_periodic("digest_daily", _segundos_hasta_la_entrega(1), enviar_diario)
     resultado["weekly"] = _run_periodic(
-        "digest_weekly", _segundos_hasta_la_entrega(7), lambda: enviar("weekly")
+        "digest_weekly",
+        _segundos_hasta_la_entrega(7),
+        lambda: enviar(lambda: send_pending_digests("weekly")),
     )
     return cerrar(resultado)
 

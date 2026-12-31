@@ -195,9 +195,10 @@ en [docs/frontend-motion.md](docs/frontend-motion.md).
 **Key Characteristics:**
 
 - Un marco oscuro (rail, barra superior e inferior del móvil, las bandas de
-  Oportunidades y Dirección, y el Resumen entero) y un contenido claro.
+  Oportunidades, Dirección y Mi perfil, y el Resumen entero) y un contenido claro.
 - Verde pino para actuar; sol para decir «estás aquí» y, en el Resumen, Oportunidades,
-  Dirección y la Agenda, «esto te espera» y «es hoy»; azul de profundidad para puntuar.
+  Dirección, la Agenda y Mi perfil, «esto te espera» y «es hoy»; azul de profundidad para
+  puntuar.
 - Archivo ancha en titulares y cifras protagonistas; Geist en todo lo demás.
 - Láminas opacas con borde sobre papel; la sombra solo en lo que flota.
 - Movimiento corto (150 ms) y únicamente cuando explica un cambio.
@@ -225,10 +226,13 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
   hoy y lo tuyo que cierra hoy; en Oportunidades, la decisión pendiente y lo que
   cierra hoy; en Dirección, la línea de hoy, las ofertas que llevan tiempo sin
   resultado, las que cierran en siete días o menos y el objetivo elegido; en la
-  Agenda, la tira de Hoy y «Sin decidir». Fuera de ahí y de la portada no se usa.
+  Agenda, la tira de Hoy y «Sin decidir»; en Mi perfil, las calientes del mar, la línea
+  de hoy y lo que te avisa al momento. Fuera de ahí y de la portada no se usa.
 - **Orilla** (`orilla`): el agua clara sobre el marco. En el Resumen, lo que flota en
   su mapa (los días y las licitaciones); en Oportunidades, el filo de luz del río; en
-  las dos, la segunda línea del titular cuando nada espera por ti.
+  las dos, la segunda línea del titular cuando nada espera por ti. En Mi perfil, la
+  superficie del agua y las licitaciones que no son para ti; las que sí, y no son
+  calientes, van en `rail-foreground`.
 
 ### Cumbre y estratos (Dirección)
 
@@ -267,6 +271,17 @@ días hasta el cierre; en Expediente, la vida del contrato.
   nunca como una fecha.
 - Lo que se elige en el río se elige también en la tabla o la lista de debajo; en
   móvil el río baja por la izquierda y cada fila lleva su dato escrito.
+
+### El mar (Mi perfil)
+
+- Usa las aguas del río. En **Qué busco**, cada licitación abierta es un punto: a la
+  derecha, más importe; más hondo, más puntuación. Ahí la profundidad sí puntúa, y cada
+  banda lleva su nombre escrito. Al cambiar un peso o el rango, los puntos se mueven.
+- En **Avisos**, el eje son los días: sobre el agua, lo que te habría interrumpido;
+  debajo, lo que habría esperado al resumen. A la derecha de hoy, los plazos y la calma
+  de la pausa.
+- Los dos dibujos van `aria-hidden`: lo que enseñan se lee en la frase de la banda, en
+  el buscador y en las listas de debajo.
 
 ### Cota (la puntuación como profundidad)
 
@@ -322,12 +337,13 @@ las series categóricas que de verdad necesitan distinguirse.
 rampa de cota la única de puntuación. Ningún botón va en color de cota y ninguna
 banda en verde de acción.
 
-**The One Sun Rule.** El sol va en el marco y dice dónde estás. Hay cinco excepciones.
+**The One Sun Rule.** El sol va en el marco y dice dónde estás. Hay seis excepciones.
 En el Resumen es hoy (la línea del mapa) y lo tuyo que cierra hoy. En Oportunidades
 dice qué espera por ti (si no espera nada, no sale), por qué pierdes y dónde cae hoy
 en el eje de los contratos. En Dirección dice cuándo: hoy, lo que no espera y hasta
 dónde quieres llegar. En la Agenda, qué es hoy y qué está por decidir. En Mi Watchlist
-es la luz del faro: lo que se vigila y lo que falta por mirar. No decora.
+es la luz del faro: lo que se vigila y lo que falta por mirar. En Mi perfil, qué
+licitaciones son las calientes, dónde cae hoy y qué te avisa al momento. No decora.
 
 **The One Grey Family Rule.** Un solo gris, con un punto de verde, en todo el
 producto: nada de pizarra (tono ~200), ni negro puro, ni la paleta cruda de

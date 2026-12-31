@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { Sitio } from "@/components/console/sitio";
+import { useValoresAnimados } from "@/hooks/use-valores-animados";
 import { cn } from "@/lib/utils";
-import { useAnchosAnimados } from "../../_hooks/use-anchos-animados";
 import { GO_NO_GO } from "../../_lib/en-juego";
 import {
   anchosDelRio,
@@ -18,7 +19,6 @@ import {
   TOPE_BOYAS,
   TRAMO_DECISION,
 } from "../../_lib/rio";
-import { Sitio } from "../sitio";
 
 export interface Boya {
   id: number;
@@ -72,7 +72,7 @@ export function RioDibujo({
   boyas: readonly (readonly Boya[])[];
   onElegir: (id: number) => void;
 }) {
-  const anchos = useAnchosAnimados(anchosDelRio(importes));
+  const anchos = useValoresAnimados(anchosDelRio(importes));
   const idTramo = React.useId();
   const orilla = [mar(), cauce(anchos)];
   const presa = dique(anchos);

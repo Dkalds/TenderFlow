@@ -119,10 +119,16 @@ def _destinatarios(fila: ProgramacionRow) -> list[tuple[int | None, str]]:
 
 
 def _lo_apago(user_id: int, organization_id: int) -> bool:
-    """Si esa persona puso el informe en ``off`` en el canal ``email``."""
+    """Si esa persona puso el informe en ``off`` en el canal ``email``, o está en pausa.
+
+    El de una semana en pausa no se guarda para la vuelta: el siguiente trae lo de hoy.
+    """
     from db.repositories import notification_preferences as prefs
+    from services.entrega_avisos import en_pausa
 
     try:
+        if en_pausa([user_id]):
+            return True
         frecuencia = prefs.resolver(
             user_id, tipo=TIPO_AVISO, canal="email", organization_id=organization_id
         )

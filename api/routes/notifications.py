@@ -335,7 +335,7 @@ def _apagar_por_enlace(user_id: int, tipo: str, token: str) -> tuple[bool, str |
     # la preferencia de una organización concreta gana sobre la global: apagar
     # sólo la global dejaba el enlace sin efecto para quien tuviera una.
     apagar_canal(user_id, tipo=tipo, canal="email")
-    return True, url_absoluta("/ajustes?vista=notificaciones&baja=1")
+    return True, url_absoluta("/mi-perfil?vista=avisos&baja=1")
 
 
 @router.get(
@@ -343,7 +343,7 @@ def _apagar_por_enlace(user_id: int, tipo: str, token: str) -> tuple[bool, str |
     response_model=StatusOk,
     summary="Dejar de recibir por correo un tipo de notificación",
     responses={
-        303: {"description": "Redirige a Ajustes con el tipo ya apagado"},
+        303: {"description": "Redirige a los Avisos de Mi perfil con el tipo ya apagado"},
         403: {"description": "Firma inválida o tipo desconocido"},
     },
 )

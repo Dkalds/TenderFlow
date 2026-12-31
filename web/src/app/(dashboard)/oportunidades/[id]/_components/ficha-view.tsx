@@ -7,9 +7,9 @@ import { useQueryState } from "nuqs";
 import { EnlaceIr, PanelError, panelDePestana } from "@/components/console/panel";
 import { usePursuit, type Pursuit } from "@/hooks/use-pursuits";
 import { useTituloPestana } from "@/hooks/use-titulo-pestana";
+import { memoriaDeDibujo } from "@/hooks/use-valores-animados";
 import { separarFormula } from "@/lib/formula-titulo";
 import { cuandoEste, llevarA } from "@/lib/llevar-a";
-import { memoriaDeRio } from "../../_hooks/use-anchos-animados";
 import { useSalidaFase } from "../../_hooks/use-salida-fase";
 import type { LugarPaso } from "../../_lib/salida-fase";
 import { ANCLA_TAREAS, lugarDe, type Vista } from "../_lib/vistas";
@@ -56,7 +56,7 @@ function Ficha({ pursuit, tab, onTab }: { pursuit: Pursuit; tab: string | null; 
     tareas: window.location.hash === `#${ANCLA_TAREAS}`,
     entrega: false,
   }));
-  const [rio] = React.useState(memoriaDeRio);
+  const [rio] = React.useState(memoriaDeDibujo);
   const { vista } = lugar;
 
   const alternar = (fila: Fila, abierta: boolean) => setAbiertas((antes) => ({ ...antes, [fila]: abierta }));

@@ -71,9 +71,10 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 | `emitir_clave_smoke` | cola | tenderflow-api (ADR-028 §G) |
 | `cerrar_rotacion_smoke` | cola | tenderflow-api (ADR-028 §G) |
 | `auditar_automaticas` | cola | tenderflow-api (ADR-028 §G) |
+| `resumen_a_su_hora` | cola | tenderflow-api (ADR-028 §G) |
 | `paso_pipeline` | pipeline | cierre de la pasada (Actions) |
 
-**26 jobs, todos con plano verificado.**
+**27 jobs, todos con plano verificado.**
 
 ## Ratchet TID251 — acceso directo a BD fuera de repositories
 
@@ -105,9 +106,9 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 
 ## Superficie de la API
 
-**366 endpoints** expuestos.
+**371 endpoints** expuestos.
 
-Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada uno con su motivo: **88** (`scripts/check_api_surface.py`).
+Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada uno con su motivo: **93** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -305,10 +306,15 @@ Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada u
 | DELETE | `/api/v1/me/mcp-clients/{client_id}` |
 | GET | `/api/v1/me/notification-preferences` |
 | PUT | `/api/v1/me/notification-preferences` |
+| PUT | `/api/v1/me/notification-preferences/entrega` |
+| POST | `/api/v1/me/notification-preferences/prueba` |
+| GET | `/api/v1/me/notification-preferences/repaso` |
 | DELETE | `/api/v1/me/profile` |
 | GET | `/api/v1/me/profile` |
 | PUT | `/api/v1/me/profile` |
+| POST | `/api/v1/me/profile/encaje` |
 | POST | `/api/v1/me/profile/preview` |
+| GET | `/api/v1/me/profile/propuesta` |
 | DELETE | `/api/v1/me/sessions` |
 | GET | `/api/v1/me/sessions` |
 | DELETE | `/api/v1/me/sessions/{session_id}` |

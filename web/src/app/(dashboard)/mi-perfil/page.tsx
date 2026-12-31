@@ -1,193 +1,111 @@
 "use client";
 
 /**
- * Mi perfil — cómo se puntúan las oportunidades para este usuario.
+ * Mi perfil — qué buscas, qué te interrumpe y tu cuenta. Es la única puerta de
+ * los ajustes de la persona: los de la organización están en Equipo.
  *
- * El estado y las llamadas viven en `_hooks/use-perfil-scoring.ts`; cada bloque
- * del formulario, en `_components/`. Aquí queda el orden de la página: primero
- * qué te interesa, después cuánto pesa cada criterio —el orden en que lo
- * promete el menú—, y al lado, cómo quedaría el Radar con lo que hay en
- * pantalla.
- *
- * Solo hay un formulario y una barra de guardado. Los ajustes de la
- * organización (tecnologías, informe semanal) están en Equipo › Organización y
- * los datos de la cuenta, en Ajustes: cada uno guardaba por su lado y esta
- * página acababa con cuatro botones de guardar.
+ * El formulario de «Qué busco» vive aquí y no en su vista: cambiar de pestaña no
+ * lo pierde, y «Guardar» sigue a la vista desde cualquiera. En Avisos y en Mi
+ * cuenta cada cosa se guarda en su sitio.
  *
  * El esqueleto va **dentro** de `SpaceShell` y es el mismo que pinta el
  * `loading.tsx` de la ruta: con él fuera, la cabecera del espacio aparecía, se
  * iba mientras llegaba el perfil y volvía.
  */
 
+import { useState } from "react";
+import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 import { AvisoCambiosSinGuardar } from "@/components/aviso-cambios-sin-guardar";
-import { Aviso, EnlaceIr, PanelError } from "@/components/console/panel";
-import { SpaceShell } from "@/components/layout/space-shell";
-import { useMetaFilters } from "@/hooks/use-meta-filters";
-import { formatDateTime } from "@/lib/utils";
-import { cuerpoDePerfil, usePerfilScoring } from "./_hooks/use-perfil-scoring";
+import { PanelError } from "@/components/console/panel";
+import { Recuadro } from "@/components/layout/banda";
+import { VistaMarcoEsqueleto } from "@/components/layout/marco-esqueleto";
+import { SpaceShell, useSpaceView } from "@/components/layout/space-shell";
+import { Button } from "@/components/ui/button";
+import { CONSOLE_SPACES } from "@/lib/console-spaces";
+import { VISTAS_FUSIONADAS } from "@/lib/space-views";
+import { PrimeraVez } from "./_components/primera-vez";
+import { QueBuscoView } from "./_components/que-busco/que-busco-view";
+import { cuerpoDePerfil, type Perfil, usePerfilScoring } from "./_hooks/use-perfil-scoring";
 import { useVistaPrevia } from "./_hooks/use-vista-previa";
-import { AmbitoOrganizacion } from "./_components/ambito-organizacion";
-import { AmbitoPerfilCard } from "./_components/ambito-perfil-card";
-import { CpvsInteresCard, KeywordsAfinidadCard } from "./_components/afinidad-cards";
-import { BarraGuardado } from "./_components/barra-guardado";
-import { PerfilEsqueleto } from "./_components/perfil-esqueleto";
-import { PesosPropuestosCard } from "./_components/pesos-propuestos-card";
-import { PesosScoringCard } from "./_components/pesos-scoring-card";
-import { RangoImporteCard } from "./_components/rango-importe-card";
-import { VistaPreviaCard } from "./_components/vista-previa-card";
 
-/** Título de una de las dos mitades del formulario. */
-function TituloSeccion({ id, children }: { id: string; children: React.ReactNode }) {
+const SPACE = CONSOLE_SPACES.find((space) => space.key === "mi-perfil")!;
+/** Las vistas que tuvo Ajustes y ahora son un sitio dentro de otra. */
+const FUSIONADAS = new Map((VISTAS_FUSIONADAS["mi-perfil"] ?? []).map((vista) => [vista.key, vista]));
+
+const AvisosView = dynamic(() => import("./_components/avisos/avisos-view"), {
+  loading: () => <VistaMarcoEsqueleto />,
+});
+const CuentaView = dynamic(() => import("./_components/cuenta/cuenta-view"), {
+  loading: () => <VistaMarcoEsqueleto />,
+});
+
+function QueBusco({ perfil, enBlanco, onEnBlanco }: { perfil: Perfil; enBlanco: boolean; onEnBlanco: () => void }) {
+  const { data } = perfil;
+  // Manda lo guardado y no lo que hay en pantalla: escribir la primera palabra no cambia de vista.
+  const primeraVez = !enBlanco && !perfil.hasProfile && !perfil.inherited;
+  const previa = useVistaPrevia(cuerpoDePerfil(perfil.valores, perfil.organizationId), {
+    enabled: data !== undefined && perfil.weightsValid && !primeraVez,
+  });
+
+  if (perfil.isLoading) return <VistaMarcoEsqueleto />;
+  if (perfil.errorDeCarga && data === undefined) {
+    return (
+      <div className="h-full overflow-y-auto">
+        <Recuadro>
+          <PanelError
+            variant="inline"
+            title="No se pudo cargar tu perfil"
+            error={perfil.errorDeCarga}
+            onRetry={perfil.reintentarCarga}
+          />
+        </Recuadro>
+      </div>
+    );
+  }
+  if (primeraVez) return <PrimeraVez perfil={perfil} onEnBlanco={onEnBlanco} />;
+  return <QueBuscoView perfil={perfil} previa={previa} />;
+}
+
+function Acciones({ perfil }: { perfil: Perfil }) {
+  const guardando = perfil.saveMut.isPending;
   return (
-    <h2 id={id} className="font-display text-tf-title font-semibold">
-      {children}
-    </h2>
+    <>
+      {perfil.motivoBloqueo && (
+        <p role="status" className="text-tf-meta max-w-80 text-pretty">
+          {perfil.motivoBloqueo}
+        </p>
+      )}
+      <Button variant="ghost" disabled={guardando} onClick={perfil.descartar}>
+        Descartar
+      </Button>
+      <Button disabled={guardando || perfil.motivoBloqueo !== null} onClick={perfil.guardar}>
+        {guardando ? "Guardando…" : "Guardar"}
+      </Button>
+    </>
   );
 }
 
 export default function MiPerfilPage() {
   const perfil = usePerfilScoring();
-  const { data, saveMut, deleteMut } = perfil;
-  const catalogoCpv = useMetaFilters().data?.cpv_nombres ?? [];
-  const previa = useVistaPrevia(cuerpoDePerfil(perfil.valores, perfil.organizationId), {
-    enabled: data !== undefined && perfil.weightsValid,
-  });
-
-  if (perfil.isLoading) {
-    return (
-      <SpaceShell spaceKey="mi-perfil">
-        <PerfilEsqueleto />
-      </SpaceShell>
-    );
-  }
-
-  if (perfil.errorDeCarga && data === undefined) {
-    return (
-      <SpaceShell spaceKey="mi-perfil">
-        <PanelError title="No se pudo cargar tu perfil" error={perfil.errorDeCarga} onRetry={perfil.reintentarCarga} />
-      </SpaceShell>
-    );
-  }
-
-  // Guardar reemplaza el perfil entero: sobre uno desactualizado desharía lo
-  // último que se guardó, p. ej. los pesos de una propuesta recién aplicada.
-  const motivoBloqueo = perfil.errorDeCarga
-    ? "Vuelve a cargar tu perfil para poder guardar."
-    : perfil.weightsValid
-      ? null
-      : (perfil.weights.afinidad ?? 0) >= 100
-        ? "La afinidad no puede quedarse con los 100 puntos: deja algo a otra dimensión."
-        : "Los pesos deben sumar 100 para guardar.";
+  // Aquí por lo mismo que el formulario: al volver de otra pestaña se sigue donde se estaba.
+  const [enBlanco, setEnBlanco] = useState(false);
+  const { view, setView } = useSpaceView(SPACE);
+  const fusionada = FUSIONADAS.get(useSearchParams().get("vista") ?? "");
+  const vista = fusionada?.en ?? view;
 
   return (
-    <SpaceShell spaceKey="mi-perfil">
+    <SpaceShell
+      spaceKey="mi-perfil"
+      view={vista}
+      onViewChange={setView}
+      actions={perfil.dirty && <Acciones perfil={perfil} />}
+      marco
+    >
       <AvisoCambiosSinGuardar activo={perfil.dirty} />
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,42rem)_minmax(0,1fr)] xl:items-start">
-        <div className="space-y-8">
-          <p className="text-tf-body text-muted-foreground text-pretty">
-            Decide cómo se puntúan las oportunidades en Resumen, Radar, Licitaciones y Mercado, por separado en cada
-            organización. Las alertas por banda y las fichas de órgano usan la puntuación general.
-            {perfil.hasProfile && data?.updated_at && ` Guardado el ${formatDateTime(data.updated_at)}.`}
-          </p>
-
-          {perfil.errorDeCarga && (
-            <PanelError
-              title="No se pudo actualizar tu perfil"
-              error={perfil.errorDeCarga}
-              message="Lo que ves puede no ser lo último que guardaste. Al reintentar se carga lo guardado, y los cambios sin guardar pueden perderse."
-              onRetry={perfil.reintentarCarga}
-            />
-          )}
-
-          {/* Arriba, antes del primer campo: una etiqueta de «heredado» al final
-              de la página no contaba que todo lo de encima era de otra persona,
-              ni que guardar crea un perfil nuevo en vez de editar el del equipo. */}
-          {perfil.inherited && (
-            <Aviso tone="info" role="note" title="Estás usando el perfil compartido de tu organización">
-              Lo que ves aquí lo configuró otra persona. Al guardar creas tu propio perfil, privado salvo que lo
-              compartas; el de la organización no cambia.
-            </Aviso>
-          )}
-
-          <section aria-labelledby="mp-intereses" className="space-y-4">
-            <TituloSeccion id="mp-intereses">Qué te interesa</TituloSeccion>
-            <KeywordsAfinidadCard
-              keywords={perfil.keywords}
-              kwInput={perfil.kwInput}
-              onKwInputChange={perfil.setKwInput}
-              onAdd={perfil.addKeyword}
-              onRemove={perfil.removeKeyword}
-            />
-            <CpvsInteresCard
-              cpvs={perfil.cpvs}
-              cpvInput={perfil.cpvInput}
-              onCpvInputChange={perfil.setCpvInput}
-              onAdd={perfil.addCpv}
-              onRemove={perfil.removeCpv}
-              error={perfil.errores.cpvs}
-              catalogo={catalogoCpv}
-            />
-            <RangoImporteCard
-              importeMin={perfil.importeMin}
-              importeMax={perfil.importeMax}
-              onImporteMinChange={perfil.setImporteMin}
-              onImporteMaxChange={perfil.setImporteMax}
-              errores={perfil.errores}
-            />
-          </section>
-
-          <section aria-labelledby="mp-pesos" className="space-y-4">
-            <TituloSeccion id="mp-pesos">Cuánto pesa cada criterio</TituloSeccion>
-            <PesosScoringCard
-              weights={perfil.weights}
-              onWeightsChange={perfil.setWeights}
-              onWeightChange={perfil.handleWeightChange}
-              onReset={perfil.handleResetWeights}
-            />
-            {/* Pegada a los sliders que propone cambiar: leerla en otro sitio
-                obligaría a recordar los seis números de arriba. */}
-            <PesosPropuestosCard bloqueada={perfil.dirty} />
-          </section>
-
-          <section aria-labelledby="mp-ambito" className="space-y-4">
-            <TituloSeccion id="mp-ambito">Quién lo usa</TituloSeccion>
-            <AmbitoPerfilCard
-              shared={perfil.sharedWithOrganization}
-              onSharedChange={perfil.setSharedWithOrganization}
-            />
-            <AmbitoOrganizacion />
-            <p className="text-tf-meta text-muted-foreground">
-              <EnlaceIr href="/ajustes?vista=privacidad">
-                Exportar o eliminar tus datos, en Ajustes › Privacidad
-              </EnlaceIr>
-            </p>
-          </section>
-
-          <BarraGuardado
-            dirty={perfil.dirty}
-            motivoBloqueo={motivoBloqueo}
-            guardando={saveMut.isPending}
-            onGuardar={perfil.guardar}
-            onDescartar={perfil.descartar}
-            puedeEliminar={perfil.hasProfile && !perfil.inherited}
-            compartido={data?.visibility === "organization"}
-            eliminando={deleteMut.isPending}
-            onEliminar={() => deleteMut.mutate()}
-          />
-        </div>
-
-        <aside aria-label="Vista previa del Radar" className="xl:sticky xl:top-0">
-          <VistaPreviaCard
-            previa={previa.data}
-            cargando={previa.cargando}
-            desfasada={previa.desfasada}
-            error={previa.error}
-            onRetry={() => void previa.refetch()}
-            conCambios={perfil.dirty}
-            disponible={perfil.weightsValid}
-          />
-        </aside>
-      </div>
+      {vista === "que-busco" && <QueBusco perfil={perfil} enBlanco={enBlanco} onEnBlanco={() => setEnBlanco(true)} />}
+      {vista === "avisos" && <AvisosView />}
+      {vista === "cuenta" && <CuentaView ancla={fusionada?.ancla} />}
     </SpaceShell>
   );
 }

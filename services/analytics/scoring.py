@@ -43,10 +43,10 @@ y el modelo con su explicación solo para las que se devuelven.
 
 from __future__ import annotations
 
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Literal
 
 import numpy as np
-import numpy.typing as npt
 import pandas as pd
 
 from config import settings
@@ -57,6 +57,7 @@ from services.analytics._scoring_core import (
     FLAG_ANULACION,
     ScoringProfile,
     _effective_weights,
+    _Puntuaciones,
     _puntuar,
     _ScoringContext,
 )
@@ -64,13 +65,12 @@ from services.analytics._scoring_models import (
     ElegibilidadEstado,
     ScoredOpportunity,
     ScoringFilters,
-    ScoringPreview,
-    ScoringPreviewItem,
     ScoringResult,
     _build_signals_health,
     _oportunidades,
 )
 from services.analytics.affinity import resolve_portfolio, score_affinity_batch
+from services.analytics.para_ti import clasificar, sin_excluidas
 from services.analytics.scoring_signals import (
     ImportePercentiles,
     MargenStats,
@@ -82,7 +82,7 @@ from services.analytics.scoring_signals import (
 from shared.dto import OrganizationSettings
 
 # Los tipos que `api/` y `scheduler/` importan de aquí junto a las funciones.
-__all__ = ["ScoringFilters", "ScoringPreview", "ScoringProfile", "ScoringResult"]
+__all__ = ["ScoringFilters", "ScoringProfile", "ScoringResult"]
 
 log = get_logger(__name__)
 
@@ -216,7 +216,7 @@ def _build_context(
 
     # Solo se consulta si la dimensión pesa: un perfil legado sin la clave no
     # paga la query. Si el llamador ya la cargó para el mismo ``df`` (p. ej.
-    # ``previsualizar_scoring``), se reutiliza sin repetir el viaje a BD.
+    # ``comparar_perfiles``), se reutiliza sin repetir el viaje a BD.
     if eff_weights.get("senal_tecnica", 0) > 0:
         tech_signal = (
             _load_tech_signal(df, tecnologia)
@@ -489,6 +489,8 @@ def _perfil_guardado(
             cpvs=raw_profile.get("cpvs"),
             importe_min=raw_profile.get("importe_min"),
             importe_max=raw_profile.get("importe_max"),
+            ccaa=raw_profile.get("ccaa"),
+            excluidas=raw_profile.get("excluidas"),
         ),
         "ok",
     )
@@ -659,6 +661,16 @@ def get_scoring(
     # En modo page-aligned (`ids`) se traen exactamente esas filas, cualquiera
     # sea su estado y su plazo, para no romper el alineado con el listado.
     hoy_iso = pd.Timestamp.now("UTC").strftime("%Y-%m-%d")
+    profile: ScoringProfile | None = None
+    profile_status = "ok"
+    if user_id is not None:
+        profile, profile_status = _perfil_guardado(organization_id, user_id)
+    para_ti = (profile or ScoringProfile()) if filters.para_ti and not filters.ids else None
+    terminos_perfil: int | None = None
+    # Con el perfil ilegible se queda en `null`: un 0 diría que no lo ha rellenado.
+    if para_ti and profile_status == "ok":
+        terminos_perfil = len(para_ti.afinidad_keywords or ()) + len(para_ti.cpvs or ())
+
     reglas_activas: int | None = None
     if filters.ids:
         rows = _repo.licitaciones_by_ids([str(i) for i in filters.ids])
@@ -675,11 +687,13 @@ def get_scoring(
         rows = _repo.scoring_candidates(
             hoy_iso=hoy_iso,
             filters=_ambito_como_filtros(organization_id, filters.tecnologia),
+            solo_ids=filters.entre,
         )
 
+    vacio = ScoringResult(reglas_activas=reglas_activas, terminos_perfil=terminos_perfil)
     if not rows:
         log.info("analytics_scoring_done", total=0)
-        return ScoringResult(reglas_activas=reglas_activas)
+        return vacio
 
     df = _marco_puntuable(rows)
 
@@ -690,19 +704,23 @@ def get_scoring(
         df, descartadas = _sin_descartadas(df, user_id, organization_id)
         if df.empty:
             log.info("analytics_scoring_done", total=0, descartadas=descartadas)
-            return ScoringResult(reglas_activas=reglas_activas)
+            return vacio
 
     if filters.exclude_con_oportunidad and organization_id is not None and not filters.ids:
         df = _sin_oportunidad(df, organization_id)
         if df.empty:
             log.info("analytics_scoring_done", total=0)
-            return ScoringResult(reglas_activas=reglas_activas)
+            return vacio
 
-    # Cargar perfil del usuario si se proporciona
-    profile: ScoringProfile | None = None
-    profile_status = "ok"
-    if user_id is not None:
-        profile, profile_status = _perfil_guardado(organization_id, user_id)
+    # Lo que la persona no quiere ver sale antes de ordenar, como los descartes.
+    # Ni en modo ids (manda el listado) ni en «de mis alertas»: ahí ya se avisó.
+    if not filters.ids and not filters.de_mis_alertas:
+        df = sin_excluidas(df, profile)
+    if para_ti:
+        df = df[clasificar(df, para_ti).para_ti]
+    if df.empty:
+        log.info("analytics_scoring_done", total=0)
+        return vacio
 
     # Construir contexto inmutable (P10/P90 del universo vivo vía SQL cacheado
     # + señales + settings/perfil). Los percentiles se calculan en Postgres
@@ -756,24 +774,31 @@ def get_scoring(
         total_scored=total,
         signals=_build_signals_health(ctx, profile_status),
         reglas_activas=reglas_activas,
+        terminos_perfil=terminos_perfil,
     )
     log.info("analytics_scoring_done", total=total, devueltas=len(scored))
     return result
 
 
-def previsualizar_scoring(
-    perfil: ScoringProfile,
-    *,
-    user_id: int,
-    organization_id: int | None = None,
-    limit: int = 10,
-) -> ScoringPreview:
-    """Cómo quedaría el Radar con ``perfil``, sin guardarlo.
+@dataclass(frozen=True)
+class DosPerfiles:
+    """El mismo universo puntuado con el perfil guardado y con uno de prueba."""
 
-    Puntúa dos veces el mismo universo —el de la Bandeja: vivo, en el ámbito de la
-    organización, sin lo descartado y sin lo que ya tiene oportunidad— con el perfil de prueba y con el que el
-    usuario tiene guardado, y devuelve las primeras de la prueba con el puesto
-    que ocupan hoy. Las dos pasadas comparten filas y percentiles: lo único
+    df: pd.DataFrame
+    guardado: ScoringProfile
+    actual: _Puntuaciones
+    prueba: _Puntuaciones
+    #: Con qué se comparó la afinidad de la prueba.
+    afinidad_origen: str
+
+
+def comparar_perfiles(
+    perfil: ScoringProfile, *, user_id: int, organization_id: int | None = None
+) -> DosPerfiles | None:
+    """Puntúa dos veces el universo de la Bandeja; ``None`` si no hay nada que puntuar.
+
+    El universo es el vivo, en el ámbito de la organización, sin lo descartado y sin lo
+    que ya tiene oportunidad. Las dos pasadas comparten filas y percentiles: lo único
     que cambia entre ellas es el perfil, que es lo que se quiere medir.
 
     No lee ni escribe la caché del ranking ni toca ``user_profiles``.
@@ -783,13 +808,13 @@ def previsualizar_scoring(
         filters=_ambito_como_filtros(organization_id, None),
     )
     if not rows:
-        return ScoringPreview()
+        return None
 
     df, _descartadas = _sin_descartadas(_marco_puntuable(rows), user_id, organization_id)
     if organization_id is not None:
         df = _sin_oportunidad(df, organization_id)
     if df.empty:
-        return ScoringPreview()
+        return None
 
     guardado, _estado = _perfil_guardado(organization_id, user_id)
     percentiles = load_importe_percentiles()
@@ -813,47 +838,50 @@ def previsualizar_scoring(
         tech_signal_precargada=tech_compartida,
         tasas_anulacion_precargadas=tasas_compartidas,
     )
-    actual = _puntuar(df, ctx_actual)
-    prueba = _puntuar(df, ctx_prueba)
-
-    # Mismo desempate que `get_scoring`: orden estable por score descendente.
-    orden_actual = np.argsort(-actual.score, kind="stable")
-    orden_prueba = np.argsort(-prueba.score, kind="stable")
-    # El argsort de una permutación es su inversa: el puesto de cada fila.
-    puesto_actual = np.argsort(orden_actual) + 1
-    puesto_prueba = np.argsort(orden_prueba) + 1
-
-    primeras = orden_prueba[:limit]
-    dentro = set(primeras.tolist())
-    desplazadas = np.array(
-        [i for i in orden_actual[:limit].tolist() if i not in dentro], dtype=np.intp
-    )
-
-    def filas(seleccion: npt.NDArray[np.intp]) -> list[ScoringPreviewItem]:
-        return [
-            ScoringPreviewItem.model_validate(
-                {
-                    **oportunidad.model_dump(include=set(ScoringPreviewItem.model_fields)),
-                    "posicion": int(puesto_prueba[i]),
-                    "score_actual": int(actual.score[i]),
-                    "posicion_actual": int(puesto_actual[i]),
-                }
-            )
-            for oportunidad, i in zip(
-                _oportunidades(df, prueba, seleccion), seleccion.tolist(), strict=True
-            )
-        ]
-
-    preview = ScoringPreview(
-        opportunities=filas(primeras),
-        salen=filas(desplazadas),
-        total_scored=len(df),
+    return DosPerfiles(
+        df=df,
+        guardado=guardado or ScoringProfile(),
+        actual=_puntuar(df, ctx_actual),
+        prueba=_puntuar(df, ctx_prueba),
         afinidad_origen=ctx_prueba.affinity_origen,
     )
-    log.info(
-        "analytics_scoring_preview_done",
-        total=len(df),
+
+
+def puntuar_una(
+    licitacion_id: str, perfil: ScoringProfile, *, organization_id: int | None = None
+) -> tuple[pd.DataFrame, ScoredOpportunity] | None:
+    """La fila de una licitación y su score con ``perfil``, esté o no en la Bandeja."""
+    rows = _repo.licitaciones_by_ids([licitacion_id])
+    if not rows:
+        return None
+    df = _marco_puntuable(rows)
+    ctx = _build_context(
+        df,
+        profile=perfil,
+        importe_percentiles=load_importe_percentiles(),
         organization_id=organization_id,
-        salen=len(preview.salen),
     )
-    return preview
+    return df, _oportunidades(df, _puntuar(df, ctx), np.arange(1))[0]
+
+
+MotivoFuera = Literal["cerrada", "ambito", "descartada", "con_oportunidad"]
+
+
+def fuera_de_la_bandeja(
+    licitacion_id: str, *, user_id: int, organization_id: int
+) -> MotivoFuera | None:
+    """Por qué una licitación no puede salir en la Bandeja, sea cual sea el perfil."""
+    hoy_iso = pd.Timestamp.now("UTC").strftime("%Y-%m-%d")
+    if not _repo.scoring_candidates(hoy_iso=hoy_iso, solo_ids=[licitacion_id]):
+        return "cerrada"
+    rows = _repo.scoring_candidates(
+        hoy_iso=hoy_iso,
+        filters=_ambito_como_filtros(organization_id, None),
+        solo_ids=[licitacion_id],
+    )
+    if not rows:
+        return "ambito"
+    df = pd.DataFrame(rows)
+    if _sin_oportunidad(df, organization_id).empty:
+        return "con_oportunidad"
+    return "descartada" if _sin_descartadas(df, user_id, organization_id)[0].empty else None

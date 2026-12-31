@@ -115,6 +115,18 @@ ParamsSql = list[Any]
 Fila = dict[str, Any]
 
 
+class ContratoDeEmpresa(TypedDict):
+    """Un expediente ganado, con lo que dice de a qué se dedica quien lo ganó."""
+
+    titulo: str | None
+    organo_contratacion: str | None
+    ccaa: str | None
+    cpv: str | None
+    presupuesto: float | None
+    adjudicado: float
+    fecha: str | None
+
+
 class Alcance(NamedTuple):
     """``WHERE`` de un alcance de adjudicaciones y sus parámetros, en orden.
 
@@ -739,3 +751,26 @@ def adjudicaciones_empresa(
             )
         )
     return PaginaAdjudicaciones(total=total, items=items, limit=safe_limit, offset=safe_offset)
+
+
+def contratos_de_empresa(alcance: Alcance) -> list[ContratoDeEmpresa]:
+    """Un expediente por fila, con lo adjudicado en sus lotes sumado.
+
+    La fecha es la primera de sus adjudicaciones con un año posible.
+    """
+    _exigir_dedupe(alcance)
+    where, params = alcance
+    with connect_read() as c:
+        cur = c.execute(
+            f"""
+            SELECT l.titulo, l.organo_contratacion, l.ccaa, l.cpv, l.importe AS presupuesto,
+                   COALESCE(SUM(a.importe_adjudicado), 0) AS adjudicado,
+                   MIN(a.fecha_adjudicacion) FILTER (WHERE a.fecha_adjudicacion >= %s) AS fecha
+            FROM adjudicaciones a
+            {_LICITACION_DE_CADA_ADJUDICACION}
+            WHERE {where}
+            GROUP BY l.id_externo, l.titulo, l.organo_contratacion, l.ccaa, l.cpv, l.importe
+            """,
+            [f"{ANIO_MINIMO_PLAUSIBLE:04d}-01-01", *params],
+        )
+        return typed_rows(ContratoDeEmpresa, rows_to_dicts(cur))

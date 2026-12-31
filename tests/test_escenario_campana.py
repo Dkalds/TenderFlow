@@ -201,6 +201,7 @@ def test_cu10_lo_que_encuentra_una_alerta_se_revisa_en_el_radar(client, api_db):
         "total_scored": 0,
         "signals": None,
         "reglas_activas": 0,
+        "terminos_perfil": None,
     }
 
 

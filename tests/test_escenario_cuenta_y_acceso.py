@@ -137,7 +137,7 @@ def test_cu26_salir_traspasar_y_borrar_la_organizacion(client, api_db):
     # La personal no se borra por aquí: el motivo dice dónde se cierra la cuenta.
     de_la_personal = f"/organizations/{socia.organization_id}/delete"
     personal = exigir(socia.post(de_la_personal, json={"confirmacion": "BORRAR"}), 409)
-    assert "Ajustes, en Datos y cuenta" in personal["detail"]
+    assert "Mi perfil, en Mi cuenta" in personal["detail"]
 
 
 def test_cu19_cambiar_la_contrasena_y_recuperarla(client, api_db, monkeypatch):

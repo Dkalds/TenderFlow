@@ -5,14 +5,14 @@
  * guardado y borrado.
  *
  * El formulario es react-hook-form con el esquema de `UserProfileBody` (S7.2),
- * reiniciado una vez por respuesta del servidor; `dirty` es lo que habilita
- * «Guardar». Sin esa respuesta no hay formulario que enseñar: el PUT reemplaza
- * el perfil entero, y guardar encima de los valores por defecto lo borraría.
+ * que parte de cada respuesta del servidor; `dirty` es lo que saca «Guardar».
+ * Sin esa respuesta no hay formulario que enseñar: el PUT reemplaza el perfil
+ * entero, y guardar encima de los valores por defecto lo borraría.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useForm, useWatch, type PathValue } from "react-hook-form";
+import { useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type * as z from "zod/mini";
 import { toast } from "@/lib/toast";
@@ -23,31 +23,24 @@ import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { perfilKeys, radarKeys } from "@/lib/query-keys";
 import { organizacionResuelta, useActiveOrganizationId } from "@/hooks/use-organization";
 import { perfilFormulario } from "@/lib/forms/esquemas";
-import { importeDeTexto, textoDeImporte } from "@/lib/forms/valores";
-import {
-  DEFAULT_WEIGHTS,
-  PENALIZACIONES,
-  hydrateWeights,
-  isValidCpv,
-  partirLista,
-  sonPesosGlobales,
-  sumWeights,
-} from "../_lib/pesos";
+import { conPalabras, sinPalabras } from "../_lib/intereses";
+import { DEFAULT_WEIGHTS, PENALIZACIONES, hydrateWeights, sonPesosGlobales, sumWeights } from "../_lib/pesos";
 
 export type UserProfile = Schemas["UserProfileOut"];
 export type CuerpoPerfil = Schemas["UserProfileBody"];
 
-const PROFILE_KEY = perfilKeys.me;
-
 /** Valores del formulario: las claves editables de `UserProfileBody` (S7.2). */
 export type PerfilValores = z.input<typeof perfilFormulario>;
+type Campo = keyof PerfilValores;
 
-const VACIO: PerfilValores = {
+export const PERFIL_VACIO: PerfilValores = {
   weights: { ...DEFAULT_WEIGHTS, ...PENALIZACIONES },
   afinidad_keywords: [],
+  excluidas: [],
   cpvs: [],
-  importe_min: "",
-  importe_max: "",
+  ccaa: [],
+  importe_min: null,
+  importe_max: null,
   visibility: "private",
 };
 
@@ -56,15 +49,23 @@ function valoresDe(data: UserProfile): PerfilValores {
   return {
     weights: hydrateWeights(data.weights),
     afinidad_keywords: data.afinidad_keywords ?? [],
+    excluidas: data.excluidas ?? [],
     cpvs: data.cpvs ?? [],
-    importe_min: textoDeImporte(data.importe_min),
-    importe_max: textoDeImporte(data.importe_max),
+    ccaa: data.ccaa ?? [],
+    importe_min: data.importe_min ?? null,
+    importe_max: data.importe_max ?? null,
     // Un perfil heredado es de otra persona: guardar crea uno propio, y ese
     // nace privado. Con el `organization` del heredado, quien solo quería
     // retocar sus pesos acababa compartiendo un segundo perfil con el equipo.
     visibility: data.visibility === "organization" && !data.inherited ? "organization" : "private",
   };
 }
+
+// Por la fecha y no por sus campos: un perfil con todo a `null` (los pesos
+// globales y ningún interés) existe, tapa al de la organización y se borra.
+const estaGuardado = (data: UserProfile | undefined) => data?.updated_at != null;
+
+const oNada = <T>(lista: T[]) => (lista.length > 0 ? lista : null);
 
 /**
  * El cuerpo que se guarda —y el que se previsualiza—: una lista vacía viaja
@@ -75,25 +76,70 @@ function valoresDe(data: UserProfile): PerfilValores {
 export function cuerpoDePerfil(v: PerfilValores, organizationId: number | null | undefined): CuerpoPerfil {
   return {
     weights: sumWeights(v.weights) === 100 && !sonPesosGlobales(v.weights) ? v.weights : null,
-    afinidad_keywords: v.afinidad_keywords.length > 0 ? v.afinidad_keywords : null,
-    cpvs: v.cpvs.length > 0 ? v.cpvs : null,
-    importe_min: importeDeTexto(v.importe_min),
-    importe_max: importeDeTexto(v.importe_max),
+    afinidad_keywords: oNada(v.afinidad_keywords),
+    excluidas: oNada(v.excluidas),
+    cpvs: oNada(v.cpvs),
+    ccaa: oNada(v.ccaa),
+    importe_min: v.importe_min,
+    importe_max: v.importe_max,
     organization_id: organizationId ?? null,
     visibility: v.visibility,
   };
 }
 
+/** Los campos cambiados desde lo último que se cargó o se guardó. */
+function sinGuardar(form: UseFormReturn<PerfilValores>): Partial<PerfilValores> {
+  return Object.fromEntries(
+    Object.entries(form.getValues()).filter(([campo]) => form.getFieldState(campo as Campo).isDirty),
+  );
+}
+
+/**
+ * Lo guardado pasa a ser `base`, con `cambios` encima. A mano y no con
+ * `keepDirtyValues`, que conserva los valores pero da el formulario por limpio.
+ */
+function partirDe(form: UseFormReturn<PerfilValores>, base: PerfilValores, cambios: Partial<PerfilValores>) {
+  form.reset(base);
+  for (const [campo, valor] of Object.entries(cambios) as [Campo, never][]) {
+    form.setValue(campo, valor, { shouldDirty: true });
+  }
+}
+
+type Organizacion = number | null | undefined;
+
+// Hay un perfil por organización: sin el parámetro, la API responde por la personal.
+const urlDe = (organizacion: Organizacion) =>
+  `/api/v1/me/profile${organizacion ? `?organization_id=${organizacion}` : ""}`;
+const claveDe = (organizacion: Organizacion) => [...perfilKeys.me, organizacion];
+
+/** Con su organización: la activa puede ser otra cuando el servidor conteste. */
+interface Guardado {
+  valores: PerfilValores;
+  organizacion: Organizacion;
+  /** La carga del formulario de la que salen los valores. Sin ella, «Deshacer». */
+  carga?: number;
+  /** Lo que se deshace. En la caché puede no estar: la de otra organización no se refresca. */
+  deshace?: PerfilValores;
+}
+
+/**
+ * El último aviso de guardado. Cada uno lleva su id: Sonner se lleva el que llega con
+ * el de uno que se está yendo. Fuera del hook porque el aviso sobrevive a la pantalla.
+ */
+let avisoDeGuardado = 0;
+const idDelAviso = () => `perfil-guardado-${avisoDeGuardado}`;
+function avisarDeGuardado(opciones: Parameters<typeof toast.success>[1]) {
+  avisoDeGuardado += 1;
+  toast.success("Guardado. Tu Radar ya lo usa.", { ...opciones, id: idDelAviso() });
+}
+
 export function usePerfilScoring() {
   const queryClient = useQueryClient();
   const activeOrganizationId = useActiveOrganizationId();
-  // Hay un perfil por organización: sin el parámetro, la API responde por la personal.
-  const url = `/api/v1/me/profile${activeOrganizationId ? `?organization_id=${activeOrganizationId}` : ""}`;
 
-  // Carga del perfil actual
   const { data, isPending, error, refetch } = useQuery<UserProfile>({
-    queryKey: [...PROFILE_KEY, activeOrganizationId],
-    queryFn: () => fetchWithAuth<UserProfile>(url),
+    queryKey: claveDe(activeOrganizationId),
+    queryFn: () => fetchWithAuth<UserProfile>(urlDe(activeOrganizationId)),
     // El perfil de scoring es el de la organización activa: pedirlo antes de
     // saber cuál es trae el de la personal, y el formulario se rellenaría con
     // unos pesos que no son los que se están editando.
@@ -102,89 +148,99 @@ export function usePerfilScoring() {
     meta: META_ERROR_EN_LINEA,
   });
 
-  // Valores del formulario: claves de `UserProfileBody` con el esquema de
-  // S7.2. Lo que se está tecleando en los dos campos de «añadir» no es del
-  // contrato hasta que se añade, así que sigue fuera, en estado local.
-  const form = useForm<PerfilValores>({ resolver: zodResolver(perfilFormulario), defaultValues: VACIO });
+  const form = useForm<PerfilValores>({ resolver: zodResolver(perfilFormulario), defaultValues: PERFIL_VACIO });
   const valores = useWatch({ control: form.control }) as PerfilValores;
-  const { weights, afinidad_keywords: keywords, cpvs } = valores;
-  const [kwInput, setKwInput] = useState("");
-  const [cpvInput, setCpvInput] = useState("");
 
-  // Rellenar formulario cuando llegan datos del servidor; `reset` deja además
-  // esos valores como referencia de «sin cambios» (`isDirty`).
+  // De qué organización es lo que hay en el formulario.
+  const cargada = useRef<Organizacion>(undefined);
+  // Cuántas veces se ha llenado de cero: ir a otra organización y volver son dos más.
+  const carga = useRef(0);
   useEffect(() => {
     if (!data) return;
-    form.reset(valoresDe(data));
-  }, [data, form]);
+    // Lo que se esté cambiando sigue ahí cuando llega el mismo perfil otra vez: tras
+    // guardar, al reintentar o al volver a la pestaña.
+    const laMisma = cargada.current === activeOrganizationId;
+    if (!laMisma) carga.current += 1;
+    cargada.current = activeOrganizationId;
+    partirDe(form, valoresDe(data), laMisma ? sinGuardar(form) : {});
+  }, [data, form, activeOrganizationId]);
 
-  /** Cambia un campo marcándolo sucio; tras un intento de guardar, revalida. */
-  function cambiar<K extends keyof PerfilValores>(campo: K, valor: PerfilValores[K]) {
-    form.setValue(campo, valor as PathValue<PerfilValores, K>, {
-      shouldDirty: true,
-      shouldValidate: form.formState.isSubmitted,
-    });
+  /** Cambia unos campos marcándolos sucios; tras un intento de guardar, revalida. */
+  function cambiar(cambios: Partial<PerfilValores>) {
+    for (const [campo, valor] of Object.entries(cambios) as [Campo, never][]) {
+      form.setValue(campo, valor, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
+    }
   }
 
-  // El backend rechaza una afinidad de 100: sin palabras clave ni CPV esa
-  // dimensión se omite, y no quedaría ninguna otra entre la que repartirla.
-  const total = sumWeights(weights);
-  const weightsValid = total === 100 && (weights.afinidad ?? 0) < 100;
+  const hasProfile = estaGuardado(data);
+  /** El perfil que se ve es el compartido de otra persona, no uno propio. */
+  const inherited = data?.inherited === true;
+
+  /** Lo que deja viejo un perfil distinto: lo calculado con él y el Radar. */
+  const refrescar = () => {
+    void queryClient.invalidateQueries({ queryKey: perfilKeys.calculado });
+    void queryClient.invalidateQueries({ queryKey: radarKeys.scoring });
+  };
 
   const saveMut = useMutation({
-    mutationFn: (v: PerfilValores) =>
-      apiMutate<UserProfile>("PUT", "/api/v1/me/profile", cuerpoDePerfil(v, activeOrganizationId)),
-    onSuccess: (_respuesta, v) => {
-      void queryClient.invalidateQueries({ queryKey: PROFILE_KEY });
-      void queryClient.invalidateQueries({ queryKey: radarKeys.scoring });
-      form.reset(v);
-      // Configuración inicial del perfil (fue el primer paso de «Primeros
-      // pasos» en /resumen hasta B5, plan 2026-10): hasta que existe este
-      // perfil, el Radar puntúa con los pesos genéricos de
-      // `settings.SCORING_WEIGHTS` y el orden que ve el usuario es el de otro. `primeraVez` separa esa configuración inicial de
+    mutationFn: ({ valores: v, organizacion }: Guardado) =>
+      apiMutate<Schemas["StatusOk"]>("PUT", "/api/v1/me/profile", cuerpoDePerfil(v, organizacion)),
+    // El «Deshacer» del guardado anterior se llevaría también este.
+    onMutate: () => toast.dismiss(idDelAviso()),
+    onSuccess: (_ok, { valores: guardados, organizacion, carga: cargaGuardada, deshace }) => {
+      const previo = queryClient.getQueryData<UserProfile>(claveDe(organizacion));
+      const antes = deshace ?? (previo && estaGuardado(previo) && !previo.inherited ? valoresDe(previo) : null);
+      // Lo que se haya cambiado mientras se guardaba sigue encima, y sin guardar. Si el
+      // formulario se ha vuelto a llenar, lo que tenía al guardar ya no está para comparar.
+      if (cargada.current === organizacion) {
+        partirDe(form, guardados, cargaGuardada === carga.current ? form.getValues() : sinGuardar(form));
+      }
+      refrescar();
+      // Configuración inicial del perfil: hasta que existe, el Radar puntúa con
+      // los pesos genéricos de `settings.SCORING_WEIGHTS` y el orden que ve el
+      // usuario es el de otro. `primeraVez` separa esa configuración inicial de
       // los reajustes, que son uso normal. Sin propiedades del contenido: los
-      // pesos, las keywords y los CPV son la estrategia comercial de quien los
+      // pesos, las palabras y los CPV son la estrategia comercial de quien los
       // pone, no una dimensión de producto.
       registrarEvento("perfil_configurado", { primera_vez: primeraVez("perfil") });
-      toast.success("Perfil guardado. El Radar ya puntúa con él.");
+      avisarDeGuardado({
+        action: antes
+          ? {
+              label: "Deshacer",
+              onClick: () => saveMut.mutate({ valores: antes, organizacion, deshace: guardados }),
+            }
+          : undefined,
+      });
+      // La API contesta solo que sí: la fecha, y de quién es, llegan al volver a pedirlo.
+      return queryClient.invalidateQueries({ queryKey: claveDe(organizacion) });
     },
     meta: { errorTitle: "No se pudo guardar el perfil" },
   });
 
+  const guardar = (v: PerfilValores) =>
+    saveMut.mutate({ valores: v, organizacion: activeOrganizationId, carga: carga.current });
+
+  /** Añade esos cambios al formulario y lo guarda: los que se proponen la primera vez. */
+  function guardarCon(cambios: Partial<PerfilValores>) {
+    cambiar(cambios);
+    guardar(form.getValues());
+  }
+
   const deleteMut = useMutation({
-    mutationFn: () => apiMutate("DELETE", url),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: PROFILE_KEY });
-      form.reset(VACIO);
+    mutationFn: (organizacion: Organizacion) => apiMutate("DELETE", urlDe(organizacion)),
+    onSuccess: (_ok, organizacion) => {
+      if (cargada.current === organizacion) form.reset(PERFIL_VACIO);
+      void queryClient.invalidateQueries({ queryKey: perfilKeys.me });
       void queryClient.invalidateQueries({ queryKey: radarKeys.scoring });
       toast.success("Perfil eliminado. El Radar ya no usa tus ajustes.");
     },
     meta: { errorTitle: "No se pudo eliminar el perfil" },
   });
 
-  function addKeyword() {
-    // Pegar «sap, s/4hana; abap» son tres palabras clave, no una con comas.
-    const nuevas = partirLista(kwInput)
-      .map((kw) => kw.toLowerCase())
-      .filter((kw, indice, todas) => !keywords.includes(kw) && todas.indexOf(kw) === indice);
-    if (nuevas.length === 0) return;
-    cambiar("afinidad_keywords", [...keywords, ...nuevas]);
-    setKwInput("");
-  }
-
-  /** Añade un CPV; sin argumento, el que está tecleado. */
-  function addCpv(codigo: string = cpvInput) {
-    const cpv = codigo.trim();
-    if (!isValidCpv(cpv) || cpvs.includes(cpv)) return;
-    cambiar("cpvs", [...cpvs, cpv]);
-    setCpvInput("");
-  }
-
-  const errores = form.formState.errors;
-
-  // Por la fecha y no por sus campos: un perfil con todo a `null` (los pesos
-  // globales y ningún interés) existe, tapa al de la organización y se borra.
-  const hasProfile = data?.updated_at != null;
+  const { afinidad_keywords: palabras, excluidas, cpvs, ccaa, weights } = valores;
+  // El backend rechaza una afinidad de 100 (ver `moverPeso`).
+  const weightsValid = sumWeights(weights) === 100 && (weights.afinidad ?? 0) < 100;
+  const validez = perfilFormulario.safeParse(valores);
 
   return {
     data,
@@ -196,55 +252,44 @@ export function usePerfilScoring() {
     // que ya no se está cargando cuando todavía no hay nada que enseñar.
     isLoading: isPending,
     hasProfile,
-    /** El perfil que se ve es el compartido de otra persona, no uno propio. */
-    inherited: data?.inherited === true,
+    inherited,
     valores,
     organizationId: activeOrganizationId,
-    weights,
     weightsValid,
-    setWeights: (siguientes: Record<string, number>) => cambiar("weights", siguientes),
-    handleWeightChange: (name: string, value: number) => cambiar("weights", { ...weights, [name]: value }),
-    handleResetWeights: () => cambiar("weights", { ...DEFAULT_WEIGHTS, ...PENALIZACIONES }),
-    keywords,
-    kwInput,
-    setKwInput,
-    addKeyword,
-    removeKeyword: (kw: string) =>
-      cambiar(
-        "afinidad_keywords",
-        keywords.filter((k) => k !== kw),
-      ),
-    cpvs,
-    cpvInput,
-    setCpvInput,
-    addCpv,
-    removeCpv: (cpv: string) =>
-      cambiar(
-        "cpvs",
-        cpvs.filter((c) => c !== cpv),
-      ),
-    importeMin: valores.importe_min,
-    setImporteMin: (value: string) => cambiar("importe_min", value),
-    importeMax: valores.importe_max,
-    setImporteMax: (value: string) => cambiar("importe_max", value),
-    /** Errores de campo del esquema, ya como texto. */
-    errores: {
-      importe_min: errores.importe_min?.message,
-      importe_max: errores.importe_max?.message,
-      cpvs: errores.cpvs?.message ?? errores.cpvs?.root?.message,
-    },
-    sharedWithOrganization: valores.visibility === "organization",
-    setSharedWithOrganization: (checked: boolean) => cambiar("visibility", checked ? "organization" : "private"),
-    dirty: form.formState.isDirty,
-    /** Valida con el esquema y guarda; con errores, los enseña y no pide nada. */
-    guardar: () => void form.handleSubmit((v) => saveMut.mutate(v))(),
-    /** Vuelve a lo último que se cargó o se guardó, y olvida lo que se estaba tecleando. */
-    descartar: () => {
-      form.reset();
-      setKwInput("");
-      setCpvInput("");
-    },
+    /** Por qué no se puede guardar lo que hay en pantalla, si es el caso. */
+    motivoBloqueo: error
+      ? // Guardar reemplaza el perfil entero: sobre uno desactualizado desharía lo
+        // último que se guardó, p. ej. los pesos de una propuesta recién aplicada.
+        "Vuelve a cargar tu perfil para poder guardar."
+      : !weightsValid
+        ? "Los pesos deben sumar 100 para guardar."
+        : (validez.error?.issues[0]?.message ?? null),
+    cambiar,
+    /** Añade palabras y CPV a lo que haces; una palabra no puede estar en las dos listas. */
+    anadirIntereses: (nuevos: { palabras?: readonly string[]; cpvs?: readonly string[] }) =>
+      cambiar({
+        afinidad_keywords: conPalabras(palabras, nuevos.palabras ?? []),
+        excluidas: sinPalabras(excluidas, nuevos.palabras ?? []),
+        cpvs: [...new Set([...cpvs, ...(nuevos.cpvs ?? [])])],
+      }),
+    quitarPalabra: (palabra: string) => cambiar({ afinidad_keywords: sinPalabras(palabras, [palabra]) }),
+    quitarCpv: (cpv: string) => cambiar({ cpvs: cpvs.filter((otro) => otro !== cpv) }),
+    excluir: (nuevas: readonly string[]) =>
+      cambiar({ excluidas: conPalabras(excluidas, nuevas), afinidad_keywords: sinPalabras(palabras, nuevas) }),
+    volverAVer: (palabra: string) => cambiar({ excluidas: sinPalabras(excluidas, [palabra]) }),
+    alternarCcaa: (nombre: string) =>
+      cambiar({ ccaa: ccaa.includes(nombre) ? ccaa.filter((otra) => otra !== nombre) : [...ccaa, nombre] }),
+    /** Sin `data` acaba de cambiar de organización: lo que queda en el formulario es de la otra. */
+    dirty: data !== undefined && form.formState.isDirty,
+    /** Valida con el esquema y guarda. */
+    guardar: () => void form.handleSubmit(guardar)(),
+    guardarCon,
+    eliminar: () => deleteMut.mutate(activeOrganizationId),
+    /** Vuelve a lo último que se cargó o se guardó. */
+    descartar: () => form.reset(),
     saveMut,
     deleteMut,
   };
 }
+
+export type Perfil = ReturnType<typeof usePerfilScoring>;

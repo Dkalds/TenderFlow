@@ -27,7 +27,8 @@ from pydantic import BaseModel, Field, field_validator
 
 from api.auth import create_api_key as create_api_key
 from api.concurrency import run_db
-from api.routes import _me_cuenta, _me_gdpr, _me_keys, _me_profile
+from api.routes import _me_avisos, _me_cuenta, _me_gdpr, _me_keys, _me_profile
+from api.routes._me_avisos import EntregaDeAvisos, leer_entrega
 from api.routes._me_gdpr import (
     DeleteMyDataRequest as DeleteMyDataRequest,
 )
@@ -376,6 +377,9 @@ class NotificationPreferencesResult(BaseModel):
     items: list[NotificationPreference] = Field(default_factory=list)
     defaults: dict[str, str] = Field(default_factory=dict)
     tipos: list[NotificationTypeOut] = Field(default_factory=list)
+    entrega: EntregaDeAvisos = Field(
+        default_factory=EntregaDeAvisos, description="Pausa, relevo y cuándo sale el resumen"
+    )
 
 
 def _tipos_configurables() -> list[NotificationTypeOut]:
@@ -433,6 +437,7 @@ async def get_notification_preferences(
         items=items,
         defaults=dict(prefs.DEFECTOS),
         tipos=_tipos_configurables(),
+        entrega=await run_db(leer_entrega, user_id),
     )
 
 
@@ -546,6 +551,8 @@ class UserProfileOut(BaseModel):
     weights: dict[str, int] | None = None
     afinidad_keywords: list[str] | None = None
     cpvs: list[str] | None = None
+    ccaa: list[str] | None = None
+    excluidas: list[str] | None = None
     importe_min: float | None = None
     importe_max: float | None = None
     updated_at: str | None = None
@@ -576,6 +583,8 @@ async def get_profile(
         weights=raw.get("weights"),
         afinidad_keywords=raw.get("afinidad_keywords"),
         cpvs=raw.get("cpvs"),
+        ccaa=raw.get("ccaa"),
+        excluidas=raw.get("excluidas"),
         importe_min=raw.get("importe_min"),
         importe_max=raw.get("importe_max"),
         updated_at=raw.get("updated_at"),
@@ -586,3 +595,4 @@ async def get_profile(
 
 
 router.include_router(_me_profile.router)
+router.include_router(_me_avisos.router)

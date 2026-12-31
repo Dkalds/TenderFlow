@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 import api.routes.me as rutas
 from db.repositories import notification_preferences as prefs
+from db.repositories import notification_settings
 from tests.usuarios import autenticado_como
 
 
@@ -112,6 +113,8 @@ class TestPreferenciasDeNotificacion:
     @staticmethod
     def _guardadas(monkeypatch: pytest.MonkeyPatch, *filas: dict[str, Any]) -> None:
         monkeypatch.setattr(prefs, "listar", lambda uid, organization_id=None: list(filas))
+        # Sin fila de entrega: la persona no ha tocado ni la pausa ni la hora del resumen.
+        monkeypatch.setattr(notification_settings, "leer", lambda uid: None)
 
     def test_el_contrato_publica_los_defectos_y_el_vocabulario(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch

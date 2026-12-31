@@ -3,7 +3,7 @@
 /**
  * Claves de API de toda la instancia: la lista, su recuento y la revocación.
  *
- * Ajustes enseña las claves de quien mira; aquí están las de todos, también las
+ * Mi perfil enseña las claves de quien mira; aquí están las de todos, también las
  * que no tienen dueño. Esas son las que motivaron la pantalla: en producción
  * había 89 activas sin usuario ni caducidad, que no se revocan al dar de baja a
  * nadie porque no son de nadie.

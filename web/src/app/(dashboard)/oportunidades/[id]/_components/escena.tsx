@@ -2,11 +2,11 @@
 
 import * as React from "react";
 import { MARCO } from "@/components/layout/marco";
+import { FraseBanda } from "@/components/layout/banda";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { esTerminal } from "@/hooks/use-pursuits";
+import { useValoresAnimados } from "@/hooks/use-valores-animados";
 import { cn } from "@/lib/utils";
-import { FraseBanda } from "../../_components/banda";
-import { useAnchosAnimados } from "../../_hooks/use-anchos-animados";
 import { SIN_FRENTE } from "../_lib/fases-ficha";
 import type { Frase } from "../_lib/frase-fase";
 import { cauce, LIENZO, terreno, type Perfil } from "../_lib/rio-ficha";
@@ -33,7 +33,7 @@ const CURVAS = [
  */
 function Rio({ perfil, frente, children }: { perfil: Perfil; frente: number; children?: React.ReactNode }) {
   const { rio } = useFicha();
-  const pintado = useAnchosAnimados([...perfil, frente], rio);
+  const pintado = useValoresAnimados([...perfil, frente], rio);
   const anchos = pintado.slice(0, -1);
   const agua = pintado[pintado.length - 1];
   const id = React.useId();

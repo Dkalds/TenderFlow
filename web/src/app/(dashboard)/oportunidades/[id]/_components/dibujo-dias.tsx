@@ -1,6 +1,6 @@
+import { Sitio } from "@/components/console/sitio";
 import { Pista } from "@/components/ui/pista";
 import { cn } from "@/lib/utils";
-import { Sitio } from "../../_components/sitio";
 import { centroDe, MARGEN_DIAS, rotuloDe, type Columna, type DocumentoOferta } from "../_lib/dias-oferta";
 import { eje, LIENZO } from "../_lib/rio-ficha";
 import { TramoRio } from "./tramo-rio";

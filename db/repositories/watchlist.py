@@ -34,6 +34,7 @@ class PlazoLicitacion(TypedDict):
 
     id_externo: str
     titulo: str | None
+    organo_contratacion: str | None
     fecha_limite: str | None
     fecha_fin: str | None
     fecha_publicacion: str | None
@@ -111,13 +112,13 @@ class WatchlistRepository:
         ]
 
     def plazos_de_licitaciones(self, ids: list[str]) -> list[PlazoLicitacion]:
-        """``titulo``, ``fecha_limite``, ``fecha_fin`` y ``fecha_publicacion``."""
+        """``titulo``, ``organo_contratacion`` y las tres fechas."""
         if not ids:
             return []
         with connect_read() as c:
             cur = c.execute(
-                "SELECT id_externo, titulo, fecha_limite, fecha_fin, fecha_publicacion "
-                "FROM licitaciones WHERE id_externo = ANY(%s)",
+                "SELECT id_externo, titulo, organo_contratacion, fecha_limite, fecha_fin, "
+                "       fecha_publicacion FROM licitaciones WHERE id_externo = ANY(%s)",
                 (ids,),
             )
             return typed_rows(PlazoLicitacion, rows_to_dicts(cur))
@@ -290,7 +291,8 @@ class WatchlistRepository:
         with connect_read() as c:
             cur = c.execute(
                 "SELECT pd.id, pd.recipient_email, pd.entry_id, pd.licitacion_id, pd.user_key, "
-                "       pd.user_id, l.titulo, l.descripcion, l.organo_contratacion, "
+                "       pd.user_id, pd.matched_at, "
+                "       l.titulo, l.descripcion, l.organo_contratacion, "
                 "       l.cpv, l.importe, l.ccaa, l.estado, l.fecha_publicacion, "
                 "       l.fecha_limite, l.tecnologia, l.url, "
                 # Base del importe (ADR-032): el correo dice «sin IVA» o
@@ -301,7 +303,8 @@ class WatchlistRepository:
                 "       COALESCE(r.min_importe, w.min_importe) AS min_importe, "
                 "       COALESCE(r.ccaa, w.ccaa) AS entry_ccaa, "
                 "       r.nombre AS rule_nombre, r.organization_id AS rule_organization_id, "
-                "       de.event_type AS evento_tipo, de.payload_json AS evento_payload "
+                "       de.event_type AS evento_tipo, de.payload_json AS evento_payload, "
+                "       de.organization_id AS evento_organization_id "
                 "FROM pending_digests pd "
                 "LEFT JOIN licitaciones l ON l.id_externo = pd.licitacion_id "
                 "LEFT JOIN watchlist_rules r ON pd.entry_id > 0 AND r.id = pd.entry_id "
@@ -323,18 +326,55 @@ class WatchlistRepository:
     def digests_sin_enviar(self, *, inmediatas: str, diarias: str, semanales: str) -> ColaDeCorreo:
         """Avisos encolados sin salir; atrasados, los de antes del límite de su frecuencia.
 
+        A quien eligió los días de su resumen se le mide con el límite semanal, y lo
+        de quien está en pausa, o volvió hace menos, no está atrasado: lo pidió así.
         ``afectados`` son personas.
         """
         with connect_read() as c:
             fila = c.execute(
                 "SELECT COUNT(*), "
-                "  COUNT(*) FILTER (WHERE matched_at < CASE frequency "
-                "    WHEN 'immediate' THEN %s WHEN 'weekly' THEN %s ELSE %s END), "
-                "  COUNT(DISTINCT COALESCE(user_id::text, user_key)), MIN(matched_at) "
-                "FROM pending_digests WHERE sent = 0",
-                (inmediatas, semanales, diarias),
+                "  COUNT(*) FILTER (WHERE pd.matched_at < CASE "
+                "    WHEN pd.frequency = 'immediate' THEN %(inmediatas)s "
+                "    WHEN pd.frequency = 'weekly' OR s.user_id IS NOT NULL THEN %(semanales)s "
+                "    ELSE %(diarias)s END "
+                "    AND (s.pausa_hasta IS NULL "
+                "         OR s.pausa_hasta < (%(semanales)s)::timestamptz::date)), "
+                "  COUNT(DISTINCT COALESCE(pd.user_id::text, pd.user_key)), MIN(pd.matched_at) "
+                "FROM pending_digests pd "
+                "LEFT JOIN user_notification_settings s ON s.user_id = pd.user_id "
+                "WHERE pd.sent = 0",
+                {"inmediatas": inmediatas, "semanales": semanales, "diarias": diarias},
             ).fetchone()
         return ColaDeCorreo(*fila)
+
+    def dejar_para_el_resumen(self, user_id: int, digest_ids: list[int]) -> None:
+        """Pasa a su resumen diario lo que espera a que esa persona vuelva de la pausa."""
+        with connect() as c:
+            c.execute(
+                f"UPDATE pending_digests SET frequency = 'daily' WHERE {_IDENT} AND id = ANY(%s)",
+                (user_id, user_id, digest_ids),
+            )
+
+    def digests_de_un_evento(self, evento_id: int, user_id: int) -> dict[int, str]:
+        """Las filas de esa persona sobre ese evento que aún esperan, con su ``user_key``."""
+        with connect_read() as c:
+            filas = c.execute(
+                f"SELECT id, user_key FROM pending_digests WHERE {_IDENT} AND sent = 0 "
+                # Un rango y no una división: así usa el índice de `entry_id`.
+                "AND entry_id BETWEEN %s AND %s",
+                (user_id, user_id, -(evento_id * 100 + 99), -evento_id * 100),
+            ).fetchall()
+        return {int(id_): str(clave) for id_, clave in filas}
+
+    def alguno_enviado(self, digest_ids: list[int], *, user_keys: list[str]) -> bool:
+        """Si otra pasada ya ha cerrado alguna de esas filas."""
+        with connect_read() as c:
+            fila = c.execute(
+                "SELECT 1 FROM pending_digests "
+                "WHERE id = ANY(%s) AND user_key = ANY(%s) AND sent = 1 LIMIT 1",
+                (digest_ids, user_keys),
+            ).fetchone()
+        return fila is not None
 
     def resumenes_por_dia(self, user_id: int, *, desde: str) -> list[ResumenDeUnDia]:
         """Avisos agrupados en correo de esa persona, por día en que se encolaron.
@@ -377,7 +417,7 @@ class WatchlistRepository:
             )
 
     def reencolar_digests(
-        self, digest_ids: list[int], *, user_keys: list[str], ahora: str, perdidos_desde: str
+        self, digest_ids: list[int], *, user_keys: list[str], ahora: str, perdidos_desde: str | None
     ) -> int:
         """Deja para la pasada siguiente las filas de un correo que no salió.
 
@@ -388,7 +428,7 @@ class WatchlistRepository:
         esperando su primer intento.
 
         Las que ya estaban en ``immediate`` desde antes de ``perdidos_desde`` se
-        dan por perdidas (``sent = 1``). Devuelve cuántas.
+        dan por perdidas (``sent = 1``); con ``None``, ninguna. Devuelve cuántas.
 
         ``user_keys`` son las de las propias filas: un mismo buzón puede tener
         varias tras un cambio de correo.

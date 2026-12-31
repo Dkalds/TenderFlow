@@ -102,7 +102,7 @@ def _borrar(confirmacion: str = "BORRAR") -> dict[str, int]:
             "owner",
             True,
             _NO_ES_TRANSICION,
-            "Ajustes, en Datos y cuenta",
+            "Mi perfil, en Mi cuenta",
             id="borra-la-personal",
         ),
     ],

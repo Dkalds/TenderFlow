@@ -103,6 +103,7 @@ export function RadarView() {
   const enDescartadas = consola.segment === "descartadas";
   const delRanking = consola.segment === "bandeja" || consola.segment === "todas";
   const conAlertas = consola.deMisAlertas && delRanking;
+  const conParaTi = consola.paraTi && delRanking;
   const cargadas = consola.ranking?.items.length ?? 0;
   const total = consola.ranking?.total ?? cargadas;
 
@@ -139,6 +140,8 @@ export function RadarView() {
           onSoloElegibles={consola.setSoloElegibles}
           deMisAlertas={consola.deMisAlertas}
           onDeMisAlertas={consola.setDeMisAlertas}
+          paraTi={consola.paraTi}
+          onParaTi={consola.setParaTi}
         />
 
         {enProximas ? (
@@ -178,9 +181,16 @@ export function RadarView() {
               primeras={
                 consola.segment === "bandeja" && total > cargadas && consola.counts.bandeja === 0 ? cargadas : undefined
               }
-              alertas={
-                conAlertas
-                  ? { reglasActivas: consola.ranking?.reglasActivas, onQuitar: () => consola.setDeMisAlertas(false) }
+              filtro={
+                conAlertas || conParaTi
+                  ? {
+                      alertas: conAlertas ? { reglasActivas: consola.ranking?.reglasActivas } : undefined,
+                      paraTi: conParaTi ? { terminos: consola.ranking?.terminosPerfil } : undefined,
+                      onQuitar: () => {
+                        consola.setDeMisAlertas(false);
+                        consola.setParaTi(false);
+                      },
+                    }
                   : undefined
               }
             />
@@ -192,7 +202,13 @@ export function RadarView() {
           ranking={!enProximas}
           alcance={
             delRanking && consola.ranking
-              ? { total, cargadas, deMisAlertas: conAlertas, conOportunidad: consola.segment === "todas" }
+              ? {
+                  total,
+                  cargadas,
+                  deMisAlertas: conAlertas,
+                  paraTi: conParaTi,
+                  conOportunidad: consola.segment === "todas",
+                }
               : undefined
           }
         />

@@ -1,6 +1,6 @@
 "use client";
 
-import { Sitio } from "@/app/(dashboard)/oportunidades/_components/sitio";
+import { Sitio } from "@/components/console/sitio";
 import { cn } from "@/lib/utils";
 import {
   arcoDe,

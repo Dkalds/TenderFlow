@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Pista } from "@/components/ui/pista";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useHidratado } from "@/hooks/use-hidratado";
-import { useMiembrosActivos } from "../_hooks/use-miembros-activos";
+import { useMiembrosActivos } from "@/hooks/use-miembros-activos";
 import { usePursuitMetrics } from "@/hooks/use-pursuits";
 import { cn } from "@/lib/utils";
 import {

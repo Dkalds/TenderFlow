@@ -69,6 +69,7 @@ FAMILIAS: tuple[str, ...] = (
     "cuenta",
     "organizacion",
     "plazo",
+    "perfil",
 )
 
 
@@ -103,8 +104,8 @@ class EspecificacionEvento:
             despachador lee ahí la frecuencia de ``in_app`` y ``email``: un aviso
             que el usuario apagó en Ajustes no puede seguir llegando porque el
             despachador mire otra tabla.
-        grupo_ajustes: Epígrafe bajo el que Ajustes pinta el aviso.
-        etiqueta_ajustes: Cómo lo llama Ajustes, desde quien lo recibe.
+        grupo_ajustes: Epígrafe bajo el que lo pintan los Avisos de «Mi perfil».
+        etiqueta_ajustes: Cómo se llama ahí, desde quien lo recibe.
         email_por_defecto: Frecuencia del correo de quien no ha elegido nada.
         webhook_en_ajustes: El canal ``webhook`` también lee ``clave_ajustes``,
             con otra regla porque el destino es de la organización: deja de
@@ -113,6 +114,9 @@ class EspecificacionEvento:
             cuatro avisos que nacieron así (R7.2) y ninguno más: muchos avisos
             tienen un solo destinatario, y su preferencia no puede cortar la
             integración del equipo.
+        es_plazo: Una fecha que se pasa: no espera a que su destinatario vuelva de
+            una pausa y, si ha dejado relevo, le llega a quien releva
+            (``services/entrega_avisos.py``).
     """
 
     tipo: str
@@ -126,14 +130,16 @@ class EspecificacionEvento:
     etiqueta_ajustes: str = ""
     email_por_defecto: FrecuenciaEmail = "daily"
     webhook_en_ajustes: bool = False
+    es_plazo: bool = False
 
 
-# Epígrafes de la pestaña Notificaciones de Ajustes, en el orden en que se pintan.
+# Epígrafes de la pestaña Avisos de Mi perfil, en el orden en que se pintan.
+_PERFIL = "Lo nuevo que es para ti"
 _OPORTUNIDADES = "Tus oportunidades"
 _SEGUIDOS = "Expedientes que sigues"
 _MERCADO = "Órganos y competidores"
 _ORGANIZACION = "Tu organización"
-GRUPOS_AJUSTES: tuple[str, ...] = (_OPORTUNIDADES, _SEGUIDOS, _MERCADO, _ORGANIZACION)
+GRUPOS_AJUSTES: tuple[str, ...] = (_PERFIL, _OPORTUNIDADES, _SEGUIDOS, _MERCADO, _ORGANIZACION)
 
 
 #: El catálogo. Añadir un tipo aquí es lo único que hace falta para que el
@@ -199,6 +205,7 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             clave_ajustes="pursuit.task_due",
             grupo_ajustes=_OPORTUNIDADES,
             etiqueta_ajustes="Vence una tarea tuya",
+            es_plazo=True,
             webhook_en_ajustes=True,
         ),
         # C6.2. Lo emite `services/pursuit_comments.add_comment` con los ids
@@ -283,6 +290,7 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             clave_ajustes="renovacion.en_ventana",
             grupo_ajustes=_SEGUIDOS,
             etiqueta_ajustes="Se acerca el fin de un contrato en favoritos",
+            es_plazo=True,
         ),
         # Lo emite `services/avisos_renovacion_segmento` una vez por regla de
         # seguimiento con todos los contratos de su segmento que cruzan los 12,
@@ -314,6 +322,7 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             clave_ajustes="plazo.recordatorio",
             grupo_ajustes=_OPORTUNIDADES,
             etiqueta_ajustes="Recordatorios de plazos y próximas acciones",
+            es_plazo=True,
         ),
         EspecificacionEvento(
             "ficha.extraida",
@@ -418,6 +427,7 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             clave_ajustes="pursuit.cartera_vence",
             grupo_ajustes=_OPORTUNIDADES,
             etiqueta_ajustes="Se acerca el fin de un contrato ganado",
+            es_plazo=True,
             webhook_en_ajustes=True,
         ),
         # Lo emite `services/documentacion_caducidad.emitir_avisos_de_caducidad`
@@ -435,7 +445,33 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             clave_ajustes="organizacion.documento_caduca",
             grupo_ajustes=_ORGANIZACION,
             etiqueta_ajustes="Caduca un documento acreditativo",
+            es_plazo=True,
             webhook_en_ajustes=True,
+        ),
+        # Los emite `services/avisos_perfil.emitir_nuevas_para_ti` con lo recién
+        # publicado que encaja con el perfil de cada persona, separado por la banda
+        # del Radar: solo lo caliente sale al momento si nadie elige otra cosa. Sin
+        # webhook: es la bandeja de una persona, no un hecho del equipo.
+        EspecificacionEvento(
+            "perfil.caliente",
+            "Caliente para ti",
+            ("id_externo", "organization_id", "score"),
+            ("in_app", "digest"),
+            tipo_notificacion="perfil_caliente",
+            clave_ajustes="perfil.caliente",
+            grupo_ajustes=_PERFIL,
+            etiqueta_ajustes="Sale una caliente que es para ti",
+            email_por_defecto="immediate",
+        ),
+        EspecificacionEvento(
+            "perfil.nueva",
+            "Nueva para ti",
+            ("id_externo", "organization_id", "score"),
+            ("in_app", "digest"),
+            tipo_notificacion="perfil_nueva",
+            clave_ajustes="perfil.nueva",
+            grupo_ajustes=_PERFIL,
+            etiqueta_ajustes="Sale otra que es para ti",
         ),
     )
 }

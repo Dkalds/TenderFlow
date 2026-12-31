@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import type { Pursuit } from "@/hooks/use-pursuits";
-import type { MemoriaRio } from "../../_hooks/use-anchos-animados";
+import type { MemoriaDibujo } from "@/hooks/use-valores-animados";
 import type { SalidaConControl } from "../../_hooks/use-salida-fase";
 import type { LugarPaso } from "../../_lib/salida-fase";
 import type { Vista } from "../_lib/vistas";
@@ -25,7 +25,7 @@ export interface Ficha {
   abiertas: Readonly<Record<Fila, boolean>>;
   alternar: (fila: Fila, abierta: boolean) => void;
   /** La última forma del río, para que la vista siguiente arranque de ella. */
-  rio: MemoriaRio;
+  rio: MemoriaDibujo;
 }
 
 const Contexto = React.createContext<Ficha | null>(null);

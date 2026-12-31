@@ -14,14 +14,28 @@ interface CcaaData {
 interface SpainMapProps {
   data: CcaaData[];
   metric?: string;
-  /** Comunidades del ámbito, con el nombre que llevan en `data`. */
+  /** Comunidades del ámbito, con cualquiera de sus grafías. */
   activas?: ReadonlySet<string>;
   onCcaaClick?: (ccaa: string) => void;
+  textos?: typeof TEXTOS_FILTRO;
 }
+
+/** Lo que dice el mapa cuando pulsar una comunidad filtra la pantalla. */
+const TEXTOS_FILTRO = {
+  ayuda: "pulsa Intro para filtrar por ella. La misma información está en la tabla de comunidades.",
+  accion: "Filtrar por esta comunidad",
+  vacio: "sin datos",
+};
 
 const CENTROS = new Map([...CONTORNOS_CCAA, ...CIUDADES_AUTONOMAS].map((c) => [c.nombre, c]));
 
-export const SpainMap = React.memo(function SpainMap({ data, metric = "Valor", activas, onCcaaClick }: SpainMapProps) {
+export const SpainMap = React.memo(function SpainMap({
+  data,
+  metric = "Valor",
+  activas,
+  onCcaaClick,
+  textos = TEXTOS_FILTRO,
+}: SpainMapProps) {
   const [senalada, setSenalada] = React.useState<string | null>(null);
   const ayudaId = React.useId();
 
@@ -37,6 +51,7 @@ export const SpainMap = React.memo(function SpainMap({ data, metric = "Valor", a
     }
     return { valores, enDato };
   }, [data]);
+  const enAmbito = new Set([...(activas ?? [])].map(nombreEnMapa));
 
   const centro = senalada ? CENTROS.get(senalada) : undefined;
   const valorSenalado = senalada ? valores.get(senalada) : undefined;
@@ -50,8 +65,7 @@ export const SpainMap = React.memo(function SpainMap({ data, metric = "Valor", a
     >
       {onCcaaClick && (
         <p id={ayudaId} className="sr-only">
-          Cada comunidad es un botón: recórrelas con Tabulador y pulsa Intro para filtrar por ella. La misma información
-          está en la tabla de comunidades.
+          Cada comunidad es un botón: recórrelas con Tabulador y {textos.ayuda}
         </p>
       )}
       <div className="relative mx-auto max-w-[640px]">
@@ -72,7 +86,7 @@ export const SpainMap = React.memo(function SpainMap({ data, metric = "Valor", a
             }
             const original = enDato.get(nombre) ?? nombre;
             const filtrar = () => onCcaaClick(original);
-            const activa = activas?.has(original) ?? false;
+            const activa = enAmbito.has(nombre);
             return (
               <g
                 key={nombre}
@@ -80,7 +94,7 @@ export const SpainMap = React.memo(function SpainMap({ data, metric = "Valor", a
                 role="button"
                 tabIndex={0}
                 aria-pressed={activa}
-                aria-label={`${nombre}: ${metric} ${valor != null ? formatNumber(valor) : "sin datos"}. Filtrar por esta comunidad`}
+                aria-label={`${nombre}: ${metric} ${valor != null ? formatNumber(valor) : textos.vacio}. ${textos.accion}`}
                 className={cn(
                   "cursor-pointer outline-none [&_circle]:transition-opacity [&_circle]:duration-150 [&_path]:transition-opacity [&_path]:duration-150",
                   // Con ámbito puesto se apaga el relleno de lo que queda fuera, no
@@ -112,7 +126,7 @@ export const SpainMap = React.memo(function SpainMap({ data, metric = "Valor", a
           >
             <p className="font-semibold">{senalada}</p>
             <p className="tf-tnum">
-              {metric}: {valorSenalado != null ? formatNumber(valorSenalado) : "sin datos"}
+              {metric}: {valorSenalado != null ? formatNumber(valorSenalado) : textos.vacio}
             </p>
           </div>
         )}

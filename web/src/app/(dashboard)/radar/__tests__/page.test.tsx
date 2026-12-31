@@ -64,7 +64,13 @@ const SIGNALS_SANAS: ScoringSignals = {
 
 const radarState = {
   data: undefined as
-    | { items: RadarTender[]; signals?: ScoringSignals | null; total?: number; reglasActivas?: number | null }
+    | {
+        items: RadarTender[];
+        signals?: ScoringSignals | null;
+        total?: number;
+        reglasActivas?: number | null;
+        terminosPerfil?: number | null;
+      }
     | undefined,
   isLoading: false,
   error: null as unknown,
@@ -149,8 +155,8 @@ import { RadarView } from "../_components/radar-view";
 
 const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
 
-/** Lo que trae la URL: `ver`, la ficha flotante abierta; `alertas`, el filtro «De mis alertas». */
-function renderRadar(searchParams: { ver?: string; alertas?: string } = {}) {
+/** Lo que trae la URL: `ver`, la ficha flotante abierta; `alertas` y `para_ti`, los filtros que ponen los enlaces. */
+function renderRadar(searchParams: { ver?: string; alertas?: string; para_ti?: string } = {}) {
   const Nuqs = withNuqsTestingAdapter({ searchParams, onUrlUpdate, hasMemory: true });
   const Proveedores = conProveedores();
   return render(<RadarView />, {
@@ -403,6 +409,32 @@ describe("RadarPage", () => {
     radarState.data = { ...vacio, reglasActivas: 2 };
     renderRadar({ alertas: "1" });
     expect(screen.getByText("Nada por revisar de tus alertas")).toBeInTheDocument();
+    pulsar("Ver todo el Radar");
+    expect(screen.getByText("Bandeja al día")).toBeInTheDocument();
+  });
+
+  it("CU-17: «Para ti» se pone desde la barra, y queda en la URL", async () => {
+    renderRadar();
+    pulsar("Para ti");
+
+    expect(screen.getByRole("button", { name: "Para ti" })).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
+    expect(onUrlUpdate.mock.lastCall?.[0].searchParams.get("para_ti")).toBe("1");
+    expect(screen.getByText("Todas las que son para ti")).toBeInTheDocument();
+  });
+
+  it("vacío con «Para ti»: distingue no tener perfil de haberlo revisado todo", () => {
+    const vacio = { items: [], signals: null, total: 0, reglasActivas: 2 };
+    radarState.data = { ...vacio, terminosPerfil: 0 };
+    const { unmount } = renderRadar({ para_ti: "1" });
+    expect(screen.getByText("Tu perfil no dice qué buscas")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Mi perfil" })).toHaveAttribute("href", "/mi-perfil");
+    unmount();
+
+    radarState.data = { ...vacio, terminosPerfil: 4 };
+    renderRadar({ para_ti: "1", alertas: "1" });
+    expect(screen.getByText("Nada de tus alertas que sea para ti")).toBeInTheDocument();
+    // Un solo botón quita los dos filtros: con uno puesto seguiría sin verse todo.
     pulsar("Ver todo el Radar");
     expect(screen.getByText("Bandeja al día")).toBeInTheDocument();
   });

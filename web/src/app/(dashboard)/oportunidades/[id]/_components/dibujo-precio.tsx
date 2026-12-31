@@ -1,7 +1,7 @@
 import * as React from "react";
+import { Sitio } from "@/components/console/sitio";
 import type { CompetenciaEsperada } from "@/lib/api-types";
 import { cn, formatCompactCurrency, formatCurrency, formatPercent } from "@/lib/utils";
-import { Sitio } from "../../_components/sitio";
 import { masCercana, nombreDeParada, PRESUPUESTO_X, xDeBaja, type Parada } from "../_lib/precio";
 import { eje, enX, enY, LIENZO } from "../_lib/rio-ficha";
 import { Boya } from "./dibujo-fases";

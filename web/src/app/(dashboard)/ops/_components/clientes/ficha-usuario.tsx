@@ -86,7 +86,7 @@ function Contenido({ userId }: { userId: number }) {
               Qué puedes hacer
             </SectionTitle>
             {persona.id === user?.user_id ? (
-              <p className="text-tf-body">Es tu cuenta: tu contraseña y tus sesiones se cambian en Ajustes.</p>
+              <p className="text-tf-body">Es tu cuenta: tu contraseña y tus sesiones se cambian en Mi perfil.</p>
             ) : persona.deactivated_at ? (
               <p className="text-tf-body">
                 {anonima

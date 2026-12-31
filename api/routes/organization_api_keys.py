@@ -131,7 +131,7 @@ async def create_organization_api_key(
     if await run_db(_organizaciones.es_personal, organization_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Tu organización personal usa claves personales: créalas en Ajustes.",
+            detail="Tu organización personal usa claves personales: créalas en Mi perfil.",
         )
     scopes = sorted(set(body.scopes))
     try:

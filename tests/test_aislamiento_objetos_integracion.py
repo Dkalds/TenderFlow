@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -93,6 +94,7 @@ _NO_IDENTIFICAN: dict[str, str] = {
     "POST /api/v1/follows target_id": "lo que se sigue: dato público del mercado",
     "POST /api/v1/licitaciones/bulk-get ids": "licitaciones",
     "POST /api/v1/licitaciones/comparar ids": "licitaciones",
+    "POST /api/v1/me/profile/encaje weights": "pesos",
     "POST /api/v1/me/profile/preview weights": "pesos",
     "POST /api/v1/notifications/baja u": "persona del enlace, con firma",
     "POST /api/v1/notifications/read ids": "licitaciones",
@@ -681,6 +683,18 @@ _CAMPOS: list[Campo] = [
         ("user_id",),
         lambda yo, o: ({}, {"user_id": o["persona"], "horas_semanales": 10, "ausencias": []}),
         "persona activa del equipo",
+    ),
+    Campo(
+        "PUT /api/v1/me/notification-preferences/entrega",
+        ("relevo_user_id",),
+        lambda yo, o: (
+            {},
+            {
+                "pausa_hasta": (date.today() + timedelta(days=30)).isoformat(),
+                "relevo_user_id": o["persona"],
+            },
+        ),
+        "tiene que ser de tu equipo",
     ),
     _responsable("POST /api/v1/pursuits/{pursuit_id}/tasks", titulo="t"),
     _responsable("PATCH /api/v1/pursuits/{pursuit_id}/tasks/{task_id}"),

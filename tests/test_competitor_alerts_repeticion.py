@@ -11,7 +11,9 @@ from db.database import connect
 from db.email_supresion import registrar_incidencia
 from db.events import get_events
 from db.repositories import notification_preferences as prefs
+from db.repositories import notification_settings
 from db.repositories.cuentas import CuentasRepository
+from db.repositories.notification_settings import Entrega
 from db.repositories.organizations import OrganizationRepository
 from db.watchlist_empresas import (
     WatchlistEmpresaEntry,
@@ -21,6 +23,7 @@ from db.watchlist_empresas import (
 )
 from observability.mailer import ResultadoEnvio
 from scheduler.competitor_alerts import check_and_notify
+from shared.dates import hoy_peninsular
 from tests.test_competitive import empresa_de, insert_contract, resolve
 from tests.usuarios import crear_usuario, crear_usuario_con_organizacion
 
@@ -257,6 +260,24 @@ def test_el_evento_llega_a_quien_vigila_aunque_hoy_no_le_toque_correo(db, buzon:
     assert [m.to for m in buzon.mensajes] == ["equipo-ana@example.test"]
     (evento,) = get_events("licitacion", "E-2")
     assert {s["user_id"] for s in evento["payload"]["seguidores"]} == {ana, bea}
+
+
+def test_en_pausa_espera_el_correo_y_no_el_aviso_del_equipo(db, buzon: _Buzon) -> None:
+    entry_id, ana, org = _vigilar(_contrato(db, "E-3", organo=_ORGANO), "de-viaje")
+    _seguir_organo(org)
+    hoy = hoy_peninsular()
+    notification_settings.guardar(Entrega(ana, pausa_hasta=hoy + timedelta(days=7)))
+
+    for _ in range(2):  # cada pasada la vuelve a mirar, y el evento sigue siendo uno
+        assert check_and_notify() == 0
+        assert _marca(entry_id) is None
+        assert len(get_events("licitacion", "E-3")) == 1
+    assert buzon.mensajes == []
+
+    notification_settings.guardar(Entrega(ana, pausa_hasta=hoy))
+    assert check_and_notify() == 1
+    assert "E-3" in buzon.mensajes[0].text
+    assert len(get_events("licitacion", "E-3")) == 1
 
 
 def test_es_un_correo_de_producto_y_dice_como_dejar_de_vigilar(

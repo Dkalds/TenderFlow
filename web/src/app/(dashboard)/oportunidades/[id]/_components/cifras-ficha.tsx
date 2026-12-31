@@ -1,8 +1,8 @@
+import { CifraBanda, CifrasBanda } from "@/components/layout/banda";
 import { AvatarResponsable } from "@/components/pursuits/pursuit-piezas";
 import { plazoVisual } from "@/components/pursuits/pursuit-presenters";
 import { faltaPresentar, type Pursuit } from "@/hooks/use-pursuits";
 import { cn, formatCompactCurrency, formatCurrency } from "@/lib/utils";
-import { CifraBanda, CifrasBanda } from "../../_components/banda";
 import { diaCorto } from "../_lib/fases-ficha";
 import { cuantos } from "../_lib/frase-fase";
 

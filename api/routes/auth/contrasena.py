@@ -1,4 +1,4 @@
-"""Recuperación de contraseña por correo y cambio desde Ajustes."""
+"""Recuperación de contraseña por correo y cambio desde Mi perfil."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ class PasswordResetConfirm(BaseModel):
 
 
 class PasswordChangeRequest(BaseModel):
-    """Cambio de contraseña desde Ajustes: la actual y la nueva."""
+    """Cambio de contraseña desde Mi perfil: la actual y la nueva."""
 
     current_password: str = Field(min_length=1, max_length=512)
     new_password: str = Field(min_length=10, max_length=512)
@@ -143,7 +143,7 @@ def _activar_invitaciones_de(user_id: int) -> None:
 def _avisar_contrasena_cambiada(background_tasks: BackgroundTasks, user_id: int) -> None:
     """Encola el correo «tu contraseña ha cambiado» para después de responder.
 
-    Lo mandan el reset y el cambio desde Ajustes. En segundo plano y sin poder
+    Lo mandan el reset y el cambio desde Mi perfil. En segundo plano y sin poder
     fallar la petición: la contraseña ya cambió, y un correo que no sale no
     puede convertir eso en un error (``notify_password_changed`` no lanza).
     """
@@ -164,7 +164,7 @@ _CAMBIO_ACTUAL_ERRONEA = "La contraseña actual no es correcta."
 #: un proveedor pide la primera con `POST /auth/password/first`.
 _CAMBIO_SIN_CONTRASENA = (
     "Tu cuenta no tiene contraseña: entras con Google o Microsoft. Pide en "
-    "Ajustes, pestaña Seguridad, un enlace para crearla."
+    "Mi perfil, pestaña Mi cuenta, un enlace para crearla."
 )
 
 
@@ -184,7 +184,7 @@ async def request_first_password(
 ) -> DetailMessage:
     """Manda a la persona un enlace para ponerse su primera contraseña.
 
-    Por correo y no con un formulario en Ajustes: una sesión dejada abierta no
+    Por correo y no con un formulario en Mi perfil: una sesión dejada abierta no
     basta para estrenar otra forma de entrar en la cuenta. El enlace es el de
     restablecer, así que al usarlo se cierran todas las sesiones.
     """
@@ -195,7 +195,7 @@ async def request_first_password(
     if cuenta["password_hash"]:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Tu cuenta ya tiene contraseña. Cámbiala en Ajustes, pestaña Seguridad.",
+            detail="Tu cuenta ya tiene contraseña. Cámbiala en Mi perfil, pestaña Mi cuenta.",
         )
     if not await _password_reset_rate_allowed(request, cuenta["email"]):
         raise HTTPException(

@@ -94,6 +94,9 @@ TIPO_CERRAR_ROTACION_SMOKE = "cerrar_rotacion_smoke"
 #: Eventos de auditoría de lo que decidió solo el cierre en Actions, que no tiene
 #: la clave de la cadena (``services/auditoria_automatica.py``).
 TIPO_AUDITAR_AUTOMATICAS = "auditar_automaticas"
+#: El resumen por correo de quien eligió su hora. Lo encola para esa hora el cierre
+#: de cada pasada, y Ajustes al guardarla (``services/entrega_avisos.py``).
+TIPO_RESUMEN_A_SU_HORA = "resumen_a_su_hora"
 
 
 @dataclass(frozen=True)
@@ -187,6 +190,12 @@ TIPOS_A_DEMANDA: dict[str, TipoJob] = {
         handler="scheduler.custodia:ejecutar_auditar_automaticas",
         clave_dedupe=None,
         descripcion="Firma en la auditoría lo que decidió solo el cierre de la pasada.",
+    ),
+    TIPO_RESUMEN_A_SU_HORA: TipoJob(
+        nombre=TIPO_RESUMEN_A_SU_HORA,
+        handler="scheduler.worker:ejecutar_resumen_a_su_hora",
+        clave_dedupe="turno",
+        descripcion="Envía el resumen por correo a la hora que eligió cada persona.",
     ),
 }
 

@@ -492,13 +492,15 @@ class EnvioDeEvento(TypedDict):
 def envios_por_correo(user_id: int, *, limit: int) -> list[EnvioDeEvento]:
     """Los últimos eventos que se mandaron por correo a esa persona nada más pasar.
 
-    Los que esperan a un resumen no pasan por aquí: están en ``pending_digests``.
+    Los que esperan a un resumen están en ``pending_digests``. De sus plazos se anota
+    además la entrega, como ``digest:<organización>:<persona>:resumen``, y no salen aquí.
     """
     with connect_read() as c:
         cur = c.execute(
             "SELECT d.completed_at AS cuando, e.event_type AS tipo "
             "FROM domain_event_dispatches d JOIN domain_events e ON e.id = d.event_id "
             "WHERE starts_with(d.canal, 'digest:') AND split_part(d.canal, ':', 3) = %s "
+            "  AND split_part(d.canal, ':', 4) = '' "
             "ORDER BY d.id DESC LIMIT %s",
             (str(user_id), limit),
         )

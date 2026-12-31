@@ -3,7 +3,6 @@
   "rutas": {
     "/": 511706,
     "/_not-found": 494903,
-    "/ajustes": 754399,
     "/aviso-legal": 510365,
     "/cobertura": 510365,
     "/compartido/[token]": 510365,

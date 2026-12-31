@@ -1,6 +1,6 @@
+import { Sitio } from "@/components/console/sitio";
 import { cn } from "@/lib/utils";
 import type { Barra, Eje } from "../../_lib/contratos";
-import { Sitio } from "../sitio";
 
 /**
  * Un contrato en el eje: lo recorrido en verde hondo, lo que queda en verde claro

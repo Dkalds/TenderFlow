@@ -24,6 +24,8 @@ class UsuarioPorId(TypedDict):
     deactivated_at: str | None
     #: ``timestamptz`` (v154); el resto de fechas de la tabla son texto ISO.
     email_verified_at: datetime | None
+    #: El que ve su equipo (v243).
+    cargo: str | None
 
 
 class UsuarioPorEmail(TypedDict):
@@ -86,11 +88,11 @@ class UsuarioListado(TypedDict):
 #
 # ``get_user_by_id``: ``api/auth.py`` → ``dual_auth``/``metrics`` (is_admin),
 # ``admin_users._safe_user`` (oauth_provider, is_admin, created_at,
-# deactivated_at), cambio de contraseña (password_hash) y los tests de vinculación y verificación
-# (oauth_sub, email_verified_at).
+# deactivated_at), ``_me_cuenta`` (cargo), cambio de contraseña (password_hash) y los
+# tests de vinculación y verificación (oauth_sub, email_verified_at).
 _COLUMNAS_POR_ID = (
     "id, email, display_name, oauth_provider, oauth_sub, password_hash, is_admin, "
-    "created_at, deactivated_at, email_verified_at"
+    "created_at, deactivated_at, email_verified_at, cargo"
 )
 # ``get_user_by_email``: login con contraseña (id, email, display_name,
 # password_hash, email_verified_at), alta y scripts de siembra (id) y los tests
@@ -367,6 +369,15 @@ def set_display_name(user_id: int, display_name: str) -> None:
         )
 
 
+def set_cargo(user_id: int, cargo: str | None) -> None:
+    """Cambia el cargo que ve el equipo; ``None`` lo quita."""
+    with connect() as c:
+        c.execute(
+            "UPDATE users SET cargo = %s WHERE id = %s AND deactivated_at IS NULL",
+            (cargo, user_id),
+        )
+
+
 def set_admin_by_email(email: str, *, is_admin: bool) -> None:
     """Promueve o degrada un usuario por email."""
     with connect() as c:
@@ -439,13 +450,13 @@ def anonymize_user(user_id: int) -> None:
     """Anonimiza PII del usuario (GDPR Art.17 erasure).
 
     - Desactiva la cuenta si no lo estaba.
-    - Nullifica email, display_name, oauth_sub y password_hash en users.
+    - Nullifica email, display_name, cargo, oauth_sub y password_hash en users.
     - Nullifica email en access_log.
     - Conserva el esqueleto de auditoría (user_id, auth_method, logged_in_at).
     """
     with connect() as c:
         c.execute(
-            "UPDATE users SET email = NULL, display_name = NULL, oauth_sub = NULL, "
+            "UPDATE users SET email = NULL, display_name = NULL, cargo = NULL, oauth_sub = NULL, "
             "password_hash = NULL, "
             "deactivated_at = COALESCE(deactivated_at, %s) WHERE id = %s",
             (now_utc_iso(), user_id),
@@ -480,7 +491,7 @@ def export_account(user_id: int) -> list[dict[str, object]]:
     """
     with connect_read() as c:
         cur = c.execute(
-            "SELECT id, email, display_name, oauth_provider, oauth_sub, created_at::text, "
+            "SELECT id, email, display_name, cargo, oauth_provider, oauth_sub, created_at::text, "
             "email_verified_at::text, deactivated_at::text FROM users WHERE id = %s",
             (user_id,),
         )

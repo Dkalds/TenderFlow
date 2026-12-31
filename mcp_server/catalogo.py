@@ -480,6 +480,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "Preferencias de canal y frecuencia por tipo de notificación.",
     ),
     (
+        "user_notification_settings",
+        _V,
+        _SEG,
+        "Cuándo se entregan los avisos: pausa, relevo, días y hora del resumen (v243).",
+    ),
+    (
         "pending_digests",
         _V,
         _SEG,
@@ -660,6 +666,7 @@ _COLUMNAS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "oauth_provider",
             "oauth_sub",
             "display_name",
+            "cargo",
             "created_at",
             "is_admin",
             "deactivated_at",

@@ -172,7 +172,7 @@ viva dos días. Si algo falla, el smoke sigue con la clave de antes, el run qued
 rojo con aviso y el lunes siguiente se revoca la que quedó a medias. Todo queda en
 `audit_log` con `auto:rotacion_smoke`.
 
-A mano: crear en Ajustes → API una clave con esos dos scopes, guardarla en el
+A mano: crear en Mi perfil › Mi cuenta una clave con esos dos scopes, guardarla en el
 secret, lanzar `smoke.yml` y revocar la anterior.
 
 ## Edad de los secretos
@@ -414,7 +414,7 @@ corporativo. Las dos dejan auditoría, sin el email ni el dominio.
 
 ### Segundo factor (TOTP)
 
-Se gestiona en Ajustes › Seguridad, siempre con sesión reciente
+Se gestiona en Mi perfil › Mi cuenta, siempre con sesión reciente
 (`require_recent_session`).
 
 - **Alta**: `POST /auth/totp/setup` entrega el secreto una sola vez y lo guarda cifrado y
@@ -472,7 +472,7 @@ si la cuenta se verifica por otro camino.
 
 ### Cambio de contraseña con sesión
 
-`POST /auth/password/change` (Ajustes › Seguridad) pide la contraseña actual y la nueva, con
+`POST /auth/password/change` (Mi perfil › Mi cuenta) pide la contraseña actual y la nueva, con
 sesión, CSRF y el segundo factor verificado si la cuenta lo tiene. Aplica la misma política,
 gasta los enlaces de recuperación pendientes y revoca **las demás** sesiones y las claves de
 API personales. Cinco contraseñas actuales erróneas por cuenta en 15 minutos lo bloquean

@@ -318,7 +318,7 @@ describe("ScopeBar — pantallas de subconjunto", () => {
 
 describe("ScopeBar — pantallas sin ámbito", () => {
   it("sin filtros activos no lo menciona, ni pinta chips inertes ni pide el catálogo, y conserva la frescura del dato", () => {
-    montar({ ruta: "/mi-perfil", filtros: { q: "sap" } });
+    montar({ ruta: "/mi-watchlist", filtros: { q: "sap" } });
     expect(screen.queryByText(/no aplica en esta pantalla/i)).not.toBeInTheDocument();
     sinBoton(/^Quitar /);
     sinBoton("+ Añadir");
@@ -331,14 +331,14 @@ describe("ScopeBar — pantallas sin ámbito", () => {
     ["1 filtro activo", { q: "sap" }],
     ["2 filtros activos", { q: "sap", ccaa: "Madrid" }],
   ])("con %s que no aplica, lo dice y ofrece limpiar", (cuantos, params) => {
-    montar({ ruta: "/mi-perfil", params });
+    montar({ ruta: "/mi-watchlist", params });
     expect(screen.getByText(new RegExp(`El ámbito global no aplica en esta pantalla \\(${cuantos}\\)`))).toBeVisible();
     fireEvent.click(boton(/Limpiar/));
     expect(setters.resetFilters).toHaveBeenCalled();
   });
 
-  it("en Ajustes solo quedan Buscar y la campana: no hay datos del mercado que acotar", () => {
-    montar({ ruta: "/ajustes", params: { q: "sap" } });
+  it("en Mi perfil solo quedan Buscar y la campana: no hay datos del mercado que acotar", () => {
+    montar({ ruta: "/mi-perfil", params: { q: "sap" } });
     expect(boton(/Buscar/)).toBeInTheDocument();
     expect(screen.queryByText(/no aplica en esta pantalla/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/^Actualizado/)).not.toBeInTheDocument();

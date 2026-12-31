@@ -1,9 +1,7 @@
 /**
- * Ajustes — cuenta, sesiones, clientes conectados, claves de API (las propias y
- * las de la organización) y preferencias de notificación (C7.5).
- *
- * Nacieron como el cliente de tres superficies que C2 expuso en el backend y que
- * **no consumía nadie**: las sesiones, el tier de las claves y las preferencias.
+ * Los ajustes de la persona en Mi perfil: cuenta, sesiones, clientes conectados,
+ * claves de API (las propias y las de la organización) y preferencias de
+ * notificación.
  *
  * Todos los tipos salen del esquema generado: un campo que la API deja de
  * enviar deja de compilar aquí en vez de aparecer vacío en pantalla.
@@ -27,6 +25,7 @@ import type {
   SessionsResult,
 } from "@/lib/api-types";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
+import { perfilKeys } from "@/lib/query-keys";
 
 export type { NotificationPreference };
 export type MiClave = NonNullable<MyApiKeysResult["items"]>[number];
@@ -52,14 +51,15 @@ export function useMiCuenta() {
   });
 }
 
-export function useCambiarNombre() {
+/** Nombre y cargo: los dos los ve el equipo. */
+export function useGuardarMisDatos() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (cuerpo: Schemas["MyAccountUpdate"]) => apiMutate<MyAccount>("PATCH", "/api/v1/me/account", cuerpo),
     onSuccess: (cuenta) => {
       queryClient.setQueryData(ajustesKeys.cuenta, cuenta);
-      toast.success("Nombre guardado");
-      // El nombre sale también en la lista de miembros de cada organización.
+      toast.success("Guardado. Así te ve ya tu equipo.");
+      // Los dos salen también en la lista de miembros de cada organización.
       void queryClient.invalidateQueries({ queryKey: ["organization-members"] });
     },
     meta: META_ERROR_EN_LINEA,
@@ -247,26 +247,28 @@ const mismoAjuste = (a: NotificationPreference, b: NotificationPreference) =>
   a.tipo === b.tipo && a.canal === b.canal && (a.organization_id ?? null) === (b.organization_id ?? null);
 
 /**
- * Guarda las preferencias tocadas. El control cambia al pulsarlo y no al volver
- * la respuesta: son interruptores, y con la lista entera bloqueada en cada
- * cambio no se podían apagar tres avisos seguidos. Si falla, vuelve atrás.
+ * Guarda un ajuste de avisos. El control cambia al pulsarlo y no al volver la
+ * respuesta: con la lista entera bloqueada en cada cambio no se podían apagar
+ * tres avisos seguidos. Si falla, vuelve atrás.
  */
-export function useGuardarPreferencias() {
+function useGuardarAjusteDeAvisos<T>(
+  enviar: (cambio: T) => Promise<unknown>,
+  aplicar: (antes: NotificationPreferencesResult, cambio: T) => NotificationPreferencesResult,
+) {
   const queryClient = useQueryClient();
   const queryKey = ajustesKeys.notificaciones;
   return useMutation({
     mutationKey: queryKey,
-    mutationFn: (items: NotificationPreference[]) => apiMutate("PUT", "/api/v1/me/notification-preferences", items),
-    onMutate: async (items) => {
+    // En fila: la entrega viaja entera, y dos a la vez podrían llegar al revés.
+    scope: { id: "ajustes-de-avisos" },
+    mutationFn: enviar,
+    onMutate: async (cambio) => {
       await queryClient.cancelQueries({ queryKey });
       const antes = queryClient.getQueryData<NotificationPreferencesResult>(queryKey);
-      if (antes) {
-        const intactas = (antes.items ?? []).filter((p) => !items.some((nueva) => mismoAjuste(p, nueva)));
-        queryClient.setQueryData(queryKey, { ...antes, items: [...intactas, ...items] });
-      }
+      if (antes) queryClient.setQueryData(queryKey, aplicar(antes, cambio));
       return { antes };
     },
-    onError: (_error, _items, contexto) => {
+    onError: (_error, _cambio, contexto) => {
       if (contexto?.antes) queryClient.setQueryData(queryKey, contexto.antes);
     },
     onSettled: () => {
@@ -274,8 +276,28 @@ export function useGuardarPreferencias() {
       // valor viejo de las que aún no se han guardado.
       if (queryClient.isMutating({ mutationKey: queryKey }) === 1) {
         void queryClient.invalidateQueries({ queryKey });
+        void queryClient.invalidateQueries({ queryKey: perfilKeys.repasos });
       }
     },
     meta: { errorTitle: "No se pudieron guardar las preferencias" },
   });
+}
+
+export function useGuardarPreferencias() {
+  return useGuardarAjusteDeAvisos(
+    (items: NotificationPreference[]) => apiMutate("PUT", "/api/v1/me/notification-preferences", items),
+    (antes, items) => ({
+      ...antes,
+      items: [...(antes.items ?? []).filter((p) => !items.some((nueva) => mismoAjuste(p, nueva))), ...items],
+    }),
+  );
+}
+
+/** La pausa, el relevo y el resumen por correo: viajan siempre los cuatro. */
+export function useGuardarEntrega() {
+  return useGuardarAjusteDeAvisos(
+    (entrega: Schemas["EntregaDeAvisosUpdate"]) =>
+      apiMutate("PUT", "/api/v1/me/notification-preferences/entrega", entrega),
+    (antes, entrega) => ({ ...antes, entrega }),
+  );
 }

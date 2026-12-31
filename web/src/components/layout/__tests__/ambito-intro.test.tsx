@@ -10,7 +10,7 @@ const franja = () => screen.queryByRole("complementary", { name: "Qué es el ám
 describe("AmbitoIntro", () => {
   it("se muestra a quien no la ha cerrado, en lenguaje de usuario, y no en móvil", () => {
     render(<AmbitoIntro />);
-    // No «todas las pantallas»: Oportunidades, Equipo o Ajustes no llevan la barra.
+    // No «todas las pantallas»: Oportunidades, Equipo o Mi perfil no llevan la barra.
     expect(screen.getByText("El ámbito filtra las pantallas que llevan esta barra.")).toBeInTheDocument();
     expect(franja()).toHaveTextContent(/Si compartes el enlace, compartes el ámbito\./);
     expect(franja()).not.toHaveTextContent(/dirección de la página/);

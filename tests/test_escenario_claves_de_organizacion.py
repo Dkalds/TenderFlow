@@ -318,4 +318,4 @@ def test_lo_que_no_se_puede_crear(duena):
 
     ruta = f"/organizations/{duena.organization_id}/api-keys"
     personal = duena.post(ruta, json={"name": "X", "scopes": ["data:read"]})
-    assert "Ajustes" in exigir(personal, 403)["detail"]
+    assert "Mi perfil" in exigir(personal, 403)["detail"]
