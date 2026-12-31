@@ -23,6 +23,20 @@
       "status": "200"
     },
     {
+      "fixture": "admin-user-ficha.json",
+      "method": "GET",
+      "path": "/api/v1/admin/users/{user_id}",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "admin-user-aviso.json",
+      "method": "GET",
+      "path": "/api/v1/admin/users/{user_id}/aviso",
+      "kind": "response",
+      "status": "200"
+    },
+    {
       "fixture": "organizations.json",
       "method": "GET",
       "path": "/api/v1/organizations",

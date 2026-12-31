@@ -714,6 +714,19 @@ def _campos_que_cambian(guardada: Mapping[str, object], lic: Licitacion) -> int:
     return sum(not values_equal(antes, getattr(lic, campo)) for campo, antes in guardada.items())
 
 
+#: Los datos del plazo que un expediente guarda una vez; la cifra no vale sin su unidad.
+_PLAZO = (("fecha_inicio",), ("fecha_fin",), ("duracion_valor", "duracion_unidad"))
+
+
+def _vaciar_plazo_discrepante(filas: Sequence[Licitacion]) -> None:
+    """Quita del plazo lo que no digan igual todas las filas de lote del expediente."""
+    for campos in _PLAZO:
+        if len({tuple(getattr(lic, c) for c in campos) for lic in filas}) > 1:
+            for lic in filas:
+                for campo in campos:
+                    setattr(lic, campo, None)
+
+
 class _LoteDeIngesta:
     """El lote pendiente de escribir de un run, con su dedupe por recencia.
 
@@ -732,6 +745,7 @@ class _LoteDeIngesta:
         "lotes_por_lic",
         "modificaciones_por_lic",
         "segun_lote",
+        "filas_de_lote",
         "filas_sin_lote",
     )
 
@@ -754,6 +768,10 @@ class _LoteDeIngesta:
         self.adscripciones: list[FilaAdscripcion] = []
         # PSCP: la licitación según cada una de sus filas de lote, si hay varias.
         self.segun_lote: dict[str, list[Licitacion]] = {}
+        # PSCP: todas sus filas de lote, sean de la versión que sean, para comparar el plazo.
+        # shortcut: solo las de esta tanda. Un lote que llegue solo otro día pone el suyo;
+        # mirar los guardados si pasa (2 de 3.449 expedientes con marcas distintas, 0 de TI).
+        self.filas_de_lote: dict[str, list[Licitacion]] = {}
         # Cuántas filas de la versión conservada no dicen de qué lote son.
         self.filas_sin_lote: dict[str, int] = {}
         # Mejor recencia (fecha_actualizacion_fuente) vista por id_externo en TODO
@@ -768,6 +786,8 @@ class _LoteDeIngesta:
         """Mete en el lote la versión de ``parsed``, salvo que ya haya una más reciente."""
         lic_id = parsed.licitacion.id_externo
         recencia = parsed.licitacion.fecha_actualizacion_fuente or ""
+        if parsed.acumular_lotes:
+            self.filas_de_lote.setdefault(lic_id, []).append(parsed.licitacion)
         if _es_reaparicion_mas_vieja(
             recencia, self.mejor_recencia.get(lic_id), stream_asc=self.advances_incrementally
         ):
@@ -913,6 +933,8 @@ class _LoteDeIngesta:
             self.connector, "repite_filas_sin_lote", False
         ):
             self._quitar_las_repetidas()
+        for filas in self.filas_de_lote.values():
+            _vaciar_plazo_discrepante(filas)
         if self.segun_lote:
             self._elegir_entre_filas_de_lote()
         upsert_result = upsert_licitaciones_with_history(

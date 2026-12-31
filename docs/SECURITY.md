@@ -408,6 +408,10 @@ Se gestiona en Ajustes › Seguridad, siempre con sesión reciente
   Se toleran 30 segundos de desfase en cada sentido.
 - **Baja** (`DELETE /auth/totp`): pide un código vigente o uno de recuperación, aunque la
   sesión ya haya pasado el segundo factor, para que un navegador abierto no baste.
+- **Baja por el administrador** (`remove_totp` en `POST /admin/users/{id}/deactivate`): para
+  quien perdió el móvil y los códigos. Exige la sesión reciente del administrador, cierra las
+  sesiones del titular y le avisa por correo
+  ([RFC 2026-12-31](rfc/2026-12-31-rfc-acciones-de-acceso-del-administrador.md)).
 - **Códigos nuevos** (`POST /auth/totp/recovery-codes`): pide un código del autenticador,
   no uno de recuperación, e invalida los anteriores.
 - Los fallos tienen límite de intentos (`MFA_MAX_FAILURES` en `MFA_FAILURE_WINDOW_SECONDS`).
@@ -445,6 +449,9 @@ si la cuenta se verifica por otro camino.
   deniega.
 - Un correo que no sale deja `password_reset_email sent=false` en el log, con el dominio del
   destinatario y nunca la dirección ni el token.
+- **Mandado por el administrador** (`send_password_link`): el mismo token, solo a una cuenta
+  activa y con acceso concedido, también a la que nunca tuvo contraseña. La respuesta dice si
+  el correo salió y no lleva el enlace.
 
 ### Cambio de contraseña con sesión
 
@@ -497,7 +504,7 @@ busca con `git grep` de su constante. Un tipo fuera del catálogo se registra ig
 | `api_key.*` | `created`, `rotated`, `revoked` (las de organización, con `resource=org:<id>`; `revoked` también lo emite el Secret Scanning de GitHub) |
 | `export.*` | `downloaded`, `calendar_link_created` |
 | `gdpr.*` | `export`, `delete` |
-| `user.*` | `admin_changed`, `deactivate`, `reactivate`, `anonymize` |
+| `user.*` | `admin_changed`, `deactivate`, `reactivate`, `anonymize`, `viewed` (un administrador abrió la ficha de alguien), `password_link_sent`, `sessions_revoked`, `login_unlocked`, `totp_removed` |
 | acceso | `solicitud_acceso.estado`, `access_grant.granted`, `access_grant.revoked` |
 | `email.*` | `suppressed` (un rebote o una queja paró el correo; actor `auto:correo_<proveedor>`, nunca la dirección), `suppression_lifted` |
 | `webhook.*` | `created`, `updated`, `deleted`, `secret_rotated`, `redelivered` |
@@ -515,7 +522,7 @@ Reglas del rastro:
   `audit_log_persist_failed` en el log.
 - **Sin correos** (ADR-030 §D): el actor se guarda como `users.id`, y los eventos de
   organización llevan `resource="org:<id>"` y solo ids en `detail`. `auth.login_failed` solo se
-  registra contra una cuenta que existe.
+  registra contra una cuenta que existe, también cuando rechaza Google o Microsoft.
 - **Formato**: `event=… | outcome=… | [ip=… |] [resource=… |] payload`. Los valores de
   cabecera no pueden contener `|`, y el filtro por organización solo mira la cabecera: un
   nombre puesto por un usuario no puede plantar un evento en el rastro de otra organización.

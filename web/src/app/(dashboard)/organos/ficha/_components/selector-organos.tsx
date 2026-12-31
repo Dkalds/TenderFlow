@@ -3,10 +3,9 @@
 /**
  * Buscador de órganos reales para una cuenta, con selección múltiple.
  *
- * Sustituye al campo de texto libre de la primera versión de /cuentas, que
- * guardaba lo que se tecleara: «Ayuntamiento de Madrid» no es el nombre de
+ * No es un campo de texto libre: «Ayuntamiento de Madrid» no es el nombre de
  * ningún órgano de la base —Madrid contrata a través de seis—, y una cuenta
- * con ese nombre no casaba con ninguna licitación ni avisaba de nada, sin que
+ * con ese nombre no casaría con ninguna licitación ni avisaría de nada, sin que
  * nada lo dijera. Aquí sólo se puede elegir un órgano que existe, con sus
  * expedientes a la vista, y varios a la vez: un cliente son todos sus órganos.
  *
@@ -21,7 +20,7 @@
  * `onMouseDown`, que no roba el foco al campo.
  *
  * Sin `autoFocus`: dentro de un diálogo, Radix ya enfoca el primer control al
- * abrir, que es este campo.
+ * abrir, que es este campo, y fuera lo enfoca quien lo abre.
  */
 
 import * as React from "react";
@@ -37,13 +36,16 @@ export function SelectorOrganos({
   seleccionados,
   onChange,
   cuentaId,
+  textoInicial = "",
 }: {
   seleccionados: readonly string[];
   onChange: (siguientes: string[]) => void;
   /** La cuenta que se edita: sus órganos no cuentan como «de otra cuenta». */
   cuentaId?: number;
+  /** Con lo que arranca la búsqueda: lo que los demás órganos del cliente suelen compartir. */
+  textoInicial?: string;
 }) {
-  const [texto, setTexto] = React.useState("");
+  const [texto, setTexto] = React.useState(textoInicial);
   const id = React.useId();
   const listaId = `${id}-lista`;
   const busqueda = useBuscarOrganos(texto);
@@ -204,8 +206,9 @@ export function SelectorOrganos({
                   <span className="block leading-tight">{candidato.organo_nombre}</span>
                   <span className="text-tf-meta text-muted-foreground mt-0.5 block">
                     {formatNumber(candidato.expedientes)} expedientes
-                    {deEstaCuenta(candidato) && " · ya está en esta cuenta"}
-                    {deOtraCuenta(candidato) && ` · ya está en la cuenta «${candidato.cuenta_nombre ?? "otra"}»`}
+                    {deEstaCuenta(candidato) && ", ya es de este cliente"}
+                    {deOtraCuenta(candidato) &&
+                      (candidato.cuenta_nombre ? `, ya es de «${candidato.cuenta_nombre}»` : ", ya es de otro cliente")}
                   </span>
                 </span>
               </div>

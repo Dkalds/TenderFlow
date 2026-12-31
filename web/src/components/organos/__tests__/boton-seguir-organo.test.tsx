@@ -34,8 +34,10 @@ let caida: Promise<Response> | null;
 /** Con ella, lo que la pantalla relee tras un cambio espera a que se resuelva. */
 let relectura: Promise<void> | null;
 let sinEtiquetar: boolean;
-/** Con ella, el alta se guarda, pero su respuesta no llega. */
+/** Con ella, el alta y la baja se guardan, pero su respuesta no llega. */
 let seCorta: boolean;
+/** Con ella, además, la red no vuelve hasta que se quite: tampoco se puede releer. */
+let sinRed: boolean;
 
 /** La API de cuentas y etiquetas, con memoria. */
 function api(role: "owner" | "viewer" = "owner") {
@@ -45,6 +47,7 @@ function api(role: "owner" | "viewer" = "owner") {
       const ruta = url.split("?")[0].replace("/api/v1", "");
       const cuerpo = init?.body ? JSON.parse(String(init.body)) : {};
       if (metodo !== "GET" && caida) return caida;
+      if (ruta === "/cuentas" && metodo === "GET" && sinRed && escrito) return respuesta(503, { detail: "No" });
       if (ruta === "/cuentas" && metodo === "GET") {
         const releePantalla = escrito;
         escrito = false;
@@ -61,6 +64,9 @@ function api(role: "owner" | "viewer" = "owner") {
         const suya = cuentas.find((c) => c.organos?.some((o) => o.organo_nombre === cuerpo.organo));
         if (suya) return suya;
         const organos: string[] = cuerpo.organos ?? [cuerpo.organo];
+        if (cuentas.some((c) => c.organos?.some((o) => organos.includes(o.organo_nombre)))) {
+          return respuesta(409, { detail: "Ya es de otra cuenta" });
+        }
         const nueva = cuenta(90 + cuentas.length, cuerpo.nombre ?? organos[0], organos, cuerpo.nota ?? null);
         cuentas = [...cuentas, nueva];
         return seCorta ? respuesta(502, { detail: "No" }) : nueva;
@@ -75,11 +81,16 @@ function api(role: "owner" | "viewer" = "owner") {
       if (!suya) return respuesta(404, { detail: "No es tuya" });
       if (metodo === "DELETE" && !organoId) {
         cuentas = cuentas.filter((c) => c !== suya);
-        return respuesta(204);
+        return seCorta ? respuesta(502, { detail: "No" }) : respuesta(204);
       }
       const quedan = (suya.organos ?? []).filter((o) => o.id !== Number(organoId));
       const nombres = [...quedan.map((o) => o.organo_nombre), ...(cuerpo.organos ?? [])];
-      const cambiada = cuenta(suya.id, suya.nombre, nombres, suya.nota);
+      const cambiada = cuenta(
+        suya.id,
+        cuerpo.nombre ?? suya.nombre,
+        nombres,
+        "nota" in cuerpo ? cuerpo.nota : suya.nota,
+      );
       cuentas = cuentas.map((c) => (c === suya ? cambiada : c));
       return cambiada;
     },
@@ -104,10 +115,11 @@ const marcado = (si: boolean) =>
     expect(boton()).toBeEnabled();
     expect(boton()).toHaveAttribute("aria-pressed", String(si));
   });
-/** Pulsa «Deshacer» en el último aviso, que tiene que ser ese. */
+/** Pulsa «Deshacer» en ese aviso, que puede seguir a la vista con otros encima. */
 async function deshacer(mensaje: string) {
-  await waitFor(() => expect(toast).toHaveBeenLastCalledWith(mensaje, expect.anything()));
-  const { action } = vi.mocked(toast).mock.lastCall![1] as { action: { label: string; onClick: () => void } };
+  await waitFor(() => expect(toast).toHaveBeenCalledWith(mensaje, expect.anything()));
+  const suyo = vi.mocked(toast).mock.calls.findLast(([texto]) => texto === mensaje)!;
+  const { action } = suyo[1] as { action: { label: string; onClick: () => void } };
   expect(action.label).toBe("Deshacer");
   await act(async () => action.onClick());
 }
@@ -126,6 +138,7 @@ beforeEach(() => {
   relectura = null;
   sinEtiquetar = false;
   seCorta = false;
+  sinRed = false;
   useOrganizationStore.setState({ activeOrganizationId: 21 });
 });
 afterEach(() => {
@@ -310,6 +323,19 @@ describe("deshacer", () => {
     await marcado(false);
   });
 
+  it("rehace también a un cliente con más órganos de los que caben en un alta", async () => {
+    const organos = Array.from({ length: 51 }, (_, i) => `Órgano ${i}`);
+    cuentas = [cuenta(7, "Junta", organos)];
+    const fetchMock = api();
+    pintar("Órgano 0", "cliente");
+    await marcado(true);
+    fireEvent.click(boton());
+    await deshacer("Ya no sigues a Junta.");
+    await waitFor(() => expect(seguidos()).toEqual([["Junta", organos]]));
+    const tandas = escrituras(fetchMock).flatMap(([, , cuerpo]) => (cuerpo?.organos ? [cuerpo.organos.length] : []));
+    expect(tandas).toEqual([50, 1]);
+  });
+
   it("vuelve a la organización del cambio, aunque ahora mires otra", async () => {
     const fetchMock = api();
     pintar("Renfe");
@@ -360,6 +386,87 @@ describe("deshacer", () => {
     await reintentar();
     await waitFor(() => expect(etiquetas[String(cuentas[0].id)]?.map(({ id }) => id)).toEqual([3]));
     expect(cuentas).toHaveLength(1);
+  });
+});
+
+it.each([
+  ["", false],
+  [" ni se pudo releer", true],
+])("si el cliente se borró pero la respuesta no llegó%s, se puede deshacer igual", async (_caso, corte) => {
+  cuentas = [cuenta(7, "Grupo Adif", ["Adif"], "Renuevan en mayo")];
+  api();
+  pintar("Adif", "cliente");
+  await marcado(true);
+
+  seCorta = true;
+  sinRed = corte;
+  fireEvent.click(boton());
+  await waitFor(() => expect(cuentas).toEqual([]));
+  await waitFor(() => expect(toast).toHaveBeenCalled());
+  seCorta = false;
+  sinRed = false;
+  await deshacer("Ya no sigues a Grupo Adif.");
+  await marcado(true);
+  expect(cuentas).toMatchObject([{ nombre: "Grupo Adif", nota: "Renuevan en mayo" }]);
+});
+
+describe("deshacer cuando alguno de sus órganos se ha vuelto a seguir", () => {
+  // «Siguiendo» pulsado dos veces: la segunda crea otro cliente, solo con el órgano del botón.
+  it.each(["Adif", "Grupo Adif"])("completa a %s: su nombre, su nota y los demás órganos", async (nombre) => {
+    cuentas = [cuenta(7, nombre, ["Adif", "Adif Compras"], "Renuevan en mayo")];
+    etiquetas = { "7": [{ id: 3, nombre: "Transporte", color: "#2563eb" }] };
+    api();
+    pintar("Adif", "cliente");
+    await marcado(true);
+    fireEvent.click(boton());
+    await waitFor(() => expect(cuentas).toEqual([]));
+    await marcado(false);
+    fireEvent.click(boton());
+    await waitFor(() => expect(seguidos()).toEqual([["Adif", ["Adif"]]]));
+    await marcado(true);
+
+    await deshacer(`Ya no sigues a ${nombre}.`);
+    await waitFor(() => expect(etiquetas[String(cuentas[0].id)]?.map(({ id }) => id)).toEqual([3]));
+    expect(seguidos()).toEqual([[nombre, ["Adif", "Adif Compras"]]]);
+    expect(cuentas[0].nota).toBe("Renuevan en mayo");
+  });
+
+  /** Deja a un cliente con nota y dos órganos. */
+  async function dejar(nota: string | null) {
+    cuentas = [cuenta(7, "Grupo Adif", ["Adif", "Adif Compras"], nota)];
+    const fetchMock = api();
+    pintar("Adif", "cliente");
+    await marcado(true);
+    fireEvent.click(boton());
+    await waitFor(() => expect(cuentas).toEqual([]));
+    await marcado(false);
+    return fetchMock;
+  }
+
+  it("respeta el nombre y la nota que otra persona le ha puesto", async () => {
+    await dejar("Renuevan en mayo");
+    cuentas = [cuenta(8, "Infraestructuras", ["Adif"], "Llamar a Ana")];
+    await deshacer("Ya no sigues a Grupo Adif.");
+    await waitFor(() => expect(seguidos()).toEqual([["Infraestructuras", ["Adif", "Adif Compras"]]]));
+    expect(cuentas[0].nota).toBe("Llamar a Ana");
+  });
+
+  it("si no tenía nota no manda una vacía, que borraría la que escriban mientras", async () => {
+    const fetchMock = await dejar(null);
+    cuentas = [cuenta(8, "Adif", ["Adif"])];
+    await deshacer("Ya no sigues a Grupo Adif.");
+    await waitFor(() => expect(seguidos()).toEqual([["Grupo Adif", ["Adif", "Adif Compras"]]]));
+    const cambios = escrituras(fetchMock).filter(([metodo]) => metodo === "PATCH");
+    expect(cambios.map(([, , cuerpo]) => cuerpo)).toEqual([{ nombre: "Grupo Adif" }]);
+  });
+
+  it("no toca el cliente que otra persona ha hecho con él: lo dice", async () => {
+    await dejar("Renuevan en mayo");
+
+    cuentas = [cuenta(8, "Estaciones", ["Adif", "Renfe"])];
+    await deshacer("Ya no sigues a Grupo Adif.");
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(seguidos()).toEqual([["Estaciones", ["Adif", "Renfe"]]]);
   });
 });
 

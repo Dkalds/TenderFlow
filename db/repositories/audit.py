@@ -6,12 +6,13 @@ La escritura y la verificación de la cadena hash viven en ``db/audit.py``
 
 from __future__ import annotations
 
+import json
 from typing import TypedDict
 
 from db.database import connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
-from shared.audit_events import API_KEY_REVOKED, FAMILIAS
+from shared.audit_events import API_KEY_REVOKED, AUTH_LOGIN_FAILED, FAMILIAS
 
 log = get_logger(__name__)
 
@@ -130,8 +131,42 @@ def _proyectar_entrada(fila: _FilaAuditOrganizacion) -> EntradaAudit:
     }
 
 
+class FalloDeEntrada(TypedDict):
+    """Un ``auth.login_failed`` de una cuenta: cuándo, por qué y por dónde entraba."""
+
+    cuando: str
+    motivo: str | None
+    #: ``google`` o ``microsoft``; ``None`` si fue con contraseña.
+    proveedor: str | None
+
+
 class AuditRepository:
     """Acceso de lectura a la tabla ``audit_log``."""
+
+    def fallos_de_entrada(self, user_id: int, *, limit: int) -> list[FalloDeEntrada]:
+        """Los últimos intentos de entrar que se rechazaron a esa cuenta."""
+        with connect_read() as c:
+            filas = c.execute(
+                "SELECT created_at, detail FROM audit_log "
+                f"WHERE action = %s AND {_IDENT} ORDER BY id DESC LIMIT %s",
+                (AUTH_LOGIN_FAILED, user_id, str(user_id), user_id, limit),
+            ).fetchall()
+        fallos: list[FalloDeEntrada] = []
+        for cuando, detalle in filas:
+            try:
+                datos = json.loads(descomponer_detalle(str(detalle or ""))["detail"])
+            except ValueError:
+                datos = {}
+            if not isinstance(datos, dict):
+                datos = {}
+            fallos.append(
+                {
+                    "cuando": str(cuando),
+                    "motivo": datos.get("reason"),
+                    "proveedor": datos.get("provider"),
+                }
+            )
+        return fallos
 
     def export_by_user_key(
         self,

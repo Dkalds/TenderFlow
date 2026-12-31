@@ -4,18 +4,21 @@ import { Button } from "@/components/ui/button";
 import { EnlaceIr } from "@/components/console/panel";
 import { useAbrirOportunidad } from "@/hooks/use-abrir-oportunidad";
 import { useCartera } from "@/hooks/use-cartera";
-import type { FichaCuenta } from "@/hooks/use-cuentas";
 import { useLicitacionesConPursuit } from "@/hooks/use-pursuits";
 import { truncate } from "@/lib/utils";
 
-type Vencimiento = NonNullable<FichaCuenta["vencimientos"]["items"]>[number];
-
 /**
- * Anticipar la renovación, como en Agenda › Renovaciones, o por qué no hace
- * falta: el contrato ya es tuyo o ya tiene oportunidad. Mientras no se sabe no
- * se ofrece; si esas consultas fallan sí, porque el alta es idempotente.
+ * Crear la oportunidad de una renovación, como en Agenda › Renovaciones, o por qué
+ * no hace falta: el contrato ya es tuyo o ya tiene oportunidad. Mientras no se sabe
+ * no se ofrece; si esas consultas fallan sí, porque el alta es idempotente.
  */
-export function AccionVencimiento({ contrato, puedeEscribir }: { contrato: Vencimiento; puedeEscribir: boolean }) {
+export function AccionVencimiento({
+  contrato,
+  puedeEscribir,
+}: {
+  contrato: { licitacion_id: string; titulo?: string | null };
+  puedeEscribir: boolean;
+}) {
   const id = contrato.licitacion_id;
   // Una sola consulta de cada para toda la lista: la clave es la misma en cada fila.
   const cartera = useCartera();
@@ -32,14 +35,15 @@ export function AccionVencimiento({ contrato, puedeEscribir }: { contrato: Venci
   return (
     <Button
       type="button"
-      size="xs"
-      variant="quiet"
-      aria-label={`Anticipar la renovación de ${truncate(contrato.titulo ?? id, 60)}`}
+      size="sm"
+      variant="outline"
+      className="diana-tactil"
+      aria-label={`Crear oportunidad para la renovación de ${truncate(contrato.titulo ?? id, 60)}`}
       aria-busy={abriendo}
       disabled={abriendo}
       onClick={() => void abrir()}
     >
-      Anticipar
+      Crear oportunidad
     </Button>
   );
 }

@@ -488,6 +488,12 @@ NUEVAS: dict[str, str] = {
         "página entera de golpe, y eran hasta 100 peticiones contra un límite de 120 por "
         "minuto. Las que pasaban de ahí se rechazaban, junto con el resto de la pantalla."
     ),
+    "GET /api/v1/admin/users/{user_id}/aviso": (
+        "Se miró GET /admin/users/{user_id}, que trae lo que la persona tiene y recibe sin mirar "
+        "ningún expediente, y POST /watchlist/rules/preview, que enseña a su dueño lo que una "
+        "regla suya dejó fuera. Ninguna responde por un expediente concreto y por todas las "
+        "reglas que avisan a esa persona, y meterlo en la ficha evaluaría las reglas al abrirla."
+    ),
 }
 
 

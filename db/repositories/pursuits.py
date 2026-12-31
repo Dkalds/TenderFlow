@@ -860,6 +860,28 @@ class PursuitRepository:
             )
             return {str(row[0]) for row in cur.fetchall()}
 
+    def recuento_por_estado(self, organization_ids: Sequence[int]) -> dict[str, int]:
+        """Cuántas oportunidades hay en cada estado, sumando esas organizaciones."""
+        with connect_read() as conn:
+            filas = conn.execute(
+                "SELECT status, COUNT(*) FROM pursuits "
+                "WHERE organization_id = ANY(%s) GROUP BY status",
+                (list(organization_ids),),
+            ).fetchall()
+        return {str(estado): int(n) for estado, n in filas}
+
+    def estados_del_expediente(
+        self, licitacion_id: str, organization_ids: Sequence[int]
+    ) -> list[str]:
+        """Estado de cada oportunidad de esas organizaciones sobre ese expediente."""
+        with connect_read() as conn:
+            filas = conn.execute(
+                "SELECT status FROM pursuits "
+                "WHERE licitacion_id = %s AND organization_id = ANY(%s) ORDER BY id",
+                (licitacion_id, list(organization_ids)),
+            ).fetchall()
+        return [str(estado) for (estado,) in filas]
+
     def update(
         self,
         *,

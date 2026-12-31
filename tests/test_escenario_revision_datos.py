@@ -386,6 +386,7 @@ def test_cu20_el_administrador_gobierna_cuentas_y_diccionario(client, api_db, di
         ("dlq.discarded", None),
         ("dlq.discarded", "Alba Admin"),
         ("dlq.discarded", "script:descartar_dlq_agotadas"),
+        ("user.viewed", "Alba Admin"),
         ("user.anonymize", "Alba Admin"),
         ("user.deactivate", "Alba Admin"),
         ("empresa.review_resolved", "Alba Admin"),

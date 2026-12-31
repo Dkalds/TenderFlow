@@ -52,7 +52,9 @@ def create_reset_token_for_email(email: str, token_hash: str, expires_at: str) -
     return True
 
 
-def create_reset_token_for_user(user_id: int, token_hash: str, expires_at: str) -> bool:
+def create_reset_token_for_user(
+    user_id: int, token_hash: str, expires_at: str, *, gastar_pendientes: bool = False
+) -> bool:
     """Emite un token para una cuenta activa **tenga o no contraseña**.
 
     No lo usa ``POST /auth/password-reset/request``, que sigue limitado a
@@ -63,11 +65,12 @@ def create_reset_token_for_user(user_id: int, token_hash: str, expires_at: str) 
     es la forma de ponerse su primera contraseña sin que el endpoint público
     revele qué cuentas no tienen una.
 
-    **No gasta los enlaces pendientes.** Lo dispara un anónimo con solo repetir
-    el alta con ese correo, así que gastarlos le permitía matar el enlace que el
-    titular acababa de pedir. Los dos viven hasta caducar o hasta que uno se
-    canjee, que gasta todos (:func:`consume_reset_token`); el tope por correo
-    del alta acota cuántos puede haber.
+    **No gasta los enlaces pendientes** salvo que se pida. El alta la dispara un
+    anónimo con solo repetirla con ese correo, así que gastarlos le permitía matar
+    el enlace que el titular acababa de pedir. Los dos viven hasta caducar o hasta
+    que uno se canjee, que gasta todos (:func:`consume_reset_token`); el tope por
+    correo del alta acota cuántos puede haber. El enlace que manda el
+    administrador sí los gasta (``gastar_pendientes``): vale solo el último.
     """
     with connect() as connection:
         row = connection.execute(
@@ -76,6 +79,12 @@ def create_reset_token_for_user(user_id: int, token_hash: str, expires_at: str) 
         ).fetchone()
         if row is None:
             return False
+        if gastar_pendientes:
+            connection.execute(
+                "UPDATE password_reset_tokens SET used_at = NOW() "
+                "WHERE user_id = %s AND used_at IS NULL",
+                (user_id,),
+            )
         connection.execute(
             "INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) "
             "VALUES (%s, %s, %s)",

@@ -137,6 +137,21 @@ export function formatPercent(value: number | null | undefined, decimals = 1): s
   return `${value.toFixed(decimals).replace(".", ",")}%`;
 }
 
+export const MESES_LARGOS = [
+  "enero",
+  "febrero",
+  "marzo",
+  "abril",
+  "mayo",
+  "junio",
+  "julio",
+  "agosto",
+  "septiembre",
+  "octubre",
+  "noviembre",
+  "diciembre",
+];
+
 /**
  * Mes «YYYY-MM» en su forma abreviada castellana: «2026-07» → «jul».
  *
