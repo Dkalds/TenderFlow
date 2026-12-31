@@ -233,7 +233,8 @@ def test_plantilla_html_con_y_sin_ficha(correo: tuple[str, str]) -> None:
     assert "Cumple Solvencia económica: Volumen anual" in visible
     assert visible.count("Sin dato Solvencia técnica: ") == 2
     assert "Cuarto requisito" not in visible
-    assert visible.count("tu organización: 1 cumple · 0 no cumple · 3 sin dato") == 1
+    checklist = "Frente a la capacidad de tu organización: sin dato suficiente (1 cumple · "
+    assert visible.count(checklist) == 1
     assert "Consejería de Hacienda · Madrid · SAP" in visible
     assert html.count(">Ver ficha</a>") == 3
     assert 'href="https://app.example/detalle?lic=EXP-1"' in html

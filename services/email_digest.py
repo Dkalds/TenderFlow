@@ -40,7 +40,6 @@ from services.email_html import (
     AMBAR,
     ROJO,
     SECUNDARIO,
-    TABLA,
     VERDE,
     acciones,
     boton,
@@ -70,8 +69,14 @@ _MAX_TOTAL = 30
 #: Requisitos de solvencia por licitación, y su largo máximo en caracteres.
 MAX_REQUISITOS = 3
 _MAX_LARGO_REQUISITO = 140
+#: Título y órgano en el HTML: hay títulos de más de mil caracteres, y Gmail corta
+#: el correo a los 102 KB. El texto plano los lleva enteros.
+_MAX_LARGO_TITULO = 160
+_MAX_LARGO_ORGANO = 100
+#: Avisos de un expediente que ya no admite ofertas: su plazo no se anuncia.
+_SUBTIPOS_TERMINALES = frozenset({"anulado", "desierto", "adjudicado"})
 _ETIQUETA_FRECUENCIA = {
-    "immediate": "nuevas ahora",
+    "immediate": "ahora",
     "daily": "de hoy",
     "weekly": "de la semana",
 }
@@ -219,6 +224,7 @@ def bloques_de_avisos(
             "url": fila.get("url"),
             "aviso": payload.get("aviso_titulo"),
             "aviso_detalle": payload.get("aviso_detalle"),
+            "terminado": clave in _SUBTIPOS_TERMINALES,
         }
         grupos.setdefault(clave, (etiqueta, []))[1].append(licitacion)
 
@@ -478,18 +484,25 @@ def _pliego_html(pliego: PliegoDigest | None) -> str:
         rotulo, color = _VEREDICTO_HTML.get(req.get("veredicto") or "", ("", SECUNDARIO))
         texto = html.escape(f"{req['familia']}: {_recortar(str(req['texto']))}")
         veredicto = (
-            f'<td valign="top" nowrap style="padding:3px 14px 3px 0;font-weight:600;color:{color}">'
-            f"{rotulo}</td> "
+            f'<td nowrap style="padding-right:14px;font-weight:600;color:{color}">{rotulo}</td> '
             if rotulo
             else ""
         )
-        filas += f'<tr>{veredicto}<td style="padding:3px 0">{texto}</td></tr>'
-    partes = f'{TABLA} style="margin-top:10px;font-size:13px">{filas}</table>' if filas else ""
+        filas += f'<tr valign="top">{veredicto}<td>{texto}</td></tr>'
+    # El hueco va en `cellpadding` y no en cada celda: hay noventa filas en el peor correo.
+    partes = (
+        '<table role="presentation" cellpadding="3" cellspacing="0" border="0" '
+        f'style="margin:7px 0 0 -3px;font-size:13px">{filas}</table>'
+        if filas
+        else ""
+    )
     if checklist := pliego.get("checklist"):
+        global_ = _ETIQUETA_VEREDICTO.get(checklist["veredicto"], checklist["veredicto"])
         partes += (
             f'<div style="margin-top:4px;font-size:13px;color:{SECUNDARIO}">'
-            f"Frente a la capacidad de tu organización: {checklist['cumple']} cumple · "
-            f"{checklist['no_cumple']} no cumple · {checklist['desconocido']} sin dato</div>"
+            f"Frente a la capacidad de tu organización: {html.escape(global_)} "
+            f"({checklist['cumple']} cumple · {checklist['no_cumple']} no cumple · "
+            f"{checklist['desconocido']} sin dato)</div>"
         )
     return partes
 
@@ -657,7 +670,8 @@ def _titular(bloques: list[BloqueDigest], cuando: str) -> tuple[str, str]:
     if seguidos or otros or vencimientos:
         avisos = _frase_avisos(seguidos, otros, vencimientos, donde="en los expedientes que sigues")
         entradilla.append(f"Además, {avisos}.")
-    return titular, " ".join(entradilla) or "Encajan con tus reglas de seguimiento."
+    encaja = "Encaja" if n == 1 else "Encajan"
+    return titular, " ".join(entradilla) or f"{encaja} con tus reglas de seguimiento."
 
 
 def render_digest(
@@ -745,6 +759,7 @@ class _Tarjeta:
     titulo: str
     organo: str
     importe: str
+    #: El plazo en texto y en HTML; vacíos si el expediente ya terminó.
     plazo: str
     chip: str
     extras: str
@@ -765,7 +780,8 @@ class _Tarjeta:
         """Importe, plazo y extras de una convocatoria; vacío si ya se adjudicó."""
         if self.adjudicado:
             return []
-        return [self.importe, f"fecha límite {self.plazo}", *([self.extras] if self.extras else [])]
+        plazo = f"fecha límite {self.plazo}" if self.plazo else ""
+        return [x for x in (self.importe, plazo, self.extras) if x]
 
 
 def _datos_tarjeta(
@@ -788,8 +804,8 @@ def _datos_tarjeta(
         titulo=str(lic.get("titulo") or lic.get("id_externo") or "Sin título"),
         organo=str(lic.get("organo_contratacion") or "Órgano no publicado"),
         importe=importe_base(lic),
-        plazo=_plazo(lic.get("fecha_limite")),
-        chip=_chip_plazo(lic.get("fecha_limite")),
+        plazo="" if lic.get("terminado") else _plazo(lic.get("fecha_limite")),
+        chip="" if lic.get("terminado") else _chip_plazo(lic.get("fecha_limite")),
         extras=" · ".join(str(x) for x in (lic.get("ccaa"), lic.get("tecnologia")) if x),
         enlace=ficha,
         aviso=" — ".join(str(x) for x in (lic.get("aviso"), lic.get("aviso_detalle")) if x),
@@ -835,10 +851,11 @@ def _tarjeta_html(t: _Tarjeta, *, primera: bool) -> str:
             ]
         detalle += acciones(*piezas, arriba=10 if t.triaje else 0)
     extras = "" if t.adjudicado else t.extras
+    organo = _recortar(t.organo, _MAX_LARGO_ORGANO)
+    # El título va sin enlace: repetiría el de «Ver ficha», y pesa.
     return fila_expediente(
-        t.titulo,
-        url=t.enlace,
-        subtitulo=" · ".join(x for x in (t.organo, extras) if x) if t.de_licitacion else "",
+        _recortar(t.titulo, _MAX_LARGO_TITULO),
+        subtitulo=" · ".join(x for x in (organo, extras) if x) if t.de_licitacion else "",
         avisos=(t.aviso,) if t.aviso else (),
         detalle=detalle,
         primera=primera,

@@ -172,7 +172,7 @@ def _enviar(fila: ProgramacionRow, informe: Any, destinos: list[tuple[int | None
             Mensaje(
                 to=correo,
                 subject=informe.asunto,
-                html=render_html(informe, url_baja=url_baja, base_url=base),
+                html=render_html(informe, url_baja=url_baja, base_url=base, con_pdf=bool(adjuntos)),
                 tags=["informe-semanal"],
                 unsubscribe_url=url_baja,
                 adjuntos=adjuntos,

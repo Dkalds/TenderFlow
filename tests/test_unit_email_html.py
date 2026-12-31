@@ -129,10 +129,16 @@ def _comprobar_html(html: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("n", "cabecera"),
-    [(1, "1 licitación nueva de hoy"), (2, "2 licitaciones nuevas de hoy")],
+    ("n", "frecuencia", "cabecera", "entradilla"),
+    [
+        (1, "daily", "1 licitación nueva de hoy", "Encaja con tus reglas"),
+        (2, "daily", "2 licitaciones nuevas de hoy", "Encajan con tus reglas"),
+        (1, "immediate", "1 licitación nueva ahora", "Encaja con tus reglas"),
+    ],
 )
-def test_digest_con_marca_y_plural_concordado(n: int, cabecera: str) -> None:
+def test_digest_con_marca_y_plural_concordado(
+    n: int, frecuencia: str, cabecera: str, entradilla: str
+) -> None:
     lics = [
         {
             "id_externo": f"L-{i}",
@@ -145,13 +151,14 @@ def test_digest_con_marca_y_plural_concordado(n: int, cabecera: str) -> None:
     ]
     texto, html = render_digest(
         bloques=[BloqueDigest(etiqueta="SAP", licitaciones=lics)],
-        frecuencia="daily",
+        frecuencia=frecuencia,
         base_url=_BASE,
         baja_url=f"{_BASE}/baja?k=a&t=b",
     )
     _comprobar_html(html)
     assert texto.startswith(cabecera)
     assert f">{cabecera}</h1>" in html
+    assert f">{entradilla} de seguimiento.</p>" in html
     assert "(es)" not in texto and "(s)" not in texto
     assert f"color:{PINO}" in html
     assert "&lt;1&gt;" in html and "<1>" not in html
@@ -159,12 +166,16 @@ def test_digest_con_marca_y_plural_concordado(n: int, cabecera: str) -> None:
 
 def test_el_resumen_mas_largo_cabe_en_gmail() -> None:
     """Gmail corta a los 102 KB, y con el corte se va el enlace de baja del pie."""
-    requisito = {"familia": "Solvencia técnica", "texto": "x" * 200, "veredicto": "no_cumple"}
+    requisito = {
+        "familia": "Solvencia económica",
+        "texto": "Volumen anual de negocios en el mejor ejercicio de los tres últimos años. " * 3,
+        "veredicto": "no_cumple",
+    }
     lics: list[dict[str, Any]] = [
         {
-            "id_externo": f"2026/EXP-SARA-{i:05d}/ES",
-            "titulo": "Servicio de mantenimiento de la plataforma corporativa " * 3,
-            "organo_contratacion": "Dirección General de Sistemas de Información e Infraestructuras",
+            "id_externo": f"placsp:10000140020261:2025/SP03032003/{i:08d}E",
+            "titulo": "Contratación del servicio de administración electrónica " * 20,
+            "organo_contratacion": "Dirección General de Sistemas de Información Económica " * 4,
             "importe_base_sin_iva": 1_240_000.0,
             "fecha_limite": "2030-01-15T14:00:00+00:00",
             "ccaa": "Castilla-La Mancha",
@@ -179,10 +190,17 @@ def test_el_resumen_mas_largo_cabe_en_gmail() -> None:
                 },
             },
         }
-        for i in range(10)
+        for i in range(12)
     ]
-    _, html = render_digest(
-        bloques=[BloqueDigest(etiqueta=f"Regla {i}", licitaciones=lics) for i in range(3)],
+    # Más reglas y avisos de los que caben: cada bloque pinta su cabecera y su resto.
+    reglas = [BloqueDigest(etiqueta=f"Regla {i}", licitaciones=lics) for i in range(8)]
+    baja = f"{_BASE}/api/v1/notifications/baja?u=1234&tipo=licitacion.cambiada&t=k1.{'c' * 64}"
+    avisos = [
+        BloqueDigest(etiqueta=f"Aviso {i}", licitaciones=lics, es_aviso=True, url_baja=baja)
+        for i in range(6)
+    ]
+    texto, html = render_digest(
+        bloques=reglas + avisos,
         frecuencia="daily",
         base_url=_BASE,
         baja_url=f"{_BASE}/api/v1/watchlist/rules/baja?k={'a' * 64}&t=k1.{'b' * 64}",
@@ -190,6 +208,8 @@ def test_el_resumen_mas_largo_cabe_en_gmail() -> None:
     )
     assert html.count("<h3") == 30
     assert len(html.encode()) < 102_000
+    # Lo recortado en el HTML va entero en el texto.
+    assert lics[0]["titulo"] in texto and lics[0]["titulo"] not in html
 
 
 def test_evento_con_marca() -> None:

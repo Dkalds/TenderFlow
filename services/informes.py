@@ -94,7 +94,7 @@ class InformeSemanal:
     """El informe de una organización, listo para renderizar.
 
     ``universo``, ``ventana`` y ``fecha_dato`` no son decoración: los exige
-    ADR-014 y el render los imprime en la cabecera del correo y del PDF.
+    ADR-014 y el render los imprime en el pie del correo y en la cabecera del PDF.
     """
 
     organization_id: int
@@ -331,7 +331,11 @@ def _periodo(informe: InformeSemanal) -> str:
 
 
 def render_html(
-    informe: InformeSemanal, *, url_baja: str | None = None, base_url: str | None = None
+    informe: InformeSemanal,
+    *,
+    url_baja: str | None = None,
+    base_url: str | None = None,
+    con_pdf: bool = True,
 ) -> str:
     """El cuerpo del correo: lo que vence, el embudo abierto y la semana.
 
@@ -366,7 +370,7 @@ def render_html(
     )
     pie = [
         f"{escape(informe.universo)} {escape(informe.ventana)} Dato a {escape(informe.fecha_dato)}.",
-        "El PDF adjunto lleva lo mismo. "
+        f"{'El PDF adjunto lleva lo mismo. ' if con_pdf else ''}"
         "Outvey no registra si abres este correo ni en qué haces clic.",
     ]
     if url_baja:

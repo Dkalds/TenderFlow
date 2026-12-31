@@ -259,6 +259,19 @@ def test_se_envia_una_vez_por_ventana_con_el_pdf_adjunto(
     assert enviar.call_count == 2
 
 
+def test_sin_pdf_el_correo_sale_y_no_dice_que_lo_lleva(
+    equipo: tuple[int, int], enviar: MagicMock
+) -> None:
+    _pursuit(equipo)
+    _programar(equipo[1], destinatarios=["a@b.test"])
+
+    with patch("services.informes.render_pdf", side_effect=RuntimeError("sin fuentes")):
+        assert ejecutar(AHORA).enviados == 1
+    mensaje = enviar.call_args.args[0]
+    assert mensaje.adjuntos == []
+    assert "PDF adjunto" not in mensaje.html
+
+
 def test_un_fallo_del_proveedor_no_sella_la_ventana(
     equipo: tuple[int, int], enviar: MagicMock
 ) -> None:
