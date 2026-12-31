@@ -2,7 +2,7 @@
  * Todo lo que define una vista de la lista: filtros, orden, grupo y columnas. Es lo que
  * va en la URL, lo que se deshace y lo que se guarda con nombre. Funciones puras.
  */
-import { filterParamsFromSearch, filtersToParams, type FilterValues } from "@/lib/filter-params";
+import { FILTER_KEY_PARAMS, filtersToParams, type FilterValues } from "@/lib/filter-params";
 import { escribirFiltros, leerFiltros, PARAMETROS_FILTROS, type Columna, type Filtros } from "./filtros";
 import {
   escribirOrden,
@@ -84,12 +84,14 @@ export const estadoDeConsulta = (consulta: string): Estado => {
   return leerEstado((p) => params.get(p));
 };
 
+const PARAMS_COMUNES = new Set(Object.values(FILTER_KEY_PARAMS).flat());
+
 /**
  * De estos filtros, los que entiende el resto de la API (`GET /licitaciones`, los
  * avisos). Lo excluido, el Score y las columnas no tienen equivalente: se quedan aquí.
  */
 export const paramsComunes = (filtros: Filtros): Record<string, string> =>
-  filterParamsFromSearch(new URLSearchParams(conValor(escribirFiltros(filtros))));
+  Object.fromEntries(conValor(escribirFiltros(filtros)).filter(([param]) => PARAMS_COMUNES.has(param)));
 
 // ── Vistas guardadas ─────────────────────────────────────────────────────
 

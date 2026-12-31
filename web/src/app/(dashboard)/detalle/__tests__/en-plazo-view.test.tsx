@@ -408,11 +408,11 @@ describe("EnPlazoView: cuando no hay lista", () => {
     expect(await screen.findByText("Ninguna licitación abierta cumple todo eso")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Avísame cuando salga una" })).toHaveAttribute(
       "href",
-      `/mi-watchlist?prefill=${encodeURIComponent(JSON.stringify({ ccaa: "Cataluña", tecnologia: "MICROSOFT" }))}`,
+      `/mi-watchlist?prefill=${encodeURIComponent(JSON.stringify({ tecnologia: "MICROSOFT", ccaa: "Cataluña" }))}`,
     );
     expect(screen.getByRole("link", { name: "Buscar en las cerradas" })).toHaveAttribute(
       "href",
-      `/detalle?${new URLSearchParams({ ccaa: "Cataluña", tecnologia: "MICROSOFT", historico: "1" })}`,
+      `/detalle?${new URLSearchParams({ tecnologia: "MICROSOFT", ccaa: "Cataluña", historico: "1" })}`,
     );
     await pulsar(/^Quitar «en Cataluña»\s*1 licitación$/);
     await titular(/^1 licitación abierta de Microsoft/);

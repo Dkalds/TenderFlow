@@ -6,7 +6,7 @@ import { organizacionResuelta, useActiveOrganizationId } from "@/hooks/use-organ
 import { fetchWithAuth } from "@/lib/api-client";
 import type { LicitacionesCursorPage, Schemas } from "@/lib/api-types";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
-import { licitacionesKeys, radarKeys } from "@/lib/query-keys";
+import { radarKeys } from "@/lib/query-keys";
 import { conOrganizacion, diaISO } from "@/lib/utils";
 import { aFila, type Fila } from "../_lib/en-plazo/filtros";
 
@@ -70,7 +70,7 @@ export function useEnPlazo({ q, etiqueta }: { q: string; etiqueta: string }): En
     ...(etiqueta && { etiqueta }),
   }).slice(1);
   const texto = useQuery({
-    queryKey: licitacionesKeys.enPlazoConTexto(consulta),
+    queryKey: radarKeys.enPlazo(organizationId, consulta),
     queryFn: ({ signal }) => idsQueCasan(consulta, signal),
     enabled: resuelta && buscar,
     staleTime: 5 * 60_000,
