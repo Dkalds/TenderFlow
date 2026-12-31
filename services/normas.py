@@ -200,13 +200,18 @@ def sin_acreditar(exigida: str, declaradas: Iterable[str]) -> list[Norma]:
 
 
 def categoria_en_duda(exigida: str, declaradas: list[str]) -> bool:
-    """¿Lo que falta es una categoría del ENS, pero lo declarado llega a otra que nombra?
+    """¿Hay un ENS declarado del que no se sabe si llega a la categoría que se pide?
 
-    «ENS nivel medio en el lote 1 y nivel alto en el lote 2».
+    El que no dice la suya, o el que llega solo a una de las que nombra el pliego («ENS
+    nivel medio en el lote 1 y nivel alto en el lote 2»). Si además falta otra norma
+    obligatoria no hay duda: no se cumple.
     """
+    faltan = {norma.clave for norma in sin_acreditar(exigida, declaradas)}
+    if ENS not in faltan or (faltan != {ENS} and basta_una(exigida) is False):
+        return False
     menor = min(niveles_ens(fold_text(exigida)), default=0)
-    return any(norma.clave == ENS for norma in sin_acreditar(exigida, declaradas)) and any(
-        suya.clave == ENS and (suya.nivel or 0) >= menor > 0
+    return any(
+        suya.clave == ENS and (suya.nivel is None or suya.nivel >= menor)
         for declarada in declaradas
         for suya in normas_de(declarada)
     )

@@ -62,7 +62,6 @@ from observability.logging import get_logger
 from services.condiciones_oficiales import VOLUMEN_NEGOCIOS, condiciones_oficiales
 from services.normalization import fold_text
 from services.normas import (
-    Norma,
     basta_una,
     categoria_en_duda,
     misma_norma,
@@ -525,7 +524,15 @@ def _certificacion_que_encaja(
             return mejor_cert
     encajan = [
         *_coincidencias(requisito.name, del_ambito, lambda cert: cert.nombre),
-        *(cert for cert in del_ambito if misma_norma(cert.nombre, requisito.name)),
+        *(
+            cert
+            for cert in del_ambito
+            if misma_norma(cert.nombre, requisito.name)
+            or (
+                (cert.vigente_hasta or date.max) >= acredita
+                and categoria_en_duda(requisito.name, [cert.nombre])
+            )
+        ),
     ] or [
         # Pide varias y esta es una de ellas, escrita de otra forma.
         cert
@@ -583,15 +590,11 @@ def _evaluar_certificaciones(
                 veredicto="desconocido",
                 motivo="La organización no ha declarado ninguna certificación.",
             )
-        en_duda = categoria_en_duda(requisito.name, [c.nombre for c in vigentes])
         if encaje is None:
             return item(
-                veredicto="desconocido" if en_duda else "no_cumple",
+                veredicto="no_cumple",
                 motivo=(
-                    "El pliego nombra varias categorías del ENS y la declarada no las cubre todas."
-                    if en_duda
-                    else "Ninguna de las certificaciones declaradas corresponde a "
-                    f"«{requisito.name}»."
+                    f"Ninguna de las certificaciones declaradas corresponde a «{requisito.name}»."
                 ),
             )
         if (
@@ -638,12 +641,11 @@ def _evaluar_certificaciones(
                 ),
                 dato_organizacion=encaje.nombre,
             )
-        # «ISO 9001 y 14001»: con la mitad no se cumple. Con una sola norma manda el
-        # encaje: el golden da por bueno un ENS declarado sin su categoría.
+        # «ISO 9001 y 14001»: con la mitad no se cumple. Un ENS que no dice su categoría
+        # no acredita la que se pide ni la descarta: se mira a mano.
+        en_duda = categoria_en_duda(requisito.name, [c.nombre for c in vigentes])
         if faltan and (len(normas) > 1 or en_duda):
-            suyas = {norma for c in vigentes for norma in normas_de(c.nombre)}
-            sin_categoria = any(Norma(norma.clave) in suyas for norma in faltan)
-            dudoso = en_duda or sin_categoria or basta_una(requisito.name) is None
+            dudoso = en_duda or basta_una(requisito.name) is None
             return item(
                 veredicto="desconocido" if dudoso else "no_cumple",
                 motivo=(
