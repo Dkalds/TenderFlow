@@ -18,13 +18,14 @@ año natural bisiesto entero (lo que pinta el calendario) y nada más.
 from __future__ import annotations
 
 import calendar
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 
 from pydantic import BaseModel, Field
 
 from db.repositories.aggregates import AggregateRepository
 from observability.logging import get_logger
 from services.analytics._comun import to_repo_filters
+from shared.dates import hoy_peninsular
 
 log = get_logger(__name__)
 
@@ -32,6 +33,9 @@ _repo = AggregateRepository()
 
 #: Techo de la ventana pedida, en días. Un año natural bisiesto son 366.
 MAX_VENTANA_DIAS = 366
+
+#: Largo del tramo pico: una semana laborable.
+DIAS_TRAMO = 5
 
 
 class VentanaInvalida(ValueError):
@@ -50,6 +54,9 @@ class VencimientosFilters(BaseModel):
     estado: str | None = None
     q: str | None = None
     importe_min: float | None = None
+    importe_max: float | None = None
+    provincia: str | None = None
+    procedimiento: str | None = None
     solo_abiertas: bool = False
 
 
@@ -64,12 +71,21 @@ class VencimientoDia(BaseModel):
 class VencimientosKpis(BaseModel):
     """Cierres relativos a HOY, independientes de la ventana pintada."""
 
-    hoy: str = Field(description="Fecha de referencia (UTC), YYYY-MM-DD.")
+    hoy: str = Field(description="Fecha de referencia (hora peninsular), YYYY-MM-DD.")
     vencen_hoy: int = 0
     vencen_7d: int = Field(default=0, description="Cierres de hoy a hoy+6, ambos incluidos.")
     vencen_resto_mes: int = Field(
         default=0, description="Cierres de hoy al último día del mes en curso, ambos incluidos."
     )
+    en_plazo: int = Field(default=0, description="Cierres de hoy en adelante, sin límite.")
+
+
+class VencimientosTramo(BaseModel):
+    """Días seguidos y lo que cierra en ellos."""
+
+    desde: str = Field(description="Primer día con cierres del tramo, YYYY-MM-DD.")
+    hasta: str = Field(description="Último día con cierres del tramo, YYYY-MM-DD.")
+    count: int
 
 
 class VencimientosResult(BaseModel):
@@ -85,6 +101,16 @@ class VencimientosResult(BaseModel):
             "Día de la ventana con más cierres (el primero si hay empate). "
             "`null` si la ventana no tiene ninguno."
         ),
+    )
+    tramo_pico: VencimientosTramo | None = Field(
+        default=None,
+        description=(
+            f"Los {DIAS_TRAMO} días seguidos de la ventana con más cierres (los primeros si "
+            "hay empate). `null` si la ventana no tiene ninguno."
+        ),
+    )
+    despues: int = Field(
+        default=0, description="Cierres posteriores a `hasta` que aún no han llegado."
     )
     kpis: VencimientosKpis
 
@@ -124,12 +150,35 @@ def dia_pico(dias: list[VencimientoDia]) -> VencimientoDia | None:
     return max(dias, key=lambda d: d.count)
 
 
+def tramo_pico(dias: list[VencimientoDia]) -> VencimientosTramo | None:
+    """Los :data:`DIAS_TRAMO` días seguidos con más cierres; los primeros si hay empate.
+
+    Basta con probar los tramos que empiezan en un día con cierres: los demás
+    cuentan lo mismo o menos. Los extremos son días con cierres, así que el
+    tramo puede salir más corto.
+    """
+    tramos = [
+        [
+            d
+            for d in dias[i:]
+            if (date.fromisoformat(d.fecha) - date.fromisoformat(inicio.fecha)).days < DIAS_TRAMO
+        ]
+        for i, inicio in enumerate(dias)
+    ]
+    if not tramos:
+        return None
+    mejor = max(tramos, key=lambda tramo: sum(d.count for d in tramo))
+    return VencimientosTramo(
+        desde=mejor[0].fecha, hasta=mejor[-1].fecha, count=sum(d.count for d in mejor)
+    )
+
+
 def get_vencimientos(
     filters: VencimientosFilters, *, hoy: date | None = None
 ) -> VencimientosResult:
     """Serie diaria de cierres de plazo y KPIs de cierre."""
     validar_ventana(filters.desde, filters.hasta)
-    referencia = hoy or datetime.now(UTC).date()
+    referencia = hoy or hoy_peninsular()
     repo_filters = to_repo_filters(filters)
     log.info(
         "analytics_vencimientos_start",
@@ -158,6 +207,7 @@ def get_vencimientos(
         manana_iso=manana_iso,
         fin_7d_exclusivo_iso=fin_7d,
         fin_mes_exclusivo_iso=fin_mes,
+        tras_ventana_iso=(filters.hasta + timedelta(days=1)).isoformat(),
     )
 
     result = VencimientosResult(
@@ -166,11 +216,14 @@ def get_vencimientos(
         dias=dias,
         total=sum(d.count for d in dias),
         dia_pico=dia_pico(dias),
+        tramo_pico=tramo_pico(dias),
+        despues=kpis["tras_ventana"],
         kpis=VencimientosKpis(
             hoy=hoy_iso,
             vencen_hoy=kpis["hoy"],
             vencen_7d=kpis["proximos_7d"],
             vencen_resto_mes=kpis["resto_mes"],
+            en_plazo=kpis["en_plazo"],
         ),
     )
     log.info("analytics_vencimientos_done", dias=len(dias), total=result.total)

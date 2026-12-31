@@ -96,6 +96,17 @@ def test_cada_fila_una_vez_y_en_orden(sembrado: TestClient, sort: str, esperado:
     assert _recorrer(sembrado, sort=sort) == esperado
 
 
+def test_solo_estos_ids_y_dentro_de_los_demas_filtros(sembrado: TestClient) -> None:
+    """Es como el Resumen sabe qué oportunidades tuyas caen en el ámbito."""
+    sembrar_licitacion("EXP 12, lote 3", "Con coma", importe=300.0, tecnologia="SAP")
+    params = {"ids": ["C-01", "EXP 12, lote 3", "NO-ESTA"], "importe_min": 200}
+
+    pagina = sembrado.get(_RUTA, params=params).json()
+
+    assert [i["id_externo"] for i in pagina["items"]] == ["EXP 12, lote 3"]
+    assert sembrado.get(_RUTA, params={"ids": ["X"] * 51}).status_code == 422
+
+
 @pytest.mark.parametrize(
     ("sort", "order_by"),
     [("titulo", "titulo, id_externo"), ("-titulo", "titulo DESC, id_externo DESC")],

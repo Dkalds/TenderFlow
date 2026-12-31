@@ -277,13 +277,13 @@ export function appendFiltersToPath(path: string, qs: string): string {
  *
  * Es la otra mitad de {@link appendFiltersToPath}, que devuelve intacto
  * cualquier path con query — pensado para el deep-link que quiere *sustituir*
- * el ámbito. Las tarjetas del Resumen necesitan lo contrario: cuentan dentro
- * del ámbito activo y su enlace tiene que abrir **ese mismo** subconjunto, más
- * su propio recorte. Con `appendFiltersToPath`, «Total activas» contaba las
- * abiertas de Madrid y abría las abiertas de España.
+ * el ámbito. Los enlaces del Resumen necesitan lo contrario: cuentan dentro
+ * del ámbito activo y tienen que abrir **ese mismo** subconjunto, más su propio
+ * recorte. Con `appendFiltersToPath`, «212 cierran después del 29» contaría las
+ * de Madrid y abriría las de España.
  *
- * Los parámetros del path ganan a los del ámbito: si la tarjeta fija
- * `fecha_desde=ayer`, esa fecha es su razón de existir y no la del chip.
+ * Los parámetros del path ganan a los del ámbito: si el enlace fija
+ * `cierre_desde`, esa fecha es su razón de existir y no la del chip.
  */
 export function mergeFiltersIntoPath(path: string, qs: string): string {
   if (!qs) return path;

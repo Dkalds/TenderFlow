@@ -320,12 +320,15 @@ class GeografiaTendenciasMixin:
         manana_iso: str,
         fin_7d_exclusivo_iso: str,
         fin_mes_exclusivo_iso: str,
+        tras_ventana_iso: str,
     ) -> dict[str, int]:
-        """Cierres de hoy, de los próximos 7 días y de lo que queda de mes.
+        """Cierres de hoy en adelante: hoy, siete días, resto del mes y todos.
 
         Relativos a ``hoy`` y no a la ventana que pinta el calendario: el KPI
         responde «¿qué me vence ya?» aunque el usuario esté mirando otro año.
         Todas las cotas superiores son exclusivas (ver la nota de la sección).
+        El recuento no lleva techo porque ``en_plazo`` los cuenta todos; con el
+        plazo por vencer hay cientos de filas, no la tabla.
         """
         where, params = _build_where(filters, presentacion=True)
         guard = iso_guard("fecha_limite")
@@ -333,31 +336,29 @@ class GeografiaTendenciasMixin:
             "SELECT "
             "  COUNT(*) FILTER (WHERE fecha_limite < %s) AS hoy, "
             "  COUNT(*) FILTER (WHERE fecha_limite < %s) AS proximos_7d, "
-            "  COUNT(*) FILTER (WHERE fecha_limite < %s) AS resto_mes "
+            "  COUNT(*) FILTER (WHERE fecha_limite < %s) AS resto_mes, "
+            "  COUNT(*) FILTER (WHERE fecha_limite >= %s) AS tras_ventana, "
+            "  COUNT(*) AS en_plazo "
             "FROM licitaciones "
             f"WHERE {where} AND {guard} AND {self._VENCIMIENTOS_UNIVERSO} "
-            "  AND fecha_limite >= %s AND fecha_limite < %s"
+            "  AND fecha_limite >= %s"
         )
-        # El techo del WHERE es el mayor de las dos ventanas: el fin de mes
-        # puede caer antes que hoy+7 (último día del mes) o después.
-        techo = max(fin_7d_exclusivo_iso, fin_mes_exclusivo_iso)
         run_params = [
             manana_iso,
             fin_7d_exclusivo_iso,
             fin_mes_exclusivo_iso,
+            tras_ventana_iso,
             *params,
             hoy_iso,
-            techo,
         ]
         with connect_read() as c:
             row = c.execute(sql, run_params).fetchone()
-        if row is None:
-            return {"hoy": 0, "proximos_7d": 0, "resto_mes": 0}
-        return {
-            "hoy": int(row[0] or 0),
-            "proximos_7d": int(row[1] or 0),
-            "resto_mes": int(row[2] or 0),
-        }
+        claves = ("hoy", "proximos_7d", "resto_mes", "tras_ventana", "en_plazo")
+        return (
+            dict.fromkeys(claves, 0)
+            if row is None
+            else dict(zip(claves, map(int, row), strict=True))
+        )
 
     # ── Trends CPV ───────────────────────────────────────────────────────
 

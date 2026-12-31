@@ -21,6 +21,7 @@ import { useSearchParams } from "next/navigation";
 import { PanelTitle } from "@/components/console/panel";
 import { SpaceShell } from "@/components/layout/space-shell";
 import { cn } from "@/lib/utils";
+import { DesdeUltimaVisita } from "./_components/desde-ultima-visita";
 import { ListaCargando } from "./_components/lista-cargando";
 import { NuevaReglaBoton, NuevaReglaCard } from "./_components/nueva-regla-card";
 import { ReglasLista } from "./_components/reglas-lista";
@@ -87,6 +88,7 @@ function MiWatchlist() {
       }
     >
       <div className="space-y-6">
+        <DesdeUltimaVisita />
         {w.tab === "favoritos" ? (
           <FavoritosPanel />
         ) : (

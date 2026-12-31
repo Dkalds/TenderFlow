@@ -132,7 +132,7 @@ export function ScrollEdge({ active }: { active: boolean }) {
 
 /**
  * `ScrollEdge` que lee su estado del proveedor más cercano. Es la forma
- * cómoda para las cabeceras de pantalla (`SpaceShell`, Resumen), que montan su
+ * cómoda para las cabeceras de pantalla (`SpaceShell`), que montan su
  * propio `ScrollEdgeProvider` porque ahí el que scrollea es el cuerpo de la
  * pantalla y no `#main-content`: sin esto necesitarían un componente hijo solo
  * para poder llamar al hook dentro del proveedor.

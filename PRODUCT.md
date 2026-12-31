@@ -98,8 +98,9 @@ referencia nombrado; el trabajo de diseño no inventa uno ni tablas comparativas
 - Identidad societaria: la sociedad está pendiente de constituir. La superficie
   pública no puede mostrar razón social, NIF ni domicilio, y no se rellenan con
   marcadores; las variables de entorno que los publicarán siguen vacías.
-- Portada del día (F27): descartada por decisión, no pendiente
-  (docs/UX_AUDIT.md).
+- El Resumen es la entrada, no un panel de mando: dice qué cierra en los próximos
+  30 días, qué es de tu equipo y a dónde seguir. El detalle vive en cada espacio
+  (docs/UX_AUDIT.md, F27).
 
 ## Brand Commitments
 

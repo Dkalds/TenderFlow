@@ -8,11 +8,6 @@
  * ni *en qué contador cuenta* — eso viene en `item.banda`, en el orden de la
  * lista y en `item.cuenta_en` desde `GET /pursuits/agenda` (ADR-014). Aquí sólo
  * se traduce a etiqueta, tono e icono.
- *
- * Lo usa también el Resumen (`resumen/_components/tu-dia.tsx`): las dos
- * superficies enseñan las mismas cinco clases de compromiso, y con dos mapas de
- * iconos distintos la misma fila se leía de dos maneras según por dónde
- * entraras. Un solo vocabulario, dos pantallas.
  */
 
 import {
@@ -41,7 +36,7 @@ export const GRID =
   "md:grid-cols-[72px_16px_minmax(0,1fr)_80px_184px] md:gap-2 md:px-3.5 lg:grid-cols-[88px_26px_minmax(0,1fr)_96px_184px] lg:gap-3";
 
 /** Tramo en el que la API coloca la fila (`banda`), o su urgencia si no lo dice. */
-export type AgendaBanda = NonNullable<PipelineAgendaItem["banda"]>;
+type AgendaBanda = NonNullable<PipelineAgendaItem["banda"]>;
 
 /**
  * El tramo de la fila. `banda` es opcional en el contrato: una API anterior al
@@ -109,14 +104,13 @@ export function esVentanaAbierta(item: PipelineAgendaItem): boolean {
  * El pliego no da el día, da la cuenta («10 días hábiles desde…») y la hizo la
  * API. El aviso lleva borde discontinuo; el texto de la fila dice «Calculada».
  */
-export function esFechaCalculada(item: PipelineAgendaItem): boolean {
+function esFechaCalculada(item: PipelineAgendaItem): boolean {
   return item.kind === "hito" && item.hito?.origen_fecha === "calculada";
 }
 
 /**
- * Forma del chip de plazo («3 d», «Hoy»): la misma en la fila de la Agenda, en
- * su inspector y en «Tu día» del Resumen, que la escribían con tres radios y dos
- * altos distintos. El color lo pone `claseChip`.
+ * Forma del chip de plazo («3 d», «Hoy»): la misma en la Agenda, en su inspector y
+ * en Mi Watchlist. El color de los de la Agenda lo pone `claseChip`.
  */
 export const FORMA_CHIP_PLAZO =
   "tf-tnum inline-flex h-5 items-center whitespace-nowrap rounded-md px-1.5 text-tf-micro font-semibold";

@@ -26,6 +26,7 @@ colors:
   rail-muted: "hsl(150 12% 70%)"
   sol: "hsl(47 96% 60%)"
   sol-foreground: "hsl(166 60% 9%)"
+  agua: "hsl(152 53% 77%)"
   cota-hot: "hsl(218 72% 26%)"
   cota-hot-foreground: "hsl(0 0% 100%)"
   cota-warm: "hsl(214 66% 44%)"
@@ -203,11 +204,15 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
 ### Marco
 
 - **Pino profundo** (`rail`): el fondo del rail, de la barra superior y de la
-  inferior del móvil. No cambia con el tema claro u oscuro más que de matiz.
+  inferior del móvil, y el de todo el Resumen, que es la entrada. No cambia con el
+  tema claro u oscuro más que de matiz.
 - **Rocío** y **musgo** (`rail-foreground`, `rail-muted`): texto e iconos sobre el
   marco, activo y en reposo.
 - **Sol** (`sol`, con `sol-foreground`): la pastilla del espacio en el que estás y
-  el anillo de foco dentro del marco. Fuera del marco y de la portada no se usa.
+  el anillo de foco dentro del marco. Fuera del marco y de la portada, solo en el
+  Resumen, donde marca hoy y lo tuyo que cierra hoy.
+- **Agua** (`agua`): solo en el Resumen, lo que flota en su mapa (los días y las
+  licitaciones) y la segunda línea del titular cuando nada tuyo cierra hoy.
 
 ### Cota (la puntuación como profundidad)
 
@@ -238,8 +243,8 @@ luminosidades están fijadas por contraste WCAG, no por gusto:
 recalcula los ratios leyendo `globals.css`, y un token que se aclare de más rompe
 el test. La urgencia baja va en gris. El color de un plazo sale de `tonoPlazo`
 (`pursuit-presenters.tsx`): rojo hasta 3 días, ámbar hasta 7 y neutro después.
-Dos excepciones: «Cierran en 48 h» va en rojo en las últimas 24 horas, y la Agenda
-en rojo lo vencido o de hoy y en ámbar lo de la semana.
+Dos excepciones: la Agenda va en rojo en lo vencido o de hoy y en ámbar en lo de la
+semana, y en el mapa del Resumen el plazo es la distancia a la orilla, sin rampa.
 
 Las series de gráficos (`--chart-1` … `--chart-10`) están medidas a 3:1 como
 objeto gráfico y entre vecinas para daltonismo. Un gráfico de una serie usa
@@ -253,8 +258,8 @@ las series categóricas que de verdad necesitan distinguirse.
 rampa de cota la única de puntuación. Ningún botón va en color de cota y ninguna
 banda en verde de acción.
 
-**The One Sun Rule.** El sol aparece una vez por pantalla, en el marco, y dice
-dónde estás.
+**The One Sun Rule.** El sol dice dónde estás: en el marco, el espacio abierto. El
+Resumen es la única pantalla que lo repite, porque en su mapa la orilla es hoy.
 
 **The One Grey Family Rule.** Un solo gris, con un punto de verde, en todo el
 producto: nada de pizarra (tono ~200), ni negro puro, ni la paleta cruda de
@@ -275,10 +280,12 @@ protagonistas, sobre una sans técnica y neutra que carga con el resto.
 
 ### Hierarchy
 
-Escala de siete pasos (`text-tf-*` en `globals.css`); el lint bloquea
-`text-[Npx]`. La superficie pública trabaja con `text-sm`/`text-base` y tamaños
-de titular propios.
+Escala de siete pasos (`text-tf-*` en `globals.css`) y dos más, fluidos, solo del
+Resumen; el lint bloquea `text-[Npx]`. La superficie pública trabaja con
+`text-sm`/`text-base` y tamaños de titular propios.
 
+- **Portada** (`text-tf-portada`, 36-78 px, Archivo): el titular del Resumen.
+- **Cifra** (`text-tf-cifra`, 42-64 px, Archivo): la cifra de cada puerta del Resumen.
 - **Display** (`text-tf-hero`, 32 px, Archivo): titular de portada y cifra única.
 - **Page title** (`text-tf-display`, 26 px, Archivo): el `h1` de cada espacio desde
   `md` (20 px en móvil) y la cifra de `StatCell`.
@@ -321,6 +328,13 @@ conservan su scroll interno.
   esqueleto usa las mismas constantes (`CABECERA_ESPACIO`, `CUERPO_ESPACIO`).
 - **Un foco por pantalla**: lo primero que se lee es más grande que lo demás. Una
   rejilla de paneles iguales no tiene foco.
+- **El Resumen es un mapa** (`resumen/_components/resumen-view.tsx`): la orilla es
+  hoy, cada curva un día más y cada punto una licitación en plazo. Encima, un
+  titular con un botón, el filtro que hace de leyenda y la ficha de lo elegido;
+  debajo, cuatro puertas (Agenda, Radar, Oportunidades y Licitaciones), y los
+  primeros pasos de una cuenta que empieza, que ocupan el sitio de las puertas
+  mientras no haya ninguno hecho. Sin tablas ni gráficos: el detalle vive en cada
+  espacio. Desde `md` la barra de ámbito flota sobre él (`scope-marco.tsx`).
 - **La tabla de trabajo es una lámina** (`bg-card`) sobre el papel.
 - Alturas de pantalla completa en `dvh` (`h-dvh`, `min-h-dvh`), no `h-screen`:
   en iOS Safari `100vh` no descuenta la barra de direcciones.
@@ -373,11 +387,12 @@ llevan sombra.
 ## Shapes
 
 Esquinas suaves y contenidas: `rounded-md` (8 px) en controles, chips y badges;
-`rounded-xl` (14 px) en paneles; `rounded-sm` (6 px) en lo que va dentro de un
-control (opción de menú, tecla, código en línea); `rounded-xs` (4 px) solo en la
-casilla; `rounded-full` solo en puntos y avatares. Sin píldoras ni radios grandes: `rounded-lg` y lo que está por encima
-de `xl` los retira el lint. Bordes finos semitransparentes del mismo tono que
-los neutros.
+`rounded-xl` (14 px) en paneles y en el filtro del mapa del Resumen;
+`rounded-sm` (6 px) en lo que va dentro de un control (opción de menú, tecla,
+código en línea); `rounded-xs` (4 px) solo en la casilla; `rounded-full` solo en
+puntos y avatares. Sin píldoras ni radios grandes: `rounded-lg` y lo que está por
+encima de `xl` los retira el lint. Bordes finos semitransparentes del mismo tono
+que los neutros.
 
 ## Components
 
@@ -401,15 +416,15 @@ Antes de escribir una receta a mano, usa el primitivo. En la consola no se usan
   aplicado (tinte `primary-selected`, borde `primary-line`): Comparar, Detalle,
   Anticipar, los recortes de /detalle y los atajos del editor del ámbito. Una
   constante de clases sale de `buttonVariants({ variant, size })`.
-- **Alturas:** 24 (`xs`), 28 (`sm` en la consola), 36 (`default`, formularios)
-  y 44 px (CTA de la portada); en móvil `sm` sube a 32.
+- **Alturas:** 24 (`xs`), 28 (`sm` en la consola), 36 (`default`, formularios),
+  44 (CTA de la portada) y 48 px (el botón del Resumen); en móvil `sm` sube a 32.
 
 ### Chips
 
 - **Style:** `Badge`, `rounded-md` con borde fino y tinte `/10` del color
   semántico (`neutral`, `success`, `warning`, `info`, `destructive`).
-- **Plazo:** el chip de días de la Agenda y de «Tu día» comparte forma
-  (`FORMA_CHIP_PLAZO`, 20 px, `rounded-md`); el color lo da `claseChip`.
+- **Plazo:** el chip de días de la Agenda y de Mi Watchlist comparte forma
+  (`FORMA_CHIP_PLAZO`, 20 px, `rounded-md`); en la Agenda el color lo da `claseChip`.
 
 - **Cota:** `CotaScore` (la cifra sobre su cota, `sm`, `md`, `lg`) donde manda
   el número, y `ChipBanda` donde manda el nombre. No van los dos juntos.
@@ -482,7 +497,8 @@ importe largo baja de talla (hasta 16 px) antes que cortarse: nunca `truncate`.
 ### Iconos
 
 Solo lucide, a `h-3`, `h-3.5` o `h-4` (`h-5` solo en el rail y en la barra inferior
-de móvil); un icono, un concepto ([lib/iconos.ts](web/src/lib/iconos.ts)). Sin
+de móvil; el visto de un paso hecho, en el Resumen, mide lo que la cifra a la que
+sustituye); un icono, un concepto ([lib/iconos.ts](web/src/lib/iconos.ts)). Sin
 emojis ni Sparkles (D5).
 
 ## Do's and Don'ts

@@ -282,7 +282,7 @@ async def post_mark_read(
     """Marca novedades del mercado como leídas. Sin consumidor desde el 2026-10-12.
 
     La campana ya no lista novedades: sus alertas se marcan con
-    ``POST /notifications/alerts/read``, y la última visita del Resumen con
+    ``POST /notifications/alerts/read``, y la última visita se mueve con
     ``POST /analytics/resumen/desde-mi-ultima-visita/visto``.
     """
     deprecate_route(

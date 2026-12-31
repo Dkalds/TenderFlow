@@ -20,7 +20,7 @@ import { esTerminal, type PursuitMetrics } from "@/hooks/use-pursuits";
  * la previsión, y quien mira la tira tiene que saber cuánto le falta para
  * fiarse de ellas.
  *
- * La previsión es la del **trimestre en curso**, como en el Resumen. Coger la
+ * La previsión es la del **trimestre en curso**. Coger la
  * última clave del mapa rotulaba «del trimestre» el dato del más lejano.
  *
  * Esto es **el resumen**, no el informe. La vista completa de

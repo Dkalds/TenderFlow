@@ -133,6 +133,7 @@ export function useRadar(
       ? { items, signals, total: scoring.data.total_scored, reglasActivas: scoring.data.reglas_activas }
       : undefined,
     isLoading: scoring.isPending,
+    isPlaceholderData: scoring.isPlaceholderData,
     error: scoring.error,
     refetch: scoring.refetch,
   };

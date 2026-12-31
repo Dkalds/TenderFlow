@@ -90,13 +90,15 @@
 
     /* El marco: pino oscuro en los dos temas. `rail-muted` es el texto de un
      * destino en reposo y `sol` el del destino activo y su anillo de foco. El
-     * amarillo no se usa en ningún otro sitio de la consola: si aparece, dice
-     * «estás aquí». */
+     * amarillo dice «estás aquí», también en la costa del Resumen, donde «aquí»
+     * es hoy; no se usa en ningún otro sitio de la consola. `agua` es lo que
+     * flota en ese mapa: las licitaciones y lo que no corre prisa. */
     --rail: 166 58% 11%;
     --rail-foreground: 140 16% 90%;
     --rail-muted: 150 12% 70%;
     --sol: 47 96% 60%;
     --sol-foreground: 166 60% 9%;
+    --agua: 152 53% 77%;
 
     /* La puntuación como profundidad: relleno y tinta de la cota (`console/chip-banda.tsx`).
      * Un solo tono, y más intenso es mejor: fosa, mar abierto, orilla y arena. Ni
@@ -322,6 +324,7 @@
   --color-rail-hover: hsl(var(--rail-foreground) / 0.1);
   --color-sol: hsl(var(--sol));
   --color-sol-foreground: hsl(var(--sol-foreground));
+  --color-agua: hsl(var(--agua));
   --color-cota-hot: hsl(var(--cota-hot));
   --color-cota-hot-foreground: hsl(var(--cota-hot-foreground));
   --color-cota-warm: hsl(var(--cota-warm));
@@ -399,6 +402,10 @@
  * | tf-display | 26 | 650 · -0.02em   | título del espacio, cifra que manda        |
  * | tf-hero    | 32 | 650 · -0.02em   | titular de la puerta, cifra única          |
  *
+ * El Resumen, que es la entrada, tiene dos pasos más, fluidos: `tf-portada`
+ * (36-78 px) para su titular y `tf-cifra` (42-64 px) para las cifras de sus
+ * puertas. No se usan en ninguna otra pantalla.
+ *
  * Tres familias, cada una con un papel (se declaran en `lib/tipografia.ts`):
  * - `font-sans` (Geist, la del body): todo el texto, cifras incluidas. El body
  *   ya activa las cifras tabulares (`tnum`), así que importes, fechas, plazos y
@@ -465,6 +472,17 @@
   --text-tf-hero--line-height: 1.05;
   --text-tf-hero--letter-spacing: -0.02em;
   --text-tf-hero--font-weight: 650;
+  /* Los dos del Resumen: crecen con su columna (`cqw`), y la portada también con
+     el alto, para que en un portátil bajo no empuje el botón. Con más de `3.4cqw`,
+     «Quedan 45 días.» pisa la orilla del mapa. */
+  --text-tf-cifra: clamp(2.625rem, 3.8cqw, 4rem);
+  --text-tf-cifra--line-height: 1;
+  --text-tf-cifra--letter-spacing: -0.03em;
+  --text-tf-cifra--font-weight: 600;
+  --text-tf-portada: clamp(2.25rem, min(0.8rem + 3.4cqw, 7.2vh), 4.875rem);
+  --text-tf-portada--line-height: 1.03;
+  --text-tf-portada--letter-spacing: -0.03em;
+  --text-tf-portada--font-weight: 600;
 }
 
 /*

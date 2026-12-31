@@ -207,10 +207,10 @@ const CHIP_NEUTRO = "bg-secondary text-foreground";
 
 /**
  * La misma regla que `CHIP_PLAZO`, para el plazo suelto: la de los plazos de
- * licitaciones y oportunidades. Fuera de ella quedan «Cierran en 48 h» (rojo en
- * las últimas 24 h) y la Agenda (rojo hoy o vencida, ámbar en la semana). `neutro`
- * es el tono de lo que no aprieta: gris en una tabla o en una barra, donde la
- * tinta pesaría más que el rojo.
+ * licitaciones y oportunidades. Fuera de ella quedan la Agenda (rojo hoy o vencida,
+ * ámbar en la semana) y el mapa del Resumen, donde el plazo es la distancia a la
+ * orilla. `neutro` es el tono de lo que no aprieta: gris en una tabla o en una
+ * barra, donde la tinta pesaría más que el rojo.
  */
 export function tonoPlazo({ banda }: Pick<PlazoVisual, "banda">, neutro = "text-foreground"): string {
   return banda === "medio" || banda === "holgado" ? neutro : PLAZO_CLASES[banda].texto;

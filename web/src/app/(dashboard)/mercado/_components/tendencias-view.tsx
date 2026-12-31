@@ -14,6 +14,7 @@
 import { PanelError } from "@/components/console/panel";
 
 import { useTendenciasView } from "../_hooks/use-tendencias-view";
+import { TendenciasDispersion } from "./tendencias-dispersion";
 import { TendenciasForecast } from "./tendencias-forecast";
 import {
   TendenciasAcumulado,
@@ -88,6 +89,8 @@ export default function TendenciasView() {
         onMetricChange={setForecastMetric}
         isLoading={forecastLoading}
       />
+
+      <TendenciasDispersion />
     </div>
   );
 }

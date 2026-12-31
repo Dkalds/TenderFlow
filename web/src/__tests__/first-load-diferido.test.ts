@@ -21,8 +21,9 @@ const COMPARADOR = "@/components/comparator";
 const CIERRE_ASISTIDO = "@/components/pursuits/adjudicacion-detectada";
 const EDITOR_ETIQUETAS = "@/components/etiquetas/etiquetas-objeto";
 const BANDEJAS = ["@/components/pliego/comparacion-bandeja", "@/app/(dashboard)/radar/_components/radar-proximas"];
+const PRIMEROS_PASOS = "@/app/(dashboard)/resumen/_components/primeros-pasos-banda";
 
-const SUELTOS = [SELECT, SHEET, DIALOG, EDITOR_AMBITO, COMPARADOR, CIERRE_ASISTIDO, EDITOR_ETIQUETAS];
+const SUELTOS = [SELECT, SHEET, DIALOG, EDITOR_AMBITO, COMPARADOR, CIERRE_ASISTIDO, EDITOR_ETIQUETAS, PRIMEROS_PASOS];
 const LIBRERIAS = ["recharts", "react-markdown", "cmdk", "sonner"];
 const VIGILADOS = [TABLA, FORMULARIOS, MENUS, BANDEJAS, SUELTOS, LIBRERIAS].flat();
 
@@ -57,7 +58,12 @@ describe("First Load del dashboard: lo que se carga al usarse", { timeout: 60_00
       () => import("@/app/(dashboard)/detalle/_components/detalle-view"),
       [...TABLA, SELECT, COMPARADOR, "zod/mini", "react-markdown"],
     ],
-    ["/resumen", () => import("@/app/(dashboard)/resumen/_components/resumen-view"), [...TABLA, "recharts"]],
+    [
+      "/resumen",
+      () => import("@/app/(dashboard)/resumen/_components/resumen-view"),
+      // Ni tabla ni gráfico: el mapa es SVG a mano.
+      [...TABLA, "recharts", PRIMEROS_PASOS],
+    ],
     ["/competencia", () => import("@/app/(dashboard)/competencia/_components/competidores-view"), ["recharts"]],
     ["/mercado (órganos)", () => import("@/app/(dashboard)/mercado/_components/organos-view"), ["recharts"]],
     ["/investigador", () => import("@/app/(dashboard)/investigador/page"), [SELECT]],

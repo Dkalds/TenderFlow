@@ -16,9 +16,9 @@ export interface ValorDiferido<T> {
  * retraso.
  *
  * Existe por la búsqueda del ámbito: escribía en la URL en cada tecla, y cada
- * escritura cambia la clave de todas las consultas con filtros —en Resumen, ~7
- * agregados sobre el histórico entero por letra— y apila una entrada en el
- * historial de deshacer. Con esto la URL recibe el valor cuando se deja de
+ * escritura cambia la clave de todas las consultas con filtros —por letra, otra
+ * vez cada agregado de la pantalla— y apila una entrada en el historial de
+ * deshacer. Con esto la URL recibe el valor cuando se deja de
  * teclear, o en el acto si se pulsa Enter.
  *
  * El valor externo manda: si cambia desde fuera (limpiar el ámbito, deshacer,

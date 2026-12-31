@@ -31,7 +31,7 @@ const ChatThread = dynamic(() => import("@/components/chat-thread").then((modulo
 
 /**
  * Adelanta la descarga del hilo en cuanto hay intención de preguntar: al abrir
- * el panel o al enfocar una barra de pregunta. Un fallo se ignora: `ChatThread`
+ * el panel o al acercarse al botón «Preguntar». Un fallo se ignora: `ChatThread`
  * lo reintenta al montarse.
  */
 export function precargarHilo(): void {
@@ -156,8 +156,8 @@ export function AsistentePanel() {
     [regenerarResumen, opciones.model],
   );
 
-  // La pregunta que pidió la entrada que lo abrió (la barra del Resumen, la
-  // caja del Investigador). Se atiende una vez, por su clave:
+  // La pregunta que pidió la entrada que lo abrió (la caja del Investigador).
+  // Se atiende una vez, por su clave:
   // la referencia lo garantiza también cuando el efecto corre dos veces al
   // montar (el modo estricto de React en desarrollo), que si no mandaría la
   // pregunta dos veces.

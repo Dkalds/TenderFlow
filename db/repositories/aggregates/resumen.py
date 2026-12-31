@@ -10,9 +10,7 @@ from db.repositories.aggregates.filtros import (
     _build_where,
 )
 from db.repositories.base import rows_to_dicts, typed_rows
-from db.sql_fragments import (
-    iso_guard,
-)
+from db.sql_fragments import iso_guard, universo_producto_sql
 
 
 class TimelineItemFila(TypedDict):
@@ -67,10 +65,9 @@ class ResumenMixin:
 
         Dos modos, porque el mismo endpoint alimenta dos preguntas distintas:
 
-        - ``muestrear=False`` (por defecto): las ``limit`` **más recientes**. Es
-          lo que necesita la tabla «Últimas publicaciones», y el ``ORDER BY ...
-          DESC LIMIT`` lo resuelve el btree de ``fecha_publicacion`` hacia atrás
-          sin materializar la ventana entera.
+        - ``muestrear=False`` (por defecto): las ``limit`` **más recientes**. El
+          ``ORDER BY ... DESC LIMIT`` lo resuelve el btree de
+          ``fecha_publicacion`` hacia atrás sin materializar la ventana entera.
         - ``muestrear=True``: una **muestra sistemática repartida por toda la
           ventana**. Lo pide la nube de puntos, para la que «las 1.000 más
           recientes» era una respuesta equivocada: en producción, las 1.000 más
@@ -135,24 +132,30 @@ class ResumenMixin:
         *,
         desde_iso: str,
         sample_limit: int,
+        cierre_desde_iso: str | None = None,
     ) -> tuple[int, list[NovedadFila]]:
         """(total, muestra) de licitaciones publicadas después de ``desde_iso``.
 
-        La muestra va ordenada por ``fecha_publicacion`` descendente — el
-        ``head(10)`` de pandas devolvía las primeras filas en el orden en que
-        las servía la BD (arbitrario y no estable entre llamadas); las más
-        recientes son además las que el banner quiere enseñar.
+        La muestra va ordenada por ``fecha_publicacion`` descendente: sin orden
+        serían diez cualesquiera, y no las mismas entre llamadas.
 
         ``filters`` acota al ámbito con el mismo ``WHERE`` que el resto de
-        agregados del Resumen; sin él cuenta el mercado entero (la campana).
+        agregados; sin él cuenta el mercado entero. ``cierre_desde_iso`` deja
+        solo las que cierran ese día o después, con el universo de
+        :meth:`vencimientos_kpis`: son parte de las que cuenta su ``en_plazo``.
         """
         filtro, params = _build_where(filters or LicitacionesFilters(), presentacion=True)
         guard = iso_guard("fecha_publicacion")
         where = f"{filtro} AND {guard} AND fecha_publicacion > %s"
+        params.append(desde_iso)
+        if cierre_desde_iso is not None:
+            where += (
+                f" AND {iso_guard('fecha_limite')} AND fecha_limite >= %s"
+                f" AND {universo_producto_sql('licitaciones')}"
+            )
+            params.append(cierre_desde_iso)
         with connect_read() as c:
-            row = c.execute(
-                f"SELECT COUNT(*) FROM licitaciones WHERE {where}", [*params, desde_iso]
-            ).fetchone()
+            row = c.execute(f"SELECT COUNT(*) FROM licitaciones WHERE {where}", params).fetchone()
             count = int(row[0]) if row and row[0] is not None else 0
             if count == 0:
                 return 0, []
@@ -161,7 +164,7 @@ class ResumenMixin:
                     "SELECT id_externo, titulo, importe, organo_contratacion "
                     f"FROM licitaciones WHERE {where} "
                     "ORDER BY fecha_publicacion DESC LIMIT %s",
-                    [*params, desde_iso, sample_limit],
+                    [*params, sample_limit],
                 )
             )
         return count, typed_rows(NovedadFila, sample)

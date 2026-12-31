@@ -190,7 +190,7 @@ function plural(n: number, uno: string, varios: string): string {
  * De dónde sale la fecha de un plazo del pliego, o lo que el pliego dice cuando
  * no da para una fecha. La cuenta («Calculada: 6 días…») la redacta la API.
  */
-export function origenDelHito(hito: NonNullable<PipelineAgendaItem["hito"]>): string {
+function origenDelHito(hito: NonNullable<PipelineAgendaItem["hito"]>): string {
   if (hito.origen_fecha === "calculada") return hito.explicacion ?? "Fecha calculada";
   if (hito.origen_fecha === "leida") return "Fecha escrita en el pliego";
   return `El pliego dice «${truncate(hito.texto, 90)}»`;

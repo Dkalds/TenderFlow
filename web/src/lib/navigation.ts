@@ -5,9 +5,9 @@
  * `lib/space-views.ts` — única fuente desde la retirada del cromo heredado
  * (2026-08: breadcrumb, pestañas de sección y KPI bar, muertos al quedar
  * construidos los 14 espacios). Este módulo conserva lo que la consola sigue
- * consumiendo: el catálogo de páginas (`ALL_PAGES`/`findPage`, buscador ⌘K y
- * atajos) y el contrato de filtros por página que la barra de ámbito deriva —
- * para un espacio, vía las rutas que absorbe (`SPACE_VIEWS`).
+ * consumiendo: el catálogo de páginas con su contrato de filtros, que es lo que
+ * la barra de ámbito deriva — para un espacio, vía las rutas que absorbe
+ * (`SPACE_VIEWS`).
  */
 
 import { ESPACIOS_ABSORBIDOS, SPACE_VIEWS, VISTAS_FUSIONADAS } from "@/lib/space-views";
@@ -39,7 +39,7 @@ export const FILTROS_OPT_IN: readonly GlobalFilterKey[] = ["procedimiento", "pro
 export interface NavPage {
   label: string;
   slug: string;
-  /** Qué hay en la página, en lenguaje de usuario (se lee en el `title` de los atajos del Resumen). */
+  /** Qué hay en la página, en lenguaje de usuario. */
   description: string;
   /**
    * Contrato de filtros globales: si es `false`, la página NO consume el
@@ -118,12 +118,10 @@ export const SECTIONS: NavSection[] = [
       {
         label: "Resumen",
         slug: "resumen",
-        // Describía «top licitaciones» —un panel que la pantalla no tiene desde
-        // hace dos rediseños, servido por `/analytics/resumen/top`, que sigue
-        // vivo en el backend sin un solo consumidor. La ficha ahora enumera lo
-        // que se pinta de verdad, en el orden en que se pinta.
         description:
-          "Tus compromisos del día, lo que exige atención en el mercado abierto y las publicaciones del ámbito.",
+          "El mapa de lo que cierra en los próximos 30 días, con lo tuyo y lo que mejor te encaja, y a dónde seguir.",
+        // El mapa cuenta con los filtros del listado, los opt-in incluidos.
+        optInFilterKeys: ["procedimiento", "provincia", "importe_max"],
       },
     ],
   },
@@ -319,7 +317,7 @@ export const ALL_PAGES = SECTIONS.flatMap((s) => s.pages.map((p) => ({ ...p, sec
 /**
  * Find a page by its slug.
  */
-export function findPage(slug: string) {
+function findPage(slug: string) {
   return ALL_PAGES.find((p) => p.slug === slug);
 }
 

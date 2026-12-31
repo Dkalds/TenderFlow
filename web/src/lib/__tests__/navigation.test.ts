@@ -1,20 +1,7 @@
 ﻿import { describe, it, expect } from "vitest";
-import {
-  ALL_PAGES,
-  findPage,
-  pageGlobalFilterKeys,
-  pageOptInFilterKeys,
-  pathUsesGlobalFilters,
-} from "@/lib/navigation";
+import { ALL_PAGES, pageGlobalFilterKeys, pageOptInFilterKeys, pathUsesGlobalFilters } from "@/lib/navigation";
 
 describe("catálogo de páginas", () => {
-  it("findPage encuentra una página por su slug, con su sección", () => {
-    expect(findPage("resumen")).toMatchObject({ slug: "resumen", label: "Resumen", section: "Inicio" });
-    expect(findPage("competidores")?.slug).toBe("competidores");
-    expect(findPage("nonexistent")).toBeUndefined();
-    expect(findPage("/nonexistent")).toBeUndefined();
-  });
-
   it("describe las páginas sin jerga de implementación", () => {
     const jerga = /(RAG|corpus|dataset|scraping|DLQ|heatmap|treemap|ARIMA|keywords?)/i;
     for (const page of ALL_PAGES) expect(page.description, page.slug).not.toMatch(jerga);
@@ -71,6 +58,7 @@ describe("contrato de filtros", () => {
   });
 
   it.each([
+    ["/resumen", undefined, ["procedimiento", "provincia", "importe_max"]],
     ["/detalle", undefined, ["procedimiento", "provincia", "importe_max"]],
     ["/mercado", "renovaciones", ["procedimiento", "provincia", "importe_max"]],
     ["/mercado", "geografia", []],

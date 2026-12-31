@@ -7,13 +7,9 @@
  * métricas cuyo denominador **no es todo el corpus** sino la parte de él que
  * trae el dato.
  *
- * Vivía dentro de `resumen/_components/contexto-strip.tsx`, así que la regla
- * solo se aplicaba en la pantalla donde se escribió. Un clic más allá,
- * `/competidores` publicaba la misma familia de porcentajes —«% Oferta Única»,
- * «% Sin comp.»— sin acotarlos por nada, y su gráfico de posicionamiento
- * convertía los nulos en `0 %`. Dos pantallas contiguas del mismo producto
- * decían cosas distintas sobre la misma magnitud, que en un producto que vende
- * confianza en el dato se cobra más caro que el error en sí.
+ * Vive aquí y no en una pantalla porque la misma familia de porcentajes («% Oferta
+ * Única», «% Sin comp.») sale en varias, en Mercado y en Competencia: si una la
+ * acota por su cobertura y otra no, dicen cosas distintas de la misma magnitud.
  */
 import { EMPTY, formatPercent } from "@/lib/utils";
 

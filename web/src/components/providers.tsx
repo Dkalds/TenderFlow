@@ -74,9 +74,9 @@ export function crearQueryClient(): QueryClient {
         gcTime: 30 * 60 * 1000,
         /*
          * Apagado por defecto. Cada vuelta a la pestaña relanzaba todas las
-         * consultas rancias montadas —en Resumen, siete agregados sobre el
-         * histórico entero— contra una API de un solo proceso. Lo que sí
-         * necesita estar al día al volver lo enumera `CLAVES_FRESCAS_AL_VOLVER`.
+         * consultas rancias montadas —agregados sobre el histórico entero—
+         * contra una API de un solo proceso. Lo que sí necesita estar al día al
+         * volver lo enumera `CLAVES_FRESCAS_AL_VOLVER`.
          */
         refetchOnWindowFocus: false,
         /*

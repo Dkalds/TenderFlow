@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -46,9 +45,6 @@ from shared import webhook_retry
 from shared.events import CATALOGO
 from shared.webhook_retry import MAX_INTENTOS, decidir, espera_para
 from tests.usuarios import autenticado_como, crear_usuario, principal_de_sesion
-
-_WEB_SRC = Path(__file__).resolve().parent.parent / "web" / "src"
-
 
 # ── Sesiones ────────────────────────────────────────────────────────────────
 
@@ -399,16 +395,6 @@ def test_cuenta_los_estilos_que_llegan_al_dom_y_no_los_que_se_pintan_a_png(
     monkeypatch.setattr(check_inline_styles, "_WEB_SRC", web)
 
     assert check_inline_styles.contar() == {"web/src/panel.tsx": 2}
-
-
-def test_la_altura_de_panel_en_clase_no_se_separa_de_su_constante() -> None:
-    """La constante ``ALTO`` y su clase ``min-h-[Npx]`` son dos sitios: van atados."""
-    componentes = _WEB_SRC / "app/(dashboard)/resumen/_components/publicaciones"
-    fuente = (componentes / "publicaciones-data.ts").read_text(encoding="utf-8")
-
-    declarada = re.search(r"const ALTO = (\d+)", fuente)
-    assert declarada
-    assert set(re.findall(r"min-h-\[(\d+)px\]", fuente)) == {declarada.group(1)}
 
 
 def test_borrar_la_organizacion_exige_sesion_reciente(monkeypatch: pytest.MonkeyPatch) -> None:

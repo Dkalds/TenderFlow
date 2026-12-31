@@ -448,13 +448,14 @@ _Sin ítems abiertos._
 - **Riesgo:** alto — rompe a los consumidores de la API; por eso va por RFC y con periodo de alias.
 
 ### [P2] La telemetría de producto: medir el uso por espacio antes de la siguiente ola
-- **Estado actual (2026-12-30):** `mixto` — Los eventos de producto y los correos enviados ya se guardan, en totales por día (`uso_diario`). Medir, cuando haya 30 días guardados: el uso por espacio y por vista, y qué parte de los correos se abre. Propietario: decidir las 27 operaciones sin consumidor en el repo. Las llamadas a cada operación de la API siguen sin guardarse: en Render no existe ningún Prometheus (comprobado el 2026-12-30).
+- **Estado actual (2026-12-31):** `mixto` — Los eventos de producto y los correos enviados ya se guardan, en totales por día (`uso_diario`). Medir, cuando haya 30 días guardados: el uso por espacio y por vista, y qué parte de los correos se abre. Propietario: decidir las 23 operaciones sin consumidor en el repo y los campos que ninguna pantalla lee. Las llamadas a cada operación de la API siguen sin guardarse: en Render no existe ningún Prometheus (comprobado el 2026-12-30).
 - **Lo que ya se sabe, por la base (del 2026-11-01 al 2026-12-01):** 13 usuarios, 7 con sesión, y 27 oportunidades en 4 de 16 organizaciones (22 de una sola, que retiró 16). El 92 % del `audit_log` es del MCP.
 - **Área:** web/src/lib/analytics.ts, web/src/components/layout/*, web/src/hooks/*, docs/UX_AUDIT.md
 - **Problema:** las decisiones de retirar o fusionar superficies se toman sin dato de uso. Cada evento de producto llega a `POST /telemetria/eventos`, que lo suma al día en `uso_diario`; cada petición, a `http_requests_total`, que se pierde al reiniciar. De antes solo hay las páginas vistas por ruta de Vercel, con las que está hecha la [línea base](UX_AUDIT.md#uso-real-por-ruta-pageviews-de-vercel-2026-09-25-a-2026-10-25).
 - **Lo que queda del propietario:**
   - **Llamadas por operación:** crear Prometheus (declarado en `render.yaml`, con coste; checklist en [observability-alerts.md](runbooks/observability-alerts.md)) o decidir sin ese dato.
-  - **Las 27 operaciones sin consumidor en el repo** (2 del contrato público): cada una se queda, se fusiona o se retira; las públicas, por RFC. Están en `api/superficie_congelada.txt` y su criterio en [UX_AUDIT.md](UX_AUDIT.md#operaciones-de-la-api-sin-consumidor-en-el-repo-2026-12-01). El `audit_log` solo confirma 0 llamadas en 30 días a dos, `logout-all` y sembrar palabras clave; de las lecturas no dice nada.
+  - **Las 23 operaciones sin consumidor en el repo** (3 del contrato público): cada una se queda, se fusiona o se retira; las públicas, por RFC. Están en `api/superficie_congelada.txt` y su criterio en [UX_AUDIT.md](UX_AUDIT.md#operaciones-de-la-api-sin-consumidor-en-el-repo-2026-12-01). El `audit_log` solo confirma 0 llamadas en 30 días a `logout-all`; de las lecturas no dice nada.
+  - **Campos sin lector desde que el Resumen es un mapa (2026-12-31):** `calientes`, `importe_p75`, `vencen_48h` y `total_activas` de `GET /analytics/resumen/hoy`, que ya solo pide el humo de producción (`scripts/smoke_prod.py`, por `total_activas`); `yoy_delta`, `licitaciones_30d` e `importe_30d` de `GET /analytics/overview`, del que la web solo lee `total_licitaciones` e `importe_medio`; y `proximo_cierre` de `GET /pursuits/metrics`. Quedan sus tests. Quitarlos pide RFC.
   - Decidir si se congela la superficie nueva y preguntar a las 2 organizaciones que retiran oportunidades por qué lo hacen.
 - **Acceptance criteria:**
   - Con 30 días guardados, una tabla en `docs/UX_AUDIT.md` con el uso por espacio y por vista, y una decisión escrita por cada uno con menos del 2 %: se queda, se fusiona o se retira. Las consultas están en ese documento.
@@ -517,6 +518,16 @@ _Sin ítems abiertos._
 - **Acceptance criteria:** la decisión sobre Galicia escrita aquí, y las dos medidas de Euskadi anotadas con fecha.
 - **Riesgo:** bajo — volumen mínimo y fail-open por licitación.
 
+### [P3] Contar el día de cierre en hora peninsular en el calendario y en Licitaciones
+- **Estado actual (2026-12-31):** `código` — Sin empezar.
+- **Área:** db/repositories/aggregates/geografia_tendencias.py, db/repositories/licitaciones/{filtros,busqueda}.py, db/repositories/base.py
+- **Problema:** `fecha_limite` se guarda en UTC y el calendario de vencimientos (`vencimientos_diarios`, `vencimientos_kpis`) y los filtros `cierre_desde`/`cierre_hasta` de `/detalle` cortan el día sobre ese texto. Lo que cierra entre las 00:00 y la 01:00 peninsular (las 02:00 en verano) cae en el día anterior. La Agenda y las reglas ya usan `dia_plazo_sql`, así que en el Resumen una misma licitación puede ir en un día en su marca y en otro en el recuento.
+- **Acceptance criteria:**
+  - Un plazo a las 00:30 peninsular sale en su día en el calendario, en sus KPI y en `/detalle`, en invierno y en verano, y el día del calendario sigue contando lo que abre su enlace.
+  - Los tres cambian a la vez, y el filtro sigue entrando por el índice de `fecha_limite`: las cotas se mueven a la medianoche peninsular, no la columna.
+- **Files de partida:** [db/sql_fragments.py](../db/sql_fragments.py), [db/repositories/aggregates/geografia_tendencias.py](../db/repositories/aggregates/geografia_tendencias.py), [db/repositories/licitaciones/filtros.py](../db/repositories/licitaciones/filtros.py), [services/analytics/vencimientos.py](../services/analytics/vencimientos.py)
+- **Riesgo:** medio — el mismo corte lo comparten el listado, el cursor, el export y la búsqueda.
+
 ### [P3] Pasar las fechas de `text` a `timestamptz`
 - **Estado actual (2026-12-30):** `código` — La fase 1 está en producción: catorce fechas tienen su columna sombra `<columna>_ts`, rellena y sin divergencias (2026-12-30). La lectura se enciende sola, igual que la del núcleo tipado, que mueve también importe y duración: 14 días seguidos sin divergencias (`scheduler/jobs/cambios_solos.py`). Falta más lectores a `instante_sql`, el resto de tablas (con migración) y la fase 2 (con RFC).
 - **Área:** db/ (esquema), todo lector de fechas
@@ -572,10 +583,10 @@ _Sin ítems abiertos._
 - **Riesgo:** bajo — el único riesgo es dejar un gate fuera, y la lista explícita lo evita.
 
 ### [P3] El marco común del dashboard pesa ~850 KB
-- **Estado actual (2026-12-30):** `propietario` — Las cuatro rutas grandes están en su objetivo. Propietario: fijar los siguientes objetivos, si los quiere. El analizador ya no corre en CI (con Turbopack subía un artefacto vacío): para mirar qué pesa, `next analyze --output` en local.
+- **Estado actual (2026-12-31):** `mixto` — Las cuatro rutas grandes estaban en su objetivo. Medir: `/resumen` después de que pasara a ser un mapa, sin tablas ni gráficos, y con esa cifra bajar su techo. Propietario: fijar los siguientes objetivos, si los quiere. El analizador ya no corre en CI (con Turbopack subía un artefacto vacío): para mirar qué pesa, `next analyze --output` en local.
 - **Área:** web/src/components/layout/*, web/src/components/ui/*
 - **Problema:** casi todo lo que carga una ruta es el marco común (453 KB son Next y React).
-- **Medido el 2026-12-01:** /detalle 789.314 bytes, /resumen 824.965, /equipo 849.965 y /oportunidades/[id] 877.718.
+- **Medido el 2026-12-01:** /detalle 789.314 bytes, /resumen 824.965 (la pantalla anterior), /equipo 849.965 y /oportunidades/[id] 877.718.
 - **Palancas que quedan, medidas:** sonner (34,5 KB; `toast()` se importa en 68 módulos), los menús y popovers de Radix del marco (~25 KB, si se cargan al usarlos), el editor del ámbito de la barra (~8 KB) y, en la ficha, el Select del kit de presentación.
 - **Sin probar:** el tooltip propio que sustituyó al de Radix, con un lector de pantalla.
 - **Acceptance criteria:** objetivos nuevos en `web/bundle-budget.json` (o escrito que basta con los actuales).

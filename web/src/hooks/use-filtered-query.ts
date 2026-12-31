@@ -15,8 +15,8 @@ import { filteredQueryKey, filteredQueryUrl, mergeFilteredParams } from "@/lib/f
  * con un `id` que la API no manda.
  *
  * La petición lleva el `signal` de React Query. Cambiar un filtro deja la
- * consulta anterior sin observadores y React Query la aborta: en Resumen son
- * ~7 agregados sobre el histórico entero que, sin cancelar, la API seguía
+ * consulta anterior sin observadores y React Query la aborta: suele ser un
+ * agregado sobre el histórico entero que, sin cancelar, la API seguiría
  * calculando para nadie. El aborto no llega a error visible (ni aviso, ni
  * reintento): React Query devuelve la consulta cancelada a su estado previo en
  * silencio, sin pasar por el `onError` de la caché.

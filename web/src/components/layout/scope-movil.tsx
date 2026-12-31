@@ -18,8 +18,8 @@ const IconoFiltrar = ICONO_CONCEPTO.filtrar;
 
 export interface BarraAmbitoMovilProps {
   chips: Chip[];
-  /** «15 licitaciones», o «—» mientras llega. */
-  recuento: string;
+  /** «15 licitaciones», «—» mientras llega o `null` donde no se cuenta. */
+  recuento: string | null;
   fueraDeAmbito: FueraDeAmbito | null;
   onClearOutOfScope: () => void;
   historial: { canUndo: boolean; canRedo: boolean; undo: () => void; redo: () => void };
@@ -27,8 +27,8 @@ export interface BarraAmbitoMovilProps {
   editor: React.ReactNode;
   /** Se va a abrir: es el momento de pedir los catálogos del editor. */
   onAbrir: () => void;
-  /** Lo que el export lleva además del ámbito (la ventana de cierre de /detalle). */
-  extraExport: Record<string, string>;
+  /** Lo que el export lleva además del ámbito (la ventana de cierre de /detalle); `null` si no hay qué exportar. */
+  extraExport: Record<string, string> | null;
 }
 
 /**
@@ -84,7 +84,7 @@ export function BarraAmbitoMovil(props: BarraAmbitoMovilProps) {
           {resumen}
           {fueraDeAmbito && ` · ${fueraDeAmbito.corto}`}
         </span>
-        <span className="tf-tnum text-muted-foreground flex-none">{recuento}</span>
+        {recuento && <span className="tf-tnum text-muted-foreground flex-none">{recuento}</span>}
         <ChevronDown className="text-muted-foreground h-3.5 w-3.5 flex-none" aria-hidden="true" />
       </button>
 

@@ -1,31 +1,34 @@
 import { filteredQueryKey, filteredQueryUrl, mergeFilteredParams } from "@/lib/filtered-query";
 import type { ConsultaServidor } from "@/lib/server-prefetch";
+import { diaISO, diaISOEnDias } from "@/lib/utils";
+import { DIAS_EN_CARTA } from "./cierres";
 
 /**
- * Consultas con ámbito que el Resumen pide en servidor (`resumen/page.tsx`).
+ * Los cierres de los próximos 30 días, lo único del Resumen que se pide en
+ * servidor: depende sólo del ámbito de la URL, que el servidor lee igual que el
+ * navegador. La agenda, el Radar y el tablero dependen de la organización activa
+ * y se quedan en el cliente (ver `lib/server-prefetch.ts`, regla 2).
  *
- * Son las dos con ámbito que comparten varias bandas:
- * `/analytics/resumen/hoy` (la cola de cierre y la tira de «Mercado hoy») y
- * `/analytics/overview` (las activas del ámbito, el importe y lo publicado en
- * 30 días). Las dos dependen sólo del
- * ámbito de la URL, que el servidor lee igual que el navegador. «Tu día»
- * depende de la organización activa y se queda en el cliente (ver
- * `lib/server-prefetch.ts`, regla 2).
- *
- * La clave se construye con las mismas funciones que `useFilteredQuery`, y la
- * `baseKey` y la URL son las de `cifras-periodo.tsx` y `atencion-cards.tsx`:
- * si una de esas llamadas cambia, el test de
- * `resumen/_lib/__tests__/prefetch.test.tsx` deja de encontrar la clave.
+ * `useCosta` pide con esta misma `baseKey`, URL y ventana; lo comprueba
+ * `__tests__/prefetch.test.tsx`.
  */
-export const CONSULTAS_CON_AMBITO_RESUMEN = [
-  { baseKey: ["analytics", "resumen", "hoy"], url: "/api/v1/analytics/resumen/hoy" },
-  { baseKey: ["analytics", "overview"], url: "/api/v1/analytics/overview" },
-] as const;
+export const CIERRES = {
+  baseKey: ["analytics", "calendario-vencimientos", "costa"],
+  url: "/api/v1/analytics/calendario/vencimientos",
+} as const;
+
+export const ventanaDeCierres = () => ({
+  desde: diaISO(),
+  hasta: diaISOEnDias(DIAS_EN_CARTA - 1),
+  solo_abiertas: "true",
+});
 
 export function consultasResumen(filterParams: Record<string, string>): ConsultaServidor[] {
-  const merged = mergeFilteredParams(filterParams);
-  return CONSULTAS_CON_AMBITO_RESUMEN.map(({ baseKey, url }) => ({
-    queryKey: filteredQueryKey(baseKey, url, merged),
-    path: filteredQueryUrl(url, merged),
-  }));
+  const merged = mergeFilteredParams(filterParams, ventanaDeCierres());
+  return [
+    {
+      queryKey: filteredQueryKey(CIERRES.baseKey, CIERRES.url, merged),
+      path: filteredQueryUrl(CIERRES.url, merged),
+    },
+  ];
 }

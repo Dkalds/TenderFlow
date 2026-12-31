@@ -19,6 +19,8 @@ const { estado, setters, campana, setCommandOpen, undo, redo } = vi.hoisted(() =
     overview: { data?: { total_licitaciones: number }; isLoading: boolean };
     // La clave con la que se pidió el recuento: su último elemento son los params.
     overviewKey: unknown[];
+    // `enabled` con el que se montó el recuento.
+    overviewEnabled?: boolean;
     // `enabled` con el que se montó la consulta de `/meta/filters`.
     metaEnabled?: boolean;
     // Lo que devuelve `useDataFreshness`: «hace N» o nada si no hay registro.
@@ -76,6 +78,7 @@ vi.mock("@tanstack/react-query", async () => {
         return { data: { estado: [], ccaa: ["Madrid"], tecnologia: ["SAP"], cpv: [] } };
       }
       estado.overviewKey = queryKey;
+      estado.overviewEnabled = enabled;
       return estado.overview;
     },
   };
@@ -98,6 +101,7 @@ vi.mock("@/components/layout/menus-diferidos", async () => {
 });
 
 import { ScopeBar } from "@/components/layout/scope-bar";
+import { ScrollEdgeProvider, ScrollEdgeSentinel } from "@/components/layout/scroll-edge";
 import { marcarAmbitoIntroVista } from "@/components/onboarding/ambito-intro";
 
 const SIN_FILTROS = {
@@ -120,6 +124,7 @@ const INICIAL: typeof estado = {
   historial: { canUndo: false, canRedo: false },
   overview: { data: { total_licitaciones: 1234 }, isLoading: false },
   overviewKey: [],
+  overviewEnabled: undefined,
   metaEnabled: undefined,
   frescura: "hace 5 min",
   paradas: [],
@@ -351,6 +356,84 @@ describe("ScopeBar — pantallas sin ámbito", () => {
   ])("manda la vista: en Competencia › %s «+ Añadir» sale %i veces", (vista, veces) => {
     montar({ ruta: "/competencia", vista });
     expect(screen.queryAllByRole("button", { name: "+ Añadir" })).toHaveLength(veces);
+  });
+});
+
+// En el Resumen la barra flota sobre el mapa: enseña menos y deja preguntar.
+describe("ScopeBar — en el Resumen", () => {
+  it("sigue acotando y deja preguntar, pero ni pide el recuento, ni lo pinta con la fecha del dato, ni exporta", () => {
+    montar({ ruta: "/resumen" });
+    expect(boton("+ Añadir")).toBeInTheDocument();
+    expect(boton("Preguntar")).toBeInTheDocument();
+    sinBoton(/Exportar/);
+    expect(estado.overviewEnabled).toBe(false);
+    // Tampoco con el dato en caché, que es lo que devuelve el doble.
+    expect(screen.queryAllByText(/licitaciones|^—$|[Aa]ctualiza/)).toEqual([]);
+  });
+
+  it.each([
+    ["/resumen", "Ver resultados", 0],
+    ["/mercado", "Ver 1234 licitaciones", 1],
+  ])("en móvil, la hoja de %s se cierra con «%s» y ofrece exportar %i veces", async (ruta, ver, veces) => {
+    montar({ ruta });
+    fireEvent.click(boton(/^Ámbito/));
+    const hoja = within(await screen.findByRole("dialog", { name: "Ámbito" }));
+    expect(hoja.getByRole("button", { name: ver })).toBeInTheDocument();
+    expect(hoja.queryAllByRole("button", { name: "Exportar" })).toHaveLength(veces);
+    expect(hoja.queryAllByText("1234 licitaciones")).toHaveLength(veces);
+  });
+
+  it("solo flota mientras el mapa existe: si la pantalla falla, el aviso no queda debajo", () => {
+    const { container } = montar({ ruta: "/resumen" });
+    expect(container.firstElementChild).toHaveClass("relative", "md:[body:has([data-carta])_&]:absolute");
+    expect(container.querySelector("header")).toHaveClass("md:[body:has([data-carta])_&]:bg-transparent");
+  });
+
+  it("con una fuente parada deja de flotar: su aviso taparía el titular", () => {
+    const { container } = montar({ ruta: "/resumen", paradas: [{ nombre: "PLACSP", ultimo_dato: "2026-12-24" }] });
+    expect(screen.getByText(/Los datos de PLACSP llegan hasta/)).toBeInTheDocument();
+    // Sigue con los colores del mapa.
+    expect(container.firstElementChild).toHaveClass("relative", "dark");
+    expect(container.firstElementChild).not.toHaveClass("md:[body:has([data-carta])_&]:absolute");
+    expect(container.querySelector("header")).not.toHaveClass("md:[body:has([data-carta])_&]:bg-transparent");
+  });
+
+  it("recupera su fondo en cuanto algo se desplaza por debajo", () => {
+    // jsdom no trae `IntersectionObserver`: este da el centinela por desplazado nada más mirarlo.
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(readonly avisar: (entradas: { isIntersecting: boolean }[]) => void) {}
+        observe = () => this.avisar([{ isIntersecting: false }]);
+        disconnect = () => {};
+      },
+    );
+    ver({ ruta: "/resumen" });
+    const { container } = render(
+      <ScrollEdgeProvider>
+        <ScopeBar />
+        <ScrollEdgeSentinel />
+      </ScrollEdgeProvider>,
+      { wrapper: TooltipProvider },
+    );
+    vi.unstubAllGlobals();
+    expect(container.firstElementChild).toHaveClass("md:[body:has([data-carta])_&]:absolute");
+    expect(container.querySelector("header")).not.toHaveClass("md:[body:has([data-carta])_&]:bg-transparent");
+  });
+
+  it("no explica el ámbito a quien empieza; la siguiente pantalla sí, y ahí la barra es la de siempre", () => {
+    window.localStorage.clear();
+    const { container, rerender } = montar({ ruta: "/resumen" });
+    const explicacion = () => screen.queryByRole("complementary", { name: "Qué es el ámbito" });
+    expect(explicacion()).toBeNull();
+
+    ver({ ruta: "/mercado" });
+    rerender(<ScopeBar />);
+    expect(explicacion()).toBeInTheDocument();
+    expect(boton("Exportar ámbito")).toBeInTheDocument();
+    sinBoton("Preguntar");
+    expect(estado.overviewEnabled).toBe(true);
+    expect(container.querySelector("header")).not.toHaveClass("md:[body:has([data-carta])_&]:bg-transparent");
   });
 });
 

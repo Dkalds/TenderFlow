@@ -1,7 +1,6 @@
 /**
- * El asistente único y la barra del Resumen que lo abre. `useChat` va doblado
- * (el estado del hilo, sin red) y el almacén es el de verdad: es el contrato
- * entre las entradas y el panel.
+ * El asistente único. `useChat` va doblado (el estado del hilo, sin red) y el
+ * almacén es el de verdad: es el contrato entre las entradas y el panel.
  */
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 import { act, render, screen, fireEvent } from "@testing-library/react";
@@ -45,7 +44,6 @@ vi.mock("@/components/ui/sheet", () => {
 });
 
 import { AsistentePanel } from "@/components/asistente/asistente-panel";
-import { BarraAsistente } from "@/components/asistente/barra-asistente";
 
 /** El hilo entra por `next/dynamic` y arrastra react-markdown: con la máquina cargada pasa de 5 s. */
 const ESPERA_HILO = { timeout: 15_000 };
@@ -257,36 +255,5 @@ describe("AsistentePanel", { timeout: 30_000 }, () => {
     expect(boton).toHaveAttribute("type", "button");
     fireEvent.click(boton);
     expect(send).toHaveBeenCalledWith(EJEMPLO, { idsExternos: [] });
-  });
-});
-
-describe("BarraAsistente", () => {
-  it("abre el asistente con la pregunta, sobre todas las licitaciones", () => {
-    abrirFicha();
-    render(<BarraAsistente />);
-    const input = escribir("Pregúntale a tus licitaciones…", "¿Cuántas licitaciones hay?");
-    fireEvent.submit(input.closest("form")!);
-
-    const estado = useAsistente.getState();
-    expect(estado.abierto).toBe(true);
-    expect(estado.contexto.expedientes).toEqual([]);
-    expect(estado.pedido).toMatchObject({ texto: "¿Cuántas licitaciones hay?" });
-  });
-
-  it("vacía no abre nada", () => {
-    render(<BarraAsistente />);
-    fireEvent.submit(screen.getByRole("button", { name: /Preguntar/i }).closest("form")!);
-    expect(useAsistente.getState().abierto).toBe(false);
-  });
-
-  it("es un campo más de la consola: superficie opaca, sin halo, sombra ni destello", () => {
-    const { container } = render(<BarraAsistente className="mi-clase" />);
-    const form = container.querySelector("form")!;
-    expect(form).toHaveClass("bg-card", "mi-clase");
-    expect(container.innerHTML).not.toMatch(/gradient|blur-|tf-card-shadow|shadow-|bg-card\/|lucide-sparkles/);
-    // El glifo de la IA es decorativo y va en gris: el acento es «Preguntar».
-    const glifo = form.querySelector("svg")!;
-    expect(glifo).toHaveAttribute("aria-hidden", "true");
-    expect(glifo).toHaveClass("text-muted-foreground");
   });
 });

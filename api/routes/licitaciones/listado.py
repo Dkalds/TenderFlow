@@ -87,8 +87,8 @@ _DESC_MIN_PROBA_TECH = (
 _DESC_CIERRE_DESDE = (
     "Fecha límite de presentación desde (YYYY-MM-DD). Eje distinto de "
     "fecha_desde/fecha_hasta, que acotan publicación: éste acota el "
-    "cierre. Lo pide cualquier superficie que cuente plazos —la tarjeta "
-    "«Vencen 48h» de /resumen— para poder abrir el listado que enseña "
+    "cierre. Lo pide cualquier superficie que cuente plazos —un día del "
+    "mapa de /resumen— para poder abrir el listado que enseña "
     "justo lo que cuenta. Los expedientes sin plazo publicado quedan "
     "fuera en cuanto se usa cualquiera de las dos cotas."
 )
@@ -115,6 +115,10 @@ _DESC_DIAS_RESTANTES_MAX = (
     "SQL sobre `fecha_limite` y excluye los estados terminales: un "
     "expediente ya adjudicado con fecha límite futura no vence, no se "
     "puede licitar."
+)
+_DESC_IDS = (
+    "Sólo estos `id_externo`, repitiendo el parámetro (`ids=A&ids=B`, 50 como "
+    "máximo). Con los demás filtros dice cuáles de ellos caen dentro."
 )
 _DESC_SORT_CURSOR = (
     "Orden, con los mismos valores que `/licitaciones`: `fecha_publicacion` "
@@ -281,11 +285,12 @@ async def _filtros_cursor(
     dias_restantes_max: int | None = Query(
         None, ge=0, le=3650, description="Plazo que vence dentro de N días"
     ),
+    ids: list[SafeStr] | None = Query(None, max_length=50, description=_DESC_IDS),
     etiqueta: int | None = Query(None, ge=1, description=_DESC_ETIQUETA),
     organization_id: int | None = Query(None, ge=1, description=_DESC_ORGANIZACION_ETIQUETA),
     ctx: Principal = Depends(require_any_auth),
 ) -> FiltrosLicitacion:
-    """Los filtros de ``GET /licitaciones/cursor``: los de offset salvo la tecnología predicha."""
+    """Los filtros de ``GET /licitaciones/cursor``: los de offset salvo la tecnología predicha, y ``ids``."""
     filtros = FiltrosLicitacion(
         q=q,
         estado=estado,
@@ -305,6 +310,7 @@ async def _filtros_cursor(
         tramitacion=tramitacion,
         tipo_contrato=tipo_contrato,
         dias_restantes_max=dias_restantes_max,
+        ids=None if ids is None else tuple(ids),
         etiqueta_id=etiqueta,
     )
     return await _validados(ctx, filtros, organization_id)

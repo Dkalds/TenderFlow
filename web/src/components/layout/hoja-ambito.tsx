@@ -11,7 +11,7 @@ import type { BarraAmbitoMovilProps } from "@/components/layout/scope-movil";
  * La hoja del ámbito en móvil (`scope-movil.tsx`): lo mismo que la barra y el
  * popover de «+ Añadir» de escritorio, apilado de arriba abajo.
  *
- * - Arriba, el título con el recuento, y deshacer y rehacer.
+ * - Arriba, el título con el recuento (en el Resumen, sin él), y deshacer y rehacer.
  * - En medio, con su scroll: el aviso de filtros que la pantalla no aplica,
  *   los chips activos (se quitan con su aspa) y el editor.
  * - Abajo, fijo y al alcance del pulgar: vistas guardadas, exportar y «Ver»,
@@ -42,7 +42,7 @@ export function HojaAmbito({
       >
         <div className="border-divider flex flex-none items-center gap-2 border-b px-4 py-3">
           <SheetTitle className="font-display">Ámbito</SheetTitle>
-          <span className="tf-tnum text-tf-meta text-muted-foreground">{recuento}</span>
+          {recuento && <span className="tf-tnum text-tf-meta text-muted-foreground">{recuento}</span>}
           <span className="ml-auto flex items-center gap-1">
             <Button
               variant="ghost"
@@ -89,9 +89,9 @@ export function HojaAmbito({
 
         <div className="border-divider flex flex-none items-center gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <VistasDiferidas />
-          <ExportarDiferido label="Exportar" extraParams={extraExport} />
+          {extraExport && <ExportarDiferido label="Exportar" extraParams={extraExport} />}
           <Button className="ml-auto" onClick={() => onOpenChange(false)}>
-            {recuento === "—" ? "Ver resultados" : `Ver ${recuento}`}
+            {!recuento || recuento === "—" ? "Ver resultados" : `Ver ${recuento}`}
           </Button>
         </div>
       </SheetContent>

@@ -9,7 +9,6 @@ import {
   formatDate,
   formatDateTime,
   formatDiaCorto,
-  formatDiaSemana,
   formatDiaYHora,
   formatHoraMinuto,
   formatMonth,
@@ -184,7 +183,6 @@ describe("formateadores de fecha", () => {
           formatDateTime(fecha.toISOString()),
           formatDiaYHora(fecha),
           formatHoraMinuto(fecha),
-          formatDiaSemana(fecha),
           formatDiaCorto(fecha),
           formatRelativeTime(fecha),
         ];
@@ -194,7 +192,7 @@ describe("formateadores de fecha", () => {
           expect(texto).not.toMatch(BASURA);
         }
       }),
-      // Diez formateos de fecha por caso, cada uno con su `Intl` nuevo.
+      // Nueve formateos de fecha por caso, cada uno con su `Intl` nuevo.
       { numRuns: 40 },
     );
   });
@@ -233,17 +231,12 @@ describe("formateadores de fecha", () => {
     );
   });
 
-  it.each([
-    formatDate,
-    formatDateTime,
-    formatDiaYHora,
-    formatHoraMinuto,
-    formatRelativeTime,
-    formatDiaSemana,
-    formatDiaCorto,
-  ])("$name con un Date inválido devuelve la raya", (formatear) => {
-    expect(formatear(new Date(Number.NaN))).toBe(EMPTY);
-  });
+  it.each([formatDate, formatDateTime, formatDiaYHora, formatHoraMinuto, formatRelativeTime, formatDiaCorto])(
+    "$name con un Date inválido devuelve la raya",
+    (formatear) => {
+      expect(formatear(new Date(Number.NaN))).toBe(EMPTY);
+    },
+  );
 
   it("formatDate deja crudo el texto que no es una fecha", () => {
     expect(formatDate("pendiente de fecha")).toBe("pendiente de fecha");

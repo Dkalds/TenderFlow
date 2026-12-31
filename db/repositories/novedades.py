@@ -1,9 +1,9 @@
 """SQL de «qué cambió desde tu última visita» (F5.4) y de los avisos F5.1.
 
 Tres consultas acotadas por una marca temporal (``desde``) y por lo que el
-usuario sigue. Todas llevan ``LIMIT``: la banda del Resumen enseña unas pocas
-líneas, y traerse un mes de cambios para pintar cinco sería pagar el coste sin
-usarlo.
+usuario sigue. Todas llevan ``LIMIT``: la banda de Mi Watchlist enseña unas
+pocas líneas, y traerse un mes de cambios para pintar cinco sería pagar el coste
+sin usarlo.
 """
 
 from __future__ import annotations

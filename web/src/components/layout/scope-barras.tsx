@@ -205,7 +205,8 @@ export function BarraConAmbito({
   historial: { canUndo: boolean; canRedo: boolean; undo: () => void; redo: () => void };
   fueraDeAmbito: FueraDeAmbito | null;
   onClearOutOfScope: () => void;
-  recuento: string;
+  /** `null` en el Resumen, que no lo enseña ni dice cuándo se actualizó. */
+  recuento: string | null;
   relative: string | null;
 }) {
   const { canUndo, canRedo, undo, redo } = historial;
@@ -281,13 +282,15 @@ export function BarraConAmbito({
       <div className="flex-1" />
 
       {/* En una barra estrecha, solo el recuento: la fecha es lo primero que se pliega. */}
-      <div className="text-tf-meta text-muted-foreground flex flex-none items-center gap-1.5">
-        <span className="tf-tnum text-foreground font-semibold">{recuento}</span>
-        <span aria-hidden="true" className="hidden @4xl/barra:inline">
-          ·
-        </span>
-        <span className="hidden @4xl/barra:inline">{textoActualizacion(relative)}</span>
-      </div>
+      {recuento && (
+        <div className="text-tf-meta text-muted-foreground flex flex-none items-center gap-1.5">
+          <span className="tf-tnum text-foreground font-semibold">{recuento}</span>
+          <span aria-hidden="true" className="hidden @4xl/barra:inline">
+            ·
+          </span>
+          <span className="hidden @4xl/barra:inline">{textoActualizacion(relative)}</span>
+        </div>
+      )}
 
       <VistasDiferidas />
     </>

@@ -1,10 +1,10 @@
 """F5.4 — qué ha cambiado desde tu última visita.
 
 Quien entra una vez al día no quiere el catálogo: quiere saber qué se movió en
-lo suyo desde ayer. El Resumen tiene «novedades de mercado» —expedientes
-nuevos del corpus— y eso responde a otra pregunta: qué hay de nuevo en el
-mundo, no qué ha pasado con **mis** expedientes, **mis** pliegos y el pipeline
-de **mi equipo**.
+lo suyo desde ayer: qué ha pasado con **mis** expedientes, **mis** pliegos y el
+pipeline de **mi equipo**. Se lee en Mi Watchlist. Cuántos expedientes nuevos
+trae el mercado es otra pregunta, y la contesta el Resumen
+(``/analytics/resumen/novedades``).
 
 Tres fuentes, un solo diff
 --------------------------
@@ -84,7 +84,7 @@ class Novedad(BaseModel):
 
 
 class NovedadesDesdeUltimaVisita(BaseModel):
-    """El diff personal del Resumen."""
+    """El diff personal de Mi Watchlist."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -180,18 +180,18 @@ def _aviso_de(fila: Mapping[str, object]) -> Aviso | None:
 
 
 def corte_ultima_visita(last_seen: str | None) -> tuple[datetime, bool]:
-    """Desde cuándo mira el Resumen, y si ese corte se recortó al tope.
+    """Desde cuándo se cuenta lo nuevo, y si ese corte se recortó al tope.
 
     ``last_seen`` es la última visita (:func:`db.notifications.get_last_seen_ts`).
     Sin ella —primera visita, o un valor ilegible— el corte es el tope de
     :data:`DIAS_MAXIMOS`; con una anterior al tope, también, y entonces
     ``recortada`` es ``True``.
 
-    Es función aparte porque el Resumen tiene dos bandas «desde tu última
-    visita» —lo que sigues (:func:`desde_ultima_visita`) y las licitaciones
-    nuevas del mercado (``/analytics/resumen/novedades``)— y las dos tienen que
-    decir **la misma fecha**: con dos cortes distintos la pantalla afirmaba dos
-    últimas visitas a la vez, y «Marcar todo como visto» solo movía una.
+    Es función aparte porque dos sitios dicen «desde tu última visita» —lo que
+    cambió en lo que sigues, en Mi Watchlist (:func:`desde_ultima_visita`), y las
+    licitaciones nuevas del mercado, en el Resumen
+    (``/analytics/resumen/novedades``)— y los dos tienen que contar desde **la
+    misma fecha**: «Marcar todo como visto» mueve las dos.
     """
     tope = datetime.now(UTC) - timedelta(days=DIAS_MAXIMOS)
     if not last_seen:

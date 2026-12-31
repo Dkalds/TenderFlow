@@ -109,6 +109,6 @@ it("tienePursuits usa el total del backend, no la longitud de la página devuelt
   expect(tienePursuits({ total: 1 })).toBe(true);
 });
 
-it.each(PASOS)("el paso «$id» lleva el icono que su espacio de destino lleva en el rail", ({ icon, href }) => {
-  expect(icon).toBe(findConsoleSpace(href)?.icon);
+it.each(PASOS)("el paso «$id» nombra su destino como lo nombra el rail", ({ destino, href }) => {
+  expect(destino).toBe(findConsoleSpace(href)?.label);
 });

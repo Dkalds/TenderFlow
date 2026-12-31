@@ -25,8 +25,19 @@ import { extendTailwindMerge } from "tailwind-merge";
 const twMerge = /* #__PURE__ */ extendTailwindMerge({
   extend: {
     theme: {
-      // eslint-disable-next-line no-restricted-syntax -- es la talla `--text-tf-display`, no la clase retirada `tf-display`
-      text: ["tf-micro", "tf-meta", "tf-body", "tf-lede", "tf-title", "tf-display", "tf-hero", "campo"],
+      text: [
+        "tf-micro",
+        "tf-meta",
+        "tf-body",
+        "tf-lede",
+        "tf-title",
+        // eslint-disable-next-line no-restricted-syntax -- es la talla `--text-tf-display`, no la clase retirada `tf-display`
+        "tf-display",
+        "tf-hero",
+        "tf-cifra",
+        "tf-portada",
+        "campo",
+      ],
     },
   },
 });

@@ -184,7 +184,7 @@ cuatro consultas calientes, así que **encender la flag las mueve a la vez**:
 
 El resto de agregados que comparten `build_licitaciones_where` **no** se mueve:
 el constructor sólo lee la sombra con `nucleo=True`, y sólo lo pasan esas
-consultas. Los KPI del Resumen (`AggregateRepository.overview_kpis`) se movían y
+consultas. Los KPI del ámbito (`AggregateRepository.overview_kpis`) se movían y
 se quedaron en las columnas viejas el 2026-12-30: las cubre `idx_lic_analitica`,
 y leer la sombra los hacía entre 2 y 14 veces más lentos en producción.
 

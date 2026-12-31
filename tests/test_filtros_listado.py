@@ -126,6 +126,9 @@ def _ids(filas: list[Any]) -> set[str]:
         # Ni lo que ya venció ni lo adjudicado «vence en 30 días».
         ({"dias_restantes_max": 30}, {"E1"}),
         ({"cpv": "72", "importe_min": 100_000, "procedimiento": "1"}, {"E1"}),
+        # Cuáles de estos caen dentro del resto de filtros; sin ninguno, ninguno.
+        ({"ids": ("E1", "E2", "NO-ESTA"), "provincia": "Madrid"}, {"E1"}),
+        ({"ids": ()}, set()),
     ],
 )
 def test_offset_y_cursor_devuelven_lo_mismo(
@@ -138,7 +141,11 @@ def test_offset_y_cursor_devuelven_lo_mismo(
 
 @pytest.mark.parametrize(
     ("filtros", "esperados"),
-    [({"importe_min": 500_000}, {"E2"}), ({"tipo_contrato": "2"}, {"E1", "E2"})],
+    [
+        ({"importe_min": 500_000}, {"E2"}),
+        ({"tipo_contrato": "2"}, {"E1", "E2"}),
+        ({"ids": ("E1", "E3")}, {"E1"}),
+    ],
 )
 def test_el_texto_libre_no_descarta_los_filtros(
     corpus: None, filtros: dict[str, Any], esperados: set[str]

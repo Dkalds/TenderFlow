@@ -7,10 +7,11 @@ import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AmbitoIntro } from "@/components/layout/ambito-intro";
 import { FranjaFuentesParadas } from "@/components/layout/franja-fuentes-paradas";
+import { BotonPreguntar } from "@/components/layout/boton-preguntar";
 import { BarraConAmbito, BarraSinAmbito, BotonBuscar, describirFueraDeAmbito } from "@/components/layout/scope-barras";
+import { MarcoAmbito } from "@/components/layout/scope-marco";
 import { BarraAmbitoMovil } from "@/components/layout/scope-movil";
 import { chipsDelAmbito } from "@/components/layout/scope-chips";
-import { ScrollEdge, useScrollEdgeState } from "@/components/layout/scroll-edge";
 import { UtilidadesBarra } from "@/components/layout/scope-utilidades";
 import { useAnnounceOnChange } from "@/components/live-region";
 import { useValorDiferido } from "@/hooks/use-valor-diferido";
@@ -66,19 +67,10 @@ const TODAS_LAS_CLAVES = Object.keys(FILTER_KEY_PARAMS) as GlobalFilterKey[];
 
 /**
  * Espera de la búsqueda antes de tocar la URL. Cada escritura cambia la clave
- * de todas las consultas con filtros —en Resumen, ~7 agregados sobre el
- * histórico entero— y apila una entrada de deshacer: por tecla eran siete
- * peticiones y una entrada por letra.
+ * de todas las consultas con filtros de la pantalla y apila una entrada de
+ * deshacer: por tecla eran varias peticiones y una entrada por letra.
  */
 const RETRASO_BUSQUEDA_MS = 300;
-
-/**
- * Fondo sólido y no vidrio: el contenido se desplaza en `#main-content`, que es
- * hermano de la barra, y nunca pasa por debajo de ella. El corte con lo que se
- * desplaza lo dibuja el borde de scroll (`scroll-edge.tsx`).
- */
-const CABECERA =
-  "@container/barra sticky top-0 z-30 flex h-[52px] flex-none items-center gap-2 bg-background max-md:h-12";
 
 /**
  * Lo que se desplaza cuando no cabe es el ámbito, no la barra: Buscar, Exportar y
@@ -108,9 +100,6 @@ export function ScopeBar() {
   // La búsqueda se teclea aquí y llega a la URL con retraso. Vive en la barra,
   // que no se desmonta al navegar, y no en el editor, que sí al cerrarse.
   const busqueda = useValorDiferido(filters.q, filters.setQ, RETRASO_BUSQUEDA_MS);
-  // El separador con el contenido no es fijo: aparece sólo cuando hay algo
-  // desplazado por debajo de la barra (ver `scroll-edge.tsx`).
-  const scrolled = useScrollEdgeState();
 
   // El contrato de un espacio es el de la vista que se mira: Competencia ›
   // Empresas no lee el ámbito aunque Competidores sí (`lib/navigation.ts`). La
@@ -131,6 +120,7 @@ export function ScopeBar() {
   const optInKeys = React.useMemo(() => pageOptInFilterKeys(pathname, vista), [pathname, vista]);
   const filtersApply = pathUsesGlobalFilters(pathname, vista) || (subsetKeys?.length ?? 0) > 0;
   const deCuenta = esPantallaDeCuenta(pathname);
+  const enResumen = pathname === "/resumen";
   // Los filtros opt-in (F1.1) sólo se ven donde la página los declara; el
   // resto sigue el contrato de siempre (ausente = todos).
   const shows = React.useCallback(
@@ -207,11 +197,13 @@ export function ScopeBar() {
   }, [filters, shows]);
 
   // Recuento del ámbito, con su propia clave de `/analytics/overview` (el
-  // porqué, en el hook).
-  const { data: overview, isLoading: countLoading } = useRecuentoAmbito(scopedParams, filtersApply);
+  // porqué, en el hook). En el Resumen no: sus cifras ya son las del ámbito, y
+  // solo de lo que está en plazo.
+  const { data: overview, isLoading: countLoading } = useRecuentoAmbito(scopedParams, filtersApply && !enResumen);
 
   const chips = React.useMemo(() => chipsDelAmbito(filters, shows, meta), [filters, shows, meta]);
-  const recuento = countLoading || !overview ? "—" : `${formatNumber(overview.total_licitaciones)} licitaciones`;
+  const total = countLoading || !overview ? "—" : `${formatNumber(overview.total_licitaciones)} licitaciones`;
+  const recuento = enResumen ? null : total;
   const historial = { canUndo, canRedo, undo, redo };
   // El mismo editor en el popover de escritorio y en la hoja de móvil (cada uno solo existe abierto).
   const editor = (
@@ -242,59 +234,62 @@ export function ScopeBar() {
   // espacio con ámbito a otro sin él, React la desmontaba y la volvía a montar
   // (entonces cerraba y reabría un SSE; hoy perdería el menú abierto).
   return (
-    <>
-      {/* En móvil, con ámbito, una sola fila que lo resume y abre el editor en
-          una hoja (`scope-movil.tsx`). Sin ámbito solo se pinta el aviso de
-          filtros que no aplican; sin él, nada: buscar y la campana van arriba. */}
-      <header
-        data-slot="barra-ambito"
-        className={cn(CABECERA, !filtersApply && (activeCount === 0 || deCuenta) && "max-md:hidden")}
+    <MarcoAmbito
+      delMapa={enResumen}
+      flota={enResumen && fuentesParadas.length === 0}
+      // En móvil, con ámbito, una sola fila que lo resume y abre el editor en
+      // una hoja (`scope-movil.tsx`). Sin ámbito solo se pinta el aviso de
+      // filtros que no aplican; sin él, nada: buscar y la campana van arriba.
+      soloDesdeMd={!filtersApply && (activeCount === 0 || deCuenta)}
+      debajo={
+        <>
+          <FranjaFuentesParadas fuentes={fuentesParadas} />
+          {/* Primer uso: qué es esta barra. Se cierra una vez por navegador. En el
+              Resumen no: taparía el titular, y la siguiente pantalla ya lo cuenta. */}
+          {filtersApply && !enResumen && <AmbitoIntro />}
+        </>
+      }
+    >
+      <div
+        data-slot="ambito-desplazable"
+        className={cn(CAJA_AMBITO, !filtersApply && "max-md:desvanecer-derecha max-md:pr-8")}
       >
-        <div
-          data-slot="ambito-desplazable"
-          className={cn(CAJA_AMBITO, !filtersApply && "max-md:desvanecer-derecha max-md:pr-8")}
-        >
-          {filtersApply ? (
-            <>
-              <BarraAmbitoMovil
+        {filtersApply ? (
+          <>
+            <BarraAmbitoMovil
+              chips={chips}
+              recuento={recuento}
+              fueraDeAmbito={fueraDeAmbito}
+              onClearOutOfScope={clearOutOfScope}
+              historial={historial}
+              editor={editor}
+              onAbrir={pedirCatalogo}
+              extraExport={enResumen ? null : cierreExport}
+            />
+            <div className="hidden md:contents">
+              <BarraConAmbito
                 chips={chips}
-                recuento={recuento}
+                editor={editor}
+                editorOpen={editorOpen}
+                onEditorOpenChange={onEditorOpenChange}
+                onAcercarseAlEditor={pedirCatalogo}
+                historial={historial}
                 fueraDeAmbito={fueraDeAmbito}
                 onClearOutOfScope={clearOutOfScope}
-                historial={historial}
-                editor={editor}
-                onAbrir={pedirCatalogo}
-                extraExport={cierreExport}
+                recuento={recuento}
+                relative={relative}
               />
-              <div className="hidden md:contents">
-                <BarraConAmbito
-                  chips={chips}
-                  editor={editor}
-                  editorOpen={editorOpen}
-                  onEditorOpenChange={onEditorOpenChange}
-                  onAcercarseAlEditor={pedirCatalogo}
-                  historial={historial}
-                  fueraDeAmbito={fueraDeAmbito}
-                  onClearOutOfScope={clearOutOfScope}
-                  recuento={recuento}
-                  relative={relative}
-                />
-              </div>
-            </>
-          ) : (
-            // En Ajustes no hay datos del mercado que filtrar ni actualizar: solo Buscar y la campana.
-            !deCuenta && <BarraSinAmbito activeCount={activeCount} onReset={filters.resetFilters} relative={relative} />
-          )}
-        </div>
-        <BotonBuscar onSearch={() => setCommandOpen(true)} />
-        <UtilidadesBarra filtersApply={filtersApply} extraParams={cierreExport} />
-      </header>
-      <FranjaFuentesParadas fuentes={fuentesParadas} />
-      {/* Primer uso: qué es esta barra. Se cierra una vez por navegador. */}
-      {filtersApply && <AmbitoIntro />}
-      {/* Detrás de la franja: el borde separa el cromo de lo que se desplaza
-          en `#main-content`, y mientras la franja se ve el cromo acaba en ella. */}
-      <ScrollEdge active={scrolled} />
-    </>
+            </div>
+          </>
+        ) : (
+          // En Ajustes no hay datos del mercado que filtrar ni actualizar: solo Buscar y la campana.
+          !deCuenta && <BarraSinAmbito activeCount={activeCount} onReset={filters.resetFilters} relative={relative} />
+        )}
+      </div>
+      {enResumen && <BotonPreguntar />}
+      <BotonBuscar onSearch={() => setCommandOpen(true)} />
+      {/* El Resumen no enseña un listado que exportar: eso, en Licitaciones. */}
+      <UtilidadesBarra filtersApply={filtersApply && !enResumen} extraParams={cierreExport} />
+    </MarcoAmbito>
   );
 }
