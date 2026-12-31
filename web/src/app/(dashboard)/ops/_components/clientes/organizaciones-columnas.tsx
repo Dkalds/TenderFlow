@@ -43,7 +43,7 @@ function CeldaOrganizacion({ org }: { org: OrganizacionCliente }) {
       <Button
         variant="ghost"
         size="sm"
-        className="text-tf-body -ml-2.5 h-auto min-h-7 text-left whitespace-normal"
+        className="text-tf-body -ml-2.5 h-auto min-h-7 py-1 text-left whitespace-normal md:h-auto"
         aria-expanded={desplegada}
         onClick={() => alternar(org.id)}
       >

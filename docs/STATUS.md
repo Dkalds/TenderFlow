@@ -105,9 +105,9 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 
 ## Superficie de la API
 
-**361 endpoints** expuestos.
+**362 endpoints** expuestos.
 
-Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada uno con su motivo: **83** (`scripts/check_api_surface.py`).
+Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada uno con su motivo: **84** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -131,6 +131,7 @@ Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/admin/ejecuciones` |
 | GET | `/api/v1/admin/expedientes/{id_externo:path}` |
 | GET | `/api/v1/admin/ia` |
+| GET | `/api/v1/admin/organizaciones` |
 | GET | `/api/v1/admin/pliegos` |
 | GET | `/api/v1/admin/revision/duplicados` |
 | POST | `/api/v1/admin/revision/duplicados/{id_externo:path}/resolver` |

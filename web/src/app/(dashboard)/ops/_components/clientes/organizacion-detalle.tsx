@@ -64,7 +64,8 @@ export function OrganizacionDetalle({
   onAbrirFicha: AbrirFicha;
 }) {
   return (
-    <div className="text-tf-meta grid gap-6 py-2 md:grid-cols-3">
+    // En el móvil la tabla es más ancha que la pantalla: sin tope, las cifras quedan fuera.
+    <div className="text-tf-meta grid gap-6 py-2 max-md:max-w-72 md:grid-cols-3">
       <section>
         <SectionTitle>Miembros</SectionTitle>
         <ul className="space-y-2">
