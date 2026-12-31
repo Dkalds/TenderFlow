@@ -151,6 +151,18 @@ def test_por_ids_puntua_tambien_las_vencidas():
     assert [o.id_externo for o in res.opportunities] == ["L000"]
 
 
+def test_el_score_no_depende_del_formato_de_fecha_de_las_demas_filas():
+    """La fecha límite se guarda con hora o solo con el día, según la fuente."""
+    solo_dia = _fila("DIA", fecha_limite="2027-01-20")
+    con_hora = _fila("HORA", fecha_limite="2027-01-29T22:59:00+00:00")
+
+    [sola] = _puntuar([con_hora], ids=["HORA"]).opportunities
+    juntas = _puntuar([solo_dia, con_hora], ids=["DIA", "HORA"]).opportunities
+
+    assert {o.id_externo: o.score for o in juntas}["HORA"] == sola.score
+    assert not [o.id_externo for o in juntas if "sin_plazo" in o.risk_flags]
+
+
 @pytest.mark.parametrize("filas", [_rows(10), []], ids=["id_desconocido", "dataset_vacio"])
 def test_por_ids_sin_coincidencias(filas):
     res = _puntuar(filas, ids=["NOPE"])

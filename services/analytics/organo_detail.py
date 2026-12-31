@@ -280,7 +280,9 @@ def get_organo_detail(organo: str, filters: OrganoDetailFilters) -> OrganoDetail
     df = df.assign(
         importe=pd.to_numeric(df["importe"], errors="coerce"),
         # Nombre que espera `_puntuar` para la dimensión plazo.
-        fecha_limite_dt=pd.to_datetime(df["fecha_limite"], errors="coerce", utc=True),
+        fecha_limite_dt=pd.to_datetime(
+            df["fecha_limite"], format="mixed", errors="coerce", utc=True
+        ),
         id_externo=df["id_externo"].astype(str),
     )
 

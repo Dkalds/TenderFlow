@@ -69,7 +69,9 @@ def build_forecast_df(
 
     # Inicio efectivo: prioridad → fecha_inicio explícita > adjudicación >
     # fecha_publicacion
-    fpub = pd.to_datetime(df["fecha_publicacion"], errors="coerce", utc=True).dt.tz_localize(None)
+    fpub = pd.to_datetime(
+        df["fecha_publicacion"], format="mixed", errors="coerce", utc=True
+    ).dt.tz_localize(None)
     inicio = pd.to_datetime(df["fecha_inicio"], errors="coerce")
     df["inicio_efectivo"] = inicio.fillna(df["fecha_adj_calc"]).fillna(fpub)
 
