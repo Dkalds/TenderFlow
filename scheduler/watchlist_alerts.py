@@ -28,6 +28,7 @@ from db.repositories import notification_settings, uso_diario
 from db.watchlist import list_entries_por_clave, matches_licitacion, update_last_notified
 from observability import AlertLevel, get_logger, notify
 from observability.alerts import ResultadoAlerta, enviar_email_transaccional
+from scheduler.jobs.event_dispatch import pasar_plazos_al_relevo
 from scheduler.pipeline_pasos import EnvioDeCorreoFallido
 from services.entrega_avisos import repartir_cola
 from services.watchlist import (
@@ -253,7 +254,9 @@ def send_pending_digests(
             f"frequency debe ser una de {', '.join(FRECUENCIAS_DIGEST)}, no {frequency!r}"
         )
 
-    rows = repartir_cola(load_pending_digests(frequency), frequency, a_su_hora)
+    rows = pasar_plazos_al_relevo(
+        repartir_cola(load_pending_digests(frequency), frequency, a_su_hora)
+    )
 
     if not rows:
         log.debug("send_pending_digests_nothing", frequency=frequency)

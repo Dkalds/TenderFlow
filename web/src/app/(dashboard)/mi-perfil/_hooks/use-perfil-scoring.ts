@@ -61,6 +61,10 @@ function valoresDe(data: UserProfile): PerfilValores {
   };
 }
 
+// Por la fecha y no por sus campos: un perfil con todo a `null` (los pesos
+// globales y ningún interés) existe, tapa al de la organización y se borra.
+const estaGuardado = (data: UserProfile | undefined) => data?.updated_at != null;
+
 const oNada = <T>(lista: T[]) => (lista.length > 0 ? lista : null);
 
 /**
@@ -101,16 +105,28 @@ function partirDe(form: UseFormReturn<PerfilValores>, base: PerfilValores, cambi
   }
 }
 
+type Organizacion = number | null | undefined;
+
+// Hay un perfil por organización: sin el parámetro, la API responde por la personal.
+const urlDe = (organizacion: Organizacion) =>
+  `/api/v1/me/profile${organizacion ? `?organization_id=${organizacion}` : ""}`;
+const claveDe = (organizacion: Organizacion) => [...perfilKeys.me, organizacion];
+
+/** Con su organización: la activa puede ser otra cuando el servidor conteste. */
+interface Guardado {
+  valores: PerfilValores;
+  organizacion: Organizacion;
+  /** Vuelve a lo de antes: lo que haya cambiado después de guardar sigue pendiente. */
+  deshace?: boolean;
+}
+
 export function usePerfilScoring() {
   const queryClient = useQueryClient();
   const activeOrganizationId = useActiveOrganizationId();
-  // Hay un perfil por organización: sin el parámetro, la API responde por la personal.
-  const url = `/api/v1/me/profile${activeOrganizationId ? `?organization_id=${activeOrganizationId}` : ""}`;
-  const clave = [...perfilKeys.me, activeOrganizationId];
 
   const { data, isPending, error, refetch } = useQuery<UserProfile>({
-    queryKey: clave,
-    queryFn: () => fetchWithAuth<UserProfile>(url),
+    queryKey: claveDe(activeOrganizationId),
+    queryFn: () => fetchWithAuth<UserProfile>(urlDe(activeOrganizationId)),
     // El perfil de scoring es el de la organización activa: pedirlo antes de
     // saber cuál es trae el de la personal, y el formulario se rellenaría con
     // unos pesos que no son los que se están editando.
@@ -123,7 +139,7 @@ export function usePerfilScoring() {
   const valores = useWatch({ control: form.control }) as PerfilValores;
 
   // De qué organización es lo que hay en el formulario.
-  const cargada = useRef<number | null | undefined>(undefined);
+  const cargada = useRef<Organizacion>(undefined);
   useEffect(() => {
     if (!data) return;
     // Lo que se esté cambiando sigue ahí cuando llega el mismo perfil otra vez: tras
@@ -140,9 +156,7 @@ export function usePerfilScoring() {
     }
   }
 
-  // Por la fecha y no por sus campos: un perfil con todo a `null` (los pesos
-  // globales y ningún interés) existe, tapa al de la organización y se borra.
-  const hasProfile = data?.updated_at != null;
+  const hasProfile = estaGuardado(data);
   /** El perfil que se ve es el compartido de otra persona, no uno propio. */
   const inherited = data?.inherited === true;
 
@@ -153,12 +167,15 @@ export function usePerfilScoring() {
   };
 
   const saveMut = useMutation({
-    mutationFn: (v: PerfilValores) =>
-      apiMutate<Schemas["StatusOk"]>("PUT", "/api/v1/me/profile", cuerpoDePerfil(v, activeOrganizationId)),
-    onSuccess: (_ok, guardado) => {
-      const antes = data && hasProfile && !inherited ? valoresDe(data) : null;
+    mutationFn: ({ valores: v, organizacion }: Guardado) =>
+      apiMutate<Schemas["StatusOk"]>("PUT", "/api/v1/me/profile", cuerpoDePerfil(v, organizacion)),
+    onSuccess: (_ok, { valores: guardados, organizacion, deshace }) => {
+      const previo = queryClient.getQueryData<UserProfile>(claveDe(organizacion));
+      const antes = previo && estaGuardado(previo) && !previo.inherited ? valoresDe(previo) : null;
       // Lo que se haya cambiado mientras se guardaba sigue encima, y sin guardar.
-      partirDe(form, guardado, form.getValues());
+      if (cargada.current === organizacion) {
+        partirDe(form, guardados, deshace ? sinGuardar(form) : form.getValues());
+      }
       refrescar();
       // Configuración inicial del perfil: hasta que existe, el Radar puntúa con
       // los pesos genéricos de `settings.SCORING_WEIGHTS` y el orden que ve el
@@ -169,24 +186,33 @@ export function usePerfilScoring() {
       registrarEvento("perfil_configurado", { primera_vez: primeraVez("perfil") });
       toast.success(
         "Guardado. Tu Radar ya lo usa.",
-        antes ? { action: { label: "Deshacer", onClick: () => guardarCon(antes) } } : undefined,
+        antes
+          ? {
+              action: {
+                label: "Deshacer",
+                onClick: () => saveMut.mutate({ valores: antes, organizacion, deshace: true }),
+              },
+            }
+          : undefined,
       );
       // La API contesta solo que sí: la fecha, y de quién es, llegan al volver a pedirlo.
-      return queryClient.invalidateQueries({ queryKey: clave });
+      return queryClient.invalidateQueries({ queryKey: claveDe(organizacion) });
     },
     meta: { errorTitle: "No se pudo guardar el perfil" },
   });
 
-  /** Rellena el formulario con otro perfil y lo guarda: el que se propone la primera vez, o el de antes. */
+  const guardar = (v: PerfilValores) => saveMut.mutate({ valores: v, organizacion: activeOrganizationId });
+
+  /** Añade esos cambios al formulario y lo guarda: los que se proponen la primera vez. */
   function guardarCon(cambios: Partial<PerfilValores>) {
     cambiar(cambios);
-    saveMut.mutate(form.getValues());
+    guardar(form.getValues());
   }
 
   const deleteMut = useMutation({
-    mutationFn: () => apiMutate("DELETE", url),
-    onSuccess: () => {
-      form.reset(PERFIL_VACIO);
+    mutationFn: (organizacion: Organizacion) => apiMutate("DELETE", urlDe(organizacion)),
+    onSuccess: (_ok, organizacion) => {
+      if (cargada.current === organizacion) form.reset(PERFIL_VACIO);
       void queryClient.invalidateQueries({ queryKey: perfilKeys.me });
       void queryClient.invalidateQueries({ queryKey: radarKeys.scoring });
       toast.success("Perfil eliminado. El Radar ya no usa tus ajustes.");
@@ -236,10 +262,12 @@ export function usePerfilScoring() {
     volverAVer: (palabra: string) => cambiar({ excluidas: sinPalabras(excluidas, [palabra]) }),
     alternarCcaa: (nombre: string) =>
       cambiar({ ccaa: ccaa.includes(nombre) ? ccaa.filter((otra) => otra !== nombre) : [...ccaa, nombre] }),
-    dirty: form.formState.isDirty,
+    /** Sin `data` acaba de cambiar de organización: lo que queda en el formulario es de la otra. */
+    dirty: data !== undefined && form.formState.isDirty,
     /** Valida con el esquema y guarda. */
-    guardar: () => void form.handleSubmit((v) => saveMut.mutate(v))(),
+    guardar: () => void form.handleSubmit(guardar)(),
     guardarCon,
+    eliminar: () => deleteMut.mutate(activeOrganizationId),
     /** Vuelve a lo último que se cargó o se guardó. */
     descartar: () => form.reset(),
     saveMut,

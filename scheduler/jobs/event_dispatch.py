@@ -338,30 +338,83 @@ def _en_pausa(user_id: int | None) -> Entrega | None:
     return entrega
 
 
+def _relevo_de(persona: Destinatario) -> Destinatario | None:
+    """Quién recibe hoy los plazos de esa persona, si está en pausa y su relevo vale.
+
+    No vale quien está fuera de la organización del aviso o también en pausa.
+    """
+    entrega = _en_pausa(persona.user_id)
+    if entrega is None or entrega.relevo_user_id is None or _en_pausa(entrega.relevo_user_id):
+        return None
+    relevo = _usuario_a_destinatario(entrega.relevo_user_id, persona.organization_id)
+    return relevo if relevo is not None and _los_que_siguen([relevo]) else None
+
+
 def _relevos(
     evento: EventoPendiente, spec: EspecificacionEvento
-) -> dict[Destinatario, Destinatario | None]:
-    """Quién recibe el plazo de cada persona en pausa.
-
-    ``None`` si a quien releva ya le llega, por su cuenta o por otra persona. Falta
-    quien no dejó relevo o lo tiene fuera de la organización o también en pausa: su
-    plazo le sigue llegando a ella.
-    """
+) -> dict[Destinatario, Destinatario]:
+    """Quién recibe el plazo de cada persona en pausa. Falta quien se lo queda."""
     if not spec.es_plazo:
         return {}
-    siguen = _destinatarios_de_evento(evento)
-    con_aviso = {d.user_id for d in siguen}
-    relevos: dict[Destinatario, Destinatario | None] = {}
-    for persona in siguen:
-        entrega = _en_pausa(persona.user_id)
-        if entrega is None or entrega.relevo_user_id is None or _en_pausa(entrega.relevo_user_id):
-            continue
-        relevo = _usuario_a_destinatario(entrega.relevo_user_id, persona.organization_id)
-        if relevo is None or not _los_que_siguen([relevo]):
-            continue
-        relevos[persona] = None if relevo.user_id in con_aviso else relevo
-        con_aviso.add(relevo.user_id)
-    return relevos
+    return {
+        persona: relevo
+        for persona in _destinatarios_de_evento(evento)
+        if (relevo := _relevo_de(persona)) is not None
+    }
+
+
+def _modo_de_correo(persona: Destinatario, spec: EspecificacionEvento) -> str:
+    from services.notifications import modo_email_de
+
+    if spec.preferencia_email:
+        # Con su propio respaldo (`user_event_prefs` y el defecto del
+        # evento): la asignación sale al momento aunque nadie lo haya elegido.
+        return _frecuencia_explicita_en_ajustes(persona, spec, "email") or modo_email_de(
+            spec.tipo, user_id=persona.user_id
+        )
+    return _frecuencia_en_ajustes(persona, spec, "email") or spec.email_por_defecto
+
+
+def _correo_que_llega(persona: Destinatario) -> str | None:
+    """Su dirección, o ``None`` si no la tiene o está suprimida."""
+    from db.email_supresion import esta_suprimida
+
+    email = persona.email or _email_de(persona)
+    return email if email and not esta_suprimida(email) else None
+
+
+def _le_puede_llegar(relevo: Destinatario, spec: EspecificacionEvento) -> bool:
+    """Si no, el plazo se queda con la persona: a alguien le tiene que llegar."""
+    return _modo_de_correo(relevo, spec) != "off" and _correo_que_llega(relevo) is not None
+
+
+def pasar_plazos_al_relevo(filas: list[JsonDict]) -> list[JsonDict]:
+    """Las filas del resumen, con los plazos de quien está en pausa a nombre de su relevo.
+
+    Son los que se encolaron antes de la pausa: con ella ya salen al momento. El cambio
+    se guarda, para que un fallo al enviar no se los devuelva a la persona.
+    """
+    from db.repositories.watchlist import WatchlistRepository
+
+    pasadas: list[JsonDict] = []
+    for fila in filas:
+        spec = CATALOGO.get(str(fila.get("evento_tipo")))
+        organizacion = _a_int(fila.get("evento_organization_id"))
+        relevo = (
+            _relevo_de(Destinatario(str(fila["user_key"]), organizacion, _a_int(fila["user_id"])))
+            if spec is not None and spec.es_plazo and organizacion
+            else None
+        )
+        if spec is not None and relevo is not None and _le_puede_llegar(relevo, spec):
+            cambios: JsonDict = {
+                "user_id": relevo.user_id,
+                "user_key": relevo.user_key,
+                "recipient_email": relevo.email,
+            }
+            WatchlistRepository().pasar_digest(int(fila["id"]), **cambios)
+            fila = {**fila, **cambios}
+        pasadas.append(fila)
+    return pasadas
 
 
 # ── Canales ──────────────────────────────────────────────────────────────────
@@ -537,8 +590,10 @@ def _canal_in_app(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
     tipo = _tipo_notificacion(evento, spec)
     escritas = 0
     # A la persona en pausa también: la campana lo anota todo.
-    relevos = [r for r in _relevos(evento, spec).values() if r is not None]
-    for destinatario in [*_destinatarios_de_evento(evento), *relevos]:
+    siguen = _destinatarios_de_evento(evento)
+    con_aviso = {d.user_id for d in siguen}
+    relevos = {r.user_id: r for r in _relevos(evento, spec).values() if r.user_id not in con_aviso}
+    for destinatario in [*siguen, *relevos.values()]:
         if not destinatario.organization_id:
             continue
         if _frecuencia_en_ajustes(destinatario, spec, "in_app") == "off":
@@ -579,7 +634,7 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
 
     A quien está en pausa todo se le encola, y el resumen lo espera hasta que vuelve
     (``services/entrega_avisos.py``). Los plazos no: salen al momento, para su relevo si
-    lo dejó, y para ella si no.
+    lo dejó y le puede llegar, y para ella si no.
 
     El modo es el del canal ``email`` de Ajustes. Los eventos con
     ``preferencia_email`` (S4.6), si nadie lo fijó ahí, caen a
@@ -592,7 +647,6 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
     if not spec.preferencia_email and spec.clave_ajustes is None:
         return 0, 0
 
-    from db.email_supresion import esta_suprimida
     from db.repositories import uso_diario
     from services.app_urls import frontend_base_url
     from services.email_digest import (
@@ -601,7 +655,6 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
         render_evento,
         url_de_baja_de_tipo,
     )
-    from services.notifications import modo_email_de
 
     payload = evento.get("payload") or {}
     licitacion_id = str(payload.get("licitacion_id") or payload.get("id_externo") or "")
@@ -611,16 +664,9 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
     correos_fallidos = 0
     ya_recibido: set[str] | None = None
     siguen = _destinatarios_de_evento(evento)
-    relevos = _relevos(evento, spec)
-
-    def modo_de(persona: Destinatario) -> str:
-        if spec.preferencia_email:
-            # Con su propio respaldo (`user_event_prefs` y el defecto del
-            # evento): la asignación sale al momento aunque nadie lo haya elegido.
-            return _frecuencia_explicita_en_ajustes(persona, spec, "email") or modo_email_de(
-                spec.tipo, user_id=persona.user_id
-            )
-        return _frecuencia_en_ajustes(persona, spec, "email") or spec.email_por_defecto
+    relevos = {p: r for p, r in _relevos(evento, spec).items() if _le_puede_llegar(r, spec)}
+    relevan = {r.user_id for r in relevos.values()}
+    atendidos: set[str] = set()
 
     # La posición es la de la lista entera: si dependiera de quién sigue, una baja
     # entre dos intentos le daría a uno la línea que ya ocupa otro. Quien releva
@@ -629,21 +675,26 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
         if persona not in siguen:
             continue
         destinatario = relevos.get(persona, persona)
-        if destinatario is None:
+        # Sin `user_id` (evento anterior a v181) solo queda la posición, que es
+        # estable: sale del payload del evento.
+        clave = f"{destinatario.organization_id}:{destinatario.user_id or f'p{posicion}'}"
+        if clave in atendidos:
+            # Quien releva a dos personas, o ya lo recibía, lo recibe una vez.
             continue
-        modo = modo_de(destinatario)
-        if modo == "off" and destinatario != persona:
-            # Quien releva tiene apagado ese correo: el plazo vuelve a la persona.
-            destinatario, modo = persona, modo_de(persona)
+        atendidos.add(clave)
+        modo = _modo_de_correo(destinatario, spec)
         if modo == "off":
             continue
-        if _en_pausa(destinatario.user_id):
+        if destinatario.user_id in relevan:
+            # Su propio resumen puede tardar días o no salir nunca.
+            modo = "immediate"
+        elif _en_pausa(destinatario.user_id):
             # Un plazo no puede ir al resumen, que espera a que vuelva.
             modo = "immediate" if spec.es_plazo else "daily"
-        email = destinatario.email or _email_de(destinatario)
+        email = _correo_que_llega(destinatario)
         # Una dirección suprimida se salta: tratarla como un envío fallido
         # reintentaría el evento entero hasta agotar su cupo.
-        if not email or esta_suprimida(email):
+        if email is None:
             continue
         if modo == "daily":
             from services.watchlist import store_pending_digest
@@ -670,9 +721,6 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
             continue
         if ya_recibido is None:
             ya_recibido = entregas_registradas(int(evento["id"]), "digest")
-        # Sin `user_id` (evento anterior a v181) solo queda la posición, que es
-        # estable: sale del payload del evento.
-        clave = f"{destinatario.organization_id}:{destinatario.user_id or f'p{posicion}'}"
         if clave in ya_recibido:
             continue
         titulo, cuerpo = _titulo_y_cuerpo(evento, spec)

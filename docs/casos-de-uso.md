@@ -339,8 +339,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   últimas semanas con esos ajustes y qué plazos vienen en las dos siguientes, y se manda
   un correo de prueba con datos suyos.
 - Se va de vacaciones: pausa los avisos hasta un día y deja los plazos a una persona de
-  su equipo. Al volver le llega todo en un solo resumen. Si no deja a nadie, o ese
-  relevo ya no está en la organización, los plazos le siguen llegando.
+  su equipo. Al volver le llega todo en un solo resumen. Si no deja a nadie, o a ese
+  relevo no le pueden llegar (ya no está en la organización, también está en pausa o
+  tiene apagado ese correo), los plazos le siguen llegando.
 - Cada aviso que llega por correo, suelto o dentro del resumen diario, trae un
   enlace que apaga ese aviso y ningún otro, sin iniciar sesión.
 - Ve sus sesiones abiertas, con la actual marcada, y cierra una o todas las

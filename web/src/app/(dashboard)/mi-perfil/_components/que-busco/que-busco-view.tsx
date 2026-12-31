@@ -165,7 +165,7 @@ export function QueBuscoView({ perfil, previa }: { perfil: Perfil; previa: Vista
             <EliminarPerfil
               compartido={data?.visibility === "organization"}
               eliminando={perfil.deleteMut.isPending}
-              onEliminar={() => perfil.deleteMut.mutate()}
+              onEliminar={perfil.eliminar}
             />
           )}
         </div>

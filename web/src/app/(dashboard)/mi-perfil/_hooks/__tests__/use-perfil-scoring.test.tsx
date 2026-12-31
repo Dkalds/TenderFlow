@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { Schemas } from "@/lib/api-types";
 import { conProveedores } from "@/test/proveedores";
-import { apiDoble } from "@/test/respuesta-api";
+import { apiDoble, callMethod } from "@/test/respuesta-api";
 
 const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/toast", () => ({ toast }));
@@ -202,15 +202,90 @@ describe("usePerfilScoring", () => {
     expect(result.current).toMatchObject({ dirty: true, valores: { afinidad_keywords: [] } });
   });
 
-  it("al cambiar de organización se ve su perfil, no lo que se estaba cambiando en la otra", async () => {
-    const { result, rerender } = await montarCargado();
-    act(() => result.current.anadirIntereses({ palabras: ["abap"] }));
-    api.respuestas[`GET ${RUTA}`] = [200, { ...PERFIL, afinidad_keywords: ["oracle"] }];
-    organizacion.actual = 6;
-    rerender();
+  it("«Deshacer» no se lleva lo que se ha cambiado después de guardar", async () => {
+    const { result } = await montarCargado();
+    act(() => result.current.guardarCon({ afinidad_keywords: [] }));
+    await waitFor(() => expect(result.current.saveMut.isSuccess).toBe(true));
+    act(() => result.current.alternarCcaa("Asturias"));
+    act(() => toast.success.mock.calls[0][1].action.onClick());
 
-    await waitFor(() => expect(result.current.valores.afinidad_keywords).toEqual(["oracle"]));
-    expect(result.current.dirty).toBe(false);
+    await waitFor(() => expect(result.current.valores.afinidad_keywords).toEqual(["sap"]));
+    expect(guardados()[1]).toMatchObject({ afinidad_keywords: ["sap"], ccaa: ["Galicia"] });
+    expect(result.current).toMatchObject({ dirty: true, valores: { ccaa: ["Galicia", "Asturias"] } });
+  });
+
+  describe("al cambiar de organización", () => {
+    /** Retiene las peticiones con ese método hasta que se llama a lo que devuelve. */
+    function retener(metodo: string) {
+      const responder = globalThis.fetch;
+      let contestar = () => {};
+      const espera = new Promise<void>((resolve) => {
+        contestar = resolve;
+      });
+      vi.stubGlobal("fetch", async (...call: Parameters<typeof fetch>) => {
+        if (callMethod(call) === metodo) await espera;
+        return responder(...call);
+      });
+      return contestar;
+    }
+    function irALaOtra(rerender: () => void) {
+      api.respuestas[`GET ${RUTA}`] = [200, { ...PERFIL, afinidad_keywords: ["oracle"], organization_id: 6 }];
+      organizacion.actual = 6;
+      rerender();
+    }
+    type Vista = Awaited<ReturnType<typeof montarCargado>>;
+    const seVeElDeLaOtra = ({ result }: Vista) =>
+      waitFor(() => expect(result.current).toMatchObject({ dirty: false, valores: { afinidad_keywords: ["oracle"] } }));
+
+    it("se ve su perfil y no lo que se estaba cambiando, que ya no se puede guardar", async () => {
+      const vista = await montarCargado();
+      act(() => vista.result.current.anadirIntereses({ palabras: ["abap"] }));
+      irALaOtra(vista.rerender);
+
+      expect(vista.result.current).toMatchObject({ data: undefined, dirty: false });
+      await seVeElDeLaOtra(vista);
+    });
+
+    it("lo que se estaba guardando no toca el perfil de la otra", async () => {
+      const vista = await montarCargado();
+      const contestar = retener("PUT");
+      act(() => vista.result.current.guardarCon({ afinidad_keywords: ["sap", "abap"] }));
+      irALaOtra(vista.rerender);
+      await seVeElDeLaOtra(vista);
+
+      contestar();
+      await waitFor(() => expect(vista.result.current.saveMut.isSuccess).toBe(true));
+      expect(guardados()).toMatchObject([{ afinidad_keywords: ["sap", "abap"], organization_id: 5 }]);
+      await seVeElDeLaOtra(vista);
+    });
+
+    it("«Deshacer» deshace en la organización donde se guardó", async () => {
+      const vista = await montarCargado();
+      act(() => vista.result.current.guardarCon({ afinidad_keywords: [] }));
+      await waitFor(() => expect(vista.result.current.saveMut.isSuccess).toBe(true));
+      irALaOtra(vista.rerender);
+      await seVeElDeLaOtra(vista);
+
+      act(() => toast.success.mock.calls[0][1].action.onClick());
+      await waitFor(() => expect(guardados()).toHaveLength(2));
+      expect(guardados()[1]).toMatchObject({ afinidad_keywords: ["sap"], organization_id: 5 });
+      await waitFor(() => expect(vista.result.current.saveMut.isSuccess).toBe(true));
+      await seVeElDeLaOtra(vista);
+    });
+
+    it("lo que se estaba borrando no vacía el perfil de la otra", async () => {
+      const vista = await montarCargado();
+      api.respuestas[`DELETE ${RUTA}`] = [204];
+      const contestar = retener("DELETE");
+      act(() => vista.result.current.eliminar());
+      irALaOtra(vista.rerender);
+      await seVeElDeLaOtra(vista);
+
+      contestar();
+      await waitFor(() => expect(vista.result.current.deleteMut.isSuccess).toBe(true));
+      expect(api.llamadas(`DELETE ${RUTA}`)[0].url).toBe(`${RUTA}?organization_id=5`);
+      await seVeElDeLaOtra(vista);
+    });
   });
 
   it("guardar la primera vez no ofrece deshacer: no había nada", async () => {

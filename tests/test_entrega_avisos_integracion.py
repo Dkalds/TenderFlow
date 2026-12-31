@@ -12,6 +12,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from db.database import connect
+from db.email_supresion import registrar_incidencia
 from db.events import append_domain_event
 from db.repositories import notification_preferences as prefs
 from db.repositories import notification_settings
@@ -20,14 +21,22 @@ from db.repositories.organizations import OrganizationRepository
 from db.repositories.watchlist import WatchlistRepository
 from scheduler.healthcheck import limites_de_avisos
 from scheduler.jobs.event_dispatch import dispatch_pending
+from scheduler.pipeline_pasos import EnvioDeCorreoFallido
 from scheduler.watchlist_alerts import enviar_resumenes_a_su_hora, send_pending_digests
 from services import entrega_avisos, jobs
+from services.app_urls import frontend_base_url
+from services.email_digest import url_de_baja_de_tipo
 from services.watchlist import store_pending_digests
 from shared.dates import ahora_peninsular, hoy_peninsular
 from shared.identity import user_key_from_email
 from tests.escenarios import sembrar_licitacion
 from tests.recorridos import insertar
-from tests.usuarios import crear_miembro, crear_usuario, crear_usuario_con_organizacion
+from tests.usuarios import (
+    crear_miembro,
+    crear_organizacion,
+    crear_usuario,
+    crear_usuario_con_organizacion,
+)
 
 pytestmark = pytest.mark.usefixtures("tmp_db")
 
@@ -177,7 +186,7 @@ def test_en_pausa_todo_espera_y_al_volver_llega_en_un_solo_resumen(correos, equi
         assert f"Contrato {titulo}" in texto
 
 
-def _tarea_que_vence(persona: int, org: int, licitacion: str = "PLAZO-1") -> None:
+def _tarea_que_vence(persona: int, org: int, licitacion: str = "PLAZO-1", *otras: int) -> None:
     sembrar_licitacion(id_externo=licitacion, titulo="Migración SAP")
     append_domain_event(
         "pursuit.task_due",
@@ -188,10 +197,27 @@ def _tarea_que_vence(persona: int, org: int, licitacion: str = "PLAZO-1") -> Non
             "licitacion_id": licitacion,
             "task_id": 7,
             "vence": "2026-11-02",
-            "destinatarios": [persona],
+            "destinatarios": [persona, *otras],
         },
         organization_id=org,
     )
+
+
+def _suprimir(correo: str) -> None:
+    registrar_incidencia(proveedor="prueba", tipo="rebote", emails=[correo])
+
+
+def _apagar_el_correo(persona: int) -> None:
+    prefs.guardar_varias(persona, [("pursuit.task_due", "email", "off", None)])
+
+
+def _sacar_de(org: int, persona: int) -> None:
+    with connect() as c:
+        c.execute(
+            "UPDATE organization_memberships SET status = 'revoked' "
+            "WHERE user_id = %s AND organization_id = %s",
+            (persona, org),
+        )
 
 
 def _al_momento(*personas: int) -> None:
@@ -213,6 +239,95 @@ def test_el_plazo_le_llega_al_relevo_y_lo_demas_espera(correos, equipo) -> None:
 
     assert _a(correos) == [LUIS]
     assert _campanas() == {ana, luis}
+
+
+@pytest.mark.parametrize("dias", [(), (hoy_peninsular().isoweekday() % 7 + 1,)])
+def test_al_relevo_le_llega_al_momento_aunque_su_resumen_no_salga_hoy(
+    correos, equipo, dias: tuple[int, ...]
+) -> None:
+    """Con los ajustes de fábrica el plazo va al resumen: el suyo puede tardar o no salir."""
+    ana, luis, org = equipo
+    entrega_avisos.guardar(Entrega(luis, resumen_dias=dias))
+    _pausar(ana, luis)
+    _tarea_que_vence(ana, org)
+    dispatch_pending()
+
+    assert _a(correos) == [LUIS]
+    assert WatchlistRepository().load_pending_digests("daily") == []
+
+
+def test_quien_releva_a_dos_o_ya_lo_recibia_lo_recibe_una_vez(correos, equipo) -> None:
+    ana, luis, org = equipo
+    eva = crear_miembro(org, "eva@example.test")
+    _pausar(ana, luis)
+    _pausar(eva, luis)
+    _tarea_que_vence(ana, org, "PLAZO-1", eva, luis)
+    dispatch_pending()
+
+    assert _a(correos) == [LUIS]
+    assert WatchlistRepository().load_pending_digests("daily") == []
+    assert _campanas() == {ana, eva, luis}
+
+
+@pytest.mark.parametrize("ya_lo_recibia", [False, True])
+@pytest.mark.parametrize("motivo", ["lo_tiene_apagado", "su_correo_rebota"])
+def test_si_al_relevo_no_le_puede_llegar_el_plazo_vuelve_a_la_persona(
+    correos, equipo, motivo: str, ya_lo_recibia: bool
+) -> None:
+    ana, luis, org = equipo
+    _pausar(ana, luis)
+    _apagar_el_correo(luis) if motivo == "lo_tiene_apagado" else _suprimir(LUIS)
+    _tarea_que_vence(ana, org, "PLAZO-1", *([luis] if ya_lo_recibia else []))
+    dispatch_pending()
+
+    assert _a(correos) == [ANA]
+    assert _campanas() == {ana, luis}
+
+
+def test_el_plazo_encolado_antes_de_la_pausa_le_llega_al_relevo(correos, equipo) -> None:
+    ana, luis, org = equipo
+    _tarea_que_vence(ana, org)
+    dispatch_pending()
+    entrega_avisos.guardar(Entrega(luis, resumen_dias=()))
+    _pausar(ana, luis)
+
+    # Un fallo no se lo devuelve a la persona ni lo deja para un resumen que no sale.
+    correos.return_value = False
+    with pytest.raises(EnvioDeCorreoFallido):
+        send_pending_digests("daily")
+    correos.return_value = True
+    assert send_pending_digests("immediate") == 1
+
+    assert _a(correos) == [LUIS, LUIS]
+    enlaces = correos.call_args.kwargs["unsubscribe_url"]
+    assert enlaces == url_de_baja_de_tipo(luis, "pursuit.task_due", frontend_base_url())
+
+
+@pytest.mark.parametrize(
+    "motivo", ["sin_acceso", "tambien_en_pausa", "lo_tiene_apagado", "su_correo_rebota"]
+)
+def test_lo_encolado_se_queda_con_la_persona_si_al_relevo_no_le_puede_llegar(
+    correos, equipo, motivo: str
+) -> None:
+    ana, luis, org = equipo
+    _tarea_que_vence(ana, org)
+    dispatch_pending()
+    _pausar(ana, luis)
+    if motivo == "sin_acceso":
+        # Siguen compartiendo un equipo, pero no la organización de ese plazo.
+        otro = crear_organizacion("otro-equipo")
+        for persona in (ana, luis):
+            OrganizationRepository().add_membership(otro, persona, "member")
+        _sacar_de(org, luis)
+    if motivo == "tambien_en_pausa":
+        _pausar(luis)
+    if motivo == "lo_tiene_apagado":
+        _apagar_el_correo(luis)
+    if motivo == "su_correo_rebota":
+        _suprimir(LUIS)
+
+    assert send_pending_digests("daily") == 1
+    assert _a(correos) == [ANA]
 
 
 def test_un_plazo_no_espera_al_resumen_de_quien_esta_en_pausa(correos, equipo) -> None:
@@ -245,33 +360,30 @@ def test_quien_no_quiere_resumen_recibe_al_volver_lo_de_la_pausa(
         Entrega(ana, resumen_dias=(), pausa_hasta=hoy + timedelta(days=7)),
     )
     _encolar(ana, ANA, "EN-PAUSA")
+    if antes_de_tiempo:
+        # Lo de esa misma mañana también lo juntó la pausa.
+        _encolar(ana, ANA, "HOY-EN-PAUSA", cuando=datetime.now(UTC))
     assert send_pending_digests("daily") == 0
     if antes_de_tiempo:
         entrega_avisos.guardar(Entrega(ana, resumen_dias=()))
     else:
         _volver_hoy(ana)
-    _encolar(ana, ANA, "YA-DE-VUELTA", cuando=datetime.now(UTC) + timedelta(days=1))
+    _encolar(ana, ANA, "YA-DE-VUELTA", cuando=datetime.now(UTC) + timedelta(seconds=1))
 
     assert send_pending_digests("daily") == 1
     texto = correos.call_args.kwargs["texto"]
     assert "Contrato EN-PAUSA" in texto
+    assert ("Contrato HOY-EN-PAUSA" in texto) is antes_de_tiempo
     assert "YA-DE-VUELTA" not in texto
     assert WatchlistRepository().load_pending_digests("daily") == []
 
 
-@pytest.mark.parametrize("motivo", ["sin_relevo", "se_fue", "tambien_en_pausa", "lo_tiene_apagado"])
+@pytest.mark.parametrize("motivo", ["sin_relevo", "se_fue", "tambien_en_pausa"])
 def test_sin_relevo_que_valga_el_plazo_vuelve_a_la_persona(correos, equipo, motivo: str) -> None:
     ana, luis, org = equipo
     _pausar(ana, None if motivo == "sin_relevo" else luis)
-    if motivo == "lo_tiene_apagado":
-        prefs.guardar_varias(luis, [("pursuit.task_due", "email", "off", None)])
     if motivo == "se_fue":
-        with connect() as c:
-            c.execute(
-                "UPDATE organization_memberships SET status = 'revoked' "
-                "WHERE user_id = %s AND organization_id = %s",
-                (luis, org),
-            )
+        _sacar_de(org, luis)
     if motivo == "tambien_en_pausa":
         _pausar(luis)
     _tarea_que_vence(ana, org)

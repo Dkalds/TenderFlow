@@ -8,8 +8,8 @@ siempre (``scheduler.pipeline_pasos_impl._VENTANA_ENTREGA_HORAS``).
 from __future__ import annotations
 
 from collections.abc import Collection
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, field
+from datetime import date, datetime
 
 from psycopg.rows import TupleRow
 
@@ -20,7 +20,7 @@ TODOS_LOS_DIAS: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 7)
 
 _COLS = (
     "SELECT user_id, pausa_hasta, relevo_user_id, resumen_dias, resumen_hora, "
-    "resumen_enviado_el FROM user_notification_settings "
+    "resumen_enviado_el, updated_at FROM user_notification_settings "
 )
 
 
@@ -37,6 +37,8 @@ class Entrega:
     #: Hora peninsular del resumen.
     resumen_hora: int = 8
     resumen_enviado_el: date | None = None
+    #: Cuándo tocó sus ajustes por última vez. La pone la base al guardar.
+    guardada: datetime | None = field(default=None, compare=False)
 
     def en_pausa(self, hoy: date) -> bool:
         return self.pausa_hasta is not None and self.pausa_hasta > hoy
@@ -50,6 +52,7 @@ def _entrega(fila: TupleRow) -> Entrega:
         resumen_dias=tuple(int(d) for d in fila[3]),
         resumen_hora=int(fila[4]),
         resumen_enviado_el=fila[5],
+        guardada=fila[6],
     )
 
 

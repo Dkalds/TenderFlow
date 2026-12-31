@@ -303,7 +303,8 @@ class WatchlistRepository:
                 "       COALESCE(r.min_importe, w.min_importe) AS min_importe, "
                 "       COALESCE(r.ccaa, w.ccaa) AS entry_ccaa, "
                 "       r.nombre AS rule_nombre, r.organization_id AS rule_organization_id, "
-                "       de.event_type AS evento_tipo, de.payload_json AS evento_payload "
+                "       de.event_type AS evento_tipo, de.payload_json AS evento_payload, "
+                "       de.organization_id AS evento_organization_id "
                 "FROM pending_digests pd "
                 "LEFT JOIN licitaciones l ON l.id_externo = pd.licitacion_id "
                 "LEFT JOIN watchlist_rules r ON pd.entry_id > 0 AND r.id = pd.entry_id "
@@ -352,6 +353,21 @@ class WatchlistRepository:
             c.execute(
                 f"UPDATE pending_digests SET frequency = 'daily' WHERE {_IDENT} AND id = ANY(%s)",
                 (user_id, user_id, digest_ids),
+            )
+
+    def pasar_digest(
+        self, digest_id: int, *, user_id: int, user_key: str, recipient_email: str
+    ) -> None:
+        """Pone un aviso encolado a nombre de otra persona.
+
+        En ``immediate``, la cola de cada pasada: el resumen de quien lo hereda puede
+        tardar días o no salir.
+        """
+        with connect() as c:
+            c.execute(
+                "UPDATE pending_digests SET user_id = %s, user_key = %s, recipient_email = %s, "
+                "frequency = 'immediate' WHERE id = %s",
+                (user_id, user_key, recipient_email, digest_id),
             )
 
     def resumenes_por_dia(self, user_id: int, *, desde: str) -> list[ResumenDeUnDia]:

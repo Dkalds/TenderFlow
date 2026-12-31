@@ -7,7 +7,7 @@ encola la siguiente entrega de cada hora elegida (ADR-012).
 
 En pausa no sale ningún correo: lo que toque espera en ``pending_digests`` y va en un
 solo resumen al volver. La campana lo sigue anotando todo. Los plazos no esperan, y
-si la persona dejó un relevo le llegan a él.
+si la persona dejó un relevo le llegan a él (``scheduler/jobs/event_dispatch.py``).
 """
 
 from __future__ import annotations
@@ -105,11 +105,12 @@ def _es_plazo(fila: JsonDict) -> bool:
 
 def _de_su_pausa(fila: JsonDict, entrega: Entrega) -> bool:
     encolada = instante_utc(fila.get("matched_at"))
-    return (
-        entrega.pausa_hasta is not None
-        and encolada is not None
-        and ahora_peninsular(encolada).date() <= entrega.pausa_hasta
-    )
+    if entrega.pausa_hasta is None or encolada is None:
+        return False
+    dia = ahora_peninsular(encolada).date()
+    # Ese día ya no hay pausa, salvo que volviera antes de tiempo: duró hasta que lo guardó.
+    hasta_que_volvio = entrega.guardada is not None and encolada <= entrega.guardada
+    return dia < entrega.pausa_hasta or (dia == entrega.pausa_hasta and hasta_que_volvio)
 
 
 def repartir_cola(
