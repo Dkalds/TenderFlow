@@ -187,8 +187,9 @@ def carga_proxima(
         if cierre > oferta.cierre:
             oferta.cierre, oferta.dias = cierre, (cierre - hoy).days
 
-    # shortcut: no recoloca a quien hace la tarea previa de una que cambia de manos,
-    # hasta que las previas entre personas sean habituales.
+    # shortcut: busca hueco a la oferta sin mover lo que la otra persona ya tiene ni a
+    # quien haga una tarea previa, así que a veces dice que no cabe y cabría; volver a
+    # planificar con el cambio hecho cuando eso esconda a quien de verdad puede.
     for uid, tareas in contadas.items():
         #: Sus días sin reservar nada para estas ofertas.
         vacios = dict(libres.get(uid, {})) if uid is not None else {}

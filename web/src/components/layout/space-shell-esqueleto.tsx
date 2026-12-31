@@ -1,4 +1,3 @@
-import { MARCO } from "@/components/layout/marco";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SPACE_VIEWS } from "@/lib/space-views";
 import { cn } from "@/lib/utils";
@@ -26,20 +25,20 @@ export function SpaceShellEsqueleto({
   spaceKey,
   pestanas = SPACE_VIEWS[spaceKey]?.length ?? 0,
   bleed,
-  pino = false,
+  cabecera,
   children,
 }: {
   spaceKey: string;
   pestanas?: number;
   bleed?: boolean;
-  /** La cabecera de pino de `SpaceShell`. */
-  pino?: boolean;
+  /** Clases de más para la cabecera: el `MARCO` de un espacio con `pino`. Importarlo aquí lo cargaría en /detalle y /resumen. */
+  cabecera?: string;
   children: React.ReactNode;
 }) {
   const conPestanas = pestanas > 1;
   return (
     <div data-slot="space-shell-esqueleto" className="flex h-full min-h-0 flex-col">
-      <div className={cn("flex-none", (bleed || conPestanas) && "border-divider border-b", pino && MARCO)}>
+      <div className={cn("flex-none", (bleed || conPestanas) && "border-divider border-b", cabecera)}>
         <div className={cn(CABECERA_ESPACIO, conPestanas ? "pb-2" : "pb-3")}>
           {/* El alto lo ponen las líneas de texto que va a haber (título y, desde
               `md`, descripción), con la barra gris centrada en cada una. */}
