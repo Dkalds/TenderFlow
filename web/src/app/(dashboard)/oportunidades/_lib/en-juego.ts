@@ -7,7 +7,7 @@
  * filtrado (ADR-014).
  */
 import { esTerminal, faltaPresentar, type Pursuit, type PursuitMetrics } from "@/hooks/use-pursuits";
-import { daysLeft, diaISO, formatDiaYMes, formatHoraMinuto, tieneHora, ZONA_ES } from "@/lib/utils";
+import { daysLeft, diaISO, formatDiaYMes, formatHoraMinuto, formatNumber, tieneHora, ZONA_ES } from "@/lib/utils";
 import { FASES_ABIERTAS } from "./fases";
 
 interface CuentaFase {
@@ -22,7 +22,7 @@ export interface EnJuego {
   abiertas: number;
   /** Importe de licitación de las abiertas, sin ponderar. */
   importe: number;
-  /** Las que están en «Decisión». */
+  /** Las que están en «Decisión» sin Go ni No-Go. */
   esperan: number;
   ganadas: number;
   perdidas: number;
@@ -42,7 +42,8 @@ export function resumenEnJuego(metrics: Pick<PursuitMetrics, "oportunidades_por_
     }),
     abiertas: abiertas.reduce((suma, fila) => suma + fila.n, 0),
     importe: abiertas.reduce((suma, fila) => suma + (fila.importe_eur ?? 0), 0),
-    esperan: cuantas("go_no_go"),
+    // Una API anterior no trae el campo; entonces, todas las de la fase.
+    esperan: porEstado.find(({ estado }) => estado === "go_no_go")?.sin_decidir ?? cuantas("go_no_go"),
     ganadas: cuantas("won"),
     perdidas: cuantas("lost"),
     retiradas: cuantas("withdrawn"),
@@ -52,6 +53,24 @@ export function resumenEnJuego(metrics: Pick<PursuitMetrics, "oportunidades_por_
         .sort()
         .at(0) ?? null,
   };
+}
+
+/**
+ * El valor ponderado y lo que la API deja fuera de él: lo que no tiene importe y
+ * lo que se quedó sin presentar en plazo. `null` si no pudo sumar ninguna: ahí
+ * un «0 €» lo afirmaría.
+ */
+export function ponderadoDe(
+  metrics: Pick<PursuitMetrics, "pipeline_value_eur" | "pipeline_sin_importe" | "pipeline_plazo_vencido">,
+): { importe: number | null; fuera: string | null } {
+  const { pipeline_value_eur: importe, pipeline_sin_importe: sinImporte, pipeline_plazo_vencido: vencidas } = metrics;
+  const partes = [
+    // «Comparable»: puede tener importe, pero sin saber si lleva IVA.
+    sinImporte ? `${formatNumber(sinImporte)} sin importe comparable` : null,
+    vencidas ? `${formatNumber(vencidas)} fuera de plazo` : null,
+  ].filter(Boolean);
+  const fuera = partes.length ? `salvo ${partes.join(" y ")}` : null;
+  return { importe: importe || !fuera ? importe : null, fuera };
 }
 
 /** «Go/No-Go» no se parte entre líneas: lleva unidores invisibles junto a la barra y el guion. */

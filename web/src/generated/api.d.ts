@@ -10879,6 +10879,11 @@ export interface components {
             /** Proximo Cierre */
             proximo_cierre?: string | null;
             /**
+             * Sin Decidir
+             * @default 0
+             */
+            sin_decidir: number;
+            /**
              * Sin Importe
              * @default 0
              */

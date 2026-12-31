@@ -18,7 +18,7 @@ export function ContratosEstrecho({ datos }: { datos: DatosContratos }) {
   return (
     <div className="bg-rail min-h-full px-4 pt-4 pb-6 md:px-6">
       <div className={MARCO}>
-        <ContratosTitular cabecera={datos.cabecera} resumen={datos.resumen} />
+        <ContratosTitular datos={datos} />
       </div>
       <div className="relative mt-5 pt-8">
         <div className="absolute inset-0">

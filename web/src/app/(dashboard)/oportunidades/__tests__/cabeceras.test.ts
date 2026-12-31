@@ -4,7 +4,7 @@ import type { PursuitMetrics } from "@/hooks/use-pursuits";
 import type { ContratoCartera } from "@/lib/cartera";
 import { barraDe, cabeceraContratos, ejeDeMeses, ordenarContratos, pideRenovacion } from "../_lib/contratos";
 import { cabeceraResultados, duracion } from "../_lib/embudo";
-import { fraseDeDecision, fraseDePlazo, resumenEnJuego } from "../_lib/en-juego";
+import { fraseDeDecision, fraseDePlazo, ponderadoDe, resumenEnJuego } from "../_lib/en-juego";
 import { oportunidad } from "./oportunidad";
 
 const HOY = Date.parse("2026-10-05T09:00:00Z");
@@ -31,6 +31,20 @@ describe("En juego", () => {
     expect(resumen.proximoCierre).toBe("2026-10-09");
     expect(resumen.fases.map(({ n }) => n)).toEqual([3, 0, 2, 0, 0]);
     expect(resumen.fases[2].sinImporte).toBe(1);
+  });
+
+  it("en «Decisión» solo esperan las que no tienen Go ni No-Go", () => {
+    const decididas = { oportunidades_por_estado: [estado("go_no_go", 3, { sin_decidir: 0 })] };
+    expect(resumenEnJuego(decididas as unknown as PursuitMetrics).esperan).toBe(0);
+  });
+
+  it("el ponderado dice lo que deja fuera, y sin nada que sumar no es cero", () => {
+    const metricas = { pipeline_value_eur: 500, pipeline_sin_importe: 2, pipeline_plazo_vencido: 1 };
+    const fuera = "salvo 2 sin importe comparable y 1 fuera de plazo";
+    expect(ponderadoDe(metricas)).toEqual({ importe: 500, fuera });
+    expect(ponderadoDe({ ...metricas, pipeline_value_eur: 0 }).importe).toBeNull();
+    const nada = { pipeline_value_eur: 0, pipeline_sin_importe: 0, pipeline_plazo_vencido: 0 };
+    expect(ponderadoDe(nada)).toEqual({ importe: 0, fuera: null });
   });
 
   it("dice cuántas esperan la decisión", () => {
@@ -88,7 +102,7 @@ describe("Contratos", () => {
   it("la cabecera cuenta con el resumen y nombra al que acaba antes, con su nuevo concurso", () => {
     expect(cabeceraContratos(3, [PRIMERO], DIA)).toEqual({
       primera: "3 contratos vivos.",
-      segunda: "Al primero le quedan 3 meses.",
+      segunda: "El primero acaba el 1 feb 2027.",
       espera: true,
       detalle: "Es el de Puertos del Estado. Su nuevo concurso se espera ya.",
     });
@@ -101,10 +115,16 @@ describe("Contratos", () => {
     expect(pideRenovacion(PRIMERO, DIA)).toBe(true);
     expect(pideRenovacion(enMarcha, DIA)).toBe(false);
     expect(cabeceraContratos(1, [enMarcha], DIA)).toMatchObject({
-      segunda: "Le quedan 3 meses.",
+      segunda: "Acaba el 1 feb 2027.",
       espera: false,
       detalle: "Es de Puertos del Estado. Su renovación ya está en marcha.",
     });
+  });
+
+  it("pasada la ventana del concurso la sigue pidiendo, hasta que el contrato termina", () => {
+    expect(pideRenovacion(PRIMERO, "2026-07-31")).toBe(false);
+    expect(pideRenovacion(PRIMERO, "2026-12-01")).toBe(true);
+    expect(pideRenovacion(PRIMERO, "2027-02-02")).toBe(false);
   });
 
   it("la barra va de su inicio a su fin dentro del eje; sin fecha de fin no hay barra", () => {

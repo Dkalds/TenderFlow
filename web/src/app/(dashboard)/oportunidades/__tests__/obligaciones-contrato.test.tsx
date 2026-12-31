@@ -37,7 +37,10 @@ vi.mock("@/components/pliego/pagina-pliego-dialog", () => ({
 }));
 vi.mock("@/hooks/use-cartera", () => ({
   useCartera: () => ({
-    data: [{ id: 11, pursuit_id: 7, licitacion_id: "LIC-7", titulo: "Mantenimiento SAP", prorrogas_aplicadas: 0 }],
+    data: [
+      { id: 11, pursuit_id: 7, licitacion_id: "LIC-7", titulo: "Mantenimiento SAP", prorrogas_aplicadas: 0 },
+      { id: 12, pursuit_id: 8, licitacion_id: "LIC-8", titulo: "Soporte Oracle", prorrogas_aplicadas: 0 },
+    ],
     isPending: false,
     error: null,
     refetch: vi.fn(),
@@ -134,6 +137,14 @@ describe("Obligaciones del contrato", () => {
     fireEvent.keyDown(hoja, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(window.location.search).toBe("?vista=cartera");
+  });
+
+  it("al cerrar la de un enlace sigue ese contrato, no el primero de la lista", async () => {
+    fetchWithAuth.mockResolvedValue(contrato());
+    pintar("?vista=cartera&obligaciones=8");
+    fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("link", { name: "Soporte Oracle" })).toHaveAttribute("href", "/oportunidades/8");
   });
 
   it("propone lo del pliego con su cita, y aceptar o descartar es decisión de quien lo lee", async () => {

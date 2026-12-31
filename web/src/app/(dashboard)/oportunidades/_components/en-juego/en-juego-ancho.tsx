@@ -34,12 +34,7 @@ export function EnJuegoAncho({ datos, children }: { datos: DatosEnJuego; childre
         />
         {/* Sin eventos de puntero en el hueco: debajo están las boyas. */}
         <div className="pointer-events-none relative flex justify-between gap-6 px-7 pt-3.5 [&>*]:pointer-events-auto">
-          <Titular
-            enJuego={enJuego}
-            plazo={plazo}
-            onDecidir={() => irAFase("go_no_go")}
-            onReintentar={datos.recargarCifras}
-          />
+          <Titular enJuego={enJuego} plazo={plazo} onDecidir={datos.decidir} onReintentar={datos.recargarCifras} />
           {enJuego && metrics ? <Cifras enJuego={enJuego} metrics={metrics} className="flex-none" /> : null}
         </div>
         <div className={cn(REJILLA_FASES, "absolute inset-x-0 bottom-2")}>
@@ -98,8 +93,9 @@ export function EnJuegoAncho({ datos, children }: { datos: DatosEnJuego; childre
                       aria-label={grupo.titulo}
                       className="border-input flex flex-col gap-2 rounded-xl border border-dashed p-1.5"
                     >
-                      <p className="text-tf-micro text-muted-foreground px-1.5 pt-1">
-                        {tarjetas.length} oportunidades de este expediente
+                      {/* Cada tarjeta enseña su lote: el título del expediente va aquí, una vez. */}
+                      <p className="text-tf-micro text-muted-foreground line-clamp-2 px-1.5 pt-1">
+                        {tarjetas.length} de «{grupo.titulo}»
                       </p>
                       {tarjetas}
                     </section>
@@ -218,7 +214,7 @@ function Columna({ fase, datos, children }: { fase: Fase; datos: DatosEnJuego; c
         !acepta && "opacity-55",
       )}
     >
-      {vacia ? <p className="text-tf-meta text-muted-foreground px-2.5 py-3">{fase.vacio}</p> : children}
+      {vacia ? <p className="text-tf-meta text-muted-foreground px-2.5 py-3">{datos.vacioDe(fase)}</p> : children}
     </section>
   );
 }
@@ -233,7 +229,18 @@ function Cerradas({ datos }: { datos: DatosEnJuego }) {
           <CuentaCerradas n={enJuego.retiradas} una="retirada" varias="retiradas" />
         </>
       ) : null}
-      <Button type="button" variant="link" size="sm" className="diana-tactil px-0" onClick={() => irAFase("cerrada")}>
+      <Button
+        type="button"
+        id="boton-cerrada"
+        variant="link"
+        size="sm"
+        className="diana-tactil px-0"
+        onClick={() => {
+          irAFase("cerrada");
+          // Este botón desaparece con las columnas: el foco sigue a lo que se abre.
+          requestAnimationFrame(() => document.getElementById("fase-cerrada")?.focus());
+        }}
+      >
         Ver cerradas
       </Button>
       <EnlaceIr href="/oportunidades?vista=rendimiento">Por qué</EnlaceIr>

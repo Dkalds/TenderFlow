@@ -72,7 +72,8 @@ export default function RendimientoView() {
   }
   if (isPending || !hidratado) return <VistaMarcoEsqueleto />;
 
-  if (data.pursuits_identified === 0 && periodo === PERIODO_POR_DEFECTO) {
+  // De un periodo vacío al histórico, lo que hay a la vista sigue siendo del periodo.
+  if (data.pursuits_identified === 0 && periodo === PERIODO_POR_DEFECTO && !isPlaceholderData) {
     return (
       <div className="h-full overflow-y-auto">
         <Recuadro>
@@ -96,7 +97,7 @@ export default function RendimientoView() {
     // Mientras llega el periodo nuevo sigue a la vista el anterior, atenuado.
     <div
       aria-busy={isPlaceholderData}
-      className="h-full overflow-y-auto aria-busy:[&_dl]:opacity-60 aria-busy:[&_li]:opacity-60"
+      className="h-full overflow-y-auto aria-busy:[&_dl]:opacity-60 aria-busy:[&_h2]:opacity-60 aria-busy:[&_li]:opacity-60"
     >
       {data.pursuits_identified === 0 ? (
         <div className={cn(MARCO, "space-y-2 px-4 pt-4 pb-7 md:px-7")}>

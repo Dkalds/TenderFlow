@@ -9,6 +9,7 @@ import { useCarteraResumen } from "@/hooks/use-cartera";
 import { useHidratado } from "@/hooks/use-hidratado";
 import { usePursuitMetrics } from "@/hooks/use-pursuits";
 import { CONSOLE_SPACES } from "@/lib/console-spaces";
+import { perdidasAnteOtro } from "@/lib/motivos-perdida";
 import { formatNumber } from "@/lib/utils";
 import { RendimientoAcciones } from "./_components/rendimiento-acciones";
 import { TableroAcciones } from "./_components/tablero-acciones";
@@ -56,10 +57,19 @@ function useCifrasDePestana(): Record<string, React.ReactNode> {
   const cartera = useCarteraResumen().data;
   // El marco se hidrata antes y puede tener ya estas consultas en caché.
   if (!useHidratado()) return {};
+  // Como la frase de dentro: las desiertas no cuentan, no las ganó nadie.
+  const resueltas = metrics ? metrics.pursuits_won + perdidasAnteOtro(metrics) : 0;
   return {
     tablero: metrics ? formatNumber(resumenEnJuego(metrics).abiertas) : null,
     cartera: cartera ? formatNumber(cartera.contratos_vivos) : null,
-    rendimiento: metrics?.win_rate == null ? null : `${Math.round(metrics.win_rate * 100)}\u00a0%`,
+    // Los dos números y no la tasa: es de siempre, y con otro periodo dentro no sería la misma.
+    rendimiento:
+      metrics && resueltas > 0 ? (
+        <>
+          {formatNumber(metrics.pursuits_won)} de {formatNumber(resueltas)}
+          <span className="sr-only"> ganadas, desde el principio</span>
+        </>
+      ) : null,
   };
 }
 

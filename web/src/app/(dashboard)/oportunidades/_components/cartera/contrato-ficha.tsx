@@ -163,18 +163,19 @@ function VidaDelContrato({ contrato, hoy }: { contrato: ContratoCartera; hoy: st
       </Paso>
       <Paso
         titulo="Nuevo concurso"
-        estado={enMarcha || concurso === "pasada" ? "hecho" : concurso === "ya" ? "ahora" : "luego"}
+        // «Hecho» solo si se ha preparado: que haya pasado su ventana, que es estimada, no dice que saliera.
+        estado={enMarcha ? "hecho" : pideRenovacion(contrato, hoy) ? "ahora" : "luego"}
         sigue
       >
         {enMarcha
           ? "En marcha"
-          : concurso === "ya"
-            ? "Se espera ya"
-            : concurso === "pasada"
-              ? "Debería haber salido"
-              : desde
-                ? `Desde ${mesYAnio(desde)}`
-                : "Sin estimar"}
+          : !desde || !hasta
+            ? "Sin estimar"
+            : concurso === "ya"
+              ? `Se espera ya, hasta ${mesYAnio(hasta)}`
+              : concurso === "pasada"
+                ? `Se esperaba hasta ${mesYAnio(hasta)}`
+                : `Desde ${mesYAnio(desde)} hasta ${mesYAnio(hasta)}`}
         {desde && hasta && !enMarcha ? (
           <Matiz
             que="Nuevo concurso,"

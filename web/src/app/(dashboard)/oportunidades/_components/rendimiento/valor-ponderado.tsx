@@ -18,22 +18,29 @@ import { PrevisionTrimestral, SupuestosEtapas } from "@/components/pursuits/prev
 import type { PursuitMetrics } from "@/hooks/use-pursuits";
 import { previsionOrdenada, supuestosEtapas } from "@/lib/pipeline-ponderado";
 import { formatCompactCurrency, formatNumber } from "@/lib/utils";
+import { ponderadoDe } from "../../_lib/en-juego";
 
 /** El desplegable con el que los paneles de esta vista guardan su letra pequeña. */
 export const RESUMEN_DETALLE =
   "text-tf-meta text-primary w-fit cursor-pointer font-medium hover:underline max-md:py-2.5";
 
 export function ValorPonderado({ metrics }: { metrics: PursuitMetrics }) {
+  const { importe, fuera } = ponderadoDe(metrics);
+  // La misma cifra sale en «En juego» sobre todas las abiertas: si aquí es otra, se dice por qué.
+  const alcance = [metrics.period_from ? "solo las identificadas en el periodo" : null, fuera].filter(Boolean);
   return (
     <Panel>
       <PanelTitle
         title="Lo que puede entrar"
         actions={
-          <span className="tf-tnum font-display text-tf-title text-primary -my-1 font-semibold whitespace-nowrap">
-            {formatCompactCurrency(metrics.pipeline_value_eur)}
+          <span className="tf-tnum font-display text-tf-title text-primary -my-1 font-semibold whitespace-nowrap [[aria-busy=true]_&]:opacity-60">
+            {formatCompactCurrency(importe)}
           </span>
         }
       />
+      {alcance.length ? (
+        <p className="text-tf-meta text-muted-foreground mb-3 first-letter:uppercase">{alcance.join(", ")}</p>
+      ) : null}
       <PrevisionTrimestral prevision={previsionOrdenada(metrics)} />
       <details className="mt-4">
         <summary className={RESUMEN_DETALLE}>Cómo se pondera</summary>

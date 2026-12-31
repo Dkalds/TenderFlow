@@ -17,6 +17,7 @@ const fila = (estado: FilaEstado["estado"], n: number, proximo_cierre: string | 
   proximo_cierre,
   importe_eur: 0,
   sin_importe: 0,
+  sin_decidir: 0,
 });
 const POR_ESTADO = [
   fila("identified", 1, "2026-12-18"),

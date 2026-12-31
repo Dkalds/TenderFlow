@@ -15,7 +15,7 @@ export function BarraContrato({
 }: {
   barra: Barra;
   eje: Eje;
-  /** El concurso se espera ya y nadie lo ha preparado. */
+  /** El concurso se espera ya, o debería haber salido, y nadie lo ha preparado. */
   espera: boolean;
   terminado: boolean;
 }) {

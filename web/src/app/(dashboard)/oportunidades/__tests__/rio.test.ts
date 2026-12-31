@@ -22,6 +22,15 @@ describe("río de «En juego»", () => {
     expect(anchos[2]).toBeCloseTo(78);
   });
 
+  it("lo ganado de siempre no aplasta las fases: se queda en su tope y ellas conservan su escala", () => {
+    const sinGanar = anchosDelRio([100, 200, 400, 100, 50, 0]);
+    const conHistorico = anchosDelRio([100, 200, 400, 100, 50, 40_000]);
+    expect(conHistorico.slice(0, 5)).toEqual(sinGanar.slice(0, 5));
+    expect(conHistorico[5]).toBe(78);
+    // Sin nada abierto, lo ganado sigue llegando al mar.
+    expect(anchosDelRio([0, 0, 0, 0, 0, 500])[5]).toBe(78);
+  });
+
   it("una fase vacía deja un hilo: el cauce no se corta", () => {
     expect(anchosDelRio([0, 0, 0, 0, 0, 0]).every((ancho) => ancho > 0)).toBe(true);
     expect(cauce(anchosDelRio([0, 0, 0, 0, 0, 0]))).not.toContain("NaN");

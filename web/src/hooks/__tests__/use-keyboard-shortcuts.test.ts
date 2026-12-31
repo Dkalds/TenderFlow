@@ -82,6 +82,15 @@ describe("useKeyboardShortcuts", () => {
     expect(paletaAbierta()).toBe(false);
   });
 
+  it("«/» abre la capa que guarda el buscador, no la paleta", () => {
+    renderHook(() => useKeyboardShortcuts());
+    const abrir = vi.fn();
+    pintar('<button id="foco" data-search-opener></button>').addEventListener("click", abrir);
+    pulsar("/");
+    expect(abrir).toHaveBeenCalledTimes(1);
+    expect(paletaAbierta()).toBe(false);
+  });
+
   it.each([
     ["sin buscador", ""],
     ["cuyo buscador no admite foco", "<input data-search-input disabled>"],

@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
-import { Aviso, PanelEmpty, PanelError } from "@/components/console/panel";
+import { PanelEmpty, PanelError } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
@@ -10,7 +10,7 @@ import { useHidratado } from "@/hooks/use-hidratado";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { usePursuitMetrics, usePursuits, type Pursuit } from "@/hooks/use-pursuits";
 import { plazoVisual } from "@/components/pursuits/pursuit-presenters";
-import { formatCompactCurrency, formatNumber } from "@/lib/utils";
+import { formatCompactCurrency } from "@/lib/utils";
 /**
  * El diálogo de cierre, sólo cuando se cierra algo.
  *
@@ -31,11 +31,12 @@ import { EnJuegoAncho } from "./en-juego/en-juego-ancho";
 import { EnJuegoEstrecho } from "./en-juego/en-juego-estrecho";
 import type { Boya } from "./en-juego/rio-dibujo";
 import { cierraHoy } from "./en-juego/tarjeta-oportunidad";
+import { TableroAviso } from "./tablero-aviso";
 import { TableroEsqueleto } from "./tablero-esqueleto";
 import { TableroVacio } from "./tablero-vacio";
 import { useTablero } from "../_hooks/use-tablero";
 import { fraseDePlazo, resumenEnJuego } from "../_lib/en-juego";
-import { FASES, faseDe, ordenarPorPlazo, type FaseKey } from "../_lib/fases";
+import { FASES, FASES_ABIERTAS, faseDe, ordenarPorPlazo, type Fase, type FaseKey } from "../_lib/fases";
 import { consultaDelTablero, hayFiltros, type FiltrosTablero } from "../_lib/filtros-tablero";
 import { resultadosPermitidos } from "../_lib/flujo";
 
@@ -92,8 +93,9 @@ export default function TableroView({ filtros, onLimpiar }: { filtros: FiltrosTa
   const [foco, setFoco] = useState<FaseKey | null | undefined>(undefined);
 
   // El marco puede tener ya las métricas en caché cuando esta página hidrata un
-  // HTML pintado sin ellas.
-  if (!hidratado || pursuits.isPending || metrics.isPending) return <TableroEsqueleto />;
+  // HTML pintado sin ellas. A partir del primer fallo no se las espera: los
+  // reintentos duran unos quince segundos y las tarjetas ya están.
+  if (!hidratado || pursuits.isPending || (metrics.isPending && !metrics.failureCount)) return <TableroEsqueleto />;
 
   const total = pursuits.data?.total ?? 0;
   const parcial = total > items.length;
@@ -102,9 +104,15 @@ export default function TableroView({ filtros, onLimpiar }: { filtros: FiltrosTa
   // anterior: cero de una búsqueda no es «todavía no hay oportunidades».
   const filtrando = conFiltros || q !== filtros.q || pursuits.isPlaceholderData;
   const vacio = sinResultados && !filtrando;
+  const abiertasALaVista = FASES_ABIERTAS.some(({ key }) => porFase.get(key)?.length);
 
   const enJuego = metrics.data ? resumenEnJuego(metrics.data) : null;
   const plazo = fraseDePlazo(enJuego?.proximoCierre ?? null, items, !filtrando && !parcial && !pursuits.error);
+
+  const irAFase = (fase: FaseKey | null) => {
+    setFoco(fase);
+    if (fase) desplazarA(`fase-${fase}`, enColumnas ? "nearest" : "start");
+  };
 
   const datos: DatosEnJuego = {
     enJuego,
@@ -112,12 +120,20 @@ export default function TableroView({ filtros, onLimpiar }: { filtros: FiltrosTa
     recargarCifras: () => void metrics.refetch(),
     plazo,
     porFase,
-    filtrando,
-    foco,
-    irAFase: (fase) => {
-      setFoco(fase);
-      if (fase) desplazarA(`fase-${fase}`, enColumnas ? "nearest" : "start");
-    },
+    // Sin la lista no se sabe cuántas casan: la tira se queda con las cuentas de la organización.
+    filtrando: filtrando && !pursuits.error,
+    vacioDe: (fase) =>
+      filtrando ? "Ninguna con estos filtros." : parcial ? "Ninguna entre las que se ven." : fase.vacio,
+    // Si lo único que hay está cerrado, es lo que se busca: se abre solo.
+    foco: foco === undefined && !abiertasALaVista && porFase.get("cerrada")?.length ? "cerrada" : foco,
+    irAFase,
+    decidir: pursuits.error
+      ? null
+      : () => {
+          // La frase cuenta las de toda la organización: si un filtro las esconde, se quita.
+          if (filtrando && !porFase.get("go_no_go")?.length) onLimpiar();
+          irAFase("go_no_go");
+        },
     irATarjeta: (id) => {
       const suya = items.find((item) => item.id === id);
       tablero.elegir(id);
@@ -125,7 +141,7 @@ export default function TableroView({ filtros, onLimpiar }: { filtros: FiltrosTa
       desplazarA(`oportunidad-${id}`, "center");
     },
     boyaDe: (pursuit) => {
-      const urgente = estadoDe(pursuit) === "go_no_go" || cierraHoy(pursuit);
+      const urgente = (estadoDe(pursuit) === "go_no_go" && pursuit.decision === "pending") || cierraHoy(pursuit);
       const importe = pursuit.offer_price_eur ?? pursuit.tender_importe;
       const hora = cierraHoy(pursuit) ? plazoVisual(pursuit.tender_deadline)?.hora : null;
       return {
@@ -146,7 +162,7 @@ export default function TableroView({ filtros, onLimpiar }: { filtros: FiltrosTa
     etiquetasPorId,
     tablero,
     aviso: pursuits.error ? null : (
-      <AvisoDelTablero filtros={filtros} total={total} cargadas={items.length} onLimpiar={onLimpiar} />
+      <TableroAviso filtros={filtros} total={total} cargadas={items.length} onLimpiar={onLimpiar} />
     ),
   };
 
@@ -220,8 +236,12 @@ export interface DatosEnJuego {
   plazo: string | null;
   porFase: ReadonlyMap<FaseKey, Pursuit[]>;
   filtrando: boolean;
+  /** Lo que dice una fase sin tarjetas: con filtros, o con la lista recortada, no es que no haya ninguna. */
+  vacioDe: (fase: Fase) => string;
   foco: FaseKey | null | undefined;
   irAFase: (fase: FaseKey | null) => void;
+  /** Lleva a las que esperan decisión. `null` si la lista falló: no hay a dónde ir. */
+  decidir: (() => void) | null;
   irATarjeta: (id: number) => void;
   boyaDe: (pursuit: Pursuit) => Boya;
   arrastrada: Pursuit | null;
@@ -234,55 +254,4 @@ export interface DatosEnJuego {
 /** Tras el render que lo pinta: el destino puede no existir todavía. */
 function desplazarA(id: string, bloque: ScrollLogicalPosition) {
   requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView?.({ block: bloque }));
-}
-
-/**
- * Lo que la pantalla tiene que decir de su universo (ADR-014): cuántas casan con
- * los filtros, que el río sigue siendo de toda la organización, qué cuenta el
- * plazo y si lo que se ve es parcial. Sin filtros y sin recorte, nada.
- */
-function AvisoDelTablero({
-  filtros,
-  total,
-  cargadas,
-  onLimpiar,
-}: {
-  filtros: FiltrosTablero;
-  total: number;
-  cargadas: number;
-  onLimpiar: () => void;
-}) {
-  const parcial = total > cargadas;
-  if (!hayFiltros(filtros) && !parcial) return null;
-  return (
-    <Aviso
-      tone={parcial ? "warning" : "info"}
-      variant="banda"
-      className="flex-none"
-      action={
-        hayFiltros(filtros) ? (
-          <button
-            type="button"
-            onClick={onLimpiar}
-            className="tf-pressable diana-tactil text-primary font-semibold hover:underline"
-          >
-            Quitar filtros
-          </button>
-        ) : undefined
-      }
-    >
-      {hayFiltros(filtros)
-        ? `${formatNumber(total)} ${total === 1 ? "oportunidad casa" : "oportunidades casan"} con los filtros. El río es de toda la organización.`
-        : `Hay ${formatNumber(total)} oportunidades.`}
-      {filtros.plazo !== "todos" && filtros.accion !== "todas"
-        ? " El plazo y la acción solo cuentan las abiertas sin presentar."
-        : filtros.plazo !== "todos"
-          ? " El plazo solo cuenta las abiertas sin presentar."
-          : filtros.accion !== "todas"
-            ? " La próxima acción solo cuenta las abiertas sin presentar."
-            : null}
-      {parcial &&
-        ` Se ven las ${formatNumber(cargadas)} con actividad más reciente y puede faltar alguna que venza pronto: acota con los filtros para ver el resto.`}
-    </Aviso>
-  );
 }

@@ -54,6 +54,7 @@ export interface DatosContratos {
   importeMayor: number;
   cabecera: ReturnType<typeof cabeceraContratos>;
   resumen: CarteraResumen | undefined;
+  recargarResumen: () => void;
   elegido: ContratoCartera | undefined;
   elegir: (id: number | null) => void;
   abrirObligaciones: (pursuitId: number | null) => void;
@@ -92,7 +93,8 @@ export default function CarteraView() {
       </div>
     );
   }
-  if (isPending || resumen.isPending) return <VistaMarcoEsqueleto />;
+  // El resumen solo se espera hasta su primer fallo: la lista ya sirve sin él.
+  if (isPending || (resumen.isPending && !resumen.failureCount)) return <VistaMarcoEsqueleto />;
 
   if (!data?.length) {
     return (
@@ -121,6 +123,7 @@ export default function CarteraView() {
     importeMayor: Math.max(0, ...contratos.map(({ importe_adjudicado }) => importe_adjudicado ?? 0)),
     cabecera: cabeceraContratos(resumen.data?.contratos_vivos ?? null, contratos, hoy),
     resumen: resumen.data,
+    recargarResumen: () => void resumen.refetch(),
     // En ancho la ficha está siempre; en móvil se puede cerrar.
     elegido: elegido ?? (elegidoId === null && !ancho ? undefined : (enHoja ?? contratos[0])),
     elegir: setElegidoId,
@@ -135,7 +138,11 @@ export default function CarteraView() {
           key={enHoja.id}
           carteraId={enHoja.id}
           titulo={enHoja.titulo ?? enHoja.licitacion_id}
-          onCerrar={() => abrirObligaciones(null)}
+          onCerrar={() => {
+            // Quien llegó por la URL sigue en su contrato, no en el primero de la lista.
+            setElegidoId(enHoja.id);
+            abrirObligaciones(null);
+          }}
         />
       ) : null}
     </div>

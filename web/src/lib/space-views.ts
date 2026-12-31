@@ -79,7 +79,7 @@ export const SPACE_VIEWS: Record<string, SpaceView[]> = {
   // necesita (win rate por tecnología y órgano, ciclo, motivos de pérdida).
   // Tuvo una vista `embudo` que era sólo un `EmptyState` devolviendo a Mi
   // Pipeline; la reestructura 2026-09-20 la retiró —no tenía funcionalidad—
-  // y el embudo vive en `Oportunidades → Rendimiento`.
+  // y el embudo vive en `Oportunidades → Resultados`.
   // La carga del equipo es la foto de hoy —quién tiene qué abierto— y no cabe
   // en Resultado, que mira cierres de un periodo.
   direccion: [

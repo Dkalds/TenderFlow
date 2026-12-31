@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
-import type { PursuitMetrics } from "@/hooks/use-pursuits";
+import type { PursuitMetrics, PursuitStatus } from "@/hooks/use-pursuits";
 import type { RangoPeriodo } from "@/lib/periodo";
 
 // URL de jsdom y el doble de `next/navigation` que la lee como Next: el
@@ -43,15 +43,16 @@ const pintar = () =>
     </TooltipProvider>,
   );
 
-const estado = (nombre: string, n: number) => ({
+const estado = (nombre: PursuitStatus, n: number) => ({
   estado: nombre,
   n,
   proximo_cierre: null,
   importe_eur: 0,
   sin_importe: 0,
+  sin_decidir: 0,
 });
 
-const METRICS = {
+const METRICS: PursuitMetrics = {
   organization_id: 1,
   unidad_de_conteo: "oportunidad",
   pursuits_identified: 12,
@@ -109,7 +110,7 @@ const METRICS = {
       },
     ],
   },
-} as unknown as PursuitMetrics;
+};
 
 const NINGUNA = {
   ...METRICS,
@@ -174,6 +175,13 @@ describe("Resultados · periodo", () => {
     const { container } = pintar();
     expect(container.querySelector('[aria-busy="true"]')).toHaveTextContent("Ganas 2 de cada 4.");
   });
+
+  it("de un periodo vacío al histórico no anuncia que no hay ninguna mientras llega", () => {
+    backend.data = NINGUNA;
+    backend.estado = { isPlaceholderData: true };
+    pintar();
+    expect(screen.queryByText("Todavía no hay oportunidades")).not.toBeInTheDocument();
+  });
 });
 
 describe("Resultados · contenido", () => {
@@ -195,10 +203,21 @@ describe("Resultados · contenido", () => {
     expect(embudo.getByRole("link", { name: /Ganadas/ })).toHaveAttribute("href", "/oportunidades?vista=cartera");
   });
 
-  it("las dos conversiones dicen su denominador", () => {
+  it.each([1440, 390])("a %i px las dos conversiones dicen su denominador", (ancho) => {
+    conPantalla(ancho);
     pintar();
-    expect(screen.getByText(", 50 % de las identificadas")).toBeInTheDocument();
-    expect(screen.getByText(", 33 % de las presentadas")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Ganadas.*33 % de las presentadas/ })).toBeInTheDocument();
+    expect(screen.getByText(/50 % de las identificadas/)).toBeInTheDocument();
+  });
+
+  it("con un periodo, el ponderado dice que no es el de todas y qué deja fuera", () => {
+    pintar();
+    expect(screen.getByText("salvo 1 sin importe comparable")).toBeInTheDocument();
+    backend.data = { ...METRICS, period_from: "2026-01-01T00:00:00Z" };
+    pintar();
+    expect(
+      screen.getByText("solo las identificadas en el periodo, salvo 1 sin importe comparable"),
+    ).toBeInTheDocument();
   });
 
   it("pulsar un brazo cambia los motivos que se ven", () => {

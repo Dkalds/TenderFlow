@@ -96,6 +96,7 @@ export function TableroAcciones({
             type="button"
             variant="outline"
             size="sm"
+            data-search-opener=""
             onPointerEnter={adelantarFiltros}
             onFocus={adelantarFiltros}
             className={cn("diana-tactil bg-transparent md:h-8", activos > 0 && ACTIVO)}

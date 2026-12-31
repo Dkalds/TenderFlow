@@ -243,6 +243,7 @@ export function EmbudoAncho({
 /** Por debajo de `xl` el río baja y los brazos salen a la derecha. */
 export function EmbudoEstrecho({ embudo }: { embudo: Embudo }) {
   const rio = rioResultadosMovil(useBrazos(embudo, "movil"));
+  const conversion = conversionDe(embudo); // Escritas: sin puntero no hay pista que abrir.
   const fila = (y: number, cuenta: React.ReactNode, x: number = ROTULO_MOVIL_X) => (
     <li>
       <Sitio x={x} y={y}>
@@ -273,7 +274,11 @@ export function EmbudoEstrecho({ embudo }: { embudo: Embudo }) {
         {embudo.enJuego ? fila(SITIOS_MOVIL.enJuego, <Cuenta n={embudo.enJuego} titulo="Sin presentar" />) : null}
         {embudo.retiradas ? fila(SITIOS_MOVIL.retiradas, <Cuenta n={embudo.retiradas} titulo="Retiradas" />) : null}
         {embudo.presentadas
-          ? fila(SITIOS_MOVIL.presentadas, <Cuenta n={embudo.presentadas} titulo="Presentadas" />, rio.orilla + 14)
+          ? fila(
+              SITIOS_MOVIL.presentadas,
+              <Cuenta n={embudo.presentadas} titulo="Presentadas" detalle={conversion.presentadas} />,
+              rio.orilla + 14,
+            )
           : null}
         {embudo.esperan
           ? fila(
@@ -286,7 +291,7 @@ export function EmbudoEstrecho({ embudo }: { embudo: Embudo }) {
           : null}
         <li className="absolute bottom-2 left-6">
           <Link href="/oportunidades?vista=cartera" className="flex min-h-13 items-center gap-2 rounded-md px-2.5">
-            <Cuenta n={embudo.ganadas} titulo="Ganadas" />
+            <Cuenta n={embudo.ganadas} titulo="Ganadas" detalle={conversion.ganadas} />
           </Link>
         </li>
       </ul>

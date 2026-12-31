@@ -7,7 +7,7 @@ import { MARCO } from "@/components/layout/marco";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { cn, formatCompactCurrency, formatNumber } from "@/lib/utils";
 import { GO_NO_GO } from "../../_lib/en-juego";
-import { FASES_ABIERTAS, type Fase } from "../../_lib/fases";
+import { FASES, FASES_ABIERTAS, type Fase } from "../../_lib/fases";
 import {
   anchosDelRioMovil,
   HONDO_MAR,
@@ -40,6 +40,7 @@ export function EnJuegoEstrecho({ datos, children }: { datos: DatosEnJuego; chil
     datos.foco === undefined
       ? (["go_no_go", ...FASES_ABIERTAS.map(({ key }) => key)] as const).find((key) => porFase.get(key)?.length)
       : datos.foco;
+  const cerradas = porFase.get("cerrada") ?? [];
 
   const tarjetas = (items: readonly Pursuit[], conBoya: boolean) => (
     <ul className="grid gap-3 pb-5 sm:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]">
@@ -63,12 +64,7 @@ export function EnJuegoEstrecho({ datos, children }: { datos: DatosEnJuego; chil
   return (
     <div className="bg-rail flex min-h-full flex-col">
       <div className={cn(MARCO, "space-y-3 px-4 pt-4 pb-2 md:px-6")}>
-        <Titular
-          enJuego={enJuego}
-          plazo={plazo}
-          onDecidir={() => irAFase("go_no_go")}
-          onReintentar={datos.recargarCifras}
-        />
+        <Titular enJuego={enJuego} plazo={plazo} onDecidir={datos.decidir} onReintentar={datos.recargarCifras} />
         {enJuego && metrics ? <Cifras enJuego={enJuego} metrics={metrics} /> : null}
       </div>
       {datos.aviso ? <div className="bg-background">{datos.aviso}</div> : null}
@@ -97,21 +93,21 @@ export function EnJuegoEstrecho({ datos, children }: { datos: DatosEnJuego; chil
                 abierta={abierta === fase.key}
                 onAbrir={() => irAFase(abierta === fase.key ? null : fase.key)}
               >
-                {items.length ? (
-                  tarjetas(items, true)
-                ) : (
-                  <p className="text-tf-body text-rail-muted pb-5">{fase.vacio}</p>
-                )}
+                {items.length ? tarjetas(items, true) : <Vacio>{datos.vacioDe(fase)}</Vacio>}
               </Tramo>
             );
           })}
           <Mar datos={datos} anchos={anchos} abierta={abierta === "cerrada"}>
-            {tarjetas(porFase.get("cerrada") ?? [], false)}
+            {cerradas.length ? tarjetas(cerradas, false) : <Vacio>{datos.vacioDe(FASES.at(-1)!)}</Vacio>}
           </Mar>
         </>
       )}
     </div>
   );
+}
+
+function Vacio({ children }: { children: string }) {
+  return <p className="text-tf-body text-rail-muted pb-5">{children}</p>;
 }
 
 function Tramo({
@@ -250,10 +246,14 @@ function Mar({
               onClick={() => irAFase(abierta ? null : "cerrada")}
               className="text-tf-body flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md text-left"
             >
-              <span className="flex-1 font-normal">
-                {enJuego
-                  ? `${formatNumber(enJuego.perdidas)} ${enJuego.perdidas === 1 ? "perdida" : "perdidas"} y ${formatNumber(enJuego.retiradas)} ${enJuego.retiradas === 1 ? "retirada" : "retiradas"}`
-                  : "Cerradas"}
+              {/* La lista trae todas las cerradas, también las ganadas de arriba. */}
+              <span className="flex-1">
+                <span className="text-tf-lede block">Cerradas</span>{" "}
+                {enJuego ? (
+                  <span className="block font-normal">
+                    {`${formatNumber(enJuego.perdidas)} ${enJuego.perdidas === 1 ? "perdida" : "perdidas"} y ${formatNumber(enJuego.retiradas)} ${enJuego.retiradas === 1 ? "retirada" : "retiradas"}`}
+                  </span>
+                ) : null}
               </span>
               <ChevronRight
                 className={cn("size-5 flex-none transition-transform", abierta && "rotate-90")}

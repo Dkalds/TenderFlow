@@ -259,8 +259,9 @@ misma banda de pino: una frase que dice cómo está todo, dos o tres cifras y un
   dique. Cada fase es un botón que la deja sola en filas. La tarjeta lleva a la vista
   lo que toca (decidir, presentar, pasar de fase); arrastrar es un atajo.
 - **Contratos**: un eje de dos años con cada contrato, su fin y la ventana en la que se
-  espera el nuevo concurso. Las obligaciones y la renovación, en la ficha lateral.
-- **Resultados**: de lo decidido a lo ganado, por qué se pierde y si acierta el Radar.
+  espera el nuevo concurso. Las obligaciones y la renovación, debajo del eje; en móvil,
+  dentro de su contrato.
+- **Resultados**: de lo identificado a lo ganado, por qué se pierde y si acierta el Radar.
 - **El río sale de `/pursuits/metrics`, que es de toda la organización**, y los filtros
   no lo tocan: filtran las tarjetas, y la banda de aviso lo dice (ADR-014).
 - **Un paso no se deshace desde aquí**: el embudo solo avanza, y ofrecerlo sería

@@ -30,7 +30,7 @@ export function ContratosAncho({ datos }: { datos: DatosContratos }) {
   return (
     <div className="flex min-h-full flex-col">
       <div className={cn(MARCO, "px-7 pt-5 pb-5")}>
-        <ContratosTitular cabecera={datos.cabecera} resumen={datos.resumen} />
+        <ContratosTitular datos={datos} />
         <div className="relative mt-5 pt-8">
           <CarrilDeMeses eje={eje} />
           <ul aria-label="Contratos por fecha de fin" className="relative">

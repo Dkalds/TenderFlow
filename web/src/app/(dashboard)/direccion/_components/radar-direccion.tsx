@@ -8,7 +8,7 @@
  *
  * Es una cohorte —lo que se **abrió** desde cada banda en el periodo y cómo
  * acabó—, no una ventana de cierres como el resto de la pantalla, y el panel
- * lo dice. El reparto completo, con tasa de cierre, está en Rendimiento.
+ * lo dice. El reparto completo, con tasa de cierre, está en Oportunidades → Resultados.
  */
 import Link from "next/link";
 

@@ -3,7 +3,7 @@
  * la decisión y la oferta, y el mar de lo ganado.
  *
  * Lo único que dice datos es el **ancho** del agua: el importe de cada fase a
- * una misma escala. El meandro y las ondas de la orilla son dibujo, y por eso
+ * una misma escala, y lo ganado con ella hasta su tope. El meandro y las ondas de la orilla son dibujo, y por eso
  * son fijos y pequeños: dos fases con el mismo importe miden lo mismo.
  *
  * Todo sale en cadenas para `<path d>` y en coordenadas del lienzo, sin tocar el
@@ -41,10 +41,15 @@ export function suave(desde: number, hasta: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** Medio ancho de cada tramo, todos a la misma escala: la mayor que respeta los topes. */
+/**
+ * Medio ancho de cada tramo: la mayor escala en la que las cinco fases respetan
+ * su tope. Lo ganado no la fija, solo se recorta: es todo lo de siempre, y con
+ * unos millones detrás dejaría las cinco en el mismo hilo.
+ */
 export function anchosDelRio(importes: readonly number[], topes: readonly number[] = TOPES): number[] {
-  const escala = Math.min(...importes.map((importe, i) => (importe > 0 ? topes[i] / importe : Infinity)));
-  return importes.map((importe) => (importe > 0 ? Math.max(HILO, importe * escala) : HILO));
+  const deFases = importes.slice(0, -1).map((importe, i) => (importe > 0 ? topes[i] / importe : Infinity));
+  const escala = Math.min(...deFases);
+  return importes.map((importe, i) => (importe > 0 ? Math.min(topes[i], Math.max(HILO, importe * escala)) : HILO));
 }
 
 /** El centro del cauce en `x`. */

@@ -79,6 +79,14 @@ it("es un solo enlace a la ficha: primero de quién es y después qué es", () =
   expect(screen.getByRole("link", { name: "Ayuntamiento Soporte SAP" })).toHaveAttribute("href", "/oportunidades/1");
 });
 
+it.each([
+  ["Licencias", "Lote 3 · Licencias"],
+  [null, "Lote 3 · Soporte SAP"],
+])("un lote dice cuál es y de qué: con título propio %s", (lote_titulo, texto) => {
+  montar({ lote_id: 7, lote_numero: "3", lote_titulo });
+  expect(screen.getByRole("link")).toHaveTextContent(texto);
+});
+
 it("la próxima acción solo se reclama cuando ya pasó su fecha", () => {
   const next_action = "Pedir al órgano el pliego técnico completo y sus anexos";
   expect(montar({ next_action, next_action_due: dentroDe(-2) })).toHaveTextContent(`${next_action}, hace 2 días`);

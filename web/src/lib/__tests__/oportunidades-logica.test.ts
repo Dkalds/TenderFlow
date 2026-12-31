@@ -10,7 +10,8 @@ import {
   repartoPerdidas,
   repartoRetiradas,
 } from "@/lib/motivos-perdida";
-import { fechaCorta, textoAdjudicacion } from "@/lib/adjudicacion-prevista";
+import { textoAdjudicacion } from "@/lib/adjudicacion-explicada";
+import { fechaCorta } from "@/lib/adjudicacion-prevista";
 import { origenFin, plazoRestante, urgenciaCartera } from "@/lib/cartera";
 import { etiquetaTrimestre, previsionOrdenada, supuestosEtapas } from "@/lib/pipeline-ponderado";
 
@@ -79,7 +80,8 @@ describe("motivos de pérdida", () => {
   });
 
   it("las retiradas cuentan aparte, con su propio total", () => {
-    const oportunidades_por_estado = [{ estado: "withdrawn" as const, n: 2, importe_eur: 0, sin_importe: 0 }];
+    const cuentas = { importe_eur: 0, sin_importe: 0, sin_decidir: 0 };
+    const oportunidades_por_estado = [{ estado: "withdrawn" as const, n: 2, ...cuentas }];
     expect(repartoRetiradas({ ...METRICS, oportunidades_por_estado })).toEqual({
       estado: "insuficiente",
       perdidas: 2,

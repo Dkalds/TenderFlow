@@ -5,6 +5,7 @@
  * La ventana del nuevo concurso (`relicitacion_*`) la estima la API, de 6 a 3
  * meses antes del fin; aquí solo se coloca.
  */
+import { fechaCorta } from "@/lib/adjudicacion-prevista";
 import type { ContratoCartera } from "@/lib/cartera";
 import { formatMonth } from "@/lib/utils";
 
@@ -57,9 +58,15 @@ export function relicitacionDe(
 
 export const haTerminado = ({ fecha_fin_efectiva: fin }: ContratoCartera, hoy: string) => fin != null && fin < hoy;
 
-/** Es el momento de moverse: el nuevo concurso se espera ya y nadie lo ha preparado. */
+/**
+ * Hay que moverse: el nuevo concurso se espera ya, o debería haber salido, y
+ * nadie lo ha preparado. Sigue pidiéndose hasta que el contrato termina: son
+ * los mismos que la API cuenta como «sin renovación preparada».
+ */
 export const pideRenovacion = (contrato: ContratoCartera, hoy: string) =>
-  relicitacionDe(contrato, hoy) === "ya" && contrato.renovacion_pursuit_id == null;
+  ["ya", "pasada"].includes(relicitacionDe(contrato, hoy) ?? "") &&
+  !haTerminado(contrato, hoy) &&
+  contrato.renovacion_pursuit_id == null;
 
 /** Los vivos por fecha de fin, los que no la tienen y, al final, los ya terminados. */
 export function ordenarContratos(contratos: readonly ContratoCartera[], hoy: string): ContratoCartera[] {
@@ -121,8 +128,9 @@ export function cabeceraContratos(
   if (!antes) return { primera, segunda: null, espera: false, detalle: null };
 
   const uno = vivos === 1;
-  const meses = antes.meses_restantes ?? 0;
-  const plazo = meses < 1 ? "queda menos de un mes" : meses === 1 ? "queda 1 mes" : `quedan ${meses} meses`;
+  // El día y no los meses que quedan: la API los resta por calendario, y del 31
+  // de diciembre al 1 de enero le sale «1 mes».
+  const fin = fechaCorta(antes.fecha_fin_efectiva!);
   const concurso = antes.renovacion_pursuit_id
     ? "Su renovación ya está en marcha."
     : {
@@ -134,7 +142,7 @@ export function cabeceraContratos(
   const organo = antes.organo_contratacion ? `${uno ? "Es de" : "Es el de"} ${antes.organo_contratacion}.` : null;
   return {
     primera,
-    segunda: uno ? `Le ${plazo}.` : `Al primero le ${plazo}.`,
+    segunda: uno ? `Acaba el ${fin}.` : `El primero acaba el ${fin}.`,
     espera: pideRenovacion(antes, hoy),
     detalle: [organo, concurso].filter(Boolean).join(" ") || null,
   };

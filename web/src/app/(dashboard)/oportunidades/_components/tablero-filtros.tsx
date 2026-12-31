@@ -36,6 +36,12 @@ export function TableroFiltros({
   onCambiar: (cambio: Partial<FiltrosTablero>) => void;
 }) {
   const idBuscador = React.useId();
+  const buscador = React.useRef<HTMLInputElement>(null);
+  // Radix enfoca el primer control al abrir la capa. La primera vez este contenido
+  // aún no ha llegado y el foco se queda en la capa: de ahí pasa al buscador.
+  React.useEffect(() => {
+    if (document.activeElement?.contains(buscador.current)) buscador.current?.focus();
+  }, []);
   return (
     <div className="grid gap-2">
       <label className="relative block" htmlFor={idBuscador}>
@@ -47,6 +53,7 @@ export function TableroFiltros({
         <Input
           id={idBuscador}
           data-search-input
+          ref={buscador}
           className={`${TALLA} pl-8`}
           placeholder="Título, referencia o responsable"
           value={filtros.q}

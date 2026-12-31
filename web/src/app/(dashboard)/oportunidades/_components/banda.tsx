@@ -38,12 +38,29 @@ export function Recuadro({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function CifraBanda({ rotulo, valor, detalle }: { rotulo: string; valor: string; detalle: string }) {
+export function CifraBanda({
+  rotulo,
+  valor,
+  detalle,
+  nota,
+  espera = false,
+}: {
+  rotulo: string;
+  valor: string;
+  detalle: string;
+  /** Lo que no cabe callar de la cifra: qué deja fuera, o qué parte pide algo (`espera`). */
+  nota?: string | null;
+  espera?: boolean;
+}) {
   return (
     <Pista contenido={detalle}>
-      <div className="flex flex-row-reverse items-baseline gap-1.5 xl:flex-col-reverse xl:items-end xl:gap-0">
+      {/* `justify-end` en columna invertida es arriba: con nota o sin ella, los números van a la misma altura. */}
+      <div className="flex flex-row-reverse items-baseline gap-1.5 xl:flex-col-reverse xl:items-end xl:justify-end xl:gap-0">
         <dt className="text-tf-body">
           {rotulo}
+          {nota ? (
+            <span className={cn("text-tf-meta block text-balance xl:max-w-52", espera && "text-sol")}>{nota}</span>
+          ) : null}
           <span className="sr-only">. {detalle}</span>
         </dt>
         <dd className="tf-tnum font-display text-tf-title xl:text-tf-display font-semibold whitespace-nowrap">

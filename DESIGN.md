@@ -267,7 +267,8 @@ rampa de cota la única de puntuación. Ningún botón va en color de cota y nin
 banda en verde de acción.
 
 **The One Sun Rule.** El sol va en el marco y dice dónde estás. La única excepción
-es Oportunidades, donde también dice qué espera por ti; si no espera nada, no sale.
+es Oportunidades, donde también dice qué espera por ti (si no espera nada, no sale),
+por qué pierdes y dónde cae hoy en el eje de los contratos.
 
 **The One Grey Family Rule.** Un solo gris, con un punto de verde, en todo el
 producto: nada de pizarra (tono ~200), ni negro puro, ni la paleta cruda de

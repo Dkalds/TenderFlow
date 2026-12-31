@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * La cronología del contrato seleccionado, dentro del inspector de Cartera.
+ * La cronología del contrato, plegada dentro de su ficha.
  *
  * `GET /pursuits/cartera/{id}/eventos` cuenta qué le pasó al contrato
  * **después** de ganarlo: adjudicación, formalización, modificaciones de
- * importe, prórrogas, anulación. Es lo que explica las dos cifras que la tabla
- * enseña sin justificar —por qué hay tres prórrogas y por qué la fecha de fin
- * se movió—, y hasta ahora no había forma de verlo desde el producto.
+ * importe, prórrogas, anulación. Es lo que explica las dos cifras que la ficha
+ * enseña sin justificar: por qué hay tres prórrogas y por qué la fecha de fin
+ * se movió.
  *
  * El orden y el texto de cada evento vienen de la API; aquí no se agrupa, no
  * se cuenta y no se deriva nada. `importe_delta_eur` sólo llega en las

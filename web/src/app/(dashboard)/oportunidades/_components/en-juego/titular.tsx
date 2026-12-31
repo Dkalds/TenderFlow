@@ -5,7 +5,7 @@ import { ArrowRight, RadioTower } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { PursuitMetrics } from "@/hooks/use-pursuits";
 import { cn, formatCompactCurrency, formatNumber } from "@/lib/utils";
-import { fraseDeDecision, type EnJuego } from "../../_lib/en-juego";
+import { fraseDeDecision, ponderadoDe, type EnJuego } from "../../_lib/en-juego";
 import { CifraBanda, CifrasBanda, FraseBanda } from "../banda";
 
 export function Titular({
@@ -17,7 +17,7 @@ export function Titular({
   /** `null` cuando las métricas no han llegado: sin ellas no se afirma ninguna cuenta. */
   enJuego: EnJuego | null;
   plazo: string | null;
-  onDecidir: () => void;
+  onDecidir: (() => void) | null;
   onReintentar: () => void;
 }) {
   if (!enJuego)
@@ -39,7 +39,7 @@ export function Titular({
       />
       {/* En una fila: debajo, el botón caería sobre el río cuando viene ancho. */}
       <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-3 xl:flex-nowrap">
-        {esperan ? (
+        {esperan && onDecidir ? (
           <Button type="button" className="flex-none max-md:h-11" onClick={onDecidir}>
             Decidir
             <ArrowRight aria-hidden="true" />
@@ -60,7 +60,7 @@ export function Titular({
   );
 }
 
-/** Lo que suman las abiertas, sin ponderar y ponderado, y cuánto se queda fuera por no tener importe. */
+/** Lo que suman las abiertas, sin ponderar y ponderado, y lo que cada cifra deja fuera: no es lo mismo. */
 export function Cifras({
   enJuego,
   metrics,
@@ -72,6 +72,7 @@ export function Cifras({
 }) {
   if (!enJuego.abiertas) return null;
   const sinImporte = enJuego.fases.reduce((suma, fase) => suma + fase.sinImporte, 0);
+  const ponderado = ponderadoDe(metrics);
   return (
     <div className={className}>
       <CifrasBanda>
@@ -80,18 +81,15 @@ export function Cifras({
           // Si ninguna lo publica, la suma no es cero: no se sabe.
           valor={formatCompactCurrency(sinImporte === enJuego.abiertas ? null : enJuego.importe)}
           detalle="Presupuesto sin IVA de las abiertas"
+          nota={sinImporte > 0 ? `salvo ${formatNumber(sinImporte)} sin importe comparable` : null}
         />
         <CifraBanda
           rotulo="ponderado"
-          valor={formatCompactCurrency(metrics.pipeline_value_eur)}
+          valor={formatCompactCurrency(ponderado.importe)}
           detalle="Oferta o presupuesto sin IVA, por la probabilidad de cada fase"
+          nota={ponderado.fuera}
         />
       </CifrasBanda>
-      {sinImporte > 0 ? (
-        <p className="text-tf-meta text-muted-foreground mt-1 xl:text-right">
-          {formatNumber(sinImporte)} sin importe comparable, sin sumar
-        </p>
-      ) : null}
     </div>
   );
 }

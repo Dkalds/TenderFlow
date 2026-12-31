@@ -70,7 +70,7 @@ type Cuadro = Schemas["CuadroDireccion"];
 
 /**
  * El desglose del valor ponderado, en la pantalla que lo pinta. Sin `periodo`:
- * Rendimiento entra en el histórico, la misma foto de hoy que esta tarjeta.
+ * Resultados entra en el histórico, la misma foto de hoy que esta tarjeta.
  */
 const REPARTO: EnlaceTarjeta = {
   href: "/oportunidades?vista=rendimiento",

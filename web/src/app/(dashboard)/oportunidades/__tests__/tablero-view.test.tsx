@@ -187,9 +187,12 @@ describe("TableroView · qué se pide y de qué se habla", () => {
       if (url.startsWith("/api/v1/pursuits")) return respuesta(500, { detail: "caída" });
       return [];
     });
-    montar();
+    montar({ plazo: "7d" });
     expect(await screen.findByText("No se pudieron cargar las oportunidades")).toBeInTheDocument();
     expect(screen.getByText("10 en juego.")).toBeInTheDocument();
+    // Sin la lista no se sabe cuántas casan: ni «0 de 9» ni un «Decidir» que no lleva a ningún sitio.
+    expect(screen.getByRole("button", { name: /^9 Identificada/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Decidir" })).not.toBeInTheDocument();
   });
 
   it("si fallan las cifras no se inventan: se dice, y las tarjetas siguen", async () => {
@@ -250,6 +253,49 @@ describe("TableroView · fases", () => {
     expect(screen.queryByText("Terminada")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Ver cerradas" }));
     expect(within(fase("Cerradas")).getByText("Terminada")).toBeInTheDocument();
+    // El botón pulsado desaparece: el foco sigue a lo que abre, y al volver regresa a él.
+    await waitFor(() => expect(fase("Cerradas")).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Todas las fases" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Ver cerradas" })).toHaveFocus());
+  });
+
+  it("si lo único que casa está cerrado, se abren las cerradas", async () => {
+    servir([fila(1, "Perdida hace tiempo", { status: "lost", outcome: "lost" })]);
+    montar({ q: "tiempo" });
+    expect(await screen.findByText("Perdida hace tiempo")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Todas las fases" }));
+    expect(screen.queryByText("Perdida hace tiempo")).not.toBeInTheDocument();
+  });
+
+  it("una fase vacía por los filtros, o por el recorte, no dice que no haya ninguna", async () => {
+    servir([fila(1, "Uno")]);
+    const { filtrar } = montar();
+    await screen.findByText("Uno");
+    const sinNada = fase("Decisión").textContent;
+
+    filtrar({ plazo: "7d" });
+    await waitFor(() => expect(fase("Decisión")).toHaveTextContent("Ninguna con estos filtros."));
+    expect(fase("Decisión").textContent).not.toBe(sinNada);
+  });
+
+  it("«Decidir» quita los filtros si esconden las que esperan", async () => {
+    servir([fila(1, "Uno")]);
+    const { onLimpiar } = montar({ plazo: "7d" });
+    fireEvent.click(await screen.findByRole("button", { name: "Decidir" }));
+    expect(onLimpiar).toHaveBeenCalledTimes(1);
+  });
+
+  it("en una sola fase caben la próxima acción y lo que se espera de cada una", async () => {
+    const expected_award = { metodo: "hito", fecha: "2027-03-04" } as Pursuit["expected_award"];
+    servir([
+      fila(1, "En marcha", { next_action: "Llamar al socio", next_action_due: diaISOEnDias(5) }),
+      fila(2, "Presentada", { status: "submitted", expected_award }),
+    ]);
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: /^9 Identificada/ }));
+    expect(screen.getByText("Llamar al socio, en 5 días")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Presentada/ }));
+    expect(screen.getByText("Adjudicación el 4 mar 2027")).toBeInTheDocument();
   });
 
   it("decidir desde la tarjeta pide el motivo y lleva la oportunidad a preparar la oferta", async () => {
@@ -392,8 +438,9 @@ describe("TableroView · en estrecho", () => {
   it("si lo único que casa está cerrado, se abren las cerradas", async () => {
     servir([fila(1, "Perdida hace tiempo", { status: "lost", outcome: "lost" })]);
     montar({ q: "tiempo" });
-    fireEvent.click(await screen.findByRole("button", { name: "3 perdidas y 1 retirada" }));
-    expect(screen.getByText("Perdida hace tiempo")).toBeInTheDocument();
+    expect(await screen.findByText("Perdida hace tiempo")).toBeInTheDocument();
+    const cerradas = screen.getByRole("button", { name: "Cerradas 3 perdidas y 1 retirada" });
+    expect(cerradas).toHaveAttribute("aria-expanded", "true");
   });
 });
 
@@ -433,7 +480,10 @@ describe("TableroAcciones", () => {
     const onCambiar = await cabecera(3);
     expect(screen.queryByRole("textbox", { name: "Buscar oportunidad" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
-    fireEvent.change(await screen.findByRole("textbox", { name: "Buscar oportunidad" }), { target: { value: "SAP" } });
+    const buscador = await screen.findByRole("textbox", { name: "Buscar oportunidad" });
+    // Es a donde lleva «/», también la primera vez, con los filtros aún por llegar.
+    await waitFor(() => expect(buscador).toHaveFocus());
+    fireEvent.change(buscador, { target: { value: "SAP" } });
     expect(onCambiar).toHaveBeenCalledWith({ q: "SAP" });
   });
 

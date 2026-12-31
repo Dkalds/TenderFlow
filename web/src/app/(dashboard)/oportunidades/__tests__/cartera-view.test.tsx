@@ -18,7 +18,7 @@ const { toastSuccess, mutate, servidor } = vi.hoisted(() => ({
   mutate: vi.fn(),
   servidor: {
     cartera: {} as Record<string, unknown>,
-    resumen: { data: undefined as Record<string, number> | undefined, isPending: false },
+    resumen: {} as { data?: Record<string, number>; isPending?: boolean; failureCount?: number; refetch?: () => void },
     eventos: { data: [] as object[] | undefined, isPending: false, error: null },
     eventosPedidos: [] as (number | null)[],
   },
@@ -126,11 +126,15 @@ describe("Contratos · cabecera", () => {
     expect(container.querySelector(".tf-shimmer")).not.toBeNull();
   });
 
-  it("sin el resumen no inventa cuántos hay, y los contratos siguen", () => {
-    servidor.resumen = { data: undefined, isPending: false };
+  it("sin el resumen no inventa cuántos hay, y los contratos siguen sin esperar a los reintentos", () => {
+    const refetch = vi.fn();
+    servidor.resumen = { data: undefined, isPending: true, failureCount: 1, refetch };
     pintar();
     expect(screen.getByText("Contratos en ejecución.")).toBeInTheDocument();
     expect(lista().getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getByRole("alert")).toHaveTextContent("No se pudieron cargar las cifras");
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(refetch).toHaveBeenCalled();
   });
 
   it("sin contratos dice cuándo habrá, y si falla deja reintentar", () => {
@@ -162,7 +166,7 @@ describe("Contratos · elegido", () => {
     const vida = within(ficha().getByRole("list", { name: "Vida del contrato" }));
     expect(vida.getAllByRole("listitem").map((paso) => paso.textContent)).toEqual([
       expect.stringContaining("1 ene 2025"),
-      expect.stringContaining("Se espera ya"),
+      expect.stringContaining("Se espera ya, hasta oct 2026"),
       expect.stringContaining("1 ene 2027"),
     ]);
     for (const evento of ["Contrato formalizado", "Ampliación de alcance", /\+12 mil €/]) {

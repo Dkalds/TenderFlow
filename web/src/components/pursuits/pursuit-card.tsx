@@ -17,10 +17,12 @@ import { cn } from "@/lib/utils";
 import type { EtiquetaAplicada } from "@/hooks/use-etiquetas";
 import type { Pursuit } from "@/hooks/use-pursuits";
 
-/** De quién es y qué es, como un solo enlace a la ficha. Con lote, el lote: el título lo comparten todos. */
+/** De quién es y qué es, como un solo enlace a la ficha. Con lote, el lote y lo que abarca. */
 export function EnlaceOportunidad({ pursuit, className }: { pursuit: Pursuit; className?: string }) {
   const titulo = pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`;
   const lote = loteEtiqueta(pursuit);
+  // Un lote sin título propio es «Lote 3»: solo no dice de qué es.
+  const loteConTitulo = lote && !pursuit.lote_titulo ? `${lote} · ${titulo}` : lote;
   return (
     <Link href={`/oportunidades/${pursuit.id}`} className={cn("hover:text-primary block min-w-0 flex-1", className)}>
       <span className="text-tf-body line-clamp-2 leading-snug font-semibold">
@@ -30,7 +32,7 @@ export function EnlaceOportunidad({ pursuit, className }: { pursuit: Pursuit; cl
           lector diría el título dos veces. */}
       <Pista contenido={lote ? `${titulo}. ${lote}` : titulo}>
         <span className="text-tf-meta text-muted-foreground mt-0.5 line-clamp-2 leading-snug">
-          {lote ?? <TituloLicitacion titulo={titulo} unaLinea="siempre" />}
+          {loteConTitulo ?? <TituloLicitacion titulo={titulo} unaLinea="siempre" />}
         </span>
       </Pista>
     </Link>
