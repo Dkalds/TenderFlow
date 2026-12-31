@@ -279,8 +279,8 @@ const ADJUDICADA_A_INDRA = { expediente_cerrado: true, expediente_estado: "ADJ",
 const ANTICIPADA = item({
   ...SIN_ACCION,
   ...ADJUDICADA_A_INDRA,
-  urgencia: "vencida",
-  banda: "vencida",
+  urgencia: "mes",
+  banda: "mes",
   due_kind: "relicitacion",
   due_date: "2026-08-01",
   dias_restantes: -12,
@@ -1260,13 +1260,15 @@ describe("AgendaView — la renovación anticipada no es un plazo perdido (CU-43
     expect(inspector().getByText("Relicitación")).toBeInTheDocument();
   });
 
-  it("sin fecha de fin lo dice, en vez de una ventana sin día", () => {
-    const sinFin = { due_date: null, dias_restantes: null, fecha_fin_efectiva: null, fecha_fin_origen: "desconocida" };
-    pintar({ items: [{ ...ANTICIPADA, ...sinFin, urgencia: "sin_fecha", banda: "sin_fecha" }] });
+  it.each([
+    ["sin fecha de fin lo dice", null, "sin fecha de fin publicada"],
+    ["con el contrato terminado no dice que vence", "2026-07-31", "contrato venció el 31 jul 2026"],
+  ])("%s, en vez de una ventana sin día", (_caso, fecha_fin_efectiva, dice) => {
+    const sinVentana = { due_date: null, dias_restantes: null, relicitacion_desde: null, relicitacion_hasta: null };
+    const fin = { fecha_fin_efectiva, fecha_fin_origen: fecha_fin_efectiva ? "real" : "desconocida" };
+    pintar({ items: [{ ...ANTICIPADA, ...sinVentana, ...fin, urgencia: "sin_fecha", banda: "sin_fecha" }] });
 
-    expect(
-      filas().getByText(/^Ventana de relicitación · lo tiene Indra · sin fecha de fin publicada · /),
-    ).toBeInTheDocument();
+    expect(filas().getByText(new RegExp(`^Ventana de relicitación · lo tiene Indra · ${dice} · `))).toBeInTheDocument();
   });
 
   it("«Retirar las N» no se la lleva por delante", () => {

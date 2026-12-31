@@ -245,17 +245,24 @@ def _pursuit_item(row: AgendaPursuitRow, hoy: date) -> PipelineAgendaItem:
 def _fecha_de_anticipada(row: AgendaPursuitRow, hoy: date) -> dict[str, Any]:
     """Cuándo toca moverse por el contrato que se anticipa: su ventana de relicitación.
 
-    Sin fecha de fin no hay ventana, y la fila va en ``sin_fecha``.
+    Con la ventana ya abierta se está a tiempo: va en ``mes`` y no en
+    ``vencida``. Sin fecha de fin no hay ventana, y si el contrato ya terminó
+    tampoco queda día que esperar: ``sin_fecha``. No ``plazo_pasado``, que se
+    retira en bloque: la fecha suele ser estimada y hay prórrogas sin publicar.
     """
-    desde, hasta = map(a_fecha, ventana_relicitacion(row.get("contrato_fin")))
+    fin = a_fecha(row.get("contrato_fin"))
+    desde = hasta = None
+    if fin is not None and fin >= hoy:
+        desde, hasta = map(a_fecha, ventana_relicitacion(row.get("contrato_fin")))
     dias = (desde - hoy).days if desde is not None else None
+    tramo = "mes" if dias is not None and dias < 0 else _urgencia(dias)
     return {
-        "urgencia": _urgencia(dias),
-        "banda": _urgencia(dias),
+        "urgencia": tramo,
+        "banda": tramo,
         "due_date": desde,
         "due_kind": "relicitacion",
         "dias_restantes": dias,
-        "fecha_fin_efectiva": a_fecha(row.get("contrato_fin")),
+        "fecha_fin_efectiva": fin,
         "fecha_fin_origen": row.get("contrato_fin_origen"),
         "relicitacion_desde": desde,
         "relicitacion_hasta": hasta,

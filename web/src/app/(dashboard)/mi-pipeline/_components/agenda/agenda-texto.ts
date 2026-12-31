@@ -129,10 +129,13 @@ export function origenFechaFin(origen: string | null | undefined): string | null
   return origen ? (ORIGEN_FECHA_FIN[origen] ?? null) : null;
 }
 
-/** Cuándo acaba el contrato cuya relicitación se espera o, si no se sabe, por qué. */
+/**
+ * Cuándo acaba el contrato cuya relicitación se espera o, si no se sabe, por
+ * qué. Con fecha de fin y sin ventana, el contrato ya terminó: lo decide la API.
+ */
 function finDelContrato(item: PipelineAgendaItem): string | null {
   return item.fecha_fin_efectiva
-    ? `contrato vence el ${formatDate(item.fecha_fin_efectiva)}`
+    ? `contrato ${item.due_date ? "vence" : "venció"} el ${formatDate(item.fecha_fin_efectiva)}`
     : origenFechaFin(item.fecha_fin_origen);
 }
 

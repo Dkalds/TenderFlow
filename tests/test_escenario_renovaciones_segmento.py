@@ -13,7 +13,9 @@ from urllib.parse import parse_qsl, urlparse
 import pytest
 
 from db.database import connect
+from db.empresas import create_empresa, link_adjudicaciones
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
+from tests.recorridos import abrir_oportunidad, exigir
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
@@ -74,6 +76,30 @@ def correos(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     monkeypatch.setattr("scheduler.watchlist_alerts.enviar_email_transaccional", _enviar)
     monkeypatch.setattr("services.app_urls.frontend_base_url", lambda: "https://consola.test")
     return enviados
+
+
+def test_cu43_lo_que_anticipo_me_espera_en_la_agenda_y_no_cuenta_como_perdido(client, api_db):
+    """CU-43 — de Renovaciones a la agenda y a la ficha, aunque la ingesta siga trabajando."""
+    _adjudicado("REN-ANTICIPA", "Soporte SAP", dias=150, importe=120_000, tecnologia="SAP")
+    with connect() as c:
+        c.execute("UPDATE adjudicaciones SET fecha_adjudicacion = '2024-05-01'")
+        empresa_id = create_empresa(c, nombre_canonico="Incumbente SA")
+        (adjudicacion_id,) = c.execute("SELECT id FROM adjudicaciones").fetchone()
+    ana = abrir_sesion("anticipa-ana@example.com", client, nombre="Ana")
+    pid = abrir_oportunidad(ana, "REN-ANTICIPA")["id"]
+
+    # La cola de revisión puede tardar días en decir de qué empresa es.
+    with connect() as c:
+        link_adjudicaciones(c, [(empresa_id, adjudicacion_id)])
+
+    [fila] = exigir(ana.get("/pursuits/agenda"))["items"]
+    assert (fila["pursuit_id"], fila["due_kind"]) == (pid, "relicitacion")
+    # Su ventana ya está abierta: se está a tiempo, no hay nada vencido.
+    assert (fila["banda"], fila["urgencia"], fila["cuenta_en"]) == ("mes", "mes", ["sin_paso"])
+    assert (fila["dias_restantes"] < 0, fila["adjudicatario"]) == (True, "Incumbente SA")
+
+    adjudicacion = exigir(ana.get(f"/pursuits/{pid}"))["adjudicacion"]
+    assert adjudicacion["renovacion_anticipada"] is True
 
 
 def test_cu43_me_entero_de_lo_que_vence_en_mi_segmento_y_de_quien_lo_tiene(client, api_db, correos):

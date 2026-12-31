@@ -15194,8 +15194,9 @@ export interface components {
          *       adjudicatarios en ``adjudicatario``. Si se abrió con el contrato ya
          *       adjudicado es una **renovación anticipada**: ``due_kind`` es
          *       ``relicitacion``, ``due_date`` el inicio de esa ventana (NULL si no
-         *       consta cuándo acaba el contrato) y ``adjudicatario`` quien lo tiene, y
-         *       lleva ``fecha_fin_efectiva``, ``fecha_fin_origen`` y la ventana.
+         *       consta cuándo acaba el contrato o si ya acabó) y ``adjudicatario`` quien
+         *       lo tiene, y lleva ``fecha_fin_efectiva``, ``fecha_fin_origen`` y la
+         *       ventana. Con la ventana ya abierta va en ``mes``, nunca en ``vencida``.
          *     - ``hito``: los campos del pursuit al que pertenece, más ``hito``. Sin
          *       fecha, su ``banda`` es la de la oportunidad: se lee debajo de ella.
          *     - ``tarea``: los mismos campos del pursuit al que pertenece, más
@@ -16041,6 +16042,11 @@ export interface components {
             /** N Ofertas */
             n_ofertas?: number | null;
             puntuaciones?: components["schemas"]["PuntuacionesActa"] | null;
+            /**
+             * Renovacion Anticipada
+             * @default false
+             */
+            renovacion_anticipada: boolean;
             /** Resultado Sugerido */
             resultado_sugerido?: ("won" | "lost") | null;
         };

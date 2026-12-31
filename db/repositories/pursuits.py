@@ -131,12 +131,15 @@ _ADJUDICACION_DEL_PURSUIT_SQL = (
 
 # El contrato que anticipa la oportunidad ``p``: una adjudicación suya que ya
 # constaba cuando se abrió, de un contrato que entonces seguía vivo. Nadie llegó
-# tarde a esa licitación; se espera la siguiente. La comparten la agenda y el
-# aviso de cierre por lo mismo que la de arriba. Los dos instantes son texto ISO
-# en UTC, y uno sin ``primera_extraccion`` no afirma nada.
+# tarde a esa licitación; se espera la siguiente. La comparten la agenda, la
+# ficha y el aviso de cierre por lo mismo que la de arriba. Los instantes son
+# texto ISO en UTC, y uno sin dato no afirma nada. Basta una de las dos fechas:
+# enlazar la adjudicación con su empresa reescribe ``primera_extraccion``
+# (``db.empresas._ENLAZAR_SET``), y a veces no se publica la de adjudicación.
 _CONTRATO_ANTICIPADO_SQL = (
     "FROM adjudicaciones a WHERE " + _ADJUDICACION_DEL_PURSUIT_SQL + " "
-    "AND a.primera_extraccion <= p.identified_at "
+    "AND (a.primera_extraccion <= p.identified_at "
+    "     OR LEFT(a.fecha_adjudicacion, 10) < LEFT(p.identified_at, 10)) "
     f"AND COALESCE({FECHA_FIN_SQL} >= LEFT(p.identified_at, 10), TRUE)"
 )
 
@@ -1182,6 +1185,17 @@ class PursuitRepository:
                 "WHERE responsible_user_id = %s OR created_by_user_id = %s OR updated_by_user_id = %s",
                 (user_id, user_id, user_id, user_id, user_id, user_id),
             )
+
+    def es_anticipada(self, pursuit_id: int) -> bool:
+        """Si la oportunidad se abrió con el contrato ya adjudicado, a la espera del siguiente."""
+        with connect_read() as conn:
+            cur = conn.execute(
+                "SELECT 1 FROM pursuits p "
+                "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
+                "WHERE p.id = %s AND EXISTS (SELECT 1 " + _CONTRATO_ANTICIPADO_SQL + ")",
+                (pursuit_id,),
+            )
+            return cur.fetchone() is not None
 
     def open_with_award_rows(self, *, limit: int = 500) -> list[OpenWithAwardRow]:
         """Pursuits abiertos con adjudicación publicada **y sin avisar todavía**.

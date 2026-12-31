@@ -66,7 +66,7 @@ La regla, en SQL: existe una adjudicación de la oportunidad (`_ADJUDICACION_DEL
 
 - [ ] **Step 2: Tests puros** en `tests/test_pursuits_agenda.py`, clase `TestAnticipada` (HOY es 2026-08-13):
   - fin `2027-05-31` → `(banda, due_kind, due_date) == ("despues", "relicitacion", date(2026, 11, 30))` y `cuenta_en == ["sin_paso"]`;
-  - fin `2026-12-31` → ventana abierta: `banda == "vencida"`, `dias_restantes < 0`, `cuenta_en == ["sin_paso"]`;
+  - fin `2026-12-31` → ventana abierta: `banda == "mes"` (se está a tiempo), `dias_restantes < 0`, `cuenta_en == ["sin_paso"]`;
   - sin fin → `banda == "sin_fecha"`, `due_date is None`;
   - `status="submitted"` → `banda == "en_resolucion"`, `due_kind == "plazo"`;
   - con ventana abierta, `kpis.vence_semana == 0`.
