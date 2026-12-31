@@ -5147,8 +5147,9 @@ export interface paths {
          *     Cada fila lleva una sola fecha y dice de qué clase es (`due_kind`): plazo
          *     de presentación (`pursuit`, `senal`), vencimiento de una tarea (`tarea`),
          *     inicio de la ventana de relicitación o fin efectivo de un contrato propio
-         *     (`contrato`). Las renovaciones del mercado sólo entran con
-         *     `incluir_mercado=true`.
+         *     (`contrato`). Una oportunidad abierta con el contrato ya adjudicado es una
+         *     renovación anticipada: su `due_kind` es `relicitacion`. Las renovaciones del
+         *     mercado sólo entran con `incluir_mercado=true`.
          *
          *     `banda` es el tramo en el que va la fila: su `urgencia`, salvo cuando el
          *     plazo ya no obliga (`plazo_pasado`: pasó sin oferta; `en_resolucion`: la
@@ -15142,8 +15143,9 @@ export interface components {
          *     Cada uno es el número de filas que lo llevan en ``cuenta_en``, y los cuatro
          *     de oportunidades miran solo las que **siguen vivas**: un plazo que pasó sin
          *     oferta cuenta en ``plazo_pasado`` y en ninguno más, y una oferta presentada
-         *     no cuenta en ninguno. Así el número de un contador y las filas que deja al
-         *     pulsarlo son siempre los mismos.
+         *     no cuenta en ninguno. Una renovación anticipada cuenta solo en ``sin_paso``:
+         *     aún no hay pliego que decidir ni oferta que presentar. Así el número de un
+         *     contador y las filas que deja al pulsarlo son siempre los mismos.
          */
         PipelineAgendaContadores: {
             /**
@@ -15189,7 +15191,12 @@ export interface components {
          *       informativo, no como la fecha del compromiso. Lleva además lo que la
          *       ingesta sabe del expediente: ``expediente_estado``,
          *       ``expediente_cerrado`` y, si ya hay adjudicación publicada, sus
-         *       adjudicatarios en ``adjudicatario``.
+         *       adjudicatarios en ``adjudicatario``. Si se abrió con el contrato ya
+         *       adjudicado es una **renovación anticipada**: ``due_kind`` es
+         *       ``relicitacion``, ``due_date`` el inicio de esa ventana (NULL si no
+         *       consta cuándo acaba el contrato o si ya acabó) y ``adjudicatario`` quien
+         *       lo tiene, y lleva ``fecha_fin_efectiva``, ``fecha_fin_origen`` y la
+         *       ventana. Con la ventana ya abierta va en ``mes``, nunca en ``vencida``.
          *     - ``hito``: los campos del pursuit al que pertenece, más ``hito``. Sin
          *       fecha, su ``banda`` es la de la oportunidad: se lee debajo de ella.
          *     - ``tarea``: los mismos campos del pursuit al que pertenece, más
@@ -16035,6 +16042,11 @@ export interface components {
             /** N Ofertas */
             n_ofertas?: number | null;
             puntuaciones?: components["schemas"]["PuntuacionesActa"] | null;
+            /**
+             * Renovacion Anticipada
+             * @default false
+             */
+            renovacion_anticipada: boolean;
             /** Resultado Sugerido */
             resultado_sugerido?: ("won" | "lost") | null;
         };

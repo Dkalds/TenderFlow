@@ -247,7 +247,9 @@ def mi_agenda(
     ``tarea``, ``contrato`` ganado, ``senal`` licitación que casa con una alerta) y
     ``que_vence`` de qué es la fecha: ``plazo`` de presentación, ``hito_pliego``,
     ``accion``, ``fin_contrato`` o ``relicitacion``. ``dias_restantes`` negativo es
-    que ya pasó.
+    que ya pasó; en ``relicitacion``, que la ventana ya está abierta. Un ``pursuit``
+    con ``relicitacion`` anticipa un contrato que hoy tiene otro: no es una
+    licitación perdida ni hay que presentar oferta todavía.
 
     Un ``hito`` trae ``plazo_del_pliego`` (consultas, visita, garantía…) y
     ``origen_de_la_fecha``: ``leida`` en el pliego o ``calculada`` por Outvey,

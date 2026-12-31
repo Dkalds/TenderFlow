@@ -11,6 +11,10 @@
  * que era la del pliego, o dejaba pasar la del pliego creyendo que era suya.
  * Ahora la API manda las dos por separado y esta caja las presenta como lo
  * que son: una externa y una interna.
+ *
+ * En una renovación anticipada todavía no hay pliego: la fecha externa es la
+ * ventana en la que se espera la relicitación, y detrás el fin del contrato del
+ * que sale.
  */
 
 import type * as React from "react";
@@ -18,8 +22,8 @@ import { cn, EMPTY, formatDate } from "@/lib/utils";
 import { SectionTitle } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
-import { claseChip, FORMA_CHIP_PLAZO } from "./agenda-meta";
-import { plazoChip } from "./agenda-texto";
+import { claseChip, esAnticipada, FORMA_CHIP_PLAZO } from "./agenda-meta";
+import { origenFechaFin, plazoChip } from "./agenda-texto";
 import { NextActionEditor } from "./next-action-editor";
 
 function Fecha({
@@ -66,6 +70,8 @@ export function AgendaFechas({
   const esTarea = item.kind === "tarea";
   const accion = esTarea ? item.due_date : item.next_action_due;
   const textoAccion = esTarea ? (item.tarea_texto ?? item.next_action) : item.next_action;
+  const externa = esTarea ? oportunidad : item;
+  const anticipada = externa != null && esAnticipada(externa);
 
   return (
     <div>
@@ -73,14 +79,25 @@ export function AgendaFechas({
       <dl className="text-tf-meta mb-2 space-y-0.5">
         {/* En una tarea, sin la fila de su oportunidad no se sabe el plazo: la
             línea se omite, que un «—» diría que no tiene. */}
-        {esTarea ? (
-          oportunidad?.due_date && (
-            <Fecha label="Presentación" duenno="Externo" valor={oportunidad.due_date}>
-              <span className={cn(FORMA_CHIP_PLAZO, claseChip(oportunidad))}>{plazoChip(oportunidad)}</span>
-            </Fecha>
-          )
-        ) : (
-          <Fecha label="Presentación" duenno="Externo" valor={item.due_date} />
+        {externa && (!esTarea || externa.due_date) && (
+          <Fecha
+            label={anticipada ? "Relicitación" : "Presentación"}
+            duenno="Externo"
+            valor={externa.due_date}
+            detalle={
+              anticipada && externa.relicitacion_hasta ? `hasta el ${formatDate(externa.relicitacion_hasta)}` : null
+            }
+          >
+            {esTarea && <span className={cn(FORMA_CHIP_PLAZO, claseChip(externa))}>{plazoChip(externa)}</span>}
+          </Fecha>
+        )}
+        {anticipada && (
+          <Fecha
+            label="Fin del contrato"
+            duenno="Externo"
+            valor={externa.fecha_fin_efectiva}
+            detalle={origenFechaFin(externa.fecha_fin_origen)}
+          />
         )}
         {!soloPlazo && <Fecha label="Próxima acción" duenno="Interna" valor={accion} detalle={textoAccion} />}
       </dl>

@@ -507,6 +507,62 @@ class TestBanda:
         assert _item_tarea("2026-08-10").banda == "vencida"
 
 
+class TestAnticipada:
+    """La oportunidad se abrió con el contrato ya adjudicado: se espera su relicitación."""
+
+    def _anticipada(self, fin: str | None, **fila: Any) -> Any:
+        row = {
+            "decision": "pending",
+            "status": "identified",
+            "tender_estado": "ADJ",
+            "adjudicatarios": "Indra",
+            "anticipada": True,
+            "contrato_fin": fin,
+            "contrato_fin_origen": "estimada_inicio" if fin else "desconocida",
+        }
+        [item] = spa._marcar([_item_pursuit("2024-03-01", **{**row, **fila})])
+        return item
+
+    @pytest.mark.parametrize(
+        ("fin", "banda", "due_date"),
+        [
+            pytest.param("2027-05-31", "despues", date(2026, 11, 30), id="ventana_por_abrir"),
+            # Se está a tiempo: ni «Vencidas» ni el carril rojo del Resumen.
+            pytest.param("2026-12-31", "mes", date(2026, 6, 30), id="ventana_abierta"),
+            pytest.param(None, "sin_fecha", None, id="sin_fecha_de_fin"),
+        ],
+    )
+    def test_su_fecha_es_la_ventana_de_relicitacion(
+        self, fin: str | None, banda: str, due_date: date | None
+    ) -> None:
+        item = self._anticipada(fin)
+        assert (item.banda, item.due_kind, item.due_date) == (banda, "relicitacion", due_date)
+        assert (item.relicitacion_desde, item.due_hora) == (due_date, None)
+        assert item.urgencia == banda
+        assert item.fecha_fin_efectiva == (date.fromisoformat(fin) if fin else None)
+        assert (item.expediente_cerrado, item.adjudicatario) == (True, "Indra")
+
+    def test_con_el_contrato_terminado_no_hay_ventana_ni_se_da_por_perdida(self) -> None:
+        """Sin día que esperar va abajo; en «Por cerrar» se retiraría en bloque."""
+        item = self._anticipada("2026-07-31")
+        assert (item.banda, item.due_kind, item.due_date) == ("sin_fecha", "relicitacion", None)
+        assert (item.fecha_fin_efectiva, item.relicitacion_desde) == (date(2026, 7, 31), None)
+        assert item.cuenta_en == ["sin_paso"]
+
+    # La segunda abre su ventana dentro de esta semana: tampoco es una oferta que presentar.
+    @pytest.mark.parametrize("fin", ["2027-05-31", "2027-02-15", "2026-12-31", None])
+    def test_solo_cuenta_en_sin_proxima_accion(self, fin: str | None) -> None:
+        """No hay pliego publicado: ni oferta que presentar ni Go/No-Go que decidir."""
+        item = self._anticipada(fin)
+        assert item.cuenta_en == ["sin_paso"]
+        assert spa._agenda_kpis([item]).vence_semana == 0
+        assert self._anticipada(fin, next_action="Llamar al órgano").cuenta_en == []
+
+    def test_con_la_oferta_presentada_manda_la_oferta(self) -> None:
+        item = self._anticipada("2027-05-31", status="submitted")
+        assert (item.banda, item.due_kind, item.cuenta_en) == ("en_resolucion", "plazo", [])
+
+
 class TestContadores:
     """Cada fila dice en qué contadores cuenta, y el contador es ese recuento.
 

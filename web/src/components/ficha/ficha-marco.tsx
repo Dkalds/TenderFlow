@@ -6,7 +6,7 @@
  * nada, ADR-014).
  *
  * En un marco o un SDA: cuántas empresas están admitidas, si la tuya es una de
- * ellas, hasta cuándo está vivo —la fecha de Renovaciones en Mercado— y los
+ * ellas, hasta cuándo está vivo —la misma fecha que en Renovaciones— y los
  * contratos basados que lo citan.
  *
  * En un contrato basado: los admitidos de su marco, que son los que compiten.

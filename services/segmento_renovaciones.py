@@ -35,7 +35,7 @@ from shared.numeric import formatear_euros
 #: puntúa lo que sigue abierto. Una regla que **solo** tenga estos no vigila
 #: ningún segmento.
 # shortcut: `excluir_organos` y `excluir_cpvs` no filtran avisos de renovaciones
-# hasta añadir parámetros de exclusión a `/mercado?vista=renovaciones`.
+# hasta añadir parámetros de exclusión a la pestaña Renovaciones de la Agenda.
 CRITERIOS_SIN_SEGMENTO: frozenset[str] = frozenset(
     {
         "plazo_min_dias",
@@ -136,11 +136,11 @@ class Segmento:
         return " · ".join(p for p in partes if p) or "tu regla"
 
     def ruta(self, *, meses: int) -> str:
-        """La pantalla de Renovaciones con este segmento ya filtrado.
+        """La pestaña Renovaciones de la Agenda con este segmento ya filtrado.
 
         Los nombres son los que lee el cliente: los del ámbito
         (``web/src/lib/filter-params.ts``) y, para lo que el ámbito no tiene,
-        los propios de la vista (``mercado/_hooks/use-renovaciones.ts``).
+        los propios de la vista (``mi-pipeline/_hooks/use-renovaciones.ts``).
         """
         consulta: dict[str, str] = {"vista": "renovaciones", "meses": str(meses)}
         valores: dict[str, str | None] = {
@@ -156,7 +156,7 @@ class Segmento:
             "tipo_contrato": self.tipo_contrato,
         }
         consulta.update({clave: valor for clave, valor in valores.items() if valor})
-        return f"/mercado?{urlencode(consulta)}"
+        return f"/mi-pipeline?{urlencode(consulta)}"
 
 
 def _numero(valor: float | None) -> str | None:

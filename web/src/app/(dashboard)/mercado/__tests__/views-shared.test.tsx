@@ -28,7 +28,6 @@ describe("vistas de Mercado", () => {
     ["geografia", "geografia"],
     ["tecnologias", "tecnologias"],
     ["organos", "organos"],
-    ["renovaciones", "renovaciones"],
   ])("el 308 de /%s lleva a ?vista=%s, y nada lo tapa", (ruta, vista) => {
     // El redirect es lo que mantiene vivo un marcador de `/geografia`…
     expect(redirects.get(`/${ruta}`)).toBe(`/mercado?vista=${vista}`);
