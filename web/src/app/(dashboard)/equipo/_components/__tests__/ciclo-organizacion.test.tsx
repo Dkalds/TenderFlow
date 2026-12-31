@@ -1,4 +1,4 @@
-/** Equipo › Organización: salir, traspasar y borrar (CU-26). Cada rol ve solo lo que puede hacer. */
+/** Equipo › Personas: salir, traspasar y borrar (CU-26). Cada rol ve solo lo que puede hacer. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
@@ -101,6 +101,7 @@ describe("Salir", () => {
 
 it("Traspasar solo ofrece miembros activos que no son quien mira, y confirma antes", async () => {
   renderCiclo();
+  fireEvent.click(screen.getByRole("button", { name: "Traspasar la propiedad" }));
   const selector = await screen.findByLabelText("Nuevo propietario");
   const opciones = within(selector).getAllByRole("option");
   expect(opciones.map((o) => o.textContent)).toEqual(["Elige a alguien", "Sara · sara@example.com"]);

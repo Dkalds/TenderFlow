@@ -105,6 +105,7 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.pursuitKeys.miBaja, [21], [null]),
   muestra(k.pursuitKeys.direccion, [21], [null]),
   muestra(k.pursuitKeys.direccionCarga, [21], [null]),
+  muestra(k.pursuitKeys.pulso, [21], [22]),
   muestra(k.pursuitKeys.actividad, [21, null], [21, 7], [22, null]),
   muestra(k.pursuitKeys.kits, [7], [8]),
   muestra(k.pursuitKeys.kit, [7, 21], [7, 22]),

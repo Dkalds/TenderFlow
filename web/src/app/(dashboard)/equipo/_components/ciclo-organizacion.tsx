@@ -1,14 +1,11 @@
 "use client";
 
 /**
- * Salir, traspasar o borrar la organización (C2.2; CU-26).
- *
- * Los endpoints existían sin ninguna pantalla: quien quería irse de un equipo,
- * o cerrarlo, no tenía cómo hacerlo desde el producto. Cada rol ve solo lo que
+ * Salir, traspasar o borrar la organización (CU-26). Cada rol ve solo lo que
  * puede hacer —la API lo vuelve a comprobar—: un miembro o un administrador
- * sale; el propietario no puede salir sin más (la organización se quedaría
- * sin nadie al mando), así que se le ofrece traspasarla o borrarla. La
- * organización personal no tiene nada de esto: es el sitio por defecto de la
+ * sale; quien tiene la propiedad no puede salir sin más (la organización se
+ * quedaría sin nadie al mando), así que se le ofrece traspasarla o borrarla.
+ * La organización personal no tiene nada de esto: es el sitio por defecto de la
  * cuenta.
  */
 
@@ -20,9 +17,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { type Organization, type OrganizationMember, useOrganizationMembers } from "@/hooks/use-organization";
 import { useSession } from "@/lib/auth";
 import { BorrarDialog, SalirDialog, TraspasarDialog } from "./ciclo-organizacion-dialogos";
-import { PanelAnclado } from "./panel-anclado";
 
-const TEXTO = "mb-3 max-w-prose text-tf-meta text-muted-foreground";
+const TEXTO = "text-tf-body text-muted-foreground max-w-prose";
+const BOTON = "h-11 max-w-full px-4 md:h-9";
 
 function etiquetaDe(miembro: OrganizationMember): string {
   const nombre = miembro.display_name;
@@ -30,24 +27,25 @@ function etiquetaDe(miembro: OrganizationMember): string {
   return nombre ?? miembro.email ?? `Usuario ${miembro.user_id}`;
 }
 
-function SalirPanel({ organizacion }: { organizacion: Organization }) {
+function Salir({ organizacion }: { organizacion: Organization }) {
   const [abierto, setAbierto] = React.useState(false);
   return (
-    <PanelAnclado id="salir" title="Salir de la organización">
+    <>
       <p className={TEXTO}>
-        Dejarás de ver sus oportunidades, cuentas y actividad. Lo que hayas escrito sigue firmado con tu nombre.
+        Si sales, dejarás de ver sus oportunidades, cuentas y actividad. Lo que hayas escrito sigue firmado con tu
+        nombre.
       </p>
-      <Button size="sm" variant="outline" onClick={() => setAbierto(true)}>
-        Salir de {organizacion.name}…
+      <Button variant="outline" className={BOTON} onClick={() => setAbierto(true)}>
+        <span className="truncate">Salir de {organizacion.name}…</span>
       </Button>
       <SalirDialog organizacion={organizacion} open={abierto} onOpenChange={setAbierto} />
-    </PanelAnclado>
+    </>
   );
 }
 
-function TraspasarPanel({ organizacion }: { organizacion: Organization }) {
+function ElegirDestino({ organizacion }: { organizacion: Organization }) {
   const { user } = useSession();
-  // El fallo se pinta en este panel con PanelError: sin toast además.
+  // El fallo se pinta aquí con PanelError: sin toast además.
   const miembros = useOrganizationMembers(organizacion.id, { errorEnLinea: true });
   const [elegido, setElegido] = React.useState("");
   const [abierto, setAbierto] = React.useState(false);
@@ -58,79 +56,81 @@ function TraspasarPanel({ organizacion }: { organizacion: Organization }) {
   );
   const destino = candidatos.find((miembro) => String(miembro.user_id) === elegido);
 
+  if (miembros.isLoading) return <Skeleton className="h-9 w-72 rounded-md" />;
+  if (miembros.error)
+    return (
+      <PanelError
+        variant="inline"
+        title="No se pudieron cargar los miembros"
+        error={miembros.error}
+        onRetry={() => void miembros.refetch()}
+      />
+    );
+  if (candidatos.length === 0)
+    return (
+      <PanelEmpty
+        size="linea"
+        title="Todavía no hay a quién traspasarla"
+        hint="Invita antes a otra persona y espera a que entre."
+      />
+    );
   return (
-    <PanelAnclado id="traspasar" title="Traspasar la propiedad">
-      <p className={TEXTO}>
-        Como propietario no puedes salir sin más: traspasa la propiedad antes de salir, o borra la organización. Quien
-        la reciba debe ser ya miembro activo.
-      </p>
-      {miembros.isLoading ? (
-        <Skeleton className="h-9 w-72 rounded-md" />
-      ) : miembros.error ? (
-        <PanelError
-          variant="inline"
-          title="No se pudieron cargar los miembros"
-          error={miembros.error}
-          onRetry={() => void miembros.refetch()}
-        />
-      ) : candidatos.length === 0 ? (
-        <PanelEmpty
-          size="sm"
-          title="Todavía no hay a quién traspasarla"
-          hint="Añade antes a otra persona en «Miembros» y espera a que su acceso esté activo."
-        />
-      ) : (
-        <div className="flex flex-wrap items-end gap-2">
-          <Field label="Nuevo propietario" htmlFor={`${id}-destino`}>
-            <select
-              id={`${id}-destino`}
-              value={elegido}
-              onChange={(evento) => setElegido(evento.target.value)}
-              className="border-border bg-card text-tf-body h-8 min-w-64 rounded-md border px-2"
-            >
-              <option value="">Elige a alguien</option>
-              {candidatos.map((miembro) => (
-                <option key={miembro.user_id} value={String(miembro.user_id)}>
-                  {etiquetaDe(miembro)}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Button size="sm" variant="outline" disabled={!destino} onClick={() => setAbierto(true)}>
-            Traspasar…
-          </Button>
-        </div>
-      )}
+    <div className="flex flex-wrap items-end gap-2">
+      <Field label="Nuevo propietario" htmlFor={`${id}-destino`} className="max-w-full">
+        <select
+          id={`${id}-destino`}
+          value={elegido}
+          onChange={(evento) => setElegido(evento.target.value)}
+          className="border-input bg-card text-campo h-11 w-72 max-w-full rounded-md border px-2 md:h-9"
+        >
+          <option value="">Elige a alguien</option>
+          {candidatos.map((miembro) => (
+            <option key={miembro.user_id} value={String(miembro.user_id)}>
+              {etiquetaDe(miembro)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Button variant="outline" className={BOTON} disabled={!destino} onClick={() => setAbierto(true)}>
+        Traspasar…
+      </Button>
       {destino && (
         <TraspasarDialog organizacion={organizacion} destino={destino} open={abierto} onOpenChange={setAbierto} />
       )}
-    </PanelAnclado>
+    </div>
   );
 }
 
-function BorrarPanel({ organizacion }: { organizacion: Organization }) {
-  const [abierto, setAbierto] = React.useState(false);
+function TraspasarOBorrar({ organizacion }: { organizacion: Organization }) {
+  const [traspasando, setTraspasando] = React.useState(false);
+  const [borrando, setBorrando] = React.useState(false);
   return (
-    <PanelAnclado id="borrar" title="Borrar la organización" tono="danger">
-      <p className={TEXTO}>
-        Se borran sus oportunidades con sus comentarios y adjuntos y su biblioteca de documentos, y todos sus miembros
-        pierden el acceso. Antes de confirmar verás cuánto trabajo se lleva. No se puede deshacer.
-      </p>
-      <Button size="sm" variant="destructive" onClick={() => setAbierto(true)}>
-        Borrar la organización…
-      </Button>
-      <BorrarDialog organizacion={organizacion} open={abierto} onOpenChange={setAbierto} />
-    </PanelAnclado>
+    <>
+      <p className={TEXTO}>Es tuya: traspasa la propiedad antes de salir, o bórrala.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          className={BOTON}
+          aria-expanded={traspasando}
+          onClick={() => setTraspasando(!traspasando)}
+        >
+          Traspasar la propiedad
+        </Button>
+        <Button variant="outline" className={`${BOTON} text-destructive`} onClick={() => setBorrando(true)}>
+          Borrar la organización…
+        </Button>
+      </div>
+      {traspasando ? <ElegirDestino organizacion={organizacion} /> : null}
+      <BorrarDialog organizacion={organizacion} open={borrando} onOpenChange={setBorrando} />
+    </>
   );
 }
 
 export function CicloOrganizacion({ organizacion }: { organizacion: Organization }) {
   if (organizacion.is_personal) return null;
-  if (organizacion.role !== "owner") return <SalirPanel organizacion={organizacion} />;
-  return (
-    <>
-      <TraspasarPanel organizacion={organizacion} />
-      <BorrarPanel organizacion={organizacion} />
-    </>
+  return organizacion.role === "owner" ? (
+    <TraspasarOBorrar organizacion={organizacion} />
+  ) : (
+    <Salir organizacion={organizacion} />
   );
 }
