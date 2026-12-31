@@ -457,6 +457,12 @@ _NO_EMPAREJAN = [
         [{**_MISMO_TITULO, "organo_contratacion": "Otro órgano", "fecha_limite": "2026-10-21"}],
         id="valor-y-titulo-de-otro-organo-con-otro-plazo",
     ),
+    pytest.param(
+        {**_TED_MISMO_TITULO, "titulo": "Servicio de soporte de la red corporativa"},
+        ReferenciaCruzada(expediente="ACUERDO MARCO"),
+        [{**_MISMO_TITULO, "titulo": "Acuerdo marco de suministro de equipos"}],
+        id="valor-y-un-numero-que-son-solo-palabras",
+    ),
     *(
         pytest.param(_TED_MISMO_TITULO, referencia, candidatas, id=f"valor-y-titulo-{caso}")
         for caso, referencia, candidatas in (
@@ -657,6 +663,61 @@ def test_integration_la_pareja_por_valor_cede_ante_la_referencia_que_llega_despu
 
     buena = ("placsp_agregadas:X:2026/002", "confirmed", "expediente:2026/002")
     assert marcas() == {"ted:1-2026": buena, "ted:2-2026": por_valor, "ted:3-2026": buena}
+
+
+def test_integration_la_pareja_por_valor_se_retira_cuando_deja_de_serlo(db: Any) -> None:
+    ted = {**_TED_MISMO_TITULO, "url": _URL_EVL, "fecha_limite": "2099-01-01"}
+    completa = ReferenciaCruzada(expediente="2026/002", id_evl=_EVL)
+    primera = {**_MISMO_TITULO, "id_externo": "placsp_agregadas:X:2026/001"}
+    sembrar(primera, ted)
+    _detectar(ted, completa)
+    assert marcas()[ted["id_externo"]][0] == primera["id_externo"]
+
+    with connect() as c:  # Se anula, y el aviso sigue abierto.
+        c.execute(
+            "UPDATE licitaciones SET estado = 'ANUL' WHERE id_externo = %s",
+            (primera["id_externo"],),
+        )
+    # Con solo el idEvl de la URL no se sabe si hay pareja por el número: no se toca.
+    sd.reemparejar_ted_por_id_evl()
+    assert marcas()[ted["id_externo"]][0] == primera["id_externo"]
+    _detectar(ted, completa)
+    assert marcas() == {}
+
+    # El relanzamiento la sustituye aunque la marca anterior siguiera puesta.
+    marcar(ted["id_externo"], primera["id_externo"])
+    with connect() as c:
+        c.execute("UPDATE licitaciones_duplicados SET clave_match = 'valor_estimado:965700'")
+    sembrar({**_MISMO_TITULO, "id_externo": "placsp_agregadas:X:2026/003"})
+    _detectar(ted, completa)
+    assert marcas()[ted["id_externo"]][0] == "placsp_agregadas:X:2026/003"
+
+
+def test_integration_lo_que_decidio_una_persona_no_se_retira(db: Any) -> None:
+    ted = {**_TED_MISMO_TITULO, "fecha_limite": "2099-01-01"}
+    sembrar(_MISMO_TITULO, ted)
+    marcar(ted["id_externo"], _MISMO_TITULO["id_externo"], resolved_at="2026-12-31T00:00:00+00:00")
+    with connect() as c:
+        c.execute("UPDATE licitaciones_duplicados SET clave_match = 'valor_estimado:965700'")
+        c.execute(
+            "UPDATE licitaciones SET estado = 'ANUL' WHERE id_externo = %s",
+            (_MISMO_TITULO["id_externo"],),
+        )
+    antes = marcas()
+
+    _detectar(ted, ReferenciaCruzada(expediente="2026/002"))
+
+    assert marcas() == antes
+
+
+def test_integration_una_confirmada_sin_clave_sigue_decidida(db: Any) -> None:
+    ted = {**_TED_MISMO_TITULO, "fecha_limite": "2099-01-01"}
+    sembrar(_MISMO_TITULO, ted)
+    marcar(ted["id_externo"], _MISMO_TITULO["id_externo"])
+    with connect() as c:
+        c.execute("UPDATE licitaciones_duplicados SET clave_match = NULL")
+
+    assert dedupe_repo.ted_vigentes_sin_pareja() == []
 
 
 def test_integration_se_retiran_solo_las_marcas_automaticas_que_tapan_una_licitacion(

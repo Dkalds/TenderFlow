@@ -533,8 +533,10 @@ ninguna de las 8 malas.
 
 **No es definitiva.** Es la referencia más débil: cada pasada vuelve a mirar los avisos
 abiertos emparejados así, y si llega una fila con su `idEvl`, BT-04 o BT-22, esa pasa a
-ser la canónica. Tampoco levanta el rechazo de ese mismo par ni toca lo que decidió una
-persona.
+ser la canónica. Si la pareja deja de cumplir las pruebas (se anula, o cambia de plazo),
+la marca se retira y el aviso vuelve a verse. Las rectificaciones de un mismo
+procedimiento siguen a la pareja por valor de la última versión, nunca a la de una
+anterior. Tampoco levanta el rechazo de ese mismo par ni toca lo que decidió una persona.
 
 Implementación: `services.dedupe._gemela_por_valor` y
 `db.repositories.dedupe.CLAVE_POR_VALOR`.

@@ -154,7 +154,7 @@ CLAVE_POR_VALOR = "valor_estimado:"
 
 def _por_valor_sql(alias: str) -> str:
     """La marca salió del valor. ``left`` por lo mismo que :func:`decision_automatica_sql`."""
-    return f"left({alias}.clave_match, {len(CLAVE_POR_VALOR)}) = '{CLAVE_POR_VALOR}'"
+    return f"left(coalesce({alias}.clave_match, ''), {len(CLAVE_POR_VALOR)}) = '{CLAVE_POR_VALOR}'"
 
 
 #: Un par que una referencia explícita (``idEvl``, BT-22) ya no puede mover: una
@@ -673,9 +673,9 @@ def marcar_duplicados_por_referencia(marcas: Sequence[tuple[str, str, str, float
     primera evidencia fuerte sigue mandando, y reejecutar no reescribe nada.
 
     El valor estimado (``CLAVE_POR_VALOR``) no es fuerte: su marca cede ante
-    cualquier otra referencia, y no levanta el rechazo de ese mismo par.
+    cualquier otra referencia o ante otra pareja por valor, y no levanta el
+    rechazo de ese mismo par.
     """
-    por_valor = _por_valor_sql("excluded")
     if not marcas:
         return 0
     with connect() as c:
@@ -689,16 +689,30 @@ def marcar_duplicados_por_referencia(marcas: Sequence[tuple[str, str, str, float
             "resolved_at = NULL, resolved_by = NULL "
             "WHERE licitaciones_duplicados.status = 'pending' "
             "AND licitaciones_duplicados.resolved_at IS NULL "
-            "OR licitaciones_duplicados.status <> 'confirmed' "
+            "OR (licitaciones_duplicados.status <> 'confirmed' "
             f"AND {decision_automatica_sql('licitaciones_duplicados')} "
-            f"AND NOT ({por_valor} "
-            "AND licitaciones_duplicados.canonical_id = excluded.canonical_id) "
             "OR licitaciones_duplicados.resolved_at IS NULL "
-            f"AND {_por_valor_sql('licitaciones_duplicados')} AND NOT {por_valor}",
+            f"AND {_por_valor_sql('licitaciones_duplicados')}) "
+            f"AND NOT ({_por_valor_sql('excluded')} "
+            "AND licitaciones_duplicados.canonical_id = excluded.canonical_id)",
             list(marcas),
         )
         _reapuntar(c, [m[0] for m in marcas])
     return len(marcas)
+
+
+def retirar_marcas_por_valor(ids: Sequence[str]) -> int:
+    """Quita la marca por valor de las filas de ``ids``, si nadie la revisó. Cuántas eran."""
+    if not ids:
+        return 0
+    with connect() as c:
+        return len(
+            c.execute(
+                "DELETE FROM licitaciones_duplicados d WHERE d.licitacion_id = ANY(%s) "
+                f"AND d.resolved_at IS NULL AND {_por_valor_sql('d')} RETURNING d.licitacion_id",
+                (list(ids),),
+            ).fetchall()
+        )
 
 
 def _reapuntar(c: _PgConnAdapter, escondidas: Sequence[str]) -> None:
@@ -734,6 +748,7 @@ class MarcaDeFila(TypedDict):
     canonical_id: str
     status: str
     humana: bool
+    clave: str
 
 
 def marcas_de(ids: Sequence[str]) -> dict[str, MarcaDeFila]:
@@ -741,12 +756,15 @@ def marcas_de(ids: Sequence[str]) -> dict[str, MarcaDeFila]:
     with connect_read() as c:
         filas = c.execute(
             "SELECT d.licitacion_id, d.canonical_id, d.status, "
-            f"d.resolved_at IS NOT NULL AND NOT {decision_automatica_sql('d')} "
+            f"d.resolved_at IS NOT NULL AND NOT {decision_automatica_sql('d')}, "
+            "coalesce(d.clave_match, '') "
             "FROM licitaciones_duplicados d WHERE d.licitacion_id = ANY(%s)",
             (list(ids),),
         ).fetchall()
     return {
-        str(f[0]): MarcaDeFila(canonical_id=str(f[1]), status=str(f[2]), humana=bool(f[3]))
+        str(f[0]): MarcaDeFila(
+            canonical_id=str(f[1]), status=str(f[2]), humana=bool(f[3]), clave=str(f[4])
+        )
         for f in filas
     }
 
@@ -1105,6 +1123,7 @@ __all__ = [
     "publicables_sin_mirar_marcas",
     "republicaciones_de_anuladas",
     "resolver_pendiente",
+    "retirar_marcas_por_valor",
     "retirar_marcas_que_tapan_una_licitacion",
     "retirar_marcas_reciprocas",
     "revisables_count",

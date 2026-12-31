@@ -831,11 +831,12 @@ def _cita(texto: str | None, referencia: str | None) -> bool:
     """¿Lleva *texto* dentro el número *referencia*, lo teclee como lo teclee?
 
     Dos números sueltos no identifican nada («01/2026» lo comparten decenas de
-    órganos): hace falta una letra o un tercer tramo.
+    órganos): hace falta una letra o un tercer tramo. Solo palabras («ACUERDO MARCO»)
+    tampoco es un número.
     """
     entero, buscado = tramos_expediente(texto or ""), tramos_expediente(referencia or "")
-    n = len(buscado)
-    if n < 2 or (n == 2 and all(tramo.isdigit() for tramo in buscado)):
+    n, cifras = len(buscado), sum(tramo.isdigit() for tramo in buscado)
+    if n < 2 or not cifras or n == cifras == 2:
         return False
     return any(entero[i : i + n] == buscado for i in range(len(entero) - n + 1))
 
@@ -1010,7 +1011,8 @@ def detect_duplicados_por_referencia(
 
     Una marca ``pending`` previa sin resolver se **promueve**: la evidencia de
     aquí es más fuerte que la clave de reemisión. Una por valor estimado cede ante
-    cualquiera de las otras tres referencias. Lo que un humano ya resolvió
+    cualquiera de las otras tres referencias, y se retira si el aviso, con sus
+    referencias completas, ya no tiene pareja. Lo que un humano ya resolvió
     no se toca (ver :func:`db.repositories.dedupe.marcar_duplicados_por_referencia`).
     """
     result = DedupeResult(fuente=fuente)
@@ -1029,17 +1031,22 @@ def detect_duplicados_por_referencia(
         por_id_evl[evl] = [republicacion]
 
     marcas: list[tuple[str, str, str, float, str]] = []
+    sin_pareja: list[str] = []
     for fila in filas:
         result.evaluadas += 1
+        referencia = utiles[str(fila["id_externo"])]
         elegida = _elegir_canonica_por_referencia(
             fila,
-            utiles[str(fila["id_externo"])],
+            referencia,
             por_id_evl=por_id_evl,
             por_procedimiento=por_procedimiento,
             por_expediente=por_expediente,
             por_valor=por_valor,
         )
         if elegida is None:
+            # Solo con el ``idEvl`` de la URL no se sabe: el número puede casar.
+            if referencia.expediente or referencia.procedimiento:
+                sin_pareja.append(str(fila["id_externo"]))
             continue
         canonica, clave = elegida
         if _tapa_a_una_licitacion(canonica, fila):
@@ -1047,6 +1054,8 @@ def detect_duplicados_por_referencia(
         marcas.append(result.anotar(fila, canonica, clave))
 
     dedupe_repo.marcar_duplicados_por_referencia(marcas)
+    if retiradas := dedupe_repo.retirar_marcas_por_valor(sin_pareja):
+        log.info("dedupe_por_valor_retiradas", n=retiradas)
     if result.confirmados:
         log.info("dedupe_referencias_detected", **result.as_dict())
     return result
@@ -1162,6 +1171,12 @@ def _orden_de_publicacion_ted(fila: FilaDedupe) -> tuple[str, int]:
     return (str(fila.get("fecha_publicacion") or ""), int(numero) if numero.isdigit() else 0)
 
 
+_CLAVE_RECTIFICACION = "rectificacion_ted:"
+#: Claves que no prueban el expediente de las demás versiones: la del valor, por débil, y
+#: la de rectificación, que lo copió de otra versión y puede haberlo perdido ya.
+_NO_PRUEBAN = (dedupe_repo.CLAVE_POR_VALOR, _CLAVE_RECTIFICACION)
+
+
 def emparejar_rectificaciones_ted(grupos: Mapping[str, Sequence[str]]) -> DedupeResult:
     """Deja visible solo la última versión de cada convocatoria TED.
 
@@ -1173,7 +1188,8 @@ def emparejar_rectificaciones_ted(grupos: Mapping[str, Sequence[str]]) -> Dedupe
 
     Solo ``PUB``: el aviso de adjudicación comparte BT-04, pero trae las suyas. Si
     alguna versión ya está detrás del expediente de otra fuente, van todas ahí. Es
-    ``confirmed`` porque BT-04 es un identificador.
+    ``confirmed`` porque BT-04 es un identificador. Una pareja por valor estimado solo
+    cuenta si es la de la última: heredada, quedaría como definitiva sin serlo.
 
     Un grupo se queda como está si una persona ya decidió, en un sentido u otro, sobre
     dos de sus versiones, o si la última no se publica y otra sí: detrás de ella el
@@ -1200,14 +1216,18 @@ def emparejar_rectificaciones_ted(grupos: Mapping[str, Sequence[str]]) -> Dedupe
         suyas = [previas[i] for i in orden if i in previas]
         if any(m["humana"] and m["canonical_id"] in orden for m in suyas):
             continue
-        canonica = next(
-            (
-                m["canonical_id"]
-                for m in suyas
-                if m["status"] == "confirmed" and not m["canonical_id"].startswith(f"{FUENTE_TED}:")
-            ),
-            orden[0],
+        ajenas = {
+            i: m
+            for i in orden
+            if (m := previas.get(i)) is not None
+            and m["status"] == "confirmed"
+            and not m["canonical_id"].startswith(f"{FUENTE_TED}:")
+        }
+        elegida = next(
+            (m for m in ajenas.values() if m["humana"] or not m["clave"].startswith(_NO_PRUEBAN)),
+            ajenas.get(orden[0]),
         )
+        canonica = elegida["canonical_id"] if elegida else orden[0]
         if canonica == orden[0] and canonica not in publicables and publicables & set(orden):
             continue
         previa = previas.get(canonica)
@@ -1227,7 +1247,7 @@ def emparejar_rectificaciones_ted(grupos: Mapping[str, Sequence[str]]) -> Dedupe
                 (
                     id_externo,
                     canonica,
-                    f"rectificacion_ted:{procedimiento}",
+                    f"{_CLAVE_RECTIFICACION}{procedimiento}",
                     CONFIANZA_EXACTA,
                     "confirmed",
                 )
