@@ -8,8 +8,10 @@ que es lo que prueba que el rechazo era por el dueño y no por la forma.
 La suite conecta como superusuario, que se salta la RLS: lo que se prueba es el filtro de
 la aplicación, sin esa segunda barrera.
 
-Una ruta nueva con un identificador hace fallar ``_clasificar`` o ``_campos_con_id`` hasta
-que se le dé un valor aquí o se excluya con su motivo.
+Una ruta nueva con un parámetro hace fallar ``_clasificar`` hasta que se le dé un valor aquí
+o se excluya con su motivo. En el cuerpo y la query se detecta lo que ``_campos_con_id``
+reconoce: un entero sin máximo o un nombre de identificador. Un texto con otro nombre, una
+cabecera o un cuerpo que no es JSON no se detectan solos: hay que añadirlos a mano.
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ from tests.recorridos import (
     abrir_oportunidad,
     almacen,  # noqa: F401 -- fixture
     crear_equipo,
+    declarar_nif,
     exigir,
     hecho,
     insertar,
@@ -36,12 +39,14 @@ from tests.recorridos import (
     sembrar_ficha,
     subir_adjunto,
 )
+from tests.test_ficha_pdf import _texto
 from tests.test_rls_tenant_scope_integration import _PETICION_VALIDA, _cuerpo
 
 pytestmark = pytest.mark.usefixtures("kdf_barato", "almacen")
 
 _ALTA = "2026-12-01T00:00:00+00:00"
 _LEJOS = "2099-01-01"
+_INT = 2**31 - 1
 
 #: Rutas cuyo identificador no es de un cliente: los parámetros que admiten y el motivo.
 #: Con otro parámetro, la ruta deja de estar excluida.
@@ -79,35 +84,56 @@ _NO_IDENTIFICAN: dict[str, str] = {
         ("licitacion_id", "lote_id", "id_externo", "ids_externos", "empresa_id", "empresa_ids"),
         "dato público del mercado",
     ),
-    "target_id": "lo que se sigue: dato público del mercado",
-    "expediente_id": "texto de una referencia propia",
     "organization_id": "lo cubre el recorrido de organizaciones",
-    "u": "persona del enlace, con firma",
-    "ultimo_aviso": "se compara con el de la regla, que ya va en la ruta",
-    **dict.fromkeys(
-        (
-            "competencia_esperada",
-            "exp",
-            "expected_version",
-            "expires_days",
-            "fin",
-            "inicio",
-            "offset",
-            "probabilidades_etapa",
-            "revision",
-            "weights",
-        ),
-        "cantidad, fecha o versión",
-    ),
+    "expected_version": "versión de lo que ya va en la ruta",
+    "expires_days": "días",
+    "offset": "paginación",
+    # El resto vale solo para su ruta: el mismo nombre en otra puede ser un objeto.
     "GET /api/v1/analytics/scoring ids": "licitaciones",
+    "GET /api/v1/exports/calendario.ics u": "persona del enlace, con firma",
+    "GET /api/v1/licitaciones/{id_externo}/documentos/{documento_id}/paginas/{page_number} fin": (
+        "posición en el texto"
+    ),
+    "GET /api/v1/licitaciones/{id_externo}/documentos/{documento_id}/paginas/{page_number} inicio": (
+        "posición en el texto"
+    ),
+    "GET /api/v1/licitaciones/{licitacion_id}/escenarios-precio competencia_esperada": "cuántos",
+    "GET /api/v1/notifications/baja u": "persona del enlace, con firma",
+    "GET /api/v1/organizations/{organization_id}/documentos/{documento_id}/descargar exp": "fecha",
+    "GET /api/v1/pursuits/adjuntos/{attachment_id}/descargar exp": "fecha",
     "POST /api/v1/empresas/reviews ids": "cola de revisión del mercado",
+    "POST /api/v1/follows target_id": "lo que se sigue: dato público del mercado",
     "POST /api/v1/licitaciones/bulk-get ids": "licitaciones",
     "POST /api/v1/licitaciones/comparar ids": "licitaciones",
+    "POST /api/v1/me/profile/preview weights": "pesos",
+    "POST /api/v1/notifications/baja u": "persona del enlace, con firma",
     "POST /api/v1/notifications/read ids": "licitaciones",
     "POST /api/v1/pursuits/{pursuit_id}/enlaces-compartidos etiqueta": "texto del enlace",
+    "POST /api/v1/pursuits/{pursuit_id}/kit clave": "papel del kit de la oportunidad de la ruta",
+    "POST /api/v1/pursuits/{pursuit_id}/kit/responsable clave": (
+        "papel del kit de la oportunidad de la ruta"
+    ),
+    "PUT /api/v1/me/profile weights": "pesos",
+    "PUT /api/v1/organizations/{organization_id}/capabilities expediente_id": (
+        "texto de una referencia propia"
+    ),
+    "PUT /api/v1/organizations/{organization_id}/settings probabilidades_etapa": "porcentajes",
+    "PUT /api/v1/pursuits/{pursuit_id}/kit/control revision": "versión del control",
+    "PUT /api/v1/watchlist/rules/{rule_id}/equipo ultimo_aviso": (
+        "se compara con el de la regla, que ya va en la ruta"
+    ),
 }
 
-_PARECE_ID = re.compile(r"(_id|_ids|^ids|_externos?|etiqueta|evidencias|dependencias)$")
+_PARECE_ID = re.compile(r"(_id|_ids|^ids|_externos?|^clave|etiqueta|evidencias|dependencias)$")
+
+#: Lecturas de un expediente público que añaden datos de la organización que pregunta.
+_MEZCLAN_LO_PROPIO = {
+    "GET /api/v1/competitive/empresas/{empresa_key}/contra-mi",
+    "GET /api/v1/licitaciones/{id_externo}/checklist",
+    "GET /api/v1/licitaciones/{id_externo}/dossier.pdf",
+    "GET /api/v1/licitaciones/{id_externo}/historial-propio",
+    "GET /api/v1/licitaciones/{id_externo}/marco",
+}
 
 #: Cuerpos que el esquema no basta para generar.
 _CUERPOS: dict[str, Any] = {
@@ -136,7 +162,11 @@ class Equipo:
     companera: Sesion
     oid: int
     marca: str
+    titulo: str
     ids: dict[str, Any]
+
+    def asoma_en(self, respuesta: Any) -> bool:
+        return self.marca in respuesta.text or self.titulo in respuesta.text
 
 
 def _sembrar(quien: str, client: TestClient | None = None) -> Equipo:
@@ -151,9 +181,14 @@ def _sembrar(quien: str, client: TestClient | None = None) -> Equipo:
         assert respuesta.is_success, (ruta, respuesta.text)
         return respuesta.json()
 
-    sembrar_licitacion(exp, f"Licitación {marca}", fecha_limite=_LEJOS)
+    titulo = f"Expediente de {quien}"
+    sembrar_licitacion(exp, titulo, fecha_limite=_LEJOS)
     pliego = sembrar_documento(exp, status="extracted")
-    sembrar_ficha(exp, required_documents=[hecho(pliego, "DEUC", name="DEUC", scope="sobre_a")])
+    sembrar_ficha(
+        exp,
+        required_documents=[hecho(pliego, "DEUC", name="DEUC", scope="sobre_a")],
+        certifications=[hecho(pliego, "ISO 27001", name="ISO 27001", scope="company")],
+    )
     pid = int(abrir_oportunidad(duena, exp, oid)["id"])
     presentar(duena, pid, oid=oid, motivo=marca, offer_price_eur=1000)
     ids: dict[str, Any] = {
@@ -279,11 +314,11 @@ def _sembrar(quien: str, client: TestClient | None = None) -> Equipo:
             (f"token-{quien}", duena.user_id, ids["familia_mcp"]),
         )
     crear("/competitive/watchlist", empresa_id=ids["empresa_id"], **en)
-    return Equipo(duena, companera, oid, marca, ids)
+    return Equipo(duena, companera, oid, marca, titulo, ids)
 
 
 class Filas:
-    """Todo lo que la base guarda de un equipo y de su dueña, para ver si algo cambia."""
+    """Lo que la base guarda de un equipo y de sus dos personas, para ver si algo cambia."""
 
     def __init__(self, equipo: Equipo) -> None:
         self.equipo = equipo
@@ -299,22 +334,25 @@ class Filas:
         self.antes = self._leer()
 
     def _leer(self) -> dict[str, str]:
-        dueno = {"organization_id": self.equipo.oid, "user_id": self.equipo.duena.user_id}
-        filas = {}
+        personas = [self.equipo.duena.user_id, self.equipo.companera.user_id]
+        dueno = {"organization_id": [self.equipo.oid], "user_id": personas}
+        donde = {
+            tabla: {columna: dueno[columna] for columna in columnas}
+            for tabla, columnas in self.tablas.items()
+        } | {
+            "organizations": {"id": [self.equipo.oid]},
+            "users": {"id": personas},
+            "webhook_deliveries": {"webhook_id": [self.equipo.ids["webhook_id"]]},
+        }
         with connect() as c:
-            for tabla, columnas in self.tablas.items():
-                donde = " OR ".join(f"{columna} = %s" for columna in columnas)
-                filas[tabla] = c.execute(
+            return {
+                tabla: c.execute(
                     f"SELECT md5(string_agg(x::text, '|' ORDER BY x::text)) FROM {tabla} x "  # noqa: S608 -- nombres del catálogo
-                    f"WHERE {donde}",
-                    [dueno[columna] for columna in columnas],
+                    f"WHERE {' OR '.join(f'{columna} = ANY(%s)' for columna in filtro)}",
+                    list(filtro.values()),
                 ).fetchone()[0]
-            filas["webhook_deliveries"] = c.execute(
-                "SELECT md5(string_agg(x::text, '|' ORDER BY x::text)) "
-                "FROM webhook_deliveries x WHERE webhook_id = %s",
-                (self.equipo.ids["webhook_id"],),
-            ).fetchone()[0]
-        return filas
+                for tabla, filtro in donde.items()
+            }
 
     def cambiadas(self) -> list[str]:
         ahora = self._leer()
@@ -413,7 +451,7 @@ def test_ninguna_ruta_abre_el_objeto_de_otra_organizacion(
     def rechazada(caso: str, op: Operacion, respuesta: Any) -> None:
         cambiadas = filas.cambiadas()
         # 404 y no otra cosa: el objeto existe, y a quien no es suyo no se le dice.
-        if respuesta.status_code != 404 or cambiadas or a.marca in respuesta.text:
+        if respuesta.status_code != 404 or cambiadas or a.asoma_en(respuesta):
             fallos.append((caso, op.nombre, respuesta.status_code, cambiadas, respuesta.text[:200]))
 
     for op in operaciones:
@@ -440,6 +478,46 @@ def test_ninguna_ruta_abre_el_objeto_de_otra_organizacion(
             if "rule_id" in ajenos:
                 ajenos["rule_id"] = a.ids["regla_privada"]
             rechazada("personal", op, _pedir(a.companera, op, ajenos, a.oid))
+    assert not fallos, fallos
+
+    # Un expediente es público, pero algunas lecturas le añaden lo propio. Cuando A declara
+    # sus datos, cambia lo que A ve de él y no lo que ve B.
+    lecturas = [
+        op
+        for op in _operaciones(client)
+        if op.metodo == "get"
+        and op.parametros
+        and _excluida(op)
+        and "organization_id" in str(op.esquema.get("parameters"))
+    ]
+    publicos = {
+        "id_externo": a.ids["licitacion"],
+        "licitacion_id": a.ids["licitacion"],
+        "empresa_key": a.ids["empresa_id"],
+    }
+
+    def ver(equipo: Equipo) -> dict[str, tuple[int, str]]:
+        vistas = {}
+        for op in lecturas:
+            respuesta = _pedir(equipo.duena, op, publicos, equipo.oid)
+            # De un PDF, el texto: los bytes llevan la hora a la que se hizo.
+            es_pdf = respuesta.content.startswith(b"%PDF")
+            texto = _texto(respuesta.content) if es_pdf else respuesta.text
+            vistas[op.nombre] = (respuesta.status_code, texto)
+        return vistas
+
+    antes_a, antes_b = ver(a), ver(b)
+    declarar_nif(a.duena, "B12345674", a.oid)
+    capacidad = {"certificaciones": [{"nombre": "ISO 27001", "vigente_hasta": _LEJOS}]}
+    exigir(a.duena.put(f"/organizations/{a.oid}/capabilities", json=capacidad))
+    despues_a, despues_b = ver(a), ver(b)
+    for nombre, de_b in despues_b.items():
+        if de_b != antes_b[nombre] or a.marca in de_b[1]:
+            fallos.append((nombre, antes_b[nombre], de_b))
+    for nombre in _MEZCLAN_LO_PROPIO:
+        # Sin esto, un rechazo o una lectura que ya no mezcla nada también cuadrarían.
+        if despues_b[nombre][0] != 200 or despues_a[nombre] == antes_a[nombre]:
+            fallos.append((nombre, "no prueba nada", despues_b[nombre]))
     assert not fallos, fallos
 
     # La misma petición de su dueña llega al objeto: puede chocar con su estado (409, 410,
@@ -473,7 +551,8 @@ def _campos_con_id(op: Operacion, modelos: dict[str, Any]) -> set[str]:
                 mirar(nombre, esquema[anidado], vistos)
         for propiedad, valor in esquema.get("properties", {}).items():
             mirar(propiedad, valor, vistos)
-        entero = esquema.get("type") == "integer" and "maximum" not in esquema
+        # El tope de un ``integer`` de Postgres no acota nada: también lo lleva un id.
+        entero = esquema.get("type") == "integer" and esquema.get("maximum", _INT) >= _INT
         if entero or _PARECE_ID.search(nombre):
             campos.add(nombre)
 
@@ -502,6 +581,10 @@ class Campo:
     armar: Armar
     #: Lo que dice el rechazo. ``None``: contesta 200, sin nada ajeno.
     motivo: str | None = None
+    #: Lo que dice un 200 con el objeto ajeno y con el propio. Sin ``propio``, un filtro
+    #: trae algo de quien pide y lo demás cambia alguna fila suya.
+    ajeno: str = ""
+    propio: str = ""
 
 
 _NO_ES_DEL_EQUIPO = "miembro activo de la organización"
@@ -533,18 +616,11 @@ def _filtro(ruta: str, campo: str, objeto: str, **resto: Any) -> Campo:
     return Campo(ruta, (campo,), lambda yo, o: ({campo: o[objeto], **resto}, None))
 
 
-def _etiqueta(ruta: str) -> Campo:
+def _etiqueta(
+    accion: str, campo: str, armar: Callable[[dict[str, Any], dict[str, Any]], Any], **sale: str
+) -> Campo:
     return Campo(
-        ruta,
-        ("etiqueta_id", "objeto_id"),
-        lambda yo, o: (
-            {},
-            {
-                "etiqueta_id": o["etiqueta_id"],
-                "objeto_tipo": "oportunidad",
-                "objeto_id": str(o["pursuit_id"]),
-            },
-        ),
+        f"POST /api/v1/etiquetas/{accion}", (campo,), lambda yo, o: ({}, armar(yo, o)), **sale
     )
 
 
@@ -558,6 +634,7 @@ def _webhook(ruta: str, motivo: str | None = "no pertenece a esta organización"
             {**regla, "organization_id": yo["organizacion"], "webhook_id": o["webhook_id"]},
         ),
         motivo,
+        propio="" if motivo else '"umbral_semanal"',
     )
 
 
@@ -674,25 +751,53 @@ _CAMPOS: list[Campo] = [
         ),
         "Regla no encontrada",
     ),
-    _etiqueta("POST /api/v1/etiquetas/aplicar"),
-    _etiqueta("POST /api/v1/etiquetas/quitar"),
-    # La etiqueta propia sobre un objeto ajeno: solo escribe una fila de quien la pone.
-    Campo(
-        "POST /api/v1/etiquetas/aplicar",
-        ("objeto_id",),
-        lambda yo, o: (
-            {},
-            {
-                "etiqueta_id": yo["etiqueta_id"],
-                "objeto_tipo": "oportunidad",
-                "objeto_id": str(o["pursuit_id"]),
-            },
-        ),
+    # La etiqueta ajena sobre un objeto propio y sin etiquetar: ponerla enseñaría su nombre.
+    _etiqueta(
+        "aplicar",
+        "etiqueta_id",
+        lambda yo, o: {
+            "etiqueta_id": o["etiqueta_id"],
+            "objeto_tipo": "cuenta",
+            "objeto_id": str(yo["cuenta_id"]),
+        },
+        ajeno='"cambiado":false',
+        propio='"cambiado":true',
     ),
-    Campo(
-        "POST /api/v1/etiquetas/por-objeto",
-        ("objeto_ids",),
-        lambda yo, o: ({}, {"objeto_tipo": "oportunidad", "objeto_ids": [str(o["pursuit_id"])]}),
+    # La propia sobre un objeto ajeno solo escribe una fila de quien la pone. Sobre el
+    # suyo ya estaba puesta.
+    _etiqueta(
+        "aplicar",
+        "objeto_id",
+        lambda yo, o: {
+            "etiqueta_id": yo["etiqueta_id"],
+            "objeto_tipo": "oportunidad",
+            "objeto_id": str(o["pursuit_id"]),
+        },
+        ajeno='"cambiado":true',
+        propio='"cambiado":false',
+    ),
+    _etiqueta(
+        "por-objeto",
+        "objeto_ids",
+        lambda yo, o: {"objeto_tipo": "oportunidad", "objeto_ids": [str(o["pursuit_id"])]},
+        propio="SECRETO-B",
+    ),
+    *(
+        _etiqueta(
+            "quitar",
+            campo,
+            lambda yo, o, tipo=tipo, objeto=objeto: {
+                "etiqueta_id": o["etiqueta_id"],
+                "objeto_tipo": tipo,
+                "objeto_id": str(o[objeto]),
+            },
+            ajeno='"cambiado":false',
+            propio='"cambiado":true',
+        )
+        for campo, tipo, objeto in (
+            ("etiqueta_id", "oportunidad", "pursuit_id"),
+            ("objeto_id", "favorito", "licitacion"),
+        )
     ),
     Campo(
         "GET /api/v1/organos/ficha",
@@ -709,7 +814,7 @@ _CAMPOS: list[Campo] = [
     Campo(
         "POST /api/v1/notifications/alerts/read",
         ("ids",),
-        lambda yo, o: ({}, {"ids": [o["aviso"]]}),
+        lambda yo, o: ({}, {"ids": [o["aviso"]], "organization_id": yo["organizacion"]}),
     ),
     Campo(
         "PUT /api/v1/organizations/{organization_id}/members/{member_user_id}",
@@ -781,21 +886,28 @@ def test_ningun_campo_admite_el_objeto_de_otra_organizacion(
         respuesta = enviar(campo, a)
         cambiadas = filas.cambiadas()
         como_toca = (
-            respuesta.status_code == 200
+            respuesta.status_code == 200 and campo.ajeno in respuesta.text
             if campo.motivo is None
             else respuesta.status_code in (403, 404, 409, 422) and campo.motivo in respuesta.text
         )
-        if not como_toca or cambiadas or a.marca in respuesta.text:
+        if not como_toca or cambiadas or a.asoma_en(respuesta):
             fallos.append(
                 (campo.ruta, campo.nombres, respuesta.status_code, cambiadas, respuesta.text[-300:])
             )
     assert not fallos, fallos
 
-    # Con el objeto propio, la misma petición sale; los filtros, antes de cambiar nada, traen
-    # lo suyo.
+    # Con el objeto propio, la misma petición sale y se nota: los filtros, antes de cambiar
+    # nada, traen lo suyo, y lo demás escribe.
+    propias = Filas(b)
     for campo in sorted(_CAMPOS, key=lambda campo: not campo.ruta.startswith("GET")):
         respuesta = enviar(campo, b)
-        trae = campo.ruta.startswith("POST") or campo.motivo or b.marca in respuesta.text
-        if not respuesta.is_success or not trae:
+        cambiadas = propias.cambiadas()
+        if campo.propio:
+            se_nota = campo.propio in respuesta.text
+        elif campo.motivo is None and campo.ruta.startswith("GET"):
+            se_nota = b.asoma_en(respuesta)
+        else:
+            se_nota = bool(campo.motivo or cambiadas)
+        if not respuesta.is_success or not se_nota:
             fallos.append((campo.ruta, campo.nombres, respuesta.status_code, respuesta.text[-300:]))
     assert not fallos, fallos
