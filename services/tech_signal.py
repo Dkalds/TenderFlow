@@ -459,7 +459,7 @@ def deshacer_etiquetas_vetadas() -> int:
 
 def deshacer_etiquetas_sin_senal() -> int:
     """Quita lo que puso una palabra del pliego que desde entonces se apagó o desapareció
-    del documento."""
+    del documento, o la ficha y su relectura ya no sostiene."""
     from config import settings
 
     return rehacer_etiquetas(
@@ -512,11 +512,16 @@ def ingest_llm_technologies(record: TenderFactSheetRecord) -> int:
     resto ni la extracción, que ya se persistió antes de llamar aquí. La
     evidencia de cada mención ya viene validada contra la página real
     (``_validate_fact_evidence`` en ``services/rag/fact_sheet.py`` descarta
-    cualquier hecho sin cita verificable antes de que este record exista).
+    cualquier hecho sin cita verificable antes de que este record exista), y
+    solo cuenta la tecnología que esa cita también nombra.
+
+    Lo que dijo una lectura anterior y esta no sostiene se retira, también si no
+    queda ninguna; su etiqueta la quita la pasada (:func:`deshacer_etiquetas_sin_senal`),
+    que es donde está el clasificador.
 
     Devuelve el número de tecnologías (normalizadas) que se persistieron.
     """
-    if record.facts is None or not record.facts.technologies:
+    if record.facts is None:
         return 0
 
     from services.tecnologias_diccionario import matches_technology
@@ -532,15 +537,24 @@ def ingest_llm_technologies(record: TenderFactSheetRecord) -> int:
             )
             continue
         evidence = [e.model_dump(mode="json") for e in mention.evidence]
-        for tech in by_tech:
+        # Que la cita exista no prueba que nombre la tecnología.
+        _, citadas = matches_technology(*(e.quote for e in mention.evidence))
+        if sin_cita := by_tech.keys() - citadas.keys():
+            log.info(
+                "tech_signal_llm_mention_sin_cita",
+                licitacion_id=record.licitacion_id,
+                tecnologias=sorted(sin_cita),
+            )
+        for tech in by_tech.keys() & citadas.keys():
             existing = scores.get(tech)
             if existing is None or mention.confidence > existing.score:
                 scores[tech] = TechSignal(score=mention.confidence, evidence=evidence)
 
-    if not scores:
-        return 0
-
     repo = TecnologiaPliegoRepository()
+    if not scores and not any(
+        s["method"] == "llm" for s in repo.list_for_licitacion(record.licitacion_id)
+    ):
+        return 0
     repo.upsert_signals(
         record.licitacion_id,
         method="llm",

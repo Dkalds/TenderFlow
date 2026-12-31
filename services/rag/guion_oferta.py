@@ -32,13 +32,14 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from typing import cast
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from observability.logging import get_logger
 from services.memoria_organizacion import MAX_CITAS, CitaOrganizacion
 from services.pdf_accesible import compilar, sello
-from shared.tender_facts import EvidenceRef
+from shared.tender_facts import EvidenceRef, WeightedCriterion
 
 log = get_logger(__name__)
 
@@ -256,10 +257,10 @@ def firma_de(
     model: str | None = None,
     max_criterios: int | None = None,
 ) -> str:
-    """Firma de caché: cambia si cambia la ficha, los documentos o las opciones.
+    """Firma de caché: cambia si cambia la ficha, los documentos, la pregunta o las opciones.
 
-    Se usa el hash de la representación estable de ficha, páginas, modelo y
-    límite de criterios. Con la misma firma, el guion no se regenera — que es
+    Se usa el hash de la representación estable de ficha, páginas, modelo,
+    límite de criterios y pregunta: un guion pedido de otra forma no se sirve. Con la misma firma, el guion no se regenera — que es
     lo que impide que abrir la pestaña tres veces cueste tres llamadas al LLM.
     """
     import hashlib
@@ -269,6 +270,7 @@ def firma_de(
         *sorted(str(getattr(d, "id", d)) for d in documentos),
         f"model={model or ''}",
         f"max_criterios={'' if max_criterios is None else max_criterios}",
+        _PREGUNTA,
     ]
     return hashlib.sha256("|".join(partes).encode("utf-8")).hexdigest()[:32]
 
@@ -309,9 +311,9 @@ def _consumir_stream(respuesta: Iterator[str]) -> str:
 
 
 _PREGUNTA = (
-    "Para cada criterio de adjudicación del pliego, enumera los PUNTOS que la "
-    "oferta técnica debe cubrir. Devuelve SOLO un objeto JSON con esta forma: "
-    "{criterios: [{criterio, peso_pct, puntos: [{texto, evidencia: "
+    "Para cada criterio de la lista numerada «criterios de la ficha», enumera los "
+    "PUNTOS que la oferta técnica debe cubrir. Devuelve SOLO un objeto JSON con esta "
+    "forma: {criterios: [{numero, puntos: [{texto, evidencia: "
     "[{documento_id, page_number, quote}]}]}]}.\n\n"
     "REGLAS ESTRICTAS:\n"
     "1. Cada `texto` es un PUNTO, no un párrafo: como mucho DOS frases. No "
@@ -320,9 +322,26 @@ _PREGUNTA = (
     "el pliego lo exige. Si propones algo que el pliego no pide, deja la "
     "evidencia vacía — no inventes una página.\n"
     "3. No repitas el criterio dentro de sus propios puntos.\n"
-    "4. Si el pliego no publica criterios de adjudicación, devuelve una lista "
-    "de criterios vacía."
+    "4. `numero` es el del criterio en esa lista. No añadas criterios que no estén "
+    "en ella; si para uno no hay puntos, no lo incluyas."
 )
+
+
+def _criterios_numerados(criterios: Sequence[WeightedCriterion]) -> dict[str, object]:
+    """Los criterios de la ficha como fragmento, sin marcador: no se citan, se numeran."""
+    lineas = [f"{n}. {' '.join(c.name.split())}" for n, c in enumerate(criterios, start=1)]
+    return {"tipo": "criterios de la ficha", "texto": "\n".join(lineas)}
+
+
+def _numero_de_criterio(valor: object, total: int) -> int | None:
+    """El número que devolvió el modelo, si es el de un criterio de la lista."""
+    if isinstance(valor, bool) or not isinstance(valor, (int, str)):
+        return None
+    try:
+        numero = int(valor)
+    except ValueError:
+        return None
+    return numero if 1 <= numero <= total else None
 
 
 def generar_guion(licitacion_id: str) -> GuionOferta:
@@ -385,10 +404,13 @@ def generar_guion(licitacion_id: str) -> GuionOferta:
     modelo_efectivo = modelo_para("fichas", DEFAULT_MODEL)
     firma = firma_de(facts, paginas, model=modelo_efectivo, max_criterios=_MAX_CRITERIOS)
 
+    (doc,) = _construir_docs_extraccion(licitacion_id, paginas, "Guion de la oferta técnica")
+    chunks = [_criterios_numerados(facts.award_criteria), *cast("list[object]", doc["chunks"])]
+
     try:
         respuesta = stream_llm_response(
             question=_PREGUNTA,
-            docs=_construir_docs_extraccion(licitacion_id, paginas, "Guion de la oferta técnica"),
+            docs=[{**doc, "chunks": chunks}],
             model=modelo_efectivo,
             # Sin keywords: el guion se estructura sobre los criterios que
             # la ficha ya extrajo, no sobre términos que haya que buscar.
@@ -410,11 +432,15 @@ def generar_guion(licitacion_id: str) -> GuionOferta:
             sin_guion="No se pudo generar el guion. Vuelve a intentarlo en unos minutos.",
         )
 
-    criterios: list[GuionCriterio] = []
+    puntos_de: dict[int, list[PuntoGuion]] = {}
     for bruto in _primeros_elementos(datos.get("criterios"), _MAX_CRITERIOS):
         if not isinstance(bruto, dict):
             continue
-        puntos: list[PuntoGuion] = []
+        numero = _numero_de_criterio(bruto.get("numero"), len(facts.award_criteria))
+        if numero is None:
+            log.info("guion_criterio_fuera_de_la_ficha", licitacion_id=licitacion_id)
+            continue
+        puntos = puntos_de.setdefault(numero, [])
         for punto in _primeros_elementos(bruto.get("puntos"), 20):
             if not isinstance(punto, dict):
                 continue
@@ -434,18 +460,13 @@ def generar_guion(licitacion_id: str) -> GuionOferta:
                     # señal sobre el modelo, no sobre el pliego.
                     log.debug("guion_cita_invalida", error=str(exc)[:120])
             puntos.append(PuntoGuion(texto=texto[:400], evidencia=citas))
-        if puntos:
-            peso = bruto.get("peso_pct")
-            criterios.append(
-                GuionCriterio(
-                    criterio=str(bruto.get("criterio") or "Criterio")[:300],
-                    # Fuera de rango (o NaN) no es un porcentaje: sin peso, el guion vale igual.
-                    peso_pct=float(peso)
-                    if isinstance(peso, (int, float)) and 0 <= peso <= 100
-                    else None,
-                    puntos=puntos,
-                )
-            )
+
+    # El nombre y el peso son los de la ficha, nunca los que repita el modelo.
+    criterios = [
+        GuionCriterio(criterio=criterio.name, peso_pct=criterio.weight_pct, puntos=puntos_de[n])
+        for n, criterio in enumerate(facts.award_criteria, start=1)
+        if puntos_de.get(n)
+    ]
 
     guion = marcar_sin_base(
         GuionOferta(

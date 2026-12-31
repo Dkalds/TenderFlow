@@ -21,7 +21,7 @@ from services.rag import ficha_vigente
 from services.rag.contraste_oficial import contrastar
 from services.rag.segundo_lector import coinciden, confirmados, lo_que_falta, paginas_a_releer
 from shared.dto import CondicionesOficiales
-from shared.tender_facts import TenderFactSheet
+from shared.tender_facts import TenderFactSheet, TenderFactSheetRecord
 
 _A, _B = "nvidia/nemotron-a", "qwen/qwen-b"
 _PRECIO = "El precio se valora con 60 puntos"
@@ -794,6 +794,222 @@ def test_nadie_lee_una_ficha_sin_contrastarla() -> None:
         if "TenderFactSheetRecord.model_validate(" in f.read_text(encoding="utf-8")
     }
     assert por_su_cuenta == {"services/rag/ficha_vigente.py"}
+
+
+# ── el dato y su cita ───────────────────────────────────────────────────────
+
+_VOLUMEN = "Volumen anual de negocios de al menos 1.500.000 euros"
+#: Lo que cada familia exige además del dato que se comprueba.
+_NOMBRADOS: dict[str, dict[str, Any]] = {
+    "award_criteria": {"name": "Precio"},
+    "critical_deadlines": {"name": "Fin del plazo"},
+    "rate_cards": {"role": "Consultor"},
+    "service_levels": {"name": "Disponibilidad"},
+    "budget_breakdown": {"concept": "Gastos generales"},
+}
+
+
+def _con_su_cita(familia: str, cita: str, **campos: Any) -> TenderFactSheet:
+    evidencia = [{"documento_id": 1, "page_number": 3, "quote": cita}]
+    hecho = {**_NOMBRADOS.get(familia, {}), "evidence": evidencia, **campos}
+    return _hechos(**{familia: [hecho]})
+
+
+def _al_abrirla(facts: TenderFactSheet) -> TenderFactSheetRecord:
+    """La ficha guardada con esos hechos, como la lee quien la abre."""
+    fila = {
+        "licitacion_id": "EXP",
+        "status": "extracted",
+        "extraction_version": "v",
+        "updated_at": "2026-12-30",
+        "facts": facts.model_dump(mode="json"),
+        "field_count": 1,
+        "evidence_count": 1,
+    }
+    ficha = ficha_vigente.ficha_vigente(fila)
+    assert ficha is not None
+    return ficha
+
+
+@pytest.mark.parametrize(
+    ("familia", "cita", "campo", "leido"),
+    [
+        ("economic_solvency", _VOLUMEN, "amount_eur", 150_000),
+        ("economic_solvency", _VOLUMEN, "amount_eur", 0),
+        ("economic_solvency", "volum de tres-cents mil euros", "amount_eur", 200_000),
+        ("economic_solvency", "de vint persones i 300.000 euros", "amount_eur", 200_000),
+        ("team_requirements", "amb tres anys d'experiència", "minimum_years", 5),
+        ("award_criteria", _PRECIO, "weight_pct", 45),
+        ("team_requirements", "con diez años de experiencia", "minimum_years", 3),
+        ("critical_deadlines", "hasta el 15 de marzo de 2027", "date_value", "2027-03-13"),
+        ("price_formula", "hasta 40 puntos", "max_points", 60),
+        ("price_formula", "superiores en 10 unidades porcentuales", "umbral_temeridad", 0.25),
+        ("rate_cards", "Consultor: 65 €/h", "max_rate_eur_hour", 56),
+        ("service_levels", "disponibilidad del 99,9 %", "target", "95 % mensual"),
+        ("budget_breakdown", "gastos generales, 13 %", "pct", 31),
+        ("subrogation", "se subrogarán doce trabajadores", "num_personas", 2),
+        ("economic_solvency", "al menos 1'5 millones de euros", "amount_eur", 5_000_000),
+        ("economic_solvency", "al menos medio millón de euros", "amount_eur", 5_000_000),
+        ("economic_solvency", "gutxienez 500.000 euroko bolumena", "amount_eur", 50_000),
+        ("award_criteria", "hasta 12'5 puntos", "weight_pct", 5),
+        ("award_criteria", "fins a 60 punts", "weight_pct", 45),
+        ("award_criteria", "gehienez 60 puntuko balioa", "weight_pct", 45),
+        ("award_criteria", "ehuneko 60", "weight_pct", 45),
+        ("team_requirements", "3 anos e 6 meses de experiencia", "minimum_years", 6),
+        ("team_requirements", "gutxienez 5 urteko esperientzia", "minimum_years", 3),
+        ("team_requirements", "36 hilabeteko esperientzia", "minimum_years", 5),
+        ("subrogation", "12 treballadors a subrogar", "num_personas", 2),
+        ("subrogation", "12 langile subrogatuko dira", "num_personas", 2),
+        ("team_requirements", "5 años y medio de experiencia", "minimum_years", 3),
+        # De las dos lecturas de «y medio», ninguna redondea hacia el otro lado.
+        ("team_requirements", "5 años y medio de experiencia", "minimum_years", 6),
+        ("team_requirements", "año y medio de experiencia", "minimum_years", 2),
+        ("team_requirements", "5 años y media jornada", "minimum_years", 4.5),
+        ("award_criteria", "60 puntos y media ponderada", "weight_pct", 45),
+        ("award_criteria", "sesenta por ciento un punto más", "weight_pct", 45),
+    ],
+)
+def test_un_dato_que_su_cita_contradice_no_se_ensena(anuncio, familia, cita, campo, leido) -> None:
+    ficha = _al_abrirla(_con_su_cita(familia, cita, **{campo: leido}))
+    (hecho,) = getattr(ficha.facts, familia)
+    assert not getattr(hecho, campo)
+    assert hecho.evidence[0].quote == cita, "el hecho sigue, con su cita"
+
+
+@pytest.mark.parametrize(
+    ("familia", "cita", "campos"),
+    [
+        ("economic_solvency", "al menos 1.500.000,00 €", {"amount_eur": 1_500_000}),
+        ("economic_solvency", "al menos 1 500 000 €", {"amount_eur": 1_500_000}),
+        ("economic_solvency", "al menos 1.500.000.-€", {"amount_eur": 1_500_000}),
+        ("economic_solvency", "al menos 1'500.000 euros", {"amount_eur": 1_500_000}),
+        ("economic_solvency", "al menos 1,5 millones de euros", {"amount_eur": 1_500_000}),
+        ("economic_solvency", "un millón quinientos mil euros", {"amount_eur": 1_500_000}),
+        ("economic_solvency", "al menos 1.500 miles de euros", {"amount_eur": 1_500_000}),
+        ("guarantees", "no se exige garantía provisional", {"amount_eur": 0}),
+        ("guarantees", "5 % del precio final ofertado", {"amount_eur": None}),
+        ("award_criteria", "hasta sesenta (60) puntos", {"weight_pct": 60}),
+        ("award_criteria", "ponderación de 0,60", {"weight_pct": 60}),
+        ("award_criteria", "El precio es el único criterio", {"weight_pct": 100}),
+        ("award_criteria", "mínimo del 50 %", {"minimum_threshold_pct": 50}),
+        ("team_requirements", "treinta y seis meses de experiencia", {"minimum_years": 3}),
+        ("team_requirements", "experiencia mínima de 36 meses", {"minimum_years": 3}),
+        (
+            "team_requirements",
+            "dos consultores con tres años",
+            {"minimum_years": 3, "quantity": 2},
+        ),
+        ("team_requirements", "jefe de proyecto con experiencia", {"quantity": 1}),
+        ("critical_deadlines", "hasta el 15 de marzo de 2027", {"date_value": "2027-03-15"}),
+        ("critical_deadlines", "hasta el 15/03/2027 a las 14:00", {"date_value": "2027-03-15"}),
+        ("price_formula", "en 10 unidades porcentuales", {"umbral_temeridad": 0.10}),
+        ("price_formula", "del 5 %, 40 puntos", {"params": {"0.05": 40}, "max_points": 40}),
+        ("service_levels", "un máximo de cuatro horas", {"target": "4 horas"}),
+        ("subrogation", "se subrogarán doce trabajadores", {"num_personas": 12}),
+        ("certifications", "certificado UNE-ISO/IEC 27001", {"name": "ISO 27001:2022"}),
+        ("certifications", "Esquema Nacional de Seguridad", {"name": "ENS"}),
+        ("technologies", "migración a SAP S/4HANA", {"name": "SAP S/4HANA"}),
+        ("technologies", "migración a S/4 HANA de SAP", {"name": "SAP S/4HANA"}),
+        ("technologies", "soporte de Service Now", {"name": "ServiceNow"}),
+        ("technical_solvency", "por 1,5 millones de euros", {"description": "Por 1.500.000 €"}),
+        ("economic_solvency", "de tres-cents mil euros", {"amount_eur": 300_000}),
+        ("economic_solvency", "un milió cinc-cents mil euros", {"amount_eur": 1_500_000}),
+        ("economic_solvency", "2,5 milions d'euros", {"amount_eur": 2_500_000}),
+        ("team_requirements", "dos consultors amb tres anys", {"minimum_years": 3}),
+        # Un número del que solo se entiende el final no contradice a nadie.
+        ("economic_solvency", "de vint-i-cinc mil euros", {"amount_eur": 25_000}),
+        ("economic_solvency", "de trescents mil euros", {"amount_eur": 300_000}),
+        ("economic_solvency", "dous millóns cincocentos mil euros", {"amount_eur": 2_500_000}),
+        ("economic_solvency", "hirurehun mila euro", {"amount_eur": 300_000}),
+        # Lo que la cita no dice, o de lo que solo da la cuenta, no lo contradice.
+        ("economic_solvency", "según el siguiente cuadro", {"amount_eur": 1_500_000}),
+        ("economic_solvency", "tres veces 500.000 euros", {"amount_eur": 1_500_000}),
+        ("economic_solvency", "al menos 1.500. 000 €", {"amount_eur": 1_500_000}),
+        ("economic_solvency", "en el apartado 5. 300 euros", {"amount_eur": 300}),
+        ("guarantees", "el 5 % sobre 200.000 euros", {"amount_eur": 10_000}),
+        ("lots", "60.000 € de licencias y 40.000 € de soporte", {"amount_eur": 100_000}),
+        ("award_criteria", "hasta 48 puntos sobre un total de 80", {"weight_pct": 60}),
+        ("award_criteria", "mínimo del 50 % de la puntuación", {"minimum_threshold_points": 25}),
+        ("team_requirements", "trabajos en los últimos tres años", {"minimum_years": 5}),
+        ("critical_deadlines", "quince días desde el 1/3/2027", {"date_value": "2027-03-16"}),
+        ("price_formula", "baja temeraria desde el 25 %", {"max_points": 60}),
+        # El decimal con apóstrofo, y las mitades.
+        ("award_criteria", "Memoria técnica: hasta 12'5 puntos", {"weight_pct": 12.5}),
+        ("award_criteria", "Memoria técnica: hasta 12\u20195 puntos", {"weight_pct": 12.5}),
+        ("award_criteria", "Memoria técnica: hasta 12\u00b45 puntos", {"weight_pct": 12.5}),
+        ("award_criteria", "hasta 12 puntos y medio", {"weight_pct": 12.5}),
+        ("award_criteria", "hasta doce y medio puntos", {"weight_pct": 12.5}),
+        ("economic_solvency", "al menos 1'5 millones de euros", {"amount_eur": 1_500_000}),
+        ("economic_solvency", "al menos 1\u00b4500.000 euros", {"amount_eur": 1_500_000}),
+        ("economic_solvency", "al menos 1.234'50 euros", {"amount_eur": 1234.5}),
+        ("economic_solvency", "al menos medio millón de euros", {"amount_eur": 500_000}),
+        ("economic_solvency", "un milió i mig d'euros", {"amount_eur": 1_500_000}),
+        ("economic_solvency", "2,5 millóns de euros", {"amount_eur": 2_500_000}),
+        ("economic_solvency", "milioi eta erdi euro", {"amount_eur": 1_500_000}),
+        ("rate_cards", "Consultor: 35'50 €/hora", {"max_rate_eur_hour": 35.5}),
+        ("price_formula", "superiores en un 12'5 %", {"umbral_temeridad": 0.125}),
+        ("service_levels", "disponibilidad 99'95 %", {"target": "99,95 %"}),
+        ("team_requirements", "3'5 años de experiencia", {"minimum_years": 3.5}),
+        ("team_requirements", "tres años y medio de experiencia", {"minimum_years": 3.5}),
+        ("team_requirements", "3 años y 6 meses de experiencia", {"minimum_years": 3.5}),
+        ("team_requirements", "tres (3) años y seis (6) meses", {"minimum_years": 3.5}),
+        ("team_requirements", "año y medio de experiencia", {"minimum_years": 1.5}),
+        ("team_requirements", "tres anys i mig d'experiència", {"minimum_years": 3.5}),
+        ("team_requirements", "3 anos e 6 meses de experiencia", {"minimum_years": 3.5}),
+        ("team_requirements", "3 urte eta erdiko esperientzia", {"minimum_years": 3.5}),
+        ("team_requirements", "bi urte eta erdi", {"minimum_years": 2.5}),
+        ("team_requirements", "azken 5 urteetan egindako lanak", {"minimum_years": 3}),
+        ("award_criteria", "el 60 % de los 40 puntos", {"minimum_threshold_points": 24}),
+        ("award_criteria", "60 puntuación máxima", {"weight_pct": 45}),
+        # Donde la mitad puede ser otra cosa valen las dos lecturas.
+        ("award_criteria", "60 puntos y media ponderada", {"weight_pct": 60}),
+        ("team_requirements", "5 años y media docena de proyectos", {"minimum_years": 5}),
+        ("team_requirements", "5 años y media de tres certificados", {"minimum_years": 5}),
+        ("team_requirements", "5 años y medio propio", {"minimum_years": 5.5}),
+        ("team_requirements", "5 años y medio propio", {"minimum_years": 5}),
+        ("team_requirements", "año y medio propio", {"minimum_years": 1}),
+        ("team_requirements", "5 años y media jornada", {"minimum_years": 5.5}),
+        ("team_requirements", "5 años (y medio) de experiencia", {"minimum_years": 5.5}),
+        # Un porcentaje en letra, solo o seguido de otra cifra.
+        ("award_criteria", "sesenta por ciento", {"weight_pct": 60}),
+        ("award_criteria", "sesenta por ciento cuarenta por ciento", {"weight_pct": 40}),
+        ("award_criteria", "el 60 por ciento un punto más", {"weight_pct": 60}),
+    ],
+)
+def test_lo_que_la_cita_dice_con_otras_palabras_se_queda(anuncio, familia, cita, campos) -> None:
+    facts = _con_su_cita(familia, cita, **campos)
+    assert _al_abrirla(facts).facts == facts
+
+
+def test_lo_que_la_descripcion_anade_a_la_cita_no_se_ensena(anuncio) -> None:
+    """Quitado el dato, el hecho no puede seguir diciéndolo en la descripción."""
+
+    def _descripcion(familia: str, cita: str, **campos: Any) -> str:
+        (hecho,) = getattr(_al_abrirla(_con_su_cita(familia, cita, **campos)).facts, familia)
+        return hecho.description
+
+    leido = "Volumen de 150.000 euros"
+    assert _descripcion("economic_solvency", _VOLUMEN, description=leido) == _VOLUMEN
+    assert _descripcion("technical_solvency", _VOLUMEN, description=leido) == _VOLUMEN
+    diez = "Jefe de proyecto con diez años"
+    tres = {"role": "Jefe", "minimum_years": 3}
+    assert _descripcion("team_requirements", diez, description="Con tres años", **tres) == diez
+    assert _descripcion("team_requirements", diez, description="Titulado", **tres) == "Titulado"
+
+
+def test_una_certificacion_con_otra_norma_que_la_de_su_cita(anuncio) -> None:
+    cita = "certificado ISO 9001 en vigor"
+    (certificado,) = _al_abrirla(
+        _con_su_cita("certifications", cita, name="ISO 27001")
+    ).facts.certifications
+    assert certificado.name == cita, "se exige una, y es la que dice el pliego"
+
+
+def test_lo_que_su_cita_contradice_se_guarda_tal_como_se_leyo(modelos, repos) -> None:
+    modelos({_A: _respuesta(_criterio(45, _PRECIO))})
+    fs.extract_fact_sheet("EXP", model=_A)
+    guardado = repos.upsert.call_args.kwargs["facts"]
+    assert [c["weight_pct"] for c in guardado["award_criteria"]] == [45]
 
 
 # ── la pregunta ─────────────────────────────────────────────────────────────

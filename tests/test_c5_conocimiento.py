@@ -388,6 +388,33 @@ def test_la_huella_del_contexto(historial: list[Any], chunk_index: int) -> None:
     assert huella(historial, chunk_index) != huella([], 0)
 
 
+@pytest.mark.parametrize(
+    ("campo", "valor"),
+    [
+        ("titulo", "Soporte de SAP y Oracle"),
+        ("estado", "ADJ"),
+        ("importe", 90_000),
+        ("fecha_limite", "2027-02-01"),
+        ("descripcion", "Otra descripción"),
+    ],
+)
+def test_si_cambia_el_anuncio_no_vale_la_respuesta_guardada(campo: str, valor: object) -> None:
+    anuncio: dict[str, Any] = {
+        "id_externo": "EXP-1",
+        "titulo": "Soporte de SAP",
+        "estado": "PUB",
+        "importe": 80_000,
+        "fecha_limite": "2027-01-15",
+        "descripcion": "Descripción",
+        "_score": 0.5,
+    }
+    antes = _huella_contexto("¿y el plazo?", [], [anuncio])
+
+    assert _huella_contexto("¿y el plazo?", [], [{**anuncio, campo: valor}]) != antes
+    # La puntuación de la búsqueda no llega al modelo.
+    assert _huella_contexto("¿y el plazo?", [], [{**anuncio, "_score": 0.7}]) == antes
+
+
 class TestFeedbackDelAsistente:
     """C5.4 — el voto deja de morir como evento de telemetría."""
 

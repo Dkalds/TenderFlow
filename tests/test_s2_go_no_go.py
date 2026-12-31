@@ -89,8 +89,8 @@ def test_una_ficha_sin_hechos_solo_trae_el_aviso_de_cada_familia() -> None:
 
 _EQUIPO = {
     "team_requirements": [
-        hecho("Jefe de proyecto", role="Jefe de proyecto", minimum_years=3),
-        hecho("Arquitecto", role="Arquitecto", minimum_years=10),
+        hecho("Jefe de proyecto con 3 años", role="Jefe de proyecto", minimum_years=3),
+        hecho("Arquitecto con 10 años", role="Arquitecto", minimum_years=10),
     ]
 }
 
@@ -204,6 +204,8 @@ _ENS_ALTA = {"nombre": "ENS, categoría alta", "vigente_hasta": "2028-01-31"}
         ("ISO 27001", (_ISO_RENOVADA, _ISO_CADUCADA), "cumple", "ISO 27001:2022"),
         # Sin fecha se lee como vigente, así que cuenta como la más lejana.
         ("ISO 27001", (_ISO_CADUCADA, _ISO_SIN_FECHA), "cumple", "ISO 27001 (AENOR)"),
+        # Dos normas: hacen falta las dos.
+        ("ISO 27001 e ISO 27017", ({"nombre": "ISO 27001"}, _OTRA_NORMA), "cumple", "ISO 27001"),
         # Otra norma vigente no acredita la caducada.
         ("ISO 27001 e ISO 27017", (_ISO_CADUCADA, _OTRA_NORMA), "no_cumple", "ISO 27001"),
         ("ISO 27001", (_ISO_CADUCADA, _OTRA_NORMA), "no_cumple", "ISO 27001"),
@@ -267,10 +269,14 @@ _ENS_ALTA = {"nombre": "ENS, categoría alta", "vigente_hasta": "2028-01-31"}
             "desconocido",
             _ENS_ALTA["nombre"],
         ),
+        # Si no queda claro que haga falta la caducada, tampoco descarta.
+        ("ISO 27001 / ISO 27017", (_ISO_CADUCADA, _OTRA_NORMA), "desconocido", "ISO 27017"),
+        ("ISO 27001, 9001 o 27017", (_ISO_CADUCADA, _OTRA_NORMA), "desconocido", "ISO 27017"),
+        ("Al menos 1: ISO 27001, 27017", (_ISO_CADUCADA, _OTRA_NORMA), "desconocido", "ISO 27017"),
     ],
 )
 def test_varias_certificaciones_para_el_mismo_requisito(
-    pedida: str, declaradas: tuple[dict[str, Any], ...], veredicto: str, gana: str
+    pedida: str, declaradas: tuple[dict[str, Any], ...], veredicto: str, gana: str | None
 ) -> None:
     item = _certificacion(pedida, *declaradas, plazo=_PLAZO)
     assert (item.veredicto, item.dato_organizacion) == (veredicto, gana)
@@ -299,6 +305,45 @@ def test_la_categoria_del_ens_la_completa_la_empresa(
 
 
 @pytest.mark.parametrize(
+    "pedida",
+    [
+        "Cada una de las siguientes: ISO 9001, ISO 27001 o ENS",
+        "Al menos dos de las siguientes: ISO 9001, ISO 27001 o ENS",
+        "Al menos una de las siguientes: ISO 9001, además de ISO 27001 o ENS",
+        "Una de las siguientes: ISO 9001, ISO 14001, ENS, siendo este último obligatorio",
+        "Al menos una de las siguientes: ISO 9001 (lote 1), ISO 27001 o ENS (lote 2)",
+        "ISO 9001 o ENS, según el lote al que se licite",
+        "ISO 9001 o equivalente, como el ENS",
+        "ISO 9001, ISO 27001, ENS (a elección del licitador)",
+        "ISO 9001 / ENS",
+    ],
+)
+def test_si_no_queda_claro_que_baste_una_no_hay_veredicto(pedida: str) -> None:
+    assert _certificacion(pedida, {"nombre": "ISO 9001"}).veredicto == "desconocido"
+    # Tampoco consta que la caducada haga falta.
+    caducada = {"nombre": "ISO 9001", "vigente_hasta": "2025-01-31"}
+    assert _certificacion(pedida, caducada, {"nombre": "ENS"}).veredicto == "desconocido"
+
+
+@pytest.mark.parametrize(
+    ("pedida", "alcanza", "se_queda_corta"),
+    [
+        ("ENS categoría MITJANA o superior", "ENS categoría media", "ENS categoría básica"),
+        ("ENS nivell mínim mitjà", "ENS medio", "ENS básico"),
+        ("ENS nivell ALT", "ENS nivel alto", "ENS nivel mitjà"),
+        ("Certificació de l'Esquema Nacional de Seguretat, nivell alt", "ENS alto", "ENS bàsic"),
+        ("ENS maila ertaina", "ENS erdi maila", "ENS oinarrizkoa"),
+        ("ENS goi maila", "ENS alto", "ENS erdi maila"),
+    ],
+)
+def test_la_categoria_del_ens_se_lee_tambien_en_catalan_y_en_euskera(
+    pedida: str, alcanza: str, se_queda_corta: str
+) -> None:
+    assert _certificacion(pedida, {"nombre": alcanza}).veredicto == "cumple"
+    assert _certificacion(pedida, {"nombre": se_queda_corta}).veredicto == "no_cumple"
+
+
+@pytest.mark.parametrize(
     ("exige", "gana"),
     [
         ({"minimum_years": 8}, "Consultor SAP sénior"),
@@ -307,8 +352,9 @@ def test_la_categoria_del_ens_la_completa_la_empresa(
     ],
 )
 def test_un_perfil_no_tapa_al_que_si_cubre_el_requisito(exige: dict[str, int], gana: str) -> None:
+    cita = f"{exige.get('quantity', 1)} consultores SAP con {exige['minimum_years']} años"
     checklist = _evaluar(
-        {"team_requirements": [hecho("Consultor SAP", role="Consultor SAP", **exige)]},
+        {"team_requirements": [hecho("SAP", cita=cita, role="Consultor SAP", **exige)]},
         perfiles_equipo=[
             {"rol": "Consultor SAP", "anios": 3, "cantidad": 5},
             {"rol": "Consultor SAP sénior", "anios": 12, "cantidad": 1},
@@ -326,7 +372,8 @@ def test_un_perfil_no_tapa_al_que_si_cubre_el_requisito(exige: dict[str, int], g
 )
 def test_el_equipo_tiene_que_llegar_al_numero_de_personas(declaradas: int, veredicto: str) -> None:
     """Con la experiencia de sobra, faltar gente también deja fuera."""
-    pedido = hecho("Consultor SAP", role="Consultor SAP", quantity=3, minimum_years=2)
+    texto = "Tres consultores SAP con dos años"
+    pedido = hecho(texto, role="Consultor SAP", quantity=3, minimum_years=2)
     checklist = _evaluar(
         {"team_requirements": [pedido]},
         perfiles_equipo=[{"rol": "Consultor SAP", "anios": 5, "cantidad": declaradas}],
@@ -336,6 +383,227 @@ def test_el_equipo_tiene_que_llegar_al_numero_de_personas(declaradas: int, vered
     if veredicto == "no_cumple":
         assert item.motivo == "El pliego exige 3 personas y la plantilla declara 2."
         assert item.dato_organizacion == "Consultor SAP: 2 personas, 5 años"
+
+
+# ── Sin la cifra en la cita no hay veredicto ────────────────────────────────
+
+_VOLUMEN = "Volumen anual de negocios de al menos 1.500.000 euros"
+_SERVICIOS = "Servicios similares por importe de 1,5 millones de euros"
+_CONSULTORES = "Cuatro consultores SAP con diez años de experiencia"
+_CON_ANOS = "Consultores SAP con diez años de experiencia"
+_CATALAN = "Quatre consultors SAP amb deu anys d'experiència"
+
+
+def _con_cita(nombre: str, requisito: dict[str, Any]) -> Any:
+    """El ítem de ese requisito para quien declara 5 años, 3 personas y 200.000 euros."""
+    checklist = _evaluar(
+        {nombre: [requisito]},
+        facturacion=[{"ejercicio": 2025, "importe_eur": 200_000}],
+        referencias=[{"organo": "SEPE", "anio": 2025, "importe_eur": 200_000, "tecnologia": "SAP"}],
+        perfiles_equipo=[{"rol": "Consultor SAP", "anios": 5, "cantidad": 3}],
+        certificaciones=[{"nombre": "ISO 9001"}],
+    )
+    (item,) = familia(checklist, nombre).items
+    return item
+
+
+@pytest.mark.parametrize(
+    ("nombre", "requisito"),
+    [
+        ("economic_solvency", hecho("Volumen", cita=_VOLUMEN, amount_eur=150_000)),
+        ("economic_solvency", hecho("Volumen", cita="según el cuadro", amount_eur=9_000_000)),
+        ("technical_solvency", hecho("Servicios por 150.000 euros", cita=_SERVICIOS)),
+        # El requisito no dice el importe que su cita sí exige.
+        *(
+            ("technical_solvency", hecho("Servicios de SAP", cita=cita))
+            for cita in (
+                _SERVICIOS,
+                "contratos SAP por importe mínimo de medio millón de euros",
+                "contratos SAP por un cuarto de millón de euros",
+                "contractes SAP per un import de mig milió d'euros",
+                "contratos SAP por importe de 2 millóns de euros",
+                "SAP kontratuak, gutxienez 500.000 euroko zenbatekoa",
+                "SAP kontratuak, milioi erdi euroko zenbatekoa",
+            )
+        ),
+    ],
+)
+def test_una_cifra_que_no_esta_en_la_cita_no_da_veredicto(
+    nombre: str, requisito: dict[str, Any]
+) -> None:
+    item = _con_cita(nombre, requisito)
+    assert item.veredicto == "desconocido"
+    assert "cita" in item.motivo
+
+
+@pytest.mark.parametrize(
+    ("cita", "leido"),
+    [
+        (_CONSULTORES, {"minimum_years": 2}),
+        (_CON_ANOS, {"minimum_years": 3}),
+        (_CON_ANOS, {}),
+        (_CONSULTORES, {"quantity": 2, "minimum_years": 10}),
+        # Diez son los años, no las personas.
+        ("Consultores SAP con cinco años", {"quantity": 5, "minimum_years": 5}),
+        # No decir cuántos es decir uno, salvo que la cita diga otra cantidad.
+        ("Cuatro consultores SAP", {"quantity": 1}),
+        ("Cuatro consultores SAP", {}),
+        ("Consultores SAP:4", {"quantity": 1}),
+        ("Cuatro consultores SAP con una certificación", {"quantity": 1}),
+        (_CATALAN, {"quantity": 1}),
+        ("Consultors SAP amb deu anys d'experiència", {}),
+        ("Consultor SAP amb 10 anys i mig d'experiència", {}),
+        ("Consultor SAP con 10 anos de experiencia", {}),
+        ("1 consultor SAP con 10 o más años de experiencia", {"quantity": 1}),
+        ("1 consultor SAP amb 10 o més anys d'experiència", {"quantity": 1}),
+        ("1 consultor SAP, 10+ años de experiencia", {"quantity": 1}),
+        ("Consultor SAP con año y medio de experiencia", {}),
+        ("SAP aholkularia, gutxienez 10 urteko esperientziarekin", {"quantity": 1}),
+        ("SAP aholkularia, 120 hilabeteko esperientzia", {}),
+        ("SAP aholkularia, hiru urteko esperientzia", {}),
+        ("SAP aholkularia, bi urteko esperientzia", {}),
+        ("SAP aholkularia, urte bateko esperientzia", {}),
+        ("Bi aholkulari SAP", {"quantity": 1}),
+    ],
+)
+def test_el_equipo_no_cumple_con_una_cifra_que_la_cita_no_respalda(
+    cita: str, leido: dict[str, int]
+) -> None:
+    item = _con_cita("team_requirements", hecho("C", cita=cita, role="Consultor SAP", **leido))
+    assert item.veredicto == ("no_cumple" if leido.get("minimum_years") == 10 else "desconocido")
+    assert "cita" in item.motivo or item.veredicto == "no_cumple"
+
+
+@pytest.mark.parametrize(
+    "cita",
+    [
+        "un consultor SAP",
+        "Consultor SAP S/4HANA certificado en ISO 27001",
+        "1 consultor SAP y 4 programadores",
+        "Lote 2: consultor SAP a jornada completa de 40 horas",
+        "consultor SAP con experiencia en los últimos tres años",
+        "consultor de SAP ERP 6.0 en los tres últimos ejercicios",
+        "Consultor SAP con certificación ITIL 4",
+        "Consultor SAP, con Grado de 240 ECTS",
+        "Consultor BI y SAP",
+        "SAP aholkularia, azken 5 urteetan",
+    ],
+)
+def test_una_persona_vale_si_la_cita_no_dice_otra_cantidad(cita: str) -> None:
+    pedido = hecho("C", cita=cita, role="Consultor SAP", quantity=1)
+    assert _con_cita("team_requirements", pedido).veredicto == "cumple"
+
+
+@pytest.mark.parametrize(
+    ("cita", "anos", "veredicto"),
+    [
+        # «Media» y «medio» pueden empezar otra cosa.
+        ("Consultor SAP con 5 años y media docena de proyectos", 5, "cumple"),
+        ("Consultor SAP con 5 años y medio rural", 5, "cumple"),
+        ("Consultor SAP con 5 años y media anual de proyectos", 5, "cumple"),
+        ("Consultor SAP con 5 años y medio de experiencia", 5.5, "no_cumple"),
+        ("Consultor SAP con 5 años y medio acreditados", 5.5, "no_cumple"),
+        # La cita pide medio año más de lo leído.
+        ("Consultor SAP con 5 años y medio de experiencia", 5, "desconocido"),
+        ("Consultor SAP con 5 años y medio continuado", 5, "desconocido"),
+        # Lo que sigue no aclara si la mitad se suma: ni se cumple ni se incumple.
+        ("Consultor SAP con 5 años y media mínimo", 5, "desconocido"),
+        ("Consultor SAP con 5 años y media experiencia", 5, "desconocido"),
+        ("Consultor SAP con experiencia de 5 años y media acreditada", 5, "desconocido"),
+        ("Consultor SAP amb 5 anys i mitja acreditada", 5, "desconocido"),
+        # Y aquí es otra cosa.
+        ("Consultor SAP con 5 años y media jornada", 5, "cumple"),
+        ("Consultor SAP amb 5 anys i mitja jornada", 5, "cumple"),
+        ("Consultor SAP con 5 años de experiencia y media acreditada", 5, "cumple"),
+    ],
+)
+def test_la_mitad_solo_suma_si_lo_que_sigue_lo_admite(
+    cita: str, anos: float, veredicto: str
+) -> None:
+    pedido = hecho("C", cita=cita, role="Consultor SAP", minimum_years=anos)
+    assert _con_cita("team_requirements", pedido).veredicto == veredicto
+
+
+def test_no_se_afirma_que_una_cifra_sean_personas() -> None:
+    cita = "Consultor SAP con tres proyectos similares"
+    item = _con_cita("team_requirements", hecho("C", cita=cita, role="Consultor SAP"))
+    assert item.veredicto == "desconocido"
+    assert "quizá el número de personas" in item.motivo
+
+
+def test_quitado_lo_que_la_cita_contradice_se_contrasta_con_lo_que_dice() -> None:
+    volumen = _con_cita("economic_solvency", hecho("Volumen de 150.000 euros", cita=_VOLUMEN))
+    assert (volumen.requisito, volumen.veredicto) == (_VOLUMEN, "no_cumple")
+    dos = "certificados ISO 9001 e ISO 14001"
+    norma = _con_cita("certifications", hecho("Norma", cita=dos, name="ISO 27001"))
+    assert (norma.requisito, norma.veredicto) == (dos, "no_cumple")
+
+
+@pytest.mark.parametrize(
+    "cita",
+    [
+        "al menos 200 000 €",
+        "al menos 0,2 millones de euros",
+        "doscientos mil euros",
+        "ejercicio 2025 por doscientos mil euros",
+        "Volumen anual exigido: 200.000",
+        "al menos 0'2 millones de euros",
+        "al menos 200\u00b4000 €",
+        "volum de dos-cents mil euros",
+        "polo menos 0,2 millóns de euros",
+        "gutxienez 200.000 euroko negozio-bolumena",
+        "gutxienez 200 mila euro",
+    ],
+)
+def test_la_cifra_vale_como_la_escriba_el_pliego(cita: str) -> None:
+    for factura, veredicto in ((200_000, "cumple"), (199_000, "no_cumple")):
+        checklist = _evaluar(
+            {"economic_solvency": [hecho("Volumen", cita=cita, amount_eur=200_000)]},
+            facturacion=[{"ejercicio": 2025, "importe_eur": factura}],
+        )
+        assert familia(checklist, "economic_solvency").veredicto == veredicto
+
+
+@pytest.mark.parametrize(
+    ("cita", "importe"),
+    [
+        ("Volumen anual de negocios por cien mil euros", 100_000),
+        ("Volumen anual de negocios por ciento cincuenta mil euros", 150_000),
+        ("Volumen en 2025 por ciento veinticinco mil euros", 125_000),
+        ("Volumen anual de negocios por cien millones de euros", 100_000_000),
+        ("Volum anual de negocis per cent mil euros", 100_000),
+    ],
+)
+def test_por_cien_mil_es_un_importe_y_no_un_porcentaje(cita: str, importe: int) -> None:
+    for factura, veredicto in ((importe, "cumple"), (importe - 1000, "no_cumple")):
+        checklist = _evaluar(
+            {"economic_solvency": [hecho("Volumen", cita=cita, amount_eur=importe)]},
+            facturacion=[{"ejercicio": 2025, "importe_eur": factura}],
+        )
+        assert familia(checklist, "economic_solvency").veredicto == veredicto
+
+
+@pytest.mark.parametrize(
+    ("texto", "veredicto"),
+    [
+        ("Seguro de responsabilidad civil por 150.000 euros", "desconocido"),
+        ("Patrimonio neto de al menos 150.000 euros", "desconocido"),
+        ("Pòlissa per un import de 150.000 euros", "desconocido"),
+        ("Fons propis mínims de 150.000 €", "desconocido"),
+        ("Seguro de responsabilidade civil de 150.000 €", "desconocido"),
+        ("Erantzukizun zibileko asegurua: 150.000 €", "desconocido"),
+        ("Ondare garbia, gutxienez 150.000 €", "desconocido"),
+        ("Fakturazioa 150.000 €, edo asegurua", "cumple"),
+        ("Volumen de negocios de 150.000 euros, o seguro de responsabilidad civil", "cumple"),
+        ("Acreditar al menos 150.000 euros", "cumple"),
+    ],
+)
+def test_solo_el_volumen_de_negocios_se_mide_con_la_facturacion(texto: str, veredicto: str) -> None:
+    checklist = _evaluar(
+        {"economic_solvency": [hecho(texto, amount_eur=150_000)]},
+        facturacion=[{"ejercicio": 2025, "importe_eur": 200_000}],
+    )
+    assert familia(checklist, "economic_solvency").veredicto == veredicto
 
 
 # ── Solvencia técnica acumulada anual (art. 90.1.a LCSP) ────────────────────

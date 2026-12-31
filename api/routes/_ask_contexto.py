@@ -111,7 +111,9 @@ def _huella_contexto(
 
     El texto y la página de los fragmentos seleccionados también cuentan: al
     pasar de trocear al vuelo a leer el índice puede conservarse el identificador
-    pero no la página que validará la cita. El presupuesto limita el texto.
+    pero no la página que validará la cita. El presupuesto limita el texto. Del
+    anuncio entran todos sus campos: si cambia el estado, el importe o el plazo,
+    la respuesta guardada ya no vale.
 
     El historial entra completo: la misma última pregunta sobre dos
     conversaciones distintas es otra pregunta, y servirle a la segunda la
@@ -127,7 +129,8 @@ def _huella_contexto(
         "h": [(m.get("role"), m.get("content")) for m in history],
         "d": [
             (
-                d.get("id_externo"),
+                # Lo que empieza por «_» es de la búsqueda y no llega al modelo.
+                {k: v for k, v in d.items() if k != "chunks" and not k.startswith("_")},
                 [
                     (
                         c.get("documento_id"),

@@ -39,6 +39,7 @@ _FACTS: dict[str, Any] = {
     "economic_solvency": [
         hecho(
             "Volumen anual de negocios en el mejor de los tres últimos ejercicios.",
+            cita="Volumen anual de negocios igual o superior a 300.000 euros",
             amount_eur=300_000,
         )
     ],

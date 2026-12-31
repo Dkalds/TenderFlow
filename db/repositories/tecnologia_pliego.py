@@ -835,7 +835,8 @@ class TecnologiaPliegoRepository:
 
     def licitaciones_con_etiquetas_sin_senal(self, *, min_score: float, limite: int) -> list[str]:
         """Licitaciones con una etiqueta que puso el pliego y que, al volver a puntuarlo,
-        ya no sostiene ninguna señal: su palabra se apagó o el documento cambió.
+        ya no sostiene ninguna señal: su palabra se apagó, el documento cambió o la ficha
+        se releyó (``llm``) y ya no la nombra.
 
         Lo que puso el pliego lleva su mínimo como umbral. Un modelo puede usar el mismo,
         y por eso solo cuentan las filas anteriores a la última lectura del pliego: rehacer
@@ -846,7 +847,7 @@ class TecnologiaPliegoRepository:
                 "SELECT DISTINCT s.licitacion_id FROM licitacion_tecnologia_score s "
                 "WHERE s.threshold_aplicado = %s::real AND s.probabilidad >= s.threshold_aplicado "
                 "AND EXISTS (SELECT 1 FROM licitacion_tecnologia_pliego k "
-                "  WHERE k.licitacion_id = s.licitacion_id AND k.method = 'keywords' "
+                "  WHERE k.licitacion_id = s.licitacion_id AND k.method IN ('keywords', 'llm') "
                 "  AND k.computed_at > s.computed_at) "
                 "AND NOT EXISTS (SELECT 1 FROM licitacion_tecnologia_pliego p "
                 "  WHERE p.licitacion_id = s.licitacion_id AND p.tecnologia = s.tecnologia "

@@ -17,6 +17,8 @@ import pytest
 from pypdf import PdfReader
 
 from llm.client import FALLBACK_MODELS
+from llm.prompts import build_messages
+from scraper._document_extractors import _extract_docx_paginas
 from services.memoria_organizacion import CitaOrganizacion
 from services.rag import guion_oferta as mod
 from services.rag.guion_oferta import (
@@ -28,8 +30,9 @@ from services.rag.guion_oferta import (
     guion_generado,
     guion_pdf,
 )
+from services.rag.memoria_docx import componer_memoria
 from shared.cache import get_cache, reset_cache
-from shared.tender_facts import EvidenceRef
+from shared.tender_facts import EvidenceRef, TenderFactSheet, WeightedCriterion
 
 _PAGINA = {
     "documento_id": 7,
@@ -110,23 +113,37 @@ class TestPdf:
         assert "No se pudieron consultar" in _texto(a_pdf(fallido))
 
 
+def _criterio(nombre: str, peso: float | None) -> WeightedCriterion:
+    return WeightedCriterion(
+        name=nombre,
+        weight_pct=peso,
+        description=nombre,
+        confidence=0.9,
+        evidence=[EvidenceRef(documento_id=7, page_number=3, quote="plan de trabajo")],
+    )
+
+
+_FICHA = TenderFactSheet(
+    award_criteria=[_criterio("Precio", 60), _criterio("Memoria", 40), _criterio("Mejoras", None)]
+)
+
+
 def _respuesta_llm(*_a: object, **_k: object) -> Iterator[str]:
     evidencia = [{"documento_id": 7, "page_number": 3, "quote": "plan de trabajo"}]
     puntos = [{"texto": "Describir el plan.", "evidencia": evidencia}]
-    yield json.dumps({"criterios": [{"criterio": "Memoria", "peso_pct": 40, "puntos": puntos}]})
+    yield json.dumps({"criterios": [{"numero": 2, "puntos": puntos}]})
 
 
 class TestCacheYDescarga:
     @pytest.fixture(autouse=True)
     def paginas(self, monkeypatch: pytest.MonkeyPatch) -> Iterator[MagicMock]:
         """La ficha y las páginas de EXP-1, que no es republicación de nada, sin BD."""
-        facts = SimpleNamespace(award_criteria=["precio"], model_dump_json=lambda: '{"a":1}')
         documentos = "db.repositories.documentos.DocumentosRepository"
         paginas = MagicMock(return_value=[_PAGINA])
         dobles: dict[str, Any] = {
             "services.dedupe.expediente_del_pliego": lambda licitacion_id: licitacion_id,
             "services.rag.fact_sheet.get_fact_sheet": lambda *_a, **_k: SimpleNamespace(
-                facts=facts
+                facts=_FICHA
             ),
             f"{documentos}.list_pages_by_licitacion": paginas,
             f"{documentos}.list_by_licitacion": lambda *_a, **_k: [
@@ -154,9 +171,9 @@ class TestCacheYDescarga:
     ) -> None:
         respuesta = {
             "criterios": [
-                {"criterio": "Inválido", "puntos": {"texto": "No es una lista"}},
+                {"numero": 1, "puntos": {"texto": "No es una lista"}},
                 {
-                    "criterio": "Memoria",
+                    "numero": 2,
                     "puntos": [{"texto": "Describir el plan.", "evidencia": "sin citas"}],
                 },
             ],
@@ -167,18 +184,54 @@ class TestCacheYDescarga:
         assert [criterio.criterio for criterio in guion.criterios] == ["Memoria"]
         assert guion.criterios[0].puntos[0].sin_base
 
-    @pytest.mark.parametrize(
-        ("peso", "esperado"), [("40", 40.0), ("140", None), ("-1", None), ("NaN", None)]
-    )
-    def test_un_peso_que_no_es_un_porcentaje_no_tumba_el_guion(
-        self, llm: MagicMock, peso: str, esperado: float | None
+    @pytest.mark.parametrize("peso", ["40", "85", "140", "-1", "NaN"])
+    @pytest.mark.parametrize("numero", ["2", '"2"'])
+    def test_el_nombre_y_el_peso_salen_de_la_ficha_en_los_tres_formatos(
+        self, llm: MagicMock, numero: str, peso: str
     ) -> None:
         cuerpo = (
-            '{"criterios": [{"criterio": "M", "puntos": [{"texto": "Plan."}], "peso_pct": %s}]}'
+            '{"criterios": [{"numero": %s, "criterio": "Otro", "peso_pct": %s, '
+            '"puntos": [{"texto": "Plan."}]}]}'
         )
-        llm.side_effect = [iter([cuerpo % peso])]
+        llm.side_effect = [iter([cuerpo % (numero, peso)])]
 
-        assert generar_guion("EXP-1").criterios[0].peso_pct == esperado
+        guion = generar_guion("EXP-1")
+
+        assert [(c.criterio, c.peso_pct) for c in guion.criterios] == [("Memoria", 40)]
+        assert "Memoria (40 puntos)" in _texto(a_pdf(guion))
+        assert "Vale 40 puntos." in "\n".join(_extract_docx_paginas(componer_memoria(guion)))
+
+    def test_solo_salen_los_criterios_de_la_ficha_una_vez_y_en_su_orden(
+        self, llm: MagicMock
+    ) -> None:
+        numeros = [3, 1, 3, 0, 4, -1, True, None, "Memoria"]
+        criterios = [
+            {"numero": numero, "criterio": "X", "puntos": [{"texto": f"Punto {i}."}]}
+            for i, numero in enumerate(numeros)
+        ]
+        llm.side_effect = [iter([json.dumps({"criterios": criterios})])]
+
+        guion = generar_guion("EXP-1")
+
+        assert [(c.criterio, [p.texto for p in c.puntos]) for c in guion.criterios] == [
+            ("Precio", ["Punto 1."]),
+            ("Mejoras", ["Punto 0.", "Punto 2."]),
+        ]
+
+    def test_el_modelo_recibe_numerados_los_criterios_de_la_ficha(self, llm: MagicMock) -> None:
+        generar_guion("EXP-1")
+        llamada = llm.call_args.kwargs
+        contexto = build_messages(llamada["question"], llamada["docs"], [], mode=llamada["mode"])[
+            1
+        ][-1]["content"]
+        assert "1. Precio\n2. Memoria\n3. Mejoras" in contexto
+
+    def test_un_guion_guardado_con_otra_pregunta_no_se_sirve(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        generar_guion("EXP-1")
+        monkeypatch.setattr(mod, "_PREGUNTA", "otra pregunta")
+        assert guion_generado("EXP-1") is None
 
     def test_generar_deja_el_guion_para_la_descarga(self, llm: MagicMock) -> None:
         generado = generar_guion("EXP-1")

@@ -30,6 +30,11 @@ def _cert(nombre: str) -> dict[str, Any]:
     return hecho(f"Certificado {nombre}", name=nombre, scope="company")
 
 
+def _volumen(importe: int) -> dict[str, Any]:
+    cita = f"Volumen anual de al menos {importe} euros"
+    return hecho("Volumen anual", cita=cita, amount_eur=importe)
+
+
 def _alcance(pliegos: list[_Pliego], *, ofertas: Any = (), **perfil: Any) -> Any:
     return construir_alcance(
         1,
@@ -281,7 +286,7 @@ def test_cada_concurso_es_una_ventana_y_solo_se_apaga_con_motivo():
 
 
 def test_y_si_tuvieras_cuenta_lo_que_abre_cada_cosa_sola():
-    economica = {"economic_solvency": [hecho("Volumen anual", amount_eur=1_234_567)]}
+    economica = {"economic_solvency": [_volumen(1_234_567)]}
     alcance = _alcance(
         [
             _pliego("A", certifications=[_cert("ENS nivel medio")]),
@@ -305,7 +310,7 @@ def test_lo_no_declarado_frena_y_lo_que_hay_que_mirar_a_mano_no():
     pliegos = [
         _pliego(
             "A",
-            economic_solvency=[hecho("Volumen anual", amount_eur=500_000)],
+            economic_solvency=[_volumen(500_000)],
             technical_solvency=[hecho("Haber trabajado para la Administración")],
         )
     ]
@@ -335,7 +340,7 @@ def test_un_seguro_no_se_mide_ni_se_abre_con_la_facturacion():
                 "A",
                 economic_solvency=[
                     hecho("Seguro de responsabilidad civil", amount_eur=3_000_000),
-                    hecho("Volumen anual", amount_eur=500_000),
+                    _volumen(500_000),
                 ],
             )
         ],
@@ -393,7 +398,7 @@ def test_el_que_pide_mas_de_lo_que_se_propone_tambien_frena():
     tecnica = {"technical_solvency": [hecho("Contratos de SAP")]}
     alcance = _alcance(
         [
-            _pliego(lic, economic_solvency=[hecho("Volumen anual", amount_eur=pide)], **tecnica)
+            _pliego(lic, economic_solvency=[_volumen(pide)], **tecnica)
             for lic, pide in (("A", 500_000), ("B", 1_000_000), ("C", 10_000_000))
         ],
         referencias=[{"organo": "AEAT", "tecnologia": "SAP", "anio": 2025}],

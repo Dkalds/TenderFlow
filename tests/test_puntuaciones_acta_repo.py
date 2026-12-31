@@ -17,7 +17,7 @@ from db.repositories.puntuaciones_acta import (
     PuntuacionNueva,
 )
 from db.repositories.pursuits import PursuitRepository
-from services.puntuaciones_acta import perfil_por_criterio
+from services.puntuaciones_acta import EXTRACTION_VERSION, perfil_por_criterio
 from tests.escenarios import sembrar_licitacion
 from tests.recorridos import insertar, sembrar_adjudicacion, sembrar_documento, sembrar_lote
 from tests.usuarios import crear_usuario_con_organizacion
@@ -25,7 +25,8 @@ from tests.usuarios import crear_usuario_con_organizacion
 pytestmark = pytest.mark.usefixtures("tmp_db")
 
 _REPO = PuntuacionesActaRepository()
-_VERSION = "acta-puntuaciones-v1"
+_VERSION = EXTRACTION_VERSION
+_ANTERIOR = "acta-puntuaciones-v0"
 _LIC = "placsp:10000141020261:ACTA/2026"
 _AHORA = "2026-11-01T10:00:00+00:00"
 
@@ -130,7 +131,7 @@ def test_guardar_reemplaza_el_expediente_y_se_lee_en_el_orden_del_acta(documento
 
 
 def test_attempts_cuenta_error_y_sin_tabla_seguidos_y_vuelve_a_cero(documento: int) -> None:
-    """``extracted_at`` solo marca las lecturas con una conclusión, y nada leído las sobrevive."""
+    """``extracted_at`` solo marca las lecturas con una conclusión, que reemplaza a la anterior."""
     assert _REPO.get_extraccion(_LIC) is None
     pasos: list[tuple[ActaStatus, str | None, list[PuntuacionNueva], int, bool]] = [
         ("error", "tiempo agotado", [], 1, False),
@@ -139,8 +140,8 @@ def test_attempts_cuenta_error_y_sin_tabla_seguidos_y_vuelve_a_cero(documento: i
         ("ok", None, [_fila(documento)], 0, True),
         ("sin_tabla", None, [], 1, True),
         ("ok", None, [_fila(documento)], 0, True),
-        ("error", "tiempo agotado", [], 1, False),
         ("sin_acta", None, [], 0, False),
+        ("error", "tiempo agotado", [], 1, False),
     ]
     for status, detalle, filas, attempts, con_fecha in pasos:
         _guardar(_LIC, *filas, status=status, error_detail=detalle)
@@ -166,6 +167,22 @@ def test_attempts_no_suma_el_error_de_un_intento_que_la_cola_reintentara(documen
     assert _attempts() == 1
 
 
+def test_un_fallo_al_releer_no_borra_lo_leido(documento: int) -> None:
+    """Queda la lectura anterior con su versión, y el fallo cuenta para el tope."""
+    _guardar(_LIC, _fila(documento), version=_ANTERIOR)
+    antes = dict(_REPO.get_extraccion(_LIC) or {})
+
+    _guardar(_LIC, status="error", error_detail="proveedor caído")
+    _guardar(_LIC, status="error", error_detail="proveedor caído", cuenta_intento=False)
+
+    assert _leidas() == [_fila(documento)]
+    assert _REPO.get_extraccion(_LIC) == {**antes, "error_detail": "proveedor caído"}
+    assert _attempts() == 1
+
+    _guardar(_LIC, status="sin_tabla")
+    assert _leidas() == []
+
+
 def test_guardar_con_filas_repetidas_se_deshace_y_deja_el_estado_anterior(documento: int) -> None:
     """Dos filas con la misma clave chocan con el índice único: tampoco queda el DELETE previo."""
     _guardar(_LIC, _fila(documento, licitador_normalizado="primera", criterio="Mejoras"))
@@ -174,7 +191,7 @@ def test_guardar_con_filas_repetidas_se_deshace_y_deja_el_estado_anterior(docume
 
     repetida = _fila(documento, licitador_normalizado="otra", criterio="Mejoras")
     with pytest.raises(psycopg.errors.UniqueViolation):
-        _guardar(_LIC, repetida, repetida, status="sin_tabla", version="acta-puntuaciones-v2")
+        _guardar(_LIC, repetida, repetida, status="sin_tabla", version=_ANTERIOR)
 
     assert (_REPO.list_puntuaciones(_LIC), _REPO.get_extraccion(_LIC)) == antes
 
@@ -269,6 +286,19 @@ def test_expedientes_pendientes_excluye_la_version_vigente_salvo_error(equipo: E
     _acta("SIN-ACTA-Y-LLEGO")
 
     assert set(_pendientes()) == {("OK-V0", False), ("ERROR", False), ("SIN-ACTA-Y-LLEGO", True)}
+
+
+def test_expedientes_pendientes_relee_lo_leido_con_otra_version_aunque_nadie_lo_siga() -> None:
+    """Alimenta el perfil de las empresas: sin releerlo quedaría vacío para siempre."""
+    for licitacion_id in ("OK-V0", "OK", "SIN-TABLA-V0"):
+        _licitacion(licitacion_id)
+        sembrar_adjudicacion(licitacion_id, "ACME SERVICIOS S.L.", nif=NIF_PROPIO)
+        _acta(licitacion_id)
+    _guardar("OK-V0", version=_ANTERIOR)
+    _guardar("OK")
+    _guardar("SIN-TABLA-V0", status="sin_tabla", version=_ANTERIOR)
+
+    assert _pendientes() == [("OK-V0", True)]
 
 
 def test_expedientes_pendientes_reencola_sin_tabla_con_un_acta_publicable_pendiente(
@@ -467,3 +497,10 @@ def test_perfil_por_criterio_casa_la_empresa_por_sus_nombres() -> None:
     assert (perfil.actas, perfil.excluida) == (3, 0)
     assert (perfil.precio.pct_medio, perfil.tecnica.pct_medio) == (50.0, 50.0)
     assert perfil_por_criterio([empresa_id + 999]) is None
+
+    # Lo leído con otras reglas no cuenta hasta que se relee.
+    _guardar(
+        "PERFIL-0", _fila(documento, licitador_normalizado="ACME SERVICIOS"), version=_ANTERIOR
+    )
+    perfil = perfil_por_criterio([empresa_id])
+    assert perfil is not None and perfil.actas == 2

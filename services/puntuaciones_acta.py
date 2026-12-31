@@ -5,7 +5,8 @@ Tres entradas. Las dos primeras, sin contexto de tenant (el acta es dato de merc
 * :func:`encolar_pendientes` la llama el cierre de la pasada
   (``scheduler/pipeline_runs.py``) tras el aviso de adjudicaciones. Recorre los
   expedientes de PLACSP que alguien sigue, ya adjudicados, cuya lectura del acta
-  falta, es de otra versión o falló: si PLACSP no publicó ningún documento
+  falta, es de otra versión o falló (y los ya leídos con otra versión, aunque nadie
+  los siga): si PLACSP no publicó ningún documento
   ``acta`` deja escrito ``sin_acta`` (así no se vuelve a mirar hasta que llegue
   uno) y, si lo hay, encola un job ``puntuaciones_acta`` por expediente. Los de
   otras fuentes (PSCP, TED…) no entran: no ingieren actas y no tienen fila.
@@ -35,6 +36,7 @@ dice a la ficha si un expediente está sin leer, leído y vacío, o roto:
   y la próxima pasada vuelve a encolar los ``error`` hasta el tope de
   ``expedientes_pendientes`` (``attempts``, v193); después, solo si cambia un acta.
   Si es la plataforma la que no sirve el acta, el intento no cuenta para ese tope.
+  Si el acta ya estaba leída, la fila sigue en ``ok`` y solo anota el fallo.
 
 El modelo es siempre el que se pasa (``settings.PLIEGO_FACTS_MODEL`` al encolar)
 y sin fallback de proveedor: la fila guarda ``model`` y un cambio silencioso la
@@ -78,6 +80,7 @@ from shared.dto import (
     PuntuacionesActa,
     PuntuacionesLote,
 )
+from shared.dto.pursuits import PuntuacionesEstado
 
 if TYPE_CHECKING:
     from services.puntuaciones_acta_reglas import CriterioCalculo, DiferenciaCalculo
@@ -85,8 +88,9 @@ if TYPE_CHECKING:
 log = get_logger(__name__)
 
 #: Se sube al cambiar la pregunta o las reglas de validación: los expedientes
-#: leídos con otra versión vuelven a la cola (``expedientes_pendientes``).
-EXTRACTION_VERSION: Final = "acta-puntuaciones-v1"
+#: leídos con otra versión vuelven a la cola (``expedientes_pendientes``) y,
+#: hasta que se releen, sus filas no se sirven.
+EXTRACTION_VERSION: Final = "acta-puntuaciones-v2"
 #: Actas que se descargan por lectura (la mesa suele levantar una o dos). Las
 #: demás de un expediente con más siguen ``pending``: si esta lectura no
 #: encontró la tabla (``sin_tabla``) el expediente vuelve a la cola mientras
@@ -126,8 +130,9 @@ que obtiene ese licitador y maximo, el máximo del criterio ("sobre 30 puntos" e
 total: la puntuación total del licitador.
 Copia las cifras tal como se leen en el acta, sin calcularlas, sumarlas ni corregirlas; null
 si una cifra no se lee.
-cita: copiada literalmente de la página, de hasta 300 caracteres, con el nombre del licitador
-y su total: la fila de la tabla, no el párrafo entero. No la reescribas ni la resumas.
+cita: copiada literalmente de la página, de hasta 300 caracteres, con el nombre del licitador,
+sus puntos y su total, y si está excluido, donde lo dice: la fila de la tabla, no el párrafo
+entero. No la reescribas ni la resumas.
 pagina y documento_id: los números M y N de la cabecera [doc:N p.M] de la página de la que
 sale la cita.
 Si el acta no trae una tabla de puntuaciones por licitador, devuelve {"lotes": []}.
@@ -192,8 +197,9 @@ def extraer_puntuaciones(
 
     Devuelve ``ok`` o ``sin_tabla``. Ante cualquier fallo (descarga, modelo,
     tope de tiempo, JSON ilegible, escritura) deja ``error`` con el motivo, sin
-    filas, y **relanza** para que la cola reintente. El resultado reemplaza
-    siempre al anterior del expediente (``PuntuacionesActaRepository.guardar``).
+    filas, y **relanza** para que la cola reintente. El resultado reemplaza al
+    anterior del expediente, salvo un ``error`` sobre un acta ya leída, que la deja
+    como estaba (``PuntuacionesActaRepository.guardar``).
     El ``error`` solo suma al tope de reencolado si ``ultimo_intento``: los
     reintentos de la cola dentro de una pasada no lo agotan. Tampoco suma que la
     plataforma no sirva ningún acta (:class:`JobSinReintento`: un intento por pasada):
@@ -302,13 +308,22 @@ def _leer_acta(licitacion_id: str, model: str) -> _Lectura:
     # Contra todas las páginas del acta y no solo las enviadas: una cita que el modelo
     # atribuye a la página contigua se corrige si el texto está allí (como en la ficha).
     filas = filas_validadas(respuesta, paginas, criterios)
+    propuestas = sum(len(lote.filas) for lote in respuesta.lotes)
+    guardadas = sum(1 for fila in filas if fila["criterio"] is None)
+    if propuestas > guardadas:
+        # Muchas seguidas dicen que las actas escriben la fila de otra forma.
+        log.info(
+            "puntuaciones_acta_filas_descartadas",
+            licitacion_id=licitacion_id,
+            propuestas=propuestas,
+            descartadas=propuestas - guardadas,
+        )
     if filas:
         return _Lectura("ok", documentos, model, filas=filas)
-    propuestas = sum(len(lote.filas) for lote in respuesta.lotes)
     if propuestas:
         detalle = (
             f"El modelo devolvió {propuestas} fila(s) y ninguna pasó la validación contra "
-            "el acta (cita literal, lote)"
+            "el acta (cita literal con su nombre y su total, lote)"
         )
     else:
         detalle = "El modelo no encontró una tabla de puntuaciones por licitador en el acta"
@@ -390,7 +405,8 @@ def puntuaciones_de_pursuit(
 
     ``None`` si el expediente no tiene ningún documento ``acta`` ni lectura: no
     hay nada que decir. Con acta pero sin lectura, ``pendiente``. Con lectura, su
-    estado; solo ``ok`` trae lotes (spec §6.1).
+    estado; solo ``ok`` trae lotes (spec §6.1). Leída con otra versión, tampoco:
+    ``pendiente``, o ``error`` si releerla falló.
 
     Si ``lote_pursuit`` es un lote que el acta trae, solo ese lote; si no (la
     oportunidad es del expediente entero, o el acta no lo nombra), todos: ocultar
@@ -412,6 +428,10 @@ def puntuaciones_de_pursuit(
         return None
     if extraccion["status"] != "ok":
         return PuntuacionesActa(estado=extraccion["status"], lotes=[])
+    if extraccion["extraction_version"] != EXTRACTION_VERSION:
+        # Por releer; si la relectura ya falló, se dice en vez de seguir «leyendo».
+        estado: PuntuacionesEstado = "error" if extraccion["error_detail"] else "pendiente"
+        return PuntuacionesActa(estado=estado, lotes=[])
 
     # Diferido: las reglas importan ``fact_sheet`` (ver la nota del módulo).
     from services.puntuaciones_acta_reglas import normalizar_lote
@@ -447,12 +467,17 @@ def validar_fila_acta(licitacion_id: str, ref: FilaActaRef) -> bool:
     """Si ``ref`` es una fila de las puntuaciones leídas del acta del expediente.
 
     El lote se compara tal como lo guarda la extracción (``normalizar_lote``
-    aplicado al escribir): la interfaz devuelve el que recibió.
+    aplicado al escribir): la interfaz devuelve el que recibió. Leída con otra
+    versión no vale: la ficha no la enseña.
     """
+    repo = PuntuacionesActaRepository()
+    extraccion = repo.get_extraccion(licitacion_id)
+    if extraccion is None or extraccion["extraction_version"] != EXTRACTION_VERSION:
+        return False
     return any(
         fila["lote_numero"] == ref.lote_numero
         and fila["licitador_normalizado"] == ref.licitador_normalizado
-        for fila in PuntuacionesActaRepository().list_puntuaciones(licitacion_id)
+        for fila in repo.list_puntuaciones(licitacion_id)
     )
 
 
@@ -646,7 +671,9 @@ def perfil_por_criterio(empresa_ids: Sequence[int]) -> CompetitiveCompanyActaSco
     normalizados = sorted(
         {n for nombre in repo.nombres_de_empresas(empresa_ids) if (n := normalize_company(nombre))}
     )
-    return resumir_por_criterio(repo.puntuaciones_de_licitadores(normalizados))
+    return resumir_por_criterio(
+        repo.puntuaciones_de_licitadores(normalizados, extraction_version=EXTRACTION_VERSION)
+    )
 
 
 def resumir_por_criterio(

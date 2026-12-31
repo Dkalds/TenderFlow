@@ -115,6 +115,15 @@ _IMPORTE_EN_TEXTO_RE = re.compile(
 _MILES_RE = re.compile(r"\d{1,3}(?:\.\d{3})+")
 
 
+#: Los signos con que un pliego escribe el apóstrofo: recto, tipográficos, tilde suelta y prima.
+_APOSTROFO_RE = re.compile("(?<=\\d)['\u2018\u2019\u00b4`\u2032](\\d{1,3})(?!\\d)")
+
+
+def sin_apostrofos(texto: str) -> str:
+    """El apóstrofo de una cifra, con la coma o el punto que vale: «12'5» → «12,5»."""
+    return _APOSTROFO_RE.sub(lambda m: ("." if len(m[1]) == 3 else ",") + m[1], texto)
+
+
 def _numero_es(crudo: str) -> float:
     if "," in crudo:
         return float(crudo.replace(".", "").replace(",", "."))
@@ -125,8 +134,8 @@ def _numero_es(crudo: str) -> float:
 
 def importes_en_texto(texto: str) -> list[float]:
     """Los importes en euros que cita un texto, en el orden en que aparecen."""
-    importes = (_numero_es(m.group(1)) for m in _IMPORTE_EN_TEXTO_RE.finditer(texto))
-    return [i for i in importes if i < TOPE_NUMERO]
+    leidos = _IMPORTE_EN_TEXTO_RE.finditer(sin_apostrofos(texto))
+    return [i for m in leidos if (i := _numero_es(m.group(1))) < TOPE_NUMERO]
 
 
 _SEPARADORES_ES = str.maketrans(",.", ".,")

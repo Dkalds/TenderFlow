@@ -1,4 +1,4 @@
-"""La ficha guardada tal como se enseña: sin lo que contradice al anuncio (ADR-046).
+"""La ficha guardada tal como se enseña: sin lo que contradice al anuncio ni a su cita (ADR-046).
 
 Es el único sitio que convierte una fila de ``tender_fact_sheets`` en ficha. En la tabla
 queda todo lo que se leyó, así que si el órgano rectifica, el hecho vuelve solo.
@@ -15,6 +15,7 @@ from observability.logging import get_logger
 from services.condiciones_oficiales import condiciones_oficiales_de
 from services.rag._fact_sheet_parsing import _counts
 from services.rag.contraste_oficial import HechoQuitado, contrastable, contrastar
+from services.rag.valor_en_cita import sin_lo_contradicho
 from shared.tender_facts import TenderFactSheet, TenderFactSheetRecord
 
 log = get_logger(__name__)
@@ -58,7 +59,11 @@ def _limpias(fichas: Mapping[str, TenderFactSheetRecord]) -> dict[str, TenderFac
         limpias[lic] = fichas[lic].model_copy(
             update={"facts": facts, "field_count": hechos, "evidence_count": citas}
         )
-    return limpias
+    # Después del anuncio, que necesita el dato leído para saber si lo contradice.
+    return {
+        lic: f.model_copy(update={"facts": sin_lo_contradicho(f.facts)}) if f.facts else f
+        for lic, f in limpias.items()
+    }
 
 
 def ficha_vigente(fila: Mapping[str, object] | None) -> TenderFactSheetRecord | None:

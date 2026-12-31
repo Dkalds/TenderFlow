@@ -571,7 +571,8 @@ WHERE t.base > 0 AND t.adjudicado <= t.base * {TOLERANCIA_SOBRECOSTE}
 
 
 #: Una fila por precio por hora leído de un pliego. La IA que lo leyó deja el dato en
-#: ``data_json``, que es texto: uno que no sea JSON no puede tumbar la consulta.
+#: ``data_json``, que es texto: uno que no sea JSON no puede tumbar la consulta. Es lo
+#: leído, sin el contraste con su cita que hace ``services/rag/ficha_vigente.py`` (ADR-046).
 TARIFAS_SQL = """
 SELECT t.licitacion_id, x ->> 'role' AS perfil, (x ->> 'max_rate_eur_hour')::float8 AS eur_hora,
        (x #>> '{evidence,0,documento_id}')::int AS documento_id,

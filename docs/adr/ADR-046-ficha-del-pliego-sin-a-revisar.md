@@ -14,7 +14,7 @@ tags: [adr]
 - **Estado:** aceptado
 - **Fecha:** 2026-12-30
 - **Implementa:** `services/rag/segundo_lector.py`, `services/rag/contraste_oficial.py`,
-  `services/rag/ficha_vigente.py`, `services/calidad_fichas.py`,
+  `services/rag/valor_en_cita.py`, `services/rag/ficha_vigente.py`, `services/calidad_fichas.py`,
   `services/rag/fact_sheet.py` y la migración `v240_fichas_relectura`.
 
 ---
@@ -69,7 +69,35 @@ acertaba hacía falta que una persona leyera diez pliegos, y no se hizo.
    sobre los mismos pliegos, con ella y con la vigente; solo entra si acierta al menos lo
    mismo.
 
+10. **La cita manda sobre el dato, también al leer** (revisión del 2026-12-31). Que la cita
+    esté en el pliego no prueba que diga lo que dice el campo. Dos varas, en
+    `services/rag/valor_en_cita.py`:
+    - En la ficha se vacía solo el campo que su cita **contradice**: trae cifras de lo
+      mismo, y ninguna es esa ni sale de ellas. El hecho y la cita siguen, y la tabla
+      guarda lo leído. Ante la duda, el dato se queda: también si la cita lleva un número
+      en catalán, gallego o euskera que no se sabe leer entero. Las unidades sí se
+      reconocen en las cuatro lenguas, en ese módulo y para todos los que las usan.
+    - El go/no-go y el simulador de precio solo usan una cifra que **esté** en la cita. Si
+      no está, el requisito queda «desconocido» y el simulador usa el peso publicado, calla
+      el corte técnico o no calcula. Un campo vacío no es «no se pide»: si la cita trae una
+      cifra de lo mismo, el requisito también queda «desconocido». De las normas que
+      nombra un requisito (ISO, UNE, ENS, CMMI) hacen falta todas, salvo que las una con «o».
+      «ISO 9001, ISO 14001 o EMAS» se puede leer de dos maneras: solo se cumple con lo que
+      vale en las dos, y si no, queda «desconocido». Si el requisito aclara que basta una
+      («al menos una de las siguientes», «indistintamente»), vale cualquiera. Una norma dicha dos veces en el mismo
+      texto es una, con el nivel o la edición que se declara.
+    - Una tecnología solo etiqueta el expediente si su cita también la nombra. La que puso
+      una lectura anterior se corrige al releer la ficha, no antes: lo que esa relectura no
+      sostiene se retira, y la pasada siguiente le quita la etiqueta.
+    - Excepción: el Investigador filtra, cuenta y ordena por la tarifa por hora en SQL, sobre
+      la tabla. Enseña la leída, con enlace a su página, aunque la cita la contradiga;
+      quitarla al pintar dejaría páginas y totales que no cuadran con el filtro.
+
 ## Alternativas
+
+**Dar por dudoso todo hecho cuya cifra no esté en la cita.** Descartado: de 25 lecturas
+correctas perdía 12 («1,5 millones», «treinta y seis meses», el valor en un cuadro).
+Vaciar solo lo contradicho no pierde ninguna de ellas.
 
 **Volver a preguntar al mismo modelo.** Descartado: se equivoca dos veces igual.
 
@@ -91,6 +119,7 @@ herramientas siguen en `scripts/` para quien quiera mirar algo que el anuncio no
 - La medida ve los pesos de los criterios, no toda la ficha: que baje avisa, que no baje no
   prueba que lo demás esté bien. El examen de la pregunta tampoco mira la de documentación
   por sobres, así que cambiar esa sigue siendo un cambio de código sin examen.
+- La cita prueba la cifra; a qué se refiere se lee en el documento, que está enlazado.
 - Si de un pliego no se confirma nada, la ficha queda fallida, no vacía: vacía diría que el
   pliego no pide nada.
 - Cada ficha puede costar una llamada más ([COSTES](../COSTES.md) §5.1), y `pliegos.yml`

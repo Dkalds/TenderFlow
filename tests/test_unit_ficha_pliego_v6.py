@@ -142,6 +142,7 @@ class TestVerificacionDeCitas:
                 PAGINA_VINETAS,
                 id="comillas_rectas",
             ),
+            pytest.param("Precio: 60 %", "Criterios. Precio: 60 %", id="fila_corta_de_un_cuadro"),
             pytest.param(
                 "una superficie útil de 120 m2 en planta baja",
                 "una superficie útil de 120 m² en planta baja",
@@ -167,6 +168,7 @@ class TestVerificacionDeCitas:
             ),
             pytest.param(f"{_PL}... {_PE}", PAGINA_22, id="trozos_en_otro_orden"),
             pytest.param("de la... se... oferta", PAGINA_22, id="trozos_triviales"),
+            pytest.param("de la", "Objeto de la licitación", id="cita_que_esta_en_cualquiera"),
             # Solo se igualan los pares medidos: «ContendrÆ» no casa con «Contendrí».
             pytest.param(
                 "Contendrí el DEUC. En caso de que", PAGINA_CAMBIADA, id="letra_no_medida"
@@ -187,6 +189,49 @@ class TestVerificacionDeCitas:
     )
     def test_ignorar_signos_no_deja_pasar_otra_cosa(self, quote, texto):
         assert _validar(quote, (1, 1, texto)) is None
+
+    @pytest.mark.parametrize(
+        "quote",
+        [
+            *("ISO 9001", "ENS alto", "5 puntos", "12 meses", "SAP ERP", "S/4HANA", "Oracle"),
+            *("60 ptos", "1 año", "dos años", "100 %", "99,9 %", "12'5 %", "24 hores"),
+            *("5 anys", "60 punts", "3 anos", "dous anos", "5 urte", "60 puntu", "3 langile"),
+        ],
+    )
+    def test_una_cita_corta_vale_si_dice_algo_por_si_sola(self, quote):
+        assert _validar(quote, (1, 1, f"Se requiere {quote}, según el cuadro")) is not None
+
+    @pytest.mark.parametrize(
+        "quote",
+        [
+            *("de la", "1. Obj", "Anexo 1", "art. 5", "Precio", "une las", "ens del", "5 y 6"),
+            *("5 %", "un año", "2 lotes"),
+        ],
+    )
+    def test_una_cita_corta_que_no_dice_nada_no_prueba_nada(self, quote):
+        assert _validar(quote, (1, 1, f"Se requiere {quote}, según el cuadro")) is None
+
+    @pytest.mark.parametrize("texto", ["hasta 15 puntos", "hasta 2,5 puntos", "hasta 1.5 puntos"])
+    def test_una_cifra_corta_no_casa_dentro_de_otra(self, texto):
+        assert _validar("5 puntos", (1, 1, texto)) is None
+
+    @pytest.mark.parametrize(
+        "texto",
+        ["treinta y dos años", "VEINTIDOS AÑOS", "ciento dos años", "vint-i-dos años"],
+    )
+    def test_una_cifra_corta_en_letra_tampoco(self, texto):
+        assert _validar("dos años", (1, 1, f"experiencia de {texto}")) is None
+
+    def test_una_cita_corta_solo_prueba_en_la_pagina_que_dice(self):
+        """«5 puntos» está en medio pliego: en otra página habla de otra cosa."""
+        otras = (1, 1, "Precio, 60 puntos"), (1, 2, "Mejoras, 5 puntos")
+        assert _validar("5 puntos", *otras) is None
+        assert _validar("5 puntos", *otras, pagina=2) is not None
+
+    def test_el_resaltado_de_una_cifra_corta_no_cae_en_otra(self):
+        validada = _validar("5 puntos", (1, 1, "Precio, 15 puntos. Mejoras, 5 puntos"))
+        assert validada is not None
+        assert validada.start_offset == 28
 
     def test_se_corrige_la_pagina_contigua_del_mismo_documento(self):
         validada = _validar(_CITA_EQUIPO, (1, 21, PAGINA_21), (1, 22, PAGINA_22), pagina=22)

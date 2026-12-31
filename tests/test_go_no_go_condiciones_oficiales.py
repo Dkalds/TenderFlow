@@ -38,7 +38,8 @@ _CAPACIDAD = OrganizationCapabilities.model_validate(
         ],
     }
 )
-_FICHA_ECONOMICA = ficha({"economic_solvency": [hecho("Volumen", amount_eur=600_000)]})
+_HECHO_ECONOMICO = hecho("Volumen de 600.000 euros", amount_eur=600_000)
+_FICHA_ECONOMICA = ficha({"economic_solvency": [_HECHO_ECONOMICO]})
 
 
 def _requisitos(*campos: dict[str, Any]) -> list[RequisitoSolvenciaOficial]:
@@ -99,7 +100,7 @@ def test_la_solvencia_sin_cifra_de_la_pscp_no_desplaza_a_la_ficha_del_pliego() -
     )
     del_pliego = ficha(
         {
-            "economic_solvency": [hecho("Volumen", amount_eur=600_000)],
+            "economic_solvency": [_HECHO_ECONOMICO],
             "technical_solvency": [hecho("Servicios SAP")],
         }
     )
