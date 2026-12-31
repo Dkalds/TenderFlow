@@ -20,8 +20,9 @@ worker.
   solo actúa pasado el umbral de cada turno, dos horas por encima de su cron.
 
 Un turno que GitHub retrasa puede llegar cuando ya se encoló el suyo. En
-``scrape-daily.yml`` su primer job pregunta ``--cubierto`` y no repite la pasada,
-salvo que la encolada fallara: entonces hace de reintento.
+``scrape-daily.yml``, ``pliegos.yml`` y ``modelos-ia.yml`` un primer job pregunta
+``--cubierto`` y no repite la pasada, salvo que la encolada fallara: entonces hace
+de reintento.
 
 ``ml-entrenar.yml`` agrupa entrenamientos con un cron mensual cada uno: el turno
 se mira y se relanza por modelo (``ml-entrenar.yml:predictivos``). GitHub
@@ -50,6 +51,7 @@ from observability.logging import configure_logging, get_logger
 from observability.ops_events import record_event
 from shared.github_actions import (
     dispatch_workflow,
+    job_acabo_bien,
     listar_runs,
     ultimo_run,
     workflow_activo,
@@ -75,16 +77,22 @@ class Turno:
     """Un cron de ``.github/workflows/`` que no puede perderse.
 
     ``umbral_horas`` es lo que tolera el rescate horario desde el último run.
-    ``cada_horas`` y ``minuto`` describen un cron ``M */N * * *`` y permiten al
-    vigía mirar turno a turno; sin ellos (el nocturno y los mensuales) usa el mismo umbral. Que
-    coincidan con el YAML lo comprueba ``tests/test_unit_rescate_turnos.py``.
+    ``cada_horas`` y ``minuto`` describen un cron ``M */N * * *`` (con 24 y ``hora``,
+    uno diario ``M H * * *``) y permiten al vigía mirar turno a turno; sin ellos
+    (``reprocesos.yml`` y los mensuales) usa el mismo umbral. Que coincidan con el YAML lo
+    comprueba ``tests/test_unit_rescate_turnos.py``.
+
+    ``job`` es el que hace el trabajo, si el workflow tiene otros que pueden ponerlo
+    en rojo: con él en verde, el turno está cubierto.
     """
 
     workflow: str
     umbral_horas: int
     modelo: str = ""
     cada_horas: int = 0
+    hora: int = 0
     minuto: int = 0
+    job: str = ""
 
     @property
     def clave(self) -> str:
@@ -93,7 +101,7 @@ class Turno:
     def inicio(self, momento: datetime) -> datetime:
         """La hora del cron más reciente que no es posterior a ``momento``."""
         medianoche = momento.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-        base = medianoche + timedelta(minutes=self.minuto)
+        base = medianoche + timedelta(hours=self.hora, minutes=self.minuto)
         periodo = timedelta(hours=self.cada_horas)
         return base + periodo * ((momento - base) // periodo)
 
@@ -104,6 +112,10 @@ class Turno:
 TURNOS: tuple[Turno, ...] = (
     Turno("scrape-daily.yml", umbral_horas=6, cada_horas=4, minuto=23),
     Turno("healthcheck.yml", umbral_horas=8, cada_horas=6, minuto=47),
+    # Antes que `pliegos.yml`, que lee con el modelo que esta elige.
+    Turno("modelos-ia.yml", umbral_horas=26, cada_horas=24, hora=5, minuto=43),
+    # Su auditoría de dependencias pone el run en rojo aunque los pliegos salgan bien.
+    Turno("pliegos.yml", umbral_horas=26, cada_horas=24, hora=9, minuto=37, job="pliegos"),
     Turno("reprocesos.yml", umbral_horas=26),
     Turno("ml-entrenar.yml", umbral_horas=792, modelo="predictivos"),
     Turno("ml-entrenar.yml", umbral_horas=792, modelo="tecnologias"),
@@ -216,16 +228,17 @@ def turno_cubierto(workflow: str, *, run_id: int, repo: str, token: str) -> bool
     leidos = listar_runs(repo, workflow, token=token)
     if leidos is None:
         return False
-    creados = {
-        int(r["id"]): datetime.fromisoformat(r["created_at"])
-        for r in leidos[1]
-        if r["conclusion"] in (None, "success") or int(r["id"]) == run_id
-    }
-    propio = creados.pop(run_id, None)
+    creados = {int(r["id"]): datetime.fromisoformat(r["created_at"]) for r in leidos[1]}
+    propio = creados.get(run_id)
     if propio is None:
         return False
     inicio = turno.inicio(propio)
-    return any(inicio <= creado < propio for creado in creados.values())
+    return any(
+        r["conclusion"] in (None, "success")
+        or (turno.job and job_acabo_bien(repo, int(r["id"]), turno.job, token=token))
+        for r in leidos[1]
+        if inicio <= creados[int(r["id"])] < propio
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:

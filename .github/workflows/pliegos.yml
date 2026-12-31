@@ -10,27 +10,24 @@ on:
     # 12-05), porque el inicio de cada hora es el pico de carga de GitHub.
     - cron: "37 9 * * *"
   workflow_dispatch:
+    # Sin valores por defecto: vacío manda el del código, igual que en el turno
+    # programado. Los del YAML hacían que un turno relanzado descargara 300 de 10.000.
     inputs:
       fetch_batch:
-        description: "Documentos a descargar+extraer en este lote (fetch)"
+        description: "Documentos a descargar+extraer en este lote (fetch); vacío, como el programado"
         required: false
-        default: "300"
       embed_batch:
-        description: "Documentos en juego a los que poner vector en este lote (embed)"
+        description: "Documentos en juego a los que poner vector en este lote (embed); vacío, como el programado"
         required: false
-        default: "5000"
       facts_batch:
-        description: "Licitaciones a procesar en la fase de fichas LLM (facts)"
+        description: "Licitaciones a procesar en la fase de fichas LLM (facts); vacío, como el programado"
         required: false
-        default: "25"
       facts_extra:
-        description: "Fichas de más, solo de abiertas y con el gasto de IA en Redis (0 = ninguna)"
+        description: "Fichas de más, solo de abiertas y con el gasto de IA en Redis (0 = ninguna; vacío, como el programado)"
         required: false
-        default: "75"
       tech_signal_batch:
-        description: "Licitaciones a puntuar en la fase de señal de tecnología (tech_signal)"
+        description: "Licitaciones a puntuar en la fase de señal de tecnología (tech_signal); vacío, como el programado"
         required: false
-        default: "500"
 
 permissions:
   contents: read
@@ -78,7 +75,41 @@ jobs:
           uv pip install --system pip-audit
           pip-audit
 
+  # El vigía de la API encola el turno a los 20 minutos: un `schedule` que llega
+  # después no repite la pasada ni su gasto de IA, salvo que aquella fallara
+  # (scheduler/rescate_turnos.py). Un dispatch no pregunta.
+  turno:
+    name: ¿Está ya cubierto este turno?
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      cubierto: ${{ steps.mirar.outputs.cubierto }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      - name: Mirar si otro run cubre el turno
+        id: mirar
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          LOG_FORMAT: json
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python -m scheduler.rescate_turnos --cubierto pliegos.yml
+
   pliegos:
+    needs: turno
+    # `!cancelled()`: con `turno` omitido (dispatch) o roto, la pasada corre.
+    if: ${{ !cancelled() && needs.turno.outputs.cubierto != 'true' }}
     runs-on: ubuntu-latest
     # El lote diario subió de 50 a 300 (PLIEGO_FETCH_BATCH) para drenar el
     # backlog de ~44k documentos en semanas en vez de meses; 30min medía
@@ -218,8 +249,8 @@ jobs:
       # la fase se salta sola sin REDIS_URL (ver el step siguiente): el resumen
       # tiene que caer en la caché compartida.
       #
-      # Los cinco tamaños de lote son inputs de workflow_dispatch: en el cron
-      # llegan vacíos y manda el default del código.
+      # Los cinco tamaños de lote son inputs de workflow_dispatch: vacíos,
+      # como en el cron, manda el default del código.
       - name: Exportar overrides de repositorio definidos
         env:
           IN_PLIEGO_FACTS_ENABLED: ${{ vars.PLIEGO_FACTS_ENABLED }}

@@ -170,6 +170,19 @@ def _corrio_job(repo: str, run_id: int, job: str, token: str) -> bool:
     return not jobs or any(j["name"] == job and j["conclusion"] != "skipped" for j in jobs)
 
 
+def job_acabo_bien(repo: str, run_id: int, job: str, *, token: str) -> bool:
+    """Si ``job`` terminó en verde en ese run, acabara como acabara el run.
+
+    ``False`` también si no se puede leer. Nunca lanza.
+    """
+    try:
+        jobs = json.loads(_leer(f"repos/{repo}/actions/runs/{int(run_id)}/jobs", token))["jobs"]
+        return any(j["name"] == job and j["conclusion"] == "success" for j in jobs)
+    except Exception as exc:
+        log.warning("github_actions.job_acabo_bien_failed", run_id=run_id, error=str(exc))
+        return False
+
+
 def ultimo_run(repo: str, workflow: str, *, token: str, job: str | None = None) -> datetime | None:
     """Cuándo se creó el run más reciente de ``workflow``, de cualquier evento y estado.
 

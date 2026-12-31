@@ -170,7 +170,9 @@ def test_los_turnos_del_vigia_son_los_cron_del_yaml() -> None:
     """El vigía calcula la hora de cada turno: si el cron se mueve, su lista también."""
     for turno in rescate_turnos.TURNOS:
         crones = _crones(turno.workflow)
-        if turno.cada_horas:
+        if turno.cada_horas == 24:
+            assert crones == [f"{turno.minuto} {turno.hora} * * *"], turno.clave
+        elif turno.cada_horas:
             assert crones == [f"{turno.minuto} */{turno.cada_horas} * * *"], turno.clave
         elif turno.umbral_horas < 48:
             # Diario: dos horas más que su cron, como el resto.
@@ -305,6 +307,57 @@ def test_que_runs_cubren_el_turno(runs: list[dict[str, Any]] | None, cubierto: b
         )
 
 
+@pytest.mark.parametrize(
+    ("workflow", "job_en_verde", "cubierto"),
+    [
+        # La auditoría de dependencias lo puso en rojo; los pliegos se leyeron.
+        ("pliegos.yml", True, True),
+        ("pliegos.yml", False, False),
+        # Sin job aparte, un run en rojo es un turno sin hacer.
+        ("modelos-ia.yml", True, False),
+    ],
+)
+def test_un_run_en_rojo_cubre_el_turno_si_su_trabajo_salio(
+    workflow: str, job_en_verde: bool, cubierto: bool
+) -> None:
+    runs = [_run(2, "17:29"), _run(1, "09:58", "failure")]
+    with (
+        patch.object(rescate_turnos, "listar_runs", return_value=(2, runs)),
+        patch.object(rescate_turnos, "job_acabo_bien", return_value=job_en_verde),
+    ):
+        assert (
+            rescate_turnos.turno_cubierto(workflow, run_id=2, repo="Dkalds/Outvey", token="t")
+            is cubierto
+        )
+
+
+@pytest.mark.parametrize(
+    ("workflow", "trabajo"),
+    [("scrape-daily.yml", "scrape"), ("pliegos.yml", "pliegos"), ("modelos-ia.yml", "probar")],
+)
+def test_un_turno_tardio_pregunta_antes_de_repetir_la_pasada(workflow: str, trabajo: str) -> None:
+    jobs = leer(workflow)["jobs"]
+    assert jobs["turno"]["if"] == "github.event_name == 'schedule'"
+    assert jobs["turno"]["steps"][-1]["run"].endswith(f"--cubierto {workflow}")
+    assert jobs["turno"]["permissions"] == {"contents": "read", "actions": "read"}
+    assert jobs[trabajo]["needs"] == "turno"
+    # Sin `!cancelled()`, lanzado a mano (con `turno` omitido) no correría.
+    assert "!cancelled()" in jobs[trabajo]["if"]
+    assert "needs.turno.outputs.cubierto != 'true'" in jobs[trabajo]["if"]
+    (turno,) = (t for t in rescate_turnos.TURNOS if t.workflow == workflow)
+    # La API llama a cada job por su `name:` o, sin él, por su clave.
+    assert turno.job in ("", jobs[trabajo].get("name", trabajo))
+
+
+def test_lo_relanzado_hace_lo_mismo_que_lo_programado() -> None:
+    """El vigía lanza sin entradas: un valor por defecto en el YAML pisaría el del código."""
+    for turno in rescate_turnos.TURNOS:
+        entradas = (leer(turno.workflow)[True]["workflow_dispatch"] or {}).get("inputs") or {}
+        for nombre, entrada in entradas.items():
+            if not turno.modelo:
+                assert not entrada.get("default"), f"{turno.clave}: {nombre}"
+
+
 def test_la_cli_deja_la_respuesta_en_github_output(tmp_path: Path, monkeypatch) -> None:
     """``scrape-daily.yml`` decide con ``needs.turno.outputs.cubierto``."""
     salida = tmp_path / "salida"
@@ -313,8 +366,3 @@ def test_la_cli_deja_la_respuesta_en_github_output(tmp_path: Path, monkeypatch) 
     with patch.object(rescate_turnos, "listar_runs", return_value=(2, [_TARDIO, _run(1, "08:47")])):
         assert rescate_turnos.main(["--cubierto", "scrape-daily.yml"]) == 0
     assert salida.read_text(encoding="utf-8") == "cubierto=true\n"
-
-    scrape = leer("scrape-daily.yml")["jobs"]
-    assert "--cubierto scrape-daily.yml" in scrape["turno"]["steps"][-1]["run"]
-    assert scrape["scrape"]["needs"] == "turno"
-    assert "needs.turno.outputs.cubierto != 'true'" in scrape["scrape"]["if"]
