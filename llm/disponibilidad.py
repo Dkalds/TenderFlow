@@ -10,6 +10,7 @@ llamada: quien llama pide el modelo servido, lo usa y lo guarda con su nombre.
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Iterable
 from typing import Literal
@@ -34,24 +35,34 @@ Sondeo = Literal["ok", "unserved", "inconclusive", "auth", "budget", "saturado"]
 
 _sondeos: dict[str, tuple[float, Sondeo]] = {}
 _vacias_seguidas: dict[str, int] = {}
+#: Cuándo se contó la última vacía de cada modelo.
+_ultima_vacia: dict[str, float] = {}
+_cerrojo_vacias = threading.Lock()
 
 
-def anotar_respuesta(model: str, *, vacia: bool) -> None:
+def anotar_respuesta(model: str, *, vacia: bool, desde: float | None = None) -> None:
     """Cuenta las respuestas vacías seguidas de ``model`` en llamadas reales.
 
     Al llegar a ``_VACIAS_PARA_RELEVO``, ``modelo_servido`` lo salta hasta que
     caduque el sondeo; entonces se le vuelve a preguntar.
+
+    ``desde`` (``time.monotonic``) es cuándo empezó la llamada. Las vacías que
+    coinciden en el tiempo cuentan como una: con varias lecturas a la vez, un corte
+    de unos segundos no puede cambiar de modelo una hora.
     """
-    if not vacia:
-        _vacias_seguidas.pop(model, None)
-        return
-    # En una local: otro hilo puede haber puesto la cuenta a cero entre medias.
-    vacias = _vacias_seguidas.get(model, 0) + 1
-    _vacias_seguidas[model] = vacias
-    if vacias >= _VACIAS_PARA_RELEVO:
-        _vacias_seguidas.pop(model, None)
-        log.error("llm_modelo_saturado", model=model, vacias=vacias)
-        _sondeos[model] = (time.monotonic(), "saturado")
+    with _cerrojo_vacias:
+        if not vacia:
+            _vacias_seguidas.pop(model, None)
+            return
+        if desde is not None and desde < _ultima_vacia.get(model, desde):
+            return
+        _ultima_vacia[model] = time.monotonic()
+        vacias = _vacias_seguidas.get(model, 0) + 1
+        _vacias_seguidas[model] = vacias
+        if vacias >= _VACIAS_PARA_RELEVO:
+            _vacias_seguidas.pop(model, None)
+            log.error("llm_modelo_saturado", model=model, vacias=vacias)
+            _sondeos[model] = (time.monotonic(), "saturado")
 
 
 def sondear(model: str) -> Sondeo:

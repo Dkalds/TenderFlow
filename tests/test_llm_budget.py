@@ -145,19 +145,20 @@ def test_sin_redis_cae_a_memoria_y_sigue_contando(monkeypatch, cliente):
 
 
 @pytest.mark.parametrize(
-    ("cliente", "gasto", "queda"),
+    ("cliente", "gasto", "tope", "queda"),
     [
-        (FakeRedis(), 0.0, True),
-        (FakeRedis(), 5.0, False),
+        (FakeRedis(), 0.0, 10.0, True),
+        (FakeRedis(), 5.0, 10.0, False),
         # Sin Redis no se sabe lo que han gastado los demás.
-        (FakeRedis("get"), 0.0, False),
-        (None, 0.0, False),
+        (FakeRedis("get"), 0.0, 10.0, False),
+        (None, 0.0, 10.0, False),
+        (FakeRedis(), 0.0, 0.0, False),
     ],
-    ids=["de sobra", "medio mes", "redis caído", "sin url"],
+    ids=["de sobra", "medio mes", "redis caído", "sin url", "sin tope"],
 )
-def test_solo_queda_medio_mes_si_consta_en_redis(monkeypatch, cliente, gasto, queda):
+def test_solo_queda_medio_mes_si_consta_en_redis(monkeypatch, cliente, gasto, tope, queda):
     monkeypatch.setattr(settings, "REDIS_URL", "", raising=False)
-    monkeypatch.setattr(settings, "LLM_BUDGET_USD_MONTHLY", 10.0)
+    monkeypatch.setattr(settings, "LLM_BUDGET_USD_MONTHLY", tope)
     guardia = _guard(redis_client=cliente)
     guardia.record(gasto)
     monkeypatch.setattr("llm.budget.get_budget_guard", lambda: guardia)

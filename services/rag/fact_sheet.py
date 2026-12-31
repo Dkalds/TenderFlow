@@ -699,6 +699,7 @@ def _consumir_stream_con_tope(
     """Lee el stream hasta completarse o activarse ``parada``, cerrándolo siempre."""
     partes: list[str] = []
     cortada = False
+    desde = time.monotonic()
     try:
         for parte in respuesta:
             if parada.is_set():
@@ -719,7 +720,7 @@ def _consumir_stream_con_tope(
             f"La llamada al modelo {model} superó el tope de "
             f"{tope:.0f} s y se cortó; se reintentará."
         )
-    anotar_respuesta(model, vacia=not raw.strip())
+    anotar_respuesta(model, vacia=not raw.strip(), desde=desde)
     if not raw.strip():
         # El cliente devuelve stream vacío cuando el proveedor falló en
         # todos sus reintentos (saturación, 5xx). Dicho así, y no como «no

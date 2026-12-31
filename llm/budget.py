@@ -437,8 +437,14 @@ def medio_mes_gastado() -> bool:
 
 
 def queda_medio_mes() -> bool:
-    """¿Consta que no se ha gastado la mitad del mes? Sin Redis no se sabe, y es que no."""
-    return not medio_mes_gastado() and get_budget_guard().compartido()
+    """¿Consta que no se ha gastado la mitad del mes? Sin Redis o sin tope mensual, no."""
+    from config import settings
+
+    return (
+        settings.LLM_BUDGET_USD_MONTHLY > 0
+        and not medio_mes_gastado()
+        and get_budget_guard().compartido()
+    )
 
 
 def reset_budget_guard() -> None:

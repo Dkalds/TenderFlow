@@ -171,7 +171,8 @@ tokens reales × precio nocional): **0,0093 USD por ficha**, sin segundo lector,
 espera al modelo por ficha.
 
 Desde ese día el lote suma hasta 75 fichas de licitaciones abiertas (`PLIEGO_FACTS_EXTRA`) y
-lee 4 a la vez (`PLIEGO_FACTS_HILOS`), en los mismos 1800 s: caben unas 96, frente a 25.
+lee 4 a la vez (`PLIEGO_FACTS_HILOS`), en los mismos 1800 s: caben unas 96 (de 67 a 141
+según lo que tarde el modelo esa noche), frente a 25. Sin probar aún en producción.
 
 | | Antes | Ahora, noche llena | Ahora, al día (31 abiertas de informática nuevas) |
 |---|---|---|---|

@@ -190,7 +190,8 @@ def test_tras_tres_respuestas_vacias_sigue_otro_modelo_y_repite_las_tres(
     ]
     assert guardadas == [
         *((i, "failed", True) for i in pendientes[:3]),
-        *((i, "extracted", False) for i in ("EXP-V4", "EXP-V1", "EXP-V2", "EXP-V3")),
+        # Delante de lo que quedaba: son las de más demanda.
+        *((i, "extracted", False) for i in pendientes),
     ]
     assert (counts["procesadas"], counts["error"]) == (4, 3)
 

@@ -616,6 +616,7 @@ def _run_facts_phase(
             except IndexError:  # otro hilo se llevó la última
                 return
             if licitacion_id in condicionadas and not queda_medio_mes():
+                # shortcut: un corte puntual de Redis retira este hilo, reintentar si pasa a menudo
                 cola.appendleft(licitacion_id)
                 return
             try:
@@ -650,7 +651,7 @@ def _run_facts_phase(
                     exc_info=True,
                 )
                 # Las que gastaron las respuestas vacías hasta el relevo son las de
-                # más demanda: se repiten una vez, al final, con el modelo que sirve.
+                # más demanda: se repiten una vez, ya, con el modelo que sirve.
                 vacia = isinstance(exc, RespuestaVaciaError)
                 relevado = (
                     vacia and modelo_para("fichas", settings.PLIEGO_FACTS_MODEL) != de_partida
@@ -661,7 +662,8 @@ def _run_facts_phase(
                         repetidas.add(licitacion_id)
                         sin_respuesta.append(licitacion_id)
                     if relevado:
-                        cola.extend(sin_respuesta)
+                        # Delante: al final, tras el extra, no les llegaría el turno.
+                        cola.extendleft(reversed(sin_respuesta))
                         sin_respuesta.clear()
                 continue
             with cerrojo:
