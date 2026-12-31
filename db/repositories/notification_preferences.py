@@ -104,7 +104,7 @@ AVISOS: tuple[AvisoConfigurable, ...] = tuple(
             AvisoConfigurable(
                 EMPRESAS_VIGILADAS,
                 "Novedades de las empresas que vigilas",
-                "Cuentas y competidores",
+                "Órganos y competidores",
                 (CanalDeAviso("email", ("daily", "off"), DEFECTOS["email"]),),
             ),
             AvisoConfigurable(

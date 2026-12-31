@@ -90,6 +90,7 @@ def _detalle_sin_bd(leidas: list[Any], por_mes: list[dict[str, Any]], tope: int)
         patch.object(od._repo, "organo_publicaciones_por_mes", return_value=por_mes),
         patch.object(od._repo, "licitaciones_por_organo", return_value=leidas),
         patch.object(od._adj_repo, "top_adjudicatarios_por_organo", return_value=[]),
+        patch.object(od._adj_repo, "mayores_adjudicatarios_por_organo", return_value=[]),
         patch.object(od._adj_repo, "lead_time_mediano_por_organo", return_value=None),
         patch.object(od._adj_repo, "mejor_adjudicacion_por_licitacion", return_value=[]),
         patch.object(od, "load_importe_percentiles"),

@@ -2,19 +2,29 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TypedDict
 
 from db.database import connect_read
 from db.repositories.aggregates.filtros import (
     LicitacionesFilters,
     _build_where,
+    build_licitaciones_where,
 )
 from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.renovaciones import rango_vencimiento_sql
 from db.sql_fragments import (
+    abierta_hoy_sql,
     clave_organo_sql,
+    dias_hasta_adjudicar_sql,
     escape_like,
+    exclude_duplicados_sql,
+    exclude_ted_pendiente_sql,
+    fecha_fin_sql,
     fold_expr,
     nombre_organo_agregado_sql,
+    organo_normalizado_sql,
+    universo_organos_sql,
 )
 
 
@@ -34,8 +44,42 @@ class TreemapFila(TypedDict):
     importe: float
 
 
+class OrganoListaFila(TypedDict):
+    """Un órgano de la lista completa, en la forma del DTO ``OrganoFila``."""
+
+    organo: str
+    organo_norm: str
+    ccaa: str | None
+    licitaciones: int
+    importe: float | None
+    abiertas: int
+    vencen: int
+    ultima_publicacion: str | None
+
+
+class OrganoContratacionFila(TypedDict):
+    organo_norm: str
+    adjudicadas_pct: float
+    #: ``None`` sin ninguna adjudicación con las dos fechas.
+    dias_adjudicar: float | None
+
+
+class PlazoOrganoFila(TypedDict):
+    """Una licitación abierta, en la forma del DTO ``PlazoOrgano``."""
+
+    licitacion_id: str
+    titulo: str
+    organo: str
+    importe: float | None
+    fecha: str
+
+
+#: Las licitaciones que cuentan en las cifras de un órgano, sin duplicados.
+_CUENTA_PARA_ORGANOS = f"{universo_organos_sql('l')} AND {exclude_duplicados_sql()}"
+
+
 class OrganosMixin:
-    """Órganos de contratación: totales, ranking y treemap."""
+    """Órganos de contratación: totales, ranking, treemap y lista completa."""
 
     # ── Organos ──────────────────────────────────────────────────────────
     #
@@ -191,3 +235,112 @@ class OrganosMixin:
         )
         with connect_read() as c:
             return typed_rows(TreemapFila, rows_to_dicts(c.execute(sql, [*params, top_organos])))
+
+    def organos_lista(
+        self,
+        filters: LicitacionesFilters,
+        *,
+        meses_vencimiento: int,
+        organo_norms: Sequence[str] | None = None,
+    ) -> list[OrganoListaFila]:
+        """Los órganos del ámbito con sus cifras, sin orden; con ``organo_norms``, solo esos.
+
+        Un órgano es su nombre plegado, como en Cuentas y en los avisos, y no la
+        clave del ranking: si no, la lista diría un número y el seguimiento otro.
+        El nombre y la comunidad que se enseñan son los más usados; a igualdad de
+        grafías gana la que no va entera en mayúsculas.
+        """
+        where, params = build_licitaciones_where(filters, alias="l")
+        organo = organo_normalizado_sql("l")
+        ambito = f"{_CUENTA_PARA_ORGANOS} AND {organo} IS NOT NULL AND {where}"
+        if organo_norms is not None:
+            ambito += f" AND {organo} = ANY(%s)"
+            params = [*params, list(organo_norms)]
+        sql = (
+            "WITH por_nombre AS ("
+            f"  SELECT {organo} AS organo_norm, btrim(l.organo_contratacion) AS nombre, l.ccaa, "
+            "         COUNT(*) AS n, SUM(l.importe) AS importe, "
+            f"        COUNT(*) FILTER (WHERE {abierta_hoy_sql('l')}) AS abiertas, "
+            "         MAX(substr(l.fecha_publicacion, 1, 10)) AS ultima "
+            f"  FROM licitaciones l WHERE {ambito} GROUP BY 1, 2, 3"
+            "), grafia AS ("
+            "  SELECT DISTINCT ON (organo_norm) organo_norm, nombre FROM por_nombre "
+            "  GROUP BY organo_norm, nombre "
+            '  ORDER BY organo_norm, SUM(n) DESC, nombre COLLATE "C" DESC'
+            "), moda AS ("
+            "  SELECT DISTINCT ON (organo_norm) organo_norm, ccaa FROM por_nombre "
+            "  WHERE ccaa IS NOT NULL GROUP BY organo_norm, ccaa "
+            "  ORDER BY organo_norm, SUM(n) DESC, ccaa"
+            "), vencen AS ("
+            f"  SELECT {organo} AS organo_norm, COUNT(DISTINCT a.licitacion_id) AS vencen "
+            "  FROM licitaciones l JOIN adjudicaciones a ON a.licitacion_id = l.id_externo "
+            f"  WHERE {ambito} AND {exclude_ted_pendiente_sql()} "
+            f"    AND {fecha_fin_sql()} {rango_vencimiento_sql()} GROUP BY 1"
+            ") "
+            "SELECT g.nombre AS organo, p.organo_norm, m.ccaa, "
+            "       SUM(p.n)::bigint AS licitaciones, SUM(p.importe) AS importe, "
+            "       SUM(p.abiertas)::bigint AS abiertas, COALESCE(v.vencen, 0) AS vencen, "
+            "       MAX(p.ultima) AS ultima_publicacion "
+            "FROM por_nombre p "
+            "JOIN grafia g USING (organo_norm) "
+            "LEFT JOIN moda m USING (organo_norm) "
+            "LEFT JOIN vencen v USING (organo_norm) "
+            "GROUP BY p.organo_norm, g.nombre, m.ccaa, v.vencen"
+        )
+        with connect_read() as c:
+            filas = c.execute(sql, [*params, *params, meses_vencimiento])
+            return typed_rows(OrganoListaFila, rows_to_dicts(filas))
+
+    def nombre_de_organo(self, organo_norm: str) -> str | None:
+        """Cómo se escribe un órgano, aunque nada de lo suyo cuente en las cifras."""
+        sql = (
+            "SELECT btrim(l.organo_contratacion) AS nombre FROM licitaciones l "
+            f"WHERE {organo_normalizado_sql('l')} = %s "
+            'GROUP BY 1 ORDER BY COUNT(*) DESC, btrim(l.organo_contratacion) COLLATE "C" DESC '
+            "LIMIT 1"
+        )
+        with connect_read() as c:
+            fila = c.execute(sql, [organo_norm]).fetchone()
+        return str(fila[0]) if fila else None
+
+    def organos_contratacion(self, organo_norms: Sequence[str]) -> list[OrganoContratacionFila]:
+        """Qué parte de sus licitaciones tiene adjudicatario y cuánto tarda en adjudicar.
+
+        «Adjudicada» es la que tiene alguna adjudicación, no la de estado ``ADJ``: la
+        mayoría acaba en ``RES`` (resuelta), y de esas unas pocas quedaron desiertas.
+        Los días son la mediana de :meth:`~db.repositories.adjudicaciones.
+        AdjudicacionRepository.lead_time_mediano_por_organo`: una observación por
+        adjudicación y solo las positivas.
+        """
+        organo = organo_normalizado_sql("l")
+        sql = (
+            "SELECT organo_norm, "
+            "       100.0 * COUNT(DISTINCT id_externo) FILTER (WHERE adjudicada) "
+            "         / COUNT(DISTINCT id_externo) AS adjudicadas_pct, "
+            "       percentile_cont(0.5) WITHIN GROUP (ORDER BY dias) "
+            "         FILTER (WHERE dias > 0) AS dias_adjudicar "
+            "FROM ("
+            f"  SELECT {organo} AS organo_norm, l.id_externo, a.id IS NOT NULL AS adjudicada, "
+            f"         {dias_hasta_adjudicar_sql()} AS dias "
+            "  FROM licitaciones l LEFT JOIN adjudicaciones a ON a.licitacion_id = l.id_externo "
+            f"  WHERE {_CUENTA_PARA_ORGANOS} AND {organo} = ANY(%s)"
+            ") d GROUP BY organo_norm"
+        )
+        with connect_read() as c:
+            filas = c.execute(sql, [list(organo_norms)])
+            return typed_rows(OrganoContratacionFila, rows_to_dicts(filas))
+
+    def organos_plazos(self, organo_norms: Sequence[str], *, meses: int) -> list[PlazoOrganoFila]:
+        """Sus licitaciones abiertas cuyo plazo cierra en los próximos ``meses``, por fecha."""
+        sql = (
+            "SELECT l.id_externo AS licitacion_id, l.titulo, l.organo_contratacion AS organo, "
+            "       l.importe, substr(l.fecha_limite, 1, 10) AS fecha "
+            "FROM licitaciones l "
+            f"WHERE {_CUENTA_PARA_ORGANOS} AND {organo_normalizado_sql('l')} = ANY(%s) "
+            f"  AND {abierta_hoy_sql('l')} "
+            f"  AND substr(l.fecha_limite, 1, 10) {rango_vencimiento_sql()} "
+            "ORDER BY fecha, l.id_externo"
+        )
+        with connect_read() as c:
+            filas = c.execute(sql, [list(organo_norms), meses])
+            return typed_rows(PlazoOrganoFila, rows_to_dicts(filas))

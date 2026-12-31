@@ -120,6 +120,15 @@ describe("mutaciones", () => {
     expect(toast.error).toHaveBeenLastCalledWith("No se pudo guardar", { description: "Nombre duplicado" });
   });
 
+  it("con meta.accion, el aviso lleva su botón y dura lo bastante para pulsarlo", () => {
+    const accion = { label: "Reintentar", onClick: vi.fn() };
+    notifyMutationError(new ApiError(400, "Nombre duplicado"), { accion });
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      expect.any(String),
+      expect.objectContaining({ action: accion, duration: 30_000 }),
+    );
+  });
+
   it("la MutationCache avisa una sola vez, con el título del meta, aunque la mutación tenga onError", async () => {
     const qc = new QueryClient({ mutationCache: crearMutationCache() });
     const deshacer = vi.fn();

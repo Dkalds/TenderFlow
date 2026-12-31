@@ -358,6 +358,7 @@ def _clear_service_data_caches():
 
     El vector de cada consulta también se recuerda, y cada test pone el suyo.
     """
+    from services.analytics.organos_lista import olvidar_listas
     from services.analytics.scoring_signals import clear_scoring_signals_cache
     from services.investigador.search_engine import codificar_consulta
     from services.ml.pricing_scenarios import clear_historico_cache
@@ -367,11 +368,13 @@ def _clear_service_data_caches():
     clear_historico_cache()
     codificar_consulta.cache_clear()
     olvidar()
+    olvidar_listas()
     yield
     clear_scoring_signals_cache()
     clear_historico_cache()
     codificar_consulta.cache_clear()
     olvidar()
+    olvidar_listas()
 
 
 @pytest.fixture(autouse=True)

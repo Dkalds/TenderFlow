@@ -45,7 +45,6 @@ GET /api/v1/analytics/forecast/retendering
 GET /api/v1/analytics/forecast/volume
 GET /api/v1/analytics/geography
 GET /api/v1/analytics/organos
-GET /api/v1/analytics/organos/{organo}
 GET /api/v1/analytics/overview
 GET /api/v1/analytics/quality
 GET /api/v1/analytics/resumen/desde-mi-ultima-visita

@@ -577,10 +577,19 @@ export const cuentaKeys = {
   resumen: (organizationId: OrganizacionDeClave) => ["cuentas", "resumen", organizationId] as const,
   ficha: (organizationId: OrganizacionDeClave, cuentaId: number) =>
     ["cuentas", "ficha", organizationId, cuentaId] as const,
+  /** La ficha de `/organos/ficha`: lleva la cuenta dentro, y por eso cambia con ellas. */
+  fichaOrgano: (organizationId: OrganizacionDeClave, cual: { organo: string } | { cuentaId: number }) =>
+    ["cuentas", "ficha-organo", organizationId, cual] as const,
   deOrgano: (organizationId: OrganizacionDeClave, organo: string) =>
     ["cuentas", "de-organo", organizationId, organo] as const,
   buscarOrganos: (organizationId: OrganizacionDeClave, termino: string) =>
     ["cuentas", "buscar-organos", organizationId, termino] as const,
+};
+
+/** Todos los órganos, se sigan o no: prefijos de `filteredQueryKey`, que añade URL y ámbito. */
+export const organoKeys = {
+  lista: ["organos", "lista"] as const,
+  reparto: ["organos", "reparto"] as const,
 };
 
 /**

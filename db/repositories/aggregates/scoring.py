@@ -11,6 +11,7 @@ from db.repositories.aggregates.filtros import (
     LicitacionesFilters,
     _build_where,
     _lectura,
+    where_de_organo,
 )
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.tecnologia_pliego import SENTINELS
@@ -83,7 +84,7 @@ class ScoringMixin:
         pero sin su tope: el panel enseña «N licitaciones» y enlaza a ellas, así
         que el total no puede salir de una muestra.
         """
-        where, params = _build_where(filters)
+        where, params = where_de_organo(organo, filters)
         sql = (
             "SELECT COUNT(*), COALESCE(SUM(importe), 0), COUNT(importe), "
             "       COUNT(*) FILTER (WHERE estado = 'ADJ'), "
@@ -98,10 +99,10 @@ class ScoringMixin:
             "          AND fecha_fin_ts < CURRENT_TIMESTAMP + INTERVAL '6 months' "
             "          AND estado IN ('ADJ','RES')) "
             "FROM licitaciones "
-            f"WHERE {where} AND organo_contratacion = %s"
+            f"WHERE {where}"
         )
         with connect_read() as c:
-            row = c.execute(sql, [*params, organo]).fetchone()
+            row = c.execute(sql, params).fetchone()
         if row is None:
             return OrganoKpisFila(total=0, importe_total=0.0, con_importe=0, adjudicadas=0)
         return OrganoKpisFila(
@@ -121,24 +122,18 @@ class ScoringMixin:
     ) -> list[PublicacionesMesFila]:
         """(mes ``YYYY-MM``, publicaciones) de UN órgano, para su estacionalidad.
 
-        Mismo universo que :meth:`organo_kpis`: el ``organo`` se compara tal
-        cual llega, sin el ``strip`` del filtro ``organo`` de
-        ``build_licitaciones_where``, porque el ranking de órganos agrupa por el
-        valor guardado. El mes es el del texto (``substr``), como en
-        ``forecast_monthly``.
+        Mismo universo que :meth:`organo_kpis`. El mes es el del texto
+        (``substr``), como en ``forecast_monthly``.
         """
-        where, params = _build_where(filters)
+        where, params = where_de_organo(organo, filters)
         sql = (
             "SELECT substr(fecha_publicacion, 1, 7) AS mes, COUNT(*) AS publicaciones "
             "FROM licitaciones "
-            f"WHERE {where} AND organo_contratacion = %s "
-            f"  AND {iso_guard('fecha_publicacion')} "
+            f"WHERE {where} AND {iso_guard('fecha_publicacion')} "
             "GROUP BY mes ORDER BY mes"
         )
         with connect_read() as c:
-            return typed_rows(
-                PublicacionesMesFila, rows_to_dicts(c.execute(sql, [*params, organo]))
-            )
+            return typed_rows(PublicacionesMesFila, rows_to_dicts(c.execute(sql, params)))
 
     def licitaciones_por_organo(
         self, organo: str, filters: LicitacionesFilters, *, limite: int
@@ -154,18 +149,18 @@ class ScoringMixin:
         viejo ya no tiene plazo. ``fecha_limite`` está porque el score puntúa el
         plazo: sin ella todas las filas saldrían ``sin_plazo``.
         """
-        where, params = _build_where(filters)
+        where, params = where_de_organo(organo, filters)
         sql = (
             "SELECT id_externo, titulo, organo_contratacion, importe, cpv, "
             "       tipo_contrato, estado, fecha_publicacion, fecha_limite, "
             "       ccaa, tecnologia, url "
             "FROM licitaciones "
-            f"WHERE {where} AND organo_contratacion = %s "
+            f"WHERE {where} "
             "ORDER BY fecha_publicacion DESC NULLS LAST, id_externo LIMIT %s"
         )
         with connect_read() as c:
             return typed_rows(
-                OrganoLicitacionFila, rows_to_dicts(c.execute(sql, [*params, organo, limite]))
+                OrganoLicitacionFila, rows_to_dicts(c.execute(sql, [*params, limite]))
             )
 
     # ── Scoring / pipeline: proyecciones acotadas y contexto ─────────────

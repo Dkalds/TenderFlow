@@ -76,6 +76,7 @@ from api.routes.organization_documents import router as organization_documents_r
 from api.routes.organization_settings import router as organization_settings_router
 from api.routes.organizations import router as organizations_router
 from api.routes.organizations_capacidad import router as organizations_capacidad_router
+from api.routes.organos import router as organos_router
 from api.routes.predicciones import router as predicciones_router
 from api.routes.publico import router as publico_router
 from api.routes.publico_solicitudes import router as publico_solicitudes_router
@@ -529,6 +530,7 @@ if not _ES_WORKER:
     app.include_router(exports_router, prefix="/api/v1")
     app.include_router(radar_router, prefix="/api/v1")
     app.include_router(cuentas_router, prefix="/api/v1")
+    app.include_router(organos_router, prefix="/api/v1")
     app.include_router(saved_filters_router, prefix="/api/v1")
     app.include_router(notifications_router, prefix="/api/v1")
     app.include_router(admin_users_router, prefix="/api/v1")

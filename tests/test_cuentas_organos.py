@@ -18,6 +18,8 @@ from fastapi.testclient import TestClient
 import services.cuentas as svc
 from db.database import connect
 from db.repositories.organizations import OrganizationRepository
+from services.analytics.organos import OrganosFilters
+from services.analytics.organos_lista import listar_organos
 from tests.escenarios import sembrar_licitacion
 from tests.usuarios import autenticado_como, crear_usuario, principal_de_sesion
 
@@ -348,7 +350,7 @@ def test_la_ficha_cuenta_lo_de_sus_organos_en_su_universo_y_su_ventana(
 
     publicaciones = ficha["publicaciones"]
     # Las tres de los últimos 90 días de sus dos órganos; ni la vieja, ni la de
-    # la fuente regional de censo completo, ni la de Madridejos.
+    # PSCP que no es tecnología, ni la de Madridejos.
     assert publicaciones["total"] == 3
     assert {p["id_externo"]: p["abierta"] for p in publicaciones["items"]} == {
         "MAD-ABIERTA": True,
@@ -401,9 +403,72 @@ def test_el_resumen_trae_una_fila_por_cuenta_tambien_a_cero(e: Equipo, corpus: C
         "ultima_publicacion": None,
         "vencen": 0,
         "oportunidades_activas": 0,
+        "plazos": [],
+        "fechas_fin": [],
+        "ultima": None,
     }
     for campo in ("ambito_abiertas", "ambito_vencen", "ambito_oportunidades"):
         assert resumen[campo]["universo"] and resumen[campo]["ventana"]
+
+
+def test_el_resumen_trae_los_dias_del_ano_y_lo_ultimo_que_publico(e: Equipo) -> None:
+    e.owner.crear(_ECONOMIA, _INFORMATICA)
+    # Dos plazos del mismo día, uno por órgano: un día.
+    _lic("P-1", _ECONOMIA, fecha_limite=f"{_dentro_de(10)}T12:00:00", fecha_publicacion=None)
+    _lic("P-2", _INFORMATICA, fecha_limite=_dentro_de(10), fecha_publicacion="2026-08-01")
+    _lic("P-3", _INFORMATICA, fecha_limite=_dentro_de(5), fecha_publicacion="2026-08-02")
+    # Abierta, pero fuera de los doce meses que se dibujan.
+    _lic("P-LEJOS", _ECONOMIA, fecha_limite=_dentro_de(500), fecha_publicacion="2026-08-03")
+    # Lo último es lo que se publicó más tarde, no lo que entró más tarde en la base.
+    _lic("P-ULTIMA", _ECONOMIA, primera_extraccion=_hace(90), fecha_publicacion="2026-09-15")
+    for id_externo, dias in (("V-1", 200), ("V-2", 40), ("V-3", 40), ("V-LEJOS", 900)):
+        _lic(id_externo, _ECONOMIA, fecha_fin=_dentro_de(dias), fecha_publicacion="2025-01-01")
+        _adjudicar(id_externo, "Incumbente SA")
+
+    [fila] = e.viewer.pedir("GET", "/resumen")["filas"]
+
+    assert (fila["abiertas"], fila["plazos"]) == (4, [_dentro_de(5), _dentro_de(10)])
+    assert (fila["vencen"], fila["fechas_fin"]) == (3, [_dentro_de(40), _dentro_de(200)])
+    assert fila["ultima"] == {
+        "id_externo": "P-ULTIMA",
+        "titulo": "Expediente P-ULTIMA",
+        "fecha": "2026-09-15",
+    }
+
+
+def test_la_ficha_y_el_resumen_cuentan_lo_que_ensena_el_producto(e: Equipo) -> None:
+    """También lo de PSCP que es tecnología, pero no sus listas de contratos ya celebrados."""
+    cuenta = e.owner.crear(_ECONOMIA)
+    plazo = {"fecha_limite": _dentro_de(10)}
+    pscp = {**plazo, "analysis_universe": "pscp_observed"}
+    _lic("U-TECNOLOGIA", _ECONOMIA, **pscp, tecnologia="SAP")
+    _lic("U-CPV", _ECONOMIA, **pscp, inclusion_reason="cpv_ti_universe")
+    _lic("U-AGREGADA", _ECONOMIA, **{**pscp, "estado": "AGR"}, tecnologia="SAP")
+    _lic("U-SEMBRADA", _ECONOMIA, **plazo, analysis_universe="sap_training_negatives")
+
+    publicaciones = e.viewer.pedir("GET", f"/{cuenta['id']}")["publicaciones"]
+    [fila] = e.viewer.pedir("GET", "/resumen")["filas"]
+
+    assert {p["id_externo"] for p in publicaciones["items"]} == {"U-TECNOLOGIA", "U-CPV"}
+    assert publicaciones["abiertas"] == fila["abiertas"] == 2
+
+
+def test_un_organo_dice_lo_mismo_en_la_lista_de_todos_que_en_seguidos(
+    e: Equipo, corpus: Corpus
+) -> None:
+    [fila] = e.viewer.pedir("GET", "/resumen")["filas"]
+    todos = listar_organos(
+        OrganosFilters(organo_q="ayuntamiento de madrid"),
+        orden="nombre",
+        desc=False,
+        limit=50,
+        offset=0,
+    ).items
+
+    assert {o.organo for o in todos} >= {_ECONOMIA, _INFORMATICA}
+    suyos = [o for o in todos if o.organo in (_ECONOMIA, _INFORMATICA)]
+    assert sum(o.abiertas for o in suyos) == fila["abiertas"] > 0
+    assert sum(o.vencen for o in suyos) == fila["vencen"] > 0
 
 
 def test_la_ficha_de_una_cuenta_ajena(e: Equipo, corpus: Corpus) -> None:

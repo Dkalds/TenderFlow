@@ -131,7 +131,7 @@ class EspecificacionEvento:
 # Epígrafes de la pestaña Notificaciones de Ajustes, en el orden en que se pintan.
 _OPORTUNIDADES = "Tus oportunidades"
 _SEGUIDOS = "Expedientes que sigues"
-_MERCADO = "Cuentas y competidores"
+_MERCADO = "Órganos y competidores"
 _ORGANIZACION = "Tu organización"
 GRUPOS_AJUSTES: tuple[str, ...] = (_OPORTUNIDADES, _SEGUIDOS, _MERCADO, _ORGANIZACION)
 
@@ -387,23 +387,23 @@ CATALOGO: dict[str, EspecificacionEvento] = {
         # miembros activos de la organización que sigue la cuenta.
         EspecificacionEvento(
             "cuenta.publicacion_nueva",
-            "Publicación nueva de una cuenta que sigues",
+            "Publicación nueva de un órgano que sigues",
             ("id_externo", "organo", "cuenta_id"),
             ("in_app", "webhook"),
             tipo_notificacion="cuenta_publicacion_nueva",
             clave_ajustes="cuenta.publicacion_nueva",
             grupo_ajustes=_MERCADO,
-            etiqueta_ajustes="Una cuenta que sigues publica una licitación",
+            etiqueta_ajustes="Un órgano que sigues publica una licitación",
         ),
         EspecificacionEvento(
             "cuenta.vencimiento_proximo",
-            "Contrato de una cuenta que sigues vence en seis meses",
+            "Contrato de un órgano que sigues vence en seis meses",
             ("id_externo", "organo", "cuenta_id", "fecha_fin"),
             ("in_app", "webhook"),
             tipo_notificacion="cuenta_vencimiento_proximo",
             clave_ajustes="cuenta.vencimiento_proximo",
             grupo_ajustes=_MERCADO,
-            etiqueta_ajustes="Un contrato de una cuenta que sigues vence en seis meses",
+            etiqueta_ajustes="Un contrato de un órgano que sigues vence en seis meses",
         ),
         # F4.3. Lo emite `services/cartera.emitir_avisos_de_fin` a seis, tres
         # y un mes del fin efectivo de un contrato ganado, una vez por
