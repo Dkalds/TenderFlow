@@ -59,11 +59,11 @@ vi.mock("../_components/claves-organizacion-card", () => ({
     <p>claves de la organización {organizationId}</p>
   ),
 }));
-// Comparte pestaña con el feed y pide datos: sin simular, falla en cuanto carga.
-vi.mock("../_components/auditoria-organizacion-card", () => ({ AuditoriaOrganizacionCard: () => null }));
-vi.mock("../../direccion/_components/actividad-equipo", () => ({
-  ActividadEquipo: ({ organizationId }: { organizationId: number | null }) => (
-    <p>feed de la organización {organizationId}</p>
+vi.mock("../_components/actividad/actividad-view", () => ({
+  ActividadView: ({ onVer }: { onVer: (pestana: string, ancla?: string) => void }) => (
+    <button type="button" onClick={() => onVer("metodo", "#pesos")}>
+      cambió los pesos
+    </button>
   ),
 }));
 
@@ -149,7 +149,10 @@ describe("EquipoPage — pestañas por rol", () => {
     render(<EquipoPage />);
 
     abrir("Actividad");
-    expect(await screen.findByText("feed de la organización 21")).toBeInTheDocument();
+    // Un cambio lleva a la pestaña donde se ve.
+    fireEvent.click(await screen.findByText("cambió los pesos"));
+    expect(abierta()).toBe("Método");
+    expect(window.location.hash).toBe("#pesos");
     abrir("Conexiones");
     expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
     expect(await screen.findByText("claves de la organización 21")).toBeInTheDocument();
@@ -160,7 +163,7 @@ describe("EquipoPage — pestañas por rol", () => {
     render(<EquipoPage />);
 
     abrir("Actividad");
-    expect(await screen.findByText("feed de la organización 21")).toBeInTheDocument();
+    expect(await screen.findByText("cambió los pesos")).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Conexiones" })).not.toBeInTheDocument();
     expect(screen.queryByText("webhooks del equipo")).not.toBeInTheDocument();
   });

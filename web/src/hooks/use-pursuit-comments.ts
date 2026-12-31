@@ -87,12 +87,14 @@ export function usePursuitComments(pursuitId: number | string | null) {
 
 function invalidateThread(queryClient: ReturnType<typeof useQueryClient>, pursuitId: number | string) {
   // El contador (`comments_count`) viaja en la tarjeta del tablero (listado) y
-  // en la ficha de la oportunidad: se invalida el hilo y esas dos vistas sin
-  // tocar la política de adjuntos ni otras oportunidades.
+  // en la ficha de la oportunidad, y un comentario cuenta como movimiento en el
+  // pulso: se invalida el hilo y esas vistas sin tocar la política de adjuntos ni
+  // otras oportunidades.
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: pursuitCommentKeys.thread(pursuitId) }),
     queryClient.invalidateQueries({ queryKey: pursuitKeys.detail(String(pursuitId)) }),
     queryClient.invalidateQueries({ queryKey: pursuitKeys.lists }),
+    queryClient.invalidateQueries({ queryKey: pursuitKeys.pulsoTodos }),
   ]);
 }
 

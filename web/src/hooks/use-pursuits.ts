@@ -212,6 +212,7 @@ export function invalidatePursuits(queryClient: ReturnType<typeof useQueryClient
     pursuitKeys.direccionTodos,
     pursuitKeys.direccionCargaTodas,
     pursuitKeys.actividadTodas,
+    pursuitKeys.pulsoTodos,
     pursuitKeys.miBajaTodas,
     pursuitKeys.weightsProposal,
     ...(pursuitId

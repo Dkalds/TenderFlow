@@ -423,6 +423,8 @@ export const pursuitKeys = {
   licitaciones: (organizationId: OrganizacionDeClave) => ["pursuits", "licitaciones", organizationId] as const,
   detail: (id: string) => ["pursuits", "detail", id] as const,
   metrics: ["pursuits", "metrics"] as const,
+  /** Prefijo de `pulso`: lo cambia cualquier escritura en una oferta, sus tareas o su hilo. */
+  pulsoTodos: ["pursuits", "pulso"] as const,
   /** Lo que se mueve en cada oferta abierta y quién la lleva (`GET /pursuits/pulso`). */
   pulso: (organizationId: OrganizacionDeClave) => ["pursuits", "pulso", organizationId] as const,
   /**

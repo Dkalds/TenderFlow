@@ -17,6 +17,7 @@ import {
 } from "@/hooks/use-pursuit-comments";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { useSession } from "@/lib/auth";
+import { nuevaClaveIdempotencia } from "@/lib/clave-idempotencia";
 import { cn, formatDateTime, formatRelativeTime } from "@/lib/utils";
 import { Kbd } from "@/components/ui/kbd";
 
@@ -37,13 +38,6 @@ import { Kbd } from "@/components/ui/kbd";
 
 /** Mismo tope que `PURSUIT_COMMENT_MAX_CHARS` en `shared/dto.py`. */
 export const COMMENT_MAX_CHARS = 4000;
-
-function newIdempotencyKey(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-}
 
 function authorLabel(comment: PursuitComment): string {
   if (comment.author_name) return comment.author_name;
@@ -152,7 +146,7 @@ function CommentComposer({ pursuitId, onSent }: { pursuitId: number; onSent?: ()
   const [draft, setDraft] = React.useState("");
   // Una clave por borrador: se renueva solo cuando el envío tiene éxito, así
   // que reintentar tras un fallo de red no duplica el mensaje.
-  const keyRef = React.useRef<string>(newIdempotencyKey());
+  const keyRef = React.useRef<string>(nuevaClaveIdempotencia());
   const inputId = `pursuit-${pursuitId}-comment`;
   const trimmed = draft.trim();
   const tooLong = trimmed.length > COMMENT_MAX_CHARS;
@@ -163,7 +157,7 @@ function CommentComposer({ pursuitId, onSent }: { pursuitId: number; onSent?: ()
     try {
       await add.mutateAsync({ body: trimmed, idempotencyKey: keyRef.current });
       setDraft("");
-      keyRef.current = newIdempotencyKey();
+      keyRef.current = nuevaClaveIdempotencia();
       onSent?.();
     } catch {
       // El aviso lo da el global de mutaciones, con el meta.errorTitle del hook (D6).
