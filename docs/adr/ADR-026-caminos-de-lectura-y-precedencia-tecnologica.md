@@ -508,3 +508,33 @@ otra, menor, en su cuenta.
   y el primero, la CCMA, con 4.608 de sus 5.163 filas en ese estado.
 - **Efecto:** quien sigue a un órgano catalán ve más licitaciones y recibe avisos de
   sus publicaciones, que antes no le llegaban.
+
+## Addendum 2026-12-31 — Un aviso TED casa también por su valor estimado
+
+Medido ese día: de las 331 convocatorias TED abiertas, 42 no enseñaban ningún pliego y
+35 no tenían pareja. Al menos seis ya estaban en la base por su plataforma, con otro
+número: Galicia publica `PcPG/2026/829809` y en el DOUE `AMT-2027-0020`; los hospitales
+de Madrid, `PA SUM 47/2025 (A/SUM-045308/2025)`; Navarra no pone número en el aviso.
+
+Amplía la regla del addendum del 2026-09-24, cuando ni el `idEvl`, ni BT-04 ni BT-22
+encuentran pareja. El mismo valor estimado, redondeado al euro, y entre 45 días antes y
+30 después del aviso, más una de estas tres pruebas, es `confirmed`:
+
+- El número de uno aparece dentro del número o del título del otro. Dos números sueltos
+  («01/2026») no cuentan.
+- El mismo título, salvo que se conozcan los dos plazos y difieran, y el órgano también.
+- Si el aviso no trae número, el mismo órgano y el mismo plazo.
+
+Un aviso abierto no se esconde detrás de una fila cerrada con otro plazo: suele ser su
+relanzamiento. Con dos candidatas válidas no se elige ninguna. El valor solo no basta: de
+80 parejas con una única fila de su mismo valor, revisadas una a una, 8 eran otro
+contrato. La regla recupera 57 de las 72 buenas mientras la gemela sigue abierta, y
+ninguna de las 8 malas.
+
+**No es definitiva.** Es la referencia más débil: cada pasada vuelve a mirar los avisos
+abiertos emparejados así, y si llega una fila con su `idEvl`, BT-04 o BT-22, esa pasa a
+ser la canónica. Tampoco levanta el rechazo de ese mismo par ni toca lo que decidió una
+persona.
+
+Implementación: `services.dedupe._gemela_por_valor` y
+`db.repositories.dedupe.CLAVE_POR_VALOR`.

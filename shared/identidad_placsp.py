@@ -226,6 +226,14 @@ def expediente_comparable_sql(expresion: str) -> str:
     return f"upper(regexp_replace({expresion}, '\\s+', '', 'g'))"
 
 
+def tramos_expediente(texto: str) -> tuple[str, ...]:
+    """Las letras y números de *texto*, sin separadores ni ceros a la izquierda.
+
+    ``CONTR 2026 0000028355`` y ``CONTR/2026/28355`` dan lo mismo. Solo para comparar.
+    """
+    return tuple(tramo.lstrip("0") or "0" for tramo in re.findall(r"[0-9A-Z]+", texto.upper()))
+
+
 #: La sindicación de plataformas agregadas (1044), la única fuente con ese código.
 FUENTE_AGREGADAS: Final[str] = "placsp_agregadas"
 

@@ -43,6 +43,7 @@ def _fila(id_externo: str, fuente: str, **campos: Any) -> dict[str, Any]:
         "estado": "PUB",
         "fecha_publicacion": "2026-09-08",
         "fecha_extraccion": "2026-09-24T10:00:00+00:00",
+        "fecha_limite": None,
         **campos,
     }
 
@@ -151,6 +152,36 @@ _TENERIFE = _placsp(
 _SENADO = _ted(
     organo_contratacion="Mesa del Senado", titulo="Suministro de licencias de ciberseguridad"
 )
+# Galicia numera la agregada ``PcPG/…`` y solo deja en su título el número que va al DOUE.
+_AMTEGA = _agregada(
+    "215:PcPG/2026/829809",
+    organo_contratacion="Axencia para a Modernización Tecnolóxica de Galicia",
+    titulo="AMT-2027-0020: Servizo de soporte da plataforma",
+    valor_estimado=911569.19,
+)
+_TED_AMTEGA = _ted(
+    "ted:855485-2026",
+    organo_contratacion="Agencia para la Modernización Tecnológica de Galicia",
+    titulo="Servicio de soporte de la plataforma",
+    valor_estimado=911569.20,
+)
+_MISMO_TITULO = _agregada("16317:40/27", valor_estimado=965700.0)
+_TED_MISMO_TITULO = _ted(valor_estimado=965700.0)
+# Navarra no pone número en el aviso, y resume el título en su plataforma.
+_NAVARRA = _agregada(
+    "S3100003G:1000_ELECC/01/2027",
+    titulo="Captura de los datos de las mesas electorales y difusión de resultados",
+    valor_estimado=965700.0,
+    fecha_limite="2027-01-29T11:00:00+00:00",
+)
+_TED_NAVARRA = _ted(
+    "ted:882804-2026",
+    titulo="Captura de los datos de las mesas y difusión de resultados provisionales y definitivos",
+    valor_estimado=965700.0,
+    fecha_limite="2027-01-29",
+)
+_OTRO = "Contrato que en la otra plataforma se titula distinto"
+_SIN_BT22 = ReferenciaCruzada(procedimiento="0b7d3a52-6c1f-4d0e-9a55-1f2e3d4c5b6a")
 
 _EMPAREJAN = [
     # Identifica el expediente sin ambigüedad: ni el órgano ni el título hacen falta.
@@ -248,6 +279,77 @@ _EMPAREJAN = [
         "expediente:EXP-9",
         id="entre-iguales-la-mas-antigua",
     ),
+    # El comprador numera distinto en cada sitio: mismo valor y un número dentro del otro.
+    pytest.param(
+        _TED_AMTEGA,
+        ReferenciaCruzada(expediente="AMT-2027-0020"),
+        [_AMTEGA],
+        "valor_estimado:911569",
+        id="valor-y-bt22-en-el-titulo-de-la-gemela-a-un-centimo",
+    ),
+    pytest.param(
+        {**_SENADO, "valor_estimado": 300000.0},
+        ReferenciaCruzada(expediente="PA SUM 47/2025 (A/SUM-045308/2025)"),
+        [
+            _agregada("A13048312:A/SUM-045308/2025", titulo=_OTRO, valor_estimado=300000.0),
+            # El valor redondo lo lleva también un contrato que no tiene nada que ver.
+            _TENERIFE,
+        ],
+        "valor_estimado:300000",
+        id="valor-y-el-expediente-dentro-del-bt22",
+    ),
+    pytest.param(
+        {**_SENADO, "valor_estimado": 300000.0},
+        ReferenciaCruzada(expediente="CONTR 2026 28355"),
+        [_agregada("ADA:CONTR 2026 0000028355", titulo=_OTRO, valor_estimado=300000.0)],
+        "valor_estimado:300000",
+        id="valor-y-bt22-sin-los-ceros",
+    ),
+    pytest.param(
+        _ted(titulo="Suministro de licencias (CONTR 2026 0000248938)", valor_estimado=300000.0),
+        ReferenciaCruzada(expediente="0000042/2026"),
+        [_agregada("SAS:CONTR 2026 0000248938", titulo=_OTRO, valor_estimado=300000.0)],
+        "valor_estimado:300000",
+        id="valor-y-el-expediente-en-el-titulo-del-aviso",
+    ),
+    pytest.param(
+        _TED_MISMO_TITULO,
+        _SIN_BT22,
+        [_MISMO_TITULO],
+        "valor_estimado:965700",
+        id="valor-y-el-mismo-titulo-sin-bt22",
+    ),
+    # Una adjudicación llega con su expediente ya resuelto.
+    pytest.param(
+        {**_TED_MISMO_TITULO, "estado": "RES"},
+        _SIN_BT22,
+        [{**_MISMO_TITULO, "estado": "RES"}],
+        "valor_estimado:965700",
+        id="valor-y-el-mismo-titulo-las-dos-cerradas",
+    ),
+    pytest.param(
+        _TED_NAVARRA,
+        _SIN_BT22,
+        [_NAVARRA],
+        "valor_estimado:965700",
+        id="valor-organo-y-plazo-si-el-aviso-no-trae-numero",
+    ),
+    # 576929-2026: la agregada de Navarra no trae plazo, y escribe el órgano con sus siglas.
+    pytest.param(
+        {**_TED_MISMO_TITULO, "fecha_limite": "2026-10-05"},
+        ReferenciaCruzada(expediente="NSV-44"),
+        [{**_MISMO_TITULO, "organo_contratacion": "Navarra de Suelo y Vivienda (NASUVINSA)"}],
+        "valor_estimado:965700",
+        id="valor-y-titulo-si-la-gemela-no-trae-plazo",
+    ),
+    # TED no cierra sus convocatorias: la gemela adjudicada conserva el plazo del aviso.
+    pytest.param(
+        {**_TED_AMTEGA, "fecha_limite": "2026-10-20"},
+        ReferenciaCruzada(expediente="AMT-2027-0020"),
+        [{**_AMTEGA, "estado": "RES", "fecha_limite": "2026-10-20T14:00:00+00:00"}],
+        "valor_estimado:911569",
+        id="valor-y-numero-con-la-gemela-ya-cerrada",
+    ),
 ]
 
 _NO_EMPAREJAN = [
@@ -308,6 +410,86 @@ _NO_EMPAREJAN = [
         ReferenciaCruzada(id_evl=_EVL),
         [_ted("ted:111-2026", url=_URL_EVL), _placsp("ted:222-2026", url=_URL_EVL)],
         id="ni-otra-ted-ni-la-propia-fila",
+    ),
+    # 808129-2026: el mismo órgano licitó dos contratos por el mismo importe.
+    pytest.param(
+        {**_TED_AMTEGA, "organo_contratacion": _AMTEGA["organo_contratacion"]},
+        ReferenciaCruzada(expediente="AMT-2027-0004"),
+        [_AMTEGA],
+        id="mismo-organo-y-valor-con-otro-numero",
+    ),
+    pytest.param(
+        {**_SENADO, "valor_estimado": 300000.0},
+        ReferenciaCruzada(expediente="01/2026"),
+        [_agregada("SPET:SER/01/2026", titulo=_OTRO, valor_estimado=300000.0)],
+        id="valor-y-un-bt22-generico-dentro-del-expediente",
+    ),
+    pytest.param(
+        {**_TED_AMTEGA, "fecha_limite": "2026-10-20"},
+        ReferenciaCruzada(expediente="SER/12/2026 BIS"),
+        [
+            _agregada(
+                "SPET:SER/12/2026",
+                estado="ANUL",
+                valor_estimado=911569.2,
+                fecha_limite="2026-09-20",
+            )
+        ],
+        id="valor-y-numero-de-la-anulada-que-relanza",
+    ),
+    # Dos expedientes con ese mismo número, de otros órganos, ya decían que no identifica.
+    pytest.param(
+        {**_SENADO, "valor_estimado": 300000.0},
+        ReferenciaCruzada(expediente="EXP 12/2026"),
+        [
+            _agregada(f"{organo}:{numero}", titulo=_OTRO, valor_estimado=300000.0)
+            for organo, numero in (
+                ("A", "EXP 12/2026"),
+                ("B", "EXP 12/2026"),
+                ("C", "EXP-012/2026"),
+            )
+        ],
+        id="valor-y-numero-que-llevan-varios-organos",
+    ),
+    pytest.param(
+        {**_TED_MISMO_TITULO, "fecha_limite": "2026-10-20"},
+        ReferenciaCruzada(expediente="2026/44"),
+        [{**_MISMO_TITULO, "organo_contratacion": "Otro órgano", "fecha_limite": "2026-10-21"}],
+        id="valor-y-titulo-de-otro-organo-con-otro-plazo",
+    ),
+    *(
+        pytest.param(_TED_MISMO_TITULO, referencia, candidatas, id=f"valor-y-titulo-{caso}")
+        for caso, referencia, candidatas in (
+            ("de-otro-valor", _SIN_BT22, [{**_MISMO_TITULO, "valor_estimado": 965702.0}]),
+            (
+                "de-la-renovacion-anual",
+                _SIN_BT22,
+                [{**_MISMO_TITULO, "fecha_publicacion": "2025-09-08"}],
+            ),
+            ("de-una-gemela-sin-fecha", _SIN_BT22, [{**_MISMO_TITULO, "fecha_publicacion": None}]),
+            ("de-la-cerrada-que-relanza", _SIN_BT22, [{**_MISMO_TITULO, "estado": "ANUL"}]),
+            (
+                "de-dos-a-la-vez",
+                _SIN_BT22,
+                [_MISMO_TITULO, {**_MISMO_TITULO, "id_externo": "pscp:2"}],
+            ),
+            (
+                "de-otro-id-evl",
+                ReferenciaCruzada(id_evl="OTRO/idEvl=="),
+                [_placsp("EXP-1", url=_URL_EVL, valor_estimado=965700.0)],
+            ),
+        )
+    ),
+    *(
+        pytest.param(_TED_NAVARRA, referencia, [candidata], id=f"valor-organo-y-plazo-{caso}")
+        for caso, referencia, candidata in (
+            # 906137-2026: dos contratos del mismo órgano, importe y plazo, con otro número.
+            ("de-otro-numero", ReferenciaCruzada(expediente="1000_ELECC/02/2027"), _NAVARRA),
+            # Releído de la URL, sin BT-22: no se sabe si el aviso traía número.
+            ("de-numero-desconocido", ReferenciaCruzada(id_evl=_EVL), _NAVARRA),
+            ("con-otro-plazo", _SIN_BT22, {**_NAVARRA, "fecha_limite": "2027-01-30"}),
+            ("de-otro-organo", _SIN_BT22, {**_NAVARRA, "organo_contratacion": "Otro órgano"}),
+        )
     ),
 ]
 
@@ -435,6 +617,46 @@ def test_integration_promueve_la_marca_pendiente_y_respeta_la_resuelta(db: Any) 
         "ted:5-2026": ("ted:0-2026", "confirmed"),
         "ted:6-2026": ("ted:0-2026", "confirmed"),
     }
+
+
+def test_integration_la_pareja_por_valor_cede_ante_la_referencia_que_llega_despues(
+    db: Any,
+) -> None:
+    referencia = ReferenciaCruzada(expediente="2026/002")
+    avisos = [
+        {**_TED_MISMO_TITULO, "id_externo": f"ted:{n}-2026", "fecha_limite": "2099-01-01"}
+        for n in range(1, 4)
+    ]
+    vecina = {**_MISMO_TITULO, "id_externo": "placsp_agregadas:X:2026/001"}
+    sembrar(vecina, *avisos)
+    marcar("ted:3-2026", vecina["id_externo"], "pending")
+    assert dedupe_repo.resolver_pendiente("ted:3-2026", accept=False, resolved_by="auto:regla")
+    por_valor = (vecina["id_externo"], "confirmed", "valor_estimado:965700")
+
+    for ted in avisos:
+        _detectar(ted, referencia)
+
+    # El rechazo de ese par no lo levanta el valor.
+    assert marcas() == {
+        "ted:1-2026": por_valor,
+        "ted:2-2026": por_valor,
+        "ted:3-2026": (vecina["id_externo"], "rejected", "x"),
+    }
+    with connect() as c:  # La 2 la revisa una persona.
+        c.execute(
+            "UPDATE licitaciones_duplicados SET resolved_at = %s, resolved_by = %s "
+            "WHERE licitacion_id = %s",
+            ("2026-12-31T00:00:00+00:00", "revisor", "ted:2-2026"),
+        )
+    # Cada pasada relee las que todavía pueden cambiar.
+    assert set(dedupe_repo.ted_vigentes_sin_pareja()) == {"ted:1-2026", "ted:3-2026"}
+
+    sembrar({**_MISMO_TITULO, "id_externo": "placsp_agregadas:X:2026/002"})
+    for ted in avisos:
+        _detectar(ted, referencia)
+
+    buena = ("placsp_agregadas:X:2026/002", "confirmed", "expediente:2026/002")
+    assert marcas() == {"ted:1-2026": buena, "ted:2-2026": por_valor, "ted:3-2026": buena}
 
 
 def test_integration_se_retiran_solo_las_marcas_automaticas_que_tapan_una_licitacion(

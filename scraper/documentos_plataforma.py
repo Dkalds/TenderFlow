@@ -102,6 +102,7 @@ from db.repositories.documentos import (
 from db.upsert import CondicionesDeAviso, DocumentoReferencia, guardar_condiciones_de_avisos
 from observability import get_logger
 from scraper.pscp_anuncio import leer_anuncio
+from shared.identidad_placsp import tramos_expediente
 from shared.outbound_http import pinned_https_request
 
 if TYPE_CHECKING:
@@ -154,8 +155,6 @@ _NO_PLIEGO_ANDALUCIA = re.compile(r"\bacta\b|adjudicaci", re.IGNORECASE)
 #: ceros (``CONTR 2026 185738``): los números de esta longitud se buscan también
 #: rellenos. Más cortos son años y lotes; a partir de diez ya vienen completos.
 _NUMERO_SIN_CEROS_ANDALUCIA = re.compile(r"(?<!\d)\d{5,9}(?!\d)")
-#: Lo que se compara de un expediente: sus letras y números, sin separadores.
-_TRAMO_EXPEDIENTE = re.compile(r"[0-9A-Z]+")
 #: Los perfiles y la licitación electrónica de la Junta: el aviso TED enlaza
 #: uno de estos y casi nunca la ficha del expediente.
 _DOMINIOS_ANDALUCIA = ("juntadeandalucia.es", "junta-andalucia.es")
@@ -588,13 +587,6 @@ def listado_de_andalucia(
     return parse_detalle_andalucia(datos), publicado
 
 
-def _expediente_andalucia_comparable(expediente: str) -> tuple[str, ...]:
-    """Las letras y números del expediente, sin separadores ni ceros a la izquierda."""
-    return tuple(
-        tramo.lstrip("0") or "0" for tramo in _TRAMO_EXPEDIENTE.findall(expediente.upper())
-    )
-
-
 def _es_de_la_junta(url: str) -> bool:
     """¿Lleva *url* a un host de la Junta de Andalucía (o a un subdominio suyo)?"""
     host = (urlparse(url).hostname or "").lower()
@@ -632,7 +624,7 @@ def documentos_de_andalucia_por_expediente(
     Una petición al mismo buscador que :func:`documentos_de_andalucia`, que solo
     admite ``match`` (un ``term`` o un ``match_phrase`` los ignora y devuelve el
     índice entero), así que la igualdad se comprueba aquí: mismos tramos
-    (:func:`_expediente_andalucia_comparable`), publicado y, si el aviso enlaza
+    (``shared.identidad_placsp.tramos_expediente``), publicado y, si el aviso enlaza
     un perfil, de ese perfil. Con dos candidatos no se elige: un pliego ajeno es
     peor que ninguno.
 
@@ -643,7 +635,7 @@ def documentos_de_andalucia_por_expediente(
     vigentes sin pliegos: 6 dan su expediente, 5 de ellas tecleadas sin los
     ceros; las otras dos traen un número de órgano sin perfil y un BT-22 sin número.
     """
-    buscado = _expediente_andalucia_comparable(expediente)
+    buscado = tramos_expediente(expediente)
     if not any(tramo.isdigit() for tramo in buscado):
         return []
     if perfil is None and buscado[0] != _TRAMO_CORPORATIVO_ANDALUCIA:
@@ -655,7 +647,7 @@ def documentos_de_andalucia_por_expediente(
     candidatos = [
         fuente
         for fuente in _expedientes_andalucia(json.loads(pedir(_API_ANDALUCIA, cuerpo)))
-        if _expediente_andalucia_comparable(str(fuente.get("numeroExpediente") or "")) == buscado
+        if tramos_expediente(str(fuente.get("numeroExpediente") or "")) == buscado
         and _codigo_andalucia(fuente.get("estado")) == "PUB"
         and (perfil is None or _codigo_andalucia(fuente.get("perfilContratante")) == perfil)
     ]

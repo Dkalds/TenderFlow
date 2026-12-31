@@ -61,6 +61,7 @@ class RepoEnMemoria:
         expedientes: Sequence[str],
         id_evls: Sequence[str],
         procedimientos: Sequence[str],
+        _euros: Sequence[float],
     ) -> list[dict[str, Any]]:
         self.referencias_pedidas.append(
             (fuente, list(expedientes), list(id_evls), list(procedimientos))
