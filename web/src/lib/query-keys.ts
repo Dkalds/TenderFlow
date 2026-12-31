@@ -690,6 +690,10 @@ export const adminKeys = {
   fichaUsuario: (userId: number) => ["admin-users", "ficha", userId] as const,
   /** Por qué a esa persona se le avisó, o no, de un expediente. */
   avisoDeExpediente: (userId: number, expediente: string) => ["admin", "aviso", userId, expediente] as const,
+  /** Avisos del último healthcheck y lo avisado por correo (`/admin/avisos`). */
+  avisos: ["admin", "avisos"] as const,
+  /** Tamaño de la base y de sus tablas (`/admin/base-datos`). */
+  baseDatos: ["admin", "base-datos"] as const,
 };
 
 /** Lista de feature flags del backend. */

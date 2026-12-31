@@ -56,7 +56,7 @@ if _project_root not in sys.path:
 
 from db import healthcheck as sql  # noqa: E402
 from db import registros_mantenimiento as registros  # noqa: E402
-from db import schema_revision  # noqa: E402
+from db import schema_revision, tamano_base  # noqa: E402
 from db.database import init_db  # noqa: E402
 from db.repositories.client_errors import (  # noqa: E402
     activos_desde as errores_activos_del_frontend,
@@ -64,7 +64,7 @@ from db.repositories.client_errors import (  # noqa: E402
 from db.repositories.publico import estado_refresco_canonicas  # noqa: E402
 from observability import AlertLevel, configure_logging, get_logger, notify  # noqa: E402
 from observability.acciones_github import anotar  # noqa: E402
-from observability.alerts import COOLDOWN_RECORDATORIO_DIARIO_S  # noqa: E402
+from observability.alerts import AVISO_OPERADOR, COOLDOWN_RECORDATORIO_DIARIO_S  # noqa: E402
 from observability.errores import errores_repetidos  # noqa: E402
 from observability.logging import redact_dsn  # noqa: E402
 from scheduler.latido import enviar_latido  # noqa: E402
@@ -963,7 +963,9 @@ def _incorporar_ops_events(
         rows = sql.ops_events_por_tipo(c, cutoff, cutoff_24h)
         ops_counts: dict[str, int] = {tipo: n_6h for tipo, n_6h, _ in rows if n_6h > 0}
         info["ops_events_6h"] = ops_counts
-        n_24h = sum(n for _, _, n in rows)
+        # Sin los avisos: los emite este mismo chequeo, y apagarían el aviso de
+        # silencio de abajo con su propio correo.
+        n_24h = sum(n for tipo, _, n in rows if tipo != AVISO_OPERADOR)
         info["ops_events_24h"] = n_24h
 
         # write_slow: >=20 warn
@@ -1299,6 +1301,73 @@ def alertar(result: dict[str, Any]) -> None:
     )
 
 
+def _partir_aviso(aviso: str) -> tuple[str, str | None]:
+    """``(clave, cifra)`` de un aviso: la clave es la misma aunque cambie la cifra."""
+    if aviso.startswith("last_run_failed:"):
+        # Lo que sigue es el id de esa pasada: con él, cada fallo parecería nuevo.
+        return "last_run_failed", None
+    clave = _CIFRA_DE_UN_AVISO.sub("", aviso)
+    return clave, aviso[len(clave) + 1 :] or None
+
+
+def _guardar_chequeo(result: dict[str, Any]) -> None:
+    """Guarda el estado y los avisos vivos, con la fecha en que apareció cada uno."""
+    comprobado_at = str(result["checked_at"])
+    anterior = registros.leer(registros.CHEQUEO, registros.ULTIMA)
+    previos = anterior.datos.get("avisos", []) if anterior else []
+    desde = {a["clave"]: a["desde"] for a in previos}
+    avisos: list[dict[str, object]] = []
+    for tipo in ("errors", "warnings"):
+        for aviso in result[tipo]:
+            clave, cifra = _partir_aviso(aviso)
+            avisos.append(
+                {
+                    "clave": clave,
+                    "cifra": cifra,
+                    "desde": desde.get(clave, comprobado_at),
+                    "critico": tipo == "errors",
+                }
+            )
+    registros.registrar(
+        registros.CHEQUEO,
+        registros.ULTIMA,
+        ok=result["status"] == "healthy",
+        datos={
+            "estado": result["status"],
+            # Con el schema por detrás, parte de las mediciones no llegó a hacerse.
+            "parcial": "medicion_error" in result["info"],
+            "avisos": avisos,
+        },
+    )
+
+
+def _guardar_tamano() -> None:
+    """La foto del tamaño de la base de hoy; la última del día es la que queda."""
+    registros.registrar(
+        registros.TAMANO_BASE,
+        datetime.now(UTC).date().isoformat(),
+        ok=True,
+        datos=tamano_base.foto(),
+    )
+
+
+def guardar(result: dict[str, Any]) -> None:
+    """Deja el chequeo en la base para la consola, sin poder tumbar a quien vigila."""
+    pasos: list[tuple[str, Callable[[], None]]] = [
+        ("chequeo", lambda: _guardar_chequeo(result)),
+        ("tamano", _guardar_tamano),
+    ]
+    for que, paso in pasos:
+        try:
+            paso()
+        except Exception as exc:
+            log.warning(
+                "healthcheck_no_guardado",
+                que=que,
+                error=redact_dsn(f"{type(exc).__name__}: {exc}")[:200],
+            )
+
+
 def comprobar_y_alertar() -> dict[str, Any]:
     """El chequeo post-pasada con sus alertas, con los umbrales por defecto.
 
@@ -1309,6 +1378,7 @@ def comprobar_y_alertar() -> dict[str, Any]:
     """
     result = run_check()
     alertar(result)
+    guardar(result)
     enviar_latido(result)
     return result
 
@@ -1362,9 +1432,10 @@ def main(informe: Callable[[dict[str, Any]], None] = _informe_al_log) -> int:
     informe(result)
 
     if args.alert:
+        # Guardar y latir acompañan a las alertas: sin `--alert` esto es una
+        # consulta a mano, no el vigilante.
         alertar(result)
-        # El latido acompaña a las alertas: sin `--alert` esto es una consulta
-        # a mano, no el vigilante.
+        guardar(result)
         enviar_latido(result)
 
     if result["status"] == "critical":
