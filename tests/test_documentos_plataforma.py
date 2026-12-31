@@ -644,6 +644,23 @@ def test_cada_peticion_al_origen_va_al_host_de_su_portal(monkeypatch):
     assert [host for host, _ in portal.topes] == ["hacienda.navarra.es", "www.juntadeandalucia.es"]
 
 
+@pytest.mark.parametrize(("restante", "conexion"), [(30.0, 10.0), (2.0, 2.0)])
+def test_abrir_la_conexion_espera_menos_que_leer(monkeypatch, restante, conexion):
+    opciones: dict[str, Any] = {}
+
+    def sin_respuesta(*_args: Any, **kwargs: Any) -> Any:
+        opciones.update(kwargs)
+        raise ConnectionError("sin respuesta")
+
+    monkeypatch.setattr(dp, "pinned_https_request", sin_respuesta)
+
+    with pytest.raises(ConnectionError):
+        dp._obtener(_FICHA_NAVARRA, host="hacienda.navarra.es", timeout_s=restante)
+
+    assert opciones["connect_timeout_seconds"] == conexion
+    assert opciones["timeout_seconds"] == restante
+
+
 def _origen(junta: Any = _BUSQUEDA_ANDALUCIA) -> _Portal:
     """Navarra y la Junta contestando sus recortes reales."""
     return _Portal({dp._API_ANDALUCIA: junta, _FICHA_NAVARRA: _ANUNCIO_NAVARRA}.__getitem__)
@@ -781,9 +798,33 @@ def test_un_portal_caido_no_deja_sin_leer_el_otro(repo_falso):
 
     resumen = _completar_en_origen(filas, origenes, obtener=portal)
 
-    assert _urls(portal) == [dp._API_ANDALUCIA] * 5 + [_FICHA_NAVARRA]
+    assert _urls(portal) == [dp._API_ANDALUCIA, _FICHA_NAVARRA] + [dp._API_ANDALUCIA] * 4
     assert set(repo.escritos) == {"ted:797644-2026"}
     assert (resumen.fallidas, resumen.con_documentos) == (5, 1)
+
+
+def test_un_portal_que_no_contesta_no_gasta_el_presupuesto_de_los_demas(repo_falso):
+    """Seis pasadas seguidas desde el 2026-12-30: dos esperas de 30 s a Navarra y nada más."""
+    repo = repo_falso()
+    filas = [
+        *(_fila_ted(f"{i}-2026", url=_FICHA_NAVARRA) for i in range(1, 4)),
+        _fila_ted("723357-2026", url=_FICHA_ANDALUCIA),
+    ]
+    ahora = 0.0
+
+    def contestar(url: str) -> Any:
+        nonlocal ahora
+        ahora += 30.0 if url == _FICHA_NAVARRA else 1.0
+        return ConnectionError("sin respuesta") if url == _FICHA_NAVARRA else _DETALLE_ANDALUCIA
+
+    portal = _Portal(contestar)
+
+    resumen = _completar_en_origen(filas, {}, presupuesto_s=60, obtener=portal, reloj=lambda: ahora)
+
+    # Lo que sobra es para Navarra, por si solo falló una ficha; la tercera ya no cabe.
+    assert _urls(portal) == [_FICHA_NAVARRA, dp._API_ANDALUCIA, _FICHA_NAVARRA]
+    assert set(repo.escritos) == {"ted:723357-2026"}
+    assert (resumen.fallidas, resumen.sin_presupuesto) == (2, True)
 
 
 def test_los_pliegos_en_origen_no_pasan_de_su_presupuesto(repo_falso, monkeypatch):
