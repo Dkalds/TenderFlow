@@ -97,6 +97,10 @@ def test_un_digest_que_no_se_encola_hace_fallar_el_canal(monkeypatch: pytest.Mon
     monkeypatch.setattr(
         "db.users.get_user_by_id", lambda uid: {"id": uid, "email": "ana@example.com"}
     )
+    monkeypatch.setattr(
+        "db.repositories.organizations.OrganizationRepository.membresias_activas",
+        lambda _self, _orgs: {(3, 7)},
+    )
     monkeypatch.setattr("services.notifications.modo_email_de", lambda _tipo, **_kw: "daily")
     monkeypatch.setattr("services.watchlist.store_pending_digest", lambda *_a, **_kw: False)
     evento = {

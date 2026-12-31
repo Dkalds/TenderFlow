@@ -81,22 +81,29 @@ def _destinatarios(fila: ProgramacionRow) -> list[tuple[int | None, str]]:
     alguien escribió y que no corresponden a ninguna cuenta del equipo —una
     lista de distribución, el buzón de dirección—. Esos no tienen preferencia
     que consultar, y darse de baja de ellos es quitarlos de la lista.
+
+    Quien fue miembro y ya no lo es, o tiene la cuenta de baja, no recibe nada
+    aunque su correo siga en la lista: no es un correo externo.
     """
     from db.repositories.organizations import OrganizationRepository
 
     organization_id = int(fila["organization_id"])
-    activos = [
-        m
-        for m in OrganizationRepository().list_members(organization_id)
-        if str(m.get("status") or "active") == "active" and str(m.get("email") or "").strip()
-    ]
+    repo = OrganizationRepository()
+    dentro = {uid for org, uid in repo.membresias_con_cuenta_activa() if org == organization_id}
+    miembros = [m for m in repo.list_members(organization_id) if str(m.get("email") or "").strip()]
+    activos = [m for m in miembros if int(m["user_id"]) in dentro]
     explicitos = [str(c).strip() for c in fila.get("destinatarios") or [] if str(c).strip()]
     if explicitos:
-        por_correo = {str(m["email"]).strip().lower(): int(m["user_id"]) for m in activos}
+        # Los activos al final: si dos cuentas comparten correo, gana la que sigue.
+        por_correo = {
+            str(m["email"]).strip().lower(): int(m["user_id"]) for m in [*miembros, *activos]
+        }
         salida: list[tuple[int | None, str]] = []
         for correo in explicitos:
             user_id = por_correo.get(correo.lower())
-            if user_id is not None and _lo_apago(user_id, organization_id):
+            if user_id is not None and (
+                user_id not in dentro or _lo_apago(user_id, organization_id)
+            ):
                 continue
             salida.append((user_id, correo))
         return salida

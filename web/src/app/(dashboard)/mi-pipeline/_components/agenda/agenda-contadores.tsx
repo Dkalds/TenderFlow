@@ -1,15 +1,15 @@
 "use client";
 
 /**
- * La franja de la agenda: hasta cinco contadores que **además filtran** (solo
- * los que tienen algo), y el aviso de recorte.
+ * Encima del abanico y de la lista: hasta cinco contadores que **además
+ * filtran** (solo los que tienen algo), y el aviso de recorte.
  *
- * Son botones con aspecto de cifra: contestan a la pregunta siguiente («¿cuáles
- * son esas siete?») sin salir de la lista.
+ * Son botones que se leen como una frase («2 por decidir») y contestan a la
+ * pregunta siguiente, «¿cuáles?»: el abanico las enciende y la lista deja solo
+ * esas.
  *
  * El número de cada uno lo calcula la API sobre el ámbito pedido y **es el
- * recuento de filas que lo llevan** en `cuenta_en`: pulsar «Sin próxima
- * acción · 2» deja exactamente esas dos. Cada contador mide un reloj distinto
+ * recuento de filas que lo llevan** en `cuenta_en`. Cada contador mide un reloj distinto
  * —el plazo externo, la acción interna, la decisión sin tomar, la oportunidad
  * sin siguiente paso y la que hay que cerrar—, así que van separados y no en un
  * total (ver `PipelineAgendaContadores`).
@@ -36,8 +36,7 @@ function recortes(data: PipelineAgenda): string[] {
   return partes;
 }
 
-const REJILLA =
-  "grid flex-none grid-cols-2 gap-2 empty:hidden md:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] md:gap-3";
+const FRANJA = "flex flex-none flex-wrap gap-2 empty:hidden";
 
 export function AgendaContadores({ agenda }: { agenda: Agenda }) {
   const { data, isLoading, filtro } = agenda;
@@ -47,13 +46,13 @@ export function AgendaContadores({ agenda }: { agenda: Agenda }) {
   return (
     <>
       {isLoading ? (
-        <div className={REJILLA}>
-          {Array.from({ length: 4 }, (_, index) => (
-            <Skeleton key={index} className="h-[72px] rounded-xl" />
+        <div className={FRANJA}>
+          {Array.from({ length: 3 }, (_, index) => (
+            <Skeleton key={index} className="h-9 w-36 rounded-md" />
           ))}
         </div>
       ) : contadores ? (
-        <div role="group" aria-label="Filtrar compromisos" className={REJILLA}>
+        <div role="group" aria-label="Filtrar compromisos" className={FRANJA}>
           {CONTADORES.map((contador) => {
             const n = contadores[contador.key];
             const on = filtro === contador.key;
@@ -73,28 +72,27 @@ export function AgendaContadores({ agenda }: { agenda: Agenda }) {
                 aria-pressed={on}
                 onClick={() => agenda.alternarFiltro(contador.key)}
                 className={cn(
-                  // La última impar ocupa la fila entera en móvil, en una línea:
-                  // sin eso queda un hueco a su lado.
-                  "tf-pressable text-tf-meta flex min-w-0 flex-col justify-between gap-1 rounded-xl border px-3.5 py-2.5 text-left font-medium max-md:last:odd:col-span-2 max-md:last:odd:flex-row max-md:last:odd:items-center",
+                  "tf-pressable diana-tactil text-tf-meta flex min-h-9 items-center gap-2 rounded-md border px-3 text-left font-medium",
                   on
                     ? "border-primary-line-strong bg-primary-selected text-primary"
                     : "border-divider bg-card text-muted-foreground hover:border-primary-line hover:text-foreground",
                 )}
               >
-                {/* El rótulo delante y la cifra detrás, como en las pestañas:
-                    «5 Por cerrar» se leía como una frase mal concordada. */}
-                <span className="leading-tight">{contador.label}</span>
-                <span className="flex items-baseline gap-2">
-                  <span
-                    className={cn(
-                      "tf-tnum font-display text-tf-display font-semibold",
-                      !on && n > 0 && (contador.tono ? TONO[contador.tono] : "text-foreground"),
-                    )}
-                  >
-                    {formatNumber(n)}
-                  </span>
-                  {importe && <span className="tf-tnum truncate">{importe}</span>}
-                </span>
+                <span
+                  className={cn(
+                    "tf-tnum font-display text-tf-title font-semibold",
+                    !on && n > 0 && (contador.tono ? TONO[contador.tono] : "text-foreground"),
+                  )}
+                >
+                  {formatNumber(n)}
+                </span>{" "}
+                <span>{(n === 1 && contador.una) || contador.frase}</span>
+                {importe && (
+                  <>
+                    {" "}
+                    <span className="tf-tnum text-foreground whitespace-nowrap">{importe}</span>
+                  </>
+                )}
               </button>
             );
           })}

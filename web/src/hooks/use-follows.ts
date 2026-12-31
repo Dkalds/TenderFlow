@@ -25,10 +25,8 @@
  *
  * Los **órganos** no pasan por aquí desde la interfaz, aunque `organo` sea un
  * `target_type` válido. El seguimiento de órgano con efectos es la cuenta
- * objetivo de la organización (`use-cuentas.ts`, F1.5); una fila `organo` de
- * `follows` es personal y nada la lee. Hasta 2026-09-25 el botón del panel de
- * órgano de Mercado escribía aquí, no avisaba a nadie y aun así contaba como
- * `organo_seguido`.
+ * objetivo de la organización (`use-seguir-organo.ts`, F1.5); una fila `organo`
+ * de `follows` es personal y nada la lee.
  */
 "use client";
 
@@ -120,7 +118,7 @@ export function useSeguir(tipo: TargetType, kind: FollowKind = "seguir") {
     },
     // Sin telemetría. Emitía `organo_seguido` con cualquier `kind: "seguir"`
     // —también con un CPV—, y ese evento mide si se trabaja por cuentas: lo
-    // emite `use-cuentas.ts`, que es donde seguir un órgano tiene efecto. Si un
+    // emite `use-seguir-organo.ts`, que es donde seguir un órgano tiene efecto. Si un
     // tipo de aquí necesita medirse, será con su propio evento.
     onSettled: () => void qc.invalidateQueries({ queryKey: clave }),
   });

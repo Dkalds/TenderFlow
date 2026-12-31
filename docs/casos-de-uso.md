@@ -49,7 +49,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   clasificados con tecnología.
 - Abre la ficha de uno por su enlace permanente; uno que no existe no rompe la
   página.
-- Desde cualquier lista de la consola (Watchlist, Competencia, Cuentas,
+- Desde cualquier lista de la consola (Watchlist, Competencia, Órganos,
   Mercado…) abre la ficha en un panel lateral sin salir de la
   pantalla, y sigue pulsando otras; Ctrl/⌘-clic la abre en `/detalle`.
 - En la ficha ve quién lo ganó —por lote, con NIF, importe adjudicado y número
@@ -173,6 +173,12 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   persiste.
 - La próxima acción de la oportunidad es su primera tarea abierta: se edita en la
   ficha, y al completarla se puede deshacer y pasa a serlo la siguiente.
+- En Agenda › Pendiente todo eso es un abanico de días: una tira por cada uno de
+  los quince que vienen, otra hasta los treinta, y aparte lo atrasado, lo de más
+  adelante y lo que no tiene fecha. Se entra por el primer día con algo, abierto
+  con sus fichas; «Ver en lista» enseña lo mismo en filas, con el detalle al lado.
+- Un contador —«2 por decidir»— enciende en los días lo que cuenta y apaga el
+  resto.
 
 ### CU-08 — Vigilar la cartera y preparar la renovación
 
@@ -188,6 +194,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   relicitación abierta o a 30 días de abrirse, a 30 días de acabar si la
   renovación está preparada, o sin fecha de fin. Los demás se cuentan al pie,
   con un enlace a la cartera entera.
+- Esos contratos van en una cinta bajo los días, el que antes acaba primero, y
+  al abrir uno salen su ficha y «Preparar renovación». Los que no tienen fecha de
+  fin van en «Sin fecha», donde se les pone.
 
 ### CU-09 — Guardar una vista del ámbito
 
@@ -220,15 +229,18 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   posibles socios. La puntuación no acredita solvencia ni disponibilidad.
 - Lo recupera cuando quiere; descartar dos veces no duplica.
 
-### CU-11 — Seguir una cuenta objetivo
+### CU-11 — Seguir a un órgano
 
-- El análisis del órgano muestra la cobertura de solvencia, las modificaciones
-  vinculadas y, con cinco pesos conocidos, el peso mediano del precio. Una fecha
-  de fin no anuncia una renovación.
-- **Quién:** responsable de cuenta. **Dónde:** `/cuentas`.
-- Busca un órgano, lo convierte en cuenta, la anota y lee su ficha y su
-  resumen.
-- Al eliminarla, el órgano vuelve a estar libre.
+- **Quién:** responsable de cuenta. **Dónde:** `/organos`.
+- Busca entre todos los órganos que publican, los ordena, ve cuánto se
+  concentra el mercado y sigue a uno sin salir de la lista. Puede juntar varios
+  órganos en un mismo cliente, y ponerle nombre, nota y etiquetas.
+- Lee la ficha de cualquiera, lo siga o no: lo que cierra y lo que vence en doce
+  meses, quién le gana y cuándo publica. También la cobertura de solvencia, las
+  modificaciones vinculadas y, con cinco pesos conocidos, el peso mediano del
+  precio. Una fecha de fin no anuncia una renovación.
+- Al dejar de seguirlo puede deshacerlo, y vuelve con su nota, sus órganos y sus
+  etiquetas.
 
 ### CU-12 — Trabajar en equipo con roles
 
@@ -346,6 +358,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   qué se le ha mandado y por qué no se le avisó de un expediente. Desde ahí le
   manda un enlace de contraseña, cierra sus sesiones, le quita un bloqueo o la
   verificación en dos pasos.
+- En Hoy ve qué falla en este momento, desde cuándo y qué hacer, qué se avisó por
+  correo esta semana, qué espera una decisión suya y cuánto ocupa y crece la base.
 
 ### CU-21 — Descubrir el producto en la web pública
 
@@ -906,6 +920,17 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - La conexión se ve en Ajustes, con su fecha, y se desconecta ahí. También se corta
   al salir de la organización. Conectar y desconectar quedan en Equipo › Actividad.
 
+### CU-51 — Ver al entrar qué cierra y qué es mío
+
+- **Quién:** cualquier usuario. **Dónde:** Resumen.
+- El titular dice qué le espera, y el mapa coloca lo que está en plazo por los días
+  que le quedan: lo suyo y lo que el Radar le recomienda, con nombre.
+- Elige una licitación o un día, lee lo justo para situarla y sale desde ahí a donde
+  se trabaja: Oportunidades, el Radar o Licitaciones.
+- Los filtros del ámbito acotan el mapa. Lo suyo sigue siendo suyo con ellos puestos.
+- Debajo, cuatro puertas con su cifra: Agenda, Radar, Oportunidades y Licitaciones. A
+  una cuenta nueva, en su lugar, los primeros pasos (CU-34).
+
 ## Trazabilidad
 
 <!-- trazabilidad: generado por scripts/check_casos_uso.py — no editar a mano -->
@@ -922,7 +947,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-08** Vigilar la cartera y preparar la renovación | [test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) | — | [agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx) |
 | **CU-09** Guardar una vista del ámbito | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | — |
 | **CU-10** Priorizar con el Radar | [test_escenario_campana.py](../tests/test_escenario_campana.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x2) | [recorrido-radar.spec.ts](../web/e2e/recorrido-radar.spec.ts) (x3) | [test_fichas_del_radar_integracion.py](../tests/test_fichas_del_radar_integracion.py)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx) (x3)<br>[radar-inspector-acciones.test.tsx](../web/src/app/(dashboard)/radar/__tests__/radar-inspector-acciones.test.tsx)<br>[use-radar-consola.test.tsx](../web/src/app/(dashboard)/radar/_hooks/__tests__/use-radar-consola.test.tsx) (x2)<br>[use-radar.test.tsx](../web/src/hooks/__tests__/use-radar.test.tsx) |
-| **CU-11** Seguir una cuenta objetivo | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-cuenta.spec.ts](../web/e2e/recorrido-cuenta.spec.ts) | — |
+| **CU-11** Seguir a un órgano | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-organos.spec.ts](../web/e2e/recorrido-organos.spec.ts) | — |
 | **CU-12** Trabajar en equipo con roles | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | — |
 | **CU-13** Mantener separados los datos de cada organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | — |
 | **CU-14** Integrar por API con una clave propia | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | [claves-view.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/claves-view.test.tsx) |
@@ -962,7 +987,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-48** Preguntar al órgano lo que no cuadra | [test_escenario_preguntas_organo.py](../tests/test_escenario_preguntas_organo.py) | — | [test_unit_dudas_pliego.py](../tests/test_unit_dudas_pliego.py)<br>[test_unit_preguntas_organo.py](../tests/test_unit_preguntas_organo.py)<br>[preguntas-organo.test.tsx](../web/src/components/pursuits/__tests__/preguntas-organo.test.tsx) |
 | **CU-49** Cumplir las obligaciones del contrato ganado | [test_escenario_obligaciones.py](../tests/test_escenario_obligaciones.py) | — | [agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[obligaciones-contrato.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/obligaciones-contrato.test.tsx) |
 | **CU-50** Preguntar por tu trabajo desde tu propio asistente | [test_escenario_asistente_propio.py](../tests/test_escenario_asistente_propio.py) | — | [test_mcp_perfil_cliente.py](../tests/test_mcp_perfil_cliente.py)<br>[test_mcp_perfil_cliente_integration.py](../tests/test_mcp_perfil_cliente_integration.py) |
+| **CU-51** Ver al entrar qué cierra y qué es mío | — | [recorrido-primeros-pasos.spec.ts](../web/e2e/recorrido-primeros-pasos.spec.ts) | — |
 
-**50 casos**, 50 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**51 casos**, 51 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

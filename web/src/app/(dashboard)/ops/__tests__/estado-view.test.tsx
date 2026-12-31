@@ -1,5 +1,5 @@
 /**
- * La vista Estado dice lo que la API dice, no lo que dice la red:
+ * La vista Hoy dice lo que la API dice, no lo que dice la red:
  * `/api/v1/health` responde 200 también cuando está degradado.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -35,6 +35,8 @@ const montar = (health: object = SANO, admin = false) =>
     <ObservabilidadView />,
     (url) => {
       if (url.startsWith("/api/v1/security/client-errors")) return { items: [ERROR_DE_NAVEGADOR] };
+      if (url.startsWith("/api/v1/admin/avisos")) return { chequeo: null, enviados: [], ventana_dias: 7 };
+      if (url.startsWith("/api/v1/admin/base-datos")) return fallo();
       return url.startsWith("/api/v1/health") ? health : {};
     },
     admin,
@@ -42,7 +44,7 @@ const montar = (health: object = SANO, admin = false) =>
 
 const componentes = async () => within(await screen.findByRole("region", { name: "Componentes" }));
 
-describe("Ops › Estado", () => {
+describe("Ops › Hoy", () => {
   it("con todo en orden lo dice una vez", async () => {
     montar();
 
@@ -98,11 +100,23 @@ describe("Ops › Estado", () => {
     expect(pedidas(fetchMock).some((url) => url.includes("/security/client-errors"))).toBe(true);
   });
 
-  it("sin permisos no pide los errores del navegador", async () => {
+  it("lo primero son los avisos, y la base va al final", async () => {
+    montar(SANO, true);
+
+    expect(await screen.findByText("El chequeo aún no ha corrido")).toBeInTheDocument();
+    const titulos = screen.getAllByRole("heading", { level: 2 }).map((titulo) => titulo.textContent);
+    expect(titulos.slice(0, 3)).toEqual(["Hoy", "Avisos", "Te espera a ti"]);
+    expect(titulos.at(-1)).toBe("Base de datos");
+  });
+
+  it("sin permisos no pide nada de administrador", async () => {
     const fetchMock = montar();
 
     await screen.findByText("En línea");
-    expect(pedidas(fetchMock).filter((url) => /\/security\/(client-errors|csp-violations)/.test(url))).toEqual([]);
+    expect(
+      pedidas(fetchMock).filter((url) => /\/admin\/|\/security\/(client-errors|csp-violations)/.test(url)),
+    ).toEqual([]);
     expect(screen.queryByText("Errores en el navegador")).not.toBeInTheDocument();
+    expect(screen.queryByText("Avisos")).not.toBeInTheDocument();
   });
 });

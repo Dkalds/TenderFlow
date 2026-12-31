@@ -75,4 +75,17 @@ test("los primeros pasos llevan a crear la organización, la alerta y la primera
   await expect(paso(OPORTUNIDAD)).toContainText("hecho", { timeout: 20_000 });
   await expect(paso(OPORTUNIDAD).getByRole("link")).toHaveCount(0);
   await expect(paso(ORGANIZACION)).toContainText("pendiente");
+
+  // ── CU-51: en el mapa es suya, con un filtro puesto también ──────────────
+  const oportunidad = `/oportunidades/${(await alta.json()).id}`;
+  const suya = page
+    .getByRole("group", { name: "Carta de cierres" })
+    .getByRole("button", { name: `Tuya. ${SEED_LICITACION.tituloRadar}` });
+  await expect(suya).toBeVisible();
+  await page.goto(`/resumen?${new URLSearchParams({ ccaa: "País Vasco" })}`);
+  await suya.press("Enter");
+  const ficha = page.getByRole("region", { name: "Licitación elegida" });
+  await expect(ficha.getByRole("heading", { name: SEED_LICITACION.tituloRadar })).toBeVisible();
+  await ficha.getByRole("link", { name: "Abrir en Oportunidades" }).click();
+  await page.waitForURL((url) => url.pathname === oportunidad);
 });

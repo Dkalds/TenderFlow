@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from db.database import connect
+from observability.alerts import AVISO_OPERADOR
 from observability.errores import UMBRAL_REPETIDO
 from scheduler.healthcheck import run_check
 
@@ -77,6 +78,27 @@ def test_con_corpus_avisa_si_pasa_un_dia_sin_eventos(con_corpus, horas, reciente
     assert {"name": "ops_events_recientes", "ok": bool(recientes)} in result["checks"]
     assert result["info"]["ops_events_24h"] == recientes
     assert result["info"]["ops_events_6h"] == {}
+
+
+def test_los_avisos_del_propio_chequeo_no_tapan_el_silencio(con_corpus):
+    """Su correo deja evento: si contara, el aviso se apagaría solo al darse."""
+    _sembrar(AVISO_OPERADOR, veces=UMBRAL_REPETIDO)
+
+    result = _check()
+
+    assert "ops_events_sin_eventos_24h" in result["warnings"]
+    assert not any(w.startswith("errores_capturados") for w in result["warnings"])
+
+
+def test_si_no_se_pueden_leer_se_dice_que_no_se_midio(tmp_db, monkeypatch):
+    """Sin el aviso, el chequeo salía en verde sin haber mirado los fallos repetidos."""
+
+    def _caida(*_a: object) -> None:
+        raise RuntimeError("la base no contesta")
+
+    monkeypatch.setattr("scheduler.healthcheck.sql.ops_events_por_tipo", _caida)
+
+    assert "ops_events_no_medido" in _check()["warnings"]
 
 
 @pytest.mark.schema_propio  # tira `ops_events`

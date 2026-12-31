@@ -1,28 +1,30 @@
 "use client";
 
 /**
- * Agenda — la vista de entrada de Mi Pipeline.
+ * Pendiente — la vista de entrada de la Agenda.
  *
- * Dos carriles sobre una misma cronología: **Compromisos** (plazos de
- * presentación, acciones propias y contratos de la cartera) y **Por triar**
- * (las señales de tus reglas). Dentro de cada uno, las filas van agrupadas por
- * los tramos que ya vienen de la API (`GET /pursuits/agenda`): el frontend no
- * fusiona, no ordena y no clasifica (ADR-014).
+ * Los mismos compromisos de dos maneras: el **abanico** de días
+ * (`_components/abanico/`), que es con lo que se entra, y la **lista** con su
+ * inspector (`_components/agenda/`), detrás de «Ver en lista» (`?lista=1`). La
+ * lista tiene además el carril **Por triar**, las señales de tus reglas, que no
+ * tienen un día en el que caer. Los tramos y el orden vienen de la API
+ * (`GET /pursuits/agenda`): el frontend no fusiona ni clasifica (ADR-014).
  *
- * Encima, los contadores de la franja, que filtran la lista al pulsarlos.
+ * Encima, los contadores, que filtran al pulsarlos en las dos.
  *
- * Gestos: J/K recorren, S sigue, X descarta, C completa la tarea activa, ⏎
- * abre. El carril, el filtro y `solo_mios` viven en la URL para que la vista
- * sea enlazable.
+ * Gestos de la lista: J/K recorren, S sigue, X descarta, C completa la tarea
+ * activa, ⏎ abre. El modo, el carril, el filtro y `solo_mios` viven en la URL
+ * para que la vista sea enlazable.
  *
- * Estado y gestos viven en `_hooks/use-agenda.ts`; las piezas de pantalla, en
- * `_components/agenda/`. Aquí queda el reparto de la pantalla y el estado de
- * error, que es el único que sustituye a todo lo demás.
+ * Estado y gestos viven en `_hooks/use-agenda.ts`. Aquí queda el reparto de la
+ * pantalla y el estado de error, que es el único que sustituye a todo lo demás.
  */
 
+import * as React from "react";
 import { PanelError } from "@/components/console/panel";
 import { PaginaPliegoDialog } from "@/components/pliego/pagina-pliego-dialog";
 import { useAgenda } from "../_hooks/use-agenda";
+import { Abanico } from "./abanico/abanico";
 import { AgendaContadores } from "./agenda/agenda-contadores";
 import { AgendaInspector } from "./agenda/agenda-inspector";
 import { AgendaLista } from "./agenda/agenda-lista";
@@ -30,6 +32,23 @@ import { RetirarNoPresentada } from "./agenda/retirar-no-presentada";
 
 export default function AgendaView() {
   const agenda = useAgenda();
+  const { enLista, isLoading } = agenda;
+
+  /** Dónde empieza la vista: a donde va el foco cuando desaparece el botón que lo tenía. */
+  const raiz = React.useRef<HTMLDivElement>(null);
+  const inicio = () =>
+    raiz.current?.querySelector<HTMLElement>('[data-ver-por-dias], [data-tira][aria-expanded="true"]');
+
+  // Pasar de una vista a otra desmonta el botón que se acaba de pulsar. Al
+  // entrar no se ha pulsado ninguno: `?carril=triaje` sin reglas se pinta como
+  // lista mientras carga y acaba en el abanico, y ese cambio no mueve el foco.
+  const antes = React.useRef<boolean | null>(null);
+  React.useEffect(() => {
+    if (isLoading || antes.current === enLista) return;
+    const alEntrar = antes.current == null;
+    antes.current = enLista;
+    if (!alEntrar && document.activeElement === document.body) inicio()?.focus();
+  }, [enLista, isLoading]);
 
   if (agenda.error) {
     return (
@@ -47,19 +66,24 @@ export default function AgendaView() {
     // se queda con el alto que sobra; en móvil va en flujo y se desplaza la
     // página. Sin esto la lista necesitaba un `calc(100vh - N)` que había que
     // reajustar cada vez que cambiaba lo que tenía encima.
-    <div className="flex flex-col gap-4 md:h-full md:min-h-0">
+    <div ref={raiz} className="flex flex-col gap-3 md:h-full md:min-h-0">
       <AgendaContadores agenda={agenda} />
 
-      <div className="grid grid-cols-1 gap-4 md:min-h-0 md:flex-1 md:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_320px]">
-        <AgendaLista agenda={agenda} />
-        <AgendaInspector agenda={agenda} />
-      </div>
+      {enLista ? (
+        <div className="grid grid-cols-1 gap-4 md:min-h-0 md:flex-1 md:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_320px]">
+          <AgendaLista agenda={agenda} />
+          <AgendaInspector agenda={agenda} />
+        </div>
+      ) : (
+        <Abanico agenda={agenda} />
+      )}
 
       <RetirarNoPresentada
         items={agenda.porRetirar}
         retirando={agenda.retirando}
         onCancelar={agenda.cancelarRetirada}
         onConfirmar={(seleccion, retirada) => void agenda.confirmarRetirada(seleccion, retirada)}
+        sinOrigen={inicio}
       />
       {agenda.citaAbierta?.cita && (
         <PaginaPliegoDialog

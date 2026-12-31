@@ -78,10 +78,10 @@ test("la ficha dice qué cambió, qué se cumple y qué revisar, y desde ella se
   await expect(
     historial.getByRole("link", { name: "Crear una organización de equipo para declararlo" }),
   ).toHaveAttribute("href", "/equipo?tab=organizacion#nueva-organizacion");
-  // El órgano lleva a su perfil en Mercado.
+  // El órgano lleva a su ficha.
   await expect(page.getByRole("article").getByRole("link", { name: "Gobierno de Canarias" })).toHaveAttribute(
     "href",
-    "/mercado?vista=organos&organo_q=Gobierno%20de%20Canarias",
+    "/organos/ficha?organo=Gobierno%20de%20Canarias",
   );
 
   // ── El órgano amplía el plazo; la siguiente visita lo cuenta ─────────────

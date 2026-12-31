@@ -33,6 +33,15 @@ def crear_usuario_con_organizacion(email: str) -> tuple[int, int]:
     return user_id, int(OrganizationRepository().ensure_personal_organization(user_id)["id"])
 
 
+def crear_miembro(organization_id: int, email: str) -> int:
+    """Da de alta un usuario como miembro activo de esa organización."""
+    from db.repositories.organizations import OrganizationRepository
+
+    user_id = crear_usuario(email)
+    OrganizationRepository().add_membership(organization_id, user_id, "member")
+    return user_id
+
+
 def crear_organizacion(nombre: str) -> int:
     """Una organización compartida nueva, con un propietario propio."""
     from db.repositories.organizations import OrganizationRepository

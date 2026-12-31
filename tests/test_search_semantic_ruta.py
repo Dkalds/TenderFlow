@@ -10,6 +10,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import anyio
+import psycopg
 import pytest
 from pydantic import ValidationError
 
@@ -265,8 +266,6 @@ def test_la_fusion_recibe_el_texto_limpio_el_ambito_y_alpha(
         "pregunta": "soporte sap",
         "alpha": pytest.approx(alpha),
         "filtros": {"ccaa": ["Madrid"], "tecnologia": ["SAP"], "importe_min": 500000.0},
-        # Un fallo tiene que llegar a la ruta como fallo, no como «sin aporte».
-        "raise_on_error": True,
     }
 
 
@@ -321,10 +320,9 @@ def test_semantica_activa(
     [
         ({"return_value": (1,)}, True),
         ({"return_value": None}, False),
-        # Sin poder mirar, no se etiqueta como ``rrf`` una fusión que quizá no ocurrió.
-        ({"side_effect": RuntimeError("sin BD")}, False),
+        ({"side_effect": psycopg.errors.UndefinedTable("documento_vectores")}, False),
     ],
-    ids=["un chunk embebido", "tabla vacía", "la BD falla"],
+    ids=["un chunk embebido", "tabla vacía", "anterior a v236"],
 )
 def test_document_embeddings_available(
     monkeypatch: pytest.MonkeyPatch, respuesta: dict[str, Any], hay: bool

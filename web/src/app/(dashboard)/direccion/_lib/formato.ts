@@ -3,6 +3,7 @@
  * sin montar nada. Presenta, no calcula (ADR-014).
  */
 import type { Schemas } from "@/lib/api-types";
+import { hrefFichaOrgano } from "@/lib/organos";
 
 export type Corte = Schemas["CorteDireccion"];
 
@@ -13,14 +14,14 @@ export function formatoIntervalo(bajo: number, alto: number): string {
 
 /**
  * Adónde lleva una fila de un corte: los registros que la sostienen. El órgano
- * abre su perfil en Mercado › Órganos; la tecnología, Mercado › Tecnologías
- * con el ámbito puesto. El tramo y el procedimiento no tienen destino propio.
+ * abre su ficha; la tecnología, Mercado › Tecnologías con el ámbito puesto. El
+ * tramo y el procedimiento no tienen destino propio.
  */
 export function enlaceDeCorte(clave: Corte["clave"], valor: string): string | null {
   if (valor === "sin clasificar") return null;
   switch (clave) {
     case "organo":
-      return `/mercado?vista=organos&organo_q=${encodeURIComponent(valor)}`;
+      return hrefFichaOrgano(valor);
     case "tecnologia":
       return `/mercado?vista=tecnologias&tecnologia=${encodeURIComponent(valor)}`;
     default:

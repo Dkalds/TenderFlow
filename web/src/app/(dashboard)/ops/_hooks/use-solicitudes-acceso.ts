@@ -91,14 +91,14 @@ async function cargarSolicitudes(query: string): Promise<SolicitudAcceso[]> {
  * de que hay al menos esas: el endpoint no da más de `LIMITE` filas.
  */
 export function usePendientesDeAcceso({ enabled = true }: { enabled?: boolean } = {}) {
-  const { data } = useQuery<SolicitudAcceso[]>({
+  const { data, isLoading, refetch } = useQuery<SolicitudAcceso[]>({
     queryKey: [...adminKeys.solicitudes.vista("pendiente"), LIMITE],
     queryFn: () => cargarSolicitudes(`estado=pendiente&limit=${LIMITE}`),
     enabled,
     // Un contador que no llega no es un incidente: la pestaña va sin número.
     meta: META_ERROR_EN_LINEA,
   });
-  return { total: data?.length, truncado: data?.length === LIMITE };
+  return { total: data?.length, truncado: data?.length === LIMITE, isLoading, refetch };
 }
 
 export function useSolicitudesAcceso({ limite = LIMITE }: OpcionesSolicitudesAcceso = {}) {

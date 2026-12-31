@@ -22,7 +22,13 @@ describe("contrato de filtros", () => {
     ["/oportunidades", "tablero", false],
     ["/direccion", undefined, false],
     ["/ajustes", "claves", false],
-    ["/cuentas/12", undefined, true],
+    // Lo que sigue el equipo y la ficha no dependen del ámbito; las listas de todo el mercado, sí.
+    ["/organos", undefined, false],
+    ["/organos", "seguidos", false],
+    ["/organos", "todos", true],
+    ["/organos", "reparto", true],
+    ["/organos/ficha", undefined, false],
+    ["/organos/ficha", "todos", false],
     ["/ruta-que-no-existe", undefined, true],
   ])("%s, vista %s: ¿lee el ámbito? %s", (ruta, vista, lee) => {
     expect(pathUsesGlobalFilters(ruta, vista)).toBe(lee);

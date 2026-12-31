@@ -42,6 +42,7 @@ class RepoEnMemoria:
             "canonicas_de": self._canonicas,
             "marcar_duplicados": self.marcas.extend,
             "marcar_duplicados_por_referencia": self.marcas.extend,
+            "retirar_marcas_por_valor": lambda _ids: 0,
             "republicaciones_de_anuladas": self._anuladas,
         }
         for nombre, funcion in parches.items():
@@ -61,6 +62,7 @@ class RepoEnMemoria:
         expedientes: Sequence[str],
         id_evls: Sequence[str],
         procedimientos: Sequence[str],
+        _euros: Sequence[float],
     ) -> list[dict[str, Any]]:
         self.referencias_pedidas.append(
             (fuente, list(expedientes), list(id_evls), list(procedimientos))

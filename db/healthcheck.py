@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 from db.connection import en_transaccion as en_transaccion
 from db.connection import fila_obligatoria
-from db.database import estimar_filas
+from db.database import connect_read, estimar_filas
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
@@ -129,6 +129,17 @@ def ops_events_por_tipo(
         (desde_6h, desde_24h),
     ).fetchall()
     return [(str(r[0]), int(r[1]), int(r[2])) for r in filas]
+
+
+def detalles_de_ops_events(tipo: str, desde: str) -> list[tuple[str, str]]:
+    """``(ts, detail)`` de los ``ops_events`` de ese tipo desde ``desde``, el más viejo primero."""
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT ts, detail FROM ops_events "
+            "WHERE event_type = %s AND ts >= %s AND detail IS NOT NULL ORDER BY ts",
+            (tipo, desde),
+        ).fetchall()
+    return [(str(f[0]), str(f[1])) for f in filas]
 
 
 def purgar_ops_events(c: _PgConnAdapter, antes_de: str) -> None:

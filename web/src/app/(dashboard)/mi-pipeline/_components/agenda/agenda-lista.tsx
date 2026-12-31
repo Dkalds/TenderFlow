@@ -31,6 +31,7 @@
  */
 
 import * as React from "react";
+import { Columns3 } from "lucide-react";
 import { cn, formatNumber } from "@/lib/utils";
 import { useDensity } from "@/lib/density";
 import { RUTA_RADAR_ALERTAS } from "@/lib/radar-alertas";
@@ -39,6 +40,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useModoInspector } from "../../../radar/_hooks/use-media-query";
 import type { Agenda } from "../../_hooks/use-agenda";
+import { accionesDe } from "./acciones-fila";
 import { atajosPara } from "./agenda-atajos";
 import { AgendaFila } from "./agenda-fila";
 import { bandaDe, BANDAS, type Carril, claveDe, CONTADORES, tareasAnidadas } from "./agenda-meta";
@@ -119,7 +121,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
           {isLoading
             ? "Cargando agenda…"
             : // Sin filtro, el recuento ya va en la pestaña o en el título.
-              filtrado && `${formatNumber(items.length)} con el filtro «${filtrado.label}»`}
+              filtrado && `${formatNumber(items.length)} con el filtro «${filtrado.frase}»`}
         </span>
         {carril === "triaje" && items.length > 0 && (
           <EnlaceIr href={RUTA_RADAR_ALERTAS} className="text-tf-micro">
@@ -135,6 +137,17 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
           </span>
         )}
         <div className="flex-1" />
+        <Button
+          type="button"
+          variant="quiet"
+          size="sm"
+          data-ver-por-dias
+          onClick={() => agenda.verLista(false)}
+          className="flex-none"
+        >
+          <Columns3 aria-hidden="true" />
+          Ver por días
+        </Button>
         <div className="hidden items-center gap-2 md:flex">
           {atajos.map((shortcut) => (
             <span key={shortcut.key} className="text-tf-micro text-muted-foreground flex items-center gap-1">
@@ -166,7 +179,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
           // por delante» con los demás a un clic habría sido mentira. Pasa al
           // resolver la última fila de un contador con el filtro puesto.
           <PanelEmpty
-            title={`Nada en «${filtrado.label}»`}
+            title={`Nada en «${filtrado.frase}»`}
             hint="Ya no queda ninguna fila en este contador. El resto de tus compromisos sigue ahí."
             action={
               <Button type="button" variant="outline" size="sm" onClick={() => agenda.alternarFiltro(filtrado.key)}>
@@ -234,27 +247,12 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
                     filtro={filtro}
                     onSeleccionar={() => agenda.setSelected(index)}
                     onLeer={modo === "anclado" ? undefined : () => agenda.leer(item)}
-                    acciones={{
-                      onAbrir: () => agenda.abrir(item),
-                      onSeguir: () => void agenda.seguir(item),
-                      onDescartar: () => agenda.descartar(item),
-                      onCompletar: () => agenda.completarTarea(item),
-                      onVerCita: () => agenda.verCita(item),
-                      onEditarAccion: () => {
-                        // El editor está en el inspector; sin él, en su ficha.
-                        if (modo !== "anclado") return agenda.leer(item);
-                        agenda.setSelected(index);
-                        agenda.editarAccion(item);
-                      },
-                      onVerRenovacion: agenda.verRenovacion,
-                      onRetirar: () => agenda.pedirRetirada([item]),
-                      onApuntarAccion: (accion, alGuardar) => agenda.apuntarAccion(item, accion, alGuardar),
-                      apuntando: agenda.apuntando,
-                      onDecidir: (decision, alGuardar) => agenda.decidir(item, decision, alGuardar),
-                      decidiendo: agenda.decidiendo,
-                      onFijarFechaFin: (fecha, alGuardar) => agenda.fijarFechaFin(item, fecha, alGuardar),
-                      guardandoFechaFin: agenda.guardandoFechaFin,
-                    }}
+                    acciones={accionesDe(agenda, item, () => {
+                      // El editor está en el inspector; sin él, en su ficha.
+                      if (modo !== "anclado") return agenda.leer(item);
+                      agenda.setSelected(index);
+                      agenda.editarAccion(item);
+                    })}
                   />
                 ))}
               </React.Fragment>
@@ -272,7 +270,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
             {contratosLejanos === 1
               ? "1 contrato tuyo aún no pide nada."
               : `${formatNumber(contratosLejanos)} contratos tuyos aún no piden nada.`}
-            <EnlaceIr href="/oportunidades?vista=cartera">Toda tu cartera</EnlaceIr>
+            <EnlaceIr href="/oportunidades?vista=cartera">Todos tus contratos</EnlaceIr>
           </p>
         )}
       </div>

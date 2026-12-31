@@ -472,3 +472,10 @@ def test_avisa_si_actions_deja_de_medir_sus_secretos(dias: int, avisa: bool) -> 
     with patch("db.repositories.secretos_huellas.edades", return_value=[api, actions]):
         healthcheck._incorporar_secretos_de_actions(avisos, {})
     assert avisos == (["secretos_edad_actions_sin_medir"] if avisa else [])
+
+
+def test_si_no_se_puede_leer_la_edad_de_los_secretos_se_dice() -> None:
+    avisos: list[str] = []
+    with patch("db.repositories.secretos_huellas.edades", side_effect=RuntimeError("caída")):
+        healthcheck._incorporar_secretos_de_actions(avisos, {})
+    assert avisos == ["secretos_edad_actions_no_medido"]

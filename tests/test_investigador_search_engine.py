@@ -8,7 +8,14 @@ from unittest.mock import MagicMock
 import pytest
 
 import services.investigador.search_engine as se
-from services.investigador.busqueda import codificar_pregunta, preparar
+from services.investigador.busqueda import (
+    FUENTE_TEXTO,
+    SEMANTICA_ERROR,
+    Resultado,
+    codificar_pregunta,
+    completar_con_significado,
+    preparar,
+)
 from shared.palabras_clave import extract_keywords
 
 
@@ -82,27 +89,44 @@ def test_codificar_la_pregunta_no_tumba_la_respuesta(hibrido: dict[str, MagicMoc
     codificar_pregunta("mantenimiento sap")
 
 
-@pytest.mark.parametrize(
-    ("paso", "fallo"),
-    [
-        ("embeddings_available", {"return_value": False}),
-        ("document_embeddings_available", {"return_value": False}),
-        ("encode_texts", {"side_effect": RuntimeError("modelo roto")}),
-        ("hybrid_search_docs", {"side_effect": RuntimeError("pgvector caído")}),
-    ],
-)
-def test_hybrid_search_degrada_a_lista_vacia(
-    hibrido: dict[str, MagicMock], paso: str, fallo: dict[str, Any]
-) -> None:
-    """`[]` es la señal para degradar a FTS; una excepción tumbaría la búsqueda."""
-    hibrido[paso].configure_mock(**fallo)
+@pytest.mark.parametrize("paso", ["embeddings_available", "document_embeddings_available"])
+def test_sin_con_que_fusionar_no_hay_fusion(hibrido: dict[str, MagicMock], paso: str) -> None:
+    hibrido[paso].return_value = False
     assert se.hybrid_search("sap", 5) == []
 
 
-@pytest.mark.parametrize("paso", ["encode_texts", "hybrid_search_docs"])
-def test_hybrid_search_propaga_error_si_se_pide(hibrido: dict[str, MagicMock], paso: str) -> None:
-    """Con ``raise_on_error=True``, ``busqueda.py`` distingue fallo de «sin aporte»."""
-    hibrido[paso].side_effect = RuntimeError("fallo real")
+def _semantica() -> tuple[list[Any], str]:
+    consulta, ambito = preparar("mantenimiento sap")
+    res = completar_con_significado(Resultado([], FUENTE_TEXTO), consulta, ambito, 5)
+    return res.hits, res.semantica
 
-    with pytest.raises(RuntimeError, match="fallo real"):
-        se.hybrid_search("sap", 5, raise_on_error=True)
+
+def test_un_fallo_al_codificar_se_cuenta_como_error(hibrido: dict[str, MagicMock]) -> None:
+    hibrido["encode_texts"].side_effect = RuntimeError("modelo roto")
+    assert _semantica() == ([], SEMANTICA_ERROR)
+
+
+@pytest.mark.parametrize("falla_en", [1, 2], ids=["mirar si hay vectores", "la fusión"])
+def test_un_fallo_de_la_base_se_cuenta_como_error(
+    monkeypatch: pytest.MonkeyPatch, falla_en: int
+) -> None:
+    """Se simula en la conexión: ``db.search_backend`` lo devolvía como lista vacía y
+    en el log salía ``sin_aporte``, que es lo que dice una instalación sana."""
+    ejecuciones = 0
+
+    def _execute(*_: object) -> MagicMock:
+        nonlocal ejecuciones
+        ejecuciones += 1
+        if ejecuciones == falla_en:
+            raise RuntimeError("canceling statement due to statement timeout")
+        return MagicMock()
+
+    connect_read = MagicMock()
+    connect_read.return_value.__enter__.return_value.execute = _execute
+    connect_read.return_value.__exit__.return_value = False
+    monkeypatch.setattr("db.database.connect_read", connect_read)
+    monkeypatch.setattr("services.embeddings.embeddings_available", lambda: True)
+    monkeypatch.setattr("services.embeddings.encode_texts", MagicMock())
+
+    assert _semantica() == ([], SEMANTICA_ERROR)
+    assert ejecuciones == falla_en

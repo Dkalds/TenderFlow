@@ -143,8 +143,9 @@ def test_los_documentos_conservan_el_orden_y_traen_sus_fragmentos() -> None:
     ]
 
 
-def test_un_fallo_de_la_consulta_degrada_a_lista_vacia() -> None:
+def test_un_fallo_de_la_consulta_no_pasa_por_lista_vacia() -> None:
     conn = MagicMock()
     conn.execute.side_effect = RuntimeError("relation documento_chunks does not exist")
 
-    assert hybrid_search_docs("q", [0.1], conn=conn) == []
+    with pytest.raises(RuntimeError, match="documento_chunks"):
+        hybrid_search_docs("q", [0.1], conn=conn)

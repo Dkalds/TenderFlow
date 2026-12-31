@@ -71,6 +71,7 @@ from observability.logging import get_logger
 from observability.runtime_metrics import dedupe_marked_total, dedupe_match_rate
 from services.normalization import normalize_company
 from shared.cpv import cpv4 as _cpv4
+from shared.dates import a_fecha, fecha_de_plazo, hoy_peninsular
 from shared.estados import ESTADOS_CERRADOS, ESTADOS_PRE_LICITACION
 from shared.identidad_placsp import (
     FUENTE_AGREGADAS,
@@ -81,6 +82,7 @@ from shared.identidad_placsp import (
     expediente_comparable,
     expediente_natural,
     expediente_sin_codigo_entidad,
+    tramos_expediente,
 )
 
 if TYPE_CHECKING:
@@ -647,6 +649,15 @@ def detect_republicaciones(*, fuente: str, sin_cursor_desde: str = "") -> Dedupe
 # candidata. Por eso el valor solo confirma un expediente sin ambigüedad: con
 # varias candidatas, BT-22 es el «01/2026» que comparten decenas de órganos, y
 # un importe redondo repetido no basta para elegir.
+#
+# Medido el 2026-12-31: hay compradores que numeran distinto en cada sitio. Galicia
+# publica ``PcPG/2026/829809`` y en el DOUE ``AMT-2027-0020``, que la agregada solo
+# lleva en el título; los hospitales de Madrid, ``PA SUM 47/2025 (A/SUM-045308/2025)``.
+# 80 convocatorias TED sin pareja tenían una única fila con su mismo valor estimado y
+# fecha cercana. Revisadas una a una, 8 eran otro contrato (una, del mismo órgano): el
+# valor solo no basta. Con las pruebas de ``_gemela_por_valor`` salen 57 de las 72
+# buenas mientras la gemela sigue abierta, y ninguna de las 8 malas. De 5.151 contratos
+# de 2026 de más de 140.000 €, solo 7 parejas comparten valor, plazo y órgano.
 
 #: Fuente que nunca es canónica frente a otra: publica en el DOUE lo que el
 #: comprador ya publicó en su plataforma, con menos detalle (sin lotes, sin
@@ -673,6 +684,11 @@ class ReferenciaCruzada:
     @property
     def vacia(self) -> bool:
         return not self.expediente and not self.id_evl and not self.procedimiento
+
+    @property
+    def completa(self) -> bool:
+        """Salió del aviso, no solo del ``idEvl`` de la URL (:func:`reemparejar_ted_por_id_evl`)."""
+        return bool(self.expediente or self.procedimiento)
 
 
 def uuid_ficha_de_url(url: str | None) -> str | None:
@@ -746,12 +762,22 @@ def _valor_estimado(fila: Mapping[str, object]) -> float | None:
     return None
 
 
+def _en_euros(fila: Mapping[str, object]) -> float | None:
+    """``valor_estimado`` sin céntimos, o ``None`` si no hay uno positivo.
+
+    Galicia lo publica a veces con un céntimo menos que TED (911.569,19 frente a
+    911.569,20 €). Gemelo del prefiltro de ``iter_candidatas_por_referencia``.
+    """
+    valor = fila.get("valor_estimado")
+    return (float(round(valor)) or None) if isinstance(valor, int | float) and valor > 0 else None
+
+
 #: Candidatas por la referencia con la que casan (``idEvl``, BT-04 o expediente).
 _IndiceCandidatas = dict[str, list[FilaDedupe]]
 
 
-def _claves_de_candidata(candidata: Mapping[str, object]) -> set[str]:
-    """Con qué BT-22 puede casar una candidata: su expediente comparable.
+def _expedientes_de_candidata(candidata: Mapping[str, object]) -> set[str]:
+    """Con qué expediente puede citar un aviso TED a una candidata: el suyo.
 
     En las agregadas, también sin el ``NNNN_`` de entidad que la plataforma
     antepone y el DOUE no publica
@@ -759,24 +785,30 @@ def _claves_de_candidata(candidata: Mapping[str, object]) -> set[str]:
     prefiltro de ``db.repositories.dedupe.iter_candidatas_por_referencia``.
     """
     natural = natural_expediente(str(candidata["id_externo"]))
-    claves = {expediente_comparable(natural)}
-    if candidata.get("fuente") == FUENTE_AGREGADAS:
-        claves.add(expediente_comparable(expediente_sin_codigo_entidad(natural)))
-    return claves
+    if candidata.get("fuente") != FUENTE_AGREGADAS:
+        return {natural}
+    return {natural, expediente_sin_codigo_entidad(natural)}
 
 
 def _indexar_candidatas(
-    fuente: str, referencias: Collection[ReferenciaCruzada]
-) -> tuple[_IndiceCandidatas, _IndiceCandidatas, _IndiceCandidatas]:
-    """Candidatas ajenas a ``fuente`` por ``idEvl``, por ficha catalana y por expediente."""
+    fuente: str,
+    referencias: Collection[ReferenciaCruzada],
+    filas: Collection[FilaDedupe] = (),
+) -> tuple[_IndiceCandidatas, _IndiceCandidatas, _IndiceCandidatas, dict[float, list[FilaDedupe]]]:
+    """Candidatas ajenas a ``fuente`` por ``idEvl``, por ficha catalana, por expediente y por valor.
+
+    Por valor estimado solo se piden las de ``filas``, los avisos que se van a emparejar.
+    """
     por_id_evl: _IndiceCandidatas = {}
     por_procedimiento: _IndiceCandidatas = {}
     por_expediente: _IndiceCandidatas = {}
+    por_valor: dict[float, list[FilaDedupe]] = {}
     for candidata in dedupe_repo.iter_candidatas_por_referencia(
         fuente,
         sorted({expediente_comparable(r.expediente) for r in referencias if r.expediente}),
         sorted({r.id_evl for r in referencias if r.id_evl}),
         sorted({r.procedimiento for r in referencias if r.procedimiento}),
+        sorted({euros for fila in filas if (euros := _en_euros(fila)) is not None}),
     ):
         if candidata.get("fuente") == fuente:
             continue
@@ -784,9 +816,11 @@ def _indexar_candidatas(
             por_id_evl.setdefault(evl, []).append(candidata)
         if (ficha := uuid_ficha_de_url(candidata.get("url"))) is not None:
             por_procedimiento.setdefault(ficha, []).append(candidata)
-        for clave in _claves_de_candidata(candidata):
+        for clave in {expediente_comparable(e) for e in _expedientes_de_candidata(candidata)}:
             por_expediente.setdefault(clave, []).append(candidata)
-    return por_id_evl, por_procedimiento, por_expediente
+        if (euros := _en_euros(candidata)) is not None:
+            por_valor.setdefault(euros, []).append(candidata)
+    return por_id_evl, por_procedimiento, por_expediente, por_valor
 
 
 def _orden_de_candidata(fila: FilaDedupe) -> tuple[bool, tuple[int, str, str, str]]:
@@ -798,6 +832,86 @@ def _orden_de_candidata(fila: FilaDedupe) -> tuple[bool, tuple[int, str, str, st
     return (not es_fuente_placsp(fila.get("fuente")), _rango_canonico(fila))
 
 
+def _cita(texto: str | None, referencia: str | None) -> bool:
+    """¿Lleva *texto* dentro el número *referencia*, lo teclee como lo teclee?
+
+    Dos números sueltos no identifican nada («01/2026» lo comparten decenas de
+    órganos): hace falta una letra o un tercer tramo. Solo palabras («ACUERDO MARCO»)
+    tampoco es un número.
+    """
+    entero, buscado = tramos_expediente(texto or ""), tramos_expediente(referencia or "")
+    n = len(buscado)
+    if n < 2 or (n == 2 and all(tramo.isdigit() for tramo in buscado)):
+        return False
+    if not any(map(str.isdigit, "".join(buscado))):
+        return False
+    return any(entero[i : i + n] == buscado for i in range(len(entero) - n + 1))
+
+
+#: Días entre el aviso TED y su gemela: lejos de ahí, el mismo título con el mismo
+#: valor es la renovación anual del contrato, no el mismo.
+_DIAS_DE_LA_GEMELA = range(-45, 31)
+
+
+def _gemela_por_valor(
+    fila_ted: FilaDedupe, referencia: ReferenciaCruzada, candidatas: Sequence[FilaDedupe]
+) -> FilaDedupe | None:
+    """La candidata con el valor de ``fila_ted`` que es su mismo contrato, si hay una sola.
+
+    El valor lo comparten contratos que no tienen nada que ver, así que hace falta otra
+    prueba: que el número de uno aparezca dentro del número o del título del otro
+    (:func:`_cita`), el mismo título (salvo que difieran el órgano y el plazo) o, si el
+    aviso no trae número (Navarra), el mismo órgano con el mismo plazo. Con número no:
+    un órgano saca a la vez dos contratos del mismo importe, y es lo que los distingue.
+
+    Un aviso abierto solo va detrás de una fila cerrada si comparten plazo: si no, la
+    cerrada es la que se anuló o quedó desierta, y el aviso su relanzamiento.
+
+    No se rescata aquí lo que ya se descartó con mejores pruebas: la candidata con ese
+    mismo BT-22 (otro órgano y otro título) ni la de PLACSP con otro ``idEvl``. La
+    primera sí cuenta como duda si hay otra.
+    """
+    publicado = a_fecha(fila_ted.get("fecha_publicacion"))
+    plazo = a_fecha(fila_ted.get("fecha_limite"))
+    titulo = normalize_titulo(fila_ted.get("titulo"))
+    organo = _organo_emparejable(fila_ted.get("organo_contratacion"))
+    bt22 = referencia.expediente
+    abierto = fila_ted.get("estado") not in ESTADOS_CERRADOS
+
+    def es_gemela(candidata: FilaDedupe) -> bool:
+        fecha = a_fecha(candidata.get("fecha_publicacion"))
+        if not publicado or not fecha or (fecha - publicado).days not in _DIAS_DE_LA_GEMELA:
+            return False
+        if referencia.id_evl and id_evl_de_url(candidata.get("url")):
+            return False
+        su_plazo = a_fecha(candidata.get("fecha_limite"))
+        mismo_plazo = plazo is not None and su_plazo == plazo
+        if abierto and candidata.get("estado") in ESTADOS_CERRADOS and not mismo_plazo:
+            return False
+        if _cita(candidata.get("titulo"), bt22) or any(
+            _cita(e, bt22) or _cita(bt22, e) or _cita(fila_ted.get("titulo"), e)
+            for e in _expedientes_de_candidata(candidata)
+        ):
+            return True
+        mismo_organo = (
+            organo is not None
+            and _organo_emparejable(candidata.get("organo_contratacion")) == organo
+        )
+        if titulo is not None and normalize_titulo(candidata.get("titulo")) == titulo:
+            return mismo_organo or mismo_plazo or plazo is None or su_plazo is None
+        # Con ``idEvl`` la gemela es una fila de PLACSP que aún no ha llegado.
+        return mismo_organo and mismo_plazo and not bt22 and not referencia.id_evl
+
+    gemelas = [c for c in candidatas if es_gemela(c)]
+    if len(gemelas) != 1 or (
+        bt22
+        and expediente_comparable(bt22)
+        in map(expediente_comparable, _expedientes_de_candidata(gemelas[0]))
+    ):
+        return None
+    return gemelas[0]
+
+
 def _elegir_canonica_por_referencia(
     fila_ted: FilaDedupe,
     referencia: ReferenciaCruzada,
@@ -805,10 +919,11 @@ def _elegir_canonica_por_referencia(
     por_id_evl: _IndiceCandidatas,
     por_procedimiento: _IndiceCandidatas,
     por_expediente: _IndiceCandidatas,
+    por_valor: Mapping[float, list[FilaDedupe]],
 ) -> tuple[FilaDedupe, str] | None:
     """(canónica, clave de match) para una fila TED, o ``None`` si no tiene gemela.
 
-    Tres caminos, en orden de fuerza:
+    Cuatro caminos, en orden de fuerza:
 
     1. **``idEvl``**: identifica un expediente de PLACSP sin ambigüedad. Basta.
     2. **BT-04 = UUID de la ficha catalana** (:func:`uuid_ficha_de_url`): un
@@ -822,6 +937,9 @@ def _elegir_canonica_por_referencia(
        El expediente se compara sin espacios ni mayúsculas
        (``expediente_comparable``) y el órgano también por su último tramo
        tras « - » (:func:`_organos_emparejables`).
+    4. **Valor estimado + otra prueba** (:func:`_gemela_por_valor`), para el comprador
+       que numera distinto en cada sitio. No es definitiva: si después llega una de
+       las tres anteriores, la sustituye.
 
     Las candidatas nunca son de TED: las trae así la consulta, y se vuelve a
     filtrar aquí porque la regla es de dominio, no de SQL.
@@ -862,6 +980,13 @@ def _elegir_canonica_por_referencia(
                 min(mismo_contrato, key=_orden_de_candidata),
                 f"expediente:{referencia.expediente}",
             )
+    # Sin el número del aviso se elegiría entre dos lo que con él es una duda.
+    if (
+        referencia.completa
+        and (euros := _en_euros(fila_ted)) is not None
+        and (gemela := _gemela_por_valor(fila_ted, referencia, ajenas(por_valor.get(euros, []))))
+    ):
+        return gemela, f"{dedupe_repo.CLAVE_POR_VALOR}{euros:.0f}"
     return None
 
 
@@ -881,10 +1006,11 @@ def detect_duplicados_por_referencia(
 
     **Marca ``confirmed``**, y no ``pending`` como las reemisiones: ``idEvl`` es
     un identificador exacto, y BT-22 dentro del mismo órgano (o con el mismo
-    título, o con el mismo valor estimado si es su única candidata) también lo es. Eso retira la fila TED de las métricas competitivas,
-    que es justo lo que hace falta: el aviso de adjudicación de TED trae su
-    propia ``Adjudicacion`` y, sin la marca, la cuota de mercado contaba dos
-    veces el contrato.
+    título, o con el mismo valor estimado si es su única candidata) también lo es,
+    igual que el valor con el número de uno dentro del otro. Eso retira la fila
+    TED de las métricas competitivas, que es justo lo que hace falta: el aviso de
+    adjudicación de TED trae su propia ``Adjudicacion`` y, sin la marca, la cuota
+    de mercado contaba dos veces el contrato.
 
     **La canónica tiene que seguir visible.** Solo son candidatas las filas
     publicables (mismo predicado que la superficie pública) y que no estén ya
@@ -893,7 +1019,9 @@ def detect_duplicados_por_referencia(
     contrario, crear un ciclo en el que las dos filas se esconden mutuamente—.
 
     Una marca ``pending`` previa sin resolver se **promueve**: la evidencia de
-    aquí es más fuerte que la clave de reemisión. Lo que un humano ya resolvió
+    aquí es más fuerte que la clave de reemisión. Una por valor estimado cede ante
+    cualquiera de las otras tres referencias, y se retira si el aviso, aún en plazo y
+    con sus referencias completas, ya no tiene pareja. Lo que un humano ya resolvió
     no se toca (ver :func:`db.repositories.dedupe.marcar_duplicados_por_referencia`).
     """
     result = DedupeResult(fuente=fuente)
@@ -902,7 +1030,9 @@ def detect_duplicados_por_referencia(
         return result
 
     filas = dedupe_repo.filas_por_id(sorted(utiles))
-    por_id_evl, por_procedimiento, por_expediente = _indexar_candidatas(fuente, utiles.values())
+    por_id_evl, por_procedimiento, por_expediente, por_valor = _indexar_candidatas(
+        fuente, utiles.values(), filas
+    )
     # Un idEvl sin fila visible puede ser el de un expediente anulado y republicado:
     # su pareja es la republicación. Nunca desplaza a una fila que lo lleve ella misma.
     sueltos = sorted({ref.id_evl for ref in utiles.values() if ref.id_evl} - por_id_evl.keys())
@@ -910,16 +1040,23 @@ def detect_duplicados_por_referencia(
         por_id_evl[evl] = [republicacion]
 
     marcas: list[tuple[str, str, str, float, str]] = []
+    sin_pareja: list[str] = []
     for fila in filas:
         result.evaluadas += 1
+        referencia = utiles[str(fila["id_externo"])]
         elegida = _elegir_canonica_por_referencia(
             fila,
-            utiles[str(fila["id_externo"])],
+            referencia,
             por_id_evl=por_id_evl,
             por_procedimiento=por_procedimiento,
             por_expediente=por_expediente,
+            por_valor=por_valor,
         )
         if elegida is None:
+            # Vencido el plazo, que la gemela esté cerrada ya no dice que sea otra.
+            plazo = fecha_de_plazo(fila.get("fecha_limite"))
+            if referencia.completa and (plazo is None or plazo >= hoy_peninsular()):
+                sin_pareja.append(str(fila["id_externo"]))
             continue
         canonica, clave = elegida
         if _tapa_a_una_licitacion(canonica, fila):
@@ -927,6 +1064,8 @@ def detect_duplicados_por_referencia(
         marcas.append(result.anotar(fila, canonica, clave))
 
     dedupe_repo.marcar_duplicados_por_referencia(marcas)
+    if retiradas := dedupe_repo.retirar_marcas_por_valor(sin_pareja):
+        log.info("dedupe_por_valor_retiradas", n=retiradas)
     if result.confirmados:
         log.info("dedupe_referencias_detected", **result.as_dict())
     return result
@@ -991,7 +1130,7 @@ def expedientes_por_referencia(
     utiles = {k: v for k, v in avisos.items() if not v[1].vacia}
     if not utiles:
         return {}
-    por_id_evl, por_procedimiento, por_expediente = _indexar_candidatas(
+    por_id_evl, por_procedimiento, por_expediente, _ = _indexar_candidatas(
         FUENTE_TED, [ref for _, ref in utiles.values()]
     )
 
@@ -1042,6 +1181,12 @@ def _orden_de_publicacion_ted(fila: FilaDedupe) -> tuple[str, int]:
     return (str(fila.get("fecha_publicacion") or ""), int(numero) if numero.isdigit() else 0)
 
 
+_CLAVE_RECTIFICACION = "rectificacion_ted:"
+#: Claves que no prueban el expediente de las demás versiones: la del valor, por débil, y
+#: la de rectificación, que lo copió de otra versión y puede haberlo perdido ya.
+_NO_PRUEBAN = (dedupe_repo.CLAVE_POR_VALOR, _CLAVE_RECTIFICACION)
+
+
 def emparejar_rectificaciones_ted(grupos: Mapping[str, Sequence[str]]) -> DedupeResult:
     """Deja visible solo la última versión de cada convocatoria TED.
 
@@ -1053,7 +1198,8 @@ def emparejar_rectificaciones_ted(grupos: Mapping[str, Sequence[str]]) -> Dedupe
 
     Solo ``PUB``: el aviso de adjudicación comparte BT-04, pero trae las suyas. Si
     alguna versión ya está detrás del expediente de otra fuente, van todas ahí. Es
-    ``confirmed`` porque BT-04 es un identificador.
+    ``confirmed`` porque BT-04 es un identificador. Una pareja por valor estimado solo
+    cuenta si es la de la última: heredada, quedaría como definitiva sin serlo.
 
     Un grupo se queda como está si una persona ya decidió, en un sentido u otro, sobre
     dos de sus versiones, o si la última no se publica y otra sí: detrás de ella el
@@ -1080,14 +1226,18 @@ def emparejar_rectificaciones_ted(grupos: Mapping[str, Sequence[str]]) -> Dedupe
         suyas = [previas[i] for i in orden if i in previas]
         if any(m["humana"] and m["canonical_id"] in orden for m in suyas):
             continue
-        canonica = next(
-            (
-                m["canonical_id"]
-                for m in suyas
-                if m["status"] == "confirmed" and not m["canonical_id"].startswith(f"{FUENTE_TED}:")
-            ),
-            orden[0],
+        ajenas = {
+            i: m
+            for i in orden
+            if (m := previas.get(i)) is not None
+            and m["status"] == "confirmed"
+            and not m["canonical_id"].startswith(f"{FUENTE_TED}:")
+        }
+        elegida = next(
+            (m for m in ajenas.values() if m["humana"] or not m["clave"].startswith(_NO_PRUEBAN)),
+            ajenas.get(orden[0]),
         )
+        canonica = elegida["canonical_id"] if elegida else orden[0]
         if canonica == orden[0] and canonica not in publicables and publicables & set(orden):
             continue
         previa = previas.get(canonica)
@@ -1107,7 +1257,7 @@ def emparejar_rectificaciones_ted(grupos: Mapping[str, Sequence[str]]) -> Dedupe
                 (
                     id_externo,
                     canonica,
-                    f"rectificacion_ted:{procedimiento}",
+                    f"{_CLAVE_RECTIFICACION}{procedimiento}",
                     CONFIANZA_EXACTA,
                     "confirmed",
                 )

@@ -147,10 +147,24 @@ for _escape, _decodificado in (("2F", "/"), ("2B", "+"), ("3D", "=")):
 _UUID_FICHA_SQL = f"substring(l.url from '{UUID_FICHA_EN_URL_RE}')"
 
 
+#: Con qué empieza la ``clave_match`` de un aviso TED emparejado por su valor estimado
+#: (``services.dedupe._gemela_por_valor``), la más débil de las referencias.
+CLAVE_POR_VALOR = "valor_estimado:"
+
+
+def _por_valor_sql(alias: str) -> str:
+    """La marca salió del valor. ``left`` por lo mismo que :func:`decision_automatica_sql`."""
+    return f"left(coalesce({alias}.clave_match, ''), {len(CLAVE_POR_VALOR)}) = '{CLAVE_POR_VALOR}'"
+
+
 #: Un par que una referencia explícita (``idEvl``, BT-22) ya no puede mover: una
 #: marca ``confirmed`` o la decisión de una persona. El rechazo de una regla
-#: (``services.dedupe_revision``) no cuenta: se tomó sin ver esa referencia.
-_DECIDIDA = f"(d.status = 'confirmed' OR (d.resolved_at IS NOT NULL AND NOT {decision_automatica_sql('d')}))"
+#: (``services.dedupe_revision``) no cuenta: se tomó sin ver esa referencia. Ni la
+#: marca que nadie revisó y salió del valor: la referencia puede llegar después.
+_DECIDIDA = (
+    f"(d.status = 'confirmed' AND NOT (d.resolved_at IS NULL AND {_por_valor_sql('d')}) "
+    f"OR d.resolved_at IS NOT NULL AND NOT {decision_automatica_sql('d')})"
+)
 
 
 class FilaDedupe(TypedDict):
@@ -168,6 +182,8 @@ class FilaDedupe(TypedDict):
     valor_estimado: float | None
     #: Solo en :func:`iter_candidatas_por_referencia`, que empareja por la URL.
     url: NotRequired[str | None]
+    #: En ella y en :func:`filas_por_id`: las dos mitades del matching por referencia.
+    fecha_limite: NotRequired[str | None]
 
 
 class TedConDeeplink(TypedDict):
@@ -314,7 +330,7 @@ def filas_por_id(ids: Sequence[str]) -> list[FilaDedupe]:
             FilaDedupe,
             rows_to_dicts(
                 c.execute(
-                    f"SELECT {_COLUMNAS} FROM licitaciones l "
+                    f"SELECT {_COLUMNAS}, l.fecha_limite FROM licitaciones l "
                     "WHERE l.id_externo = ANY(%s) ORDER BY l.id_externo",
                     (list(ids),),
                 )
@@ -327,6 +343,7 @@ def iter_candidatas_por_referencia(
     expedientes: Sequence[str],
     id_evls: Sequence[str],
     procedimientos: Sequence[str] = (),
+    euros: Sequence[float] = (),
 ) -> Iterator[FilaDedupe]:
     """Filas de **otras** fuentes que un aviso TED puede estar republicando.
 
@@ -334,10 +351,11 @@ def iter_candidatas_por_referencia(
     expediente natural (BT-22 frente al ``ContractFolderID`` de PLACSP o el
     ``codi_expedient`` de PSCP; *expedientes* llegan ya comparables, sin espacios
     y en mayúsculas), el ``idEvl`` del deeplink de PLACSP o BT-04 frente al UUID
-    de la ficha catalana en ``url`` (*procedimientos*, en minúsculas). El
-    emparejamiento fino —órgano o título para BT-22— lo hace
+    de la ficha catalana en ``url`` (*procedimientos*, en minúsculas). O por su
+    valor estimado redondeado (*euros*), para el comprador que numera distinto en
+    cada sitio. El emparejamiento fino —órgano o título para BT-22— lo hace
     ``services.dedupe``; aquí solo se acota, y sin pérdida: una fila que el
-    ``OR`` deja fuera no comparte ninguna de las tres referencias.
+    ``OR`` deja fuera no comparte ninguna de las cuatro.
 
     **Solo filas que siguen visibles**: publicables con el mismo predicado que
     la superficie pública, y sin marca de duplicado ni ``confirmed`` ni
@@ -350,7 +368,8 @@ def iter_candidatas_por_referencia(
 
     Coste: como :func:`iter_filas_de_otras_fuentes_por_expediente`, un
     recorrido de la tabla sin índice sobre las dos expresiones. Corre una vez
-    por pasada de TED, con los ~400 avisos de su ventana de solapamiento.
+    por pasada de TED, con los ~400 avisos de su ventana de solapamiento. Los
+    *euros* de esos avisos traen 835 filas en 4,7 s en producción (2026-12-31).
     """
     condiciones: list[str] = []
     params: list[object] = [fuente]
@@ -360,7 +379,7 @@ def iter_candidatas_por_referencia(
         condiciones.append(f"{expediente_comparable_sql(_EXPEDIENTE_NATURAL_SQL)} = ANY(%s)")
         params.append(list(expedientes))
         # Y, en las agregadas, sin el `NNNN_` de entidad que BT-22 no lleva
-        # (gemelo de ``services.dedupe._claves_de_candidata``).
+        # (gemelo de ``services.dedupe._expedientes_de_candidata``).
         sin_codigo = expediente_sin_codigo_entidad_sql(_EXPEDIENTE_NATURAL_SQL)
         condiciones.append(
             f"(l.fuente = '{FUENTE_AGREGADAS}' "
@@ -374,10 +393,15 @@ def iter_candidatas_por_referencia(
         # BT-04 frente a la ficha de la plataforma catalana en la URL.
         condiciones.append(f"{_UUID_FICHA_SQL} = ANY(%s)")
         params.append(list(procedimientos))
+    if euros:
+        # Gemelo de ``services.dedupe._en_euros``: el ``round`` de ``double precision``
+        # y el de Python redondean igual el medio euro (al par).
+        condiciones.append("round(l.valor_estimado) = ANY(%s)")
+        params.append(list(euros))
     if not condiciones:
         return
     sql = (
-        f"SELECT {_COLUMNAS}, l.url FROM licitaciones l "
+        f"SELECT {_COLUMNAS}, l.url, l.fecha_limite FROM licitaciones l "
         f"WHERE l.fuente <> %s AND ({' OR '.join(condiciones)}) "
         f"AND {_publicable_sql('l')} "
         f"AND {exclude_duplicados_presentacion_sql('l.id_externo')}"
@@ -487,8 +511,8 @@ def ted_sin_pareja_con_id_evl() -> list[TedConDeeplink]:
     «Decidida» es una marca ``confirmed`` o una que alguien resolvió a mano
     (``_DECIDIDA``): las dos son definitivas para
     :func:`marcar_duplicados_por_referencia`, así que no tiene sentido volver a
-    evaluarlas. Una ``pending`` o una que rechazó una regla sí entran: la
-    referencia exacta las promueve.
+    evaluarlas. Una ``pending``, una que rechazó una regla o una que salió del
+    valor sí entran: la referencia exacta las promueve o las sustituye.
 
     Alimenta el re-emparejamiento del histórico
     (``services.dedupe.reemparejar_ted_por_id_evl``), que la detección por
@@ -647,6 +671,10 @@ def marcar_duplicados_por_referencia(marcas: Sequence[tuple[str, str, str, float
     **no** se toca es lo que alguien ya resolvió —``resolved_at`` puesto, sea
     ``confirmed`` o ``rejected``— ni una marca ``confirmed`` automática: la
     primera evidencia fuerte sigue mandando, y reejecutar no reescribe nada.
+
+    El valor estimado (``CLAVE_POR_VALOR``) no es fuerte: su marca cede ante
+    cualquier otra referencia o ante otra pareja por valor, y no levanta el
+    rechazo de ese mismo par.
     """
     if not marcas:
         return 0
@@ -661,12 +689,30 @@ def marcar_duplicados_por_referencia(marcas: Sequence[tuple[str, str, str, float
             "resolved_at = NULL, resolved_by = NULL "
             "WHERE licitaciones_duplicados.status = 'pending' "
             "AND licitaciones_duplicados.resolved_at IS NULL "
-            "OR licitaciones_duplicados.status <> 'confirmed' "
-            f"AND {decision_automatica_sql('licitaciones_duplicados')}",
+            "OR (licitaciones_duplicados.status <> 'confirmed' "
+            f"AND {decision_automatica_sql('licitaciones_duplicados')} "
+            "OR licitaciones_duplicados.resolved_at IS NULL "
+            f"AND {_por_valor_sql('licitaciones_duplicados')}) "
+            f"AND NOT ({_por_valor_sql('excluded')} "
+            "AND licitaciones_duplicados.canonical_id = excluded.canonical_id)",
             list(marcas),
         )
         _reapuntar(c, [m[0] for m in marcas])
     return len(marcas)
+
+
+def retirar_marcas_por_valor(ids: Sequence[str]) -> int:
+    """Quita la marca por valor de las filas de ``ids``, si nadie la revisó. Cuántas eran."""
+    if not ids:
+        return 0
+    with connect() as c:
+        return len(
+            c.execute(
+                "DELETE FROM licitaciones_duplicados d WHERE d.licitacion_id = ANY(%s) "
+                f"AND d.resolved_at IS NULL AND {_por_valor_sql('d')} RETURNING d.licitacion_id",
+                (list(ids),),
+            ).fetchall()
+        )
 
 
 def _reapuntar(c: _PgConnAdapter, escondidas: Sequence[str]) -> None:
@@ -702,6 +748,7 @@ class MarcaDeFila(TypedDict):
     canonical_id: str
     status: str
     humana: bool
+    clave: str
 
 
 def marcas_de(ids: Sequence[str]) -> dict[str, MarcaDeFila]:
@@ -709,12 +756,15 @@ def marcas_de(ids: Sequence[str]) -> dict[str, MarcaDeFila]:
     with connect_read() as c:
         filas = c.execute(
             "SELECT d.licitacion_id, d.canonical_id, d.status, "
-            f"d.resolved_at IS NOT NULL AND NOT {decision_automatica_sql('d')} "
+            f"d.resolved_at IS NOT NULL AND NOT {decision_automatica_sql('d')}, "
+            "coalesce(d.clave_match, '') "
             "FROM licitaciones_duplicados d WHERE d.licitacion_id = ANY(%s)",
             (list(ids),),
         ).fetchall()
     return {
-        str(f[0]): MarcaDeFila(canonical_id=str(f[1]), status=str(f[2]), humana=bool(f[3]))
+        str(f[0]): MarcaDeFila(
+            canonical_id=str(f[1]), status=str(f[2]), humana=bool(f[3]), clave=str(f[4])
+        )
         for f in filas
     }
 
@@ -1053,6 +1103,7 @@ def borrar_marcas_rechazadas_por(resolved_by: str) -> int:
 
 
 __all__ = [
+    "CLAVE_POR_VALOR",
     "borrar_marcas_rechazadas_por",
     "convocatorias_ted_desde",
     "es_canonica_visible",
@@ -1072,6 +1123,7 @@ __all__ = [
     "publicables_sin_mirar_marcas",
     "republicaciones_de_anuladas",
     "resolver_pendiente",
+    "retirar_marcas_por_valor",
     "retirar_marcas_que_tapan_una_licitacion",
     "retirar_marcas_reciprocas",
     "revisables_count",

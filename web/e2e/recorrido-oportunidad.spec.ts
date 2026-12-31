@@ -121,8 +121,16 @@ test("una oportunidad va del Radar a la oferta en preparación, abriendo en su c
   await expect(empezarOferta).toBeEnabled();
   await avanzar(page, "Empezar la oferta", "Preparando oferta");
 
-  // ── Una tarea para preparar la oferta, en la Agenda ──────────────────────
+  // ── En la Agenda, su día sale abierto con su ficha ───────────────────────
+  // Es lo único de esta cuenta con fecha, así que se entra por él.
   await page.goto("/mi-pipeline");
+  const dias = page.getByRole("list", { name: "Días" });
+  await expect(dias.getByRole("article", { name: TITULO })).toBeVisible({ timeout: 20_000 });
+  await expect(dias.getByRole("button", { expanded: true })).toHaveCount(1);
+
+  // ── Una tarea para preparar la oferta, en la lista ───────────────────────
+  await page.getByRole("button", { name: "Ver en lista" }).click();
+  await expect(page).toHaveURL(/\/mi-pipeline\?lista=1$/);
   const detalle = await abrirEnAgenda(page);
   await detalle.getByRole("textbox", { name: "Nueva tarea", exact: true }).fill(TAREA);
   const creada = await escritura(page, "POST", /\/api\/v1\/pursuits\/\d+\/tasks/, () =>

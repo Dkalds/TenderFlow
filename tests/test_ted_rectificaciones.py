@@ -11,7 +11,11 @@ from typing import Any
 import pytest
 
 from db.database import connect, connect_read
-from db.repositories.dedupe import marcar_duplicados_por_referencia
+from db.repositories.dedupe import (
+    CLAVE_POR_VALOR,
+    marcar_duplicados_por_referencia,
+    retirar_marcas_por_valor,
+)
 from services.dedupe import emparejar_rectificaciones_ted
 
 _GIGAFACTORY = ("ted:529135-2026", "ted:674672-2026", "ted:775149-2026", "ted:821175-2026")
@@ -40,6 +44,11 @@ def _marcar(dup: str, canonica: str, status: str, por: str | None = None) -> Non
             "confianza, status, resolved_at, resolved_by) VALUES (%s, %s, 'x', 0.8, %s, %s, %s)",
             (dup, canonica, status, por and "2026-12-01", por),
         )
+
+
+def _por_valor(dup: str) -> None:
+    clave = f"{CLAVE_POR_VALOR}100"
+    marcar_duplicados_por_referencia([(dup, "EXP-V", clave, 1.0, "confirmed")])
 
 
 def _marcas() -> dict[str, tuple[str, str]]:
@@ -79,6 +88,47 @@ def test_las_versiones_siguen_al_expediente_de_la_otra_fuente(bd) -> None:
     emparejar_rectificaciones_ted({"p": ["ted:1-2026", "ted:2-2026"]})
 
     assert _marcas() == dict.fromkeys(("ted:1-2026", "ted:2-2026"), ("EXP-R", "confirmed"))
+
+
+@pytest.mark.parametrize("llega_antes", ["la-rectificacion", "la-gemela"])
+def test_una_pareja_por_valor_no_arrastra_a_las_demas_versiones(bd, llega_antes: str) -> None:
+    """Es la más débil: si heredara, la pareja exacta que llega después ya no entraría."""
+    grupo = {"p": ["ted:1-2026", "ted:2-2026"]}
+    todas = dict.fromkeys(grupo["p"], ("EXP-R", "confirmed"))
+    _guardar("EXP-V", "2026-07-01", fuente="placsp_agregadas")
+    _guardar("ted:1-2026", "2026-07-01")
+    _guardar("ted:2-2026", "2026-08-01")
+    if llega_antes == "la-rectificacion":
+        # La vieja ya colgaba de la nueva, así que cambia de canónica con ella.
+        emparejar_rectificaciones_ted(grupo)
+        _por_valor("ted:2-2026")
+        emparejar_rectificaciones_ted(grupo)
+        assert _marcas() == dict.fromkeys(grupo["p"], ("EXP-V", "confirmed"))
+    else:
+        # Solo la vieja casa por valor: la vigente es la nueva, y sigue visible.
+        _por_valor("ted:1-2026")
+        emparejar_rectificaciones_ted(grupo)
+        assert _marcas() == {"ted:1-2026": ("ted:2-2026", "confirmed")}
+
+    _guardar("EXP-R", "2026-07-01", fuente="placsp")
+    marcar_duplicados_por_referencia([("ted:2-2026", "EXP-R", "idEvl:x", 1.0, "confirmed")])
+    for _ in range(2):  # y repetirlo no cambia nada
+        emparejar_rectificaciones_ted(grupo)
+        assert _marcas() == todas
+
+
+def test_si_la_vigente_pierde_su_pareja_por_valor_la_vieja_vuelve_detras_de_ella(bd) -> None:
+    grupo = {"p": ["ted:1-2026", "ted:2-2026"]}
+    _guardar("EXP-V", "2026-07-01", fuente="placsp_agregadas")
+    _guardar("ted:1-2026", "2026-07-01")
+    _guardar("ted:2-2026", "2026-08-01")
+    _por_valor("ted:2-2026")
+    emparejar_rectificaciones_ted(grupo)
+
+    retirar_marcas_por_valor(["ted:2-2026"])
+    emparejar_rectificaciones_ted(grupo)
+
+    assert _marcas() == {"ted:1-2026": ("ted:2-2026", "confirmed")}
 
 
 def test_no_se_pisa_lo_que_decidio_una_persona(bd) -> None:

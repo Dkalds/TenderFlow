@@ -236,8 +236,8 @@ describe("PanelEmpty", () => {
 
 describe("PanelError", () => {
   it("pinta la salida aunque no se pueda reintentar", () => {
-    render(<PanelError action={<a href="/cuentas">Volver a Cuentas</a>} />);
-    expect(screen.getByRole("link", { name: "Volver a Cuentas" })).toBeInTheDocument();
+    render(<PanelError action={<a href="/organos">Volver a Órganos</a>} />);
+    expect(screen.getByRole("link", { name: "Volver a Órganos" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
   });
 

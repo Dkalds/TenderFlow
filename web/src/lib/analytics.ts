@@ -42,8 +42,7 @@
  *
  *   - `GET /api/v1/analytics/compare-periods`  → 0 referencias
  *   - `GET /api/v1/analytics/resumen/sankey`   → 0 referencias
- *   - `GET /api/v1/analytics/resumen/top`      → sólo mencionado en un
- *     comentario de `lib/navigation.ts`, ningún `fetch`
+ *   - `GET /api/v1/analytics/resumen/top`      → 0 referencias
  *
  * "Sin consumidor en el frontend" no es lo mismo que "sin uso" —puede haber
  * clientes externos o trabajos internos—, así que esto es el punto de partida
@@ -334,11 +333,8 @@ export interface EventosProducto {
    * que tría la bandeja. El órgano **no** viaja: sería un identificador y,
    * peor, revelaría a quién persigue la organización.
    *
-   * Lo emite sólo `hooks/use-cuentas.ts`, tras la respuesta de `/cuentas`: es
-   * el único seguimiento de órgano con efectos, y el que usan tanto el
-   * formulario de Cuentas como el botón del panel de órgano de Mercado. Hasta
-   * 2026-09-25 ese botón escribía en `follows`, no avisaba a nadie y también
-   * contaba aquí.
+   * Lo emite sólo `hooks/use-seguir-organo.ts`, tras la respuesta de
+   * `/cuentas`: es el único seguimiento de órgano con efectos.
    */
   organo_seguido: { accion: "seguir" | "dejar_de_seguir" };
   /**

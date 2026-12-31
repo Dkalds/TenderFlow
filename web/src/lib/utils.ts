@@ -342,8 +342,7 @@ export function formatDiaYHora(date: string | Date | null | undefined, locale = 
 
 /** Día de la semana, número y mes abreviados ("jue 15 oct"): la fecha de una fila de agenda. */
 export function formatDiaCorto(date: Date, locale = "es-ES"): string {
-  if (isNaN(date.getTime())) return EMPTY;
-  return date.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" }).replace(/[.,]/g, "");
+  return formatPartesDia(date, { weekday: "short", day: "numeric", month: "short" }, locale);
 }
 
 /** Un día `AAAA-MM-DD` con las partes que se pidan: "31 de diciembre", "viernes 8", "8 ene". */
@@ -352,7 +351,12 @@ export function formatDia(
   partes: Pick<Intl.DateTimeFormatOptions, "weekday" | "day" | "month">,
   locale = "es-ES",
 ): string {
-  return new Date(epochDelDia(dia)).toLocaleDateString(locale, { ...partes, timeZone: "UTC" }).replace(",", "");
+  return formatPartesDia(new Date(epochDelDia(dia)), { ...partes, timeZone: "UTC" }, locale);
+}
+
+/** Las partes sueltas de un día ("martes", "ene", "5 de enero"), sin los puntos de las abreviaturas. */
+export function formatPartesDia(date: Date, partes: Intl.DateTimeFormatOptions, locale = "es-ES"): string {
+  return isNaN(date.getTime()) ? EMPTY : date.toLocaleDateString(locale, partes).replace(/[.,]/g, "");
 }
 
 /** Hora y minutos ("09:05"), sin segundos: la hora de una publicación de hoy o de ayer. */

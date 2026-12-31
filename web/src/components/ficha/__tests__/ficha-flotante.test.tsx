@@ -97,7 +97,7 @@ describe("FichaFlotante", () => {
   it.each([
     ["/radar", "SAP"],
     ["/resumen", "SAP"],
-    ["/cuentas", undefined],
+    ["/organos", undefined],
   ])("en %s puntúa con la misma tecnología que su lista: %s", (pathname, tecnologia) => {
     consulta.pathname = pathname;
     montar([], "?ver=EXP-1&tecnologia=SAP,Oracle");
@@ -107,7 +107,7 @@ describe("FichaFlotante", () => {
   it.each([
     ["/radar", ESCRITORIO, 0], // La lista de al lado ya lo avisa.
     ["/radar", [], 1],
-    ["/cuentas", ESCRITORIO, 1],
+    ["/organos", ESCRITORIO, 1],
   ])("en %s con %j, el aviso de perfil sale %i veces", (pathname, casan, veces) => {
     consulta.pathname = pathname;
     consulta.puntuacion = PUNTUACION;

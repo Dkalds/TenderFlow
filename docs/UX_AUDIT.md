@@ -141,7 +141,7 @@ código citan estos números.
    para euros; un icono, un concepto (`lib/iconos.ts`).
 9. **«Ir a»**: `EnlaceIr`; `ArrowUpRight`/`ExternalLink` solo para salir de
    Outvey; filas enlazadas enteras, sin flecha; «→» solo para rangos y
-   cambios, y «›» para rutas («Mercado › Órganos»).
+   cambios, y «›» para rutas («Mercado › Tecnologías»).
 10. **Vacíos**: `PanelEmpty` con título y pista concretos; sin baldosa de icono
     ni caja de borde discontinuo. Donde lo normal es que no haya nada,
     `size="linea"`: una frase, sin reservar alto.

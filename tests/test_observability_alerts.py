@@ -5,6 +5,7 @@ El transporte (SMTP, sus errores y los proveedores HTTP) está en ``test_mailer.
 
 from __future__ import annotations
 
+import json
 import smtplib
 from unittest.mock import MagicMock, patch
 
@@ -13,7 +14,7 @@ from pydantic import SecretStr
 
 import db.job_locks as job_locks
 from config import settings
-from observability import alerts
+from observability import alerts, ops_events
 from observability.alerts import AlertLevel, _build_html, notify
 
 
@@ -164,3 +165,43 @@ def test_notify_suelta_la_ventana_si_el_correo_no_sale(smtp, ventanas):
     smtp.return_value = False
     assert _avisar() == "fallida"
     ventanas.release.assert_called_once_with("alert:monitor:crit", holder="observability.alerts")
+
+
+# ── El rastro que lee la consola ────────────────────────────────────────────
+
+
+def _guardados() -> list[dict[str, object]]:
+    return [
+        json.loads(str(e["detail"]))
+        for e in ops_events._buffer
+        if e["event_type"] == alerts.AVISO_OPERADOR
+    ]
+
+
+@pytest.mark.parametrize(
+    ("en_ventana", "sale", "resultado"),
+    [(False, True, "enviada"), (False, False, "fallida"), (True, True, "suprimida_cooldown")],
+)
+def test_cada_aviso_se_guarda_sin_su_cuerpo_ni_su_contexto(
+    smtp, ventanas, en_ventana, sale, resultado
+):
+    smtp.return_value = sale
+    ventanas.acquire.return_value = not en_ventana
+    notify(
+        "error", "t", "ana@example.com", dedup_key="monitor:crit", cooldown_s=60, quien="ana@x.com"
+    )
+    assert _guardados() == [
+        {"nivel": "error", "titulo": "t", "clave": "monitor:crit", "resultado": resultado}
+    ]
+
+
+def test_no_se_guarda_lo_que_no_llega_al_operador(smtp, ventanas):
+    """Bajo el nivel mínimo no se avisó a nadie; con ``to_addr`` es el correo de una persona."""
+    notify("info", "bajo el nivel")
+    notify("error", "Tu alerta tiene novedades", to_addr="ana@example.com")
+    assert _guardados() == []
+
+
+def test_si_el_cuerpo_se_calla_en_el_log_su_clave_no_se_guarda(smtp, ventanas):
+    notify("error", "t", "b", dedup_key=["SECRETO_A"], cooldown_s=60, cuerpo_en_log=False)
+    assert [a["clave"] for a in _guardados()] == [None]

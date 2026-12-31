@@ -29,7 +29,7 @@ from scheduler.jobs import event_dispatch
 from services import avisos_outbox
 from services.notifications import get_user_alerts
 from shared.identity import user_key_from_email
-from tests.usuarios import crear_usuario, crear_usuario_con_organizacion
+from tests.usuarios import crear_miembro, crear_usuario_con_organizacion
 
 _ID = "G1-EXP-1"
 _FIN = (date.today() + timedelta(days=180)).isoformat()
@@ -203,7 +203,8 @@ def test_el_documento_nuevo_llega_a_la_campana_y_al_digest(seguidora, correo):
 def test_dos_seguidores_del_mismo_expediente_tienen_su_linea_de_digest(seguidora, correo):
     """El único de ``pending_digests`` es (entry_id, licitacion_id): con un
     ``entry_id`` por evento el segundo seguidor se perdería en silencio."""
-    _seguir("g1-otro@example.test", crear_usuario("g1-otro@example.test"), seguidora[1])
+    otro = crear_miembro(seguidora[1], "g1-otro@example.test")
+    _seguir("g1-otro@example.test", otro, seguidora[1])
     _documento("legal", "https://x/pcap", "H7")
     avisos_outbox.emitir_documentos_nuevos()
 
