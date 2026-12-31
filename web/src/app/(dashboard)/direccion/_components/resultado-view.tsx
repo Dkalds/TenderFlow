@@ -9,7 +9,7 @@
  * probabilidades; y lo que falta por registrar.
  *
  * Lo que viene —el reparto por trimestre del valor ponderado— no se pinta
- * aquí: vive en Oportunidades › Rendimiento, con el mismo cálculo
+ * aquí: vive en Oportunidades › Resultados, con el mismo cálculo
  * (`_valor_ponderado` de los dos endpoints) y sus supuestos. Allí lo ve
  * cualquier miembro, que es quien mueve las oportunidades; aquí solo entra un
  * owner o un admin, y repetirlo era mantener dos dibujos del mismo dato. La
@@ -70,14 +70,14 @@ type Cuadro = Schemas["CuadroDireccion"];
 
 /**
  * El desglose del valor ponderado, en la pantalla que lo pinta. Sin `periodo`:
- * Rendimiento entra en el histórico, la misma foto de hoy que esta tarjeta.
+ * Resultados entra en el histórico, la misma foto de hoy que esta tarjeta.
  */
 const REPARTO: EnlaceTarjeta = {
   href: "/oportunidades?vista=rendimiento",
-  texto: "Reparto por trimestre en Rendimiento",
+  texto: "Reparto por trimestre en Oportunidades",
 };
-/** Donde se pone importe a las que no cuentan. Sin prometer solo esas: el tablero no las filtra. */
-const TABLERO: EnlaceTarjeta = { href: "/oportunidades", texto: "Abrir el tablero de Oportunidades" };
+/** Donde se pone importe a las que no cuentan. Sin prometer solo esas: la vista no las filtra. */
+const TABLERO: EnlaceTarjeta = { href: "/oportunidades", texto: "Abrir Oportunidades" };
 
 const euros = (valor: number) => `${formatNumber(valor, "es-ES", { decimales: 2 })} €`;
 
@@ -285,7 +285,7 @@ export function ResultadoView({ organizationId }: { organizationId: Organizacion
         <span className="sr-only">. {etiquetaPeriodo(periodo)}</span>
         {" · "}
         <Link href="/oportunidades?vista=rendimiento" className="text-primary font-medium hover:underline">
-          Embudo completo en Rendimiento
+          Embudo completo en Oportunidades
         </Link>
       </TitularDireccion>
       <div className={isPlaceholderData ? "flex flex-col gap-6 opacity-60" : "flex flex-col gap-6"}>

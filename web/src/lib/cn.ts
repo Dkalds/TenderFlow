@@ -34,6 +34,7 @@ const twMerge = /* #__PURE__ */ extendTailwindMerge({
         // eslint-disable-next-line no-restricted-syntax -- es la talla `--text-tf-display`, no la clase retirada `tf-display`
         "tf-display",
         "tf-hero",
+        "tf-titular",
         "tf-cifra",
         "tf-portada",
         "campo",

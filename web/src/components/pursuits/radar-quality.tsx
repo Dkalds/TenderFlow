@@ -134,7 +134,7 @@ export function RadarQualityResumen({
 
 /**
  * El mismo dato en tabla, para la vista que lo tiene como panel propio
- * (Oportunidades › Rendimiento) y no como nota al pie de otra cosa.
+ * (Oportunidades › Resultados) y no como nota al pie de otra cosa.
  *
  * Una fila por banda con las cuatro cifras que responden «¿el Radar ordena
  * bien?»: cuántas oportunidades salieron de esa banda, cuántas acabaron,

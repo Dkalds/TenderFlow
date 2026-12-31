@@ -162,8 +162,8 @@ describe("el marco y las cotas", () => {
   });
 
   // La costa del Resumen y lo que va debajo (`resumen/_lib/marco.ts`): `.dark` puesto
-  // en los dos temas y el marco de fondo. `agua` y `sol` son titular y también puntos.
-  it.each(["agua", "sol", "foreground", "rail-foreground", "rail-muted", "muted-foreground", "primary"])(
+  // en los dos temas y el marco de fondo. `orilla` y `sol` son titular y también puntos.
+  it.each(["orilla", "sol", "foreground", "rail-foreground", "rail-muted", "muted-foreground", "primary"])(
     "--%s de `.dark` pasa 4,5:1 sobre --rail",
     (token) => {
       // Lo que el oscuro no redefine se hereda de `:root`.
@@ -171,6 +171,17 @@ describe("el marco y las cotas", () => {
       expect(ratioContraste(tinta, color("claro", "rail"))).toBeGreaterThanOrEqual(AA_TEXTO);
     },
   );
+
+  // El río de Oportunidades: encima va la tinta del tema oscuro, y `sol` solo en las capas hondas.
+  it.each([
+    ["foreground", "rio-1"],
+    ["foreground", "rio-3"],
+    ["sol", "rio-3"],
+    ["sol", "rio-5"],
+  ])("--%s del tema oscuro pasa 4,5:1 sobre --%s", (token, superficie) => {
+    const tinta = TEMAS.oscuro.get(token) ?? color("claro", token);
+    expect(ratioContraste(tinta, color("claro", superficie))).toBeGreaterThanOrEqual(AA_TEXTO);
+  });
 
   it.each(["cota-hot", "cota-warm", "cota-cold", "cota-skip"])(
     "--%s-foreground pasa 4,5:1 sobre su cota en los dos temas",

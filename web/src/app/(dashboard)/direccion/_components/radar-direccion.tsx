@@ -8,7 +8,7 @@
  *
  * Es una cohorte —lo que se **abrió** desde cada banda en el periodo y cómo
  * acabó—, no una ventana de cierres como el resto de la pantalla, y el panel
- * lo dice. El reparto completo, con tasa de cierre, está en Rendimiento.
+ * lo dice. El reparto completo, con tasa de cierre, está en Oportunidades → Resultados.
  */
 import Link from "next/link";
 
@@ -89,7 +89,7 @@ export function RadarDireccion({ cuadro }: { cuadro: Cuadro }) {
         href="/oportunidades?vista=rendimiento"
         className="text-tf-meta text-primary mt-3 inline-block hover:underline"
       >
-        Tasa de cierre por banda en Rendimiento
+        Tasa de cierre por banda en Oportunidades
       </Link>
     </Panel>
   );

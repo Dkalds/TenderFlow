@@ -15,7 +15,7 @@ import { Download, Loader2 } from "lucide-react";
 import { organizacionResuelta, useActiveOrganizationId, type OrganizacionActiva } from "@/hooks/use-organization";
 import { Button } from "@/components/ui/button";
 import { Pista } from "@/components/ui/pista";
-import { triggerDownload } from "@/lib/export";
+import { toast } from "@/lib/toast";
 
 export function urlExportCrm(organizationId: OrganizacionActiva): string {
   const query = new URLSearchParams();
@@ -31,7 +31,11 @@ export function ExportarCrm() {
   const exportar = async () => {
     setDescargando(true);
     try {
+      // El código de descarga, al pulsar: no hace falta para pintar el tablero.
+      const { triggerDownload } = await import("@/lib/export");
       await triggerDownload(urlExportCrm(organizationId));
+    } catch {
+      toast.error("No se pudo descargar el fichero", { description: "Recarga la página y repítelo." });
     } finally {
       setDescargando(false);
     }

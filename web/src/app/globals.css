@@ -32,7 +32,10 @@
  *
  * La paleta es la de un mapa físico. Papel frío y tarjetas blancas; el verde
  * pino (`--primary`) es lo que se puede hacer; el marco (`--rail`) es el mismo
- * pino en oscuro, con el amarillo `--sol` solo para el sitio donde estás; y la
+ * pino en oscuro, con el amarillo `--sol` para lo que te toca: el sitio donde
+ * estás y, en la costa del Resumen y la banda de Oportunidades, hoy y lo que
+ * espera por ti; esa banda es también donde el dinero corre como un río
+ * (`--rio-*`); y la
  * puntuación se pinta como la profundidad del mar (`--cota-*`, `--score-*`): un
  * solo azul que se hace más hondo cuanto más vale. Encima, una rampa semántica y una paleta de
  * series con el contraste medido. Si cambia la paleta, cambia también este
@@ -90,15 +93,26 @@
 
     /* El marco: pino oscuro en los dos temas. `rail-muted` es el texto de un
      * destino en reposo y `sol` el del destino activo y su anillo de foco. El
-     * amarillo dice «estás aquí», también en la costa del Resumen, donde «aquí»
-     * es hoy; no se usa en ningún otro sitio de la consola. `agua` es lo que
-     * flota en ese mapa: las licitaciones y lo que no corre prisa. */
+     * amarillo solo dice dos cosas: «estás aquí» en el marco (en la costa del
+     * Resumen, donde «aquí» es hoy) y «esto te espera» en el Resumen y en
+     * Oportunidades (la decisión pendiente, lo que cierra hoy). `orilla` es el agua
+     * clara: el filo de luz del río y lo que flota en la costa. */
     --rail: 166 58% 11%;
     --rail-foreground: 140 16% 90%;
     --rail-muted: 150 12% 70%;
     --sol: 47 96% 60%;
     --sol-foreground: 166 60% 9%;
-    --agua: 152 53% 77%;
+    --orilla: 152 53% 77%;
+
+    /* El río de Oportunidades, siempre sobre el marco: de la orilla al fondo.
+     * Encima va texto claro (`--foreground` del tema oscuro); `sol` no llega a
+     * 4,5:1 sobre `rio-1`, así que sus rótulos caen en las capas hondas o fuera
+     * del agua. */
+    --rio-1: 157 45% 31%;
+    --rio-2: 159 46% 27%;
+    --rio-3: 159 48% 24%;
+    --rio-4: 160 50% 20%;
+    --rio-5: 162 51% 17%;
 
     /* La puntuación como profundidad: relleno y tinta de la cota (`console/chip-banda.tsx`).
      * Un solo tono, y más intenso es mejor: fosa, mar abierto, orilla y arena. Ni
@@ -324,7 +338,12 @@
   --color-rail-hover: hsl(var(--rail-foreground) / 0.1);
   --color-sol: hsl(var(--sol));
   --color-sol-foreground: hsl(var(--sol-foreground));
-  --color-agua: hsl(var(--agua));
+  --color-rio-1: hsl(var(--rio-1));
+  --color-rio-2: hsl(var(--rio-2));
+  --color-rio-3: hsl(var(--rio-3));
+  --color-rio-4: hsl(var(--rio-4));
+  --color-rio-5: hsl(var(--rio-5));
+  --color-orilla: hsl(var(--orilla));
   --color-cota-hot: hsl(var(--cota-hot));
   --color-cota-hot-foreground: hsl(var(--cota-hot-foreground));
   --color-cota-warm: hsl(var(--cota-warm));
@@ -386,7 +405,7 @@
 }
 
 /*
- * Escala tipográfica — siete pasos, ningún medio píxel. Es la escala de toda la
+ * Escala tipográfica — ocho pasos, ningún medio píxel. Es la escala de toda la
  * consola: nada de `text-[Npx]`, que lo para `npm run lint`
  * (`restriccionesDeAspecto` en `oxlint.config.ts`), igual que la receta de
  * rótulo en mono versal. Nada por debajo de 12 px. Hasta el 2026-12-30 los tres
@@ -401,6 +420,7 @@
  * | tf-title   | 20 | 600 · -0.015em  | encabezado de ficha, cifra KPI             |
  * | tf-display | 26 | 650 · -0.02em   | título del espacio, cifra que manda        |
  * | tf-hero    | 32 | 650 · -0.02em   | titular de la puerta, cifra única          |
+ * | tf-titular | 46 | 650 · -0.025em  | la frase que abre una banda, desde `md`    |
  *
  * El Resumen, que es la entrada, tiene dos pasos más, fluidos: `tf-portada`
  * (36-78 px) para su titular y `tf-cifra` (42-64 px) para las cifras de sus
@@ -427,7 +447,7 @@
  * `h-3.5 w-3.5` en botón `sm` y en línea con meta, `h-4 w-4` por defecto. Más
  * grandes, solo en el vacío de una página entera.
  *
- * Peso y tracking viajan con el tamaño en los cuatro pasos altos: Tailwind los
+ * Peso y tracking viajan con el tamaño en los cinco pasos altos: Tailwind los
  * emite como `var(--tw-font-weight, …)` y `var(--tw-tracking, …)`, así que un
  * `font-*` o `tracking-*` explícito sigue ganando (un párrafo de entrada a
  * 16 px, que no es un título, lleva `font-normal`). Los tres pasos bajos no los
@@ -472,6 +492,10 @@
   --text-tf-hero--line-height: 1.05;
   --text-tf-hero--letter-spacing: -0.02em;
   --text-tf-hero--font-weight: 650;
+  --text-tf-titular: 2.875rem;
+  --text-tf-titular--line-height: 1.04;
+  --text-tf-titular--letter-spacing: -0.025em;
+  --text-tf-titular--font-weight: 650;
   /* Los dos del Resumen: crecen con su columna (`cqw`), y la portada también con
      el alto, para que en un portátil bajo no empuje el botón. Con más de `3.4cqw`,
      «Quedan 45 días.» pisa la orilla del mapa. */

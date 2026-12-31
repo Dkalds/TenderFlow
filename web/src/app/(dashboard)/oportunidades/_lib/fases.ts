@@ -13,7 +13,7 @@
  */
 
 import { esTerminal } from "@/hooks/use-pursuits";
-import type { EstadoTerminal, Pursuit, PursuitMetrics, PursuitStatus } from "@/hooks/use-pursuits";
+import type { EstadoTerminal, Pursuit, PursuitStatus } from "@/hooks/use-pursuits";
 
 export type FaseKey = Exclude<PursuitStatus, EstadoTerminal> | "cerrada";
 
@@ -31,7 +31,7 @@ export const FASES: readonly Fase[] = [
     key: "identified",
     titulo: "Identificada",
     descripcion: "Detectada en el Radar, sin cualificar.",
-    vacio: "Nada identificado en este ámbito.",
+    vacio: "Nada identificado.",
   },
   {
     key: "qualifying",
@@ -42,7 +42,7 @@ export const FASES: readonly Fase[] = [
   {
     key: "go_no_go",
     titulo: "Decisión",
-    descripcion: "Esperando el GO o el NO-GO del comité.",
+    descripcion: "Esperando el Go o el No-Go.",
     vacio: "Ninguna decisión pendiente.",
   },
   {
@@ -70,31 +70,8 @@ export function faseDe(status: PursuitStatus): FaseKey {
   return esTerminal(status) ? "cerrada" : status;
 }
 
-export interface ImporteFase {
-  valor: number;
-  /** Sobre la fase abierta de más importe, 0-100. */
-  pct: number;
-  sinImporte: number;
-}
-
-/**
- * El importe de cada fase abierta tal como lo suma el backend, y su tamaño
- * frente a la mayor. Las cerradas no entran: lo ganado se mide por lo
- * adjudicado, que va en la tira. Una fase vacía tampoco: no tiene importe, y
- * «0 €» se leería como un dato.
- */
-export function importesPorFase(
-  porEstado: NonNullable<PursuitMetrics["oportunidades_por_estado"]>,
-): ReadonlyMap<FaseKey, ImporteFase> {
-  const abiertas = porEstado.filter((fila) => !esTerminal(fila.estado) && fila.n > 0);
-  const mayor = Math.max(1, ...abiertas.map((fila) => fila.importe_eur ?? 0));
-  return new Map(
-    abiertas.map((fila) => {
-      const valor = fila.importe_eur ?? 0;
-      return [faseDe(fila.estado), { valor, pct: (valor / mayor) * 100, sinImporte: fila.sin_importe ?? 0 }];
-    }),
-  );
-}
+/** Las cinco por las que pasa el río; «Cerradas» es la orilla. */
+export const FASES_ABIERTAS = FASES.filter((fase) => fase.key !== "cerrada");
 
 export interface GrupoExpediente {
   licitacionId: string;

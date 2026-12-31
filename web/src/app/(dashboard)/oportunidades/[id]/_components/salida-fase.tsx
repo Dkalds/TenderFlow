@@ -175,7 +175,7 @@ export function SalidaDeFase({ pursuit, onCompletar }: { pursuit: Pursuit; onCom
         {/* Ganada, lo que toca ya no está en esta ficha: es ejecutar el contrato. */}
         {pursuit.status === "won" ? (
           <EnlaceIr href={`/oportunidades?vista=cartera&obligaciones=${pursuit.id}`}>
-            Ver el contrato en Cartera
+            Ver el contrato en Contratos
           </EnlaceIr>
         ) : null}
       </div>

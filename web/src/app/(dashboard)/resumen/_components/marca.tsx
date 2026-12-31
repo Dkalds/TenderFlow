@@ -54,7 +54,7 @@ function Figura({ clase, dias, score, banda }: Cierre) {
       </>
     );
   }
-  if (clase === "otra") return <circle r={7.5} className="fill-agua" />;
+  if (clase === "otra") return <circle r={7.5} className="fill-orilla" />;
   if (dias === 0) return <circle r={9.5} strokeWidth={3} className="fill-sol stroke-rail" />;
   return (
     <>

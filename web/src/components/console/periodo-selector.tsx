@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * El selector de periodo de las vistas de métricas (Rendimiento, Dirección).
+ * El selector de periodo de las vistas de métricas (Resultados, Dirección).
  *
  * Un `Segmented` (botones con `aria-pressed` dentro de un `role="group"` con
  * nombre) y no un `tablist`: no conmuta entre paneles, acota la ventana de la

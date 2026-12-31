@@ -1,5 +1,5 @@
 /**
- * El periodo de las vistas de métricas (Oportunidades → Rendimiento y
+ * El periodo de las vistas de métricas (Oportunidades → Resultados y
  * Dirección), fuera de los componentes para poder probarlo sin montar nada.
  *
  * `GET /pursuits/metrics` acepta `period_from`/`period_to` y ninguna pantalla

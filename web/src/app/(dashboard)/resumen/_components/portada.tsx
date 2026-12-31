@@ -68,7 +68,7 @@ export function Portada({
         {dice ? (
           <>
             {dice.lineas[0]}{" "}
-            <span className={dice.hoyEsTuyo ? "text-sol block" : "text-agua block"}>{dice.lineas[1]}</span>
+            <span className={dice.hoyEsTuyo ? "text-sol block" : "text-orilla block"}>{dice.lineas[1]}</span>
           </>
         ) : (
           <span aria-hidden="true" className="tf-shimmer block h-[2.06em] w-[6.5em] rounded-md" />

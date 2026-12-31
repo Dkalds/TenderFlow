@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * `GET /pursuits/metrics` con la ventana que elige Rendimiento.
+ * `GET /pursuits/metrics` con la ventana que elige Resultados.
  *
  * Por qué vive aquí y no en `hooks/use-pursuits.ts`: `usePursuitMetrics` pide
  * las métricas **sin periodo** y lo consumen el tablero y otras superficies
@@ -40,7 +40,11 @@ export function useMetricasPeriodo(rango: RangoPeriodo) {
       }),
     enabled: organizacionResuelta(organizationId),
     staleTime: 60_000,
-    // Rendimiento pinta el fallo en línea (`PanelError`): sin toast encima.
+    // Al cambiar de periodo el río anterior sigue a la vista hasta que llega el
+    // nuevo. Solo dentro de la misma organización (tercer segmento de la clave).
+    placeholderData: (anterior, consultaAnterior) =>
+      consultaAnterior?.queryKey[2] === organizationId ? anterior : undefined,
+    // Resultados pinta el fallo en línea (`PanelError`): sin toast encima.
     meta: META_ERROR_EN_LINEA,
   });
 }

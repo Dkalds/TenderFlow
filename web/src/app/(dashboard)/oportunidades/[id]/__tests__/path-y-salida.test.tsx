@@ -324,9 +324,9 @@ describe("SalidaDeFase", () => {
     expect(screen.queryByRole("button", { name: /^Asignar/ })).not.toBeInTheDocument();
   });
 
-  it.each(["won", "lost"] as const)("cerrada como «%s», solo la ganada lleva a su contrato en Cartera", (status) => {
+  it.each(["won", "lost"] as const)("cerrada como «%s», solo la ganada lleva a su contrato en Contratos", (status) => {
     render(<SalidaDeFase pursuit={oportunidad({ status, decision: "go", outcome: status })} />);
-    const enlace = screen.queryByRole("link", { name: "Ver el contrato en Cartera" });
+    const enlace = screen.queryByRole("link", { name: "Ver el contrato en Contratos" });
     if (status === "won") expect(enlace).toHaveAttribute("href", "/oportunidades?vista=cartera&obligaciones=9");
     else expect(enlace).toBeNull();
   });

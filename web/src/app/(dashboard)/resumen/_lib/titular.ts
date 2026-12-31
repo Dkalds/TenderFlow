@@ -9,8 +9,8 @@ export type Accion = "reintentar" | "quitar-filtros";
 
 export interface Titular {
   /**
-   * La segunda línea lleva el color: sol si hay algo tuyo hoy, agua si no. Con más
-   * de 15 letras se escribiría sobre la orilla.
+   * La segunda línea lleva el color: amarillo si hay algo tuyo hoy, verde agua si no.
+   * Con más de 15 letras se escribiría sobre la orilla.
    */
   lineas: [string, string?];
   hoyEsTuyo?: boolean;

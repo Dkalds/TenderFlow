@@ -13,7 +13,7 @@
  *
  * El motivo no es opcional: la API rechaza una decisión sin él, y es lo único
  * que explica en el historial por qué se fue o no se fue a una licitación. En
- * un NO-GO se marca la causa, que se cuenta en Rendimiento y hace de texto; solo
+ * un NO-GO se marca la causa, que se cuenta en Resultados y hace de texto; solo
  * «Otro», que no explica nada, lo pide escrito.
  *
  * El NO-GO no tiene deshacer —`withdrawn` es terminal— y por eso se avisa en la
@@ -22,7 +22,7 @@
  */
 
 import * as React from "react";
-import { Button } from "@/components/ui/button";
+import { Button, type ButtonProps } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { decisionLabel, statusLabel } from "@/components/pursuits/pursuit-presenters";
@@ -60,19 +60,27 @@ export function cambioDeDecision(tomada: Decision, expectedVersion: number): Upd
 
 export function DecidirGoNoGo({
   etiqueta = "Decidir",
+  fija = null,
   guardando,
   onGuardar,
   variant = "tinted",
+  className,
+  sobre,
 }: {
   etiqueta?: string;
+  /** La decisión que ya dice el botón («Go», «No-Go»): la capa solo pregunta el motivo. */
+  fija?: DecisionTomada | null;
   guardando: boolean;
   /** `alGuardar` se llama cuando la API confirma: es lo que cierra la capa. */
   onGuardar: (decision: Decision, alGuardar: () => void) => void;
   /** `quiet` en una fila en reposo; con tinte cuando es el paso que toca. */
-  variant?: "tinted" | "quiet";
+  variant?: ButtonProps["variant"];
+  className?: string;
+  /** De qué oportunidad es, para quien oye el botón fuera de su tarjeta. */
+  sobre?: string;
 }) {
   const [abierto, setAbierto] = React.useState(false);
-  const [decision, setDecision] = React.useState<DecisionTomada | null>(null);
+  const [decision, setDecision] = React.useState<DecisionTomada | null>(fija);
   const [motivo, setMotivo] = React.useState("");
   const [codigo, setCodigo] = React.useState<CausaRetirada | null>(null);
   // La causa elegida ya es un motivo: escribir más es opcional, salvo con «Otro».
@@ -92,7 +100,7 @@ export function DecidirGoNoGo({
     if (!tomada) return;
     onGuardar(tomada, () => {
       setAbierto(false);
-      setDecision(null);
+      setDecision(fija);
       setMotivo("");
       setCodigo(null);
     });
@@ -105,6 +113,8 @@ export function DecidirGoNoGo({
           type="button"
           variant={variant}
           size="sm"
+          className={className}
+          aria-label={sobre ? `${etiqueta}: ${sobre}` : undefined}
           // Dentro de una fila que se selecciona al pulsarla, el botón no tiene
           // por qué seleccionarla.
           onClick={(event) => event.stopPropagation()}
@@ -114,6 +124,7 @@ export function DecidirGoNoGo({
       </PopoverTrigger>
       <PopoverContent
         align="end"
+        aria-label={fija ? decisionLabel(fija) : "Decisión"}
         className="w-[320px] max-w-[calc(100vw-2rem)] p-3"
         // La capa se pinta fuera de la fila pero sus eventos burbujean por el
         // árbol de React hasta ella.
@@ -121,27 +132,29 @@ export function DecidirGoNoGo({
         onDoubleClick={(event) => event.stopPropagation()}
       >
         <form onSubmit={guardar} className="space-y-2">
-          <h3 className="text-tf-body font-semibold">Decisión</h3>
-          <div className="flex gap-1.5">
-            {OPCIONES.map((opcion) => (
-              <button
-                key={opcion}
-                type="button"
-                aria-pressed={decision === opcion}
-                onClick={() => setDecision(opcion)}
-                className={cn(
-                  "tf-pressable text-tf-body h-8 flex-1 rounded-md border px-4 font-semibold",
-                  decision === opcion
-                    ? opcion === "go"
-                      ? "border-success/50 bg-success/10 text-success"
-                      : "border-destructive/50 bg-destructive/10 text-destructive"
-                    : "border-input text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {decisionLabel(opcion)}
-              </button>
-            ))}
-          </div>
+          <h3 className="text-tf-body font-semibold">{fija ? decisionLabel(fija) : "Decisión"}</h3>
+          {fija ? null : (
+            <div className="flex gap-1.5">
+              {OPCIONES.map((opcion) => (
+                <button
+                  key={opcion}
+                  type="button"
+                  aria-pressed={decision === opcion}
+                  onClick={() => setDecision(opcion)}
+                  className={cn(
+                    "tf-pressable text-tf-body h-8 flex-1 rounded-md border px-4 font-semibold",
+                    decision === opcion
+                      ? opcion === "go"
+                        ? "border-success/50 bg-success/10 text-success"
+                        : "border-destructive/50 bg-destructive/10 text-destructive"
+                      : "border-input text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {decisionLabel(opcion)}
+                </button>
+              ))}
+            </div>
+          )}
           {decision === "no_go" ? <SelectorCausa codigo={codigo} onElegir={setCodigo} disabled={guardando} /> : null}
           <Textarea
             aria-label="Motivo de la decisión"

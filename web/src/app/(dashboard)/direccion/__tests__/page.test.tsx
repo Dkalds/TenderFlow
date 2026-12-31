@@ -142,27 +142,27 @@ describe("Dirección › Resultado", () => {
     expect(screen.getByText("Foto de hoy: no depende del periodo.")).toBeInTheDocument();
     expect(screen.getByText("Sobre 2 oportunidades (mínimo 5)")).toBeInTheDocument();
     expect(screen.getAllByText("Cómo se calcula")).toHaveLength(3);
-    // El reparto por trimestre vive en Rendimiento, que lo ve todo el equipo. Sin
+    // El reparto por trimestre vive en Oportunidades, que lo ve todo el equipo. Sin
     // `periodo`: entra en el histórico, la misma foto de hoy que la tarjeta.
-    expect(destino("Reparto por trimestre en Rendimiento")).toBe("/oportunidades?vista=rendimiento");
-    expect(screen.getByRole("link", { name: "Embudo completo en Rendimiento" })).toBeVisible();
+    expect(destino("Reparto por trimestre en Oportunidades")).toBe("/oportunidades?vista=rendimiento");
+    expect(screen.getByRole("link", { name: "Embudo completo en Oportunidades" })).toBeVisible();
     expect(screen.queryByText("Previsión por trimestre")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Lo que viene" })).toBeNull();
   });
 
-  it("el titular dice de cuántas abiertas sale lo ponderado, y con abiertas sin importe se va al tablero", async () => {
+  it("el titular dice de cuántas abiertas sale lo ponderado, y con abiertas sin importe se va a Oportunidades", async () => {
     const ganado = { clave: "importe_adjudicado", etiqueta: "Importe adjudicado", valor: 310000, unidad: "eur", n: 1 };
     pintarCuadro({ tarjetas: [ganado, { ...PONDERADO, n: 1 }], pipeline_sin_importe: 9 });
     expect(await screen.findByRole("heading", { name: /ganados y .* ponderados/ })).toHaveTextContent(
       /ponderados en 1 oportunidad abierta con importe$/,
     );
-    expect(destino("Abrir el tablero de Oportunidades")).toBe("/oportunidades");
-    expect(destino("Reparto por trimestre en Rendimiento")).toBe("/oportunidades?vista=rendimiento");
+    expect(destino("Abrir Oportunidades")).toBe("/oportunidades");
+    expect(destino("Reparto por trimestre en Oportunidades")).toBe("/oportunidades?vista=rendimiento");
     cleanup();
 
     pintarCuadro({ tarjetas: [ganado, PONDERADO], pipeline_sin_importe: 0 });
-    await screen.findByRole("link", { name: "Reparto por trimestre en Rendimiento" });
-    expect(screen.queryByRole("link", { name: "Abrir el tablero de Oportunidades" })).toBeNull();
+    await screen.findByRole("link", { name: "Reparto por trimestre en Oportunidades" });
+    expect(screen.queryByRole("link", { name: "Abrir Oportunidades" })).toBeNull();
   });
 
   it("los cortes llevan su posición frente a la media y pliegan lo que no tiene base", async () => {
@@ -267,7 +267,7 @@ describe("Dirección › Resultado", () => {
     expect(await screen.findByText("Dirección empieza a publicar con 5 cierres")).toBeInTheDocument();
     expect(destino("Soporte SAP")).toBe("/oportunidades/7");
     expect(screen.getByText("presentada hace 160 días")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Reparto por trimestre en Rendimiento" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Reparto por trimestre en Oportunidades" })).toBeInTheDocument();
     for (const ausente of ["Dónde ganamos", "Por qué perdemos", "Previsión por trimestre"]) {
       expect(screen.queryByText(ausente)).toBeNull();
     }

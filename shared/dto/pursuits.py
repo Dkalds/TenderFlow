@@ -545,6 +545,10 @@ class EstadoDelPipeline(BaseModel):
     importe_eur: float = Field(default=0, ge=0)
     #: Cuántas de ``n`` no publican importe y por tanto no entran en la suma.
     sin_importe: int = Field(default=0, ge=0)
+    #: Campo ADITIVO. Cuántas de ``n`` no tienen Go ni No-Go. En ``go_no_go``
+    #: son las que esperan la decisión: las demás ya la tienen y solo falta
+    #: cambiarlas de estado.
+    sin_decidir: int = Field(default=0, ge=0)
 
 
 class PursuitMetrics(BaseModel):

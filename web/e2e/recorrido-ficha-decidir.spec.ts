@@ -129,7 +129,7 @@ test("la ficha dice qué cambió, qué se cumple y qué revisar, y desde ella se
   await page.waitForURL((url) => url.pathname === rutaOportunidad);
 
   await page.goto("/oportunidades");
-  await expect(page.getByRole("main").getByRole("link", { name: TITULO, exact: true })).toHaveCount(1, {
+  await expect(page.getByRole("main").getByRole("link", { name: TITULO })).toHaveCount(1, {
     timeout: 20_000,
   });
 });

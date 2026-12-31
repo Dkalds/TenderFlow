@@ -93,7 +93,7 @@ export function Mapa({
                   strokeWidth={grueso}
                   // Los primeros días van sobre el agua clara de la orilla: a medio tono no se verían.
                   strokeOpacity={elegido || d <= 3 || enTramo(d) ? 1 : 0.62}
-                  className={d === 0 ? "stroke-sol" : elegido ? "stroke-foreground" : "stroke-agua"}
+                  className={d === 0 ? "stroke-sol" : elegido ? "stroke-foreground" : "stroke-orilla"}
                 />
               </g>
             );
