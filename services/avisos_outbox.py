@@ -41,6 +41,7 @@ from db.repositories.cuentas import CuentasRepository
 from db.repositories.novedades import AvisosSeguidosRepository
 from observability.logging import get_logger
 from services.avisos import aviso_documento_nuevo
+from services.avisos_perfil import emitir_nuevas_para_ti
 from services.avisos_renovacion_segmento import emitir_vencimientos_de_segmentos
 
 log = get_logger(__name__)
@@ -83,6 +84,7 @@ class ResumenAvisos:
     publicaciones: int = 0
     vencimientos: int = 0
     segmentos: int = 0
+    perfiles: int = 0
 
     @property
     def total(self) -> int:
@@ -370,6 +372,7 @@ def emitir_avisos() -> ResumenAvisos:
         ("publicaciones", emitir_avisos_de_cuentas),
         ("vencimientos", emitir_vencimientos_de_cuentas),
         ("segmentos", emitir_vencimientos_de_segmentos),
+        ("perfiles", emitir_nuevas_para_ti),
     ):
         try:
             setattr(resumen, nombre, int(productor()))

@@ -95,8 +95,8 @@ def clasificar(df: pd.DataFrame, perfil: ScoringProfile) -> Encaje:
     zonas = {z.strip() for z in perfil.ccaa or [] if z.strip()}
     comunidades = [_comunidad(v) for v in df["ccaa"].tolist()] if "ccaa" in df else [""] * len(df)
     importes = pd.to_numeric(df["importe"], errors="coerce").tolist()
-    coincide = con_palabra.any(axis=1) | con_cpv.any(axis=1)
-    apartada = con_excluida.any(axis=1)
+    coincide = np.asarray(con_palabra.any(axis=1) | con_cpv.any(axis=1))
+    apartada = np.asarray(con_excluida.any(axis=1))
     minimo, maximo = perfil.importe_min, perfil.importe_max
 
     estados: list[Estado] = []

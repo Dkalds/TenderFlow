@@ -45,6 +45,9 @@ class ScoringFilters(BaseModel):
     # Solo lo que encaja con el perfil (`services.analytics.para_ti`). Sin
     # palabras ni CPV en el perfil no encaja ninguna. Se ignora en modo ids.
     para_ti: bool = False
+    # Recorta el universo a estas sin saltarse nada de lo demás, al revés que `ids`.
+    # Se ignora en modo ids y en «de mis alertas».
+    entre: list[str] | None = None
 
 
 class ScoredOpportunity(BaseModel):

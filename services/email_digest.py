@@ -106,8 +106,11 @@ class BloqueDigest:
     #: cabecera del correo: contar un plazo ampliado como «licitación nueva»
     #: sería mentir en la primera línea.
     es_aviso: bool = False
-    #: Organización de la regla: contra su capacidad se calcula el checklist
-    #: (B3). ``None`` en los avisos y en las entradas legadas.
+    #: Licitaciones nuevas que encajan con el perfil (``perfil.*``), no con una regla:
+    #: se deciden igual, pero pausar las reglas no las apaga.
+    del_perfil: bool = False
+    #: Organización de la regla o del perfil: contra su capacidad se calcula el
+    #: checklist (B3). ``None`` en los avisos y en las entradas legadas.
     organization_id: int | None = None
     #: El aviso es sobre un expediente que la persona sigue (favorito u
     #: oportunidad). ``False`` para :data:`TIPOS_FUERA_DE_LO_SEGUIDO`: la
@@ -125,6 +128,10 @@ class BloqueDigest:
     @property
     def total(self) -> int:
         return len(self.licitaciones if self.vencimientos is None else self.vencimientos)
+
+    @property
+    def de_regla(self) -> bool:
+        return not self.es_aviso and not self.del_perfil
 
 
 #: Avisos del digest que no tratan de un expediente seguido.
@@ -185,8 +192,13 @@ def bloques_de_avisos(
     fuera_de_lo_seguido: set[str] = set()
     bajas: dict[str, str | None] = {}
     segmentos: list[BloqueDigest] = []
+    perfil: dict[tuple[str, int | None], list[dict[str, Any]]] = {}
     for fila in filas:
         payload = _payload(fila.get("evento_payload"))
+        if str(fila.get("evento_tipo") or "").startswith("perfil."):
+            clave_perfil = (str(fila["evento_tipo"]), payload.get("organization_id"))
+            perfil.setdefault(clave_perfil, []).append({**fila, "score": payload.get("score") or 0})
+            continue
         if fila.get("evento_tipo") == "renovacion.en_segmento":
             segmentos.append(_bloque_de_segmento(payload, fila.get("user_id"), base_url))
             continue
@@ -214,16 +226,34 @@ def bloques_de_avisos(
     def _orden(clave: str) -> tuple[int, str]:
         return (SUBTIPOS.index(clave), "") if clave in SUBTIPOS else (len(SUBTIPOS), clave)
 
-    return [
+    # Primero lo caliente: `perfil.caliente` va antes que `perfil.nueva` por nombre.
+    del_perfil = [
         BloqueDigest(
-            etiqueta=etiqueta,
-            licitaciones=lics,
-            es_aviso=True,
-            sobre_lo_seguido=clave not in fuera_de_lo_seguido,
-            url_baja=bajas.get(clave),
+            etiqueta=CATALOGO[tipo].titulo,
+            licitaciones=[
+                {**f, "id_externo": f["licitacion_id"]}
+                for f in sorted(suyas, key=lambda f: -f["score"])
+            ],
+            del_perfil=True,
+            organization_id=organization_id,
+            url_baja=url_de_baja_de_tipo(suyas[0].get("user_id"), tipo, base_url),
         )
-        for clave, (etiqueta, lics) in sorted(grupos.items(), key=lambda kv: _orden(kv[0]))
-    ] + segmentos
+        for (tipo, organization_id), suyas in sorted(perfil.items(), key=lambda kv: kv[0][0])
+    ]
+    return (
+        del_perfil
+        + [
+            BloqueDigest(
+                etiqueta=etiqueta,
+                licitaciones=lics,
+                es_aviso=True,
+                sobre_lo_seguido=clave not in fuera_de_lo_seguido,
+                url_baja=bajas.get(clave),
+            )
+            for clave, (etiqueta, lics) in sorted(grupos.items(), key=lambda kv: _orden(kv[0]))
+        ]
+        + segmentos
+    )
 
 
 def _bloque_de_segmento(
@@ -569,15 +599,20 @@ def _cabecera(bloques: list[BloqueDigest], cuando: str) -> str:
     nuevas = sum(len(b.licitaciones) for b in bloques if not b.es_aviso)
     seguidos, otros = contar_avisos(bloques)
     vencimientos = contar_vencimientos(bloques)
-    reglas = (
-        f"{contar(nuevas, 'licitación nueva', 'licitaciones nuevas')} {cuando} "
-        "para tus reglas de seguimiento."
+    para = " y ".join(
+        destino
+        for hay, destino in (
+            (any(b.del_perfil for b in bloques), "para ti"),
+            (any(b.de_regla for b in bloques), "para tus reglas de seguimiento"),
+        )
+        if hay
     )
+    frase = f"{contar(nuevas, 'licitación nueva', 'licitaciones nuevas')} {cuando} {para}."
     if not (seguidos or otros or vencimientos):
-        return reglas
+        return frase
     avisos = _frase_avisos(seguidos, otros, vencimientos, donde="en los expedientes que sigues")
     avisos += "."
-    return avisos if not nuevas else f"{reglas} Además, {avisos}"
+    return avisos if not nuevas else f"{frase} Además, {avisos}"
 
 
 def render_digest(
@@ -637,20 +672,28 @@ def render_digest(
         texto.append("")
 
     if base_url:
-        if any(not b.es_aviso for b in bloques):
-            radar = _marcar(f"{base_url}/radar?alertas=1", marca, "radar")
-            texto.append(f"Revisarlas en el Radar: {radar}")
-            partes_html.append(
-                f'<p><a href="{html.escape(radar, quote=True)}" '
-                f'style="{ESTILO_ENLACE}">Revisarlas en el Radar</a></p>'
-            )
+        for hay, filtro, rotulo in (
+            (
+                any(b.del_perfil for b in bloques),
+                "para_ti",
+                "Ver en el Radar todo lo que es para ti",
+            ),
+            (any(b.de_regla for b in bloques), "alertas", "Revisarlas en el Radar"),
+        ):
+            if hay:
+                radar = _marcar(f"{base_url}/radar?{filtro}=1", marca, "radar")
+                texto.append(f"{rotulo}: {radar}")
+                partes_html.append(
+                    f'<p><a href="{html.escape(radar, quote=True)}" '
+                    f'style="{ESTILO_ENLACE}">{rotulo}</a></p>'
+                )
         reglas = _marcar(f"{base_url}/mi-watchlist", marca, "reglas")
         texto.append(f"Mi Watchlist: {reglas}")
         partes_html.append(
             f'<p><a href="{html.escape(reglas, quote=True)}" '
             f'style="{ESTILO_ENLACE}">Gestionar mis reglas</a></p>'
         )
-        if any(b.es_aviso for b in bloques):
+        if any(not b.de_regla for b in bloques):
             ajustes = _marcar(f"{base_url}/ajustes?vista=notificaciones", marca, "ajustes")
             texto.append(f"Elegir qué avisos recibo: {ajustes}")
             partes_html.append(
@@ -659,7 +702,7 @@ def render_digest(
             )
     # La baja del pie pausa las reglas: sin ninguna en el correo, apagaría otra
     # cosa y los avisos seguirían llegando.
-    if baja_url and any(not b.es_aviso for b in bloques):
+    if baja_url and any(b.de_regla for b in bloques):
         texto.append(f"Dejar de recibir estos correos: {baja_url}")
         partes_html.append(
             f'<p style="{ESTILO_PIE};margin-top:24px">'

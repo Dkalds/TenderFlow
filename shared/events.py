@@ -69,6 +69,7 @@ FAMILIAS: tuple[str, ...] = (
     "cuenta",
     "organizacion",
     "plazo",
+    "perfil",
 )
 
 
@@ -129,11 +130,12 @@ class EspecificacionEvento:
 
 
 # Epígrafes de la pestaña Notificaciones de Ajustes, en el orden en que se pintan.
+_PERFIL = "Lo nuevo que es para ti"
 _OPORTUNIDADES = "Tus oportunidades"
 _SEGUIDOS = "Expedientes que sigues"
 _MERCADO = "Órganos y competidores"
 _ORGANIZACION = "Tu organización"
-GRUPOS_AJUSTES: tuple[str, ...] = (_OPORTUNIDADES, _SEGUIDOS, _MERCADO, _ORGANIZACION)
+GRUPOS_AJUSTES: tuple[str, ...] = (_PERFIL, _OPORTUNIDADES, _SEGUIDOS, _MERCADO, _ORGANIZACION)
 
 
 #: El catálogo. Añadir un tipo aquí es lo único que hace falta para que el
@@ -436,6 +438,31 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             grupo_ajustes=_ORGANIZACION,
             etiqueta_ajustes="Caduca un documento acreditativo",
             webhook_en_ajustes=True,
+        ),
+        # Los emite `services/avisos_perfil.emitir_nuevas_para_ti` con lo recién
+        # publicado que encaja con el perfil de cada persona, separado por la banda
+        # del Radar: solo lo caliente sale al momento si nadie elige otra cosa. Sin
+        # webhook: es la bandeja de una persona, no un hecho del equipo.
+        EspecificacionEvento(
+            "perfil.caliente",
+            "Caliente para ti",
+            ("id_externo", "organization_id", "score"),
+            ("in_app", "digest"),
+            tipo_notificacion="perfil_caliente",
+            clave_ajustes="perfil.caliente",
+            grupo_ajustes=_PERFIL,
+            etiqueta_ajustes="Sale una caliente que es para ti",
+            email_por_defecto="immediate",
+        ),
+        EspecificacionEvento(
+            "perfil.nueva",
+            "Nueva para ti",
+            ("id_externo", "organization_id", "score"),
+            ("in_app", "digest"),
+            tipo_notificacion="perfil_nueva",
+            clave_ajustes="perfil.nueva",
+            grupo_ajustes=_PERFIL,
+            etiqueta_ajustes="Sale otra que es para ti",
         ),
     )
 }

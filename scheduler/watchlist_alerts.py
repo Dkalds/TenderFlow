@@ -17,6 +17,7 @@ licitaciones publicadas después de este momento.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -324,10 +325,18 @@ def send_pending_digests(frequency: str = "daily") -> int:
                 )
             )
 
+        avisos = bloques_de_avisos(avisos_de.get(recipient, []), base_url)
+        # Lo que ya trae una regla no se repite entre lo que es para ti: la regla dice más.
+        vistas = {lic["id_externo"] for b in bloques for lic in b.licitaciones}
+        for bloque in (b for b in avisos if b.del_perfil):
+            nuevas = [lic for lic in bloque.licitaciones if lic["id_externo"] not in vistas]
+            if nuevas:
+                bloques.append(replace(bloque, licitaciones=primero_lo_que_cierra(nuevas)))
+                vistas.update(lic["id_externo"] for lic in nuevas)
         # El cupo del correo se reparte por orden de bloque: la regla con algo que
         # cierra pronto va antes, o el asunto anunciaría lo que el recorte tapa.
         bloques.sort(key=lambda b: not cierra_pronto(b.licitaciones[0]))
-        bloques.extend(bloques_de_avisos(avisos_de.get(recipient, []), base_url))
+        bloques.extend(b for b in avisos if not b.del_perfil)
         bloques = _con_pliegos(bloques)
 
         n = sum(len(b.licitaciones) for b in bloques if not b.es_aviso)

@@ -12,7 +12,12 @@ from typing import Any
 
 from db.database import connect_read
 from db.repositories.base import rows_to_dicts
-from db.sql_fragments import fechas_ts_lectura_activa, instante_sql, param_instante_sql
+from db.sql_fragments import (
+    cortes_publicacion_noticia,
+    fechas_ts_lectura_activa,
+    instante_sql,
+    param_instante_sql,
+)
 
 __all__ = [
     "AvisosSeguidosRepository",
@@ -210,6 +215,24 @@ class AvisosSeguidosRepository:
     la mayoría de filas nuevas sean de expedientes que no sigue nadie y por
     eso no vuelvan en la consulta.
     """
+
+    def abiertas_vistas_entre(self, *, desde_iso: str, hasta_iso: str) -> list[str]:
+        """Expedientes que entraron en la base en ``(desde_iso, hasta_iso]`` y siguen en plazo.
+
+        «Nuevo» es ``primera_extraccion``, como en las reglas: la fecha de la fuente
+        llega con retraso en una de cada cinco altas. El corte por ``fecha_limite`` es
+        el prefiltro con índice; el cierre exacto lo mira quien puntúa.
+        """
+        primera = instante_sql("licitaciones", "primera_extraccion", "l")
+        param = param_instante_sql()
+        plazo, _ = cortes_publicacion_noticia(desde_iso)
+        with connect_read() as c:
+            filas = c.execute(
+                "SELECT l.id_externo FROM licitaciones l "
+                f"WHERE l.fecha_limite >= %s AND {primera} > {param} AND {primera} <= {param}",
+                (plazo, desde_iso, hasta_iso),
+            ).fetchall()
+        return [str(fila[0]) for fila in filas]
 
     def max_documento_id(self) -> int:
         with connect_read() as c:

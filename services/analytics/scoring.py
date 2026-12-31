@@ -677,6 +677,7 @@ def get_scoring(
         rows = _repo.scoring_candidates(
             hoy_iso=hoy_iso,
             filters=_ambito_como_filtros(organization_id, filters.tecnologia),
+            solo_ids=filters.entre,
         )
 
     if not rows:
