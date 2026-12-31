@@ -11,7 +11,7 @@ export function EnlaceDeclararNif({ className }: { className?: string }) {
   const personal = useOrganizacionPersonal();
   return (
     <EnlaceIr href={`/equipo?tab=organizacion#${personal ? "nueva-organizacion" : "nif"}`} className={className}>
-      {personal ? "Crear una organización de equipo para declararlo" : "Declararlo en Equipo › Organización"}
+      {personal ? "Crear una organización de equipo para declararlo" : "Declararlo en Equipo › Empresa"}
     </EnlaceIr>
   );
 }

@@ -10,7 +10,7 @@ const Descubrir = dynamic(() => import("../descubrir"), { loading: () => <Skelet
 const TITULO = "encuentra-licitaciones-titulo";
 
 /** Buscar la primera licitación por la empresa o por criterios, mientras no hay ninguna oportunidad (CU-34). */
-export function PrimerasLicitaciones({ canManage }: { canManage: boolean }) {
+export function PrimerasLicitaciones({ canManage, children }: { canManage: boolean; children?: React.ReactNode }) {
   if (usePursuits().data?.total !== 0) return null;
   return (
     // El `id` no espera al buscador, que se descarga aparte: el primer paso del Resumen salta aquí.
@@ -24,6 +24,7 @@ export function PrimerasLicitaciones({ canManage }: { canManage: boolean }) {
       <h2 id={TITULO} className="font-display text-tf-title md:text-tf-display font-semibold">
         Encuentra licitaciones para tu empresa
       </h2>
+      {children}
       <Descubrir canManage={canManage} />
     </div>
   );

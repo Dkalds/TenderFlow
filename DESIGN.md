@@ -195,10 +195,10 @@ en [docs/frontend-motion.md](docs/frontend-motion.md).
 **Key Characteristics:**
 
 - Un marco oscuro (rail, barra superior e inferior del móvil, las bandas de
-  Oportunidades, Dirección y Mi perfil, y el Resumen entero) y un contenido claro.
+  Oportunidades, Dirección, Mi perfil y Equipo, y el Resumen entero) y un contenido claro.
 - Verde pino para actuar; sol para decir «estás aquí» y, en el Resumen, Oportunidades,
-  Dirección, la Agenda y Mi perfil, «esto te espera» y «es hoy»; azul de profundidad para
-  puntuar.
+  Dirección, la Agenda, Mi perfil y Equipo, «esto te espera» y «es hoy»; azul de
+  profundidad para puntuar.
 - Archivo ancha en titulares y cifras protagonistas; Geist en todo lo demás.
 - Láminas opacas con borde sobre papel; la sombra solo en lo que flota.
 - Movimiento corto (150 ms) y únicamente cuando explica un cambio.
@@ -227,7 +227,9 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
   cierra hoy; en Dirección, la línea de hoy, las ofertas que llevan tiempo sin
   resultado, las que cierran en siete días o menos y el objetivo elegido; en la
   Agenda, la tira de Hoy y «Sin decidir»; en Mi perfil, las calientes del mar, la línea
-  de hoy y lo que te avisa al momento. Fuera de ahí y de la portada no se usa.
+  de hoy y lo que te avisa al momento; en Equipo, quien falta por entrar, la oferta
+  quieta, el papel que caduca y lo que se está probando antes de guardarlo. Fuera de
+  ahí y de la portada no se usa.
 - **Orilla** (`orilla`): el agua clara sobre el marco. En el Resumen, lo que flota en
   su mapa (los días y las licitaciones); en Oportunidades, el filo de luz del río; en
   las dos, la segunda línea del titular cuando nada espera por ti. En Mi perfil, la
@@ -243,6 +245,8 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
 - **Los estratos** (`estrato-1` … `estrato-5` y, el último, `rail`): las seis
   preguntas de Detalle, de la más clara a la más honda. El tono dice a qué altura
   estás, no puntúa nada.
+- **Equipo** toma las dos rampas para sus dibujos (la isla de las personas, los
+  edificios de la empresa, el camino del método y los cables): ahí tampoco puntúan.
 - `cifra-cumbre` y el día abierto de la Agenda (`tf-dia`) son las cifras más grandes
   de la consola: una por pantalla. La del año encoge con sus caracteres para no
   salirse. Por encima de `tf-hero` solo van ellas y las de las puertas del Resumen
@@ -343,7 +347,8 @@ dice qué espera por ti (si no espera nada, no sale), por qué pierdes y dónde 
 en el eje de los contratos. En Dirección dice cuándo: hoy, lo que no espera y hasta
 dónde quieres llegar. En la Agenda, qué es hoy y qué está por decidir. En Mi Watchlist
 es la luz del faro: lo que se vigila y lo que falta por mirar. En Mi perfil, qué
-licitaciones son las calientes, dónde cae hoy y qué te avisa al momento. No decora.
+licitaciones son las calientes, dónde cae hoy y qué te avisa al momento. En Equipo, a
+quién o a qué hay que atender y qué cambiaría si guardas lo que pruebas. No decora.
 
 **The One Grey Family Rule.** Un solo gris, con un punto de verde, en todo el
 producto: nada de pizarra (tono ~200), ni negro puro, ni la paleta cruda de

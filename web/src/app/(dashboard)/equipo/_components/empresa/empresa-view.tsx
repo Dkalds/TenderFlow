@@ -15,17 +15,18 @@ import { Plus } from "lucide-react";
 import { PanelError, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { FraseBanda } from "@/components/layout/banda";
 import { MARCO } from "@/components/layout/marco";
+import { VistaMarcoEsqueleto } from "@/components/layout/marco-esqueleto";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Organization } from "@/hooks/use-organization";
 import { useOrganizationSettings } from "@/hooks/use-organization-settings";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn, formatCurrency } from "@/lib/utils";
 import { useAlcance, useOrganizationCapabilities } from "../../_hooks/use-organization-capacidad";
+import type { EnMarcha } from "../../_hooks/use-primer-dia";
 import { useSaltoAlPanel } from "../../_hooks/use-salto-al-panel";
 import { ponerAncla } from "../../_lib/ancla";
 import { type Alcance, estadoCon, titularDeAlcance } from "../../_lib/alcance";
 import { ANCLA_NUEVA, anclaDe, type Editor, editorDe } from "../../_lib/editores";
-import { CrearOrganizacion } from "../crear-organizacion";
 import { ENLACE } from "../personas/ficha-persona";
 import { Acredita } from "./acredita";
 import { Ciudad, Leyenda, type Mirada } from "./ciudad";
@@ -35,23 +36,52 @@ import { Tarjeta } from "./tarjeta";
 import { YSiTuvieras } from "./y-si-tuvieras";
 
 const Hoja = dynamic(() => import("./hoja").then((modulo) => modulo.Hoja), { ssr: false });
+const SinEmpresa = dynamic(() => import("../primer-dia/sin-empresa").then((modulo) => modulo.SinEmpresa), {
+  loading: () => <VistaMarcoEsqueleto />,
+});
 
-export function EmpresaView({ organizacion, canManage }: { organizacion: Organization; canManage: boolean }) {
+const abrir = (cual: Editor) => ponerAncla(anclaDe(cual));
+
+export function EmpresaView({
+  organizacion,
+  canManage,
+  onPersonas,
+}: {
+  organizacion: Organization;
+  canManage: boolean;
+  onPersonas: () => void;
+}) {
   // Next estrena objeto con cada URL, también si solo cambia el fragmento.
   useSearchParams();
   const ancla = window.location.hash.slice(1);
   const editor = editorDe(ancla, canManage, organizacion.is_personal);
-  const abrir = (cual: Editor) => ponerAncla(anclaDe(cual));
+  // Crear la empresa cambia la organización activa a mitad de El primer día, que sigue hasta
+  // que se sale o se elige otra en el selector.
+  const [enMarcha, setEnMarcha] = React.useState<EnMarcha>(null);
+  const [activa, setActiva] = React.useState(organizacion.id);
+  if (activa !== organizacion.id) {
+    setActiva(organizacion.id);
+    if (enMarcha !== "creando" && enMarcha !== organizacion.id) setEnMarcha(null);
+  }
   return (
     <>
-      {organizacion.is_personal || ancla === ANCLA_NUEVA ? (
-        <SinEmpresa organizacion={organizacion} canManage={canManage} onAbrir={abrir} />
+      {organizacion.is_personal || enMarcha !== null || ancla === ANCLA_NUEVA ? (
+        <SinEmpresa
+          organizacion={organizacion}
+          canManage={canManage}
+          onMarcha={setEnMarcha}
+          onSalir={() => {
+            setEnMarcha(null);
+            ponerAncla("");
+          }}
+          onPersonas={onPersonas}
+        />
       ) : (
-        <Empresa organizacion={organizacion} canManage={canManage} onAbrir={abrir} />
+        <Empresa key={organizacion.id} organizacion={organizacion} canManage={canManage} onAbrir={abrir} />
       )}
       {editor ? (
         <Hoja
-          key={editor}
+          key={`${organizacion.id}:${editor}`}
           editor={editor}
           organizationId={organizacion.id}
           canManage={canManage}
@@ -245,41 +275,5 @@ function Ambito({ organizationId, onCambiar }: { organizationId: number; onCambi
         </button>
       ) : null}
     </p>
-  );
-}
-
-function SinEmpresa({
-  organizacion,
-  canManage,
-  onAbrir,
-}: {
-  organizacion: Organization;
-  canManage: boolean;
-  onAbrir: (editor: Editor) => void;
-}) {
-  const contenido = React.useRef<HTMLDivElement>(null);
-  useSaltoAlPanel(contenido, organizacion.id);
-  return (
-    <div className="h-full overflow-y-auto">
-      <div ref={contenido}>
-        <div className={cn(MARCO, "space-y-6 px-4 pt-3 pb-8 md:px-7")}>
-          <FraseBanda primera="¿Con qué empresa te presentas?" segunda="Ponle nombre y trae a tu equipo." />
-          <CrearOrganizacion />
-        </div>
-        {organizacion.is_personal ? (
-          <>
-            <PrimerasLicitaciones canManage={canManage} />
-            <div className="text-tf-body flex flex-wrap gap-x-6 gap-y-3 px-4 py-6 md:px-7">
-              <button type="button" className={cn(ENLACE, "cursor-pointer")} onClick={() => onAbrir("biblioteca")}>
-                Abrir tu biblioteca
-              </button>
-              <button type="button" className={cn(ENLACE, "cursor-pointer")} onClick={() => onAbrir("ambito")}>
-                Elegir tus tecnologías
-              </button>
-            </div>
-          </>
-        ) : null}
-      </div>
-    </div>
   );
 }

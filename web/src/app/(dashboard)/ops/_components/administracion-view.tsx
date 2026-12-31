@@ -21,7 +21,7 @@
  *   tarjeta sí es de la instancia (`GET /admin/api-keys`): todas las claves,
  *   también las que no tienen dueño, con revocación confirmada.
  * - La tarjeta de **webhooks** con alta y borrado operaba sobre la organización
- *   de quien la miraba: era Equipo › Integraciones con otro título. Queda la
+ *   de quien la miraba: era Equipo › Conexiones con otro título. Queda la
  *   lista global de la instancia, que es lo que solo se puede ver desde aquí.
  *
  * `ancla` desplaza la pantalla a una de sus secciones: es lo que hace que un

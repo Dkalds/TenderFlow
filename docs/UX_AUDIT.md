@@ -179,8 +179,8 @@ código citan estos números.
     dice la distancia a la orilla, y el sol marca lo tuyo que cierra hoy.
 20. **Adónde lleva un clic**: si el perfil que abre queda fuera de la vista, la
     página va hasta él y al cerrarlo el foco vuelve (`useSaltoAlPerfil`). Un enlace
-    a un ajuste de Equipo lleva al panel con su fragmento (`PanelAnclado`:
-    `/equipo?tab=organizacion#nif`), no a la portada del espacio.
+    a un ajuste de Equipo abre su hoja con su fragmento (`equipo/_lib/editores.ts`:
+    `/equipo?tab=organizacion#nif`), no la portada del espacio.
 21. **Marcar presentada** pide siempre confirmación, desde la ficha, el arrastre y
     «Mover a», porque la fase no tiene vuelta atrás.
 
