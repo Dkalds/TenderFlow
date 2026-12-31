@@ -19,6 +19,7 @@ import { useDebounce } from "@/hooks/use-debounce";
 import { organizacionResuelta, useActiveOrganizationId } from "@/hooks/use-organization";
 import { apiGet } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
+import { hrefFichaOrgano } from "@/lib/organos";
 import { searchKeys } from "@/lib/query-keys";
 
 export type BusquedaGlobal = Schemas["BusquedaGlobal"];
@@ -52,9 +53,7 @@ export const PLURAL_TIPO: Record<string, string> = {
  *
  * - Expediente: su ficha en Detalle (la paleta la abre en el panel, `abrirFicha`).
  * - Empresa: el dossier del competidor, por su id del maestro.
- * - Órgano: el ranking de órganos con el filtro sembrado. Hasta que exista el
- *   maestro de órganos (C1.2) el id es el nombre normalizado, no una entidad
- *   con página propia; `organo_q` es el parámetro que la vista ya lee.
+ * - Órgano: su ficha, por el nombre: el id es el nombre plegado.
  * - Oportunidad: su ficha.
  */
 export function destinoResultado(resultado: ResultadoBusqueda): string {
@@ -64,7 +63,7 @@ export function destinoResultado(resultado: ResultadoBusqueda): string {
     case "empresa":
       return `/competencia/empresa/${encodeURIComponent(resultado.id)}`;
     case "organo":
-      return `/mercado?vista=organos&organo_q=${encodeURIComponent(resultado.titulo)}`;
+      return hrefFichaOrgano(resultado.titulo);
     case "oportunidad":
       return `/oportunidades/${encodeURIComponent(resultado.id)}`;
   }

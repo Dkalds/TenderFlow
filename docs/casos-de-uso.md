@@ -50,7 +50,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Abre la ficha de uno por su enlace permanente; uno que no existe no rompe la
   página.
 - Desde cualquier lista de la consola (Resumen, Watchlist, Competencia,
-  Cuentas, Mercado…) abre la ficha en un panel lateral sin salir de la
+  Órganos, Mercado…) abre la ficha en un panel lateral sin salir de la
   pantalla, y sigue pulsando otras; Ctrl/⌘-clic la abre en `/detalle`.
 - En la ficha ve quién lo ganó —por lote, con NIF, importe adjudicado y número
   de ofertas—, el contrato anterior del mismo órgano con su incumbente y los
@@ -220,15 +220,18 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   posibles socios. La puntuación no acredita solvencia ni disponibilidad.
 - Lo recupera cuando quiere; descartar dos veces no duplica.
 
-### CU-11 — Seguir una cuenta objetivo
+### CU-11 — Seguir a un órgano
 
-- El análisis del órgano muestra la cobertura de solvencia, las modificaciones
-  vinculadas y, con cinco pesos conocidos, el peso mediano del precio. Una fecha
-  de fin no anuncia una renovación.
-- **Quién:** responsable de cuenta. **Dónde:** `/cuentas`.
-- Busca un órgano, lo convierte en cuenta, la anota y lee su ficha y su
-  resumen.
-- Al eliminarla, el órgano vuelve a estar libre.
+- **Quién:** responsable de cuenta. **Dónde:** `/organos`.
+- Busca entre todos los órganos que publican, los ordena, ve cuánto se
+  concentra el mercado y sigue a uno sin salir de la lista. Puede juntar varios
+  órganos en un mismo cliente, y ponerle nombre, nota y etiquetas.
+- Lee la ficha de cualquiera, lo siga o no: lo que cierra y lo que vence en doce
+  meses, quién le gana y cuándo publica. También la cobertura de solvencia, las
+  modificaciones vinculadas y, con cinco pesos conocidos, el peso mediano del
+  precio. Una fecha de fin no anuncia una renovación.
+- Al dejar de seguirlo puede deshacerlo, y vuelve con su nota, sus órganos y sus
+  etiquetas.
 
 ### CU-12 — Trabajar en equipo con roles
 
@@ -918,7 +921,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-08** Vigilar la cartera y preparar la renovación | [test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) | — | [agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx) |
 | **CU-09** Guardar una vista del ámbito | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | — |
 | **CU-10** Priorizar con el Radar | [test_escenario_campana.py](../tests/test_escenario_campana.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x2) | [recorrido-radar.spec.ts](../web/e2e/recorrido-radar.spec.ts) (x3) | [test_fichas_del_radar_integracion.py](../tests/test_fichas_del_radar_integracion.py)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx) (x3)<br>[radar-inspector-acciones.test.tsx](../web/src/app/(dashboard)/radar/__tests__/radar-inspector-acciones.test.tsx)<br>[use-radar-consola.test.tsx](../web/src/app/(dashboard)/radar/_hooks/__tests__/use-radar-consola.test.tsx) (x2)<br>[use-radar.test.tsx](../web/src/hooks/__tests__/use-radar.test.tsx) |
-| **CU-11** Seguir una cuenta objetivo | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-cuenta.spec.ts](../web/e2e/recorrido-cuenta.spec.ts) | — |
+| **CU-11** Seguir a un órgano | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-organos.spec.ts](../web/e2e/recorrido-organos.spec.ts) | — |
 | **CU-12** Trabajar en equipo con roles | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | — |
 | **CU-13** Mantener separados los datos de cada organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | — |
 | **CU-14** Integrar por API con una clave propia | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | [claves-view.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/claves-view.test.tsx) |

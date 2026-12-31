@@ -16,7 +16,6 @@
  * |--------------------------|-------------------------------------|
  * | `licitacion` · seguir    | `/watchlist/items` (favoritos)       |
  * | `empresa` · seguir       | `/competitive/watchlist`             |
- * | `organo` · seguir        | `/cuentas` (cuenta de la organización) |
  * | el resto (CPV, lote…)    | `/follows`                           |
  *
  * La **lectura** unificada llega sin tocar esto: con `FOLLOWS_LECTURA` el
@@ -25,20 +24,9 @@
  * fase de escritura, las dos primeras filas desaparecen y ningún componente
  * cambia.
  *
- * La fila de órganos no es de esa RFC. Seguir un órgano con efectos es la
- * **cuenta objetivo** de F1.5, que es de la organización —avisa a todo el
- * equipo de publicaciones y vencimientos— y no un seguimiento personal: hasta
- * 2026-09-25 esta fila apuntaba a `/follows`, donde la fila `organo` no la lee
- * nadie, y el botón del panel de órgano de Mercado no avisaba de nada. Se irá
- * cuando `follows` sepa guardar un seguimiento de organización (T1).
- *
- * A diferencia de las otras, la fuente de cuentas **pregunta por el objetivo**
- * (`useCuentaDeOrgano`) en vez de bajarse la lista: la identidad de un órgano
- * es su nombre plegado, y el plegado lo hace el servidor. Por eso necesita el
- * tercer argumento, y `seguir`/`dejar` sólo conocen ese órgano. La baja también
- * va por nombre (`useDejarDeSeguirOrgano`): desde v145 una cuenta puede tener
- * varios órganos, y quitar la estrella de uno lo saca de su cuenta sin borrar
- * los demás.
+ * Los **órganos** no entran aquí, y el tipo no los admite: seguir uno es una decisión del
+ * equipo que avisa a todos sus miembros (`use-seguir-organo.ts`), y una fila `organo` en
+ * `/follows` es personal y no la lee nadie.
  *
  * Las consultas se instancian siempre (las reglas de los hooks no permiten
  * elegirlas con un `if`), pero sólo se **pide** la de la fila que toca: las
@@ -50,20 +38,17 @@ import { useCallback, useMemo } from "react";
 
 import { useAddWatchlistItem, useRemoveWatchlistItem, useWatchlistItems } from "@/hooks/use-watchlist-items";
 import { useEmpresasWatchlist, useToggleEmpresaWatch } from "@/hooks/use-empresas-watchlist";
-import { useCuentaDeOrgano, useDejarDeSeguirOrgano, useSeguirCuenta } from "@/hooks/use-seguir-cuenta";
 import { useDejarDeSeguir, useFollows, useSeguir, type FollowKind, type TargetType } from "@/hooks/use-follows";
 
-export type FuenteSeguimiento = "favoritos" | "empresas" | "cuentas" | "follows";
+export type FuenteSeguimiento = "favoritos" | "empresas" | "follows";
+export type TipoSeguible = Exclude<TargetType, "organo">;
 
 /** Qué endpoint sirve a un `(tipo, signo)`. Exportado para los tests. */
-export function fuenteDe(tipo: TargetType, kind: FollowKind): FuenteSeguimiento {
+export function fuenteDe(tipo: TipoSeguible, kind: FollowKind): FuenteSeguimiento {
   if (kind === "seguir" && tipo === "licitacion") return "favoritos";
   if (kind === "seguir" && tipo === "empresa") return "empresas";
-  if (kind === "seguir" && tipo === "organo") return "cuentas";
   return "follows";
 }
-
-const SIN_OBJETIVO: readonly string[] = [];
 
 export interface Seguimiento {
   /** Ids seguidos, como texto (las empresas se convierten). */
@@ -82,16 +67,7 @@ function lista(ids: string | readonly string[]): readonly string[] {
   return typeof ids === "string" ? [ids] : ids;
 }
 
-/**
- * @param objetivoDelControl Lo que el control va a seguir. Sólo lo usa la fuente de
- *   cuentas, que pregunta por su órgano (el primero) en vez de listar: ver la
- *   cabecera. Las demás fuentes lo ignoran y sirven a cualquier id.
- */
-export function useSeguimiento(
-  tipo: TargetType,
-  kind: FollowKind = "seguir",
-  objetivoDelControl: readonly string[] = SIN_OBJETIVO,
-): Seguimiento {
+export function useSeguimiento(tipo: TipoSeguible, kind: FollowKind = "seguir"): Seguimiento {
   const fuente = fuenteDe(tipo, kind);
 
   const favoritos = useWatchlistItems({ enabled: fuente === "favoritos" });
@@ -101,27 +77,19 @@ export function useSeguimiento(
   const empresas = useEmpresasWatchlist({ enabled: fuente === "empresas" });
   const alternarEmpresa = useToggleEmpresaWatch();
 
-  // Con `organo = null` la consulta no sale: es el `enabled: false` de esta fila.
-  const organo = fuente === "cuentas" ? (objetivoDelControl[0] ?? null) : null;
-  const cuenta = useCuentaDeOrgano(organo);
-  const altaCuenta = useSeguirCuenta();
-  const bajaCuenta = useDejarDeSeguirOrgano();
-
   const follows = useFollows(tipo, kind, { enabled: fuente === "follows" });
   const altaFollow = useSeguir(tipo, kind);
   const bajaFollow = useDejarDeSeguir(tipo, kind);
 
   const datosFavoritos = favoritos.data;
   const idsEmpresas = empresas.watchedIds;
-  const datosCuenta = cuenta.data;
   const datosFollows = follows.data;
 
   const ids = useMemo(() => {
     if (fuente === "favoritos") return new Set((datosFavoritos ?? []).map((f) => f.id_externo));
     if (fuente === "empresas") return new Set([...idsEmpresas].map(String));
-    if (fuente === "cuentas") return new Set(organo && datosCuenta ? [organo] : []);
     return new Set((datosFollows ?? []).map((f) => f.target_id));
-  }, [fuente, datosFavoritos, idsEmpresas, organo, datosCuenta, datosFollows]);
+  }, [fuente, datosFavoritos, idsEmpresas, datosFollows]);
 
   const sigue = useCallback((objetivo: string | readonly string[]) => lista(objetivo).some((id) => ids.has(id)), [ids]);
 
@@ -133,12 +101,6 @@ export function useSeguimiento(
         // Un solo `mutate` para el grupo: la empresa puede tener varios
         // `empresa_id` equivalentes tras la deduplicación y se alternan juntos.
         alternarEmpresa.mutate({ empresaIds: todos.map(Number), watched: seguia });
-      } else if (fuente === "cuentas") {
-        // Un órgano es un solo id, y las dos direcciones van por su nombre: el
-        // servidor pliega y sabe de qué cuenta es.
-        const [nombre] = todos;
-        if (!seguia) altaCuenta.mutate(nombre);
-        else bajaCuenta.mutate(nombre);
       } else {
         const mutacion =
           fuente === "favoritos" ? (seguia ? bajaFavorito : altaFavorito) : seguia ? bajaFollow : altaFollow;
@@ -146,27 +108,25 @@ export function useSeguimiento(
       }
       return !seguia;
     },
-    [fuente, ids, alternarEmpresa, altaCuenta, bajaCuenta, altaFavorito, bajaFavorito, altaFollow, bajaFollow],
+    [fuente, ids, alternarEmpresa, altaFavorito, bajaFavorito, altaFollow, bajaFollow],
   );
 
   const seguir = useCallback(
     (id: string) => {
       if (fuente === "favoritos") altaFavorito.mutate(id);
       else if (fuente === "empresas") alternarEmpresa.mutate({ empresaIds: [Number(id)], watched: false });
-      else if (fuente === "cuentas") altaCuenta.mutate(id);
       else altaFollow.mutate(id);
     },
-    [fuente, altaFavorito, alternarEmpresa, altaCuenta, altaFollow],
+    [fuente, altaFavorito, alternarEmpresa, altaFollow],
   );
 
   const dejar = useCallback(
     (id: string) => {
       if (fuente === "favoritos") bajaFavorito.mutate(id);
       else if (fuente === "empresas") alternarEmpresa.mutate({ empresaIds: [Number(id)], watched: true });
-      else if (fuente === "cuentas") bajaCuenta.mutate(id);
       else bajaFollow.mutate(id);
     },
-    [fuente, bajaFavorito, alternarEmpresa, bajaCuenta, bajaFollow],
+    [fuente, bajaFavorito, alternarEmpresa, bajaFollow],
   );
 
   const isLoading =
@@ -174,21 +134,14 @@ export function useSeguimiento(
       ? Boolean(favoritos.isLoading)
       : fuente === "empresas"
         ? Boolean(empresas.isLoading)
-        : fuente === "cuentas"
-          ? // `isPending` y no `isLoading`: mientras no se sabe la organización
-            // activa la consulta está retenida (no carga, pero tampoco sabe), y
-            // un clic ahí seguiría el órgano en la organización personal.
-            Boolean(cuenta.isPending)
-          : Boolean(follows.isLoading);
+        : Boolean(follows.isLoading);
 
   const enVuelo =
     fuente === "favoritos"
       ? Boolean(altaFavorito.isPending || bajaFavorito.isPending)
       : fuente === "empresas"
         ? Boolean(alternarEmpresa.isPending)
-        : fuente === "cuentas"
-          ? Boolean(altaCuenta.isPending || bajaCuenta.isPending)
-          : Boolean(altaFollow.isPending || bajaFollow.isPending);
+        : Boolean(altaFollow.isPending || bajaFollow.isPending);
 
   return { ids, sigue, alternar, seguir, dejar, isLoading, enVuelo };
 }

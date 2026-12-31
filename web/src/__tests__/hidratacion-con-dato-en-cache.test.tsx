@@ -13,22 +13,25 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SourceFreshnessPanel } from "@/components/source-freshness-panel";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { usePuedeEscribir } from "@/hooks/use-organization";
-import { analyticsKeys, metaKeys, organizationKeys } from "@/lib/query-keys";
+import { filteredQueryKey } from "@/lib/filtered-query";
+import { analyticsKeys, metaKeys, organizationKeys, organoKeys } from "@/lib/query-keys";
 import { setJSON } from "@/lib/storage";
 import { conAmbito } from "@/test/con-ambito";
 import { servir } from "@/test/respuesta-api";
 import { useCalidadDatos } from "@/app/(dashboard)/ops/_hooks/use-calidad-datos";
 import { useDetalleFavoritos } from "@/app/(dashboard)/detalle/_hooks/use-detalle-favoritos";
 import { useRadarConsola } from "@/app/(dashboard)/radar/_hooks/use-radar-consola";
+import Reparto from "@/app/(dashboard)/organos/_components/reparto";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
   usePathname: () => "/radar",
   useSearchParams: () => new URLSearchParams(),
 }));
-vi.mock("@/lib/filters", () => ({ useFilters: () => ({ tecnologias: [] }) }));
+vi.mock("@/lib/filters", () => ({ useFilters: () => ({ tecnologias: [] }), useFilterParams: () => ({}) }));
 
 const clienteNuevo = () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+const CLAVE_REPARTO = filteredQueryKey(organoKeys.reparto, "/api/v1/organos/reparto", {});
 
 const Rol = () => (usePuedeEscribir() ? "Nueva cuenta" : null);
 const Catalogo = () => (useMetaFilters().data ? "Abierto" : "1");
@@ -46,7 +49,7 @@ afterEach(() => void (document.body.innerHTML = ""));
 
 it.each<[string, ComponentType, (cliente: QueryClient) => void, string, string]>([
   [
-    "el rol de la organización, que el marco pide antes (/cuentas)",
+    "el rol de la organización, que el marco pide antes (/organos)",
     Rol,
     (c) => c.setQueryData(organizationKeys.all, [{ id: 7, name: "Equipo", role: "owner", is_personal: false }]),
     "",
@@ -72,6 +75,13 @@ it.each<[string, ComponentType, (cliente: QueryClient) => void, string, string]>
     (c) => c.setQueryData(analyticsKeys.sourceFreshness, { sources: [] }),
     expect.any(String),
     expect.stringContaining("Aún no hay fuentes con actividad registrada"),
+  ],
+  [
+    "cómo se reparte el mercado, que la página de Órganos cuenta en su pestaña",
+    Reparto,
+    (c) => c.setQueryData(CLAVE_REPARTO, { organos: 0, licitaciones: 0, importe: 0 }),
+    "",
+    expect.stringContaining("Ningún órgano publica con estos filtros"),
   ],
   [
     "la última visita a /detalle, que marca las filas nuevas",

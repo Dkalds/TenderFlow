@@ -136,7 +136,9 @@ describe("routeSlug", () => {
 describe("findConsoleSpace", () => {
   it.each([
     ["/radar", "radar"],
-    ["/mercado?vista=organos", "mercado"],
+    ["/mercado?vista=cpv", "mercado"],
+    ["/organos/ficha?organo=Aena", "organos"],
+    ["/cuentas/12", undefined],
     ["/oportunidades/p-1", "oportunidades"],
     // Ruta heredada: ya no es un espacio, es una vista de `/mercado`.
     ["/tendencias", undefined],

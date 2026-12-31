@@ -9,4 +9,4 @@
 
 export const ALTO_MAPA_COMPETIDORES = 380;
 
-export const ALTO_MAPA = 380;
+export const ALTO_MAPA = 420;

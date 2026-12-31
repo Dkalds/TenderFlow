@@ -24,12 +24,12 @@
 import * as React from "react";
 
 import { ControlSeguir, type AspectoSeguir, type BotonNativo, type IconoSeguir } from "@/components/control-seguir";
-import { useSeguimiento } from "@/hooks/use-seguimiento";
-import type { FollowKind, TargetType } from "@/hooks/use-follows";
+import { useSeguimiento, type TipoSeguible } from "@/hooks/use-seguimiento";
+import type { FollowKind } from "@/hooks/use-follows";
 
 export interface SeguirBotonProps extends BotonNativo, AspectoSeguir {
   ref?: React.Ref<HTMLButtonElement>;
-  targetType: TargetType;
+  targetType: TipoSeguible;
   targetId: string;
   /**
    * Ids equivalentes que se siguen y se dejan de seguir juntos con `targetId`
@@ -54,7 +54,7 @@ export interface SeguirBotonProps extends BotonNativo, AspectoSeguir {
   onAlternar?: (ahoraSigue: boolean) => void;
 }
 
-function iconoPorDefecto(tipo: TargetType): IconoSeguir {
+function iconoPorDefecto(tipo: TipoSeguible): IconoSeguir {
   return tipo === "licitacion" || tipo === "empresa" ? "estrella" : "campana";
 }
 
@@ -74,9 +74,7 @@ export function SeguirBoton({
     () => (equivalentes && equivalentes.length > 0 ? equivalentes : [targetId]),
     [equivalentes, targetId],
   );
-  // El objetivo viaja porque la fuente de órganos (cuentas) pregunta por él
-  // en vez de listar; las demás lo ignoran.
-  const seguimiento = useSeguimiento(targetType, kind, objetivo);
+  const seguimiento = useSeguimiento(targetType, kind);
 
   const sigue = seguimiento.sigue(objetivo);
   const nombre = etiqueta ?? targetId;

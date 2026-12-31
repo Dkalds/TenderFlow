@@ -465,7 +465,7 @@ describe("Dirección › Detalle", () => {
     });
 
     const fila = (await screen.findByRole("list", { name: "Cuánto ganas por cliente" })).firstElementChild!;
-    expect(destino("Ayuntamiento de Madrid")).toBe("/mercado?vista=organos&organo_q=Ayuntamiento%20de%20Madrid");
+    expect(destino("Ayuntamiento de Madrid")).toBe("/organos/ficha?organo=Ayuntamiento%20de%20Madrid");
     expect(fila).toHaveTextContent("8 de 10");
     expect(fila).toHaveTextContent("Por encima de tu media: margen 49–94 %");
     expect(screen.getByText("Tu media, 40 %")).toBeInTheDocument();
