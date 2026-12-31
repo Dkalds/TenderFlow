@@ -60,6 +60,20 @@ def redactar(needs: Mapping[str, Any]) -> tuple[str, str]:
     def output(job: str, nombre: str) -> str:
         return str((needs.get(job, {}).get("outputs") or {}).get(nombre, ""))
 
+    if resultado("pedir_web") not in ("success", "skipped"):
+        sin_web = (
+            "Vercel no aceptó construir la web, que sigue en la versión anterior. La entrega "
+            "siguiente la vuelve a pedir. Si se repite, mirá en el run qué contestó: el cupo "
+            "diario de despliegues o un hook borrado (secret VERCEL_DEPLOY_HOOK_URL)."
+        )
+        resto = {job: datos for job, datos in needs.items() if job != "pedir_web"}
+        if all(resultado(job) in ("success", "skipped") for job in resto):
+            return (
+                "Entrega: Vercel no aceptó construir la web",
+                f"La API está bien. {sin_web} «Re-run failed jobs» la pide ahora.",
+            )
+        titulo, cuerpo = redactar(resto)
+        return titulo, f"{cuerpo}\n\nAdemás, {sin_web}"
     plan = needs.get("plan", {}).get("outputs") or {}
     if plan.get("accion") == "parar":
         return (

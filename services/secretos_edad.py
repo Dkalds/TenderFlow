@@ -92,6 +92,7 @@ NO_ROTAN: Mapping[str, str] = {
     "HEALTHCHECK_HEARTBEAT_URL": "URL del latido: quien la conoce solo puede fingirlo",
     "RENDER_DEPLOY_HOOK_URL": "quien la conoce solo puede redesplegar master",
     "RENDER_MCP_DEPLOY_HOOK_URL": "quien la conoce solo puede redesplegar master",
+    "VERCEL_DEPLOY_HOOK_URL": "quien la conoce solo puede construir la web de master",
     # pragma: allowlist nextline secret -- motivo
     "EMAIL_WEBHOOK_SECRET": "autentica los avisos del ESP: solo sirve para fingir un rebote",
     "VIGIA_TURNOS_APP_ID": "identificador; lo que rota es su APP_PRIVATE_KEY",

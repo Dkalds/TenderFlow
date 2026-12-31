@@ -132,6 +132,16 @@ def ultimo_intento(repo: str) -> Intento | None:
     return None
 
 
+def web_publicada(repo: str) -> str | None:
+    """El commit de la última web en producción: Vercel lo apunta en GitHub al publicarla."""
+    ruta = f"repos/{repo}/deployments"
+    for web in json.loads(salida("gh", "api", f"{ruta}?environment=Production&per_page=10")):
+        estados = json.loads(salida("gh", "api", f"{ruta}/{web['id']}/statuses"))
+        if any(e["state"] == "success" for e in estados):
+            return str(web["sha"])
+    return None
+
+
 def desplegado_a_mano(repo: str, desde: str) -> str | None:
     """URL de un ``deploy.yml`` lanzado a mano después de ``desde`` (ISO 8601)."""
     limite = datetime.fromisoformat(desde)

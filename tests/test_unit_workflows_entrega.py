@@ -75,10 +75,11 @@ def test_permisos_minimos() -> None:
     lectura = {"contents": "read", "actions": "read"}
     estado = {"statuses": "write"}
     assert {n: j["permissions"] for n, j in JOBS.items() if "permissions" in j} == {
-        "plan": lectura,
+        "plan": lectura | {"deployments": "read"},
         "migrar": lectura,
         "desplegar": lectura | estado,
         "volver": lectura | estado,
+        "pedir_web": {},
         "web": estado,
         "avisar": lectura | {"checks": "read"},
     }
@@ -168,6 +169,64 @@ def test_la_web_recibe_paso_solo_con_la_api_verificada_o_sin_nada_que_desplegar(
     assert "context=API lista para la web" in paso_entrega["run"]
     assert paso_entrega["env"]["COMMIT_SHA"] == _HEAD_SHA
     assert "COMMIT_SHA" not in paso_deploy["env"]  # el del workflow, el mismo que se despliega
+
+
+def test_la_web_se_pide_a_vercel_en_la_entrega_y_en_un_deploy_a_mano() -> None:
+    en_entrega, en_deploy = JOBS["pedir_web"], DEPLOY["jobs"]["pedir_web"]
+    assert en_entrega["if"] == "needs.plan.outputs.pedir_web == 'true'"
+    assert JOBS["plan"]["outputs"]["pedir_web"] == "${{ steps.plan.outputs.pedir_web }}"
+    assert "pedir_web" in JOBS["avisar"]["needs"]
+    # Llamado desde la entrega no la pide otra vez: gastaría dos despliegues del cupo.
+    assert {c.strip() for c in en_deploy["if"].split("&&")} == {
+        "!cancelled()",
+        "github.event_name == 'workflow_dispatch'",
+        "!inputs.vuelta_atras",
+        "needs.deploy.outputs.api_verificada == 'true'",
+    }
+    # El hook construye la punta: de otro commit saldría una web que nadie marca.
+    aviso, pedir = en_deploy["steps"]
+    assert aviso["if"] == "env.COMMIT_SHA != github.sha"
+    assert pedir == en_entrega["steps"][0] | {"if": "env.COMMIT_SHA == github.sha"}
+    # La URL es una clave: no la ve ningún código del repo.
+    for job in (en_entrega, en_deploy):
+        assert job["permissions"] == {}
+        assert not any("uses" in p for p in job["steps"])
+
+
+@pytest.mark.parametrize(
+    ("hook", "http", "codigo", "llamadas"),
+    [
+        ("https://hook.example", "201", 0, 1),
+        ("https://hook.example", "429", 1, 1),
+        ("", "", 0, 0),  # sin configurar todavía: Vercel sigue construyendo en cada push
+    ],
+)
+def test_pedir_la_web(tmp_path: Path, hook: str, http: str, codigo: int, llamadas: int) -> None:
+    """Corre el paso de verdad, con un ``curl`` que apunta lo que le pasan."""
+    llamado = tmp_path / "llamado"
+    doble = tmp_path / "curl"
+    doble.write_text(
+        f'#!/bin/sh\necho "$*" >> {llamado}\nprintf {http or 0}\n',
+        encoding="utf-8",
+    )
+    doble.chmod(0o755)
+    (paso,) = JOBS["pedir_web"]["steps"]
+    r = subprocess.run(
+        ["bash", "-c", paso["run"]],
+        check=False,
+        capture_output=True,
+        text=True,
+        env={
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "RUNNER_TEMP": str(tmp_path),
+            "DEPLOY_HOOK": hook,
+        },
+    )
+    assert r.returncode == codigo
+    lineas = llamado.read_text(encoding="utf-8").splitlines() if llamado.exists() else []
+    assert len(lineas) == llamadas
+    assert all(linea.endswith(hook) for linea in lineas)
+    assert not hook or hook not in r.stdout + r.stderr
 
 
 def test_se_vuelve_solo_si_el_commit_nuevo_es_el_culpable() -> None:

@@ -314,10 +314,24 @@ def _needs(
         (_needs(desplegar="failure", api_verificada="true"), "la API está bien"),
         (_needs(web="failure"), "la API está bien"),
         (_needs(web="cancelled"), "la API está bien"),
+        (_needs(web="success", pedir_web="failure"), "Vercel no aceptó"),
+        (
+            _needs(desplegar="success", api_verificada="true", pedir_web="failure"),
+            "Vercel no aceptó",
+        ),
+        # Si además falla la API, eso es lo que hay que contar.
+        (_needs(desplegar="failure", volver="failure", pedir_web="failure"), "URGENTE"),
+        (
+            _needs(desplegar="failure", api_verificada="true", pedir_web="failure"),
+            "la API está bien",
+        ),
     ],
 )
 def test_el_aviso_dice_en_que_estado_quedo_produccion(needs: dict[str, Any], titulo: str) -> None:
-    assert titulo in avisar_entrega.redactar(needs)[0]
+    asunto, cuerpo = avisar_entrega.redactar(needs)
+    assert titulo in asunto
+    # Falle lo que falle además, el correo no calla que la web no se construyó.
+    assert ("Vercel no aceptó" in cuerpo) == ("pedir_web" in needs)
 
 
 def test_el_aviso_de_parada_lleva_el_motivo_y_los_comandos() -> None:
