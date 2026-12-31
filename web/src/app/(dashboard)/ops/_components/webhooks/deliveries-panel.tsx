@@ -1,28 +1,20 @@
 "use client";
 
 /**
- * Historial de entregas de un webhook: el único sitio donde se ve si la
- * integración está entregando de verdad o lleva días devolviendo 500.
- *
- * Desde la vista del equipo (`editable`), una entrega que agotó sus reintentos
- * (`failed`) se puede reenviar: la API la deja en cola y el job de reintentos
- * la manda con el mismo cuerpo y la misma firma que la primera vez. Las de
- * prueba no pasan por esa cola (no guardan el cuerpo), y por eso no ofrecen el
- * botón.
+ * Historial de entregas de un webhook: donde se ve si la integración está entregando de
+ * verdad o lleva días devolviendo 500. Reenviar una se hace desde Equipo › Conexiones.
  */
 
-import { RotateCcw } from "lucide-react";
 import { PanelEmpty, PanelError } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Th } from "@/components/ui/table";
-import { useRedeliverWebhook, useWebhookDeliveries, type WebhookDelivery } from "@/hooks/use-webhooks";
+import { useWebhookDeliveries, type WebhookDelivery } from "@/hooks/use-webhooks";
 import { formatDate } from "./formato";
 
 function Resultado({ delivery }: { delivery: WebhookDelivery }) {
   // `pending` es una entrega en cola de reintento: su último intento falló,
-  // pero todavía no está perdida, y pintarla como «Fallo» invita a reenviarla.
+  // pero todavía no está perdida, y «Fallo» diría que sí.
   if (delivery.estado === "pending") {
     return (
       <Badge variant="warning" size="sm">
@@ -41,17 +33,13 @@ function Resultado({ delivery }: { delivery: WebhookDelivery }) {
 
 export function DeliveriesPanel({
   webhookId,
-  organizationId = null,
-  editable = false,
+  organizationId,
 }: {
   webhookId: number;
   /** Organización del webhook: las rutas por id la buscan en la query. */
-  organizationId?: number | null;
-  /** Solo la vista del equipo reenvía; la global de `/ops` es de lectura. */
-  editable?: boolean;
+  organizationId: number | null;
 }) {
   const { data, isPending, error, refetch } = useWebhookDeliveries(webhookId, organizationId);
-  const reenviar = useRedeliverWebhook(webhookId, organizationId);
 
   if (isPending) return <Skeleton className="h-20 w-full" />;
   // Sin esto, un fallo al leer el historial se pintaba como «sin entregas»:
@@ -67,13 +55,7 @@ export function DeliveriesPanel({
     );
   }
   if (!data?.length) {
-    return (
-      <PanelEmpty
-        size="sm"
-        title="Sin entregas todavía"
-        hint="Aparecerán aquí cuando llegue el primer evento o cuando envíes una entrega de prueba."
-      />
-    );
+    return <PanelEmpty size="sm" title="Sin entregas todavía" hint="Aparecerán aquí cuando llegue el primer evento." />;
   }
 
   return (
@@ -84,11 +66,6 @@ export function DeliveriesPanel({
             <Th className="px-3 py-2 text-left">Evento</Th>
             <Th className="px-3 py-2 text-left">Resultado</Th>
             <Th className="px-3 py-2 text-left">Cuándo</Th>
-            {editable && (
-              <Th className="px-3 py-2 text-right">
-                <span className="sr-only">Acciones</span>
-              </Th>
-            )}
           </tr>
         </thead>
         <tbody>
@@ -99,22 +76,6 @@ export function DeliveriesPanel({
                 <Resultado delivery={delivery} />
               </td>
               <td className="text-muted-foreground px-3 py-2">{formatDate(delivery.created_at)}</td>
-              {editable && (
-                <td className="px-3 py-2 text-right">
-                  {delivery.estado === "failed" && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={reenviar.isPending && reenviar.variables === delivery.id}
-                      onClick={() => reenviar.mutate(delivery.id)}
-                      aria-label={`Reenviar la entrega ${delivery.event_type} del ${formatDate(delivery.created_at)}`}
-                    >
-                      <RotateCcw aria-hidden="true" />
-                      Reenviar
-                    </Button>
-                  )}
-                </td>
-              )}
             </tr>
           ))}
         </tbody>

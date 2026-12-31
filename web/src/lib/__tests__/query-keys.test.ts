@@ -136,6 +136,7 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.perfilKeys.propuesta, [7], [8]),
   muestra(k.perfilKeys.empresas, ["indra"], ["ibermatica"]),
   muestra(k.feedbackKeys.queue, ["uncertainty"], ["random"]),
+  muestra(k.webhookKeys.deEquipo, [3], [4]),
   muestra(k.webhookKeys.deliveries, [3], [null]),
   muestra(k.adminKeys.solicitudes.vista, ["pendiente"], ["historico"]),
   muestra(k.adminKeys.dlq.estado, ["abiertas"], ["agotadas"]),

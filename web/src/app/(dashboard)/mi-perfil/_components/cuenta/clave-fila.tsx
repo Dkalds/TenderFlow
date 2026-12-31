@@ -53,19 +53,7 @@ function detalle(clave: MiClave, estado: EstadoClave): string {
   return partes.join(" · ");
 }
 
-export function ClaveFila({
-  clave,
-  organizationId,
-  onRotada,
-  children,
-}: {
-  clave: MiClave;
-  /** Solo si la clave es de una organización: cambia a quién se le pide rotarla. */
-  organizationId?: number;
-  onRotada: (token: string, nota: string) => void;
-  /** Lo que solo tienen las de organización: permisos y quién la creó. */
-  children?: React.ReactNode;
-}) {
+export function ClaveFila({ clave, onRotada }: { clave: MiClave; onRotada: (token: string, nota: string) => void }) {
   const [dialogo, setDialogo] = React.useState<"rotar" | "revocar" | null>(null);
   // eslint-disable-next-line react-hooks/purity -- la caducidad se mide contra ahora
   const estado = estadoDe(clave, new Date());
@@ -83,34 +71,22 @@ export function ClaveFila({
           </Badge>
           {estado !== "viva" && (
             <Badge variant="outline" size="sm">
-              {estado === "revocada" ? "Revocada" : "Caducada"}
+              {estado === "revocada" ? "Retirada" : "Caducada"}
             </Badge>
           )}
         </p>
         <p className="text-tf-meta text-muted-foreground mt-1">{detalle(clave, estado)}</p>
-        {children}
       </div>
       {estado === "viva" && (
         <div className="flex shrink-0 gap-2">
           <Button size="sm" variant="outline" onClick={() => setDialogo("rotar")}>
-            Rotar
+            Cambiar
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setDialogo("revocar")}>
-            Revocar
+            Retirar
           </Button>
-          <RotarClaveDialog
-            clave={clave}
-            organizationId={organizationId}
-            open={dialogo === "rotar"}
-            onOpenChange={cerrar}
-            onRotada={onRotada}
-          />
-          <RevocarClaveDialog
-            clave={clave}
-            organizationId={organizationId}
-            open={dialogo === "revocar"}
-            onOpenChange={cerrar}
-          />
+          <RotarClaveDialog clave={clave} open={dialogo === "rotar"} onOpenChange={cerrar} onRotada={onRotada} />
+          <RevocarClaveDialog clave={clave} open={dialogo === "revocar"} onOpenChange={cerrar} />
         </div>
       )}
     </li>

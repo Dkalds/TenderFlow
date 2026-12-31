@@ -16,6 +16,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type OrganizationMember, useOrganizationMembers } from "@/hooks/use-organization";
+import { useWebhooksDeEquipo } from "@/hooks/use-webhooks";
 import { descargarBlob } from "@/lib/export";
 import { getErrorMessage } from "@/lib/query-feedback";
 import { toast } from "@/lib/toast";
@@ -28,6 +29,7 @@ import {
   useAuditoriaOrganizacion,
 } from "../../_hooks/use-auditoria-organizacion";
 import { contarCambio, type Destino } from "../../_lib/cambios-equipo";
+import { estadoDe, nombreConexion } from "../../_lib/conexiones";
 import { ENLACE } from "../personas/ficha-persona";
 
 type OnVer = (...destino: Destino) => void;
@@ -47,6 +49,7 @@ export function Cambios({ organizationId, onVer }: { organizationId: number; onV
         <h2 id="equipo-cambios" className={TITULO}>
           Lo que ha cambiado en el equipo
         </h2>
+        <SinRespuesta organizationId={organizationId} onVer={onVer} />
         {alReves ? null : <Lista organizationId={organizationId} rango={rango} onVer={onVer} />}
       </section>
       <section aria-labelledby="equipo-excel" className="space-y-4">
@@ -79,6 +82,29 @@ export function Cambios({ organizationId, onVer }: { organizationId: number; onV
         <p className="text-tf-meta text-muted-foreground">Solo lo ven propietarios y administradores.</p>
       </section>
     </div>
+  );
+}
+
+/** Un programa que ha dejado de recibir avisos no deja rastro en la lista: se dice encima. */
+function SinRespuesta({ organizationId, onVer }: { organizationId: number; onVer: OnVer }) {
+  const { data } = useWebhooksDeEquipo(organizationId);
+  const caidas = data?.filter((conexion) => /rota|parada/.test(estadoDe(conexion))) ?? [];
+  if (!caidas.length) return null;
+  return (
+    <p className="bg-sol/25 text-tf-body mt-3 flex min-h-12 items-center justify-between gap-3 rounded-md px-4 py-2">
+      <span className="min-w-0 font-medium wrap-anywhere">
+        {caidas.length === 1
+          ? `${nombreConexion(caidas[0])} no responde`
+          : `${formatNumber(caidas.length)} programas no responden`}
+      </span>
+      <button
+        type="button"
+        onClick={() => onVer("integraciones")}
+        className={`${ENLACE} diana-tactil flex-none cursor-pointer`}
+      >
+        Arreglar
+      </button>
+    </p>
   );
 }
 

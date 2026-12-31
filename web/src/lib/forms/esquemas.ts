@@ -326,7 +326,7 @@ export const webhook = esquemaDeDto("WebhookCreate")(
         z.startsWith("https://", "La URL debe empezar por https://"),
         z.maxLength(500, "Máximo 500 caracteres."),
       ),
-    event_types: z.array(z.string()),
+    event_types: z.array(z.string()).check(z.minLength(1, "Elige al menos un aviso.")),
     formato: z.enum(FORMATOS),
   },
   // La organización es la que se está mirando en la consola.

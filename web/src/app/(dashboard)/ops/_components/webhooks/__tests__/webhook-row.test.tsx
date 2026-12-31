@@ -1,17 +1,10 @@
-/**
- * Ficha de webhook: eliminarlo, rotar su secreto y reenviar una entrega fallida
- * (CU-33). Con los hooks reales y `fetch` doblado: importa la petición que sale.
- */
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-
-vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
-
-import { toast } from "@/lib/toast";
+/** Un webhook en la lista global de Ops: de quién es y cómo le va, sin nada que tocar (CU-33). */
+import { expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
-import { pedidas, respuesta, servir } from "@/test/respuesta-api";
-import { WebhookRow } from "../webhook-row";
+import { pedidas, servir } from "@/test/respuesta-api";
 import type { WebhookAmpliado } from "../../../_hooks/use-webhooks-ambito";
+import { WebhookRow } from "../webhook-row";
 
 const WEBHOOK = {
   id: 5,
@@ -20,15 +13,10 @@ const WEBHOOK = {
   event_types: ["pursuit.*"],
   active: true,
   organization_id: 12,
+  organization_name: "Acme",
   formato: "slack_blocks",
   failure_count: 0,
 } as WebhookAmpliado;
-
-// Con su organización: sin ella la API busca en la personal y responde 404.
-const ELIMINAR = "DELETE /api/v1/webhooks/5?organization_id=12";
-const ROTAR = "POST /api/v1/webhooks/5/rotate-secret?organization_id=12";
-const ENTREGAS = "GET /api/v1/webhooks/5/deliveries?organization_id=12";
-const REENVIAR = "POST /api/v1/webhooks/5/deliveries/31/redeliver?organization_id=12";
 
 const entrega = (id: number, event_type: string, status_code: number, estado: string | null) => ({
   id,
@@ -40,110 +28,24 @@ const entrega = (id: number, event_type: string, status_code: number, estado: st
   estado,
 });
 
-let respuestas: Record<string, unknown>;
-let fetchMock: ReturnType<typeof servir>;
-
-function pintar(cambios: Partial<WebhookAmpliado> = {}, editable = true) {
-  render(<WebhookRow webhook={{ ...WEBHOOK, ...cambios }} editable={editable} />, { wrapper: conProveedores() });
-}
-
-const pulsar = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-
-beforeEach(() => {
-  respuestas = {
-    [ELIMINAR]: respuesta(204),
-    [ROTAR]: { id: 5, secret: "whsec_nuevo", rotated_at: "2026-10-23T10:00:00+00:00" }, // pragma: allowlist secret
-    [ENTREGAS]: [
-      entrega(31, "pursuit.updated", 500, "failed"),
-      entrega(32, "pursuit.created", 503, "pending"),
-      entrega(33, "ping", 0, null),
-      entrega(34, "pursuit.won", 200, "delivered"),
-    ],
-    [REENVIAR]: respuesta(202, { status: "encolada" }),
-  };
-  fetchMock = servir((url, metodo) => respuestas[`${metodo} ${url}`] ?? respuesta(404, { detail: "no" }));
-});
-
-describe("WebhookRow: lo que rompe la integración pide confirmación", () => {
-  it.each([
-    ["Eliminar Slack del equipo", /Confirmar la eliminación de Slack del equipo/, /no se puede deshacer/],
-    ["Rotar el secreto de Slack del equipo", /Confirmar la rotación/, /deja de firmar en el acto/],
-  ])("«%s» avisa con el foco en «Cancelar», y cancelar no pide nada", (boton, grupo, aviso) => {
-    pintar();
-    pulsar(boton);
-
-    expect(within(screen.getByRole("group", { name: grupo })).getByText(aviso)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
-
-    pulsar("Cancelar");
-    expect(screen.queryByRole("group", { name: grupo })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: boton })).toHaveFocus();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("«Sí, eliminar» borra ese webhook en su organización", async () => {
-    pintar();
-    pulsar("Eliminar Slack del equipo");
-    pulsar("Sí, eliminar");
-
-    await waitFor(() => expect(pedidas(fetchMock, "DELETE")).toEqual([ELIMINAR]));
-    await waitFor(() => expect(screen.queryByRole("group", { name: /Confirmar la eliminación/ })).toBeNull());
-  });
-
-  it("«Sí, rotar» rota en su organización y enseña el secreto una vez", async () => {
-    pintar();
-    pulsar("Rotar el secreto de Slack del equipo");
-    pulsar("Sí, rotar");
-
-    expect(await screen.findByText("whsec_nuevo")).toBeInTheDocument();
-    expect(pedidas(fetchMock, "/rotate-secret")).toEqual([ROTAR]);
-    expect(screen.getByText(/El secreto anterior ya no firma/)).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: /Confirmar la rotación/ })).not.toBeInTheDocument();
-
-    pulsar("Ya lo he guardado");
-    expect(screen.queryByText("whsec_nuevo")).not.toBeInTheDocument();
-  });
-});
-
-describe("WebhookRow: reenviar una entrega", () => {
-  it("solo las fallidas se reenvían, y la petición va a su webhook y su organización", async () => {
-    pintar();
-    pulsar("Ver entregas");
-
-    // La `pending` ya está en cola, el ping no guarda cuerpo y la entregada no falló.
-    fireEvent.click(await screen.findByRole("button", { name: /Reenviar la entrega/ }));
-    expect(screen.getByText("En cola · 503")).toBeInTheDocument();
-
-    await waitFor(() => expect(pedidas(fetchMock, "/redeliver")).toEqual([REENVIAR]));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/en cola/i)));
-    // El historial se vuelve a pedir para que la fila diga que está en cola.
-    await waitFor(() => expect(pedidas(fetchMock, ENTREGAS).length).toBeGreaterThan(1));
-  });
-
-  it("un 409 dice que esa entrega ya no se puede reenviar", async () => {
-    respuestas[REENVIAR] = respuesta(409, { detail: "La entrega ya se completó." });
-    pintar();
-    pulsar("Ver entregas");
-    fireEvent.click(await screen.findByRole("button", { name: /Reenviar la entrega/ }));
-
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("No se pudo reenviar la entrega", {
-        description: "Esa entrega ya se completó o no se puede reenviar",
-      }),
-    );
-  });
-});
-
-// La lista global mezcla organizaciones y no lleva interruptor.
+// La lista global mezcla organizaciones: cada equipo gestiona las suyas en Equipo › Conexiones.
 it.each([
   [true, "Activo"],
   [false, "Desactivado"],
-])("de solo lectura (activo: %s) dice organización y «%s», y no ofrece acciones", async (active, estado) => {
-  pintar({ active, organization_name: "Acme" }, false);
+])("(activo: %s) dice organización, «%s» y sus entregas, y no ofrece acciones", async (active, estado) => {
+  const fetchMock = servir(() => [
+    entrega(31, "pursuit.updated", 500, "failed"),
+    entrega(32, "pursuit.created", 503, "pending"),
+  ]);
+  render(<WebhookRow webhook={{ ...WEBHOOK, active }} />, { wrapper: conProveedores() });
   expect(screen.getByText("Acme")).toBeInTheDocument();
   expect(screen.getByText(estado)).toBeInTheDocument();
 
-  pulsar("Ver entregas");
-  expect(await screen.findByText("pursuit.updated")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /Eliminar|Rotar el secreto|Reenviar/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Ver entregas" }));
+  expect(await screen.findByText("Fallo · 500")).toBeInTheDocument();
+  // En cola todavía no está perdida.
+  expect(screen.getByText("En cola · 503")).toBeInTheDocument();
+  // Con su organización: sin ella la API busca en la personal y responde 404.
+  expect(pedidas(fetchMock)).toEqual(["GET /api/v1/webhooks/5/deliveries?organization_id=12"]);
+  expect(screen.getAllByRole("button")).toHaveLength(1);
 });

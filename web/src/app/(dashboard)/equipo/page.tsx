@@ -36,12 +36,8 @@ const EmpresaView = dynamic(() => import("./_components/empresa/empresa-view").t
 const MetodoView = dynamic(() => import("./_components/metodo/metodo-view").then((modulo) => modulo.MetodoView), {
   loading,
 });
-const WebhooksEquipoView = dynamic(
-  () => import("../ops/_components/webhooks-view").then((modulo) => modulo.WebhooksEquipoView),
-  { loading },
-);
-const ClavesOrganizacionCard = dynamic(
-  () => import("./_components/claves-organizacion-card").then((modulo) => modulo.ClavesOrganizacionCard),
+const ConexionesView = dynamic(
+  () => import("./_components/conexiones/conexiones-view").then((modulo) => modulo.ConexionesView),
   { loading },
 );
 const ActividadView = dynamic(
@@ -84,7 +80,6 @@ export default function EquipoPage() {
   const organizationId = hidratado ? idActivo : undefined;
   const organizacion = listado?.find(({ id }) => id === organizationId);
   const canManage = organizacion?.role === "owner" || organizacion?.role === "admin";
-  const isPersonal = organizacion?.is_personal ?? false;
   const pestanas = canManage ? PESTANAS_GESTOR : PESTANAS;
 
   // Método era parte de «Organización»: sus enlaces llegan con la pestaña antigua.
@@ -141,11 +136,8 @@ export default function EquipoPage() {
       ) : pestana === "actividad" ? (
         <ActividadView key={organizacion.id} organizacion={organizacion} canManage={canManage} onVer={abrirPestana} />
       ) : (
-        <div className="h-full space-y-5 overflow-y-auto p-4 md:p-6">
-          <WebhooksEquipoView />
-          {/* `key`: el secreto recién creado no puede seguir en pantalla al cambiar de organización. */}
-          {!isPersonal && <ClavesOrganizacionCard key={organizacion.id} organizationId={organizacion.id} />}
-        </div>
+        // `key`: la clave recién creada no puede seguir en pantalla al cambiar de organización.
+        <ConexionesView key={organizacion.id} organizacion={organizacion} />
       )}
     </SpaceShell>
   );

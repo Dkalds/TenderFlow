@@ -51,12 +51,12 @@ vi.mock("../_components/metodo/metodo-view", () => ({
     );
   },
 }));
-vi.mock("../../ops/_components/webhooks-view", () => ({
-  WebhooksEquipoView: () => <p>webhooks del equipo</p>,
-}));
-vi.mock("../_components/claves-organizacion-card", () => ({
-  ClavesOrganizacionCard: ({ organizationId }: { organizationId: number }) => (
-    <p>claves de la organización {organizationId}</p>
+vi.mock("../_components/conexiones/conexiones-view", () => ({
+  ConexionesView: () => (
+    <>
+      <p>a qué programas avisa Outvey</p>
+      <Ensayo />
+    </>
   ),
 }));
 vi.mock("../_components/actividad/actividad-view", () => ({
@@ -70,8 +70,8 @@ vi.mock("../_components/actividad/actividad-view", () => ({
 import EquipoPage from "@/app/(dashboard)/equipo/page";
 import { irA, router } from "@/test/navegacion-superficial";
 
-function fijarRol(role: string, is_personal = false) {
-  organizaciones.data = [{ id: 21, name: "Equipo SAP", role, is_personal }];
+function fijarRol(role: string) {
+  organizaciones.data = [{ id: 21, name: "Equipo SAP", role, is_personal: false }];
 }
 
 const abrir = (pestana: string) => fireEvent.click(screen.getByRole("tab", { name: pestana }));
@@ -120,7 +120,7 @@ describe("EquipoPage — enlace a una pestaña", () => {
     render(<EquipoPage />);
 
     expect(abierta()).toBe("Conexiones");
-    expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
+    expect(await screen.findByText("a qué programas avisa Outvey")).toBeInTheDocument();
   });
 
   it("cambiar de pestaña la escribe en la URL sin navegar y suelta el panel del enlace", () => {
@@ -154,8 +154,7 @@ describe("EquipoPage — pestañas por rol", () => {
     expect(abierta()).toBe("Método");
     expect(window.location.hash).toBe("#pesos");
     abrir("Conexiones");
-    expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
-    expect(await screen.findByText("claves de la organización 21")).toBeInTheDocument();
+    expect(await screen.findByText("a qué programas avisa Outvey")).toBeInTheDocument();
   });
 
   it.each(["member", "viewer"])("un %s ve la actividad, pero no las conexiones", async (role) => {
@@ -165,28 +164,19 @@ describe("EquipoPage — pestañas por rol", () => {
     abrir("Actividad");
     expect(await screen.findByText("cambió los pesos")).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Conexiones" })).not.toBeInTheDocument();
-    expect(screen.queryByText("webhooks del equipo")).not.toBeInTheDocument();
-  });
-
-  it("una organización personal no ofrece claves de equipo: la API las rechaza", async () => {
-    fijarRol("owner", true);
-    render(<EquipoPage />);
-
-    abrir("Conexiones");
-    expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
-    expect(screen.queryByText(/claves de la organización/)).not.toBeInTheDocument();
+    expect(screen.queryByText("a qué programas avisa Outvey")).not.toBeInTheDocument();
   });
 
   it("al perder el permiso de gestión, vuelve a Personas en vez de quedarse en blanco", async () => {
     fijarRol("owner");
     const { rerender } = render(<EquipoPage />);
     abrir("Conexiones");
-    expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
+    expect(await screen.findByText("a qué programas avisa Outvey")).toBeInTheDocument();
 
     fijarRol("member");
     rerender(<EquipoPage />);
     expect(abierta()).toBe("Personas");
-    expect(screen.queryByText("webhooks del equipo")).not.toBeInTheDocument();
+    expect(screen.queryByText("a qué programas avisa Outvey")).not.toBeInTheDocument();
   });
 });
 
@@ -216,7 +206,7 @@ describe("EquipoPage — lo que se deja a medias", () => {
     expect(abierta()).toBe("Personas");
   });
 
-  it.each(["metodo"])("en `?tab=%s`, lo de una organización no sigue en otra", async (pestana) => {
+  it.each(["metodo", "integraciones"])("en `?tab=%s`, lo de una organización no sigue en otra", async (pestana) => {
     organizaciones.data = [21, 22].map((id) => ({ id, name: `Equipo ${id}`, role: "owner", is_personal: false }));
     irA(`/equipo?tab=${pestana}`);
     const { rerender } = render(<EquipoPage />);
