@@ -75,6 +75,8 @@ describe("First Load del dashboard: lo que se carga al usarse", { timeout: 60_00
     ["/oportunidades", () => import("@/app/(dashboard)/oportunidades/page"), [SELECT, DIALOG, EDITOR_ETIQUETAS]],
     ["/radar", () => import("@/app/(dashboard)/radar/_components/radar-view"), BANDEJAS],
     ["/mi-watchlist", () => import("@/app/(dashboard)/mi-watchlist/page"), [EDITOR_ETIQUETAS, SHEET, DIALOG]],
+    // El diálogo de «cambios sin guardar» llega con el primer cambio.
+    ["/mi-perfil", () => import("@/app/(dashboard)/mi-perfil/page"), [...MENUS, SELECT, SHEET, DIALOG]],
     ["/equipo", () => import("@/app/(dashboard)/equipo/page"), FORMULARIOS],
     ["/direccion", () => import("@/app/(dashboard)/direccion/page"), [...MENUS, SELECT, DIALOG]],
   ])("%s no carga lo que difiere", async (_pantalla, cargar, diferidos) => {

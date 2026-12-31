@@ -46,11 +46,11 @@ describe("AvisoCambiosSinGuardar", () => {
   it.each([
     ["«Seguir editando» no navega", "Seguir editando", []],
     ["«Salir sin guardar» va adonde apuntaba, con su query", "Salir sin guardar", [["/radar?tecnologia=SAP"]]],
-  ])("con cambios, un enlace a otra pantalla se para a preguntar: %s", (_caso, boton, navegaciones) => {
+  ])("con cambios, un enlace a otra pantalla se para a preguntar: %s", async (_caso, boton, navegaciones) => {
     renderConEnlaces(true);
 
     expect(pulsar("Radar")).toBe(true);
-    expect(screen.getByRole("dialog", { name: "Tienes cambios sin guardar" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Tienes cambios sin guardar" })).toBeInTheDocument();
     expect(router.push).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: boton }));
