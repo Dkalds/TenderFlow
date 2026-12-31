@@ -43,7 +43,15 @@ import { AgendaContrato } from "./agenda-contrato";
 import { AgendaFechas } from "./agenda-fechas";
 import { AgendaSenal } from "./agenda-senal";
 import { AgendaTareas } from "./agenda-tareas";
-import { bandaDe, claseChip, claveDe, esRevisionDeContrato, etiquetaKind, FORMA_CHIP_PLAZO } from "./agenda-meta";
+import {
+  bandaDe,
+  claseChip,
+  claveDe,
+  esAnticipada,
+  esRevisionDeContrato,
+  etiquetaKind,
+  FORMA_CHIP_PLAZO,
+} from "./agenda-meta";
 import { estadoDeFila, plazoChip, tipoDeFecha, tituloDe } from "./agenda-texto";
 
 /** `ancho`: el nombre de un órgano o de una empresa no cabe en media columna. */
@@ -182,11 +190,11 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
             {item.responsible_name && <Dato label="Responsable" valor={item.responsible_name} />}
             {/* Lo que la ingesta sabe de la licitación, cuando ya está cerrada:
                 es lo que permite decidir cómo se cierra la oportunidad. */}
-            {item.kind === "pursuit" && item.expediente_cerrado && (
+            {item.kind === "pursuit" && item.expediente_cerrado && !esAnticipada(item) && (
               <Dato label="Licitación" valor={estadoLabel(item.expediente_estado) || "Cerrada"} />
             )}
             {(item.kind === "renovacion" || item.kind === "pursuit") && item.adjudicatario && (
-              <Dato ancho label="Adjudicatario" valor={item.adjudicatario} />
+              <Dato ancho label={esAnticipada(item) ? "Lo tiene" : "Adjudicatario"} valor={item.adjudicatario} />
             )}
             {item.kind === "renovacion" && item.riesgo_cambio != null && (
               <Dato
