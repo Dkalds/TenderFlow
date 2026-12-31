@@ -590,10 +590,10 @@ _Sin ítems abiertos._
 - **Riesgo:** bajo — el único riesgo es dejar un gate fuera, y la lista explícita lo evita.
 
 ### [P3] El marco común del dashboard pesa ~850 KB
-- **Estado actual (2026-12-31):** `mixto` — Las cuatro rutas grandes estaban en su objetivo. Medir: `/resumen` después de que pasara a ser un mapa, sin tablas ni gráficos, y con esa cifra bajar su techo. Propietario: fijar los siguientes objetivos, si los quiere. El analizador ya no corre en CI (con Turbopack subía un artefacto vacío): para mirar qué pesa, `next analyze --output` en local.
+- **Estado actual (2026-12-31):** `mixto` — Tres de las cuatro rutas grandes están en su objetivo; falta `/equipo`. Propietario: fijar los siguientes objetivos, si los quiere, y con ellos bajar los techos. El analizador ya no corre en CI (con Turbopack subía un artefacto vacío): para mirar qué pesa, `next analyze --output` en local.
 - **Área:** web/src/components/layout/*, web/src/components/ui/*
 - **Problema:** casi todo lo que carga una ruta es el marco común (453 KB son Next y React).
-- **Medido el 2026-12-01:** /detalle 789.314 bytes, /resumen 824.965 (la pantalla anterior), /equipo 849.965 y /oportunidades/[id] 877.718.
+- **Medido el 2026-12-31:** /detalle 727.203 bytes, /resumen 820.373 (ya con el mapa), /equipo 862.379 (12 KB por encima de su objetivo) y /oportunidades/[id] 841.273.
 - **Palancas que quedan, medidas:** sonner (34,5 KB; `toast()` se importa en 68 módulos), los menús y popovers de Radix del marco (~25 KB, si se cargan al usarlos), el editor del ámbito de la barra (~8 KB) y, en la ficha, el Select del kit de presentación.
 - **Sin probar:** el tooltip propio que sustituyó al de Radix, con un lector de pantalla.
 - **Acceptance criteria:** objetivos nuevos en `web/bundle-budget.json` (o escrito que basta con los actuales).

@@ -93,3 +93,25 @@ operativa de §3.8, y hacerlos **verificables en CI** (no solo documentados).
 * `make check-frontend-invariants` (o `python scripts/check_frontend_invariants.py`).
 * Wiring al job `frontend` de `.github/workflows/ci.yml`: **pendiente de OK humano**
   (AGENTS.md §6 — edición de workflows), añadir como paso en modo aviso.
+
+## Revisión 2026-12-31: filtrar en el navegador un conjunto entero
+
+Licitaciones enseña en cada columna cómo se reparte lo que está en plazo, y ese
+reparto cambia mientras se arrastra un filtro. Pedírselo al servidor en cada gesto
+son decenas de consultas y una pantalla que va por detrás de la mano.
+
+`GET /licitaciones/en-plazo` entrega el conjunto **completo** (790 filas en
+producción el 2026-12-31) y el navegador lo filtra, lo cuenta, lo ordena y lo
+agrupa. No contradice el invariante 1, que prohíbe derivar lo que el endpoint no dio:
+aquí da todas las filas, y contar las que casan es exacto. Vale solo si:
+
+1. **La respuesta no se recorta.** Sin `limit`, sin página y sin tope callado. Un
+   conjunto que no quepa en una respuesta se cuenta en el servidor.
+2. **Se cuentan filas entregadas, nada más.** El Score, los duplicados y qué está en
+   plazo los decide el servidor. No se suman importes; el de un grupo es la mediana de
+   los que lo publican.
+3. **Lo que la lista no lleva lo busca el servidor**: el texto libre y la etiqueta
+   preguntan qué ids casan, y sobre esos se sigue filtrando.
+
+El histórico (más de 100.000 filas) no cumple la primera y sigue paginado, filtrado y
+contado en el servidor.
