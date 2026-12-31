@@ -27,6 +27,7 @@ import anyio
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from httpx2 import Response
 from psycopg.pq import TransactionStatus
 
 from shared.tenant_context import current_organization, tenant_scope
@@ -572,14 +573,17 @@ def test_toda_tabla_con_organization_id_tiene_decision_rls(db: ModuleType) -> No
     assert not {p for p in politicas if p[0] in excluidas}
 
 
-#: Aceptan ``organization_id`` y contestan 200 a quien no es miembro, con el motivo.
-_NO_LEEN_LA_ORGANIZACION: dict[str, str] = {
-    "/api/v1/licitaciones": "solo la usa con `etiqueta_id`, y ahí la resuelve",
-    "/api/v1/licitaciones/cursor": "solo la usa con `etiqueta_id`, y ahí la resuelve",
-    "/api/v1/exports/download": (
-        "solo la usa con `recurso=pursuits` o al encolar un PDF, y ahí la resuelve"
-    ),
-    "/api/v1/me/notification-preferences": "lee y guarda las preferencias de quien pregunta",
+#: Contestan 200 a quien no es miembro porque solo usan la organización con estos
+#: parámetros, y con ellos sí la comprueban. Vacío: solo toca datos de quien pregunta.
+_NO_LEEN_LA_ORGANIZACION: dict[str, list[dict[str, Any]]] = {
+    "GET /api/v1/licitaciones": [{"etiqueta": 1}],
+    "GET /api/v1/licitaciones/cursor": [{"etiqueta": 1}],
+    "GET /api/v1/exports/download": [
+        {"recurso": "pursuits"},
+        {"format": "pdf", "limit": 50_000},
+    ],
+    "GET /api/v1/me/notification-preferences": [],
+    "PUT /api/v1/me/notification-preferences": [],
 }
 
 _FICHERO = {"content": b"%PDF-1.4", "headers": {"X-Filename": "a.pdf"}}
@@ -645,8 +649,23 @@ def _cuerpo(esquema: dict[str, Any], modelos: dict[str, Any], ajena: int, campo:
     return "x" * min(max(8, esquema.get("minLength", 1)), esquema.get("maxLength", 8))
 
 
-def test_ninguna_ruta_acepta_la_organizacion_de_otro(client: TestClient, db: ModuleType) -> None:
-    """El id de otra organización en cada ruta que lo admite: query, path o cuerpo."""
+def _rechaza_por_pertenencia(respuesta: Response) -> bool:
+    """403 por no ser de la organización, y no por la firma, el CSRF u otro control previo."""
+    return respuesta.status_code == 403 and any(
+        motivo in respuesta.text for motivo in ("No perteneces a esta", "Solo el propietario")
+    )
+
+
+def test_ninguna_ruta_acepta_la_organizacion_de_otro(
+    client: TestClient, db: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """El id de otra organización en cada ruta que lo admite: query, path o cuerpo.
+
+    No cubre las rutas que solo reciben el id de un objeto, sin organización.
+    """
+    # La firma va antes que la pertenencia, y aquí se prueba la segunda.
+    for modulo in ("services.biblioteca", "services.pursuit_attachments"):
+        monkeypatch.setattr(f"{modulo}.verificar_descarga", lambda *_, **__: True)
     intruso, _ = crear_usuario_con_organizacion("rls-intruso@example.test")
     _, ajena = crear_usuario_con_organizacion("rls-victima@example.test")
     esquema = client.app.openapi()
@@ -683,9 +702,15 @@ def test_ninguna_ruta_acepta_la_organizacion_de_otro(client: TestClient, db: Mod
                 )
                 probadas += 1
                 if respuesta.is_success:
-                    abiertas.add(ruta)
-                elif respuesta.status_code != 403:
+                    abiertas.add(nombre_op)
+                elif not _rechaza_por_pertenencia(respuesta):
                     otras[nombre_op] = f"{respuesta.status_code} {respuesta.text[:300]}"
+        for nombre_op, variantes in _NO_LEEN_LA_ORGANIZACION.items():
+            for variante in variantes:
+                respuesta = client.get(
+                    nombre_op.removeprefix("GET "), params=variante | {"organization_id": ajena}
+                )
+                assert _rechaza_por_pertenencia(respuesta), (nombre_op, variante, respuesta.text)
 
     assert probadas > 100, "el recorrido ya no encuentra las rutas"
     assert abiertas == set(_NO_LEEN_LA_ORGANIZACION)
