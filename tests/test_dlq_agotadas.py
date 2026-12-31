@@ -93,6 +93,7 @@ def test_un_aviso_no_se_cierra_por_una_pasada_verde_sino_por_su_expediente(db) -
     _licitacion("pscp:A3", _hace(hours=1))
     presentes = [
         _agotada(scope="parse", ref="A1"),
+        _agotada(scope="licitacion", ref="pscp:A1"),
         _agotada(scope="adjudicacion", ref="pscp:A1:B00000000:100.0"),
     ]
     siguen = [
@@ -104,7 +105,7 @@ def test_un_aviso_no_se_cierra_por_una_pasada_verde_sino_por_su_expediente(db) -
 
     atender_agotadas()
 
-    assert [_estado(f) for f in presentes] == [(True, True, "auto:expediente_presente")] * 2
+    assert [_estado(f) for f in presentes] == [(True, True, "auto:expediente_presente")] * 3
     assert [_estado(f) for f in siguen] == [_SIGUE_AGOTADA] * 3
 
 

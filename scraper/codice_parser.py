@@ -41,6 +41,7 @@ from services.organos_adscripcion import ministerio_de, sector_de
 from shared.dates import es_fecha_plausible, to_iso_date, to_iso_datetime
 from shared.geo import es_nuts_de_pais, es_nuts_supraprovincial, nuts_to_ccaa
 from shared.identidad_placsp import clave_placsp
+from shared.numeric import entero_publicado, numero_publicado
 from shared.sistema_contratacion import SistemaContratacion, desde_codice
 from shared.texto import sin_tildes
 
@@ -100,12 +101,7 @@ def _text(elem: etree._Element | None, xpath: str) -> str | None:
 
 def _float(elem: etree._Element | None, xpath: str) -> float | None:
     raw = _text(elem, xpath)
-    if not raw:
-        return None
-    try:
-        return float(raw.replace(",", "."))
-    except ValueError:
-        return None
+    return numero_publicado(raw.replace(",", ".")) if raw else None
 
 
 def _importe_informado(elem: etree._Element | None, xpath: str) -> float | None:
@@ -148,21 +144,14 @@ def parse_summary(summary: str | None) -> _ResumenAtom:
         "estado": m.group("estado").strip(),
         "moneda": (m.group("moneda") or "EUR").strip(),
     }
-    try:
-        out["importe"] = float(m.group("importe").replace(",", "."))
-    except (ValueError, TypeError):
-        pass
+    importe = numero_publicado(m.group("importe").replace(",", "."))
+    if importe is not None:
+        out["importe"] = importe
     return out
 
 
 def _int(elem: etree._Element | None, xpath: str) -> int | None:
-    raw = _text(elem, xpath)
-    if not raw:
-        return None
-    try:
-        return int(float(raw))
-    except (ValueError, TypeError):
-        return None
+    return entero_publicado(_float(elem, xpath))
 
 
 # Dónde dice un `cac:TenderResult` a qué lote corresponde, en orden de
@@ -291,7 +280,7 @@ def _fechas_de_anuncios_de_modificacion(entry: etree._Element, cfs: str) -> list
 def _numero_de_orden(numero: str | None) -> tuple[int, str]:
     """Orden de las modificaciones por su ``cbc:ID``: numérico si lo es («10» tras «9»)."""
     texto = numero or ""
-    return (int(texto), "") if texto.isdigit() else (2**31, texto)
+    return (int(texto), "") if texto.isdecimal() and len(texto) < 10 else (2**31, texto)
 
 
 def _plazo(bloque: etree._Element, nombre: str) -> tuple[float | None, str | None]:
@@ -770,9 +759,9 @@ def adscripcion_de_entry(
     cadena = textos(f"{base}//cacext:ParentLocatedParty/cac:PartyName/cbc:Name")
     if esquemas == ESQUEMAS_ORGANO_AGREGADAS:
         cadena = cadena[::-1]
-    actividades = tuple(
-        dict.fromkeys(int(a) for a in textos(f"{base}/cbc:ActivityCode") if a.isdecimal())
-    )
+    # Cuatro cifras como mucho: el código real tiene dos y la columna es `smallint`.
+    codigos = textos(f"{base}/cbc:ActivityCode")
+    actividades = tuple(dict.fromkeys(int(a) for a in codigos if a.isdecimal() and len(a) <= 4))
     visto_en = textos("./atom:updated")
     if not nombre or not visto_en or not (cadena or actividades):
         return None

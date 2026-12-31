@@ -321,11 +321,18 @@ class TestReplaceAdjudicaciones:
             "SELECT nif, fecha_extraccion, primera_extraccion FROM adjudicaciones ORDER BY nif"
         ) == [("B11111111", ahora, antes), ("B22222222", ahora, ahora)]
 
-    def test_replace_adjudicaciones_drops_constraint_violation(self):
+    @pytest.mark.parametrize("nombre", ["EMPRESA DOS SL", "UNIQUE OBRAS SL"])
+    def test_replace_adjudicaciones_drops_constraint_violation(self, nombre):
         """Una fecha no ISO viola el CHECK: la fila cuenta como descarte y entra en la DLQ con
-        lo necesario para reintentarla; no se pierde en silencio."""
+        lo necesario para reintentarla; no se pierde en silencio, tampoco si su texto se
+        parece al mensaje de un duplicado."""
         antes = _descartes()
-        mala = _adj(nif="B22222222", importe_adjudicado=2000.0, fecha_adjudicacion="15/01/2025")
+        mala = _adj(
+            nif="B22222222",
+            nombre=nombre,
+            importe_adjudicado=2000.0,
+            fecha_adjudicacion="15/01/2025",
+        )
 
         assert replace_adjudicaciones(
             "TEST-001", [_adj(), mala], run_id="run-42", fuente="placsp"

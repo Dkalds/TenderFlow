@@ -49,9 +49,11 @@ from scraper.puerta_tecnologica import senal_tecnologica as senal_tecnologica
 from scraper.resilience import http_retry
 from services.classification import normalizar_estado
 from services.organos_adscripcion import ministerio_de, sector_de
-from shared.dates import ANIO_MINIMO_PLAUSIBLE, es_fecha_plausible
+from shared.dates import ANIO_MINIMO_PLAUSIBLE, es_fecha_plausible, to_iso_date
 from shared.geo import nuts_to_ccaa
+from shared.numeric import entero_publicado, numero_publicado
 from shared.sistema_contratacion import SistemaContratacion
+from shared.texto import sin_controles
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -146,7 +148,7 @@ _TRAMITACION = {"ordinària": "1", "urgència": "2", "emergència": "3"}
 #: ``durada_contracte`` es una duración («2 anys», «4 anys 9 mesos») o un
 #: periodo («01/01/2027 a 31/12/2027»).
 _DURADA = re.compile(r"(?:(\d{1,3}) anys?)? ?(?:(\d{1,3}) mes(?:os)?)? ?(?:(\d{1,4}) di(?:a|es))?")
-_PERIODE = re.compile(r"(\d{2})/(\d{2})/(\d{4}) a (\d{2})/(\d{2})/(\d{4})")
+_PERIODE = re.compile(r"(\d{2}/\d{2}/\d{4}) a (\d{2}/\d{2}/\d{4})")
 
 # Los cuatro valores de ``racionalitzacio_contractacio`` en el dataset vivo
 # (2026-11-10: 474.829 filas con valor, 1.585.998 sin él), en minúscula. Sin
@@ -225,14 +227,12 @@ def _text(record: dict[str, object], concept: str) -> str | None:
     # Los campos URL de Socrata pueden llegar como {"url": "..."}.
     if isinstance(value, dict):
         value = value.get("url") or value.get("value")
-    s = str(value).strip()
-    return s or None
+    return sin_controles(str(value)).strip() or None
 
 
 def _date(record: dict[str, object], concept: str) -> str | None:
     """Normaliza timestamps Socrata ('2026-06-01T00:00:00.000') a YYYY-MM-DD."""
-    value = _text(record, concept)
-    return value[:10] if value else None
+    return to_iso_date(_text(record, concept))
 
 
 def _number(record: dict[str, object], concept: str) -> float | None:
@@ -240,12 +240,7 @@ def _number(record: dict[str, object], concept: str) -> float | None:
 
 
 def _a_numero(value: str | None) -> float | None:
-    if not value:
-        return None
-    try:
-        return float(value.replace(",", "."))
-    except ValueError:
-        return None
+    return numero_publicado(value.replace(",", ".")) if value else None
 
 
 #: Separador con el que PSCP publica varios adjudicatarios en una sola fila.
@@ -289,12 +284,7 @@ def adjudicatarios_de_la_fila(
 def _numero_de_campo(record: dict[str, object], name: str) -> float | None:
     """El valor numérico de UN campo concreto, o ``None`` si falta o no es número."""
     value = record.get(name)
-    if value in (None, ""):
-        return None
-    try:
-        return float(str(value).strip().replace(",", "."))
-    except ValueError:
-        return None
+    return _a_numero(str(value)) if value is not None else None
 
 
 class _ImportesPSCP(TypedDict):
@@ -380,9 +370,8 @@ def _vigencia(record: dict[str, object]) -> _Vigencia:
     if texto is None:
         return {}
     if periodo := _PERIODE.fullmatch(texto):
-        d1, m1, a1, d2, m2, a2 = periodo.groups()
-        inicio, fin = f"{a1}-{m1}-{d1}", f"{a2}-{m2}-{d2}"
-        if es_fecha_plausible(inicio) and inicio <= fin:
+        inicio, fin = (to_iso_date(dia) for dia in periodo.groups())
+        if inicio and fin and es_fecha_plausible(inicio) and inicio <= fin:
             return {"fecha_inicio": inicio, "fecha_fin": fin}
         return {}
     durada = _DURADA.fullmatch(texto)
@@ -431,7 +420,9 @@ def adscripcion_de_registro(record: dict[str, object], visto_en: str) -> FilaAds
     La clave es el nombre que queda en ``organo_contratacion``; si salió de otro
     campo que ``nom_organ``, la fila no identifica a un organismo.
     """
-    nombre, *superiores = (str(record.get(c) or "").strip() for c in _CAMPOS_ORGANISMO)
+    nombre, *superiores = (
+        sin_controles(str(record.get(c) or "")).strip() for c in _CAMPOS_ORGANISMO
+    )
     cadena = tuple(s for s in superiores if s)
     if not nombre or not cadena:
         return None
@@ -875,7 +866,7 @@ class PscpConnector:
             _text(record, "importe_adjudicacion"),
         )
         if repartidos:
-            n_ofertas = _number(record, "n_ofertas")
+            n_ofertas = entero_publicado(_number(record, "n_ofertas"))
             fecha_adjudicacion = self._fecha_adjudicacion_plausible(
                 _date(record, "fecha_adjudicacion"),
                 respaldo=lic.fecha_publicacion,
@@ -888,7 +879,7 @@ class PscpConnector:
                     nif=nif,
                     importe_adjudicado=importe,
                     fecha_adjudicacion=fecha_adjudicacion,
-                    n_ofertas_recibidas=int(n_ofertas) if n_ofertas is not None else None,
+                    n_ofertas_recibidas=n_ofertas,
                     nuts_code=nuts,
                     ccaa=ccaa,
                     lote_numero_raw=lote_numero,

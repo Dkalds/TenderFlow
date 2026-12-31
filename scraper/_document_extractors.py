@@ -64,11 +64,38 @@ def supported_content_types() -> frozenset[str]:
 #: Párrafos por página lógica en DOCX/OpenDocument.
 _PARRAFOS_POR_PAGINA_LOGICA = 40
 
+
+def _max_parrafos() -> int:
+    """Los párrafos que caben en ``MAX_DOCUMENT_PAGES``: los siguientes no se leen."""
+    return settings.MAX_DOCUMENT_PAGES * _PARRAFOS_POR_PAGINA_LOGICA
+
+
+def _acotar_lo_leido(caracteres: int) -> None:
+    """Corta por lo leído, espacios incluidos: cuesta lo mismo aunque luego se recorte.
+
+    Diez veces el tope del texto que queda: un listado exportado a ancho fijo es
+    casi todo relleno y se tiene que poder leer.
+    """
+    if caracteres > 10 * settings.MAX_DOCUMENT_TEXT_CHARS:
+        raise DocumentFetchError("El documento excede el máximo de texto extraíble permitido")
+
+
 #: Entradas máximas de un ZIP.
 _ZIP_MAX_ENTRADAS = 50
 
+#: Entradas del directorio central, de cualquier ZIP, con las que aún se abre para
+#: saber su formato: ``zipfile`` lo carga entero.
+_ZIP_MAX_DIRECTORIO = 10_000
+
+#: Lo que lanza ``zipfile`` con un ZIP roto, cifrado o de una versión que no lee.
+_ZIP_ILEGIBLE = (zipfile.BadZipFile, zlib.error, EOFError, OSError, ValueError, RuntimeError)
+
 #: Bytes descomprimidos máximos de UNA entrada (y del ``content.xml`` / ``word/document.xml``).
 _ZIP_MAX_BYTES_POR_ENTRADA = 25 * 1024 * 1024
+
+#: Texto de todas las entradas de un ZIP juntas: cinco veces el máximo de un
+#: documento, unas 3.500 páginas densas. Vuelve entero al proceso que lo pidió.
+_ZIP_MAX_CARACTERES = 10_000_000
 
 #: Ratio máximo descomprimido/comprimido de una entrada.
 _ZIP_RATIO_MAX = 100
@@ -95,6 +122,7 @@ _ZIP_FLAG_UTF8 = 0x800
 
 #: Firma de un contenedor ZIP (``.zip``, ``.docx``, ``.odt``, ``.xlsx``…).
 _FIRMA_ZIP = b"PK\x03\x04"
+_FIRMA_ENTRADA_DE_DIRECTORIO = b"PK\x01\x02"
 _FIRMA_PDF = b"%PDF-"
 
 #: Formatos sin extractor que llegan declarados como PDF: sin mirar la firma se
@@ -126,6 +154,10 @@ class DocumentFetchError(RuntimeError):
     tamaño), que se propagan como la excepción original del transporte."""
 
 
+class LecturaCortadaError(DocumentFetchError):
+    """El documento agotó el tiempo o la memoria del proceso que lo leía."""
+
+
 class PdfSinTextoError(DocumentFetchError):
     """PDF sin capa de texto (escaneado) que el OCR no pudo leer."""
 
@@ -133,7 +165,9 @@ class PdfSinTextoError(DocumentFetchError):
 class UnsupportedDocumentError(DocumentFetchError):
     """El formato no se sabe leer: no es un fallo, es cobertura que falta."""
 
-    def __init__(self, mensaje: str, *, content_type: str | None) -> None:
+    # Con valor por defecto para que cruce el ``Pipe`` del proceso que lee: ``pickle``
+    # la reconstruye solo con el mensaje y después repone el atributo.
+    def __init__(self, mensaje: str, *, content_type: str | None = None) -> None:
         super().__init__(mensaje)
         self.content_type = content_type
 
@@ -207,7 +241,7 @@ def _leer_entrada_acotada(
                     )
     except DocumentFetchError:
         raise
-    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError) as exc:
+    except _ZIP_ILEGIBLE as exc:
         raise DocumentFetchError(f"{que}: entrada ilegible: {exc}") from exc
     return b"".join(bloques)
 
@@ -266,6 +300,10 @@ _ODF_IGNORADOS = frozenset(
 _ODF_MAX_ESPACIOS = 1000
 
 
+class _PaginasLlenas(Exception):
+    """No es un fallo: ya hay :func:`_max_parrafos` párrafos y se deja de leer."""
+
+
 class _LectorOdf:
     """Recorre ``content.xml`` y deja los párrafos en orden documental."""
 
@@ -275,6 +313,13 @@ class _LectorOdf:
         self._filas: list[list[str]] = []
         self._celdas: list[list[str]] = []
         self._ignorando = 0
+        self._caracteres = 0
+
+    def _anotar(self, texto: str) -> None:
+        """Añade texto al párrafo abierto. Cuenta aquí: después se recorta y se junta."""
+        self._caracteres += len(texto)
+        _acotar_lo_leido(self._caracteres)
+        self._buffers[-1].append(texto)
 
     def _emitir(self, texto: str) -> None:
         texto = texto.strip()
@@ -282,8 +327,10 @@ class _LectorOdf:
             return
         if self._celdas:
             self._celdas[-1].append(texto)
-        else:
-            self.parrafos.append(texto)
+            return
+        self.parrafos.append(texto)
+        if len(self.parrafos) >= _max_parrafos():
+            raise _PaginasLlenas
 
     def inicio(self, nombre: str, atributos: dict[str, str]) -> None:
         if self._ignorando or nombre in _ODF_IGNORADOS:
@@ -300,11 +347,11 @@ class _LectorOdf:
                 repeticiones = int(atributos.get(_ODF_ATRIBUTO_REPETICION, "1"))
             except ValueError:
                 repeticiones = 1
-            self._buffers[-1].append(" " * max(1, min(repeticiones, _ODF_MAX_ESPACIOS)))
+            self._anotar(" " * max(1, min(repeticiones, _ODF_MAX_ESPACIOS)))
         elif self._buffers and nombre == _ODF_TAB:
-            self._buffers[-1].append("\t")
+            self._anotar("\t")
         elif self._buffers and nombre == _ODF_SALTO:
-            self._buffers[-1].append("\n")
+            self._anotar("\n")
 
     def fin(self, nombre: str) -> None:
         if self._ignorando:
@@ -321,7 +368,7 @@ class _LectorOdf:
 
     def texto(self, datos: str) -> None:
         if not self._ignorando and self._buffers:
-            self._buffers[-1].append(datos)
+            self._anotar(datos)
 
 
 def _rechazar_dtd(*_args: object) -> NoReturn:
@@ -343,6 +390,8 @@ def _parrafos_de_xml(xml: bytes, lector: _LectorOdf, formato: str) -> list[str]:
     parser.CharacterDataHandler = lector.texto
     try:
         parser.Parse(xml, True)
+    except _PaginasLlenas:
+        pass
     except expat.ExpatError as exc:
         raise DocumentFetchError(f"{formato} corrupto o ilegible: {exc}") from exc
     return lector.parrafos
@@ -353,17 +402,12 @@ def _parrafos_de_content_xml(xml: bytes) -> list[str]:
     return _parrafos_de_xml(xml, _LectorOdf(), "ODT")
 
 
-def _extract_odf_paginas(
-    content: bytes,
-    content_type: str = CONTENT_TYPE_ODT,
-    *,
-    ratio_umbral_bytes: int | None = None,
-) -> list[str]:
+def _extract_odf_paginas(content: bytes, content_type: str = CONTENT_TYPE_ODT) -> list[str]:
     """Párrafos de un OpenDocument, agrupados con la misma convención que el DOCX."""
     formato = {CONTENT_TYPE_ODS: "ODS", CONTENT_TYPE_ODP: "ODP"}.get(content_type, "ODT")
     try:
         archivo = zipfile.ZipFile(io.BytesIO(content))
-    except (zipfile.BadZipFile, OSError) as exc:
+    except _ZIP_ILEGIBLE as exc:
         raise DocumentFetchError(f"{formato} corrupto o ilegible: {exc}") from exc
     with archivo:
         try:
@@ -375,7 +419,6 @@ def _extract_odf_paginas(
             info,
             tope=min(_ZIP_MAX_BYTES_POR_ENTRADA, int(settings.MAX_DOCUMENT_SIZE_BYTES)),
             que=f"content.xml del {formato}",
-            ratio_umbral_bytes=ratio_umbral_bytes,
         )
 
     paginas = _agrupar_en_paginas_logicas(_parrafos_de_content_xml(xml))
@@ -449,11 +492,11 @@ class _LectorDocx(_LectorOdf):
         elif nombre in _DOCX_TEXTOS:
             self._en_texto += 1
         elif self._buffers and nombre in _DOCX_TABS:
-            self._buffers[-1].append("\t")
+            self._anotar("\t")
         elif self._buffers and nombre in _DOCX_SALTOS:
-            self._buffers[-1].append("\n")
+            self._anotar("\n")
         elif self._buffers and nombre == _DOCX_GUION:
-            self._buffers[-1].append("-")
+            self._anotar("-")
 
     def fin(self, nombre: str) -> None:
         if self._ignorando:
@@ -474,16 +517,16 @@ class _LectorDocx(_LectorOdf):
 
     def texto(self, datos: str) -> None:
         if not self._ignorando and self._en_texto and self._buffers:
-            self._buffers[-1].append(datos)
+            self._anotar(datos)
 
 
-def _extract_docx_paginas(content: bytes, *, ratio_umbral_bytes: int | None = None) -> list[str]:
+def _extract_docx_paginas(content: bytes) -> list[str]:
     """Párrafos y filas de tabla de un ``.docx``, en orden documental y agrupados en
     páginas lógicas.
     """
     try:
         archivo = zipfile.ZipFile(io.BytesIO(content))
-    except (zipfile.BadZipFile, OSError) as exc:
+    except _ZIP_ILEGIBLE as exc:
         raise DocumentFetchError(f"DOCX corrupto o ilegible: {exc}") from exc
     with archivo:
         try:
@@ -495,7 +538,6 @@ def _extract_docx_paginas(content: bytes, *, ratio_umbral_bytes: int | None = No
             info,
             tope=min(_ZIP_MAX_BYTES_POR_ENTRADA, int(settings.MAX_DOCUMENT_SIZE_BYTES)),
             que=f"{_DOCX_PARTE_PRINCIPAL} del DOCX",
-            ratio_umbral_bytes=ratio_umbral_bytes,
         )
 
     paginas = _agrupar_en_paginas_logicas(_parrafos_de_xml(xml, _LectorDocx(), "DOCX"))
@@ -516,12 +558,15 @@ _XLSX_MAX_FILAS = 100_000
 
 
 def _texto_de_celda(valor: object) -> str:
-    """El valor de una celda sin el ruido con el que Excel guarda números y fechas."""
+    """El valor de una celda sin el ruido con el que Excel guarda números y fechas.
+
+    Un texto sale tal cual, sin recortar: quien llama cuenta antes lo que ocupa.
+    """
     if isinstance(valor, datetime):
         return valor.date().isoformat() if valor.time() == time() else valor.isoformat(" ")
     if isinstance(valor, float):
         return f"{valor:.6f}".rstrip("0").rstrip(".")
-    return "" if valor is None else str(valor).strip()
+    return "" if valor is None else str(valor)
 
 
 def _validar_partes_xlsx(content: bytes) -> None:
@@ -566,25 +611,25 @@ def _extract_xlsx_paginas(content: bytes) -> list[str]:
             for hoja in libro.worksheets:
                 if hoja.sheet_state != "visible" or not quedan_filas:
                     continue
+                if len(parrafos) >= _max_parrafos():
+                    break
                 filas = hoja.iter_rows(
                     max_row=quedan_filas, max_col=_XLSX_MAX_COLUMNAS, values_only=True
                 )
                 lineas: list[str] = []
                 for fila in filas:
                     quedan_filas -= 1
-                    celdas = [texto for valor in fila if (texto := _texto_de_celda(valor))]
-                    # Antes de unirlas: una cadena de 1 MB guardada una vez puede
-                    # estar en miles de celdas, y cada una sería una copia.
-                    caracteres += sum(map(len, celdas))
-                    if caracteres > settings.MAX_DOCUMENT_TEXT_CHARS:
-                        raise DocumentFetchError(
-                            "XLSX excede el máximo de texto extraíble permitido"
-                        )
-                    if celdas:
+                    crudas = [_texto_de_celda(valor) for valor in fila]
+                    # Antes de recortarlas y unirlas: el tope cuenta lo que se recorre.
+                    caracteres += sum(map(len, crudas))
+                    _acotar_lo_leido(caracteres)
+                    if celdas := [texto for cruda in crudas if (texto := cruda.strip())]:
                         lineas.append(" | ".join(celdas))
+                        if len(parrafos) + len(lineas) >= _max_parrafos():
+                            break
                 if lineas:
                     parrafos += [_separador_de_entrada(hoja.title), *lineas]
-    except DocumentFetchError:
+    except (DocumentFetchError, MemoryError):
         raise
     except Exception as exc:
         # openpyxl lanza tipos variados ante un libro mal formado.
@@ -604,6 +649,8 @@ def _resolver_content_type(content: bytes, declarado: str | None) -> str | None:
     if content.startswith(_FIRMA_PDF):
         return CONTENT_TYPE_PDF
     if content.startswith(_FIRMA_ZIP):
+        if content.count(_FIRMA_ENTRADA_DE_DIRECTORIO) > _ZIP_MAX_DIRECTORIO:
+            return CONTENT_TYPE_ZIP  # Quien lo lea lo rechaza por número de entradas.
         try:
             with zipfile.ZipFile(io.BytesIO(content)) as archivo:
                 nombres = set(archivo.namelist())
@@ -618,8 +665,8 @@ def _resolver_content_type(content: bytes, declarado: str | None) -> str | None:
                     return CONTENT_TYPE_XLSX
                 if any(nombre.startswith(("xl/", "ppt/")) for nombre in nombres):
                     return declarado
-        except (zipfile.BadZipFile, OSError, KeyError):
-            return CONTENT_TYPE_ZIP
+        except _ZIP_ILEGIBLE:
+            return CONTENT_TYPE_ZIP  # Quien lo lea dice por qué no se puede.
         return CONTENT_TYPE_ZIP
     if declarado is None or declarado in _SUPPORTED_CONTENT_TYPES:
         for firma, tipo in _FIRMAS_SIN_EXTRACTOR:

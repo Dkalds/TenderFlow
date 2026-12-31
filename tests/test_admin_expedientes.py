@@ -211,12 +211,14 @@ def test_dice_que_espera_en_cada_cola_y_no_quien_lo_reporto(client, admin) -> No
     registrar_reporte(
         id_externo=_ID, tipo="importe", comentario="Comentario privado", user_id=persona
     )
-    # Tres fallos de este expediente y dos que se le parecen.
+    # Tres fallos de este expediente y tres de otro que se le parece.
     error = ValueError("importe ilegible")
-    dlq.record_failure(None, "placsp", error, scope="parse", payload_ref=_ID)
-    dlq.record_failure(None, "placsp", error, scope="adjudicacion", payload_ref=f"{_ID}:B1:10.0")
-    dlq.record_failure(None, "placsp", error, scope="parse", payload_ref=f"{_ID}9")
-    dlq.record_failure(None, "placsp", error, scope="adjudicacion", payload_ref=f"{_ID}9:B1:10.0")
+    for ident in (_ID, f"{_ID}9"):
+        dlq.record_failure(None, "placsp", error, scope="parse", payload_ref=ident)
+        dlq.record_failure(None, "placsp", error, scope="licitacion", payload_ref=ident)
+        dlq.record_failure(
+            None, "placsp", error, scope="adjudicacion", payload_ref=f"{ident}:B1:10.0"
+        )
     dlq.record_failure(None, "placsp", error, scope="fetch")
 
     r = client.get(f"{RUTA}/{_ID}", headers=admin)
@@ -227,7 +229,7 @@ def test_dice_que_espera_en_cada_cola_y_no_quien_lo_reporto(client, admin) -> No
     assert [x["tipo"] for x in datos["reportes_abiertos"]] == ["importe"]
     assert [(x["error"], x["agotado"]) for x in datos["errores_ingesta"]] == [
         ("ValueError: importe ilegible", False)
-    ] * 2
+    ] * 3
     assert "privado" not in r.text and "persona-que-reporta" not in r.text
 
 

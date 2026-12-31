@@ -223,6 +223,99 @@ def test_galicia_real_se_fecha_por_la_descripcion(
 
 
 @pytest.mark.parametrize(
+    "cambio",
+    [
+        *(
+            pytest.param((b"AMT-2027-0015: ", b"Limpeza, prazo " + fecha + b": "), id=f"titulo-{n}")
+            for n, fecha in enumerate(
+                (
+                    b"ata o 31/12/2099",
+                    b"01-02-2026",
+                    b"45-67-9999",
+                    "Data de publicación na plataforma: 31/12/2099".encode("latin-1"),
+                )
+            )
+        ),
+        pytest.param((b"(AMTEGA)", b"(AMTEGA) 31/12/2099"), id="otro-campo"),
+    ],
+)
+def test_galicia_se_fecha_por_su_etiqueta_y_no_por_otra_fecha_del_aviso(
+    cambio: tuple[bytes, bytes],
+) -> None:
+    connector = GaliciaRssConnector()
+
+    (notice,) = _leer(connector, "galicia/rss_2026-12-01.xml", cambio=cambio)
+
+    assert notice.payload["published"] == "2026-11-19T09:21:00+00:00"
+    assert connector.new_cursor() == {"last_seen_updated": "2026-11-19T09:21:00+00:00"}
+
+
+@pytest.mark.parametrize(
+    ("publicada", "guardada"),
+    [
+        (b"31-11-2026 09:21", None),
+        (b"19-11-2026 25:61", "2026-11-19"),
+        # Una fecha posterior a hoy se conserva en el aviso, pero no mueve el cursor.
+        (b"31-12-2099 09:21", "2099-12-31T09:21:00+00:00"),
+    ],
+)
+def test_galicia_el_cursor_solo_avanza_con_una_fecha_que_existe_y_ha_pasado(
+    publicada: bytes, guardada: str | None
+) -> None:
+    connector = GaliciaRssConnector()
+
+    (notice,) = _leer(
+        connector, "galicia/rss_2026-12-01.xml", cambio=(b"19-11-2026 09:21", publicada)
+    )
+
+    assert notice.payload["published"] == guardada
+    assert connector.new_cursor() == (
+        {"last_seen_updated": "2026-11-19"} if guardada == "2026-11-19" else None
+    )
+
+
+def test_galicia_un_cursor_posterior_a_hoy_no_oculta_los_avisos_y_se_corrige() -> None:
+    connector = GaliciaRssConnector()
+
+    notices = _leer(
+        connector,
+        "galicia/rss_2026-12-01.xml",
+        {"last_seen_updated": "2099-12-31T00:00:00+00:00"},
+    )
+
+    assert [n.natural_id for n in notices] == ["829622"]
+    assert connector.new_cursor() == {"last_seen_updated": "2026-11-19T09:21:00+00:00"}
+
+
+def test_euskadi_un_pubdate_fuera_del_calendario_se_queda_sin_fecha_y_el_feed_se_lee() -> None:
+    connector = EuskadiRssConnector()
+
+    notices = _leer(
+        connector,
+        _EUSKADI_ES,
+        cambio=(b"Tue, 01 Dec 2026 09:09:05 GMT", b"Fri, 31 Dec 9999 23:30:00 -0100"),
+    )
+
+    assert [n.payload["published"] for n in notices] == [
+        None,
+        "2026-12-01T11:41:17+00:00",
+        "2026-12-01T11:41:09+00:00",
+    ]
+
+
+def test_euskadi_un_pubdate_posterior_a_hoy_no_mueve_el_cursor() -> None:
+    connector = EuskadiRssConnector()
+
+    _leer(
+        connector,
+        _EUSKADI_ES,
+        cambio=(b"Tue, 01 Dec 2026 11:41:17 GMT", b"Thu, 31 Dec 2099 11:41:17 GMT"),
+    )
+
+    assert connector.new_cursor() == {"last_seen_updated": "2026-12-01T11:41:09+00:00"}
+
+
+@pytest.mark.parametrize(
     ("descripcion", "campo", "valor"),
     [
         *(

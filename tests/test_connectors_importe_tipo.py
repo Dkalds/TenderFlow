@@ -138,6 +138,16 @@ def test_pscp_agregada_lleva_lo_adjudicado_sin_iva_y_no_lo_hace_presupuesto() ->
             {"importe": 90000.0, "importe_tipo": "sin_iva"},
             id="un-lote-ilegible-no-da-suma-parcial",
         ),
+        pytest.param(
+            {"estimated-value-proc": "NaN", "result-value-notice": "90000"},
+            {"importe": 90000.0, "importe_tipo": "sin_iva"},
+            id="lo-que-no-es-un-numero-no-cuenta",
+        ),
+        pytest.param(
+            {"estimated-value-proc": "9" * 401, "result-value-notice": 10**400},
+            {},
+            id="una-cifra-desmedida-no-cuenta",
+        ),
         pytest.param({}, {}, id="sin-importe-no-inventa-tipo"),
     ],
 )

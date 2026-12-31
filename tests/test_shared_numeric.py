@@ -122,6 +122,8 @@ def test_values_equal(a, b, iguales):
         ("1.2345 €", []),
         ("expediente 2026/123", []),
         ("12 europeos", []),
+        # Una cifra que ningún contrato alcanza no es un importe.
+        (f"{'9' * 401} € y 7 €", [7.0]),
     ],
 )
 def test_importes_en_texto(texto, esperado):

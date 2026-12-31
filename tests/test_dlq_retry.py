@@ -168,13 +168,14 @@ class TestCola:
         self, run_connector: MagicMock, notify: MagicMock
     ) -> None:
         """Quedó detrás del cursor: otra pasada saldría limpia sin haberlo releído."""
-        for scope in ("parse", "adjudicacion"):
+        ambitos = {"parse", "licitacion", "adjudicacion"}
+        for scope in ambitos:
             dlq.record_failure(None, "placsp", ERROR, scope=scope, payload_ref="a1")
 
         assert dlq_retry.retry_failed_extractions() == 0
         run_connector.assert_not_called()
         assert dlq.list_unresolved() == []
-        assert {f["scope"] for f in dlq.list_exhausted()} == {"parse", "adjudicacion"}
+        assert {f["scope"] for f in dlq.list_exhausted()} == ambitos
         notify.assert_called_once()
 
     @pytest.mark.parametrize("fuente", ["bulk_202601", "placsp_watched_company_awards_bulk_202601"])

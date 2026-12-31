@@ -72,18 +72,19 @@ class FeedSindicacionPlacsp:
         self._last_seen_updated: str | None = None
 
     def fetch(self, cursor: dict[str, Any] | None) -> Iterator[RawNotice]:
-        from scraper.atom_live import iter_live_entries
+        from scraper.atom_live import cursor_de_partida, iter_live_entries
         from scraper.connectors.base import RawNotice
 
-        last_seen_updated = str((cursor or {}).get("last_seen_updated") or "") or None
+        cursor = cursor_de_partida(cursor)
+        last_seen_updated = str(cursor.get("last_seen_updated") or "") or None
         self._last_seen_updated = last_seen_updated
         # El etag y el last_modified que guardó `cursor_siguiente`: con ellos un
         # 304 termina la pasada sin descargar la primera página.
         entries, self._meta = iter_live_entries(
             last_seen_updated=last_seen_updated,
             start_url=self.url,
-            etag=(cursor or {}).get("etag"),
-            last_modified=(cursor or {}).get("last_modified"),
+            etag=cursor.get("etag"),
+            last_modified=cursor.get("last_modified"),
             presupuesto_s=PRESUPUESTO_ATOM_S,
         )
         for entry_elem, updated_str in entries:

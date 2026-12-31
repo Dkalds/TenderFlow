@@ -272,9 +272,9 @@ class PlacspAtomConnector:
         ``(entry_lxml_elem, updated_str)`` para que ``parse`` pueda
         anotar ``fecha_actualizacion_fuente``.
         """
-        from scraper.atom_live import PasadaAtom, iter_live_entries
+        from scraper.atom_live import PasadaAtom, cursor_de_partida, iter_live_entries
 
-        cursor = cursor or {}
+        cursor = cursor_de_partida(cursor)
         last_seen_updated = self._last_seen_updated = cursor.get("last_seen_updated")
 
         # El etag y el last_modified del cursor van con la primera página: un 304

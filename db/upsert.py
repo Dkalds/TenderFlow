@@ -7,11 +7,17 @@ pre-computadas, y todas las funciones de upsert, historial y FTS.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field, fields
-from typing import TYPE_CHECKING, Any, Literal, TypeAlias
+from typing import TYPE_CHECKING, Any, Literal, TypeAlias, TypeVar
 
-from psycopg.errors import IntegrityError
+from psycopg.errors import (
+    CheckViolation,
+    DataError,
+    IntegrityError,
+    ProgramLimitExceeded,
+    UniqueViolation,
+)
 
 from config import HISTORY_TRACKED_FIELDS
 from db.connection import connect, connect_read, now_utc_iso
@@ -32,25 +38,39 @@ if TYPE_CHECKING:
 
 _log = get_logger(__name__)
 
+#: Falla el valor de una fila, no la operación: las demás sí entran. ``ProgramLimitExceeded``
+#: es un texto que no cabe en su índice; los dos últimos salen al preparar la fila (un texto
+#: que no se puede codificar, un número que se desborda).
+ERRORES_DEL_DATO = (DataError, IntegrityError, ProgramLimitExceeded, ValueError, ArithmeticError)
 
-def _classify_integrity_error(exc: BaseException) -> str:
-    """Clasifica una constraint violation por el mensaje del motor.
+#: De los anteriores, los que solo puede dar el propio valor: bastan para apartar una fila
+#: aunque no haya otra sana con la que comparar.
+ERRORES_DE_VALOR = (
+    DataError,
+    CheckViolation,
+    ProgramLimitExceeded,
+    UnicodeError,
+    ArithmeticError,
+)
 
-    Returns "unique" | "check" | "fk" | "notnull" | "other".
+_T = TypeVar("_T")
 
-    Se usa para distinguir un dedup intra-XML legítimo (UNIQUE) de una pérdida
-    real de datos (CHECK/FK/NOT NULL) que debe ir a la DLQ.
+
+def escribir_aislando(
+    filas: Sequence[_T], escribir: Callable[[Sequence[_T]], object]
+) -> list[tuple[_T, Exception]]:
+    """Escribe ``filas`` juntas y, si la base rechaza el valor de alguna, una a una.
+
+    Devuelve las rechazadas con su error. Un fallo que no es del dato se propaga.
+    ``escribir`` tiene que ser idempotente: repite lo que el primer intento dejara escrito.
     """
-    msg = str(exc).lower()
-    if "unique" in msg:
-        return "unique"
-    if "check" in msg:
-        return "check"
-    if "foreign key" in msg:
-        return "fk"
-    if "not null" in msg or "not-null" in msg:
-        return "notnull"
-    return "other"
+    try:
+        escribir(filas)
+    except ERRORES_DEL_DATO as error:
+        if len(filas) == 1:
+            return [(filas[0], error)]
+        return [r for fila in filas for r in escribir_aislando([fila], escribir)]
+    return []
 
 
 def _earliest_iso_date(a: str | None, b: str | None) -> str | None:
@@ -82,8 +102,8 @@ def _dia_iso(valor: str) -> str:
     """``YYYY-MM-DD`` de un timestamp ISO (``…T…`` o ``… …``); el resto, intacto.
 
     Solo recorta lo que **es** una fecha ISO con hora: un texto en otro formato
-    se devuelve tal cual, como ``shared.dates.to_iso_date``, para que el CHECK
-    de la columna lo siga atrapando en vez de esconderlo aquí.
+    se devuelve tal cual, para que el CHECK de la columna lo siga atrapando en
+    vez de esconderlo aquí.
     """
     if len(valor) > 10 and valor[4] == "-" and valor[7] == "-" and valor[10] in "T ":
         return valor[:10]
@@ -788,14 +808,14 @@ def _insert_adj_rowwise(
     """Inserta fila a fila aislando cada intento. Devuelve ``(persisted, dropped)``.
 
     Camino lento: sólo se recorre cuando el ``executemany`` del lote falló por
-    una violación real de constraint, para identificar **qué** fila la causó y
-    enrutarla a la DLQ. Un fallo no-constraint se propaga.
+    un valor que la base rechaza (:data:`ERRORES_DEL_DATO`), para identificar
+    **qué** fila lo trae y enrutarla a la DLQ. Cualquier otro fallo se propaga.
     """
     persisted = 0
     dropped = 0
     for adj, vals in rows:
-        # SAVEPOINT por fila: Postgres invalida la transacción al primer fallo
-        # de constraint, así que el INSERT directo tumbaría el resto del lote.
+        # SAVEPOINT por fila: Postgres invalida la transacción al primer fallo,
+        # así que el INSERT directo tumbaría el resto del lote.
         c.execute("SAVEPOINT adj_sp")
         try:
             c.execute(
@@ -804,15 +824,12 @@ def _insert_adj_rowwise(
             )
             c.execute("RELEASE SAVEPOINT adj_sp")
             persisted += 1
-        except IntegrityError as exc:
+        except ERRORES_DEL_DATO as exc:
             c.execute("ROLLBACK TO SAVEPOINT adj_sp")
             c.execute("RELEASE SAVEPOINT adj_sp")
-            # Solo constraint violations; cualquier otra IntegrityError se
-            # propaga para no tragarnos bugs genuinos.
-            if "constraint" not in str(exc).lower():
-                raise
-            kind = _classify_integrity_error(exc)
-            if kind == "unique":
+            # Un duplicado dentro del aviso no es una pérdida. Por la clase y no por el
+            # mensaje: el mensaje lleva los valores de la fila.
+            if isinstance(exc, UniqueViolation):
                 _log.debug("adj_dedup_unique", licitacion_id=licitacion_id, nif=adj.nif)
             else:
                 # La métrica la sube el llamador tras el COMMIT: aquí el
@@ -823,7 +840,7 @@ def _insert_adj_rowwise(
                     table="adjudicaciones",
                     licitacion_id=licitacion_id,
                     nif=adj.nif,
-                    constraint=kind,
+                    error_type=type(exc).__name__,
                 )
                 failures.append((exc, f"{licitacion_id}:{adj.nif}:{adj.importe_adjudicado}"))
     return persisted, dropped
@@ -832,8 +849,8 @@ def _insert_adj_rowwise(
 def _try_insert_adj_batch(c: _PgConnAdapter, rows: list[list[Any]]) -> bool:
     """Intenta insertar todas las filas en un solo ``executemany``.
 
-    Devuelve ``True`` si el lote entró limpio. Si alguna fila viola una
-    constraint, deshace el intento (``ROLLBACK TO SAVEPOINT``, que conserva el
+    Devuelve ``True`` si el lote entró limpio. Si la base rechaza el valor de
+    alguna fila, deshace el intento (``ROLLBACK TO SAVEPOINT``, que conserva el
     ``DELETE`` previo) y devuelve ``False`` para que el llamador recorra el
     camino fila a fila y aísle la culpable.
     """
@@ -846,7 +863,7 @@ def _try_insert_adj_batch(c: _PgConnAdapter, rows: list[list[Any]]) -> bool:
             "ON CONFLICT DO NOTHING",
             rows,
         )
-    except IntegrityError:
+    except ERRORES_DEL_DATO:
         c.execute("ROLLBACK TO SAVEPOINT adj_batch")
         c.execute("RELEASE SAVEPOINT adj_batch")
         return False
@@ -882,19 +899,18 @@ def replace_adjudicaciones_batch(
     licitaciones traiga. Contra una BD remota lo que domina es el round trip,
     así que el coste pasa de O(filas) viajes a O(1).
 
-    Si el lote choca con una constraint real se deshace y se reprocesa
-    licitación a licitación (y dentro de cada una, fila a fila) para aislar la
-    culpable: sólo se paga el coste del camino lento cuando hay algo que
-    aislar. Los duplicados intra-lote se deduplican antes de escribir; las
-    violaciones reales se enrutan a la DLQ con scope="adjudicacion" y
+    Si la base rechaza un valor del lote (:data:`ERRORES_DEL_DATO`) se deshace y
+    se reprocesa licitación a licitación (y dentro de cada una, fila a fila)
+    para aislar la culpable: sólo se paga el coste del camino lento cuando hay
+    algo que aislar. Los duplicados intra-lote se deduplican antes de escribir;
+    las filas rechazadas se enrutan a la DLQ con scope="adjudicacion" y
     payload_ref="{licitacion_id}:{nif}:{importe_adjudicado}", para el replay
     dirigido de dlq_retry.py, salvo con ``a_la_cola=False``: quien llama las cuenta.
 
     Returns:
         Tuple of (persisted, dropped, failed) — inserciones reales,
-        violaciones de constraint enrutadas a la DLQ (sin contar dedups
-        UNIQUE), y licitaciones con excepción no-IntegrityError (raras:
-        connection, lock, etc.).
+        filas rechazadas y enrutadas a la DLQ (sin contar dedups UNIQUE), y
+        licitaciones con otra excepción (raras: connection, lock, etc.).
     """
     persisted = 0
     dropped = 0
@@ -1053,7 +1069,7 @@ def replace_lotes_batch(lotes_por_lic: dict[str, list[Lote]]) -> dict[str, dict[
     return mapping
 
 
-def guardar_condiciones_de_avisos(avisos: list[CondicionesDeAviso]) -> None:
+def guardar_condiciones_de_avisos(avisos: Sequence[CondicionesDeAviso]) -> None:
     """Guarda lo leído del XML de avisos que ya están en ``licitaciones``. Idempotente.
 
     Las mismas reglas que el upsert: cada familia se reemplaza entera si el
@@ -1296,6 +1312,20 @@ def versiones_guardadas(ids: Iterable[str]) -> dict[str, str]:
     return {str(i): str(f) for i, f in filas}
 
 
+def ultima_version_guardada(fuente: str) -> str | None:
+    """La mayor ``fecha_actualizacion_fuente`` no futura de las licitaciones de ``fuente``.
+
+    Compara el texto, que es lo que tiene índice: de un mismo día puede dar otra hora.
+    """
+    with connect_read() as c:
+        fila = c.execute(
+            "SELECT max(fecha_actualizacion_fuente) FROM licitaciones "
+            "WHERE fuente = %s AND fecha_actualizacion_fuente <= %s",
+            (fuente, now_utc_iso()),
+        ).fetchone()
+    return fila[0] if fila else None
+
+
 def campos_con_historial(ids: Iterable[str]) -> dict[str, dict[str, object]]:
     """Los campos cuyo cambio deja historial, de las licitaciones que están en la base."""
     with connect_read() as c:
@@ -1340,11 +1370,11 @@ def upsert_licitaciones_with_history(
     commiteados y los trece siguientes no se ejecutan. Lo que cubre ese estado
     parcial no es una transacción sino la **idempotencia** del upsert más el
     reintento del lote completo en
-    ``scraper/connectors/base.py::run_connector._flush``: reintenta
-    ``_flush_once()`` entero (licitaciones + lotes + adjudicaciones + docs) y
-    **difiere la acumulación de contadores al intento que finalmente tiene
-    éxito**, así que repetir los chunks ya escritos no duplica filas ni
-    infla ``nuevas``/``actualizadas``. Un caller que no pase por
+    ``scraper/connectors/base.py::_LoteDeIngesta.flush``: reintenta
+    ``_flush_once()`` entero (licitaciones + lotes + adjudicaciones + docs), o
+    aviso por aviso si la base rechaza el contenido de alguno, y **cuenta cada
+    expediente una vez**, así que repetir los chunks ya escritos no duplica filas
+    ni infla ``nuevas``/``actualizadas``. Un caller que no pase por
     ``run_connector`` no tiene esa red: para él, un fallo a mitad deja el batch
     a medio escribir y su reparación es volver a ejecutar la ingesta (que es
     segura, por lo mismo).

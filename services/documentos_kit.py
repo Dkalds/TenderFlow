@@ -85,8 +85,12 @@ _LINEA_ANEXO: Final = re.compile(
     r"(?=[ \t]*(?:$|[-.:)/\u2013\u2014]|[A-ZÁÉÍÓÚÑ«\"(]))[^\n]*$",
     re.MULTILINE,
 )
-#: Una entrada de índice: puntos guía o hueco ancho y el número de página.
-_ENTRADA_DE_INDICE: Final = re.compile(r"(?:\.{3,}|…|_{3,}|[ \t]{3,})[ \t.]*\d{1,4}[ \t]*$")
+#: Una entrada de índice: puntos guía o hueco ancho y el número de página. Cada tira
+#: de puntos y huecos se recorre una sola vez, desde su principio, para que buscar
+#: cueste lo que mide el renglón.
+_ENTRADA_DE_INDICE: Final = re.compile(
+    r"(?:(?<=…)|(?<=___)|(?<![ \t.])(?=[ \t.]*?(?:\.{3}|[ \t]{3})))[ \t.]*+\d{1,4}[ \t]*$"
+)
 #: Con tantos anexos en una página, es la lista de anexos y no uno de ellos.
 _ANEXOS_DE_UN_INDICE: Final = 3
 #: Un título es una línea corta: la prosa llena el renglón, y con puntos o

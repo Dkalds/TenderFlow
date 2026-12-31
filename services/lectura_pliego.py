@@ -26,9 +26,10 @@ _MAX_TOKENS: Final = 300
 #: Tope de la respuesta entera, no de cada espera.
 _TOPE_SEGUNDOS: Final = 90.0
 
-#: El apartado del objeto, no su línea del índice («Objeto ........ 3»).
+#: El apartado del objeto, no su línea del índice («Objeto ........ 3»). La numeración
+#: no se vuelve a repartir (``*+``): buscarlo cuesta lo que mide el renglón.
 _OBJETO: Final = re.compile(
-    r"^[ \t]*(?:cl[aá]usula[ \t]+\S+[ \t]*)?(?:\d[\d.]*[.)ºª-]*[ \t]*)?objeto\b(?![^\n]*(?:\.[ .]*){4})",
+    r"^[ \t]*(?:cl[aá]usula[ \t]+\S+[ \t]*)?(?:\d[\d.]*+[.)ºª-]*[ \t]*)?objeto\b(?![^\n]*(?:\.[ .]*){4})",
     re.IGNORECASE | re.MULTILINE,
 )
 #: «48000000-8», y también «48.000.000», «48 000 000» y «72.26.71.00». Una fecha no casa.

@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import re
 from datetime import date
 
-from hypothesis import assume, example, given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from shared.dates import to_iso_date
@@ -17,10 +16,14 @@ def test_iso_se_queda_igual_y_dmy_pasa_a_iso(iso, dmy):
     assert to_iso_date(f"{dmy.day:02d}/{dmy.month:02d}/{dmy.year}") == dmy.isoformat()
 
 
-@given(st.none() | st.text(max_size=20))
+@given(
+    st.none() | st.text(max_size=20) | st.from_regex(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", fullmatch=True)
+)
 @example("   ")
-def test_lo_que_no_es_fecha_pasa_sin_espacios_y_lo_vacio_es_none(texto):
-    limpio = (texto or "").strip()
-    assume(not re.match(r"^\d{4}-\d{2}-\d{2}$", limpio))
-    assume("/" not in limpio)  # sería un DD/MM/AAAA
-    assert to_iso_date(texto) == (limpio or None)
+@example("2026-02-31")
+@example("31/02/2026")
+@example("0000-01-01")
+@example("19-12-10")
+def test_solo_sale_una_fecha_que_existe_o_none(texto):
+    iso = to_iso_date(texto)
+    assert iso is None or date.fromisoformat(iso).isoformat() == iso

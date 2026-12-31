@@ -124,10 +124,10 @@ _WATCHED_BULK_SOURCE_RE = _re.compile(
 _BULK_SOURCE_PREFIXES = ("bulk_", "ted_bulk_", "cpv_", "placsp_watched_company_awards_bulk_")
 
 # Ámbitos que apuntan a UN aviso ya leído (``payload_ref``), no a la pasada:
-# un parseo fallido (``run_connector``) o una adjudicación rechazada al
-# persistir (``db.upsert``). Solo un reproceso de mes vuelve a leer ese aviso;
-# las fuentes incrementales lo dejaron detrás de su cursor.
-AMBITOS_DE_AVISO = frozenset({"parse", "adjudicacion"})
+# un parseo fallido o un aviso rechazado al persistir (``run_connector``), o una
+# adjudicación rechazada (``db.upsert``). Solo un reproceso de mes vuelve a leer
+# ese aviso; las fuentes incrementales lo dejaron detrás de su cursor.
+AMBITOS_DE_AVISO = frozenset({"parse", "licitacion", "adjudicacion"})
 
 # Errores que no piden código (``error_type`` es el nombre de la excepción). Los
 # de esquema son una pasada con el código por delante de la BD; los pasajeros, de

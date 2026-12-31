@@ -149,6 +149,19 @@ def test_el_inventario_declara_umbral_opcionalidad_y_antiguedad_del_dato() -> No
             id="descubrimiento_con_cursor_viejo",
         ),
         pytest.param(
+            # Vale también sin umbral de dato: desde ahí no se lee nada nuevo.
+            _fila("galicia_rss", horas=1, cursor=_hace(-30 * _DIA)),
+            {"sin_datos_nuevos": ["galicia_rss"]},
+            {"estado": "sin_datos_nuevos", "antiguedad_dato_hours": -720.0},
+            id="cursor_posterior_a_hoy",
+        ),
+        pytest.param(
+            _fila("ted", horas=1, cursor=_hace(-2)),
+            {},
+            {"estado": "fresca"},
+            id="cursor_con_la_hora_peninsular_como_utc",
+        ),
+        pytest.param(
             _fila("placsp", horas=0.4, cursor="ayer por la tarde"),
             {"sin_datos_nuevos": ["placsp"]},
             {"antiguedad_dato_hours": None},

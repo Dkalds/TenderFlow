@@ -365,7 +365,7 @@ avisos del healthcheck dicen cuál falla y cómo:
 |---|---|
 | `fuente_atrasada:<fuente>` | Su último run con éxito pasa de su umbral. Una fuente **opcional** avisa solo las primeras 24 h y queda en `atrasadas_ya_avisadas`: se arregla o se apaga (apagada escribe `disabled` y no avisa). Una obligatoria avisa mientras dure |
 | `fuente_sin_registro:<fuente>` | Una fuente obligatoria que nunca ha corrido |
-| `fuente_sin_datos_nuevos:<fuente>` | Los runs terminan bien y el dato no avanza. Con `antiguedad_dato_hours: null` nunca leyó un aviso: se diagnostica pasando el feed real por el conector, no relanzando la pasada |
+| `fuente_sin_datos_nuevos:<fuente>` | Los runs terminan bien y el dato no avanza. Con `antiguedad_dato_hours: null` nunca leyó un aviso: se diagnostica pasando el feed real por el conector, no relanzando la pasada. Con un valor negativo, el cursor guardado es posterior a hoy: la pasada siguiente lo corrige sola. Las fuentes de PLACSP releen desde cuatro días antes de lo último que guardaron (`desde` en el log `atom_live_cursor_futuro`), y TED, los últimos 30 días |
 | `lote_interrumpido:bulk_YYYYMM` | Un lote histórico con más de 12 h en `running`: la pasada murió. Relanzar el mes. Avisa 24 h y queda en `lotes_interrumpidos_ya_avisados` |
 
 **Causas comunes**: `scrape-daily.yml` falló; el feed ATOM de PLACSP no tiene datos

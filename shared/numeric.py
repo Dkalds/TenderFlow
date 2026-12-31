@@ -50,6 +50,35 @@ FLOAT_REL_TOL_HISTORIAL = 1e-5
 FLOAT_ABS_TOL = 1e-9
 
 
+#: ``numeric(14,2)`` admite hasta 999.999.999.999,99. Un importe mayor no es un
+#: contrato: es un error de parseo (unidades en céntimos, un NIF leído como
+#: cifra). Tampoco hay duración, peso ni recuento que se le acerque.
+TOPE_NUMERO = 10**12
+
+#: El mayor valor de una columna ``integer``.
+_TOPE_ENTERO = 2**31 - 1
+
+
+def numero_publicado(valor: str | int | float) -> float | None:
+    """El número que publica una fuente, o ``None`` si no se puede usar como tal.
+
+    Lo que sale es finito y menor que :data:`TOPE_NUMERO`: se puede sumar y guardar.
+    """
+    try:
+        numero = float(valor)
+    except (ValueError, OverflowError):
+        return None
+    # ``NaN`` no es menor que nada, así que tampoco pasa.
+    return numero if abs(numero) < TOPE_NUMERO else None
+
+
+def entero_publicado(numero: float | None) -> int | None:
+    """La parte entera de :func:`numero_publicado`, o ``None`` si no cabe en ``integer``."""
+    if numero is None or abs(numero) > _TOPE_ENTERO:
+        return None
+    return int(numero)
+
+
 def _is_number(value: object) -> TypeIs[int | float | Decimal]:
     """True si el valor entra en la comparación numérica con tolerancia.
 
@@ -96,7 +125,8 @@ def _numero_es(crudo: str) -> float:
 
 def importes_en_texto(texto: str) -> list[float]:
     """Los importes en euros que cita un texto, en el orden en que aparecen."""
-    return [_numero_es(m.group(1)) for m in _IMPORTE_EN_TEXTO_RE.finditer(texto)]
+    importes = (_numero_es(m.group(1)) for m in _IMPORTE_EN_TEXTO_RE.finditer(texto))
+    return [i for i in importes if i < TOPE_NUMERO]
 
 
 _SEPARADORES_ES = str.maketrans(",.", ".,")

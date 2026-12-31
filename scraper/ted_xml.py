@@ -40,6 +40,8 @@ from db.upsert import (
 # `_escala_pct` es la regla que decide si un peso es un porcentaje: la misma
 # para CODICE y para eForms, y una copia aquí sería la que se queda atrás.
 from scraper.codice_parser import _escala_pct, criterio_es_precio, peso_precio_de_criterios
+from shared.dates import to_iso_date
+from shared.numeric import numero_publicado
 
 #: ``ojs-number`` de la API: ``248/2026``.
 _NUMERO_OJS = re.compile(r"(\d{1,3})/(\d{4})")
@@ -129,10 +131,10 @@ def _peso(criterio: etree._Element) -> float | None:
         if codigo is None or codigo.get("listName") != "number-weight":
             continue
         escalas.add(codigo.text)
-        try:
-            pesos.append(float(parametro.findtext("{*}ParameterNumeric") or ""))
-        except ValueError:
+        peso = numero_publicado(parametro.findtext("{*}ParameterNumeric") or "")
+        if peso is None:
             return None
+        pesos.append(peso)
     if len(escalas) != 1 or not escalas <= _PESOS_EXACTOS:
         return None
     return sum(pesos)
@@ -228,7 +230,7 @@ def _lote(nodo: etree._Element, id_externo: str, numero: str) -> Lote:
         cpv=nodo.findtext(
             "{*}ProcurementProject/{*}MainCommodityClassification/{*}ItemClassificationCode"
         ),
-        fecha_limite=plazo[:10] if plazo else None,
+        fecha_limite=to_iso_date(plazo),
     )
 
 

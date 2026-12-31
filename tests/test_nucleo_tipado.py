@@ -91,7 +91,8 @@ def test_importe_num_redondea_a_centimo(valor: float, esperado: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "valor", [None, float("nan"), float("inf"), -float("inf"), 1e12, -1e12, 999_999_999_999.996]
+    "valor",
+    [None, float("nan"), float("inf"), -float("inf"), 1e12, -1e12, 1e30, 999_999_999_999.996],
 )
 def test_importe_num_sin_sombra_para_lo_que_no_cabe(valor: float | None) -> None:
     """Fuera de ``numeric(14,2)`` la sombra queda a NULL en vez de abortar el lote."""

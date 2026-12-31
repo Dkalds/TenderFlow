@@ -19,12 +19,14 @@ import requests
 from lxml import etree
 
 from config.keywords import KEYWORDS_DE_TRAMITACION, etiquetas_con_senal_firme
+from db.database import now_utc_iso
 from db.upsert import Licitacion
 from scraper.connectors.base import ParsedTender, RawNotice, correr_cli
 from scraper.filters import matches_technology
 from scraper.resilience import leer_cuerpo_acotado, pedir_con_reintentos
 from services.classification import normalizar_estado
 from services.tecnologias_diccionario import sin_automaticos
+from shared.dates import to_iso_date
 from shared.identidad_placsp import CARPETA_EUSKADI_EN_URL_RE
 from shared.numeric import importes_en_texto
 from shared.procedimientos import codigo_tipo_contrato
@@ -76,23 +78,28 @@ def _plain(value: str | None) -> str:
 
 
 def _date(value: str | None) -> str | None:
-    """Fecha ISO sin pretender interpretar el locale del ``pubDate`` RSS."""
+    """Fecha ISO sin pretender interpretar el locale del ``pubDate`` RSS.
+
+    Una fecha que no existe es ``None``, y con una hora imposible queda solo el día.
+    """
     match = _DATE_RE.search(value or "")
     if not match:
         return None
     day, month, year, hour, minute = match.groups()
-    suffix = f"T{int(hour):02d}:{int(minute):02d}:00+00:00" if hour else ""
-    return f"{year}-{int(month):02d}-{int(day):02d}{suffix}"
+    dia = to_iso_date(f"{day:0>2}/{month:0>2}/{year}")
+    if dia is None or not hour or int(hour) > 23 or int(minute) > 59:
+        return dia
+    return f"{dia}T{int(hour):02d}:{int(minute):02d}:00+00:00"
 
 
 def _fecha_rfc822(value: str) -> str | None:
     """``pubDate`` RFC 822 en inglés (``Tue, 01 Dec 2026 11:41:17 GMT``), en ISO UTC."""
     try:
         fecha = parsedate_to_datetime(value)
-    except (TypeError, ValueError):
+        # `-0000` (zona desconocida) llega sin tzinfo: RFC 5322 la da por UTC.
+        return fecha.replace(tzinfo=fecha.tzinfo or UTC).astimezone(UTC).isoformat()
+    except (TypeError, ValueError, OverflowError):  # OverflowError: en UTC se sale del calendario.
         return None
-    # `-0000` (zona desconocida) llega sin tzinfo: RFC 5322 la da por UTC.
-    return fecha.replace(tzinfo=fecha.tzinfo or UTC).astimezone(UTC).isoformat()
 
 
 def _dia_en_madrid(instante: str) -> str:
@@ -183,6 +190,22 @@ def _label(text: str, labels: tuple[str, ...]) -> str | None:
     return None
 
 
+def _publicada_en(descripcion: etree._Element | None) -> str | None:
+    """La fecha que la descripción rotula como publicación.
+
+    Solo esa: el título, el órgano o el plazo también pueden llevar una fecha, y
+    esta decide desde dónde lee la pasada siguiente.
+    """
+    if descripcion is None:
+        return None
+    return _date(
+        _label(
+            _plain("".join(descripcion.itertext())),
+            ("Data de publicación na plataforma", "Fecha de publicación en la plataforma"),
+        )
+    )
+
+
 def _sin_tramitacion_fuera_del_titulo(
     matches: dict[str, list[str]], titulo: str
 ) -> dict[str, list[str]]:
@@ -244,21 +267,27 @@ class RegionalRssConnector:
         # va con el parser endurecido (ver ``_parser_seguro``): defensa en
         # profundidad, no una u otra.
         root = etree.fromstring(content, parser=_parser_seguro())
+        ahora = now_utc_iso()
         previous = str((cursor or {}).get("last_seen_updated") or "")
+        # Un cursor futuro no dice qué se ha leído: se relee el feed, que es idempotente.
+        if previous > ahora:
+            previous = ""
         for item in root.findall("./channel/item"):
             title = _plain(item.findtext("title"))
             link = _plain(item.findtext("link"))
             description = "".join(item.itertext()) if item.find("description") is not None else ""
             pub_date = _plain(item.findtext("pubDate"))
             rfc822 = _fecha_rfc822(pub_date) if self.pubdate_rfc822 else None
-            published = rfc822 or _date(pub_date) or _date(description)
+            published = rfc822 or _date(pub_date) or _publicada_en(item.find("description"))
             natural_id = self._natural_id(title, link, _plain(item.findtext("guid")))
             if not natural_id:
                 continue
             if published and previous and published < previous:
                 continue
-            if published and (self._max_seen is None or published > self._max_seen):
-                self._max_seen = published
+            # La hora de Galicia es peninsular y va como UTC: un aviso recién publicado
+            # parece futuro. Entra igual, y mueve el cursor en la pasada siguiente.
+            if published and published <= ahora:
+                self._max_seen = max(published, self._max_seen or "")
             yield RawNotice(
                 natural_id=natural_id,
                 payload={

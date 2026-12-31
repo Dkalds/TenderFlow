@@ -7,8 +7,8 @@ qué hacer con cada una, por este orden:
 
    - Fallo de una pasada: una pasada posterior de la misma fuente fue bien. El
      cursor no avanza en una fallida, así que la siguiente releyó ese tramo.
-   - Fallo de un aviso (``parse``, ``adjudicacion``): su expediente se reescribió
-     después y el fallo no se ha repetido.
+   - Fallo de un aviso (``parse``, ``licitacion``, ``adjudicacion``): su expediente
+     se reescribió después y el fallo no se ha repetido.
 
 2. **Pasaron ``DLQ_DESCARTE_DIAS`` días** desde el primer fallo: se descarta.
 3. **La causa era pasajera**: vuelve a la cola con sus reintentos a cero. Un error

@@ -120,12 +120,13 @@ def test_una_hoja_con_otra_extension_no_esquiva_el_tope(monkeypatch):
         _extract_paginas(salida.getvalue(), CONTENT_TYPE_XLSX)
 
 
-def test_una_cadena_repetida_en_muchas_celdas_no_se_copia_en_memoria():
+@pytest.mark.parametrize(("signo", "filas"), [(b"x", 3), (b" ", 100)], ids=["letras", "blancos"])
+def test_una_cadena_repetida_en_muchas_celdas_cuenta_entera_en_cada_una(signo, filas):
     """Medido antes del tope: un libro así de 6 KB ocupaba 3,5 GB."""
     ns = b'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
     fila = b"<row>" + b'<c t="s"><v>0</v></c>' * 200 + b"</row>"
-    hoja = b"<worksheet %s><sheetData>%s</sheetData></worksheet>" % (ns, fila * 3)
-    cadena = b"<sst %s><si><t>%s</t></si></sst>" % (ns, b"x" * 1_000_000)
+    hoja = b"<worksheet %s><sheetData>%s</sheetData></worksheet>" % (ns, fila * filas)
+    cadena = b'<sst %s><si><t xml:space="preserve">%s</t></si></sst>' % (ns, signo * 1_000_000)
     tipo = b"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"
     with zipfile.ZipFile(io.BytesIO(_libro())) as original:
         tipos = original.read("[Content_Types].xml").replace(
@@ -147,6 +148,16 @@ def test_una_cadena_repetida_en_muchas_celdas_no_se_copia_en_memoria():
     assert pico < 50_000_000  # copiadas, las 600 celdas son 600 MB
 
 
+def test_una_hoja_rellena_con_espacios_se_lee(monkeypatch):
+    """Los programas que exportan a ancho fijo rellenan cada celda."""
+    libro = openpyxl.Workbook()
+    for n in range(10):
+        libro.active.append([f"Partida {n}".ljust(100)])
+    monkeypatch.setattr(settings, "MAX_DOCUMENT_TEXT_CHARS", 200)
+
+    assert _texto(_guardado(libro), CONTENT_TYPE_XLSX).endswith("Partida 8\nPartida 9")
+
+
 def test_el_tope_de_filas_es_del_libro_y_no_de_cada_hoja(monkeypatch):
     monkeypatch.setattr(_document_extractors, "_XLSX_MAX_FILAS", 5)
     libro = openpyxl.Workbook()
@@ -156,6 +167,19 @@ def test_el_tope_de_filas_es_del_libro_y_no_de_cada_hoja(monkeypatch):
     texto = _texto(_guardado(libro), CONTENT_TYPE_XLSX)
     assert "primera" in texto
     assert "fuera del tope" not in texto
+
+
+def test_un_libro_largo_se_lee_hasta_el_tope_de_paginas(monkeypatch):
+    """Lo que no cabe en las páginas ni se lee ni cuenta como texto de más."""
+    libro = openpyxl.Workbook()
+    for n in range(100):
+        libro.active.append([f"Partida {n}"])
+    libro.create_sheet("Otra").append(["fuera del tope"])
+    monkeypatch.setattr(settings, "MAX_DOCUMENT_PAGES", 1)
+    monkeypatch.setattr(settings, "MAX_DOCUMENT_TEXT_CHARS", 500)
+
+    (pagina,) = _extract_paginas(_guardado(libro), CONTENT_TYPE_XLSX)
+    assert pagina.texto.splitlines()[1:] == [f"Partida {n}" for n in range(39)]
 
 
 @pytest.mark.parametrize(

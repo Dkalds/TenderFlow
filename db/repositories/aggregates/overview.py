@@ -17,6 +17,7 @@ from db.sql_fragments import (
     empresa_key_sql,
     exclude_duplicados_presentacion_sql,
     exclude_duplicados_sql,
+    fecha_sql,
     importe_sql,
     instante_plazo_sql,
     iso_guard,
@@ -297,8 +298,8 @@ class OverviewMixin:
             "          / NULLIF(COUNT(*) FILTER (WHERE n_ofertas_recibidas IS NOT NULL), 0) "
             f"  FROM adjudicaciones a WHERE {unica}) AS pct_oferta_unica, "
             "  (SELECT ROUND(AVG(lead)::numeric, 1) FROM ( "
-            "     SELECT substr(a.fecha_adjudicacion, 1, 10)::date "
-            "            - substr(l.fecha_publicacion, 1, 10)::date AS lead "
+            f"    SELECT {fecha_sql('a.fecha_adjudicacion')} "
+            f"           - {fecha_sql('l.fecha_publicacion')} AS lead "
             "     FROM adjudicaciones a "
             "     JOIN licitaciones l ON l.id_externo = a.licitacion_id "
             f"    WHERE {adj_guard} AND {pub_guard} AND {unica} "

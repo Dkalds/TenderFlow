@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -30,6 +31,7 @@ from scraper.connectors.watched_company_awards import (
     compartir_pasada,
     ejecutar,
 )
+from tests.escenarios import sembrar_licitacion
 
 _ORGANO = "10000000000042"
 _NIF = "B12345674"  # pragma: allowlist secret
@@ -498,6 +500,42 @@ def test_el_paso_propio_solo_lee_el_feed_si_va_por_detras(
         ejecutar()
 
     assert leer.called is lee
+
+
+@pytest.mark.usefixtures("vigilada")
+def test_un_cursor_propio_posterior_a_ahora_no_para_el_carril(db: ModuleType) -> None:
+    """Ni cuenta como al día ni impide que la pasada compartida lo mueva."""
+    ahora = datetime.now(UTC).isoformat()
+    db.set_cursor("placsp", last_seen_updated=ahora)
+    db.set_cursor(SOURCE_ID, last_seen_updated="2099-12-31T10:00:00+01:00")
+
+    with patch("scraper.atom_live.iter_live_entries", return_value=([], {})) as leer:
+        ejecutar()
+    assert leer.call_args.kwargs["last_seen_updated"] < ahora
+
+    db.set_cursor(SOURCE_ID, last_seen_updated="2099-12-31T10:00:00+01:00")
+    compartir_pasada(_pasada(("A", ahora), desde=_DESDE))
+    assert _cursor(db)[0] == ahora
+
+
+@pytest.mark.usefixtures("vigilada", "sin_feed")
+@pytest.mark.parametrize(("dias_placsp", "encola"), [(0, False), (40, True)])
+def test_con_un_cursor_futuro_el_punto_de_partida_es_lo_ultimo_leido_del_feed(
+    db: ModuleType, dias_placsp: int, encola: bool
+) -> None:
+    """Lo último adjudicado a una empresa vigilada puede ser de hace meses."""
+
+    def hace(dias: int) -> str:
+        return (datetime.now(UTC) - timedelta(days=dias)).isoformat()
+
+    sembrar_licitacion("V", "A", fuente=SOURCE_ID, fecha_actualizacion_fuente=hace(240))
+    sembrar_licitacion("P", "A", fecha_actualizacion_fuente=hace(dias_placsp))
+    db.set_cursor(SOURCE_ID, last_seen_updated="2099-12-31T10:00:00+01:00")
+
+    compartir_pasada(_pasada(("A", hace(0)), desde=hace(5)))
+
+    # Del tramo que nadie leyó, solo sus meses: nunca los ocho de la adjudicación.
+    assert (0 < len(list_unresolved()) <= 3) is encola
 
 
 def test_repository_lists_unique_nonempty_canonical_nifs(db: ModuleType) -> None:

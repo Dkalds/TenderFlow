@@ -477,6 +477,18 @@ def test_con_el_almacen_caido_el_texto_se_extrae_igual(repo, monkeypatch):
     assert FRASE in fila["texto"]
 
 
+def test_un_documento_que_agota_su_plazo_no_se_elige_cada_noche(repo, monkeypatch):
+    doc = sembrar_documento()
+    monkeypatch.setattr(document_fetcher.settings, "ENV", "prod")
+    monkeypatch.setattr(document_fetcher.settings, "DOCUMENT_EXTRACTION_TIMEOUT_SECONDS", 0.01)
+    with descarga(binario("adjuntos.zip"), "application/zip"):
+        assert fetch_and_extract(doc) == "error"
+
+    assert "tiempo máximo" in repo.get(doc["id"])["error_detail"]
+    assert repo.revivir_descargas_fallidas() == 0
+    assert repo.list_pendientes() == []
+
+
 @pytest.mark.parametrize(
     ("contenido", "content_type", "status", "detalle"),
     [

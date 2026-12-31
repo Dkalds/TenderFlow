@@ -83,6 +83,10 @@ def test_identificadores_sin_alinear_no_se_cruzan_con_otra_empresa() -> None:
     assert _adjudicatarios(aviso) == [("A SL", None), ("B SA", None)]
 
 
+def test_el_nombre_del_adjudicatario_se_guarda_sin_caracteres_de_control() -> None:
+    assert _adjudicatarios({"winner-name": {"spa": ["A\x0bSL"]}}) == [("A SL", None)]
+
+
 @pytest.mark.parametrize(
     ("numero", "vigencia"),
     [

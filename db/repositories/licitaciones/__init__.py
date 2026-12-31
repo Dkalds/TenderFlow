@@ -369,14 +369,15 @@ def lotes_de(id_externo: str) -> list[FilaLoteFicha]:
 
     Orden numérico cuando el número lo permite: `ORDER BY numero` como texto
     pone el lote 10 antes del 2. El `CASE` cae al orden textual para los
-    números que no son enteros ("1.A", "Lote 3"), que existen en PLACSP.
+    números que no son enteros ("1.A", "Lote 3"), que existen en PLACSP, y para
+    los de más de nueve cifras, que no caben en `INTEGER`.
     """
     sql = (
         "SELECT lo.id, lo.numero, lo.titulo, lo.cpv, lo.importe, lo.importe_tipo, "
         f"{PLAZO_EFECTIVO_SQL} AS fecha_limite "
         "FROM lotes lo JOIN licitaciones l ON l.id_externo = lo.licitacion_id "
         "WHERE lo.licitacion_id = %s "
-        "ORDER BY CASE WHEN numero ~ '^[0-9]+$' THEN CAST(numero AS INTEGER) END, numero"
+        "ORDER BY CASE WHEN numero ~ '^[0-9]{1,9}$' THEN CAST(numero AS INTEGER) END, numero"
     )
     with connect_read() as c:
         return typed_rows(FilaLoteFicha, rows_to_dicts(c.execute(sql, (id_externo,))))
@@ -402,7 +403,7 @@ def licitaciones_por_lote(ids: list[str]) -> list[LicitacionLoteRow]:
         "LEFT JOIN lotes lo ON lo.licitacion_id = l.id_externo "
         f"WHERE l.id_externo IN ({marcadores}) "
         "ORDER BY l.id_externo, "
-        "  CASE WHEN lo.numero ~ '^[0-9]+$' THEN CAST(lo.numero AS INTEGER) END, lo.numero"
+        "  CASE WHEN lo.numero ~ '^[0-9]{1,9}$' THEN CAST(lo.numero AS INTEGER) END, lo.numero"
     )
     with connect_read() as c:
         return typed_rows(LicitacionLoteRow, rows_to_dicts(c.execute(sql, ids)))

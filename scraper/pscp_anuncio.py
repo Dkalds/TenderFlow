@@ -28,7 +28,8 @@ from db.upsert import (
 # `_escala_pct` es la regla que decide si un peso es un porcentaje: la misma
 # para CODICE, para eForms y para la PSCP.
 from scraper.codice_parser import _escala_pct, peso_precio_de_criterios
-from shared.numeric import importes_en_texto
+from shared.numeric import importes_en_texto, numero_publicado
+from shared.texto import sin_controles
 
 #: Procedimiento de la PSCP → código CODICE (``shared/procedimientos.py``). Los
 #: quince valores del dataset (2026-12-25); uno nuevo se guarda crudo, que la
@@ -105,14 +106,11 @@ def _texto(padre: _Nodo, clave: str) -> str | None:
     valor = padre.get(clave)
     if isinstance(valor, dict):
         valor = valor.get("text")
-    return str(valor).strip() or None if valor is not None else None
+    return sin_controles(str(valor)).strip() or None if valor is not None else None
 
 
 def _numero(padre: _Nodo, clave: str) -> float | None:
-    try:
-        return float(str(padre.get(clave)))
-    except ValueError:
-        return None
+    return numero_publicado(str(padre.get(clave)))
 
 
 def _criterios(datos_lote: _Nodo, lote: str | None) -> list[CriterioAdjudicacion]:

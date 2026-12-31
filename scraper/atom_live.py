@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple, cast
 
 import requests
@@ -21,6 +21,7 @@ from config import (
     USER_AGENT,
     settings,
 )
+from db.upsert import set_cursor, ultima_version_guardada
 from observability.logging import get_logger
 from observability.ops_events import record_event
 from scraper.resilience import (
@@ -30,6 +31,7 @@ from scraper.resilience import (
     placsp_breaker,
     status_de,
 )
+from shared.dates import instante_utc
 
 log = get_logger(__name__)
 
@@ -46,6 +48,11 @@ PRESUPUESTO_S = 35 * 60.0
 #: ``stopped_reason`` de una pasada que se quedó a medio camino del cursor, por
 #: tope de páginas o de tiempo, o porque el feed enlaza una página que ya no está.
 _SIN_LLEGAR_AL_CURSOR = ("exhausted", "time_budget", "page_gone")
+
+#: Lo que se relee por detrás de lo último guardado si el cursor es futuro. PLACSP
+#: genera el feed una vez al día y algún festivo ninguna: algo de fecha anterior pudo
+#: salir después.
+RELECTURA_CURSOR_FUTURO = timedelta(days=4)
 
 #: Códigos con los que PLACSP dice que una página ya no existe.
 PAGINA_RETIRADA = (404, 410)
@@ -168,6 +175,38 @@ def _posterior(a: str, b: str) -> bool:
         return a > b
 
 
+def cursor_de_partida(
+    cursor: Mapping[str, str | None] | None, *, fuente_del_feed: str | None = None
+) -> dict[str, str | None]:
+    """El cursor guardado, o de dónde partir si su fecha es posterior a ahora.
+
+    Un cursor futuro no dice hasta dónde se leyó; lo último guardado de su fuente, sí:
+    se parte de :data:`RELECTURA_CURSOR_FUTURO` antes. Sin nada guardado, de cuando se
+    escribió la fila, que cada pasada renueva aunque no lea. Sin ``etag``: un 304 daría
+    ese tramo por leído.
+
+    Una fuente que solo guarda parte del feed pasa en ``fuente_del_feed`` la que lo
+    guarda entero: lo último suyo puede ser de meses antes de lo último que leyó.
+
+    El punto se guarda al calcularlo: si la pasada se corta tras escribir lo más nuevo
+    del feed, la siguiente parte del mismo sitio.
+    """
+    partida = dict(cursor or {})
+    ultimo = str(partida.get("last_seen_updated") or "")
+    ahora = datetime.now(UTC)
+    if not _posterior(ultimo, ahora.isoformat()):
+        return partida
+    fuente = partida.get("source")
+    referencia = fuente_del_feed or fuente
+    leido = instante_utc(ultima_version_guardada(referencia)) if referencia else None
+    leido = leido or instante_utc(partida.get("updated_at")) or ahora
+    desde = (leido - RELECTURA_CURSOR_FUTURO).isoformat()
+    log.warning("atom_live_cursor_futuro", fuente=fuente, cursor=ultimo, desde=desde)
+    if fuente:
+        set_cursor(fuente, last_seen_updated=desde, last_entry_id=partida.get("last_entry_id"))
+    return {**partida, "last_seen_updated": desde, "etag": None, "last_modified": None}
+
+
 def iter_live_entries(
     *,
     last_seen_updated: str | None = None,
@@ -223,6 +262,7 @@ def iter_live_entries(
 
     first_page = True
     stop = False
+    ahora = datetime.now(UTC).isoformat()
     limite = time.monotonic() + (PRESUPUESTO_S if presupuesto_s is None else presupuesto_s)
 
     for _ in range(limit):
@@ -286,8 +326,11 @@ def iter_live_entries(
                 collected.append((entry, ""))
                 continue
 
-            # Actualizar el timestamp más nuevo visto
-            if meta["newest_updated"] is None or _posterior(updated, meta["newest_updated"]):
+            # Lo más nuevo visto. Una fecha posterior a ahora entra sin contar: desde
+            # ella no se leería nada de lo que se publique hasta entonces.
+            if not _posterior(updated, ahora) and (
+                meta["newest_updated"] is None or _posterior(updated, meta["newest_updated"])
+            ):
                 meta["newest_updated"] = updated
 
             # Comprobar si la entry es anterior al cursor

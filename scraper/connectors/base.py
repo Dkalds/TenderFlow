@@ -45,6 +45,7 @@ from db.database import (
     versiones_guardadas,
 )
 from db.dlq import record_failure
+from db.upsert import ERRORES_DE_VALOR, ERRORES_DEL_DATO, escribir_aislando
 from observability import get_logger
 from observability.errores import ContadorDeErrores
 from observability.runtime_metrics import scraper_conector_errores_total
@@ -201,6 +202,23 @@ def _ref_de_aviso(connector: Connector, raw: RawNotice) -> str:
     return raw.natural_id
 
 
+def _apartar_aviso(connector: Connector, error: Exception, *, scope: str, ref: str) -> None:
+    """Deja rastro de un aviso que no entra: en la DLQ o, si es una relectura, en el log."""
+    if _es_relectura(connector):
+        log.warning("relectura_ilegible", source=connector.source_id, aviso=ref, error=str(error))
+    else:
+        record_failure(None, _pasada_de(connector), error, scope=scope, payload_ref=ref)
+
+
+def _es_cosa_del_aviso(rechazos: Sequence[Exception]) -> bool:
+    """Si no ha entrado ninguno, ¿el fallo es del aviso y no de la fuente o la base?
+
+    Solo cuando es uno y su error no puede venir de otra parte. Frenar por él pararía la
+    fuente hasta que coincidiera con otro sano.
+    """
+    return len(rechazos) == 1 and isinstance(rechazos[0], ERRORES_DE_VALOR)
+
+
 def _record_source_completed(result: ConnectorRunResult) -> None:
     record_source_health(
         result.pasada_id or result.source_id,
@@ -289,6 +307,8 @@ class ConnectorRunResult:
     actualizadas: int = 0
     adjudicaciones: int = 0
     errores: int = 0
+    #: Avisos que la base admitió, también los que ya estaban igual.
+    guardados: int = 0
     # IDs afectados por el upsert — mismo contrato que UpsertResult, para que
     # los wrappers de pipeline_runs puedan exponer el shape del pipeline legacy
     # (listas de id_externo, no solo contadores).
@@ -405,34 +425,35 @@ def _persistir_adscripciones(filas: Sequence[FilaAdscripcion], *, source_id: str
     from db.repositories import organo_adscripcion as repo
 
     try:
-        repo.guardar(filas)
+        rechazadas = escribir_aislando(filas, repo.guardar)
     except Exception:
         _contar_error("adscripciones")
         log.warning("connector_adscripciones_persist_failed", source=source_id, exc_info=True)
+        return
+    for fila, error in rechazadas:
+        _contar_error("adscripciones")
+        log.warning(
+            "connector_adscripcion_rechazada", source=source_id, clave=fila.clave, error=str(error)
+        )
 
 
 def _persistir_modificaciones(
-    modificaciones: Sequence[ModificacionContrato] | dict[str, list[ModificacionContrato]],
-    *,
-    source_id: str,
+    modificaciones: dict[str, list[ModificacionContrato]], *, source_id: str
 ) -> None:
     """Escribe las modificaciones de contrato (v180). Fail-open, como los documentos.
 
-    Por expediente (``dict``), las de la entry sustituyen a las que había de
-    esa fuente (:func:`db.repositories.modificaciones.reemplazar_de_expedientes`);
-    sueltas (TED), upsert por clave. Las licitaciones y adjudicaciones del lote
-    ya están escritas: un fallo aquí se cuenta y se registra, y la siguiente
-    publicación del expediente lo repite.
+    Las de la entry sustituyen a las que había de esa fuente en el expediente
+    (:func:`db.repositories.modificaciones.reemplazar_de_expedientes`). Las
+    licitaciones y adjudicaciones del lote ya están escritas: un fallo aquí se
+    cuenta y se registra, y la siguiente publicación del expediente lo repite.
     """
-    if not modificaciones:
-        return
     try:
         from db.repositories import modificaciones as repo
 
-        if isinstance(modificaciones, dict):
-            repo.reemplazar_de_expedientes(modificaciones)
-        else:
-            repo.upsert(modificaciones)
+        rechazadas = escribir_aislando(
+            list(modificaciones.items()),
+            lambda expedientes: repo.reemplazar_de_expedientes(dict(expedientes)),
+        )
     except Exception:
         _contar_error("modificaciones")
         log.warning(
@@ -441,9 +462,18 @@ def _persistir_modificaciones(
             n=len(modificaciones),
             exc_info=True,
         )
+        return
+    for (licitacion_id, _), error in rechazadas:
+        _contar_error("modificaciones")
+        log.warning(
+            "connector_modificacion_rechazada",
+            source=source_id,
+            licitacion_id=licitacion_id,
+            error=str(error),
+        )
 
 
-def _modificaciones_sin_licitacion(connector: Connector) -> bool:
+def _modificaciones_sin_licitacion(connector: Connector, guardados: int = 0) -> int | None:
     """Escribe y enlaza las modificaciones que el conector no colgó de un expediente.
 
     Opt-in por atributo, como ``referencias_cruzadas``: hoy solo TED, cuyos
@@ -452,21 +482,32 @@ def _modificaciones_sin_licitacion(connector: Connector) -> bool:
     Tras escribirlas se intenta enlazar las que siguen sin expediente, también
     las de pasadas anteriores cuyo expediente ha llegado después.
 
-    Devuelve si se escribieron: si no, el llamador no avanza el cursor. Que el
-    enlazado falle no impide avanzar: lo sin enlazar se reintenta en cada pasada.
+    Devuelve cuántas rechaza la base por su contenido, que se apartan como en
+    :meth:`_LoteDeIngesta.flush`, o ``None`` si no se escribieron: entonces el
+    llamador no avanza el cursor. Con avisos ya ``guardados`` en la pasada, la base y
+    la fuente funcionan: se apartan aunque se rechacen todas. Que el enlazado falle no
+    impide avanzar: lo sin enlazar se reintenta en cada pasada.
     """
     pendientes = getattr(connector, "modificaciones_pendientes", None)
     if not callable(pendientes):
-        return True
+        return 0
     source_id = connector.source_id
     try:
         from db.repositories import modificaciones as repo
 
-        repo.upsert(list(pendientes()))
+        sueltas: list[ModificacionContrato] = list(pendientes())
+        rechazadas = escribir_aislando(sueltas, repo.upsert)
+        errores = [error for _, error in rechazadas]
+        ninguna = bool(sueltas) and len(rechazadas) == len(sueltas)
+        if ninguna and not guardados and not _es_cosa_del_aviso(errores):
+            raise errores[0]
+        for modificacion, error in rechazadas:
+            _contar_error("modificaciones")
+            _apartar_aviso(connector, error, scope="licitacion", ref=modificacion.clave)
     except Exception:
         _contar_error("modificaciones")
         log.warning("connector_modificaciones_persist_failed", source=source_id, exc_info=True)
-        return False
+        return None
     try:
         from services.modificaciones import enlazar_pendientes
 
@@ -475,7 +516,7 @@ def _modificaciones_sin_licitacion(connector: Connector) -> bool:
     except Exception:
         _contar_error("modificaciones")
         log.warning("connector_modificaciones_enlazar_failed", source=source_id, exc_info=True)
-    return True
+    return len(rechazadas)
 
 
 def _contar_dedupe_fallido(source_id: str) -> None:
@@ -781,6 +822,10 @@ class _LoteDeIngesta:
         # el run: persiste entre lotes para descartar reapariciones más viejas de
         # un expediente ya escrito en un flush anterior.
         self.mejor_recencia: dict[str, str] = {}
+        # Lo que el upsert ya confirmó, por id: si un paso posterior falla, el
+        # intento siguiente lo ve sin cambios y dejaría de contarlo.
+        self.insertadas: dict[str, None] = {}
+        self.modificadas: dict[str, None] = {}
 
     def __len__(self) -> int:
         return len(self.lic_por_id)
@@ -866,13 +911,15 @@ class _LoteDeIngesta:
                 self.lic_por_id[lic_id] = min(opciones, key=partial(_campos_que_cambian, guardada))
 
     def partes(self, tamano: int) -> Iterator[_LoteDeIngesta]:
-        """El lote en trozos de ``tamano`` expedientes, para escribir una relectura."""
+        """El lote en trozos de ``tamano`` expedientes."""
         ids = list(self.lic_por_id)
         # Una por organismo: juntas serían tantas como filas leídas.
         adscripciones = list({a.clave: a for a in self.adscripciones}.values())
         for inicio in range(0, len(ids), tamano):
             trozo = ids[inicio : inicio + tamano]
-            parte = _LoteDeIngesta(self.connector, self.result, advances_incrementally=False)
+            parte = _LoteDeIngesta(
+                self.connector, self.result, advances_incrementally=self.advances_incrementally
+            )
             for nombre in self._POR_EXPEDIENTE:
                 todo = getattr(self, nombre)
                 setattr(parte, nombre, {i: todo[i] for i in trozo if i in todo})
@@ -926,7 +973,8 @@ class _LoteDeIngesta:
         if superadas:
             log.info("connector_version_superada", source=self.source_id, avisos=len(superadas))
 
-    def _flush_once(self) -> tuple[Any, int, int]:
+    def _flush_once(self) -> tuple[int, int]:
+        """Un intento de escribir el lote: ``(adjudicaciones, fallidas)``."""
         source_id = self.source_id
         if getattr(self.connector, "conserva_version_mas_nueva", False):
             self._quitar_las_ya_superadas()
@@ -943,6 +991,8 @@ class _LoteDeIngesta:
         upsert_result = upsert_licitaciones_with_history(
             list(self.lic_por_id.values()), source=source_id
         )
+        self.insertadas |= dict.fromkeys(upsert_result.inserted)
+        self.modificadas |= dict.fromkeys(upsert_result.modified)
         n_adj = n_failed = 0
         if self.lotes_por_lic:
             # Antes de persistir adjudicaciones: lote_id es un FK real a
@@ -977,10 +1027,77 @@ class _LoteDeIngesta:
             _persistir_modificaciones(self.modificaciones_por_lic, source_id=source_id)
         if self.adscripciones:
             _persistir_adscripciones(self.adscripciones, source_id=source_id)
-        return upsert_result, n_adj, n_failed
+        return n_adj, n_failed
+
+    def _escribir(self) -> tuple[int, int]:
+        """:meth:`_flush_once`, repetido ante contención transitoria de Postgres.
+
+        Reintenta el lote completo (no solo el paso que falló): tanto el upsert de
+        licitaciones como el replace de adjudicaciones son idempotentes, así que
+        repetirlos contra el mismo batch es seguro.
+        """
+        attempt = 1
+        while True:
+            try:
+                return self._flush_once()
+            except Exception as e:
+                if attempt >= _FLUSH_MAX_ATTEMPTS or not _is_retryable_db_error(e):
+                    raise
+                wait_s = _FLUSH_RETRY_BASE_S * attempt
+                log.warning(
+                    "connector_flush_retry",
+                    source=self.source_id,
+                    attempt=attempt,
+                    wait_s=wait_s,
+                    error=str(e),
+                )
+                time.sleep(wait_s)
+                attempt += 1
+
+    def _escribir_uno_a_uno(self, error: Exception, avisos: int) -> tuple[int, int]:
+        """El lote aviso por aviso: los sanos se guardan y los que la base rechaza se apartan.
+
+        ``avisos`` son los que traía, con los que se sacaron por no tocar escribirlos. Si
+        se rechazan todos, no es cosa del aviso (:func:`_es_cosa_del_aviso`) y la pasada
+        no ha guardado ninguno, relanza ``error``: darlos por leídos avanzaría el cursor y
+        no volverían a pedirse.
+        """
+        log.warning(
+            "connector_flush_uno_a_uno", source=self.source_id, avisos=avisos, error=str(error)
+        )
+        # Son del lote, no de un aviso: no se van con el que se aparte.
+        adscripciones, self.adscripciones = self.adscripciones, []
+        rechazados: dict[str, Exception] = {}
+        n_adj = n_failed = 0
+        for parte in self.partes(1):
+            aviso = next(iter(parte.lic_por_id))
+            try:
+                adjudicaciones, fallidas = parte._escribir()
+                n_adj += adjudicaciones
+                n_failed += fallidas
+            except ERRORES_DEL_DATO as e:
+                rechazados[aviso] = e
+            self.insertadas |= parte.insertadas
+            self.modificadas |= parte.modificadas
+        ninguno = len(rechazados) == avisos and not self.result.guardados
+        if ninguno and not _es_cosa_del_aviso(list(rechazados.values())):
+            raise error
+        self.result.guardados += avisos - len(rechazados)
+        for aviso, rechazo in rechazados.items():
+            _contar_error("aviso_rechazado")
+            _apartar_aviso(self.connector, rechazo, scope="licitacion", ref=aviso)
+        if adscripciones:
+            _persistir_adscripciones(adscripciones, source_id=self.source_id)
+        return n_adj, n_failed + len(rechazados)
 
     def flush(self) -> None:
-        """Escribe el lote pendiente, vuelca sus cifras en ``result`` y lo vacía."""
+        """Escribe el lote pendiente, vuelca sus cifras en ``result`` y lo vacía.
+
+        Un aviso cuyo contenido rechaza la base no se lleva a los demás: el lote se
+        repite uno a uno. Se propaga, y el cursor no se mueve, un fallo de la base o un
+        lote de dos o más del que no entra nada si la pasada tampoco había guardado otros:
+        con alguno guardado, la base y la fuente funcionan.
+        """
         # shortcut: los lotes de un expediente de PSCP repartidos entre dos tandas se pisan.
         # A diario no pasa (0 en 129 días); si PSCP republica todo, como el 2026-07-13, sí:
         # `rehacer` de `relectura-pscp`. Esperar a que cambie la marca no vale: ese día la
@@ -989,38 +1106,24 @@ class _LoteDeIngesta:
             return
         source_id = self.source_id
         result = self.result
-        # Reintenta el lote completo (no solo el paso que falló): tanto el
-        # upsert de licitaciones como el replace de adjudicaciones son
-        # idempotentes, así que repetirlos contra el mismo batch es seguro. El
-        # resultado sólo se vuelca a `result` tras el intento que finalmente
-        # tiene éxito, para no contar dos veces nuevas/actualizadas/adjudicaciones
-        # si un intento anterior falló a mitad de camino.
-        attempt = 1
-        while True:
-            try:
-                upsert_result, n_adj, n_failed = self._flush_once()
-                break
-            except Exception as e:
-                if attempt >= _FLUSH_MAX_ATTEMPTS or not _is_retryable_db_error(e):
-                    raise
-                wait_s = _FLUSH_RETRY_BASE_S * attempt
-                log.warning(
-                    "connector_flush_retry",
-                    source=source_id,
-                    attempt=attempt,
-                    wait_s=wait_s,
-                    error=str(e),
-                )
-                time.sleep(wait_s)
-                attempt += 1
-        result.nuevas += len(upsert_result.inserted)
-        result.actualizadas += len(upsert_result.modified)
-        result.inserted_ids.extend(upsert_result.inserted)
-        result.modified_ids.extend(upsert_result.modified)
+        avisos = len(self)
+        try:
+            n_adj, n_failed = self._escribir()
+            result.guardados += avisos
+        except ERRORES_DEL_DATO as e:
+            if avisos < 2 and not result.guardados and not _es_cosa_del_aviso([e]):
+                raise
+            n_adj, n_failed = self._escribir_uno_a_uno(e, avisos)
+        result.nuevas += len(self.insertadas)
+        result.actualizadas += len(self.modificadas)
+        result.inserted_ids.extend(self.insertadas)
+        result.modified_ids.extend(self.modificadas)
         result.adjudicaciones += n_adj
         result.errores += n_failed
         for nombre in self._POR_EXPEDIENTE:
             getattr(self, nombre).clear()
+        self.insertadas.clear()
+        self.modificadas.clear()
         self.adscripciones.clear()
         if self.advances_incrementally:
             # Feeds ASC (PSCP): un id no reaparece más viejo en un lote posterior
@@ -1063,7 +1166,8 @@ def run_connector(connector: Connector, *, batch_size: int = 200) -> ConnectorRu
     """Ejecuta un ciclo completo de ingesta para una fuente.
 
     Procesa en lotes de ``batch_size`` para acotar transacciones. Un aviso
-    que falla al parsear va a la DLQ y no interrumpe el resto. En un conector
+    que falla al parsear, o que la base rechaza por su contenido, va a la DLQ y
+    no interrumpe el resto (:meth:`_LoteDeIngesta.flush`). En un conector
     con ``advances_incrementally`` (PSCP) el cursor avanza después de cada
     lote persistido con éxito: un fallo en ``fetch`` -- o una interrupción
     externa por timeout del job, que no es una excepción Python y corta el
@@ -1101,11 +1205,7 @@ def run_connector(connector: Connector, *, batch_size: int = 200) -> ConnectorRu
                 # no entiende el formato»: lo segundo falla en todos.
                 result.errores += 1
                 _contar_error("parse")
-                ref = _ref_de_aviso(connector, raw)
-                if relectura:
-                    log.warning("relectura_ilegible", source=source_id, aviso=ref, error=str(e))
-                else:
-                    record_failure(None, pasada, e, scope="parse", payload_ref=ref)
+                _apartar_aviso(connector, e, scope="parse", ref=_ref_de_aviso(connector, raw))
                 continue
             if parsed is None:
                 result.descartadas += 1
@@ -1141,7 +1241,9 @@ def run_connector(connector: Connector, *, batch_size: int = 200) -> ConnectorRu
     # avanza (la pasada siguiente lo relee; con `v180` sin aplicar, todas).
     # Corre aunque el lote venga vacío: una pasada de TED puede traer solo
     # avisos de modificación.
-    result.modificaciones_perdidas = not _modificaciones_sin_licitacion(connector)
+    rechazadas = _modificaciones_sin_licitacion(connector, result.guardados)
+    result.modificaciones_perdidas = rechazadas is None
+    result.errores += rechazadas or 0
 
     final_cursor = connector.new_cursor()
     if final_cursor and not result.modificaciones_perdidas:

@@ -116,6 +116,15 @@ def test_solo_un_importe_verosimil_es_umbral(minimo: str, umbral: float | None) 
     assert (minimo in (requisito.descripcion or "")) is (umbral is None or "IVA" in minimo)
 
 
+def test_los_textos_llegan_sin_los_caracteres_que_xml_no_admite() -> None:
+    criterio = {"ponderacio": 40, "criteri": {"text": "Memòria\x0btècnica\x1f"}}
+
+    aviso = leer_anuncio(_ID, {"dadesPublicacioLot": [{"criterisAdjudicacio": [criterio]}]})
+
+    (leido,) = aviso.condiciones.criterios
+    assert leido.descripcion == "Memòria tècnica"
+
+
 def test_un_anuncio_sin_datos_no_inventa_condiciones() -> None:
     aviso = leer_anuncio(_ID, {})
 

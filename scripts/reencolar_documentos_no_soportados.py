@@ -35,6 +35,9 @@ acabarán en ``error``. El log ``document_ocr_extracted`` de esa pasada trae
     make reencolar-documentos SIN_TEXTO=1            # cuenta
     make reencolar-documentos SIN_TEXTO=1 APLICAR=1  # reencola
 
+La misma opción reencola los ZIP con escaneados que se quedaron sin turno de OCR
+(``DocumentosRepository.reencolar_sin_texto``).
+
 Con ``--rechazados`` reencola lo que se guardó como documento siendo un rechazo
 de la plataforma: la página del cortafuegos de PLACSP (del 2026-11-03 al 15) y
 el reto del WAF de TED quedaban ``unsupported`` por ``text/html``. Medido el
@@ -81,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--sin-texto",
         action="store_true",
-        help="Reencola los PDF escaneados leídos antes de que el runner tuviera OCR.",
+        help="Reencola los escaneados leídos antes de tener OCR o que se quedaron sin turno.",
     )
     parser.add_argument(
         "--rechazados",
@@ -110,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.sin_texto:
         total = repo.reencolar_sin_texto(antes_de=OCR_EN_EL_RUNNER_DESDE, aplicar=args.aplicar)
         salida = {"sin_texto": total}
-        que = f"PDF sin texto leídos antes del OCR ({OCR_EN_EL_RUNNER_DESDE})."
+        que = f"escaneados de antes del OCR ({OCR_EN_EL_RUNNER_DESDE}) o sin turno de OCR."
     else:
         tipos = sorted(supported_content_types())
         filas = repo.reencolar_formatos_soportados(tipos, aplicar=args.aplicar)

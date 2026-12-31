@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import time
 from collections.abc import Callable, Iterator
 from types import SimpleNamespace
 
@@ -211,6 +212,16 @@ def test_el_cpv_se_borra_se_escriba_como_se_escriba(codigo: str) -> None:
     texto = f"Objeto: soporte (CPV {codigo}), firmado el 30.12.2026, lote 2.1.3"
     limpio = lectura_pliego.texto_del_pliego([_pagina(texto)])  # type: ignore[list-item]  # solo lo que se lee
     assert limpio == "Objeto: soporte (CPV ), firmado el 30.12.2026, lote 2.1.3"
+
+
+def test_encontrar_el_objeto_no_depende_de_lo_largo_del_renglon() -> None:
+    """De menos a más: si vuelve a crecer de más, falla en el primero en vez de no acabar."""
+    for puntos in (20_000, 100_000):
+        pagina = _pagina(f"1{'.' * puntos}x\n1.1. Objeto: soporte")
+        inicio = time.process_time()
+        texto = lectura_pliego.texto_del_pliego([pagina])  # type: ignore[list-item]  # solo lo que se lee
+        assert time.process_time() - inicio < 1, puntos
+        assert texto == "1.1. Objeto: soporte"
 
 
 @pytest.fixture
