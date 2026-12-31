@@ -892,6 +892,32 @@ def puntuar_una(
     return df, _oportunidades(df, _puntuar(df, ctx), np.arange(1))[0]
 
 
+def puntuar_lista(
+    ids: Sequence[str], *, user_id: int, organization_id: int
+) -> dict[str, tuple[int, str]]:
+    """``{id_externo: (score, banda)}`` de esas licitaciones, con el perfil de quien pregunta.
+
+    El mismo número que da :func:`get_scoring` en modo ``ids``, sin desglose ni
+    explicación: es lo que necesita una lista entera para ordenar y repartir por Score.
+    """
+    rows = _repo.licitaciones_by_ids(list(ids))
+    if not rows:
+        return {}
+    df = _marco_puntuable(rows)
+    perfil, _estado = _perfil_guardado(organization_id, user_id)
+    ctx = _build_context(
+        df,
+        profile=perfil,
+        importe_percentiles=load_importe_percentiles(),
+        organization_id=organization_id,
+    )
+    puntos = _puntuar(df, ctx)
+    return {
+        i: (int(score), banda)
+        for i, score, banda in zip(puntos.ids, puntos.score, puntos.bandas, strict=True)
+    }
+
+
 MotivoFuera = Literal["cerrada", "ambito", "descartada", "con_oportunidad"]
 
 

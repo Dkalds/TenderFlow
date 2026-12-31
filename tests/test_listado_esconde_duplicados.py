@@ -77,8 +77,9 @@ def corpus(tmp_db: object) -> None:
             since_extraccion="2000-01-01", since_actualizacion="2000-01-01", limit=50
         ),
         lambda _: AggregateRepository().scoring_candidates(hoy_iso=_hoy().isoformat()),
+        lambda r: r.list_en_plazo(_hoy().date()),
     ],
-    ids=["paginado", "cursor", "texto", "export", "feed en vivo", "radar"],
+    ids=["paginado", "cursor", "texto", "export", "feed en vivo", "radar", "en plazo"],
 )
 def test_las_listas_esconden_pending_y_confirmed_y_dejan_ver_rejected(filas) -> None:
     assert {f["id_externo"] for f in filas(LicitacionRepository())} == VISIBLES

@@ -30,13 +30,14 @@ _MAX_CPVS = 50
 
 
 async def _invalidate_profile_scoring(user_id: int, organization_id: int) -> None:
-    """Invalida el ranking propio y el de la organización del perfil.
+    """Invalida el ranking y la lista en plazo, propios y de la organización del perfil.
 
     Con Redis cada invalidación hace E/S por índice ``O(K)``: va a un hilo
     porque quien la llama es un handler ``async``.
     """
-    await ainvalidate_user_scoped("analytics", "scoring", user_id)
-    await ainvalidate_organization_scoped("analytics", "scoring", organization_id)
+    for funcion in ("scoring", "list_en_plazo"):
+        await ainvalidate_user_scoped("analytics", funcion, user_id)
+        await ainvalidate_organization_scoped("analytics", funcion, organization_id)
 
 
 class UserProfileBody(BaseModel):
