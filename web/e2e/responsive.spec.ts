@@ -422,7 +422,20 @@ test.describe("Móvil (375×812)", () => {
     await expectDocumentFitsVertically(page);
   });
 
-  test("la agenda usa fichas móviles y no desborda el documento", async ({ page }) => {
+  test("los días de la agenda se apilan y no desbordan el documento", async ({ page }) => {
+    await page.goto("/mi-pipeline");
+    const dias = page.getByRole("list", { name: "Días" });
+    await expect(dias).toHaveAttribute("aria-busy", "false", { timeout: 20_000 });
+    // La tira abierta ocupa el ancho entero: en columnas no cabría ni su número.
+    const abierta = dias.getByRole("listitem").filter({ has: page.getByRole("button", { expanded: true }) });
+    const [ancho, total] = [(await abierta.boundingBox())!.width, (await dias.boundingBox())!.width];
+    expect(ancho).toBeCloseTo(total, 0);
+
+    await expectDocumentFits(page);
+    await expectDocumentFitsVertically(page);
+  });
+
+  test("la lista de la agenda usa fichas móviles y no desborda el documento", async ({ page }) => {
     // Las fichas móviles de la agenda existen (`agenda-fila.tsx`, `md:contents`)
     // y el desborde que quedaba era el mismo de la barra de ámbito que el test
     // de la watchlist. `fixme` retirado el 2026-09-18.
@@ -431,7 +444,7 @@ test.describe("Móvil (375×812)", () => {
     // petición falla también se va, con la lista entera, y por eso se vuelve a
     // exigir la lista.
     const filas = page.locator('[data-slot="agenda-filas"]');
-    await page.goto("/mi-pipeline");
+    await page.goto("/mi-pipeline?lista=1");
     await expect(filas).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText("Cargando agenda…")).toBeHidden({ timeout: 20_000 });
     await expect(filas).toBeVisible();

@@ -119,7 +119,13 @@ function pintar(items: PipelineAgendaItem[], otros: Partial<PipelineAgenda> = {}
 const abanico = () => screen.getByRole("list", { name: "Días" });
 const tiras = () => within(abanico()).getAllByRole("button", { expanded: undefined }).filter(esTira);
 const esTira = (boton: HTMLElement) => boton.hasAttribute("aria-expanded") && boton.dataset.tira != null;
-const tira = (nombre: RegExp) => tiras().find((boton) => nombre.test(boton.getAttribute("aria-label") ?? ""))!;
+/** Lo que oye un lector de pantalla: sale del contenido, sin lo que solo se dibuja. */
+function nombreDe(boton: HTMLElement): string {
+  const copia = boton.cloneNode(true) as HTMLElement;
+  copia.querySelectorAll('[aria-hidden="true"]').forEach((nodo) => nodo.remove());
+  return copia.textContent!.trim();
+}
+const tira = (nombre: RegExp) => tiras().find((boton) => nombre.test(nombreDe(boton)))!;
 const abierta = () => tiras().find((boton) => boton.getAttribute("aria-expanded") === "true")!;
 const contenido = () => within(document.getElementById(abierta().getAttribute("aria-controls")!)!);
 
@@ -156,12 +162,20 @@ describe("Abanico — abrir una tira", () => {
 
   it("cada tira con algo es un botón que dice el día y lo que hay; un día vacío no lo es", () => {
     pintar([oferta(5, { organo: "Teruel" }), tarea(7, "Oferta económica")]);
-    expect(tiras().map((boton) => boton.getAttribute("aria-label"))).toEqual([
-      "Hoy, jueves 31 de diciembre: nada",
-      "Martes 5 de enero, en 5 días: oferta, Teruel",
-      "Jueves 7 de enero, en 7 días: tarea, Oferta económica",
+    expect(tiras().map(nombreDe)).toEqual([
+      "Hoy, jueves 31 de diciembre. Nada para hoy",
+      // La abierta no repite lo que se lee justo debajo.
+      "Martes 5 de enero, en 5 días",
+      "Jueves 7 de enero, en 7 días. Oferta económica, tarea.",
     ]);
     expect(abanico().querySelectorAll("li")).toHaveLength(17);
+  });
+
+  it("una cerrada nombra tres y cuenta el resto", () => {
+    pintar([oferta(5), ...["Una", "Dos", "Tres", "Cuatro", "Cinco"].map((texto) => tarea(7, texto))]);
+    expect(nombreDe(tira(/^Jueves 7/))).toBe(
+      "Jueves 7 de enero, en 7 días. Una, tarea. Dos, tarea. Tres, tarea. +2 más",
+    );
   });
 
   it("las flechas van de tira en tira saltando los días vacíos; Inicio y Fin, a los extremos", () => {
@@ -342,7 +356,7 @@ describe("Abanico — con un contador puesto", () => {
     expect(abierta()).toHaveAccessibleName(entrada);
 
     const enTiras = tiras()
-      .map((boton) => Number(/: (\d+) de \d+/.exec(boton.getAttribute("aria-label")!)?.[1] ?? 0))
+      .map((boton) => Number(/: (\d+) de \d+/.exec(nombreDe(boton))?.[1] ?? 0))
       .reduce((suma, n) => suma + n, 0);
     // Una barra que cuenta termina diciendo en qué contador está: «…, por decidir».
     const enCinta = barras().filter((barra) => barra.textContent?.includes(", ")).length;
@@ -358,7 +372,7 @@ describe("Abanico — con un contador puesto", () => {
   it("un filtro que no existe no enciende nada", () => {
     irA("/mi-pipeline?filtro=inventado");
     pintar([oferta(5)]);
-    expect(abierta()).toHaveAccessibleName(/^Martes 5 .*: oferta/);
+    expect(abierta()).toHaveAccessibleName("Martes 5 de enero, en 5 días");
   });
 
   it("los contadores se leen como frases, en singular cuando toca", () => {
@@ -454,7 +468,7 @@ describe("Abanico — el pie y el paso a la lista", () => {
 describe("Abanico — sin nada que abrir", () => {
   it("sin nada: Hoy abierto y el camino al Radar", () => {
     pintar([]);
-    expect(abierta()).toHaveAccessibleName("Hoy, jueves 31 de diciembre: nada");
+    expect(abierta()).toHaveAccessibleName("Hoy, jueves 31 de diciembre");
     fireEvent.click(contenido().getByRole("button", { name: "Abrir el Radar" }));
     expect(router.push).toHaveBeenCalledWith("/radar");
   });

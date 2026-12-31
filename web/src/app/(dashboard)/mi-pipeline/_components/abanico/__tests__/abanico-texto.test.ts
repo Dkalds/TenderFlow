@@ -2,7 +2,16 @@
 import { describe, expect, it } from "vitest";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
 import type { Tira } from "../abanico-tiras";
-import { cuandoDe, detalleDe, finDeContrato, marcaDe, nombreDeTira, resumenDeTira, rotuloDe } from "../abanico-texto";
+import {
+  claseDe,
+  cuandoDe,
+  detalleDe,
+  finDeContrato,
+  marcaDe,
+  nombreDeTira,
+  resumenDeTira,
+  rotuloDe,
+} from "../abanico-texto";
 
 /** En UTC aún es 31 de diciembre; en Madrid ya es 1 de enero, y `dias_restantes` cuenta desde ahí. */
 const AHORA = new Date("2026-12-31T23:30:00Z");
@@ -74,22 +83,13 @@ describe("nombreDeTira", () => {
 });
 
 describe("resumenDeTira", () => {
-  it("dice el día, cuánto falta y lo que hay", () => {
-    expect(resumenDeTira(tira("dia-4", [OFERTA_ECONOMICA]), AHORA, null)).toBe(
-      "Martes 5 de enero, en 4 días: tarea, Oferta económica",
-    );
-    expect(resumenDeTira(tira("dia-4", [SIN_DECIDIR, HITO]), AHORA, null)).toBe(
-      "Martes 5 de enero, en 4 días: sin decidir, Diputación de Teruel; plazo del pliego, Visita",
-    );
+  it("dice el día y cuánto falta", () => {
+    expect(resumenDeTira(tira("hoy"), AHORA, null)).toBe("Hoy, viernes 1 de enero");
+    expect(resumenDeTira(tira("dia-4", [OFERTA_ECONOMICA]), AHORA, null)).toBe("Martes 5 de enero, en 4 días");
+    expect(resumenDeTira(tira("atrasado", [OFERTA_ECONOMICA]), AHORA, null)).toBe("Atrasado");
   });
 
-  it("con más de tres, los cuenta", () => {
-    const cinco = Array.from({ length: 5 }, () => OFERTA_ECONOMICA);
-    expect(resumenDeTira(tira("atrasado", cinco), AHORA, null)).toMatch(/^Atrasado: tarea, .*; y 2 más$/);
-  });
-
-  it("sin nada lo dice, y con un contador puesto dice cuántos cuentan", () => {
-    expect(resumenDeTira(tira("hoy"), AHORA, null)).toBe("Hoy, viernes 1 de enero: nada");
+  it("con un contador puesto dice cuántos cuentan", () => {
     expect(resumenDeTira(tira("dia-1", [SIN_DECIDIR, OFERTA_ECONOMICA]), AHORA, "go_no_go")).toBe(
       "Sábado 2 de enero, mañana: 1 de 2 por decidir",
     );
@@ -109,6 +109,16 @@ describe("la marca y el rótulo", () => {
   ] as [string, PipelineAgendaItem, string, string][])("%s", (_caso, uno, marca, rotulo) => {
     expect([marcaDe(uno), rotuloDe(uno)]).toEqual([marca, rotulo]);
   });
+});
+
+it.each([
+  ["oferta", item()],
+  ["sin decidir", SIN_DECIDIR],
+  ["tarea", OFERTA_ECONOMICA],
+  ["plazo del pliego", HITO],
+  ["renovación anticipada", ANTICIPADA],
+])("la clase, en palabras: %s", (clase, uno) => {
+  expect(claseDe(uno)).toBe(clase);
 });
 
 describe("cuandoDe", () => {

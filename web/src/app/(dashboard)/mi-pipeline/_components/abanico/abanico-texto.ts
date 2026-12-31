@@ -97,25 +97,22 @@ export function nombreDeTira({ clave, dia }: Tira, ahora: Date): NombreTira {
     : suelto(`${corto(desde)} – ${corto(hasta)}`, `Del ${largo(desde)} al ${largo(hasta)}`);
 }
 
-/** Cuántos rótulos caben en una tira cerrada; los mismos que se nombran. */
+/** Cuántos rótulos lleva una tira cerrada. */
 export const ROTULOS = 3;
 
-/** El nombre accesible de la tira: el día, cuánto falta y lo que hay dentro. */
+/** El día entero y cuánto falta, para quien no lo ve dibujado; con un contador puesto, cuántos cuentan. */
 export function resumenDeTira(tira: Tira, ahora: Date, filtro: AgendaContador | null): string {
   const compromisos = deLaTira(tira);
   const cuando = nombreDeTira(tira, ahora).largo + (tira.dia ? `, ${cuandoToca(tira.dia)}` : "");
   const contador = CONTADORES.find(({ key }) => key === filtro);
-  if (contador) {
-    return `${cuando}: ${cuantos(compromisos, contador.key)} de ${cuantos(compromisos)} ${contador.frase}`;
-  }
-  const nombrados = compromisos.slice(0, ROTULOS).map(({ item }) => {
-    const marca = marcaDe(item);
-    const clase = marca === "tarea" || marca === "renovar" ? etiquetaKind(item) : NOMBRE_MARCA[marca];
-    return `${clase.toLowerCase()}, ${rotuloDe(item)}`;
-  });
-  const resto = compromisos.length - nombrados.length;
-  if (resto > 0) nombrados.push(`y ${resto} más`);
-  return `${cuando}: ${nombrados.join("; ") || "nada"}`;
+  if (!contador) return cuando;
+  return `${cuando}: ${cuantos(compromisos, contador.key)} de ${cuantos(compromisos)} ${contador.frase}`;
+}
+
+/** Lo que dice la marca, en palabras y algo más fino: distingue la tarea del plazo del pliego. */
+export function claseDe(item: PipelineAgendaItem): string {
+  const marca = marcaDe(item);
+  return (marca === "tarea" || marca === "renovar" ? etiquetaKind(item) : NOMBRE_MARCA[marca]).toLowerCase();
 }
 
 /** El momento que la tira no dice ya: la hora en la de su día, y el día en las que juntan varios. */

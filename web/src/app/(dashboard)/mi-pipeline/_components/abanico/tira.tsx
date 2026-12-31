@@ -4,16 +4,16 @@
  * Una tira del abanico: una columna alta desde 64 rem de contenedor y una banda
  * apilada por debajo. Un árbol, dos presentaciones: lo que cambia es el eje.
  *
- * El botón es el mismo abierta o cerrada, así que abrirla no mueve el foco. Va
- * con `aria-label` porque lo que pinta (un número, unas marcas, un texto en
- * vertical) no se entiende leído en orden.
+ * El botón es el mismo abierta o cerrada, así que abrirla no mueve el foco. Su
+ * nombre sale de lo que se ve, rótulos incluidos, para que se pueda llamar por él
+ * (WCAG 2.5.3); solo el día, que se dibuja partido o abreviado, se dice aparte.
  */
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import type { AgendaContador } from "../agenda/agenda-meta";
 import { claveDe } from "../agenda/agenda-meta";
-import { marcaDe, nombreDeTira, resumenDeTira, ROTULOS, rotuloDe } from "./abanico-texto";
+import { claseDe, marcaDe, nombreDeTira, resumenDeTira, ROTULOS, rotuloDe } from "./abanico-texto";
 import { type ClaveTira, cuentaEn, deLaTira, type Tira } from "./abanico-tiras";
 import { DibujoMarca } from "./marca";
 
@@ -116,19 +116,22 @@ export function TiraDia({
       <button
         type="button"
         data-tira={tira.clave}
-        aria-label={cargando ? nombreDeTira(tira, ahora).largo : resumenDeTira(tira, ahora, filtro)}
         aria-expanded={abierta}
         aria-controls={abierta ? id : undefined}
         aria-disabled={abierta || undefined}
         onClick={(event) => !abierta && onAbrir(tira, event.detail > 0)}
         onKeyDown={onKeyDown}
         className={cn(
-          "flex min-w-0 rounded-xl text-left focus-visible:ring-2 focus-visible:ring-current focus-visible:outline-none focus-visible:ring-inset",
+          "relative flex min-w-0 rounded-xl text-left focus-visible:ring-2 focus-visible:ring-current focus-visible:outline-none focus-visible:ring-inset",
           abierta
             ? "flex-none cursor-default items-end gap-4 p-4"
             : "min-h-14 flex-1 items-center gap-3 px-3.5 py-2 transition-colors hover:bg-current/6 @5xl/abanico:min-h-0 @5xl/abanico:flex-col @5xl/abanico:px-0.5 @5xl/abanico:py-3.5",
         )}
       >
+        <span className="sr-only">
+          {resumenDeTira(tira, ahora, cargando ? null : filtro)}
+          {!abierta && ". "}
+        </span>
         {abierta ? <Abierta tira={tira} ahora={ahora} /> : <Cerrada tira={tira} ahora={ahora} filtro={filtro} />}
       </button>
       {abierta && (
@@ -149,11 +152,18 @@ export function TiraDia({
 
 function Abierta({ tira, ahora }: { tira: Tira; ahora: Date }) {
   const { numero, junto, largo } = nombreDeTira(tira, ahora);
-  if (numero == null) return <span className="font-display text-tf-hero text-balance">{largo}</span>;
+  if (numero == null) {
+    return (
+      <span aria-hidden="true" className="font-display text-tf-hero text-balance">
+        {largo}
+      </span>
+    );
+  }
   const [semana, mes, cuanto] = junto;
   return (
     <>
       <span
+        aria-hidden="true"
         className={cn(
           "font-display text-tf-dia-corto tf-tnum flex-none",
           // Con tres fichas o más, el sitio es de las fichas.
@@ -162,7 +172,7 @@ function Abierta({ tira, ahora }: { tira: Tira; ahora: Date }) {
       >
         {numero}
       </span>
-      <span className="text-tf-body flex min-w-0 flex-col gap-1">
+      <span aria-hidden="true" className="text-tf-body flex min-w-0 flex-col gap-1">
         <span className="font-display text-tf-title">{semana}</span>
         <span>{mes}</span>
         <span className="font-medium">{cuanto}</span>
@@ -173,11 +183,11 @@ function Abierta({ tira, ahora }: { tira: Tira; ahora: Date }) {
 
 /**
  * Los rótulos salen cuando caben: la tira es un contenedor, así que lo decide su
- * ancho y no cuántas haya. Por debajo de 54 px quedan el número y las marcas; el
- * nombre accesible los dice siempre.
+ * ancho y no cuántas haya. Por debajo de 54 px se ven solo el número y las
+ * marcas, y los rótulos siguen en el nombre accesible.
  */
 const ROTULO =
-  "text-tf-body truncate font-semibold @5xl/abanico:min-h-0 @5xl/abanico:rotate-180 @5xl/abanico:leading-tight @5xl/abanico:[writing-mode:vertical-rl] @5xl/abanico:@max-[3.375rem]/tira:hidden";
+  "text-tf-body truncate font-semibold @5xl/abanico:min-h-0 @5xl/abanico:rotate-180 @5xl/abanico:leading-tight @5xl/abanico:[writing-mode:vertical-rl] @5xl/abanico:@max-[3.375rem]/tira:sr-only";
 
 function Cerrada({ tira, ahora, filtro }: { tira: Tira; ahora: Date; filtro: AgendaContador | null }) {
   const { corto, numero } = nombreDeTira(tira, ahora);
@@ -187,7 +197,10 @@ function Cerrada({ tira, ahora, filtro }: { tira: Tira; ahora: Date; filtro: Age
   const visibles = [...compromisos.filter(cuenta), ...compromisos.filter((uno) => !cuenta(uno))].slice(0, ROTULOS);
   return (
     <>
-      <span className="text-tf-meta flex w-16 flex-none flex-col-reverse leading-tight @5xl/abanico:w-auto @5xl/abanico:max-w-full @5xl/abanico:flex-col @5xl/abanico:items-center @5xl/abanico:gap-1 @5xl/abanico:text-center">
+      <span
+        aria-hidden="true"
+        className="text-tf-meta flex w-16 flex-none flex-col-reverse leading-tight @5xl/abanico:w-auto @5xl/abanico:max-w-full @5xl/abanico:flex-col @5xl/abanico:items-center @5xl/abanico:gap-1 @5xl/abanico:text-center"
+      >
         <span className="@5xl/abanico:@max-[3.375rem]/tira:text-tf-micro">{corto}</span>
         {numero != null && (
           <span className="font-display tf-tnum text-tf-hero @5xl/abanico:@max-[3.375rem]/tira:text-tf-lede leading-none">
@@ -207,13 +220,21 @@ function Cerrada({ tira, ahora, filtro }: { tira: Tira; ahora: Date; filtro: Age
             <span className="flex-none place-items-center @5xl/abanico:grid @5xl/abanico:size-5">
               <DibujoMarca marca={marcaDe(compromiso.item)} importe={compromiso.item.importe_eur} />
             </span>
-            {cuenta(compromiso) && <span className={ROTULO}>{rotuloDe(compromiso.item)}</span>}
+            {cuenta(compromiso) && (
+              <span className={ROTULO}>
+                {rotuloDe(compromiso.item)}
+                <span className="sr-only">, {claseDe(compromiso.item)}. </span>
+              </span>
+            )}
           </span>
         ))}
         {compromisos.length === 0 && <span className={ROTULO}>Nada para hoy</span>}
       </span>
       {compromisos.length > ROTULOS && (
-        <span className="text-tf-meta flex-none font-semibold">+{compromisos.length - ROTULOS}</span>
+        <span className="text-tf-meta flex-none font-semibold">
+          +{compromisos.length - ROTULOS}
+          <span className="sr-only"> más</span>
+        </span>
       )}
     </>
   );

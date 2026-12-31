@@ -3,7 +3,7 @@
 - **Fecha:** 2026-12-31
 - **Estado:** aprobado por el propietario el 2026-12-31. Entrega 1:
   [plan](../plans/2026-12-31-agenda-1-una-sola-agenda.md), en producción. Entrega 2:
-  [plan](../plans/2026-12-31-agenda-2-abanico-de-dias.md)
+  [plan](../plans/2026-12-31-agenda-2-abanico-de-dias.md), hecha y sin integrar
 - **Maqueta:** canvas de Claude Design
   [«Agenda y Renovaciones · propuesta»](https://claude.ai/artifact/HzSrwdQLTBmrBNnfstW3zt)
   (privado, del propietario). Manda en lo visual; donde discrepe de este documento
@@ -95,7 +95,7 @@ pintar los contratos en `despues`. El resto está a un clic, en «Toda tu carter
 - Se entra con abierto el primer día con algo de hoy en adelante; si no hay
   ninguno, Atrasado; si tampoco, Hoy con «Nada para hoy» y lo siguiente que venga.
 - **Tira cerrada:** día de la semana, número y hasta tres rótulos en vertical con
-  su marca. Con más, «+N». Si hay más de ocho tiras ocupadas, solo las marcas.
+  su marca. Con más, «+N». Si en su ancho no caben los rótulos, solo las marcas.
 - **Marcas:** círculo, una oferta (más grande, más importe); anillo, sin decidir;
   cuadrado, tarea o plazo del pliego; visto, presentada; flechas, contrato por
   renovar. El significado va también en el nombre accesible, nunca solo en la
