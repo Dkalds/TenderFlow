@@ -236,9 +236,10 @@ def eventos_por_dia(desde: date) -> tuple[date | None, dict[tuple[date, str], in
 
 
 def fallos_por_dia(desde: date) -> list[tuple[date, str, str, int]]:
-    """``(día de Madrid, tipo de correo, motivo, n)`` de los que no salieron, lo último primero.
+    """``(día de Madrid, tipo de correo, motivo, intentos)`` fallidos, lo último primero.
 
-    Lo deja el mailer en ``ops_events`` como ``<tipo>:<motivo>``.
+    Lo deja el mailer en ``ops_events`` como ``<tipo>:<motivo>``, uno por intento: un
+    correo que falla y se reintenta suma cada vez.
     """
     with connect_read() as connection:
         filas = connection.execute(

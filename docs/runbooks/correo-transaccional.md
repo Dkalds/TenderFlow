@@ -225,12 +225,16 @@ esto es la lista de lo que tiene que quedar publicado.
   clave es la firma de una rotación a medias. Solo cubre los procesos
   scrapeables (API y worker).
 - **Consola** (Ops › Hoy › Correos, `GET /admin/correos`): lo enviado, lo que
-  falló y lo que espera, venga del proceso que venga. Cada correo que no sale deja
+  falló y lo que espera, venga del proceso que venga. Cada intento que no sale deja
   en `ops_events` un `correo_fallido` con `<qué correo era>:<motivo>`, sin
-  dirección ni asunto, y se borra a los 30 días.
+  dirección ni asunto, y se borra a los 30 días. Son intentos, no correos: un
+  resumen o un aviso que falla se reintenta en cada pasada y suma otra vez.
 - **Paso en error**: si había correos que enviar y no salió ninguno, `digests`,
   `event_dispatch` o `informes_programados` terminan en error con «no salió ningún
-  correo». Si falla alguno, el paso queda bien y el fallo se ve en la consola.
+  correo». Si falla alguno, el paso queda bien y el fallo se ve en la consola. Los
+  que el mensaje da por fallidos «al prepararse» no llegaron al proveedor: no están
+  en la consola, y su causa está en el log (`watchlist_digest_fallo` o
+  `informe_semanal_fallido`).
 - **Log** (structlog): `mailer_failed` (backend, motivo, error del proveedor
   recortado a 300 caracteres), `mailer_not_configured`, y los eventos del
   llamante que ya existían: `alert_email_sent|failed|network_error`,

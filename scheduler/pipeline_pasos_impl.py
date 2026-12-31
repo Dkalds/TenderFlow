@@ -549,19 +549,21 @@ def _run_digests() -> dict[str, str]:
 
     enviados = 0
     fallidos = 0
+    sin_preparar = 0
 
     def enviar(frecuencia: str) -> None:
-        nonlocal enviados, fallidos
+        nonlocal enviados, fallidos, sin_preparar
         try:
             enviados += send_pending_digests(frecuencia)
         except EnvioDeCorreoFallido as exc:
             # No sube: `_run_periodic` reabriría la ventana y la pasada siguiente
             # mandaría otro diario. Lo que no salió ya vuelve por `immediate`.
             fallidos += exc.fallidos
+            sin_preparar += exc.sin_preparar
 
     def cerrar(resultado: dict[str, str]) -> dict[str, str]:
         if fallidos and not enviados:
-            raise EnvioDeCorreoFallido(fallidos, "resúmenes")
+            raise EnvioDeCorreoFallido(fallidos, "resúmenes", sin_preparar=sin_preparar)
         return resultado
 
     resultado: dict[str, str] = {}
@@ -628,7 +630,9 @@ def _run_informes_programados() -> str:
     resumen = ejecutar()
     log.info("pipeline_informes_programados_completed", **resumen.as_dict())
     if resumen.fallidos and not resumen.enviados:
-        raise EnvioDeCorreoFallido(resumen.fallidos, "informes semanales")
+        raise EnvioDeCorreoFallido(
+            resumen.fallidos, "informes semanales", sin_preparar=resumen.sin_preparar
+        )
     return STEP_OK if resumen.programadas else STEP_SKIPPED
 
 

@@ -23,16 +23,20 @@ const SIN_DIAS: Record<AltasFuente["estado"], string> = {
 };
 
 function FilaFuente({ fuente, columnas }: { fuente: AltasFuente; columnas: number }) {
-  const bajos = fuente.dias.filter((dia) => dia.por_debajo).length;
+  // Con lo normal a cero no hay nada por debajo: el día se señala porque la fuente sigue parada.
+  const bajos = fuente.dias.filter((dia) => dia.por_debajo && dia.normal > 0).length;
+  const parados = fuente.dias.filter((dia) => dia.por_debajo && dia.normal === 0).length;
+  const senalados = [
+    bajos > 0 && (bajos === 1 ? "1 día por debajo de lo normal" : `${bajos} días por debajo de lo normal`),
+    parados > 0 && (parados === 1 ? "1 día sigue a cero" : `${parados} días siguen a cero`),
+  ].filter(Boolean);
 
   return (
     <tr className="border-divider border-b last:border-0">
       <th scope="row" className={cn(CELDA, "min-w-40 font-medium")}>
         {fuente.nombre}
-        {bajos > 0 && (
-          <span className="text-tf-meta text-warning block font-normal">
-            {bajos === 1 ? "1 día por debajo de lo normal" : `${bajos} días por debajo de lo normal`}
-          </span>
+        {senalados.length > 0 && (
+          <span className="text-tf-meta text-warning block font-normal">{senalados.join(" · ")}</span>
         )}
       </th>
       {fuente.dias.length === 0 ? (
@@ -43,7 +47,9 @@ function FilaFuente({ fuente, columnas }: { fuente: AltasFuente; columnas: numbe
         fuente.dias.toReversed().map((dia) => (
           <td key={dia.dia} className={cn(CELDA, "tf-tnum text-right whitespace-nowrap")}>
             <span className={cn("block font-medium", dia.por_debajo && "text-warning")}>{formatNumber(dia.altas)}</span>
-            {dia.por_debajo && <span className="text-tf-meta text-warning block">por debajo</span>}
+            {dia.por_debajo && (
+              <span className="text-tf-meta text-warning block">{dia.normal > 0 ? "por debajo" : "sigue a cero"}</span>
+            )}
             <span className="text-tf-meta text-muted-foreground block">normal {formatNumber(dia.normal)}</span>
           </td>
         ))
@@ -93,7 +99,8 @@ export function AltasCard() {
               .filter((f) => f.con_volumen)
               .map((f) => f.nombre)
               .join(", ")}
-            . En las demás, un día a cero es corriente. Un festivo también puede salir por debajo.
+            . En las demás, un día a cero es corriente. Un festivo también puede salir por debajo. Si la fuente sigue a
+            cero al día siguiente, ese día también se señala, aunque lo normal sea cero.
           </p>
         </>
       )}

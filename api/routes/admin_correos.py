@@ -48,6 +48,7 @@ class FalloDeCorreo(BaseModel):
     tipo: str
     #: Clase de motivo (``observability.mailer.ResultadoEnvio.motivo``).
     motivo: str
+    #: Intentos, no correos: el que se reintenta suma cada vez.
     n: int = Field(ge=1)
 
 

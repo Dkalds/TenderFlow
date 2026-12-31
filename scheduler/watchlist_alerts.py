@@ -377,6 +377,7 @@ def send_pending_digests(frequency: str = "daily") -> int:
 
     emails_sent = 0
     fallidos = 0
+    sin_preparar = 0
     for recipient in sorted(ids_de):
         if esta_suprimida(recipient):
             # No le saldrá nunca: se salta en vez de reintentarse tres días.
@@ -386,7 +387,9 @@ def send_pending_digests(frequency: str = "daily") -> int:
         try:
             enviado = enviar_a(recipient)
         except Exception:
+            # El envío no lanza, devuelve ``False``: lo que falla aquí es componerlo.
             log.error("watchlist_digest_fallo", recipient_dominio=dominio, exc_info=True)
+            sin_preparar += 1
             enviado = False
         if enviado:
             mark_digests_sent(ids_de[recipient])
@@ -402,5 +405,5 @@ def send_pending_digests(frequency: str = "daily") -> int:
         "send_pending_digests_done", emails=emails_sent, fallidos=fallidos, frequency=frequency
     )
     if fallidos and not emails_sent:
-        raise EnvioDeCorreoFallido(fallidos, "resúmenes")
+        raise EnvioDeCorreoFallido(fallidos, "resúmenes", sin_preparar=sin_preparar)
     return emails_sent

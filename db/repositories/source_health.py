@@ -7,7 +7,7 @@ from typing import Any
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts
-from db.sql_fragments import instante_sql
+from db.sql_fragments import ORIGEN_DE_FUENTE_SQL, instante_sql
 
 
 class SourceHealthRepository:
@@ -88,8 +88,8 @@ class SourceHealthRepository:
         """``(fuente, día de Madrid, altas)`` desde ``desde``; un día sin altas no trae fila."""
         with connect_read() as c:
             filas = c.execute(
-                "SELECT fuente, (primera_extraccion_ts AT TIME ZONE 'Europe/Madrid')::date, "
-                "       COUNT(*) "
+                f"SELECT {ORIGEN_DE_FUENTE_SQL}, "
+                "       (primera_extraccion_ts AT TIME ZONE 'Europe/Madrid')::date, COUNT(*) "
                 "FROM licitaciones "
                 "WHERE primera_extraccion_ts >= %s "
                 # Redundante (lo visto por primera vez se extrajo entonces), pero

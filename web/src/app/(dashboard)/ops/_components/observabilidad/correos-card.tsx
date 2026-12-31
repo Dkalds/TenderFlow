@@ -52,26 +52,21 @@ const nombreDelDia = (dia: string) => formatDiaSemana(new Date(`${dia}T00:00:00`
 const recuento = (n: number, uno: string, varios: string) => `${formatNumber(n)} ${n === 1 ? uno : varios}`;
 
 function Cola({ rotulo, cola }: { rotulo: string; cola: ColaDeCorreo }) {
-  const deQuien =
-    cola.usuarios != null
-      ? `De ${recuento(cola.usuarios, "persona", "personas")}`
-      : `De ${recuento(cola.organizaciones ?? 0, "organización", "organizaciones")}`;
+  const detalle = [
+    cola.atrasados > 0 && `${formatNumber(cola.atrasados)} fuera de plazo`,
+    !!cola.usuarios && `De ${recuento(cola.usuarios, "persona", "personas")}`,
+    // Hay avisos que no son de ninguna organización.
+    !!cola.organizaciones && `De ${recuento(cola.organizaciones, "organización", "organizaciones")}`,
+    cola.desde && `desde el ${formatDateTime(cola.desde)}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <StatCell
       label={rotulo}
       value={formatNumber(cola.pendientes)}
       tono={cola.atrasados > 0 ? "warning" : undefined}
-      hint={
-        cola.pendientes === 0
-          ? "Nada en espera"
-          : [
-              cola.atrasados > 0 && `${formatNumber(cola.atrasados)} fuera de plazo`,
-              deQuien,
-              cola.desde && `desde el ${formatDateTime(cola.desde)}`,
-            ]
-              .filter(Boolean)
-              .join(" · ")
-      }
+      hint={cola.pendientes === 0 ? "Nada en espera" : detalle.charAt(0).toUpperCase() + detalle.slice(1)}
     />
   );
 }
@@ -131,22 +126,28 @@ function Fallos({ fallos }: { fallos: CorreosResumen["fallos"] }) {
       {fallos.length === 0 ? (
         <PanelEmpty size="linea" title="No consta ningún fallo de envío" className="mt-2" />
       ) : (
-        <ul className="divide-divider mt-2 divide-y">
-          {fallos.map((fallo) => (
-            <li
-              key={`${fallo.dia}|${fallo.tipo}|${fallo.motivo}`}
-              className="text-tf-body flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2"
-            >
-              <span className="min-w-0 flex-1 basis-56">
-                <span className="font-medium">{TIPO[fallo.tipo] ?? fallo.tipo}</span>
-                <span className="text-muted-foreground"> · {MOTIVO[fallo.motivo] ?? fallo.motivo}</span>
-              </span>
-              <span className="tf-tnum text-tf-meta text-muted-foreground">
-                {recuento(fallo.n, "correo", "correos")} · {nombreDelDia(fallo.dia)}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="divide-divider mt-2 divide-y">
+            {fallos.map((fallo) => (
+              <li
+                key={`${fallo.dia}|${fallo.tipo}|${fallo.motivo}`}
+                className="text-tf-body flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2"
+              >
+                <span className="min-w-0 flex-1 basis-56">
+                  <span className="font-medium">{TIPO[fallo.tipo] ?? fallo.tipo}</span>
+                  <span className="text-muted-foreground"> · {MOTIVO[fallo.motivo] ?? fallo.motivo}</span>
+                </span>
+                <span className="tf-tnum text-tf-meta text-muted-foreground">
+                  {recuento(fallo.n, "intento", "intentos")} · {nombreDelDia(fallo.dia)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-tf-meta text-muted-foreground mt-3 max-w-prose">
+            Son intentos, no correos distintos: un resumen o un aviso que falla se vuelve a intentar más tarde y suma
+            otra vez.
+          </p>
+        </>
       )}
     </div>
   );

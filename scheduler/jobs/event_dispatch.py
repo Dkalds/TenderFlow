@@ -1064,14 +1064,19 @@ def _digest_de_watchlist(evento: EventoPendiente, resultado: ResultadoDespacho) 
     """Correo de ``watchlist_match`` según la frecuencia de cada entrada.
 
     ``daily``/``weekly`` se encolan; ``immediate`` sale en esta pasada, un
-    correo por destinatario, como antes de pasar al outbox.
+    correo por destinatario, como antes de pasar al outbox. Si alguno falla, el
+    canal se da por fallido al final y el reintento salta las entradas que ya
+    salieron, como en :func:`_canal_digest`.
     """
     from collections import defaultdict
 
+    from db.email_supresion import esta_suprimida
     from scheduler.watchlist_alerts import avisar_al_momento
 
     payload = evento.get("payload") or {}
     entradas = _entradas_de_watchlist(payload)
+    ya_enviadas = entregas_registradas(int(evento["id"]), "digest")
+    fallos = 0
     inmediatas: dict[str, list[tuple[JsonDict, list[str]]]] = defaultdict(list)
     for item in payload.get("entries") or []:
         if not isinstance(item, dict) or item.get("entry_id") is None:
@@ -1080,20 +1085,31 @@ def _digest_de_watchlist(evento: EventoPendiente, resultado: ResultadoDespacho) 
         licitaciones = _ids(item.get("matches"))
         if entrada is None or not entrada.get("email") or not licitaciones:
             continue
+        if str(entrada["id"]) in ya_enviadas:
+            continue
         if entrada.get("frequency") == "immediate":
             inmediatas[str(entrada["email"])].append((entrada, licitaciones))
         else:
             resultado.digest += _encolar_digest(entrada, licitaciones)
     for recipient, grupo in inmediatas.items():
+        # Este evento no caduca: a una dirección suprimida se le reintentaría siempre.
+        if esta_suprimida(recipient):
+            continue
         lics = _licitaciones([lic_id for _, ids in grupo for lic_id in ids])
         estado = avisar_al_momento(
             recipient,
             [(entrada, [lics[i] for i in ids if i in lics]) for entrada, ids in grupo],
         )
+        # Lo que calla ``ALERT_MIN_LEVEL`` no es ni un envío ni un fallo que reintentar.
         if estado == "fallida":
-            resultado.correos_fallidos += 1
-        else:
+            fallos += 1
+        elif estado == "enviada":
+            for entrada, _ in grupo:
+                registrar_entrega(int(evento["id"]), "digest", str(entrada["id"]))
             resultado.correos += 1
+    if fallos:
+        resultado.correos_fallidos += fallos
+        raise RuntimeError("digest_delivery_failed")
 
 
 def _canal_cache() -> None:

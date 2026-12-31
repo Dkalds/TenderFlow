@@ -106,6 +106,21 @@ def test_la_consola_cuenta_las_altas_del_dia_de_madrid(client, admin) -> None:
     assert (fuentes["pscp"]["estado"], fuentes["pscp"]["dias"]) == ("sin_registro", [])
 
 
+def test_un_lote_mensual_cuenta_con_su_fuente(tmp_db) -> None:
+    """El upsert reescribe ``fuente``: sin esto, relanzar el lote le quita altas a PLACSP."""
+    ayer = hoy_peninsular() - timedelta(days=1)
+    vigiladas = "placsp_watched_company_awards"
+    for fuente in ("placsp", "bulk_202612", f"{vigiladas}_bulk_202612", "ted"):
+        _alta(fuente, fuente, ayer, time(12))
+
+    desde = datetime.combine(ayer, time.min, UTC)
+    assert sorted(SourceHealthRepository().altas_por_dia(desde)) == [
+        ("placsp", ayer, 2),
+        (vigiladas, ayer, 1),
+        ("ted", ayer, 1),
+    ]
+
+
 def test_quien_no_es_admin_no_ve_las_altas(client) -> None:
     resp = client.get(RUTA, headers={"X-API-Key": clave_de_prueba("curioso", scopes="*")})
     assert resp.status_code == 403

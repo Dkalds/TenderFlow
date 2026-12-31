@@ -23,8 +23,17 @@ describe("CorreosCard", () => {
     expect(await screen.findByText(/^1 fuera de plazo · De 2 personas · desde el /)).toBeInTheDocument();
     expect(screen.getByText("Nada en espera")).toBeInTheDocument();
     expect(screen.getByRole("listitem")).toHaveTextContent(
-      "Contraseña · No se pudo conectar con el proveedor de correo2 correos · mié 30",
+      "Contraseña · No se pudo conectar con el proveedor de correo2 intentos · mié 30",
     );
+    expect(screen.getByText(/^Son intentos, no correos distintos/)).toBeInTheDocument();
+  });
+
+  it("lo que espera sin ser de ninguna organización no dice «De 0 organizaciones»", async () => {
+    const avisos_en_cola = { pendientes: 2, atrasados: 0, organizaciones: 0, desde: "2026-12-30T09:00:00+00:00" };
+    montarOps(<CorreosCard />, () => ({ ...RESUMEN, avisos_en_cola }));
+
+    expect(await screen.findByText(/^Desde el 30 dic 2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/0 organizaciones/)).not.toBeInTheDocument();
   });
 
   it("lo que no se midió sale «sin dato», y un cero medido sale cero", async () => {

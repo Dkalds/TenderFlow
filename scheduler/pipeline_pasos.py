@@ -245,11 +245,18 @@ class EnvioDeCorreoFallido(RuntimeError):
 
     El resto de su trabajo está hecho, así que quien depende de él corre igual: que
     fallen todos los avisos inmediatos no puede dejar también sin resumen a los demás.
+
+    ``sin_preparar`` son los que fallaron antes de llegar al correo: el mensaje los dice
+    aparte para que nadie busque la avería en el proveedor.
     """
 
-    def __init__(self, fallidos: int, que: str) -> None:
-        super().__init__(f"no salió ningún correo ({que}): fallaron los {fallidos} que había")
+    def __init__(self, fallidos: int, que: str, *, sin_preparar: int = 0) -> None:
+        detalle = f", {sin_preparar} al prepararse, sin llegar a enviarse" if sin_preparar else ""
+        super().__init__(
+            f"no salió ningún correo ({que}): fallaron los {fallidos} que había{detalle}"
+        )
         self.fallidos = fallidos
+        self.sin_preparar = sin_preparar
 
 
 def estado_del_fallo(exc: Exception) -> str:

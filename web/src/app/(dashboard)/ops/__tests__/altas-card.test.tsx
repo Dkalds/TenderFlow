@@ -46,6 +46,17 @@ describe("AltasCard", () => {
     ]);
   });
 
+  it("un día que sigue a cero cuando lo normal también es cero no dice «por debajo»", async () => {
+    const [placsp, ...otras] = RESUMEN.fuentes;
+    const dias = placsp.dias.map((dia) => (dia.dia === DIAS[1] ? { ...dia, normal: 0 } : dia));
+    montarOps(<AltasCard />, () => ({ ...RESUMEN, fuentes: [{ ...placsp, dias }, ...otras] }));
+
+    const fuente = await fila(/PLACSP/);
+    expect(fuente.getByText("1 día por debajo de lo normal · 1 día sigue a cero")).toBeInTheDocument();
+    expect(fuente.getAllByRole("cell")[1]).toHaveTextContent(/^0\s*sigue a cero\s*normal 0$/);
+    expect(screen.getByText(/también se señala, aunque lo normal sea cero/)).toBeInTheDocument();
+  });
+
   it("una fuente apagada o sin estrenar no sale a cero", async () => {
     montarOps(<AltasCard />, () => RESUMEN);
 

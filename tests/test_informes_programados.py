@@ -293,6 +293,23 @@ def test_si_no_sale_ningun_informe_el_paso_termina_en_error(
     assert fila["ultimo_envio_at"] is None, "la ventana quedó sellada: no habrá reintento"
 
 
+def test_un_informe_que_no_se_construye_no_se_achaca_al_correo(
+    equipo: tuple[int, int], enviar: MagicMock
+) -> None:
+    from scheduler.pipeline_pasos import EnvioDeCorreoFallido
+    from scheduler.pipeline_pasos_impl import _run_informes_programados
+
+    ahora = datetime.now(UTC)
+    _programar(equipo[1], dia_semana=ahora.weekday(), hora_utc=ahora.hour)
+
+    with (
+        patch("services.informes.construir", side_effect=ValueError("consulta rota")),
+        pytest.raises(EnvioDeCorreoFallido, match="1 al prepararse, sin llegar a enviarse"),
+    ):
+        _run_informes_programados()
+    enviar.assert_not_called()
+
+
 @pytest.mark.parametrize(
     ("programacion", "cuando", "entra"),
     [
