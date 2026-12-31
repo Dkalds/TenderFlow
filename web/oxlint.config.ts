@@ -480,7 +480,6 @@ const deudaTamanoComponentes = [
   "src/components/command-palette.tsx", // 495
   "src/components/chat-thread.tsx", // 448
   "src/components/pursuits/pursuit-comments.tsx", // 394
-  "src/components/pursuits/tender-fact-sheet.tsx", // 392
   "src/components/competencia-esperada.tsx", // 352
   "src/components/competitors/company-profile.tsx", // 342
   "src/components/pliego/simulador-puntuacion.tsx", // 338

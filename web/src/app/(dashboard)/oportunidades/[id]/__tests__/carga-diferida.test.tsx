@@ -54,6 +54,7 @@ vi.mock("@/hooks/use-pursuit-tasks", () => ({
   usePursuitTasks: vi.fn(() => ({ data: [] })),
   useProximaAccion: () => ({ texto: null, vence: null }),
 }));
+vi.mock("@/hooks/use-licitacion", () => ({ useLicitacion: () => ({ data: {}, isPending: false, error: null }) }));
 vi.mock("@/lib/export", () => ({ triggerDownload: vi.fn() }));
 
 // Lo que se pinta de entrada: estático, doblado a lo mínimo.
@@ -80,7 +81,7 @@ vi.mock("@/components/pursuits/adjuntos-panel", () => ({ AdjuntosPanel: () => nu
 vi.mock("../_components/matriz-go-no-go", () => h.diferido("matriz", "MatrizGoNoGo"));
 vi.mock("@/components/pursuits/pursuit-editor", () => h.diferido("editor", "PursuitEditor"));
 vi.mock("@/components/pursuits/expediente-panel", () => h.diferido("expediente", "ExpedientePanel"));
-vi.mock("@/components/pursuits/tender-fact-sheet", () => h.diferido("ficha", "TenderFactSheetPanel"));
+vi.mock("@/components/ficha/ficha-requisitos", () => h.diferido("requisitos", "FichaRequisitos"));
 vi.mock("@/components/pliego/guion-oferta", () => h.diferido("guion", "GuionOfertaPanel"));
 vi.mock("@/components/competencia-esperada", () => h.diferido("competencia", "CompetenciaEsperadaBlock"));
 vi.mock("@/components/pursuits/price-scenarios", () => h.diferido("escenarios", "PriceScenariosPanel"));
@@ -177,7 +178,7 @@ describe("ficha de la oportunidad — pestañas bajo demanda", TEST_LENTO, () =>
 
   it.each([
     ["Expediente", ["expediente"]],
-    ["Pliego", ["ficha", "guion"]],
+    ["Pliego", ["requisitos", "guion"]],
     ["Precio", ["competencia", "escenarios", "mi-baja", "simulador"]],
     ["Conversación", ["conversacion"]],
   ])("la pestaña %s no se descarga hasta abrirla", async (nombre, modulos) => {

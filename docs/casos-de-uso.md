@@ -550,17 +550,26 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 - **Quién:** quien evalúa un expediente para su organización. **Dónde:**
   `/detalle`, ficha completa.
+- La ficha completa y el panel lateral tienen los mismos apartados, con el mismo
+  nombre y en el mismo orden: Resumen, Requisitos, Guion, Competencia y
+  Documentos. Cada dato está en uno solo.
 - Arriba, si la abrió antes, lee qué cambió desde entonces (plazo, importe,
   estado, documentos nuevos, recursos); la primera vez no hay franja.
-- En Requisitos ve si su organización cumple lo que pide el expediente, por
-  familia y con la cita del pliego, sin abrir la oportunidad; «desconocido»
-  nunca cuenta como «cumple». Si algo no se cumple, ve con qué empresas del
-  segmento podría ir en UTE.
-- En Requisitos ve siempre los mismos apartados —lotes, criterios de
-  adjudicación, garantías y solvencia—, venga el expediente de la fuente que
-  venga. Lo que el anuncio no trae sale del pliego y lo dice («Extraído del
-  pliego»); si tampoco está ahí, o aún no se ha extraído, el apartado lo dice
-  en vez de desaparecer.
+- En Resumen ve de qué sale la puntuación y una sola cronología: las fechas
+  publicadas y lo que le ha pasado al expediente, con «hoy» en su sitio.
+- En Requisitos ve si su organización cumple lo que pide el expediente:
+  cuántos requisitos cumple y cuáles no, con su motivo, sin abrir la
+  oportunidad. Lo que queda sin contrastar nunca cuenta como cumplido, y si es
+  porque falta un dato de su organización se le dice cuál. Si algo no se cumple,
+  ve con qué empresas del segmento podría ir en UTE.
+- En Requisitos está todo lo que piden, y en ningún otro apartado: con qué se
+  gana (criterios), qué hace falta para presentarse (solvencia, garantías,
+  certificaciones, equipo, documentación) y qué obliga durante el contrato
+  (niveles de servicio, penalizaciones). Lotes, criterios, solvencia y garantías salen siempre, venga
+  el expediente de la fuente que venga. Lo del anuncio y lo del pliego van en
+  listas distintas, cada una con su nombre, y lo del pliego con la página que lo
+  dice; si no está en ninguno de los dos, o el pliego aún no se ha extraído, el
+  apartado lo dice en vez de desaparecer.
 - En Requisitos ve también las condiciones publicadas que conviene revisar,
   cada una con lo publicado y su artículo: un volumen de negocios por encima
   de 1,5 veces el valor estimado, más de la mitad de los puntos por juicio de
@@ -630,8 +639,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-38 — Ver lo que un contrato ha acabado costando y si su órgano suele ampliarlos
 
 - **Quién:** quien evalúa un expediente o sigue un contrato vigente. **Dónde:**
-  `/detalle`, pestaña Resumen del panel lateral y sección Historia de la ficha
-  completa.
+  `/detalle`, Resumen, en el panel lateral y en la ficha completa.
 - Ve las modificaciones que el órgano publicó del contrato (art. 207.3 LCSP),
   de la más antigua a la más reciente: fecha, motivo, lo que añade cada una en
   importe y en plazo, el importe tras ella y de qué fuente sale (PLACSP o el
@@ -651,8 +659,11 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 ### CU-39 — Empezar la memoria técnica en Word desde el guion
 
-- **Quién:** equipo de preventa. **Dónde:** ficha de la licitación, Pliegos,
-  «Guion de la oferta técnica».
+- **Quién:** equipo de preventa. **Dónde:** ficha de la licitación, Guion; se
+  llega también con «Guion de la oferta», en la cabecera.
+- Antes de generarlo ve los criterios que va a cubrir y cuánto pesa cada uno; si
+  el pliego no se ha extraído, lo extrae desde ahí. Llegar al apartado no genera
+  ni gasta IA: solo lo hace «Generar guion».
 - Con el guion generado, descarga un documento de Word con un apartado por
   criterio, sus puntos, qué cubrir en cada uno con la página del pliego que lo
   pide, los extractos literales de los documentos de su organización y un hueco
@@ -905,7 +916,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-32** Revisar y exportar lo que cambió en la organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py)<br>[test_escenario_gobierno_organizacion.py](../tests/test_escenario_gobierno_organizacion.py) | — | [auditoria-organizacion-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/auditoria-organizacion-card.test.tsx) |
 | **CU-33** Mantener la integración del equipo por webhook | [test_escenario_webhooks.py](../tests/test_escenario_webhooks.py) (x2) | — | [test_routes_webhooks.py](../tests/test_routes_webhooks.py)<br>[webhook-row.test.tsx](../web/src/app/(dashboard)/ops/_components/webhooks/__tests__/webhook-row.test.tsx) |
 | **CU-34** Arrancar por lo que da valor | — | [recorrido-primeros-pasos.spec.ts](../web/e2e/recorrido-primeros-pasos.spec.ts) | [primeros-pasos.test.tsx](../web/src/app/(dashboard)/resumen/_components/__tests__/primeros-pasos.test.tsx) |
-| **CU-35** Decidir desde la ficha si se presenta | [test_escenario_ficha_decidir.py](../tests/test_escenario_ficha_decidir.py) | [recorrido-ficha-decidir.spec.ts](../web/e2e/recorrido-ficha-decidir.spec.ts) | [test_unit_dossier_licitacion.py](../tests/test_unit_dossier_licitacion.py)<br>[condiciones-oficiales.test.tsx](../web/src/components/pliego/__tests__/condiciones-oficiales.test.tsx) |
+| **CU-35** Decidir desde la ficha si se presenta | [test_escenario_ficha_decidir.py](../tests/test_escenario_ficha_decidir.py) | [recorrido-ficha-decidir.spec.ts](../web/e2e/recorrido-ficha-decidir.spec.ts) | [test_unit_dossier_licitacion.py](../tests/test_unit_dossier_licitacion.py)<br>[requisitos-indicios.test.tsx](../web/src/components/ficha/__tests__/requisitos-indicios.test.tsx) |
 | **CU-36** Leer un acuerdo marco o un sistema dinámico como tal | [test_escenario_marcos.py](../tests/test_escenario_marcos.py) | — | [test_unit_marcos.py](../tests/test_unit_marcos.py)<br>[ficha-marco.test.tsx](../web/src/components/ficha/__tests__/ficha-marco.test.tsx) |
 | **CU-37** Citar los documentos propios de la organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py) | — | [test_unit_memoria_organizacion.py](../tests/test_unit_memoria_organizacion.py)<br>[adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx)<br>[citas-organizacion.test.tsx](../web/src/components/pursuits/__tests__/citas-organizacion.test.tsx) |
 | **CU-38** Ver lo que un contrato ha acabado costando y si su órgano suele ampliarlos | [test_escenario_modificaciones.py](../tests/test_escenario_modificaciones.py) | — | [test_connectors_modificaciones_ted.py](../tests/test_connectors_modificaciones_ted.py)<br>[test_unit_modificaciones_contrato.py](../tests/test_unit_modificaciones_contrato.py)<br>[test_v180_contrato_modificaciones_migration.py](../tests/test_v180_contrato_modificaciones_migration.py)<br>[ficha-modificaciones.test.tsx](../web/src/components/ficha/__tests__/ficha-modificaciones.test.tsx) |

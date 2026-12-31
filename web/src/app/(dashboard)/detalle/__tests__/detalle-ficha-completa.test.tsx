@@ -79,23 +79,31 @@ beforeEach(() => {
 });
 
 describe("DetalleFichaCompleta", () => {
-  it("enseña la cabecera, las cifras, el calendario y las secciones con su índice, sin pestañas", () => {
+  it("enseña la cabecera, las cifras, la cronología y las secciones con su índice, sin pestañas", async () => {
+    fetchWithAuth.mockImplementation((url: string) =>
+      url.includes("/eventos") ? Promise.resolve({ items: [] }) : pendiente(),
+    );
     pintar();
     const ficha = within(screen.getByRole("article", { name: /Mantenimiento de la plataforma/ }));
     expect(ficha.getByText("Dirección General de Sistemas")).toBeInTheDocument();
     expect(ficha.getByText("Ofertas esperadas")).toBeInTheDocument();
     expect(ficha.getByText("Comunidad autónoma")).toBeInTheDocument();
-    const calendario = within(ficha.getByRole("list", { name: "Calendario del expediente" }));
-    expect(calendario.getByText("Hoy")).toBeInTheDocument();
-    expect(calendario.getByText("Fin")).toBeInTheDocument();
+    const cronologia = within(await ficha.findByRole("list", { name: "Cronología del expediente" }));
+    expect(cronologia.getByText("Hoy")).toBeInTheDocument();
+    expect(cronologia.getByText("Fin")).toBeInTheDocument();
     expect(screen.queryByRole("tablist", { name: "Secciones de la ficha" })).not.toBeInTheDocument();
 
-    const secciones = ["Expediente", "Requisitos", "Pliegos", "Competencia", "Historia"];
+    // Las mismas, y en el mismo orden, que las pestañas del inspector.
+    const secciones = ["Resumen", "Requisitos", "Guion", "Competencia", "Documentos"];
     const indice = within(screen.getByRole("navigation", { name: "Secciones de la ficha" }));
     expect(indice.getAllByRole("link").map((enlace) => [enlace.textContent, enlace.getAttribute("href")])).toEqual(
       secciones.map((nombre) => [nombre, `#ficha-${nombre.toLowerCase()}`]),
     );
     for (const name of secciones) expect(screen.getByRole("region", { name })).toBeInTheDocument();
+    // Apiladas las columnas, el orden del documento es el que se lee: la cronología no cae bajo los datos básicos.
+    const resumen = within(screen.getByRole("region", { name: "Resumen" })).getAllByRole("heading", { level: 3 });
+    const titulos = resumen.map((titulo) => titulo.textContent);
+    expect(titulos.filter((t) => t === "Cronología" || t === "Lo esencial")).toEqual(["Cronología", "Lo esencial"]);
     // Con la publicación oficial sin leer no se sabe si su aviso TED tiene lotes.
     expect(screen.queryByText("Un solo contrato, sin división en lotes.")).not.toBeInTheDocument();
   });

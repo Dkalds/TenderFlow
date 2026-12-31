@@ -30,6 +30,7 @@ import {
   CalendarClock,
   CircleAlert,
   CircleCheck,
+  ClipboardList,
   Download,
   ExternalLink,
   Eye,
@@ -83,6 +84,8 @@ export const ICONO_CONCEPTO = {
   plazo: CalendarClock,
   /** Todo lo que responde un modelo: el asistente, su resumen, preguntar. */
   ia: MessageSquareText,
+  /** El guion de la oferta técnica: qué cubrir en cada criterio. */
+  guion: ClipboardList,
   /** Buscar dentro de textos (pliegos, expedientes): el Investigador. */
   investigar: TextSearch,
   buscar: Search,

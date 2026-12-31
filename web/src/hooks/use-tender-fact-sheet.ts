@@ -60,15 +60,23 @@ export function useTenderFactSheet(licitacionId: string | null) {
     enabled: Boolean(licitacionId),
     // A missing sheet is expected before the first explicit extraction, not an
     // application error.  The component renders that state as an actionable CTA.
-    retry: (attempt, error) => !(error instanceof ApiError && error.status === 404) && attempt < 2,
+    retry: (attempt, error) => !sinExtraer(error) && attempt < 2,
+    // El 404 ya es la respuesta. Si volviera a pedirse al montar, el botón que
+    // sale con él la repetiría, desaparecería mientras carga, y así sin fin.
+    retryOnMount: (query) => !sinExtraer(query.state.error),
     meta: META_ERROR_EN_LINEA,
   });
+}
+
+/** Un 404 no es un fallo: nadie ha extraído todavía el pliego de esa licitación. */
+export function sinExtraer(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
 }
 
 /**
  * Metadatos de los documentos de la licitación, para resolver
  * `documento_id → filename/uri` en las citas de la ficha. Comparte queryKey con
- * `DocumentosBlock`, así que abrir la pestaña Pliegos no repite la petición.
+ * `DocumentosBlock`, así que abrir la pestaña Documentos no repite la petición.
  */
 export function useFactSheetDocumentos(licitacionId: string) {
   return useQuery({

@@ -45,7 +45,7 @@ test("la ficha dice qué cambió, qué se cumple y qué revisar, y desde ella se
   const cumplo = page.getByRole("region", { name: "¿Cumples lo que piden?" });
   await expect(cumplo.getByRole("status")).toHaveText("Todavía no se puede contrastar el requisito.");
   await expect(cumplo.getByText("Sin contrastar es una pregunta abierta, no un no.", { exact: false })).toBeVisible();
-  await expect(cumplo.getByRole("group").filter({ hasText: "Solvencia económica" })).toContainText("Desconocido");
+  await expect(cumplo.getByText("Falta tu dato en solvencia económica.", { exact: false })).toBeVisible();
 
   // Y la condición publicada que conviene revisar, con lo publicado y su artículo.
   const requisitos = page.getByRole("region", { name: "Requisitos", exact: true });
@@ -62,6 +62,11 @@ test("la ficha dice qué cambió, qué se cumple y qué revisar, y desde ella se
   ).toBeVisible();
   await expect(indicio.getByText(/^Art\. 87\.1\.a\) LCSP/)).toBeVisible();
   await expect(indicio.getByText(/^Son indicios/)).toBeVisible();
+
+  // ── El guion se alcanza desde la cabecera, y llegar a él no genera nada ──
+  await page.getByRole("link", { name: "Guion de la oferta" }).click();
+  await expect(page).toHaveURL(/#ficha-guion$/);
+  await expect(page.getByRole("heading", { name: "Guion de la oferta técnica" })).toBeInViewport();
 
   // ── Competencia: sin NIF no hay ceros. La cuenta solo tiene la organización
   // personal, que no lo declara: el enlace lleva a crear la de equipo.
@@ -89,7 +94,7 @@ test("la ficha dice qué cambió, qué se cumple y qué revisar, y desde ella se
   await expect(franja.getByRole("listitem")).toHaveCount(1);
   // Lleva a la sección donde se ve el plazo, y dice cuándo cerraba antes.
   const cambio = franja.getByRole("link", { name: /^Plazo ampliado al / });
-  await expect(cambio).toHaveAttribute("href", "#ficha-expediente");
+  await expect(cambio).toHaveAttribute("href", "#ficha-resumen");
   await expect(franja.getByRole("listitem")).toContainText("Antes cerraba el");
 
   // ── El dossier de decisión, en PDF ───────────────────────────────────────

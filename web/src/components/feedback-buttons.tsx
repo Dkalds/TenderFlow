@@ -8,8 +8,8 @@ import { registrarEvento } from "@/lib/analytics";
 /**
  * Pulgares de calidad sobre una respuesta completa del asistente.
  *
- * Módulo propio y no dentro de `chat-thread.tsx`: la ficha del pliego
- * (`pursuits/tender-fact-sheet.tsx`) solo necesita los pulgares, y
+ * Módulo propio y no dentro de `chat-thread.tsx`: los requisitos de la ficha
+ * (`ficha/ficha-requisitos.tsx`) solo necesitan los pulgares, y
  * importarlos de allí le metía en el First Load el hilo de chat entero con
  * react-markdown y remark-gfm.
  *

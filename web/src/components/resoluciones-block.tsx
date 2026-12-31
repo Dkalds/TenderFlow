@@ -3,7 +3,7 @@
 import type * as React from "react";
 import { useResoluciones } from "@/hooks/use-resoluciones";
 import type { Schemas } from "@/lib/api-types";
-import { PanelEmpty, PanelError, SectionTitle } from "@/components/console/panel";
+import { PanelError, SectionTitle } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { urlHttp } from "@/lib/url-http";
@@ -57,12 +57,7 @@ export function ResolucionesBlock({ licitacionId, conTitulo = true }: { licitaci
     );
   } else if (items.length === 0) {
     cuerpo = (
-      <PanelEmpty
-        size="sm"
-        className="py-0"
-        title="Sin recursos registrados"
-        hint="No consta ninguna resolución del TACRC para este expediente."
-      />
+      <p className="text-tf-body text-muted-foreground">No consta ninguna resolución del TACRC para este expediente.</p>
     );
   } else {
     cuerpo = <ListaResoluciones items={items} />;

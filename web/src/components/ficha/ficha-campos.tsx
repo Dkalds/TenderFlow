@@ -11,12 +11,9 @@ import { duracionLegible, hitosDelExpediente, type Hito } from "./ficha-fechas";
 /**
  * Los campos publicados del expediente, en la rejilla de 1 px de la consola.
  *
- * El órgano, la provincia y la comunidad ya van bajo el título, y la fecha
- * límite en las cifras: aquí no se repiten.
- *
- * - `inspector`: con las fechas de publicación, inicio y fin.
- * - `completa`: sin ellas, porque la ficha completa las dibuja en su
- *   calendario; a cambio, la comunidad y la provincia en campos sueltos.
+ * El órgano ya va bajo el título, la fecha límite en las cifras y las demás en
+ * la cronología: aquí no se repiten. La ficha completa añade la comunidad y la
+ * provincia en campos sueltos, y el valor estimado.
  */
 export function FichaCampos({
   licitacion: l,
@@ -42,13 +39,7 @@ export function FichaCampos({
       />
       <Fact label="CPV" value={l.cpv} variant="codigo" />
       <Fact label="Tecnología" value={nombreTecnologia(l.tecnologia)} />
-      {variante === "inspector" ? (
-        <>
-          <Fact label="Publicación" value={formatFechaExpediente(l.fecha_publicacion)} variant="cifra" />
-          <Fact label="Inicio" value={formatFechaExpediente(l.fecha_inicio)} variant="cifra" />
-          <Fact label="Fin" value={formatFechaExpediente(l.fecha_fin)} variant="cifra" />
-        </>
-      ) : (
+      {variante === "completa" && (
         <>
           <Fact label="Comunidad autónoma" value={l.ccaa} />
           <Fact
@@ -63,7 +54,6 @@ export function FichaCampos({
               )
             }
           />
-          <Fact label="Publicación" value={formatFechaExpediente(l.fecha_publicacion)} variant="cifra" />
           <Fact
             label="Valor estimado"
             value={l.valor_estimado != null ? formatCurrency(l.valor_estimado) : null}
@@ -77,7 +67,7 @@ export function FichaCampos({
       <Fact
         label="Prórroga"
         value={l.prorroga_descripcion}
-        className={variante === "completa" ? "col-span-2" : undefined}
+        className={variante === "completa" ? "lg:col-span-3" : "col-span-2"}
       />
     </div>
   );

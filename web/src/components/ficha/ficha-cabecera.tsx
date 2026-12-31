@@ -31,6 +31,10 @@ import { cn } from "@/lib/utils";
 
 const IconoPliego = ICONO_CONCEPTO.investigar;
 const IconoExportar = ICONO_CONCEPTO.exportar;
+const IconoGuion = ICONO_CONCEPTO.guion;
+
+/** La sección del guion en la ficha completa. */
+export const ANCLA_GUION = "ficha-guion";
 
 /**
  * La cabecera de la ficha de una licitación, en piezas: la comparten el
@@ -121,23 +125,30 @@ export function FichaCota({ licitacion: l, className }: { licitacion: Licitacion
 }
 
 /**
- * Lo que se hace con la licitación, en tres pesos: abrir la oportunidad es LA
- * acción; seguirla y preguntar a la IA van al lado; lo menos frecuente (comparar,
- * extraer el pliego, compartir, el dossier y reportar un dato) espera en «Más
- * acciones». Lo que está en marcha o ya marcado sale del menú: ahí dentro no se
- * vería. Con `conFuente` (la ficha completa), el dossier y el enlace al portal
- * de origen quedan a la vista.
+ * Lo que se hace con la licitación, en cuatro pesos: abrir la oportunidad es LA
+ * acción; el guion de la oferta va a su lado, teñido, porque es lo que ayuda a
+ * prepararla y vive más abajo; seguirla y preguntar a la IA, después; lo menos
+ * frecuente (comparar, extraer el pliego, compartir, el dossier y reportar un
+ * dato) espera en «Más acciones». Lo que está en marcha o ya marcado sale del
+ * menú: ahí dentro no se vería. Con `conFuente` (la ficha completa), el dossier
+ * y el enlace al portal de origen quedan a la vista.
+ *
+ * El guion no se genera desde aquí, que gasta presupuesto de IA: el botón lleva
+ * a su sitio, en la ficha completa con un ancla y en el inspector con `onGuion`.
  *
  * «Preguntar a la IA» abre el asistente único con este expediente como
  * contexto, desde el inspector y desde la ficha completa por igual.
  */
 export function FichaAcciones({
   licitacion: l,
+  onGuion,
   conFuente = false,
   claseFuente,
   className,
 }: {
   licitacion: LicitacionDetail;
+  /** Abre el guion donde es una pestaña; sin él, el botón es un enlace a `ANCLA_GUION`. */
+  onGuion?: () => void;
   conFuente?: boolean;
   /** Clases del enlace al portal (p. ej. esconderlo en móvil, donde va al pie). */
   claseFuente?: string;
@@ -168,9 +179,25 @@ export function FichaAcciones({
       },
     });
 
+  const guion = (
+    <>
+      <IconoGuion aria-hidden="true" />
+      Guion de la oferta
+    </>
+  );
+
   return (
     <div className={cn("flex flex-wrap items-center gap-2", className)}>
       <OportunidadBoton licitacionId={l.id_externo} />
+      {onGuion ? (
+        <Button type="button" variant="tinted" size="sm" onClick={onGuion}>
+          {guion}
+        </Button>
+      ) : (
+        <Button asChild variant="tinted" size="sm">
+          <a href={`#${ANCLA_GUION}`}>{guion}</a>
+        </Button>
+      )}
       {/* El control único de seguimiento (ADR-031 §C): el mismo de la estrella
           de la tabla, así que marcar aquí la enciende allí. */}
       <SeguirBoton

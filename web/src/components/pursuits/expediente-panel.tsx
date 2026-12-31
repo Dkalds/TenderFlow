@@ -35,18 +35,9 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useLicitacion } from "@/hooks/use-licitacion";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import { fuenteLinkLabel } from "@/lib/fuentes";
+import { esResumenDeMetadatos } from "@/lib/licitacion-detail";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import { urlHttp } from "@/lib/url-http";
-
-/**
- * ¿Es la descripción el resumen automático de PLACSP? Hay anuncios cuya
- * «descripción» es solo «Id licitación: …; Órgano de Contratación: …; Importe:
- * …; Estado: PUB»: ninguna palabra que la rejilla de arriba no diga ya, y el
- * estado en su código crudo. Se omite; cualquier otra descripción se enseña.
- */
-function esResumenDeMetadatos(descripcion: string): boolean {
-  return /^\s*Id licitaci[oó]n:/i.test(descripcion);
-}
 
 export function ExpedientePanel({ licitacionId }: { licitacionId: string }) {
   const { data: licitacion, isLoading, error, refetch } = useLicitacion(licitacionId);
@@ -149,7 +140,7 @@ export function ExpedientePanel({ licitacionId }: { licitacionId: string }) {
 
         <Panel>
           <PanelTitle title="Cronología" />
-          <EventosTimeline licitacionId={licitacionId} />
+          <EventosTimeline licitacion={l} />
         </Panel>
 
         <Panel>
@@ -159,8 +150,8 @@ export function ExpedientePanel({ licitacionId }: { licitacionId: string }) {
 
         <Panel>
           <PanelTitle title="Recursos" />
-          {/* El vacío («Sin recursos registrados») y el fallo los dice el
-              propio bloque; el rótulo es el de este panel. */}
+          {/* El vacío y el fallo los dice el propio bloque; el rótulo es el de
+              este panel. */}
           <ResolucionesBlock licitacionId={licitacionId} conTitulo={false} />
           <p className="text-muted-foreground text-tf-meta mt-3">
             Solo aparecen aquí las resoluciones del TACRC publicadas para este expediente.

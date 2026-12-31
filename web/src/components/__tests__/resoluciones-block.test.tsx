@@ -17,6 +17,8 @@ function pintar(Bloque: typeof ResolucionesBlock | typeof RecurridoBadge, items?
   return render(<Bloque licitacionId="L1" />, { wrapper: conProveedores(client) });
 }
 
+const SIN_RECURSOS = "No consta ninguna resolución del TACRC para este expediente.";
+
 const RESUELTA = {
   id: 1,
   tribunal: "tacrc",
@@ -41,13 +43,13 @@ const SIN_SENTIDO = {
 describe("ResolucionesBlock", () => {
   it("sin resoluciones dice que no consta ninguna", () => {
     pintar(ResolucionesBlock, []);
-    expect(screen.getByText("Sin recursos registrados")).toBeInTheDocument();
+    expect(screen.getByText(SIN_RECURSOS)).toBeInTheDocument();
   });
 
   it("mientras carga pinta el esqueleto, no el vacío", () => {
     const { container } = pintar(ResolucionesBlock);
     expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
-    expect(screen.queryByText("Sin recursos registrados")).not.toBeInTheDocument();
+    expect(screen.queryByText(SIN_RECURSOS)).not.toBeInTheDocument();
   });
 
   it("si /resoluciones falla lo dice en línea: no puede parecer «sin recursos»", async () => {
@@ -55,7 +57,7 @@ describe("ResolucionesBlock", () => {
     pintar(ResolucionesBlock);
     expect(await screen.findByText("No se pudo comprobar si hay recursos")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /reintentar/i })).toBeInTheDocument();
-    expect(screen.queryByText("Sin recursos registrados")).not.toBeInTheDocument();
+    expect(screen.queryByText(SIN_RECURSOS)).not.toBeInTheDocument();
   });
 
   it("un url_pdf que no es http(s) no llega a ser un enlace", () => {

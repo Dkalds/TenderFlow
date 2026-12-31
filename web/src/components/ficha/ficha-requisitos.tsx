@@ -1,42 +1,27 @@
 "use client";
 
 import * as React from "react";
-import { PanelError, SectionTitle } from "@/components/console/panel";
-import { CondicionesOficialesBloque } from "@/components/pliego/condiciones-oficiales";
+import { PanelError, PanelTitle, SUPERFICIE_PANEL } from "@/components/console/panel";
+import { FeedbackButtons } from "@/components/feedback-buttons";
+import { Criterios, Falta, ListaDeFilas, ListaDeRequisitos, Seccion } from "@/components/ficha/requisitos-apartados";
+import { APARTADOS, lotesDe, type ClaveGrupo } from "@/components/ficha/requisitos-datos";
+import { FuentesDeRequisitos } from "@/components/ficha/requisitos-fuentes";
+import { Indicios } from "@/components/ficha/requisitos-indicios";
 import { EnlaceAlPliego } from "@/components/pliego/enlace-al-pliego";
-import { Badge } from "@/components/ui/badge";
+import { PaginaPliegoDialog } from "@/components/pliego/pagina-pliego-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  useCondicionesOficiales,
-  type CondicionesAmbito,
-  type CondicionesOficiales,
-} from "@/hooks/use-condiciones-oficiales";
-import type { TenderFactSheet } from "@/hooks/use-tender-fact-sheet";
+import { useCondicionesOficiales, type CondicionesOficiales } from "@/hooks/use-condiciones-oficiales";
+import { useChecklistLicitacion } from "@/hooks/use-licitacion";
+import { useFactSheetDocumentos } from "@/hooks/use-tender-fact-sheet";
+import type { EvidenceRef } from "@/lib/api-types";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
-import { formatCurrency, formatFechaExpediente, formatPercent } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { useLecturaDelPliego } from "./use-lectura-del-pliego";
 
-/**
- * Qué piden para presentarse: lotes, criterios, garantías y solvencia. Los
- * cuatro apartados salen siempre, venga el expediente de la fuente que venga,
- * y cada uno dice de dónde sale: del anuncio (`GET /condiciones-oficiales`,
- * v148), del pliego si el anuncio no lo trae, o qué falta para tenerlo.
- *
- * Antes vivían dentro de la ficha de los pliegos, debajo de su extracción, y
- * solo se veían abriendo la pestaña Pliegos. Son lo que decide si te presentas,
- * así que tienen sección propia en el inspector y en la ficha completa; la
- * ficha de los pliegos conserva el detalle de lo extraído, con sus citas.
- */
+type Variante = "inspector" | "completa";
 
-type Nivel = "h3" | "h4";
-
-type LoteVisible = {
-  numero?: string | null;
-  titulo?: string | null;
-  importe?: number | null;
-  importe_tipo?: string | null;
-  fecha_limite?: string | null;
-};
+/** En la ficha completa cada bloque es su propia hoja; en el inspector los separa el aire. */
+const HOJA = `${SUPERFICIE_PANEL} px-4 py-4 md:px-5`;
 
 /**
  * Si la lista vacía de lotes significa un solo contrato (C1.4): solo en los
@@ -51,212 +36,151 @@ function lotesLeidos({ fuente, procedimiento }: LicitacionDetail, datos?: Condic
   return fuente === "placsp" || fuente === "placsp_agregadas" || (fuente ?? "").startsWith("bulk_");
 }
 
-/** `vacio` es lo que dice una lista vacía; `null` mientras no se sabe. */
-function FichaLotes({
-  lotes,
-  vacio,
-  hint,
-  as,
-}: {
-  lotes: LoteVisible[];
-  vacio: React.ReactNode;
-  hint?: string;
-  as: Nivel;
-}) {
+function Bloque({ titulo, variante, children }: { titulo: string; variante: Variante; children: React.ReactNode }) {
   const id = React.useId();
   return (
-    <section aria-labelledby={id}>
-      <SectionTitle as={as} id={id} hint={hint}>
-        Lotes
-      </SectionTitle>
-      {lotes.length === 0 ? (
-        vacio == null ? (
-          <Skeleton className="h-5 w-2/3" />
-        ) : (
-          <p className="text-tf-body text-muted-foreground text-pretty">{vacio}</p>
-        )
-      ) : (
-        <ul className="divide-divider border-divider divide-y overflow-hidden rounded-xl border">
-          {lotes.map((lote, i) => (
-            <li key={`${lote.numero}-${i}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-3 py-2">
-              {lote.numero && <span className="text-tf-micro text-muted-foreground font-mono">Lote {lote.numero}</span>}
-              <span className="text-tf-body min-w-0 flex-[1_1_240px]">{lote.titulo ?? "Sin título publicado"}</span>
-              {lote.importe != null && (
-                <span className="tf-tnum text-tf-meta font-semibold">
-                  {formatCurrency(lote.importe)}{" "}
-                  {lote.importe_tipo === "sin_iva"
-                    ? "sin IVA"
-                    : lote.importe_tipo === "con_iva"
-                      ? "con IVA"
-                      : "IVA sin confirmar"}
-                </span>
-              )}
-              {lote.fecha_limite && (
-                <span className="tf-tnum text-tf-meta text-muted-foreground">
-                  Límite {formatFechaExpediente(lote.fecha_limite)}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+    <section aria-labelledby={id} className={cn("@container", variante === "completa" && HOJA)}>
+      <PanelTitle as="h3" id={id} title={titulo} />
+      {/* A dos columnas en cuanto caben: apilados, los diez apartados no se abarcan. */}
+      <div className="grid items-start gap-x-8 gap-y-5 @2xl:grid-cols-2 [&>*:only-child]:col-span-full">{children}</div>
     </section>
   );
 }
 
-/** Una línea de lo extraído del pliego; su cita está en la sección Pliegos. */
-type LineaDelPliego = { texto: string; detalle?: string | null; cifra?: string | null };
-
-const importeDelPliego = (valor: number | null | undefined) => (valor != null ? formatCurrency(valor) : null);
-
-/** Lo que toda ficha enseña de las condiciones, esté en el anuncio, en el pliego o en ninguno. */
-const APARTADOS: Array<{
-  titulo: string;
-  enAnuncio: (ambito: CondicionesAmbito) => boolean;
-  enPliego: (hechos: TenderFactSheet) => LineaDelPliego[];
-}> = [
-  {
-    titulo: "Criterios de adjudicación",
-    enAnuncio: (a) => (a.criterios ?? []).length > 0,
-    enPliego: (h) =>
-      (h.award_criteria ?? []).map((c) => ({
-        texto: c.name,
-        detalle: c.description,
-        cifra: c.weight_pct != null ? formatPercent(c.weight_pct, Number.isInteger(c.weight_pct) ? 0 : 1) : null,
-      })),
-  },
-  {
-    titulo: "Garantías",
-    enAnuncio: (a) => (a.garantias ?? []).length > 0,
-    enPliego: (h) => (h.guarantees ?? []).map((g) => ({ texto: g.description, cifra: importeDelPliego(g.amount_eur) })),
-  },
-  {
-    // Una sola: la clasificación empresarial acredita la técnica y la económica.
-    titulo: "Solvencia",
-    enAnuncio: (a) => (a.solvencia ?? []).length > 0,
-    enPliego: (h) => [
-      ...(h.technical_solvency ?? []).map((s) => ({ texto: s.description })),
-      ...(h.economic_solvency ?? []).map((s) => ({ texto: s.description, cifra: importeDelPliego(s.amount_eur) })),
-    ],
-  },
-];
-
-/** Un apartado que el anuncio no trae: lo que dice el pliego o qué falta para tenerlo. */
-function ApartadoDelPliego({
-  titulo,
-  licitacionId,
-  lineas,
-  pliego,
-  as,
+/**
+ * Todo lo que piden, en un solo sitio: con qué se gana, qué hace falta para
+ * presentarse y a qué obliga el contrato. Junta el anuncio
+ * (`GET /condiciones-oficiales`) y lo extraído del pliego
+ * (`GET /ficha-pliego`), que hasta 2026-12 vivían en pestañas distintas.
+ *
+ * Las dos fuentes no se mezclan en una misma lista: dentro de cada apartado,
+ * cada una va bajo su nombre. Lotes, criterios, garantías y solvencia salen
+ * siempre, venga el expediente de donde venga, aunque sea para decir qué falta.
+ */
+export function FichaRequisitos({
+  licitacion: l,
+  variante = "inspector",
 }: {
-  titulo: string;
-  licitacionId: string;
-  lineas: LineaDelPliego[];
-  pliego: ReturnType<typeof useLecturaDelPliego>;
-  as: Nivel;
+  licitacion: LicitacionDetail;
+  variante?: Variante;
 }) {
-  const id = React.useId();
-  return (
-    <section aria-labelledby={id}>
-      <SectionTitle as={as} id={id} hint={lineas.length > 0 ? pliego.origen : undefined}>
-        {titulo}
-      </SectionTitle>
-      {pliego.isPending ? (
-        <Skeleton className="h-5 w-2/3" />
-      ) : lineas.length === 0 ? (
-        <p className="text-tf-body text-muted-foreground text-pretty">
-          {pliego.falta} <EnlaceAlPliego licitacionId={licitacionId} />
-        </p>
-      ) : (
-        <ul className="divide-divider border-divider divide-y overflow-hidden rounded-xl border">
-          {lineas.map((linea, i) => (
-            <li key={i} className="flex items-start justify-between gap-3 px-3 py-2">
-              <div className="min-w-0">
-                <p className="text-tf-body">{linea.texto}</p>
-                {linea.detalle && linea.detalle !== linea.texto && (
-                  <p className="text-tf-meta text-muted-foreground">{linea.detalle}</p>
-                )}
-              </div>
-              {linea.cifra && (
-                <Badge size="sm" className="tf-tnum flex-none">
-                  {linea.cifra}
-                </Badge>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
+  const id = l.id_externo;
+  const { data, isPending, error, refetch } = useCondicionesOficiales(id);
+  const pliego = useLecturaDelPliego(id);
+  const { hechos } = pliego;
+  const checklist = useChecklistLicitacion(id);
+  const documentos = useFactSheetDocumentos(id);
+  const [cita, setCita] = React.useState<EvidenceRef | null>(null);
 
-export function FichaRequisitos({ licitacion: l, as = "h3" }: { licitacion: LicitacionDetail; as?: Nivel }) {
-  const { data, isPending, error, refetch } = useCondicionesOficiales(l.id_externo);
-  const pliego = useLecturaDelPliego(l.id_externo);
-  const ambitos = data?.ambitos ?? [];
-  const propios: LoteVisible[] = l.lotes ?? [];
-  // Un expediente sin lotes propios puede tenerlos en su aviso TED o en el pliego.
-  // shortcut: un aviso con lotes que no publica condiciones no trae ámbitos, y
-  // aquí se lee como un solo contrato; subirlo si la API da los lotes del aviso.
-  const delAnuncio: LoteVisible[] = ambitos.flatMap((a) =>
-    a.lote_numero != null ? [{ numero: a.lote_numero, titulo: a.lote_titulo }] : [],
-  );
+  const docs = new Map((documentos.data?.items ?? []).map((doc) => [doc.id, doc]));
+  const docDeLaCita = cita ? docs.get(cita.documento_id) : undefined;
+  const ambitos = data ? (data.ambitos ?? []) : null;
   const leidos = lotesLeidos(l, data);
-  const delPliego: LoteVisible[] = (pliego.hechos?.lots ?? []).map((lote) => ({
-    numero: lote.lot_number,
-    titulo: lote.name ?? lote.description,
-    importe: lote.amount_eur,
-  }));
-  // Donde el anuncio no trae división, un único «lote» del pliego es el contrato entero.
-  const divididoEnPliego = delPliego.length > (leidos ? 1 : 0);
-  const lotes = [propios, delAnuncio, divididoEnPliego ? delPliego : []].find((lista) => lista.length > 0) ?? [];
+  const lotes = lotesDe(l.lotes ?? [], ambitos ?? [], hechos, leidos);
+  const citables = { documentos: docs, verCita: setCita };
+  const comun = { ambitos, pliego, licitacionId: id, ...citables };
+
+  const conAlgo = APARTADOS.filter((a) => (a.delAnuncio && ambitos) || (hechos && a.delPliego(hechos).length > 0));
+  /** Un bloque de listas, con sus columnas; sin nada que listar, ni el título. */
+  const bloqueDeListas = (titulo: string, grupo: ClaveGrupo) => {
+    const columnas = ([1, 2] as const)
+      .map((columna) => conAlgo.filter((a) => a.grupo === grupo && a.columna === columna))
+      .filter((apartados) => apartados.length > 0);
+    return (
+      columnas.length > 0 && (
+        <Bloque titulo={titulo} variante={variante}>
+          {columnas.map((apartados) => (
+            <div key={apartados[0]?.columna} className="flex min-w-0 flex-col gap-5">
+              {apartados.map((apartado) => (
+                <ListaDeRequisitos
+                  key={apartado.titulo}
+                  apartado={apartado}
+                  familias={checklist.data?.familias ?? []}
+                  {...comun}
+                />
+              ))}
+            </div>
+          ))}
+        </Bloque>
+      )
+    );
+  };
+  // Los que publica el anuncio ya dicen en su sitio que faltan.
+  const sinLocalizar = hechos ? APARTADOS.filter((a) => !a.delAnuncio && a.delPliego(hechos).length === 0) : [];
+
   return (
-    <div className="flex flex-col gap-5">
-      {/* «Sin división en lotes» solo se dice con las respuestas delante:
-          mientras cargan o si fallan, no se sabe. */}
-      {(lotes.length > 0 || error == null) && (
-        <FichaLotes
-          lotes={lotes}
-          vacio={
-            isPending || pliego.isPending ? null : leidos ? (
-              "Un solo contrato, sin división en lotes."
+    <div className={cn("flex flex-col", variante === "completa" ? "gap-5" : "gap-7")}>
+      <div className={cn("flex flex-col gap-4", variante === "completa" && HOJA)}>
+        {/* En el inspector la pestaña ya lleva este nombre. */}
+        {variante === "completa" && (
+          <PanelTitle as="h3" title="Requisitos" hint="Lo que piden el anuncio y el pliego" className="-mb-1" />
+        )}
+        <FuentesDeRequisitos anuncio={data} licitacionId={id} />
+        {error != null && !data && (
+          <PanelError
+            variant="inline"
+            title="No se pudo leer la publicación oficial"
+            error={error}
+            onRetry={() => void refetch()}
+          />
+        )}
+        {data && <Indicios indicios={data.indicios ?? []} plazo={data.plazo_recurso ?? null} />}
+        {/* «Sin división en lotes» solo se dice con las respuestas delante:
+            mientras cargan o si fallan, no se sabe. */}
+        {(lotes.items.length > 0 || error == null) && (
+          <Seccion titulo="Lotes" origen={lotes.delPliego ? pliego.origen : undefined}>
+            {lotes.items.length > 0 ? (
+              <ListaDeFilas items={lotes.items} familias={[]} {...citables} />
+            ) : isPending || pliego.isPending ? (
+              <Skeleton className="h-5 w-2/3" />
+            ) : leidos ? (
+              <p className="text-tf-body text-muted-foreground">Un solo contrato, sin división en lotes.</p>
             ) : (
-              <>
-                {pliego.falta} <EnlaceAlPliego licitacionId={l.id_externo} />
-              </>
-            )
-          }
-          hint={lotes === delPliego ? pliego.origen : undefined}
-          as={as}
-        />
-      )}
+              <Falta pliego={pliego} licitacionId={id} />
+            )}
+          </Seccion>
+        )}
+      </div>
+
       {isPending ? (
         <div className="space-y-2" aria-hidden="true">
           <Skeleton className="h-4 w-1/3" />
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-16 w-full" />
         </div>
-      ) : error != null || !data ? (
-        <PanelError
-          variant="inline"
-          title="No se pudo leer la publicación oficial"
-          error={error}
-          onRetry={() => void refetch()}
-        />
       ) : (
         <>
-          <CondicionesOficialesBloque datos={data} licitacionId={l.id_externo} />
-          {APARTADOS.filter((apartado) => !ambitos.some(apartado.enAnuncio)).map((apartado) => (
-            <ApartadoDelPliego
-              key={apartado.titulo}
-              titulo={apartado.titulo}
-              licitacionId={l.id_externo}
-              lineas={pliego.hechos ? apartado.enPliego(pliego.hechos) : []}
-              pliego={pliego}
-              as={as}
-            />
-          ))}
+          {(ambitos || (hechos?.award_criteria ?? []).length > 0) && (
+            <Bloque titulo="Con qué se gana" variante={variante}>
+              <Criterios {...comun} />
+            </Bloque>
+          )}
+          {bloqueDeListas("Para presentarte", "presentarte")}
+          {bloqueDeListas("Durante el contrato", "contrato")}
         </>
+      )}
+
+      {hechos && (
+        <div className="flex flex-col gap-3">
+          {sinLocalizar.length > 0 && (
+            <p className="text-tf-meta text-muted-foreground text-pretty">
+              No localizado con certeza en el pliego: {sinLocalizar.map((a) => a.titulo).join(" · ")}.{" "}
+              <EnlaceAlPliego licitacionId={id} />
+            </p>
+          )}
+          {/* El de la ficha servida: en una republicación, el expediente original. */}
+          <FeedbackButtons modo="ficha" licitacionId={pliego.ficha?.licitacion_id ?? id} />
+        </div>
+      )}
+
+      {/* Montado solo con una cita abierta: cerrado no pide nada. */}
+      {cita && (
+        <PaginaPliegoDialog
+          licitacionId={id}
+          cita={cita}
+          nombreDocumento={docDeLaCita ? (docDeLaCita.filename ?? docDeLaCita.tipo) : null}
+          onClose={() => setCita(null)}
+        />
       )}
     </div>
   );

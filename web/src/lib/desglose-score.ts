@@ -35,6 +35,13 @@ function notaDeCero(dimension: string, puntos: number, peso: number | undefined)
   return peso === 0 ? "No puntúa en tu perfil" : null;
 }
 
+const FRASE_DEL_TOTAL = /^Puntúa \d+ sobre 100\.$/;
+
+/** Las frases que explican la puntuación, sin la del total: esa cifra ya la dice la cota. */
+export function frasesDelDesglose(explicacion: string[] | undefined): string[] {
+  return (explicacion ?? []).filter((frase) => !FRASE_DEL_TOTAL.test(frase));
+}
+
 /** El desglose en el orden del scoring, con las dimensiones desconocidas al final. */
 export function filasDesglose(
   desglose: Record<string, number> | undefined,

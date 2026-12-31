@@ -245,7 +245,7 @@ y las funciones intactos. La dirección, un atlas físico del mercado, está en
 
 Siguen vigentes D2 a D6, D8 y las reglas de la casa.
 
-## Un sitio por dato (2026-10-12 a 2026-12-28)
+## Un sitio por dato (2026-10-12 a 2026-12-31)
 
 - **Empresas es una vista de Competencia**, con Revisión al lado. `/empresas` y sus
   `?vista=` viejos redirigen por `ESPACIOS_ABSORBIDOS`, que va delante del genérico
@@ -270,6 +270,16 @@ Siguen vigentes D2 a D6, D8 y las reglas de la casa.
   tarjeta del móvil los lleva en las dos.
 - **Menú**: el trabajo diario arriba; perfil, ajustes y organización, al pie
   (`GRUPOS_AL_PIE`).
+- **La ficha de una licitación tiene cinco apartados, los mismos en el panel y en la
+  completa**: Resumen (puntuación, cronología, recursos y lo esencial), Requisitos,
+  Guion, Competencia y Documentos. Una función nueva entra en el que le toca, no al
+  final de la página.
+  - Todo lo que piden está en Requisitos, salga del anuncio o del pliego; Documentos
+    solo tiene ficheros. Las dos fuentes no se mezclan en una lista (ADR-014): cada una
+    va con su nombre.
+  - Las fechas publicadas y los eventos son una sola línea de tiempo.
+  - El guion tiene apartado propio y un botón en la cabecera, que lleva hasta él y no
+    genera nada: generar gasta IA y se pide allí.
 
 ### Un solo asistente
 
