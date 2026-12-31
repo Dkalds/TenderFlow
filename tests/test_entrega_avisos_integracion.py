@@ -288,6 +288,10 @@ def test_el_plazo_encolado_antes_de_la_pausa_le_llega_al_relevo(correos, equipo)
     ana, luis, org = equipo
     _tarea_que_vence(ana, org)
     dispatch_pending()
+    with connect() as c:
+        # Llevaba días esperando a su resumen: el plazo para reintentar no cuenta desde ahí.
+        hace_dias = (datetime.now(UTC) - timedelta(days=5)).isoformat()
+        c.execute("UPDATE pending_digests SET matched_at = %s", (hace_dias,))
     entrega_avisos.guardar(Entrega(luis, resumen_dias=()))
     _pausar(ana, luis)
 
@@ -301,6 +305,66 @@ def test_el_plazo_encolado_antes_de_la_pausa_le_llega_al_relevo(correos, equipo)
     assert _a(correos) == [LUIS, LUIS]
     enlaces = correos.call_args.kwargs["unsubscribe_url"]
     assert enlaces == url_de_baja_de_tipo(luis, "pursuit.task_due", frontend_base_url())
+    assert _sin_salir() == 0
+
+
+def _sin_salir() -> int:
+    with connect() as c:
+        return int(c.execute("SELECT count(*) FROM pending_digests WHERE sent = 0").fetchone()[0])
+
+
+@pytest.mark.parametrize(
+    "caso",
+    ["de_fabrica", "al_momento", "a_su_hora", "ya_salio", "no_quiere_resumen", "releva_a_dos"],
+)
+def test_lo_encolado_que_el_relevo_tambien_recibia_le_llega_una_vez(
+    correos, equipo, caso: str
+) -> None:
+    ana, luis, org = equipo
+    eva = crear_miembro(org, "eva@example.test")
+    otro_dia = (hoy_peninsular().isoweekday() % 7 + 1,)
+    if caso == "al_momento":
+        _al_momento(luis)
+    if caso == "no_quiere_resumen":
+        entrega_avisos.guardar(Entrega(luis, resumen_dias=()))
+    _tarea_que_vence(ana, org, "PLAZO-1", eva if caso == "releva_a_dos" else luis)
+    dispatch_pending()
+    if caso in ("ya_salio", "no_quiere_resumen"):
+        # Ana espera a otro día; lo de Luis sale hoy, o se descarta porque no lo quiere.
+        entrega_avisos.guardar(Entrega(ana, resumen_dias=otro_dia))
+        send_pending_digests("daily")
+    if caso == "a_su_hora":
+        entrega_avisos.guardar(Entrega(luis))
+        _volver_hoy(luis)
+    _pausar(ana, luis)
+    if caso == "releva_a_dos":
+        _pausar(eva, luis)
+
+    send_pending_digests("daily")
+    enviar_resumenes_a_su_hora()
+    send_pending_digests("immediate")
+    send_pending_digests("daily")
+
+    assert _a(correos) == [LUIS]
+    # El que sale al momento, sin resumen, lo nombra por su expediente.
+    titulo = "Vence hoy una tarea: PLAZO-1" if caso == "al_momento" else "Migración SAP"
+    assert correos.call_args.kwargs["texto"].count(titulo) == 1
+    assert _sin_salir() == 0
+
+
+def test_si_el_correo_al_relevo_falla_y_se_va_el_plazo_vuelve_a_la_persona(correos, equipo) -> None:
+    ana, luis, org = equipo
+    _tarea_que_vence(ana, org)
+    dispatch_pending()
+    _pausar(ana, luis)
+    correos.return_value = False
+    with pytest.raises(EnvioDeCorreoFallido):
+        send_pending_digests("daily")
+
+    _sacar_de(org, luis)
+    correos.return_value = True
+    assert send_pending_digests("immediate") == 1
+    assert _a(correos) == [LUIS, ANA]
 
 
 @pytest.mark.parametrize(
@@ -376,6 +440,11 @@ def test_quien_no_quiere_resumen_recibe_al_volver_lo_de_la_pausa(
     assert ("Contrato HOY-EN-PAUSA" in texto) is antes_de_tiempo
     assert "YA-DE-VUELTA" not in texto
     assert WatchlistRepository().load_pending_digests("daily") == []
+
+    # Lo que llega después no es de la pausa, aunque hoy vuelva a tocar los ajustes.
+    _encolar(ana, ANA, "MAS-TARDE", cuando=datetime.now(UTC))
+    entrega_avisos.guardar(Entrega(ana, resumen_dias=(), resumen_hora=9))
+    assert send_pending_digests("daily") == 0
 
 
 @pytest.mark.parametrize("motivo", ["sin_relevo", "se_fue", "tambien_en_pausa"])

@@ -116,8 +116,8 @@ const claveDe = (organizacion: Organizacion) => [...perfilKeys.me, organizacion]
 interface Guardado {
   valores: PerfilValores;
   organizacion: Organizacion;
-  /** Vuelve a lo de antes: lo que haya cambiado después de guardar sigue pendiente. */
-  deshace?: boolean;
+  /** La carga del formulario de la que salen los valores. Sin ella, «Deshacer». */
+  carga?: number;
 }
 
 export function usePerfilScoring() {
@@ -140,13 +140,16 @@ export function usePerfilScoring() {
 
   // De qué organización es lo que hay en el formulario.
   const cargada = useRef<Organizacion>(undefined);
+  // Cuántas veces se ha llenado de cero: ir a otra organización y volver son dos más.
+  const carga = useRef(0);
   useEffect(() => {
     if (!data) return;
     // Lo que se esté cambiando sigue ahí cuando llega el mismo perfil otra vez: tras
     // guardar, al reintentar o al volver a la pestaña.
-    const cambios = cargada.current === activeOrganizationId ? sinGuardar(form) : {};
+    const laMisma = cargada.current === activeOrganizationId;
+    if (!laMisma) carga.current += 1;
     cargada.current = activeOrganizationId;
-    partirDe(form, valoresDe(data), cambios);
+    partirDe(form, valoresDe(data), laMisma ? sinGuardar(form) : {});
   }, [data, form, activeOrganizationId]);
 
   /** Cambia unos campos marcándolos sucios; tras un intento de guardar, revalida. */
@@ -169,12 +172,13 @@ export function usePerfilScoring() {
   const saveMut = useMutation({
     mutationFn: ({ valores: v, organizacion }: Guardado) =>
       apiMutate<Schemas["StatusOk"]>("PUT", "/api/v1/me/profile", cuerpoDePerfil(v, organizacion)),
-    onSuccess: (_ok, { valores: guardados, organizacion, deshace }) => {
+    onSuccess: (_ok, { valores: guardados, organizacion, carga: cargaGuardada }) => {
       const previo = queryClient.getQueryData<UserProfile>(claveDe(organizacion));
       const antes = previo && estaGuardado(previo) && !previo.inherited ? valoresDe(previo) : null;
-      // Lo que se haya cambiado mientras se guardaba sigue encima, y sin guardar.
+      // Lo que se haya cambiado mientras se guardaba sigue encima, y sin guardar. Si el
+      // formulario se ha vuelto a llenar, lo que tenía al guardar ya no está para comparar.
       if (cargada.current === organizacion) {
-        partirDe(form, guardados, deshace ? sinGuardar(form) : form.getValues());
+        partirDe(form, guardados, cargaGuardada === carga.current ? form.getValues() : sinGuardar(form));
       }
       refrescar();
       // Configuración inicial del perfil: hasta que existe, el Radar puntúa con
@@ -184,24 +188,21 @@ export function usePerfilScoring() {
       // pesos, las palabras y los CPV son la estrategia comercial de quien los
       // pone, no una dimensión de producto.
       registrarEvento("perfil_configurado", { primera_vez: primeraVez("perfil") });
-      toast.success(
-        "Guardado. Tu Radar ya lo usa.",
-        antes
-          ? {
-              action: {
-                label: "Deshacer",
-                onClick: () => saveMut.mutate({ valores: antes, organizacion, deshace: true }),
-              },
-            }
+      toast.success("Guardado. Tu Radar ya lo usa.", {
+        // Sustituye al del guardado anterior: su «Deshacer» se llevaría también este.
+        id: "perfil-guardado",
+        action: antes
+          ? { label: "Deshacer", onClick: () => saveMut.mutate({ valores: antes, organizacion }) }
           : undefined,
-      );
+      });
       // La API contesta solo que sí: la fecha, y de quién es, llegan al volver a pedirlo.
       return queryClient.invalidateQueries({ queryKey: claveDe(organizacion) });
     },
     meta: { errorTitle: "No se pudo guardar el perfil" },
   });
 
-  const guardar = (v: PerfilValores) => saveMut.mutate({ valores: v, organizacion: activeOrganizationId });
+  const guardar = (v: PerfilValores) =>
+    saveMut.mutate({ valores: v, organizacion: activeOrganizationId, carga: carga.current });
 
   /** Añade esos cambios al formulario y lo guarda: los que se proponen la primera vez. */
   function guardarCon(cambios: Partial<PerfilValores>) {

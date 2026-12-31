@@ -355,20 +355,23 @@ class WatchlistRepository:
                 (user_id, user_id, digest_ids),
             )
 
-    def pasar_digest(
-        self, digest_id: int, *, user_id: int, user_key: str, recipient_email: str
-    ) -> None:
-        """Pone un aviso encolado a nombre de otra persona.
+    def digests_de_un_evento(self, evento_id: int, user_id: int) -> tuple[bool, dict[int, str]]:
+        """Si ese evento ya le llegó en un resumen, y sus filas que aún esperan con su clave.
 
-        En ``immediate``, la cola de cada pasada: el resumen de quien lo hereda puede
-        tardar días o no salir.
+        Lo que se descarta a quien no quiere resumen consta como enviado y no le llegó.
         """
-        with connect() as c:
-            c.execute(
-                "UPDATE pending_digests SET user_id = %s, user_key = %s, recipient_email = %s, "
-                "frequency = 'immediate' WHERE id = %s",
-                (user_id, user_key, recipient_email, digest_id),
-            )
+        with connect_read() as c:
+            filas = c.execute(
+                "SELECT pd.id, pd.user_key, pd.sent = 1, "
+                "       pd.frequency = 'daily' AND COALESCE(cardinality(s.resumen_dias), 1) = 0 "
+                "FROM pending_digests pd "
+                "LEFT JOIN user_notification_settings s ON s.user_id = pd.user_id "
+                # Un rango y no una división: así usa el índice de `entry_id`.
+                "WHERE pd.entry_id BETWEEN %s AND %s AND pd.user_id = %s",
+                (-(evento_id * 100 + 99), -evento_id * 100, user_id),
+            ).fetchall()
+        recibido = any(enviado and not descartado for _, _, enviado, descartado in filas)
+        return recibido, {int(id_): str(clave) for id_, clave, enviado, _ in filas if not enviado}
 
     def resumenes_por_dia(self, user_id: int, *, desde: str) -> list[ResumenDeUnDia]:
         """Avisos agrupados en correo de esa persona, por día en que se encolaron.

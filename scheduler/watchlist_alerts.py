@@ -298,8 +298,8 @@ def send_pending_digests(
         else:
             by_recipient[recipient][int(row["entry_id"])].append(row)
         user_key_de.setdefault(recipient, str(row.get("user_key") or ""))
-        claves_de[recipient].add(str(row.get("user_key") or ""))
-        ids_de[recipient].append(int(row["id"]))
+        claves_de[recipient].update(row["en_cola"].values())
+        ids_de[recipient].extend(row["en_cola"])
 
     def enviar_a(recipient: str) -> bool:
         by_entry = by_recipient.get(recipient, {})

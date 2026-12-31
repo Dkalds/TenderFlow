@@ -109,7 +109,7 @@ def _de_su_pausa(fila: JsonDict, entrega: Entrega) -> bool:
         return False
     dia = ahora_peninsular(encolada).date()
     # Ese día ya no hay pausa, salvo que volviera antes de tiempo: duró hasta que lo guardó.
-    hasta_que_volvio = entrega.guardada is not None and encolada <= entrega.guardada
+    hasta_que_volvio = entrega.pausa_cambiada is not None and encolada <= entrega.pausa_cambiada
     return dia < entrega.pausa_hasta or (dia == entrega.pausa_hasta and hasta_que_volvio)
 
 

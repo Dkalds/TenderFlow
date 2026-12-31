@@ -259,6 +259,22 @@ describe("usePerfilScoring", () => {
       await seVeElDeLaOtra(vista);
     });
 
+    it("al volver antes de que termine de guardar se ve lo guardado, y no queda nada pendiente", async () => {
+      const vista = await montarCargado();
+      const contestar = retener("PUT");
+      act(() => vista.result.current.guardarCon({ afinidad_keywords: ["sap", "abap"] }));
+      irALaOtra(vista.rerender);
+      await seVeElDeLaOtra(vista);
+      organizacion.actual = 5;
+      vista.rerender();
+      await waitFor(() => expect(vista.result.current.valores.afinidad_keywords).toEqual(["sap"]));
+
+      api.respuestas[`GET ${RUTA}`] = [200, { ...PERFIL, afinidad_keywords: ["sap", "abap"] }];
+      contestar();
+      await waitFor(() => expect(vista.result.current.saveMut.isSuccess).toBe(true));
+      expect(vista.result.current).toMatchObject({ dirty: false, valores: { afinidad_keywords: ["sap", "abap"] } });
+    });
+
     it("«Deshacer» deshace en la organización donde se guardó", async () => {
       const vista = await montarCargado();
       act(() => vista.result.current.guardarCon({ afinidad_keywords: [] }));
@@ -294,6 +310,18 @@ describe("usePerfilScoring", () => {
     act(() => result.current.guardarCon({ afinidad_keywords: ["sap"], importe_max: 5e6 }));
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     expect(guardados()[0]).toMatchObject({ afinidad_keywords: ["sap"], importe_max: 5e6, weights: null });
-    expect(toast.success.mock.calls[0][1]).toBeUndefined();
+    expect(toast.success.mock.calls[0][1].action).toBeUndefined();
+  });
+
+  it("un guardado retira el «Deshacer» del anterior, que se llevaría los dos", async () => {
+    const { result } = await montarCargado();
+    act(() => result.current.guardarCon({ importe_max: 5e6 }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+    act(() => result.current.guardarCon({ importe_max: 6e6 }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2));
+
+    const [primero, segundo] = toast.success.mock.calls.map(([, opciones]) => opciones.id);
+    expect(primero).toBeDefined();
+    expect(segundo).toBe(primero);
   });
 });

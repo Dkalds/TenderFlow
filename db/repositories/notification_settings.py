@@ -37,8 +37,8 @@ class Entrega:
     #: Hora peninsular del resumen.
     resumen_hora: int = 8
     resumen_enviado_el: date | None = None
-    #: Cuándo tocó sus ajustes por última vez. La pone la base al guardar.
-    guardada: datetime | None = field(default=None, compare=False)
+    #: Cuándo cambió su pausa por última vez. La pone la base al guardar.
+    pausa_cambiada: datetime | None = field(default=None, compare=False)
 
     def en_pausa(self, hoy: date) -> bool:
         return self.pausa_hasta is not None and self.pausa_hasta > hoy
@@ -52,7 +52,7 @@ def _entrega(fila: TupleRow) -> Entrega:
         resumen_dias=tuple(int(d) for d in fila[3]),
         resumen_hora=int(fila[4]),
         resumen_enviado_el=fila[5],
-        guardada=fila[6],
+        pausa_cambiada=fila[6],
     )
 
 
@@ -73,16 +73,19 @@ def guardar(entrega: Entrega) -> None:
     """Escribe lo que la persona elige.
 
     ``resumen_enviado_el`` solo se usa al crear la fila: después lo lleva
-    :func:`reclamar_resumenes`.
+    :func:`reclamar_resumenes`. ``updated_at`` solo se mueve si cambia la pausa: es
+    ``Entrega.pausa_cambiada``.
     """
     with connect() as c:
         c.execute(
-            "INSERT INTO user_notification_settings "
+            "INSERT INTO user_notification_settings AS s "
             "(user_id, pausa_hasta, relevo_user_id, resumen_dias, resumen_hora, "
             " resumen_enviado_el) VALUES (%s, %s, %s, %s, %s, %s) "
             "ON CONFLICT (user_id) DO UPDATE SET pausa_hasta = excluded.pausa_hasta, "
             "relevo_user_id = excluded.relevo_user_id, resumen_dias = excluded.resumen_dias, "
-            "resumen_hora = excluded.resumen_hora, updated_at = now()",
+            "resumen_hora = excluded.resumen_hora, updated_at = CASE "
+            "  WHEN s.pausa_hasta IS DISTINCT FROM excluded.pausa_hasta THEN now() "
+            "  ELSE s.updated_at END",
             (
                 entrega.user_id,
                 entrega.pausa_hasta,

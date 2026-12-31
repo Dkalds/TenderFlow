@@ -388,33 +388,59 @@ def _le_puede_llegar(relevo: Destinatario, spec: EspecificacionEvento) -> bool:
     return _modo_de_correo(relevo, spec) != "off" and _correo_que_llega(relevo) is not None
 
 
+def _relevo_de_la_fila(fila: JsonDict) -> Destinatario | None:
+    spec = CATALOGO.get(str(fila.get("evento_tipo")))
+    organizacion = _a_int(fila.get("evento_organization_id"))
+    if spec is None or not spec.es_plazo or not organizacion:
+        return None
+    persona = Destinatario(str(fila["user_key"]), organizacion, _a_int(fila["user_id"]))
+    relevo = _relevo_de(persona)
+    return relevo if relevo is not None and _le_puede_llegar(relevo, spec) else None
+
+
 def pasar_plazos_al_relevo(filas: list[JsonDict]) -> list[JsonDict]:
     """Las filas del resumen, con los plazos de quien está en pausa a nombre de su relevo.
 
-    Son los que se encolaron antes de la pausa: con ella ya salen al momento. El cambio
-    se guarda, para que un fallo al enviar no se los devuelva a la persona.
+    Son los que se encolaron antes de la pausa: con ella ya salen al momento. En la cola
+    siguen siendo de la persona, y cada pasada vuelve a mirar quién los recibe.
+
+    Quien releva lo recibe una vez aunque también fuera suyo o de otra persona a la que
+    releva. ``en_cola`` lleva todas las filas que cubre cada una, con su ``user_key``.
+
+    shortcut: si las dos personas a las que releva salen en pasadas distintas, le llega
+    dos veces; si molesta, anotar la entrega con ``registrar_entrega`` tras el envío.
     """
     from db.repositories.watchlist import WatchlistRepository
 
+    cola = WatchlistRepository()
     pasadas: list[JsonDict] = []
+    cubren: dict[tuple[int, int], dict[int, str]] = {}
+    cubiertas: set[int] = set()
     for fila in filas:
-        spec = CATALOGO.get(str(fila.get("evento_tipo")))
-        organizacion = _a_int(fila.get("evento_organization_id"))
-        relevo = (
-            _relevo_de(Destinatario(str(fila["user_key"]), organizacion, _a_int(fila["user_id"])))
-            if spec is not None and spec.es_plazo and organizacion
-            else None
-        )
-        if spec is not None and relevo is not None and _le_puede_llegar(relevo, spec):
-            cambios: JsonDict = {
-                "user_id": relevo.user_id,
-                "user_key": relevo.user_key,
-                "recipient_email": relevo.email,
-            }
-            WatchlistRepository().pasar_digest(int(fila["id"]), **cambios)
-            fila = {**fila, **cambios}
-        pasadas.append(fila)
-    return pasadas
+        en_cola = {int(fila["id"]): str(fila.get("user_key") or "")}
+        relevo = _relevo_de_la_fila(fila)
+        if relevo is None or relevo.user_id is None:
+            pasadas.append({**fila, "en_cola": en_cola})
+            continue
+        evento_id = -int(fila["entry_id"]) // DIGEST_HUECOS_POR_EVENTO
+        if ya := cubren.get((evento_id, relevo.user_id)):
+            ya.update(en_cola)
+            continue
+        recibido, esperan = cola.digests_de_un_evento(evento_id, relevo.user_id)
+        clave = f"{relevo.organization_id}:{relevo.user_id}"
+        if recibido or clave in entregas_registradas(evento_id, "digest"):
+            cola.mark_digests_sent(list(en_cola))
+            continue
+        cubiertas |= esperan.keys()
+        en_cola.update(esperan)
+        cubren[evento_id, relevo.user_id] = en_cola
+        suya = {
+            "user_id": relevo.user_id,
+            "user_key": relevo.user_key,
+            "recipient_email": relevo.email,
+        }
+        pasadas.append({**fila, **suya, "en_cola": en_cola})
+    return [fila for fila in pasadas if fila["id"] not in cubiertas]
 
 
 # ── Canales ──────────────────────────────────────────────────────────────────
