@@ -1,0 +1,141 @@
+/**
+ * Todo lo que define una vista de la lista: filtros, orden, grupo y columnas. Es lo que
+ * va en la URL, lo que se deshace y lo que se guarda con nombre. Funciones puras.
+ */
+import { filterParamsFromSearch, filtersToParams, type FilterValues } from "@/lib/filter-params";
+import { escribirFiltros, leerFiltros, PARAMETROS_FILTROS, type Columna, type Filtros } from "./filtros";
+import {
+  escribirOrden,
+  leerGrupo,
+  leerOrden,
+  mismoOrden,
+  ORDEN_INICIAL,
+  type AgruparPor,
+  type ColumnaTabla,
+  type Orden,
+} from "./orden";
+
+/** Las columnas que se pueden enseñar, en el orden en que se ofrecen. «Licitación» va siempre. */
+export const COLUMNAS: readonly Columna[] = [
+  "tecnologia",
+  "ccaa",
+  "organo",
+  "importe",
+  "cierre",
+  "score",
+  "tipo",
+  "procedimiento",
+  "estado",
+  "provincia",
+  "publicacion",
+];
+export const COLUMNAS_INICIALES: readonly Columna[] = ["tecnologia", "ccaa", "importe", "cierre", "score"];
+/** Con la ficha al lado no caben más. */
+export const COLUMNAS_CON_FICHA: readonly Columna[] = ["importe", "cierre", "score"];
+
+const ORDENABLES: readonly ColumnaTabla[] = ["titulo", ...COLUMNAS];
+
+export interface Estado {
+  filtros: Filtros;
+  orden: readonly Orden[];
+  grupo: AgruparPor | null;
+  columnas: readonly Columna[];
+}
+
+export type Params = Readonly<Record<string, string | null>>;
+
+/** Los parámetros de la URL que son de esta pantalla. Los demás (`lic`, `ficha`…) no se tocan. */
+export const PARAMETROS: readonly string[] = [...PARAMETROS_FILTROS, "orden", "grupo", "cols"];
+
+function leerColumnas(texto: string | null | undefined): readonly Columna[] {
+  if (!texto) return COLUMNAS_INICIALES;
+  // `cols=titulo` es «solo el título»: una lista vacía no se distingue de no decir nada.
+  return [...new Set(texto.split(","))].filter((c): c is Columna => (COLUMNAS as readonly string[]).includes(c));
+}
+
+export function leerEstado(leer: (param: string) => string | null | undefined): Estado {
+  return {
+    filtros: leerFiltros(leer),
+    orden: leerOrden(leer("orden"), ORDENABLES),
+    grupo: leerGrupo(leer("grupo")),
+    columnas: leerColumnas(leer("cols")),
+  };
+}
+
+/** Lo que coincide con lo de entrada no viaja: la URL de la pantalla sin tocar está limpia. */
+export function escribirEstado({ filtros, orden, grupo, columnas }: Estado): Record<string, string | null> {
+  const cols = columnas.join(",");
+  return {
+    ...escribirFiltros(filtros),
+    orden: mismoOrden(orden, ORDEN_INICIAL) ? null : escribirOrden(orden),
+    grupo,
+    cols: cols === COLUMNAS_INICIALES.join(",") ? null : cols || "titulo",
+  };
+}
+
+const conValor = (params: Params) =>
+  Object.entries(params).filter((par): par is [string, string] => par[1] != null && par[1] !== "");
+
+/** La vista como query string, para guardarla o compararla. */
+export const consultaDe = (estado: Estado): string => new URLSearchParams(conValor(escribirEstado(estado))).toString();
+
+export const estadoDeConsulta = (consulta: string): Estado => {
+  const params = new URLSearchParams(consulta);
+  return leerEstado((p) => params.get(p));
+};
+
+/**
+ * De estos filtros, los que entiende el resto de la API (`GET /licitaciones`, los
+ * avisos). Lo excluido, el Score y las columnas no tienen equivalente: se quedan aquí.
+ */
+export const paramsComunes = (filtros: Filtros): Record<string, string> =>
+  filterParamsFromSearch(new URLSearchParams(conValor(escribirFiltros(filtros))));
+
+// ── Vistas guardadas ─────────────────────────────────────────────────────
+
+/** Lo que guarda una vista: el ámbito de siempre, que abre cualquier pantalla, y la consulta de esta. */
+type VistaGuardada = Partial<FilterValues> & { consulta?: string };
+
+export function vistaDeEstado(estado: Estado): string {
+  const { q, tramos } = estado.filtros;
+  const comunes = paramsComunes(estado.filtros);
+  const lista = (param: string) => comunes[param]?.split(",") ?? [];
+  const vista: VistaGuardada = {
+    q,
+    rango: { desde: comunes.fecha_desde ?? null, hasta: comunes.fecha_hasta ?? null },
+    estados: lista("estado"),
+    ccaas: lista("ccaa"),
+    tecnologias: lista("tecnologia"),
+    importeMin: tramos.importe[0],
+    importeMax: tramos.importe[1],
+    procedimientos: lista("procedimiento"),
+    provincias: lista("provincia"),
+    soloAbiertas: true,
+    consulta: consultaDe(estado),
+  };
+  return JSON.stringify(vista);
+}
+
+/** La vista guardada, o `null` si no se entiende. Las de antes solo traen el ámbito: orden y columnas, los de entrada. */
+export function estadoDeVista(json: string): Estado | null {
+  let vista: VistaGuardada;
+  try {
+    vista = JSON.parse(json) as VistaGuardada;
+  } catch {
+    return null;
+  }
+  if (typeof vista.consulta === "string") return estadoDeConsulta(vista.consulta);
+  const params = filtersToParams({
+    q: vista.q ?? "",
+    rango: vista.rango ?? { desde: null, hasta: null },
+    estados: vista.estados ?? [],
+    ccaas: vista.ccaas ?? [],
+    tecnologias: vista.tecnologias ?? [],
+    importeMin: vista.importeMin ?? null,
+    soloAbiertas: false,
+    procedimientos: vista.procedimientos,
+    provincias: vista.provincias,
+    importeMax: vista.importeMax,
+  });
+  return leerEstado((p) => params[p]);
+}

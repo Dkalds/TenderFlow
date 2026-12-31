@@ -34,6 +34,8 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.licitacionesKeys.list, [{ q: "obras" }], [{ q: "software" }]),
   muestra(k.licitacionesKeys.cierres, [{ cierre_desde: "2026-12-31" }], [{ cierre_desde: "2027-01-01" }]),
   muestra(k.licitacionesKeys.enAmbito, ["ids=ES-1"], ["ids=ES-2"]),
+  muestra(k.licitacionesKeys.enPlazo, [1], [2]),
+  muestra(k.licitacionesKeys.enPlazoConTexto, ["q=erp"], ["q=sap"]),
   muestra(k.documentosKeys.byLicitacion, ["ES-1"], ["ES-2"]),
   muestra(k.documentosKeys.cambios, ["ES-1"], ["ES-2"]),
   muestra(k.bibliotecaKeys.lista, [1], [2]),

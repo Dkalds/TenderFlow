@@ -74,11 +74,16 @@ describe("agrupar", () => {
     const titulos = agrupar(FILAS, "cierre", HOY, rotulo).map((g) => [g.titulo, ids(g.filas)]);
     expect(titulos).toEqual([
       ["Cierran hoy", "d"],
-      ["Del 4 ene al 10 ene", "a"],
-      ["Del 11 ene al 17 ene", "b"],
+      ["Del 4 al 10 ene", "a"],
+      ["Del 11 al 17 ene", "b"],
       ["En marzo de 2027", "c"],
     ]);
+    // El primer cierre lo dice ya el título.
+    expect(agrupar(FILAS, "cierre", HOY, rotulo)[0].primerCierre).toBeNull();
     expect(semanaDeCierre(HOY + 2, HOY)[1]).toBe("Esta semana, hasta el 3 ene");
+    expect(semanaDeCierre(dia("2027-01-28"), dia("2027-01-10"))[1]).toBe("Del 25 al 31 ene");
+    expect(semanaDeCierre(dia("2027-02-26"), dia("2027-02-10"))[1]).toBe("Del 22 al 28 feb");
+    expect(semanaDeCierre(dia("2027-03-31"), dia("2027-03-10"))[1]).toBe("Del 29 mar al 4 abr");
   });
 
   it("una licitación con dos tecnologías sale en las dos, y lo que no la tiene al final", () => {

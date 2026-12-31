@@ -117,7 +117,12 @@ export function semanaDeCierre(cierre: number | null, hoy: number): [number, str
   if (cierre <= hoy) return [hoy, "Cierran hoy"];
   const domingo = finDeSemana(cierre);
   if (domingo === finDeSemana(hoy)) return [domingo, `Esta semana, hasta el ${dia(domingo)}`];
-  if (cierre - hoy <= 31) return [domingo, `Del ${dia(domingo - 6)} al ${dia(domingo)}`];
+  if (cierre - hoy <= 31) {
+    const [lunes, fin] = [dia(domingo - 6), dia(domingo)];
+    // «Del 4 al 10 ene»: el mes, dos veces solo si cambia.
+    const mismoMes = lunes.split(" ")[1] === fin.split(" ")[1];
+    return [domingo, `Del ${mismoMes ? lunes.split(" ")[0] : lunes} al ${fin}`];
+  }
   const iso = diaDeNumero(cierre);
   const mes = formatDia(iso, { month: "long" });
   const mismoAnio = iso.slice(0, 4) === diaDeNumero(hoy).slice(0, 4);
@@ -165,7 +170,8 @@ export function agrupar(filas: readonly Fila[], por: AgruparPor, hoy: number, ro
         titulo: g.titulo,
         filas: g.filas,
         mediana: mediana(g.filas),
-        primerCierre: cierres.length ? Math.min(...cierres) : null,
+        // Agrupado por cierre lo dice ya el título.
+        primerCierre: cierres.length && por !== "cierre" ? Math.min(...cierres) : null,
         calientes: g.filas.filter((f) => f.lic.band === "Caliente").length,
       };
     });
