@@ -37,6 +37,9 @@ def repo(monkeypatch: pytest.MonkeyPatch, pursuits: MagicMock) -> MagicMock:
         {"criterio": "encaje", "puntuacion": 5, "motivo": "encaja", "author_name": "Ana"}
     ]
     monkeypatch.setattr(mod, "_repo", doble)
+    organizaciones = create_autospec(type(mod._organizaciones), instance=True)
+    organizaciones.get_settings.return_value = {"umbral_go_no_go": "no es un número"}
+    monkeypatch.setattr(mod, "_organizaciones", organizaciones)
     monkeypatch.setattr(mod, "alcance_resuelto", alcance_fijo(rol="member"))
     monkeypatch.setattr(mod, "lecturas_agrupadas", nullcontext)
     return doble

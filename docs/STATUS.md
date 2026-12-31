@@ -107,9 +107,9 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 
 ## Superficie de la API
 
-**371 endpoints** expuestos.
+**375 endpoints** expuestos.
 
-Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada uno con su motivo: **93** (`scripts/check_api_surface.py`).
+Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada uno con su motivo: **97** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -332,9 +332,11 @@ Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada u
 | POST | `/api/v1/notifications/read` |
 | GET | `/api/v1/organizations` |
 | POST | `/api/v1/organizations` |
+| POST | `/api/v1/organizations/go-no-go/efecto` |
 | GET | `/api/v1/organizations/go-no-go/weights` |
 | PUT | `/api/v1/organizations/go-no-go/weights` |
 | POST | `/api/v1/organizations/invitations/accept` |
+| GET | `/api/v1/organizations/{organization_id}/alcance` |
 | GET | `/api/v1/organizations/{organization_id}/api-keys` |
 | POST | `/api/v1/organizations/{organization_id}/api-keys` |
 | DELETE | `/api/v1/organizations/{organization_id}/api-keys/{key_id}` |
@@ -346,6 +348,7 @@ Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/organizations/{organization_id}/deletion-preview` |
 | GET | `/api/v1/organizations/{organization_id}/documentos` |
 | POST | `/api/v1/organizations/{organization_id}/documentos` |
+| POST | `/api/v1/organizations/{organization_id}/documentos/lectura` |
 | DELETE | `/api/v1/organizations/{organization_id}/documentos/{documento_id}` |
 | PATCH | `/api/v1/organizations/{organization_id}/documentos/{documento_id}` |
 | GET | `/api/v1/organizations/{organization_id}/documentos/{documento_id}/descargar` |
@@ -401,6 +404,7 @@ Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada u
 | PUT | `/api/v1/pursuits/direccion/carga` |
 | GET | `/api/v1/pursuits/metrics` |
 | GET | `/api/v1/pursuits/mi-baja` |
+| GET | `/api/v1/pursuits/pulso` |
 | GET | `/api/v1/pursuits/tasks/agenda` |
 | GET | `/api/v1/pursuits/weights-proposal` |
 | POST | `/api/v1/pursuits/weights-proposal/apply` |

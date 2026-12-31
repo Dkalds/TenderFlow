@@ -833,6 +833,39 @@ _CAMPOS: list[Campo] = [
         lambda yo, o: ({}, {"user_id": o["persona"], "role": "admin"}),
         "no tiene membresía en esta organización",
     ),
+    # Al irse alguien, sus ofertas no pueden pasar a quien no está en el equipo.
+    Campo(
+        "PUT /api/v1/organizations/{organization_id}/members/{member_user_id}",
+        ("con_user_id",),
+        lambda yo, o: (
+            {},
+            {
+                "user_id": yo["persona"],
+                "status": "revoked",
+                "relevos": [{"pursuit_id": yo["pursuit_id"], "con_user_id": o["duena"]}],
+            },
+        ),
+        "tiene que estar en el equipo",
+    ),
+    # Y a la vuelta no se lleva la oferta ni la tarea de otra organización, ni
+    # nombrando a quien las lleva allí.
+    Campo(
+        "PUT /api/v1/organizations/{organization_id}/members/{member_user_id}",
+        ("pursuit_id", "tarea_ids"),
+        lambda yo, o: (
+            {},
+            {
+                "user_id": yo["persona"],
+                "relevos": [
+                    {
+                        "pursuit_id": o["pursuit_id"],
+                        "con_user_id": o["duena"],
+                        "tarea_ids": [o["task_id"]],
+                    }
+                ],
+            },
+        ),
+    ),
     Campo(
         "POST /api/v1/organizations/{organization_id}/transfer-ownership",
         ("nuevo_owner_user_id",),
@@ -884,7 +917,8 @@ def test_ningun_campo_admite_el_objeto_de_otra_organizacion(
         query, cuerpo = campo.armar(yo, {**objetos.ids, "duena": objetos.duena.user_id})
         valores = {**_clasificar(op, b), "organization_id": b.oid}
         if "member_user_id" in valores:
-            valores["member_user_id"] = objetos.ids["persona"]
+            # La ruta repite a quién se cambia; si no cuadran, el 422 taparía el rechazo.
+            valores["member_user_id"] = cuerpo["user_id"]
         return b.duena.client.request(
             op.metodo,
             re.sub(r"\{(\w+)\}", lambda m: str(valores[m[1]]), op.ruta),

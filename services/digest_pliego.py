@@ -150,7 +150,10 @@ def resumen_de_checklist(
     return PliegoDigest(requisitos=requisitos, checklist=resumen)
 
 
-def _oficiales(licitacion_id: str, filas: list[dict[str, object]]) -> CondicionesOficiales | None:
+def solvencia_publicada(
+    licitacion_id: str, filas: list[dict[str, object]]
+) -> CondicionesOficiales | None:
+    """Las filas de ``solvencia_de`` como condiciones, para ``evaluate``."""
     if not filas:
         return None
     fechas = [str(f["fecha_extraccion"]) for f in filas if f.get("fecha_extraccion")]
@@ -288,7 +291,7 @@ def con_pliegos(bloques: list[BloqueDigest], *, hoy: date | None = None) -> list
         for i, lic in enumerate(licitaciones[:n]):
             lic_id = str(lic.get("id_externo") or "")
             record = fichas.get(lic_id)
-            oficiales = _oficiales(lic_id, solvencia.get(lic_id, []))
+            oficiales = solvencia_publicada(lic_id, solvencia.get(lic_id, []))
             if record is None and oficiales is None:
                 continue
             checklist = evaluate(

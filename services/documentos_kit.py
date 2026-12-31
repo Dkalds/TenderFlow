@@ -174,6 +174,49 @@ def _identidad_fiscal(organization_id: int) -> tuple[str | None, str | None]:
     return (fila["razon_social"], fila["nif"]) if fila else (None, None)
 
 
+class DocumentoDeEmpresa(BaseModel):
+    """Qué datos de la empresa saldrían en blanco en una plantilla, sea cual sea la oferta."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    plantilla: TipoPlantilla
+    nombre: str
+    faltan: list[str]
+
+
+def documentos_de_empresa(organization_id: int) -> list[DocumentoDeEmpresa]:
+    """Lo que falta por declarar para que cada documento de la oferta se rellene solo."""
+    ajustes = ajustes_guardados(
+        OrganizationRepository().get_settings(organization_id), organization_id
+    )
+    razon_social, nif = _identidad_fiscal(organization_id)
+    datos = DatosDocumento(
+        licitacion_id="",
+        titulo="",
+        organo=None,
+        lote=None,
+        precio=None,
+        iva_pct=None,
+        razon_social=razon_social,
+        nif=nif,
+        licitador=ajustes.datos_licitador or DatosLicitador(),
+        capacidad=OrganizationCapabilitiesRepository().get(organization_id),
+        hoy=hoy_peninsular(),
+    )
+    return [
+        DocumentoDeEmpresa(
+            plantilla=plantilla,
+            nombre=nombre,
+            faltan=[
+                hueco.campo
+                for hueco in redactar(plantilla, datos).huecos
+                if hueco.donde in ("organizacion", "identidad_fiscal")
+            ],
+        )
+        for plantilla, nombre in NOMBRE_PLANTILLA.items()
+    ]
+
+
 def _reunir(
     organization_id: int,
     pursuit_id: int,

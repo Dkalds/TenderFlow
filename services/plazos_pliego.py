@@ -14,6 +14,7 @@ recordatorios y el calendario).
 
 from __future__ import annotations
 
+import contextlib
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -382,10 +383,12 @@ _FECHA_ISO = re.compile(r"(?<!\d)(\d{4})[/\-](\d{1,2})[/\-](\d{1,2})(?!\d)")
 
 
 def _fechas_de(texto: str) -> Iterable[tuple[int, int, int | None]]:
-    """``(día, mes, año)`` de cada fecha escrita; el año es ``None`` si no lo pone."""
+    """``(día, mes, año)`` de cada fecha escrita, en orden; el año es ``None`` si no lo pone."""
     plegado = _plegar(texto)
-    for iso in _FECHA_ISO.finditer(plegado):
-        yield int(iso[3]), int(iso[2]), int(iso[1])
+    escritas: list[tuple[int, tuple[int, int, int | None]]] = [
+        (iso.start(), (int(iso[3]), int(iso[2]), int(iso[1])))
+        for iso in _FECHA_ISO.finditer(plegado)
+    ]
     for cifra in _FECHA_EN_CIFRA.finditer(plegado):
         anio = int(cifra["anio"]) if cifra["anio"] else None
         if anio is None and cifra["sep"] != "/":
@@ -393,12 +396,22 @@ def _fechas_de(texto: str) -> Iterable[tuple[int, int, int | None]]:
         if anio is not None and anio < 100:
             anio += 2000
         for dia in re.findall(r"\d+", cifra["dias"]):
-            yield int(dia), int(cifra["mes"]), anio
+            escritas.append((cifra.start(), (int(dia), int(cifra["mes"]), anio)))
     for letra in _FECHA_EN_LETRA.finditer(plegado):
         escrito = int(letra["anio"]) if letra["anio"] else None
         for dia in re.findall(_DIA, letra["dias"]):
             numero = 1 if dia == "primero" else _NUMEROS.get(dia) or int(dia.rstrip(".o"))
-            yield numero, _MESES[letra["mes"]], escrito
+            escritas.append((letra.start(), (numero, _MESES[letra["mes"]], escrito)))
+    return [fecha for _, fecha in sorted(escritas, key=lambda escrita: escrita[0])]
+
+
+def fechas_escritas(texto: str) -> list[date]:
+    """Las fechas que ``texto`` escribe enteras, con su año y en su orden. Una imposible no sale."""
+    fechas: list[date] = []
+    for dia, mes, anio in _fechas_de(texto):
+        with contextlib.suppress(ValueError):
+            fechas.append(date(anio or 0, mes, dia))
+    return fechas
 
 
 def fecha_en_texto(fecha: date, texto: str, *, exigir_anio: bool = False) -> bool:

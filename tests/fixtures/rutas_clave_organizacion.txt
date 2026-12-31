@@ -88,7 +88,9 @@
 /organos/ficha
 /organos/reparto
 /organizations
+/organizations/go-no-go/efecto
 /organizations/go-no-go/weights
+/organizations/{organization_id}/alcance
 /organizations/{organization_id}/capabilities
 /organizations/{organization_id}/deletion-preview
 /organizations/{organization_id}/invitations
@@ -125,6 +127,7 @@
 /pursuits/direccion/carga
 /pursuits/metrics
 /pursuits/mi-baja
+/pursuits/pulso
 /pursuits/tasks/agenda
 /pursuits/{pursuit_id}
 /pursuits/{pursuit_id}/adjuntos

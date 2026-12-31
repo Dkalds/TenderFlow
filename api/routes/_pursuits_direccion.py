@@ -16,6 +16,7 @@ from services.direccion import (
     cuadro_de_direccion,
 )
 from services.plan_capacidad import Disponibilidad, TramoOferta
+from services.pulso_equipo import PulsoEquipo, pulso_del_equipo
 from shared.identity import Principal
 
 router = APIRouter()
@@ -121,6 +122,19 @@ async def put_direccion_carga(
     if ctx.get("auth_method") == "api_key":
         raise HTTPException(status_code=403, detail="Necesitas una sesión personal.")
     return await run_db(guardar_disponibilidad, int(ctx["user_id"]), organization_id, body)
+
+
+@router.get(
+    "/pursuits/pulso",
+    summary="Quién lleva cada oferta abierta y si se mueve",
+    responses={403: {"description": "No perteneces a esa organización"}},
+)
+async def get_pulso(
+    organization_id: int | None = Query(default=None, ge=1),
+    ctx: Principal = Depends(require_any_auth),
+) -> PulsoEquipo:
+    """Las ofertas abiertas con sus últimos catorce días y las que llevan quietas."""
+    return await run_db(pulso_del_equipo, int(ctx["user_id"]), organization_id)
 
 
 @router.get(

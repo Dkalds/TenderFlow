@@ -35,6 +35,7 @@ from api.routes._pursuits_schemas import (
 from api.routes.dual_auth import require_any_auth
 from observability.logging import get_logger
 from services.control_oferta import ControlOferta, GuardarRevision, control_de_oferta
+from services.go_no_go_puntuacion import EfectoPesos
 from services.kit_presentacion import KitPresentacion
 from services.pursuit_comments import add_comment, delete_comment, list_comments
 from services.pursuits import (
@@ -676,7 +677,27 @@ async def put_go_no_go_weights(
     from services.go_no_go_puntuacion import set_weights
 
     return GoNoGoWeightsOut.model_validate(
-        await run_db(set_weights, int(ctx["user_id"]), body.pesos, organization_id=organization_id)
+        await run_db(
+            set_weights,
+            int(ctx["user_id"]),
+            body.pesos,
+            body.umbral,
+            organization_id=organization_id,
+        )
+    )
+
+
+@router.post("/organizations/go-no-go/efecto", response_model=EfectoPesos)
+async def post_go_no_go_efecto(
+    body: GoNoGoWeightsIn,
+    organization_id: int | None = Query(default=None, ge=1),
+    ctx: Principal = Depends(require_any_auth),
+) -> EfectoPesos:
+    """Qué ofertas por decidir pasarían el corte con estos pesos. **No guarda nada.**"""
+    from services.go_no_go_puntuacion import efecto
+
+    return await run_db(
+        efecto, int(ctx["user_id"]), body.pesos, body.umbral, organization_id=organization_id
     )
 
 

@@ -187,7 +187,11 @@ def test_una_certificacion_vigente_en_su_fecha_cumple(
 _ISO_CADUCADA = {"nombre": "ISO 27001", "vigente_hasta": "2025-01-31"}
 _ISO_RENOVADA = {"nombre": "ISO 27001:2022", "vigente_hasta": "2028-01-31"}
 _ISO_SIN_FECHA = {"nombre": "ISO 27001 (AENOR)", "vigente_hasta": None}
+_ISO_LARGA = {"nombre": "UNE-EN ISO/IEC 27001:2022", "vigente_hasta": "2028-01-31"}
 _OTRA_NORMA = {"nombre": "ISO 27017", "vigente_hasta": "2030-01-31"}
+_LAS_DOS = {"nombre": "ISO 27001 y 27017", "vigente_hasta": "2026-11-10"}
+_ENS_A_SECAS = {"nombre": "ENS", "vigente_hasta": None}
+_ENS_ALTA = {"nombre": "ENS, categoría alta", "vigente_hasta": "2028-01-31"}
 
 
 @pytest.mark.parametrize(
@@ -201,6 +205,21 @@ _OTRA_NORMA = {"nombre": "ISO 27017", "vigente_hasta": "2030-01-31"}
         # Otra norma vigente no acredita la caducada.
         ("ISO 27001 e ISO 27017", (_ISO_CADUCADA, _OTRA_NORMA), "no_cumple", "ISO 27001"),
         ("ISO 27001", (_ISO_CADUCADA, _OTRA_NORMA), "no_cumple", "ISO 27001"),
+        # Renovada con otra redacción de la misma norma.
+        ("ISO 27001", (_ISO_CADUCADA, _ISO_LARGA), "cumple", _ISO_LARGA["nombre"]),
+        # Pide dos: con una falta la otra, y con las dos se cumple.
+        ("ISO 27001 e ISO 27017", (_ISO_RENOVADA,), "no_cumple", "ISO 27001:2022"),
+        ("ISO 27001 y 27017", (_ISO_LARGA,), "no_cumple", _ISO_LARGA["nombre"]),
+        ("ISO 27001 y 27017", (_ISO_LARGA, _OTRA_NORMA), "cumple", _OTRA_NORMA["nombre"]),
+        ("ISO 27001 o 27017", (_ISO_LARGA,), "cumple", _ISO_LARGA["nombre"]),
+        # Lo que se puede leer de dos maneras, o un ENS sin categoría, se mira a mano.
+        ("ISO 27001 y 27017 o EMAS", (_ISO_RENOVADA,), "desconocido", "ISO 27001:2022"),
+        ("ENS / ISO 27001", (_ISO_RENOVADA,), "desconocido", "ISO 27001:2022"),
+        ("ISO 27001 y ENS alto", (_ISO_RENOVADA, _ENS_A_SECAS), "desconocido", "ENS"),
+        # El que cubre las dos y caduca antes del plazo no tapa a los sueltos vigentes.
+        ("ISO 27001 y 27017", (_LAS_DOS, _ISO_LARGA, _OTRA_NORMA), "cumple", "ISO 27017"),
+        # Un ENS sin su categoría no tapa a quien la dice.
+        ("ENS categoría ALTA", (_ENS_A_SECAS, _ENS_ALTA), "cumple", _ENS_ALTA["nombre"]),
     ],
 )
 def test_varias_certificaciones_para_el_mismo_requisito(

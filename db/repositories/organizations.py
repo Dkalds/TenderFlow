@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from datetime import datetime
 from typing import Any, TypeAlias, TypedDict
 
@@ -13,6 +13,7 @@ from db.database import connect, connect_read, now_utc, now_utc_iso
 from db.mcp_oauth import revocar_de_usuario_en
 from db.repositories.api_keys import traspasar_claves_de_organizacion
 from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.pursuits import PursuitRepository, Relevo
 from db.sql_fragments import instante_sql
 from observability.logging import get_logger
 
@@ -236,8 +237,12 @@ class OrganizationRepository:
         *,
         invited_by_user_id: int | None = None,
         status: str = "active",
+        relevos: Sequence[Relevo] = (),
     ) -> Miembro | None:
         """Crea o actualiza una membresía de forma idempotente.
+
+        ``relevos`` van en la misma transacción: nadie sale dejando ofertas a
+        medio pasar.
 
         ``None``, sin escribir nada, si la fila es de un owner activo y esto le
         quitaría la propiedad: el servicio lo mira antes, pero entre su lectura
@@ -276,6 +281,10 @@ class OrganizationRepository:
             elif previo and str(previo[0]) in _GESTORES and role not in _GESTORES:
                 # Degradado a `member`: deja de gestionar webhooks e invitaciones.
                 self._retirar_huellas_de_gestor(conn, organization_id, user_id)
+            if relevos:
+                PursuitRepository.relevar(
+                    conn, organization_id, relevos, actor_user_id=invited_by_user_id or user_id
+                )
             row = conn.execute(
                 "SELECT m.organization_id, m.user_id, m.role, m.status, "
                 "m.created_at, m.updated_at, u.display_name, u.cargo, u.email "

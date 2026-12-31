@@ -61,6 +61,14 @@ from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
 from observability.logging import get_logger
 from services.condiciones_oficiales import VOLUMEN_NEGOCIOS, condiciones_oficiales
 from services.normalization import fold_text
+from services.normas import (
+    Norma,
+    basta_una,
+    categoria_en_duda,
+    misma_norma,
+    normas_de,
+    sin_acreditar,
+)
 from services.organizations import alcance_resuelto
 from services.rag.ficha_vigente import ficha_vigente
 from shared.dates import fecha_de_plazo, hoy_peninsular
@@ -120,6 +128,23 @@ _ETIQUETAS: dict[ChecklistFamilia, str] = {
 _SIN_EVIDENCIA = (
     "El pliego exige este requisito pero la ficha no trae ninguna cita "
     "verificable, así que no se afirma que se cumpla."
+)
+
+_OTRA_SOLVENCIA_RE = re.compile(
+    # «Software seguro» y «entidades de crédito» no son otra solvencia.
+    r"\b(?:(?<!software )(?<!sector )seguros?|asseguranc(?:a|es)|polizas?|polissa|polisses|rc"
+    r"|responsabili(?:dad|tat) civil|patrimonio?|(?:fondos|recursos) propios"
+    r"|(?:fons|recursos) propis|capital (?:social|minimo)|aval(?:es|s)?"
+    r"|(?<!entidades de )credit(?:os?|s)?|(?:instituciones|entidades) financieras"
+    r"|(?:activo|actiu) corri?ente?)\b"
+)
+#: Lo que une una solvencia con la que viene detrás.
+_UNION_RE = re.compile(
+    r"\b([yeou]|ademas|alternativamente|en su defecto)\b"
+    r"(?:\W|\b(?:bien|alternativamente|ademas|tambien|en su defecto|una?|el|la|con|de|seguro)\b)*$"
+)
+_VOLUMEN_RE = re.compile(
+    r"\b(?:volum(?:en)?|ingresos|factur(?:acion?|ad[oa]s?|ar)|cifra (?:\w+ ){0,3}de negocios?)\b"
 )
 
 
@@ -218,6 +243,14 @@ def _contiene(texto: str, aguja: str) -> bool:
     aguja_plegada = fold_text(aguja).strip()
     if not aguja_plegada:
         return False
+    es_norma = bool(normas_de(aguja))
+    if es_norma or len(aguja_plegada) <= 4:
+        # Una sigla cuenta entera: «ENS» no está en «ensayos» ni «GIS» en «registro». Si no
+        # es una norma, con su versión o en plural: «ITILv4», «Java8», «ERPs».
+        delante = r"(?<![a-z])" if aguja_plegada[0].isalnum() else ""  # «ASP.NET» lleva «.NET»
+        detras = r"(?!\w)" if es_norma else r"(?:s|v?\d+)?(?![a-z])"
+        entera = rf"{delante}{re.escape(aguja_plegada)}{detras}"
+        return re.search(entera, fold_text(texto)) is not None
     return aguja_plegada in fold_text(texto)
 
 
@@ -458,19 +491,17 @@ def _clasificacion_acreditadora(
 
 def _certificacion_que_encaja(
     requisito: CertificationRequirement,
-    declaradas: list[OrganizationCertification],
+    del_ambito: list[OrganizationCertification],
+    acredita: date,
 ) -> OrganizationCertification | None:
     """La certificación declarada que responde al requisito, si alguna.
 
-    El ámbito del pliego acota: una certificación de empresa no acredita un
-    título personal exigido al equipo. ``other`` en el pliego significa «no se
-    sabe de quién», así que no descarta nada.
-
-    Entre varias gana la que caduca más tarde: la «ISO 27001» de hace tres años
-    no puede tapar la «ISO 27001:2022» que la renovó. Sin fecha de caducidad
-    declarada cuenta como la más lejana, porque aquí se lee como vigente.
+    Entre las vigentes el día en que se ``acredita`` la solvencia manda la que acredita ella sola la norma: un «ENS» a secas
+    no tapa a «ENS, categoría alta». A igualdad gana la que caduca más tarde: la
+    «ISO 27001» de hace tres años no puede tapar la «ISO 27001:2022» que la
+    renovó. Sin fecha de caducidad declarada cuenta como la más lejana, porque
+    aquí se lee como vigente.
     """
-    del_ambito = [cert for cert in declaradas if requisito.scope in ("other", cert.ambito)]
     if req_clas := parsear_clasificacion(requisito.name):
         emparejadas = [
             (cert, parsed)
@@ -492,9 +523,22 @@ def _certificacion_que_encaja(
                 ),
             )
             return mejor_cert
+    encajan = [
+        *_coincidencias(requisito.name, del_ambito, lambda cert: cert.nombre),
+        *(cert for cert in del_ambito if misma_norma(cert.nombre, requisito.name)),
+    ] or [
+        # Pide varias y esta es una de ellas, escrita de otra forma.
+        cert
+        for cert in del_ambito
+        if len(sin_acreditar(requisito.name, [cert.nombre])) < len(normas_de(requisito.name))
+    ]
     return max(
-        _coincidencias(requisito.name, del_ambito, lambda cert: cert.nombre),
-        key=lambda cert: cert.vigente_hasta or date.max,
+        encajan,
+        key=lambda cert: (
+            (cert.vigente_hasta or date.max) >= acredita,
+            misma_norma(cert.nombre, requisito.name),
+            cert.vigente_hasta or date.max,
+        ),
         default=None,
     )
 
@@ -512,6 +556,7 @@ def _evaluar_certificaciones(
     # papeleo y no sus certificaciones no ha dicho nada de su ISO, y contestar
     # «no cumple» castigaría haber rellenado otra cosa.
     tecnicas = [c for c in capacidad.certificaciones if c.tipo == "certificacion_tecnica"]
+    acredita = max(hoy, fecha_presentacion or hoy)
 
     def evaluar(requisito: CertificationRequirement) -> ChecklistItem:
         item = partial(
@@ -520,16 +565,34 @@ def _evaluar_certificaciones(
             requisito=requisito.name,
             evidencia=list(requisito.evidence),
         )
-        encaje = _certificacion_que_encaja(requisito, capacidad.certificaciones)
+        # El ámbito del pliego acota: una certificación de empresa no acredita un
+        # título personal exigido al equipo. ``other`` en el pliego significa «no
+        # se sabe de quién», así que no descarta nada.
+        del_ambito = [
+            c for c in capacidad.certificaciones if requisito.scope in ("other", c.ambito)
+        ]
+        normas = normas_de(requisito.name)
+        vigentes = [c for c in del_ambito if (c.vigente_hasta or date.max) >= acredita]
+        faltan = sin_acreditar(requisito.name, [c.nombre for c in vigentes])
+        # Si entre las vigentes está todo, la que caduca antes no las tapa.
+        encaje = _certificacion_que_encaja(
+            requisito, vigentes if normas and not faltan else del_ambito, acredita
+        )
         if encaje is None and not tecnicas:
             return item(
                 veredicto="desconocido",
                 motivo="La organización no ha declarado ninguna certificación.",
             )
+        en_duda = categoria_en_duda(requisito.name, [c.nombre for c in vigentes])
         if encaje is None:
             return item(
-                veredicto="no_cumple",
-                motivo=f"Ninguna de las certificaciones declaradas corresponde a «{requisito.name}».",
+                veredicto="desconocido" if en_duda else "no_cumple",
+                motivo=(
+                    "El pliego nombra varias categorías del ENS y la declarada no las cubre todas."
+                    if en_duda
+                    else "Ninguna de las certificaciones declaradas corresponde a "
+                    f"«{requisito.name}»."
+                ),
             )
         if (
             encaje.tipo == "clasificacion_empresarial"
@@ -575,6 +638,20 @@ def _evaluar_certificaciones(
                 ),
                 dato_organizacion=encaje.nombre,
             )
+        # «ISO 9001 y 14001»: con la mitad no se cumple. Con una sola norma manda el
+        # encaje: el golden da por bueno un ENS declarado sin su categoría.
+        if faltan and (len(normas) > 1 or en_duda):
+            suyas = {norma for c in vigentes for norma in normas_de(c.nombre)}
+            sin_categoria = any(Norma(norma.clave) in suyas for norma in faltan)
+            dudoso = en_duda or sin_categoria or basta_una(requisito.name) is None
+            return item(
+                veredicto="desconocido" if dudoso else "no_cumple",
+                motivo=(
+                    f"La organización declara «{encaje.nombre}», y no consta que acredite "
+                    f"{' ni '.join(map(str, faltan))}."
+                ),
+                dato_organizacion=encaje.nombre,
+            )
         vigencia = (
             "sin fecha de caducidad declarada"
             if encaje.vigente_hasta is None
@@ -597,6 +674,35 @@ def _por_clasificacion(
     return _con_evidencia(item, motivo, cert.nombre)
 
 
+def no_es_volumen(texto: str) -> bool:
+    """¿Habla de un seguro o de un patrimonio neto, y no de facturar?
+
+    La ficha no trae el código del requisito, como la publicación oficial. Si nombra
+    las dos cosas, solo se mide si la mayor de las cifras es la del volumen.
+    """
+    plegado = fold_text(texto)
+    volumen = _VOLUMEN_RE.search(plegado)
+    if volumen is None or _OTRA_SOLVENCIA_RE.search(plegado) is None:
+        return volumen is None and _OTRA_SOLVENCIA_RE.search(plegado) is not None
+    detras = _OTRA_SOLVENCIA_RE.search(plegado, volumen.end())
+    suya = _importe_en_texto(plegado[volumen.start() : detras.start() if detras else None])
+    return suya is None or suya != _importe_en_texto(plegado)
+
+
+def _con_otra_solvencia(texto: str) -> Literal["ninguna", "suma", "alternativa", "dudosa"]:
+    """Si, además del volumen, nombra otra solvencia: «y seguro de RC», «o seguro de RC»."""
+    plegado = fold_text(texto)
+    otra, volumen = _OTRA_SOLVENCIA_RE.search(plegado), _VOLUMEN_RE.search(plegado)
+    if otra is None or volumen is None:
+        return "ninguna"
+    entre = plegado[min(otra.end(), volumen.end()) : max(otra.start(), volumen.start())]
+    union = _UNION_RE.search(entre)
+    if union is None:
+        return "dudosa"
+    elige = union[1] in ("o", "u") or "alternativa" in union[0] or "defecto" in union[0]
+    return "alternativa" if elige else "suma"
+
+
 def _evaluar_solvencia_economica(
     requisitos: list[_Requisito],
     capacidad: OrganizationCapabilities,
@@ -617,7 +723,10 @@ def _evaluar_solvencia_economica(
         de_donde = "" if fuente == "pliego" else " que fija la publicación oficial"
         if clasificacion_acreditada is not None:
             return _por_clasificacion(item, *clasificacion_acreditada)
-        if requisito.tipo_codigo not in (None, VOLUMEN_NEGOCIOS):
+        umbral = requisito.umbral_efectivo()
+        if requisito.tipo_codigo not in (None, VOLUMEN_NEGOCIOS) or (
+            requisito.tipo_codigo is None and umbral is not None and no_es_volumen(requisito.texto)
+        ):
             # Un seguro de RC o un patrimonio neto no se mide con la facturación,
             # y el perfil de capacidad no declara otra cosa con que medirlo.
             return item(
@@ -633,7 +742,6 @@ def _evaluar_solvencia_economica(
                 motivo="La organización no ha declarado su facturación anual.",
             )
         dato = f"{formatear_euros(mejor.importe_eur)} en {mejor.ejercicio}"
-        umbral = requisito.umbral_efectivo()
         if umbral is None:
             return item(
                 veredicto="desconocido",
@@ -644,15 +752,22 @@ def _evaluar_solvencia_economica(
                 dato_organizacion=dato,
             )
         cifra = f"{formatear_euros(umbral)}{de_donde}."
-        if mejor.importe_eur >= umbral:
-            return _con_evidencia(
-                item, f"El mejor ejercicio declarado ({dato}) alcanza el umbral de {cifra}", dato
-            )
-        return item(
-            veredicto="no_cumple",
-            motivo=f"El mejor ejercicio declarado ({dato}) no llega al umbral de {cifra}",
-            dato_organizacion=dato,
+        llega = mejor.importe_eur >= umbral
+        motivo = (
+            f"El mejor ejercicio declarado ({dato}) {'alcanza el' if llega else 'no llega al'} "
+            f"umbral de {cifra}"
         )
+        otra = "ninguna" if requisito.tipo_codigo else _con_otra_solvencia(requisito.texto)
+        # Llegar no basta si pide además un seguro; no llegar no descarta si lo da a elegir.
+        if otra in ("dudosa", "suma" if llega else "alternativa"):
+            return item(
+                veredicto="desconocido",
+                motivo=f"{motivo} Nombra también otra solvencia, que no se puede contrastar.",
+                dato_organizacion=dato,
+            )
+        if llega:
+            return _con_evidencia(item, motivo, dato)
+        return item(veredicto="no_cumple", motivo=motivo, dato_organizacion=dato)
 
     return [evaluar(requisito) for requisito in requisitos]
 

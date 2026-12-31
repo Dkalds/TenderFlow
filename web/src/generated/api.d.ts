@@ -4512,6 +4512,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/go-no-go/efecto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Go No Go Efecto
+         * @description Qué ofertas por decidir pasarían el corte con estos pesos. **No guarda nada.**
+         */
+        post: operations["post_go_no_go_efecto_api_v1_organizations_go_no_go_efecto_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/go-no-go/weights": {
         parameters: {
             query?: never;
@@ -4551,6 +4571,29 @@ export interface paths {
          *     envió.
          */
         post: operations["post_accept_organization_invitation_api_v1_organizations_invitations_accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organization_id}/alcance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A cuántos concursos abiertos llega la organización y qué le abriría más
+         * @description Los concursos de su ámbito contrastados con su capacidad declarada.
+         *
+         *     La misma lectura abierta a cualquier miembro que el perfil: es ese perfil,
+         *     contado en concursos.
+         */
+        get: operations["get_organization_alcance_api_v1_organizations__organization_id__alcance_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4742,6 +4785,29 @@ export interface paths {
          * @description Guarda un documento: **cuerpo crudo**, igual que la subida de un adjunto.
          */
         post: operations["post_documento_api_v1_organizations__organization_id__documentos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organization_id}/documentos/lectura": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Lectura De Documento
+         * @description Lee de un PDF qué certificado es y hasta cuándo vale. **No guarda nada.**
+         *
+         *     Es lo que rellena el formulario antes de confirmar. Si el PDF no se deja leer
+         *     (escaneado, con contraseña), responde con todo en ``null``.
+         */
+        post: operations["post_lectura_de_documento_api_v1_organizations__organization_id__documentos_lectura_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5883,6 +5949,26 @@ export interface paths {
          *     hay dos es información y no saberlo es lo que engaña.
          */
         get: operations["get_mi_baja_api_v1_pursuits_mi_baja_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pursuits/pulso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Quién lleva cada oferta abierta y si se mueve
+         * @description Las ofertas abiertas con sus últimos catorce días y las que llevan quietas.
+         */
+        get: operations["get_pulso_api_v1_pursuits_pulso_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7614,6 +7700,34 @@ export interface components {
              * @enum {string}
              */
             tipo: "consultas" | "visita" | "muestras" | "presentacion" | "apertura" | "subsanacion" | "documentacion" | "garantia" | "formalizacion" | "ejecucion" | "otro";
+        };
+        /** AlcanceEmpresa */
+        AlcanceEmpresa: {
+            /** Cumple */
+            cumple: number;
+            /** Declarada */
+            declarada: boolean;
+            /** Documentos */
+            documentos?: components["schemas"]["DocumentoDeEmpresa"][];
+            /** Opciones */
+            opciones?: components["schemas"]["OpcionAlcance"][];
+            /** Organization Id */
+            organization_id: number;
+            /** Papeles */
+            papeles?: components["schemas"]["PapelQueNoLlega"][];
+            /** Por Comprobar */
+            por_comprobar: number;
+            /** Sin Leer */
+            sin_leer: number;
+            /** Tecnologias */
+            tecnologias?: components["schemas"]["TecnologiaAlcance"][];
+            /** Total */
+            total: number;
+            /**
+             * Truncado
+             * @default false
+             */
+            truncado: boolean;
         };
         /** AlertItem */
         AlertItem: {
@@ -11200,6 +11314,21 @@ export interface components {
             vigente_hasta?: string | null;
         };
         /**
+         * DocumentoDeEmpresa
+         * @description Qué datos de la empresa saldrían en blanco en una plantilla, sea cual sea la oferta.
+         */
+        DocumentoDeEmpresa: {
+            /** Faltan */
+            faltan: string[];
+            /** Nombre */
+            nombre: string;
+            /**
+             * Plantilla
+             * @enum {string}
+             */
+            plantilla: "deuc" | "declaracion_responsable" | "oferta_economica";
+        };
+        /**
          * DocumentoFormatoCobertura
          * @description Cuántos adjuntos hay de cada formato y cuántos se supieron leer (S8.2).
          *
@@ -11475,6 +11604,25 @@ export interface components {
             estado: "confirmed" | "rejected";
             /** Licitacion Id */
             licitacion_id: string;
+        };
+        /**
+         * EfectoPesos
+         * @description Qué pasaría con las ofertas por decidir si se guardaran estos pesos.
+         */
+        EfectoPesos: {
+            /** Ofertas */
+            ofertas: components["schemas"]["OfertaEfecto"][];
+            /** Pasan */
+            pasan: number;
+            /** Puntuadas */
+            puntuadas: number;
+            /**
+             * Truncado
+             * @default false
+             */
+            truncado: boolean;
+            /** Umbral */
+            umbral: number;
         };
         /** EjecucionesResumen */
         EjecucionesResumen: {
@@ -12296,6 +12444,18 @@ export interface components {
             n: number;
             /** Tipo */
             tipo: string;
+        };
+        /**
+         * FaltaAlcance
+         * @description Un requisito que hoy frena, y qué lo cubriría.
+         */
+        FaltaAlcance: {
+            /** Con */
+            con?: string[];
+            /** Motivo */
+            motivo: string;
+            /** Requisito */
+            requisito: string;
         };
         /**
          * FechaFinManualIn
@@ -13198,13 +13358,15 @@ export interface components {
         };
         /**
          * GoNoGoWeightsIn
-         * @description Pesos por criterio. Los ausentes conservan su valor guardado.
+         * @description Pesos por criterio y corte. Lo ausente conserva su valor guardado.
          */
         GoNoGoWeightsIn: {
             /** Pesos */
             pesos: {
                 [key: string]: number;
             };
+            /** Umbral */
+            umbral?: number | null;
         };
         /** GoNoGoWeightsOut */
         GoNoGoWeightsOut: {
@@ -13954,6 +14116,45 @@ export interface components {
             fuentes_paradas?: components["schemas"]["FuenteParada"][];
             /** Last Extraction */
             last_extraction: string | null;
+        };
+        /**
+         * LecturaCertificado
+         * @description Lo leído de un PDF, para que alguien lo confirme. Nada se ha guardado.
+         */
+        LecturaCertificado: {
+            /** Cita */
+            cita?: string | null;
+            /** Nombre */
+            nombre?: string | null;
+            /** Tipo */
+            tipo?: ("certificacion_tecnica" | "corriente_aeat" | "corriente_seguridad_social" | "rolece" | "clasificacion_empresarial") | null;
+            /** Vigente Hasta */
+            vigente_hasta?: string | null;
+        };
+        /** LicitacionAlcance */
+        LicitacionAlcance: {
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "cumple" | "por_comprobar" | "falta" | "sin_leer";
+            /** Faltan */
+            faltan?: components["schemas"]["FaltaAlcance"][];
+            /** Fecha Limite */
+            fecha_limite?: string | null;
+            /** Id Externo */
+            id_externo: string;
+            /** Importe */
+            importe?: number | null;
+            /** Organo */
+            organo?: string | null;
+            /**
+             * Por Comprobar
+             * @default 0
+             */
+            por_comprobar: number;
+            /** Titulo */
+            titulo: string;
         };
         /** LicitacionDetail */
         LicitacionDetail: {
@@ -14776,6 +14977,33 @@ export interface components {
             modulo: string;
         };
         /**
+         * MomentoPulso
+         * @description Lo más importante que pasó un día en una oferta.
+         */
+        MomentoPulso: {
+            /** Actor */
+            actor?: string | null;
+            /** Actor User Id */
+            actor_user_id?: number | null;
+            /** Cambios */
+            cambios?: components["schemas"]["CambioActividad"][];
+            /**
+             * Cuando
+             * Format: date-time
+             */
+            cuando: string;
+            /** Detalle */
+            detalle?: string | null;
+            /** Dia */
+            dia: number;
+            /** Evento */
+            evento: string;
+            /** Fuerza */
+            fuerza: number;
+            /** Movimientos */
+            movimientos: number;
+        };
+        /**
          * MonetaryFact
          * @description Importe exigido/previsto; ``amount_eur`` queda nulo si no es inequívoco.
          */
@@ -15266,6 +15494,30 @@ export interface components {
             vigentes?: components["schemas"]["ObligacionContrato"][];
         };
         /**
+         * OfertaEfecto
+         * @description Una oferta por decidir, puntuada con los pesos que se están ensayando.
+         */
+        OfertaEfecto: {
+            /**
+             * Criterios Puntuados
+             * @default 0
+             */
+            criterios_puntuados: number;
+            /** Organo */
+            organo?: string | null;
+            /**
+             * Pasa
+             * @default false
+             */
+            pasa: boolean;
+            /** Pursuit Id */
+            pursuit_id: number;
+            /** Titulo */
+            titulo: string;
+            /** Total */
+            total?: number | null;
+        };
+        /**
          * OfertaEnCarga
          * @description Lo que tiene que hacer una persona en una oferta dentro del horizonte.
          */
@@ -15291,6 +15543,47 @@ export interface components {
             tareas: number[];
             /** Titulo */
             titulo: string;
+        };
+        /**
+         * OfertaPulso
+         * @description Una oferta abierta: de quién es, cuándo cierra y cómo se ha movido.
+         */
+        OfertaPulso: {
+            /**
+             * Dias Sin Moverse
+             * @default 0
+             */
+            dias_sin_moverse: number;
+            /** Licitacion Id */
+            licitacion_id: string;
+            /** Momentos */
+            momentos?: components["schemas"]["MomentoPulso"][];
+            /** Organo */
+            organo?: string | null;
+            /** Plazo */
+            plazo?: string | null;
+            /** Pursuit Id */
+            pursuit_id: number;
+            /**
+             * Quieta
+             * @default false
+             */
+            quieta: boolean;
+            /** Responsable */
+            responsable?: string | null;
+            /** Responsable User Id */
+            responsable_user_id?: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "identified" | "qualifying" | "go_no_go" | "preparing" | "submitted" | "won" | "lost" | "withdrawn";
+            /** Tareas */
+            tareas?: components["schemas"]["TareasDe"][];
+            /** Titulo */
+            titulo: string;
+            /** Ultimo Movimiento */
+            ultimo_movimiento?: string | null;
         };
         /**
          * OfertasEsperadas
@@ -15330,6 +15623,22 @@ export interface components {
             nivel: "organo_cpv4" | "cpv4";
             /** Pct Oferta Unica */
             pct_oferta_unica: number;
+        };
+        /**
+         * OpcionAlcance
+         * @description Algo que la organización no acredita y los pliegos abiertos piden.
+         */
+        OpcionAlcance: {
+            /** Abre */
+            abre: number;
+            /** Id */
+            id: string;
+            /** Importe */
+            importe?: number | null;
+            /** Nombre */
+            nombre: string;
+            /** Piden */
+            piden: number;
         };
         /**
          * OpcionCodificada
@@ -15805,6 +16114,8 @@ export interface components {
          * @description Alta o cambio de rol/estado de un miembro existente.
          */
         OrganizationMembershipUpsert: {
+            /** Relevos */
+            relevos?: components["schemas"]["OrganizationRelevo"][];
             /**
              * Role
              * @default member
@@ -15900,6 +16211,23 @@ export interface components {
             organo: string;
             /** Tecnologia */
             tecnologia?: string | null;
+        };
+        /**
+         * OrganizationRelevo
+         * @description Una oferta que cambia de manos con la baja de alguien, o con su vuelta.
+         */
+        OrganizationRelevo: {
+            /** Con User Id */
+            con_user_id: number;
+            /** Pursuit Id */
+            pursuit_id: number;
+            /**
+             * Responsable
+             * @default true
+             */
+            responsable: boolean;
+            /** Tarea Ids */
+            tarea_ids?: number[] | null;
         };
         /**
          * OrganizationSettings
@@ -16605,6 +16933,25 @@ export interface components {
             /** Truncado */
             truncado: boolean;
         };
+        /**
+         * PapelQueNoLlega
+         * @description Un documento que caduca antes de que cierre una oferta que ya se prepara.
+         */
+        PapelQueNoLlega: {
+            /**
+             * Fecha Limite
+             * Format: date
+             */
+            fecha_limite: string;
+            /** Nombre */
+            nombre: string;
+            /** Organo */
+            organo?: string | null;
+            /** Pursuit Id */
+            pursuit_id: number;
+            /** Titulo */
+            titulo: string;
+        };
         /** ParDuplicado */
         ParDuplicado: {
             /** Confirmado */
@@ -16800,6 +17147,13 @@ export interface components {
             nombre: string;
             /** Semanas */
             semanas: components["schemas"]["SemanaCarga"][];
+            /** User Id */
+            user_id: number;
+        };
+        /** PersonaPulso */
+        PersonaPulso: {
+            /** Ofertas */
+            ofertas: number;
             /** User Id */
             user_id: number;
         };
@@ -17999,6 +18353,43 @@ export interface components {
             ofertas_minimas_n: number;
             /** Ventana Meses */
             ventana_meses: number;
+        };
+        /**
+         * PulsoEquipo
+         * @description Las ofertas abiertas de la organización y sus últimos días.
+         */
+        PulsoEquipo: {
+            /**
+             * Desde
+             * Format: date
+             */
+            desde: string;
+            /**
+             * Hasta
+             * Format: date
+             */
+            hasta: string;
+            /**
+             * Movidas Semana
+             * @default 0
+             */
+            movidas_semana: number;
+            /** Ofertas */
+            ofertas?: components["schemas"]["OfertaPulso"][];
+            /** Organization Id */
+            organization_id: number;
+            /** Personas */
+            personas?: components["schemas"]["PersonaPulso"][];
+            /**
+             * Quietas
+             * @default 0
+             */
+            quietas: number;
+            /**
+             * Truncado
+             * @default false
+             */
+            truncado: boolean;
         };
         /**
          * PuntoDelPerfil
@@ -21265,6 +21656,16 @@ export interface components {
             /** Titulo */
             titulo: string;
         };
+        /**
+         * TareasDe
+         * @description Tareas abiertas de una persona en una oferta.
+         */
+        TareasDe: {
+            /** Tarea Ids */
+            tarea_ids: number[];
+            /** User Id */
+            user_id: number;
+        };
         /** TareasResumen */
         TareasResumen: {
             /**
@@ -21389,6 +21790,18 @@ export interface components {
             evidence?: components["schemas"]["EvidenceRef"][];
             /** Name */
             name: string;
+        };
+        /**
+         * TecnologiaAlcance
+         * @description Las licitaciones de una tecnología de la organización, de menor a mayor importe.
+         */
+        TecnologiaAlcance: {
+            /** Cumple */
+            cumple: number;
+            /** Licitaciones */
+            licitaciones: components["schemas"]["LicitacionAlcance"][];
+            /** Tecnologia */
+            tecnologia: string;
         };
         /**
          * TecnologiaDetalle
@@ -34529,6 +34942,54 @@ export interface operations {
             };
         };
     };
+    post_go_no_go_efecto_api_v1_organizations_go_no_go_efecto_post: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoNoGoWeightsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EfectoPesos"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     get_go_no_go_weights_api_v1_organizations_go_no_go_weights_get: {
         parameters: {
             query?: {
@@ -34645,6 +35106,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrganizationSummary"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_organization_alcance_api_v1_organizations__organization_id__alcance_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                organization_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlcanceEmpresa"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
@@ -35319,6 +35824,77 @@ export interface operations {
             };
             /** @description El almacén de documentos no está disponible */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    post_lectura_de_documento_api_v1_organizations__organization_id__documentos_lectura_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                organization_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LecturaCertificado"];
+                };
+            };
+            /** @description No perteneces a esa organización o eres viewer */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Supera el tope por fichero */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description No es un PDF */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -38178,6 +38754,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MiBajaOut"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_pulso_api_v1_pursuits_pulso_get: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PulsoEquipo"];
+                };
+            };
+            /** @description No perteneces a esa organización */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */

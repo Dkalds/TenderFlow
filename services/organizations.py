@@ -14,10 +14,11 @@ from pydantic import ValidationError
 
 from config.settings import jobs_consumidor_en_api, settings
 from db.repositories.organizations import Invitacion, OrganizationRepository
+from db.repositories.pursuits import Relevo
 from db.users import get_active_user_by_email_ci
 from observability.logging import get_logger
 from services.email_html import documento_de_cuenta
-from services.jobs import TIPO_ACCESO_INVITADO, enqueue
+from services.jobs import TIPO_ACCESO_INVITADO, enqueue, solicitar_despacho_de_eventos
 from shared.dto import (
     OrganizationInvitationOut,
     OrganizationMembershipOut,
@@ -239,10 +240,43 @@ def upsert_membership(
         body.role,
         invited_by_user_id=user_id,
         status=body.status,
+        relevos=_relevos(organization_id, body),
     )
     if row is None:
         raise OrganizationPermissionError(_OWNER_INTOCABLE)
+    if body.relevos:
+        # Con el commit hecho: adelanta el aviso a quien recibe las ofertas.
+        solicitar_despacho_de_eventos("pursuit.assigned")
     return OrganizationMembershipOut.model_validate(row)
+
+
+def _relevos(organization_id: int, body: OrganizationMembershipUpsert) -> list[Relevo]:
+    """De la baja a quien sigue, o de vuelta a quien se reincorpora.
+
+    Quien recibe tiene que poder llevar una oferta: miembro activo y con un rol
+    que escriba. Si no, la oferta acabaría en manos de nadie.
+    """
+    vuelve = body.status == "active"
+    if any(relevo.con_user_id == body.user_id for relevo in body.relevos):
+        raise OrganizationAccessError("Quien se va no puede seguir con sus propias ofertas.")
+    reciben = {body.user_id} if vuelve else {relevo.con_user_id for relevo in body.relevos}
+    for otro in reciben if body.relevos else ():
+        activa = _repo.get_active_membership(organization_id, otro)
+        rol = body.role if vuelve else activa and activa["role"]
+        if rol in {None, "viewer"}:
+            raise OrganizationAccessError(
+                "Quien siga con la oferta tiene que estar en el equipo y poder llevar ofertas."
+            )
+    return [
+        {
+            "pursuit_id": relevo.pursuit_id,
+            "de_user_id": relevo.con_user_id if vuelve else body.user_id,
+            "a_user_id": body.user_id if vuelve else relevo.con_user_id,
+            "responsable": relevo.responsable,
+            "tarea_ids": relevo.tarea_ids,
+        }
+        for relevo in body.relevos
+    ]
 
 
 def _solo_owner_asigna_admin(acting_role: str, role: str) -> None:

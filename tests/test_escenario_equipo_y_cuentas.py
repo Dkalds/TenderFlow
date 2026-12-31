@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import io
 import zipfile
+from datetime import UTC, datetime, time, timedelta
 
 import pytest
 
+from shared.dates import hoy_peninsular
 from tests.escenarios import PASSWORD, abrir_sesion, sembrar_licitacion
 from tests.recorridos import (
     abrir_oportunidad,
     crear_equipo,
     exigir,
+    insertar,
     invitar,
     maquina,
     mover,
@@ -90,6 +93,126 @@ def test_cu12_equipo_invitar_colaborar_y_retirar_el_acceso(client, api_db):
     # Retirado el acceso, deja de ver la organización.
     cambiar_acceso("member", "revoked")
     exigir(colega.get(f"/pursuits/{pid}", params=en), 403)
+
+
+def test_cu12_quien_se_va_deja_sus_ofertas_en_otras_manos(client, api_db):
+    """CU-12 — la baja y el relevo son una sola operación, y deshacerla lo devuelve todo."""
+    for numero in (1, 2):
+        sembrar_licitacion(f"EXP-REL-{numero}", f"Expediente {numero}")
+    duena = abrir_sesion("duena@example.com", client)
+    sale, sigue, mira = (abrir_sesion(f"{n}@example.com") for n in ("sale", "sigue", "mira"))
+    oid = crear_equipo(duena, "Consultora de Pruebas", member=sale, viewer=mira)
+    invitar(duena, oid, sigue, "member")
+    en = {"organization_id": oid}
+    suya = abrir_oportunidad(sale, "EXP-REL-1", oid)["id"]
+    ajena = abrir_oportunidad(duena, "EXP-REL-2", oid)["id"]
+
+    def tarea(pid: int, titulo: str, persona: int) -> int:
+        cuerpo = {"titulo": titulo, "responsable_user_id": persona}
+        return exigir(duena.post(f"/pursuits/{pid}/tasks", params=en, json=cuerpo), 201)["id"]
+
+    memoria = tarea(suya, "Memoria", sale.user_id)
+    certificados = tarea(ajena, "Certificados", sale.user_id)
+    ya_suya = tarea(ajena, "Revisar", sigue.user_id)
+
+    def acceso(estado: str, relevos: list[dict], codigo: int = 200) -> None:
+        cambio = {"user_id": sale.user_id, "role": "member", "status": estado, "relevos": relevos}
+        exigir(duena.put(f"/organizations/{oid}/members/{sale.user_id}", json=cambio), codigo)
+
+    def reparto() -> dict[int, tuple[int, dict[int, list[int]]]]:
+        ofertas = exigir(duena.get("/pursuits/pulso", params=en))["ofertas"]
+        return {
+            o["pursuit_id"]: (
+                o["responsable_user_id"],
+                {t["user_id"]: t["tarea_ids"] for t in o["tareas"]},
+            )
+            for o in ofertas
+        }
+
+    antes = reparto()
+    assert antes == {
+        suya: (sale.user_id, {sale.user_id: [memoria]}),
+        ajena: (duena.user_id, {sale.user_id: [certificados], sigue.user_id: [ya_suya]}),
+    }
+
+    # Ni quien solo mira ni quien se va pueden recibir una oferta, y entonces no hay baja.
+    acceso("revoked", [{"pursuit_id": suya, "con_user_id": mira.user_id}], 403)
+    acceso("revoked", [{"pursuit_id": suya, "con_user_id": sale.user_id}], 403)
+    exigir(sale.get("/pursuits", params=en))
+
+    acceso(
+        "revoked",
+        [
+            {"pursuit_id": suya, "con_user_id": sigue.user_id},
+            {"pursuit_id": ajena, "con_user_id": sigue.user_id, "responsable": False},
+        ],
+    )
+    exigir(sale.get("/pursuits", params=en), 403)
+    assert reparto() == {
+        suya: (sigue.user_id, {sigue.user_id: [memoria]}),
+        ajena: (duena.user_id, {sigue.user_id: [certificados, ya_suya]}),
+    }
+    cambio = exigir(duena.get(f"/pursuits/{suya}", params=en))["events"][-1]["payload"]["changes"]
+    assert cambio == {"responsible_user_id": {"from": sale.user_id, "to": sigue.user_id}}
+
+    # Deshacer: vuelve con lo suyo, y quien lo cogió se queda con lo que ya tenía.
+    acceso(
+        "active",
+        [
+            {"pursuit_id": suya, "con_user_id": sigue.user_id, "tarea_ids": [memoria]},
+            {
+                "pursuit_id": ajena,
+                "con_user_id": sigue.user_id,
+                "responsable": False,
+                "tarea_ids": [certificados],
+            },
+        ],
+    )
+    assert reparto() == antes
+
+
+def test_cu12_una_oferta_que_nadie_mueve_se_ve_quieta(client, api_db, monkeypatch):
+    """CU-12 — comentar o cambiarla cuenta; abrir la pestaña Decisión, no."""
+    duena = abrir_sesion("duena@example.com", client)
+    oid = crear_equipo(duena, "Consultora de Pruebas")
+    en = {"organization_id": oid}
+    ids = []
+    for numero in (1, 2):
+        sembrar_licitacion(f"EXP-PUL-{numero}", f"Expediente {numero}")
+        ids.append(abrir_oportunidad(duena, f"EXP-PUL-{numero}", oid)["id"])
+    comentario = {"body": "¿Seguimos?"}
+    exigir(duena.post(f"/pursuits/{ids[0]}/comments", params=en, json=comentario), 201)
+
+    hoy = hoy_peninsular() + timedelta(days=9)
+    monkeypatch.setattr(
+        "services.pulso_equipo.hoy_peninsular", lambda *de: hoy_peninsular(*de) if de else hoy
+    )
+    ayer = datetime.combine(hoy - timedelta(days=1), time(12), tzinfo=UTC).isoformat()
+    for pid, tipo in zip(ids, ("checklist_evaluated", "pursuit.updated"), strict=True):
+        insertar(
+            "pursuit_events",
+            pursuit_id=pid,
+            organization_id=oid,
+            event_type=tipo,
+            actor_user_id=duena.user_id,
+            payload_json="{}",
+            idempotency_key=f"{tipo}-{pid}",
+            created_at=ayer,
+        )
+
+    pulso = exigir(duena.get("/pursuits/pulso", params=en))
+    assert {o["pursuit_id"]: (o["dias_sin_moverse"], o["quieta"]) for o in pulso["ofertas"]} == {
+        ids[0]: (9, True),
+        ids[1]: (1, False),
+    }
+    assert (pulso["quietas"], pulso["movidas_semana"]) == (1, 1)
+    quieta = next(o for o in pulso["ofertas"] if o["quieta"])
+    # Abrirla y comentarla, el mismo día: una marca con lo que más pesa.
+    assert [(m["dia"], m["evento"], m["movimientos"]) for m in quieta["momentos"]] == [
+        (4, "pursuit.created", 2)
+    ]
+
+    exigir(abrir_sesion("ajena@example.com").get("/pursuits/pulso", params=en), 403)
 
 
 def test_cu13_lo_de_una_organizacion_no_se_ve_desde_otra(client, api_db):

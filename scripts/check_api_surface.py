@@ -424,6 +424,26 @@ NUEVAS: dict[str, str] = {
         "Se miró POST /me/keys/rotate, que exige ser el dueño de la clave. Rotar la de la "
         "organización es lo que toca justo cuando quien la creó ya no está."
     ),
+    # ── Equipo: personas, alcance y método (CU-06, CU-12, CU-41) ────────────
+    "GET /api/v1/pursuits/pulso": (
+        "Se miró GET /pursuits/direccion/carga, que es de owner y admin y no dice qué "
+        "tareas, y GET /pursuits/actividad, que es una lista por fecha cortada por página: no "
+        "dice qué oferta lleva días quieta ni qué deja sin dueño quien se va del equipo."
+    ),
+    "GET /api/v1/organizations/{organization_id}/alcance": (
+        "Se miró GET /pursuits/{id}/checklist, que contrasta UN pliego con la capacidad "
+        "declarada. La pregunta «qué acreditación me abre más concursos» cruza todos los "
+        "abiertos del ámbito y no cabe en ella."
+    ),
+    "POST /api/v1/organizations/{organization_id}/documentos/lectura": (
+        "Se miró POST /organizations/{id}/documentos, que guarda el fichero y exige el tipo y "
+        "la caducidad ya escritos. Leerlos antes de confirmar no puede dejar nada guardado."
+    ),
+    "POST /api/v1/organizations/go-no-go/efecto": (
+        "Se miró PUT /organizations/go-no-go/weights, que guarda y es de owner y admin, y GET "
+        "/pursuits/{id}/go-no-go, que puntúa una con los pesos guardados. Ensayar unos pesos "
+        "sobre todas las que están por decidir no lo hacía ninguna."
+    ),
     # ── Biblioteca de documentos de la organización (CU-45) ─────────────────
     "GET /api/v1/organizations/{organization_id}/documentos": (
         "Se miró GET /pursuits/{id}/adjuntos, que cuelga de una oportunidad y muere con "

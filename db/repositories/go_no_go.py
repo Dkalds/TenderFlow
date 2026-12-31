@@ -65,6 +65,21 @@ class GoNoGoRepository:
             )
             return rows_to_dicts(cur)
 
+    def puntuaciones_de(
+        self, organization_id: int, pursuit_ids: list[int]
+    ) -> dict[int, dict[str, int]]:
+        """``{oportunidad: {criterio: puntuación}}`` de varias a la vez."""
+        with connect_read() as c:
+            filas = c.execute(
+                "SELECT pursuit_id, criterio, puntuacion FROM go_no_go_scores "
+                "WHERE organization_id = %s AND pursuit_id = ANY(%s)",
+                (organization_id, pursuit_ids),
+            ).fetchall()
+        salida: dict[int, dict[str, int]] = {}
+        for pursuit_id, criterio, puntuacion in filas:
+            salida.setdefault(int(pursuit_id), {})[str(criterio)] = int(puntuacion)
+        return salida
+
     def puntuar(
         self,
         *,
