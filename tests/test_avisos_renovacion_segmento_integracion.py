@@ -499,9 +499,25 @@ def test_la_ventana_del_aviso_es_la_de_la_pantalla(ana):
     _contrato("SEG-1", _en_meses(5))
     _contrato("SEG-2", _en_meses(11))
     _contrato("SEG-LEJOS", _en_meses(13))
-    _contrato("SEG-NO-TEC", _en_meses(5), analysis_universe="other")
+    _contrato("SEG-NO-TEC", _en_meses(5), analysis_universe="other", tecnologia=None)
+    # La PSCP guarda su propio universo: entra por la etiqueta o por el CPV, como en el listado.
+    pscp = {"analysis_universe": "pscp_observed", "fuente": "pscp"}
+    _contrato("SEG-PSCP", _en_meses(6), **pscp)
+    _contrato(
+        "SEG-PSCP-CPV", _en_meses(7), **pscp, tecnologia=None, inclusion_reason="cpv_ti_universe"
+    )
+    _contrato("SEG-PSCP-SIN", _en_meses(7), **pscp, tecnologia=None)
+    # Una lista de contratos menores ya celebrados no es algo que se relicite.
+    _contrato("SEG-PSCP-AGR", _en_meses(7), **pscp, estado="AGR")
+    _contrato("SEG-SIN-ESTADO", _en_meses(8), estado=None)
     filas = vencimientos_de_la_ventana(months_ahead=12)
-    assert [f["licitacion_id"] for f in filas] == ["SEG-1", "SEG-2"]
+    assert [f["licitacion_id"] for f in filas] == [
+        "SEG-1",
+        "SEG-PSCP",
+        "SEG-PSCP-CPV",
+        "SEG-SIN-ESTADO",
+        "SEG-2",
+    ]
     (totales,) = totales_ventana(
         months_ahead=12, tecnologias=None, riesgo_alto=0.5, dias_caliente=90
     )
