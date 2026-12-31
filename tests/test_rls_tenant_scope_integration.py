@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import importlib
 import os
+import re
 import secrets
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -569,3 +570,40 @@ def test_toda_tabla_con_organization_id_tiene_decision_rls(db: ModuleType) -> No
     }
     assert esperadas <= politicas, sorted(esperadas - politicas)
     assert not {p for p in politicas if p[0] in excluidas}
+
+
+#: Aceptan ``organization_id`` y contestan 200 a quien no es miembro, con el motivo.
+_NO_LEEN_LA_ORGANIZACION: dict[str, str] = {
+    "/api/v1/licitaciones": "solo la usa con `etiqueta_id`, y ahí la resuelve",
+    "/api/v1/licitaciones/cursor": "solo la usa con `etiqueta_id`, y ahí la resuelve",
+    "/api/v1/exports/download": "solo la usa con `recurso=pursuits` o con etiqueta",
+    "/api/v1/me/notification-preferences": "filtra las preferencias de quien pregunta",
+}
+
+
+def test_ninguna_ruta_acepta_la_organizacion_de_otro(client: TestClient, db: ModuleType) -> None:
+    """El id de otra organización en cada ruta que lo admite, por la query o por el path."""
+    intruso, _ = crear_usuario_con_organizacion("rls-intruso@example.test")
+    _, ajena = crear_usuario_con_organizacion("rls-victima@example.test")
+    esquema = client.app.openapi()
+    abiertas: dict[str, int] = {}
+    probadas = 0
+    with autenticado_como(_sesion(intruso) | {"authenticated_at": "2999-01-01T00:00:00+00:00"}):
+        for ruta, operaciones in esquema["paths"].items():
+            for metodo, operacion in operaciones.items():
+                parametros = {p["name"]: p for p in operacion.get("parameters", [])}
+                if "organization_id" not in parametros:
+                    continue
+                query = {
+                    nombre: "xxx"
+                    for nombre, p in parametros.items()
+                    if p["in"] == "query" and p.get("required")
+                } | {"organization_id": ajena}
+                url = re.sub(r"\{\w+\}", "1", ruta.replace("{organization_id}", str(ajena)))
+                respuesta = client.request(metodo, url, params=query)
+                probadas += 1
+                if respuesta.is_success:
+                    abiertas[ruta] = respuesta.status_code
+
+    assert probadas > 100, "el recorrido ya no encuentra las rutas"
+    assert set(abiertas) == set(_NO_LEEN_LA_ORGANIZACION), abiertas
