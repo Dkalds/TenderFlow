@@ -316,6 +316,15 @@ def test_los_correos_de_cuenta_llevan_un_boton_a_su_pantalla(
     assert "<SA>" not in enviado["html"]
 
 
+@pytest.mark.parametrize("caso", ["cambiada", "dos-pasos"])
+def test_los_avisos_de_seguridad_dicen_donde_estan_los_dos_pasos(caso: str) -> None:
+    with patch.object(password_reset, "enviar_email_transaccional") as enviar:
+        _cuenta(caso)
+
+    for cuerpo in (enviar.call_args.kwargs["texto"], enviar.call_args.kwargs["html"]):
+        assert "en Mi cuenta, dentro de Mi perfil." in cuerpo
+
+
 def _enviar_vigiladas(monkeypatch: pytest.MonkeyPatch, *secciones: Any) -> str:
     monkeypatch.setattr("config.settings.CORS_ALLOWED_ORIGINS", _BASE)
     monkeypatch.setattr(competitor_alerts, "hoy_peninsular", lambda: date(2026, 12, 31))
