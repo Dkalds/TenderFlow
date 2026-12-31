@@ -103,7 +103,8 @@ esos vuelven a `error`.
 
 `pliegos.yml` lanzado a mano sin rellenar nada hace lo mismo que programado: el lote de
 10.000 (`PLIEGO_FETCH_BATCH`), hasta su tope de reloj. Para una prueba corta, escribir un
-número menor en `fetch_batch`.
+número menor en `fetch_batch`. Entre las 09:37 UTC y la pasada del día no: esa prueba
+contaría como la pasada.
 
 ## Lo que PLACSP no deja descargar
 

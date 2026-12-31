@@ -53,6 +53,7 @@ from shared.github_actions import (
     dispatch_workflow,
     job_acabo_bien,
     listar_runs,
+    runs_sin_terminar,
     ultimo_run,
     workflow_activo,
     workflow_creado,
@@ -83,7 +84,8 @@ class Turno:
     comprueba ``tests/test_unit_rescate_turnos.py``.
 
     ``job`` es el que hace el trabajo, si el workflow tiene otros que pueden ponerlo
-    en rojo: con él en verde, el turno está cubierto.
+    en rojo: con él en verde, el turno está cubierto. Mientras ``despues_de``, que va
+    antes en la lista, esté en marcha, el turno no se relanza: queda para la ronda siguiente.
     """
 
     workflow: str
@@ -93,6 +95,7 @@ class Turno:
     hora: int = 0
     minuto: int = 0
     job: str = ""
+    despues_de: str = ""
 
     @property
     def clave(self) -> str:
@@ -112,10 +115,18 @@ class Turno:
 TURNOS: tuple[Turno, ...] = (
     Turno("scrape-daily.yml", umbral_horas=6, cada_horas=4, minuto=23),
     Turno("healthcheck.yml", umbral_horas=8, cada_horas=6, minuto=47),
-    # Antes que `pliegos.yml`, que lee con el modelo que esta elige.
     Turno("modelos-ia.yml", umbral_horas=26, cada_horas=24, hora=5, minuto=43),
-    # Su auditoría de dependencias pone el run en rojo aunque los pliegos salgan bien.
-    Turno("pliegos.yml", umbral_horas=26, cada_horas=24, hora=9, minuto=37, job="pliegos"),
+    # Lee con el modelo que elige el examen, y a la vez le gastaría la cuota de NVIDIA. Su
+    # auditoría de dependencias pone el run en rojo aunque los pliegos salgan bien.
+    Turno(
+        "pliegos.yml",
+        umbral_horas=26,
+        cada_horas=24,
+        hora=9,
+        minuto=37,
+        job="pliegos",
+        despues_de="modelos-ia.yml",
+    ),
     Turno("reprocesos.yml", umbral_horas=26),
     Turno("ml-entrenar.yml", umbral_horas=792, modelo="predictivos"),
     Turno("ml-entrenar.yml", umbral_horas=792, modelo="tecnologias"),
@@ -168,6 +179,7 @@ def rescatar(
 ) -> bool:
     """Relanza los workflows cuyo último run supera su umbral. ``True`` si no hubo fallos."""
     sin_fallos = True
+    encolados: set[str] = set()
     for turno, umbral in umbrales.items():
         workflow, _, modelo = turno.partition(":")
         activo = workflow_activo(repo, workflow, token=token)
@@ -201,8 +213,14 @@ def rescatar(
         if transcurrido < umbral:
             log.info("rescate_turnos.al_dia", workflow=turno, horas=round(horas, 1))
             continue
+        previo = next((t.despues_de for t in TURNOS if t.clave == turno), "")
+        # GitHub tarda en listar lo recién encolado: lo de esta ronda se sabe aparte.
+        if previo and (previo in encolados or runs_sin_terminar(repo, previo, token=token)):
+            log.info("rescate_turnos.espera", workflow=turno, a=previo)
+            continue
         inputs = {"modelo": modelo} if modelo else None
         if dispatch_workflow(repo, workflow, ref=ref, token=token, inputs=inputs):
+            encolados.add(workflow)
             anotar(
                 "warning",
                 "Turno perdido relanzado",

@@ -32,10 +32,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: pliegos
-  cancel-in-progress: false
-
 jobs:
   # `ci.yml` audita `requirements.txt`, pero el extra `ml`
   # (sentence-transformers y PyTorch) no sale de ningún lockfile: se resuelve
@@ -110,6 +106,11 @@ jobs:
     needs: turno
     # `!cancelled()`: con `turno` omitido (dispatch) o roto, la pasada corre.
     if: ${{ !cancelled() && needs.turno.outputs.cubierto != 'true' }}
+    # En el job y no en el workflow: un turno tardío ya cubierto no entra en la cola,
+    # donde cancelaría al `etiquetas-tecnologia.yml` que estuviera esperando.
+    concurrency:
+      group: pliegos
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     # El lote diario subió de 50 a 300 (PLIEGO_FETCH_BATCH) para drenar el
     # backlog de ~44k documentos en semanas en vez de meses; 30min medía

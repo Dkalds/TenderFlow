@@ -136,6 +136,27 @@ def test_cada_workflow_se_decide_por_separado() -> None:
     assert (ok, [c.args[1] for c in llamadas]) == (True, ["healthcheck.yml"])
 
 
+@pytest.mark.parametrize(
+    ("modelos_hace", "en_marcha", "relanzados"),
+    [
+        # Faltan los dos: los pliegos quedan para la ronda siguiente.
+        (30, 0, ["modelos-ia.yml"]),
+        (1, 1, []),
+        (1, 0, ["pliegos.yml"]),
+        # Sin poder saberlo, mejor los pliegos del día que esperar.
+        (1, None, ["pliegos.yml"]),
+    ],
+)
+def test_los_pliegos_esperan_al_examen_de_modelos(
+    modelos_hace: float, en_marcha: int | None, relanzados: list[str]
+) -> None:
+    orden = [t.workflow for t in rescate_turnos.TURNOS]
+    assert orden.index("modelos-ia.yml") < orden.index("pliegos.yml")
+    with patch.object(rescate_turnos, "runs_sin_terminar", return_value=en_marcha):
+        ok, llamadas = _rescatar({"modelos-ia.yml": _hace(modelos_hace), "pliegos.yml": _hace(30)})
+    assert (ok, [c.args[1] for c in llamadas]) == (True, relanzados)
+
+
 def test_relanza_solo_el_modelo_que_perdio_su_turno() -> None:
     """Lo del 2026-12: `predictivos` se lanzó a mano y tapaba a `tecnologias`,
     que comparte fichero y no corría desde noviembre."""
