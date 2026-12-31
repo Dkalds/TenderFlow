@@ -241,7 +241,8 @@ def calendario(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_el_ics_con_enlace_firmado_no_es_cacheable(calendario: None) -> None:
     """Sin cookie ni cabecera el middleware no pone nada."""
-    with patch("db.users.get_user_by_id", return_value={"id": 7, "email": "a@example.test"}):
+    titular = {"id": 7, "email": "a@example.test", "is_admin": 1}
+    with patch("db.users.get_user_by_id", return_value=titular):
         respuesta = asyncio.run(
             exports.calendario_ics(
                 api_key_raw=None, u=7, t="kid.firma", background_tasks=BackgroundTasks()

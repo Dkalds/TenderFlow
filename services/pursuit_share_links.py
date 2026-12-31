@@ -5,8 +5,8 @@ Reglas no negociables:
   hash SHA-256 (``pursuit_share_links.token_hash``).
 - El dossier compartido **nunca** expone costes de ejecución, márgenes,
   comentarios internos ni adjuntos privados (invariante de CU-44).
-- Un enlace caducado, revocado o inexistente devuelve ``None`` (la ruta
-  responde 404 sin filtrar si el enlace existió).
+- Un enlace caducado, revocado, inexistente o de alguien que ya no está en el
+  equipo devuelve ``None`` (la ruta responde 404 sin filtrar si existió).
 """
 
 from __future__ import annotations
