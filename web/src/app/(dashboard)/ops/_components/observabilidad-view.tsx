@@ -26,7 +26,7 @@ import { BaseDatosCard } from "./observabilidad/base-datos-card";
 import { ComponentesGrid } from "./observabilidad/componentes-grid";
 import { CorreosCard } from "./observabilidad/correos-card";
 import { CspViolacionesCard } from "./observabilidad/csp-violaciones-card";
-import { ErroresNavegadorCard } from "./observabilidad/errores-navegador-card";
+import { ErroresCard } from "./observabilidad/errores-card";
 import { EstadoSistemaCard } from "./observabilidad/estado-sistema-card";
 import { PendientesCard } from "./observabilidad/pendientes-card";
 import { VeredictoSalud } from "./observabilidad/veredicto-salud";
@@ -78,7 +78,7 @@ export default function ObservabilidadView() {
       <div className={cn("grid items-start gap-5", isAdmin && ANCHO_Y_LATERAL)}>
         {isAdmin && (
           <div className="min-w-0 space-y-5">
-            <ErroresNavegadorCard />
+            <ErroresCard />
             <CspViolacionesCard />
           </div>
         )}

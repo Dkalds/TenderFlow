@@ -152,6 +152,9 @@ DLQ_DISCARDED: Final = "dlq.discarded"
 #: Una rotura de la cadena de auditoría dada por investigada
 #: (``db.audit.reconocer_rotura``): desde qué fila se sigue verificando y por qué.
 AUDIT_CHAIN_ACKNOWLEDGED: Final = "audit_chain.acknowledged"
+#: Un administrador lanzó a mano una tarea automática. ``resource="workflow:<fichero>"``;
+#: ``failure`` si GitHub no la aceptó.
+TASK_LAUNCHED: Final = "task.launched"
 
 # ── producto — acciones de negocio que dejan rastro ────────────────────────
 FEEDBACK_SUBMITTED: Final = "feedback.submitted"
@@ -257,7 +260,7 @@ FAMILIAS: Final[Mapping[str, frozenset[str]]] = {
             MODEL_ACTIVATED,
         }
     ),
-    "operacion": frozenset({DLQ_REQUEUED, DLQ_DISCARDED, AUDIT_CHAIN_ACKNOWLEDGED}),
+    "operacion": frozenset({DLQ_REQUEUED, DLQ_DISCARDED, AUDIT_CHAIN_ACKNOWLEDGED, TASK_LAUNCHED}),
     "producto": frozenset(
         {
             FEEDBACK_SUBMITTED,

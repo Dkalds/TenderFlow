@@ -19,9 +19,11 @@ from __future__ import annotations
 import base64
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TypedDict
+from functools import partial
+from typing import Literal, TypedDict
 from urllib.parse import urlencode
 
 from observability.logging import get_logger
@@ -127,6 +129,36 @@ def token_de_instalacion(repo: str, *, app_id: str, clave_pem: str) -> str:
         return ""
 
 
+@dataclass(frozen=True)
+class CredencialDeActions:
+    """Con qué entra este proceso en la API de Actions y sobre qué repositorio."""
+
+    repo: str
+    tipo: Literal["app", "token"]
+    #: Con la App hace dos peticiones y devuelve ``""`` si fallan.
+    pedir_token: Callable[[], str]
+
+
+def credencial_de_actions() -> CredencialDeActions | None:
+    """La GitHub App si está completa y, si no, el token personal; ``None`` sin ninguno.
+
+    Solo en producción: un ``.env`` local con ella lanzaría workflows reales.
+    """
+    from config import settings
+
+    if settings.ENV != "prod":
+        return None
+    repo = settings.VIGIA_TURNOS_REPO
+    app_id = settings.VIGIA_TURNOS_APP_ID.strip()
+    clave = settings.VIGIA_TURNOS_APP_PRIVATE_KEY.get_secret_value().strip()
+    if app_id and clave:
+        pedir = partial(token_de_instalacion, repo, app_id=app_id, clave_pem=clave)
+        return CredencialDeActions(repo, "app", pedir)
+    # Pegado con un salto de línea, `http.client` lo imprimiría entero en su error.
+    token = settings.VIGIA_TURNOS_GITHUB_TOKEN.get_secret_value().strip()
+    return CredencialDeActions(repo, "token", lambda: token) if token else None
+
+
 #: Runs que mira :func:`ultimo_run` al buscar por job. Cada uno cuesta una
 #: petición, y se para en el primero que lo corrió.
 _RUNS_POR_JOB = 20
@@ -178,6 +210,8 @@ class RunDeWorkflow(TypedDict):
     created_at: str
     run_started_at: str | None
     updated_at: str
+    head_sha: str
+    html_url: str
 
 
 def listar_runs(
@@ -189,11 +223,13 @@ def listar_runs(
     pagina: int = 1,
     desde: datetime | None = None,
     conclusion: str | None = None,
+    push_a: str | None = None,
 ) -> tuple[int, list[RunDeWorkflow]] | None:
     """``(total que casan, los de esta página)``, del más reciente al más viejo.
 
-    ``None`` si no se puede saber; con ``(0, [])`` GitHub contestó que no hay
-    ninguno, que es lo que :func:`ultimo_run` no distingue. Nunca lanza.
+    ``push_a`` deja solo los que lanzó un push a esa rama. ``None`` si no se puede
+    saber; con ``(0, [])`` GitHub contestó que no hay ninguno, que es lo que
+    :func:`ultimo_run` no distingue. Nunca lanza.
     """
     if not token or not _REPO_RE.fullmatch(repo) or not _WORKFLOW_RE.fullmatch(workflow):
         log.warning("github_actions.listar_runs_argumentos", repository=repo, workflow=workflow)
@@ -203,6 +239,8 @@ def listar_runs(
         filtros["created"] = f">={desde.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}"
     if conclusion is not None:
         filtros["status"] = conclusion
+    if push_a is not None:
+        filtros |= {"branch": push_a, "event": "push"}
     try:
         cuerpo = json.loads(
             _leer(f"repos/{repo}/actions/workflows/{workflow}/runs?{urlencode(filtros)}", token)
@@ -234,6 +272,25 @@ def workflow_activo(repo: str, workflow: str, *, token: str) -> bool | None:
     """
     estado = _campo_de_workflow(repo, workflow, "state", token)
     return None if estado is None else estado == "active"
+
+
+def workflows_activos(repo: str, *, token: str) -> dict[str, bool] | None:
+    """Cada workflow de ``repo`` por el nombre de su fichero y si está habilitado.
+
+    Lo mismo que :func:`workflow_activo` para todos, con una sola petición.
+    ``None`` si no se puede saber. Nunca lanza.
+    """
+    if not token or not _REPO_RE.fullmatch(repo):
+        log.warning("github_actions.workflows_argumentos", repository=repo)
+        return None
+    try:
+        cuerpo = json.loads(_leer(f"repos/{repo}/actions/workflows?per_page=100", token))
+        return {
+            str(w["path"]).rsplit("/", 1)[-1]: w["state"] == "active" for w in cuerpo["workflows"]
+        }
+    except Exception as exc:
+        log.warning("github_actions.workflows_failed", error=str(exc))
+        return None
 
 
 def workflow_creado(repo: str, workflow: str, *, token: str) -> datetime | None:

@@ -6,7 +6,7 @@ import { formatDateTime } from "@/lib/utils";
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 
 import EjecucionesView from "../_components/ejecuciones-view";
-import { fallo, montarOps, pedidas } from "./montar-ops";
+import { colgada, fallo, montarOps, pedidas } from "./montar-ops";
 
 const paso = (nombre: string, ultimo_estado: string, cambios: object = {}) => ({
   paso: nombre,
@@ -63,6 +63,8 @@ const montar = (ejecuciones: unknown = resumen(1, [ROTO, ...SIN_FALLO]), admin =
     <EjecucionesView />,
     (url) => {
       if (url.startsWith("/api/v1/admin/ejecuciones")) return ejecuciones;
+      // Las tareas automáticas tienen su propio test: aquí, sin llegar.
+      if (url.startsWith("/api/v1/admin/tareas")) return colgada();
       if (!url.startsWith("/api/v1/admin/dlq")) return {};
       return { estado: "abiertas", items: [], resumen: [], resumen_errores: [] };
     },

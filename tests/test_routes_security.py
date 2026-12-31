@@ -197,6 +197,37 @@ def test_el_admin_ve_los_errores_agregados_por_huella(client):
     assert (fila["mensaje"], fila["ruta"], fila["ocurrencias"]) == ("boom", "/mercado", 3)
 
 
+def test_el_origen_separa_los_de_la_api_de_los_del_navegador(client):
+    registrar(mensaje="boom", ruta="/mercado", origen="onerror", build="b1")
+    registrar(mensaje="sin origen", ruta="/radar", origen=None, build=None)
+    registrar(mensaje="RuntimeError", ruta="GET /api/v1/x", origen="api", build="a1b2c3d")
+    clave = clave_de_prueba("admin", scopes="*", user_id=dueno_de_prueba(admin=True))
+
+    def mensajes(filtro: str) -> set[str]:
+        resp = client.get(f"{_ERRORES}{filtro}", headers={"X-API-Key": clave})
+        assert resp.status_code == 200, resp.text
+        return {fila["mensaje"] for fila in resp.json()["items"]}
+
+    assert mensajes("?origen=api") == {"RuntimeError"}
+    assert mensajes("?origen=navegador") == {"boom", "sin origen"}
+    assert mensajes("") == {"boom", "sin origen", "RuntimeError"}
+
+
+def test_un_navegador_no_puede_hacerse_pasar_por_la_api(client):
+    client.post(_ERROR, content=json.dumps({"message": "falso", "source": "api", "path": "/x"}))
+    assert _filas("SELECT origen FROM client_errors") == [("desconocido",)]
+
+
+def test_llenar_el_tope_del_navegador_no_deja_fuera_a_la_api(api_db, monkeypatch):
+    monkeypatch.setattr("db.repositories.client_errors.MAX_FILAS", 1)
+    for mensaje in ("uno", "dos"):
+        registrar(mensaje=mensaje, ruta="/x", origen="onerror", build=None)
+        registrar(mensaje=mensaje, ruta="/x", origen="api", build=None)
+
+    filas = _filas("SELECT origen, mensaje FROM client_errors ORDER BY origen")
+    assert filas == [("api", "uno"), ("onerror", "uno")]
+
+
 def test_los_errores_agregados_son_solo_para_admin(client, auth):
     assert client.get(_ERRORES, headers=auth).status_code == 403
 
