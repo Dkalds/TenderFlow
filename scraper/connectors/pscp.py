@@ -154,7 +154,7 @@ _PERIODE = re.compile(r"(\d{2})/(\d{2})/(\d{4}) a (\d{2})/(\d{2})/(\d{4})")
 # vacía es el caso de tres de cada cuatro filas y no afirma nada.
 #
 # De qué marco cuelga un basado no está en el dataset: va en el JSON de cada
-# fase (``expedientIdReferencia``), que este conector no lee.
+# fase, que lee ``scraper.pscp_anuncio.marco_referenciado``.
 _SISTEMA_CONTRATACION: dict[str, SistemaContratacion] = {
     "acord marc": "marco",
     "sistema dinàmic d'adquisició": "sda",

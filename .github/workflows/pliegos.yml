@@ -23,6 +23,10 @@ on:
         description: "Licitaciones a procesar en la fase de fichas LLM (facts)"
         required: false
         default: "25"
+      facts_extra:
+        description: "Fichas de más, solo de abiertas y con el gasto de IA en Redis (0 = ninguna)"
+        required: false
+        default: "75"
       tech_signal_batch:
         description: "Licitaciones a puntuar en la fase de señal de tecnología (tech_signal)"
         required: false
@@ -214,7 +218,7 @@ jobs:
       # la fase se salta sola sin REDIS_URL (ver el step siguiente): el resumen
       # tiene que caer en la caché compartida.
       #
-      # Los cuatro tamaños de lote son inputs de workflow_dispatch: en el cron
+      # Los cinco tamaños de lote son inputs de workflow_dispatch: en el cron
       # llegan vacíos y manda el default del código.
       - name: Exportar overrides de repositorio definidos
         env:
@@ -224,6 +228,7 @@ jobs:
           IN_PLIEGO_FETCH_BATCH: ${{ inputs.fetch_batch }}
           IN_PLIEGO_EMBED_BATCH: ${{ inputs.embed_batch }}
           IN_PLIEGO_FACTS_BATCH: ${{ inputs.facts_batch }}
+          IN_PLIEGO_FACTS_EXTRA: ${{ inputs.facts_extra }}
           IN_PLIEGO_TECH_SIGNAL_BATCH: ${{ inputs.tech_signal_batch }}
         run: |
           set -u

@@ -172,6 +172,19 @@ describe("el marco y las cotas", () => {
     },
   );
 
+  // Dirección › Detalle: los cuatro primeros estratos cambian con el tema; el quinto
+  // y el rail llevan `dark` en los dos.
+  it.each(["claro", "oscuro"] as const)("el texto pasa 4,5:1 sobre los estratos de Detalle, tema %s", (tema) => {
+    for (const estrato of ["estrato-1", "estrato-2", "estrato-3", "estrato-4"]) {
+      const medido = ratioContraste(color(tema, "foreground"), color(tema, estrato));
+      expect(medido, estrato).toBeGreaterThanOrEqual(AA_TEXTO);
+    }
+    for (const estrato of ["estrato-5", "rail", "cumbre-base", "cumbre-oferta", "cumbre-meses"]) {
+      const medido = ratioContraste(color("oscuro", "foreground"), color("claro", estrato));
+      expect(medido, estrato).toBeGreaterThanOrEqual(AA_TEXTO);
+    }
+  });
+
   // El río de Oportunidades: encima va la tinta del tema oscuro, y `sol` solo en las capas hondas.
   it.each([
     ["foreground", "rio-1"],

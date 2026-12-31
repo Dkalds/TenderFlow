@@ -1,158 +1,155 @@
 "use client";
 
 /**
- * Carga del equipo: quién tiene qué abierto hoy y qué de eso pide atención.
+ * Dirección › Equipo: a quién le sobra trabajo, quién tiene hueco y pasar una
+ * oferta de uno a otro. Es la pregunta que el cuadro de resultados no responde
+ * —«¿el equipo está trabajando lo que dijimos?»— y por eso es una vista.
  *
- * Es la pregunta que el cuadro de resultados no responde —«¿el equipo está
- * trabajando lo que dijimos?»— y por eso es una vista y no una tarjeta más.
- * Cada recuento viene de `GET /pursuits/direccion/carga` (ADR-014); aquí sólo
- * se dibuja la barra de abiertas proporcional a la persona más cargada.
- *
- * Una fila por miembro activo, también los que no tienen nada: que alguien
- * esté libre es parte de la respuesta.
- *
- * Una cifra que pide atención lleva a lo que cuenta: el enlace abre el tablero
- * con los filtros que en el servidor siguen la misma regla
- * (`tests/test_pursuits_filtros_tablero.py` lo comprueba cifra a cifra).
+ * Arriba el reparto dibujado; los avisos por persona y las horas de cada una,
+ * semana a semana, se abren debajo. Todo sale de una sola respuesta,
+ * `GET /pursuits/direccion/carga` (ADR-014).
  */
 import * as React from "react";
 import Link from "next/link";
+import { ChevronDown } from "lucide-react";
 
-import {
-  enlaceTablero,
-  PLAZOS,
-  SIN_RESPONSABLE,
-  type FiltrosEnUrl,
-} from "@/app/(dashboard)/oportunidades/_lib/filtros-tablero";
-import { Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
+import { PanelEmpty, PanelError } from "@/components/console/panel";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { OrganizacionActiva } from "@/hooks/use-organization";
 import { ApiError } from "@/lib/api-client";
-import type { Schemas } from "@/lib/api-types";
-import { cn, EMPTY, formatCompactCurrency, formatNumber } from "@/lib/utils";
+import { formatNumber } from "@/lib/utils";
 import { useCargaEquipo } from "../_hooks/use-carga-equipo";
-import { SinPermisoDireccion } from "./sin-permiso";
+import {
+  bloqueInicial,
+  bloquesDe,
+  columnasDe,
+  fraseEquipo,
+  horasDelDibujo,
+  sinEmpezar,
+  type Proxima,
+} from "../_lib/equipo";
+import { ENLACE_CAPA } from "./detalle/capa";
+import { AvisosPersona } from "./equipo/avisos-persona";
+import { Cubos, Leyenda } from "./equipo/cubos";
+import { PasarOferta } from "./equipo/pasar-oferta";
 import { PlanEquipo } from "./plan-equipo";
+import { SinPermisoDireccion } from "./sin-permiso";
 
-type Responsable = Schemas["CargaResponsable"];
-
-/** En móvil la fila es una ficha: cada celda ocupa su renglón y lleva su rótulo delante. */
-const CELDA = "max-md:flex max-md:items-baseline max-md:justify-between max-md:gap-3 max-md:px-0 max-md:py-1";
-
-function Rotulo({ children }: { children: React.ReactNode }) {
-  return <span className="text-tf-meta text-muted-foreground md:hidden">{children}</span>;
+/** Lo que hace que la carga parezca menor de lo que es: las tareas que no suman. */
+function fraseSinContar({ sin_horas, sin_fecha }: Proxima): string | null {
+  const faltas = [
+    sin_horas > 0 && `${formatNumber(sin_horas)} sin horas`,
+    sin_fecha > 0 && `${formatNumber(sin_fecha)} sin fecha`,
+  ].filter((falta) => falta !== false);
+  if (faltas.length === 0) return null;
+  return `${sin_horas + sin_fecha === 1 ? "Una tarea no suma" : "Hay tareas que no suman"}: ${faltas.join(" y ")}`;
 }
 
-/** Los cuatro avisos: qué cuentan, cómo se llaman y qué filtro del tablero los abre. */
-function avisosDeCarga(horizonte: number): {
-  campo: "plazos_proximos" | "plazos_vencidos" | "sin_proxima_accion" | "acciones_vencidas";
-  rotulo: string;
-  tono: "warning" | "destructive";
-  /** `null` si el tablero no tiene un filtro que cuente lo mismo. */
-  filtro: Partial<FiltrosEnUrl> | null;
-}[] {
-  const plazo = PLAZOS.find((opcion) => opcion.value === `${horizonte}d`)?.value;
-  return [
-    {
-      campo: "plazos_proximos",
-      rotulo: `Plazo en ${horizonte} días`,
-      tono: "warning",
-      filtro: plazo ? { plazo } : null,
-    },
-    {
-      campo: "plazos_vencidos",
-      rotulo: "Plazo vencido",
-      tono: "destructive",
-      filtro: { plazo: "vencido" },
-    },
-    {
-      campo: "sin_proxima_accion",
-      rotulo: "Sin próxima acción",
-      tono: "warning",
-      filtro: { accion: "sin_accion" },
-    },
-    {
-      campo: "acciones_vencidas",
-      rotulo: "Acción vencida",
-      tono: "destructive",
-      filtro: { accion: "vencida" },
-    },
-  ];
-}
-
-function FilaCarga({ persona, maximo, horizonte }: { persona: Responsable; maximo: number; horizonte: number }) {
-  const abiertas = persona.abiertas;
-  const responsable = persona.user_id == null ? SIN_RESPONSABLE : String(persona.user_id);
-  const nombre = persona.user_id == null ? "Sin responsable" : (persona.nombre ?? `Usuario #${persona.user_id}`);
+function Reparto({ proxima, onAbrirPlan }: { proxima: Proxima; onAbrirPlan: (userId?: number) => void }) {
+  const columnas = columnasDe(proxima);
+  const total = horasDelDibujo(columnas);
+  const [pedido, setPedido] = React.useState<string>();
+  const todos = columnas.flatMap((columna) => bloquesDe(columna, total).map((bloque) => ({ columna, bloque })));
+  const elegido =
+    todos.find(({ bloque }) => bloque.clave === pedido) ??
+    todos.find(({ bloque }) => bloque.clave === bloqueInicial(columnas, proxima.personas, total));
+  const sinContar = fraseSinContar(proxima);
+  if (sinEmpezar(proxima)) {
+    return (
+      <PanelEmpty
+        size="pagina"
+        title={fraseEquipo(proxima)}
+        hint="Pon cuántas horas tiene cada persona y estima las tareas de cada oferta: verás quién va pasado y quién tiene hueco."
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => onAbrirPlan()}>Poner las horas</Button>
+            <Button asChild variant="outline">
+              <Link href="/oportunidades">Ir a las ofertas</Link>
+            </Button>
+          </div>
+        }
+      />
+    );
+  }
   return (
-    <TableRow className="max-md:block max-md:py-3">
-      <TableCell className="font-medium max-md:block max-md:px-0 max-md:py-1">
-        {abiertas > 0 ? (
-          <Link href={enlaceTablero({ responsable })} className="hover:text-primary hover:underline">
-            {nombre}
-          </Link>
-        ) : (
-          <span className="text-muted-foreground">{nombre}</span>
-        )}
-      </TableCell>
-      <TableCell className={CELDA}>
-        <Rotulo>Abiertas</Rotulo>
-        <div className="flex items-center gap-2">
-          <svg className="h-3 w-24 flex-none" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
-            <rect className="fill-secondary/60" width="100" height="1" />
-            <rect className="fill-primary-ramp-3" height="1" width={(abiertas / maximo) * 100} />
-          </svg>
-          <span className="tf-tnum font-semibold">{formatNumber(abiertas)}</span>
+    <div className="space-y-6">
+      <div>
+        <h2
+          aria-live="polite"
+          className="font-display text-tf-title md:text-tf-hero max-w-6xl font-semibold text-balance"
+        >
+          {fraseEquipo(proxima)}
+        </h2>
+        <div className="text-tf-body mt-3 flex flex-wrap items-center gap-x-6 gap-y-1.5">
+          <p className="max-md:w-full">Horas de oferta en las próximas {formatNumber(proxima.semanas)} semanas</p>
+          <Leyenda />
         </div>
-      </TableCell>
-      <TableCell className={cn(CELDA, "tf-tnum text-right")}>
-        <Rotulo>Presentadas</Rotulo>
-        {formatNumber(persona.presentadas)}
-      </TableCell>
-      <TableCell className={cn(CELDA, "tf-tnum text-right")}>
-        <Rotulo>Importe sin presentar</Rotulo>
-        <span>
-          {/* Todo sin importe publicado no es «0 €»: es que no se sabe. */}
-          {persona.importe_en_preparacion_eur > 0 || persona.sin_importe === 0
-            ? formatCompactCurrency(persona.importe_en_preparacion_eur)
-            : EMPTY}
-          {persona.sin_importe > 0 ? (
-            <span className="text-tf-micro text-muted-foreground block">
-              {formatNumber(persona.sin_importe)} sin importe
-            </span>
-          ) : null}
-        </span>
-      </TableCell>
-      {avisosDeCarga(horizonte).map((aviso) => {
-        const n = persona[aviso.campo];
-        const clase = aviso.tono === "warning" ? "text-warning" : "text-destructive";
-        return (
-          // En la ficha de móvil un cero no aporta: queda sólo lo que pide atención.
-          <TableCell key={aviso.campo} className={cn(CELDA, "tf-tnum text-right", n === 0 && "max-md:hidden")}>
-            <Rotulo>{aviso.rotulo}</Rotulo>
-            {n === 0 ? (
-              <span className="text-muted-foreground">0</span>
-            ) : aviso.filtro ? (
-              <Link
-                href={enlaceTablero({ responsable, ...aviso.filtro })}
-                aria-label={`${formatNumber(n)}: ${aviso.rotulo.toLowerCase()}, ${nombre}`}
-                className={cn("diana-tactil font-semibold underline-offset-2 hover:underline", clase)}
-              >
-                {formatNumber(n)}
-              </Link>
-            ) : (
-              <span className={cn("font-semibold", clase)}>{formatNumber(n)}</span>
-            )}
-          </TableCell>
-        );
-      })}
-    </TableRow>
+      </div>
+      <Cubos
+        columnas={columnas}
+        total={total}
+        elegido={elegido?.bloque.clave}
+        onElegir={setPedido}
+        onPonerHoras={onAbrirPlan}
+      />
+      {elegido ? (
+        <PasarOferta
+          {...elegido}
+          personas={proxima.personas}
+          onPasada={(userId) => setPedido(`${userId}:${elegido.bloque.ofertas[0].pursuit_id}`)}
+        />
+      ) : null}
+      <div className="flex flex-wrap gap-x-7">
+        <button type="button" className={ENLACE_CAPA} onClick={() => onAbrirPlan()}>
+          Cambiar horas disponibles
+        </button>
+        {sinContar ? (
+          <button type="button" className={ENLACE_CAPA} onClick={() => onAbrirPlan()}>
+            {sinContar}
+          </button>
+        ) : null}
+        <Link href="/equipo?tab=actividad" className={ENLACE_CAPA}>
+          Ver la actividad en Equipo
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function Desplegable({
+  titulo,
+  abierto,
+  onAlternar,
+  children,
+}: {
+  titulo: string;
+  abierto: boolean;
+  onAlternar: (abierto: boolean) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <details
+      open={abierto}
+      onToggle={(evento) => onAlternar(evento.currentTarget.open)}
+      className="group border-divider border-t"
+    >
+      <summary className="text-tf-lede flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 font-semibold underline-offset-4 hover:underline [&::-webkit-details-marker]:hidden">
+        {titulo}
+        <ChevronDown aria-hidden="true" className="size-5 flex-none transition-transform group-open:rotate-180" />
+      </summary>
+      {abierto ? <div className="space-y-4 pb-6">{children}</div> : null}
+    </details>
   );
 }
 
 export function CargaEquipoView({ organizationId }: { organizationId: OrganizacionActiva }) {
   const { data, isPending, isError, error, refetch } = useCargaEquipo(organizationId);
+  // `null` es «nadie lo ha tocado»: cerrado bajo el reparto y abierto si el reparto no llegó.
+  const [avisos, setAvisos] = React.useState<boolean | null>(null);
+  const [plan, setPlan] = React.useState<boolean | null>(null);
+  const [persona, setPersona] = React.useState<number>();
+  const finDelReparto = React.useRef<HTMLDivElement>(null);
 
   if (isError) {
     return error instanceof ApiError && error.status === 403 ? (
@@ -163,69 +160,48 @@ export function CargaEquipoView({ organizationId }: { organizationId: Organizaci
   }
   if (isPending) return <Skeleton className="h-80 w-full rounded-xl" />;
 
-  const responsables = data.responsables ?? [];
-  const maximo = Math.max(1, ...responsables.map((persona) => persona.abiertas ?? 0));
-  const horizonte = data.horizonte_dias;
+  const sinReparto = !data.proxima;
+  const abiertas = data.total_abiertas ?? 0;
+  const abrirPlan = (userId?: number) => {
+    setPersona(userId);
+    setPlan(true);
+    finDelReparto.current?.scrollIntoView?.({ block: "start" });
+    finDelReparto.current?.querySelector("summary")?.focus({ preventScroll: true });
+  };
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h2 className="font-display tf-tnum text-tf-title md:text-tf-display font-semibold">
-          {`${formatNumber(data.total_abiertas ?? 0)} ${data.total_abiertas === 1 ? "oportunidad abierta" : "oportunidades abiertas"} hoy`}
-        </h2>
-        <p className="text-tf-body text-muted-foreground mt-1.5 max-w-[80ch]">
-          El importe y los avisos solo cuentan lo que está sin presentar. Cada aviso abre sus oportunidades en el
-          tablero.
+    <div>
+      {data.truncado ? (
+        <p role="status" className="text-tf-body text-warning mb-4 font-medium">
+          Hay más oportunidades abiertas de las que caben en esta vista: las cifras son un mínimo.
         </p>
-        {data.truncado ? (
-          <p role="status" className="text-tf-body text-warning mt-1.5 font-medium">
-            Hay más oportunidades abiertas de las que caben en esta vista: las cifras son un mínimo.
-          </p>
-        ) : null}
-      </div>
-      <Panel>
-        <PanelTitle as="h2" title="Carga del equipo" />
-        {responsables.length === 0 ? (
-          <PanelEmpty size="sm" title="Nadie en el equipo todavía" hint="Invita a alguien desde Equipo." />
-        ) : (
-          <Table className="max-md:block">
-            <TableHeader className="max-md:hidden">
-              <TableRow>
-                <TableHead>Persona</TableHead>
-                <TableHead>Abiertas</TableHead>
-                <TableHead className="text-right">Presentadas</TableHead>
-                <TableHead className="text-right">Importe sin presentar</TableHead>
-                {avisosDeCarga(horizonte).map((aviso) => (
-                  <TableHead key={aviso.campo} className="text-right">
-                    {aviso.rotulo}
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody className="max-md:block">
-              {responsables.map((persona) => (
-                <FilaCarga
-                  key={persona.user_id ?? "sin-responsable"}
-                  persona={persona}
-                  maximo={maximo}
-                  horizonte={horizonte}
-                />
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Panel>
-      {/* Después de la tabla: quién tiene qué es lo que se viene a mirar, y la
-          lista de tareas del plan puede ser larga. */}
-      {data.plan && (
-        <PlanEquipo
-          key={data.organization_id}
-          plan={data.plan}
-          organizationId={data.organization_id}
-          hoy={data.hoy}
-          enPaneles
-        />
-      )}
+      ) : null}
+      {data.proxima ? <Reparto proxima={data.proxima} onAbrirPlan={abrirPlan} /> : null}
+      {data.plan ? (
+        <div ref={finDelReparto} className="mt-6">
+          <Desplegable
+            titulo="Horas de cada persona, semana a semana"
+            abierto={plan ?? sinReparto}
+            onAlternar={setPlan}
+          >
+            <PlanEquipo
+              key={`${data.organization_id}:${persona}`}
+              plan={data.plan}
+              organizationId={data.organization_id}
+              hoy={data.hoy}
+              personaInicial={persona}
+              enPaneles
+            />
+          </Desplegable>
+        </div>
+      ) : null}
+      <Desplegable
+        titulo={`${formatNumber(abiertas)} ${abiertas === 1 ? "oportunidad abierta" : "oportunidades abiertas"} hoy, persona a persona`}
+        abierto={avisos ?? sinReparto}
+        onAlternar={setAvisos}
+      >
+        <AvisosPersona carga={data} />
+      </Desplegable>
     </div>
   );
 }

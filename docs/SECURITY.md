@@ -117,6 +117,21 @@ Cambiar la contraseña en el panel del proveedor y actualizar la variable en Ren
 y en GitHub Secrets. No admite dos a la vez: hasta el redespliegue, la API usa sus
 alternativas en memoria.
 
+Los dos valores de GitHub Secrets son los mismos que los de Render (servicio de la API →
+Environment). Un `REDIS_URL` de desarrollo (`localhost`) en GitHub no rompe nada a la vista:
+el gasto de IA de `pliegos.yml` deja de acumular y sus topes no frenan. Para corregirlo, con
+los valores copiados de Render (cada orden pide el suyo sin mostrarlo; la dirección tiene que
+ser la pública, `rediss://`, porque GitHub no ve la red interna de Render):
+
+```bash
+gh secret set REDIS_URL --repo dkalds/tenderflow
+gh secret set REDIS_PASSWORD --repo dkalds/tenderflow
+```
+
+Se comprueba en la pasada siguiente de `pliegos.yml`: el log no trae
+`llm_budget_redis_error_fallback_memory` y `documentos_embeddings_job_done` dice
+`presupuesto_compartido: True`.
+
 ### Proveedores de LLM
 
 `NVIDIA_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`: crear la clave nueva en el

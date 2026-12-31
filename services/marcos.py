@@ -8,9 +8,8 @@ y de la competencia esperada.
 
 Un contrato basado hereda los admitidos y la vigencia de su marco solo si la
 fuente publica cuál es (``licitaciones.marco_ref``) y ese marco está en el
-producto. Medido el 2026-11-10: TED lo publica; PLACSP no, y PSCP lo publica
-donde el conector aún no lee. Ahí el basado dice que lo es y deja lo demás sin
-dato: no se deduce del título.
+producto. TED y PSCP lo publican; PLACSP no. Sin él, el basado dice que lo es y
+deja lo demás sin dato: no se deduce del título.
 """
 
 from __future__ import annotations
@@ -150,8 +149,13 @@ def _admitidos_y_vigencia(marco: FilaExpedienteMarco, identidad: IdentidadFiscal
 
 
 def referencia_legible(marco_ref: str) -> str:
-    """``ted:649072-2024`` → «TED 649072-2024»: lo que se puede buscar en la fuente."""
+    """``ted:649072-2024`` → «TED 649072-2024»: lo que se puede buscar en la fuente.
+
+    De ``pscp:<uuid>:<expediente>``, solo el expediente.
+    """
     fuente, _, numero = marco_ref.partition(":")
+    if fuente == "pscp":
+        numero = numero.partition(":")[2] or numero
     return f"{fuente.upper()} {numero}" if numero else marco_ref
 
 

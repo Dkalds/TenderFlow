@@ -184,10 +184,10 @@ en [docs/frontend-motion.md](docs/frontend-motion.md).
 
 **Key Characteristics:**
 
-- Un marco oscuro (rail, barra superior e inferior del móvil y la banda de
-  Oportunidades) y un contenido claro.
-- Verde pino para actuar; sol para decir «estás aquí» y, en Oportunidades, «esto te
-  espera»; azul de profundidad para puntuar.
+- Un marco oscuro (rail, barra superior e inferior del móvil y las bandas de
+  Oportunidades y Dirección) y un contenido claro.
+- Verde pino para actuar; sol para decir «estás aquí» y, en Oportunidades y
+  Dirección, «esto te espera»; azul de profundidad para puntuar.
 - Archivo ancha en titulares y cifras protagonistas; Geist en todo lo demás.
 - Láminas opacas con borde sobre papel; la sombra solo en lo que flota.
 - Movimiento corto (150 ms) y únicamente cuando explica un cambio.
@@ -211,11 +211,26 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
 - **Rocío** y **musgo** (`rail-foreground`, `rail-muted`): texto e iconos sobre el
   marco, activo y en reposo.
 - **Sol** (`sol`, con `sol-foreground`): la pastilla del espacio en el que estás, el
-  anillo de foco dentro del marco y, en el Resumen y en Oportunidades, hoy y lo que
-  espera por ti. Fuera de ahí y de la portada no se usa.
+  anillo de foco dentro del marco y lo que espera por ti: en el Resumen, la línea de
+  hoy y lo tuyo que cierra hoy; en Oportunidades, la decisión pendiente y lo que
+  cierra hoy; en Dirección, la línea de hoy, las ofertas que llevan tiempo sin
+  resultado, las que cierran en siete días o menos y el objetivo elegido. Fuera de
+  ahí y de la portada no se usa.
 - **Orilla** (`orilla`): el agua clara sobre el marco. En el Resumen, lo que flota en
   su mapa (los días y las licitaciones); en Oportunidades, el filo de luz del río; en
   las dos, la segunda línea del titular cuando nada espera por ti.
+
+### Cumbre y estratos (Dirección)
+
+- **La cumbre** (`cumbre-*`, siempre sobre `rail`): el año como una montaña. Cada
+  contrato ganado es un estrato que se aclara al subir, de `honda` a `cima`; lo que
+  aún no se sabe va en `oferta`, sin rellenar. La rampa se salta el tramo en el que
+  ninguna tinta llega a 4,5:1.
+- **Los estratos** (`estrato-1` … `estrato-5` y, el último, `rail`): las seis
+  preguntas de Detalle, de la más clara a la más honda. El tono dice a qué altura
+  estás, no puntúa nada.
+- `cifra-cumbre` es la cifra más grande de la consola: una por pantalla, la del año, y
+  encoge con sus caracteres para no salirse.
 
 ### El río (Oportunidades)
 
@@ -271,10 +286,11 @@ las series categóricas que de verdad necesitan distinguirse.
 rampa de cota la única de puntuación. Ningún botón va en color de cota y ninguna
 banda en verde de acción.
 
-**The One Sun Rule.** El sol va en el marco y dice dónde estás. Solo dos pantallas lo
-repiten: el Resumen, donde es hoy (la línea del mapa) y lo tuyo que cierra hoy, y
-Oportunidades, donde dice qué espera por ti (si no espera nada, no sale), por qué
-pierdes y dónde cae hoy en el eje de los contratos.
+**The One Sun Rule.** El sol va en el marco y dice dónde estás. Hay tres excepciones.
+En el Resumen es hoy (la línea del mapa) y lo tuyo que cierra hoy. En Oportunidades
+dice qué espera por ti (si no espera nada, no sale), por qué pierdes y dónde cae hoy
+en el eje de los contratos. En Dirección dice cuándo: hoy, lo que no espera y hasta
+dónde quieres llegar. No decora.
 
 **The One Grey Family Rule.** Un solo gris, con un punto de verde, en todo el
 producto: nada de pizarra (tono ~200), ni negro puro, ni la paleta cruda de

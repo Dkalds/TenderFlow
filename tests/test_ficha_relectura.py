@@ -193,7 +193,8 @@ def test_un_fallo_reciente_espera_unos_dias(bd: ModuleType) -> None:
 @pytest.fixture
 def lote(bd: ModuleType, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """El lote nocturno con una IA que lo lee todo bien; ``gastado`` es lo del mes."""
-    estado = SimpleNamespace(gastado=0.0, por_ficha=0.0)
+    estado = SimpleNamespace(gastado=0.0, por_ficha=0.0, redis=True)
+    monkeypatch.setattr(settings, "PLIEGO_FACTS_HILOS", 1)
 
     def _relee(id_externo: str, **_: object) -> Any:
         _ficha(bd, id_externo, "extracted", hace=0)
@@ -204,7 +205,11 @@ def lote(bd: ModuleType, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(settings, "LLM_BUDGET_USD_MONTHLY", 100.0)
     monkeypatch.setattr(fact_sheet, "extract_fact_sheet", _relee)
     monkeypatch.setattr("services.tech_signal.ingest_llm_technologies", lambda *_a, **_k: None)
-    guardia = SimpleNamespace(check=lambda: None, spent=lambda _ventana: estado.gastado)
+    guardia = SimpleNamespace(
+        check=lambda: None,
+        spent=lambda _ventana: estado.gastado,
+        compartido=lambda: estado.redis,
+    )
     monkeypatch.setattr("llm.budget.get_budget_guard", lambda: guardia)
     monkeypatch.setattr("services.modelos_llm.segundo_lector", lambda _tarea, _primero: "otro")
     return estado
@@ -226,6 +231,15 @@ def test_la_relectura_para_al_gastar_medio_mes(bd: ModuleType, lote: Any) -> Non
     resumen = documentos_embeddings._run_relectura_phase({"procesadas": 3})
     assert (resumen["procesadas"], resumen["aplazados"]) == (2, 1)
     assert documentos_embeddings._run_relectura_phase({"procesadas": 3})["procesadas"] == 0
+
+
+def test_sin_redis_no_se_relee(bd: ModuleType, lote: Any) -> None:
+    """El tope de medio mes no frenaría nada: el gasto empieza de cero cada noche."""
+    _expediente(bd, "dudosa", cierra_en=20)
+    _ficha(bd, "dudosa", "needs_review")
+    lote.redis = False
+    resumen = documentos_embeddings._run_relectura_phase({"procesadas": 3})
+    assert (resumen["procesadas"], resumen["aplazados"]) == (0, 1)
 
 
 def test_sin_examen_de_modelos_no_se_relee(

@@ -2,7 +2,8 @@ import type { Page, Response } from "@playwright/test";
 import { PRESUPUESTO_RECORRIDO_MS, test, expect } from "./cuenta-desechable";
 
 /**
- * Dirección: el resultado, la carga por persona y la actividad del equipo.
+ * Dirección: el resultado, el detalle y la carga por persona. La actividad del
+ * equipo vive en Equipo y su enlace de siempre sigue llegando.
  *
  * Con cuenta desechable: quien se da de alta es la propietaria de su
  * organización personal, que es justo el rol que ve Dirección. Con el usuario
@@ -31,31 +32,34 @@ test("la propietaria ve el resultado, la carga por persona y la actividad del eq
   // ── Resultado ────────────────────────────────────────────────────────────
   const cuadro = await conRespuesta(page, "/api/v1/pursuits/direccion", () => page.goto("/direccion"));
   expect(cuadro.status(), "GET /pursuits/direccion").toBe(200);
-  // La cuenta acaba de nacer: un solo vacío con lo que se verá, no tarjetas sin base.
-  await expect(page.getByText("Todavía no hay resultados que medir")).toBeVisible();
+  // La cuenta acaba de nacer: empieza por el objetivo, no por cifras sin base.
+  await expect(page.getByRole("heading", { name: "¿Hasta dónde quieres llegar?" })).toBeVisible();
   await expect(page.getByText("No se ha podido cargar Dirección")).toHaveCount(0);
   await expect(page.getByText("Dirección es solo para propietarios y administradores")).toHaveCount(0);
 
-  // El objetivo del año se fija junto a la cifra que se compara con él.
   await page.getByRole("button", { name: "Fijar el objetivo del año" }).click();
   await page.getByLabel("Importe adjudicado que quieres ganar al año (€)").fill("1.500.000");
   await page.getByRole("button", { name: "Guardar objetivo" }).click();
-  await expect(page.getByText(/ganados de 1\.500\.000\s€/)).toBeVisible();
+  await expect(page.getByText(/^Tu objetivo de \d{4} son 1,5\sM\s?€\./)).toBeVisible();
 
-  // ── Carga del equipo: una fila por persona activa ────────────────────────
+  // ── Detalle: sin cierres no abre seis capas vacías ───────────────────────
+  await page.goto("/direccion?vista=detalle");
+  await expect(page.getByText("Todavía no hay resultados que mirar")).toBeVisible();
+
+  // ── Equipo: sin horas que repartir lo dice, y cada persona tiene su fila ──
   const carga = await conRespuesta(page, "/api/v1/pursuits/direccion/carga", () => page.goto("/direccion?vista=carga"));
   expect(carga.status(), "GET /pursuits/direccion/carga").toBe(200);
-  await expect(page.getByRole("heading", { name: "Carga del equipo" })).toBeVisible();
-  const oportunidades = page.getByRole("table").filter({
-    has: page.getByRole("columnheader", { name: "Abiertas", exact: true, includeHidden: true }),
-  });
-  await expect(oportunidades.getByRole("row").filter({ hasText: cuenta.nombre })).toBeVisible();
+  await expect(page.getByText("Aún no hay horas que repartir.")).toBeVisible();
+  await page.getByText(/abiertas hoy, persona a persona$/).click();
+  const avisos = page.getByRole("table", { name: "Avisos por persona" });
+  await expect(avisos.getByRole("row").filter({ hasText: cuenta.nombre })).toBeVisible();
 
   // ── Actividad del equipo ─────────────────────────────────────────────────
   const actividad = await conRespuesta(page, "/api/v1/pursuits/actividad", () =>
     page.goto("/direccion?vista=actividad"),
   );
   expect(actividad.status(), "GET /pursuits/actividad").toBe(200);
+  await expect(page).toHaveURL(/\/equipo\?.*tab=actividad/);
   await expect(page.getByText("No se ha podido cargar la actividad")).toHaveCount(0);
   // Sin oportunidades todavía, la vista lo dice en vez de quedarse en blanco.
   await expect(page.getByText("Sin actividad", { exact: true })).toBeVisible();

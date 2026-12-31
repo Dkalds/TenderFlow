@@ -89,4 +89,6 @@ def test_solo_se_afirma_lo_que_se_puede_saber(
 
 def test_la_referencia_de_un_marco_que_no_esta_se_da_como_se_busca_en_su_fuente() -> None:
     assert referencia_legible("ted:649072-2024") == "TED 649072-2024"
+    pscp = "pscp:a99ff7ce-d6e4-4908-b23e-5b56c64b29c8:1431-0003/2025"
+    assert referencia_legible(pscp) == "PSCP 1431-0003/2025"
     assert referencia_legible("sin-prefijo") == "sin-prefijo"

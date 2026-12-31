@@ -396,23 +396,32 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-24 — Ver el trabajo del equipo desde Dirección
 
 - **Quién:** dirección. **Dónde:** `/direccion`.
-- El margen ponderado solo incluye ofertas abiertas con precio y costes de
-  ejecución; declara cuántas cubre. Los cierres llevan al detalle del acta
-  cuando existe y desglosan adjudicatarios, motivo y saldo conocido.
-- Para las altas del periodo ve la mediana hasta decidir cuando hay muestra,
-  las horas y el coste de preventa con su cobertura y el margen de los contratos
-  con importe y coste de ejecución conocidos. El saldo descuenta la preventa de
-  todas las ofertas solo si se cerraron todas y no faltan cifras. No mide ahorro
-  atribuible al producto. El CSV distingue datos ausentes de ceros registrados.
+- **Resultado** empieza por el año: cuánto lleva ganado, contrato a contrato,
+  frente a su objetivo y al año pasado a estas fechas, y en cuánto acabaría con
+  lo previsto. Marca una oferta presentada y ve cuánto le faltaría si la gana.
+- Debajo, cuánto, dónde y por qué no gana en el periodo, sin contar como pérdida
+  lo que no ganó nadie. Cada fila abre su pregunta en **Detalle**.
+- El primer día elige el objetivo a partir de lo que su NIF ganó el año pasado,
+  según lo publicado, y abre su primera oportunidad del Radar. Con menos de cinco
+  cierres ve cuántos le faltan y apunta cómo acabaron las presentadas; no ve
+  ninguna tasa.
+- **Detalle** responde seis preguntas, una abierta cada vez y con su enlace: si
+  el previsto es fiable, dónde gana, por qué no salen, si acierta el Radar, cuánto
+  cuesta ofertar y qué pasó con cada cierre. Decide si el previsto usa las
+  probabilidades de su histórico, y puede deshacerlo. De un motivo de pérdida pasa
+  a los cierres que lo sostienen, y de cada cierre a su oportunidad.
+- El gasto en preventa se reparte según cómo acabó cada oferta y dice a cuántas
+  les falta el coste. El margen solo cuenta los contratos con importe y coste de
+  ejecución conocidos.
 - Las retiradas del periodo y los descartes permanentes del Radar pueden sugerir
   ajustes con el recuento que los respalda. No cambian pesos ni alertas.
-- Ve la carga por persona y la actividad reciente de las oportunidades de la
-  organización; cada aviso de la carga abre en el tablero las que cuenta.
-- Ve el resultado del periodo sin contar como pérdida lo que no ganó nadie, y
-  se lo lleva en CSV.
-- Fija el objetivo del año y ve cuánto lleva, cuánto prevé el pipeline y cuánto
-  falta; decide si el valor ponderado usa las probabilidades de su histórico.
-- Con pocos cierres registrados ve los contratos publicados a su NIF.
+- **Equipo** enseña las horas de cada persona en las próximas cuatro semanas,
+  oferta a oferta, y las que no lleva nadie. Pasa una oferta a otra persona, con
+  todas sus tareas, y puede deshacerlo. Cada aviso por persona abre en el tablero
+  las oportunidades que cuenta.
+- Se lleva el cuadro en CSV, con el margen y el saldo ponderados y los cierres uno
+  a uno. Distingue datos ausentes de ceros registrados.
+- La actividad reciente está en Equipo › Actividad.
 
 ### CU-25 — Proteger mi cuenta con la verificación en dos pasos
 
@@ -618,7 +627,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   NIF declarado se le pide declararlo, y si algún admitido se publicó sin NIF
   no se le dice que no está.
 - En un contrato basado ve que lo es y que solo compiten los admitidos del
-  marco. Si la fuente publica cuál es su marco (TED lo hace) y ese marco está
+  marco. Si la fuente publica cuál es su marco (TED y la PSCP lo hacen) y ese marco está
   en el producto, ve cuántos admitidos tiene ese marco —en todos sus lotes: la
   fuente no dice de cuál cuelga el contrato—, si su organización es uno de
   ellos y hasta cuándo vive el marco, con enlace a su ficha. Si el marco se

@@ -132,7 +132,7 @@ y cada factor sale de algo que el código ya mide o declara:
 
 | Factor | De dónde sale | Cómo leerlo |
 |---|---|---|
-| Fichas por noche | Tope: `PLIEGO_FACTS_BATCH` (25) y `PLIEGO_FACTS_MAX_SECONDS` (1800 s), una corrida al día (`cron: "37 9 * * *"`). Real: `counts["procesadas"]` del log del job, o la tabla | `SELECT left(updated_at::text, 10) AS dia, count(*) FROM tender_fact_sheets WHERE updated_at::text >= to_char(now() - interval '30 days', 'YYYY-MM-DD') GROUP BY 1 ORDER BY 1` |
+| Fichas por noche | Tope: `PLIEGO_FACTS_BATCH` (25), más `PLIEGO_FACTS_EXTRA` (75) con el gasto en Redis, y `PLIEGO_FACTS_MAX_SECONDS` (1800 s), una corrida al día (`cron: "37 9 * * *"`). Real: `counts["procesadas"]` del log del job, o la tabla | `SELECT left(updated_at::text, 10) AS dia, count(*) FROM tender_fact_sheets WHERE updated_at::text >= to_char(now() - interval '30 days', 'YYYY-MM-DD') GROUP BY 1 ORDER BY 1` |
 | Coste por ficha | `llm/client.py::_record_usage`: tokens de entrada y salida × `_PRICE_PER_MTOK[modelo]`. Lo mismo alimenta `llm_cost_usd_total` y el acumulador del `BudgetGuard` | Con `REDIS_URL` en `pliegos.yml`: diferencia de la clave `llm:budget:daily:<AAAA-MM-DD>` antes y después de la corrida, dividida entre `procesadas`. Sin Redis el acumulador arranca de cero en cada corrida y no sirve para medir |
 | Cota superior por ficha | `services/rag/fact_sheet.py`: `_MAX_CONTEXT_CHARS` (56 000) + la plantilla de extracción (≤ `MAX_INTERNAL_QUESTION_LEN`, 12 000) de entrada, ≤ `_MAX_OUTPUT_TOKENS` (8 000) de salida; más la pasada de documentos, `_DOC_MAX_CONTEXT_CHARS` (32 000) de entrada y ≤ `_DOC_MAX_OUTPUT_TOKENS` (4 000) de salida | Con `nvidia/nemotron-3.5-super-vl-120b-a12b` a su precio **nocional** (0,20 / 0,80 USD por millón): ~20 000 tokens de entrada y 8 000 de salida dan ≤ 0,011 USD; la pasada de documentos (~9 000 y 4 000) suma ≤ 0,005: **≤ 0,016 USD por ficha** |
 
@@ -166,6 +166,28 @@ sería de 36 USD (45 × 30 × 0,027), pero la relectura para cuando el mes lleva
 mitad de `LLM_BUDGET_USD_MONTHLY` (25 USD), y no arranca sin un segundo lector examinado. El
 log `fact_sheet_segundo_lector` dice cuántas fichas lo necesitan; sin medir aún.
 
+**Medido el 2026-12-31** en los logs de ocho pasadas del 22 al 29 de diciembre (181 fichas,
+tokens reales × precio nocional): **0,0093 USD por ficha**, sin segundo lector, y 75 s de
+espera al modelo por ficha.
+
+Desde ese día el lote suma hasta 75 fichas de licitaciones abiertas (`PLIEGO_FACTS_EXTRA`) y
+lee 4 a la vez (`PLIEGO_FACTS_HILOS`), en los mismos 1800 s: caben unas 96 (de 67 a 141
+según lo que tarde el modelo esa noche), frente a 25. Sin probar aún en producción.
+
+| | Antes | Ahora, noche llena | Ahora, al día (31 abiertas de informática nuevas) |
+|---|---|---|---|
+| Fichas por noche | 17-25 | hasta 100 | 31 |
+| USD nocionales por noche | 0,23 | 0,93 | 0,29 |
+| USD nocionales en 30 noches | 7 | 28 | 9 |
+
+Con el segundo lector a la cota de arriba (0,027 por ficha), la noche llena son 2,70 USD. El
+extra y la relectura paran cuando el mes lleva gastada la mitad de `LLM_BUDGET_USD_MONTHLY`
+(25 USD); las 25 de siempre siguen, como se decidió el 2026-10-30. **Solo se activan si el
+gasto cuenta en Redis.** Del 22 al 30 de diciembre no contaba: el secret `REDIS_URL` de
+GitHub lleva a `localhost`, el acumulado empezaba de cero cada noche y ningún tope mensual
+frenaba. Mientras siga así se leen las 25, de una en una, no hay relectura y sale un aviso
+por semana. Cómo arreglarlo: [SECURITY.md](SECURITY.md#redis-redis_password-y-redis_url).
+
 **Decisión del propietario (2026-10-30):** se acepta que la cota de
 `tender-facts-v7` supere `LLM_BUDGET_USD_MONTHLY`, sin subir ese presupuesto ni
 bajar `PLIEGO_FACTS_BATCH`. Motivo: con NVIDIA el facturado es 0. Riesgo
@@ -183,7 +205,7 @@ cerrado; y una ficha `failed` solo vuelve al lote si su licitación sigue
 abierta (o tiene oportunidad o favorito) y el fallo puede no repetirse: una vez
 por versión del extractor, cuando cambian los documentos si el fallo era de
 ellos, o cada `PLIEGO_FACTS_REINTENTO_DIAS` (3) si era del proveedor. Cambia
-qué fichas se pagan, no cuántas: el número lo sigue fijando `PLIEGO_FACTS_BATCH`.
+qué fichas se pagan, no cuántas.
 
 Desde el 2026-12-30 el cierre de cada pasada pide además la ficha de lo que
 saldrá en el resumen diario y aún no la tiene
@@ -206,10 +228,10 @@ pasada y `ficha_anticipada_omitida`, las que se dejaron.
 
 | Concepto | Valor |
 |---|---|
-| Coste por ficha medido (USD, con fecha) | **por medir** tras la primera semana con Redis compartido |
+| Coste por ficha medido (USD, con fecha) | 0,0093 sin segundo lector (2026-12-31, logs de `pliegos.yml`); con él, **por medir** |
 | Gasto mensual medido (USD, con fecha) | **por medir** |
 | **Tope mensual acordado para la ficha nocturna** | **por fijar — lo decide el propietario (D52)** |
-| Qué se hace al alcanzarlo | **por fijar** (bajar `PLIEGO_FACTS_BATCH`, o `PLIEGO_FACTS_ENABLED=false`) |
+| Qué se hace al alcanzarlo | **por fijar** (bajar `PLIEGO_FACTS_EXTRA` o `PLIEGO_FACTS_BATCH`, o `PLIEGO_FACTS_ENABLED=false`) |
 
 ---
 

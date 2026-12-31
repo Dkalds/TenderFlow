@@ -247,6 +247,7 @@ class CondicionesDeAviso:
     #: Código CODICE, como `Licitacion.procedimiento`.
     procedimiento: str | None = None
     peso_precio_pct: float | None = None
+    marco_ref: str | None = None
 
 
 @dataclass
@@ -1068,8 +1069,9 @@ def guardar_condiciones_de_avisos(avisos: list[CondicionesDeAviso]) -> None:
         _replace_condiciones(c, avisos)
         c.executemany(
             "UPDATE licitaciones SET procedimiento = COALESCE(%s, procedimiento), "
-            "peso_precio_pct = COALESCE(%s, peso_precio_pct) WHERE id_externo = %s",
-            [(a.procedimiento, a.peso_precio_pct, a.id_externo) for a in avisos],
+            "peso_precio_pct = COALESCE(%s, peso_precio_pct), "
+            "marco_ref = COALESCE(%s, marco_ref) WHERE id_externo = %s",
+            [(a.procedimiento, a.peso_precio_pct, a.marco_ref, a.id_externo) for a in avisos],
         )
 
 

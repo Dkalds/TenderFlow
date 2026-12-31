@@ -308,6 +308,11 @@ class BudgetGuard:
                 return float(str(raw)) if raw is not None else 0.0
         return self._mem_get(key)
 
+    def compartido(self) -> bool:
+        """¿Cuenta ahora mismo en Redis? En memoria solo sabe del gasto de este proceso."""
+        self.spent("monthly")
+        return self._get_redis() is not None
+
     def _incr(self, key: str, cost_usd: float, ttl: int) -> None:
         client = self._preparar_redis()
         if client is not None:
@@ -429,6 +434,17 @@ def medio_mes_gastado() -> bool:
 
     tope = settings.LLM_BUDGET_USD_MONTHLY / 2
     return tope > 0 and get_budget_guard().spent("monthly") >= tope
+
+
+def queda_medio_mes() -> bool:
+    """¿Consta que no se ha gastado la mitad del mes? Sin Redis o sin tope mensual, no."""
+    from config import settings
+
+    return (
+        settings.LLM_BUDGET_USD_MONTHLY > 0
+        and not medio_mes_gastado()
+        and get_budget_guard().compartido()
+    )
 
 
 def reset_budget_guard() -> None:

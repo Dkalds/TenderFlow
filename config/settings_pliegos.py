@@ -67,6 +67,15 @@ class PliegosSettings(BaseSettings):
     # Holgado: con 100, el tope de reloj no llegaba a cortar y sobraba media fase.
     PLIEGO_EMBED_BATCH: int = 5000
     PLIEGO_FACTS_BATCH: int = 25
+    # Fichas de más por noche, solo de licitaciones abiertas (o con oportunidad o
+    # favorito) y solo mientras el gasto cuente en Redis y no llegue a medio
+    # `LLM_BUDGET_USD_MONTHLY`. El 2026-12-31 entraban unas 31 abiertas de informática
+    # al día y había 185 con texto sin leer. 0 = solo el lote de arriba.
+    PLIEGO_FACTS_EXTRA: int = 75
+    # Fichas que se leen a la vez con esa misma condición; sin ella, de una en una.
+    # Casi todo el tiempo es esperar al modelo. NVIDIA atendió 8 a la vez sin rechazar
+    # ninguna (2026-12-31); 4 caben en `DB_POOL_SIZE` (5) y son unas 7 peticiones/min.
+    PLIEGO_FACTS_HILOS: int = 4
     # Tope de reloj por fase del mismo job, en segundos (0 = sin tope). El lote
     # por número no acota la duración: 300 documentos tardaron de 17 a 37 min
     # en septiembre de 2026 y 100 embeddings de 15 a más de 25, así que del run
@@ -92,7 +101,7 @@ class PliegosSettings(BaseSettings):
     # vigente del extractor. Los demás fallos no esperan a esto: los de una
     # versión anterior se reintentan una vez y los de los documentos cuando
     # estos cambian (`TenderFactSheetsRepository.list_pending_licitaciones`).
-    # Los reintentos salen del mismo `PLIEGO_FACTS_BATCH`: no suben el gasto.
+    # Los reintentos salen del mismo lote: no suben el gasto.
     # Tres días y no una semana: el plazo de una abierta no espera, y tras tres
     # vacías seguidas el lote ya cambia de modelo (`llm/disponibilidad.py`).
     PLIEGO_FACTS_REINTENTO_DIAS: int = 3
