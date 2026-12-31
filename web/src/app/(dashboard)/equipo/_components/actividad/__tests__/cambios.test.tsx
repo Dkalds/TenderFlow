@@ -47,8 +47,13 @@ const CSV = "id,ts,event_type\n1,2026-10-21,org.created\n";
 const onVer = vi.fn();
 
 /** Pinta los cambios con la API doblada y devuelve las URLs del rastro pedidas hasta ahora. */
-function pintar({ csv = CSV, rastro }: { csv?: string; rastro?: Response } = {}) {
+function pintar({
+  csv = CSV,
+  rastro,
+  conexiones = [],
+}: { csv?: string; rastro?: Response; conexiones?: object[] } = {}) {
   const fetchMock = servir((url) => {
+    if (url === "/api/v1/webhooks?organization_id=7") return conexiones;
     if (url.startsWith("/api/v1/organizations/7/members")) return MIEMBROS;
     if (!url.startsWith("/api/v1/organizations/7/audit")) return respuesta(404, { detail: "no esperada" });
     if (rastro) return rastro;
@@ -86,6 +91,14 @@ describe("Cambios", () => {
       "/api/v1/organizations/7/audit?limit=50",
       "/api/v1/organizations/7/audit?limit=50&cursor=c2",
     ]);
+  });
+
+  it("un programa que no recibe los avisos se dice encima y lleva a arreglarlo", async () => {
+    const crm = { id: 5, name: "CRM", formato: "json", active: true, last_status: 500 };
+    pintar({ conexiones: [crm, { ...crm, id: 4, name: "Slack", last_status: 200 }] });
+    expect(await screen.findByText("CRM no responde")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Arreglar" }));
+    expect(onVer).toHaveBeenCalledWith("integraciones");
   });
 
   it("las fechas acotan la consulta, y un rango al revés no se pide", async () => {

@@ -45,8 +45,8 @@ const montar = () => render(<Conexiones />, { wrapper: conProveedores() });
 const pulsar = (donde: HTMLElement, name: string) => fireEvent.click(within(donde).getByRole("button", { name }));
 const fila = async (nombre: string) => (await screen.findByText(nombre)).closest("li")!;
 
-/** Pulsa «Rotar» o «Revocar» en la clave viva y devuelve el diálogo que abre. */
-async function abrir(accion: "Rotar" | "Revocar") {
+/** Pulsa «Cambiar» o «Retirar» en la clave viva y devuelve el diálogo que abre. */
+async function abrir(accion: "Cambiar" | "Retirar") {
   montar();
   pulsar(await fila("CRM"), accion);
   return screen.findByRole("dialog");
@@ -57,11 +57,11 @@ describe("Claves: listado", () => {
     montar();
     const activa = within(await fila("CRM"));
     expect(activa.getByText(/Último uso/)).toBeInTheDocument();
-    expect(activa.getByRole("button", { name: "Rotar" })).toBeInTheDocument();
-    expect(activa.getByRole("button", { name: "Revocar" })).toBeInTheDocument();
+    expect(activa.getByRole("button", { name: "Cambiar" })).toBeInTheDocument();
+    expect(activa.getByRole("button", { name: "Retirar" })).toBeInTheDocument();
 
     const revocada = within(await fila("Vieja"));
-    expect(revocada.getByText("Revocada")).toBeInTheDocument();
+    expect(revocada.getByText("Retirada")).toBeInTheDocument();
     expect(revocada.getByText(/Sin usar/)).toBeInTheDocument();
     expect(revocada.queryByRole("button")).not.toBeInTheDocument();
   });
@@ -71,15 +71,15 @@ describe("Claves: listado", () => {
     montar();
     const caducada = within(await fila("CRM"));
     expect(caducada.getByText("Caducada")).toBeInTheDocument();
-    expect(caducada.queryByRole("button", { name: "Rotar" })).not.toBeInTheDocument();
+    expect(caducada.queryByRole("button", { name: "Cambiar" })).not.toBeInTheDocument();
   });
 });
 
 describe("Claves: revocar", () => {
   it("pide confirmación y apaga la clave", async () => {
-    const dialogo = await abrir("Revocar");
+    const dialogo = await abrir("Retirar");
     expect(within(dialogo).getByText(/dejará de entrar al momento/)).toBeInTheDocument();
-    pulsar(dialogo, "Revocar clave");
+    pulsar(dialogo, "Retirar la clave");
 
     await waitFor(() => expect(api.llamadas(REVOCAR)).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -89,19 +89,19 @@ describe("Claves: revocar", () => {
 
   it("con la sesión antigua ofrece volver a entrar dentro del diálogo", async () => {
     api.respuestas[REVOCAR] = REAUTENTICACION;
-    const dialogo = await abrir("Revocar");
-    pulsar(dialogo, "Revocar clave");
+    const dialogo = await abrir("Retirar");
+    pulsar(dialogo, "Retirar la clave");
     expect(await within(dialogo).findByRole("button", { name: "Volver a entrar" })).toBeInTheDocument();
   });
 });
 
 describe("Claves: rotar", () => {
   it("entrega la clave nueva una sola vez y dice hasta cuándo vale la anterior", async () => {
-    const dialogo = await abrir("Rotar");
+    const dialogo = await abrir("Cambiar");
     // Una semana de gracia por defecto, como la API.
     expect(within(dialogo).getByRole("button", { name: "Una semana" })).toHaveAttribute("aria-pressed", "true");
     pulsar(dialogo, "Un día");
-    pulsar(dialogo, "Rotar clave");
+    pulsar(dialogo, "Cambiar la clave");
 
     const aviso = await screen.findByRole("alert");
     expect(within(aviso).getByText("tf_nueva")).toBeInTheDocument();
@@ -114,9 +114,9 @@ describe("Claves: rotar", () => {
 
   it("sin gracia, dice que la anterior ya no vale", async () => {
     api.respuestas[ROTAR] = rotada("2026-10-12T10:00:00+00:00");
-    const dialogo = await abrir("Rotar");
+    const dialogo = await abrir("Cambiar");
     pulsar(dialogo, "Ninguno");
-    pulsar(dialogo, "Rotar clave");
+    pulsar(dialogo, "Cambiar la clave");
     expect(await screen.findByText(/La anterior ya no vale/)).toBeInTheDocument();
   });
 });

@@ -670,6 +670,7 @@ export const feedbackKeys = {
 
 export const webhookKeys = {
   all: ["webhooks"] as const,
+  deEquipo: (organizationId: number) => ["webhooks", "organizacion", organizationId] as const,
   eventTypes: ["webhooks", "event-types"] as const,
   deliveries: (webhookId: number | null) => ["webhooks", "deliveries", webhookId] as const,
 };

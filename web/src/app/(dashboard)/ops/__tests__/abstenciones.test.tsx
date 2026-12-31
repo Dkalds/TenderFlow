@@ -11,7 +11,7 @@ import { fallo, montarOps } from "./montar-ops";
 
 describe("lecturas caídas de Ops", () => {
   it("con el historial de entregas caído dice que falló, no «sin entregas»", async () => {
-    montarOps(<DeliveriesPanel webhookId={3} />, fallo);
+    montarOps(<DeliveriesPanel webhookId={3} organizationId={null} />, fallo);
 
     expect(await screen.findByText("No se pudo cargar el historial de entregas")).toBeInTheDocument();
     expect(screen.queryByText(/Sin entregas/)).not.toBeInTheDocument();

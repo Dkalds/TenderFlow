@@ -45,10 +45,10 @@ export function RotarClaveDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[min(32rem,calc(100vw-2rem))] p-5">
-        <DialogTitle>Rotar «{nombreDe(clave)}»</DialogTitle>
+        <DialogTitle>Cambiar «{nombreDe(clave)}»</DialogTitle>
         <DialogDescription className="mt-1">
-          Se crea otra clave con los mismos permisos. Elige cuánto tiempo sigue valiendo la anterior, para cambiarla en
-          tu integración sin cortes.
+          Se crea otra clave con los mismos permisos. Elige cuánto tiempo sigue valiendo la anterior, para ponerla en tu
+          programa sin cortes.
         </DialogDescription>
         <FormularioRotar
           clave={clave}
@@ -101,7 +101,7 @@ function FormularioRotar({
         <p className="text-tf-meta mb-1.5 font-medium">Margen para la clave anterior</p>
         <Segmented aria-label="Margen para la clave anterior" value={gracia} onChange={setGracia} options={GRACIAS} />
       </div>
-      <ErrorDeAccion error={rotar.error} accion="rotar la clave" />
+      <ErrorDeAccion error={rotar.error} accion="cambiar la clave" />
       <div className="flex justify-end gap-2">
         <DialogClose asChild>
           <Button type="button" variant="ghost" size="sm">
@@ -109,7 +109,7 @@ function FormularioRotar({
           </Button>
         </DialogClose>
         <Button type="button" size="sm" disabled={rotar.isPending} onClick={confirmar}>
-          Rotar clave
+          Cambiar la clave
         </Button>
       </div>
     </div>
@@ -130,7 +130,7 @@ export function RevocarClaveDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[min(32rem,calc(100vw-2rem))] p-5">
-        <DialogTitle>Revocar «{nombreDe(clave)}»</DialogTitle>
+        <DialogTitle>Retirar «{nombreDe(clave)}»</DialogTitle>
         <DialogDescription className="mt-1">
           Lo que use esta clave dejará de entrar al momento. No se puede deshacer: si vuelves a necesitarla, crea otra.
         </DialogDescription>
@@ -152,7 +152,7 @@ function FormularioRevocar({
   const revocar = useRevocarClave(organizationId);
   return (
     <div className="mt-4 flex flex-col gap-4">
-      <ErrorDeAccion error={revocar.error} accion="revocar la clave" />
+      <ErrorDeAccion error={revocar.error} accion="retirar la clave" />
       <div className="flex justify-end gap-2">
         <DialogClose asChild>
           <Button type="button" variant="ghost" size="sm">
@@ -166,7 +166,7 @@ function FormularioRevocar({
           disabled={revocar.isPending}
           onClick={() => revocar.mutate(clave.id, { onSuccess: onHecho })}
         >
-          Revocar clave
+          Retirar la clave
         </Button>
       </div>
     </div>

@@ -1,9 +1,5 @@
 /**
- * Webhooks — entrega HMAC de eventos a sistemas externos.
- *
- * El backend estaba completo (firma HMAC, reintentos, DNS-pinning, historial
- * de entregas) pero no había ninguna superficie de usuario: usarlo exigía
- * llamar a la API a mano. Estos hooks son su cliente.
+ * Webhooks — entrega HMAC de eventos a sistemas externos: las conexiones de Equipo.
  *
  * Todos los tipos se derivan del esquema generado (`lib/api-types.ts`): un
  * campo que la API no envía deja de compilar aquí en vez de aparecer como
@@ -53,6 +49,15 @@ export function useWebhookEventTypes() {
   });
 }
 
+/** Las conexiones de una organización. La vista global del administrador es otra ruta (`/ops`). */
+export function useWebhooksDeEquipo(organizationId: number) {
+  return useQuery({
+    queryKey: webhookKeys.deEquipo(organizationId),
+    queryFn: () => fetchWithAuth<WebhookOut[]>(conOrganizacion("/api/v1/webhooks", organizationId)),
+    meta: META_ERROR_EN_LINEA,
+  });
+}
+
 export function useWebhookDeliveries(webhookId: number | null, organizationId?: number | null) {
   return useQuery({
     queryKey: webhookKeys.deliveries(webhookId),
@@ -72,10 +77,9 @@ export function useCreateWebhook() {
   const qc = useQueryClient();
   return useMutation<WebhookCreateResponse, unknown, WebhookCreateInput>({
     mutationFn: (input) => apiMutate<WebhookCreateResponse>("POST", "/api/v1/webhooks", input),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: WEBHOOKS_KEY });
-    },
-    meta: { errorTitle: "No se pudo crear el webhook" },
+    // Se espera a la lista: quien la crea pasa a verla en cuanto esto resuelve.
+    onSuccess: () => qc.invalidateQueries({ queryKey: WEBHOOKS_KEY }),
+    meta: META_ERROR_EN_LINEA,
   });
 }
 
@@ -87,7 +91,7 @@ export function useUpdateWebhook(organizationId?: number | null) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: WEBHOOKS_KEY });
     },
-    meta: { errorTitle: "No se pudo actualizar el webhook" },
+    meta: META_ERROR_EN_LINEA,
   });
 }
 
@@ -97,29 +101,21 @@ export function useDeleteWebhook(organizationId?: number | null) {
     mutationFn: (id) => apiMutate<void>("DELETE", conOrganizacion(`/api/v1/webhooks/${id}`, organizationId)),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: WEBHOOKS_KEY });
-      toast.success("Webhook eliminado");
+      toast.success("Conexión quitada");
     },
-    meta: { errorTitle: "No se pudo eliminar el webhook" },
+    meta: { errorTitle: "No se pudo quitar la conexión" },
   });
 }
 
-/** Entrega de prueba. Devuelve el resultado real, incluido el fallo. */
+/** Entrega de prueba. Devuelve el resultado real: que no llegue no es un error de la app, y lo dice quien llama. */
 export function usePingWebhook(organizationId?: number | null) {
   const qc = useQueryClient();
   return useMutation<WebhookPingResult, unknown, number>({
     mutationFn: (id) =>
       apiMutate<WebhookPingResult>("POST", conOrganizacion(`/api/v1/webhooks/${id}/ping`, organizationId)),
-    onSuccess: (result) => {
-      void qc.invalidateQueries({ queryKey: WEBHOOKS_KEY });
-      if (result.success) {
-        toast.success(`Entrega correcta (HTTP ${result.status_code ?? "?"})`);
-      } else {
-        // Un ping fallido no es un error de la app: es el resultado que el
-        // usuario vino a comprobar, y su motivo es la información útil.
-        toast.warning(`La entrega falló tras ${result.attempts ?? 1} intento(s): ${result.error ?? "sin detalle"}`);
-      }
-    },
-    meta: { errorTitle: "No se pudo enviar la entrega de prueba" },
+    // Se espera a la lista: el resultado se lee junto al estado que deja la prueba.
+    onSuccess: () => qc.invalidateQueries({ queryKey: WEBHOOKS_KEY }),
+    meta: { errorTitle: "No se pudo mandar la prueba" },
   });
 }
 
@@ -138,35 +134,37 @@ export function useRotateWebhookSecret(organizationId?: number | null) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: WEBHOOKS_KEY });
     },
-    meta: { errorTitle: "No se pudo rotar el secreto" },
+    meta: { errorTitle: "No se pudo cambiar la clave" },
   });
 }
 
 /**
- * Reencola una entrega fallida (`POST …/deliveries/{id}/redeliver`, C2.4).
+ * Reencola entregas fallidas (`POST …/deliveries/{id}/redeliver`, C2.4) y devuelve cuántas.
  *
  * La API responde 202: no reenvía en la petición, la marca para que el job de
- * reintentos la recoja. Por eso el aviso dice «en cola» y no «entregada», y el
- * historial se vuelve a pedir para que la fila lo refleje.
+ * reintentos la recoja. Por eso se dice «en cola» y no «entregada», y el
+ * historial se vuelve a pedir para que lo refleje.
  */
 export function useRedeliverWebhook(webhookId: number, organizationId?: number | null) {
   const qc = useQueryClient();
-  return useMutation<unknown, unknown, number>({
-    mutationFn: (deliveryId) =>
-      apiMutate<unknown>(
-        "POST",
-        conOrganizacion(`/api/v1/webhooks/${webhookId}/deliveries/${deliveryId}/redeliver`, organizationId),
-      ),
-    onSuccess: () => {
-      toast.success("Entrega en cola: se reenviará en el próximo ciclo de reintentos");
+  return useMutation<number, unknown, readonly number[]>({
+    mutationFn: async (entregas) => {
+      let encoladas = 0;
+      for (const id of entregas) {
+        try {
+          await apiMutate(
+            "POST",
+            conOrganizacion(`/api/v1/webhooks/${webhookId}/deliveries/${id}/redeliver`, organizationId),
+          );
+          encoladas += 1;
+        } catch (error) {
+          // 409: entre tanto ya llegó. Las demás siguen su camino.
+          if (!(error instanceof ApiError && error.status === 409)) throw error;
+        }
+      }
+      return encoladas;
     },
-    meta: {
-      errorTitle: "No se pudo reenviar la entrega",
-      errorDescription: (error: unknown) =>
-        error instanceof ApiError && error.status === 409
-          ? "Esa entrega ya se completó o no se puede reenviar"
-          : undefined,
-    },
+    meta: { errorTitle: "No se pudieron reenviar los avisos" },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: webhookKeys.deliveries(webhookId) });
     },
