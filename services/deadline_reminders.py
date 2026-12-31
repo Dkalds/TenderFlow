@@ -22,7 +22,6 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from db.events import agregados_con_evento, append_domain_event
-from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuits import PursuitRepository
 from db.repositories.watchlist import PlazoLicitacion, WatchlistRepository
 from observability.logging import get_logger
@@ -111,13 +110,7 @@ def _candidato(
 
 
 def _emitir(candidatos: list[_Candidato]) -> int:
-    """Escribe los recordatorios que aún no tienen evento. Devuelve cuántos.
-
-    Los de quien ya no está en la organización no salen: el favorito o la
-    oportunidad siguen a su nombre después de irse.
-    """
-    activas = OrganizationRepository().membresias_activas({c[3] for c in candidatos})
-    candidatos = [c for c in candidatos if (c[3], int(c[2]["seguidores"][0]["user_id"])) in activas]
+    """Escribe los recordatorios que aún no tienen evento. Devuelve cuántos."""
     emitidos = 0
     for tipo in sorted({c[0] for c in candidatos}):
         del_tipo = [c for c in candidatos if c[0] == tipo]

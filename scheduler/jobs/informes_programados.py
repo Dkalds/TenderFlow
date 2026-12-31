@@ -94,7 +94,10 @@ def _destinatarios(fila: ProgramacionRow) -> list[tuple[int | None, str]]:
     activos = [m for m in miembros if int(m["user_id"]) in dentro]
     explicitos = [str(c).strip() for c in fila.get("destinatarios") or [] if str(c).strip()]
     if explicitos:
-        por_correo = {str(m["email"]).strip().lower(): int(m["user_id"]) for m in miembros}
+        # Los activos al final: si dos cuentas comparten correo, gana la que sigue.
+        por_correo = {
+            str(m["email"]).strip().lower(): int(m["user_id"]) for m in [*miembros, *activos]
+        }
         salida: list[tuple[int | None, str]] = []
         for correo in explicitos:
             user_id = por_correo.get(correo.lower())

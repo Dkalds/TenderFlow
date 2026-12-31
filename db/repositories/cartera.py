@@ -287,19 +287,16 @@ class CarteraRepository:
     def vencen_entre(self, *, desde_iso: str, hasta_iso: str) -> list[VencimientoCarteraRow]:
         """Contratos cuyo fin efectivo cae en la ventana. Lo usa el job de avisos.
 
-        Trae al responsable de la oportunidad ganada, que es a quien se avisa,
-        solo si sigue en el equipo.
+        Trae al responsable de la oportunidad ganada: es a quien se avisa.
         """
         with connect_read() as conn:
             cur = conn.execute(
                 "SELECT c.id, c.organization_id, c.pursuit_id, c.licitacion_id, "
                 "       c.fecha_fin_efectiva, c.renovacion_pursuit_id, "
-                "       l.titulo, l.organo_contratacion, m.user_id AS responsible_user_id "
+                "       l.titulo, l.organo_contratacion, p.responsible_user_id "
                 "FROM contratos_cartera c "
                 "JOIN licitaciones l ON l.id_externo = c.licitacion_id "
                 "LEFT JOIN pursuits p ON p.id = c.pursuit_id "
-                "LEFT JOIN organization_memberships m ON m.organization_id = c.organization_id "
-                "  AND m.user_id = p.responsible_user_id AND m.status = 'active' "
                 "WHERE c.fecha_fin_efectiva IS NOT NULL "
                 "  AND c.fecha_fin_efectiva >= %s AND c.fecha_fin_efectiva < %s "
                 "ORDER BY c.fecha_fin_efectiva",

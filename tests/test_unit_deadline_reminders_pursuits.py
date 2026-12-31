@@ -32,12 +32,6 @@ def outbox(monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr(mod, "agregados_con_evento", doble.ya)
     monkeypatch.setattr(mod, "condiciones_oficiales_de", doble.condiciones)
     monkeypatch.setattr(mod, "append_domain_event", lambda *a, **_: escritos.append(a[3]))
-    # Aquí todos siguen en su equipo; quien salió, en test_baja_miembro_integracion.py.
-    monkeypatch.setattr(
-        mod.OrganizationRepository,
-        "membresias_activas",
-        lambda _self, orgs: {(org, user_id) for org in orgs for user_id in range(1, 20)},
-    )
     return doble
 
 
@@ -347,9 +341,7 @@ def test_un_evento_que_la_base_rechaza_no_corta_el_lote(
     monkeypatch.setattr(mod, "append_domain_event", append)
     tipo = "plazo.recordatorio"
 
-    de_7, de_8 = ({"seguidores": [{"user_id": user_id}]} for user_id in (7, 8))
-
-    assert mod._emitir([(tipo, "a:LIC-1:7:70", de_7, 70), (tipo, "a:LIC-2:8:80", de_8, 80)]) == 1
+    assert mod._emitir([(tipo, "a:LIC-1:7:70", {}, 70), (tipo, "a:LIC-2:8:80", {}, 80)]) == 1
     assert [c.args[1] for c in append.call_args_list] == ["a:LIC-1:7:70", "a:LIC-2:8:80"]
 
 

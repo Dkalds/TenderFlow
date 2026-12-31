@@ -255,8 +255,28 @@ class WatchlistRepository:
         cita, y sin el id el correo saldría sin sus criterios.
 
         ``rule_organization_id`` es la organización de la regla: contra su
-        capacidad se calcula el checklist que el correo enseña (B3).
+        capacidad se calcula el checklist que el correo enseña (B3). Por eso antes
+        de leer se descartan los avisos encolados de quien salió de esa
+        organización o tiene la cuenta de baja: se dan por enviados.
         """
+        with connect() as c:
+            c.execute(
+                "UPDATE pending_digests pd SET sent = 1 "
+                "WHERE pd.sent = 0 AND pd.frequency = %s AND ("
+                "  EXISTS (SELECT 1 FROM users u "
+                "          WHERE u.id = pd.user_id AND u.deactivated_at IS NOT NULL) "
+                "  OR EXISTS (SELECT 1 FROM ("
+                "      SELECT r.organization_id FROM watchlist_rules r "
+                "       WHERE r.id = pd.entry_id AND r.user_id = pd.user_id "
+                "      UNION ALL "
+                "      SELECT de.organization_id FROM domain_events de "
+                "       WHERE pd.entry_id < 0 AND de.id = (-pd.entry_id) / 100) o "
+                "    WHERE o.organization_id IS NOT NULL AND pd.user_id IS NOT NULL "
+                "      AND NOT EXISTS (SELECT 1 FROM organization_memberships m "
+                "        WHERE m.organization_id = o.organization_id "
+                "          AND m.user_id = pd.user_id AND m.status = 'active')))",
+                (frequency,),
+            )
         with connect_read() as c:
             cur = c.execute(
                 "SELECT pd.id, pd.recipient_email, pd.entry_id, pd.licitacion_id, pd.user_key, "

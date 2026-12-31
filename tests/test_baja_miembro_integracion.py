@@ -17,10 +17,10 @@ from db.password_reset import (
     create_reset_token_for_user,
 )
 from db.repositories import report_schedules
-from db.repositories.cartera import CarteraRepository
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuit_tasks import PursuitTasksRepository
 from db.repositories.user_profiles import get_user_profile, upsert_user_profile
+from db.repositories.watchlist import WatchlistRepository
 from db.repositories.watchlist_rules import (
     fila_de_regla,
     filas_de_reglas_a_evaluar,
@@ -29,6 +29,8 @@ from db.repositories.watchlist_rules import (
 from db.repositories.webhooks import WebhookRepository
 from db.users import deactivate_user, reactivate_user
 from db.watchlist_empresas import WatchlistEmpresaEntry, add_entry, list_all
+from scheduler.jobs import event_dispatch
+from services.cartera import emitir_avisos_de_fin
 from services.deadline_reminders import check_pursuit_deadlines
 from services.pursuit_awards import _destinatarios as destinatarios_de_adjudicacion
 from shared.dates import hoy_peninsular
@@ -171,15 +173,14 @@ def test_un_aviso_de_cuenta_sin_verificar_no_gasta_el_enlace_vigente_del_titular
 
 def _oportunidad(equipo: dict, id_externo: str, **campos: object) -> int:
     sembrar_licitacion(id_externo, f"Expediente {id_externo}")
-    return insertar(
-        "pursuits",
-        organization_id=equipo["organization_id"],
-        licitacion_id=id_externo,
-        responsible_user_id=equipo["miembro"],
-        created_at="2026-09-01",
-        updated_at="2026-09-01",
-        **campos,
-    )
+    fila = {
+        "organization_id": equipo["organization_id"],
+        "licitacion_id": id_externo,
+        "responsible_user_id": equipo["miembro"],
+        "created_at": "2026-09-01",
+        "updated_at": "2026-09-01",
+    }
+    return insertar("pursuits", **fila | campos)
 
 
 def _sale(equipo: dict) -> None:
@@ -212,44 +213,81 @@ def test_el_informe_semanal_no_llega_a_quien_salio_ni_a_una_cuenta_de_baja(equip
     assert correos(*lista) == ["buzon@example.test"]
 
 
-def test_el_fin_de_un_contrato_en_cartera_no_se_avisa_a_quien_salio(equipo):
-    pursuit_id = _oportunidad(equipo, "BAJA-2", status="won")
-    insertar(
-        "contratos_cartera",
-        organization_id=equipo["organization_id"],
-        pursuit_id=pursuit_id,
-        licitacion_id="BAJA-2",
-        fecha_fin_efectiva="2026-12-01",
-        created_at="2026-09-01",
-        updated_at="2026-09-01",
-    )
-
-    def responsable() -> int | None:
-        (fila,) = CarteraRepository().vencen_entre(desde_iso="2026-11-01", hasta_iso="2027-01-01")
-        return fila["responsible_user_id"]
-
-    assert responsable() == equipo["miembro"]
-    _sale(equipo)
-    assert responsable() is None
-
-
-def test_los_recordatorios_de_plazo_no_llegan_a_quien_salio(equipo):
-    manana = (hoy_peninsular() + timedelta(days=1)).isoformat()
-    _oportunidad(
-        equipo,
-        "BAJA-3",
-        status="preparing",
-        next_action="Cerrar el precio con dirección",
-        next_action_due=manana,
-    )
+def test_el_despachador_no_entrega_a_quien_salio(equipo, monkeypatch):
+    """Cartera por correo y campana, próxima acción por campana: lo que lleva a su nombre."""
+    monkeypatch.setattr(event_dispatch, "_canal_webhook", lambda *_a, **_k: 0)
+    hoy = hoy_peninsular()
+    for quien in ("owner", "miembro"):
+        _oportunidad(
+            equipo,
+            f"BAJA-{quien}",
+            responsible_user_id=equipo[quien],
+            status="preparing",
+            next_action="Cerrar el precio con dirección",
+            next_action_due=(hoy + timedelta(days=1)).isoformat(),
+        )
+        insertar(
+            "contratos_cartera",
+            organization_id=equipo["organization_id"],
+            pursuit_id=_oportunidad(
+                equipo, f"BAJA-C-{quien}", responsible_user_id=equipo[quien], status="won"
+            ),
+            licitacion_id=f"BAJA-C-{quien}",
+            fecha_fin_efectiva=(hoy + timedelta(days=20)).isoformat(),
+            created_at="2026-09-01",
+            updated_at="2026-09-01",
+        )
+    assert (check_pursuit_deadlines(), emitir_avisos_de_fin()) == (2, 2)
     _sale(equipo)
 
-    assert check_pursuit_deadlines() == 0
+    event_dispatch.dispatch_pending()
 
-    # Control: con alguien del equipo al frente, el mismo recordatorio sale.
     with connect() as c:
-        c.execute("UPDATE pursuits SET responsible_user_id = %s", (equipo["owner"],))
-    assert check_pursuit_deadlines() == 1
+        campana = c.execute("SELECT user_id, type FROM user_notifications").fetchall()
+        correo = c.execute("SELECT user_id FROM pending_digests").fetchall()
+    assert {fila[0] for fila in campana} == {equipo["owner"]}
+    assert len(campana) == 2
+    assert [fila[0] for fila in correo] == [equipo["owner"]]
+
+
+@pytest.mark.parametrize("como", ["sale", "cuenta_de_baja"])
+def test_lo_que_ya_estaba_en_la_cola_del_resumen_no_sale(equipo, como):
+    sembrar_licitacion("BAJA-COLA", "Expediente")
+    repo = WatchlistRepository()
+    for quien in ("owner", "miembro"):
+        user_id = equipo[quien]
+        rule_id = insertar(
+            "watchlist_rules",
+            user_key=f"u{user_id}",
+            user_id=user_id,
+            organization_id=equipo["organization_id"],
+            nombre="Privada",
+            email=f"{quien}@example.test",
+            frequency="weekly",
+            visibility="private",
+            active=1,
+            created_at="2026-09-01",
+        )
+        insertar(
+            "pending_digests",
+            user_key=f"u{user_id}",
+            user_id=user_id,
+            recipient_email=f"{quien}@example.test",
+            entry_id=rule_id,
+            licitacion_id="BAJA-COLA",
+            frequency="weekly",
+            matched_at="2026-09-01",
+        )
+
+    if como == "sale":
+        _sale(equipo)
+    else:
+        deactivate_user(equipo["miembro"])
+
+    assert [d["user_id"] for d in repo.load_pending_digests("weekly")] == [equipo["owner"]]
+    # Tampoco cuenta como resumen atascado.
+    tope = "2099-01-01"
+    assert repo.digests_sin_enviar(inmediatas=tope, diarias=tope, semanales=tope) == 1
 
 
 def test_la_adjudicacion_de_quien_salio_se_avisa_al_equipo(equipo):
@@ -260,6 +298,9 @@ def test_la_adjudicacion_de_quien_salio_se_avisa_al_equipo(equipo):
     }
 
     assert destinatarios_de_adjudicacion(fila) == [equipo["miembro"]]
+    deactivate_user(equipo["miembro"])
+    assert destinatarios_de_adjudicacion(fila) == [equipo["owner"]]
+    reactivate_user(equipo["miembro"])
     _sale(equipo)
     assert destinatarios_de_adjudicacion(fila) == [equipo["owner"]]
 
@@ -312,6 +353,31 @@ def test_la_regla_privada_y_la_empresa_vigilada_dejan_de_avisar(equipo, como):
     assert avisados() == ({equipo["owner"]}, {equipo["owner"]})
     # Y el chequeo de salud no la da por atascada.
     assert reglas_sin_evaluar(**atrasadas) == 1
+
+
+def test_quien_salio_puede_volver_a_vigilar_la_empresa_por_su_cuenta(equipo):
+    """Hay una fila por persona y empresa: la del equipo anterior no puede bloquearla."""
+    with connect() as c:
+        empresa_id = c.execute(
+            "INSERT INTO empresas (nombre_canonico, created_at, updated_at) "
+            "VALUES ('Rival SL', '2026-09-01', '2026-09-01') RETURNING empresa_id"
+        ).fetchone()[0]
+    personal = int(equipo["repo"].ensure_personal_organization(equipo["miembro"])["id"])
+
+    def vigilar(organization_id: int) -> int | None:
+        entrada = WatchlistEmpresaEntry(
+            user_id=equipo["miembro"],
+            empresa_id=empresa_id,
+            organization_id=organization_id,
+            email="baja-miembro@example.test",
+        )
+        return add_entry(entrada)
+
+    assert vigilar(equipo["organization_id"]) is not None
+    assert vigilar(personal) is None, "sigue en el equipo: ya la vigila"
+    _sale(equipo)
+    assert vigilar(personal) is not None
+    assert [e["organization_id"] for e in list_all()] == [personal]
 
 
 def test_la_regla_compartida_de_una_cuenta_de_baja_avisa_al_equipo_y_no_a_ella(equipo):

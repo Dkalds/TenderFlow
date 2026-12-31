@@ -286,6 +286,10 @@ def despacho(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         "digests": [],
         "modo_email_de": 0,
     }
+    monkeypatch.setattr(
+        "db.repositories.organizations.OrganizationRepository.membresias_activas",
+        lambda _self, orgs: {(org, d.user_id) for org in orgs for d in estado["destinatarios"]},
+    )
 
     def _explicita(user_id: int, tipo: str, canal: str) -> str | None:
         valor = estado["frecuencias"].get((user_id, tipo, canal))

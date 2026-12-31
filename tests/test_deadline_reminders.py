@@ -14,7 +14,6 @@ import pytest
 from db import connection
 from db.database import connect, connect_read
 from db.notifications import listar_alertas
-from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuits import PursuitRepository
 from db.repositories.watchlist import WatchlistRepository
 from scheduler.jobs import event_dispatch
@@ -25,7 +24,12 @@ from shared.dates import hoy_peninsular
 from shared.dto import PursuitCreate
 from shared.identity import user_key_from_email
 from tests.escenarios import sembrar_licitacion
-from tests.usuarios import crear_organizacion, crear_usuario, crear_usuario_con_organizacion
+from tests.usuarios import (
+    crear_miembro,
+    crear_organizacion,
+    crear_usuario,
+    crear_usuario_con_organizacion,
+)
 
 _ALICE = "alice@example.test"
 
@@ -37,13 +41,7 @@ def organizacion(tmp_db: Any) -> int:
 
 @pytest.fixture()
 def alice(organizacion: int) -> int:
-    return _miembro(organizacion, _ALICE)
-
-
-def _miembro(organizacion: int, correo: str) -> int:
-    user_id = crear_usuario(correo)
-    OrganizationRepository().add_membership(organizacion, user_id, "member")
-    return user_id
+    return crear_miembro(organizacion, _ALICE)
 
 
 def _iso_in(days: float) -> str:
@@ -223,7 +221,7 @@ def test_check_all_users_lee_por_lote_y_no_por_usuario(
     assert check_all_users_deadlines() == 2
     con_uno = len(lecturas)
 
-    otros = [_miembro(organizacion, f"lote{i}@example.test") for i in range(6)]
+    otros = [crear_usuario(f"lote{i}@example.test") for i in range(6)]
     for i, user_id in enumerate(otros, start=1):
         _favorito(user_id, organizacion, f"EXP-L{i}", **en_plazo)
     renovacion = {"fecha_fin": _iso_in(5), "fecha_publicacion": _iso_in(-3)[:10]}
