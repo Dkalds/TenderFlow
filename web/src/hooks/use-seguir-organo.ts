@@ -70,9 +70,16 @@ const elDeAhora = (cuentas: Cuenta[], { id, nombre, organos }: Cuenta) =>
   cuentas.find((cuenta) => cuenta.id === id) ??
   cuentas.find((cuenta) => cuenta.nombre === nombre && organos?.some(({ organo_norm }) => tiene(cuenta, organo_norm)));
 
+/** Lo que alguien ha vuelto a seguir de un cliente borrado, si no lo ha juntado con órganos de otro. */
+const parteDe = (cuentas: Cuenta[], borrado: Cuenta) =>
+  cuentas.find(({ organos }) => organos?.length && organos.every(({ organo_norm }) => tiene(borrado, organo_norm)));
+
+/** Los que admite la API en un alta (`MAX_ORGANOS_POR_ALTA`); un cliente puede llegar a tener más. */
+const ORGANOS_POR_PETICION = 50;
+
 /** Hace el cambio en el servidor y devuelve el que lo desharía, si hay algo que deshacer. */
 async function ejecutar({ cambio, organizationId }: Pedido): Promise<Cambio | null> {
-  const pedir = <T>(metodo: "POST" | "DELETE", ruta: string, cuerpo?: object) =>
+  const pedir = <T>(metodo: "POST" | "PATCH" | "DELETE", ruta: string, cuerpo?: object) =>
     apiMutate<T>(metodo, conOrganizacion(`/api/v1${ruta}`, organizationId), cuerpo);
   // La lista de la pantalla puede ser de hace un rato: aquí cuenta lo que el equipo tiene ahora.
   const deAhora = () =>
@@ -104,7 +111,12 @@ async function ejecutar({ cambio, organizationId }: Pedido): Promise<Cambio | nu
         objeto_tipo: "cuenta",
         objeto_ids: [id],
       });
-      await pedir("DELETE", `/cuentas/${id}`);
+      await pedir("DELETE", `/cuentas/${id}`).catch(async (error: unknown) => {
+        // Si se borró y lo que se perdió fue la respuesta, hay que poder deshacerlo igual. También
+        // si no se puede saber: rehacer lo que sigue ahí no hace nada, y sin ello se perdería.
+        const quedan = await deAhora().catch(() => []);
+        if (quedan.some((suya) => suya.id === cuenta.id)) throw error;
+      });
       return { tipo: "rehacer", cuenta, etiquetaIds: (por_objeto?.[id] ?? []).map((etiqueta) => etiqueta.id) };
     }
     case "devolver": {
@@ -113,15 +125,26 @@ async function ejecutar({ cambio, organizationId }: Pedido): Promise<Cambio | nu
       return null;
     }
     case "rehacer": {
-      const { nombre, nota, organos } = cambio.cuenta;
-      // Puede estar ya: al reintentar, si lo que falló fue una etiqueta o se perdió la respuesta.
+      const { nombre, nota, organos = [] } = cambio.cuenta;
+      const cuentas = await deAhora();
+      // Puede estar ya, entero o a medias: al reintentar, si lo que falló fue una etiqueta o se
+      // perdió la respuesta, o porque alguien ha vuelto a seguir uno de sus órganos.
+      const yaEsta = elDeAhora(cuentas, cambio.cuenta) ?? parteDe(cuentas, cambio.cuenta);
+      const faltan = organos
+        .filter(({ organo_norm }) => !yaEsta || !tiene(yaEsta, organo_norm))
+        .map(({ organo_nombre }) => organo_nombre);
+      const tanda = () => faltan.splice(0, ORGANOS_POR_PETICION);
       const rehecha =
-        elDeAhora(await deAhora(), cambio.cuenta) ??
-        (await pedir<Cuenta>("POST", "/cuentas", {
-          nombre,
-          organos: (organos ?? []).map((organo) => organo.organo_nombre),
-          ...(nota ? { nota } : {}),
-        }));
+        yaEsta ?? (await pedir<Cuenta>("POST", "/cuentas", { nombre, organos: tanda(), ...(nota ? { nota } : {}) }));
+      while (faltan.length > 0) await pedir("POST", `/cuentas/${rehecha.id}/organos`, { organos: tanda() });
+      // Con el nombre de un órgano nació del botón «Seguir»; cualquier otro se lo ha puesto alguien.
+      const sinNombrar = rehecha.organos?.some(({ organo_nombre }) => organo_nombre === rehecha.nombre);
+      // shortcut: si ya tiene otra nota, la borrada no vuelve; juntarlas si alguien la echa en falta.
+      const cambios = {
+        ...(sinNombrar && rehecha.nombre !== nombre ? { nombre } : {}),
+        ...(nota && !rehecha.nota ? { nota } : {}),
+      };
+      if (Object.keys(cambios).length > 0) await pedir("PATCH", `/cuentas/${rehecha.id}`, cambios);
       for (const etiquetaId of cambio.etiquetaIds) {
         await pedir("POST", "/etiquetas/aplicar", {
           etiqueta_id: etiquetaId,

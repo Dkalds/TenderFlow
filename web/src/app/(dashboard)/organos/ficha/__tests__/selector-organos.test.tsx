@@ -9,7 +9,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 const { useBuscarOrganos } = vi.hoisted(() => ({ useBuscarOrganos: vi.fn() }));
 vi.mock("@/hooks/use-cuentas", () => ({ useBuscarOrganos }));
 
-import { SelectorOrganos } from "@/app/(dashboard)/cuentas/_components/selector-organos";
+import { SelectorOrganos } from "@/app/(dashboard)/organos/ficha/_components/selector-organos";
 
 const ECONOMIA = {
   organo_nombre: "Área de Gobierno de Economía del Ayuntamiento de Madrid",
@@ -84,8 +84,8 @@ describe("SelectorOrganos", () => {
   });
 
   it.each([
-    ["de otra cuenta dice de cuál", undefined, "aria-disabled", "ya está en la cuenta «Madrid (antigua)»"],
-    ["de la cuenta que se edita sale marcado", 9, "aria-selected", "ya está en esta cuenta"],
+    ["de otra cuenta dice de cuál", undefined, "aria-disabled", "ya es de «Madrid (antigua)»"],
+    ["de la cuenta que se edita sale marcado", 9, "aria-selected", "ya es de este cliente"],
   ])("un órgano %s, y no se puede elegir", (_, cuentaId, atributo, texto) => {
     conCandidatos(DE_OTRA);
     const onChange = vi.fn();

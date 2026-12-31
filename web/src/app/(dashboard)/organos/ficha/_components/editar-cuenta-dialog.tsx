@@ -29,9 +29,9 @@ export function EditarCuentaDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[min(32rem,calc(100vw-2rem))] p-5">
-        <DialogTitle>Editar cuenta</DialogTitle>
+        <DialogTitle>Editar el nombre y la nota</DialogTitle>
         <DialogDescription className="mt-1">
-          El nombre y la nota son del equipo: los ve y los puede cambiar cualquier miembro.
+          Son del equipo: los ve y los puede cambiar cualquier miembro.
         </DialogDescription>
         {/* El contenido del diálogo se monta al abrir, así que el formulario
             arranca siempre con lo que la cuenta tiene ahora: entre dos
@@ -62,7 +62,7 @@ function FormularioEdicion({ cuenta, onHecho }: { cuenta: Cuenta; onHecho: () =>
         editar.mutate(cambios, { onSuccess: onHecho });
       }}
     >
-      <Field htmlFor={`${id}-nombre`} label="Nombre de la cuenta">
+      <Field htmlFor={`${id}-nombre`} label="Nombre del cliente">
         <Input
           id={`${id}-nombre`}
           value={nombre}

@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useCrearCuenta } from "@/hooks/use-cuentas";
 
-import { SelectorOrganos } from "./selector-organos";
+import { SelectorOrganos } from "../../organos/ficha/_components/selector-organos";
 
 /**
  * Alta de una cuenta: un cliente y sus órganos de contratación.

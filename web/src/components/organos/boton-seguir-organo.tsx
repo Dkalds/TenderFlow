@@ -16,6 +16,13 @@ const CLASES = {
   inactivo: cn(buttonVariants({ variant: "outline", size: "sm" }), "text-primary hover:text-primary"),
 };
 
+/** En la ficha es la acción de la pantalla: macizo, y en estrecho ocupa la línea. */
+const CLASES_PRINCIPAL = {
+  base: "w-32 flex-none max-md:h-11 max-md:w-full",
+  activo: buttonVariants({ variant: "tinted" }),
+  inactivo: buttonVariants(),
+};
+
 /**
  * «Seguir» o «Siguiendo», el mismo botón en la lista, en el reparto y en la ficha.
  *
@@ -26,11 +33,13 @@ export function BotonSeguirOrgano({
   organo,
   organoNorm,
   alcance,
+  principal = false,
   className,
 }: {
   organo: string;
   organoNorm: string;
   alcance: "organo" | "cliente";
+  principal?: boolean;
   className?: string;
 }) {
   const puedeEscribir = usePuedeEscribir();
@@ -57,7 +66,7 @@ export function BotonSeguirOrgano({
       icono="mas"
       texto={cuenta ? "Siguiendo" : "Seguir"}
       nombreAccesible={`${cuenta ? "Siguiendo" : "Seguir"} a ${nombre}`}
-      clases={CLASES}
+      clases={principal ? CLASES_PRINCIPAL : CLASES}
       className={className}
       onAlternar={() => {
         if (!cuenta) seguir(organo, organoNorm);

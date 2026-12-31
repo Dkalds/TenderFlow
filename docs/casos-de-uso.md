@@ -223,8 +223,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-11 — Seguir una cuenta objetivo
 
 - El análisis del órgano muestra la cobertura de solvencia, las modificaciones
-  vinculadas, los finales publicados a seis meses y, con cinco pesos conocidos,
-  el peso mediano del precio. Una fecha de fin no anuncia una renovación.
+  vinculadas y, con cinco pesos conocidos, el peso mediano del precio. Una fecha
+  de fin no anuncia una renovación.
 - **Quién:** responsable de cuenta. **Dónde:** `/cuentas`.
 - Busca un órgano, lo convierte en cuenta, la anota y lee su ficha y su
   resumen.
