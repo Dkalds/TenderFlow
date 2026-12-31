@@ -644,6 +644,23 @@ def test_cada_peticion_al_origen_va_al_host_de_su_portal(monkeypatch):
     assert [host for host, _ in portal.topes] == ["hacienda.navarra.es", "www.juntadeandalucia.es"]
 
 
+@pytest.mark.parametrize(("restante", "conexion"), [(30.0, 10.0), (2.0, 2.0)])
+def test_abrir_la_conexion_espera_menos_que_leer(monkeypatch, restante, conexion):
+    opciones: dict[str, Any] = {}
+
+    def sin_respuesta(*_args: Any, **kwargs: Any) -> Any:
+        opciones.update(kwargs)
+        raise ConnectionError("sin respuesta")
+
+    monkeypatch.setattr(dp, "pinned_https_request", sin_respuesta)
+
+    with pytest.raises(ConnectionError):
+        dp._obtener(_FICHA_NAVARRA, host="hacienda.navarra.es", timeout_s=restante)
+
+    assert opciones["connect_timeout_seconds"] == conexion
+    assert opciones["timeout_seconds"] == restante
+
+
 def _origen(junta: Any = _BUSQUEDA_ANDALUCIA) -> _Portal:
     """Navarra y la Junta contestando sus recortes reales."""
     return _Portal({dp._API_ANDALUCIA: junta, _FICHA_NAVARRA: _ANUNCIO_NAVARRA}.__getitem__)
