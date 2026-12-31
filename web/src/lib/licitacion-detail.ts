@@ -83,7 +83,7 @@ export function esResumenDeMetadatos(descripcion: string): boolean {
 }
 
 /**
- * La ficha con su puntuación.`GET /licitaciones/{id}` no la trae: llega aparte,
+ * La ficha con su puntuación. `GET /licitaciones/{id}` no la trae: llega aparte,
  * de `GET /analytics/scoring`, y puede no llegar.
  */
 export function conPuntuacion(

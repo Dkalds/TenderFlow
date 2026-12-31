@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Loader2, RefreshCw } from "lucide-react";
+import { ClipboardList, Loader2, RefreshCw } from "lucide-react";
 import { PanelEmpty, PanelError, PanelTitle, SectionTitle } from "@/components/console/panel";
 import { useExtraerPliego } from "@/components/ficha/ficha-oportunidad";
 import { criteriosDelPliego } from "@/components/ficha/requisitos-del-pliego";
@@ -18,7 +18,8 @@ import type { DocumentoSummary, EvidenceRef } from "@/lib/api-types";
 import { ICONO_CONCEPTO } from "@/lib/iconos";
 import { getErrorMessage } from "@/lib/query-feedback";
 
-const IconoGuion = ICONO_CONCEPTO.guion;
+/** El mismo que el botón de la cabecera (`ficha-cabecera.tsx`). */
+const IconoGuion = ClipboardList;
 const IconoPliego = ICONO_CONCEPTO.investigar;
 
 /**

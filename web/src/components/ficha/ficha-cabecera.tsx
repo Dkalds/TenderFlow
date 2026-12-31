@@ -2,7 +2,16 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ChevronDown, Columns3, ExternalLink, Flag, Link2, Loader2, MessageSquareText } from "lucide-react";
+import {
+  ChevronDown,
+  ClipboardList,
+  Columns3,
+  ExternalLink,
+  Flag,
+  Link2,
+  Loader2,
+  MessageSquareText,
+} from "lucide-react";
 import { toast } from "@/lib/toast";
 import { CotaScore } from "@/components/console/chip-banda";
 import { DossierBoton, OportunidadBoton, useDossier, useExtraerPliego } from "@/components/ficha/ficha-oportunidad";
@@ -31,7 +40,9 @@ import { cn } from "@/lib/utils";
 
 const IconoPliego = ICONO_CONCEPTO.investigar;
 const IconoExportar = ICONO_CONCEPTO.exportar;
-const IconoGuion = ICONO_CONCEPTO.guion;
+// El mismo que en `guion-oferta.tsx`. No está en `lib/iconos.ts` porque ese mapa
+// lo carga cada pantalla y este icono solo sale en la ficha.
+const IconoGuion = ClipboardList;
 
 /** La sección del guion en la ficha completa. */
 export const ANCLA_GUION = "ficha-guion";
