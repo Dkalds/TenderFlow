@@ -59,6 +59,11 @@ def _has_sentence_transformers() -> bool:
         return False
 
 
+#: ``lru_cache`` no espera a la primera llamada: sin él, los hilos del job de pliegos
+#: cargarían el modelo una vez cada uno.
+_modelo_lock = threading.Lock()
+
+
 @lru_cache(maxsize=1)
 def _load_model() -> Any:
     """Carga el modelo sentence-transformers (cached en memoria)."""
@@ -215,7 +220,8 @@ def encode_texts(texts: list[str], batch_size: int = 64) -> np.ndarray:
         )
         raise ImportError(msg)
 
-    model = _load_model()
+    with _modelo_lock:
+        model = _load_model()
     embeddings = model.encode(
         texts,
         batch_size=batch_size,

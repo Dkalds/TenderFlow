@@ -1282,7 +1282,7 @@
     },
     "PLIEGO_EMBED_MAX_SECONDS": {
       "alias": "None",
-      "default": "600",
+      "default": "1200",
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'int'>",

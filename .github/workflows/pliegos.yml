@@ -143,8 +143,10 @@ jobs:
     # suman 105, y una ficha con segundo lector puede durar 14 min
     # (`_TOPE_FICHA_SEGUNDOS`), así que las dos fases que las leen pueden pasarse
     # 28 en total. Con el setup lento, los pasos de schema, un OCR de 10 y el
-    # cierre, unos 162. La relectura va la última: si algo se corta, es ella.
-    timeout-minutes: 165
+    # cierre, unos 162. La relectura va la última: si algo se corta, es ella;
+    # 165 → 180 el 2026-12-31 por el embed, de 10 a 20 min: los topes suman 115 y,
+    # con los 2-3 min que sus hilos pueden pasarse en un documento largo, unos 175.
+    timeout-minutes: 180
 
     steps:
       # Historia entera sin blobs: `scheduler.generacion_compatible` busca en
