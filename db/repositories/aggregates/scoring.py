@@ -492,13 +492,19 @@ class ScoringMixin:
         return {str(lic_id): float(umbral) for lic_id, umbral in rows if umbral is not None}
 
     def admitidos_de_marcos(self, marco_ids: list[str]) -> dict[str, tuple[set[str], bool]]:
-        """Por marco, ``(nifs_normalizados, hay_admitido_sin_nif)`` desde ``adjudicaciones``."""
+        """Por marco, ``(nifs_normalizados, hay_admitido_sin_nif)`` desde ``adjudicaciones``.
+
+        Solo de filas que constan como acuerdo marco. En un SDA se entra en cualquier
+        momento y nadie publica la lista, y de una fila sin sistema no se sabe: no
+        estar entre sus adjudicatarios no hace «no elegible» a nadie.
+        """
         if not marco_ids:
             return {}
         sql = (
-            "SELECT licitacion_id, nif_normalizado, nif "
-            "FROM adjudicaciones "
-            "WHERE licitacion_id = ANY(%s)"
+            "SELECT a.licitacion_id, a.nif_normalizado, a.nif "
+            "FROM adjudicaciones a "
+            "JOIN licitaciones l ON l.id_externo = a.licitacion_id "
+            "WHERE a.licitacion_id = ANY(%s) AND l.sistema_contratacion = 'marco'"
         )
         resultado: dict[str, tuple[set[str], bool]] = {}
         with connect_read() as c:

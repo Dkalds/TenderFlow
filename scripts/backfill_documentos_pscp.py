@@ -6,13 +6,14 @@ trae pliegos (``scraper.documentos_plataforma``). Desde entonces cada ingesta
 lee los que cambian de fase; este pase lee una vez el atraso. Medido ese día en
 producción: 19.291 expedientes sin documentos, 2.351 publicados en 2026. Desde el
 2026-12-26 la misma lectura escribe también criterios, solvencia, garantía y
-lotes, así que entran además los que tienen documentos y no los tienen a ellos.
+lotes, así que entran además los que tienen documentos y no los tienen a ellos. Y
+desde el 2026-12-31, de qué marco cuelga cada contrato basado: van los primeros.
 
 Por defecto solo cuenta (no pide ni escribe nada). ``--aplicar`` lee las fichas
 y escribe las referencias en ``documentos`` como ``pending``: las descarga la
 pasada nocturna con su orden de siempre, que pone por delante lo abierto y lo
 que alguien sigue. Empieza por lo que cambió más recientemente. Es idempotente y
-se puede cortar y repetir: un expediente que ya tiene las dos cosas deja de ser
+se puede cortar y repetir: un expediente que ya lo tiene todo deja de ser
 candidato, y uno cuya ficha no las publica lo sigue siendo y se vuelve a pedir en
 la tanda siguiente. ``--presupuesto`` acota cada tanda.
 

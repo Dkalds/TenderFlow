@@ -275,6 +275,26 @@ def _lote(datos_lote: _Nodo, id_externo: str, numero: str) -> Lote:
     )
 
 
+def marco_referenciado(publicacion: _Nodo) -> str | None:
+    """El ``id_externo`` del marco o SDA que cita un contrato basado, en cualquier fase.
+
+    Va en los datos básicos o en cada lote, según el expediente (muestra del
+    2026-12-31: 24 de 26 basados lo traen, los agregados nunca). Si los lotes citan
+    marcos distintos no hay uno que sea el del expediente.
+    """
+    nodos = (
+        _nodo(publicacion.get("dadesBasiquesPublicacio")),
+        *_lista(publicacion, "dadesPublicacioLot"),
+    )
+    marcos = {
+        f"pscp:{ficha.lower()}:{codigo}"
+        for nodo in nodos
+        if (ficha := _texto(nodo, "expedientIdReferencia"))
+        and (codigo := _texto(nodo, "codiExpedientReferencia"))
+    }
+    return marcos.pop() if len(marcos) == 1 else None
+
+
 def leer_anuncio(id_externo: str, publicacion: _Nodo) -> CondicionesDeAviso:
     """Lo que ``dades.publicacio`` de un anuncio dice de cómo presentarse.
 
