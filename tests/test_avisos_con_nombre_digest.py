@@ -26,7 +26,6 @@ from shared.events import especificacion, suscripciones_validas, validar_payload
     [
         ("licitacion.cambiada", True),
         ("licitacion.documento_nuevo", True),
-        ("licitacion.recurso", True),
         # El correo de competidores ya sale agrupado por su camino; las cuentas avisan
         # a toda la organización, y un correo por publicación sería spam.
         ("competidor.adjudicacion_en_mi_segmento", False),
@@ -131,7 +130,7 @@ def _render(
 
 
 _CAMBIADA = "licitacion.cambiada"
-_RECURSO = _fila("licitacion.recurso", subtipo="recurso")
+_DOCUMENTO = _fila("licitacion.documento_nuevo", subtipo="documento_nuevo")
 _CADUCA = _fila("organizacion.documento_caduca", "DOC-1", aviso_titulo="Caduca en 30 días")
 _REGLA = BloqueDigest(etiqueta="Regla SAP", licitaciones=[{"id_externo": "N1", "titulo": "X"}])
 
@@ -180,11 +179,11 @@ def test_el_digest_con_avisos_no_los_cuenta_como_licitaciones_nuevas() -> None:
 def test_cada_aviso_del_digest_trae_su_propia_baja() -> None:
     """El enlace del pie pausa las reglas y no apaga ningún aviso."""
     base = "https://app.example"
-    avisos = bloques_de_avisos([{**_RECURSO, "user_id": 7}], base)
+    avisos = bloques_de_avisos([{**_DOCUMENTO, "user_id": 7}], base)
     pie = f"{base}/api/v1/watchlist/rules/baja?k=u&t=firma"
 
     solo_avisos, html = _render(avisos, base, pie)
-    assert f"{base}/api/v1/notifications/baja?u=7&tipo=licitacion.recurso&t=" in solo_avisos
+    assert f"{base}/api/v1/notifications/baja?u=7&tipo=licitacion.documento_nuevo&t=" in solo_avisos
     assert "Dejar de recibir este aviso por correo</a>" in html
     assert f"{base}/ajustes?vista=notificaciones" in solo_avisos
     assert pie not in solo_avisos
@@ -196,10 +195,10 @@ def test_cada_aviso_del_digest_trae_su_propia_baja() -> None:
 @pytest.mark.parametrize(
     ("filas", "contados", "primera"),
     [
-        ([_RECURSO], (1, 0), "1 novedad en los expedientes que sigues."),
+        ([_DOCUMENTO], (1, 0), "1 novedad en los expedientes que sigues."),
         ([_CADUCA], (0, 1), "1 aviso sobre tu organización."),
         (
-            [_RECURSO, _fila("pursuit.commented", "B"), _CADUCA],
+            [_DOCUMENTO, _fila("pursuit.commented", "B"), _CADUCA],
             (2, 1),
             "2 novedades en los expedientes que sigues y 1 aviso sobre tu organización.",
         ),

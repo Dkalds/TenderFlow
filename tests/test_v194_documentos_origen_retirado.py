@@ -25,7 +25,6 @@ def test_la_lista_de_origenes_es_la_del_repositorio() -> None:
 #: ``(licitacion_id, uri, source_hash, origen esperado)``.
 _CASOS: list[tuple[str, str, str | None, str | None]] = [
     ("ted:1-2026", "https://ted.europa.eu/es/notice/1-2026/pdf", "ted-1-2026", "ted"),
-    ("placsp:1", "https://www.tacrc.es/r.pdf", "tacrc-1-2026", "tacrc"),
     (
         "placsp_agregadas:N:1",
         "https://hacienda.navarra.es/sicpportal/mtoGeneraDocumento.aspx?DOA=ABCDEF0123456789&DOL=1",

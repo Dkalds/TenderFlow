@@ -4,7 +4,6 @@ import * as React from "react";
 import { ExternalLink } from "lucide-react";
 import { SectionTitle } from "@/components/console/panel";
 import { EventosTimeline } from "@/components/eventos-timeline";
-import { ResolucionesBlock } from "@/components/resoluciones-block";
 import { ScoreDesglose } from "@/components/score-desglose";
 import { TextoRecortable } from "@/components/ficha/texto-recortable";
 import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
@@ -146,17 +145,5 @@ export function FichaCronologia({ licitacion }: { licitacion: LicitacionDetail }
       </SectionTitle>
       <EventosTimeline licitacion={licitacion} />
     </section>
-  );
-}
-
-/**
- * Resoluciones del TACRC, el vacío que dice que no consta ninguna o el fallo
- * de la consulta: los tres estados los pinta `ResolucionesBlock`.
- */
-export function FichaRecursos({ licitacionId }: { licitacionId: string }) {
-  return (
-    <div className={SIN_MARGEN_PROPIO}>
-      <ResolucionesBlock licitacionId={licitacionId} />
-    </div>
   );
 }

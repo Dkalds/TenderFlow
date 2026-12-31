@@ -79,14 +79,13 @@ Las dos URL se verificaron el 2026-10-24 (GET 200, ATOM CODICE) y las fixtures
 de los tests son recortes reales; `--check --dump` sigue siendo el primer paso
 al encender cualquiera desde una máquina nueva.
 
-## TACRC: del índice del Pleno al índice completo (2026-10-12)
+## TACRC: retirada (2026-12-31)
 
-El índice por defecto (`Resoluciones-Pleno.aspx`) trae unas 17 resoluciones
-doctrinales; el tribunal dicta del orden de 1.900 al año. El conector lee ahora
-también la biblioteca de SharePoint donde viven todos los PDFs
-(`/tacrc/resoluciones/año AAAA/`), año a año, con una URL que lleve `{anio}`.
-La candidata (`URL_BIBLIOTECA_RESOLUCIONES`) no está verificada y el valor por
-defecto no cambia: ver el runbook.
+Las resoluciones del Tribunal Administrativo Central de Recursos Contractuales ya no se
+ingieren. Su buscador exige una comprobación de que quien consulta es una persona, y lo
+que se leía sin ella eran 19 resoluciones del Pleno que no casaban con ningún
+expediente. `/cobertura` la declara fuera de alcance; el detalle está en el
+[RFC](rfc/2026-12-31-rfc-retirada-tacrc.md).
 
 ## Cómo medir el solape antes de abrir un conector (2026-09-14)
 
@@ -137,14 +136,7 @@ Desde el 2026-10-02 emiten referencias tres fuentes (`scraper/documentos_platafo
 La ficha HTML de PLACSP no se usa: su `robots.txt` es `Disallow: /` y no sirve
 los documentos a un User-Agent que se identifique como bot.
 
-Desde 2026-10 se suma una cuarta:
-
-- **TACRC** (`www.hacienda.gob.es`): el PDF de cada resolución **vinculada** a
-  una licitación, como adjunto `additional` de esa licitación
-  (`scraper.connectors.tacrc.registrar_documentos`). Una resolución sin
-  vincular no es documento de nadie y no se emite.
-
-Y desde el 2026-11-09, una quinta:
+Desde el 2026-11-09 se suma una cuarta:
 
 - **Junta de Andalucía** (`www.juntadeandalucia.es`), a través de las agregadas
   de PLACSP: su CODICE no trae referencias, pero la ficha pública del Perfil de
@@ -194,8 +186,8 @@ Galicia trae título, enlace a la ficha, fecha y una descripción en prosa
 (estado, órgano, tipo, importe, plazos); el de Euskadi, mucho menos (abajo). Los
 documentos viven en la ficha HTML de cada licitación, que el conector no pide:
 traerlos exigiría una petición por ficha, revisar su `robots.txt` y una fixture
-real. Queda anotado en el backlog (P3 «Referencias a documentos desde Galicia,
-Euskadi y TACRC»).
+real. Queda anotado en el backlog (P3 «Referencias a documentos desde Galicia y
+Euskadi»).
 
 ## Criterios, solvencia y lotes de TED (desde el 2026-12-25)
 

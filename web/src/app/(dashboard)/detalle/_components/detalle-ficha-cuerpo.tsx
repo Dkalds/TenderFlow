@@ -29,7 +29,6 @@ import {
   FichaDescripcion,
   FichaFuente,
   FichaPuntuacion,
-  FichaRecursos,
   SIN_MARGEN_PROPIO,
   TITULOS_DE_SECCION,
 } from "@/components/ficha/ficha-secciones";
@@ -77,8 +76,7 @@ function IndiceDeSecciones() {
  * nombres y en el mismo orden, también cuando las columnas se apilan:
  *
  * - **Resumen**, a todo el ancho: la puntuación junto a la cronología y, debajo,
- *   lo que publica el anuncio con las modificaciones, los recursos y las
- *   tecnologías.
+ *   lo que publica el anuncio con las modificaciones y las tecnologías.
  * - **Requisitos** y **Guion** en la columna principal: qué piden y qué cubrir.
  * - **Competencia** y **Documentos** en la lateral: contra quién, y los ficheros.
  *
@@ -145,9 +143,6 @@ export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDe
           <div className={LATERAL}>
             <Panel className="empty:hidden">
               <FichaModificaciones licitacion={l} />
-            </Panel>
-            <Panel>
-              <FichaRecursos licitacionId={l.id_externo} />
             </Panel>
             <Panel className={SIN_MARGEN_PROPIO}>
               <TecnologiasBlock licitacionId={l.id_externo} />

@@ -130,9 +130,8 @@ def record_source_health(
 ) -> None:
     """Escribe una fila de ``source_ingestion_health`` para una fuente.
 
-    La usan ``run_connector``, los caminos de ingesta que no pasan por él —hoy
-    TACRC, que tiene su propio runner ligero (RFC 20260611-1 §5.3)— y los CLIs
-    que terminan antes de ingerir nada porque les falta configuración
+    La usan ``run_connector``, los caminos de ingesta que no pasan por él y los
+    CLIs que terminan antes de ingerir nada porque les falta configuración
     (``record_source_disabled``). Sin esto, esas fuentes son invisibles para el
     chequeo de frescura: no tener fila y llevar un mes caída se ven igual.
 
@@ -1170,7 +1169,7 @@ def run_connector(connector: Connector, *, batch_size: int = 200) -> ConnectorRu
 def errores_de_pasada(resultado: object) -> int:
     """Errores que declara una pasada; ``None`` es fuente apagada o sin trabajo.
 
-    TACRC, con su propio runner, devuelve un dict.
+    El histórico de agregadas, que suma varias pasadas, devuelve un dict.
     """
     if isinstance(resultado, dict):
         return int(resultado.get("errores") or 0)

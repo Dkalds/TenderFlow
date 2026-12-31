@@ -168,10 +168,9 @@ def _comprobar_vista_canonicas(
 
 
 #: Estado con el que un conector declara «estoy apagado a propósito» en
-#: ``source_ingestion_health`` (ver ``scraper/connectors/pscp.py`` y
-#: ``tacrc.py``). Apagado no es roto, y el chequeo de frescura tiene que poder
-#: distinguirlos: es justo lo que el ``continue-on-error: true`` del workflow
-#: borraba.
+#: ``source_ingestion_health`` (ver ``scraper/connectors/pscp.py``). Apagado no es
+#: roto, y el chequeo de frescura tiene que poder distinguirlos: es justo lo que
+#: el ``continue-on-error: true`` del workflow borraba.
 ESTADO_FUENTE_APAGADA = "disabled"
 
 #: Horas que un fallo que no pide arreglo inmediato sigue saliendo como aviso
@@ -226,8 +225,7 @@ def comprobar_frescura_fuentes(
       ``opcional`` avisa solo durante :data:`VENTANA_AVISO_UNICO_HORAS`
       desde que se la vio atrasada con ese último éxito; luego queda en
       ``atrasadas_ya_avisadas``: que falte no rompe el producto, y la decisión
-      (arreglarla o apagarla) se toma una vez. TACRC salió en cada pasada del
-      2026-11-13 al 12-01. La ventana no se mide desde el último éxito: una
+      (arreglarla o apagarla) se toma una vez. La ventana no se mide desde el último éxito: una
       opcional que vuelve de estar apagada y falla lleva meses «atrasada» y
       tiene que avisar igual.
     - ``apagada``: la fuente escribió ``status='disabled'`` — le falta su

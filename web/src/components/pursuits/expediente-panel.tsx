@@ -4,14 +4,13 @@
  * El expediente dentro de la ficha de la oportunidad.
  *
  * La mitad del diagnóstico de producto de 2026-09: el contenido de la
- * licitación (órgano, CPV, plazos, pliegos, cronología, recursos) vivía sólo
+ * licitación (órgano, CPV, plazos, pliegos, cronología) vivía sólo
  * en el inspector de `/detalle`, y la oportunidad —la pantalla donde se
  * decide— sólo tenía un enlace «Ver anuncio original». Se decidía en una
  * pantalla mirando lo que estaba en la otra.
  *
  * No duplica nada: reutiliza los mismos bloques que monta el inspector
- * (`DocumentosBlock`, `EventosTimeline`, `ResolucionesBlock`,
- * `TecnologiasBlock`), que traen su propio estado de carga, error y vacío. El
+ * (`DocumentosBlock`, `EventosTimeline`, `TecnologiasBlock`), que traen su propio estado de carga, error y vacío. El
  * asistente IA **no** entra aquí: es una superficie con su propio coste y su
  * propio contrato, y vive en `/detalle`.
  *
@@ -25,7 +24,6 @@ import { CodigoLegible } from "@/components/codigo-legible";
 import { DocumentosBlock } from "@/components/documentos-block";
 import { EventosTimeline } from "@/components/eventos-timeline";
 import { CambiosPliego } from "@/components/pliego/cambios-pliego";
-import { ResolucionesBlock } from "@/components/resoluciones-block";
 import { TecnologiasBlock } from "@/components/tecnologias-block";
 import { SociosUte } from "@/components/competitors/socios-ute";
 import { EnlaceIr, Fact, Panel, PanelError, PanelTitle, REJILLA_DATOS, SectionTitle } from "@/components/console/panel";
@@ -146,16 +144,6 @@ export function ExpedientePanel({ licitacionId }: { licitacionId: string }) {
         <Panel>
           <PanelTitle title="Socios de UTE sugeridos" actions={<GlosarioHint termino="ute" />} />
           <SociosUte cpv={l.cpv} ccaa={l.ccaa} />
-        </Panel>
-
-        <Panel>
-          <PanelTitle title="Recursos" />
-          {/* El vacío y el fallo los dice el propio bloque; el rótulo es el de
-              este panel. */}
-          <ResolucionesBlock licitacionId={licitacionId} conTitulo={false} />
-          <p className="text-muted-foreground text-tf-meta mt-3">
-            Solo aparecen aquí las resoluciones del TACRC publicadas para este expediente.
-          </p>
         </Panel>
       </div>
     </div>

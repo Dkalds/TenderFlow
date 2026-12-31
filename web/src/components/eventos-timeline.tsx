@@ -31,7 +31,6 @@ export const TIPO_EVENTO_LABELS: Record<string, string> = {
   prorroga: "Prórroga",
   anulacion: "Anulación",
   cambio_estado: "Cambio de estado",
-  recurso: "Recurso",
 };
 
 /** Un tono por familia de hecho; lo que no altera el contrato va en el verde del recorrido. */
@@ -41,7 +40,6 @@ const PUNTO_EVENTO: Record<string, string> = {
   modificacion: "bg-warning",
   prorroga: "bg-warning",
   anulacion: "bg-destructive",
-  recurso: "bg-destructive",
 };
 
 const PUNTO_LIMITE: Partial<Record<NonNullable<Hito["banda"]>, string>> = {
@@ -98,7 +96,7 @@ export function EventosTimeline({ licitacion: l }: { licitacion: LicitacionConFe
           size="sm"
           className="py-0"
           title="Sin eventos registrados"
-          hint="No consta ninguna fecha, modificación, prórroga ni recurso de este contrato."
+          hint="No consta ninguna fecha, modificación ni prórroga de este contrato."
         />
       ) : null}
       {ocultos > 0 && (

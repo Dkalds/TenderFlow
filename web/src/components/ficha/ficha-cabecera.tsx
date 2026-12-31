@@ -17,7 +17,6 @@ import { CotaScore } from "@/components/console/chip-banda";
 import { DossierBoton, OportunidadBoton, useDossier, useExtraerPliego } from "@/components/ficha/ficha-oportunidad";
 import { CompararBoton, useMarcarParaComparar } from "@/components/pliego/comparar-boton";
 import { ReportarDatoDialog } from "@/components/pliego/reportar-dato";
-import { RecurridoBadge } from "@/components/resoluciones-block";
 import { SeguirBoton } from "@/components/seguir-boton";
 import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 import { Badge } from "@/components/ui/badge";
@@ -53,14 +52,13 @@ export const ANCLA_GUION = "ficha-guion";
  * tienen que decir lo mismo.
  */
 
-/** Estado, aviso de recurrida y expediente. */
+/** Estado y expediente. */
 export function FichaEstado({ licitacion: l, className }: { licitacion: LicitacionDetail; className?: string }) {
   return (
     <div className={cn("flex min-w-0 flex-wrap items-center gap-2", className)}>
       <StatusBadge value={l.estado} kind="estado" showIcon />
       {/* F1.8 — «Evaluación» no dice que ya no se puede presentar. */}
       <GlosarioHint termino={l.estado ?? undefined} />
-      <RecurridoBadge licitacionId={l.id_externo} />
       <span className="text-tf-micro text-muted-foreground truncate font-mono">{l.expediente ?? l.id_externo}</span>
     </div>
   );

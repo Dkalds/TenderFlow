@@ -271,7 +271,7 @@ Siguen vigentes D2 a D6, D8 y las reglas de la casa.
 - **Menú**: el trabajo diario arriba; perfil, ajustes y organización, al pie
   (`GRUPOS_AL_PIE`).
 - **La ficha de una licitación tiene cinco apartados, los mismos en el panel y en la
-  completa**: Resumen (puntuación, cronología, recursos y lo esencial), Requisitos,
+  completa**: Resumen (puntuación, cronología y lo esencial), Requisitos,
   Guion, Competencia y Documentos. Una función nueva entra en el que le toca, no al
   final de la página.
   - Todo lo que piden está en Requisitos, salga del anuncio o del pliego; Documentos

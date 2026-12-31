@@ -117,7 +117,6 @@ const RESPUESTAS: [string, unknown][] = [
       marco_referencia: "TED 601173-2023",
     },
   ],
-  ["/resoluciones", { items: [] }],
   ["/ficha-pliego", new ApiError(404, "sin ficha")],
 ];
 
@@ -269,7 +268,7 @@ describe("DetailInspector", () => {
     const titulos = within(screen.getByRole("tabpanel", { name: "Resumen" }))
       .getAllByRole("heading")
       .map((titulo) => titulo.textContent);
-    expect(titulos.slice(0, 4)).toEqual(["Desglose de la puntuación", "Cronología", "Recursos", "Lo esencial"]);
+    expect(titulos.slice(0, 3)).toEqual(["Desglose de la puntuación", "Cronología", "Lo esencial"]);
   });
 
   it("con qué se gana y todo lo que piden está en Requisitos, y en ninguna otra pestaña", async () => {

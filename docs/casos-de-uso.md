@@ -554,7 +554,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   nombre y en el mismo orden: Resumen, Requisitos, Guion, Competencia y
   Documentos. Cada dato está en uno solo.
 - Arriba, si la abrió antes, lee qué cambió desde entonces (plazo, importe,
-  estado, documentos nuevos, recursos); la primera vez no hay franja.
+  estado, documentos nuevos); la primera vez no hay franja.
 - En Resumen ve de qué sale la puntuación y una sola cronología: las fechas
   publicadas y lo que le ha pasado al expediente, con «hoy» en su sitio.
 - En Requisitos ve si su organización cumple lo que pide el expediente:

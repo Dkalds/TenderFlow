@@ -34,7 +34,7 @@ describe("pasosDelExpediente", () => {
   });
 
   it("un evento sin fecha no se pierde: va al principio", () => {
-    expect(nombres(FECHAS, [evento(null, "recurso")], HOY)[0]).toBe("recurso");
+    expect(nombres(FECHAS, [evento(null, "anulacion")], HOY)[0]).toBe("anulacion");
   });
 
   it("sin fechas ni eventos no hay línea, tampoco «hoy» suelto", () => {

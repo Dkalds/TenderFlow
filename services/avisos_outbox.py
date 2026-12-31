@@ -1,10 +1,9 @@
-"""Productores del outbox que no nacen de una mutación: F1.5, F5.1 y F5.2.
+"""Productores del outbox que no nacen de una mutación: F1.5 y F5.1.
 
-Un documento nuevo en un expediente seguido lo trae la ingesta de pliegos, una
-resolución de recurso la trae el scraper del TACRC, y un contrato entra solo en
-su ventana de vencimiento. Ninguno es algo que un usuario *haga*, así que no
-tienen un camino de escritura donde colgar el evento en la misma transacción.
-Se derivan aquí, al principio de cada pasada del despachador
+Un documento nuevo en un expediente seguido lo trae la ingesta de pliegos, y un
+contrato entra solo en su ventana de vencimiento. Ninguno es algo que un usuario
+*haga*, así que no tienen un camino de escritura donde colgar el evento en la
+misma transacción. Se derivan aquí, al principio de cada pasada del despachador
 (``scheduler/jobs/event_dispatch.run``), igual que ``pursuit.task_due``.
 
 Hasta aquí estos hechos sólo alimentaban el diff «desde tu última visita»
@@ -14,9 +13,9 @@ habían publicado el pliego técnico de lo que seguía.
 Tres reglas comunes:
 
 - **Cursor, no ventana.** Cada productor guarda en ``ingestion_cursors`` hasta
-  dónde leyó (id de ``documentos``, id de ``resoluciones_recurso``,
-  ``primera_extraccion`` de ``licitaciones``). Una pasada caída no pierde nada
-  y una pasada repetida no duplica.
+  dónde leyó (id de ``documentos``, ``primera_extraccion`` de
+  ``licitaciones``). Una pasada caída no pierde nada y una pasada repetida no
+  duplica.
 - **La primera pasada no mira atrás.** Sin cursor, se fija en el máximo actual
   y no se emite nada: encender esto no puede convertir el histórico entero en
   avisos (la misma decisión que la antigüedad máxima del despachador). La
@@ -28,7 +27,7 @@ Tres reglas comunes:
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -36,20 +35,17 @@ from db.database import get_cursor, set_cursor
 from db.events import (
     append_domain_event,
     eventos_de_agregados,
-    get_events,
     seguidores_de_licitaciones,
 )
 from db.repositories.cuentas import CuentasRepository
-from db.repositories.novedades import AvisosSeguidosRepository, ResolucionSeguida
+from db.repositories.novedades import AvisosSeguidosRepository
 from observability.logging import get_logger
-from services.avisos import aviso_documento_nuevo, aviso_recurso
+from services.avisos import aviso_documento_nuevo
 from services.avisos_renovacion_segmento import emitir_vencimientos_de_segmentos
 
 log = get_logger(__name__)
 
 CURSOR_DOCUMENTOS = "outbox_documentos_nuevos"
-CURSOR_RECURSOS = "outbox_recursos"
-CURSOR_RECURSOS_VINCULADOS = "outbox_recursos_vinculados"
 CURSOR_CUENTAS = "outbox_cuentas_publicaciones"
 
 #: Borde de la ventana de vencimiento de F1.5: «vence en seis meses».
@@ -69,7 +65,6 @@ MARGEN_COMMIT_CUENTAS = timedelta(minutes=10)
 #: Techo de filas por productor y pasada. Si se llena, el cursor avanza sólo
 #: hasta la última fila leída y el resto sale en la pasada siguiente.
 LOTE_DOCUMENTOS = 500
-LOTE_RECURSOS = 200
 #: Los dos de cuentas son el tamaño de página, no un techo: la pasada las lee
 #: todas. El cursor de publicaciones es una fecha con empates y los vencimientos
 #: no tienen cursor, así que ninguno puede guardar dónde se cortó.
@@ -85,8 +80,6 @@ class ResumenAvisos:
     """Cuántos eventos escribió cada productor en la pasada."""
 
     documentos: int = 0
-    recursos: int = 0
-    recursos_tarde: int = 0
     publicaciones: int = 0
     vencimientos: int = 0
     segmentos: int = 0
@@ -197,123 +190,6 @@ def emitir_documentos_nuevos() -> int:
     # el resto sale en la pasada siguiente; si no, hasta el tope fijado arriba.
     nuevo = int(filas[-1]["documento_id"]) if len(filas) >= LOTE_DOCUMENTOS else hasta
     set_cursor(CURSOR_DOCUMENTOS, last_entry_id=str(nuevo))
-    return emitidos
-
-
-# ── F5.2: recursos ───────────────────────────────────────────────────────────
-
-
-def emitir_recursos() -> int:
-    """Un ``licitacion.recurso`` por resolución nueva sobre un expediente seguido.
-
-    El ``sentido`` (estimado, desestimado, inadmitido) va en el titular porque
-    decide la reacción: un recurso estimado puede reabrir el plazo.
-    """
-    hasta = _avisos.max_resolucion_id()
-    desde = _cursor_entero(CURSOR_RECURSOS)
-    if desde is None:
-        set_cursor(CURSOR_RECURSOS, last_entry_id=str(hasta))
-        log.info("avisos_outbox_cursor_inicializado", fuente=CURSOR_RECURSOS, hasta=hasta)
-        return 0
-    if hasta <= desde:
-        return 0
-
-    filas = _avisos.recursos_seguidos(desde_id=desde, hasta_id=hasta, limit=LOTE_RECURSOS)
-    emitidos = _emitir_recursos(filas)
-    nuevo = int(filas[-1]["resolucion_id"]) if len(filas) >= LOTE_RECURSOS else hasta
-    set_cursor(CURSOR_RECURSOS, last_entry_id=str(nuevo))
-    return emitidos
-
-
-def emitir_recursos_vinculados_tarde(ahora: datetime | None = None) -> int:
-    """El aviso de F5.2 para la resolución que se enlaza días después de entrar.
-
-    ``vincular_pendientes`` enlaza una resolución con su expediente cuando
-    este llega más tarde que ella; para entonces el cursor por id ya la había
-    dejado atrás sin avisar, porque no tenía expediente. Se lee por
-    ``vinculada_en`` (v186) con su propio cursor, y una resolución que ya avisó
-    —enlazada antes de que la viera el cursor por id— no repite.
-    """
-    marca = ((ahora or datetime.now(UTC)) - MARGEN_COMMIT_CUENTAS).isoformat()
-    cursor = get_cursor(CURSOR_RECURSOS_VINCULADOS) or {}
-    desde = cursor.get("last_seen_updated")
-    if not desde:
-        set_cursor(CURSOR_RECURSOS_VINCULADOS, last_seen_updated=marca, last_entry_id="0")
-        log.info(
-            "avisos_outbox_cursor_inicializado", fuente=CURSOR_RECURSOS_VINCULADOS, hasta=marca
-        )
-        return 0
-    desde_id = int(str(cursor.get("last_entry_id") or 0))
-
-    filas = _avisos.recursos_vinculados_tarde(
-        desde=str(desde), desde_id=desde_id, hasta=marca, limit=LOTE_RECURSOS
-    )
-    # Lo que el cursor por id aún no leyó lo avisará él, ya enlazado: si saliera
-    # también por aquí, se repetiría, porque esa vía no mira los eventos previos.
-    cursor_por_id = _cursor_entero(CURSOR_RECURSOS)
-    por_avisar: list[ResolucionSeguida] = []
-    for fila in filas:
-        resolucion_id = int(fila["resolucion_id"])
-        if cursor_por_id is not None and resolucion_id > cursor_por_id:
-            continue
-        previos = get_events(
-            "licitacion", str(fila["licitacion_id"]), event_type="licitacion.recurso"
-        )
-        if any((ev.get("payload") or {}).get("resolucion_id") == resolucion_id for ev in previos):
-            continue
-        por_avisar.append(fila)
-    emitidos = _emitir_recursos(por_avisar)
-    if len(filas) >= LOTE_RECURSOS:
-        ultima = filas[-1]
-        set_cursor(
-            CURSOR_RECURSOS_VINCULADOS,
-            # En UTC, como `marca`: el cursor se compara como texto.
-            last_seen_updated=ultima["vinculada_en"].astimezone(UTC).isoformat(),
-            last_entry_id=str(ultima["resolucion_id"]),
-        )
-    elif str(desde) < marca:
-        # El cursor nunca retrocede (mismo criterio que el de cuentas).
-        set_cursor(CURSOR_RECURSOS_VINCULADOS, last_seen_updated=marca, last_entry_id="0")
-    return emitidos
-
-
-def _emitir_recursos(filas: Sequence[ResolucionSeguida]) -> int:
-    """Los ``licitacion.recurso`` de un lote, con sus seguidores en una consulta."""
-    por_expediente = _seguidores_por_expediente({str(f["licitacion_id"]) for f in filas})
-    return sum(
-        _emitir_recurso(fila, por_expediente.get(str(fila["licitacion_id"]), [])) for fila in filas
-    )
-
-
-def _emitir_recurso(fila: ResolucionSeguida, seguidores: list[dict[str, int]]) -> int:
-    """Un ``licitacion.recurso`` por organización que sigue el expediente."""
-    id_externo = str(fila["licitacion_id"])
-    sentido = fila.get("sentido")
-    aviso = aviso_recurso(sentido)
-    emitidos = 0
-    for organization_id in _organizaciones(seguidores):
-        append_domain_event(
-            "licitacion.recurso",
-            id_externo,
-            "licitacion",
-            {
-                "id_externo": id_externo,
-                "licitacion_id": id_externo,
-                "titulo": fila.get("titulo"),
-                "resolucion_id": int(fila["resolucion_id"]),
-                "sentido": sentido,
-                "tribunal": fila.get("tribunal"),
-                "numero_resolucion": fila.get("numero_resolucion"),
-                "fecha": fila.get("fecha"),
-                "subtipo": aviso.subtipo,
-                "aviso_titulo": aviso.titulo,
-                "aviso_detalle": aviso.detalle,
-                "organization_id": organization_id,
-                "seguidores": [f for f in seguidores if f["organization_id"] == organization_id],
-            },
-            organization_id=organization_id,
-        )
-        emitidos += 1
     return emitidos
 
 
@@ -483,16 +359,14 @@ def emitir_vencimientos_de_cuentas() -> int:
 def emitir_avisos() -> ResumenAvisos:
     """Corre los productores, cada uno aislado de los demás.
 
-    Un fallo en uno (la tabla de recursos sin migrar, una consulta que tarda
-    demasiado) no puede dejar sin avisos de documentos ni, sobre todo, impedir
-    que el despachador reparta la cola: por eso cada uno va en su ``try`` y el
-    fallo queda en el log con su nombre.
+    Un fallo en uno (una columna sin migrar, una consulta que tarda demasiado) no
+    puede dejar sin avisos a los demás ni, sobre todo, impedir que el
+    despachador reparta la cola: por eso cada uno va en su ``try`` y el fallo
+    queda en el log con su nombre.
     """
     resumen = ResumenAvisos()
     for nombre, productor in (
         ("documentos", emitir_documentos_nuevos),
-        ("recursos", emitir_recursos),
-        ("recursos_tarde", emitir_recursos_vinculados_tarde),
         ("publicaciones", emitir_avisos_de_cuentas),
         ("vencimientos", emitir_vencimientos_de_cuentas),
         ("segmentos", emitir_vencimientos_de_segmentos),

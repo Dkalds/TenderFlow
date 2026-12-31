@@ -235,7 +235,6 @@ def test_sin_aviso_el_titular_es_el_del_catalogo() -> None:
     ("tipo", "payload", "esperado"),
     [
         ("licitacion.documento_nuevo", {"documento_id": 55}, "licitacion_documento_nuevo:55"),
-        ("licitacion.recurso", {"resolucion_id": 8}, "licitacion_recurso:8"),
         (
             "competidor.adjudicacion_en_mi_segmento",
             {"empresa_id": 12},

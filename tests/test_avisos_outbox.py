@@ -6,7 +6,7 @@ repite. El SQL y el reparto real están en ``test_avisos_outbox_integracion.py``
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -88,25 +88,12 @@ class _Avisos:
 
     def __init__(self) -> None:
         self.documentos: _Filas = []
-        self.recursos: _Filas = []
-        self.vinculadas: _Filas = []
-        self.leidas: _Filas = []
 
     def max_documento_id(self) -> int:
         return max((d["documento_id"] for d in self.documentos), default=0)
 
     def documentos_nuevos_seguidos(self, *, desde_id: int, hasta_id: int, limit: int) -> _Filas:
         return [d for d in self.documentos if desde_id < d["documento_id"] <= hasta_id][:limit]
-
-    def max_resolucion_id(self) -> int:
-        return max((r["resolucion_id"] for r in self.recursos), default=0)
-
-    def recursos_seguidos(self, *, desde_id: int, hasta_id: int, limit: int) -> _Filas:
-        return [r for r in self.recursos if desde_id < r["resolucion_id"] <= hasta_id][:limit]
-
-    def recursos_vinculados_tarde(self, *, limit: int, **desde: object) -> _Filas:
-        self.leidas.append(desde)
-        return self.vinculadas[:limit]
 
 
 @pytest.fixture()
@@ -157,19 +144,13 @@ def test_un_documento_nuevo_avisa_una_vez_por_organizacion_seguidora(
 def test_los_seguidores_se_piden_una_vez_por_lote(
     avisos: _Avisos, cursores: dict[str, Any], consultas_de_seguidores: list[set[str]]
 ) -> None:
-    """Varios documentos y resoluciones de varios expedientes, una consulta por productor."""
+    """Varios documentos de varios expedientes, una sola consulta."""
     avisos.documentos = [_documento(6, "EXP-1"), _documento(7, "EXP-1"), _documento(8, "EXP-2")]
-    avisos.recursos = [
-        {"resolucion_id": 3, "licitacion_id": "EXP-1", "sentido": "estimado"},
-        {"resolucion_id": 4, "licitacion_id": "EXP-2", "sentido": "estimado"},
-    ]
     cursores[avisos_outbox.CURSOR_DOCUMENTOS] = {"last_entry_id": "5"}
-    cursores[avisos_outbox.CURSOR_RECURSOS] = {"last_entry_id": "2"}
 
     avisos_outbox.emitir_documentos_nuevos()
-    avisos_outbox.emitir_recursos()
 
-    assert consultas_de_seguidores == [{"EXP-1", "EXP-2"}] * 2
+    assert consultas_de_seguidores == [{"EXP-1", "EXP-2"}]
 
 
 def test_con_el_lote_lleno_el_cursor_avanza_solo_hasta_lo_leido(
@@ -182,86 +163,6 @@ def test_con_el_lote_lleno_el_cursor_avanza_solo_hasta_lo_leido(
     avisos_outbox.emitir_documentos_nuevos()
 
     assert cursores[avisos_outbox.CURSOR_DOCUMENTOS]["last_entry_id"] == "2"
-
-
-@pytest.mark.parametrize(
-    ("sentido", "titular"),
-    [
-        ("estimado", "Recurso estimado"),
-        ("desestimado", "Recurso desestimado"),
-        ("inadmitido", "Recurso inadmitido"),
-        (None, "Resolución de recurso publicada"),
-    ],
-)
-def test_el_recurso_avisa_con_su_sentido(
-    avisos: _Avisos,
-    cursores: dict[str, Any],
-    eventos: _Filas,
-    sentido: str | None,
-    titular: str,
-) -> None:
-    avisos.recursos = [{"resolucion_id": 3, "licitacion_id": "EXP-1", "sentido": sentido}]
-    cursores[avisos_outbox.CURSOR_RECURSOS] = {"last_entry_id": "2"}
-
-    assert avisos_outbox.emitir_recursos() == 2  # dos organizaciones siguen EXP-1
-
-    payload = eventos[0]["payload"]
-    assert eventos[0]["tipo"] == "licitacion.recurso"
-    assert payload["sentido"] == sentido
-    assert payload["subtipo"] == "recurso"
-    assert payload["aviso_titulo"] == titular
-
-
-def _vinculada(cursores: dict[str, Any], avisos: _Avisos, last_entry_id: str) -> None:
-    """La resolución 7 enlazada tarde, en hora de Madrid como puede darla la sesión."""
-    vinculada = datetime(2026, 11, 20, 11, 0, tzinfo=timezone(timedelta(hours=1)))
-    avisos.vinculadas = [{"resolucion_id": 7, "licitacion_id": "EXP-1", "vinculada_en": vinculada}]
-    cursores[avisos_outbox.CURSOR_RECURSOS_VINCULADOS] = {
-        "last_seen_updated": "2026-11-20T09:00:00+00:00",
-        "last_entry_id": last_entry_id,
-    }
-
-
-def test_un_lote_lleno_de_vinculadas_avanza_hasta_la_ultima_leida(
-    monkeypatch: pytest.MonkeyPatch, avisos: _Avisos, cursores: dict[str, Any]
-) -> None:
-    """Varias se enlazan con el mismo ``now()``: el cursor guarda también el id, y en UTC."""
-    monkeypatch.setattr(avisos_outbox, "LOTE_RECURSOS", 1)
-    monkeypatch.setattr(avisos_outbox, "get_events", lambda *_a, **_k: [])
-    _vinculada(cursores, avisos, last_entry_id="3")
-
-    assert avisos_outbox.emitir_recursos_vinculados_tarde() == 2  # dos organizaciones
-    (leida,) = avisos.leidas
-    assert (leida["desde"], leida["desde_id"]) == ("2026-11-20T09:00:00+00:00", 3)
-    assert cursores[avisos_outbox.CURSOR_RECURSOS_VINCULADOS] == {
-        "last_seen_updated": "2026-11-20T10:00:00+00:00",
-        "last_entry_id": "7",
-    }
-
-
-@pytest.mark.parametrize(
-    ("cursor_por_id", "previos"),
-    [
-        # Esa vía la avisará después sin mirar los eventos previos: aquí se repetiría.
-        pytest.param({"last_entry_id": "5"}, [], id="el-cursor-por-id-aun-no-la-leyo"),
-        pytest.param(None, [{"payload": {"resolucion_id": 7}}], id="ya-aviso"),
-    ],
-)
-def test_una_vinculada_que_avisa_la_otra_via_no_sale_aqui(
-    monkeypatch: pytest.MonkeyPatch,
-    avisos: _Avisos,
-    cursores: dict[str, Any],
-    eventos: _Filas,
-    cursor_por_id: dict[str, str] | None,
-    previos: _Filas,
-) -> None:
-    monkeypatch.setattr(avisos_outbox, "get_events", lambda *_a, **_k: previos)
-    _vinculada(cursores, avisos, last_entry_id="0")
-    if cursor_por_id:
-        cursores[avisos_outbox.CURSOR_RECURSOS] = cursor_por_id
-
-    assert avisos_outbox.emitir_recursos_vinculados_tarde() == 0
-    assert eventos == []
 
 
 class _Cuentas:
@@ -415,13 +316,10 @@ def test_un_productor_roto_no_para_a_los_demas(monkeypatch: pytest.MonkeyPatch) 
         raise RuntimeError("tabla sin migrar")
 
     monkeypatch.setattr(avisos_outbox, "emitir_documentos_nuevos", _roto)
-    monkeypatch.setattr(avisos_outbox, "emitir_recursos", lambda: 2)
-    monkeypatch.setattr(avisos_outbox, "emitir_recursos_vinculados_tarde", lambda: 1)
     monkeypatch.setattr(avisos_outbox, "emitir_avisos_de_cuentas", lambda: 1)
-    monkeypatch.setattr(avisos_outbox, "emitir_vencimientos_de_cuentas", lambda: 0)
+    monkeypatch.setattr(avisos_outbox, "emitir_vencimientos_de_cuentas", lambda: 2)
 
     resumen = avisos_outbox.emitir_avisos()
 
-    assert (resumen.documentos, resumen.recursos, resumen.publicaciones) == (0, 2, 1)
-    assert resumen.recursos_tarde == 1
-    assert resumen.total == 4
+    assert (resumen.documentos, resumen.publicaciones, resumen.vencimientos) == (0, 1, 2)
+    assert resumen.total == 3

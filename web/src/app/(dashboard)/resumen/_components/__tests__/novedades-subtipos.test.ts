@@ -4,12 +4,12 @@ import { repartoPorSubtipo } from "../novedades-subtipos";
 
 describe("repartoPorSubtipo", () => {
   it("solo las dos clases con más cambios llevan color, vengan en el orden que vengan", () => {
-    const reparto = repartoPorSubtipo({ cambio: 9, recurso: 1, pursuit: 4, adjudicado: 1, documento_nuevo: 3 });
+    const reparto = repartoPorSubtipo({ cambio: 9, anulado: 1, pursuit: 4, adjudicado: 1, documento_nuevo: 3 });
     expect(reparto.map((r) => [r.clave, r.color])).toEqual([
       ["pursuit", SERIES_SOBRIAS[0]],
       ["documento_nuevo", SERIES_SOBRIAS[1]],
       ["adjudicado", SERIE_RESTO],
-      ["recurso", SERIE_RESTO],
+      ["anulado", SERIE_RESTO],
       ["cambio", SERIE_RESTO],
     ]);
   });
@@ -32,7 +32,7 @@ describe("repartoPorSubtipo", () => {
   });
 
   it("descarta los subtipos sin ningún cambio", () => {
-    expect(repartoPorSubtipo({ recurso: 0 })).toEqual([]);
+    expect(repartoPorSubtipo({ anulado: 0 })).toEqual([]);
     expect(repartoPorSubtipo(undefined)).toEqual([]);
   });
 });

@@ -548,13 +548,6 @@
       "status": "200"
     },
     {
-      "fixture": "resoluciones.json",
-      "method": "GET",
-      "path": "/api/v1/resoluciones",
-      "kind": "response",
-      "status": "200"
-    },
-    {
       "fixture": "licitacion-tecnologias.json",
       "method": "GET",
       "path": "/api/v1/licitaciones/{id_externo}/tecnologias",

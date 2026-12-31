@@ -27,7 +27,6 @@ import {
   FichaDescripcion,
   FichaFuente,
   FichaPuntuacion,
-  FichaRecursos,
   SIN_MARGEN_PROPIO,
   TITULOS_DE_SECCION,
 } from "@/components/ficha/ficha-secciones";
@@ -49,7 +48,7 @@ import { cn } from "@/lib/utils";
  *
  * - **Resumen**: quién lo ganó, si ya tiene adjudicatario; de qué está hecha la
  *   puntuación y la cronología, que son lo que se viene a mirar; después las
- *   modificaciones, los recursos y lo que publica el anuncio.
+ *   modificaciones y lo que publica el anuncio.
  * - **Requisitos**: si los cumples y todo lo que piden, venga del anuncio o del
  *   pliego. Hasta 2026-12 lo del pliego iba en otra pestaña, y no se sabía en
  *   cuál mirar.
@@ -202,7 +201,6 @@ export function DetailInspector({
               <FichaCronologia licitacion={l} />
               {/* Sin modificaciones publicadas ni dato del órgano no pinta nada. */}
               <FichaModificaciones licitacion={l} variante="inspector" />
-              <FichaRecursos licitacionId={l.id_externo} />
               <section aria-labelledby={`${idPestanas}-campos`}>
                 <SectionTitle as="h3" id={`${idPestanas}-campos`}>
                   Lo esencial

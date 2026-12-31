@@ -4,8 +4,8 @@
  * «Ha cambiado desde tu última visita»: la franja de arriba de la ficha.
  *
  * Abrir la ficha registra la visita (`POST /licitaciones/{id}/visita`) y la
- * respuesta dice qué cambió desde la anterior: plazo, importe, estado,
- * documentos nuevos y recursos. La primera vez no hay con qué comparar, y sin
+ * respuesta dice qué cambió desde la anterior: plazo, importe, estado y
+ * documentos nuevos. La primera vez no hay con qué comparar, y sin
  * cambios tampoco hay franja: aquí solo se pinta lo que hay que leer. Cada
  * cambio lleva a la sección de la ficha donde se ve.
  */

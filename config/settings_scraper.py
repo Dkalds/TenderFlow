@@ -17,7 +17,7 @@ from config.settings_entorno import EntornoSettings
 
 
 class ScraperSettings(EntornoSettings):
-    """Scraper, conectores (PSCP, PLACSP, TACRC) y pasos del cierre post-ingesta."""
+    """Scraper, conectores (PSCP, PLACSP) y pasos del cierre post-ingesta."""
 
     # ── Resiliencia ───────────────────────────────────────────────────────
     # Circuit breaker: backoff exponencial entre aperturas del circuito
@@ -52,8 +52,6 @@ class ScraperSettings(EntornoSettings):
     # nuevo se añade también allí, o se borra la variable para volver a este valor.
     DOCUMENT_ALLOWED_HOSTS: str = (
         "contrataciondelestado.es,*.contrataciondelestado.es,ted.europa.eu,contractaciopublica.cat,"
-        # TACRC: PDF de la resolución vinculada (scraper/connectors/tacrc.py).
-        "www.hacienda.gob.es,"
         # Pliegos de las plataformas agregadas en PLACSP (placsp_agregadas.py); los
         # de la Junta de Andalucía y los de Navarra, de su ficha (documentos_plataforma.py).
         "www.contratacion.euskadi.eus,contratos-publicos.comunidad.madrid,www.juntadeandalucia.es,"
@@ -61,7 +59,7 @@ class ScraperSettings(EntornoSettings):
     )
     WEBHOOK_ALLOWED_HOSTS: str = ""
 
-    # ── Conectores autonómicos / TACRC (RFC 20260611-1, Fase 5) ─────────
+    # ── Conectores autonómicos (RFC 20260611-1, Fase 5) ─────────────────
     # Dataset Socrata de publicaciones de la PSCP en el portal de
     # transparencia de la Generalitat. El id ybgg-dgi6 ("Contractació
     # pública a Catalunya: publicacions a la PSCP") está verificado contra
@@ -93,32 +91,6 @@ class ScraperSettings(EntornoSettings):
         "https://contrataciondelsectorpublico.gob.es/sindicacion/"
         "sindicacion_1403/CPM_SectorPublico.atom"
     )
-    # Índice de resoluciones TACRC (Ministerio de Hacienda).
-    #
-    # URL validada con `python -m scraper.connectors.tacrc --check` (2026-06-11):
-    # - BuscadordeResoluciones.aspx → SharePoint JS-rendered, 0 resoluciones
-    #   parseadas con lxml (sin headless browser). NO usar como default.
-    # - Resoluciones-Pleno.aspx → HTML estático con 17 PDFs embebidos;
-    #   parser extrae 17 resoluciones. VALIDADO ✓
-    #
-    # Resoluciones-Pleno cubre solo resoluciones del Pleno (doctrinales); las
-    # resoluciones individuales de recurso quedan pendientes de otro índice.
-    # Para cobertura completa, configurar TACRC_INDEX_URL por entorno.
-    #
-    # 2026-10: el conector lee también un listado JSON de la biblioteca de
-    # SharePoint y una URL con `{anio}` que recorre año a año
-    # (`URL_BIBLIOTECA_RESOLUCIONES` en `scraper/connectors/tacrc.py`, sin
-    # verificar: `--check` antes). El valor por defecto NO cambia: en el plano
-    # del worker, sin variable, manda este, y cambiarlo encendería el índice
-    # completo sin decidirlo.
-    TACRC_INDEX_URL: str = (
-        "https://www.hacienda.gob.es/es-ES/Areas%20Tematicas/Contratacion/"
-        "TACRC/Paginas/Resoluciones-Pleno.aspx"
-    )
-    # Primer año que recorre un índice por años sin cursor. El TACRC se crea
-    # con la Ley 34/2010; un año sin carpeta responde 404 y se salta, así que
-    # empezar antes de tiempo solo cuesta una petición.
-    TACRC_PRIMER_ANIO: int = 2010
 
     # ── Job dedicado de watchlist_rules (plan Pliegos+RAG, C2a) ────────────
     # Default False: la pipeline canónica (scheduler/pipeline_pasos_impl.py::

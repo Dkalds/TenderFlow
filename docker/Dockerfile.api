@@ -56,7 +56,7 @@ RUN python descargar_modelo_embeddings.py --destino /modelos/embeddings
 # `REQUIREMENTS_FILE` elige la variante, y hay tres usos legítimos de las otras:
 #
 # - **El worker** (`APP_PROFILE=worker`) ejecuta el plano de cron —drift,
-#   reintentos de la DLQ contra TACRC— y necesita el conjunto del pipeline (`requirements-pipeline.txt`). Hoy no corre en Render:
+#   reintentos de la DLQ— y necesita el conjunto del pipeline (`requirements-pipeline.txt`). Hoy no corre en Render:
 #   `tenderflow-worker` se retiró el 2026-10-19 (ver `render.yaml`); si se
 #   recrea, Render pasa las variables de entorno del servicio como build args y
 #   la variante se declara allí.

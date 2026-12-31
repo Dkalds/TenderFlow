@@ -30,7 +30,7 @@ import { PARAMETRO_FICHA } from "../_lib/prefetch";
  * ficha. Antes era un Sheet modal que apilaba once bloques encima de la tabla,
  * así que comparar dos licitaciones exigía abrir, leer, cerrar y volver a
  * abrir. Ahora el inspector (`components/detail-inspector.tsx`) convive con la
- * tabla y reparte esos once bloques en cinco pestañas. Desde el inspector se abre
+ * tabla y reparte esos bloques en cuatro pestañas. Desde el inspector se abre
  * la ficha completa (`?ficha=completa`), que ocupa el sitio de la tabla con
  * todo a la vez; por debajo de `md`, donde no hay inspector, es la ficha.
  *
