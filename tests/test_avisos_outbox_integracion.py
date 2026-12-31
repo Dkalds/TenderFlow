@@ -410,14 +410,17 @@ def test_la_republicacion_ted_pendiente_no_avisa_dos_veces_del_vencimiento(
 
 
 def test_los_avisos_de_cuenta_salen_del_mismo_universo_que_la_ficha(cuenta):
-    """Ni el censo regional ni los duplicados confirmados avisan: mandarían al comercial a
-    buscar un expediente que la ficha no enseña. Una fila sin universo es legado del radar
-    y sí cuenta.
+    """Ni lo que no es tecnología, ni los contratos que PSCP publica ya celebrados, ni los
+    duplicados confirmados avisan: mandarían al comercial a buscar un expediente que la ficha
+    no enseña. Una fila sin universo es legado del radar y sí cuenta.
     """
     ayer = _hace(days=1)
     _lic("G1-U-TEC", primera_extraccion=ayer, analysis_universe="technology_observed")
     _lic("G1-U-LEGADO", primera_extraccion=ayer)
     _lic("G1-U-PSCP", primera_extraccion=ayer, analysis_universe="pscp_observed")
+    de_pscp = {"analysis_universe": "pscp_observed", "tecnologia": "SAP"}
+    _lic("G1-U-PSCP-TEC", primera_extraccion=ayer, **de_pscp)
+    _lic("G1-U-PSCP-AGR", primera_extraccion=ayer, estado="AGR", **de_pscp)
     _lic("G1-U-DUP", primera_extraccion=ayer)
     _duplicado("G1-U-DUP", "G1-U-TEC")
     _lic("G1-V-TEC", fecha_fin=_FIN, adjudicada=True)
@@ -425,10 +428,10 @@ def test_los_avisos_de_cuenta_salen_del_mismo_universo_que_la_ficha(cuenta):
     _lic("G1-V-DUP", fecha_fin=_FIN, adjudicada=True)
     _duplicado("G1-V-DUP", "G1-V-TEC")
 
-    assert avisos_outbox.emitir_avisos_de_cuentas() == 2
+    assert avisos_outbox.emitir_avisos_de_cuentas() == 3
     assert avisos_outbox.emitir_vencimientos_de_cuentas() == 1
 
     publicadas = {p["id_externo"] for p in _payloads("cuenta.publicacion_nueva")}
-    assert publicadas == {"G1-U-TEC", "G1-U-LEGADO"}
+    assert publicadas == {"G1-U-TEC", "G1-U-LEGADO", "G1-U-PSCP-TEC"}
     (vencimiento,) = _payloads("cuenta.vencimiento_proximo")
     assert vencimiento["id_externo"] == "G1-V-TEC"

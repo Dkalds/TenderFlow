@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { SpaceShellEsqueleto } from "@/components/layout/space-shell-esqueleto";
+import { EspacioMarcoEsqueleto } from "@/components/layout/marco-esqueleto";
 import { FichaEsqueleto } from "./[id]/_components/ficha-esqueleto";
 import { TableroEsqueleto } from "./_components/tablero-esqueleto";
 
@@ -20,8 +20,8 @@ export default function OportunidadesLoading() {
   const pathname = usePathname();
   if (pathname !== "/oportunidades") return <FichaEsqueleto />;
   return (
-    <SpaceShellEsqueleto spaceKey="oportunidades" bleed>
+    <EspacioMarcoEsqueleto spaceKey="oportunidades">
       <TableroEsqueleto />
-    </SpaceShellEsqueleto>
+    </EspacioMarcoEsqueleto>
   );
 }

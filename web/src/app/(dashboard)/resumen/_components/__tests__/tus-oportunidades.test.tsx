@@ -17,6 +17,7 @@ const fila = (estado: FilaEstado["estado"], n: number, proximo_cierre: string | 
   proximo_cierre,
   importe_eur: 0,
   sin_importe: 0,
+  sin_decidir: 0,
 });
 const POR_ESTADO = [
   fila("identified", 1, "2026-12-18"),
@@ -59,7 +60,7 @@ describe("TusOportunidades", () => {
     expect(fases).toHaveLength(6);
     expect(fases[5]).toHaveTextContent("Cerradas");
     expect(fases[5]).toHaveTextContent("17");
-    expect(screen.getByRole("link", { name: "Abrir el tablero" })).toHaveAttribute("href", "/oportunidades");
+    expect(screen.getByRole("link", { name: "Abrir Oportunidades" })).toHaveAttribute("href", "/oportunidades");
     const prevision = screen.getByText("Previsión trimestre").closest('[data-slot="stat-cell"]');
     expect(prevision).toHaveTextContent("2,7 M");
     expect(prevision).not.toHaveTextContent("9 M");
@@ -78,7 +79,7 @@ describe("TusOportunidades", () => {
     expect(screen.getByText(/aún no ha abierto ninguna/)).toBeInTheDocument();
     expect(listaDeFases()).toBeNull();
     expect(screen.queryByText("Valor del pipeline")).toBeNull();
-    expect(screen.getByRole("link", { name: "Abrir el tablero" })).toHaveAttribute("href", "/oportunidades");
+    expect(screen.getByRole("link", { name: "Abrir Oportunidades" })).toHaveAttribute("href", "/oportunidades");
   });
 
   it("sin previsión para este trimestre lo dice en vez de pintar un cero", () => {

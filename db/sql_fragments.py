@@ -27,7 +27,7 @@ from datetime import datetime, timedelta
 
 from db import lecturas
 from shared.dates import hoy_peninsular
-from shared.estados import ESTADOS_CERRADOS, ESTADOS_PRE_LICITACION
+from shared.estados import ESTADOS_CERRADOS, ESTADOS_PRE_LICITACION, abierta_sql
 from shared.identidad_placsp import FUENTE_CONSULTAS
 
 #: Días que algo sigue siendo noticia aunque la base lo vea por primera vez hoy. Más
@@ -111,10 +111,9 @@ WATCHED_COMPANY_AWARDS_SQL = "l.analysis_universe = 'watched_company_awards_obse
 #: PLACSP/TED (``technology_observed``) y los RSS autonómicos, cuyo conector
 #: descarta lo que no casa con el diccionario. Lo que NO está aquí es
 #: ``pscp_observed``: ese conector guardaba la plataforma catalana entera
-#: (reactivos, obras, limpieza) hasta el 2026-09-09, y ese censo sigue en la base
-#: de datos hasta que se ejecute la purga del RFC 2026-09-26
-#: (``scripts/purgar_pscp_sin_tecnologia.py``). Sus filas de tecnología entran
-#: igualmente, por el disyunto de ``tecnologia``.
+#: (reactivos, obras, limpieza) hasta el 2026-09-09. Ese censo ya se purgó
+#: (medido el 2026-12-31); sus filas de tecnología entran por el disyunto de
+#: ``tecnologia``.
 UNIVERSOS_TECNOLOGICOS: tuple[str, ...] = (
     "technology_observed",
     "galicia_rss_recent_technology_observed",
@@ -220,6 +219,27 @@ def universo_producto_sql(alias: str = "l") -> str:
     (``db/kpi_precompute.py``) y el de la cobertura.
     """
     return f"({universo_tecnologico_sql(alias)} OR {alias}.inclusion_reason = 'cpv_ti_universe')"
+
+
+def universo_organos_sql(alias: str = "l") -> str:
+    """Las licitaciones que cuentan en las cifras de un órgano: el listado, la ficha y los avisos.
+
+    :func:`universo_producto_sql` sin las publicaciones agregadas de PSCP (``AGR``), que
+    son listas de contratos ya celebrados. Son 69.701 filas (2026-12-31): con ellas, nueve
+    de los diez órganos que más publican serían catalanes.
+    """
+    return f"({universo_producto_sql(alias)} AND {alias}.estado IS DISTINCT FROM 'AGR')"
+
+
+def abierta_hoy_sql(alias: str = "l") -> str:
+    """Plazo de ofertas abierto hoy: estado no terminal y fecha límite no pasada.
+
+    Sin la fecha, «abierta» contaría expedientes de 2019 que nadie cerró.
+    """
+    return (
+        f"({abierta_sql(f'{alias}.estado')} "
+        f"AND substr({alias}.fecha_limite, 1, 10) >= to_char(CURRENT_DATE, 'YYYY-MM-DD'))"
+    )
 
 
 # Fecha de fin efectiva del contrato, con prioridad:
@@ -962,6 +982,39 @@ def iso_guard(column: str) -> str:
     sitios donde ampliarlo a ``'2999'`` sólo cambia tres.
     """
     return f"({column} >= '{ISO_MIN}' AND {column} < '{ISO_MAX}')"
+
+
+#: Una marca horaria con hora y zona al final (``…10:00:00+02:00``, ``…Z``).
+#: Exige la hora delante para no confundir el ``-01`` del día de
+#: ``2026-01-01`` con un offset.
+_CON_ZONA_RE = r"[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?\s*(Z|[+-][0-9]{2}(:?[0-9]{2})?)$"
+
+
+def _ts_utc(columna: str) -> str:
+    """Una fecha TEXT como ``timestamptz``, leyendo en UTC las que no traen zona.
+
+    Es lo que hace ``pd.to_datetime(..., utc=True)``. Un ``::timestamptz`` a
+    secas leería las fechas sin zona en la zona de la sesión, y con una zona
+    con horario de verano un intervalo que cruza el cambio pierde una hora: el
+    ``floor`` de días sale uno menos que en pandas.
+    """
+    return (
+        f"(CASE WHEN {columna} ~ '{_CON_ZONA_RE}' THEN {columna}::timestamptz "
+        f"ELSE {columna}::timestamp AT TIME ZONE 'UTC' END)"
+    )
+
+
+def dias_hasta_adjudicar_sql() -> str:
+    """Días completos entre publicar ``l`` y adjudicar ``a``; ``NULL`` si falta una fecha.
+
+    ``floor`` del intervalo en UTC (lo que daba ``Timedelta.days``), no la resta de
+    fechas de calendario: con horas en las dos columnas difieren en un día.
+    """
+    adjudicada, publicada = "a.fecha_adjudicacion", "l.fecha_publicacion"
+    return (
+        f"(CASE WHEN {iso_guard(adjudicada)} AND {iso_guard(publicada)} THEN "
+        f"floor(extract(epoch FROM ({_ts_utc(adjudicada)} - {_ts_utc(publicada)})) / 86400) END)"
+    )
 
 
 # ── Lectura dual del núcleo tipado (T2, v133) ─────────────────────────────

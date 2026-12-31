@@ -402,6 +402,22 @@ def test_metrics_window_excludes_pursuits_outside_the_period(pursuit):
     assert outside.awarded_amount_eur == 0
 
 
+def test_metrics_tell_apart_what_still_waits_for_a_decision(pursuit):
+    """Con el Go dado y sin mover de estado, ya no espera la decisión de nadie."""
+
+    def en_decision() -> tuple[int, int]:
+        fase = next(
+            e for e in pursuit.metricas().oportunidades_por_estado if e.estado == "go_no_go"
+        )
+        return fase.n, fase.sin_decidir
+
+    pursuit.recorrer([*_CUALIFICADA, {"status": "go_no_go"}])
+    assert en_decision() == (1, 1)
+
+    pursuit.mover(**_GO)
+    assert en_decision() == (1, 0)
+
+
 @pytest.mark.parametrize(
     ("identified_at", "decision_at", "horas"),
     [

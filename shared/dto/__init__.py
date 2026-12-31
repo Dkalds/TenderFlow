@@ -42,6 +42,7 @@ parche para eso; el paquete las sustituye:
 - ``capacidad``: NIF, documentación y solvencia de la organización.
 - ``biblioteca``: documentos que la organización reutiliza entre ofertas.
 - ``cuentas``: cuentas objetivo, etiquetas y calendario.
+- ``organos``: todos los órganos de contratación y su reparto.
 - ``pursuits``: oportunidades, comentarios, métricas y calidad del Radar.
 - ``agenda``: la agenda de Mi Pipeline.
 - ``investigador``: la ficha de filtros de una pregunta y su respuesta.
@@ -79,6 +80,7 @@ from shared.dto.marcos import *  # noqa: F403
 from shared.dto.modificaciones import *  # noqa: F403
 from shared.dto.obligaciones import *  # noqa: F403
 from shared.dto.organizaciones import *  # noqa: F403
+from shared.dto.organos import *  # noqa: F403
 from shared.dto.paginacion import *  # noqa: F403
 from shared.dto.primitivas import *  # noqa: F403
 from shared.dto.publico import *  # noqa: F403

@@ -20,7 +20,7 @@ import { cn, formatCurrency, formatFechaExpediente } from "@/lib/utils";
 /**
  * El vocabulario de `contrato_eventos.tipo`, exportado porque lo comparten las
  * dos pantallas que leen esa tabla: esta cronología de la ficha de licitación
- * y la del contrato en Oportunidades › Cartera. Dos mapas para una sola
+ * y la del contrato en Oportunidades › Contratos. Dos mapas para una sola
  * columna de la API acaban dando dos nombres al mismo hecho.
  */
 export const TIPO_EVENTO_LABELS: Record<string, string> = {

@@ -146,7 +146,7 @@ async def download_export(
     ),
     organo_q: str | None = Query(
         None,
-        max_length=200,
+        max_length=500,
         description="Búsqueda por nombre de órgano. Solo con `recurso=organos`, como su pantalla.",
     ),
     limit: int = Query(10000, ge=1, le=50000),

@@ -76,7 +76,7 @@ export function etiquetaTrimestre(clave: string): string {
   return match ? `T${match[2]} ${match[1]}` : clave;
 }
 
-/** Previsión por trimestre en orden cronológico (Oportunidades › Rendimiento). */
+/** Previsión por trimestre en orden cronológico (Oportunidades › Resultados). */
 export function previsionOrdenada(metrics: Pick<PursuitMetrics, "prevision_trimestral">): TrimestrePrevision[] {
   return Object.entries(metrics.prevision_trimestral ?? {})
     .sort(([a], [b]) => a.localeCompare(b))

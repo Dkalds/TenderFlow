@@ -415,12 +415,12 @@ export const pursuitKeys = {
   detail: (id: string) => ["pursuits", "detail", id] as const,
   metrics: ["pursuits", "metrics"] as const,
   /**
-   * Las mismas métricas con el periodo que elige Oportunidades → Rendimiento
+   * Las mismas métricas con el periodo que elige Oportunidades → Resultados
    * (`period_from`/`period_to` de `GET /pursuits/metrics`).
    *
    * Sin periodo devuelve **exactamente** la clave de `usePursuitMetrics`
    * (`[...metrics, organizationId]`), porque sin periodo es la misma petición:
-   * así la tira del tablero y la vista de Rendimiento comparten una entrada de
+   * así las pestañas, «En juego» y «Resultados» comparten una entrada de
    * caché en vez de pedir dos veces lo mismo. Con periodo, dos segmentos más y
    * una entrada por ventana; `pursuits` sigue siendo prefijo de todas, que es
    * lo que hace que cerrar una oportunidad las invalide.
@@ -577,10 +577,19 @@ export const cuentaKeys = {
   resumen: (organizationId: OrganizacionDeClave) => ["cuentas", "resumen", organizationId] as const,
   ficha: (organizationId: OrganizacionDeClave, cuentaId: number) =>
     ["cuentas", "ficha", organizationId, cuentaId] as const,
+  /** La ficha de `/organos/ficha`: lleva la cuenta dentro, y por eso cambia con ellas. */
+  fichaOrgano: (organizationId: OrganizacionDeClave, cual: { organo: string } | { cuentaId: number }) =>
+    ["cuentas", "ficha-organo", organizationId, cual] as const,
   deOrgano: (organizationId: OrganizacionDeClave, organo: string) =>
     ["cuentas", "de-organo", organizationId, organo] as const,
   buscarOrganos: (organizationId: OrganizacionDeClave, termino: string) =>
     ["cuentas", "buscar-organos", organizationId, termino] as const,
+};
+
+/** Todos los órganos, se sigan o no: prefijos de `filteredQueryKey`, que añade URL y ámbito. */
+export const organoKeys = {
+  lista: ["organos", "lista"] as const,
+  reparto: ["organos", "reparto"] as const,
 };
 
 /**

@@ -80,10 +80,9 @@ export function useSinOportunidades(): boolean {
 }
 
 /**
- * Tus oportunidades — el tablero de la organización, en una tarjeta.
+ * Tus oportunidades — las de la organización, en una tarjeta.
  *
- * Las tres cifras son las de la tira del tablero (`tablero-metricas.tsx`), del
- * mismo `GET /pursuits/metrics`; las fases, su `oportunidades_por_estado`, que el backend
+ * Las tres cifras salen del mismo `GET /pursuits/metrics` que Oportunidades; las fases, su `oportunidades_por_estado`, que el backend
  * publica con ceros incluidos para que aquí no se cuente ninguna oportunidad.
  * Un cuadro por oportunidad: con recuentos pequeños, «tres» frente a
  * «diecisiete» se ve antes de leer el número.
@@ -123,7 +122,7 @@ export function TusOportunidades() {
           Tu organización aún no ha abierto ninguna. Aquí verás en qué fase va cada una y cuánto suman.
         </p>
         <EnlaceIr href="/oportunidades" className="ml-auto flex-none">
-          Abrir el tablero
+          Abrir Oportunidades
         </EnlaceIr>
       </section>
     );
@@ -137,7 +136,7 @@ export function TusOportunidades() {
           id="resumen-tus-oportunidades"
           title="Tus oportunidades"
           hint="de tu organización"
-          actions={<EnlaceIr href="/oportunidades">Abrir el tablero</EnlaceIr>}
+          actions={<EnlaceIr href="/oportunidades">Abrir Oportunidades</EnlaceIr>}
           className="mb-0"
         />
 

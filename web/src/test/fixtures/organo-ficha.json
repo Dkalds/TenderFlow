@@ -1,0 +1,102 @@
+{
+  "nombre": "Aena",
+  "cuenta": {
+    "id": 7,
+    "organization_id": 21,
+    "nombre": "Aena",
+    "organo_nombre": "Aena. Dirección de Contratación",
+    "organo_norm": "aena. direccion de contratacion",
+    "organo_id": null,
+    "organos": [
+      {
+        "id": 70,
+        "organo_nombre": "Aena. Dirección de Contratación",
+        "organo_norm": "aena. direccion de contratacion",
+        "organo_id": null
+      },
+      {
+        "id": 71,
+        "organo_nombre": "Aena. Consejo de Administración",
+        "organo_norm": "aena. consejo de administracion",
+        "organo_id": null
+      }
+    ],
+    "created_by_user_id": 1,
+    "created_at": "2026-09-25T10:00:00+00:00",
+    "nota": "Lo grande sale por el Consejo de Administración."
+  },
+  "organos": [
+    {
+      "organo": "Aena. Dirección de Contratación",
+      "organo_norm": "aena. direccion de contratacion",
+      "cuenta_organo_id": 70,
+      "ccaa": "Madrid",
+      "abiertas": 1,
+      "vencen": 21,
+      "licitaciones": 169,
+      "importe": 154300000.0,
+      "adjudicadas_pct": 93.0,
+      "dias_adjudicar": 95.0
+    },
+    {
+      "organo": "Aena. Consejo de Administración",
+      "organo_norm": "aena. consejo de administracion",
+      "cuenta_organo_id": 71,
+      "ccaa": "Madrid",
+      "abiertas": 2,
+      "vencen": 42,
+      "licitaciones": 117,
+      "importe": 1400000000.0,
+      "adjudicadas_pct": 94.0,
+      "dias_adjudicar": null
+    }
+  ],
+  "plazos": [
+    {
+      "licitacion_id": "DIN-2026-1",
+      "titulo": "Servicio de operación de ciberseguridad",
+      "organo": "Aena. Consejo de Administración",
+      "importe": 25000000.0,
+      "fecha": "2027-01-07T14:00:00+01:00"
+    }
+  ],
+  "vencimientos": {
+    "ambito": {
+      "universo": "Contratos adjudicados de los órganos de la cuenta, en el mismo universo que las licitaciones. Un contrato con varios adjudicatarios cuenta una vez.",
+      "ventana": "Fecha de fin entre hoy y dentro de 12 meses. La mayoría se estima con la duración del contrato."
+    },
+    "total": 1,
+    "items": [
+      {
+        "licitacion_id": "DCT-2023-118",
+        "titulo": "Mantenimiento del sistema SAP",
+        "organo": "Aena. Dirección de Contratación",
+        "empresa_id": 4410,
+        "empresa": "Consultora Ejemplo SA",
+        "importe_adjudicado": 350000.0,
+        "fecha_fin": "2027-03-31",
+        "fecha_fin_origen": "estimada_inicio"
+      }
+    ]
+  },
+  "oportunidades": {
+    "ambito": {
+      "universo": "Oportunidades de tu organización sobre expedientes de los órganos de la cuenta.",
+      "ventana": "Todas: primero las activas, por la próxima acción que antes vence."
+    },
+    "activas": 1,
+    "items": [
+      {
+        "id": 12,
+        "licitacion_id": "DIN-2026-1",
+        "lote_numero": null,
+        "titulo": "Servicio de operación de ciberseguridad",
+        "status": "qualifying",
+        "activa": true,
+        "next_action": "Pedir reunión con la jefa de servicio",
+        "next_action_due": "2026-12-30",
+        "responsable": "Ana"
+      }
+    ]
+  }
+}

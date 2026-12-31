@@ -8,7 +8,7 @@
  * pierda. El dataset no se recorta a tu organización; lo que ya te pide algo a
  * ti está en la otra pestaña, Pendiente.
  *
- * Los contratos que ganaste se trabajan en `Oportunidades → Cartera`, con su
+ * Los contratos que ganaste se trabajan en `Oportunidades → Contratos`, con su
  * ventana de relicitación y el botón de preparar la renovación. Aquí sólo se
  * marcan («En tu cartera», «Anticipada») para saber cuáles ya son tuyos sin
  * abrir otra pantalla.
@@ -59,7 +59,7 @@ export default function RenovacionesView() {
       <TitularVista
         titular={titularRenovaciones(renovaciones.totales, renovaciones.meses)}
         pregunta="Qué contratos vencen y quién los tiene"
-        detalle={`Los tuyos se preparan desde Oportunidades › Cartera.${
+        detalle={`Los tuyos se preparan desde Oportunidades › Contratos.${
           renovaciones.segmento.hayFiltros
             ? ""
             : " Filtra por tecnología, comunidad o importe para pedir un aviso cuando venza alguno."

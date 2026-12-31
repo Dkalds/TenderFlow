@@ -84,6 +84,9 @@
 /licitaciones/{licitacion_id}/prediccion-baja
 /meta/filters
 /meta/last-extraction
+/organos
+/organos/ficha
+/organos/reparto
 /organizations
 /organizations/go-no-go/weights
 /organizations/{organization_id}/capabilities

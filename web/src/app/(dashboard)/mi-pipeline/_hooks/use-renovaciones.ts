@@ -187,7 +187,7 @@ export function useRenovaciones() {
     const marcas = new Map<string, MarcaPropia>();
     for (const licitacionId of conPursuit.data?.keys() ?? []) marcas.set(licitacionId, "anticipada");
     // La cartera pisa a la oportunidad a propósito: si el contrato es tuyo, su
-    // renovación se prepara desde `Oportunidades → Cartera` (con la ventana de
+    // renovación se prepara desde `Oportunidades → Contratos` (con la ventana de
     // relicitación delante), no con el «Anticipar» de esta tabla.
     for (const contrato of cartera.data ?? []) marcas.set(contrato.licitacion_id, "cartera");
     return marcas;
