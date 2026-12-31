@@ -924,6 +924,18 @@ def filas_de_reglas_activas() -> list[FilaRegla]:
         return typed_rows(FilaRegla, rows_to_dicts(cur))
 
 
+#: Una regla activa que todavía avisa a alguien. La privada deja de hacerlo si su
+#: dueño salió de la organización o tiene la cuenta de baja: el resumen lleva la
+#: capacidad del equipo. La compartida sigue, por los compañeros suscritos.
+_REGLA_VIVA = (
+    "active = 1 AND (user_id IS NULL OR organization_id IS NULL OR visibility = 'organization' "
+    " OR EXISTS (SELECT 1 FROM organization_memberships m JOIN users u ON u.id = m.user_id "
+    "   WHERE m.organization_id = watchlist_rules.organization_id "
+    "     AND m.user_id = watchlist_rules.user_id "
+    "     AND m.status = 'active' AND u.deactivated_at IS NULL))"
+)
+
+
 def filas_de_reglas_a_evaluar() -> list[dict[str, Any]]:
     """Las reglas activas con dueño y correo de entrega, para el job de avisos.
 
@@ -933,7 +945,7 @@ def filas_de_reglas_a_evaluar() -> list[dict[str, Any]]:
     """
     with connect_read() as c:
         try:
-            cur = c.execute(f"SELECT {_RULE_COLS} FROM watchlist_rules WHERE active = 1")
+            cur = c.execute(f"SELECT {_RULE_COLS} FROM watchlist_rules WHERE {_REGLA_VIVA}")
             return rows_to_dicts(cur)
         except Exception as exc:
             if not _columna_ausente(exc):
@@ -952,7 +964,7 @@ def reglas_sin_evaluar(*, inmediatas: str, diarias: str, semanales: str) -> int:
     with connect_read() as c:
         total: int = c.execute(
             "SELECT COUNT(*) FROM watchlist_rules "
-            "WHERE active = 1 AND user_id IS NOT NULL "
+            f"WHERE {_REGLA_VIVA} AND user_id IS NOT NULL "
             "  AND COALESCE(last_notified_at, created_at) < CASE frequency "
             "    WHEN 'immediate' THEN %s WHEN 'weekly' THEN %s ELSE %s END",
             (inmediatas, semanales, diarias),
@@ -964,13 +976,23 @@ def fila_de_regla(rule_id: int) -> JsonDict | None:
     """Una regla por id, con dueño, correo y frecuencia, o ``None`` si ya no existe.
 
     La lee el despachador al repartir ``watchlist_rule.matched``: el correo y la
-    frecuencia no viajan en el evento, que también sale por webhook.
+    frecuencia no viajan en el evento, que también sale por webhook. Sin correo
+    si la cuenta del dueño está de baja.
     """
     with connect_read() as c:
         filas = rows_to_dicts(
-            c.execute(f"SELECT {_RULE_COLS} FROM watchlist_rules WHERE id = %s", (rule_id,))
+            c.execute(
+                f"SELECT {_RULE_COLS}, EXISTS (SELECT 1 FROM users u "
+                "  WHERE u.id = watchlist_rules.user_id AND u.deactivated_at IS NOT NULL) AS de_baja "
+                "FROM watchlist_rules WHERE id = %s",
+                (rule_id,),
+            )
         )
-    return filas[0] if filas else None
+    if not filas:
+        return None
+    if filas[0].pop("de_baja"):
+        filas[0]["email"] = None
+    return filas[0]
 
 
 def marcar_regla_notificada(rule_id: int, ts: str) -> None:

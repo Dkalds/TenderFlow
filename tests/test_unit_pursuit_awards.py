@@ -113,8 +113,10 @@ def test_emite_un_evento_por_oportunidad_con_el_responsable_de_seguidor(
         "importe_total": 120000.0,
     }
     filas = [fila, {**fila, "pursuit_id": 12, "licitacion_id": "LIC-2"}]
+    equipo = [{"user_id": uid, "status": "active", "email": f"{uid}@example.com"} for uid in (3, 4)]
     with (
         patch.object(mod.PursuitRepository, "open_with_award_rows", return_value=filas),
+        patch.object(mod.OrganizationRepository, "list_members", return_value=equipo),
         patch.object(mod, "append_domain_event", side_effect=escrituras) as append,
     ):
         assert mod.notify_detected_awards() == emitidos

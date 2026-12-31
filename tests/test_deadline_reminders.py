@@ -14,6 +14,7 @@ import pytest
 from db import connection
 from db.database import connect, connect_read
 from db.notifications import listar_alertas
+from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuits import PursuitRepository
 from db.repositories.watchlist import WatchlistRepository
 from scheduler.jobs import event_dispatch
@@ -35,8 +36,14 @@ def organizacion(tmp_db: Any) -> int:
 
 
 @pytest.fixture()
-def alice(tmp_db: Any) -> int:
-    return crear_usuario(_ALICE)
+def alice(organizacion: int) -> int:
+    return _miembro(organizacion, _ALICE)
+
+
+def _miembro(organizacion: int, correo: str) -> int:
+    user_id = crear_usuario(correo)
+    OrganizationRepository().add_membership(organizacion, user_id, "member")
+    return user_id
 
 
 def _iso_in(days: float) -> str:
@@ -216,7 +223,7 @@ def test_check_all_users_lee_por_lote_y_no_por_usuario(
     assert check_all_users_deadlines() == 2
     con_uno = len(lecturas)
 
-    otros = [crear_usuario(f"lote{i}@example.test") for i in range(6)]
+    otros = [_miembro(organizacion, f"lote{i}@example.test") for i in range(6)]
     for i, user_id in enumerate(otros, start=1):
         _favorito(user_id, organizacion, f"EXP-L{i}", **en_plazo)
     renovacion = {"fecha_fin": _iso_in(5), "fecha_publicacion": _iso_in(-3)[:10]}

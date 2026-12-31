@@ -16,11 +16,24 @@ from db.password_reset import (
     create_reset_token_for_email,
     create_reset_token_for_user,
 )
+from db.repositories import report_schedules
+from db.repositories.cartera import CarteraRepository
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuit_tasks import PursuitTasksRepository
 from db.repositories.user_profiles import get_user_profile, upsert_user_profile
+from db.repositories.watchlist_rules import (
+    fila_de_regla,
+    filas_de_reglas_a_evaluar,
+    reglas_sin_evaluar,
+)
 from db.repositories.webhooks import WebhookRepository
+from db.users import deactivate_user, reactivate_user
+from db.watchlist_empresas import WatchlistEmpresaEntry, add_entry, list_all
+from services.deadline_reminders import check_pursuit_deadlines
+from services.pursuit_awards import _destinatarios as destinatarios_de_adjudicacion
+from shared.dates import hoy_peninsular
 from tests.escenarios import sembrar_licitacion
+from tests.recorridos import insertar
 from tests.usuarios import crear_usuario
 
 _HOY = "2026-11-01"
@@ -151,3 +164,172 @@ def test_un_aviso_de_cuenta_sin_verificar_no_gasta_el_enlace_vigente_del_titular
     assert create_reset_token_for_user(user_id, "2" * 64, futuro)
 
     assert consume_reset_token("1" * 64, "hash-nuevo") == user_id
+
+
+# ── Los trabajos en segundo plano no escriben a quien ya no está ─────────────
+
+
+def _oportunidad(equipo: dict, id_externo: str, **campos: object) -> int:
+    sembrar_licitacion(id_externo, f"Expediente {id_externo}")
+    return insertar(
+        "pursuits",
+        organization_id=equipo["organization_id"],
+        licitacion_id=id_externo,
+        responsible_user_id=equipo["miembro"],
+        created_at="2026-09-01",
+        updated_at="2026-09-01",
+        **campos,
+    )
+
+
+def _sale(equipo: dict) -> None:
+    assert equipo["repo"].salir(equipo["organization_id"], equipo["miembro"]) is True
+
+
+def test_el_informe_semanal_no_llega_a_quien_salio_ni_a_una_cuenta_de_baja(equipo):
+    from scheduler.jobs.informes_programados import _destinatarios
+
+    def correos(*lista: str) -> list[str]:
+        fila = report_schedules.guardar(
+            equipo["organization_id"],
+            activo=True,
+            dia_semana=0,
+            hora_utc=7,
+            destinatarios=list(lista) or None,
+        )
+        return [correo for _, correo in _destinatarios(fila)]
+
+    lista = ("baja-miembro@example.test", "buzon@example.test")
+    assert correos(*lista) == list(lista)
+    assert "baja-miembro@example.test" in correos()
+
+    deactivate_user(equipo["miembro"])
+    assert correos(*lista) == ["buzon@example.test"]
+    assert correos() == ["baja-owner@example.test"]
+
+    reactivate_user(equipo["miembro"])
+    _sale(equipo)
+    assert correos(*lista) == ["buzon@example.test"]
+
+
+def test_el_fin_de_un_contrato_en_cartera_no_se_avisa_a_quien_salio(equipo):
+    pursuit_id = _oportunidad(equipo, "BAJA-2", status="won")
+    insertar(
+        "contratos_cartera",
+        organization_id=equipo["organization_id"],
+        pursuit_id=pursuit_id,
+        licitacion_id="BAJA-2",
+        fecha_fin_efectiva="2026-12-01",
+        created_at="2026-09-01",
+        updated_at="2026-09-01",
+    )
+
+    def responsable() -> int | None:
+        (fila,) = CarteraRepository().vencen_entre(desde_iso="2026-11-01", hasta_iso="2027-01-01")
+        return fila["responsible_user_id"]
+
+    assert responsable() == equipo["miembro"]
+    _sale(equipo)
+    assert responsable() is None
+
+
+def test_los_recordatorios_de_plazo_no_llegan_a_quien_salio(equipo):
+    manana = (hoy_peninsular() + timedelta(days=1)).isoformat()
+    _oportunidad(
+        equipo,
+        "BAJA-3",
+        status="preparing",
+        next_action="Cerrar el precio con dirección",
+        next_action_due=manana,
+    )
+    _sale(equipo)
+
+    assert check_pursuit_deadlines() == 0
+
+    # Control: con alguien del equipo al frente, el mismo recordatorio sale.
+    with connect() as c:
+        c.execute("UPDATE pursuits SET responsible_user_id = %s", (equipo["owner"],))
+    assert check_pursuit_deadlines() == 1
+
+
+def test_la_adjudicacion_de_quien_salio_se_avisa_al_equipo(equipo):
+    fila = {
+        "organization_id": equipo["organization_id"],
+        "responsible_user_id": equipo["miembro"],
+        "responsible_email": "baja-miembro@example.test",
+    }
+
+    assert destinatarios_de_adjudicacion(fila) == [equipo["miembro"]]
+    _sale(equipo)
+    assert destinatarios_de_adjudicacion(fila) == [equipo["owner"]]
+
+
+@pytest.mark.parametrize("como", ["sale", "cuenta_de_baja"])
+def test_la_regla_privada_y_la_empresa_vigilada_dejan_de_avisar(equipo, como):
+    with connect() as c:
+        empresa_id = c.execute(
+            "INSERT INTO empresas (nombre_canonico, created_at, updated_at) "
+            "VALUES ('Rival SL', '2026-09-01', '2026-09-01') RETURNING empresa_id"
+        ).fetchone()[0]
+    for user_id in (equipo["owner"], equipo["miembro"]):
+        insertar(
+            "watchlist_rules",
+            user_key=f"u{user_id}",
+            user_id=user_id,
+            organization_id=equipo["organization_id"],
+            nombre="Privada",
+            email=f"{user_id}@example.test",
+            frequency="daily",
+            visibility="private",
+            active=1,
+            created_at="2026-09-01",
+        )
+        add_entry(
+            WatchlistEmpresaEntry(
+                user_id=user_id,
+                empresa_id=empresa_id,
+                organization_id=equipo["organization_id"],
+                email=f"{user_id}@example.test",
+            )
+        )
+
+    def avisados() -> tuple[set[int], set[int]]:
+        return (
+            {r["user_id"] for r in filas_de_reglas_a_evaluar()},
+            {e["user_id"] for e in list_all()},
+        )
+
+    ambos = {equipo["owner"], equipo["miembro"]}
+    assert avisados() == (ambos, ambos)
+    atrasadas = {"inmediatas": "2099-01-01", "diarias": "2099-01-01", "semanales": "2099-01-01"}
+    assert reglas_sin_evaluar(**atrasadas) == 2
+
+    if como == "sale":
+        _sale(equipo)
+    else:
+        deactivate_user(equipo["miembro"])
+
+    assert avisados() == ({equipo["owner"]}, {equipo["owner"]})
+    # Y el chequeo de salud no la da por atascada.
+    assert reglas_sin_evaluar(**atrasadas) == 1
+
+
+def test_la_regla_compartida_de_una_cuenta_de_baja_avisa_al_equipo_y_no_a_ella(equipo):
+    rule_id = insertar(
+        "watchlist_rules",
+        user_key="u",
+        user_id=equipo["miembro"],
+        organization_id=equipo["organization_id"],
+        nombre="Del equipo",
+        email="baja-miembro@example.test",
+        frequency="daily",
+        visibility="organization",
+        active=1,
+        created_at="2026-09-01",
+    )
+    assert fila_de_regla(rule_id)["email"] == "baja-miembro@example.test"
+
+    deactivate_user(equipo["miembro"])
+
+    assert [r["id"] for r in filas_de_reglas_a_evaluar()] == [rule_id]
+    assert fila_de_regla(rule_id)["email"] is None
