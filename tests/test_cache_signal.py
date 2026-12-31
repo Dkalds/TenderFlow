@@ -21,6 +21,11 @@ def fichero(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return ruta
 
 
+def test_cada_proceso_de_pytest_tiene_su_propia_senal(tmp_path_factory):
+    """Compartida, la ingesta de un test invalidaría la caché que mide otro."""
+    assert cache_signal._signal_path().parent == tmp_path_factory.getbasetemp()
+
+
 def test_la_senal_es_la_fecha_del_fichero_y_sin_el_es_cero(fichero):
     assert get_signal_timestamp() == 0.0
 

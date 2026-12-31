@@ -121,7 +121,7 @@ def avisar_segundo_factor_quitado(email: str) -> bool:
     parrafos = [
         "El administrador de Outvey ha quitado la verificación en dos pasos de tu cuenta "
         f"el {cuando} y ha cerrado tus sesiones.",
-        "Si lo pediste tú, entra y vuelve a activarla en Ajustes.",
+        "Si lo pediste tú, entra y vuelve a activarla en Mi cuenta, dentro de Mi perfil.",
         "Si no lo pediste, cambia ahora tu contraseña y vuelve a activarla.",
     ]
     enviado = enviar_email_transaccional(
@@ -191,7 +191,7 @@ def send_password_reset_email(
 def send_password_changed_email(email: str) -> bool:
     """Avisa al titular de que su contraseña ha cambiado.
 
-    Sale tras un reset y tras un cambio desde Ajustes: el único rastro era
+    Sale tras un reset y tras un cambio desde Mi cuenta: el único rastro era
     ``auth.password_reset_completed`` en el audit log, que el titular no ve, y
     quien cambia la contraseña de otro cuenta con que no se entere. No lleva
     ningún token —un enlace de reset aquí lo recibiría también quien acaba de
@@ -205,7 +205,7 @@ def send_password_changed_email(email: str) -> bool:
         "Si fuiste tú, no tienes que hacer nada. Las demás sesiones abiertas y "
         "tus claves de API han dejado de valer.",
         "Si no fuiste tú, pide ahora un enlace para elegir otra contraseña y "
-        "revisa la verificación en dos pasos en Ajustes.",
+        "revisa la verificación en dos pasos en Mi cuenta, dentro de Mi perfil.",
     ]
     texto = "\n\n".join([*parrafos, *([enlace] if enlace else []), "— Outvey"])
     enviado = enviar_email_transaccional(
