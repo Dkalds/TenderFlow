@@ -66,7 +66,7 @@ describe("First Load del dashboard: lo que se carga al usarse", { timeout: 60_00
       () => import("@/app/(dashboard)/oportunidades/[id]/_components/ficha-view"),
       ["zod/mini", "react-hook-form", "recharts", SELECT, CIERRE_ASISTIDO, DIALOG],
     ],
-    ["/oportunidades", () => import("@/app/(dashboard)/oportunidades/_components/tablero-view"), [EDITOR_ETIQUETAS]],
+    ["/oportunidades", () => import("@/app/(dashboard)/oportunidades/page"), [SELECT, DIALOG, EDITOR_ETIQUETAS]],
     ["/radar", () => import("@/app/(dashboard)/radar/_components/radar-view"), BANDEJAS],
     ["/mi-watchlist", () => import("@/app/(dashboard)/mi-watchlist/page"), [EDITOR_ETIQUETAS, SHEET, DIALOG]],
     ["/equipo", () => import("@/app/(dashboard)/equipo/page"), FORMULARIOS],

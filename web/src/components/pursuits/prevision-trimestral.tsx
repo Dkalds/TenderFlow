@@ -2,14 +2,13 @@
  * F4.1 — la previsión por trimestre y los supuestos del valor ponderado.
  *
  * El reparto por trimestre de adjudicación prevista y las probabilidades por
- * etapa con las que se ponderó, en Oportunidades › Rendimiento. Hasta 2026-10
+ * etapa con las que se ponderó, en Oportunidades › Resultados. Hasta 2026-10
  * Dirección lo pintaba también; hoy su tarjeta del valor ponderado enlaza aquí,
- * porque Rendimiento lo ve todo el equipo y Dirección solo un owner o un admin.
+ * porque Resultados lo ve todo el equipo y Dirección solo un owner o un admin.
  * Las cifras vienen hechas (`prevision_trimestral`,
- * `probabilidades_etapa_usadas`); aquí sólo se ordenan y se dibujan barras
+ * `probabilidades_etapa_usadas`); aquí sólo se ordenan y se dibujan columnas
  * proporcionales al trimestre mayor.
  */
-import { SectionTitle } from "@/components/console/panel";
 import type { SupuestoEtapa, TrimestrePrevision } from "@/lib/pipeline-ponderado";
 import { cn, formatCompactCurrency, trimestreDe } from "@/lib/utils";
 
@@ -31,52 +30,57 @@ export function PrevisionTrimestral({
   prevision,
   // eslint-disable-next-line react-hooks/purity -- el trimestre en curso
   ahora = new Date(),
+  className,
 }: {
   prevision: TrimestrePrevision[];
   /** Para decir qué trimestres ya pasaron; inyectable en los tests. */
   ahora?: Date;
+  className?: string;
 }) {
-  const maxTrimestre = Math.max(1, ...prevision.map((t) => t.valor));
+  if (prevision.length === 0) {
+    return (
+      <p className={cn("text-tf-body text-muted-foreground", className)}>
+        Sin oportunidades abiertas con importe y fecha para repartir.
+      </p>
+    );
+  }
+  const mayor = Math.max(1, ...prevision.map((t) => t.valor));
   // Una adjudicación prevista en un trimestre que ya pasó no es «lo que viene»:
   // es una oportunidad abierta que va con retraso, y se dice. Comparar claves
   // `AAAA-QN` es comparar texto, no calcular nada.
   const actual = trimestreDe(ahora);
+  const retrasada = prevision.some((t) => t.clave < actual);
   return (
-    <>
-      <SectionTitle className="mt-4 mb-2">Previsión por trimestre</SectionTitle>
-      {prevision.length === 0 ? (
-        <p className="text-tf-meta text-muted-foreground">
-          Sin oportunidades abiertas con importe y fecha para repartir.
+    <div className={className}>
+      <ul
+        aria-label="Previsión por trimestre"
+        className="grid grid-cols-[repeat(auto-fit,minmax(4.25rem,1fr))] items-end gap-3"
+      >
+        {prevision.map((t) => (
+          <li key={t.clave} className="flex min-w-0 flex-col items-center gap-1.5">
+            <span className="tf-tnum font-display text-tf-body font-semibold whitespace-nowrap">
+              {formatCompactCurrency(t.valor)}
+            </span>
+            {/* La columna es un atributo del SVG y no un estilo en línea (C2.8). */}
+            <svg
+              aria-hidden="true"
+              className="w-full max-w-24 rounded-md"
+              height={Math.max(5, (t.valor / mayor) * 108)}
+            >
+              <rect width="100%" height="100%" className={t.valor === mayor ? "fill-primary" : "fill-primary-ramp-3"} />
+            </svg>
+            <span className="text-tf-meta text-muted-foreground text-center whitespace-nowrap">
+              {t.etiqueta}
+              {t.clave < actual ? <span className="text-tf-micro text-warning block">con retraso</span> : null}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {retrasada ? (
+        <p className="text-tf-meta text-muted-foreground mt-3">
+          «Con retraso»: la fecha prevista ya pasó y la oportunidad sigue abierta.
         </p>
-      ) : (
-        <ul className="space-y-1.5">
-          {prevision.map((t) => (
-            <li key={t.clave} className="grid grid-cols-[64px_1fr_72px] items-center gap-3">
-              <span className="text-tf-meta text-muted-foreground">
-                {t.etiqueta}
-                {t.clave < actual ? <span className="text-tf-micro text-warning block">con retraso</span> : null}
-              </span>
-              <div className="bg-secondary/60 h-4 overflow-hidden rounded-sm" aria-hidden="true">
-                {/* Barra en SVG: el ancho es un atributo, no un estilo inline (C2.8). */}
-                <svg className="h-full w-full" preserveAspectRatio="none" viewBox="0 0 100 1">
-                  <rect
-                    className="fill-primary-ramp-3"
-                    height="1"
-                    width={Math.max(2, (t.valor / maxTrimestre) * 100)}
-                  />
-                </svg>
-              </div>
-              <span className="tf-tnum text-tf-meta text-right font-semibold">{formatCompactCurrency(t.valor)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="text-tf-micro text-muted-foreground mt-2">
-        El trimestre sale de la fecha prevista de adjudicación y, sin ella, de la fecha límite.
-        {prevision.some((t) => t.clave < actual)
-          ? " «Con retraso»: la fecha prevista ya pasó y la oportunidad sigue abierta."
-          : null}
-      </p>
-    </>
+      ) : null}
+    </div>
   );
 }

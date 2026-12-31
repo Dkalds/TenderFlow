@@ -415,12 +415,12 @@ export const pursuitKeys = {
   detail: (id: string) => ["pursuits", "detail", id] as const,
   metrics: ["pursuits", "metrics"] as const,
   /**
-   * Las mismas métricas con el periodo que elige Oportunidades → Rendimiento
+   * Las mismas métricas con el periodo que elige Oportunidades → Resultados
    * (`period_from`/`period_to` de `GET /pursuits/metrics`).
    *
    * Sin periodo devuelve **exactamente** la clave de `usePursuitMetrics`
    * (`[...metrics, organizationId]`), porque sin periodo es la misma petición:
-   * así la tira del tablero y la vista de Rendimiento comparten una entrada de
+   * así las pestañas, «En juego» y «Resultados» comparten una entrada de
    * caché en vez de pedir dos veces lo mismo. Con periodo, dos segmentos más y
    * una entrada por ventana; `pursuits` sigue siendo prefijo de todas, que es
    * lo que hace que cerrar una oportunidad las invalide.

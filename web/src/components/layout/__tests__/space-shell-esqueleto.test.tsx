@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 import { SPACE_VIEWS } from "@/lib/space-views";
 import { SpaceShell } from "@/components/layout/space-shell";
+import { EspacioMarcoEsqueleto, VistaMarcoEsqueleto } from "@/components/layout/marco-esqueleto";
 import { SpaceShellEsqueleto, VistaEsqueleto } from "@/components/layout/space-shell-esqueleto";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
@@ -68,5 +69,29 @@ describe("SpaceShellEsqueleto", () => {
     const sinNada = montar("resumen");
     expect(sinNada.cabecera).not.toHaveClass("border-b");
     expect(sinNada.cuerpo).toHaveClass("px-4");
+  });
+
+  it("con `marco` también mide lo mismo: cabecera oscura, sus pestañas en la misma fila y cuerpo sin relleno", () => {
+    const { container: shell } = render(
+      <SpaceShell spaceKey="oportunidades" view="tablero" marco>
+        <p>contenido</p>
+      </SpaceShell>,
+    );
+    const { container } = render(
+      <EspacioMarcoEsqueleto spaceKey="oportunidades">
+        <VistaMarcoEsqueleto />
+      </EspacioMarcoEsqueleto>,
+    );
+    const [cabecera, cuerpo] = container.querySelector('[data-slot="space-shell-esqueleto"]')!.children;
+    const cabeceraShell = shell.querySelector("header")!;
+    expect(cabecera.className).toBe(cabeceraShell.className);
+    expect(cabecera).toHaveClass("dark", "bg-rail");
+    expect(cabecera.firstElementChild!.className).toBe(cabeceraShell.firstElementChild!.className);
+    const pestanas = container.querySelectorAll('[data-slot="pestana-esqueleto"]');
+    expect(pestanas).toHaveLength(SPACE_VIEWS.oportunidades.length);
+    for (const caja of [pestanas[0], shell.querySelector('[role="tab"]')]) expect(caja).toHaveClass("h-10", "md:h-8");
+    for (const caja of [cuerpo, shell.querySelector('[data-slot="space-shell-cuerpo"]')]) {
+      expect(caja).not.toHaveClass("px-4");
+    }
   });
 });

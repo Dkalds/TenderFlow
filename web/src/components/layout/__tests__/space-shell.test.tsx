@@ -101,6 +101,16 @@ describe("SpaceShell", () => {
     expect(screen.getByText("contenido")).toBeInTheDocument();
   });
 
+  it("con `marco` la cabecera es oscura, sin descripción, y las pestañas funcionan igual", () => {
+    const onViewChange = vi.fn();
+    const { container } = montar({ marco: true, onViewChange, viewBadges: { organos: 3 } });
+    expect(container.querySelector("header")).toHaveClass("dark", "bg-rail");
+    expect(screen.getByRole("heading", { level: 1, name: "Mercado" })).toBeInTheDocument();
+    expect(screen.queryByText(mercado.description)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Órganos 3" }));
+    expect(onViewChange).toHaveBeenCalledWith("organos");
+  });
+
   it("pinta una pestaña por vista, marca la activa y el cuerpo es su panel", () => {
     const { cuerpo } = montar({ view: "organos" });
     expect(screen.getAllByRole("tab")).toHaveLength(SPACE_VIEWS.mercado.length);

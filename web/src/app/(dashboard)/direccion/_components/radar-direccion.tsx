@@ -89,7 +89,7 @@ export function RadarDireccion({ cuadro }: { cuadro: Cuadro }) {
         href="/oportunidades?vista=rendimiento"
         className="text-tf-meta text-primary mt-3 inline-block hover:underline"
       >
-        Tasa de cierre por banda en Rendimiento
+        Tasa de cierre por banda en Oportunidades
       </Link>
     </Panel>
   );

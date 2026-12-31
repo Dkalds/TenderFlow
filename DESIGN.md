@@ -183,8 +183,10 @@ en [docs/frontend-motion.md](docs/frontend-motion.md).
 
 **Key Characteristics:**
 
-- Un marco oscuro (rail, barra superior e inferior del móvil) y un contenido claro.
-- Verde pino para actuar; sol solo para decir «estás aquí»; azul de profundidad para puntuar.
+- Un marco oscuro (rail, barra superior e inferior del móvil y la banda de
+  Oportunidades) y un contenido claro.
+- Verde pino para actuar; sol para decir «estás aquí» y, en Oportunidades, «esto te
+  espera»; azul de profundidad para puntuar.
 - Archivo ancha en titulares y cifras protagonistas; Geist en todo lo demás.
 - Láminas opacas con borde sobre papel; la sombra solo en lo que flota.
 - Movimiento corto (150 ms) y únicamente cuando explica un cambio.
@@ -206,8 +208,19 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
   inferior del móvil. No cambia con el tema claro u oscuro más que de matiz.
 - **Rocío** y **musgo** (`rail-foreground`, `rail-muted`): texto e iconos sobre el
   marco, activo y en reposo.
-- **Sol** (`sol`, con `sol-foreground`): la pastilla del espacio en el que estás y
-  el anillo de foco dentro del marco. Fuera del marco y de la portada no se usa.
+- **Sol** (`sol`, con `sol-foreground`): la pastilla del espacio en el que estás, el
+  anillo de foco dentro del marco y, en Oportunidades, lo que espera por ti (la
+  decisión pendiente, lo que cierra hoy). Fuera de ahí y de la portada no se usa.
+
+### El río (Oportunidades)
+
+- **De la orilla al fondo** (`rio-1` … `rio-5`) y **orilla** (`orilla`, el filo de
+  luz): el dinero de cada fase, siempre sobre el marco. El ancho es el importe y el
+  dique, el Go/No-Go. No puntúa ni avisa: para eso están la cota y el sol.
+- Encima va texto claro. `sol` no llega a 4,5:1 sobre `rio-1`, así que sus rótulos
+  caen en las capas hondas o fuera del agua (`contraste-tokens.test.ts`).
+- El dibujo va `aria-hidden`: lo que enseña está dicho en los botones de las fases y
+  en las tarjetas.
 
 ### Cota (la puntuación como profundidad)
 
@@ -253,8 +266,8 @@ las series categóricas que de verdad necesitan distinguirse.
 rampa de cota la única de puntuación. Ningún botón va en color de cota y ninguna
 banda en verde de acción.
 
-**The One Sun Rule.** El sol aparece una vez por pantalla, en el marco, y dice
-dónde estás.
+**The One Sun Rule.** El sol va en el marco y dice dónde estás. La única excepción
+es Oportunidades, donde también dice qué espera por ti; si no espera nada, no sale.
 
 **The One Grey Family Rule.** Un solo gris, con un punto de verde, en todo el
 producto: nada de pizarra (tono ~200), ni negro puro, ni la paleta cruda de
@@ -275,11 +288,14 @@ protagonistas, sobre una sans técnica y neutra que carga con el resto.
 
 ### Hierarchy
 
-Escala de siete pasos (`text-tf-*` en `globals.css`); el lint bloquea
+Escala de ocho pasos (`text-tf-*` en `globals.css`); el lint bloquea
 `text-[Npx]`. La superficie pública trabaja con `text-sm`/`text-base` y tamaños
 de titular propios.
 
-- **Display** (`text-tf-hero`, 32 px, Archivo): titular de portada y cifra única.
+- **Titular** (`text-tf-titular`, 46 px, Archivo): la frase que abre la banda de
+  Oportunidades, desde `md` y con alto de sobra; si no, `text-tf-hero`.
+- **Display** (`text-tf-hero`, 32 px, Archivo): titular de portada, cifra única y la
+  cuenta de cada fase en Oportunidades.
 - **Page title** (`text-tf-display`, 26 px, Archivo): el `h1` de cada espacio desde
   `md` (20 px en móvil) y la cifra de `StatCell`.
 - **Headline** (`text-tf-title`, 20 px, Archivo): titulares de sección y el de cada
@@ -318,7 +334,10 @@ conservan su scroll interno.
 
 - **Cabecera de espacio** (`SpaceShell`): título y descripción a la izquierda,
   acciones a la derecha y, debajo, las vistas como pestañas con subrayado. El
-  esqueleto usa las mismas constantes (`CABECERA_ESPACIO`, `CUERPO_ESPACIO`).
+  esqueleto usa las mismas constantes (`CABECERA_ESPACIO`, `CUERPO_ESPACIO`). Con
+  `marco` (solo Oportunidades), la cabecera va sobre el pino, en una fila y sin
+  descripción, y se lee como una sola pieza con la banda que abre la vista. Dentro
+  mandan los tokens del tema oscuro (`MARCO`): ahí no van láminas claras.
 - **Un foco por pantalla**: lo primero que se lee es más grande que lo demás. Una
   rejilla de paneles iguales no tiene foco.
 - **La tabla de trabajo es una lámina** (`bg-card`) sobre el papel.
@@ -449,7 +468,9 @@ Antes de escribir una receta a mano, usa el primitivo. En la consola no se usan
   rótulo corto debajo.
 - **Pestañas:** las vistas de un espacio y las pestañas de una pantalla (`pestanas`
   de `SpaceShell`) llevan subrayado `primary` de 2 px
-  (`claseVista`); las de dentro de un panel, caja en `accent` (`clasePestana`).
+  (`claseVista`); las de dentro de un panel, caja en `accent` (`clasePestana`); las
+  de una cabecera sobre el marco, un grupo cerrado con la activa en claro
+  (`claseVistaMarco`).
 
 ### Dianas táctiles
 
@@ -502,7 +523,9 @@ emojis ni Sparkles (D5).
 ### Don't:
 
 - **Don't** animes lo que se usa cien veces al día (teclado, navegación, cambio
-  de pestaña) ni los datos que el usuario vino a leer.
+  de pestaña) ni los datos que el usuario vino a leer. El ancho del río de
+  Oportunidades es la excepción, escrita en
+  [docs/frontend-motion.md](docs/frontend-motion.md); sus cifras cambian de golpe.
 - **Don't** uses `translate` en hover, pulsos infinitos decorativos ni Framer
   Motion: los enter/exit son los primitivos CSS de `globals.css`.
 - **Don't** pongas sombra a lo que vive en la página, ni cristal, grano, mallas

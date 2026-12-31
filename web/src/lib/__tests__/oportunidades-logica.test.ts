@@ -11,7 +11,7 @@ import {
   repartoRetiradas,
 } from "@/lib/motivos-perdida";
 import { fechaCorta, textoAdjudicacion } from "@/lib/adjudicacion-prevista";
-import { filtrarCartera, opcionesCartera, origenFin, plazoRestante, urgenciaCartera } from "@/lib/cartera";
+import { origenFin, plazoRestante, urgenciaCartera } from "@/lib/cartera";
 import { etiquetaTrimestre, previsionOrdenada, supuestosEtapas } from "@/lib/pipeline-ponderado";
 
 const METRICS: PursuitMetrics = {
@@ -137,24 +137,6 @@ describe("cartera", () => {
     licitacion_id: "L1",
     prorrogas_aplicadas: 0,
   };
-  const contratos = [
-    { ...base, id: 1, tecnologia: "SAP,Oracle", organo_contratacion: "Ayto. B" },
-    { ...base, id: 2, tecnologia: "SAP", organo_contratacion: "Ayto. A" },
-    { ...base, id: 3, tecnologia: null, organo_contratacion: null },
-  ];
-
-  it("saca las opciones de filtro del CSV de tecnologías, ordenadas", () => {
-    expect(opcionesCartera(contratos)).toEqual({
-      tecnologias: ["Oracle", "SAP"],
-      organos: ["Ayto. A", "Ayto. B"],
-    });
-  });
-
-  it("filtra por tecnología dentro del CSV y por órgano", () => {
-    expect(filtrarCartera(contratos, { tecnologia: "Oracle", organo: null }).map((c) => c.id)).toEqual([1]);
-    expect(filtrarCartera(contratos, { tecnologia: "SAP", organo: "Ayto. A" }).map((c) => c.id)).toEqual([2]);
-    expect(filtrarCartera(contratos, { tecnologia: null, organo: null })).toHaveLength(3);
-  });
 
   it("sin fecha de fin lo dice, sin inventar plazo", () => {
     expect(plazoRestante({ ...base, meses_restantes: null })).toBe("Sin fecha de fin");

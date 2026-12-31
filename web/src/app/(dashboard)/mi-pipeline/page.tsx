@@ -14,8 +14,8 @@ import { CONSOLE_SPACES } from "@/lib/console-spaces";
  * Agenda y tiene una sola vista —pursuits abiertos, señales sin triar y
  * renovaciones próximas en una cronología por bandas de urgencia, con la
  * fusión y el orden en la API—. Las otras tres vistas que tuvo se fueron a
- * donde vive su pregunta: el embudo a Oportunidades › Rendimiento, la cartera
- * a Oportunidades › Cartera y el horizonte de renovaciones a Mercado ›
+ * donde vive su pregunta: el embudo a Oportunidades › Resultados, la cartera
+ * a Oportunidades › Contratos y el horizonte de renovaciones a Mercado ›
  * Renovaciones. Ninguna perdió nada al moverse.
  *
  * El `key`/slug `mi-pipeline` se conserva: cambiarlo rompería marcadores, el

@@ -237,7 +237,7 @@ export function DialogoCierre({
                 ? "Sin importe, lo ganado no suma en el valor adjudicado."
                 : resultado == null
                   ? "Elige cómo terminó."
-                  : `Cuenta en ${resultado === "withdrawn" ? "«Retiradas» " : "«Pérdidas» "}por motivo, en Rendimiento.`}
+                  : `El motivo cuenta en «${resultado === "withdrawn" ? "Por qué te retiras" : "Por qué pierdes"}», en Resultados.`}
           </p>
           <Button variant="outline" size="sm" onClick={onCancelar}>
             Cancelar

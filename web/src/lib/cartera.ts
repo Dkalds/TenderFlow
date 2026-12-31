@@ -1,50 +1,10 @@
 /**
- * F4.3 — lógica de la vista Cartera, fuera del componente para poder
+ * F4.3 — lógica de los contratos ganados, fuera del componente para poder
  * probarla sin montar nada.
- *
- * El endpoint devuelve la cartera **entera** de la organización (una fila por
- * contrato ganado, decenas como mucho), así que los filtros por tecnología y
- * órgano se aplican aquí sobre el universo completo: no hay paginación que
- * haga que el recorte en cliente mienta sobre lo que no se ve.
  */
 import type { Schemas } from "@/lib/api-types";
 
 export type ContratoCartera = Schemas["ContratoCartera"];
-
-export interface FiltrosCartera {
-  tecnologia: string | null;
-  organo: string | null;
-}
-
-/** Las tecnologías vienen como CSV en la columna (`"SAP,Oracle"`). */
-function tecnologiasDe(contrato: ContratoCartera): string[] {
-  return (contrato.tecnologia ?? "")
-    .split(",")
-    .map((t) => t.trim())
-    .filter(Boolean);
-}
-
-export function opcionesCartera(contratos: readonly ContratoCartera[]): {
-  tecnologias: string[];
-  organos: string[];
-} {
-  const tecnologias = new Set<string>();
-  const organos = new Set<string>();
-  for (const contrato of contratos) {
-    for (const t of tecnologiasDe(contrato)) tecnologias.add(t);
-    if (contrato.organo_contratacion) organos.add(contrato.organo_contratacion);
-  }
-  const orden = (a: string, b: string) => a.localeCompare(b, "es");
-  return { tecnologias: [...tecnologias].sort(orden), organos: [...organos].sort(orden) };
-}
-
-export function filtrarCartera(contratos: readonly ContratoCartera[], filtros: FiltrosCartera): ContratoCartera[] {
-  return contratos.filter(
-    (contrato) =>
-      (!filtros.tecnologia || tecnologiasDe(contrato).includes(filtros.tecnologia)) &&
-      (!filtros.organo || contrato.organo_contratacion === filtros.organo),
-  );
-}
 
 /**
  * Cuánto falta, en palabras. `null` en `meses_restantes` es «sin fecha de

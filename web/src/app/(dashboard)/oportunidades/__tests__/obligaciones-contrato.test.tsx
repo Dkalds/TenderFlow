@@ -122,10 +122,10 @@ beforeEach(() => {
 });
 
 describe("Obligaciones del contrato", () => {
-  it("se abre desde la fila, deja la URL compartible y al cerrar la limpia", async () => {
+  it("se abre desde el contrato, deja la URL compartible y al cerrar la limpia", async () => {
     fetchWithAuth.mockResolvedValue(contrato());
     pintar("?vista=cartera");
-    fireEvent.click(screen.getByRole("button", { name: "Obligaciones de Mantenimiento SAP" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Añadir obligaciones" }));
 
     const hoja = await screen.findByRole("dialog", { name: "Obligaciones del contrato" });
     expect(window.location.search).toBe("?vista=cartera&obligaciones=7");
@@ -288,10 +288,43 @@ describe("Obligaciones del contrato", () => {
   it("si no se puede cargar lo dice y deja reintentar", async () => {
     fetchWithAuth.mockRejectedValueOnce(new Error("sin red")).mockResolvedValue(contrato());
     pintar();
-    expect(await screen.findByText("No se pudieron cargar las obligaciones")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Reintentar/ }));
+    const hoja = within(await screen.findByRole("dialog"));
+    expect(await hoja.findByText("No se pudieron cargar las obligaciones")).toBeInTheDocument();
+    fireEvent.click(hoja.getByRole("button", { name: /Reintentar/ }));
     expect(
-      await screen.findByText("La ficha del pliego no recoge niveles de servicio, penalidades ni garantías."),
+      await hoja.findByText("La ficha del pliego no recoge niveles de servicio, penalidades ni garantías."),
     ).toBeInTheDocument();
+  });
+
+  it("en la ficha del contrato se ve cómo va cada una, y manda lo que ya toca", async () => {
+    const cumplida = { ...REVISION, cumple: true };
+    fetchWithAuth.mockResolvedValue(
+      contrato({
+        vigentes: [
+          obligacion({ clave: "a", titulo: "Disponibilidad", revisiones: [cumplida] }),
+          obligacion({ clave: "b", titulo: "Garantía", revisiones: [cumplida], proxima_revision: diaISOEnDias(-1) }),
+          obligacion({ clave: "c", titulo: "Informe", revisiones: [REVISION] }),
+          obligacion({ clave: "d", titulo: "Seguro" }),
+        ],
+      } as Partial<ObligacionesContrato>),
+    );
+    pintar("?vista=cartera");
+    expect(await screen.findByText("1 de 4")).toBeInTheDocument();
+    for (const [titulo, marcha] of [
+      ["Disponibilidad", "Al día"],
+      ["Garantía", "Toca revisarla"],
+      ["Informe", "No se cumple"],
+      ["Seguro", "Sin revisar"],
+    ]) {
+      expect(screen.getByRole("button", { name: new RegExp(titulo) })).toHaveTextContent(marcha);
+    }
+  });
+
+  it("a quien solo lee no se le ofrece registrar nada desde la ficha", async () => {
+    rol.escribe = false;
+    fetchWithAuth.mockResolvedValue(contrato({ propuestas: [obligacion()] }));
+    pintar("?vista=cartera");
+    expect(await screen.findByRole("button", { name: "Ver las obligaciones" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Revisar|Registrar|Añadir/ })).not.toBeInTheDocument();
   });
 });

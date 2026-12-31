@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 
 /**
- * Los KPIs salen de `GET /pursuits/cartera/resumen` y no de sumar las filas: el
+ * Las cifras salen de `GET /pursuits/cartera/resumen` y no de sumar las filas: el
  * fixture los hace incompatibles a propósito, porque un total sumado en cliente
  * solo se distingue del bueno cuando no coinciden (ADR-014).
  */
@@ -17,14 +17,30 @@ const { toastSuccess, mutate, servidor } = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   mutate: vi.fn(),
   servidor: {
+    cartera: {} as Record<string, unknown>,
     resumen: { data: undefined as Record<string, number> | undefined, isPending: false },
     eventos: { data: [] as object[] | undefined, isPending: false, error: null },
     eventosPedidos: [] as (number | null)[],
   },
 }));
 vi.mock("@/lib/toast", () => ({ toast: { success: toastSuccess, error: vi.fn() } }));
+vi.mock("@/lib/utils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/utils")>()),
+  diaISO: () => "2026-08-15",
+}));
 
 const contratos = [
+  {
+    id: 12,
+    organization_id: 1,
+    pursuit_id: 8,
+    licitacion_id: "LIC-OTRO",
+    titulo: "Soporte Oracle",
+    organo_contratacion: "Diputación",
+    tecnologia: "Oracle",
+    prorrogas_aplicadas: 0,
+    renovacion_pursuit_id: 99,
+  },
   {
     id: 11,
     organization_id: 1,
@@ -44,21 +60,10 @@ const contratos = [
     relicitacion_desde: "2026-07-01",
     relicitacion_hasta: "2026-10-01",
   },
-  {
-    id: 12,
-    organization_id: 1,
-    pursuit_id: 8,
-    licitacion_id: "LIC-OTRO",
-    titulo: "Soporte Oracle",
-    organo_contratacion: "Diputación",
-    tecnologia: "Oracle",
-    prorrogas_aplicadas: 0,
-    renovacion_pursuit_id: 99,
-  },
 ];
 
 vi.mock("@/hooks/use-cartera", () => ({
-  useCartera: () => ({ data: contratos, isPending: false, error: null, refetch: vi.fn() }),
+  useCartera: () => servidor.cartera,
   useCarteraResumen: () => servidor.resumen,
   useCarteraEventos: (carteraId: number | null) => {
     servidor.eventosPedidos.push(carteraId);
@@ -66,18 +71,29 @@ vi.mock("@/hooks/use-cartera", () => ({
   },
   usePrepararRenovacion: () => ({ mutate, isPending: false, error: null }),
 }));
+vi.mock("@/hooks/use-obligaciones", () => ({
+  useObligaciones: () => ({ data: { vigentes: [], propuestas: [] }, isPending: false, error: null }),
+}));
+vi.mock("@/hooks/use-organization", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/use-organization")>()),
+  usePuedeEscribir: () => true,
+}));
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { formatCompactCurrency } from "@/lib/utils";
+import { conPantalla } from "@/test/pantalla";
 import CarteraView from "../_components/cartera-view";
 
 const pintar = () => render(<CarteraView />, { wrapper: TooltipProvider });
-/** La celda entera de un KPI, para no confundir su cifra con la de la tabla. */
-const kpi = (label: string) => screen.getByText(label).closest<HTMLElement>('[data-slot="stat-cell"]')!;
-const inspector = () => within(screen.getByRole("complementary", { name: "Detalle del contrato seleccionado" }));
-const elegir = (titulo: string) => fireEvent.click(screen.getByRole("button", { name: `Ver detalle de ${titulo}` }));
+const lista = () => within(screen.getByRole("list", { name: "Contratos por fecha de fin" }));
+const fila = (organo: string) => lista().getByRole("button", { name: new RegExp(organo) });
+const ficha = () => within(screen.getByRole("region", { name: "Contrato elegido" }));
+/** El ICU de cada sistema espacia distinto la notación compacta; se normaliza como Testing Library el DOM. */
+const euros = (importe: number) => formatCompactCurrency(importe).replace(/\s+/g, " ");
 
 beforeEach(() => {
+  conPantalla(1440);
+  servidor.cartera = { data: contratos, isPending: false, error: null, refetch: vi.fn() };
   servidor.resumen = {
     data: {
       organization_id: 1,
@@ -93,83 +109,117 @@ beforeEach(() => {
   servidor.eventosPedidos = [];
 });
 
-describe("CarteraView · franja de KPIs", () => {
-  it("las cuatro cifras vienen del resumen del servidor, no de las dos filas", () => {
+describe("Contratos · cabecera", () => {
+  it("las cifras vienen del resumen del servidor, no de las dos filas", () => {
     pintar();
-
     // Sumando las filas saldrían 2 contratos y 100 mil €.
-    expect(within(kpi("Contratos vivos")).getByText("7")).toBeInTheDocument();
-    // Con el formateador y no un literal: el ICU de cada sistema espacia distinto
-    // la notación compacta. Se normaliza como Testing Library normaliza el DOM.
-    const importe = formatCompactCurrency(4_200_000).replace(/\s+/g, " ");
-    expect(within(kpi("Importe en ejecución")).getByText(importe)).toBeInTheDocument();
-    expect(within(kpi("Vencen en 6 meses")).getByText("3")).toBeInTheDocument();
-    expect(within(kpi("Vencen en 6 meses")).getByText(/900 mil €/)).toBeInTheDocument();
-    const sinRenovacion = within(kpi("Sin renovación preparada"));
-    expect(sinRenovacion.getByText("2")).toBeInTheDocument();
-    expect(sinRenovacion.getByText("De los que vencen en 6 meses")).toBeInTheDocument();
+    expect(screen.getByText("7 contratos vivos.")).toBeInTheDocument();
+    expect(screen.getByText(euros(4_200_000))).toBeInTheDocument();
+    expect(screen.getByText("terminan antes de 6 meses").parentElement).toHaveTextContent("3");
+    expect(screen.getByText("2 sin renovación preparada")).toBeInTheDocument();
   });
 
   it("mientras el resumen no ha llegado enseña esqueleto, no ceros", () => {
     servidor.resumen = { data: undefined, isPending: true };
-    pintar();
+    const { container } = pintar();
+    expect(screen.queryByText(/contratos? vivos?/)).not.toBeInTheDocument();
+    expect(container.querySelector(".tf-shimmer")).not.toBeNull();
+  });
 
-    const celda = kpi("Contratos vivos");
-    expect(within(celda).queryByText("0")).not.toBeInTheDocument();
-    expect(celda.querySelector(".tf-shimmer")).not.toBeNull();
+  it("sin el resumen no inventa cuántos hay, y los contratos siguen", () => {
+    servidor.resumen = { data: undefined, isPending: false };
+    pintar();
+    expect(screen.getByText("Contratos en ejecución.")).toBeInTheDocument();
+    expect(lista().getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("sin contratos dice cuándo habrá, y si falla deja reintentar", () => {
+    servidor.cartera = { ...servidor.cartera, data: [] };
+    pintar();
+    expect(screen.getByText("Todavía no hay contratos")).toBeInTheDocument();
+
+    const refetch = vi.fn();
+    servidor.cartera = { data: undefined, isPending: false, error: new Error("caída"), refetch };
+    pintar();
+    expect(screen.getByText("No se pudieron cargar los contratos")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(refetch).toHaveBeenCalled();
   });
 });
 
-describe("CarteraView · inspector", () => {
-  it("al elegir un contrato enseña su detalle y pide su cronología", () => {
+describe("Contratos · elegido", () => {
+  it("abre por el que acaba antes, con sus fechas y su cronología", () => {
     servidor.eventos.data = [
       { fecha: "2025-01-15", tipo: "formalizacion", descripcion: "Contrato formalizado", importe_delta_eur: null },
       { fecha: "2026-03-01", tipo: "modificacion", descripcion: "Ampliación de alcance", importe_delta_eur: 12000 },
     ];
     pintar();
 
-    // Sin selección no hay inspector: ni panel vacío ni petición de cronología.
-    expect(screen.queryByRole("complementary")).toBeNull();
-    expect(servidor.eventosPedidos).toEqual([]);
-
-    elegir("Mantenimiento SAP");
-
+    expect(fila("Ayuntamiento")).toHaveAttribute("aria-pressed", "true");
     expect(servidor.eventosPedidos.at(-1)).toBe(11);
-    expect(inspector().getByRole("heading", { name: "Mantenimiento SAP" })).toBeInTheDocument();
-    for (const texto of ["1 ene 2027", "1 ene 2025", "100 mil €", "LIC-VIGENTE", /1 jul 2026/]) {
-      expect(inspector().getByText(texto)).toBeInTheDocument();
-    }
+    expect(ficha().getByRole("heading", { name: "Ayuntamiento" })).toBeInTheDocument();
+    expect(ficha().getByRole("link", { name: "Mantenimiento SAP" })).toHaveAttribute("href", "/oportunidades/7");
+    const vida = within(ficha().getByRole("list", { name: "Vida del contrato" }));
+    expect(vida.getAllByRole("listitem").map((paso) => paso.textContent)).toEqual([
+      expect.stringContaining("1 ene 2025"),
+      expect.stringContaining("Se espera ya"),
+      expect.stringContaining("1 ene 2027"),
+    ]);
     for (const evento of ["Contrato formalizado", "Ampliación de alcance", /\+12 mil €/]) {
-      expect(inspector().getByText(evento)).toBeInTheDocument();
+      expect(ficha().getByText(evento)).toBeInTheDocument();
     }
+  });
 
-    // El mismo botón lo cierra.
-    elegir("Mantenimiento SAP");
-    expect(screen.queryByRole("complementary")).toBeNull();
+  it("al elegir otro cambia la ficha, y lo que no se sabe se dice", () => {
+    pintar();
+    fireEvent.click(fila("Diputación"));
+    expect(fila("Diputación")).toHaveAttribute("aria-pressed", "true");
+    expect(servidor.eventosPedidos.at(-1)).toBe(12);
+    expect(ficha().getByRole("heading", { name: "Diputación" })).toBeInTheDocument();
+    expect(ficha().getByText("Sin importe adjudicado")).toBeInTheDocument();
+    expect(ficha().getAllByText("Sin fecha de fin").length).toBeGreaterThan(0);
+  });
+
+  it("en móvil la ficha se abre dentro de su contrato y se cierra con el mismo botón", () => {
+    conPantalla(390);
+    pintar();
+    expect(fila("Ayuntamiento")).toHaveAttribute("aria-expanded", "true");
+    expect(lista().getByRole("link", { name: "Mantenimiento SAP" })).toBeInTheDocument();
+    fireEvent.click(fila("Ayuntamiento"));
+    expect(fila("Ayuntamiento")).toHaveAttribute("aria-expanded", "false");
+    expect(lista().queryByRole("link", { name: "Mantenimiento SAP" })).not.toBeInTheDocument();
   });
 
   it("dice que la cronología está cargando y que está vacía, en vez de callar", () => {
     servidor.eventos = { data: undefined, isPending: true, error: null };
     const { rerender } = pintar();
-    elegir("Mantenimiento SAP");
-    expect(screen.getByRole("status", { name: "Cargando la cronología del contrato" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("status", { name: "Cargando la cronología del contrato", hidden: true }),
+    ).toBeInTheDocument();
 
     servidor.eventos = { data: [], isPending: false, error: null };
     rerender(<CarteraView />);
     expect(screen.getByText("Sin eventos registrados desde la adjudicación.")).toBeInTheDocument();
   });
+
+  it("con más de ocho enseña los que acaban antes y el resto a petición", () => {
+    const muchos = Array.from({ length: 10 }, (_, i) => ({ ...contratos[1], id: i + 1, pursuit_id: i + 1 }));
+    servidor.cartera = { ...servidor.cartera, data: muchos };
+    pintar();
+    expect(lista().getAllByRole("listitem")).toHaveLength(8);
+    fireEvent.click(screen.getByRole("button", { name: "Ver los 10 contratos" }));
+    expect(lista().getAllByRole("listitem")).toHaveLength(10);
+  });
 });
 
-describe("CarteraView · preparar renovación", () => {
-  it("solo ofrece el botón donde no hay renovación; la que existe se enlaza desde la fila y desde el inspector", () => {
+describe("Contratos · preparar renovación", () => {
+  it("solo ofrece el botón donde no hay renovación; la que existe se enlaza", () => {
     pintar();
-    expect(screen.getAllByRole("button", { name: "Preparar renovación" })).toHaveLength(1);
+    expect(ficha().getByRole("button", { name: "Preparar renovación" })).toBeInTheDocument();
 
-    elegir("Soporte Oracle");
-    const enInspector = inspector().getByRole("link", { name: "Abrir la oportunidad de renovación" });
-    expect(enInspector).toHaveAttribute("href", "/oportunidades/99");
-    const enFila = screen.getByRole("link", { name: "Ver oportunidad de renovación" });
-    expect(enFila).toHaveAttribute("href", "/oportunidades/99");
+    fireEvent.click(fila("Diputación"));
+    expect(ficha().queryByRole("button", { name: "Preparar renovación" })).not.toBeInTheDocument();
+    expect(ficha().getByRole("link", { name: "Ver su renovación" })).toHaveAttribute("href", "/oportunidades/99");
   });
 
   it("pide el expediente de la relicitación y rechaza el vigente", () => {

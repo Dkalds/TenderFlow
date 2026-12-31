@@ -11,7 +11,7 @@
  * es tener trabajo pendiente.
  *
  * Lo tuyo se trabaja en otro sitio, y el reparto importa: los contratos que
- * ganaste están en `Oportunidades → Cartera`, con su ventana de relicitación y
+ * ganaste están en `Oportunidades → Contratos`, con su ventana de relicitación y
  * el botón de preparar la renovación, y sus plazos aparecen en la Agenda
  * (`/mi-pipeline`) cuando llega el momento de hacer algo. Aquí sólo se marcan
  * («En tu cartera», «Anticipada») para que no haya que abrir otra pantalla
@@ -70,7 +70,7 @@ export default function RenovacionesView() {
       <TitularVista
         titular={titularRenovaciones(renovaciones.totales, renovaciones.meses)}
         pregunta="Qué contratos vencen y quién los tiene"
-        detalle={`Los tuyos se preparan desde Oportunidades › Cartera.${
+        detalle={`Los tuyos se preparan desde Oportunidades › Contratos.${
           renovaciones.segmento.hayFiltros
             ? ""
             : " Filtra por tecnología, comunidad o importe para pedir un aviso cuando venza alguno."

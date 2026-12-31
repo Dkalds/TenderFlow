@@ -4,7 +4,7 @@
  * F4.1 — probabilidad de cierre por etapa, en Equipo → Organización.
  *
  * Es el supuesto con el que el backend calcula el valor ponderado del pipeline
- * (`PursuitMetrics.pipeline_value_eur`) que Oportunidades → Rendimiento enseña. Hasta
+ * (`PursuitMetrics.pipeline_value_eur`) que Oportunidades → Resultados enseña. Hasta
  * ahora sólo se podía leer: todas las organizaciones ponderaban con los
  * defaults de D34.
  *
@@ -72,7 +72,7 @@ export function ProbabilidadesEtapaCard({ organizationId, canManage }: { organiz
   return (
     <PanelAnclado id="probabilidades" title="Probabilidad de cierre por etapa">
       <p className="text-tf-meta text-muted-foreground mb-3">
-        Con estos porcentajes se pondera el valor del Pipeline en Oportunidades › Rendimiento: cada oportunidad abierta
+        Con estos porcentajes se pondera «Lo que puede entrar» en Oportunidades › Resultados: cada oportunidad abierta
         cuenta su importe por la probabilidad de su etapa. Un campo vacío usa el valor por defecto.
       </p>
       {isLoading ? (
