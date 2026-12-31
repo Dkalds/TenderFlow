@@ -131,7 +131,11 @@ class Ficha(BaseModel):
         description="Empresa adjudicataria, por la parte de su nombre que la distingue.",
     )
     ccaa: Annotated[tuple[_Comunidad, ...], Field(max_length=20)] = Field(
-        default=(), description="Comunidad autónoma."
+        default=(),
+        description=(
+            "Comunidad autónoma, como lugar. Su gobierno (Junta de Andalucía, Gobierno de "
+            "Canarias) va en organos."
+        ),
     )
     provincia: Annotated[tuple[_Provincia, ...], Field(max_length=20)] = Field(
         default=(), description="Provincia o isla; las de una sola provincia van en ccaa."

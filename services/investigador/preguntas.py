@@ -40,6 +40,7 @@ from llm.prompts import ChatMessage
 from observability.logging import get_logger
 from services import tecnologias_diccionario
 from shared.dto import Asunto, Ficha, PreguntaIn, RespuestaInvestigador
+from shared.geo import NUTS3_TO_CCAA, PROVINCIAS
 from shared.texto import sin_tildes
 
 log = get_logger(__name__)
@@ -62,7 +63,8 @@ Traduces la pregunta de una persona sobre licitaciones públicas españolas a UN
 Hoy es {hoy}.
 - Rellena solo los filtros que pida; los demás, ni los pongas.
 - Si nombra un ministerio o un sector como comprador, usa ministerio o sector; si nombra un \
-organismo, organos. «Universidades» es organos: universidad, universitat, politécnica.
+organismo, organos. «Universidades» es organos: universidad, universitat, politécnica; \
+«ayuntamientos», ayuntamiento.
 - Quien compra, licita o gasta es un organismo, aunque sea una empresa pública (ADIF, Correos). \
 empresas es solo quien gana; añade sus nombres anteriores y sus marcas.
 - Un año o un periodo sin decir de qué: adjudicada_desde y adjudicada_hasta si pregunta por \
@@ -108,11 +110,45 @@ _OBJETO = re.compile(
 _FRAGMENTO = re.compile(r"(?:con|de|del|en|desde|hasta|por|para|l[ao]s (?:de|del|que|mas|menos))\b")
 #: Pide las que aún admiten ofertas. Sin «abierto», que es un procedimiento, ni «hasta ahora».
 _EN_PLAZO = re.compile(
-    r"\b(?:admit\w+|abiertas?|(?:contratos|proyectos|siguen|estan) abiertos|"
+    r"\b(?:admit\w+|abiertas?|(?:contratos|proyectos|concursos|siguen|estan) abiertos|"
+    r"(?<!ano )en curso|en marcha|"
     r"plazo(?! de ejecucion)|a tiempo|present(?:ar\w*|o|amos)|ofertar|licitar|concurr\w+|optar|"
     r"vender|cierr\w+|cerr\w+|no (?:\w+ )?(?:venc|caduc)\w+|vigentes?|activas?|viv[ao]s|"
     r"disponibles?|(?<!hasta )ahora|actuales|actualmente|todavia|aun|siguen|pendientes?)\b"
 )
+#: Algo de cuándo, aunque sea vago: sin nada de esto, las fechas las ha puesto la IA.
+_CUANDO = re.compile(
+    r"\b(?:\d{4}|\d+[/-]\d+|anos?|anual\w*|mes(?:es)?|semanas?|dias?|(?:tri|cuatri|se)mestres?|"
+    r"hoy|ayer|manana|ahora|ya|aun|todavia|pronto|desde|hasta|antes|despues|durante|entre|"
+    r"recien\w*|ultim\w+|proxim\w+|pasad\w+|anterior\w*|siguientes?|actual\w*|vigentes?|nuev\w+|"
+    r"vigor|vigencia|expir\w+|quincenas?|ejercicios?|hace|breve|curso|[qt][1-4]|"
+    r"(?:lun|mart|miercol|juev|viern)es|sabado|domingo|"
+    r"venc\w+|caduc\w+|cierr\w+|cerr\w+|termin\w+|acab\w+|finali[zc]\w+|renov\w+|renuev\w+|plazo|"
+    r"enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|"
+    r"diciembre|primavera|verano|otono|invierno|decada|siglo|pandemia)\b"
+)
+_POR_ANIOS = re.compile(
+    r"\b(?:anos|anual\w*|interanual\w*|(?:cada|por|al) ano|ano (?:a|por|tras) ano|ejercicios?|"
+    r"evoluc\w+|compar\w+|histor\w+|tendencias?|crec\w+|pasado|anterior|"
+    r"(?:que|segun el) ano|sub(?:e|en|ido|io|iendo)|baj(?:an|ado|ando)|cambi\w+|varia\w*|"
+    r"aument\w+|disminu\w+|caid\w+)\b|"
+    r"\b\d{4}\b.*\b\d{4}\b"
+)
+_CUANTOS = re.compile(
+    r"\b(?:cuant\w+|numero|cantidad|recuento|cont(?:ar|eo|abiliza\w*)|cuent\w+|total\w*|volumen|"
+    r"sum\w+|importes?|dinero|euros|valor|gast\w+|factur\w+|inver\w+|invier\w+|presupuest\w+|"
+    # «Nº de» se queda en «no de» al quitar tildes.
+    r"cost\w+|cuest\w+|pag(?:o|os|an|ar|ado|aron)|millones|monto|num|no de|"
+    r"lo (?:adjudicado|licitado))\b"
+)
+_CIFRAS = ("recuento", "suma_adjudicado", "suma_presupuesto", "baja_media")
+_FECHAS = [c for c in Ficha.model_fields if c.endswith(("_desde", "_hasta"))]
+#: Por su nombre plegado: el campo donde va y cómo se escribe ahí.
+_LUGARES = {alias: ("provincia", p) for p, datos in PROVINCIAS.items() for alias in datos.alias} | {
+    sin_tildes(nombre).lower(): (campo, nombre)
+    for campo, nombres in (("provincia", PROVINCIAS), ("ccaa", NUTS3_TO_CCAA.values()))
+    for nombre in nombres
+}
 _TRABAJO = re.compile(r"\b(?:servicio|suministro|obra|mantenimiento|oportunidad)(?:e?s)?\b")
 
 
@@ -147,7 +183,8 @@ def traducir(pregunta: PreguntaIn, *, hoy: date) -> Traduccion:
         traduccion = _traducir_frase(pregunta, hoy)
         if traduccion.ficha is None or _ESTRECHA.search(_plegar(pregunta.frase)):
             return traduccion
-        return replace(traduccion, ficha=_sin_comprador_viejo(traduccion.ficha, vigente))
+        ficha = _sin_comprador_viejo(traduccion.ficha, vigente)
+        return replace(traduccion, ficha=_sin_tecnologia_vieja(ficha, vigente, pregunta.frase))
     # Sin la ficha delante: si la ve, copia sus filtros aunque se le diga que no.
     traduccion = _traducir_frase(PreguntaIn(frase=pregunta.frase), hoy)
     if traduccion.ficha is None:
@@ -190,6 +227,15 @@ def _sin_comprador_viejo(ficha: Ficha, vigente: Ficha) -> Ficha:
     return ficha.model_copy(update={c: Ficha.model_fields[c].default for c in viejos})
 
 
+def _sin_tecnologia_vieja(ficha: Ficha, vigente: Ficha, frase: str) -> Ficha:
+    """Lo mismo con «¿y de Oracle?» sobre SAP; no si la frase enumera, compara o suma."""
+    plegada = _plegar(frase)
+    if re.search(r"^o\b|\S (?:y|e|o)\b|,", plegada) or _POR_ANIOS.search(plegada):
+        return ficha
+    nuevas = tuple(t for t in ficha.tecnologias if t not in vigente.tecnologias)
+    return ficha.model_copy(update={"tecnologias": nuevas}) if nuevas else ficha
+
+
 def _traducir_frase(pregunta: PreguntaIn, hoy: date) -> Traduccion:
     lista = ministerios()
     system = _INSTRUCCIONES.format(
@@ -210,7 +256,7 @@ def _traducir_frase(pregunta: PreguntaIn, hoy: date) -> Traduccion:
         system, mensajes, herramientas, lista, hay_ficha=pregunta.ficha is not None
     )
     if traduccion.ficha is not None:
-        ficha = _sin_plazo_inventado(traduccion.ficha, pregunta)
+        ficha = _sin_inventos(_lugares_en_su_sitio(traduccion.ficha), pregunta)
         traduccion = replace(traduccion, ficha=ficha)
         with _cerrojo:
             _fichas[clave] = ficha
@@ -372,6 +418,10 @@ def _interpretar(eleccion: Eleccion, lista_ministerios: list[str]) -> Traduccion
         dicho = argumentos.get("asunto")
         asunto: Asunto = next((a for a in get_args(Asunto) if a == dicho), "otro")
         return Traduccion("no_cubierto", motivo=_texto(argumentos.get("que")), asunto=asunto)
+    if "<item>" in str(argumentos):
+        # La lista se ha roto por el camino, y con ella se pierden otros filtros sin avisar.
+        log.warning("investigador.ficha_invalida", campos=[], tipos=["etiquetas"])
+        return Traduccion("palabras", motivo="ia_no_disponible")
     ficha = None
     try:
         ficha = Ficha.model_validate({k: _sin_envolver(k, v) for k, v in argumentos.items()})
@@ -389,24 +439,74 @@ def _interpretar(eleccion: Eleccion, lista_ministerios: list[str]) -> Traduccion
     return Traduccion("resultado", ficha=ficha)
 
 
-def _sin_plazo_inventado(ficha: Ficha, pregunta: PreguntaIn) -> Ficha:
-    """«¿Cuántas se han publicado en 2026?»: a ratos la IA cuenta solo las que siguen abiertas."""
-    plegada = _plegar(pregunta.frase or "")
+def _lugares_en_su_sitio(ficha: Ficha) -> Ficha:
+    """«En Andalucía»: a ratos la IA lo pone de organismo, y solo saldrían los que se llaman así."""
+    lugares = [_LUGARES[c] for o in ficha.organos if (c := sin_tildes(o).lower()) in _LUGARES]
+    if not lugares:
+        return ficha
+    cambios: dict[str, tuple[str, ...]] = {
+        "organos": tuple(o for o in ficha.organos if sin_tildes(o).lower() not in _LUGARES)
+    }
+    for campo, nombre in lugares:
+        cambios[campo] = tuple(dict.fromkeys((*cambios.get(campo, getattr(ficha, campo)), nombre)))
+    return ficha.model_copy(update=cambios)
+
+
+def _sin_inventos(ficha: Ficha, pregunta: PreguntaIn) -> Ficha:
+    """Lo que la IA añade a ratos y ni se pide ni estaba en pantalla."""
+    # Sin ficha, lo que había en pantalla solo se sabe por las frases anteriores.
+    frases = (*(() if pregunta.ficha else pregunta.anteriores), pregunta.frase or "")
+    plegadas = [_plegar(f) for f in frases]
     vigente = pregunta.ficha or Ficha()
+
+    def se_dice(patron: re.Pattern[str]) -> bool:
+        return any(patron.search(p) for p in plegadas)
+
+    cambios: dict[str, object] = {}
+    # En un listado nuevo no se han visto fechas inventadas, y quitar una pedida es peor.
+    revisar_fechas = ficha.salida != "listado" or pregunta.ficha is not None
+    puestas = any(getattr(ficha, c) not in (None, getattr(vigente, c)) for c in _FECHAS)
+    if revisar_fechas and puestas and not se_dice(_CUANDO):
+        cambios |= {c: getattr(vigente, c) for c in _FECHAS}
+    if ficha.por_anio and not vigente.por_anio and not se_dice(_POR_ANIOS):
+        cambios["por_anio"] = False
+    if (
+        ficha.salida in ("recuento", "suma_adjudicado", "suma_presupuesto")
+        and vigente.salida not in _CIFRAS
+        and not se_dice(_CUANTOS)
+        and not se_dice(_POR_ANIOS)
+    ):
+        cambios["salida"] = vigente.salida
+    ficha = ficha.model_copy(update=cambios)
+    if ficha.situacion == "anulada" and not (ficha.publicada_desde or ficha.publicada_hasta):
+        # Una anulada no tiene fecha de adjudicación: con ese filtro no saldría ninguna.
+        a_publicada: dict[str, object] = {
+            "publicada_desde": ficha.adjudicada_desde,
+            "publicada_hasta": ficha.adjudicada_hasta,
+            "adjudicada_desde": None,
+            "adjudicada_hasta": None,
+        }
+        ficha = ficha.model_copy(update=a_publicada)
+    if _abiertas_sin_pedirlo(ficha, vigente, plegadas):
+        ficha = ficha.model_copy(update={"situacion": vigente.situacion})
+    return ficha
+
+
+def _abiertas_sin_pedirlo(ficha: Ficha, vigente: Ficha, plegadas: list[str]) -> bool:
+    """«¿Cuántas se han publicado en 2026?», «¿cuántas hay?»: a ratos la IA cuenta solo las que
+    siguen abiertas."""
+    dicho = " ".join(plegadas)
     fechas = (ficha.publicada_desde, ficha.publicada_hasta)
-    por_publicacion = "publicad" in plegada or (
+    por_publicacion = "publicad" in dicho or (
         any(fechas) and fechas != (vigente.publicada_desde, vigente.publicada_hasta)
     )
-    if (
-        ficha.situacion != "admite_ofertas"
-        or vigente.situacion == "admite_ofertas"
-        or not por_publicacion
-        or ficha.cierra_desde
-        or ficha.cierra_hasta
-        or _EN_PLAZO.search(plegada)
-    ):
-        return ficha
-    return ficha.model_copy(update={"situacion": None})
+    de_todas = ficha.salida != "listado" and "oportunidad" not in dicho
+    return (
+        ficha.situacion == "admite_ofertas"
+        and vigente.situacion != "admite_ofertas"
+        and (por_publicacion or de_todas)
+        and not (ficha.cierra_desde or ficha.cierra_hasta or _EN_PLAZO.search(dicho))
+    )
 
 
 def _sin_envolver(nombre: str, valor: object) -> object:
@@ -416,7 +516,11 @@ def _sin_envolver(nombre: str, valor: object) -> object:
         try:
             valor = json.loads(valor)
         except ValueError:
-            return valor
+            # «[SERMAS]». Con comas o una «y» no se sabe cuántos son.
+            suelto = re.fullmatch(r"\[([^\[\],;'\"]+)\]", valor)
+            if suelto is None or " y " in suelto[1]:
+                return valor
+            valor = [suelto[1]]
     campo = Ficha.model_fields.get(nombre)
     es_lista = campo is not None and campo.default == ()
     if es_lista and isinstance(valor, str):
