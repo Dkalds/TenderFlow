@@ -267,7 +267,7 @@ First Load en silencio. Un test que renderiza el componente aislado lo envuelve
 `components/ui/table.tsx` sigue siendo el primitivo para tablas cortas.
 Para listas largas (renovaciones, hasta 1000 filas), usar `TableVirtuoso` de
 `react-virtuoso` (ver
-`app/(dashboard)/mercado/_components/renovaciones/renovaciones-lista.tsx`): compone con
+`app/(dashboard)/mi-pipeline/_components/renovaciones/renovaciones-lista.tsx`): compone con
 los mismos `TableHead`/`TableBody`/`TableCell`/`TableRow` de
 `ui/table.tsx` vía el prop `components`, pero **sin** el `<div
 overflow-auto>` que envuelve `Table` normalmente — Virtuoso es dueño del
