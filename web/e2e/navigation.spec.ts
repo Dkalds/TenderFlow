@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { ALL_PAGES } from "../src/lib/navigation";
-import { legacyRedirects, redirectsDeEspaciosAbsorbidos } from "../src/lib/space-views";
+import { legacyRedirects, redirectsDeEspaciosAbsorbidos, VISTAS_MUDADAS } from "../src/lib/space-views";
 import { SEED_LICITACION } from "./fixtures";
 
 /**
@@ -69,15 +69,27 @@ test.describe("Con sesión", () => {
   // o quita un redirect, queda cubierto solo. Se mira la cabecera, sin cargar
   // la pantalla de destino: el contrato es el 308 y su `?vista=`.
   test("las rutas heredadas redirigen a su vista, de forma permanente", async ({ request }) => {
-    const absorbidos = redirectsDeEspaciosAbsorbidos().map(({ source, has = [], destination }) => ({
-      source: `${source}?${has.map(({ key, value }) => `${key}=${value}`).join("&")}`,
-      destination,
-    }));
-    for (const { source, destination } of [...REDIRECTS, ...absorbidos]) {
+    const conCondicion = [...redirectsDeEspaciosAbsorbidos(), ...VISTAS_MUDADAS].map(
+      ({ source, has = [], destination }) => ({
+        source: `${source}?${has.map(({ key, value }) => `${key}=${value}`).join("&")}`,
+        destination,
+      }),
+    );
+    for (const { source, destination } of [...REDIRECTS, ...conCondicion]) {
       const respuesta = await request.get(source, { maxRedirects: 0 });
       expect.soft(respuesta.status(), source).toBe(308);
       expect.soft(respuesta.headers()["location"], source).toBe(destination);
     }
+  });
+
+  // CU-43: los avisos y correos ya enviados apuntan a Mercado.
+  test("el enlace de un aviso antiguo abre Renovaciones en la Agenda, con su filtro", async ({ page }) => {
+    await page.goto("/mercado?vista=renovaciones&tecnologia=SAP");
+
+    await expect(page).toHaveURL(/\/mi-pipeline\?/);
+    await expect(page.getByRole("tab", { name: "Renovaciones" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("combobox", { name: "Horizonte de vencimiento" })).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('[data-slot="barra-ambito"]')).toContainText("SAP");
   });
 
   for (const pagina of PAGINAS_DE_CONTENIDO) {

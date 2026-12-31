@@ -11,7 +11,7 @@ import { separarFormula } from "@/lib/formula-titulo";
 import { EMPTY, formatDate, formatDiaCorto, truncate } from "@/lib/utils";
 import { statusLabel } from "@/components/pursuits/pursuit-presenters";
 import type { PipelineAgendaItem, PursuitStatus } from "@/hooks/use-pursuits";
-import { bandaDe, esRevisionDeContrato, esVentanaAbierta } from "./agenda-meta";
+import { bandaDe, esAnticipada, esRevisionDeContrato, esVentanaAbierta } from "./agenda-meta";
 
 /**
  * La oportunidad sigue viva y nadie ha decidido si se va a por ella.
@@ -67,10 +67,11 @@ const CIERRE_POR_ESTADO: Record<string, { chip: string; frase: string }> = {
  * En qué quedó la licitación de una oportunidad que sigue abierta, o `null` si
  * sigue admitiendo ofertas. Que está cerrada lo decide la API
  * (`expediente_cerrado`); aquí solo se redacta, con el adjudicatario delante
- * cuando se conoce: es lo que permite cerrarla sin abrir nada.
+ * cuando se conoce: es lo que permite cerrarla sin abrir nada. La renovación
+ * anticipada no se cierra por eso: esa adjudicación es el contrato que vence.
  */
 export function cierreDelExpediente(item: PipelineAgendaItem): string | null {
-  if (item.kind !== "pursuit" || !item.expediente_cerrado) return null;
+  if (item.kind !== "pursuit" || !item.expediente_cerrado || esAnticipada(item)) return null;
   if (item.adjudicatario) return `Adjudicada a ${truncate(item.adjudicatario, 48)}`;
   return CIERRE_POR_ESTADO[item.expediente_estado ?? ""]?.frase ?? "Licitación cerrada";
 }
@@ -126,6 +127,16 @@ const ORIGEN_FECHA_FIN: Record<string, string> = {
 
 export function origenFechaFin(origen: string | null | undefined): string | null {
   return origen ? (ORIGEN_FECHA_FIN[origen] ?? null) : null;
+}
+
+/**
+ * Cuándo acaba el contrato cuya relicitación se espera o, si no se sabe, por
+ * qué. Con fecha de fin y sin ventana, el contrato ya terminó: lo decide la API.
+ */
+function finDelContrato(item: PipelineAgendaItem): string | null {
+  return item.fecha_fin_efectiva
+    ? `contrato ${item.due_date ? "vence" : "venció"} el ${formatDate(item.fecha_fin_efectiva)}`
+    : origenFechaFin(item.fecha_fin_origen);
 }
 
 /** El título de la fila. En una tarea, lo que hay que hacer — no el expediente. */
@@ -204,9 +215,18 @@ function origenDelHito(hito: NonNullable<PipelineAgendaItem["hito"]>): string {
  * quién es, que es lo que tiene encima.
  */
 export function metaLinea(item: PipelineAgendaItem, { anidada = false } = {}): string {
-  const partes: string[] = [tipoDeFecha(item)];
+  const partes: string[] = [
+    esVentanaAbierta(item)
+      ? `${tipoDeFecha(item)} abierta hace ${Math.abs(item.dias_restantes ?? 0)} d`
+      : tipoDeFecha(item),
+  ];
 
   if (item.kind === "pursuit") {
+    if (esAnticipada(item)) {
+      if (item.adjudicatario) partes.push(`lo tiene ${truncate(item.adjudicatario, 32)}`);
+      const fin = finDelContrato(item);
+      if (fin) partes.push(fin);
+    }
     if (item.due_hora) partes[0] = `${partes[0]} a las ${item.due_hora}`;
     // Delante de todo, antes incluso que la clase de fecha: si la licitación
     // ya está resuelta el resto de la línea se lee de otra manera, y en la
@@ -250,15 +270,10 @@ export function metaLinea(item: PipelineAgendaItem, { anidada = false } = {}): s
   if (item.kind === "renovacion" && item.adjudicatario) {
     partes.push(`Adjudicatario: ${truncate(item.adjudicatario, 32)}`);
   }
-  if (item.kind === "contrato" && esVentanaAbierta(item)) {
-    partes[0] = `${partes[0]} abierta hace ${Math.abs(item.dias_restantes ?? 0)} d`;
-  }
   if (item.organo) partes.push(truncate(item.organo, 40));
   if (item.kind === "contrato") {
     partes.push(
-      item.due_kind === "relicitacion" && item.fecha_fin_efectiva
-        ? `contrato vence el ${formatDate(item.fecha_fin_efectiva)}`
-        : (origenFechaFin(item.fecha_fin_origen) ?? ""),
+      (item.due_kind === "relicitacion" ? finDelContrato(item) : origenFechaFin(item.fecha_fin_origen)) ?? "",
     );
   }
   return partes.filter(Boolean).join(" · ");

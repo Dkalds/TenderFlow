@@ -18,11 +18,15 @@ from db.repositories.adjudicaciones import (
     _EMPRESA_KEY_SQL,
     _GRAPH_FROM,
     AdjudicacionRepository,
-    _ts_utc,
 )
 from db.repositories.aggregates import LicitacionesFilters, build_licitaciones_where
 from db.repositories.base import rows_to_dicts
-from services.analytics.organo_detail import _adj_lookup_for
+from db.sql_fragments import _ts_utc
+from services.analytics.organo_detail import (
+    OrganoDetailFilters,
+    _adj_lookup_for,
+    get_organo_detail,
+)
 from tests.escenarios import sembrar_licitacion
 from tests.recorridos import sembrar_adjudicacion
 
@@ -105,6 +109,29 @@ def test_top_adjudicatarios_igual_que_pandas(muestra: Muestra) -> None:
     assert len(top) == len(referencia)
     veces = [f["count"] for f in top]
     assert veces == sorted(veces, reverse=True)
+
+
+def test_mayores_adjudicatarios_igual_que_pandas(muestra: Muestra) -> None:
+    """Por importe: uno con un solo contrato grande va delante de quien gana más veces."""
+    sumas = muestra.referencia.groupby("nombre")["importe"].sum()
+    referencia = sumas[sumas > 0].sort_values(ascending=False)
+
+    mayores = _REPO.mayores_adjudicatarios_por_organo(ORGANO, muestra.filtros, limit=2)
+
+    assert [(f["nombre"], f["importe"]) for f in mayores] == list(referencia.head(2).items())
+
+
+def test_un_organo_grande_no_pierde_a_quien_gana_una_vez_pero_mucho(tmp_db: Any) -> None:
+    sembrar_licitacion("G", "Muchos contratos", organo_contratacion=ORGANO, estado="ADJ")
+    for n in range(25):
+        sembrar_adjudicacion("G", f"AAA {n:02}", importe_adjudicado=10.0)
+    sembrar_adjudicacion("G", "ZETA SA", importe_adjudicado=132_890_749.0)
+
+    detalle = get_organo_detail(ORGANO, OrganoDetailFilters())
+
+    assert "ZETA SA" not in {a.nombre for a in detalle.top_adjudicatarios}
+    assert detalle.mayores_adjudicatarios[0].nombre == "ZETA SA"
+    assert len(detalle.mayores_adjudicatarios) == 5
 
 
 def test_lead_time_mediano_igual_que_pandas(muestra: Muestra) -> None:

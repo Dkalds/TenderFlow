@@ -78,6 +78,25 @@ def test_sin_adjudicacion_publicada_no_hay_propuesta_de_cierre() -> None:
         assert mod._adjudicacion_detectada(_fila()) is None
 
 
+@pytest.mark.parametrize(
+    ("status", "anticipada"),
+    # Con la oferta presentada manda su resultado; cerrada, ya no se espera nada.
+    [("identified", True), ("submitted", False), ("won", False)],
+)
+def test_solo_es_renovacion_anticipada_mientras_no_haya_oferta(
+    status: str, anticipada: bool
+) -> None:
+    with (
+        patch.object(mod._adj_repo, "list_for_licitacion", return_value=[{"nombre": "Indra"}]),
+        patch.object(mod._lic_repo, "get_by_id", return_value={"estado": "ADJ"}),
+        patch.object(mod._repo, "es_anticipada", return_value=True),
+    ):
+        detectada = mod._adjudicacion_detectada(_fila(status=status))
+
+    assert detectada is not None
+    assert detectada.renovacion_anticipada is anticipada
+
+
 def test_la_propuesta_agrega_importes_y_ofertas_y_declara_si_queda_cierre() -> None:
     filas = [
         {

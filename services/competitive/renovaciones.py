@@ -21,7 +21,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
 
 from pydantic import BaseModel, Field, TypeAdapter
 
@@ -239,7 +238,7 @@ class FiltrosRenovaciones(Segmento):
 
 def listado_renovaciones(filtros: FiltrosRenovaciones) -> RenovacionesResult:
     """El listado de vencimientos con la prórroga leída de cada ficha."""
-    guardado = _de_hoy(RENOVACIONES) if filtros == FiltrosRenovaciones() else None
+    guardado = RENOVACIONES.leer_de_hoy() if filtros == FiltrosRenovaciones() else None
     return _calcular_listado(filtros) if guardado is None else guardado
 
 
@@ -267,7 +266,7 @@ def cartera_en_juego(
 ) -> RenovacionesResumenResult:
     """La cartera por empresa y los totales de la ventana, del segmento pedido."""
     de_entrada = months == FiltrosRenovaciones.months and segmento == SIN_SEGMENTO
-    guardada = _de_hoy(CARTERA) if de_entrada else None
+    guardada = CARTERA.leer_de_hoy() if de_entrada else None
     return _calcular_cartera(months, segmento) if guardada is None else guardada
 
 
@@ -308,15 +307,3 @@ CARTERA = Precalculo(
     TypeAdapter(RenovacionesResumenResult),
     lambda: _calcular_cartera(FiltrosRenovaciones.months),
 )
-
-
-def _de_hoy[T](pieza: Precalculo[T]) -> T | None:
-    """Lo precalculado, si es de este día UTC.
-
-    La ventana, los días que faltan y el orden cuentan desde ``CURRENT_DATE``: lo
-    calculado ayer no vale hoy, aunque el snapshot no haya caducado.
-    """
-    leido = pieza.leer()
-    if leido is None or leido[0][:10] != datetime.now(UTC).date().isoformat():
-        return None
-    return leido[1]

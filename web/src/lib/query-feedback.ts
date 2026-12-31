@@ -38,6 +38,8 @@ export interface QueryFeedbackMeta extends Record<string, unknown> {
    * usa la de siempre: el `detail` de la API en castellano.
    */
   errorDescription?: (error: unknown) => string | undefined;
+  /** Qué se puede hacer desde el aviso de error de una mutación. Con ella, el aviso dura más. */
+  accion?: { label: string; onClick: () => void };
   /** Toast shown when a mutation succeeds. */
   successMessage?: string;
 }
@@ -294,6 +296,7 @@ export function notifyMutationError(error: unknown, meta?: QueryFeedbackMeta): v
   if (meta?.silent || isAuthError(error)) return;
   toast.error(meta?.errorTitle ?? "La acción no se pudo completar", {
     description: meta?.errorDescription?.(error) ?? getErrorMessage(error, "accion"),
+    ...(meta?.accion && { action: meta.accion, duration: 30_000 }),
   });
 }
 

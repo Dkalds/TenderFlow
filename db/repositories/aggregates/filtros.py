@@ -14,9 +14,13 @@ from db.sql_fragments import (
     columna_nucleo_sql,
     escape_like,
     exclude_duplicados_presentacion_sql,
+    exclude_duplicados_sql,
     importe_hasta_sql,
     normaliza_codigo,
+    organo_normalizado_sql,
+    plegar_organo,
     tecnologia_en_csv_sql,
+    universo_organos_sql,
 )
 from db.terminos_busqueda import texto_libre_sql
 from shared.estados import abierta_sql
@@ -111,6 +115,8 @@ class LicitacionesFilters:
     #: los expedientes cuyo órgano tiene un tipo **conocido y distinto**: el
     #: maestro todavía no rellena ``tipo``, y exigirlo vaciaría el Radar.
     tipos_organo: str | None = None
+    #: Solo para :func:`where_de_organo`: qué cuenta como de ese órgano.
+    como_ficha: bool = False
 
     def is_empty(self) -> bool:
         """True si ningún filtro está activo, es decir, si el ámbito es la tabla entera.
@@ -285,6 +291,28 @@ def build_licitaciones_where(
 # Nombre interno histórico: los call sites de este paquete agregan sobre
 # ``licitaciones`` a secas y nunca pasan ``alias``.
 _build_where = build_licitaciones_where
+
+
+def where_de_organo(
+    organo: str, filters: LicitacionesFilters, *, alias: str | None = None
+) -> tuple[str, list[object]]:
+    """El ``WHERE`` de UN órgano dentro del ámbito, para su drill-down.
+
+    Por defecto, el nombre tal cual llega y todo lo publicado, como el ranking que lo
+    abre. Con ``como_ficha``, lo mismo que cuenta la ficha de ``/organos``: el nombre
+    plegado, sin listas agregadas ni duplicados. No es un matiz: la Pompeu Fabra tiene
+    229 licitaciones en su ficha y 3.556 publicaciones (2026-12-31).
+    """
+    where, params = build_licitaciones_where(filters, alias=alias)
+    tabla = alias or "licitaciones"
+    if not filters.como_ficha:
+        return f"{where} AND {tabla}.organo_contratacion = %s", [*params, organo]
+    return (
+        f"{where} AND {universo_organos_sql(tabla)} "
+        f"AND {exclude_duplicados_sql(f'{tabla}.id_externo')} "
+        f"AND {organo_normalizado_sql(tabla)} = %s",
+        [*params, plegar_organo(organo)],
+    )
 
 
 class _AgregadosBase:

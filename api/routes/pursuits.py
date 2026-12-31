@@ -273,8 +273,9 @@ async def get_pursuits_agenda(
     Cada fila lleva una sola fecha y dice de qué clase es (`due_kind`): plazo
     de presentación (`pursuit`, `senal`), vencimiento de una tarea (`tarea`),
     inicio de la ventana de relicitación o fin efectivo de un contrato propio
-    (`contrato`). Las renovaciones del mercado sólo entran con
-    `incluir_mercado=true`.
+    (`contrato`). Una oportunidad abierta con el contrato ya adjudicado es una
+    renovación anticipada: su `due_kind` es `relicitacion`. Las renovaciones del
+    mercado sólo entran con `incluir_mercado=true`.
 
     `banda` es el tramo en el que va la fila: su `urgencia`, salvo cuando el
     plazo ya no obliga (`plazo_pasado`: pasó sin oferta; `en_resolucion`: la

@@ -5,10 +5,9 @@
  *
  * Sólo el ~6% de los contratos trae `fecha_fin` de la fuente; el resto se
  * estima con `fecha_inicio + duración` (o, en último recurso, con la fecha de
- * adjudicación). La vista Renovaciones de Mercado —«Horizonte» de Mi Pipeline
- * hasta 2026-09-20— las pintaba todas igual, así que
- * una fecha inventada por aritmética se leía como una fecha oficial — y sobre
- * esa fecha se decide cuándo empezar a preparar la relicitación.
+ * adjudicación). Renovaciones las pintaba todas igual, así que una fecha
+ * inventada por aritmética se leía como una fecha oficial — y sobre esa fecha
+ * se decide cuándo empezar a preparar la relicitación.
  *
  * `real` no lleva distintivo a propósito: lo excepcional es la estimación, y
  * marcar también lo normal convierte el badge en ruido.

@@ -90,6 +90,7 @@ def _detalle_sin_bd(leidas: list[Any], por_mes: list[dict[str, Any]], tope: int)
         patch.object(od._repo, "organo_publicaciones_por_mes", return_value=por_mes),
         patch.object(od._repo, "licitaciones_por_organo", return_value=leidas),
         patch.object(od._adj_repo, "top_adjudicatarios_por_organo", return_value=[]),
+        patch.object(od._adj_repo, "mayores_adjudicatarios_por_organo", return_value=[]),
         patch.object(od._adj_repo, "lead_time_mediano_por_organo", return_value=None),
         patch.object(od._adj_repo, "mejor_adjudicacion_por_licitacion", return_value=[]),
         patch.object(od, "load_importe_percentiles"),
@@ -198,6 +199,17 @@ def test_la_estacionalidad_cuenta_las_fechas_de_otro_formato(tmp_db) -> None:
     # Tres publicaciones en los dos abriles del tramo. Con la fecha con hora
     # descartada, como hacía pandas, saldría 2 / 2 = 1.
     assert {e.mes_numero: (e.count, e.media) for e in result.estacionalidad}[4] == (2, 1.5)
+
+
+def test_el_score_del_ranking_no_depende_del_formato_de_la_fecha_limite(tmp_db) -> None:
+    _insertar(
+        {**_fila("LIM-1", "2026-05-02"), "fecha_limite": "2099-01-15"},
+        {**_fila("LIM-2", "2026-05-02"), "fecha_limite": "2099-01-15T10:00:00+00:00"},
+    )
+
+    [una, otra] = get_organo_detail(ORGANO, OrganoDetailFilters()).top_scored
+
+    assert una.score == otra.score
 
 
 def test_peso_del_comprador_exige_cinco_pesos_conocidos(tmp_db) -> None:

@@ -9,9 +9,9 @@ describe("catálogo de páginas", () => {
 });
 
 /**
- * Un espacio no declara sus filtros a mano: sin `?vista=` ofrece la unión de las
- * rutas que absorbe, y con ella manda la vista. Es lo que evita que una pantalla
- * pinte una barra de ámbito que no filtra nada.
+ * Un espacio no declara sus filtros a mano: ofrece los de la vista que se mira, y
+ * sin `?vista=` esa es la primera. Es lo que evita que una pantalla pinte una
+ * barra de ámbito que no filtra nada.
  */
 describe("contrato de filtros", () => {
   it.each([
@@ -36,21 +36,22 @@ describe("contrato de filtros", () => {
   });
 
   it.each([
-    // Basta con que un corte los aplique todos para que el espacio los ofrezca todos.
     ["/mercado", undefined, null],
     ["/mercado", "no-existe", null],
     ["/mercado", "tiempo", null],
     ["/mercado", "geografia", ["fecha", "tecnologia"]],
-    ["/mercado", "renovaciones", ["q", "ccaa", "tecnologia", "importe"]],
     ["/mercado", "tecnologias", ["fecha", "ccaa"]],
     // Vistas retiradas: los filtros de la que se abre en su lugar.
     ["/mercado", "clusters", ["fecha", "ccaa"]],
     ["/mercado", "proyectos", ["fecha", "ccaa"]],
     ["/detalle", undefined, null],
     ["/radar", undefined, ["tecnologia"]],
+    // Pendiente no busca ni acota por importe: esos son de su otra pestaña.
     ["/mi-pipeline", undefined, ["tecnologia", "ccaa"]],
+    ["/mi-pipeline", "agenda", ["tecnologia", "ccaa"]],
+    ["/mi-pipeline", "renovaciones", ["q", "ccaa", "tecnologia", "importe"]],
+    ["/mi-pipeline", "horizonte", ["q", "ccaa", "tecnologia", "importe"]],
     ["/competencia", "competidores", ["fecha", "ccaa", "tecnologia", "estado", "importe"]],
-    // Unión de Competidores y UTE; Empresas no lee el ámbito y no cuenta como «todos».
     ["/competencia", null, ["fecha", "ccaa", "tecnologia", "estado", "importe"]],
     ["/competencia/empresa/42", undefined, ["fecha", "ccaa", "tecnologia", "importe"]],
   ])("%s, vista %s: ofrece %j", (ruta, vista, claves) => {
@@ -60,7 +61,8 @@ describe("contrato de filtros", () => {
   it.each([
     ["/resumen", undefined, ["procedimiento", "provincia", "importe_max"]],
     ["/detalle", undefined, ["procedimiento", "provincia", "importe_max"]],
-    ["/mercado", "renovaciones", ["procedimiento", "provincia", "importe_max"]],
+    ["/mi-pipeline", "renovaciones", ["procedimiento", "provincia", "importe_max"]],
+    ["/mi-pipeline", undefined, []],
     ["/mercado", "geografia", []],
     ["/mercado", undefined, []],
     ["/radar", undefined, []],

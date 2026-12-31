@@ -105,9 +105,9 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 
 ## Superficie de la API
 
-**347 endpoints** expuestos.
+**351 endpoints** expuestos.
 
-Línea base congelada: **279** (solo puede decrecer). Añadidos después, cada uno con su motivo: **68** (`scripts/check_api_surface.py`).
+Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada uno con su motivo: **73** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -147,7 +147,7 @@ Línea base congelada: **279** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/analytics/forecast/volume` |
 | GET | `/api/v1/analytics/geography` |
 | GET | `/api/v1/analytics/organos` |
-| GET | `/api/v1/analytics/organos/{organo}` |
+| GET | `/api/v1/analytics/organos/{organo:path}` |
 | GET | `/api/v1/analytics/overview` |
 | GET | `/api/v1/analytics/quality` |
 | GET | `/api/v1/analytics/resumen/desde-mi-ultima-visita` |
@@ -212,6 +212,7 @@ Línea base congelada: **279** (solo puede decrecer). Añadidos después, cada u
 | DELETE | `/api/v1/cuentas/{cuenta_id}/organos/{cuenta_organo_id}` |
 | GET | `/api/v1/empresas` |
 | GET | `/api/v1/empresas/reviews` |
+| POST | `/api/v1/empresas/reviews` |
 | POST | `/api/v1/empresas/reviews/{review_id}` |
 | GET | `/api/v1/empresas/stats` |
 | GET | `/api/v1/empresas/{empresa_id}` |
@@ -344,6 +345,9 @@ Línea base congelada: **279** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/organizations/{organization_id}/settings` |
 | PUT | `/api/v1/organizations/{organization_id}/settings` |
 | POST | `/api/v1/organizations/{organization_id}/transfer-ownership` |
+| GET | `/api/v1/organos` |
+| GET | `/api/v1/organos/ficha` |
+| GET | `/api/v1/organos/reparto` |
 | GET | `/api/v1/predicciones/calibracion` |
 | GET | `/api/v1/publico/cobertura` |
 | GET | `/api/v1/publico/hubs` |

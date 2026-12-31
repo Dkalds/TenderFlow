@@ -68,16 +68,15 @@ describe("FichaCumplo", () => {
     expect(screen.queryByText(/Socios del CPV/)).toBeNull();
   });
 
-  it("si algo no se cumple, propone socios para ir en UTE y deja abierta la familia que hay que leer", async () => {
-    const { container } = montar(checklist(0, 1));
+  it("si algo no se cumple, dice qué y por qué, y propone socios para ir en UTE", async () => {
+    montar(checklist(0, 1));
 
     expect(await screen.findByText("Socios del CPV 72267000")).toBeInTheDocument();
-    expect(screen.getByText(/No cumples un requisito/)).toBeInTheDocument();
-    expect(container.querySelector("details")).toHaveAttribute("open");
+    expect(screen.getByText("ISO 27001").closest("li")).toHaveTextContent("La organización no la declara.");
   });
 
-  it("sin capacidad declarada lo resume arriba, con un solo enlace, y pliega las familias", async () => {
-    const { container } = montar(
+  it("sin capacidad declarada lo resume una vez, con un solo enlace, sin repetir los requisitos", async () => {
+    montar(
       checklist(0, 0, {
         familias: [familia("Equipo requerido", "desconocido", ["Jefe de proyecto", "Consultor SAP"])],
         requisitos_extraidos: 2,
@@ -88,10 +87,11 @@ describe("FichaCumplo", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Todavía no se puede contrastar ninguno de los 2 requisitos.",
     );
-    expect(screen.getByText(/Falta tu dato en equipo requerido\./)).toBeInTheDocument();
-    // Uno arriba y otro al pie de la familia, no uno por requisito.
-    expect(screen.getAllByRole("link", { name: /Completar la capacidad/ })).toHaveLength(2);
-    expect(container.querySelector("details")).not.toHaveAttribute("open");
+    // No todo lo que queda sin contrastar es un dato tuyo: aquí no se afirma.
+    expect(screen.queryByText(/Falta tu dato/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /Completar la capacidad/ })).toHaveLength(1);
+    // La lista entera va justo debajo, en Requisitos, y cada uno con su motivo.
+    expect(screen.queryByText("Consultor SAP")).not.toBeInTheDocument();
   });
 
   it("con un solo requisito sin contrastar no dice «ninguno de los 1»", async () => {
@@ -109,9 +109,8 @@ describe("FichaCumplo", () => {
   it("sin requisitos con los que comparar lo dice en vez de enseñar ceros", async () => {
     montar(checklist(0, 0, { ficha_estado: null, familias: [] }));
 
-    expect(await screen.findByText("Todavía no hay requisitos con los que comparar")).toBeInTheDocument();
-    // El pliego se lee desde aquí, sin crear la oportunidad.
-    expect(await screen.findByRole("button", { name: "Extraer pliego" })).toBeEnabled();
-    expect(screen.queryByText(/Abrir la oportunidad/)).toBeNull();
+    expect(await screen.findByText(/^Todavía no hay requisitos con los que comparar/)).toBeInTheDocument();
+    // El botón de extraer el pliego está justo debajo, en Requisitos: aquí no se repite.
+    expect(screen.queryByRole("button", { name: "Extraer pliego" })).toBeNull();
   });
 });

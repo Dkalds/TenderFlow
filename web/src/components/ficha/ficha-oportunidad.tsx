@@ -60,10 +60,10 @@ export function OportunidadBoton({ licitacionId }: { licitacionId: string }) {
 }
 
 /**
- * La extracción del pliego lanzada desde fuera de la pestaña Pliegos. Comparte
- * consultas con la ficha del pliego (`TenderFactSheetPanel`), así que lanzarla
- * aquí la pone en «Extrayendo…» allí también. Con una ficha ya extraída no se
- * ofrece: reprocesarla es raro y sigue en la propia ficha.
+ * La extracción del pliego, lanzada desde donde haga falta: la cabecera,
+ * Requisitos o el guion. Comparten consultas, así que lanzarla en un sitio la
+ * pone en «Extrayendo…» en los demás. `disponible` es que falta por extraer;
+ * repetir la de un pliego ya leído solo se ofrece en Requisitos.
  */
 export function useExtraerPliego(licitacionId: string) {
   const ficha = useTenderFactSheet(licitacionId);
@@ -76,13 +76,18 @@ export function useExtraerPliego(licitacionId: string) {
   const extraer = async () => {
     try {
       await extraccion.start();
-      toast.info("Extracción lanzada: la ficha del pliego aparecerá en Pliegos en unos minutos");
+      toast.info("Extracción lanzada: lo que pide el pliego aparecerá en Requisitos en unos minutos");
     } catch {
       // El aviso lo da el global de mutaciones, con el meta.errorTitle del hook (D6).
     }
   };
 
-  return { extrayendo, disponible: !extrayendo && !ficha.isLoading && !yaExtraida, extraer };
+  return {
+    extrayendo,
+    etapa: extraccion.etapaDetalle,
+    disponible: !extrayendo && !ficha.isLoading && !yaExtraida,
+    extraer,
+  };
 }
 
 export function ExtraerPliegoBoton({ licitacionId }: { licitacionId: string }) {

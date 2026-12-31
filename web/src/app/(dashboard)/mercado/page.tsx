@@ -8,7 +8,7 @@ import { CONSOLE_SPACES } from "@/lib/console-spaces";
 import { VISTAS_FUSIONADAS } from "@/lib/space-views";
 
 /**
- * Mercado — siete rutas de mercado como cortes de una sola superficie.
+ * Mercado — seis rutas de mercado como cortes de una sola superficie.
  *
  * `/tendencias`, `/tendencias-cpv`, `/calendario`, `/geografia`, `/tecnologias`
  * y `/organos` eran el mismo dataset mirado de seis maneras, cada una en su
@@ -17,13 +17,7 @@ import { VISTAS_FUSIONADAS } from "@/lib/space-views";
  * cambia qué se pinta. Clusters y Proyectos y módulos se retiraron el
  * 2026-12-28 y sus enlaces abren Tecnologías (`VISTAS_FUSIONADAS`).
  *
- * La séptima, **Renovaciones** (`/renovaciones`), llegó con la reestructura
- * 2026-09-20 («un espacio, una pregunta»): era el «Horizonte» de Mi Pipeline y
- * su pregunta —qué contratos ajenos vencen y quién los defiende— es de
- * mercado, no un compromiso personal. Su ruta heredada redirige aquí y el
- * `?vista=horizonte` viejo lo reenvía la página de `/mi-pipeline`.
- *
- * Se cargan bajo demanda (`next/dynamic`): siete pantallas en un solo bundle
+ * Se cargan bajo demanda (`next/dynamic`): seis pantallas en un solo bundle
  * costarían el arranque del espacio entero para ver un corte.
  *
  * Las vistas viven en `_components/<x>-view.tsx` y las monta una sola entrada,
@@ -43,7 +37,6 @@ const VIEWS: Record<string, React.ComponentType<{ ancla?: string }>> = {
   geografia: dynamic(() => import("./_components/geografia-view"), { loading }),
   tecnologias: dynamic(() => import("./_components/tecnologias-view"), { loading }),
   organos: dynamic(() => import("./_components/organos-view"), { loading }),
-  renovaciones: dynamic(() => import("./_components/renovaciones-view"), { loading }),
 };
 
 const SPACE = CONSOLE_SPACES.find((space) => space.key === "mercado")!;

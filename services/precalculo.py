@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Protocol
 
 from pydantic import BaseModel, TypeAdapter
@@ -49,6 +50,17 @@ class Precalculo[T]:
     def leer(self) -> tuple[str, T] | None:
         """``(cuándo se calculó, valor)`` del último ciclo, o ``None`` si no sirve."""
         return leer_con_fecha(self.metrica, self.forma)
+
+    def leer_de_hoy(self) -> T | None:
+        """Lo precalculado, si es de este día UTC.
+
+        Para lo que cuenta desde ``CURRENT_DATE`` (plazos, vencimientos): lo calculado
+        ayer no vale hoy, aunque el snapshot no haya caducado.
+        """
+        leido = self.leer()
+        if leido is None or leido[0][:10] != datetime.now(UTC).date().isoformat():
+            return None
+        return leido[1]
 
     def obtener(self) -> T:
         """El valor precalculado o, si no hay uno utilizable, el calculado ahora."""

@@ -384,7 +384,11 @@ def _marco_puntuable(rows: list[dict[str, Any]]) -> pd.DataFrame:
     df = pd.DataFrame(rows)
     return df.assign(
         importe=pd.to_numeric(df["importe"], errors="coerce"),
-        fecha_limite_dt=pd.to_datetime(df["fecha_limite"], errors="coerce", utc=True),
+        # Sin `mixed`, pandas toma el formato de la primera fila y da por «sin
+        # fecha límite» las que la traen en otro (con hora o solo el día).
+        fecha_limite_dt=pd.to_datetime(
+            df["fecha_limite"], format="mixed", errors="coerce", utc=True
+        ),
     )
 
 

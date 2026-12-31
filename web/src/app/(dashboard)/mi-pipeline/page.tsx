@@ -6,17 +6,16 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { SpaceShell, useSpaceView } from "@/components/layout/space-shell";
 import { VistaEsqueleto } from "@/components/layout/space-shell-esqueleto";
 import { CONSOLE_SPACES } from "@/lib/console-spaces";
+import { VISTAS_FUSIONADAS } from "@/lib/space-views";
 
 /**
- * Agenda (`/mi-pipeline`) — tus compromisos, ordenados por lo que vence.
+ * Agenda (`/mi-pipeline`) — lo que viene, en dos pestañas.
  *
- * Reestructura 2026-09-20, «un espacio, una pregunta»: el espacio se llama
- * Agenda y tiene una sola vista —pursuits abiertos, señales sin triar y
- * renovaciones próximas en una cronología por bandas de urgencia, con la
- * fusión y el orden en la API—. Las otras tres vistas que tuvo se fueron a
- * donde vive su pregunta: el embudo a Oportunidades › Rendimiento, la cartera
- * a Oportunidades › Cartera y el horizonte de renovaciones a Mercado ›
- * Renovaciones. Ninguna perdió nada al moverse.
+ * **Pendiente** es lo que ya te pide algo: oportunidades con plazo, tareas,
+ * avisos sin revisar y renovaciones que tocan, con la fusión y el orden en la
+ * API. **Renovaciones** son los contratos del mercado que vencen, sean de quien
+ * sean. Hasta 2026-12-31 la segunda estaba en Mercado, y quien buscaba «qué
+ * vence» tenía dos sitios que parecían decir lo mismo.
  *
  * El `key`/slug `mi-pipeline` se conserva: cambiarlo rompería marcadores, el
  * redirect 308 de `/pipeline-alertas` y la serie histórica de
@@ -29,6 +28,7 @@ const Loading = () => <VistaEsqueleto />;
 
 const VIEWS: Record<string, React.ComponentType> = {
   agenda: dynamic(() => import("./_components/agenda-view"), { loading: Loading }),
+  renovaciones: dynamic(() => import("./_components/renovaciones-view"), { loading: Loading }),
 };
 
 // Diferido como la vista: con él, su petición y su capa entrarían en el primer JS.
@@ -36,30 +36,15 @@ const CalendarioSuscripcion = dynamic(() =>
   import("@/components/pursuits/calendario-suscripcion").then((modulo) => modulo.CalendarioSuscripcion),
 );
 
-/**
- * `?vista=` heredados que siguen aterrizando aquí. `pipeline` era la pantalla
- * de plazos del mercado, absorbida por la agenda: un marcador viejo entra en
- * la vista equivalente en vez de caer al default en silencio.
- */
-const LEGACY_VIEWS: Record<string, string> = {
-  pipeline: "agenda",
-};
+/** `?vista=` heredados que se abren aquí con otro nombre: `pipeline` y `horizonte`. */
+const FUSIONADAS = new Map((VISTAS_FUSIONADAS["mi-pipeline"] ?? []).map((vista) => [vista.key, vista.en]));
 
 /**
- * `?vista=` heredados cuya vista vive hoy en **otro** espacio.
- *
- * Se reenvían desde la página y no desde `next.config.ts` a propósito: un
- * redirect declarativo con `has: [{ type: "query", key: "vista", value:
- * "embudo" }]` arrastra la query entrante entera —es lo que hace que un enlace
- * con filtros llegue con su ámbito—, así que el destino recibiría el `vista`
- * viejo junto al nuevo y qué vista se abre dependería del orden en que
- * quedaran. Aquí se **sustituye** el valor y se conserva el resto de la query
- * (ámbito, filtros, `origen`), que es lo que un enlace guardado espera
- * encontrar al llegar.
+ * `?vista=` heredados cuya vista vive hoy en **otro** espacio. Se **sustituye**
+ * el valor y se conserva el resto de la query (ámbito, filtros, `origen`), que es
+ * lo que un enlace guardado espera encontrar al llegar.
  */
 const VISTAS_REUBICADAS: Record<string, { espacio: string; vista: string }> = {
-  renovaciones: { espacio: "mercado", vista: "renovaciones" },
-  horizonte: { espacio: "mercado", vista: "renovaciones" },
   embudo: { espacio: "oportunidades", vista: "rendimiento" },
   cartera: { espacio: "oportunidades", vista: "cartera" },
 };
@@ -82,8 +67,7 @@ export default function MiPipelinePage() {
     router.replace(`/${reubicada.espacio}?${search.toString()}`);
   }, [params, reubicada, router]);
 
-  const legacy = requested ? LEGACY_VIEWS[requested] : undefined;
-  const effective = legacy ?? view;
+  const effective = FUSIONADAS.get(requested ?? "") ?? view;
   const View = VIEWS[effective] ?? VIEWS.agenda;
 
   return (
@@ -91,7 +75,8 @@ export default function MiPipelinePage() {
       spaceKey="mi-pipeline"
       view={effective}
       onViewChange={setView}
-      actions={!reubicada && <CalendarioSuscripcion />}
+      // El calendario suscrito lleva tus plazos, no los contratos del mercado.
+      actions={!reubicada && effective === "agenda" && <CalendarioSuscripcion />}
     >
       {/* Mientras se reenvía no se monta la agenda: pediría sus datos para una
           pantalla que se va a ir en el siguiente tick. */}

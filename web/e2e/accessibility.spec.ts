@@ -203,6 +203,7 @@ test.describe("Accesibilidad básica con sesión", () => {
     "/mi-watchlist",
     // La Agenda tuvo filas `role="button"` con botones dentro (nested-interactive).
     "/mi-pipeline",
+    "/mi-pipeline?vista=renovaciones",
     "/mi-perfil",
     "/equipo",
     "/ops",

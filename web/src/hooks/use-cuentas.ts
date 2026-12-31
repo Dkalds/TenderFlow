@@ -52,9 +52,10 @@ export type OrganoCandidato = Schemas["OrganoCandidato"];
 export type AmbitoCifra = Schemas["AmbitoCifra"];
 
 /** La cartera de cuentas de la organización activa, ordenada por nombre. */
-export function useCuentas() {
+export function useCuentas<T = Cuenta[]>(select?: (cuentas: Cuenta[]) => T) {
   const organizationId = useActiveOrganizationId();
   return useQuery({
+    select,
     queryKey: cuentaKeys.lista(organizationId),
     queryFn: () =>
       apiGet("/api/v1/cuentas", {

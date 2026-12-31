@@ -19,9 +19,7 @@ import { formatDateTime, formatRelativeTime } from "@/lib/utils";
 
 /** Sección de la ficha donde se ve cada clase de cambio (`services/avisos.py`). */
 function seccionDe(subtipo: string): string {
-  if (subtipo === "documento_nuevo") return `#${ANCLA_CAMBIOS}`;
-  if (subtipo === "adjudicado") return "#ficha-historia";
-  return "#ficha-expediente";
+  return subtipo === "documento_nuevo" ? `#${ANCLA_CAMBIOS}` : "#ficha-resumen";
 }
 
 type Novedad = NonNullable<NovedadesDeFicha["items"]>[number];

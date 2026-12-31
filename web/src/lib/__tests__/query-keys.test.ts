@@ -109,6 +109,7 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.cuentaKeys.lista, [21], [null]),
   muestra(k.cuentaKeys.resumen, [21], [22]),
   muestra(k.cuentaKeys.ficha, [21, 7], [21, 8], [22, 7]),
+  muestra(k.cuentaKeys.fichaOrgano, [21, { organo: "Renfe" }], [22, { organo: "Renfe" }], [21, { cuentaId: 7 }]),
   // El mismo órgano puede ser cuenta de un equipo y no de otro.
   muestra(k.cuentaKeys.deOrgano, [21, "Ayuntamiento de Soria"], [22, "Ayuntamiento de Soria"]),
   muestra(k.cuentaKeys.buscarOrganos, [21, "soria"], [21, "segovia"], [22, "soria"]),

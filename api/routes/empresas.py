@@ -227,8 +227,7 @@ async def resolve_review(
     Sobre una que ya decidió una regla, la misma decisión la confirma y la
     contraria la deshace. Lo que decidió una persona no se vuelve a abrir (404).
     """
-    resolved_by = str(ctx.get("email") or ctx.get("key_hash") or "api")[:64]
-    empresa_id = await run_db(apply_review, review_id, accept=body.accept, resolved_by=resolved_by)
+    empresa_id = await run_db(_decidir, review_id, accept=body.accept, ctx=ctx)
     if empresa_id is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -236,15 +235,66 @@ async def resolve_review(
         )
     # Cambia los contratos de esa empresa sin que haya ingesta.
     await run_db(invalidate_function, "analytics", "get_perfil")
-    await run_db(
-        log_event,
-        event_type=EMPRESA_REVIEW_RESOLVED,
-        actor=resolved_by[:8],
-        user_id=id_del_actor(ctx),
-        resource=f"empresa_review:{review_id}",
-        detail={"accept": body.accept, "empresa_id": empresa_id},
-    )
     return ReviewResolved(status="ok", review_id=review_id, empresa_id=empresa_id)
+
+
+def _decidir(review_id: int, *, accept: bool, ctx: Principal) -> int | None:
+    """Aplica una decisión y la apunta en el rastro; None si ya no se podía tomar."""
+    resolved_by = str(ctx.get("email") or ctx.get("key_hash") or "api")[:64]
+    empresa_id = apply_review(review_id, accept=accept, resolved_by=resolved_by)
+    if empresa_id is not None:
+        log_event(
+            event_type=EMPRESA_REVIEW_RESOLVED,
+            actor=resolved_by[:8],
+            user_id=id_del_actor(ctx),
+            resource=f"empresa_review:{review_id}",
+            detail={"accept": accept, "empresa_id": empresa_id},
+        )
+    return empresa_id
+
+
+class ReviewsDecision(ReviewDecision):
+    ids: list[int] = Field(
+        min_length=1,
+        max_length=100,
+        description="Revisiones a las que se aplica la misma decisión: hasta una página de la cola.",
+    )
+
+
+class ReviewsResolved(BaseModel):
+    """Qué revisiones del lote se decidieron ahora y cuáles ya no se podían decidir."""
+
+    resueltas: list[int]
+    omitidas: list[int] = Field(description="Inexistentes o ya resueltas por una persona.")
+
+
+@router.post("/reviews", summary="Resolver varias entradas de la cola con la misma decisión")
+async def resolve_reviews(
+    body: ReviewsDecision,
+    ctx: Principal = Depends(_require_review_admin),
+) -> ReviewsResolved:
+    """Aplica la misma decisión a cada revisión, como `POST /reviews/{review_id}`.
+
+    Cada una se guarda por separado: si alguna falla, la respuesta es un error, las
+    demás quedan decididas y ella sigue en la cola. Repetir la petición es seguro.
+    """
+    resultado = ReviewsResolved(resueltas=[], omitidas=[])
+    errores: list[Exception] = []
+    for review_id in dict.fromkeys(body.ids):
+        try:
+            empresa_id = await run_db(_decidir, review_id, accept=body.accept, ctx=ctx)
+        except Exception as exc:
+            log.warning("empresa_review_fallida", review_id=review_id, error=type(exc).__name__)
+            errores.append(exc)
+            # Tres ya no son una fila rara: con la BD caída, seguir es esperar a cada timeout.
+            if len(errores) == 3:
+                break
+            continue
+        (resultado.omitidas if empresa_id is None else resultado.resueltas).append(review_id)
+    await run_db(invalidate_function, "analytics", "get_perfil")
+    if errores:
+        raise errores[0]
+    return resultado
 
 
 @router.get(

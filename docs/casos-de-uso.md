@@ -176,12 +176,17 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 ### CU-08 — Vigilar la cartera y preparar la renovación
 
-- **Quién:** responsable de cuenta. **Dónde:** Oportunidades › Cartera.
+- **Quién:** responsable de cuenta. **Dónde:** Oportunidades › Cartera y Agenda ›
+  Pendiente.
 - La oportunidad ganada pasa sola a la cartera con su importe.
 - Pone a mano la fecha de fin que la fuente no publicó, y queda dicho que es
   manual.
 - Prepara la oportunidad de la relicitación, una sola vez y sobre otro
   expediente.
+- En la Agenda solo sale el contrato que ya pide algo: con la ventana de
+  relicitación abierta o a 30 días de abrirse, a 30 días de acabar si la
+  renovación está preparada, o sin fecha de fin. Los demás se cuentan al pie,
+  con un enlace a la cartera entera.
 
 ### CU-09 — Guardar una vista del ámbito
 
@@ -334,7 +339,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Añade o retira palabras del diccionario de tecnologías, viendo antes en
   cuántos expedientes ya guardados aparece cada una.
 - En Competencia › Revisión ve qué empresas dudosas unió o separó una regla, con
-  su motivo, y cambia la que esté mal.
+  su motivo, y cambia la que esté mal. Las que esperan las une una a una o todas
+  las que se parecen lo bastante, de una vez.
 
 ### CU-21 — Descubrir el producto en la web pública
 
@@ -554,17 +560,26 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 - **Quién:** quien evalúa un expediente para su organización. **Dónde:**
   `/detalle`, ficha completa.
+- La ficha completa y el panel lateral tienen los mismos apartados, con el mismo
+  nombre y en el mismo orden: Resumen, Requisitos, Guion, Competencia y
+  Documentos. Cada dato está en uno solo.
 - Arriba, si la abrió antes, lee qué cambió desde entonces (plazo, importe,
   estado, documentos nuevos); la primera vez no hay franja.
-- En Requisitos ve si su organización cumple lo que pide el expediente, por
-  familia y con la cita del pliego, sin abrir la oportunidad; «desconocido»
-  nunca cuenta como «cumple». Si algo no se cumple, ve con qué empresas del
-  segmento podría ir en UTE.
-- En Requisitos ve siempre los mismos apartados —lotes, criterios de
-  adjudicación, garantías y solvencia—, venga el expediente de la fuente que
-  venga. Lo que el anuncio no trae sale del pliego y lo dice («Extraído del
-  pliego»); si tampoco está ahí, o aún no se ha extraído, el apartado lo dice
-  en vez de desaparecer.
+- En Resumen ve de qué sale la puntuación y una sola cronología: las fechas
+  publicadas y lo que le ha pasado al expediente, con «hoy» en su sitio.
+- En Requisitos ve si su organización cumple lo que pide el expediente:
+  cuántos requisitos cumple y cuáles no, con su motivo, sin abrir la
+  oportunidad. Lo que queda sin contrastar nunca cuenta como cumplido, y cada
+  requisito dice por qué: falta un dato de su organización, o el pliego no lo
+  cifra. Si algo no se cumple, ve con qué empresas del segmento podría ir en UTE.
+- En Requisitos está todo lo que piden, y en ningún otro apartado: con qué se
+  gana (criterios), qué hace falta para presentarse (solvencia, garantías,
+  certificaciones, equipo, documentación) y qué obliga durante el contrato
+  (niveles de servicio, penalizaciones). Lotes, criterios, solvencia y garantías salen siempre, venga
+  el expediente de la fuente que venga. Lo del anuncio y lo del pliego van en
+  listas distintas, cada una con su nombre, y lo del pliego con la página que lo
+  dice; si no está en ninguno de los dos, o el pliego aún no se ha extraído, el
+  apartado lo dice en vez de desaparecer.
 - En Requisitos ve también las condiciones publicadas que conviene revisar,
   cada una con lo publicado y su artículo: un volumen de negocios por encima
   de 1,5 veces el valor estimado, más de la mitad de los puntos por juicio de
@@ -586,7 +601,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 - **Quién:** quien evalúa un expediente para su organización. **Dónde:**
   `/detalle`, pestaña Competencia del panel lateral y sección Competencia de la
-  ficha completa; y Mercado › Renovaciones.
+  ficha completa; y Agenda › Renovaciones.
 - En un acuerdo marco o un sistema dinámico de adquisición ve cuántas empresas
   están admitidas y cuáles —una por empresa, con sus lotes, no una por fila de
   adjudicación—, y hasta cuándo está vivo, con la fecha rotulada «estimada»
@@ -634,8 +649,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-38 — Ver lo que un contrato ha acabado costando y si su órgano suele ampliarlos
 
 - **Quién:** quien evalúa un expediente o sigue un contrato vigente. **Dónde:**
-  `/detalle`, pestaña Resumen del panel lateral y sección Historia de la ficha
-  completa.
+  `/detalle`, Resumen, en el panel lateral y en la ficha completa.
 - Ve las modificaciones que el órgano publicó del contrato (art. 207.3 LCSP),
   de la más antigua a la más reciente: fecha, motivo, lo que añade cada una en
   importe y en plazo, el importe tras ella y de qué fuente sale (PLACSP o el
@@ -655,8 +669,11 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 ### CU-39 — Empezar la memoria técnica en Word desde el guion
 
-- **Quién:** equipo de preventa. **Dónde:** ficha de la licitación, Pliegos,
-  «Guion de la oferta técnica».
+- **Quién:** equipo de preventa. **Dónde:** ficha de la licitación, Guion; se
+  llega también con «Guion de la oferta», en la cabecera.
+- Antes de generarlo ve los criterios que va a cubrir y cuánto pesa cada uno; si
+  el pliego no se ha extraído, lo extrae desde ahí. Llegar al apartado no genera
+  ni gasta IA: solo lo hace «Generar guion».
 - Con el guion generado, descarga un documento de Word con un apartado por
   criterio, sus puntos, qué cubrir en cada uno con la página del pliego que lo
   pide, los extractos literales de los documentos de su organización y un hueco
@@ -694,8 +711,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 - Un cambio de hora puede renovar el recordatorio aunque se mantenga el día.
   Rige el vencimiento efectivo y no se apilan umbrales ya pasados.
-- **Quién:** equipo de preventa. **Dónde:** Agenda, campana y calendario
-  suscrito.
+- **Quién:** equipo de preventa. **Dónde:** Agenda › Pendiente, campana y
+  calendario suscrito.
 - Consultas, visita, muestras, subsanación, documentación del adjudicatario,
   garantía y firma salen en la agenda junto a su oportunidad, y cada uno abre la
   página del pliego de la que se leyó.
@@ -712,7 +729,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 ### CU-43 — Enterarse con meses de lo que vence en tu segmento y de quién lo tiene
 
-- **Quién:** cualquiera con una regla de seguimiento. **Dónde:** Mercado ›
+- **Quién:** cualquiera con una regla de seguimiento. **Dónde:** Agenda ›
   Renovaciones, la campana y el correo diario.
 - Las reglas de Mi Watchlist avisan también de los contratos ya adjudicados de
   su segmento que acaban en 12, 6 y 3 meses. Los criterios de la presentación
@@ -724,6 +741,11 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - El aviso abre Renovaciones con ese segmento ya filtrado.
 - Al revés: desde Renovaciones, con filtros puestos, «Avisarme de este segmento»
   abre la regla rellena y dice lo que no cabe en ella.
+- Al anticipar uno, su oportunidad sale en Agenda › Pendiente con la fecha en que
+  se espera la relicitación y quién lo tiene. Que el contrato vigente esté
+  adjudicado no la da por perdida: ni va a «Vencidas» o «Por cerrar» ni se
+  retira en bloque. Si el contrato termina sin relicitarse, pasa a «Sin fecha».
+  La ficha dice quién lo tiene y no propone retirarla.
 - Un contrato no se repite, salvo que entre en una ventana más urgente o una
   prórroga larga le ponga otro final. Guardarlo en favoritos o preparar su
   oportunidad no lo calla.
@@ -882,7 +904,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-05** Llevar una oportunidad del expediente al cierre | [test_escenario_coste_oferta.py](../tests/test_escenario_coste_oferta.py)<br>[test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) (x4) | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [test_pursuit_maquina_property.py](../tests/test_pursuit_maquina_property.py)<br>[test_pursuits_filtros_tablero.py](../tests/test_pursuits_filtros_tablero.py) |
 | **CU-06** Decidir GO o NO-GO frente a lo que pide el pliego | [test_escenario_gobierno_organizacion.py](../tests/test_escenario_gobierno_organizacion.py)<br>[test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) (x2) | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [test_pursuit_maquina_property.py](../tests/test_pursuit_maquina_property.py)<br>[test_s2_go_no_go.py](../tests/test_s2_go_no_go.py)<br>[pesos-go-no-go-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/pesos-go-no-go-card.test.tsx)<br>[agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[datos-y-decision.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/datos-y-decision.test.tsx)<br>[matriz-go-no-go.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/matriz-go-no-go.test.tsx)<br>[checklist-go-no-go.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/checklist-go-no-go.test.tsx)<br>[dialogo-cierre.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/dialogo-cierre.test.tsx)<br>[adjudicacion-detectada.test.tsx](../web/src/components/pursuits/__tests__/adjudicacion-detectada.test.tsx) |
 | **CU-07** Preparar la oferta con tareas | [test_escenario_capacidad.py](../tests/test_escenario_capacidad.py)<br>[test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | — |
-| **CU-08** Vigilar la cartera y preparar la renovación | [test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) | — | — |
+| **CU-08** Vigilar la cartera y preparar la renovación | [test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) | — | [agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx) |
 | **CU-09** Guardar una vista del ámbito | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | — |
 | **CU-10** Priorizar con el Radar | [test_escenario_campana.py](../tests/test_escenario_campana.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x2) | [recorrido-radar.spec.ts](../web/e2e/recorrido-radar.spec.ts) (x3) | [test_fichas_del_radar_integracion.py](../tests/test_fichas_del_radar_integracion.py)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx) (x3)<br>[radar-inspector-acciones.test.tsx](../web/src/app/(dashboard)/radar/__tests__/radar-inspector-acciones.test.tsx)<br>[use-radar-consola.test.tsx](../web/src/app/(dashboard)/radar/_hooks/__tests__/use-radar-consola.test.tsx) (x2)<br>[use-radar.test.tsx](../web/src/hooks/__tests__/use-radar.test.tsx) |
 | **CU-11** Seguir una cuenta objetivo | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-cuenta.spec.ts](../web/e2e/recorrido-cuenta.spec.ts) | — |
@@ -894,7 +916,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-17** Ajustar mi perfil de puntuación | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [recorrido-perfil.spec.ts](../web/e2e/recorrido-perfil.spec.ts) | [test_me_profile_routes.py](../tests/test_me_profile_routes.py)<br>[test_s3_lotes_api.py](../tests/test_s3_lotes_api.py)<br>[test_s3_pesos_propuestos.py](../tests/test_s3_pesos_propuestos.py)<br>[test_v203_perfil_por_organizacion.py](../tests/test_v203_perfil_por_organizacion.py)<br>[pesos-propuestos-card.test.tsx](../web/src/app/(dashboard)/mi-perfil/__tests__/pesos-propuestos-card.test.tsx) |
 | **CU-18** Estudiar a la competencia | [test_escenario_competencia.py](../tests/test_escenario_competencia.py) (x3) | [recorrido-competencia.spec.ts](../web/e2e/recorrido-competencia.spec.ts) | — |
 | **CU-19** Gobernar mi cuenta: preferencias, sesiones y contraseña | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | [ajustes.spec.ts](../web/e2e/ajustes.spec.ts) | [cambio-contrasena.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/cambio-contrasena.test.tsx)<br>[cuenta-y-accesos.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/cuenta-y-accesos.test.tsx)<br>[notificaciones-view.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/notificaciones-view.test.tsx) |
-| **CU-20** Gestionar la plataforma como administrador | [test_escenario_revision_datos.py](../tests/test_escenario_revision_datos.py) (x3) | [admin-guard.spec.ts](../web/e2e/admin-guard.spec.ts) | [test_admin_api_keys_route.py](../tests/test_admin_api_keys_route.py)<br>[test_unit_admin_revision.py](../tests/test_unit_admin_revision.py)<br>[claves-instancia-card.test.tsx](../web/src/app/(dashboard)/ops/_components/__tests__/claves-instancia-card.test.tsx) |
+| **CU-20** Gestionar la plataforma como administrador | [test_escenario_revision_datos.py](../tests/test_escenario_revision_datos.py) (x5) | [admin-guard.spec.ts](../web/e2e/admin-guard.spec.ts) | [test_admin_api_keys_route.py](../tests/test_admin_api_keys_route.py)<br>[test_unit_admin_revision.py](../tests/test_unit_admin_revision.py)<br>[claves-instancia-card.test.tsx](../web/src/app/(dashboard)/ops/_components/__tests__/claves-instancia-card.test.tsx) |
 | **CU-21** Descubrir el producto en la web pública | — | [seo.spec.ts](../web/e2e/seo.spec.ts) | — |
 | **CU-22** Leer el pliego con la cita delante | [test_escenario_pliego_rectificado.py](../tests/test_escenario_pliego_rectificado.py) | [pagina-cita.spec.ts](../web/e2e/pagina-cita.spec.ts) | — |
 | **CU-23** Preguntar al Investigador en lenguaje natural | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [recorrido-investigador.spec.ts](../web/e2e/recorrido-investigador.spec.ts) (x2) | [preguntas-componentes.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/preguntas-componentes.test.tsx)<br>[use-preguntas.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/use-preguntas.test.tsx) |
@@ -909,7 +931,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-32** Revisar y exportar lo que cambió en la organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py)<br>[test_escenario_gobierno_organizacion.py](../tests/test_escenario_gobierno_organizacion.py) | — | [auditoria-organizacion-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/auditoria-organizacion-card.test.tsx) |
 | **CU-33** Mantener la integración del equipo por webhook | [test_escenario_webhooks.py](../tests/test_escenario_webhooks.py) (x2) | — | [test_routes_webhooks.py](../tests/test_routes_webhooks.py)<br>[webhook-row.test.tsx](../web/src/app/(dashboard)/ops/_components/webhooks/__tests__/webhook-row.test.tsx) |
 | **CU-34** Arrancar por lo que da valor | — | [recorrido-primeros-pasos.spec.ts](../web/e2e/recorrido-primeros-pasos.spec.ts) | [descubrir.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/descubrir.test.tsx)<br>[organizacion-tab.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/organizacion-tab.test.tsx)<br>[primeros-pasos.test.tsx](../web/src/app/(dashboard)/resumen/_components/__tests__/primeros-pasos.test.tsx) |
-| **CU-35** Decidir desde la ficha si se presenta | [test_escenario_ficha_decidir.py](../tests/test_escenario_ficha_decidir.py) | [recorrido-ficha-decidir.spec.ts](../web/e2e/recorrido-ficha-decidir.spec.ts) | [test_unit_dossier_licitacion.py](../tests/test_unit_dossier_licitacion.py)<br>[condiciones-oficiales.test.tsx](../web/src/components/pliego/__tests__/condiciones-oficiales.test.tsx) |
+| **CU-35** Decidir desde la ficha si se presenta | [test_escenario_ficha_decidir.py](../tests/test_escenario_ficha_decidir.py) | [recorrido-ficha-decidir.spec.ts](../web/e2e/recorrido-ficha-decidir.spec.ts) | [test_unit_dossier_licitacion.py](../tests/test_unit_dossier_licitacion.py)<br>[requisitos-indicios.test.tsx](../web/src/components/ficha/__tests__/requisitos-indicios.test.tsx) |
 | **CU-36** Leer un acuerdo marco o un sistema dinámico como tal | [test_escenario_marcos.py](../tests/test_escenario_marcos.py) | — | [test_unit_marcos.py](../tests/test_unit_marcos.py)<br>[ficha-marco.test.tsx](../web/src/components/ficha/__tests__/ficha-marco.test.tsx) |
 | **CU-37** Citar los documentos propios de la organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py) | — | [test_unit_memoria_organizacion.py](../tests/test_unit_memoria_organizacion.py)<br>[adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx)<br>[citas-organizacion.test.tsx](../web/src/components/pursuits/__tests__/citas-organizacion.test.tsx) |
 | **CU-38** Ver lo que un contrato ha acabado costando y si su órgano suele ampliarlos | [test_escenario_modificaciones.py](../tests/test_escenario_modificaciones.py) | — | [test_connectors_modificaciones_ted.py](../tests/test_connectors_modificaciones_ted.py)<br>[test_unit_modificaciones_contrato.py](../tests/test_unit_modificaciones_contrato.py)<br>[test_v180_contrato_modificaciones_migration.py](../tests/test_v180_contrato_modificaciones_migration.py)<br>[ficha-modificaciones.test.tsx](../web/src/components/ficha/__tests__/ficha-modificaciones.test.tsx) |
@@ -917,7 +939,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-40** Presentar una oportunidad en el comité | — | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [test_unit_pursuit_share_links.py](../tests/test_unit_pursuit_share_links.py)<br>[presentacion-comite.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/presentacion-comite.test.tsx) |
 | **CU-41** Integrar los sistemas del equipo con una clave que no es de nadie | [test_escenario_claves_de_organizacion.py](../tests/test_escenario_claves_de_organizacion.py) | — | [claves-organizacion-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/claves-organizacion-card.test.tsx) |
 | **CU-42** No perder los demás plazos que fija el pliego | [test_escenario_plazos_del_pliego.py](../tests/test_escenario_plazos_del_pliego.py) | — | — |
-| **CU-43** Enterarse con meses de lo que vence en tu segmento y de quién lo tiene | [test_escenario_renovaciones_segmento.py](../tests/test_escenario_renovaciones_segmento.py) | — | [renovaciones-view.test.tsx](../web/src/app/(dashboard)/mercado/_components/__tests__/renovaciones-view.test.tsx)<br>[page.test.tsx](../web/src/app/(dashboard)/mi-watchlist/__tests__/page.test.tsx) |
+| **CU-43** Enterarse con meses de lo que vence en tu segmento y de quién lo tiene | [test_escenario_renovaciones_segmento.py](../tests/test_escenario_renovaciones_segmento.py) | [navigation.spec.ts](../web/e2e/navigation.spec.ts) | [agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[renovaciones-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/_components/__tests__/renovaciones-view.test.tsx)<br>[page.test.tsx](../web/src/app/(dashboard)/mi-watchlist/__tests__/page.test.tsx)<br>[adjudicacion-detectada.test.tsx](../web/src/components/pursuits/__tests__/adjudicacion-detectada.test.tsx) |
 | **CU-44** Saber si a ese precio se gana dinero | [test_escenario_coste_oferta.py](../tests/test_escenario_coste_oferta.py) | — | [test_unit_coste_oferta.py](../tests/test_unit_coste_oferta.py)<br>[test_unit_pursuit_share_links.py](../tests/test_unit_pursuit_share_links.py) |
 | **CU-45** Guardar una vez los documentos que se repiten en cada oferta | [test_escenario_biblioteca.py](../tests/test_escenario_biblioteca.py) (x7) | — | [biblioteca-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/biblioteca-card.test.tsx)<br>[organizacion-tab.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/organizacion-tab.test.tsx)<br>[adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx)<br>[kit-presentacion.test.tsx](../web/src/components/pursuits/__tests__/kit-presentacion.test.tsx) |
 | **CU-46** Preparar el DEUC y los anexos sin volver a teclear la empresa | [test_escenario_documentos_oferta.py](../tests/test_escenario_documentos_oferta.py) | — | [test_unit_documentos_kit.py](../tests/test_unit_documentos_kit.py)<br>[datos-licitador-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/datos-licitador-card.test.tsx) |

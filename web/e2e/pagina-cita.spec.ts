@@ -83,13 +83,12 @@ test("desde la ficha del pliego se abre la página con la cita resaltada en dos 
   await page.goto(`/detalle?lic=${ID}`);
   const ficha = page.getByRole("complementary", { name: "Ficha de la licitación" });
   await expect(ficha).toBeVisible({ timeout: 20000 });
-  // La ficha estructurada vive en «Pliegos», junto a los documentos que cita.
-  await ficha.getByRole("tab", { name: "Pliegos" }).click();
-  await expect(ficha.getByText("Criterios de adjudicación")).toBeVisible();
+  // Clic 1: Requisitos, donde está todo lo que piden, salga del anuncio o del pliego.
+  await ficha.getByRole("tab", { name: "Requisitos" }).click();
+  await expect(ficha.getByRole("heading", { name: "Criterios de adjudicación" })).toBeVisible();
 
-  // Clic 1: desplegar las citas del hecho. Clic 2: abrir la página.
-  await ficha.getByText("1 cita verificable").click();
-  await ficha.getByRole("button", { name: "Ver la cita en su página" }).click();
+  // Clic 2: la página que respalda el dato, desde su propia fila.
+  await ficha.getByRole("button", { name: "Ver la cita en PCAP.pdf, página 3" }).click();
 
   const visor = page.getByRole("dialog");
   await expect(visor).toBeVisible();

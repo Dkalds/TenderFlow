@@ -26,6 +26,7 @@ from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.pursuits import _ESTADOS_TERMINALES_SQL
 from db.repositories.renovaciones import rango_vencimiento_sql
 from db.sql_fragments import (
+    abierta_hoy_sql,
     cortes_publicacion_noticia,
     exclude_duplicados_sql,
     exclude_ted_pendiente_sql,
@@ -36,9 +37,8 @@ from db.sql_fragments import (
     organo_normalizado_sql,
     param_instante_sql,
     plegar_organo,
-    technology_observed_sql,
+    universo_organos_sql,
 )
-from shared.estados import abierta_sql
 
 __all__ = [
     "ActividadRepository",
@@ -143,15 +143,26 @@ class OrganoCandidatoRow(TypedDict):
     cuenta_nombre: str | None
 
 
+class UltimaPublicacionRow(TypedDict):
+    """El expediente de una cuenta con la fecha de publicación más reciente."""
+
+    id_externo: str
+    titulo: str
+    fecha: str
+
+
 class _FilaPublicacionesResumen(TypedDict):
     cuenta_id: int
     abiertas: int
     ultima_publicacion: str | None
+    plazos: list[str]
+    ultima: UltimaPublicacionRow | None
 
 
 class _FilaVencenResumen(TypedDict):
     cuenta_id: int
     vencen: int
+    fechas_fin: list[str]
 
 
 class _FilaActivasResumen(TypedDict):
@@ -160,19 +171,29 @@ class _FilaActivasResumen(TypedDict):
 
 
 class ResumenCuentaRow(TypedDict):
-    """Los cuatro números de una cuenta, en la forma del DTO ``CuentaResumen``."""
+    """Lo de una cuenta en la lista, en la forma del DTO ``CuentaResumen``."""
 
     cuenta_id: int
     abiertas: int
     ultima_publicacion: str | None
     vencen: int
     oportunidades_activas: int
+    plazos: list[str]
+    fechas_fin: list[str]
+    ultima: UltimaPublicacionRow | None
 
 
 def resumen_vacio(cuenta_id: int) -> ResumenCuentaRow:
     """El resumen de una cuenta sin nada en ninguno de los tres bloques."""
     return ResumenCuentaRow(
-        cuenta_id=cuenta_id, abiertas=0, ultima_publicacion=None, vencen=0, oportunidades_activas=0
+        cuenta_id=cuenta_id,
+        abiertas=0,
+        ultima_publicacion=None,
+        vencen=0,
+        oportunidades_activas=0,
+        plazos=[],
+        fechas_fin=[],
+        ultima=None,
     )
 
 
@@ -356,18 +377,11 @@ _COLS_CUENTA = (
 #: una tilde o una mayúscula lo muevan de sitio.
 _ORDEN_CUENTAS = "ORDER BY COALESCE(c.nombre_norm, lower(c.organo_nombre)), c.id"
 
-#: Universo de las cifras de la ficha y del resumen. Es el analítico del
-#: producto (ADR-026): deja fuera las fuentes regionales que traen el censo
-#: entero de su comunidad —``pscp_observed`` son ~584k filas de Cataluña de
-#: cualquier materia—, que el criterio de F1.5 prohíbe sumar como censo.
-_UNIVERSO = technology_observed_sql("l")
+#: Universo de la ficha, el resumen y los avisos: el mismo que el listado de órganos,
+#: para que un órgano diga una sola cifra en todas partes (ADR-026).
+_UNIVERSO = universo_organos_sql("l")
 
-#: Plazo de ofertas abierto hoy: estado no terminal y fecha límite no pasada.
-#: Sin la fecha, «abierta» contaría expedientes de 2019 que nadie cerró.
-_ABIERTA = (
-    f"({abierta_sql('l.estado')} "
-    "AND substr(l.fecha_limite, 1, 10) >= to_char(CURRENT_DATE, 'YYYY-MM-DD'))"
-)
+_ABIERTA = abierta_hoy_sql("l")
 
 #: Licitaciones de los órganos de las cuentas: el cruce que usan todos los
 #: bloques. Va por el índice por expresión de v146.
@@ -983,27 +997,42 @@ class CuentasRepository:
     # ── Resumen de la lista y ficha (F1.5) ──────────────────────────────────
 
     def _resumen_publicaciones(
-        self, conn: _Conexion, organization_id: int, cuenta_id: int | None = None
+        self,
+        conn: _Conexion,
+        organization_id: int,
+        cuenta_id: int | None = None,
+        *,
+        meses_plazos: int,
     ) -> list[_FilaPublicacionesResumen]:
-        """Abiertas hoy y última publicación, de todas las cuentas o de una.
+        """Abiertas hoy, sus plazos y lo último publicado, de todas las cuentas o de una.
 
         Una sola consulta para la tarjeta y la ficha: con dos, la ficha acabaría
         diciendo otro número que la tarjeta que llevó a ella.
         """
+        mas_reciente = "ORDER BY l.fecha_publicacion DESC, l.id_externo"
         return typed_rows(
             _FilaPublicacionesResumen,
             rows_to_dicts(
                 conn.execute(
                     "SELECT co.cuenta_id, "
                     f"       COUNT(*) FILTER (WHERE {_ABIERTA}) AS abiertas, "
-                    "       MAX(l.primera_extraccion) AS ultima_publicacion "
+                    "       MAX(l.primera_extraccion) AS ultima_publicacion, "
+                    "       COALESCE(array_agg(DISTINCT substr(l.fecha_limite, 1, 10)) FILTER ("
+                    f"          WHERE {_ABIERTA} "
+                    f"            AND substr(l.fecha_limite, 1, 10) {rango_vencimiento_sql()}"
+                    "       ), '{}') AS plazos, "
+                    "       (array_agg(jsonb_build_object("
+                    "          'id_externo', l.id_externo, 'titulo', l.titulo, "
+                    "          'fecha', substr(l.fecha_publicacion, 1, 10)"
+                    f"       ) {mas_reciente}) FILTER (WHERE l.fecha_publicacion IS NOT NULL)"
+                    "       )[1] AS ultima "
                     "FROM cuenta_organos co "
                     f"{_JOIN_LICITACIONES}"
                     f"WHERE co.organization_id = %s AND {_UNIVERSO} "
                     f"  AND {exclude_duplicados_sql()} "
                     "  AND (%s::bigint IS NULL OR co.cuenta_id = %s) "
                     "GROUP BY co.cuenta_id",
-                    (organization_id, cuenta_id, cuenta_id),
+                    (meses_plazos, organization_id, cuenta_id, cuenta_id),
                 )
             ),
         )
@@ -1011,24 +1040,30 @@ class CuentasRepository:
     def abiertas_de_cuenta(self, organization_id: int, cuenta_id: int) -> int:
         """Las que la tarjeta de la cuenta cuenta como abiertas hoy, sin ventana de fechas."""
         with connect_read() as conn:
-            filas = self._resumen_publicaciones(conn, organization_id, cuenta_id)
+            filas = self._resumen_publicaciones(conn, organization_id, cuenta_id, meses_plazos=0)
         return int(filas[0]["abiertas"]) if filas else 0
 
     def resumen(self, organization_id: int, *, meses_vencimiento: int) -> list[ResumenCuentaRow]:
         """Por cuenta: abiertas hoy, última publicación, contratos que vencen y
         oportunidades activas. Tres agregados por ``cuenta_id``, uno por tabla.
 
+        ``plazos`` y ``fechas_fin`` son los días de los próximos ``meses_vencimiento``
+        en que cierra un plazo o acaba un contrato, cada día una vez.
+
         Las cuentas sin nada no aparecen: la ausencia es cero y la pone el
         servicio (:func:`resumen_vacio`), que es quien sabe qué cuentas hay.
         """
         fecha_fin = fecha_fin_sql()
         with connect_read() as conn:
-            publicaciones = self._resumen_publicaciones(conn, organization_id)
+            publicaciones = self._resumen_publicaciones(
+                conn, organization_id, meses_plazos=meses_vencimiento
+            )
             vencimientos = typed_rows(
                 _FilaVencenResumen,
                 rows_to_dicts(
                     conn.execute(
-                        "SELECT co.cuenta_id, COUNT(DISTINCT a.licitacion_id) AS vencen "
+                        "SELECT co.cuenta_id, COUNT(DISTINCT a.licitacion_id) AS vencen, "
+                        f"       array_agg(DISTINCT {fecha_fin}) AS fechas_fin "
                         "FROM cuenta_organos co "
                         f"{_JOIN_LICITACIONES}"
                         "JOIN adjudicaciones a ON a.licitacion_id = l.id_externo "
@@ -1065,8 +1100,12 @@ class CuentasRepository:
             resumen = _de(int(publicacion["cuenta_id"]))
             resumen["abiertas"] = int(publicacion["abiertas"] or 0)
             resumen["ultima_publicacion"] = publicacion.get("ultima_publicacion")
+            resumen["plazos"] = publicacion["plazos"]
+            resumen["ultima"] = publicacion["ultima"]
         for vencimiento in vencimientos:
-            _de(int(vencimiento["cuenta_id"]))["vencen"] = int(vencimiento["vencen"] or 0)
+            resumen = _de(int(vencimiento["cuenta_id"]))
+            resumen["vencen"] = int(vencimiento["vencen"] or 0)
+            resumen["fechas_fin"] = vencimiento["fechas_fin"]
         for oportunidad in oportunidades:
             _de(int(oportunidad["cuenta_id"]))["oportunidades_activas"] = int(
                 oportunidad["activas"] or 0
@@ -1111,11 +1150,11 @@ class CuentasRepository:
             )
         return (int(fila[0]) if fila else 0), items
 
-    def vencimientos_de_cuenta(
-        self, organization_id: int, cuenta_id: int, *, meses: int, limit: int
+    def vencimientos_de_organos(
+        self, organo_norms: Sequence[str], *, meses: int, limit: int
     ) -> tuple[int, list[VencimientoCuentaRow]]:
-        """``(contratos, filas)``: adjudicaciones de los órganos de la cuenta cuya
-        fecha de fin efectiva cae en los próximos ``meses`` meses.
+        """``(contratos, filas)``: adjudicaciones de esos órganos cuya fecha de fin
+        efectiva cae en los próximos ``meses`` meses.
 
         Cada fila es un par contrato-adjudicatario, como en Renovaciones: una
         UTE o un contrato por lotes con varios adjudicatarios son varias
@@ -1125,15 +1164,14 @@ class CuentasRepository:
         """
         fecha_fin = fecha_fin_sql()
         base = (
-            "FROM cuenta_organos co "
-            f"{_JOIN_LICITACIONES}"
+            "FROM licitaciones l "
             "JOIN adjudicaciones a ON a.licitacion_id = l.id_externo "
             "LEFT JOIN empresas e ON e.empresa_id = a.empresa_id "
-            "WHERE co.organization_id = %s AND co.cuenta_id = %s "
+            f"WHERE {organo_normalizado_sql('l')} = ANY(%s) "
             f"  AND {_UNIVERSO} AND {exclude_duplicados_sql()} AND {exclude_ted_pendiente_sql()} "
             f"  AND {fecha_fin} {rango_vencimiento_sql()} "
         )
-        params = (organization_id, cuenta_id, meses)
+        params = (list(organo_norms), meses)
         with connect_read() as conn:
             fila = conn.execute(f"SELECT COUNT(DISTINCT a.licitacion_id) {base}", params).fetchone()
             items = typed_rows(
@@ -1152,18 +1190,14 @@ class CuentasRepository:
             )
         return (int(fila[0]) if fila else 0), items
 
-    def oportunidades_de_cuenta(
-        self, organization_id: int, cuenta_id: int, *, limit: int
+    def oportunidades_de_organos(
+        self, organization_id: int, organo_norms: Sequence[str], *, limit: int
     ) -> list[OportunidadCuentaRow]:
-        """Oportunidades de la organización sobre expedientes de la cuenta.
+        """Oportunidades de la organización sobre expedientes de esos órganos.
 
         Las activas primero y, dentro, por la próxima acción que antes vence:
         es la pregunta de quien abre la ficha —«¿qué tenemos con este cliente y
         qué toca ahora?»—. Las cerradas van detrás, como historial.
-
-        Sin ``DISTINCT``: el expediente de una oportunidad tiene un solo órgano,
-        y un órgano es de una sola cuenta por organización, así que cada
-        oportunidad sale una vez.
         """
         with connect_read() as conn:
             return typed_rows(
@@ -1176,14 +1210,13 @@ class CuentasRepository:
                         f"      (p.status NOT IN {_ESTADOS_TERMINALES_SQL}) AS activa "
                         "FROM pursuits p "
                         "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
-                        "JOIN cuenta_organos co ON co.organization_id = p.organization_id "
-                        f"  AND co.organo_norm = {organo_normalizado_sql('l')} "
                         "LEFT JOIN users u ON u.id = p.responsible_user_id "
-                        "WHERE p.organization_id = %s AND co.cuenta_id = %s "
+                        "WHERE p.organization_id = %s "
+                        f"  AND {organo_normalizado_sql('l')} = ANY(%s) "
                         "ORDER BY activa DESC, p.next_action_due ASC NULLS LAST, "
                         "         p.updated_at DESC, p.id "
                         "LIMIT %s",
-                        (organization_id, cuenta_id, limit),
+                        (organization_id, list(organo_norms), limit),
                     )
                 ),
             )
@@ -1218,8 +1251,7 @@ class CuentasRepository:
 
         El universo es el de la ficha (:data:`_UNIVERSO`, sin duplicados
         confirmados): un aviso que la ficha no enseña manda al comercial a
-        buscar algo que no está, y el censo catalán de ``pscp_observed`` son
-        expedientes de cualquier materia.
+        buscar algo que no está.
 
         ``despues`` es ``(primera_extraccion, id_externo, organization_id)`` de
         la última fila de la página anterior. Va la clave entera del orden: las

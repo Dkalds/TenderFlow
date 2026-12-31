@@ -18,7 +18,7 @@ from db.repositories.base import csv_values
 from db.repositories.pursuit_tasks import TareaAgendaRow
 from db.repositories.pursuits import AgendaPursuitRow
 from db.repositories.renovaciones import FilaRenovacion
-from services.cartera import ContratoCartera
+from services.cartera import ContratoCartera, ventana_relicitacion
 from services.competitive.renovaciones import proximas_renovaciones
 from shared.dates import a_fecha, plazo_presentacion
 from shared.dto import (
@@ -207,21 +207,31 @@ def _pursuit_item(row: AgendaPursuitRow, hoy: date) -> PipelineAgendaItem:
     resuelto o adjudicado, lo dice (``expediente_cerrado``, ``adjudicatario``)
     y cambia de tramo. Sin eso la agenda ofrecía planificar el siguiente paso
     de una licitación que llevaba años adjudicada.
+
+    Si se abrió con el contrato ya adjudicado (``anticipada``), no se llegó
+    tarde a nada: se espera su relicitación, y la fecha es la que tendría un
+    contrato propio (:func:`_fecha_de_anticipada`). Con la oferta presentada
+    manda la oferta.
     """
     plazo = plazo_presentacion(row.get("tender_deadline"), hoy=hoy)
     deadline = plazo.fecha
     dias = (deadline - hoy).days if deadline is not None else None
     adjudicatarios = str(row.get("adjudicatarios") or "").strip() or None
     cerrado = _expediente_cerrado(row.get("tender_estado"), adjudicatarios)
+    fecha: dict[str, Any] = {
+        "urgencia": "vencida" if plazo.vencido else _urgencia(dias),
+        "banda": _banda_de_pursuit(row.get("status"), dias, cerrado=cerrado or plazo.vencido),
+        "due_date": deadline,
+        "due_hora": plazo.hora,
+        "due_kind": "plazo",
+        "dias_restantes": dias,
+    }
+    if row.get("anticipada") and row.get("status") != "submitted":
+        fecha = _fecha_de_anticipada(row, hoy)
     return PipelineAgendaItem.model_validate(
         {
             "kind": "pursuit",
-            "urgencia": "vencida" if plazo.vencido else _urgencia(dias),
-            "banda": _banda_de_pursuit(row.get("status"), dias, cerrado=cerrado or plazo.vencido),
-            "due_date": deadline,
-            "due_hora": plazo.hora,
-            "due_kind": "plazo",
-            "dias_restantes": dias,
+            **fecha,
             **_campos_pursuit(row),
             # Detrás de los campos comunes: ``_campos_pursuit`` deja
             # ``adjudicatario`` a NULL, que es lo que vale para una tarea.
@@ -231,6 +241,33 @@ def _pursuit_item(row: AgendaPursuitRow, hoy: date) -> PipelineAgendaItem:
             "importe_publicado": row.get("importe_publicado"),
         }
     )
+
+
+def _fecha_de_anticipada(row: AgendaPursuitRow, hoy: date) -> dict[str, Any]:
+    """Cuándo toca moverse por el contrato que se anticipa: su ventana de relicitación.
+
+    Con la ventana ya abierta se está a tiempo: va en ``mes`` y no en
+    ``vencida``. Sin fecha de fin no hay ventana, y si el contrato ya terminó
+    tampoco queda día que esperar: ``sin_fecha``. No ``plazo_pasado``, que se
+    retira en bloque: la fecha suele ser estimada y hay prórrogas sin publicar.
+    """
+    fin = a_fecha(row.get("contrato_fin"))
+    desde = hasta = None
+    if fin is not None and fin >= hoy:
+        desde, hasta = map(a_fecha, ventana_relicitacion(row.get("contrato_fin")))
+    dias = (desde - hoy).days if desde is not None else None
+    tramo = "mes" if dias is not None and dias < 0 else _urgencia(dias)
+    return {
+        "urgencia": tramo,
+        "banda": tramo,
+        "due_date": desde,
+        "due_kind": "relicitacion",
+        "dias_restantes": dias,
+        "fecha_fin_efectiva": fin,
+        "fecha_fin_origen": row.get("contrato_fin_origen"),
+        "relicitacion_desde": desde,
+        "relicitacion_hasta": hasta,
+    }
 
 
 def _tarea_item(
@@ -382,7 +419,7 @@ def _agenda_contratos(
     relicitación abierta desde entonces —banda ``vencida``, miles de días de
     retraso y, por el orden de la agenda, por encima de todo lo que sí exige
     acción hoy—. Un contrato terminado ya no es un compromiso; su relicitación,
-    si llega, se busca en Mercado → Renovaciones.
+    si llega, se busca en Agenda → Renovaciones.
 
     El ámbito se aplica en Python sobre lo que ya devuelve ``listar_cartera``
     (son decenas de filas) con el mismo criterio que el SQL de pursuits y
@@ -489,7 +526,8 @@ def _agenda_kpis(items: list[PipelineAgendaItem]) -> PipelineAgendaKpis:
 
     ``vence_semana`` mide **plazos de presentación** (pursuits) e incluye lo
     vencido: un compromiso pasado de plazo sigue exigiendo acción, no
-    desaparece del contador por llegar tarde. ``acciones_hoy`` mide tareas con
+    desaparece del contador por llegar tarde. La renovación anticipada no entra:
+    no tiene plazo de presentación. ``acciones_hoy`` mide tareas con
     el mismo criterio (vencidas incluidas) y ``relicitaciones_abiertas``,
     contratos cuya ventana de relicitación ya empezó sin renovación preparada.
 
@@ -501,7 +539,9 @@ def _agenda_kpis(items: list[PipelineAgendaItem]) -> PipelineAgendaKpis:
     tareas = [item for item in items if item.kind == "tarea"]
     contratos = [item for item in items if item.kind == "contrato"]
     en_semana = [
-        item for item in pursuits if item.dias_restantes is not None and item.dias_restantes <= 7
+        item
+        for item in pursuits
+        if item.due_kind == "plazo" and item.dias_restantes is not None and item.dias_restantes <= 7
     ]
     con_accion = {item.pursuit_id for item in tareas}
     return PipelineAgendaKpis(
@@ -533,7 +573,9 @@ def _marcar(items: Sequence[PipelineAgendaItem]) -> list[PipelineAgendaItem]:
     siguiente paso es cerrarla, no decidir ni planificar— y una oferta
     presentada no cuenta en ninguno. Sin ese corte, cinco oportunidades muertas
     hinchaban a la vez «plazos esta semana», «Go/No-Go pendientes» y «sin
-    siguiente paso», y la franja dejaba de decir qué había que hacer.
+    siguiente paso», y la franja dejaba de decir qué había que hacer. Una
+    renovación anticipada cuenta solo en ``sin_paso``: aún no hay pliego, así
+    que no hay ni oferta que presentar ni decisión que tomar.
 
     Devuelve copias: las filas de entrada no se tocan.
     """
@@ -552,9 +594,10 @@ def _marcar(items: Sequence[PipelineAgendaItem]) -> list[PipelineAgendaItem]:
             if banda == "plazo_pasado":
                 cuenta_en.append("plazo_pasado")
             elif banda != "en_resolucion":
-                if banda in ("hoy", "semana"):
+                con_pliego = item.due_kind != "relicitacion"
+                if con_pliego and banda in ("hoy", "semana"):
                     cuenta_en.append("plazo_semana")
-                if item.decision == "pending":
+                if con_pliego and item.decision == "pending":
                     cuenta_en.append("go_no_go")
                 if not item.next_action and tareas_abiertas == 0:
                     cuenta_en.append("sin_paso")

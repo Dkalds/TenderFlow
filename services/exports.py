@@ -12,7 +12,8 @@ from pydantic import BaseModel
 
 from services.analytics.competitors import CompetitorFilters, get_competitors
 from services.analytics.geography import GeoFilters, get_geography
-from services.analytics.organos import OrganosFilters, get_organos
+from services.analytics.organos import OrganosFilters
+from services.analytics.organos_lista import listar_organos
 from services.analytics.tecnologias import TecnologiasFilters, get_tecnologias
 from services.analytics.utes import UTEFilters, get_utes
 from shared.export_safety import sanitize_spreadsheet_record
@@ -144,11 +145,14 @@ SeccionExport = Literal["competidores", "utes", "geografia", "organos", "tecnolo
 #: contrato de la API, no castellano para quien abre el Excel.
 _CABECERAS: dict[str, str] = {
     "nombre": "Nombre",
-    "organo_contratacion": "Órgano de contratación",
     "organo": "Órgano",
     "tecnologia": "Tecnología",
     "ccaa": "Comunidad autónoma",
     "count": "Licitaciones",
+    "licitaciones": "Licitaciones",
+    "abiertas": "Abiertas",
+    "vencen": "Vencen en 12 meses",
+    "ultima_publicacion": "Última publicación",
     "contratos": "Contratos",
     "importe": "Importe (€)",
     "importe_medio": "Importe medio (€)",
@@ -201,10 +205,15 @@ def filas_de_seccion(
             GeoFilters.model_validate(_filtros_de(GeoFilters, filtros))
         ).by_ccaa
     elif seccion == "organos":
-        organos = OrganosFilters.model_validate(
-            {**_filtros_de(OrganosFilters, filtros), "limit": 500}
-        )
-        entradas = get_organos(organos).organos
+        # Sin el `limit` del export: la lista va entera, con el tope de la ruta.
+        aplicados = _filtros_de(OrganosFilters, {**filtros, "limit": None})
+        entradas = listar_organos(
+            OrganosFilters.model_validate(aplicados),
+            orden="licitaciones",
+            desc=True,
+            limit=50_000,
+            offset=0,
+        ).items
     else:
         tecnologias = TecnologiasFilters.model_validate(_filtros_de(TecnologiasFilters, filtros))
         entradas = get_tecnologias(tecnologias).tecnologias
@@ -212,7 +221,7 @@ def filas_de_seccion(
         {
             _CABECERAS.get(k, k): v
             for k, v in entrada.model_dump().items()
-            if not isinstance(v, (list, dict))
+            if not isinstance(v, (list, dict)) and k != "organo_norm"
         }
         for entrada in entradas
     ]

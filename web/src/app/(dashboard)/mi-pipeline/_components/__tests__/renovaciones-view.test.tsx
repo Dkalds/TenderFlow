@@ -144,7 +144,7 @@ const query = () => new URLSearchParams(window.location.search);
 const anticipar = () => screen.getAllByRole("button", { name: /^Anticipar la renovación de / });
 
 beforeEach(() => {
-  irA("/mercado?vista=renovaciones");
+  irA("/mi-pipeline?vista=renovaciones");
   servir();
 });
 
@@ -307,7 +307,7 @@ describe("Renovaciones — el segmento de una regla (CU-43)", () => {
   };
   /** Lo que escribe `Segmento.ruta` para una regla con todos sus criterios. */
   const ENLACE_DEL_AVISO =
-    "/mercado?vista=renovaciones&meses=12&q=mantenimiento&tecnologia=SAP&ccaa=Andaluc%C3%ADa&provincia=Sevilla" +
+    "/mi-pipeline?vista=renovaciones&meses=12&q=mantenimiento&tecnologia=SAP&ccaa=Andaluc%C3%ADa&provincia=Sevilla" +
     "&procedimiento=1&importe_min=100000&importe_max=500000&cpv=722&organo=Junta+de+Andaluc%C3%ADa%2C+Hacienda&tipo_contrato=2";
 
   /** La query de la última petición a cada una de las dos rutas. */
@@ -351,7 +351,7 @@ describe("Renovaciones — el segmento de una regla (CU-43)", () => {
   });
 
   it("lo que una regla no guarda se dice en vez de recortarse", () => {
-    irA("/mercado?vista=renovaciones&tecnologia=SAP&ccaa=Madrid,Galicia&procedimiento=1,9");
+    irA("/mi-pipeline?vista=renovaciones&tecnologia=SAP&ccaa=Madrid,Galicia&procedimiento=1,9");
     pintar();
 
     expect(prefillDelEnlace()).toEqual({ tecnologia: "SAP" });
@@ -368,7 +368,7 @@ describe("Renovaciones — el segmento de una regla (CU-43)", () => {
     ],
     ["sin filtros, explica cómo acotar", "", /Filtra por tecnología, comunidad o importe/],
   ])("no ofrece una regla vacía: %s", (_caso, filtros, texto) => {
-    irA(`/mercado?vista=renovaciones${filtros}`);
+    irA(`/mi-pipeline?vista=renovaciones${filtros}`);
     pintar();
     expect(enlace()).toBeNull();
     expect(screen.getByText(texto)).toBeInTheDocument();
@@ -376,7 +376,7 @@ describe("Renovaciones — el segmento de una regla (CU-43)", () => {
 
   it("un segmento sin vencimientos lo dice y deja quitar todos los filtros", async () => {
     servir({ items: [], totales: null });
-    irA("/mercado?vista=renovaciones&meses=12&tecnologia=SAP&cpv=722");
+    irA("/mi-pipeline?vista=renovaciones&meses=12&tecnologia=SAP&cpv=722");
     pintar();
 
     await screen.findByText("Ningún contrato de este segmento vence en esta ventana");
@@ -387,7 +387,7 @@ describe("Renovaciones — el segmento de una regla (CU-43)", () => {
 
   it("si la API rechaza un filtro de la URL, el error deja quitarlo", async () => {
     fetchWithAuth.mockRejectedValue(new Error("422"));
-    irA("/mercado?vista=renovaciones&cpv=esto-no-es-un-cpv");
+    irA("/mi-pipeline?vista=renovaciones&cpv=esto-no-es-un-cpv");
     pintar();
 
     await screen.findByText("No se pudieron cargar las renovaciones");
@@ -397,7 +397,7 @@ describe("Renovaciones — el segmento de una regla (CU-43)", () => {
 
 describe("Renovaciones — el corte es enlazable", () => {
   it("siembra el horizonte desde la URL y pide esa ventana", async () => {
-    irA("/mercado?vista=renovaciones&meses=24");
+    irA("/mi-pipeline?vista=renovaciones&meses=24");
     pintar();
 
     await waitFor(() => expect(fetchWithAuth.mock.calls.some(([url]) => String(url).includes("months=24"))).toBe(true));
@@ -407,7 +407,7 @@ describe("Renovaciones — el corte es enlazable", () => {
   });
 
   it("siembra la búsqueda local desde su propio parámetro, no desde `q`", async () => {
-    irA("/mercado?renovacion_q=diputación");
+    irA("/mi-pipeline?vista=renovaciones&renovacion_q=diputación");
     pintar();
 
     // Filtra sobre las filas ya servidas; `q` es el ámbito global y no puede significar esto.

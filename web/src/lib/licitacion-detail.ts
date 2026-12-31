@@ -65,9 +65,21 @@ export interface LicitacionDetail {
   score_desglose?: Record<string, number>;
   /** Puntos máximos de cada dimensión del desglose. */
   score_pesos?: Record<string, number>;
+  /** El mismo cálculo en castellano, frase a frase; lo redacta el backend. */
+  score_explicacion?: string[];
   risk_flags?: string[];
   /** Con qué señales se calculó el score: dice si falta el perfil de la empresa. */
   score_signals?: ScoringSignalsHealth | null;
+}
+
+/**
+ * ¿Es la descripción el resumen automático de PLACSP? Hay anuncios cuya
+ * «descripción» es solo «Id licitación: …; Órgano de Contratación: …; Importe:
+ * …; Estado: PUB»: ninguna palabra que la ficha no diga ya, y el estado en su
+ * código crudo. Se omite; cualquier otra descripción se enseña.
+ */
+export function esResumenDeMetadatos(descripcion: string): boolean {
+  return /^\s*Id licitaci[oó]n:/i.test(descripcion);
 }
 
 /**
@@ -86,6 +98,7 @@ export function conPuntuacion(
     band: puntuada.band,
     score_desglose: puntuada.desglose,
     score_pesos: puntuada.pesos,
+    score_explicacion: puntuada.explicacion,
     risk_flags: puntuada.risk_flags,
     score_signals: signals,
   };

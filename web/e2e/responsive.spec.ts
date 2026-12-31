@@ -393,6 +393,14 @@ test.describe("Móvil (375×812)", () => {
     await expectDocumentFitsVertically(page);
   });
 
+  test("Renovaciones, la otra pestaña de la agenda, tampoco desborda", async ({ page }) => {
+    await page.goto("/mi-pipeline?vista=renovaciones");
+    await expect(page.getByRole("combobox", { name: "Horizonte de vencimiento" })).toBeVisible({ timeout: 20_000 });
+
+    await expectDocumentFits(page);
+    await expectDocumentFitsVertically(page);
+  });
+
   test("el ámbito es una fila que lo resume y abre el editor en una hoja", async ({ page }) => {
     // A 375 px la barra de escritorio medía ~830 px y se desplazaba: los chips
     // y «Exportar» quedaban fuera. Ahora es una fila con el resumen, sin

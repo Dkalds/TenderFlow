@@ -211,6 +211,30 @@ def test_la_organizacion_nombrada_acota_aunque_se_pertenezca_a_las_dos(
     assert _codigos(client, escenario.oportunidad, escenario.organizacion) == (200, 200)
 
 
+def test_la_ficha_y_la_oportunidad_dan_el_mismo_veredicto_a_un_certificado_que_caduca_antes(
+    client: TestClient, escenario: _Escenario
+) -> None:
+    """Las dos salen en la misma oportunidad, cada una en su pestaña."""
+    OrganizationCapabilitiesRepository().replace(
+        escenario.organizacion,
+        certificaciones=[
+            {"nombre": "ISO/IEC 27001", "ambito": "company", "vigente_hasta": "2098-12-31"}
+        ],
+        facturacion=[],
+        referencias=[],
+        perfiles_equipo=[],
+    )
+
+    oportunidad = _checklist(client, escenario.oportunidad, escenario.organizacion)
+    ficha = client.get(
+        f"/api/v1/licitaciones/{_LICITACION}/checklist",
+        params={"organization_id": escenario.organizacion},
+    ).json()
+
+    assert _certificaciones(ficha)["veredicto"] == "no_cumple"
+    assert _certificaciones(ficha) == _certificaciones(oportunidad)
+
+
 def test_una_oportunidad_inexistente_es_404(client: TestClient, escenario: _Escenario) -> None:
     assert _codigos(client, 424242, escenario.organizacion) == (404, 404)
 

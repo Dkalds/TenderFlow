@@ -54,6 +54,13 @@ const PROPIA = {
   licitacion_titulo: "Migración del ERP provincial",
 };
 
+const fichaCon = (criterios: object[]) => ({
+  licitacion_id: "LIC-1",
+  status: "extracted",
+  field_count: criterios.length,
+  facts: { award_criteria: criterios.map((c) => ({ confidence: 0.9, evidence: [], ...c })) },
+});
+
 /** Monta el panel con las rutas del caso delante de las de siempre. */
 function montar(...rutas: Parameters<typeof fetchPorRuta>) {
   const fetch = fetchPorRuta(
@@ -66,6 +73,7 @@ function montar(...rutas: Parameters<typeof fetchPorRuta>) {
         items: [{ id: 7, tipo: "legal", uri: "u", status: "extracted", filename: "PPT.pdf" }],
       },
     ],
+    [/ficha-pliego$/, fichaCon([{ name: "Metodología", description: "x", weight_pct: 30 }])],
   );
   renderConQuery(<GuionOfertaPanel licitacionId="LIC-1" />);
   return { peticiones: (ruta: RegExp) => fetch.mock.calls.filter((c) => ruta.test(callUrl(c))) };
@@ -83,10 +91,24 @@ const descargar = async (boton: string) => fireEvent.click(await screen.findByRo
 afterEach(() => useOrganizationStore.setState({ activeOrganizationId: null }));
 
 describe("GuionOfertaPanel", () => {
-  it("no genera nada hasta que se pide", () => {
+  it("no genera nada hasta que se pide, y antes enseña qué va a cubrir", async () => {
     const { peticiones } = montar();
+    expect(await screen.findByText("El criterio que cubre")).toBeInTheDocument();
+    expect(screen.getByText("Metodología").closest("li")).toHaveTextContent("30%");
     expect(screen.getByRole("button", { name: "Generar guion" })).toBeInTheDocument();
     expect(peticiones(/\/guion/)).toHaveLength(0);
+  });
+
+  it("sin el pliego extraído ofrece extraerlo, no generar un guion que saldría vacío", async () => {
+    montar([/ficha-pliego$/, { detail: "sin ficha" }, 404]);
+    expect(await screen.findByRole("button", { name: "Extraer pliego" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Generar guion" })).not.toBeInTheDocument();
+  });
+
+  it("si el pliego no deja claros los criterios, lo dice en vez de ofrecer el botón", async () => {
+    montar([/ficha-pliego$/, fichaCon([])]);
+    expect(await screen.findByText(/no se han localizado con certeza los criterios/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Generar guion" })).not.toBeInTheDocument();
   });
 
   it("genera con POST, marca los puntos sin base y cuenta el uso por tramos", async () => {

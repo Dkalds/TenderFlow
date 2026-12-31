@@ -440,6 +440,28 @@ NUEVAS: dict[str, str] = {
         "a su historial y no se edita. Marcar hecha la tarea (PATCH /pursuits/{id}/tasks/{id}) "
         "no dice si se cumplió ni cuánto se penalizó."
     ),
+    # ── Órganos, se sigan o no (diseño 2026-12-31) ──────────────────────────
+    "GET /api/v1/organos": (
+        "Se miró GET /analytics/organos, que da un ranking por número de licitaciones sin "
+        "páginas, sin abiertas ni vencimientos y contando la tabla entera, listas agregadas "
+        "de PSCP incluidas; GET /cuentas/resumen, que tiene esas cifras solo de los órganos "
+        "que ya sigues; y GET /cuentas/buscar-organos, que solo busca por nombre. Cambiar lo "
+        "que cuenta el primero rompería su contrato público."
+    ),
+    "GET /api/v1/organos/reparto": (
+        "Se miró GET /analytics/organos, cuya concentración es solo por licitaciones y cuenta "
+        "otro universo, y GET /organos, que responde Pagina[T]: la convención no deja poner "
+        "totales al lado de la página, y el cliente no puede sumarlos (ADR-014)."
+    ),
+    "GET /api/v1/organos/ficha": (
+        "Se miró GET /cuentas/{id}, que solo existe para lo que ya sigues, corta los "
+        "vencimientos en 20 y no trae cifras por órgano; y GET /analytics/organos/{organo}, que "
+        "no sabe de abiertas, plazos, vencimientos ni de lo que tu equipo tiene con él."
+    ),
+    "GET /api/v1/analytics/organos/{organo:path}": (
+        "No es una operación nueva: es GET /analytics/organos/{organo}, que salió de la línea "
+        "base al admitir los 32 nombres de órgano con barra, que antes daban 404."
+    ),
     # ── Enlaces compartibles de comité (CU-40 / CU-44) ──────────────────────
     "GET /api/v1/pursuits/compartido/{token}": (
         "Se miró GET /pursuits/{id} y GET /pursuits/{id}/ficha.pdf, pero ambos exigen sesión "
@@ -460,6 +482,11 @@ NUEVAS: dict[str, str] = {
         "Se miró DELETE /pursuits/adjuntos/{id} y DELETE /me/keys/{id}: ninguno alcanza la "
         "tabla pursuit_share_links. Un enlace compartido para un comité o socio de UTE tiene "
         "que poder revocarse al instante."
+    ),
+    "POST /api/v1/empresas/reviews": (
+        "Se miró POST /empresas/reviews/{review_id}, que decide una sola: la cola une una "
+        "página entera de golpe, y eran hasta 100 peticiones contra un límite de 120 por "
+        "minuto. Las que pasaban de ahí se rechazaban, junto con el resto de la pantalla."
     ),
 }
 

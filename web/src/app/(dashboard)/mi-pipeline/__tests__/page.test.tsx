@@ -1,19 +1,16 @@
 /**
- * Los `?vista=` heredados de `/mi-pipeline` aterrizan donde vive hoy cada
- * vista. El reenvío conserva el resto de la query —el ámbito— y **sustituye**
- * el `vista` viejo en vez de arrastrarlo, que es lo que un redirect de
- * `next.config.ts` con `has` no puede garantizar.
+ * Cada `?vista=` de la Agenda pinta la suya, y los heredados aterrizan donde vive
+ * hoy cada vista. El reenvío a otro espacio conserva el resto de la query —el
+ * ámbito— y **sustituye** el `vista` viejo en vez de arrastrarlo.
  */
-import * as React from "react";
 import { expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
-// Aquí solo importa qué vista se monta y a dónde se reenvía: la agenda es de cartón.
-vi.mock("next/dynamic", () => ({ default: () => () => <p>agenda</p> }));
-vi.mock("@/components/layout/space-shell", () => ({
-  useSpaceView: () => ({ view: "agenda", setView: vi.fn() }),
-  SpaceShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+vi.mock("../_components/agenda-view", () => ({ default: () => <p>vista pendiente</p> }));
+vi.mock("../_components/renovaciones-view", () => ({ default: () => <p>vista renovaciones</p> }));
+vi.mock("@/components/pursuits/calendario-suscripcion", () => ({
+  CalendarioSuscripcion: () => <button>Calendario</button>,
 }));
 
 import MiPipelinePage from "@/app/(dashboard)/mi-pipeline/page";
@@ -24,22 +21,41 @@ function renderCon(query: string) {
   render(<MiPipelinePage />);
 }
 
-it.each(["", "vista=pipeline"])("«?%s» monta la agenda y no reenvía", (query) => {
+it.each([
+  ["", "vista pendiente", "Pendiente"],
+  ["vista=agenda", "vista pendiente", "Pendiente"],
+  ["vista=no-existe", "vista pendiente", "Pendiente"],
+  ["vista=renovaciones&tecnologia=SAP", "vista renovaciones", "Renovaciones"],
+  // Los nombres que tuvieron: la pantalla de plazos y el «Horizonte» de Mi Pipeline.
+  ["vista=pipeline", "vista pendiente", "Pendiente"],
+  ["vista=horizonte&tecnologia=SAP", "vista renovaciones", "Renovaciones"],
+])("«?%s» monta «%s» con su pestaña marcada y no reenvía", async (query, texto, pestana) => {
   renderCon(query);
-  expect(screen.getByText("agenda")).toBeInTheDocument();
+
+  expect(await screen.findByText(texto)).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: pestana })).toHaveAttribute("aria-selected", "true");
   expect(router.replace).not.toHaveBeenCalled();
+});
+
+it("el calendario suscrito es de lo pendiente, no de los contratos del mercado", async () => {
+  renderCon("vista=agenda");
+  expect(await screen.findByRole("button", { name: "Calendario" })).toBeInTheDocument();
+});
+
+it("Renovaciones no lo enseña", async () => {
+  renderCon("vista=renovaciones");
+  await screen.findByText("vista renovaciones");
+  expect(screen.queryByRole("button", { name: "Calendario" })).toBeNull();
 });
 
 it.each([
   ["vista=embudo", "/oportunidades", { vista: ["rendimiento"] }],
-  ["vista=horizonte", "/mercado", { vista: ["renovaciones"] }],
-  ["vista=renovaciones", "/mercado", { vista: ["renovaciones"] }],
   ["vista=cartera", "/oportunidades", { vista: ["cartera"] }],
   ["ccaa=MD&vista=cartera&origen=alerta", "/oportunidades", { vista: ["cartera"], ccaa: ["MD"], origen: ["alerta"] }],
 ])("«?%s» reenvía a %s sin montar la agenda", (query, pathname, esperada) => {
   renderCon(query);
 
-  expect(screen.queryByText("agenda")).toBeNull();
+  expect(screen.queryByText("vista pendiente")).toBeNull();
   expect(router.replace).toHaveBeenCalledTimes(1);
   const [ruta, search] = String(router.replace.mock.calls[0][0]).split("?");
   expect(ruta).toBe(pathname);

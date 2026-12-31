@@ -26,8 +26,8 @@ AgendaItemKind = Literal["pursuit", "hito", "tarea", "contrato", "senal", "renov
 #: en pursuits y señales), ``hito_pliego`` (otro plazo que fija el pliego),
 #: ``accion`` (vencimiento de una tarea), ``fin_contrato`` (fin efectivo de un
 #: contrato, propio o del mercado) o ``relicitacion`` (inicio de la ventana en
-#: la que se espera la relicitación de un contrato propio sin renovación
-#: preparada).
+#: la que se espera la relicitación: de un contrato propio sin renovación
+#: preparada, o del contrato que anticipa un pursuit).
 AgendaDueKind = Literal["plazo", "hito_pliego", "accion", "fin_contrato", "relicitacion"]
 #: Qué pide un hito del pliego (``services/plazos_pliego.py`` lo clasifica).
 TipoHitoPliego = Literal[
@@ -104,7 +104,12 @@ class PipelineAgendaItem(BaseModel):
       informativo, no como la fecha del compromiso. Lleva además lo que la
       ingesta sabe del expediente: ``expediente_estado``,
       ``expediente_cerrado`` y, si ya hay adjudicación publicada, sus
-      adjudicatarios en ``adjudicatario``.
+      adjudicatarios en ``adjudicatario``. Si se abrió con el contrato ya
+      adjudicado es una **renovación anticipada**: ``due_kind`` es
+      ``relicitacion``, ``due_date`` el inicio de esa ventana (NULL si no
+      consta cuándo acaba el contrato o si ya acabó) y ``adjudicatario`` quien
+      lo tiene, y lleva ``fecha_fin_efectiva``, ``fecha_fin_origen`` y la
+      ventana. Con la ventana ya abierta va en ``mes``, nunca en ``vencida``.
     - ``hito``: los campos del pursuit al que pertenece, más ``hito``. Sin
       fecha, su ``banda`` es la de la oportunidad: se lee debajo de ella.
     - ``tarea``: los mismos campos del pursuit al que pertenece, más
@@ -148,8 +153,9 @@ class PipelineAgendaItem(BaseModel):
     rule_nombre: str | None
     adjudicatario: str | None
     riesgo_cambio: float | None
-    #: En renovaciones de mercado: ``real`` si la fuente publicó la fecha de
-    #: fin, ``estimada_*`` si se calculó con la duración. En contratos propios:
+    #: En renovaciones de mercado y anticipadas: ``real`` si la fuente publicó la
+    #: fecha de fin, ``estimada_*`` si se calculó con la duración y
+    #: ``desconocida`` si no hay ninguna. En contratos propios:
     #: ``publicada`` | ``duracion`` | ``prorroga`` | ``manual`` (el vocabulario
     #: de la cartera). Opcional para no romper a los clientes que construyen
     #: items sin este dato.
@@ -163,6 +169,7 @@ class PipelineAgendaItem(BaseModel):
     tarea_texto: str | None = None
     #: Solo en ``contrato`` (la fila de ``contratos_cartera`` que lo origina).
     cartera_id: int | None = None
+    #: Las tres siguientes, en ``contrato`` y en el ``pursuit`` que anticipa uno.
     fecha_fin_efectiva: date | None = None
     relicitacion_desde: date | None = None
     relicitacion_hasta: date | None = None
@@ -228,8 +235,9 @@ class PipelineAgendaContadores(BaseModel):
     Cada uno es el número de filas que lo llevan en ``cuenta_en``, y los cuatro
     de oportunidades miran solo las que **siguen vivas**: un plazo que pasó sin
     oferta cuenta en ``plazo_pasado`` y en ninguno más, y una oferta presentada
-    no cuenta en ninguno. Así el número de un contador y las filas que deja al
-    pulsarlo son siempre los mismos.
+    no cuenta en ninguno. Una renovación anticipada cuenta solo en ``sin_paso``:
+    aún no hay pliego que decidir ni oferta que presentar. Así el número de un
+    contador y las filas que deja al pulsarlo son siempre los mismos.
     """
 
     #: Oportunidades sin presentar con el plazo entre hoy y siete días.

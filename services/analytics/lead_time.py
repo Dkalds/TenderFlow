@@ -1,10 +1,10 @@
 """F4.4 — cuándo se adjudicará esto, con el margen de error delante.
 
 El lead-time del órgano —la mediana de días entre publicar y adjudicar— se
-calcula desde hace meses y se pinta en Mercado → Órganos y en la ficha de una
-cuenta. Nadie lo usaba para lo único que un comercial pregunta delante de una
-oportunidad abierta: *¿cuándo sabré si la gano?* Sin esa fecha no se puede
-planificar un equipo, y el hueco se rellenaba a ojo.
+calcula desde hace meses y se pinta en la ficha del órgano. Nadie lo usaba para
+lo único que un comercial pregunta delante de una oportunidad abierta: *¿cuándo
+sabré si la gano?* Sin esa fecha no se puede planificar un equipo, y el hueco se
+rellenaba a ojo.
 
 Lo que este módulo **no** hace
 ------------------------------
