@@ -181,19 +181,22 @@ describe("accesos concedidos", () => {
   it.each([
     [true, "success", "Aviso reenviado"],
     [false, "warning", "El correo no salió"],
-  ] as const)("reenvía el aviso tras confirmar en la fila; con notificado=%s lo dice", async (notificado, tono, texto) => {
-    mutar.mockResolvedValue({ status: "ok", notificado });
-    renderCard([], [VIVA, { ...VIVA, id: 3, kind: "domain", value: "empresa.es" }]);
+  ] as const)(
+    "reenvía el aviso tras confirmar en la fila; con notificado=%s lo dice",
+    async (notificado, tono, texto) => {
+      mutar.mockResolvedValue({ status: "ok", notificado });
+      renderCard([], [VIVA, { ...VIVA, id: 3, kind: "domain", value: "empresa.es" }]);
 
-    await pulsar("Reenviar aviso a alguien-1@empresa.es");
-    // A un dominio no hay a quién escribir.
-    expect(screen.queryByRole("button", { name: "Reenviar aviso a empresa.es" })).toBeNull();
-    expect(mutar).not.toHaveBeenCalled();
+      await pulsar("Reenviar aviso a alguien-1@empresa.es");
+      // A un dominio no hay a quién escribir.
+      expect(screen.queryByRole("button", { name: "Reenviar aviso a empresa.es" })).toBeNull();
+      expect(mutar).not.toHaveBeenCalled();
 
-    await pulsar("Sí, reenviar");
-    await waitFor(() => expect(mutar).toHaveBeenCalledWith("POST", `${RUTA}/grants/1/aviso`));
-    await waitFor(() => expect(vi.mocked(toast[tono]).mock.calls.at(-1)?.[0]).toBe(texto));
-  });
+      await pulsar("Sí, reenviar");
+      await waitFor(() => expect(mutar).toHaveBeenCalledWith("POST", `${RUTA}/grants/1/aviso`));
+      await waitFor(() => expect(vi.mocked(toast[tono]).mock.calls.at(-1)?.[0]).toBe(texto));
+    },
+  );
 });
 
 describe("dar acceso sin solicitud", () => {
@@ -210,6 +213,9 @@ describe("dar acceso sin solicitud", () => {
     await escribir("Correo de la persona", " ana@empresa.es ");
     await pulsar("Dar acceso");
     expect(await screen.findByText("ana@empresa.es podrá entrar y recibirá un correo que se lo dice.")).toBeVisible();
+    // Está dentro del formulario: un segundo Enter no puede confirmar por su cuenta.
+    expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Sí, dar acceso" })).toHaveAttribute("type", "button");
     expect(mutar).not.toHaveBeenCalled();
 
     await pulsar("Sí, dar acceso");
