@@ -159,6 +159,9 @@ class ReportesRecibidos(BaseModel):
     items: list[ReporteRecibido] = Field(default_factory=list)
     total: int = Field(description="Reportes recibidos en total, no solo en esta página.")
     abiertos: int = Field(description="Los que aún no se han podido contrastar.")
+    por_decidir: int = Field(
+        description="Los que se cerraron sin poder contrastarlos: esperan a una persona."
+    )
 
 
 class ReporteResuelto(BaseModel):
@@ -522,7 +525,7 @@ async def listar_reportes(
     """
 
     def _trabajo() -> ReportesRecibidos:
-        total, abiertos = _feedback.contar_reportes(prefijo=PREFIJO_SOURCE)
+        total, abiertos, por_decidir = _feedback.contar_reportes(prefijo=PREFIJO_SOURCE)
         return ReportesRecibidos(
             items=[
                 ReporteRecibido(
@@ -541,6 +544,7 @@ async def listar_reportes(
             ],
             total=total,
             abiertos=abiertos,
+            por_decidir=por_decidir,
         )
 
     return await run_db(_trabajo)

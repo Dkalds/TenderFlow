@@ -69,7 +69,10 @@ con el baseline deja `ml_drift_detected_no_servido` en el log.
 (`.claude/hooks/session_start_contexto.py`) dice si la última pasada de
 `scrape-daily.yml`, `ml-scoring.yml` o `healthcheck.yml` falló, desde cuándo y por qué.
 Y la consola (`/ops`, vista Hoy) enseña los avisos vivos del último healthcheck, en
-claro, y lo avisado por correo en los últimos 7 días, sin su cuerpo.
+claro, y lo avisado por correo en los últimos 7 días, sin su cuerpo. Los pasos de
+GitHub Actions que corren sin acceso a la base (`entrega.yml`, `security.yml`,
+`secretos.yml`, `mutation-sample.yml`) no dejan rastro: sus avisos solo están en el
+correo y en su run.
 
 ### Plano B — Prometheus + Alertmanager
 

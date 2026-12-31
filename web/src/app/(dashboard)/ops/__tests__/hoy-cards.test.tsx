@@ -39,7 +39,7 @@ describe("AvisosCard", () => {
     expect(fila.getByText("Hay registros sin guardar: 60")).toBeInTheDocument();
     expect(fila.getByText("Reintenta la cola.")).toBeInTheDocument();
     expect(fila.getByText("Importante")).toBeInTheDocument();
-    expect(fila.getByText(/^Desde hace 3 días/)).toBeInTheDocument();
+    expect(fila.getByText(/^Detectado hace 3 días/)).toBeInTheDocument();
     expect(fila.getByRole("link", { name: "Ver en Ejecuciones" })).toHaveAttribute("href", "/ops?vista=ejecuciones");
     expect(screen.getByText("Comprobado hace 2 horas")).toBeInTheDocument();
   });
@@ -87,6 +87,14 @@ describe("AvisosCard", () => {
     expect(resumen.closest("details")).not.toHaveAttribute("open");
   });
 
+  it("sin correos en la lista no asegura que no se mandara ninguno", async () => {
+    montarOps(<AvisosCard />, () => avisos(CHEQUEO));
+
+    expect(
+      await screen.findByText(/^No consta ningún aviso por correo.*GitHub Actions.*no sale aquí\.$/),
+    ).toBeVisible();
+  });
+
   it("si la API falla lo dice y deja reintentar", async () => {
     montarOps(<AvisosCard />, fallo);
 
@@ -96,11 +104,12 @@ describe("AvisosCard", () => {
 });
 
 describe("PendientesCard", () => {
-  const montar = (quality: unknown, solicitudes: unknown, abiertos: number) =>
+  // Los tres abiertos se contrastan solos: ninguna de las colas los cuenta.
+  const montar = (quality: unknown, solicitudes: unknown, por_decidir: number) =>
     montarOps(<PendientesCard />, (url) => {
       if (url.startsWith("/api/v1/analytics/quality")) return quality;
       if (url.startsWith("/api/v1/admin/solicitudes-acceso")) return solicitudes;
-      return { items: [], total: 9, abiertos };
+      return { items: [], total: 9, abiertos: 3, por_decidir };
     });
 
   it("enlaza cada cola que tiene algo, con cuánto", async () => {
@@ -111,7 +120,9 @@ describe("PendientesCard", () => {
       "/ops?vista=administracion",
     );
     expect(screen.getByRole("link", { name: "Posibles duplicados 4" })).toHaveAttribute("href", "/ops?vista=calidad");
-    expect(screen.getByRole("link", { name: "Datos que alguien ha marcado como erróneos 1" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Datos marcados como erróneos, sin poder contrastar 1" }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Órganos dudosos")).not.toBeInTheDocument();
   });
 

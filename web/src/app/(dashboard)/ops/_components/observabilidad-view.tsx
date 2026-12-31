@@ -29,7 +29,8 @@ import { EstadoSistemaCard } from "./observabilidad/estado-sistema-card";
 import { PendientesCard } from "./observabilidad/pendientes-card";
 import { VeredictoSalud } from "./observabilidad/veredicto-salud";
 
-const ANCHO_Y_LATERAL = "xl:grid-cols-[minmax(0,1fr)_22rem]";
+// `grid-cols-1`: sin columna base, una tabla ancha estira la página entera en el móvil.
+const ANCHO_Y_LATERAL = "grid-cols-1 xl:grid-cols-[minmax(0,1fr)_22rem]";
 
 export default function ObservabilidadView() {
   const { isAdmin } = useSession();

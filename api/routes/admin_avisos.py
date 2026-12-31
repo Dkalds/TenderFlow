@@ -32,6 +32,7 @@ class AvisoVivo(_DesdeServicio):
     gravedad: servicio.Gravedad
     #: Ruta interna de la consola donde se ve o se arregla.
     enlace: str | None
+    #: El primer chequeo guardado que lo vio: el fallo pudo empezar antes.
     desde: datetime
 
 

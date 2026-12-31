@@ -133,6 +133,17 @@ def test_un_chequeo_que_no_pudo_medirlo_no_reinicia_el_desde(admin, a_medias, si
     assert aviso["desde"][11:16] == sigue_desde
 
 
+def test_una_fuente_que_ademas_se_atrasa_no_olvida_desde_cuando_no_trae_nada(admin):
+    """De una fuente atrasada no se mide si su dato es viejo: no mirarlo no es arreglarlo."""
+    healthcheck.guardar(_resultado("06:00", "fuente_sin_datos_nuevos:placsp"))
+    healthcheck.guardar(_resultado("12:00", "fuente_atrasada:placsp"))
+    healthcheck.guardar(_resultado("18:00", "fuente_sin_datos_nuevos:placsp"))
+
+    [aviso] = admin.get(AVISOS).json()["chequeo"]["avisos"]
+
+    assert aviso["desde"][11:16] == "06:00"
+
+
 def test_lo_que_el_correo_ya_calla_sigue_saliendo_mientras_falle(admin):
     healthcheck.guardar(
         _resultado(

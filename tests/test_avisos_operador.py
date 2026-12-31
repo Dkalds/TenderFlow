@@ -71,7 +71,7 @@ def _emitidos() -> dict[str, bool]:
 def test_todo_codigo_del_healthcheck_tiene_su_explicacion():
     emitidos = _emitidos()
     assert len(emitidos) > 40, "el recorrido del código no encuentra los avisos"
-    assert sorted(emitidos.keys() - DICCIONARIO.keys()) == []
+    assert sorted(emitidos) == sorted(DICCIONARIO), "falta una explicación, o sobra una"
 
 
 def test_ningun_texto_pide_una_cifra_que_su_codigo_no_trae():

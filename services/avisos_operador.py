@@ -150,10 +150,6 @@ DICCIONARIO: Final[dict[str, Entrada]] = {
         "Mira cuáles son en la tarjeta de errores de esta página.",
     ),
     "client_errors_no_medido": _sin_medir("si hay errores en el navegador"),
-    "errores_api_activos": Entrada(
-        "Errores que se repiten en el servidor: {cifra}",
-        "Mira cuáles son en la tarjeta de errores de esta página.",
-    ),
     "errores_capturados": Entrada(
         "Un mismo fallo interno se repite: {cifra} veces en seis horas ({objeto})",
         "Busca ese nombre en el último run de «Scrape PLACSP diario», en GitHub Actions, o en los "

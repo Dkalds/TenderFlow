@@ -1346,6 +1346,13 @@ def _guardar_chequeo(result: dict[str, Any]) -> None:
     a_medias = parcial or any(
         "_no_medid" in aviso or aviso == "schema_sin_verificar" for aviso in result["warnings"]
     )
+    # De una fuente atrasada no se mira si su dato es viejo: tampoco eso se midió.
+    sin_mirar = {
+        clave: fecha
+        for clave, fecha in desde.items()
+        if clave.startswith("fuente_sin_datos_nuevos:")
+        and f"fuente_atrasada:{clave.partition(':')[2]}" in vistos
+    }
     registros.registrar(
         registros.CHEQUEO,
         registros.ULTIMA,
@@ -1354,7 +1361,7 @@ def _guardar_chequeo(result: dict[str, Any]) -> None:
             "estado": result["status"],
             "parcial": parcial,
             "avisos": avisos,
-            "desde": {**desde, **vistos} if a_medias else vistos,
+            "desde": {**(desde if a_medias else sin_mirar), **vistos},
         },
     )
 

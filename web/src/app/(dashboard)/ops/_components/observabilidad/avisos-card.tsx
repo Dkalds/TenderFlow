@@ -35,6 +35,10 @@ const CORREO: Record<AvisoEnviado["correo"], Chip> = {
 
 const CELDA = "px-3 py-2 align-top";
 
+/** Esos avisos salen de pasos sin acceso a la base, que no pueden dejar rastro. */
+const FUERA_DE_LA_LISTA =
+  "Lo que avisa directamente GitHub Actions, como un fallo al publicar una versión o uno de seguridad, no sale aquí.";
+
 /** «Ver en Ejecuciones»: el enlace dice a qué pestaña lleva. */
 function destino(enlace: string): string {
   const vista = new URLSearchParams(enlace.split("?")[1]).get("vista");
@@ -58,7 +62,7 @@ function FilaAviso({ aviso }: { aviso: AvisoVivo }) {
         </p>
         <p className="text-tf-meta text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="tf-tnum">
-            Desde {formatRelativeTime(aviso.desde)} ({formatDateTime(aviso.desde)})
+            Detectado {formatRelativeTime(aviso.desde)} ({formatDateTime(aviso.desde)})
           </span>
           {aviso.enlace && <EnlaceIr href={aviso.enlace}>Ver en {destino(aviso.enlace)}</EnlaceIr>}
         </p>
@@ -70,7 +74,11 @@ function FilaAviso({ aviso }: { aviso: AvisoVivo }) {
 function Avisados({ enviados, dias }: { enviados: AvisoEnviado[]; dias: number }) {
   const fallidos = enviados.filter((aviso) => aviso.correo === "fallido").length;
   if (enviados.length === 0) {
-    return <p className="text-tf-meta text-muted-foreground">Ningún aviso por correo en los últimos {dias} días.</p>;
+    return (
+      <p className="text-tf-meta text-muted-foreground">
+        No consta ningún aviso por correo en los últimos {dias} días. {FUERA_DE_LA_LISTA}
+      </p>
+    );
   }
   return (
     <details>
@@ -111,6 +119,7 @@ function Avisados({ enviados, dias }: { enviados: AvisoEnviado[]; dias: number }
           </tr>
         ))}
       </TablaDensa>
+      <p className="text-tf-meta text-muted-foreground mt-2">{FUERA_DE_LA_LISTA}</p>
     </details>
   );
 }

@@ -27,7 +27,8 @@ export function PendientesCard() {
     { nombre: "Solicitudes de acceso", href: ACCESOS, total: accesos.total, mas: accesos.truncado },
     { nombre: "Posibles duplicados", href: DATOS, total: calidad.data?.duplicados_pendientes },
     { nombre: "Órganos dudosos", href: DATOS, total: calidad.data?.organos_revision_pendiente },
-    { nombre: "Datos que alguien ha marcado como erróneos", href: DATOS, total: reportes.data?.abiertos },
+    // Los demás reportes se contrastan solos con su fuente cada día.
+    { nombre: "Datos marcados como erróneos, sin poder contrastar", href: DATOS, total: reportes.data?.por_decidir },
   ];
   const conTrabajo = colas.filter((cola) => cola.total);
   const sinContar = colas.filter((cola) => cola.total == null);

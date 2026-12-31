@@ -87,6 +87,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/avisos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Avisos vivos del último chequeo y lo avisado por correo en siete días */
+        get: operations["leer_avisos_api_v1_admin_avisos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/base-datos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tamaño de la base, sus tablas mayores y cuánto han crecido */
+        get: operations["leer_base_datos_api_v1_admin_base_datos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/dlq": {
         parameters: {
             query?: never;
@@ -7636,6 +7670,33 @@ export interface components {
             titulo?: string | null;
         };
         /**
+         * AvisoEnviado
+         * @description Los avisos con el mismo título, cambien o no sus cifras.
+         */
+        AvisoEnviado: {
+            /**
+             * Correo
+             * @enum {string}
+             */
+            correo: "enviado" | "fallido" | "callado";
+            /** Nivel */
+            nivel: string;
+            /**
+             * Primera
+             * Format: date-time
+             */
+            primera: string;
+            /** Titulo */
+            titulo: string;
+            /**
+             * Ultima
+             * Format: date-time
+             */
+            ultima: string;
+            /** Veces */
+            veces: number;
+        };
+        /**
          * AvisoInvestigador
          * @description Lo que la respuesta no cubre, siempre con un número.
          */
@@ -7649,6 +7710,35 @@ export interface components {
              * @enum {string}
              */
             tipo: "organismos_sin_clasificar" | "tecnologia_posible" | "baja_no_calculable" | "baja_dudosa" | "avisos_agregados" | "pliegos_leidos" | "posibles_repetidos" | "sin_fecha" | "presupuesto_no_declarado";
+        };
+        /** AvisoVivo */
+        AvisoVivo: {
+            /** Codigo */
+            codigo: string;
+            /**
+             * Desde
+             * Format: date-time
+             */
+            desde: string;
+            /** Enlace */
+            enlace: string | null;
+            /**
+             * Gravedad
+             * @enum {string}
+             */
+            gravedad: "critica" | "importante" | "leve";
+            /** Que Hacer */
+            que_hacer: string | null;
+            /** Titulo */
+            titulo: string;
+        };
+        /** AvisosOperador */
+        AvisosOperador: {
+            chequeo: components["schemas"]["ChequeoGuardado"] | null;
+            /** Enviados */
+            enviados: components["schemas"]["AvisoEnviado"][];
+            /** Ventana Dias */
+            ventana_dias: number;
         };
         /**
          * BajaAgregada
@@ -7717,6 +7807,21 @@ export interface components {
             expedientes: number;
             /** Pct */
             pct: number;
+        };
+        /** BaseDatos */
+        BaseDatos: {
+            /** Crece 30D */
+            crece_30d: number | null;
+            /** Crece 7D */
+            crece_7d: number | null;
+            /** Foto 30D */
+            foto_30d: string | null;
+            /** Foto 7D */
+            foto_7d: string | null;
+            /** Tablas */
+            tablas: components["schemas"]["TablaBaseDatos"][];
+            /** Total */
+            total: number;
         };
         /**
          * Batalla
@@ -8409,6 +8514,25 @@ export interface components {
              * @enum {string}
              */
             veredicto: "cumple" | "no_cumple" | "desconocido";
+        };
+        /** ChequeoGuardado */
+        ChequeoGuardado: {
+            /** Avisos */
+            avisos: components["schemas"]["AvisoVivo"][];
+            /**
+             * Comprobado At
+             * Format: date-time
+             */
+            comprobado_at: string;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "healthy" | "degraded" | "critical";
+            /** Parcial */
+            parcial: boolean;
+            /** Viejo */
+            viejo: boolean;
         };
         /** CierreComercial */
         CierreComercial: {
@@ -17907,6 +18031,11 @@ export interface components {
             /** Items */
             items?: components["schemas"]["ReporteRecibido"][];
             /**
+             * Por Decidir
+             * @description Los que se cerraron sin poder contrastarlos: esperan a una persona.
+             */
+            por_decidir: number;
+            /**
              * Total
              * @description Reportes recibidos en total, no solo en esta página.
              */
@@ -19432,6 +19561,19 @@ export interface components {
             rival_pct: number;
             /** Tecnica Rival */
             tecnica_rival: number;
+        };
+        /** TablaBaseDatos */
+        TablaBaseDatos: {
+            /** Bytes */
+            bytes: number;
+            /** Crece 30D */
+            crece_30d: number | null;
+            /** Crece 7D */
+            crece_7d: number | null;
+            /** Filas */
+            filas: number | null;
+            /** Nombre */
+            nombre: string;
         };
         /** TareaPlan */
         TareaPlan: {
@@ -21394,6 +21536,90 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    leer_avisos_api_v1_admin_avisos_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvisosOperador"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    leer_base_datos_api_v1_admin_base_datos_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseDatos"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
