@@ -223,7 +223,6 @@ _Sin ítems abiertos._
   - OK para borrar la tabla `mat_top_empresas_ccaa`: v58 la borró, pero seguía en producción con 179 filas del 2026-07-27 y sin código que la use.
 - **Notas de código abiertas:**
   - Mi perfil y el error de aplicar los pesos no explican el mínimo de 5 cierres por lado (`PESOS_MINIMO_CIERRES_POR_LADO`): con 25 perdidas y ninguna ganada dicen «hacen falta 20 cierres (llevas 25)».
-  - `hybrid_search` (`services/investigador/search_engine.py`) devuelve `[]` con `log.debug` si falla al codificar o al consultar, y la búsqueda lo presenta como `sin_aporte`, no como `error`.
   - `services/ml/baja_model.py` escribe `granularidad` en los metadatos y nadie la lee.
   - La cabecera `Link` de `api/identidad.py` lleva el id sin codificar, y el `DISTINCT ON` de `vencimientos_entrando` (`db/repositories/cuentas.py`) no fija qué `fecha_fin` gana. Sospecha sin confirmar: que `services/contract_events.py` escriba su cursor fuera de la transacción del lote cause algún problema.
 - **Se queda como está, a propósito:**
