@@ -64,7 +64,8 @@ def redactar(needs: Mapping[str, Any]) -> tuple[str, str]:
         sin_web = (
             "Vercel no aceptó construir la web, que sigue en la versión anterior. La entrega "
             "siguiente la vuelve a pedir. Si se repite, mirá en el run qué contestó: el cupo "
-            "diario de despliegues o un hook borrado (secret VERCEL_DEPLOY_HOOK_URL)."
+            "diario de despliegues, o un hook que falta o ya no construye (secret "
+            "VERCEL_DEPLOY_HOOK_URL)."
         )
         resto = {job: datos for job, datos in needs.items() if job != "pedir_web"}
         if all(resultado(job) in ("success", "skipped") for job in resto):

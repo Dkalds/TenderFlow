@@ -275,12 +275,13 @@ graph LR
   avisa si el schema de producción va por detrás del head.
 - **La observabilidad sí se redespliega sola**: su configuración va horneada en
   la imagen, y una regla de alerta editada solo llega con un build nuevo.
-- **La web espera a la API**: Vercel la construye con cada push a `master` y la publica
-  cuando el commit lleva el estado «API lista para la web», que escribe la entrega
-  ([ADR-042](docs/adr/ADR-042-entrega-automatica-tras-ci.md)). Si la entrega falla o está
-  apagada, espera; *Force Promote* en Vercel la publica igual. Solo hay preview de las
-  ramas `preview/…` (`web/vercel.json`): una por push de cada PR agotaba los 100
-  despliegues diarios del plan y dejaba `master` sin publicar.
+- **La web espera a la API**: la entrega pide a Vercel que la construya, solo si `web/`
+  cambió desde la publicada, y Vercel la publica cuando el commit lleva el estado «API
+  lista para la web», que también escribe la entrega
+  ([ADR-042](docs/adr/ADR-042-entrega-automatica-tras-ci.md)). Si la entrega falla,
+  espera; *Force Promote* en Vercel la publica igual. Si se paró o está apagada, la pide
+  `deploy.yml` lanzado a mano. Un push no construye nada, salvo en las ramas `preview/…`
+  (`web/vercel.json`): uno por commit agotaba los 100 despliegues diarios del plan.
 - **Los trabajos a demanda** (por ejemplo la extracción de un pliego) los consume
   un hilo dentro de `tenderflow-api` (`JOBS_CONSUMIDOR_EN_API`). El servicio worker
   de Render se retiró el 2026-10-19; `python -m scheduler.worker` queda para local.

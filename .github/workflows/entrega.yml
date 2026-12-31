@@ -216,24 +216,53 @@ jobs:
     if: needs.plan.outputs.pedir_web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions: {}
+    # Para leer la punta de `master` y el estado `Vercel` del commit.
+    permissions:
+      contents: read
+      statuses: read
+    env:
+      COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
       - name: Pedir el despliegue
         env:
           DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ -z "$DEPLOY_HOOK" ]; then
-            echo "::notice title=Web sin pedir::No hay secret VERCEL_DEPLOY_HOOK_URL: la construye Vercel al integrar."
-            exit 0
+            echo "::error title=Web sin pedir::Falta el secret VERCEL_DEPLOY_HOOK_URL: nadie más construye la web."
+            exit 1
           fi
+          estado() {
+            gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT_SHA/statuses?per_page=100" \
+              --jq 'map(select(.context == "Vercel"))[0] // {} | "\(.id) \(.state) \(.description)"'
+          }
+          antes=$(estado)
           codigo=$(curl -sS -o "$RUNNER_TEMP/vercel.json" -w "%{http_code}" -X POST "$DEPLOY_HOOK")
           if [ "$codigo" -ge 300 ]; then
             echo "::error title=Web rechazada::Vercel devolvió HTTP $codigo"
             cat "$RUNNER_TEMP/vercel.json" || true
             exit 1
           fi
-          echo "Web pedida a Vercel (HTTP $codigo)."
+          # Un 201 no es un sí: sin cupo, Vercel acepta la petición y la rechaza después.
+          for _ in $(seq 12); do
+            sleep 5
+            ahora=$(estado) || continue
+            if [ "$ahora" = "$antes" ]; then continue; fi
+            case "${ahora#* }" in
+              "failure "* | "error "*)
+                echo "::error title=Web rechazada::Vercel: ${ahora#* }"
+                exit 1 ;;
+            esac
+            echo "Vercel construye la web: ${ahora#* }"
+            exit 0
+          done
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)" != "$COMMIT_SHA" ]; then
+            echo "::notice title=Web de otro commit::master avanzó y Vercel construye la punta: la web de este sale con la próxima entrega."
+            exit 0
+          fi
+          echo "::error title=Web sin construir::Vercel aceptó la petición, pero en un minuto no empezó ningún despliegue."
+          exit 1
 
   # Nada que desplegar en la API: la web de este commit ya puede publicarse.
   web:

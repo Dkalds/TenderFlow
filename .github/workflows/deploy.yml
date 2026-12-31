@@ -50,7 +50,7 @@ name: Deploy a producción (Render)
 #     se queda atrás en otra generación del código que la BD lee con un esquema
 #     que ya no es el suyo.
 #   - secrets.VERCEL_DEPLOY_HOOK_URL  (Vercel → tenderflow → Settings → Git → Deploy
-#     Hooks, rama `master`). OPCIONAL mientras Vercel construya en cada push.
+#     Hooks, rama `master`). Los push no construyen la web: sin él no se publica ninguna.
 #   - vars.SMOKE_BASE_URL / secrets.SMOKE_API_KEY (los mismos que usa smoke.yml).
 #   - secrets.DATABASE_URL (+ DATABASE_SSL_ROOT_CERT), los mismos que usan los
 #     workflows de datos, para el preflight de schema.
@@ -433,7 +433,7 @@ jobs:
             echo "- Resultado: $JOB_STATUS"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # Vercel construye la web al integrar, pero no la publica hasta ver este estado en
+  # Vercel construye la web cuando se le pide, pero no la publica hasta ver este estado en
   # el commit (Vercel → tenderflow → Settings → Build and Deployment → Deployment
   # Checks). Así una pantalla nueva no llega antes que la ruta que llama (ADR-042). En
   # un job aparte: el token que escribe no convive con el código del repo.
@@ -463,7 +463,9 @@ jobs:
     if: "!cancelled() && github.event_name == 'workflow_dispatch' && !inputs.vuelta_atras && needs.deploy.outputs.api_verificada == 'true'"
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      contents: read
+      statuses: read
     steps:
       # El hook construye la punta de `master`: con `-f commit=` haría una web sin marca.
       - name: Avisar de que no se pide
@@ -475,16 +477,40 @@ jobs:
         if: env.COMMIT_SHA == github.sha
         env:
           DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ -z "$DEPLOY_HOOK" ]; then
-            echo "::notice title=Web sin pedir::No hay secret VERCEL_DEPLOY_HOOK_URL: la construye Vercel al integrar."
-            exit 0
+            echo "::error title=Web sin pedir::Falta el secret VERCEL_DEPLOY_HOOK_URL: nadie más construye la web."
+            exit 1
           fi
+          estado() {
+            gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT_SHA/statuses?per_page=100" \
+              --jq 'map(select(.context == "Vercel"))[0] // {} | "\(.id) \(.state) \(.description)"'
+          }
+          antes=$(estado)
           codigo=$(curl -sS -o "$RUNNER_TEMP/vercel.json" -w "%{http_code}" -X POST "$DEPLOY_HOOK")
           if [ "$codigo" -ge 300 ]; then
             echo "::error title=Web rechazada::Vercel devolvió HTTP $codigo"
             cat "$RUNNER_TEMP/vercel.json" || true
             exit 1
           fi
-          echo "Web pedida a Vercel (HTTP $codigo)."
+          # Un 201 no es un sí: sin cupo, Vercel acepta la petición y la rechaza después.
+          for _ in $(seq 12); do
+            sleep 5
+            ahora=$(estado) || continue
+            if [ "$ahora" = "$antes" ]; then continue; fi
+            case "${ahora#* }" in
+              "failure "* | "error "*)
+                echo "::error title=Web rechazada::Vercel: ${ahora#* }"
+                exit 1 ;;
+            esac
+            echo "Vercel construye la web: ${ahora#* }"
+            exit 0
+          done
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)" != "$COMMIT_SHA" ]; then
+            echo "::notice title=Web de otro commit::master avanzó y Vercel construye la punta: la web de este sale con la próxima entrega."
+            exit 0
+          fi
+          echo "::error title=Web sin construir::Vercel aceptó la petición, pero en un minuto no empezó ningún despliegue."
+          exit 1
