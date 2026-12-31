@@ -1,7 +1,7 @@
 /**
  * Marcar presentada no tiene vuelta atrás: se pregunta desde el tablero, por
  * arrastre y por «Mover a». La API va doblada en `fetch` y los hooks son los de
- * verdad. El camino de la ficha está en `[id]/__tests__/path-y-salida.test.tsx`.
+ * verdad. El camino de la ficha está en `[id]/__tests__/resumen.test.tsx`.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { onlineManager, QueryClientProvider, type QueryClient } from "@tanstack/react-query";

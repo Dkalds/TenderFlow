@@ -254,6 +254,20 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
 - El dibujo va `aria-hidden`: lo que enseña está dicho en los botones de las fases y
   en las tarjetas.
 
+La ficha de la oportunidad es el mismo río visto de cerca. La mitad de arriba dice
+qué pasa en una frase y lo dibuja; la de abajo son sus tarjetas. En cada una de las
+cinco vistas el agua es otra cosa: en Resumen, las seis fases y hasta dónde ha
+llegado; en Encaje, lo que separa lo que piden de lo que tienes, con un puente por
+requisito; en Precio, las bajas parecidas, más ancho donde hay más; en Oferta, los
+días hasta el cierre; en Expediente, la vida del contrato.
+
+- La boya (`sol`) es dónde estás: tu fase, tu precio, hoy. Como mucho una por vista
+  (Encaje y Oferta no la llevan), y siempre sobre su rótulo.
+- Lo punteado y sin agua es lo que aún no ha pasado. Una estimación va como intervalo,
+  nunca como una fecha.
+- Lo que se elige en el río se elige también en la tabla o la lista de debajo; en
+  móvil el río baja por la izquierda y cada fila lleva su dato escrito.
+
 ### Cota (la puntuación como profundidad)
 
 - **Fosa** (`cota-hot`): Caliente. **Mar abierto** (`cota-warm`): Atractiva.

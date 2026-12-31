@@ -225,3 +225,37 @@ export function contrasteDe(
   if (!primero) return null;
   return iguales.every((i) => i.veredicto === primero.veredicto && i.motivo === primero.motivo) ? primero : null;
 }
+
+type Leido = { ambitos: readonly CondicionesAmbito[] | null; hechos: TenderFactSheet | null };
+
+/** Lo que piden, tal como lo dicen el anuncio y el pliego, de todo lo que se contrasta. */
+export function filasContrastables({ ambitos, hechos }: Leido): Requisito[] {
+  return APARTADOS.flatMap((a) => [
+    ...(ambitos ?? []).flatMap((ambito) => a.delAnuncio?.(ambito) ?? []),
+    ...(hechos ? a.delPliego(hechos) : []),
+  ]).filter((fila) => fila.contraste);
+}
+
+/**
+ * Los apartados sin lo que ya se contrasta en otro sitio de la pantalla. Uno que
+ * se queda sin nada desaparece: diría que falta lo que está más arriba.
+ */
+export function sinLoContrastado(
+  apartados: readonly Apartado[],
+  familias: readonly ChecklistFamiliaResultado[],
+  { ambitos, hechos }: Leido,
+): Apartado[] {
+  const resto = (filas: Requisito[]) => filas.filter((fila) => !contrasteDe(fila, familias));
+  const cuantas = (a: Apartado) =>
+    (ambitos ?? []).flatMap((ambito) => a.delAnuncio?.(ambito) ?? []).length +
+    (hechos ? a.delPliego(hechos).length : 0);
+  return apartados.flatMap((a) => {
+    const { delAnuncio } = a;
+    const suyo: Apartado = {
+      ...a,
+      delAnuncio: delAnuncio && ((ambito) => resto(delAnuncio(ambito))),
+      delPliego: (leidos) => resto(a.delPliego(leidos)),
+    };
+    return cuantas(a) > 0 && cuantas(suyo) === 0 ? [] : [suyo];
+  });
+}

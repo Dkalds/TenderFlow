@@ -7,7 +7,7 @@ vi.mock("@/hooks/use-organization", () => ({
   organizacionResuelta: (id: unknown) => id !== undefined,
 }));
 
-import { MiBajaPanel, formatDelta, ordenarSegmentos } from "@/components/pursuits/mi-baja";
+import { MiBaja, formatDelta, ordenarSegmentos } from "@/components/pursuits/mi-baja";
 import type { MiBajaSegmento } from "@/hooks/use-mi-baja";
 import { respuestaDeContrato } from "@/test/contrato";
 import { conProveedores } from "@/test/proveedores";
@@ -19,13 +19,13 @@ const [CPV, ORGANO] = RESPUESTA.segmentos;
 
 function pintar(segmentos: MiBajaSegmento[], organo: string | null = null) {
   const fetchMock = apiResponde(200, { ...RESPUESTA, segmentos });
-  render(<MiBajaPanel organo={organo} />, { wrapper: conProveedores() });
+  render(<MiBaja organo={organo} />, { wrapper: conProveedores() });
   return fetchMock;
 }
 
 const filaDelCpv = async () => within((await screen.findByText("CPV 7220")).closest("tr")!);
 
-describe("MiBajaPanel", () => {
+describe("MiBaja", () => {
   it("pide la baja de la organización activa y pinta las cifras del backend", async () => {
     const fetchMock = pintar([CPV]);
 

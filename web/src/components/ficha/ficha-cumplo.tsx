@@ -4,7 +4,7 @@
  * «¿Cumples lo que piden?» en la ficha del expediente, antes de abrir la
  * oportunidad.
  *
- * Es el checklist de la oportunidad (`ChecklistGoNoGo`) contra
+ * Es el contraste de la oportunidad (su vista Encaje) contra
  * `GET /licitaciones/{id}/checklist`. Aquí va la respuesta: los conteos, que
  * vienen de la API (ADR-014), y lo que **no** se cumple con su porqué. El
  * veredicto de cada requisito lo lleva su propia fila en Requisitos, justo
@@ -21,11 +21,14 @@ import * as React from "react";
 import { BarraTramos } from "@/components/console/dibujos";
 import { EnlaceIr, PanelError, PanelLoading, PanelTitle } from "@/components/console/panel";
 import { SociosUte } from "@/components/competitors/socios-ute";
-import { faltaDatoPropio, motivoDeItem, veredictoDeItem } from "@/components/pursuits/checklist-familia";
+import {
+  COMPLETAR_CAPACIDAD,
+  faltaDatoPropio,
+  motivoDeItem,
+  veredictoDeItem,
+} from "@/components/pursuits/veredicto-requisito";
 import { useChecklistLicitacion } from "@/hooks/use-licitacion";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
-
-const COMPLETAR_CAPACIDAD = "/equipo?tab=organizacion#capacidad";
 
 function Cifra({ children }: { children: React.ReactNode }) {
   return <span className="tf-tnum text-foreground font-medium">{children}</span>;

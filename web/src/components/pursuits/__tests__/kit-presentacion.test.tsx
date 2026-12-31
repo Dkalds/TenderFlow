@@ -33,10 +33,11 @@ vi.mock("@/hooks/use-tender-fact-sheet", () => ({
 }));
 
 import { KitPresentacionPanel } from "@/components/pursuits/kit-presentacion";
+import { conProveedores } from "@/test/proveedores";
 
 function montar(items: object[], estado_ficha = "extraida") {
   h.kit = { licitacion_id: "LIC-1", sin_extraccion: items.length === 0, estado_ficha, items };
-  render(<KitPresentacionPanel pursuitId={17} organizationId={21} />);
+  render(<KitPresentacionPanel pursuitId={17} organizationId={21} />, { wrapper: conProveedores() });
 }
 
 afterEach(() => {

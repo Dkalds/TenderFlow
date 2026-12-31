@@ -86,6 +86,11 @@ test("la campana enseña solo lo tuyo, lo marca al abrirlo y pausa la regla sin 
   await campana(page, 2).click();
   await mencion.click();
   await page.waitForURL((url) => url.pathname === `/oportunidades/${pid}`);
+  // Se abre el hilo donde le escriben, encima de la ficha.
+  const hilo = page.getByRole("dialog", { name: "Conversación e historial" });
+  await expect(hilo.getByText("¿miras la solvencia técnica?")).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("Escape");
+  await expect(hilo).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: SEED_LICITACION.tituloRadar })).toBeVisible();
   await expect(campana(page, 1)).toBeVisible();
 

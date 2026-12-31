@@ -26,7 +26,7 @@ const MOTIVO = "Encaja con la práctica de ERP y el plazo da para preparar la of
 const MOTIVO_ENCAJE = "Es la línea de negocio principal del equipo.";
 const TAREA = "Pedir el certificado de solvencia técnica";
 
-test("una oportunidad va del Radar a la oferta en preparación, abriendo en su checklist, con su decisión y su tarea", async ({
+test("una oportunidad va del Radar a la oferta en preparación, con sus cinco vistas, su decisión y su tarea", async ({
   page,
 }) => {
   // CU-05 CU-06 CU-07
@@ -50,21 +50,24 @@ test("una oportunidad va del Radar a la oferta en preparación, abriendo en su c
   await expect(page.getByRole("heading", { level: 1, name: TITULO })).toBeVisible();
   await esperarFase(page, "Identificada");
 
-  // ── La ficha abre en el checklist (D54) ──────────────────────────────────
-  // Lo primero es qué pide el pliego frente a la capacidad de la
-  // organización; la decisión va debajo y la matriz ponderada, plegada.
-  const checklist = page.getByRole("region", { name: "Checklist go/no-go" });
-  await expect(checklist).toBeVisible();
-  const decisionDebajo = await checklist.evaluate((nodo) => {
-    const decision = document.getElementById("ficha-decision");
-    return decision != null && Boolean(nodo.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING);
-  });
-  expect(decisionDebajo, "la decisión va después del checklist").toBe(true);
-  await expect(page.getByRole("button", { name: /^Matriz ponderada/ })).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("region", { name: "Matriz go/no-go" })).toHaveCount(0);
+  // ── Cada parte tiene su vista, y ninguna se queda en blanco ──────────────
+  // El expediente del seed no tiene el pliego leído: Encaje tiene que decirlo.
+  for (const [vista, frase] of [
+    ["Encaje", /pliego/i],
+    ["Precio", /oferta/i],
+    ["Oferta", /pliego/i],
+    // Ni publica lo que dura.
+    ["Expediente", /No dice cuánto dura/],
+  ] as const) {
+    await page.getByRole("tab", { name: new RegExp(`^${vista}\\b`) }).click();
+    await expect(page).toHaveURL(new RegExp(`[?&]tab=${vista.toLowerCase()}\\b`));
+    await expect(page.getByRole("tabpanel").getByRole("heading", { level: 2 }).first()).toHaveText(frase);
+  }
+  await page.getByRole("tab", { name: /^Resumen\b/ }).click();
+  await esperarFase(page, "Identificada");
 
   // ── Está en el tablero, en su columna ────────────────────────────────────
-  await page.getByRole("link", { name: "Cerrar la ficha" }).click();
+  await page.getByRole("link", { name: "Volver a Oportunidades" }).click();
   await page.waitForURL(/\/oportunidades$/);
   const columna = page.getByRole("region", { name: "Identificada", exact: true });
   await columna.getByRole("link", { name: TITULO }).click();
@@ -74,40 +77,42 @@ test("una oportunidad va del Radar a la oferta en preparación, abriendo en su c
   await avanzar(page, "Empezar a cualificar", "En cualificación");
   await avanzar(page, "Llevar a decisión", "Decisión");
 
-  // Sin GO no hay oferta: el paso existe, pero no se ofrece.
-  const empezarOferta = page.getByRole("button", { name: "Empezar la oferta" });
-  await expect(empezarOferta).toBeDisabled();
-  await expect(page.getByText("Preparar o presentar una oferta exige la decisión GO.")).toBeVisible();
+  // Sin decisión no hay oferta: en esta fase solo se ofrece decidir.
+  const go = page.getByRole("button", { name: "Go", exact: true });
+  await expect(go).toBeEnabled();
+  await expect(page.getByRole("button", { name: "No-Go", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Empezar la oferta" })).toHaveCount(0);
 
-  // ── La matriz go/no-go: un criterio puntuado, con su motivo ──────────────
-  // Va plegada y es opcional: se abre a mano. Sin nada puntuado no hay
-  // recomendación; con un criterio en 4 la hay, y es provisional porque se
-  // calculó sobre uno de cinco.
-  await page.getByRole("button", { name: /^Matriz ponderada/ }).click();
-  const matriz = page.getByRole("region", { name: "Matriz go/no-go" });
-  await expect(matriz.getByText("Sin criterios puntuados")).toBeVisible();
-  await matriz
-    .getByRole("group", { name: "Puntuación de «Encaje estratégico»" })
-    .getByRole("button", { name: "4", exact: true })
-    .click();
-  await matriz.getByLabel("Motivo de «Encaje estratégico»").fill(MOTIVO_ENCAJE);
+  // ── Un criterio puntuado, con su motivo ──────────────────────────────────
+  // Sin nada puntuado no sale nada; con un criterio en 4 sale Go, y es
+  // provisional porque se calculó sobre uno de cinco.
+  const criterios = page.getByRole("region", { name: "Para decidir" });
+  await expect(criterios.getByText("Puntúa al menos un criterio para ver qué sale.")).toBeVisible();
   const puntuada = await escritura(page, "PUT", /\/api\/v1\/pursuits\/\d+\/go-no-go/, () =>
-    matriz.getByRole("button", { name: "Guardar «Encaje estratégico»" }).click(),
+    criterios
+      .getByRole("group", { name: "Puntuación de «Encaje estratégico»" })
+      .getByRole("button", { name: "4 de 5" })
+      .click(),
   );
   expect(puntuada.status(), "PUT de la puntuación").toBe(200);
-  expect(JSON.parse(puntuada.request().postData() ?? "{}")).toMatchObject({
+  await criterios.getByRole("button", { name: "Anotar el motivo de «Encaje estratégico»" }).click();
+  await criterios.getByLabel("Motivo de «Encaje estratégico»").fill(MOTIVO_ENCAJE);
+  const anotada = await escritura(page, "PUT", /\/api\/v1\/pursuits\/\d+\/go-no-go/, () =>
+    criterios.getByRole("button", { name: "Guardar", exact: true }).click(),
+  );
+  expect(anotada.status(), "PUT del motivo").toBe(200);
+  expect(JSON.parse(anotada.request().postData() ?? "{}")).toMatchObject({
     criterio: "encaje",
     puntuacion: 4,
     motivo: MOTIVO_ENCAJE,
   });
-  await expect(matriz.getByText("Recomienda GO")).toBeVisible();
-  await expect(matriz.getByText("1 de 5 puntuados")).toBeVisible();
-  await expect(matriz.getByText(/Provisional: calculada solo sobre 1 de 5 criterios/)).toBeVisible();
+  await expect(criterios.getByText("Sale Go", { exact: true })).toBeVisible();
+  await expect(criterios.getByText(/^Provisional: 1 de 5 criterios puntuados\./)).toBeVisible();
 
-  // ── La decisión, con su motivo ───────────────────────────────────────────
-  const decision = page.getByRole("region", { name: "Decisión del comité" });
-  await decision.getByRole("button", { name: "GO", exact: true }).click();
-  // El GO sin motivo tampoco se guarda.
+  // ── La decisión, con su motivo: con el Go ya se prepara la oferta ────────
+  await go.click();
+  const decision = page.getByRole("dialog", { name: "Go", exact: true });
+  // El Go sin motivo tampoco se guarda.
   const guardarDecision = decision.getByRole("button", { name: "Guardar decisión" });
   await expect(guardarDecision).toBeDisabled();
   await decision.getByLabel("Motivo de la decisión").fill(MOTIVO);
@@ -116,10 +121,9 @@ test("una oportunidad va del Radar a la oferta en preparación, abriendo en su c
   expect(JSON.parse(decidida.request().postData() ?? "{}")).toMatchObject({
     decision: "go",
     decision_reason: MOTIVO,
+    status: "preparing",
   });
-
-  await expect(empezarOferta).toBeEnabled();
-  await avanzar(page, "Empezar la oferta", "Preparando oferta");
+  await esperarFase(page, "Preparando oferta");
 
   // ── En la Agenda, su día sale abierto con su ficha ───────────────────────
   // Es lo único de esta cuenta con fecha, así que se entra por él.
@@ -151,9 +155,9 @@ test("una oportunidad va del Radar a la oferta en preparación, abriendo en su c
 
   await page.goto(rutaFicha);
   await esperarFase(page, "Preparando oferta");
-  const decisionGuardada = page.getByRole("region", { name: "Decisión del comité" });
+  const decisionGuardada = page.getByRole("region", { name: "Con qué se decidió" });
   await expect(decisionGuardada.getByText(MOTIVO)).toBeVisible();
-  await expect(decisionGuardada.getByText(/^GO\b/)).toBeVisible();
+  await expect(decisionGuardada.getByText(/^Go, \d/)).toBeVisible();
 
   // Y en el tablero cambió de columna: ya no está donde nació.
   await page.goto("/oportunidades");
@@ -188,8 +192,9 @@ test("el comité ve la oportunidad a pantalla completa y decide sin salir de ell
   await page.waitForURL(/\/oportunidades\/\d+$/);
   const rutaFicha = new URL(page.url()).pathname;
 
-  const presentar = page.getByRole("button", { name: "Presentar al comité" });
-  await presentar.click();
+  const menu = page.getByRole("button", { name: "Más acciones" });
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Presentar al comité" }).click();
   const sala = page.getByRole("dialog", { name: TITULO });
   await expect(sala.getByText("¿Se cumple lo que pide?")).toBeVisible();
   await expect(sala.getByText("¿Contra quién?")).toBeVisible();
@@ -209,7 +214,7 @@ test("el comité ve la oportunidad a pantalla completa y decide sin salir de ell
 
   await page.keyboard.press("Escape");
   await expect(sala).toHaveCount(0);
-  await expect(presentar).toBeFocused();
+  await expect(menu).toBeFocused();
   await esperarFase(page, "Preparando oferta");
 });
 
@@ -238,11 +243,11 @@ async function escritura(
   return respuesta;
 }
 
-/** La fase en la que la ficha dice estar: la casilla marcada del path. */
+/** La fase en la que la ficha dice estar: la marcada en el río, que además lleva su fecha o su detalle. */
 async function esperarFase(page: Page, fase: string): Promise<void> {
   await expect(
     page.getByRole("navigation", { name: "Fase de la oportunidad" }).locator('[aria-current="step"]'),
-  ).toHaveText(fase, { timeout: 15_000 });
+  ).toContainText(fase, { timeout: 15_000 });
 }
 
 /**

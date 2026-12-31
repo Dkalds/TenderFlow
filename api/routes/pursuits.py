@@ -96,7 +96,7 @@ async def post_pursuit(
     Abrirla es la señal de demanda más fuerte que existe, así que si el
     expediente no tiene ficha del pliego se encola su extracción
     (``PLIEGO_FACTS_ON_PURSUIT``): quien acaba de comprometerse abrirá la
-    pestaña Pliego hoy, no cuando el lote nocturno llegue a ese expediente.
+    pestaña Encaje hoy, no cuando el lote nocturno llegue a ese expediente.
     """
     # Un `licitacion_id` anterior a una re-key se guarda con el id vigente y
     # la respuesta lleva `Deprecation` (comentario y no docstring: el docstring

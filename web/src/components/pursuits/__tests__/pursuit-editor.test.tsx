@@ -71,7 +71,7 @@ describe("PursuitEditor — solo lo que la fase admite", () => {
     expect(screen.queryByText("NO-GO", { selector: "option" })).not.toBeInTheDocument();
     expect(screen.getByText("GO", { selector: "option" })).toBeInTheDocument();
     expect(screen.getByText("El NO-GO se toma en la fase «Decisión».")).toBeInTheDocument();
-    expect(screen.getByText(/La fase se cambia desde «Para salir de…», arriba/)).toBeInTheDocument();
+    expect(screen.getByText("La fase se cambia con los botones de la ficha.")).toBeInTheDocument();
   });
 
   it("con la oferta en marcha la decisión es GO y no se puede cambiar", () => {

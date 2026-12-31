@@ -1,6 +1,5 @@
 "use client";
 
-import type * as React from "react";
 import { DecidirGoNoGo, cambioDeDecision, type Decision } from "@/components/pursuits/decidir-go-no-go";
 import { decisionLabel, loteEtiqueta, plazoVisual, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
 import { ROTULO_DATO } from "@/components/console/panel";
@@ -10,11 +9,11 @@ import { useLicitacion } from "@/hooks/use-licitacion";
 import { useUpdatePursuit, type Pursuit } from "@/hooks/use-pursuits";
 import { toast } from "@/lib/toast";
 import { cn, formatCompactCurrency, formatDate } from "@/lib/utils";
-import { importeDeOportunidad } from "./ficha-datos";
+import { importeDeOportunidad } from "../_lib/importe";
 import { CompartirComite } from "./compartir-comite";
 import { BloqueCompetencia, BloquePrecio, BloqueRequisitos } from "./presentacion-bloques";
 
-/** Las fases en que la API admite tomar la decisión (ver `decision-comite.tsx`). */
+/** Las fases en que la API admite tomar la decisión. */
 const SE_PUEDE_DECIDIR: readonly Pursuit["status"][] = ["identified", "qualifying", "go_no_go"];
 
 /**
@@ -27,16 +26,7 @@ const SE_PUEDE_DECIDIR: readonly Pursuit["status"][] = ["identified", "qualifyin
  *
  * El PDF de la cabecera es lo que se deja en la mesa; esto, lo que se mira.
  */
-export function PresentacionComite({
-  pursuit,
-  onCerrar,
-  volverA,
-}: {
-  pursuit: Pursuit;
-  onCerrar: () => void;
-  /** Quién recibe el foco al cerrar: sin `DialogTrigger`, Radix lo deja en `body`. */
-  volverA: React.RefObject<HTMLElement | null>;
-}) {
+export function PresentacionComite({ pursuit, onCerrar }: { pursuit: Pursuit; onCerrar: () => void }) {
   const { data: licitacion, isPending, isError } = useLicitacion(pursuit.licitacion_id);
   // Cargar o fallar no es «sin publicar».
   const sinDato = isPending ? "Cargando…" : isError ? "No se pudo cargar" : "Sin publicar";
@@ -46,13 +36,7 @@ export function PresentacionComite({
 
   return (
     <Dialog open onOpenChange={(abierto) => !abierto && onCerrar()}>
-      <DialogContent
-        onCloseAutoFocus={(evento) => {
-          evento.preventDefault();
-          volverA.current?.focus();
-        }}
-        className="bg-background top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none border-0 p-0"
-      >
+      <DialogContent className="bg-background top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none border-0 p-0">
         <header className="px-5 pt-8 sm:px-10 lg:px-14 lg:pt-12">
           <div className="flex flex-wrap items-start justify-between gap-3 pr-8">
             <DialogDescription className="text-tf-lede font-normal">
