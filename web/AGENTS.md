@@ -17,7 +17,8 @@ analítica.** Detalle completo, anti-patrones y checklist en
 1. **No fabriques analítica.** Cross-tabs, grafos, agregados, totales y series
    temporales se calculan en **backend** sobre el dataset completo. El frontend
    renderiza; nunca deriva granularidad/relaciones/totales que el endpoint no dio.
-   Si un valor es estimado, etiquétalo o ocúltalo — no lo presentes como real.
+   Contar las filas de un conjunto que el endpoint entregó entero sí vale, con las
+   condiciones de la última revisión del ADR-014. Si un valor es estimado, etiquétalo o ocúltalo — no lo presentes como real.
 2. **El estado de usuario es server-side.** Reglas/alertas/destacados/vistas
    guardadas persisten en servidor; `localStorage` solo caché o migración one-shot.
 3. **Sin hardcode que el backend/entorno deben proveer.** Listas (flags, usuarios),
