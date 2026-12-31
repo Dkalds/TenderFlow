@@ -18,7 +18,7 @@ from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 #: Parámetro de la pantalla → parámetro de la API, como lo traduce
-#: ``web/src/app/(dashboard)/mercado/_hooks/use-renovaciones.ts``.
+#: ``web/src/app/(dashboard)/mi-pipeline/_hooks/use-renovaciones.ts``.
 _A_LA_API = {"meses": "months", "importe_min": "min_importe", "importe_max": "max_importe"}
 
 
@@ -119,7 +119,7 @@ def test_cu43_me_entero_de_lo_que_vence_en_mi_segmento_y_de_quien_lo_tiene(clien
 
     # El enlace enseña esos contratos y ninguno más.
     destino = urlparse(aviso["destino"])
-    assert destino.path == "/mercado"
+    assert destino.path == "/mi-pipeline"
     consulta = dict(parse_qsl(destino.query))
     assert consulta.pop("vista") == "renovaciones"
     listado = ana.get(
