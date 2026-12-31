@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { teclaDeOtroControl } from "@/hooks/use-keyboard-shortcuts";
-import type { MergedRow } from "./detalle-table-model";
 import { pasosDeFicha } from "./use-ficha-completa";
 
 export interface DetalleTeclado {
@@ -34,7 +33,7 @@ export function useDetalleTeclado({
   toggleFavorite,
   fichaCompleta = false,
 }: {
-  mergedRows: MergedRow[];
+  mergedRows: ReadonlyArray<{ id_externo: string }>;
   detailId: string | null;
   showComparator: boolean;
   closeComparator: () => void;
@@ -54,6 +53,8 @@ export function useDetalleTeclado({
         // Escape cierra el comparador o la ficha salvo mientras se escribe;
         // dentro del Sheet de la ficha también, que es lo que se espera de él.
         if (tag === "INPUT" || tag === "TEXTAREA" || target?.isContentEditable) return;
+        // Ya la atendió un menú que tenía encima: cerrar también la ficha serían dos cosas por una tecla.
+        if (event.defaultPrevented) return;
         if (event.metaKey || event.ctrlKey || event.altKey) return;
         if (showComparator) closeComparator();
         else if (detailId) closeDetail();

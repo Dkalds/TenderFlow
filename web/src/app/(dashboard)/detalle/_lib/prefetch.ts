@@ -1,4 +1,5 @@
 import { filterParamsFromSearch, type SearchParamsServidor } from "@/lib/filter-params";
+import { pideHistorico } from "@/lib/modo-licitaciones";
 import { licitacionKeys, licitacionesKeys } from "@/lib/query-keys";
 import type { ConsultaServidor } from "@/lib/server-prefetch";
 import { PAGE_SIZE, buildQueryParams } from "../_hooks/detalle-table-model";
@@ -14,8 +15,8 @@ function leer(search: SearchParamsServidor, clave: string): string | null {
 }
 
 /**
- * Lo que `detalle/page.tsx` pide en servidor: la primera página del listado y,
- * si la URL abre una ficha (`?lic=`), esa ficha.
+ * Lo que `detalle/page.tsx` pide en servidor: la primera página del histórico, si es lo
+ * que pide la URL (`pideHistorico`), y la ficha que abra (`?lic=`).
  *
  * Las dos dependen solo de la URL, que el servidor lee igual que el navegador:
  * el ámbito global (`filterParamsFromSearch`, la misma derivación que
@@ -26,6 +27,8 @@ function leer(search: SearchParamsServidor, clave: string): string | null {
  *
  * Fuera quedan, a propósito:
  *
+ * - **Lo que está en plazo**: trae el Score de la organización activa, que el servidor
+ *   no conoce (`lib/server-prefetch.ts`, regla 2).
  * - **La etiqueta**: es estado de la pantalla (no viaja en la URL) y depende de
  *   la organización activa (`lib/server-prefetch.ts`, regla 2). Al entrar vale
  *   «todas» y no añade nada a la query.
@@ -37,21 +40,22 @@ function leer(search: SearchParamsServidor, clave: string): string | null {
  * pantalla y comprueba que cachean bajo estas claves y piden estas rutas.
  */
 export function consultasDetalle(search: SearchParamsServidor): ConsultaServidor[] {
-  const filtros = {
-    ...filterParamsFromSearch(search),
-    ...cierreParams(leer(search, "cierre_desde"), leer(search, "cierre_hasta")),
-  };
-  const params = buildQueryParams({
-    filterParams: filtros,
-    pagination: { pageIndex: 0, pageSize: PAGE_SIZE },
-    sorting: [],
-  });
-  const consultas: ConsultaServidor[] = [
-    {
+  const consultas: ConsultaServidor[] = [];
+  if (pideHistorico((param) => leer(search, param))) {
+    const filtros = {
+      ...filterParamsFromSearch(search),
+      ...cierreParams(leer(search, "cierre_desde"), leer(search, "cierre_hasta")),
+    };
+    const params = buildQueryParams({
+      filterParams: filtros,
+      pagination: { pageIndex: 0, pageSize: PAGE_SIZE },
+      sorting: [],
+    });
+    consultas.push({
       queryKey: licitacionesKeys.list(params),
       path: `/api/v1/licitaciones/cursor?${new URLSearchParams(params)}`,
-    },
-  ];
+    });
+  }
   const ficha = leer(search, PARAMETRO_FICHA);
   if (ficha) {
     consultas.push({

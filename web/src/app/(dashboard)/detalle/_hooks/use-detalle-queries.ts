@@ -2,33 +2,25 @@
 
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { usePuntuacion } from "@/hooks/use-licitacion";
 import { organizacionResuelta, useActiveOrganizationId } from "@/hooks/use-organization";
-import { useTituloPestana } from "@/hooks/use-titulo-pestana";
 import { fetchWithAuth } from "@/lib/api-client";
-import { separarFormula } from "@/lib/formula-titulo";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
-import { licitacionKeys, licitacionesKeys, radarKeys } from "@/lib/query-keys";
+import { licitacionesKeys, radarKeys } from "@/lib/query-keys";
 import type { LicitacionesCursorPage } from "@/lib/api-types";
-import { conPuntuacion, type LicitacionDetail } from "@/lib/licitacion-detail";
-import { truncate } from "@/lib/utils";
 import {
   conTotalConocido,
   conjuntoDelListado,
   pageIdsOf,
   parametrosScoring,
-  type ScoringItem,
   type ScoringResponse,
   type TotalConocido,
 } from "./detalle-table-model";
 
 /**
- * Las tres consultas de /detalle, en un sitio.
- *
- * Son las únicas puertas a la API de esta pantalla (invariante §3.8): listado
- * paginado, scoring alineado a la página visible y ficha del expediente
- * abierto. Ninguna de las tres deriva analítica en cliente — el score y su
- * desglose vienen calculados de servidor (ADR-014).
+ * Las dos consultas del histórico de /detalle: el listado paginado y el scoring
+ * alineado a la página visible. Ninguna deriva analítica en cliente: el score y su
+ * desglose vienen calculados de servidor (ADR-014). La ficha abierta va aparte
+ * (`use-ficha-abierta.ts`), que la comparte con la lista en plazo.
  */
 
 /**
@@ -56,22 +48,9 @@ export interface DetalleQueries {
   error: unknown;
   refetch: () => void;
   scoring: ScoringResponse | undefined;
-  detailData: LicitacionDetail | undefined;
-  /** Fallo de la ficha abierta: la ficha completa lo dice en vez de quedarse cargando. */
-  detailError: unknown;
-  refetchDetail: () => void;
 }
 
-export function useDetalleQueries({
-  queryParams,
-  detailId,
-  errorDetalleEnLinea = false,
-}: {
-  queryParams: Record<string, string>;
-  detailId: string | null;
-  /** La ficha completa está en pantalla y dice ella misma si la ficha falla. */
-  errorDetalleEnLinea?: boolean;
-}): DetalleQueries {
+export function useDetalleQueries({ queryParams }: { queryParams: Record<string, string> }): DetalleQueries {
   const organizationId = useActiveOrganizationId();
   const { data, isLoading, error, isFetching, isPlaceholderData, refetch } = useQuery({
     queryKey: licitacionesKeys.list(queryParams),
@@ -128,63 +107,5 @@ export function useDetalleQueries({
       previousQuery?.queryKey[2] === organizationId ? previous : undefined,
   });
 
-  const {
-    data: detailData,
-    error: detailError,
-    refetch: refetchDetail,
-  } = useQuery({
-    queryKey: licitacionKeys.detail(detailId ?? ""),
-    queryFn: ({ signal }) =>
-      fetchWithAuth<LicitacionDetail>(`/api/v1/licitaciones/${encodeURIComponent(detailId!)}`, { signal }),
-    enabled: !!detailId,
-    // La ficha completa pinta el fallo en línea, y entonces sin toast encima.
-    // El inspector no tiene dónde pintarlo: ahí se queda el toast.
-    meta: errorDetalleEnLinea ? META_ERROR_EN_LINEA : undefined,
-  });
-
-  return {
-    data: pagina,
-    isLoading,
-    isFetching,
-    isPlaceholderData,
-    error,
-    refetch,
-    scoring,
-    detailData,
-    detailError,
-    refetchDetail: () => void refetchDetail(),
-  };
-}
-
-/** Un título publicado puede pasar de 300 caracteres, y el expediente va detrás. */
-const LARGO_TITULO_PESTANA = 60;
-
-/** «Mantenimiento de la plataforma… · 2026/0410», sin la fórmula administrativa del título. */
-export function tituloDePestana(ficha: LicitacionDetail): string {
-  const expediente = ficha.expediente ?? ficha.id_externo;
-  if (!ficha.titulo) return expediente;
-  return `${truncate(separarFormula(ficha.titulo).resto, LARGO_TITULO_PESTANA)} · ${expediente}`;
-}
-
-/**
- * La ficha abierta con su puntuación, y su nombre en la pestaña del navegador.
- *
- * El score sale de la página de la tabla si la fila está en ella: es el que se
- * acaba de leer ahí. La que llega por un enlace no suele estar, y entonces se
- * pide el suyo, sin que la ficha lo espere.
- */
-export function useFichaAbierta(
-  detailId: string | null,
-  { data, isLoading, scoring, detailData }: DetalleQueries,
-  scoreMap: Map<string, ScoringItem>,
-): LicitacionDetail | null {
-  const enPagina = data?.items?.some((fila) => fila.id_externo === detailId) ?? false;
-  const suelta = usePuntuacion(isLoading || enPagina ? null : detailId).data;
-  useTituloPestana(detailData && tituloDePestana(detailData));
-  return useMemo<LicitacionDetail | null>(() => {
-    if (!detailData) return null;
-    return enPagina
-      ? conPuntuacion(detailData, scoreMap.get(detailData.id_externo), scoring?.signals)
-      : conPuntuacion(detailData, suelta?.puntuada, suelta?.signals);
-  }, [detailData, enPagina, scoreMap, scoring, suelta]);
+  return { data: pagina, isLoading, isFetching, isPlaceholderData, error, refetch, scoring };
 }

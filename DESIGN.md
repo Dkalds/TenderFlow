@@ -182,7 +182,8 @@ puede ser intenso donde está y no estar donde no toca.
 
 **Aire arriba, listas densas** (decisión del dueño, 2026-12-30): la cabecera, las
 cifras y los paneles respiran; las tablas de trabajo conservan su densidad (unas
-once filas en el Radar y diez en Licitaciones a 1440 × 900).
+once filas en el Radar y diez en Licitaciones a 1440 × 900; nueve con los repartos de
+lo que está en plazo a la vista, que se pliegan).
 
 La portada pública habla el mismo idioma con más superficie de pino, más tamaño y
 composición editorial. Las páginas públicas abren con una banda de pino
@@ -433,6 +434,11 @@ conservan su scroll interno.
   primeros pasos de una cuenta que empieza, que ocupan el sitio de las puertas
   mientras no haya ninguno hecho. Sin tablas ni gráficos: el detalle vive en cada
   espacio. Desde `md` la barra de ámbito flota sobre él (`scope-marco.tsx`).
+- **Licitaciones es una tabla que se filtra a sí misma**
+  (`detalle/_components/en-plazo/`): una banda de pino con el campo, las vistas y las
+  acciones; el titular, que es la frase de los filtros; y la tabla, con el reparto de
+  cada columna en su cabecera. En el reparto, el gris es todo lo que está en plazo y
+  el color, lo que pasa los filtros.
 - **La tabla de trabajo es una lámina** (`bg-card`) sobre el papel.
 - Alturas de pantalla completa en `dvh` (`h-dvh`, `min-h-dvh`), no `h-screen`:
   en iOS Safari `100vh` no descuenta la barra de direcciones.

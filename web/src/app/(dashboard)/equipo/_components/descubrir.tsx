@@ -32,7 +32,6 @@ function Seleccion({ criterios }: { criterios: Criterios }) {
   const [sinAlerta, setSinAlerta] = useState(false);
   const { data, error, refetch, scoring, isPlaceholderData } = useDetalleQueries({
     queryParams: { ...criterios, solo_abiertas: "true", cierre_desde: diaISO(), limit: "5" },
-    detailId: null,
   });
   if (error) {
     return (

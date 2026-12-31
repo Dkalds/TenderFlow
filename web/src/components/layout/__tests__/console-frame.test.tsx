@@ -5,8 +5,10 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { irA } from "@/test/navegacion-superficial";
 import { ConsoleFrame } from "@/components/layout/console-frame";
 
+vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 // El rail, como el real, devuelve dos hermanos: el de escritorio y la barra superior móvil.
 vi.mock("@/components/layout/console-rail", () => ({
   ConsoleRail: () => (
@@ -44,6 +46,19 @@ describe("ConsoleFrame", () => {
     expect(screen.getByTestId("rail")).toBeInTheDocument();
     expect(screen.getByTestId("scope-bar")).toBeInTheDocument();
     expect(screen.getByTestId("shell")).toContainElement(screen.getByText("contenido"));
+  });
+
+  it.each([
+    ["/detalle", false],
+    ["/detalle?ccaa=Madrid&lic=ES-1", false],
+    ["/detalle?historico=1", true],
+    ["/detalle?estado=ADJ", true],
+    ["/radar", true],
+  ])("en %s, ¿barra de ámbito? %s: lo que está en plazo trae sus propios filtros", (ruta, conBarra) => {
+    irA(ruta);
+    montar();
+    expect(screen.queryByTestId("scope-bar") !== null).toBe(conBarra);
+    irA("/");
   });
 
   it("en móvil apila: la barra superior encima de la columna y la inferior debajo, en el flujo", () => {

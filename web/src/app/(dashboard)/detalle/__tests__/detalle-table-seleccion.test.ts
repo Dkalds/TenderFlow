@@ -59,10 +59,16 @@ describe("paginación", () => {
 });
 
 describe("buildCsv", () => {
-  const CABECERA = "id_externo;titulo;organo_contratacion;importe;estado;fecha_publicacion;ccaa;cpv;tecnologia";
+  const CABECERA =
+    "id_externo;titulo;organo_contratacion;importe;estado;fecha_publicacion;ccaa;cpv;tecnologia;fecha_limite;score";
 
-  it("emite la cabecera, con las nueve columnas en orden, aunque no haya filas", () => {
+  it("emite la cabecera, con sus columnas en orden, aunque no haya filas", () => {
     expect(buildCsv([])).toBe(CABECERA);
+  });
+
+  it("lleva el plazo y el Score", () => {
+    const [, linea] = buildCsv([{ ...row({ id_externo: "A", fecha_limite: "2027-01-05" }), score: 80 }]).split("\n");
+    expect(linea).toMatch(/;2027-01-05;80$/);
   });
 
   it.each([
@@ -83,7 +89,7 @@ describe("buildCsv", () => {
     // Algunos motores recortan los blancos antes de decidir si es una fórmula.
     ["neutraliza la que lleva blancos delante", { titulo: "  =cmd|' /C calc'!A0" }, "'  =cmd|' /C calc'!A0;;;;;;;"],
   ])("%s", (_, cambios, celdas) => {
-    expect(buildCsv([row({ id_externo: "A", ...cambios })])).toBe(`${CABECERA}\nA;${celdas}`);
+    expect(buildCsv([row({ id_externo: "A", ...cambios })])).toBe(`${CABECERA}\nA;${celdas};;`);
   });
 });
 

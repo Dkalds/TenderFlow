@@ -312,7 +312,21 @@ botón de encender.
   `espacio_abierto`.
 - **Radar y Licitaciones no se unen**: una ordena por encaje y se recorre
   descartando; la otra filtra, compara y exporta sobre el conjunto entero.
-- **La densidad compacta de Licitaciones es una línea por fila**: en escritorio no
+- **Licitaciones abre con lo que está en plazo, y se filtra desde la tabla**, desde el
+  2026-12-31. El histórico es la otra cara de la misma ruta (`historico=1`), con la
+  tabla paginada y la barra de ámbito de siempre.
+  - Cada columna lleva su reparto en la cabecera, y el reparto es el filtro: se pulsa
+    un valor o se arrastra un tramo. El titular dice con palabras qué se ve, y cada
+    trozo se cambia o se quita. No hay fila de chips que lo repita.
+  - Los filtros son de la pantalla, no del ámbito: por eso no lleva su barra. Van en
+    la URL con los nombres del ámbito, así que los enlaces de otras pantallas y las
+    vistas guardadas de antes siguen valiendo.
+  - Un enlace que cuenta todo lo publicado (las barras de Tendencias, las provincias,
+    la ficha de un órgano, buscar en ⌘K) va al histórico con `hrefHistorico`. Uno con
+    un estado cerrado o un cierre pasado acaba allí sin pedirlo (`pideHistorico`).
+  - Se exporta en CSV lo que se ve, desde el navegador. Excel, PDF y calendario siguen
+    en el histórico.
+- **La densidad compacta del histórico es una línea por fila**: en escritorio no
   lleva expediente, CPV ni publicación, que están en la cómoda y en la ficha. La
   tarjeta del móvil los lleva en las dos.
 - **Mi perfil es el único sitio de la persona**, desde el 2026-12-31: Qué busco, Avisos
@@ -359,8 +373,8 @@ debajo de `md`; desde el 2026-12-30 es la misma en todos los anchos. Cómo se hi
 «Typography», «Navigation», «Dianas táctiles»).
 
 - Fuera a propósito: donde la pantalla no aplica el ámbito, su barra no se pinta (ni
-  con ella «Exportar»); en Licitaciones, el orden se elige en «Ordenar por» y no hay
-  cabecera de columnas. Dejarla oculta solo a la vista se descartó: sus botones
+  con ella «Exportar»); en Licitaciones, el orden se elige en un desplegable y no hay
+  cabecera de columnas: lo que está en plazo se filtra desde la hoja «Filtros». Dejarla oculta solo a la vista se descartó: sus botones
   serían paradas de foco invisibles.
 - La tabla del Radar empieza en `lg`; entre `md` y `lg` se usa la ficha. Los umbrales
   de `use-media-query.ts` van en rem, como los de Tailwind: en px dejaban acciones

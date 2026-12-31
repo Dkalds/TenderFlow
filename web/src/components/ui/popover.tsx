@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 
 const Popover = PopoverPrimitive.Root;
 const PopoverTrigger = PopoverPrimitive.Trigger;
+/** Para un popover que se abre desde muchos sitios: se ancla a lo que se pulsó (`virtualRef`). */
+const PopoverAnchor = PopoverPrimitive.Anchor;
 
 /**
  * Use over `DropdownMenu` when the content needs a text input or other
@@ -41,4 +43,4 @@ function PopoverContent({
   );
 }
 
-export { Popover, PopoverTrigger, PopoverContent };
+export { Popover, PopoverAnchor, PopoverTrigger, PopoverContent };
