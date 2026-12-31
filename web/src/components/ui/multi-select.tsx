@@ -87,7 +87,7 @@ export function MultiSelect({
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger
-        aria-label={props["aria-label"]}
+        aria-label={`${props["aria-label"]}: ${triggerLabel}`}
         className={cn(
           "border-input flex h-8 w-full items-center justify-between rounded-md border",
           "bg-background text-foreground text-tf-meta px-2 outline-none",

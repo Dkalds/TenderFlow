@@ -128,6 +128,7 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.organizationKeys.plantillaTareas, [1], [2]),
   muestra(k.organizationKeys.nifs, [1], [2]),
   muestra(k.organizationKeys.capabilities, [1], [2]),
+  muestra(k.organizationKeys.alcance, [1], [2]),
   muestra(k.perfilKeys.preview, [1, "{}"], [2, "{}"]),
   // El cuerpo ya lleva la organización.
   muestra(k.perfilKeys.encaje, ['{"organization_id":1}', "ES-1"], ['{"organization_id":2}', "ES-1"], ["{}", "ES-2"]),

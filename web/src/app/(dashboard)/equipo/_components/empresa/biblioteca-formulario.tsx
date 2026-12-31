@@ -19,7 +19,7 @@ import {
   type TipoDocumentoBiblioteca,
 } from "@/lib/biblioteca";
 import { formatTamano } from "@/lib/utils";
-import { useOrganizationCapabilities } from "../_hooks/use-organization-capacidad";
+import { useOrganizationCapabilities } from "../../_hooks/use-organization-capacidad";
 
 const NINGUNA = "ninguna";
 

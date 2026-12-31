@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Editor de fila de un documento acreditativo del perfil de capacidad.
+ * Editor de fila de un documento acreditativo.
  *
  * Desde v147 la fila declara su **tipo**: certificación técnica (lo que el
  * checklist contrasta con el pliego) o documentación administrativa (estar al
@@ -13,8 +13,9 @@
 import * as React from "react";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { TIPO_DOCUMENTO_LABELS, type TipoDocumento } from "../_lib/etiquetas";
-import { Campo, type Certificacion } from "./organizacion-capacidad-filas";
+import { TIPO_DOCUMENTO_LABELS, type TipoDocumento } from "../../_lib/etiquetas";
+import type { Certificacion } from "../../_lib/papeles";
+import { Campo } from "./capacidad-filas";
 
 const TIPOS = Object.keys(TIPO_DOCUMENTO_LABELS) as TipoDocumento[];
 
@@ -31,7 +32,6 @@ export function cambioDeTipo(fila: Certificacion, tipo: TipoDocumento): Partial<
 export function filaDocumento(
   fila: Certificacion,
   actualizar: (cambio: Partial<Certificacion>) => void,
-  editable: boolean,
 ): React.ReactNode {
   // Siempre llega: el servidor lo rellena con `certificacion_tecnica` en lo
   // guardado antes de v147, y una fila nueva nace con él.
@@ -39,11 +39,7 @@ export function filaDocumento(
   return (
     <>
       <Campo etiqueta="Tipo" ancho="min-w-52">
-        <Select
-          value={tipo}
-          disabled={!editable}
-          onValueChange={(value) => actualizar(cambioDeTipo(fila, value as TipoDocumento))}
-        >
+        <Select value={tipo} onValueChange={(value) => actualizar(cambioDeTipo(fila, value as TipoDocumento))}>
           <SelectTrigger>
             <SelectValue />
           </SelectTrigger>
@@ -59,7 +55,6 @@ export function filaDocumento(
       <Campo etiqueta="Nombre" ancho="min-w-56 flex-[2]">
         <Input
           value={fila.nombre}
-          disabled={!editable}
           placeholder={tipo === "certificacion_tecnica" ? "ISO/IEC 27001" : TIPO_DOCUMENTO_LABELS[tipo]}
           onChange={(event) => actualizar({ nombre: event.target.value })}
         />
@@ -68,7 +63,6 @@ export function filaDocumento(
         <Campo etiqueta="Ámbito" ancho="min-w-36">
           <Select
             value={fila.ambito}
-            disabled={!editable}
             onValueChange={(value) => actualizar({ ambito: value as Certificacion["ambito"] })}
           >
             <SelectTrigger>
@@ -85,7 +79,6 @@ export function filaDocumento(
         <Input
           type="date"
           value={fila.vigente_hasta ?? ""}
-          disabled={!editable}
           onChange={(event) => actualizar({ vigente_hasta: event.target.value || null })}
         />
       </Campo>

@@ -12,7 +12,7 @@
  * que deje de pasarse se queda como estaba.
  */
 export function medidas(valores: Readonly<Record<string, string>>) {
-  return (nodo: HTMLElement | null): void => {
+  return (nodo: HTMLElement | SVGElement | null): void => {
     for (const [propiedad, valor] of Object.entries(valores)) nodo?.style.setProperty(propiedad, valor);
   };
 }

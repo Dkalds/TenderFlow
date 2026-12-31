@@ -5,7 +5,7 @@ import documentosApi from "@/test/fixtures/organization-documentos.json";
 import politicaApi from "@/test/fixtures/pursuit-adjuntos-politica.json";
 import { conProveedores } from "@/test/proveedores";
 import { callMethod, respuesta, servir } from "@/test/respuesta-api";
-import { BibliotecaCard } from "../biblioteca-card";
+import { Biblioteca } from "../biblioteca";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const { guardarFichero, rol } = vi.hoisted(() => ({ guardarFichero: vi.fn(), rol: { puedeEscribir: true } }));
@@ -36,7 +36,7 @@ function montar({
     if (metodo === "POST") return respuesta(201, documentosApi[0]);
     throw new Error(`petición inesperada: ${peticion}`);
   });
-  render(<BibliotecaCard organizationId={7} />, { wrapper: conProveedores() });
+  render(<Biblioteca organizationId={7} />, { wrapper: conProveedores() });
   return (metodo: string) =>
     fetchMock.mock.calls.filter((call) => callMethod(call) === metodo) as unknown as [string, RequestInit][];
 }
@@ -45,7 +45,7 @@ afterEach(() => {
   rol.puedeEscribir = true;
 });
 
-describe("BibliotecaCard", () => {
+describe("Biblioteca", () => {
   it("lista con su vigencia, avisa de lo caducado y de la fecha que no cuadra, y filtra por tipo", async () => {
     montar();
 

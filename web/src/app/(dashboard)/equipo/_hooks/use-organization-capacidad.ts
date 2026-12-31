@@ -4,7 +4,7 @@
  * Identidad fiscal y perfil de capacidad de la organización (S2.1 y S2.2).
  *
  * Vive aquí y no en `hooks/use-organization.ts` porque solo lo consume la
- * pestaña «Organización» de `/equipo`, igual que `use-invitations.ts`. Los
+ * pestaña «Empresa» de `/equipo`, igual que `use-invitations.ts`. Los
  * tipos salen del cliente generado (`Schemas[...]`): la forma la define el
  * backend, no este fichero.
  *
@@ -25,7 +25,6 @@ export type OrganizationNifs = Schemas["OrganizationNifsOut"];
 export type OrganizationNifIn = Schemas["OrganizationNif"];
 export type OrganizationCapabilities = Schemas["OrganizationCapabilitiesOut"];
 export type OrganizationCapabilitiesIn = Schemas["OrganizationCapabilities"];
-export type OrganizationCapabilityField = NonNullable<OrganizationCapabilities["campos_incompletos"]>[number];
 
 /**
  * Las claves viven en `organizationKeys`: los primeros pasos del Resumen leen
@@ -61,6 +60,9 @@ export function useSaveOrganizationNifs(organizationId: number | null) {
       // resueltos contra el maestro), así que una recarga solo repetiría la
       // misma respuesta y haría parpadear la tabla.
       queryClient.setQueryData(capacidadKeys.nifs(organizationId), data);
+      // De los NIF salen las referencias que se proponen y qué documentos se rellenan solos.
+      void queryClient.invalidateQueries({ queryKey: capacidadKeys.capabilities(organizationId) });
+      void queryClient.invalidateQueries({ queryKey: organizationKeys.alcance(organizationId) });
     },
   });
 }
@@ -78,21 +80,54 @@ export function useOrganizationCapabilities(organizationId: number | null) {
 export function useSaveOrganizationCapabilities(organizationId: number | null) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "No se pudo guardar el perfil de capacidad" },
-    mutationFn: (body: OrganizationCapabilitiesIn) =>
-      apiMutate<OrganizationCapabilities>("PUT", `/api/v1/organizations/${organizationId}/capabilities`, body),
+    meta: { errorTitle: "No se pudo guardar lo que acredita la empresa" },
+    /**
+     * El `PUT` reemplaza el perfil entero, y aquí se edita por partes: el resto se
+     * lee en el momento, no de la caché, para no pisar lo que guardó otra persona.
+     */
+    mutationFn: async (cambio: (guardado: OrganizationCapabilitiesIn) => Partial<OrganizationCapabilitiesIn>) => {
+      const url = `/api/v1/organizations/${organizationId}/capabilities`;
+      const { certificaciones, facturacion, referencias, perfiles_equipo } =
+        await fetchWithAuth<OrganizationCapabilities>(url);
+      const guardado = {
+        certificaciones: certificaciones ?? [],
+        facturacion: facturacion ?? [],
+        referencias: referencias ?? [],
+        perfiles_equipo: perfiles_equipo ?? [],
+      };
+      return apiMutate<OrganizationCapabilities>("PUT", url, { ...guardado, ...cambio(guardado) });
+    },
     onSuccess: (data) => {
       queryClient.setQueryData(capacidadKeys.capabilities(organizationId), data);
       // La biblioteca enlaza sus certificados por el nombre que hay aquí.
       void queryClient.invalidateQueries({ queryKey: bibliotecaKeys.lista(organizationId) });
+      return queryClient.invalidateQueries({ queryKey: organizationKeys.alcance(organizationId) });
     },
   });
 }
 
-/** Etiqueta en castellano de cada familia que el checklist puede echar en falta. */
-export const CAMPO_LABELS: Record<OrganizationCapabilityField, string> = {
-  certificaciones: "Certificaciones",
-  facturacion: "Facturación anual",
-  referencias: "Referencias de contratos",
-  perfiles_equipo: "Perfiles de equipo",
-};
+/** A cuántos concursos abiertos llega la empresa y qué le abriría más. */
+export function useAlcance(organizationId: number | null) {
+  return useQuery({
+    queryKey: organizationKeys.alcance(organizationId),
+    queryFn: ({ signal }) =>
+      fetchWithAuth<Schemas["AlcanceEmpresa"]>(`/api/v1/organizations/${organizationId}/alcance`, { signal }),
+    enabled: organizationId != null,
+    staleTime: 5 * 60_000,
+    meta: META_ERROR_EN_LINEA,
+  });
+}
+
+/** Qué es un certificado y hasta cuándo vale, leído de su PDF. No lo guarda. */
+export function useLeerCertificado(organizationId: number) {
+  return useMutation({
+    // Si no se puede leer, se escribe a mano: lo dice la propia pantalla.
+    meta: META_ERROR_EN_LINEA,
+    mutationFn: (fichero: File) =>
+      fetchWithAuth<Schemas["LecturaCertificado"]>(`/api/v1/organizations/${organizationId}/documentos/lectura`, {
+        method: "POST",
+        body: fichero,
+        headers: { "Content-Type": "application/pdf" },
+      }),
+  });
+}
