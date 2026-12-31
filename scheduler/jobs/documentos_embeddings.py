@@ -542,7 +542,8 @@ def _run_facts_phase(
     degradado sin otro que lo confirme (``SinSegundoLectorError``). Cortan
     el lote en el primero y dejan la causa en ``counts["credencial_rechazada"]``
     o ``counts["modelo_no_disponible"]`` para que ``run_cli`` la nombre en la
-    alerta.
+    alerta. Sin presupuesto, o con la IA apagada, también se corta, pero no es un
+    error: lo que queda va a ``aplazados``, y ``counts["corte"]`` dice por qué.
 
     Con ``relectura`` el lote son las fichas «a revisar» y las fallidas que nadie
     más repite, por fecha de cierre (``list_relecturas``), y para al gastar medio
@@ -570,7 +571,7 @@ def _run_facts_phase(
         return counts
 
     from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
-    from llm.budget import get_budget_guard, queda_medio_mes
+    from llm.budget import LLMBudgetExceeded, get_budget_guard, queda_medio_mes
     from llm.providers import LLMAuthError, LLMModelUnavailableError
     from services.modelos_llm import modelo_para
     from services.rag.fact_sheet import (
@@ -624,6 +625,12 @@ def _run_facts_phase(
                     licitacion_id,
                     model=settings.PLIEGO_FACTS_MODEL,
                 )
+            except LLMBudgetExceeded as exc:
+                # Los demás hilos topan solos en su siguiente petición.
+                cola.appendleft(licitacion_id)
+                with cerrojo:
+                    counts["corte"] = exc.motivo
+                return
             except (LLMAuthError, LLMModelUnavailableError, SinSegundoLectorError) as exc:
                 # Del run #50 (2026-08-31) al #60 (2026-09-10) cada licitación del
                 # lote repitió el mismo 401 y quedó con su ficha en `failed`, que la
@@ -693,6 +700,7 @@ def _run_facts_phase(
             procesadas=counts["procesadas"],
             aplazados=counts["aplazados"],
             max_seconds=max_seconds,
+            corte=counts.get("corte"),
         )
     return counts
 

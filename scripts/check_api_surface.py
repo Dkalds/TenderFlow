@@ -539,6 +539,11 @@ NUEVAS: dict[str, str] = {
         "detalle es para quien licita y no lleva errores ni colas, y cada cola se lista "
         "entera, sin poder preguntar qué hay de un expediente."
     ),
+    "GET /api/v1/admin/ia": (
+        "Se miró GET /admin/ejecuciones (pasos y cola, sin gasto), GET /metrics (Prometheus, "
+        "sin topes ni cuentas) y GET /models/{name}/versions (los modelos propios de ML, no "
+        "los de lenguaje): ninguno dice cuánto se ha gastado ni qué modelo hace cada tarea."
+    ),
 }
 
 

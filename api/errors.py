@@ -18,6 +18,7 @@ from psycopg.errors import QueryCanceled
 from pydantic import TypeAdapter
 
 from api import errores_registrados
+from llm.budget import IAApagada, LLMBudgetExceeded
 from observability.logging import get_logger
 from services import cartera, cuentas, obligaciones_contrato, organizations, pursuits
 from services.go_no_go import ChecklistNotFoundError
@@ -172,6 +173,12 @@ class ReautenticacionRequerida(HTTPException):
 
     def __init__(self, detail: str) -> None:
         super().__init__(status_code=403, detail=detail)
+
+
+#: Tipo del 429 que da la IA cuando la apagó el administrador. No es un tope de
+#: quien pregunta, así que el cliente enseña el ``detail`` tal cual
+#: (``web/src/lib/query-feedback.ts``). Con un 503 contaría como caída.
+TIPO_IA_APAGADA = "https://licitaciones-sap/errors/ia-apagada"
 
 
 def problem_consulta_cancelada() -> ProblemDetail:
@@ -431,6 +438,16 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     for tipo, status_code in _ESTADO_DEL_RECHAZO.items():
         app.add_exception_handler(tipo, partial(rechazo_handler, status_code))
+
+    @app.exception_handler(LLMBudgetExceeded)
+    async def tope_de_ia_handler(_request: Request, exc: LLMBudgetExceeded) -> JSONResponse:
+        return respuesta_problema(_problema(429, exc.para_personas))
+
+    @app.exception_handler(IAApagada)
+    async def ia_apagada_handler(_request: Request, exc: IAApagada) -> JSONResponse:
+        return respuesta_problema(
+            _problema(429, str(exc)).model_copy(update={"type": TIPO_IA_APAGADA})
+        )
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(

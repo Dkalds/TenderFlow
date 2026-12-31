@@ -13,7 +13,7 @@ import requests
 
 from db import registros_mantenimiento as registros
 from db.repositories.modelos_llm import Evaluacion, ModeloEvaluado
-from llm.budget import LLMBudgetExceeded
+from llm.budget import IAApagada, LLMBudgetExceeded
 from llm.providers import LLMAuthError
 from scheduler.jobs import modelos_ia
 from services import bateria_modelos, modelos_llm
@@ -255,6 +255,23 @@ def test_sin_presupuesto_se_para_y_se_sigue_otro_dia(mundo: _Mundo) -> None:
     r = modelos_ia.run()
     assert len(mundo.probados) == 1
     assert "presupuesto" in r["corte"] and not r["avisar"]
+
+
+@pytest.mark.parametrize(
+    ("corte", "avisa"), [(IAApagada(), False), (LLMBudgetExceeded("daily", 5.0, 5.0), True)]
+)
+def test_con_la_ia_apagada_no_se_avisa_de_que_falta_modelo(
+    mundo: _Mundo, corte: LLMBudgetExceeded, avisa: bool
+) -> None:
+    """Sin titular y sin nada por estrenar avisa, salvo que alguien la apagara a propósito."""
+
+    def _falla(_modelo: str) -> None:
+        raise corte
+
+    mundo.fallo = _falla
+    r = modelos_ia.run()
+    assert r["sin_titular"] and r["corte"] == corte.motivo
+    assert r["avisar"] is avisa
 
 
 def test_medio_presupuesto_del_dia_se_guarda_para_los_clientes(mundo: _Mundo, monkeypatch) -> None:

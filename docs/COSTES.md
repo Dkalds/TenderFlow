@@ -107,15 +107,33 @@ tope es exigible en tiempo de ejecución:
 | `LLM_BUDGET_USD_MONTHLY` | 50,00 | Gasto mensual de toda la plataforma |
 | `LLM_BUDGET_USD_DAILY_PER_USER` | 1,00 | Gasto diario por usuario |
 | `LLM_BUDGET_USD_DAILY_PER_ORG` | ver `.env.example` | Gasto diario por organización (C2.9) |
-| `LLM_BUDGET_MODE` | `enforce` | `monitor` solo cuenta; `enforce` devuelve 429 |
+| `LLM_BUDGET_MODE` | `enforce` | `monitor` cuenta y avisa; `enforce`, además, devuelve 429 |
+
+Un tope a 0 no apaga la IA: la deja sin tope.
 
 ```bash
 make status   # imprime el presupuesto LLM configurado
 ```
 
-La alerta `LLMBudgetExceeded` ya existe en
-`observability/alert_rules.yml`. Es el único coste de esta página que avisa
-solo.
+**Avisa solo**, y es el único coste de esta página que lo hace: al pasar del 80 % de
+un tope de la plataforma, y al agotarlo, sale un correo a `ALERT_EMAIL_TO`, uno de
+cada por día o por mes (`llm/budget.py`). Los topes por usuario y por organización no
+avisan. La regla `LLMBudgetExceeded` de `observability/alert_rules.yml` no manda nada
+mientras Prometheus siga sin desplegar
+([observability-alerts.md](runbooks/observability-alerts.md)).
+
+Cuenta lo que se apunta en el Redis compartido. El etiquetado y el consenso que corren
+al cerrar `scrape-daily` no lo tienen: ni suman ni ven lo gastado por los demás, así que
+el tope no los para y apagar la IA sí. A quien topa, la API le dice qué límite es y hasta
+cuándo, sin importes: esos van al log (`llm_budget_exceeded`).
+
+**Verlo y apagarla**: Ops › Ejecuciones › «Inteligencia artificial» enseña lo gastado
+hoy y este mes contra cada tope, quién gasta más hoy, cuánto de hoy es de trabajos
+automáticos y qué modelo hace cada tarea, y tiene el botón que apaga la IA para todos.
+Es la bandera `ia_apagada`: queda en la auditoría, corta también en `monitor` y en los
+trabajos sin Redis, y tarda como mucho un minuto, sin desplegar. Mientras, los trabajos
+por lotes se saltan sin gastar los intentos de ningún expediente, y siguen donde estaban
+al encenderla.
 
 ### 5.1 Ficha nocturna del pliego (D52 del plan 2026-10)
 
@@ -253,7 +271,8 @@ minutos de PR.
 
 | Ámbito | Umbral | Qué se hace al superarlo |
 |---|---|---|
-| LLM diario | `LLM_BUDGET_USD_DAILY` | `LLMBudgetExceeded` dispara; las peticiones nuevas reciben 429 con el cubo agotado |
+| LLM, del día y del mes | 80 % de `LLM_BUDGET_USD_DAILY` y de `LLM_BUDGET_USD_MONTHLY` | un correo por ventana (§5); se decide si bajar trabajo o dejarlo llegar |
+| LLM, del día y del mes | 100 % de cada uno | otro correo; con `enforce`, las peticiones nuevas reciben 429 y los lotes que ven el contador (§5) se paran hasta que cambia el día o el mes (UTC) |
 | Total mensual de la plataforma | **por fijar** tras la primera medición | revisión del mantenedor en la revisión mensual |
 
 El umbral total no se fija con una cifra inventada. Se fija en la primera

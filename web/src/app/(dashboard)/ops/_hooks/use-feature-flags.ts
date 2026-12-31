@@ -41,6 +41,8 @@ export function useGuardarFeatureFlags() {
       void queryClient.invalidateQueries({ queryKey: featureFlagKeys.all });
       void queryClient.invalidateQueries({ queryKey: adminKeys.auditoria });
       toast.success("Cambios guardados");
+      // Se espera: el botón que apaga la IA no puede volver a ofrecer lo que se acaba de hacer.
+      return queryClient.invalidateQueries({ queryKey: adminKeys.ia });
     },
   });
 }

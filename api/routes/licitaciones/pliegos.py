@@ -22,7 +22,7 @@ from fastapi import (
 )
 from pydantic import BaseModel
 
-from api.concurrency import run_db
+from api.concurrency import run_db, run_io
 from api.identidad import resolver_id_externo
 from api.routes.dual_auth import require_any_auth
 from api.routes.licitaciones._base import (
@@ -52,7 +52,7 @@ router = APIRouter(tags=["licitaciones"])
     summary="Guion de la oferta técnica: esquema de puntos con citas al pliego",
     responses={
         401: {"description": "Autenticación inválida"},
-        429: {"description": "Presupuesto LLM agotado"},
+        429: {"description": "Presupuesto LLM agotado o IA apagada"},
     },
 )
 async def post_guion_oferta(
@@ -72,7 +72,7 @@ async def post_guion_oferta(
     documentos que la organización activa marcó indexables (ADR-040). Se buscan
     en cada petición y no se guardan con el guion, que es común a todas.
     """
-    from llm.budget import LLMBudgetExceeded, bind_budget_org, bind_budget_subject
+    from llm.budget import bind_budget_org, bind_budget_subject
 
     def _trabajo() -> GuionOferta:
         bind_budget_subject(sujeto_del_principal(ctx))
@@ -83,10 +83,7 @@ async def post_guion_oferta(
         organizacion = organizacion_para_citas(ctx)
         return guion if organizacion is None else con_citas_de_organizacion(guion, organizacion)
 
-    try:
-        return await run_db(_trabajo)
-    except LLMBudgetExceeded as exc:
-        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    return await run_db(_trabajo)
 
 
 @router.get(
@@ -244,6 +241,7 @@ class FactSheetExtractionState(BaseModel):
         202: {"description": "Extracción encolada (o ya en cola)"},
         401: {"description": "Autenticación inválida"},
         404: {"description": "Licitación no encontrada"},
+        429: {"description": "Presupuesto LLM agotado o IA apagada"},
     },
 )
 async def extract_tender_fact_sheet_async(
@@ -263,6 +261,7 @@ async def extract_tender_fact_sheet_async(
     otra.
     """
     from config import settings
+    from llm.budget import get_budget_guard
     from services.jobs import TIPO_FICHA_PLIEGO, enqueue
 
     # 404 ANTES de encolar: con un id inexistente el trabajo acabaría
@@ -273,6 +272,8 @@ async def extract_tender_fact_sheet_async(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Licitación '{id_externo}' no encontrada.",
         )
+    # Aquí y no solo en el worker: quien la pide se entera ya, no tras sondear.
+    await run_io(get_budget_guard().check, sujeto_del_principal(ctx), str(ctx["organization_id"]))
 
     # ``enqueue`` solo mira los trabajos de su organización, y la ficha es de todas.
     en_marcha = await get_tender_fact_sheet_state(ctx=ctx, id_externo=id_externo)

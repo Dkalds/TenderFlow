@@ -34,6 +34,7 @@ vi.mock("@/lib/analytics", () => ({ registrarEvento }));
 import { ChatThread, detalleDeFalloIA, mensajeDeFalloIA } from "@/components/chat-thread";
 import { FeedbackButtons } from "@/components/feedback-buttons";
 import { ApiError, MENSAJE_SIN_CONEXION, mensajePorEstado } from "@/lib/api-client";
+import { TIPO_IA_APAGADA } from "@/lib/query-feedback";
 import { toast } from "@/lib/toast";
 
 const yo = (content: string): ChatTurn => ({ role: "user", content });
@@ -201,6 +202,11 @@ describe("fallo de una llamada del asistente", () => {
     expect(mensajeDeFalloIA(new Error("boom"))).toBe(
       "El asistente no pudo responder. Vuelve a intentarlo en unos segundos.",
     );
+  });
+
+  it("con la IA apagada dice quién la apagó, no «demasiadas peticiones»", () => {
+    const apagada = "La IA está apagada por el administrador de la plataforma.";
+    expect(mensajeDeFalloIA(new ApiError(429, apagada, TIPO_IA_APAGADA))).toBe(apagada);
   });
 
   it("el detalle técnico lleva estado, ruta y el `detail` que mandó la API", () => {

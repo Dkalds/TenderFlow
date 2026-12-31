@@ -16,7 +16,7 @@ import { useFactSheetDocumentos } from "@/hooks/use-tender-fact-sheet";
 import { ApiError } from "@/lib/api-client";
 import type { DocumentoSummary, EvidenceRef } from "@/lib/api-types";
 import { ICONO_CONCEPTO } from "@/lib/iconos";
-import { getErrorMessage } from "@/lib/query-feedback";
+import { getErrorMessage, TIPO_IA_APAGADA } from "@/lib/query-feedback";
 
 /** El mismo que el botón de la cabecera (`ficha-cabecera.tsx`). */
 const IconoGuion = ClipboardList;
@@ -120,9 +120,10 @@ export function GuionOfertaPanel({
 
   const error = generar.error;
   // El 429 trae en su `detail` cuándo vuelve a haber presupuesto: es lo que
-  // hay que leer. El resto, con el mensaje humano de siempre.
+  // hay que leer. El resto (y la IA apagada, que también es un 429), con el
+  // mensaje humano de siempre.
   const mensajeError =
-    error instanceof ApiError && error.status === 429
+    error instanceof ApiError && error.status === 429 && error.tipo !== TIPO_IA_APAGADA
       ? `Presupuesto de IA agotado: ${error.message}`
       : error
         ? getErrorMessage(error, "accion")
