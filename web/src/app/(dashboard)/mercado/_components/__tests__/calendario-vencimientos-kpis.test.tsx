@@ -7,7 +7,13 @@ vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 import { irA } from "@/test/navegacion-superficial";
 import { CalendarioVencimientosKpis, EnlaceSieteDias, ProximosSieteDias } from "../calendario-vencimientos-kpis";
 
-const kpis = (vencen_7d: number) => ({ hoy: "2026-12-28", vencen_7d, vencen_hoy: 0, vencen_resto_mes: 0 });
+const kpis = (vencen_7d: number) => ({
+  en_plazo: 0,
+  hoy: "2026-12-28",
+  vencen_7d,
+  vencen_hoy: 0,
+  vencen_resto_mes: 0,
+});
 
 beforeEach(() => irA("/mercado?ccaa=Madrid"));
 
@@ -56,6 +62,7 @@ it("«Vencen hoy» solo lleva el foco de la tira si vence algo", () => {
     hasta: "2026-12-31",
     dias: [],
     total: 0,
+    despues: 0,
     dia_pico: null,
     kpis: { ...kpis(0), vencen_hoy },
   });

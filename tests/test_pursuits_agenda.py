@@ -527,7 +527,7 @@ class TestAnticipada:
         ("fin", "banda", "due_date"),
         [
             pytest.param("2027-05-31", "despues", date(2026, 11, 30), id="ventana_por_abrir"),
-            # Se está a tiempo: ni «Vencidas» ni el carril rojo del Resumen.
+            # Se está a tiempo: no va en «Vencidas».
             pytest.param("2026-12-31", "mes", date(2026, 6, 30), id="ventana_abierta"),
             pytest.param(None, "sin_fecha", None, id="sin_fecha_de_fin"),
         ],

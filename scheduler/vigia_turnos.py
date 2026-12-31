@@ -30,14 +30,13 @@ import socket
 import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from functools import partial
 
 from db import registros_mantenimiento
 from db.job_locks import acquire
 from observability.logging import get_logger
 from observability.ops_events import flush_events
 from scheduler.rescate_turnos import rescatar, umbrales_del_vigia
-from shared.github_actions import token_de_instalacion
+from shared.github_actions import credencial_de_actions
 
 log = get_logger(__name__)
 
@@ -122,28 +121,23 @@ def arrancar_en_hilo() -> VigiaTurnos | None:
         except Exception as exc:
             log.warning("vigia_turnos_marca_sin_borrar", error=str(exc)[:200])
         return None
-    repo = settings.VIGIA_TURNOS_REPO
-    app_id = settings.VIGIA_TURNOS_APP_ID.strip()
-    clave = settings.VIGIA_TURNOS_APP_PRIVATE_KEY.get_secret_value().strip()
-    # Pegado con un salto de línea, `http.client` lo imprimiría entero en su error.
-    token = settings.VIGIA_TURNOS_GITHUB_TOKEN.get_secret_value().strip()
-    pedir_token: Callable[[], str]
-    if app_id and clave:
-        credencial = "app"
-        pedir_token = partial(token_de_instalacion, repo, app_id=app_id, clave_pem=clave)
-    elif token:
-        credencial = "token"
-        pedir_token = lambda: token  # noqa: E731 -- el mismo hueco que la App
-    else:
+    credencial = credencial_de_actions()
+    if credencial is None:
         log.warning(
             "vigia_turnos_sin_token",
             falta="VIGIA_TURNOS_APP_ID y VIGIA_TURNOS_APP_PRIVATE_KEY",
             respaldo="rescate-turnos.yml",
         )
         return None
-    vigia = VigiaTurnos(repo=repo, pedir_token=pedir_token, minutos=settings.VIGIA_TURNOS_MINUTOS)
+    vigia = VigiaTurnos(
+        repo=credencial.repo,
+        pedir_token=credencial.pedir_token,
+        minutos=settings.VIGIA_TURNOS_MINUTOS,
+    )
     vigia.arrancar()
     log.info(
-        "vigia_turnos_arrancado", cada_minutos=settings.VIGIA_TURNOS_MINUTOS, credencial=credencial
+        "vigia_turnos_arrancado",
+        cada_minutos=settings.VIGIA_TURNOS_MINUTOS,
+        credencial=credencial.tipo,
     )
     return vigia

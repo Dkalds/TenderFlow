@@ -81,7 +81,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       // dashboard: un absoluto sin ancestro posicionado —un `sr-only`— tomaría
       // el viewport como bloque contenedor, `main` no lo recortaría y alargaría
       // el documento.
-      className="relative min-h-0 flex-1 overflow-auto"
+      className="scroll-del-mapa relative min-h-0 flex-1 overflow-auto"
     >
       {/* Primero de todo: es el centinela que decide si el cromo de arriba
           dibuja su borde. Tiene que ser el primer hijo del contenedor con

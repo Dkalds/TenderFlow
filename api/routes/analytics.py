@@ -184,6 +184,9 @@ def calendario_vencimientos(
     estado: str | None = Query(default=None, max_length=200, description="Filter by estado"),
     q: str | None = Query(default=None, max_length=200, description="Free-text search"),
     importe_min: float | None = Query(default=None, ge=0, description="Min tender budget (EUR)"),
+    importe_max: ImporteMax = None,
+    provincia: Provincia = None,
+    procedimiento: Procedimiento = None,
     solo_abiertas: bool = Query(default=False, description="Sólo las que siguen abiertas"),
     _user: Principal = Depends(require_analytics_auth),
 ) -> VencimientosResult:
@@ -192,7 +195,8 @@ def calendario_vencimientos(
     Cada día cuenta exactamente las licitaciones que devuelve
     `GET /licitaciones?cierre_desde=D&cierre_hasta=D` con el mismo ámbito: es
     el listado al que enlaza el calendario. Los KPIs (`vencen_hoy`,
-    `vencen_7d`, `vencen_resto_mes`) son relativos a hoy, no a la ventana.
+    `vencen_7d`, `vencen_resto_mes`, `en_plazo`) son relativos a hoy, no a la
+    ventana.
     """
     try:
         validar_ventana(desde, hasta)
@@ -208,6 +212,9 @@ def calendario_vencimientos(
         estado=estado,
         q=q,
         importe_min=importe_min,
+        importe_max=importe_max,
+        provincia=provincia,
+        procedimiento=procedimiento,
         solo_abiertas=solo_abiertas,
     )
     return get_vencimientos(filters)

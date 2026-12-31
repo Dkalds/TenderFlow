@@ -19,6 +19,7 @@ from services.analytics.vencimientos import (
     VentanaInvalida,
     dia_pico,
     get_vencimientos,
+    tramo_pico,
     validar_ventana,
     ventanas_kpi,
 )
@@ -63,6 +64,24 @@ def test_dia_pico_primer_maximo_y_vacio():
     assert dia_pico([]) is None
 
 
+def test_tramo_pico_son_cinco_dias_seguidos_de_calendario():
+    dias = [
+        VencimientoDia(fecha=fecha, count=count, importe=0)
+        for fecha, count in [
+            ("2026-12-30", 4),
+            ("2027-01-08", 13),
+            ("2027-01-11", 18),
+            ("2027-01-12", 15),
+            # A cinco días del 8: ya no entra, aunque sea el siguiente con cierres.
+            ("2027-01-13", 7),
+        ]
+    ]
+    tramo = tramo_pico(dias)
+    assert tramo is not None
+    assert (tramo.desde, tramo.hasta, tramo.count) == ("2027-01-08", "2027-01-12", 46)
+    assert tramo_pico([]) is None
+
+
 @pytest.fixture()
 def repo(monkeypatch) -> MagicMock:
     doble = MagicMock()
@@ -70,7 +89,13 @@ def repo(monkeypatch) -> MagicMock:
         {"dia": "2026-09-20", "count": 2, "importe": 1500.0},
         {"dia": "2026-09-22", "count": 5, "importe": None},
     ]
-    doble.vencimientos_kpis.return_value = {"hoy": 1, "proximos_7d": 7, "resto_mes": 9}
+    doble.vencimientos_kpis.return_value = {
+        "hoy": 1,
+        "proximos_7d": 7,
+        "resto_mes": 9,
+        "tras_ventana": 3,
+        "en_plazo": 12,
+    }
     monkeypatch.setattr(v_mod, "_repo", doble)
     return doble
 
@@ -101,6 +126,13 @@ def test_get_vencimientos_ensambla_serie_pico_y_kpis(repo):
     assert repo.vencimientos_kpis.call_args.kwargs["manana_iso"] == "2026-09-20"
 
 
+def test_hoy_es_el_de_la_peninsula(repo, monkeypatch):
+    """Pasada la medianoche en Madrid, el día de UTC aún es ayer: sus cierres ya no están en plazo."""
+    monkeypatch.setattr(v_mod, "hoy_peninsular", lambda: date(2026, 10, 15))
+    ventana = VencimientosFilters(desde=date(2026, 1, 1), hasta=date(2026, 1, 1))
+    assert get_vencimientos(ventana).kpis.hoy == "2026-10-15"
+
+
 def test_get_vencimientos_valida_la_ventana_antes_de_consultar(repo):
     with pytest.raises(VentanaInvalida):
         get_vencimientos(VencimientosFilters(desde=date(2026, 1, 1), hasta=date(2028, 1, 1)))
@@ -115,7 +147,18 @@ def test_ruta_traduce_ventana_invalida_a_422():
     # `cache_response` envuelve la función; `__wrapped__` es la ruta desnuda.
     ruta = getattr(calendario_vencimientos, "__wrapped__", calendario_vencimientos)
     sin_filtrar = dict.fromkeys(
-        ("fecha_desde", "fecha_hasta", "ccaa", "tecnologia", "estado", "q", "importe_min")
+        (
+            "fecha_desde",
+            "fecha_hasta",
+            "ccaa",
+            "tecnologia",
+            "estado",
+            "q",
+            "importe_min",
+            "importe_max",
+            "provincia",
+            "procedimiento",
+        )
     )
     with pytest.raises(HTTPException) as exc:
         ruta(
@@ -181,18 +224,23 @@ def test_vencimientos_cuentan_lo_mismo_que_el_listado_del_dia(tmp_db):
 
 
 def test_vencimientos_respetan_el_ambito_global(tmp_db):
+    galicia = {"fecha_limite": "2026-09-20", "ccaa": "Galicia", "importe": 100.0}
     _sembrar(
         {"id_externo": "G1", "fecha_limite": "2026-09-20"},
-        {"id_externo": "G2", "fecha_limite": "2026-09-20", "ccaa": "Galicia"},
-        {"id_externo": "G3", "fecha_limite": "2026-09-20", "ccaa": "Galicia", "estado": "RES"},
+        {**galicia, "id_externo": "G2"},
+        {**galicia, "id_externo": "G3", "estado": "RES"},
+        {**galicia, "id_externo": "G4", "importe": 900.0},
+        # Tras la ventana, y en otro año: «después» no tiene techo.
+        {**galicia, "id_externo": "G5", "fecha_limite": "2028-02-01T14:00:00+01:00"},
     )
     res = get_vencimientos(
         VencimientosFilters(
             desde=date(2026, 9, 1),
             hasta=date(2026, 9, 30),
             ccaa="Galicia",
+            importe_max=500.0,
             solo_abiertas=True,
         ),
         hoy=date(2026, 9, 1),
     )
-    assert res.total == 1
+    assert (res.total, res.despues, res.kpis.en_plazo) == (1, 1, 2)

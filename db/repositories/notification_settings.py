@@ -7,10 +7,11 @@ siempre (``scheduler.pipeline_pasos_impl._VENTANA_ENTREGA_HORAS``).
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date
-from typing import Any
+
+from psycopg.rows import TupleRow
 
 from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts
@@ -41,7 +42,7 @@ class Entrega:
         return self.pausa_hasta is not None and self.pausa_hasta > hoy
 
 
-def _entrega(fila: Sequence[Any]) -> Entrega:
+def _entrega(fila: TupleRow) -> Entrega:
     return Entrega(
         user_id=int(fila[0]),
         pausa_hasta=fila[1],
@@ -117,7 +118,7 @@ def horas_elegidas() -> list[int]:
     return [int(fila[0]) for fila in filas]
 
 
-def exportar_de_usuario(user_id: int) -> list[dict[str, Any]]:
+def exportar_de_usuario(user_id: int) -> list[dict[str, object]]:
     """La fila tal cual, para el export RGPD."""
     with connect_read() as c:
         return rows_to_dicts(c.execute(_COLS + "WHERE user_id = %s", (user_id,)))

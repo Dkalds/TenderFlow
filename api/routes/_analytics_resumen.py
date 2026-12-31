@@ -1,4 +1,10 @@
-"""Bloques de la pantalla Resumen: ``/analytics/resumen/*``."""
+"""``/analytics/resumen/*``.
+
+El nombre es de cuando todo se pintaba en el Resumen. Hoy ``novedades`` es suya,
+``desde-mi-ultima-visita`` de Mi Watchlist y ``timeline`` de las tendencias de
+Mercado; ``hoy`` no tiene consumidor en la web y ``sankey`` y ``top`` están
+deprecadas.
+"""
 
 from __future__ import annotations
 
@@ -56,6 +62,7 @@ async def resumen_novedades(
     provincia: Provincia = None,
     procedimiento: Procedimiento = None,
     solo_abiertas: bool = Query(default=False, description="Sólo las que siguen abiertas"),
+    en_plazo: bool = Query(default=False, description="Sólo las que cierran hoy o después"),
     ctx: Principal = Depends(require_analytics_auth),
 ) -> ResumenNovedadesResult:
     """Licitaciones publicadas desde tu última visita, en el ámbito pedido.
@@ -65,8 +72,8 @@ async def resumen_novedades(
     `desde` coincide con el de esa banda y «marcar todo como visto» mueve las
     dos. Sin última visita, el corte es el tope.
 
-    Acepta el ámbito entero de la barra de filtros, como `/resumen/hoy`: es la
-    cifra de «Nuevas» de la banda «Mercado abierto». Sin filtros, el mercado
+    Acepta el ámbito entero de la barra de filtros: es la cifra de nuevas que el
+    Resumen enseña junto a las que están en plazo. Sin filtros, el mercado
     entero.
 
     **No se cachea**, por lo mismo que aquella: el corte se mueve con cada
@@ -89,7 +96,7 @@ async def resumen_novedades(
         )
         last_seen = get_last_seen_ts(user_id=int(ctx["user_id"]))
         desde, _recortada = corte_ultima_visita(last_seen)
-        return get_resumen_novedades_desde(desde.isoformat(), ambito)
+        return get_resumen_novedades_desde(desde.isoformat(), ambito, en_plazo=en_plazo)
 
     return await run_db(_trabajo)
 
@@ -145,10 +152,10 @@ async def resumen_desde_ultima_visita(
 async def resumen_marcar_visto(
     ctx: Principal = Depends(require_any_auth),
 ) -> VisitaMarcada:
-    """F5.4 — «marcar todo como visto» en la banda del Resumen.
+    """F5.4 — «Marcar todo como visto» en la banda de Mi Watchlist.
 
-    La última visita es la lectura más reciente de la campana, y hasta ahora
-    solo avanzaba leyendo notificaciones concretas. Esto la mueve a ahora sin
+    La última visita es la lectura más reciente de la campana, que avanza
+    leyendo notificaciones concretas. Esto la mueve a ahora sin
     tocar ninguna: la siguiente lectura de la banda empieza aquí. Es personal
     —la marca es del principal, nunca de un parámetro— y no depende de la
     organización, igual que la marca que lee el GET.
@@ -180,7 +187,7 @@ def resumen_hoy(
     """Para hoy — calientes, vencimientos, nuevas.
 
     Acepta el ámbito entero de la barra de filtros, con la semántica del
-    listado (`GET /licitaciones`): la tarjeta y el listado que abre miden lo
+    listado (`GET /licitaciones`): la cifra y el listado filtrado igual miden lo
     mismo. `vencen_48h` cuenta solo las abiertas, e `importe_p75` es el umbral
     del ámbito con el que se contó `calientes`.
     """
@@ -218,10 +225,9 @@ def resumen_timeline(
         default=False,
         description=(
             "Reparte las filas por toda la ventana (muestra sistemática) en vez "
-            "de devolver las más recientes. Lo pide la nube de puntos del "
-            "Resumen: sin esto, las 1.000 más recientes de una ventana de 30 "
-            "días son 48 horas de datos. La tabla de últimas publicaciones "
-            "necesita el orden contrario, así que el reparto es opt-in."
+            "de devolver las más recientes, que es lo que hace si no se pide. "
+            "Lo pide la nube de puntos de Mercado: sin esto, las 1.000 más "
+            "recientes de una ventana de 30 días son 48 horas de datos."
         ),
     ),
     _user: Principal = Depends(require_analytics_auth),

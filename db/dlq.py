@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Literal, TypedDict, TypeVar
 
 from db.database import connect, connect_read, now_utc_iso
 from observability.logging import get_logger
+from shared.identidad_placsp import PREFIJOS_ACOTADOS_POR_ORGANO
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
@@ -252,6 +253,39 @@ def agotadas_por_cerrar(limit: int) -> list[AgotadaPorCerrar]:
             (limit,),
         )
         return _filas(AgotadaPorCerrar, cur)
+
+
+def expediente_de_fallo(fallo: Fallo | AgotadaPorCerrar) -> str | None:
+    """``id_externo`` del aviso que falló, si ``payload_ref`` lo da."""
+    ref = str(fallo.get("payload_ref") or "")
+    if fallo.get("scope") == "adjudicacion":
+        # licitacion_id:nif:importe (db.upsert)
+        partes = ref.rsplit(":", 2)
+        return partes[0] if len(partes) == 3 else None
+    if fallo.get("scope") == "parse" and ref:
+        # PLACSP deja la clave entera (``clave_de_aviso`` del conector), o el
+        # ``<updated>`` o el fichero si no la pudo leer: esos no casan con ninguna
+        # licitación. PSCP y TED dejan el id sin prefijo.
+        es_clave = ref.split(":", 1)[0] in PREFIJOS_ACOTADOS_POR_ORGANO
+        return ref if es_clave else f"{fallo['fuente']}:{ref}"
+    return None
+
+
+def sin_resolver_de_expediente(id_externo: str) -> list[Fallo]:
+    """Los fallos sin resolver de un aviso concreto, abiertos o agotados, el más nuevo delante."""
+    with connect_read() as c:
+        cur = c.execute(
+            "SELECT id, run_id, fuente, scope, error_type, error_message, "
+            "payload_ref, retry_count, resolved_at, exhausted_at, "
+            "created_at, last_attempt_at "
+            "FROM failed_extractions "
+            "WHERE resolved_at IS NULL AND payload_ref <> '' "
+            # Solo acota: decide expediente_de_fallo.
+            "  AND (strpos(payload_ref, %s) > 0 OR strpos(%s, payload_ref) > 0) "
+            "ORDER BY id DESC",
+            (id_externo, id_externo),
+        )
+        return [f for f in _filas(Fallo, cur) if expediente_de_fallo(f) == id_externo]
 
 
 def ultimas_extracciones(ids: Collection[str]) -> dict[str, str]:

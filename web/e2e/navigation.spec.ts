@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { ALL_PAGES } from "../src/lib/navigation";
 import { legacyRedirects, redirectsDeEspaciosAbsorbidos, VISTAS_MUDADAS } from "../src/lib/space-views";
+import { SEED_LICITACION } from "./fixtures";
 
 /**
  * Navegación con sesión real contra el backend sembrado.
@@ -37,17 +38,31 @@ test.describe("Sin sesión", () => {
 });
 
 test.describe("Con sesión", () => {
-  test("la barra de ámbito refleja las licitaciones sembradas", async ({ page }) => {
+  test("el Resumen enseña las licitaciones sembradas, y una se elige en el mapa", async ({ page }) => {
     await page.goto("/resumen");
 
     await expect(page).toHaveURL(/\/resumen/);
     await expect(page.locator("nav").first()).toBeVisible();
-    // El contador del ámbito sale de contar en backend: si la API no responde
-    // o devuelve vacío, aquí habría un 0 y el test cae. Es la aserción que
+    // La cifra del titular sale de contar en backend: si la API no responde o
+    // devuelve vacío, aquí no hay un 12 y el test cae. Es la aserción que
     // distingue "la página pinta" de "la página pinta datos".
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("12 en plazo", { timeout: 20000 });
+
+    // Las marcas solo se colocan con medidas reales, que en jsdom no hay. Con el
+    // teclado: el centro de una marca puede caer entre el punto y su nombre.
+    const carta = page.getByRole("group", { name: "Carta de cierres" });
+    await carta.getByRole("button", { name: new RegExp(SEED_LICITACION.titulo) }).press("Enter");
+    const ficha = page.getByRole("region", { name: "Licitación elegida" });
+    await expect(ficha.getByRole("heading", { name: SEED_LICITACION.titulo })).toBeVisible();
+  });
+
+  test("la barra de ámbito cuenta las licitaciones sembradas", async ({ page }) => {
+    // En Licitaciones: desde `md` el Resumen no pinta el recuento.
+    await page.goto("/detalle");
     // `visible`: el recuento va también en la fila de la barra de móvil, que a
     // este ancho está oculta.
-    await expect(page.getByText(/15 licitaciones/).filter({ visible: true })).toBeVisible({ timeout: 20000 });
+    const barra = page.locator('[data-slot="barra-ambito"]');
+    await expect(barra.getByText(/15 licitaciones/).filter({ visible: true })).toBeVisible({ timeout: 20000 });
   });
 
   // Derivado de las mismas tablas que consume next.config.ts: si alguien añade

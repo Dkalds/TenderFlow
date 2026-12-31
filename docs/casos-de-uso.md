@@ -49,8 +49,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   clasificados con tecnología.
 - Abre la ficha de uno por su enlace permanente; uno que no existe no rompe la
   página.
-- Desde cualquier lista de la consola (Resumen, Watchlist, Competencia,
-  Órganos, Mercado…) abre la ficha en un panel lateral sin salir de la
+- Desde cualquier lista de la consola (Watchlist, Competencia, Órganos,
+  Mercado…) abre la ficha en un panel lateral sin salir de la
   pantalla, y sigue pulsando otras; Ctrl/⌘-clic la abre en `/detalle`.
 - En la ficha ve quién lo ganó —por lote, con NIF, importe adjudicado y número
   de ofertas—, el contrato anterior del mismo órgano con su incumbente y los
@@ -95,8 +95,10 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   oportunidad.
 - La afina, y un expediente nuevo que cumple aparece sin tocar la regla.
 - Lo que escribe se busca como texto: `%`, `_` y `\` no son comodines.
-- Lo sigue también desde un lector de feeds, con la URL que le da Ajustes ›
-  Claves al crear una clave con permiso para leer sus alertas.
+- Sin crear ninguna regla, a quien tiene un perfil le llega lo nuevo que es para él:
+  lo caliente al momento y el resto en el resumen, o como lo haya elegido (CU-19).
+- Lo sigue también desde un lector de feeds, con la URL que le da Mi perfil › Mi
+  cuenta al crear una clave con permiso para leer sus alertas.
 - No empieza de cero: al guardar las tecnologías de su organización, si nadie
   en ella tiene aún una regla, recibe una alerta diaria por cada tecnología
   (hasta cinco), a su nombre y con su correo. La ve, la edita y la borra como
@@ -258,7 +260,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 ### CU-14 — Integrar por API con una clave propia
 
-- **Quién:** integrador. **Dónde:** Ajustes › Claves.
+- **Quién:** integrador. **Dónde:** Mi perfil › Mi cuenta, Conexiones.
 - Crea una clave, que se enseña una sola vez y nace con el mínimo privilegio.
 - La usa sin sesión, y al rotarla recibe una nueva que funciona mientras la
   vieja aguanta la gracia.
@@ -268,7 +270,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 ### CU-15 — Exportar mis datos y borrar mi cuenta
 
-- **Quién:** cualquier usuario (RGPD). **Dónde:** Ajustes › Cuenta.
+- **Quién:** cualquier usuario (RGPD). **Dónde:** Mi perfil › Mi cuenta, Tus datos.
 - Descarga lo que el producto guarda de él, con el motivo y la puntuación de los
   descartes que firmó y la lista de decisiones de equipo que restauró.
 - Borra la cuenta con confirmación explícita; después no valen ni su sesión, ni
@@ -281,12 +283,24 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 ### CU-17 — Ajustar mi perfil de puntuación
 
-- **Quién:** comercial. **Dónde:** `/mi-perfil`.
-- Cambia pesos y palabras clave, y el cambio persiste y vuelve a los valores
-  por defecto si lo borra.
+- **Quién:** comercial. **Dónde:** Mi perfil › Qué busco.
+- La primera vez busca su empresa y recibe una propuesta de palabras, códigos y zona
+  sacada de los contratos que ganó. La recorta y la usa, o empieza en blanco. Nada se
+  guarda sin pedirlo.
+- Dice qué busca: palabras y códigos CPV, zona, rango de importe y lo que no quiere
+  ver. Es para él lo que tiene una palabra o un código suyos, cae en su zona y en su
+  rango y no lleva nada de lo que apartó.
+- Antes de guardar ve cuántas de las abiertas serían para él, cuántas trae cada palabra
+  y cuántas caen por zona, por importe o por lo que apartó.
+- Si echa en falta una licitación, la busca y le dice por qué no sale.
+- El chequeo le señala lo que conviene afinar, como una palabra que lo trae casi todo u
+  otra que no trae nada, y cada cosa se arregla con un clic.
+- Cambia los pesos y el resto se reparte solo para seguir sumando cien; la API no
+  guarda unos que no lo sumen.
+- Guarda, y al recargar sigue ahí. Lo que apartó desaparece también del Radar, que con
+  «Para ti» enseña solo lo suyo. Si borra el perfil, vuelve a los valores por defecto.
 - Si trabaja en varias organizaciones, tiene un perfil en cada una: guardar o
   borrar uno no toca los demás.
-- Unos pesos que no suman cien no se guardan.
 - Ve los pesos que sugieren las decisiones de su organización: lo ganado frente
   a lo perdido cuando hay veinte cierres o, mientras tanto, lo que su equipo
   abrió frente a lo que descartó (diez de cada) en el Radar o desde el resumen
@@ -314,18 +328,25 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 ### CU-19 — Gobernar mi cuenta: preferencias, sesiones y contraseña
 
-- **Quién:** cualquier usuario. **Dónde:** `/ajustes`.
-- En Cuenta ve con qué correo y proveedor entra, y cambia su nombre.
-- En Notificaciones elige qué le avisa y por dónde. Están todos los avisos que
-  le pueden llegar, y solo los canales por los que salen. Lo cambiado sigue ahí
-  tras recargar.
+- **Quién:** cualquier usuario. **Dónde:** Mi perfil › Avisos y Mi cuenta. Los enlaces
+  a `/ajustes` siguen llevando a su sitio.
+- En Mi cuenta ve con qué correo y proveedor entra, y cambia su nombre y su cargo.
+- En Avisos elige dónde ve cada uno: al momento, en el resumen, solo en la app o en
+  ningún sitio. Están todos los que le pueden llegar, y solo las opciones que cada uno
+  admite. Lo cambiado sigue ahí tras recargar.
+- Elige qué días y a qué hora le llega el resumen. Ve qué le habría llegado en las dos
+  últimas semanas con esos ajustes y qué plazos vienen en las dos siguientes, y se manda
+  un correo de prueba con datos suyos.
+- Se va de vacaciones: pausa los avisos hasta un día y deja los plazos a una persona de
+  su equipo. Al volver le llega todo en un solo resumen. Si no deja a nadie, o ese
+  relevo ya no está en la organización, los plazos le siguen llegando.
 - Cada aviso que llega por correo, suelto o dentro del resumen diario, trae un
   enlace que apaga ese aviso y ningún otro, sin iniciar sesión.
 - Ve sus sesiones abiertas, con la actual marcada, y cierra una o todas las
   demás sin salir de la suya.
 - Ve las aplicaciones que consultan Outvey en su nombre y desconecta la que
   quiera.
-- Cambia su contraseña dando la actual (Ajustes › Seguridad): sigue dentro,
+- Cambia su contraseña dando la actual (Mi cuenta): sigue dentro,
   sus otras sesiones y sus claves de API personales dejan de valer, y le llega
   un aviso al correo. Con una actual equivocada no cambia nada.
 - Si la olvidó, la recupera con el enlace que le llega al correo, con el mismo
@@ -362,6 +383,17 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   correo esta semana, qué espera una decisión suya y cuánto ocupa y crece la base.
 - También en Hoy ve si han entrado las licitaciones de hoy, fuente a fuente y frente a
   lo normal, y qué correos salieron, cuáles fallaron y cuáles siguen en espera.
+- Ve cuándo corrió cada tarea automática y cómo acabó, cuál lleva demasiado sin
+  correr, y lanza una con confirmación. Ve si la API, la web y el MCP sirven el
+  último cambio integrado, y qué falla en la API y en el navegador.
+- Ve cuántos expedientes en plazo tienen ya su ficha y por qué fallan los demás, y
+  adelanta la lectura de uno.
+- Pega el identificador o el enlace de un expediente y ve qué ha pasado con él, con
+  el enlace a donde se decide cada cosa.
+- Ve cuánto gasta la IA contra sus topes, quién la usa más hoy y qué modelo hace
+  cada tarea, y la apaga o la vuelve a encender para todos, con confirmación.
+- En Clientes ve qué organizaciones usan el producto, en qué paso se quedó cada
+  una, cuáles se han parado y si el piloto cumple su criterio de salida.
 
 ### CU-21 — Descubrir el producto en la web pública
 
@@ -441,7 +473,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 ### CU-25 — Proteger mi cuenta con la verificación en dos pasos
 
-- **Quién:** cualquier usuario. **Dónde:** Ajustes › Seguridad.
+- **Quién:** cualquier usuario. **Dónde:** Mi perfil › Mi cuenta, Cómo entras.
 - La activa escaneando un código QR con su app de autenticación, o escribiendo
   la clave, y confirmando con el primer código. Ve
   sus códigos de recuperación una sola vez. Un alta a medias se reempieza.
@@ -497,7 +529,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   barra de ámbito, y «Ver todas».
 - Ve solo lo suyo en la organización activa: alertas propias o suscritas, cambios en
   lo que sigue, menciones, tareas y plazos de sus oportunidades y avisos de la
-  organización. Las novedades del mercado no están: son del Resumen.
+  organización. Las novedades del mercado no están: cuántas hay lo dice el
+  Resumen, y cuáles son, Licitaciones.
 - Lo que una regla encuentra de una vez es un solo aviso, con cuántas son; si es
   más de una, abrirlo lleva al Radar con «De mis alertas».
 - Mirar la campana no marca nada; cada aviso se marca al abrirlo, y «Marcar
@@ -521,7 +554,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   declarada), ordenado por la próxima caducidad.
 - Recibe en la campana y por correo un aviso a 60, 30 y 7 días y al caducar,
   una sola vez por umbral y documento; renovarlo con otra fecha vuelve a
-  avisar en sus umbrales. Lo puede apagar en Ajustes.
+  avisar en sus umbrales. Lo puede apagar en Mi perfil › Avisos.
 
 ### CU-31 — Pedir acceso, recibirlo y crearme la cuenta
 
@@ -570,18 +603,21 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-34 — Arrancar por lo que da valor
 
 - **Quién:** quien entra en una organización recién creada. **Dónde:**
-  `/resumen`, banda «Primeros pasos».
-- Antes de completar el perfil explora licitaciones por criterios manuales o
-  con sugerencias del histórico de una empresa buscada por nombre o NIF.
-  Buscar no declara el NIF de la organización y preparar una alerta no la guarda.
-- Los tres pasos enlazan con abrir la primera oportunidad, crear o revisar la
+  `/resumen`, «Primeros pasos», debajo del mapa de cierres; la búsqueda por
+  empresa o por criterios, en `/equipo?tab=organizacion`.
+- Los tres pasos enlazan con encontrar la primera oportunidad, crear o revisar la
   alerta y completar la capacidad (NIF, certificaciones y facturación). La
   organización personal no declara nada de eso: su paso es crear una de equipo.
 - Cada paso se marca hecho solo, con lo que ya dice la API; lo que no se puede
   comprobar dice «sin comprobar», nunca «pendiente». Quien no gestiona la
   organización no puede leer sus NIFs, así que para esa persona el paso de
   capacidad sale pendiente o sin comprobar, nunca hecho.
-- Con los tres hechos la banda desaparece; también se puede ocultar.
+- Con los tres hechos, los pasos desaparecen; también se pueden ocultar.
+- Mientras la organización, también la personal, no tiene ninguna oportunidad,
+  «Encuentra licitaciones para tu empresa» le deja explorar antes de completar el
+  perfil: por criterios manuales o con sugerencias del histórico de una empresa
+  buscada por nombre o NIF. Buscar no declara el NIF de la organización y
+  preparar una alerta no la guarda.
 
 ### CU-35 — Decidir desde la ficha si se presenta
 
@@ -738,8 +774,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 - Un cambio de hora puede renovar el recordatorio aunque se mantenga el día.
   Rige el vencimiento efectivo y no se apilan umbrales ya pasados.
-- **Quién:** equipo de preventa. **Dónde:** Agenda › Pendiente, «Tu día»,
-  campana y calendario suscrito.
+- **Quién:** equipo de preventa. **Dónde:** Agenda › Pendiente, campana y
+  calendario suscrito.
 - Consultas, visita, muestras, subsanación, documentación del adjudicatario,
   garantía y firma salen en la agenda junto a su oportunidad, y cada uno abre la
   página del pliego de la que se leyó.
@@ -780,7 +816,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   sigues. Tampoco lo que tu organización tiene en cartera con un responsable
   activo y fecha de fin: de eso avisa la cartera, solo a esa persona, a 6, 3 y
   1 meses.
-- Se apaga en Ajustes › Notificaciones, o pausando la regla.
+- Se apaga en Mi perfil › Avisos, o pausando la regla.
 
 ### CU-44 — Saber si a ese precio se gana dinero
 
@@ -907,7 +943,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-50 — Preguntar por tu trabajo desde tu propio asistente
 
 - **Quién:** cualquier miembro de una organización, con su Claude u otro asistente
-  que admita MCP. **Dónde:** Ajustes › Claves de API, «Conecta tu asistente». Solo
+  que admita MCP. **Dónde:** Mi perfil › Mi cuenta, «Conecta tu asistente». Solo
   aparece si el servicio lo tiene encendido.
 - Pega la URL en el asistente, entra con Google con el mismo correo y elige **una**
   organización. Antes de aprobar ve qué datos salen y hacia dónde.
@@ -915,8 +951,19 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   oportunidades, qué contratos se acaban, qué pide un pliego. Todo es consulta.
 - No salen los precios de las ofertas, los motivos de las decisiones, los
   comentarios, los documentos ni quién lleva cada cosa.
-- La conexión se ve en Ajustes, con su fecha, y se desconecta ahí. También se corta
+- La conexión se ve en Mi cuenta, con su fecha, y se desconecta ahí. También se corta
   al salir de la organización. Conectar y desconectar quedan en Equipo › Actividad.
+
+### CU-51 — Ver al entrar qué cierra y qué es mío
+
+- **Quién:** cualquier usuario. **Dónde:** Resumen.
+- El titular dice qué le espera, y el mapa coloca lo que está en plazo por los días
+  que le quedan: lo suyo y lo que el Radar le recomienda, con nombre.
+- Elige una licitación o un día, lee lo justo para situarla y sale desde ahí a donde
+  se trabaja: Oportunidades, el Radar o Licitaciones.
+- Los filtros del ámbito acotan el mapa. Lo suyo sigue siendo suyo con ellos puestos.
+- Debajo, cuatro puertas con su cifra: Agenda, Radar, Oportunidades y Licitaciones. A
+  una cuenta nueva, en su lugar, los primeros pasos (CU-34).
 
 ## Trazabilidad
 
@@ -927,7 +974,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-01** Entrar y salir de la consola | — | [login.spec.ts](../web/e2e/login.spec.ts) | — |
 | **CU-02** Buscar un expediente y abrir su ficha | [test_escenario_ficha_y_filtros.py](../tests/test_escenario_ficha_y_filtros.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [detail-permalink.spec.ts](../web/e2e/detail-permalink.spec.ts) | [enlace-ficha.test.tsx](../web/src/components/ficha/__tests__/enlace-ficha.test.tsx)<br>[ficha-flotante.test.tsx](../web/src/components/ficha/__tests__/ficha-flotante.test.tsx) |
 | **CU-03** Seguir un expediente y anotarlo | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | [test_user_id_cambio_email_integration.py](../tests/test_user_id_cambio_email_integration.py)<br>[favoritos-nota.test.tsx](../web/src/app/(dashboard)/mi-watchlist/__tests__/favoritos-nota.test.tsx)<br>[use-watchlist-items.test.ts](../web/src/hooks/__tests__/use-watchlist-items.test.ts) |
-| **CU-04** Vigilar el mercado con una alerta | [test_escenario_campana.py](../tests/test_escenario_campana.py)<br>[test_escenario_feed_alertas.py](../tests/test_escenario_feed_alertas.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x3) | [recorrido-alerta.spec.ts](../web/e2e/recorrido-alerta.spec.ts) | [test_resumen_diario_integracion.py](../tests/test_resumen_diario_integracion.py)<br>[test_user_id_cambio_email_integration.py](../tests/test_user_id_cambio_email_integration.py)<br>[test_watchlist_rules_api.py](../tests/test_watchlist_rules_api.py)<br>[test_watchlist_rules_maquina_property.py](../tests/test_watchlist_rules_maquina_property.py)<br>[triaje-resumen.test.tsx](../web/src/app/(dashboard)/detalle/__tests__/triaje-resumen.test.tsx) |
+| **CU-04** Vigilar el mercado con una alerta | [test_escenario_campana.py](../tests/test_escenario_campana.py)<br>[test_escenario_feed_alertas.py](../tests/test_escenario_feed_alertas.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x4) | [recorrido-alerta.spec.ts](../web/e2e/recorrido-alerta.spec.ts) | [test_avisos_perfil_integracion.py](../tests/test_avisos_perfil_integracion.py)<br>[test_resumen_diario_integracion.py](../tests/test_resumen_diario_integracion.py)<br>[test_user_id_cambio_email_integration.py](../tests/test_user_id_cambio_email_integration.py)<br>[test_watchlist_rules_api.py](../tests/test_watchlist_rules_api.py)<br>[test_watchlist_rules_maquina_property.py](../tests/test_watchlist_rules_maquina_property.py)<br>[triaje-resumen.test.tsx](../web/src/app/(dashboard)/detalle/__tests__/triaje-resumen.test.tsx) |
 | **CU-05** Llevar una oportunidad del expediente al cierre | [test_escenario_coste_oferta.py](../tests/test_escenario_coste_oferta.py)<br>[test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) (x4) | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [test_pursuit_maquina_property.py](../tests/test_pursuit_maquina_property.py)<br>[test_pursuits_filtros_tablero.py](../tests/test_pursuits_filtros_tablero.py) |
 | **CU-06** Decidir GO o NO-GO frente a lo que pide el pliego | [test_escenario_gobierno_organizacion.py](../tests/test_escenario_gobierno_organizacion.py)<br>[test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) (x2) | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [test_pursuit_maquina_property.py](../tests/test_pursuit_maquina_property.py)<br>[test_s2_go_no_go.py](../tests/test_s2_go_no_go.py)<br>[pesos-go-no-go-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/pesos-go-no-go-card.test.tsx)<br>[agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[datos-y-decision.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/datos-y-decision.test.tsx)<br>[matriz-go-no-go.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/matriz-go-no-go.test.tsx)<br>[checklist-go-no-go.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/checklist-go-no-go.test.tsx)<br>[dialogo-cierre.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/dialogo-cierre.test.tsx)<br>[adjudicacion-detectada.test.tsx](../web/src/components/pursuits/__tests__/adjudicacion-detectada.test.tsx) |
 | **CU-07** Preparar la oferta con tareas | [test_escenario_capacidad.py](../tests/test_escenario_capacidad.py)<br>[test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | — |
@@ -937,18 +984,18 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-11** Seguir a un órgano | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-organos.spec.ts](../web/e2e/recorrido-organos.spec.ts) | — |
 | **CU-12** Trabajar en equipo con roles | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | — |
 | **CU-13** Mantener separados los datos de cada organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | — |
-| **CU-14** Integrar por API con una clave propia | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | [claves-view.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/claves-view.test.tsx) |
+| **CU-14** Integrar por API con una clave propia | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | [conexiones.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/conexiones.test.tsx) |
 | **CU-15** Exportar mis datos y borrar mi cuenta | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | — |
 | **CU-16** Exportar el ámbito a CSV | — | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | — |
-| **CU-17** Ajustar mi perfil de puntuación | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [recorrido-perfil.spec.ts](../web/e2e/recorrido-perfil.spec.ts) | [test_me_profile_routes.py](../tests/test_me_profile_routes.py)<br>[test_s3_lotes_api.py](../tests/test_s3_lotes_api.py)<br>[test_s3_pesos_propuestos.py](../tests/test_s3_pesos_propuestos.py)<br>[test_v203_perfil_por_organizacion.py](../tests/test_v203_perfil_por_organizacion.py)<br>[pesos-propuestos-card.test.tsx](../web/src/app/(dashboard)/mi-perfil/__tests__/pesos-propuestos-card.test.tsx) |
+| **CU-17** Ajustar mi perfil de puntuación | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [recorrido-perfil.spec.ts](../web/e2e/recorrido-perfil.spec.ts) | [test_me_profile_routes.py](../tests/test_me_profile_routes.py)<br>[test_para_ti.py](../tests/test_para_ti.py)<br>[test_s3_lotes_api.py](../tests/test_s3_lotes_api.py)<br>[test_s3_pesos_propuestos.py](../tests/test_s3_pesos_propuestos.py)<br>[test_scoring_preview.py](../tests/test_scoring_preview.py)<br>[test_v203_perfil_por_organizacion.py](../tests/test_v203_perfil_por_organizacion.py)<br>[test_v243_perfil_y_entrega.py](../tests/test_v243_perfil_y_entrega.py)<br>[pagina-perfil.test.tsx](../web/src/app/(dashboard)/mi-perfil/__tests__/pagina-perfil.test.tsx)<br>[pesos-propuestos-card.test.tsx](../web/src/app/(dashboard)/mi-perfil/__tests__/pesos-propuestos-card.test.tsx)<br>[tus-datos.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/tus-datos.test.tsx)<br>[page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx)<br>[use-radar-consola.test.tsx](../web/src/app/(dashboard)/radar/_hooks/__tests__/use-radar-consola.test.tsx)<br>[use-radar.test.tsx](../web/src/hooks/__tests__/use-radar.test.tsx) |
 | **CU-18** Estudiar a la competencia | [test_escenario_competencia.py](../tests/test_escenario_competencia.py) (x3) | [recorrido-competencia.spec.ts](../web/e2e/recorrido-competencia.spec.ts) | — |
-| **CU-19** Gobernar mi cuenta: preferencias, sesiones y contraseña | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | [ajustes.spec.ts](../web/e2e/ajustes.spec.ts) | [cambio-contrasena.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/cambio-contrasena.test.tsx)<br>[cuenta-y-accesos.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/cuenta-y-accesos.test.tsx)<br>[notificaciones-view.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/notificaciones-view.test.tsx) |
-| **CU-20** Gestionar la plataforma como administrador | [test_escenario_revision_datos.py](../tests/test_escenario_revision_datos.py) (x5) | [admin-guard.spec.ts](../web/e2e/admin-guard.spec.ts) | [test_admin_api_keys_route.py](../tests/test_admin_api_keys_route.py)<br>[test_ficha_de_persona.py](../tests/test_ficha_de_persona.py)<br>[test_unit_admin_revision.py](../tests/test_unit_admin_revision.py)<br>[claves-instancia-card.test.tsx](../web/src/app/(dashboard)/ops/_components/__tests__/claves-instancia-card.test.tsx) |
+| **CU-19** Gobernar mi cuenta: preferencias, sesiones y contraseña | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | [avisos-y-cuenta.spec.ts](../web/e2e/avisos-y-cuenta.spec.ts) | [test_repaso_avisos_integracion.py](../tests/test_repaso_avisos_integracion.py)<br>[avisos-view.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/avisos/__tests__/avisos-view.test.tsx)<br>[cambio-contrasena.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/cambio-contrasena.test.tsx)<br>[cuenta-view.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/cuenta-view.test.tsx) |
+| **CU-20** Gestionar la plataforma como administrador | [test_escenario_revision_datos.py](../tests/test_escenario_revision_datos.py) (x5) | [admin-guard.spec.ts](../web/e2e/admin-guard.spec.ts) | [test_admin_api_keys_route.py](../tests/test_admin_api_keys_route.py)<br>[test_admin_ia.py](../tests/test_admin_ia.py)<br>[test_ficha_de_persona.py](../tests/test_ficha_de_persona.py)<br>[test_unit_admin_revision.py](../tests/test_unit_admin_revision.py)<br>[claves-instancia-card.test.tsx](../web/src/app/(dashboard)/ops/_components/__tests__/claves-instancia-card.test.tsx) |
 | **CU-21** Descubrir el producto en la web pública | — | [seo.spec.ts](../web/e2e/seo.spec.ts) | — |
 | **CU-22** Leer el pliego con la cita delante | [test_escenario_pliego_rectificado.py](../tests/test_escenario_pliego_rectificado.py) | [pagina-cita.spec.ts](../web/e2e/pagina-cita.spec.ts) | — |
 | **CU-23** Preguntar al Investigador en lenguaje natural | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [recorrido-investigador.spec.ts](../web/e2e/recorrido-investigador.spec.ts) (x2) | [preguntas-componentes.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/preguntas-componentes.test.tsx)<br>[use-preguntas.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/use-preguntas.test.tsx) |
 | **CU-24** Ver el trabajo del equipo desde Dirección | [test_escenario_capacidad.py](../tests/test_escenario_capacidad.py)<br>[test_escenario_documentos_oferta.py](../tests/test_escenario_documentos_oferta.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-direccion.spec.ts](../web/e2e/recorrido-direccion.spec.ts) | [test_pursuits_filtros_tablero.py](../tests/test_pursuits_filtros_tablero.py)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[use-cuadro-direccion.test.tsx](../web/src/app/(dashboard)/direccion/_hooks/__tests__/use-cuadro-direccion.test.tsx) |
-| **CU-25** Proteger mi cuenta con la verificación en dos pasos | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | — | [seguridad-view.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/seguridad-view.test.tsx) |
+| **CU-25** Proteger mi cuenta con la verificación en dos pasos | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | — | [segundo-paso.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/segundo-paso.test.tsx) |
 | **CU-26** Salir, traspasar o borrar una organización | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | — | [ciclo-organizacion.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/ciclo-organizacion.test.tsx) |
 | **CU-27** Guardar la propuesta del equipo en la oportunidad | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py) (x2) | — | [adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx) |
 | **CU-28** Acotar Licitaciones y el tablero por etiqueta, responsable y plazo | [test_escenario_coste_oferta.py](../tests/test_escenario_coste_oferta.py)<br>[test_escenario_ficha_y_filtros.py](../tests/test_escenario_ficha_y_filtros.py) | [recorrido-etiquetas-y-plazos.spec.ts](../web/e2e/recorrido-etiquetas-y-plazos.spec.ts) | [use-etiqueta-listado.test.tsx](../web/src/app/(dashboard)/detalle/__tests__/use-etiqueta-listado.test.tsx)<br>[tablero-view.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/tablero-view.test.tsx) |
@@ -957,7 +1004,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-31** Pedir acceso, recibirlo y crearme la cuenta | [test_escenario_acceso_automatico.py](../tests/test_escenario_acceso_automatico.py) (x2)<br>[test_escenario_alta_tras_concesion.py](../tests/test_escenario_alta_tras_concesion.py) | — | — |
 | **CU-32** Revisar y exportar lo que cambió en la organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py)<br>[test_escenario_gobierno_organizacion.py](../tests/test_escenario_gobierno_organizacion.py) | — | [auditoria-organizacion-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/auditoria-organizacion-card.test.tsx) |
 | **CU-33** Mantener la integración del equipo por webhook | [test_escenario_webhooks.py](../tests/test_escenario_webhooks.py) (x2) | — | [test_routes_webhooks.py](../tests/test_routes_webhooks.py)<br>[webhook-row.test.tsx](../web/src/app/(dashboard)/ops/_components/webhooks/__tests__/webhook-row.test.tsx) |
-| **CU-34** Arrancar por lo que da valor | — | [recorrido-primeros-pasos.spec.ts](../web/e2e/recorrido-primeros-pasos.spec.ts) | [primeros-pasos.test.tsx](../web/src/app/(dashboard)/resumen/_components/__tests__/primeros-pasos.test.tsx) |
+| **CU-34** Arrancar por lo que da valor | — | [recorrido-primeros-pasos.spec.ts](../web/e2e/recorrido-primeros-pasos.spec.ts) | [descubrir.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/descubrir.test.tsx)<br>[organizacion-tab.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/organizacion-tab.test.tsx)<br>[primeros-pasos.test.tsx](../web/src/app/(dashboard)/resumen/_components/__tests__/primeros-pasos.test.tsx) |
 | **CU-35** Decidir desde la ficha si se presenta | [test_escenario_ficha_decidir.py](../tests/test_escenario_ficha_decidir.py) | [recorrido-ficha-decidir.spec.ts](../web/e2e/recorrido-ficha-decidir.spec.ts) | [test_unit_dossier_licitacion.py](../tests/test_unit_dossier_licitacion.py)<br>[requisitos-indicios.test.tsx](../web/src/components/ficha/__tests__/requisitos-indicios.test.tsx) |
 | **CU-36** Leer un acuerdo marco o un sistema dinámico como tal | [test_escenario_marcos.py](../tests/test_escenario_marcos.py) | — | [test_unit_marcos.py](../tests/test_unit_marcos.py)<br>[ficha-marco.test.tsx](../web/src/components/ficha/__tests__/ficha-marco.test.tsx) |
 | **CU-37** Citar los documentos propios de la organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py) | — | [test_unit_memoria_organizacion.py](../tests/test_unit_memoria_organizacion.py)<br>[adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx)<br>[citas-organizacion.test.tsx](../web/src/components/pursuits/__tests__/citas-organizacion.test.tsx) |
@@ -973,8 +1020,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-47** Ver qué cambió cuando rectifican el pliego | [test_escenario_pliego_rectificado.py](../tests/test_escenario_pliego_rectificado.py) | — | [test_unit_cambios_pliego.py](../tests/test_unit_cambios_pliego.py)<br>[cambios-pliego.test.tsx](../web/src/components/pliego/__tests__/cambios-pliego.test.tsx)<br>[use-avisos.test.ts](../web/src/hooks/__tests__/use-avisos.test.ts) |
 | **CU-48** Preguntar al órgano lo que no cuadra | [test_escenario_preguntas_organo.py](../tests/test_escenario_preguntas_organo.py) | — | [test_unit_dudas_pliego.py](../tests/test_unit_dudas_pliego.py)<br>[test_unit_preguntas_organo.py](../tests/test_unit_preguntas_organo.py)<br>[preguntas-organo.test.tsx](../web/src/components/pursuits/__tests__/preguntas-organo.test.tsx) |
 | **CU-49** Cumplir las obligaciones del contrato ganado | [test_escenario_obligaciones.py](../tests/test_escenario_obligaciones.py) | — | [agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[obligaciones-contrato.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/obligaciones-contrato.test.tsx) |
-| **CU-50** Preguntar por tu trabajo desde tu propio asistente | [test_escenario_asistente_propio.py](../tests/test_escenario_asistente_propio.py) | — | [test_mcp_perfil_cliente.py](../tests/test_mcp_perfil_cliente.py)<br>[test_mcp_perfil_cliente_integration.py](../tests/test_mcp_perfil_cliente_integration.py) |
+| **CU-50** Preguntar por tu trabajo desde tu propio asistente | [test_escenario_asistente_propio.py](../tests/test_escenario_asistente_propio.py) | — | [test_mcp_perfil_cliente.py](../tests/test_mcp_perfil_cliente.py)<br>[test_mcp_perfil_cliente_integration.py](../tests/test_mcp_perfil_cliente_integration.py)<br>[conexiones.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/conexiones.test.tsx) |
+| **CU-51** Ver al entrar qué cierra y qué es mío | — | [recorrido-primeros-pasos.spec.ts](../web/e2e/recorrido-primeros-pasos.spec.ts) | — |
 
-**50 casos**, 50 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**51 casos**, 51 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

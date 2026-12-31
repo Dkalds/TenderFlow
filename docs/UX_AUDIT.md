@@ -92,7 +92,8 @@ Y cuatro menores: la cabecera de cada espacio lleva una descripción que dice el
 trabajo que resuelve (F15); «ir a» es `EnlaceIr`, con hover solo de color (F35); la
 superficie pública no lleva rótulo encima de los titulares (F46, revisada el
 2026-12-30: antes llevaba uno solo); y no hay barra NProgress (F52). La portada del
-día (F27) se descartó.
+día (F27), que entonces se descartó, es el Resumen desde el 2026-12-31: un titular y
+un botón sobre el mapa de lo que cierra.
 
 ### Las reglas de la casa
 
@@ -103,7 +104,8 @@ código citan estos números.
    → `text-tf-micro`; 13 → `text-tf-meta`; 14 → `text-tf-body`; 15-17
    → `text-tf-lede`; 18-22 → `text-tf-title`; 24-28
    → `text-tf-display`; más → `text-tf-hero`. `text-tf-titular` (46) es solo de la
-   frase que abre la banda de Oportunidades.
+   frase que abre la banda de Oportunidades; `text-tf-portada` y `text-tf-cifra`, del
+   Resumen.
 2. **Mono** solo para identificadores y código: expediente, CPV, id externo,
    claves, hashes, `<code>`, `<kbd>` y atajos. Cifras, importes, fechas y
    palabras, en sans (las cifras tabulares ya son globales).
@@ -112,7 +114,8 @@ código citan estos números.
 4. **Titulares**: `font-display` solo a 16 px o más; títulos de panel
    `text-tf-lede font-semibold`; en frase, sin Title Case inglés, y el título
    dice lo que se ve, no el tipo de gráfico.
-5. **Superficies**: paneles en `bg-card` opaco; sin degradados decorativos;
+5. **Superficies**: paneles en `bg-card` opaco sobre `bg-background` (el Resumen,
+   sobre `bg-rail`); sin degradados decorativos;
    sombra solo en lo que flota (`shadow-md` en popover y menú, `shadow-lg` en
    modal, `shadow-sm` en piezas dentro de un control), sin `shadow` a secas ni
    `shadow-xl`; `tf-glass-strong` solo donde de verdad pasa contenido por debajo.
@@ -128,13 +131,14 @@ código citan estos números.
    Los mapas de calor de escala continua y los `fillOpacity` de SVG quedan fuera:
    son escala de dato, no tinte.
 7. **Radios**: `rounded-md` en controles, chips y badges; `rounded-xl` en
-   paneles; `rounded-sm` en lo que va dentro de un control (opción de menú,
-   tecla, código en línea); `rounded-full` en puntos y avatares. Nada de
-   `rounded-lg`, `rounded-2xl`, `rounded-[Npx]` ni `rounded` a secas.
+   paneles y en el filtro del mapa del Resumen; `rounded-sm` en lo que va dentro
+   de un control (opción de menú, tecla, código en línea); `rounded-full` en
+   puntos y avatares. Nada de `rounded-lg`, `rounded-2xl`, `rounded-[Npx]` ni
+   `rounded` a secas.
 8. **Iconos**: solo lucide, a `h-3`, `h-3.5` o `h-4` (`h-5` en el rail y la barra
-   inferior); sin icono decorativo
-   delante de un título; nunca Sparkles, emojis ni un dólar para euros; un
-   icono, un concepto (`lib/iconos.ts`).
+   inferior; `size-10` en el visto que ocupa el sitio de una cifra del Resumen);
+   sin icono decorativo delante de un título; nunca Sparkles, emojis ni un dólar
+   para euros; un icono, un concepto (`lib/iconos.ts`).
 9. **«Ir a»**: `EnlaceIr`; `ArrowUpRight`/`ExternalLink` solo para salir de
    Outvey; filas enlazadas enteras, sin flecha; «→» solo para rangos y
    cambios, y «›» para rutas («Mercado › Tecnologías»).
@@ -170,9 +174,9 @@ código citan estos números.
     salta con «…». El texto completo sigue en el DOM.
 19. **Plazos**: una fecha publicada sin hora se dice por su día («hoy»,
     «mañana»), nunca en horas (`tieneHora`); el color sale de `tonoPlazo`. Hay dos
-    excepciones. En «Cierran en 48 h» todo iría en rojo, y solo lo lleva lo que
-    cierra en 24 horas o «hoy». En la Agenda, cuyas tareas las fija el equipo, va
-    en rojo lo vencido o de hoy y en ámbar lo de la semana.
+    excepciones. En la Agenda, cuyas tareas las fija el equipo, va en rojo lo
+    vencido o de hoy y en ámbar lo de la semana. En el mapa del Resumen el plazo lo
+    dice la distancia a la orilla, y el sol marca lo tuyo que cierra hoy.
 20. **Adónde lleva un clic**: si el perfil que abre queda fuera de la vista, la
     página va hasta él y al cerrarlo el foco vuelve (`useSaltoAlPerfil`). Un enlace
     a un ajuste de Equipo lleva al panel con su fragmento (`PanelAnclado`:
@@ -291,8 +295,17 @@ misma banda de pino: una frase que dice cómo está todo, dos o tres cifras y un
 - **La densidad compacta de Licitaciones es una línea por fila**: en escritorio no
   lleva expediente, CPV ni publicación, que están en la cómoda y en la ficha. La
   tarjeta del móvil los lleva en las dos.
-- **Menú**: el trabajo diario arriba; perfil, ajustes y organización, al pie
-  (`GRUPOS_AL_PIE`).
+- **Mi perfil es el único sitio de la persona**, desde el 2026-12-31: Qué busco, Avisos
+  y Mi cuenta. Ajustes desaparece del menú y sus direcciones, también las de los correos
+  ya enviados, redirigen por `ESPACIOS_ABSORBIDOS`.
+  - Qué busco se guarda con un botón, porque se prueba antes de decidir y el mar enseña
+    el efecto. Avisos y Mi cuenta se guardan al tocar.
+  - Cada aviso tiene una sola elección, dónde lo ves (al momento, en el resumen, solo en
+    la app o nada), y no un interruptor por canal.
+  - «Para ti» es lo que tiene una palabra o un CPV del perfil, cae en su zona y en su
+    rango y no lleva nada de lo que apartaste. Es un filtro, no una puntuación: la misma
+    regla decide los avisos y el botón «Para ti» del Radar (`services/analytics/para_ti.py`).
+- **Menú**: el trabajo diario arriba; perfil y organización, al pie (`GRUPOS_AL_PIE`).
 - **La ficha de una licitación tiene cinco apartados, los mismos en el panel y en la
   completa**: Resumen (puntuación, cronología y lo esencial), Requisitos,
   Guion, Competencia y Documentos. Una función nueva entra en el que le toca, no al
@@ -394,9 +407,9 @@ Cómo leerlas:
   URL, por la paleta o por un enlace no emite. La vista por defecto de cada espacio
   sale infravalorada, así que el % de una vista va sobre las de su espacio.
 - Suma además lo que lleva `origen` de `pantalla`, `conmutador`, `glosario` o `cita`. A
-  `resumen` se le resta la fila de `banda`, que se emite en cada carga, y a cada espacio,
-  las de sus vistas. El glosario y las citas no se pueden repartir por espacio: la tabla
-  guarda cada propiedad por separado.
+  `mi-watchlist` se le resta la fila de `banda`, que se emite en cada carga (hasta el
+  2026-12-31, a `resumen`), y a cada espacio, las de sus vistas. El glosario y las citas
+  no se pueden repartir por espacio: la tabla guarda cada propiedad por separado.
 - Un correo «abierto» es uno en el que se pulsó algún enlace: quien lo lee sin pulsar no
   cuenta, y quien lo pulsa en dos navegadores cuenta dos veces. El clic va al día en que
   se pulsa, no al del envío: la proporción se saca sobre varios días.
@@ -436,6 +449,5 @@ RFC ([api-design.md](api-design.md)). Cómo cuenta el script y qué no ve está 
 docstring.
 
 `audit_log` no sirve para confirmarlas: solo lo escriben unas 50 operaciones, todas
-de escritura. De las candidatas que quedan, dos auditan su éxito y no tenían ninguna
-fila en los 30 días hasta el 2026-12-01: `POST /auth/logout-all` y
-`POST /tecnologias/keywords/sembrar`.
+de escritura. De las candidatas que quedan solo respalda una, `POST /auth/logout-all`:
+audita su éxito y no tenía ninguna fila en los 30 días hasta el 2026-12-01.

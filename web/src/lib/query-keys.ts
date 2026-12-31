@@ -94,8 +94,10 @@ export const licitacionKeys = {
 export const licitacionesKeys = {
   all: ["licitaciones"] as const,
   list: (params: Record<string, string>) => ["licitaciones", params] as const,
-  /** Cola «Cierran en 48 h» del Resumen (`GET /licitaciones/cursor` con la ventana de cierre). */
-  colaCierre: (params: Record<string, string>) => ["licitaciones", "cola-cierre", params] as const,
+  /** Las que cierran en una ventana, para el Resumen (`GET /licitaciones/cursor`). */
+  cierres: (params: Record<string, string>) => ["licitaciones", "cierres", params] as const,
+  /** Cuáles de unas licitaciones dadas cumplen los filtros (la misma ruta, con `ids`). */
+  enAmbito: (consulta: string) => ["licitaciones", "en-ambito", consulta] as const,
 };
 
 export const documentosKeys = {
@@ -182,17 +184,17 @@ export const analyticsKeys = {
   quality: ["analytics", "quality"] as const,
   sourceFreshness: ["analytics", "source-freshness"] as const,
   /**
-   * Recuento de la barra de ámbito (`useRecuentoAmbito`). No es la clave del
-   * `useFilteredQuery(["analytics", "overview"])` de las pantallas: la barra
-   * vive en el layout y crea su consulta antes que el `HydrationBoundary` de la
-   * página, que entonces solo hidrata esa clave en un efecto (TanStack) y el
-   * servidor pintaba el Resumen sin el overview que había prefetcheado. Con el
-   * mismo prefijo, invalidar `["analytics", "overview"]` alcanza a las dos.
+   * Recuento de la barra de ámbito (`useRecuentoAmbito`), que comparte con
+   * Mercado › Órganos. Lleva nombre propio porque la barra vive en el layout y
+   * crea su consulta antes que el `HydrationBoundary` de la página, que entonces
+   * solo hidrata esa clave en un efecto (TanStack): una pantalla que pidiera el
+   * overview en servidor necesita otra, `["analytics", "overview"]`, o su HTML
+   * saldría sin él. Con el mismo prefijo, invalidar esa alcanza a las dos.
    */
   overview: (params: Record<string, string>) =>
     ["analytics", "overview", "recuento-ambito", "/api/v1/analytics/overview", params] as const,
   /**
-   * Diff personal del Resumen (`GET /analytics/resumen/desde-mi-ultima-visita`,
+   * Diff personal de Mi Watchlist (`GET /analytics/resumen/desde-mi-ultima-visita`,
    * F5.4). No se comparte con `resumen/novedades`: es otra pregunta y otro
    * endpoint.
    */

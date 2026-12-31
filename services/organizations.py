@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import html
 import secrets
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -16,7 +15,7 @@ from pydantic import ValidationError
 from db.repositories.organizations import Invitacion, OrganizationRepository
 from db.users import get_active_user_by_email_ci
 from observability.logging import get_logger
-from services.email_html import CERRAR_DOCUMENTO, ESTILO_ENLACE, abrir_documento
+from services.email_html import documento_de_cuenta
 from shared.dto import (
     OrganizationInvitationOut,
     OrganizationMembershipOut,
@@ -429,30 +428,20 @@ def _send_invitation_email(email: str, organization_name: str, token: str) -> bo
         return False
     invite_url = f"{login_url}?invitacion={quote(token)}"
 
-    texto = "\n".join(
-        [
-            f"Te han invitado a unirte a «{organization_name}» en Outvey.",
-            "",
-            f"El enlace caduca en {INVITATION_TTL_DAYS} días y solo puede usarse una vez.",
-            "",
-            invite_url,
-            "",
-            "Si no esperabas esta invitación, ignora este correo.",
-        ]
-    )
-    cuerpo_html = (
-        abrir_documento(max_ancho=600)
-        + f"<p>Te han invitado a unirte a «{html.escape(organization_name)}» en Outvey.</p>"
-        f"<p>El enlace caduca en {INVITATION_TTL_DAYS} días y solo puede usarse una vez.</p>"
-        f'<p><a href="{html.escape(invite_url)}" style="{ESTILO_ENLACE}">'
-        "Aceptar la invitación</a></p>"
-        "<p>Si no esperabas esta invitación, ignora este correo.</p>" + CERRAR_DOCUMENTO
-    )
+    motivo = f"Te han invitado a unirte a «{organization_name}» en Outvey."
+    caducidad = f"El enlace caduca en {INVITATION_TTL_DAYS} días y solo puede usarse una vez."
+    nota = "Si no esperabas esta invitación, ignora este correo."
     enviado = enviar_email_transaccional(
         to_addr=email,
         subject=f"Te han invitado a {organization_name} en Outvey",
-        texto=texto,
-        html=cuerpo_html,
+        texto=f"{motivo}\n\n{caducidad}\n\n{invite_url}\n\n{nota}",
+        html=documento_de_cuenta(
+            "Te han invitado a un equipo",
+            [motivo],
+            accion=("Aceptar la invitación", invite_url),
+            despues=caducidad,
+            nota=nota,
+        ),
         tipo="invitacion",
     )
     # Dominio y no dirección: basta para diagnosticar entregas y no deja PII

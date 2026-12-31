@@ -26,6 +26,7 @@ colors:
   rail-muted: "hsl(150 12% 70%)"
   sol: "hsl(47 96% 60%)"
   sol-foreground: "hsl(166 60% 9%)"
+  orilla: "hsl(152 53% 77%)"
   cota-hot: "hsl(218 72% 26%)"
   cota-hot-foreground: "hsl(0 0% 100%)"
   cota-warm: "hsl(214 66% 44%)"
@@ -193,10 +194,11 @@ en [docs/frontend-motion.md](docs/frontend-motion.md).
 
 **Key Characteristics:**
 
-- Un marco oscuro (rail, barra superior e inferior del móvil y las bandas de
-  Oportunidades y Dirección) y un contenido claro.
-- Verde pino para actuar; sol para decir «estás aquí» y, en Oportunidades, Dirección
-  y la Agenda, «esto te espera» y «es hoy»; azul de profundidad para puntuar.
+- Un marco oscuro (rail, barra superior e inferior del móvil, las bandas de
+  Oportunidades, Dirección y Mi perfil, y el Resumen entero) y un contenido claro.
+- Verde pino para actuar; sol para decir «estás aquí» y, en el Resumen, Oportunidades,
+  Dirección, la Agenda y Mi perfil, «esto te espera» y «es hoy»; azul de profundidad para
+  puntuar.
 - Archivo ancha en titulares y cifras protagonistas; Geist en todo lo demás.
 - Láminas opacas con borde sobre papel; la sombra solo en lo que flota.
 - Movimiento corto (150 ms) y únicamente cuando explica un cambio.
@@ -215,15 +217,21 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
 ### Marco
 
 - **Pino profundo** (`rail`): el fondo del rail, de la barra superior y de la
-  inferior del móvil. No cambia con el tema claro u oscuro más que de matiz.
+  inferior del móvil, y el de todo el Resumen, que es la entrada. No cambia con el
+  tema claro u oscuro más que de matiz.
 - **Rocío** y **musgo** (`rail-foreground`, `rail-muted`): texto e iconos sobre el
   marco, activo y en reposo.
 - **Sol** (`sol`, con `sol-foreground`): la pastilla del espacio en el que estás, el
-  anillo de foco dentro del marco y lo que espera por ti: en Oportunidades, la
-  decisión pendiente y lo que cierra hoy; en Dirección, la línea de hoy, las ofertas
-  que llevan tiempo sin resultado, las que cierran en siete días o menos y el
-  objetivo elegido; en la Agenda, la tira de Hoy y «Sin decidir». Fuera de ahí y de
-  la portada no se usa.
+  anillo de foco dentro del marco y lo que espera por ti: en el Resumen, la línea de
+  hoy y lo tuyo que cierra hoy; en Oportunidades, la decisión pendiente y lo que
+  cierra hoy; en Dirección, la línea de hoy, las ofertas que llevan tiempo sin
+  resultado, las que cierran en siete días o menos y el objetivo elegido; en la
+  Agenda, la tira de Hoy y «Sin decidir»; en Mi perfil, las calientes del mar, la línea
+  de hoy y lo que te avisa al momento. Fuera de ahí y de la portada no se usa.
+- **Orilla** (`orilla`): el agua clara sobre el marco. En el Resumen, lo que flota en
+  su mapa (los días y las licitaciones); en Oportunidades, el filo de luz del río; en
+  las dos, la segunda línea del titular cuando nada espera por ti. En Mi perfil, la
+  superficie del agua y las licitaciones que no son calientes.
 
 ### Cumbre y estratos (Dirección)
 
@@ -234,19 +242,31 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
 - **Los estratos** (`estrato-1` … `estrato-5` y, el último, `rail`): las seis
   preguntas de Detalle, de la más clara a la más honda. El tono dice a qué altura
   estás, no puntúa nada.
-- `cifra-cumbre` y el día abierto de la Agenda (`tf-dia`) son las únicas cifras por
-  encima de `tf-hero`: una por pantalla. La del año encoge con sus caracteres para no
-  salirse.
+- `cifra-cumbre` y el día abierto de la Agenda (`tf-dia`) son las cifras más grandes
+  de la consola: una por pantalla. La del año encoge con sus caracteres para no
+  salirse. Por encima de `tf-hero` solo van ellas y las de las puertas del Resumen
+  (`tf-cifra`).
 
 ### El río (Oportunidades)
 
-- **De la orilla al fondo** (`rio-1` … `rio-5`) y **orilla** (`orilla`, el filo de
-  luz): el dinero de cada fase, siempre sobre el marco. El ancho es el importe y el
-  dique, el Go/No-Go. No puntúa ni avisa: para eso están la cota y el sol.
+- **De la orilla al fondo** (`rio-1` … `rio-5`): el dinero de cada fase, siempre
+  sobre el marco. El ancho es el importe y el dique, el Go/No-Go. No puntúa ni avisa:
+  para eso están la cota y el sol.
 - Encima va texto claro. `sol` no llega a 4,5:1 sobre `rio-1`, así que sus rótulos
   caen en las capas hondas o fuera del agua (`contraste-tokens.test.ts`).
 - El dibujo va `aria-hidden`: lo que enseña está dicho en los botones de las fases y
   en las tarjetas.
+
+### El mar (Mi perfil)
+
+- Usa las aguas del río. En **Qué busco**, cada licitación abierta es un punto: a la
+  derecha, más importe; más hondo, más puntuación. Ahí la profundidad sí puntúa, y cada
+  banda lleva su nombre escrito. Al cambiar un peso o el rango, los puntos se mueven.
+- En **Avisos**, el eje son los días: sobre el agua, lo que te habría interrumpido;
+  debajo, lo que habría esperado al resumen. A la derecha de hoy, los plazos y la calma
+  de la pausa.
+- Los dos dibujos van `aria-hidden`: lo que enseñan se lee en la frase de la banda, en
+  el buscador y en las listas de debajo.
 
 ### Cota (la puntuación como profundidad)
 
@@ -287,8 +307,8 @@ luminosidades están fijadas por contraste WCAG, no por gusto:
 recalcula los ratios leyendo `globals.css`, y un token que se aclare de más rompe
 el test. La urgencia baja va en gris. El color de un plazo sale de `tonoPlazo`
 (`pursuit-presenters.tsx`): rojo hasta 3 días, ámbar hasta 7 y neutro después.
-Dos excepciones: «Cierran en 48 h» va en rojo en las últimas 24 horas, y la Agenda
-en rojo lo vencido o de hoy y en ámbar lo de la semana.
+Dos excepciones: la Agenda va en rojo en lo vencido o de hoy y en ámbar en lo de la
+semana, y en el mapa del Resumen el plazo es la distancia a la orilla, sin rampa.
 
 Las series de gráficos (`--chart-1` … `--chart-10`) están medidas a 3:1 como
 objeto gráfico y entre vecinas para daltonismo. Un gráfico de una serie usa
@@ -302,11 +322,12 @@ las series categóricas que de verdad necesitan distinguirse.
 rampa de cota la única de puntuación. Ningún botón va en color de cota y ninguna
 banda en verde de acción.
 
-**The One Sun Rule.** El sol va en el marco y dice dónde estás. Hay tres excepciones.
-En Oportunidades también dice qué espera por ti (si no espera nada, no sale), por qué
-pierdes y dónde cae hoy en el eje de los contratos. En Dirección dice cuándo: hoy, lo
-que no espera y hasta dónde quieres llegar. En la Agenda, qué es hoy y qué está por
-decidir. No decora.
+**The One Sun Rule.** El sol va en el marco y dice dónde estás. Hay cinco excepciones.
+En el Resumen es hoy (la línea del mapa) y lo tuyo que cierra hoy. En Oportunidades
+dice qué espera por ti (si no espera nada, no sale), por qué pierdes y dónde cae hoy
+en el eje de los contratos. En Dirección dice cuándo: hoy, lo que no espera y hasta
+dónde quieres llegar. En la Agenda, qué es hoy y qué está por decidir. En Mi perfil, qué
+licitaciones son las calientes, dónde cae hoy y qué te avisa al momento. No decora.
 
 **The One Grey Family Rule.** Un solo gris, con un punto de verde, en todo el
 producto: nada de pizarra (tono ~200), ni negro puro, ni la paleta cruda de
@@ -327,10 +348,12 @@ protagonistas, sobre una sans técnica y neutra que carga con el resto.
 
 ### Hierarchy
 
-Escala de ocho pasos (`text-tf-*` en `globals.css`); el lint bloquea
-`text-[Npx]`. La superficie pública trabaja con `text-sm`/`text-base` y tamaños
-de titular propios.
+Escala de ocho pasos (`text-tf-*` en `globals.css`) y dos más, fluidos, solo del
+Resumen; el lint bloquea `text-[Npx]`. La superficie pública trabaja con
+`text-sm`/`text-base` y tamaños de titular propios.
 
+- **Portada** (`text-tf-portada`, 36-78 px, Archivo): el titular del Resumen.
+- **Cifra** (`text-tf-cifra`, 42-64 px, Archivo): la cifra de cada puerta del Resumen.
 - **Titular** (`text-tf-titular`, 46 px, Archivo): la frase que abre la banda de
   Oportunidades, desde `md` y con alto de sobra; si no, `text-tf-hero`.
 - **Display** (`text-tf-hero`, 32 px, Archivo): titular de portada, cifra única y la
@@ -381,6 +404,13 @@ conservan su scroll interno.
   mandan los tokens del tema oscuro (`MARCO`): ahí no van láminas claras.
 - **Un foco por pantalla**: lo primero que se lee es más grande que lo demás. Una
   rejilla de paneles iguales no tiene foco.
+- **El Resumen es un mapa** (`resumen/_components/resumen-view.tsx`): la orilla es
+  hoy, cada curva un día más y cada punto una licitación en plazo. Encima, un
+  titular con un botón, el filtro que hace de leyenda y la ficha de lo elegido;
+  debajo, cuatro puertas (Agenda, Radar, Oportunidades y Licitaciones), y los
+  primeros pasos de una cuenta que empieza, que ocupan el sitio de las puertas
+  mientras no haya ninguno hecho. Sin tablas ni gráficos: el detalle vive en cada
+  espacio. Desde `md` la barra de ámbito flota sobre él (`scope-marco.tsx`).
 - **La tabla de trabajo es una lámina** (`bg-card`) sobre el papel.
 - Alturas de pantalla completa en `dvh` (`h-dvh`, `min-h-dvh`), no `h-screen`:
   en iOS Safari `100vh` no descuenta la barra de direcciones.
@@ -433,11 +463,12 @@ llevan sombra.
 ## Shapes
 
 Esquinas suaves y contenidas: `rounded-md` (8 px) en controles, chips y badges;
-`rounded-xl` (14 px) en paneles; `rounded-sm` (6 px) en lo que va dentro de un
-control (opción de menú, tecla, código en línea); `rounded-xs` (4 px) solo en la
-casilla; `rounded-full` solo en puntos y avatares. Sin píldoras ni radios grandes: `rounded-lg` y lo que está por encima
-de `xl` los retira el lint. Bordes finos semitransparentes del mismo tono que
-los neutros.
+`rounded-xl` (14 px) en paneles y en el filtro del mapa del Resumen;
+`rounded-sm` (6 px) en lo que va dentro de un control (opción de menú, tecla,
+código en línea); `rounded-xs` (4 px) solo en la casilla; `rounded-full` solo en
+puntos y avatares. Sin píldoras ni radios grandes: `rounded-lg` y lo que está por
+encima de `xl` los retira el lint. Bordes finos semitransparentes del mismo tono
+que los neutros.
 
 ## Components
 
@@ -461,15 +492,15 @@ Antes de escribir una receta a mano, usa el primitivo. En la consola no se usan
   aplicado (tinte `primary-selected`, borde `primary-line`): Comparar, Detalle,
   Anticipar, los recortes de /detalle y los atajos del editor del ámbito. Una
   constante de clases sale de `buttonVariants({ variant, size })`.
-- **Alturas:** 24 (`xs`), 28 (`sm` en la consola), 36 (`default`, formularios)
-  y 44 px (CTA de la portada); en móvil `sm` sube a 32.
+- **Alturas:** 24 (`xs`), 28 (`sm` en la consola), 36 (`default`, formularios),
+  44 (CTA de la portada) y 48 px (el botón del Resumen); en móvil `sm` sube a 32.
 
 ### Chips
 
 - **Style:** `Badge`, `rounded-md` con borde fino y tinte `/10` del color
   semántico (`neutral`, `success`, `warning`, `info`, `destructive`).
-- **Plazo:** el chip de días de la Agenda y de «Tu día» comparte forma
-  (`FORMA_CHIP_PLAZO`, 20 px, `rounded-md`); el color lo da `claseChip`.
+- **Plazo:** el chip de días de la Agenda y de Mi Watchlist comparte forma
+  (`FORMA_CHIP_PLAZO`, 20 px, `rounded-md`); en la Agenda el color lo da `claseChip`.
 
 - **Cota:** `CotaScore` (la cifra sobre su cota, `sm`, `md`, `lg`) donde manda
   el número, y `ChipBanda` donde manda el nombre. No van los dos juntos.
@@ -560,7 +591,8 @@ y como «+N» donde la ficha no se ve.
 ### Iconos
 
 Solo lucide, a `h-3`, `h-3.5` o `h-4` (`h-5` solo en el rail y en la barra inferior
-de móvil); un icono, un concepto ([lib/iconos.ts](web/src/lib/iconos.ts)). Sin
+de móvil; el visto de un paso hecho, en el Resumen, mide lo que la cifra a la que
+sustituye); un icono, un concepto ([lib/iconos.ts](web/src/lib/iconos.ts)). Sin
 emojis ni Sparkles (D5).
 
 ## Do's and Don'ts

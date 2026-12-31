@@ -33,9 +33,9 @@
  * La paleta es la de un mapa físico. Papel frío y tarjetas blancas; el verde
  * pino (`--primary`) es lo que se puede hacer; el marco (`--rail`) es el mismo
  * pino en oscuro, con el amarillo `--sol` para lo que te toca: el sitio donde
- * estás y, en las bandas de Oportunidades y Dirección, lo que espera por ti y el
- * día en que estás; en la primera el dinero corre como un río (`--rio-*`) y en la
- * segunda sube como una montaña (`--cumbre-*`); y la
+ * estás y, en la costa del Resumen, las bandas de Oportunidades y Dirección y la
+ * Agenda, lo que espera por ti y el día en que estás; en Oportunidades el dinero corre como un
+ * río (`--rio-*`) y en Dirección sube como una montaña (`--cumbre-*`); y la
  * puntuación se pinta como la profundidad del mar (`--cota-*`, `--score-*`): un
  * solo azul que se hace más hondo cuanto más vale. Encima, una rampa semántica y una paleta de
  * series con el contraste medido. Si cambia la paleta, cambia también este
@@ -93,13 +93,16 @@
 
     /* El marco: pino oscuro en los dos temas. `rail-muted` es el texto de un
      * destino en reposo y `sol` el del destino activo y su anillo de foco. El
-     * amarillo dice «estás aquí» en el marco y, en Oportunidades, Dirección y la
-     * Agenda, «esto te espera» y «es hoy» (la decisión pendiente, lo que cierra). */
+     * amarillo dice «estás aquí» en el marco y, en el Resumen, Oportunidades,
+     * Dirección y la Agenda, «esto te espera» y «es hoy» (la decisión pendiente, lo
+     * que cierra). `orilla` es el agua clara: el filo de luz del río y lo que flota
+     * en la costa. */
     --rail: 166 58% 11%;
     --rail-foreground: 140 16% 90%;
     --rail-muted: 150 12% 70%;
     --sol: 47 96% 60%;
     --sol-foreground: 166 60% 9%;
+    --orilla: 152 53% 77%;
 
     /* La cumbre de Dirección, siempre sobre `rail` y en los dos temas: cada
      * contrato ganado es un estrato que se aclara al subir (de honda a cima);
@@ -121,16 +124,15 @@
     --estrato-4: 154 54% 56%;
     --estrato-5: 163 64% 23%;
 
-    /* El río de Oportunidades, siempre sobre el marco: de la orilla al fondo, y
-     * `orilla` el filo de luz. Encima va texto claro (`--foreground` del tema
-     * oscuro); `sol` no llega a 4,5:1 sobre `rio-1`, así que sus rótulos caen en
-     * las capas hondas o fuera del agua. */
+    /* El río de Oportunidades, siempre sobre el marco: de la orilla al fondo.
+     * Encima va texto claro (`--foreground` del tema oscuro); `sol` no llega a
+     * 4,5:1 sobre `rio-1`, así que sus rótulos caen en las capas hondas o fuera
+     * del agua. */
     --rio-1: 157 45% 31%;
     --rio-2: 159 46% 27%;
     --rio-3: 159 48% 24%;
     --rio-4: 160 50% 20%;
     --rio-5: 162 51% 17%;
-    --orilla: 152 53% 77%;
 
     /* Las tiras de la Agenda: del día 1 al 7 y del 8 al 15, cada tramo mezclado
      * entre sus dos extremos (`dia-cerca-*` y `dia-lejos-*`). El salto entre el
@@ -476,6 +478,10 @@
  * | tf-hero    | 32 | 650 · -0.02em   | titular de la puerta, cifra única          |
  * | tf-titular | 46 | 650 · -0.025em  | la frase que abre una banda, desde `md`    |
  *
+ * El Resumen, que es la entrada, tiene dos pasos más, fluidos: `tf-portada`
+ * (36-78 px) para su titular y `tf-cifra` (42-64 px) para las cifras de sus
+ * puertas. No se usan en ninguna otra pantalla.
+ *
  * Tres familias, cada una con un papel (se declaran en `lib/tipografia.ts`):
  * - `font-sans` (Geist, la del body): todo el texto, cifras incluidas. El body
  *   ya activa las cifras tabulares (`tnum`), así que importes, fechas, plazos y
@@ -546,6 +552,17 @@
   --text-tf-titular--line-height: 1.04;
   --text-tf-titular--letter-spacing: -0.025em;
   --text-tf-titular--font-weight: 650;
+  /* Los dos del Resumen: crecen con su columna (`cqw`), y la portada también con
+     el alto, para que en un portátil bajo no empuje el botón. Con más de `3.4cqw`,
+     «Quedan 45 días.» pisa la orilla del mapa. */
+  --text-tf-cifra: clamp(2.625rem, 3.8cqw, 4rem);
+  --text-tf-cifra--line-height: 1;
+  --text-tf-cifra--letter-spacing: -0.03em;
+  --text-tf-cifra--font-weight: 600;
+  --text-tf-portada: clamp(2.25rem, min(0.8rem + 3.4cqw, 7.2vh), 4.875rem);
+  --text-tf-portada--line-height: 1.03;
+  --text-tf-portada--letter-spacing: -0.03em;
+  --text-tf-portada--font-weight: 600;
   /* El día abierto de la Agenda. El interlineado es el alto de la cifra: sin él
    * dejaría 50 px de aire encima. `corto`, con tres cosas o más y en móvil. */
   --text-tf-dia: 13rem;
@@ -645,6 +662,56 @@
 }
 
 /*
+ * El mapa del Resumen dentro del marco. Va aquí y no en clases sueltas porque el
+ * marco lo descargan todas las pantallas, y las clases viajan en su JavaScript.
+ *
+ * La barra de ámbito lleva los colores del mapa (con `dark`) y desde `md` flota
+ * sobre él, transparente. Solo mientras el mapa existe (`data-carta`): si la
+ * pantalla falla, el aviso de error no queda debajo.
+ */
+@utility barra-del-mapa {
+  --background: var(--rail);
+  --ring: var(--sol);
+  @apply bg-background text-foreground;
+  @variant md {
+    [data-slot="ambito-desplazable"] {
+      padding-left: 1.75rem;
+    }
+  }
+}
+@utility flota-en-mapa {
+  @variant md {
+    body:has([data-carta]) & {
+      position: absolute;
+      inset-inline: 0;
+      top: 0;
+      background-color: transparent;
+    }
+  }
+}
+@utility transparente-en-mapa {
+  @variant md {
+    body:has([data-carta]) & {
+      background-color: transparent;
+    }
+  }
+}
+/* En `#main-content`, para que lo enfocado con el teclado no quede debajo de la
+ * barra que flota arriba ni de la ficha, que en una pantalla estrecha se pega abajo. */
+@utility scroll-del-mapa {
+  @variant md {
+    &:has([data-carta]) {
+      scroll-padding-top: 4rem;
+    }
+  }
+  @media (min-height: 40rem) {
+    &:has([data-ficha-pegada]) {
+      scroll-padding-bottom: 20rem;
+    }
+  }
+}
+
+/*
  * El color de cada día en el abanico de la Agenda, con su tinta: `dia-cerca-1` a
  * `dia-cerca-7` y `dia-lejos-8` a `dia-lejos-15`, más `dia-atrasado`, que se
  * mezcla con la lámina y no con el papel, que lo ensuciaba. En utilidades y no en
@@ -695,7 +762,7 @@
 }
 
 /*
- * La cifra del año en Dirección: la única de la consola por encima de `tf-hero`.
+ * La cifra del año en Dirección, la más grande de la consola.
  * `--largo` son sus caracteres: «3,1 M €» sale a la talla entera y «12,4 M €» o
  * «310 mil €» bajan lo justo para no salirse de su columna.
  */

@@ -25,6 +25,7 @@ import {
   useOrganizationNifs,
   useSaveOrganizationNifs,
 } from "../_hooks/use-organization-capacidad";
+import { claveNif, conLoGuardadoDespues } from "../_lib/borrador";
 import { PanelAnclado } from "./panel-anclado";
 
 function aBorrador(nifs: OrganizationNifIn[]): OrganizationNifIn[] {
@@ -38,10 +39,11 @@ function aBorrador(nifs: OrganizationNifIn[]): OrganizationNifIn[] {
 export function OrganizacionNifsCard({ organizationId, canManage }: { organizationId: number; canManage: boolean }) {
   const nifs = useOrganizationNifs(organizationId, canManage);
   const guardar = useSaveOrganizationNifs(organizationId);
-  const [borrador, setBorrador] = React.useState<OrganizationNifIn[] | null>(null);
+  const [edicion, setEdicion] = React.useState<Record<"filas" | "base", OrganizationNifIn[]> | null>(null);
 
   const persistidos = React.useMemo(() => aBorrador(nifs.data?.nifs ?? []), [nifs.data]);
-  const filas = borrador ?? persistidos;
+  const filas = edicion ? conLoGuardadoDespues(edicion.filas, edicion.base, persistidos, claveNif) : persistidos;
+  const setBorrador = (nuevas: OrganizationNifIn[]) => setEdicion({ filas: nuevas, base: persistidos });
   const sucio = JSON.stringify(filas) !== JSON.stringify(persistidos);
 
   const actualizar = (indice: number, cambio: Partial<OrganizationNifIn>) => {
@@ -65,7 +67,7 @@ export function OrganizacionNifsCard({ organizationId, canManage }: { organizati
             principal: fila.principal,
           })),
       );
-      setBorrador(null);
+      setEdicion(null);
       toast.success("Identidad fiscal guardada");
     } catch {
       // El aviso lo da el global de mutaciones, con el meta.errorTitle del hook (D6).

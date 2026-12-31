@@ -57,7 +57,7 @@ def test_la_entrega_se_guarda_sin_perder_el_ultimo_envio(tmp_db: Any) -> None:
     assert notification_settings.leer(ana) is None
 
     notification_settings.guardar(Entrega(ana, resumen_dias=(1, 4), resumen_hora=14))
-    notification_settings.marcar_resumen_enviado([ana, luis], date(2026, 12, 31))
+    assert notification_settings.reclamar_resumenes(date(2026, 12, 31), 14) == [ana]
     notification_settings.guardar(
         Entrega(ana, pausa_hasta=date(2027, 1, 7), relevo_user_id=luis, resumen_hora=9)
     )

@@ -194,6 +194,10 @@ class PipelineAgendaItem(BaseModel):
     #: cierre (``shared.estados.ESTADOS_CERRADOS``) o tiene adjudicación
     #: publicada—. Lo decide el servicio; la consola no lo deduce del estado.
     expediente_cerrado: bool = False
+    #: Solo en ``pursuit``: el importe tal como se publicó, lleve o no IVA.
+    #: ``importe_eur`` es ahí la base sin IVA acreditada, la única que se puede
+    #: sumar o comparar (ADR-032), y sin ella llega vacío aunque haya importe.
+    importe_publicado: float | None = None
     #: Solo en ``hito``.
     hito: AgendaHito | None = None
 

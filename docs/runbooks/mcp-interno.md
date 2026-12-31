@@ -195,18 +195,18 @@ organización, sin SQL ni esquema. Caso de uso: CU-50.
    `mi_agenda`, `mis_oportunidades`, `vencimientos_cartera`, `buscar_licitaciones`,
    `buscar_en_pliegos` y `ficha_licitacion`, y ninguna más.
 3. Solo entonces, en `tenderflow-api`: `MCP_CLIENTES_ENABLED=true` y
-   `MCP_PUBLIC_URL` (la misma del MCP). Desde ese momento sale en Ajustes ›
-   Claves de API.
+   `MCP_PUBLIC_URL` (la misma del MCP). Desde ese momento sale en Mi perfil › Mi
+   cuenta, Conexiones.
 
-**Alta de una persona.** La hace ella desde Ajustes. Tiene que poder entrar con
+**Alta de una persona.** La hace ella desde Mi perfil. Tiene que poder entrar con
 Google con el mismo correo: `access_grants`, o `OAUTH_ALLOWED_EMAILS`/`_DOMAINS`
-**del servicio MCP**. Ajustes avisa si le falta, pero lo calcula con las variables
+**del servicio MCP**. La pantalla avisa si le falta, pero lo calcula con las variables
 de la API: si las listas difieren, manda la del MCP. Una cuenta vinculada a
 Microsoft no puede. ChatGPT necesita su callback, como en el paso 4.
 
 **Apagarlo.** Quitar `MCP_CLIENTES_ENABLED` del servicio MCP: al reiniciar, la ruta
 desaparece y ningún token de cliente vale, ni para refrescar; los de administración
-siguen igual. Quitarlo también de la API para que Ajustes deje de ofrecerlo. Si se
+siguen igual. Quitarlo también de la API para que Mi perfil deje de ofrecerlo. Si se
 vuelve a encender antes de 30 días, las conexiones no revocadas reviven.
 
 ### Paso 6 — Rol propio para `DATABASE_URL`
@@ -278,8 +278,8 @@ python -m scripts.mcp_revocar --email alguien@empresa.es --familia <family_id>
   valores de producción. **Nunca con `ENV=dev` contra esa base**: firmaría la
   auditoría con la clave de desarrollo.
 
-**Una conexión de cliente** (paso 5) la corta su dueño en Ajustes (Seguridad o
-Claves de API). También deja de valer en la petición siguiente, sin caché, si la
+**Una conexión de cliente** (paso 5) la corta su dueño en Mi perfil › Mi
+cuenta, Conexiones. También deja de valer en la petición siguiente, sin caché, si la
 persona sale de la organización, se desactiva su cuenta, pierde el acceso con
 Google o se borra la organización; si vuelve a ser miembro, tiene que conectar y
 consentir otra vez. Cambiar de rol no la corta. Quien administra la organización no

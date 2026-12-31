@@ -44,7 +44,7 @@ Lista completa de subencargados y mecanismos de transferencia:
   factor, obligatorio en `ENV=prod` para acciones sensibles.
 - **Sesiones:** cookie `HttpOnly`, `Secure`, `SameSite=Lax`; renovación por
   actividad con techo absoluto (`SESSION_IDLE_HOURS`, `SESSION_ABSOLUTE_DAYS`,
-  `db/sessions.py`); revocación individual y global desde `/ajustes`.
+  `db/sessions.py`); revocación individual y global desde Mi perfil.
 - **Autorización:** roles por organización (`owner`, `admin`, `member`,
   `viewer`), scopes por operación centralizados en `api/scopes.py` y
   verificados en CI contra `docs/api-design.md`.

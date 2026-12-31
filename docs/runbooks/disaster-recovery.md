@@ -273,7 +273,7 @@ Tras seguir la tabla de rotación de [SECURITY.md](../SECURITY.md):
 
 1. Revocar todas las sesiones y claves si la credencial comprometida fue
    `API_HMAC_SECRET`, `SIGNING_KEY` o `TOTP_ENCRYPTION_KEY` (los usuarios
-   vuelven a entrar; las claves API se reemiten desde `/ajustes`).
+   vuelven a entrar; las claves API se reemiten desde Mi perfil).
 2. Redesplegar los cinco servicios de Render y relanzar los workflows que la
    usen.
 3. Verificar `python scripts/verify_audit_chain.py` y que `/security/audit/verify`

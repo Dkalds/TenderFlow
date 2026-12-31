@@ -18,7 +18,6 @@ punto que watchlist_alerts.check_and_notify).
 
 from __future__ import annotations
 
-import html
 from datetime import UTC, datetime, timedelta
 from typing import TypedDict, cast
 
@@ -37,16 +36,21 @@ from observability import get_logger
 from observability.alerts import enviar_email_transaccional
 from scheduler.frecuencia_avisos import toca_avisar
 from services.app_urls import frontend_base_url, url_absoluta
-from services.email_digest import url_de_baja_de_tipo
+from services.email_digest import enlace_ficha, url_de_baja_de_tipo
 from services.email_html import (
-    CERRAR_DOCUMENTO,
-    ESTILO_ENLACE,
-    ESTILO_PIE,
-    abrir_documento,
     contar,
+    documento,
+    enlace_pie,
+    fecha_legible,
+    fila_expediente,
+    linea_importe,
+    lista,
+    parrafo,
+    seccion,
+    subseccion,
 )
 from services.entrega_avisos import en_pausa
-from shared.dates import instante_utc
+from shared.dates import a_fecha, hoy_peninsular, instante_utc
 from shared.numeric import formatear_euros
 
 log = get_logger(__name__)
@@ -76,6 +80,9 @@ _LOOKBACK_DAYS = 30
 
 #: Días antes de vencer en que un contrato pasa a ser noticia.
 _VENTANA_VENCIMIENTO_DIAS = 90
+
+#: Filas de cada lista que caben en el correo; las demás se cuentan.
+_MAX_POR_LISTA = 10
 
 
 def _vencimientos_proximos(empresa_id: int) -> list[FilaRenovacion]:
@@ -128,7 +135,7 @@ def _build_body(secciones: list[_Seccion]) -> str:
         lines.append(f"\n══ {nombre} ════════════════════")
         if nuevas:
             lines.append(f"\n  Adjudicaciones nuevas ({len(nuevas)}):")
-            for adj in nuevas[:10]:
+            for adj in nuevas[:_MAX_POR_LISTA]:
                 marcas = []
                 if adj.get("ccaa_nueva"):
                     marcas.append(f"⚑ CCAA nueva: {adj.get('ccaa')}")
@@ -145,20 +152,84 @@ def _build_body(secciones: list[_Seccion]) -> str:
                 # lo lee no puede separar lo suyo del resto.
                 if motivo := adj.get("_motivo_segmento"):
                     lines.append(f"    ↳ Te toca: {_motivo_legible(motivo)}")
-            if len(nuevas) > 10:
-                lines.append(f"  … y {len(nuevas) - 10} más.")
+            if len(nuevas) > _MAX_POR_LISTA:
+                lines.append(f"  … y {len(nuevas) - _MAX_POR_LISTA} más.")
         if vencimientos:
             lines.append(f"\n  Contratos que vencen en 90 días ({len(vencimientos)}):")
-            for v in vencimientos[:10]:
+            for v in vencimientos[:_MAX_POR_LISTA]:
                 importe = formatear_euros(v.get("importe_adjudicado") or None)
                 lines.append(
                     f"  • vence {v.get('fecha_fin_efectiva', '?')} "
                     f"({v.get('dias_restantes', '?')} días): {v['titulo']} | {importe}"
                 )
             # Se avisan una vez: los que no caben hay que contarlos al menos.
-            if len(vencimientos) > 10:
-                lines.append(f"  … y {len(vencimientos) - 10} más.")
+            if len(vencimientos) > _MAX_POR_LISTA:
+                lines.append(f"  … y {len(vencimientos) - _MAX_POR_LISTA} más.")
     return "\n".join(lines)
+
+
+def _html_empresa(
+    nombre: str, nuevas: list[_AdjAnotada], vencimientos: list[FilaRenovacion]
+) -> str:
+    """Lo que :func:`_build_body` cuenta de una empresa, en el HTML del correo."""
+    hoy = hoy_peninsular()
+    base_url = frontend_base_url()
+
+    def _el_dia(valor: str | None) -> str:
+        fecha = a_fecha(valor)
+        return f"el {fecha_legible(fecha, hoy)}" if fecha else "en fecha no publicada"
+
+    def _grupo(rotulo: str, filas: list[str], total: int) -> str:
+        if not filas:
+            return ""
+        resto = total - len(filas)
+        mas = parrafo(f"… y {resto} más.", secundario=True) if resto > 0 else ""
+        return f"{subseccion(rotulo)}{lista(filas)}{mas}"
+
+    adjudicaciones = []
+    for i, adj in enumerate(nuevas[:_MAX_POR_LISTA]):
+        avisos = []
+        if adj.get("ccaa_nueva"):
+            avisos.append(f"Comunidad nueva para esta empresa: {adj.get('ccaa')}")
+        if adj.get("cpv_nuevo"):
+            avisos.append("CPV nuevo para esta empresa")
+        if motivo := adj.get("_motivo_segmento"):
+            avisos.append(f"Te toca: {_motivo_legible(motivo)}")
+        ganado, dia = adj.get("importe_adjudicado"), _el_dia(adj.get("fecha_adjudicacion"))
+        adjudicaciones.append(
+            fila_expediente(
+                adj["titulo"],
+                url=enlace_ficha({"id_externo": adj["licitacion_id"]}, base_url),
+                subtitulo=adj.get("organo_contratacion") or "Órgano no publicado",
+                avisos=tuple(avisos),
+                detalle=linea_importe(formatear_euros(ganado), f"adjudicados {dia}")
+                if ganado
+                else linea_importe("", f"Adjudicado {dia}, importe no publicado"),
+                primera=i == 0,
+                nivel=4,
+            )
+        )
+    contratos = []
+    for i, v in enumerate(vencimientos[:_MAX_POR_LISTA]):
+        importe, dias = v.get("importe_adjudicado"), v.get("dias_restantes")
+        faltan = f", en {contar(dias, 'día', 'días')}" if dias else ""
+        contratos.append(
+            fila_expediente(
+                v["titulo"] or v["licitacion_id"],
+                url=enlace_ficha({"id_externo": v["licitacion_id"]}, base_url),
+                subtitulo=f"Vence {_el_dia(v.get('fecha_fin_efectiva'))}{faltan}",
+                detalle=linea_importe(formatear_euros(importe))
+                if importe
+                else linea_importe("", "Importe no publicado"),
+                primera=i == 0,
+                nivel=4,
+            )
+        )
+    return (
+        seccion(nombre)
+        + _grupo("Adjudicaciones nuevas", adjudicaciones, len(nuevas))
+        + _grupo("Contratos que vencen en 90 días", contratos, len(vencimientos))
+    )
 
 
 def _enviar(recipient: str, user_id: int | None, secciones: list[_Seccion]) -> bool:
@@ -167,28 +238,34 @@ def _enviar(recipient: str, user_id: int | None, secciones: list[_Seccion]) -> b
     Correo de producto y no ``notify()``: aquello es el canal de operación, con
     asunto ``[Outvey] [INFO]`` y sujeto a ``ALERT_MIN_LEVEL``.
     """
-    texto = _build_body(secciones)
-    cuerpo = html.escape(texto.strip()).replace("\n", "<br>")
-    pie = pie_html = ""
     url_baja = url_de_baja_de_tipo(user_id, prefs.EMPRESAS_VIGILADAS, frontend_base_url())
-    for rotulo, enlace in (
-        ("Elige qué empresas vigilas", url_absoluta("/competencia")),
-        ("Dejar de recibir este correo", url_baja),
-    ):
-        if enlace:
-            pie += f"\n\n{rotulo}: {enlace}"
-            pie_html += (
-                f'<p style="{ESTILO_PIE}"><a href="{html.escape(enlace)}" style="{ESTILO_ENLACE}">'
-                f"{rotulo}</a></p>"
-            )
+    enlaces = [
+        (rotulo, enlace)
+        for rotulo, enlace in (
+            ("Elige qué empresas vigilas", url_absoluta("/competencia")),
+            ("Dejar de recibir este correo", url_baja),
+        )
+        if enlace
+    ]
+    empresas = contar(len(secciones), "empresa que vigilas", "empresas que vigilas")
+    nuevas = sum(len(s[1]) for s in secciones)
+    vencen = sum(len(s[2]) for s in secciones)
+    recuentos = [
+        contar(nuevas, "adjudicación nueva", "adjudicaciones nuevas") if nuevas else "",
+        contar(vencen, "contrato que vence", "contratos que vencen") + " en 90 días"
+        if vencen
+        else "",
+    ]
     return enviar_email_transaccional(
         to_addr=recipient,
-        subject=(
-            "Outvey · Novedades en "
-            f"{contar(len(secciones), 'empresa que vigilas', 'empresas que vigilas')}"
+        subject=f"Outvey · Novedades en {empresas}",
+        texto=_build_body(secciones).strip() + "".join(f"\n\n{r}: {e}" for r, e in enlaces),
+        html=documento(
+            f"Novedades en {empresas}",
+            intro=f"{' y '.join(r for r in recuentos if r)}.",
+            cuerpo="".join(_html_empresa(*s) for s in secciones),
+            pie=" · ".join(enlace_pie(r, e) for r, e in enlaces),
         ),
-        texto=texto.strip() + pie,
-        html=f"{abrir_documento()}<p>{cuerpo}</p>{pie_html}{CERRAR_DOCUMENTO}",
         unsubscribe_url=url_baja,
         tags=["competidores"],
         tipo="empresas_vigiladas",

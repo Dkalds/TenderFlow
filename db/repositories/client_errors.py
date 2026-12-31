@@ -9,13 +9,16 @@ sin query string. Es el mismo criterio que ya aplica ``csp_violation``, y el
 motivo por el que D26 eligió tabla propia antes que un SDK externo: un SDK
 recibiría trazas del navegador de cada visitante y añadiría un destinatario al
 registro de tratamientos.
+
+Con origen :data:`ORIGEN_API` están los fallos de la propia API, que registra
+``api/errores_registrados.py``: la clase de la excepción y la plantilla de la ruta.
 """
 
 from __future__ import annotations
 
 import hashlib
 import re
-from typing import Any
+from typing import Any, Literal
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts
@@ -27,12 +30,24 @@ log = get_logger(__name__)
 #: con parámetros, y no hay caso de uso que necesite más para agrupar.
 MAX_MENSAJE = 500
 
-#: Tope de filas de la tabla. El endpoint que la alimenta es anónimo y cada
-#: mensaje distinto crea una huella nueva: sin tope, unos pocos clientes inflan
-#: la tabla (y los avisos del healthcheck) a su antojo. Llegado el tope las
-#: huellas ya conocidas siguen contando; las nuevas se descartan hasta que la
-#: retención libere sitio.
+#: Tope de filas de cada fuente. El endpoint que alimenta las del navegador es
+#: anónimo y cada mensaje distinto crea una huella nueva: sin tope, unos pocos
+#: clientes inflan la tabla (y los avisos del healthcheck) a su antojo. Llegado el
+#: tope las huellas ya conocidas siguen contando; las nuevas se descartan hasta que
+#: la retención libere sitio. Las de la API cuentan aparte: quien llene las del
+#: navegador no las deja fuera.
 MAX_FILAS = 5000
+
+#: Origen de los fallos de la API. ``POST /security/client-error`` no lo acepta.
+ORIGEN_API = "api"
+
+Fuente = Literal["api", "navegador"]
+#: Valores de ``origen IS NOT DISTINCT FROM 'api'`` que casan con cada fuente.
+_ES_API: dict[Fuente | None, list[bool]] = {
+    "api": [True],
+    "navegador": [False],
+    None: [True, False],
+}
 
 #: Números, hexadecimales y UUID que cambian entre ocurrencias del MISMO error.
 #: Sin normalizarlos, «Cannot read x of undefined at line 4211» y la misma línea
@@ -70,7 +85,10 @@ def registrar(
         )
         if conocida.rowcount > 0:
             return
-        total = c.execute("SELECT COUNT(*) FROM client_errors").fetchone()
+        total = c.execute(
+            "SELECT COUNT(*) FROM client_errors WHERE (origen IS NOT DISTINCT FROM %s) = %s",
+            (ORIGEN_API, origen == ORIGEN_API),
+        ).fetchone()
         if total and int(total[0]) >= MAX_FILAS:
             log.warning("client_errors_tope_de_filas", tope=MAX_FILAS)
             return
@@ -88,21 +106,22 @@ def registrar(
         )
 
 
-def listar(*, limit: int = 100) -> list[dict[str, Any]]:
+def listar(*, limit: int = 100, fuente: Fuente | None = None) -> list[dict[str, Any]]:
     """Errores más recientes primero, para la vista de `/ops`."""
     with connect_read() as c:
         return rows_to_dicts(
             c.execute(
                 "SELECT fingerprint, origen, ruta, mensaje, build, ocurrencias, "
                 "       primera_vez, ultima_vez "
-                "FROM client_errors ORDER BY ultima_vez DESC LIMIT %s",
-                (limit,),
+                "FROM client_errors WHERE (origen IS NOT DISTINCT FROM %s) = ANY(%s) "
+                "ORDER BY ultima_vez DESC LIMIT %s",
+                (ORIGEN_API, _ES_API[fuente], limit),
             )
         )
 
 
 def activos_desde(
-    *, desde: str, min_ocurrencias: int, limit: int = 5
+    *, desde: str, min_ocurrencias: int, fuente: Fuente, limit: int = 5
 ) -> tuple[int, list[dict[str, Any]]]:
     """Errores que siguen ocurriendo y ya se repitieron: lo que mira el healthcheck.
 
@@ -122,8 +141,9 @@ def activos_desde(
                 "       primera_vez, ultima_vez, COUNT(*) OVER () AS total "
                 "FROM client_errors "
                 "WHERE ultima_vez >= %s AND ocurrencias >= %s "
+                "  AND (origen IS NOT DISTINCT FROM %s) = ANY(%s) "
                 "ORDER BY ocurrencias DESC, ultima_vez DESC LIMIT %s",
-                (desde, min_ocurrencias, limit),
+                (desde, min_ocurrencias, ORIGEN_API, _ES_API[fuente], limit),
             )
         )
     total = int(filas[0]["total"]) if filas else 0

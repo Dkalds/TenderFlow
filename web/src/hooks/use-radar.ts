@@ -149,6 +149,7 @@ export function useRadar(
         }
       : undefined,
     isLoading: scoring.isPending,
+    isPlaceholderData: scoring.isPlaceholderData,
     error: scoring.error,
     refetch: scoring.refetch,
   };

@@ -19,6 +19,7 @@ from db.repositories.licitaciones.filtros import _codigo_en
 from db.sql_fragments import normaliza_codigo
 from shared.dto import FiltrosLicitacion
 from tests.analitica_comun import dia, sembrar
+from tests.dedupe_comun import marcar
 
 _repo = LicitacionRepository()
 
@@ -126,6 +127,9 @@ def _ids(filas: list[Any]) -> set[str]:
         # Ni lo que ya venció ni lo adjudicado «vence en 30 días».
         ({"dias_restantes_max": 30}, {"E1"}),
         ({"cpv": "72", "importe_min": 100_000, "procedimiento": "1"}, {"E1"}),
+        # Cuáles de estos caen dentro del resto de filtros; sin ninguno, ninguno.
+        ({"ids": ("E1", "E2", "NO-ESTA"), "provincia": "Madrid"}, {"E1"}),
+        ({"ids": ()}, set()),
     ],
 )
 def test_offset_y_cursor_devuelven_lo_mismo(
@@ -136,9 +140,28 @@ def test_offset_y_cursor_devuelven_lo_mismo(
     assert _ids(_repo.list_cursor(dto, limit=200)) == esperados
 
 
+def test_pedida_por_su_id_una_republicacion_no_se_esconde(corpus: None) -> None:
+    """Tu oportunidad puede ir sobre la copia: el Resumen pregunta si cae en el ámbito, no si es única."""
+    marcar("E1", "E3")
+    assert "E1" not in _ids(_repo.list_cursor(FiltrosLicitacion(), limit=200))
+    dto = FiltrosLicitacion(ids=("E1", "E2"), importe_max=500_000)
+    assert _ids(_repo.list_cursor(dto, limit=200)) == {"E1"}
+
+
+def test_pedida_por_su_id_una_de_fuera_del_universo_tampoco(corpus: None) -> None:
+    """Una oportunidad se puede abrir desde la ficha de cualquier expediente."""
+    sembrar({"id_externo": "OBRA"}, analysis_universe="pscp_observed", estado="PUB")
+    assert "OBRA" not in _ids(_repo.list_cursor(FiltrosLicitacion(), limit=200))
+    assert _ids(_repo.list_cursor(FiltrosLicitacion(ids=("OBRA",)), limit=200)) == {"OBRA"}
+
+
 @pytest.mark.parametrize(
     ("filtros", "esperados"),
-    [({"importe_min": 500_000}, {"E2"}), ({"tipo_contrato": "2"}, {"E1", "E2"})],
+    [
+        ({"importe_min": 500_000}, {"E2"}),
+        ({"tipo_contrato": "2"}, {"E1", "E2"}),
+        ({"ids": ("E1", "E3")}, {"E1"}),
+    ],
 )
 def test_el_texto_libre_no_descarta_los_filtros(
     corpus: None, filtros: dict[str, Any], esperados: set[str]

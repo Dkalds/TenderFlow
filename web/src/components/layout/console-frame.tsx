@@ -68,8 +68,11 @@ export function ConsoleFrame({ children, lateral }: { children: React.ReactNode;
 
         {/* `min-h-0`: apilada bajo la barra móvil, la columna es un hijo flex
             del marco en su eje y no encogería por debajo de su contenido: una
-            página larga estiraría el marco y volvería a desplazar el documento. */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            página larga estiraría el marco y volvería a desplazar el documento.
+            `relative`: en el Resumen la barra de ámbito flota sobre el mapa, y
+            transparente. Con el fondo del mapa también detrás, sus letras claras
+            nunca quedan sobre el claro del marco. */}
+        <div className="has-[[data-carta]]:bg-rail relative flex min-h-0 min-w-0 flex-1 flex-col">
           {/* El hueco de carga tampoco lleva borde: el estado inicial es "en el
               tope", y ahí no hay nada debajo que separar. */}
           <Suspense fallback={<div className="h-[52px] flex-none" />}>

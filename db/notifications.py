@@ -17,8 +17,8 @@ fila es ``(user_id, licitacion_id, type)``. Desde v165 lo mismo vale para
 lecturas siguen siendo duales para las filas que sólo tienen clave.
 
 Desde v181 las marcas de lectura y la bandeja de alertas (lo que piden la
-campana y el Resumen) solo reciben ``user_id``: la mitad legacy del predicado
-la resuelve la base con ``clave_legada_de_usuario(user_id)``, como
+campana, el Resumen y Mi Watchlist) solo reciben ``user_id``: la mitad legacy
+del predicado la resuelve la base con ``clave_legada_de_usuario(user_id)``, como
 ``db/saved_filters.py``. Una fila con OTRO id y tu misma clave no es tuya.
 Siguen recibiendo la clave lo que aún la necesita: los productores sin id
 (:func:`insert_user_notification`), el borrado GDPR y las preferencias de
@@ -93,7 +93,7 @@ def get_last_seen_ts(*, user_id: int) -> str | None:
 
     Las visitas a una ficha (:data:`PREFIJO_VISTA_FICHA`) no cuentan: abrir un
     expediente no es haber visto todo lo demás, y si contaran, cada ficha
-    abierta vaciaría la banda del Resumen.
+    abierta vaciaría la banda de Mi Watchlist.
     """
     with connect_read() as c:
         row = c.execute(
@@ -163,11 +163,10 @@ def marcar_visita(*, user_id: int) -> str:
     """Mueve la última visita a ahora sin marcar ninguna notificación concreta.
 
     La última visita es ``MAX(read_at)`` de ``notification_reads``
-    (:func:`get_last_seen_ts`), y hasta ahora solo avanzaba leyendo algo en la
-    campana: «marcar todo como visto» en el Resumen no tenía qué escribir. Se
-    guarda como una fila más con un ``notification_id`` reservado
-    (:data:`MARCA_VISITA`) y se **actualiza** en cada llamada, así que no
-    crece: una fila por usuario, sin migración.
+    (:func:`get_last_seen_ts`), que por sí sola avanza leyendo algo en la
+    campana. Lo que escribe «Marcar todo como visto», en Mi Watchlist, es una
+    fila más con un ``notification_id`` reservado (:data:`MARCA_VISITA`) que se
+    **actualiza** en cada llamada, así que no crece: una fila por usuario.
 
     Devuelve la marca escrita.
     """

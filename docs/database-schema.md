@@ -6,9 +6,9 @@ tags: [database, schema, generado]
 
 <!-- generado por scripts/gen_schema_doc.py — no editar a mano -->
 
-Generado: 2026-12-30
+Generado: 2026-12-31
 
-Revisión Alembic aplicada: `v242_uso_diario`.
+Revisión Alembic aplicada: `v243_perfil_y_entrega`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -28,12 +28,12 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Documentos y pliegos | 7 | 78 | 12 |
 | Empresas y mercado | 5 | 31 | 10 |
 | Organizaciones y oportunidades | 21 | 212 | 38 |
-| Identidad, acceso y auditoría | 17 | 121 | 22 |
-| Seguimiento y notificaciones | 13 | 165 | 43 |
+| Identidad, acceso y auditoría | 17 | 122 | 22 |
+| Seguimiento y notificaciones | 14 | 173 | 44 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 36 | 309 | 49 |
-| **Total** | **128** | **1238** | **267** |
+| **Total** | **129** | **1247** | **268** |
 
 ## Licitaciones y fuente
 
@@ -1247,6 +1247,7 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (user_id)`
 | `deactivated_at` | `text` | sí |
 | `admin_granted_by` | `text` | sí |
 | `email_verified_at` | `timestamp with time zone` | sí |
+| `cargo` | `text` | sí |
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (email)` · `UNIQUE (oauth_provider, oauth_sub)`
 
@@ -1330,6 +1331,22 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (user_key, name)`
 
 Índices: `idx_saved_filters_organization`, `idx_saved_filters_user_id`, `uq_saved_filters_user_id` (único)
 
+### `user_notification_settings`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `user_id` | `integer` | no |
+| `pausa_hasta` | `date` | sí |
+| `relevo_user_id` | `integer` | sí |
+| `resumen_dias` | `ARRAY` | no |
+| `resumen_hora` | `smallint` | no |
+| `resumen_enviado_el` | `date` | sí |
+| `updated_at` | `timestamp with time zone` | no |
+
+Claves: `PRIMARY KEY (user_id)`
+
+Índices: `ix_user_notification_settings_relevo`
+
 ### `user_notifications`
 
 | Columna | Tipo | Nulo |
@@ -1367,6 +1384,7 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (user_key, licitacion_id, type)`
 | `organization_id` | `integer` | no |
 | `visibility` | `text` | no |
 | `user_id` | `integer` | no |
+| `excluidas_json` | `text` | sí |
 
 Claves: `PRIMARY KEY (user_id, organization_id)`
 

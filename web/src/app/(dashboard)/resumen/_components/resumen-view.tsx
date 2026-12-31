@@ -1,191 +1,237 @@
 "use client";
 
-import { useCallback, useRef } from "react";
-import { ScrollEdgeDelProveedor, ScrollEdgeProvider, ScrollEdgeSentinel } from "@/components/layout/scroll-edge";
-import { CABECERA_ESPACIO } from "@/components/layout/space-shell-esqueleto";
-import { BarraAsistente } from "@/components/asistente/barra-asistente";
-import { Panel } from "@/components/console/panel";
-import { CONSOLE_SPACES } from "@/lib/console-spaces";
-import { cn } from "@/lib/utils";
-import { TuDia } from "./tu-dia";
-import { DesdeUltimaVisita } from "./desde-ultima-visita";
-import { PrimerosPasos, usePasoPideElPerfil } from "./primeros-pasos";
-import { AtencionCards, ColaCierreHoy, useHayCierres48h } from "./atencion-cards";
-import { PublicacionesPanel } from "./publicaciones-panel";
-import { UltimasPublicaciones } from "./ultimas-publicaciones";
-import { AtajosAnalisis } from "./atajos-analisis";
-import { ParaTi, useFaltaPerfil } from "./para-ti";
-import { TusOportunidades, useSinOportunidades } from "./tus-oportunidades";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { Segmented } from "@/components/console/panel";
+import { useAnnounce } from "@/components/live-region";
+import { useScopedHref } from "@/lib/filters";
+import { cn, formatDia, formatNumber } from "@/lib/utils";
+import { useCosta, type Costa } from "../_hooks/use-costa";
+import { useMedidas } from "../_hooks/use-medidas";
+import { diaTras } from "../_lib/cierres";
+import { CARTA, LIENZO, MAPA, RAIZ } from "../_lib/marco";
+import { planificar, type Tramo } from "../_lib/plano";
+import type { Accion, Seleccion } from "../_lib/titular";
+import { FichaLicitacion } from "./ficha";
+import { cuantas, FichaCierres, Flechas } from "./ficha-cierres";
+import { Mapa, type Filtro } from "./mapa";
+import { cuandoCierra } from "./marca";
+import { Portada } from "./portada";
+import { PrimerosPasos, usePrimerosPasos } from "./primeros-pasos";
+import { Puertas } from "./puertas";
+
+const CLASE = { tuyas: "tuya", parati: "parati" } as const;
+
+/** La figura de cada clase en el mapa: el filtro es también su leyenda. */
+const FIGURA: Record<Filtro, ReactNode> = {
+  todo: <circle cx={7} cy={7} r={4} className="fill-primary" />,
+  tuyas: (
+    <>
+      <circle cx={7} cy={7} r={6} className="fill-none stroke-current" />
+      <circle cx={7} cy={7} r={3.5} className="fill-current" />
+    </>
+  ),
+  parati: <rect y={1} width={14} height={12} rx={3} className="fill-cota-hot" />,
+};
+
+const opcion = (value: Filtro, nombre: string): { value: Filtro; label: ReactNode } => ({
+  value,
+  label: (
+    <>
+      <svg viewBox="0 0 14 14" aria-hidden="true">
+        {FIGURA[value]}
+      </svg>
+      {nombre}
+    </>
+  ),
+});
+
+/** Los días que enseña la ficha: el elegido o los seguidos con más cierres. */
+function diasElegidos(seleccion: Seleccion | null, { dias, hoy, tramo }: Costa): Tramo | null {
+  if (seleccion?.tipo !== "dia") return seleccion?.tipo === "tramo" ? tramo : null;
+  const { dia } = seleccion;
+  const fecha = diaTras(hoy, dia);
+  return { desde: fecha, hasta: fecha, de: dia, a: dia, count: dias.find((d) => d.dia === dia)?.count ?? 0 };
+}
+
+function enPalabras(seleccion: Seleccion, costa: Costa): string {
+  const elegidos = diasElegidos(seleccion, costa);
+  if (elegidos) {
+    const fecha = formatDia(elegidos.desde, { weekday: "long", day: "numeric", month: "long" });
+    return `${cuantas(elegidos.count)}${seleccion.tipo === "dia" ? ` el ${fecha}` : ""}`;
+  }
+  const marca = seleccion.tipo === "lic" && costa.marcas.find((m) => m.id === seleccion.id);
+  return marca ? `${marca.corto}. ${cuandoCierra(marca)}` : "";
+}
 
 /**
- * Resumen — la entrada del producto. Es la parte cliente de la pantalla; el
- * `page.tsx` de servidor la envuelve con el prefetch de sus primeros datos.
+ * Resumen, la entrada del producto. El tiempo es el mar: la línea amarilla es
+ * hoy, cada curva un día más hasta el cierre y cada punto una licitación en
+ * plazo, o varias donde no caben. Arriba, una frase y un botón; al lado, la
+ * ficha de lo elegido; debajo, a dónde se sigue.
  *
- * La página tiene **un foco**, lo que hay que hacer hoy, y va **de dentro hacia
- * fuera** (2026-12-30; antes eran cuatro paneles a mitades iguales y ninguno
- * mandaba). Cada bloque es un panel con su título dentro:
- *
- * 1. **Lo de hoy.** «Tu día» (`GET /pursuits/agenda`) a dos tercios, con el
- *    titular y la acción principal de la pantalla, y «Cierran en 48 h» (la
- *    cola de cierre con su recuento) en la columna estrecha.
- * 2. **Lo tuyo.** «Para ti», lo primero de la bandeja del Radar, a siete
- *    doceavos, y «Tus oportunidades», el tablero de la organización por fases
- *    (`GET /pursuits/metrics`), a cinco.
- * 3. **El mercado.** «Mercado hoy», con el ámbito de la barra: la tira de
- *    cifras y las publicaciones del periodo debajo; al lado, «Lo que sigues»
- *    (F5.4), que sin cambios es una línea a todo el ancho.
- * 4. **La lista.** Últimas publicaciones a todo el ancho.
- *
- * La composición por estado, el mapa por comunidad y los movimientos del
- * mercado salieron del Resumen el 2026-11-16. El análisis del ámbito sigue en
- * Mercado, a un clic desde los atajos de «Mercado hoy»; el feed de movimientos
- * (`GET /eventos`) se quedó sin pantalla.
- *
- * «Primeros pasos» va al pie, salvo en una cuenta sin ningún paso hecho, donde
- * sube arriba del todo (`posicionDe`). Mientras la organización no tenga ninguna
- * oportunidad, lo tuyo va antes que lo de hoy.
- *
- * Desde `xl` cada fila es una rejilla; por debajo las columnas se apilan en
- * ese mismo orden, así que en un teléfono la lectura sigue siendo lo de hoy,
- * lo tuyo y después el mercado.
- *
- * Cada panel pide su propio dato y pinta su propio error. Antes un fallo de
- * `/analytics/overview` dejaba la pantalla entera en una tarjeta de error, con
- * lo que caía también lo que sí había cargado — y en la pantalla de entrada
- * eso se lee como «la aplicación está rota», no como «un panel no responde».
+ * El detalle de cada cosa vive en su espacio: aquí no hay tablas ni gráficos.
  */
-/** Qué trabajo resuelve la pantalla: la misma frase del rail y de la paleta. */
-const DESCRIPCION = CONSOLE_SPACES.find((space) => space.key === "resumen")?.description;
-
 export function ResumenView() {
-  const contenidoRef = useRef<HTMLDivElement>(null);
-  const hayCierres = useHayCierres48h();
-  const sinOportunidades = useSinOportunidades();
-  // Que no conste a qué se dedica la empresa se dice una vez: en el paso que lo
-  // pide si está a la vista, y si no, en «Para ti».
-  const sinPerfil = useFaltaPerfil();
-  const pasoPideElPerfil = usePasoPideElPerfil();
+  const costa = useCosta();
+  const pasos = usePrimerosPasos();
+  const scopedHref = useScopedHref();
+  const anunciar = useAnnounce();
+  const raiz = useRef<HTMLDivElement>(null);
+  const lienzo = useRef<HTMLDivElement>(null);
+  const [elegida, setElegida] = useState<Seleccion | null>(null);
+  const [filtro, setFiltro] = useState<Filtro>("todo");
+  const { mercado, titular, marcas, dias, tramo, hoy, sonPocas } = costa;
 
-  /**
-   * Al ocultar «Primeros pasos» la sección se desmonta con el foco dentro, y un
-   * foco huérfano manda al lector de pantalla al principio del documento. Se
-   * recoge en el contenedor de la pantalla, sin arrastrar el scroll: el usuario
-   * seguía mirando donde estaba.
-   */
-  const recogerFoco = useCallback(() => {
-    contenidoRef.current?.focus({ preventScroll: true });
-  }, []);
+  // Un cambio de ámbito puede llevarse lo elegido: se vuelve a lo del titular.
+  const sigue =
+    elegida &&
+    (elegida.tipo === "dia" || (elegida.tipo === "tramo" ? tramo : marcas.some((marca) => marca.id === elegida.id)));
+  const seleccion = titular && ((sigue && elegida) || titular.seleccion);
+  const licitacion = seleccion?.tipo === "lic" ? marcas.find((marca) => marca.id === seleccion.id) : undefined;
+  const elegidos = diasElegidos(seleccion, costa);
 
-  // Fila 1: lo de hoy. Con algo que cierre en 48 h, la cola va al lado y las dos
-  // se estiran al mismo alto. Sin nada que cierre, la cola es una línea encima
-  // de «Tu día»: un panel con un 0 de titular pesaba como una urgencia.
-  //
-  // Un solo árbol que cambia de clases: alternar entre rejilla y fragmento
-  // remontaba los dos paneles en cada carga del ámbito y perdía la semana
-  // desplegada y el foco. Con la semana desplegada, «Tu día» toma la fila entera:
-  // sus ocho carriles no caben en dos tercios.
-  const filaHoy = (
-    <div
-      key="hoy"
-      className={cn(
-        "grid grid-cols-1 gap-4",
-        hayCierres && "xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:has-[#resumen-tu-dia-semana]:grid-cols-1",
-      )}
-    >
-      <div className="flex min-w-0 flex-col [&>*]:flex-1">
-        <TuDia />
-      </div>
-      <div className={cn("flex min-w-0 flex-col [&>*]:flex-1", !hayCierres && "order-first")}>
-        <ColaCierreHoy />
-      </div>
-    </div>
+  const opciones = [
+    opcion("todo", "Todo"),
+    ...(marcas.some((marca) => marca.clase === "tuya") ? [opcion("tuyas", "Tuyas")] : []),
+    ...(marcas.some((marca) => marca.clase === "parati") ? [opcion("parati", "Para ti")] : []),
+  ];
+  // Lo de la ficha no queda apagado en el mapa: si ya no es de la clase filtrada, se ve todo.
+  const filtroVigente = filtro !== "todo" && licitacion?.clase === CLASE[filtro] ? filtro : "todo";
+  const lejos = mercado?.despues ?? null;
+  const hayPuntos = mercado != null && mercado.total > 0;
+  const medidas = useMedidas(
+    lienzo,
+    [titular != null, seleccion != null, opciones.length > 1, hayPuntos, lejos].join(),
   );
-
-  // Fila 2: lo tuyo, la bandeja del Radar y el tablero. Sin oportunidades el
-  // tablero es una línea, y la bandeja va a todo el ancho.
-  const filaTuyo = (
-    <div
-      key="tuyo"
-      className={cn("grid grid-cols-1 gap-4", !sinOportunidades && "xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}
-    >
-      <ParaTi avisarSinPerfil={!pasoPideElPerfil} />
-      <TusOportunidades />
-    </div>
+  const contar = titular?.contar;
+  const plano = useMemo(
+    () =>
+      medidas && costa.mapaListo
+        ? planificar({ medidas, hoy, marcas, dias, tramo, conImporte: sonPocas, contar })
+        : null,
+    [medidas, costa.mapaListo, hoy, marcas, dias, tramo, sonPocas, contar],
   );
+  const cadaPunto =
+    plano && (plano.porPunto === 1 ? "una licitación" : `hasta ${formatNumber(plano.porPunto)} licitaciones`);
+
+  const elegir = (nueva: Seleccion) => {
+    setElegida(nueva);
+    if (nueva.tipo !== "lic") setFiltro("todo");
+    anunciar(enPalabras(nueva, costa));
+  };
+  const irAlDia = (dia: number) => elegir({ tipo: "dia", dia });
+  const filtrar = (nuevo: Filtro) => {
+    setFiltro(nuevo);
+    if (nuevo === "todo" || licitacion?.clase === CLASE[nuevo]) return;
+    const primera = marcas.find((marca) => marca.clase === CLASE[nuevo]);
+    if (primera) elegir({ tipo: "lic", id: primera.id });
+  };
+  // El botón pulsado desaparece con lo que arregla: el foco se queda en la pantalla.
+  const alPrincipio = () => raiz.current?.focus({ preventScroll: true });
+  const actuar = (accion: Accion) => {
+    if (accion === "reintentar") costa.reintentar();
+    else costa.quitarFiltros();
+    anunciar(accion === "reintentar" ? "Cargando de nuevo" : "Filtros quitados");
+    alPrincipio();
+  };
 
   return (
-    <ScrollEdgeProvider>
-      <div className="flex h-full min-h-0 flex-col">
-        {/* Borde de scroll y no `border-b` fijo (apple-design §12): quien
-            scrollea es el cuerpo de la pantalla, no `#main-content`, así que
-            lleva su propio proveedor y en el tope no hay línea. */}
-        <ScrollEdgeDelProveedor />
-
-        {/* `relative`, como el cuerpo de `SpaceShell`: el `sr-only` de cada fila
-            («Oportunidad · Plazo de presentación:») es absoluto y sin él colgaba
-            del viewport; a 375×812 el último estiraba el documento 29 px. */}
-        <div ref={contenidoRef} tabIndex={-1} className="relative min-h-0 flex-1 overflow-y-auto pb-8 outline-none">
-          <ScrollEdgeSentinel />
-
-          {/* La cabecera de `SpaceShell`, con el asistente de acción. Va dentro
-              del scroll: fija, en un teléfono marca, ámbito, título y asistente
-              se quedaban con 172 px durante todo el recorrido. Sin «Exportar»:
-              la barra de ámbito ya lleva «Exportar ámbito», con el mismo
-              endpoint y los mismos filtros. */}
-          <header className={cn(CABECERA_ESPACIO, "pb-4")}>
-            <div className="min-w-0 flex-1 basis-48">
-              <h1 className="font-display text-tf-title md:text-tf-display [@media(max-height:42rem)]:text-tf-title truncate font-semibold">
-                Resumen
-              </h1>
-              {DESCRIPCION && (
-                <p className="text-tf-body text-muted-foreground hidden truncate md:block [@media(max-height:42rem)]:hidden">
-                  {DESCRIPCION}
-                </p>
+    <div
+      ref={raiz}
+      tabIndex={-1}
+      aria-busy={costa.anterior}
+      className={cn(RAIZ, "[&>*]:transition-opacity [&>*]:duration-200", costa.anterior && "[&>*]:opacity-60")}
+    >
+      <div data-carta="" aria-busy={!titular && !costa.error} className={CARTA}>
+        <div className={MAPA}>
+          {/* El sitio de la barra de ámbito, que desde `md` flota sobre el mapa. */}
+          <div data-ocupa="" className="pointer-events-none absolute inset-x-0 top-0 h-9 max-md:hidden" />
+          <Portada titular={titular} fallo={costa.error != null} onAccion={actuar} />
+          <div ref={lienzo} className={LIENZO}>
+            {plano && mercado && (
+              <Mapa
+                plano={plano}
+                tramo={tramo}
+                descripcion={`${cuantas(mercado.total)} en los próximos 30 días. Cada curva es un día más y cada punto, ${cadaPunto}. Las que llevan nombre se pueden elegir; los días se recorren con las flechas de la ficha.`}
+                filtro={filtroVigente}
+                seleccion={seleccion}
+                onSeleccionar={elegir}
+              />
+            )}
+          </div>
+          {mercado && lejos != null && lejos > 0 && (
+            <Link
+              data-ocupa=""
+              href={scopedHref(`/detalle?solo_abiertas=true&cierre_desde=${diaTras(mercado.hasta, 1)}`)}
+              className="text-rail-foreground text-tf-body group absolute top-[71.5%] left-4 md:left-7 @4xl:top-[12%] @4xl:left-[86%] @4xl:max-w-28"
+            >
+              <span className="font-display text-tf-lede text-foreground underline underline-offset-4 @4xl:block">
+                {cuantas(lejos)}
+              </span>{" "}
+              después del {formatDia(mercado.hasta, { day: "numeric", month: "long" })}
+            </Link>
+          )}
+          {mercado && (hayPuntos || opciones.length > 1) && (
+            // De ancho fijo: el plano cuenta con esta caja, y su texto sale del plano.
+            <div
+              data-ocupa=""
+              className="absolute inset-x-4 bottom-24 md:inset-x-7 @4xl:right-auto @4xl:bottom-7 @4xl:min-w-60"
+            >
+              {hayPuntos && (
+                <p className="text-tf-meta text-rail-foreground min-h-lh">{cadaPunto && `Cada punto, ${cadaPunto}`}</p>
+              )}
+              {opciones.length > 1 && (
+                <Segmented
+                  aria-label="Qué se ve en la carta"
+                  value={filtroVigente}
+                  onChange={filtrar}
+                  options={opciones}
+                  className="border-rail-line bg-rail [&>button]:text-tf-body [&>button[aria-pressed=true]]:bg-foreground [&>button[aria-pressed=true]]:text-rail mt-2 flex rounded-xl border p-1 @max-4xl:[&>button]:h-11 @max-4xl:[&>button]:flex-1 @max-4xl:[&>button]:justify-center @4xl:[&>button]:h-9"
+                />
               )}
             </div>
-            <BarraAsistente className="w-full sm:w-[380px]" />
-          </header>
-
-          <div className="flex flex-col gap-4 px-4 md:px-6">
-            <PrimerosPasos posicion="arriba" onDescartar={recogerFoco} sinPerfil={pasoPideElPerfil && sinPerfil} />
-
-            {/* Filas 1 y 2. Sin ninguna oportunidad abierta lo de hoy está
-                vacío por fuerza, y lo que hay que hacer es elegir una: «Para ti»
-                pasa delante. Cambia el orden del DOM y no solo el visual, para
-                que el teclado siga lo que se ve; con `key`, sin remontar. */}
-            {sinOportunidades ? [filaTuyo, filaHoy] : [filaHoy, filaTuyo]}
-
-            {/* Fila 3: el mercado con el ámbito de la barra y lo que cambió en
-                lo que sigues. Sin cambios es una línea, y una línea en una
-                columna de 480 px era un panel en blanco: baja a su fila. */}
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:has-[[data-sin-cambios]]:grid-cols-1">
-              <Panel className="flex min-w-0 flex-col gap-4">
-                <section aria-labelledby="resumen-mercado" className="contents">
-                  {/* Como un `PanelTitle`, pero los atajos bajan de línea: en el
-                      hueco de acciones no se parten, y a 375 px sacaban
-                      «Órganos» por la derecha y la página hacía scroll
-                      horizontal. */}
-                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                    <h2 id="resumen-mercado" className="text-tf-lede flex-none font-semibold">
-                      Mercado hoy
-                    </h2>
-                    <span className="text-tf-meta text-muted-foreground min-w-0">con el ámbito de la barra</span>
-                    <AtajosAnalisis className="sm:ml-auto" />
-                  </div>
-                  <AtencionCards />
-                  <PublicacionesPanel />
-                </section>
-              </Panel>
-              <DesdeUltimaVisita />
-            </div>
-
-            {/* Fila 4: la lista. */}
-            <UltimasPublicaciones />
-
-            <PrimerosPasos posicion="abajo" onDescartar={recogerFoco} />
-          </div>
+          )}
         </div>
+        {seleccion && (
+          <section
+            data-ocupa="ficha"
+            data-ficha-pegada={elegida ? "" : undefined}
+            aria-label={licitacion ? "Licitación elegida" : "Cierres elegidos"}
+            className={cn(
+              "border-divider bg-card text-card-foreground relative mx-4 -mt-21 mb-4 rounded-xl border px-5 pt-4.5 pb-1.5 md:mx-7 @4xl:absolute @4xl:right-7 @4xl:bottom-7 @4xl:m-0 @4xl:w-[clamp(290px,25%,372px)] @4xl:px-6 @4xl:pt-5.5 @4xl:pb-3.5",
+              // En un teléfono el mapa no cabe entero con la ficha: al tocar un punto se queda a
+              // la vista. Tumbado no, que taparía la pantalla.
+              elegida && "z-20 @max-4xl:[@media(min-height:40rem)]:sticky @max-4xl:[@media(min-height:40rem)]:bottom-3",
+            )}
+          >
+            <Flechas
+              de={elegidos?.de ?? licitacion?.dias ?? 0}
+              a={elegidos?.a ?? licitacion?.dias ?? 0}
+              dias={dias}
+              onIr={irAlDia}
+            />
+            {licitacion && <FichaLicitacion cierre={licitacion} />}
+            {elegidos && mercado && (
+              <FichaCierres
+                tramo={elegidos}
+                dias={dias}
+                // El mercado no cuenta las republicaciones de otra y la agenda sí: puede traer más.
+                tuyas={Math.min(
+                  elegidos.count,
+                  [...costa.delEquipo.values()].filter((dia) => dia >= elegidos.de && dia <= elegidos.a).length,
+                )}
+                enPlazo={mercado.kpis.en_plazo}
+                onIr={irAlDia}
+              />
+            )}
+          </section>
+        )}
       </div>
-    </ScrollEdgeProvider>
+      {!pasos.enLugarDePuertas && (
+        <Puertas puertas={costa.puertas} esperar={pasos.comprobando} onReintentar={() => actuar("reintentar")} />
+      )}
+      {pasos.banda && <PrimerosPasos {...pasos.banda} onDescartar={alPrincipio} />}
+    </div>
   );
 }

@@ -101,9 +101,13 @@ def degradado(titular: ModeloEvaluado) -> bool:
     return (titular.medida or 0.0) < (titular.referencia or 0.0) - _MARGEN_DEGRADADO
 
 
+def aprobados(filas: Iterable[ModeloEvaluado]) -> list[ModeloEvaluado]:
+    """Los que pueden hacer la tarea de ``filas``: el titular y, detrás, sus reservas."""
+    return sorted(_mejores(filas, "apto"), key=lambda f: f.titular_desde is None)
+
+
 def _titular_y_reservas(tarea: Tarea) -> list[str]:
-    filas = sorted(_mejores(_filas(tarea), "apto"), key=lambda f: f.titular_desde is None)
-    return [f.modelo for f in filas]
+    return [f.modelo for f in aprobados(_filas(tarea))]
 
 
 def _apto_servido(tarea: Tarea) -> str | None:

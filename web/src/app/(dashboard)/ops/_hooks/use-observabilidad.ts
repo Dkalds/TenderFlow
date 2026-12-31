@@ -68,15 +68,20 @@ export function useObservabilidad(): Observabilidad {
   };
 }
 
+/** Quién falló: la API al contestar, o el código de la web en el navegador de alguien. */
+export type OrigenDeError = "api" | "navegador";
+
 /**
- * Los últimos errores de JavaScript del navegador, agrupados por huella
- * (`GET /security/client-errors`). La ruta es de administrador: quien la monta
- * decide, y así la consulta ni sale para quien iba a recibir un 403.
+ * Los últimos errores de ese origen, agrupados por huella
+ * (`GET /security/client-errors`). Cada origen se pide aparte: una racha del
+ * navegador no puede sacar de la lista los de la API. La ruta es de
+ * administrador: quien la monta decide, y así la consulta ni sale para quien iba
+ * a recibir un 403.
  */
-export function useErroresNavegador(limite: number) {
+export function useErrores(origen: OrigenDeError, limite: number) {
   return useQuery({
-    queryKey: adminKeys.clientErrors,
-    queryFn: () => apiGet("/api/v1/security/client-errors", { params: { query: { limit: limite } } }),
+    queryKey: adminKeys.clientErrors(origen),
+    queryFn: () => apiGet("/api/v1/security/client-errors", { params: { query: { origen, limit: limite } } }),
     staleTime: 60_000,
     // El fallo lo dice el panel: sin toast encima.
     meta: META_ERROR_EN_LINEA,

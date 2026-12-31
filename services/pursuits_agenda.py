@@ -238,6 +238,7 @@ def _pursuit_item(row: AgendaPursuitRow, hoy: date) -> PipelineAgendaItem:
             "adjudicatario": adjudicatarios,
             "expediente_estado": row.get("tender_estado"),
             "expediente_cerrado": cerrado,
+            "importe_publicado": row.get("importe_publicado"),
         }
     )
 

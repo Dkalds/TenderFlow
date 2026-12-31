@@ -71,9 +71,10 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 | `emitir_clave_smoke` | cola | tenderflow-api (ADR-028 §G) |
 | `cerrar_rotacion_smoke` | cola | tenderflow-api (ADR-028 §G) |
 | `auditar_automaticas` | cola | tenderflow-api (ADR-028 §G) |
+| `resumen_a_su_hora` | cola | tenderflow-api (ADR-028 §G) |
 | `paso_pipeline` | pipeline | cierre de la pasada (Actions) |
 
-**26 jobs, todos con plano verificado.**
+**27 jobs, todos con plano verificado.**
 
 ## Ratchet TID251 — acceso directo a BD fuera de repositories
 
@@ -105,9 +106,9 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 
 ## Superficie de la API
 
-**356 endpoints** expuestos.
+**368 endpoints** expuestos.
 
-Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada uno con su motivo: **78** (`scripts/check_api_surface.py`).
+Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada uno con su motivo: **90** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -129,6 +130,10 @@ Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada u
 | POST | `/api/v1/admin/dlq/{failure_id}/descartar` |
 | POST | `/api/v1/admin/dlq/{failure_id}/reintentar` |
 | GET | `/api/v1/admin/ejecuciones` |
+| GET | `/api/v1/admin/expedientes/{id_externo:path}` |
+| GET | `/api/v1/admin/ia` |
+| GET | `/api/v1/admin/organizaciones` |
+| GET | `/api/v1/admin/pliegos` |
 | GET | `/api/v1/admin/revision/duplicados` |
 | POST | `/api/v1/admin/revision/duplicados/{id_externo:path}/resolver` |
 | GET | `/api/v1/admin/revision/organos` |
@@ -140,6 +145,8 @@ Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/admin/solicitudes-acceso/grants` |
 | DELETE | `/api/v1/admin/solicitudes-acceso/grants/{grant_id}` |
 | PATCH | `/api/v1/admin/solicitudes-acceso/{solicitud_id}` |
+| GET | `/api/v1/admin/tareas` |
+| POST | `/api/v1/admin/tareas/{workflow}/lanzar` |
 | GET | `/api/v1/admin/users` |
 | GET | `/api/v1/admin/users/{user_id}` |
 | PUT | `/api/v1/admin/users/{user_id}/admin` |
@@ -296,10 +303,15 @@ Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada u
 | DELETE | `/api/v1/me/mcp-clients/{client_id}` |
 | GET | `/api/v1/me/notification-preferences` |
 | PUT | `/api/v1/me/notification-preferences` |
+| PUT | `/api/v1/me/notification-preferences/entrega` |
+| POST | `/api/v1/me/notification-preferences/prueba` |
+| GET | `/api/v1/me/notification-preferences/repaso` |
 | DELETE | `/api/v1/me/profile` |
 | GET | `/api/v1/me/profile` |
 | PUT | `/api/v1/me/profile` |
+| POST | `/api/v1/me/profile/encaje` |
 | POST | `/api/v1/me/profile/preview` |
+| GET | `/api/v1/me/profile/propuesta` |
 | DELETE | `/api/v1/me/sessions` |
 | GET | `/api/v1/me/sessions` |
 | DELETE | `/api/v1/me/sessions/{session_id}` |
@@ -451,6 +463,7 @@ Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/watchlist/rules/baja` |
 | POST | `/api/v1/watchlist/rules/baja` |
 | POST | `/api/v1/watchlist/rules/preview` |
+| GET | `/api/v1/watchlist/rules/vencimientos` |
 | DELETE | `/api/v1/watchlist/rules/{rule_id}` |
 | PUT | `/api/v1/watchlist/rules/{rule_id}` |
 | PUT | `/api/v1/watchlist/rules/{rule_id}/equipo` |

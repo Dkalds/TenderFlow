@@ -6,7 +6,7 @@ import { abrirOportunidadDelInspector, seleccionarFilaDelRadar } from "./radar-f
  * Los primeros pasos de una cuenta recién creada, del Resumen a donde se hace
  * cada uno (B5 del plan 2026-10).
  *
- * Con cuenta desechable: una cuenta nueva es justo la que ve la banda, y abrir
+ * Con cuenta desechable: una cuenta nueva es justo la que ve los pasos, y abrir
  * una oportunidad le cambia el tablero y la Agenda a quien la abre.
  *
  * Solo tiene la organización personal, que no declara NIF ni capacidad: su paso
@@ -25,28 +25,37 @@ test("los primeros pasos llevan a crear la organización, la alerta y la primera
 
   // ── Una cuenta nueva ve los pasos y adónde lleva cada uno ────────────────
   await page.goto("/resumen");
-  await expect(page.getByRole("heading", { name: "Primeros pasos" })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("link", { name: new RegExp(ORGANIZACION) })).toHaveAttribute(
-    "href",
-    "/equipo?tab=organizacion#nueva-organizacion",
-  );
-  await expect(page.getByRole("link", { name: new RegExp(OPORTUNIDAD) })).toHaveAttribute("href", "/radar");
-  await expect(page.locator("li").filter({ hasText: ALERTA })).toBeVisible();
-
-  // El seed no tiene maestro de empresas. La vía manual permite comprobar
-  // una licitación antes de completar la organización, sin dar de alta reglas.
   const pasos = page.getByRole("region", { name: "Primeros pasos" });
-  await pasos.getByRole("button", { name: "Elegir criterios a mano" }).click();
-  await pasos.getByLabel("Palabra clave").fill("ERP");
-  await pasos.getByRole("button", { name: "Ver licitaciones" }).click();
-  await expect(pasos.getByRole("button", { name: `Seguir ${SEED_LICITACION.tituloRadar}` })).toBeEnabled();
-  await pasos.getByRole("button", { name: "Ahora no" }).click();
-  await expect(pasos.getByText(/No se ha creado ninguna alerta/)).toBeVisible();
+  const paso = (titulo: string) => pasos.getByRole("listitem").filter({ hasText: titulo });
+  await expect(pasos.getByRole("heading", { name: "Primeros pasos" })).toBeVisible({ timeout: 20_000 });
+  await expect(pasos.getByRole("listitem")).toHaveCount(3);
+  for (const [titulo, destino] of [
+    [ORGANIZACION, "/equipo?tab=organizacion#nueva-organizacion"],
+    [ALERTA, "/mi-watchlist"],
+    [OPORTUNIDAD, "/equipo?tab=organizacion#encuentra-licitaciones"],
+  ]) {
+    await expect(pasos.getByRole("link", { name: new RegExp(titulo) })).toHaveAttribute("href", destino);
+  }
 
   // ── La organización se crea en Equipo › Organización ─────────────────────
-  await page.getByRole("link", { name: new RegExp(ORGANIZACION) }).click();
+  await pasos.getByRole("link", { name: new RegExp(ORGANIZACION) }).click();
   await page.waitForURL((url) => url.pathname === "/equipo" && url.searchParams.get("tab") === "organizacion");
   await expect(page.getByRole("tab", { name: "Organización" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("group", { name: ORGANIZACION })).toBeVisible();
+
+  // ── Sin oportunidades, su paso lleva a buscar licitaciones ───────────────
+  // El seed no tiene maestro de empresas. La vía manual permite comprobar
+  // una licitación antes de crear la organización, sin dar de alta reglas.
+  await page.goto("/resumen");
+  await pasos.getByRole("link", { name: new RegExp(OPORTUNIDAD) }).click();
+  const busqueda = page.getByRole("group", { name: "Encuentra licitaciones para tu empresa" });
+  await expect(busqueda.getByRole("heading")).toBeInViewport();
+  await busqueda.getByRole("button", { name: "Elegir criterios a mano" }).click();
+  await busqueda.getByLabel("Palabra clave").fill("ERP");
+  await busqueda.getByRole("button", { name: "Ver licitaciones" }).click();
+  await expect(busqueda.getByRole("button", { name: `Seguir ${SEED_LICITACION.tituloRadar}` })).toBeEnabled();
+  await busqueda.getByRole("button", { name: "Ahora no" }).click();
+  await expect(busqueda.getByText(/No se ha creado ninguna alerta/)).toBeVisible();
 
   // ── Abrir una oportunidad marca su paso ──────────────────────────────────
   await page.goto("/radar");
@@ -59,12 +68,24 @@ test("los primeros pasos llevan a crear la organización, la alerta y la primera
   ]);
   expect(alta.status(), "POST /pursuits").toBe(201);
   await page.waitForURL(/\/oportunidades\/\d+$/);
+  const oportunidad = new URL(page.url()).pathname;
 
   await page.goto("/resumen");
-  // La organización sigue pendiente, así que la banda sigue; el paso de la
+  // La organización sigue pendiente, así que los pasos siguen; el de la
   // oportunidad ya no es un enlace: está hecho.
-  const pasoOportunidad = page.locator("li").filter({ hasText: OPORTUNIDAD });
-  await expect(pasoOportunidad).toContainText("hecho", { timeout: 20_000 });
-  await expect(pasoOportunidad.getByRole("link")).toHaveCount(0);
-  await expect(page.locator("li").filter({ hasText: ORGANIZACION })).toContainText("pendiente");
+  await expect(paso(OPORTUNIDAD)).toContainText("hecho", { timeout: 20_000 });
+  await expect(paso(OPORTUNIDAD).getByRole("link")).toHaveCount(0);
+  await expect(paso(ORGANIZACION)).toContainText("pendiente");
+
+  // ── CU-51: en el mapa es suya, con un filtro puesto también ──────────────
+  const marcas = page.getByRole("group", { name: "Carta de cierres" }).getByRole("button");
+  const suya = marcas.and(page.getByRole("button", { name: `Tuya. ${SEED_LICITACION.tituloRadar}` }));
+  await expect(suya).toBeVisible();
+  await page.goto(`/resumen?${new URLSearchParams({ ccaa: "País Vasco" })}`);
+  await expect(marcas).toHaveCount(1);
+  await suya.press("Enter");
+  const ficha = page.getByRole("region", { name: "Licitación elegida" });
+  await expect(ficha.getByRole("heading", { name: SEED_LICITACION.tituloRadar })).toBeVisible();
+  await ficha.getByRole("link", { name: "Abrir en Oportunidades" }).click();
+  await page.waitForURL((url) => url.pathname === oportunidad);
 });

@@ -661,7 +661,7 @@ def test_ninguna_ruta_acepta_la_organizacion_de_otro(
 ) -> None:
     """El id de otra organización en cada ruta que lo admite: query, path o cuerpo.
 
-    No cubre las rutas que solo reciben el id de un objeto, sin organización.
+    El id de un objeto ajeno lo cubre ``test_aislamiento_objetos_integracion.py``.
     """
     # La firma va antes que la pertenencia, y aquí se prueba la segunda.
     for modulo in ("services.biblioteca", "services.pursuit_attachments"):

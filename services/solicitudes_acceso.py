@@ -31,20 +31,11 @@ recibiría un "ya puedes entrar" y se encontraría ``email_not_allowed``.
 
 from __future__ import annotations
 
-import html
 from urllib.parse import quote
 
 from observability.alerts import AlertLevel, enviar_email_transaccional, notify
 from observability.logging import get_logger
-from services.email_html import (
-    BLANCO,
-    CERRAR_DOCUMENTO,
-    ESTILO_PIE,
-    PINO,
-    SECUNDARIO,
-    abrir_documento,
-    contar,
-)
+from services.email_html import contar, documento_de_cuenta
 
 log = get_logger(__name__)
 
@@ -119,29 +110,15 @@ def _cuerpo_acceso(empresa: str | None, enlace: str | None, email: str) -> tuple
     lineas += ["", cierre, "", "— Outvey"]
     texto = "\n".join(lineas)
 
-    # `empresa` es texto que escribió el visitante en un formulario público: se
-    # escapa antes de entrar en el HTML. Es la misma regla que el resto del
-    # proyecto aplica al HTML dinámico.
-    saludo_html = html.escape(saludo)
-    botones = (
-        f'<p style="margin:20px 0"><a href="{html.escape(enlace_alta)}" '
-        f'style="background:{PINO};color:{BLANCO};padding:10px 18px;border-radius:6px;'
-        'text-decoration:none;display:inline-block">Crear mi cuenta</a></p>'
-        f'<p><a href="{html.escape(enlace)}" style="color:{PINO}">'
-        "O entra con Google</a></p>"
-        if enlace_alta and enlace
-        else ""
+    # `empresa` es texto que escribió el visitante en un formulario público: las
+    # piezas de `email_html` escapan todo lo que reciben.
+    return texto, documento_de_cuenta(
+        "Ya tienes acceso a Outvey",
+        [f"{saludo}:", pasos],
+        accion=("Crear mi cuenta", enlace_alta) if enlace_alta else None,
+        alternativa=("O entra con Google", enlace) if enlace else None,
+        nota=cierre,
     )
-    cuerpo_html = (
-        abrir_documento(max_ancho=600) + f"<p>{saludo_html}:</p>"
-        "<p><strong>Ya tienes acceso a Outvey.</strong></p>"
-        f"<p>{html.escape(pasos)}</p>"
-        f"{botones}"
-        f'<p style="color:{SECUNDARIO}">{html.escape(cierre)}</p>'
-        f'<p style="{ESTILO_PIE};margin-top:24px">Outvey · '
-        "inteligencia de licitaciones públicas de tecnología</p>" + CERRAR_DOCUMENTO
-    )
-    return texto, cuerpo_html
 
 
 def notificar_acceso_concedido(*, email: str, empresa: str | None = None) -> bool:

@@ -278,9 +278,8 @@ class FiltrosMixin:
 
         ``fecha_desde``/``fecha_hasta`` acotan **publicación** y
         ``cierre_desde``/``cierre_hasta`` acotan **cierre** (``fecha_limite``).
-        Son ejes distintos y combinables: el listado que abre la tarjeta
-        «Vencen 48h» de ``/resumen`` pide el segundo, que hasta ahora no
-        existía y dejaba el enlace abriendo el catálogo entero.
+        Son ejes distintos y combinables: el listado que abre un día del mapa
+        de ``/resumen`` pide el segundo.
 
         El ``WHERE`` nace con la exclusión de presentación de duplicados
         (ADR-026 D23, desde 2026-10-17): el listado esconde las republicaciones
@@ -288,14 +287,18 @@ class FiltrosMixin:
         llamador para que paginado, cursor y export —y los KPIs que comparten
         este ámbito vía ``build_licitaciones_where``— midan lo mismo. La ficha
         por id no pasa por aquí: un enlace guardado sigue respondiendo, y
-        declara ``republicacion_de``.
+        declara ``republicacion_de``. Con ``ids`` tampoco se esconde nada: quien
+        las nombra ya las tiene, y una oportunidad puede ir sobre una republicación.
         """
         filtros = filtros or FiltrosLicitacion()
-        clauses: list[Clausula] = [_SIN_REPUBLICACIONES]
+        clauses: list[Clausula] = []
 
-        if solo_universo:
-            clauses.append(_UNIVERSO_PRODUCTO)
-
+        if filtros.ids is not None:
+            clauses.append(licitaciones.c.id_externo.in_(filtros.ids))
+        else:
+            clauses.append(_SIN_REPUBLICACIONES)
+            if solo_universo:
+                clauses.append(_UNIVERSO_PRODUCTO)
         if filtros.q and filtros.q.strip():
             # El mismo filtro que los KPIs de la pantalla y el export: el mismo
             # texto en la misma caja da un solo recuento.
@@ -363,8 +366,7 @@ class FiltrosMixin:
         # recorrido del índice—, y hace falta aunque el ``>=`` ya ponga suelo:
         # el techo ``< '3000'`` no lo implica. El recorte es por día y
         # ``aggregates.overview_para_hoy`` cuenta ``vencen_48h`` por instante
-        # cuando hay hora: el listado que abre la tarjeta trae además lo que ya
-        # cerró hoy.
+        # cuando hay hora: este listado trae además lo que ya cerró hoy.
         cierre_desde = _fecha_iso_valida(filtros.cierre_desde)
         cierre_hasta = _fecha_iso_valida(filtros.cierre_hasta)
         hasta_exclusivo = dia_siguiente(cierre_hasta) if cierre_hasta else None

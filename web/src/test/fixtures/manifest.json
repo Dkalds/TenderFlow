@@ -749,6 +749,13 @@
       "path": "/api/v1/organos/reparto",
       "kind": "response",
       "status": "200"
+    },
+    {
+      "fixture": "admin-organizaciones.json",
+      "method": "GET",
+      "path": "/api/v1/admin/organizaciones",
+      "kind": "response",
+      "status": "200"
     }
   ]
 }

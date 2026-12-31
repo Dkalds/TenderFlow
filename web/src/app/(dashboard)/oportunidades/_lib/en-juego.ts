@@ -7,7 +7,7 @@
  * filtrado (ADR-014).
  */
 import { esTerminal, faltaPresentar, type Pursuit, type PursuitMetrics } from "@/hooks/use-pursuits";
-import { daysLeft, diaISO, formatDiaYMes, formatHoraMinuto, formatNumber, tieneHora, ZONA_ES } from "@/lib/utils";
+import { daysLeft, diaISO, formatDia, formatHoraMinuto, formatNumber, tieneHora, ZONA_ES } from "@/lib/utils";
 import { FASES_ABIERTAS } from "./fases";
 
 interface CuentaFase {
@@ -105,7 +105,7 @@ export function fraseDePlazo(
   if (!dia) return null;
 
   const dias = daysLeft(dia, ahora) ?? 0;
-  const fecha = dias === 0 ? "hoy" : dias === 1 ? "mañana" : `el ${formatDiaYMes(dia)}`;
+  const fecha = dias === 0 ? "hoy" : dias === 1 ? "mañana" : `el ${formatDia(dia, { day: "numeric", month: "long" })}`;
   const organo = suDia === dia ? primera?.tender_organo : null;
   if (!organo) return `Lo siguiente cierra ${fecha}.`;
   const plazo = primera!.tender_deadline!;

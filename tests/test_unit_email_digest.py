@@ -72,22 +72,24 @@ def _que_cierra_en(dias: int) -> dict[str, object]:
 
 
 @pytest.mark.parametrize(
-    ("dias", "coletilla"),
+    ("dias", "coletilla", "en_html"),
     [
-        (-1, "(ya cerrada)"),
-        (0, "(cierra hoy)"),
-        (1, "(cierra en 1 día)"),
-        (7, "(cierra en 7 días)"),
+        (-1, "(ya cerrada)", "Cerró el "),
+        (0, "(cierra hoy)", "Cierra hoy<"),
+        (1, "(cierra en 1 día)", "Cierra en 1 día, el "),
+        (7, "(cierra en 7 días)", "Cierra en 7 días, el "),
+        (8, "| Madrid", "Cierra el "),
     ],
 )
-def test_el_correo_dice_cuanto_queda(dias: int, coletilla: str) -> None:
-    texto, _ = render_digest(
+def test_el_correo_dice_cuanto_queda(dias: int, coletilla: str, en_html: str) -> None:
+    texto, html = render_digest(
         bloques=[BloqueDigest(etiqueta="r", licitaciones=[_que_cierra_en(dias)])],
         frecuencia="daily",
         base_url=None,
         baja_url=None,
     )
     assert f"fecha límite {_en(dias)} {coletilla}" in texto
+    assert f">{en_html}" in html
 
 
 def test_lo_que_cierra_pronto_va_delante_y_en_el_asunto() -> None:
@@ -112,14 +114,17 @@ def test_cierre_intradia_del_correo_y_la_alerta(monkeypatch: pytest.MonkeyPatch)
     assert cierra_pronto(abierta)
     orden = primero_lo_que_cierra([cerrada, abierta])
     assert orden == [abierta, cerrada]
-    for cuerpo in render_digest(
+    texto, html = render_digest(
         bloques=[BloqueDigest(etiqueta="r", licitaciones=orden)],
         frecuencia="daily",
         base_url=None,
         baja_url=None,
-    ):
-        assert "2026-07-15 a las 01:30 (hora peninsular) (ya cerrada)" in cuerpo
-        assert "2026-07-15 a las 02:00 (hora peninsular) (cierra hoy)" in cuerpo
+    )
+    assert "2026-07-15 a las 01:30 (hora peninsular) (ya cerrada)" in texto
+    assert "2026-07-15 a las 02:00 (hora peninsular) (cierra hoy)" in texto
+    assert ">Cerró el 15 de julio a las 01:30<" in html
+    assert ">Cierra hoy a las 02:00<" in html
+    assert "Las horas son peninsulares." in html
 
 
 def test_enlace_ficha_apunta_a_la_consola_cuando_hay_sitio() -> None:
@@ -272,4 +277,4 @@ def test_los_avisos_no_llevan_triaje() -> None:
     assert "Abrir oportunidad" not in html
     # Sin licitaciones de una regla no hay nada que revisar en el Radar.
     assert "/radar" not in texto and "/radar" not in html
-    assert "Abrir la ficha" in html
+    assert "Ver ficha" in html

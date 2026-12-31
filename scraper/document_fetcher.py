@@ -181,7 +181,7 @@ _CABECERA_RETO_WAF = "x-amzn-waf-action"
 #: de un segundo; la que no se ha abierto en diez ya no se abre. Medido el
 #: 2026-11-19 con hacienda.navarra.es, que dejó sin contestar 5 de 8
 #: conexiones: con 30 s por intento, un documento de 700 KB tardó 114 s.
-_TIMEOUT_CONEXION_S = 10.0
+TIMEOUT_CONEXION_S = 10.0
 
 
 def _es_rechazo_del_cortafuegos(content_type: str | None, cuerpo: bytes) -> bool:
@@ -305,7 +305,7 @@ def _descargar_un_intento(uri: str) -> tuple[bytes, str | None]:
         uri,
         headers=headers,
         timeout_seconds=float(settings.REQUEST_TIMEOUT),
-        connect_timeout_seconds=min(_TIMEOUT_CONEXION_S, float(settings.REQUEST_TIMEOUT)),
+        connect_timeout_seconds=min(TIMEOUT_CONEXION_S, float(settings.REQUEST_TIMEOUT)),
         allowed_hosts=allowed_hosts or None,
     ) as r:
         if _no_sirve_el_documento(uri, r):

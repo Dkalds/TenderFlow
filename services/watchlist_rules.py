@@ -363,6 +363,32 @@ def reglas_por_defecto(ajustes: OrganizationSettings) -> list[WatchlistRule]:
     ]
 
 
+def areas_sin_vigilar(
+    ajustes: OrganizationSettings, reglas: Sequence[WatchlistRule]
+) -> list[WatchlistRule]:
+    """Lo que el ámbito de la organización dice que interesa y ninguna regla mira. Pura.
+
+    Una regla en pausa cuenta como que se mira: quien la apagó ya ha decidido. Sin
+    nombre, que «Alerta por defecto» solo lo es la que se crea sola.
+    """
+    # Antes de ``reglas_por_defecto``, que se queda con las primeras.
+    if ajustes.tecnologias:
+        campo = "tecnologias"
+        tecnologias = {t for r in reglas for t in r.tecnologias_efectivas}
+        pendientes = [t for t in ajustes.tecnologias if t not in tecnologias]
+    else:
+        campo = "cpvs"
+        # Un CPV casa por prefijo: la regla del 72 ya mira el 72260000.
+        prefijos = tuple({c for r in reglas for c in r.cpvs_efectivos})
+        pendientes = [c for c in ajustes.cpvs if not c.startswith(prefijos)]
+    if not pendientes:
+        return []
+    return [
+        r.model_copy(update={"nombre": None})
+        for r in reglas_por_defecto(ajustes.model_copy(update={campo: pendientes}))
+    ]
+
+
 def asegurar_alerta_por_defecto(
     organization_id: int, user_id: int, ajustes: OrganizationSettings
 ) -> list[int]:
@@ -527,7 +553,7 @@ def _clausula_organo(organo_norm: str) -> Clausula:
     El needle ya viene normalizado con ``services/dedupe.normalize_organo``
     (sin acentos, sin formas societarias, en minúsculas) y la columna se pliega
     con ``db.sql_fragments.fold_expr``, que es la misma aproximación que usan
-    el ranking de órganos y el constructor de filtros del Resumen. Sin plegar
+    el ranking de órganos y el constructor de filtros de Equipo. Sin plegar
     los dos lados, «Ayuntamiento de Alcañiz» y «ayuntamiento de alcaniz» eran
     dos órganos distintos y la regla no disparaba nunca.
 

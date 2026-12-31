@@ -61,7 +61,7 @@ export function RadarAvisoSenales({ signals }: { signals: ScoringSignals | null 
   const listaId = React.useId();
   const avisos = signals ? avisosDe(signals) : [];
   if (avisos.length === 0) return null;
-  // Solo falta el perfil: no hay avería que contar, es la misma nota del Resumen.
+  // Solo falta el perfil: no hay avería que contar, es la misma nota de la ficha.
   if (avisos.length === 1 && avisos[0] === "encaje") {
     return <AvisoSinPerfil signals={signals} variant="banda" className="flex-none md:px-3.5" />;
   }

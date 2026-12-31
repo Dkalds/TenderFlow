@@ -8,12 +8,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useMiembrosActivos } from "@/hooks/use-miembros-activos";
 import { useSession } from "@/lib/auth";
-import { diaISO, diaISOEnDias, formatDiaYMes } from "@/lib/utils";
+import { diaISO, diaISOEnDias, formatDia } from "@/lib/utils";
 import { useReglasDeLaOrganizacion } from "../../../mi-watchlist/_hooks/use-reglas-de-la-organizacion";
 import { nombreDeRegla } from "../../../mi-watchlist/_hooks/use-watchlist-rules";
 import type { Frequency } from "../../../mi-watchlist/_hooks/watchlist-rule-types";
 import { useAlternarAlerta } from "../../_hooks/use-avisos-perfil";
-import { type Entrega, PAUSAS, textoDePausa } from "../../_lib/avisos";
+import { DIA_Y_MES, type Entrega, PAUSAS, textoDePausa } from "../../_lib/avisos";
 import { Fila, LISTA_FILAS } from "../cuenta/fila";
 import { claseChip, Opciones } from "./opciones";
 
@@ -35,7 +35,7 @@ export function Pausar({ entrega, onGuardar }: { entrega: Entrega; onGuardar: (c
   }));
   // Una pausa de una semana, al día siguiente, ya no es ninguna de las cuatro.
   if (hasta && !pausas.some(({ valor }) => valor === hasta)) {
-    pausas.push({ valor: hasta, texto: `Hasta el ${formatDiaYMes(hasta)}` });
+    pausas.push({ valor: hasta, texto: `Hasta el ${formatDia(hasta, DIA_Y_MES)}` });
   }
 
   return (

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -18,6 +19,7 @@ from services.email_digest import (
     contar_avisos,
     render_digest,
 )
+from shared.dates import hoy_peninsular
 from shared.events import especificacion, suscripciones_validas, validar_payload
 
 
@@ -174,6 +176,21 @@ def test_el_digest_con_avisos_no_los_cuenta_como_licitaciones_nuevas() -> None:
     assert "Plazo ampliado al 12/10/2026 — Antes cerraba el 01/10/2026." in texto
     assert "== Plazo ampliado (1) ==" in texto
     assert "Plazo ampliado al 12/10/2026" in html
+
+
+@pytest.mark.parametrize(
+    ("subtipo", "anuncia_el_plazo"),
+    [("anulado", False), ("desierto", False), ("adjudicado", False), ("plazo_ampliado", True)],
+)
+def test_un_expediente_terminado_no_anuncia_su_plazo(subtipo: str, anuncia_el_plazo: bool) -> None:
+    """«Cierra en 3 días» en rojo sobre un expediente anulado manda correr para nada."""
+    manana = (hoy_peninsular() + timedelta(days=1)).isoformat()
+    aviso = {**_fila(_CAMBIADA, subtipo=subtipo, aviso_titulo="Aviso"), "fecha_limite": manana}
+
+    texto, html = _render(bloques_de_avisos([aviso]))
+
+    assert ("cierra en 1 día" in texto) is anuncia_el_plazo
+    assert ("Cierra en 1 día" in html) is anuncia_el_plazo
 
 
 def test_cada_aviso_del_digest_trae_su_propia_baja() -> None:

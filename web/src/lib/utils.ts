@@ -352,9 +352,13 @@ export function formatDiaCorto(date: Date, locale = "es-ES"): string {
   return formatPartesDia(date, { weekday: "short", day: "numeric", month: "short" }, locale);
 }
 
-/** Un día `AAAA-MM-DD` dentro de una frase («8 de enero»), cuando el año se sobreentiende. */
-export function formatDiaYMes(dia: string, locale = "es-ES"): string {
-  return formatPartesDia(new Date(epochDelDia(dia)), { day: "numeric", month: "long", timeZone: "UTC" }, locale);
+/** Un día `AAAA-MM-DD` con las partes que se pidan: "31 de diciembre", "viernes 8", "8 ene". */
+export function formatDia(
+  dia: string,
+  partes: Pick<Intl.DateTimeFormatOptions, "weekday" | "day" | "month">,
+  locale = "es-ES",
+): string {
+  return formatPartesDia(new Date(epochDelDia(dia)), { ...partes, timeZone: "UTC" }, locale);
 }
 
 /** Las partes sueltas de un día ("martes", "ene", "5 de enero"), sin los puntos de las abreviaturas. */

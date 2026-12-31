@@ -194,6 +194,17 @@ describe("el marco y las cotas", () => {
     expect(ratioContraste(color("claro", token), color("claro", superficie))).toBeGreaterThanOrEqual(AA_TEXTO);
   });
 
+  // La costa del Resumen y lo que va debajo (`resumen/_lib/marco.ts`): `.dark` puesto
+  // en los dos temas y el marco de fondo. `orilla` y `sol` son titular y también puntos.
+  it.each(["orilla", "sol", "foreground", "rail-foreground", "rail-muted", "muted-foreground", "primary"])(
+    "--%s de `.dark` pasa 4,5:1 sobre --rail",
+    (token) => {
+      // Lo que el oscuro no redefine se hereda de `:root`.
+      const tinta = TEMAS.oscuro.get(token) ?? color("claro", token);
+      expect(ratioContraste(tinta, color("claro", "rail"))).toBeGreaterThanOrEqual(AA_TEXTO);
+    },
+  );
+
   // Dirección › Detalle: los cuatro primeros estratos cambian con el tema; el quinto
   // y el rail llevan `dark` en los dos.
   it.each(["claro", "oscuro"] as const)("el texto pasa 4,5:1 sobre los estratos de Detalle, tema %s", (tema) => {
@@ -213,7 +224,6 @@ describe("el marco y las cotas", () => {
     ["foreground", "rio-3"],
     ["sol", "rio-3"],
     ["sol", "rio-5"],
-    ["orilla", "rail"],
   ])("--%s del tema oscuro pasa 4,5:1 sobre --%s", (token, superficie) => {
     const tinta = TEMAS.oscuro.get(token) ?? color("claro", token);
     expect(ratioContraste(tinta, color("claro", superficie))).toBeGreaterThanOrEqual(AA_TEXTO);

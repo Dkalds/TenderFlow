@@ -1,7 +1,6 @@
 /**
  * Una lista de eventos agrupada por el día en que ocurrieron, para pintarla
- * como línea de tiempo («Hoy», «Ayer», «5 oct 2026»): los movimientos de
- * contrato del Resumen y la actividad del equipo.
+ * como línea de tiempo («Hoy», «Ayer», «5 oct 2026»): la actividad del equipo.
  *
  * Solo coloca: los eventos llegan ya ordenados del backend y cada grupo
  * conserva ese orden. El día es el del navegador, como el resto de fechas de la

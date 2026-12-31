@@ -31,6 +31,7 @@ import db.connection  # registra ops_events y métricas de pool en observability
 import db.email_supresion  # registra la lista de supresión en observability.mailer
 import db.job_locks  # noqa: F401  # registra cooldown locks en observability.alerts
 import shared.outbound_http  # noqa: F401  # registra transporte HTTPS en observability.mailer
+from api import errores_registrados
 from api._middleware_compresion import CompresionMiddleware
 from api.cuerpo_sin_nul import rechazar_nul_en_el_cuerpo
 from api.errors import instalar_openapi_con_errores, register_exception_handlers
@@ -50,8 +51,13 @@ from api.routes.admin_base_datos import router as admin_base_datos_router
 from api.routes.admin_correos import router as admin_correos_router
 from api.routes.admin_dlq import router as admin_dlq_router
 from api.routes.admin_ejecuciones import router as admin_ejecuciones_router
+from api.routes.admin_expedientes import router as admin_expedientes_router
+from api.routes.admin_ia import router as admin_ia_router
+from api.routes.admin_organizaciones import router as admin_organizaciones_router
+from api.routes.admin_pliegos import router as admin_pliegos_router
 from api.routes.admin_revision import router as admin_revision_router
 from api.routes.admin_solicitudes import router as admin_solicitudes_router
+from api.routes.admin_tareas import router as admin_tareas_router
 from api.routes.admin_users import router as admin_users_router
 from api.routes.analytics import router as analytics_router
 from api.routes.ask import router as ask_router
@@ -241,6 +247,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
         vigia = arrancar_vigia()
 
+    errores_registrados.arrancar()
+
     await asyncio.to_thread(lecturas.refrescar)
 
     async def releer_lecturas() -> None:
@@ -274,6 +282,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     if worker is not None:
         await asyncio.to_thread(worker.esperar, _ESPERA_A_LA_COLA_S)
         log.info("worker_cola_detenido_en_lifespan")
+
+    await asyncio.to_thread(errores_registrados.detener)
 
     # Cerrar los pools de conexiones (escritura y lectura)
     try:
@@ -543,11 +553,16 @@ if not _ES_WORKER:
     app.include_router(admin_auditoria_router, prefix="/api/v1")
     app.include_router(admin_dlq_router, prefix="/api/v1")
     app.include_router(admin_ejecuciones_router, prefix="/api/v1")
+    app.include_router(admin_ia_router, prefix="/api/v1")
     app.include_router(admin_revision_router, prefix="/api/v1")
     app.include_router(admin_avisos_router, prefix="/api/v1")
     app.include_router(admin_base_datos_router, prefix="/api/v1")
     app.include_router(admin_altas_router, prefix="/api/v1")
     app.include_router(admin_correos_router, prefix="/api/v1")
+    app.include_router(admin_tareas_router, prefix="/api/v1")
+    app.include_router(admin_pliegos_router, prefix="/api/v1")
+    app.include_router(admin_expedientes_router, prefix="/api/v1")
+    app.include_router(admin_organizaciones_router, prefix="/api/v1")
     app.include_router(feature_flags_router, prefix="/api/v1")
     app.include_router(tecnologias_keywords_router, prefix="/api/v1")
     app.include_router(ask_router, prefix="/api/v1")

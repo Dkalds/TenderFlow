@@ -7,7 +7,7 @@
  */
 
 import type { NotificationPreference, NotificationPreferencesResult, Schemas } from "@/lib/api-types";
-import { formatDiaYMes, formatNumber } from "@/lib/utils";
+import { formatDia, formatNumber } from "@/lib/utils";
 import { LIENZO, type Sitio } from "./mar";
 
 export type Repaso = Schemas["RepasoAvisos"];
@@ -15,6 +15,9 @@ export type Entrega = Schemas["EntregaDeAvisos"];
 export type TipoDeAviso = Schemas["NotificationTypeOut"];
 type Canal = Schemas["NotificationChannelOut"];
 type Frecuencia = Canal["defecto"];
+
+/** «8 de enero»: aquí el año se sobreentiende. */
+export const DIA_Y_MES = { day: "numeric", month: "long" } as const;
 
 // ── La frase ────────────────────────────────────────────────────────────────
 
@@ -220,7 +223,7 @@ export function marcasDe(repaso: Repaso): Marca[] {
       clase: "plazo" as const,
       x: xDeDia(diasDesde(repaso.hoy, plazo.dia)),
       y: SUPERFICIE_Y,
-      texto: `${plazo.organo_contratacion ?? plazo.titulo ?? plazo.id_externo}, plazo el ${formatDiaYMes(plazo.dia)}`,
+      texto: `${plazo.organo_contratacion ?? plazo.titulo ?? plazo.id_externo}, plazo el ${formatDia(plazo.dia, DIA_Y_MES)}`,
     })),
   ];
 }
@@ -244,7 +247,7 @@ export function rotulosDePlazos(repaso: Repaso, pausa: number, relevo: string | 
   const hasta = [-Infinity, -Infinity];
   return [...porDia].map(([dia, plazos]) => {
     const d = diasDesde(repaso.hoy, dia);
-    const cuando = relevo && d < pausa ? `para ${relevo}` : formatDiaYMes(dia);
+    const cuando = relevo && d < pausa ? `para ${relevo}` : formatDia(dia, DIA_Y_MES);
     const [unico] = plazos;
     const fila = hasta[0] <= d ? 0 : hasta[1] <= d ? 1 : null;
     if (fila !== null) hasta[fila] = d + ANCHO_ROTULO;
@@ -286,6 +289,6 @@ export const PAUSAS = [
 
 export function textoDePausa(hoy: string, pausaHasta: string | null): string {
   if (!pausaHasta) return "Para vacaciones o un día de foco. Vuelven solos.";
-  const vuelta = diasDesde(hoy, pausaHasta) === 1 ? "mañana" : `el ${formatDiaYMes(pausaHasta)}`;
+  const vuelta = diasDesde(hoy, pausaHasta) === 1 ? "mañana" : `el ${formatDia(pausaHasta, DIA_Y_MES)}`;
   return `Los avisos vuelven ${vuelta}. Lo que salga mientras tanto te espera en un solo resumen.`;
 }

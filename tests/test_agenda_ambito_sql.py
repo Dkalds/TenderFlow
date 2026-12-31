@@ -246,6 +246,26 @@ def test_la_fila_trae_el_estado_y_los_adjudicatarios_de_su_expediente(
     assert filas[_MULTI]["adjudicatarios"] is None
 
 
+def test_sin_base_acreditada_la_oportunidad_conserva_el_importe_publicado(
+    escenario: _Escenario,
+) -> None:
+    """Sin saber si lleva IVA no se suma, pero sí se dice: «sin publicar» sería falso."""
+    from services.pursuits_agenda_montaje import get_agenda
+
+    agenda = get_agenda(escenario.owner, organization_id=escenario.organizacion)
+
+    importes = {(i.kind, i.importe_eur, i.importe_publicado) for i in agenda.items}
+    assert importes == {("pursuit", None, 250_000.0), ("tarea", 250_000.0, None)}
+
+
+def test_un_importe_cero_es_que_no_se_publico(escenario: _Escenario) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE licitaciones SET importe = 0 WHERE id_externo = %s", (_SAP,))
+
+    publicados = {i: f["importe_publicado"] for i, f in escenario.pursuits().items()}
+    assert (publicados[_SAP], publicados[_MULTI]) == (None, 250_000.0)
+
+
 @pytest.mark.parametrize(
     ("lote", "adjudicaciones", "adjudicatarios"),
     [

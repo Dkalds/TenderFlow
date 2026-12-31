@@ -32,8 +32,9 @@ const VENCIMIENTOS: VencimientosResponse = {
     { fecha: `${anio}-03-09`, count: 1, importe: 50 },
   ],
   total: 5,
+  despues: 0,
   dia_pico: { fecha: `${anio}-03-02`, count: 4, importe: 1000 },
-  kpis: { hoy: `${anio}-03-01`, vencen_hoy: 0, vencen_7d: 4, vencen_resto_mes: 4 },
+  kpis: { en_plazo: 5, hoy: `${anio}-03-01`, vencen_hoy: 0, vencen_7d: 4, vencen_resto_mes: 4 },
 };
 const TRENDS = { series: [{ period: `${anio}-05-05`, count: 9, importe: 10 }] };
 

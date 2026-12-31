@@ -237,8 +237,13 @@ def _run_llm_tech_labeling() -> str:
     dejarlos sin correr (#581).
     """
     from config import settings as _settings
+    from llm.budget import get_budget_guard
     from scheduler.jobs.llm_tech_labeling import batch_failed_systemically
     from scheduler.jobs.llm_tech_labeling import run as run_llm_tech_labeling
+
+    # Antes de la ventana: apagada un rato, gastaría la del día sin haber leído nada.
+    if get_budget_guard().ia_apagada():
+        return STEP_SKIPPED
 
     def _run_and_check() -> None:
         counts = run_llm_tech_labeling(presupuesto_s=float(_settings.LLM_TECH_LABELING_BUDGET_S))
@@ -289,9 +294,11 @@ def _run_llm_consenso() -> str:
     lo reintente. Regla y calibración en ``services.consenso_llm``.
     """
     from config import settings as _settings
+    from llm.budget import get_budget_guard
     from services.consenso_llm import ejecutar
 
-    if not _settings.LLM_CONSENSO_ENABLED:
+    # Con la IA apagada, igual que arriba: la ventana del día se guarda.
+    if not _settings.LLM_CONSENSO_ENABLED or get_budget_guard().ia_apagada():
         return STEP_SKIPPED
 
     def _leer_y_comprobar() -> None:

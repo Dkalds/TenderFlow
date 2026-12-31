@@ -95,19 +95,25 @@ async def put_entrega_de_avisos(
     plazos no se pausan: le llegan a quien releva, o a la persona si no hay nadie.
     """
     user_id = int(ctx["user_id"])
-    entrega = Entrega(
-        user_id=user_id,
-        pausa_hasta=body.pausa_hasta,
-        relevo_user_id=body.relevo_user_id if body.pausa_hasta else None,
-        resumen_dias=tuple(sorted(set(body.resumen_dias))),
-        resumen_hora=body.resumen_hora,
-    )
+
+    def _guardar() -> EntregaDeAvisos:
+        entrega_avisos.guardar(
+            Entrega(
+                user_id=user_id,
+                pausa_hasta=body.pausa_hasta,
+                relevo_user_id=body.relevo_user_id if body.pausa_hasta else None,
+                resumen_dias=tuple(sorted(set(body.resumen_dias))),
+                resumen_hora=body.resumen_hora,
+            )
+        )
+        return leer_entrega(user_id)
+
     try:
-        await run_db(entrega_avisos.guardar, entrega)
+        guardada = await run_db(_guardar)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     log.info("entrega_de_avisos_updated", user_id=user_id, en_pausa=body.pausa_hasta is not None)
-    return await run_db(leer_entrega, user_id)
+    return guardada
 
 
 @router.get(

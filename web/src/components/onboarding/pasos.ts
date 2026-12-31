@@ -1,6 +1,3 @@
-import type { LucideIcon } from "lucide-react";
-import { ICONO_ESPACIO } from "@/lib/iconos";
-
 /**
  * Primeros pasos — qué cuenta como «configurado» y qué se puede afirmar.
  *
@@ -24,8 +21,7 @@ import { ICONO_ESPACIO } from "@/lib/iconos";
  *
  * Los tres pasos son cosas que cualquier organización acaba haciendo, y por
  * eso la banda puede desaparecer sola. Invitar al equipo **no** es un paso a propósito:
- * quien trabaja solo no lo hará nunca y dejaría la banda encendida para siempre;
- * va como nota al pie, que no puntúa.
+ * quien trabaja solo no lo hará nunca y dejaría la banda encendida para siempre.
  */
 
 /** Identificador estable de cada paso (usado en tests y en los mapas de estado). */
@@ -46,48 +42,44 @@ export type EstadoPaso = "hecho" | "pendiente" | "cargando" | "desconocido";
 export interface DefinicionPaso {
   id: PasoId;
   titulo: string;
-  /** Qué gana el usuario. No es un eslogan: es la consecuencia de no hacerlo. */
+  /** Para qué sirve; sigue la frase del título. */
   gana: string;
   /** Dónde se hace, exactamente. */
   href: string;
-  cta: string;
-  /** El mismo icono que el espacio de destino lleva en el rail. */
-  icon: LucideIcon;
+  /** El espacio al que lleva, con su nombre del rail. */
+  destino: string;
 }
 
 export const PASOS: readonly DefinicionPaso[] = [
   {
+    // Al Radar ya lleva el botón del titular. Este panel solo está mientras no
+    // hay ninguna oportunidad, igual que el paso: sin el enlace no se encontraría.
     id: "pursuit",
     titulo: "Abre tu primera oportunidad",
-    gana: "elige una licitación para revisar el pliego y decidir si te presentas",
-    href: "/radar",
-    cta: "Elegir una en el Radar",
-    icon: ICONO_ESPACIO.radar,
+    gana: "buscando por el nombre de tu empresa",
+    href: "/equipo?tab=organizacion#encuentra-licitaciones",
+    destino: "Equipo",
   },
   {
     id: "alerta",
     titulo: "Crea tu primera alerta",
-    gana: "elige qué novedades quieres recibir y con qué frecuencia",
+    gana: "con lo que quieres recibir y cuándo",
     href: "/mi-watchlist",
-    cta: "Crear la alerta",
-    icon: ICONO_ESPACIO["mi-watchlist"],
+    destino: "Mi Watchlist",
   },
   {
     id: "capacidad",
     titulo: "Completa la capacidad de tu organización",
-    gana: "NIF, certificaciones y facturación: sin ellos, el checklist de cada pliego contesta «desconocido»",
+    gana: "para saber si cumples lo que pide cada pliego",
     href: "/equipo?tab=organizacion#capacidad",
-    cta: "Completar en Equipo",
-    icon: ICONO_ESPACIO.equipo,
+    destino: "Equipo",
   },
 ];
 
 /** El último paso en la organización personal, que no declara NIF ni capacidad: antes hay que crear una. */
-const CREAR_ORGANIZACION: Pick<DefinicionPaso, "titulo" | "gana" | "href" | "cta"> = {
+const CREAR_ORGANIZACION: Pick<DefinicionPaso, "titulo" | "href"> = {
   titulo: "Crea tu organización",
-  gana: "en ella declaras NIF, certificaciones y facturación: sin ellos, el checklist de cada pliego contesta «desconocido»",
   href: "/equipo?tab=organizacion#nueva-organizacion",
-  cta: "Crearla en Equipo",
 };
 
 export interface PasoDerivado extends DefinicionPaso {

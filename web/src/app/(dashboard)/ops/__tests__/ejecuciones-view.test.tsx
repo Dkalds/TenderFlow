@@ -4,9 +4,11 @@ import { screen, within } from "@testing-library/react";
 import { formatDateTime } from "@/lib/utils";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
+// Trae su propia consulta y su propio test.
+vi.mock("../_components/ejecuciones/pliegos-card", () => ({ PliegosCard: () => null }));
 
 import EjecucionesView from "../_components/ejecuciones-view";
-import { fallo, montarOps, pedidas } from "./montar-ops";
+import { colgada, fallo, montarOps, pedidas } from "./montar-ops";
 
 const paso = (nombre: string, ultimo_estado: string, cambios: object = {}) => ({
   paso: nombre,
@@ -63,6 +65,8 @@ const montar = (ejecuciones: unknown = resumen(1, [ROTO, ...SIN_FALLO]), admin =
     <EjecucionesView />,
     (url) => {
       if (url.startsWith("/api/v1/admin/ejecuciones")) return ejecuciones;
+      // Las tareas, los pliegos y la IA tienen su propio test: aquí, sin llegar.
+      if (/\/admin\/(tareas|pliegos|ia)/.test(url)) return colgada();
       if (!url.startsWith("/api/v1/admin/dlq")) return {};
       return { estado: "abiertas", items: [], resumen: [], resumen_errores: [] };
     },

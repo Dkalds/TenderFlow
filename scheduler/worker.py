@@ -93,9 +93,13 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
     La que se pide por adelantado para el Radar (``services/fichas_del_radar.py``) se
     deja si otro la hizo mientras esperaba o si el mes ya gastó la mitad. Se mira aquí
     porque la pasada que la encola corre sin Redis y no conoce el gasto.
+
+    Sin presupuesto o con la IA apagada no se descarga ni se toca la ficha: la que
+    pidió una organización falla ya con el motivo, y la automática se omite, que la
+    próxima pasada la vuelve a pedir.
     """
     from config.settings import jobs_max_intentos
-    from llm.budget import medio_mes_gastado
+    from llm.budget import LLMBudgetExceeded, get_budget_guard, medio_mes_gastado
     from services.jobs import JobSinReintento, reportar_progreso
     from services.rag.fact_sheet import get_fact_sheet, run_background_extraction
 
@@ -107,11 +111,20 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
     if job.payload.get("anticipada") and (ya_hecha or medio_mes_gastado()):
         log.info("ficha_anticipada_omitida", licitacion_id=licitacion_id, ya_hecha=ya_hecha)
         return {"licitacion_id": licitacion_id, "omitida": True}
+    sujeto = job.payload.get("budget_subject")
+    organizacion = None if job.organization_id is None else str(job.organization_id)
+    try:
+        get_budget_guard().check(sujeto, organizacion)
+    except LLMBudgetExceeded as exc:
+        if organizacion is not None:
+            raise JobSinReintento(exc.para_personas) from exc
+        log.info("ficha_sin_ia", licitacion_id=licitacion_id, motivo=exc.motivo)
+        return {"licitacion_id": licitacion_id, "omitida": True}
     reintentable = run_background_extraction(
         licitacion_id,
         model=str(job.payload["model"]),
-        budget_subject=job.payload.get("budget_subject"),
-        budget_org=None if job.organization_id is None else str(job.organization_id),
+        budget_subject=sujeto,
+        budget_org=organizacion,
         on_etapa=lambda etapa, detalle: reportar_progreso(
             job.id, etapa, detalle=detalle, locked_by=job.locked_by
         ),
@@ -169,18 +182,24 @@ def ejecutar_puntuaciones_acta(job: Job) -> dict[str, str]:
     la cola «esto merece un reintento». Sin ese relanzado el job se cerraría
     como ``done`` con el acta sin leer. Solo el fallo del último intento cuenta
     para el tope de reencolado (``acta_extracciones.attempts``), y ninguno si es
-    la plataforma la que no sirve el acta.
+    la plataforma la que no sirve el acta. Sin presupuesto o con la IA apagada el
+    job termina sin leer nada, y la próxima pasada lo vuelve a encolar.
     """
     from config.settings import jobs_max_intentos
+    from llm.budget import LLMBudgetExceeded
     from services.puntuaciones_acta import extraer_puntuaciones
 
     registrar_colaboradores_extraccion()
     licitacion_id = str(job.payload["licitacion_id"])
-    status = extraer_puntuaciones(
-        licitacion_id,
-        model=str(job.payload["model"]),
-        ultimo_intento=job.intentos >= jobs_max_intentos(),
-    )
+    try:
+        status: str = extraer_puntuaciones(
+            licitacion_id,
+            model=str(job.payload["model"]),
+            ultimo_intento=job.intentos >= jobs_max_intentos(),
+        )
+    except LLMBudgetExceeded as exc:
+        log.info("puntuaciones_acta_sin_ia", licitacion_id=licitacion_id, motivo=exc.motivo)
+        status = "omitida"
     return {"licitacion_id": licitacion_id, "status": status}
 
 

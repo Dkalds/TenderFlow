@@ -13,7 +13,14 @@ import pytest
 from db.repositories import notification_preferences as prefs
 from db.repositories import report_schedules
 from db.repositories.organizations import OrganizationRepository
-from observability.mailer import Adjunto, Mensaje, ResultadoEnvio, _construir_mime, _normalizar
+from observability.mailer import (
+    Adjunto,
+    Mensaje,
+    ResultadoEnvio,
+    _construir_mime,
+    _normalizar,
+    texto_desde_html,
+)
 from scheduler.jobs.informes_programados import TIPO_AVISO, _destinatarios, ejecutar
 from services.informes import DIAS_VENCIMIENTO, construir, render_html, render_pdf
 from shared.dto import ReportScheduleOut
@@ -104,7 +111,7 @@ def test_una_desierta_se_cuenta_aparte_y_no_como_perdida(equipo: tuple[int, int]
     assert (informe.perdidas, informe.desiertas) == (0, 1)
     # Una semana en la que solo pasó eso no es una semana vacía.
     assert informe.vacio is False
-    assert "<b>1</b> desiertas o anuladas" in render_html(informe)
+    assert "Desiertas o anuladas 1" in texto_desde_html(render_html(informe))
 
 
 def test_un_cierre_fechado_en_el_pasado_sale_la_semana_en_que_se_registra(
@@ -250,6 +257,19 @@ def test_se_envia_una_vez_por_ventana_con_el_pdf_adjunto(
     assert enviar.call_count == 1
     ejecutar(AHORA + timedelta(days=7))
     assert enviar.call_count == 2
+
+
+def test_sin_pdf_el_correo_sale_y_no_dice_que_lo_lleva(
+    equipo: tuple[int, int], enviar: MagicMock
+) -> None:
+    _pursuit(equipo)
+    _programar(equipo[1], destinatarios=["a@b.test"])
+
+    with patch("services.informes.render_pdf", side_effect=RuntimeError("sin fuentes")):
+        assert ejecutar(AHORA).enviados == 1
+    mensaje = enviar.call_args.args[0]
+    assert mensaje.adjuntos == []
+    assert "PDF adjunto" not in mensaje.html
 
 
 def test_un_fallo_del_proveedor_no_sella_la_ventana(

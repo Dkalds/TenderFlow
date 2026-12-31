@@ -223,6 +223,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/expedientes/{id_externo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Qué ha pasado con un expediente: fuente, duplicados, documentos, ficha y colas */
+        get: operations["diagnostico_expediente_api_v1_admin_expedientes__id_externo__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gasto de la IA, topes, quién la usa hoy y modelo de cada tarea */
+        get: operations["estado_ia_api_v1_admin_ia_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/organizaciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Organizaciones: en qué paso están, sus señales y el piloto */
+        get: operations["panel_de_organizaciones_api_v1_admin_organizaciones_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/pliegos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pliegos de lo que está en plazo: documentos, texto, fichas y por qué fallan */
+        get: operations["resumen_pliegos_api_v1_admin_pliegos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/revision/duplicados": {
         parameters: {
             query?: never;
@@ -425,6 +493,43 @@ export interface paths {
         patch: operations["cambiar_estado_api_v1_admin_solicitudes_acceso__solicitud_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/tareas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tareas automáticas y versiones servidas */
+        get: operations["listar_tareas_api_v1_admin_tareas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tareas/{workflow}/lanzar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lanzar a mano una tarea automática
+         * @description También con la clave de API de un administrador: el alcance lo limita la lista cerrada.
+         */
+        post: operations["lanzar_tarea_api_v1_admin_tareas__workflow__lanzar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users": {
         parameters: {
             query?: never;
@@ -546,7 +651,8 @@ export interface paths {
          *     Cada día cuenta exactamente las licitaciones que devuelve
          *     `GET /licitaciones?cierre_desde=D&cierre_hasta=D` con el mismo ámbito: es
          *     el listado al que enlaza el calendario. Los KPIs (`vencen_hoy`,
-         *     `vencen_7d`, `vencen_resto_mes`) son relativos a hoy, no a la ventana.
+         *     `vencen_7d`, `vencen_resto_mes`, `en_plazo`) son relativos a hoy, no a la
+         *     ventana.
          */
         get: operations["calendario_vencimientos_api_v1_analytics_calendario_vencimientos_get"];
         put?: never;
@@ -806,10 +912,10 @@ export interface paths {
         put?: never;
         /**
          * Marcar todo como visto: la última visita pasa a ser ahora
-         * @description F5.4 — «marcar todo como visto» en la banda del Resumen.
+         * @description F5.4 — «Marcar todo como visto» en la banda de Mi Watchlist.
          *
-         *     La última visita es la lectura más reciente de la campana, y hasta ahora
-         *     solo avanzaba leyendo notificaciones concretas. Esto la mueve a ahora sin
+         *     La última visita es la lectura más reciente de la campana, que avanza
+         *     leyendo notificaciones concretas. Esto la mueve a ahora sin
          *     tocar ninguna: la siguiente lectura de la banda empieza aquí. Es personal
          *     —la marca es del principal, nunca de un parámetro— y no depende de la
          *     organización, igual que la marca que lee el GET.
@@ -833,7 +939,7 @@ export interface paths {
          * @description Para hoy — calientes, vencimientos, nuevas.
          *
          *     Acepta el ámbito entero de la barra de filtros, con la semántica del
-         *     listado (`GET /licitaciones`): la tarjeta y el listado que abre miden lo
+         *     listado (`GET /licitaciones`): la cifra y el listado filtrado igual miden lo
          *     mismo. `vencen_48h` cuenta solo las abiertas, e `importe_p75` es el umbral
          *     del ámbito con el que se contó `calientes`.
          */
@@ -862,8 +968,8 @@ export interface paths {
          *     `desde` coincide con el de esa banda y «marcar todo como visto» mueve las
          *     dos. Sin última visita, el corte es el tope.
          *
-         *     Acepta el ámbito entero de la barra de filtros, como `/resumen/hoy`: es la
-         *     cifra de «Nuevas» de la banda «Mercado abierto». Sin filtros, el mercado
+         *     Acepta el ámbito entero de la barra de filtros: es la cifra de nuevas que el
+         *     Resumen enseña junto a las que están en plazo. Sin filtros, el mercado
          *     entero.
          *
          *     **No se cachea**, por lo mismo que aquella: el corte se mueve con cada
@@ -3210,8 +3316,9 @@ export interface paths {
          *     minutos de spinner con la conexión abierta. Aquí la request
          *     devuelve 202 al instante con el ``job_id`` del trabajo encolado; el cliente
          *     sondea ``…/ficha-pliego/estado`` (o ``GET /jobs/{job_id}`` para el detalle)
-         *     y relee la ficha al terminar. Idempotente: con una extracción ya en cola
-         *     responde 202 con el mismo ``job_id``.
+         *     y relee la ficha al terminar. Idempotente: con una extracción ya en marcha,
+         *     la haya pedido quien la haya pedido, responde 202 con su estado y no encola
+         *     otra.
          */
         post: operations["extract_tender_fact_sheet_async_api_v1_licitaciones__id_externo__ficha_pliego_extract_async_post"];
         delete?: never;
@@ -4178,11 +4285,9 @@ export interface paths {
          * Activar una versión concreta (rollback o promote)
          * @description Activa la ``version`` indicada. Requiere ser administrador.
          *
-         *     Antes exigía ``require_scope("admin")``, que solo entiende de API keys: un
-         *     administrador con sesión de navegador no podía activar ni revertir un
-         *     modelo desde ``/ops``, que es donde el producto pone ese botón. Para una
-         *     API key no cambia nada — ``require_any_auth`` solo la marca ``is_admin``
-         *     si su dueño lo es *y* la key lleva scope ``admin`` o ``*``.
+         *     La consola no tiene botón para esto: se llama a mano, con la sesión de un
+         *     administrador o con una API key. ``require_any_auth`` solo marca la key
+         *     ``is_admin`` si su dueño lo es *y* lleva scope ``admin`` o ``*``.
          *
          *     En el registro queda ``manual``; quién fue, en ``audit_log``: las métricas de
          *     una versión las lee cualquier usuario por los dos GET de arriba.
@@ -4325,7 +4430,7 @@ export interface paths {
          * @description Marca novedades del mercado como leídas. Sin consumidor desde el 2026-10-12.
          *
          *     La campana ya no lista novedades: sus alertas se marcan con
-         *     ``POST /notifications/alerts/read``, y la última visita del Resumen con
+         *     ``POST /notifications/alerts/read``, y la última visita se mueve con
          *     ``POST /analytics/resumen/desde-mi-ultima-visita/visto``.
          */
         post: operations["post_mark_read_api_v1_notifications_read_post"];
@@ -6467,8 +6572,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Errores de JavaScript del navegador, agregados
-         * @description Lo que falla en el navegador, con un destino que alguien mira (C2.6).
+         * Errores del navegador y de la API, agregados
+         * @description Lo que falla en el navegador y en la API, con un destino que alguien mira (C2.6).
          *
          *     Hasta 2026-09 esto terminaba en un `log.warning` de Render: no se podía
          *     agregar, nadie lo miraba salvo durante un incidente, y se rotaba a los pocos
@@ -6779,6 +6884,26 @@ export interface paths {
          *     a llegar?»—: esa es la serie, que cuenta por semana de publicación.
          */
         post: operations["preview_matches_api_v1_watchlist_rules_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/watchlist/rules/vencimientos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contratos del mercado de tus reglas que se acaban
+         * @description Los de los próximos doce meses, sin repetir y lo que antes acaba, primero.
+         */
+        get: operations["get_vencimientos_api_v1_watchlist_rules_vencimientos_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8858,7 +8983,10 @@ export interface components {
         };
         /**
          * ClientErrorRow
-         * @description Un error de cliente agregado por huella (C2.6).
+         * @description Un error del navegador o de la API, agregado por huella (C2.6).
+         *
+         *     Con ``origen`` ``api``, ``ruta`` es método y plantilla, ``mensaje`` la clase de la
+         *     excepción y ``build`` el commit. En los del navegador ``build`` es el digest de Next.
          */
         ClientErrorRow: {
             /** Build */
@@ -8909,8 +9037,8 @@ export interface components {
          * @description Cuántas filas sostienen realmente un porcentaje agregado.
          *
          *     Un porcentaje sin denominador no es un hecho del mercado: es un hecho sobre
-         *     qué filas traen el campo. El caso que motiva este DTO es «oferta única
-         *     93,1 %» en la tira de salud competitiva del Resumen — el numerador cuenta
+         *     qué filas traen el campo. El caso que motivó este DTO fue «oferta única
+         *     93,1 %» como salud competitiva del mercado — el numerador cuenta
          *     ``n_ofertas_recibidas = 1`` y el denominador solo las filas con el campo
          *     informado, y la republicación masiva de PSCP no trae ese campo. Con ese
          *     sesgo de selección el número mide la fuente, no la competencia.
@@ -10711,6 +10839,20 @@ export interface components {
             resumenes?: number | null;
         };
         /**
+         * DiaDeFichas
+         * @description Un día (hora de Madrid) y un modelo. Con los dos ceros, ninguna ficha es de ese día.
+         */
+        DiaDeFichas: {
+            /** Dia */
+            dia: string;
+            /** Fallidas */
+            fallidas: number;
+            /** Hechas */
+            hechas: number;
+            /** Modelo */
+            modelo?: string | null;
+        };
+        /**
          * DiagnosticoDeEntrada
          * @description Si hoy puede iniciar sesión con lo que tiene, y lo que conviene saber.
          */
@@ -10719,6 +10861,41 @@ export interface components {
             motivos: components["schemas"]["MotivoDeEntrada"][];
             /** Puede Entrar */
             puede_entrar: boolean;
+        };
+        /** DiagnosticoExpediente */
+        DiagnosticoExpediente: {
+            /** Copia De */
+            copia_de: components["schemas"]["ParDuplicado"][];
+            /** Copias */
+            copias: components["schemas"]["ParDuplicado"][];
+            /** Documentos */
+            documentos: components["schemas"]["DocumentosPorEstado"][];
+            /** Empresas En Revision */
+            empresas_en_revision: string[];
+            /** En Plazo */
+            en_plazo: boolean;
+            /** Errores Ingesta */
+            errores_ingesta: components["schemas"]["ErrorDeIngesta"][];
+            /** Estado */
+            estado?: string | null;
+            /** Fecha Limite */
+            fecha_limite?: string | null;
+            ficha?: components["schemas"]["FichaDiagnostico"] | null;
+            /** Fuente */
+            fuente: string;
+            /** Id Externo */
+            id_externo: string;
+            organo: components["schemas"]["OrganoDiagnostico"];
+            /** Primera Lectura At */
+            primera_lectura_at?: string | null;
+            /** Reportes Abiertos */
+            reportes_abiertos: components["schemas"]["ReporteDiagnostico"][];
+            /** Tecnologias */
+            tecnologias: components["schemas"]["TecnologiaDetectada"][];
+            /** Titulo */
+            titulo?: string | null;
+            /** Ultima Lectura At */
+            ultima_lectura_at?: string | null;
         };
         /**
          * DiccionarioOut
@@ -11064,6 +11241,15 @@ export interface components {
             /** Uri */
             uri: string;
         };
+        /** DocumentosPorEstado */
+        DocumentosPorEstado: {
+            /** Estado */
+            estado: string;
+            /** Motivo */
+            motivo?: string | null;
+            /** N */
+            n: number;
+        };
         /**
          * DocumentosResult
          * @description Adjuntos (pliegos) de una licitación, sin el texto extraído.
@@ -11248,6 +11434,22 @@ export interface components {
             password: string;
             /** Token */
             token: string;
+        };
+        /**
+         * EmbudoPliegos
+         * @description Expedientes distintos que admiten ofertas hoy, sin duplicados.
+         */
+        EmbudoPliegos: {
+            /** Con Documentos */
+            con_documentos: number;
+            /** Con Ficha */
+            con_ficha: number;
+            /** Con Texto */
+            con_texto: number;
+            /** En Plazo */
+            en_plazo: number;
+            /** Ficha Fallida */
+            ficha_fallida: number;
         };
         /** EmpresaAlias */
         EmpresaAlias: {
@@ -11604,6 +11806,25 @@ export interface components {
             resumen_hora: number;
         };
         /**
+         * EntregaProduccion
+         * @description La última entrega a producción que llegó a arrancar.
+         */
+        EntregaProduccion: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Commit */
+            commit?: string | null;
+            /** En Curso */
+            en_curso: boolean;
+            /** Resultado */
+            resultado?: ("bien" | "fallo" | "cancelada" | "omitida") | null;
+            /** Url */
+            url: string;
+        };
+        /**
          * EquipoRegla
          * @description La suscripción propia es privada; la responsabilidad y la revisión son del equipo.
          */
@@ -11626,6 +11847,21 @@ export interface components {
             suscrita: boolean;
             /** Ultimo Aviso */
             ultimo_aviso: number | null;
+        };
+        /** ErrorDeIngesta */
+        ErrorDeIngesta: {
+            /** Agotado */
+            agotado: boolean;
+            /** Error */
+            error: string;
+            /** Fuente */
+            fuente: string;
+            /** Id */
+            id: number;
+            /** Intentos */
+            intentos: number;
+            /** Ultimo Intento At */
+            ultimo_intento_at: string;
         };
         /**
          * ErrorDeValidacion
@@ -11752,6 +11988,26 @@ export interface components {
              * @default 0
              */
             sin_importe: number;
+        };
+        /** EstadoIA */
+        EstadoIA: {
+            /** Apagada */
+            apagada: boolean;
+            hoy: components["schemas"]["GastoDeVentana"];
+            mes: components["schemas"]["GastoDeVentana"];
+            /** Modelos */
+            modelos: components["schemas"]["ModeloDeTarea"][];
+            /**
+             * Modo
+             * @enum {string}
+             */
+            modo: "corta" | "avisa";
+            /** Organizaciones */
+            organizaciones?: components["schemas"]["GastoDeCuenta"][] | null;
+            /** Trabajos Automaticos Hoy Usd */
+            trabajos_automaticos_hoy_usd?: number | null;
+            /** Usuarios */
+            usuarios?: components["schemas"]["GastoDeCuenta"][] | null;
         };
         /** EstadoPreguntas */
         EstadoPreguntas: {
@@ -12321,6 +12577,21 @@ export interface components {
             publicaciones: components["schemas"]["BloquePublicacionesCuenta"];
             vencimientos: components["schemas"]["BloqueVencimientosCuenta"];
         };
+        /** FichaDiagnostico */
+        FichaDiagnostico: {
+            /** Actualizada At */
+            actualizada_at: string;
+            /** Error */
+            error?: string | null;
+            /** Estado */
+            estado: string;
+            /** Intentos */
+            intentos: number;
+            /** Modelo */
+            modelo?: string | null;
+            /** Motivo */
+            motivo?: string | null;
+        };
         /**
          * FichaOrgano
          * @description Un órgano, o el cliente entero si es de uno. Las cifras van por órgano, sin sumar.
@@ -12657,6 +12928,27 @@ export interface components {
             porcentaje?: number | null;
             /** Tipo Codigo */
             tipo_codigo?: string | null;
+        };
+        /** GastoDeCuenta */
+        GastoDeCuenta: {
+            /** Gastado Usd */
+            gastado_usd: number;
+            /** Id */
+            id: number;
+            /** Nombre */
+            nombre: string;
+        };
+        /**
+         * GastoDeVentana
+         * @description Lo gastado en un día o un mes (UTC), en USD.
+         */
+        GastoDeVentana: {
+            /** Gastado Usd */
+            gastado_usd?: number | null;
+            /** Pct */
+            pct?: number | null;
+            /** Tope Usd */
+            tope_usd?: number | null;
         };
         /**
          * GastoPreventa
@@ -14270,6 +14562,34 @@ export interface components {
             version: number;
         };
         /**
+         * ModeloDeTarea
+         * @description El modelo que hace una tarea por lotes y lo que sacó en su examen.
+         */
+        ModeloDeTarea: {
+            /** Aprobado */
+            aprobado: boolean;
+            /**
+             * Degradado
+             * @default false
+             */
+            degradado: boolean;
+            /** Evaluado At */
+            evaluado_at?: string | null;
+            /** Examinados */
+            examinados: number;
+            /** Medida */
+            medida?: number | null;
+            /** Modelo */
+            modelo: string;
+            /**
+             * Tarea
+             * @enum {string}
+             */
+            tarea: "etiquetado" | "fichas";
+            /** Titular Desde */
+            titular_desde?: string | null;
+        };
+        /**
          * ModeloPliego
          * @description Un anexo del pliego con su propio modelo del documento.
          */
@@ -14378,6 +14698,25 @@ export interface components {
             codigo: "desactivada" | "sin_acceso" | "sin_credencial" | "sin_verificar" | "en_pausa" | "segundo_factor_bloqueado" | "correo_suspendido";
             /** Texto */
             texto: string;
+        };
+        /** MotivoRepetido */
+        MotivoRepetido: {
+            /** Motivo */
+            motivo: string;
+            /** N */
+            n: number;
+            /**
+             * Origen
+             * @enum {string}
+             */
+            origen: "documento" | "proveedor" | "otro";
+        };
+        /** MotivoRetirada */
+        MotivoRetirada: {
+            /** Motivo */
+            motivo: string;
+            /** N */
+            n: number;
         };
         /**
          * MovimientosVigiladasResult
@@ -14646,7 +14985,7 @@ export interface components {
         };
         /**
          * NovedadesDesdeUltimaVisita
-         * @description El diff personal del Resumen.
+         * @description El diff personal de Mi Watchlist.
          */
         NovedadesDesdeUltimaVisita: {
             /** Desde */
@@ -14968,6 +15307,34 @@ export interface components {
             /** Titulo */
             titulo?: string | null;
         };
+        /** OportunidadesCliente */
+        OportunidadesCliente: {
+            /**
+             * Abiertas
+             * @default 0
+             */
+            abiertas: number;
+            /**
+             * Ganadas
+             * @default 0
+             */
+            ganadas: number;
+            /**
+             * Perdidas
+             * @default 0
+             */
+            perdidas: number;
+            /**
+             * Presentadas
+             * @default 0
+             */
+            presentadas: number;
+            /**
+             * Retiradas
+             * @default 0
+             */
+            retiradas: number;
+        };
         /**
          * OportunidadesConOrgano
          * @description Cómo acabaron las oportunidades de la organización con este órgano.
@@ -14981,6 +15348,47 @@ export interface components {
             presentadas: number;
             /** Total */
             total: number;
+        };
+        /** OrganizacionCliente */
+        OrganizacionCliente: {
+            /** Acciones */
+            acciones: number[];
+            /** Avisos */
+            avisos: number;
+            /** Avisos Usados */
+            avisos_usados: number;
+            /** Id */
+            id: number;
+            /** Interna */
+            interna: boolean;
+            /** Invitaciones */
+            invitaciones: number;
+            /** Miembros */
+            miembros: components["schemas"]["PersonaCliente"][];
+            /** Nombre */
+            nombre: string;
+            oportunidades: components["schemas"]["OportunidadesCliente"];
+            /**
+             * Paso
+             * @enum {string}
+             */
+            paso: "sin_entrar" | "sin_tecnologias" | "sin_avisos" | "sin_oportunidades" | "en_uso";
+            /** Personal */
+            personal: boolean;
+            /** Propietario */
+            propietario: string | null;
+            /** Propietario Id */
+            propietario_id: number | null;
+            /** Reglas Activas */
+            reglas_activas: number;
+            /** Retiradas Por Motivo */
+            retiradas_por_motivo: components["schemas"]["MotivoRetirada"][];
+            /** Senales */
+            senales: string[];
+            /** Tiene Ambito */
+            tiene_ambito: boolean;
+            /** Ultima Actividad */
+            ultima_actividad: string | null;
         };
         /** OrganizacionDeFicha */
         OrganizacionDeFicha: {
@@ -15587,6 +15995,15 @@ export interface components {
             /** Top Scored */
             top_scored?: components["schemas"]["TopScored"][];
         };
+        /** OrganoDiagnostico */
+        OrganoDiagnostico: {
+            /** Canonico */
+            canonico?: string | null;
+            /** En Revision */
+            en_revision: boolean;
+            /** Nombre */
+            nombre?: string | null;
+        };
         /**
          * OrganoEntry
          * @description Single organo ranking entry.
@@ -16063,6 +16480,35 @@ export interface components {
             /** Termino */
             termino: string;
         };
+        /** PanelClientes */
+        PanelClientes: {
+            /** Generado At */
+            generado_at: string;
+            /**
+             * Limite
+             * @default 200
+             */
+            limite: number;
+            /** Omitidas */
+            omitidas: number;
+            /** Organizaciones */
+            organizaciones: components["schemas"]["OrganizacionCliente"][];
+            piloto: components["schemas"]["PilotoClientes"];
+            resumen: components["schemas"]["ResumenClientes"];
+            /** Sin Abrir */
+            sin_abrir: components["schemas"]["PersonaCliente"][];
+            /** Truncado */
+            truncado: boolean;
+        };
+        /** ParDuplicado */
+        ParDuplicado: {
+            /** Confirmado */
+            confirmado: boolean;
+            /** Id Externo */
+            id_externo: string;
+            /** Titulo */
+            titulo?: string | null;
+        };
         /**
          * ParticipacionRegla
          * @description Acción personal, nunca en nombre de otro miembro. Solo avisos en la campana.
@@ -16213,6 +16659,17 @@ export interface components {
              */
             total: number;
         };
+        /** PersonaCliente */
+        PersonaCliente: {
+            /** Nombre */
+            nombre: string | null;
+            /** Rol */
+            rol: string | null;
+            /** Ultimo Uso */
+            ultimo_uso: string | null;
+            /** User Id */
+            user_id: number;
+        };
         /** PersonaEnCarga */
         PersonaEnCarga: {
             /** Comprometidas */
@@ -16362,6 +16819,25 @@ export interface components {
              */
             visibility: "private" | "organization";
         };
+        /** PilotoClientes */
+        PilotoClientes: {
+            /** Esta Semana */
+            esta_semana: number;
+            /**
+             * Organizaciones Objetivo
+             * @default 5
+             */
+            organizaciones_objetivo: number;
+            /** Racha */
+            racha: number;
+            /** Semanas */
+            semanas: components["schemas"]["SemanaPiloto"][];
+            /**
+             * Semanas Objetivo
+             * @default 4
+             */
+            semanas_objetivo: number;
+        };
         /**
          * PipelineAgendaContadores
          * @description Los contadores que la franja de la agenda enseña y con los que filtra.
@@ -16475,6 +16951,8 @@ export interface components {
             hito?: components["schemas"]["AgendaHito"] | null;
             /** Importe Eur */
             importe_eur: number | null;
+            /** Importe Publicado */
+            importe_publicado?: number | null;
             /**
              * Kind
              * @enum {string}
@@ -16717,6 +17195,38 @@ export interface components {
             vence: string;
         };
         /**
+         * PliegoSinFicha
+         * @description Un expediente en plazo con documentos y sin ficha que enseñar.
+         */
+        PliegoSinFicha: {
+            /** Fecha Limite */
+            fecha_limite?: string | null;
+            /** Id Externo */
+            id_externo: string;
+            /** Intentos */
+            intentos: number;
+            /** Motivo */
+            motivo?: string | null;
+            /** Se Puede Pedir */
+            se_puede_pedir: boolean;
+            /** Titulo */
+            titulo?: string | null;
+        };
+        /** PliegosResumen */
+        PliegosResumen: {
+            /** Dias */
+            dias: components["schemas"]["DiaDeFichas"][];
+            embudo: components["schemas"]["EmbudoPliegos"];
+            /** Generado At */
+            generado_at: string;
+            /** Motivos */
+            motivos: components["schemas"]["MotivoRepetido"][];
+            /** Sin Ficha */
+            sin_ficha: components["schemas"]["PliegoSinFicha"][];
+            /** Sin Ficha Total */
+            sin_ficha_total: number;
+        };
+        /**
          * PrediccionBajaLote
          * @description Predicción **propia** de un lote, materializada por el batch por lote (v140).
          *
@@ -16943,6 +17453,94 @@ export interface components {
             saldo_eur: number | null;
         };
         /**
+         * PreviewBody
+         * @description Los criterios de una regla o la frase de la que salen.
+         */
+        PreviewBody: {
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /**
+             * Banda Min
+             * @description Banda mínima del Radar. Acota además al universo puntuable (abiertas y en plazo), que es el conjunto sobre el que el Radar puntúa.
+             */
+            banda_min?: ("Caliente" | "Atractiva" | "Tibia" | "Descarte") | null;
+            /** Ccaa */
+            ccaa?: string | null;
+            /** Ccaas */
+            ccaas?: string[];
+            /**
+             * Cierre Desde
+             * @description Primer día en que puede acabar el plazo de presentación.
+             */
+            cierre_desde?: string | null;
+            /**
+             * Cierre Hasta
+             * @description Último día en que puede acabar el plazo, incluido.
+             */
+            cierre_hasta?: string | null;
+            /** Cpv */
+            cpv?: string | null;
+            /** Cpvs */
+            cpvs?: string[];
+            /** Excluir Cpvs */
+            excluir_cpvs?: string[];
+            /** Excluir Organos */
+            excluir_organos?: string[];
+            /**
+             * Frase
+             * @description «SAP en Cataluña de más de 100K». Con ella los demás criterios se ignoran.
+             */
+            frase?: string | null;
+            /**
+             * Frequency
+             * @default daily
+             * @enum {string}
+             */
+            frequency: "immediate" | "daily" | "weekly";
+            /** Keyword */
+            keyword?: string | null;
+            /** Max Importe */
+            max_importe?: number | null;
+            /** Min Importe */
+            min_importe?: number | null;
+            /** Nombre */
+            nombre?: string | null;
+            /** Organization Id */
+            organization_id?: number | null;
+            /** Organo */
+            organo?: string | null;
+            /** Plazo Min Dias */
+            plazo_min_dias?: number | null;
+            /** Procedimiento */
+            procedimiento?: string | null;
+            /**
+             * Provincia
+             * @description Nombre de la provincia o isla, de los que da `GET /meta/filters`.
+             */
+            provincia?: string | null;
+            /** Provincias */
+            provincias?: string[];
+            /** Tecnologia */
+            tecnologia?: string | null;
+            /** Tecnologias */
+            tecnologias?: string[];
+            /** Tipo Contrato */
+            tipo_contrato?: string | null;
+            /**
+             * Visibility
+             * @default private
+             */
+            visibility: string;
+            /**
+             * Webhook Id
+             * @description Webhook concreto de la organización (p.ej. canal de Slack/Teams) al que enrutar esta regla compartida.
+             */
+            webhook_id?: number | null;
+        };
+        /**
          * PreviewResult
          * @description Conteo de la regla más su serie de ruido (F5.5).
          *
@@ -16951,6 +17549,14 @@ export interface components {
          *     leyendo la respuesta que leía.
          */
         PreviewResult: {
+            /**
+             * Media Semanal
+             * @default 0
+             */
+            media_semanal: number;
+            /** Muestra */
+            muestra?: components["schemas"]["WatchlistRuleMatch"][];
+            regla?: components["schemas"]["WatchlistRule"] | null;
             revision?: components["schemas"]["RevisionOmitidas"] | null;
             /**
              * Ruido Alto
@@ -16959,6 +17565,8 @@ export interface components {
             ruido_alto: boolean;
             /** Serie Semanal */
             serie_semanal?: components["schemas"]["SemanaMatches"][];
+            /** Sin Guardar */
+            sin_guardar?: string[];
             /** Total */
             total: number;
             /**
@@ -18412,6 +19020,79 @@ export interface components {
             texto: string;
         };
         /**
+         * ReglaSugerida
+         * @description Un área del ámbito de la organización que ninguna regla vigila, lista para crearla.
+         */
+        ReglaSugerida: {
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /** Banda Min */
+            banda_min?: ("Caliente" | "Atractiva" | "Tibia" | "Descarte") | null;
+            /** Ccaa */
+            ccaa?: string | null;
+            /** Ccaas */
+            ccaas?: string[];
+            /** Cierre Desde */
+            cierre_desde?: string | null;
+            /** Cierre Hasta */
+            cierre_hasta?: string | null;
+            /** Cpv */
+            cpv?: string | null;
+            /** Cpvs */
+            cpvs?: string[];
+            /** Excluir Cpvs */
+            excluir_cpvs?: string[];
+            /** Excluir Organos */
+            excluir_organos?: string[];
+            /**
+             * Frequency
+             * @default daily
+             * @enum {string}
+             */
+            frequency: "immediate" | "daily" | "weekly";
+            /** Id */
+            id?: number | null;
+            /** Keyword */
+            keyword?: string | null;
+            /** Match Count */
+            match_count: number;
+            /** Max Importe */
+            max_importe?: number | null;
+            /** Min Importe */
+            min_importe?: number | null;
+            /** Nombre */
+            nombre?: string | null;
+            /** Organization Id */
+            organization_id?: number | null;
+            /** Organo */
+            organo?: string | null;
+            /** Plazo Min Dias */
+            plazo_min_dias?: number | null;
+            /** Procedimiento */
+            procedimiento?: string | null;
+            /** Provincia */
+            provincia?: string | null;
+            /** Provincias */
+            provincias?: string[];
+            /** Tecnologia */
+            tecnologia?: string | null;
+            /** Tecnologias */
+            tecnologias?: string[];
+            /** Tipo Contrato */
+            tipo_contrato?: string | null;
+            /**
+             * Visibility
+             * @default private
+             * @enum {string}
+             */
+            visibility: "private" | "organization";
+            /** Webhook Id */
+            webhook_id?: number | null;
+        };
+        /**
          * Renovacion
          * @description Un contrato-adjudicatario con fecha de fin dentro de la ventana.
          *
@@ -18683,6 +19364,13 @@ export interface components {
             /** Tipo */
             tipo: string;
         };
+        /** ReporteDiagnostico */
+        ReporteDiagnostico: {
+            /** Creado At */
+            creado_at: string;
+            /** Tipo */
+            tipo: string;
+        };
         /**
          * ReporteRecibido
          * @description Lo que un usuario dijo que estaba mal en un expediente.
@@ -18919,6 +19607,30 @@ export interface components {
         ResultadoEtiquetado: {
             /** Cambiado */
             cambiado: boolean;
+        };
+        /** ResumenClientes */
+        ResumenClientes: {
+            /** Activas */
+            activas: number;
+            /**
+             * Dias Activa
+             * @default 7
+             */
+            dias_activa: number;
+            /**
+             * Dias Avisos
+             * @default 30
+             */
+            dias_avisos: number;
+            /**
+             * Dias Parada
+             * @default 14
+             */
+            dias_parada: number;
+            /** Paradas */
+            paradas: number;
+            /** Total */
+            total: number;
         };
         /**
          * ResumenCoste
@@ -19742,6 +20454,16 @@ export interface components {
             /** Semana */
             semana: string;
         };
+        /** SemanaPiloto */
+        SemanaPiloto: {
+            /**
+             * Desde
+             * Format: date
+             */
+            desde: string;
+            /** Organizaciones */
+            organizaciones: number;
+        };
         /**
          * SemanticHit
          * @description Un resultado de búsqueda semántica.
@@ -20347,6 +21069,60 @@ export interface components {
             /** Nombre */
             nombre: string;
         };
+        /**
+         * TareaAutomatica
+         * @description Un workflow programado y lo que se sabe de él.
+         */
+        TareaAutomatica: {
+            /**
+             * Atrasada
+             * @description Lleva más de lo esperado sin correr.
+             */
+            atrasada: boolean;
+            /** Cada */
+            cada: string;
+            /** Deshabilitada */
+            deshabilitada: boolean;
+            /** En Curso Desde */
+            en_curso_desde?: string | null;
+            /** Lanzable */
+            lanzable: boolean;
+            /**
+             * Leida
+             * @description False si GitHub no contestó por esta: no se sabe nada más.
+             */
+            leida: boolean;
+            /** Nombre */
+            nombre: string;
+            /** Que Hace */
+            que_hace: string;
+            /**
+             * Resultado
+             * @description `omitida`: se saltaron todas las que se han leído.
+             */
+            resultado?: ("bien" | "fallo" | "cancelada" | "omitida") | null;
+            /**
+             * Texto Si Falla
+             * @description Qué decir de un `fallo` que puede no ser de la tarea. Sin él, «Falló».
+             */
+            texto_si_falla?: string | null;
+            /**
+             * Ultima At
+             * @description La última que terminó. Leída y sin fecha: aún no ha corrido.
+             */
+            ultima_at?: string | null;
+            /** Url */
+            url?: string | null;
+            /** Workflow */
+            workflow: string;
+        };
+        /** TareaLanzada */
+        TareaLanzada: {
+            /** Detalle */
+            detalle: string;
+            /** Workflow */
+            workflow: string;
+        };
         /** TareaPlan */
         TareaPlan: {
             /** Cierre */
@@ -20383,6 +21159,23 @@ export interface components {
             dias_antes_limite?: number | null;
             /** Titulo */
             titulo: string;
+        };
+        /** TareasResumen */
+        TareasResumen: {
+            /**
+             * Consultado At
+             * Format: date-time
+             */
+            consultado_at: string;
+            /**
+             * Github
+             * @description `sin_conexion`: falta la credencial. `sin_respuesta`: no contestó o no la aceptó.
+             * @enum {string}
+             */
+            github: "ok" | "sin_conexion" | "sin_respuesta";
+            /** Tareas */
+            tareas: components["schemas"]["TareaAutomatica"][];
+            versiones: components["schemas"]["VersionesServidas"];
         };
         /**
          * TarifaLeida
@@ -20566,6 +21359,13 @@ export interface components {
              * @default 0
              */
             n: number;
+            /** Tecnologia */
+            tecnologia: string;
+        };
+        /** TecnologiaDetectada */
+        TecnologiaDetectada: {
+            /** Senales */
+            senales: ("titulo" | "clasificador" | "palabras_del_pliego" | "ia_del_pliego")[];
             /** Tecnologia */
             tecnologia: string;
         };
@@ -21287,6 +22087,26 @@ export interface components {
             titulo?: string | null;
         };
         /**
+         * VencimientoDeRegla
+         * @description Un contrato que se acaba, con quien lo tiene.
+         */
+        VencimientoDeRegla: {
+            /** Empresas */
+            empresas: string[];
+            /** Fecha Fin */
+            fecha_fin: string;
+            /** Fecha Fin Origen */
+            fecha_fin_origen: string;
+            /** Importe Adjudicado */
+            importe_adjudicado?: number | null;
+            /** Licitacion Id */
+            licitacion_id: string;
+            /** Organo */
+            organo?: string | null;
+            /** Titulo */
+            titulo?: string | null;
+        };
+        /**
          * VencimientoDia
          * @description Cierres de plazo de un día.
          */
@@ -21305,13 +22125,29 @@ export interface components {
             importe: number;
         };
         /**
+         * VencimientosDeReglas
+         * @description Los contratos que se acaban en el mercado de varias reglas, sin repetir.
+         */
+        VencimientosDeReglas: {
+            /** Items */
+            items: components["schemas"]["VencimientoDeRegla"][];
+            /** Total */
+            total: number;
+        };
+        /**
          * VencimientosKpis
          * @description Cierres relativos a HOY, independientes de la ventana pintada.
          */
         VencimientosKpis: {
             /**
+             * En Plazo
+             * @description Cierres de hoy en adelante, sin límite.
+             * @default 0
+             */
+            en_plazo: number;
+            /**
              * Hoy
-             * @description Fecha de referencia (UTC), YYYY-MM-DD.
+             * @description Fecha de referencia (hora peninsular), YYYY-MM-DD.
              */
             hoy: string;
             /**
@@ -21339,6 +22175,12 @@ export interface components {
         VencimientosResult: {
             /** Desde */
             desde: string;
+            /**
+             * Despues
+             * @description Cierres posteriores a `hasta` que aún no han llegado.
+             * @default 0
+             */
+            despues: number;
             /** @description Día de la ventana con más cierres (el primero si hay empate). `null` si la ventana no tiene ninguno. */
             dia_pico?: components["schemas"]["VencimientoDia"] | null;
             /** Dias */
@@ -21352,6 +22194,26 @@ export interface components {
              * @default 0
              */
             total: number;
+            /** @description Los 5 días seguidos de la ventana con más cierres (los primeros si hay empate). `null` si la ventana no tiene ninguno. */
+            tramo_pico?: components["schemas"]["VencimientosTramo"] | null;
+        };
+        /**
+         * VencimientosTramo
+         * @description Días seguidos y lo que cierra en ellos.
+         */
+        VencimientosTramo: {
+            /** Count */
+            count: number;
+            /**
+             * Desde
+             * @description Primer día con cierres del tramo, YYYY-MM-DD.
+             */
+            desde: string;
+            /**
+             * Hasta
+             * @description Último día con cierres del tramo, YYYY-MM-DD.
+             */
+            hasta: string;
         };
         /**
          * VerdadDominio
@@ -21422,6 +22284,22 @@ export interface components {
             tipo: string;
             /** Uri */
             uri: string;
+        };
+        /**
+         * VersionesServidas
+         * @description Commits cortos. ``None`` es «sin dato», no «al día».
+         */
+        VersionesServidas: {
+            /** Api */
+            api?: string | null;
+            entrega?: components["schemas"]["EntregaProduccion"] | null;
+            /**
+             * Integrado
+             * @description El último commit integrado en `master`.
+             */
+            integrado?: string | null;
+            /** Mcp */
+            mcp?: string | null;
         };
         /**
          * VigenciaDocumento
@@ -21627,6 +22505,77 @@ export interface components {
         WatchlistNotaBody: {
             /** Nota */
             nota?: string | null;
+        };
+        /**
+         * WatchlistRule
+         * @description Regla de seguimiento por criterio. ``id`` es ``None`` hasta persistir.
+         */
+        WatchlistRule: {
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /** Banda Min */
+            banda_min?: ("Caliente" | "Atractiva" | "Tibia" | "Descarte") | null;
+            /** Ccaa */
+            ccaa?: string | null;
+            /** Ccaas */
+            ccaas?: string[];
+            /** Cierre Desde */
+            cierre_desde?: string | null;
+            /** Cierre Hasta */
+            cierre_hasta?: string | null;
+            /** Cpv */
+            cpv?: string | null;
+            /** Cpvs */
+            cpvs?: string[];
+            /** Excluir Cpvs */
+            excluir_cpvs?: string[];
+            /** Excluir Organos */
+            excluir_organos?: string[];
+            /**
+             * Frequency
+             * @default daily
+             * @enum {string}
+             */
+            frequency: "immediate" | "daily" | "weekly";
+            /** Id */
+            id?: number | null;
+            /** Keyword */
+            keyword?: string | null;
+            /** Max Importe */
+            max_importe?: number | null;
+            /** Min Importe */
+            min_importe?: number | null;
+            /** Nombre */
+            nombre?: string | null;
+            /** Organization Id */
+            organization_id?: number | null;
+            /** Organo */
+            organo?: string | null;
+            /** Plazo Min Dias */
+            plazo_min_dias?: number | null;
+            /** Procedimiento */
+            procedimiento?: string | null;
+            /** Provincia */
+            provincia?: string | null;
+            /** Provincias */
+            provincias?: string[];
+            /** Tecnologia */
+            tecnologia?: string | null;
+            /** Tecnologias */
+            tecnologias?: string[];
+            /** Tipo Contrato */
+            tipo_contrato?: string | null;
+            /**
+             * Visibility
+             * @default private
+             * @enum {string}
+             */
+            visibility: "private" | "organization";
+            /** Webhook Id */
+            webhook_id?: number | null;
         };
         /**
          * WatchlistRuleBody
@@ -21841,6 +22790,8 @@ export interface components {
         WatchlistRulesResult: {
             /** Items */
             items: components["schemas"]["WatchlistRuleOut"][];
+            /** Sugeridas */
+            sugeridas?: components["schemas"]["ReglaSugerida"][];
         };
         /**
          * WaterfallPoint
@@ -22709,6 +23660,194 @@ export interface operations {
             };
         };
     };
+    diagnostico_expediente_api_v1_admin_expedientes__id_externo__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                id_externo: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticoExpediente"];
+                };
+            };
+            /** @description No hay ningún expediente con ese identificador */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    estado_ia_api_v1_admin_ia_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoIA"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    panel_de_organizaciones_api_v1_admin_organizaciones_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelClientes"];
+                };
+            };
+            /** @description Requiere permisos de administrador */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    resumen_pliegos_api_v1_admin_pliegos_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PliegosResumen"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     listar_duplicados_api_v1_admin_revision_duplicados_get: {
         parameters: {
             query?: {
@@ -23243,6 +24382,137 @@ export interface operations {
             };
         };
     };
+    listar_tareas_api_v1_admin_tareas_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TareasResumen"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    lanzar_tarea_api_v1_admin_tareas__workflow__lanzar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                workflow: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TareaLanzada"];
+                };
+            };
+            /** @description No existe o no se lanza desde aquí */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Hay una sin terminar en su cola, o está desactivada */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Se intentó lanzar algo de su cola hace menos de un minuto */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description GitHub no responde, o no acepta la credencial o el lanzamiento */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Sin credencial de GitHub */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     admin_list_users_api_v1_admin_users_get: {
         parameters: {
             query?: {
@@ -23495,6 +24765,12 @@ export interface operations {
                 q?: string | null;
                 /** @description Min tender budget (EUR) */
                 importe_min?: number | null;
+                /** @description Importe de licitación máximo, en euros (inclusive) */
+                importe_max?: number | null;
+                /** @description Provincia (multi-valor, separadas por comas) */
+                provincia?: string | null;
+                /** @description Código CODICE de procedimiento (multi-valor); se compara normalizado */
+                procedimiento?: string | null;
                 /** @description Sólo las que siguen abiertas */
                 solo_abiertas?: boolean;
             };
@@ -24229,6 +25505,8 @@ export interface operations {
                 procedimiento?: string | null;
                 /** @description Sólo las que siguen abiertas */
                 solo_abiertas?: boolean;
+                /** @description Sólo las que cierran hoy o después */
+                en_plazo?: boolean;
             };
             header?: {
                 "X-CSRF-Token"?: string | null;
@@ -24345,7 +25623,7 @@ export interface operations {
                 procedimiento?: string | null;
                 /** @description Sólo las que siguen abiertas */
                 solo_abiertas?: boolean;
-                /** @description Reparte las filas por toda la ventana (muestra sistemática) en vez de devolver las más recientes. Lo pide la nube de puntos del Resumen: sin esto, las 1.000 más recientes de una ventana de 30 días son 48 horas de datos. La tabla de últimas publicaciones necesita el orden contrario, así que el reparto es opt-in. */
+                /** @description Reparte las filas por toda la ventana (muestra sistemática) en vez de devolver las más recientes, que es lo que hace si no se pide. Lo pide la nube de puntos de Mercado: sin esto, las 1.000 más recientes de una ventana de 30 días son 48 horas de datos. */
                 muestra?: boolean;
             };
             header?: {
@@ -29135,7 +30413,7 @@ export interface operations {
                 fecha_desde?: string | null;
                 /** @description Fecha publicación hasta (YYYY-MM-DD) */
                 fecha_hasta?: string | null;
-                /** @description Fecha límite de presentación desde (YYYY-MM-DD). Eje distinto de fecha_desde/fecha_hasta, que acotan publicación: éste acota el cierre. Lo pide cualquier superficie que cuente plazos —la tarjeta «Vencen 48h» de /resumen— para poder abrir el listado que enseña justo lo que cuenta. Los expedientes sin plazo publicado quedan fuera en cuanto se usa cualquiera de las dos cotas. */
+                /** @description Fecha límite de presentación desde (YYYY-MM-DD). Eje distinto de fecha_desde/fecha_hasta, que acotan publicación: éste acota el cierre. Lo pide cualquier superficie que cuente plazos —un día del mapa de /resumen— para poder abrir el listado que enseña justo lo que cuenta. Los expedientes sin plazo publicado quedan fuera en cuanto se usa cualquiera de las dos cotas. */
                 cierre_desde?: string | null;
                 /** @description Fecha límite de presentación hasta (YYYY-MM-DD), inclusive el día entero: fecha_limite guarda la hora de cierre, así que la cota incluye los expedientes que cierran ese mismo día a cualquier hora. */
                 cierre_hasta?: string | null;
@@ -29373,6 +30651,8 @@ export interface operations {
                 tipo_contrato?: string | null;
                 /** @description Plazo que vence dentro de N días */
                 dias_restantes_max?: number | null;
+                /** @description Sólo estos `id_externo`, repitiendo el parámetro (`ids=A&ids=B`, 50 como máximo). Con los demás filtros dice cuáles de ellos caen dentro. Incluye los que sin este parámetro no se listan: la republicación de otro y lo que queda fuera del universo tecnológico. */
+                ids?: string[] | null;
                 /** @description Sólo expedientes con esta etiqueta de la organización (F1.6), puesta como favorito. Filtra en servidor: el total y las páginas son las del conjunto etiquetado entero, no las de la página que el cliente tenga cargada. */
                 etiqueta?: number | null;
                 /** @description Organización dueña de `etiqueta`; por defecto la personal. Sólo se usa con `etiqueta`: sin ella el listado es el mismo para cualquier organización. */
@@ -30211,6 +31491,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description Presupuesto LLM agotado o IA apagada */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description Error: cualquier código no listado (RFC 9457). */
             default: {
                 headers: {
@@ -30267,7 +31556,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Presupuesto LLM agotado */
+            /** @description Presupuesto LLM agotado o IA apagada */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -39078,6 +40367,8 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Solo los de la API o solo los del navegador; sin él, todos */
+                origen?: ("api" | "navegador") | null;
             };
             header?: {
                 "X-CSRF-Token"?: string | null;
@@ -39910,7 +41201,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WatchlistRuleBody"];
+                "application/json": components["schemas"]["PreviewBody"];
             };
         };
         responses: {
@@ -39921,6 +41212,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreviewResult"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_vencimientos_api_v1_watchlist_rules_vencimientos_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description Organización activa; por defecto la personal del usuario. */
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VencimientosDeReglas"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */

@@ -17,6 +17,7 @@ import pytest
 
 from config import settings
 from llm import disponibilidad
+from llm.budget import IAApagada, LLMBudgetExceeded
 from llm.providers import LLMAuthError, LLMModelUnavailableError
 from scheduler.jobs import documentos_embeddings
 from scheduler.jobs.documentos_embeddings import (
@@ -137,6 +138,18 @@ def test_lo_que_se_repetiria_en_todo_el_lote_lo_corta_y_nombra_la_causa(
     assert f"HTTP {codigo}" in guardada["error_detail"]
     ingest.assert_not_called()
     assert facts_failed_systemically(counts) is True
+
+
+@pytest.mark.parametrize("corte", [IAApagada(), LLMBudgetExceeded("monthly", 50.0, 50.0)])
+def test_sin_ia_el_lote_se_aplaza_sin_errores(fichas: MagicMock, corte: LLMBudgetExceeded) -> None:
+    """Ni el run sale en rojo ni las fichas se quedan ``failed``, que las manda al final de la cola."""
+    with patch("services.rag.fact_sheet._extraer_de_seleccion", side_effect=corte) as extraer:
+        counts = _run_facts_phase(limit=3)
+
+    assert extraer.call_count == 1, "las otras dos ni se empiezan"
+    assert (counts["error"], counts["aplazados"], counts["corte"]) == (0, 3, corte.motivo)
+    fichas.upsert.assert_not_called()
+    assert facts_failed_systemically(counts) is False
 
 
 def test_un_fallo_normal_no_corta_el_lote(fichas: MagicMock) -> None:

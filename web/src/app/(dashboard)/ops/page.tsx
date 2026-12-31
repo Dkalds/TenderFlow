@@ -17,9 +17,9 @@ import { usePendientesDeAcceso } from "./_hooks/use-solicitudes-acceso";
 /**
  * Ops y Admin — el turno de guardia bajo una sola puerta.
  *
- * Cinco vistas: saber qué falla ahora y si el sistema responde (Hoy), si lo que corre solo
- * corrió (Ejecuciones), si el dato llega bien (Datos), y dos de trabajo y
- * gobierno (Etiquetado, Administración). Nació absorbiendo seis rutas; la
+ * Seis vistas: saber qué falla ahora y si el sistema responde (Hoy), quién lo usa
+ * (Clientes), si lo que corre solo corrió (Ejecuciones), si el dato llega bien
+ * (Datos), y dos de trabajo y gobierno (Etiquetado, Administración). Nació absorbiendo seis rutas; la
  * reagrupación de 2026-10 fundió dos de ellas —Feature flags y Webhooks— en
  * Administración y añadió Ejecuciones. Sus `?vista=` y sus rutas heredadas
  * siguen entrando (`VISTAS_FUSIONADAS` en `lib/space-views.ts`).
@@ -40,6 +40,7 @@ const loading = () => (
 /** `ancla` solo la entiende Administración; las demás vistas la ignoran. */
 const VIEWS: Record<string, React.ComponentType<{ ancla?: string }>> = {
   observabilidad: dynamic(() => import("./_components/observabilidad-view"), { loading }),
+  clientes: dynamic(() => import("./_components/clientes-view"), { loading }),
   ejecuciones: dynamic(() => import("./_components/ejecuciones-view"), { loading }),
   calidad: dynamic(() => import("./_components/calidad-datos-view"), { loading }),
   etiquetado: dynamic(() => import("./_components/active-learning-view"), { loading }),
@@ -48,7 +49,7 @@ const VIEWS: Record<string, React.ComponentType<{ ancla?: string }>> = {
 
 /**
  * Las vistas que llevan la tira de salud: las tres del turno de guardia. En
- * Etiquetado y en Administración empujaba el trabajo hacia abajo con cuatro
+ * Clientes, Etiquetado y Administración empujaba el trabajo hacia abajo con cuatro
  * cifras que no son suyas. Las pestañas cuentan los pasos en error y lo que
  * espera una decisión; el resto (cola de errores, fuentes) se mira en Hoy.
  */

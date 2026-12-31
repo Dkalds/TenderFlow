@@ -110,8 +110,9 @@ def _budget_org(user: Principal) -> str | None:
 
 async def _check_budget(user: Principal) -> None:
     """Check eager del presupuesto ANTES de abrir el SSE: con enforce y ventana
-    agotada respondemos 429 sin llamar al proveedor ni hacer retrieval
-    (RFC llm-dependencia-gestionada). En monitor solo instrumenta.
+    agotada, o con la IA apagada, respondemos 429 (``api/errors.py``) sin llamar
+    al proveedor ni hacer retrieval (RFC llm-dependencia-gestionada). En monitor
+    los topes solo instrumentan.
 
     Se verifica el tope global y el del propio usuario, para que una cuenta que
     agota su cuota no arrastre a las demás.
@@ -119,15 +120,9 @@ async def _check_budget(user: Principal) -> None:
     ``check()`` habla con Redis (``INCRBYFLOAT``), así que va al threadpool: en
     el event loop dejaba esperando a todos los endpoints del proceso.
     """
-    from llm.budget import LLMBudgetExceeded, get_budget_guard
+    from llm.budget import get_budget_guard
 
-    try:
-        await run_io(get_budget_guard().check, sujeto_del_principal(user), _budget_org(user))
-    except LLMBudgetExceeded as exc:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=str(exc),
-        ) from exc
+    await run_io(get_budget_guard().check, sujeto_del_principal(user), _budget_org(user))
 
 
 def _validate_model(model: str) -> None:

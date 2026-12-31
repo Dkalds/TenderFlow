@@ -38,7 +38,8 @@ Si no contesta ninguno de los modelos conocidos, el problema es de NVIDIA y no s
 | `NVIDIA no contesta` o `NVIDIA no dio su catálogo…` | Además hay una tarea sin modelo apto. Es una caída de NVIDIA: se reintenta cada día y la issue se cierra sola |
 | `sin tiempo…` o `presupuesto…` | Además hay una tarea sin modelo apto y hoy no se estrenó ninguno: no avanza. Mirar cuánto gasta el resto antes de las 05:43 y cuánto tarda cada examen |
 
-Sin una tarea vacía, ninguno de esos cortes es un fallo: la pasada siguiente continúa.
+Sin una tarea vacía, ninguno de esos cortes es un fallo: la pasada siguiente continúa. `la IA
+está apagada` no lo es nunca: alguien la apagó en Ops › Ejecuciones.
 
 ## La ficha del pliego
 

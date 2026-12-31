@@ -148,6 +148,12 @@ const MENSAJES_DE_RED = ["failed to fetch", "networkerror", "load failed", "fetc
 export const TIPO_CONSULTA_CANCELADA = "https://licitaciones-sap/errors/query-timeout";
 
 /**
+ * `type` del 429 con la IA apagada desde Ops (`TIPO_IA_APAGADA` en `api/errors.py`).
+ * Su `detail` ya es el texto para enseñar, y no va de presupuesto como los demás 429.
+ */
+export const TIPO_IA_APAGADA = "https://licitaciones-sap/errors/ia-apagada";
+
+/**
  * ¿El error significa "no hubo respuesta" en vez de "la respuesta fue que no"?
  *
  * La API corre en Render con spin-down (plan free, ver `render.yaml`): tras un
@@ -211,11 +217,11 @@ export function retrasoDeReintento(intento: number): number {
 /**
  * Ventana en la que varios fallos se consideran **el mismo incidente**.
  *
- * La pantalla de Resumen dispara ~28 peticiones por carga. Con un toast por
- * query fallida, un arranque en frío pintaba una cascada de ~28 toasts rojos
- * idénticos, que es justo la lectura "la aplicación está rota" en vez de "el
- * servidor tardó en despertar". Se agrupan por causa y se colapsan en un único
- * toast (mismo `id` de Sonner ⇒ se actualiza en sitio, no se apila).
+ * Una pantalla dispara varias peticiones por carga. Con un toast por query
+ * fallida, un arranque en frío pintaba una cascada de toasts rojos idénticos,
+ * que es justo la lectura "la aplicación está rota" en vez de "el servidor
+ * tardó en despertar". Se agrupan por causa y se colapsan en un único toast
+ * (mismo `id` de Sonner ⇒ se actualiza en sitio, no se apila).
  */
 const VENTANA_DE_AGRUPACION_MS = 4000;
 
@@ -231,7 +237,7 @@ const incidentes = new Map<string, IncidenteAbierto>();
  * Clave de agrupación. Dos 404 de endpoints distintos son dos problemas
  * distintos y siguen avisando por separado; en cambio todo lo transitorio cae
  * en el mismo cubo, porque en un arranque en frío la causa es una sola por
- * mucho que la reporten 28 peticiones.
+ * mucho que la reporten varias peticiones.
  */
 function claveDeIncidente(error: unknown, titulo: string): string {
   if (esErrorTransitorio(error)) return `${titulo}|sin-respuesta`;

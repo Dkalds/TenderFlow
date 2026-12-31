@@ -300,6 +300,13 @@ NUEVAS: dict[str, str] = {
         "de ofrecer la subida si el entorno tiene almacén, el tope y la lista blanca, "
         "sin llevar su propia copia de las constantes del servidor."
     ),
+    "GET /api/v1/watchlist/rules/vencimientos": (
+        "Se miraron GET /competitive/renovaciones y su resumen, que filtran por UN segmento: "
+        "dos reglas serían dos llamadas con contratos repetidos que el navegador tendría que "
+        "juntar y contar (AGENTS.md §3.8, ADR-014); y GET /watchlist/rules/{rule_id}/matches, "
+        "que solo trae licitaciones abiertas. Mi Watchlist enseña los contratos que se acaban "
+        "en el mercado de todas las reglas activas, sin repetir y con su total."
+    ),
     "PUT /api/v1/watchlist/rules/{rule_id}/equipo": (
         "PUT /watchlist/rules/{rule_id} reemplaza criterios y solo lo usa el titular. "
         "Un miembro necesita gestionar su propio consentimiento, asumir la revisión o "
@@ -544,6 +551,40 @@ NUEVAS: dict[str, str] = {
         "Se miró GET /admin/ejecuciones, que enseña si el paso del cierre terminó bien, no "
         "cuántos correos salieron, rebotaron o esperan, ni ve los que envía la API (contraseñas, "
         "invitaciones); y POST /webhooks/email/{proveedor}, que solo escribe los rebotes."
+    ),
+    # ── Tareas automáticas de la consola ────────────────────────────────────
+    "GET /api/v1/admin/tareas": (
+        "Se miró GET /admin/ejecuciones: lee los pasos del cierre de la tabla jobs, y los "
+        "workflows programados (pliegos, revisión, sondeo, mantenimiento) no dejan fila ahí; "
+        "solo lo sabe la API de GitHub, que puede tardar o no contestar. GET /health da el "
+        "commit de la API, pero no el último integrado ni el del MCP con los que compararlo."
+    ),
+    "POST /api/v1/admin/tareas/{workflow}/lanzar": (
+        "Se miró POST /admin/dlq/{id}/reintentar: reencola una extracción fallida para la "
+        "próxima pasada, no lanza ninguna. Ninguna ruta arranca un workflow, y hacerlo a mano "
+        "exigía entrar en GitHub con permiso de escritura sobre el repositorio."
+    ),
+    # ── Consola del administrador: pliegos y expediente (CU-20) ─────────────
+    "GET /api/v1/admin/pliegos": (
+        "Se miró GET /analytics/quality, que cuenta documentos y fichas de todo el archivo "
+        "para cualquier usuario, y GET /admin/ejecuciones, que dice si el trabajo corrió pero "
+        "no cuántos expedientes en plazo se quedaron sin ficha ni por qué."
+    ),
+    "GET /api/v1/admin/expedientes/{id_externo:path}": (
+        "Se miró GET /licitaciones/{id} y las colas de /admin/revision/* y /admin/dlq: el "
+        "detalle es para quien licita y no lleva errores ni colas, y cada cola se lista "
+        "entera, sin poder preguntar qué hay de un expediente."
+    ),
+    "GET /api/v1/admin/ia": (
+        "Se miró GET /admin/ejecuciones (pasos y cola, sin gasto), GET /metrics (Prometheus, "
+        "sin topes ni cuentas) y GET /models/{name}/versions (los modelos propios de ML, no "
+        "los de lenguaje): ninguno dice cuánto se ha gastado ni qué modelo hace cada tarea."
+    ),
+    "GET /api/v1/admin/organizaciones": (
+        "Se miró GET /organizations, que solo lista las de quien pregunta; GET /admin/users, que "
+        "da personas y su último inicio de sesión, no organizaciones; y GET /pursuits/metrics y "
+        "/direccion, que miran una organización por dentro. Ninguna dice qué cliente se ha "
+        "parado, en qué paso se quedó ni si el piloto cumple su criterio de salida."
     ),
 }
 

@@ -113,6 +113,16 @@ it("cada tarjeta dice a qué correo avisa, o que solo avisa en la aplicación", 
   expect(screen.getByText("Solo notificaciones en Outvey")).toBeInTheDocument();
 });
 
+it("lo que ha cambiado en lo que sigues va encima de las dos pestañas, sin volver a montarse", async () => {
+  montar();
+  const cambios = await screen.findByRole("region", { name: /^Sin cambios en lo que sigues/ });
+
+  fireEvent.click(screen.getByRole("tab", { name: "Favoritos" }));
+  const vacio = await screen.findByText("No tienes licitaciones marcadas como favoritas");
+  expect(cambios).toBeInTheDocument();
+  expect(cambios.compareDocumentPosition(vacio)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
 describe("Nueva regla", () => {
   /** Con reglas creadas, el alta nace plegada en cuanto se sabe que las hay. */
   async function abrirAlta(estadoOrganizaciones?: number) {

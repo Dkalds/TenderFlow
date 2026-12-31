@@ -172,7 +172,7 @@ viva dos días. Si algo falla, el smoke sigue con la clave de antes, el run qued
 rojo con aviso y el lunes siguiente se revoca la que quedó a medias. Todo queda en
 `audit_log` con `auto:rotacion_smoke`.
 
-A mano: crear en Ajustes → API una clave con esos dos scopes, guardarla en el
+A mano: crear en Mi perfil › Mi cuenta una clave con esos dos scopes, guardarla en el
 secret, lanzar `smoke.yml` y revocar la anterior.
 
 ## Edad de los secretos
@@ -412,7 +412,7 @@ corporativo. Las dos dejan auditoría, sin el email ni el dominio.
 
 ### Segundo factor (TOTP)
 
-Se gestiona en Ajustes › Seguridad, siempre con sesión reciente
+Se gestiona en Mi perfil › Mi cuenta, siempre con sesión reciente
 (`require_recent_session`).
 
 - **Alta**: `POST /auth/totp/setup` entrega el secreto una sola vez y lo guarda cifrado y
@@ -470,7 +470,7 @@ si la cuenta se verifica por otro camino.
 
 ### Cambio de contraseña con sesión
 
-`POST /auth/password/change` (Ajustes › Seguridad) pide la contraseña actual y la nueva, con
+`POST /auth/password/change` (Mi perfil › Mi cuenta) pide la contraseña actual y la nueva, con
 sesión, CSRF y el segundo factor verificado si la cuenta lo tiene. Aplica la misma política,
 gasta los enlaces de recuperación pendientes y revoca **las demás** sesiones y las claves de
 API personales. Cinco contraseñas actuales erróneas por cuenta en 15 minutos lo bloquean
@@ -524,7 +524,7 @@ busca con `git grep` de su constante. Un tipo fuera del catálogo se registra ig
 | `email.*` | `suppressed` (un rebote o una queja paró el correo; actor `auto:correo_<proveedor>`, nunca la dirección), `suppression_lifted` |
 | `webhook.*` | `created`, `updated`, `deleted`, `secret_rotated`, `redelivered` |
 | configuración | `feature_flag.set`, `tecnologias_keyword.{added,removed,seeded}`, `empresa.review_resolved`, `dedupe.review_resolved`, `organo.review_resolved`, `reporte_dato.review_resolved`, `model.activated` |
-| operación | `dlq.requeued`, `dlq.discarded`, `audit_chain.acknowledged` |
+| operación | `dlq.requeued`, `dlq.discarded`, `audit_chain.acknowledged`, `task.launched` (qué tarea automática lanzó a mano un administrador, con `resource=workflow:<fichero>`) |
 | producto | `feedback.submitted`, `pursuit.weights_proposal_applied`, `go_no_go.weights_updated`, `pursuit_attachment.indexing_changed` (quién permitió o no que un adjunto se cite; [ADR-040](adr/ADR-040-memoria-de-la-organizacion.md)) |
 | `watchlist_rule.*` | `created`, `updated`, `deleted`, `paused_all` (la baja del enlace del correo, sin recurso) |
 
@@ -611,7 +611,7 @@ producto existe para conservar.
 | `password_reset_tokens` | 7 días | Un token de recuperación caducado no sirve para nada y sí identifica a quien lo pidió. | `python scripts/retention_cleanup.py --apply` |
 | `email_verification_tokens` | 7 días | Enlace de activación del alta con contraseña: caducado no sirve para nada y sí identifica a quien se dio de alta. | `python scripts/retention_cleanup.py --apply` |
 | `users` | 7 días | **Solo las altas con contraseña que nadie verificó**, sin OAuth ni sesiones: cuentas que nunca se usaron con el correo de una persona. Ninguna otra cuenta caduca por tiempo. | `python scripts/retention_cleanup.py --apply` |
-| `client_errors` | 30 días (1 mes) | Huella sin PII de un fallo de JavaScript. No hace falta guardarla más de lo que dura investigar una regresión. | `python scripts/retention_cleanup.py --apply` |
+| `client_errors` | 30 días (1 mes) | Huella sin PII de un fallo de JavaScript o de la API. No hace falta guardarla más de lo que dura investigar una regresión. | `python scripts/retention_cleanup.py --apply` |
 | `csp_violations` | 30 días (1 mes) | Informes de la política CSP del navegador: directiva, recurso bloqueado y página, sin identidad. Sirven para ajustar la política tras un cambio. | `python scripts/retention_cleanup.py --apply` |
 | `asistente_feedback` | 365 días (1 año) | Votos sobre las respuestas del asistente. La pregunta en texto solo existe con el opt-in de quien votó; el voto agregado deja de aportar pasado un año. | `python scripts/retention_cleanup.py --apply` |
 | `organization_invitations` | 90 días (3 meses) | Invitaciones a una organización, desde que **caducan**. Guardan el correo de quien aún puede no tener cuenta; el hecho de la invitación queda en el audit log. | `python scripts/retention_cleanup.py --apply` |
