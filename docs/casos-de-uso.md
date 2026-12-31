@@ -371,6 +371,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   el enlace a donde se decide cada cosa.
 - Ve cuánto gasta la IA contra sus topes, quién la usa más hoy y qué modelo hace
   cada tarea, y la apaga o la vuelve a encender para todos, con confirmación.
+- En Clientes ve qué organizaciones usan el producto, en qué paso se quedó cada
+  una, cuáles se han parado y si el piloto cumple su criterio de salida.
 
 ### CU-21 — Descubrir el producto en la web pública
 

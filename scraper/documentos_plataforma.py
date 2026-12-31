@@ -86,7 +86,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
-from itertools import groupby
+from itertools import chain, groupby
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlparse
 
@@ -188,7 +188,7 @@ _TIPO_POR_NOMBRE_NAVARRA = (
 #: registra: por aquí se reconocen los que una pasada dejó ``pending``.
 DESCARGAS_EN_ORIGEN = (f"https://{_HOST_NAVARRA}/", f"https://{_HOST_ANDALUCIA}/")
 #: Un documento sano baja y se extrae en 3-5 s; el que pasa de aquí casi siempre
-#: ha esperado una conexión sin respuesta (``document_fetcher._TIMEOUT_CONEXION_S``).
+#: ha esperado una conexión sin respuesta (``document_fetcher.TIMEOUT_CONEXION_S``).
 #: Cuenta también la extracción: un PDF pesado de un portal sano lo aplaza igual,
 #: y lo único que pierde es el turno dentro de su clase.
 _PORTAL_LENTO_S = 15.0
@@ -402,17 +402,22 @@ def _obtener(
     de los pliegos, que no debe abrirse porque una ficha concreta dé 404.
 
     *timeout_s* lo fija quien tiene un presupuesto que cuidar; sin él manda el
-    ``REQUEST_TIMEOUT`` global.
+    ``REQUEST_TIMEOUT`` global. Abrir la conexión tiene además el tope del
+    descargador, más corto que el de leer.
     """
+    from scraper.document_fetcher import TIMEOUT_CONEXION_S
+
     cabeceras = {"User-Agent": USER_AGENT, "Accept": "application/json"}
     if cuerpo is not None:
         cabeceras["Content-Type"] = "application/json"
+    tope_s = float(timeout_s if timeout_s is not None else settings.REQUEST_TIMEOUT)
     respuesta = pinned_https_request(
         "GET" if cuerpo is None else "POST",
         url,
         headers=cabeceras,
         body=cuerpo,
-        timeout_seconds=float(timeout_s if timeout_s is not None else settings.REQUEST_TIMEOUT),
+        timeout_seconds=tope_s,
+        connect_timeout_seconds=min(TIMEOUT_CONEXION_S, tope_s),
         allowed_hosts=frozenset({host}),
     )
     with respuesta:
@@ -900,9 +905,11 @@ def completar_pliegos_ted_en_origen(
 
     Mismo presupuesto, tope por petición y corte por fallos seguidos que
     :func:`completar_documentos_pscp`, con el corte por portal: que caiga uno no
-    deja sin leer el otro. Una fila cuyo portal no se reconoce no gasta nada.
-    Las que el portal no resuelve se vuelven a pedir en la pasada siguiente.
-    *obtener* y *reloj* existen para los tests.
+    deja sin leer el otro. Y al primer fallo, el resto de ese portal pasa al
+    final: dos esperas a Navarra se llevaban el presupuesto, mucho antes del
+    corte (seis pasadas seguidas desde el 2026-12-30). Una fila cuyo portal no se
+    reconoce no gasta nada. Las que el portal no resuelve se vuelven a pedir en
+    la pasada siguiente. *obtener* y *reloj* existen para los tests.
     """
     from db.repositories.documentos import DocumentosRepository
 
@@ -915,15 +922,20 @@ def completar_pliegos_ted_en_origen(
     # es el anuncio por el que se pidió, que es el que se nombra si falla.
     pedidos: dict[str, str] = {}
     lotes: dict[Origen, dict[str, list[DocumentoReferencia]]] = {}
-    for fila in filas:
+    # Crece mientras se recorre `filas`: lo que queda de un portal que ha fallado.
+    aplazadas: list[ConvocatoriaTedSinPliegos] = []
+    for fila in chain(filas, aplazadas):
         id_externo = fila["id_externo"]
         origen = origenes.get(id_externo, OrigenTed())
         urls = [u for u in (fila["url_destino"], fila["url"], *origen.urls) if u]
         encontrado = _buscar_en_origen(urls, origen.expediente)
         if encontrado is None or fila["destino"] in pedidos:
             continue
-        pedidos[fila["destino"]] = id_externo
         portal, buscar = encontrado
+        if fallos_seguidos[portal] and fila not in aplazadas:
+            aplazadas.append(fila)
+            continue
+        pedidos[fila["destino"]] = id_externo
         if fallos_seguidos[portal] >= _FALLOS_SEGUIDOS_MAX:
             continue
         if presupuesto_s - (reloj() - inicio) <= 0:

@@ -1,4 +1,4 @@
-/** El espacio Ops: cinco vistas, sus contadores y los `?vista=` que ya no son vista propia. */
+/** El espacio Ops: seis vistas, sus contadores y los `?vista=` que ya no son vista propia. */
 import { describe, expect, it, vi } from "vitest";
 import { cleanup, screen } from "@testing-library/react";
 import { irA } from "@/test/navegacion-superficial";
@@ -8,6 +8,7 @@ vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 // Cada vista tiene su propio test; aquí importa cuál se monta y con qué.
 vi.mock("../_components/health-strip", () => ({ OpsHealthStrip: () => <p>tira de salud</p> }));
 vi.mock("../_components/observabilidad-view", () => ({ default: () => <p>vista hoy</p> }));
+vi.mock("../_components/clientes-view", () => ({ default: () => <p>vista clientes</p> }));
 vi.mock("../_components/ejecuciones-view", () => ({ default: () => <p>vista ejecuciones</p> }));
 vi.mock("../_components/calidad-datos-view", () => ({ default: () => <p>vista datos</p> }));
 vi.mock("../_components/active-learning-view", () => ({ default: () => <p>vista etiquetado</p> }));
@@ -44,12 +45,13 @@ function montar(ruta = "/ops", admin = true) {
 }
 
 describe("OpsPage", () => {
-  it("ofrece cinco vistas, en el orden del turno de guardia", async () => {
+  it("ofrece seis vistas, en el orden del turno de guardia", async () => {
     montar();
 
     await screen.findByText("vista hoy");
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent?.replace(/\s*\d+$/, ""))).toEqual([
       "Hoy",
+      "Clientes",
       "Ejecuciones",
       "Datos",
       "Etiquetado",
@@ -65,6 +67,11 @@ describe("OpsPage", () => {
 
     montar("/ops?vista=etiquetado");
     await screen.findByText("vista etiquetado");
+    expect(screen.queryByText("tira de salud")).not.toBeInTheDocument();
+    cleanup();
+
+    montar("/ops?vista=clientes");
+    await screen.findByText("vista clientes");
     expect(screen.queryByText("tira de salud")).not.toBeInTheDocument();
   });
 

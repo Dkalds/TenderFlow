@@ -19,6 +19,7 @@ import { apiResponde } from "@/test/respuesta-api";
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 
 import AdministracionView from "../_components/administracion-view";
+import ClientesView from "../_components/clientes-view";
 import EjecucionesView from "../_components/ejecuciones-view";
 import ActiveLearningView from "../_components/active-learning-view";
 
@@ -34,6 +35,7 @@ describe("vistas de Ops", () => {
     // Una vista declarada sin componente caería a la de por defecto sin decir nada.
     const vistas: Record<string, string> = {
       observabilidad: "observabilidad-view",
+      clientes: "clientes-view",
       ejecuciones: "ejecuciones-view",
       calidad: "calidad-datos-view",
       etiquetado: "active-learning-view",
@@ -86,6 +88,7 @@ describe("vistas de Ops", () => {
   it.each([
     // Administración lleva dentro los feature flags y la lista global de webhooks.
     ["administracion", AdministracionView, /Activa o desactiva funcionalidades/i],
+    ["clientes", ClientesView, /Organizaciones/i],
     ["ejecuciones", EjecucionesView, /Pasos del cierre/i],
     ["active-learning", ActiveLearningView, /Cola de etiquetado/i],
   ])("%s no monta su cuerpo para un usuario sin permisos", async (_nombre, View, cuerpo) => {
