@@ -20,10 +20,6 @@ from collections.abc import Mapping
 from functools import lru_cache
 from typing import Any
 
-from observability.logging import get_logger
-
-log = get_logger(__name__)
-
 
 @lru_cache(maxsize=256)
 def codificar_consulta(texto: str) -> tuple[float, ...]:
@@ -44,20 +40,19 @@ def hybrid_search(
     *,
     alpha: float | None = None,
     filtros: Mapping[str, Any] | None = None,
-    raise_on_error: bool = False,
 ) -> list[dict[str, Any]]:
     """Fusión RRF (FTS + pgvector) para una consulta, o ``[]`` si no aplica.
 
     Devuelve licitaciones (las columnas del anuncio, más ``tecnologia``,
     ``rrf_score`` y ``chunks``) ya ordenadas por la fusión.
 
-    ``[]`` significa «este camino no está disponible o no encontró nada» y el
-    llamador debe degradar a FTS: no hay modelo de embeddings instalado
-    (extra ``[ml]``), no hay un solo chunk embebido en la BD, la consulta no
-    se pudo codificar, o el SQL falló (``hybrid_search_docs`` es fail-open).
-    Las dos comprobaciones previas —modelo y corpus— son lo que permite al
-    llamador etiquetar la fuente por el camino REALMENTE ejecutado en vez de
-    por configuración.
+    ``[]`` significa «este camino no está disponible o no encontró nada»: no hay
+    modelo de embeddings instalado (extra ``[ml]``), no hay un solo chunk
+    embebido en la BD, o nada casa. Las dos comprobaciones previas —modelo y
+    corpus— son lo que permite al llamador etiquetar la fuente por el camino
+    REALMENTE ejecutado en vez de por configuración. Un fallo al codificar o al
+    consultar se propaga: quien llama degrada al texto y lo cuenta como error
+    (:func:`services.investigador.busqueda.completar_con_significado`).
 
     ``filtros`` son los del ámbito, en la forma de ``hybrid_search_docs``
     (``services.investigador.busqueda.filtros_de_fusion``): acotan las dos
@@ -79,26 +74,11 @@ def hybrid_search(
     if not document_embeddings_available():
         return []
 
-    try:
-        query_embedding = list(codificar_consulta(question))
-    except Exception as e:
-        log.warning("hybrid_search.embed_failed", error=str(e))
-        if raise_on_error:
-            raise
-        return []
-
-    try:
-        docs = hybrid_search_docs(
-            question,
-            query_embedding,
-            limit=top_k,
-            candidate_k=max(top_k, 50),
-            alpha=alpha,
-            **(filtros or {}),
-        )
-    except Exception as e:
-        log.warning("hybrid_search.query_failed", error=str(e))
-        if raise_on_error:
-            raise
-        return []
-    return docs
+    return hybrid_search_docs(
+        question,
+        list(codificar_consulta(question)),
+        limit=top_k,
+        candidate_k=max(top_k, 50),
+        alpha=alpha,
+        **(filtros or {}),
+    )

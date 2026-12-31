@@ -108,18 +108,17 @@ def pedidas(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
             [_hit("A"), _hit("P", "sap")],
             FUENTE_TEXTO,
             "N",
-            ["A", "N", "P"],
+            ["A", "P", "N"],
             FUENTE_FUSION,
-            id="entre lo completo y lo parcial",
+            id="tras lo parcial",
         ),
-        # Una coincidencia por subcadena es más débil que un parecido.
         pytest.param(
             [_hit("L")],
             FUENTE_LITERAL,
             "N",
-            ["N", "L"],
+            ["L", "N"],
             FUENTE_FUSION,
-            id="delante de una subcadena",
+            id="tras una subcadena",
         ),
         pytest.param(
             [_hit("A")],
@@ -138,6 +137,14 @@ def test_donde_va_lo_que_trae_la_fusion(
 
     assert [h["id_externo"] for h in res.hits] == ids
     assert res.fuente == resultante
+
+
+def test_lo_parecido_no_echa_de_la_pagina_lo_que_casa_en_parte() -> None:
+    """Con diez parecidos delante, «soporte en youtrack» no enseñaba el de Youtrack."""
+    por_texto = Resultado([_hit(f"P{i}", "sap") for i in range(10)], FUENTE_TEXTO)
+
+    # Y si no cabe ninguno, la respuesta no dice que los lleve.
+    assert combinar(por_texto, [_doc(f"N{i}") for i in range(10)], 10) is por_texto
 
 
 def test_lo_que_solo_trae_la_fusion_dice_por_que_y_trae_su_plazo() -> None:

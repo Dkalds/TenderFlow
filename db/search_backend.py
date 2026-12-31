@@ -10,10 +10,9 @@ import json
 from contextlib import nullcontext
 from typing import TYPE_CHECKING, Any
 
-from db.repositories.base import ambito_busqueda_sql, pg_vector_literal, rows_to_dicts
-from observability.logging import get_logger
+import psycopg
 
-log = get_logger(__name__)
+from db.repositories.base import ambito_busqueda_sql, pg_vector_literal, rows_to_dicts
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -84,9 +83,8 @@ def document_embeddings_available() -> bool:
     la etiqueta de la fuente que sirven, en vez de declararla por
     configuración.
 
-    Fail-closed: si la tabla no existe (BD anterior a v236), pgvector no está o
-    la conexión falla, la respuesta es «no hay embeddings» — la degradación a
-    FTS es la correcta en los tres casos.
+    Si la tabla no existe (BD anterior a v236, o sin pgvector) no hay embeddings.
+    Cualquier otro fallo se propaga: no saber si los hay no es que no los haya.
     """
     from db.database import connect_read
 
@@ -94,8 +92,7 @@ def document_embeddings_available() -> bool:
         with connect_read() as conn:
             row = conn.execute("SELECT 1 FROM documento_vectores LIMIT 1").fetchone()
             return row is not None
-    except Exception:
-        log.debug("document_embeddings_available_failed", exc_info=True)
+    except psycopg.errors.UndefinedTable:
         return False
 
 
@@ -137,9 +134,8 @@ def hybrid_search_docs(
     RAG y que este parámetro no altera. Solo Postgres — requiere
     ``search_vector`` (v50) y ``documento_vectores``/pgvector (v236).
 
-    Fail-open: cualquier error de la consulta (extensión ausente, tabla vacía)
-    devuelve lista vacía. Lo que sí puede escapar es un fallo al **abrir** la
-    conexión (Postgres caído); el llamador decide si degrada a FTS o propaga.
+    Un fallo de la consulta se propaga: el llamador degrada al texto y lo cuenta
+    como error. Devolver aquí ``[]`` lo hacía pasar por «sin aporte».
 
     Los filtros (``ccaa``, ``tecnologia``, ``fecha_desde``/``fecha_hasta`` y,
     desde el Investigador, ``importe_min``/``importe_max``/``solo_abiertas``,
@@ -269,11 +265,7 @@ def hybrid_search_docs(
     ]
 
     with nullcontext(conn) if conn is not None else connect_read() as c:
-        try:
-            docs = rows_to_dicts(c.execute(sql, exec_params))
-        except Exception:
-            log.warning("hybrid_search_docs_failed", exc_info=True)
-            return []
+        docs = rows_to_dicts(c.execute(sql, exec_params))
     for doc in docs:
         chunks = doc["chunks"]
         if isinstance(chunks, str):
