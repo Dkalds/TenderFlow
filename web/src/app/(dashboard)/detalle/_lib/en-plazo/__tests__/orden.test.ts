@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import { diaNumero } from "../filtros";
+import {
+  agrupar,
+  alPulsar,
+  escribirOrden,
+  finDeSemana,
+  leerOrden,
+  mediana,
+  ordenar,
+  ORDEN_INICIAL,
+  semanaDeCierre,
+} from "../orden";
+import { fila, FILAS, HOY, ids, rotulo } from "./fixtures";
+
+const dia = (iso: string) => diaNumero(iso)!;
+
+describe("ordenar", () => {
+  it("por defecto, el mejor Score primero y lo que no lo tiene al final", () => {
+    expect(ids(ordenar(FILAS, ORDEN_INICIAL, rotulo))).toBe("abdc");
+  });
+
+  it("lo que no trae el dato va al final en los dos sentidos", () => {
+    expect(ids(ordenar(FILAS, [{ por: "importe", desc: false }], rotulo))).toBe("dabc");
+    expect(ids(ordenar(FILAS, [{ por: "importe", desc: true }], rotulo))).toBe("badc");
+  });
+
+  it("por varias columnas, y a igualdad lo que antes cierra", () => {
+    expect(ids(ordenar(FILAS, [{ por: "ccaa", desc: false }], rotulo))).toBe("acbd");
+    const orden = [
+      { por: "ccaa", desc: false },
+      { por: "score", desc: false },
+    ] as const;
+    expect(ids(ordenar(FILAS, orden, rotulo))).toBe("acbd");
+    const empate = [
+      fila("z", { score: 50, fecha_limite: "2027-02-01" }),
+      fila("y", { score: 50, fecha_limite: "2027-01-01" }),
+    ];
+    expect(ids(ordenar(empate, ORDEN_INICIAL, rotulo))).toBe("yz");
+  });
+
+  it("cada clic: su sentido natural, el contrario y vuelta al de siempre", () => {
+    const uno = alPulsar(ORDEN_INICIAL, "importe", false);
+    expect(escribirOrden(uno)).toBe("importe.desc");
+    const dos = alPulsar(uno, "importe", false);
+    expect(escribirOrden(dos)).toBe("importe");
+    expect(alPulsar(dos, "importe", false)).toBe(ORDEN_INICIAL);
+    expect(escribirOrden(alPulsar(uno, "cierre", true))).toBe("importe.desc,cierre");
+  });
+
+  it("la URL ignora las columnas que no existen", () => {
+    expect(leerOrden("importe.desc,nada,cierre", ["importe", "cierre"])).toEqual([
+      { por: "importe", desc: true },
+      { por: "cierre", desc: false },
+    ]);
+    expect(leerOrden("nada", ["importe"])).toBe(ORDEN_INICIAL);
+  });
+});
+
+describe("agrupar", () => {
+  it("la mediana es la del centro, y la media de los dos si son pares", () => {
+    expect(mediana(FILAS)).toBe(100_000);
+    expect(mediana(FILAS.slice(0, 2))).toBe(175_000);
+    expect(mediana([fila("x")])).toBeNull();
+  });
+
+  it("las semanas van de lunes a domingo", () => {
+    expect(finDeSemana(HOY)).toBe(dia("2027-01-03"));
+    expect(finDeSemana(dia("2027-01-03"))).toBe(dia("2027-01-03"));
+    expect(finDeSemana(dia("2027-01-04"))).toBe(dia("2027-01-10"));
+  });
+
+  it("por cierre: hoy, esta semana, las siguientes y luego por meses", () => {
+    const titulos = agrupar(FILAS, "cierre", HOY, rotulo).map((g) => [g.titulo, ids(g.filas)]);
+    expect(titulos).toEqual([
+      ["Cierran hoy", "d"],
+      ["Del 4 al 10 ene", "a"],
+      ["Del 11 al 17 ene", "b"],
+      ["En marzo de 2027", "c"],
+    ]);
+    // El primer cierre lo dice ya el título.
+    expect(agrupar(FILAS, "cierre", HOY, rotulo)[0].primerCierre).toBeNull();
+    expect(semanaDeCierre(HOY + 2, HOY)[1]).toBe("Esta semana, hasta el 3 ene");
+    expect(semanaDeCierre(dia("2027-01-28"), dia("2027-01-10"))[1]).toBe("Del 25 al 31 ene");
+    expect(semanaDeCierre(dia("2027-02-26"), dia("2027-02-10"))[1]).toBe("Del 22 al 28 feb");
+    expect(semanaDeCierre(dia("2027-03-31"), dia("2027-03-10"))[1]).toBe("Del 29 mar al 4 abr");
+  });
+
+  it("una licitación con dos tecnologías sale en las dos, y lo que no la tiene al final", () => {
+    const grupos = agrupar(FILAS, "tecnologia", HOY, rotulo);
+    expect(grupos.map((g) => `${g.clave}:${ids(g.filas)}`)).toEqual(["SAP:ab", "MICROSOFT:c", "ORACLE:a", "-:d"]);
+    expect(grupos[0]).toMatchObject({ mediana: 175_000, primerCierre: dia("2027-01-05"), calientes: 1 });
+  });
+});
