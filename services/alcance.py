@@ -408,7 +408,8 @@ def construir_alcance(
         faltan[lic] = []
         for i, item in enumerate(suyos):
             con = cubren.get(lic, {}).get(i)
-            # Un «desconocido» de una familia que ya se ha declarado se mira a mano.
+            # Un «desconocido» de una familia ya declarada, o que ninguna propuesta
+            # resuelve, se mira a mano.
             if item.veredicto == "no_cumple" or con is not None:
                 faltan[lic].append(
                     FaltaAlcance(requisito=item.requisito, motivo=item.motivo, con=con or [])

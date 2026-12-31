@@ -186,7 +186,12 @@ def _control(fila: PursuitRow, contraste: GoNoGoChecklist) -> ControlOferta:
         fila["submitted_at"],
         fila["responsible_user_id"],
         precio,
-        contraste.model_dump(mode="json"),
+        # Un campo nuevo aquí deja obsoletas todas las revisiones guardadas. Cuando
+        # `falta_declarar` importa, el motivo ya cambia.
+        contraste.model_dump(
+            mode="json",
+            exclude={"familias": {"__all__": {"items": {"__all__": {"falta_declarar"}}}}},
+        ),
         kit.model_dump(),
         [(d["id"], d["sha256"], d["status"]) for d in vigentes],
         [(t["id"], t["updated_at"]) for t in tareas],
