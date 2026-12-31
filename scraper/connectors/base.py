@@ -47,6 +47,7 @@ from db.dlq import record_failure
 from observability import get_logger
 from observability.errores import ContadorDeErrores
 from observability.runtime_metrics import scraper_conector_errores_total
+from shared.fuentes import ESTADO_FUENTE_APAGADA
 from shared.identidad_placsp import FUENTE_AGREGADAS, FUENTE_EUSKADI
 from shared.numeric import values_equal
 
@@ -98,13 +99,6 @@ def _is_retryable_db_error(exc: BaseException) -> bool:
             pg_errors.SerializationFailure,
         ),
     )
-
-
-#: Estado con el que una fuente declara «estoy apagada a propósito» (le falta
-#: su variable de entorno obligatoria). Lo lee el chequeo de frescura de
-#: ``scheduler/healthcheck.py``, que sin esto no puede distinguir una fuente
-#: desactivada de una rota — las dos se veían igual: sin datos nuevos.
-SOURCE_STATUS_DISABLED = "disabled"
 
 
 def record_source_started(source_id: str) -> None:
@@ -164,7 +158,7 @@ def record_source_disabled(source_id: str, *, motivo: str) -> None:
     ``disabled`` y sale con código 0.
     """
     log.info("connector_source_disabled", source=source_id, motivo=motivo)
-    record_source_health(source_id, status=SOURCE_STATUS_DISABLED)
+    record_source_health(source_id, status=ESTADO_FUENTE_APAGADA)
 
 
 def _pasada_de(connector: Connector) -> str:

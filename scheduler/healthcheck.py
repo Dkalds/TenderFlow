@@ -67,9 +67,11 @@ from observability.acciones_github import anotar  # noqa: E402
 from observability.alerts import AVISO_OPERADOR, COOLDOWN_RECORDATORIO_DIARIO_S  # noqa: E402
 from observability.errores import errores_repetidos  # noqa: E402
 from observability.logging import redact_dsn  # noqa: E402
+from observability.mailer import EVENTO_CORREO_FALLIDO  # noqa: E402
 from scheduler.latido import enviar_latido  # noqa: E402
 from scheduler.vigia_turnos import PARADO_TRAS  # noqa: E402
 from shared.dates import instante_utc  # noqa: E402
+from shared.fuentes import ESTADO_FUENTE_APAGADA  # noqa: E402
 
 log = get_logger(__name__)
 
@@ -166,12 +168,6 @@ def _comprobar_vista_canonicas(
         checks.append({"name": "canonicas_tamano", "ok": True})
     return con_datos
 
-
-#: Estado con el que un conector declara «estoy apagado a propósito» en
-#: ``source_ingestion_health`` (ver ``scraper/connectors/pscp.py``). Apagado no es
-#: roto, y el chequeo de frescura tiene que poder distinguirlos: es justo lo que
-#: el ``continue-on-error: true`` del workflow borraba.
-ESTADO_FUENTE_APAGADA = "disabled"
 
 #: Horas que un fallo que no pide arreglo inmediato sigue saliendo como aviso
 #: desde que el healthcheck lo vio por primera vez: una fuente opcional que se
@@ -738,6 +734,14 @@ def _incorporar_pliegos_sin_trocear(checks: _Checks, warnings: list[str], info: 
 AVISOS_ATRASADOS_HORAS = {"inmediatas": 24, "diarias": 40, "semanales": 8 * 24}
 
 
+def limites_de_avisos(ahora: datetime) -> dict[str, str]:
+    """Desde cuándo está atrasado un aviso sin salir, por frecuencia (ISO)."""
+    return {
+        frecuencia: (ahora - timedelta(hours=horas)).isoformat()
+        for frecuencia, horas in AVISOS_ATRASADOS_HORAS.items()
+    }
+
+
 def _incorporar_avisos_atrasados(checks: _Checks, warnings: list[str], info: _Info) -> None:
     """Avisa si las alertas no se evalúan o sus correos no salen, sea cual sea la causa.
 
@@ -748,14 +752,10 @@ def _incorporar_avisos_atrasados(checks: _Checks, warnings: list[str], info: _In
     from db.repositories.watchlist import WatchlistRepository
     from db.repositories.watchlist_rules import reglas_sin_evaluar
 
-    ahora = datetime.now(UTC)
-    limites = {
-        frecuencia: (ahora - timedelta(hours=horas)).isoformat()
-        for frecuencia, horas in AVISOS_ATRASADOS_HORAS.items()
-    }
+    limites = limites_de_avisos(datetime.now(UTC))
     try:
         reglas = reglas_sin_evaluar(**limites)
-        resumenes = WatchlistRepository().digests_sin_enviar(**limites)
+        resumenes = WatchlistRepository().digests_sin_enviar(**limites).atrasados
     except Exception as exc:
         info["avisos_atrasados_error"] = str(exc)[:200]
         warnings.append("avisos_atrasados_no_medido")
@@ -964,9 +964,9 @@ def _incorporar_ops_events(
         rows = sql.ops_events_por_tipo(c, cutoff, cutoff_24h)
         ops_counts: dict[str, int] = {tipo: n_6h for tipo, n_6h, _ in rows if n_6h > 0}
         info["ops_events_6h"] = ops_counts
-        # Sin los avisos: los emite este mismo chequeo, y apagarían el aviso de
-        # silencio de abajo con su propio correo.
-        n_24h = sum(n for tipo, _, n in rows if tipo != AVISO_OPERADOR)
+        # Sin los avisos ni los correos fallidos: los deja este mismo chequeo al
+        # avisar, y con ellos dentro taparía el silencio que mide abajo.
+        n_24h = sum(n for tipo, _, n in rows if tipo not in (AVISO_OPERADOR, EVENTO_CORREO_FALLIDO))
         info["ops_events_24h"] = n_24h
 
         # write_slow: >=20 warn

@@ -67,6 +67,8 @@ class Resumen:
     vacios: int = 0
     sin_destinatarios: int = 0
     fallidos: int = 0
+    #: De los fallidos, los que no llegaron al correo: falló antes, al construirlos.
+    sin_preparar: int = 0
 
     def as_dict(self) -> dict[str, int]:
         return asdict(self)
@@ -174,6 +176,7 @@ def _enviar(fila: ProgramacionRow, informe: Any, destinos: list[tuple[int | None
                 tags=["informe-semanal"],
                 unsubscribe_url=url_baja,
                 adjuntos=adjuntos,
+                tipo="informe_semanal",
             )
         )
         if resultado.ok:
@@ -272,6 +275,7 @@ def ejecutar(ahora: datetime | None = None) -> Resumen:
             )
         except Exception:
             resumen.fallidos += 1
+            resumen.sin_preparar += 1
             log.warning("informe_semanal_fallido", organization_id=organization_id, exc_info=True)
 
     log.info("informes_programados_done", **resumen.as_dict())

@@ -360,6 +360,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   verificación en dos pasos.
 - En Hoy ve qué falla en este momento, desde cuándo y qué hacer, qué se avisó por
   correo esta semana, qué espera una decisión suya y cuánto ocupa y crece la base.
+- También en Hoy ve si han entrado las licitaciones de hoy, fuente a fuente y frente a
+  lo normal, y qué correos salieron, cuáles fallaron y cuáles siguen en espera.
 
 ### CU-21 — Descubrir el producto en la web pública
 

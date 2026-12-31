@@ -506,6 +506,16 @@ NUEVAS: dict[str, str] = {
         "ocupa, y GET /health, que es pública. Qué tablas hacen crecer la base es dato de "
         "operación y no lo sirve ninguna ruta."
     ),
+    "GET /api/v1/admin/altas": (
+        "Se miró GET /analytics/source-freshness, que dice si la última pasada de cada fuente "
+        "terminó bien, no cuánto entró, y la lee cualquier usuario al abrir Datos: contar altas "
+        "por día recorre semanas de licitaciones y solo le sirve a quien opera."
+    ),
+    "GET /api/v1/admin/correos": (
+        "Se miró GET /admin/ejecuciones, que enseña si el paso del cierre terminó bien, no "
+        "cuántos correos salieron, rebotaron o esperan, ni ve los que envía la API (contraseñas, "
+        "invitaciones); y POST /webhooks/email/{proveedor}, que solo escribe los rebotes."
+    ),
 }
 
 

@@ -41,7 +41,7 @@ from observability.logging import get_logger
 from observability.ops_events import record_event
 
 if TYPE_CHECKING:
-    from observability.mailer import RespetoSupresion
+    from observability.mailer import RespetoSupresion, TipoCorreo
 
 log = get_logger(__name__)
 
@@ -245,6 +245,7 @@ def _entregar_email(
     unsubscribe_url: str | None = None,
     tags: Sequence[str] = (),
     supresion: RespetoSupresion = "nada",
+    tipo: TipoCorreo = "otro",
 ) -> bool:
     """Entrega un email por el backend configurado. Devuelve si salió de aquí.
 
@@ -305,6 +306,7 @@ def _entregar_email(
             tags=list(tags),
             unsubscribe_url=unsubscribe_url,
             supresion=supresion,
+            tipo=tipo,
         )
     )
     if resultado.motivo == "suppressed":
@@ -345,8 +347,11 @@ def enviar_email_transaccional(
     unsubscribe_url: str | None = None,
     tags: Sequence[str] = (),
     supresion: RespetoSupresion = "todo",
+    tipo: TipoCorreo = "otro",
 ) -> bool:
     """Envía un email **de producto** a una persona, no una alerta de operación.
+
+    ``tipo`` dice qué correo es: es lo único que queda escrito si no sale.
 
     Por defecto lo corta toda la lista de supresión. Quien manda algo que la
     persona acaba de pedir pasa ``supresion="rebote"``, y el correo que verifica
@@ -387,6 +392,7 @@ def enviar_email_transaccional(
         unsubscribe_url=unsubscribe_url,
         tags=tags,
         supresion=supresion,
+        tipo=tipo,
     )
 
 
@@ -418,6 +424,8 @@ def _send_smtp(
         subject=f"[Outvey] [{level.name}] {title}",
         texto=body,
         html=_build_html(level, title, body, context),
+        # Con destinatario propio es un aviso a una persona (la watchlist inmediata).
+        tipo="aviso" if to_addr else "operacion",
     )
 
 

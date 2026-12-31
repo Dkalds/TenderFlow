@@ -1394,6 +1394,14 @@ def es_placsp_sql(alias: str = "l") -> str:
     return f"{alias}.fuente = 'placsp' OR left({alias}.fuente, 5) = 'bulk_'"
 
 
+#: La fuente a la que pertenece una fila de ``licitaciones``. Un lote mensual cuenta con
+#: la suya (``bulk_YYYYMM`` es PLACSP y ``<conector>_bulk_YYYYMM``, su conector): el
+#: upsert reescribe ``fuente`` con la del carril que refrescó la fila.
+ORIGEN_DE_FUENTE_SQL = (
+    "COALESCE(NULLIF(regexp_replace(fuente, '(^|_)bulk_[0-9]{6}$', ''), ''), 'placsp')"
+)
+
+
 def rango_de_fuente_sql(alias: str = "l") -> str:
     """Primer criterio de canónica: PLACSP (``0``) → el resto (``1``) → TED (``2``).
 

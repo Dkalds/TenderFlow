@@ -141,6 +141,7 @@ def avisar_segundo_factor_quitado(email: str) -> bool:
         tags=("dos-pasos-quitada",),
         # Aviso de seguridad: una queja no puede ocultárselo.
         supresion="rebote",
+        tipo="contrasena",
     )
     if not enviado:
         log.warning(
@@ -181,6 +182,7 @@ def send_password_reset_email(
         texto=text,
         html=html_body,
         supresion="rebote",
+        tipo="contrasena",
     )
     domain = email.rpartition("@")[2] or "desconocido"
     if sent:
@@ -233,6 +235,7 @@ def send_password_changed_email(email: str) -> bool:
         tags=("contrasena-cambiada",),
         # Aviso de seguridad: una queja no puede ocultarle que le cambiaron la clave.
         supresion="rebote",
+        tipo="contrasena",
     )
     domain = email.rpartition("@")[2] or "desconocido"
     if enviado:

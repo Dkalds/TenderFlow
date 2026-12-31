@@ -309,7 +309,8 @@ def test_lo_que_ya_estaba_en_la_cola_del_resumen_no_sale(equipo, como):
     assert [d["user_id"] for d in repo.load_pending_digests("weekly")] == [equipo["owner"]]
     # Tampoco cuenta como resumen atascado.
     tope = "2099-01-01"
-    assert repo.digests_sin_enviar(inmediatas=tope, diarias=tope, semanales=tope) == 1
+    cola = repo.digests_sin_enviar(inmediatas=tope, diarias=tope, semanales=tope)
+    assert (cola.pendientes, cola.atrasados) == (1, 1)
 
 
 def test_la_adjudicacion_de_quien_salio_se_avisa_al_equipo(equipo):

@@ -49,6 +49,7 @@ from db.events import (
     release_channel,
 )
 from observability.logging import get_logger
+from scheduler.pipeline_pasos import EnvioDeCorreoFallido
 from shared.cache import invalidate_organization_scoped
 from shared.events import (
     CATALOGO,
@@ -93,6 +94,7 @@ class ResultadoDespacho:
     in_app: int = 0
     digest: int = 0
     correos: int = 0
+    correos_fallidos: int = 0
     webhooks: int = 0
     fallidos: int = 0
     #: Pendientes más viejos que ``EVENT_DISPATCH_MAX_AGE_HOURS``: se dieron
@@ -504,6 +506,15 @@ def _canal_in_app(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
     return escritas
 
 
+class _DigestIncompleto(RuntimeError):
+    """Algún destinatario del canal ``digest`` falló; lleva lo que sí salió."""
+
+    def __init__(self, *, enviados: int, correos_fallidos: int) -> None:
+        super().__init__("digest_delivery_failed")
+        self.enviados = enviados
+        self.correos_fallidos = correos_fallidos
+
+
 def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[int, int]:
     """Correo del evento según la preferencia de cada destinatario (S4.6).
 
@@ -541,6 +552,7 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
     encoladas = 0
     enviados = 0
     fallos = 0
+    correos_fallidos = 0
     ya_recibido: set[str] | None = None
     siguen = _destinatarios_de_evento(evento)
     # La posición es la de la lista entera: si dependiera de quién sigue, una baja
@@ -616,16 +628,18 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
             texto=texto,
             html=html,
             unsubscribe_url=url_baja,
+            tipo="aviso",
         )
         if enviado is False:
             fallos += 1
+            correos_fallidos += 1
             continue
         if enviado:
             registrar_entrega(int(evento["id"]), "digest", clave)
             uso_diario.sumar("aviso_enviado")
             enviados += 1
     if fallos:
-        raise RuntimeError("digest_delivery_failed")
+        raise _DigestIncompleto(enviados=enviados, correos_fallidos=correos_fallidos)
     return encoladas, enviados
 
 
@@ -1050,14 +1064,19 @@ def _digest_de_watchlist(evento: EventoPendiente, resultado: ResultadoDespacho) 
     """Correo de ``watchlist_match`` según la frecuencia de cada entrada.
 
     ``daily``/``weekly`` se encolan; ``immediate`` sale en esta pasada, un
-    correo por destinatario, como antes de pasar al outbox.
+    correo por destinatario, como antes de pasar al outbox. Si alguno falla, el
+    canal se da por fallido al final y el reintento salta las entradas que ya
+    salieron, como en :func:`_canal_digest`.
     """
     from collections import defaultdict
 
+    from db.email_supresion import esta_suprimida
     from scheduler.watchlist_alerts import avisar_al_momento
 
     payload = evento.get("payload") or {}
     entradas = _entradas_de_watchlist(payload)
+    ya_enviadas = entregas_registradas(int(evento["id"]), "digest")
+    fallos = 0
     inmediatas: dict[str, list[tuple[JsonDict, list[str]]]] = defaultdict(list)
     for item in payload.get("entries") or []:
         if not isinstance(item, dict) or item.get("entry_id") is None:
@@ -1066,17 +1085,31 @@ def _digest_de_watchlist(evento: EventoPendiente, resultado: ResultadoDespacho) 
         licitaciones = _ids(item.get("matches"))
         if entrada is None or not entrada.get("email") or not licitaciones:
             continue
+        if str(entrada["id"]) in ya_enviadas:
+            continue
         if entrada.get("frequency") == "immediate":
             inmediatas[str(entrada["email"])].append((entrada, licitaciones))
         else:
             resultado.digest += _encolar_digest(entrada, licitaciones)
     for recipient, grupo in inmediatas.items():
+        # Este evento no caduca: a una dirección suprimida se le reintentaría siempre.
+        if esta_suprimida(recipient):
+            continue
         lics = _licitaciones([lic_id for _, ids in grupo for lic_id in ids])
-        avisar_al_momento(
+        estado = avisar_al_momento(
             recipient,
             [(entrada, [lics[i] for i in ids if i in lics]) for entrada, ids in grupo],
         )
-        resultado.correos += 1
+        # Lo que calla ``ALERT_MIN_LEVEL`` no es ni un envío ni un fallo que reintentar.
+        if estado == "fallida":
+            fallos += 1
+        elif estado == "enviada":
+            for entrada, _ in grupo:
+                registrar_entrega(int(evento["id"]), "digest", str(entrada["id"]))
+            resultado.correos += 1
+    if fallos:
+        resultado.correos_fallidos += fallos
+        raise RuntimeError("digest_delivery_failed")
 
 
 def _canal_cache() -> None:
@@ -1104,7 +1137,12 @@ def _despachar_canal(
     elif canal == "in_app":
         resultado.in_app += _canal_in_app(evento, spec)
     elif canal == "digest":
-        encoladas, enviados = _canal_digest(evento, spec)
+        try:
+            encoladas, enviados = _canal_digest(evento, spec)
+        except _DigestIncompleto as exc:
+            resultado.correos += exc.enviados
+            resultado.correos_fallidos += exc.correos_fallidos
+            raise
         resultado.digest += encoladas
         resultado.correos += enviados
     elif canal == "webhook":
@@ -1241,6 +1279,10 @@ def run() -> int:
     corre periódicamente. Es idempotente por ``(tarea, fecha)``, así que da
     igual cuántas pasadas haya en un día. Un fallo aquí no puede impedir el
     despacho del resto de la cola.
+
+    Raises:
+        EnvioDeCorreoFallido: con la cola ya repartida, si había avisos que enviar
+            por correo y no salió ninguno.
     """
     from config.settings import event_dispatch_enabled
 
@@ -1277,8 +1319,11 @@ def run() -> int:
             in_app=resultado.in_app,
             digest=resultado.digest,
             correos=resultado.correos,
+            correos_fallidos=resultado.correos_fallidos,
             webhooks=resultado.webhooks,
             fallidos=resultado.fallidos,
             quedan=resultado.quedan,
         )
+    if resultado.correos_fallidos and not resultado.correos:
+        raise EnvioDeCorreoFallido(resultado.correos_fallidos, "avisos")
     return resultado.procesados

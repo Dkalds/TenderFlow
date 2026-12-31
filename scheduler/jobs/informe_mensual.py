@@ -721,7 +721,12 @@ def main(ahora: datetime | None = None) -> int:
     )
     destinatario = settings.ALERT_EMAIL_TO
     enviado = bool(destinatario) and alerts.enviar_email_transaccional(
-        to_addr=destinatario, subject=asunto, texto=texto, html=documento, tags=("informe-mensual",)
+        to_addr=destinatario,
+        subject=asunto,
+        texto=texto,
+        html=documento,
+        tags=("informe-mensual",),
+        tipo="informe_mensual",
     )
     # Solo recuentos: el log del repositorio es público y el informe no.
     log.info("informe_mensual", periodo=periodo, medidas=len(metricas), enviado=enviado)

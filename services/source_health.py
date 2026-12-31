@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, TypeAdapter
 from db.repositories.source_health import SourceHealthRepository
 from services.precalculo import Precalculo
 from shared.dates import instante_utc as _parse_datetime
+from shared.fuentes import ESTADO_FUENTE_APAGADA
 
 #: Cuánto tarda en detectarse lo de cada fuente: ordena la tabla entera (2,0 s
 #: en producción, 2026-12-25) y solo cambia con la ingesta. El estado de cada
@@ -47,6 +48,8 @@ class SourceFreshness(BaseModel):
     #: Lote de carga histórica (``bulk_YYYYMM``), no una fuente viva: viaja con
     #: su ``status`` pero nunca cuenta como degradado ni entra en los totales.
     is_backfill: bool = False
+    #: Apagada a propósito: tampoco cuenta como degradada ni entra en los totales.
+    is_disabled: bool = False
     warning: str | None = None
 
 
@@ -192,7 +195,10 @@ def _construir_freshness(
         is_backfill=is_backfill,
         has_started_at=bool(row.get("last_started_at")),
     )
-    ultimo_dato = _dato_parado(row, now=now)
+    is_disabled = status == ESTADO_FUENTE_APAGADA
+    if is_disabled:
+        is_degraded, warning = False, "Apagada a propósito: no se lee y no entra en la cuenta."
+    ultimo_dato = None if is_disabled else _dato_parado(row, now=now)
     if ultimo_dato is not None:
         # El aviso que hubiera va delante: si habla de la pasada, es la causa.
         fecha = f"{ultimo_dato:%d/%m/%Y}"
@@ -218,6 +224,7 @@ def _construir_freshness(
         errors=errors,
         is_degraded=is_degraded,
         is_backfill=is_backfill,
+        is_disabled=is_disabled,
         warning=warning,
     )
 
@@ -256,7 +263,7 @@ def get_source_freshness(*, degraded_after_hours: float = 36.0) -> SourceFreshne
         )
         for row in rows
     ]
-    vivas = [source for source in sources if not source.is_backfill]
+    vivas = [source for source in sources if not source.is_backfill and not source.is_disabled]
     healthy = sum(not source.is_degraded for source in vivas)
     total = len(vivas)
     return SourceFreshnessResult(

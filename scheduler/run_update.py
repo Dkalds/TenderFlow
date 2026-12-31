@@ -158,7 +158,7 @@ def _apply_step_failures(pipeline_result: dict[str, Any], code: int, log: Any) -
     """Eleva el exit code a 1 si algún paso post-ingesta **bloqueante** falló.
 
     ``_run_post_ingestion_steps`` traga la excepción de cada paso
-    (drift/digests…) y devuelve ``{step: "ok"|"skipped"|"error"}``. Antes el
+    (drift/digests…) y devuelve ``{step: estado}`` (``STEP_*``). Antes el
     exit code solo miraba la ingesta, así que el run de GitHub Actions salía
     VERDE con pasos rotos y nadie los veía (ya pasó: pasos caídos una semana).
     Un paso en error hace fallar el run y emite una anotación ``::error`` que
@@ -178,15 +178,11 @@ def _apply_step_failures(pipeline_result: dict[str, Any], code: int, log: Any) -
       de ellos habría puesto el job en rojo.
     """
     from observability.acciones_github import anotar
-    from scheduler.pipeline_runs import STEP_TIER, pasos_bloqueantes_fallidos
+    from scheduler.pipeline_runs import pasos_bloqueantes_fallidos, pasos_fallidos_sin_bloquear
 
     steps = pipeline_result.get("steps") or {}
     failed = pasos_bloqueantes_fallidos(steps)
-    advisory = [
-        name
-        for name, status in steps.items()
-        if status == "error" and STEP_TIER.get(name, "bloqueante") == "advisory"
-    ]
+    advisory = pasos_fallidos_sin_bloquear(steps)
     for name in advisory:
         anotar("warning", "advisory step failed", name)
     if advisory:

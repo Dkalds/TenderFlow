@@ -10,6 +10,7 @@ import pytest
 from db.database import connect
 from observability.alerts import AVISO_OPERADOR
 from observability.errores import UMBRAL_REPETIDO
+from observability.mailer import EVENTO_CORREO_FALLIDO
 from scheduler.healthcheck import run_check
 
 
@@ -88,6 +89,13 @@ def test_los_avisos_del_propio_chequeo_no_tapan_el_silencio(con_corpus):
 
     assert "ops_events_sin_eventos_24h" in result["warnings"]
     assert not any(w.startswith("errores_capturados") for w in result["warnings"])
+
+
+def test_un_correo_fallido_no_tapa_el_silencio(con_corpus):
+    """Lo deja el propio aviso del healthcheck: con el correo roto, no volvería a avisar."""
+    _sembrar(EVENTO_CORREO_FALLIDO)
+
+    assert "ops_events_sin_eventos_24h" in _check()["warnings"]
 
 
 def test_si_no_se_pueden_leer_se_dice_que_no_se_midio(tmp_db, monkeypatch):

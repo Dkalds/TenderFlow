@@ -19,6 +19,7 @@ function fuente(source: string, extra: Record<string, unknown> = {}) {
     errors: 0,
     is_degraded: false,
     is_backfill: false,
+    is_disabled: false,
     warning: null,
     ...extra,
   };
@@ -89,6 +90,15 @@ describe("SourceFreshnessPanel", () => {
     expect(lotes.getByText("bulk_202607").closest("tr")).toHaveTextContent("Fallida");
     expect(lotes.getByText("bulk_202608").closest("tr")).toHaveTextContent("Sin terminar");
     expect(lotes.getByText("bulk_202609").closest("tr")).toHaveTextContent("Completada");
+  });
+
+  it("una fuente apagada a propósito sale como apagada y no como degradada", () => {
+    montar([fuente("placsp"), fuente("pscp", { status: "disabled", lag_hours: 900, is_disabled: true })], 1, 1);
+
+    expect(screen.getByText(CUMPLEN)).toBeInTheDocument();
+    const fila = screen.getByText("pscp").closest("tr");
+    expect(fila).toHaveTextContent("Apagada");
+    expect(fila).not.toHaveTextContent("900 h");
   });
 
   it("sin lotes no pinta la sección de cargas históricas", () => {

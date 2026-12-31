@@ -11,7 +11,14 @@ import pytest
 
 from db.database import connect
 from db.email_supresion import registrar_incidencia
-from scheduler.jobs.event_dispatch import ResultadoDespacho, _digest_de_watchlist
+from db.events import append_domain_event, entregas_registradas, envios_por_correo
+from scheduler import pipeline_pasos_impl
+from scheduler.jobs.event_dispatch import (
+    ResultadoDespacho,
+    _digest_de_watchlist,
+    dispatch_pending,
+)
+from scheduler.pipeline_pasos import EnvioDeCorreoFallido
 from scheduler.watchlist_alerts import send_pending_digests
 from shared.dates import hoy_peninsular
 from tests.escenarios import sembrar_licitacion
@@ -31,13 +38,13 @@ def envio() -> Iterator[MagicMock]:
     operacion.assert_not_called()
 
 
-def _entrada(email: str = "dest@example.com", cpv: str = "48") -> int:
+def _entrada(email: str = "dest@example.com", cpv: str = "48", *, frequency: str = "daily") -> int:
     return insertar(
         "watchlist_cpv",
         user_key="uk",
         cpv_prefix=cpv,
         email=email,
-        frequency="daily",
+        frequency=frequency,
         created_at="2024-01-01",
     )
 
@@ -69,6 +76,31 @@ def test_el_despachador_encola_con_el_correo_de_la_entrada_y_repetir_no_duplica(
             "SELECT recipient_email, frequency, licitacion_id FROM pending_digests"
         ).fetchall()
     assert [tuple(f) for f in filas] == [("u@example.com", "daily", "LIC-1")]
+
+
+def test_un_aviso_inmediato_que_falla_se_reintenta_sin_repetir_los_que_salieron() -> None:
+    """A una dirección suprimida no se le insiste: este evento no caduca nunca."""
+    registrar_incidencia(proveedor="smtp", tipo="rebote", emails=["s@x.com"])
+    uno, dos, rebotada = (
+        _entrada(correo, frequency="immediate") for correo in ("a@x.com", "b@x.com", "s@x.com")
+    )
+    entradas = [
+        {"entry_id": i, "cpv_prefix": "48", "matches": ["LIC-1"]} for i in (uno, dos, rebotada)
+    ]
+    datos = {"total_matches": 3, "entries": entradas}
+    evento = append_domain_event("watchlist_match", uno, "watchlist_cpv", datos)
+
+    with patch("scheduler.watchlist_alerts.notify", side_effect=["enviada", "fallida"]) as correo:
+        primera = dispatch_pending()
+        correo.side_effect = ["enviada"]
+        segunda = dispatch_pending()
+
+    assert (primera.correos, primera.correos_fallidos, primera.fallidos) == (1, 1, 1)
+    assert (segunda.correos, segunda.correos_fallidos, segunda.procesados) == (1, 0, 1)
+    assert [c.kwargs["to_addr"] for c in correo.call_args_list] == ["a@x.com", "b@x.com", "b@x.com"]
+    # La clave es la entrada: ni la dirección, ni algo que la ficha de una persona lea como suyo.
+    assert entregas_registradas(evento, "digest") == {str(uno), str(dos)}
+    assert envios_por_correo(uno, limit=5) == []
 
 
 @pytest.mark.parametrize(
@@ -163,9 +195,63 @@ def test_un_resumen_que_no_sale_se_da_por_perdido_a_los_tres_dias(envio: MagicMo
     _encolar("nuevo@x.com", frequency="immediate", dias=2)
     envio.return_value = False
 
-    assert send_pending_digests("immediate") == 0
+    with pytest.raises(EnvioDeCorreoFallido, match="fallaron los 2"):
+        send_pending_digests("immediate")
     assert envio.call_count == 2
-    assert send_pending_digests("immediate") == 0
+    with pytest.raises(EnvioDeCorreoFallido):
+        send_pending_digests("immediate")
 
     assert envio.call_count == 3
     assert envio.call_args.kwargs["to_addr"] == "nuevo@x.com"
+
+
+def _cierre(*, hora_de_entrega: bool = True) -> dict[str, str]:
+    """El paso ``digests`` del cierre, sin las fichas de pliego que pide de camino."""
+    with (
+        patch.object(pipeline_pasos_impl, "_es_ventana_de_entrega", return_value=hora_de_entrega),
+        patch.object(pipeline_pasos_impl, "_pedir_fichas_del_resumen", return_value=[]),
+        patch.object(pipeline_pasos_impl, "_pedir_fichas_del_radar"),
+        patch.object(pipeline_pasos_impl, "_esperar_fichas_del_resumen"),
+    ):
+        return pipeline_pasos_impl._run_digests()
+
+
+def test_si_no_sale_ningun_resumen_el_paso_falla_y_reintentar_no_repite_a_nadie(
+    envio: MagicMock,
+) -> None:
+    """El diario roto no reabre su ventana: lo encolado después espera a mañana."""
+    _encolar("a@x.com", dias=1)
+    _encolar("b@x.com", dias=1, frequency="weekly")
+    envio.return_value = False
+
+    with pytest.raises(EnvioDeCorreoFallido, match="fallaron los 2"):
+        _cierre()
+
+    _encolar("a@x.com", dias=1, licitacion_id="LIC-DE-LUEGO")
+    envio.reset_mock()
+    envio.return_value = True
+    assert _cierre()["daily"] == "skipped"
+    assert _cierre()["immediate"] == "ok"
+
+    assert sorted(c.kwargs["to_addr"] for c in envio.call_args_list) == ["a@x.com", "b@x.com"]
+    assert not any("LIC-DE-LUEGO" in c.kwargs["texto"] for c in envio.call_args_list)
+
+
+def test_un_resumen_que_no_se_compone_no_se_achaca_al_correo(envio: MagicMock) -> None:
+    _encolar("a@x.com", dias=1, frequency="immediate")
+    _encolar("b@x.com", dias=1)
+
+    with (
+        patch("services.email_digest.render_digest", side_effect=ValueError("bloque roto")),
+        pytest.raises(EnvioDeCorreoFallido, match="2 al prepararse, sin llegar a enviarse"),
+    ):
+        _cierre()
+    envio.assert_not_called()
+
+
+def test_con_un_resumen_que_sale_el_paso_termina_bien(envio: MagicMock) -> None:
+    _encolar("a@x.com", dias=1, frequency="immediate")
+    _encolar("b@x.com", dias=1)
+    envio.side_effect = [False, True]
+
+    assert _cierre()["daily"] == "ok"

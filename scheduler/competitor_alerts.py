@@ -190,6 +190,7 @@ def _enviar(recipient: str, user_id: int | None, secciones: list[_Seccion]) -> b
         html=f"{abrir_documento()}<p>{cuerpo}</p>{pie_html}{CERRAR_DOCUMENTO}",
         unsubscribe_url=url_baja,
         tags=["competidores"],
+        tipo="empresas_vigiladas",
     )
 
 

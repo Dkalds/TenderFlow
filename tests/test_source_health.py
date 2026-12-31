@@ -110,6 +110,17 @@ def test_una_fuente_retirada_no_deja_el_panel_degradado():
     assert (result.healthy_sources, result.total_sources) == (1, 1)
 
 
+def test_una_fuente_apagada_a_proposito_ni_se_degrada_ni_cuenta():
+    """El panel decía «9 de 10 fuentes» por una fuente sin su variable de entorno."""
+    apagada = _con_dato("placsp_agregadas", 24 * 60) | {"status": "disabled"}
+    result = _frescura(_fila("placsp", "success", 1), apagada)
+
+    por_id = {s.source: s for s in result.sources}
+    assert por_id["placsp_agregadas"].is_disabled
+    assert not por_id["placsp_agregadas"].is_degraded
+    assert (result.healthy_sources, result.total_sources) == (1, 1)
+
+
 def test_una_fuente_congelada_se_degrada_aunque_sus_pasadas_vayan_bien():
     """PLACSP del 2026-12-14 al 21: `success` cada 4 h con cero avisos leídos."""
     por_id = _por_id(_con_dato("placsp", 24 * 7), _con_dato("ted", 24))

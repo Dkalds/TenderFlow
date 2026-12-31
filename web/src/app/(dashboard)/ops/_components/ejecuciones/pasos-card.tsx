@@ -137,7 +137,8 @@ export function PasosCard({ resumen }: { resumen: EjecucionesResumen }) {
       </TablaDensa>
       <p className="text-tf-meta text-muted-foreground mt-3">
         «Sin ejecuciones» significa que el paso no ha dejado ninguna fila en {resumen.horizonte_dias} días. Un paso
-        bloqueante que falla pone la pasada en rojo; uno informativo avisa y no la detiene.
+        bloqueante que falla pone la pasada en rojo, salvo si solo fallaron sus correos; uno informativo avisa y no la
+        detiene.
       </p>
     </Panel>
   );

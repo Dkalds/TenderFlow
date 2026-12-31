@@ -8,7 +8,7 @@ import { screen, within } from "@testing-library/react";
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 
 import ObservabilidadView from "../_components/observabilidad-view";
-import { fallo, montarOps, pedidas } from "./montar-ops";
+import { colgada, fallo, montarOps, pedidas } from "./montar-ops";
 
 const ERROR_DE_NAVEGADOR = {
   fingerprint: "abc",
@@ -37,6 +37,8 @@ const montar = (health: object = SANO, admin = false) =>
       if (url.startsWith("/api/v1/security/client-errors")) return { items: [ERROR_DE_NAVEGADOR] };
       if (url.startsWith("/api/v1/admin/avisos")) return { chequeo: null, enviados: [], ventana_dias: 7 };
       if (url.startsWith("/api/v1/admin/base-datos")) return fallo();
+      // Lo que pintan lo prueban sus propios tests.
+      if (/\/admin\/(altas|correos)/.test(url)) return colgada();
       return url.startsWith("/api/v1/health") ? health : {};
     },
     admin,
@@ -109,13 +111,20 @@ describe("Ops › Hoy", () => {
     expect(titulos.at(-1)).toBe("Base de datos");
   });
 
+  it("a un administrador le enseña las licitaciones nuevas y los correos antes que los errores", async () => {
+    montar(SANO, true);
+
+    await screen.findByRole("heading", { name: "Licitaciones nuevas" });
+    const titulos = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    const desde = titulos.indexOf("Licitaciones nuevas");
+    expect(titulos.slice(desde, desde + 3)).toEqual(["Licitaciones nuevas", "Correos", "Errores en el navegador"]);
+  });
+
   it("sin permisos no pide nada de administrador", async () => {
     const fetchMock = montar();
 
     await screen.findByText("En línea");
-    expect(
-      pedidas(fetchMock).filter((url) => /\/admin\/|\/security\/(client-errors|csp-violations)/.test(url)),
-    ).toEqual([]);
+    expect(pedidas(fetchMock).filter((url) => /\/(admin|security)\//.test(url))).toEqual([]);
     expect(screen.queryByText("Errores en el navegador")).not.toBeInTheDocument();
     expect(screen.queryByText("Avisos")).not.toBeInTheDocument();
   });
