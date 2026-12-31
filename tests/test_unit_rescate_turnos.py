@@ -23,7 +23,7 @@ from tests.workflows_comun import leer
 
 _RAIZ = Path(__file__).resolve().parents[1]
 _AHORA = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
-_REPO = {"repo": "Dkalds/TenderFlow", "ref": "master", "token": "t0k3n"}
+_REPO = {"repo": "Dkalds/Outvey", "ref": "master", "token": "t0k3n"}
 _SIN_COMPROBAR = "::error title=Turno sin comprobar::"
 
 
@@ -150,7 +150,7 @@ def test_relanza_solo_el_modelo_que_perdio_su_turno() -> None:
     )
 
     assert ok
-    assert llamada.args == ("Dkalds/TenderFlow", "ml-entrenar.yml")
+    assert llamada.args == ("Dkalds/Outvey", "ml-entrenar.yml")
     assert llamada.kwargs["inputs"] == {"modelo": "tecnologias"}
 
 
@@ -299,7 +299,7 @@ def test_que_runs_cubren_el_turno(runs: list[dict[str, Any]] | None, cubierto: b
     with patch.object(rescate_turnos, "listar_runs", return_value=listado):
         assert (
             rescate_turnos.turno_cubierto(
-                "scrape-daily.yml", run_id=2, repo="Dkalds/TenderFlow", token="t0k3n"
+                "scrape-daily.yml", run_id=2, repo="Dkalds/Outvey", token="t0k3n"
             )
             is cubierto
         )

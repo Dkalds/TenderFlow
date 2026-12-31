@@ -277,9 +277,9 @@ def test_la_descarga_de_la_release_delega_en_release_assets(tmp_path, monkeypatc
     ):
         assert model_artifacts._download_release_asset("baja_model.pkl", dest) is True
     localizar.assert_called_once_with(
-        "Dkalds/TenderFlow", "baja_model.pkl", token="tok", tag_fijo=ML_MODELS_RELEASE_TAG
+        "Dkalds/Outvey", "baja_model.pkl", token="tok", tag_fijo=ML_MODELS_RELEASE_TAG
     )
-    descarga.assert_called_once_with("Dkalds/TenderFlow", 9, dest, token="tok")
+    descarga.assert_called_once_with("Dkalds/Outvey", 9, dest, token="tok")
 
 
 @pytest.mark.parametrize(

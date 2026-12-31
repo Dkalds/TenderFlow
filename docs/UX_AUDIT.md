@@ -3,7 +3,7 @@
 Las reglas de la casa, las decisiones del dueño sobre la interfaz, lo que se sabe
 del uso y lo que queda abierto. El diagnóstico original (2026-08) y el detalle de
 cada arreglo (los números F que cita el código) están en
-[la versión larga](https://github.com/Dkalds/TenderFlow/blob/3691ae7/docs/UX_AUDIT.md).
+[la versión larga](https://github.com/Dkalds/Outvey/blob/3691ae7/docs/UX_AUDIT.md).
 
 Outvey vende **confianza en el dato**: cada incoherencia de formato o de
 etiquetado se cobra en credibilidad, no solo en estética. Lo que no repite este

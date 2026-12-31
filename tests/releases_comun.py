@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-API = "https://api.github.com/repos/Dkalds/TenderFlow/releases"
+API = "https://api.github.com/repos/Dkalds/Outvey/releases"
 
 
 class _Respuesta:

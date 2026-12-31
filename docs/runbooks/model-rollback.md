@@ -41,7 +41,7 @@ asset publicado con ese nombre tiene otro (`actual`). Ningún proceso puede serv
 publicado se ve así:
 
 ```bash
-gh api repos/Dkalds/TenderFlow/releases \
+gh api repos/Dkalds/Outvey/releases \
   --jq '.[] | .tag_name as $t | .assets[] | [$t, .name, .digest, .updated_at] | @tsv'
 ```
 

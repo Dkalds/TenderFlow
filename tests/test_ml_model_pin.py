@@ -98,7 +98,7 @@ def test_ensure_downloaded_rechaza_un_repositorio_que_no_es_de_github(tmp_path) 
     with patch("shared.release_assets.pinned_https_request") as request:
         assert not SAPClassifier.ensure_downloaded(
             path=tmp_path / "model.pkl",
-            repo="Dkalds/TenderFlow?redirect=https://internal.example",
+            repo="Dkalds/Outvey?redirect=https://internal.example",
         )
     request.assert_not_called()
 
@@ -128,13 +128,13 @@ def test_ensure_downloaded_busca_el_nombre_fijo(tmp_path) -> None:
         assert SAPClassifier.ensure_downloaded(path=tmp_path / "sap_classifier.pkl") is False
 
     args, kwargs = localizar.call_args
-    assert args == ("Dkalds/TenderFlow", "sap_classifier.pkl")
+    assert args == ("Dkalds/Outvey", "sap_classifier.pkl")
     assert kwargs["tag_fijo"] == "ml-models"
 
 
 def test_ensure_downloaded_encuentra_el_asset_fuera_de_latest(tmp_path) -> None:
     """*latest* es una Release de software sin modelos; el asset está en otra."""
-    api = "https://api.github.com/repos/Dkalds/TenderFlow/releases"
+    api = "https://api.github.com/repos/Dkalds/Outvey/releases"
     fija = {"id": 1, "tag_name": ML_MODELS_RELEASE_TAG, "assets": []}
     software = {"id": 3, "tag_name": "v2.0.0", "assets": []}
     modelos = {

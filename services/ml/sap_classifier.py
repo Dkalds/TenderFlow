@@ -599,7 +599,7 @@ class SAPClassifier:
     def ensure_downloaded(
         cls,
         path: Path | None = None,
-        repo: str = "Dkalds/TenderFlow",
+        repo: str = "Dkalds/Outvey",
         asset_name: str = "sap_classifier.pkl",
     ) -> bool:
         """Descarga el asset de **nombre fijo** si no existe localmente.

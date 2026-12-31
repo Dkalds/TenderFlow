@@ -62,8 +62,8 @@ Node 26 para `web/` (la versión de CI y de `docker/Dockerfile.web`; el repo no
 la fija con `engines`) y Docker para Postgres.
 
 ```bash
-git clone https://github.com/Dkalds/TenderFlow.git
-cd TenderFlow
+git clone https://github.com/Dkalds/Outvey.git
+cd Outvey
 python -m venv .venv
 source .venv/bin/activate           # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt  # trae también lo de producción, como en CI

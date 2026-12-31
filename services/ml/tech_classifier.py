@@ -1171,7 +1171,7 @@ class TechnologyClassifier:
     def ensure_downloaded(
         cls,
         path: Path | None = None,
-        repo: str = "Dkalds/TenderFlow",
+        repo: str = "Dkalds/Outvey",
         asset_name: str = "tech_classifier.pkl",
     ) -> bool:
         """Descarga el modelo de la última Release si no está en disco.

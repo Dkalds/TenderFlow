@@ -33,7 +33,7 @@ cadena no lo renombra: rompe la conexión.
 
 | Qué | Por qué se queda |
 |---|---|
-| Repositorio `Dkalds/TenderFlow` y sus URL | Existe con ese nombre. Los ajustes que lo citan (vigía de turnos, descarga de modelos) apuntan a él |
+| Nombre anterior del repositorio, `Dkalds/TenderFlow`, en documentos y enlaces ya publicados | El repositorio es `Dkalds/Outvey`. GitHub redirige la web y git, y nadie debe crear otro con el nombre anterior: cortaría esa redirección. La API responde 301 y nuestro cliente no la sigue, así que el código cita el nombre nuevo |
 | Servicios de Render (`TenderFlow`, `tenderflow-mcp` y los de `render.yaml`) y sus direcciones | Render no cambia la dirección al renombrar, y los scrapes van por ese nombre |
 | Proyecto de Vercel y organización de Sentry `tenderflow` | Son los de esas cuentas |
 | Roles y bases de Postgres `tenderflow*`, y las migraciones | Los roles existen en producción, y una migración integrada no se edita |
@@ -59,5 +59,5 @@ Los ADR, RFC, planes y especificaciones anteriores no se reescriben.
 
 - El segundo factor de una cuenta ya configurada sigue apareciendo como TenderFlow en
   la app del móvil, y su código sigue valiendo.
-- Si el propietario renombra el repositorio, GitHub redirige las URL antiguas; los
-  ajustes que lo citan se cambian en ese momento.
+- El repositorio pasó a `Dkalds/Outvey` el 2026-12-31. En local, `docker compose` nombra
+  el volumen de Postgres por la carpeta: una copia clonada como `Outvey` empieza vacía.
