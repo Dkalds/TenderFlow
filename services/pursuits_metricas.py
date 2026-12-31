@@ -216,6 +216,14 @@ class PipelinePonderado(NamedTuple):
     con_margen: int = 0
     abiertas: tuple[AbiertaPonderada, ...] = ()
 
+    @property
+    def por_etapa(self) -> dict[str, float]:
+        """Lo que suma cada etapa antes de ponderar."""
+        total: dict[str, float] = {}
+        for abierta in self.abiertas:
+            total[abierta.etapa] = round(total.get(abierta.etapa, 0.0) + abierta.importe, 2)
+        return total
+
 
 def _valor_ponderado(
     rows: Sequence[Mapping[str, Any]],
@@ -379,6 +387,7 @@ def get_metrics(
             retiradas_por_motivo=_perdidas_por_motivo(rows, outcome="cancelled"),
             pipeline_value_eur=pipeline.valor,
             probabilidades_etapa_usadas=pipeline.probabilidades,
+            pipeline_por_etapa=pipeline.por_etapa,
             prevision_trimestral=pipeline.prevision,
             pipeline_sin_importe=pipeline.sin_importe,
             pipeline_plazo_vencido=pipeline.plazo_vencido,

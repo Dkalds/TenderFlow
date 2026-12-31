@@ -25,7 +25,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from api.concurrency import run_db
 from api.routes.dual_auth import require_any_auth
 from db.audit import log_event
-from services.informes import guardar_programacion, leer_programacion
+from services.informes import guardar_programacion, leer_programacion, vista_previa
 from services.organizations import get_settings, update_settings
 from services.plantilla_tareas import (
     PlantillaTareas,
@@ -39,6 +39,7 @@ from shared.dto import (
     OrganizationSettingsOut,
     ReportSchedule,
     ReportScheduleOut,
+    VistaInformeOut,
 )
 from shared.identity import Principal
 
@@ -121,6 +122,19 @@ async def get_report_schedule(
     """
     fila = await run_db(leer_programacion, int(ctx["user_id"]), organization_id)
     return ReportScheduleOut.model_validate(fila)
+
+
+@router.get(
+    "/organizations/{organization_id}/report-schedule/vista-previa",
+    response_model=VistaInformeOut,
+    summary="Lo que contaría el informe semanal si saliera ahora (owner/admin)",
+)
+async def get_report_preview(
+    organization_id: int,
+    ctx: Principal = Depends(require_any_auth),
+) -> VistaInformeOut:
+    """Las cifras del correo, sin enviarlo ni sellar la semana."""
+    return await run_db(vista_previa, int(ctx["user_id"]), organization_id)
 
 
 @router.put(

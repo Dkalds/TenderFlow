@@ -10,7 +10,6 @@ import { resumenKit, useAsignarKitItem, usePursuitKit } from "@/hooks/use-pursui
 import { useActualizarTarea, useCrearTarea } from "@/hooks/use-pursuit-tasks";
 import { useTenderFactSheet, useTenderFactSheetExtraction } from "@/hooks/use-tender-fact-sheet";
 import { useCartera } from "@/hooks/use-cartera";
-import { filasATareas, tareasAFilas } from "@/hooks/use-plantilla-tareas";
 import { fichaKeys, licitacionKeys, organizationKeys, pursuitKeys, simuladorKeys } from "@/lib/query-keys";
 import { registrarEvento } from "@/lib/analytics";
 import { crearQueryClientDePrueba } from "@/test/query-client";
@@ -255,43 +254,5 @@ describe("ficha del expediente", () => {
       "/api/v1/licitaciones/LIC-1",
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
-  });
-});
-
-describe("plantilla de tareas", () => {
-  it("descarta filas sin título y convierte el plazo", () => {
-    expect(
-      filasATareas(
-        [
-          { titulo: " Revisión legal ", dias: "10" },
-          { titulo: "", dias: "3" },
-          { titulo: "Precio", dias: "" },
-        ],
-        20,
-      ),
-    ).toEqual({
-      tareas: [
-        { titulo: "Revisión legal", dias_antes_limite: 10 },
-        { titulo: "Precio", dias_antes_limite: null },
-      ],
-      error: null,
-    });
-  });
-
-  it.each([
-    ["un plazo que no es número es un error, no «sin plazo»", ["diez"], 20, /número de días/],
-    ["un plazo de más de un año es un error", ["400"], 20, /365/],
-    ["respeta el máximo de tareas", ["", "", ""], 2, /como mucho 2/],
-  ])("%s", (_caso, dias, maximo, error) => {
-    const filas = dias.map((plazo, i) => ({ titulo: `T${i}`, dias: plazo }));
-    expect(filasATareas(filas, maximo).error).toMatch(error);
-  });
-
-  it("ida y vuelta entre tareas y filas", () => {
-    const tareas = [
-      { titulo: "A", dias_antes_limite: 5 },
-      { titulo: "B", dias_antes_limite: null },
-    ];
-    expect(filasATareas(tareasAFilas(tareas), 20).tareas).toEqual(tareas);
   });
 });

@@ -607,6 +607,11 @@ class PursuitMetrics(BaseModel):
     #: Los supuestos con los que se calculó, declarados con el número (ADR-014).
     #: Sin esto, «1,2 M€ de pipeline» es una cifra que nadie puede reproducir.
     probabilidades_etapa_usadas: dict[str, int] = Field(default_factory=dict)
+    #: Campo ADITIVO. El importe de cada etapa que entra en ``pipeline_value_eur``,
+    #: antes de ponderarlo: con las probabilidades de arriba da esa cifra exacta.
+    #: ``importe_eur`` de ``oportunidades_por_estado`` no sirve para eso: cuenta
+    #: las de plazo vencido y no mira el precio ofertado.
+    pipeline_por_etapa: dict[str, float] = Field(default_factory=dict)
     #: Previsión por trimestre, `{"2026-Q4": 340000.0}`, repartiendo el valor
     #: ponderado por la fecha prevista de adjudicación o, si no la hay, por la
     #: fecha límite. Vacío cuando ninguna oportunidad abierta tiene fecha.

@@ -149,7 +149,7 @@ export function PrevistoLateral({ cuadro }: { cuadro: Cuadro }) {
             ? "Cambia el previsto de todo el equipo."
             : null}
       </p>
-      <Link href="/equipo?tab=organizacion#probabilidades" className={ENLACE_CAPA}>
+      <Link href="/equipo?tab=metodo#probabilidades" className={ENLACE_CAPA}>
         Cambiarlas a mano
       </Link>
       {cuadro.pipeline_sin_importe > 0 ? (

@@ -107,9 +107,9 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 
 ## Superficie de la API
 
-**375 endpoints** expuestos.
+**376 endpoints** expuestos.
 
-Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada uno con su motivo: **97** (`scripts/check_api_surface.py`).
+Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada uno con su motivo: **98** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -366,6 +366,7 @@ Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada u
 | PUT | `/api/v1/organizations/{organization_id}/plantilla-tareas` |
 | GET | `/api/v1/organizations/{organization_id}/report-schedule` |
 | PUT | `/api/v1/organizations/{organization_id}/report-schedule` |
+| GET | `/api/v1/organizations/{organization_id}/report-schedule/vista-previa` |
 | GET | `/api/v1/organizations/{organization_id}/settings` |
 | PUT | `/api/v1/organizations/{organization_id}/settings` |
 | POST | `/api/v1/organizations/{organization_id}/transfer-ownership` |

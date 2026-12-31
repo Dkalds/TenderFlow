@@ -278,7 +278,7 @@ describe("para decidir", TEST_LENTO, () => {
     expect(screen.getByText("Lo nuestro")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Pesos de los criterios" })).toHaveAttribute(
       "href",
-      "/equipo?tab=organizacion#pesos",
+      "/equipo?tab=metodo#pesos",
     );
   });
 

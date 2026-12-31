@@ -25,10 +25,14 @@ it("cada enlace a Empresa abre una hoja o está en la página", () => {
   expect(enlazadas).toEqual(expect.arrayContaining(["nif", "biblioteca", ...EN_LA_PAGINA]));
   // «datos-oferta» lo compone `kit-documento.tsx` y el barrido no lo ve.
   for (const ancla of [...enlazadas, "datos-oferta"].filter((a) => !EN_LA_PAGINA.includes(a)))
-    expect(editorDe(ancla, true) ?? paradaDe(ancla), ancla).toBeTruthy();
+    expect(editorDe(ancla, true), ancla).toBeTruthy();
 });
 
-it("los enlaces a Método con la pestaña antigua no se confunden con una hoja de Empresa", () => {
+it("cada enlace a Método abre una de sus paradas", () => {
+  const enlazadas = anclasEnlazadas("metodo");
+  expect(enlazadas).toEqual(expect.arrayContaining(["pesos", "probabilidades"]));
+  for (const ancla of enlazadas) expect(paradaDe(ancla), ancla).toBeTruthy();
+  // Los que ya se enviaron con la pestaña antigua no pueden confundirse con una hoja de Empresa.
   for (const parada of PANELES_DE_METODO) expect(editorDe(parada, true), parada).toBeUndefined();
 });
 

@@ -1,22 +1,31 @@
 /** `/equipo`: qué pestañas ve cada rol, a cuál se llega con un enlace y que hidrata sin desajustes. */
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
+import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { AvisoCambiosSinGuardar, type Guardia } from "@/components/aviso-cambios-sin-guardar";
 
-const { organizaciones } = vi.hoisted(() => ({
+const { organizaciones, activa } = vi.hoisted(() => ({
   organizaciones: {
     data: [] as { id: number; name: string; role: string; is_personal: boolean }[] | undefined,
     isError: false,
   },
+  activa: { id: 21, elegida: vi.fn() },
 }));
 
 vi.mock("@/hooks/use-organization", () => ({
   useOrganizations: () => organizaciones,
-  useActiveOrganizationId: () => 21,
+  useActiveOrganizationId: () => activa.id,
 }));
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
-vi.mock("@/components/layout/selector-organizacion", () => ({ SelectorOrganizacion: () => null }));
+vi.mock("@/components/layout/selector-organizacion", () => ({
+  SelectorOrganizacion: ({ alCambiar }: { alCambiar: (cambiar: () => void) => void }) => (
+    <button type="button" onClick={() => alCambiar(activa.elegida)}>
+      otra organización
+    </button>
+  ),
+}));
 vi.mock("../_components/personas/personas-view", () => ({
   PersonasView: ({ onCrearOtra }: { onCrearOtra: () => void }) => (
     <button type="button" onClick={onCrearOtra}>
@@ -25,7 +34,23 @@ vi.mock("../_components/personas/personas-view", () => ({
   ),
 }));
 vi.mock("../_components/empresa/empresa-view", () => ({ EmpresaView: () => <p>a qué concursos llegas</p> }));
-vi.mock("../_components/organizacion-tab", () => ({ OrganizacionTab: () => <p>cómo decidís</p> }));
+/** Lo escrito en él se queda mientras la vista sea la misma, como un borrador o una clave recién creada. */
+const Ensayo = () => <input aria-label="ensayo" />;
+vi.mock("../_components/metodo/metodo-view", () => ({
+  MetodoView: ({ guardia }: { guardia: Guardia }) => {
+    const [ensayando, setEnsayando] = React.useState(false);
+    return (
+      <>
+        <p>así vive una oferta</p>
+        <Ensayo />
+        <button type="button" onClick={() => setEnsayando(true)}>
+          ensayar
+        </button>
+        <AvisoCambiosSinGuardar activo={ensayando} guardia={guardia} />
+      </>
+    );
+  },
+}));
 vi.mock("../../ops/_components/webhooks-view", () => ({
   WebhooksEquipoView: () => <p>webhooks del equipo</p>,
 }));
@@ -55,6 +80,8 @@ const abierta = () => screen.getByRole("tab", { selected: true }).textContent;
 afterEach(() => {
   organizaciones.data = [];
   organizaciones.isError = false;
+  activa.id = 21;
+  activa.elegida.mockReset();
   irA("/equipo");
 });
 
@@ -76,7 +103,7 @@ describe("EquipoPage — enlace a una pestaña", () => {
       irA(`/equipo?tab=organizacion#${panel}`);
       render(<EquipoPage />);
       expect(abierta()).toBe("Método");
-      expect(await screen.findByText("cómo decidís")).toBeInTheDocument();
+      expect(await screen.findByText("así vive una oferta")).toBeInTheDocument();
     },
   );
 
@@ -157,6 +184,44 @@ describe("EquipoPage — pestañas por rol", () => {
     rerender(<EquipoPage />);
     expect(abierta()).toBe("Personas");
     expect(screen.queryByText("webhooks del equipo")).not.toBeInTheDocument();
+  });
+});
+
+describe("EquipoPage — lo que se deja a medias", () => {
+  const pulsar = async (name: string) => fireEvent.click(await screen.findByRole("button", { name }));
+
+  it("con algo sin guardar en Método, cambiar de pestaña o de organización pregunta antes", async () => {
+    fijarRol("owner");
+    irA("/equipo?tab=metodo");
+    render(<EquipoPage />);
+    expect(await screen.findByText("así vive una oferta")).toBeInTheDocument();
+    await pulsar("ensayar");
+
+    abrir("Actividad");
+    await pulsar("Seguir editando");
+    expect(abierta()).toBe("Método");
+    await pulsar("otra organización");
+    expect(activa.elegida).not.toHaveBeenCalled();
+    await pulsar("Salir sin guardar");
+    expect(activa.elegida).toHaveBeenCalledOnce();
+
+    abrir("Actividad");
+    await pulsar("Salir sin guardar");
+    expect(abierta()).toBe("Actividad");
+    // Fuera de Método ya no hay nada que perder.
+    abrir("Personas");
+    expect(abierta()).toBe("Personas");
+  });
+
+  it.each(["metodo"])("en `?tab=%s`, lo de una organización no sigue en otra", async (pestana) => {
+    organizaciones.data = [21, 22].map((id) => ({ id, name: `Equipo ${id}`, role: "owner", is_personal: false }));
+    irA(`/equipo?tab=${pestana}`);
+    const { rerender } = render(<EquipoPage />);
+    fireEvent.change(await screen.findByLabelText("ensayo"), { target: { value: "de la 21" } });
+
+    activa.id = 22;
+    rerender(<EquipoPage />);
+    expect(await screen.findByLabelText("ensayo")).toHaveValue("");
   });
 });
 

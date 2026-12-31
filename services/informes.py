@@ -58,6 +58,7 @@ from services.email_html import (
     seccion,
 )
 from shared.dates import a_fecha, hoy_peninsular, plazo_presentacion
+from shared.dto import VistaInformeOut
 from shared.numeric import formatear_euros
 
 if TYPE_CHECKING:
@@ -436,6 +437,27 @@ def leer_programacion(user_id: int, organization_id: int | None) -> Programacion
                 "ultimo_estado": None,
             }
         return fila
+
+
+def vista_previa(user_id: int, organization_id: int | None) -> VistaInformeOut:
+    """El informe que saldría ahora, con la misma cuenta que el correo."""
+    from db.connection import lecturas_agrupadas
+    from services.direccion import direccion_resuelta
+
+    with direccion_resuelta(user_id, organization_id) as resuelta, lecturas_agrupadas():
+        informe = construir(resuelta)
+    return VistaInformeOut(
+        organization_id=resuelta,
+        abiertas=informe.abiertas,
+        vencen=len(informe.vencimientos),
+        dias_vencimiento=DIAS_VENCIMIENTO,
+        nuevas=informe.nuevas,
+        ganadas=informe.ganadas,
+        importe_ganado=informe.importe_ganado,
+        perdidas=informe.perdidas,
+        desiertas=informe.desiertas,
+        vacio=informe.vacio,
+    )
 
 
 def guardar_programacion(
