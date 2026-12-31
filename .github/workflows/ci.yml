@@ -1015,15 +1015,13 @@ jobs:
       - name: Export OpenAPI (base)
         env:
           ENV: dev
-          # Los datos del evento entran por env y nunca interpolados en el
-          # script: `${{ }}` dentro de `run:` es lo que Semgrep marca como
-          # run-shell-injection, y el nombre de una rama admite `$(...)`.
-          BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
-          git worktree add /tmp/base "origin/${BASE_REF}"
+          # El primer padre del commit de fusión, no la punta de la rama base: si
+          # avanzó mientras tanto, lo que otro PR le añadió saldría como retirado aquí.
+          git worktree add --detach /tmp/base HEAD^1
           # El script se ejecuta desde el árbol base, no desde el de la PR: lo
-          # que interesa es el contrato que la base publica hoy. Con su propio
+          # que interesa es el contrato que la base publica. Con su propio
           # entorno: con el de la PR, retirar una dependencia que la base
           # todavía importa tumbaba este paso.
           cd /tmp/base
@@ -1033,7 +1031,8 @@ jobs:
 
       - name: Detect breaking changes
         env:
-          # Por env, como BASE_REF en el paso anterior.
+          # Por env y nunca interpolados en el script: `${{ }}` dentro de `run:` es
+          # lo que Semgrep marca como run-shell-injection.
           API_BREAKING: ${{ contains(github.event.pull_request.labels.*.name, 'api-breaking') }}
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: |

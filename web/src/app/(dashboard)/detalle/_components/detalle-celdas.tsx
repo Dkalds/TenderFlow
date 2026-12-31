@@ -125,9 +125,11 @@ export function Tecnologia({
   // devolvería cero filas. El borde discontinuo la distingue.
   return (
     <Pista contenido="Tecnología estimada">
-      <span className="border-input text-tf-micro text-muted-foreground block w-fit max-w-full truncate rounded-md border border-dashed px-1.5 py-0.5 font-medium">
+      {/* Sin `relative`, el recorte no alcanza al `sr-only` y ensancha la lista;
+          sin `left-0`, ir hasta él corre el nombre dentro del chip. */}
+      <span className="border-input text-tf-micro text-muted-foreground relative block w-fit max-w-full truncate rounded-md border border-dashed px-1.5 py-0.5 font-medium">
         {nombreTecnologia(row.ml_tech_principal)}
-        <span className="sr-only"> (estimada)</span>
+        <span className="sr-only left-0"> (estimada)</span>
       </span>
     </Pista>
   );
