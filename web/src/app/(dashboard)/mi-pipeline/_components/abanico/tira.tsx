@@ -15,6 +15,7 @@ import type { AgendaContador } from "../agenda/agenda-meta";
 import { claveDe } from "../agenda/agenda-meta";
 import { claseDe, marcaDe, nombreDeTira, resumenDeTira, ROTULOS, rotuloDe } from "./abanico-texto";
 import { type ClaveTira, cuentaEn, deLaTira, type Tira } from "./abanico-tiras";
+import { YCuelgan } from "./ficha";
 import { DibujoMarca } from "./marca";
 
 /** El de cada día, por cuántos faltan. Escritos enteros: Tailwind los busca en el fuente. */
@@ -125,7 +126,9 @@ export function TiraDia({
           "relative flex min-w-0 rounded-xl text-left focus-visible:ring-2 focus-visible:ring-current focus-visible:outline-none focus-visible:ring-inset",
           abierta
             ? "flex-none cursor-default items-end gap-4 p-4"
-            : "min-h-14 flex-1 items-center gap-3 px-3.5 py-2 transition-colors hover:bg-current/6 @5xl/abanico:min-h-0 @5xl/abanico:flex-col @5xl/abanico:px-0.5 @5xl/abanico:py-3.5",
+            : "min-h-14 flex-1 items-center gap-3 px-3.5 py-2 transition-colors @5xl/abanico:min-h-0 @5xl/abanico:flex-col @5xl/abanico:px-0.5 @5xl/abanico:py-3.5",
+          // Su texto es rojo: con más rojo debajo baja de 4,5:1, así que se aclara.
+          !abierta && (tira.clave === "atrasado" ? "hover:bg-card/50" : "hover:bg-current/6"),
         )}
       >
         <span className="sr-only">
@@ -221,10 +224,15 @@ function Cerrada({ tira, ahora, filtro }: { tira: Tira; ahora: Date; filtro: Age
               <DibujoMarca marca={marcaDe(compromiso.item)} importe={compromiso.item.importe_eur} />
             </span>
             {cuenta(compromiso) && (
-              <span className={ROTULO}>
-                {rotuloDe(compromiso.item)}
-                <span className="sr-only">, {claseDe(compromiso.item)}. </span>
-              </span>
+              <>
+                <span className={ROTULO}>
+                  {rotuloDe(compromiso.item)}
+                  <span className="sr-only">, {claseDe(compromiso.item)}</span>
+                </span>
+                {compromiso.cuelgan.length > 0 && " "}
+                <YCuelgan cuelgan={compromiso.cuelgan} />
+                <span className="sr-only">. </span>
+              </>
             )}
           </span>
         ))}

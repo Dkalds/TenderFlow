@@ -11,8 +11,9 @@
  */
 
 import * as React from "react";
+import { Button } from "@/components/ui/button";
 import type { Agenda } from "../../_hooks/use-agenda";
-import type { AgendaContador } from "../agenda/agenda-meta";
+import { type AgendaContador, CONTADORES } from "../agenda/agenda-meta";
 import { type ClaveTira, ocupada, repartir, type Tira, tiraDeEntrada } from "./abanico-tiras";
 import { Cinta } from "./cinta";
 import { Pie } from "./pie";
@@ -28,9 +29,14 @@ const PASO: Record<string, (indice: number, total: number) => number> = {
   End: (_indice, total) => total - 1,
 };
 
-export function Abanico({ agenda }: { agenda: Agenda }) {
-  const { compromisos, filtro } = agenda;
+export function Abanico({ agenda: suya }: { agenda: Agenda }) {
+  const { compromisos } = suya;
   const abanico = React.useMemo(() => repartir(compromisos), [compromisos]);
+  // Un contador en el que ya no cuenta nada no apaga el abanico entero: se dice y se quita desde ahí.
+  const enVano =
+    suya.filtro != null && !suya.isLoading && !compromisos.some(({ cuenta_en }) => cuenta_en?.includes(suya.filtro!));
+  const agenda = enVano ? { ...suya, filtro: null } : suya;
+  const { filtro } = agenda;
   // El día es el de la respuesta, que es cuando se contó `dias_restantes`: con la
   // pestaña abierta toda la noche, los dos cambian a la vez. Antes, el de entrada.
   const [entrada] = React.useState(() => Date.now());
@@ -83,6 +89,14 @@ export function Abanico({ agenda }: { agenda: Agenda }) {
       onBlur={() => (dentro.current = false)}
       className="@container/abanico flex flex-col gap-1 md:min-h-0 md:flex-1"
     >
+      {enVano && suya.filtro && (
+        <p className="text-tf-body flex flex-wrap items-center gap-x-3 gap-y-1 pb-2">
+          <span>Nada en «{CONTADORES.find(({ key }) => key === suya.filtro)?.frase}».</span>
+          <Button type="button" variant="outline" size="sm" onClick={() => suya.alternarFiltro(suya.filtro!)}>
+            Quitar el filtro
+          </Button>
+        </p>
+      )}
       <ol
         aria-label="Días"
         aria-busy={agenda.isLoading}

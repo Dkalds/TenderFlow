@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { PipelineAgenda, PipelineAgendaItem } from "@/hooks/use-pursuits";
 
 /**
@@ -11,7 +11,13 @@ import type { PipelineAgenda, PipelineAgendaItem } from "@/hooks/use-pursuits";
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 
 const { agendaState, actualizarTarea, moverMutate, createPursuit } = vi.hoisted(() => ({
-  agendaState: { data: undefined as unknown, isPending: false, error: null as unknown, refetch: vi.fn() },
+  agendaState: {
+    data: undefined as unknown,
+    dataUpdatedAt: 0,
+    isPending: false,
+    error: null as unknown,
+    refetch: vi.fn(),
+  },
   actualizarTarea: vi.fn(),
   moverMutate: vi.fn(),
   createPursuit: vi.fn(),
@@ -132,6 +138,7 @@ const contenido = () => within(document.getElementById(abierta().getAttribute("a
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T09:00:00Z") });
   agendaState.isPending = false;
+  agendaState.dataUpdatedAt = 0;
   agendaState.error = null;
   irA("/mi-pipeline");
 });
@@ -205,6 +212,50 @@ describe("Abanico — abrir una tira", () => {
     expect(abierta()).toHaveAccessibleName(/^Sábado 9 de enero/);
     expect(document.activeElement).toBe(abierta());
   });
+
+  it("retirar pasa por un diálogo: al cancelar, el foco vuelve a su botón; al confirmar, a la tira que se abre", async () => {
+    const luego = oferta(9);
+    const { llega } = pintar([porCerrar(), luego]);
+    fireEvent.click(tira(/^Atrasado/));
+    const boton = contenido().getByRole("button", { name: "No nos presentamos" });
+    const dialogo = () => within(screen.getByRole("dialog"));
+
+    boton.focus();
+    fireEvent.click(boton);
+    fireEvent.click(dialogo().getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(document.activeElement).toBe(boton));
+
+    fireEvent.click(boton);
+    fireEvent.click(dialogo().getByRole("button", { name: "Se nos pasó" }));
+    fireEvent.click(dialogo().getByRole("button", { name: "Retirar" }));
+    llega([luego]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(abierta()));
+    expect(abierta()).toHaveAccessibleName(/^Sábado 9 de enero/);
+  });
+
+  it("cancelar «Preparar renovación» devuelve el foco a su botón", async () => {
+    pintar([contrato("Banco de España", "2027-02-12")]);
+    fireEvent.click(barras()[0]);
+    const boton = cinta().getByRole("button", { name: "Preparar renovación" });
+    boton.focus();
+    fireEvent.click(boton);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cerrar" }));
+    await waitFor(() => expect(document.activeElement).toBe(boton));
+  });
+
+  it("con la pestaña abierta de un día para otro, cambiar de ámbito no devuelve las tiras a ayer", () => {
+    const de = (momento: string) => new Date(momento).getTime();
+    agendaState.dataUpdatedAt = de("2026-12-31T09:00:00Z");
+    const { llega } = pintar([oferta(0)]);
+    expect(abierta()).toHaveAccessibleName("Hoy, jueves 31 de diciembre");
+    agendaState.dataUpdatedAt = de("2027-01-01T09:00:00Z");
+    llega([oferta(0)]);
+    // Con otra clave, React Query enseña la respuesta anterior y dice que llegó en el instante 0.
+    agendaState.dataUpdatedAt = 0;
+    llega([oferta(0)]);
+    expect(abierta()).toHaveAccessibleName("Hoy, viernes 1 de enero");
+  });
 });
 
 describe("Abanico — la tira abierta", () => {
@@ -247,6 +298,23 @@ describe("Abanico — la tira abierta", () => {
       expect.objectContaining({ pursuitId: suya.pursuit_id, estado: "hecha" }),
       expect.anything(),
     );
+  });
+
+  it("lo que cuelga de una oferta se anuncia también donde no cabe: en su fila y en la tira cerrada", () => {
+    const ofertas = Array.from({ length: 4 }, (_, n) =>
+      oferta(5, { titulo: `SOC ${n + 1}`, organo: `Teruel ${n + 1}` }),
+    );
+    pintar([...ofertas, ...ofertas.map(({ pursuit_id }, n) => tarea(5, `Firmar ${n + 1}`, { pursuit_id })), oferta(9)]);
+    expect(contenido().getByText("8 cosas este día")).toBeInTheDocument();
+    expect(contenido().getByRole("button", { name: /SOC 4/ })).toHaveTextContent("SOC 4+1 tarea o plazo");
+
+    fireEvent.click(tira(/^Sábado 9/));
+    expect(nombreDe(tira(/^Martes 5/))).toContain("Teruel 1, oferta +1 tarea o plazo. ");
+  });
+
+  it("el hover aclara Atrasado en vez de teñirlo: con más rojo debajo, el texto no se lee", () => {
+    pintar([oferta(-2), oferta(5)]);
+    expect(tira(/^Atrasado/)).not.toHaveClass("hover:bg-current/6");
   });
 
   it("la ficha dice en qué fase está y que falta decidir, y enlaza a la oportunidad", () => {
@@ -328,6 +396,17 @@ describe("Abanico — la cinta de contratos por renovar", () => {
     expect(cinta().queryByRole("article")).toBeNull();
   });
 
+  it("la ficha dice desde cuándo está abierta la ventana, o cuándo se abre", () => {
+    pintar([
+      contrato("Banco de España", "2027-02-12", { dias_restantes: -60 }),
+      contrato("Metro", "2027-07-19", { dias_restantes: 20, due_date: "2027-01-20" }),
+    ]);
+    fireEvent.click(barras()[0]);
+    expect(cinta().getByText("ventana abierta hace 60 días")).toBeInTheDocument();
+    fireEvent.click(barras()[1]);
+    expect(cinta().getByText("ventana desde el mié 20 ene")).toBeInTheDocument();
+  });
+
   it("sin contratos por renovar no hay cinta", () => {
     pintar([oferta(5)]);
     expect(screen.queryByRole("region", { name: "Contratos por renovar" })).toBeNull();
@@ -367,6 +446,18 @@ describe("Abanico — con un contador puesto", () => {
     irA("/mi-pipeline?filtro=sin_paso");
     pintar([oferta(5), anticipada("Metro", { cuenta_en: ["sin_paso"] })]);
     expect(within(cinta().getByRole("article")).getByRole("button", { name: "Apuntar acción" })).toBeInTheDocument();
+  });
+
+  it("si ya nadie cuenta en él, lo dice y el abanico se queda encendido, con su acción", () => {
+    irA("/mi-pipeline?filtro=go_no_go");
+    pintar([oferta(5), oferta(9, { organo: "Teruel" })]);
+    expect(screen.getByText("Nada en «por decidir».")).toBeInTheDocument();
+    expect(contenido().getByRole("button", { name: "Abrir ficha" })).toBeInTheDocument();
+    expect(nombreDe(tira(/^Sábado 9/))).toBe("Sábado 9 de enero, en 9 días. Teruel, oferta.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Quitar el filtro" }));
+    expect(window.location.search).toBe("");
+    expect(screen.queryByText("Nada en «por decidir».")).toBeNull();
   });
 
   it("un filtro que no existe no enciende nada", () => {
@@ -417,6 +508,19 @@ describe("Abanico — el pie y el paso a la lista", () => {
     expect(abanico()).toBeInTheDocument();
     expect(pie().queryByRole("button", { name: /Por triar/ })).toBeNull();
     expect(pie().getByRole("link", { name: "Crea tu primera regla" })).toHaveAttribute("href", "/mi-watchlist");
+  });
+
+  it("ese enlace viejo cambia de vista al llegar los datos, y no se lleva el foco: nadie ha pulsado nada", () => {
+    irA("/mi-pipeline?carril=triaje");
+    agendaState.data = undefined;
+    agendaState.isPending = true;
+    const { rerender } = render(<AgendaView />);
+    expect(lista()).toBeInTheDocument();
+    agendaState.data = datos([oferta(5)], { reglas_activas: 0 });
+    agendaState.isPending = false;
+    rerender(<AgendaView />);
+    expect(abanico()).toBeInTheDocument();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("«Ver en lista» y «Ver por días» van y vuelven sin navegar, con el filtro y el foco", () => {

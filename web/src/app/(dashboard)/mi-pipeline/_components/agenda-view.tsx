@@ -32,18 +32,23 @@ import { RetirarNoPresentada } from "./agenda/retirar-no-presentada";
 
 export default function AgendaView() {
   const agenda = useAgenda();
-  const { enLista } = agenda;
+  const { enLista, isLoading } = agenda;
 
-  // Pasar de una a otra desmonta el botón que se acaba de pulsar: el foco va a
-  // donde empieza la que entra, y no al principio de la página.
+  /** Dónde empieza la vista: a donde va el foco cuando desaparece el botón que lo tenía. */
   const raiz = React.useRef<HTMLDivElement>(null);
-  const antes = React.useRef(enLista);
+  const inicio = () =>
+    raiz.current?.querySelector<HTMLElement>('[data-ver-por-dias], [data-tira][aria-expanded="true"]');
+
+  // Pasar de una vista a otra desmonta el botón que se acaba de pulsar. Al
+  // entrar no se ha pulsado ninguno: `?carril=triaje` sin reglas se pinta como
+  // lista mientras carga y acaba en el abanico, y ese cambio no mueve el foco.
+  const antes = React.useRef<boolean | null>(null);
   React.useEffect(() => {
-    if (antes.current === enLista) return;
+    if (isLoading || antes.current === enLista) return;
+    const alEntrar = antes.current == null;
     antes.current = enLista;
-    if (document.activeElement !== document.body) return;
-    raiz.current?.querySelector<HTMLElement>('[data-ver-por-dias], [data-tira][aria-expanded="true"]')?.focus();
-  }, [enLista]);
+    if (!alEntrar && document.activeElement === document.body) inicio()?.focus();
+  }, [enLista, isLoading]);
 
   if (agenda.error) {
     return (
@@ -78,6 +83,7 @@ export default function AgendaView() {
         retirando={agenda.retirando}
         onCancelar={agenda.cancelarRetirada}
         onConfirmar={(seleccion, retirada) => void agenda.confirmarRetirada(seleccion, retirada)}
+        sinOrigen={inicio}
       />
       {agenda.citaAbierta?.cita && (
         <PaginaPliegoDialog

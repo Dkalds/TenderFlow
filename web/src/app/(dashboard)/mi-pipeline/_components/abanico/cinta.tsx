@@ -14,7 +14,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import type { Agenda } from "../../_hooks/use-agenda";
 import { type AgendaContador, claveDe, CONTADORES } from "../agenda/agenda-meta";
-import { finDeContrato, ROTULOS, rotuloDe } from "./abanico-texto";
+import { finDeContrato, ROTULOS, rotuloDe, ventanaDe } from "./abanico-texto";
 import { type Abanico, cuantos, cuentaEn, deLaTira } from "./abanico-tiras";
 import { Ficha } from "./ficha";
 import { DibujoMarca } from "./marca";
@@ -79,7 +79,14 @@ export function Cinta({ abanico, agenda, ahora }: { abanico: Abanico; agenda: Ag
       </div>
       {suya && (
         <div id={id}>
-          <Ficha key={abierta} compromiso={suya} agenda={agenda} variante="outline" ahora={ahora} />
+          <Ficha
+            key={abierta}
+            compromiso={suya}
+            agenda={agenda}
+            cuando={ventanaDe(suya.item)}
+            variante="outline"
+            ahora={ahora}
+          />
         </div>
       )}
     </section>

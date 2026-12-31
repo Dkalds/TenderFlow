@@ -30,8 +30,23 @@ function CerrarX() {
  * to a trigger, it appears centered in the viewport, so the default
  * `transform-origin: center` is correct here (apple-design §7 / emil-design-eng:
  * "modals are exempt — they keep transform-origin: center").
+ *
+ * Al cerrarse, el foco vuelve a lo que lo tenía al abrirse. Radix solo lo hace
+ * con un `DialogTrigger`, y casi todos los de aquí los abre un botón suelto: sin
+ * esto, el foco acaba en el documento.
  */
-function DialogContent({ className, children, ...props }: React.ComponentProps<typeof DialogPrimitive.Content>) {
+function DialogContent({
+  className,
+  children,
+  sinOrigen,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  /** A dónde va el foco si lo que se hizo en el diálogo quitó de la pantalla el botón que lo abrió. */
+  sinOrigen?: () => HTMLElement | null | undefined;
+}) {
+  const origen = React.useRef<Element | null>(null);
   return (
     <DialogPrimitive.Portal>
       <DialogOverlay />
@@ -41,6 +56,19 @@ function DialogContent({ className, children, ...props }: React.ComponentProps<t
           "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
           className,
         )}
+        onOpenAutoFocus={(event) => {
+          origen.current = document.activeElement;
+          onOpenAutoFocus?.(event);
+        }}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          if (event.defaultPrevented) return;
+          const antes = origen.current;
+          const destino = antes?.isConnected && antes !== document.body ? antes : sinOrigen?.();
+          if (!(destino instanceof HTMLElement)) return;
+          event.preventDefault();
+          destino.focus();
+        }}
         {...props}
       >
         {children}

@@ -11,6 +11,7 @@ import {
   nombreDeTira,
   resumenDeTira,
   rotuloDe,
+  ventanaDe,
 } from "../abanico-texto";
 
 /** En UTC aún es 31 de diciembre; en Madrid ya es 1 de enero, y `dias_restantes` cuenta desde ahí. */
@@ -131,9 +132,25 @@ describe("cuandoDe", () => {
     ["más adelante", item({ dias_restantes: 90, due_date: "2027-04-01" }), "despues", "1 abr 2027"],
     ["presentada", item({ dias_restantes: -3, banda: "en_resolucion" }), "sin_fecha", null],
     ["sin fecha", item({ dias_restantes: null, due_date: null }), "sin_fecha", null],
+    // Suelto parecería el plazo de presentación, y es cuándo se espera el nuevo concurso.
+    [
+      "una renovación que aún no toca",
+      { ...ANTICIPADA, dias_restantes: 90, due_date: "2027-04-01" },
+      "despues",
+      "ventana desde el 1 abr 2027",
+    ],
   ] as [string, PipelineAgendaItem, Tira["clave"], string | null][])("%s", (_caso, uno, clave, texto) => {
     expect(cuandoDe(uno, tira(clave))).toBe(texto);
   });
+});
+
+it.each([
+  ["abierta hace días", { dias_restantes: -60 }, "ventana abierta hace 60 días"],
+  ["se abre hoy", { dias_restantes: 0 }, "ventana abierta hoy"],
+  ["aún cerrada", { dias_restantes: 20, due_date: "2027-01-20" }, "ventana desde el mié 20 ene"],
+  ["ya con la renovación preparada", { due_kind: "fin_contrato", dias_restantes: 20 }, null],
+] as [string, Partial<PipelineAgendaItem>, string | null][])("la ventana de un contrato: %s", (_caso, datos, texto) => {
+  expect(ventanaDe({ ...CONTRATO, ...datos })).toBe(texto);
 });
 
 describe("detalleDe", () => {

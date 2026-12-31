@@ -534,14 +534,16 @@ importe largo baja de talla (hasta 16 px) antes que cortarse: nunca `truncate`.
 Los días de la Agenda, en
 [_components/abanico](web/src/app/(dashboard)/mi-pipeline/_components/abanico): una
 tira por día y una siempre abierta. La cerrada lleva el día, y hasta tres marcas
-con su rótulo en vertical; con más de ocho tiras ocupadas, solo las marcas. Un día
+con su rótulo en vertical; si la tira mide menos de 54 px, solo las marcas. Un día
 sin nada es una lámina fina. La abierta lleva el número gigante y hasta tres fichas
 enteras, con un solo botón sólido; el resto, en filas. Por debajo de 64 rem de
 ancho, las mismas tiras van apiladas.
 
 La forma de la marca dice qué es (círculo, oferta; anillo, sin decidir; cuadrado,
 tarea o plazo; círculo con visto, presentada; flechas, contrato por renovar) y el
-tamaño del círculo, su importe. Las dos cosas van también en el nombre accesible.
+tamaño del círculo, su importe. Qué es va también en el nombre accesible; el
+importe se lee en la ficha. Las tareas que cuelgan de una oferta salen en su ficha,
+y como «+N» donde la ficha no se ve.
 
 ### Estados
 

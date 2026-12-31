@@ -138,8 +138,19 @@ export function Ficha({
   );
 }
 
+/** Lo que cuelga de una oferta donde su ficha no se ve: sin esto, esas tareas no salen en ningún sitio. */
+export function YCuelgan({ cuelgan: { length: n } }: Pick<Compromiso, "cuelgan">) {
+  if (n === 0) return null;
+  return (
+    <span className="text-tf-meta flex-none font-semibold">
+      +{n}
+      <span className="sr-only"> {n === 1 ? "tarea o plazo" : "tareas o plazos"}</span>
+    </span>
+  );
+}
+
 export function FilaCompromiso({
-  compromiso: { item },
+  compromiso: { item, cuelgan },
   cuando,
   onAbrir,
 }: {
@@ -157,6 +168,7 @@ export function FilaCompromiso({
       <span className="min-w-0 flex-1 truncate font-medium">
         <Titulo item={item} />
       </span>
+      <YCuelgan cuelgan={cuelgan} />
       {cuando && <span className="text-muted-foreground flex-none">{cuando}</span>}
     </button>
   );

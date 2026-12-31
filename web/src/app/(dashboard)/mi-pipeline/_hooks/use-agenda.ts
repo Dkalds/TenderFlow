@@ -59,13 +59,12 @@ export function useAgenda() {
 
   const soloMios = params.get("mios") === "1";
 
-  const {
-    data,
-    dataUpdatedAt: recibida,
-    isPending,
-    error,
-    refetch,
-  } = usePipelineAgenda({ soloMios, tecnologia, ccaa });
+  const { data, dataUpdatedAt, isPending, error, refetch } = usePipelineAgenda({ soloMios, tecnologia, ccaa });
+
+  // Cuándo llegó lo que se está viendo. Al cambiar de ámbito se sigue viendo la
+  // respuesta anterior mientras llega la nueva, y React Query la fecha en 0.
+  const [recibida, setRecibida] = React.useState(dataUpdatedAt);
+  if (dataUpdatedAt && dataUpdatedAt !== recibida) setRecibida(dataUpdatedAt);
 
   /**
    * Sin reglas activas no puede llegar ninguna señal, así que no hay bandeja

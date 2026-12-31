@@ -115,8 +115,16 @@ export function claseDe(item: PipelineAgendaItem): string {
   return (marca === "tarea" || marca === "renovar" ? etiquetaKind(item) : NOMBRE_MARCA[marca]).toLowerCase();
 }
 
+/** La ventana en la que se espera el nuevo concurso de un contrato: no es ningún plazo, y se dice. */
+export function ventanaDe(item: PipelineAgendaItem): string | null {
+  const dias = item.dias_restantes;
+  if (item.due_kind !== "relicitacion" || dias == null) return null;
+  return dias > 0 ? `ventana desde el ${fechaDeFila(item)}` : `ventana abierta ${cuandoToca(dias)}`;
+}
+
 /** El momento que la tira no dice ya: la hora en la de su día, y el día en las que juntan varios. */
 export function cuandoDe(item: PipelineAgendaItem, tira: Tira): string | null {
+  if (item.due_kind === "relicitacion") return ventanaDe(item);
   if (tira.dia != null) return item.due_hora ? `hasta las ${item.due_hora}` : null;
   const dias = item.dias_restantes;
   if (dias == null || bandaDe(item) === "en_resolucion") return null;
