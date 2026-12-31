@@ -1,0 +1,160 @@
+/** El filtro dicho en palabras: los trozos que se pulsan en el titular. Funciones puras, sin React. */
+import { formatCompactCurrency, formatCurrency, formatDia } from "@/lib/utils";
+import {
+  diaDeNumero,
+  filtrada,
+  SIN_DATO,
+  type Columna,
+  type Dimension,
+  type Filtros,
+  type Magnitud,
+  type Puesto,
+  type Tramo,
+} from "./filtros";
+import type { ColumnaTabla, RotuloValor } from "./orden";
+
+/** Nombre de cada columna en los menús y en el titular de la tabla. */
+export const NOMBRE_COLUMNA: Readonly<Record<ColumnaTabla, string>> = {
+  titulo: "Licitación",
+  tecnologia: "Tecnología",
+  ccaa: "Comunidad",
+  organo: "Órgano",
+  importe: "Importe",
+  cierre: "Cierre",
+  score: "Score",
+  tipo: "Tipo de contrato",
+  procedimiento: "Procedimiento",
+  estado: "Estado",
+  provincia: "Provincia",
+  publicacion: "Publicada",
+};
+
+/** Cómo se llama lo que no trae el dato, en minúscula para que quepa en una frase. */
+export const NOMBRE_SIN_DATO: Readonly<Record<Dimension, string>> = {
+  tecnologia: "sin tecnología identificada",
+  ccaa: "sin comunidad",
+  organo: "sin órgano",
+  tipo: "sin tipo de contrato",
+  procedimiento: "sin procedimiento",
+  estado: "sin estado",
+  provincia: "sin provincia",
+};
+
+export interface Trozo extends Puesto {
+  /** Lo que lo une a la frase: «de», «en», «que cierran». */
+  union: string;
+  texto: string;
+}
+
+/** `[dentro, fuera, conjunción de lo de fuera]`. */
+const UNION: Readonly<Record<Dimension, readonly [string, string, "y" | "ni"]>> = {
+  tipo: ["de", "que no sean de", "ni"],
+  tecnologia: ["de", "sin", "ni"],
+  ccaa: ["en", "fuera de", "y"],
+  provincia: ["en", "fuera de", "y"],
+  organo: ["de", "que no sean de", "ni"],
+  procedimiento: ["por procedimiento", "que no vayan por", "ni"],
+  estado: ["en estado", "que no estén en", "ni"],
+};
+
+/** `Intl` pone «u» y «e» donde tocan: «Salesforce u Oracle». */
+const LISTAS = {
+  o: new Intl.ListFormat("es", { type: "disjunction" }),
+  y: new Intl.ListFormat("es", { type: "conjunction" }),
+};
+
+function enumerar(valores: readonly string[], union: "o" | "y" | "ni"): string {
+  const caben = valores.length > 3 ? [...valores.slice(0, 2), `${valores.length - 2} más`] : valores;
+  if (union !== "ni") return LISTAS[union].format(caben);
+  return caben.length < 2 ? (caben[0] ?? "") : `${caben.slice(0, -1).join(", ")} ni ${caben.at(-1)}`;
+}
+
+/** «100 mil €» si es redondo; si no, entero: redondear un filtro diría otra cosa. */
+export function euros(importe: number): string {
+  const redondo = importe >= 1e6 ? importe % 1e5 === 0 : importe >= 1e4 && importe % 1e3 === 0;
+  return redondo ? formatCompactCurrency(importe) : formatCurrency(importe);
+}
+
+/** «15 ene», y con el año si está a casi un año de hoy. */
+export function rotuloDia(dia: number, hoy: number): string {
+  const iso = diaDeNumero(dia);
+  const texto = formatDia(iso, { day: "numeric", month: "short" });
+  return Math.abs(dia - hoy) > 300 ? `${texto} ${iso.slice(0, 4)}` : texto;
+}
+
+function rango([desde, hasta]: Tramo, hoy: number, hoySolo: string): string {
+  if (hasta === hoy && (desde == null || desde <= hoy)) return hoySolo;
+  if (desde == null) return `hasta el ${rotuloDia(hasta!, hoy)}`;
+  if (hasta == null) return `desde el ${rotuloDia(desde, hoy)}`;
+  if (desde === hasta) return `el ${rotuloDia(desde, hoy)}`;
+  return `del ${rotuloDia(desde, hoy)} al ${rotuloDia(hasta, hoy)}`;
+}
+
+/** Un tramo en palabras: «100 mil € o más», «del 4 ene al 10 ene», «50 o más». */
+export function tramoEnPalabras(m: Magnitud, tramo: Tramo, hoy: number): string {
+  const [desde, hasta] = tramo;
+  if (m === "cierre") return rango(tramo, hoy, "hoy");
+  if (m === "publicacion") {
+    return desde === hoy && hasta == null ? "hoy" : rango([desde, hasta != null && hasta >= hoy ? null : hasta], hoy, "hoy");
+  }
+  if (m === "score") {
+    if (hasta == null) return `${desde} o más`;
+    return desde == null ? `hasta ${hasta}` : `${desde} a ${hasta}`;
+  }
+  if (hasta == null) return `${euros(desde!)} o más`;
+  // Lo que deja el reparto al arrastrar acaba en ,99: el siguiente ya no entra.
+  const sinIncluir = hasta % 1 !== 0;
+  const tope = euros(sinIncluir ? Math.ceil(hasta) : hasta);
+  if (desde == null) return `${sinIncluir ? "menos de" : "hasta"} ${tope}`;
+  return `entre ${euros(desde)} y ${tope}`;
+}
+
+const UNION_TRAMO: Readonly<Record<Magnitud, string>> = {
+  importe: "de",
+  cierre: "que cierran",
+  score: "con Score de",
+  publicacion: "publicadas",
+};
+
+/** El orden en que se leen, que no es el de las columnas. */
+const LECTURA: readonly Columna[] = [
+  "tipo",
+  "tecnologia",
+  "importe",
+  "ccaa",
+  "provincia",
+  "organo",
+  "procedimiento",
+  "estado",
+  "publicacion",
+  "cierre",
+  "score",
+];
+
+const esMagnitud = (c: Columna): c is Magnitud => c in UNION_TRAMO;
+
+export function trozos(filtros: Filtros, rotulo: RotuloValor, hoy: number): Trozo[] {
+  const frase: Trozo[] = [];
+  for (const de of LECTURA) {
+    if (!filtrada(filtros, de)) continue;
+    if (esMagnitud(de)) {
+      frase.push({ de, union: UNION_TRAMO[de], texto: tramoEnPalabras(de, filtros.tramos[de], hoy) });
+      continue;
+    }
+    const [dentro, fuera, enlace] = UNION[de];
+    const { si, no } = filtros.cortes[de];
+    if (si.length) {
+      const [conDato, sinDato] = [si.filter((v) => v !== SIN_DATO), si.includes(SIN_DATO)];
+      const nombres = [...conDato.map((v) => rotulo(de, v)), ...(sinDato ? [NOMBRE_SIN_DATO[de]] : [])];
+      frase.push({ de, union: conDato.length ? dentro : "", texto: enumerar(nombres, "o") });
+    }
+    if (no.length) {
+      const nombres = no.map((v) => (v === SIN_DATO ? `«${NOMBRE_SIN_DATO[de]}»` : rotulo(de, v)));
+      frase.push({ de, fuera: true, union: fuera, texto: enumerar(nombres, enlace) });
+    }
+  }
+  // Detrás del sustantivo y antes de los plazos se entendería peor: el texto va al final.
+  if (filtros.q) frase.push({ de: "q", union: "que hablan de", texto: `«${filtros.q}»` });
+  if (filtros.etiqueta) frase.push({ de: "etiqueta", union: "con tu etiqueta", texto: filtros.etiqueta });
+  return frase;
+}

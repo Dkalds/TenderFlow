@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import { conTramo, conValor, diaDeNumero, SIN_DATO, SIN_FILTROS, type Filtros } from "../filtros";
+import { leerFrase, sumarLectura, terminosDe } from "../frase";
+import { trozos } from "../titular";
+import { HOY, rotulo } from "./fixtures";
+
+const uno = (valor: string, nombre = valor) => ({ valor, nombre });
+const TERMINOS = [
+  ...terminosDe("tecnologia", [
+    uno("SAP"),
+    uno("ORACLE", "Oracle"),
+    uno("MICROSOFT", "Microsoft Dynamics / Azure"),
+    uno("DATOS_IA", "Datos e IA"),
+    uno("RRHH_NOMINA", "RRHH y nómina"),
+  ]),
+  ...terminosDe("ccaa", [uno("Cataluña"), uno("Comunidad de Madrid"), uno("Aragón")]),
+  ...terminosDe("organo", [uno("Ayuntamiento de Madrid")]),
+  ...terminosDe("tipo", [uno("2", "Servicios")]),
+];
+const lee = (frase: string) => leerFrase(frase, TERMINOS, HOY);
+const enPalabras = (filtros: Filtros) =>
+  trozos(filtros, rotulo, HOY)
+    .map((t) => `${t.union} ${t.texto}`.trim())
+    .join(" ")
+    // `Intl` separa la cifra del símbolo con un espacio duro.
+    .replace(/\u00a0/g, " ");
+const dicho = (frase: string) => enPalabras(lee(frase).filtros);
+const cierre = (frase: string) => lee(frase).filtros.tramos.cierre.map((d) => d && diaDeNumero(d));
+
+describe("leer una frase", () => {
+  it("la entera: tecnología, importe, comunidad fuera y plazo", () => {
+    expect(dicho("SAP o Oracle de más de 100 mil, sin Madrid, que cierren antes del 20 de enero")).toBe(
+      "de SAP u Oracle de 100 mil € o más fuera de Comunidad de Madrid que cierran hasta el 19 ene",
+    );
+  });
+
+  it("lo que se niega alcanza a toda la lista, y no a lo que viene después", () => {
+    const { tecnologia, ccaa } = lee("sin SAP, Oracle ni Microsoft en Cataluña").filtros.cortes;
+    expect(tecnologia).toEqual({ si: [], no: ["SAP", "ORACLE", "MICROSOFT"] });
+    expect(ccaa).toEqual({ si: ["Cataluña"], no: [] });
+    expect(lee("SAP pero no Oracle").filtros.cortes.tecnologia).toEqual({ si: ["SAP"], no: ["ORACLE"] });
+  });
+
+  it("el nombre más largo gana: el Ayuntamiento de Madrid no es Madrid", () => {
+    const { organo, ccaa } = lee("ayuntamiento de madrid").filtros.cortes;
+    expect([organo.si, ccaa.si]).toEqual([["Ayuntamiento de Madrid"], []]);
+  });
+
+  it.each([
+    ["entre 50 y 200 mil euros", "de entre 50 mil € y 200 mil €"],
+    ["menos de 1,5 millones", "de hasta 1,5 M €"],
+    ["desde 40.000 hasta 90.000", "de entre 40 mil € y 90 mil €"],
+    ["con score de más de 70", "con Score de 70 o más"],
+    ["las calientes", "con Score de 75 o más"],
+    ["publicadas en los últimos 7 días", "publicadas desde el 24 dic"],
+    ["servicios de nómina", "de Servicios de RRHH_NOMINA"],
+  ])("«%s»", (frase, esperado) => expect(dicho(frase)).toBe(esperado));
+
+  it.each([
+    ["cierran hoy", [null, "2026-12-31"]],
+    ["mañana", ["2027-01-01", "2027-01-01"]],
+    ["esta semana", [null, "2027-01-03"]],
+    ["la semana que viene", ["2027-01-04", "2027-01-10"]],
+    ["en 10 días", [null, "2027-01-10"]],
+    ["este mes", [null, "2026-12-31"]],
+    ["en febrero", ["2027-02-01", "2027-02-28"]],
+    ["desde el 3 de enero hasta el 9 de enero", ["2027-01-03", "2027-01-09"]],
+    ["después del 15 de marzo", ["2027-03-15", null]],
+  ])("el plazo de «%s»", (frase, esperado) => expect(cierre(frase)).toEqual(esperado));
+
+  it("lo que no entiende se busca como texto, con sus tildes", () => {
+    expect(lee("SAP con migración a S/4HANA en Aragón").filtros.q).toBe("migración S/4HANA");
+    expect(lee("licitaciones de SAP").filtros.q).toBe("");
+    expect(lee("menos de 3 lotes").filtros.q).toBe("3 lotes");
+  });
+});
+
+describe("sumar a lo que ya había", () => {
+  const antes = conValor(conTramo(SIN_FILTROS, "importe", [1e5, null]), "ccaa", "Aragón", "solo");
+
+  it("añade, sustituye el tramo y lo último dicho manda", () => {
+    const f = sumarLectura(antes, lee("cataluña sin aragón, menos de 50 mil"));
+    expect(f.cortes.ccaa).toEqual({ si: ["Cataluña"], no: ["Aragón"] });
+    expect(f.tramos.importe).toEqual([null, 50_000]);
+  });
+
+  it("«solo» deja fuera lo de antes en esa columna y respeta las demás", () => {
+    const f = sumarLectura(antes, lee("solo Cataluña"));
+    expect(f.cortes.ccaa.si).toEqual(["Cataluña"]);
+    expect(f.tramos.importe).toEqual([1e5, null]);
+  });
+});
+
+describe("el titular", () => {
+  it("dice menos de lo que se arrastra y hasta lo que se escribe", () => {
+    expect(enPalabras(conTramo(SIN_FILTROS, "importe", [null, 199_999.99]))).toBe("de menos de 200 mil €");
+    expect(enPalabras(conTramo(SIN_FILTROS, "importe", [123_456, null]))).toBe("de 123.456 € o más");
+  });
+
+  it("abrevia las listas largas y nombra lo que no trae dato", () => {
+    const f = ["A", "B", "C", "D"].reduce((acc, v) => conValor(acc, "ccaa", v, "alterna"), SIN_FILTROS);
+    expect(enPalabras(f)).toBe("en A, B o 2 más");
+    expect(enPalabras(conValor(SIN_FILTROS, "tecnologia", SIN_DATO, "solo"))).toBe("sin tecnología identificada");
+  });
+});
