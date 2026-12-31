@@ -275,6 +275,58 @@ def test_la_agenda_y_el_cierre_asistido_solo_ven_la_adjudicacion_del_lote_perseg
     )
 
 
+@dataclass(frozen=True)
+class _Caso:
+    """Una oportunidad abierta hoy y la adjudicación que consta de su expediente."""
+
+    vista_hace: int = 1
+    acaba_en: int | None = 150
+    lote_adjudicado: str | None = None
+    lote_perseguido: str | None = None
+    status: str = "identified"
+
+
+@pytest.mark.parametrize(
+    ("caso", "anticipada", "avisos"),
+    [
+        pytest.param(_Caso(), True, 0, id="ya_adjudicado"),
+        pytest.param(_Caso(vista_hace=-1), False, 1, id="se_adjudico_despues"),
+        pytest.param(_Caso(acaba_en=None), True, 0, id="sin_fecha_de_fin"),
+        # Un contrato que ya había terminado no se está anticipando.
+        pytest.param(_Caso(acaba_en=-400), False, 1, id="ya_terminado"),
+        pytest.param(
+            _Caso(lote_adjudicado="1", lote_perseguido="2"), False, 0, id="adjudicado_otro_lote"
+        ),
+        # Hay una oferta esperando resultado: el aviso es el que lo trae.
+        pytest.param(_Caso(status="submitted"), True, 1, id="con_oferta_presentada"),
+    ],
+)
+def test_anticipar_es_abrir_la_oportunidad_con_el_contrato_ya_adjudicado(
+    escenario: _Escenario, caso: _Caso, anticipada: bool, avisos: int
+) -> None:
+    hoy = hoy_peninsular()
+    fin = None if caso.acaba_en is None else (hoy + timedelta(days=caso.acaba_en)).isoformat()
+    _adjudicar(("Indra", caso.lote_adjudicado))
+    with connect() as conn:
+        conn.execute(
+            "UPDATE adjudicaciones SET primera_extraccion = %s WHERE licitacion_id = %s",
+            ((datetime.now(UTC) - timedelta(days=caso.vista_hace)).isoformat(), _SAP),
+        )
+        conn.execute("UPDATE licitaciones SET fecha_fin = %s WHERE id_externo = %s", (fin, _SAP))
+        conn.execute(
+            "UPDATE pursuits SET lote_numero = %s, status = %s WHERE licitacion_id = %s",
+            (caso.lote_perseguido, caso.status, _SAP),
+        )
+
+    fila = escenario.pursuits()[_SAP]
+
+    assert fila["anticipada"] is anticipada
+    assert (fila["contrato_fin"], fila["contrato_fin_origen"]) == (
+        (fin, "real" if fin else "desconocida") if anticipada else (None, None)
+    )
+    assert len(_avisos_de_cierre(escenario)) == avisos
+
+
 def test_el_importe_del_aviso_no_suma_una_ute_por_miembro(escenario: _Escenario) -> None:
     """La fuente repite el importe íntegro en la fila de cada miembro de la UTE."""
     _adjudicar(("Accenture", "1"), ("Socia SA", "1"), ("Indra", "2"), importe=100_000)
