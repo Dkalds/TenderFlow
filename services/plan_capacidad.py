@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date, timedelta
 from graphlib import TopologicalSorter
+from itertools import count
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
@@ -58,8 +59,13 @@ class TareaPlan(TramoOferta):
     #: Título del expediente. Lo pone quien tiene las oportunidades; el plan no lo usa.
     oportunidad: str | None = None
     cierre: date | None
-    #: Último día para trabajar en la oferta, aunque la tarea venciera antes.
-    _tope: date | None = PrivateAttr(default=None)
+    #: Último día en que sirve hacerla, sin contar las que van detrás. Si ya venció,
+    #: el último de la oferta: mientras siga abierta, se puede hacer.
+    _plazo: date = PrivateAttr(default=date.max)
+    _atrasada: bool = PrivateAttr(default=False)
+    _sucesoras: list[int] = PrivateAttr(default_factory=list)
+    #: Puesto en que el plan la colocó: las que van detrás, antes.
+    _orden: int = PrivateAttr(default=0)
     #: Centésimas de hora reservadas cada día.
     _reservas: dict[date, int] = PrivateAttr(default_factory=dict)
 
@@ -132,14 +138,13 @@ def carga_proxima(
     hasta += timedelta(weeks=SEMANAS_PROXIMAS, days=-1)
     activos = {persona.user_id for persona in plan.personas}
     libres = {p.user_id: dict(p._libres) for p in plan.personas if p.horas_semanales is not None}
-    #: Los mismos días antes de reservar nada para las ofertas del horizonte.
-    vacios = {uid: dict(dias) for uid, dias in libres.items()}
     sin_cabida = dict.fromkeys(libres, 0)
+    inicios = {t.tarea_id: t.inicio for t in plan.tareas if t.inicio}
     cargas: dict[int | None, dict[int, OfertaEnCarga]] = {uid: {} for uid in (*activos, None)}
-    plazos: dict[tuple[int | None, int], list[tuple[date, float]]] = {}
+    contadas: dict[int | None, list[TareaPlan]] = {uid: [] for uid in cargas}
     sin_horas = sin_fecha = 0
-    for tarea in plan.tareas:
-        if tarea.cierre is not None and tarea.cierre < hoy:
+    for tarea in sorted(plan.tareas, key=lambda t: t._orden):
+        if tarea._plazo < hoy:
             continue
         if tarea.limite is None:
             sin_fecha += 1
@@ -150,23 +155,17 @@ def carga_proxima(
         if tarea.limite > plan.hasta:
             continue
         uid = tarea.user_id if tarea.user_id in activos else None
-        # Una tarea atrasada se puede hacer mientras la oferta siga abierta.
-        atrasada = tarea.limite < hoy
-        plazo = min(tarea._tope or hasta, hasta) if atrasada else tarea.limite
         if uid in libres:
-            reservas, faltan = tarea._reservas, round((tarea.sin_cabida or 0) * 100)
-            if atrasada:
-                reservas, faltan = _reservar_dias(libres[uid], tarea.horas, plazo, hoy)
+            faltan = round((tarea.sin_cabida or 0) * 100)
+            if tarea._atrasada:
+                tarea._reservas, faltan = _colocar(tarea, libres[uid], inicios, hoy, hasta)
             sin_cabida[uid] += faltan
-            horas = (sum(h for dia, h in reservas.items() if dia <= hasta) + faltan) / 100
-            if horas and not atrasada:
-                for dia, reserva in reservas.items():
-                    vacios[uid][dia] += reserva
+            horas = (sum(h for dia, h in tarea._reservas.items() if dia <= hasta) + faltan) / 100
         else:
             horas = tarea.horas if tarea.limite <= hasta else 0
         if not horas:
             continue
-        plazos.setdefault((uid, tarea.pursuit_id), []).append((plazo, tarea.horas))
+        contadas[uid].append(tarea)
         titulo, cliente = ofertas[tarea.pursuit_id]
         cierre = tarea.cierre or max(tarea.limite, hoy)
         oferta = cargas[uid].setdefault(
@@ -188,21 +187,26 @@ def carga_proxima(
         if cierre > oferta.cierre:
             oferta.cierre, oferta.dias = cierre, (cierre - hoy).days
 
-    for (uid, pursuit_id), suyos in plazos.items():
-        oferta = cargas[uid][pursuit_id]
-        oferta.caben_en = [
-            otra
-            for otra, dias in libres.items()
-            if otra != uid and not sin_cabida[otra] and not _faltan(dias, suyos, hoy)
-        ]
-        if uid in libres and sin_cabida[uid]:
-            demas = [
-                p
-                for (otro, otra_oferta), tareas in plazos.items()
-                if otro == uid and otra_oferta != pursuit_id
-                for p in tareas
+    # shortcut: no recoloca a quien hace la tarea previa de una que cambia de manos,
+    # hasta que las previas entre personas sean habituales.
+    for uid, tareas in contadas.items():
+        #: Sus días sin reservar nada para estas ofertas.
+        vacios = dict(libres.get(uid, {})) if uid is not None else {}
+        for tarea in tareas:
+            for dia, reserva in tarea._reservas.items():
+                vacios[dia] += reserva
+        for pursuit_id, oferta in cargas[uid].items():
+            la_oferta = [t for t in tareas if t.pursuit_id == pursuit_id]
+            oferta.caben_en = [
+                otra
+                for otra, dias in libres.items()
+                if otra != uid
+                and not sin_cabida[otra]
+                and not _faltan(la_oferta, dias, inicios, hoy, hasta)
             ]
-            oferta.faltarian = _faltan(vacios[uid], demas, hoy) / 100
+            if uid in libres and sin_cabida[uid]:
+                demas = [t for t in tareas if t.pursuit_id != pursuit_id]
+                oferta.faltarian = _faltan(demas, vacios, inicios, hoy, hasta) / 100
 
     def ordenadas(uid: int | None) -> list[OfertaEnCarga]:
         return sorted(cargas[uid].values(), key=lambda o: (o.cierre, o.pursuit_id))
@@ -254,12 +258,36 @@ def _reservar_dias(
     return reservas, faltan
 
 
-def _faltan(libres: Mapping[date, int], plazos: list[tuple[date, float]], hoy: date) -> int:
-    """Centésimas de hora que no entran en esos días al colocar unas tareas con su plazo."""
-    dias = dict(libres)
-    return sum(
-        _reservar_dias(dias, horas, plazo, hoy)[1] for plazo, horas in sorted(plazos, reverse=True)
+def _colocar(
+    tarea: TareaPlan, dias: dict[date, int], inicios: dict[int, date], hoy: date, hasta: date
+) -> tuple[dict[date, int], int]:
+    """Coloca la tarea en ``dias`` desde su propio plazo, no desde el que le dejó otra agenda."""
+    limite = min(
+        [tarea._plazo, *(inicios[s] - _DIA for s in tarea._sucesoras if s in inicios)],
     )
+    # Lo atrasado, cuanto antes: solo lo que no quepa hasta ``hasta`` se va más allá.
+    pronto = min(limite, hasta) if tarea._atrasada else limite
+    reservas, faltan = _reservar_dias(dias, tarea.horas or 0, pronto, hoy)
+    if faltan and pronto < limite:
+        despues, faltan = _reservar_dias(dias, faltan / 100, limite, hoy)
+        reservas |= despues
+    if reservas:
+        inicios[tarea.tarea_id] = min(reservas)
+    return reservas, faltan
+
+
+def _faltan(
+    tareas: list[TareaPlan],
+    libres: Mapping[date, int],
+    inicios: Mapping[int, date],
+    hoy: date,
+    hasta: date,
+) -> int:
+    """Centésimas de hora que no entran en esos días si una persona hace esas tareas."""
+    dias, desde = dict(libres), dict(inicios)
+    for tarea in tareas:
+        desde.pop(tarea.tarea_id, None)
+    return sum(_colocar(tarea, dias, desde, hoy, hasta)[1] for tarea in tareas)
 
 
 def _reservar(
@@ -358,9 +386,13 @@ def planificar(
         pid, tid = tarea["pursuit_id"], tarea["id"]
         plazo = plazo_presentacion(cierres[pid], hoy=hoy)
         cierre = plazo.fecha
-        # Con hora de corte no se presupone que haya una jornada entera ese día.
-        tope = cierre - _DIA if cierre and plazo.hora and cierre > date.min else cierre
+        # Con hora de corte no se presupone que haya una jornada entera ese día; si es
+        # hoy y aún no ha llegado, lo que queda del día sí sirve.
+        tope = cierre
+        if cierre and plazo.hora and cierre > date.min and (cierre != hoy or plazo.vencido):
+            tope = cierre - _DIA
         vence = a_fecha(tarea["vence"])
+        atrasada = vence is not None and vence < hoy
         tramos[tid] = TareaPlan(
             tarea_id=tid,
             titulo=tarea["titulo"],
@@ -370,13 +402,16 @@ def planificar(
             cierre=cierre,
             limite=min((f for f in (tope, vence) if f), default=None),
         )
-        tramos[tid]._tope = tope
+        tramos[tid]._atrasada = atrasada
+        tramos[tid]._plazo = min(f for f in (hasta, tope, None if atrasada else vence) if f)
+        tramos[tid]._sucesoras = sucesoras[tid]
         for previa in tarea["dependencias"]:
             if previa in sucesoras:
                 sucesoras[previa].append(tid)
                 con_previas.add(tid)
     orden = TopologicalSorter(sucesoras)
     orden.prepare()
+    puesto = count()
     while orden.is_active():
         disponibles_ids = orden.get_ready()
         for tid in disponibles_ids:
@@ -393,6 +428,7 @@ def planificar(
             key=lambda t: (tramos[t].limite or date.max, t in con_previas),
             reverse=True,
         ):
+            tramos[tid]._orden = next(puesto)
             _reservar(tramos[tid], libres, personas, hoy, hasta)
         orden.done(*disponibles_ids)
 

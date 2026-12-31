@@ -78,9 +78,15 @@ export function bloquesDe(columna: Columna, total: number): Bloque[] {
 export const nombreBloque = ({ ofertas }: Bloque) =>
   ofertas.length === 1 ? nombreOferta(ofertas[0]) : `Otras ${formatNumber(ofertas.length)}`;
 
-/** Si le caben antes de su plazo lo dice el backend, oferta a oferta; juntas, tampoco pueden pasar de lo que tiene libre. */
+/**
+ * Si le cabe antes de su plazo lo dice el backend, oferta a oferta.
+ *
+ * shortcut: varias juntas se miran una a una y contra sus horas libres, así que dos
+ * con el mismo cierre pueden no caber a la vez; pasarlo al backend si se agrupan más
+ * que las muy pequeñas.
+ */
 export const cabe = ({ user_id, libres }: Persona, { ofertas, horas: suyas }: Bloque) =>
-  ofertas.every(({ caben_en }) => caben_en.includes(user_id)) && (libres ?? 0) >= suyas;
+  ofertas.every(({ caben_en }) => caben_en.includes(user_id)) && (ofertas.length === 1 || (libres ?? 0) >= suyas);
 
 /**
  * Lo primero que hay que repartir: lo que no lleva nadie y, si no, de quien va más
@@ -96,11 +102,8 @@ export function bloqueInicial(columnas: Columna[], personas: Persona[], total: n
   const exceso = -(nadieOPeor.libres ?? 0);
   if (exceso <= 0) return bloques[0].clave;
   const otros = personas.filter(({ user_id }) => user_id !== nadieOPeor.user_id);
-  const quita = ({ ofertas }: Bloque) =>
-    Math.min(
-      exceso,
-      ofertas.reduce((total, { faltarian }) => total + exceso - faltarian, 0),
-    );
+  // De varias juntas, al menos lo que quita la mejor: sus ahorros se solapan y no se suman.
+  const quita = ({ ofertas }: Bloque) => exceso - Math.min(...ofertas.map(({ faltarian }) => faltarian));
   const [mejor] = bloques
     .filter((bloque) => quita(bloque) > 0 && otros.some((persona) => cabe(persona, bloque)))
     .sort((a, b) => quita(b) - quita(a) || a.horas - b.horas);

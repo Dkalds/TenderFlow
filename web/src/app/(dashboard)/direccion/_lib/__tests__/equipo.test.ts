@@ -102,6 +102,14 @@ describe("la oferta que se propone mover", () => {
     expect(elegida(proxima([ana, persona("Irene", 40)]))).toBe(60);
   });
 
+  it("varias pequeñas juntas no quitan la suma de lo que quita cada una", () => {
+    const ana = { ...persona("Ana", 40, [12, 8, 8]), libres: -16 };
+    const [grande, ...pequenas] = ana.ofertas;
+    grande.faltarian = 4;
+    for (const pequena of pequenas) pequena.faltarian = 8;
+    expect(elegida(proxima([ana, persona("Luis", 160)]))).toBe(12);
+  });
+
   it("si nada cabe en nadie propone igualmente la primera, y sin ofertas no propone nada", () => {
     expect(elegida(proxima([persona("Ana", 10, [90, 80])]))).toBe(90);
     expect(elegida(proxima([persona("Ana", 10)]))).toBeUndefined();
@@ -115,6 +123,9 @@ describe("la oferta que se propone mover", () => {
     ana.ofertas[0].caben_en = [];
     ana.ofertas[2].caben_en = [];
     expect([cabe(irene, grande), cabe(irene, pequenas)]).toEqual([false, false]);
+    // Una sola puede cerrar después de estas semanas: manda el backend, no las horas libres de ahora.
+    ana.ofertas[0].caben_en = [irene.user_id];
+    expect(cabe({ ...irene, libres: 30 }, grande)).toBe(true);
     // Cada una por separado sí, pero no las dos.
     ana.ofertas[2].caben_en = [irene.user_id];
     expect(cabe({ ...irene, libres: 8 }, pequenas)).toBe(false);

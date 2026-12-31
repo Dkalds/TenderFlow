@@ -272,3 +272,48 @@ def test_una_tarea_atrasada_se_puede_hacer_mientras_la_oferta_siga_abierta():
     assert (ana.libres, ana.ofertas[0].horas) == (34, 6)
     # A cinco horas por semana, una se queda fuera.
     assert luis.libres == -1
+
+
+def test_una_tarea_atrasada_que_no_cabe_en_estas_semanas_sigue_hasta_el_cierre():
+    tareas = [_tarea(1, 40), {**_tarea(2, 8, vence="2026-10-08"), "pursuit_id": 6}]
+    [ana] = _proxima({1: 10}, tareas, {5: "2026-11-06", 6: "2026-12-04"}).personas
+    assert (ana.libres, ana.comprometidas) == (0, 40)
+
+
+def test_la_previa_sin_dias_antes_de_la_siguiente_no_cabe():
+    """Luis necesita la semana entera: a Ana no le queda ni un día para la suya."""
+    tareas = [_tarea(1, 16), _tarea(2, 40, [1], usuario=2)]
+    ana, luis = _proxima({1: 40, 2: 40}, tareas, {5: "2026-10-16"}).personas
+    assert (ana.libres, luis.libres) == (-16, 120)
+
+
+def test_lo_que_cierra_hoy_a_una_hora_aun_se_puede_hacer_hasta_que_pasa():
+    lejos = date(2099, 10, 12)  # lunes; la hora de corte se compara con el reloj
+    tareas = [_tarea(1, 1), {**_tarea(2, 10, usuario=None), "pursuit_id": 6}]
+    cierres = {5: "2099-10-12T21:30:00Z", 6: "2099-10-30"}
+    carga = _proxima({1: 40, 2: 40}, tareas, cierres, hoy=lejos)
+    assert carga.personas[0].libres == 159
+    assert carga.sin_asignar[0].caben_en == [1, 2]
+
+    vencida = _proxima({1: 40}, [_tarea(1, 1)], {5: "2026-10-12T08:00:00Z"})
+    assert (vencida.personas[0].libres, vencida.personas[0].ofertas) == (160, [])
+
+
+def test_pasar_una_oferta_recoloca_sus_tareas_en_la_agenda_de_quien_la_recibe():
+    """La agenda llena de Ana adelanta sus tareas; en la de Luis no hace falta."""
+    tareas = [
+        {**_tarea(3, 8), "pursuit_id": 6},
+        {**_tarea(4, 8, [3]), "pursuit_id": 6},
+        _tarea(1, 32),
+        _tarea(2, 8, [1]),
+    ]
+    ana, luis = _proxima({1: 40, 2: 40}, tareas, {5: "2026-10-16", 6: "2026-10-16"}).personas
+    assert ana.libres < 0
+    assert {o.pursuit_id: (o.caben_en, o.faltarian) for o in ana.ofertas} == {
+        5: ([2], 0),
+        6: ([2], 0),
+    }
+    # Pasada de verdad, sale lo mismo que se había dicho.
+    pasada = [{**t, "responsable_user_id": 2} if t["pursuit_id"] == 5 else t for t in tareas]
+    ana, luis = _proxima({1: 40, 2: 40}, pasada, {5: "2026-10-16", 6: "2026-10-16"}).personas
+    assert (ana.libres, luis.libres) == (144, 120)
