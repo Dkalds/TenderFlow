@@ -10,7 +10,7 @@ from datetime import date
 from typing import Any
 
 from services.carga_equipo import CargaEquipo, CargaResponsable, construir_carga
-from services.plan_capacidad import TramoOferta, planificar
+from services.plan_capacidad import TramoOferta, carga_proxima, planificar
 
 HOY = date(2026, 10, 9)
 
@@ -182,3 +182,39 @@ def test_dos_ofertas_no_reservan_la_misma_hora_y_se_respeta_un_cero_declarado():
     assert plan.personas[0].semanas[0].comprometidas == 2
     assert plan.personas[0].semanas[0].sin_cabida == 0.5
     assert plan.personas[1].semanas[0].disponibles == 0
+
+
+def test_la_carga_proxima_suma_por_persona_y_oferta_lo_que_hay_que_terminar():
+    lunes = date(2026, 10, 12)
+    plan = planificar(
+        lunes,
+        {1: "Ana", 2: "Luis"},
+        [{"user_id": 1, "horas_semanales": 10, "ausencias": []}],
+        [
+            _tarea(1, 30),
+            _tarea(2, 15),
+            {**_tarea(3, 4), "pursuit_id": 6},
+            {**_tarea(4, 8), "pursuit_id": 7},  # cierra después de las cuatro semanas
+            {**_tarea(5, 9), "pursuit_id": 8},  # el plazo ya pasó
+            _tarea(6, None),
+            {**_tarea(7, 2), "pursuit_id": 9},  # ni la tarea ni la oferta tienen fecha
+            _tarea(8, 3, usuario=None),
+            _tarea(9, 1, usuario=99),  # ya no está en el equipo
+        ],
+        {5: "2026-11-06", 6: "2026-10-16", 7: "2026-11-09", 8: "2026-10-01", 9: None},
+    )
+    carga = carga_proxima(plan, lunes, {i: (f"Oferta {i}", "Adif") for i in range(5, 10)})
+    ana, luis = carga.personas
+    assert carga.hasta == date(2026, 11, 8)
+    # Cuatro semanas de diez horas, y nueve de más.
+    assert (ana.disponibles, ana.comprometidas, ana.libres) == (40, 49, -9)
+    assert [(o.pursuit_id, o.horas, o.dias, sorted(o.tareas)) for o in ana.ofertas] == [
+        (6, 4, 4, [3]),
+        (5, 45, 25, [1, 2]),
+    ]
+    # Sin horas declaradas no se sabe si está libre.
+    assert (luis.disponibles, luis.libres, luis.ofertas) == (None, None, [])
+    assert [(o.pursuit_id, o.horas, sorted(o.tareas)) for o in carga.sin_asignar] == [
+        (5, 4, [8, 9])
+    ]
+    assert (carga.sin_horas, carga.sin_fecha) == (1, 1)

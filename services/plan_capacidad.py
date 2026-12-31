@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date, timedelta
 from graphlib import TopologicalSorter
 
@@ -12,6 +13,9 @@ from shared.dates import a_fecha, plazo_presentacion
 
 _DIA = timedelta(days=1)
 _SEMANAS = 12
+
+#: Horizonte del reparto entre personas: esta semana y las tres siguientes.
+SEMANAS_PROXIMAS = 4
 
 
 class Disponibilidad(BaseModel):
@@ -59,6 +63,123 @@ class PlanCapacidad(BaseModel):
     personas: list[PersonaPlan]
     tareas: list[TareaPlan]
     simulacion: TramoOferta | None
+
+
+class OfertaEnCarga(BaseModel):
+    """Lo que le queda por hacer a una persona en una oferta."""
+
+    pursuit_id: int
+    titulo: str
+    cliente: str | None = None
+    horas: float
+    #: Cierre de la oferta o, si no lo tiene, el último día de esas tareas.
+    cierre: date
+    dias: int = Field(ge=0)
+    #: Las tareas que suman esas horas: pasar la oferta a otra persona es pasarlas.
+    tareas: list[int]
+
+
+class PersonaEnCarga(BaseModel):
+    user_id: int
+    nombre: str
+    #: ``None`` si no ha declarado sus horas: no hay con qué comparar la carga.
+    disponibles: float | None
+    comprometidas: float
+    #: Disponibles menos comprometidas. Negativo si tiene más de lo que le cabe.
+    libres: float | None
+    #: Por fecha de cierre: la primera es la que antes hay que entregar.
+    ofertas: list[OfertaEnCarga]
+
+
+class CargaProxima(BaseModel):
+    """Lo que hay que terminar en las próximas semanas, oferta a oferta."""
+
+    semanas: int
+    hasta: date
+    personas: list[PersonaEnCarga]
+    #: Horas de oferta que no lleva nadie del equipo.
+    sin_asignar: list[OfertaEnCarga]
+    #: Tareas de esas ofertas que nadie ha estimado, y tareas sin ninguna fecha:
+    #: no suman, y se dicen para que la carga no parezca menor de lo que es.
+    sin_horas: int = Field(ge=0)
+    sin_fecha: int = Field(ge=0)
+
+
+def carga_proxima(
+    plan: PlanCapacidad, hoy: date, ofertas: Mapping[int, tuple[str, str | None]]
+) -> CargaProxima:
+    """El plan resumido por persona y oferta. ``ofertas`` da título y cliente de cada una.
+
+    Cuenta lo que hay que **terminar** en el horizonte, no lo que se empezaría en
+    él: es lo que se puede repartir hoy. Una oferta con el cierre pasado no pide
+    trabajo.
+    """
+    hasta = plan.personas[0].semanas[0].lunes if plan.personas else hoy
+    hasta += timedelta(weeks=SEMANAS_PROXIMAS, days=-1)
+    activos = {persona.user_id for persona in plan.personas}
+    cargas: dict[int | None, dict[int, OfertaEnCarga]] = {uid: {} for uid in (*activos, None)}
+    sin_horas = sin_fecha = 0
+    for tarea in plan.tareas:
+        if tarea.cierre is not None and tarea.cierre < hoy:
+            continue
+        if tarea.limite is None:
+            sin_fecha += 1
+            continue
+        if tarea.limite > hasta:
+            continue
+        if tarea.horas is None:
+            sin_horas += 1
+            continue
+        titulo, cliente = ofertas[tarea.pursuit_id]
+        cierre = tarea.cierre or max(tarea.limite, hoy)
+        suyas = cargas[tarea.user_id if tarea.user_id in activos else None]
+        oferta = suyas.setdefault(
+            tarea.pursuit_id,
+            OfertaEnCarga(
+                pursuit_id=tarea.pursuit_id,
+                titulo=titulo,
+                cliente=cliente,
+                horas=0,
+                cierre=cierre,
+                dias=(cierre - hoy).days,
+                tareas=[],
+            ),
+        )
+        oferta.horas = round(oferta.horas + tarea.horas, 2)
+        oferta.tareas.append(tarea.tarea_id)
+        if cierre > oferta.cierre:
+            oferta.cierre, oferta.dias = cierre, (cierre - hoy).days
+
+    def ordenadas(uid: int | None) -> list[OfertaEnCarga]:
+        return sorted(cargas[uid].values(), key=lambda o: (o.cierre, o.pursuit_id))
+
+    personas = []
+    for persona in plan.personas:
+        suyas_ordenadas = ordenadas(persona.user_id)
+        comprometidas = round(sum(o.horas for o in suyas_ordenadas), 2)
+        disponibles = (
+            round(sum(s.disponibles or 0 for s in persona.semanas[:SEMANAS_PROXIMAS]), 2)
+            if persona.horas_semanales is not None
+            else None
+        )
+        personas.append(
+            PersonaEnCarga(
+                user_id=persona.user_id,
+                nombre=persona.nombre,
+                disponibles=disponibles,
+                comprometidas=comprometidas,
+                libres=round(disponibles - comprometidas, 2) if disponibles is not None else None,
+                ofertas=suyas_ordenadas,
+            )
+        )
+    return CargaProxima(
+        semanas=SEMANAS_PROXIMAS,
+        hasta=hasta,
+        personas=personas,
+        sin_asignar=ordenadas(None),
+        sin_horas=sin_horas,
+        sin_fecha=sin_fecha,
+    )
 
 
 def _reservar(

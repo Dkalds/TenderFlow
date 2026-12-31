@@ -609,6 +609,148 @@ class TestObjetivo:
         assert (objetivo.objetivo_eur, objetivo.pct, objetivo.falta_eur) == (None, None, None)
 
 
+class TestCumbre:
+    """El año contrato a contrato, y las ofertas que todavía lo pueden cambiar."""
+
+    def test_una_entrada_por_contrato_ganado_en_el_orden_en_que_se_cerro(self) -> None:
+        filas = [
+            _cierre("won", adjudicado=200_000, dias=90, tender_organo="Adif"),
+            _cierre("won", adjudicado=100_000, tender_organo="Renfe", tender_tecnologia="SAP, ERP"),
+            _cierre("won"),  # sin importe no tiene altura: la cuenta `ganadas_sin_importe`
+            _cierre("lost", tender_organo="Aena"),
+        ]
+        # Como el objetivo, no depende del periodo que se mire.
+        cumbre = _cuadro(filas, ventana=Ventana(_dia(2026, 9))).cumbre
+        assert cumbre is not None and cumbre.hoy == AHORA.date()
+        assert [(c.cliente, c.tecnologia, c.importe_eur, c.fecha) for c in cumbre.ganadas] == [
+            ("Renfe", "SAP", 100_000, date(2026, 1, 31)),
+            ("Adif", None, 200_000, date(2026, 4, 1)),
+        ]
+
+    def test_se_compara_con_el_mismo_dia_del_anio_pasado(self) -> None:
+        filas = [
+            _cierre("won", adjudicado=500_000),
+            _cierre("won", adjudicado=300_000, closed_at="2025-10-09T08:00:00+00:00"),
+            _cierre("won", adjudicado=900_000, closed_at="2025-10-10T08:00:00+00:00"),
+        ]
+        cumbre = _cuadro(filas).cumbre
+        assert cumbre is not None
+        assert (cumbre.ganado_hace_un_anio_eur, cumbre.delta_eur) == (300_000, 200_000)
+
+    def test_sin_cierres_el_anio_pasado_no_hay_con_que_comparar(self) -> None:
+        """Un año sin apuntar no es un año sin ganar."""
+        cumbre = _cuadro([_cierre("won", adjudicado=500_000)]).cumbre
+        assert cumbre is not None
+        assert (cumbre.ganado_hace_un_anio_eur, cumbre.delta_eur) == (None, None)
+        perdida = _cierre("lost", closed_at="2025-03-01T08:00:00+00:00")
+        con_perdida = _cuadro([_cierre("won", adjudicado=500_000), perdida]).cumbre
+        assert con_perdida is not None and con_perdida.ganado_hace_un_anio_eur == 0
+
+    def test_solo_se_ofrecen_las_presentadas_que_se_resuelven_este_anio(self) -> None:
+        def presentada(pid: int, importe: float | None, plazo: str | None) -> dict[str, Any]:
+            return {
+                **_abierta("submitted", importe),
+                "pursuit_id": pid,
+                "licitacion_id": f"EXP-{pid}",
+                "submitted_at": "2026-09-01T10:00:00+00:00",
+                "tender_deadline": plazo,
+            }
+
+        filas = [
+            presentada(1, 100_000, "2026-10-15"),
+            presentada(2, 300_000, "2026-10-15"),
+            presentada(3, 900_000, "2027-02-15"),
+            presentada(4, None, "2026-10-15"),  # sin importe no suma altura
+            presentada(5, 50_000, None),  # sin fecha no consta que sea del año que viene
+            {**presentada(6, 700_000, "2026-10-15"), "status": "preparing"},
+        ]
+        cumbre = _cuadro(filas).cumbre
+        assert cumbre is not None
+        assert [(c.pursuit_id, c.importe_eur) for c in cumbre.presentadas] == [
+            (2, 300_000),
+            (1, 100_000),
+            (5, 50_000),
+        ]
+        assert cumbre.presentadas[0].fecha == date(2026, 9, 1)
+        assert cumbre.presentadas_despues == 1
+
+    def test_como_acabaria_con_lo_supuesto_y_con_lo_observado(self) -> None:
+        """Con el histórico, cada etapa medida usa su tasa y las demás se quedan igual."""
+        filas = _cierres(3, "won", adjudicado=100_000) + _cierres(7, "lost")
+        filas += [
+            {**_abierta("submitted", 1_000_000), "pursuit_id": 9_001, "licitacion_id": "EXP-9"}
+        ]
+        cuadro = _cuadro(filas)
+        cumbre = cuadro.cumbre
+        assert cumbre is not None
+        # 60 % supuesto para «presentada»; en los cierres se gana el 30 %.
+        assert cumbre.fin_previsto_eur == 900_000
+        assert cumbre.fin_historico_eur == 600_000
+        pocas = _cuadro([_cierre("won", adjudicado=100_000)]).cumbre
+        assert pocas is not None and pocas.fin_historico_eur is None
+
+
+class TestGastoDePreventa:
+    def test_reparte_el_coste_segun_como_acabo(self) -> None:
+        ganada = _cierre("won", adjudicado=100_000)
+        perdida = _cierre("lost")
+        desierta = _cierre("lost", motivo="desierto_o_anulado")
+        retirada = _cierre("cancelled")
+        sin_apuntar = _cierre("lost")
+        fuera = _cierre("won", inicio=_dia(2024), adjudicado=100_000)
+        costes = [(ganada, 2_000), (perdida, 5_000), (desierta, 700), (retirada, 300), (fuera, 9)]
+        esfuerzos = {
+            f["pursuit_id"]: {
+                "pursuit_id": f["pursuit_id"],
+                "horas": None,
+                "coste_eur": Decimal(coste),
+                "coste_real_eur": Decimal(80_000) if f is ganada else None,
+            }
+            for f, coste in costes
+        }
+        gasto = construir_cuadro(
+            7,
+            [ganada, perdida, desierta, retirada, sin_apuntar, fuera],  # type: ignore[list-item]  # filas de mentira
+            OrganizationSettings(),
+            ventana=ESTE_ANIO,
+            ahora=AHORA,
+            esfuerzos=esfuerzos,  # type: ignore[arg-type]  # ídem
+        ).gasto_preventa
+        assert gasto is not None
+        assert (gasto.ganadas_eur, gasto.perdidas_eur, gasto.sin_adjudicar_eur) == (
+            2_000,
+            5_000,
+            1_000,
+        )
+        assert (gasto.total_eur, gasto.parte_sin_ganar, gasto.sin_coste) == (8_000, 0.75, 1)
+        assert (gasto.margen_eur, gasto.con_margen) == (20_000, 1)
+
+    def test_sin_coste_registrado_no_hay_reparto(self) -> None:
+        gasto = _cuadro(_cierres(2, "lost")).gasto_preventa
+        assert gasto is not None
+        assert (gasto.total_eur, gasto.parte_sin_ganar, gasto.margen_eur) == (0, None, None)
+        assert gasto.sin_coste == 2
+
+
+def test_cada_corte_dice_cuantas_se_ganaron_tambien_sin_base() -> None:
+    filas = _cierres(4, "won", tender_tecnologia="SAP") + _cierres(
+        2, "lost", tender_tecnologia="SAP"
+    )
+    filas += _cierres(3, "lost", tender_tecnologia="ServiceNow")
+    corte = _corte(filas, "tecnologia")
+    assert [(f.clave, f.ganadas, f.n) for f in corte.filas] == [("SAP", 4, 6)]
+    assert [(f.clave, f.ganadas, f.n) for f in corte.filas_sin_base] == [("ServiceNow", 0, 3)]
+
+
+def test_las_ganadas_del_periodo_y_las_del_anterior() -> None:
+    filas = _cierres(4, "won") + _cierres(3, "lost") + _cierres(2, "won", inicio=_dia(2025))
+    cuadro = _cuadro(filas, ventana=ESTE_ANIO)
+    assert (cuadro.ganadas, cuadro.cierres) == (4, 7)
+    assert (cuadro.ganadas_anterior, cuadro.cierres_anterior) == (2, 2)
+    historico = _cuadro(filas)
+    assert (historico.ganadas_anterior, historico.cierres_anterior) == (None, None)
+
+
 class TestProbabilidadesObservadas:
     def test_cuenta_lo_que_paso_por_cada_etapa(self) -> None:
         cerradas = _cierres(4, "won") + _cierres(5, "lost")

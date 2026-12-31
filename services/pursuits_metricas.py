@@ -182,6 +182,16 @@ def _trimestre(iso: object) -> str | None:
     return f"{fecha.year}-Q{(fecha.month - 1) // 3 + 1}" if fecha is not None else None
 
 
+class AbiertaPonderada(NamedTuple):
+    """Una oportunidad que cuenta en el valor ponderado, antes de ponderarla."""
+
+    pursuit_id: int
+    etapa: str
+    importe: float
+    #: Trimestre de la adjudicación prevista.
+    trimestre: str | None
+
+
 class PipelinePonderado(NamedTuple):
     """El pipeline abierto en euros, con lo que entró y lo que se quedó fuera."""
 
@@ -199,6 +209,7 @@ class PipelinePonderado(NamedTuple):
     probabilidades: dict[str, int]
     margen: float | None = None
     con_margen: int = 0
+    abiertas: tuple[AbiertaPonderada, ...] = ()
 
 
 def _valor_ponderado(
@@ -241,6 +252,7 @@ def _valor_ponderado(
     prevision: dict[str, float] = {}
     con_importe = con_oferta = sin_importe = plazo_vencido = 0
     usadas: dict[str, int] = {}
+    abiertas: list[AbiertaPonderada] = []
 
     # Una consulta de percentiles para todos los órganos de la página, no una
     # por oportunidad: el lead-time es por órgano y una cartera repite órganos.
@@ -279,6 +291,9 @@ def _valor_ponderado(
         trimestre = _trimestre(prevista.fecha if prevista else plazo.fecha)
         if trimestre is not None:
             prevision[trimestre] = round(prevision.get(trimestre, 0.0) + aporte, 2)
+        abiertas.append(
+            AbiertaPonderada(row.get("pursuit_id", 0), etapa, float(importe), trimestre)
+        )
 
     return PipelinePonderado(
         valor=round(valor, 2),
@@ -290,6 +305,7 @@ def _valor_ponderado(
         probabilidades=usadas,
         margen=float(round(margen, 2)) if con_margen else None,
         con_margen=con_margen,
+        abiertas=tuple(abiertas),
     )
 
 

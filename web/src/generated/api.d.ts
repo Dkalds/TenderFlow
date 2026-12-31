@@ -7256,6 +7256,28 @@ export interface components {
             n: number;
         };
         /**
+         * AnioPublico
+         * @description El último año natural completo según lo publicado, contrato a contrato.
+         */
+        AnioPublico: {
+            /** Anio */
+            anio: number;
+            /**
+             * Contratos
+             * @default 0
+             */
+            contratos: number;
+            /**
+             * Importe Eur
+             * @default 0
+             */
+            importe_eur: number;
+            /** Muestra */
+            muestra?: components["schemas"]["ContratoPublico"][];
+            /** Objetivos */
+            objetivos?: components["schemas"]["ObjetivoSugerido"][];
+        };
+        /**
          * AsistenteFeedbackRequest
          * @description Voto sobre un turno del asistente.
          *
@@ -7988,6 +8010,7 @@ export interface components {
             /** Organization Id */
             organization_id: number;
             plan?: components["schemas"]["PlanCapacidad"] | null;
+            proxima?: components["schemas"]["CargaProxima"] | null;
             /** Responsables */
             responsables?: components["schemas"]["CargaResponsable"][];
             /**
@@ -8000,6 +8023,27 @@ export interface components {
              * @default false
              */
             truncado: boolean;
+        };
+        /**
+         * CargaProxima
+         * @description Lo que hay que terminar en las próximas semanas, oferta a oferta.
+         */
+        CargaProxima: {
+            /**
+             * Hasta
+             * Format: date
+             */
+            hasta: string;
+            /** Personas */
+            personas: components["schemas"]["PersonaEnCarga"][];
+            /** Semanas */
+            semanas: number;
+            /** Sin Asignar */
+            sin_asignar: components["schemas"]["OfertaEnCarga"][];
+            /** Sin Fecha */
+            sin_fecha: number;
+            /** Sin Horas */
+            sin_horas: number;
         };
         /**
          * CargaResponsable
@@ -8226,6 +8270,10 @@ export interface components {
         CierreComercial: {
             /** Adjudicatarios */
             adjudicatarios: string | null;
+            /** Cerrada */
+            cerrada?: string | null;
+            /** Cliente */
+            cliente?: string | null;
             /** Ganada */
             ganada: boolean;
             /** Motivo */
@@ -8238,6 +8286,8 @@ export interface components {
             pursuit_id: number;
             /** Saldo Eur */
             saldo_eur: number | null;
+            /** Tecnologia */
+            tecnologia?: string | null;
             /** Titulo */
             titulo: string;
         };
@@ -9160,6 +9210,24 @@ export interface components {
             /** Url */
             url?: string | null;
         };
+        /**
+         * ContratoCumbre
+         * @description Un contrato ganado o una oferta presentada, con lo que hace falta para pintarlo.
+         */
+        ContratoCumbre: {
+            /** Cliente */
+            cliente?: string | null;
+            /** Fecha */
+            fecha?: string | null;
+            /** Importe Eur */
+            importe_eur: number;
+            /** Pursuit Id */
+            pursuit_id: number;
+            /** Tecnologia */
+            tecnologia?: string | null;
+            /** Titulo */
+            titulo: string;
+        };
         /** ContratoEncontrado */
         ContratoEncontrado: {
             /** Adjudicado */
@@ -9299,6 +9367,11 @@ export interface components {
             clave: string;
             /** Etiqueta */
             etiqueta?: string | null;
+            /**
+             * Ganadas
+             * @default 0
+             */
+            ganadas: number;
             /** Intervalo Alto */
             intervalo_alto?: number | null;
             /** Intervalo Bajo */
@@ -9555,6 +9628,8 @@ export interface components {
              * @default 0
              */
             cierres: number;
+            /** Cierres Anterior */
+            cierres_anterior?: number | null;
             /**
              * Cierres Historico
              * @default 0
@@ -9567,11 +9642,20 @@ export interface components {
             con_margen_ponderado: number;
             /** Cortes */
             cortes?: components["schemas"]["CorteDireccion"][];
+            cumbre?: components["schemas"]["CumbreAnual"] | null;
             /**
              * Desiertas
              * @default 0
              */
             desiertas: number;
+            /**
+             * Ganadas
+             * @default 0
+             */
+            ganadas: number;
+            /** Ganadas Anterior */
+            ganadas_anterior?: number | null;
+            gasto_preventa?: components["schemas"]["GastoPreventa"] | null;
             historial_publico?: components["schemas"]["HistorialPublico"] | null;
             /** Margen Ponderado Eur */
             margen_ponderado_eur?: number | null;
@@ -9795,6 +9879,37 @@ export interface components {
             ambito_vencen: components["schemas"]["AmbitoCifra"];
             /** Filas */
             filas?: components["schemas"]["CuentaResumen"][];
+        };
+        /**
+         * CumbreAnual
+         * @description El año natural contrato a contrato, y cómo acabaría.
+         */
+        CumbreAnual: {
+            /** Delta Eur */
+            delta_eur?: number | null;
+            /** Fin Historico Eur */
+            fin_historico_eur?: number | null;
+            /**
+             * Fin Previsto Eur
+             * @default 0
+             */
+            fin_previsto_eur: number;
+            /** Ganadas */
+            ganadas?: components["schemas"]["ContratoCumbre"][];
+            /** Ganado Hace Un Anio Eur */
+            ganado_hace_un_anio_eur?: number | null;
+            /**
+             * Hoy
+             * Format: date
+             */
+            hoy: string;
+            /** Presentadas */
+            presentadas?: components["schemas"]["ContratoCumbre"][];
+            /**
+             * Presentadas Despues
+             * @default 0
+             */
+            presentadas_despues: number;
         };
         /** CuotaEmpresa */
         CuotaEmpresa: {
@@ -11726,6 +11841,46 @@ export interface components {
             tipo_codigo?: string | null;
         };
         /**
+         * GastoPreventa
+         * @description Lo que costó preparar lo que se cerró en la ventana, según cómo acabó.
+         */
+        GastoPreventa: {
+            /**
+             * Con Margen
+             * @default 0
+             */
+            con_margen: number;
+            /**
+             * Ganadas Eur
+             * @default 0
+             */
+            ganadas_eur: number;
+            /** Margen Eur */
+            margen_eur?: number | null;
+            /** Parte Sin Ganar */
+            parte_sin_ganar?: number | null;
+            /**
+             * Perdidas Eur
+             * @default 0
+             */
+            perdidas_eur: number;
+            /**
+             * Sin Adjudicar Eur
+             * @default 0
+             */
+            sin_adjudicar_eur: number;
+            /**
+             * Sin Coste
+             * @default 0
+             */
+            sin_coste: number;
+            /**
+             * Total Eur
+             * @default 0
+             */
+            total_eur: number;
+        };
+        /**
          * GeoEntry
          * @description Single CCAA entry.
          */
@@ -12063,6 +12218,7 @@ export interface components {
          *     mayoría de fuentes, así que de aquí no sale ninguna tasa de éxito.
          */
         HistorialPublico: {
+            anio_anterior?: components["schemas"]["AnioPublico"] | null;
             /**
              * Contratos
              * @default 0
@@ -13665,6 +13821,19 @@ export interface components {
             previsto_eur: number;
         };
         /**
+         * ObjetivoSugerido
+         * @description Una cifra de partida para el objetivo, a partir de lo ganado el año pasado.
+         */
+        ObjetivoSugerido: {
+            /**
+             * Clave
+             * @enum {string}
+             */
+            clave: "igual" | "un_cuarto_mas" | "doble";
+            /** Importe Eur */
+            importe_eur: number;
+        };
+        /**
          * ObligacionCambio
          * @description Aceptar o recuperar (``vigente``), descartar, o fechar la próxima revisión.
          */
@@ -13762,6 +13931,29 @@ export interface components {
             propuestas?: components["schemas"]["ObligacionContrato"][];
             /** Vigentes */
             vigentes?: components["schemas"]["ObligacionContrato"][];
+        };
+        /**
+         * OfertaEnCarga
+         * @description Lo que le queda por hacer a una persona en una oferta.
+         */
+        OfertaEnCarga: {
+            /**
+             * Cierre
+             * Format: date
+             */
+            cierre: string;
+            /** Cliente */
+            cliente?: string | null;
+            /** Dias */
+            dias: number;
+            /** Horas */
+            horas: number;
+            /** Pursuit Id */
+            pursuit_id: number;
+            /** Tareas */
+            tareas: number[];
+            /** Titulo */
+            titulo: string;
         };
         /**
          * OfertasEsperadas
@@ -15000,6 +15192,21 @@ export interface components {
              * @default 0
              */
             total: number;
+        };
+        /** PersonaEnCarga */
+        PersonaEnCarga: {
+            /** Comprometidas */
+            comprometidas: number;
+            /** Disponibles */
+            disponibles: number | null;
+            /** Libres */
+            libres: number | null;
+            /** Nombre */
+            nombre: string;
+            /** Ofertas */
+            ofertas: components["schemas"]["OfertaEnCarga"][];
+            /** User Id */
+            user_id: number;
         };
         /** PersonaPlan */
         PersonaPlan: {

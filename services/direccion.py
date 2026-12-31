@@ -70,12 +70,15 @@ from db.repositories.pursuits import MetricRow, PursuitRepository
 from db.sql_fragments import plegar_organo
 from observability.logging import get_logger
 from services.coste_oferta import importes_de
+from services.direccion_cumbre import CumbreAnual, GastoPreventa, cumbre_anual, gasto_preventa
 from services.direccion_prevision import (
     ANIOS_HISTORIAL,
+    MUESTRA_ANIO,
     MUESTRA_HISTORIAL,
     HistorialPublico,
     ObjetivoAnual,
     ProbabilidadEtapa,
+    construir_anio_publico,
     construir_historial,
     objetivo_anual,
     probabilidades_observadas,
@@ -133,6 +136,10 @@ Z_INTERVALO = 1.96
 #: Es una lista de trabajo, no un informe: con ocho se ve el patrón y se
 #: empieza; el recuento completo viaja aparte.
 MUESTRA_PENDIENTES = 8
+
+#: Cierres de la ventana que se listan uno a uno, del más reciente al más antiguo.
+#: El total viaja en ``cierres``: por encima, la pantalla dice cuántos faltan.
+MAX_RETROSPECTIVA = 200
 
 #: Unidad de la cifra de una tarjeta. Viaja en el contrato para que la
 #: pantalla no tenga que deducir de la ``clave`` si formatea euros o días.
@@ -284,6 +291,9 @@ class CorteMetrica(BaseModel):
     etiqueta: str | None = None
     valor: float | None = None
     n: int = Field(ge=0)
+    #: De esos `n`, cuántos se ganaron. Va también sin base: «0 de 3» es un
+    #: recuento, no una tasa.
+    ganadas: int = Field(default=0, ge=0)
     #: Intervalo de Wilson al 95 % de `valor`. Sólo con valor publicado.
     intervalo_bajo: float | None = Field(default=None, ge=0, le=1)
     intervalo_alto: float | None = Field(default=None, ge=0, le=1)
@@ -355,10 +365,13 @@ class CierreComercial(BaseModel):
     oferta_eur: float | None
     preventa_eur: float | None
     saldo_eur: float | None
+    cliente: str | None = None
+    tecnologia: str | None = None
+    cerrada: date | None = None
 
 
 def _cierre_comercial(
-    fila: MetricRow, registro: pursuit_reviews.Esfuerzo | None
+    fila: MetricRow, registro: pursuit_reviews.Esfuerzo | None, cliente: str | None
 ) -> CierreComercial:
     ganada = fila["outcome"] == "won"
     preventa = registro["coste_eur"] if registro else None
@@ -380,6 +393,9 @@ def _cierre_comercial(
         oferta_eur=float(oferta) if oferta is not None else None,
         preventa_eur=float(preventa) if preventa is not None else None,
         saldo_eur=float(saldo) if saldo is not None else None,
+        cliente=cliente,
+        tecnologia=next(iter(csv_values(fila.get("tender_tecnologia"))), None),
+        cerrada=hoy_peninsular(cierre) if (cierre := _utc(fila.get("closed_at"))) else None,
     )
 
 
@@ -407,6 +423,11 @@ class CuadroDireccion(BaseModel):
     #: dice una vez, en vez de pintar un hueco por panel.
     cierres: int = Field(default=0, ge=0)
     cierres_historico: int = Field(default=0, ge=0)
+    #: Ganadas entre esos `cierres`, y lo mismo en el periodo anterior. `None`
+    #: sin periodo anterior con el que compararse.
+    ganadas: int = Field(default=0, ge=0)
+    cierres_anterior: int | None = Field(default=None, ge=0)
+    ganadas_anterior: int | None = Field(default=None, ge=0)
     cortes: list[CorteDireccion] = Field(default_factory=list)
     #: **Obsoletos: usar `cortes`.** Los dos cortes que había antes de `cortes`,
     #: con la misma forma de siempre (lista con el mínimo aplicado dentro) y ya
@@ -462,6 +483,10 @@ class CuadroDireccion(BaseModel):
     pipeline_plazo_vencido: int = Field(default=0, ge=0)
     #: Año natural frente al objetivo. No depende del periodo de la pantalla.
     objetivo: ObjetivoAnual | None = None
+    #: Ese año contrato a contrato, y las ofertas que todavía lo pueden cambiar.
+    cumbre: CumbreAnual | None = None
+    #: Lo que costó preparar lo cerrado en la ventana. Solo con sesión personal.
+    gasto_preventa: GastoPreventa | None = None
     #: La probabilidad que se usa en cada etapa frente a la que se observa en
     #: los cierres de la organización, en el orden del pipeline.
     probabilidades_etapa: list[ProbabilidadEtapa] = Field(default_factory=list)
@@ -660,13 +685,14 @@ def corte_con_minimo(
                 CorteMetrica(
                     clave=etiqueta,
                     n=total,
+                    ganadas=won,
                     valor=won / total,
                     intervalo_bajo=bajo,
                     intervalo_alto=alto,
                 )
             )
         else:
-            cortes.append(CorteMetrica(clave=etiqueta, n=total))
+            cortes.append(CorteMetrica(clave=etiqueta, n=total, ganadas=won))
     if orden is not None:
         # Un corte con orden propio (tramos de importe) se lee en ese orden;
         # lo que no esté en él va al final.
@@ -923,11 +949,12 @@ def _tarjeta_ciclo(cerradas: Sequence[MetricRow], ventana: Ventana) -> TarjetaMe
     )
 
 
-def _tasas_distintas(ahora: Sequence[MetricRow], antes: Sequence[MetricRow]) -> bool:
-    def ganadas(filas: Sequence[MetricRow]) -> int:
-        return sum(1 for fila in filas if fila.get("outcome") == "won")
+def _ganadas(filas: Sequence[MetricRow]) -> int:
+    return sum(1 for fila in filas if fila.get("outcome") == "won")
 
-    return diferencia_concluyente(ganadas(ahora), len(ahora), ganadas(antes), len(antes))
+
+def _tasas_distintas(ahora: Sequence[MetricRow], antes: Sequence[MetricRow]) -> bool:
+    return diferencia_concluyente(_ganadas(ahora), len(ahora), _ganadas(antes), len(antes))
 
 
 def _ciclos_distintos(ahora: Sequence[MetricRow], antes: Sequence[MetricRow]) -> bool:
@@ -1186,6 +1213,16 @@ def construir_cuadro(
     calidad = calcular_radar_quality(cohorte, period_from=actual.desde, period_to=actual.hasta)
     motivos = _perdidas_por_motivo(retiradas, outcome="cancelled")
 
+    cerradas_antes = _cerradas(filas, anterior) if anterior else None
+    objetivo = objetivo_anual(filas, ajustes, pipeline.prevision, hoy)
+    probabilidades = probabilidades_observadas(filas, etapas_de_retirada or {}, ajustes)
+    # Una sola identidad de cliente para la montaña y la lista de cierres.
+    organo = _clasificador_organo(filas)
+
+    def cliente(fila: MetricRow) -> str | None:
+        nombre = organo(fila)
+        return nombre if isinstance(nombre, str) and nombre != SIN_CLASIFICAR else None
+
     return CuadroDireccion(
         organization_id=organization_id,
         preventa=_preventa(cohorte, esfuerzos or {}),
@@ -1193,7 +1230,7 @@ def construir_cuadro(
         con_margen_ponderado=pipeline.con_margen,
         ofertas_abiertas=pipeline.con_oferta,
         retrospectiva=[
-            _cierre_comercial(f, (esfuerzos or {}).get(f["pursuit_id"]))
+            _cierre_comercial(f, (esfuerzos or {}).get(f["pursuit_id"]), cliente(f))
             for f in sorted(
                 (f for f in cerradas if f.get("pursuit_id")),
                 key=lambda f: (
@@ -1201,7 +1238,7 @@ def construir_cuadro(
                     f["pursuit_id"],
                 ),
                 reverse=True,
-            )[:20]
+            )[:MAX_RETROSPECTIVA]
         ],
         recomendaciones=_recomendaciones(motivos, len(retiradas), descartes or {}),
         periodo_desde=actual.desde,
@@ -1211,6 +1248,9 @@ def construir_cuadro(
         tarjetas=tarjetas,
         cierres=len(cerradas),
         cierres_historico=len(_cerradas(filas, Ventana())),
+        ganadas=_ganadas(cerradas),
+        cierres_anterior=len(cerradas_antes) if cerradas_antes is not None else None,
+        ganadas_anterior=_ganadas(cerradas_antes) if cerradas_antes is not None else None,
         cortes=cortes_de_direccion(cerradas, tasa.valor),
         win_rate_por_tecnologia=corte_con_minimo(cerradas, clave=_tecnologias),
         win_rate_por_organo=corte_con_minimo(cerradas, clave=_clasificador_organo(cerradas)),
@@ -1229,8 +1269,10 @@ def construir_cuadro(
         prevision_trimestral=pipeline.prevision,
         pipeline_sin_importe=pipeline.sin_importe,
         pipeline_plazo_vencido=pipeline.plazo_vencido,
-        objetivo=objetivo_anual(filas, ajustes, pipeline.prevision, hoy),
-        probabilidades_etapa=probabilidades_observadas(filas, etapas_de_retirada or {}, ajustes),
+        objetivo=objetivo,
+        cumbre=cumbre_anual(filas, objetivo, pipeline.abiertas, probabilidades, hoy, cliente),
+        gasto_preventa=gasto_preventa(en_ventana, esfuerzos or {}),
+        probabilidades_etapa=probabilidades,
         historial_publico=historial,
     )
 
@@ -1254,17 +1296,25 @@ def _leer_historial_publico(organization_id: int, hoy: date) -> HistorialPublico
     nifs = repo.nifs(organization_id)
     # Se compara como texto ISO: un 29 de febrero sin año bisiesto vale igual.
     desde = f"{hoy.year - ANIOS_HISTORIAL:04d}{hoy.isoformat()[4:]}"
-    filas = (
-        adjudicaciones_propias_desde(
-            empresa_ids=repo.empresa_ids(organization_id),
-            nifs=nifs,
-            desde=desde,
-            limite=MUESTRA_HISTORIAL,
-        )
-        if nifs
-        else []
+    if not nifs:
+        return construir_historial([], nifs=0, desde=desde)
+    empresas = repo.empresa_ids(organization_id)
+    filas = adjudicaciones_propias_desde(
+        empresa_ids=empresas, nifs=nifs, desde=desde, limite=MUESTRA_HISTORIAL
     )
-    return construir_historial(filas, nifs=len(nifs), desde=desde)
+    del_anio_pasado = adjudicaciones_propias_desde(
+        empresa_ids=empresas,
+        nifs=nifs,
+        desde=f"{hoy.year - 1:04d}-01-01",
+        hasta=f"{hoy.year:04d}-01-01",
+        limite=MUESTRA_ANIO,
+    )
+    return construir_historial(
+        filas,
+        nifs=len(nifs),
+        desde=desde,
+        anio_anterior=construir_anio_publico(del_anio_pasado, hoy.year - 1),
+    )
 
 
 def cuadro_de_direccion(
