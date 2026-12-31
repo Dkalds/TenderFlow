@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import time
 import zlib
 from datetime import date
 
@@ -253,6 +254,13 @@ def test_un_rotulo_repetido_miles_de_veces_no_se_recorre_entero():
         )
         assert leer_certificado(["Fecha de caducidad\n" * 5_000]).vigente_hasta is None
     assert len(buscadas) == 20
+
+
+def test_una_linea_larguisima_se_recorre_una_sola_vez():
+    inicio = time.process_time()
+    assert leer_certificado(["fecha caducidad " + "valid" * 40_000]).vigente_hasta is None
+    # Son décimas; volviendo atrás en cada «valid» pasaba de diez segundos.
+    assert time.process_time() - inicio < 4
 
 
 def test_un_fichero_que_no_se_puede_leer_no_inventa_nada():
