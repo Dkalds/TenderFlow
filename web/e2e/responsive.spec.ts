@@ -249,19 +249,25 @@ test.describe("Móvil (375×812)", () => {
     await page.route("**/api/v1/licitaciones/cursor?*", async (route) => {
       const respuesta = await route.fetch();
       const pagina = await respuesta.json();
-      for (const item of pagina.items) Object.assign(item, { tecnologia: null, ml_tech_principal: "ciberseguridad" });
+      for (const item of pagina.items) Object.assign(item, { tecnologia: null, ml_tech_principal: "CLOUD_INFRA" });
       await route.fulfill({ response: respuesta, json: pagina });
     });
     await page.goto("/detalle");
-    await page.getByLabel("Ordenar por").selectOption("Importe");
     const estimada = page.getByRole("row").getByText("(estimada)").first();
-    await expect(estimada).toBeAttached({ timeout: 20_000 });
+    // Antes de hidratar, el cambio de orden se pierde: se repite hasta que cuenta.
+    await expect(async () => {
+      await page.getByLabel("Ordenar por").selectOption("Importe");
+      await expect(estimada).toBeAttached({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
     const desborde = await estimada.evaluate((el) => {
       let caja: HTMLElement = el.parentElement!;
       while (!/auto|scroll/.test(getComputedStyle(caja).overflowY)) caja = caja.parentElement!;
       return caja.scrollWidth - caja.clientWidth;
     });
     expect(desborde).toBeLessThanOrEqual(1);
+    // Ir hasta el texto oculto no corre el nombre dentro del chip.
+    await estimada.scrollIntoViewIfNeeded();
+    expect(await estimada.evaluate((el) => el.parentElement!.scrollLeft)).toBe(0);
   });
 
   test("el Resumen no alarga el documento con los `sr-only` de sus filas", async ({ page }) => {
