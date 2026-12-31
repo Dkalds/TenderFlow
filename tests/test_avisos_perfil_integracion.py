@@ -18,6 +18,7 @@ from db.repositories.user_profiles import upsert_user_profile
 from scheduler.jobs import event_dispatch
 from scheduler.watchlist_alerts import send_pending_digests
 from services import avisos_perfil
+from services.analytics._scoring_models import ScoringResult
 from services.avisos_perfil import CALIENTE, CURSOR_PERFIL, NUEVA, emitir_nuevas_para_ti
 from services.notifications import get_user_alerts
 from services.watchlist_rules import WatchlistRule, create_rule
@@ -111,7 +112,8 @@ def test_un_perfil_compartido_avisa_a_quien_no_tiene_el_suyo(equipo):
     assert (_avisados(NUEVA) | _avisados(CALIENTE)) == {"P-SAP": sorted([ana, luis])}
 
 
-def test_una_cuenta_que_falla_se_reintenta_sin_repetir_a_las_demas(equipo, monkeypatch):
+@pytest.mark.parametrize("fallo", ["consulta_cancelada", "perfil_ilegible"])
+def test_una_cuenta_que_falla_se_reintenta_sin_repetir_a_las_demas(equipo, monkeypatch, fallo):
     ana, luis, org = equipo
     _perfil(luis, org, "SAP")
     _publicar("P-SAP", "Soporte SAP")
@@ -119,6 +121,8 @@ def test_una_cuenta_que_falla_se_reintenta_sin_repetir_a_las_demas(equipo, monke
 
     def _falla_luis(filtros, *, organization_id, user_id):
         if user_id == luis:
+            if fallo == "perfil_ilegible":
+                return ScoringResult()  # lo que da sin poder leerlo: vacío y sin `terminos_perfil`
             raise RuntimeError("consulta cancelada")
         return puntuar(filtros, organization_id=organization_id, user_id=user_id)
 

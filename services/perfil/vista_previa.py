@@ -4,13 +4,21 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import timedelta
+from functools import lru_cache
 
 import numpy as np
 import numpy.typing as npt
 
 from observability.logging import get_logger
 from services.analytics._scoring_models import _oportunidades
-from services.analytics.para_ti import Encaje, clasificar, con_terminos, orden_para_ti, textos
+from services.analytics.para_ti import (
+    Encaje,
+    Matriz,
+    clasificar,
+    con_terminos,
+    orden_para_ti,
+    textos,
+)
 from services.analytics.scoring import DosPerfiles, ScoringProfile, comparar_perfiles
 from services.classification import cpv_nombre
 from services.perfil.modelos import (
@@ -188,14 +196,9 @@ def _chequeo(
     for p in palabras:
         if len(hallazgos) >= _MAX_HALLAZGOS:
             break
-        if p.abiertas == 0 and not p.con_alerta:
-            hallazgos.append(
-                Hallazgo(
-                    codigo="palabra_sin_abiertas",
-                    termino=p.termino,
-                    cuenta=_salieron_en_un_anio(p.termino),
-                )
-            )
+        if p.abiertas or p.con_alerta or (cuenta := _salieron_en_un_anio(p.termino)) is None:
+            continue
+        hallazgos.append(Hallazgo(codigo="palabra_sin_abiertas", termino=p.termino, cuenta=cuenta))
     return hallazgos[:_MAX_HALLAZGOS]
 
 
@@ -227,11 +230,11 @@ def _importe_max_corto(
     )
 
 
-def _salieron_en_un_anio(termino: str) -> int:
+def _salieron_en_un_anio(termino: str) -> int | None:
     """Cuántas casaron en doce meses con la alerta que crearía «Avisarme».
 
     Se guarda un día por palabra: recorre un año de anuncios y no cambia entre ajuste y
-    ajuste del perfil.
+    ajuste del perfil. ``None`` si no se pudo contar: la vista previa sale sin ese dato.
     """
     from db.repositories.watchlist_rules import contar_matches
     from services.watchlist_rules import WatchlistRule, clausulas_publicadas_desde
@@ -241,7 +244,11 @@ def _salieron_en_un_anio(termino: str) -> int:
     if isinstance(guardado := cache.get(clave), int):
         return guardado
     desde = hoy_peninsular() - timedelta(days=365)
-    cuenta = contar_matches(clausulas_publicadas_desde(WatchlistRule(keyword=termino), desde))
+    try:
+        cuenta = contar_matches(clausulas_publicadas_desde(WatchlistRule(keyword=termino), desde))
+    except Exception:
+        log.warning("perfil_un_anio_failed", exc_info=True)
+        return None
     cache.set(clave, cuenta, ttl=_UN_DIA)
     return cuenta
 
@@ -256,13 +263,21 @@ def _palabras_con_alerta(user_id: int, organization_id: int) -> set[str]:
     }
 
 
+@lru_cache(maxsize=4)
+def _vocabulario_en(de_cada_una: tuple[str, ...]) -> Matriz:
+    """Qué términos del catálogo lleva cada abierta. Es casi todo lo que cuesta la vista
+    previa, y entre un ajuste del perfil y el siguiente no cambia."""
+    return con_terminos(de_cada_una, VOCABULARIO)
+
+
 def _sugerencias(pasadas: DosPerfiles, encaje: Encaje, user_id: int) -> Sugerencias:
     """Palabras que añadir, de lo que la persona abre, y que apartar, de lo que ahora le sale."""
     from db.notifications import titulos_de_fichas_vistas
 
     puestas = {p.casefold() for p in (*encaje.palabras, *encaje.excluidas)}
-    libres = [t for t in VOCABULARIO if t.casefold() not in puestas]
-    en_abiertas = con_terminos(textos(pasadas.df), libres)
+    elegibles = [k for k, t in enumerate(VOCABULARIO) if t.casefold() not in puestas]
+    libres = [VOCABULARIO[k] for k in elegibles]
+    en_abiertas = _vocabulario_en(tuple(textos(pasadas.df)))[:, elegibles]
     vistas = con_terminos(titulos_de_fichas_vistas(user_id, limite=_FICHAS_ABIERTAS), libres)
     mias = en_abiertas[encaje.para_ti]
     abiertas = en_abiertas.sum(axis=0)

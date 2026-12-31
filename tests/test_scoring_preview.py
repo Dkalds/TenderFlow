@@ -8,6 +8,7 @@ Caso de uso: CU-17 (``docs/casos-de-uso.md``).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from unittest.mock import patch
 
 import pytest
@@ -46,6 +47,7 @@ def _previa(
     filas: int | list[dict] = 30,
     vistas: list[str] | None = None,
     con_alerta: set[str] | None = None,
+    un_anio: Callable[[str], int | None] | None = None,
     **kwargs,
 ):
     comp, marg = _patch_signals()
@@ -58,7 +60,7 @@ def _previa(
         patch("db.repositories.user_profiles.get_user_profile", return_value=guardado),
         patch("db.notifications.titulos_de_fichas_vistas", return_value=vistas or []),
         patch.object(vista_previa, "_palabras_con_alerta", return_value=con_alerta or set()),
-        patch.object(vista_previa, "_salieron_en_un_anio", return_value=4),
+        patch.object(vista_previa, "_salieron_en_un_anio", un_anio or (lambda _termino: 4)),
     ):
         return vista_previa.previsualizar(perfil, user_id=1, organization_id=4, **kwargs)
 
@@ -250,6 +252,18 @@ def test_una_palabra_con_alerta_no_vuelve_a_pedir_que_la_avises():
 
     assert previa.chequeo == []
     assert [p.con_alerta for p in previa.palabras] == [False, True]
+
+
+def test_si_no_se_puede_contar_el_ano_la_vista_previa_sale_sin_ese_dato():
+    """Recorre un año de anuncios: puede cancelarla el techo de la sentencia."""
+    perfil = ScoringProfile(afinidad_keywords=["SAP", "SuccessFactors"])
+    with patch(
+        "db.repositories.watchlist_rules.contar_matches", side_effect=RuntimeError("cancelada")
+    ):
+        previa = _previa(perfil, filas=_varias("SAP", 3), un_anio=vista_previa._salieron_en_un_anio)
+
+    assert previa.para_ti == 3
+    assert previa.chequeo == []
 
 
 def test_sugiere_palabras_de_lo_que_abres_y_aparta_las_de_lo_que_te_sale():

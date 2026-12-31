@@ -21,7 +21,8 @@ from db.repositories.notification_settings import Entrega
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.watchlist import WatchlistRepository
 from services.jobs import TIPO_RESUMEN_A_SU_HORA, enqueue
-from shared.dates import ahora_peninsular, hoy_peninsular
+from shared.dates import ahora_peninsular, hoy_peninsular, instante_utc
+from shared.events import CATALOGO
 from shared.types import JsonDict
 
 #: Más allá, una pausa olvidada es una cuenta que ya no avisa de nada.
@@ -63,11 +64,20 @@ def guardar(entrega: Entrega, ahora: datetime | None = None) -> None:
         entrega.relevo_user_id, entrega.user_id
     ):
         raise ValueError("Quien recibe tus plazos tiene que ser de tu equipo.")
+    pausa_hasta = entrega.pausa_hasta
+    if pausa_hasta is None and (antes := notification_settings.leer(entrega.user_id)):
+        # Quien vuelve antes de tiempo vuelve hoy, y quien ya volvió conserva su día: dice
+        # hasta cuándo llegaba lo que esperaba (`_de_su_pausa`).
+        pausa_hasta = local.date() if antes.en_pausa(local.date()) else antes.pausa_hasta
     # Quien estrena ajustes con la hora ya pasada empieza mañana: el resumen de hoy
     # le habrá llegado en la ventana de siempre.
     ya_paso = local.hour >= entrega.resumen_hora
     notification_settings.guardar(
-        replace(entrega, resumen_enviado_el=local.date() if ya_paso else None)
+        replace(
+            entrega,
+            pausa_hasta=pausa_hasta,
+            resumen_enviado_el=local.date() if ya_paso else None,
+        )
     )
     if entrega.resumen_dias:
         programar_resumenes([entrega.resumen_hora], ahora)
@@ -88,6 +98,20 @@ def programar_resumenes(
     return turnos
 
 
+def _es_plazo(fila: JsonDict) -> bool:
+    spec = CATALOGO.get(str(fila.get("evento_tipo")))
+    return spec is not None and spec.es_plazo
+
+
+def _de_su_pausa(fila: JsonDict, entrega: Entrega) -> bool:
+    encolada = instante_utc(fila.get("matched_at"))
+    return (
+        entrega.pausa_hasta is not None
+        and encolada is not None
+        and ahora_peninsular(encolada).date() <= entrega.pausa_hasta
+    )
+
+
 def repartir_cola(
     filas: list[JsonDict],
     frecuencia: str,
@@ -97,7 +121,8 @@ def repartir_cola(
 
     ``a_su_hora`` son las personas cuyo resumen se está enviando a la hora que
     eligieron. Sin ella es la pasada general, que deja a un lado el resumen diario de
-    todo el que eligió una. El de quien no quiere ninguno se da por enviado.
+    todo el que eligió una. El de quien no quiere ninguno se da por enviado, menos lo
+    que juntó su pausa, que le llega una vez. Los plazos no esperan a que nadie vuelva.
     """
     entregas = notification_settings.leer_varias(
         {int(fila["user_id"]) for fila in filas if fila.get("user_id") is not None}
@@ -109,7 +134,9 @@ def repartir_cola(
     sin_resumen: list[int] = []
     for fila in filas:
         entrega = None if fila.get("user_id") is None else entregas.get(int(fila["user_id"]))
-        if entrega is None:
+        # Lo que no tiene hora sale solo en la pasada general: la de una hora puede
+        # coincidir con ella y mandarlo dos veces.
+        if entrega is None or (entrega.en_pausa(hoy) and _es_plazo(fila)):
             if a_su_hora is None:
                 enviar.append(fila)
         elif entrega.en_pausa(hoy):
@@ -117,7 +144,10 @@ def repartir_cola(
         elif frecuencia != "daily" or (a_su_hora is not None and entrega.user_id in a_su_hora):
             enviar.append(fila)
         elif not entrega.resumen_dias:
-            sin_resumen.append(int(fila["id"]))
+            if not _de_su_pausa(fila, entrega):
+                sin_resumen.append(int(fila["id"]))
+            elif a_su_hora is None:
+                enviar.append(fila)
     if frecuencia != "daily":
         for user_id, ids in esperan.items():
             cola.dejar_para_el_resumen(user_id, ids)

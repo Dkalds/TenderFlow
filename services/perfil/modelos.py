@@ -163,7 +163,7 @@ class ScoringPreview(BaseModel):
 
 
 class ArregloDelPerfil(BaseModel):
-    """El cambio que haría que la licitación fuera para ti."""
+    """El primer cambio que le falta a la licitación para ser para ti. Puede no bastar solo."""
 
     campo: Literal["palabra", "cpv", "ccaa", "importe_max", "importe_min", "excluida"]
     valor: str | float | None = Field(

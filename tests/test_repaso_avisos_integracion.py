@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from db.database import connect
 from db.repositories.notification_settings import Entrega
 from db.repositories.watchlist import WatchlistRepository
 from services import entrega_avisos, repaso_avisos
@@ -153,6 +154,15 @@ def test_la_entrega_se_guarda_y_se_lee_con_las_preferencias(ana):
     # Quitar la pausa quita también a quien relevaba.
     sin_pausa = exigir(ana.put(f"{AVISOS}/entrega", json={**elegida, "pausa_hasta": None}))
     assert (sin_pausa["pausa_hasta"], sin_pausa["relevo_user_id"]) == (None, None)
+
+    # Un relevo que ya no está en el equipo no se enseña: los plazos los recibe ella, y
+    # devolverlo tal cual con otro cambio daría un error.
+    exigir(ana.put(f"{AVISOS}/entrega", json=elegida))
+    with connect() as c:
+        c.execute(
+            "UPDATE organization_memberships SET status = 'revoked' WHERE user_id = %s", (luis,)
+        )
+    assert exigir(ana.get(AVISOS))["entrega"] == {**elegida, "relevo_user_id": None}
 
     ayer = (hoy_peninsular() - timedelta(days=1)).isoformat()
     for mala in ({"pausa_hasta": ayer}, {"resumen_dias": [8]}, {"resumen_hora": 24}):

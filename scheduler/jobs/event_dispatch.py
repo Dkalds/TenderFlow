@@ -578,7 +578,8 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
       lo que dice, porque una fila encolada acaba entregándose.
 
     A quien está en pausa todo se le encola, y el resumen lo espera hasta que vuelve
-    (``services/entrega_avisos.py``). Los plazos no: salen, para su relevo si lo dejó.
+    (``services/entrega_avisos.py``). Los plazos no: salen al momento, para su relevo si
+    lo dejó, y para ella si no.
 
     El modo es el del canal ``email`` de Ajustes. Los eventos con
     ``preferencia_email`` (S4.6), si nadie lo fijó ahí, caen a
@@ -611,6 +612,16 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
     ya_recibido: set[str] | None = None
     siguen = _destinatarios_de_evento(evento)
     relevos = _relevos(evento, spec)
+
+    def modo_de(persona: Destinatario) -> str:
+        if spec.preferencia_email:
+            # Con su propio respaldo (`user_event_prefs` y el defecto del
+            # evento): la asignación sale al momento aunque nadie lo haya elegido.
+            return _frecuencia_explicita_en_ajustes(persona, spec, "email") or modo_email_de(
+                spec.tipo, user_id=persona.user_id
+            )
+        return _frecuencia_en_ajustes(persona, spec, "email") or spec.email_por_defecto
+
     # La posición es la de la lista entera: si dependiera de quién sigue, una baja
     # entre dos intentos le daría a uno la línea que ya ocupa otro. Quien releva
     # ocupa la de la persona a la que releva.
@@ -620,18 +631,15 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
         destinatario = relevos.get(persona, persona)
         if destinatario is None:
             continue
-        if spec.preferencia_email:
-            # Con su propio respaldo (`user_event_prefs` y el defecto del
-            # evento): la asignación sale al momento aunque nadie lo haya elegido.
-            modo = _frecuencia_explicita_en_ajustes(destinatario, spec, "email") or modo_email_de(
-                spec.tipo, user_id=destinatario.user_id
-            )
-        else:
-            modo = _frecuencia_en_ajustes(destinatario, spec, "email") or spec.email_por_defecto
+        modo = modo_de(destinatario)
+        if modo == "off" and destinatario != persona:
+            # Quien releva tiene apagado ese correo: el plazo vuelve a la persona.
+            destinatario, modo = persona, modo_de(persona)
         if modo == "off":
             continue
-        if not spec.es_plazo and _en_pausa(destinatario.user_id):
-            modo = "daily"
+        if _en_pausa(destinatario.user_id):
+            # Un plazo no puede ir al resumen, que espera a que vuelva.
+            modo = "immediate" if spec.es_plazo else "daily"
         email = destinatario.email or _email_de(destinatario)
         # Una dirección suprimida se salta: tratarla como un envío fallido
         # reintentaría el evento entero hasta agotar su cupo.

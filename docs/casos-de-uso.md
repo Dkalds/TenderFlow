@@ -333,7 +333,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - En Mi cuenta ve con qué correo y proveedor entra, y cambia su nombre y su cargo.
 - En Avisos elige dónde ve cada uno: al momento, en el resumen, solo en la app o en
   ningún sitio. Están todos los que le pueden llegar, y solo las opciones que cada uno
-  admite. Lo cambiado sigue ahí tras recargar.
+  admite. De lo nuevo que es para ella elige qué llega al momento; el resto espera al
+  resumen, o en la app si no quiere resumen. Lo cambiado sigue ahí tras recargar.
 - Elige qué días y a qué hora le llega el resumen. Ve qué le habría llegado en las dos
   últimas semanas con esos ajustes y qué plazos vienen en las dos siguientes, y se manda
   un correo de prueba con datos suyos.
@@ -943,8 +944,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-50 — Preguntar por tu trabajo desde tu propio asistente
 
 - **Quién:** cualquier miembro de una organización, con su Claude u otro asistente
-  que admita MCP. **Dónde:** Mi perfil › Mi cuenta, «Conecta tu asistente». Solo
-  aparece si el servicio lo tiene encendido.
+  que admita MCP. **Dónde:** Mi perfil › Mi cuenta › Conexiones, «Claude u otro
+  asistente». Solo aparece si el servicio lo tiene encendido.
 - Pega la URL en el asistente, entra con Google con el mismo correo y elige **una**
   organización. Antes de aprobar ve qué datos salen y hacia dónde.
 - Después pregunta con sus palabras: qué vence esta semana, en qué fase están sus

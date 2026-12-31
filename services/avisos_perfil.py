@@ -102,9 +102,10 @@ def emitir_nuevas_para_ti(ahora: datetime | None = None) -> int:
             with lecturas_agrupadas():
                 if not _tiene_perfil(organization_id, user_id):
                     continue
-                encontradas = get_scoring(
-                    filtros, organization_id=organization_id, user_id=user_id
-                ).opportunities
+                puntuadas = get_scoring(filtros, organization_id=organization_id, user_id=user_id)
+                if puntuadas.terminos_perfil is None:
+                    raise RuntimeError("no se pudo leer el perfil")
+                encontradas = puntuadas.opportunities
         except Exception:
             log.warning("avisos_perfil_cuenta_fallida", user_id=user_id, exc_info=True)
             fallidas += 1

@@ -41,6 +41,12 @@ def build_default_registry() -> list[ScheduledJob]:
     from scheduler.jobs.watchlist_rules import run as run_watchlist_rules
     from scheduler.jobs.webhook_reintentos import run as run_webhook_reintentos
     from scheduler.watchlist_alerts import send_pending_digests
+    from services.entrega_avisos import programar_resumenes
+
+    def _resumen_diario() -> int:
+        # Como el paso `digests` del cierre: el de quien eligió hora lo entrega la cola.
+        programar_resumenes()
+        return send_pending_digests("daily")
 
     return [
         # ── Heavy jobs (ProcessPoolExecutor) ──────────────────────────
@@ -171,7 +177,7 @@ def build_default_registry() -> list[ScheduledJob]:
         ScheduledJob(
             name="digest_daily",
             plane="pipeline",
-            fn=lambda: send_pending_digests("daily"),
+            fn=_resumen_diario,
             interval_env="SCHEDULER_DIGEST_INTERVAL_MINUTES",
             default_interval_minutes=1440,
             initial_offset_minutes=60,

@@ -54,7 +54,13 @@ def _a(correos: MagicMock) -> list[str]:
     return [c.kwargs["to_addr"] for c in correos.call_args_list]
 
 
-def _encolar(user_id: int, correo: str, licitacion: str, frecuencia: str = "daily") -> None:
+def _encolar(
+    user_id: int,
+    correo: str,
+    licitacion: str,
+    frecuencia: str = "daily",
+    cuando: datetime = LUNES,
+) -> None:
     sembrar_licitacion(id_externo=licitacion, titulo=f"Contrato {licitacion}")
     org = OrganizationRepository().ensure_personal_organization(user_id)["id"]
     regla = insertar(
@@ -72,7 +78,7 @@ def _encolar(user_id: int, correo: str, licitacion: str, frecuencia: str = "dail
         regla,
         [licitacion],
         frecuencia,
-        LUNES.isoformat(),
+        cuando.isoformat(),
         user_id=user_id,
     )
 
@@ -209,11 +215,56 @@ def test_el_plazo_le_llega_al_relevo_y_lo_demas_espera(correos, equipo) -> None:
     assert _campanas() == {ana, luis}
 
 
-@pytest.mark.parametrize("motivo", ["sin_relevo", "se_fue", "tambien_en_pausa"])
+def test_un_plazo_no_espera_al_resumen_de_quien_esta_en_pausa(correos, equipo) -> None:
+    """Con los ajustes de fábrica, que mandan los plazos en el resumen diario."""
+    ana, _, org = equipo
+    _tarea_que_vence(ana, org, "PLAZO-ANTES")
+    dispatch_pending()
+    _pausar(ana)
+    _encolar(ana, ANA, "LO-DEMAS")
+
+    assert send_pending_digests("daily") == 1
+    texto = correos.call_args.kwargs["texto"]
+    assert "PLAZO-ANTES" in correos.call_args.kwargs["html"]
+    assert "LO-DEMAS" not in texto
+    _tarea_que_vence(ana, org, "PLAZO-DURANTE")
+    dispatch_pending()
+    assert _a(correos) == [ANA, ANA]
+    assert [f["licitacion_id"] for f in WatchlistRepository().load_pending_digests("daily")] == [
+        "LO-DEMAS"
+    ]
+
+
+@pytest.mark.parametrize("antes_de_tiempo", [False, True])
+def test_quien_no_quiere_resumen_recibe_al_volver_lo_de_la_pausa(
+    correos, equipo, antes_de_tiempo: bool
+) -> None:
+    ana, _, _ = equipo
+    hoy = hoy_peninsular()
+    entrega_avisos.guardar(
+        Entrega(ana, resumen_dias=(), pausa_hasta=hoy + timedelta(days=7)),
+    )
+    _encolar(ana, ANA, "EN-PAUSA")
+    assert send_pending_digests("daily") == 0
+    if antes_de_tiempo:
+        entrega_avisos.guardar(Entrega(ana, resumen_dias=()))
+    else:
+        _volver_hoy(ana)
+    _encolar(ana, ANA, "YA-DE-VUELTA", cuando=datetime.now(UTC) + timedelta(days=1))
+
+    assert send_pending_digests("daily") == 1
+    texto = correos.call_args.kwargs["texto"]
+    assert "Contrato EN-PAUSA" in texto
+    assert "YA-DE-VUELTA" not in texto
+    assert WatchlistRepository().load_pending_digests("daily") == []
+
+
+@pytest.mark.parametrize("motivo", ["sin_relevo", "se_fue", "tambien_en_pausa", "lo_tiene_apagado"])
 def test_sin_relevo_que_valga_el_plazo_vuelve_a_la_persona(correos, equipo, motivo: str) -> None:
     ana, luis, org = equipo
-    _al_momento(ana, luis)
     _pausar(ana, None if motivo == "sin_relevo" else luis)
+    if motivo == "lo_tiene_apagado":
+        prefs.guardar_varias(luis, [("pursuit.task_due", "email", "off", None)])
     if motivo == "se_fue":
         with connect() as c:
             c.execute(

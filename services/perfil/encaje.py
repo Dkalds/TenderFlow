@@ -1,4 +1,4 @@
-"""Por qué una licitación concreta es para ti o no, y qué cambio haría que lo fuera."""
+"""Por qué una licitación concreta es para ti o no, y el primer cambio que le falta."""
 
 from __future__ import annotations
 

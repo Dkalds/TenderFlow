@@ -7741,7 +7741,7 @@ export interface components {
         };
         /**
          * ArregloDelPerfil
-         * @description El cambio que haría que la licitación fuera para ti.
+         * @description El primer cambio que le falta a la licitación para ser para ti. Puede no bastar solo.
          */
         ArregloDelPerfil: {
             /**
@@ -33151,7 +33151,7 @@ export interface operations {
                     "application/json": components["schemas"]["PruebaDeResumen"];
                 };
             };
-            /** @description En dos semanas no ha salido ninguna que sea para la persona */
+            /** @description En dos semanas no le habría llegado ningún aviso */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -320,13 +320,10 @@ def check_and_notify() -> int:
     # La cuenta de cada correo, que es la que apaga el enlace de baja. De todas
     # las entradas y no solo de las que tocan: una anterior a v129 no lleva `user_id`.
     cuentas = {e["email"]: e["user_id"] for e in entries if e["user_id"] is not None}
-    # Quien está en pausa espera: su marca no avanza y al volver le llega todo junto.
     pausados = en_pausa(set(cuentas.values()))
     for entry in entries:
         vigilantes.setdefault((entry["organization_id"], entry["empresa_id"]), []).append(entry)
-        if cuentas.get(entry["email"]) not in pausados and toca_avisar(
-            entry.get("last_notified_at"), entry.get("frequency"), now
-        ):
+        if toca_avisar(entry.get("last_notified_at"), entry.get("frequency"), now):
             by_recipient.setdefault(entry["email"], []).append(entry)
 
     total_alertas = 0
@@ -388,6 +385,10 @@ def check_and_notify() -> int:
             _anotar_segmento(nuevas, entry.get("organization_id"), segmentos)
             for vigilante in vigilantes[entry["organization_id"], entry["empresa_id"]]:
                 _acumular_en_segmento(en_segmento, vigilante, nuevas)
+            # En pausa espera solo el correo: la marca no avanza y al volver le llega todo
+            # junto. El evento del equipo ya salió, y no se repite (`_emitir_en_segmento`).
+            if user_id in pausados:
+                continue
             # Con el correo apagado la marca avanza igual: al volver a encenderlo
             # no le llega de golpe todo lo que pasó mientras tanto.
             if (nuevas or vencimientos) and not apagado[organization_id]:

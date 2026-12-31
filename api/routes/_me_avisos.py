@@ -68,14 +68,17 @@ class PruebaDeResumen(BaseModel):
 
 
 def leer_entrega(user_id: int) -> EntregaDeAvisos:
-    """Los ajustes de la persona; una pausa ya terminada se lee como que no hay."""
+    """Los ajustes de la persona, sin una pausa ya terminada ni un relevo que se fue del equipo."""
     entrega = notification_settings.leer(user_id)
     if entrega is None:
         return EntregaDeAvisos()
     en_pausa = entrega.en_pausa(hoy_peninsular())
+    relevo = entrega.relevo_user_id if en_pausa else None
+    if relevo is not None and not entrega_avisos.relevo_valido(relevo, user_id):
+        relevo = None
     return EntregaDeAvisos(
         pausa_hasta=entrega.pausa_hasta if en_pausa else None,
-        relevo_user_id=entrega.relevo_user_id if en_pausa else None,
+        relevo_user_id=relevo,
         resumen_dias=list(entrega.resumen_dias),
         resumen_hora=entrega.resumen_hora,
     )
@@ -133,7 +136,7 @@ async def get_repaso_de_avisos(
     "/me/notification-preferences/prueba",
     summary="Enviarme un resumen de prueba",
     responses={
-        409: {"description": "En dos semanas no ha salido ninguna que sea para la persona"},
+        409: {"description": "En dos semanas no le habría llegado ningún aviso"},
         429: {"description": "Demasiadas pruebas en la última hora"},
     },
 )
@@ -153,6 +156,6 @@ async def post_resumen_de_prueba(
     if enviado is None:
         raise HTTPException(
             status_code=409,
-            detail="En dos semanas no ha salido ninguna que sea para ti: no hay nada que enviarte.",
+            detail="Con tus ajustes no te habría llegado nada en dos semanas: no hay qué enviarte.",
         )
     return PruebaDeResumen(enviado=enviado)
