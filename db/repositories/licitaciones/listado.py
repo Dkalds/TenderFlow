@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import date
 from typing import Any
 
 from sqlalchemy import ColumnElement, and_, func, or_, select, true
@@ -10,7 +11,7 @@ from sqlalchemy import ColumnElement, and_, func, or_, select, true
 from db.database import connect_read
 from db.models import compile_query, licitaciones
 from db.repositories.base import rows_to_dicts, typed_rows
-from db.repositories.licitaciones.filas import LicitacionResumenRow
+from db.repositories.licitaciones.filas import LicitacionEnPlazoRow, LicitacionResumenRow
 from db.repositories.licitaciones.filtros import (
     Clausula,
     Columna,
@@ -221,6 +222,26 @@ class ListadoMixin(FiltrosMixin):
         sql, params = compile_query(stmt)
         with connect_read() as c:
             return typed_rows(LicitacionResumenRow, rows_to_dicts(c.execute(sql, params)))
+
+    def list_en_plazo(self, hoy: date) -> list[LicitacionEnPlazoRow]:
+        """Todo lo abierto cuya fecha límite no ha pasado, de lo que antes cierra a lo que más tarda.
+
+        El universo es el del listado con ``solo_abiertas`` y ``cierre_desde``: lo que se
+        ve aquí y lo que cuenta ``/licitaciones/cursor`` con esos filtros es lo mismo.
+        """
+        donde = self._base_filters(
+            FiltrosLicitacion(solo_abiertas=True, cierre_desde=hoy.isoformat())
+        )
+        # shortcut: sin LIMIT porque lo vivo son unos cientos de filas (790 en diciembre
+        # de 2026, antes de recortar al universo tecnológico), paginar si pasa de 3.000.
+        stmt = (
+            select(*_columnas_resumen(), licitaciones.c.provincia, licitaciones.c.tipo_contrato)
+            .where(and_(*donde))
+            .order_by(_nucleo("fecha_limite"), licitaciones.c.id_externo)
+        )
+        sql, params = compile_query(stmt)
+        with connect_read() as c:
+            return typed_rows(LicitacionEnPlazoRow, rows_to_dicts(c.execute(sql, params)))
 
     def count_cursor(self, filtros: FiltrosLicitacion | None = None) -> int:
         """``COUNT(*)`` del universo que recorre :meth:`list_cursor` con esos filtros.

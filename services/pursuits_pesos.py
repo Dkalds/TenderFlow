@@ -438,9 +438,10 @@ def apply_weights_proposal(
         visibility,
         user_id=user_id,
     )
-    # El ranking cacheado se calculó con los pesos viejos.
-    invalidate_user_scoped("analytics", "scoring", user_id)
-    invalidate_organization_scoped("analytics", "scoring", resolved_id)
+    # El ranking y la lista en plazo cacheados se calcularon con los pesos viejos.
+    for funcion in ("scoring", "list_en_plazo"):
+        invalidate_user_scoped("analytics", funcion, user_id)
+        invalidate_organization_scoped("analytics", funcion, resolved_id)
     log_event(
         event_type=PURSUIT_WEIGHTS_PROPOSAL_APPLIED,
         # El autor va por id (ADR-030 §D): `log_event` lo escribe en texto.

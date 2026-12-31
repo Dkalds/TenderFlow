@@ -56,6 +56,13 @@ MOTIVO_MINIMO = 40
 # alcanza"``. Una por línea, en orden alfabético de ruta, para que dos ramas
 # que añaden operaciones distintas no choquen al fusionar.
 NUEVAS: dict[str, str] = {
+    "GET /api/v1/licitaciones/en-plazo": (
+        "Se miró GET /licitaciones/cursor, que sirve lo mismo por páginas, sin Score y ordenado "
+        "solo por fecha, importe o título; y GET /analytics/scoring, que puntúa los 500 que "
+        "caben en su URL o un top-N recortado por el ámbito y sin las columnas del listado. "
+        "Repartir, ordenar y agrupar por cualquier columna pide el conjunto entero: sobre una "
+        "página serían los repartos de esa página (ADR-014, CU-02)."
+    ),
     "GET /api/v1/licitaciones/{id_externo:path}/cambios-pliego": (
         "Se miró GET /licitaciones/{id}/documentos, que lista las versiones vigentes y las "
         "retiradas pero no su texto ni qué cambió entre ellas; compararlas cuesta CPU y ese "

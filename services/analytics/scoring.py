@@ -69,6 +69,7 @@ from services.analytics._scoring_models import (
     ScoringResult,
     _build_signals_health,
     _oportunidades,
+    banda_concurrible,
 )
 from services.analytics.affinity import resolve_portfolio, score_affinity_batch
 from services.analytics.para_ti import clasificar, sin_excluidas
@@ -890,6 +891,37 @@ def puntuar_una(
         organization_id=organization_id,
     )
     return df, _oportunidades(df, _puntuar(df, ctx), np.arange(1))[0]
+
+
+def puntuar_lista(
+    ids: Sequence[str], *, user_id: int, organization_id: int
+) -> dict[str, tuple[int, str]]:
+    """``{id_externo: (score, banda)}`` de esas licitaciones, con el perfil de quien pregunta.
+
+    El mismo número y la misma banda que da :func:`get_scoring` en modo ``ids``, sin
+    desglose ni explicación: es lo que necesita una lista entera para ordenar y repartir
+    por Score. Lanza si no se pudo leer el perfil: sin sitio donde avisar por fila, un
+    Score con los pesos de fábrica pasaría por el de quien pregunta.
+    """
+    rows = _repo.licitaciones_by_ids(list(ids))
+    if not rows:
+        return {}
+    df = _marco_puntuable(rows)
+    perfil, estado = _perfil_guardado(organization_id, user_id)
+    if estado != "ok":
+        raise RuntimeError("no se pudo leer el perfil de scoring")
+    ctx = _build_context(
+        df,
+        profile=perfil,
+        importe_percentiles=load_importe_percentiles(),
+        organization_id=organization_id,
+    )
+    puntos = _puntuar(df, ctx)
+    elegibilidad = _cargar_elegibilidad(df, organization_id)
+    return {
+        i: (int(score), banda_concurrible(banda, score, elegibilidad[i][0]))
+        for i, score, banda in zip(puntos.ids, puntos.score, puntos.bandas, strict=True)
+    }
 
 
 MotivoFuera = Literal["cerrada", "ambito", "descartada", "con_oportunidad"]

@@ -35,6 +35,13 @@ class LicitacionResumenRow(TypedDict):
     tramitacion: str | None
 
 
+class LicitacionEnPlazoRow(LicitacionResumenRow):
+    """Una fila de ``list_en_plazo``: el resumen y las dos columnas más por las que se filtra."""
+
+    provincia: str | None
+    tipo_contrato: str | None
+
+
 class LicitacionBusquedaRow(LicitacionResumenRow):
     """Una fila de ``search_advanced``: el resumen y qué base lleva su ``importe`` (ADR-032)."""
 
