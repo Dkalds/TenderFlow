@@ -68,9 +68,9 @@ jobs:
     runs-on: ubuntu-latest
     # Presupuesto del job >= suma de los presupuestos por step: 2 de elegir la
     # generación + 5 de pasar a ese commit + 3 del preflight + 45 de la ingesta
-    # de PLACSP + 75 de los nueve conectores + 35 del cierre = 165, más la
+    # de PLACSP + 65 de los ocho conectores + 45 del cierre = 165, más la
     # preparación y el healthcheck. Hasta 2026-08 era 30 y truncaba los
-    # conectores de la cola (PSCP y TACRC); luego fue 55, que ya no cubría el
+    # conectores de la cola; luego fue 55, que ya no cubría el
     # cierre: el 2026-09-23 (run 35840505923) la ingesta tardó 37 min, el job
     # se canceló a los 56 y el cierre —vista pública, alertas de vigilancia— no
     # llegó a correr en esa pasada. Pasó de 120 a 140 con los dos conectores de
@@ -79,7 +79,8 @@ jobs:
     # cuando el cierre subió de 20 a 35 (2026-11-07, ver ese step), y a 165 con
     # el conector de consultas preliminares (2026-12-01). El cierre subió luego a 45
     # sin mover este tope: con 175, los cron de ml-entrenar.yml y ml-scoring.yml
-    # caerían dentro de una pasada, y la más larga medida duró 80 min.
+    # caerían dentro de una pasada, y la más larga medida duró 80 min. Los 10 que
+    # dejó el conector retirado el 2026-12-31 volvieron a cuadrar la suma.
     timeout-minutes: 165
 
     env:
@@ -188,8 +189,8 @@ jobs:
       # Este step corría `--daily` a secas, es decir la ingesta MÁS toda la
       # secuencia canónica: KPIs, refresco de `licitaciones_canonicas`,
       # evaluación de las reglas de vigilancia y digests. Y solo entonces
-      # arrancaban TED, Galicia, Euskadi, adjudicaciones vigiladas, PSCP y
-      # TACRC. O sea que cinco de las siete fuentes ingerían DESPUÉS de que se
+      # arrancaban TED, Galicia, Euskadi, adjudicaciones vigiladas y PSCP.
+      # O sea que casi todas las fuentes ingerían DESPUÉS de que se
       # calculara todo lo que las tiene que incluir: su corpus del ciclo no
       # entraba en la superficie pública, ni en los agregados, ni en las alertas
       # hasta la pasada siguiente, cuatro horas más tarde.
@@ -220,7 +221,7 @@ jobs:
       # cuando más falta hacen los demás: `run_update --daily` devuelve 1 si
       # falla la INGESTA (run 30950985697 — PLACSP con ConnectTimeout sobre
       # licitacionesPerfilesContratanteCompleto3.atom), o sea que una caída de
-      # PLACSP nos dejaba además sin TED, Galicia, Euskadi, PSCP y TACRC.
+      # PLACSP nos dejaba además sin TED, Galicia, Euskadi y PSCP.
       #
       # Exit code (scheduler/run_update.py): el carril diario compone el código
       # con `_apply_step_failures`. Devuelve 1 si falla la INGESTA O si
@@ -270,10 +271,10 @@ jobs:
 
       # Conectores Fase 5 (RFC 20260611-1). Ya NO llevan gate por variable.
       #
-      # Llevaban `vars.PSCP_DATASET_ID != ''` / `vars.TACRC_INDEX_URL != ''`, y
+      # Llevaban `vars.PSCP_DATASET_ID != ''` y similares, y
       # un step saltado se ve **exactamente igual que uno que pasa**: check
       # verde, sin anotación, sin línea en el log. Con esas variables sin
-      # configurar el job salía verde sin que dos de las siete fuentes hubieran
+      # configurar el job salía verde sin que esas fuentes hubieran
       # corrido nunca — ausencia de monitorización indistinguible de
       # monitorización que pasa. Es el mismo antipatrón que `smoke.yml` ya
       # corrigió («sin esa variable configurada se saltaba **en verde**»).
@@ -292,24 +293,15 @@ jobs:
         continue-on-error: true
         # Presupuesto propio: si la API pública de Catalunya se cuelga o
         # pagina muchísimo, no debe consumir todo el timeout del job y dejar
-        # sin correr al step de TACRC que viene después.
+        # sin correr a los steps que vienen después.
         timeout-minutes: 10
         env:
           PSCP_DATASET_ID: ${{ vars.PSCP_DATASET_ID }}
           PSCP_APP_TOKEN: ${{ secrets.PSCP_APP_TOKEN }}
         run: python -m scraper.connectors.pscp
 
-      - name: Run TACRC resoluciones connector
-        id: tacrc
-        if: ${{ !cancelled() && steps.schema.outcome == 'success' }}
-        continue-on-error: true
-        timeout-minutes: 10
-        env:
-          TACRC_INDEX_URL: ${{ vars.TACRC_INDEX_URL }}
-        run: python -m scraper.connectors.tacrc
-
       # Sindicaciones 1044, 1143 y 1403 de PLACSP (revisión de D16). Mismo patrón
-      # que PSCP/TACRC: corren siempre, y apagadas escriben `disabled` y terminan
+      # que PSCP: corren siempre, y apagadas escriben `disabled` y terminan
       # en 0. La 1044 (agregadas) y la 1403 (consultas preliminares) están
       # encendidas: sin variable de repo manda el default de config/settings.py
       # (exportada arriba solo si está definida), y `off` las apaga. La 1143
@@ -349,7 +341,7 @@ jobs:
       # conector usado para validar el framework multi-fuente, ~69 avisos
       # con 38/39 enlazados al maestro en la primera pasada). API pública sin
       # auth y sin dataset/índice por entorno que configurar, así que corre
-      # sin gate de variable (a diferencia de PSCP/TACRC, más arriba).
+      # sin gate de variable (a diferencia de PSCP, más arriba).
       - name: Run TED connector
         id: ted
         if: ${{ !cancelled() && steps.schema.outcome == 'success' }}
@@ -371,8 +363,8 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.DOCUMENT_BLOB_SECRET_ACCESS_KEY }}
         run: python -m scraper.connectors.ted
 
-      # CIERRE de la pasada: la secuencia canónica completa, ahora que las
-      # siete fuentes ya han ingerido. Es lo que hace verdadero el contrato de
+      # CIERRE de la pasada: la secuencia canónica completa, ahora que
+      # todas las fuentes ya han ingerido. Es lo que hace verdadero el contrato de
       # `db/repositories/publico.py` — «la vista va tan fresca como su último
       # REFRESH, al final de la pasada de ingesta».
       #
@@ -440,7 +432,6 @@ jobs:
             euskadi=${{ steps.euskadi.outcome }}
             watched_awards=${{ steps.watched_awards.outcome }}
             pscp=${{ steps.pscp.outcome }}
-            tacrc=${{ steps.tacrc.outcome }}
             placsp_agregadas=${{ steps.placsp_agregadas.outcome }}
             placsp_menores=${{ steps.placsp_menores.outcome }}
             placsp_consultas=${{ steps.placsp_consultas.outcome }}

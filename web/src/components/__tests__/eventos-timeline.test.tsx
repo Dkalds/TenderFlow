@@ -35,7 +35,7 @@ describe("EventosTimeline", () => {
   it("renders an empty message when there are no events", () => {
     pintar([]);
     expect(screen.getByText("Sin eventos registrados")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent(/ni recurso de este contrato/);
+    expect(screen.getByRole("status")).toHaveTextContent(/ni prórroga de este contrato/);
   });
 
   it("renders events covering the label/variant maps and importe branches", () => {

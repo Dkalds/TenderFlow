@@ -551,7 +551,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - **Quién:** quien evalúa un expediente para su organización. **Dónde:**
   `/detalle`, ficha completa.
 - Arriba, si la abrió antes, lee qué cambió desde entonces (plazo, importe,
-  estado, documentos nuevos, recursos); la primera vez no hay franja.
+  estado, documentos nuevos); la primera vez no hay franja.
 - En Requisitos ve si su organización cumple lo que pide el expediente, por
   familia y con la cita del pliego, sin abrir la oportunidad; «desconocido»
   nunca cuenta como «cumple». Si algo no se cumple, ve con qué empresas del

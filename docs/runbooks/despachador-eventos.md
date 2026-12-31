@@ -40,11 +40,11 @@ minutos (`SCHEDULER_EVENT_DISPATCH_INTERVAL_MINUTES`).
 
 1. `emitir_tareas_que_vencen` — `pursuit.task_due` del día (C6.1).
 2. `services/avisos_outbox.emitir_avisos` — los productores sin mutación:
-   documentos nuevos (F5.1), recursos (F5.2), publicaciones nuevas y
-   vencimientos a seis meses de las cuentas objetivo (F1.5). Cada uno con su
-   cursor en `ingestion_cursors` (`outbox_documentos_nuevos`,
-   `outbox_recursos`, `outbox_cuentas_publicaciones`); la primera pasada
-   **fija el cursor en el máximo actual y no emite nada**.
+   documentos nuevos (F5.1), publicaciones nuevas y vencimientos a seis meses
+   de las cuentas objetivo (F1.5). Cada uno con su cursor en
+   `ingestion_cursors` (`outbox_documentos_nuevos`,
+   `outbox_cuentas_publicaciones`); la primera pasada **fija el cursor en el
+   máximo actual y no emite nada**.
 3. `caducar_viejos` — lo pendiente con más de `EVENT_DISPATCH_MAX_AGE_HOURS`
    sale de la cola sin entregarse.
 4. `dispatch_pending` — en lotes de 200, hasta vaciar la cola o gastar cinco
@@ -116,5 +116,3 @@ siguiente cierre las vea (variables del workflow o del entorno del runner).
   ids de evento por encima de ~21 millones, se quedan sin línea de digest (la
   campana sí llega; queda `event_dispatch_digest_sin_hueco` en el log). Una
   columna propia lo retira.
-- **Recursos enlazados tarde.** El cursor de `resoluciones_recurso` es por id:
-  una resolución que se enlaza a su expediente después de entrar no avisa.

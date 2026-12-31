@@ -17,13 +17,7 @@ import { FichaComoSeAdjudica } from "@/components/ficha/ficha-como-se-adjudica";
 import { FichaRequisitos } from "@/components/ficha/ficha-requisitos";
 import { FichaSimilares } from "@/components/ficha/ficha-similares";
 import { FichaCalendario, FichaCampos } from "@/components/ficha/ficha-campos";
-import {
-  FichaDescripcion,
-  FichaEventos,
-  FichaFuente,
-  FichaPuntuacion,
-  FichaRecursos,
-} from "@/components/ficha/ficha-secciones";
+import { FichaDescripcion, FichaEventos, FichaFuente, FichaPuntuacion } from "@/components/ficha/ficha-secciones";
 import { CambiosPliego } from "@/components/pliego/cambios-pliego";
 import { GuionOfertaPanel } from "@/components/pliego/guion-oferta";
 import { SimuladorPuntuacion } from "@/components/pliego/simulador-puntuacion";
@@ -89,8 +83,8 @@ function IndiceDeSecciones() {
  * el expediente —el expediente en sí, sus requisitos (lotes, criterios,
  * garantías y solvencia del anuncio) y los pliegos con su ficha y el guion—;
  * a la derecha lo que Outvey calcula sobre él —puntuación, competencia,
- * baja, simulador y parecidos— y su historia, eventos y recursos. Por debajo
- * de ~1000 px las dos columnas se apilan.
+ * baja, simulador y parecidos— y su historia. Por debajo de ~1000 px las dos
+ * columnas se apilan.
  *
  * El asistente no tiene panel aquí desde 2026-10: «Preguntar a la IA» de la
  * cabecera abre el asistente único con este expediente, con su resumen.
@@ -215,9 +209,6 @@ export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDe
             </Panel>
             <Panel>
               <FichaEventos licitacionId={l.id_externo} />
-            </Panel>
-            <Panel>
-              <FichaRecursos licitacionId={l.id_externo} />
             </Panel>
           </section>
         </div>

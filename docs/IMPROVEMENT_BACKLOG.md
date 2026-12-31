@@ -40,6 +40,9 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 
 - `NEXT_PUBLIC_LEGAL_NIF` y `NEXT_PUBLIC_LEGAL_DOMICILIO` reales en Production del proyecto `tenderflow` de Vercel (el 2026-12-30 `/aviso-legal` dice «Pendiente de completar» en los dos); después, restaurar el `throw` del guard legal en `web/next.config.ts` (su `shortcut:` del 2026-12-05), que avisa en vez de romper el build para que `master` se despliegue.
 - `NEXT_PUBLIC_CONTACT_EMAIL` en Vercel: `/aviso-legal` publica un buzón de `tenderflow.es`, y ese dominio es de otra empresa con un producto del mismo nombre (visto el 2026-12-30), así que las peticiones de protección de datos irían a un tercero. Poner un buzón tuyo y redesplegar.
+- `.env.example` todavía propone `EMAIL_FROM_NAME=TenderFlow`: quien descomente esa línea firma los correos con el nombre anterior. `sed -i 's/^# EMAIL_FROM_NAME=TenderFlow$/# EMAIL_FROM_NAME=Outvey/' .env.example`. También cita el repositorio anterior: `sed -i 's|Dkalds/TenderFlow|Dkalds/Outvey|' .env.example`.
+- Restos del TACRC, retirado el 2026-12-31. Ninguno hace nada ya: borrar la variable de repo (`gh variable delete TACRC_INDEX_URL`), quitar `www.hacienda.gob.es` de `DOCUMENT_ALLOWED_HOSTS` en Render si está fijada a mano, y del ejemplo: `sed -i 's/,www.hacienda.gob.es//' .env.example`.
+- Deploy hook de Vercel (proyecto `tenderflow` → Settings → Git → Deploy Hooks, rama `master`) con su URL en el secret de Actions `VERCEL_DEPLOY_HOOK_URL` (`gh secret set VERCEL_DEPLOY_HOOK_URL`, que la pide sin dejarla en el historial). Es una clave. Cuando una entrega haya publicado la web con él, una sesión pone `master` en `false` en `web/vercel.json` → `git.deploymentEnabled`, y comprueba que la entrega siguiente que cambie la web se publica; si no, lo revierte. Hasta entonces cada push sigue gastando un despliegue, y uno que cambie la web gasta dos ([ADR-042](adr/ADR-042-entrega-automatica-tras-ci.md), octava revisión).
 - Check externo del latido (healthchecks.io o equivalente; periodo 6 h, gracia 2 h) con su URL en el secret de Actions `HEALTHCHECK_HEARTBEAT_URL`; lanzar `healthcheck.yml` a mano y ver `latido_enviado` en el log y el ping en el panel ([observability-alerts.md §3.1](runbooks/observability-alerts.md)). Al pasar el cron al worker, la misma URL en `tenderflow-worker`. Sin él, si el cron del healthcheck deja de correr nadie lo nota (`scheduler/latido.py`).
 - `SENTRY_DSN` en `tenderflow-worker` cuando exista, y opcional en `tenderflow-mcp` ([mcp-interno.md](runbooks/mcp-interno.md)); la API ya lo lleva. Sin probar: que un error provocado llegue sin query string, cookies ni cabeceras fuera de `host`, `user-agent` y `referer`.
 - Entrar con Microsoft: activar el proveedor. **Aplazado por el propietario el 2026-12-30**; se retoma cuando un cliente lo pida, y hace falta una cuenta de trabajo de Microsoft 365 para probarlo. El [RFC de vinculación](rfc/2026-12-30-rfc-vincular-microsoft.md) está aprobado y su PR 2 espera a los pasos 1 a 4. El 2026-12-30 está apagado: en Render no existe `OAUTH_MICROSOFT_CLIENT_ID` (la API responde 501) ni en Vercel `NEXT_PUBLIC_OAUTH_MICROSOFT`. Sin la vinculación, una cuenta que ya entra con Google no puede entrar con Microsoft. Pasos: (1) en <https://entra.microsoft.com>, registrar una aplicación para cualquier tenant y cuentas personales, con la URL de retorno web `https://outvey.vercel.app/api/v1/auth/oauth/microsoft/callback`; (2) en *Token configuration*, añadir `email` y `xms_edov` al ID token ([ADR-037](adr/ADR-037-correo-acreditado-y-vinculacion-por-proveedor.md) §3; sin ellos no entra nadie); (3) crear un secreto y guardar `OAUTH_MICROSOFT_CLIENT_ID` y `OAUTH_MICROSOFT_CLIENT_SECRET` en el servicio `TenderFlow` de Render, que al guardarlas despliega `master`; (4) abrir `https://outvey.vercel.app/api/v1/auth/oauth/microsoft/authorize`, seguir su `authorization_url` en el mismo navegador y comprobar que el log no trae `oidc_id_token_email_not_verified`; usar un correo que ya entra con Google, y entonces acabar en `account_other_provider` es el resultado bueno: con otro correo autorizado se crearía una segunda cuenta; (5) cuando esté la vinculación en Ajustes, y no antes, poner `NEXT_PUBLIC_OAUTH_MICROSOFT=1` en Production de Vercel y redesplegar.
@@ -63,6 +66,7 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 Sin ítem propio y sin nada que esperar del propietario. Al hacer una, se borra.
 
 - [RFC de la campana antigua](rfc/2026-10-23-rfc-retirada-campana-antigua-y-stream.md), aprobado el 2026-12-30: la fase 2 (borrar) desde el **2027-02-01**.
+- [RFC de la retirada del TACRC](rfc/2026-12-31-rfc-retirada-tacrc.md): la fase 2 (borrar `GET /resoluciones` y retirar la tabla `resoluciones_recurso`) desde el **2027-04-01**.
 - [RFC del borrado de lo retirado](rfc/2026-12-30-rfc-borrar-lo-retirado.md), aprobado el 2026-12-30: que `clasificar_migracion.py` reconozca la clase, sin `CASCADE`, y que `plan_entrega.py` la aplique tras mirar la copia del día. Hasta entonces cada borrado pide OK.
 - Cuota de adjuntos (2 GiB por organización, `PURSUIT_ATTACHMENT_MAX_BYTES_POR_ORGANIZACION`): decidir si descuenta los retirados.
 - Corpus CODICE (`tests/fixtures/placsp/`): hay catorce casos reales y once sintéticos sin ejemplar real en el feed (su procedencia, en el README del corpus). Decidir si se queda así o se borran los dos ficticios, 01 y 12.
@@ -375,9 +379,9 @@ _Sin ítems abiertos._
 
 ---
 
-### [P2] Encender las fuentes nuevas: contratos menores, plataformas agregadas y TACRC completo
-- **Estado actual (2026-12-30):** `mixto` — Agregadas está encendida desde el 2026-11-04 y `tacrc` en `success` (última el 2026-12-29, 19 leídas). Las consultas preliminares se encienden al desplegar el cambio del 2026-12-30, que pone su URL por defecto. Siguen apagados los contratos menores. Medir: la primera pasada de consultas. Propietario, sin que frene nada: para los menores, decidir sobre las personas físicas y ejecutar `make medir-solape`.
-- **Área:** scraper/connectors/{placsp_menores,placsp_consultas,placsp_agregadas,tacrc}.py, [runbooks/fuentes-opcionales.md](runbooks/fuentes-opcionales.md) (cómo se encienden y se comprueban)
+### [P2] Encender las fuentes nuevas: contratos menores y plataformas agregadas
+- **Estado actual (2026-12-31):** `mixto` — Agregadas está encendida desde el 2026-11-04. Las consultas preliminares se encienden al desplegar el cambio del 2026-12-30, que pone su URL por defecto. Siguen apagados los contratos menores. Medir: la primera pasada de consultas. Propietario, sin que frene nada: para los menores, decidir sobre las personas físicas y ejecutar `make medir-solape`.
+- **Área:** scraper/connectors/{placsp_menores,placsp_consultas,placsp_agregadas}.py, [runbooks/fuentes-opcionales.md](runbooks/fuentes-opcionales.md) (cómo se encienden y se comprueban)
 - **Problema:** los conectores están escritos y verificados contra las fuentes reales, pero sin su variable no leen nada: el 2026-12-01 no había ninguna fila `CPM` de PLACSP y `placsp_menores` seguía `disabled`.
 - **Lo que queda del propietario:**
   - **Contratos menores:** decidir si se guardan los adjudicatarios persona física con NIF y nombre visibles (12 de 241 admitidos; registro de tratamientos) antes de fijar `PLACSP_MENORES_ATOM_URL`.
@@ -391,7 +395,6 @@ _Sin ítems abiertos._
   - Sin segunda vía para PLACSP por ahora. La única por explorar son sus avisos oficiales (correo o RSS, con cuenta de empresa): sin comprobar si adelantan al feed en un parón ni si sus condiciones lo permiten. El buscador y las fichas del portal quedan descartados: su `robots.txt` es `Disallow: /`. El BOE tiene API abierta, pero trae de 0 a 5 licitaciones de TI al día (aproximado, por el título), casi todas estatales. Los dos hosts oficiales sirven el mismo feed, y los ZIP de respaldo no trajeron ninguna alta en los parones.
   - La identidad de un menor lleva el órgano (`placsp_menores:<ID_PLATAFORMA>:<ContractFolderID>`), y la analítica de competidores los excluye.
   - Una consulta no lleva `fecha_limite`: va a «Próximas», no al Radar.
-  - Descartado el índice completo del TACRC: la API candidata no existe y el buscador exige Cloudflare Turnstile. Queda el Pleno, o pedir a Hacienda un listado abierto.
 - **Acceptance criteria:**
   - `placsp_consultas` en `success`, con leídas, los cuatro contadores de descarte y los duplicados con otras fuentes anotados aquí (runbook). Punto de partida: en la primera página había 400 consultas y 59 pasaban el filtro (2026-10-31).
   - Menores encendida, o escrito aquí por qué no.
@@ -507,13 +510,12 @@ _Sin ítems abiertos._
 - **Files de partida:** [services/ml/pricing_scenarios.py](../services/ml/pricing_scenarios.py), [web/src/components/pliego/tarifas-presupuesto.tsx](../web/src/components/pliego/tarifas-presupuesto.tsx)
 - **Riesgo:** bajo.
 
-### [P3] Referencias a documentos desde Galicia, Euskadi y TACRC
-- **Estado actual (2026-12-30):** `mixto` — TACRC y Euskadi están resueltos. Propietario: decidir si se pide la ficha de Galicia, que su `robots.txt` excluye. Medir, en Euskadi: las marcas de duplicado contra las agregadas cuando entre una fila vasca, y cuántos avisos se pierden entre pasadas, porque el feed trae como mucho 50 (2,5 h de avisos el día que se midió).
-- **Área:** scraper/connectors/{galicia,euskadi,tacrc}.py
+### [P3] Referencias a documentos desde Galicia y Euskadi
+- **Estado actual (2026-12-31):** `mixto` — Euskadi está resuelto. Propietario: decidir si se pide la ficha de Galicia, que su `robots.txt` excluye. Medir, en Euskadi: las marcas de duplicado contra las agregadas cuando entre una fila vasca, y cuántos avisos se pierden entre pasadas, porque el feed trae como mucho 50 (2,5 h de avisos el día que se midió).
+- **Área:** scraper/connectors/{galicia,euskadi}.py
 - **Problema:** las licitaciones gallegas entran sin pliegos: 0 de las 30 filas `galicia_rss` tenían documentos el 2026-11-09.
 - **Galicia, para decidir:** ni el RSS general ni el de cada concurso enlazan pliegos, y la copia que publica PLACSP agregadas tampoco (0 de 139 filas, frente a 1.872 de 2.502 del resto). La ficha `/licitacion?N=` sí lista PCAP y PPT, pero el `robots.txt` de `contratosdegalicia.gal` es `disallow: /` salvo la portada y cuatro páginas. Leerla choca con la regla que descartó la ficha de PLACSP; ese `disallow` cubre también el RSS que ya se ingiere.
 - **Euskadi:** no hace falta pedir sus documentos. El mismo anuncio llega días después por `placsp_agregadas`, que queda como canónica y ya los trae en 616 de sus 682 filas vascas. El 2026-12-01, la primera pasada con el conector corregido leyó 50 avisos y descartó los 50 (menores o sin señal tecnológica; el reparto está en el log).
-- **TACRC:** el PDF de una resolución entra como adjunto cuando se vincula a una licitación; el 2026-10-23 no lo estaba ninguna de las 19. Crecerá si se consigue el índice completo (ítem «Encender las fuentes nuevas»).
 - **Acceptance criteria:** la decisión sobre Galicia escrita aquí, y las dos medidas de Euskadi anotadas con fecha.
 - **Riesgo:** bajo — volumen mínimo y fail-open por licitación.
 

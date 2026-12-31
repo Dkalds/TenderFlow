@@ -133,7 +133,7 @@ encogen: una ruta nueva se ajusta a la convención, no se añade a la lista.
 
 Lo nuevo —paths, parámetros y campos— va en español, que es el idioma del
 dominio y el de la mayoría de la superficie (`/licitaciones`, `/adjudicaciones`,
-`/cuentas`, `/etiquetas`, `/resoluciones`, `/publico`). Lo que ya existe en
+`/cuentas`, `/etiquetas`, `/publico`). Lo que ya existe en
 inglés (`/pursuits`, `/organizations`, `/follows`, `/saved-filters`,
 `/feature-flags`) **no se renombra en la versión 1 de la API**: renombrar es quitar una ruta,
 que es incompatible y va por RFC con alias y `Sunset` (política de
@@ -258,7 +258,7 @@ nombre del componente o la forma de la respuesta que el frontend consume
 | `empresas`         | `/empresas`                 | Perfil y ficha de empresas licitadoras           |
 | `eventos`          | `/licitaciones/{id}/eventos` | Eventos/hitos de contratos              |
 | `predicciones`     | `/licitaciones/{id}/prediccion-baja`, `/predicciones/calibracion` | Predicción de baja anómala y calibración |
-| `resoluciones`     | `/resoluciones`             | Resoluciones de recursos contractuales (TACRC)   |
+| `resoluciones`     | `/resoluciones`             | Resoluciones del TACRC ya guardadas (deprecada)  |
 | `auth`             | `/auth`                     | Login password/OAuth, sesión, logout             |
 | `admin_users`      | `/admin/users`              | Administración de usuarios (scope `admin`)       |
 | `feature_flags`    | `/feature-flags`            | Feature flags                                    |
@@ -349,8 +349,9 @@ opcional **no** es incompatible: un cliente que los ignora sigue funcionando.
 | `GET /licitaciones/stream` | 2027-02-01 | `GET /licitaciones/cursor` |
 | Campos `items`, `unread_count` y `hoy` de `GET /notifications` (la operación sigue) | 2027-02-01 | `GET /notifications/alerts`, `GET /analytics/resumen/hoy` |
 | Un `id_externo` anterior a una re-key (los ids PLACSP sin prefijo, `2026/LIC/0049`, desde `v164`) en toda ruta bajo `/licitaciones/{id_externo}` y `/licitaciones/{licitacion_id}`, en `DELETE /radar/dismissals/{id_externo}`, `DELETE /watchlist/items/{id_externo}`, `PUT /watchlist/items/{id_externo}/nota`, `POST /admin/revision/duplicados/{id_externo}/resolver` y en los cuerpos que lo traen (`POST /pursuits`, `POST /pursuits/cartera/{cartera_id}/renovacion`, `POST /follows` de una licitación, `POST /radar/dismissals`, `POST /watchlist/items`, `POST /feedback`, `POST /feedback/asistente`, `POST /ask`) (resuelto por `licitaciones_id_anterior` en `api/identidad.py`; la operación sigue y guarda el id vigente) | 2027-04-30 | El `id_externo` vigente, que va en `Link rel="successor-version"` ([RFC identidad PLACSP](rfc/2026-10-24-rfc-identidad-placsp-organo-expediente.md)) |
+| `GET /resoluciones` | 2027-04-01 | — (la fuente se retiró; [RFC](rfc/2026-12-31-rfc-retirada-tacrc.md)) |
 
-Las cuatro últimas filas las propone
+Las cuatro filas del 2027-02-01 las propone
 [2026-10-23-rfc-retirada-campana-antigua-y-stream](rfc/2026-10-23-rfc-retirada-campana-antigua-y-stream.md).
 `tests/test_deprecacion_cabeceras.py` fija que toda operación `deprecated` del
 OpenAPI tiene fecha de apagado declarada y la envía en `Sunset`.

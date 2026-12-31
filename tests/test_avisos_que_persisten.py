@@ -213,9 +213,9 @@ def test_el_asunto_del_critico_lista_cada_causa_una_vez(smtp: MagicMock) -> None
 @pytest.mark.parametrize(
     ("pasadas", "asuntos"),
     [
-        pytest.param([["tacrc"]] * 6, ["Ingesta: 1 fuente(s) sin datos frescos"], id="las-mismas"),
+        pytest.param([["pscp"]] * 6, ["Ingesta: 1 fuente(s) sin datos frescos"], id="las-mismas"),
         pytest.param(
-            [["tacrc"], ["tacrc", "ted"]],
+            [["pscp"], ["pscp", "ted"]],
             [f"Ingesta: {n} fuente(s) sin datos frescos" for n in (1, 2)],
             id="se-suma-otra",
         ),

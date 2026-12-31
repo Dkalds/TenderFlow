@@ -11,7 +11,6 @@ import { PrediccionBajaBlock } from "@/components/prediccion-baja";
 import { CambiosPliego } from "@/components/pliego/cambios-pliego";
 import { SimuladorPuntuacion } from "@/components/pliego/simulador-puntuacion";
 import { GuionOfertaPanel } from "@/components/pliego/guion-oferta";
-import { useResoluciones } from "@/hooks/use-resoluciones";
 import { PanelTabs, SectionTitle, panelDePestana } from "@/components/console/panel";
 import { FichaAcciones, FichaAvisos, FichaCota, FichaEstado, FichaOrgano } from "@/components/ficha/ficha-cabecera";
 import { FichaCifras } from "@/components/ficha/ficha-cifras";
@@ -22,13 +21,7 @@ import { FichaModificaciones } from "@/components/ficha/ficha-modificaciones";
 import { FichaComoSeAdjudica } from "@/components/ficha/ficha-como-se-adjudica";
 import { FichaRequisitos } from "@/components/ficha/ficha-requisitos";
 import { FichaSimilares } from "@/components/ficha/ficha-similares";
-import {
-  FichaDescripcion,
-  FichaEventos,
-  FichaFuente,
-  FichaPuntuacion,
-  FichaRecursos,
-} from "@/components/ficha/ficha-secciones";
+import { FichaDescripcion, FichaEventos, FichaFuente, FichaPuntuacion } from "@/components/ficha/ficha-secciones";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
@@ -43,7 +36,7 @@ import type { LicitacionDetail } from "@/lib/licitacion-detail";
  * Bajo las cifras, «Cómo se adjudica»: el reparto de los criterios que publica
  * el anuncio o, sin sus pesos, por qué no lo hay.
  *
- * Debajo, cinco pestañas con lo que antes se apilaba en una:
+ * Debajo, cuatro pestañas con lo que antes se apilaba en una:
  *
  * - **Resumen**: los campos, quién lo ganó (si ya tiene adjudicatario), el
  *   desglose de la puntuación, la descripción (recortada), las tecnologías, el
@@ -62,7 +55,6 @@ import type { LicitacionDetail } from "@/lib/licitacion-detail";
  * - (Hasta 2026-10 había una quinta, **IA**, con su propio chat y su resumen.
  *   Hoy «Preguntar a la IA» de la cabecera abre el asistente único con este
  *   expediente, y el resumen es un turno de esa conversación.)
- * - **Recursos**: resoluciones del TACRC.
  *
  * Todo el contenido se desplaza en una sola caja y las pestañas se quedan
  * pegadas arriba: con la cabecera fija, en un portátil de 768 px de alto el
@@ -72,14 +64,13 @@ import type { LicitacionDetail } from "@/lib/licitacion-detail";
  * vez, a pantalla entera).
  */
 
-type TabKey = "resumen" | "requisitos" | "competencia" | "pliegos" | "recursos";
+type TabKey = "resumen" | "requisitos" | "competencia" | "pliegos";
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "resumen", label: "Resumen" },
   { key: "requisitos", label: "Requisitos" },
   { key: "competencia", label: "Competencia" },
   { key: "pliegos", label: "Pliegos" },
-  { key: "recursos", label: "Recursos" },
 ];
 
 export function DetailInspector({
@@ -92,7 +83,6 @@ export function DetailInspector({
   onExpandir?: () => void;
 }) {
   const [tab, setTab] = React.useState<TabKey>("resumen");
-  const { data: resoluciones } = useResoluciones(l.id_externo);
   const idPestanas = React.useId();
 
   // Al cambiar de licitación se vuelve a Resumen: dejar abierta la pestaña de
@@ -106,13 +96,6 @@ export function DetailInspector({
     setPrevId(l.id_externo);
     setTab("resumen");
   }
-
-  const resolucionesCount = resoluciones?.items?.length ?? 0;
-  // Sólo se cuenta lo que se puede contar sin pedir un dato extra. Un contador
-  // inventado en una pestaña es peor que ningún contador.
-  const pestanas = TABS.map((item) =>
-    item.key === "recursos" && resolucionesCount > 0 ? { ...item, badge: resolucionesCount } : item,
-  );
 
   return (
     <aside aria-label="Ficha de la licitación" className="bg-card flex min-h-0 min-w-0 flex-1 flex-col">
@@ -173,7 +156,7 @@ export function DetailInspector({
 
         <div className="border-divider bg-card sticky top-0 z-10 border-b px-4 pt-2">
           <PanelTabs
-            tabs={pestanas}
+            tabs={TABS}
             value={tab}
             onChange={setTab}
             label="Secciones de la ficha"
@@ -255,8 +238,6 @@ export function DetailInspector({
               <GuionOfertaPanel licitacionId={l.id_externo} />
             </div>
           )}
-
-          {tab === "recursos" && <FichaRecursos licitacionId={l.id_externo} />}
         </div>
       </div>
     </aside>

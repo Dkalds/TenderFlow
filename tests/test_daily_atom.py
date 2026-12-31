@@ -103,7 +103,7 @@ def test_la_pasada_sigue_el_orden_del_workflow_aunque_falle_un_conector(orden: l
     [
         (SimpleNamespace(errores=3), "error"),  # ConnectorRunResult con errores
         (SimpleNamespace(errores=0), "success"),
-        ({"errores": 2}, "error"),  # TACRC devuelve un dict
+        ({"errores": 2}, "error"),  # una pasada que suma otras devuelve un dict
         ({"errores": 0}, "success"),
         (None, "success"),  # fuente apagada, o sin NIF vigilados
     ],

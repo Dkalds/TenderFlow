@@ -9,7 +9,7 @@
  * Solo las dos clases con más cambios llevan color, de la serie sobria; las
  * demás, el cajón `cambio` y lo que el frontend aún no sepa nombrar van en el
  * gris de «Otros». Con un tono por clase, una lista de avisos parecía un
- * semáforo de diez luces.
+ * semáforo de nueve luces.
  */
 
 import {
@@ -19,7 +19,6 @@ import {
   CircleX,
   Euro,
   FilePlus,
-  Scale,
   Trophy,
   type LucideIcon,
 } from "lucide-react";
@@ -41,7 +40,6 @@ const CATALOGO: [string, SubtipoNovedad][] = [
   ["plazo_acortado", { etiqueta: "Plazos acortados", icono: CalendarClock }],
   ["importe_corregido", { etiqueta: "Importes corregidos", icono: Euro }],
   ["adjudicado", { etiqueta: "Adjudicados", icono: Trophy }],
-  ["recurso", { etiqueta: "Recursos resueltos", icono: Scale }],
   ["pursuit", { etiqueta: "Oportunidades del equipo", icono: ICONO_ENTIDAD.oportunidad }],
   ["cambio", { etiqueta: "Otros cambios", icono: ArrowRightLeft }],
   ["anulado", { etiqueta: "Anulados", icono: CircleX }],

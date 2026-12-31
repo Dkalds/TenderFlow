@@ -61,7 +61,7 @@ referencia nombrado; el trabajo de diseño no inventa uno ni tablas comparativas
   oportunidad sigue en la ficha y el pipeline (matriz Go/No-Go, tareas, adjuntos,
   simulador de precio).
 - Fuentes: PLACSP (feed ATOM cada 4 h, ZIP mensual de respaldo), TED, Galicia y
-  Euskadi activas; PSCP y TACRC solo cuando su fuente está configurada. Un mismo
+  Euskadi activas; PSCP solo cuando su fuente está configurada. Un mismo
   contrato puede llegar de varias fuentes y se cuenta una vez (ADR-026).
 - Documentos: los pliegos son materia prima; el Investigador responde citándolos.
 - Escritorio para el trabajo completo. Móvil cubre consulta y triaje (Radar,

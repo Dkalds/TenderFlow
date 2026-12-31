@@ -60,13 +60,12 @@ TIPO_ACTA: Final = "acta"
 #: las actas hay que pedirlas por su tipo.
 TIPOS_PLIEGO: Final[frozenset[str]] = frozenset({"legal", "technical", "additional"})
 
-#: ``source_hash`` de los dos documentos que se guardan como ``additional`` sin
-#: ser anexos: el PDF del anuncio TED (el único documento de una convocatoria
-#: TED sin pareja) y el de una resolución del TACRC. Los conectores construyen
-#: el hash con ellos y :meth:`DocumentosRepository.list_pendientes` los pone con
-#: el PCAP y el PPT, no detrás.
+#: ``source_hash`` del documento que se guarda como ``additional`` sin ser un
+#: anexo: el PDF del anuncio TED (el único de una convocatoria TED sin pareja).
+#: El conector construye el hash con él y
+#: :meth:`DocumentosRepository.list_pendientes` lo pone con el PCAP y el PPT, no
+#: detrás.
 PREFIJO_HASH_ANUNCIO_TED: Final = "ted-"
-PREFIJO_HASH_RESOLUCION_TACRC: Final = "tacrc-"
 
 #: Servlet con el que PLACSP sirve los adjuntos de sus expedientes. Un adjunto
 #: alojado en otra plataforma no depende de lo que PLACSP haya publicado.
@@ -74,7 +73,8 @@ _SERVLET_PLACSP = "/FileSystem/servlet/GetDocumentByIdServlet"
 
 #: La pasada que escribe una fila (``documentos.origen``, v194). Una pasada solo
 #: puede dar de baja lo que escribió ella; ``None`` («no se sabe») no se da de
-#: baja nunca. La lista es el ``CHECK ck_documentos_origen``.
+#: baja nunca. La lista es el ``CHECK ck_documentos_origen``; ``tacrc`` sigue en él
+#: aunque su conector se retiró el 2026-12-31.
 Origen = Literal["placsp", "pscp", "andalucia", "navarra", "ted", "tacrc"]
 
 #: El ``origen`` de una fila escrita antes de v194, por la forma con la que cada
@@ -87,7 +87,6 @@ Origen = Literal["placsp", "pscp", "andalucia", "navarra", "ted", "tacrc"]
 _ORIGEN_INFERIDO_SQL: Final = (
     "CASE "
     f"WHEN starts_with(source_hash, '{PREFIJO_HASH_ANUNCIO_TED}') THEN 'ted' "
-    f"WHEN starts_with(source_hash, '{PREFIJO_HASH_RESOLUCION_TACRC}') THEN 'tacrc' "
     "WHEN starts_with(source_hash, 'navarra-') THEN 'navarra' "
     "WHEN starts_with(uri, 'https://www.juntadeandalucia.es/haciendayadministracionpublica/"
     "apl/pdc_sirec_documentacion/rest/descargar/documento/') THEN 'andalucia' "
@@ -1145,12 +1144,11 @@ class DocumentosRepository:
            de alertas activas y demás expedientes abiertos con plazo.
         1. PCAP y PPT (``legal``, ``technical``) antes que los anexos
            (``additional``): son lo que se lee, se busca y alimenta la ficha.
-           El anuncio TED y la resolución del TACRC son ``additional`` sin ser
-           anexos (:data:`PREFIJO_HASH_ANUNCIO_TED`,
-           :data:`PREFIJO_HASH_RESOLUCION_TACRC`) y van con ellos. Lo de 0
-           entra entero, anexos incluidos. Así una licitación puede bajar el
-           pliego noches antes que sus anexos: la señal de tecnología la vuelve
-           a puntuar cuando llegan
+           El anuncio TED es ``additional`` sin ser un anexo
+           (:data:`PREFIJO_HASH_ANUNCIO_TED`) y va con ellos. Lo de 0 entra
+           entero, anexos incluidos. Así una licitación puede bajar el pliego
+           noches antes que sus anexos: la señal de tecnología la vuelve a
+           puntuar cuando llegan
            (``TecnologiaPliegoRepository.list_licitaciones_pending_signal``).
         2. Licitaciones con ``tecnologia`` (keyword match en título) o
            ``ml_tecnologias`` (clasificador) no vacíos van primero -- son las
@@ -1196,7 +1194,6 @@ class DocumentosRepository:
                 # 2026-11-09 esperaban 66.000 detrás de una cola que los
                 # mezclaba con 89.000 `additional` por fecha de alta.
                 "(d.tipo IN ('legal', 'technical') "
-                " OR starts_with(coalesce(d.source_hash, ''), %s) "
                 " OR starts_with(coalesce(d.source_hash, ''), %s)) DESC, "
                 "(l.tecnologia IS NOT NULL AND l.tecnologia != '') DESC, "
                 "(l.ml_tecnologias IS NOT NULL AND l.ml_tecnologias != '') DESC, "
@@ -1205,7 +1202,6 @@ class DocumentosRepository:
                 (
                     list(casan_regla),
                     PREFIJO_HASH_ANUNCIO_TED,
-                    PREFIJO_HASH_RESOLUCION_TACRC,
                     max(1, min(int(limit), 10_000)),
                 ),
             )

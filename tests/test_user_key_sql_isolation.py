@@ -149,8 +149,6 @@ _BARRIDOS = {
     "db/repositories/watchlist_rules.py::filas_de_reglas_activas",
     "db/resumen_pregen.py::licitaciones_seguidas_abiertas",
     "db/repositories/novedades.py::AvisosSeguidosRepository.documentos_nuevos_seguidos",
-    "db/repositories/novedades.py::AvisosSeguidosRepository.recursos_seguidos",
-    "db/repositories/novedades.py::AvisosSeguidosRepository.recursos_vinculados_tarde",
     # `db/audit.py` recorre enteras las dos cadenas de auditoría y no aparece aquí: el
     # nombre de la tabla le llega en `Cadena.tabla` y este escaneo no lo ve.
     # Rastro de una organización: la frontera es `resource=org:<id>` y el rol owner/admin.

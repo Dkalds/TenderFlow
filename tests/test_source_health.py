@@ -102,6 +102,14 @@ def test_cada_fuente_se_mide_contra_el_sla_de_su_registro():
     assert por_id["conector_sin_registrar"].is_degraded
 
 
+def test_una_fuente_retirada_no_deja_el_panel_degradado():
+    """Su última fila sigue en la tabla: contarla sería un aviso que no se apaga."""
+    result = _frescura(_fila("placsp", "success", 1), _fila("tacrc", "success", 9000))
+
+    assert [s.source for s in result.sources] == ["placsp"]
+    assert (result.healthy_sources, result.total_sources) == (1, 1)
+
+
 def test_una_fuente_congelada_se_degrada_aunque_sus_pasadas_vayan_bien():
     """PLACSP del 2026-12-14 al 21: `success` cada 4 h con cero avisos leídos."""
     por_id = _por_id(_con_dato("placsp", 24 * 7), _con_dato("ted", 24))

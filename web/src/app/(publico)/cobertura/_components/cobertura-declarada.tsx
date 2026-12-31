@@ -111,9 +111,12 @@ export async function CoberturaDeclarada() {
                   <span className="sr-only">{FUENTES.identificador}: </span>
                   <code className="font-mono">{fuente.source_id}</code>
                 </span>
-                <span>
-                  {FUENTES.frescuraPrefijo} {fuente.max_lag_hours} {FUENTES.frescuraSufijo}
-                </span>
+                {/* Una fuente retirada no se vigila: no se declara atrasada nunca. */}
+                {fuente.estado !== "fuera_de_alcance" && (
+                  <span>
+                    {FUENTES.frescuraPrefijo} {fuente.max_lag_hours} {FUENTES.frescuraSufijo}
+                  </span>
+                )}
               </p>
             </li>
           ))}

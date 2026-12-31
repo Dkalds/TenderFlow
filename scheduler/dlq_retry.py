@@ -252,11 +252,6 @@ def dispatch_retry(fuente: str, scope: str) -> bool:
         conector = getattr(import_module(f"scraper.connectors.{modulo}"), clase)
         return run_connector(conector()).errores == 0
 
-    if fuente == "tacrc":
-        from scraper.connectors.tacrc import run as run_tacrc
-
-        return int(run_tacrc().get("errores") or 0) == 0
-
     if fuente == "placsp_watched_company_awards":
         from db.repositories.watched_companies import WatchedCompanyRepository
         from scraper.connectors.watched_company_awards import (

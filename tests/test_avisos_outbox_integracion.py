@@ -161,12 +161,11 @@ def test_la_cola_acumulada_no_se_entrega_y_lo_reciente_si(tmp_db, correo, monkey
 
 @pytest.fixture()
 def seguidora(tmp_db) -> tuple[int, int]:
-    """``(user_id, org_id)`` de quien sigue el expediente, con los cursores por id a cero."""
+    """``(user_id, org_id)`` de quien sigue el expediente, con el cursor de documentos a cero."""
     user_id, org_id = crear_usuario_con_organizacion("g1-seguidora@example.test")
     _lic(_ID)
     _seguir("g1-seguidora@example.test", user_id, org_id)
     set_cursor(avisos_outbox.CURSOR_DOCUMENTOS, last_entry_id="0")
-    set_cursor(avisos_outbox.CURSOR_RECURSOS, last_entry_id="0")
     return user_id, org_id
 
 
@@ -214,85 +213,6 @@ def test_dos_seguidores_del_mismo_expediente_tienen_su_linea_de_digest(seguidora
         str(f["recipient_email"]) for f in WatchlistRepository().load_pending_digests("daily")
     }
     assert destinatarios == {"g1-seguidora@example.test", "g1-otro@example.test"}
-
-
-def _resolucion(numero: str, licitacion_id: str | None, sentido: str = "estimado") -> int:
-    with connect() as c:
-        row = c.execute(
-            "INSERT INTO resoluciones_recurso (tribunal, numero_resolucion, fecha, sentido, "
-            " licitacion_id, fecha_extraccion) "
-            "VALUES ('TACRC', %s, '2026-09-18', %s, %s, '2026-09-19') RETURNING id",
-            (numero, sentido, licitacion_id),
-        ).fetchone()
-    return int(row[0])
-
-
-def test_un_recurso_sobre_un_expediente_seguido_emite_con_su_sentido(seguidora):
-    _lic("NADIE-LO-SIGUE")
-    _resolucion("123/2026", _ID)
-    _resolucion("124/2026", "NADIE-LO-SIGUE", "desestimado")
-
-    assert avisos_outbox.emitir_recursos() == 1
-
-    (payload,) = _payloads("licitacion.recurso")
-    assert payload["sentido"] == "estimado"
-    assert payload["aviso_titulo"] == "Recurso estimado"
-
-
-def _vincular(resolucion_id: int, *, hace_minutos: int) -> None:
-    """Lo que hace ``db.resoluciones.vincular_pendientes``, con el instante fijado."""
-    with connect() as c:
-        c.execute(
-            "UPDATE resoluciones_recurso SET licitacion_id = %s, "
-            " vinculada_en = now() - make_interval(mins => %s) WHERE id = %s",
-            (_ID, hace_minutos, resolucion_id),
-        )
-
-
-def test_un_recurso_que_se_vincula_tarde_avisa_una_vez(seguidora):
-    """La resolución llega sin expediente, el cursor por id la deja atrás y
-    días después el vinculador la enlaza con algo que alguien sigue."""
-    hace_una_hora = _hace(hours=1)
-    cursor_de_vinculadas = avisos_outbox.CURSOR_RECURSOS_VINCULADOS
-    set_cursor(cursor_de_vinculadas, last_seen_updated=hace_una_hora, last_entry_id="0")
-    resolucion_id = _resolucion("200/2026", None)
-    assert avisos_outbox.emitir_recursos() == 0
-
-    _vincular(resolucion_id, hace_minutos=30)
-
-    assert avisos_outbox.emitir_recursos_vinculados_tarde() == 1
-    (payload,) = _payloads("licitacion.recurso")
-    assert payload["resolucion_id"] == resolucion_id
-    # El cursor avanza solo, no depende de que la comprobación de eventos frene la repetición.
-    cursor = get_cursor(cursor_de_vinculadas)
-    assert cursor is not None
-    assert str(cursor["last_seen_updated"]) > hace_una_hora
-    assert avisos_outbox.emitir_recursos_vinculados_tarde() == 0
-
-
-def test_un_recurso_ya_avisado_por_id_no_repite_al_vincularse(seguidora):
-    """Enlazada antes de que la viera el cursor por id: ya avisó por esa vía."""
-    set_cursor(
-        avisos_outbox.CURSOR_RECURSOS_VINCULADOS,
-        last_seen_updated=_hace(hours=1),
-        last_entry_id="0",
-    )
-    _vincular(_resolucion("201/2026", None), hace_minutos=30)
-
-    assert avisos_outbox.emitir_recursos() == 1
-    assert avisos_outbox.emitir_recursos_vinculados_tarde() == 0
-    assert len(_payloads("licitacion.recurso")) == 1
-
-
-def test_el_cursor_de_vinculadas_se_fija_sin_mirar_atras(seguidora):
-    resolucion_id = _resolucion("202/2026", None)
-    # Ya leída por id: con ese cursor a cero no saldría aunque se mirase atrás.
-    set_cursor(avisos_outbox.CURSOR_RECURSOS, last_entry_id=str(resolucion_id))
-    _vincular(resolucion_id, hace_minutos=60 * 24)
-
-    assert avisos_outbox.emitir_recursos_vinculados_tarde() == 0
-    assert avisos_outbox.emitir_recursos_vinculados_tarde() == 0
-    assert _payloads("licitacion.recurso") == []
 
 
 @pytest.fixture()
