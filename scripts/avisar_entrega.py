@@ -60,6 +60,20 @@ def redactar(needs: Mapping[str, Any]) -> tuple[str, str]:
     def output(job: str, nombre: str) -> str:
         return str((needs.get(job, {}).get("outputs") or {}).get(nombre, ""))
 
+    if resultado("pedir_web") not in ("success", "skipped"):
+        sin_web = (
+            "Vercel no aceptó construir la web, que sigue en la versión anterior. La entrega "
+            "siguiente la vuelve a pedir. Si se repite, mirá en el run qué contestó: el cupo "
+            "diario de despliegues o un hook borrado (secret VERCEL_DEPLOY_HOOK_URL)."
+        )
+        resto = {job: datos for job, datos in needs.items() if job != "pedir_web"}
+        if all(resultado(job) in ("success", "skipped") for job in resto):
+            return (
+                "Entrega: Vercel no aceptó construir la web",
+                f"La API está bien. {sin_web} «Re-run failed jobs» la pide ahora.",
+            )
+        titulo, cuerpo = redactar(resto)
+        return titulo, f"{cuerpo}\n\nAdemás, {sin_web}"
     plan = needs.get("plan", {}).get("outputs") or {}
     if plan.get("accion") == "parar":
         return (
@@ -72,14 +86,6 @@ def redactar(needs: Mapping[str, Any]) -> tuple[str, str]:
         return (
             "Entrega: no se pudo planificar",
             "El job «plan» falló antes de decidir. No se migró ni se desplegó nada.",
-        )
-    if all(resultado(j) in ("success", "skipped") for j in needs if j != "pedir_web"):
-        return (
-            "Entrega: Vercel no aceptó construir la web",
-            "La API está bien; la web sigue en la versión anterior. La entrega siguiente la "
-            "vuelve a pedir, y «Re-run failed jobs» lo hace ahora. Si se repite, mirá en el run "
-            "qué contestó Vercel: el cupo diario de despliegues o un hook borrado (secret "
-            "VERCEL_DEPLOY_HOOK_URL).",
         )
     migrada = output("migrar", "migrada") == "true"
     # Con `grants-mcp` no había nada que migrar: se despliega aunque fallen los permisos.

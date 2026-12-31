@@ -207,7 +207,9 @@ jobs:
       SMOKE_API_KEY: ${{ secrets.SMOKE_API_KEY }}
 
   # El hook construye la punta de `master`, que el plan acaba de comprobar que es este
-  # commit. Si entró otro mientras tanto, esa web espera a la marca de su propia entrega.
+  # commit.
+  # shortcut: si entra otro commit antes de la petición se construye ese, que espera a la
+  # marca de su propia entrega; crear el despliegue con su SHA por la API de Vercel si pasa.
   pedir_web:
     name: Pedir la web a Vercel
     needs: plan

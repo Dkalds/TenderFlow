@@ -455,8 +455,8 @@ jobs:
             -f state=success -f "context=API lista para la web" \
             -f "description=La API en producción sirve lo que esta web necesita"
 
-  # Lanzado a mano, tras una entrega parada, nadie más pide la web de este commit. En una
-  # entrega la pide `entrega.yml`. El mismo paso en los dos.
+  # Lanzado a mano, tras una entrega parada, nadie más pide la web de este commit. La pide
+  # sin mirar si cambió. En una entrega la pide `entrega.yml`. El mismo paso en los dos.
   pedir_web:
     name: Pedir la web a Vercel
     needs: deploy
@@ -465,7 +465,14 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
+      # El hook construye la punta de `master`: con `-f commit=` haría una web sin marca.
+      - name: Avisar de que no se pide
+        if: env.COMMIT_SHA != github.sha
+        run: |
+          echo "::warning title=Web sin pedir::Vercel construye la punta de master, no $COMMIT_SHA. Si la web cambió, la pide la próxima entrega."
+
       - name: Pedir el despliegue
+        if: env.COMMIT_SHA == github.sha
         env:
           DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
         run: |

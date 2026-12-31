@@ -183,7 +183,10 @@ def test_la_web_se_pide_a_vercel_en_la_entrega_y_en_un_deploy_a_mano() -> None:
         "!inputs.vuelta_atras",
         "needs.deploy.outputs.api_verificada == 'true'",
     }
-    assert en_entrega["steps"] == en_deploy["steps"]
+    # El hook construye la punta: de otro commit saldría una web que nadie marca.
+    aviso, pedir = en_deploy["steps"]
+    assert aviso["if"] == "env.COMMIT_SHA != github.sha"
+    assert pedir == en_entrega["steps"][0] | {"if": "env.COMMIT_SHA == github.sha"}
     # La URL es una clave: no la ve ningún código del repo.
     for job in (en_entrega, en_deploy):
         assert job["permissions"] == {}
