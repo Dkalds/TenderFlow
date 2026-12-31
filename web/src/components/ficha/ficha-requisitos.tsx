@@ -3,8 +3,15 @@
 import * as React from "react";
 import { PanelError, PanelTitle, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { FeedbackButtons } from "@/components/feedback-buttons";
-import { Criterios, Falta, ListaDeFilas, ListaDeRequisitos, Seccion } from "@/components/ficha/requisitos-apartados";
-import { APARTADOS, lotesDe, type ClaveGrupo } from "@/components/ficha/requisitos-datos";
+import {
+  Criterios,
+  DetalleDelPliego,
+  Falta,
+  ListaDeFilas,
+  ListaDeRequisitos,
+  Seccion,
+} from "@/components/ficha/requisitos-apartados";
+import { APARTADOS, CRITERIOS, lotesDe, type ClaveGrupo } from "@/components/ficha/requisitos-datos";
 import { FuentesDeRequisitos } from "@/components/ficha/requisitos-fuentes";
 import { Indicios } from "@/components/ficha/requisitos-indicios";
 import { EnlaceAlPliego } from "@/components/pliego/enlace-al-pliego";
@@ -76,7 +83,7 @@ export function FichaRequisitos({
   const docDeLaCita = cita ? docs.get(cita.documento_id) : undefined;
   const ambitos = data ? (data.ambitos ?? []) : null;
   const leidos = lotesLeidos(l, data);
-  const lotes = lotesDe(l.lotes ?? [], ambitos ?? [], hechos, leidos);
+  const { publicados, delPliego } = lotesDe(l.lotes ?? [], ambitos ?? [], hechos, leidos);
   const citables = { documentos: docs, verCita: setCita };
   const comun = { ambitos, pliego, licitacionId: id, ...citables };
 
@@ -105,8 +112,11 @@ export function FichaRequisitos({
       )
     );
   };
-  // Los que publica el anuncio ya dicen en su sitio que faltan.
-  const sinLocalizar = hechos ? APARTADOS.filter((a) => !a.delAnuncio && a.delPliego(hechos).length === 0) : [];
+  // Los que publica el anuncio ya dicen en su sitio que faltan, salvo que no se haya podido leer.
+  const enSuSitio = (a: { delAnuncio?: unknown }) => a.delAnuncio != null && (ambitos != null || isPending);
+  const sinLocalizar = hechos
+    ? [CRITERIOS, ...APARTADOS].filter((a) => !enSuSitio(a) && a.delPliego(hechos).length === 0)
+    : [];
 
   return (
     <div className={cn("flex flex-col", variante === "completa" ? "gap-5" : "gap-7")}>
@@ -127,10 +137,19 @@ export function FichaRequisitos({
         {data && <Indicios indicios={data.indicios ?? []} plazo={data.plazo_recurso ?? null} />}
         {/* «Sin división en lotes» solo se dice con las respuestas delante:
             mientras cargan o si fallan, no se sabe. */}
-        {(lotes.items.length > 0 || error == null) && (
-          <Seccion titulo="Lotes" origen={lotes.delPliego ? pliego.origen : undefined}>
-            {lotes.items.length > 0 ? (
-              <ListaDeFilas items={lotes.items} familias={[]} {...citables} />
+        {(publicados.length > 0 || delPliego.length > 0 || error == null) && (
+          <Seccion titulo="Lotes" origen={publicados.length === 0 && delPliego.length > 0 ? pliego.origen : undefined}>
+            {publicados.length > 0 ? (
+              <>
+                <ListaDeFilas items={publicados} familias={[]} {...citables} />
+                {delPliego.length > 0 && (
+                  <DetalleDelPliego n={delPliego.length}>
+                    <ListaDeFilas items={delPliego} familias={[]} {...citables} />
+                  </DetalleDelPliego>
+                )}
+              </>
+            ) : delPliego.length > 0 ? (
+              <ListaDeFilas items={delPliego} familias={[]} {...citables} />
             ) : isPending || pliego.isPending ? (
               <Skeleton className="h-5 w-2/3" />
             ) : leidos ? (

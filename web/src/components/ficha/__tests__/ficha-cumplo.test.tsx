@@ -87,9 +87,10 @@ describe("FichaCumplo", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Todavía no se puede contrastar ninguno de los 2 requisitos.",
     );
-    expect(screen.getByText(/Falta tu dato en equipo requerido\./)).toBeInTheDocument();
+    // No todo lo que queda sin contrastar es un dato tuyo: aquí no se afirma.
+    expect(screen.queryByText(/Falta tu dato/)).not.toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /Completar la capacidad/ })).toHaveLength(1);
-    // La lista entera va justo debajo, en Requisitos.
+    // La lista entera va justo debajo, en Requisitos, y cada uno con su motivo.
     expect(screen.queryByText("Consultor SAP")).not.toBeInTheDocument();
   });
 

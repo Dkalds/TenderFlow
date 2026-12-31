@@ -56,6 +56,15 @@ def test_el_fin_sale_de_la_duracion_y_ordena_el_resultado():
     assert result["fecha_adj_calc"].isna().all()
 
 
+def test_una_publicacion_con_hora_tambien_estima_el_fin():
+    """La fecha se guarda con hora o solo con el día, según la fuente."""
+    fechas = ["2024-06-01", "2024-05-02T10:00:00+00:00", "2024-04-02"]
+    result = build_forecast_df(_licitaciones(fecha_publicacion=fechas), _SIN_ADJUDICACIONES)
+
+    fines = [f"{f:%Y-%m-%d}" for f in result["fecha_fin_estimada"]]
+    assert fines == ["2025-05-02", "2026-06-01", "2027-04-02"]
+
+
 def test_la_adjudicacion_aporta_el_ganador():
     adjudicacion = pd.DataFrame(
         {"licitacion_id": ["lic-0"], "fecha_adjudicacion": "2024-03-01", "nombre": "Empresa X"}

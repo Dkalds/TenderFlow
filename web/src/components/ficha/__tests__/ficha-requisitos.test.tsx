@@ -219,7 +219,18 @@ describe("FichaRequisitos", () => {
     expect(within(equipo).getByText("Formador")).toBeInTheDocument();
   });
 
-  it("cada requisito lleva su veredicto, salvo si lo que falta es tu dato", async () => {
+  it("si no se pudo leer el anuncio, lo que tampoco trae el pliego se dice al pie", async () => {
+    pintar(<FichaRequisitos licitacion={lic()} />, {
+      oficiales: new ApiError(400, "caída"),
+      pliego: ficha("extracted", { guarantees: [hecho({ description: "Garantía definitiva del 5 %" })] }),
+    });
+    const pie = await screen.findByText(/^No localizado con certeza en el pliego:/);
+    await screen.findByText("Garantía definitiva del 5 %");
+    expect(pie).toHaveTextContent(/Criterios de adjudicación · Solvencia · Certificaciones/);
+    expect(pie).not.toHaveTextContent(/Garantías/);
+  });
+
+  it("cada requisito lleva su veredicto o por qué no lo tiene", async () => {
     const item = (requisito: string, veredicto: string, motivo: string) => ({
       familia: "certifications",
       requisito,
@@ -245,7 +256,7 @@ describe("FichaRequisitos", () => {
             items: [
               item("ISO 9001", "cumple", "La tienes."),
               item("ISO 27001", "no_cumple", "No la tienes."),
-              { ...item("ENS", "desconocido", "No la declara."), dato_organizacion: null },
+              { ...item("ENS", "desconocido", "Hay que contrastarlo a mano."), dato_organizacion: null },
             ],
           },
         ],
@@ -255,7 +266,7 @@ describe("FichaRequisitos", () => {
     await screen.findByText("Lo cumples");
     expect(await fila("ISO 9001")).toHaveTextContent("Lo cumples");
     expect(await fila("ISO 27001")).toHaveTextContent(/No lo cumples.*No la tienes\./);
-    expect(await fila("ENS")).not.toHaveTextContent(/contrastar|No la declara/);
+    expect(await fila("ENS")).toHaveTextContent(/Sin contrastar.*Hay que contrastarlo a mano\./);
   });
 });
 
@@ -275,6 +286,20 @@ describe("FichaRequisitos · lotes", () => {
     expect(within(lotes).getByText("Licencias")).toBeInTheDocument();
     expect(within(lotes).getByText("Extraído del pliego")).toBeInTheDocument();
     expect(screen.queryByText(UN_CONTRATO)).not.toBeInTheDocument();
+  });
+
+  it("si el anuncio ya trae los lotes, los del pliego no se pierden: van plegados, con lo que añaden", async () => {
+    pintarRequisitos(
+      ficha("extracted", {
+        lots: [hecho({ lot_number: "1", name: "Soporte", description: "Soporte SAP en remoto", confidence: 0.6 })],
+      }),
+      { lotes: [{ numero: "1", titulo: "Lote de soporte" }] as LicitacionDetail["lotes"] },
+    );
+    const lotes = await apartado("Lotes");
+    expect(await within(lotes).findByText("Lote 1 · Lote de soporte")).toBeVisible();
+    const plegado = (await within(lotes).findByText("Lote 1 · Soporte")).closest("details");
+    expect(plegado).not.toHaveAttribute("open");
+    expect(plegado).toHaveTextContent(/Soporte SAP en remoto.*Confianza media/);
   });
 
   it.each(["pscp", "ted", "placsp_watched_company_awards", "placsp_watched_company_awards_bulk_202612", null])(
@@ -353,6 +378,7 @@ describe("FichaRequisitos · de dónde sale", () => {
   it.each([
     ["una republicación nombra el expediente original", {}, /Es el del expediente original PLACSP-1/],
     ["lo de TED se rotula como TED, no como republicación", { fuente: "ted" }, /Diario Oficial de la UE/],
+    ["lo de la PSCP se rotula como PSCP", { fuente: "pscp", licitacion_id: "L" }, /PSCP\./],
   ])("%s", async (_caso, extra, texto) => {
     pintarRequisitos(SIN_FICHA, {}, conCriterio({ licitacion_id: "PLACSP-1", ...extra }));
     expect(await fuentes()).toHaveTextContent(texto);

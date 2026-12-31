@@ -51,7 +51,7 @@ const PUNTO_LIMITE: Partial<Record<NonNullable<Hito["banda"]>, string>> = {
 const PASADOS_VISIBLES = 5;
 
 type LicitacionConFechas = Pick<LicitacionDetail, "id_externo"> &
-  Partial<Pick<LicitacionDetail, "titulo" | "duracion_unidad">> &
+  Partial<Pick<LicitacionDetail, "titulo">> &
   FechasDelExpediente;
 
 /**
@@ -123,7 +123,7 @@ export function EventosTimeline({ licitacion: l }: { licitacion: LicitacionConFe
           ))}
         </ol>
       )}
-      {!error && pasos.length > 0 && !pasos.some((paso) => paso.tipo === "evento") && (
+      {!error && pasos.length > 0 && eventos.every((evento) => evento.tipo === "publicacion") && (
         <p className="text-tf-meta text-muted-foreground">No consta ningún cambio en el expediente.</p>
       )}
     </div>
@@ -188,7 +188,7 @@ function CuerpoHito({ hito }: { hito: Hito }) {
 }
 
 function CuerpoEvento({ paso: { evento }, licitacion: l }: { paso: PasoEvento; licitacion: LicitacionConFechas }) {
-  const cambio = cambioLegible(evento, l.duracion_unidad);
+  const cambio = cambioLegible(evento);
   const detalle = detalleDelEvento(evento, l.titulo);
   return (
     <>

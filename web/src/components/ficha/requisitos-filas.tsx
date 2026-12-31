@@ -6,7 +6,7 @@ import { ROTULO_DATO } from "@/components/console/panel";
 import { TextoRecortable } from "@/components/ficha/texto-recortable";
 import { contrasteDe, porPeso } from "@/components/ficha/requisitos-datos";
 import { porcentaje, type Criterio, type Requisito } from "@/components/ficha/requisitos-tipos";
-import { faltaDatoPropio, motivoDeItem, veredictoDeItem } from "@/components/pursuits/checklist-familia";
+import { motivoDeItem, veredictoDeItem } from "@/components/pursuits/checklist-familia";
 import { Badge } from "@/components/ui/badge";
 import type { ChecklistFamiliaResultado } from "@/hooks/use-pursuit-checklist";
 import type { DocumentoSummary, EvidenceRef } from "@/lib/api-types";
@@ -108,10 +108,10 @@ const VEREDICTO = {
   desconocido: { rotulo: "Sin contrastar", variant: "neutral" },
 } as const;
 
-/** Un requisito. Si le falta tu dato no lleva veredicto: lo dice una vez «¿Cumples lo que piden?». */
+/** Un requisito y, si se contrasta con tu capacidad, su veredicto y por qué: también cuando no se pudo contrastar. */
 export function FilaRequisito({ requisito: r, familias, ...cita }: { requisito: Requisito } & ContextoDeFila) {
   const item = contrasteDe(r, familias);
-  const veredicto = item && !faltaDatoPropio(item) ? VEREDICTO[veredictoDeItem(item)] : null;
+  const veredicto = item && VEREDICTO[veredictoDeItem(item)];
   return (
     <li className="py-2.5">
       <div className="flex items-start justify-between gap-3">

@@ -10,8 +10,8 @@
  * veredicto de cada requisito lo lleva su propia fila en Requisitos, justo
  * debajo, con lo que pide y la página del pliego que lo dice.
  *
- * Si algo queda sin contrastar por falta de tu dato se dice una vez, con dónde
- * completarlo: casi toda organización nueva llega sin capacidad declarada.
+ * Lo que queda sin contrastar no es siempre un dato tuyo (el pliego puede no
+ * cifrarlo): el motivo va en cada fila, y aquí solo dónde completar tu capacidad.
  *
  * Cuando algo no se cumple, debajo van los socios con los que ir en UTE en el
  * segmento (`SociosUte`): un «no» con quién convertirlo en un «sí».
@@ -60,9 +60,6 @@ export function FichaCumplo({ licitacion: l }: { licitacion: LicitacionDetail })
 
   const conHechos = (data.familias ?? []).filter((familia) => !familia.sin_hechos);
   const items = conHechos.flatMap((familia) => familia.items ?? []);
-  const sinTuDato = conHechos
-    .filter((familia) => (familia.items ?? []).some(faltaDatoPropio))
-    .map((familia) => familia.etiqueta.toLowerCase());
   const incumplidos = items.filter((item) => veredictoDeItem(item) === "no_cumple");
   const hayFuente = data.ficha_estado != null || data.usa_condiciones_oficiales === true;
   const total = data.requisitos_extraidos;
@@ -118,11 +115,8 @@ export function FichaCumplo({ licitacion: l }: { licitacion: LicitacionDetail })
       </p>
       {sinContrastar > 0 ? (
         <div className="text-muted-foreground text-tf-meta mt-1 leading-relaxed text-pretty">
-          <p>
-            Sin contrastar es una pregunta abierta, no un no.
-            {sinTuDato.length > 0 ? ` Falta tu dato en ${new Intl.ListFormat("es").format(sinTuDato)}.` : null}
-          </p>
-          {sinTuDato.length > 0 ? (
+          <p>Sin contrastar es una pregunta abierta, no un no.</p>
+          {items.some(faltaDatoPropio) ? (
             <EnlaceIr href={COMPLETAR_CAPACIDAD} className="mt-1.5">
               Completar la capacidad de tu organización
             </EnlaceIr>

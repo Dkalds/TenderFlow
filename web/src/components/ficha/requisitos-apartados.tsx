@@ -134,17 +134,22 @@ export function Criterios({
         </React.Fragment>
       ))}
       {extraidos.length > 0 && (
-        <details className="mt-3">
-          <summary className="text-tf-meta text-primary cursor-pointer rounded-sm font-medium">
-            {extraidos.length === 1
-              ? "El que detalla el pliego, con su página"
-              : `Los ${extraidos.length} que detalla el pliego, con su página`}
-          </summary>
-          <div className="mt-1.5">
-            <ListaCriterios criterios={extraidos} {...cita} />
-          </div>
-        </details>
+        <DetalleDelPliego n={extraidos.length}>
+          <ListaCriterios criterios={extraidos} {...cita} />
+        </DetalleDelPliego>
       )}
     </Seccion>
+  );
+}
+
+/** Lo que el anuncio ya lista y el pliego repite con más detalle: a mano, sin duplicarlo a la vista. */
+export function DetalleDelPliego({ n, children }: { n: number; children: React.ReactNode }) {
+  return (
+    <details className="mt-3">
+      <summary className="text-tf-meta text-primary cursor-pointer rounded-sm font-medium">
+        {n === 1 ? "El que detalla el pliego, con su página" : `Los ${n} que detalla el pliego, con su página`}
+      </summary>
+      <div className="mt-1.5">{children}</div>
+    </details>
   );
 }

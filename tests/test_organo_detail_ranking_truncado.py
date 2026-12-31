@@ -200,6 +200,17 @@ def test_la_estacionalidad_cuenta_las_fechas_de_otro_formato(tmp_db) -> None:
     assert {e.mes_numero: (e.count, e.media) for e in result.estacionalidad}[4] == (2, 1.5)
 
 
+def test_el_score_del_ranking_no_depende_del_formato_de_la_fecha_limite(tmp_db) -> None:
+    _insertar(
+        {**_fila("LIM-1", "2026-05-02"), "fecha_limite": "2099-01-15"},
+        {**_fila("LIM-2", "2026-05-02"), "fecha_limite": "2099-01-15T10:00:00+00:00"},
+    )
+
+    [una, otra] = get_organo_detail(ORGANO, OrganoDetailFilters()).top_scored
+
+    assert una.score == otra.score
+
+
 def test_peso_del_comprador_exige_cinco_pesos_conocidos(tmp_db) -> None:
     _insertar(*(_fila(f"PESO-{i}", "2026-04-20") for i in range(6)))
     with connect() as conn:

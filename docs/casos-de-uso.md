@@ -559,9 +559,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   publicadas y lo que le ha pasado al expediente, con «hoy» en su sitio.
 - En Requisitos ve si su organización cumple lo que pide el expediente:
   cuántos requisitos cumple y cuáles no, con su motivo, sin abrir la
-  oportunidad. Lo que queda sin contrastar nunca cuenta como cumplido, y si es
-  porque falta un dato de su organización se le dice cuál. Si algo no se cumple,
-  ve con qué empresas del segmento podría ir en UTE.
+  oportunidad. Lo que queda sin contrastar nunca cuenta como cumplido, y cada
+  requisito dice por qué: falta un dato de su organización, o el pliego no lo
+  cifra. Si algo no se cumple, ve con qué empresas del segmento podría ir en UTE.
 - En Requisitos está todo lo que piden, y en ningún otro apartado: con qué se
   gana (criterios), qué hace falta para presentarse (solvencia, garantías,
   certificaciones, equipo, documentación) y qué obliga durante el contrato

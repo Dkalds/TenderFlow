@@ -32,8 +32,9 @@ function criteriosOficiales({ criterios = [] }: CondicionesAmbito): Criterio[] {
 }
 
 const SOLVENCIA: Record<RequisitoSolvenciaOficial["clase"], { rotulo: string; vacio: string }> = {
-  tecnica: { rotulo: "Técnica", vacio: "Requisito de solvencia técnica" },
-  economica: { rotulo: "Económica", vacio: "Requisito de solvencia económica" },
+  // Los de `_SIN_DESCRIPCION_OFICIAL` (`services/go_no_go.py`): con otro nombre, la fila no encuentra su contraste.
+  tecnica: { rotulo: "Técnica", vacio: "Solvencia técnica (publicación oficial)" },
+  economica: { rotulo: "Económica", vacio: "Solvencia económica (publicación oficial)" },
   clasificacion: { rotulo: "Clasificación", vacio: "Clasificación exigida" },
 };
 
@@ -58,13 +59,18 @@ function solvenciaOficial({ solvencia = [], lote_numero: lote }: CondicionesAmbi
   });
 }
 
+/** Los tipos de CODICE que se conocen, como en `services/rag/contraste_oficial.py`; otro se enseña con su código. */
+const GARANTIA: Record<string, string> = { "1": "Garantía provisional", "2": "Garantía definitiva" };
+
 function garantiasOficiales({ garantias = [] }: CondicionesAmbito): Requisito[] {
   return garantias.map((g) => {
-    const cifras = sinVacios([
+    const titulo = g.descripcion ?? GARANTIA[g.tipo_codigo ?? ""];
+    const datos = sinVacios([
+      !titulo && g.tipo_codigo && `Tipo ${g.tipo_codigo}`,
       g.porcentaje != null && porcentaje(g.porcentaje),
       g.importe != null && importe(g.importe, g.moneda),
     ]);
-    return { titulo: g.descripcion ?? "Garantía exigida", datos: cifras, citas: [] };
+    return { titulo: titulo ?? "Garantía exigida", datos, citas: [] };
   });
 }
 
@@ -89,7 +95,8 @@ export function porAmbito<T>(
 function rotuloDeAmbitos(ambitos: CondicionesAmbito[]): string | null {
   const lotes = ambitos.flatMap((a) => (a.lote_numero != null ? [a.lote_numero] : []));
   const [primero] = ambitos;
-  if (lotes.length === 0 || !primero) return null;
+  // Lo que pide el expediente entero es de todos, aunque un lote lo repita.
+  if (lotes.length < ambitos.length || !primero) return null;
   if (ambitos.length > 1) return `Lotes ${new Intl.ListFormat("es").format(lotes)}`;
   return sinVacios([`Lote ${lotes[0]}`, primero.lote_titulo]).join(" · ");
 }
@@ -118,32 +125,25 @@ function filaDeLote(lote: LoteVisible): Requisito {
 }
 
 /**
- * Los lotes del expediente; sin ellos, los de su anuncio en otra plataforma y,
- * por último, los del pliego. `leidos`: la fuente ya dice que no hay división,
- * y entonces un único «lote» del pliego es el contrato entero.
+ * Los lotes del expediente o, sin ellos, los de su anuncio en otra plataforma;
+ * y los del pliego. `leidos`: la fuente ya dice que no hay división, y entonces
+ * un único «lote» del pliego es el contrato entero.
  */
 export function lotesDe(
   propios: readonly LoteVisible[],
   ambitos: readonly CondicionesAmbito[],
   hechos: TenderFactSheet | null,
   leidos: boolean,
-): { items: Requisito[]; delPliego: boolean } {
+): { publicados: Requisito[]; delPliego: Requisito[] } {
   // shortcut: un aviso con lotes que no publica condiciones no trae ámbitos, y
   // aquí se lee como un solo contrato; subirlo si la API da los lotes del aviso.
   const delAnuncio: LoteVisible[] = ambitos.flatMap((a) =>
     a.lote_numero != null ? [{ numero: a.lote_numero, titulo: a.lote_titulo }] : [],
   );
-  const publicados = propios.length > 0 ? propios : delAnuncio;
-  if (publicados.length > 0) return { items: publicados.map(filaDeLote), delPliego: false };
-  const delPliego = hechos?.lots ?? [];
-  if (delPliego.length <= (leidos ? 1 : 0)) return { items: [], delPliego: false };
-  return {
-    items: delPliego.map((lote) => ({
-      ...filaDeLote({ numero: lote.lot_number, titulo: lote.name ?? lote.description, importe: lote.amount_eur }),
-      citas: lote.evidence ?? [],
-    })),
-    delPliego: true,
-  };
+  const publicados = (propios.length > 0 ? propios : delAnuncio).map(filaDeLote);
+  const delPliego = hechos ? pliego.lotes(hechos) : [];
+  const esElContrato = publicados.length === 0 && leidos && delPliego.length === 1;
+  return { publicados, delPliego: esElContrato ? [] : delPliego };
 }
 
 /* ── Los apartados ────────────────────────────────────────────────────── */

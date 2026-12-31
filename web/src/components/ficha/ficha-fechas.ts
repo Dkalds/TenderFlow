@@ -34,7 +34,7 @@ export function mesesDeEjecucion(inicio: string | null | undefined, fin: string 
 }
 
 /** Unidades de duración que publica CODICE (UN/ECE rec. 20): las tres que hay en los datos. */
-const UNIDADES_DURACION: Record<string, [singular: string, plural: string]> = {
+export const UNIDADES_DURACION: Record<string, [singular: string, plural: string]> = {
   ANN: ["año", "años"],
   MON: ["mes", "meses"],
   DAY: ["día", "días"],

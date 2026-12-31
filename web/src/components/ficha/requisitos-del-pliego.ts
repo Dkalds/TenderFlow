@@ -47,6 +47,15 @@ export function criteriosDelPliego(hechos: TenderFactSheet): Criterio[] {
   }));
 }
 
+export function lotes(hechos: TenderFactSheet): Requisito[] {
+  return (hechos.lots ?? []).map((lote) => {
+    const fila = delPliego(lote, lote.name, [
+      lote.amount_eur != null && `${importe(lote.amount_eur)} IVA sin confirmar`,
+    ]);
+    return { ...fila, titulo: sinVacios([lote.lot_number && `Lote ${lote.lot_number}`, fila.titulo]).join(" · ") };
+  });
+}
+
 const conImporte = (hechos: Schemas["MonetaryFact"][] | undefined, rotulo?: string): Requisito[] =>
   (hechos ?? []).map((h) => delPliego(h, null, [rotulo, h.amount_eur != null && importe(h.amount_eur)]));
 

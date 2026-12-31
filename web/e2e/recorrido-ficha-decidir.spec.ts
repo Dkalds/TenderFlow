@@ -45,10 +45,13 @@ test("la ficha dice qué cambió, qué se cumple y qué revisar, y desde ella se
   const cumplo = page.getByRole("region", { name: "¿Cumples lo que piden?" });
   await expect(cumplo.getByRole("status")).toHaveText("Todavía no se puede contrastar el requisito.");
   await expect(cumplo.getByText("Sin contrastar es una pregunta abierta, no un no.", { exact: false })).toBeVisible();
-  await expect(cumplo.getByText("Falta tu dato en solvencia económica.", { exact: false })).toBeVisible();
 
-  // Y la condición publicada que conviene revisar, con lo publicado y su artículo.
+  // Cada requisito dice por qué no se pudo contrastar.
   const requisitos = page.getByRole("region", { name: "Requisitos", exact: true });
+  const sinContrastar = requisitos.getByRole("listitem").filter({ hasText: "Sin contrastar" });
+  await expect(sinContrastar).toHaveCount(1);
+  await expect(sinContrastar).toContainText("La organización no ha declarado su facturación anual.");
+  // Y la condición publicada que conviene revisar, con lo publicado y su artículo.
   // Lo que el anuncio no trae conserva su apartado y dice que falta.
   for (const apartado of ["Lotes", "Criterios de adjudicación", "Garantías"]) {
     await expect(requisitos.getByRole("heading", { name: apartado, exact: true })).toBeVisible();

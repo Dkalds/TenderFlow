@@ -41,7 +41,8 @@ describe("EventosTimeline", () => {
   });
 
   it("junta las fechas publicadas con los cambios, y marca dónde está hoy", () => {
-    pintar([], { fecha_publicacion: "2024-01-01", fecha_limite: "2999-01-01" });
+    // La API manda siempre la publicación como evento: no es un cambio.
+    pintar([evento("2024-01-01", "publicacion")], { fecha_publicacion: "2024-01-01", fecha_limite: "2999-01-01" });
     const pasos = within(screen.getByRole("list", { name: "Cronología del expediente" })).getAllByRole("listitem");
     expect(pasos.map((paso) => paso.textContent)).toEqual([
       expect.stringContaining("Publicación"),

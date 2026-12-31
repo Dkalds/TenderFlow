@@ -174,6 +174,26 @@ def test_timeline_une_hitos_implicitos_y_eventos(db):
     assert any("Ganadora SL" in (i.get("detalle") or "") for i in items)
 
 
+def test_timeline_da_cada_duracion_en_la_unidad_que_tenia(db):
+    """Si cambian los dos, el evento solo guarda los números: la unidad sale del historial."""
+    upsert(duracion_valor=24.0, duracion_unidad="MON")
+    upsert(duracion_valor=3.0, duracion_unidad="ANN")
+    upsert(duracion_valor=4.0, duracion_unidad="ANN")
+    upsert(duracion_valor=4.0, duracion_unidad="ANN", importe=90000.0)
+    derive_new_events()
+
+    filas = [
+        (i["campo"], i["valor_antes"], i["unidad_antes"], i["valor_despues"], i["unidad_despues"])
+        for i in timeline("C-001")
+        if i["tipo"] != "publicacion"
+    ]
+    assert filas == [
+        ("duracion_valor", "24.0", "MON", "3.0", "ANN"),
+        ("duracion_valor", "3.0", "ANN", "4.0", "ANN"),
+        ("importe", "100000.0", None, "90000.0", None),
+    ]
+
+
 @pytest.mark.parametrize(
     ("estado", "detalle"),
     [

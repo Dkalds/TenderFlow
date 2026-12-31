@@ -189,6 +189,13 @@ class EventoTimelineRow(TypedDict):
     valor_despues: str | None
     importe_delta: float | None
     detalle: str | None
+    #: Solo en ``duracion_valor``: en qué unidad estaba cada valor (``MON``, ``ANN``…).
+    unidad_antes: str | None
+    unidad_despues: str | None
+
+
+# Como el importe en `db/historial_ruido.py`: el snapshot es texto, puede estar truncado y no ser JSON.
+_UNIDAD_EN_SNAPSHOT = r'(?<!\\)"duracion_unidad": "([^"]+)"'
 
 
 class EventoRecienteRow(TypedDict):
@@ -239,6 +246,11 @@ def timeline(licitacion_id: str) -> list[EventoTimelineRow]:
     adjudicación. La fecha es correcta, pero con el título debajo la cronología
     se leía como «adjudicada antes de licitarse»; en esos casos el ``detalle``
     dice qué se publicó.
+
+    Un cambio de duración guarda los dos números pero no su unidad, y «24 meses →
+    3 años» se leería al revés con la de hoy. Sale del historial: la de antes, del
+    snapshot del que se derivó el evento; la de después, del siguiente o, si no
+    hay, de la fila actual.
     """
     with connect_read() as c:
         return typed_rows(
@@ -246,9 +258,26 @@ def timeline(licitacion_id: str) -> list[EventoTimelineRow]:
             rows_to_dicts(
                 c.execute(
                     """
-                SELECT fecha, tipo, campo, valor_antes, valor_despues,
-                       importe_delta, detalle
-                FROM contrato_eventos WHERE licitacion_id = %s
+                SELECT ev.fecha, ev.tipo, ev.campo, ev.valor_antes, ev.valor_despues,
+                       ev.importe_delta, ev.detalle,
+                       substring(h.snapshot_json FROM %(unidad)s::text) AS unidad_antes,
+                       CASE
+                           WHEN sig.id IS NOT NULL
+                               THEN substring(sig.snapshot_json FROM %(unidad)s::text)
+                           WHEN h.id IS NOT NULL THEN l.duracion_unidad
+                       END AS unidad_despues
+                FROM contrato_eventos ev
+                LEFT JOIN licitaciones l ON l.id_externo = ev.licitacion_id
+                LEFT JOIN licitaciones_history h
+                    ON h.id = ev.history_id AND ev.campo = 'duracion_valor'
+                LEFT JOIN LATERAL (
+                    SELECT n.id, n.snapshot_json
+                    FROM licitaciones_history n
+                    WHERE n.id_externo = h.id_externo AND n.id > h.id
+                    ORDER BY n.id
+                    LIMIT 1
+                ) sig ON true
+                WHERE ev.licitacion_id = %(id)s
                 UNION ALL
                 SELECT substr(l.fecha_publicacion, 1, 10), 'publicacion',
                        NULL, NULL, NULL, NULL,
@@ -264,20 +293,22 @@ def timeline(licitacion_id: str) -> list[EventoTimelineRow]:
                                ELSE 'Publicado después de la adjudicación'
                            END
                            ELSE l.titulo
-                       END
+                       END,
+                       NULL, NULL
                 FROM licitaciones l
-                WHERE l.id_externo = %s AND l.fecha_publicacion IS NOT NULL
+                WHERE l.id_externo = %(id)s AND l.fecha_publicacion IS NOT NULL
                 UNION ALL
                 SELECT substr(a.fecha_adjudicacion, 1, 10), 'adjudicacion',
                        'adjudicatario', NULL, COALESCE(e.nombre_canonico, a.nombre),
                        a.importe_adjudicado,
-                       'adjudicado a ' || COALESCE(e.nombre_canonico, a.nombre)
+                       'adjudicado a ' || COALESCE(e.nombre_canonico, a.nombre),
+                       NULL, NULL
                 FROM adjudicaciones a
                 LEFT JOIN empresas e ON e.empresa_id = a.empresa_id
-                WHERE a.licitacion_id = %s AND a.fecha_adjudicacion IS NOT NULL
+                WHERE a.licitacion_id = %(id)s AND a.fecha_adjudicacion IS NOT NULL
                 ORDER BY 1
                 """,
-                    (licitacion_id, licitacion_id, licitacion_id),
+                    {"id": licitacion_id, "unidad": _UNIDAD_EN_SNAPSHOT},
                 )
             ),
         )
