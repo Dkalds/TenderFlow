@@ -44,11 +44,14 @@ test.describe("Mi perfil: Avisos y Mi cuenta", () => {
     const guardado = (ruta: RegExp) =>
       page.waitForResponse((r) => ruta.test(new URL(r.url()).pathname) && r.request().method() === "PUT");
 
+    // `check()` mira el estado una vez, nada más pulsar, y el radio lo pinta React
+    // un instante después (`onMutate` en `use-ajustes.ts`): fallaba según la máquina.
     const [preferencia] = await Promise.all([
       guardado(/\/me\/notification-preferences$/),
-      ninguna.check({ force: true }),
+      ninguna.click({ force: true }),
     ]);
     expect(preferencia.ok()).toBe(true);
+    await expect(ninguna).toBeChecked();
     const [entrega] = await Promise.all([guardado(/\/me\/notification-preferences\/entrega$/), jueves.click()]);
     expect(entrega.ok()).toBe(true);
 
