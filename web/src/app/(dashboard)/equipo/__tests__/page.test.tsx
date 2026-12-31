@@ -6,21 +6,24 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 
 const { organizaciones } = vi.hoisted(() => ({
   organizaciones: {
-    data: [] as { id: number; name: string; role: string; is_personal: boolean }[],
+    data: [] as { id: number; name: string; role: string; is_personal: boolean }[] | undefined,
+    isError: false,
   },
 }));
 
 vi.mock("@/hooks/use-organization", () => ({
   useOrganizations: () => organizaciones,
   useActiveOrganizationId: () => 21,
-  useOrganizationStore: (selector: (state: { setActiveOrganizationId: () => void }) => unknown) =>
-    selector({ setActiveOrganizationId: vi.fn() }),
 }));
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
-vi.mock("../_components/crear-organizacion", () => ({ CrearOrganizacion: () => null }));
-vi.mock("../_components/invitaciones-pendientes", () => ({ InvitacionesPendientes: () => null }));
-vi.mock("../_components/matriz-permisos", () => ({ MatrizPermisos: () => null }));
-vi.mock("../_components/miembros-card", () => ({ MiembrosCard: () => <p>miembros</p> }));
+vi.mock("@/components/layout/selector-organizacion", () => ({ SelectorOrganizacion: () => null }));
+vi.mock("../_components/personas/personas-view", () => ({
+  PersonasView: ({ onCrearOtra }: { onCrearOtra: () => void }) => (
+    <button type="button" onClick={onCrearOtra}>
+      crear otra
+    </button>
+  ),
+}));
 vi.mock("../_components/organizacion-tab", () => ({
   OrganizacionTab: () => <p>perfil de capacidad</p>,
 }));
@@ -48,37 +51,48 @@ function fijarRol(role: string, is_personal = false) {
 }
 
 const abrir = (pestana: string) => fireEvent.click(screen.getByRole("tab", { name: pestana }));
+const abierta = () => screen.getByRole("tab", { selected: true }).textContent;
 
 afterEach(() => {
   organizaciones.data = [];
+  organizaciones.isError = false;
   irA("/equipo");
 });
 
 describe("EquipoPage — enlace a una pestaña", () => {
   // CU-30 — el aviso de caducidad de un documento abre el perfil de capacidad.
-  it("`?tab=organizacion` abre la pestaña Organización", async () => {
+  it("`?tab=organizacion` abre Empresa", async () => {
     fijarRol("owner");
-    irA("/equipo?tab=organizacion");
+    irA("/equipo?tab=organizacion#capacidad");
     render(<EquipoPage />);
 
-    expect(screen.getByRole("tab", { name: "Organización" })).toHaveAttribute("aria-selected", "true");
+    expect(abierta()).toBe("Empresa");
     expect(await screen.findByText("perfil de capacidad")).toBeInTheDocument();
   });
 
-  it("una pestaña desconocida cae en Miembros", () => {
+  it.each(["pesos", "tareas", "probabilidades", "informe"])(
+    "un enlace antiguo a `?tab=organizacion#%s` abre Método, que es donde está ahora",
+    (panel) => {
+      fijarRol("member");
+      irA(`/equipo?tab=organizacion#${panel}`);
+      render(<EquipoPage />);
+      expect(abierta()).toBe("Método");
+    },
+  );
+
+  it("una pestaña que no se tiene cae en Personas", () => {
     fijarRol("member");
     irA("/equipo?tab=integraciones");
     render(<EquipoPage />);
-
-    expect(screen.getByRole("tab", { name: "Miembros" })).toHaveAttribute("aria-selected", "true");
+    expect(abierta()).toBe("Personas");
   });
 
-  it.each(["owner", "admin"])("`?tab=integraciones` abre Integraciones a un %s", async (role) => {
+  it.each(["owner", "admin"])("`?tab=integraciones` abre Conexiones a un %s", async (role) => {
     fijarRol(role);
     irA("/equipo?tab=integraciones");
     render(<EquipoPage />);
 
-    expect(screen.getByRole("tab", { name: "Integraciones" })).toHaveAttribute("aria-selected", "true");
+    expect(abierta()).toBe("Conexiones");
     expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
   });
 
@@ -86,35 +100,41 @@ describe("EquipoPage — enlace a una pestaña", () => {
     fijarRol("owner");
     irA("/equipo?tab=organizacion#capacidad");
     render(<EquipoPage />);
+    abrir("Actividad");
 
-    fireEvent.click(screen.getByRole("tab", { name: "Actividad" }));
-
-    expect(screen.getByRole("tab", { name: "Actividad" })).toHaveAttribute("aria-selected", "true");
+    expect(abierta()).toBe("Actividad");
     expect(window.location.search).toBe("?tab=actividad");
     expect(window.location.hash).toBe("");
     expect(router.replace).not.toHaveBeenCalled();
   });
+
+  it("crear otra organización lleva a su alta", () => {
+    fijarRol("member");
+    render(<EquipoPage />);
+    fireEvent.click(screen.getByRole("button", { name: "crear otra" }));
+    expect(window.location.href).toMatch(/\?tab=organizacion#nueva-organizacion$/);
+  });
 });
 
 describe("EquipoPage — pestañas por rol", () => {
-  it.each(["owner", "admin"])("un %s ve la actividad y las integraciones del equipo", async (role) => {
+  it.each(["owner", "admin"])("un %s ve la actividad y las conexiones del equipo", async (role) => {
     fijarRol(role);
     render(<EquipoPage />);
 
     abrir("Actividad");
     expect(await screen.findByText("feed de la organización 21")).toBeInTheDocument();
-    abrir("Integraciones");
+    abrir("Conexiones");
     expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
     expect(await screen.findByText("claves de la organización 21")).toBeInTheDocument();
   });
 
-  it.each(["member", "viewer"])("un %s ve la actividad, pero no las integraciones", async (role) => {
+  it.each(["member", "viewer"])("un %s ve la actividad, pero no las conexiones", async (role) => {
     fijarRol(role);
     render(<EquipoPage />);
 
     abrir("Actividad");
     expect(await screen.findByText("feed de la organización 21")).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "Integraciones" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Conexiones" })).not.toBeInTheDocument();
     expect(screen.queryByText("webhooks del equipo")).not.toBeInTheDocument();
   });
 
@@ -122,21 +142,36 @@ describe("EquipoPage — pestañas por rol", () => {
     fijarRol("owner", true);
     render(<EquipoPage />);
 
-    abrir("Integraciones");
+    abrir("Conexiones");
     expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
     expect(screen.queryByText(/claves de la organización/)).not.toBeInTheDocument();
   });
 
-  it("al perder el permiso de gestión, vuelve a Miembros en vez de quedarse en blanco", async () => {
+  it("al perder el permiso de gestión, vuelve a Personas en vez de quedarse en blanco", async () => {
     fijarRol("owner");
     const { rerender } = render(<EquipoPage />);
-    abrir("Integraciones");
+    abrir("Conexiones");
     expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
 
     fijarRol("member");
     rerender(<EquipoPage />);
-    expect(screen.getByRole("tab", { name: "Miembros" })).toHaveAttribute("aria-selected", "true");
+    expect(abierta()).toBe("Personas");
     expect(screen.queryByText("webhooks del equipo")).not.toBeInTheDocument();
+  });
+});
+
+describe("EquipoPage — sin saber qué organización es", () => {
+  it("si el listado falla lo dice, y no enseña un equipo vacío", () => {
+    organizaciones.data = undefined;
+    organizaciones.isError = true;
+    render(<EquipoPage />);
+    expect(screen.getByText("No se pudo cargar tu organización")).toBeInTheDocument();
+  });
+
+  it("con el listado y sin ninguna de las tuyas elegida, pide elegir", () => {
+    organizaciones.data = [{ id: 99, name: "Otra", role: "owner", is_personal: false }];
+    render(<EquipoPage />);
+    expect(screen.getByText("Elige una organización")).toBeInTheDocument();
   });
 });
 
@@ -155,7 +190,7 @@ it("EquipoPage hidrata sin desajustes con el rol ya en caché y pinta la pestañ
   });
 
   expect(erroresRecuperables).not.toHaveBeenCalled();
-  expect(within(contenedor).getByRole("tab", { name: "Integraciones" })).toBeInTheDocument();
+  expect(within(contenedor).getByRole("tab", { name: "Conexiones" })).toBeInTheDocument();
 
   await act(async () => {
     raiz?.unmount();

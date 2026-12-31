@@ -203,12 +203,6 @@ Corren en el job `frontend` de CI y en local con `npm run lint` y `npm run test`
 - El test de voz deja fuera a propósito `lib/` y `(publico)`, donde «servidor» es a
   veces el dato exacto que hay que dar.
 
-### Lo que queda
-
-- `equipo/_components/` conserva dos cajas de borde discontinuo en formularios
-  (`anadir-miembro-form.tsx` y `miembros-card.tsx`). La regla 10 solo las prohíbe en
-  los vacíos; queda a criterio del dueño.
-
 ## Un acento, una tinta (2026-12-05)
 
 El color avisa; lo que no avisa de nada no lo lleva. En diciembre el dueño pidió
