@@ -66,6 +66,7 @@ class TenderFactSheetsRepository:
         casan_regla: Sequence[str] = (),
         reintento_dias: int = 7,
         max_intentos: int = 3,
+        max_cerradas: int | None = None,
         ahora: datetime | None = None,
     ) -> list[str]:
         """Licitaciones con páginas persistidas y pendientes de una ficha
@@ -126,8 +127,10 @@ class TenderFactSheetsRepository:
 
         «Abierta con plazo» es la de ``scoring_candidates`` y de
         ``services.watchlist_rules._clausulas_universo_puntuable``: estado no
-        terminal y ``fecha_limite`` de hoy en adelante. ``ahora`` fija el reloj
-        (hoy y el corte de ``reintento_dias``) para los tests.
+        terminal y ``fecha_limite`` de hoy en adelante. A partir del puesto
+        ``max_cerradas`` no entra lo de demanda 5: el lote no crece con cerradas
+        que nadie abre. ``ahora`` fija el reloj (hoy y el corte de
+        ``reintento_dias``) para los tests.
         """
         ahora = ahora or datetime.now(UTC)
         hoy_iso = ahora.date().isoformat()
@@ -256,6 +259,8 @@ class TenderFactSheetsRepository:
                     max(1, min(int(limit), 200)),
                 ),
             ).fetchall()
+            if max_cerradas is not None:
+                rows = [r for i, r in enumerate(rows) if i < max_cerradas or r[1] < 5]
             registrar_demanda("ficha", (row[1] for row in rows))
             return [str(row[0]) for row in rows]
 
