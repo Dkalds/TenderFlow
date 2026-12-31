@@ -58,7 +58,7 @@ def usados(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 def test_el_conteo_y_la_serie_van_al_carril_de_cpu_solo_con_banda(
     usados: list[str], banda: dict[str, Any], carril: str
 ) -> None:
-    cuerpo = ruta.WatchlistRuleBody(keyword="sap", **banda)
+    cuerpo = ruta.PreviewBody(keyword="sap", **banda)
     resultado = asyncio.run(ruta.preview_matches(cuerpo, _ctx={}))
 
     assert resultado.total == 7
@@ -77,6 +77,6 @@ def test_la_simulacion_hereda_el_criterio_corporativo_de_la_regla(
         assert propuesta.usuario_radar is None
 
     monkeypatch.setattr(ruta, "revisar_omitidas", revisar)
-    cuerpo = ruta.WatchlistRuleBody(banda_min="Tibia")
+    cuerpo = ruta.PreviewBody(banda_min="Tibia")
     asyncio.run(ruta.preview_matches(cuerpo, _ctx={}, comparar_regla_id=14))
     assert usados[-1] == "cpu:revisar"

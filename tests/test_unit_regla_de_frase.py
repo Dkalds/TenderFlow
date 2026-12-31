@@ -1,0 +1,97 @@
+"""Qué regla sale de una frase, y qué áreas del ámbito quedan sin vigilar."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from config.keywords import TECH_CATEGORIAS
+from services.regla_de_frase import _NOMBRES, regla_de_frase
+from services.watchlist_rules import WatchlistRule, areas_sin_vigilar
+from shared.dto import OrganizationSettings
+
+
+@pytest.mark.parametrize(
+    ("frase", "criterios"),
+    [
+        (
+            "SAP en Cataluña de más de 100K",
+            {"tecnologia": "SAP", "ccaa": "Cataluña", "min_importe": 100_000.0},
+        ),
+        (
+            "SAP y Salesforce en Andalucía o Murcia",
+            {"tecnologias": ["SAP", "SALESFORCE"], "ccaas": ["Andalucía", "Murcia"]},
+        ),
+        # Varias tecnologías son «o»: la categoría no se suma al fabricante.
+        ("desarrollo Salesforce", {"tecnologia": "SALESFORCE", "keyword": "desarrollo"}),
+        ("gestion documental", {"tecnologia": "GESTION_DOCUMENTAL"}),
+        (
+            "mantenimiento de fachadas en Sevilla",
+            {"keyword": "mantenimiento fachadas", "provincia": "Sevilla"},
+        ),
+        # Con operadores se vigila lo escrito tal cual.
+        ('"soporte SAP" -obra', {"keyword": '"soporte SAP" -obra'}),
+        ("SAP y/o Oracle", {"tecnologias": ["SAP", "ORACLE"]}),
+        ("soporte SAP, Oracle", {"tecnologias": ["SAP", "ORACLE"], "keyword": "soporte"}),
+        # Las dos a la vez no son la una o la otra: se piden como palabras.
+        ("migración SAP con Oracle", {"keyword": "migración sap oracle"}),
+        ("en Sevilla, Andalucía", {"provincia": "Sevilla"}),
+        ("SAP en plazo", {"tecnologia": "SAP", "plazo_min_dias": 0}),
+        # No son una exclusión: lo primero ya lo hace una regla y lo otro es un procedimiento.
+        ("SAP sin adjudicar", {"tecnologia": "SAP"}),
+    ],
+)
+def test_la_frase_se_lee_como_criterios(frase: str, criterios: dict[str, object]) -> None:
+    leida = regla_de_frase(frase)
+    assert leida.regla is not None
+    assert leida.regla.model_dump(exclude_defaults=True) == criterios
+    assert leida.sin_guardar == []
+
+
+@pytest.mark.parametrize("frase", ["licitaciones de la", "licitaciones en plazo"])
+def test_una_frase_sin_criterios_no_es_una_regla_de_todo(frase: str) -> None:
+    assert regla_de_frase(frase).regla is None
+
+
+@pytest.mark.parametrize(
+    ("frase", "sin_guardar"),
+    [
+        # Una regla exige comunidad y provincia a la vez; la frase pedía una u otra.
+        ("SAP en Galicia o Sevilla", ["Galicia o Sevilla"]),
+        # Lo que se descarta no se vigila: sería justo lo contrario de lo escrito.
+        ("SAP sin Oracle ni Salesforce", ["sin oracle ni salesforce"]),
+        ("SAP excepto Oracle", ["excepto oracle"]),
+        ("SAP salvo en Castilla y León", ["salvo en castilla y leon"]),
+        ("SAP sin gestión documental", ["sin gestion documental"]),
+        # Guardada, la fecha caduca y la regla no avisaría nunca más.
+        ("SAP que cierran esta semana", ["la fecha de cierre"]),
+    ],
+)
+def test_dice_lo_que_no_sabe_guardar(frase: str, sin_guardar: list[str]) -> None:
+    leida = regla_de_frase(frase, hoy=date(2026, 9, 1))
+    assert leida.sin_guardar == sin_guardar
+    assert leida.regla is not None
+    assert leida.regla.model_dump(exclude_defaults=True) == {"tecnologia": "SAP"}
+
+
+def test_toda_tecnologia_del_catalogo_tiene_un_nombre_que_escribir() -> None:
+    assert set(_NOMBRES) == set(TECH_CATEGORIAS)
+    assert all(_NOMBRES.values())
+
+
+def test_las_areas_sin_vigilar_no_cuentan_una_regla_en_pausa() -> None:
+    vigiladas = ["SAP", "SAGE", "IBM", "CRM", "ERP"]
+    ajustes = OrganizationSettings(tecnologias=[*vigiladas, "ORACLE"], ccaas=["Madrid"])
+    en_pausa = WatchlistRule(tecnologias=vigiladas, active=False)
+
+    (area,) = areas_sin_vigilar(ajustes, [en_pausa])
+    assert (area.nombre, area.tecnologia, area.ccaa) == (None, "ORACLE", "Madrid")
+    assert areas_sin_vigilar(ajustes, [en_pausa, area]) == []
+    assert areas_sin_vigilar(OrganizationSettings(), []) == []
+
+
+def test_un_cpv_dentro_de_otro_vigilado_no_se_ofrece() -> None:
+    ajustes = OrganizationSettings(cpvs=["72260000", "48000000"])
+    (area,) = areas_sin_vigilar(ajustes, [WatchlistRule(cpv="72")])
+    assert area.cpv == "48000000"

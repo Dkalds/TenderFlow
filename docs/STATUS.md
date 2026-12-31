@@ -105,9 +105,9 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 
 ## Superficie de la API
 
-**362 endpoints** expuestos.
+**363 endpoints** expuestos.
 
-Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada uno con su motivo: **84** (`scripts/check_api_surface.py`).
+Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada uno con su motivo: **85** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -457,6 +457,7 @@ Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/watchlist/rules/baja` |
 | POST | `/api/v1/watchlist/rules/baja` |
 | POST | `/api/v1/watchlist/rules/preview` |
+| GET | `/api/v1/watchlist/rules/vencimientos` |
 | DELETE | `/api/v1/watchlist/rules/{rule_id}` |
 | PUT | `/api/v1/watchlist/rules/{rule_id}` |
 | PUT | `/api/v1/watchlist/rules/{rule_id}/equipo` |

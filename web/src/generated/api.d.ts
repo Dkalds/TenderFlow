@@ -6784,6 +6784,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/watchlist/rules/vencimientos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contratos del mercado de tus reglas que se acaban
+         * @description Los de los próximos doce meses, sin repetir y lo que antes acaba, primero.
+         */
+        get: operations["get_vencimientos_api_v1_watchlist_rules_vencimientos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/watchlist/rules/{rule_id}": {
         parameters: {
             query?: never;
@@ -17005,6 +17025,94 @@ export interface components {
             saldo_eur: number | null;
         };
         /**
+         * PreviewBody
+         * @description Los criterios de una regla o la frase de la que salen.
+         */
+        PreviewBody: {
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /**
+             * Banda Min
+             * @description Banda mínima del Radar. Acota además al universo puntuable (abiertas y en plazo), que es el conjunto sobre el que el Radar puntúa.
+             */
+            banda_min?: ("Caliente" | "Atractiva" | "Tibia" | "Descarte") | null;
+            /** Ccaa */
+            ccaa?: string | null;
+            /** Ccaas */
+            ccaas?: string[];
+            /**
+             * Cierre Desde
+             * @description Primer día en que puede acabar el plazo de presentación.
+             */
+            cierre_desde?: string | null;
+            /**
+             * Cierre Hasta
+             * @description Último día en que puede acabar el plazo, incluido.
+             */
+            cierre_hasta?: string | null;
+            /** Cpv */
+            cpv?: string | null;
+            /** Cpvs */
+            cpvs?: string[];
+            /** Excluir Cpvs */
+            excluir_cpvs?: string[];
+            /** Excluir Organos */
+            excluir_organos?: string[];
+            /**
+             * Frase
+             * @description «SAP en Cataluña de más de 100K». Con ella los demás criterios se ignoran.
+             */
+            frase?: string | null;
+            /**
+             * Frequency
+             * @default daily
+             * @enum {string}
+             */
+            frequency: "immediate" | "daily" | "weekly";
+            /** Keyword */
+            keyword?: string | null;
+            /** Max Importe */
+            max_importe?: number | null;
+            /** Min Importe */
+            min_importe?: number | null;
+            /** Nombre */
+            nombre?: string | null;
+            /** Organization Id */
+            organization_id?: number | null;
+            /** Organo */
+            organo?: string | null;
+            /** Plazo Min Dias */
+            plazo_min_dias?: number | null;
+            /** Procedimiento */
+            procedimiento?: string | null;
+            /**
+             * Provincia
+             * @description Nombre de la provincia o isla, de los que da `GET /meta/filters`.
+             */
+            provincia?: string | null;
+            /** Provincias */
+            provincias?: string[];
+            /** Tecnologia */
+            tecnologia?: string | null;
+            /** Tecnologias */
+            tecnologias?: string[];
+            /** Tipo Contrato */
+            tipo_contrato?: string | null;
+            /**
+             * Visibility
+             * @default private
+             */
+            visibility: string;
+            /**
+             * Webhook Id
+             * @description Webhook concreto de la organización (p.ej. canal de Slack/Teams) al que enrutar esta regla compartida.
+             */
+            webhook_id?: number | null;
+        };
+        /**
          * PreviewResult
          * @description Conteo de la regla más su serie de ruido (F5.5).
          *
@@ -17013,6 +17121,14 @@ export interface components {
          *     leyendo la respuesta que leía.
          */
         PreviewResult: {
+            /**
+             * Media Semanal
+             * @default 0
+             */
+            media_semanal: number;
+            /** Muestra */
+            muestra?: components["schemas"]["WatchlistRuleMatch"][];
+            regla?: components["schemas"]["WatchlistRule"] | null;
             revision?: components["schemas"]["RevisionOmitidas"] | null;
             /**
              * Ruido Alto
@@ -17021,6 +17137,8 @@ export interface components {
             ruido_alto: boolean;
             /** Serie Semanal */
             serie_semanal?: components["schemas"]["SemanaMatches"][];
+            /** Sin Guardar */
+            sin_guardar?: string[];
             /** Total */
             total: number;
             /**
@@ -18387,6 +18505,79 @@ export interface components {
             regla_id: number;
             /** Texto */
             texto: string;
+        };
+        /**
+         * ReglaSugerida
+         * @description Un área del ámbito de la organización que ninguna regla vigila, lista para crearla.
+         */
+        ReglaSugerida: {
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /** Banda Min */
+            banda_min?: ("Caliente" | "Atractiva" | "Tibia" | "Descarte") | null;
+            /** Ccaa */
+            ccaa?: string | null;
+            /** Ccaas */
+            ccaas?: string[];
+            /** Cierre Desde */
+            cierre_desde?: string | null;
+            /** Cierre Hasta */
+            cierre_hasta?: string | null;
+            /** Cpv */
+            cpv?: string | null;
+            /** Cpvs */
+            cpvs?: string[];
+            /** Excluir Cpvs */
+            excluir_cpvs?: string[];
+            /** Excluir Organos */
+            excluir_organos?: string[];
+            /**
+             * Frequency
+             * @default daily
+             * @enum {string}
+             */
+            frequency: "immediate" | "daily" | "weekly";
+            /** Id */
+            id?: number | null;
+            /** Keyword */
+            keyword?: string | null;
+            /** Match Count */
+            match_count: number;
+            /** Max Importe */
+            max_importe?: number | null;
+            /** Min Importe */
+            min_importe?: number | null;
+            /** Nombre */
+            nombre?: string | null;
+            /** Organization Id */
+            organization_id?: number | null;
+            /** Organo */
+            organo?: string | null;
+            /** Plazo Min Dias */
+            plazo_min_dias?: number | null;
+            /** Procedimiento */
+            procedimiento?: string | null;
+            /** Provincia */
+            provincia?: string | null;
+            /** Provincias */
+            provincias?: string[];
+            /** Tecnologia */
+            tecnologia?: string | null;
+            /** Tecnologias */
+            tecnologias?: string[];
+            /** Tipo Contrato */
+            tipo_contrato?: string | null;
+            /**
+             * Visibility
+             * @default private
+             * @enum {string}
+             */
+            visibility: "private" | "organization";
+            /** Webhook Id */
+            webhook_id?: number | null;
         };
         /**
          * Renovacion
@@ -21257,6 +21448,26 @@ export interface components {
             titulo?: string | null;
         };
         /**
+         * VencimientoDeRegla
+         * @description Un contrato que se acaba, con quien lo tiene.
+         */
+        VencimientoDeRegla: {
+            /** Empresas */
+            empresas: string[];
+            /** Fecha Fin */
+            fecha_fin: string;
+            /** Fecha Fin Origen */
+            fecha_fin_origen: string;
+            /** Importe Adjudicado */
+            importe_adjudicado?: number | null;
+            /** Licitacion Id */
+            licitacion_id: string;
+            /** Organo */
+            organo?: string | null;
+            /** Titulo */
+            titulo?: string | null;
+        };
+        /**
          * VencimientoDia
          * @description Cierres de plazo de un día.
          */
@@ -21273,6 +21484,16 @@ export interface components {
              * @description Suma del presupuesto de las que cierran ese día.
              */
             importe: number;
+        };
+        /**
+         * VencimientosDeReglas
+         * @description Los contratos que se acaban en el mercado de varias reglas, sin repetir.
+         */
+        VencimientosDeReglas: {
+            /** Items */
+            items: components["schemas"]["VencimientoDeRegla"][];
+            /** Total */
+            total: number;
         };
         /**
          * VencimientosKpis
@@ -21647,6 +21868,77 @@ export interface components {
             nota?: string | null;
         };
         /**
+         * WatchlistRule
+         * @description Regla de seguimiento por criterio. ``id`` es ``None`` hasta persistir.
+         */
+        WatchlistRule: {
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /** Banda Min */
+            banda_min?: ("Caliente" | "Atractiva" | "Tibia" | "Descarte") | null;
+            /** Ccaa */
+            ccaa?: string | null;
+            /** Ccaas */
+            ccaas?: string[];
+            /** Cierre Desde */
+            cierre_desde?: string | null;
+            /** Cierre Hasta */
+            cierre_hasta?: string | null;
+            /** Cpv */
+            cpv?: string | null;
+            /** Cpvs */
+            cpvs?: string[];
+            /** Excluir Cpvs */
+            excluir_cpvs?: string[];
+            /** Excluir Organos */
+            excluir_organos?: string[];
+            /**
+             * Frequency
+             * @default daily
+             * @enum {string}
+             */
+            frequency: "immediate" | "daily" | "weekly";
+            /** Id */
+            id?: number | null;
+            /** Keyword */
+            keyword?: string | null;
+            /** Max Importe */
+            max_importe?: number | null;
+            /** Min Importe */
+            min_importe?: number | null;
+            /** Nombre */
+            nombre?: string | null;
+            /** Organization Id */
+            organization_id?: number | null;
+            /** Organo */
+            organo?: string | null;
+            /** Plazo Min Dias */
+            plazo_min_dias?: number | null;
+            /** Procedimiento */
+            procedimiento?: string | null;
+            /** Provincia */
+            provincia?: string | null;
+            /** Provincias */
+            provincias?: string[];
+            /** Tecnologia */
+            tecnologia?: string | null;
+            /** Tecnologias */
+            tecnologias?: string[];
+            /** Tipo Contrato */
+            tipo_contrato?: string | null;
+            /**
+             * Visibility
+             * @default private
+             * @enum {string}
+             */
+            visibility: "private" | "organization";
+            /** Webhook Id */
+            webhook_id?: number | null;
+        };
+        /**
          * WatchlistRuleBody
          * @description Cuerpo de creacion/edicion de una regla (sin id, con limites de tamano).
          *
@@ -21859,6 +22151,8 @@ export interface components {
         WatchlistRulesResult: {
             /** Items */
             items: components["schemas"]["WatchlistRuleOut"][];
+            /** Sugeridas */
+            sugeridas?: components["schemas"]["ReglaSugerida"][];
         };
         /**
          * WaterfallPoint
@@ -40020,7 +40314,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WatchlistRuleBody"];
+                "application/json": components["schemas"]["PreviewBody"];
             };
         };
         responses: {
@@ -40031,6 +40325,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreviewResult"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_vencimientos_api_v1_watchlist_rules_vencimientos_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description Organización activa; por defecto la personal del usuario. */
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VencimientosDeReglas"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */

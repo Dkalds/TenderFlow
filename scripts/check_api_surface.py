@@ -271,6 +271,13 @@ NUEVAS: dict[str, str] = {
         "de ofrecer la subida si el entorno tiene almacén, el tope y la lista blanca, "
         "sin llevar su propia copia de las constantes del servidor."
     ),
+    "GET /api/v1/watchlist/rules/vencimientos": (
+        "Se miraron GET /competitive/renovaciones y su resumen, que filtran por UN segmento: "
+        "dos reglas serían dos llamadas con contratos repetidos que el navegador tendría que "
+        "juntar y contar (AGENTS.md §3.8, ADR-014); y GET /watchlist/rules/{rule_id}/matches, "
+        "que solo trae licitaciones abiertas. Mi Watchlist enseña los contratos que se acaban "
+        "en el mercado de todas las reglas activas, sin repetir y con su total."
+    ),
     "PUT /api/v1/watchlist/rules/{rule_id}/equipo": (
         "PUT /watchlist/rules/{rule_id} reemplaza criterios y solo lo usa el titular. "
         "Un miembro necesita gestionar su propio consentimiento, asumir la revisión o "

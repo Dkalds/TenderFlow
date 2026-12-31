@@ -48,7 +48,6 @@ from db.repositories.organizations import OrganizationRepository
 from db.repositories.renovaciones import (
     VencimientoVentana,
     cartera_con_aviso,
-    casan_con_segmentos,
     vencimientos_de_la_ventana,
 )
 from db.repositories.watchlist_rules import filas_de_reglas_a_evaluar
@@ -60,7 +59,7 @@ from services.avisos import (
 )
 from services.cartera import ventana_cruzada
 from services.renovaciones_prorroga import sumar_meses
-from services.segmento_renovaciones import Segmento
+from services.segmento_renovaciones import Segmento, contratos_por_segmento
 from services.watchlist_rules import WatchlistRule
 
 log = get_logger(__name__)
@@ -88,9 +87,6 @@ DIAS_ENTRE_AVISOS = 7
 
 #: Contratos con sus datos que lleva el evento; de los demás, el recuento.
 MAX_CONTRATOS_EN_AVISO = 10
-
-#: Segmentos por consulta: acota la sentencia, no el trabajo.
-SEGMENTOS_POR_CONSULTA = 20
 
 
 class _Regla:
@@ -138,32 +134,6 @@ def _descansan(previos: Mapping[str, Sequence[EventoDominio]], hoy: date) -> set
     return {
         rule_id for rule_id, eventos in previos.items() if eventos[-1]["created_at"][:10] > desde
     }
-
-
-def _casan(segmentos: Iterable[Segmento], ids: Sequence[str]) -> dict[Segmento, set[str]]:
-    """Qué contratos casan con cada segmento, sin mirar el importe."""
-    distintos = list(segmentos)
-    casan: dict[Segmento, set[str]] = {}
-    for i in range(0, len(distintos), SEGMENTOS_POR_CONSULTA):
-        lote = distintos[i : i + SEGMENTOS_POR_CONSULTA]
-        casan.update(
-            zip(lote, casan_con_segmentos([s.clausulas() for s in lote], ids), strict=True)
-        )
-    return casan
-
-
-def _en_importe(segmento: Segmento, importe: float | None) -> bool:
-    """El filtro de importe de la pantalla: sin importe publicado no se cumple ninguno.
-
-    Un 0 es «no informado» y no cumple un máximo (``db.sql_fragments.importe_hasta_sql``).
-    """
-    if segmento.min_importe is None and segmento.max_importe is None:
-        return True
-    if importe is None:
-        return False
-    return (segmento.min_importe is None or importe >= segmento.min_importe) and (
-        segmento.max_importe is None or 0 < importe <= segmento.max_importe
-    )
 
 
 def _contratos(filas: Iterable[VencimientoVentana], hoy: date) -> list[ContratoQueVence]:
@@ -280,7 +250,7 @@ def _avisar(
 ) -> int:
     filas = vencimientos_de_la_ventana(months_ahead=max(VENTANAS_MESES))
     ids = list(dict.fromkeys(f["licitacion_id"] for f in filas))
-    casan = _casan(dict.fromkeys(r.segmento for r in reglas), ids)
+    casan = contratos_por_segmento([r.segmento for r in reglas], ids)
 
     candidatos = set().union(*casan.values())
     organizaciones = {r.organization_id for r in reglas}
@@ -297,7 +267,7 @@ def _avisar(
                     f
                     for f in filas
                     if f["licitacion_id"] in casan[regla.segmento]
-                    and _en_importe(regla.segmento, f["importe_adjudicado"])
+                    and regla.segmento.en_importe(f["importe_adjudicado"])
                 ),
                 hoy,
             )
