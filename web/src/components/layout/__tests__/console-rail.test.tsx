@@ -100,9 +100,9 @@ describe("ConsoleRail", () => {
       const { rerender } = render(<ConsoleRail />, { wrapper: conProveedores() });
       expect(traer.mock.contexts.map((el) => (el as HTMLElement).textContent)).toEqual(["Equipo"]);
 
-      estado.ruta = "/ajustes";
+      estado.ruta = "/mi-perfil";
       rerender(<ConsoleRail />);
-      expect((traer.mock.contexts.at(-1) as HTMLElement).textContent).toBe("Ajustes");
+      expect((traer.mock.contexts.at(-1) as HTMLElement).textContent).toBe("Mi perfil");
       expect(traer).toHaveBeenLastCalledWith({ block: "nearest" });
     } finally {
       delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;

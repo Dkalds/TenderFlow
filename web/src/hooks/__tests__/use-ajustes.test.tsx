@@ -1,5 +1,5 @@
 /**
- * Ajustes: sesiones, claves y preferencias. Lo que puede romperse sin que se
+ * Mi perfil: sesiones, claves y avisos. Lo que puede romperse sin que se
  * note: la URL y el método exactos, y que cada mutación invalide **su** clave;
  * con otra, la pantalla sigue enseñando lo que se acaba de borrar.
  */
@@ -9,6 +9,7 @@ import {
   ajustesKeys,
   useClaves,
   useCrearClave,
+  useGuardarEntrega,
   useGuardarPreferencias,
   usePreferencias,
   useRevocarClave,
@@ -24,6 +25,7 @@ vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const { sesiones, clientes, claves, notificaciones } = ajustesKeys;
 const PREFERENCIA = { tipo: "pursuit.mention", canal: "email", frecuencia: "off", organization_id: null } as const;
+const ENTREGA = { pausa_hasta: null, relevo_user_id: null, resumen_dias: [1, 3], resumen_hora: 8 };
 const SIN_PREFERENCIAS = { items: [], defaults: {}, tipos: [] };
 const sinRed = () => {
   throw new Error("sin red");
@@ -74,6 +76,13 @@ describe("mutaciones", () => {
       () => lanzar(useGuardarPreferencias(), [PREFERENCIA]),
       { status: "ok" },
       "PUT /api/v1/me/notification-preferences",
+      notificaciones,
+    ],
+    [
+      "guardar la pausa y el resumen",
+      () => lanzar(useGuardarEntrega(), ENTREGA),
+      { status: "ok" },
+      "PUT /api/v1/me/notification-preferences/entrega",
       notificaciones,
     ],
     [

@@ -12,7 +12,31 @@
     "email": "daily",
     "webhook": "immediate"
   },
+  "entrega": {
+    "resumen_dias": [1, 2, 3, 4, 5],
+    "resumen_hora": 8,
+    "pausa_hasta": null,
+    "relevo_user_id": null
+  },
   "tipos": [
+    {
+      "tipo": "perfil.caliente",
+      "label": "Sale una caliente que es para ti",
+      "grupo": "Lo nuevo que es para ti",
+      "canales": [
+        { "canal": "in_app", "frecuencias": ["immediate", "off"], "defecto": "immediate" },
+        { "canal": "email", "frecuencias": ["immediate", "daily", "off"], "defecto": "immediate" }
+      ]
+    },
+    {
+      "tipo": "perfil.nueva",
+      "label": "Sale otra que es para ti",
+      "grupo": "Lo nuevo que es para ti",
+      "canales": [
+        { "canal": "in_app", "frecuencias": ["immediate", "off"], "defecto": "immediate" },
+        { "canal": "email", "frecuencias": ["immediate", "daily", "off"], "defecto": "daily" }
+      ]
+    },
     {
       "tipo": "pursuit.assigned",
       "label": "Te asignan una oportunidad",

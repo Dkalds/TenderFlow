@@ -47,7 +47,7 @@ it("cuenta el clic, quita solo su marca y reconoce el segundo clic del mismo cor
 
   // Otros correos, aunque salgan en la misma pasada.
   for (const serie of ["7", "42"]) {
-    await abrir(`/ajustes?vista=notificaciones&correo=aviso.2026123007-${serie}.ajustes`);
+    await abrir(`/mi-perfil?vista=avisos&correo=aviso.2026123007-${serie}.ajustes`);
     expect(registrarEvento).toHaveBeenLastCalledWith("espacio_abierto", {
       ...llegada,
       aviso_enlace: "ajustes",

@@ -46,7 +46,6 @@ import {
   RotateCcw,
   Search,
   ServerCog,
-  Settings2,
   ShieldCheck,
   Star,
   Table2,
@@ -115,7 +114,6 @@ export const ICONO_ESPACIO = {
   "mi-pipeline": ListChecks,
   "mi-watchlist": ICONO_CONCEPTO.seguir,
   "mi-perfil": ICONO_ENTIDAD.persona,
-  ajustes: Settings2,
   equipo: ICONO_ENTIDAD.equipo,
   ops: ServerCog,
 } as const satisfies Record<string, LucideIcon>;

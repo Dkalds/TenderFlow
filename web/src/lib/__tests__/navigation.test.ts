@@ -41,7 +41,7 @@ describe("contrato de filtros", () => {
     ["/oportunidades", undefined, false],
     ["/oportunidades", "tablero", false],
     ["/direccion", undefined, false],
-    ["/ajustes", "claves", false],
+    ["/mi-perfil", "cuenta", false],
     // Lo que sigue el equipo y la ficha no dependen del ámbito; las listas de todo el mercado, sí.
     ["/organos", undefined, false],
     ["/organos", "seguidos", false],

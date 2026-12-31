@@ -289,6 +289,13 @@
       "status": "200"
     },
     {
+      "fixture": "me-notification-preferences-repaso.json",
+      "method": "GET",
+      "path": "/api/v1/me/notification-preferences/repaso",
+      "kind": "response",
+      "status": "200"
+    },
+    {
       "fixture": "me-notification-preferences.json",
       "method": "GET",
       "path": "/api/v1/me/notification-preferences",

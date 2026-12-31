@@ -212,25 +212,13 @@ export const CONSOLE_SPACES: ConsoleSpace[] = [
     key: "mi-perfil",
     label: "Mi perfil",
     slug: "mi-perfil",
-    description: "Qué te interesa y cuánto pesa cada criterio.",
-    terminos: "scoring pesos keywords afinidad importe",
+    description: "Qué buscas, qué te avisa y tu cuenta.",
+    // Con los términos de Ajustes, que vivía aparte hasta 2026-12-31.
+    terminos:
+      "ajustes configuración scoring pesos keywords afinidad importe CPV API keys webhooks notificaciones pausa resumen cuenta 2FA TOTP MFA segundo factor autenticador sesiones contraseña privacidad borrar cuenta",
     icon: ICONO_ESPACIO["mi-perfil"],
     group: "personal",
-  },
-  {
-    // C7.5 — un solo sitio para lo que era de uno mismo y estaba repartido.
-    // Sesiones, claves y preferencias de notificación no tenían pantalla
-    // ninguna (el backend de C2 las expuso y nadie las consumía); exportar y
-    // borrar vivían en `/mi-cuenta`, que este espacio absorbe.
-    key: "ajustes",
-    label: "Ajustes",
-    slug: "ajustes",
-    description: "Tu nombre, cómo entras, qué te avisa, tus claves de API y tus datos.",
-    terminos:
-      "API keys webhooks notificaciones cuenta 2FA TOTP MFA segundo factor autenticador sesiones contraseña privacidad borrar cuenta",
-    icon: ICONO_ESPACIO.ajustes,
-    group: "personal",
-    views: SPACE_VIEWS.ajustes,
+    views: SPACE_VIEWS["mi-perfil"],
   },
   {
     key: "equipo",

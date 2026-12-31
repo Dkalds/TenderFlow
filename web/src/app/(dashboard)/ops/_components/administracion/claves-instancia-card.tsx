@@ -194,7 +194,7 @@ export function ClavesInstanciaCard() {
         <PanelEmpty
           size="linea"
           title="No hay ninguna clave de API en la instancia"
-          hint="Cada persona crea las suyas en Ajustes."
+          hint="Cada persona crea las suyas en Mi perfil › Mi cuenta."
         />
       ) : (
         <>
@@ -223,8 +223,8 @@ export function ClavesInstanciaCard() {
             Una clave sin dueño no deja de valer al desactivar a nadie y en producción ya no autentica. Las nuevas nacen
             siempre con dueño y caducan como mucho al año.
           </p>
-          <EnlaceIr href="/ajustes?vista=claves" className="mt-2">
-            Tus claves, en Ajustes
+          <EnlaceIr href="/mi-perfil?vista=cuenta" className="mt-2">
+            Tus claves, en Mi perfil
           </EnlaceIr>
         </>
       )}

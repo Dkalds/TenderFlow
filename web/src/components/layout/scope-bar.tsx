@@ -282,7 +282,7 @@ export function ScopeBar() {
               </div>
             </>
           ) : (
-            // En Ajustes no hay datos del mercado que filtrar ni actualizar: solo Buscar y la campana.
+            // En Mi perfil no hay datos del mercado que filtrar ni actualizar: solo Buscar y la campana.
             !deCuenta && <BarraSinAmbito activeCount={activeCount} onReset={filters.resetFilters} relative={relative} />
           )}
         </div>

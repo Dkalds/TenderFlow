@@ -87,6 +87,26 @@ describe("useRadar", () => {
     expect(result.current.data).toBeUndefined();
   });
 
+  it("CU-17: «Para ti» lo filtra el backend, y dice si el perfil tenía con qué elegir", async () => {
+    const fetchMock = servirApi(() => ({ opportunities: [scored("A")], terminos_perfil: 3 }));
+
+    const { result } = montar(() => useRadar(null, false, false, { paraTi: true }));
+    await waitFor(() => expect(result.current.data).toMatchObject({ items: [scored("A")], terminosPerfil: 3 }));
+
+    expect(pedidas(fetchMock, "/scoring")).toEqual([
+      "GET /api/v1/analytics/scoring?limit=24&exclude_dismissed=true&exclude_con_oportunidad=true&para_ti=true&organization_id=7",
+    ]);
+  });
+
+  it("si no se pudo leer el perfil, «Para ti» da error, no una lista vacía ni el mercado entero", async () => {
+    servirApi(() => ({ opportunities: [], terminos_perfil: null }));
+
+    const { result } = montar(() => useRadar(null, false, false, { paraTi: true }));
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+
+    expect(result.current.data).toBeUndefined();
+  });
+
   it("aborta la petición si nadie la espera ya", async () => {
     const fetchMock = servirApi(() => SIN_RESPUESTA);
     const ranking = () => fetchMock.mock.calls.find((call) => callUrl(call).includes("/scoring"))?.[0] as Request;
@@ -154,9 +174,12 @@ describe("datos previos mientras llega la respuesta nueva", () => {
     expect(result.current.items.map((item) => item.id_externo)).toEqual(visibles);
   });
 
-  it("al poner «De mis alertas» no enseña mientras tanto lo que ninguna regla encontró", async () => {
+  it.each([
+    ["«De mis alertas»", (puesto: boolean) => useRadar(null, false, puesto)],
+    ["«Para ti»", (puesto: boolean) => useRadar(null, false, false, { paraTi: puesto })],
+  ])("al poner %s no enseña mientras tanto lo que no pasa ese filtro", async (_filtro, usar) => {
     const api = servirUnaVez();
-    const { result, rerender } = montar((alertas: boolean) => useRadar(null, false, alertas), { initialProps: false });
+    const { result, rerender } = montar(usar, { initialProps: false });
     await waitFor(() => expect(result.current.data?.items).toHaveLength(1));
 
     api.callar();

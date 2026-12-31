@@ -43,6 +43,8 @@ export function RadarControles({
   onSoloElegibles,
   deMisAlertas = false,
   onDeMisAlertas,
+  paraTi = false,
+  onParaTi,
 }: {
   segment: SegmentKey;
   onSegment: (segment: SegmentKey) => void;
@@ -63,6 +65,9 @@ export function RadarControles({
   onSoloElegibles?: (valor: boolean) => void;
   deMisAlertas?: boolean;
   onDeMisAlertas?: (valor: boolean) => void;
+  /** Solo lo que encaja con «Qué busco» de Mi perfil. */
+  paraTi?: boolean;
+  onParaTi?: (valor: boolean) => void;
 }) {
   const conOrden = segment !== "proximas";
   // «Siguiendo» y «Descartadas» se cargan por id: ahí el filtro no recortaría nada.
@@ -76,8 +81,9 @@ export function RadarControles({
 
   return (
     <header data-slot="radar-controles" className="border-divider flex-none border-b">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-3 pb-1 md:px-3.5 md:pt-4 md:pb-2 [@media(max-height:42rem)]:pt-2 [@media(max-height:42rem)]:pb-0">
-        <div className="min-w-0 flex-1 md:basis-64">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2 px-4 pt-3 pb-1 md:gap-x-4 md:px-3.5 md:pt-4 md:pb-2 [@media(max-height:42rem)]:pt-2 [@media(max-height:42rem)]:pb-0">
+        {/* El mínimo es lo que ocupa el nombre: sin él se recortaba antes de saltar los filtros. */}
+        <div className="min-w-16 flex-1 md:min-w-0 md:basis-64">
           <h1 className="font-display text-tf-title md:text-tf-display [@media(max-height:42rem)]:text-tf-title truncate font-semibold">
             {ESPACIO?.label}
           </h1>
@@ -86,7 +92,19 @@ export function RadarControles({
           </p>
         </div>
 
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1 md:gap-1.5">
+          {delRanking && onParaTi && (
+            <Button
+              type="button"
+              variant={paraTi ? "tinted" : "outline"}
+              size="sm"
+              aria-pressed={paraTi}
+              onClick={() => onParaTi(!paraTi)}
+              className="flex-none"
+            >
+              Para ti
+            </Button>
+          )}
           {delRanking && onDeMisAlertas && (
             <Button
               type="button"

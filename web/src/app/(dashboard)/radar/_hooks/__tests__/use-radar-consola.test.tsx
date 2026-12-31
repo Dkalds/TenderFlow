@@ -35,6 +35,8 @@ const estado = {
   fueraDelRanking: [] as RadarTender[],
   proximasTotal: 3 as number | null,
   tecnologiaPedida: undefined as string | null | undefined,
+  // «Para ti» en cada ranking que se pide de verdad: el de la Bandeja y el de «Todas».
+  paraTiPedido: new Map<"bandeja" | "todas", boolean>(),
   descartadasPedidas: undefined as { ids: string[]; enabled: boolean } | undefined,
 };
 
@@ -51,9 +53,10 @@ vi.mock("@/hooks/use-radar", async (importOriginal) => {
       tecnologia: string | null,
       _soloElegibles: boolean,
       _deMisAlertas: boolean,
-      { conOportunidad = false, enabled = true } = {},
+      { conOportunidad = false, paraTi = false, enabled = true } = {},
     ) => {
       estado.tecnologiaPedida = tecnologia;
+      if (enabled) estado.paraTiPedido.set(conOportunidad ? "todas" : "bandeja", paraTi);
       const items = conOportunidad ? [...estado.items, ...estado.conOportunidad] : estado.items;
       const total = Math.max(items.length, estado.total);
       const cargado = enabled && !estado.cargando;
@@ -278,6 +281,17 @@ describe("useRadarConsola", () => {
       await new Promise((resolver) => setTimeout(resolver, 100));
       expect(url()).toBe("");
     });
+  });
+
+  it("CU-17: «Para ti» recorta las dos bandejas del ranking, y «Todas» sigue trayendo lo que ya es oportunidad", () => {
+    estado.paraTiPedido.clear();
+    estado.conOportunidad = [tender("ABIERTA")];
+    const { result, filas } = montar("?para_ti=1");
+    expect(Object.fromEntries(estado.paraTiPedido)).toEqual({ bandeja: true });
+
+    act(() => result.current.setSegment("todas"));
+    expect(Object.fromEntries(estado.paraTiPedido)).toEqual({ bandeja: true, todas: true });
+    expect(filas()).toContain("ABIERTA");
   });
 
   it("las descartadas se hidratan aparte y sólo con su bandeja abierta", () => {

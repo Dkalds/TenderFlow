@@ -23,7 +23,7 @@ const SECCIONES: SeccionEvidencia[] = [
   {
     titulo: "Segundo factor y acciones sensibles",
     texto: [
-      "La cuenta puede activar TOTP desde Ajustes › Seguridad. El secreto se entrega durante el alta, los códigos de recuperación se muestran una sola vez y el login queda pendiente hasta verificar el segundo factor cuando corresponde.",
+      "La cuenta puede activar TOTP desde Mi perfil › Mi cuenta. El secreto se entrega durante el alta, los códigos de recuperación se muestran una sola vez y el login queda pendiente hasta verificar el segundo factor cuando corresponde.",
     ],
     puntos: [
       "Desactivar el segundo factor exige un código vigente o uno de recuperación, no solo la sesión.",

@@ -30,7 +30,7 @@ it.each([
 });
 
 it("destinoTrasVolver vuelve a la misma pantalla y vista tras entrar", () => {
-  expect(destinoTrasVolver("/ajustes", "?vista=seguridad")).toBe("/login?redirect=%2Fajustes%3Fvista%3Dseguridad");
+  expect(destinoTrasVolver("/mi-perfil", "?vista=cuenta")).toBe("/login?redirect=%2Fmi-perfil%3Fvista%3Dcuenta");
 });
 
 it("si el logout falla, volverAEntrar lo reporta y lleva al login igualmente", async () => {

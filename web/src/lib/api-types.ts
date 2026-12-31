@@ -157,9 +157,8 @@ export type CalendarioEnlace = Schemas["CalendarioEnlace"];
 export type OrganizationSettings = Schemas["OrganizationSettings"];
 export type OrganizationSettingsOut = Schemas["OrganizationSettingsOut"];
 
-// Ajustes (C7.5) — las tres superficies que C2 expuso en el backend y que no
-// consumía nadie: sesiones (C2.1), claves con tier (C2.3) y preferencias de
-// notificación (C2.7).
+// La cuenta en Mi perfil: sesiones (C2.1), claves con tier (C2.3) y
+// preferencias de notificación (C2.7).
 export type MyAccount = Schemas["MyAccountOut"];
 export type McpClientsResult = Schemas["McpClientsResult"];
 export type OrganizationApiKeysResult = Schemas["OrganizationApiKeysResult"];

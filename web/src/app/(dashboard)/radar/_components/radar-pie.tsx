@@ -22,7 +22,7 @@ export function RadarPie({
   statusLine: string;
   ranking?: boolean;
   /** En las bandejas del ranking: cuántas hay, cuántas han llegado y qué lista es. */
-  alcance?: { total: number; cargadas: number; deMisAlertas: boolean; conOportunidad: boolean };
+  alcance?: { total: number; cargadas: number; deMisAlertas: boolean; paraTi: boolean; conOportunidad: boolean };
 }) {
   const withFilters = useWithFilters();
   return (
@@ -37,10 +37,12 @@ export function RadarPie({
               {alcance.total > alcance.cargadas
                 ? `Las ${formatNumber(alcance.cargadas)} mejores de ${formatNumber(alcance.total)}`
                 : alcance.deMisAlertas
-                  ? "Todas las de tus alertas"
-                  : alcance.conOportunidad
-                    ? "El ranking entero, sin las descartadas"
-                    : "Todas las que quedan por revisar"}
+                  ? `Todas las de tus alertas${alcance.paraTi ? " que son para ti" : ""}`
+                  : alcance.paraTi
+                    ? "Todas las que son para ti"
+                    : alcance.conOportunidad
+                      ? "El ranking entero, sin las descartadas"
+                      : "Todas las que quedan por revisar"}
             </span>
           )}
           <EnlaceIr

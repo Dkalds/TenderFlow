@@ -8,7 +8,7 @@
  * del equipo: siguen vivas cuando su autor se va —y se avisa, para rotarlas,
  * porque pudo quedarse una copia— y solo ven esta organización.
  *
- * Las filas y sus diálogos son los de Ajustes: es la misma clave con otro dueño.
+ * Las filas y sus diálogos son los de Mi perfil: es la misma clave con otro dueño.
  */
 
 import * as React from "react";
@@ -27,8 +27,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { type ClaveDeOrganizacion, useClavesDeOrganizacion, useCrearClaveDeOrganizacion } from "@/hooks/use-ajustes";
 import { claveDeOrganizacion } from "@/lib/forms/esquemas";
 import { cn } from "@/lib/utils";
-import { ClaveFila } from "../../ajustes/_components/clave-fila";
-import { SecretoNuevo } from "../../ajustes/_components/secreto-nuevo";
+import { ClaveFila } from "../../mi-perfil/_components/cuenta/clave-fila";
+import { SecretoNuevo } from "../../mi-perfil/_components/cuenta/secreto-nuevo";
 import { etiquetaPermiso, PERMISOS_OFRECIDOS, type PermisoDeClave } from "../_lib/permisos-clave";
 
 const CADUCIDADES = [

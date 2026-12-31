@@ -1432,7 +1432,7 @@ export interface paths {
          * Request First Password
          * @description Manda a la persona un enlace para ponerse su primera contraseña.
          *
-         *     Por correo y no con un formulario en Ajustes: una sesión dejada abierta no
+         *     Por correo y no con un formulario en Mi perfil: una sesión dejada abierta no
          *     basta para estrenar otra forma de entrar en la cuenta. El enlace es el de
          *     restablecer, así que al usarlo se cierran todas las sesiones.
          */
@@ -3611,8 +3611,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Cambiar mi nombre
-         * @description Cambia el nombre con el que el equipo ve a la persona.
+         * Cambiar mi nombre y mi cargo
+         * @description Cambia el nombre y el cargo con los que el equipo ve a la persona.
          *
          *     Entrar después con Google o Microsoft no lo pisa: el proveedor solo rellena
          *     el nombre de una cuenta que no lo tiene.
@@ -3843,6 +3843,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/notification-preferences/entrega": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Fijar la pausa, el relevo y el día y la hora del resumen
+         * @description Guarda cuándo se entregan los avisos y devuelve cómo quedan.
+         *
+         *     En pausa no sale ningún correo y lo pendiente espera en un solo resumen. Los
+         *     plazos no se pausan: le llegan a quien releva, o a la persona si no hay nadie.
+         */
+        put: operations["put_entrega_de_avisos_api_v1_me_notification_preferences_entrega_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/notification-preferences/prueba": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enviarme un resumen de prueba
+         * @description Manda al correo de la cuenta un resumen con lo último que era para ella.
+         */
+        post: operations["post_resumen_de_prueba_api_v1_me_notification_preferences_prueba_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/notification-preferences/repaso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Qué me habría llegado en dos semanas y qué plazos vienen
+         * @description Lo nuevo que era para mí en catorce días, por dónde salía, y los plazos por venir.
+         */
+        get: operations["get_repaso_de_avisos_api_v1_me_notification_preferences_repaso_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/profile": {
         parameters: {
             query?: never;
@@ -3885,6 +3948,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/profile/encaje": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Por qué una licitación es para ti o no con un perfil sin guardar
+         * @description Puntúa una licitación con el perfil del cuerpo y dice qué cambio la haría para ti.
+         *
+         *     Vale para cualquiera, también las que no pueden salir en el Radar (`fuera` dice
+         *     por qué). Como la vista previa, no guarda nada.
+         */
+        post: operations["encaje_de_licitacion_api_v1_me_profile_encaje_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/profile/preview": {
         parameters: {
             query?: never;
@@ -3909,6 +3995,26 @@ export interface paths {
          *     le exige ``profile:write`` como a cualquier verbo que no sea ``GET``.
          */
         post: operations["preview_profile_api_v1_me_profile_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/profile/propuesta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Un perfil sacado de los contratos que ha ganado una empresa
+         * @description Palabras, CPV, comunidades e importes de sus contratos públicos de tecnología.
+         */
+        get: operations["propuesta_de_perfil_api_v1_me_profile_propuesta_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7509,6 +7615,22 @@ export interface components {
             objetivos?: components["schemas"]["ObjetivoSugerido"][];
         };
         /**
+         * ArregloDelPerfil
+         * @description El cambio que haría que la licitación fuera para ti.
+         */
+        ArregloDelPerfil: {
+            /**
+             * Campo
+             * @enum {string}
+             */
+            campo: "palabra" | "cpv" | "ccaa" | "importe_max" | "importe_min" | "excluida";
+            /**
+             * Valor
+             * @description Lo que se añade o, en `excluida`, se quita. Un importe null quita el límite.
+             */
+            valor: string | number | null;
+        };
+        /**
          * AsistenteFeedbackRequest
          * @description Voto sobre un turno del asistente.
          *
@@ -7792,6 +7914,30 @@ export interface components {
              */
             tipo: "organismos_sin_clasificar" | "tecnologia_posible" | "baja_no_calculable" | "baja_dudosa" | "avisos_agregados" | "pliegos_leidos" | "posibles_repetidos" | "sin_fecha" | "presupuesto_no_declarado";
         };
+        /**
+         * AvisoRepasado
+         * @description Una licitación nueva que era para ti y por dónde te habría llegado.
+         */
+        AvisoRepasado: {
+            /**
+             * Dia
+             * Format: date
+             */
+            dia: string;
+            /** Id Externo */
+            id_externo: string;
+            /** Organo Contratacion */
+            organo_contratacion?: string | null;
+            /**
+             * Salida
+             * @enum {string}
+             */
+            salida: "al_momento" | "resumen" | "app";
+            /** Score */
+            score: number;
+            /** Titulo */
+            titulo?: string | null;
+        };
         /** AvisoVivo */
         AvisoVivo: {
             /** Codigo */
@@ -7888,6 +8034,32 @@ export interface components {
             expedientes: number;
             /** Pct */
             pct: number;
+        };
+        /**
+         * BandasParaTi
+         * @description Cuántas de las que son para ti caen en cada banda.
+         */
+        BandasParaTi: {
+            /**
+             * Atractiva
+             * @default 0
+             */
+            atractiva: number;
+            /**
+             * Caliente
+             * @default 0
+             */
+            caliente: number;
+            /**
+             * Descarte
+             * @default 0
+             */
+            descarte: number;
+            /**
+             * Tibia
+             * @default 0
+             */
+            tibia: number;
         };
         /** BaseDatos */
         BaseDatos: {
@@ -9454,6 +9626,25 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** ComunidadDeContratos */
+        ComunidadDeContratos: {
+            /** Ccaa */
+            ccaa: string;
+            /** Contratos */
+            contratos: number;
+            /**
+             * Marcada
+             * @description Va en el perfil propuesto; el resto solo se ofrece.
+             */
+            marcada: boolean;
+        };
+        /** ComunidadParaTi */
+        ComunidadParaTi: {
+            /** Ccaa */
+            ccaa: string;
+            /** Para Ti */
+            para_ti: number;
+        };
         /**
          * CondicionesAmbito
          * @description Las condiciones de un ámbito: el expediente (`lote_numero` nulo) o un lote.
@@ -9814,6 +10005,32 @@ export interface components {
             expected_version: number;
             /** Lineas */
             lineas: components["schemas"]["LineaCosteIn"][];
+        };
+        /** CpvDeContratos */
+        CpvDeContratos: {
+            /** Codigo */
+            codigo: string;
+            /** Contratos */
+            contratos: number;
+            /**
+             * Marcada
+             * @description Va en el perfil propuesto; el resto solo se ofrece.
+             */
+            marcada: boolean;
+            /** Nombre */
+            nombre: string | null;
+        };
+        /** CpvDelPerfil */
+        CpvDelPerfil: {
+            /** Abiertas */
+            abiertas: number;
+            /** Codigo */
+            codigo: string;
+            /**
+             * Nombre
+             * @description Nombre oficial, o el del grupo que lo contiene.
+             */
+            nombre: string | null;
         };
         /** CpvImporteRank */
         CpvImporteRank: {
@@ -11198,6 +11415,62 @@ export interface components {
             /** Revisiones Pendientes */
             revisiones_pendientes: number;
         };
+        /**
+         * EncajeLicitacion
+         * @description Por qué una licitación es para ti o no con un perfil.
+         */
+        EncajeLicitacion: {
+            arreglo: components["schemas"]["ArregloDelPerfil"] | null;
+            /** Band */
+            band: string;
+            /** Ccaa */
+            ccaa: string | null;
+            /**
+             * Cpvs
+             * @description Los tuyos en los que cae.
+             */
+            cpvs: string[];
+            /** Desglose */
+            desglose: {
+                [key: string]: number;
+            };
+            /**
+             * Encaje
+             * @enum {string}
+             */
+            encaje: "excluida" | "sin_coincidencia" | "zona" | "importe_max" | "importe_min" | "para_ti";
+            /**
+             * Excluida
+             * @description La que no quieres ver y lleva.
+             */
+            excluida: string | null;
+            /** Fecha Limite */
+            fecha_limite: string | null;
+            /**
+             * Fuera
+             * @description Por qué no puede salir en tu Radar sea cual sea el perfil.
+             */
+            fuera: ("cerrada" | "ambito" | "descartada" | "con_oportunidad") | null;
+            /** Id Externo */
+            id_externo: string;
+            /** Importe */
+            importe: number | null;
+            /** Organo Contratacion */
+            organo_contratacion: string | null;
+            /**
+             * Palabras
+             * @description Las tuyas que lleva.
+             */
+            palabras: string[];
+            /** Pesos */
+            pesos: {
+                [key: string]: number;
+            };
+            /** Score */
+            score: number;
+            /** Titulo */
+            titulo: string | null;
+        };
         /** EnlaceCompartidoCreado */
         EnlaceCompartidoCreado: {
             /** Activo */
@@ -11276,6 +11549,59 @@ export interface components {
             ref: string;
             /** Titulo */
             titulo: string;
+        };
+        /**
+         * EntregaDeAvisos
+         * @description Cuándo me llegan los avisos.
+         */
+        EntregaDeAvisos: {
+            /**
+             * Pausa Hasta
+             * @description Primer día en que vuelven; `null` si no están en pausa
+             */
+            pausa_hasta?: string | null;
+            /**
+             * Relevo User Id
+             * @description Quién del equipo recibe mis plazos mientras dura la pausa
+             */
+            relevo_user_id?: number | null;
+            /**
+             * Resumen Dias
+             * @description Días ISO del resumen por correo (lunes = 1). Vacío: ninguno
+             */
+            resumen_dias?: number[];
+            /**
+             * Resumen Hora
+             * @description Hora peninsular del resumen; `null` si no se ha elegido: sale por la mañana
+             */
+            resumen_hora?: number | null;
+        };
+        /**
+         * EntregaDeAvisosUpdate
+         * @description Los ajustes de entrega completos: lo que no viaja vuelve a su defecto.
+         */
+        EntregaDeAvisosUpdate: {
+            /**
+             * Pausa Hasta
+             * @description Primer día en que vuelven; `null` si no están en pausa
+             */
+            pausa_hasta?: string | null;
+            /**
+             * Relevo User Id
+             * @description Quién del equipo recibe mis plazos mientras dura la pausa
+             */
+            relevo_user_id?: number | null;
+            /**
+             * Resumen Dias
+             * @description Días ISO del resumen por correo (lunes = 1). Vacío: ninguno
+             */
+            resumen_dias?: number[];
+            /**
+             * Resumen Hora
+             * @description Hora peninsular del resumen
+             * @default 8
+             */
+            resumen_hora: number;
         };
         /**
          * EquipoRegla
@@ -12605,6 +12931,31 @@ export interface components {
             /** Sin Guion */
             sin_guion?: string | null;
         };
+        /**
+         * Hallazgo
+         * @description Algo del perfil que conviene afinar, y con qué.
+         */
+        Hallazgo: {
+            /**
+             * Codigo
+             * @enum {string}
+             */
+            codigo: "palabra_amplia" | "importe_max_corto" | "palabra_sin_abiertas";
+            /**
+             * Cuenta
+             * @description `palabra_amplia`: las que son para ti solo por ella. `importe_max_corto`: las que deja fuera el máximo. `palabra_sin_abiertas`: las que salieron en el último año.
+             */
+            cuenta: number;
+            /** Ejemplos */
+            ejemplos?: components["schemas"]["ImporteDeOrgano"][];
+            /**
+             * Subir A
+             * @description Máximo que las recuperaría; null es quitarlo.
+             */
+            subir_a?: number | null;
+            /** Termino */
+            termino: string;
+        };
         /** HealthResponse */
         HealthResponse: {
             /**
@@ -12854,6 +13205,13 @@ export interface components {
             expedientes_nuevos: number;
             /** Keyword */
             keyword: string;
+        };
+        /** ImporteDeOrgano */
+        ImporteDeOrgano: {
+            /** Importe */
+            importe: number;
+            /** Organo Contratacion */
+            organo_contratacion: string | null;
         };
         /**
          * Incumbente
@@ -14043,9 +14401,14 @@ export interface components {
         };
         /**
          * MyAccountOut
-         * @description Los datos de la cuenta que se enseñan y editan en Ajustes, pestaña Cuenta.
+         * @description Los datos de la cuenta que se enseñan y editan en Mi perfil, pestaña Mi cuenta.
          */
         MyAccountOut: {
+            /**
+             * Cargo
+             * @description El que ve su equipo
+             */
+            cargo?: string | null;
             /** Display Name */
             display_name?: string | null;
             /** Email */
@@ -14066,6 +14429,11 @@ export interface components {
          * @description Lo editable de la cuenta. El correo no: es con lo que se entra.
          */
         MyAccountUpdate: {
+            /**
+             * Cargo
+             * @description Vacío lo quita. Si no viaja, se queda como estaba
+             */
+            cargo?: string | null;
             /** Display Name */
             display_name: string;
         };
@@ -14197,6 +14565,8 @@ export interface components {
             defaults?: {
                 [key: string]: string;
             };
+            /** @description Pausa, relevo y cuándo sale el resumen */
+            entrega?: components["schemas"]["EntregaDeAvisos"];
             /** Items */
             items?: components["schemas"]["NotificationPreference"][];
             /** Tipos */
@@ -14886,6 +15256,8 @@ export interface components {
          * @description Membresía sin datos de autenticación ni credenciales.
          */
         OrganizationMembershipOut: {
+            /** Cargo */
+            cargo?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -15652,6 +16024,45 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** PalabraConCuenta */
+        PalabraConCuenta: {
+            /** Licitaciones */
+            licitaciones: number;
+            /** Termino */
+            termino: string;
+        };
+        /** PalabraDeContratos */
+        PalabraDeContratos: {
+            /** Contratos */
+            contratos: number;
+            /**
+             * Marcada
+             * @description Va en el perfil propuesto; el resto solo se ofrece.
+             */
+            marcada: boolean;
+            /** Termino */
+            termino: string;
+        };
+        /** PalabraDelPerfil */
+        PalabraDelPerfil: {
+            /**
+             * Abiertas
+             * @description Abiertas que la llevan, sean para ti o no.
+             */
+            abiertas: number;
+            /**
+             * Con Alerta
+             * @description Hay una alerta activa con esta palabra.
+             */
+            con_alerta: boolean;
+            /**
+             * Solo
+             * @description Las que son para ti únicamente por esta palabra.
+             */
+            solo: number;
+            /** Termino */
+            termino: string;
+        };
         /**
          * ParticipacionRegla
          * @description Acción personal, nunca en nombre de otro miembro. Solo avisos en la campana.
@@ -15721,7 +16132,7 @@ export interface components {
         };
         /**
          * PasswordChangeRequest
-         * @description Cambio de contraseña desde Ajustes: la actual y la nueva.
+         * @description Cambio de contraseña desde Mi perfil: la actual y la nueva.
          */
         PasswordChangeRequest: {
             /** Current Password */
@@ -16265,6 +16676,23 @@ export interface components {
             texto: string;
         };
         /**
+         * PlazoProximo
+         * @description El fin del plazo de presentación de algo que sigues o llevas.
+         */
+        PlazoProximo: {
+            /**
+             * Dia
+             * Format: date
+             */
+            dia: string;
+            /** Id Externo */
+            id_externo: string;
+            /** Organo Contratacion */
+            organo_contratacion?: string | null;
+            /** Titulo */
+            titulo?: string | null;
+        };
+        /**
          * PlazoRecursoEspecial
          * @description Hasta cuándo se pueden recurrir los pliegos (art. 50.1.b LCSP), orientativo.
          *
@@ -16637,6 +17065,31 @@ export interface components {
             win_probability_gate?: components["schemas"]["WinProbabilityGate"];
         };
         /**
+         * PrimeraParaTi
+         * @description Una de las primeras para ti con el perfil de prueba.
+         */
+        PrimeraParaTi: {
+            /** Band */
+            band: string;
+            /** Fecha Limite */
+            fecha_limite?: string | null;
+            /** Id Externo */
+            id_externo: string;
+            /** Importe */
+            importe?: number | null;
+            /** Organo Contratacion */
+            organo_contratacion?: string | null;
+            /**
+             * Posicion Actual
+             * @description Puesto entre las que son para ti con el perfil guardado; null si no lo es.
+             */
+            posicion_actual: number | null;
+            /** Score */
+            score: number;
+            /** Titulo */
+            titulo?: string | null;
+        };
+        /**
          * ProbabilidadEtapa
          * @description La probabilidad que se usa en una etapa, frente a la que se observa.
          */
@@ -16709,6 +17162,38 @@ export interface components {
             type: string;
         };
         /**
+         * PropuestaDePerfil
+         * @description Un perfil sacado de los contratos públicos que una empresa ha ganado.
+         */
+        PropuestaDePerfil: {
+            /** Comunidades */
+            comunidades: components["schemas"]["ComunidadDeContratos"][];
+            /**
+             * Contratos
+             * @description 0 si no consta ninguno de tecnología.
+             */
+            contratos: number;
+            /** Cpvs */
+            cpvs: components["schemas"]["CpvDeContratos"][];
+            /**
+             * Desde
+             * @description Año de la primera adjudicación que consta.
+             */
+            desde: number | null;
+            /** Empresa */
+            empresa: string;
+            /** Importe Adjudicado */
+            importe_adjudicado: number;
+            /** Importe Max */
+            importe_max: number | null;
+            /** Importe Min */
+            importe_min: number | null;
+            /** Organismos */
+            organismos: number;
+            /** Palabras */
+            palabras: components["schemas"]["PalabraDeContratos"][];
+        };
+        /**
          * ProvinciaDeFiltro
          * @description Una provincia (o isla) y la comunidad a la que pertenece.
          */
@@ -16729,6 +17214,17 @@ export interface components {
             importe: number;
             /** Provincia */
             provincia: string;
+        };
+        /**
+         * PruebaDeResumen
+         * @description Si el correo de prueba salió.
+         */
+        PruebaDeResumen: {
+            /**
+             * Enviado
+             * @description `false` si el servidor de correo no lo aceptó
+             */
+            enviado: boolean;
         };
         /**
          * PublicacionCuenta
@@ -16790,6 +17286,23 @@ export interface components {
             ofertas_minimas_n: number;
             /** Ventana Meses */
             ventana_meses: number;
+        };
+        /**
+         * PuntoDelPerfil
+         * @description Una licitación abierta, lo justo para dibujarla.
+         */
+        PuntoDelPerfil: {
+            /**
+             * Encaje
+             * @enum {string}
+             */
+            encaje: "excluida" | "sin_coincidencia" | "zona" | "importe_max" | "importe_min" | "para_ti";
+            /** Id Externo */
+            id_externo: string;
+            /** Importe */
+            importe: number | null;
+            /** Score */
+            score: number;
         };
         /**
          * PuntoGuion
@@ -18018,6 +18531,63 @@ export interface components {
             top10_licitaciones: number | null;
         };
         /**
+         * RepasoAvisos
+         * @description Lo que los ajustes de hoy habrían mandado y los plazos de las dos semanas que vienen.
+         */
+        RepasoAvisos: {
+            /**
+             * Al Momento
+             * @default 0
+             */
+            al_momento: number;
+            /** Avisos */
+            avisos?: components["schemas"]["AvisoRepasado"][];
+            /**
+             * Calientes
+             * @default 0
+             */
+            calientes: number;
+            /**
+             * Correos
+             * @description Resúmenes en los que habrían ido
+             * @default 0
+             */
+            correos: number;
+            /**
+             * Desde
+             * Format: date
+             */
+            desde: string;
+            /**
+             * En Resumen
+             * @default 0
+             */
+            en_resumen: number;
+            /**
+             * Hasta
+             * Format: date
+             */
+            hasta: string;
+            /**
+             * Hoy
+             * Format: date
+             */
+            hoy: string;
+            /** Plazos */
+            plazos?: components["schemas"]["PlazoProximo"][];
+            /**
+             * Solo En La App
+             * @default 0
+             */
+            solo_en_la_app: number;
+            /**
+             * Total
+             * @description Nuevas que eran para ti, salieran o no
+             * @default 0
+             */
+            total: number;
+        };
+        /**
          * ReportSchedule
          * @description Cuándo y a quién sale el informe semanal de una organización (T6).
          *
@@ -18922,16 +19492,53 @@ export interface components {
              * @default ninguno
              */
             afinidad_origen: string;
+            bandas?: components["schemas"]["BandasParaTi"];
+            /** Chequeo */
+            chequeo?: components["schemas"]["Hallazgo"][];
+            /**
+             * Comunidades
+             * @description Para ti en cada comunidad, las que tienen alguna.
+             */
+            comunidades?: components["schemas"]["ComunidadParaTi"][];
+            /** Cpvs */
+            cpvs?: components["schemas"]["CpvDelPerfil"][];
+            /** Excluidas */
+            excluidas?: components["schemas"]["PalabraConCuenta"][];
             /**
              * Opportunities
              * @description Las primeras con el perfil de prueba, en ese orden.
              */
             opportunities?: components["schemas"]["ScoringPreviewItem"][];
+            /** Palabras */
+            palabras?: components["schemas"]["PalabraDelPerfil"][];
+            /**
+             * Para Ti
+             * @description Las que encajan con el perfil: una de sus palabras o CPV, en sus comunidades, dentro de su importe y sin ninguna palabra apartada.
+             * @default 0
+             */
+            para_ti: number;
+            /**
+             * Primeras
+             * @description Las primeras para ti; a igual score, la de más importe.
+             */
+            primeras?: components["schemas"]["PrimeraParaTi"][];
+            /**
+             * Puntos
+             * @description El universo entero.
+             */
+            puntos?: components["schemas"]["PuntoDelPerfil"][];
             /**
              * Salen
              * @description Las que hoy están entre las primeras y con el perfil de prueba dejan de estarlo, en su orden actual.
              */
             salen?: components["schemas"]["ScoringPreviewItem"][];
+            /**
+             * Sin Comunidad
+             * @description Para ti y sin comunidad publicada.
+             * @default 0
+             */
+            sin_comunidad: number;
+            sugerencias?: components["schemas"]["Sugerencias"];
             /**
              * Total Scored
              * @description Tamaño del universo puntuado.
@@ -18998,6 +19605,11 @@ export interface components {
              */
             reglas_activas?: number | null;
             signals?: components["schemas"]["ScoringSignalsHealth"] | null;
+            /**
+             * Terminos Perfil
+             * @description Con `para_ti`, cuantas palabras y CPV tiene el perfil: 0 dice que no hay con que elegir, no que este todo revisado. null sin ese filtro o si no se pudo leer el perfil.
+             */
+            terminos_perfil?: number | null;
             /**
              * Total Scored
              * @description Oportunidades que pasaron los filtros, antes del truncado a `limit`. Puede ser mayor que len(opportunities).
@@ -19697,6 +20309,19 @@ export interface components {
              * @default false
              */
             truncado: boolean;
+        };
+        /** Sugerencias */
+        Sugerencias: {
+            /**
+             * Anadir
+             * @description Palabras de las fichas que has abierto, con cuántas hay abiertas.
+             */
+            anadir?: components["schemas"]["PalabraConCuenta"][];
+            /**
+             * Apartar
+             * @description Palabras de lo que ahora es para ti, con cuántas quitarían.
+             */
+            apartar?: components["schemas"]["PalabraConCuenta"][];
         };
         /** SupuestoComite */
         SupuestoComite: {
@@ -20571,8 +21196,18 @@ export interface components {
         UserProfileBody: {
             /** Afinidad Keywords */
             afinidad_keywords?: string[] | null;
+            /**
+             * Ccaa
+             * @description Dónde trabajas. Vacío: toda España
+             */
+            ccaa?: string[] | null;
             /** Cpvs */
             cpvs?: string[] | null;
+            /**
+             * Excluidas
+             * @description Lo que lleva una de estas palabras no llega al Radar
+             */
+            excluidas?: string[] | null;
             /** Importe Max */
             importe_max?: number | null;
             /** Importe Min */
@@ -20597,8 +21232,12 @@ export interface components {
         UserProfileOut: {
             /** Afinidad Keywords */
             afinidad_keywords?: string[] | null;
+            /** Ccaa */
+            ccaa?: string[] | null;
             /** Cpvs */
             cpvs?: string[] | null;
+            /** Excluidas */
+            excluidas?: string[] | null;
             /** Importe Max */
             importe_max?: number | null;
             /** Importe Min */
@@ -23822,6 +24461,8 @@ export interface operations {
                 de_mis_alertas?: boolean;
                 /** @description Excluye del ranking las licitaciones que ya tienen oportunidad en la organizacion, en cualquier estado, antes de ordenar y cortar. Se ignora en modo ids. */
                 exclude_con_oportunidad?: boolean;
+                /** @description Solo lo que encaja con el perfil del usuario: una de sus palabras o CPV, en sus comunidades y dentro de su importe. Se ignora en modo ids. */
+                para_ti?: boolean;
                 /** @description Organización activa; por defecto la personal del usuario. */
                 organization_id?: number | null;
             };
@@ -31150,6 +31791,160 @@ export interface operations {
             };
         };
     };
+    put_entrega_de_avisos_api_v1_me_notification_preferences_entrega_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntregaDeAvisosUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntregaDeAvisos"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    post_resumen_de_prueba_api_v1_me_notification_preferences_prueba_post: {
+        parameters: {
+            query?: {
+                /** @description Organización activa; por defecto la personal del usuario. */
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PruebaDeResumen"];
+                };
+            };
+            /** @description En dos semanas no ha salido ninguna que sea para la persona */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Demasiadas pruebas en la última hora */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_repaso_de_avisos_api_v1_me_notification_preferences_repaso_get: {
+        parameters: {
+            query?: {
+                /** @description Organización activa; por defecto la personal del usuario. */
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepasoAvisos"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     get_profile_api_v1_me_profile_get: {
         parameters: {
             query?: {
@@ -31286,6 +32081,54 @@ export interface operations {
             };
         };
     };
+    encaje_de_licitacion_api_v1_me_profile_encaje_post: {
+        parameters: {
+            query: {
+                licitacion_id: string;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserProfileBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncajeLicitacion"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     preview_profile_api_v1_me_profile_preview_post: {
         parameters: {
             query?: {
@@ -31313,6 +32156,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScoringPreview"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    propuesta_de_perfil_api_v1_me_profile_propuesta_get: {
+        parameters: {
+            query: {
+                empresa_id: number;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropuestaDePerfil"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
@@ -31892,7 +32779,7 @@ export interface operations {
                     "application/json": components["schemas"]["StatusOk"];
                 };
             };
-            /** @description Redirige a Ajustes con el tipo ya apagado */
+            /** @description Redirige a los Avisos de Mi perfil con el tipo ya apagado */
             303: {
                 headers: {
                     [name: string]: unknown;

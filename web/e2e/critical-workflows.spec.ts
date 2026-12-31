@@ -165,6 +165,7 @@ test.describe("Flujos de trabajo críticos", () => {
 
       const page = await context.newPage();
       await page.goto("/mi-cuenta");
+      await page.getByRole("button", { name: "Eliminar la cuenta" }).click();
       await page.getByLabel(/para confirmar/).fill(email);
 
       const [respuesta] = await Promise.all([

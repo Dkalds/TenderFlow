@@ -26,7 +26,7 @@ describe("SPACE_VIEWS", () => {
       oportunidades: ["tablero", "cartera", "rendimiento"],
       "mi-pipeline": ["agenda", "renovaciones"],
       direccion: ["resultado", "carga", "detalle"],
-      ajustes: ["cuenta", "seguridad", "notificaciones", "claves", "privacidad"],
+      "mi-perfil": ["que-busco", "avisos", "cuenta"],
       ops: ["observabilidad", "ejecuciones", "calidad", "etiquetado", "administracion"],
     });
     expect(SPACE_VIEWS["mi-pipeline"].map((view) => view.label)).toEqual(["Pendiente", "Renovaciones"]);
@@ -67,6 +67,11 @@ describe("ESPACIOS_ABSORBIDOS", () => {
         source: "/cuentas",
         has: [{ type: "query", key: "vista", value: "mercado" }],
         destination: "/organos?vista=todos",
+      },
+      {
+        source: "/ajustes",
+        has: [{ type: "query", key: "vista", value: "notificaciones" }],
+        destination: "/mi-perfil?vista=avisos",
       },
     ]);
   });
@@ -116,8 +121,9 @@ describe("legacyRedirects", () => {
     ["/pipeline-alertas", "/mi-pipeline?vista=agenda"],
     ["/empresas", "/competencia?vista=empresas"],
     ["/cuentas", "/organos?vista=seguidos"],
-    // Lleva a exportar y borrar, que es lo que tenía, no a la pestaña «Cuenta».
-    ["/mi-cuenta", "/ajustes?vista=privacidad"],
+    // Lleva a exportar y borrar, que es lo que tenía, no al principio de «Mi cuenta».
+    ["/mi-cuenta", "/mi-perfil?vista=privacidad"],
+    ["/ajustes", "/mi-perfil?vista=cuenta"],
     // Vistas fusionadas: conservan su `?vista=`, que la página resuelve a su sección.
     ["/feature-flags", "/ops?vista=flags"],
     ["/webhooks", "/ops?vista=webhooks"],

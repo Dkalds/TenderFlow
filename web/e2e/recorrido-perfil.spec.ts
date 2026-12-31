@@ -1,50 +1,51 @@
 import type { Page } from "@playwright/test";
 import { PRESUPUESTO_RECORRIDO_MS, test, expect } from "./cuenta-desechable";
+import { SEED_LICITACION } from "./fixtures";
 
 /**
- * El perfil de puntuación: cambiarlo, guardarlo con la barra y borrarlo.
+ * «Qué busco»: decir a qué te dedicas, guardarlo, verlo aplicado en el Radar y borrarlo.
  *
  * Con cuenta desechable: el perfil decide el orden y la puntuación del Radar
  * de quien lo guarda, y varios specs buscan en el Radar del usuario del seed
  * una fila concreta con los pesos por defecto.
  */
 
+/** La lleva el título de la licitación del seed, y no las de relleno. */
 const PALABRA = "municipal";
-/** El peso de «Importe» sin perfil propio, y lo que el test le suma. */
+/** El peso de «Importe» sin perfil propio, y lo que suma un clic. */
 const IMPORTE_POR_DEFECTO = 20;
-const PASOS = 5;
+const PASO = 5;
 
-test("el perfil guarda una palabra clave y un peso, los conserva al recargar y vuelve al defecto al borrarlo", async ({
+test("el perfil guarda una palabra y un peso, los conserva al recargar, filtra el Radar y se puede borrar", async ({
   page,
 }) => {
   // CU-17
   test.setTimeout(PRESUPUESTO_RECORRIDO_MS);
   await page.goto("/mi-perfil");
-  const guardar = page.getByRole("button", { name: "Guardar perfil" });
-  const importe = page.getByRole("slider", { name: "Peso de Importe" });
+  const guardar = page.getByRole("button", { name: "Guardar", exact: true });
+  const importe = page.getByRole("list", { name: "Puntos de cada criterio" }).getByRole("listitem").filter({
+    hasText: "Importe",
+  });
   const chip = page.getByRole("button", { name: `Quitar ${PALABRA}` });
 
-  // Una cuenta nueva no tiene perfil: ve los pesos globales y nada que guardar.
-  await expect(importe).toHaveAttribute("aria-valuenow", String(IMPORTE_POR_DEFECTO));
-  await expect(guardar).toBeDisabled();
+  // ── La primera vez ───────────────────────────────────────────────────────
+  await page.getByRole("button", { name: "Empezar en blanco" }).click();
+  await expect(importe).toContainText(String(IMPORTE_POR_DEFECTO));
+  // Nada que guardar: el botón no está.
+  await expect(guardar).toHaveCount(0);
 
-  // ── Cambiar una palabra clave y un peso ──────────────────────────────────
-  const nuevaPalabra = page.getByRole("textbox", { name: "Nueva palabra clave de afinidad" });
-  await nuevaPalabra.fill(PALABRA);
-  // Con ⏎, que es el gesto del campo: la pantalla tiene dos «Añadir» iguales,
-  // el de las palabras clave y el de los CPV.
-  await nuevaPalabra.press("Enter");
+  // ── Una palabra y un peso ────────────────────────────────────────────────
+  const entrada = page.getByRole("textbox", { name: "Añade una palabra o un CPV" });
+  await entrada.fill(PALABRA);
+  // Con ⏎, que es el gesto del campo: la pantalla tiene varios «Añadir».
+  await entrada.press("Enter");
   await expect(chip).toBeVisible();
 
-  // Con el teclado y no arrastrando: cada flecha es un punto exacto, y un
-  // arrastre depende de cuántos píxeles mida el deslizador en cada máquina.
-  await importe.focus();
-  for (let paso = 0; paso < PASOS; paso += 1) await importe.press("ArrowRight");
-  const importeNuevo = String(IMPORTE_POR_DEFECTO + PASOS);
-  await expect(importe).toHaveAttribute("aria-valuenow", importeNuevo);
+  await page.getByRole("button", { name: "Subir Importe" }).click();
+  const importeNuevo = String(IMPORTE_POR_DEFECTO + PASO);
+  await expect(importe).toContainText(importeNuevo);
 
-  // ── Guardar con la barra ─────────────────────────────────────────────────
-  await expect(page.getByRole("status").filter({ hasText: "Cambios sin guardar" })).toBeVisible();
+  // ── Guardar ──────────────────────────────────────────────────────────────
   const [guardado] = await Promise.all([escrituraDelPerfil(page, "PUT"), guardar.click()]);
   expect(guardado.status(), "PUT /me/profile").toBe(200);
   const cuerpo = JSON.parse(guardado.request().postData() ?? "{}") as {
@@ -56,18 +57,25 @@ test("el perfil guarda una palabra clave y un peso, los conserva al recargar y v
   // que se guarda sigue sumando 100 (la penalización va aparte).
   const { organo_anula_frecuente: _penalizacion, ...dimensiones } = cuerpo.weights;
   expect(Object.values(dimensiones).reduce((suma, peso) => suma + peso, 0)).toBe(100);
-
-  await expect(page.getByText("Sin cambios que guardar.")).toBeVisible();
-  await expect(guardar).toBeDisabled();
+  await expect(guardar).toHaveCount(0);
 
   // ── Sigue ahí al recargar ────────────────────────────────────────────────
   await page.reload();
   await expect(chip).toBeVisible();
-  await expect(importe).toHaveAttribute("aria-valuenow", importeNuevo);
-  await expect(guardar).toBeDisabled();
+  await expect(importe).toContainText(importeNuevo);
+  await expect(guardar).toHaveCount(0);
 
-  // ── Borrarlo devuelve los pesos globales ─────────────────────────────────
-  await page.getByRole("button", { name: "Eliminar perfil" }).click();
+  // ── El Radar, solo con lo que es para ti ─────────────────────────────────
+  await page.getByRole("link", { name: "Verlas en el Radar" }).click();
+  await expect(page).toHaveURL(/\/radar\?.*para_ti=1/);
+  await expect(page.getByRole("button", { name: "Para ti" })).toHaveAttribute("aria-pressed", "true");
+  const lista = page.locator('[data-slot="radar-lista"]');
+  await expect(lista.getByText(SEED_LICITACION.tituloRadar).first()).toBeVisible();
+  await expect(page.getByText("Todas las que son para ti")).toBeVisible();
+
+  // ── Borrarlo vuelve al principio ─────────────────────────────────────────
+  await page.goto("/mi-perfil");
+  await page.getByRole("button", { name: "Eliminar mi perfil" }).click();
   const confirmacion = page.getByRole("group", { name: "Confirmar eliminación del perfil" });
   const [borrado] = await Promise.all([
     escrituraDelPerfil(page, "DELETE"),
@@ -75,14 +83,12 @@ test("el perfil guarda una palabra clave y un peso, los conserva al recargar y v
   ]);
   expect(borrado.ok(), `DELETE /me/profile devolvió ${borrado.status()}`).toBe(true);
 
-  await expect(importe).toHaveAttribute("aria-valuenow", String(IMPORTE_POR_DEFECTO));
-  await expect(chip).toHaveCount(0);
-
   await page.reload();
-  await expect(importe).toHaveAttribute("aria-valuenow", String(IMPORTE_POR_DEFECTO));
+  await page.getByRole("button", { name: "Empezar en blanco" }).click();
+  await expect(importe).toContainText(String(IMPORTE_POR_DEFECTO));
   await expect(chip).toHaveCount(0);
   // Sin perfil propio no hay nada que borrar: el botón no se ofrece.
-  await expect(page.getByRole("button", { name: "Eliminar perfil" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Eliminar mi perfil" })).toHaveCount(0);
 });
 
 function escrituraDelPerfil(page: Page, metodo: "PUT" | "DELETE") {

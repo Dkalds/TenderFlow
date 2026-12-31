@@ -1,0 +1,45 @@
+{
+  "desde": "2026-12-17",
+  "hoy": "2026-12-31",
+  "hasta": "2027-01-14",
+  "total": 3,
+  "calientes": 1,
+  "al_momento": 1,
+  "en_resumen": 2,
+  "solo_en_la_app": 0,
+  "correos": 1,
+  "avisos": [
+    {
+      "id_externo": "EXP-1",
+      "titulo": "Implantación de un ERP",
+      "organo_contratacion": "Ayuntamiento de Bilbao",
+      "score": 87,
+      "dia": "2026-12-30",
+      "salida": "al_momento"
+    },
+    {
+      "id_externo": "EXP-2",
+      "titulo": "Mantenimiento de la sede electrónica",
+      "organo_contratacion": "Ayuntamiento de Vigo",
+      "score": 64,
+      "dia": "2026-12-28",
+      "salida": "resumen"
+    },
+    {
+      "id_externo": "EXP-3",
+      "titulo": "Migración del portal",
+      "organo_contratacion": null,
+      "score": 58,
+      "dia": "2026-12-28",
+      "salida": "resumen"
+    }
+  ],
+  "plazos": [
+    {
+      "id_externo": "EXP-4",
+      "titulo": "Servicio de ciberseguridad",
+      "organo_contratacion": "Diputación de Valencia",
+      "dia": "2027-01-08"
+    }
+  ]
+}

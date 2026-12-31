@@ -47,7 +47,7 @@ export const registro = esquemaDeDto("RegisterRequest")(
 
 /**
  * Una contraseña nueva con la política de `check_account_password`: la del
- * alta, la del reset y la del cambio desde Ajustes. Función y no constante
+ * alta, la del reset y la del cambio desde Mi cuenta. Función y no constante
  * para que cada esquema tenga su propia instancia.
  */
 export function contrasenaConPolitica() {
