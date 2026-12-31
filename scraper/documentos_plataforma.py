@@ -86,7 +86,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
-from itertools import groupby
+from itertools import chain, groupby
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlparse
 
@@ -900,9 +900,11 @@ def completar_pliegos_ted_en_origen(
 
     Mismo presupuesto, tope por petición y corte por fallos seguidos que
     :func:`completar_documentos_pscp`, con el corte por portal: que caiga uno no
-    deja sin leer el otro. Una fila cuyo portal no se reconoce no gasta nada.
-    Las que el portal no resuelve se vuelven a pedir en la pasada siguiente.
-    *obtener* y *reloj* existen para los tests.
+    deja sin leer el otro. Y al primer fallo, el resto de ese portal pasa al
+    final: dos esperas sin respuesta ya se llevan el presupuesto, mucho antes
+    del corte (Navarra, desde el 2026-12-30). Una fila cuyo portal no se
+    reconoce no gasta nada. Las que el portal no resuelve se vuelven a pedir en
+    la pasada siguiente. *obtener* y *reloj* existen para los tests.
     """
     from db.repositories.documentos import DocumentosRepository
 
@@ -915,15 +917,20 @@ def completar_pliegos_ted_en_origen(
     # es el anuncio por el que se pidió, que es el que se nombra si falla.
     pedidos: dict[str, str] = {}
     lotes: dict[Origen, dict[str, list[DocumentoReferencia]]] = {}
-    for fila in filas:
+    # Crece mientras se recorre `filas`: lo que queda de un portal que ha fallado.
+    aplazadas: list[ConvocatoriaTedSinPliegos] = []
+    for fila in chain(filas, aplazadas):
         id_externo = fila["id_externo"]
         origen = origenes.get(id_externo, OrigenTed())
         urls = [u for u in (fila["url_destino"], fila["url"], *origen.urls) if u]
         encontrado = _buscar_en_origen(urls, origen.expediente)
         if encontrado is None or fila["destino"] in pedidos:
             continue
-        pedidos[fila["destino"]] = id_externo
         portal, buscar = encontrado
+        if fallos_seguidos[portal] and fila not in aplazadas:
+            aplazadas.append(fila)
+            continue
+        pedidos[fila["destino"]] = id_externo
         if fallos_seguidos[portal] >= _FALLOS_SEGUIDOS_MAX:
             continue
         if presupuesto_s - (reloj() - inicio) <= 0:
