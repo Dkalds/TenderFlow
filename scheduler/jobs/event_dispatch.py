@@ -288,10 +288,28 @@ def _destinatarios_de_evento(evento: EventoPendiente) -> list[Destinatario]:
     cache = _CACHE_PASADA.get()
     event_id = _a_int(evento.get("id"))
     if cache is None or event_id is None:
-        return _destinatarios(evento)
+        return _los_que_siguen(_destinatarios(evento))
     if event_id not in cache.destinatarios_por_evento:
-        cache.destinatarios_por_evento[event_id] = _destinatarios(evento)
+        cache.destinatarios_por_evento[event_id] = _los_que_siguen(_destinatarios(evento))
     return cache.destinatarios_por_evento[event_id]
+
+
+def _los_que_siguen(destinatarios: list[Destinatario]) -> list[Destinatario]:
+    """Quita a quien ya no es miembro activo de la organización del aviso.
+
+    Se mira al entregar y no en cada productor: el favorito, la oportunidad o el
+    contrato siguen a su nombre después de irse. Las filas antiguas sin id o sin
+    organización se quedan: no hay membresía que mirar.
+    """
+    from db.repositories.organizations import OrganizationRepository
+
+    con_id = {d.organization_id for d in destinatarios if d.organization_id and d.user_id}
+    activas = OrganizationRepository().membresias_activas(con_id)
+    return [
+        d
+        for d in destinatarios
+        if not (d.organization_id and d.user_id) or (d.organization_id, d.user_id) in activas
+    ]
 
 
 # ── Canales ──────────────────────────────────────────────────────────────────
@@ -524,7 +542,12 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
     enviados = 0
     fallos = 0
     ya_recibido: set[str] | None = None
-    for posicion, destinatario in enumerate(_destinatarios_de_evento(evento)):
+    siguen = _destinatarios_de_evento(evento)
+    # La posición es la de la lista entera: si dependiera de quién sigue, una baja
+    # entre dos intentos le daría a uno la línea que ya ocupa otro.
+    for posicion, destinatario in enumerate(_destinatarios(evento)):
+        if destinatario not in siguen:
+            continue
         if spec.preferencia_email:
             # Con su propio respaldo (`user_event_prefs` y el defecto del
             # evento): la asignación sale al momento aunque nadie lo haya elegido.

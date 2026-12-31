@@ -17,7 +17,7 @@ from scheduler.watchlist_alerts import send_pending_digests
 from shared.dates import hoy_peninsular
 from tests.escenarios import sembrar_licitacion
 from tests.recorridos import insertar
-from tests.usuarios import crear_usuario_con_organizacion
+from tests.usuarios import crear_miembro, crear_usuario_con_organizacion
 
 _SITIO = "https://app.example.test"
 
@@ -67,7 +67,7 @@ def test_los_correos_enviados_se_cuentan_y_llevan_su_marca(tmp_db):
     _digest_pendiente("uno@uso.test", 1)
     _digest_pendiente("dos@uso.test", 2)
     actor, org_id = crear_usuario_con_organizacion("actor@uso.test")
-    responsable, _ = crear_usuario_con_organizacion("responsable@uso.test")
+    responsable = crear_miembro(org_id, "responsable@uso.test")
     for pursuit_id in (1, 2):
         append_domain_event(
             "pursuit.assigned",

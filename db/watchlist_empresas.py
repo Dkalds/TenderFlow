@@ -320,7 +320,8 @@ def list_all() -> list[EntradaVigilancia]:
     alta, y una fila así seguía mandando la vigilancia a un tercero. Una cuenta
     dada de baja deja de recibir, y una fila sin correo sigue siendo solo en la
     app. Las filas anteriores a v129, sin ``user_id``, conservan el correo
-    guardado: no hay cuenta con la que contrastarlo.
+    guardado: no hay cuenta con la que contrastarlo. Quien ya no está en la
+    organización de la fila tampoco recibe: el correo cuenta qué tiene abierto.
     """
     with connect() as c:
         return typed_rows(
@@ -336,7 +337,11 @@ def list_all() -> list[EntradaVigilancia]:
                     "                                ELSE u.email END AS email) d "
                     # `w.email` vacío sigue siendo «solo en la app», como antes.
                     "WHERE w.email IS NOT NULL AND w.email != '' "
-                    "  AND d.email IS NOT NULL AND d.email != ''"
+                    "  AND d.email IS NOT NULL AND d.email != '' "
+                    "  AND (w.user_id IS NULL OR w.organization_id IS NULL OR EXISTS ("
+                    "       SELECT 1 FROM organization_memberships m "
+                    "       WHERE m.organization_id = w.organization_id "
+                    "         AND m.user_id = w.user_id AND m.status = 'active'))"
                 )
             ),
         )

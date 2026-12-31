@@ -84,6 +84,9 @@ informe del lunes al martes es cambiar de día, no pedir dos.
   automático— perdía sus alertas de licitaciones y seguía recibiendo el
   informe. Un enlace de baja que da de baja de otra cosa es peor que no tener
   enlace.
+- **Quien ya no está en el equipo**, o tiene la cuenta de baja, aunque su correo
+  siga en `destinatarios`. No pasa a contar como correo externo. Si vuelve, lo
+  recibe otra vez.
 - **Una organización sin nada que contar.** Si no hay oportunidades abiertas,
   ni cierres en la semana, ni plazos en el horizonte, no se manda nada: un
   correo semanal que dice «nada» todas las semanas es la forma más rápida de
