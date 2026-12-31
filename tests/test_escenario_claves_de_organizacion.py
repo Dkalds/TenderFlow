@@ -108,6 +108,25 @@ def test_la_clave_no_alcanza_otra_organizacion_ni_lo_personal(duena):
         assert volcado.get(f"/api/v1/{personal}").status_code == 403, personal
 
 
+def test_la_agenda_de_la_clave_no_lleva_las_alertas_privadas_de_su_responsable(duena):
+    oid = crear_equipo(duena, "Equipo con alertas")
+    for nombre, visibilidad in (("Solo mía", "private"), ("Del equipo", "organization")):
+        regla = {"nombre": nombre, "keyword": nombre, "visibility": visibilidad}
+        exigir(duena.post("/watchlist/rules", json=regla | {"organization_id": oid}), 201)
+        sembrar_licitacion(
+            f"EXP-{visibilidad}", f"Servicio {nombre}", fecha_limite="2099-01-01", estado="PUB"
+        )
+
+    def senales(agenda: dict[str, Any]) -> tuple[int, set[str]]:
+        return agenda["reglas_activas"], {i["licitacion_id"] for i in agenda["items"]}
+
+    volcado = maquina(_crear(duena, oid)[1])
+    assert senales(exigir(volcado.get("/api/v1/pursuits/agenda"))) == (1, {"EXP-organization"})
+    # Ella, con su sesión, ve las dos.
+    propia = exigir(duena.get("/pursuits/agenda", params={"organization_id": oid}))
+    assert senales(propia) == (2, {"EXP-organization", "EXP-private"})
+
+
 def test_el_coste_y_los_documentos_de_la_oferta_solo_con_sesion(duena):
     """Ni la del equipo ni la personal, aunque puedan leer y escribir la oportunidad."""
     sembrar_licitacion("EXP-COSTE-CLAVE", "Contrato con margen")
