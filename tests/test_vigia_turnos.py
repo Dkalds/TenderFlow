@@ -45,18 +45,23 @@ def _vigia() -> VigiaTurnos:
 
 
 @pytest.mark.parametrize(
-    ("hora", "inicio"),
+    ("workflow", "hora", "inicio"),
     [
-        ((6, 8, 45), (6, 8, 23)),
-        ((6, 8, 42), (6, 4, 23)),  # aún en la gracia: el `schedule` puede llegar
-        ((6, 8, 43), (6, 8, 23)),
-        ((6, 0, 10), (5, 20, 23)),  # el turno vigente es el de ayer
+        ("scrape-daily.yml", (6, 8, 45), (6, 8, 23)),
+        # Aún en la gracia: el `schedule` puede llegar.
+        ("scrape-daily.yml", (6, 8, 42), (6, 4, 23)),
+        ("scrape-daily.yml", (6, 8, 43), (6, 8, 23)),
+        ("scrape-daily.yml", (6, 0, 10), (5, 20, 23)),  # el turno vigente es el de ayer
+        # Los diarios: uno lanzado a mano de madrugada no cubre el de las 09:37.
+        ("pliegos.yml", (6, 9, 56), (5, 9, 37)),
+        ("pliegos.yml", (6, 9, 57), (6, 9, 37)),
+        ("modelos-ia.yml", (6, 6, 3), (6, 5, 43)),
     ],
 )
-def test_el_vigia_mira_el_ultimo_turno_con_la_gracia_vencida(hora, inicio) -> None:
+def test_el_vigia_mira_el_ultimo_turno_con_la_gracia_vencida(workflow, hora, inicio) -> None:
     ahora = datetime(2026, 12, *hora, tzinfo=UTC)
 
-    vigente = ahora - umbrales_del_vigia(ahora)["scrape-daily.yml"]
+    vigente = ahora - umbrales_del_vigia(ahora)[workflow]
     assert vigente == datetime(2026, 12, *inicio, tzinfo=UTC)
 
 

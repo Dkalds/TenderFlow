@@ -19,9 +19,42 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # El vigía de la API encola el turno a los 20 minutos: un `schedule` que llega
+  # después no repite la pasada ni su gasto de IA, salvo que aquella fallara
+  # (scheduler/rescate_turnos.py). Un dispatch no pregunta.
+  turno:
+    name: ¿Está ya cubierto este turno?
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      cubierto: ${{ steps.mirar.outputs.cubierto }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      - name: Mirar si otro run cubre el turno
+        id: mirar
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          LOG_FORMAT: json
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python -m scheduler.rescate_turnos --cubierto modelos-ia.yml
+
   probar:
     name: Probar y relevar
-    if: github.ref == 'refs/heads/master'
+    needs: turno
+    # `!cancelled()`: con `turno` omitido (dispatch) o roto, la pasada corre.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.turno.outputs.cubierto != 'true' }}
     runs-on: ubuntu-latest
     # Preparación (~3) + generación (2 + 5) + preflight (3) + pasada (95).
     timeout-minutes: 110

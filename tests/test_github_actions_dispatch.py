@@ -262,6 +262,20 @@ def test_ultimo_run_por_job_ignora_los_runs_que_lo_saltaron(jobs_por_run: Any, d
 
 
 @pytest.mark.parametrize(
+    ("respuesta", "bien"),
+    [
+        (_Respuesta(200, {"jobs": _jobs("failure", "success")}), True),
+        (_Respuesta(200, {"jobs": _jobs("success", "failure")}), False),
+        (_Respuesta(200, {"jobs": _jobs("success", "skipped")}), False),
+        (_Respuesta(404), False),
+    ],
+)
+def test_job_acabo_bien_mira_el_job_y_no_el_run(respuesta: Any, bien: bool) -> None:
+    with patch.object(github_actions, "pinned_https_request", side_effect=[respuesta]):
+        assert github_actions.job_acabo_bien("Dkalds/Outvey", 7, "B", token="t0k3n") is bien
+
+
+@pytest.mark.parametrize(
     ("estado", "esperado"),
     [("active", True), ("disabled_manually", False), ("disabled_inactivity", False)],
 )

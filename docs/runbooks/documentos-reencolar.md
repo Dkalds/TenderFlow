@@ -101,8 +101,10 @@ esos vuelven a `error`.
 
 ## Lanzar el lote a mano
 
-`pliegos.yml` programado usa el lote de 10.000 (`PLIEGO_FETCH_BATCH`). Lanzado a
-mano propone 300 en `fetch_batch`: para vaciar la cola hay que escribir 10000.
+`pliegos.yml` lanzado a mano sin rellenar nada hace lo mismo que programado: el lote de
+10.000 (`PLIEGO_FETCH_BATCH`), hasta su tope de reloj. Para una prueba corta, escribir un
+número menor en `fetch_batch`. Entre las 09:37 UTC y la pasada del día no: esa prueba
+contaría como la pasada.
 
 ## Lo que PLACSP no deja descargar
 
