@@ -34,7 +34,14 @@ function aDias(dias: number, datos: Partial<PipelineAgendaItem> = {}): PipelineA
 
 const tarea = (dias: number | null, datos: Partial<PipelineAgendaItem> = {}) =>
   dias == null
-    ? item({ kind: "tarea", due_kind: "accion", dias_restantes: null, banda: "sin_fecha", tarea_id: ++siguiente, ...datos })
+    ? item({
+        kind: "tarea",
+        due_kind: "accion",
+        dias_restantes: null,
+        banda: "sin_fecha",
+        tarea_id: ++siguiente,
+        ...datos,
+      })
     : aDias(dias, { kind: "tarea", due_kind: "accion", tarea_id: ++siguiente, ...datos });
 
 const hitoSinFecha = (pursuit: PipelineAgendaItem) =>
