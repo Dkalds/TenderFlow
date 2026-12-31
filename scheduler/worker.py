@@ -219,6 +219,22 @@ def ejecutar_solicitud_acceso(job: Job) -> dict[str, object]:
     }
 
 
+def ejecutar_acceso_invitado(job: Job) -> dict[str, object]:
+    """Aplica la regla del correo corporativo a quien invitaron a un equipo."""
+    from config.settings import jobs_max_intentos
+    from services.concesion_automatica import revisar_invitacion
+
+    invitacion_id = int(job.payload["invitacion_id"])
+    return {
+        "invitacion_id": invitacion_id,
+        "resultado": revisar_invitacion(
+            invitacion_id,
+            int(job.payload["organization_id"]),
+            ultimo_intento=job.intentos >= jobs_max_intentos(),
+        ),
+    }
+
+
 def _paginas_de_adjunto(contenido: bytes, content_type: str) -> list[str]:
     """Texto por página de un adjunto, con los fallos de extracción traducidos.
 

@@ -156,10 +156,13 @@ describe("accesos concedidos", () => {
     expect(screen.queryByRole("button", { name: "Revocar acceso de alguien-2@empresa.es" })).toBeNull();
   });
 
-  it("distingue lo que concedió la regla automática de lo que concedió una persona", async () => {
-    renderCard([], [{ ...VIVA, granted_by: null, granted_by_name: null, granted_by_rule: "auto:correo_corporativo" }]);
+  it.each([
+    ["auto:correo_corporativo", /Concedido por la regla automática el /],
+    ["auto:invitacion", /Concedido por la invitación de un equipo el /],
+  ])("distingue lo que concedió %s de lo que concedió una persona", async (granted_by_rule, texto) => {
+    renderCard([], [{ ...VIVA, granted_by: null, granted_by_name: null, granted_by_rule }]);
 
-    expect(await screen.findByText(/Concedido por la regla automática el /)).toBeInTheDocument();
+    expect(await screen.findByText(texto)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Revocar acceso de alguien-1@empresa.es" })).toBeInTheDocument();
   });
 
@@ -272,6 +275,7 @@ describe("invitados que no pueden entrar en su equipo", () => {
     tiene_acceso: false,
   };
   const TITULO = "Invitados que no pueden entrar en su equipo";
+  const EXPLICACION = /Con un correo de empresa, el acceso se da solo al invitar/;
 
   /** La tarjeta con la cola y las concesiones vacías: solo cambia quién está invitado. */
   function conInvitados(contestar: () => unknown) {
@@ -284,6 +288,7 @@ describe("invitados que no pueden entrar en su equipo", () => {
 
     expect(await screen.findByText(TITULO)).toBeInTheDocument();
     expect(screen.getByText(/Cliente SL · invitado por Ana el .* · caduca el /)).toBeInTheDocument();
+    expect(screen.getByText(EXPLICACION)).toBeInTheDocument();
     await pulsar("Dar acceso a bea@empresa.es");
     expect(mutar).not.toHaveBeenCalled();
 
@@ -300,7 +305,7 @@ describe("invitados que no pueden entrar en su equipo", () => {
     expect(screen.queryByRole("button", { name: "Dar acceso a bea@empresa.es" })).toBeNull();
     // A nadie de la lista le falta el acceso: no se explica cómo dárselo.
     expect(screen.getByText(TITULO)).toBeInTheDocument();
-    expect(screen.queryByText(/no le da acceso a Outvey/)).toBeNull();
+    expect(screen.queryByText(EXPLICACION)).toBeNull();
   });
 
   it("a quien se le retiró el acceso lo dice antes de pulsar, y devolvérselo va a propósito", async () => {

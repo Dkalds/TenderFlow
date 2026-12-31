@@ -12,10 +12,12 @@ from urllib.parse import quote
 
 from pydantic import ValidationError
 
+from config.settings import jobs_consumidor_en_api, settings
 from db.repositories.organizations import Invitacion, OrganizationRepository
 from db.users import get_active_user_by_email_ci
 from observability.logging import get_logger
 from services.email_html import documento_de_cuenta
+from services.jobs import TIPO_ACCESO_INVITADO, enqueue
 from shared.dto import (
     OrganizationInvitationOut,
     OrganizationMembershipOut,
@@ -495,8 +497,28 @@ def create_invitation(
         invited_by_user_id=user_id,
         expires_at=datetime.now(UTC) + timedelta(days=INVITATION_TTL_DAYS),
     )
+    # Antes que el correo, para que al abrirlo el acceso ya esté.
+    _pedir_acceso_del_invitado(int(row["id"]), organization_id)
     enviado = _send_invitation_email(email, str(organization["name"]), token)
     return _to_invitation_dto(row).model_copy(update={"email_sent": enviado})
+
+
+def _pedir_acceso_del_invitado(invitacion_id: int, organization_id: int) -> None:
+    """Encola la concesión automática para el invitado; si no se puede, decide Ops.
+
+    Se encola siempre, sin mirar la dirección: a quien invita **no se le dice** si
+    ese correo tiene acceso o se le va a dar, porque dejaría sondear qué dominios
+    lo tienen. Por eso el job tampoco lleva su organización en la fila.
+    """
+    if not settings.ACCESO_AUTO_INVITACION or not jobs_consumidor_en_api(settings.ENV):
+        return
+    try:
+        enqueue(
+            TIPO_ACCESO_INVITADO,
+            {"invitacion_id": invitacion_id, "organization_id": organization_id},
+        )
+    except Exception:
+        log.warning("acceso_invitado_no_encolado", invitacion_id=invitacion_id, exc_info=True)
 
 
 def list_invitations(user_id: int, organization_id: int) -> list[OrganizationInvitationOut]:

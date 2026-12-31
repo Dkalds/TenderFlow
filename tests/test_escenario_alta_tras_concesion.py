@@ -130,7 +130,7 @@ def test_cu20_un_invitado_sin_acceso_entra_cuando_se_lo_dan(client, api_db):
         )
         assert exigir(invitada, 201)["email_sent"] is True
 
-        # El enlace le ha llegado, pero la invitación no le abre la puerta.
+        # El enlace le ha llegado, pero la regla no le ha dado acceso (aquí no corre la cola).
         alta = {"email": _ANA, "password": _PASSWORD}
         assert persona.post("/api/v1/auth/register", json=alta).status_code == 403
 

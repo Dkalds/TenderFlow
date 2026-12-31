@@ -7,8 +7,8 @@ concedió. El recorrido entero se hace desde aquí (RFC 242): ver la cola,
 **conceder** el acceso —``conceder`` en el PATCH escribe una concesión en
 ``access_grants``, por email o por dominio—, avisar a la persona, revocar una
 concesión y descartar. También sin solicitud (``POST /grants``), que es como se
-da acceso a quien llega por conversación o a quien invitó una organización
-(``GET /invitados``: invitar no concede el acceso).
+da acceso a quien llega por conversación o a quien invitó una organización y la
+regla no se lo dio (``GET /invitados``).
 ``OAUTH_ALLOWED_EMAILS``/``OAUTH_ALLOWED_DOMAINS`` siguen
 siendo el arranque estático: no se editan para un alta normal y no se pueden
 revocar desde aquí.

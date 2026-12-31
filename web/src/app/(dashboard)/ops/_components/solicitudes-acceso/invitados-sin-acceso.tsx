@@ -3,8 +3,8 @@
 /**
  * Invitados que no pueden entrar en el equipo que los invitó.
  *
- * Una organización puede invitar a cualquiera, pero invitar no da acceso a
- * Outvey: a esa persona el alta la rechaza y quien la invitó no se entera. Están
+ * Al invitar, la regla del correo corporativo da el acceso sola; quien no la pasa
+ * espera aquí, porque el alta lo rechaza y quien lo invitó no se entera. Están
  * también aquellos cuya invitación caducó, tengan o no el acceso. Solo ocupa
  * sitio cuando hay alguien, o cuando no se ha podido saber.
  */
@@ -85,8 +85,9 @@ export function InvitadosSinAcceso() {
         <>
           {invitados?.some((invitado) => !invitado.tiene_acceso) && (
             <p className="text-tf-meta text-muted-foreground mt-1">
-              Que un equipo invite a alguien no le da acceso a Outvey. Si se lo das tú, entra con esa misma invitación,
-              mientras no caduque.
+              Con un correo de empresa, el acceso se da solo al invitar. Aquí esperan los demás: un correo personal, un
+              dominio que no se pudo comprobar, alguien a quien ya se le negó o lo que pasó del tope del día. Si se lo
+              das tú, entran con esa misma invitación, mientras no caduque.
             </p>
           )}
           <ul className="divide-divider mt-2 divide-y">

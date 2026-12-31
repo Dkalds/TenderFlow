@@ -1,9 +1,9 @@
 # Runbook: conceder acceso a quien lo ha solicitado
 
-El acceso a Outvey es **por solicitud**. La de un correo de empresa se
-concede sola; las demás esperan en la cola de Ops a que decida una persona.
-Este runbook dice qué hace la regla, cómo se atiende lo que deja y cómo se da
-acceso a quien no lo ha pedido.
+El acceso a Outvey es **por solicitud o por invitación de un equipo**. A un
+correo de empresa se le concede solo; los demás esperan en Ops a que decida una
+persona. Este runbook dice qué hace la regla, cómo se atiende lo que deja y cómo
+se da acceso a quien no lo ha pedido.
 
 ---
 
@@ -29,6 +29,14 @@ Con la regla, la persona elige su contraseña desde un enlace que llega a su
 buzón: la que ponga en el alta no se guarda. Al elegirla se activan también las
 invitaciones de equipo que tuviera pendientes.
 
+**Al invitar a alguien a un equipo** corre la misma regla sobre la dirección
+invitada ([RFC](../rfc/2026-12-31-rfc-la-invitacion-da-acceso.md)), también al
+reenviar la invitación. No le manda otro correo —ya le llega la invitación— ni
+avisa al operador: quien no la pasa sale en «Invitados que no pueden entrar en su
+equipo» (§2.1). Expulsar a alguien del equipo no le retira el acceso, y retirar
+su invitación o dejar que caduque tampoco, aunque fuera a una dirección
+equivocada: se revoca aquí (§3).
+
 **Qué cuenta como correo público.** Los dominios de
 `shared/correo_abierto/` (unos 36.000, de dos listas públicas), los
 que faltan en ellas y están en `shared/concesiones_acceso.py`, y cualquier
@@ -53,16 +61,29 @@ done
 git diff --stat .   # unas decenas de líneas; si se vacían, la descarga falló
 ```
 
-**Ajustes** (variables de Render; valen al reiniciar):
-`ACCESO_AUTO_CONCEDER=false` la apaga y todo vuelve a la cola;
-`ACCESO_AUTO_MAX_DIARIAS` (10) y `ACCESO_AUTO_MAX_POR_DOMINIO` (3) son los topes.
-Necesita que la API consuma la cola de trabajos, que es lo normal en producción
-(`JOBS_CONSUMIDOR_EN_API`); si no la consume, se avisa al operador como antes.
+**Ajustes** (variables de Render; valen al reiniciar). Los de solicitudes e
+invitaciones van aparte, y ninguna gasta los topes de la otra:
 
-**Qué ha concedido**: en Ops, «Concedido por la regla automática»; en la
-auditoría, el autor `auto:correo_corporativo`. Se revoca como cualquier otra
-(§3) y lo revocado no se vuelve a conceder solo, tampoco con una etiqueta
-(`ana+otra@` es el buzón de `ana@`).
+| | Solicitudes | Invitaciones |
+|---|---|---|
+| Apagarla (`=false`) | `ACCESO_AUTO_CONCEDER` | `ACCESO_AUTO_INVITACION` |
+| Tope de 24 horas por dominio | `ACCESO_AUTO_MAX_POR_DOMINIO` (3) | `ACCESO_AUTO_INVITACION_MAX_POR_DOMINIO` (3) |
+| Por organización, y por persona que invita | — | `ACCESO_AUTO_INVITACION_MAX_POR_ORGANIZACION` (10) |
+| En total | `ACCESO_AUTO_MAX_DIARIAS` (10) | `ACCESO_AUTO_INVITACION_MAX_DIARIAS` (50) |
+
+Un equipo que invita el mismo día a más de 3 compañeros de su empresa llega al
+tope del dominio: a los demás se les da acceso en Ops, o su equipo les reenvía la
+invitación al día siguiente.
+
+Necesita que la API consuma la cola de trabajos, que es lo normal en producción
+(`JOBS_CONSUMIDOR_EN_API`); si no la consume, las solicitudes avisan al operador
+como antes y los invitados esperan en Ops.
+
+**Qué ha concedido**: en Ops, «Concedido por la regla automática» o «por la
+invitación de un equipo»; en la auditoría, el autor `auto:correo_corporativo` o
+`auto:invitacion`, con los ids del equipo y de quien invitó en el detalle. Se
+revoca como cualquier otra (§3) y lo revocado no se vuelve a conceder solo,
+tampoco con una etiqueta (`ana+otra@` es el buzón de `ana@`).
 
 ---
 
@@ -184,12 +205,13 @@ curl -s -X POST -H "X-API-Key: $ADMIN_API_KEY" \
   "$API/api/v1/admin/solicitudes-acceso/grants/<grant_id>/aviso" | jq
 ```
 
-**Invitar a alguien a un equipo no le da acceso**: el enlace de la invitación
-acaba en `access_not_granted` si su dirección no lo tiene. A esas personas, y a
-las invitaciones que caducaron sin usarse en los últimos 30 días, las enseña la
-misma pantalla y `GET /api/v1/admin/solicitudes-acceso/invitados`. A quien las
-invitó no se le dice, porque dejaría sondear qué dominios tienen acceso. Una
-invitación caducada la tiene que reenviar su equipo: dar el acceso no la revive.
+**Los invitados a un equipo a los que la regla no dio acceso** (correo público,
+dominio sin comprobar, decisión previa en contra o tope del día) chocan con
+`access_not_granted` al abrir su enlace. A esas personas, y a las invitaciones
+que caducaron sin usarse en los últimos 30 días, las enseña la misma pantalla y
+`GET /api/v1/admin/solicitudes-acceso/invitados`. A quien las invitó no se le
+dice, porque dejaría sondear qué dominios tienen acceso. Una invitación caducada
+la tiene que reenviar su equipo: dar el acceso no la revive.
 
 ---
 
@@ -246,7 +268,8 @@ peor que el silencio.
 - `db/access_grants.py` — las concesiones: conceder (con la solicitud si la hay, en
   una transacción), revocar, listar y la consulta que hace el login.
 - `services/access_grants.py` — quién puede entrar, y qué invitados no.
-- `services/concesion_automatica.py` — la regla automática.
+- `services/concesion_automatica.py` — la regla automática, para solicitudes e invitados.
+- `services/organizations.py` — invitar, que la pone en marcha.
 - `shared/concesiones_acceso.py` — correo público y desechable: lo que no se
   concede como dominio ni concede la regla.
 - `services/solicitudes_acceso.py` — qué dicen los avisos y a quién.

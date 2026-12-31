@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal, TypedDict, cast
 
 from db.audit import registrar_evento
@@ -65,6 +65,14 @@ DecisionPrevia = Literal["acceso_retirado", "cuenta_desactivada"]
 MotivoSinConceder = Literal["ya_activa", DecisionPrevia]
 
 
+class _InvitadoPor(TypedDict):
+    """De quién era la invitación que dio el acceso, para su auditoría."""
+
+    organization_id: int
+    #: ``None`` si la cuenta de quien invitó ya no existe.
+    invited_by_user_id: int | None
+
+
 class InvitacionSinAceptar(TypedDict):
     id: int
     email: str
@@ -77,15 +85,20 @@ class InvitacionSinAceptar(TypedDict):
     decision_previa: DecisionPrevia | None
 
 
-#: Qué hizo :func:`resolver_por_regla` con la solicitud. Las dos primeras la
-#: atienden; ``no_pendiente`` es que otro la resolvió antes; las demás la dejan
-#: en la cola.
+#: Qué hizo una regla con una solicitud o con un invitado. En las dos primeras la
+#: persona entra; ``no_pendiente`` es que ya no hay nada que resolver; las demás
+#: la dejan esperando a que decida alguien.
 ResolucionPorRegla = Literal["concedida", "ya_entraba", "no_pendiente", "decision_previa", "tope"]
 
 #: Orden que espera :func:`_row_to_grant`.
 _COLUMNAS = (
     "id, kind, value, active, granted_by, created_at, updated_at, revoked_at, granted_by_rule"
 )
+
+#: La primera sentencia de quien concede, persona o regla: sin él, dos trabajos
+#: pasarían un tope a la vez y una regla se apropiaría de lo que una persona está
+#: concediendo en ese momento.
+_UNA_CONCESION_A_LA_VEZ = "SELECT pg_advisory_xact_lock(hashtext('acceso_por_regla'))"
 
 #: Una concesión mal escrita se guardaría igual y no dejaría entrar a nadie.
 _DOMINIO = r"[\w-]+(\.[\w-]+)+"
@@ -175,6 +188,7 @@ def grant_access_request(
     transacción se deshace entera: ni concesión ni cambio de estado.
     """
     with connect() as connection:
+        connection.execute(_UNA_CONCESION_A_LA_VEZ)
         request_row = connection.execute(
             "SELECT email, empresa, estado FROM solicitudes_acceso WHERE id = %s FOR UPDATE",
             (solicitud_id,),
@@ -213,6 +227,7 @@ def grant_access(
     """
     value = _valor_concedible(kind, value)
     with connect() as connection:
+        connection.execute(_UNA_CONCESION_A_LA_VEZ)
         fila = connection.execute(
             f"SELECT {_DECISION_PREVIA.format(kind='%(kind)s', valor='%(valor)s')}, "
             "EXISTS (SELECT 1 FROM access_grants "
@@ -226,21 +241,24 @@ def grant_access(
             return "ya_activa"
         if previa == "acceso_retirado" and not volver_a_conceder:
             return "acceso_retirado"
-        # Un dominio nunca casa: ``email`` siempre lleva la «@».
-        solicitud = connection.execute(
-            "SELECT id, empresa FROM solicitudes_acceso "
-            "WHERE lower(email) = %s AND estado = 'pendiente' FOR UPDATE",
-            (value,),
-        ).fetchone()
-        grant = _conceder(
-            connection,
-            int(solicitud[0]) if solicitud is not None else None,
-            kind,
-            value,
-            granted_by=granted_by,
-        )
-    empresa = solicitud[1] if solicitud is not None else None
-    return DirectGrant(grant=grant, empresa=str(empresa) if empresa else None)
+        solicitud_id, empresa = _solicitud_pendiente(connection, value)
+        grant = _conceder(connection, solicitud_id, kind, value, granted_by=granted_by)
+    return DirectGrant(grant=grant, empresa=empresa)
+
+
+def _solicitud_pendiente(connection: _PgConnAdapter, value: str) -> tuple[int | None, str | None]:
+    """``(id, empresa)`` de la solicitud que esa concesión atiende, bloqueada.
+
+    Un dominio nunca casa: ``email`` siempre lleva la «@».
+    """
+    fila = connection.execute(
+        "SELECT id, empresa FROM solicitudes_acceso "
+        "WHERE lower(email) = %s AND estado = 'pendiente' FOR UPDATE",
+        (value,),
+    ).fetchone()
+    if fila is None:
+        return None, None
+    return int(fila[0]), str(fila[1]) if fila[1] else None
 
 
 def _conceder(
@@ -251,12 +269,14 @@ def _conceder(
     *,
     granted_by: int | None = None,
     regla: str | None = None,
+    invitado_por: _InvitadoPor | None = None,
 ) -> AccessGrant:
     """Escribe la concesión, atiende la solicitud si la hay y lo audita todo.
 
     El único camino de concesión, sea de una persona (``granted_by``) o de una
     regla (``regla``, ``auto:<nombre>``). Volver a conceder a mano lo que
-    concedió una regla la deja a nombre de la persona.
+    concedió una regla la deja a nombre de la persona. ``invitado_por`` solo va a
+    la auditoría.
     """
     grant_row = connection.execute(
         "INSERT INTO access_grants (kind, value, active, granted_by, granted_by_rule) "
@@ -279,7 +299,7 @@ def _conceder(
         user_id=granted_by,
         actor=regla or "",
         resource=f"access_grant:{grant['id']}",
-        detail={"kind": grant["kind"]},
+        detail={"kind": grant["kind"], **(invitado_por or {})},
     )
     return grant
 
@@ -317,10 +337,10 @@ def resolver_por_regla(
       descartada o cuenta desactivada) no se deshace nunca;
     - ``ya_entra`` (dominio concedido, lista estática) solo atiende la solicitud;
     - los topes de 24 horas, contados y escritos bajo el mismo advisory lock,
-      para que dos consumidores no los pasen a la vez.
+      para que dos consumidores no los pasen a la vez. Cada regla gasta los suyos.
     """
     with connect() as connection:
-        connection.execute("SELECT pg_advisory_xact_lock(hashtext('acceso_por_regla'))")
+        connection.execute(_UNA_CONCESION_A_LA_VEZ)
         fila = connection.execute(
             "SELECT email FROM solicitudes_acceso "
             "WHERE id = %s AND estado = 'pendiente' FOR UPDATE",
@@ -335,13 +355,8 @@ def resolver_por_regla(
         if ya_entra:
             _atender(connection, solicitud_id, granted_by=None, regla=regla)
             return "ya_entraba"
-        recuento = connection.execute(
-            "SELECT count(*), count(*) FILTER (WHERE split_part(value, '@', 2) = %s) "
-            "FROM access_grants WHERE granted_by_rule IS NOT NULL "
-            "AND created_at >= NOW() - INTERVAL '24 hours'",
-            (dominio,),
-        ).fetchone()
-        if recuento is None or recuento[0] >= max_diarias or recuento[1] >= max_por_dominio:
+        total, del_dominio = _concedidas_en_24h(connection, regla, dominio)
+        if total >= max_diarias or del_dominio >= max_por_dominio:
             return "tope"
         _conceder(
             connection,
@@ -351,6 +366,103 @@ def resolver_por_regla(
             regla=regla,
         )
     return "concedida"
+
+
+def conceder_invitado_por_regla(
+    invitacion_id: int,
+    *,
+    regla: str,
+    max_diarias: int,
+    max_por_organizacion: int,
+    max_por_dominio: int,
+) -> ResolucionPorRegla:
+    """Concede **solo la dirección** de una invitación viva, sin persona delante.
+
+    Lo mismo que :func:`resolver_por_regla` —nunca contra una decisión humana,
+    topes bajo el mismo lock, auditoría dentro— para quien invitó un equipo. La
+    invitación queda bloqueada: retirada mientras tanto, no concede nada. Si esa
+    dirección tenía una solicitud pendiente, queda atendida.
+
+    ``max_por_organizacion`` vale también para la persona que invita, sume los
+    equipos que sume: si no, bastaba con crear otra organización.
+    """
+    with connect() as connection:
+        connection.execute(_UNA_CONCESION_A_LA_VEZ)
+        fila = connection.execute(
+            "SELECT i.email, i.organization_id, i.invited_by_user_id, "
+            "EXISTS (SELECT 1 FROM access_grants g WHERE g.active = TRUE "
+            "  AND ((g.kind = 'email' AND g.value = lower(i.email)) "
+            "  OR (g.kind = 'domain' AND g.value = split_part(lower(i.email), '@', 2)))) "
+            "FROM organization_invitations i WHERE i.id = %s AND i.accepted_at IS NULL "
+            "AND i.revoked_at IS NULL AND i.expires_at > NOW() FOR UPDATE OF i",
+            (invitacion_id,),
+        ).fetchone()
+        partes = oauth_email_parts(str(fila[0])) if fila is not None else None
+        if fila is None or partes is None:
+            return "no_pendiente"
+        email, dominio = partes
+        if fila[3]:
+            # Otro equipo, o una persona, se lo dio mientras el trabajo esperaba.
+            return "ya_entraba"
+        # Antes de mirar las decisiones: si alguien la está descartando, espera a verlo.
+        solicitud_id, _ = _solicitud_pendiente(connection, email)
+        if _hay_decision_en_contra(connection, email, dominio):
+            return "decision_previa"
+        invitado_por = _InvitadoPor(organization_id=int(fila[1]), invited_by_user_id=fila[2])
+        total, del_dominio = _concedidas_en_24h(connection, regla, dominio)
+        if (
+            total >= max_diarias
+            or del_dominio >= max_por_dominio
+            or _por_sus_invitaciones_en_24h(connection, invitado_por) >= max_por_organizacion
+        ):
+            return "tope"
+        _conceder(
+            connection,
+            solicitud_id,
+            "email",
+            _valor_concedible("email", email),
+            regla=regla,
+            invitado_por=invitado_por,
+        )
+    return "concedida"
+
+
+def _concedidas_en_24h(connection: _PgConnAdapter, regla: str, dominio: str) -> tuple[int, int]:
+    """Cuántas concedió ``regla`` en un día: en total y a ``dominio``."""
+    fila = connection.execute(
+        "SELECT count(*), count(*) FILTER (WHERE split_part(value, '@', 2) = %s) "
+        "FROM access_grants WHERE granted_by_rule = %s "
+        "AND created_at >= NOW() - INTERVAL '24 hours'",
+        (dominio, regla),
+    ).fetchone()
+    if fila is None:
+        raise RuntimeError("No se pudieron contar las concesiones de la regla")
+    return int(fila[0]), int(fila[1])
+
+
+def _por_sus_invitaciones_en_24h(connection: _PgConnAdapter, invitado_por: _InvitadoPor) -> int:
+    """Cuántas se concedieron en un día por invitar ese equipo o esa persona, lo que sea más.
+
+    Sale de la auditoría de cada concesión (:func:`_conceder`), que sigue ahí
+    cuando se borra la organización o la cuenta del invitado; sus invitaciones, no.
+    """
+    fila = connection.execute(
+        "SELECT GREATEST("
+        "  count(*) FILTER (WHERE d ->> 'organization_id' = %(organizacion)s), "
+        "  count(*) FILTER (WHERE d ->> 'invited_by_user_id' = %(persona)s)) "
+        "FROM (SELECT split_part(detail, ' | ', 4)::jsonb AS d FROM audit_log "
+        "  WHERE action = %(evento)s AND created_at >= %(desde)s) a",
+        {
+            "organizacion": str(invitado_por["organization_id"]),
+            "persona": str(invitado_por["invited_by_user_id"]),
+            "evento": ACCESS_GRANT_GRANTED,
+            # ``created_at`` es texto ISO en UTC en esa tabla.
+            "desde": (datetime.now(UTC) - timedelta(days=1)).isoformat(),
+        },
+    ).fetchone()
+    if fila is None:
+        raise RuntimeError("No se pudieron contar las concesiones de la regla")
+    return int(fila[0])
 
 
 def _hay_decision_en_contra(connection: _PgConnAdapter, email: str, dominio: str) -> bool:

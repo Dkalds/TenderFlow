@@ -93,6 +93,15 @@ class AuthSettings(EntornoSettings):
     # espera en la cola con aviso al operador.
     ACCESO_AUTO_MAX_DIARIAS: int = Field(default=10, ge=0)
     ACCESO_AUTO_MAX_POR_DOMINIO: int = Field(default=3, ge=0)
+    # La misma regla para quien recibe la invitación de un equipo (RFC
+    # 2026-12-31-la-invitacion-da-acceso), con interruptor y topes aparte: una
+    # organización que invita no gasta los del formulario. El de organización vale
+    # también para la persona que invita, sume los equipos que sume. El total para
+    # una cadena de cuentas que se fueran invitando unas a otras.
+    ACCESO_AUTO_INVITACION: bool = True
+    ACCESO_AUTO_INVITACION_MAX_DIARIAS: int = Field(default=50, ge=0)
+    ACCESO_AUTO_INVITACION_MAX_POR_ORGANIZACION: int = Field(default=10, ge=0)
+    ACCESO_AUTO_INVITACION_MAX_POR_DOMINIO: int = Field(default=3, ge=0)
 
     @model_validator(mode="after")
     def _validate_prod_signing_key(self) -> Self:
