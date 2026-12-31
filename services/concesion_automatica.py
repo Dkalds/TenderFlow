@@ -1,18 +1,20 @@
-"""Concede sola la solicitud de acceso de un correo corporativo.
+"""Concede solo el acceso a un correo corporativo: al que lo pide y al que invitan.
 
-RFC 2026-12-26-conceder-acceso-automatico. La regla: se concede **la dirección,
-nunca el dominio**, si el dominio no es de correo público ni desechable y tiene
-servidores de correo (MX). Es seguro porque conceder una dirección no deja
-entrar a quien rellena el formulario, sino a quien controla ese buzón: Google y
-Microsoft lo acreditan (ADR-037), y la contraseña de estas cuentas solo se elige
-desde un enlace que llega a él (``services.email_verification.process_registration``).
+RFC 2026-12-26-conceder-acceso-automatico y 2026-12-31-la-invitacion-da-acceso.
+La regla: se concede **la dirección, nunca el dominio**, si el dominio no es de
+correo público ni desechable y tiene servidores de correo (MX). Es seguro porque
+conceder una dirección no deja entrar a quien rellena el formulario ni a quien
+invita, sino a quien controla ese buzón: Google y Microsoft lo acreditan (ADR-037),
+y la contraseña de estas cuentas solo se elige desde un enlace que llega a él
+(``services.email_verification.process_registration``).
 
 Lo que no cumple, lo que alguien ya decidió en contra y lo que pasa de los topes
-diarios se queda en la cola de Ops, con aviso al operador y el motivo.
+diarios espera en Ops a que decida una persona: la solicitud en la cola, con aviso
+al operador y el motivo; el invitado, en «Invitados que no pueden entrar en su equipo».
 
-Corre como job (``services.jobs.TIPO_SOLICITUD_ACCESO``), fuera de la petición
-anónima: quien envía el formulario no puede saber por la respuesta, ni por lo
-que tarda, si se concedió.
+Corre como job (``services.jobs.TIPO_SOLICITUD_ACCESO`` y ``TIPO_ACCESO_INVITADO``),
+fuera de la petición: ni quien envía el formulario ni quien invita pueden saber por
+la respuesta, ni por lo que tarda, si se concedió.
 """
 
 from __future__ import annotations
@@ -22,8 +24,13 @@ from typing import Final
 from email_validator import EmailNotValidError, EmailUndeliverableError, validate_email
 
 from config.settings import settings
-from db.access_grants import concedido_por_regla, resolver_por_regla
+from db.access_grants import (
+    conceder_invitado_por_regla,
+    concedido_por_regla,
+    resolver_por_regla,
+)
 from db.email_supresion import hash_de_email
+from db.repositories.organizations import OrganizationRepository
 from db.solicitudes_acceso import contar_pendientes, obtener_solicitud
 from observability.logging import get_logger
 from services.access_grants import acceso_oauth_permitido
@@ -36,8 +43,9 @@ from shared.concesiones_acceso import dominio_abierto, servidor_abierto
 
 log = get_logger(__name__)
 
-#: Autor de la concesión y de su auditoría.
+#: Autor de la concesión y de su auditoría, según de dónde venga.
 REGLA: Final = "auto:correo_corporativo"
+REGLA_INVITACION: Final = "auto:invitacion"
 
 _TIMEOUT_DNS_SEGUNDOS = 5
 
@@ -117,6 +125,40 @@ def _resolver(solicitud_id: int, email: str) -> str:
         ya_entra=ya_entra,
         max_diarias=settings.ACCESO_AUTO_MAX_DIARIAS,
         max_por_dominio=settings.ACCESO_AUTO_MAX_POR_DOMINIO,
+    )
+
+
+def revisar_invitacion(invitacion_id: int, organization_id: int, *, ultimo_intento: bool) -> str:
+    """Aplica la regla a quien acaba de invitar un equipo y devuelve qué se hizo.
+
+    Los mismos resultados que :func:`revisar_solicitud`. No escribe a nadie: a la
+    persona ya le llega la invitación, y lo que no se concede lo enseña Ops.
+    Relanza los fallos para que la cola reintente; que el DNS siga sin contestar
+    en el último intento no es una avería, es alguien que espera en Ops.
+    """
+    invitacion = OrganizationRepository().get_invitation(organization_id, invitacion_id)
+    if invitacion is None:
+        return "no_pendiente"
+    try:
+        resultado = _resolver_invitacion(invitacion_id, str(invitacion["email"]))
+    except DominioSinComprobar:
+        if not ultimo_intento:
+            raise
+        resultado = "sin_comprobar"
+    # Solo el resultado: ni la dirección ni el dominio van al log.
+    log.info("acceso_invitado_revisado", invitacion_id=invitacion_id, resultado=resultado)
+    return resultado
+
+
+def _resolver_invitacion(invitacion_id: int, email: str) -> str:
+    if acceso_oauth_permitido(email):
+        return "ya_entraba"
+    return _motivo_para_no_conceder(email) or conceder_invitado_por_regla(
+        invitacion_id,
+        regla=REGLA_INVITACION,
+        max_diarias=settings.ACCESO_AUTO_INVITACION_MAX_DIARIAS,
+        max_por_organizacion=settings.ACCESO_AUTO_INVITACION_MAX_POR_ORGANIZACION,
+        max_por_dominio=settings.ACCESO_AUTO_INVITACION_MAX_POR_DOMINIO,
     )
 
 

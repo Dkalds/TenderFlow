@@ -103,8 +103,8 @@ export function AnadirMiembroForm({ organizationId }: { organizationId: number }
       {/* Igual para todos: decir si esta dirección en concreto tiene acceso
           dejaría a cualquiera sondear qué empresas son clientes. */}
       <p className={cn("w-full", AYUDA_CAMPO)}>
-        Para crear su cuenta, esa dirección necesita además acceso a Outvey. Si al entrar le dice que no lo tiene, puede
-        pedirlo desde la portada con ese mismo correo.
+        Con un correo de empresa, lo normal es que pueda crear su cuenta con esa invitación. Si al entrar le dice que no
+        tiene acceso a Outvey, puede pedirlo desde la portada con ese mismo correo.
       </p>
     </form>
   );

@@ -39,7 +39,8 @@ class InvitadoSinEntrar(_concesiones.InvitacionSinAceptar):
 def invitados_sin_entrar() -> list[InvitadoSinEntrar]:
     """Invitados a un equipo a los que su enlace no les sirve.
 
-    Invitar no concede el acceso: aquí salen las invitaciones vivas cuya
+    Al invitar solo se concede a un correo corporativo
+    (``services/concesion_automatica.py``): aquí salen las invitaciones vivas cuya
     dirección no entraría, y las caducadas sin aceptar, entre o no.
 
     shortcut: una consulta de acceso por invitación, que hoy son unas pocas;

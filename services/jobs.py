@@ -82,6 +82,10 @@ TIPO_INDEXADO_ADJUNTO = "indexado_adjunto"
 #: (``services.concesion_automatica``). La encola el formulario público después
 #: de responder; el payload lleva solo el id, nunca la dirección.
 TIPO_SOLICITUD_ACCESO = "solicitud_acceso"
+#: Lo mismo para UNA persona invitada a un equipo. La encola
+#: ``services.organizations`` **sin** ``organization_id`` en la fila: con él, el
+#: equipo leería en ``GET /jobs/{id}`` si se concedió el acceso.
+TIPO_ACCESO_INVITADO = "acceso_invitado"
 #: Lo que solo puede hacer el proceso que tiene los secretos de Render: medir la
 #: edad de los suyos y verificar (y purgar) la cadena de auditoría. Lo encola a
 #: diario el cierre de la pasada, que es quien lleva el reloj (ADR-012).
@@ -164,6 +168,12 @@ TIPOS_A_DEMANDA: dict[str, TipoJob] = {
         handler="scheduler.worker:ejecutar_solicitud_acceso",
         clave_dedupe="solicitud_id",
         descripcion="Concede sola la solicitud de acceso de un correo corporativo.",
+    ),
+    TIPO_ACCESO_INVITADO: TipoJob(
+        nombre=TIPO_ACCESO_INVITADO,
+        handler="scheduler.worker:ejecutar_acceso_invitado",
+        clave_dedupe="invitacion_id",
+        descripcion="Da acceso a quien invitó un equipo, si su correo es corporativo.",
     ),
     TIPO_CUSTODIA: TipoJob(
         nombre=TIPO_CUSTODIA,

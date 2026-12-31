@@ -20,6 +20,7 @@ import hashlib
 import hmac
 import json
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final
 
 from db.database import connect, now_utc_iso
@@ -412,6 +413,29 @@ def registrar_evento(
         _detalle(event_type, outcome, resource, detail),
         user_id,
     )
+
+
+def contar_en_24h(
+    connection: _PgConnAdapter, *, event_type: str, actor: str, detail: dict[str, object]
+) -> int:
+    """Cuántas veces registró ``actor`` ese evento en un día con esos valores en ``detail``.
+
+    Para eventos con ``resource`` y ``detail`` en dict: su JSON es el cuarto trozo de
+    :func:`componer_detalle`. Se convierte en el ``FILTER``, que solo ve esas filas.
+    """
+    fila = connection.execute(
+        "SELECT count(*) FILTER (WHERE split_part(detail, ' | ', 4)::jsonb @> %s::jsonb) "
+        "FROM audit_log WHERE user_key = %s AND action = %s AND created_at >= %s",
+        (
+            json.dumps(detail),
+            actor,
+            event_type,
+            (datetime.now(UTC) - timedelta(days=1)).isoformat(),
+        ),
+    ).fetchone()
+    if fila is None:
+        raise RuntimeError("No se pudieron contar los eventos de auditoría")
+    return int(fila[0])
 
 
 def log_event(

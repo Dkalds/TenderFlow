@@ -393,6 +393,10 @@ corporativo. Las dos dejan auditoría, sin el email ni el dominio.
   solicitud cuyo dominio recibe correo, con topes de 24 horas y sin deshacer una decisión
   humana en contra. Solo entra quien controla ese buzón. Se apaga con
   `ACCESO_AUTO_CONCEDER=false`.
+- **La misma regla, al invitar a un equipo**
+  ([RFC](rfc/2026-12-31-rfc-la-invitacion-da-acceso.md)): concede la dirección invitada,
+  con topes propios por organización o persona que invita, por dominio y en total. A quien
+  invita no se le dice si se concedió. Se apaga con `ACCESO_AUTO_INVITACION=false`.
 - **Claves de API personales**: en cada petición se comprueba que su titular sigue teniendo
   acceso (`services/access_grants.py::titular_con_acceso`); si no, 401. La clave de una
   organización no depende de quien la creó

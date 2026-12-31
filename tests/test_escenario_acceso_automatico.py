@@ -1,8 +1,8 @@
 """Escenario del acceso que se concede solo, con el titular y con un intruso.
 
 Se sustituyen el DNS y el envío del correo. Lo que se fija (RFC
-2026-12-26-conceder-acceso-automatico) es que conceder una dirección no deja
-entrar a nadie más que a quien controla ese buzón.
+2026-12-26-conceder-acceso-automatico y 2026-12-31-la-invitacion-da-acceso) es que
+conceder una dirección no deja entrar a nadie más que a quien controla ese buzón.
 """
 
 from __future__ import annotations
@@ -34,8 +34,10 @@ def buzon(client: TestClient) -> Iterator[Buzon]:
     with (
         patch("api.routes.auth.registro._registro_abierto", return_value=False),
         patch("api.routes.publico_solicitudes.jobs_consumidor_en_api", return_value=True),
+        patch("services.organizations.jobs_consumidor_en_api", return_value=True),
         patch("services.access_grants.oauth_email_allowed", new=lambda email: email == _OPERADORA),
         patch("services.concesion_automatica._motivo_para_no_conceder", return_value=None),
+        patch("observability.alerts.enviar_email_transaccional", new=registro),
         patch("services.solicitudes_acceso.enviar_email_transaccional", new=registro),
         patch("services.email_verification.enviar_email_transaccional", new=registro),
         patch.object(settings, "CORS_ALLOWED_ORIGINS", "https://app.example"),
@@ -49,16 +51,20 @@ def operadora(client: TestClient, buzon: Buzon) -> Sesion:
         return abrir_sesion(_OPERADORA, client)
 
 
-def _pedir_acceso(quien: TestClient) -> None:
+def _procesar_la_cola() -> None:
     from scheduler.worker import Worker
 
+    Worker().procesar_tanda(maximo=10, worker_id="test")
+
+
+def _pedir_acceso(quien: TestClient) -> None:
     pedida = quien.post(
         "/api/v1/publico/solicitudes-acceso",
         data={"email": _ANA, "empresa": "Cliente SL", "consentimiento": "1"},
         follow_redirects=False,
     )
     assert pedida.status_code == 303, pedida.text
-    Worker().procesar_tanda(maximo=10, worker_id="test")
+    _procesar_la_cola()
 
 
 def _alta(quien: TestClient, clave: str, email: str = _ANA) -> int:
@@ -111,15 +117,17 @@ def test_cu31_un_correo_corporativo_entra_sin_que_nadie_le_conceda_el_acceso(
 def test_cu31_quien_entra_por_la_regla_recibe_la_invitacion_de_su_equipo(
     buzon: Buzon, operadora: Sesion
 ) -> None:
-    """CU-31 — la invitaron antes de tener acceso: al elegir su contraseña ya está en el equipo.
+    """CU-31 — la invitación no le dio acceso y lo pide: con su contraseña ya está en el equipo.
 
     El enlace de esa contraseña es el único paso que demuestra su buzón.
     """
+    from config import settings
     from db.database import connect_read
 
     equipo = crear_equipo(operadora, "Cliente SL")
     invitacion = {"email": _ANA, "role": "member"}
-    exigir(operadora.post(f"/organizations/{equipo}/members", json=invitacion), 201)
+    with patch.object(settings, "ACCESO_AUTO_INVITACION", False):
+        exigir(operadora.post(f"/organizations/{equipo}/members", json=invitacion), 201)
 
     ana = navegador()
     _pedir_acceso(ana)
@@ -133,6 +141,38 @@ def test_cu31_quien_entra_por_la_regla_recibe_la_invitacion_de_su_equipo(
             "SELECT count(*) FROM audit_log WHERE action = 'auth.email_verified'"
         ).fetchone()
     assert veces == 1
+
+
+def test_cu12_a_quien_invita_su_equipo_entra_sin_pedir_acceso(
+    buzon: Buzon, operadora: Sesion
+) -> None:
+    """CU-12 — la invitan, abre el enlace, elige su contraseña y ya está en el equipo.
+
+    Es el recorrido de ``test_cu20_un_invitado_sin_acceso_entra_cuando_se_lo_dan``
+    sin que la operadora tenga que hacer nada.
+    """
+    from db.users import set_admin
+
+    equipo = crear_equipo(operadora, "Cliente SL")
+    invitacion = {"email": _ANA, "role": "member"}
+    exigir(operadora.post(f"/organizations/{equipo}/members", json=invitacion), 201)
+    _procesar_la_cola()
+
+    buzon.enlace(r"https://app\.example/login\?invitacion=\S+")
+    ana, intruso = navegador(), navegador()
+    assert _alta(intruso, _DEL_INTRUSO) == 202
+    _elegir_contrasena(ana, buzon, _DE_ANA)
+    assert equipo in _equipos_de_ana()
+    assert _login(intruso, _DEL_INTRUSO) == 401, "entra quien controla el buzón, no quien prueba"
+
+    # La operadora no tiene nada que hacer, ve quién lo concedió y lo puede quitar.
+    set_admin(operadora.user_id, True)
+    assert operadora.get("/admin/solicitudes-acceso/invitados").json() == []
+    [grant] = operadora.get("/admin/solicitudes-acceso/grants").json()
+    assert (grant["value"], grant["granted_by_rule"]) == (_ANA, "auto:invitacion")
+    exigir(operadora.delete(f"/admin/solicitudes-acceso/grants/{grant['id']}"))
+    ana.cookies.clear()
+    assert _login(ana, _DE_ANA) == 403
 
 
 def _equipos_de_ana() -> set[int]:

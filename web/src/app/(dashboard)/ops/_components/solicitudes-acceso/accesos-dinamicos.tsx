@@ -8,8 +8,8 @@
  * acceso —las variables de entorno del bootstrap siguen aplicando— y por eso el
  * vacío lo dice en vez de callarse.
  *
- * Cada fila dice quién concedió —una persona o la regla del correo
- * corporativo— y cuándo. A una persona se le puede reenviar el aviso, que es lo
+ * Cada fila dice quién concedió —una persona, la regla del correo corporativo o
+ * la invitación de un equipo— y cuándo. A una persona se le puede reenviar el aviso, que es lo
  * que falta cuando el correo no salió; un dominio no tiene a quién escribir. Las
  * revocadas siguen a la vista, con la fecha de la revocación, y se pueden volver
  * a conceder.
@@ -36,6 +36,7 @@ export interface AccesosDinamicosProps {
 }
 
 function quienConcedio(grant: AccessGrant): string {
+  if (grant.granted_by_rule === "auto:invitacion") return "la invitación de un equipo";
   if (grant.granted_by_rule) return "la regla automática";
   if (grant.granted_by_name) return grant.granted_by_name;
   return grant.granted_by != null ? `usuario ${grant.granted_by}` : "autor no registrado";

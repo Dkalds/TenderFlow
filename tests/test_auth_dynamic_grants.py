@@ -110,6 +110,7 @@ def test_grant_access_request_no_escribe_una_concesion_de_dominio_rechazada(emai
         with pytest.raises(ConcesionInvalida):
             grant_access_request(7, "domain", granted_by=1)
 
-    # Solo la lectura de la solicitud: ni la concesión ni el cambio de estado.
-    execute.assert_called_once()
-    assert execute.call_args.args[0].startswith("SELECT")
+    # El turno y la lectura de la solicitud: ni la concesión ni el cambio de estado.
+    turno, lectura = (llamada.args[0] for llamada in execute.call_args_list)
+    assert turno.startswith("SELECT pg_advisory_xact_lock(")
+    assert lectura.startswith("SELECT email, empresa, estado FROM solicitudes_acceso ")

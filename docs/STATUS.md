@@ -67,6 +67,7 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 | `puntuaciones_acta` | cola | tenderflow-api (ADR-028 §G) |
 | `indexado_adjunto` | cola | tenderflow-api (ADR-028 §G) |
 | `solicitud_acceso` | cola | tenderflow-api (ADR-028 §G) |
+| `acceso_invitado` | cola | tenderflow-api (ADR-028 §G) |
 | `custodia` | cola | tenderflow-api (ADR-028 §G) |
 | `emitir_clave_smoke` | cola | tenderflow-api (ADR-028 §G) |
 | `cerrar_rotacion_smoke` | cola | tenderflow-api (ADR-028 §G) |
@@ -74,7 +75,7 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 | `resumen_a_su_hora` | cola | tenderflow-api (ADR-028 §G) |
 | `paso_pipeline` | pipeline | cierre de la pasada (Actions) |
 
-**27 jobs, todos con plano verificado.**
+**28 jobs, todos con plano verificado.**
 
 ## Ratchet TID251 — acceso directo a BD fuera de repositories
 
@@ -87,7 +88,7 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 
 **26 ficheros** de producción usan `user_key` (lista congelada: 26; solo puede decrecer).
 
-Último descenso: 2026-12-30 (desde 28)
+Último descenso: 2026-12-31 (desde 27)
 
 `scripts/check_user_key_ratchet.py` falla ante un fichero nuevo que la use. Llega a cero con T4, que migra a `user_id` con columna doble y lectura dual; hasta entonces cambiar de correo pierde los datos que cuelgan de esa clave. No cuenta `tests/` ni `db/alembic/versions/`.
 
