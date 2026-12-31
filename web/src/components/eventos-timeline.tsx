@@ -1,10 +1,21 @@
 "use client";
 
-import { useEventosLicitacion } from "@/hooks/use-eventos-licitacion";
+import * as React from "react";
+import { ArrowRight, ChevronUp } from "lucide-react";
+import { useEventosLicitacion, type EventoDeLicitacion } from "@/hooks/use-eventos-licitacion";
 import { PanelEmpty, PanelError } from "@/components/console/panel";
-import { Badge, type BadgeProps } from "@/components/ui/badge";
+import {
+  cambioLegible,
+  detalleDelEvento,
+  pasosDelExpediente,
+  type Paso,
+  type PasoEvento,
+} from "@/components/ficha/ficha-cronologia";
+import type { FechasDelExpediente, Hito } from "@/components/ficha/ficha-fechas";
+import { tonoPlazo } from "@/components/pursuits/pursuit-presenters";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn, formatCurrency, formatDate } from "@/lib/utils";
+import type { LicitacionDetail } from "@/lib/licitacion-detail";
+import { cn, formatCurrency, formatFechaExpediente } from "@/lib/utils";
 
 /**
  * El vocabulario de `contrato_eventos.tipo`, exportado porque lo comparten las
@@ -22,103 +33,192 @@ export const TIPO_EVENTO_LABELS: Record<string, string> = {
   cambio_estado: "Cambio de estado",
 };
 
-/** Un tono por familia de hecho: el mismo en el chip y en el punto. */
-const TIPO_VARIANTS: Record<string, NonNullable<BadgeProps["variant"]>> = {
-  publicacion: "neutral",
-  adjudicacion: "info",
-  formalizacion: "info",
-  modificacion: "warning",
-  prorroga: "warning",
-  anulacion: "destructive",
-  cambio_estado: "neutral",
-};
-
-const TIPO_DOT: Record<string, string> = {
-  publicacion: "bg-muted-foreground",
+/** Un tono por familia de hecho; lo que no altera el contrato va en el verde del recorrido. */
+const PUNTO_EVENTO: Record<string, string> = {
   adjudicacion: "bg-info",
   formalizacion: "bg-info",
   modificacion: "bg-warning",
   prorroga: "bg-warning",
   anulacion: "bg-destructive",
-  cambio_estado: "bg-muted-foreground",
 };
 
-export function EventosTimeline({ licitacionId }: { licitacionId: string }) {
-  const { data, isLoading, error, refetch } = useEventosLicitacion(licitacionId);
+const PUNTO_LIMITE: Partial<Record<NonNullable<Hito["banda"]>, string>> = {
+  critico: "bg-[hsl(var(--urgency-critical))]",
+  alto: "bg-[hsl(var(--urgency-high))]",
+};
+
+/** Lo ocurrido que se ve sin pedirlo; una de cada diez licitaciones pasa de nueve eventos. */
+const PASADOS_VISIBLES = 5;
+
+type LicitacionConFechas = Pick<LicitacionDetail, "id_externo"> &
+  Partial<Pick<LicitacionDetail, "titulo">> &
+  FechasDelExpediente;
+
+/**
+ * La cronología del expediente en una línea vertical: publicación, cada cambio
+ * que registró la fuente, «hoy» y lo que está por venir. Lo recorrido va en
+ * verde y lo pendiente en gris, así que se ve de un vistazo en qué punto está.
+ */
+export function EventosTimeline({ licitacion: l }: { licitacion: LicitacionConFechas }) {
+  const { data, isLoading, error, refetch } = useEventosLicitacion(l.id_externo);
+  const [entera, setEntera] = React.useState(false);
 
   if (isLoading) {
     return (
-      <div className="space-y-2">
+      <div className="space-y-3">
         <Skeleton className="h-5 w-3/4" />
         <Skeleton className="h-5 w-2/3" />
         <Skeleton className="h-5 w-3/4" />
+        <Skeleton className="h-5 w-1/2" />
       </div>
     );
   }
 
-  if (error) {
-    return (
-      <PanelError
-        variant="inline"
-        className="py-0"
-        title="No se pudo cargar la cronología"
-        error={error}
-        onRetry={() => void refetch()}
-      />
-    );
-  }
-
-  const items = data?.items ?? [];
-  if (items.length === 0) {
-    return (
-      <PanelEmpty
-        size="sm"
-        className="py-0"
-        title="Sin eventos registrados"
-        hint="No consta ninguna adjudicación, modificación ni prórroga de este contrato."
-      />
-    );
-  }
+  const eventos = data?.items ?? [];
+  const pasos = pasosDelExpediente(l, eventos);
+  const hoy = pasos.findIndex((paso) => paso.tipo === "hito" && paso.hito.clave === "hoy");
+  // Ocultar un solo paso no ahorra nada: el botón ocupa lo mismo.
+  const ocultos = entera || hoy <= PASADOS_VISIBLES + 1 ? 0 : hoy - PASADOS_VISIBLES;
+  const visibles = pasos.slice(ocultos);
 
   return (
-    <ol className="border-border relative space-y-4 border-l pl-4">
-      {items.map((ev, i) => (
-        <li key={`${ev.fecha}-${ev.tipo}-${i}`} className="relative">
-          <span
-            className={cn(
-              "ring-card absolute top-1.5 -left-[1.32rem] h-2.5 w-2.5 rounded-full ring-4",
-              TIPO_DOT[ev.tipo] ?? "bg-muted-foreground",
-            )}
-            aria-hidden="true"
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={TIPO_VARIANTS[ev.tipo] ?? "neutral"} size="sm">
-              {TIPO_EVENTO_LABELS[ev.tipo] ?? ev.tipo}
-            </Badge>
-            <span className="tf-tnum text-tf-meta text-muted-foreground">{formatDate(ev.fecha)}</span>
-            {ev.importe_delta != null && ev.importe_delta !== 0 && ev.tipo !== "adjudicacion" && (
-              <span
-                className={cn(
-                  "tf-tnum text-tf-meta font-medium",
-                  ev.importe_delta > 0 ? "text-success" : "text-destructive",
-                )}
-              >
-                {ev.importe_delta > 0 ? "+" : ""}
-                {formatCurrency(ev.importe_delta)}
-              </span>
-            )}
-            {ev.tipo === "adjudicacion" && ev.importe_delta != null && (
-              <span className="tf-tnum text-tf-meta font-medium">{formatCurrency(ev.importe_delta)}</span>
-            )}
-          </div>
-          {ev.detalle && <p className="text-tf-body text-foreground/90 mt-1 leading-snug">{ev.detalle}</p>}
-          {ev.campo && ev.valor_antes != null && ev.valor_despues != null && (
-            <p className="text-tf-meta text-muted-foreground mt-0.5">
-              {ev.campo}: {ev.valor_antes} → {ev.valor_despues}
-            </p>
-          )}
-        </li>
-      ))}
-    </ol>
+    <div className="flex flex-col gap-2">
+      {error ? (
+        <PanelError
+          variant="inline"
+          className="py-0"
+          title="No se pudieron cargar los cambios del expediente"
+          error={error}
+          onRetry={() => void refetch()}
+        />
+      ) : pasos.length === 0 ? (
+        <PanelEmpty
+          size="sm"
+          className="py-0"
+          title="Sin eventos registrados"
+          hint="No consta ninguna fecha, modificación ni prórroga de este contrato."
+        />
+      ) : null}
+      {ocultos > 0 && (
+        <button
+          type="button"
+          onClick={() => setEntera(true)}
+          className="text-tf-meta text-primary hover:text-foreground inline-flex items-center gap-1 self-start rounded-sm font-medium transition-colors"
+        >
+          <ChevronUp className="size-3.5" aria-hidden="true" />
+          Ver los {ocultos} anteriores
+        </button>
+      )}
+      {visibles.length > 0 && (
+        <ol aria-label="Cronología del expediente">
+          {visibles.map((paso, i) => (
+            <FilaPaso
+              key={paso.tipo === "hito" ? paso.hito.clave : `${paso.evento.fecha}-${paso.evento.tipo}-${i}`}
+              paso={paso}
+              // El tramo que baja de un paso está recorrido si queda por encima de «hoy».
+              recorrido={i + ocultos < hoy}
+              ultimo={i === visibles.length - 1}
+              licitacion={l}
+            />
+          ))}
+        </ol>
+      )}
+      {!error && pasos.length > 0 && eventos.every((evento) => evento.tipo === "publicacion") && (
+        <p className="text-tf-meta text-muted-foreground">No consta ningún cambio en el expediente.</p>
+      )}
+    </div>
+  );
+}
+
+function clasePunto(paso: Paso): string {
+  if (paso.tipo === "evento") return PUNTO_EVENTO[paso.evento.tipo] ?? "bg-primary";
+  const { clave, banda, pasado } = paso.hito;
+  if (clave === "hoy") return "border-2 border-primary bg-card";
+  const urgente = clave === "limite" && banda ? PUNTO_LIMITE[banda] : undefined;
+  return urgente ?? (pasado ? "bg-primary" : "border-2 border-muted-foreground/50 bg-card");
+}
+
+function FilaPaso({
+  paso,
+  recorrido,
+  ultimo,
+  licitacion: l,
+}: {
+  paso: Paso;
+  recorrido: boolean;
+  ultimo: boolean;
+  licitacion: LicitacionConFechas;
+}) {
+  const esHoy = paso.tipo === "hito" && paso.hito.clave === "hoy";
+  return (
+    <li className="grid grid-cols-[5.75rem_0.75rem_minmax(0,1fr)] gap-x-3" aria-current={esHoy ? "date" : undefined}>
+      <span className={cn("tf-tnum text-tf-meta pt-px text-right", esHoy ? "text-primary" : "text-muted-foreground")}>
+        {formatFechaExpediente(paso.tipo === "hito" ? paso.hito.fecha : paso.evento.fecha)}
+      </span>
+      <span aria-hidden="true" className="relative flex justify-center">
+        {!ultimo && <span className={cn("absolute top-3 -bottom-1 w-0.5", recorrido ? "bg-primary" : "bg-border")} />}
+        <span className={cn("relative mt-1 size-2.5 rounded-full", clasePunto(paso))} />
+      </span>
+      <div className={cn("min-w-0", !ultimo && "pb-3")}>
+        {paso.tipo === "evento" ? <CuerpoEvento paso={paso} licitacion={l} /> : <CuerpoHito hito={paso.hito} />}
+      </div>
+    </li>
+  );
+}
+
+function CuerpoHito({ hito }: { hito: Hito }) {
+  if (hito.clave === "hoy") {
+    return (
+      <p className="text-tf-body text-primary flex items-center gap-3 font-semibold">
+        {hito.etiqueta}
+        <span aria-hidden="true" className="bg-primary-line h-px flex-1" />
+      </p>
+    );
+  }
+  return (
+    <p className="text-tf-body flex flex-wrap items-baseline gap-x-2">
+      <span className={hito.pasado ? "font-medium" : "text-foreground"}>{hito.etiqueta}</span>
+      {hito.plazo && hito.banda && (
+        <span className={cn("text-tf-meta font-medium", tonoPlazo({ banda: hito.banda }, "text-muted-foreground"))}>
+          {hito.plazo}
+        </span>
+      )}
+    </p>
+  );
+}
+
+function CuerpoEvento({ paso: { evento }, licitacion: l }: { paso: PasoEvento; licitacion: LicitacionConFechas }) {
+  const cambio = cambioLegible(evento);
+  const detalle = detalleDelEvento(evento, l.titulo);
+  return (
+    <>
+      <p className="text-tf-body flex flex-wrap items-baseline gap-x-2">
+        <span className="font-medium">{TIPO_EVENTO_LABELS[evento.tipo] ?? evento.tipo}</span>
+        <Variacion evento={evento} />
+      </p>
+      {cambio && (
+        <p className="tf-tnum text-tf-meta text-muted-foreground flex flex-wrap items-center gap-x-1.5">
+          <span>{cambio.campo}:</span>
+          <span>{cambio.antes}</span>
+          <ArrowRight className="size-3" aria-hidden="true" />
+          <span className="sr-only">pasa a</span>
+          <span className="text-foreground">{cambio.despues}</span>
+        </p>
+      )}
+      {detalle && <p className="text-tf-meta text-muted-foreground text-pretty">{detalle}</p>}
+    </>
+  );
+}
+
+/** Cuánto sube o baja el contrato; en la adjudicación es su importe, no una variación. */
+function Variacion({ evento: { tipo, importe_delta: delta } }: { evento: EventoDeLicitacion }) {
+  if (delta == null) return null;
+  if (tipo === "adjudicacion") return <span className="tf-tnum text-tf-meta font-medium">{formatCurrency(delta)}</span>;
+  if (delta === 0) return null;
+  return (
+    <span className={cn("tf-tnum text-tf-meta font-medium", delta > 0 ? "text-success" : "text-destructive")}>
+      {delta > 0 ? "+" : ""}
+      {formatCurrency(delta)}
+    </span>
   );
 }

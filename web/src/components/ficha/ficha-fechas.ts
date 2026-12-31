@@ -34,7 +34,7 @@ export function mesesDeEjecucion(inicio: string | null | undefined, fin: string 
 }
 
 /** Unidades de duración que publica CODICE (UN/ECE rec. 20): las tres que hay en los datos. */
-const UNIDADES_DURACION: Record<string, [singular: string, plural: string]> = {
+export const UNIDADES_DURACION: Record<string, [singular: string, plural: string]> = {
   ANN: ["año", "años"],
   MON: ["mes", "meses"],
   DAY: ["día", "días"],
@@ -73,17 +73,12 @@ const ETIQUETAS: Record<Exclude<ClaveHito, "hoy">, string> = {
   fin: "Fin",
 };
 
-/**
- * El calendario del expediente: publicación, fecha límite, inicio y fin, con
- * «hoy» colocado entre ellas para que se vea en qué punto está.
- *
- * Solo las fechas que el expediente publica: una que falta no se estima. Con
- * menos de dos fechas reales no hay calendario que dibujar y devuelve `[]`.
- */
-export function hitosDelExpediente(
-  licitacion: Partial<Pick<LicitacionDetail, "fecha_publicacion" | "fecha_limite" | "fecha_inicio" | "fecha_fin">>,
-  ahora: Date = new Date(),
-): Hito[] {
+export type FechasDelExpediente = Partial<
+  Pick<LicitacionDetail, "fecha_publicacion" | "fecha_limite" | "fecha_inicio" | "fecha_fin">
+>;
+
+/** Las fechas que el expediente publica, sin «hoy» ni orden: una que falta no se estima. */
+export function fechasPublicadas(licitacion: FechasDelExpediente, ahora: Date = new Date()): Hito[] {
   const fuentes: [Exclude<ClaveHito, "hoy">, string | null | undefined][] = [
     ["publicacion", licitacion.fecha_publicacion],
     ["limite", licitacion.fecha_limite],
@@ -104,6 +99,16 @@ export function hitosDelExpediente(
     }
     reales.push(hito);
   }
+  return reales;
+}
+
+/**
+ * El calendario del expediente: publicación, fecha límite, inicio y fin, con
+ * «hoy» colocado entre ellas para que se vea en qué punto está. Con menos de
+ * dos fechas reales no hay calendario que dibujar y devuelve `[]`.
+ */
+export function hitosDelExpediente(licitacion: FechasDelExpediente, ahora: Date = new Date()): Hito[] {
+  const reales = fechasPublicadas(licitacion, ahora);
   if (reales.length < 2) return [];
 
   const hoy: Hito = { clave: "hoy", etiqueta: "Hoy", fecha: ahora, pasado: true };

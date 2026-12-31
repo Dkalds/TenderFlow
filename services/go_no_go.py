@@ -51,6 +51,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from db.connection import lecturas_agrupadas
+from db.repositories.licitaciones import LicitacionRepository
 from db.repositories.organization_capabilities import (
     OrganizationCapabilitiesRepository,
     seal_checklist_evaluated,
@@ -84,6 +85,7 @@ log = get_logger(__name__)
 _capabilities_repo = OrganizationCapabilitiesRepository()
 _pursuit_repo = PursuitRepository()
 _fact_sheets_repo = TenderFactSheetsRepository()
+_lic_repo = LicitacionRepository()
 
 ChecklistVeredicto = Literal["cumple", "no_cumple", "desconocido"]
 
@@ -1165,6 +1167,7 @@ def checklist_de_licitacion(
     with alcance_resuelto(user_id, organization_id) as (resolved_id, _):
         record = ficha_vigente(_fact_sheets_repo.get(licitacion_id))
         capabilities = OrganizationCapabilities.model_validate(_capabilities_repo.get(resolved_id))
+        licitacion = _lic_repo.get_by_id(licitacion_id) or {}
         return evaluate(
             licitacion_id=licitacion_id,
             organization_id=resolved_id,
@@ -1172,4 +1175,5 @@ def checklist_de_licitacion(
             capabilities=capabilities,
             hoy=hoy or hoy_peninsular(),
             oficiales=_condiciones_oficiales_de(licitacion_id),
+            fecha_presentacion=fecha_de_plazo(licitacion.get("fecha_limite")),
         )

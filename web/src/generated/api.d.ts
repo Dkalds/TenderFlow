@@ -19199,6 +19199,10 @@ export interface components {
             importe_delta: number | null;
             /** Tipo */
             tipo: string;
+            /** Unidad Antes */
+            unidad_antes: string | null;
+            /** Unidad Despues */
+            unidad_despues: string | null;
             /** Valor Antes */
             valor_antes: string | null;
             /** Valor Despues */

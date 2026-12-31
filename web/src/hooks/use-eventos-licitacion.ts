@@ -7,6 +7,8 @@ import { eventosKeys } from "@/lib/query-keys";
 
 type TimelineResult = ApiGetResult<"/api/v1/licitaciones/{licitacion_id}/eventos">;
 
+export type EventoDeLicitacion = TimelineResult["items"][number];
+
 /** Cronología del contrato de una licitación (`GET /licitaciones/{id}/eventos`). */
 export function useEventosLicitacion(licitacionId: string) {
   return useQuery<TimelineResult>({

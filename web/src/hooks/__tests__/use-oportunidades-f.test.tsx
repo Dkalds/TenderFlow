@@ -3,18 +3,28 @@
  * expediente: qué pide cada hook, con qué organización, y qué hace con la caché.
  */
 import { act, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useCambiarEtiqueta, useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { useLicitacion, useMarco } from "@/hooks/use-licitacion";
 import { resumenKit, useAsignarKitItem, usePursuitKit } from "@/hooks/use-pursuit-kit";
 import { useActualizarTarea, useCrearTarea } from "@/hooks/use-pursuit-tasks";
-import { useTenderFactSheetExtraction } from "@/hooks/use-tender-fact-sheet";
+import { useTenderFactSheet, useTenderFactSheetExtraction } from "@/hooks/use-tender-fact-sheet";
 import { useCartera } from "@/hooks/use-cartera";
 import { filasATareas, tareasAFilas } from "@/hooks/use-plantilla-tareas";
-import { licitacionKeys, organizationKeys, pursuitKeys, simuladorKeys } from "@/lib/query-keys";
+import { fichaKeys, licitacionKeys, organizationKeys, pursuitKeys, simuladorKeys } from "@/lib/query-keys";
 import { registrarEvento } from "@/lib/analytics";
 import { crearQueryClientDePrueba } from "@/test/query-client";
-import { cuerpos, elegirOrganizacion, invalidadasPor, lanzar, montar, org, pedidas, servir } from "./entorno";
+import {
+  cuerpos,
+  elegirOrganizacion,
+  invalidadasPor,
+  lanzar,
+  montar,
+  org,
+  pedidas,
+  respuesta,
+  servir,
+} from "./entorno";
 
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn(), tramoDeItems: vi.fn(() => "1-5") }));
 
@@ -166,6 +176,48 @@ describe("kit de presentación y tareas", () => {
 
     expect(await invalidadasPor(client, claves, empezar)).toEqual([]);
     expect(await invalidadasPor(client, claves, terminar)).toEqual(afectadas);
+  });
+
+  describe("el «sin extraer» que quedó en la caché", () => {
+    afterEach(() => vi.useRealTimers());
+
+    /** La ficha vista antes de extraer: 404, y nadie la tiene montada. */
+    const conFichaSinExtraer = async () => {
+      let extraida = false;
+      servir(
+        (url) => {
+          if (url.includes("/estado")) return { running: true };
+          return extraida ? { licitacion_id: "L1", status: "extracted" } : respuesta(404, { detail: "no hay" });
+        },
+        [org(7)],
+      );
+      const { client, result, unmount } = montar(() => useTenderFactSheet("L1"));
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      unmount();
+      return { client, extraer: () => void (extraida = true) };
+    };
+
+    it("se vuelve a pedir al terminar la extracción, aunque nadie mire la ficha en ese momento", async () => {
+      const { client, extraer } = await conFichaSinExtraer();
+      const estado = ["tender-fact-sheet-estado", "L1"];
+      montar(() => useTenderFactSheetExtraction("L1"), { client });
+      await waitFor(() => expect(client.getQueryData(estado)).toEqual({ running: true }));
+
+      extraer();
+      act(() => void client.setQueryData(estado, { running: false }));
+
+      await waitFor(() => expect(client.getQueryData(fichaKeys.detail("L1"))).toMatchObject({ status: "extracted" }));
+    });
+
+    it("no se da por bueno al volver más tarde: puede haberse extraído en otra pantalla", async () => {
+      const { client, extraer } = await conFichaSinExtraer();
+      extraer();
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2 * 60_000 });
+
+      const { result } = montar(() => useTenderFactSheet("L1"), { client });
+
+      await waitFor(() => expect(result.current.data?.status).toBe("extracted"));
+    });
   });
 });
 
