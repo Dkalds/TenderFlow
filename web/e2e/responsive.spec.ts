@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { SEED_LICITACION, SEED_PREFIX } from "./fixtures";
 
 /**
@@ -353,55 +353,42 @@ test.describe("Móvil (375×812)", () => {
     await expectDocumentFitsVertically(page);
   });
 
-  test("Mercado › Órganos cabe a lo ancho con el perfil abierto y ninguna cifra se corta", async ({ page }) => {
-    // El teléfono más estrecho y un importe de ocho cifras: a media columna le
-    // faltaba 1 px a 390 y 15 a 360, y los puntos suspensivos se comían un
-    // dígito. El seed no llega a tanto: el importe se pone en la respuesta.
-    await page.setViewportSize({ width: 360, height: 780 });
-    await page.route("**/api/v1/analytics/organos/*", async (route) => {
-      const respuesta = await route.fetch();
-      const detalle = await respuesta.json();
-      detalle.kpis.importe_total = 15_860_930;
-      await route.fulfill({ response: respuesta, json: detalle });
+  for (const [pantalla, ruta, listo] of [
+    ["Órganos › Todos", "/organos?vista=todos", (page: Page) => page.getByRole("table", { name: "Todos los órganos" })],
+    [
+      "Órganos › Reparto",
+      "/organos?vista=reparto",
+      (page: Page) => page.getByRole("heading", { name: "Concentración" }),
+    ],
+    [
+      "la ficha de un órgano",
+      `/organos/ficha?organo=${encodeURIComponent(SEED_LICITACION.organo)}`,
+      (page: Page) => page.getByRole("region", { name: "Cifras" }),
+    ],
+  ] as const) {
+    test(`${pantalla} cabe a lo ancho en el teléfono más estrecho y ninguna cifra se corta`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 780 });
+      await page.goto(ruta);
+      await expect(listo(page)).toBeVisible({ timeout: 20_000 });
+
+      // Lo que no cabe ensancha la caja con scroll de la vista, no el documento.
+      // Las pestañas sí se desplazan de lado, a propósito.
+      const anchas = await page
+        .locator("#main-content, #main-content :not([role=tablist])")
+        .evaluateAll((cajas) =>
+          cajas
+            .filter((el) => /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollWidth > el.clientWidth + 1)
+            .map((el) => el.className),
+        );
+      expect(anchas).toEqual([]);
+      await expectDocumentFits(page);
+
+      const cortadas = await page
+        .locator('[data-slot="stat-valor"]')
+        .evaluateAll((cifras) => cifras.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent));
+      expect(cortadas).toEqual([]);
     });
-    await page.goto("/mercado?vista=organos");
-    const perfil = page.getByRole("region", { name: /^Perfil de / });
-    const importe = perfil.locator('[data-slot="stat-cell"]').filter({ hasText: "Importe total" });
-    await expect(importe).toContainText("15.860.930", { timeout: 20_000 });
-
-    // El perfil sin columna explícita medía lo que pedía su contenido y
-    // ensanchaba la caja con scroll de la vista, no el documento.
-    const desborde = await perfil.evaluate((el) => {
-      let caja: HTMLElement = el.parentElement!;
-      while (!/auto|scroll/.test(getComputedStyle(caja).overflowY)) caja = caja.parentElement!;
-      return caja.scrollWidth - caja.clientWidth;
-    });
-    expect(desborde).toBeLessThanOrEqual(1);
-    await expectDocumentFits(page);
-
-    const cortadas = await page
-      .locator('[data-slot="stat-valor"]')
-      .evaluateAll((cifras) => cifras.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent));
-    expect(cortadas).toEqual([]);
-  });
-
-  test("pulsar un órgano del ranking lleva la vista a su perfil", async ({ page }) => {
-    // Se pinta varios paneles por encima del ranking: sin el salto, pulsar una
-    // fila no cambiaba nada de lo que se veía.
-    await page.goto("/mercado?vista=organos");
-    const boton = page.getByRole("table").last().getByRole("button").nth(1);
-    await expect(boton).toBeVisible({ timeout: 20_000 });
-    const organo = (await boton.textContent())!;
-    await boton.click();
-
-    const cabecera = page.getByRole("heading", { level: 2, name: organo, exact: true });
-    await expect(cabecera).toBeInViewport();
-    await expect(cabecera).toBeFocused();
-
-    await page.getByRole("button", { name: "Cerrar perfil del órgano" }).click();
-    await expect(boton).toBeFocused();
-    await expect(boton).toBeInViewport();
-  });
+  }
 
   test("watchlist mantiene visibles sus dos modos de trabajo", async ({ page }) => {
     // Los 274 px de desborde no eran de la watchlist sino de la barra de

@@ -44,6 +44,8 @@ from api.middleware import (
 )
 from api.routes.admin_api_keys import router as admin_api_keys_router
 from api.routes.admin_auditoria import router as admin_auditoria_router
+from api.routes.admin_avisos import router as admin_avisos_router
+from api.routes.admin_base_datos import router as admin_base_datos_router
 from api.routes.admin_dlq import router as admin_dlq_router
 from api.routes.admin_ejecuciones import router as admin_ejecuciones_router
 from api.routes.admin_revision import router as admin_revision_router
@@ -540,6 +542,8 @@ if not _ES_WORKER:
     app.include_router(admin_dlq_router, prefix="/api/v1")
     app.include_router(admin_ejecuciones_router, prefix="/api/v1")
     app.include_router(admin_revision_router, prefix="/api/v1")
+    app.include_router(admin_avisos_router, prefix="/api/v1")
+    app.include_router(admin_base_datos_router, prefix="/api/v1")
     app.include_router(feature_flags_router, prefix="/api/v1")
     app.include_router(tecnologias_keywords_router, prefix="/api/v1")
     app.include_router(ask_router, prefix="/api/v1")

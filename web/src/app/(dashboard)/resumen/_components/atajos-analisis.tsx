@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { findConsoleSpace } from "@/lib/console-spaces";
 import { findPage } from "@/lib/navigation";
 import { useScopedHref } from "@/lib/filters";
 import { SPACE_VIEWS } from "@/lib/space-views";
@@ -29,26 +30,30 @@ import { SPACE_VIEWS } from "@/lib/space-views";
  * arrastran.
  *
  * **Destinos.** Apuntaban a las rutas heredadas (`/tendencias`, `/organos`…),
- * que llegan a su vista de Mercado por un 301. Ahora enlazan directo a
- * `/mercado?vista=…` y salen de `SPACE_VIEWS`. Con una query propia en el
- * destino, `useWithFilters` descartaría el ámbito: se fusiona con
- * `useScopedHref`.
+ * que llegan a su vista por un 301. Ahora enlazan directo a `/<espacio>?vista=…`
+ * y salen de `SPACE_VIEWS`. Con una query propia en el destino,
+ * `useWithFilters` descartaría el ámbito: se fusiona con `useScopedHref`.
  */
-const ESPACIO = "mercado";
-const VISTAS = ["tiempo", "tecnologias", "organos"] as const;
+const VISTAS = [
+  { espacio: "mercado", clave: "tiempo" },
+  { espacio: "mercado", clave: "tecnologias" },
+  { espacio: "organos", clave: "todos" },
+] as const;
 
-const ATAJOS = VISTAS.flatMap((clave) => {
-  const vista = SPACE_VIEWS[ESPACIO]?.find((candidata) => candidata.key === clave);
+const ATAJOS = VISTAS.flatMap(({ espacio, clave }) => {
+  const vista = SPACE_VIEWS[espacio]?.find((candidata) => candidata.key === clave);
   if (!vista) return [];
   // Nombre y descripción salen de la ficha de la ruta que la vista absorbió
   // (`lib/navigation.ts`): «Tendencias» se entiende fuera de Mercado, «Tiempo»
-  // —el nombre de la pestaña— no.
-  const pagina = vista.from ? findPage(vista.from) : undefined;
+  // —el nombre de la pestaña— no. Sin ruta absorbida, son los del espacio.
+  const pagina = findPage(vista.from ?? espacio);
+  const label = pagina?.label ?? vista.label;
   return [
     {
       clave,
-      label: pagina?.label ?? vista.label,
-      href: `/${ESPACIO}?vista=${clave}`,
+      label,
+      nombre: vista.from ? `Ir a ${label}, en ${findConsoleSpace(espacio)?.label}` : `Ir a ${label}`,
+      href: `/${espacio}?vista=${clave}`,
       descripcion: pagina?.description,
     },
   ];
@@ -70,7 +75,7 @@ export function AtajosAnalisis({ className }: { className?: string }) {
           const enlace = (
             <Link
               href={scopedHref(atajo.href)}
-              aria-label={`Ir a ${atajo.label}, en Mercado`}
+              aria-label={atajo.nombre}
               className="group text-tf-meta hover:bg-primary-hover hover:text-primary active:bg-primary-selected inline-flex h-8 items-center gap-1 rounded-md px-1.5 font-medium transition-colors active:duration-0 md:h-7"
             >
               {atajo.label}

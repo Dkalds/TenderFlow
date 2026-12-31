@@ -19,7 +19,7 @@ it.each([
     "/radar?bandeja=siguiendo&ccaa=Galicia&ver=2026%2F9",
     { rotulo: "Volver al Radar", href: "/radar?bandeja=siguiendo&ccaa=Galicia&ver=2026%2F1" },
   ],
-  ["/cuentas/3", { rotulo: "Volver a Cuentas", href: "/cuentas/3?ver=2026%2F1" }],
+  ["/organos/ficha?cuenta=3", { rotulo: "Volver a Órganos", href: "/organos/ficha?cuenta=3&ver=2026%2F1" }],
   ["/mi-pipeline", { rotulo: "Volver a la Agenda", href: "/mi-pipeline?ver=2026%2F1" }],
   ["/detalle?q=sap", null],
   ["/empresas/B123", null],

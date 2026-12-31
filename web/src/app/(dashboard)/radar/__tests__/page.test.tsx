@@ -45,12 +45,6 @@ vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => null,
   organizacionResuelta: (id: number | null | undefined) => id !== undefined,
 }));
-// `useSeguimiento` instancia también la fuente de cuentas, que el Radar no usa.
-vi.mock("@/hooks/use-seguir-cuenta", () => ({
-  useCuentaDeOrgano: () => ({ data: undefined, isPending: false }),
-  useSeguirCuenta: () => ({ mutate: vi.fn(), isPending: false }),
-  useDejarDeSeguirOrgano: () => ({ mutate: vi.fn(), isPending: false }),
-}));
 vi.mock("@/hooks/use-etiquetas", () => ({
   useEtiquetas: () => ({ data: [] }),
   useEtiquetasDe: () => ({ data: {}, isLoading: false }),

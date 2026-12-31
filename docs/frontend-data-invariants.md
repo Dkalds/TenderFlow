@@ -25,7 +25,7 @@ que la API no te dio"**. Verificado en CI por
    su estado no puede vivir solo en el navegador.
 
 3. **Sin hardcode que el backend/entorno deben proveer.** Listas (flags, usuarios),
-   URLs (Grafana) y datos vienen de API/config (env o endpoint `/meta`). Prohibido
+   URLs y datos vienen de API/config (env o endpoint `/meta`). Prohibido
    `MOCK_*` / `LOCAL_*` / `localhost` en datos renderizados commiteados.
 
 ---

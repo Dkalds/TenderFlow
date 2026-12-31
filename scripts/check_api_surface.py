@@ -494,6 +494,18 @@ NUEVAS: dict[str, str] = {
         "regla suya dejó fuera. Ninguna responde por un expediente concreto y por todas las "
         "reglas que avisan a esa persona, y meterlo en la ficha evaluaría las reglas al abrirla."
     ),
+    # ── Consola del administrador (CU-20) ───────────────────────────────────
+    "GET /api/v1/admin/avisos": (
+        "Se miró GET /health, que dice si la API y la base responden en este momento, y GET "
+        "/admin/ejecuciones, que lee la cola de trabajo paso a paso. Ninguna trae lo que "
+        "encontró el healthcheck (fuentes paradas, copias sin ensayar, alertas sin salir), que "
+        "corre en Actions y solo hablaba por correo. /health además es pública."
+    ),
+    "GET /api/v1/admin/base-datos": (
+        "Se miró GET /analytics/quality, que mide el contenido de las licitaciones y no cuánto "
+        "ocupa, y GET /health, que es pública. Qué tablas hacen crecer la base es dato de "
+        "operación y no lo sirve ninguna ruta."
+    ),
 }
 
 

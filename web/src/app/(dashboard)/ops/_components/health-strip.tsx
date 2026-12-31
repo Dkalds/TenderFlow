@@ -9,7 +9,7 @@ import { useEjecuciones } from "../_hooks/use-ejecuciones";
 import { freshnessInfo } from "./calidad-datos/quality-data";
 
 /**
- * Tira de salud común a las tres vistas de guardia (Estado, Ejecuciones, Datos).
+ * Tira de salud común a las tres vistas de guardia (Hoy, Ejecuciones, Datos).
  *
  * El turno de guardia empieza por las mismas preguntas —¿llegan las fuentes?,
  * ¿cuándo entró dato por última vez?, ¿qué se quedó en la cola?, ¿corrió bien

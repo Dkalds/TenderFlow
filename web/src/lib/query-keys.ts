@@ -562,11 +562,9 @@ export const pursuitKeys = {
 };
 
 /**
- * Cuentas objetivo de la organización (F1.5). `deOrgano` es la pregunta del
- * botón «Seguir» del panel de órgano de Mercado —¿este órgano ya es de una
- * cuenta?—, que contesta el servidor porque es quien pliega el nombre. `all` es
- * prefijo de todas: seguir desde Mercado refresca la lista, el resumen y la
- * ficha de /cuentas, y cualquier cambio en /cuentas refresca el botón.
+ * Cuentas objetivo de la organización (F1.5): los órganos que sigue. `all` es
+ * prefijo de todas, así que seguir o dejar de seguir desde cualquier pantalla
+ * refresca la lista, el resumen y la ficha.
  *
  * `buscarOrganos` lleva el término: cada tecla es otra respuesta, y con la
  * misma clave el buscador enseñaría los candidatos del término anterior.
@@ -575,13 +573,9 @@ export const cuentaKeys = {
   all: ["cuentas"] as const,
   lista: (organizationId: OrganizacionDeClave) => ["cuentas", "lista", organizationId] as const,
   resumen: (organizationId: OrganizacionDeClave) => ["cuentas", "resumen", organizationId] as const,
-  ficha: (organizationId: OrganizacionDeClave, cuentaId: number) =>
-    ["cuentas", "ficha", organizationId, cuentaId] as const,
   /** La ficha de `/organos/ficha`: lleva la cuenta dentro, y por eso cambia con ellas. */
   fichaOrgano: (organizationId: OrganizacionDeClave, cual: { organo: string } | { cuentaId: number }) =>
     ["cuentas", "ficha-organo", organizationId, cual] as const,
-  deOrgano: (organizationId: OrganizacionDeClave, organo: string) =>
-    ["cuentas", "de-organo", organizationId, organo] as const,
   buscarOrganos: (organizationId: OrganizacionDeClave, termino: string) =>
     ["cuentas", "buscar-organos", organizationId, termino] as const,
 };
@@ -655,48 +649,7 @@ export const webhookKeys = {
   deliveries: (webhookId: number | null) => ["webhooks", "deliveries", webhookId] as const,
 };
 
-export const adminKeys = {
-  users: ["admin-users"] as const,
-  health: ["health"] as const,
-  solicitudes: {
-    all: ["admin-solicitudes-acceso"] as const,
-    vista: (vista: "pendiente" | "historico") => ["admin-solicitudes-acceso", vista] as const,
-  },
-  accessGrants: ["admin-access-grants"] as const,
-  /** Claves de API de toda la instancia (`/admin/api-keys`), no las de quien mira. */
-  apiKeys: ["admin-api-keys"] as const,
-  clientErrors: ["admin-client-errors"] as const,
-  cspViolations: ["admin-csp-violations"] as const,
-  ejecuciones: ["admin-ejecuciones"] as const,
-  dlq: {
-    all: ["admin", "dlq"] as const,
-    estado: (estado: "abiertas" | "agotadas") => ["admin", "dlq", estado] as const,
-  },
-  /** Colas de revisión del dato y panel de verdad (`/admin/revision/*`). */
-  revision: {
-    all: ["admin", "revision"] as const,
-    duplicados: ["admin", "revision", "duplicados"] as const,
-    organos: ["admin", "revision", "organos"] as const,
-    verdad: ["admin", "revision", "verdad"] as const,
-    reportes: ["admin", "revision", "reportes"] as const,
-  },
-  /** Qué hicieron los administradores de la plataforma (`/admin/auditoria`). */
-  auditoria: ["admin", "auditoria"] as const,
-  /** Votos sobre las respuestas del asistente (`/feedback/asistente/*`). */
-  votosAsistente: (dias: number) => ["admin", "votos-asistente", dias] as const,
-  /** Diccionario de tecnologías con sus keywords (`/tecnologias/keywords`). */
-  diccionario: ["admin", "diccionario-tecnologias"] as const,
-  /** La ficha de una persona. Cuelga de `users`: lo que refresca la tabla la refresca también. */
-  fichaUsuario: (userId: number) => ["admin-users", "ficha", userId] as const,
-  /** Por qué a esa persona se le avisó, o no, de un expediente. */
-  avisoDeExpediente: (userId: number, expediente: string) => ["admin", "aviso", userId, expediente] as const,
-};
-
-/** Lista de feature flags del backend. */
-export const featureFlagKeys = {
-  all: ["feature-flags"] as const,
-  list: ["feature-flags", "list"] as const,
-};
+export { adminKeys, featureFlagKeys } from "./claves-admin";
 
 export const renovacionesKeys = {
   lista: (meses: number, segmento: Record<string, string>) => ["renovaciones", meses, segmento] as const,

@@ -22,12 +22,12 @@ Si nada casa, queda un último recurso por subcadena (``like``).
 Si la flag ``busqueda_semantica`` está encendida para quien busca y la
 instalación puede codificar la consulta, :func:`buscar` completa esa
 lista con lo que la fusión RRF (texto + similitud vectorial sobre los pliegos)
-encuentra **por significado**, entre el primer escalón y el tercero
+encuentra **por significado**, detrás de los tres escalones y si queda sitio
 (:func:`combinar`). La fusión ya no sustituye a la lista: un resultado que solo
-llega por ahí lo dice (``coincide_en=["significado"]``). Si la fusión no
-está disponible (sin modelo de embeddings, sin pgvector o sin fragmentos
-embebidos) o falla, la respuesta es la del texto, sin error: ``semantica`` en
-el :class:`Resultado` dice por qué.
+llega por ahí lo dice (``coincide_en=["significado"]``). Si la
+fusión no está disponible (sin modelo de embeddings, sin pgvector o sin
+fragmentos embebidos) o falla, la respuesta es la del texto, sin error:
+``semantica`` en el :class:`Resultado` dice por qué.
 
 ``preparar`` es pura; ``buscar_por_texto`` y ``buscar`` son las que consultan.
 """
@@ -542,11 +542,6 @@ def buscar_por_texto(consulta: ConsultaInterpretada, ambito: Ambito, top_k: int)
     return Resultado(_simples(literales, con_proporcion=True), FUENTE_LITERAL)
 
 
-def _fuerte(hit: Hit) -> bool:
-    """Casó con todos los términos, en el anuncio o en el pliego."""
-    return bool(hit["coincide_en"]) and not hit["terminos_ausentes"]
-
-
 def _parecido(doc: dict[str, Any], fila: AnuncioEncontrado, score: float) -> Hit:
     """Un resultado que solo trajo la fusión, con el fragmento que lo acercó.
 
@@ -597,8 +592,15 @@ def combinar(
     fecha que pedía «las más recientes». Ahora:
 
     1. primero lo que casa con todos los términos, con su explicación;
-    2. después lo que solo se parece por significado, en el orden de la fusión;
-    3. al final lo que casa con parte de los términos, o por subcadena.
+    2. después lo que casa con parte de los términos, o por subcadena;
+    3. y en el hueco que quede, lo que solo se parece por significado, en el orden
+       de la fusión.
+
+    Así la lista con significado nunca es peor que la del texto solo. Hasta 2026-12
+    lo parecido iba delante de lo que casa en parte y, como la lista vectorial
+    siempre trae algo, lo echaba entero de la página. Alternarlos encuentra más, a
+    costa de perder alguno que casaba en parte
+    (``tests/eval/test_eval_significado.py``).
 
     Solo cuenta como «por significado» lo que llegó por la lista vectorial, que
     es lo que trae ``chunks``: lo que la fusión encontró solo por su lado léxico
@@ -627,11 +629,10 @@ def combinar(
     ]
     en_fusion = {str(d.get("id_externo")) for d in fusion}
     texto = [_con_significado(h) if h["id_externo"] in en_fusion else h for h in por_texto.hits]
-    fuertes = [h for h in texto if _fuerte(h)] if por_texto.fuente == FUENTE_TEXTO else []
-    debiles = [h for h in texto if not (por_texto.fuente == FUENTE_TEXTO and _fuerte(h))]
-    if not parecidos and not any(EN_SIGNIFICADO in h["coincide_en"] for h in texto):
+    hits = [*texto, *parecidos][:top_k]
+    if not any(EN_SIGNIFICADO in h["coincide_en"] for h in hits):
         return por_texto
-    return Resultado([*fuertes, *parecidos, *debiles][:top_k], FUENTE_FUSION, total=por_texto.total)
+    return Resultado(hits, FUENTE_FUSION, total=por_texto.total)
 
 
 def semantica_activa(user_email: str | None) -> bool:
@@ -735,7 +736,6 @@ def completar_con_significado(
             min(top_k * 2, 200),
             alpha=alpha,
             filtros=filtros_de_fusion(ambito),
-            raise_on_error=True,
         )
         combinado = combinar(por_texto, fusion, top_k, ambito)
     except Exception:

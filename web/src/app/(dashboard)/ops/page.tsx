@@ -17,7 +17,7 @@ import { usePendientesDeAcceso } from "./_hooks/use-solicitudes-acceso";
 /**
  * Ops y Admin — el turno de guardia bajo una sola puerta.
  *
- * Cinco vistas: saber si el sistema responde (Estado), si lo que corre solo
+ * Cinco vistas: saber qué falla ahora y si el sistema responde (Hoy), si lo que corre solo
  * corrió (Ejecuciones), si el dato llega bien (Datos), y dos de trabajo y
  * gobierno (Etiquetado, Administración). Nació absorbiendo seis rutas; la
  * reagrupación de 2026-10 fundió dos de ellas —Feature flags y Webhooks— en
@@ -50,7 +50,7 @@ const VIEWS: Record<string, React.ComponentType<{ ancla?: string }>> = {
  * Las vistas que llevan la tira de salud: las tres del turno de guardia. En
  * Etiquetado y en Administración empujaba el trabajo hacia abajo con cuatro
  * cifras que no son suyas. Las pestañas cuentan los pasos en error y lo que
- * espera una decisión; el resto (cola de errores, fuentes) se mira en Estado.
+ * espera una decisión; el resto (cola de errores, fuentes) se mira en Hoy.
  */
 const VISTAS_DE_GUARDIA = new Set(["observabilidad", "ejecuciones", "calidad"]);
 

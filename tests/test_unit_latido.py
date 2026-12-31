@@ -131,26 +131,29 @@ def test_el_chequeo_post_pasada_termina_con_el_latido(monkeypatch: pytest.Monkey
     resultado = {"status": "degraded", "warnings": ["dlq_above_threshold:53"], "errors": []}
     monkeypatch.setattr(healthcheck, "run_check", lambda: resultado)
     monkeypatch.setattr(healthcheck, "alertar", lambda r: orden.append("alerta"))
+    monkeypatch.setattr(healthcheck, "guardar", lambda r: orden.append("guardado"))
     monkeypatch.setattr(
         healthcheck, "enviar_latido", lambda r: orden.append(f"latido:{r['status']}")
     )
 
     assert healthcheck.comprobar_y_alertar() is resultado
-    assert orden == ["alerta", "latido:degraded"]
+    assert orden == ["alerta", "guardado", "latido:degraded"]
 
 
 @pytest.mark.parametrize(("argv", "late"), [(["--alert"], True), ([], False)])
-def test_la_cli_solo_late_con_alert(
+def test_la_cli_solo_guarda_y_late_con_alert(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], argv: list[str], late: bool
 ) -> None:
     latidos: list[str] = []
+    guardados: list[str] = []
     resultado = {"status": "healthy", "warnings": [], "errors": [], "info": {}, "checks": []}
     monkeypatch.setattr(healthcheck, "run_check", lambda *_a: resultado)
     monkeypatch.setattr(healthcheck, "configure_logging", lambda: None)
     monkeypatch.setattr(healthcheck, "alertar", lambda r: None)
+    monkeypatch.setattr(healthcheck, "guardar", lambda r: guardados.append(r["status"]))
     monkeypatch.setattr(healthcheck, "enviar_latido", lambda r: latidos.append(r["status"]))
     monkeypatch.setattr("sys.argv", ["healthcheck", *argv])
 
     assert healthcheck.main() == 0
     capsys.readouterr()
-    assert latidos == (["healthy"] if late else [])
+    assert guardados == latidos == (["healthy"] if late else [])

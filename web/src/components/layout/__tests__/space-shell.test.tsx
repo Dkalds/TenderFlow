@@ -48,19 +48,19 @@ describe("useSpaceView", () => {
     const entradas = window.history.length;
     const { result } = renderHook(() => useSpaceView(mercado));
 
-    act(() => result.current.setView("organos"));
+    act(() => result.current.setView("geografia"));
 
     sinNavegar();
     // En su sitio: mismo path, el resto de la query intacto y sin una entrada de historial más.
     expect(window.location.pathname).toBe("/mercado");
-    expect(query().get("vista")).toBe("organos");
+    expect(query().get("vista")).toBe("geografia");
     expect(query().get("ccaa")).toBe("MD");
     expect(window.history.length).toBe(entradas);
-    expect(result.current.view).toBe("organos");
+    expect(result.current.view).toBe("geografia");
     expect(registrarEvento).toHaveBeenCalledWith("espacio_abierto", {
       espacio: "mercado",
       origen: "conmutador",
-      vista: "organos",
+      vista: "geografia",
     });
   });
 
@@ -103,21 +103,21 @@ describe("SpaceShell", () => {
 
   it("con `marco` la cabecera es oscura, sin descripción, y las pestañas funcionan igual", () => {
     const onViewChange = vi.fn();
-    const { container } = montar({ marco: true, onViewChange, viewBadges: { organos: 3 } });
+    const { container } = montar({ marco: true, onViewChange, viewBadges: { geografia: 3 } });
     expect(container.querySelector("header")).toHaveClass("dark", "bg-rail");
     expect(screen.getByRole("heading", { level: 1, name: "Mercado" })).toBeInTheDocument();
     expect(screen.queryByText(mercado.description)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Órganos 3" }));
-    expect(onViewChange).toHaveBeenCalledWith("organos");
+    fireEvent.click(screen.getByRole("tab", { name: "Geografía 3" }));
+    expect(onViewChange).toHaveBeenCalledWith("geografia");
   });
 
   it("pinta una pestaña por vista, marca la activa y el cuerpo es su panel", () => {
-    const { cuerpo } = montar({ view: "organos" });
+    const { cuerpo } = montar({ view: "geografia" });
     expect(screen.getAllByRole("tab")).toHaveLength(SPACE_VIEWS.mercado.length);
-    const activa = screen.getByRole("tab", { name: "Órganos" });
+    const activa = screen.getByRole("tab", { name: "Geografía" });
     expect(activa).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "Calendario" })).toHaveAttribute("aria-selected", "false");
-    expect(screen.getByRole("tabpanel", { name: "Órganos" })).toBe(cuerpo);
+    expect(screen.getByRole("tabpanel", { name: "Geografía" })).toBe(cuerpo);
     expect(activa).toHaveAttribute("aria-controls", cuerpo.id);
   });
 

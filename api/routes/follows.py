@@ -14,8 +14,8 @@ El «seguir un órgano» con efectos es la **cuenta objetivo** de la organizaci�
 (`/cuentas`, F1.5): avisa a todo el equipo de publicaciones nuevas y de
 vencimientos, y entra en el cruce de las alertas de competidores. Una fila
 `organo` de esta tabla es personal y ningún productor de avisos la lee, así que
-el botón «Seguir» del panel de órgano de Mercado va a `/cuentas` (ver
-`web/src/hooks/use-seguimiento.ts`). Este endpoint sigue aceptando `organo`
+el botón «Seguir» de un órgano va a `/cuentas` (ver
+`web/src/hooks/use-seguir-organo.ts`). Este endpoint sigue aceptando `organo`
 porque el tipo está en la enumeración de ADR-031 §A y en el contrato público,
 pero hasta que `follows` sepa guardar un seguimiento de organización —que es lo
 que T1 necesita para absorber `cuentas_objetivo`— seguir un órgano por aquí no

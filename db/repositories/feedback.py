@@ -292,15 +292,21 @@ class FeedbackRepository:
                 str(fila["source"])[len(prefijo) :]: int(fila["n"]) for fila in rows_to_dicts(cur)
             }
 
-    def contar_reportes(self, *, prefijo: str) -> tuple[int, int]:
-        """``(recibidos, aún sin contrastar)`` de los reportes de dato."""
+    def contar_reportes(self, *, prefijo: str) -> tuple[int, int, int]:
+        """``(recibidos, aún sin contrastar, los que esperan a una persona)``.
+
+        Esperan a una persona los que la regla cerró sin poder contrastarlos: los
+        abiertos los vuelve a intentar ella sola en cada pasada.
+        """
         with connect_read() as c:
             fila = c.execute(
-                "SELECT COUNT(*), COUNT(*) FILTER (WHERE reporte_estado IS NULL) "
-                "FROM ml_feedback WHERE source LIKE %s",
+                "SELECT COUNT(*), COUNT(*) FILTER (WHERE f.reporte_estado IS NULL), "
+                " COUNT(*) FILTER (WHERE f.reporte_estado = 'no_contrastable' "
+                f"  AND {_CERRADO_POR_REGLA}) "
+                "FROM ml_feedback f WHERE f.source LIKE %s",
                 (f"{prefijo}%",),
             ).fetchone()
-        return (int(fila[0]), int(fila[1])) if fila else (0, 0)
+        return (int(fila[0]), int(fila[1]), int(fila[2])) if fila else (0, 0, 0)
 
     def reportes(self, *, prefijo: str, limit: int = 50) -> list[ReporteDato]:
         """Los reportes de dato uno a uno: los abiertos primero y, dentro, el más reciente.

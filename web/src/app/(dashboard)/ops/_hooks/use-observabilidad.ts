@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Datos de la vista Estado: el health del servicio, ya leído.
+ * Datos de la vista Hoy: el health del servicio, ya leído.
  *
  * Refresca cada 30 s porque la pantalla se deja abierta como panel de guardia;
  * `dataUpdatedAt` es lo que da la hora del último chequeo, y por eso sale de

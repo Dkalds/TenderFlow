@@ -278,15 +278,15 @@ def test_los_reportes_llegan_con_su_comentario_y_el_total(monkeypatch) -> None:
             assert (prefijo, limit) == ("reporte:", 1)
             return [fila]
 
-        def contar_reportes(self, *, prefijo: str) -> tuple[int, int]:
+        def contar_reportes(self, *, prefijo: str) -> tuple[int, int, int]:
             assert prefijo == "reporte:"
-            return 6, 2
+            return 6, 2, 1
 
     monkeypatch.setattr(ruta_mod, "_feedback", _Repo())
 
     res = asyncio.run(ruta_mod.listar_reportes(limit=1, _admin=ADMIN))
 
-    assert (res.total, res.abiertos) == (6, 2)
+    assert (res.total, res.abiertos, res.por_decidir) == (6, 2, 1)
     [item] = res.items
     assert (item.licitacion_id, item.tipo, item.titulo) == ("2026/LIC/1", "importe", None)
     # Una nota vacía es «no dejó comentario», no un comentario en blanco.

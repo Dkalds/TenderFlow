@@ -18,8 +18,13 @@ function hrefs(qs: string) {
 }
 
 describe("AtajosAnalisis", () => {
-  it("enlaza a las vistas de Mercado, no a las rutas heredadas que redirigen", () => {
-    expect(hrefs("")).toEqual(["/mercado?vista=tiempo", "/mercado?vista=tecnologias", "/mercado?vista=organos"]);
+  it("enlaza a las vistas de hoy, no a las rutas heredadas que redirigen, y dice dónde están", () => {
+    expect(hrefs("")).toEqual(["/mercado?vista=tiempo", "/mercado?vista=tecnologias", "/organos?vista=todos"]);
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("aria-label"))).toEqual([
+      "Ir a Tendencias, en Mercado",
+      "Ir a Tecnologías, en Mercado",
+      "Ir a Órganos",
+    ]);
   });
 
   it("arrastra el ámbito activo junto a la vista", () => {

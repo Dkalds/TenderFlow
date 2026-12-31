@@ -8,16 +8,17 @@ import { CONSOLE_SPACES } from "@/lib/console-spaces";
 import { VISTAS_FUSIONADAS } from "@/lib/space-views";
 
 /**
- * Mercado — seis rutas de mercado como cortes de una sola superficie.
+ * Mercado — cinco rutas de mercado como cortes de una sola superficie.
  *
- * `/tendencias`, `/tendencias-cpv`, `/calendario`, `/geografia`, `/tecnologias`
- * y `/organos` eran el mismo dataset mirado de seis maneras, cada una en su
+ * `/tendencias`, `/tendencias-cpv`, `/calendario`, `/geografia` y
+ * `/tecnologias` eran el mismo dataset mirado de cinco maneras, cada una en su
  * página y con su propio menú. Aquí son vistas de un espacio: **el ámbito
  * sobrevive al cambio de corte**, porque cambiar de vista no navega, sólo
  * cambia qué se pinta. Clusters y Proyectos y módulos se retiraron el
- * 2026-12-28 y sus enlaces abren Tecnologías (`VISTAS_FUSIONADAS`).
+ * 2026-12-28 y sus enlaces abren Tecnologías (`VISTAS_FUSIONADAS`); Órganos
+ * tiene su propio espacio desde el 2026-12-31.
  *
- * Se cargan bajo demanda (`next/dynamic`): seis pantallas en un solo bundle
+ * Se cargan bajo demanda (`next/dynamic`): cinco pantallas en un solo bundle
  * costarían el arranque del espacio entero para ver un corte.
  *
  * Las vistas viven en `_components/<x>-view.tsx` y las monta una sola entrada,
@@ -36,7 +37,6 @@ const VIEWS: Record<string, React.ComponentType<{ ancla?: string }>> = {
   calendario: dynamic(() => import("./_components/calendario-view"), { loading }),
   geografia: dynamic(() => import("./_components/geografia-view"), { loading }),
   tecnologias: dynamic(() => import("./_components/tecnologias-view"), { loading }),
-  organos: dynamic(() => import("./_components/organos-view"), { loading }),
 };
 
 const SPACE = CONSOLE_SPACES.find((space) => space.key === "mercado")!;
@@ -46,8 +46,7 @@ const FUSIONADAS = new Map((VISTAS_FUSIONADAS.mercado ?? []).map((vista) => [vis
 /*
  * Sin «Exportar» propio en la cabecera: el «Exportar ámbito» de la barra de
  * ámbito descarga lo mismo (mismo endpoint, mismos filtros), y cada vista que
- * exporta un corte concreto lo nombra («Exportar órganos», «Exportar
- * tecnologías»…).
+ * exporta un corte concreto lo nombra («Exportar tecnologías»…).
  */
 export default function MercadoPage() {
   const params = useSearchParams();

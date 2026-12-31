@@ -24,7 +24,6 @@ import {
   ArrowRight,
   Bell,
   Binoculars,
-  BookUser,
   Briefcase,
   Building2,
   CalendarClock,
@@ -59,17 +58,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-/**
- * Entidades del dominio. Una cuenta es un cliente con sus órganos, pero se
- * trabaja como una ficha de relación: `BookUser`, y no el `Landmark` del
- * órgano, para que las dos no se confundan en la misma lista.
- */
+/** Entidades del dominio. */
 export const ICONO_ENTIDAD = {
   licitacion: FileText,
   expediente: FileText,
   organo: Landmark,
   organismo: Landmark,
-  cuenta: BookUser,
   empresa: Building2,
   oportunidad: Briefcase,
   ute: Handshake,
@@ -114,7 +108,7 @@ export const ICONO_ESPACIO = {
   detalle: Table2,
   oportunidades: ICONO_ENTIDAD.oportunidad,
   mercado: Binoculars,
-  cuentas: ICONO_ENTIDAD.cuenta,
+  organos: ICONO_ENTIDAD.organo,
   direccion: Presentation,
   competencia: Trophy,
   investigador: ICONO_CONCEPTO.investigar,

@@ -141,6 +141,7 @@ def _healthcheck(
         patch("sys.argv", ["healthcheck", "--alert"]),
         patch("scheduler.healthcheck.run_check", return_value=informe),
         patch("scheduler.healthcheck.configure_logging"),
+        patch("scheduler.healthcheck.guardar"),
         patch("scheduler.healthcheck.enviar_latido"),
     ):
         return main(informe=lambda _r: None)

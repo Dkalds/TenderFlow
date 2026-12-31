@@ -7,7 +7,7 @@ vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 
 // Cada vista tiene su propio test; aquí importa cuál se monta y con qué.
 vi.mock("../_components/health-strip", () => ({ OpsHealthStrip: () => <p>tira de salud</p> }));
-vi.mock("../_components/observabilidad-view", () => ({ default: () => <p>vista estado</p> }));
+vi.mock("../_components/observabilidad-view", () => ({ default: () => <p>vista hoy</p> }));
 vi.mock("../_components/ejecuciones-view", () => ({ default: () => <p>vista ejecuciones</p> }));
 vi.mock("../_components/calidad-datos-view", () => ({ default: () => <p>vista datos</p> }));
 vi.mock("../_components/active-learning-view", () => ({ default: () => <p>vista etiquetado</p> }));
@@ -47,9 +47,9 @@ describe("OpsPage", () => {
   it("ofrece cinco vistas, en el orden del turno de guardia", async () => {
     montar();
 
-    await screen.findByText("vista estado");
+    await screen.findByText("vista hoy");
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent?.replace(/\s*\d+$/, ""))).toEqual([
-      "Estado",
+      "Hoy",
       "Ejecuciones",
       "Datos",
       "Etiquetado",
@@ -88,13 +88,13 @@ describe("OpsPage", () => {
     expect(await screen.findByRole("tab", { name: "Datos 4" })).toBeInTheDocument();
     expect(await screen.findByRole("tab", { name: "Accesos y claves 3" })).toBeInTheDocument();
     // Sin nada esperando, la pestaña va sin número.
-    expect(screen.getByRole("tab", { name: "Estado" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Hoy" })).toBeInTheDocument();
   });
 
   it("sin permisos de administrador no pide los recuentos", async () => {
     const fetchMock = montar("/ops", false);
 
-    await screen.findByText("vista estado");
+    await screen.findByText("vista hoy");
     expect(pedidas(fetchMock).some((url) => url.includes("/admin/"))).toBe(false);
     expect(screen.getByRole("tab", { name: "Ejecuciones" })).toBeInTheDocument();
   });
