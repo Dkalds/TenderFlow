@@ -104,7 +104,7 @@ export function RevisionDuplicadosCard({ pendientes }: { pendientes?: number | n
   const sinPermiso = error instanceof ApiError && error.status === 403;
 
   return (
-    <Panel>
+    <Panel id="duplicados">
       <PanelTitle as="h2" title="Duplicados dudosos" actions={<InsigniaPendientes n={pendientes} />} />
       <p className="text-tf-meta text-muted-foreground mb-3 max-w-prose">
         Pares que parecen el mismo contrato publicado dos veces. Se deciden solos con cada actualización de datos; si

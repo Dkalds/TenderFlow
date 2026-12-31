@@ -50,6 +50,10 @@ export const adminKeys = {
   correos: ["admin", "correos"] as const,
   /** Tareas automáticas y versiones servidas (`/admin/tareas`). */
   tareas: ["admin", "tareas"] as const,
+  /** Documentos y fichas de lo que está en plazo (`/admin/pliegos`). */
+  pliegos: ["admin", "pliegos"] as const,
+  /** Qué ha pasado con un expediente (`/admin/expedientes/{id}`). */
+  expediente: (id: string) => ["admin", "expediente", id] as const,
 };
 
 /** Lista de feature flags del backend. */
