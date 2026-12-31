@@ -1082,6 +1082,14 @@ def test_completar_pscp_guarda_el_marco_de_un_basado_sin_anuncio(
     assert [a.marco_ref for a in guardadas] == escritos
 
 
+def test_el_marco_citado_lleva_la_clave_con_la_que_se_guarda_su_expediente():
+    ficha = (
+        f"https://contractaciopublica.cat/ca/detall-publicacio/{_MARCO['expedientIdReferencia']}/1"
+    )
+    fila = {"enllac_publicacio": {"url": ficha}, "codi_expedient": "1431-0003/2025"}
+    assert f"pscp:{pscp._natural_id(fila)}" == _MARCO_REF
+
+
 def test_si_fallan_las_condiciones_los_documentos_se_escriben_igual(repo_falso, monkeypatch):
     repo = repo_falso({"id_externo": _PSCP_1428, "url": _FICHA_PSCP})
     guardar = _Portal(RuntimeError("caída"))
@@ -2083,14 +2091,17 @@ def test_integration_pscp_relee_el_basado_hasta_saber_su_marco(db) -> None:
         for id_externo in ("pscp:BASADO", "pscp:NINGUNO"):
             _documento(c, id_externo)
             _condicion(c, id_externo)
+        # Sin pliegos nunca deja de ser candidata: delante, taparía al basado.
+        _insertar(c, "pscp:SIN-PLIEGOS", **{**basado, "sistema_contratacion": None})
     repo = DocumentosRepository()
     assert [(f["id_externo"], f["falta_marco"]) for f in repo.pscp_para_documentos()] == [
-        ("pscp:BASADO", True)
+        ("pscp:BASADO", True),
+        ("pscp:SIN-PLIEGOS", False),
     ]
 
     aviso = CondicionesDeAviso("pscp:BASADO", CondicionesCodice(), marco_ref=ref)
     guardar_condiciones_de_avisos([aviso])
-    assert repo.pscp_para_documentos() == []
+    assert [f["id_externo"] for f in repo.pscp_para_documentos()] == ["pscp:SIN-PLIEGOS"]
 
     # Ni otra lectura de la ficha ni la del dataset, que no lo traen, lo borran.
     guardar_condiciones_de_avisos([replace(aviso, marco_ref=None)])

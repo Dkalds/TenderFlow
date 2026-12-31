@@ -614,7 +614,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   NIF declarado se le pide declararlo, y si algún admitido se publicó sin NIF
   no se le dice que no está.
 - En un contrato basado ve que lo es y que solo compiten los admitidos del
-  marco. Si la fuente publica cuál es su marco (TED lo hace) y ese marco está
+  marco. Si la fuente publica cuál es su marco (TED y la PSCP lo hacen) y ese marco está
   en el producto, ve cuántos admitidos tiene ese marco —en todos sus lotes: la
   fuente no dice de cuál cuelga el contrato—, si su organización es uno de
   ellos y hasta cuándo vive el marco, con enlace a su ficha. Si el marco se

@@ -1142,19 +1142,21 @@ def completar_documentos_pscp(
         fallos_seguidos = 0
         if detalle is None:
             continue
+        aviso: CondicionesDeAviso | None = None
         if detalle.anuncio and not fila.get("condiciones_al_dia"):
             try:
-                aviso = leer_anuncio(id_externo, detalle.anuncio)
+                leido = leer_anuncio(id_externo, detalle.anuncio)
             except Exception as e:
                 resumen.errores.append(f"{id_externo}: {e}")
             else:
-                familias = aviso.condiciones
-                if familias.criterios or familias.garantias or familias.solvencia or aviso.lotes:
-                    leidas.append(aviso)
+                familias = leido.condiciones
+                if familias.criterios or familias.garantias or familias.solvencia or leido.lotes:
+                    aviso = leido
         if detalle.marco_ref and fila.get("falta_marco"):
-            leidas.append(
-                CondicionesDeAviso(id_externo, CondicionesCodice(), marco_ref=detalle.marco_ref)
-            )
+            aviso = aviso or CondicionesDeAviso(id_externo, CondicionesCodice())
+            aviso.marco_ref = detalle.marco_ref
+        if aviso:
+            leidas.append(aviso)
         if len(leidas) >= _LOTE_UPSERT_DOCS:
             _volcar_condiciones(leidas, resumen)
         if detalle.documentos:

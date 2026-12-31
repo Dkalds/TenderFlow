@@ -1454,8 +1454,8 @@ class DocumentosRepository:
         ``condiciones_al_dia`` dice si sus criterios, solvencia o garantía, que
         salen de la misma ficha, se leyeron después del último cambio en origen.
         De un expediente cerrado basta con que estén: lo que cambia es su fase,
-        no lo que pedía el anuncio. ``falta_marco``, que es un contrato basado sin
-        ``marco_ref``, que también sale de ahí: cuenta como una cosa más que falta.
+        no lo que pedía el anuncio. ``falta_marco`` dice si es un contrato basado
+        sin ``marco_ref``, que sale de la misma ficha.
 
         Vigentes (``PUB`` con plazo, :func:`_vigente_sql`): las que no tienen
         documentos o no tienen las condiciones al día y, de las demás, las
@@ -1465,7 +1465,7 @@ class DocumentosRepository:
         (``services.dedupe.marcar_republicaciones_ted``).
 
         El resto (plazo vencido, evaluación, adjudicación, formalización,
-        ejecución, anulación), solo si le falta una de las dos cosas y no tiene
+        ejecución, anulación), solo si le falta alguna de esas cosas y no tiene
         pareja ``confirmed``, cuya ficha lee los pliegos de la canónica
         (``services.dedupe.expediente_del_pliego``). Hasta el 2026-11-09 no se
         leían: de lo publicado en 2026 tenían documentos el 0,2 % de los
@@ -1482,8 +1482,9 @@ class DocumentosRepository:
 
         Las vigentes primero, sin documentos delante y después sin condiciones al
         día: el presupuesto no da para releer las recientes y además llegar a las
-        que faltan. Detrás, las cerradas, de la que cambió más recientemente a la
-        más antigua. Ese orden protege el
+        que faltan. Detrás, las cerradas: los basados sin marco delante, porque las que
+        no tienen pliegos siguen siendo candidatas y taparían el barrido, y de la que
+        cambió más recientemente a la más antigua. Ese orden protege el
         refresco de las vigentes: un retoque masivo del dataset (el 2026-07-13
         movió el ``:updated_at`` de 79.435 filas PSCP) mete en la ventana miles
         de cerradas, que así solo se llevan lo que sobre del presupuesto.
@@ -1543,6 +1544,7 @@ class DocumentosRepository:
                 "    AND NOT EXISTS (SELECT 1 FROM licitaciones_duplicados x "
                 "        WHERE x.licitacion_id = l.id_externo AND x.status = 'confirmed'))) "
                 "ORDER BY l.vigente DESC, (l.vigente AND l.cerca) DESC NULLS LAST, "
+                "(NOT l.vigente AND l.falta_marco) DESC, "
                 "l.sin_documentos DESC, l.condiciones_al_dia, "
                 "l.fecha_actualizacion_fuente DESC NULLS LAST, l.fecha_pub_d DESC NULLS LAST, "
                 "l.id_externo "
