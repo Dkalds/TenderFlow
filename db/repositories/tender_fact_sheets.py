@@ -5,13 +5,21 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.documentos import registrar_demanda
-from db.sql_fragments import iso_guard, tecnologia_tokens_sql
+from db.repositories.publico import _EN_PLAZO_SQL
+from db.sql_fragments import (
+    exclude_duplicados_presentacion_sql,
+    iso_guard,
+    tecnologia_tokens_sql,
+)
 from shared.estados import abierta_sql
+
+#: Una ficha que se enseña: entera, o con algo por confirmar (ADR-046).
+FICHA_VISIBLE_SQL = "IN ('extracted', 'needs_review')"
 
 #: Fallos de una ficha que dependen de los **documentos** y no del extractor:
 #: repetir la extracción con los mismos documentos da el mismo fallo, así que
@@ -55,8 +63,108 @@ def _patrones_like(subcadenas: Sequence[str]) -> list[str]:
     return [f"%{s}%" for s in subcadenas]
 
 
+class PliegoEnPlazo(TypedDict):
+    """Un expediente que admite ofertas hoy y hasta dónde llegó su pliego."""
+
+    id_externo: str
+    titulo: str | None
+    fecha_limite: str | None
+    con_documentos: bool
+    con_texto: bool
+    ficha_visible: bool
+    ficha_fallida: bool
+    error_detail: str | None
+    intentos: int
+
+
+class FichasDelDia(TypedDict):
+    """Las fichas cuyo último estado se escribió ese día, por modelo."""
+
+    dia: str
+    modelo: str | None
+    hechas: int
+    fallidas: int
+
+
+class EstadoFicha(TypedDict):
+    """La fila de la ficha sin sus datos: qué pasó, con qué modelo y cuándo."""
+
+    status: str
+    model: str | None
+    error_detail: str | None
+    intentos: int
+    updated_at: str
+
+
 class TenderFactSheetsRepository:
     """Repositorio fino para ``tender_fact_sheets``."""
+
+    def pliegos_en_plazo(self) -> list[PliegoEnPlazo]:
+        """Lo que admite ofertas hoy, sin duplicados, por fecha de cierre.
+
+        Una fila por expediente y no los recuentos: son unos cientos, y así el
+        embudo, los motivos y la lista de los que faltan salen de la misma lectura.
+        """
+        with connect_read() as c:
+            return typed_rows(
+                PliegoEnPlazo,
+                rows_to_dicts(
+                    c.execute(
+                        "SELECT l.id_externo, l.titulo, l.fecha_limite, "
+                        "  doc.con_documentos, doc.con_texto, "
+                        f"  COALESCE(tf.status {FICHA_VISIBLE_SQL}, false) AS ficha_visible, "
+                        "  COALESCE(tf.status = 'failed', false) AS ficha_fallida, "
+                        "  tf.error_detail, COALESCE(tf.attempts, 0) AS intentos "
+                        "FROM licitaciones l "
+                        "LEFT JOIN tender_fact_sheets tf ON tf.licitacion_id = l.id_externo "
+                        "CROSS JOIN LATERAL ("
+                        "  SELECT COUNT(*) > 0 AS con_documentos, "
+                        "         COALESCE(bool_or(d.status = 'extracted'), false) AS con_texto "
+                        "  FROM documentos d WHERE d.licitacion_id = l.id_externo "
+                        "  AND d.tipo <> 'acta' AND d.retirado_at IS NULL) doc "
+                        f"WHERE {_EN_PLAZO_SQL} AND {exclude_duplicados_presentacion_sql()} "
+                        "ORDER BY l.fecha_limite, l.id_externo"
+                    )
+                ),
+            )
+
+    def fichas_por_dia(self, *, dias: int) -> list[FichasDelDia]:
+        """Fichas hechas y fallidas de los últimos ``dias`` días (hora de Madrid), por modelo.
+
+        La tabla guarda solo el último estado de cada expediente: uno releído
+        cuenta el día de la relectura y deja de contar en el anterior.
+        """
+        dia = "(nucleo_iso_a_timestamptz(updated_at) AT TIME ZONE 'Europe/Madrid')::date"
+        with connect_read() as c:
+            return typed_rows(
+                FichasDelDia,
+                rows_to_dicts(
+                    c.execute(
+                        "SELECT dia::text AS dia, model AS modelo, "
+                        f"  COUNT(*) FILTER (WHERE status {FICHA_VISIBLE_SQL}) AS hechas, "
+                        "  COUNT(*) FILTER (WHERE status = 'failed') AS fallidas "
+                        f"FROM (SELECT {dia} AS dia, model, status FROM tender_fact_sheets) f "
+                        "WHERE dia > (now() AT TIME ZONE 'Europe/Madrid')::date - %s::int "
+                        "GROUP BY 1, 2 ORDER BY 1 DESC, 2",
+                        (dias,),
+                    )
+                ),
+            )
+
+    def estado(self, licitacion_id: str) -> EstadoFicha | None:
+        """Qué pasó con la ficha, sin leer su contenido."""
+        with connect_read() as c:
+            filas = typed_rows(
+                EstadoFicha,
+                rows_to_dicts(
+                    c.execute(
+                        "SELECT status, model, error_detail, attempts AS intentos, updated_at "
+                        "FROM tender_fact_sheets WHERE licitacion_id = %s",
+                        (licitacion_id,),
+                    )
+                ),
+            )
+        return filas[0] if filas else None
 
     def list_pending_licitaciones(
         self,
@@ -346,7 +454,7 @@ class TenderFactSheetsRepository:
                 "    AND count(k.lote_numero) = 0 AND count(k.padre_orden) = 0 "
                 "    AND sum(k.peso_pct) BETWEEN 99 AND 101) AS pesos "
                 "FROM tender_fact_sheets tf "
-                "WHERE tf.licitacion_id > %s AND tf.status IN ('extracted', 'needs_review') "
+                f"WHERE tf.licitacion_id > %s AND tf.status {FICHA_VISIBLE_SQL} "
                 "AND tf.data_json IS NOT NULL AND tf.field_count > 0 "
                 "AND NOT EXISTS (SELECT 1 FROM documentos d "
                 "  WHERE d.licitacion_id = tf.licitacion_id "
@@ -495,7 +603,7 @@ class TenderFactSheetsRepository:
                 "         WHERE d.licitacion_id = tf.licitacion_id AND d.retirado_at IS NOT NULL) "
                 "FROM tender_fact_sheets tf "
                 "CROSS JOIN LATERAL (SELECT NULLIF(tf.data_json, '')::jsonb AS datos) f "
-                "WHERE tf.licitacion_id = ANY(%s) AND tf.status IN ('extracted', 'needs_review') "
+                f"WHERE tf.licitacion_id = ANY(%s) AND tf.status {FICHA_VISIBLE_SQL} "
                 "  AND jsonb_typeof(f.datos -> 'critical_deadlines') = 'array'",
                 (list(licitacion_ids),),
             ).fetchall()
@@ -559,7 +667,7 @@ class TenderFactSheetsRepository:
                 "attempts=CASE WHEN excluded.status = 'extracted' "
                 "THEN 0 ELSE tender_fact_sheets.attempts + excluded.attempts END "
                 "WHERE NOT (excluded.status = 'failed' "
-                "AND tender_fact_sheets.status IN ('extracted', 'needs_review'))",
+                f"AND tender_fact_sheets.status {FICHA_VISIBLE_SQL})",
                 (
                     licitacion_id,
                     status,
@@ -578,6 +686,6 @@ class TenderFactSheetsRepository:
                 c.execute(
                     "UPDATE tender_fact_sheets SET attempts = attempts + %s, "
                     "relectura_intentada_at = now(), relectura_pedida_at = NULL "
-                    "WHERE licitacion_id = %s AND status IN ('extracted', 'needs_review')",
+                    f"WHERE licitacion_id = %s AND status {FICHA_VISIBLE_SQL}",
                     (int(not _del_proveedor(error_detail)), licitacion_id),
                 )

@@ -528,6 +528,17 @@ NUEVAS: dict[str, str] = {
         "próxima pasada, no lanza ninguna. Ninguna ruta arranca un workflow, y hacerlo a mano "
         "exigía entrar en GitHub con permiso de escritura sobre el repositorio."
     ),
+    # ── Consola del administrador: pliegos y expediente (CU-20) ─────────────
+    "GET /api/v1/admin/pliegos": (
+        "Se miró GET /analytics/quality, que cuenta documentos y fichas de todo el archivo "
+        "para cualquier usuario, y GET /admin/ejecuciones, que dice si el trabajo corrió pero "
+        "no cuántos expedientes en plazo se quedaron sin ficha ni por qué."
+    ),
+    "GET /api/v1/admin/expedientes/{id_externo:path}": (
+        "Se miró GET /licitaciones/{id} y las colas de /admin/revision/* y /admin/dlq: el "
+        "detalle es para quien licita y no lleva errores ni colas, y cada cola se lista "
+        "entera, sin poder preguntar qué hay de un expediente."
+    ),
 }
 
 

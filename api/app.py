@@ -51,6 +51,8 @@ from api.routes.admin_base_datos import router as admin_base_datos_router
 from api.routes.admin_correos import router as admin_correos_router
 from api.routes.admin_dlq import router as admin_dlq_router
 from api.routes.admin_ejecuciones import router as admin_ejecuciones_router
+from api.routes.admin_expedientes import router as admin_expedientes_router
+from api.routes.admin_pliegos import router as admin_pliegos_router
 from api.routes.admin_revision import router as admin_revision_router
 from api.routes.admin_solicitudes import router as admin_solicitudes_router
 from api.routes.admin_tareas import router as admin_tareas_router
@@ -555,6 +557,8 @@ if not _ES_WORKER:
     app.include_router(admin_altas_router, prefix="/api/v1")
     app.include_router(admin_correos_router, prefix="/api/v1")
     app.include_router(admin_tareas_router, prefix="/api/v1")
+    app.include_router(admin_pliegos_router, prefix="/api/v1")
+    app.include_router(admin_expedientes_router, prefix="/api/v1")
     app.include_router(feature_flags_router, prefix="/api/v1")
     app.include_router(tecnologias_keywords_router, prefix="/api/v1")
     app.include_router(ask_router, prefix="/api/v1")
