@@ -41,7 +41,10 @@ describe("GeografiaView", () => {
       /^Galicia: 12 licitaciones, el 25,0% del total$/,
     );
     // Sin cifra: el listado no cuenta el mismo universo que esta vista.
-    expect(screen.getByRole("link", { name: "Ver sus licitaciones" })).toHaveAttribute("href", "/detalle?ccaa=Galicia");
+    expect(screen.getByRole("link", { name: "Ver sus licitaciones" })).toHaveAttribute(
+      "href",
+      "/detalle?ccaa=Galicia&historico=1",
+    );
     expect(screen.getByText(/Las cifras cuentan todas las comunidades/)).toBeInTheDocument();
   });
 

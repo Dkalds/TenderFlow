@@ -8,8 +8,8 @@
  * - **Vencimientos** (vista principal, RFC ux-calendario #2-#4): cierres de
  *   plazo de presentación (`fecha_limite`) por día, desde
  *   `/analytics/calendario/vencimientos`. Cada día cuenta exactamente lo que
- *   abre `/detalle?cierre_desde=D&cierre_hasta=D` con el mismo ámbito, así que
- *   la celda es un enlace honesto (ADR-014, patrón 5).
+ *   abre `cierreHref` con el mismo ámbito, así que la celda es un enlace
+ *   honesto (ADR-014, patrón 5).
  * - **Publicaciones** (vista secundaria): la serie `group_by=day` de
  *   `/analytics/trends`.
  *
@@ -21,6 +21,7 @@ import { useMemo, useState } from "react";
 
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
 import { urlApi } from "@/lib/api-client";
+import { hrefHistorico } from "@/lib/enlaces-licitaciones";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import type { Schemas, TrendPoint } from "@/lib/api-types";
 
@@ -80,10 +81,9 @@ function isoLocal(d: Date): string {
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
-/** Enlace al listado de las licitaciones que cierran ese día. */
-export function diaHref(fecha: string): string {
-  return `/detalle?cierre_desde=${fecha}&cierre_hasta=${fecha}`;
-}
+/** A las que cierran esos días. Al histórico: el calendario cuenta también las anuladas, que en plazo no están. */
+export const cierreHref = (desde: string, hasta = desde): string =>
+  hrefHistorico({ cierre_desde: desde, cierre_hasta: hasta });
 
 /** Conteo e importe por día desde la serie diaria de publicaciones. */
 export function dayMapFromTrends(series: TrendPoint[] | undefined): Map<string, DayValue> {

@@ -54,8 +54,8 @@ it.each([
   ["2028-02", undefined, "fecha_desde=2028-02-01&fecha_hasta=2028-02-29"],
   ["2026-12", undefined, "fecha_desde=2026-12-01&fecha_hasta=2026-12-31"],
   ["2026-01", "ADJ", "fecha_desde=2026-01-01&fecha_hasta=2026-01-31&estado=ADJ"],
-])("mesHref(%s, %s) cubre el mes entero", (mes, estado, query) => {
-  expect(mesHref(mes, estado)).toBe(`/detalle?${query}`);
+])("mesHref(%s, %s) cubre el mes entero, cerradas incluidas", (mes, estado, query) => {
+  expect(mesHref(mes, estado)).toBe(`/detalle?${query}&historico=1`);
 });
 
 describe("previsión por CPV", () => {

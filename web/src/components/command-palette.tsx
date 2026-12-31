@@ -36,6 +36,7 @@ import { useUiStore } from "@/lib/ui-store";
 import { useAccesoEspacios } from "@/hooks/use-acceso-espacios";
 import { useDensity } from "@/lib/density";
 import { useFilterParams, useWithFilters } from "@/lib/filters";
+import { hrefHistorico } from "@/lib/enlaces-licitaciones";
 import { buildExportUrl, triggerDownload } from "@/lib/export";
 import { registrarEvento } from "@/lib/analytics";
 import {
@@ -371,7 +372,7 @@ function CommandPaletteInner() {
                     if (sinCoincidencias) {
                       registrarEvento("busqueda_realizada", { superficie: "paleta", con_resultados: "no" });
                     }
-                    run(() => router.push(`/detalle?q=${encodeURIComponent(idQuery)}`));
+                    run(() => router.push(hrefHistorico({ q: idQuery })));
                   }}
                   className={FILA}
                 >

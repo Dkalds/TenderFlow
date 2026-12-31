@@ -8,6 +8,7 @@
 
 import { EnlaceIr, PanelError } from "@/components/console/panel";
 import { ExportPopover } from "@/components/export-popover";
+import { hrefHistorico } from "@/lib/enlaces-licitaciones";
 import { useScopedHref } from "@/lib/filters";
 
 import { useGeografiaView } from "../_hooks/use-geografia-view";
@@ -67,7 +68,7 @@ export default function GeografiaView() {
         }
       >
         {/* Sin cifra: esta vista cuenta todo lo publicado y el listado, solo lo de tecnología. */}
-        {hayElegida && <EnlaceIr href={scopedHref("/detalle")}>Ver sus licitaciones</EnlaceIr>}
+        {hayElegida && <EnlaceIr href={scopedHref(hrefHistorico({}))}>Ver sus licitaciones</EnlaceIr>}
         <ExportPopover extraParams={{ recurso: "geografia" }} label="Exportar geografía" />
       </TitularVista>
 
