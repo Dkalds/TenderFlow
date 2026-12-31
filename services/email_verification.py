@@ -110,6 +110,7 @@ def send_verification_email(email: str, token: str) -> bool:
         # Pulsar este enlace es la forma de salir de la lista de supresión: si
         # la lista lo cortara, un buzón arreglado no podría demostrarlo nunca.
         supresion="nada",
+        tipo="verificacion",
     )
     _registrar_envio("email_verification_email", email, enviado)
     return enviado
@@ -137,6 +138,7 @@ def send_existing_account_email(email: str, reset_token: str) -> bool:
         html=_documento(parrafos, _boton(enlace, "Elegir contraseña"), pie),
         tags=("verificacion-alta",),
         supresion="rebote",
+        tipo="verificacion",
     )
     _registrar_envio("email_verification_existing_email", email, enviado)
     return enviado

@@ -65,9 +65,7 @@ def correos(monkeypatch):
     """Captura los envíos en vez de tocar SMTP."""
     enviados: list[dict[str, str]] = []
 
-    def _enviar(
-        *, to_addr: str, subject: str, texto: str, html: str, unsubscribe_url: str | None
-    ) -> bool:
+    def _enviar(*, to_addr: str, texto: str, unsubscribe_url: str | None, **_kw: object) -> bool:
         enviados.append({"to": to_addr, "texto": texto, "baja": unsubscribe_url or ""})
         return True
 
@@ -183,7 +181,8 @@ def test_un_correo_que_falla_no_repite_los_que_ya_salieron(tmp_db, monkeypatch):
 
     monkeypatch.setattr("observability.alerts.enviar_email_transaccional", _enviar)
 
-    assert dispatch_pending().fallidos == 1
+    primera = dispatch_pending()
+    assert (primera.fallidos, primera.correos, primera.correos_fallidos) == (1, 2, 1)
     assert intentos == ["uno@fallo.test", "dos@fallo.test", "tres@fallo.test"]
     assert dispatch_pending().fallidos == 1
     assert dispatch_pending().procesados == 1

@@ -174,6 +174,7 @@ def _enviar(fila: ProgramacionRow, informe: Any, destinos: list[tuple[int | None
                 tags=["informe-semanal"],
                 unsubscribe_url=url_baja,
                 adjuntos=adjuntos,
+                tipo="informe_semanal",
             )
         )
         if resultado.ok:

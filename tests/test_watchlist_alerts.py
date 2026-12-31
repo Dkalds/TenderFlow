@@ -11,7 +11,9 @@ import pytest
 
 from db.database import connect
 from db.email_supresion import registrar_incidencia
+from scheduler import pipeline_pasos_impl
 from scheduler.jobs.event_dispatch import ResultadoDespacho, _digest_de_watchlist
+from scheduler.pipeline_pasos import EnvioDeCorreoFallido
 from scheduler.watchlist_alerts import send_pending_digests
 from shared.dates import hoy_peninsular
 from tests.escenarios import sembrar_licitacion
@@ -163,9 +165,51 @@ def test_un_resumen_que_no_sale_se_da_por_perdido_a_los_tres_dias(envio: MagicMo
     _encolar("nuevo@x.com", frequency="immediate", dias=2)
     envio.return_value = False
 
-    assert send_pending_digests("immediate") == 0
+    with pytest.raises(EnvioDeCorreoFallido, match="fallaron los 2"):
+        send_pending_digests("immediate")
     assert envio.call_count == 2
-    assert send_pending_digests("immediate") == 0
+    with pytest.raises(EnvioDeCorreoFallido):
+        send_pending_digests("immediate")
 
     assert envio.call_count == 3
     assert envio.call_args.kwargs["to_addr"] == "nuevo@x.com"
+
+
+def _cierre(*, hora_de_entrega: bool = True) -> dict[str, str]:
+    """El paso ``digests`` del cierre, sin las fichas de pliego que pide de camino."""
+    with (
+        patch.object(pipeline_pasos_impl, "_es_ventana_de_entrega", return_value=hora_de_entrega),
+        patch.object(pipeline_pasos_impl, "_pedir_fichas_del_resumen", return_value=[]),
+        patch.object(pipeline_pasos_impl, "_pedir_fichas_del_radar"),
+        patch.object(pipeline_pasos_impl, "_esperar_fichas_del_resumen"),
+    ):
+        return pipeline_pasos_impl._run_digests()
+
+
+def test_si_no_sale_ningun_resumen_el_paso_falla_y_reintentar_no_repite_a_nadie(
+    envio: MagicMock,
+) -> None:
+    """El diario roto no reabre su ventana: lo encolado después espera a mañana."""
+    _encolar("a@x.com", dias=1)
+    _encolar("b@x.com", dias=1, frequency="weekly")
+    envio.return_value = False
+
+    with pytest.raises(EnvioDeCorreoFallido, match="fallaron los 2"):
+        _cierre()
+
+    _encolar("a@x.com", dias=1, licitacion_id="LIC-DE-LUEGO")
+    envio.reset_mock()
+    envio.return_value = True
+    assert _cierre()["daily"] == "skipped"
+    assert _cierre()["immediate"] == "ok"
+
+    assert sorted(c.kwargs["to_addr"] for c in envio.call_args_list) == ["a@x.com", "b@x.com"]
+    assert not any("LIC-DE-LUEGO" in c.kwargs["texto"] for c in envio.call_args_list)
+
+
+def test_con_un_resumen_que_sale_el_paso_termina_bien(envio: MagicMock) -> None:
+    _encolar("a@x.com", dias=1, frequency="immediate")
+    _encolar("b@x.com", dias=1)
+    envio.side_effect = [False, True]
+
+    assert _cierre()["daily"] == "ok"

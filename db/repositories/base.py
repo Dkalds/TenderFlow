@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
-from typing import TYPE_CHECKING, Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, TypeVar, cast
 
 if TYPE_CHECKING:
     from psycopg import Cursor
@@ -34,6 +34,18 @@ _ALLOWED_TABLES = frozenset(
         "idempotency_keys",
     }
 )
+
+
+class ColaDeCorreo(NamedTuple):
+    """Lo que espera en una cola de correo, en recuentos."""
+
+    pendientes: int
+    #: De los pendientes, los que ya pasaron su plazo.
+    atrasados: int
+    #: Personas u organizaciones distintas; lo dice cada consulta.
+    afectados: int
+    #: El pendiente más antiguo, en texto ISO.
+    desde: str | None
 
 
 #: Con lo que empieza el ``resolved_by`` de una decisión que tomó una regla y no

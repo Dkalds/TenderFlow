@@ -25,7 +25,8 @@ from db.events import append_domain_event
 from db.repositories import uso_diario
 from db.watchlist import list_entries_por_clave, matches_licitacion, update_last_notified
 from observability import AlertLevel, get_logger, notify
-from observability.alerts import enviar_email_transaccional
+from observability.alerts import ResultadoAlerta, enviar_email_transaccional
+from scheduler.pipeline_pasos import EnvioDeCorreoFallido
 from services.watchlist import (
     load_pending_digests,
     mark_digests_sent,
@@ -72,14 +73,14 @@ def _build_body(matches_by_entry: list[tuple[dict[str, Any], list[dict[str, Any]
 
 def avisar_al_momento(
     recipient: str, matches_by_entry: list[tuple[JsonDict, list[JsonDict]]]
-) -> None:
+) -> ResultadoAlerta:
     """El correo inmediato de la watchlist de instancia: uno por destinatario.
 
     Lo llama el despachador al repartir ``watchlist_match`` para las entradas
     con ``frequency='immediate'``.
     """
     n = sum(len(lics) for _, lics in matches_by_entry)
-    notify(
+    return notify(
         AlertLevel.INFO,
         f"Watchlist: {n} licitación(es) nueva(s)",
         _build_body(matches_by_entry),
@@ -227,6 +228,10 @@ def send_pending_digests(frequency: str = "daily") -> int:
 
     Returns:
         Número de emails de digest que el transporte dio por enviados.
+
+    Raises:
+        EnvioDeCorreoFallido: si había resúmenes que enviar y no salió ninguno.
+            Sus filas ya están de vuelta en la cola cuando se lanza.
     """
     if frequency not in FRECUENCIAS_DIGEST:
         raise ValueError(
@@ -359,6 +364,7 @@ def send_pending_digests(frequency: str = "daily") -> int:
             # la cabecera admite una sola, y pausar las reglas no apagaría ninguno.
             unsubscribe_url=baja_url if by_entry else bloques[0].url_baja,
             tags=["watchlist-digest"],
+            tipo="resumen",
         )
         log.info(
             "watchlist_digest_sent",
@@ -395,4 +401,6 @@ def send_pending_digests(frequency: str = "daily") -> int:
     log.info(
         "send_pending_digests_done", emails=emails_sent, fallidos=fallidos, frequency=frequency
     )
+    if fallidos and not emails_sent:
+        raise EnvioDeCorreoFallido(fallidos, "resúmenes")
     return emails_sent

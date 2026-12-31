@@ -299,6 +299,18 @@ def test_la_watchlist_encola_lo_diario_y_avisa_al_momento_lo_inmediato(
     assert (resultado.digest, resultado.correos) == (2, 1)
 
 
+def test_el_aviso_inmediato_que_no_sale_no_cuenta_como_enviado(
+    monkeypatch: pytest.MonkeyPatch,
+    entradas: list[dict[str, Any]],
+    encolados: list[tuple[Any, ...]],
+) -> None:
+    monkeypatch.setattr("scheduler.watchlist_alerts.notify", lambda *_a, **_k: "fallida")
+
+    resultado = _despachar("digest", _evento_watchlist())
+
+    assert (resultado.correos, resultado.correos_fallidos) == (0, 1)
+
+
 # Aunque el suscriptor pida Slack sale en JSON: la plantilla pintaría el correo
 # del operador en el canal.
 @pytest.mark.parametrize("formato", ["json", "slack_blocks"])

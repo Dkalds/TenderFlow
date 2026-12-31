@@ -162,6 +162,7 @@ def notificar_acceso_concedido(*, email: str, empresa: str | None = None) -> boo
         html=cuerpo_html,
         # Lo acaba de pedir: una queja anterior no lo corta, un buzón que no existe sí.
         supresion="rebote",
+        tipo="acceso",
     )
     # El email es un dato personal: se registra si salió y a qué dominio, nunca
     # la dirección completa. Basta para diagnosticar un buzón corporativo que

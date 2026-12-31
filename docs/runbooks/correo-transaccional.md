@@ -223,8 +223,14 @@ esto es la lista de lo que tiene que quedar publicado.
   error: clave revocada, remitente no verificado, cuota), `invalid` (mensaje
   sin destinatario o sin cuerpo). Un `provider` sostenido tras un cambio de
   clave es la firma de una rotación a medias. Solo cubre los procesos
-  scrapeables (API y worker); los jobs de GitHub Actions mueren al terminar y
-  ahí solo queda el log.
+  scrapeables (API y worker).
+- **Consola** (Ops › Estado › Correos, `GET /admin/correos`): lo enviado, lo que
+  falló y lo que espera, venga del proceso que venga. Cada correo que no sale deja
+  en `ops_events` un `correo_fallido` con `<qué correo era>:<motivo>`, sin
+  dirección ni asunto, y se borra a los 30 días.
+- **Paso en error**: si había correos que enviar y no salió ninguno, `digests`,
+  `event_dispatch` o `informes_programados` terminan en error con «no salió ningún
+  correo». Si falla alguno, el paso queda bien y el fallo se ve en la consola.
 - **Log** (structlog): `mailer_failed` (backend, motivo, error del proveedor
   recortado a 300 caracteres), `mailer_not_configured`, y los eventos del
   llamante que ya existían: `alert_email_sent|failed|network_error`,

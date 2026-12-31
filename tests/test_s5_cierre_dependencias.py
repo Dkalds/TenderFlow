@@ -16,6 +16,7 @@ import pytest
 from config.settings import jobs_cierre_por_cola
 from scheduler import pipeline_cierre, pipeline_pasos_impl
 from scheduler.pipeline_cierre import _run_post_ingestion_steps
+from scheduler.pipeline_pasos import EnvioDeCorreoFallido
 from scheduler.pipeline_runs import (
     CANONICAL_STEPS,
     STEP_DEPS,
@@ -95,6 +96,16 @@ def test_sin_despacho_el_resumen_espera_y_la_pasada_no_sale_en_rojo() -> None:
 
     assert results["digests"] == STEP_SKIPPED_DEP
     assert pasos_bloqueantes_fallidos(results) == []
+
+
+def test_con_los_avisos_repartidos_y_el_correo_roto_el_resumen_se_intenta() -> None:
+    """Una dirección que rechaza el correo no puede dejar sin resumen a los demás."""
+    with _pasos() as (pasos, notificar):
+        pasos["_run_event_dispatch"].side_effect = EnvioDeCorreoFallido(1, "avisos")
+        results = _run_post_ingestion_steps()
+
+    assert (results["event_dispatch"], results["digests"]) == (STEP_ERROR, STEP_OK)
+    assert [c.args[0] for c in notificar.call_args_list] == ["event_dispatch"]
 
 
 @pytest.mark.parametrize(

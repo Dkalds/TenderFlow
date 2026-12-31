@@ -187,6 +187,31 @@ def test_smtp_errores_devuelven_resultado_y_no_lanzan(ajustes, smtp) -> None:
     assert (red.ok, red.motivo) == (False, "network")
 
 
+def test_un_correo_que_no_sale_deja_su_tipo_y_su_motivo_y_nada_mas(
+    ajustes, smtp, monkeypatch
+) -> None:
+    """Ni la dirección ni el asunto: ``ops_events`` lo lee cualquiera que opere."""
+    eventos = MagicMock()
+    monkeypatch.setattr(mailer, "record_event", eventos)
+    ajustes()
+
+    assert enviar(_a_ana(tipo="resumen")).ok
+    with monkeypatch.context() as suprimida:
+        suprimida.setattr(mailer, "_suprimido", lambda *_a: "rebote")
+        assert enviar(_a_ana(tipo="resumen")).motivo == "suppressed"
+    # Ni lo que salió ni lo que se decidió no enviar es un fallo.
+    eventos.assert_not_called()
+
+    enviar(_a_ana(tipo="aviso", text=""))
+    smtp.side_effect = OSError("connection refused")
+    enviar(_a_ana(tipo="resumen"))
+
+    assert [(c.args, c.kwargs) for c in eventos.call_args_list] == [
+        (("correo_fallido",), {"detail": "aviso:invalid"}),
+        (("correo_fallido",), {"detail": "resumen:network"}),
+    ]
+
+
 # ── Backends HTTP (ESP) ──────────────────────────────────────────────────────
 
 

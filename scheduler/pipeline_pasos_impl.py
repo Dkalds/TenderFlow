@@ -20,6 +20,7 @@ from scheduler.pipeline_pasos import (
     LANE_DAILY,
     STEP_OK,
     STEP_SKIPPED,
+    EnvioDeCorreoFallido,
     _contar_error,
 )
 
@@ -539,11 +540,32 @@ def _run_digests() -> dict[str, str]:
     La ficha del pliego de lo que saldrá en el diario se pide en cada pasada, y
     solo el envío la espera: casi siempre la dejó hecha una pasada anterior. Los
     huecos que deja en el cupo son para lo primero del Radar de cada persona.
+
+    Raises:
+        EnvioDeCorreoFallido: si entre las tres frecuencias había resúmenes que
+            enviar y no salió ninguno. Se lanza al final, con las tres ya recorridas.
     """
     from scheduler.watchlist_alerts import send_pending_digests
 
+    enviados = 0
+    fallidos = 0
+
+    def enviar(frecuencia: str) -> None:
+        nonlocal enviados, fallidos
+        try:
+            enviados += send_pending_digests(frecuencia)
+        except EnvioDeCorreoFallido as exc:
+            # No sube: `_run_periodic` reabriría la ventana y la pasada siguiente
+            # mandaría otro diario. Lo que no salió ya vuelve por `immediate`.
+            fallidos += exc.fallidos
+
+    def cerrar(resultado: dict[str, str]) -> dict[str, str]:
+        if fallidos and not enviados:
+            raise EnvioDeCorreoFallido(fallidos, "resúmenes")
+        return resultado
+
     resultado: dict[str, str] = {}
-    send_pending_digests("immediate")
+    enviar("immediate")
     resultado["immediate"] = "ok"
     fichas = _pedir_fichas_del_resumen()
     _pedir_fichas_del_radar(len(fichas))
@@ -551,17 +573,17 @@ def _run_digests() -> dict[str, str]:
         log.debug("pipeline_digests_fuera_de_ventana")
         resultado["daily"] = "skipped"
         resultado["weekly"] = "skipped"
-        return resultado
+        return cerrar(resultado)
 
     def enviar_diario() -> None:
         _esperar_fichas_del_resumen(fichas)
-        send_pending_digests("daily")
+        enviar("daily")
 
     resultado["daily"] = _run_periodic("digest_daily", _segundos_hasta_la_entrega(1), enviar_diario)
     resultado["weekly"] = _run_periodic(
-        "digest_weekly", _segundos_hasta_la_entrega(7), lambda: send_pending_digests("weekly")
+        "digest_weekly", _segundos_hasta_la_entrega(7), lambda: enviar("weekly")
     )
-    return resultado
+    return cerrar(resultado)
 
 
 def _run_event_dispatch() -> str:
@@ -596,11 +618,17 @@ def _run_informes_programados() -> str:
     «ya enviado en esta ventana» vive en el SQL del repositorio. Envolverlo
     además en un lock de periodo global haría que dos organizaciones con la
     misma hora compitieran por él y una se quedara sin informe.
+
+    Raises:
+        EnvioDeCorreoFallido: si no salió ninguno. La ventana de esas
+            organizaciones sigue abierta y la pasada siguiente lo reintenta.
     """
     from scheduler.jobs.informes_programados import ejecutar
 
     resumen = ejecutar()
     log.info("pipeline_informes_programados_completed", **resumen.as_dict())
+    if resumen.fallidos and not resumen.enviados:
+        raise EnvioDeCorreoFallido(resumen.fallidos, "informes semanales")
     return STEP_OK if resumen.programadas else STEP_SKIPPED
 
 

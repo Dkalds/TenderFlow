@@ -272,8 +272,11 @@ def test_un_fallo_del_proveedor_no_sella_la_ventana(
     assert ejecutar(AHORA + timedelta(hours=4)).enviados == 1
 
 
-def test_el_paso_no_lanza_aunque_el_envio_falle(equipo: tuple[int, int], enviar: MagicMock) -> None:
-    """Un ESP caído no puede tumbar la pasada de ingesta."""
+def test_si_no_sale_ningun_informe_el_paso_termina_en_error(
+    equipo: tuple[int, int], enviar: MagicMock
+) -> None:
+    """Sin poner la pasada en rojo (es ``advisory``) y con el reintento abierto."""
+    from scheduler.pipeline_pasos import EnvioDeCorreoFallido, step_tier
     from scheduler.pipeline_pasos_impl import _run_informes_programados
 
     ahora = datetime.now(UTC)
@@ -281,7 +284,9 @@ def test_el_paso_no_lanza_aunque_el_envio_falle(equipo: tuple[int, int], enviar:
     _programar(equipo[1], dia_semana=ahora.weekday(), hora_utc=ahora.hour)
     enviar.side_effect = RuntimeError("ESP caído")
 
-    assert _run_informes_programados() == "ok"
+    with pytest.raises(EnvioDeCorreoFallido, match="informes semanales"):
+        _run_informes_programados()
+    assert step_tier("informes_programados") == "advisory"
     enviar.assert_called_once()
     fila = report_schedules.get(equipo[1])
     assert fila is not None

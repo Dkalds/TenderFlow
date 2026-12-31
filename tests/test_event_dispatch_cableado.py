@@ -10,6 +10,7 @@ Lo que exige Postgres está en ``test_avisos_outbox_integracion.py``.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -17,6 +18,7 @@ import pytest
 
 from config.settings import event_dispatch_enabled, event_dispatch_max_age_hours
 from scheduler.jobs import event_dispatch
+from scheduler.pipeline_pasos import EnvioDeCorreoFallido
 from shared.events import especificacion
 
 
@@ -127,6 +129,20 @@ def test_run_emite_los_avisos_antes_de_repartir(monkeypatch: pytest.MonkeyPatch)
 
     assert event_dispatch.run() == 4
     assert orden == ["tareas", "avisos", "reparto"]
+
+
+@pytest.mark.parametrize(("correos", "lanza"), [(0, True), (1, False)])
+def test_run_solo_falla_si_no_salio_ningun_correo(
+    monkeypatch: pytest.MonkeyPatch, correos: int, lanza: bool
+) -> None:
+    monkeypatch.delenv("EVENT_DISPATCH_ENABLED", raising=False)
+    monkeypatch.setattr("services.pursuit_tasks.emitir_tareas_que_vencen", lambda: 0)
+    monkeypatch.setattr("services.avisos_outbox.emitir_avisos", lambda: None)
+    reparto = event_dispatch.ResultadoDespacho(procesados=4, correos=correos, correos_fallidos=2)
+    monkeypatch.setattr(event_dispatch, "dispatch_pending", lambda: reparto)
+
+    with pytest.raises(EnvioDeCorreoFallido, match="fallaron los 2") if lanza else nullcontext():
+        assert event_dispatch.run() == 4
 
 
 def test_event_dispatch_es_un_paso_canonico_entre_notify_y_digests() -> None:

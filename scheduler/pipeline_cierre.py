@@ -22,6 +22,7 @@ from scheduler.pipeline_pasos import (
     STEP_SKIPPED,
     STEP_SKIPPED_DEP,
     STEP_TIER,
+    EnvioDeCorreoFallido,
     _contar_error,
     dependencias_incumplidas,
     pasos_bloqueantes_fallidos,
@@ -149,12 +150,13 @@ def _run_post_ingestion_steps(*, lane: str = LANE_BULK) -> dict[str, str]:
         mayoría de pasos no devuelven nada.
     """
     results: dict[str, str] = {}
+    solo_correo: set[str] = set()
     for name in CANONICAL_STEPS:
         # Mismo contrato que la comprobación de implementación: un paso sin
         # severidad declarada no puede ejecutarse, porque nadie habría decidido
         # si su fallo pone el job en rojo.
         step_tier(name)
-        faltan = dependencias_incumplidas(name, results)
+        faltan = dependencias_incumplidas(name, results, solo_correo)
         if faltan:
             log.warning("pipeline_step_skipped_por_dependencia", step=name, dependencias=faltan)
             results[name] = STEP_SKIPPED_DEP
@@ -164,6 +166,8 @@ def _run_post_ingestion_steps(*, lane: str = LANE_BULK) -> dict[str, str]:
         except Exception as exc:
             log.exception("pipeline_step_failed", step=name, tier=STEP_TIER[name])
             results[name] = STEP_ERROR
+            if isinstance(exc, EnvioDeCorreoFallido):
+                solo_correo.add(name)
             # Los advisory notifican igual: dejan de tumbar el job, no de avisar.
             _notify_step_failure(name, exc)
 
@@ -252,6 +256,7 @@ def _cierre_por_cola(*, lane: str) -> dict[str, str]:
         raise ColaNoDisponible(f"no se pudo encolar el cierre: {exc}") from exc
 
     results: dict[str, str] = {}
+    solo_correo: set[str] = set()
     descartados: list[str] = []
     en_curso_al_cortarse: list[str] = []
     # Techo defensivo: además de los propios, el bucle puede encontrarse los
@@ -273,7 +278,7 @@ def _cierre_por_cola(*, lane: str) -> dict[str, str]:
             if job.intentos > 1:
                 en_curso_al_cortarse.append(nombre)
             continue
-        faltan = dependencias_incumplidas(nombre, results)
+        faltan = dependencias_incumplidas(nombre, results, solo_correo)
         if faltan:
             log.warning("pipeline_step_skipped_por_dependencia", step=nombre, dependencias=faltan)
             results[nombre] = STEP_SKIPPED_DEP
@@ -288,6 +293,8 @@ def _cierre_por_cola(*, lane: str) -> dict[str, str]:
         except Exception as exc:
             log.exception("pipeline_step_failed", step=nombre, tier=STEP_TIER.get(nombre))
             results[nombre] = STEP_ERROR
+            if isinstance(exc, EnvioDeCorreoFallido):
+                solo_correo.add(nombre)
             fail(job.id, f"{type(exc).__name__}: {exc}", intentos=job.intentos, terminal=True)
             _notify_step_failure(nombre, exc)
             continue

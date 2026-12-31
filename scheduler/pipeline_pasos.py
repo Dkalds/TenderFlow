@@ -9,6 +9,7 @@ ejecuciones y ``scripts/check_job_parity.py``.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Literal
 
 from observability.errores import ContadorDeErrores
@@ -235,7 +236,22 @@ def step_tier(name: str) -> StepTier:
     return tier
 
 
-def dependencias_incumplidas(name: str, resultados: dict[str, str]) -> list[str]:
+class EnvioDeCorreoFallido(RuntimeError):
+    """Había correos que enviar y no salió ninguno.
+
+    El paso termina en ``error``, pero no arrastra a los que dependen de él: el
+    resto de su trabajo está hecho. Que fallen todos los avisos inmediatos no puede
+    dejar también sin resumen a los demás (ver :func:`dependencias_incumplidas`).
+    """
+
+    def __init__(self, fallidos: int, que: str) -> None:
+        super().__init__(f"no salió ningún correo ({que}): fallaron los {fallidos} que había")
+        self.fallidos = fallidos
+
+
+def dependencias_incumplidas(
+    name: str, resultados: dict[str, str], solo_correo: Collection[str] = ()
+) -> list[str]:
     """Dependencias de ``name`` que no dejaron su insumo en esta pasada.
 
     Cuenta como incumplida la que terminó en ``error`` y la que a su vez se
@@ -243,6 +259,8 @@ def dependencias_incumplidas(name: str, resultados: dict[str, str]) -> list[str]
     corre, y cualquier paso que dependiera de él tampoco tendría su insumo.
     Un ``skipped`` legítimo —ventana de cadencia, flag apagado— **no** arrastra:
     ese paso decidió no hacer nada y eso es un estado correcto del sistema.
+    Tampoco las de ``solo_correo``: terminaron en ``error`` por
+    :class:`EnvioDeCorreoFallido`, con su insumo ya escrito.
 
     Una dependencia que todavía no se ha ejecutado no cuenta: el orden de
     ``CANONICAL_STEPS`` es la única fuente y ahí las dependencias van antes,
@@ -251,7 +269,7 @@ def dependencias_incumplidas(name: str, resultados: dict[str, str]) -> list[str]
     return [
         dep
         for dep in STEP_DEPS.get(name, ())
-        if resultados.get(dep) in (STEP_ERROR, STEP_SKIPPED_DEP)
+        if resultados.get(dep) in (STEP_ERROR, STEP_SKIPPED_DEP) and dep not in solo_correo
     ]
 
 
