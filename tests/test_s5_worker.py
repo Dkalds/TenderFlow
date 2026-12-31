@@ -24,6 +24,7 @@ from config import settings
 from db.database import connect_read
 from scheduler import worker as worker_mod
 from scheduler.pipeline_cierre import _cierre_por_cola
+from scheduler.pipeline_pasos import EnvioDeCorreoFallido
 from scheduler.pipeline_runs import CANONICAL_STEPS, STEP_SKIPPED_DEP
 from scheduler.worker import Worker
 from scripts import check_job_parity
@@ -446,3 +447,15 @@ def test_el_cierre_por_cola_salta_lo_que_depende_de_un_paso_roto(tmp_db) -> None
     assert resultados["digests"] == STEP_SKIPPED_DEP
     dobles["_run_digests"].assert_not_called()
     assert [c.args[0] for c in avisar.call_args_list] == ["watchlist_notify"]
+
+
+def test_en_la_cola_los_avisos_sin_salir_no_dejan_sin_resumen(tmp_db) -> None:
+    """El motivo queda en la fila del paso, que es lo que enseña Ejecuciones."""
+    with _pasos() as dobles, patch("scheduler.pipeline_cierre._notify_step_failure"):
+        dobles["_run_event_dispatch"].side_effect = EnvioDeCorreoFallido(3, "avisos")
+        resultados = _cierre_por_cola(lane="daily")
+
+    assert (resultados["event_dispatch"], resultados["digests"]) == ("error_correo", "ok")
+    with connect_read() as c:
+        (error,) = c.execute("SELECT error_detail FROM jobs WHERE estado = 'failed'").fetchone()
+    assert "no salió ningún correo (avisos)" in error

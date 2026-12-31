@@ -20,9 +20,11 @@ import { Button } from "@/components/ui/button";
 import { useSession } from "@/lib/auth";
 import { cn, formatDateTime } from "@/lib/utils";
 import { useObservabilidad } from "../_hooks/use-observabilidad";
+import { AltasCard } from "./observabilidad/altas-card";
 import { AvisosCard } from "./observabilidad/avisos-card";
 import { BaseDatosCard } from "./observabilidad/base-datos-card";
 import { ComponentesGrid } from "./observabilidad/componentes-grid";
+import { CorreosCard } from "./observabilidad/correos-card";
 import { CspViolacionesCard } from "./observabilidad/csp-violaciones-card";
 import { ErroresNavegadorCard } from "./observabilidad/errores-navegador-card";
 import { EstadoSistemaCard } from "./observabilidad/estado-sistema-card";
@@ -64,6 +66,13 @@ export default function ObservabilidadView() {
       >
         <ComponentesGrid componentes={componentes} />
       </VeredictoSalud>
+
+      {isAdmin && (
+        <>
+          <AltasCard />
+          <CorreosCard />
+        </>
+      )}
 
       {/* Lo que se mira a diario, ancho; a lo que se baja a depurar, al lado. */}
       <div className={cn("grid items-start gap-5", isAdmin && ANCHO_Y_LATERAL)}>

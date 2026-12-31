@@ -12,6 +12,7 @@ from db.repositories.aggregates.filtros import (
 )
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import (
+    ORIGEN_DE_FUENTE_SQL,
     iso_guard,
     universo_producto_sql,
 )
@@ -166,9 +167,7 @@ class GeografiaTendenciasMixin:
         entero y no sobre lo filtrado, donde un puñado de filas haría saltar la
         proporción; ``fuentes`` sí trae solo las que aportan algo al ámbito.
 
-        Los lotes mensuales cuentan con su fuente (``bulk_YYYYMM`` es PLACSP y
-        ``<conector>_bulk_YYYYMM`` su conector): el upsert reescribe ``fuente``
-        con la del carril que refrescó la fila.
+        Los lotes mensuales cuentan con su fuente (:data:`ORIGEN_DE_FUENTE_SQL`).
         """
         where, params = _build_where(filters)
         col = "fecha_publicacion"
@@ -178,8 +177,7 @@ class GeografiaTendenciasMixin:
         sql = (
             "WITH por_fuente AS ("
             "  SELECT fuente, "
-            "    COALESCE(NULLIF(regexp_replace(fuente, '(^|_)bulk_[0-9]{6}$', ''), ''), 'placsp')"
-            "      AS origen, "
+            f"    {ORIGEN_DE_FUENTE_SQL} AS origen, "
             f"    COUNT(*) FILTER (WHERE {col} >= %s) AS n_cur, "
             f"    COUNT(*) FILTER (WHERE {col} < %s) AS n_prev, "
             f"    COUNT(*) FILTER (WHERE {col} < %s) AS n_primeros, "

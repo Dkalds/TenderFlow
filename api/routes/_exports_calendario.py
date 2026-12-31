@@ -27,6 +27,7 @@ from api.tenancy import resolver_organizacion
 from db.audit import log_event
 from db.repositories.watchlist import WatchlistRepository
 from observability.logging import get_logger
+from services.access_grants import acceso_oauth_permitido
 from services.plazos_pursuits import hitos_pendientes
 from shared.audit_events import EXPORT_CALENDAR_LINK_CREATED
 from shared.dates import a_fecha, hoy_peninsular, instante_de_plazo
@@ -345,6 +346,15 @@ async def calendario_ics(
     """
     from db.users import get_user_by_id
 
+    def _titular_del_enlace(titular_id: int) -> Mapping[str, object] | None:
+        """La cuenta, si hoy podría iniciar sesión: la misma regla que su clave de API."""
+        cuenta = get_user_by_id(titular_id)
+        if cuenta is None or not (
+            cuenta["is_admin"] or acceso_oauth_permitido(str(cuenta["email"] or ""))
+        ):
+            return None
+        return cuenta
+
     user_id: int | None = None
     owner: Mapping[str, object] | None = None
     if api_key_raw:
@@ -371,7 +381,7 @@ async def calendario_ics(
     # Todo el trabajo de BD y serialización ICS va al threadpool: este endpoint
     # lo consumen clientes de calendario que refrescan solos cada pocos minutos.
     if owner is None:
-        owner = await run_db(get_user_by_id, user_id)
+        owner = await run_db(_titular_del_enlace, user_id)
     if owner is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="API key owner unavailable"

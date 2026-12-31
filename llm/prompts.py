@@ -334,16 +334,20 @@ _OPTIONAL_DOC_FIELDS = (
 # cierre podría cerrar el sandbox e inyectar instrucciones fuera de él (prompt
 # injection por delimitador falsificable). Case-insensitive: el modelo no
 # distingue mayúsculas en los tags.
-_SANDBOX_DELIMITER_RE = re.compile(r"</?(?:fuentes_no_confiables|pregunta_usuario)>", re.IGNORECASE)
+# Un solo cuantificador entre `<` y el nombre: con dos, miles de espacios seguidos
+# en un pliego cuestan tiempo cuadrático.
+_SANDBOX_DELIMITER_RE = re.compile(
+    r"<[\s/]*(?:fuentes_no_confiables|pregunta_usuario)\b", re.IGNORECASE
+)
 
 
 def _neutralize_sandbox_delimiters(text: str) -> str:
-    """Borra del texto los literales de los tags que delimitan el sandbox.
+    """Quita del texto los tags que delimitan el sandbox, con o sin espacios.
 
-    Mínima intervención robusta: quitar el literal basta para que el chunk no
-    pueda cerrar ``<fuentes_no_confiables>`` ni simular ``<pregunta_usuario>``.
+    Se sustituyen y no se borran: al borrar, lo que queda a los lados se junta y
+    puede formar otro tag.
     """
-    return _SANDBOX_DELIMITER_RE.sub("", text)
+    return _SANDBOX_DELIMITER_RE.sub("[etiqueta]", text)
 
 
 def marcador_de_chunk(chunk: Mapping[str, object]) -> str:

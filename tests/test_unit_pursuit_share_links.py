@@ -55,6 +55,7 @@ def test_crear_enlace_guarda_hash_y_devuelve_token_una_vez(
                 "created_at": datetime.now(UTC),
                 "expires_at": kwargs["expires_at"],
                 "revoked_at": None,
+                "autor_en_equipo": True,
             }
 
     monkeypatch.setattr(svc, "alcance_resuelto", alcance_fijo())
@@ -211,6 +212,9 @@ def test_listar_y_revocar_enlaces_reflejan_estado_activo(
 
     class _ShareFake:
         def listar_por_pursuit(self, pursuit_id: int, org_id: int) -> list[dict[str, Any]]:
+            return [{"autor_en_equipo": True, **fila} for fila in self._filas(pursuit_id, org_id)]
+
+        def _filas(self, pursuit_id: int, org_id: int) -> list[dict[str, Any]]:
             return [
                 {
                     "id": 1,

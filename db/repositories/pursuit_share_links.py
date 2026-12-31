@@ -18,9 +18,21 @@ class ShareLinkRow(TypedDict):
     created_at: datetime
     expires_at: datetime
     revoked_at: datetime | None
+    #: Quien lo creó sigue en la organización y con la cuenta activa. Si no, el
+    #: enlace no abre: se llevaría consigo una vista del equipo.
+    autor_en_equipo: bool
 
 
-_COLS = "id, pursuit_id, organization_id, etiqueta, created_by, created_at, expires_at, revoked_at"
+_AUTOR_EN_EQUIPO = (
+    "EXISTS (SELECT 1 FROM organization_memberships m JOIN users u ON u.id = m.user_id "
+    "WHERE m.organization_id = pursuit_share_links.organization_id "
+    "AND m.user_id = pursuit_share_links.created_by "
+    "AND m.status = 'active' AND u.deactivated_at IS NULL)"
+)
+_COLS = (
+    "id, pursuit_id, organization_id, etiqueta, created_by, created_at, expires_at, revoked_at, "
+    f"{_AUTOR_EN_EQUIPO} AS autor_en_equipo"
+)
 
 
 class PursuitShareLinksRepository:
@@ -69,7 +81,8 @@ class PursuitShareLinksRepository:
         with connect_read() as c:
             cur = c.execute(
                 f"SELECT {_COLS} FROM pursuit_share_links "
-                "WHERE token_hash = %s AND revoked_at IS NULL AND expires_at > NOW()",
+                "WHERE token_hash = %s AND revoked_at IS NULL AND expires_at > NOW() "
+                f"AND {_AUTOR_EN_EQUIPO}",
                 (token_hash,),
             )
             filas = typed_rows(ShareLinkRow, rows_to_dicts(cur))

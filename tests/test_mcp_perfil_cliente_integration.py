@@ -276,6 +276,8 @@ def test_registrarse_o_autorizar_como_administrador_no_sirve_sin_serlo(mundo: Mu
     # Pedir el ámbito de administración en la puerta de clientes da el de cliente.
     vuelta, _ = a.autorizar(mundo.miembro.email, scope="tenderflow:leer tenderflow:organizacion")
     assert vuelta.status_code == 200 and "Conectar tu asistente" in vuelta.text
+    # Lo que sale sin que la persona lo haya escrito en una oportunidad también se avisa.
+    assert "Tus alertas activas y las que comparte tu equipo" in vuelta.text
 
 
 @pytest.mark.parametrize("eleccion", ["ajena", "ninguna"])

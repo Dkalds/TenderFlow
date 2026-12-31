@@ -453,6 +453,7 @@ def _send_invitation_email(email: str, organization_name: str, token: str) -> bo
         subject=f"Te han invitado a {organization_name} en Outvey",
         texto=texto,
         html=cuerpo_html,
+        tipo="invitacion",
     )
     # Dominio y no dirección: basta para diagnosticar entregas y no deja PII
     # en los logs, igual que en `services/password_reset.py`.

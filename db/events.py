@@ -54,10 +54,10 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, Any, TypedDict
 
 from db.database import connect, connect_read, now_utc, now_utc_iso
-from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.base import ColaDeCorreo, rows_to_dicts, typed_rows
 from observability.logging import get_logger
 from shared.dates import instante_utc
-from shared.events import Canal, validar_payload, validar_tipo
+from shared.events import CATALOGO, Canal, validar_payload, validar_tipo
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
@@ -644,6 +644,27 @@ def count_pending_events() -> int:
     with connect_read() as c:
         row = c.execute("SELECT COUNT(*) FROM domain_events WHERE dispatched_at IS NULL").fetchone()
     return int(row[0]) if row else 0
+
+
+def correos_sin_repartir(antes_de: str) -> ColaDeCorreo:
+    """Eventos cuyo canal de correo sigue sin completarse; atrasados, los de antes de ``antes_de``.
+
+    Se cuentan los eventos y no las filas abiertas de ``domain_event_dispatches``: una
+    entrega que falla borra la suya (:func:`release_channel`) y no se vería.
+    ``afectados`` son organizaciones: a qué personas va se decide al repartir.
+    """
+    tipos = [tipo for tipo, spec in CATALOGO.items() if "digest" in spec.canales]
+    with connect_read() as c:
+        fila = c.execute(
+            "SELECT COUNT(*), COUNT(*) FILTER (WHERE e.created_at < %s), "
+            "  COUNT(DISTINCT e.organization_id), MIN(e.created_at) "
+            "FROM domain_events e "
+            "WHERE e.dispatched_at IS NULL AND e.event_type = ANY(%s) "
+            "AND NOT EXISTS (SELECT 1 FROM domain_event_dispatches d WHERE d.event_id = e.id "
+            "  AND d.canal = 'digest' AND d.completed_at IS NOT NULL)",
+            (antes_de, tipos),
+        ).fetchone()
+    return ColaDeCorreo(*fila)
 
 
 def _pendientes_muestreados() -> int:

@@ -8,6 +8,7 @@ lectura y que el correo no acaba en el webhook de la organización.
 from __future__ import annotations
 
 import json
+from contextlib import AbstractContextManager, nullcontext
 from datetime import timedelta
 from typing import Any
 
@@ -276,6 +277,9 @@ def entradas(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         "_licitaciones",
         lambda ids: {i: {"id_externo": i, "titulo": f"T {i}"} for i in ids},
     )
+    monkeypatch.setattr(event_dispatch, "entregas_registradas", lambda *_: set())
+    monkeypatch.setattr(event_dispatch, "registrar_entrega", lambda *_: None)
+    monkeypatch.setattr("db.email_supresion.esta_suprimida", lambda _email: False)
     return filas
 
 
@@ -287,7 +291,7 @@ def test_la_watchlist_encola_lo_diario_y_avisa_al_momento_lo_inmediato(
     avisos: list[tuple[str, list[Any]]] = []
     monkeypatch.setattr(
         "scheduler.watchlist_alerts.avisar_al_momento",
-        lambda recipient, grupos: avisos.append((recipient, grupos)),
+        lambda recipient, grupos: avisos.append((recipient, grupos)) or "enviada",
     )
 
     resultado = _despachar("digest", _evento_watchlist())
@@ -297,6 +301,28 @@ def test_la_watchlist_encola_lo_diario_y_avisa_al_momento_lo_inmediato(
     assert destinatario == "operador@example.test"
     assert [(e["id"], [lic["id_externo"] for lic in lics]) for e, lics in grupos] == [(1, ["L1"])]
     assert (resultado.digest, resultado.correos) == (2, 1)
+
+
+@pytest.mark.parametrize(
+    ("estado", "fallidos", "libera_el_canal"),
+    [("fallida", 1, pytest.raises(RuntimeError)), ("suprimida_nivel", 0, nullcontext())],
+)
+def test_el_aviso_inmediato_que_no_sale_no_cuenta_como_enviado(
+    monkeypatch: pytest.MonkeyPatch,
+    entradas: list[dict[str, Any]],
+    encolados: list[tuple[Any, ...]],
+    estado: str,
+    fallidos: int,
+    libera_el_canal: AbstractContextManager[object],
+) -> None:
+    """Lo que calla ``ALERT_MIN_LEVEL`` tampoco: contarlo taparía los fallos de la pasada."""
+    monkeypatch.setattr("scheduler.watchlist_alerts.notify", lambda *_a, **_k: estado)
+
+    resultado = event_dispatch.ResultadoDespacho()
+    with libera_el_canal:
+        event_dispatch._digest_de_watchlist(_evento_watchlist(), resultado)
+
+    assert (resultado.correos, resultado.correos_fallidos) == (0, fallidos)
 
 
 # Aunque el suscriptor pida Slack sale en JSON: la plantilla pintaría el correo

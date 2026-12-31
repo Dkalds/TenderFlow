@@ -60,6 +60,7 @@ def get_agenda(
     tecnologia: str | None = None,
     ccaa: str | None = None,
     incluir_mercado: bool = False,
+    reglas_privadas: bool = True,
 ) -> PipelineAgendaResponse:
     """Agenda de compromisos de la organización: pursuits, tareas, contratos y señales.
 
@@ -98,6 +99,7 @@ def get_agenda(
     ``ccaa`` admiten varios valores separados por comas (OR dentro de cada
     dimensión). ``solo_mios`` acota pursuits y tareas por el responsable del
     pursuit; los contratos son de la organización y no se filtran por persona.
+    Sin ``reglas_privadas``, las señales salen solo de las reglas del equipo.
     """
     tecnologias = csv_values(tecnologia)
     ccaas = csv_values(ccaa)
@@ -134,7 +136,11 @@ def get_agenda(
                 )
             )
             cartera = listar_cartera(resolved_id)
-            reglas = [regla for regla in list_rules(user_id, resolved_id) if regla.active]
+            reglas = [
+                regla
+                for regla in list_rules(user_id, resolved_id)
+                if regla.active and (reglas_privadas or regla.visibility == "organization")
+            ]
 
         items = [_pursuit_item(row, hoy) for row in pursuit_rows]
         items.extend(agenda_hitos(hitos, hoy))

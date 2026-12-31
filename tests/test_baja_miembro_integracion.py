@@ -34,6 +34,7 @@ from scheduler.jobs import event_dispatch
 from services.cartera import emitir_avisos_de_fin
 from services.deadline_reminders import check_pursuit_deadlines
 from services.pursuit_awards import _destinatarios as destinatarios_de_adjudicacion
+from services.pursuit_share_links import crear_enlace, leer_dossier_compartido, listar_enlaces
 from shared.dates import hoy_peninsular
 from tests.escenarios import sembrar_licitacion
 from tests.recorridos import insertar
@@ -188,6 +189,26 @@ def _sale(equipo: dict) -> None:
     assert equipo["repo"].salir(equipo["organization_id"], equipo["miembro"]) is True
 
 
+@pytest.mark.parametrize("como", ["sale", "cuenta_de_baja"])
+def test_el_enlace_de_comite_se_cierra_cuando_se_va_quien_lo_creo(equipo, como):
+    en = {"organization_id": equipo["organization_id"]}
+    pursuit_id = _oportunidad(equipo, "BAJA-ENL", status="preparing")
+    suyo, del_owner = (
+        crear_enlace(equipo[quien], pursuit_id, **en).token for quien in ("miembro", "owner")
+    )
+    assert leer_dossier_compartido(suyo) is not None
+
+    if como == "sale":
+        _sale(equipo)
+    else:
+        deactivate_user(equipo["miembro"])
+
+    assert leer_dossier_compartido(suyo) is None
+    assert leer_dossier_compartido(del_owner) is not None
+    listado = listar_enlaces(equipo["owner"], pursuit_id, **en)
+    assert [enlace.activo for enlace in listado] == [True, False]
+
+
 def test_el_informe_semanal_no_llega_a_quien_salio_ni_a_una_cuenta_de_baja(equipo):
     from scheduler.jobs.informes_programados import _destinatarios
 
@@ -288,7 +309,8 @@ def test_lo_que_ya_estaba_en_la_cola_del_resumen_no_sale(equipo, como):
     assert [d["user_id"] for d in repo.load_pending_digests("weekly")] == [equipo["owner"]]
     # Tampoco cuenta como resumen atascado.
     tope = "2099-01-01"
-    assert repo.digests_sin_enviar(inmediatas=tope, diarias=tope, semanales=tope) == 1
+    cola = repo.digests_sin_enviar(inmediatas=tope, diarias=tope, semanales=tope)
+    assert (cola.pendientes, cola.atrasados) == (1, 1)
 
 
 def test_la_adjudicacion_de_quien_salio_se_avisa_al_equipo(equipo):

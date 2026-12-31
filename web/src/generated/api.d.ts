@@ -24,6 +24,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/altas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Altas por fuente y día frente a lo normal de cada día de la semana */
+        get: operations["resumen_altas_api_v1_admin_altas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/api-keys": {
         parameters: {
             query?: never;
@@ -113,6 +130,23 @@ export interface paths {
         };
         /** Tamaño de la base, sus tablas mayores y cuánto han crecido */
         get: operations["leer_base_datos_api_v1_admin_base_datos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/correos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Correos enviados, fallidos y en espera de los últimos siete días */
+        get: operations["resumen_correos_api_v1_admin_correos_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7356,6 +7390,53 @@ export interface components {
              */
             total: number;
         };
+        /** AltasDia */
+        AltasDia: {
+            /** Altas */
+            altas: number;
+            /**
+             * Dia
+             * Format: date
+             */
+            dia: string;
+            /**
+             * En Curso
+             * @default false
+             */
+            en_curso: boolean;
+            /** Normal */
+            normal: number;
+            /**
+             * Por Debajo
+             * @default false
+             */
+            por_debajo: boolean;
+        };
+        /** AltasFuente */
+        AltasFuente: {
+            /** Con Volumen */
+            con_volumen: boolean;
+            /** Dias */
+            dias: components["schemas"]["AltasDia"][];
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "activa" | "apagada" | "sin_registro";
+            /** Fuente */
+            fuente: string;
+            /** Nombre */
+            nombre: string;
+        };
+        /** AltasResumen */
+        AltasResumen: {
+            /** Dias */
+            dias: string[];
+            /** Fuentes */
+            fuentes: components["schemas"]["AltasFuente"][];
+            /** Generado At */
+            generado_at: string;
+        };
         /**
          * AmbitoCifra
          * @description Qué cuenta una cifra (ADR-014): sobre qué universo y en qué ventana.
@@ -8708,6 +8789,19 @@ export interface components {
             /** N */
             n: number;
         };
+        /** ColaDeCorreoOut */
+        ColaDeCorreoOut: {
+            /** Atrasados */
+            atrasados: number;
+            /** Desde */
+            desde?: string | null;
+            /** Organizaciones */
+            organizaciones?: number | null;
+            /** Pendientes */
+            pendientes: number;
+            /** Usuarios */
+            usuarios?: number | null;
+        };
         /**
          * ColumnCompleteness
          * @description Completeness for a single column.
@@ -9605,6 +9699,19 @@ export interface components {
             /** Texto */
             texto: string;
         };
+        /** CorreosResumen */
+        CorreosResumen: {
+            avisos_en_cola: components["schemas"]["ColaDeCorreoOut"];
+            /** Dias */
+            dias: components["schemas"]["DiaDeCorreo"][];
+            /** Fallos */
+            fallos: components["schemas"]["FalloDeCorreo"][];
+            /** Generado At */
+            generado_at: string;
+            /** Proveedor Informa */
+            proveedor_informa: boolean;
+            resumenes_en_cola: components["schemas"]["ColaDeCorreoOut"];
+        };
         /**
          * CorteDireccion
          * @description Un corte entero: las filas con base y, aparte, las que no la tienen.
@@ -10365,6 +10472,27 @@ export interface components {
         DetailMessage: {
             /** Detail */
             detail: string;
+        };
+        /**
+         * DiaDeCorreo
+         * @description Un día de Madrid. ``None`` es que no se sabe, nunca que fueran cero.
+         */
+        DiaDeCorreo: {
+            /** Aceptados */
+            aceptados?: number | null;
+            /** Avisos */
+            avisos?: number | null;
+            /**
+             * Dia
+             * Format: date
+             */
+            dia: string;
+            /** Quejas */
+            quejas?: number | null;
+            /** Rebotes */
+            rebotes?: number | null;
+            /** Resumenes */
+            resumenes?: number | null;
         };
         /**
          * DiagnosticoDeEntrada
@@ -11504,6 +11632,20 @@ export interface components {
             licitacion_id: string;
             /** Running */
             running: boolean;
+        };
+        /** FalloDeCorreo */
+        FalloDeCorreo: {
+            /**
+             * Dia
+             * Format: date
+             */
+            dia: string;
+            /** Motivo */
+            motivo: string;
+            /** N */
+            n: number;
+            /** Tipo */
+            tipo: string;
         };
         /**
          * FechaFinManualIn
@@ -19448,6 +19590,11 @@ export interface components {
              * @default false
              */
             is_degraded: boolean;
+            /**
+             * Is Disabled
+             * @default false
+             */
+            is_disabled: boolean;
             /** Lag Hours */
             lag_hours?: number | null;
             /** Last Seen Updated */
@@ -21440,6 +21587,48 @@ export interface operations {
             };
         };
     };
+    resumen_altas_api_v1_admin_altas_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AltasResumen"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     listar_claves_api_v1_admin_api_keys_get: {
         parameters: {
             query?: {
@@ -21655,6 +21844,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BaseDatos"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    resumen_correos_api_v1_admin_correos_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorreosResumen"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */

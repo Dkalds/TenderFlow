@@ -74,6 +74,7 @@ from shared.dto import (
     PursuitUpdate,
 )
 from shared.identity import Principal, sujeto_del_principal
+from shared.tenant_context import organizacion_de_la_credencial
 
 log = get_logger(__name__)
 router = APIRouter(tags=["pursuits"])
@@ -293,6 +294,9 @@ async def get_pursuits_agenda(
         tecnologia=tecnologia,
         ccaa=ccaa,
         incluir_mercado=incluir_mercado,
+        # Con la clave del equipo, el usuario es su responsable: sus alertas
+        # privadas son suyas, no de la integración.
+        reglas_privadas=organizacion_de_la_credencial() is None,
     )
 
 

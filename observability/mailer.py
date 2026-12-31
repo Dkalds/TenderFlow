@@ -65,8 +65,29 @@ import requests
 
 from config.settings_correo import CorreoSettings
 from observability.logging import get_logger
+from observability.ops_events import record_event
 
 log = get_logger(__name__)
+
+#: Qué correo es, para poder decir cuál no salió sin guardar ni el destinatario
+#: ni el asunto. Quien envía lo declara; ``otro`` es que no lo dijo.
+TipoCorreo = Literal[
+    "resumen",
+    "aviso",
+    "empresas_vigiladas",
+    "informe_semanal",
+    "informe_mensual",
+    "verificacion",
+    "contrasena",
+    "invitacion",
+    "acceso",
+    "operacion",
+    "otro",
+]
+
+#: ``event_type`` en ``ops_events`` de un correo que no salió. Su ``detail`` es
+#: ``<TipoCorreo>:<motivo>``: nunca la dirección, el asunto ni el texto del error.
+EVENTO_CORREO_FALLIDO = "correo_fallido"
 
 
 class _HttpsResponse(Protocol):
@@ -247,7 +268,8 @@ class Mensaje:
     proveedor (Resend admite varias, Postmark una). ``unsubscribe_url`` es la
     URL de baja: si viene, el correo lleva los encabezados de RFC 8058.
     ``supresion`` dice qué parte de la lista de supresión lo corta
-    (:data:`RespetoSupresion`); por defecto, toda.
+    (:data:`RespetoSupresion`); por defecto, toda. ``tipo`` es el correo que
+    queda escrito si no sale (:data:`EVENTO_CORREO_FALLIDO`).
     """
 
     to: str
@@ -260,6 +282,7 @@ class Mensaje:
     unsubscribe_url: str | None = None
     adjuntos: list[Adjunto] = field(default_factory=list)
     supresion: RespetoSupresion = "todo"
+    tipo: TipoCorreo = "otro"
 
 
 @dataclass(frozen=True)
@@ -821,6 +844,7 @@ def enviar(mensaje: Mensaje) -> ResultadoEnvio:
     preparado = _normalizar(mensaje, settings)
     if isinstance(preparado, ResultadoEnvio):
         log.warning("mailer_invalid_message", error=preparado.error)
+        record_event(EVENTO_CORREO_FALLIDO, detail=f"{mensaje.tipo}:{preparado.motivo}")
         return preparado
 
     backend = str(settings.EMAIL_BACKEND)
@@ -871,5 +895,7 @@ def enviar(mensaje: Mensaje) -> ResultadoEnvio:
             motivo=resultado.motivo,
             error=resultado.error,
         )
+    if not resultado.ok:
+        record_event(EVENTO_CORREO_FALLIDO, detail=f"{mensaje.tipo}:{resultado.motivo}")
     _apuntar_en_supresion(resultado, preparado.to)
     return resultado

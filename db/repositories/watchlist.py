@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, TypedDict
 
 from db.database import connect, connect_read
-from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.base import ColaDeCorreo, rows_to_dicts, typed_rows
 from observability.logging import get_logger
 
 if TYPE_CHECKING:
@@ -320,16 +320,21 @@ class WatchlistRepository:
             )
             return rows_to_dicts(cur)
 
-    def digests_sin_enviar(self, *, inmediatas: str, diarias: str, semanales: str) -> int:
-        """Avisos encolados antes del límite de su frecuencia que siguen sin salir."""
+    def digests_sin_enviar(self, *, inmediatas: str, diarias: str, semanales: str) -> ColaDeCorreo:
+        """Avisos encolados sin salir; atrasados, los de antes del límite de su frecuencia.
+
+        ``afectados`` son personas.
+        """
         with connect_read() as c:
-            total: int = c.execute(
-                "SELECT COUNT(*) FROM pending_digests "
-                "WHERE sent = 0 AND matched_at < CASE frequency "
-                "    WHEN 'immediate' THEN %s WHEN 'weekly' THEN %s ELSE %s END",
+            fila = c.execute(
+                "SELECT COUNT(*), "
+                "  COUNT(*) FILTER (WHERE matched_at < CASE frequency "
+                "    WHEN 'immediate' THEN %s WHEN 'weekly' THEN %s ELSE %s END), "
+                "  COUNT(DISTINCT COALESCE(user_id::text, user_key)), MIN(matched_at) "
+                "FROM pending_digests WHERE sent = 0",
                 (inmediatas, semanales, diarias),
-            ).fetchone()[0]
-        return total
+            ).fetchone()
+        return ColaDeCorreo(*fila)
 
     def resumenes_por_dia(self, user_id: int, *, desde: str) -> list[ResumenDeUnDia]:
         """Avisos agrupados en correo de esa persona, por día en que se encolaron.

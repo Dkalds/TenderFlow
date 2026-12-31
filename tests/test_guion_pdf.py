@@ -167,6 +167,19 @@ class TestCacheYDescarga:
         assert [criterio.criterio for criterio in guion.criterios] == ["Memoria"]
         assert guion.criterios[0].puntos[0].sin_base
 
+    @pytest.mark.parametrize(
+        ("peso", "esperado"), [("40", 40.0), ("140", None), ("-1", None), ("NaN", None)]
+    )
+    def test_un_peso_que_no_es_un_porcentaje_no_tumba_el_guion(
+        self, llm: MagicMock, peso: str, esperado: float | None
+    ) -> None:
+        cuerpo = (
+            '{"criterios": [{"criterio": "M", "puntos": [{"texto": "Plan."}], "peso_pct": %s}]}'
+        )
+        llm.side_effect = [iter([cuerpo % peso])]
+
+        assert generar_guion("EXP-1").criterios[0].peso_pct == esperado
+
     def test_generar_deja_el_guion_para_la_descarga(self, llm: MagicMock) -> None:
         generado = generar_guion("EXP-1")
         assert generar_guion("EXP-1") == generado

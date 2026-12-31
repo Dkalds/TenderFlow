@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
 import api.auth as auth
+from api.routes._exports_calendario import _firma_calendario
 from config import settings
 from db.access_grants import is_access_granted, revoke_access
 from db.database import connect
@@ -56,6 +58,21 @@ def test_revocar_la_concesion_corta_la_clave_personal(kind: str, value: str) -> 
     revoke_access(concesion)
 
     assert _estado(clave) == 401
+
+
+def test_el_enlace_del_calendario_se_corta_con_la_concesion(client: TestClient) -> None:
+    concesion = _conceder("email", "ana@cliente.example")
+    ana = crear_usuario("ana@cliente.example")
+    enlace = {"u": ana, "t": _firma_calendario(ana)}
+
+    def estado() -> int:
+        return client.get("/api/v1/exports/calendario.ics", params=enlace).status_code
+
+    assert estado() == 200
+    revoke_access(concesion)
+    assert estado() == 401
+    set_admin(ana, True)
+    assert estado() == 200
 
 
 def test_quien_conserva_otra_via_de_entrada_conserva_su_clave(

@@ -35,6 +35,11 @@ from typing import Literal
 #:   borrarla del inventario y dejar de contarla.
 EstadoCobertura = Literal["activa", "opcional", "fuera_de_alcance"]
 
+#: ``status`` con el que un conector declara en ``source_ingestion_health``
+#: «estoy apagado a propósito» (le falta su variable de entorno obligatoria).
+#: Apagada no es rota: el conector lo escribe y no se la vigila ni se la cuenta.
+ESTADO_FUENTE_APAGADA = "disabled"
+
 
 @dataclass(frozen=True)
 class RegisteredSource:

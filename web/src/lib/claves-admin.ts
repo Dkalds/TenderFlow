@@ -44,6 +44,10 @@ export const adminKeys = {
   avisos: ["admin", "avisos"] as const,
   /** Tamaño de la base y de sus tablas (`/admin/base-datos`). */
   baseDatos: ["admin", "base-datos"] as const,
+  /** Licitaciones nuevas por fuente y día (`/admin/altas`). */
+  altas: ["admin", "altas"] as const,
+  /** Correos enviados, fallidos y en espera (`/admin/correos`). */
+  correos: ["admin", "correos"] as const,
 };
 
 /** Lista de feature flags del backend. */

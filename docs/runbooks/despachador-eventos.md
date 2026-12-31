@@ -31,8 +31,10 @@ reabre el evento** (`db.events.release_channel`), así que no se pierde aunque
 la otra pasada ya lo hubiera dado por despachado. Dentro del correo inmediato y
 de los webhooks, un destinatario que falla no frena a los demás ni los repite:
 cada uno que ya lo recibió deja su propia fila en `domain_event_dispatches`, con
-`canal` = `digest:<organización>:<usuario>` o `webhook:<id>`, y el reintento
-solo sale a los que faltan. En el stack local
+`canal` = `digest:<organización>:<usuario>`, `digest:<entrada>` (la watchlist de
+instancia) o `webhook:<id>`, y el reintento solo sale a los que faltan. El aviso
+inmediato de esa watchlist no caduca: se reintenta en cada pasada hasta que sale o
+hasta que la dirección queda suprimida. En el stack local
 (docker-compose) el job `event_dispatch` del registry lo corre cada cinco
 minutos (`SCHEDULER_EVENT_DISPATCH_INTERVAL_MINUTES`).
 

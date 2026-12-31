@@ -439,7 +439,10 @@ def generar_guion(licitacion_id: str) -> GuionOferta:
             criterios.append(
                 GuionCriterio(
                     criterio=str(bruto.get("criterio") or "Criterio")[:300],
-                    peso_pct=float(peso) if isinstance(peso, (int, float)) else None,
+                    # Fuera de rango (o NaN) no es un porcentaje: sin peso, el guion vale igual.
+                    peso_pct=float(peso)
+                    if isinstance(peso, (int, float)) and 0 <= peso <= 100
+                    else None,
                     puntos=puntos,
                 )
             )
