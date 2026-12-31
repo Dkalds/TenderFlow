@@ -135,10 +135,10 @@ export function useCosta() {
     titular,
     dias,
     /**
-     * A cuántos días cierra cada una del equipo, por su id: también las que ya no esperan
-     * nada de ti y las que no caben con nombre en `marcas`.
+     * A cuántos días cierra cada una del equipo, por su id: también las ya presentadas y las
+     * que no caben con nombre en `marcas`.
      */
-    delEquipo: new Map([...despachadas, ...tuyas].map(({ id, dias }) => [id, dias])),
+    delEquipo: new Map([...despachadas.filter(({ cuenta }) => cuenta), ...tuyas].map(({ id, dias }) => [id, dias])),
     marcas,
     tramo,
     sonPocas,

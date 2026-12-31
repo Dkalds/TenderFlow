@@ -40,7 +40,6 @@ it.each<[string, Partial<Cierre>]>([
 it.each<[string, Partial<Cierre>, Record<string, unknown>]>([
   ["su importe y su fase", { fase: "preparing" }, { Importe: "120.000 €", Fase: "Preparando oferta" }],
   ["que el importe no se ha publicado", { importe: null }, { Importe: "Sin publicar" }],
-  ["un importe de cero, que no es lo mismo", { importe: 0 }, { Importe: "0 €" }],
   ["cuándo se publicó", { publicada: "2026-12-29T09:00:00Z" }, { Importe: "120.000 €", Publicada: "29 dic" }],
 ])("enseña %s, y nada que no se sepa", (_caso, cambios, datos) => {
   montar(cambios);

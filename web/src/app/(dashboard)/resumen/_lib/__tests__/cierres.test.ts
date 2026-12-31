@@ -88,6 +88,7 @@ describe("lo tuyo", () => {
         enAgenda("PRESENTADA", "2027-01-05", { banda: "en_resolucion" }),
         enAgenda("PASADA", HOY, { banda: "plazo_pasado" }),
         enAgenda("DESCARTADA", HOY, { decision: "no_go" }),
+        enAgenda("ANULADA", "2027-01-08", { banda: "plazo_pasado", expediente_cerrado: true }),
         enAgenda("AYER", "2026-12-30", { banda: "en_resolucion" }),
         enAgenda("SIN-FECHA", null, { banda: "en_resolucion" }),
         enAgenda("CONTRATO", HOY, { kind: "contrato", banda: "en_resolucion" }),
@@ -96,9 +97,11 @@ describe("lo tuyo", () => {
       HOY,
     );
     expect(despachadas).toEqual([
-      { id: "PRESENTADA", dias: 5 },
-      { id: "PASADA", dias: 0 },
-      { id: "DESCARTADA", dias: 0 },
+      { id: "PRESENTADA", dias: 5, cuenta: true },
+      { id: "PASADA", dias: 0, cuenta: true },
+      // Ni la que descartaste es ya tuya ni la anulada cierra ese día.
+      { id: "DESCARTADA", dias: 0, cuenta: false },
+      { id: "ANULADA", dias: 8, cuenta: false },
     ]);
   });
 });
@@ -213,7 +216,8 @@ describe("el resto con nombre", () => {
         dias: 5,
         hora: null,
         corto: "ENAIRE",
-        importe: 0,
+        // La fuente manda un cero cuando no lo publica.
+        importe: null,
         href: "/detalle?lic=B%2F2",
         publicada: "2026-12-20",
       }),

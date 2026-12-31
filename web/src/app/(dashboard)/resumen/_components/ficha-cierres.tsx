@@ -102,7 +102,8 @@ function Mayores({ fecha, cierran, onReintentar }: { fecha: string; cierran: num
                 </span>{" "}
                 {item.organo_contratacion && <span className="sr-only">{item.titulo}</span>}{" "}
                 <span className="tf-tnum flex-none font-semibold">
-                  {item.importe == null ? EMPTY : formatCompactCurrency(item.importe)}
+                  {/* Un cero es que la fuente no lo dio. */}
+                  {item.importe ? formatCompactCurrency(item.importe) : EMPTY}
                 </span>
               </Link>
             </li>

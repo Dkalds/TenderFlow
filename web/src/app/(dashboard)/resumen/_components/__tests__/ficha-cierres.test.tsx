@@ -64,8 +64,8 @@ describe("la ficha de un día", () => {
         "/detalle?tecnologia=SAP&lic=S%26C+2026%2F58",
       ],
       ["Universidad de León Licencias ofimáticas —", "/detalle?tecnologia=SAP&lic=EXP-2"],
-      // Sin órgano se la conoce por su título, una sola vez. Cero publicado no es «sin publicar».
-      [expect.stringMatching(/^Nube híbrida +0\s€$/), "/detalle?tecnologia=SAP&lic=EXP-3"],
+      // Sin órgano se la conoce por su título, una sola vez. Un cero es que no se publicó el importe.
+      [expect.stringMatching(/^Nube híbrida +—$/), "/detalle?tecnologia=SAP&lic=EXP-3"],
     ]);
     expect(screen.getByText("Soporte del padrón")).toHaveClass("sr-only");
     expect(screen.getByText("En 8 días. Las mayores:")).toBeInTheDocument();

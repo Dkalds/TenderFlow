@@ -138,17 +138,19 @@ export function useImportarEmpresa() {
       }
       return propuesta;
     },
+    // También si falla: son varias escrituras y las primeras pueden haber entrado.
+    onSettled: () => {
+      if (typeof organizationId !== "number") return;
+      void queryClient.invalidateQueries({ queryKey: organizationKeys.all });
+      // Los paneles de debajo guardan la lista entera: con la de antes, borrarían lo importado.
+      void queryClient.invalidateQueries({ queryKey: organizationKeys.nifs(organizationId) });
+      void queryClient.invalidateQueries({ queryKey: organizationKeys.capabilities(organizationId) });
+      void queryClient.invalidateQueries({ queryKey: organizationKeys.settings(organizationId) });
+      void queryClient.invalidateQueries({ queryKey: radarKeys.scoring });
+      void queryClient.invalidateQueries({ queryKey: watchlistKeys.rules });
+      void queryClient.invalidateQueries({ queryKey: pursuitKeys.all });
+    },
     onSuccess: (propuesta) => {
-      if (typeof organizationId === "number") {
-        void queryClient.invalidateQueries({ queryKey: organizationKeys.all });
-        // Los paneles de debajo guardan la lista entera: con la de antes, borrarían lo importado.
-        void queryClient.invalidateQueries({ queryKey: organizationKeys.nifs(organizationId) });
-        void queryClient.invalidateQueries({ queryKey: organizationKeys.capabilities(organizationId) });
-        void queryClient.invalidateQueries({ queryKey: organizationKeys.settings(organizationId) });
-        void queryClient.invalidateQueries({ queryKey: radarKeys.scoring });
-        void queryClient.invalidateQueries({ queryKey: watchlistKeys.rules });
-        void queryClient.invalidateQueries({ queryKey: pursuitKeys.all });
-      }
       const partes = [
         propuesta.tecnologias.length > 0 ? `${propuesta.tecnologias.length} tecnologías` : null,
         propuesta.cpvs.length > 0 ? `${propuesta.cpvs.length} CPV` : null,

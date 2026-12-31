@@ -5,7 +5,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { conProveedores } from "@/test/proveedores";
-import { cuerpos, servir } from "@/test/respuesta-api";
+import { cuerpos, respuesta, servir } from "@/test/respuesta-api";
 import { useImportarEmpresa } from "../../_hooks/use-importar-empresa";
 import { OrganizacionCapacidadCard } from "../organizacion-capacidad-card";
 import { OrganizacionNifsCard } from "../organizacion-nifs-card";
@@ -35,14 +35,15 @@ function Importar() {
   return <button onClick={() => importar.mutate(propuesta)}>Importar</button>;
 }
 
-/** Los dos paneles y la importación, contra una API que recuerda lo que se le guarda. */
-function pintar() {
+/** Los dos paneles y la importación, contra una API que recuerda lo que se le guarda, salvo en `rechaza`. */
+function pintar(rechaza?: string) {
   const guardado: Record<string, object> = {
     nifs: { nifs: [{ nif: NIF, razon_social: "Acme", principal: true }] },
     capabilities: { referencias: [referencia("AEAT", 2024), referencia("SEPE", 2023)] },
   };
   const api = servir((url, metodo, init) => {
     const recurso = url.split("/").at(-1)!;
+    if (metodo === "PUT" && recurso === rechaza) return respuesta(422, { detail: "Demasiadas referencias" });
     if (metodo === "PUT") guardado[recurso] = JSON.parse(String(init!.body)) as object;
     return { organization_id: 7, ...guardado[recurso] };
   });
@@ -59,8 +60,11 @@ function pintar() {
 }
 const pulsar = (nombre: string) => fireEvent.click(screen.getByRole("button", { name: nombre }));
 
-it("los NIF guardados con un borrador abierto llevan también el importado", async () => {
-  const { api, ultimo } = pintar();
+it.each([
+  ["entera", undefined],
+  ["a medias, porque falla la capacidad", "capabilities"],
+])("los NIF guardados con un borrador abierto llevan también el importado: %s", async (_caso, rechaza) => {
+  const { api, ultimo } = pintar(rechaza);
   fireEvent.change(await screen.findByLabelText("Razón social"), { target: { value: "Acme SL" } });
   pulsar("Importar");
   expect(await screen.findByDisplayValue(NIF_IMPORTADO)).toBeInTheDocument();

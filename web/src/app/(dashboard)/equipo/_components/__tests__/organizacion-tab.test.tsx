@@ -242,6 +242,19 @@ describe("OrganizacionTab", () => {
     expect(await screen.findByLabelText(CAMPO)).toHaveValue("");
   });
 
+  it("lo que se deja a medio editar en una organización no se ofrece guardar en otra", async () => {
+    const { rerender } = pintar(PARCIAL);
+    fireEvent.change(await screen.findByDisplayValue("ISO/IEC 27001"), { target: { value: "ENS alto" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Añadir NIF" }));
+    expect(screen.getByLabelText("NIF / CIF")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Guardar perfil" })).toBeInTheDocument();
+
+    rerender(<OrganizacionTab organizationId={8} canManage isPersonal={false} />);
+    expect(await screen.findByDisplayValue("ISO/IEC 27001")).toBeInTheDocument();
+    expect(screen.queryByLabelText("NIF / CIF")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Guardar perfil" })).not.toBeInTheDocument();
+  });
+
   it.each([
     ["ya hay alguna", 1],
     ["no se pueden comprobar", null],

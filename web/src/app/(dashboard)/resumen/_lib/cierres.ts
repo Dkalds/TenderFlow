@@ -75,11 +75,22 @@ const despachada = ({ banda, decision }: PipelineAgendaItem) =>
 const cierreDe = ({ kind, due_kind, due_date }: PipelineAgendaItem, hoy: string) =>
   kind === "pursuit" && due_kind !== "relicitacion" ? plazo(due_date?.slice(0, 10), hoy) : null;
 
-/** Lo de tu equipo que cierra de hoy en adelante y ya no espera nada de ti: cada licitación y sus días. */
+/**
+ * Lo de tu equipo que cierra de hoy en adelante y ya no espera nada de ti: cada licitación
+ * y sus días. `cuenta` si es una de las que cierran ese día y sigue siendo tuya: ni la
+ * descartaste ni está cerrado su expediente, que el mercado ya no cuenta.
+ */
 export const despachadasDe = (items: readonly PipelineAgendaItem[], hoy: string) =>
   items.flatMap((item) => {
     const cuando = cierreDe(item, hoy);
-    return cuando && despachada(item) ? [{ id: item.licitacion_id, dias: cuando.dias }] : [];
+    if (!cuando || !despachada(item)) return [];
+    return [
+      {
+        id: item.licitacion_id,
+        dias: cuando.dias,
+        cuenta: item.decision !== "no_go" && !item.expediente_cerrado,
+      },
+    ];
   });
 
 /** Tus oportunidades que aún admiten oferta, por orden de cierre. Dos lotes de la misma licitación son una. */
@@ -169,7 +180,8 @@ export function otrasDe(
         ...cuando,
         clase: "otra",
         ccaa: item.ccaa ?? null,
-        importe: item.importe ?? null,
+        // Un cero es que la fuente no lo dio, como en la agenda y en el Radar.
+        importe: item.importe || null,
         href: `/detalle?lic=${encodeURIComponent(item.id_externo)}`,
         publicada: item.fecha_publicacion,
       },

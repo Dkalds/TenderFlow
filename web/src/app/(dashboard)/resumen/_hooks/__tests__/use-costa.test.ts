@@ -332,6 +332,20 @@ describe("lo tuyo, con un filtro que la agenda no aplica", () => {
     await listo(fuera.result);
     expect(fuera.result.current.titular?.lineas).toEqual(["Hoy cierran 4.", "Nada tuyo."]);
   });
+
+  it.each<[string, Partial<PipelineAgendaItem>]>([
+    ["descartada con un No-Go", { decision: "no_go" }],
+    ["de un expediente ya cerrado", { banda: "plazo_pasado", expediente_cerrado: true }],
+  ])("la ficha de su día no llama tuya a una %s, y el mapa tampoco la recomienda", async (_caso, cambios) => {
+    const { result } = montar({
+      [CIERRES]: cierres(12),
+      [AGENDA]: agenda({ ...TUYA, ...cambios }),
+      [LICITACIONES]: { items: [{ id_externo: TUYA.licitacion_id, titulo: "ERP", fecha_limite: TUYA.due_date }] },
+    });
+    await listo(result);
+    expect(result.current.delEquipo.size).toBe(0);
+    expect(result.current.marcas.map(({ id }) => id)).toEqual(["JAEN", "CANAL"]);
+  });
 });
 
 const FUENTES = [

@@ -76,8 +76,7 @@ export function OrganizacionTab({
   // El panel no espera a su contenido: el primer paso del Resumen salta a él.
   const descubrir = sinOportunidades && (
     <PanelAnclado id="encuentra-licitaciones" title="Encuentra licitaciones para tu empresa">
-      {/* Con `key`: lo buscado para una organización no se queda al pasar a otra. */}
-      <Descubrir key={organizationId} canManage={canManage} />
+      <Descubrir canManage={canManage} />
     </PanelAnclado>
   );
 
@@ -90,7 +89,8 @@ export function OrganizacionTab({
     );
   }
   return (
-    <div ref={contenido} className="space-y-8">
+    // Con `key`: lo buscado o a medio editar en una organización no se guarda en otra al cambiar.
+    <div key={organizationId} ref={contenido} className="space-y-8">
       <Seccion titulo="Con qué te presentas">
         {isPersonal ? (
           <>
