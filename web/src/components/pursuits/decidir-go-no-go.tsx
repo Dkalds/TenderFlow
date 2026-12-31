@@ -65,6 +65,7 @@ export function DecidirGoNoGo({
   onGuardar,
   variant = "tinted",
   className,
+  align = "end",
   sobre,
 }: {
   etiqueta?: string;
@@ -76,6 +77,8 @@ export function DecidirGoNoGo({
   /** `quiet` en una fila en reposo; con tinte cuando es el paso que toca. */
   variant?: ButtonProps["variant"];
   className?: string;
+  /** A qué borde del botón se alinea la capa: `start` cuando el botón está a la izquierda. */
+  align?: "start" | "end";
   /** De qué oportunidad es, para quien oye el botón fuera de su tarjeta. */
   sobre?: string;
 }) {
@@ -123,7 +126,7 @@ export function DecidirGoNoGo({
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        align="end"
+        align={align}
         aria-label={fija ? decisionLabel(fija) : "Decisión"}
         className="w-[320px] max-w-[calc(100vw-2rem)] p-3"
         // La capa se pinta fuera de la fila pero sus eventos burbujean por el

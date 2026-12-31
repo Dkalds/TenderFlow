@@ -56,6 +56,9 @@ export function usePuntuarCriterio(pursuitId: number) {
   const organizationId = useActiveOrganizationId();
   return useMutation({
     meta: { errorTitle: "No se pudo guardar la puntuación" },
+    // De una en una: cada respuesta trae la matriz entera, y dos a la vez podrían
+    // llegar cambiadas de orden y dejar en pantalla la más vieja.
+    scope: { id: `go-no-go-${pursuitId}` },
     mutationFn: (entrada: PuntuarCriterioInput) =>
       apiMutate<PuntuacionGoNoGo>("PUT", ruta(pursuitId, organizationId), entrada),
     onSuccess: (puntuacion) => {

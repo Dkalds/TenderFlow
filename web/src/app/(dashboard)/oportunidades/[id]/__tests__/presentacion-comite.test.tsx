@@ -61,15 +61,14 @@ beforeEach(() => {
 });
 const titulares = () => screen.getAllByRole("heading", { level: 3 }).map((t) => t.textContent);
 
-/** La presentación con el botón que la abre, como en la cabecera de la ficha. */
-function Montada({ cambios }: { cambios?: Partial<Pursuit> }) {
+/** La presentación con el botón que la abre, como en el menú de la ficha. */
+function Montada({ cambios, cerrada = false }: { cambios?: Partial<Pursuit>; cerrada?: boolean }) {
   const pursuit = oportunidad({ status: "go_no_go", ...cambios });
-  const [abierta, setAbierta] = React.useState(true);
-  const boton = React.useRef<HTMLButtonElement>(null);
+  const [abierta, setAbierta] = React.useState(!cerrada);
   return (
     <>
-      <button ref={boton}>Presentar</button>
-      {abierta ? <PresentacionComite pursuit={pursuit} onCerrar={() => setAbierta(false)} volverA={boton} /> : null}
+      <button onClick={() => setAbierta(true)}>Presentar</button>
+      {abierta ? <PresentacionComite pursuit={pursuit} onCerrar={() => setAbierta(false)} /> : null}
     </>
   );
 }
@@ -187,9 +186,12 @@ describe("PresentacionComite", () => {
   });
 
   it("al cerrar, el foco vuelve al botón que la abrió", async () => {
-    render(<Montada />);
-    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Presentar" })).toHaveFocus());
+    render(<Montada cerrada />);
+    const boton = screen.getByRole("button", { name: "Presentar" });
+    boton.focus();
+    fireEvent.click(boton);
+    fireEvent.click(await screen.findByRole("button", { name: "Cerrar" }));
+    await waitFor(() => expect(boton).toHaveFocus());
   });
 });
 

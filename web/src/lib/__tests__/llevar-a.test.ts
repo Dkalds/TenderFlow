@@ -1,6 +1,6 @@
 import { cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { llevarA, useSaltoAlPerfil } from "../llevar-a";
+import { cuandoEste, llevarA, useSaltoAlPerfil } from "../llevar-a";
 
 /**
  * El salto a un panel de la ficha desplaza solo su contenedor con scroll: con
@@ -53,6 +53,27 @@ describe("llevarA", () => {
 
   it("sin el panel en la página no hace nada", () => {
     expect(() => llevarA("no-existe")).not.toThrow();
+  });
+
+  it("descuenta lo que tapa una barra pegada arriba", () => {
+    const { scrollTo } = montar();
+    (document.getElementById("scroll") as HTMLElement).style.scrollPaddingTop = "64px";
+    llevarA("destino");
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 100 + (866 - 266) - 64 - 16 }));
+  });
+});
+
+describe("cuandoEste", () => {
+  it("espera a que llegue lo que se busca, y lo hace una vez", async () => {
+    const algo = vi.fn();
+    cuandoEste("#tarde", algo);
+    await new Promise((listo) => requestAnimationFrame(listo));
+    expect(algo).not.toHaveBeenCalled();
+    document.body.innerHTML = '<p id="tarde"></p>';
+    await vi.waitFor(() => expect(algo).toHaveBeenCalledOnce());
+    document.body.append("otro cambio");
+    await Promise.resolve();
+    expect(algo).toHaveBeenCalledOnce();
   });
 });
 

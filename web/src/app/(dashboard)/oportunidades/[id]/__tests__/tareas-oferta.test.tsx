@@ -9,7 +9,9 @@ vi.mock("@/app/(dashboard)/mi-pipeline/_components/agenda/agenda-tareas", () => 
   AgendaTareas: () => <p>lista de tareas</p>,
 }));
 
+import { FichaProvider, type Ficha } from "../_components/ficha-contexto";
 import { TareasOferta } from "../_components/tareas-oferta";
+import { oportunidad } from "../../__tests__/oportunidad";
 
 /** Avisa a los observadores que siguen puestos, como hace el navegador al cambiar el alto. */
 const observadores = new Set<() => void>();
@@ -35,16 +37,19 @@ afterEach(() => {
   window.location.hash = "";
 });
 
-const montar = () =>
+/** La ficha dice si van abiertas: con el ancla en la dirección, desde el principio. */
+const montar = (tareas: boolean) =>
   render(
-    <div role="tabpanel">
-      <TareasOferta pursuitId={9} organizationId={7} />
-    </div>,
+    <FichaProvider value={{ pursuit: oportunidad(), abiertas: { tareas }, alternar: vi.fn() } as unknown as Ficha}>
+      <div role="tabpanel">
+        <TareasOferta />
+      </div>
+    </FichaProvider>,
   );
 
-it("con el ancla se abre y lleva hasta él mientras carga lo de encima, hasta que la persona toca algo", () => {
+it("con el ancla lleva hasta él mientras carga lo de encima, hasta que la persona toca algo", () => {
   window.location.hash = "#tareas-oferta";
-  montar();
+  montar(true);
   expect(screen.getByText("lista de tareas")).toBeInTheDocument();
 
   cambiaElAlto();
@@ -57,7 +62,7 @@ it("con el ancla se abre y lleva hasta él mientras carga lo de encima, hasta qu
 });
 
 it("sin el ancla va plegado y no mueve la página", () => {
-  montar();
+  montar(false);
   expect(screen.queryByText("lista de tareas")).not.toBeInTheDocument();
   cambiaElAlto();
   expect(llevarA).not.toHaveBeenCalled();
