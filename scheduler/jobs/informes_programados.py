@@ -146,7 +146,7 @@ def _enviar(fila: ProgramacionRow, informe: Any, destinos: list[tuple[int | None
         pdf = render_pdf(informe)
         adjuntos = [Adjunto(nombre_pdf(informe), pdf, "application/pdf")]
     except Exception:
-        # Sin PDF el correo sigue teniendo las mismas tablas en HTML. Perder el
+        # Sin PDF el correo sigue llevando las mismas cifras en HTML. Perder el
         # adjunto es peor que perder el informe entero, pero mucho menos.
         log.warning("informe_pdf_fallido", organization_id=fila["organization_id"], exc_info=True)
         adjuntos = []
@@ -172,7 +172,7 @@ def _enviar(fila: ProgramacionRow, informe: Any, destinos: list[tuple[int | None
             Mensaje(
                 to=correo,
                 subject=informe.asunto,
-                html=render_html(informe, url_baja=url_baja),
+                html=render_html(informe, url_baja=url_baja, base_url=base, con_pdf=bool(adjuntos)),
                 tags=["informe-semanal"],
                 unsubscribe_url=url_baja,
                 adjuntos=adjuntos,

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import html
 import secrets
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
@@ -13,7 +12,7 @@ from db.password_reset import create_reset_token_for_email, create_reset_token_f
 from observability.alerts import enviar_email_transaccional
 from observability.logging import get_logger
 from services.app_urls import url_absoluta
-from services.email_html import CERRAR_DOCUMENTO, ESTILO_ENLACE, abrir_documento
+from services.email_html import documento_de_cuenta
 from services.solicitudes_acceso import url_de_login
 from shared.audit_events import AUTH_PASSWORD_RESET_REQUESTED
 
@@ -125,19 +124,15 @@ def avisar_segundo_factor_quitado(email: str) -> bool:
         "Si lo pediste tú, entra y vuelve a activarla en Ajustes.",
         "Si no lo pediste, cambia ahora tu contraseña y vuelve a activarla.",
     ]
-    boton = (
-        f'<p><a href="{html.escape(enlace)}" style="{ESTILO_ENLACE}">Cambiar contraseña</a></p>'
-        if enlace
-        else ""
-    )
     enviado = enviar_email_transaccional(
         to_addr=email,
         subject="Se ha quitado la verificación en dos pasos de tu cuenta de Outvey",
         texto="\n\n".join([*parrafos, *([enlace] if enlace else []), "— Outvey"]),
-        html=abrir_documento(max_ancho=600)
-        + "".join(f"<p>{html.escape(p)}</p>" for p in parrafos)
-        + boton
-        + CERRAR_DOCUMENTO,
+        html=documento_de_cuenta(
+            "Se ha quitado la verificación en dos pasos",
+            parrafos,
+            accion=("Cambiar contraseña", enlace) if enlace else None,
+        ),
         tags=("dos-pasos-quitada",),
         # Aviso de seguridad: una queja no puede ocultárselo.
         supresion="rebote",
@@ -165,22 +160,19 @@ def send_password_reset_email(
         return False
     reset_url = f"{login_url.removesuffix('/login')}/restablecer-contrasena#token={quote(token)}"
 
-    text = (
-        f"{motivo}\n\nEl enlace caduca en 30 minutos y sólo puede usarse una vez.\n\n"
-        f"{reset_url}\n\nSi no lo solicitaste, ignora este correo."
-    )
-    html_body = (
-        abrir_documento(max_ancho=600) + f"<p>{html.escape(motivo)}</p>"
-        "<p>El enlace caduca en 30 minutos y sólo puede usarse una vez.</p>"
-        f'<p><a href="{html.escape(reset_url)}" style="{ESTILO_ENLACE}">'
-        f"{html.escape(accion)}</a></p>"
-        "<p>Si no lo solicitaste, ignora este correo.</p>" + CERRAR_DOCUMENTO
-    )
+    caducidad = "El enlace caduca en 30 minutos y sólo puede usarse una vez."
+    nota = "Si no lo solicitaste, ignora este correo."
     sent = enviar_email_transaccional(
         to_addr=email,
         subject=asunto,
-        texto=text,
-        html=html_body,
+        texto=f"{motivo}\n\n{caducidad}\n\n{reset_url}\n\n{nota}",
+        html=documento_de_cuenta(
+            asunto.removesuffix(" de Outvey"),
+            [motivo],
+            accion=(accion, reset_url),
+            despues=caducidad,
+            nota=nota,
+        ),
         supresion="rebote",
         tipo="contrasena",
     )
@@ -216,22 +208,15 @@ def send_password_changed_email(email: str) -> bool:
         "revisa la verificación en dos pasos en Ajustes.",
     ]
     texto = "\n\n".join([*parrafos, *([enlace] if enlace else []), "— Outvey"])
-    boton = (
-        f'<p><a href="{html.escape(enlace)}" style="{ESTILO_ENLACE}">Elegir otra contraseña</a></p>'
-        if enlace
-        else ""
-    )
-    html_body = (
-        abrir_documento(max_ancho=600)
-        + "".join(f"<p>{html.escape(p)}</p>" for p in parrafos)
-        + boton
-        + CERRAR_DOCUMENTO
-    )
     enviado = enviar_email_transaccional(
         to_addr=email,
         subject=_ASUNTO_CAMBIADA,
         texto=texto,
-        html=html_body,
+        html=documento_de_cuenta(
+            _ASUNTO_CAMBIADA,
+            parrafos,
+            accion=("Elegir otra contraseña", enlace) if enlace else None,
+        ),
         tags=("contrasena-cambiada",),
         # Aviso de seguridad: una queja no puede ocultarle que le cambiaron la clave.
         supresion="rebote",
