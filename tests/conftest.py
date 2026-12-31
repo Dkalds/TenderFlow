@@ -378,6 +378,17 @@ def _clear_service_data_caches():
 
 
 @pytest.fixture(autouse=True)
+def _senal_de_ingesta_por_proceso(monkeypatch, tmp_path_factory):
+    """Da a cada proceso de pytest su propio fichero de señal de ingesta.
+
+    El de ``DATA_DIR`` lo comparten todos los de ``-n auto``: un test que avisa de
+    una ingesta invalidaba la caché que otro estaba midiendo en ese momento.
+    """
+    ruta = tmp_path_factory.getbasetemp() / ".cache_invalidation"
+    monkeypatch.setattr("db.cache_signal._signal_path", lambda: ruta)
+
+
+@pytest.fixture(autouse=True)
 def _vacia_buffer_ops_events():
     """Empieza cada test con el buffer de ``ops_events`` vacío.
 
