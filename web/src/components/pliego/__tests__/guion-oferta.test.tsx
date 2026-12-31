@@ -22,6 +22,7 @@ import { toast } from "@/lib/toast";
 import { GuionOfertaPanel } from "@/components/pliego/guion-oferta";
 import { guionAMarkdown, type GuionOferta } from "@/hooks/use-guion-oferta";
 import { useOrganizationStore } from "@/lib/organization-store";
+import { TIPO_IA_APAGADA } from "@/lib/query-feedback";
 import { callMethod, callUrl } from "@/test/respuesta-api";
 import { fetchPorRuta, renderConQuery } from "./pliego-render";
 
@@ -160,6 +161,14 @@ describe("GuionOfertaPanel", () => {
     generar([/\/guion$/, { detail: "Tope mensual alcanzado" }, 429]);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Presupuesto de IA agotado: Tope mensual alcanzado");
+  });
+
+  it("con la IA apagada lo dice, y no habla de presupuesto", async () => {
+    generar([/\/guion$/, { type: TIPO_IA_APAGADA, detail: "La IA está apagada por el administrador." }, 429]);
+
+    const aviso = await screen.findByRole("alert");
+    expect(aviso).toHaveTextContent("La IA está apagada por el administrador.");
+    expect(aviso).not.toHaveTextContent("Presupuesto");
   });
 });
 

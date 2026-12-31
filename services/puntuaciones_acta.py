@@ -198,7 +198,10 @@ def extraer_puntuaciones(
     reintentos de la cola dentro de una pasada no lo agotan. Tampoco suma que la
     plataforma no sirva ningún acta (:class:`JobSinReintento`: un intento por pasada):
     nadie más las descarga, y con el tope agotado no se leerían cuando vuelva.
+    Sin presupuesto o con la IA apagada (``LLMBudgetExceeded``) relanza sin guardar
+    nada: el acta no se ha leído ni ha fallado.
     """
+    from llm.budget import LLMBudgetExceeded
     from services.modelos_llm import modelo_para
 
     model = modelo_para("fichas", model)
@@ -214,6 +217,8 @@ def extraer_puntuaciones(
             error_detail=lectura.error_detail,
             filas=lectura.filas,
         )
+    except LLMBudgetExceeded:
+        raise
     except Exception as exc:
         log.warning("puntuaciones_acta_fallida", licitacion_id=licitacion_id, error=str(exc)[:200])
         repo.guardar(

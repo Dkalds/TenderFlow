@@ -43,7 +43,7 @@ export function RevisionOrganosCard() {
   const sinPermiso = error instanceof ApiError && error.status === 403;
 
   return (
-    <Panel>
+    <Panel id="organos">
       <PanelTitle as="h2" title="Órganos dudosos" actions={<InsigniaPendientes n={data?.total} />} />
       <p className="text-tf-meta text-muted-foreground mb-3 max-w-prose">
         Nombres de órgano que se parecen a uno conocido. Se deciden solos con cada actualización de datos; si uno está

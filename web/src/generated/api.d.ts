@@ -223,6 +223,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/expedientes/{id_externo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Qué ha pasado con un expediente: fuente, duplicados, documentos, ficha y colas */
+        get: operations["diagnostico_expediente_api_v1_admin_expedientes__id_externo__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gasto de la IA, topes, quién la usa hoy y modelo de cada tarea */
+        get: operations["estado_ia_api_v1_admin_ia_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/pliegos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pliegos de lo que está en plazo: documentos, texto, fichas y por qué fallan */
+        get: operations["resumen_pliegos_api_v1_admin_pliegos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/revision/duplicados": {
         parameters: {
             query?: never;
@@ -3248,8 +3299,9 @@ export interface paths {
          *     minutos de spinner con la conexión abierta. Aquí la request
          *     devuelve 202 al instante con el ``job_id`` del trabajo encolado; el cliente
          *     sondea ``…/ficha-pliego/estado`` (o ``GET /jobs/{job_id}`` para el detalle)
-         *     y relee la ficha al terminar. Idempotente: con una extracción ya en cola
-         *     responde 202 con el mismo ``job_id``.
+         *     y relee la ficha al terminar. Idempotente: con una extracción ya en marcha,
+         *     la haya pedido quien la haya pedido, responde 202 con su estado y no encola
+         *     otra.
          */
         post: operations["extract_tender_fact_sheet_async_api_v1_licitaciones__id_externo__ficha_pliego_extract_async_post"];
         delete?: never;
@@ -4110,11 +4162,9 @@ export interface paths {
          * Activar una versión concreta (rollback o promote)
          * @description Activa la ``version`` indicada. Requiere ser administrador.
          *
-         *     Antes exigía ``require_scope("admin")``, que solo entiende de API keys: un
-         *     administrador con sesión de navegador no podía activar ni revertir un
-         *     modelo desde ``/ops``, que es donde el producto pone ese botón. Para una
-         *     API key no cambia nada — ``require_any_auth`` solo la marca ``is_admin``
-         *     si su dueño lo es *y* la key lleva scope ``admin`` o ``*``.
+         *     La consola no tiene botón para esto: se llama a mano, con la sesión de un
+         *     administrador o con una API key. ``require_any_auth`` solo marca la key
+         *     ``is_admin`` si su dueño lo es *y* lleva scope ``admin`` o ``*``.
          *
          *     En el registro queda ``manual``; quién fue, en ``audit_log``: las métricas de
          *     una versión las lee cualquier usuario por los dos GET de arriba.
@@ -10535,6 +10585,20 @@ export interface components {
             resumenes?: number | null;
         };
         /**
+         * DiaDeFichas
+         * @description Un día (hora de Madrid) y un modelo. Con los dos ceros, ninguna ficha es de ese día.
+         */
+        DiaDeFichas: {
+            /** Dia */
+            dia: string;
+            /** Fallidas */
+            fallidas: number;
+            /** Hechas */
+            hechas: number;
+            /** Modelo */
+            modelo?: string | null;
+        };
+        /**
          * DiagnosticoDeEntrada
          * @description Si hoy puede iniciar sesión con lo que tiene, y lo que conviene saber.
          */
@@ -10543,6 +10607,41 @@ export interface components {
             motivos: components["schemas"]["MotivoDeEntrada"][];
             /** Puede Entrar */
             puede_entrar: boolean;
+        };
+        /** DiagnosticoExpediente */
+        DiagnosticoExpediente: {
+            /** Copia De */
+            copia_de: components["schemas"]["ParDuplicado"][];
+            /** Copias */
+            copias: components["schemas"]["ParDuplicado"][];
+            /** Documentos */
+            documentos: components["schemas"]["DocumentosPorEstado"][];
+            /** Empresas En Revision */
+            empresas_en_revision: string[];
+            /** En Plazo */
+            en_plazo: boolean;
+            /** Errores Ingesta */
+            errores_ingesta: components["schemas"]["ErrorDeIngesta"][];
+            /** Estado */
+            estado?: string | null;
+            /** Fecha Limite */
+            fecha_limite?: string | null;
+            ficha?: components["schemas"]["FichaDiagnostico"] | null;
+            /** Fuente */
+            fuente: string;
+            /** Id Externo */
+            id_externo: string;
+            organo: components["schemas"]["OrganoDiagnostico"];
+            /** Primera Lectura At */
+            primera_lectura_at?: string | null;
+            /** Reportes Abiertos */
+            reportes_abiertos: components["schemas"]["ReporteDiagnostico"][];
+            /** Tecnologias */
+            tecnologias: components["schemas"]["TecnologiaDetectada"][];
+            /** Titulo */
+            titulo?: string | null;
+            /** Ultima Lectura At */
+            ultima_lectura_at?: string | null;
         };
         /**
          * DiccionarioOut
@@ -10888,6 +10987,15 @@ export interface components {
             /** Uri */
             uri: string;
         };
+        /** DocumentosPorEstado */
+        DocumentosPorEstado: {
+            /** Estado */
+            estado: string;
+            /** Motivo */
+            motivo?: string | null;
+            /** N */
+            n: number;
+        };
         /**
          * DocumentosResult
          * @description Adjuntos (pliegos) de una licitación, sin el texto extraído.
@@ -11072,6 +11180,22 @@ export interface components {
             password: string;
             /** Token */
             token: string;
+        };
+        /**
+         * EmbudoPliegos
+         * @description Expedientes distintos que admiten ofertas hoy, sin duplicados.
+         */
+        EmbudoPliegos: {
+            /** Con Documentos */
+            con_documentos: number;
+            /** Con Ficha */
+            con_ficha: number;
+            /** Con Texto */
+            con_texto: number;
+            /** En Plazo */
+            en_plazo: number;
+            /** Ficha Fallida */
+            ficha_fallida: number;
         };
         /** EmpresaAlias */
         EmpresaAlias: {
@@ -11361,6 +11485,21 @@ export interface components {
             /** Ultimo Aviso */
             ultimo_aviso: number | null;
         };
+        /** ErrorDeIngesta */
+        ErrorDeIngesta: {
+            /** Agotado */
+            agotado: boolean;
+            /** Error */
+            error: string;
+            /** Fuente */
+            fuente: string;
+            /** Id */
+            id: number;
+            /** Intentos */
+            intentos: number;
+            /** Ultimo Intento At */
+            ultimo_intento_at: string;
+        };
         /**
          * ErrorDeValidacion
          * @description Un campo que no pasó la validación (extensión ``errors`` del 422).
@@ -11486,6 +11625,26 @@ export interface components {
              * @default 0
              */
             sin_importe: number;
+        };
+        /** EstadoIA */
+        EstadoIA: {
+            /** Apagada */
+            apagada: boolean;
+            hoy: components["schemas"]["GastoDeVentana"];
+            mes: components["schemas"]["GastoDeVentana"];
+            /** Modelos */
+            modelos: components["schemas"]["ModeloDeTarea"][];
+            /**
+             * Modo
+             * @enum {string}
+             */
+            modo: "corta" | "avisa";
+            /** Organizaciones */
+            organizaciones?: components["schemas"]["GastoDeCuenta"][] | null;
+            /** Trabajos Automaticos Hoy Usd */
+            trabajos_automaticos_hoy_usd?: number | null;
+            /** Usuarios */
+            usuarios?: components["schemas"]["GastoDeCuenta"][] | null;
         };
         /** EstadoPreguntas */
         EstadoPreguntas: {
@@ -12055,6 +12214,21 @@ export interface components {
             publicaciones: components["schemas"]["BloquePublicacionesCuenta"];
             vencimientos: components["schemas"]["BloqueVencimientosCuenta"];
         };
+        /** FichaDiagnostico */
+        FichaDiagnostico: {
+            /** Actualizada At */
+            actualizada_at: string;
+            /** Error */
+            error?: string | null;
+            /** Estado */
+            estado: string;
+            /** Intentos */
+            intentos: number;
+            /** Modelo */
+            modelo?: string | null;
+            /** Motivo */
+            motivo?: string | null;
+        };
         /**
          * FichaOrgano
          * @description Un órgano, o el cliente entero si es de uno. Las cifras van por órgano, sin sumar.
@@ -12391,6 +12565,27 @@ export interface components {
             porcentaje?: number | null;
             /** Tipo Codigo */
             tipo_codigo?: string | null;
+        };
+        /** GastoDeCuenta */
+        GastoDeCuenta: {
+            /** Gastado Usd */
+            gastado_usd: number;
+            /** Id */
+            id: number;
+            /** Nombre */
+            nombre: string;
+        };
+        /**
+         * GastoDeVentana
+         * @description Lo gastado en un día o un mes (UTC), en USD.
+         */
+        GastoDeVentana: {
+            /** Gastado Usd */
+            gastado_usd?: number | null;
+            /** Pct */
+            pct?: number | null;
+            /** Tope Usd */
+            tope_usd?: number | null;
         };
         /**
          * GastoPreventa
@@ -13972,6 +14167,34 @@ export interface components {
             version: number;
         };
         /**
+         * ModeloDeTarea
+         * @description El modelo que hace una tarea por lotes y lo que sacó en su examen.
+         */
+        ModeloDeTarea: {
+            /** Aprobado */
+            aprobado: boolean;
+            /**
+             * Degradado
+             * @default false
+             */
+            degradado: boolean;
+            /** Evaluado At */
+            evaluado_at?: string | null;
+            /** Examinados */
+            examinados: number;
+            /** Medida */
+            medida?: number | null;
+            /** Modelo */
+            modelo: string;
+            /**
+             * Tarea
+             * @enum {string}
+             */
+            tarea: "etiquetado" | "fichas";
+            /** Titular Desde */
+            titular_desde?: string | null;
+        };
+        /**
          * ModeloPliego
          * @description Un anexo del pliego con su propio modelo del documento.
          */
@@ -14080,6 +14303,18 @@ export interface components {
             codigo: "desactivada" | "sin_acceso" | "sin_credencial" | "sin_verificar" | "en_pausa" | "segundo_factor_bloqueado" | "correo_suspendido";
             /** Texto */
             texto: string;
+        };
+        /** MotivoRepetido */
+        MotivoRepetido: {
+            /** Motivo */
+            motivo: string;
+            /** N */
+            n: number;
+            /**
+             * Origen
+             * @enum {string}
+             */
+            origen: "documento" | "proveedor" | "otro";
         };
         /**
          * MovimientosVigiladasResult
@@ -15275,6 +15510,15 @@ export interface components {
             /** Top Scored */
             top_scored?: components["schemas"]["TopScored"][];
         };
+        /** OrganoDiagnostico */
+        OrganoDiagnostico: {
+            /** Canonico */
+            canonico?: string | null;
+            /** En Revision */
+            en_revision: boolean;
+            /** Nombre */
+            nombre?: string | null;
+        };
         /**
          * OrganoEntry
          * @description Single organo ranking entry.
@@ -15711,6 +15955,15 @@ export interface components {
             offset: number;
             /** Total */
             total: number;
+        };
+        /** ParDuplicado */
+        ParDuplicado: {
+            /** Confirmado */
+            confirmado: boolean;
+            /** Id Externo */
+            id_externo: string;
+            /** Titulo */
+            titulo?: string | null;
         };
         /**
          * ParticipacionRegla
@@ -16349,6 +16602,38 @@ export interface components {
             dias_habiles: number;
             /** Vence */
             vence: string;
+        };
+        /**
+         * PliegoSinFicha
+         * @description Un expediente en plazo con documentos y sin ficha que enseñar.
+         */
+        PliegoSinFicha: {
+            /** Fecha Limite */
+            fecha_limite?: string | null;
+            /** Id Externo */
+            id_externo: string;
+            /** Intentos */
+            intentos: number;
+            /** Motivo */
+            motivo?: string | null;
+            /** Se Puede Pedir */
+            se_puede_pedir: boolean;
+            /** Titulo */
+            titulo?: string | null;
+        };
+        /** PliegosResumen */
+        PliegosResumen: {
+            /** Dias */
+            dias: components["schemas"]["DiaDeFichas"][];
+            embudo: components["schemas"]["EmbudoPliegos"];
+            /** Generado At */
+            generado_at: string;
+            /** Motivos */
+            motivos: components["schemas"]["MotivoRepetido"][];
+            /** Sin Ficha */
+            sin_ficha: components["schemas"]["PliegoSinFicha"][];
+            /** Sin Ficha Total */
+            sin_ficha_total: number;
         };
         /**
          * PrediccionBajaLote
@@ -18172,6 +18457,13 @@ export interface components {
             created_at: string;
             /** Id Externo */
             id_externo: string;
+            /** Tipo */
+            tipo: string;
+        };
+        /** ReporteDiagnostico */
+        ReporteDiagnostico: {
+            /** Creado At */
+            creado_at: string;
             /** Tipo */
             tipo: string;
         };
@@ -20074,6 +20366,13 @@ export interface components {
              * @default 0
              */
             n: number;
+            /** Tecnologia */
+            tecnologia: string;
+        };
+        /** TecnologiaDetectada */
+        TecnologiaDetectada: {
+            /** Senales */
+            senales: ("titulo" | "clasificador" | "palabras_del_pliego" | "ia_del_pliego")[];
             /** Tecnologia */
             tecnologia: string;
         };
@@ -22229,6 +22528,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EjecucionesResumen"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    diagnostico_expediente_api_v1_admin_expedientes__id_externo__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                id_externo: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticoExpediente"];
+                };
+            };
+            /** @description No hay ningún expediente con ese identificador */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    estado_ia_api_v1_admin_ia_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoIA"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    resumen_pliegos_api_v1_admin_pliegos_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PliegosResumen"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
@@ -29892,6 +30328,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description Presupuesto LLM agotado o IA apagada */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description Error: cualquier código no listado (RFC 9457). */
             default: {
                 headers: {
@@ -29948,7 +30393,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Presupuesto LLM agotado */
+            /** @description Presupuesto LLM agotado o IA apagada */
             429: {
                 headers: {
                     [name: string]: unknown;

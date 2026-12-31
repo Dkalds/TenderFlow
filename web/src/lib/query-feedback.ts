@@ -148,6 +148,12 @@ const MENSAJES_DE_RED = ["failed to fetch", "networkerror", "load failed", "fetc
 export const TIPO_CONSULTA_CANCELADA = "https://licitaciones-sap/errors/query-timeout";
 
 /**
+ * `type` del 429 con la IA apagada desde Ops (`TIPO_IA_APAGADA` en `api/errors.py`).
+ * Su `detail` ya es el texto para enseñar, y no va de presupuesto como los demás 429.
+ */
+export const TIPO_IA_APAGADA = "https://licitaciones-sap/errors/ia-apagada";
+
+/**
  * ¿El error significa "no hubo respuesta" en vez de "la respuesta fue que no"?
  *
  * La API corre en Render con spin-down (plan free, ver `render.yaml`): tras un

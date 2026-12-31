@@ -173,6 +173,7 @@ def test_la_ruta_async_responde_429_con_la_cola_de_la_organizacion_llena() -> No
         autenticado_como(lambda: "E", resolver_id_externo),
         patch("api.tenancy.resolve_organization_ctx", contexto),
         patch.object(pliegos._lic_repo, "exists", return_value=True),
+        patch("services.jobs.job_activo", return_value=None),
         patch("services.jobs.enqueue", side_effect=jobs.CuotaDeJobsExcedida("cola llena")),
     ):
         respuesta = TestClient(app).post("/api/v1/licitaciones/E/ficha-pliego/extract-async")
