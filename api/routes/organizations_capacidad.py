@@ -51,6 +51,7 @@ from services.go_no_go import GoNoGoChecklist, build_checklist
 from services.normalization import clasificar_nif, normalize_nif
 from services.referencias_sugeridas import referencias_sugeridas
 from shared.audit_events import ORG_CAPABILITIES_UPDATED, ORG_NIFS_UPDATED
+from shared.cache import ainvalidate_organization_scoped
 from shared.dates import hoy_peninsular
 from shared.dto import (
     OrganizationCapabilities,
@@ -97,6 +98,12 @@ async def _organizacion_gestionada(
             detail="Solo owner o admin pueden gestionar la capacidad de la organización.",
         )
     return int(resuelto["organization_id"])
+
+
+async def _invalidar_ranking(organization_id: int) -> None:
+    """La banda de una licitación depende de los NIF y la facturación declarados."""
+    for funcion in ("scoring", "list_en_plazo"):
+        await ainvalidate_organization_scoped("analytics", funcion, organization_id)
 
 
 def _normalizar_nifs(body: OrganizationNifsIn) -> list[dict[str, Any]]:
@@ -247,6 +254,7 @@ async def put_organization_nifs(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await _invalidar_ranking(resolved_id)
     # Cuántos, no cuáles: el conjunto vigente lo sirve el GET y el rastro solo
     # tiene que decir que cambió y quién lo cambió.
     await run_db(
@@ -334,6 +342,7 @@ async def put_organization_capabilities(
     """Reemplaza el perfil completo. Es dato corporativo, no personal."""
     resolved_id = await _organizacion_gestionada(ctx, organization_id, write=True)
     perfil = await run_db(_escribir_capacidad, resolved_id, body)
+    await _invalidar_ranking(resolved_id)
     await run_db(
         log_event,
         event_type=ORG_CAPABILITIES_UPDATED,

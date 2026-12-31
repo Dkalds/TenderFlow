@@ -30,7 +30,7 @@ function atajos(m: Magnitud, hoy: number): readonly (readonly [string, Tramo])[]
       ];
     case "score":
       return [
-        ["Calientes", [75, null]],
+        ["75 o más", [75, null]],
         ["50 o más", [50, null]],
       ];
     default:
@@ -142,7 +142,8 @@ export function EditorTramo({ mesa, m, className }: { mesa: Mesa; m: Magnitud; c
           );
         })}
       </div>
-      <div className="flex gap-2">
+      {/* Con `key`: lo que queda por aplicar en una columna no puede pasar a la siguiente. */}
+      <div key={m} className="flex gap-2">
         <Extremo
           m={m}
           rotulo="Desde"

@@ -241,20 +241,54 @@ describe("EnPlazoView: filtrar", () => {
     expect(await boton("Rehacer")).toBeDisabled();
   });
 
-  it("tocar un extremo del reparto no redondea el importe escrito a mano en el otro", async () => {
-    const enUrl = pintar("?importe_min=60000&importe_max=333333");
-    await titular(/^2 /);
-    const reparto = screen.getByRole("group", { name: /^Importe: / });
-    vi.spyOn(reparto, "getBoundingClientRect").mockReturnValue({ left: 0, width: 1000 } as DOMRect);
-    vi.spyOn(reparto, "setPointerCapture").mockImplementation(() => undefined);
-    const hasta = screen.getByRole("slider", { name: "Importe, hasta" });
-    const x = Number.parseFloat(hasta.getAttribute("x1") ?? hasta.getAttribute("x") ?? "0") * 10;
-    // Cogerlo y soltarlo sin moverlo no es acotar.
-    fireEvent.pointerDown(reparto, { button: 0, clientX: x });
-    fireEvent.pointerUp(reparto);
-    await enUrl("");
-    fireEvent.keyDown(hasta, { key: "End" });
-    await enUrl("importe_min=60000");
+  describe("arrastrar sobre el reparto del importe", () => {
+    /** En la cabecera, con el dibujo a 510 px: 30 por tramo. */
+    async function reparto(tramo: string) {
+      const enUrl = pintar(tramo);
+      await titular(/licitaci/);
+      const dibujo = screen.getByRole("group", { name: /^Importe: / });
+      vi.spyOn(dibujo, "getBoundingClientRect").mockReturnValue({ left: 0, width: 510 } as DOMRect);
+      vi.spyOn(dibujo, "setPointerCapture").mockImplementation(() => undefined);
+      const x = (cual: "desde" | "hasta") =>
+        Number.parseFloat(screen.getByRole("slider", { name: `Importe, ${cual}` }).getAttribute("x")!) * 5.1;
+      const arrastra = (desde: number, ...hasta: number[]) => {
+        fireEvent.pointerDown(dibujo, { button: 0, clientX: desde });
+        for (const clientX of hasta) fireEvent.pointerMove(dibujo, { clientX });
+        fireEvent.pointerUp(dibujo);
+      };
+      return { enUrl, x, arrastra };
+    }
+    const sinCambios = async () => expect(await boton("Deshacer")).toBeDisabled();
+
+    it("un extremo se mueve igual cogido por dentro o por fuera, y no redondea el otro", async () => {
+      const { enUrl, x, arrastra } = await reparto("?importe_min=60000&importe_max=333333");
+      arrastra(x("hasta") + 3, x("hasta") + 15);
+      await enUrl("importe_min=60000&importe_max=999999.99");
+      arrastra(x("desde") - 3, x("desde") - 15);
+      await enUrl("importe_min=20000&importe_max=999999.99");
+      arrastra(x("hasta") - 3, x("hasta") + 15);
+      await enUrl("importe_min=20000&importe_max=1999999.99");
+    });
+
+    it.each([-3, 3])("cogerlo a %i px y soltarlo no cambia nada, aunque tiemble el pulso", async (px) => {
+      const { x, arrastra } = await reparto("?importe_min=60000&importe_max=333333");
+      arrastra(x("hasta") + px);
+      arrastra(x("hasta") + px, x("hasta") + px + 3, x("hasta") + px - 3);
+      await sinCambios();
+      // Llevarlo a otro tramo y devolverlo tampoco.
+      arrastra(x("hasta") - 3, x("hasta") + 15, x("hasta") - 3);
+      await sinCambios();
+    });
+
+    it("con un solo tramo, pulsar su extremo no hace nada y pulsar el tramo lo quita", async () => {
+      const { enUrl, x, arrastra } = await reparto("?importe_min=60000&importe_max=99000");
+      arrastra(x("hasta") - 3);
+      arrastra(x("hasta") + 3);
+      await sinCambios();
+      arrastra((x("desde") + x("hasta")) / 2);
+      await enUrl("");
+      expect(await boton("Deshacer")).toBeEnabled();
+    });
   });
 
   it("un cierre anterior a hoy se avisa y no se aplica: saldría de la lista en plazo", async () => {

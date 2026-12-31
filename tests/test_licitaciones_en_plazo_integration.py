@@ -8,7 +8,6 @@ from typing import Any
 import pytest
 
 from db.database import connect
-from db.repositories.organization_capabilities import OrganizationCapabilitiesRepository
 from shared.dates import hoy_peninsular
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 
@@ -86,13 +85,6 @@ def test_el_score_es_el_del_ranking_y_cambia_con_el_perfil(sesion: Sesion) -> No
 def test_no_llama_caliente_a_lo_que_la_organizacion_no_puede_ganar(
     sesion: Sesion, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    OrganizationCapabilitiesRepository().replace(
-        sesion.organization_id,
-        certificaciones=[],
-        facturacion=[{"ejercicio": 2025, "importe_eur": 100_000}],
-        referencias=[],
-        perfiles_equipo=[],
-    )
     with connect() as c:
         c.execute(
             "INSERT INTO licitacion_solvencia (licitacion_id, orden, clase, tipo_codigo, "
@@ -102,9 +94,21 @@ def test_no_llama_caliente_a_lo_que_la_organizacion_no_puede_ganar(
     # Todas en la banda más alta: lo que se comprueba es quién la pierde.
     monkeypatch.setattr("services.analytics._scoring_core._band", lambda _score: "Caliente")
 
-    bandas = {i["id_externo"]: i["band"] for i in _items(sesion)}
-    ranking = sesion.get("/analytics/scoring", params={"ids": "HOY,CERCA,LEJOS"}).json()
-    assert bandas == {o["id_externo"]: o["band"] for o in ranking["opportunities"]}
+    def _bandas() -> dict[str, str]:
+        bandas = {i["id_externo"]: i["band"] for i in _items(sesion)}
+        ranking = sesion.get("/analytics/scoring", params={"ids": "HOY,CERCA,LEJOS"}).json()
+        assert bandas == {o["id_externo"]: o["band"] for o in ranking["opportunities"]}
+        return bandas
+
+    assert _bandas()["LEJOS"] == "Caliente"
+
+    # Declarar la facturación lo cambia ya, no cuando caduque la caché.
+    declarada = sesion.put(
+        f"/organizations/{sesion.organization_id}/capabilities",
+        json={"facturacion": [{"ejercicio": 2025, "importe_eur": 100_000}]},
+    )
+    assert declarada.status_code == 200, declarada.text
+    bandas = _bandas()
     assert bandas["CERCA"] == "Caliente"
     assert bandas["LEJOS"] != "Caliente"
 
@@ -137,6 +141,10 @@ def test_sin_score_la_lista_se_sirve_igual_lo_dice_y_no_se_guarda(
     cuerpo = sesion.get("/licitaciones/en-plazo").json()
     assert cuerpo["sin_score"] is False
     assert None not in {i["score"] for i in cuerpo["items"]}
+
+    # Y la buena sí se guarda: otro fallo después no la toca.
+    monkeypatch.setattr(roto, _falla)
+    assert sesion.get("/licitaciones/en-plazo").json() == cuerpo
 
 
 def test_no_deja_mirar_con_la_organizacion_de_otro(sesion: Sesion) -> None:

@@ -9,7 +9,7 @@ import type { Mesa } from "../../_hooks/use-mesa";
 
 const EJEMPLOS = [
   "SAP en Madrid de más de 100 mil",
-  "calientes que cierran en 15 días",
+  "score 75 que cierran en 15 días",
   "ciberseguridad sin Cataluña",
   "mantenimiento de aplicaciones",
 ];

@@ -14,10 +14,10 @@ import {
 } from "../../_lib/en-plazo/repartos";
 import { NOMBRE_COLUMNA, rotuloDia, tramoEnPalabras } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
+import { ALTO, pct, Tirador } from "./tirador";
 
 /** El dibujo va en un `viewBox` que se estira: solo importa la proporción. */
 const ANCHO = 200;
-const ALTO = 64;
 /** Una sola licitación tiene que verse aunque al lado haya cien. */
 const MINIMO = 4;
 
@@ -34,64 +34,6 @@ function silueta(valores: readonly number[], xs: readonly number[], maximo: numb
     d += `C${medio} ${y(i - 1)} ${medio} ${y(i)} ${x(i)} ${y(i)}`;
   }
   return `${d}H${(xs[fin + 1] * ANCHO).toFixed(1)}V${ALTO}Z`;
-}
-
-const pct = (x: number) => `${(x * 100).toFixed(2)}%`;
-
-/** Un extremo del filtro: se arrastra con el dibujo y, con el teclado, tramo a tramo. */
-function Tirador({
-  x,
-  puesto,
-  nombre,
-  valor,
-  texto,
-  topes,
-  onMover,
-}: {
-  x: number;
-  puesto: boolean;
-  nombre: string;
-  valor: number;
-  texto: string;
-  topes: readonly [number, number];
-  onMover: (casilla: number) => void;
-}) {
-  return (
-    <svg
-      x={pct(x)}
-      role="slider"
-      tabIndex={0}
-      aria-label={nombre}
-      aria-valuemin={topes[0]}
-      aria-valuemax={topes[1]}
-      aria-valuenow={valor}
-      aria-valuetext={texto}
-      className="group cursor-ew-resize overflow-visible focus:outline-none"
-      onKeyDown={(event) => {
-        const paso = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, Home: -Infinity, End: Infinity }[
-          event.key
-        ];
-        if (!paso) return;
-        event.preventDefault();
-        event.stopPropagation();
-        const casilla = Math.max(topes[0], Math.min(topes[1], valor + paso));
-        // En el tope no se mueve: aplicarlo redondearía lo que se hubiera escrito a mano.
-        if (casilla !== valor) onMover(casilla);
-      }}
-    >
-      <g className={cn("transition-opacity", !puesto && "opacity-45 group-focus-visible:opacity-100")}>
-        <line y1="0" y2={ALTO} className="stroke-foreground" strokeWidth="1.5" />
-        <rect
-          x="-3.5"
-          y={ALTO / 2 - 9}
-          width="7"
-          height="18"
-          rx="3.5"
-          className="fill-foreground group-focus-visible:stroke-ring group-focus-visible:stroke-[3px]"
-        />
-      </g>
-    </svg>
-  );
 }
 
 /** La casilla que hay bajo el puntero y en qué punto del dibujo cae, de 0 a 1. */
@@ -126,8 +68,16 @@ export function PerfilTramo({
   const escala = React.useMemo(() => escalaDe(m, hoy, todas, (dia) => rotuloDia(dia, hoy)), [m, hoy, todas]);
   const { total, ahora } = React.useMemo(() => repartoDe(filas, filtros, m, escala), [filas, filtros, m, escala]);
   const [encima, setEncima] = React.useState<number | null>(null);
-  /** El arrastre en curso: por qué casilla va, el filtro que deja cada una y el que quedaría al soltar. */
-  const gesto = React.useRef<{ i: number; lleva: (i: number) => Tramo; deja: Tramo | null } | null>(null);
+  /**
+   * El arrastre en curso: por qué casilla va, el filtro que deja cada una, el que quedaría
+   * al soltar y, mientras no se haya movido, dónde se pulsó.
+   */
+  const gesto = React.useRef<{
+    i: number;
+    lleva: (i: number) => Tramo;
+    deja: Tramo | null;
+    quieto: number | null;
+  } | null>(null);
 
   const { xs, ejes, resto } = escala;
   const ultima = total.length - 1;
@@ -146,21 +96,35 @@ export function PerfilTramo({
     const { x, ancho, i } = bajoElPuntero(escala, event);
     event.currentTarget.setPointerCapture(event.pointerId);
     const lejos = [xs[a], xs[b + 1]].map((extremo) => (elegidas ? Math.abs(x - extremo) * ancho : Infinity));
-    const cerca = Math.min(...lejos) < 12;
-    const tirador = elegidas && (holgado || cerca) ? (lejos[0] < lejos[1] ? 0 : 1) : null;
-    const lleva = (j: number) => (tirador == null ? tramoEntre(escala, i, j) : tramoMovido(escala, tramo, tirador, j));
-    // Soltar sin haber movido quita el único tramo elegido, y a un tirador lo deja donde estaba.
+    const distancia = Math.min(...lejos);
+    const tirador = elegidas && (holgado || distancia < 12) ? (lejos[0] < lejos[1] ? 0 : 1) : null;
+    // La suya, no la de debajo del puntero: por su lado de fuera se coge pisando ya la siguiente.
+    const suya = tirador == null ? i : [a, b][tirador];
+    const lleva = (j: number) => {
+      if (tirador == null) return tramoEntre(escala, i, j);
+      return j === suya ? tramo : tramoMovido(escala, tramo, tirador, j);
+    };
+    // Pulsar el único tramo elegido lo quita; pulsar un tirador, nada.
     const unico = elegidas != null && a === i && b === i;
-    gesto.current = { i, lleva, deja: unico ? [null, null] : cerca ? null : lleva(i) };
-    if (!unico && !cerca) probar(con(lleva(i)));
+    const enTirador = distancia < (unico ? Math.min(4, ((xs[i + 1] - xs[i]) * ancho) / 4) : 12);
+    if (enTirador || unico) {
+      gesto.current = { i: suya, lleva, deja: enTirador ? null : [null, null], quieto: event.clientX };
+    } else {
+      gesto.current = { i, lleva, deja: lleva(i), quieto: null };
+      probar(con(lleva(i)));
+    }
   };
   const mueve = (event: React.PointerEvent<SVGSVGElement>) => {
     const { i } = bajoElPuntero(escala, event);
     if (i !== encima) setEncima(i);
-    if (!gesto.current || gesto.current.i === i) return;
-    const { lleva } = gesto.current;
-    gesto.current = { i, lleva, deja: lleva(i) };
-    probar(con(lleva(i)));
+    const enCurso = gesto.current;
+    // Unos píxeles son el pulso, no un arrastre.
+    if (!enCurso || (enCurso.quieto != null && Math.abs(event.clientX - enCurso.quieto) < 4)) return;
+    enCurso.quieto = null;
+    if (enCurso.i === i) return;
+    enCurso.i = i;
+    enCurso.deja = enCurso.lleva(i);
+    probar(con(enCurso.deja));
   };
   const sube = () => {
     const deja = gesto.current?.deja;
