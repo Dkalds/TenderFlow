@@ -72,7 +72,8 @@ vi.mock("@/hooks/use-radar", () => ({
   useDismissRadarTender: () => ({ mutate: dismissMutate }),
   useRestoreRadarTender: () => ({ mutate: vi.fn() }),
 }));
-vi.mock("@/hooks/use-pursuits", () => ({
+vi.mock("@/hooks/use-pursuits", async (original) => ({
+  ...(await original<typeof import("@/hooks/use-pursuits")>()),
   usePipelineAgenda: (filtros: unknown) => {
     agendaArgs(filtros);
     return agendaState;
@@ -393,7 +394,8 @@ beforeEach(() => {
   tasksState.data = [];
   filtersState.tecnologias = [];
   filtersState.ccaas = [];
-  irA("/mi-pipeline");
+  // La lista; el abanico, con el que se entra, está en `abanico.test.tsx`.
+  irA("/mi-pipeline?lista=1");
 });
 
 describe("AgendaView — sin inspector al lado", () => {
@@ -461,7 +463,7 @@ describe("AgendaView — carriles", () => {
     // servidor, y no deja una entrada de historial más.
     expect(router.replace).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
-    expect(window.location.search).toBe("?carril=triaje");
+    expect(window.location.search).toBe("?lista=1&carril=triaje");
     expect(window.history.length).toBe(entradas);
     expect(triaje).toHaveAttribute("aria-selected", "true");
     expect(filas().getByText("Rollout SuccessFactors")).toBeInTheDocument();
@@ -484,7 +486,7 @@ describe("AgendaView — carriles", () => {
 
     pulsar("Solo míos");
 
-    expect(window.location.search).toBe("?mios=1");
+    expect(window.location.search).toBe("?lista=1&mios=1");
     expect(router.replace).not.toHaveBeenCalled();
     expect(agendaArgs).toHaveBeenLastCalledWith(expect.objectContaining({ soloMios: true }));
   });
@@ -499,7 +501,7 @@ describe("AgendaView — carriles", () => {
   });
 
   it("sin reglas activas no hay bandeja: dice cómo llenarla y `?carril=triaje` cae en los compromisos", () => {
-    irA("/mi-pipeline?carril=triaje");
+    irA("/mi-pipeline?lista=1&carril=triaje");
     pintar({ items: [item()], reglas_activas: 0 });
 
     expect(screen.queryByRole("tablist", { name: "Carriles de la agenda" })).toBeNull();
@@ -786,7 +788,7 @@ describe("AgendaView — inspector", () => {
   });
 
   it("una tarea enseña el plazo de su oportunidad aunque el filtro la deje fuera, y sin ella no dice nada", () => {
-    irA("/mi-pipeline?filtro=accion_vencida");
+    irA("/mi-pipeline?lista=1&filtro=accion_vencida");
     const tarea = { ...TAREA, cuenta_en: ["accion_vencida" as const] };
     pintar({ items: [item(), tarea] });
     const linea = inspector().getByText("Presentación").closest("div")!;
@@ -909,37 +911,36 @@ describe("AgendaView — contadores que filtran", () => {
   it("pinta los que tienen algo, con el número que manda la API", () => {
     pintar();
 
-    expect(contador(/Presentar en 7 días/)).toHaveTextContent("1");
     // Lo que está en juego es lo que todavía se puede presentar.
-    expect(contador(/Presentar en 7 días/)).toHaveTextContent("940 mil €");
-    expect(contador(/Acciones hoy o vencidas/)).toHaveTextContent("1");
-    expect(contador(/Go\/No-Go pendientes/)).toHaveTextContent("2");
-    expect(screen.queryByRole("button", { name: /Sin próxima acción/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Por cerrar/ })).toBeNull();
+    expect(contador(/^1 por presentar en 7 días/)).toHaveTextContent("940 mil €");
+    expect(contador(/^1 acción vencida o de hoy$/)).toBeInTheDocument();
+    expect(contador(/^2 por decidir$/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /sin próxima acción/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /por cerrar/ })).toBeNull();
   });
 
   it("un contador a cero solo sale si está encendido, para poder apagarlo", () => {
-    irA("/mi-pipeline?filtro=plazo_pasado");
+    irA("/mi-pipeline?lista=1&filtro=plazo_pasado");
     pintar();
 
-    fireEvent.click(contador(/Por cerrar/));
-    expect(screen.queryByRole("button", { name: /Por cerrar/ })).toBeNull();
+    fireEvent.click(contador(/^0 por cerrar$/));
+    expect(screen.queryByRole("button", { name: /por cerrar/ })).toBeNull();
   });
 
   it("sin importes publicados no dice «0 €»", () => {
     pintar({ contadores: { ...CONTADORES, plazo_semana_importe_eur: 0 } });
 
-    expect(contador(/Presentar en 7 días/)).not.toHaveTextContent("€");
+    expect(contador(/por presentar en 7 días/)).not.toHaveTextContent("€");
   });
 
   it("pulsar uno deja solo sus filas y lo escribe en la URL sin navegar", () => {
     pintar({ items: [item(), SIN_PASO, TAREA], contadores: { ...CONTADORES, sin_paso: 1 } });
 
-    const chip = contador(/Sin próxima acción/);
+    const chip = contador(/sin próxima acción/);
     expect(chip).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(chip);
 
-    expect(window.location.search).toBe("?filtro=sin_paso");
+    expect(window.location.search).toBe("?lista=1&filtro=sin_paso");
     expect(router.replace).not.toHaveBeenCalled();
     expect(chip).toHaveAttribute("aria-pressed", "true");
     // Las filas son las que la API marcó: aquí no se vuelve a decidir nada.
@@ -948,34 +949,34 @@ describe("AgendaView — contadores que filtran", () => {
     expect(filas().queryByText("Pedir el certificado de solvencia")).toBeNull();
 
     fireEvent.click(chip);
-    expect(window.location.search).toBe("");
+    expect(window.location.search).toBe("?lista=1");
     expect(filas().getByText("Mantenimiento S/4")).toBeInTheDocument();
   });
 
   it("si el filtro del enlace se queda sin filas, lo dice y deja quitarlo", () => {
-    irA("/mi-pipeline?filtro=plazo_pasado");
+    irA("/mi-pipeline?lista=1&filtro=plazo_pasado");
     pintar({ items: [item()] });
 
     expect(screen.queryByText("Sin compromisos por delante")).toBeNull();
-    expect(screen.getByText("Nada en «Por cerrar»")).toBeInTheDocument();
+    expect(screen.getByText("Nada en «por cerrar»")).toBeInTheDocument();
 
     pulsar("Quitar el filtro");
-    expect(window.location.search).toBe("");
+    expect(window.location.search).toBe("?lista=1");
     expect(filas().getByText("Mantenimiento S/4")).toBeInTheDocument();
   });
 
-  it("desde «Por triar», filtrar vuelve a los compromisos", () => {
+  it("desde «Por triar», filtrar vuelve a los compromisos sin salir de la lista", () => {
     irA("/mi-pipeline?carril=triaje");
     pintar();
 
-    fireEvent.click(contador(/Go\/No-Go pendientes/));
+    fireEvent.click(contador(/por decidir/));
 
-    expect(window.location.search).toBe("?filtro=go_no_go");
+    expect(window.location.search).toBe("?filtro=go_no_go&lista=1");
     expect(screen.getByRole("tab", { name: /Compromisos/ })).toHaveAttribute("aria-selected", "true");
   });
 
   it("lo que deja el enlace a Go/No-Go dice en la línea que está sin decidir, y sin alarma si el plazo está lejos", () => {
-    irA("/mi-pipeline?filtro=go_no_go");
+    irA("/mi-pipeline?lista=1&filtro=go_no_go");
     pintar({
       items: [item(), { ...SIN_DECIDIR, urgencia: "mes", dias_restantes: 20, cuenta_en: ["go_no_go", "sin_paso"] }],
     });
@@ -1021,7 +1022,7 @@ describe("AgendaView — lo primero que le falta a la oportunidad", () => {
   });
 
   it("filtrando por «Sin próxima acción», la fila ofrece apuntarla", () => {
-    irA("/mi-pipeline?filtro=sin_paso");
+    irA("/mi-pipeline?lista=1&filtro=sin_paso");
     pintar({ items: [SIN_DECIDIR] });
 
     expect(filas().getByRole("button", { name: "Apuntar acción" })).toBeInTheDocument();
@@ -1219,7 +1220,7 @@ describe("AgendaView — los contratos propios que aún no piden nada (CU-08)", 
     expect(cartera()).toBeInTheDocument();
   });
 
-  it.each(["?filtro=sin_paso", "?carril=triaje"])("con %s no hay pie: habla de otra lista", (query) => {
+  it.each(["?lista=1&filtro=sin_paso", "?carril=triaje"])("con %s no hay pie: habla de otra lista", (query) => {
     irA(`/mi-pipeline${query}`);
     pintar({ items: [SIN_PASO, SENAL, CONTRATO_LEJANO] });
     expect(screen.queryByText(/aún no pide nada/)).toBeNull();

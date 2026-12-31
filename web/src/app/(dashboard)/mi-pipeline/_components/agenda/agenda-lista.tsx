@@ -31,6 +31,7 @@
  */
 
 import * as React from "react";
+import { Columns3 } from "lucide-react";
 import { cn, formatNumber } from "@/lib/utils";
 import { useDensity } from "@/lib/density";
 import { RUTA_RADAR_ALERTAS } from "@/lib/radar-alertas";
@@ -120,7 +121,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
           {isLoading
             ? "Cargando agenda…"
             : // Sin filtro, el recuento ya va en la pestaña o en el título.
-              filtrado && `${formatNumber(items.length)} con el filtro «${filtrado.label}»`}
+              filtrado && `${formatNumber(items.length)} con el filtro «${filtrado.frase}»`}
         </span>
         {carril === "triaje" && items.length > 0 && (
           <EnlaceIr href={RUTA_RADAR_ALERTAS} className="text-tf-micro">
@@ -136,6 +137,17 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
           </span>
         )}
         <div className="flex-1" />
+        <Button
+          type="button"
+          variant="quiet"
+          size="sm"
+          data-ver-por-dias
+          onClick={() => agenda.verLista(false)}
+          className="flex-none"
+        >
+          <Columns3 aria-hidden="true" />
+          Ver por días
+        </Button>
         <div className="hidden items-center gap-2 md:flex">
           {atajos.map((shortcut) => (
             <span key={shortcut.key} className="text-tf-micro text-muted-foreground flex items-center gap-1">
@@ -167,7 +179,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
           // por delante» con los demás a un clic habría sido mentira. Pasa al
           // resolver la última fila de un contador con el filtro puesto.
           <PanelEmpty
-            title={`Nada en «${filtrado.label}»`}
+            title={`Nada en «${filtrado.frase}»`}
             hint="Ya no queda ninguna fila en este contador. El resto de tus compromisos sigue ahí."
             action={
               <Button type="button" variant="outline" size="sm" onClick={() => agenda.alternarFiltro(filtrado.key)}>

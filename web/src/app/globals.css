@@ -646,10 +646,15 @@
 
 /*
  * El color de cada día en el abanico de la Agenda, con su tinta: `dia-cerca-1` a
- * `dia-cerca-7` y `dia-lejos-8` a `dia-lejos-15`. En utilidades y no en `style`,
- * que la CSP bloquea si llega en el HTML del servidor. El contraste de los
- * quince, en los dos temas, lo mide `contraste-tokens.test.ts`.
+ * `dia-cerca-7` y `dia-lejos-8` a `dia-lejos-15`, más `dia-atrasado`, que se
+ * mezcla con la lámina y no con el papel, que lo ensuciaba. En utilidades y no en
+ * `style`, que la CSP bloquea si llega en el HTML del servidor. El contraste, en
+ * los dos temas, lo mide `contraste-tokens.test.ts`.
  */
+@utility dia-atrasado {
+  background-color: color-mix(in srgb, hsl(var(--destructive)) 10%, hsl(var(--card)));
+  color: hsl(var(--destructive));
+}
 @utility dia-cerca-* {
   background-color: color-mix(in srgb, hsl(var(--dia-7)) calc((--value(integer) - 1) / 6 * 100%), hsl(var(--dia-1)));
   color: hsl(var(--dia-cerca-foreground));

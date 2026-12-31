@@ -7,7 +7,7 @@
 import { cuandoToca } from "@/components/pursuits/pursuit-presenters";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
 import { separarFormula } from "@/lib/formula-titulo";
-import { diaISO, diaISOEnDias, truncate } from "@/lib/utils";
+import { diaISO, diaISOEnDias, formatPartesDia as escribir, truncate } from "@/lib/utils";
 import {
   type AgendaContador,
   bandaDe,
@@ -54,9 +54,6 @@ export function rotuloDe(item: PipelineAgendaItem): string {
 
 /** Medianoche local y no UTC: `new Date("2027-01-05")` es el día 4 al oeste de Greenwich. */
 const diaLocal = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`);
-
-const escribir = (dia: Date, partes: Intl.DateTimeFormatOptions) =>
-  dia.toLocaleDateString("es-ES", partes).replace(/[.,]/g, "");
 
 const conMayuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
@@ -130,14 +127,16 @@ export function cuandoDe(item: PipelineAgendaItem, tira: Tira): string | null {
   return dias < 0 ? cuandoToca(dias) : fechaDeFila(item);
 }
 
-/** Cuándo acaba el contrato, con el año si no es este; `null` si no se sabe. */
+/** A menos de estos días, el día y el mes solo pueden ser los de un año. */
+const SIN_ANIO = 330;
+
+/** Cuándo acaba el contrato, con el año si hace falta; `null` si no se sabe. */
 export function finDeContrato(item: PipelineAgendaItem, ahora: Date): string | null {
   const fin = item.fecha_fin_efectiva?.slice(0, 10);
   if (!fin) return null;
-  const hoy = diaISO(ahora);
-  const conAnio = fin.slice(0, 4) !== hoy.slice(0, 4);
+  const conAnio = fin < diaISOEnDias(-SIN_ANIO, ahora) || fin > diaISOEnDias(SIN_ANIO, ahora);
   const dia = escribir(diaLocal(fin), { day: "numeric", month: "long", ...(conAnio && { year: "numeric" }) });
-  return `${fin < hoy ? "acabó" : "acaba"} el ${dia}`;
+  return `${fin < diaISO(ahora) ? "acabó" : "acaba"} el ${dia}`;
 }
 
 /** La línea bajo el título de una ficha. Ni la fase ni el cuándo: la ficha los dice aparte. */

@@ -145,8 +145,11 @@ describe("detalleDe", () => {
 
 it.each([
   ["2027-02-12", "acaba el 12 de febrero"],
+  // El mes que viene, aunque ya sea otro año, no se confunde con ninguno.
+  ["2026-12-15", "acabó el 15 de diciembre"],
+  ["2027-12-20", "acaba el 20 de diciembre de 2027"],
+  ["2025-12-20", "acabó el 20 de diciembre de 2025"],
   ["2029-02-12", "acaba el 12 de febrero de 2029"],
-  ["2026-12-15", "acabó el 15 de diciembre de 2026"],
   [null, null],
 ])("el fin de contrato %s", (fin, texto) => {
   expect(finDeContrato(item({ fecha_fin_efectiva: fin }), AHORA)).toBe(texto);

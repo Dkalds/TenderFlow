@@ -10,12 +10,13 @@
  * entregarla.
  */
 import * as React from "react";
-import { Download } from "lucide-react";
+import { CalendarDays, Download } from "lucide-react";
 import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 import { toast } from "@/lib/toast";
 import { PanelError } from "@/components/console/panel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCalendarioEnlace } from "@/hooks/use-calendario";
 
 export function CalendarioSuscripcion() {
@@ -49,11 +50,16 @@ export function CalendarioSuscripcion() {
 
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="outline" size="sm">
-          Calendario
-        </Button>
-      </PopoverTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button variant="outline" size="icon-sm" aria-label="Calendario">
+              <CalendarDays aria-hidden="true" />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>Tus plazos en tu calendario</TooltipContent>
+      </Tooltip>
       <PopoverContent align="end" className="w-[360px] space-y-2">
         <h3 className="text-tf-body font-semibold">Suscríbete a tus plazos</h3>
 

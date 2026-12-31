@@ -20,12 +20,12 @@ function ladoDe(importe: number | null | undefined): string {
 export function DibujoMarca({ marca, importe }: { marca: Marca; importe?: number | null }) {
   if (marca === "presentada") return <CircleCheck aria-hidden="true" className="size-4 flex-none" />;
   if (marca === "renovar") return <RefreshCcw aria-hidden="true" className="size-3.5 flex-none" />;
-  if (marca === "tarea") return <span aria-hidden="true" className="size-3 flex-none rounded-xs bg-current" />;
+  if (marca === "tarea") return <span aria-hidden="true" className="block size-3 flex-none rounded-xs bg-current" />;
   return (
     <span
       aria-hidden="true"
       className={cn(
-        "flex-none rounded-full",
+        "block flex-none rounded-full",
         ladoDe(importe),
         marca === "sin_decidir" ? "border-3 border-current" : "bg-current",
       )}

@@ -169,7 +169,7 @@ describe.each(["claro", "oscuro"] as const)("las tiras de la Agenda, tema %s", (
   });
 
   it("lo atrasado se lee sobre su rojo pálido", () => {
-    const palido = mezcla(color(tema, "destructive"), color(tema, "background"), 0.1);
+    const palido = mezcla(color(tema, "destructive"), color(tema, "card"), 0.1);
     expect(ratioContraste(color(tema, "destructive"), palido)).toBeGreaterThanOrEqual(AA_TEXTO);
   });
 });

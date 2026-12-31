@@ -360,6 +360,11 @@ export function formatDiaYMes(dia: string, locale = "es-ES"): string {
   return d.toLocaleDateString(locale, { day: "numeric", month: "long", timeZone: "UTC" });
 }
 
+/** Las partes sueltas de un día ("martes", "ene", "5 de enero"), sin los puntos de las abreviaturas. */
+export function formatPartesDia(date: Date, partes: Intl.DateTimeFormatOptions, locale = "es-ES"): string {
+  return isNaN(date.getTime()) ? EMPTY : date.toLocaleDateString(locale, partes).replace(/[.,]/g, "");
+}
+
 /** Hora y minutos ("09:05"), sin segundos: la hora de una publicación de hoy o de ayer. */
 export function formatHoraMinuto(date: string | Date | null | undefined, locale = "es-ES", timeZone?: string): string {
   if (!date) return EMPTY;

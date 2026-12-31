@@ -165,31 +165,27 @@ export function carrilDe(item: PipelineAgendaItem): Carril {
 export type AgendaContador = NonNullable<PipelineAgendaItem["cuenta_en"]>[number];
 
 /**
- * Los contadores, en el orden de la franja. Qué fila cuenta en cada uno lo
- * decide la API; aquí va el rótulo, cómo se lee detrás de la cifra (`una`, si
- * con una cambia) y el tono de la cifra cuando no es cero.
+ * Los contadores, en el orden de la franja. Qué fila cuenta en cada uno lo decide
+ * la API; aquí va cómo se llama y cómo se lee detrás de su cifra (`una`, con una).
  */
 export const CONTADORES: {
   key: AgendaContador;
-  label: string;
+  /** Lo que va detrás del número: «2 por decidir». */
   frase: string;
   una?: string;
   tono?: "destructive" | "warning";
 }[] = [
-  // «Presentar» y no «Plazos»: los demás que fija el pliego también lo son, y
-  // este contador —con su importe— es solo el de la oferta.
-  // En ámbar, como el tramo «Próximos 7 días» que deja a la vista.
-  { key: "plazo_semana", label: "Presentar en 7 días", frase: "por presentar en 7 días", tono: "warning" },
+  // «Presentar» y no «plazos»: los demás que fija el pliego también lo son.
+  { key: "plazo_semana", frase: "por presentar en 7 días", tono: "warning" },
   {
     key: "accion_vencida",
-    label: "Acciones hoy o vencidas",
     frase: "acciones vencidas o de hoy",
     una: "acción vencida o de hoy",
     tono: "destructive",
   },
-  { key: "go_no_go", label: "Go/No-Go pendientes", frase: "por decidir" },
-  { key: "sin_paso", label: "Sin próxima acción", frase: "sin próxima acción", tono: "warning" },
-  { key: "plazo_pasado", label: "Por cerrar", frase: "por cerrar", tono: "warning" },
+  { key: "go_no_go", frase: "por decidir" },
+  { key: "sin_paso", frase: "sin próxima acción", tono: "warning" },
+  { key: "plazo_pasado", frase: "por cerrar", tono: "warning" },
 ];
 
 export function esContador(valor: string | null): valor is AgendaContador {
