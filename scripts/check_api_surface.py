@@ -80,6 +80,18 @@ NUEVAS: dict[str, str] = {
         "compiten son los admitidos, no una estimación. La ficha gana además el campo "
         "sistema_contratacion, que es lo que decide si se pide esta ruta."
     ),
+    "POST /api/v1/me/profile/encaje": (
+        "Se miró POST /me/profile/preview, que puntúa el universo de la Bandeja y no lleva lo "
+        "cerrado, lo descartado ni lo que está fuera del ámbito, que es justo lo que alguien "
+        "echa en falta; y GET /licitaciones/{id}, que no sabe de un perfil sin guardar. Esta "
+        "dice por qué una licitación concreta es para ti o no y qué cambio la traería (CU-17)."
+    ),
+    "GET /api/v1/me/profile/propuesta": (
+        "Se miró GET /competitive/empresas/{id}/perfil y GET /empresas/{id}/adjudicaciones: dan "
+        "los contratos y sus agregados por CPV y comunidad, no las palabras de sus títulos ni un "
+        "rango de importe, y derivarlos en la pantalla sería calcular analítica en el cliente "
+        "(CU-17)."
+    ),
     "GET /api/v1/me/consultas-recientes": (
         "Se miró GET /saved-filters, que guarda instantáneas del ámbito (comunidades, "
         "tecnologías, fechas) para que otras pantallas las restauren, no frases; y GET "

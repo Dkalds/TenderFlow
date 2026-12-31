@@ -957,6 +957,16 @@ def _al_publicarse(rule: WatchlistRule) -> dict[str, Clausula]:
     return condiciones
 
 
+def clausulas_publicadas_desde(rule: WatchlistRule, desde: date) -> list[Clausula]:
+    """Lo que habría avisado la regla desde ``desde``, aunque hoy ya esté cerrado."""
+    return [
+        *_al_publicarse(rule).values(),
+        _sin_duplicadas(),
+        licitaciones.c.fecha_publicacion >= desde.isoformat(),
+        licitaciones.c.fecha_publicacion < (hoy_peninsular() + timedelta(days=1)).isoformat(),
+    ]
+
+
 def _bandas_al_publicarse(rule: WatchlistRule, ids: list[str]) -> dict[str, str]:
     """Simulación: perfil y señales actuales, con el margen que había al publicarse."""
     import pandas as pd
@@ -999,12 +1009,7 @@ def serie_semanal(rule: WatchlistRule, *, semanas: int = SEMANAS_PREVIEW) -> lis
     """
     hoy = hoy_peninsular()
     desde = hoy - timedelta(days=hoy.weekday() + 7 * (semanas - 1))
-    clauses = [
-        *_al_publicarse(rule).values(),
-        _sin_duplicadas(),
-        licitaciones.c.fecha_publicacion >= desde.isoformat(),
-        licitaciones.c.fecha_publicacion < (hoy + timedelta(days=1)).isoformat(),
-    ]
+    clauses = clausulas_publicadas_desde(rule, desde)
     por_dia: dict[str, int] = {}
     if rule.banda_min:
         for lote in _lotes(clauses):

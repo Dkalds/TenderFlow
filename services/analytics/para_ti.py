@@ -44,7 +44,7 @@ class Encaje:
         return np.array([estado == "para_ti" for estado in self.estados], dtype=bool)
 
 
-def _textos(df: pd.DataFrame) -> list[str]:
+def textos(df: pd.DataFrame) -> list[str]:
     """Título y descripción, que es donde la afinidad busca las palabras."""
     columnas = [
         df[nombre].fillna("").astype(str).tolist() if nombre in df.columns else [""] * len(df)
@@ -53,14 +53,14 @@ def _textos(df: pd.DataFrame) -> list[str]:
     return [" ".join(partes) for partes in zip(*columnas, strict=True)]
 
 
-def con_terminos(df: pd.DataFrame, terminos: Sequence[str]) -> Matriz:
-    """Qué filas llevan cada término, con los límites de palabra del catálogo."""
-    matriz = np.zeros((len(df), len(terminos)), dtype=bool)
-    if not terminos or df.empty:
+def con_terminos(textos: Sequence[str], terminos: Sequence[str]) -> Matriz:
+    """Qué textos llevan cada término, con los límites de palabra del catálogo."""
+    matriz = np.zeros((len(textos), len(terminos)), dtype=bool)
+    if not terminos or not textos:
         return matriz
     alguno = patron_de_keywords(terminos)
     patrones = [patron_de_keyword(termino) for termino in terminos]
-    for i, texto in enumerate(_textos(df)):
+    for i, texto in enumerate(textos):
         # La alternancia descarta de una pasada la mayoría, que no lleva ninguno.
         if alguno.search(texto):
             matriz[i] = [patron.search(texto) is not None for patron in patrones]
@@ -87,9 +87,10 @@ def clasificar(df: pd.DataFrame, perfil: ScoringProfile) -> Encaje:
     """
     portfolio = build_portfolio(keywords=perfil.afinidad_keywords, cpvs=perfil.cpvs)
     excluidas = build_portfolio(keywords=perfil.excluidas).keywords
-    con_palabra = con_terminos(df, portfolio.keywords)
+    de_cada_una = textos(df)
+    con_palabra = con_terminos(de_cada_una, portfolio.keywords)
     con_cpv = con_cpvs(df, portfolio.cpvs)
-    con_excluida = con_terminos(df, excluidas)
+    con_excluida = con_terminos(de_cada_una, excluidas)
 
     zonas = {z.strip() for z in perfil.ccaa or [] if z.strip()}
     comunidades = [_comunidad(v) for v in df["ccaa"].tolist()] if "ccaa" in df else [""] * len(df)
@@ -128,7 +129,7 @@ def sin_excluidas(df: pd.DataFrame, perfil: ScoringProfile | None) -> pd.DataFra
     if perfil is None or not perfil.excluidas or df.empty:
         return df
     palabras = build_portfolio(keywords=perfil.excluidas).keywords
-    return df[~con_terminos(df, palabras).any(axis=1)]
+    return df[~con_terminos(textos(df), palabras).any(axis=1)]
 
 
 def orden_para_ti(

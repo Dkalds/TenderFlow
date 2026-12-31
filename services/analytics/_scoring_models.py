@@ -149,48 +149,6 @@ class ScoringResult(BaseModel):
     )
 
 
-class ScoringPreviewItem(BaseModel):
-    """Una oportunidad en la vista previa de un perfil que aún no se ha guardado.
-
-    Lleva las dos puntuaciones a la vez —la del perfil de prueba y la del
-    guardado— porque lo que el usuario necesita ver es el salto, y calcularlo
-    en el cliente con dos peticiones compararía dos universos distintos si
-    entre una y otra entrara una ingesta.
-    """
-
-    id_externo: str
-    titulo: str | None = None
-    organo_contratacion: str | None = None
-    importe: float | None = None
-    fecha_limite: str | None = None
-    score: int = Field(description="Score con el perfil de prueba.")
-    band: str = Field(description="Banda con el perfil de prueba.")
-    posicion: int = Field(ge=1, description="Puesto con el perfil de prueba; 1 es la primera.")
-    score_actual: int = Field(description="Score con el perfil guardado (o los pesos globales).")
-    posicion_actual: int = Field(ge=1, description="Puesto con el perfil guardado.")
-
-
-class ScoringPreview(BaseModel):
-    """Cómo quedaría el Radar con un perfil de prueba, frente a cómo está hoy."""
-
-    opportunities: list[ScoringPreviewItem] = Field(
-        default_factory=list,
-        description="Las primeras con el perfil de prueba, en ese orden.",
-    )
-    salen: list[ScoringPreviewItem] = Field(
-        default_factory=list,
-        description=(
-            "Las que hoy están entre las primeras y con el perfil de prueba dejan de "
-            "estarlo, en su orden actual."
-        ),
-    )
-    total_scored: int = Field(default=0, description="Tamaño del universo puntuado.")
-    afinidad_origen: str = Field(
-        default="ninguno",
-        description="Con qué se comparó la afinidad de la prueba: perfil | organizacion | ninguno",
-    )
-
-
 ElegibilidadEstado = Literal["sin_impedimentos", "revisar", "no_elegible", "desconocido"]
 
 #: Columnas de la fila que pasan tal cual al ``ScoredOpportunity``.

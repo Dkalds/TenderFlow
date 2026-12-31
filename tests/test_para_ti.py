@@ -14,7 +14,7 @@ import pytest
 
 from services.analytics._scoring_core import ScoringProfile
 from services.analytics.affinity import build_portfolio, score_affinity_batch
-from services.analytics.para_ti import clasificar, con_terminos, orden_para_ti
+from services.analytics.para_ti import clasificar, con_terminos, orden_para_ti, textos
 from tests.test_analytics_scoring import _fila, _patch_dismissals, _puntuar
 
 _PERFIL = ScoringProfile(
@@ -63,7 +63,7 @@ def test_la_afinidad_y_para_ti_ven_las_mismas_palabras() -> None:
     palabras = ["implantacion", "c++", "cortafuego"]
     df = pd.DataFrame([_fila(f"L{i}", titulo=t, cpv="90") for i, t in enumerate(titulos)])
 
-    encajan = con_terminos(df, palabras).any(axis=1).tolist()
+    encajan = con_terminos(textos(df), palabras).any(axis=1).tolist()
     afinidad = score_affinity_batch(df, build_portfolio(keywords=palabras)).scores
 
     assert encajan == [True, True, True, False]

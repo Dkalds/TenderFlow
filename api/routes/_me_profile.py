@@ -14,7 +14,11 @@ from api.techo_analitica import techo_sentencia_analitica
 from api.tenancy import require_organization, resolve_organization_ctx
 from config.scoring_weights import validate_scoring_weights
 from services.analytics.affinity import MAX_KEYWORDS_AFINIDAD, MAX_LONGITUD_KEYWORD
-from services.analytics.scoring import ScoringPreview, ScoringProfile, previsualizar_scoring
+from services.analytics.scoring import ScoringProfile
+from services.perfil.encaje import encaje_de
+from services.perfil.modelos import EncajeLicitacion, PropuestaDePerfil, ScoringPreview
+from services.perfil.propuesta import proponer
+from services.perfil.vista_previa import previsualizar
 from shared.cache import ainvalidate_organization_scoped, ainvalidate_user_scoped
 from shared.dto import StatusOk
 from shared.identity import Principal
@@ -208,7 +212,7 @@ async def preview_profile(
     organization_id = int(ctx["organization_id"])
 
     def _calcular() -> ScoringPreview:
-        return previsualizar_scoring(
+        return previsualizar(
             body.perfil(),
             organization_id=organization_id,
             user_id=user_id,
@@ -217,3 +221,47 @@ async def preview_profile(
 
     # Dos pasadas de scoring con pandas: al carril de CPU, como el ranking.
     return await run_cpu(_calcular)
+
+
+@router.post(
+    "/me/profile/encaje",
+    summary="Por qué una licitación es para ti o no con un perfil sin guardar",
+    dependencies=[Depends(techo_sentencia_analitica)],
+)
+async def encaje_de_licitacion(
+    body: UserProfileBody,
+    licitacion_id: str = Query(max_length=500),
+    ctx: Principal = Depends(require_any_auth),
+) -> EncajeLicitacion:
+    """Puntúa una licitación con el perfil del cuerpo y dice qué cambio la haría para ti.
+
+    Vale para cualquiera, también las que no pueden salir en el Radar (`fuera` dice
+    por qué). Como la vista previa, no guarda nada.
+    """
+    body.validate_weights()
+    ctx = await resolve_organization_ctx(ctx, body.organization_id)
+    user_id, organization_id = int(ctx["user_id"]), int(ctx["organization_id"])
+    encaje = await run_cpu(
+        lambda: encaje_de(
+            licitacion_id, body.perfil(), user_id=user_id, organization_id=organization_id
+        )
+    )
+    if encaje is None:
+        raise HTTPException(status_code=404, detail="Licitación no encontrada")
+    return encaje
+
+
+@router.get(
+    "/me/profile/propuesta",
+    summary="Un perfil sacado de los contratos que ha ganado una empresa",
+    dependencies=[Depends(techo_sentencia_analitica)],
+)
+async def propuesta_de_perfil(
+    empresa_id: int = Query(ge=1, le=2**31 - 1),
+    _ctx: Principal = Depends(require_any_auth),
+) -> PropuestaDePerfil:
+    """Palabras, CPV, comunidades e importes de sus contratos públicos de tecnología."""
+    propuesta = await run_cpu(lambda: proponer(empresa_id))
+    if propuesta is None:
+        raise HTTPException(status_code=404, detail="Empresa no encontrada")
+    return propuesta
