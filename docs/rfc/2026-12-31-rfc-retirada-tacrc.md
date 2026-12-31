@@ -33,13 +33,15 @@ incompatible (AGENTS.md §5). Borrar `resoluciones_recurso` no tiene vuelta atr�
 
 ## Decisión
 
-**Fase 1 — 2026-12-31.** Se borra todo lo que no es contrato ni esquema:
+**Fase 1 — 2026-12-31.** Se borra todo menos la ruta y el esquema:
 
 - El conector, su paso en `scrape-daily.yml` y en `daily_atom`, `TACRC_INDEX_URL` y el host
   `www.hacienda.gob.es` de la lista de descargas por defecto.
 - El tipo de evento `licitacion.recurso`, con su campana, su correo, su webhook y su
-  ajuste. Nunca se emitió. Un webhook que ya lo tuviera sigue funcionando con sus demás
-  eventos; crear o editar uno con él devuelve 422.
+  ajuste. Es la única parte del contrato público que se quita sin los 90 días de aviso:
+  nunca se emitió, así que nadie pierde una entrega. Un webhook que ya lo tuviera sigue
+  funcionando con sus demás eventos; crear uno con él, o enviarlo al editar la lista de
+  eventos, devuelve 422.
 - La pestaña «Recursos» del inspector y su bloque en la ficha y en la oportunidad.
 - El subtipo `recurso` de las novedades del Resumen.
 
@@ -62,8 +64,10 @@ RFC:
 ## Qué se conserva
 
 - `"tacrc"` en `Origen` (documentos): lo fija el `CHECK` de una migración ya integrada.
-- Las filas inertes de `ingestion_cursors`, `source_ingestion_health` y
-  `failed_extractions`: son historial y no las lee nadie.
+- Las filas de `ingestion_cursors` y `source_ingestion_health`: son historial, y la
+  frescura de fuentes y el healthcheck saltan las que están fuera de alcance.
+- Las de `failed_extractions`. Si alguna quedara abierta al desplegar, la siguiente pasada
+  de `scheduler/dlq_retry.py` la cierra sin avisar.
 
 ## Alternativas descartadas
 

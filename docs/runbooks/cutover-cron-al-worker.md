@@ -215,10 +215,12 @@ Una vez por turno:
 1. **La pasada corre cada 4 h.** Un `daily_atom_pasada_completada` cada ~4 h,
    con `conectores` en `success` o con un motivo que ya se conocía (PSCP agota
    a veces su presupuesto hacia las 09:00 UTC; ya pasaba en Actions).
-2. **Las siete fuentes siguen entrando:**
+2. **Las fuentes siguen entrando** (la fila de `tacrc` es historial: se retiró el
+   2026-12-31):
    ```sql
    SELECT source, status, last_started_at, last_success_at
    FROM source_ingestion_health
+   WHERE source <> 'tacrc'
    ORDER BY last_success_at DESC NULLS LAST;
    ```
    `last_success_at` avanza en todas las que no estén `disabled`. El

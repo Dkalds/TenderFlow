@@ -44,6 +44,7 @@ from observability.alerts import AlertLevel, notify
 from observability.logging import bind_run_context, configure_logging, get_logger
 from scraper.bulk_downloader import descargas_hasta
 from shared.dates import instante_utc
+from shared.fuentes import REGISTERED_SOURCES_BY_ID
 
 if TYPE_CHECKING:
     from scraper.connectors.base import ConnectorRunResult
@@ -291,6 +292,12 @@ def dispatch_retry(fuente: str, scope: str) -> bool:
         if resultado is None:
             raise FuenteApagadaError(fuente)
         return resultado.errores == 0
+
+    # Retirada: no queda nada que reintentar. Agotarla avisaría a diario, porque
+    # ``dlq_agotadas`` devuelve a la cola lo que falló por la red.
+    registrada = REGISTERED_SOURCES_BY_ID.get(fuente)
+    if registrada is not None and registrada.estado == "fuera_de_alcance":
+        return True
 
     raise ValueError(f"Unsupported DLQ source: {fuente!r}")
 

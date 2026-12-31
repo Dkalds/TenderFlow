@@ -208,6 +208,15 @@ class TestCola:
         notify.assert_called_once()
         assert "apagada" in notify.call_args.args[2]
 
+    def test_un_fallo_de_una_fuente_retirada_se_cierra_sin_avisar(self, notify: MagicMock) -> None:
+        """Agotada, ``dlq_agotadas`` la devolvería a la cola cada día y avisaría cada vez."""
+        dlq.record_failure(None, "tacrc", ERROR, scope="fetch")
+
+        assert dlq_retry.retry_failed_extractions() == 1
+        assert dlq.list_unresolved() == []
+        assert dlq.list_exhausted() == []
+        notify.assert_not_called()
+
     def test_una_sola_pasada_por_conector_resuelve_todas_sus_entradas(
         self, run_connector: MagicMock
     ) -> None:
