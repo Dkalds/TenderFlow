@@ -79,7 +79,7 @@ def test_permisos_minimos() -> None:
         "migrar": lectura,
         "desplegar": lectura | estado,
         "volver": lectura | estado,
-        "pedir_web": {},
+        "pedir_web": {"contents": "read", "statuses": "read"},
         "web": estado,
         "avisar": lectura | {"checks": "read"},
     }
@@ -187,29 +187,64 @@ def test_la_web_se_pide_a_vercel_en_la_entrega_y_en_un_deploy_a_mano() -> None:
     aviso, pedir = en_deploy["steps"]
     assert aviso["if"] == "env.COMMIT_SHA != github.sha"
     assert pedir == en_entrega["steps"][0] | {"if": "env.COMMIT_SHA == github.sha"}
+    assert en_entrega["env"] == {"COMMIT_SHA": _HEAD_SHA}
     # La URL es una clave: no la ve ningún código del repo.
     for job in (en_entrega, en_deploy):
-        assert job["permissions"] == {}
+        assert job["permissions"] == {"contents": "read", "statuses": "read"}
         assert not any("uses" in p for p in job["steps"])
 
 
+def test_vercel_solo_construye_lo_que_se_le_pide() -> None:
+    """Un push a ``master`` gastaba un despliegue de los 100 diarios, tocase la web o no."""
+    vercel = json.loads((WORKFLOWS.parents[1] / "web/vercel.json").read_text(encoding="utf-8"))
+    assert vercel["git"]["deploymentEnabled"] == {"**": False, "preview/**": True}
+
+
+_HOOK = "https://hook.example"
+_SIN_CUPO = "2 failure Deployment rate limited"
+
+
 @pytest.mark.parametrize(
-    ("hook", "http", "codigo", "llamadas"),
+    ("hook", "http", "antes", "despues", "punta", "codigo", "llamadas"),
     [
-        ("https://hook.example", "201", 0, 1),
-        ("https://hook.example", "429", 1, 1),
-        ("", "", 0, 0),  # sin configurar todavía: Vercel sigue construyendo en cada push
+        (_HOOK, "201", "null null null", "1 pending Building", "ESTE", 0, 1),
+        (_HOOK, "429", "null null null", "null null null", "ESTE", 1, 1),
+        # El 2026-12-31 Vercel contestó 201 y un segundo después rechazó el despliegue.
+        (_HOOK, "201", "null null null", _SIN_CUPO, "ESTE", 1, 1),
+        # Al relanzar el job, el rechazo de antes no es la respuesta de ahora.
+        (_HOOK, "201", _SIN_CUPO, "3 pending Building", "ESTE", 0, 1),
+        # Un 201 al que no sigue nada: Vercel no repite un rechazo igual, o el hook no construye.
+        (_HOOK, "201", _SIN_CUPO, _SIN_CUPO, "ESTE", 1, 1),
+        # GitHub no contesta: no saberlo no es un verde.
+        (_HOOK, "201", "null null null", "null null null", "", 1, 1),
+        # Entró otro commit y se construye ese: su entrega pide lo que falte.
+        (_HOOK, "201", "null null null", "null null null", "OTRO", 0, 1),
+        ("", "", "null null null", "null null null", "ESTE", 1, 0),
     ],
 )
-def test_pedir_la_web(tmp_path: Path, hook: str, http: str, codigo: int, llamadas: int) -> None:
+def test_pedir_la_web(
+    tmp_path: Path,
+    hook: str,
+    http: str,
+    antes: str,
+    despues: str,
+    punta: str,
+    codigo: int,
+    llamadas: int,
+) -> None:
     """Corre el paso de verdad, con un ``curl`` que apunta lo que le pasan."""
     llamado = tmp_path / "llamado"
-    doble = tmp_path / "curl"
-    doble.write_text(
-        f'#!/bin/sh\necho "$*" >> {llamado}\nprintf {http or 0}\n',
-        encoding="utf-8",
-    )
-    doble.chmod(0o755)
+    dobles = {
+        "curl": f'echo "$*" >> {llamado}\nprintf {http or 0}',
+        "gh": f'case "$*" in *commits/master*) echo {punta}; [ -n "{punta}" ];; *ESTE/statuses*) '
+        f'if [ -e {llamado} ]; then echo "{despues}"; else echo "{antes}"; fi;; '
+        "*) exit 1;; esac",
+        "sleep": "",
+    }
+    for nombre, cuerpo in dobles.items():
+        doble = tmp_path / nombre
+        doble.write_text(f"#!/bin/sh\n{cuerpo}\n", encoding="utf-8")
+        doble.chmod(0o755)
     (paso,) = JOBS["pedir_web"]["steps"]
     r = subprocess.run(
         ["bash", "-c", paso["run"]],
@@ -219,10 +254,14 @@ def test_pedir_la_web(tmp_path: Path, hook: str, http: str, codigo: int, llamada
         env={
             "PATH": f"{tmp_path}:{os.environ['PATH']}",
             "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_REPOSITORY": "o/r",
+            "COMMIT_SHA": "ESTE",
             "DEPLOY_HOOK": hook,
         },
     )
     assert r.returncode == codigo
+    if despues == _SIN_CUPO:  # el motivo decide si se espera o se revierte
+        assert "rate limited" in r.stdout
     lineas = llamado.read_text(encoding="utf-8").splitlines() if llamado.exists() else []
     assert len(lineas) == llamadas
     assert all(linea.endswith(hook) for linea in lineas)

@@ -49,10 +49,11 @@ el MCP `Tenderflow`.
 3. ¿Coincide con un merge? Si la web nueva no aparece, mirá el estado «API lista para la
    web» en el commit: lo escribe la entrega y Vercel no publica sin él (*Force Promote*
    la publica igual). Si una pantalla falla al llamar a un endpoint nuevo, comprobá que ese
-   estado sigue elegido en Vercel → *Deployment Checks*: sin él, la web se publica al
-   fusionar, **antes** que la API. Si el commit tiene el estado `Vercel` en rojo con
-   «Deployment rate limited», se agotó el cupo de 100 despliegues al día: con el secret
-   `VERCEL_DEPLOY_HOOK_URL` la entrega siguiente vuelve a pedir la web.
+   estado sigue elegido en Vercel → *Deployment Checks*: sin él, la web se publica en
+   cuanto se construye, a menudo **antes** que la API. Los push a `master` no construyen la
+   web: la pide el job «Pedir la web a Vercel» de la entrega. Si salió en rojo con
+   «Deployment rate limited», se agotó el cupo de 100 despliegues al día y la entrega
+   siguiente la vuelve a pedir.
 
 **Resolución:**
 
