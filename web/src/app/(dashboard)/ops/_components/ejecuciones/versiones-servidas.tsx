@@ -38,12 +38,15 @@ function veredicto(piezas: Pieza[], { integrado, entrega }: Versiones): { texto:
   if (entrega.en_curso) return { texto: `${cuales} Hay una entrega en marcha.` };
   if (entrega.resultado === "fallo") {
     return {
-      texto: `${cuales} La última entrega falló: producción sigue con lo que tenía hasta que una termine bien.`,
+      texto: `${cuales} La última entrega falló y no todo llegó a publicarse. Mira la ejecución.`,
       alerta: true,
     };
   }
   if (entrega.commit === integrado && entrega.resultado === "bien") {
-    return { texto: `${cuales} Cada pieza se publica solo cuando cambia algo suyo, así que puede ser normal.` };
+    const normal = `${cuales} Cada pieza se publica solo cuando cambia algo suyo, así que puede ser normal.`;
+    // Volver atrás a mano no deja otra entrega: la última sigue siendo la buena.
+    const sinLaApi = otras.every((p) => p.nombre !== "API");
+    return { texto: sinLaApi ? normal : `${normal} También puede que alguien haya vuelto a una versión anterior.` };
   }
   return { texto: `${cuales} El último cambio integrado todavía no se ha entregado.` };
 }

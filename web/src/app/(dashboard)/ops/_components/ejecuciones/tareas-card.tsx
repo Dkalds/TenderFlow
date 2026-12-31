@@ -6,8 +6,8 @@
  * Lo que se sabe lo dice GitHub. Si no contesta o no está conectado, cada fila
  * sale «Sin dato» y se avisa arriba: una lista en verde afirmaría que todo corrió.
  *
- * «Lanzar» sale solo en lo que se puede repetir sin deshacer nada (lo decide la
- * API) y con la tarea parada: en marcha o desactivada, la respuesta sería un no.
+ * «Lanzar» sale solo en lo que la API deja lanzar y con la tarea parada: en marcha
+ * o desactivada, la respuesta sería un no.
  */
 
 import { useState } from "react";
@@ -21,7 +21,7 @@ import { urlHttp } from "@/lib/url-http";
 import { formatDateTime } from "@/lib/utils";
 import { useLanzarTarea, useTareas, type Tarea } from "../../_hooks/use-tareas";
 import { ConfirmarEnFila } from "../solicitudes-acceso/confirmar-en-fila";
-import { RESULTADO } from "./resultado-tarea";
+import { resultadoDe } from "./resultado-tarea";
 import { VersionesServidas } from "./versiones-servidas";
 
 const CELDA = "px-3 py-2.5 align-top";
@@ -30,7 +30,8 @@ const LISTA = new Intl.ListFormat("es", { type: "conjunction" });
 const SIN_GITHUB = {
   sin_conexion:
     "La consola no está conectada con GitHub: no se sabe cuándo corrió cada tarea y no se puede lanzar ninguna desde aquí.",
-  sin_respuesta: "GitHub no responde: no se sabe cuándo corrió cada tarea. Vuelve a intentarlo en un minuto.",
+  sin_respuesta:
+    "GitHub no responde o no acepta la credencial de la consola: no se sabe cuándo corrió cada tarea. Vuelve a intentarlo en un minuto.",
 };
 
 function insignias(tarea: Tarea): { texto: string; variant: BadgeProps["variant"] }[] {
@@ -38,7 +39,7 @@ function insignias(tarea: Tarea): { texto: string; variant: BadgeProps["variant"
   const estados = [];
   if (tarea.deshabilitada) estados.push({ texto: "Desactivada", variant: "warning" as const });
   if (tarea.en_curso_desde) estados.push({ texto: "En marcha", variant: "info" as const });
-  else if (tarea.resultado) estados.push(RESULTADO[tarea.resultado]);
+  else if (tarea.resultado) estados.push(resultadoDe(tarea, tarea.resultado));
   else estados.push({ texto: "Aún no ha corrido", variant: "neutral" as const });
   if (tarea.atrasada) estados.push({ texto: "Lleva demasiado sin correr", variant: "warning" as const });
   return estados;
@@ -46,14 +47,23 @@ function insignias(tarea: Tarea): { texto: string; variant: BadgeProps["variant"
 
 /** Lo que hay que atender. Una desactivada no va a correr: su último fallo es historia. */
 function Resumen({ tareas }: { tareas: Tarea[] }) {
-  const nombres = (filtro: (tarea: Tarea) => boolean) =>
-    LISTA.format(tareas.filter((t) => !t.deshabilitada && filtro(t)).map((t) => `«${t.nombre}»`));
-  const fallidas = nombres((t) => t.resultado === "fallo");
-  const atrasadas = nombres((t) => t.atrasada);
-  if (!fallidas && !atrasadas) return null;
+  const activas = tareas.filter((t) => !t.deshabilitada);
+  const nombres = (lista: Tarea[]) => LISTA.format(lista.map((t) => `«${t.nombre}»`));
+  const enRojo = activas.filter((t) => t.resultado === "fallo");
+  const fallidas = nombres(enRojo.filter((t) => !t.texto_si_falla));
+  const atrasadas = nombres(activas.filter((t) => t.atrasada));
+  if (enRojo.length === 0 && !atrasadas) return null;
   return (
-    <Aviso tone={fallidas ? "danger" : "warning"} className="mb-4">
+    <Aviso tone={enRojo.length > 0 ? "danger" : "warning"} className="mb-4">
       {fallidas && <p>Falló la última vez: {fallidas}.</p>}
+      {enRojo.map(
+        (t) =>
+          t.texto_si_falla && (
+            <p key={t.workflow}>
+              «{t.nombre}», la última vez: {t.texto_si_falla.toLowerCase()}.
+            </p>
+          ),
+      )}
       {atrasadas && <p>Lleva demasiado sin correr: {atrasadas}.</p>}
     </Aviso>
   );
@@ -76,7 +86,7 @@ function Cuando({ tarea }: { tarea: Tarea }) {
       )}
       {tarea.en_curso_desde && tarea.ultima_at && tarea.resultado && (
         <p className="text-muted-foreground mt-0.5">
-          La anterior: {RESULTADO[tarea.resultado].texto.toLowerCase()}, {formatDateTime(tarea.ultima_at)}
+          La anterior: {resultadoDe(tarea, tarea.resultado).texto.toLowerCase()}, {formatDateTime(tarea.ultima_at)}
         </p>
       )}
     </>
@@ -183,8 +193,8 @@ export function TareasCard() {
             ))}
           </TablaDensa>
           <p className="text-tf-meta text-muted-foreground mt-3 max-w-prose">
-            Desde aquí solo se lanzan las que se pueden repetir sin deshacer nada. Quién lanzó cada una queda apuntado
-            en Accesos y claves.
+            Desde aquí solo se lanzan algunas. Lanzar una adelanta lo que haría sola en su próximo turno. Quién lanzó
+            cada una queda apuntado en Accesos y claves.
           </p>
         </>
       )}

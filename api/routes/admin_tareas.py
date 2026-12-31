@@ -48,7 +48,12 @@ class TareaAutomatica(BaseModel):
     ultima_at: datetime | None = Field(
         None, description="La última que terminó. Leída y sin fecha: aún no ha corrido."
     )
-    resultado: Resultado | None = None
+    resultado: Resultado | None = Field(
+        None, description="`omitida`: se saltaron todas las que se han leído."
+    )
+    texto_si_falla: str | None = Field(
+        None, description="Qué decir de un `fallo` que puede no ser de la tarea. Sin él, «Falló»."
+    )
     #: La ejecución en GitHub: la que está en curso o, si no, la última.
     url: str | None = None
 
@@ -74,7 +79,7 @@ class VersionesServidas(BaseModel):
 
 class TareasResumen(BaseModel):
     github: Literal["ok", "sin_conexion", "sin_respuesta"] = Field(
-        description="`sin_conexion`: falta la credencial. `sin_respuesta`: no contestó."
+        description="`sin_conexion`: falta la credencial. `sin_respuesta`: no contestó o no la aceptó."
     )
     consultado_at: datetime
     tareas: list[TareaAutomatica]
@@ -99,6 +104,7 @@ def _tarea(estado: tareas.EstadoTarea) -> TareaAutomatica:
         en_curso_desde=estado.en_curso_desde,
         ultima_at=estado.ultima_at,
         resultado=estado.resultado,
+        texto_si_falla=estado.tarea.texto_si_falla,
         url=estado.url,
     )
 
@@ -134,7 +140,7 @@ _RECHAZOS: dict[tareas.Lanzamiento, tuple[int, str]] = {
     ),
     "hace_un_momento": (
         status.HTTP_429_TOO_MANY_REQUESTS,
-        "Se acaba de lanzar. Espera un minuto antes de volver a intentarlo.",
+        "Se acaba de intentar lanzar esta tarea u otra de su misma cola. Espera un minuto.",
     ),
     "sin_conexion": (
         status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -142,7 +148,7 @@ _RECHAZOS: dict[tareas.Lanzamiento, tuple[int, str]] = {
     ),
     "sin_respuesta": (
         status.HTTP_502_BAD_GATEWAY,
-        "GitHub no responde. No se ha lanzado nada.",
+        "GitHub no responde o no acepta la credencial de la consola. No se ha lanzado nada.",
     ),
     "rechazada": (
         status.HTTP_502_BAD_GATEWAY,
@@ -160,8 +166,8 @@ _RECHAZOS: dict[tareas.Lanzamiento, tuple[int, str]] = {
     responses={
         404: {"description": "No existe o no se lanza desde aquí"},
         409: {"description": "Hay una sin terminar en su cola, o está desactivada"},
-        429: {"description": "Se lanzó hace menos de un minuto"},
-        502: {"description": "GitHub no responde o no acepta el lanzamiento"},
+        429: {"description": "Se intentó lanzar algo de su cola hace menos de un minuto"},
+        502: {"description": "GitHub no responde, o no acepta la credencial o el lanzamiento"},
         503: {"description": "Sin credencial de GitHub"},
     },
 )
@@ -169,6 +175,7 @@ async def lanzar_tarea(
     workflow: str = Path(max_length=100),
     admin: Principal = Depends(require_admin),
 ) -> TareaLanzada:
+    """También con la clave de API de un administrador: el alcance lo limita la lista cerrada."""
     tarea = next((t for t in tareas.TAREAS if t.lanzable and t.workflow == workflow), None)
     if tarea is None:
         raise HTTPException(

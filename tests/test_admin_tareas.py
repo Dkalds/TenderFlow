@@ -61,6 +61,8 @@ def test_el_listado_lleva_el_estado_y_las_versiones(client, admin):
     (tarea,) = cuerpo["tareas"]
     assert (tarea["workflow"], tarea["cada"]) == ("pliegos.yml", "cada día")
     assert (tarea["lanzable"], tarea["atrasada"], tarea["resultado"]) == (True, True, "fallo")
+    # Su rojo puede ser solo el de la auditoría de dependencias.
+    assert tarea["texto_si_falla"] == "Falló una parte"
     assert cuerpo["versiones"]["integrado"] == "fffffff"
     assert cuerpo["versiones"]["entrega"]["commit"] == "a1b2c3d"
 
@@ -109,8 +111,8 @@ def test_lanzar_queda_en_la_auditoria(client, admin):
     [
         ("en_curso", 409, "en marcha"),
         ("deshabilitada", 409, "desactivada"),
-        ("hace_un_momento", 429, "Espera un minuto"),
-        ("sin_respuesta", 502, "GitHub no responde"),
+        ("hace_un_momento", 429, "Se acaba de intentar lanzar"),
+        ("sin_respuesta", 502, "GitHub no responde o no acepta la credencial"),
         ("rechazada", 502, "permiso"),
         ("sin_conexion", 503, "no está conectada"),
     ],

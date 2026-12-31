@@ -53,6 +53,9 @@ describe("TareasCard", () => {
   it.each<[string, Partial<Tarea>, string]>([
     ["que fue bien", {}, "Bien"],
     ["que falló", { resultado: "fallo" }, "Falló"],
+    ["cuyo rojo puede no ser suyo", { resultado: "fallo", texto_si_falla: "Falló una parte" }, "Falló una parte"],
+    ["que fue bien y tiene texto para el rojo", { texto_si_falla: "Falló una parte" }, "Bien"],
+    ["que se saltó siempre", { resultado: "omitida" }, "Omitida"],
     ["que nunca ha corrido", { ultima_at: null, resultado: null, url: null }, "Aún no ha corrido"],
     ["desactivada", { deshabilitada: true }, "Desactivada"],
     ["en marcha", { en_curso_desde: "2026-12-31T09:00:00+00:00" }, "En marcha"],
@@ -68,24 +71,26 @@ describe("TareasCard", () => {
       tarea("Una", { workflow: "a.yml", resultado: "fallo" }),
       tarea("Dos", { workflow: "b.yml", atrasada: true }),
       tarea("Tres", { workflow: "c.yml", resultado: "fallo", deshabilitada: true }),
+      tarea("Cuatro", { workflow: "d.yml", resultado: "fallo", texto_si_falla: "Encontró algo crítico o falló" }),
     ]);
 
     expect(await screen.findByText("Falló la última vez: «Una».")).toBeInTheDocument();
+    expect(screen.getByText("«Cuatro», la última vez: encontró algo crítico o falló.")).toBeInTheDocument();
     expect(screen.getByText("Lleva demasiado sin correr: «Dos».")).toBeInTheDocument();
   });
 
   it("de una en marcha dice desde cuándo y cómo acabó la anterior", async () => {
     const desde = "2026-12-31T09:00:00+00:00";
-    montar([tarea("Leer pliegos", { en_curso_desde: desde, resultado: "fallo" })]);
+    montar([tarea("Leer pliegos", { en_curso_desde: desde, resultado: "fallo", texto_si_falla: "Falló una parte" })]);
 
     const fila = await filaDe("Leer pliegos");
     expect(fila.getByRole("link")).toHaveTextContent(`Desde el ${formatDateTime(desde)}`);
-    expect(fila.getByText(/La anterior: falló/)).toBeInTheDocument();
+    expect(fila.getByText(/La anterior: falló una parte,/)).toBeInTheDocument();
   });
 
   it.each([
     ["sin_conexion", /no está conectada con GitHub/],
-    ["sin_respuesta", /GitHub no responde/],
+    ["sin_respuesta", /GitHub no responde o no acepta la credencial de la consola/],
   ])("con GitHub %s lo dice y no pinta ninguna en verde", async (github, aviso) => {
     const sinDato = { leida: false, resultado: null, ultima_at: null, url: null };
     montar([tarea("Leer pliegos", sinDato)], {
@@ -157,8 +162,12 @@ describe("Versiones en producción", () => {
 
   it.each<[string, Partial<NonNullable<Versiones["entrega"]>> | null, RegExp]>([
     ["en marcha", { en_curso: true, resultado: null }, /La API sirve otra versión\. Hay una entrega en marcha/],
-    ["fallida", { resultado: "fallo" }, /La última entrega falló: producción sigue con lo que tenía/],
-    ["buena de ese mismo cambio", {}, /puede ser normal/],
+    ["fallida", { resultado: "fallo" }, /La última entrega falló y no todo llegó a publicarse\. Mira la ejecución\.$/],
+    [
+      "buena de ese mismo cambio",
+      {},
+      /puede ser normal\. También puede que alguien haya vuelto a una versión anterior\.$/,
+    ],
     ["buena de un cambio anterior", { commit: "viejo01" }, /todavía no se ha entregado/],
     ["desconocida", null, /No se sabe cómo fue la última entrega/],
   ])("si la API lleva otra y la entrega es %s, lo explica", async (_caso, cambios, texto) => {
@@ -167,5 +176,11 @@ describe("Versiones en producción", () => {
       versiones: { ...AL_DIA, api: "viejo01", entrega: cambios && { ...ENTREGA, ...cambios } },
     });
     expect((await versiones()).getByText(texto)).toBeInTheDocument();
+  });
+
+  it("si solo la web lleva otra no sugiere una vuelta atrás", async () => {
+    vi.stubEnv("NEXT_PUBLIC_COMMIT", "viejo01");
+    montar(undefined, { versiones: AL_DIA });
+    expect((await versiones()).getByText(/^La web sirve otra versión\. .* puede ser normal\.$/)).toBeInTheDocument();
   });
 });

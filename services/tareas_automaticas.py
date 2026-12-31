@@ -1,8 +1,8 @@
 """Las tareas automáticas: cuáles hay, cuándo corrieron y cómo se lanzan a mano.
 
 Todo lo que corre solo corre en GitHub Actions. Esto lo lee por quien administra, le
-dice qué lleva demasiado sin correr y le deja lanzar, de una lista cerrada, lo que
-puede repetirse sin deshacer nada.
+dice qué lleva demasiado sin correr y le deja adelantar, de una lista cerrada, lo que
+harían solas en su próximo turno.
 
 Los umbrales y la frecuencia repiten lo que dicen los ``cron`` de
 ``.github/workflows/`` y ``scheduler.rescate_turnos.TURNOS``, que ``services`` no puede
@@ -71,6 +71,11 @@ class Tarea:
     #: Los que esperan en la misma cola de GitHub: si uno está en marcha y otro espera,
     #: el tercero cancela al que esperaba.
     comparte_cola_con: tuple[str, ...] = ()
+    #: Qué decir de un rojo que puede no ser un fallo de la tarea; sin él, «Falló».
+    texto_si_falla: str | None = None
+    #: Hace dos trabajos el mismo día, cada uno en su run: que el último vaya bien no
+    #: dice nada del otro.
+    dos_el_mismo_dia: bool = False
 
 
 _DOS_DIAS = 52
@@ -82,7 +87,8 @@ _UN_MES = 792
 #: últimos 100 runs de cada uno (2026-12-31) los diarios llegaron a 51 h sin correr y
 #: los de cada 15 minutos o cada hora, a 26 h y 22 h.
 #: «Lanzar» deja fuera la entrega, las migraciones y las operaciones de datos, y lo que
-#: entrena, activa modelos o rota claves.
+#: entrena o rota claves. Lo demás solo adelanta su turno, con lo que eso traiga:
+#: «Calcular predicciones» también activa y retira versiones de un modelo.
 TAREAS: tuple[Tarea, ...] = (
     Tarea(
         "scrape-daily.yml",
@@ -101,16 +107,20 @@ TAREAS: tuple[Tarea, ...] = (
     Tarea(
         "pliegos.yml",
         "Leer pliegos",
-        "Descarga los documentos, los prepara para poder citarlos y saca la ficha de cada uno.",
+        "Descarga los documentos, los prepara para poder citarlos y saca la ficha de cada uno. "
+        "Aparte, busca fallos conocidos en las dependencias que usa. Lanzada a mano descarga "
+        "menos documentos que en su turno.",
         "cada día",
         _DOS_DIAS,
         lanzable=True,
         comparte_cola_con=("etiquetas-tecnologia.yml",),
+        texto_si_falla="Falló una parte",
     ),
     Tarea(
         "ml-scoring.yml",
         "Calcular predicciones",
-        "Estima la baja esperada de los expedientes abiertos y vigila que el modelo no se desvíe.",
+        "Estima la baja esperada de los expedientes abiertos y vigila que el modelo no se desvíe. "
+        "Puede activar una versión nueva del modelo o retirar la que acierta menos.",
         "cada día",
         _DOS_DIAS,
         lanzable=True,
@@ -122,6 +132,7 @@ TAREAS: tuple[Tarea, ...] = (
         "cada 6 horas",
         8,
         lanzable=True,
+        texto_si_falla="Encontró algo crítico o falló",
     ),
     Tarea(
         "domain-truth.yml",
@@ -193,9 +204,11 @@ TAREAS: tuple[Tarea, ...] = (
     Tarea(
         "ml-entrenar.yml",
         "Entrenar modelos",
-        "Vuelve a entrenar los modelos de predicción y el de tecnologías.",
+        "Son dos entrenamientos el mismo día: el de los modelos de predicción y el de tecnologías.",
         "cada mes",
         _UN_MES,
+        texto_si_falla="Falló uno de los dos",
+        dos_el_mismo_dia=True,
     ),
     Tarea(
         "modelos-ia.yml",
@@ -217,6 +230,8 @@ TAREAS: tuple[Tarea, ...] = (
         "Mira cuánto llevan sin cambiarse las claves de los servicios y avisa de las viejas.",
         "cada día",
         _DOS_DIAS,
+        # Los lunes rota además una clave, en otro run.
+        dos_el_mismo_dia=True,
     ),
     Tarea(
         "security.yml",
@@ -330,15 +345,24 @@ def estado_de(
     """
     if runs is None or activa is None:
         return EstadoTarea(tarea, leida=False)
-    terminado = next((r for r in runs if r["status"] == "completed"), None)
     en_curso = next((r for r in runs if r["status"] != "completed"), None)
+    terminados = [r for r in runs if r["status"] == "completed"]
+    # Uno que se saltó no hizo nada: solo se enseña si no hay otro.
+    de_verdad = [r for r in terminados if _resultado(r) != "omitida"]
+    terminado = next(iter(de_verdad or terminados), None)
+    # Con todos saltados, no corre al menos desde el más viejo de los leídos.
+    parada_desde = en_curso or next(iter(de_verdad or terminados[-1:]), None)
+    if tarea.dos_el_mismo_dia and terminado:
+        dia = _inicio(terminado).date()
+        del_dia = (r for r in de_verdad if _inicio(r).date() == dia)
+        terminado = next((r for r in del_dia if _resultado(r) != "bien"), terminado)
     visible = en_curso or terminado
     limite = timedelta(hours=tarea.umbral_horas)
     return EstadoTarea(
         tarea,
         leida=True,
         deshabilitada=not activa,
-        atrasada=activa and visible is not None and ahora - _inicio(visible) > limite,
+        atrasada=activa and parada_desde is not None and ahora - _inicio(parada_desde) > limite,
         en_curso_desde=_inicio(en_curso) if en_curso else None,
         ultima_at=_inicio(terminado) if terminado else None,
         resultado=_resultado(terminado) if terminado else None,
@@ -393,7 +417,7 @@ def _leer() -> Tablero:
                     push_a=push_a,
                 )
 
-            pedidas = {t.workflow: pide(t.workflow, 5) for t in TAREAS}
+            pedidas = {t.workflow: pide(t.workflow, 20) for t in TAREAS}
             pedidas["ci.yml"] = pide("ci.yml", 1, _RAMA)
             pedidas["entrega.yml"] = pide("entrega.yml", 10)
             estados = hilos.submit(workflows_activos, credencial.repo, token=token)

@@ -184,6 +184,47 @@ def test_cuando_esta_atrasada(runs: list[Any], activa: bool, atrasada: bool) -> 
     assert (estado.leida, estado.atrasada, estado.deshabilitada) == (True, atrasada, not activa)
 
 
+@pytest.mark.parametrize(
+    ("runs", "resultado", "atrasada"),
+    [
+        # `ml-scoring.yml` se salta cuando la ingesta falla: el fallo de antes sigue ahí.
+        ([_run(1, "skipped"), _run(7, "failure")], "fallo", True),
+        ([_run(1, "skipped"), _run(5)], "bien", False),
+        # Sin ninguna de verdad, no corre al menos desde la más vieja que se leyó.
+        ([_run(1, "skipped"), _run(7, "skipped")], "omitida", True),
+        ([_run(1, "skipped")], "omitida", False),
+    ],
+)
+def test_una_omitida_no_cuenta_como_ultima_ejecucion(
+    runs: list[Any], resultado: str, atrasada: bool
+) -> None:
+    estado = _estado(runs)
+    assert (estado.resultado, estado.atrasada) == (resultado, atrasada)
+
+
+@pytest.mark.parametrize(
+    ("runs", "resultado", "hace_h"),
+    [
+        ([_run(1), _run(9, "failure"), _run(750)], "fallo", 9),
+        ([_run(1), _run(9, "cancelled")], "cancelada", 9),
+        ([_run(1), _run(9)], "bien", 1),
+        # La del mes pasado ya no dice nada de esta.
+        ([_run(1), _run(9), _run(750, "failure")], "bien", 1),
+    ],
+)
+def test_con_dos_entrenamientos_el_mismo_dia_ensena_el_que_no_fue_bien(
+    runs: list[Any], resultado: str, hace_h: float
+) -> None:
+    estado = tareas.estado_de(_POR_WORKFLOW["ml-entrenar.yml"], runs, activa=True, ahora=_AHORA)
+
+    assert (estado.resultado, estado.ultima_at) == (resultado, _AHORA - timedelta(hours=hace_h))
+    assert estado.url == f"https://github.com/o/r/actions/runs/{hace_h}"
+
+
+def test_en_las_demas_una_pasada_buena_borra_el_fallo_de_antes() -> None:
+    assert _estado([_run(1), _run(5, "failure")]).resultado == "bien"
+
+
 @pytest.mark.parametrize(("runs", "activa"), [(None, True), ([_run(1)], None)])
 def test_lo_que_github_no_contesto_no_es_ni_bien_ni_nunca(
     runs: list[Any] | None, activa: bool | None
@@ -219,9 +260,11 @@ class _GitHub:
         }.items():
             monkeypatch.setattr(tareas, nombre, doble)
 
-    def _listar(self, _repo: str, workflow: str, **_kwargs: Any) -> tuple[int, list[Any]] | None:
+    def _listar(
+        self, _repo: str, workflow: str, *, cuantos: int, **_kwargs: Any
+    ) -> tuple[int, list[Any]] | None:
         runs = self.runs.get(workflow, [])
-        return None if runs is None else (len(runs), runs)
+        return None if runs is None else (len(runs), runs[:cuantos])
 
 
 @pytest.fixture
@@ -238,6 +281,8 @@ def test_el_tablero_junta_tareas_y_versiones(
     github.runs = {
         "scrape-daily.yml": [_run(1)],
         "pliegos.yml": None,
+        # Un día entero de ingestas fallidas no tapa cómo fue la última de verdad.
+        "ml-scoring.yml": [*(_run(h, "skipped") for h in range(7)), _run(30, "failure")],
         "ci.yml": [_run(0, None, status="in_progress", head_sha="f" * 40)],
         "entrega.yml": [_run(1, "skipped"), _run(2, "failure")],
     }
@@ -248,6 +293,7 @@ def test_el_tablero_junta_tareas_y_versiones(
     assert tablero.github == "ok"
     assert por_workflow["scrape-daily.yml"].resultado == "bien"
     assert not por_workflow["pliegos.yml"].leida
+    assert por_workflow["ml-scoring.yml"].resultado == "fallo"
     versiones = tablero.versiones
     assert (versiones.api, versiones.mcp, versiones.integrado) == ("a1b2c3d", None, "fffffff")
     # Una entrega saltada no entregó nada: vale la anterior.
