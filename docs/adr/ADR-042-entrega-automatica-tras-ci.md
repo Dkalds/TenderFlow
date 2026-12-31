@@ -57,6 +57,15 @@ tags: [adr]
   se entrega solo, y las entregas esperan al arreglo. Mientras tanto también sale en rojo
   el fuzzing de los PR que sí toquen la API. El arreglo se comprueba con `make fuzz-api`,
   porque su PR puede no fuzzearse. Lo aceptó el propietario para aliviar la cola de los PR.
+- **Revisión (2026-12-31, octava):** la web la pide la entrega, con un deploy hook de
+  Vercel, y solo si `web/` cambió desde la publicada. El 2026-12-30 los 96 commits de
+  `master` pidieron un despliegue cada uno, 51 sin tocar la web, y se agotó el cupo del
+  plan Hobby (100 al día): los dos últimos se rechazaron. Con esta regla, las entregas
+  de ese día habrían pedido 33 como mucho. Se descartó `ignoreCommand` porque un build
+  cancelado también gasta cupo. Se compara con lo publicado, no con el push: la web que
+  Vercel rechaza la vuelve a pedir la entrega siguiente. Vercel sigue construyendo en
+  cada push hasta que se vea publicar una web con el hook; entonces se apaga `master` en
+  `git.deploymentEnabled` (`web/vercel.json`).
 
 ---
 

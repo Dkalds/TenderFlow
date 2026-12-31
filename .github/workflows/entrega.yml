@@ -14,6 +14,9 @@ name: Entrega continua (migrar y desplegar)
 #   solo se migra sola una migración que el código anterior aguanta.
 # - **web** marca el commit para que Vercel publique su web cuando no había nada que
 #   desplegar en la API; si lo había, lo marca `deploy.yml` al verificarla.
+# - **pedir_web** pide a Vercel que construya la web, solo si `web/` cambió desde la que
+#   está publicada. Va en paralelo con el despliegue de la API, y Vercel no la publica
+#   hasta la marca de **web**.
 # - **avisar** manda el correo cuando algo de lo anterior falla.
 #
 # Apagarla: variable de repo `ENTREGA_AUTOMATICA` = `off` (Settings → Secrets and
@@ -68,10 +71,12 @@ jobs:
       && vars.ENTREGA_AUTOMATICA != 'off'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # `actions: read`: qué se desplegó en los runs anteriores.
+    # `actions: read`: qué se desplegó en los runs anteriores. `deployments: read`: qué
+    # web publicó Vercel.
     permissions:
       contents: read
       actions: read
+      deployments: read
     outputs:
       accion: ${{ steps.plan.outputs.accion }}
       modo_bd: ${{ steps.plan.outputs.modo_bd }}
@@ -80,6 +85,7 @@ jobs:
       servido: ${{ steps.plan.outputs.servido }}
       hora: ${{ steps.plan.outputs.hora }}
       web: ${{ steps.plan.outputs.web }}
+      pedir_web: ${{ steps.plan.outputs.pedir_web }}
       smoke_previo: ${{ steps.smoke_previo.outcome }}
     env:
       COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -200,6 +206,33 @@ jobs:
       DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
       SMOKE_API_KEY: ${{ secrets.SMOKE_API_KEY }}
 
+  # El hook construye la punta de `master`, que el plan acaba de comprobar que es este
+  # commit. Si entró otro mientras tanto, esa web espera a la marca de su propia entrega.
+  pedir_web:
+    name: Pedir la web a Vercel
+    needs: plan
+    if: needs.plan.outputs.pedir_web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Pedir el despliegue
+        env:
+          DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "::notice title=Web sin pedir::No hay secret VERCEL_DEPLOY_HOOK_URL: la construye Vercel al integrar."
+            exit 0
+          fi
+          codigo=$(curl -sS -o "$RUNNER_TEMP/vercel.json" -w "%{http_code}" -X POST "$DEPLOY_HOOK")
+          if [ "$codigo" -ge 300 ]; then
+            echo "::error title=Web rechazada::Vercel devolvió HTTP $codigo"
+            cat "$RUNNER_TEMP/vercel.json" || true
+            exit 1
+          fi
+          echo "Web pedida a Vercel (HTTP $codigo)."
+
   # Nada que desplegar en la API: la web de este commit ya puede publicarse.
   web:
     name: Dar paso a la web
@@ -221,7 +254,7 @@ jobs:
 
   avisar:
     name: Avisar por correo
-    needs: [plan, migrar, desplegar, volver, web]
+    needs: [plan, migrar, desplegar, volver, pedir_web, web]
     if: >-
       !cancelled()
       && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))

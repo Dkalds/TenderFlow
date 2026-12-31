@@ -49,6 +49,8 @@ name: Deploy a producción (Render)
 #     (docs/runbooks/mcp-interno.md, paso 3). Cuando exista, defínelo: un MCP que
 #     se queda atrás en otra generación del código que la BD lee con un esquema
 #     que ya no es el suyo.
+#   - secrets.VERCEL_DEPLOY_HOOK_URL  (Vercel → tenderflow → Settings → Git → Deploy
+#     Hooks, rama `master`). OPCIONAL mientras Vercel construya en cada push.
 #   - vars.SMOKE_BASE_URL / secrets.SMOKE_API_KEY (los mismos que usa smoke.yml).
 #   - secrets.DATABASE_URL (+ DATABASE_SSL_ROOT_CERT), los mismos que usan los
 #     workflows de datos, para el preflight de schema.
@@ -106,6 +108,9 @@ on:
       DATABASE_SSL_ROOT_CERT:
         required: false
       SMOKE_API_KEY:
+        required: false
+      # Solo se usa al lanzarlo a mano: `entrega.yml` no lo pasa.
+      VERCEL_DEPLOY_HOOK_URL:
         required: false
     outputs:
       disparado:
@@ -449,3 +454,30 @@ jobs:
           gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$COMMIT_SHA" \
             -f state=success -f "context=API lista para la web" \
             -f "description=La API en producción sirve lo que esta web necesita"
+
+  # Lanzado a mano, tras una entrega parada, nadie más pide la web de este commit. En una
+  # entrega la pide `entrega.yml`. El mismo paso en los dos.
+  pedir_web:
+    name: Pedir la web a Vercel
+    needs: deploy
+    if: "!cancelled() && github.event_name == 'workflow_dispatch' && !inputs.vuelta_atras && needs.deploy.outputs.api_verificada == 'true'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Pedir el despliegue
+        env:
+          DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "::notice title=Web sin pedir::No hay secret VERCEL_DEPLOY_HOOK_URL: la construye Vercel al integrar."
+            exit 0
+          fi
+          codigo=$(curl -sS -o "$RUNNER_TEMP/vercel.json" -w "%{http_code}" -X POST "$DEPLOY_HOOK")
+          if [ "$codigo" -ge 300 ]; then
+            echo "::error title=Web rechazada::Vercel devolvió HTTP $codigo"
+            cat "$RUNNER_TEMP/vercel.json" || true
+            exit 1
+          fi
+          echo "Web pedida a Vercel (HTTP $codigo)."

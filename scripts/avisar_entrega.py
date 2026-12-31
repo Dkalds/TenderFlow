@@ -73,6 +73,14 @@ def redactar(needs: Mapping[str, Any]) -> tuple[str, str]:
             "Entrega: no se pudo planificar",
             "El job «plan» falló antes de decidir. No se migró ni se desplegó nada.",
         )
+    if all(resultado(j) in ("success", "skipped") for j in needs if j != "pedir_web"):
+        return (
+            "Entrega: Vercel no aceptó construir la web",
+            "La API está bien; la web sigue en la versión anterior. La entrega siguiente la "
+            "vuelve a pedir, y «Re-run failed jobs» lo hace ahora. Si se repite, mirá en el run "
+            "qué contestó Vercel: el cupo diario de despliegues o un hook borrado (secret "
+            "VERCEL_DEPLOY_HOOK_URL).",
+        )
     migrada = output("migrar", "migrada") == "true"
     # Con `grants-mcp` no había nada que migrar: se despliega aunque fallen los permisos.
     solo_permisos = plan.get("modo_bd") == "grants-mcp"
