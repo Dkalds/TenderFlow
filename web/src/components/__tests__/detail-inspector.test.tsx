@@ -209,10 +209,10 @@ describe("DetailInspector", () => {
     expect(await screen.findByText("~4")).toBeInTheDocument();
   });
 
-  it("reparte el resto en cuatro pestañas; en un expediente corriente, Competencia no pide el marco", async () => {
+  it("reparte el resto en cinco pestañas; en un expediente corriente, Competencia no pide el marco", async () => {
     pintar();
     const pestanas = screen.getAllByRole("tab").map((tab) => tab.textContent);
-    expect(pestanas).toEqual(["Resumen", "Requisitos", "Competencia", "Pliegos"]);
+    expect(pestanas).toEqual(["Resumen", "Requisitos", "Guion", "Competencia", "Documentos"]);
 
     abrirPestana("Competencia");
     expect(screen.getByRole("tab", { name: "Competencia" })).toHaveAttribute("aria-selected", "true");
@@ -263,19 +263,37 @@ describe("DetailInspector", () => {
     expect(screen.queryByRole("heading", { name: /Modificaciones del contrato/ })).not.toBeInTheDocument();
   });
 
-  it("resume bajo las cifras cómo se adjudica y detalla los requisitos en su pestaña", async () => {
-    pintar({ duracion_valor: 3, duracion_unidad: "ANN", lotes: [] });
-    const resumen = within((await screen.findByText("Oferta económica")).closest("section")!);
-    expect(resumen.getByRole("heading", { name: "Cómo se adjudica" })).toBeInTheDocument();
-    expect(resumen.getByText("80%")).toBeInTheDocument();
-    expect(resumen.getByText(/Acuerdos de nivel de servicio/)).toBeInTheDocument();
-
-    abrirPestana("Requisitos");
-    expect(await screen.findByText(UN_SOLO_CONTRATO)).toBeInTheDocument();
-    expect(await screen.findByText("Relación de los principales servicios realizados")).toBeInTheDocument();
+  it("Resumen abre con la puntuación y la cronología, antes que lo que publica el anuncio", () => {
+    pintar();
+    const titulos = within(screen.getByRole("tabpanel", { name: "Resumen" }))
+      .getAllByRole("heading")
+      .map((titulo) => titulo.textContent);
+    expect(titulos.slice(0, 3)).toEqual(["Desglose de la puntuación", "Cronología", "Lo esencial"]);
   });
 
-  it("si los lotes solo están en el anuncio de TED, dice de cuál es el reparto y no niega que los haya", async () => {
+  it("con qué se gana y todo lo que piden está en Requisitos, y en ninguna otra pestaña", async () => {
+    pintar({ duracion_valor: 3, duracion_unidad: "ANN", lotes: [] });
+    expect(screen.queryByText("Oferta económica")).not.toBeInTheDocument();
+
+    abrirPestana("Requisitos");
+    const criterios = within((await screen.findByText("Oferta económica")).closest("section")!);
+    expect(criterios.getByText("80%")).toBeInTheDocument();
+    expect(criterios.getByText(/Acuerdos de nivel de servicio/)).toBeInTheDocument();
+    expect(screen.getByText(UN_SOLO_CONTRATO)).toBeInTheDocument();
+    expect(screen.getByText("Relación de los principales servicios realizados")).toBeInTheDocument();
+  });
+
+  it("«Guion de la oferta» lleva a su pestaña sin generar nada", async () => {
+    pintar();
+    fireEvent.click(screen.getByRole("button", { name: "Guion de la oferta" }));
+
+    const panel = screen.getByRole("tabpanel", { name: "Guion" });
+    expect(within(panel).getByRole("heading", { name: "Guion de la oferta técnica" })).toBeInTheDocument();
+    await waitFor(() => expect(panel).toHaveFocus());
+    expect(fetchWithAuth.mock.calls.some(([url]) => /\/guion/.test(String(url)))).toBe(false);
+  });
+
+  it("si los lotes solo están en el anuncio de TED, los enseña y no niega que los haya", async () => {
     const criterios = [criterio(1, "Memoria del lote", 100, { tipo_codigo: "quality", subtipo_codigo: null })];
     responder({
       ...CONDICIONES,
@@ -291,9 +309,11 @@ describe("DetailInspector", () => {
     });
     pintar({ lotes: [] });
 
-    expect(await screen.findByRole("heading", { name: "Cómo se adjudica el lote 3" })).toBeInTheDocument();
     abrirPestana("Requisitos");
     expect(await screen.findByText("Lote 4 · Título 4")).toBeInTheDocument();
+    // Los dos piden lo mismo: se lee una vez, con los dos nombres.
+    expect(screen.getByText("Lotes 3 y 4")).toBeInTheDocument();
+    expect(screen.getAllByText("Memoria del lote")).toHaveLength(1);
     expect(screen.queryByText(UN_SOLO_CONTRATO)).not.toBeInTheDocument();
   });
 

@@ -103,8 +103,9 @@ export function FichaSimilares({
             ))}
           </ul>
           <p className="text-muted-foreground text-tf-micro mt-2">
-            {formatNumber(data.n)} expedientes del mismo CPV evaluados, ordenados por{" "}
-            {ORDEN[data.metodo ?? "fts"] ?? data.metodo}.
+            {data.n === 1
+              ? "Un solo expediente del mismo CPV evaluado."
+              : `${formatNumber(data.n)} expedientes del mismo CPV evaluados, ordenados por ${ORDEN[data.metodo ?? "fts"] ?? data.metodo}.`}
           </p>
         </>
       )}

@@ -32,6 +32,9 @@ class TimelineEvento(BaseModel):
     valor_despues: str | None
     importe_delta: float | None
     detalle: str | None
+    #: Solo en un cambio de `duracion_valor`: la unidad (UN/ECE) en que estaba cada valor.
+    unidad_antes: str | None
+    unidad_despues: str | None
 
 
 class TimelineResult(BaseModel):

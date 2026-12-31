@@ -37,7 +37,7 @@ describe("FichaNovedades", () => {
     );
 
     expect(await screen.findByRole("region", { name: /Ha cambiado desde tu última visita/ })).toBeInTheDocument();
-    expect(screen.getByText("Plazo ampliado")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Plazo ampliado" })).toHaveAttribute("href", "#ficha-resumen");
     expect(screen.getByRole("link", { name: "Documento nuevo" })).toHaveAttribute("href", "#ficha-cambios");
     expect(apiMutate).toHaveBeenCalledTimes(1);
     expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/licitaciones/EXP-1/visita");

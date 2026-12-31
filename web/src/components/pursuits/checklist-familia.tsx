@@ -42,10 +42,15 @@ function plataforma(fuente: ChecklistItem["fuente"]): string | null {
 }
 
 /** El veredicto que se puede defender con lo que trae el propio ítem. */
-function veredictoDeItem(item: ChecklistItem): ChecklistVeredicto {
+export function veredictoDeItem(item: ChecklistItem): ChecklistVeredicto {
   const sinRespaldo = plataforma(item.fuente) == null && (item.evidencia ?? []).length === 0;
   if (item.veredicto === "cumple" && sinRespaldo) return "desconocido";
   return item.veredicto;
+}
+
+/** Por qué ese veredicto: el motivo de la API o, si se degradó, que le falta la cita. */
+export function motivoDeItem(item: ChecklistItem): string {
+  return veredictoDeItem(item) !== item.veredicto ? SIN_CITA : item.motivo;
 }
 
 /**
@@ -84,7 +89,6 @@ function VeredictoBadge({ veredicto }: { veredicto: ChecklistVeredicto }) {
 function ChecklistItemRow({ item, docsById }: { item: ChecklistItem; docsById: Map<number, DocumentoSummary> }) {
   const veredicto = veredictoDeItem(item);
   const evidencia = item.evidencia ?? [];
-  const degradado = veredicto !== item.veredicto;
 
   return (
     <li className="border-divider bg-background rounded-md border p-3">
@@ -93,7 +97,7 @@ function ChecklistItemRow({ item, docsById }: { item: ChecklistItem; docsById: M
         <VeredictoBadge veredicto={veredicto} />
       </div>
 
-      <p className="text-tf-meta text-muted-foreground mt-1.5 leading-relaxed">{degradado ? SIN_CITA : item.motivo}</p>
+      <p className="text-tf-meta text-muted-foreground mt-1.5 leading-relaxed">{motivoDeItem(item)}</p>
 
       <p className="text-tf-meta mt-1.5 leading-relaxed">
         <span className="text-muted-foreground">Dato de la organización: </span>
