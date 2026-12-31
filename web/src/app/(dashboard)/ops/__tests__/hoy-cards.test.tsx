@@ -114,10 +114,20 @@ describe("PendientesCard", () => {
     });
 
   it("enlaza cada cola que tiene algo, con cuánto", async () => {
-    montar({ duplicados_pendientes: 4, organos_revision_pendiente: 0 }, [{ id: 1 }, { id: 2 }], 1, [
-      { id: 3, tiene_acceso: false, caducada: false },
-      { id: 4, tiene_acceso: true, caducada: false },
-    ]);
+    // Eva pidió acceso y además la invitaron: es una persona, no dos.
+    montar(
+      { duplicados_pendientes: 4, organos_revision_pendiente: 0 },
+      [
+        { id: 1, email: "ana@x.es" },
+        { id: 2, email: "eva@x.es" },
+      ],
+      1,
+      [
+        { id: 3, email: "Eva@x.es", tiene_acceso: false, caducada: false },
+        { id: 4, email: "bea@x.es", tiene_acceso: false, caducada: false },
+        { id: 5, email: "leo@x.es", tiene_acceso: true, caducada: false },
+      ],
+    );
 
     expect(await screen.findByRole("link", { name: "Personas que esperan acceso 3" })).toHaveAttribute(
       "href",

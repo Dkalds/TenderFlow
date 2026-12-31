@@ -39,9 +39,9 @@ function montar(ruta = "/ops", admin = true) {
       }
       if (url === "/api/v1/admin/solicitudes-acceso/invitados") {
         return [
-          { id: 1, tiene_acceso: false, caducada: false },
-          { id: 2, tiene_acceso: false, caducada: true },
-          { id: 3, tiene_acceso: true, caducada: true },
+          { id: 1, email: "a@x.es", tiene_acceso: false, caducada: false },
+          { id: 2, email: "b@x.es", tiene_acceso: false, caducada: true },
+          { id: 3, email: "c@x.es", tiene_acceso: true, caducada: true },
         ];
       }
       if (!url.startsWith("/api/v1/admin/solicitudes-acceso")) return {};

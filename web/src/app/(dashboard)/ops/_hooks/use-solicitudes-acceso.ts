@@ -17,7 +17,7 @@
  */
 
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import { apiGet, apiMutate, fetchWithAuth } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
@@ -80,9 +80,9 @@ export function useInvitadosSinAcceso({ enabled = true }: { enabled?: boolean } 
  * invitación caducada no cuenta: la arregla su equipo, no dar el acceso.
  *
  * Son las mismas consultas que las listas de la tarjeta —misma clave, misma
- * `queryFn`—, así que entrar en Administración no las vuelve a pedir y el
- * número de la pestaña no puede discrepar de lo que se ve dentro. `truncado`
- * avisa de que hay al menos esas: el endpoint no da más de `LIMITE` filas.
+ * `queryFn`—, así que entrar en Administración no las vuelve a pedir. Cuenta
+ * personas y no filas: quien está en las dos listas espera una sola decisión.
+ * `truncado` avisa de que hay al menos esas: el endpoint no da más de `LIMITE` filas.
  */
 export function usePendientesDeAcceso({ enabled = true }: { enabled?: boolean } = {}) {
   const { data, isLoading, refetch } = useQuery<SolicitudAcceso[]>({
@@ -96,7 +96,7 @@ export function usePendientesDeAcceso({ enabled = true }: { enabled?: boolean } 
   const sinAcceso = invitados.data?.filter((i) => !i.tiene_acceso && !i.caducada);
   return {
     // Con una de las dos sin llegar no hay total: el de la otra pasaría por el de ambas.
-    total: data && sinAcceso && data.length + sinAcceso.length,
+    total: data && sinAcceso && new Set([...data, ...sinAcceso].map((p) => p.email.toLowerCase())).size,
     truncado: data?.length === LIMITE,
     isLoading: isLoading || invitados.isLoading,
     refetch: () => Promise.all([refetch(), invitados.refetch()]),
@@ -105,6 +105,14 @@ export function usePendientesDeAcceso({ enabled = true }: { enabled?: boolean } 
 
 const REVISAR_CORREO = "Revisa la configuración de correo o escríbele a mano.";
 
+/** Lo que cambia al dar o quitar un acceso, la ficha de la persona incluida: dice si puede entrar. */
+function refrescarAccesos(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: adminKeys.solicitudes.all });
+  void queryClient.invalidateQueries({ queryKey: adminKeys.accessGrants });
+  void queryClient.invalidateQueries({ queryKey: adminKeys.users });
+  void queryClient.invalidateQueries({ queryKey: adminKeys.auditoria });
+}
+
 /** Da acceso a un correo o a un dominio sin que haya una solicitud. */
 export function useDarAcceso() {
   const queryClient = useQueryClient();
@@ -112,9 +120,7 @@ export function useDarAcceso() {
     mutationFn: (concesion: ConcesionBody) =>
       apiMutate<Schemas["CambioEstadoOut"]>("POST", "/api/v1/admin/solicitudes-acceso/grants", concesion),
     onSuccess: ({ notificado }) => {
-      void queryClient.invalidateQueries({ queryKey: adminKeys.solicitudes.all });
-      void queryClient.invalidateQueries({ queryKey: adminKeys.accessGrants });
-      void queryClient.invalidateQueries({ queryKey: adminKeys.auditoria });
+      refrescarAccesos(queryClient);
       if (notificado === false) {
         toast.warning("Acceso dado; el correo no salió", { description: REVISAR_CORREO });
       } else {
@@ -186,9 +192,7 @@ export function useSolicitudesAcceso({ limite = LIMITE }: OpcionesSolicitudesAcc
         conceder: vars.conceder ?? null,
       }),
     onSuccess: (respuesta) => {
-      void queryClient.invalidateQueries({ queryKey: adminKeys.solicitudes.all });
-      void queryClient.invalidateQueries({ queryKey: adminKeys.accessGrants });
-      void queryClient.invalidateQueries({ queryKey: adminKeys.auditoria });
+      refrescarAccesos(queryClient);
       // `notificado` distingue tres cosas y las tres importan: no se pidió
       // aviso (`null`), salió (`true`), o se pidió y NO salió (`false`). Sin
       // este reparto, un SMTP mal configurado dejaba al operador convencido de
@@ -213,9 +217,7 @@ export function useSolicitudesAcceso({ limite = LIMITE }: OpcionesSolicitudesAcc
   const revocar = useMutation({
     mutationFn: (grantId: number) => apiMutate("DELETE", `/api/v1/admin/solicitudes-acceso/grants/${grantId}`),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: adminKeys.accessGrants });
-      void queryClient.invalidateQueries({ queryKey: adminKeys.invitadosSinAcceso });
-      void queryClient.invalidateQueries({ queryKey: adminKeys.auditoria });
+      refrescarAccesos(queryClient);
       toast.success("Acceso revocado para nuevos inicios de sesión");
     },
     meta: { errorTitle: "No se pudo revocar el acceso" },

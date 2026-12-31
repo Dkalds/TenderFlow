@@ -4,8 +4,8 @@ title: "El administrador puede quitar la verificación en dos pasos, mandar un e
 issue: "(sin issue: consola del administrador pedida por el propietario el 2026-12-31)"
 author: agent:claude-code
 date: 2026-12-31
-status: approved
-evidence: "Quitar los dos pasos y mandar el enlace: api/routes/admin_users.py, services/password_reset.py, tests/test_ficha_de_persona.py. Dar acceso sin solicitud va en su propio cambio."
+status: implemented
+evidence: "Quitar los dos pasos y mandar el enlace: api/routes/admin_users.py, services/password_reset.py, tests/test_ficha_de_persona.py. Dar acceso sin solicitud: api/routes/admin_solicitudes.py, tests/test_access_grants_integration.py."
 related:
   - "[[ADR-030-identidad-user-id-y-oidc]]"
   - "[[ADR-037-correo-acreditado-y-vinculacion-por-proveedor]]"
