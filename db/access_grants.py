@@ -6,12 +6,15 @@ Conceder y revocar escriben su fila de ``audit_log`` en la misma transacción
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Literal, TypedDict, cast
 
 from db.audit import registrar_evento
 from db.connection import _PgConnAdapter
 from db.database import connect, connect_read
+from db.repositories.base import rows_to_dicts, typed_rows
 from shared.audit_events import (
     ACCESS_GRANT_GRANTED,
     ACCESS_GRANT_REVOKED,
@@ -49,6 +52,23 @@ class GrantedAccessRequest(TypedDict):
     previous_state: str
 
 
+class DirectGrant(TypedDict):
+    grant: AccessGrant
+    #: De la solicitud pendiente que quedó atendida, si la había.
+    empresa: str | None
+
+
+class InvitacionSinAceptar(TypedDict):
+    id: int
+    email: str
+    organization_id: int
+    organization_name: str
+    invited_by_name: str | None
+    created_at: datetime
+    expires_at: datetime
+    caducada: bool
+
+
 #: Qué hizo :func:`resolver_por_regla` con la solicitud. Las dos primeras la
 #: atienden; ``no_pendiente`` es que otro la resolvió antes; las demás la dejan
 #: en la cola.
@@ -59,14 +79,17 @@ _COLUMNAS = (
     "id, kind, value, active, granted_by, created_at, updated_at, revoked_at, granted_by_rule"
 )
 
+#: Una concesión mal escrita se guardaría igual y no dejaría entrar a nadie.
+_DOMINIO = r"[\w-]+(\.[\w-]+)+"
+
 
 def normalize_grant(kind: AccessGrantKind, value: str) -> str:
     normalized = value.strip().lower()
     if kind == "domain":
         normalized = normalized.removeprefix("@")
-    if kind == "email" and oauth_email_parts(normalized) is None:
+    if kind == "email" and not re.fullmatch(rf"[^@\s]+@{_DOMINIO}", normalized):
         raise ConcesionInvalida("El email de la concesión no es una dirección válida.")
-    if kind == "domain" and (not normalized or "@" in normalized or "." not in normalized):
+    if kind == "domain" and not re.fullmatch(_DOMINIO, normalized):
         raise ConcesionInvalida("El dominio de la concesión no es válido.")
     return normalized
 
@@ -153,16 +176,52 @@ def grant_access_request(
     )
 
 
+def grant_access(
+    kind: AccessGrantKind, value: str, *, granted_by: int | None
+) -> DirectGrant | None:
+    """Concede sin partir de una solicitud, con la misma validación y auditoría (ADR-039).
+
+    La solicitud pendiente de esa misma dirección queda atendida. Las de un
+    dominio que se concede, no: a quien las envió nadie le ha escrito todavía.
+
+    ``None`` si esa concesión ya estaba viva: no hay nada que escribir, y quien
+    llama no debe avisar dos veces a la misma persona.
+    """
+    value = _valor_concedible(kind, value)
+    with connect() as connection:
+        viva = connection.execute(
+            "SELECT 1 FROM access_grants WHERE kind = %s AND value = %s AND active = TRUE",
+            (kind, value),
+        ).fetchone()
+        if viva is not None:
+            return None
+        # Un dominio nunca casa: ``email`` siempre lleva la «@».
+        solicitud = connection.execute(
+            "SELECT id, empresa FROM solicitudes_acceso "
+            "WHERE lower(email) = %s AND estado = 'pendiente' FOR UPDATE",
+            (value,),
+        ).fetchone()
+        grant = _conceder(
+            connection,
+            int(solicitud[0]) if solicitud is not None else None,
+            kind,
+            value,
+            granted_by=granted_by,
+        )
+    empresa = solicitud[1] if solicitud is not None else None
+    return DirectGrant(grant=grant, empresa=str(empresa) if empresa else None)
+
+
 def _conceder(
     connection: _PgConnAdapter,
-    solicitud_id: int,
+    solicitud_id: int | None,
     kind: AccessGrantKind,
     value: str,
     *,
     granted_by: int | None = None,
     regla: str | None = None,
 ) -> AccessGrant:
-    """Escribe la concesión, atiende la solicitud y audita las dos cosas.
+    """Escribe la concesión, atiende la solicitud si la hay y lo audita todo.
 
     El único camino de concesión, sea de una persona (``granted_by``) o de una
     regla (``regla``, ``auto:<nombre>``). Volver a conceder a mano lo que
@@ -181,7 +240,8 @@ def _conceder(
     if grant_row is None:
         raise RuntimeError("No se pudo persistir la concesión")
     grant = _row_to_grant(grant_row)
-    _atender(connection, solicitud_id, granted_by=granted_by, regla=regla)
+    if solicitud_id is not None:
+        _atender(connection, solicitud_id, granted_by=granted_by, regla=regla)
     registrar_evento(
         connection,
         event_type=ACCESS_GRANT_GRANTED,
@@ -329,6 +389,41 @@ def list_access_grants(*, include_inactive: bool = False) -> list[AccessGrantLis
         )
         for row in rows
     ]
+
+
+def get_access_grant(grant_id: int) -> AccessGrant | None:
+    """Una concesión, viva o revocada."""
+    with connect_read() as connection:
+        row = connection.execute(
+            f"SELECT {_COLUMNAS} FROM access_grants WHERE id = %s", (grant_id,)
+        ).fetchone()
+    return _row_to_grant(row) if row is not None else None
+
+
+def invitaciones_sin_aceptar(*, dias_caducadas: int) -> list[InvitacionSinAceptar]:
+    """Invitaciones de todas las organizaciones que nadie ha usado: vivas y recién caducadas.
+
+    Sin el token ni su hash. No cuenta a quien ya es del equipo: añadir a alguien
+    por su cuenta no cierra la invitación que tuviera.
+    """
+    with connect_read() as connection:
+        cursor = connection.execute(
+            "SELECT i.id, i.email, i.organization_id, o.name AS organization_name, "
+            "COALESCE(u.display_name, u.email) AS invited_by_name, "
+            "i.created_at, i.expires_at, i.expires_at <= NOW() AS caducada "
+            "FROM organization_invitations i "
+            "JOIN organizations o ON o.id = i.organization_id "
+            "LEFT JOIN users u ON u.id = i.invited_by_user_id "
+            "WHERE i.accepted_at IS NULL AND i.revoked_at IS NULL "
+            "AND i.expires_at > NOW() - make_interval(days => %s) "
+            "AND NOT EXISTS (SELECT 1 FROM organization_memberships m "
+            "  JOIN users p ON p.id = m.user_id "
+            "  WHERE m.organization_id = i.organization_id AND m.status = 'active' "
+            "  AND lower(p.email) = lower(i.email)) "
+            "ORDER BY caducada, i.expires_at, i.id",
+            (dias_caducadas,),
+        )
+        return typed_rows(InvitacionSinAceptar, rows_to_dicts(cursor))
 
 
 def _row_to_grant(row: Sequence[object]) -> AccessGrant:

@@ -6,7 +6,10 @@ Requiere autenticación dual (sesión o API key) + is_admin, como el resto de
 concedió. El recorrido entero se hace desde aquí (RFC 242): ver la cola,
 **conceder** el acceso —``conceder`` en el PATCH escribe una concesión en
 ``access_grants``, por email o por dominio—, avisar a la persona, revocar una
-concesión y descartar. ``OAUTH_ALLOWED_EMAILS``/``OAUTH_ALLOWED_DOMAINS`` siguen
+concesión y descartar. También sin solicitud (``POST /grants``), que es como se
+da acceso a quien llega por conversación o a quien invitó una organización
+(``GET /invitados``: invitar no concede el acceso).
+``OAUTH_ALLOWED_EMAILS``/``OAUTH_ALLOWED_DOMAINS`` siguen
 siendo el arranque estático: no se editan para un alta normal y no se pueden
 revocar desde aquí.
 
@@ -20,7 +23,8 @@ La auditoría de conceder y revocar (``access_grant.granted``,
 ``access_grant.revoked`` y el ``solicitud_acceso.estado`` que acompaña a una
 concesión) va en la misma transacción que la escritura (ADR-039, en
 ``db/access_grants.py``): si no se puede auditar, no se concede. Un cambio de
-estado sin concesión sigue auditándose con ``log_event``, best-effort.
+estado sin concesión y el reenvío de un aviso se auditan con ``log_event``,
+best-effort: no cambian quién entra.
 """
 
 from __future__ import annotations
@@ -29,7 +33,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from api.concurrency import run_db, run_io
 from api.routes.auth.comun import _oauth_access_allowed
@@ -37,6 +41,8 @@ from api.routes.dual_auth import id_del_actor, require_admin
 from db.access_grants import (
     AccessGrantKind,
     ConcesionInvalida,
+    get_access_grant,
+    grant_access,
     grant_access_request,
     list_access_grants,
     revoke_access,
@@ -49,8 +55,11 @@ from db.solicitudes_acceso import (
     obtener_solicitud,
 )
 from observability.logging import get_logger
+from services.access_grants import invitados_sin_entrar
+from services.rate_limiting import get_rate_limiter
 from services.solicitudes_acceso import notificar_acceso_concedido
 from shared.audit_events import (
+    ACCESS_GRANT_NOTIFIED,
     SOLICITUD_ACCESO_ESTADO,
 )
 from shared.identity import Principal
@@ -58,6 +67,10 @@ from shared.identity import Principal
 log = get_logger(__name__)
 
 router = APIRouter(prefix="/admin/solicitudes-acceso", tags=["admin"])
+
+#: Reenvíos del aviso por concesión y hora: deja repetir tras arreglar el
+#: correo, no llenarle el buzón a nadie.
+_MAX_REENVIOS_POR_HORA = 3
 
 
 class SolicitudAccesoOut(BaseModel):
@@ -87,7 +100,7 @@ class EstadoBody(BaseModel):
 
 
 class CambioEstadoOut(BaseModel):
-    """Resultado del cambio de estado.
+    """Resultado del cambio de estado, de una concesión sin solicitud o de un reenvío.
 
     Conserva ``status`` para no romper a quien ya lo lea, y añade si el correo
     salió. Sin ese campo, un SMTP mal configurado dejaría al operador creyendo
@@ -117,6 +130,33 @@ class AccessGrantOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     revoked_at: datetime | None = None
+
+
+class ConcesionBody(BaseModel):
+    """Acceso para un correo o un dominio que no ha pasado por el formulario."""
+
+    kind: AccessGrantKind
+    value: str = Field(max_length=254)
+
+
+class InvitadoSinEntrarOut(BaseModel):
+    """Alguien invitado a un equipo que no puede entrar con su enlace.
+
+    Nunca lleva el token de la invitación ni su hash.
+    """
+
+    id: int
+    email: str
+    organization_id: int
+    organization_name: str
+    #: Nombre (o correo) de quien invitó; ``None`` si su cuenta ya no existe.
+    invited_by_name: str | None = None
+    created_at: datetime
+    expires_at: datetime
+    caducada: bool
+    #: ``False``: el alta y el login la rechazarían hoy. Con ``True`` solo sale
+    #: si la invitación caducó, y lo que falta es que la organización la reenvíe.
+    tiene_acceso: bool
 
 
 @router.get("", response_model=list[SolicitudAccesoOut])
@@ -232,6 +272,83 @@ async def listar_grants(
 ) -> list[AccessGrantOut]:
     rows = await run_db(list_access_grants, include_inactive=include_inactive)
     return [AccessGrantOut.model_validate(row) for row in rows]
+
+
+@router.post("/grants", response_model=CambioEstadoOut, status_code=201)
+async def conceder_sin_solicitud(
+    body: ConcesionBody,
+    admin: Principal = Depends(require_admin),
+) -> CambioEstadoOut:
+    """Da acceso a un correo o a un dominio sin que haya una solicitud.
+
+    A un correo se le escribe y la respuesta dice si salió; a un dominio no hay
+    a quién escribir (``notificado: null``). 409 si ese acceso ya estaba activo.
+    """
+    try:
+        concedida = await run_db(
+            grant_access, body.kind, body.value, granted_by=id_del_actor(admin)
+        )
+    except ConcesionInvalida as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if concedida is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Ya tiene acceso. Si no le llegó el correo, usa «Reenviar aviso».",
+        )
+    grant = concedida["grant"]
+    notificado = (
+        await run_io(notificar_acceso_concedido, email=grant["value"], empresa=concedida["empresa"])
+        if grant["kind"] == "email"
+        else None
+    )
+    return CambioEstadoOut(notificado=notificado, grant_id=grant["id"])
+
+
+@router.post("/grants/{grant_id}/aviso", response_model=CambioEstadoOut)
+async def reenviar_aviso(
+    grant_id: int,
+    admin: Principal = Depends(require_admin),
+) -> CambioEstadoOut:
+    """Vuelve a escribir a una persona con acceso que ya puede entrar."""
+    grant = await run_db(get_access_grant, grant_id)
+    if grant is None:
+        raise HTTPException(status_code=404, detail="concesión no encontrada")
+    if grant["kind"] != "email" or not grant["active"]:
+        raise HTTPException(
+            status_code=409, detail="Solo se reenvía el aviso de un acceso activo por correo."
+        )
+    permitido = await run_db(
+        lambda: get_rate_limiter().check(
+            f"reenvio_acceso:{grant_id}", max_calls=_MAX_REENVIOS_POR_HORA, window_seconds=3600
+        )
+    )
+    if not permitido:
+        raise HTTPException(
+            status_code=429,
+            detail="Ya se le ha reenviado varias veces en la última hora. Espera antes de repetirlo.",
+        )
+    notificado = await run_io(notificar_acceso_concedido, email=grant["value"])
+    await run_db(
+        log_event,
+        event_type=ACCESS_GRANT_NOTIFIED,
+        user_id=id_del_actor(admin),
+        outcome="success" if notificado else "failure",
+        resource=f"access_grant:{grant_id}",
+    )
+    return CambioEstadoOut(notificado=notificado, grant_id=grant_id)
+
+
+@router.get("/invitados", response_model=list[InvitadoSinEntrarOut])
+async def listar_invitados(
+    _admin: Principal = Depends(require_admin),
+) -> list[InvitadoSinEntrarOut]:
+    """Invitados de todas las organizaciones a los que su enlace no les sirve.
+
+    Las invitaciones vivas cuya dirección no tiene acceso y las que caducaron sin
+    aceptarse en los últimos 30 días.
+    """
+    invitados = await run_db(invitados_sin_entrar)
+    return [InvitadoSinEntrarOut.model_validate(invitado) for invitado in invitados]
 
 
 @router.delete("/grants/{grant_id}", response_model=AccessGrantOut)

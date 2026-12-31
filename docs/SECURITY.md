@@ -520,7 +520,7 @@ busca con `git grep` de su constante. Un tipo fuera del catálogo se registra ig
 | `export.*` | `downloaded`, `calendar_link_created` |
 | `gdpr.*` | `export`, `delete` |
 | `user.*` | `admin_changed`, `deactivate`, `reactivate`, `anonymize`, `viewed` (un administrador abrió la ficha de alguien), `password_link_sent`, `sessions_revoked`, `login_unlocked`, `totp_removed` |
-| acceso | `solicitud_acceso.estado`, `access_grant.granted`, `access_grant.revoked` |
+| acceso | `solicitud_acceso.estado`, `access_grant.granted`, `access_grant.revoked`, `access_grant.notified` |
 | `email.*` | `suppressed` (un rebote o una queja paró el correo; actor `auto:correo_<proveedor>`, nunca la dirección), `suppression_lifted` |
 | `webhook.*` | `created`, `updated`, `deleted`, `secret_rotated`, `redelivered` |
 | configuración | `feature_flag.set`, `tecnologias_keyword.{added,removed,seeded}`, `empresa.review_resolved`, `dedupe.review_resolved`, `organo.review_resolved`, `reporte_dato.review_resolved`, `model.activated` |

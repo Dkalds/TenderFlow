@@ -12,6 +12,7 @@ const ETIQUETAS: Record<string, string> = {
   "solicitud_acceso.estado": "Atendió una solicitud de acceso",
   "access_grant.granted": "Concedió acceso",
   "access_grant.revoked": "Retiró un acceso",
+  "access_grant.notified": "Reenvió el aviso de acceso",
   "email.suppressed": "Suspendió el correo a una dirección",
   "email.suppression_lifted": "Volvió a permitir el correo a una dirección",
   "api_key.revoked": "Revocó una clave de API",

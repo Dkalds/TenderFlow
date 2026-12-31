@@ -40,6 +40,9 @@ _GRANT = {
 _DOBLADAS = (
     "listar_solicitudes",
     "actualizar_estado",
+    "grant_access",
+    "get_access_grant",
+    "invitados_sin_entrar",
     "grant_access_request",
     "list_access_grants",
     "revoke_access",
@@ -75,6 +78,9 @@ def client() -> Iterator[TestClient]:
         ("PATCH", f"{RUTA}/7", _CONCEDER),
         ("GET", f"{RUTA}/grants", None),
         ("DELETE", f"{RUTA}/grants/11", None),
+        ("POST", f"{RUTA}/grants", {"kind": "email", "value": "ana@empresa.example"}),
+        ("POST", f"{RUTA}/grants/11/aviso", None),
+        ("GET", f"{RUTA}/invitados", None),
     ],
 )
 def test_solo_un_administrador_llega_a_la_cola_y_a_las_concesiones(

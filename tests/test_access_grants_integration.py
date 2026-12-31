@@ -8,21 +8,26 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 
 from db.access_grants import (
     ConcesionInvalida,
+    grant_access,
     grant_access_request,
     is_access_granted,
     list_access_grants,
     revoke_access,
 )
 from db.database import connect_read
+from db.repositories.organizations import OrganizationRepository
 from db.solicitudes_acceso import crear_solicitud, obtener_solicitud
+from services.rate_limiting import reset_rate_limiter
 from tests.concesiones import conceder
+from tests.recorridos import exigir
 from tests.usuarios import autenticado_como, crear_usuario, principal_de_sesion
 
 RUTA = "/api/v1/admin/solicitudes-acceso"
@@ -287,7 +292,178 @@ def test_avisar_sin_conceder_solo_escribe_a_quien_ya_puede_entrar(client, admin,
     avisar.assert_called_once_with(email="ana@empresa.example", empresa="Empresa SL")
 
 
+# ── Dar acceso sin solicitud y volver a avisar ───────────────────────────────
+
+
+@pytest.mark.parametrize("salio", [True, False], ids=["sale", "no_sale"])
+def test_dar_acceso_a_un_correo_lo_concede_lo_audita_y_dice_si_aviso(client, admin, avisar, salio):
+    avisar.return_value = salio
+
+    resp = client.post(f"{RUTA}/grants", json={"kind": "email", "value": " Ana@Example.com "})
+
+    cuerpo = exigir(resp, 201)
+    [grant] = list_access_grants()
+    assert (grant["value"], grant["granted_by"]) == ("ana@example.com", admin)
+    assert cuerpo == {"status": "ok", "notificado": salio, "grant_id": grant["id"]}
+    avisar.assert_called_once_with(email="ana@example.com", empresa=None)
+    assert [fila[:2] for fila in _rastro("access_grant.granted")] == [
+        ("access_grant.granted", admin)
+    ]
+    assert _login_permitido("ana@example.com") is True
+
+
+def test_dar_acceso_atiende_la_solicitud_pendiente_de_esa_direccion(client, admin, avisar):
+    suya = _solicitud("ana@example.com", empresa="Empresa SL")
+    ajena = _solicitud("bea@example.com")
+
+    exigir(client.post(f"{RUTA}/grants", json={"kind": "email", "value": "ana@example.com"}), 201)
+
+    assert (_estado(suya), _estado(ajena)) == ("atendida", "pendiente")
+    avisar.assert_called_once_with(email="ana@example.com", empresa="Empresa SL")
+    assert len(_rastro("solicitud_acceso.estado")) == 1
+
+
+def test_dar_acceso_a_un_dominio_no_escribe_a_nadie_ni_atiende_la_cola(client, admin, avisar):
+    """A quien lo pidió desde ese dominio nadie le ha dicho todavía que puede entrar."""
+    solicitud_id = _solicitud("ana@empresa.example")
+
+    resp = client.post(f"{RUTA}/grants", json={"kind": "domain", "value": "@Empresa.example"})
+
+    assert exigir(resp, 201)["notificado"] is None
+    avisar.assert_not_called()
+    assert _estado(solicitud_id) == "pendiente"
+    assert _login_permitido("otra@empresa.example") is True
+
+
+@pytest.mark.parametrize(
+    "cuerpo",
+    [
+        {"kind": "domain", "value": "gmail.com"},
+        {"kind": "domain", "value": "https://empresa.example"},
+        {"kind": "email", "value": "ana@"},
+    ],
+    ids=["correo_publico", "dominio_mal_escrito", "correo_incompleto"],
+)
+def test_lo_que_no_se_puede_conceder_no_se_concede_sin_solicitud(client, admin, avisar, cuerpo):
+    resp = client.post(f"{RUTA}/grants", json=cuerpo)
+
+    assert resp.status_code == 422, resp.text
+    # La consola solo enseña el motivo si es una frase.
+    assert isinstance(resp.json()["detail"], str)
+    avisar.assert_not_called()
+    assert list_access_grants(include_inactive=True) == []
+
+
+def test_dar_acceso_dos_veces_no_avisa_dos_veces(client, admin, avisar):
+    cuerpo = {"kind": "email", "value": "ana@example.com"}
+    primera = exigir(client.post(f"{RUTA}/grants", json=cuerpo), 201)
+
+    repetida = client.post(f"{RUTA}/grants", json=cuerpo)
+    assert repetida.status_code == 409, repetida.text
+    assert avisar.call_count == 1
+
+    # Revocada sí se vuelve a conceder: es la misma fila, otra vez viva.
+    assert revoke_access(primera["grant_id"], revoked_by=admin) is not None
+    assert exigir(client.post(f"{RUTA}/grants", json=cuerpo), 201) == primera
+    assert _login_permitido("ana@example.com") is True
+
+
+def test_reenviar_el_aviso_dice_si_salio_lo_audita_y_tiene_tope(client, admin, avisar):
+    reset_rate_limiter()
+    grant_id = conceder("email", "ana@example.com")["id"]
+    ruta = f"{RUTA}/grants/{grant_id}/aviso"
+
+    for salio in (False, True, True):
+        avisar.return_value = salio
+        assert exigir(client.post(ruta)) == {
+            "status": "ok",
+            "notificado": salio,
+            "grant_id": grant_id,
+        }
+    assert client.post(ruta).status_code == 429
+
+    assert avisar.call_args_list == [call(email="ana@example.com")] * 3
+    rastro = _rastro("access_grant.notified")
+    assert [fila[1] for fila in rastro] == [admin] * 3
+    assert ["outcome=success" in fila[3] for fila in rastro] == [False, True, True]
+    assert all(f"access_grant:{grant_id}" in fila[3] for fila in rastro)
+    assert not any("ana@" in fila[3] for fila in rastro)
+
+
+def test_solo_se_reenvia_el_aviso_de_un_correo_con_acceso(client, admin, avisar):
+    dominio = conceder("domain", "empresa.example")["id"]
+    revocada = conceder("email", "ana@example.com")["id"]
+    assert revoke_access(revocada) is not None
+
+    codigos = [
+        client.post(f"{RUTA}/grants/{grant_id}/aviso").status_code
+        for grant_id in (dominio, revocada, 999_999)
+    ]
+
+    assert codigos == [409, 409, 404]
+    avisar.assert_not_called()
+
+
+# ── Invitados que no pueden entrar ───────────────────────────────────────────
+
+
+@pytest.fixture()
+def equipo(api_db) -> tuple[int, int]:
+    """``(organization_id, owner)`` de un equipo desde el que se invita."""
+    owner = crear_usuario("duena@example.test", "Dueña")
+    return int(OrganizationRepository().create_organization("Equipo", owner)["id"]), owner
+
+
+def _invitar(equipo: tuple[int, int], email: str, *, dias: int = 7) -> int:
+    fila = OrganizationRepository().create_invitation(
+        equipo[0],
+        email,
+        "member",
+        token_hash=f"digest-{email}",
+        invited_by_user_id=equipo[1],
+        expires_at=datetime.now(UTC) + timedelta(days=dias),
+    )
+    return int(fila["id"])
+
+
+def test_salen_los_invitados_sin_acceso_y_las_invitaciones_que_caducaron(client, admin, equipo):
+    organization_id, owner = equipo
+    repo = OrganizationRepository()
+    sin_acceso = _invitar(equipo, "sin@example.com")
+    _invitar(equipo, "con@example.com")
+    caducada = _invitar(equipo, "tarde@example.com", dias=-2)
+    _invitar(equipo, "antigua@example.com", dias=-31)
+    assert repo.revoke_invitation(organization_id, _invitar(equipo, "no@example.com"), owner)
+    # Ya es del equipo: su invitación sigue abierta y no le hace falta.
+    _invitar(equipo, "dentro@example.com")
+    repo.add_membership(organization_id, crear_usuario("dentro@example.com"), "member")
+    for email in ("con@example.com", "tarde@example.com"):
+        conceder("email", email)
+
+    with patch("services.access_grants.oauth_email_allowed", return_value=False):
+        filas = exigir(client.get(f"{RUTA}/invitados"))
+
+    assert [(f["id"], f["email"], f["caducada"], f["tiene_acceso"]) for f in filas] == [
+        (sin_acceso, "sin@example.com", False, False),
+        (caducada, "tarde@example.com", True, True),
+    ]
+    assert filas[0]["organization_id"] == organization_id
+    assert filas[0]["organization_name"] == "Equipo"
+    assert filas[0]["invited_by_name"] == "Dueña"
+    assert not any("token" in campo or "hash" in campo for campo in filas[0])
+
+
 # ── ADR-039: la auditoría es condición de conceder y revocar ─────────────────
+
+
+def test_si_no_se_puede_auditar_no_se_concede_sin_solicitud(api_db):
+    with (
+        patch("db.access_grants.registrar_evento", side_effect=RuntimeError("audit caída")),
+        pytest.raises(RuntimeError, match="audit caída"),
+    ):
+        grant_access("email", "ana@example.com", granted_by=None)
+
+    assert list_access_grants(include_inactive=True) == []
 
 
 def test_si_no_se_puede_auditar_no_se_concede(api_db):

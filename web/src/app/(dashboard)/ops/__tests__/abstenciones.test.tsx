@@ -4,6 +4,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { conProveedores } from "@/test/proveedores";
 import { AccesosDinamicos } from "../_components/solicitudes-acceso/accesos-dinamicos";
 import { DeliveriesPanel } from "../_components/webhooks/deliveries-panel";
 import { fallo, montarOps } from "./montar-ops";
@@ -26,7 +27,10 @@ describe("lecturas caídas de Ops", () => {
         onRetry={onRetry}
         revocando={false}
         onRevocar={() => {}}
+        concediendo={false}
+        onVolverAConceder={() => {}}
       />,
+      { wrapper: conProveedores() },
     );
 
     expect(screen.getByRole("alert")).toHaveTextContent("No se pudieron cargar los accesos concedidos");

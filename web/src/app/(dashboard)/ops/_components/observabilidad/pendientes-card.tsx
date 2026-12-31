@@ -24,7 +24,7 @@ export function PendientesCard() {
   const reportes = useReportesRecibidos();
 
   const colas = [
-    { nombre: "Solicitudes de acceso", href: ACCESOS, total: accesos.total, mas: accesos.truncado },
+    { nombre: "Personas que esperan acceso", href: ACCESOS, total: accesos.total, mas: accesos.truncado },
     { nombre: "Posibles duplicados", href: DATOS, total: calidad.data?.duplicados_pendientes },
     { nombre: "Órganos dudosos", href: DATOS, total: calidad.data?.organos_revision_pendiente },
     // Los demás reportes se contrastan solos con su fuente cada día.

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 
 /**
  * Ninguna solicitud pendiente puede caerse de la pantalla: el endpoint devuelve
@@ -17,7 +17,7 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
 import { ApiError, apiMutate } from "@/lib/api-client";
 import { toast } from "@/lib/toast";
 import { conProveedores } from "@/test/proveedores";
-import { servir } from "@/test/respuesta-api";
+import { respuesta, servir } from "@/test/respuesta-api";
 import type { OpcionesSolicitudesAcceso } from "../../_hooks/use-solicitudes-acceso";
 import { SolicitudesAccesoCard } from "../solicitudes-acceso-card";
 
@@ -163,36 +163,142 @@ describe("accesos concedidos", () => {
     expect(screen.getByRole("button", { name: "Revocar acceso de alguien-1@empresa.es" })).toBeInTheDocument();
   });
 
-  // La solicitud que se reactiva, ya cerrada, solo está en el histórico.
   it.each([
-    ["email", "alguien-2@empresa.es", solicitud(2, "atendida")],
-    ["domain", "empresa.es", solicitud(9, "descartada")],
-  ])("vuelve a conceder un %s (%s) con el PATCH de su solicitud, tras confirmar", async (kind, value, suya) => {
-    renderCard([suya], [{ ...REVOCADA, kind, value }]);
+    ["email", "alguien-2@empresa.es", /recibirá un correo avisándole/],
+    ["domain", "empresa.es", /No se avisa a nadie por correo/],
+  ])("vuelve a conceder un %s (%s) tras confirmar, sin necesitar su solicitud", async (kind, value, aviso) => {
+    renderCard([], [{ ...REVOCADA, kind, value }]);
 
-    const boton = await screen.findByRole("button", { name: `Volver a conceder acceso a ${value}` });
-    await waitFor(() => expect(boton).toBeEnabled());
-    fireEvent.click(boton);
+    await pulsar(`Volver a conceder acceso a ${value}`);
     const confirmacion = await dialogo();
-    expect(confirmacion.getByText(new RegExp(`${suya.email} recibirá un correo`))).toBeInTheDocument();
+    expect(confirmacion.getByText(aviso)).toBeInTheDocument();
     expect(mutar).not.toHaveBeenCalled();
 
     fireEvent.click(confirmacion.getByRole("button", { name: "Volver a conceder" }));
+    await waitFor(() => expect(mutar).toHaveBeenCalledWith("POST", `${RUTA}/grants`, { kind, value }));
+  });
+
+  it.each([
+    [true, "success", "Aviso reenviado"],
+    [false, "warning", "El correo no salió"],
+  ] as const)("reenvía el aviso tras confirmar en la fila; con notificado=%s lo dice", async (notificado, tono, texto) => {
+    mutar.mockResolvedValue({ status: "ok", notificado });
+    renderCard([], [VIVA, { ...VIVA, id: 3, kind: "domain", value: "empresa.es" }]);
+
+    await pulsar("Reenviar aviso a alguien-1@empresa.es");
+    // A un dominio no hay a quién escribir.
+    expect(screen.queryByRole("button", { name: "Reenviar aviso a empresa.es" })).toBeNull();
+    expect(mutar).not.toHaveBeenCalled();
+
+    await pulsar("Sí, reenviar");
+    await waitFor(() => expect(mutar).toHaveBeenCalledWith("POST", `${RUTA}/grants/1/aviso`));
+    await waitFor(() => expect(vi.mocked(toast[tono]).mock.calls.at(-1)?.[0]).toBe(texto));
+  });
+});
+
+describe("dar acceso sin solicitud", () => {
+  const escribir = async (etiqueta: string, value: string) =>
+    fireEvent.change(await screen.findByLabelText(etiqueta), { target: { value } });
+
+  it.each([
+    [true, "success", "Acceso dado y aviso enviado"],
+    [false, "warning", "Acceso dado; el correo no salió"],
+  ] as const)("a un correo, tras confirmar; con notificado=%s lo dice", async (notificado, tono, texto) => {
+    mutar.mockResolvedValue({ status: "ok", notificado });
+    renderCard([]);
+
+    await escribir("Correo de la persona", " ana@empresa.es ");
+    await pulsar("Dar acceso");
+    expect(await screen.findByText("ana@empresa.es podrá entrar y recibirá un correo que se lo dice.")).toBeVisible();
+    expect(mutar).not.toHaveBeenCalled();
+
+    await pulsar("Sí, dar acceso");
     await waitFor(() =>
-      expect(mutar).toHaveBeenCalledWith(
-        "PATCH",
-        `${RUTA}/${suya.id}`,
-        expect.objectContaining({ estado: "atendida", conceder: kind }),
-      ),
+      expect(mutar).toHaveBeenCalledWith("POST", `${RUTA}/grants`, { kind: "email", value: "ana@empresa.es" }),
+    );
+    await waitFor(() => expect(vi.mocked(toast[tono]).mock.calls.at(-1)?.[0]).toBe(texto));
+    await waitFor(() => expect(screen.getByLabelText("Correo de la persona")).toHaveValue(""));
+  });
+
+  it("a un dominio dice que entra cualquiera y que no se avisa a nadie", async () => {
+    renderCard([]);
+
+    await pulsar("Dominio");
+    await escribir("Dominio de la empresa", "@empresa.es");
+    await pulsar("Dar acceso");
+    expect(await screen.findByText(/Cualquier cuenta @empresa\.es podrá entrar/)).toBeInTheDocument();
+
+    // Cambiar lo escrito después de pedirlo desarma la confirmación.
+    await escribir("Dominio de la empresa", "otra.es");
+    expect(screen.queryByRole("button", { name: "Sí, dar acceso" })).toBeNull();
+    expect(mutar).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Correo", "Correo de la persona", "ana-sin-arroba", "Ese correo no parece válido."],
+    ["Dominio", "Dominio de la empresa", "https://empresa.es", "Escribe un dominio, como empresa.com."],
+  ])("un %s mal escrito se explica en el campo y no se manda", async (tipo, etiqueta, value, error) => {
+    renderCard([]);
+
+    await pulsar(tipo);
+    await escribir(etiqueta, value);
+    await pulsar("Dar acceso");
+
+    expect(await screen.findByText(error)).toBeInTheDocument();
+    expect(screen.getByLabelText(etiqueta)).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByRole("button", { name: "Sí, dar acceso" })).toBeNull();
+  });
+});
+
+describe("invitados que no pueden entrar", () => {
+  const INVITADO = {
+    id: 5,
+    email: "bea@empresa.es",
+    organization_id: 21,
+    organization_name: "Cliente SL",
+    invited_by_name: "Ana",
+    created_at: "2026-08-01T10:00:00Z",
+    expires_at: "2026-08-08T10:00:00Z",
+    caducada: false,
+    tiene_acceso: false,
+  };
+  const TITULO = "Invitados que no pueden entrar";
+
+  /** La tarjeta con la cola y las concesiones vacías: solo cambia quién está invitado. */
+  function conInvitados(contestar: () => unknown) {
+    servir((url) => (url === `${RUTA}/invitados` ? contestar() : []));
+    render(<SolicitudesAccesoCard />, { wrapper: conProveedores() });
+  }
+
+  it("dice quién lo invitó y desde dónde, y dar acceso se confirma en su fila", async () => {
+    conInvitados(() => [INVITADO]);
+
+    expect(await screen.findByText(TITULO)).toBeInTheDocument();
+    expect(screen.getByText(/Cliente SL · invitado por Ana el .* · caduca el /)).toBeInTheDocument();
+    await pulsar("Dar acceso a bea@empresa.es");
+    expect(mutar).not.toHaveBeenCalled();
+
+    await pulsar("Sí, dar acceso");
+    await waitFor(() =>
+      expect(mutar).toHaveBeenCalledWith("POST", `${RUTA}/grants`, { kind: "email", value: "bea@empresa.es" }),
     );
   });
 
-  it("sin solicitud que case no deja conceder y lo explica", async () => {
-    renderCard([], [REVOCADA]);
+  it("de una invitación caducada con acceso dice qué falta y no ofrece dárselo", async () => {
+    conInvitados(() => [{ ...INVITADO, caducada: true, tiene_acceso: true }]);
 
-    const boton = await screen.findByRole("button", { name: "Volver a conceder acceso a alguien-2@empresa.es" });
-    expect(await screen.findByText(/No hay ninguna solicitud con ese correo/)).toBeInTheDocument();
-    expect(boton).toBeDisabled();
+    expect(await screen.findByText(/solo falta que su equipo le reenvíe la invitación/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dar acceso a bea@empresa.es" })).toBeNull();
+  });
+
+  it("sin ninguno no ocupa sitio, y si no se pudo saber lo dice", async () => {
+    conInvitados(() => []);
+    expect(await screen.findByText(/No hay concesiones dinámicas/)).toBeInTheDocument();
+    expect(screen.queryByText(TITULO)).toBeNull();
+    cleanup();
+
+    conInvitados(() => respuesta(500, { detail: "caída" }));
+    expect(await screen.findByText("No se pudo saber si hay invitados sin acceso")).toBeInTheDocument();
   });
 });
 
