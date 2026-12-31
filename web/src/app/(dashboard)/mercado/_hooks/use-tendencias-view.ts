@@ -18,6 +18,7 @@ import { useMemo, useState } from "react";
 
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
 import { urlApi } from "@/lib/api-client";
+import { hrefHistorico } from "@/lib/enlaces-licitaciones";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import type { Schemas } from "@/lib/api-types";
 
@@ -69,15 +70,18 @@ export function heatmapFromCells(cells: HeatmapCellDto[] | undefined): HeatmapMe
 }
 
 /**
- * Enlace al listado de las licitaciones publicadas en un mes `YYYY-MM` (y, si
- * se da, en un estado). Los parámetros del enlace sustituyen a los del ámbito
+ * Enlace al histórico de las licitaciones publicadas en un mes `YYYY-MM` (y, si
+ * se da, en un estado): las barras cuentan también las cerradas. Los parámetros del enlace sustituyen a los del ámbito
  * en `useScopedHref`: el mes de la barra es la razón de existir del enlace.
  */
 export function mesHref(mes: string, estado?: string): string {
   const [y, m] = mes.split("-").map(Number);
   const ultimo = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const base = `/detalle?fecha_desde=${mes}-01&fecha_hasta=${mes}-${String(ultimo).padStart(2, "0")}`;
-  return estado ? `${base}&estado=${encodeURIComponent(estado)}` : base;
+  return hrefHistorico({
+    fecha_desde: `${mes}-01`,
+    fecha_hasta: `${mes}-${String(ultimo).padStart(2, "0")}`,
+    ...(estado && { estado }),
+  });
 }
 
 export type ForecastMetric = "count" | "sum";

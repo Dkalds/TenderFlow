@@ -26,6 +26,8 @@ describe("EnlaceSieteDias", () => {
       cierre_desde: "2026-12-28",
       cierre_hasta: "2027-01-03",
       ccaa: "Madrid",
+      // Los KPI cuentan también lo anulado, que en plazo no sale.
+      historico: "1",
     });
   });
 
