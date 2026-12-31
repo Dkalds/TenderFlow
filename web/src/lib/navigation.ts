@@ -39,8 +39,6 @@ export const FILTROS_OPT_IN: readonly GlobalFilterKey[] = ["procedimiento", "pro
 export interface NavPage {
   label: string;
   slug: string;
-  /** Qué hay en la página, en lenguaje de usuario. */
-  description: string;
   /**
    * Contrato de filtros globales: si es `false`, la página NO consume el
    * estado de filtros (GlobalFilterBar y KPI bar se ocultan para no mentir).
@@ -79,11 +77,6 @@ export const SECTIONS: NavSection[] = [
       {
         label: "Radar",
         slug: "radar",
-        // Ni "recientes" ni "por afinidad": es el top del mercado abierto por
-        // score, y la afinidad es una dimensión de seis que además suele estar
-        // desactivada. Tampoco «encajan con tu perfil»: quien no lo ha
-        // rellenado también lo lee (`console-spaces.ts` y el pie del Radar).
-        description: "Las licitaciones abiertas con mejor puntuación.",
         usesGlobalFilters: false,
         globalFilterKeys: ["tecnologia"],
         singleValueFilterKeys: ["tecnologia"],
@@ -96,7 +89,6 @@ export const SECTIONS: NavSection[] = [
       {
         label: "Oportunidades",
         slug: "oportunidades",
-        description: "Las licitaciones que persigue tu equipo: decisión, responsables, oferta y resultado.",
         usesGlobalFilters: false,
       },
     ],
@@ -107,7 +99,6 @@ export const SECTIONS: NavSection[] = [
       {
         label: "Equipo",
         slug: "equipo",
-        description: "Quién está en tu organización y qué puede hacer.",
         usesGlobalFilters: false,
       },
     ],
@@ -118,8 +109,6 @@ export const SECTIONS: NavSection[] = [
       {
         label: "Resumen",
         slug: "resumen",
-        description:
-          "El mapa de lo que cierra en los próximos 30 días, con lo tuyo y lo que mejor te encaja, y a dónde seguir.",
         // El mapa cuenta con los filtros del listado, los opt-in incluidos.
         optInFilterKeys: ["procedimiento", "provincia", "importe_max"],
       },
@@ -131,7 +120,6 @@ export const SECTIONS: NavSection[] = [
       {
         label: "Licitaciones",
         slug: "detalle",
-        description: "Todas las licitaciones, con filtros y exportación a Excel o CSV.",
         // Consume `GET /licitaciones`, que sí filtra por ellos (F1.1).
         optInFilterKeys: ["procedimiento", "provincia", "importe_max"],
       },
@@ -143,19 +131,16 @@ export const SECTIONS: NavSection[] = [
       {
         label: "Tendencias",
         slug: "tendencias",
-        description: "Cómo evolucionan cada mes las publicaciones y los importes.",
       },
       {
         label: "Tendencias CPV",
         slug: "tendencias-cpv",
-        description: "Importes por CPV a lo largo del tiempo, con su previsión.",
         // Lo que acepta `GET /analytics/trends-cpv`; el resto la barra no lo ofrecía en vano.
         globalFilterKeys: ["fecha", "ccaa", "tecnologia"],
       },
       {
         label: "Calendario",
         slug: "calendario",
-        description: "Qué semanas y qué días del año se publica más.",
       },
     ],
   },
@@ -165,12 +150,10 @@ export const SECTIONS: NavSection[] = [
       {
         label: "Órganos",
         slug: "organos",
-        description: "Qué órganos contratan más y qué tiene cada uno en marcha.",
       },
       {
         label: "Geografía",
         slug: "geografia",
-        description: "Dónde se licita: por comunidad autónoma y por importe.",
         // `GET /analytics/geography` solo filtra por fechas y tecnología.
         globalFilterKeys: ["fecha", "tecnologia"],
         resaltaCcaa: true,
@@ -178,7 +161,6 @@ export const SECTIONS: NavSection[] = [
       {
         label: "Tecnologías",
         slug: "tecnologias",
-        description: "Qué tecnologías piden las licitaciones (SAP, Oracle, Salesforce…) y cómo evolucionan.",
         // `GET /analytics/tecnologias` solo filtra por fechas y CCAA.
         globalFilterKeys: ["fecha", "ccaa"],
       },
@@ -190,20 +172,17 @@ export const SECTIONS: NavSection[] = [
       {
         label: "Competidores",
         slug: "competidores",
-        description: "Quién gana, con qué cuota y frente a quién.",
         // `GET /analytics/competitors` no busca por texto ni acota por importe máximo.
         globalFilterKeys: ["fecha", "ccaa", "tecnologia", "estado", "importe"],
       },
       {
         label: "Empresas",
         slug: "empresas",
-        description: "Fichas de empresa: identidad, alias, seguimiento y alias por revisar.",
         usesGlobalFilters: false,
       },
       {
         label: "UTEs",
         slug: "utes",
-        description: "Uniones temporales de empresas: quién se alía con quién y qué ganan.",
         // `GET /analytics/utes` solo filtra por fechas y CCAA.
         globalFilterKeys: ["fecha", "ccaa"],
       },
@@ -215,7 +194,6 @@ export const SECTIONS: NavSection[] = [
       {
         label: "Agenda",
         slug: "pipeline-alertas",
-        description: "Lo que vence pronto: tus plazos, tus tareas y los avisos sin revisar.",
         usesGlobalFilters: false,
         globalFilterKeys: ["tecnologia", "ccaa"],
         singleValueFilterKeys: ["tecnologia", "ccaa"],
@@ -223,8 +201,6 @@ export const SECTIONS: NavSection[] = [
       {
         label: "Renovaciones",
         slug: "renovaciones",
-        description:
-          "Contratos de cualquier adjudicatario que vencen pronto: cartera en juego por empresa y riesgo de cambio.",
         usesGlobalFilters: false,
         // Los criterios de una regla de Mi Watchlist: el aviso de vencimientos
         // de un segmento enlaza aquí con ellos puestos. Ni fechas ni estado:
@@ -235,13 +211,11 @@ export const SECTIONS: NavSection[] = [
       {
         label: "Mi Watchlist",
         slug: "mi-watchlist",
-        description: "Avisos de las licitaciones que cumplen tus reglas.",
         usesGlobalFilters: false,
       },
       {
         label: "Mi perfil",
         slug: "mi-perfil",
-        description: "Qué te interesa y cuánto pesa cada criterio en la puntuación.",
         usesGlobalFilters: false,
       },
     ],
@@ -252,7 +226,6 @@ export const SECTIONS: NavSection[] = [
       {
         label: "Investigador",
         slug: "investigador",
-        description: "Pregunta o busca dentro de las licitaciones y sus pliegos.",
         // Lo que aceptan `POST /search/semantic` y `POST /ask`. El estado y el
         // importe se escriben en la frase («abiertas», «más de 500.000 €»).
         globalFilterKeys: ["fecha", "ccaa", "tecnologia"],
@@ -265,13 +238,11 @@ export const SECTIONS: NavSection[] = [
       {
         label: "Observabilidad",
         slug: "observabilidad",
-        description: "Rendimiento, registros de la ingesta y estado de cada paso.",
         usesGlobalFilters: false,
       },
       {
         label: "Calidad de datos",
         slug: "calidad-datos",
-        description: "Qué campos faltan, cuánto hace de la última ingesta y qué ha fallado.",
         usesGlobalFilters: false,
       },
     ],
@@ -282,19 +253,16 @@ export const SECTIONS: NavSection[] = [
       {
         label: "Administración",
         slug: "administracion",
-        description: "Usuarios, claves de API y la cola de tareas fallidas.",
         usesGlobalFilters: false,
       },
       {
         label: "Feature flags",
         slug: "feature-flags",
-        description: "Activar y desactivar funciones, también para una parte de los usuarios.",
         usesGlobalFilters: false,
       },
       {
         label: "Active learning",
         slug: "active-learning",
-        description: "Etiquetar a mano las licitaciones que el modelo no sabe clasificar.",
         usesGlobalFilters: false,
       },
     ],

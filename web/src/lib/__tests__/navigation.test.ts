@@ -1,12 +1,5 @@
 ﻿import { describe, it, expect } from "vitest";
-import { ALL_PAGES, pageGlobalFilterKeys, pageOptInFilterKeys, pathUsesGlobalFilters } from "@/lib/navigation";
-
-describe("catálogo de páginas", () => {
-  it("describe las páginas sin jerga de implementación", () => {
-    const jerga = /(RAG|corpus|dataset|scraping|DLQ|heatmap|treemap|ARIMA|keywords?)/i;
-    for (const page of ALL_PAGES) expect(page.description, page.slug).not.toMatch(jerga);
-  });
-});
+import { pageGlobalFilterKeys, pageOptInFilterKeys, pathUsesGlobalFilters } from "@/lib/navigation";
 
 /**
  * Un espacio no declara sus filtros a mano: ofrece los de la vista que se mira, y

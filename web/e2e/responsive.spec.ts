@@ -242,6 +242,34 @@ test.describe("Móvil (375×812)", () => {
     expect(caja!.x + caja!.width).toBeLessThanOrEqual(MOVIL.width + 1);
   });
 
+  test("Detalle tampoco se desborda con una tecnología estimada de nombre largo", async ({ page }) => {
+    // El «(estimada)» para lectores de pantalla se salía de su chip recortado y
+    // ensanchaba la lista 30 px. El seed no trae ninguna: se pone en la
+    // respuesta, y se reordena porque la primera página llega del servidor.
+    await page.route("**/api/v1/licitaciones/cursor?*", async (route) => {
+      const respuesta = await route.fetch();
+      const pagina = await respuesta.json();
+      for (const item of pagina.items) Object.assign(item, { tecnologia: null, ml_tech_principal: "CLOUD_INFRA" });
+      await route.fulfill({ response: respuesta, json: pagina });
+    });
+    await page.goto("/detalle");
+    const estimada = page.getByRole("row").getByText("(estimada)").first();
+    // Antes de hidratar, el cambio de orden se pierde: se repite hasta que cuenta.
+    await expect(async () => {
+      await page.getByLabel("Ordenar por").selectOption("Importe");
+      await expect(estimada).toBeAttached({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+    const desborde = await estimada.evaluate((el) => {
+      let caja: HTMLElement = el.parentElement!;
+      while (!/auto|scroll/.test(getComputedStyle(caja).overflowY)) caja = caja.parentElement!;
+      return caja.scrollWidth - caja.clientWidth;
+    });
+    expect(desborde).toBeLessThanOrEqual(1);
+    // Ir hasta el texto oculto no corre el nombre dentro del chip.
+    await estimada.scrollIntoViewIfNeeded();
+    expect(await estimada.evaluate((el) => el.parentElement!.scrollLeft)).toBe(0);
+  });
+
   test("el Radar cabe a lo ancho: ni la lista ni la página desbordan", async ({ page }) => {
     await page.goto("/radar");
     // Sin una fila real no hay nada que pueda desbordar y la medida daría verde
