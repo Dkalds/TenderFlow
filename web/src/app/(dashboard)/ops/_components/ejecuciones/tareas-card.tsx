@@ -20,6 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { urlHttp } from "@/lib/url-http";
 import { formatDateTime } from "@/lib/utils";
 import { useLanzarTarea, useTareas, type Tarea } from "../../_hooks/use-tareas";
+import { ConfirmarEnFila } from "../solicitudes-acceso/confirmar-en-fila";
 import { RESULTADO } from "./resultado-tarea";
 import { VersionesServidas } from "./versiones-servidas";
 
@@ -104,19 +105,13 @@ export function TareasCard() {
       );
     }
     return (
-      <div className="flex flex-wrap items-center justify-end gap-1.5">
-        <Button
-          size="sm"
-          disabled={lanzar.isPending}
-          aria-label={`Confirmar: lanzar «${tarea.nombre}» ahora`}
-          onClick={() => lanzar.mutate(tarea.workflow, { onSettled: () => setConfirmando(null) })}
-        >
-          Sí, lanzar ahora
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => setConfirmando(null)}>
-          Cancelar
-        </Button>
-      </div>
+      <ConfirmarEnFila
+        aviso={`¿Lanzar «${tarea.nombre}»?`}
+        boton="lanzar ahora"
+        ocupado={lanzar.isPending}
+        onConfirmar={() => lanzar.mutate(tarea.workflow, { onSettled: () => setConfirmando(null) })}
+        onCancelar={() => setConfirmando(null)}
+      />
     );
   };
 
@@ -158,17 +153,18 @@ export function TareasCard() {
           )}
           <TablaDensa
             rotulo="Tareas automáticas y su última ejecución"
-            columnas={["Tarea", "Cada cuánto", "Cómo fue", "Última vez", "Acción"]}
+            columnas={["Tarea", "Cómo fue", "Última vez", "Cada cuánto", "Acción"]}
             derecha={["Acción"]}
-            className="min-w-[860px]"
+            className="min-w-[600px] md:min-w-[860px]"
           >
             {data.tareas.map((tarea) => (
               <tr key={tarea.workflow} className="border-divider border-b last:border-0">
                 <td className={CELDA}>
                   <span className="font-medium">{tarea.nombre}</span>
-                  <p className="text-tf-meta text-muted-foreground mt-0.5 max-w-[60ch]">{tarea.que_hace}</p>
+                  <p className="text-tf-meta text-muted-foreground mt-0.5 max-w-[24ch] md:max-w-[60ch]">
+                    {tarea.que_hace}
+                  </p>
                 </td>
-                <td className={`${CELDA} text-tf-meta text-muted-foreground whitespace-nowrap`}>{tarea.cada}</td>
                 <td className={CELDA}>
                   <div className="flex flex-wrap gap-1">
                     {insignias(tarea).map(({ texto, variant }) => (
@@ -181,13 +177,14 @@ export function TareasCard() {
                 <td className={`${CELDA} tf-tnum text-tf-meta whitespace-nowrap`}>
                   <Cuando tarea={tarea} />
                 </td>
+                <td className={`${CELDA} text-tf-meta text-muted-foreground whitespace-nowrap`}>{tarea.cada}</td>
                 <td className={`${CELDA} text-right`}>{accion(tarea)}</td>
               </tr>
             ))}
           </TablaDensa>
           <p className="text-tf-meta text-muted-foreground mt-3 max-w-prose">
             Desde aquí solo se lanzan las que se pueden repetir sin deshacer nada. Quién lanzó cada una queda apuntado
-            en Administración.
+            en Accesos y claves.
           </p>
         </>
       )}

@@ -111,7 +111,9 @@ describe("Lanzar una tarea", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Lanzar «Leer pliegos»" }));
     expect(escrituras(fetchMock)).toEqual([]);
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar: lanzar «Leer pliegos» ahora" }));
+    const confirmar = within(screen.getByRole("group", { name: "¿Lanzar «Leer pliegos»?" }));
+    expect(confirmar.getByRole("button", { name: "Cancelar" })).toHaveFocus();
+    fireEvent.click(confirmar.getByRole("button", { name: "Sí, lanzar ahora" }));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("En la cola."));
     expect(escrituras(fetchMock).map(([metodo, ruta]) => [metodo, ruta])).toEqual([
@@ -125,7 +127,7 @@ describe("Lanzar una tarea", () => {
     montar(undefined, { alLanzar: respuesta(502, { detail }) });
 
     fireEvent.click(await screen.findByRole("button", { name: "Lanzar «Leer pliegos»" }));
-    fireEvent.click(screen.getByRole("button", { name: /Confirmar/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Sí, lanzar ahora" }));
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(

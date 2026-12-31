@@ -81,14 +81,15 @@ function Errores({ origen }: { origen: OrigenDeError }) {
           {filas.map((fila) => (
             <tr key={fila.fingerprint} className="border-divider border-b last:border-0">
               {/* `w-full` con `max-w-0`: la columna se queda todo el ancho que
-                  sobra y el mensaje largo se recorta en vez de estirarla. */}
-              <td className="w-full max-w-0 px-3 py-2">
+                  sobra y el mensaje largo se recorta en vez de estirarla. El
+                  mínimo, para que una operación larga no la deje en nada. */}
+              <td className="w-full max-w-0 min-w-52 px-3 py-2">
                 <Pista contenido={fila.mensaje ?? undefined}>
                   <span className="block truncate">{fila.mensaje ?? "sin mensaje"}</span>
                 </Pista>
                 {/* Desde cuándo: es lo que dice si lo trajo la última entrega
                     o si ya estaba. */}
-                <span className="tf-tnum text-tf-meta text-muted-foreground block truncate">
+                <span className="tf-tnum text-tf-meta text-muted-foreground block break-words">
                   {fila.primera_vez ? `Desde el ${formatDateTime(fila.primera_vez)}` : "Sin fecha de inicio"}
                   {fila.build ? (
                     <>

@@ -462,7 +462,7 @@ def _incorporar_errores_de_frontend(
     En su propio ``try`` como sus vecinos: un check secundario no puede llevarse
     por delante el informe entero.
     """
-    clave = "errores_api" if de_la_api else "client_errors"
+    origen = "errores_api" if de_la_api else "client_errors"
     try:
         desde = (datetime.now(UTC) - timedelta(hours=horas)).isoformat()
         activos, top = errores_activos(
@@ -471,22 +471,22 @@ def _incorporar_errores_de_frontend(
             fuente="api" if de_la_api else "navegador",
         )
     except Exception as exc:
-        info[f"{clave}_error"] = str(exc)[:200]
-        warnings.append(f"{clave}_no_medido")
-        checks.append({"name": f"{clave}_sin_actividad", "ok": True})
+        info[f"{origen}_error"] = str(exc)[:200]
+        warnings.append(f"{origen}_no_medido")
+        checks.append({"name": f"{origen}_sin_actividad", "ok": True})
         return
 
-    info[clave] = {"ventana_horas": horas, "activos": activos, "top": top}
+    info[origen] = {"ventana_horas": horas, "activos": activos, "top": top}
     if activos:
-        warnings.append(f"{clave}_activos:{activos}")
+        warnings.append(f"{origen}_activos:{activos}")
         # El correo solo lleva los valores planos de `info`: sin esta línea
         # diría «hay un error» y obligaría a ir a la BD a ver cuál.
         peor = top[0]
-        info[f"{clave}_top"] = (
+        info[f"{origen}_top"] = (
             f"{peor.get('mensaje') or 'sin mensaje'} · {peor.get('ruta') or '?'} · "
             f"{peor.get('ocurrencias')} veces"
         )
-    checks.append({"name": f"{clave}_sin_actividad", "ok": not activos})
+    checks.append({"name": f"{origen}_sin_actividad", "ok": not activos})
 
 
 #: Minutos que un job a demanda puede esperar reclamable antes de contar como
