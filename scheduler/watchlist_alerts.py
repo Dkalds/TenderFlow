@@ -17,23 +17,26 @@ licitaciones publicadas después de este momento.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from db.email_supresion import esta_suprimida
 from db.events import append_domain_event
-from db.repositories import uso_diario
+from db.repositories import notification_settings, uso_diario
 from db.watchlist import list_entries_por_clave, matches_licitacion, update_last_notified
 from observability import AlertLevel, get_logger, notify
 from observability.alerts import ResultadoAlerta, enviar_email_transaccional
 from scheduler.pipeline_pasos import EnvioDeCorreoFallido
+from services.entrega_avisos import repartir_cola
 from services.watchlist import (
     load_pending_digests,
     mark_digests_sent,
     query_licitaciones_batch,
     reencolar_digests,
 )
+from shared.dates import ahora_peninsular
 from shared.numeric import formatear_euros
 from shared.types import JsonDict
 from shared.user_key import user_key
@@ -210,7 +213,16 @@ def _con_pliegos(bloques: list[BloqueDigest]) -> list[BloqueDigest]:
 FRECUENCIAS_DIGEST: tuple[str, ...] = ("immediate", "daily", "weekly")
 
 
-def send_pending_digests(frequency: str = "daily") -> int:
+def enviar_resumenes_a_su_hora(ahora: datetime | None = None) -> int:
+    """El resumen de quien eligió hora y le toca ya. Repetirlo no manda otro."""
+    local = ahora_peninsular(ahora)
+    quienes = notification_settings.reclamar_resumenes(local.date(), local.hour)
+    return send_pending_digests("daily", a_su_hora=quienes) if quienes else 0
+
+
+def send_pending_digests(
+    frequency: str = "daily", *, a_su_hora: Collection[int] | None = None
+) -> int:
     """Envía los digests pendientes para la frecuencia indicada.
 
     Agrupa todas las coincidencias pendientes no enviadas por destinatario,
@@ -226,6 +238,8 @@ def send_pending_digests(frequency: str = "daily") -> int:
         frequency: ``'immediate'``, ``'daily'`` o ``'weekly'`` — filtra qué
             pending_digests procesar. ``immediate`` existe desde 2026-09: las
             reglas con esa frecuencia encolaban filas que nadie drenaba.
+        a_su_hora: solo el resumen de estas personas, a la hora que eligieron
+            (:func:`services.entrega_avisos.repartir_cola`).
 
     Returns:
         Número de emails de digest que el transporte dio por enviados.
@@ -239,7 +253,7 @@ def send_pending_digests(frequency: str = "daily") -> int:
             f"frequency debe ser una de {', '.join(FRECUENCIAS_DIGEST)}, no {frequency!r}"
         )
 
-    rows = load_pending_digests(frequency)
+    rows = repartir_cola(load_pending_digests(frequency), frequency, a_su_hora)
 
     if not rows:
         log.debug("send_pending_digests_nothing", frequency=frequency)

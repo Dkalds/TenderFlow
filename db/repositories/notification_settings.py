@@ -66,12 +66,16 @@ def leer_varias(user_ids: Collection[int]) -> dict[int, Entrega]:
 
 
 def guardar(entrega: Entrega) -> None:
-    """Escribe lo que la persona elige. ``resumen_enviado_el`` no se toca."""
+    """Escribe lo que la persona elige.
+
+    ``resumen_enviado_el`` solo se usa al crear la fila: después lo lleva
+    :func:`reclamar_resumenes`.
+    """
     with connect() as c:
         c.execute(
             "INSERT INTO user_notification_settings "
-            "(user_id, pausa_hasta, relevo_user_id, resumen_dias, resumen_hora) "
-            "VALUES (%s, %s, %s, %s, %s) "
+            "(user_id, pausa_hasta, relevo_user_id, resumen_dias, resumen_hora, "
+            " resumen_enviado_el) VALUES (%s, %s, %s, %s, %s, %s) "
             "ON CONFLICT (user_id) DO UPDATE SET pausa_hasta = excluded.pausa_hasta, "
             "relevo_user_id = excluded.relevo_user_id, resumen_dias = excluded.resumen_dias, "
             "resumen_hora = excluded.resumen_hora, updated_at = now()",
@@ -81,19 +85,26 @@ def guardar(entrega: Entrega) -> None:
                 entrega.relevo_user_id,
                 list(entrega.resumen_dias),
                 entrega.resumen_hora,
+                entrega.resumen_enviado_el,
             ),
         )
 
 
-def marcar_resumen_enviado(user_ids: Collection[int], dia: date) -> None:
-    """Anota el día del último resumen a quien tiene fila; el resto no la necesita."""
-    if not user_ids:
-        return
+def reclamar_resumenes(dia: date, hora: int) -> list[int]:
+    """A quién le toca el resumen de ``dia`` a las ``hora``, ya anotado como enviado.
+
+    Una sola sentencia: si coinciden dos procesos, cada persona sale en uno.
+    """
     with connect() as c:
-        c.execute(
-            "UPDATE user_notification_settings SET resumen_enviado_el = %s WHERE user_id = ANY(%s)",
-            (dia, list(user_ids)),
-        )
+        filas = c.execute(
+            "UPDATE user_notification_settings SET resumen_enviado_el = %(dia)s "
+            "WHERE resumen_hora <= %(hora)s AND %(dia_iso)s = ANY(resumen_dias) "
+            "  AND (pausa_hasta IS NULL OR pausa_hasta <= %(dia)s) "
+            "  AND resumen_enviado_el IS DISTINCT FROM %(dia)s "
+            "RETURNING user_id",
+            {"dia": dia, "hora": hora, "dia_iso": dia.isoweekday()},
+        ).fetchall()
+    return [int(fila[0]) for fila in filas]
 
 
 def horas_elegidas() -> list[int]:

@@ -34,6 +34,7 @@ class PlazoLicitacion(TypedDict):
 
     id_externo: str
     titulo: str | None
+    organo_contratacion: str | None
     fecha_limite: str | None
     fecha_fin: str | None
     fecha_publicacion: str | None
@@ -111,13 +112,13 @@ class WatchlistRepository:
         ]
 
     def plazos_de_licitaciones(self, ids: list[str]) -> list[PlazoLicitacion]:
-        """``titulo``, ``fecha_limite``, ``fecha_fin`` y ``fecha_publicacion``."""
+        """``titulo``, ``organo_contratacion`` y las tres fechas."""
         if not ids:
             return []
         with connect_read() as c:
             cur = c.execute(
-                "SELECT id_externo, titulo, fecha_limite, fecha_fin, fecha_publicacion "
-                "FROM licitaciones WHERE id_externo = ANY(%s)",
+                "SELECT id_externo, titulo, organo_contratacion, fecha_limite, fecha_fin, "
+                "       fecha_publicacion FROM licitaciones WHERE id_externo = ANY(%s)",
                 (ids,),
             )
             return typed_rows(PlazoLicitacion, rows_to_dicts(cur))
@@ -323,18 +324,34 @@ class WatchlistRepository:
     def digests_sin_enviar(self, *, inmediatas: str, diarias: str, semanales: str) -> ColaDeCorreo:
         """Avisos encolados sin salir; atrasados, los de antes del límite de su frecuencia.
 
+        A quien eligió los días de su resumen se le mide con el límite semanal, y lo
+        de quien está en pausa, o volvió hace menos, no está atrasado: lo pidió así.
         ``afectados`` son personas.
         """
         with connect_read() as c:
             fila = c.execute(
                 "SELECT COUNT(*), "
-                "  COUNT(*) FILTER (WHERE matched_at < CASE frequency "
-                "    WHEN 'immediate' THEN %s WHEN 'weekly' THEN %s ELSE %s END), "
-                "  COUNT(DISTINCT COALESCE(user_id::text, user_key)), MIN(matched_at) "
-                "FROM pending_digests WHERE sent = 0",
-                (inmediatas, semanales, diarias),
+                "  COUNT(*) FILTER (WHERE pd.matched_at < CASE "
+                "    WHEN pd.frequency = 'immediate' THEN %(inmediatas)s "
+                "    WHEN pd.frequency = 'weekly' OR s.user_id IS NOT NULL THEN %(semanales)s "
+                "    ELSE %(diarias)s END "
+                "    AND (s.pausa_hasta IS NULL "
+                "         OR s.pausa_hasta < (%(semanales)s)::timestamptz::date)), "
+                "  COUNT(DISTINCT COALESCE(pd.user_id::text, pd.user_key)), MIN(pd.matched_at) "
+                "FROM pending_digests pd "
+                "LEFT JOIN user_notification_settings s ON s.user_id = pd.user_id "
+                "WHERE pd.sent = 0",
+                {"inmediatas": inmediatas, "semanales": semanales, "diarias": diarias},
             ).fetchone()
         return ColaDeCorreo(*fila)
+
+    def dejar_para_el_resumen(self, user_id: int, digest_ids: list[int]) -> None:
+        """Pasa a su resumen diario lo que espera a que esa persona vuelva de la pausa."""
+        with connect() as c:
+            c.execute(
+                f"UPDATE pending_digests SET frequency = 'daily' WHERE {_IDENT} AND id = ANY(%s)",
+                (user_id, user_id, digest_ids),
+            )
 
     def resumenes_por_dia(self, user_id: int, *, desde: str) -> list[ResumenDeUnDia]:
         """Avisos agrupados en correo de esa persona, por día en que se encolaron.

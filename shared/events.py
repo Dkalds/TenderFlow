@@ -114,6 +114,9 @@ class EspecificacionEvento:
             cuatro avisos que nacieron así (R7.2) y ninguno más: muchos avisos
             tienen un solo destinatario, y su preferencia no puede cortar la
             integración del equipo.
+        es_plazo: Una fecha que se pasa: no espera a que su destinatario vuelva de
+            una pausa y, si ha dejado relevo, le llega a quien releva
+            (``services/entrega_avisos.py``).
     """
 
     tipo: str
@@ -127,6 +130,7 @@ class EspecificacionEvento:
     etiqueta_ajustes: str = ""
     email_por_defecto: FrecuenciaEmail = "daily"
     webhook_en_ajustes: bool = False
+    es_plazo: bool = False
 
 
 # Epígrafes de la pestaña Notificaciones de Ajustes, en el orden en que se pintan.
@@ -201,6 +205,7 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             clave_ajustes="pursuit.task_due",
             grupo_ajustes=_OPORTUNIDADES,
             etiqueta_ajustes="Vence una tarea tuya",
+            es_plazo=True,
             webhook_en_ajustes=True,
         ),
         # C6.2. Lo emite `services/pursuit_comments.add_comment` con los ids
@@ -285,6 +290,7 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             clave_ajustes="renovacion.en_ventana",
             grupo_ajustes=_SEGUIDOS,
             etiqueta_ajustes="Se acerca el fin de un contrato en favoritos",
+            es_plazo=True,
         ),
         # Lo emite `services/avisos_renovacion_segmento` una vez por regla de
         # seguimiento con todos los contratos de su segmento que cruzan los 12,
@@ -316,6 +322,7 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             clave_ajustes="plazo.recordatorio",
             grupo_ajustes=_OPORTUNIDADES,
             etiqueta_ajustes="Recordatorios de plazos y próximas acciones",
+            es_plazo=True,
         ),
         EspecificacionEvento(
             "ficha.extraida",
@@ -420,6 +427,7 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             clave_ajustes="pursuit.cartera_vence",
             grupo_ajustes=_OPORTUNIDADES,
             etiqueta_ajustes="Se acerca el fin de un contrato ganado",
+            es_plazo=True,
             webhook_en_ajustes=True,
         ),
         # Lo emite `services/documentacion_caducidad.emitir_avisos_de_caducidad`
@@ -437,6 +445,7 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             clave_ajustes="organizacion.documento_caduca",
             grupo_ajustes=_ORGANIZACION,
             etiqueta_ajustes="Caduca un documento acreditativo",
+            es_plazo=True,
             webhook_en_ajustes=True,
         ),
         # Los emite `services/avisos_perfil.emitir_nuevas_para_ti` con lo recién

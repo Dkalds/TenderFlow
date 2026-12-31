@@ -136,9 +136,9 @@ def titulos_de_fichas_vistas(user_id: int, *, limite: int) -> list[str]:
         filas = c.execute(
             "SELECT l.titulo FROM notification_reads r "
             "JOIN licitaciones l ON l.id_externo = substr(r.notification_id, %s) "
-            "WHERE r.user_id = %s AND starts_with(r.notification_id, %s) AND l.titulo IS NOT NULL "
+            f"WHERE {_IDENT_ID} AND starts_with(r.notification_id, %s) AND l.titulo IS NOT NULL "
             "ORDER BY r.read_at DESC LIMIT %s",
-            (len(PREFIJO_VISTA_FICHA) + 1, user_id, PREFIJO_VISTA_FICHA, limite),
+            (len(PREFIJO_VISTA_FICHA) + 1, user_id, user_id, PREFIJO_VISTA_FICHA, limite),
         ).fetchall()
     return [str(fila[0]) for fila in filas]
 

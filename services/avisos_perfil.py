@@ -79,7 +79,7 @@ def emitir_nuevas_para_ti(ahora: datetime | None = None) -> int:
     if str(cursor) >= marca:
         return 0
     desde = max(str(cursor), (hasta - _VENTANA_MAXIMA).isoformat())
-    ids = AvisosSeguidosRepository().abiertas_vistas_entre(desde_iso=desde, hasta_iso=marca)
+    ids = list(AvisosSeguidosRepository().abiertas_vistas_entre(desde_iso=desde, hasta_iso=marca))
     if not ids:
         set_cursor(CURSOR_PERFIL, last_seen_updated=marca)
         return 0

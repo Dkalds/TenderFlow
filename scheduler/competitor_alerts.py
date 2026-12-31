@@ -45,6 +45,7 @@ from services.email_html import (
     abrir_documento,
     contar,
 )
+from services.entrega_avisos import en_pausa
 from shared.dates import instante_utc
 from shared.numeric import formatear_euros
 
@@ -242,9 +243,13 @@ def check_and_notify() -> int:
     # La cuenta de cada correo, que es la que apaga el enlace de baja. De todas
     # las entradas y no solo de las que tocan: una anterior a v129 no lleva `user_id`.
     cuentas = {e["email"]: e["user_id"] for e in entries if e["user_id"] is not None}
+    # Quien está en pausa espera: su marca no avanza y al volver le llega todo junto.
+    pausados = en_pausa(set(cuentas.values()))
     for entry in entries:
         vigilantes.setdefault((entry["organization_id"], entry["empresa_id"]), []).append(entry)
-        if toca_avisar(entry.get("last_notified_at"), entry.get("frequency"), now):
+        if cuentas.get(entry["email"]) not in pausados and toca_avisar(
+            entry.get("last_notified_at"), entry.get("frequency"), now
+        ):
             by_recipient.setdefault(entry["email"], []).append(entry)
 
     total_alertas = 0

@@ -204,10 +204,15 @@ def hoy_peninsular(ahora: datetime | None = None) -> date:
     ``ahora`` existe para poder fijar el reloj en un test; sin tz se toma como
     UTC, igual que el resto de este módulo.
     """
+    return ahora_peninsular(ahora).date()
+
+
+def ahora_peninsular(ahora: datetime | None = None) -> datetime:
+    """Este instante en hora peninsular. ``ahora`` sin tz se toma como UTC."""
     momento = ahora if ahora is not None else datetime.now(UTC)
     if momento.tzinfo is None:
         momento = momento.replace(tzinfo=UTC)
-    return momento.astimezone(_MADRID_TZ).date()
+    return momento.astimezone(_MADRID_TZ)
 
 
 def hace_meses(meses: int, *, ahora: datetime | None = None) -> datetime:
