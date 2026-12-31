@@ -76,7 +76,8 @@ exports: Turbopack no recorta los que no se usan.
   `web/src/lib/forms/esquemas-acceso.ts`).
 - Lo mismo en el dashboard: `web/src/components/ui/indicador-orden.tsx` está
   separado de `web/src/components/ui/data-table.tsx` para no arrastrar TanStack
-  Table.
+  Table, y las claves de caché que solo usa la consola están en
+  `web/src/lib/claves-admin.ts`, que `query-keys.ts` reexporta.
 - Lo que se carga solo al usarse (`next/dynamic`, `React.lazy`) lo fija
   `web/src/__tests__/first-load-diferido.test.ts`. El techo y el objetivo por ruta
   están en `web/bundle-budget.json`: si el build lo supera, se recorta lo que se
