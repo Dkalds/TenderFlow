@@ -114,14 +114,14 @@ http_retry = retry(
 def pedir_con_reintentos(enviar: Callable[[], requests.Response]) -> requests.Response:
     """Lanza la petición de *enviar* con los reintentos de ``http_retry``.
 
-    Para los conectores que piden con su propia sesión (TED, RSS regionales,
-    TACRC): un timeout o un 5xx suelto ya no tumba la pasada. *enviar* se
-    vuelve a llamar en cada intento, así que tiene que ser repetible —una
-    página concreta, no «la siguiente»—. Sin circuito, como
+    Para los conectores que piden con su propia sesión (TED, RSS regionales):
+    un timeout o un 5xx suelto ya no tumba la pasada. *enviar* se vuelve a
+    llamar en cada intento, así que tiene que ser repetible —una página
+    concreta, no «la siguiente»—. Sin circuito, como
     ``scraper.connectors.pscp._pedir_pagina``: la pasada termina en la primera
     petición que agota sus intentos, así que un circuito propio nunca llegaría
-    a abrirse; y ``ted_breaker``/``tacrc_breaker`` son los de la descarga de
-    documentos, que un índice caído no debe parar.
+    a abrirse; y ``ted_breaker`` es el de la descarga de documentos, que un
+    índice caído no debe parar.
     """
     try:
         resp = enviar()
@@ -271,9 +271,6 @@ placsp_wcm_breaker = _nuevo_breaker("placsp_wcm")
 #: y paraban también la descarga de sus pliegos, que es el grueso del lote.
 ted_breaker = _nuevo_breaker("ted")
 pscp_breaker = _nuevo_breaker("pscp")
-#: PDFs de resoluciones del TACRC (2026-10). Mismo motivo: sin el suyo, cinco
-#: fallos de hacienda.gob.es abrían el de PLACSP.
-tacrc_breaker = _nuevo_breaker("tacrc")
 #: Pliegos de las plataformas autonómicas agregadas en PLACSP (Euskadi y Madrid
 #: desde el 2026-11-04, Andalucía desde el 2026-11-09). Mismo motivo.
 euskadi_breaker = _nuevo_breaker("euskadi")
@@ -285,7 +282,6 @@ navarra_breaker = _nuevo_breaker("navarra")
 _BREAKERS_POR_HOST: tuple[tuple[str, pybreaker.CircuitBreaker], ...] = (
     ("ted.europa.eu", ted_breaker),
     ("contractaciopublica.cat", pscp_breaker),
-    ("hacienda.gob.es", tacrc_breaker),
     ("contratacion.euskadi.eus", euskadi_breaker),
     ("contratos-publicos.comunidad.madrid", madrid_breaker),
     ("juntadeandalucia.es", andalucia_breaker),

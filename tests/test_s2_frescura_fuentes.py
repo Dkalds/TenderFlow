@@ -77,13 +77,15 @@ def test_el_inventario_declara_umbral_opcionalidad_y_antiguedad_del_dato() -> No
     }
     # 36 h son nueve ciclos de 4 h, el mismo número que ``--freshness-hours``.
     assert REGISTERED_SOURCES_BY_ID["placsp"].max_lag_hours == 36
-    for source_id in ("ted", "galicia_rss", "euskadi_rss", "tacrc"):
+    for source_id in ("ted", "galicia_rss", "euskadi_rss"):
         assert REGISTERED_SOURCES_BY_ID[source_id].max_lag_hours == 168
     for fuente in REGISTERED_SOURCES:
         # Un umbral sin motivo escrito se relaja hasta que deja de alertar.
         assert fuente.motivo.strip()
         assert fuente.max_lag_hours > 0
-        assert fuente.modulo.startswith("scraper.connectors.")
+        # Solo una fuente retirada se queda sin conector.
+        retirada = fuente.estado == "fuera_de_alcance"
+        assert fuente.modulo.startswith("scraper.connectors.") is not retirada
 
 
 @pytest.mark.parametrize(
@@ -218,7 +220,7 @@ def test_sin_umbral_de_dato_el_cursor_no_se_mira() -> None:
 @pytest.mark.parametrize(
     ("ausente", "avisos"),
     # Repetir en cada pasada que algo opcional nunca se configuró es ruido.
-    [("placsp", {"sin_registro": ["placsp"]}), ("tacrc", {})],
+    [("placsp", {"sin_registro": ["placsp"]}), ("pscp", {})],
     ids=["obligatoria", "opcional"],
 )
 def test_una_fuente_sin_registro_solo_alerta_si_es_obligatoria(
@@ -239,25 +241,25 @@ def test_las_fuentes_bulk_efimeras_se_ignoran() -> None:
 @pytest.mark.parametrize(
     ("horas", "visto_hace", "avisos"),
     [
-        pytest.param(25 * _DIA, 0, {"atrasadas": ["tacrc"]}, id="recien_vista"),
-        pytest.param(25 * _DIA, 24, {"atrasadas": ["tacrc"]}, id="borde_de_la_ventana"),
-        pytest.param(25 * _DIA, 24.1, {"atrasadas_ya_avisadas": ["tacrc"]}, id="ya_avisada"),
+        pytest.param(25 * _DIA, 0, {"atrasadas": ["pscp"]}, id="recien_vista"),
+        pytest.param(25 * _DIA, 24, {"atrasadas": ["pscp"]}, id="borde_de_la_ventana"),
+        pytest.param(25 * _DIA, 24.1, {"atrasadas_ya_avisadas": ["pscp"]}, id="ya_avisada"),
         # La ventana cuenta desde que se ve el fallo, no desde el último éxito:
         # la que vuelve de estar apagada y falla lleva meses sin éxito.
-        pytest.param(120 * _DIA, 0, {"atrasadas": ["tacrc"]}, id="meses_sin_exito"),
+        pytest.param(120 * _DIA, 0, {"atrasadas": ["pscp"]}, id="meses_sin_exito"),
     ],
 )
 def test_una_opcional_atrasada_avisa_durante_un_dia(
     horas: float, visto_hace: float, avisos: dict[str, list[str]]
 ) -> None:
     resultado, visto_desde = _comprobar(
-        _fila("tacrc", horas=horas, status="failed"), visto_hace=visto_hace
+        _fila("pscp", horas=horas, status="failed"), visto_hace=visto_hace
     )
     assert _avisos(resultado) == avisos
-    assert resultado["fuentes"]["tacrc"]["estado"] == "atrasada"
+    assert resultado["fuentes"]["pscp"]["estado"] == "atrasada"
     # Si se recupera y vuelve a caer, la clave cambia y avisa de nuevo.
     visto_desde.assert_called_once()
-    assert visto_desde.call_args.args == (f"healthcheck:fuente_atrasada:tacrc:{_hace(horas)}",)
+    assert visto_desde.call_args.args == (f"healthcheck:fuente_atrasada:pscp:{_hace(horas)}",)
 
 
 @pytest.mark.parametrize(
@@ -265,7 +267,7 @@ def test_una_opcional_atrasada_avisa_durante_un_dia(
     [
         pytest.param(_fila("placsp", horas=25 * _DIA), id="obligatoria"),
         # Sin fecha de éxito no hay con qué fechar el fallo.
-        pytest.param(_fila("tacrc", horas=None, status="failed"), id="opcional_sin_ningun_exito"),
+        pytest.param(_fila("pscp", horas=None, status="failed"), id="opcional_sin_ningun_exito"),
     ],
 )
 def test_las_demas_atrasadas_avisan_mientras_dure(fila: dict[str, Any]) -> None:
@@ -333,7 +335,7 @@ def test_el_informe_avisa_de_un_lote_interrumpido() -> None:
     checks, warnings, _, notificar = _incorporar(
         return_value={
             **_SIN_AVISOS,
-            "atrasadas_ya_avisadas": ["tacrc"],
+            "atrasadas_ya_avisadas": ["pscp"],
             "lotes_interrumpidos": ["bulk_202610"],
             "lotes_interrumpidos_ya_avisados": ["bulk_202611"],
         }

@@ -86,7 +86,6 @@ def _digests_pendientes() -> list[tuple[str, str]]:
         ("pursuit.commented", "daily"),
         ("licitacion.cambiada", "daily"),
         ("licitacion.documento_nuevo", "daily"),
-        ("licitacion.recurso", "daily"),
     ],
 )
 def test_modo_por_defecto(tmp_db, tipo, modo):

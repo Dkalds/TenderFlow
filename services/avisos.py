@@ -29,7 +29,7 @@ from shared.dates import instante_de_plazo, plazo_presentacion
 from shared.numeric import FLOAT_REL_TOL_HISTORIAL, formatear_euros, values_equal
 
 #: Vocabulario cerrado de avisos. Los cuatro primeros son los que F5.3 nombra;
-#: `documento_nuevo` es F5.1, `recurso` F5.2, y `cambio` es el cajón.
+#: `documento_nuevo` es F5.1 y `cambio` es el cajón.
 SubtipoAviso = Literal[
     "anulado",
     "desierto",
@@ -38,7 +38,6 @@ SubtipoAviso = Literal[
     "importe_corregido",
     "adjudicado",
     "documento_nuevo",
-    "recurso",
     "cambio",
 ]
 
@@ -59,7 +58,6 @@ CATALOGO_AVISOS: Final[dict[str, str]] = {
     "importe_corregido": "Importe corregido",
     "adjudicado": "Expediente adjudicado",
     "documento_nuevo": "Documento nuevo",
-    "recurso": "Recurso resuelto",
     "cambio": "Cambio en el expediente",
 }
 
@@ -227,18 +225,6 @@ def aviso_documento_nuevo(tipo_documento: str | None) -> Aviso:
         f"Documento nuevo: {nombre}" if nombre else "Documento nuevo en el expediente",
         "Publicado después del anuncio.",
     )
-
-
-def aviso_recurso(sentido: str | None) -> Aviso:
-    """F5.2 — una resolución de recurso sobre un expediente seguido.
-
-    El sentido va en el titular por el mismo motivo: un recurso estimado puede
-    reabrir el plazo, y uno inadmitido no cambia nada.
-    """
-    normalizado = (sentido or "").strip().lower()
-    if normalizado not in ("estimado", "desestimado", "inadmitido"):
-        return Aviso("recurso", "Resolución de recurso publicada")
-    return Aviso("recurso", f"Recurso {normalizado}")
 
 
 # ── Contratos de un segmento que vencen ──────────────────────────────────────

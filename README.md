@@ -36,7 +36,7 @@ el índice de toda la documentación, en [`docs/README.md`](docs/README.md).
 
 | Módulo | Descripción |
 |--------|-------------|
-| **Ingesta multi-fuente** | Framework de conectores ([ADR-009](docs/adr/ADR-009-framework-conectores-multifuente.md)): PLACSP (feed ATOM en vivo en la pasada de cada 4 h; si el ATOM no avanza en catorce pasadas, el carril cae al ZIP mensual del mes en curso; ZIPs bulk a demanda vía `scrape-bulk.yml`), TED, Galicia y Euskadi activos en cada pasada, más el carril de adjudicaciones de las empresas que cada organización vigila (no ingiere nada si no vigila ninguna). PSCP y TACRC (índice del Pleno o, por años, el completo) corren también en cada pasada, pero solo ingieren si su variable de repo está definida (`PSCP_DATASET_ID`, `TACRC_INDEX_URL`); las plataformas autonómicas agregadas y los contratos menores de PLACSP están escritos y **apagados** hasta revisar D16 ([cómo se encienden](docs/runbooks/fuentes-opcionales.md)). Parser CODICE/UBL con resiliencia (circuit breaker, reintentos, DLQ) |
+| **Ingesta multi-fuente** | Framework de conectores ([ADR-009](docs/adr/ADR-009-framework-conectores-multifuente.md)): PLACSP (feed ATOM en vivo en la pasada de cada 4 h; si el ATOM no avanza en catorce pasadas, el carril cae al ZIP mensual del mes en curso; ZIPs bulk a demanda vía `scrape-bulk.yml`), TED, Galicia y Euskadi activos en cada pasada, más el carril de adjudicaciones de las empresas que cada organización vigila (no ingiere nada si no vigila ninguna). PSCP corre también en cada pasada, pero solo ingiere si su variable de repo está definida (`PSCP_DATASET_ID`); las plataformas autonómicas agregadas y los contratos menores de PLACSP están escritos y **apagados** hasta revisar D16 ([cómo se encienden](docs/runbooks/fuentes-opcionales.md)). Parser CODICE/UBL con resiliencia (circuit breaker, reintentos, DLQ) |
 | **Clasificación** | Criterio de inclusión por keywords en castellano, catalán, euskera y gallego, por el universo CPV de TI o por rescate con el modelo ML (cada fila guarda su `inclusion_reason`) + clasificadores TF-IDF + LogisticRegression entrenados sobre los propios datos (`services/ml/`) + etiquetado por LLM de la señal tecnológica |
 | **Base de datos** | **Postgres** en producción, CI y desarrollo — motor único ([ADR-016](docs/adr/ADR-016-destino-persistencia-supabase.md) Supabase, psycopg3 + pool gestionado; Turso retirado en [ADR-020](docs/adr/ADR-020-retirada-turso.md) y SQLite en [ADR-021](docs/adr/ADR-021-retirada-sqlite.md)). Upsert batcheado e idempotente, historial de cambios, detección de duplicados entre fuentes |
 | **Consola web** | Next.js 16: resumen y KPIs, detalle de expedientes, mercado, competencia, Radar de priorización, cuentas objetivo, watchlist, Dirección y administración (`/ops`) |
@@ -150,7 +150,7 @@ duplica registros. Los modelos se entrenan y se activan desde GitHub Actions
 
 ```mermaid
 graph TD
-    Fuentes["Fuentes oficiales<br/>PLACSP · TED · PSCP · TACRC · Galicia · Euskadi"]
+    Fuentes["Fuentes oficiales<br/>PLACSP · TED · PSCP · Galicia · Euskadi"]
     Actions["GitHub Actions<br/>plano de cron (ADR-012)"]
     Scheduler["scheduler/<br/>run_update: ingesta PLACSP y cierre"]
     Scraper["scraper/<br/>conectores + parser CODICE/UBL"]
@@ -222,7 +222,7 @@ graph LR
 | Paso | Qué hace | Dónde |
 |---|---|---|
 | **Ingesta PLACSP** | Feed ATOM en vivo; si no avanza, ZIP mensual del mes en curso | `run_update --daily --fase ingesta` |
-| **Conectores** | TED, Galicia, Euskadi y empresas vigiladas. PSCP, TACRC y los opcionales corren siempre, pero sin su variable configurada el conector se registra como `disabled` y no ingiere nada | `python -m scraper.connectors.<fuente>` |
+| **Conectores** | TED, Galicia, Euskadi y empresas vigiladas. PSCP y los demás opcionales corren siempre, pero sin su variable configurada el conector se registra como `disabled` y no ingiere nada | `python -m scraper.connectors.<fuente>` |
 | **Cierre** | La secuencia canónica de pasos post-ingesta, cada uno marcado como bloqueante o advisory | `run_update --daily --fase cierre` · `CANONICAL_STEPS` en `scheduler/pipeline_runs.py` |
 | **Healthcheck** | Frescura de los datos; alerta si falla | `python -m scheduler.healthcheck --alert` |
 

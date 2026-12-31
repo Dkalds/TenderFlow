@@ -4,7 +4,6 @@ import * as React from "react";
 import { ExternalLink } from "lucide-react";
 import { SectionTitle } from "@/components/console/panel";
 import { EventosTimeline } from "@/components/eventos-timeline";
-import { ResolucionesBlock } from "@/components/resoluciones-block";
 import { ScoreDesglose } from "@/components/score-desglose";
 import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 import { fuenteLinkLabel } from "@/lib/fuentes";
@@ -130,18 +129,5 @@ export function FichaEventos({ licitacionId }: { licitacionId: string }) {
       </SectionTitle>
       <EventosTimeline licitacionId={licitacionId} />
     </section>
-  );
-}
-
-/**
- * Resoluciones del TACRC, el vacío que dice que no consta ninguna o el fallo
- * de la consulta: los tres estados los pinta `ResolucionesBlock`. Antes un
- * fallo caía aquí en «Sin recursos registrados».
- */
-export function FichaRecursos({ licitacionId }: { licitacionId: string }) {
-  return (
-    <div className="[&>*:first-child]:mt-0">
-      <ResolucionesBlock licitacionId={licitacionId} />
-    </div>
   );
 }

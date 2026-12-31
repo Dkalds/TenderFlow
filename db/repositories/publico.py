@@ -424,8 +424,8 @@ _WHERE_INDEXABLE = f"{_BASE_WHERE} AND {_CANONICA_SQL}"
 # fresca como su último `REFRESH`, al final de la pasada de ingesta (cada 4 h).
 # "Al final" es literal desde el 2026-08-30 y hubo que arreglarlo para que lo
 # fuera: `scrape-daily.yml` ejecutaba la secuencia canónica entera —este
-# refresco incluido— y solo entonces lanzaba TED, Galicia, Euskadi, PSCP,
-# TACRC y adjudicaciones vigiladas, así que cinco de las siete fuentes
+# refresco incluido— y solo entonces lanzaba TED, Galicia, Euskadi, PSCP
+# y adjudicaciones vigiladas, así que casi todas las fuentes
 # aparecían aquí con un ciclo de retraso. Hoy el workflow parte la pasada en
 # `--fase ingesta` y `--fase cierre` y el refresco corre en la segunda. Si
 # alguien vuelve a juntarlas, esta frase deja de ser cierta.

@@ -1,4 +1,4 @@
-"""SQL de «qué cambió desde tu última visita» (F5.4) y de los avisos F5.1/F5.2.
+"""SQL de «qué cambió desde tu última visita» (F5.4) y de los avisos F5.1.
 
 Tres consultas acotadas por una marca temporal (``desde``) y por lo que el
 usuario sigue. Todas llevan ``LIMIT``: la banda del Resumen enseña unas pocas
@@ -8,8 +8,7 @@ usarlo.
 
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Any, TypedDict, cast
+from typing import Any
 
 from db.database import connect_read
 from db.repositories.base import rows_to_dicts
@@ -18,27 +17,7 @@ from db.sql_fragments import fechas_ts_lectura_activa, instante_sql, param_insta
 __all__ = [
     "AvisosSeguidosRepository",
     "NovedadesRepository",
-    "ResolucionSeguida",
-    "ResolucionVinculadaTarde",
 ]
-
-
-class ResolucionSeguida(TypedDict):
-    """Una resolución de recurso sobre un expediente seguido (aviso F5.2)."""
-
-    resolucion_id: int
-    licitacion_id: str
-    sentido: str | None
-    fecha: str | None
-    tribunal: str
-    numero_resolucion: str
-    titulo: str | None
-
-
-class ResolucionVinculadaTarde(ResolucionSeguida):
-    """La misma, con cuándo se enlazó con su expediente (v186)."""
-
-    vinculada_en: datetime
 
 
 #: Predicado de identidad sobre ``watchlist_items w`` (v181, ADR-030 fase 3).
@@ -46,13 +25,6 @@ class ResolucionVinculadaTarde(ResolucionSeguida):
 #: clave que ``clave_legada_de_usuario`` calcula con tu correo actual, como en
 #: ``db/repositories/watchlist.py``.
 _IDENT_W = "(w.user_id = %s OR (w.user_id IS NULL AND w.user_key = clave_legada_de_usuario(%s)))"
-
-
-#: Cuándo llegó una resolución a lo que el usuario sigue (v186): al vincularse
-#: con su licitación si fue después de entrar, y si no al entrar. Su ``fecha``
-#: no sirve: una resolución ingerida o vinculada días después de dictarse ya
-#: tiene una fecha anterior a la visita y no saldría nunca.
-_LLEGADA_R = "COALESCE(r.vinculada_en, r.llegada_en)"
 
 
 class NovedadesRepository:
@@ -130,26 +102,8 @@ class NovedadesRepository:
             )
             return rows_to_dicts(cur)
 
-    def recursos_en_seguidos(
-        self, *, user_id: int, desde_iso: str, limit: int = 20
-    ) -> list[dict[str, object]]:
-        """Resoluciones de recurso llegadas a expedientes seguidos después de ``desde_iso`` (F5.2)."""
-        with connect_read() as c:
-            cur = c.execute(
-                "SELECT r.licitacion_id, r.sentido, r.fecha, r.organo, l.titulo, "
-                f"       {_LLEGADA_R} AS llegada "
-                "FROM resoluciones_recurso r "
-                "JOIN watchlist_items w ON w.id_externo = r.licitacion_id "
-                "JOIN licitaciones l ON l.id_externo = r.licitacion_id "
-                f"WHERE {_IDENT_W} AND {_LLEGADA_R} > %s::timestamptz "
-                "ORDER BY llegada DESC "
-                "LIMIT %s",
-                (user_id, user_id, desde_iso, limit),
-            )
-            return rows_to_dicts(cur)
-
     # ── Un solo expediente: la franja «cambió desde tu última visita» de la ficha.
-    # Las mismas tres fuentes que arriba, sin la unión con lo seguido: quien
+    # Las mismas dos fuentes que arriba, sin la unión con lo seguido: quien
     # abre la ficha la está mirando, la siga o no.
 
     def cambios_de(
@@ -191,21 +145,6 @@ class NovedadesRepository:
                 "GROUP BY COALESCE(d.source_hash, d.uri), d.licitacion_id, d.tipo, d.filename "
                 f"HAVING MIN({creado}) >= %s::timestamptz "
                 "ORDER BY publicado_en DESC "
-                "LIMIT %s",
-                (id_externo, desde_iso, limit),
-            )
-            return rows_to_dicts(cur)
-
-    def recursos_de(
-        self, id_externo: str, *, desde_iso: str, limit: int = 10
-    ) -> list[dict[str, object]]:
-        """Resoluciones de recurso llegadas a un expediente después de ``desde_iso``."""
-        with connect_read() as c:
-            cur = c.execute(
-                f"SELECT r.licitacion_id, r.sentido, r.fecha, {_LLEGADA_R} AS llegada "
-                "FROM resoluciones_recurso r "
-                f"WHERE r.licitacion_id = %s AND {_LLEGADA_R} > %s::timestamptz "
-                "ORDER BY llegada DESC "
                 "LIMIT %s",
                 (id_externo, desde_iso, limit),
             )
@@ -263,7 +202,7 @@ _SEGUIDO = (
 
 
 class AvisosSeguidosRepository:
-    """Candidatos de los avisos F5.1 y F5.2 del outbox, por cursor de id.
+    """Candidatos de los avisos F5.1 del outbox, por cursor de id.
 
     El productor (``services/avisos_outbox.py``) guarda el último id visto en
     ``ingestion_cursors`` y pide lo que llegó después **hasta un tope fijado al
@@ -304,58 +243,3 @@ class AvisosSeguidosRepository:
                 (desde_id, hasta_id, limit),
             )
             return rows_to_dicts(cur)
-
-    def max_resolucion_id(self) -> int:
-        with connect_read() as c:
-            row = c.execute("SELECT COALESCE(MAX(id), 0) FROM resoluciones_recurso").fetchone()
-        return int(row[0]) if row else 0
-
-    def recursos_seguidos(
-        self, *, desde_id: int, hasta_id: int, limit: int = 200
-    ) -> list[ResolucionSeguida]:
-        """Resoluciones con ``desde_id < id <= hasta_id`` sobre expedientes seguidos.
-
-        Sólo las que ya vienen enlazadas a un expediente (``licitacion_id``):
-        la que se enlaza **después** de que el cursor la dejara atrás la
-        recoge :meth:`recursos_vinculados_tarde`, por ``vinculada_en``.
-        """
-        with connect_read() as c:
-            cur = c.execute(
-                "SELECT r.id AS resolucion_id, r.licitacion_id, r.sentido, r.fecha, "
-                "       r.tribunal, r.numero_resolucion, l.titulo "
-                "FROM resoluciones_recurso r "
-                "JOIN licitaciones l ON l.id_externo = r.licitacion_id "
-                "WHERE r.id > %s AND r.id <= %s AND r.licitacion_id IS NOT NULL "
-                f"  AND {_SEGUIDO.format(col='r.licitacion_id')} "
-                "ORDER BY r.id "
-                "LIMIT %s",
-                (desde_id, hasta_id, limit),
-            )
-            return cast(list[ResolucionSeguida], rows_to_dicts(cur))
-
-    def recursos_vinculados_tarde(
-        self, *, desde: str, desde_id: int, hasta: str, limit: int = 200
-    ) -> list[ResolucionVinculadaTarde]:
-        """Resoluciones enlazadas a un expediente seguido después de entrar (v186).
-
-        Cursor compuesto ``(vinculada_en, id)``: el vinculador enlaza varias en
-        una transacción con el mismo ``now()``, y un cursor solo de instante
-        saltaría las empatadas que no cupieron en el lote. ``hasta`` acota por
-        arriba para que no se lea una fila cuyo enlace aún no hizo COMMIT.
-        """
-        with connect_read() as c:
-            cur = c.execute(
-                "SELECT r.id AS resolucion_id, r.licitacion_id, r.sentido, r.fecha, "
-                "       r.tribunal, r.numero_resolucion, l.titulo, "
-                "       r.vinculada_en "
-                "FROM resoluciones_recurso r "
-                "JOIN licitaciones l ON l.id_externo = r.licitacion_id "
-                "WHERE r.vinculada_en IS NOT NULL "
-                "  AND (r.vinculada_en, r.id) > (%s::timestamptz, %s) "
-                "  AND r.vinculada_en <= %s::timestamptz "
-                f"  AND {_SEGUIDO.format(col='r.licitacion_id')} "
-                "ORDER BY r.vinculada_en, r.id "
-                "LIMIT %s",
-                (desde, desde_id, hasta, limit),
-            )
-            return cast(list[ResolucionVinculadaTarde], rows_to_dicts(cur))

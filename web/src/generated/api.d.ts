@@ -6072,7 +6072,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Resoluciones de recursos contractuales (TACRC) */
+        /**
+         * [DEPRECADO 2027-04-01] Resoluciones de recursos contractuales (TACRC)
+         * @deprecated
+         * @description Resoluciones ingeridas hasta el 2026-12-31. No entran nuevas y no tiene sucesora.
+         */
         get: operations["get_resoluciones_api_v1_resoluciones_get"];
         put?: never;
         post?: never;

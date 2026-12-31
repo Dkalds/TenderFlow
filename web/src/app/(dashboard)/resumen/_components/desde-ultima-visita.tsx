@@ -6,9 +6,9 @@
  * El Resumen ya tenía novedades **de mercado** (la tarjeta «Nuevas» de
  * «Mercado abierto», `_hooks/use-novedades.ts`): qué expedientes nuevos hay en
  * el ámbito. Esta banda responde otra pregunta —qué
- * se ha movido en **lo mío**: los expedientes que sigo, sus pliegos y
- * recursos, y las oportunidades de mi equipo— y la calcula el backend
- * (`GET /analytics/resumen/desde-mi-ultima-visita`), que fusiona las cuatro
+ * se ha movido en **lo mío**: los expedientes que sigo, sus pliegos
+ * y las oportunidades de mi equipo— y la calcula el backend
+ * (`GET /analytics/resumen/desde-mi-ultima-visita`), que fusiona las tres
  * fuentes y ya trae cada línea redactada. Aquí sólo se pinta.
  *
  * Tres reglas que vienen del endpoint y la pantalla respeta:

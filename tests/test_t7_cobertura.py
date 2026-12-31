@@ -46,7 +46,7 @@ def test_el_contrato_publico_declara_los_mismos_tres_estados() -> None:
 @pytest.mark.parametrize(
     ("source_id", "estado"),
     [
-        *((s, "opcional") for s in ("pscp", "tacrc", "placsp_watched_company_awards")),
+        *((s, "opcional") for s in ("pscp", "placsp_watched_company_awards")),
         *((s, "activa") for s in ("placsp", "ted", "galicia_rss", "euskadi_rss")),
     ],
 )

@@ -37,7 +37,6 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.documentosKeys.cambios, ["ES-1"], ["ES-2"]),
   muestra(k.bibliotecaKeys.lista, [1], [2]),
   muestra(k.eventosKeys.byLicitacion, ["ES-1"], ["ES-2"]),
-  muestra(k.resolucionesKeys.byLicitacion, ["ES-1"], ["ES-2"]),
   muestra(k.tecnologiasKeys.byLicitacion, ["ES-1"], ["ES-2"]),
   muestra(k.prediccionKeys.baja, ["ES-1"], ["ES-2"]),
   muestra(k.prediccionKeys.escenarios, ["ES-1"], [null]),

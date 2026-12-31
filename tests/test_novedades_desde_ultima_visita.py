@@ -131,39 +131,13 @@ def _ingerir_documento(tipo: str, uri: str, source_hash: str | None = None) -> d
     return datetime.fromisoformat(f"{str(creado)[:10]}T00:00:00+00:00")
 
 
-def _recurso(
-    fecha: datetime,
-    *,
-    id_externo: str = _LIC,
-    llegada: datetime | None = None,
-    vinculada: datetime | None = None,
-) -> None:
-    """Sin ``llegada``, la resolución entra a la medianoche UTC de su ``fecha``."""
-    with connect() as c:
-        c.execute(
-            "INSERT INTO resoluciones_recurso "
-            "(numero_resolucion, fecha, sentido, licitacion_id, fecha_extraccion, "
-            " llegada_en, vinculada_en) "
-            "VALUES (%s, %s, 'estimado', %s, %s, %s, %s)",
-            (
-                f"R-{id_externo}-{fecha:%Y%m%d}",
-                f"{fecha:%Y-%m-%d}",
-                id_externo,
-                _hace().isoformat(),
-                llegada or _medianoche(fecha),
-                vinculada,
-            ),
-        )
-
-
-def _tres_fuentes(id_externo: str = _LIC, user_key: str | None = _UK_ANA) -> None:
-    """Un expediente con un cambio, un pliego y un recurso recientes."""
+def _cambio_y_pliego(id_externo: str = _LIC, user_key: str | None = _UK_ANA) -> None:
+    """Un expediente con un cambio y un pliego recientes."""
     _licitacion(id_externo)
     if user_key is not None:
         _seguir(id_externo, user_key)
     _historial(_hace(hours=5), id_externo=id_externo)
     _documento(_hace(days=1), id_externo=id_externo)
-    _recurso(_hace(days=1), id_externo=id_externo)
 
 
 def _abrir_oportunidad(user_id: int, organization_id: int, licitacion_id: str = _LIC) -> None:
@@ -221,25 +195,23 @@ def _subtipos(resultado: NovedadesDesdeUltimaVisita) -> list[str]:
 # ── Qué cuenta como novedad ──────────────────────────────────────────────────
 
 
-def test_las_cuatro_fuentes_llegan_fusionadas_y_con_nombre(novedades):
+def test_las_tres_fuentes_llegan_fusionadas_y_con_nombre(novedades):
     user_id, org_id = crear_usuario_con_organizacion("equipo@novedades.test")
     _seguida(fecha_limite="2026-12-10")
     _historial(_hace(hours=20), snapshot={"fecha_limite": "2026-12-01"})
     _documento(_hace(days=1))
-    _recurso(_hace(days=1))
     _abrir_oportunidad(user_id, org_id)
 
     resultado = novedades(_hace(days=2), organization_id=org_id)
 
     assert resultado.por_subtipo == dict.fromkeys(
-        ("plazo_ampliado", "documento_nuevo", "recurso", "pursuit"), 1
+        ("plazo_ampliado", "documento_nuevo", "pursuit"), 1
     )
     assert _expedientes(resultado) == {_LIC}
-    # El tipo de adjunto y el sentido van en el titular: deciden si hay que dejarlo todo.
+    # El tipo de adjunto va en el titular: decide si hay que dejarlo todo.
     assert {n.subtipo: n.titulo for n in resultado.items} == {
         "plazo_ampliado": "Plazo ampliado al 10/12/2026",
         "documento_nuevo": "Documento nuevo: Pliego técnico (PPT)",
-        "recurso": "Recurso estimado",
         "pursuit": f"Expediente {_LIC}",
     }
     pursuit = next(n for n in resultado.items if n.subtipo == "pursuit")
@@ -300,13 +272,12 @@ def test_la_rotacion_del_token_de_placsp_no_se_anuncia_como_documento_nuevo(nove
     [
         ("cambios_en_seguidos", "cambio"),
         ("documentos_nuevos_en_seguidos", "documento_nuevo"),
-        ("recursos_en_seguidos", "recurso"),
         ("pursuits_movidos", "pursuit"),
     ],
 )
 def test_una_fuente_caida_no_esconde_las_demas(novedades, monkeypatch, metodo, subtipo_perdido):
     user_id, org_id = crear_usuario_con_organizacion("equipo@novedades.test")
-    _tres_fuentes()
+    _cambio_y_pliego()
     _abrir_oportunidad(user_id, org_id)
 
     def _fuente_caida(*_args: object, **_kwargs: object) -> list[dict[str, object]]:
@@ -314,7 +285,7 @@ def test_una_fuente_caida_no_esconde_las_demas(novedades, monkeypatch, metodo, s
 
     monkeypatch.setattr(NovedadesRepository, metodo, _fuente_caida)
 
-    esperado = {"cambio": 1, "documento_nuevo": 1, "recurso": 1, "pursuit": 1}
+    esperado = {"cambio": 1, "documento_nuevo": 1, "pursuit": 1}
     del esperado[subtipo_perdido]
     assert novedades(_hace(days=2), organization_id=org_id).por_subtipo == esperado
 
@@ -445,7 +416,6 @@ def test_solo_entra_lo_posterior_a_la_ultima_visita(novedades):
     for dias, campo in ((3, "url"), (1, "organo_contratacion")):
         _historial(_hace(days=dias), campo)
         _documento(_hace(days=dias))
-        _recurso(_hace(days=dias))
     _evento_fechado(user_id, org_id, _hace(days=3), "NOV-VIEJO")
     _abrir_oportunidad(user_id, org_id)
 
@@ -453,7 +423,7 @@ def test_solo_entra_lo_posterior_a_la_ultima_visita(novedades):
     resultado = novedades(visita, organization_id=org_id)
 
     assert resultado.desde == visita.isoformat()
-    assert resultado.por_subtipo == {"cambio": 1, "documento_nuevo": 1, "recurso": 1, "pursuit": 1}
+    assert resultado.por_subtipo == {"cambio": 1, "documento_nuevo": 1, "pursuit": 1}
     cambio = next(n for n in resultado.items if n.subtipo == "cambio")
     assert cambio.detalle == "organo_contratacion"
     assert _expedientes(resultado) == {_LIC}
@@ -506,18 +476,17 @@ def test_la_marca_corta_por_instante_en_cualquier_grafia(novedades, formato):
 
 
 def test_el_diff_va_del_mas_reciente_al_mas_antiguo_y_respeta_el_limite(novedades):
-    """El pliego y el recurso van **entre** los dos cambios: ni el orden en que el
-    servicio concatena las fuentes ni un límite aplicado antes de ordenar aciertan."""
+    """El pliego va **entre** los dos cambios: ni el orden en que el servicio
+    concatena las fuentes ni un límite aplicado antes de ordenar aciertan."""
     _seguida()
     _historial(_hace(minutes=5), "reciente")
     _documento(_hace(hours=25))
-    _recurso(_hace(days=3))
     _historial(_hace(days=5), "viejo")
 
     completo = novedades(_hace(days=6))
     recortado = novedades(_hace(days=6), limit=2)
 
-    assert _subtipos(completo) == ["cambio", "documento_nuevo", "recurso", "cambio"]
+    assert _subtipos(completo) == ["cambio", "documento_nuevo", "cambio"]
     assert (completo.items[0].detalle, completo.items[-1].detalle) == ("reciente", "viejo")
     assert _subtipos(recortado) == ["cambio", "documento_nuevo"]
     assert recortado.items[0].detalle == "reciente"
@@ -565,45 +534,13 @@ def test_un_pliego_con_la_fecha_antigua_de_now_cuenta_y_ordena_por_instante(nove
     assert resultado.items[0].cuando == (dia + timedelta(hours=16)).isoformat()
 
 
-def test_una_resolucion_que_llega_tarde_es_novedad_una_sola_vez(novedades):
-    """Dictada hace diez días e ingerida hace una hora: manda la llegada, en la banda
-    del Resumen y en la de la ficha; en la visita siguiente ya no sale."""
-    _seguida()
-    llegada = _hace(hours=1)
-    _recurso(_hace(days=10), llegada=llegada)
-
-    def _en_la_ficha(desde: datetime) -> list[str]:
-        filas = NovedadesRepository().recursos_de(_LIC, desde_iso=desde.isoformat())
-        return [f["licitacion_id"] for f in filas]
-
-    resumen = novedades(_hace(days=1))
-    assert resumen.por_subtipo == {"recurso": 1}
-    assert resumen.items[0].cuando == llegada.isoformat()
-    assert _en_la_ficha(_hace(days=1)) == [_LIC]
-
-    assert novedades(_hace(minutes=30)).items == []
-    assert _en_la_ficha(_hace(minutes=30)) == []
-
-
-def test_una_resolucion_vinculada_tarde_es_novedad(novedades):
-    """Entró hace una semana sin licitación (feed de jurisprudencia) y se vinculó
-    hace una hora: para quien sigue el expediente es nueva ahora."""
-    _seguida()
-    _recurso(_hace(days=9), llegada=_hace(days=7), vinculada=_hace(hours=1))
-
-    ayer = _hace(days=1)
-    assert novedades(ayer).por_subtipo == {"recurso": 1}
-    ficha = NovedadesRepository().recursos_de(_LIC, desde_iso=ayer.isoformat())
-    assert [f["licitacion_id"] for f in ficha] == [_LIC]
-
-
 # ── Aislamiento entre usuarios y organizaciones ──────────────────────────────
 
 
 def test_cada_usuario_ve_solo_lo_que_el_sigue(novedades):
-    _tres_fuentes("NOV-DE-ANA", _UK_ANA)
-    _tres_fuentes("NOV-DE-BEA", _UK_BEA)
-    _tres_fuentes("NOV-DE-NADIE", None)
+    _cambio_y_pliego("NOV-DE-ANA", _UK_ANA)
+    _cambio_y_pliego("NOV-DE-BEA", _UK_BEA)
+    _cambio_y_pliego("NOV-DE-NADIE", None)
 
     visita = _hace(days=2)
     de_ana = novedades(visita)
@@ -611,8 +548,7 @@ def test_cada_usuario_ve_solo_lo_que_el_sigue(novedades):
 
     assert _expedientes(de_ana) == {"NOV-DE-ANA"}
     assert _expedientes(de_bea) == {"NOV-DE-BEA"}
-    tres = {"cambio": 1, "documento_nuevo": 1, "recurso": 1}
-    assert de_ana.por_subtipo == de_bea.por_subtipo == tres
+    assert de_ana.por_subtipo == de_bea.por_subtipo == {"cambio": 1, "documento_nuevo": 1}
 
 
 def test_un_expediente_seguido_por_dos_no_duplica_la_novedad(novedades):

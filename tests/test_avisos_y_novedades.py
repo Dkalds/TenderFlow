@@ -14,7 +14,6 @@ from services.avisos import (
     CATALOGO_AVISOS,
     SUBTIPOS,
     aviso_documento_nuevo,
-    aviso_recurso,
     clasificar_cambio,
     etiqueta_de,
 )
@@ -133,18 +132,3 @@ def test_el_generico_dice_que_campos_cambiaron(
 def test_documento_nuevo_lleva_el_tipo_en_el_titular(tipo: str | None, titulo: str) -> None:
     aviso = aviso_documento_nuevo(tipo)
     assert (aviso.subtipo, aviso.titulo) == ("documento_nuevo", titulo)
-
-
-@pytest.mark.parametrize(
-    ("sentido", "titulo"),
-    [
-        ("estimado", "Recurso estimado"),
-        ("desestimado", "Recurso desestimado"),
-        ("inadmitido", "Recurso inadmitido"),
-        ("desistimiento", "Resolución de recurso publicada"),
-        (None, "Resolución de recurso publicada"),
-    ],
-)
-def test_recurso_lleva_el_sentido_solo_si_se_conoce(sentido: str | None, titulo: str) -> None:
-    aviso = aviso_recurso(sentido)
-    assert (aviso.subtipo, aviso.titulo) == ("recurso", titulo)

@@ -50,6 +50,7 @@ class RegisteredSource:
             igualmente, porque es el que aparece en una alerta o en un ticket.
         modulo: Módulo importable del conector. Documental —el healthcheck no
             importa nada— pero permite ir del nombre de una alerta al código.
+            Vacío en una fuente retirada, que ya no tiene conector.
         max_lag_hours: Horas sin un run exitoso a partir de las cuales la
             fuente se considera atrasada.
         motivo: Por qué ese umbral y no otro. Un umbral sin motivo escrito se
@@ -75,8 +76,7 @@ class RegisteredSource:
     #: enlazara. Vacío significa «esta fuente no emite referencias a
     #: documentos». Desde el 2026-10-02 las emiten PLACSP, TED (el PDF de su
     #: anuncio, ``scraper.documentos_plataforma``) y PSCP (los pliegos de la
-    #: ficha de cada publicación), desde 2026-10 TACRC (el PDF de la
-    #: resolución vinculada) y desde el 2026-11-09 las agregadas de la Junta de
+    #: ficha de cada publicación), y desde el 2026-11-09 las agregadas de la Junta de
     #: Andalucía (los pliegos de su ficha). Galicia y Euskadi no: su RSS no enlaza ningún
     #: documento (ver ``docs/regional-source-coverage.md``). Cuando un
     #: conector empiece a emitir ``DocumentoReferencia``, su dominio se declara
@@ -224,24 +224,21 @@ REGISTERED_SOURCES: tuple[RegisteredSource, ...] = (
         estado="opcional",
         dominios_documentos=("contractaciopublica.cat",),
     ),
+    # Retirada el 2026-12-31 (docs/rfc/2026-12-31-rfc-retirada-tacrc.md): ya no hay
+    # conector. Se queda aquí para decirlo en `/cobertura`.
     RegisteredSource(
         source_id="tacrc",
         nombre="TACRC — resoluciones de recurso",
-        modulo="scraper.connectors.tacrc",
+        modulo="",
         max_lag_hours=_LAG_SEMANAL,
-        motivo=(
-            "Índice de resoluciones: el contenido nuevo llega en tandas "
-            "semanales, así que exigirle cadencia diaria solo produciría ruido."
-        ),
+        motivo="Fuera de alcance: no se vigila.",
         alcance=(
-            "Índice de resoluciones del Tribunal Administrativo Central de "
-            "Recursos Contractuales. No aporta anuncios de licitación: aporta "
-            "cómo terminaron los recursos presentados."
+            "Resoluciones del Tribunal Administrativo Central de Recursos "
+            "Contractuales. Retirada el 31 de diciembre de 2026: su buscador exige "
+            "comprobar que quien consulta es una persona, y la página que se "
+            "podía leer sin esa comprobación solo trae unas pocas resoluciones."
         ),
-        estado="opcional",
-        # El PDF de cada resolución vinculada a una licitación (2026-10,
-        # ``scraper.connectors.tacrc.registrar_documentos``).
-        dominios_documentos=("www.hacienda.gob.es",),
+        estado="fuera_de_alcance",
     ),
     RegisteredSource(
         source_id="placsp_watched_company_awards",
