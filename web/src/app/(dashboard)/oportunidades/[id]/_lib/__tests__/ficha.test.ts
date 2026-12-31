@@ -41,7 +41,14 @@ describe("fraseDeFase", () => {
       "Acaba de entrar. Toca leer el pliego.",
       false,
     ],
-    [{ status: "qualifying" }, { contraste }, "Midiendo si encaja. Faltan 2 requisitos por cerrar.", false],
+    // Solo cuenta la duda, como «Lo siguiente»: el que no se cumple ya está visto.
+    [{ status: "qualifying" }, { contraste }, "Midiendo si encaja. Falta 1 requisito por cerrar.", false],
+    [
+      { status: "qualifying" },
+      { contraste: { ...contraste, no_cumple: 2, desconocido_extraidos: 0 } },
+      "Midiendo si encaja. No cumples 2 requisitos. Toca decidir.",
+      false,
+    ],
     [
       { status: "qualifying" },
       { contraste: { ...contraste, no_cumple: 0, desconocido_extraidos: 0 } },

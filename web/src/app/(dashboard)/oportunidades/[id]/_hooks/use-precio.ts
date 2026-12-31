@@ -47,6 +47,7 @@ export function usePrecio(pursuit: Pursuit) {
     // Con una muestra que la propia API da por corta no se compara ni se dibuja.
     distribucion: datos && datos.sample_quality !== "insuficiente" ? (datos.distribution ?? null) : null,
     cargando: costes.isPending || (escenarios.isPending && !loteRetirado),
+    fallo: costes.isLoadingError || escenarios.isLoadingError,
     acotar: { esperadas, puesto: acotado, cambiar: () => setAcotado((actual) => !actual) },
   };
 }

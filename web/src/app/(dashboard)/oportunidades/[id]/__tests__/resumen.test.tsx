@@ -1,10 +1,13 @@
 /** Resumen: dónde está la oportunidad, qué la mueve, con qué se decide y qué falta. */
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { toast } from "@/lib/toast";
 import { diaISO } from "@/lib/utils";
+import { conProveedores } from "@/test/proveedores";
+import { crearQueryClientDePrueba } from "@/test/query-client";
 import { escrituras, respuesta } from "@/test/respuesta-api";
+import { FasesEnVertical } from "../_components/dibujo-fases";
 import { boyaDe, DIQUE_FICHA, frenteDe } from "../_lib/fases-ficha";
 
 vi.mock("next/navigation", async (importOriginal) => ({
@@ -97,6 +100,18 @@ describe("el río de las fases", () => {
     expect(frente({ decision: "go", submitted_at: "2026-10-05T10:00:00Z" })).toBe(
       frenteDe(pursuit({ status: "submitted" })),
     );
+  });
+
+  it.each([
+    [{}, 1],
+    [{ decision: "no_go" }, 3],
+    [{ decision: "go", submitted_at: "2026-10-05T10:00:00Z" }, 5],
+  ] as const)("y en móvil también: %o moja %i", (cambios, mojadas) => {
+    const { container } = render(<FasesEnVertical pursuit={pursuit({ status: "withdrawn", ...cambios })} />, {
+      wrapper: conProveedores(crearQueryClientDePrueba()),
+    });
+    const conAgua = [...container.querySelectorAll("li")].map((fila) => fila.querySelector(".fill-rio-1") != null);
+    expect(conAgua).toEqual([0, 1, 2, 3, 4, 5].map((i) => i < mojadas));
   });
 
   it("la boya de una cerrada está sobre su rótulo, el último", () => {
@@ -226,6 +241,15 @@ describe("las cifras", TEST_LENTO, () => {
     expect(termino.parentElement).toHaveTextContent(valor ?? (rotulo === "importe adjudicado" ? "170" : "188"));
   });
 
+  it.each([
+    [{ lote_numero: "3", lote_id: null, tender_importe: null }, "El lote 3 ya no figura publicado."],
+    [{ lote_numero: "3", lote_id: 12, tender_importe: null }, "El anuncio no trae el importe del lote 3."],
+    [{ tender_importe: 188_131 }, "No consta que vaya sin IVA"],
+  ])("dice por qué falta o qué no se sabe de él: %o", async (pursuit, detalle) => {
+    montarFicha({ pursuit });
+    expect(await screen.findByText("presupuesto", { selector: "dt" }, DESCARGA)).toHaveTextContent(detalle);
+  });
+
   it("presentada, dice cuándo se presentó y no que el plazo venció", async () => {
     montarFicha({
       pursuit: {
@@ -335,6 +359,15 @@ describe("para decidir", TEST_LENTO, () => {
     expect(screen.queryByRole("button", { name: /^Anotar el motivo/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Añadir tarea" })).toBeNull();
   });
+
+  it("ni se le ofrece decidir, mover la oportunidad o completar lo que falta", async () => {
+    montarFicha({ rol: "viewer", pursuit: { status: "qualifying", responsible_user_id: null } });
+    // Mirar sí puede.
+    expect(await screen.findByRole("button", { name: /^Ver requisitos: / }, DESCARGA)).toBeInTheDocument();
+    for (const name of [/^Decidir ya$/, /^Pasar a /, /^(Anotar|Asignar|Añadir|Completar): /]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+  });
 });
 
 // CU-07
@@ -354,6 +387,25 @@ describe("lo siguiente", TEST_LENTO, () => {
         .filter(([metodo]) => metodo === "PATCH")
         .map(([, , cuerpo]) => (cuerpo as { estado: string }).estado);
     await waitFor(() => expect(estados()).toEqual(["hecha", "en_curso"]));
+  });
+
+  it("se corrige el texto de una tarea, y sin tocarlo no se manda", async () => {
+    const { fetchMock } = montarFicha({
+      api: { [TAREAS]: [tarea()], [`PATCH ${FICHA}/tasks/31`]: tarea({ titulo: "Pedir el DEUC firmado" }) },
+    });
+    const mandado = () =>
+      escrituras(fetchMock)
+        .filter(([metodo]) => metodo === "PATCH")
+        .map(([, , cuerpo]) => (cuerpo as { titulo?: string }).titulo);
+    await pulsar("Todas las tareas");
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }, DESCARGA));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar tarea" }));
+    await waitFor(() => expect(mandado()).toEqual([undefined]));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }, DESCARGA));
+    escribir("Tarea", " Pedir el DEUC firmado ");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar tarea" }));
+    await waitFor(() => expect(mandado()).toEqual([undefined, "Pedir el DEUC firmado"]));
   });
 
   it("si espera a otra lo dice, y no ofrece darla por hecha", async () => {

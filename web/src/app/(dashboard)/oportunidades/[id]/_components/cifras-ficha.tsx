@@ -12,13 +12,20 @@ function CifraImporte({ pursuit }: { pursuit: Pursuit }) {
   const sinIva = pursuit.presupuesto_sin_iva;
   const importe = adjudicado ?? sinIva ?? pursuit.tender_importe;
   if (importe == null) {
-    return <CifraBanda rotulo="presupuesto" valor="Sin publicar" detalle="El anuncio no trae el importe." />;
+    const lote = pursuit.lote_numero;
+    const detalle =
+      lote == null
+        ? "El anuncio no trae el importe."
+        : pursuit.lote_id == null
+          ? `El lote ${lote} ya no figura publicado.`
+          : `El anuncio no trae el importe del lote ${lote}.`;
+    return <CifraBanda rotulo="presupuesto" valor="Sin publicar" detalle={detalle} />;
   }
   return (
     <CifraBanda
       rotulo={adjudicado != null ? "importe adjudicado" : sinIva != null ? "presupuesto sin IVA" : "presupuesto"}
       valor={formatCompactCurrency(importe)}
-      detalle={`${formatCurrency(importe)}${adjudicado == null && sinIva == null ? ". El anuncio no aclara si lleva IVA" : ""}`}
+      detalle={`${formatCurrency(importe)}${adjudicado == null && sinIva == null ? ". No consta que vaya sin IVA" : ""}`}
     />
   );
 }

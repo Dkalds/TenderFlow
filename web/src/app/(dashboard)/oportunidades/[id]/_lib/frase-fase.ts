@@ -48,16 +48,18 @@ export function fraseDeFase(pursuit: Pursuit, { contraste, kit }: ContextoFrase,
         vencida != null,
       );
     case "qualifying": {
-      const abiertos = contraste ? contraste.no_cumple + contraste.desconocido_extraidos : null;
-      const toca =
-        abiertos == null
-          ? "Toca ver qué pide el pliego."
-          : contraste!.requisitos_extraidos === 0
-            ? pliegoLeido(contraste!.ficha_estado)
-              ? "El pliego no trae requisitos que contrastar."
-              : "Falta leer el pliego."
-            : abiertos > 0
-              ? `${abiertos === 1 ? "Falta" : "Faltan"} ${cuantos(abiertos, "requisito", "requisitos")} por cerrar.`
+      // Solo las dudas quedan por cerrar, como en «Lo siguiente»: lo que no se cumple ya se sabe.
+      const dudas = contraste?.desconocido_extraidos ?? 0;
+      const toca = !contraste
+        ? "Toca ver qué pide el pliego."
+        : contraste.requisitos_extraidos === 0
+          ? pliegoLeido(contraste.ficha_estado)
+            ? "El pliego no trae requisitos que contrastar."
+            : "Falta leer el pliego."
+          : dudas > 0
+            ? `${dudas === 1 ? "Falta" : "Faltan"} ${cuantos(dudas, "requisito", "requisitos")} por cerrar.`
+            : contraste.no_cumple > 0
+              ? `No cumples ${cuantos(contraste.no_cumple, "requisito", "requisitos")}. Toca decidir.`
               : "Ya se puede decidir.";
       return frase("Midiendo si encaja.", vencida ?? toca, vencida != null);
     }

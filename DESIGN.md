@@ -261,8 +261,8 @@ llegado; en Encaje, lo que separa lo que piden de lo que tienes, con un puente p
 requisito; en Precio, las bajas parecidas, más ancho donde hay más; en Oferta, los
 días hasta el cierre; en Expediente, la vida del contrato.
 
-- La boya (`sol`) es dónde estás: tu fase, tu precio, hoy. Una por vista, y siempre
-  sobre su rótulo.
+- La boya (`sol`) es dónde estás: tu fase, tu precio, hoy. Como mucho una por vista
+  (Encaje y Oferta no la llevan), y siempre sobre su rótulo.
 - Lo punteado y sin agua es lo que aún no ha pasado. Una estimación va como intervalo,
   nunca como una fecha.
 - Lo que se elige en el río se elige también en la tabla o la lista de debajo; en

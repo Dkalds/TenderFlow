@@ -112,6 +112,13 @@ describe("Expediente — lo publicado", TEST_LENTO, () => {
     );
   });
 
+  it("de una oportunidad por lote, avisa de que los importes son los del expediente completo", async () => {
+    montar({ pursuit: { lote_numero: "3", lote_id: 12 } });
+    expect(
+      await screen.findByText("Del expediente completo, no solo del lote 3", undefined, DESCARGA),
+    ).toBeInTheDocument();
+  });
+
   it("omite la descripción que solo repite los metadatos del anuncio", async () => {
     montar({ licitacion: { descripcion: "Id licitación: 0596/2026; Importe: 188131.15 EUR; Estado: PUB" } });
 

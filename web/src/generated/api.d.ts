@@ -5226,7 +5226,7 @@ export interface paths {
          *     Abrirla es la señal de demanda más fuerte que existe, así que si el
          *     expediente no tiene ficha del pliego se encola su extracción
          *     (``PLIEGO_FACTS_ON_PURSUIT``): quien acaba de comprometerse abrirá la
-         *     pestaña Pliego hoy, no cuando el lote nocturno llegue a ese expediente.
+         *     pestaña Encaje hoy, no cuando el lote nocturno llegue a ese expediente.
          */
         post: operations["post_pursuit_api_v1_pursuits_post"];
         delete?: never;

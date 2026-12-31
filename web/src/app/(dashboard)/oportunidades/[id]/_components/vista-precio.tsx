@@ -131,6 +131,7 @@ export function VistaPrecio() {
           hayCoste: resumen != null,
           presupuesto,
           cargando: precio.cargando,
+          fallo: precio.fallo,
         })}
         sub={
           distribucion && paradas.length > 1

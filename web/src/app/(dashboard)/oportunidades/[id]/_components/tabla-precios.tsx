@@ -52,6 +52,14 @@ function DeDondeSalen({ precio, conTecho }: { precio: Precio; conTecho: boolean 
           {criterios.length > 0 ? `Comparables por: ${criterios.join(" · ")}.` : null}
         </p>
       ) : null}
+      {datos.scenarios?.length ? (
+        <p>
+          {datos.scenarios
+            .map(({ name, basis }) => `${nombreDeParada({ origenes: [name], baja: null })}: ${basis}`)
+            .join(". ")}
+          .
+        </p>
+      ) : null}
       {acotar.esperadas != null ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <Button

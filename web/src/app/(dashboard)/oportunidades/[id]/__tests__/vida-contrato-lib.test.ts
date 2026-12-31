@@ -35,10 +35,22 @@ describe("vidaDe", () => {
     [60, "MON", ["Año 1", "Año 2", "Año 3", "Año 4", "Año 5"]],
     [2, "ANN", ["Año 1", "Año 2"]],
     [730, "DAY", ["Año 1", "Año 2"]],
+    // Con un año bisiesto por medio sobra un día, no un año.
+    [366, "DAY", ["366 días"]],
+    [1461, "DAY", ["Año 1", "Año 2", "Año 3", "Año 4"]],
+    [45, "DAY", ["45 días"]],
     [6, "MON", ["6 meses"]],
     [10, "ANN", ["Años 1 a 2", "Años 3 a 4", "Años 5 a 6", "Años 7 a 8", "Años 9 a 10"]],
   ])("parte %s %s en sus años", (duracion_valor, duracion_unidad, titulos) => {
     expect(vida({ duracion_valor, duracion_unidad }).tramos.map(({ titulo }) => titulo)).toEqual(titulos);
+  });
+
+  it.each([
+    ["2026-12-31", "Cierra"],
+    ["2026-12-31T09:00:00Z", "Cerró"],
+    ["2026-12-30", "Cerró"],
+  ])("con el plazo en %s dice «%s»", (tender_deadline, que) => {
+    expect(vida({}, { tender_deadline }).hitos.find(({ clave }) => clave === "cierre")?.que).toBe(que);
   });
 
   it("el último año a medias dice cuánto le queda", () => {

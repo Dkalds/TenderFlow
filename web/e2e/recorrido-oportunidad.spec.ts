@@ -56,7 +56,8 @@ test("una oportunidad va del Radar a la oferta en preparación, con sus cinco vi
     ["Encaje", /pliego/i],
     ["Precio", /oferta/i],
     ["Oferta", /pliego/i],
-    ["Expediente", /de contrato/],
+    // Ni publica lo que dura.
+    ["Expediente", /No dice cuánto dura/],
   ] as const) {
     await page.getByRole("tab", { name: new RegExp(`^${vista}\\b`) }).click();
     await expect(page).toHaveURL(new RegExp(`[?&]tab=${vista.toLowerCase()}\\b`));

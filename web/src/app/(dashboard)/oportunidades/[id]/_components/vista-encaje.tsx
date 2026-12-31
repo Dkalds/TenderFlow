@@ -162,7 +162,7 @@ export function VistaEncaje() {
           <div id="ficha-preguntas" tabIndex={-1} className="min-w-0 outline-none">
             <PreguntasOrganoPanel pursuitId={pursuit.id} licitacionId={licitacionId} />
           </div>
-          {licitacion && contraste ? <Socios licitacion={licitacion} falta={contraste.no_cumple > 0} /> : null}
+          {licitacion && !isPending ? <Socios licitacion={licitacion} falta={(contraste?.no_cumple ?? 0) > 0} /> : null}
         </div>
         {expediente.isPending ? (
           <PanelEsqueleto />

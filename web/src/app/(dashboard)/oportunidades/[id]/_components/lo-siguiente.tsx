@@ -31,6 +31,8 @@ const VERBO: Record<LugarPaso, string> = {
   campos: "Completar",
   entrega: "Ver qué falta",
 };
+/** Los que escriben: quien solo lee no los ve. Los demás llevan a mirar. */
+const ESCRIBE: ReadonlySet<LugarPaso> = new Set(["responsable", "proxima", "oferta", "campos"]);
 
 function Fecha({ paso }: { paso: Paso }) {
   if (!paso.vence || paso.dias == null) {
@@ -50,7 +52,8 @@ function Fecha({ paso }: { paso: Paso }) {
 
 function Fila({ paso, onCompletar, ocupada }: { paso: Paso; onCompletar?: () => void; ocupada: boolean }) {
   const { completar } = useFicha();
-  const { lugar } = paso;
+  const editable = usePuedeEscribir();
+  const lugar = paso.lugar && (editable || !ESCRIBE.has(paso.lugar)) ? paso.lugar : null;
   const debajo = paso.previas.length > 0 ? `Espera a: ${paso.previas.join(", ")}` : paso.detalle;
   return (
     <li className="border-divider-subtle flex min-h-15 items-center gap-3 border-t py-2 pr-3 pl-4">

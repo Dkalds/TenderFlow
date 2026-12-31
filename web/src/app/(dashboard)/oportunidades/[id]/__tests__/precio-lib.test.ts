@@ -77,6 +77,24 @@ describe("paradasDe", () => {
     expect(resto).toHaveLength(2);
   });
 
+  it.each([
+    ["sin coste", undefined],
+    // La API calcula la baja con el precio ya redondeado: se queda a un pelo del percentil.
+    ["con coste", { ...COSTE, margenes: [margen("oferta_prevista", 108_222, 0.123396)] } as CosteOferta],
+  ])("guardar un escenario en euros enteros no cambia con quién se compara (%s)", (_, coste) => {
+    const distribucion = { ...DISTRIBUCION, p75_discount: 0.1234 };
+    const escenarios = {
+      ...ESCENARIOS,
+      tender_amount_eur: 123_456,
+      distribution: distribucion,
+      scenarios: [{ name: "competitivo", discount: 0.1234, price_eur: 108_221.53, basis: "" }],
+    } as Schemas["PriceScenariosResult"];
+    const [parada, ...resto] = paradasDe({ oferta: 108_222, coste, escenarios });
+    expect(resto).toEqual([]);
+    expect(parada).toMatchObject({ baja: 0.1234, sitio: 0.1234 });
+    expect(masBarataQue(parada.baja!, distribucion)).toBe("Más barata que 3 de cada 4.");
+  });
+
   it("sin coste escrito quedan los escenarios, sin margen", () => {
     expect(leer(paradasDe({ oferta: null, coste: { ...COSTE, margenes: [] }, escenarios: ESCENARIOS }))).toEqual([
       ["Defensivo", 96_000, null],
@@ -179,5 +197,13 @@ describe("fraseDePrecio", () => {
     ]);
     expect(frase({ parada: undefined })[1]).toBe("No hay adjudicaciones parecidas.");
     expect(frase({ parada: undefined, cargando: true })).toEqual(["Por cuánto ir.", null, false]);
+  });
+  it("si algo no cargó no dice que no exista", () => {
+    const fallo = { fallo: true, presupuesto: null, distribucion: null, hayCoste: false };
+    expect(frase({ ...fallo, parada: undefined })[1]).toBe("No se pudieron cargar los precios.");
+    expect(frase({ ...fallo, parada: paradas[0], esLaOferta: true })).toEqual(["Tu oferta: 96 mil €.", null, false]);
+  });
+  it("sin una baja de la API no se compara con nadie", () => {
+    expect(frase({ parada: { ...paradas[0], baja: null, margen_eur: null }, hayCoste: true })[1]).toBeNull();
   });
 });

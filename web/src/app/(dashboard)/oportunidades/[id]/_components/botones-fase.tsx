@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { statusLabel } from "@/components/pursuits/pursuit-presenters";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { usePuedeEscribir } from "@/hooks/use-organization";
 import { useUpdatePursuit, type UpdatePursuitInput } from "@/hooks/use-pursuits";
 import { toast } from "@/lib/toast";
 import { useFicha } from "./ficha-contexto";
@@ -44,6 +45,8 @@ export function BotonesFase() {
   );
   const motivoId = React.useId();
 
+  const editable = usePuedeEscribir();
+
   const { accion } = salida;
   const bloqueo = accion?.tipo === "avanzar" ? accion.bloqueo : null;
   const pendientes = salida.pasos.some((paso) => paso.hecho !== true);
@@ -63,7 +66,7 @@ export function BotonesFase() {
       </Link>
     );
   }
-  if (!accion) return null;
+  if (!accion || !editable) return null;
   if (pursuit.status === "go_no_go" && pursuit.decision === "pending") return <GoYNoGo {...paraDecidir} />;
 
   const avanzar = () => {

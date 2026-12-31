@@ -75,7 +75,8 @@ export function paradasDe({
     const igual = paradas.find((parada) => mismoPrecio(parada.precio_eur, precio_eur));
     if (igual) {
       igual.origenes.push(origen);
-      igual.baja ??= baja;
+      // Manda la del escenario: es la del percentil, y la de tu oferta, sin sus céntimos, se queda a un pelo de él.
+      if (baja != null && (igual.baja == null || origen !== "simulador")) igual.baja = igual.sitio = baja;
       continue;
     }
     const margen = margenes.find((m) => mismoPrecio(m.precio_eur, precio_eur));
@@ -118,10 +119,10 @@ const LEIDO = [
  * Dónde cae entre las ganadoras parecidas (cuántas son lo dice la línea de debajo).
  * Lee el percentil que ya ha pasado: entre dos, no se inventa el de en medio.
  */
-export function masBarataQue(sitio: number, distribucion: Distribucion): string {
-  if (sitio < 0) return "Por encima del presupuesto.";
-  if (sitio === 0) return "Sin bajar del presupuesto.";
-  return LEIDO.find(([percentil]) => sitio >= distribucion[percentil])?.[1] ?? "Más cara que 9 de cada 10.";
+export function masBarataQue(baja: number, distribucion: Distribucion): string {
+  if (baja < 0) return "Por encima del presupuesto.";
+  if (baja === 0) return "Sin bajar del presupuesto.";
+  return LEIDO.find(([percentil]) => baja >= distribucion[percentil])?.[1] ?? "Más cara que 9 de cada 10.";
 }
 
 export function fraseDePrecio({
@@ -131,6 +132,7 @@ export function fraseDePrecio({
   hayCoste,
   presupuesto,
   cargando,
+  fallo = false,
 }: {
   parada: Parada | undefined;
   esLaOferta: boolean;
@@ -139,19 +141,25 @@ export function fraseDePrecio({
   hayCoste: boolean;
   presupuesto: number | null;
   cargando: boolean;
+  /** No llegaron los escenarios o el coste: de lo que falta no se dice que no exista. */
+  fallo?: boolean;
 }): Frase {
   const frase = (primera: string, segunda: string | null, espera = false): Frase => ({ primera, segunda, espera });
   if (!parada) {
     if (cargando) return frase("Por cuánto ir.", null);
     return frase(
       "Sin oferta prevista.",
-      presupuesto == null ? "No consta el presupuesto sin IVA." : "No hay adjudicaciones parecidas.",
+      fallo
+        ? "No se pudieron cargar los precios."
+        : presupuesto == null
+          ? "No consta el presupuesto sin IVA."
+          : "No hay adjudicaciones parecidas.",
       true,
     );
   }
   const a = formatCompactCurrency(parada.precio_eur);
-  const { margen_eur: margen, sitio, baja } = parada;
-  const comparada = distribucion && sitio != null ? masBarataQue(sitio, distribucion) : null;
+  const { margen_eur: margen, baja } = parada;
+  const comparada = distribucion && baja != null ? masBarataQue(baja, distribucion) : null;
   if (margen != null) {
     if (margen < 0) return frase(`A ${a} pierdes ${formatCompactCurrency(-margen)}.`, "Por debajo de tu coste.", true);
     return frase(
@@ -161,7 +169,9 @@ export function fraseDePrecio({
   }
   const primera = esLaOferta || baja == null ? `Tu oferta: ${a}.` : `A ${a} bajas un ${formatPercent(baja * 100)}.`;
   if (comparada) return frase(primera, comparada);
-  return cargando || hayCoste ? frase(primera, null) : frase(primera, "Falta tu coste para saber qué ganas.", true);
+  return cargando || hayCoste || fallo
+    ? frase(primera, null)
+    : frase(primera, "Falta tu coste para saber qué ganas.", true);
 }
 
 /* ── El río ───────────────────────────────────────────────────────────── */

@@ -26,7 +26,7 @@ import { useFicha } from "./ficha-contexto";
 const SIN_AGUA = perfilDe(() => 0);
 
 /** Lo que publica el anuncio. El importe y el plazo están arriba, y las fechas en el río. */
-function ElContrato({ licitacion: l }: { licitacion: LicitacionDetail }) {
+function ElContrato({ licitacion: l, lote }: { licitacion: LicitacionDetail; lote: string | null | undefined }) {
   // La URL del anuncio la escribe quien publica: sin http(s), no hay enlace.
   const anuncio = urlHttp(l.url);
   const extraidas = useLecturaDelPliego(l.id_externo).hechos?.extensions ?? [];
@@ -39,6 +39,7 @@ function ElContrato({ licitacion: l }: { licitacion: LicitacionDetail }) {
       <PanelTitle
         as="h2"
         title="El contrato"
+        hint={lote ? `Del expediente completo, no solo del lote ${lote}` : undefined}
         actions={l.estado ? <StatusBadge value={l.estado} kind="estado" showIcon /> : undefined}
       />
       <FichaCampos licitacion={{ ...l, prorroga_descripcion: l.prorroga_descripcion || delPliego }} variante="completa">
@@ -127,7 +128,7 @@ export function VistaExpediente() {
       <Detalle>
         <div className={DOS_COLUMNAS}>
           <div className="flex min-w-0 flex-col gap-4">
-            <ElContrato licitacion={licitacion} />
+            <ElContrato licitacion={licitacion} lote={pursuit.lote_numero} />
             <FichaRequisitos licitacion={licitacion} variante="completa" bloques={["contrato"]} />
           </div>
           <div className="flex min-w-0 flex-col gap-4">

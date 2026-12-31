@@ -229,6 +229,8 @@ describe("Precio — con qué muestra", TEST_LENTO, () => {
     expect(
       await screen.findByText("No se pudieron cargar los escenarios de precio", undefined, DESCARGA),
     ).toBeInTheDocument();
+    // La frase grande tampoco lo cuenta como si no hubiera con qué comparar.
+    expect(frase()).toHaveTextContent("Sin oferta prevista. No se pudieron cargar los precios.");
     servidor.api[`GET ${RUTA}`] = ESCENARIOS;
     fireEvent.click(hoja().getByRole("button", { name: "Reintentar" }));
     expect(within(await tabla()).getByRole("button", { name: "Central" })).toBeInTheDocument();

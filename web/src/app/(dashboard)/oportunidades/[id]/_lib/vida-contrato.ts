@@ -5,6 +5,7 @@
  * intervalo. Los años salen de la duración del anuncio; sin ella no se dibujan.
  */
 import { duracionLegible, mesesDeEjecucion } from "@/components/ficha/ficha-fechas";
+import { plazoVisual } from "@/components/pursuits/pursuit-presenters";
 import { faltaPresentar, type Pursuit } from "@/hooks/use-pursuits";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { fechaCorta } from "@/lib/adjudicacion-prevista";
@@ -79,7 +80,11 @@ function adjudicacionDe({ adjudicacion, expected_award: prevista }: Oportunidad,
 
 function mesesDe(l: ContratoPublicado): number | null {
   const unidad = l.duracion_unidad ? MESES[l.duracion_unidad] : undefined;
-  if (l.duracion_valor && l.duracion_valor > 0 && unidad) return l.duracion_valor * unidad;
+  if (l.duracion_valor && l.duracion_valor > 0 && unidad) {
+    const meses = l.duracion_valor * unidad;
+    // Con un bisiesto por medio, «1461 días» son cuatro años y no cuatro y un día.
+    return meses > 12 ? Math.round(meses) : meses;
+  }
   return mesesDeEjecucion(l.fecha_inicio, l.fecha_fin);
 }
 
@@ -138,7 +143,7 @@ export function vidaDe({
   const adjudicacion = adjudicacionDe(pursuit, hoy);
   const hitos = [
     ...hito("publicada", l.fecha_publicacion, "Publicada"),
-    ...hito("cierre", cierre, cierre && Date.parse(cierre) < ahora ? "Cerró" : "Cierra"),
+    ...hito("cierre", cierre, plazoVisual(cierre, ahora)?.banda === "pasado" ? "Cerró" : "Cierra"),
     ...(adjudicacion ? [adjudicacion] : []),
     ...hito("inicio", inicio, enMarcha ? "Empezó" : inicio && inicio < hoy ? "Empezaba" : "Empieza"),
     // Con el contrato en marcha, hoy cae dentro de uno de sus años.

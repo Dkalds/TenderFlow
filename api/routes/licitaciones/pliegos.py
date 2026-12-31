@@ -8,7 +8,7 @@ mismo: trabajo caro sobre el pliego.
 
 ``/condiciones-oficiales`` vive aquí por vecindad, no por coste: es la lectura
 barata de lo que la publicación oficial dice de las mismas familias que la
-ficha (criterios, garantías, solvencia), y la pestaña Pliego pide las dos.
+ficha (criterios, garantías, solvencia), y la pestaña Encaje pide las dos.
 """
 
 from __future__ import annotations

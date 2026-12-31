@@ -7,6 +7,7 @@ import { idDeDocumento } from "@/components/pursuits/kit-fila";
 import { KitPresentacionPanel } from "@/components/pursuits/kit-presentacion";
 import { plazoVisual } from "@/components/pursuits/pursuit-presenters";
 import { Button } from "@/components/ui/button";
+import { usePuedeEscribir } from "@/hooks/use-organization";
 import { resumenKit, usePursuitKit } from "@/hooks/use-pursuit-kit";
 import { faltaPresentar } from "@/hooks/use-pursuits";
 import { llevarA } from "@/lib/llevar-a";
@@ -44,6 +45,7 @@ export function VistaOferta() {
   const perfil = pendiente ? perfilDeDias(columnas) : ENTREGADA;
   const hayDias = columnas.length > 0;
   const { accion } = salida.salida;
+  const editable = usePuedeEscribir();
   const todoListo = resumen != null && resumen.total > 0 && resumen.listos === resumen.total;
 
   return (
@@ -56,7 +58,7 @@ export function VistaOferta() {
             : undefined
         }
         acciones={
-          pursuit.status === "preparing" && todoListo && accion ? (
+          editable && pursuit.status === "preparing" && todoListo && accion ? (
             <Button type="button" onClick={() => abrir("presentar")}>
               {accion.etiqueta}
             </Button>

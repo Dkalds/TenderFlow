@@ -105,8 +105,11 @@ export function Boya({ className }: { className?: string }) {
 /** En móvil el río baja por la izquierda y cada fase es una fila. */
 export function FasesEnVertical({ pursuit }: { pursuit: Pursuit }) {
   const fases = useFases(pursuit);
-  // Retirada, el agua se quedó en el dique: ganada o perdida, llegó al final.
-  const ultima = pursuit.status === "withdrawn" ? 2 : fases.findIndex(({ actual }) => actual);
+  // Retirada, el agua se quedó en la última fase que pisó: ganada o perdida, llegó al final.
+  const ultima =
+    pursuit.status === "withdrawn"
+      ? fases.findLastIndex(({ hecha }) => hecha)
+      : fases.findIndex(({ actual }) => actual);
   return (
     <nav aria-label="Fase de la oportunidad">
       <ol className="pb-4">
