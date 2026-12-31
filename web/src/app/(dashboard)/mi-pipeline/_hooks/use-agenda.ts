@@ -59,7 +59,12 @@ export function useAgenda() {
 
   const soloMios = params.get("mios") === "1";
 
-  const { data, isPending, error, refetch } = usePipelineAgenda({ soloMios, tecnologia, ccaa });
+  const { data, dataUpdatedAt, isPending, error, refetch } = usePipelineAgenda({ soloMios, tecnologia, ccaa });
+
+  // Cuándo llegó lo que se está viendo. Al cambiar de ámbito se sigue viendo la
+  // respuesta anterior mientras llega la nueva, y React Query la fecha en 0.
+  const [recibida, setRecibida] = React.useState(dataUpdatedAt);
+  if (dataUpdatedAt && dataUpdatedAt !== recibida) setRecibida(dataUpdatedAt);
 
   /**
    * Sin reglas activas no puede llegar ninguna señal, así que no hay bandeja
@@ -68,6 +73,8 @@ export function useAgenda() {
    */
   const sinReglas = data?.reglas_activas === 0;
   const carril: Carril = params.get("carril") === "triaje" && !sinReglas ? "triaje" : "compromisos";
+  /** Por triar solo existe en la lista: una señal no tiene día en el abanico. */
+  const enLista = params.get("lista") === "1" || carril === "triaje";
   const pedido = params.get("filtro");
   // El filtro es de los compromisos: en el triaje no hay contador que valga.
   const filtro: AgendaContador | null = carril === "compromisos" && esContador(pedido) ? pedido : null;
@@ -80,13 +87,9 @@ export function useAgenda() {
     const conAlgoQueHacer = recibidos.filter((item) => !aunNoPideNada(item));
     return { todos: conAlgoQueHacer, contratosLejanos: recibidos.length - conAlgoQueHacer.length };
   }, [data]);
-  const conteos = React.useMemo(
-    () => ({
-      compromisos: todos.filter((item) => carrilDe(item) === "compromisos").length,
-      triaje: todos.filter((item) => carrilDe(item) === "triaje").length,
-    }),
-    [todos],
-  );
+  /** Los del primer carril, sin filtrar: el abanico apaga lo que no cuenta, no lo esconde. */
+  const compromisos = React.useMemo(() => todos.filter((item) => carrilDe(item) === "compromisos"), [todos]);
+  const conteos = { compromisos: compromisos.length, triaje: todos.length - compromisos.length };
   const items = React.useMemo(
     () =>
       todos.filter((item) => carrilDe(item) === carril && (filtro == null || (item.cuenta_en ?? []).includes(filtro))),
@@ -118,8 +121,13 @@ export function useAgenda() {
       setSelected(0);
       // Al triaje se llega sin filtro: un contador pulsado sobre una lista que
       // no filtra sería un botón encendido que no hace nada.
-      escribirParams(next === "compromisos" ? { carril: null } : { carril: next, filtro: null });
+      escribirParams(next === "compromisos" ? { carril: null, lista: "1" } : { carril: next, filtro: null });
     },
+    [escribirParams],
+  );
+
+  const verLista = React.useCallback(
+    (si: boolean) => escribirParams(si ? { lista: "1" } : { lista: null, carril: null }),
     [escribirParams],
   );
 
@@ -127,9 +135,14 @@ export function useAgenda() {
   const alternarFiltro = React.useCallback(
     (contador: AgendaContador) => {
       setSelected(0);
-      escribirParams({ carril: null, filtro: filtro === contador ? null : contador });
+      // Desde «Por triar» vuelve a los compromisos sin salir de la lista.
+      escribirParams({
+        carril: null,
+        filtro: filtro === contador ? null : contador,
+        lista: enLista ? "1" : null,
+      });
     },
-    [escribirParams, filtro],
+    [enLista, escribirParams, filtro],
   );
 
   const alternarSoloMios = React.useCallback(() => {
@@ -145,8 +158,9 @@ export function useAgenda() {
   // Teclado: mismo contrato que el Radar, más `C` para cerrar la tarea activa.
   // Ignorado con el foco en un campo o dentro de un diálogo, que tienen sus
   // propias teclas. Tampoco en ficha móvil: ahí no se ve qué fila está
-  // seleccionada, y `S` crearía una oportunidad a ciegas.
-  const conSeleccion = useModoInspector() !== "tarjeta";
+  // seleccionada, y `S` crearía una oportunidad a ciegas; ni en el abanico, que
+  // no tiene fila seleccionada.
+  const conSeleccion = useModoInspector() !== "tarjeta" && enLista;
   React.useEffect(() => {
     if (!conSeleccion) return;
     const onKey = (event: KeyboardEvent) => {
@@ -193,6 +207,7 @@ export function useAgenda() {
   return {
     ...acciones,
     data,
+    recibida,
     // `isPending` y no `isLoading`: mientras la organización activa no está
     // resuelta la consulta sigue retenida, sin fetch en vuelo, y la agenda
     // tiene que seguir enseñando su esqueleto en vez de su estado vacío.
@@ -200,6 +215,9 @@ export function useAgenda() {
     error,
     refetch,
     items,
+    compromisos,
+    enLista,
+    verLista,
     conteos,
     contratosLejanos,
     carril,

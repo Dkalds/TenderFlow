@@ -1,8 +1,8 @@
 # Una sola Agenda, dibujada como un abanico: diseño
 
 - **Fecha:** 2026-12-31
-- **Estado:** aprobado por el propietario el 2026-12-31. Entrega 1:
-  [plan](../plans/2026-12-31-agenda-1-una-sola-agenda.md)
+- **Estado:** aprobado por el propietario el 2026-12-31. Entregas 1 y 2, hechas;
+  falta la 3, el abanico de meses en Renovaciones
 - **Maqueta:** canvas de Claude Design
   [«Agenda y Renovaciones · propuesta»](https://claude.ai/artifact/HzSrwdQLTBmrBNnfstW3zt)
   (privado, del propietario). Manda en lo visual; donde discrepe de este documento
@@ -78,7 +78,7 @@ maquetas; de dónde sale el dato es decisión técnica de quien escribe esto.
 solo sale si su ventana de relicitación está abierta o se abre en 30 días; si ya
 tiene la renovación preparada, cuando le quedan 30 días o menos; o si no tiene
 fecha de fin. Es lo que ya dice el tramo que manda la API (`banda`): se dejan de
-pintar los contratos en `despues`. El resto está a un clic, en «Toda tu cartera».
+pintar los contratos en `despues`. El resto está a un clic, en «Todos tus contratos».
 
 **Las tiras**, de izquierda a derecha:
 
@@ -94,7 +94,7 @@ pintar los contratos en `despues`. El resto está a un clic, en «Toda tu carter
 - Se entra con abierto el primer día con algo de hoy en adelante; si no hay
   ninguno, Atrasado; si tampoco, Hoy con «Nada para hoy» y lo siguiente que venga.
 - **Tira cerrada:** día de la semana, número y hasta tres rótulos en vertical con
-  su marca. Con más, «+N». Si hay más de ocho tiras ocupadas, solo las marcas.
+  su marca. Con más, «+N». Si en su ancho no caben los rótulos, solo las marcas.
 - **Marcas:** círculo, una oferta (más grande, más importe); anillo, sin decidir;
   cuadrado, tarea o plazo del pliego; visto, presentada; flechas, contrato por
   renovar. El significado va también en el nombre accesible, nunca solo en la
@@ -123,7 +123,7 @@ pintar los contratos en `despues`. El resto está a un clic, en «Toda tu carter
   uno atenúa lo demás y abre el primer día que lo tenga. Los enlaces del Resumen
   (`?filtro=`) entran con esa ficha puesta. Conservan el importe en juego de la
   semana y el aviso de agenda parcial.
-- Abajo: leyenda, «Toda tu cartera», «Por triar N», «Solo míos» y «Ver en lista».
+- Abajo: leyenda, «Todos tus contratos», «Por triar N», «Solo míos» y «Ver en lista».
 - **«Ver en lista»** (`?lista=1`) enseña la lista y el inspector de hoy, con sus
   atajos de teclado. «Por triar» abre esa lista en su carril (`?carril=triaje`).
 - El calendario suscrito pasa a botón de icono con nombre accesible.

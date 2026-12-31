@@ -36,6 +36,8 @@ interface Props {
   retirando: boolean;
   onCancelar: () => void;
   onConfirmar: (seleccion: readonly PipelineAgendaItem[], retirada: Retirada) => void;
+  /** A dónde va el foco al confirmar: la fila que abrió el diálogo ya no está. */
+  sinOrigen?: () => HTMLElement | null | undefined;
 }
 
 /** Por qué ya no admite oferta: la licitación se resolvió, o el plazo pasó. */
@@ -65,7 +67,7 @@ function Fila({ item, marcada, onAlternar }: { item: PipelineAgendaItem; marcada
   );
 }
 
-function Confirmacion({ items, retirando, onCancelar, onConfirmar }: Props) {
+function Confirmacion({ items, retirando, onCancelar, onConfirmar, sinOrigen }: Props) {
   const varias = items.length > 1;
   // Se guarda lo que se **deja fuera**: el punto de partida es retirarlas todas.
   const [fuera, setFuera] = React.useState<ReadonlySet<string>>(new Set());
@@ -87,7 +89,7 @@ function Confirmacion({ items, retirando, onCancelar, onConfirmar }: Props) {
 
   return (
     <Dialog open onOpenChange={(abierto) => (abierto ? undefined : onCancelar())}>
-      <DialogContent className="w-[460px] max-w-[calc(100vw-2rem)]">
+      <DialogContent sinOrigen={sinOrigen} className="w-[460px] max-w-[calc(100vw-2rem)]">
         <DialogTitle>{varias ? "Retirar las oportunidades" : "Retirar la oportunidad"}</DialogTitle>
         <DialogDescription className="mt-1 mb-4">
           {varias

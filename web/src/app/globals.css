@@ -93,9 +93,8 @@
 
     /* El marco: pino oscuro en los dos temas. `rail-muted` es el texto de un
      * destino en reposo y `sol` el del destino activo y su anillo de foco. El
-     * amarillo solo dice dos cosas: «estás aquí» en el marco y «esto te espera»
-     * en Oportunidades (la decisión pendiente, lo que cierra hoy) y en Dirección
-     * (hoy, y lo que hoy no espera). */
+     * amarillo dice «estás aquí» en el marco y, en Oportunidades, Dirección y la
+     * Agenda, «esto te espera» y «es hoy» (la decisión pendiente, lo que cierra). */
     --rail: 166 58% 11%;
     --rail-foreground: 140 16% 90%;
     --rail-muted: 150 12% 70%;
@@ -132,6 +131,17 @@
     --rio-4: 160 50% 20%;
     --rio-5: 162 51% 17%;
     --orilla: 152 53% 77%;
+
+    /* Las tiras de la Agenda: del día 1 al 7 y del 8 al 15, cada tramo mezclado
+     * entre sus dos extremos (`dia-cerca-*` y `dia-lejos-*`). El salto entre el
+     * 7 y el 8 es a propósito: a media rampa ni la tinta clara ni la oscura
+     * llegan a 4,5:1. */
+    --dia-1: 166 58% 11%;
+    --dia-7: 164 84% 22%;
+    --dia-8: 155 55% 60%;
+    --dia-15: 153 51% 85%;
+    --dia-cerca-foreground: 140 38% 97%;
+    --dia-lejos-foreground: 166 58% 11%;
 
     /* La puntuación como profundidad: relleno y tinta de la cota (`console/chip-banda.tsx`).
      * Un solo tono, y más intenso es mejor: fosa, mar abierto, orilla y arena. Ni
@@ -238,6 +248,14 @@
     --estrato-2: 165 36% 16%;
     --estrato-3: 165 44% 18%;
     --estrato-4: 164 54% 20%;
+
+    /* Y la de los días igual: lo cercano es lo que más brilla. */
+    --dia-1: 150 60% 74%;
+    --dia-7: 158 50% 46%;
+    --dia-8: 162 48% 27%;
+    --dia-15: 166 28% 15%;
+    --dia-cerca-foreground: 166 60% 7%;
+    --dia-lejos-foreground: 132 14% 94%;
 
     --shadow-ink: 168 40% 2%;
 
@@ -440,7 +458,8 @@
 }
 
 /*
- * Escala tipográfica — ocho pasos, ningún medio píxel. Es la escala de toda la
+ * Escala tipográfica — ocho pasos, ningún medio píxel. Aparte, el número del
+ * día abierto en la Agenda (`tf-dia`, `tf-dia-corto`). Es la escala de toda la
  * consola: nada de `text-[Npx]`, que lo para `npm run lint`
  * (`restriccionesDeAspecto` en `oxlint.config.ts`), igual que la receta de
  * rótulo en mono versal. Nada por debajo de 12 px. Hasta el 2026-12-30 los tres
@@ -527,6 +546,16 @@
   --text-tf-titular--line-height: 1.04;
   --text-tf-titular--letter-spacing: -0.025em;
   --text-tf-titular--font-weight: 650;
+  /* El día abierto de la Agenda. El interlineado es el alto de la cifra: sin él
+   * dejaría 50 px de aire encima. `corto`, con tres cosas o más y en móvil. */
+  --text-tf-dia: 13rem;
+  --text-tf-dia--line-height: 0.74;
+  --text-tf-dia--letter-spacing: -0.04em;
+  --text-tf-dia--font-weight: 650;
+  --text-tf-dia-corto: 7.75rem;
+  --text-tf-dia-corto--line-height: 0.74;
+  --text-tf-dia-corto--letter-spacing: -0.04em;
+  --text-tf-dia-corto--font-weight: 650;
 }
 
 /*
@@ -613,6 +642,26 @@
 /* Lo mismo en vertical, para el rail: quien la usa deja 1 rem abajo (`pb-4`). */
 @utility desvanecer-abajo {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 1rem), transparent);
+}
+
+/*
+ * El color de cada día en el abanico de la Agenda, con su tinta: `dia-cerca-1` a
+ * `dia-cerca-7` y `dia-lejos-8` a `dia-lejos-15`, más `dia-atrasado`, que se
+ * mezcla con la lámina y no con el papel, que lo ensuciaba. En utilidades y no en
+ * `style`, que la CSP bloquea si llega en el HTML del servidor. El contraste, en
+ * los dos temas, lo mide `contraste-tokens.test.ts`.
+ */
+@utility dia-atrasado {
+  background-color: color-mix(in srgb, hsl(var(--destructive)) 10%, hsl(var(--card)));
+  color: hsl(var(--destructive));
+}
+@utility dia-cerca-* {
+  background-color: color-mix(in srgb, hsl(var(--dia-7)) calc((--value(integer) - 1) / 6 * 100%), hsl(var(--dia-1)));
+  color: hsl(var(--dia-cerca-foreground));
+}
+@utility dia-lejos-* {
+  background-color: color-mix(in srgb, hsl(var(--dia-15)) calc((--value(integer) - 8) / 7 * 100%), hsl(var(--dia-8)));
+  color: hsl(var(--dia-lejos-foreground));
 }
 
 /*

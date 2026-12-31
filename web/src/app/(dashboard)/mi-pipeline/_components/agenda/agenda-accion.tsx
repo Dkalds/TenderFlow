@@ -36,7 +36,7 @@
 
 import type { MouseEvent } from "react";
 import { ArrowRight, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, type ButtonProps } from "@/components/ui/button";
 import { PrepararRenovacion } from "@/app/(dashboard)/oportunidades/_components/preparar-renovacion";
 import { type Decision, DecidirGoNoGo } from "@/components/pursuits/decidir-go-no-go";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
@@ -69,6 +69,7 @@ export function AgendaAccion({
   acciones,
   activa = false,
   filtro = null,
+  enFicha,
 }: {
   item: PipelineAgendaItem;
   acciones: AccionesFila;
@@ -76,9 +77,11 @@ export function AgendaAccion({
   activa?: boolean;
   /** El contador que filtra la lista: dice qué ha venido a hacer quien mira. */
   filtro?: AgendaContador | null;
+  /** En una ficha del abanico: el aspecto lo elige ella, y su título ya enlaza a la oportunidad. */
+  enFicha?: ButtonProps["variant"];
 }) {
   const banda = bandaDe(item);
-  const variante = activa || banda === "vencida" || banda === "hoy" ? "tinted" : "quiet";
+  const variante = enFicha ?? (activa || banda === "vencida" || banda === "hoy" ? "tinted" : "quiet");
 
   const detener = (fn: () => void) => (event: MouseEvent) => {
     event.stopPropagation();
@@ -96,19 +99,20 @@ export function AgendaAccion({
    * inspector al lado, la fila solo se abre con doble clic o ⏎, y eso no se ve.
    * En móvil sobra: allí la abre pulsar la fila.
    */
-  const abrirConIcono = (nombre: string) => (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      // Con el título: el mismo icono se repite en cada fila.
-      aria-label={`${nombre}: ${tituloDe(item)}`}
-      onClick={detener(acciones.onAbrir)}
-      className="text-muted-foreground flex-none max-md:hidden"
-    >
-      <ArrowRight aria-hidden="true" />
-    </Button>
-  );
+  const abrirConIcono = (nombre: string) =>
+    enFicha ? null : (
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        // Con el título: el mismo icono se repite en cada fila.
+        aria-label={`${nombre}: ${tituloDe(item)}`}
+        onClick={detener(acciones.onAbrir)}
+        className="text-muted-foreground flex-none max-md:hidden"
+      >
+        <ArrowRight aria-hidden="true" />
+      </Button>
+    );
 
   if (item.kind === "pursuit") {
     const abrirFicha = abrirConIcono("Abrir ficha");
@@ -187,6 +191,7 @@ export function AgendaAccion({
           carteraId={item.cartera_id}
           licitacionVigente={item.licitacion_id}
           titulo={tituloDe(item)}
+          variant={enFicha ?? "outline"}
         />
       );
     }

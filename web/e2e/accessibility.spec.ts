@@ -201,8 +201,9 @@ test.describe("Accesibilidad básica con sesión", () => {
     "/radar",
     `/detalle?lic=${SEED_LICITACION.id}`,
     "/mi-watchlist",
-    // La Agenda tuvo filas `role="button"` con botones dentro (nested-interactive).
     "/mi-pipeline",
+    // La lista de la Agenda tuvo filas `role="button"` con botones dentro (nested-interactive).
+    "/mi-pipeline?lista=1",
     "/mi-pipeline?vista=renovaciones",
     "/organos?vista=todos",
     "/organos?vista=reparto",

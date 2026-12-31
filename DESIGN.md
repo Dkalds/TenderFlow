@@ -34,6 +34,16 @@ colors:
   cota-cold-foreground: "hsl(218 72% 22%)"
   cota-skip: "hsl(176 10% 85%)"
   cota-skip-foreground: "hsl(176 12% 28%)"
+  dia-1: "hsl(166 58% 11%)"
+  dia-7: "hsl(164 84% 22%)"
+  dia-8: "hsl(155 55% 60%)"
+  dia-15: "hsl(153 51% 85%)"
+  dia-cerca-foreground: "hsl(140 38% 97%)"
+  dia-lejos-foreground: "hsl(166 58% 11%)"
+  dia-1-dark: "hsl(150 60% 74%)"
+  dia-7-dark: "hsl(158 50% 46%)"
+  dia-8-dark: "hsl(162 48% 27%)"
+  dia-15-dark: "hsl(166 28% 15%)"
   primary-dark: "hsl(154 54% 56%)"
   background-dark: "hsl(168 26% 6%)"
   foreground-dark: "hsl(132 14% 93%)"
@@ -185,8 +195,8 @@ en [docs/frontend-motion.md](docs/frontend-motion.md).
 
 - Un marco oscuro (rail, barra superior e inferior del móvil y las bandas de
   Oportunidades y Dirección) y un contenido claro.
-- Verde pino para actuar; sol para decir «estás aquí» y, en Oportunidades y
-  Dirección, «esto te espera»; azul de profundidad para puntuar.
+- Verde pino para actuar; sol para decir «estás aquí» y, en Oportunidades, Dirección
+  y la Agenda, «esto te espera» y «es hoy»; azul de profundidad para puntuar.
 - Archivo ancha en titulares y cifras protagonistas; Geist en todo lo demás.
 - Láminas opacas con borde sobre papel; la sombra solo en lo que flota.
 - Movimiento corto (150 ms) y únicamente cuando explica un cambio.
@@ -212,7 +222,8 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
   anillo de foco dentro del marco y lo que espera por ti: en Oportunidades, la
   decisión pendiente y lo que cierra hoy; en Dirección, la línea de hoy, las ofertas
   que llevan tiempo sin resultado, las que cierran en siete días o menos y el
-  objetivo elegido. Fuera de ahí y de la portada no se usa.
+  objetivo elegido; en la Agenda, la tira de Hoy y «Sin decidir». Fuera de ahí y de
+  la portada no se usa.
 
 ### Cumbre y estratos (Dirección)
 
@@ -223,8 +234,9 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
 - **Los estratos** (`estrato-1` … `estrato-5` y, el último, `rail`): las seis
   preguntas de Detalle, de la más clara a la más honda. El tono dice a qué altura
   estás, no puntúa nada.
-- `cifra-cumbre` es la única cifra por encima de `tf-hero`: una por pantalla, la del
-  año, y encoge con sus caracteres para no salirse.
+- `cifra-cumbre` y el día abierto de la Agenda (`tf-dia`) son las únicas cifras por
+  encima de `tf-hero`: una por pantalla. La del año encoge con sus caracteres para no
+  salirse.
 
 ### El río (Oportunidades)
 
@@ -245,6 +257,16 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
   confundía con un aviso y «Tibia» con un acierto.
 - Cada una lleva su `-foreground` y se pinta como relleno con la cifra encima
   (`CotaScore`, `ChipBanda`). El nombre o la cifra van siempre con el color.
+
+### Días (el abanico de la Agenda)
+
+- De `dia-1` a `dia-7`, pino a pleno con tinta clara; de `dia-8` a `dia-15`, verde
+  claro con tinta de pino. Lo cercano pesa más. En oscuro se invierte: lo cercano
+  es lo que más brilla.
+- Cada día es una mezcla entre los extremos de su tramo (`dia-cerca-N`,
+  `dia-lejos-N`). El salto entre el 7 y el 8 es a propósito: a media rampa no hay
+  tinta que llegue a 4,5:1.
+- Solo dicen cuánto falta. No puntúan ni indican qué se puede pulsar.
 
 ### Neutral
 
@@ -280,10 +302,11 @@ las series categóricas que de verdad necesitan distinguirse.
 rampa de cota la única de puntuación. Ningún botón va en color de cota y ninguna
 banda en verde de acción.
 
-**The One Sun Rule.** El sol va en el marco y dice dónde estás. Hay dos excepciones.
+**The One Sun Rule.** El sol va en el marco y dice dónde estás. Hay tres excepciones.
 En Oportunidades también dice qué espera por ti (si no espera nada, no sale), por qué
 pierdes y dónde cae hoy en el eje de los contratos. En Dirección dice cuándo: hoy, lo
-que no espera y hasta dónde quieres llegar. No decora.
+que no espera y hasta dónde quieres llegar. En la Agenda, qué es hoy y qué está por
+decidir. No decora.
 
 **The One Grey Family Rule.** Un solo gris, con un punto de verde, en todo el
 producto: nada de pizarra (tono ~200), ni negro puro, ni la paleta cruda de
@@ -325,6 +348,8 @@ de titular propios.
 - **Label** (`text-tf-micro`, 12 px, 500): rótulos de dato (`ROTULO_DATO`), en
   frase.
 - **Mono** (Geist Mono): expediente, CPV, ids, claves y `<kbd>`, nada más.
+- **Día** (`text-tf-dia`, 208 px, y `text-tf-dia-corto`, 124 px, Archivo): el número
+  de la tira abierta en la Agenda. En ningún otro sitio.
 - **Pesos:** tres, `font-normal`, `font-medium` y `font-semibold`; el lint
   retira `font-bold` y lo que pesa más.
 
@@ -504,6 +529,22 @@ estrecha) con el rótulo en frase encima (D7). `destacado` marca la cifra que ma
 en la tira, una como mucho; `sinMarco`, la tira que ya vive dentro de un panel. Un
 importe largo baja de talla (hasta 16 px) antes que cortarse: nunca `truncate`.
 
+### Abanico
+
+Los días de la Agenda, en
+[_components/abanico](web/src/app/(dashboard)/mi-pipeline/_components/abanico): una
+tira por día y una siempre abierta. La cerrada lleva el día, y hasta tres marcas
+con su rótulo en vertical; si la tira mide menos de 54 px, solo las marcas. Un día
+sin nada es una lámina fina. La abierta lleva el número gigante y hasta tres fichas
+enteras, con un solo botón sólido; el resto, en filas. Por debajo de 64 rem de
+ancho, las mismas tiras van apiladas.
+
+La forma de la marca dice qué es (círculo, oferta; anillo, sin decidir; cuadrado,
+tarea o plazo; círculo con visto, presentada; flechas, contrato por renovar) y el
+tamaño del círculo, su importe. Qué es va también en el nombre accesible; el
+importe se lee en la ficha. Las tareas que cuelgan de una oferta salen en su ficha,
+y como «+N» donde la ficha no se ve.
+
 ### Estados
 
 - **Carga:** `Skeleton`/`PanelLoading` con la forma de lo que va a llegar
@@ -532,7 +573,8 @@ emojis ni Sparkles (D5).
   defecto y ≤ 200 ms en la UI operativa, con las curvas propias (`--ease-out`,
   `--ease-in-out`, `--ease-drawer`).
 - **Do** mueve solo con `transform` y `opacity`, y respeta
-  `prefers-reduced-motion` conservando los fundidos de opacidad y color.
+  `prefers-reduced-motion` conservando los fundidos de opacidad y color. La
+  excepción es lo que se despliega en su sitio (un acordeón, una tira del abanico).
 - **Do** pinta las cifras, las barras de puntuación y las de progreso en su
   valor.
 
