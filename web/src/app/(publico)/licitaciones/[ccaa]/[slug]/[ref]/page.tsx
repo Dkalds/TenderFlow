@@ -80,8 +80,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 
   // El canonical se calcula desde el dato **actual**, no desde la URL que se
   // pidió. Si el órgano corrige el título, el slug cambia pero la referencia
-  // no: la URL antigua sigue resolviendo y se declara a sí misma como copia de
-  // la nueva, en vez de competir con ella en el índice.
+  // no: la URL antigua redirige a la nueva en vez de competir con ella en el índice.
   const canonical = rutaLicitacion({ ccaa: lic.ccaa, titulo: lic.titulo, ref: lic.ref });
   const descripcion = descripcionSeo(lic);
 
@@ -105,7 +104,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 }
 
 export default async function FichaLicitacion({ params }: { params: Promise<Params> }) {
-  const { ref } = await params;
+  const { ccaa, slug, ref } = await params;
   const lic = await obtenerLicitacion(ref);
 
   // 404 **solo** si la API dijo 404. Si no se pudo preguntar, `obtenerLicitacion`
@@ -115,12 +114,11 @@ export default async function FichaLicitacion({ params }: { params: Promise<Para
   if (!lic) notFound();
 
   // La API resuelve una `ref` anterior a una re-key del `id_externo` (tabla
-  // `licitaciones_id_anterior`) y devuelve la ficha con su `ref` vigente. Si no
-  // coinciden, la URL pedida es la vieja: 308 a la canónica, para que Google y
-  // los enlaces copiados sigan al expediente en vez de indexar dos URLs.
-  if (lic.ref !== ref) {
-    permanentRedirect(rutaLicitacion({ ccaa: lic.ccaa, titulo: lic.titulo, ref: lic.ref }));
-  }
+  // `licitaciones_id_anterior`) y devuelve la ficha con su `ref` vigente. Si esa,
+  // la comunidad o el título no son los de la URL, 308 a la canónica: Google y los
+  // enlaces copiados siguen al expediente, y cada ficha ocupa una sola URL en caché.
+  const canonica = rutaLicitacion({ ccaa: lic.ccaa, titulo: lic.titulo, ref: lic.ref });
+  if (canonica !== `/licitaciones/${ccaa}/${slug}/${ref}`) permanentRedirect(canonica);
 
   const migas = migasDe(lic);
 
@@ -193,9 +191,7 @@ export async function generateStaticParams(): Promise<Params[]> {
   return [];
 }
 
-// Los `ccaa` y `slug` de la URL son decorativos: la referencia identifica el
-// expediente por sí sola. Se aceptan tal cual en vez de validarlos contra el
-// dato para no convertir un enlace con el slug antiguo en un 404 — el
-// `canonical` de `generateMetadata` ya le dice a Google cuál es la buena.
+// La referencia identifica el expediente por sí sola: con otra comunidad u otro
+// título en la URL, un enlace antiguo llega a la ficha por redirección, no a un 404.
 export const dynamicParams = true;
 export const revalidate = 3600;

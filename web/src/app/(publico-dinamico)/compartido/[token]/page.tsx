@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { BandaPagina, HOJA_BANDA } from "@/app/(publico)/_components/banda-pagina";
+import { TITULO_BLOQUE } from "@/app/(publico)/_components/piel-publica";
 import type { Schemas } from "@/lib/api-types";
+import { cabecerasDeOrigen } from "@/lib/cabeceras-origen";
 import { origenApi } from "@/lib/runtime-config";
 import { cn, formatCompactCurrency, formatDate, ZONA_ES } from "@/lib/utils";
-import { BandaPagina, HOJA_BANDA } from "../../_components/banda-pagina";
-import { TITULO_BLOQUE } from "../../_components/piel-publica";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +23,8 @@ async function leerDossier(token: string): Promise<DossierCompartido | null> {
   if (!base) return null;
   const resp = await fetch(`${base}/api/v1/pursuits/compartido/${encodeURIComponent(token)}`, {
     cache: "no-store",
-    headers: { Accept: "application/json" },
+    redirect: "error",
+    headers: { Accept: "application/json", ...cabecerasDeOrigen(await headers()) },
   });
   if (resp.status === 404) return null;
   if (!resp.ok) throw new Error(`Error al cargar el dossier compartido (${resp.status})`);

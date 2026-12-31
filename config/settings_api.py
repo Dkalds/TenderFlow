@@ -129,8 +129,9 @@ class ApiSettings(EntornoSettings):
     # recorrer X-Forwarded-For solo llega al egreso de Vercel, compartido por
     # todos: ninguna de las dos es la IP de una persona. Vercel añade este
     # secreto en la cabecera ``x-tf-origin-secret`` de cada petición que reenvía
-    # a /api/* (``web/vercel.json``) y el prefetch SSR de Next lo manda también
-    # (``web/src/lib/server-prefetch.ts``). Si la cabecera casa con alguno de los
+    # a /api/* (``web/vercel.json``) y el servidor de Next lo manda también en las
+    # que hace por su cuenta: prefetch SSR, build, ISR y dossier compartido
+    # (``web/src/lib/cabeceras-origen.ts``). Si la cabecera casa con alguno de los
     # dos valores, api.middleware._trusted_client_ip toma la IP del visitante de
     # ``x-real-ip``; si falta o no casa, el comportamiento es el de siempre.
     #

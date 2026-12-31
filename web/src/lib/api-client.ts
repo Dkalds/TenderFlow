@@ -219,6 +219,8 @@ export class ApiError extends Error {
      * plegado de `PanelError`, que es lo que sirve para reportarlo a soporte.
      */
     public ruta?: string,
+    /** Segundos que la API pide esperar (`Retry-After`), si lo dice. */
+    public esperaSegundos?: number,
   ) {
     super(message);
     this.name = "ApiError";
@@ -294,6 +296,8 @@ export async function errorDeRespuesta(res: Response, metodo: string, url: strin
     detalleDeProblema(cuerpo) ?? mensajePorEstado(res.status),
     tipoDeProblema(cuerpo),
     `${metodo} ${rutaDe(url)}`,
+    // Ausente, cero o en forma de fecha: sin espera conocida.
+    Number(res.headers.get("Retry-After")) || undefined,
   );
 }
 

@@ -58,6 +58,14 @@ export function rutaLicitacion(params: { ccaa: string | null | undefined; titulo
   return `/licitaciones/${slugCcaa(params.ccaa)}/${slug}/${params.ref}`;
 }
 
+/**
+ * ¿Puede ser la referencia de un expediente? base64url sin relleno y con el tope
+ * de `shared/public_ref.py`; un resto de 1 entre 4 no lo produce ningún texto.
+ */
+export function esRefPublica(ref: string): boolean {
+  return /^[A-Za-z0-9_-]{1,512}$/.test(ref) && ref.length % 4 !== 1;
+}
+
 /** Ruta del hub de una comunidad autónoma. */
 export function rutaHubCcaa(ccaa: string | null | undefined): string {
   return `/licitaciones/${slugCcaa(ccaa)}`;

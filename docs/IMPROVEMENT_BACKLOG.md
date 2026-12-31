@@ -217,7 +217,7 @@ _Sin ítems abiertos._
 ## P2 — Media
 
 ### [P2] Auditorías del 2026-11-04 y del 2026-11-16: lo que quedó pendiente
-- **Estado actual (2026-12-30):** `mixto` — Lo que arreglaron las dos auditorías está en código y aplicado. Código: el [RFC del `offset`](rfc/2026-11-06-rfc-offset-publico.md) de `/publico`, aprobado con tope 10.000 en el listado y cursor en el sitemap (una página profunda tarda entre 4 y 17 s), y las notas menores de abajo. Medir: la latencia de la agenda con reglas con banda y el `EXPLAIN` de sus consultas. Propietario: las decisiones de la lista de abajo.
+- **Estado actual (2026-12-31):** `mixto` — Lo que arreglaron las dos auditorías está en código y aplicado, y el listado de `/publico` pagina hasta 10.000. Código: falta el cursor `despues_de` del sitemap ([RFC del `offset`](rfc/2026-11-06-rfc-offset-publico.md)), y las notas menores de abajo. Medir: la latencia de la agenda con reglas con banda y el `EXPLAIN` de sus consultas. Propietario: las decisiones de la lista de abajo.
 - **Área:** cola, retención, empresas, API pública, organizaciones, correo, frontend, avisos, healthcheck.
 - **Problema:** lo que no entró en las ramas de arreglo porque pide una migración (AGENTS.md §6), un RFC o una decisión del propietario, y las notas menores que se quedaron fuera de #753.
 - **Decisiones del propietario:**
@@ -237,7 +237,7 @@ _Sin ítems abiertos._
   - `replace_adjudicaciones` y `replace_lotes` (`db/upsert.py`), que solo siembran tests, y las funciones de `db/` que solo llaman los tests para comprobar código vivo: `get_events_by_type`, `reabrir_reclamos_caducados`, `get_history`, `clave_canonica_agrupable_sql`, `mark_read` y `get_unread_ids`.
 - **Acceptance criteria:**
   - Cada migración, con su OK, en una revisión nueva de Alembic y con un `EXPLAIN` antes/después.
-  - El RFC del `offset` de `/publico` implementado.
+  - El cursor `despues_de` del sitemap de `/publico`, y su `offset` retirado.
   - Una decisión escrita sobre el consentimiento del alta y la baja de los externos.
 - **Files de partida:** [api/routes/publico.py](../api/routes/publico.py), [services/organizations.py](../services/organizations.py), [scheduler/jobs/informes_programados.py](../scheduler/jobs/informes_programados.py)
 - **Riesgo:** medio — migraciones y un cambio de contrato público.
@@ -564,13 +564,6 @@ _Sin ítems abiertos._
   - Decidido el OCR en la API junto con el del ítem «[Ola 1 · S8]»: hoy un PDF escaneado no se lee.
 - **Files de partida:** [services/memoria_organizacion.py](../services/memoria_organizacion.py), [config/settings_memoria.py](../config/settings_memoria.py), [docs/adr/ADR-040-memoria-de-la-organizacion.md](adr/ADR-040-memoria-de-la-organizacion.md)
 - **Riesgo:** medio — es el dato más sensible del producto.
-
-### [P3] [Rendimiento 2026-09] Flecos de la rama de rendimiento
-- **Estado actual (2026-12-30):** `medir` — Las variables que faltaban ya están en `.env.example`. Queda comprobar si la imagen Open Graph de la ficha pública sigue siendo dinámica. Los objetivos del bundle están en el ítem del marco común.
-- **Área:** web/src/app
-- **Problema:** la imagen Open Graph (`opengraph-image.tsx`) constaba como dinámica y hoy declara `revalidate = 3600`; falta verlo en la salida de `next build`.
-- **Acceptance criteria:** la ruta de la imagen vista como estática o con revalidación en un build.
-- **Riesgo:** bajo.
 
 ### [P3] Entorno de staging
 - **Estado actual (2026-12-30):** `propietario` — En Render solo están la API y `tenderflow-mcp` de producción (2026-12-30). El propietario decide, con su coste, si añade servicio y base de staging y si `deploy.yml` despliega allí primero. La última propuesta (D27, 2026-09, sin cerrar) era un preview por PR solo para la API, sin staging permanente.

@@ -162,6 +162,9 @@ describe("contarCambio", () => {
     ["org.settings_updated", { campos: ["ccaas", "cpvs"] }, "cambió los ajustes del equipo"],
     ["go_no_go.weights_updated", { umbral: 3.5 }, "cambió los pesos y dejó el corte en 3,5 de 5"],
     ["api_key.created", { name: "CRM" }, "creó la clave de API «CRM»"],
+    ["export.share_link_created", {}, "creó un enlace para el comité"],
+    ["watchlist_rule.updated", {}, "cambió una alerta"],
+    ["watchlist_rule.deleted", {}, "borró una alerta"],
   ])("%s con %j", (tipo, detalle, que) => {
     expect(contar(tipo, detalle)).toMatchObject({ quien: "Ana", que });
   });

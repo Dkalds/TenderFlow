@@ -39,10 +39,17 @@ Cómo quedó, frente al plan de §6:
   salto de `X-Forwarded-For` si falta. Sin cabecera, con una que no casa o sin
   IP válida, lo de siempre. La variante A2 (`CF-Connecting-IP`) **no** se
   implementó: espera a lo que diga el diagnóstico.
-- **SSR** (`web/src/lib/server-prefetch.ts`): manda el secreto y el `x-real-ip`
-  de la request entrante; sin la variable no manda ninguno de los dos. Las
-  lecturas de la superficie pública (`lib/publico-api.ts`, sitemap, cobertura)
-  no lo mandan: se generan en build o ISR, sin un visitante detrás.
+- **Servidor de Next** (`web/src/lib/cabeceras-origen.ts`): el prefetch SSR y el
+  dossier compartido mandan el secreto y el `x-real-ip` de la request entrante;
+  sin la variable, ninguno de los dos. Las lecturas de la superficie pública
+  (`lib/publico-api.ts`, sitemap, cobertura) se generan en build o ISR, que no
+  leen la petición del visitante, y mandan solo el secreto: cuentan por la IP de
+  salida de Vercel. Ninguna de estas peticiones sigue redirecciones.
+- **Cuota** (`api/middleware.py::_client_key`): una petición acreditada en la que
+  no hay ninguna IP utilizable cuenta en un cubo propio de la web, con tope por
+  encima de lo que suman los nodos del proxy (`ORIGEN_MAX_CALLS`).
+  `_trusted_client_ip` no cambia: la IP del rastro de auditoría y del login sigue
+  siendo la de antes.
 - `api/routes/auth.py::_set_session_cookie` guarda la IP de
   `_trusted_client_ip`, no `request.client.host`.
 - `observability/sentry.py` no necesitó cambio: envía solo `host`,
@@ -397,8 +404,9 @@ nadie.
 - [x] Opción elegida por el propietario y anotada aquí (B, 2026-10-26).
 - [ ] Verificación de §7 hecha y anotada con fecha. *Parcial (2026-11-07):*
   IP del visitante pública, distinta por persona y estable en `/api/v1/auth/*`.
-  Las peticiones de `/publico/*` siguen con `10.x`: son de build e ISR, sin
-  visitante (§6), así que el segundo punto de §7 no aplica a ellas. Faltan la
+  Las peticiones de `/publico/*` son de build e ISR, sin visitante (§6), así que
+  el segundo punto de §7 no aplica a ellas: entonces salían con `10.x`, y desde
+  que mandan el secreto les toca la IP de salida de Vercel. Faltan la
   petición directa con secreto falso, la cuota por persona y `/me/sesiones`.
 - [x] Secreto puesto en Vercel y Render, y la regla de `web/vercel.json`
   funcionando en producción (2026-11-07: `origen_acreditado: true`).

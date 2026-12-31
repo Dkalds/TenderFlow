@@ -7,6 +7,8 @@
   elige ``services.rate_limiting.get_rate_limiter`` (Redis o tabla ``rate_limits``)
   y la comprobación corre en un hilo, nunca en el event loop.
 * :class:`ETagMiddleware`            — ETag/304 para respuestas GET JSON.
+* :class:`_CierreSinCuerpoMiddleware` — Cierra la conexión si se responde sin el
+  cuerpo entero.
 * :class:`_MaxBodyMiddleware`        — Rechaza bodies > 1 MB.
 * :class:`_RejectNulMiddleware`      — Rechaza el byte NUL en path/query.
 
@@ -66,6 +68,9 @@ from api._middleware_ratelimit import (
     _TIER_FALLO_TTL_S as _TIER_FALLO_TTL_S,
 )
 from api._middleware_ratelimit import (
+    CLIENTE_ORIGEN,
+)
+from api._middleware_ratelimit import (
     SOLICITUDES_PATH as SOLICITUDES_PATH,
 )
 from api._middleware_ratelimit import (
@@ -91,6 +96,9 @@ from api._middleware_security import (
 )
 from api._middleware_security import (
     _BodyTooLargeError as _BodyTooLargeError,
+)
+from api._middleware_security import (
+    _CierreSinCuerpoMiddleware as _CierreSinCuerpoMiddleware,
 )
 from api._middleware_security import (
     _MaxBodyMiddleware as _MaxBodyMiddleware,
@@ -124,8 +132,8 @@ _hilos_cuota: CapacityLimiter | None = None
 
 
 #: Cabecera con el secreto compartido que Vercel añade al reenviar ``/api/*``
-#: (``web/vercel.json``) y que manda el prefetch SSR de Next
-#: (``web/src/lib/server-prefetch.ts``). RFC 2026-10-24, opción B.
+#: (``web/vercel.json``) y que manda el servidor de Next en sus peticiones
+#: (``web/src/lib/cabeceras-origen.ts``). RFC 2026-10-24, opción B.
 CABECERA_SECRETO_ORIGEN = "x-tf-origin-secret"  # pragma: allowlist secret -- nombre de cabecera
 
 
@@ -280,7 +288,15 @@ def _client_key(request: HTTPConnection) -> str:
     ``X-Forwarded-For`` si la petición viene de un proxy de confianza. Una IPv6
     se agrupa por su /64 (:func:`services.rate_limiting.ip_de_cuota`): quien
     tiene un prefijo elige 2^64 direcciones y cada una estrenaría cuota.
+
+    Una petición acreditada sin IP utilizable es de la propia web y cuenta en su cubo.
     """
+    from config import settings
+
+    if _origen_acreditado(request, _secretos_de_origen(settings)) and not _ip_del_visitante(
+        request
+    ):
+        return CLIENTE_ORIGEN
     ip = ip_de_cuota(_trusted_client_ip(request))
     return f"ip:{ip}"
 

@@ -14,11 +14,17 @@ contraseña cuenten por persona.
 1. Vercel reenvía `/api/*` a Render. Una ruta de `web/vercel.json` borra la
    cabecera `x-tf-origin-secret` que traiga el visitante y pone en su lugar el
    valor de la variable `API_ORIGIN_SECRET`.
-2. El prefetch SSR (`web/src/lib/server-prefetch.ts`) manda el mismo secreto y
-   el `x-real-ip` que recibió.
+2. El servidor de Next (`web/src/lib/cabeceras-origen.ts`) manda el mismo secreto
+   en lo que pide por su cuenta. Donde se lee la petición —prefetch SSR, dossier
+   compartido—, también el `x-real-ip` que recibió; en build e ISR
+   (`/publico/*`) no se lee y va solo el secreto. El límite por visitante de
+   esas páginas se pone delante de Next, en el firewall de Vercel.
 3. La API (`api/middleware.py::_trusted_client_ip`) compara la cabecera en
    tiempo constante con `API_ORIGIN_SECRET` y `API_ORIGIN_SECRET_PREVIOUS`. Si
-   casa, la IP es `x-real-ip`; si no, la de antes (el nodo `10.19x` del proxy).
+   casa, la IP es `x-real-ip` o, si falta, el primer salto de `X-Forwarded-For`
+   (en build e ISR, la salida de Vercel); si no, la de antes (el nodo `10.19x`
+   del proxy). Acreditada y sin ninguna de las dos, cuenta en el cubo de la web
+   (`ORIGEN_MAX_CALLS`).
 
 Un fallo de configuración —secreto ausente o distinto en un lado— **no bloquea
 a nadie**: la API vuelve a contar por nodo del proxy. Por eso hay que
@@ -106,6 +112,10 @@ Anotar fecha y resultado en el RFC (§7 y criterios de aceptación).
 4. Comprobar el paso 4.2 (IPs públicas y distintas).
 5. **Render**: vaciar `API_ORIGIN_SECRET_PREVIOUS`. Redesplegar.
 
+Cambiarlo en Vercel vacía una vez la caché de datos de Next: las cabeceras de un
+`fetch` entran en su clave, y el secreto es una de ellas. Las páginas públicas se
+vuelven a pedir a la API al regenerarse; hacerlo con la API sana.
+
 Si se sospecha que el secreto se filtró, lo mismo, sin esperar: quien lo
 conoce puede elegir con qué IP cuenta en las cuotas, pero no autenticarse.
 
@@ -115,9 +125,7 @@ conoce puede elegir con qué IP cuenta en las cuotas, pero no autenticarse.
   Render. La API funciona y cuenta por nodo del proxy.
 - **La API no arranca: «API_ORIGIN_SECRET tiene que tener al menos 32
   caracteres»**: valor corto o mal pegado en Render.
-- **Siguen saliendo `10.x` con el secreto en los dos lados** (en rutas con
-  visitante; las de build e ISR de `/publico/*` salen siempre con `10.x`):
-  o los valores no coinciden o Vercel no aplica la regla (paso 3), o no llega
+- **Siguen saliendo `10.x` con el secreto en los dos lados**: o los valores no coinciden o Vercel no aplica la regla (paso 3), o no llega
   `x-real-ip` ni un `X-Forwarded-For` utilizable. El diagnóstico que lo
   distinguía (`api/diagnostico_proxy.py`) se retiró el 2026-11-07: recuperarlo
   de la historia de git (RFC §4) para volver a mirarlo.

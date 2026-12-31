@@ -6,13 +6,16 @@ respondiendo y nadie se enteraría.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable, Iterator
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock
 
 import pytest
 
+import api._middleware_ratelimit as rl
 import api.middleware as mw
 import db.repositories.api_keys as claves
 import services.pursuit_comments as comentarios
@@ -125,6 +128,68 @@ def test_un_fallo_de_bd_no_tumba_el_rate_limiter(
 
     ahora += mw._TIER_FALLO_TTL_S + 0.1
     assert mw._tier_de_clave("h3") == (True, 300)
+
+
+def test_un_fallo_de_bd_calla_la_consulta_de_todas_las_claves(
+    consultar: Callable[..., Mock], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lo que falla es la base, no la clave. El plazo cuenta desde el fallo, no desde que
+    empezó la consulta.
+    """
+    ahora = 1_000.0
+    monkeypatch.setattr(mw.time, "time", lambda: ahora)
+
+    def tardar_y_fallar(_key_hash: str) -> tuple[bool, int | None]:
+        nonlocal ahora
+        ahora += 10
+        raise RuntimeError("pool agotado")
+
+    doble = consultar(side_effect=tardar_y_fallar)
+
+    assert [mw._tier_de_clave(f"h{i}") for i in range(4)] == [(False, None)] * 4
+    doble.assert_called_once_with("h0")
+
+
+def test_las_claves_sin_comprobar_no_ocupan_todos_los_hilos_de_la_cuota(
+    consultar: Callable[..., Mock],
+) -> None:
+    """Por esos hilos pasa cada petición de la API: siempre queda alguno libre."""
+    suelta = threading.Event()
+
+    def esperar(_key_hash: str) -> tuple[bool, int | None]:
+        suelta.wait(timeout=5)
+        return True, 300
+
+    doble = consultar(side_effect=esperar)
+
+    with ThreadPoolExecutor(max_workers=mw._HILOS_CUOTA) as hilos:
+        pedidas = [hilos.submit(mw._tier_de_clave, f"h{i}") for i in range(mw._HILOS_CUOTA)]
+        libres = wait(pedidas, timeout=1, return_when=FIRST_COMPLETED).done
+        suelta.set()
+
+    assert libres and {hilo.result() for hilo in libres} == {(False, None)}
+    assert 0 < doble.call_count < mw._HILOS_CUOTA
+
+
+def test_una_clave_ya_vista_viva_conserva_su_cubo_aunque_no_se_pueda_preguntar(
+    consultar: Callable[..., Mock], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cuenta en el suyo, no en el de la IP, hasta que se la pueda volver a comprobar."""
+    ahora = 1_000.0
+    monkeypatch.setattr(mw.time, "time", lambda: ahora)
+    doble = consultar(return_value=(True, 300))
+    assert mw._tier_de_clave("viva") == (True, 300)
+    ahora += rl._TIER_CACHE_TTL_S + 1
+
+    # Los dos turnos ocupados: ni pregunta ni espera.
+    with rl._consultas_de_tier, rl._consultas_de_tier:
+        assert mw._tier_de_clave("viva") == (True, 300)
+    doble.assert_called_once_with("viva")
+
+    doble.side_effect = RuntimeError("BD caída")
+    assert mw._tier_de_clave("viva") == (True, 300)  # falla la suya
+    assert mw._tier_de_clave("viva") == (True, 300)  # y mientras se recuerda el fallo
+    assert mw._tier_de_clave("inventada") == (False, None)
 
 
 def test_la_cache_tiene_tope_y_expulsa_la_mas_antigua(

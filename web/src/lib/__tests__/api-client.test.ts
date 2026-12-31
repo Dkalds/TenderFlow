@@ -153,7 +153,8 @@ describe("fetchWithAuth — cancelación", () => {
       controller.abort();
       return Promise.reject(abortado());
     };
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 503, json }));
+    const respuesta = { ok: false, status: 503, headers: new Headers(), json };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(respuesta));
 
     const error = await fallo(fetchWithAuth("/api/v1/algo", { signal: controller.signal }));
 

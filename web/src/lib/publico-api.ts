@@ -1,6 +1,8 @@
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import type { components } from "@/generated/api";
+import { cabecerasDeOrigen } from "@/lib/cabeceras-origen";
 import { origenApi } from "@/lib/runtime-config";
+import { esRefPublica } from "@/lib/slug";
 
 /**
  * Acceso a `/api/v1/publico` desde Server Components.
@@ -132,11 +134,12 @@ function esperar(ms: number): Promise<void> {
 /**
  * ¿El código HTTP habla del servidor (reintentable) o del recurso (definitivo)?
  *
- * 408/425/429 son 4xx pero significan "ahora no, vuelve"; los 3xx aquí sólo
- * aparecen si un proxy se interpone, que tampoco es una afirmación sobre el
- * dato. El resto de 4xx —404, 410, 400, 422— sí lo son: la API contestó que ese
- * recurso no existe o que la petición no es válida, y en los dos casos la
- * respuesta correcta de la página pública es un 404, no un 500.
+ * 408/425/429 son 4xx pero significan "ahora no, vuelve"; una redirección, que
+ * sólo aparece si un proxy se interpone, no llega aquí: es un error de `fetch`
+ * (`redirect: "error"`), también transitorio. El resto de 4xx —404, 410, 400,
+ * 422— sí habla del recurso: la API contestó que no existe o que la petición no
+ * es válida, y en los dos casos la respuesta correcta de la página pública es un
+ * 404, no un 500.
  */
 function esTransitorio(estado: number): boolean {
   return estado >= 500 || estado < 400 || estado === 408 || estado === 425 || estado === 429;
@@ -149,7 +152,8 @@ async function intentar<T>(url: string, ruta: string): Promise<Resultado<T>> {
   try {
     respuesta = await fetch(url, {
       next: { revalidate: REVALIDAR_SEGUNDOS },
-      headers: { Accept: "application/json" },
+      redirect: "error",
+      headers: { Accept: "application/json", ...cabecerasDeOrigen() },
     });
   } catch (causa) {
     return { tipo: "transitorio", error: new ErrorApiPublica(ruta, null, causa) };
@@ -214,9 +218,11 @@ async function pedir<T>(ruta: string): Promise<T | null> {
  * `null` **solo** si la API dijo que no existe o que no es publicable. Si no se
  * pudo preguntar, esto lanza: la ficha prefiere fallar y seguir sirviendo la
  * copia anterior antes que declararse desaparecida ante un rastreador.
+ *
+ * Una referencia imposible es ausencia sin preguntar: la API diría lo mismo.
  */
-export function obtenerLicitacion(ref: string): Promise<LicitacionPublica | null> {
-  return pedir<LicitacionPublica>(`/licitaciones/${encodeURIComponent(ref)}`);
+export async function obtenerLicitacion(ref: string): Promise<LicitacionPublica | null> {
+  return esRefPublica(ref) ? pedir<LicitacionPublica>(`/licitaciones/${ref}`) : null;
 }
 
 /**

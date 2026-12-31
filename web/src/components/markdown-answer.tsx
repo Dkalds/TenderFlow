@@ -1,8 +1,10 @@
 "use client";
 
 import * as React from "react";
+import { ExternalLink } from "lucide-react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 
 /** El enlace Markdown a la ficha de un expediente, con el id tal cual a la vista. */
 function enlaceAFicha(id: string): string {
@@ -57,7 +59,7 @@ function tieneControlOBarraInvertida(texto: string): boolean {
  * hagan al modelo emitir `[ver oferta](https://dominio-atacante)`: un enlace
  * que parece nuestro y no lo es. Solo se pinta como enlace una ruta interna
  * (`/detalle?lic=…`, la que fabrica {@link linkifyExpedientes}), un ancla,
- * `mailto:` o una URL `http(s)`, estas últimas marcadas como externas. Todo lo
+ * `mailto:` o una URL `http(s)`, estas dos con su destino a la vista. Todo lo
  * demás —`javascript:`, `data:`, `//host`, esquemas raros, rutas con control o
  * barra invertida, que el navegador reinterpreta como `//host`— devuelve
  * `null` y la respuesta muestra solo el texto.
@@ -76,17 +78,50 @@ export function clasificarEnlace(href: string | undefined): TipoDeEnlace | null 
   return null;
 }
 
+/**
+ * A dónde lleva de verdad un enlace que sale de la aplicación, o `null` si su
+ * texto ya lo dice entero. El texto lo elige el modelo y puede nombrar otro
+ * sitio. `hostname` da el dominio sin usuario delante y en punycode.
+ */
+function destinoVisible(href: string, texto: React.ReactNode): string | null {
+  const { protocol, hostname, origin, pathname, search } = new URL(href);
+  if (protocol === "mailto:") {
+    const direccion = pathname || search;
+    return texto === direccion ? null : direccion;
+  }
+  return typeof texto === "string" && `${texto}/`.startsWith(`${origin}/`) ? null : hostname;
+}
+
+const ENLACE = "text-primary underline hover:no-underline";
+
 const COMPONENTES: Components = {
   a: ({ children, href }) => {
     const tipo = clasificarEnlace(href);
-    if (tipo === null) return <span>{children}</span>;
+    if (!href || tipo === null) return <span>{children}</span>;
+    if (tipo === "interno") {
+      return (
+        <a href={href} className={ENLACE}>
+          {children}
+        </a>
+      );
+    }
+    const destino = destinoVisible(href, children);
+    const externo = tipo === "externo";
     return (
-      <a
-        href={href}
-        className="text-primary underline hover:no-underline"
-        {...(tipo === "externo" ? { target: "_blank", rel: "noopener noreferrer nofollow" } : {})}
-      >
+      <a href={href} className={ENLACE} {...(externo ? { target: "_blank", rel: "noopener noreferrer nofollow" } : {})}>
         {children}
+        {destino && (
+          <>
+            {" "}
+            <bdi className="wrap-break-word">({destino})</bdi>
+          </>
+        )}
+        {externo && (
+          <>
+            <ExternalLink className="ml-1 inline h-3 w-3" aria-hidden="true" />
+            <AvisoPestanaNueva />
+          </>
+        )}
       </a>
     );
   },

@@ -13,8 +13,8 @@ panel de administración la lista y la mueve de estado
   ser el único.
 - **A quien pedía acceso** no se le escribía nunca, pese a que la página de
   gracias le promete literalmente que "la respuesta llega por correo"
-  (``web/src/app/(publico)/solicitud-recibida/page.tsx``). Prometer un correo
-  que el sistema no sabe enviar es la clase de incumplimiento que se paga en
+  (``web/src/app/(publico-dinamico)/solicitud-recibida/page.tsx``). Prometer un
+  correo que el sistema no sabe enviar es la clase de incumplimiento que se paga en
   confianza justo con quien acaba de dar su dirección.
 
 **Lo que este módulo NO hace: conceder el acceso.** Conceder es escribir una

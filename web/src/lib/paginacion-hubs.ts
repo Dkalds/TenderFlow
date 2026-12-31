@@ -36,6 +36,9 @@
  * apunta siempre a la forma `?p=N`, queda como segunda línea.
  */
 
+/** Hasta dónde pagina la API (`_MAX_OFFSET_PUBLICO` en `api/routes/publico.py`): más allá, 422. */
+export const OFFSET_MAXIMO = 10_000;
+
 /** Prefijo del árbol interno, `app/(publico)/hub-paginado/`. */
 export const PREFIJO_PAGINACION_INTERNA = "/hub-paginado";
 

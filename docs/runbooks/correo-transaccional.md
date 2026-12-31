@@ -50,7 +50,10 @@ Lo que el mailer garantiza a todos, sea cual sea el backend:
   apaga solo ese correo (`url_de_baja_de_tipo`). `GET` atiende a la persona que
   pulsa el enlace; `POST` en la misma ruta atiende al cliente de correo que ejecuta la baja en
   un clic (Gmail, Yahoo y Outlook mandan ese POST sin cookies y no siguen
-  redirecciones, de ahí que el POST responda 200 y no 303).
+  redirecciones, de ahí que el POST responda 200 y no 303) y al botón de la
+  página `/baja-correo` de la web, que recibe los mismos datos firmados. **La web se
+  publica después de la API** (`deploy.yml`): la API solo puede enlazar a una página
+  que ya esté publicada.
 - **Adjuntos** (`Mensaje.adjuntos`, desde 2026-09-15). Por SMTP el
   `multipart/alternative` de siempre pasa a ser la primera parte de un
   `multipart/mixed`; por los dos ESP el contenido viaja en base64 dentro del

@@ -12,9 +12,10 @@
  * escritas, desplegadas y muertas.
  *
  * Con esta lista, publicar una página es añadir una fila. El test
- * `src/__tests__/rutas-publicas.test.ts` enumera los `page.tsx` del grupo
- * `(publico)` desde el sistema de ficheros y falla si alguno no está aquí, de
- * modo que la próxima página no puede nacer huérfana en silencio.
+ * `src/__tests__/rutas-publicas.test.ts` enumera los `page.tsx` de los grupos
+ * `(publico)` (prerenderizadas) y `(publico-dinamico)` (con nonce) desde el
+ * sistema de ficheros y falla si alguno no está aquí o cuelga del grupo que no es,
+ * de modo que la próxima página no puede nacer huérfana en silencio.
  *
  * ## Lo que esta lista NO cubre
  *
@@ -162,6 +163,15 @@ export const PAGINAS_PUBLICAS: readonly PaginaPublica[] = [
     // definición y la abre. Superficie de credenciales, como la anterior.
     ruta: "/verificar-correo",
     coincidencia: "prefijo",
+    prerenderizada: false,
+    rastreable: false,
+    sitemap: null,
+  },
+  {
+    // Confirma la baja de un correo: quien quiere dejar de recibirlo no quiere
+    // antes iniciar sesión. Dinámica (lee `searchParams`).
+    ruta: "/baja-correo",
+    coincidencia: "exacta",
     prerenderizada: false,
     rastreable: false,
     sitemap: null,

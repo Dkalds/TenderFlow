@@ -30,6 +30,7 @@ describe("sesión", () => {
     "/login",
     "/restablecer-contrasena",
     "/verificar-correo",
+    "/baja-correo?k=clave&t=firma",
     "/robots.txt",
     "/sitemap.xml",
     "/sitemap/3.xml",

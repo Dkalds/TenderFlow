@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { obtenerCobertura } from "@/app/(publico)/cobertura/_lib/cobertura-api";
 import {
   ErrorApiPublica,
   MIN_ANUNCIOS_INDICE_ORGANOS,
@@ -47,8 +48,27 @@ describe("origen y política de caché", () => {
 
     expect(pedidos).toHaveBeenCalledWith(`${origen ?? "http://localhost:8080"}/api/v1/publico/hubs`, {
       next: { revalidate: 3600 },
+      redirect: "error",
       headers: { Accept: "application/json" },
     });
+  });
+
+  it.each([
+    ["las páginas públicas", obtenerHubs, { ccaa: [], cpv: [] }],
+    ["la cobertura", obtenerCobertura, { fuentes: [] }],
+  ])("%s se acreditan ante la API como peticiones de la web", async (_n, pedir, cuerpo) => {
+    vi.stubEnv("API_ORIGIN_SECRET", "s".repeat(64));
+    responde(cuerpo);
+
+    await pedir();
+
+    expect(pedidos).toHaveBeenCalledExactlyOnceWith(
+      expect.any(String),
+      expect.objectContaining({
+        redirect: "error",
+        headers: { Accept: "application/json", "x-tf-origin-secret": "s".repeat(64) },
+      }),
+    );
   });
 });
 
@@ -146,11 +166,25 @@ describe("degradación solo en el build deliberadamente sin backend", () => {
 });
 
 describe("obtenerLicitacion", () => {
-  it("escapa la referencia antes de meterla en la ruta y devuelve el anuncio", async () => {
-    responde({ ref: "a/b", titulo: "Obras" });
+  it("pide el anuncio por su referencia, tal como la da la API", async () => {
+    responde({ ref: "UEEtUy8yMDI2_-", titulo: "Obras" });
 
-    await expect(obtenerLicitacion("a/b")).resolves.toEqual({ ref: "a/b", titulo: "Obras" });
-    expect(urlPedida().href).toBe("http://backend:8080/api/v1/publico/licitaciones/a%2Fb");
+    await expect(obtenerLicitacion("UEEtUy8yMDI2_-")).resolves.toEqual({ ref: "UEEtUy8yMDI2_-", titulo: "Obras" });
+    expect(urlPedida().href).toBe("http://backend:8080/api/v1/publico/licitaciones/UEEtUy8yMDI2_-");
+  });
+
+  it.each([
+    ["con una barra", "a/b"],
+    ["con un carácter escapado", "a%2Fb"],
+    ["con un punto", "wp-login.php"],
+    ["vacía", ""],
+    ["de una longitud que ningún identificador produce", "abcde"],
+    ["más larga que el tope de la API", "a".repeat(514)],
+  ])("una referencia imposible (%s) no existe, y no se le pregunta a la API", async (_caso, ref) => {
+    responde({ ref, titulo: "Obras" });
+
+    await expect(obtenerLicitacion(ref)).resolves.toBeNull();
+    expect(pedidos).not.toHaveBeenCalled();
   });
 });
 

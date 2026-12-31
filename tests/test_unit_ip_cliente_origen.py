@@ -22,6 +22,8 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
+import api.middleware as mw
+from api._middleware_ratelimit import ORIGEN_MAX_CALLS, PUBLIC_MAX_CALLS, _rate_bucket
 from api.middleware import CABECERA_SECRETO_ORIGEN, ObservabilityMiddleware, _trusted_client_ip
 from config.settings import Settings
 
@@ -119,6 +121,36 @@ def test_en_rotacion_valen_los_dos_y_se_comparan_siempre_ambos(secreto: str) -> 
     assert cmp.call_count == 2
 
 
+@pytest.mark.parametrize(
+    ("cabeceras", "cubo", "tope"),
+    [
+        ({CABECERA_SECRETO_ORIGEN: SECRETO}, "origen", ORIGEN_MAX_CALLS),
+        ({CABECERA_SECRETO_ORIGEN: SECRETO, "X-Real-IP": "no-es-una-ip"}, "origen", None),
+        # La salida de Vercel sigue siendo un cliente más, con su tope.
+        (
+            {CABECERA_SECRETO_ORIGEN: SECRETO, "X-Forwarded-For": f"{VISITANTE}, {NODO_RENDER}"},
+            f"publico:ip:{VISITANTE}",
+            PUBLIC_MAX_CALLS,
+        ),
+        ({}, f"publico:ip:{NODO_RENDER}", PUBLIC_MAX_CALLS),
+        ({CABECERA_SECRETO_ORIGEN: "c" * 64}, f"publico:ip:{NODO_RENDER}", PUBLIC_MAX_CALLS),
+    ],
+    ids=["sin-ip", "ip-no-valida", "salida-de-vercel", "sin-secreto", "secreto-invalido"],
+)
+def test_la_web_acreditada_sin_visitante_no_comparte_cubo_con_el_nodo(
+    cabeceras: dict[str, str], cubo: str, tope: int | None
+) -> None:
+    with _con_settings(_settings_con_secretos()):
+        clave, aplicado = _rate_bucket("/api/v1/publico/hubs", mw._client_key(_peticion(cabeceras)))
+    assert clave == cubo
+    assert aplicado == (tope or ORIGEN_MAX_CALLS)
+
+
+def test_el_cupo_de_la_web_pasa_de_lo_que_suman_los_nodos_del_proxy() -> None:
+    """Seis nodos medidos: con menos, la web tendría menos cuota que sin acreditarse."""
+    assert ORIGEN_MAX_CALLS > 6 * PUBLIC_MAX_CALLS
+
+
 def test_el_access_log_lleva_la_ip_verificada_y_no_el_secreto() -> None:
     async def handler(request: Request) -> Response:
         return JSONResponse({"ok": True})
@@ -201,8 +233,27 @@ class TestFrontendMandaLaMismaCabecera:
             {**cabecera, "op": "set", "args": "$API_ORIGIN_SECRET", "env": ["API_ORIGIN_SECRET"]},
         ]
 
-    def test_el_prefetch_ssr_manda_la_misma_cabecera(self) -> None:
-        fuente = (self._WEB / "src" / "lib" / "server-prefetch.ts").read_text(encoding="utf-8")
+    def test_el_servidor_de_next_manda_la_misma_cabecera(self) -> None:
+        fuente = (self._WEB / "src" / "lib" / "cabeceras-origen.ts").read_text(encoding="utf-8")
         assert f'"{CABECERA_SECRETO_ORIGEN}"' in fuente
         assert "process.env.API_ORIGIN_SECRET" in fuente
         assert "NEXT_PUBLIC_API_ORIGIN_SECRET" not in fuente
+
+    def test_todo_fetch_directo_del_servidor_de_next_se_acredita(self) -> None:
+        """Y no sigue redirecciones: el secreto solo va a la API."""
+        # Donde se define, y el cliente tipado, que lo usa el navegador.
+        ajenos = {"runtime-config.ts", "api-client.ts"}
+        directos = {
+            fichero.relative_to(self._WEB).as_posix(): fuente
+            for fichero in (self._WEB / "src").rglob("*.ts*")
+            if "__tests__" not in fichero.parts
+            and fichero.name not in ajenos
+            and "origenApi()" in (fuente := fichero.read_text(encoding="utf-8"))
+        }
+        assert "src/lib/server-prefetch.ts" in directos
+        sin_acreditar = [
+            nombre
+            for nombre, fuente in directos.items()
+            if "cabecerasDeOrigen(" not in fuente or 'redirect: "error"' not in fuente
+        ]
+        assert sin_acreditar == []

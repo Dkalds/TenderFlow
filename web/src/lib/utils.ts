@@ -403,6 +403,12 @@ export function formatRelativeHours(hoursAgo: number | null | undefined, locale 
   return rtf.format(-Math.round(hoursAgo / 24), "day");
 }
 
+/** Lo que falta para poder reintentar ("dentro de 14 minutos"), redondeado hacia arriba. */
+export function formatEspera(segundos: number, locale = "es-ES"): string {
+  const rtf = new Intl.RelativeTimeFormat(locale);
+  return segundos < 60 ? rtf.format(segundos, "second") : rtf.format(Math.ceil(segundos / 60), "minute");
+}
+
 /**
  * Truncate text with ellipsis.
  */

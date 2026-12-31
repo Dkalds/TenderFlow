@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { QueryClient, dehydrate, type DehydratedState, type QueryKey } from "@tanstack/react-query";
+import { cabecerasDeOrigen } from "@/lib/cabeceras-origen";
 import { origenApi } from "@/lib/runtime-config";
 
 /**
@@ -44,16 +45,8 @@ import { origenApi } from "@/lib/runtime-config";
  * `force-dynamic` sigue en `(dashboard)/layout.tsx` por privacidad; ahora
  * además el render de servidor hace algo útil.
  *
- * **Cuentan por la IP del visitante, no por la del servidor de Next.** Estas
- * peticiones salen de la IP de egreso de Vercel, compartida por todos, y el
- * rate-limit de la API es por IP (`api/middleware.py::_client_key`). Por eso
- * mandan el `x-real-ip` que Vercel puso en la request y, para que la API se lo
- * crea, el secreto de origen en {@link CABECERA_SECRETO_ORIGEN} (opción B del
- * RFC 2026-10-24). El secreto es una variable **de servidor**
- * (`API_ORIGIN_SECRET`, nunca `NEXT_PUBLIC_*`): este módulo solo corre en el
- * servidor (`next/headers`) y Next no inyecta en el bundle del navegador las
- * variables sin ese prefijo. Sin la variable no se manda nada y la API cuenta
- * estas llamadas como antes. Aun así, que sean pocas por ruta.
+ * **Cuentan por la IP del visitante, no por la del servidor de Next**
+ * (`lib/cabeceras-origen.ts`). Aun así, que sean pocas por ruta.
  */
 
 /**
@@ -83,34 +76,19 @@ export interface ConsultaServidor {
 }
 
 /**
- * Cabecera del secreto compartido con la API. La misma que pone
- * `web/vercel.json` al reenviar `/api/*` y que verifica
- * `api/middleware.py::_trusted_client_ip` (`CABECERA_SECRETO_ORIGEN`).
- */
-export const CABECERA_SECRETO_ORIGEN = "x-tf-origin-secret"; // pragma: allowlist secret -- nombre de cabecera
-
-/**
  * Cabeceras de cada petición del prefetch. La cookie de sesión es de este
  * origen (el navegador la manda a `/api/*` porque `next.config.ts` lo proxya);
- * reenviarla es lo mismo que hace el rewrite, sólo que desde el servidor. El
- * secreto y la IP del visitante, solo si hay secreto: sin él la API no se
- * creería la IP y no hay por qué mandarla.
+ * reenviarla es lo mismo que hace el rewrite, sólo que desde el servidor.
  */
 export function cabecerasHaciaApi(cookie: string, entrantes: Pick<Headers, "get">): Record<string, string> {
-  const cabeceras: Record<string, string> = { cookie, accept: "application/json" };
-  const secreto = process.env.API_ORIGIN_SECRET;
-  const ipVisitante = entrantes.get("x-real-ip");
-  if (secreto) {
-    cabeceras[CABECERA_SECRETO_ORIGEN] = secreto;
-    if (ipVisitante) cabeceras["x-real-ip"] = ipVisitante;
-  }
-  return cabeceras;
+  return { cookie, accept: "application/json", ...cabecerasDeOrigen(entrantes) };
 }
 
 async function pedir(consulta: ConsultaServidor, cabeceras: Record<string, string>): Promise<unknown> {
   const res = await fetch(`${origenApi()}${consulta.path}`, {
     headers: cabeceras,
     cache: "no-store",
+    redirect: "error",
     signal: AbortSignal.timeout(PRESUPUESTO_PREFETCH_MS),
   });
   if (!res.ok) throw new Error(`prefetch ${consulta.path}: ${res.status}`);

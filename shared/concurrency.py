@@ -18,6 +18,7 @@ _CPU_LIMITER: CapacityLimiter | None = None
 _KDF_LIMITER: CapacityLimiter | None = None
 _LLM_LIMITER: CapacityLimiter | None = None
 _PDF_LIMITER: CapacityLimiter | None = None
+_PUBLICO_LIMITER: CapacityLimiter | None = None
 
 #: Contraseñas que se pueden estar hasheando o verificando a la vez. Argon2id con
 #: los parámetros por defecto reserva 64 MiB por operación y mantiene 4 carriles
@@ -33,6 +34,10 @@ LLM_TOKENS = 8
 #: PDF que se leen a la vez. Cada uno arranca un proceso y retiene su hilo hasta
 #: 15 s si PDFium se cuelga (``shared/texto_pdf.py``).
 PDF_TOKENS = 2
+
+#: Lecturas anónimas (``/publico``) a la vez: usan como mucho 4 de las 12 conexiones
+#: de lectura de producción (``render.yaml``); el resto queda para las organizaciones.
+PUBLICO_TOKENS = 4
 
 
 def _limiter_tokens(setting_name: str, default: int) -> int:
@@ -86,11 +91,20 @@ def pdf_limiter() -> CapacityLimiter:
     return _PDF_LIMITER
 
 
+def publico_limiter() -> CapacityLimiter:
+    """Bulkhead de las lecturas anónimas (:data:`PUBLICO_TOKENS`)."""
+    global _PUBLICO_LIMITER
+    if _PUBLICO_LIMITER is None:
+        _PUBLICO_LIMITER = CapacityLimiter(PUBLICO_TOKENS)
+    return _PUBLICO_LIMITER
+
+
 def reset_limiters() -> None:
     """Descarta los limiters cacheados (tests que cambian settings)."""
-    global _ML_LIMITER, _CPU_LIMITER, _KDF_LIMITER, _LLM_LIMITER, _PDF_LIMITER
+    global _ML_LIMITER, _CPU_LIMITER, _KDF_LIMITER, _LLM_LIMITER, _PDF_LIMITER, _PUBLICO_LIMITER
     _PDF_LIMITER = None
     _ML_LIMITER = None
     _CPU_LIMITER = None
     _KDF_LIMITER = None
     _LLM_LIMITER = None
+    _PUBLICO_LIMITER = None

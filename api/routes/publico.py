@@ -27,6 +27,9 @@ tabla se queda entera detrás del login. Decisión del dueño del producto.
 **Entrada de internet, salida sin 5xx.** ``scripts/fuzz_api_contract.py``
 mantiene ``KNOWN_5XX`` a cero: una referencia inventada tiene que acabar en un
 404 limpio. Por eso ``decodificar_ref`` devuelve ``None`` en vez de lanzar.
+
+**Lecturas con cupo propio.** Todo lo que toca la base va por ``run_publico``, no
+por ``run_db``: lo anónimo usa como mucho una parte de las conexiones de lectura.
 """
 
 from __future__ import annotations
@@ -38,7 +41,7 @@ from typing import Literal, NamedTuple
 from fastapi import APIRouter, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
-from api.concurrency import run_db
+from api.concurrency import run_publico
 from db.repositories.identidad import resolver_id_licitacion
 from db.repositories.publico import FilaLicitacionPublica, FilaLotePublico, PublicoRepository
 from observability.logging import get_logger
@@ -71,6 +74,10 @@ _CACHE_PUBLICA = "public, max-age=300, s-maxage=3600, stale-while-revalidate=864
 # consumidor son rastreadores y el coste de una página grande lo paga Postgres.
 _MAX_LIMITE_PUBLICO = 100
 
+# Hasta dónde se puede paginar (docs/rfc/2026-11-06-rfc-offset-publico.md).
+# `Paginacion`, en la web, corta en este mismo número.
+_MAX_OFFSET_PUBLICO = 10_000
+
 # Tope de un tramo de sitemap: 50.000, el máximo del protocolo. El único consumidor
 # (`SITEMAP_POR_FICHERO` en `web/src/lib/publico-api.ts`) pide menos, pero bajar
 # el `maximum` de `limit` estrecha el contrato público y
@@ -89,6 +96,9 @@ class EntradaSitemap(BaseModel):
     ccaa: str | None = None
     titulo: str
     actualizado: str | None = None
+
+
+_ENTRADAS_SITEMAP: TypeAdapter[list[EntradaSitemap]] = TypeAdapter(list[EntradaSitemap])
 
 
 #: Validador de las fechas de la proyección, que en Postgres son ``TEXT``.
@@ -238,7 +248,7 @@ async def listar_publicas(
         description="Slug del órgano de contratación (F6.5)",
     ),
     limit: int = Query(50, ge=1, le=_MAX_LIMITE_PUBLICO),
-    offset: int = Query(0, ge=0, le=1_000_000),
+    offset: int = Query(0, ge=0, le=_MAX_OFFSET_PUBLICO),
 ) -> Pagina[LicitacionPublica]:
     """Anuncios publicables, del más reciente al más antiguo.
 
@@ -259,10 +269,10 @@ async def listar_publicas(
     listas van sin umbral de volumen: la página de un órgano con un solo
     anuncio existe aunque no entre en el índice de ``/publico/hubs``.
     """
-    if await run_db(_slug_desconocido, ccaa, organo):
+    if await run_publico(_slug_desconocido, ccaa, organo):
         response.headers["Cache-Control"] = _CACHE_SIN_RESULTADOS
         return Pagina[LicitacionPublica](total=0, limit=limit, offset=offset, items=[])
-    filas = await run_db(
+    filas = await run_publico(
         _repo.listar,
         ccaa_slug=ccaa,
         cpv_prefijo=cpv,
@@ -270,7 +280,7 @@ async def listar_publicas(
         limite=limit,
         desplazamiento=offset,
     )
-    total = await run_db(_repo.contar, ccaa_slug=ccaa, cpv_prefijo=cpv, organo_slug=organo)
+    total = await run_publico(_repo.contar, ccaa_slug=ccaa, cpv_prefijo=cpv, organo_slug=organo)
     response.headers["Cache-Control"] = _CACHE_PUBLICA
     return Pagina[LicitacionPublica](
         total=total, limit=limit, offset=offset, items=[_a_dto(f) for f in filas]
@@ -302,14 +312,14 @@ async def ficha_publica(ref: str, response: Response) -> LicitacionPublica:
     # correo) sigue resolviendo: la ficha sale con su `ref` vigente y la página
     # compara y redirige con 308. La redirección es indefinida: la tabla de
     # alias es pequeña y un enlace en Google no caduca.
-    resuelto = await run_db(resolver_id_licitacion, id_pedido)
+    resuelto = await run_publico(resolver_id_licitacion, id_pedido)
     id_externo = resuelto.id_externo if resuelto is not None else id_pedido
 
-    fila = await run_db(_repo.ficha, id_externo)
+    fila = await run_publico(_repo.ficha, id_externo)
     if fila is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontrada.")
 
-    lotes = await run_db(_repo.lotes_de, id_externo)
+    lotes = await run_publico(_repo.lotes_de, id_externo)
     response.headers["Cache-Control"] = _CACHE_PUBLICA
     return _a_dto(fila, lotes)
 
@@ -491,7 +501,7 @@ async def hubs(response: Response) -> Hubs:
     los enlaces de la portada— quieren todas a la vez, y así una página de
     índice hace una llamada en vez de tres.
     """
-    instantanea = await run_db(_hubs_vigentes)
+    instantanea = await run_publico(_hubs_vigentes)
     if instantanea.degradada:
         # Unas listas vacías no son «no hay hubs»: el sitemap y los índices las
         # publicarían como un corpus que se encogió. Un 5xx deja el HTML anterior.
@@ -533,8 +543,8 @@ async def resumen_sitemap(response: Response) -> ResumenSitemap:
     duplicaría el ``WHERE`` de publicabilidad en dos rutas que tendrían que
     moverse a la vez.
     """
-    total = await run_db(_repo.contar)
-    actualizado = await run_db(_repo.ultima_incorporacion)
+    total = await run_publico(_repo.contar)
+    actualizado = await run_publico(_repo.ultima_incorporacion)
     response.headers["Cache-Control"] = _CACHE_PUBLICA
     return ResumenSitemap(total=total, actualizado=actualizado)
 
@@ -544,32 +554,37 @@ async def resumen_sitemap(response: Response) -> ResumenSitemap:
     response_model=list[EntradaSitemap],
     summary="Tramo de URLs para un fichero de sitemap",
 )
-def entradas_sitemap(
-    response: Response,
+async def entradas_sitemap(
     offset: int = Query(0, ge=0, le=10_000_000),
     limit: int = Query(1000, ge=1, le=_MAX_ENTRADAS_SITEMAP),
-) -> list[EntradaSitemap]:
+) -> Response:
     """Un tramo estable de expedientes publicables.
 
     El orden lo fija el repositorio por ``id_externo`` y no por fecha: con orden
     temporal, un expediente republicado saltaría de fichero y el mismo tramo
     devolvería URLs distintas en cada regeneración.
 
-    Es ``def`` y no ``async def``: la consulta y el armado de hasta
-    ``_MAX_ENTRADAS_SITEMAP`` modelos son trabajo de hilo, y en el event loop
-    competían con el resto de la API por cada petición anónima.
+    La respuesta se arma y se serializa en el hilo, no en el event loop.
     """
-    filas = _repo.pagina_de_sitemap(desplazamiento=offset, tamano=limit)
-    response.headers["Cache-Control"] = _CACHE_PUBLICA
-    return [
-        EntradaSitemap(
-            ref=codificar_ref(str(f["id_externo"])),
-            ccaa=f.get("ccaa"),
-            titulo=str(f["titulo"]),
-            actualizado=str(f["fecha_extraccion"]) if f.get("fecha_extraccion") else None,
+
+    def _tramo() -> bytes:
+        return _ENTRADAS_SITEMAP.dump_json(
+            [
+                EntradaSitemap(
+                    ref=codificar_ref(str(f["id_externo"])),
+                    ccaa=f.get("ccaa"),
+                    titulo=str(f["titulo"]),
+                    actualizado=str(f["fecha_extraccion"]) if f.get("fecha_extraccion") else None,
+                )
+                for f in _repo.pagina_de_sitemap(desplazamiento=offset, tamano=limit)
+            ]
         )
-        for f in filas
-    ]
+
+    return Response(
+        await run_publico(_tramo),
+        media_type="application/json",
+        headers={"Cache-Control": _CACHE_PUBLICA},
+    )
 
 
 # ---------------------------------------------------------------------------

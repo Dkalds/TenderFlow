@@ -6,16 +6,21 @@ Sin base de datos: qué devuelve cada consulta lo cubren ``test_routes_publico.p
 
 from __future__ import annotations
 
-import inspect
+import asyncio
+import threading
 from collections.abc import Iterator
 from typing import Any
 from unittest.mock import Mock
 
+import httpx2 as httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+import api.concurrency as concurrencia
 from api.routes import publico
+from shared.concurrency import PUBLICO_TOKENS, publico_limiter, reset_limiters
+from shared.public_ref import codificar_ref
 
 _HUB_CCAA = {"slug": "comunidad-de-madrid", "nombre": "Comunidad de Madrid", "total": 3}
 _HUB_ORGANO = {"slug": "ayuntamiento-de-segovia", "nombre": "Ayuntamiento de Segovia", "total": 5}
@@ -149,6 +154,80 @@ def test_un_tramo_de_sitemap_conserva_su_tope_de_cincuenta_mil_entradas(
     assert repo.pagina_de_sitemap.call_args.kwargs["tamano"] == 50_000
 
 
-def test_el_sitemap_arma_su_respuesta_en_un_hilo() -> None:
-    """``async def`` armaría y validaría hasta 50.000 modelos sobre el event loop."""
-    assert not inspect.iscoroutinefunction(publico.entradas_sitemap)
+def test_el_listado_no_salta_mas_de_diez_mil_anuncios(cliente: TestClient, repo: Mock) -> None:
+    assert cliente.get("/api/v1/publico/licitaciones?offset=10001").status_code == 422
+    repo.listar.assert_not_called()
+    _listar(cliente, "offset=10000")
+
+
+async def _pedir_en_este_hilo(ruta: str) -> httpx.Response:
+    """Como ``cliente``, pero en el event loop de quien llama."""
+    app = FastAPI()
+    app.include_router(publico.router, prefix="/api/v1")
+    transporte = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transporte, base_url="http://api") as http:
+        return await http.get(f"/api/v1/publico/{ruta}")
+
+
+def test_el_sitemap_arma_su_respuesta_en_un_hilo(
+    repo: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Se arma y se serializa fuera del event loop."""
+    repo.pagina_de_sitemap.return_value = [
+        {"id_externo": "2026/1", "ccaa": None, "titulo": "Red", "fecha_extraccion": "2026-12-30"}
+    ]
+    hilos: list[int] = []
+    serializar = publico._ENTRADAS_SITEMAP.dump_json
+
+    def espia(entradas: list[publico.EntradaSitemap]) -> bytes:
+        hilos.append(threading.get_ident())
+        return serializar(entradas)
+
+    monkeypatch.setattr(publico, "_ENTRADAS_SITEMAP", Mock(dump_json=espia))
+
+    respuesta = asyncio.run(_pedir_en_este_hilo("sitemap/entradas"))
+
+    assert respuesta.json() == [
+        {
+            "ref": codificar_ref("2026/1"),
+            "ccaa": None,
+            "titulo": "Red",
+            "actualizado": "2026-12-30",
+        }
+    ]
+    assert respuesta.headers["Content-Type"] == "application/json"
+    assert respuesta.headers["Cache-Control"], "tiene que seguir declarando caché"
+    assert hilos and threading.get_ident() not in hilos
+
+
+@pytest.mark.parametrize(
+    "ruta",
+    [
+        "licitaciones",
+        f"licitaciones/{codificar_ref('2026/1')}",
+        "hubs",
+        "sitemap/resumen",
+        "sitemap/entradas",
+    ],
+)
+def test_lo_anonimo_no_se_queda_con_todas_las_lecturas(
+    repo: Mock, monkeypatch: pytest.MonkeyPatch, ruta: str
+) -> None:
+    """Con su cupo lleno, lo público es un 503 sin consultar y el resto de la API lee."""
+    monkeypatch.setattr(concurrencia, "_PUBLICO_ESPERA_S", 0.05)
+    reset_limiters()
+
+    async def main() -> tuple[httpx.Response, str]:
+        for i in range(PUBLICO_TOKENS):
+            await publico_limiter().acquire_on_behalf_of(f"ocupante-{i}")
+        return await _pedir_en_este_hilo(ruta), await concurrencia.run_db(lambda: "leído")
+
+    try:
+        respuesta, lectura = asyncio.run(main())
+    finally:
+        reset_limiters()
+
+    assert respuesta.status_code == 503
+    assert respuesta.headers["Retry-After"] == "5"
+    assert repo.method_calls == []
+    assert lectura == "leído"

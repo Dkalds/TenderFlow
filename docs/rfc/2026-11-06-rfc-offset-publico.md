@@ -4,7 +4,8 @@ title: "Acotar el `offset` de `/publico` y paginar el sitemap por cursor"
 issue: "(sin issue: P2 «Auditoría del 2026-11-04: lo que quedó pendiente de migración o de decisión» de docs/IMPROVEMENT_BACKLOG.md, viñeta «API pública»)"
 author: agent:claude-code
 date: 2026-11-06
-status: approved
+status: partially-implemented
+evidence: "El listado, en el árbol (2026-12-31): `_MAX_OFFSET_PUBLICO` en api/routes/publico.py, el mismo corte en web/src/app/(publico)/_components/paginacion.tsx y tests/test_unit_publico_cotas.py. Falta el cursor `despues_de` del sitemap y retirar su `offset`."
 related:
   - "[[ADR-035-camino-de-peticion-sin-bloquear-el-event-loop]]"
 ---
@@ -90,4 +91,9 @@ sin caché (dos pasadas; 114.317 filas en el listado):
 Con 250.000 seguiría entrando la página de 100.000, que es la más lenta. La paginación de
 los hubs (`web/src/app/(publico)/_components/paginacion.tsx`) enlaza hasta la última página
 que da `total`: en el mismo cambio se corta en el tope, para no enlazar un 422. El test de
-contrato del paso 3 pasa a ser `offset=10_001`. Falta el `EXPLAIN` antes y después.
+contrato del paso 3 pasa a ser `offset=10_001`.
+
+`EXPLAIN (ANALYZE, BUFFERS)` en producción, 2026-12-31, con `offset` 10.000 y `limit` 50.
+Cruzando con `licitaciones` antes de cortar: 45.027 bloques y 6,9 s en frío, 139 ms en
+caliente. Cortando antes en la vista, que es como quedó: 4.562 bloques y 10 ms en
+caliente.

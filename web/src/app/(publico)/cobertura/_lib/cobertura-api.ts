@@ -1,5 +1,6 @@
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import type { Schemas } from "@/lib/api-types";
+import { cabecerasDeOrigen } from "@/lib/cabeceras-origen";
 import { origenApi } from "@/lib/runtime-config";
 
 /**
@@ -60,7 +61,8 @@ export async function obtenerCobertura(): Promise<Cobertura | null> {
   try {
     const respuesta = await fetch(url, {
       next: { revalidate: REVALIDAR_SEGUNDOS },
-      headers: { Accept: "application/json" },
+      redirect: "error",
+      headers: { Accept: "application/json", ...cabecerasDeOrigen() },
     });
     if (!respuesta.ok) {
       throw new Error(`La API pública respondió ${respuesta.status} a /cobertura`);
