@@ -11,7 +11,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import decision_automatica_sql, rows_to_dicts, typed_rows
+from db.repositories.base import (
+    PREFIJO_AUTO,
+    decision_automatica_sql,
+    rows_to_dicts,
+    typed_rows,
+)
 
 # Privado a propósito, como `_publicable_sql` en el detector: la misma definición
 # de «fila con sustancia» con la que la superficie pública decide si la publica.
@@ -45,6 +50,8 @@ class ParPorDecidir(TypedDict):
     canonica: LadoDelPar
     #: La duplicada se publicaría y la canónica no: confirmar borraría el contrato.
     canonica_sin_sustancia: bool
+    #: Nadie lo ha decidido todavía; ``False`` si vuelve porque su fuente releyó una fila.
+    sin_decidir: bool
 
 
 class AdjudicatarioDelPar(TypedDict):
@@ -59,17 +66,22 @@ class AdjudicatarioDelPar(TypedDict):
 
 _COLUMNAS_LADO: tuple[str, ...] = tuple(LadoDelPar.__annotations__)
 
-#: Lo que una regla puede decidir: un par que nadie ha mirado, o uno que ya
-#: decidió ella y cuyas filas se han vuelto a leer de la fuente desde entonces.
-_POR_DECIDIR = (
-    "((d.status = 'pending' AND d.resolved_at IS NULL) "
-    f"OR ({decision_automatica_sql('d')} "
-    "AND greatest(l.fecha_extraccion, lc.fecha_extraccion) > d.resolved_at))"
-)
-
 
 def _con_sustancia_sql(alias: str) -> str:
     return f"coalesce({_sustancia_sql(alias)} AND {universo_producto_sql(alias)}, false)"
+
+
+#: Lo que una regla puede decidir: un par que nadie ha mirado, o uno que ya
+#: decidió ella y cuyas filas se han vuelto a leer de la fuente desde entonces. El que
+#: rechazó porque la canónica no se publica vuelve en cuanto se publica: la etiqueta de
+#: tecnología que lo permite llega sin releer la fuente.
+_POR_DECIDIR = (
+    "((d.status = 'pending' AND d.resolved_at IS NULL) "
+    f"OR ({decision_automatica_sql('d')} "
+    "AND (greatest(l.fecha_extraccion, lc.fecha_extraccion) > d.resolved_at "
+    f"OR (d.status = 'rejected' AND d.resolved_by = '{PREFIJO_AUTO}canonica_no_publicable' "
+    f"AND {_con_sustancia_sql('lc')}))))"
+)
 
 
 def pares_por_decidir(limit: int) -> list[ParPorDecidir]:
@@ -90,7 +102,7 @@ def pares_por_decidir(limit: int) -> list[ParPorDecidir]:
             c.execute(
                 f"SELECT coalesce(d.clave_match, '') AS clave_match, {lados}, "
                 f"{_con_sustancia_sql('l')} AND NOT {_con_sustancia_sql('lc')} "
-                "AS canonica_sin_sustancia "
+                "AS canonica_sin_sustancia, d.resolved_at IS NULL AS sin_decidir "
                 "FROM licitaciones_duplicados d "
                 "JOIN licitaciones l ON l.id_externo = d.licitacion_id "
                 "JOIN licitaciones lc ON lc.id_externo = d.canonical_id "
@@ -109,6 +121,7 @@ def pares_por_decidir(limit: int) -> list[ParPorDecidir]:
             duplicada=_lado(f, "dup"),
             canonica=_lado(f, "can"),
             canonica_sin_sustancia=bool(f["canonica_sin_sustancia"]),
+            sin_decidir=bool(f["sin_decidir"]),
         )
         for f in filas
     ]

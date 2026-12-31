@@ -238,7 +238,7 @@ pliego_tech_merge_total = Counter(
 # ── Dedupe cross-fuente (RFC validacion-dedupe-linaje) ────────────────
 dedupe_marked_total = Counter(
     "dedupe_marked_total",
-    "Pares marcados como duplicados cross-fuente por detect_duplicates",
+    "Pares que un detector marca como duplicados y pendientes que la revisión confirma",
     ["source_pair", "status"],  # status: confirmed | pending
 )
 

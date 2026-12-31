@@ -11,15 +11,12 @@ consultas analíticas las excluyen vía
 :func:`db.sql_fragments.exclude_duplicados_sql`.
 
 Clave débil de matching: órgano normalizado (lower, sin acentos, sin formas
-societarias) + expediente nacional (el id natural sin namespace de fuente) +
-CPV a 4 dígitos.
-
-- Match completo (órgano + expediente + CPV4) → confianza 1.0, ``confirmed``.
-- Órgano + expediente sin CPV coincidente → confianza 0.8, ``pending``
-  (cola de revisión humana, mismo patrón que ``empresa_review_queue``;
-  el status vive en la propia tabla, preferencia del RFC). La cola se lee y
-  se resuelve en ``db/repositories/dedupe.py`` y se trabaja desde
-  ``/admin/revision/duplicados``.
+societarias) + expediente nacional (el id natural sin namespace de fuente). La
+marca nace siempre ``pending``, con confianza 0.8: la clave dice que dos filas
+pueden ser el mismo contrato, no que lo sean. Lo decide
+``services/dedupe_revision.py`` en el mismo cierre comparando lo que publican, y lo
+que decide se revisa en ``/admin/revision/duplicados``. El CPV a 4 dígitos se guarda
+en ``clave_match`` pero no filtra: dos plataformas a veces lo asignan distinto.
 
 Canónico: la fila PLACSP cuando existe (más detalle de adjudicación);
 si no, la más antigua por fecha de publicación/extracción; y a igualdad de
@@ -66,9 +63,11 @@ from prometheus_client import Counter
 from db.database import get_cursor, set_cursor
 from db.repositories import dedupe as dedupe_repo
 from db.repositories.dedupe import FilaDedupe
+from db.repositories.dedupe_revision import adjudicatarios_de
 from db.sql_fragments import periodo_canonico, plegar_organo
 from observability.logging import get_logger
 from observability.runtime_metrics import dedupe_marked_total, dedupe_match_rate
+from services.dedupe_revision import SENALES_DEL_CONTRATO, decidir
 from services.normalization import normalize_company
 from shared.cpv import cpv4 as _cpv4
 from shared.dates import a_fecha, fecha_de_plazo, hoy_peninsular
@@ -84,6 +83,7 @@ from shared.identidad_placsp import (
     expediente_sin_codigo_entidad,
     tramos_expediente,
 )
+from shared.normalization import fold_text
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence
@@ -395,8 +395,8 @@ def retirar_marcas_que_tapan() -> int:
 
     Corre al final del dedupe de cada conector (``scraper.connectors.base``) y
     mira todas las fuentes, no solo la suya: la marca suele quedarse tapando
-    cuando la duplicada pasa de anuncio a licitación, y el feed principal de
-    PLACSP, que es quien más transiciones trae, no corre el dedupe. Ver
+    cuando la duplicada pasa de anuncio a licitación, y esa transición la puede
+    traer otra fuente. Ver
     :func:`db.repositories.dedupe.retirar_marcas_que_tapan_una_licitacion`.
     """
     retiradas = dedupe_repo.retirar_marcas_que_tapan_una_licitacion()
@@ -418,8 +418,47 @@ def retirar_marcas_reciprocas() -> int:
     return retiradas
 
 
+#: (duplicada, canónica, clave de match).
+_Par = tuple[FilaDedupe, FilaDedupe, str]
+
+
+def _mejores_pares(pares: Sequence[_Par]) -> list[tuple[_Par, bool]]:
+    """Un par por duplicada, y si la revisión lo daría por bueno.
+
+    La marca es una por fila, y con órganos homónimos una fila tiene varias
+    candidatas. Gana la que pasaría :func:`services.dedupe_revision.decidir`; entre
+    esas, la que comparte más señales del contrato y, si empatan, la de mejor
+    :func:`_rango_canonico`.
+    """
+    adjudicatarios = adjudicatarios_de(
+        sorted({fila["id_externo"] for par in pares for fila in par[:2]})
+    )
+    mejores: dict[str, tuple[tuple[bool, int, tuple[int, str, str, str]], _Par]] = {}
+    for duplicada, canonica, clave in pares:
+        decision = decidir(
+            duplicada,
+            canonica,
+            clave_match=clave,
+            adj_duplicada=adjudicatarios.get(duplicada["id_externo"], ()),
+            adj_canonica=adjudicatarios.get(canonica["id_externo"], ()),
+        )
+        orden = (
+            decision.estado == "rejected",
+            -len(SENALES_DEL_CONTRATO.intersection(decision.senales)),
+            _rango_canonico(canonica),
+        )
+        mejor = mejores.get(duplicada["id_externo"])
+        if mejor is None or orden < mejor[0]:
+            mejores[duplicada["id_externo"]] = (orden, (duplicada, canonica, clave))
+    return [(par, not orden[0]) for orden, par in mejores.values()]
+
+
 def detect_duplicates(*, fuente: str) -> DedupeResult:
     """Detecta duplicados cross-fuente entre las filas nuevas de ``fuente``.
+
+    Toda marca nace ``pending``: nombre de órgano, expediente y CPV pueden
+    coincidir en dos órganos homónimos. La confirma, en el mismo cierre,
+    :func:`services.dedupe_revision.resolver_cola` con lo que publican las filas.
 
     Pensado para engancharse en ``_post_ingestion`` del runner de conectores
     (fail-open en el llamador) o ejecutarse manualmente tras un backfill.
@@ -449,7 +488,7 @@ def detect_duplicates(*, fuente: str) -> DedupeResult:
     for row in dedupe_repo.iter_filas_de_otras_fuentes_por_expediente(fuente, expedientes):
         por_expediente.setdefault(natural_expediente(str(row["id_externo"])), []).append(row)
 
-    marcas: list[tuple[str, str, str, float, str]] = []
+    pares: list[_Par] = []
     max_extraccion = watermark
     for row in nuevas:
         result.evaluadas += 1
@@ -462,15 +501,19 @@ def detect_duplicates(*, fuente: str) -> DedupeResult:
         for candidata in por_expediente.get(expediente, []):
             if normalize_organo(candidata.get("organo_contratacion")) != organo_norm:
                 continue
-            cpv_row, cpv_cand = _cpv4(row.get("cpv")), _cpv4(candidata.get("cpv"))
-            confianza = CONFIANZA_EXACTA if cpv_row and cpv_row == cpv_cand else CONFIANZA_REVISION
             canonica, duplicada = _pick_canonical(row, candidata)
             if _tapa_a_una_licitacion(canonica, duplicada):
                 continue
             clave = match_key(row.get("organo_contratacion"), expediente, row.get("cpv")) or ""
-            marcas.append(result.anotar(duplicada, canonica, clave, confianza))
+            pares.append((duplicada, canonica, clave))
 
-    dedupe_repo.marcar_duplicados(marcas)
+    elegidos = _mejores_pares(pares)
+    dedupe_repo.retirar_rechazos_automaticos(
+        [(dup["id_externo"], can["id_externo"]) for (dup, can, _), bueno in elegidos if bueno]
+    )
+    dedupe_repo.marcar_duplicados(
+        [result.anotar(dup, can, clave, CONFIANZA_REVISION) for (dup, can, clave), _ in elegidos]
+    )
     if max_extraccion and max_extraccion != watermark:
         set_cursor(cursor_source, last_seen_updated=max_extraccion)
     if result.evaluadas:
@@ -745,8 +788,8 @@ def _organos_emparejables(nombre: str | None) -> set[str]:
     («Servicio Madrileño de Salud - Hospital Universitario La Paz») y la
     plataforma del comprador solo pone la unidad («Hospital Universitario La
     Paz»): el mismo contrato, que no casaba por órgano (2026-11-05). Basta con
-    que los dos conjuntos compartan una clave; el expediente ya tiene que ser
-    el mismo.
+    que los dos conjuntos compartan una clave; ya hay una referencia que une
+    las dos filas.
     """
     claves = {o} if (o := _organo_emparejable(nombre)) else set()
     if nombre and " - " in nombre and (tramo := normalize_organo(nombre.rpartition(" - ")[2])):
@@ -760,6 +803,77 @@ def _valor_estimado(fila: Mapping[str, object]) -> float | None:
     if isinstance(valor, int | float) and valor > 0:
         return round(float(valor), 2)
     return None
+
+
+def _coinciden(fila_ted: FilaDedupe, otra: FilaDedupe, *, vale_el_valor: bool = True) -> bool:
+    """¿Comparten órgano, título o, si *vale_el_valor*, valor estimado al céntimo?
+
+    Lo que se exige además de una referencia que sola no identifica el contrato: un número
+    de expediente se repite entre órganos, y un enlace puede ser al acuerdo marco.
+    """
+    titulo = normalize_titulo(fila_ted.get("titulo"))
+    valor = _valor_estimado(fila_ted) if vale_el_valor else None
+    return bool(
+        _organos_emparejables(fila_ted.get("organo_contratacion"))
+        & _organos_emparejables(otra.get("organo_contratacion"))
+        or (titulo and normalize_titulo(otra.get("titulo")) == titulo)
+        or (valor is not None and _valor_estimado(otra) == valor)
+    )
+
+
+#: Artículos, preposiciones, conjunciones y formas societarias de las dos lenguas: no
+#: distinguen a nadie.
+_PALABRA_VACIA_RE = re.compile(
+    r"a|als?|amb|con|d|de|dels?|els?|en|i|l|las?|les|los|n|o|para|per|s|sa|slu?|u|y"
+)
+#: Lo que cambia dentro de una palabra del castellano al catalán, ya sin tildes; las
+#: terminaciones las quita :func:`_palabras_sin_lengua`.
+_DE_UNA_LENGUA_A_OTRA = (
+    ("ajuntament", "ayuntament"),
+    ("consejo", "consell"),
+    ("iento", "ent"),
+    ("tz", "z"),
+    ("ny", "n"),
+    ("d", "t"),
+)
+
+
+def _palabras_sin_lengua(texto: str | None) -> frozenset[str]:
+    """Las palabras de *texto* escritas igual venga en castellano o en catalán.
+
+    Enteras salvo la terminación, y también las cortas: por el principio son iguales
+    «Montgat» y «Montblanc», y sin las cortas el Ajuntament de Vic es uno cualquiera.
+    """
+    palabras = set()
+    for palabra in re.findall(r"[a-z]+", fold_text(texto or "").replace("·", "")):
+        if not _PALABRA_VACIA_RE.fullmatch(palabra):
+            for castellano, catalan in _DE_UNA_LENGUA_A_OTRA:
+                palabra = palabra.replace(castellano, catalan)
+            palabras.add(re.sub(r"(?<=\w\w)[aeo]?n?s?$", "", palabra))
+    return frozenset(palabras)
+
+
+def _coinciden_traducidos(fila_ted: FilaDedupe, otra: FilaDedupe) -> bool:
+    """¿El órgano o el título son el mismo en la otra lengua?
+
+    Del órgano, todas las palabras: lo que distingue a dos universidades o a dos consejos
+    comarcales es una. TED le antepone a veces el organismo del que depende
+    (:func:`_organos_emparejables`), así que vale también su último tramo contra el nombre
+    entero del otro. Del título, más de la mitad y al menos cuatro: uno corto es genérico
+    («Servei de manteniment»).
+    """
+    uno, otro = (str(f.get("organo_contratacion") or "") for f in (fila_ted, otra))
+    entero_uno, entero_otro, tramo_uno, tramo_otro = (
+        _palabras_sin_lengua(nombre)
+        for nombre in (uno, otro, uno.rpartition(" - ")[2], otro.rpartition(" - ")[2])
+    )
+    if (entero_otro and entero_otro in (entero_uno, tramo_uno)) or (
+        entero_uno and entero_uno == tramo_otro
+    ):
+        return True
+    a, b = _palabras_sin_lengua(fila_ted.get("titulo")), _palabras_sin_lengua(otra.get("titulo"))
+    comunes = len(a & b)
+    return comunes >= 4 and comunes * 2 > min(len(a), len(b))
 
 
 def _en_euros(fila: Mapping[str, object]) -> float | None:
@@ -964,17 +1078,9 @@ def _elegir_canonica_por_referencia(
                 f"procedimiento:{referencia.procedimiento}",
             )
     if referencia.expediente:
-        organos = _organos_emparejables(fila_ted.get("organo_contratacion"))
-        titulo = normalize_titulo(fila_ted.get("titulo"))
         candidatas = ajenas(por_expediente.get(expediente_comparable(referencia.expediente), []))
-        valor = _valor_estimado(fila_ted) if len(candidatas) == 1 else None
-        mismo_contrato = [
-            c
-            for c in candidatas
-            if organos & _organos_emparejables(c.get("organo_contratacion"))
-            or (titulo and normalize_titulo(c.get("titulo")) == titulo)
-            or (valor is not None and _valor_estimado(c) == valor)
-        ]
+        unica = len(candidatas) == 1
+        mismo_contrato = [c for c in candidatas if _coinciden(fila_ted, c, vale_el_valor=unica)]
         if mismo_contrato:
             return (
                 min(mismo_contrato, key=_orden_de_candidata),
@@ -1284,25 +1390,43 @@ class RepublicacionesTed:
 def marcar_republicaciones_ted(canonica_id: str, numeros_ted: Sequence[str]) -> RepublicacionesTed:
     """Marca los anuncios TED que la plataforma del comprador cita como suyos.
 
-    La ficha de una publicación de la PSCP enlaza el anuncio TED del mismo
-    contrato (``publicacionsOficials``). Es una referencia exacta en el sentido
-    contrario al habitual —la canónica señala a la republicación—, y la única
-    para esos avisos: su BT-15 apunta al perfil del comprador, no al
-    expediente, y el BT-22 falta en muchos (12 de los 20 medidos el 2026-10-02).
+    La ficha de una publicación de la PSCP declara su anuncio TED
+    (``publicacionsOficials``). Es una referencia en el sentido contrario al
+    habitual —la canónica señala a la republicación—, y la única para esos
+    avisos: su BT-15 apunta al perfil del comprador, no al expediente, y el
+    BT-22 falta en muchos (12 de los 20 medidos el 2026-10-02).
 
     Mismas garantías que :func:`detect_duplicados_por_referencia`: ``confirmed``
-    porque la referencia es exacta, solo si la canónica sigue visible
-    (``es_canonica_visible``) y sin tocar lo que alguien ya resolvió. Si la
-    canónica no se publica —PSCP guarda sin etiqueta de tecnología lo que entra
-    solo por CPV, y TED lo publica igual—, esconder el aviso TED borraría el
-    contrato: no se marca, y se devuelve en ``sin_canonica_visible`` para que
+    solo si el aviso y la canónica comparten órgano, título o valor estimado
+    (:func:`_coinciden`), también traducidos —la ficha suele ir en catalán y el
+    aviso en castellano (:func:`_coinciden_traducidos`)—, si la canónica sigue
+    visible (``es_canonica_visible``) y sin tocar lo que alguien ya resolvió. El
+    que no comparte nada ni se marca ni se devuelve: si es el suyo, lo empareja
+    la referencia del propio aviso.
+
+    Si la canónica no se publica —PSCP guarda sin etiqueta de tecnología lo que
+    entra solo por CPV, y TED lo publica igual—, esconder el aviso TED borraría
+    el contrato: no se marca, y se devuelve en ``sin_canonica_visible`` para que
     quien llama le dé los pliegos directamente. Los que ya tienen pareja
     confirmada con otra fila no se devuelven: su ficha ya lee otros pliegos.
     """
     ids = sorted({f"{FUENTE_TED}:{numero}" for numero in numeros_ted})
+    filas = {f["id_externo"]: f for f in dedupe_repo.filas_por_id([canonica_id, *ids])}
+    canonica = filas.get(canonica_id)
+    if canonica is None:
+        return RepublicacionesTed()
+    citados = [i for i in ids if i in filas and filas[i].get("fuente") == FUENTE_TED]
     existentes = [
-        str(f["id_externo"]) for f in dedupe_repo.filas_por_id(ids) if f.get("fuente") == FUENTE_TED
+        i
+        for i in citados
+        if _coinciden(filas[i], canonica) or _coinciden_traducidos(filas[i], canonica)
     ]
+    if len(existentes) < len(citados):
+        log.info(
+            "dedupe_publicacion_oficial_sin_coincidencia",
+            canonica=canonica_id,
+            avisos=sorted(set(citados) - set(existentes)),
+        )
     if not existentes:
         return RepublicacionesTed()
     if not dedupe_repo.es_canonica_visible(canonica_id):
@@ -1320,11 +1444,7 @@ def marcar_republicaciones_ted(canonica_id: str, numeros_ted: Sequence[str]) -> 
     dedupe_repo.marcar_duplicados_por_referencia(marcas)
     # La fuente se lee de la fila, no del prefijo del id: la clave nueva de
     # PLACSP lleva prefijo y la vieja no, y `bulk_YYYYMM` es el mismo carril.
-    fuente_fila = next(
-        (str(f.get("fuente") or "") for f in dedupe_repo.filas_por_id([canonica_id])), ""
-    )
-    fuente_canonica = "placsp" if es_fuente_placsp(fuente_fila) else fuente_fila or "placsp"
-    source_pair = "|".join(sorted((FUENTE_TED, fuente_canonica)))
+    source_pair = "|".join(sorted((FUENTE_TED, _familia_de_fuente(canonica.get("fuente")))))
     dedupe_marked_total.labels(source_pair=source_pair, status="confirmed").inc(len(marcas))
     log.info("dedupe_publicacion_oficial", canonica=canonica_id, marcadas=existentes)
     return RepublicacionesTed(marcadas=existentes)

@@ -155,6 +155,11 @@ export function EditorNifs({
               Enlazado con el maestro de empresas: tu organización ya no sale como competidora en «contra quién».
             </p>
           )}
+          {(nifs.data?.nifs ?? []).some((fila) => !fila.razon_social) && (
+            <p className="text-tf-meta text-muted-foreground">
+              Añade la razón social: con ella se reconocen como tuyos también los contratos publicados sin tu NIF.
+            </p>
+          )}
           <div className="flex gap-2 pt-1">
             <Button
               type="button"

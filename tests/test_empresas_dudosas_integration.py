@@ -23,12 +23,18 @@ from db.empresas import (
     enqueue_review,
     list_reviews,
 )
+from db.repositories.competencia_esperada import adjudicaciones_propias_desde
+from db.repositories.organization_nifs import OrganizationNifRepository
+from db.repositories.puntuaciones_acta import PuntuacionesActaRepository
 from scheduler import reparacion_protegida
 from scheduler.reprocesos import REPROCESOS, correr, main, terminado
 from services.empresas_dudosas import resolver_cola
 from services.empresas_mezcladas import comprobar_lote, pendientes, separar_lote
 from services.entity_resolution import resolve_unlinked_adjudicaciones
+from services.pursuit_awards import identidad_fiscal
+from tests.dedupe_comun import marcar
 from tests.empresas_comun import OTRA_SL, SL, adjudicar, filas
+from tests.usuarios import crear_organizacion
 
 pytestmark = pytest.mark.usefixtures("tmp_db")
 
@@ -680,6 +686,136 @@ def test_una_persona_con_nif_no_hereda_la_ficha_sin_nif_de_su_homonima() -> None
     assert empresa_de("L2") == empresa_de("L3") != empresa_de("L1")
     assert nif_canonico(empresa_de("L1")) is None
     assert decisiones() == [("rejected", "auto:sin_nif")]
+
+
+def _organizacion_con_nif(razon_social: str | None, nombre: str = "Equipo de ofertas") -> int:
+    org = crear_organizacion(nombre)
+    OrganizationNifRepository().replace_all(
+        org, nifs=[{"nif": SL, "razon_social": razon_social, "principal": True}]
+    )
+    return org
+
+
+@pytest.mark.parametrize("razon_social", ["Alfa Sistemas SL", None])
+def test_un_solo_aviso_con_su_nif_no_da_a_la_organizacion_la_ficha_de_otra(
+    razon_social: str | None,
+) -> None:
+    adjudicar("B0", ("Beta Consultores SL", None))
+    resolve_unlinked_adjudicaciones()
+    org = _organizacion_con_nif(razon_social)
+    # Un aviso cuyo nombre y NIF no se corresponden, y otro bueno del dueño del NIF.
+    adjudicar("X", ("Beta Consultores SL", SL))
+    adjudicar("A1", ("Alfa Sistemas SL", SL))
+    resolve_unlinked_adjudicaciones()
+
+    beta = empresa_de("B0")
+    assert nif_canonico(beta) == SL
+    identidad = identidad_fiscal(org)
+    assert not identidad.reconoce(empresa_ids=[beta])
+    # Por su NIF se la sigue reconociendo.
+    assert identidad.reconoce(nifs=[SL])
+    assert [f["empresa_id"] for f in OrganizationNifRepository().list_for_organization(org)] == [
+        None
+    ]
+    # Sin fecha ni órgano, el historial no enseña ningún contrato.
+    with connect() as c:
+        c.execute("UPDATE adjudicaciones SET fecha_adjudicacion = '2026-06-01'")
+        c.execute("UPDATE licitaciones SET organo_contratacion = 'Ayuntamiento de Pruebas'")
+    propias = adjudicaciones_propias_desde(
+        empresa_ids=sorted(identidad.empresa_ids), nifs=[SL], desde="2000-01-01"
+    )
+    assert {fila["licitacion_id"] for fila in propias} == {"A1", "X"}
+    assert "Beta Consultores SL" not in PuntuacionesActaRepository().nombres_de_organizacion(org)
+
+
+@pytest.mark.parametrize(
+    ("razon_social", "organizacion"),
+    [("ALFA SISTEMAS, S.L.", "Equipo de ofertas"), (None, "Alfa Sistemas")],
+    ids=["razon-social", "nombre-de-la-organizacion"],
+)
+def test_la_organizacion_reconoce_su_ficha_por_el_nombre_que_declara(
+    razon_social: str | None, organizacion: str
+) -> None:
+    org = _organizacion_con_nif(razon_social, organizacion)
+    adjudicar("A0", ("Alfa Sistemas SL", None))
+    adjudicar("A1", ("Alfa Sistemas SL", SL))
+    resolve_unlinked_adjudicaciones()
+
+    assert identidad_fiscal(org).reconoce(empresa_ids=[empresa_de("A0")])
+    (fila,) = OrganizationNifRepository().list_for_organization(org)
+    assert fila["empresa_id"] == empresa_de("A0")
+
+
+def test_con_otro_nombre_hacen_falta_dos_contratos_con_el_nif() -> None:
+    """Una marca comercial o un cambio de denominación: el nombre no se parece."""
+    org = _organizacion_con_nif("Grupo Gamma Integral SL")
+    adjudicar("A0", ("Alfa Sistemas SL", None))
+    adjudicar("A1", ("Alfa Sistemas SL", SL))
+    # El mismo contrato en otra fuente no es una segunda prueba.
+    adjudicar("pscp:A1", ("Alfa Sistemas SL", SL), fuente="pscp")
+    marcar("pscp:A1", "A1")
+    resolve_unlinked_adjudicaciones()
+    alfa = empresa_de("A1")
+    assert not identidad_fiscal(org).reconoce(empresa_ids=[alfa])
+
+    adjudicar("A2", ("ALFA SISTEMAS S.L.", SL))
+    resolve_unlinked_adjudicaciones()
+
+    assert identidad_fiscal(org).reconoce(empresa_ids=[alfa])
+    assert "Alfa Sistemas SL" in PuntuacionesActaRepository().nombres_de_organizacion(org)
+
+
+def test_con_otro_nombre_basta_un_contrato_si_todos_traen_el_nif() -> None:
+    org = _organizacion_con_nif(None)
+    adjudicar("A1", ("Alfa Sistemas SL", SL))
+    resolve_unlinked_adjudicaciones()
+    assert identidad_fiscal(org).reconoce(empresa_ids=[empresa_de("A1")])
+
+
+@pytest.mark.parametrize(
+    ("otro", "razon_social", "es_suya"),
+    [
+        # El IVA intracomunitario es el mismo NIF, diga lo que diga la razón social.
+        (f"ES{SL}", None, True),
+        (f"ES{SL}", "Grupo Gamma Integral SL", True),
+        (None, None, True),
+        ("0", None, True),
+        ("***3456**", None, True),
+        # Unas cifras que no son las suyas, o una razón social que no es la de la ficha.
+        ("***9999**", None, False),
+        (None, "Grupo Gamma Integral SL", False),
+    ],
+)
+def test_un_contrato_sin_el_nif_completo_no_le_quita_su_ficha(
+    otro: str | None, razon_social: str | None, es_suya: bool
+) -> None:
+    org = _organizacion_con_nif(razon_social)
+    adjudicar("A1", ("Alfa Sistemas SL", SL))
+    adjudicar("A2", ("Alfa Sistemas SL", otro))
+    resolve_unlinked_adjudicaciones()
+    alfa = empresa_de("A1")
+    assert empresa_de("A2") == alfa
+
+    assert identidad_fiscal(org).reconoce(empresa_ids=[alfa]) is es_suya
+    (fila,) = OrganizationNifRepository().list_for_organization(org)
+    assert fila["empresa_id"] == (alfa if es_suya else None)
+
+
+@pytest.mark.parametrize("sin_nif", [None, "***3456**"])
+def test_sin_razon_social_un_contrato_no_da_la_ficha_si_callan_mas(sin_nif: str | None) -> None:
+    org = _organizacion_con_nif(None)
+    for lic in ("B0", "B1"):
+        adjudicar(lic, ("Beta Consultores SL", sin_nif))
+    adjudicar("X1", ("Beta Consultores SL", SL))
+    resolve_unlinked_adjudicaciones()
+    beta = empresa_de("B0")
+    assert empresa_de("X1") == beta
+    assert not identidad_fiscal(org).reconoce(empresa_ids=[beta])
+
+    # Un segundo contrato con su NIF ya la confirma.
+    adjudicar("X2", ("Beta Consultores SL", SL))
+    resolve_unlinked_adjudicaciones()
+    assert identidad_fiscal(org).reconoce(empresa_ids=[beta])
 
 
 def test_la_cola_se_recorre_por_paginas_y_por_lo_que_se_hizo() -> None:

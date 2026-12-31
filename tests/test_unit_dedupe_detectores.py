@@ -45,6 +45,7 @@ def _fila(id_externo: str, **campos: Any) -> dict[str, Any]:
         "titulo": "Manteniment del SAP de l'hospital",
         "fecha_publicacion": "2026-05-01",
         "fecha_extraccion": "2026-05-02T00:00:00",
+        **dict.fromkeys(("estado", "importe", "importe_tipo", "valor_estimado", "fecha_limite")),
         **campos,
     }
 
@@ -86,23 +87,24 @@ def test_detect_duplicates_cuenta_cada_par_y_no_se_para_en_las_que_salta(
         _fila("EXP-3", fuente="placsp"),
         _fila("EXP-4", fuente="placsp"),
     ]
-    confirmadas_antes = _marcadas("placsp|pscp", "confirmed")
+    pendientes_antes = _marcadas("placsp|pscp", "pending")
 
     resultado = sd.detect_duplicates(fuente="pscp")
 
+    # Ni con el CPV igual se confirma aquí: lo decide `services.dedupe_revision`.
     assert resultado.as_dict() == {
         "fuente": "pscp",
         "evaluadas": 5,
-        "confirmados": 2,
-        "pendientes": 2,
+        "confirmados": 0,
+        "pendientes": 4,
     }
     assert repo.marcas == [
-        ("pscp:EXP-1", "EXP-1", "departament de salut|EXP-1|7200", 1.0, "confirmed"),
-        ("pscp:EXP-2", "EXP-2", "departament de salut|EXP-2|7200", 1.0, "confirmed"),
+        ("pscp:EXP-1", "EXP-1", "departament de salut|EXP-1|7200", 0.8, "pending"),
+        ("pscp:EXP-2", "EXP-2", "departament de salut|EXP-2|7200", 0.8, "pending"),
         ("pscp:EXP-3", "EXP-3", "departament de salut|EXP-3|4800", 0.8, "pending"),
         ("pscp:EXP-4", "EXP-4", "departament de salut|EXP-4|4800", 0.8, "pending"),
     ]
-    assert _marcadas("placsp|pscp", "confirmed") - confirmadas_antes == 2
+    assert _marcadas("placsp|pscp", "pending") - pendientes_antes == 4
     # La fracción marcada de la pasada: 4 de 5.
     assert _metrica("dedupe_match_rate", fuente="pscp") == 0.8
     # El watermark avanza hasta la extracción más reciente, no hasta la última
@@ -431,24 +433,22 @@ def test_cada_gemela_del_rss_vasco_se_confirma_salvo_la_que_taparia_una_licitaci
 
 
 @pytest.mark.parametrize(
-    ("fila_canonica", "source_pair"),
-    [
-        ({"id_externo": "C", "fuente": "bulk_202610"}, "placsp|ted"),
-        ({"id_externo": "C", "fuente": "pscp"}, "pscp|ted"),
-        (None, "placsp|ted"),
-    ],
+    ("fuente", "source_pair"), [("bulk_202610", "placsp|ted"), ("pscp", "pscp|ted")]
 )
 def test_la_ficha_marca_sus_anuncios_ted_y_los_cuenta_con_su_fuente(
-    repo: RepoEnMemoria, fila_canonica: dict[str, Any] | None, source_pair: str
+    repo: RepoEnMemoria, fuente: str, source_pair: str
 ) -> None:
-    """El carril bulk es PLACSP; sin fila de la canónica, PLACSP por defecto."""
-    repo.por_id = {"ted:1": _ted("1"), "ted:2": _ted("2")}
-    if fila_canonica is not None:
-        repo.por_id["C"] = fila_canonica
+    """El carril bulk es PLACSP. El 0, sin nada en común con la ficha, no se marca ni cuenta."""
+    repo.por_id = {
+        "C": _fila("C", fuente=fuente),
+        "ted:0": _ted("0"),
+        "ted:1": _fila("ted:1", fuente="ted"),
+        "ted:2": _fila("ted:2", fuente="ted"),
+    }
     repo.visibles = {"C"}
     antes = _marcadas(source_pair, "confirmed")
 
-    resultado = sd.marcar_republicaciones_ted("C", ["2", "1", "99"])
+    resultado = sd.marcar_republicaciones_ted("C", ["0", "2", "1", "99"])
 
     assert (resultado.marcadas, resultado.sin_canonica_visible) == (["ted:1", "ted:2"], [])
     assert repo.marcas == [
@@ -462,7 +462,8 @@ def test_si_la_canonica_no_se_publica_los_anuncios_ted_quedan_como_cara_visible(
     repo: RepoEnMemoria,
 ) -> None:
     """Solo una pareja **confirmada** con otra fila les quita los pliegos."""
-    repo.por_id = {f"ted:{n}": _ted(str(n)) for n in (1, 2, 3)}
+    repo.por_id = {"C": _fila("C")}
+    repo.por_id |= {f"ted:{n}": _fila(f"ted:{n}", fuente="ted") for n in (1, 2, 3)}
     repo.pendientes = {"ted:2": "Y"}
     repo.confirmadas = {"ted:3": "Z"}
 
@@ -473,7 +474,13 @@ def test_si_la_canonica_no_se_publica_los_anuncios_ted_quedan_como_cara_visible(
     assert repo.marcas == []
 
 
-def test_sin_anuncios_ted_guardados_no_hay_nada_que_marcar(repo: RepoEnMemoria) -> None:
+@pytest.mark.parametrize("guardada", [_fila("C"), _fila("ted:1", fuente="ted")])
+def test_sin_la_ficha_o_sin_su_anuncio_ted_guardados_no_hay_nada_que_marcar(
+    repo: RepoEnMemoria, guardada: dict[str, Any]
+) -> None:
+    repo.por_id = {guardada["id_externo"]: guardada}
+    repo.visibles = {"C"}
+
     resultado = sd.marcar_republicaciones_ted("C", ["1"])
 
     assert (resultado.marcadas, resultado.sin_canonica_visible) == ([], [])
@@ -506,6 +513,7 @@ def pasos(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     ):
         monkeypatch.setattr(sd, nombre, getattr(dobles, nombre))
     for ajeno in (
+        "services.dedupe_revision.resolver_cola",
         "services.entity_resolution.resolve_all_unlinked",
         "services.contract_events.derive_new_events",
         "db.cache_signal.signal_cache_invalidation",

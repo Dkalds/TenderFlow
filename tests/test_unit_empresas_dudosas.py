@@ -19,9 +19,13 @@ from services.empresas_dudosas import (
     decidir,
     ficha_mezclada,
     grupos_de_la_ficha,
-    nif_compatible,
 )
-from shared.normalization import nif_identificador, normalize_company, tiene_forma_juridica
+from shared.normalization import (
+    nif_compatible,
+    nif_identificador,
+    normalize_company,
+    tiene_forma_juridica,
+)
 
 SL = "B12345674"
 SA_MISMOS_DIGITOS = "A12345674"
@@ -89,6 +93,13 @@ def test_reglas_en_orden(
     nombre: str, nif: str | None, candidata: CandidataEmpresa, esperado: tuple[bool, str]
 ) -> None:
     assert decide(nombre, nif, candidata) == esperado
+
+
+@pytest.mark.parametrize("guardado", [SL, f"ES{SL}"])
+@pytest.mark.parametrize("nif", [SL, f"ES{SL}"])
+def test_el_prefijo_de_pais_no_hace_otro_nif(nif: str, guardado: str) -> None:
+    con_otro_nombre = ficha("Beta SL", OTRA_SL, ("BETA UNOS", guardado))
+    assert decide("Beta Dos SL", nif, con_otro_nombre) == (True, "mismo_nif")
 
 
 @pytest.mark.parametrize("nif_del_alias", [SL, "***9999*", None])
@@ -212,6 +223,9 @@ def test_forma_juridica(nombre: str | None, esperado: bool) -> None:
 def test_nif_identificador_solo_devuelve_claves() -> None:
     assert nif_identificador("b-12345674") == SL
     assert nif_identificador("PT123456789") == "PT123456789"
+    assert nif_identificador(f"es-{SL}") == SL
+    # Solo se quita el prefijo de un NIF español entero.
+    assert nif_identificador("ESG12345678") == "ESG12345678"
     for no_es_clave in (None, "", "0", "***4567**", "G12345678", "ORG0002", "US2", "PIAI"):
         assert nif_identificador(no_es_clave) is None
 

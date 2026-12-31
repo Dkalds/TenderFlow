@@ -542,6 +542,150 @@ def test_la_referencia_no_empareja(
     assert repo.marcas == []
 
 
+# ── El aviso que la ficha del comprador declara como suyo ───────────────────
+
+
+@pytest.mark.parametrize("ficha_visible", [True, False], ids=["se-publica", "no-se-publica"])
+@pytest.mark.parametrize(
+    ("en_comun", "es_el_suyo"),
+    [
+        pytest.param({"organo_contratacion": "DIPUTACIÓ DE BARCELONA"}, True, id="organo"),
+        pytest.param({"titulo": _DIPUTACIO["titulo"].upper()}, True, id="titulo"),
+        pytest.param({"valor_estimado": 2046661.24}, True, id="valor"),
+        pytest.param({"valor_estimado": 2046661.25}, False, id="otro-valor"),
+        pytest.param({"valor_estimado": None}, False, id="nada"),
+    ],
+)
+def test_la_ficha_empareja_su_aviso_solo_si_comparten_organo_titulo_o_valor(
+    repo: RepoEnMemoria, en_comun: dict[str, Any], es_el_suyo: bool, ficha_visible: bool
+) -> None:
+    ficha = {**_DIPUTACIO, "id_externo": "pscp:2026/0027291", "fuente": "pscp"}
+    aviso = _ted(
+        "ted:768929-2026",
+        **{
+            "organo_contratacion": "Servicio Madrileño de Salud",
+            "titulo": "Mantenimiento del equipamiento electromédico",
+            **en_comun,
+        },
+    )
+    repo.por_id = {f["id_externo"]: f for f in (ficha, aviso)}
+    repo.visibles = {ficha["id_externo"]} if ficha_visible else set()
+
+    resultado = sd.marcar_republicaciones_ted(ficha["id_externo"], ["768929-2026"])
+
+    suyos = [aviso["id_externo"]] if es_el_suyo else []
+    assert resultado == sd.RepublicacionesTed(
+        marcadas=suyos if ficha_visible else [],
+        sin_canonica_visible=[] if ficha_visible else suyos,
+    )
+    assert [marca[0] for marca in repo.marcas] == resultado.marcadas
+
+
+@pytest.mark.parametrize(
+    ("organo_ted", "titulo_ted", "organo", "titulo", "es_el_suyo"),
+    [
+        pytest.param(
+            "Instituto Municipal Barcelona Innovación y Tecnología",
+            "26000089",
+            "Institut Municipal Barcelona Innovació i Tecnologia",
+            "Subscripció de llicències de programari",
+            True,
+            id="organo-traducido",
+        ),
+        pytest.param(
+            "AYUNTAMIENTO DEL PRAT DE LLOBREGAT",
+            "Servicio integral",
+            "Ajuntament del Prat de Llobregat",
+            "Gestió de les comunicacions",
+            True,
+            id="ayuntamiento",
+        ),
+        pytest.param(
+            "DIPUTACIÓN DE BARCELONA",
+            "Servicio de monitorización, gestión y administración de la plataforma de copias",
+            "Organisme Autònom de Gestió Tributària",
+            "Monitorització, gestió i administració de la plataforma de còpies de seguretat",
+            True,
+            id="titulo-traducido",
+        ),
+        pytest.param(
+            "Ayuntamiento de Manresa",
+            "Servicio de mantenimiento de ascensores",
+            "Ajuntament de Girona",
+            "Servei de manteniment",
+            False,
+            id="otro-municipio",
+        ),
+        pytest.param(
+            "Universidad de Girona", "Obras", "Universitat de Barcelona", "Obres", False, id="otra"
+        ),
+        pytest.param("", "", "Ajuntament de Girona", "Obres", False, id="sin-datos"),
+        *(
+            pytest.param(ted, "Obras", ficha, "Obres", True, id=f"mismo-organo: {ficha}")
+            for ted, ficha in (
+                ("Ayuntamiento de Vic", "Ajuntament de Vic"),
+                ("Instituto Catalán de la Salud", "Institut Català de la Salut"),
+                ("Consejo Comarcal del Bages", "Consell Comarcal del Bages"),
+                ("Universidad Autónoma de Barcelona", "Universitat Autònoma de Barcelona"),
+                ("Generalidad de Cataluña", "Generalitat de Catalunya"),
+                ("Diputación de Girona - Consorcio de las Vías Verdes", "Consorci Vies Verdes"),
+                ("Consorcio Sanitario de Terrassa, S.A.", "Consorci Sanitari de Terrassa"),
+            )
+        ),
+        *(
+            pytest.param(ted, "Obras", ficha, "Obres", False, id=f"{ted} / {ficha}")
+            for ted, ficha in (
+                ("Ayuntamiento de Girona", "Ajuntament de Vic"),
+                ("Ayuntamiento de Barcelona", "Ajuntament de Pau"),
+                ("Instituto Catalán de Oncología", "Institut Català de la Salut"),
+                ("Consorcio Sanitario de Terrassa", "Consorci Sanitari Integral"),
+                ("Universidad de Barcelona", "Universitat Autònoma de Barcelona"),
+                ("Ayuntamiento de Sant Joan Despí", "Ajuntament de Sant Joan de Vilatorrada"),
+                ("Consejo Comarcal del Bages", "Consell Comarcal del Maresme"),
+                ("Universidad de Girona", "Ajuntament de Girona"),
+                ("Ayuntamiento de Montblanc", "Ajuntament de Montgat"),
+                ("Ayuntamiento de Ripollet", "Ajuntament de Ripoll"),
+                (
+                    "Ayuntamiento de Girona - Servicios Jurídicos",
+                    "Ajuntament de Vic - Serveis Jurídics",
+                ),
+            )
+        ),
+        pytest.param(
+            "Ayuntamiento de Girona",
+            "Servicio de mantenimiento de los edificios municipales de Girona",
+            "Ajuntament de Vic",
+            "Servei de manteniment dels edificis municipals de Vic",
+            False,
+            id="mismo-objeto-de-otro-municipio",
+        ),
+    ],
+)
+def test_la_ficha_en_catalan_reconoce_su_aviso_en_castellano(
+    repo: RepoEnMemoria,
+    organo_ted: str,
+    titulo_ted: str,
+    organo: str,
+    titulo: str,
+    es_el_suyo: bool,
+) -> None:
+    ficha = {
+        **_DIPUTACIO,
+        "id_externo": "pscp:2026/0027291",
+        "fuente": "pscp",
+        "organo_contratacion": organo,
+        "titulo": titulo,
+        "valor_estimado": None,
+    }
+    aviso = _ted("ted:768929-2026", organo_contratacion=organo_ted, titulo=titulo_ted)
+    repo.por_id = {f["id_externo"]: f for f in (ficha, aviso)}
+    repo.visibles = {ficha["id_externo"]}
+
+    resultado = sd.marcar_republicaciones_ted(ficha["id_externo"], ["768929-2026"])
+
+    assert resultado.marcadas == ([aviso["id_externo"]] if es_el_suyo else [])
+
+
 # ── Contra Postgres ─────────────────────────────────────────────────────────
 
 

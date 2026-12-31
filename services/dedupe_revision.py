@@ -9,11 +9,18 @@ separar de más la enseña dos veces. Por eso hacen falta dos señales
 independientes y ninguna contradicción para confirmar, y sin evidencia se separa.
 
 **La clave no cuenta como señal**, porque ya la comparten todos los pares de la
-cola. Hay dos: la del expediente (órgano + expediente, con otro CPV) y la de la
-republicación (órgano + CPV4 + mes + título). En la segunda, además, dentro de una
-misma fuente ni el CPV completo ni el día de publicación dicen nada: 568 de los 909
-pares PSCP↔PSCP se publicaron el mismo día con importes distintos. Entre fuentes
+cola. Hay dos: la del expediente (órgano + expediente) y la de la republicación
+(órgano + CPV4 + mes + título). El órgano de las dos es su **nombre**, que se repite
+(«Alcaldía», «Junta de Gobierno»), y el número del expediente lo pone cada órgano.
+Por eso, con la clave del expediente, una de las señales tiene que ser del contrato:
+el título, el importe, la fecha límite o el adjudicatario. En la segunda, dentro de
+una misma fuente ni el CPV completo ni el día de publicación dicen nada: 568 de los
+909 pares PSCP↔PSCP se publicaron el mismo día con importes distintos. Entre fuentes
 distintas sí: son dos plataformas que publican lo mismo a la vez.
+
+**Corre dos veces por pasada**: tras el dedupe de cada conector, para que un contrato
+que acaba de llegar por dos fuentes no se cuente doble hasta el cierre, y en el paso
+``duplicados_revision`` del cierre, que recoge lo que dejan los demás detectores.
 
 **No se esconde la única adjudicación.** Si solo la duplicada está adjudicada, el
 par se queda ``pending``, anotado como ``auto:adjudicada_solo_la_duplicada``: fuera
@@ -55,9 +62,11 @@ from typing import TYPE_CHECKING, Literal
 from db.repositories import dedupe_revision as repo
 from db.repositories.base import PREFIJO_AUTO
 from observability.logging import get_logger
+from observability.runtime_metrics import dedupe_marked_total
 from shared.estados import ESTADOS_CERRADOS, ESTADOS_PRE_LICITACION
 from shared.identidad_placsp import (
     PREFIJOS_ACOTADOS_POR_ORGANO,
+    descomponer_clave_placsp,
     es_fuente_placsp,
     expediente_comparable,
     expediente_natural,
@@ -87,6 +96,10 @@ _DIFERENCIA_CLARA = 0.05
 
 #: Señales independientes que hacen falta para confirmar.
 SENALES_MINIMAS = 2
+
+#: Las que hablan del contrato y no del comprador. Con la clave del expediente hace
+#: falta una: dos órganos con el mismo nombre numeran igual y compran lo mismo.
+SENALES_DEL_CONTRATO = frozenset({"titulo", "importe", "fecha_limite", "adjudicatario"})
 
 #: Pares por lote. Cada uno son dos filas por clave primaria y sus adjudicaciones.
 _LOTE = 500
@@ -248,6 +261,17 @@ def _misma_fuente(a: LadoDelPar, b: LadoDelPar) -> bool:
     )
 
 
+def _organos_placsp_distintos(a: LadoDelPar, b: LadoDelPar) -> bool:
+    """Las dos son de PLACSP y su clave lleva identificadores de órgano distintos (ADR-038).
+
+    Las agregadas no entran: identifican al órgano con otro código (``ID_OC_PLAT``).
+    """
+    if not (es_fuente_placsp(a["fuente"]) and es_fuente_placsp(b["fuente"])):
+        return False
+    claves = descomponer_clave_placsp(a["id_externo"]), descomponer_clave_placsp(b["id_externo"])
+    return claves[0] is not None and claves[1] is not None and claves[0].organo != claves[1].organo
+
+
 def _relanza(a: LadoDelPar, b: LadoDelPar) -> bool:
     """*b* sigue abierta y se publicó después que *a*, ya cerrada, en la misma fuente.
 
@@ -275,6 +299,18 @@ def _titulo(fila: LadoDelPar) -> str:
     return " ".join((fila["titulo"] or "").lower().split())
 
 
+def _es_de_republicacion(clave_match: str, *par: LadoDelPar) -> bool:
+    """La clave es la de la republicación y no la del expediente de una de las dos filas.
+
+    El expediente va tal como lo escribe la fuente, con sus ``|`` si los trae: se compara
+    entero, sin el órgano de delante ni el CPV4 de detrás.
+    """
+    expediente = clave_match.partition("|")[2].rpartition("|")[0]
+    if expediente in {expediente_natural(fila["id_externo"]) for fila in par}:
+        return False
+    return _CLAVE_DE_REPUBLICACION.match(clave_match) is not None
+
+
 def decidir(
     duplicada: LadoDelPar,
     canonica: LadoDelPar,
@@ -287,14 +323,16 @@ def decidir(
     """La decisión de un par. Pura: solo mira lo que se le pasa.
 
     Primero las contradicciones, que descartan por muchas señales que haya; luego
-    las señales; y si no llegan a :data:`SENALES_MINIMAS`, ``sin_evidencia``.
+    las señales; y si no llegan a :data:`SENALES_MINIMAS`, o con la clave del
+    expediente ninguna es de :data:`SENALES_DEL_CONTRATO`, ``sin_evidencia``.
     """
-    por_republicacion = _CLAVE_DE_REPUBLICACION.match(clave_match) is not None
+    por_republicacion = _es_de_republicacion(clave_match, duplicada, canonica)
     exp_dup, exp_can = _expediente(duplicada), _expediente(canonica)
     mismo_expediente = False
     if exp_dup is not None and exp_can is not None:
         mismo_expediente = _es_el_mismo_expediente(exp_dup, exp_can)
-        if not mismo_expediente:
+        # El número lo pone cada órgano: el mismo en dos órganos son dos expedientes.
+        if not mismo_expediente or _organos_placsp_distintos(duplicada, canonica):
             return Decision("rejected", "expediente_distinto")
     importe_igual, importe_distinto = _comparar_importes(duplicada, canonica)
     if _adjudicatarios_distintos(adj_duplicada, adj_canonica):
@@ -331,7 +369,8 @@ def decidir(
             and publicada == _dia(canonica["fecha_publicacion"]),
         }
     senales = tuple(nombre for nombre, se_cumple in comprobadas.items() if se_cumple)
-    if len(senales) >= SENALES_MINIMAS:
+    identificado = por_republicacion or not SENALES_DEL_CONTRATO.isdisjoint(senales)
+    if len(senales) >= SENALES_MINIMAS and identificado:
         if adj_duplicada and not adj_canonica:
             # `confirmed` sacaría la adjudicación de las métricas y nada la
             # traslada a la canónica, cuya fuente todavía no la publica.
@@ -347,9 +386,10 @@ def resolver_cola(
 
     Idempotente: lo que esta pasada no alcanza lo recoge la siguiente.
 
-    shortcut: la marca es una por fila, así que un par rechazado contra la
-    canónica de un grupo no se compara con el resto del grupo; subirlo a comparar
-    el grupo entero si se ven repetidos en el listado con ``auto:sin_evidencia``.
+    shortcut: la marca es una por fila, así que una republicación rechazada contra
+    la canónica de su grupo no se compara con el resto del grupo; subirlo a comparar
+    el grupo entero si se ven repetidos en el listado con ``auto:sin_evidencia``. Con
+    la clave del expediente elige antes ``services.dedupe._mejores_pares``.
     """
     inicio = reloj()
     resumen = ResumenRevision()
@@ -375,6 +415,10 @@ def resolver_cola(
                 canonica_sin_sustancia=par["canonica_sin_sustancia"],
             )
             resumen.por_regla[f"{decision.estado}:{decision.regla}"] += 1
+            if par["sin_decidir"] and decision.estado == "confirmed":
+                # La alerta de ráfaga cuenta confirmados nuevos, no los que se releen.
+                source_pair = "|".join(sorted((str(dup["fuente"]), str(can["fuente"]))))
+                dedupe_marked_total.labels(source_pair=source_pair, status="confirmed").inc()
             decisiones.append(
                 (
                     dup["id_externo"],

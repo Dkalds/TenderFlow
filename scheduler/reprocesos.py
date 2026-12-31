@@ -477,7 +477,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
         hecha_al_estrenar=0,
         trozo=_protegida("separar-empresas"),
         regla=("services.empresas_mezcladas:separar_lote",),
-        huella="94b61955ce9789b8",  # pragma: allowlist secret
+        huella="5b9c69e7ae7af652",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="etiquetas-galicia",
@@ -509,7 +509,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
         hecha_al_estrenar=2,
         trozo=_empresas,
         regla=("services.entity_resolution:resolve_unlinked_adjudicaciones",),
-        huella="996e4a556bf3f8cb",  # pragma: allowlist secret
+        huella="dab0295e5405ee57",  # pragma: allowlist secret
         despues_de="separar-empresas",
     ),
     Reproceso(

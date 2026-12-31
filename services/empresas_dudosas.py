@@ -14,7 +14,10 @@ nombre con NIF enmascarado. Ahora decide :func:`decidir`, en este orden:
    nombre de la ficha: un alias que no se le parece pudo entrar por un NIF ajeno.
 4. Mismo nombre y falta un NIF: la misma. Salvo que quien llega traiga el de una
    persona y la ficha no tenga ninguno: puede ser otra que se llama igual.
-5. Todo lo demás, separadas. Separar de más se ve y se deshace; unir a dos
+5. Una UTE no es la empresa de su nombre: «Acme UTE» y «Acme SL» se normalizan
+   igual, y quien trae un NIF que no es de UTE va aparte, salvo que una persona ya
+   haya unido ese NIF a esa UTE en la cola.
+6. Todo lo demás, separadas. Separar de más se ve y se deshace; unir a dos
    personas que se llaman igual no se nota.
 
 Por NIF que identifica se entiende el de ``shared.normalization.nif_identificador``.
@@ -32,7 +35,6 @@ quedó en la cola, en cada cierre (:func:`resolver_cola`). Queda registrada como
 
 from __future__ import annotations
 
-import difflib
 import time
 from collections.abc import Collection, Iterable
 from dataclasses import asdict, dataclass
@@ -51,23 +53,21 @@ from observability.logging import get_logger
 from shared.dates import instante_utc
 from shared.normalization import (
     clasificar_nif,
+    es_variante,
+    nif_compatible,
+    nif_completo,
     nif_de_relleno,
+    nif_de_ute,
     nif_identificador,
+    nombre_propio,
     normalize_company,
     normalize_nif,
+    parse_ute_members,
+    sin_prefijo_pais,
     tiene_forma_juridica,
 )
 
 log = get_logger(__name__)
-
-#: Umbral de similitud (ratio difflib 0-1) a partir del cual dos nombres se
-#: consideran variantes uno del otro. Al entrar, por encima se compara y por
-#: debajo es una empresa nueva sin más.
-FUZZY_THRESHOLD = 0.92
-
-#: Con menos cifras a la vista, un NIF enmascarado no dice nada.
-_MIN_CIFRAS_VISIBLES = 3
-_MIN_VISIBLES = 4
 
 Regla = Literal[
     "mismo_nif",
@@ -90,40 +90,20 @@ class Decision:
     regla: Regla
 
 
-def _sin_prefijo_pais(nif: str) -> str:
-    """``ESB12345674`` es el IVA intracomunitario de ``B12345674``: el mismo NIF."""
-    resto = nif[2:]
-    return resto if nif.startswith("ES") and _completo(resto) else nif
-
-
-def _completo(nif: str) -> bool:
-    return clasificar_nif(nif) in ("dni", "nie", "cif")
-
-
 def _solo_cambia_la_forma(a: str, b: str) -> bool:
     """Un CIF ``A…`` y otro ``B…`` con los mismos dígitos: una SA que pasó a SL, o al revés."""
     return {a[0], b[0]} == {"A", "B"} and a[1:] == b[1:]
 
 
-def nif_compatible(a: str, b: str) -> bool:
-    """``True`` si dos NIF pueden ser el mismo: uno enmascarado que no contradice al otro.
-
-    Con la misma longitud se compara posición a posición. Si no coincide, la
-    máscara no dice qué posición enseña, así que contra un NIF completo no vale;
-    entre dos máscaras cuenta que enseñen exactamente las mismas cifras.
-    """
-    if "*" not in a and "*" not in b:
-        return a == b
-    if len(a) != len(b):
-        visibles = a.replace("*", "")
-        return "*" in a and "*" in b and visibles == b.replace("*", "") and _bastan(visibles)
-    comunes = [(x, y) for x, y in zip(a, b, strict=True) if x != "*" and y != "*"]
-    return all(x == y for x, y in comunes) and _bastan("".join(x for x, _ in comunes))
-
-
-def _bastan(visibles: str) -> bool:
-    cifras = sum(c.isdigit() for c in visibles)
-    return len(visibles) >= _MIN_VISIBLES and cifras >= _MIN_CIFRAS_VISIBLES
+def _es_de_la_empresa(nombre: str, nif: str | None) -> bool:
+    """Lo firma una empresa y no una UTE: su nombre no es de UTE y su NIF tampoco."""
+    visto = normalize_nif(nif)
+    return (
+        visto is not None
+        and ("*" in visto or nif_identificador(visto) is not None)
+        and not nif_de_ute(visto)
+        and not parse_ute_members(nombre)
+    )
 
 
 def _es_sociedad(nombre: str, nifs: Collection[str]) -> bool:
@@ -151,33 +131,11 @@ def agrupar_nombres(nombres: Iterable[str]) -> list[set[str]]:
     """
     grupos: list[set[str]] = []
     for nombre in sorted(set(nombres)):
-        parecidos = [g for g in grupos if any(_variante(nombre, otro) for otro in g)]
+        parecidos = [g for g in grupos if any(es_variante(nombre, otro) for otro in g)]
         for g in parecidos:
             grupos.remove(g)
         grupos.append({nombre}.union(*parecidos))
     return grupos
-
-
-def _variante(a: str, b: str) -> bool:
-    if sorted(a.split()) == sorted(b.split()):
-        return True
-    comparador = difflib.SequenceMatcher(None, a, b)
-    return comparador.quick_ratio() >= FUZZY_THRESHOLD and comparador.ratio() >= FUZZY_THRESHOLD
-
-
-def _nombre_propio(alias: str, canonico: str | None) -> bool:
-    """El alias es el nombre de la ficha, entero o abreviado, y no uno que se coló con otro NIF.
-
-    La fuente publica a veces el NIF de otra empresa, y su nombre queda de alias en
-    una ficha ajena. El 2026-12-27, 3 de 44 uniones por el nombre salieron así.
-
-    shortcut: basta con que un nombre contenga las palabras del otro, así que una
-    filial pasa por la matriz; exigir más si aparecen uniones falsas por eso.
-    """
-    if not canonico:
-        return False
-    a, b = set(alias.split()), set(canonico.split())
-    return a <= b or b <= a or _variante(alias, canonico)
 
 
 def grupos_de_la_ficha(ficha: CandidataEmpresa, extra: Iterable[str] = ()) -> list[set[str]]:
@@ -215,10 +173,18 @@ def decidir(
     """¿Es ``nombre``/``nif`` la empresa de ``candidata``? ``None``: aún no se puede saber."""
     mezclada = ficha_mezclada(candidata)
     clave = nif_identificador(nif)
+    visto = clave or normalize_nif(nif)
+    de_la_ute = (
+        candidata.es_ute
+        and _es_de_la_empresa(nombre, nif)
+        and visto not in candidata.unidos_por_persona
+    )
+    de_la_ficha = {candidata.nif_canonico, *(n for _, n in candidata.variantes)}
     if (
         clave
         and not mezclada
-        and clave in {candidata.nif_canonico, *(n for _, n in candidata.variantes)}
+        and not de_la_ute
+        and clave in {sin_prefijo_pais(n) for n in de_la_ficha if n}
     ):
         # Con cualquier nombre: alguien, o un cambio de denominación, ya lo puso ahí.
         return Decision(True, "mismo_nif")
@@ -226,6 +192,8 @@ def decidir(
         a for a, _ in candidata.variantes
     }:
         return Decision(False, "nombre_distinto")
+    if de_la_ute:
+        return Decision(False, "nif_incompatible")
     if mezclada:
         return None
 
@@ -234,18 +202,16 @@ def decidir(
     conocidos = {n for a, n in candidata.variantes if a == alias and n}
     if candidata.nif_canonico:
         conocidos.add(candidata.nif_canonico)
-    conocidos = {_sin_prefijo_pais(n) for n in conocidos if "*" in n or nif_identificador(n)}
-    visto = normalize_nif(nif)
+    conocidos = {sin_prefijo_pais(n) for n in conocidos if "*" in n or nif_identificador(n)}
     if visto is None or ("*" not in visto and clave is None):
         return Decision(True, "sin_nif")
     if not conocidos:
         return Decision(not _puede_ser_persona(nombre, visto), "sin_nif")
-    visto = _sin_prefijo_pais(visto)
     if visto in conocidos:
         return Decision(True, "mismo_nif")
 
-    completos = {n for n in conocidos if _completo(n)}
-    if _completo(visto) and completos:
+    completos = {n for n in conocidos if nif_completo(n)}
+    if nif_completo(visto) and completos:
         if any(_solo_cambia_la_forma(visto, n) for n in completos):
             return Decision(True, "nif_compatible")
         return Decision(False, "nif_distinto")
@@ -254,7 +220,7 @@ def decidir(
     if (
         _es_sociedad(nombre, [visto])
         and _es_sociedad(candidata.nombre, conocidos)
-        and _nombre_propio(alias, normalize_company(candidata.nombre))
+        and nombre_propio(alias, normalize_company(candidata.nombre))
     ):
         return Decision(True, "misma_sociedad")
     return Decision(False, "nif_incompatible")
@@ -273,19 +239,28 @@ class Fichas:
 
     def anotar(self, empresa_id: int, nombre: str, alias: str, nif: str | None) -> None:
         """Registra que ``empresa_id`` tiene ese nombre con ese NIF (alta o enlace)."""
-        ficha = self._por_id.setdefault(empresa_id, CandidataEmpresa(empresa_id, nombre))
+        nueva = CandidataEmpresa(
+            empresa_id, nombre, es_ute=nif_de_ute(nif) or bool(parse_ute_members(nombre))
+        )
+        ficha = self._por_id.setdefault(empresa_id, nueva)
         ficha.variantes.add((alias, nif))
         self._por_alias.setdefault(alias, {})[empresa_id] = ficha
 
     def elegir(
-        self, nombre: str, alias: str, nif: str | None, *, respaldo: int | None = None
+        self,
+        nombre: str,
+        alias: str,
+        nif: str | None,
+        *,
+        respaldo: int | None = None,
     ) -> tuple[int, Decision | None] | None:
         """La ficha con la que decidir y la decisión; ``None`` si no hay ninguna.
 
-        Entre homónimas gana la que se une con mejor indicio y, a igual indicio, la
-        que se llama así y no solo lo tiene de alias. Si ninguna se une
-        pero alguna está mezclada, la decisión espera. ``respaldo`` se usa cuando
-        ninguna ficha tiene ese nombre exacto.
+        Entre homónimas gana la que se une con mejor indicio y, a igual indicio, la que
+        unió una persona con ese NIF, la que se llama así y no solo lo tiene de alias, y
+        la empresa antes que la UTE.
+        Si ninguna se une pero alguna está mezclada, la decisión espera. ``respaldo``
+        se usa cuando ninguna ficha tiene ese nombre exacto.
         """
         homonimas = list(self._por_alias.get(alias, {}).values())
         if not homonimas:
@@ -293,11 +268,14 @@ class Fichas:
                 return None
             homonimas = [self._por_id[respaldo]]
         decididas = [(f, decidir(nombre, alias, nif, f)) for f in homonimas]
+        visto = nif_identificador(nif) or normalize_nif(nif)
         ficha, decision = min(
             decididas,
             key=lambda par: (
                 _orden(par[1]),
-                not _nombre_propio(alias, normalize_company(par[0].nombre)),
+                visto not in par[0].unidos_por_persona,
+                not nombre_propio(alias, normalize_company(par[0].nombre)),
+                par[0].es_ute,
                 par[0].empresa_id,
             ),
         )

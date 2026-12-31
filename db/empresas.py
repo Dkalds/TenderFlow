@@ -16,7 +16,15 @@ from typing import TYPE_CHECKING, Literal, NamedTuple, TypedDict
 from db.connection import en_transaccion as en_transaccion
 from db.database import connect, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
-from shared.normalization import nif_de_relleno, nif_identificador, normalize_nif
+from db.sql_fragments import es_ute_sql
+from shared.normalization import (
+    nif_de_relleno,
+    nif_de_ute,
+    nif_identificador,
+    normalize_nif,
+    parse_ute_members,
+    sin_prefijo_pais,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
@@ -72,6 +80,9 @@ class CandidataEmpresa:
     #: ``(alias normalizado, NIF con el que llegó)``. El NIF puede ir enmascarado:
     #: aquí es un indicio junto a su nombre, no una clave.
     variantes: set[tuple[str, str | None]] = field(default_factory=set)
+    es_ute: bool = False
+    #: Los NIF que una persona unió a esta ficha en la cola (:func:`unidas_por_persona`).
+    unidos_por_persona: set[str] = field(default_factory=set)
 
 
 class DecisionAutomatica(NamedTuple):
@@ -106,40 +117,95 @@ class EmpresaCaches:
 
     ``nif`` mapea NIF normalizado → empresa_id (canónicos y variantes), sin los
     de relleno ni los enmascarados, que no son clave de nadie.
-    ``alias`` mapea nombre normalizado → empresa_id.
+    ``alias`` mapea nombre normalizado → empresa_id; si lo comparten una empresa y
+    una UTE («Acme UTE» se normaliza como «Acme»), la empresa. ``alias_ute``, solo
+    las UTE.
     """
 
     nif: dict[str, int]
     alias: dict[str, int]
     alias_by_length: dict[int, set[str]]
     nif_canonico: dict[int, str | None]  # empresa_id → nif_canonico actual
+    utes: set[int] = field(default_factory=set)
+    alias_ute: dict[str, int] = field(default_factory=dict)
+    #: Los que guarda la ficha de una UTE sin ser de UTE, que no llevan a ella, y los
+    #: guardados con ``ES`` delante. Se corrigen al reconocer a su empresa.
+    nif_por_corregir: set[str] = field(default_factory=set)
+    #: ``(ficha, NIF)`` de :func:`unidas_por_persona`.
+    unidas_por_persona: set[tuple[int, str]] = field(default_factory=set)
+
+    def anotar_alias(self, alias: str, empresa_id: int) -> None:
+        """Registra el nombre sin quitárselo a quien ya lo tiene."""
+        if empresa_id in self.utes:
+            self.alias_ute.setdefault(alias, empresa_id)
+        titular = self.alias.get(alias)
+        if titular is None:
+            self.alias_by_length.setdefault(len(alias), set()).add(alias)
+        if titular is None or (titular in self.utes and empresa_id not in self.utes):
+            self.alias[alias] = empresa_id
+
+
+def _es_ute(marcada: bool, nif: str | None, nombre: str | None) -> bool:
+    """La ficha es de una UTE. Con el NIF de una empresa, la marca sola no basta."""
+    return bool(parse_ute_members(nombre)) or (marcada and (not nif or nif_de_ute(nif)))
+
+
+def unidas_por_persona(conn: _PgConnAdapter) -> set[tuple[int, str]]:
+    """``(ficha, NIF)`` que una persona unió en la cola: ninguna regla los separa."""
+    return {
+        (int(empresa_id), sin_prefijo_pais(nif))
+        for empresa_id, nif in conn.execute(
+            "SELECT COALESCE(q.empresa_resuelta_id, q.candidato_empresa_id), q.nif "
+            "FROM empresa_review_queue q "
+            f"WHERE q.status = 'accepted' AND q.nif IS NOT NULL AND NOT {_AUTOMATICA_SQL} "
+            "AND COALESCE(q.empresa_resuelta_id, q.candidato_empresa_id) IS NOT NULL"
+        ).fetchall()
+    }
 
 
 def load_caches(conn: _PgConnAdapter) -> EmpresaCaches:
     """Carga los índices NIF/alias de todas las empresas existentes."""
-    nif_map: dict[str, int] = {}
-    nif_canon: dict[int, str | None] = {}
-    for empresa_id, nif in conn.execute("SELECT empresa_id, nif_canonico FROM empresas").fetchall():
-        nif_canon[int(empresa_id)] = nif
-        if nif and not nif_de_relleno(nif):
-            nif_map[nif] = int(empresa_id)
+    caches = EmpresaCaches(
+        nif={},
+        alias={},
+        alias_by_length={},
+        nif_canonico={},
+        unidas_por_persona=unidas_por_persona(conn),
+    )
+    for empresa_id, nif, marcada, nombre in conn.execute(
+        f"SELECT e.empresa_id, e.nif_canonico, {es_ute_sql('e')}, "
+        f"       CASE WHEN {es_ute_sql('e')} THEN e.nombre_canonico END FROM empresas e"
+    ).fetchall():
+        caches.nif_canonico[int(empresa_id)] = nif
+        es_ute = _es_ute(marcada, nif, nombre)
+        if es_ute:
+            caches.utes.add(int(empresa_id))
+        if not nif or nif_de_relleno(nif):
+            continue
+        clave = sin_prefijo_pais(nif)
+        de_un_socio = es_ute and not nif_de_ute(nif)
+        if de_un_socio or clave != nif:
+            caches.nif_por_corregir.add(clave)
+        # Entre la ficha con prefijo y la que no lo lleva, manda esta.
+        if not de_un_socio and (clave == nif or clave not in caches.nif):
+            caches.nif[clave] = int(empresa_id)
 
-    alias_map: dict[str, int] = {}
+    decididos = set(caches.nif)
     for empresa_id, alias, nif_var in conn.execute(
         "SELECT empresa_id, alias_normalizado, nif_variante FROM empresa_aliases"
     ).fetchall():
-        alias_map.setdefault(alias, int(empresa_id))
-        if nif_var and not nif_de_relleno(nif_var):
-            nif_map.setdefault(nif_var, int(empresa_id))
-    alias_by_length: dict[int, set[str]] = {}
-    for alias in alias_map:
-        alias_by_length.setdefault(len(alias), set()).add(alias)
-    return EmpresaCaches(
-        nif=nif_map,
-        alias=alias_map,
-        alias_by_length=alias_by_length,
-        nif_canonico=nif_canon,
-    )
+        caches.anotar_alias(alias, int(empresa_id))
+        if not nif_var or nif_de_relleno(nif_var):
+            continue
+        clave = sin_prefijo_pais(nif_var)
+        if (int(empresa_id), clave) in caches.unidas_por_persona and clave not in decididos:
+            # Lo que unió una persona manda sobre las demás variantes.
+            caches.nif[clave] = int(empresa_id)
+            decididos.add(clave)
+        # Con una UTE se publica a veces el NIF de un socio: no lleva a la UTE.
+        elif int(empresa_id) not in caches.utes or nif_de_ute(clave):
+            caches.nif.setdefault(clave, int(empresa_id))
+    return caches
 
 
 def cargar_candidatas(
@@ -153,8 +219,8 @@ def cargar_candidatas(
     if not alias and not ids:
         return []
     fichas: dict[int, CandidataEmpresa] = {}
-    for empresa_id, nombre, nif, variante, nif_variante in conn.execute(
-        "SELECT e.empresa_id, e.nombre_canonico, e.nif_canonico, "
+    for empresa_id, nombre, nif, marcada, variante, nif_variante in conn.execute(
+        f"SELECT e.empresa_id, e.nombre_canonico, e.nif_canonico, {es_ute_sql('e')}, "
         "       a.alias_normalizado, a.nif_variante "
         "FROM empresas e LEFT JOIN empresa_aliases a ON a.empresa_id = e.empresa_id "
         "WHERE e.empresa_id IN (SELECT unnest(%s::int[]) UNION "
@@ -163,10 +229,16 @@ def cargar_candidatas(
         (list(ids), list(alias)),
     ).fetchall():
         ficha = fichas.setdefault(
-            int(empresa_id), CandidataEmpresa(int(empresa_id), str(nombre), nif)
+            int(empresa_id),
+            CandidataEmpresa(
+                int(empresa_id), str(nombre), nif, es_ute=_es_ute(marcada, nif, nombre)
+            ),
         )
         if variante:
             ficha.variantes.add((variante, nif_variante))
+    for empresa_id, nif in unidas_por_persona(conn):
+        if empresa_id in fichas:
+            fichas[empresa_id].unidos_por_persona.add(nif)
     return list(fichas.values())
 
 
@@ -178,14 +250,24 @@ def create_empresa(
     es_ute: bool = False,
     es_pyme: int | None = None,
 ) -> int:
-    """Da de alta una ficha. Un NIF de relleno o enmascarado se queda a ``NULL``."""
+    """Da de alta una ficha. Un NIF de relleno o enmascarado se queda a ``NULL``.
+
+    Con un NIF de UTE nace marcada como tal, diga lo que diga su nombre.
+    """
     if nif_de_relleno(nif_canonico):
         nif_canonico = None
     now = now_utc_iso()
     cur = conn.execute(
         "INSERT INTO empresas (nif_canonico, nombre_canonico, es_ute, es_pyme, created_at, updated_at) "
         "VALUES (%s, %s, %s, %s, %s, %s) RETURNING empresa_id",
-        (nif_canonico, nombre_canonico, int(es_ute), es_pyme, now, now),
+        (
+            nif_canonico,
+            nombre_canonico,
+            int(es_ute or nif_de_ute(nif_canonico)),
+            es_pyme,
+            now,
+            now,
+        ),
     )
     row = cur.fetchone()
     if row is None:
@@ -240,20 +322,50 @@ def add_aliases(
 def set_nif_canonico_if_null(conn: _PgConnAdapter, empresa_id: int, nif: str) -> bool:
     """Fija el NIF canónico solo si la empresa aún no tiene uno.
 
-    Devuelve True si se actualizó. No pisa un NIF existente: un conflicto
-    NIF nuevo vs NIF canónico va a la cola de revisión, no aquí. Uno de relleno
-    o enmascarado no se guarda nunca.
+    Devuelve True si se actualizó. No pisa un NIF existente, salvo que sea el mismo
+    con ``ES`` delante: un conflicto NIF nuevo vs NIF canónico va a la cola de
+    revisión, no aquí. Uno de relleno o enmascarado no se guarda nunca. Uno de UTE
+    marca la ficha como UTE, y una UTE no recibe otro. Si el de la empresa lo guardaba
+    la ficha de una UTE, se le quita.
     """
     if nif_de_relleno(nif):
         return False
+    ahora = now_utc_iso()
+    de_ute = int(nif_de_ute(nif))
+    grafias = _grafias(nif)
+    # `es_ute <= 0` deja fuera a las UTE; `<= 1`, a ninguna.
+    puede_recibirlo = (
+        "e.empresa_id = %s AND e.es_ute <= %s AND (e.nif_canonico IS NULL OR e.nif_canonico = %s)"
+    )
+    destino = (empresa_id, de_ute, f"ES{nif}")
+    if not de_ute:
+        guardado = conn.execute(
+            "SELECT u.empresa_id, u.nombre_canonico FROM empresas u, empresas e "
+            "WHERE u.nif_canonico = ANY(%s) AND u.es_ute = 1 AND u.empresa_id <> e.empresa_id "
+            f"AND {puede_recibirlo}",
+            (grafias, *destino),
+        ).fetchall()
+        utes = [int(id_) for id_, nombre in guardado if parse_ute_members(nombre)]
+        if utes:
+            conn.execute(
+                "UPDATE empresas SET nif_canonico = NULL, updated_at = %s "
+                "WHERE empresa_id = ANY(%s)",
+                (ahora, utes),
+            )
     cur = conn.execute(
-        "UPDATE empresas SET nif_canonico = %s, updated_at = %s "
-        "WHERE empresa_id = %s AND nif_canonico IS NULL "
-        "AND NOT EXISTS (SELECT 1 FROM empresas WHERE nif_canonico = %s) "
-        "RETURNING empresa_id",
-        (nif, now_utc_iso(), empresa_id, nif),
+        "UPDATE empresas e SET nif_canonico = %s, es_ute = GREATEST(e.es_ute, %s), "
+        f"      updated_at = %s WHERE {puede_recibirlo} "
+        "AND NOT EXISTS (SELECT 1 FROM empresas o "
+        "                 WHERE o.nif_canonico = ANY(%s) AND o.empresa_id <> e.empresa_id) "
+        "RETURNING e.empresa_id",
+        (nif, de_ute, ahora, *destino, grafias),
     )
     return cur.fetchone() is not None
+
+
+def _grafias(nif: str) -> list[str]:
+    """Las formas en que una ficha puede tener guardado ese NIF: sin prefijo y con ``ES``."""
+    return [nif, f"ES{nif}"]
 
 
 def add_ute_member(conn: _PgConnAdapter, ute_empresa_id: int, miembro_empresa_id: int) -> None:
@@ -510,7 +622,7 @@ def _adjudicaciones_de_la_identidad(
     Casa por la identidad normalizada, que es la clave de la cola: con el texto
     crudo se quedaban sin enlazar las grafías de un mismo nombre y las filas cuyo
     NIF la cola guarda a ``NULL`` por no identificar a nadie. ``nombre`` cubre las
-    que aún no tienen ``nombre_normalizado``.
+    que aún no tienen ``nombre_normalizado``. ``ES`` delante no hace otro NIF.
     """
     ambito = "empresa_id IS NULL" if empresa_id is None else "empresa_id = %s"
     parametros = () if empresa_id is None else (empresa_id,)
@@ -519,10 +631,12 @@ def _adjudicaciones_de_la_identidad(
         "AND (nombre_normalizado = %s OR nombre = %s)",
         (*parametros, alias, nombre),
     ).fetchall()
+    clave = nif_identificador(nif)
     return [
         int(adj_id)
         for adj_id, nif_adj in filas
-        if normalize_nif(nif_adj) == nif or (nif is None and nif_identificador(nif_adj) is None)
+        if normalize_nif(nif_adj) == nif
+        or (nif_identificador(nif_adj) == clave and (clave or nif is None))
     ]
 
 
@@ -580,22 +694,29 @@ def _ficha_propia(
 
     El NIF que identifica a otra ficha manda aunque el nombre difiera, también si
     es una variante que alguien unió a mano: darlo de alta otra vez chocaría con
-    el índice único de ``nif_canonico`` o se lo quitaría a esa ficha.
+    el índice único de ``nif_canonico`` o se lo quitaría a esa ficha. La de una UTE
+    no vale para la empresa que trae su propio NIF, salvo que las uniera una persona.
     """
     clave = nif_identificador(nif)
-    existente = conn.execute(
-        "SELECT empresa_id FROM ("
-        " SELECT empresa_id, 0 AS orden FROM empresas WHERE nif_canonico = %s "
+    grafias = _grafias(clave) if clave else []
+    es_empresa = bool(nif) and not nif_de_ute(nif) and not parse_ute_members(nombre)
+    existentes = conn.execute(
+        f"SELECT f.empresa_id, {es_ute_sql('e')}, e.nif_canonico, e.nombre_canonico FROM ("
+        " SELECT empresa_id, 0 AS orden FROM empresas WHERE nif_canonico = ANY(%s) "
         " UNION ALL "
-        " SELECT empresa_id, 1 FROM empresa_aliases WHERE nif_variante = %s "
+        " SELECT empresa_id, 1 FROM empresa_aliases WHERE nif_variante = ANY(%s) "
         " UNION ALL "
         " SELECT empresa_id, 2 FROM empresa_aliases "
         "  WHERE alias_normalizado = %s AND COALESCE(nif_variante, '') = COALESCE(%s, '')"
-        ") f WHERE empresa_id IS DISTINCT FROM %s ORDER BY orden, empresa_id LIMIT 1",
-        (clave, clave, alias, nif, candidato_id),
-    ).fetchone()
-    if existente is not None:
-        return int(existente[0])
+        ") f JOIN empresas e ON e.empresa_id = f.empresa_id "
+        "WHERE f.empresa_id IS DISTINCT FROM %s ORDER BY f.orden, f.empresa_id",
+        (grafias, grafias, alias, nif, candidato_id),
+    ).fetchall()
+    for existente, *ficha in existentes:
+        identidad = (int(existente), clave or nif)
+        ute_ajena = es_empresa and _es_ute(*ficha)
+        if not ute_ajena or identidad in unidas_por_persona(conn):
+            return int(existente)
     empresa_id = create_empresa(conn, nombre_canonico=nombre.strip())
     if clave:
         set_nif_canonico_if_null(conn, empresa_id, clave)
@@ -609,14 +730,14 @@ def _soltar_identidad(conn: _PgConnAdapter, empresa_id: int, alias: str, nif: st
     """
     conn.execute(
         "DELETE FROM empresa_aliases WHERE empresa_id = %s AND alias_normalizado = %s "
-        "AND COALESCE(nif_variante, '') = COALESCE(%s, '')",
-        (empresa_id, alias, nif),
+        "AND COALESCE(nif_variante, '') = ANY(%s)",
+        (empresa_id, alias, _grafias(nif or "")),
     )
     if nif:
         conn.execute(
             "UPDATE empresas SET nif_canonico = NULL, updated_at = %s "
-            "WHERE empresa_id = %s AND nif_canonico = %s",
-            (now_utc_iso(), empresa_id, nif),
+            "WHERE empresa_id = %s AND nif_canonico = ANY(%s)",
+            (now_utc_iso(), empresa_id, _grafias(nif)),
         )
 
 
@@ -655,7 +776,7 @@ def apply_review(
         nuevo_status = "accepted" if accept else "rejected"
         clave = nif_identificador(nif)
         # Un «ORG0002» no se guarda junto al nombre: no dice nada de nadie.
-        variante = nif if clave or (nif and "*" in nif) else None
+        variante = clave or (nif if nif and "*" in nif else None)
 
         if status == nuevo_status and resuelta_id is not None:
             empresa_id = int(resuelta_id)

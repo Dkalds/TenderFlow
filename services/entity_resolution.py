@@ -3,7 +3,8 @@
 Cadena de resolución por adjudicación sin ``empresa_id``:
 
 1. UTE detectada (``parse_ute_members``) → empresa UTE propia (``es_ute=1``)
-   con sus miembros resueltos/creados y registrados en ``ute_miembros``.
+   con sus miembros resueltos/creados y registrados en ``ute_miembros``. Solo la
+   identifican su nombre y un NIF de UTE; una ficha que no lo es no se reutiliza.
 2. Match exacto por NIF normalizado → enlace automático.
 3. Match exacto por nombre normalizado (alias) → enlace automático. Si además
    trae un NIF que no es el de la ficha, deciden las reglas de
@@ -51,17 +52,19 @@ from db.empresas import (
     set_nif_canonico_if_null,
 )
 from observability.logging import get_logger
-from services.empresas_dudosas import FUZZY_THRESHOLD, Decision, Fichas
-
-if TYPE_CHECKING:
-    from db.connection import _PgConnAdapter
-from services.normalization import (
+from services.empresas_dudosas import Decision, Fichas
+from shared.normalization import (
+    FUZZY_THRESHOLD,
     nif_de_relleno,
-    nif_espanol_malformado,
+    nif_de_ute,
+    nif_identificador,
     normalize_company,
     normalize_nif,
     parse_ute_members,
 )
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 log = get_logger(__name__)
 
@@ -142,12 +145,6 @@ class _EscriturasDelLote:
         registrar_decisiones(conn, self.decisiones)
 
 
-def _cache_alias(caches: EmpresaCaches, alias: str, empresa_id: int) -> None:
-    if alias not in caches.alias:
-        caches.alias[alias] = empresa_id
-        caches.alias_by_length.setdefault(len(alias), set()).add(alias)
-
-
 def _fuzzy_candidate(alias: str, caches: EmpresaCaches) -> tuple[int, float] | None:
     """Mejor alias existente por similitud, o None si no llega al umbral."""
     alias_length = len(alias)
@@ -185,6 +182,7 @@ def _resolve_simple(
     nif_norm: str | None,
     nif_enmascarado: str | None = None,
     alias: str,
+    en_cola: tuple[str, str],
     es_pyme: int | None,
     fuente: str,
     fuzzy: bool,
@@ -192,32 +190,43 @@ def _resolve_simple(
     """Resuelve una empresa individual (no-UTE). Devuelve empresa_id o None (en revisión).
 
     ``nif_norm`` es una clave; ``nif_enmascarado``, solo un indicio que se compara
-    con el de la ficha que ya tiene ese nombre.
+    con el de la ficha que ya tiene ese nombre. ``en_cola`` es la clave de la cola.
     """
     # 2. NIF exacto
     if nif_norm and nif_norm in caches.nif:
         empresa_id = caches.nif[nif_norm]
+        if nif_norm in caches.nif_por_corregir:
+            caches.nif_por_corregir.discard(nif_norm)
+            set_nif_canonico_if_null(conn, empresa_id, nif_norm)
         escrituras.anotar_alias(empresa_id, alias, nif_variante=nif_norm, fuente=fuente)
-        _cache_alias(caches, alias, empresa_id)
+        caches.anotar_alias(alias, empresa_id)
         fichas.anotar(empresa_id, nombre, alias, nif_norm)
         stats.linked_nif += 1
         return empresa_id
 
     indicio = nif_norm or nif_enmascarado
     automatico = settings.EMPRESAS_DUDOSAS_AUTO
+    # Quien trae un NIF que no es de UTE no es la UTE que comparte su nombre, salvo
+    # que una persona las uniera.
+    titular = caches.alias.get(alias)
+    ute_ajena = (
+        titular in caches.utes
+        and indicio is not None
+        and not nif_de_ute(indicio)
+        and (titular, indicio) not in caches.unidas_por_persona
+    )
 
     def encolar(candidata: int, score: float) -> None:
-        key = (alias, nif_norm or "")
-        if key not in pending:
+        if en_cola not in pending:
             enqueue_review(
                 conn,
                 nombre_original=nombre,
                 alias_normalizado=alias,
-                nif=nif_norm,
+                nif=en_cola[1] or None,
                 candidato_empresa_id=candidata,
                 score=score,
             )
-            pending.add(key)
+            pending.add(en_cola)
             stats.queued_review += 1
 
     def registrar(candidata: int, score: float, decision: Decision, resuelta: int) -> None:
@@ -232,11 +241,11 @@ def _resolve_simple(
     separada_de: tuple[int, float, Decision] | None = None
 
     # 3. Alias exacto
-    if alias in caches.alias:
+    if titular is not None and not ute_ajena:
         # shortcut: sin NIF no se elige entre homónimas y puede tocar una ficha que
         # solo tiene el nombre de alias; cargarlas también si se ven contratos así.
         elegida = fichas.elegir(nombre, alias, indicio) if indicio else None
-        empresa_id, decision = elegida or (caches.alias[alias], Decision(True, "sin_nif"))
+        empresa_id, decision = elegida or (titular, Decision(True, "sin_nif"))
         dudosa = (
             decision is None or not decision.unir or decision.regla not in ("sin_nif", "mismo_nif")
         )
@@ -257,24 +266,37 @@ def _resolve_simple(
             ):
                 caches.nif_canonico[empresa_id] = nif_norm
                 caches.nif[nif_norm] = empresa_id
+                if nif_de_ute(nif_norm):
+                    caches.utes.add(empresa_id)
+                    caches.anotar_alias(alias, empresa_id)
+            elif nif_norm in caches.nif_por_corregir:
+                caches.nif[nif_norm] = empresa_id
             if decision is not None and dudosa and automatico:
                 registrar(empresa_id, 1.0, decision, empresa_id)
             stats.linked_alias += 1
             return empresa_id
 
     # 4. Fuzzy: nombre parecido pero no igual → nunca se une solo
-    elif fuzzy and (parecida := _fuzzy_candidate(alias, caches)) is not None:
+    elif fuzzy and titular is None and (parecida := _fuzzy_candidate(alias, caches)) is not None:
         if not automatico:
             encolar(*parecida)
             return None
         separada_de = (*parecida, Decision(False, "nombre_distinto"))
 
-    # 5. Empresa nueva
+    # 5. Empresa nueva. El NIF que guarda una UTE se le quita antes: es único.
+    por_corregir = nif_norm in caches.nif_por_corregir
     empresa_id = create_empresa(
-        conn, nombre_canonico=nombre.strip(), nif_canonico=nif_norm, es_pyme=es_pyme
+        conn,
+        nombre_canonico=nombre.strip(),
+        nif_canonico=None if por_corregir else nif_norm,
+        es_pyme=es_pyme,
     )
+    if nif_norm and por_corregir:
+        set_nif_canonico_if_null(conn, empresa_id, nif_norm)
     escrituras.anotar_alias(empresa_id, alias, nif_variante=indicio, fuente=fuente)
-    _cache_alias(caches, alias, empresa_id)
+    if nif_de_ute(nif_norm):
+        caches.utes.add(empresa_id)
+    caches.anotar_alias(alias, empresa_id)
     fichas.anotar(empresa_id, nombre, alias, indicio)
     caches.nif_canonico[empresa_id] = nif_norm
     if nif_norm:
@@ -297,30 +319,34 @@ def _resolve_ute(
     members: list[str],
     fuente: str,
 ) -> int:
-    """Resuelve una UTE: entidad propia + miembros en ute_miembros."""
-    if alias in caches.alias:
-        ute_id = caches.alias[alias]
-    elif nif_norm and nif_norm in caches.nif:
-        ute_id = caches.nif[nif_norm]
-    else:
+    """Resuelve una UTE: entidad propia + miembros en ute_miembros.
+
+    Solo se reutiliza una ficha que ya sea UTE. La fuente publica a veces la UTE con
+    el NIF de un socio o de otra empresa: ese NIF no la identifica ni se le guarda.
+    """
+    nif_propio = nif_norm if nif_de_ute(nif_norm) else None
+    ute_id = caches.alias_ute.get(alias)
+    if ute_id is None and nif_propio and caches.nif.get(nif_propio) in caches.utes:
+        ute_id = caches.nif[nif_propio]
+    if ute_id is None:
         ute_id = create_empresa(
-            conn, nombre_canonico=nombre.strip(), nif_canonico=nif_norm, es_ute=True
+            conn, nombre_canonico=nombre.strip(), nif_canonico=nif_propio, es_ute=True
         )
-        _cache_alias(caches, alias, ute_id)
-        caches.nif_canonico[ute_id] = nif_norm
-        if nif_norm:
-            caches.nif[nif_norm] = ute_id
-    escrituras.anotar_alias(ute_id, alias, nif_variante=nif_norm, fuente=fuente)
+        caches.utes.add(ute_id)
+        caches.nif_canonico[ute_id] = nif_propio
+        if nif_propio:
+            caches.nif[nif_propio] = ute_id
+    caches.anotar_alias(alias, ute_id)
+    escrituras.anotar_alias(ute_id, alias, nif_variante=nif_propio, fuente=fuente)
 
     for member_alias in members:
         # Los miembros llegan ya normalizados desde parse_ute_members y sin
         # NIF propio; alta directa sin fuzzy para no inflar la cola de revisión.
-        if member_alias in caches.alias:
-            member_id = caches.alias[member_alias]
-        else:
+        member_id = caches.alias.get(member_alias)
+        if member_id is None or member_id in caches.utes:
             member_id = create_empresa(conn, nombre_canonico=member_alias)
             escrituras.anotar_alias(member_id, member_alias, fuente=f"{fuente}:ute_member")
-            _cache_alias(caches, member_alias, member_id)
+            caches.anotar_alias(member_alias, member_id)
             caches.nif_canonico[member_id] = None
         add_ute_member(conn, ute_id, member_id)
     stats.utes += 1
@@ -373,20 +399,19 @@ def resolve_unlinked_adjudicaciones(
             stats.last_id = max(stats.last_id, int(row["id"]))
             nombre = (row.get("nombre") or "").strip()
             alias = normalize_company(nombre)
-            nif_norm = normalize_nif(row.get("nif"))
-            nif_enmascarado = nif_norm if nif_norm and "*" in nif_norm else None
-            if nif_de_relleno(nif_norm):
+            visto = normalize_nif(row.get("nif"))
+            nif_norm = nif_identificador(visto)
+            nif_enmascarado = visto if visto and "*" in visto else None
+            if nif_de_relleno(visto):
                 # `0` o `*****0413**` no son de nadie: casar por ellos juntaba
                 # decenas de licitadores distintos en una sola empresa.
                 stats.nif_relleno += 1
-                nif_norm = None
-            elif nif_norm is not None and nif_espanol_malformado(nif_norm):
+            elif visto and nif_norm is None:
                 # Un CIF con la letra de control mal no es una clave: casar por
                 # él uniría dos erratas o crearía una empresa inexistente. Se
                 # resuelve por nombre y se cuenta, para que el dato de origen
                 # pueda corregirse en vez de propagarse al maestro.
                 stats.nif_invalido += 1
-                nif_norm = None
             if not alias:
                 if nif_norm and nif_norm in caches.nif:
                     escrituras.anotar_enlace(int(row["id"]), caches.nif[nif_norm])
@@ -394,7 +419,9 @@ def resolve_unlinked_adjudicaciones(
                     continue
                 stats.skipped += 1
                 continue
-            if (alias, nif_norm or "") in pending:
+            # La cola guarda el NIF como `nif_normalizado`, que es con lo que casa.
+            en_cola = (alias, visto if visto and nif_norm else "")
+            if en_cola in pending:
                 stats.skipped += 1
                 continue
 
@@ -424,6 +451,7 @@ def resolve_unlinked_adjudicaciones(
                     nif_norm=nif_norm,
                     nif_enmascarado=nif_enmascarado,
                     alias=alias,
+                    en_cola=en_cola,
                     es_pyme=row.get("es_pyme"),
                     fuente=fuente,
                     fuzzy=fuzzy,

@@ -489,6 +489,8 @@ def test_integration_una_agregada_que_ya_entra_por_pscp_queda_marcada_como_dupli
                 estado="PUB",
                 fuente="pscp",
                 tecnologia="DESARROLLO",
+                # Sin importe ni descripción larga no se publicaría, y no puede tapar a la otra.
+                importe=blanes.importe,
                 # La canónica entre dos fuentes no PLACSP es la publicada antes.
                 fecha_publicacion="2020-01-01",
             )

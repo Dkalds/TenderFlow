@@ -131,7 +131,8 @@ Desde el 2026-10-02 emiten referencias tres fuentes (`scraper/documentos_platafo
   pareja en otra fuente. TED no publica pliegos; su BT-15 enlaza la página del
   comprador, no el adjunto.
 - **PSCP** (`contractaciopublica.cat`): los pliegos de la ficha JSON pública de
-  cada publicación, que además cita el anuncio TED del mismo contrato.
+  cada publicación. La ficha declara además su anuncio TED, y los dos se emparejan
+  si comparten órgano, título o valor estimado.
 
 La ficha HTML de PLACSP no se usa: su `robots.txt` es `Disallow: /` y no sirve
 los documentos a un User-Agent que se identifique como bot.

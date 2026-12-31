@@ -13,6 +13,7 @@ import pytest
 
 from db.database import connect, connect_read
 from db.repositories import dedupe as repo
+from observability.runtime_metrics import dedupe_marked_total
 from services.dedupe_revision import decidir, resolver_cola
 
 CLAVE_REPUBLICACION = "organo de prueba|7226|2026-05|mantenimiento del portal"
@@ -172,6 +173,59 @@ def test_con_el_mismo_expediente_otro_importe_no_contradice() -> None:
     assert (decision.estado, decision.regla) == ("confirmed", "titulo+fecha_publicacion")
 
 
+@pytest.mark.parametrize(
+    ("cambios", "esperado"),
+    [
+        # Órgano y expediente ya son la clave: el CPV y el día no la refuerzan.
+        ({}, ("rejected", "sin_evidencia")),
+        ({"titulo": "Mantenimiento del portal"}, ("confirmed", "titulo+cpv+fecha_publicacion")),
+        ({"valor_estimado": 5e4}, ("confirmed", "importe+cpv+fecha_publicacion")),
+        ({"fecha_limite": "2026-06-01"}, ("confirmed", "fecha_limite+cpv+fecha_publicacion")),
+    ],
+)
+def test_el_mismo_expediente_pide_algo_que_identifique_el_contrato(
+    cambios: dict[str, Any], esperado: tuple[str, str]
+) -> None:
+    a = _fila("pscp:EXP-1/2026", valor_estimado=5e4, fecha_limite="2026-06-01")
+    b = _fila("placsp_agregadas:org:EXP-1/2026", titulo="Otro objeto") | cambios
+    decision = decidir(a, b, clave_match=CLAVE_EXPEDIENTE)
+    assert (decision.estado, decision.regla) == esperado
+
+
+def test_el_adjudicatario_en_comun_tambien_identifica_el_contrato() -> None:
+    a = _fila("pscp:EXP-1/2026")
+    b = _fila("placsp_agregadas:org:EXP-1/2026", titulo="Otro objeto")
+    gana = [_adj(NIF_A)]
+    decision = decidir(a, b, clave_match=CLAVE_EXPEDIENTE, adj_duplicada=gana, adj_canonica=gana)
+    assert (decision.estado, decision.regla) == (
+        "confirmed",
+        "adjudicatario+cpv+fecha_publicacion",
+    )
+
+
+@pytest.mark.parametrize("clave", [CLAVE_EXPEDIENTE, CLAVE_REPUBLICACION])
+@pytest.mark.parametrize(
+    ("a", "b", "estado"),
+    [
+        # Dentro de PLACSP cada órgano tiene un solo identificador.
+        ("placsp:100:EXP-1/2026", "placsp:200:EXP-1/2026", "rejected"),
+        # Sin el órgano en la clave (la forma anterior) no hay nada que comparar.
+        ("placsp:100:EXP-1/2026", "EXP-1/2026", "confirmed"),
+        # Las agregadas identifican al órgano con otro código: no contradice.
+        ("placsp:100:EXP-1/2026", "placsp_agregadas:P0000000A:EXP-1/2026", "confirmed"),
+    ],
+)
+def test_el_identificador_del_organo_solo_contradice_dentro_de_placsp(
+    a: str, b: str, estado: str, clave: str
+) -> None:
+    otra = {"fuente": "placsp_agregadas" if "agregadas" in b else "bulk_202605"}
+    decision = decidir(
+        _fila(a, **IMPORTE_Y_PLAZO), _fila(b, **IMPORTE_Y_PLAZO, **otra), clave_match=clave
+    )
+    assert decision.estado == estado
+    assert estado == "confirmed" or decision.regla == "expediente_distinto"
+
+
 def test_adjudicatarios_distintos_contradicen_y_enmascarados_no() -> None:
     a, b = _dos_ted(estado="RES", **IMPORTE_Y_PLAZO)
     assert _republicacion(
@@ -276,8 +330,13 @@ def test_la_pasada_vacia_la_cola_y_deja_dicho_por_que(db) -> None:
         _sembrar(c, "ted:3-2026", importe=None, valor_estimado=900.0, fecha_limite=None)
         _marcar(c, "ted:2-2026")
         _marcar(c, "ted:3-2026")
+    contador = dedupe_marked_total.labels(source_pair="ted|ted", status="confirmed")
+    antes = contador._value.get()
 
     resumen = resolver_cola(presupuesto_s=30)
+
+    # Lo que vigila la alerta de ráfaga: un confirmado nuevo cuenta uno.
+    assert contador._value.get() - antes == 1
 
     assert (resumen.evaluados, resumen.aplicados) == (2, 2)
     assert _marca("ted:2-2026") == ("confirmed", "auto:importe+fecha_limite")
@@ -304,6 +363,24 @@ def test_una_decision_automatica_se_revisa_cuando_la_fila_cambia(db) -> None:
     resolver_cola(presupuesto_s=30)
 
     assert _marca("ted:2-2026") == ("confirmed", "auto:importe+fecha_limite")
+
+
+def test_el_rechazo_por_canonica_no_publicable_se_revisa_en_cuanto_se_publica(db) -> None:
+    with connect() as c:
+        # Fuera del universo del producto, y la otra dentro.
+        _sembrar(c, "pscp:1", analysis_universe="pscp_observed")
+        _sembrar(c, "ted:2-2026", tecnologia="SAP", analysis_universe="technology_all")
+        _marcar(c, "ted:2-2026", "pscp:1")
+    resolver_cola(presupuesto_s=30)
+    assert _marca("ted:2-2026") == ("rejected", "auto:canonica_no_publicable")
+    assert resolver_cola(presupuesto_s=30).evaluados == 0
+
+    # La etiqueta la pone un clasificador, sin tocar ``fecha_extraccion``.
+    with connect() as c:
+        c.execute("UPDATE licitaciones SET ml_tecnologias = 'SAP' WHERE id_externo = 'pscp:1'")
+    assert resolver_cola(presupuesto_s=30).evaluados == 1
+    assert _marca("ted:2-2026")[0] == "confirmed"
+    assert resolver_cola(presupuesto_s=30).evaluados == 0
 
 
 def _adjudicar(c: Any, licitacion_id: str) -> None:

@@ -29,6 +29,8 @@ from typing import Literal, TypedDict
 from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.documentos import TIPO_ACTA, _sin_publicar_sql
+from db.repositories.organization_nifs import fichas_de_organizacion
+from shared.normalization import normalize_company
 
 ActaStatus = Literal["ok", "sin_tabla", "sin_acta", "error"]
 
@@ -202,8 +204,8 @@ _PENDIENTES_SQL = (
 )
 
 # Las seis formas con que la organización puede aparecer escrita en un acta.
-# ``empresa_id`` no es columna de ``organization_nifs``: se llega por el NIF
-# canónico del maestro, como en ``OrganizationNifRepository.empresa_ids``. La
+# ``empresa_id`` no es columna de ``organization_nifs``: sus fichas son las de
+# ``fichas_de_organizacion``. La
 # segunda fuente cubre las adjudicaciones que el maestro ya resolvió a esa
 # empresa aunque su NIF se publicara con otra forma (``idx_adj_empresa``). La
 # última antes del nombre de la organización es la razón social que la propia
@@ -213,19 +215,11 @@ _NOMBRES_ORGANIZACION_SQL = (
     "  JOIN adjudicaciones a ON a.nif = n.nif "
     " WHERE n.organization_id = %(org)s "
     "UNION "
-    "SELECT a.nombre FROM organization_nifs n "
-    "  JOIN empresas e ON e.nif_canonico = n.nif "
-    "  JOIN adjudicaciones a ON a.empresa_id = e.empresa_id "
-    " WHERE n.organization_id = %(org)s "
+    "SELECT a.nombre FROM adjudicaciones a WHERE a.empresa_id = ANY(%(fichas)s) "
     "UNION "
-    "SELECT e.nombre_canonico FROM organization_nifs n "
-    "  JOIN empresas e ON e.nif_canonico = n.nif "
-    " WHERE n.organization_id = %(org)s "
+    "SELECT e.nombre_canonico FROM empresas e WHERE e.empresa_id = ANY(%(fichas)s) "
     "UNION "
-    "SELECT al.alias_normalizado FROM organization_nifs n "
-    "  JOIN empresas e ON e.nif_canonico = n.nif "
-    "  JOIN empresa_aliases al ON al.empresa_id = e.empresa_id "
-    " WHERE n.organization_id = %(org)s "
+    "SELECT al.alias_normalizado FROM empresa_aliases al WHERE al.empresa_id = ANY(%(fichas)s) "
     "UNION "
     "SELECT n.razon_social FROM organization_nifs n "
     " WHERE n.organization_id = %(org)s AND n.razon_social IS NOT NULL "
@@ -448,7 +442,18 @@ class PuntuacionesActaRepository:
         El cruce por NIF es por igualdad (usa ``idx_adj_nif``): una adjudicación
         cuyo NIF se publicó con separadores no aporta su nombre por esa vía, y
         queda cubierta por la resolución a ``empresa_id`` (``idx_adj_empresa``).
+
+        No sale el nombre de una ficha que lleva su NIF y no consta como suya: esa
+        adjudicación pudo publicarse con el NIF equivocado.
         """
         with connect_read() as conn:
-            filas = conn.execute(_NOMBRES_ORGANIZACION_SQL, {"org": organization_id}).fetchall()
-        return [str(fila[0]) for fila in filas if fila[0]]
+            fichas = fichas_de_organizacion(conn, organization_id)
+            filas = conn.execute(
+                _NOMBRES_ORGANIZACION_SQL,
+                {"org": organization_id, "fichas": list(fichas.propias.values())},
+            ).fetchall()
+        return [
+            str(fila[0])
+            for fila in filas
+            if fila[0] and normalize_company(str(fila[0])) not in fichas.nombres_ajenos
+        ]

@@ -692,6 +692,7 @@ class _LogQueApunta:
 _PASOS = {
     "empresas": "services.entity_resolution.resolve_all_unlinked",
     "dedupe": "services.dedupe.detect_duplicates",
+    "dedupe_revision": "services.dedupe_revision.resolver_cola",
     "dedupe_republicaciones": "services.dedupe.detect_republicaciones",
     "dedupe_referencias": "services.dedupe.detect_duplicados_por_referencia",
     "dedupe_marcas_que_tapan": "services.dedupe.retirar_marcas_que_tapan",

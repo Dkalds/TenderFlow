@@ -12,7 +12,7 @@ import pytest
 
 from db.empresas import EmpresaCaches
 from services import entity_resolution
-from services.entity_resolution import FUZZY_THRESHOLD, _cache_alias, _fuzzy_candidate
+from services.entity_resolution import FUZZY_THRESHOLD, _fuzzy_candidate
 
 # El filtro de rapidfuzz no cambia qué empresa propone el match fuzzy: si se dejara
 # fuera un alias que difflib acepta, se daría de alta una empresa duplicada.
@@ -21,7 +21,7 @@ from services.entity_resolution import FUZZY_THRESHOLD, _cache_alias, _fuzzy_can
 def _caches(alias: list[str]) -> EmpresaCaches:
     caches = EmpresaCaches(nif={}, alias={}, alias_by_length={}, nif_canonico={})
     for empresa_id, nombre in enumerate(alias, start=1):
-        _cache_alias(caches, nombre, empresa_id)
+        caches.anotar_alias(nombre, empresa_id)
     return caches
 
 

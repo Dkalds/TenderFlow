@@ -26,9 +26,10 @@ ya en el feed principal. Tres capas, ninguna nueva:
   ``shared.identidad_placsp.expediente_natural``) es el mismo que el de esa
   fila.
 - ``detect_duplicates(fuente="placsp_agregadas")``, que ``run_connector`` lanza
-  tras cada lote, casa por expediente natural + órgano + CPV4 y marca la
-  duplicada (``confirmed`` con CPV4 igual). La canónica es la de PLACSP si la
-  hay; si no, la publicada antes (``services.dedupe._pick_canonical``).
+  tras cada lote, casa por expediente natural + órgano y marca la duplicada
+  ``pending``; ``services.dedupe_revision`` la confirma acto seguido si título,
+  importe, plazo o adjudicatario coinciden. La canónica es la de PLACSP si la hay;
+  si no, la publicada antes (``services.dedupe._pick_canonical``).
 - La clave canónica de la superficie pública (órgano + CPV4 + año-mes + título,
   ``db.sql_fragments.fila_canonica_sql``) colapsa lo que el expediente no casa.
 

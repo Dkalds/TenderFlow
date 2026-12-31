@@ -40,6 +40,7 @@ class RepoEnMemoria:
             "es_canonica_visible": lambda canonica: canonica in self.visibles,
             "canonical_for": self._canonica,
             "canonicas_de": self._canonicas,
+            "retirar_rechazos_automaticos": lambda _pares: None,
             "marcar_duplicados": self.marcas.extend,
             "marcar_duplicados_por_referencia": self.marcas.extend,
             "retirar_marcas_por_valor": lambda _ids: 0,
@@ -47,6 +48,7 @@ class RepoEnMemoria:
         }
         for nombre, funcion in parches.items():
             monkeypatch.setattr(dedupe_repo, nombre, funcion)
+        monkeypatch.setattr(sd, "adjudicatarios_de", lambda _ids: {})
         monkeypatch.setattr(sd, "get_cursor", self._get_cursor)
         monkeypatch.setattr(sd, "set_cursor", self._set_cursor)
 

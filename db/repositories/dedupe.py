@@ -47,6 +47,7 @@ from typing import TYPE_CHECKING, Any, NotRequired, TypedDict, cast
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import decision_automatica_sql, rows_to_dicts, typed_rows
+from db.repositories.dedupe_revision import LadoDelPar
 
 # Privado a propósito, como `_publicable_sql` abajo: es la definición de
 # «convocatoria vigente» con la que se completan los documentos de TED.
@@ -102,10 +103,12 @@ if TYPE_CHECKING:
 #: ``valor_estimado`` confirma un BT-22 cuando órgano y título vienen en otro
 #: idioma (``services.dedupe._elegir_canonica_por_referencia``). ``estado``
 #: impide marcar una licitación detrás de su anuncio previo
-#: (``services.dedupe._tapa_a_una_licitacion``).
+#: (``services.dedupe._tapa_a_una_licitacion``). Con los importes y el plazo se elige
+#: entre varias candidatas (``services.dedupe._mejores_pares``).
 _COLUMNAS = (
     "l.id_externo, l.organo_contratacion, l.titulo, l.cpv, l.fuente, l.estado, "
-    "l.fecha_publicacion, l.primera_extraccion, l.fecha_extraccion, l.valor_estimado"
+    "l.fecha_publicacion, l.primera_extraccion, l.fecha_extraccion, l.valor_estimado, "
+    "l.importe, l.importe_tipo, l.fecha_limite"
 )
 
 #: Expediente natural: el ``id_externo`` sin el namespace de fuente (ADR-009).
@@ -167,23 +170,14 @@ _DECIDIDA = (
 )
 
 
-class FilaDedupe(TypedDict):
+class FilaDedupe(LadoDelPar):
     """Una fila de ``_COLUMNAS``: lo que el detector compara entre fuentes."""
 
-    id_externo: str
     organo_contratacion: str | None
-    titulo: str | None
-    cpv: str | None
-    fuente: str
-    estado: str | None
-    fecha_publicacion: str | None
     primera_extraccion: str | None
     fecha_extraccion: str
-    valor_estimado: float | None
     #: Solo en :func:`iter_candidatas_por_referencia`, que empareja por la URL.
     url: NotRequired[str | None]
-    #: En ella y en :func:`filas_por_id`: las dos mitades del matching por referencia.
-    fecha_limite: NotRequired[str | None]
 
 
 class TedConDeeplink(TypedDict):
@@ -321,6 +315,24 @@ def marcar_duplicados(marcas: Sequence[tuple[str, str, str, float, str]]) -> int
     return len(marcas)
 
 
+def retirar_rechazos_automaticos(pares: Sequence[tuple[str, str]]) -> None:
+    """Quita el rechazo que una regla dejó en la duplicada contra **otra** canónica.
+
+    ``pares`` son ``(duplicada, canónica)`` que la regla daría por buenos: el rechazo
+    no hablaba de ellos. Lo que decidió una persona no se toca.
+    """
+    if not pares:
+        return
+    with connect() as c:
+        c.execute(
+            "DELETE FROM licitaciones_duplicados d "
+            "USING unnest(%s::text[], %s::text[]) AS v(licitacion_id, canonical_id) "
+            "WHERE d.licitacion_id = v.licitacion_id AND d.canonical_id <> v.canonical_id "
+            f"AND d.status = 'rejected' AND {decision_automatica_sql('d')}",
+            ([p[0] for p in pares], [p[1] for p in pares]),
+        )
+
+
 def filas_por_id(ids: Sequence[str]) -> list[FilaDedupe]:
     """Las filas de ``ids``, con las columnas del matching. Orden estable por id."""
     if not ids:
@@ -330,7 +342,7 @@ def filas_por_id(ids: Sequence[str]) -> list[FilaDedupe]:
             FilaDedupe,
             rows_to_dicts(
                 c.execute(
-                    f"SELECT {_COLUMNAS}, l.fecha_limite FROM licitaciones l "
+                    f"SELECT {_COLUMNAS} FROM licitaciones l "
                     "WHERE l.id_externo = ANY(%s) ORDER BY l.id_externo",
                     (list(ids),),
                 )
@@ -401,7 +413,7 @@ def iter_candidatas_por_referencia(
     if not condiciones:
         return
     sql = (
-        f"SELECT {_COLUMNAS}, l.url, l.fecha_limite FROM licitaciones l "
+        f"SELECT {_COLUMNAS}, l.url FROM licitaciones l "
         f"WHERE l.fuente <> %s AND ({' OR '.join(condiciones)}) "
         f"AND {_publicable_sql('l')} "
         f"AND {exclude_duplicados_presentacion_sql('l.id_externo')}"
@@ -1022,8 +1034,7 @@ def retirar_marcas_que_tapan_una_licitacion() -> int:
 
     Los detectores no escriben esas marcas, pero una que se escribió cuando las
     dos filas eran anuncios sigue ahí cuando la duplicada pasa a licitación
-    (``marcar_duplicados`` no reescribe), y la ingesta del feed principal de
-    PLACSP no corre el dedupe. ``DELETE`` y no ``rejected``: sin la marca, el
+    (``marcar_duplicados`` no reescribe). ``DELETE`` y no ``rejected``: sin la marca, el
     detector vuelve a emparejar el par cuando el anuncio pase también a
     licitación; ``rejected`` lo impediría para siempre y el contrato contaría
     dos veces en las métricas. Una marca que decidió un humano no se toca.
