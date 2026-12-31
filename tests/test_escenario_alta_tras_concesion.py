@@ -102,3 +102,51 @@ def test_cu31_pedir_acceso_recibirlo_y_crearse_la_cuenta(client, api_db):
         persona.cookies.clear()
         assert auth("login", _ELEGIDA, 403).json()["detail"] == "access_not_granted"
         assert volcado.get("/api/v1/licitaciones").status_code == 401
+
+
+def test_cu20_un_invitado_sin_acceso_entra_cuando_se_lo_dan(client, api_db):
+    """CU-20 — la consola ve a quien invitaron sin acceso; al dárselo, entra en su equipo."""
+    from config import settings
+    from db.users import set_admin
+
+    admin = abrir_sesion("operadora@outvey.example", client)
+    set_admin(admin.user_id, True)
+    duena = abrir_sesion("duena@cliente.example")
+    equipo = int(exigir(duena.post("/organizations", json={"name": "Cliente SL"}), 201)["id"])
+
+    buzon = Buzon()
+    persona = navegador()
+
+    with (
+        patch("api.routes.auth.registro._registro_abierto", return_value=False),
+        patch("services.access_grants.oauth_email_allowed", return_value=False),
+        patch("observability.alerts.enviar_email_transaccional", new=buzon),
+        patch("services.solicitudes_acceso.enviar_email_transaccional", new=buzon),
+        patch("services.email_verification.enviar_email_transaccional", new=buzon),
+        patch.object(settings, "CORS_ALLOWED_ORIGINS", "https://app.example"),
+    ):
+        invitada = duena.post(
+            f"/organizations/{equipo}/members", json={"email": _ANA, "role": "member"}
+        )
+        assert exigir(invitada, 201)["email_sent"] is True
+
+        # El enlace le ha llegado, pero la invitación no le abre la puerta.
+        alta = {"email": _ANA, "password": _PASSWORD}
+        assert persona.post("/api/v1/auth/register", json=alta).status_code == 403
+
+        [fila] = exigir(admin.get("/admin/solicitudes-acceso/invitados"))
+        assert (fila["email"], fila["organization_id"]) == (_ANA, equipo)
+        concedida = admin.post(
+            "/admin/solicitudes-acceso/grants", json={"kind": "email", "value": fila["email"]}
+        )
+        assert exigir(concedida, 201)["notificado"] is True
+        assert exigir(admin.get("/admin/solicitudes-acceso/invitados")) == []
+
+        exigir(persona.post("/api/v1/auth/register", json=alta), 202)
+        enlace = buzon.enlace(r"https://app\.example/verificar-correo#token=\S+")
+        token = unquote(enlace.split("#token=")[1])
+        exigir(
+            persona.post("/api/v1/auth/verify-email", json={"token": token, "password": _ELEGIDA})
+        )
+        organizaciones = exigir(persona.get("/api/v1/organizations"))
+        assert equipo in {o["id"] for o in organizaciones}

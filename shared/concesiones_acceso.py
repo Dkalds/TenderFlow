@@ -5,8 +5,8 @@ para que ningún llamador pueda saltárselo. La persistencia no puede importar d
 la capa de dominio (AGENTS.md §2), así que la regla vive aquí y no en
 ``services/access_grants.py``. Solo biblioteca estándar.
 
-Hoy la regla es una: el dominio de un proveedor de correo público no se concede
-como dominio. El formulario de solicitud es público y anónimo
+Hoy la regla es una: un dominio donde cualquiera puede hacerse un buzón
+(:func:`dominio_abierto`) no se concede como dominio. El formulario de solicitud es público y anónimo
 (``api/routes/publico_solicitudes.py``) y el panel concede el dominio de la
 solicitud con un clic; sin esta regla, una petición enviada desde
 ``quien-sea@gmail.com`` y ese clic dejaban entrar a cualquier cuenta de Gmail.
@@ -34,11 +34,11 @@ class ConcesionInvalida(ValueError):
 
 #: Proveedores de correo abiertos al público: cualquiera puede darse de alta.
 #:
-#: Lista **explícita y cerrada**, no una heurística: lo que se compara es el
-#: dominio exacto, de modo que ``gmail.com.empresa.example`` o un subdominio
-#: propio no caen aquí por parecerse. Ampliarla es añadir una línea; tiene un
-#: test que la fija (``tests/test_services_access_grants.py``) para que quitar
-#: una no pase desapercibido.
+#: Lista **explícita y cerrada**, no una heurística: ``gmail.com.empresa.example``
+#: no cae aquí por parecerse. Los de país y los desechables salen de las listas
+#: de :func:`dominio_abierto`. Ampliarla es añadir una línea; tiene un test que la
+#: fija (``tests/test_services_access_grants.py``) para que quitar una no pase
+#: desapercibido.
 DOMINIOS_DE_CORREO_PUBLICO: Final[frozenset[str]] = frozenset(
     {
         "gmail.com",
@@ -70,9 +70,9 @@ DOMINIOS_DE_CORREO_PUBLICO: Final[frozenset[str]] = frozenset(
 
 
 #: Unos 36.000 dominios gratuitos y desechables de dos listas mantenidas por
-#: terceros; cada fichero lleva su fuente y su licencia. No prohíbe nada a un
-#: administrador: solo deja la solicitud en la cola en vez de concederla sola
-#: (RFC 2026-12-26).
+#: terceros; cada fichero lleva su fuente y su licencia. Ninguno se concede entero,
+#: y la solicitud que llega de uno espera en la cola en vez de concederse sola
+#: (RFC 2026-12-26). La dirección de una persona sí se concede a mano.
 #:
 #: shortcut: es una copia con fecha, no sigue sola a los que nacen cada semana.
 #: Refrescarla (docs/runbooks/conceder-acceso.md) si se cuela uno.
@@ -198,7 +198,7 @@ def validar_concesion(kind: AccessGrantKind, value: str) -> None:
     concesión por **email** de una dirección de esos mismos proveedores sigue
     siendo válida: es justo la alternativa que propone el mensaje.
     """
-    if kind == "domain" and value in DOMINIOS_DE_CORREO_PUBLICO:
+    if kind == "domain" and dominio_abierto(value):
         raise ConcesionInvalida(
             f"{value} es un proveedor de correo público: conceder el dominio dejaría "
             "entrar a cualquiera que tenga una cuenta ahí. Concede el email de la persona."

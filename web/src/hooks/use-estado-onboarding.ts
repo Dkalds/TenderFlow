@@ -99,7 +99,7 @@ export function useSenalesOnboarding(activo: boolean): Partial<Record<PasoId, Se
     queryFn: () =>
       apiGet("/api/v1/watchlist/rules", {
         params: { query: { organization_id: organizationId ?? undefined } },
-      }).then((datos) => datos.items ?? []),
+      }),
     enabled: activo && organizacionResuelta(organizationId),
     staleTime: STALE,
   });
@@ -131,7 +131,7 @@ export function useSenalesOnboarding(activo: boolean): Partial<Record<PasoId, Se
 
   return {
     capacidad: !esPersonal && senalCapacidad(perfil, nif),
-    alerta: senalDe(reglas, hayRegla),
+    alerta: senalDe(reglas, (datos) => hayRegla(datos.items ?? [])),
     // Si el listado de organizaciones falla, el de pursuits nunca llega a
     // pedirse: quedaría en «cargando» para siempre, que es mentira.
     pursuit: organizations.isError ? "error" : senalDe(pursuits, tienePursuits),

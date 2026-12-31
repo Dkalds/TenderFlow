@@ -586,6 +586,22 @@ NUEVAS: dict[str, str] = {
         "/direccion, que miran una organización por dentro. Ninguna dice qué cliente se ha "
         "parado, en qué paso se quedó ni si el piloto cumple su criterio de salida."
     ),
+    "POST /api/v1/admin/solicitudes-acceso/grants": (
+        "Se miró PATCH /admin/solicitudes-acceso/{id} con `conceder`, que exige el id de una "
+        "solicitud: a quien llega por conversación, o a quien invitó una organización, había "
+        "que rellenarle el formulario público en su nombre."
+    ),
+    "POST /api/v1/admin/solicitudes-acceso/grants/{grant_id}/aviso": (
+        "Se miró PATCH /admin/solicitudes-acceso/{id} con `notificar`, que no reenvía a una "
+        "solicitud ya atendida a propósito (pulsar dos veces no escribe dos veces) y no llega a "
+        "una concesión sin solicitud. Volver a escribir tiene que ser una acción aparte."
+    ),
+    "GET /api/v1/admin/solicitudes-acceso/invitados": (
+        "Se miró GET /organizations/{id}/invitations, que solo ven los gestores de cada "
+        "organización y no dice si el invitado puede entrar: decírselo a ellos dejaría sondear "
+        "qué dominios tienen acceso. GET /admin/solicitudes-acceso lista a quien lo pidió, no a "
+        "quien invitaron."
+    ),
 }
 
 

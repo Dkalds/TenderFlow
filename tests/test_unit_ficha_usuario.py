@@ -55,6 +55,12 @@ def test_puede_entrar_por_la_via_que_le_quede_y_se_dicen_todos_los_motivos(cambi
     assert [m.codigo for m in entrada.motivos] == codigos
 
 
+def test_a_quien_le_falta_el_acceso_se_le_da_sin_necesitar_su_solicitud():
+    [motivo] = diagnosticar_entrada(**{**_SANA, "concedido": False}).motivos
+
+    assert "«Dar acceso sin solicitud», en Accesos y claves" in motivo.texto
+
+
 def test_un_intento_fallido_se_lee_sin_conocer_los_codigos():
     assert _fallo_en_claro("bad_password", None) == "Contraseña incorrecta"
     assert _fallo_en_claro("email_not_allowed", "microsoft") == (

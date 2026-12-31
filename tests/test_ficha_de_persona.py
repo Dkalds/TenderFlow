@@ -256,7 +256,7 @@ def test_el_enlace_de_contrasena_solo_va_a_quien_podria_entrar(admin, correos, c
     respuestas = [_accion(admin, u, "send_password_link") for u in (sin_acceso, de_baja)]
 
     assert [r.status_code for r in respuestas] == [409, 409]
-    assert "acceso" in respuestas[0].json()["detail"]
+    assert "«Dar acceso sin solicitud», en Accesos y claves" in respuestas[0].json()["detail"]
     correos.assert_not_called()
     assert _auditoria("user.password_link_sent") == []
 

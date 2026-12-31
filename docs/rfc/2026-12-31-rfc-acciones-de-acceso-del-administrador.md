@@ -4,8 +4,8 @@ title: "El administrador puede quitar la verificación en dos pasos, mandar un e
 issue: "(sin issue: consola del administrador pedida por el propietario el 2026-12-31)"
 author: agent:claude-code
 date: 2026-12-31
-status: approved
-evidence: "Quitar los dos pasos y mandar el enlace: api/routes/admin_users.py, services/password_reset.py, tests/test_ficha_de_persona.py. Dar acceso sin solicitud va en su propio cambio."
+status: implemented
+evidence: "Quitar los dos pasos y mandar el enlace: api/routes/admin_users.py, services/password_reset.py, tests/test_ficha_de_persona.py. Dar acceso sin solicitud: api/routes/admin_solicitudes.py, tests/test_access_grants_integration.py."
 related:
   - "[[ADR-030-identidad-user-id-y-oidc]]"
   - "[[ADR-037-correo-acreditado-y-vinculacion-por-proveedor]]"
@@ -31,11 +31,13 @@ sobre una cuenta, nadie se las aplica a la suya.
 |---|---|---|
 | **Quitar la verificación en dos pasos** | Alguien se hace pasar por el titular ante soporte. Una sesión de administrador olvidada abierta. | Sesión reciente, y con el segundo factor del administrador si lo tiene (`require_recent_session`); una clave de API no vale. Se cierran las sesiones y las conexiones del MCP del titular. Se le avisa por correo, sin ningún enlace con token, aunque se quejara de otro correo; si no sale, la consola lo dice. La contraseña no cambia: quitar el segundo factor no basta para entrar. |
 | **Mandar el enlace de contraseña** | Que el administrador, o quien lea sus logs, use el enlace. Que sirva para dar entrada a quien no la tiene. | El enlace solo va al correo de la cuenta. No sale en la respuesta, en los logs ni en la auditoría. Es el token de siempre: 30 minutos, de un uso, y pedir otro invalida el anterior. Solo se manda a una cuenta activa que sea de administrador o tenga acceso concedido, con la función que decide el login. El correo dice que lo manda el administrador. No quita el segundo factor. |
-| **Dar acceso sin solicitud** | Una dirección mal escrita, o un dominio público, deja entrar a cualquiera. | Las reglas de una concesión normal: ningún dominio de correo público, y entrar sigue exigiendo controlar ese buzón (ADR-037). La auditoría va en la misma transacción y es condición de la concesión (ADR-039). Se revoca como cualquier otra. |
+| **Dar acceso sin solicitud** | Una dirección mal escrita, o un dominio público, deja entrar a cualquiera. Que devuelva sin querer un acceso que se retiró. | Las reglas de una concesión normal: ningún dominio de correo público ni desechable, y entrar sigue exigiendo controlar ese buzón (ADR-037). Un acceso retirado solo se devuelve pidiéndolo a propósito, y con la cuenta desactivada no se da. La auditoría va en la misma transacción y es condición de la concesión (ADR-039). Se revoca como cualquier otra. |
 
 Cada una deja su evento en `audit_log`, con el administrador como actor y la
 cuenta como recurso: `user.totp_removed`, `user.password_link_sent` y
-`access_grant.granted`. El detalle dice si el correo salió; nunca la dirección.
+`access_grant.granted`. Nunca llevan la dirección. Las dos primeras dicen en el
+detalle si el correo salió. La concesión no, porque se audita antes de escribir:
+eso lo dice la respuesta y, si se reenvía el aviso, `access_grant.notified`.
 También se audita **abrir la ficha** de una persona (`user.viewed`).
 
 Comprobar que quien escribe a soporte es el titular lo hace la persona que

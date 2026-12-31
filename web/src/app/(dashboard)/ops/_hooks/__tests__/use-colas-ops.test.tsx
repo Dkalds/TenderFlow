@@ -20,9 +20,11 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
 }));
 vi.mock("@/lib/toast", () => ({ toast }));
 
+import { useAdminUsers } from "../use-admin-users";
 import { useDlq, useReencolarDlq } from "../use-dlq";
 import { useGuardarFeatureFlags } from "../use-feature-flags";
 import { useResolverDuplicado } from "../use-revision";
+import { useDarAcceso } from "../use-solicitudes-acceso";
 
 function montar<T>(hook: () => T) {
   const client = crearQueryClientDePrueba();
@@ -30,6 +32,26 @@ function montar<T>(hook: () => T) {
   const clavesInvalidadas = () => invalidar.mock.calls.map(([filtro]) => filtro?.queryKey);
   return { client, clavesInvalidadas, ...renderHook(hook, { wrapper: conProveedores(client) }) };
 }
+
+it("useDarAcceso refresca también a las personas: su ficha dice si pueden entrar", async () => {
+  apiMutate.mockResolvedValue({ status: "ok", notificado: true });
+  const { result, clavesInvalidadas } = montar(() => useDarAcceso());
+
+  act(() => result.current.mutate({ kind: "email", value: "ana@x.es" }));
+
+  await waitFor(() => expect(clavesInvalidadas()).toContainEqual(adminKeys.users));
+  expect(clavesInvalidadas()).toContainEqual(adminKeys.accessGrants);
+});
+
+it("reactivar una cuenta refresca a los invitados: su fila deja de pedirlo", async () => {
+  apiGet.mockResolvedValue([]);
+  apiMutate.mockResolvedValue({ status: "ok" });
+  const { result, clavesInvalidadas } = montar(() => useAdminUsers());
+
+  act(() => result.current.cambiarAcceso.mutate({ id: 3, action: "reactivate" }));
+
+  await waitFor(() => expect(clavesInvalidadas()).toContainEqual(adminKeys.invitadosSinAcceso));
+});
 
 it("useDlq pide el estado elegido con su tope", async () => {
   apiGet.mockResolvedValue({ items: [], resumen: [], resumen_errores: [] });

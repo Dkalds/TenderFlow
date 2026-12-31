@@ -6,12 +6,15 @@ Conceder y revocar escriben su fila de ``audit_log`` en la misma transacción
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Literal, TypedDict, cast
 
 from db.audit import registrar_evento
 from db.connection import _PgConnAdapter
 from db.database import connect, connect_read
+from db.repositories.base import rows_to_dicts, typed_rows
 from shared.audit_events import (
     ACCESS_GRANT_GRANTED,
     ACCESS_GRANT_REVOKED,
@@ -49,6 +52,31 @@ class GrantedAccessRequest(TypedDict):
     previous_state: str
 
 
+class DirectGrant(TypedDict):
+    grant: AccessGrant
+    #: De la solicitud pendiente que quedó atendida, si la había.
+    empresa: str | None
+
+
+#: Lo que una persona ya decidió sobre alguien y dar el acceso desharía sin avisar.
+DecisionPrevia = Literal["acceso_retirado", "cuenta_desactivada"]
+
+#: Por qué :func:`grant_access` no ha escrito nada.
+MotivoSinConceder = Literal["ya_activa", DecisionPrevia]
+
+
+class InvitacionSinAceptar(TypedDict):
+    id: int
+    email: str
+    organization_id: int
+    organization_name: str
+    invited_by_name: str | None
+    created_at: datetime
+    expires_at: datetime
+    caducada: bool
+    decision_previa: DecisionPrevia | None
+
+
 #: Qué hizo :func:`resolver_por_regla` con la solicitud. Las dos primeras la
 #: atienden; ``no_pendiente`` es que otro la resolvió antes; las demás la dejan
 #: en la cola.
@@ -59,14 +87,32 @@ _COLUMNAS = (
     "id, kind, value, active, granted_by, created_at, updated_at, revoked_at, granted_by_rule"
 )
 
+#: Una concesión mal escrita se guardaría igual y no dejaría entrar a nadie.
+_DOMINIO = r"[\w-]+(\.[\w-]+)+"
+
+#: `ana+x@` y `ana@` son el mismo buzón: comparada la dirección tal cual, a quien se
+#: le quitó el acceso le bastaba pedirlo otra vez con una etiqueta.
+_BUZON = "regexp_replace(lower({}), '[+][^@]*@', '@')"
+
+#: Expresión SQL con la :data:`DecisionPrevia` sobre ``{kind}`` y ``{valor}``, o NULL.
+#: Un dominio solo casa con su propia concesión: ``users.email`` siempre lleva la «@».
+_DECISION_PREVIA = (
+    "CASE WHEN EXISTS (SELECT 1 FROM users WHERE deactivated_at IS NOT NULL "
+    f"  AND {_BUZON.format('users.email')} = {_BUZON.format('{valor}')}) "
+    "THEN 'cuenta_desactivada' "
+    "WHEN EXISTS (SELECT 1 FROM access_grants WHERE active = FALSE AND kind = {kind} "
+    f"  AND {_BUZON.format('value')} = {_BUZON.format('{valor}')}) "
+    "THEN 'acceso_retirado' END"
+)
+
 
 def normalize_grant(kind: AccessGrantKind, value: str) -> str:
     normalized = value.strip().lower()
     if kind == "domain":
         normalized = normalized.removeprefix("@")
-    if kind == "email" and oauth_email_parts(normalized) is None:
+    if kind == "email" and not re.fullmatch(rf"[^@\s]+@{_DOMINIO}", normalized):
         raise ConcesionInvalida("El email de la concesión no es una dirección válida.")
-    if kind == "domain" and (not normalized or "@" in normalized or "." not in normalized):
+    if kind == "domain" and not re.fullmatch(_DOMINIO, normalized):
         raise ConcesionInvalida("El dominio de la concesión no es válido.")
     return normalized
 
@@ -153,16 +199,60 @@ def grant_access_request(
     )
 
 
+def grant_access(
+    kind: AccessGrantKind, value: str, *, granted_by: int | None, volver_a_conceder: bool = False
+) -> DirectGrant | MotivoSinConceder:
+    """Concede sin partir de una solicitud, con la misma validación y auditoría (ADR-039).
+
+    La solicitud pendiente de esa misma dirección queda atendida. Las de un
+    dominio que se concede, no: a quien las envió nadie le ha escrito todavía.
+
+    Devuelve el motivo, sin escribir nada, si esa concesión ya estaba viva, si la
+    cuenta está desactivada o si el acceso se retiró. Esto último lo salta
+    ``volver_a_conceder``: devolverlo tiene que ser a propósito.
+    """
+    value = _valor_concedible(kind, value)
+    with connect() as connection:
+        fila = connection.execute(
+            f"SELECT {_DECISION_PREVIA.format(kind='%(kind)s', valor='%(valor)s')}, "
+            "EXISTS (SELECT 1 FROM access_grants "
+            "WHERE kind = %(kind)s AND value = %(valor)s AND active = TRUE)",
+            {"kind": kind, "valor": value},
+        ).fetchone()
+        previa, viva = fila if fila is not None else (None, False)
+        if previa == "cuenta_desactivada":
+            return "cuenta_desactivada"
+        if viva:
+            return "ya_activa"
+        if previa == "acceso_retirado" and not volver_a_conceder:
+            return "acceso_retirado"
+        # Un dominio nunca casa: ``email`` siempre lleva la «@».
+        solicitud = connection.execute(
+            "SELECT id, empresa FROM solicitudes_acceso "
+            "WHERE lower(email) = %s AND estado = 'pendiente' FOR UPDATE",
+            (value,),
+        ).fetchone()
+        grant = _conceder(
+            connection,
+            int(solicitud[0]) if solicitud is not None else None,
+            kind,
+            value,
+            granted_by=granted_by,
+        )
+    empresa = solicitud[1] if solicitud is not None else None
+    return DirectGrant(grant=grant, empresa=str(empresa) if empresa else None)
+
+
 def _conceder(
     connection: _PgConnAdapter,
-    solicitud_id: int,
+    solicitud_id: int | None,
     kind: AccessGrantKind,
     value: str,
     *,
     granted_by: int | None = None,
     regla: str | None = None,
 ) -> AccessGrant:
-    """Escribe la concesión, atiende la solicitud y audita las dos cosas.
+    """Escribe la concesión, atiende la solicitud si la hay y lo audita todo.
 
     El único camino de concesión, sea de una persona (``granted_by``) o de una
     regla (``regla``, ``auto:<nombre>``). Volver a conceder a mano lo que
@@ -181,7 +271,8 @@ def _conceder(
     if grant_row is None:
         raise RuntimeError("No se pudo persistir la concesión")
     grant = _row_to_grant(grant_row)
-    _atender(connection, solicitud_id, granted_by=granted_by, regla=regla)
+    if solicitud_id is not None:
+        _atender(connection, solicitud_id, granted_by=granted_by, regla=regla)
     registrar_evento(
         connection,
         event_type=ACCESS_GRANT_GRANTED,
@@ -263,17 +354,14 @@ def resolver_por_regla(
 
 
 def _hay_decision_en_contra(connection: _PgConnAdapter, email: str, dominio: str) -> bool:
-    # `ana+x@` y `ana@` son el mismo buzón: comparada la dirección tal cual, a
-    # quien se le quitó el acceso le bastaba pedirlo otra vez con una etiqueta.
-    buzon = "regexp_replace(lower({}), '[+][^@]*@', '@')"
     fila = connection.execute(
         "SELECT EXISTS (SELECT 1 FROM access_grants WHERE active = FALSE "
-        f"  AND ((kind = 'email' AND {buzon.format('value')} = {buzon.format('%(email)s')}) "
+        f"  AND ((kind = 'email' AND {_BUZON.format('value')} = {_BUZON.format('%(email)s')}) "
         "    OR (kind = 'domain' AND value = %(dominio)s))) "
         "OR EXISTS (SELECT 1 FROM solicitudes_acceso WHERE estado = 'descartada' "
-        f"  AND {buzon.format('email')} = {buzon.format('%(email)s')}) "
+        f"  AND {_BUZON.format('email')} = {_BUZON.format('%(email)s')}) "
         "OR EXISTS (SELECT 1 FROM users WHERE deactivated_at IS NOT NULL "
-        f"  AND {buzon.format('email')} = {buzon.format('%(email)s')})",
+        f"  AND {_BUZON.format('email')} = {_BUZON.format('%(email)s')})",
         {"email": email, "dominio": dominio},
     ).fetchone()
     return fila is None or bool(fila[0])
@@ -329,6 +417,42 @@ def list_access_grants(*, include_inactive: bool = False) -> list[AccessGrantLis
         )
         for row in rows
     ]
+
+
+def get_access_grant(grant_id: int) -> AccessGrant | None:
+    """Una concesión, viva o revocada."""
+    with connect_read() as connection:
+        row = connection.execute(
+            f"SELECT {_COLUMNAS} FROM access_grants WHERE id = %s", (grant_id,)
+        ).fetchone()
+    return _row_to_grant(row) if row is not None else None
+
+
+def invitaciones_sin_aceptar(*, dias_caducadas: int) -> list[InvitacionSinAceptar]:
+    """Invitaciones de todas las organizaciones que nadie ha usado: vivas y recién caducadas.
+
+    Sin el token ni su hash. No cuenta a quien ya es del equipo: añadir a alguien
+    por su cuenta no cierra la invitación que tuviera.
+    """
+    with connect_read() as connection:
+        cursor = connection.execute(
+            "SELECT i.id, i.email, i.organization_id, o.name AS organization_name, "
+            "COALESCE(u.display_name, u.email) AS invited_by_name, "
+            "i.created_at, i.expires_at, i.expires_at <= NOW() AS caducada, "
+            f"{_DECISION_PREVIA.format(kind="'email'", valor='i.email')} AS decision_previa "
+            "FROM organization_invitations i "
+            "JOIN organizations o ON o.id = i.organization_id "
+            "LEFT JOIN users u ON u.id = i.invited_by_user_id "
+            "WHERE i.accepted_at IS NULL AND i.revoked_at IS NULL "
+            "AND i.expires_at > NOW() - make_interval(days => %s) "
+            "AND NOT EXISTS (SELECT 1 FROM organization_memberships m "
+            "  JOIN users p ON p.id = m.user_id "
+            "  WHERE m.organization_id = i.organization_id AND m.status = 'active' "
+            "  AND lower(p.email) = lower(i.email)) "
+            "ORDER BY caducada, i.expires_at, i.id",
+            (dias_caducadas,),
+        )
+        return typed_rows(InvitacionSinAceptar, rows_to_dicts(cursor))
 
 
 def _row_to_grant(row: Sequence[object]) -> AccessGrant:

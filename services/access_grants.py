@@ -1,7 +1,8 @@
 """Criterio de las concesiones dinámicas de acceso OAuth (RFC 242).
 
-Aquí vive **quién puede entrar por OAuth** (:func:`acceso_oauth_permitido`) y si
-sus claves de API siguen valiendo (:func:`titular_con_acceso`).
+Aquí vive **quién puede entrar por OAuth** (:func:`acceso_oauth_permitido`), si
+sus claves de API siguen valiendo (:func:`titular_con_acceso`) y a qué invitados
+de un equipo les falta el acceso (:func:`invitados_sin_entrar`).
 **Qué no se puede conceder** lo dice
 :func:`shared.concesiones_acceso.validar_concesion`: está en ``shared/`` porque
 ``db/access_grants.py`` la consulta antes de escribir y la persistencia no
@@ -25,6 +26,30 @@ from observability.logging import get_logger
 from shared.auth_core import oauth_email_allowed, oauth_email_parts
 
 log = get_logger(__name__)
+
+#: Cuánto se siguen enseñando las invitaciones que caducaron sin aceptarse.
+_DIAS_CADUCADAS = 30
+
+
+class InvitadoSinEntrar(_concesiones.InvitacionSinAceptar):
+    #: Lo que hoy le diría el alta o el login a esa dirección.
+    tiene_acceso: bool
+
+
+def invitados_sin_entrar() -> list[InvitadoSinEntrar]:
+    """Invitados a un equipo a los que su enlace no les sirve.
+
+    Invitar no concede el acceso: aquí salen las invitaciones vivas cuya
+    dirección no entraría, y las caducadas sin aceptar, entre o no.
+
+    shortcut: una consulta de acceso por invitación, que hoy son unas pocas;
+    preguntarlo en una sola si pasan de cientos.
+    """
+    invitados = [
+        InvitadoSinEntrar(**fila, tiene_acceso=acceso_oauth_permitido(fila["email"]))
+        for fila in _concesiones.invitaciones_sin_aceptar(dias_caducadas=_DIAS_CADUCADAS)
+    ]
+    return [i for i in invitados if i["caducada"] or not i["tiene_acceso"]]
 
 
 def acceso_oauth_permitido(email: str) -> bool:

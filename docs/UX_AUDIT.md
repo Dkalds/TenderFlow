@@ -104,8 +104,8 @@ código citan estos números.
    → `text-tf-micro`; 13 → `text-tf-meta`; 14 → `text-tf-body`; 15-17
    → `text-tf-lede`; 18-22 → `text-tf-title`; 24-28
    → `text-tf-display`; más → `text-tf-hero`. `text-tf-titular` (46) es solo de la
-   frase que abre la banda de Oportunidades; `text-tf-portada` y `text-tf-cifra`, del
-   Resumen.
+   frase que abre la banda de Oportunidades y de Mi Watchlist, y de la cifra de una
+   regla nueva; `text-tf-portada` y `text-tf-cifra`, del Resumen.
 2. **Mono** solo para identificadores y código: expediente, CPV, id externo,
    claves, hashes, `<code>`, `<kbd>` y atajos. Cifras, importes, fechas y
    palabras, en sans (las cifras tabulares ya son globales).
@@ -272,6 +272,32 @@ misma banda de pino: una frase que dice cómo está todo, dos o tres cifras y un
   prometer algo que la API rechaza.
 - Por debajo de `xl` el río baja y cada fase se abre y se cierra.
 
+## Mi Watchlist, un faro (2026-12-31)
+
+El dueño pidió que al entrar quede claro para qué sirve la pantalla, qué toca hacer y
+lo que puede dar de sí, con la facilidad de uso por delante. Abre con la banda de pino
+de Oportunidades y un dibujo: cada regla es un haz de luz, y cada licitación, un punto
+más cerca del faro cuanto antes cierra. Lo que nadie vigila se queda a oscuras, con su
+botón de encender.
+
+- **Las pestañas dicen qué hacen**: Vigilancia (antes Reglas) y Favoritos. Las claves de
+  `?tab=` no cambian: son los enlaces guardados.
+- **Una regla se escribe con una frase**, y mientras se ve qué se ha entendido y qué
+  entraría hoy. Lo lee el mismo intérprete que el Investigador. El formulario por campos
+  sigue ahí para quien lo prefiera o necesite un CPV, y es donde llegan los `?prefill=`.
+- **Lo que toca va de una en una**: lo publicado esta semana que no se ha guardado,
+  descartado ni abierto como oportunidad. Se deduce de lo que ya sabe el servidor, así
+  que es lo mismo en cualquier equipo y no hay otra marca de leído que mantener.
+- **Pulsar una regla deja la pantalla en lo suyo**, con su ficha: todos sus criterios,
+  cada cuánto avisa, editar y eliminar.
+- **Favoritos abre con lo que ha cambiado** en lo que sigues y en las oportunidades del
+  equipo, siempre con su fecha («desde el 28 dic»). Vigilancia avisa en una línea si hay
+  algo. Es la banda que vino del Resumen, sin su reparto por clases de cambio.
+- **En el horizonte**: los contratos de tus reglas que vencen en doce meses.
+- El dibujo es solo de `xl`; más estrecho quedan la frase, los botones y las reglas, que
+  dicen lo mismo. Con el teclado se llega a todo por ellas y por las listas: los puntos
+  no son paradas de foco.
+
 ## Un sitio por dato (2026-10-12 a 2026-12-31)
 
 - **Empresas es una vista de Competencia**, con Revisión al lado. `/empresas` y sus
@@ -408,9 +434,10 @@ Cómo leerlas:
   URL, por la paleta o por un enlace no emite. La vista por defecto de cada espacio
   sale infravalorada, así que el % de una vista va sobre las de su espacio.
 - Suma además lo que lleva `origen` de `pantalla`, `conmutador`, `glosario` o `cita`. A
-  `mi-watchlist` se le resta la fila de `banda`, que se emite en cada carga (hasta el
-  2026-12-31, a `resumen`), y a cada espacio, las de sus vistas. El glosario y las citas
-  no se pueden repartir por espacio: la tabla guarda cada propiedad por separado.
+  `mi-watchlist` se le resta la fila de `banda`, que se emite cada vez que se abre
+  Favoritos (hasta el 2026-12-31, en cada carga de `resumen`), y a cada espacio, las de
+  sus vistas. El glosario y las citas no se pueden repartir por espacio: la tabla guarda
+  cada propiedad por separado.
 - Un correo «abierto» es uno en el que se pulsó algún enlace: quien lo lee sin pulsar no
   cuenta, y quien lo pulsa en dos navegadores cuenta dos veces. El clic va al día en que
   se pulsa, no al del envío: la proporción se saca sobre varios días.

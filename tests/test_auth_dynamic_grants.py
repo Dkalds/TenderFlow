@@ -76,9 +76,15 @@ def test_normalize_grant_deja_el_valor_como_se_compara():
         ("email", "@example.com"),
         ("email", "persona@"),
         ("email", ""),
+        ("email", "ana@localhost"),
+        ("email", "ana maria@example.com"),
+        ("email", "ana@example.com,"),
         ("domain", "persona@example.com"),
         ("domain", "localhost"),
         ("domain", ""),
+        ("domain", "https://example.com"),
+        ("domain", "example.com, otro.com"),
+        ("domain", ".com"),
     ],
 )
 def test_normalize_grant_rechaza_lo_que_no_podria_casar_con_nadie(kind, value):

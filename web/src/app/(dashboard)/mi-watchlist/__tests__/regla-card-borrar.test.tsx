@@ -5,7 +5,6 @@ import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
 import { apiResponde, cuerpoEnviado } from "@/test/respuesta-api";
 import { ReglaCard } from "@/app/(dashboard)/mi-watchlist/_components/regla-card";
-import { ReglasLista } from "@/app/(dashboard)/mi-watchlist/_components/reglas-lista";
 import { reglaSoloPalabra } from "./regla";
 
 const RULE = reglaSoloPalabra({ id: 42, match_count: 7, email: null });
@@ -53,6 +52,19 @@ describe("ReglaCard", () => {
     expect(interruptor).toBeChecked();
     fireEvent.click(interruptor);
     expect(onUpdate).toHaveBeenCalledWith(42, expect.objectContaining({ active: false }));
+  });
+
+  it("cada cuánto avisa se cambia en la propia ficha, sin abrir la edición", () => {
+    const { onUpdate } = montar();
+    fireEvent.click(screen.getByRole("button", { name: "Semanal" }));
+    // Solo lo que cambia: la regla entera pisaría otro cambio hecho a la vez.
+    expect(onUpdate).toHaveBeenCalledWith(42, { frequency: "weekly" });
+  });
+
+  it("con varias tecnologías o comunidades las enseña todas, unidas por «o»", () => {
+    montar({ rule: { ...RULE, tecnologias: ["SAP", "MICROSOFT"], ccaas: ["Cataluna", "Madrid"] } });
+    expect(screen.getByText("SAP o Microsoft Dynamics / Azure")).toBeInTheDocument();
+    expect(screen.getByText("Cataluña o Madrid")).toBeInTheDocument();
   });
 
   it("enseña todos los criterios con su nombre, no con su código", () => {
@@ -169,25 +181,5 @@ describe("ReglaCard · equipo", () => {
     expect(screen.getByText(/Responsable: Tú · Pendiente de revisión/)).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Alerta de equipo" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Confirmar revisión" })).toBeNull();
-  });
-});
-
-describe("ReglasLista · ninguna activa", () => {
-  function lista(activas: boolean[]) {
-    const rules = activas.map((active, i) => ({ ...RULE, id: i + 1, active }));
-    render(<ReglasLista rules={rules} loading={false} onUpdate={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />, {
-      wrapper: conProveedores(),
-    });
-  }
-
-  it("con reglas pero todas pausadas, dice que no llega el resumen", () => {
-    lista([false, false]);
-    expect(screen.getByRole("status")).toHaveTextContent("Ninguna regla activa");
-    expect(screen.getByRole("status")).toHaveTextContent("resumen diario");
-  });
-
-  it("con alguna activa no avisa", () => {
-    lista([true, false]);
-    expect(screen.queryByText("Ninguna regla activa")).toBeNull();
   });
 });

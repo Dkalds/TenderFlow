@@ -2,7 +2,8 @@
 
 El acceso a Outvey es **por solicitud**. La de un correo de empresa se
 concede sola; las demás esperan en la cola de Ops a que decida una persona.
-Este runbook dice qué hace la regla y cómo se atiende lo que deja.
+Este runbook dice qué hace la regla, cómo se atiende lo que deja y cómo se da
+acceso a quien no lo ha pedido.
 
 ---
 
@@ -22,7 +23,7 @@ Se queda en la cola, con un aviso al operador que dice el motivo:
 | Dominio sin comprobar tras 3 intentos | El DNS no contestó: conceder a mano si se reconoce la empresa |
 | Decisión previa en contra (acceso revocado, solicitud descartada, cuenta desactivada) | La regla no la deshace: decidir de nuevo |
 | Tope de 24 horas | Mirar si las solicitudes tienen sentido y conceder a mano |
-| Acceso concedido, pero el correo no salió | Escribir a la persona; revisar `email_producto_failed` |
+| Acceso concedido, pero el correo no salió | Revisar `email_producto_failed` y «Reenviar aviso» (§2.1) |
 
 Con la regla, la persona elige su contraseña desde un enlace que llega a su
 buzón: la que ponga en el alta no se guarda. Al elegirla se activan también las
@@ -125,9 +126,9 @@ variables `OAUTH_ALLOWED_EMAILS`/`OAUTH_ALLOWED_DOMAINS` se conservan como
 bootstrap de emergencia y no se editan para altas normales.
 
 **El dominio de un proveedor de correo público no se concede.** Si la solicitud
-viene de `gmail.com`, `outlook.com`, `hotmail.com`, `yahoo.com`, `icloud.com` o
-cualquier otro de la lista `DOMINIOS_DE_CORREO_PUBLICO`
-(`shared/concesiones_acceso.py`), `"conceder":"domain"` responde **422** con el
+viene de `gmail.com`, `hotmail.fr`, `yopmail.com` o cualquier otro dominio de las
+listas de correo público y desechable (`dominio_abierto`, en
+`shared/concesiones_acceso.py`), `"conceder":"domain"` responde **422** con el
 motivo y no cambia nada: ni concesión ni estado. Conceder ese dominio dejaría
 entrar a cualquiera con una cuenta ahí, y el formulario de solicitud es público.
 Para esas solicitudes se usa `"conceder":"email"`, que sigue funcionando.
@@ -139,7 +140,7 @@ La respuesta trae `notificado`:
 | Valor | Significado | Qué hacer |
 |---|---|---|
 | `true` | El correo salió | Nada |
-| `false` | Se pidió y **no** salió: SMTP sin configurar, buzón que rechaza, la solicitud ya estaba atendida, o se pidió avisar **sin conceder** a una dirección que no tiene acceso (`solicitud_acceso_aviso_sin_acceso` en los logs) | Revisar `email_producto_failed` en los logs y escribir a mano. En el último caso falta además conceder; como la solicitud ya quedó atendida, concederla ahora no reenvía el correo |
+| `false` | Se pidió y **no** salió: SMTP sin configurar, buzón que rechaza, la solicitud ya estaba atendida, o se pidió avisar **sin conceder** a una dirección que no tiene acceso (`solicitud_acceso_aviso_sin_acceso` en los logs) | Revisar `email_producto_failed` en los logs y reenviar el aviso (§2.1). En el último caso falta conceder: darle acceso sin solicitud (§2.1) lo hace y le escribe |
 | `null` | No se pidió aviso | Nada |
 
 El orden lo impone el servidor: si no puede persistir la concesión, no marca la
@@ -153,6 +154,42 @@ cambia igual y la respuesta lleva `notificado: false`.
 Marcar `notificar: true` sobre una solicitud **que ya estaba `atendida`** no
 reenvía nada (devuelve `notificado: false`): pulsar dos veces no puede escribir
 dos veces a la misma persona.
+
+### 2.1. Sin solicitud: a quien llega por otro lado y a los invitados
+
+En Ops › Accesos y claves, «Dar acceso sin solicitud», o:
+
+```bash
+curl -s -X POST -H "X-API-Key: $ADMIN_API_KEY" -H "Content-Type: application/json" \
+  -d '{"kind":"email","value":"persona@empresa.com"}' \
+  "$API/api/v1/admin/solicitudes-acceso/grants" | jq
+```
+
+Vale lo de arriba: misma validación, misma auditoría y el mismo `notificado`. Si
+esa dirección tenía una solicitud pendiente, queda atendida. Con `"kind":"domain"`
+no se escribe a nadie (`null`) y las solicitudes de ese dominio siguen en la cola,
+porque a quien las envió todavía no se le ha dicho nada.
+
+Responde **409**, dice por qué y no escribe a nadie en tres casos: el acceso ya
+estaba activo; la cuenta está desactivada (hay que reactivarla antes, en
+«Usuarios»); o el acceso se retiró. Para devolver uno retirado se añade
+`"volver_a_conceder":true`, que es lo que hace el botón «Volver a conceder».
+Igual que con la regla automática, `ana+otra@` cuenta como el buzón de `ana@`.
+
+Volver a escribir a una persona con acceso, hasta 3 intentos por hora, salga o no
+el correo:
+
+```bash
+curl -s -X POST -H "X-API-Key: $ADMIN_API_KEY" \
+  "$API/api/v1/admin/solicitudes-acceso/grants/<grant_id>/aviso" | jq
+```
+
+**Invitar a alguien a un equipo no le da acceso**: el enlace de la invitación
+acaba en `access_not_granted` si su dirección no lo tiene. A esas personas, y a
+las invitaciones que caducaron sin usarse en los últimos 30 días, las enseña la
+misma pantalla y `GET /api/v1/admin/solicitudes-acceso/invitados`. A quien las
+invitó no se le dice, porque dejaría sondear qué dominios tienen acceso. Una
+invitación caducada la tiene que reenviar su equipo: dar el acceso no la revive.
 
 ---
 
@@ -195,7 +232,8 @@ peor que el silencio.
   el `user_id` del administrador —o la regla, como actor— y el id de la
   concesión, sin copiar el email o dominio al detalle del audit log.
   `access_grants` guarda quién concedió (`granted_by`, o `granted_by_rule` si fue
-  una regla) y quién revocó (`revoked_by`).
+  una regla) y quién revocó (`revoked_by`). Reenviar el aviso deja
+  `access_grant.notified`, con `outcome` según saliera o no.
 - El correo a la persona registra sólo el **dominio** del destinatario
   (`solicitud_acceso_aviso_persona`), nunca la dirección completa.
 - Reenviar el formulario con el mismo email **no** crea una fila nueva mientras
@@ -203,9 +241,11 @@ peor que el silencio.
 
 ## Ficheros
 
-- `api/routes/admin_solicitudes.py` — la cola, el cambio de estado, conceder y revocar.
-- `db/access_grants.py` — las concesiones: conceder (con la solicitud, en una
-  transacción), revocar, listar y la consulta que hace el login.
+- `api/routes/admin_solicitudes.py` — la cola, el cambio de estado, conceder con o
+  sin solicitud, reenviar el aviso, revocar y los invitados sin acceso.
+- `db/access_grants.py` — las concesiones: conceder (con la solicitud si la hay, en
+  una transacción), revocar, listar y la consulta que hace el login.
+- `services/access_grants.py` — quién puede entrar, y qué invitados no.
 - `services/concesion_automatica.py` — la regla automática.
 - `shared/concesiones_acceso.py` — correo público y desechable: lo que no se
   concede como dominio ni concede la regla.

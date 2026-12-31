@@ -1,9 +1,8 @@
 """Concesiones de acceso para los tests, por el mismo camino que Administración.
 
-En producción una concesión solo nace al atender una solicitud
-(``db.access_grants.grant_access_request``, con su auditoría en la misma
-transacción, ADR-039). Los tests que solo necesitan a alguien dentro de la
-allowlist la piden aquí: se registra una solicitud y se atiende.
+Los tests que solo necesitan a alguien dentro de la allowlist la piden aquí: se
+registra una solicitud y se atiende (``db.access_grants.grant_access_request``,
+con su auditoría en la misma transacción, ADR-039).
 
 Necesita Postgres (``tmp_db``/``api_db``).
 """

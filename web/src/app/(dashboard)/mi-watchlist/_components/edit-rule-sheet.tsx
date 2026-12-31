@@ -42,7 +42,7 @@ export function EditRuleSheet({
   tecnologiaList?: string[];
   catalogos?: CatalogosCodificados;
   onClose: () => void;
-  onSave: (id: number, body: RuleBody) => void;
+  onSave: (id: number, cambio: Partial<RuleBody>) => void;
   saving: boolean;
 }) {
   // Inicializado desde `rule` -- el llamador remonta este componente con
@@ -71,8 +71,12 @@ export function EditRuleSheet({
       formulario.setValue(campo, valor, { shouldDirty: true, shouldValidate: isSubmitted });
     }
   };
+  // «Cataluña o Valencia» y compañía no tienen campo aquí: se conservan, y bastan como criterio.
+  const conListas = [rule.ccaas, rule.provincias, rule.cpvs, rule.tecnologias].some((lista) => lista?.length);
+  const incompleta = !tieneCriterio(form) && !conListas;
   const extrasDe = (cuerpo: ReturnType<typeof formStateToBody>) => ({
     ...cuerpo,
+    nombre: cuerpo.nombre ?? rule.nombre ?? null,
     ...(rule.ccaas?.length ? { ccaas: rule.ccaas } : {}),
     ...(rule.provincias?.length ? { provincias: rule.provincias } : {}),
     ...(rule.cpvs?.length ? { cpvs: rule.cpvs } : {}),
@@ -84,7 +88,11 @@ export function EditRuleSheet({
   const probar = () =>
     formulario.handleSubmit((valores) => previewMut.mutate(extrasDe(formStateToBody(valores, rule.active))))();
   const guardar = () =>
-    formulario.handleSubmit((valores) => onSave(rule.id, extrasDe(formStateToBody(valores, rule.active))))();
+    formulario.handleSubmit((valores) => {
+      // La pausa no se edita aquí y puede haber cambiado con la hoja abierta: vale la de la lista.
+      const { active: _active, ...cambio } = extrasDe(formStateToBody(valores, rule.active));
+      onSave(rule.id, cambio);
+    })();
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
@@ -137,7 +145,7 @@ export function EditRuleSheet({
               variant="outline"
               size="sm"
               onClick={probar}
-              disabled={!tieneCriterio(form) || previewMut.isPending}
+              disabled={incompleta || previewMut.isPending}
             >
               Probar regla
             </Button>
@@ -156,7 +164,7 @@ export function EditRuleSheet({
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancelar
             </Button>
-            <Button type="button" disabled={!tieneCriterio(form) || saving} onClick={guardar}>
+            <Button type="button" disabled={incompleta || saving} onClick={guardar}>
               Guardar cambios
             </Button>
           </div>

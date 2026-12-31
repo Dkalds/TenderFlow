@@ -62,11 +62,25 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Marca un expediente, le deja una nota y lo recupera en su lista con los datos
   del expediente, ordenada por el plazo que queda. La lista tiene su propio
   enlace (`?tab=favoritos`) y se baja en CSV.
+- Al entrar en la lista ve qué ha cambiado en lo que sigue (otro plazo, otro importe,
+  una adjudicación, un documento nuevo) y qué oportunidades ha movido su equipo, desde
+  la última vez que lo dio por visto y como mucho desde hace 14 días. La fecha se dice,
+  y al marcarlo visto el Resumen también vuelve a contar desde ahí.
 - Su lista es suya: otra persona no la ve. Dejar de seguir lo quita.
 
 ### CU-04 — Vigilar el mercado con una alerta
 
-- **Quién:** comercial. **Dónde:** `/mi-watchlist`, reglas.
+- **Quién:** comercial. **Dónde:** `/mi-watchlist`, Vigilancia.
+- Escribe qué vigilar con sus palabras («SAP en Cataluña de más de 100.000 €») y,
+  mientras escribe, ve qué se ha entendido, qué entraría hoy y cuántas salen por
+  semana. Si lo prefiere la rellena por campos (palabra clave, tecnología, CPV,
+  importe mínimo, comunidad y frecuencia), con lo entendido ya puesto. El resto de
+  criterios se añade al editarla.
+- Si no se entiende nada o la frase se contradice, se lo dice y no crea la regla; y
+  si pide algo que una regla no guarda, también.
+- Enciende con un botón lo que el ámbito de su organización (tecnologías, CPV) pide
+  vigilar y ninguna regla cubre: hasta cuatro el primer día, y una más mientras tenga
+  menos de cinco reglas.
 - «Probar regla» contrasta la propuesta con la guardada en una muestra de
   adjudicaciones recientes. Las exclusiones y recuperaciones son una simulación
   con señales actuales, no una reconstrucción de los envíos históricos.
@@ -89,10 +103,14 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   entra durante un año desde su publicación.
 - Le avisa de todo lo que entra y cumple, sin tope por pasada, también de lo que
   la fuente publicó hace semanas y llega hoy si sigue en plazo.
-- Los resultados van delante de las reglas, por el plazo que queda, con lo nuevo
-  de la semana marcado y la regla que trajo cada uno. Desde ahí los guarda en
-  favoritos, los descarta (también del Radar, con «Deshacer») o los abre como
-  oportunidad.
+- Lo publicado esta semana que no ha guardado, descartado ni abierto como
+  oportunidad le espera de una en una, lo que antes cierra primero; al resolver
+  una sale la siguiente. Debajo están todos los resultados, por el plazo que
+  queda, con la regla que trajo cada uno.
+- Desde los dos sitios los guarda en favoritos, los descarta (también del Radar,
+  con «Deshacer») o los abre como oportunidad; lo que ya lo es lleva a ella.
+- Ve además los contratos adjudicados que encajan en sus reglas y vencen en doce
+  meses, con quién los tiene. Una fecha de fin calculada se dice que lo es.
 - La afina, y un expediente nuevo que cumple aparece sin tocar la regla.
 - Lo que escribe se busca como texto: `%`, `_` y `\` no son comodines.
 - Sin crear ninguna regla, a quien tiene un perfil le llega lo nuevo que es para él:
@@ -103,11 +121,11 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   en ella tiene aún una regla, recibe una alerta diaria por cada tecnología
   (hasta cinco), a su nombre y con su correo. La ve, la edita y la borra como
   cualquier otra; volver a guardar el ámbito no la duplica ni la resucita.
-- Borrar una regla pide confirmación en la propia tarjeta, porque no se
+- Borrar una regla pide confirmación en su propia ficha, porque no se
   deshace. Si es su única regla activa, le avisa de que sin ella deja de
   recibir el resumen diario y le ofrece desactivarla en su lugar.
 - Si no le queda ninguna regla activa (las pausó, o dio de baja el correo), la
-  pantalla se lo dice encima de la lista mientras dure.
+  pantalla se lo dice en el titular mientras dure.
 - Quién crea, edita, pausa o borra una regla, y la baja desde el enlace del
   correo, queda en el rastro de auditoría; las de la organización salen en su
   rastro (CU-32).
@@ -403,6 +421,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   cada tarea, y la apaga o la vuelve a encender para todos, con confirmación.
 - En Clientes ve qué organizaciones usan el producto, en qué paso se quedó cada
   una, cuáles se han parado y si el piloto cumple su criterio de salida.
+- Da acceso a un correo o a un dominio sin que lo haya pedido, ve a qué invitados
+  de un equipo les falta y se lo da, y reenvía el aviso; siempre se le dice si el
+  correo salió.
 
 ### CU-21 — Descubrir el producto en la web pública
 
@@ -1001,7 +1022,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-17** Ajustar mi perfil de puntuación | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [recorrido-perfil.spec.ts](../web/e2e/recorrido-perfil.spec.ts) | [test_me_profile_routes.py](../tests/test_me_profile_routes.py)<br>[test_para_ti.py](../tests/test_para_ti.py)<br>[test_s3_lotes_api.py](../tests/test_s3_lotes_api.py)<br>[test_s3_pesos_propuestos.py](../tests/test_s3_pesos_propuestos.py)<br>[test_scoring_preview.py](../tests/test_scoring_preview.py)<br>[test_v203_perfil_por_organizacion.py](../tests/test_v203_perfil_por_organizacion.py)<br>[test_v243_perfil_y_entrega.py](../tests/test_v243_perfil_y_entrega.py)<br>[pagina-perfil.test.tsx](../web/src/app/(dashboard)/mi-perfil/__tests__/pagina-perfil.test.tsx)<br>[pesos-propuestos-card.test.tsx](../web/src/app/(dashboard)/mi-perfil/__tests__/pesos-propuestos-card.test.tsx)<br>[tus-datos.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/tus-datos.test.tsx)<br>[page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx)<br>[use-radar-consola.test.tsx](../web/src/app/(dashboard)/radar/_hooks/__tests__/use-radar-consola.test.tsx)<br>[use-radar.test.tsx](../web/src/hooks/__tests__/use-radar.test.tsx) |
 | **CU-18** Estudiar a la competencia | [test_escenario_competencia.py](../tests/test_escenario_competencia.py) (x3) | [recorrido-competencia.spec.ts](../web/e2e/recorrido-competencia.spec.ts) | — |
 | **CU-19** Gobernar mi cuenta: preferencias, sesiones y contraseña | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | [avisos-y-cuenta.spec.ts](../web/e2e/avisos-y-cuenta.spec.ts) | [test_repaso_avisos_integracion.py](../tests/test_repaso_avisos_integracion.py)<br>[avisos-view.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/avisos/__tests__/avisos-view.test.tsx)<br>[cambio-contrasena.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/cambio-contrasena.test.tsx)<br>[cuenta-view.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/cuenta-view.test.tsx) |
-| **CU-20** Gestionar la plataforma como administrador | [test_escenario_revision_datos.py](../tests/test_escenario_revision_datos.py) (x5) | [admin-guard.spec.ts](../web/e2e/admin-guard.spec.ts) | [test_admin_api_keys_route.py](../tests/test_admin_api_keys_route.py)<br>[test_admin_ia.py](../tests/test_admin_ia.py)<br>[test_ficha_de_persona.py](../tests/test_ficha_de_persona.py)<br>[test_unit_admin_revision.py](../tests/test_unit_admin_revision.py)<br>[claves-instancia-card.test.tsx](../web/src/app/(dashboard)/ops/_components/__tests__/claves-instancia-card.test.tsx) |
+| **CU-20** Gestionar la plataforma como administrador | [test_escenario_alta_tras_concesion.py](../tests/test_escenario_alta_tras_concesion.py)<br>[test_escenario_revision_datos.py](../tests/test_escenario_revision_datos.py) (x5) | [admin-guard.spec.ts](../web/e2e/admin-guard.spec.ts) | [test_admin_api_keys_route.py](../tests/test_admin_api_keys_route.py)<br>[test_admin_ia.py](../tests/test_admin_ia.py)<br>[test_ficha_de_persona.py](../tests/test_ficha_de_persona.py)<br>[test_unit_admin_revision.py](../tests/test_unit_admin_revision.py)<br>[claves-instancia-card.test.tsx](../web/src/app/(dashboard)/ops/_components/__tests__/claves-instancia-card.test.tsx) |
 | **CU-21** Descubrir el producto en la web pública | — | [seo.spec.ts](../web/e2e/seo.spec.ts) | — |
 | **CU-22** Leer el pliego con la cita delante | [test_escenario_pliego_rectificado.py](../tests/test_escenario_pliego_rectificado.py) | [pagina-cita.spec.ts](../web/e2e/pagina-cita.spec.ts) | — |
 | **CU-23** Preguntar al Investigador en lenguaje natural | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [recorrido-investigador.spec.ts](../web/e2e/recorrido-investigador.spec.ts) (x2) | [preguntas-componentes.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/preguntas-componentes.test.tsx)<br>[use-preguntas.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/use-preguntas.test.tsx) |

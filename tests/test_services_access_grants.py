@@ -43,7 +43,18 @@ def test_la_lista_es_la_que_se_decidio():
     assert frozenset(_PROVEEDORES_PUBLICOS) == DOMINIOS_DE_CORREO_PUBLICO
 
 
-@pytest.mark.parametrize("dominio", _PROVEEDORES_PUBLICOS)
+@pytest.mark.parametrize(
+    "dominio",
+    # Con los de país y los desechables, que no están en la constante sino en las listas.
+    [
+        *_PROVEEDORES_PUBLICOS,
+        "hotmail.fr",
+        "yahoo.fr",
+        "vodafone.es",
+        "yopmail.com",
+        "x.yopmail.com",
+    ],
+)
 def test_de_un_proveedor_publico_se_concede_el_email_y_no_el_dominio(dominio):
     validar_concesion("email", f"quien-sea@{dominio}")
     with pytest.raises(ConcesionInvalida) as rechazo:
@@ -57,7 +68,7 @@ def test_de_un_proveedor_publico_se_concede_el_email_y_no_el_dominio(dominio):
 
 @pytest.mark.parametrize(
     "dominio",
-    # Parecerse a un proveedor público no es serlo: la lista es exacta.
+    # Parecerse a un proveedor público no es serlo.
     ["empresa.example", "gmail.com.empresa.example", "migmail.com"],
 )
 def test_el_dominio_de_una_empresa_se_concede(dominio):

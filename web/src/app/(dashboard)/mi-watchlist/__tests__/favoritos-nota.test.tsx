@@ -1,22 +1,31 @@
 /**
- * La pestaña Favoritos y la nota personal de cada uno (CU-03): lo que la fila
- * enseña y qué manda al guardar. El PUT y su optimismo están en
+ * La pestaña Favoritos: qué ha cambiado en lo que se sigue y la nota personal de
+ * cada uno (CU-03), lo que la fila enseña y qué manda al guardar. El PUT y su optimismo están en
  * `hooks/__tests__/use-watchlist-items.test.ts`.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
 
-const { mutate, consulta } = vi.hoisted(() => ({
+const { mutate, marcarVisto, registrarEvento, consulta, novedades } = vi.hoisted(() => ({
   mutate: vi.fn(),
+  marcarVisto: vi.fn((_: undefined, { onSuccess }: { onSuccess: () => void }) => onSuccess()),
+  registrarEvento: vi.fn(),
   consulta: { data: undefined as unknown, error: null as unknown, isLoading: false, refetch: vi.fn() },
+  novedades: { data: undefined as unknown },
 }));
 
+vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 vi.mock("@/hooks/use-watchlist-items", () => ({
   MAX_NOTA_FAVORITO: 2000,
   useWatchlistItems: () => consulta,
   useRemoveWatchlistItem: () => ({ mutate: vi.fn() }),
   useSetWatchlistNota: () => ({ mutate, isPending: false }),
+}));
+vi.mock("@/lib/analytics", () => ({ registrarEvento }));
+vi.mock("../_hooks/use-desde-ultima-visita", () => ({
+  useDesdeUltimaVisita: () => novedades,
+  useMarcarVisto: () => ({ mutate: marcarVisto, isPending: false }),
 }));
 vi.mock("@/hooks/use-etiquetas", () => ({ useEtiquetasDe: () => ({ data: {} }) }));
 vi.mock("@/components/etiquetas/etiquetas-objeto", () => ({ EtiquetasEditor: () => null }));
@@ -51,12 +60,104 @@ function pintar(...favoritos: ReturnType<typeof favorito>[]) {
   consulta.data = favoritos;
   render(<FavoritosPanel />, { wrapper: conProveedores() });
 }
-const titulos = () => screen.getAllByRole("link").map((enlace) => enlace.textContent);
+const lista = () => within(screen.getByRole("region", { name: "Favoritos" }));
+const titulos = () =>
+  lista()
+    .getAllByRole("link")
+    .map((enlace) => enlace.textContent);
 const pulsar = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const redactar = (value: string) => fireEvent.change(screen.getByRole("textbox"), { target: { value } });
 
 beforeEach(() => {
   consulta.error = null;
+  novedades.data = undefined;
+});
+
+describe("La banda y los cambios", () => {
+  const novedad = (licitacion_id: string | null, titulo: string, subtipo = "plazo_ampliado") => ({
+    subtipo,
+    titulo,
+    detalle: "Antes cerraba el 12/01/2027.",
+    licitacion_id,
+    cuando: "2026-12-30T10:00:00Z",
+  });
+
+  it("hasta saber si algo ha cambiado no dice que no haya cambios", () => {
+    pintar(queVence("A", 5), queVence("B", 9));
+    expect(screen.getByRole("heading", { name: "Sigues 2." })).toBeInTheDocument();
+    expect(screen.queryByText(/cambia(do|r|s)\b/)).toBeNull();
+  });
+
+  const desde = (items: ReturnType<typeof novedad>[], ventana_recortada = false) => ({
+    desde: "2026-12-28T09:00:00Z",
+    items,
+    ventana_recortada,
+  });
+  const cambios = () => within(screen.getByRole("region", { name: "Cambios en lo que sigues" }));
+
+  it("sin cambios lo dice con su fecha, y no pinta un apartado vacío", () => {
+    novedades.data = desde([]);
+    pintar(queVence("A", 5));
+    expect(screen.getByRole("heading", { name: /Sin cambios desde el 28 dic\./ })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Cambios en lo que sigues" })).toBeNull();
+    expect(registrarEvento).toHaveBeenCalledExactlyOnceWith("espacio_abierto", {
+      espacio: "mi-watchlist",
+      origen: "pantalla",
+      banda: "desde_ultima_visita",
+    });
+  });
+
+  it("enseña lo que cambió en lo que sigues y lo que movió el equipo, y se da por visto", () => {
+    novedades.data = desde([
+      novedad("A", "Plazo ampliado al 16/01/2027"),
+      novedad("OTRA", "Mantenimiento SAP de la Diputación", "pursuit"),
+      novedad(null, "Oportunidad sin expediente", "pursuit"),
+    ]);
+    pintar(queVence("A", 5), queVence("B", 9));
+
+    expect(screen.getByRole("heading", { name: /3 cambios desde el 28 dic\./ })).toBeInTheDocument();
+    pulsar("Ver los 3 cambios");
+    expect(screen.getByRole("region", { name: "Cambios en lo que sigues" })).toHaveFocus();
+    const [plazo, equipo, suelta] = cambios().getAllByRole("listitem");
+    expect(plazo).toHaveTextContent("Plazo ampliado al 16/01/2027");
+    expect(within(plazo).getByRole("link", { name: "A" })).toBeInTheDocument();
+    // Lo del equipo ya es una oportunidad: no se ofrece abrirla otra vez.
+    expect(equipo).toHaveTextContent("Tu equipo");
+    expect(within(equipo).getByRole("link", { name: "Mantenimiento SAP de la Diputación" })).toBeInTheDocument();
+    expect(within(equipo).queryByRole("button")).toBeNull();
+    expect(within(suelta).queryByRole("link")).toBeNull();
+    expect(suelta).toHaveTextContent("Oportunidad sin expediente");
+
+    pulsar("Marcar todo visto");
+    expect(marcarVisto).toHaveBeenCalled();
+    // El botón se va con el apartado: el foco pasa a la lista.
+    expect(screen.getByRole("region", { name: "Favoritos" })).toHaveFocus();
+  });
+
+  it("dice si no se mira más atrás y pliega lo que no cabe", () => {
+    // Los documentos que se suben juntos llegan con la misma hora: no son el mismo cambio.
+    const consola = vi.spyOn(console, "error");
+    novedades.data = desde(Array(8).fill(novedad("A", "Documento nuevo", "documento_nuevo")), true);
+    pintar(queVence("A", 5));
+    expect(consola).not.toHaveBeenCalled();
+    expect(screen.getByText(/que es hasta donde se mira/)).toBeInTheDocument();
+    expect(cambios().getAllByRole("listitem")).toHaveLength(6);
+    pulsar("Ver los 8");
+    expect(cambios().getAllByRole("listitem")).toHaveLength(8);
+  });
+
+  it("sin favoritos, lo que movió el equipo se sigue viendo", () => {
+    novedades.data = desde([novedad("OTRA", "Mantenimiento SAP", "pursuit")]);
+    pintar();
+    expect(screen.getByRole("heading", { name: /Aún no sigues ninguna\. 1 cambio desde/ })).toBeInTheDocument();
+    expect(cambios().getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("en el faro solo va lo que sigue a tiempo", () => {
+    pintar(queVence("Viva", 5), queVence("Vencida", -3), queVence("Anulada", 5, "ANUL"));
+    const enElFaro = screen.getAllByRole("button", { hidden: true }).filter((boton) => boton.tabIndex === -1);
+    expect(enElFaro.map((boton) => boton.textContent)).toEqual([expect.stringMatching(/^Viva/)]);
+  });
 });
 
 describe("Lista de favoritos", () => {
@@ -69,14 +170,30 @@ describe("Lista de favoritos", () => {
     expect(screen.queryByText(/No tienes licitaciones marcadas/)).not.toBeInTheDocument();
   });
 
+  it("si falla la lista, lo que ha cambiado se sigue viendo, y no dice que no sigas ninguna", () => {
+    consulta.data = undefined;
+    consulta.error = new Error("503");
+    novedades.data = {
+      desde: "2026-12-28T09:00:00Z",
+      items: [{ subtipo: "adjudicado", titulo: "Adjudicado a Indra", licitacion_id: "A" }],
+    };
+    render(<FavoritosPanel />, { wrapper: conProveedores() });
+
+    expect(screen.getByText("Adjudicado a Indra")).toBeInTheDocument();
+    expect(screen.getByText("No se pudieron cargar tus favoritos")).toBeInTheDocument();
+    expect(screen.queryByText(/Aún no sigues ninguna/)).toBeNull();
+  });
+
   it("lo que vence antes va delante, lo vencido al final, y el estado se lee", () => {
     pintar(queVence("Vencida", -3, "ADJ"), queVence("Lejana", 30), queVence("Cercana", 2));
 
     expect(titulos()).toEqual(["Cercana", "Lejana", "Vencida"]);
     expect(screen.getByText("Adjudicada")).toBeInTheDocument();
-    expect(screen.getByText("Vencida hace 3 d")).toBeInTheDocument();
+    // A la vista y, en la loseta, para el lector de pantalla.
+    expect(screen.getAllByText("Venció hace 3 días")).toHaveLength(2);
+    expect(screen.getAllByText(/^Cierra en 2 días/)).toHaveLength(2);
 
-    pulsar("Últimos marcados");
+    pulsar("Últimas guardadas");
     expect(titulos()).toEqual(["Vencida", "Lejana", "Cercana"]);
   });
 
@@ -84,7 +201,7 @@ describe("Lista de favoritos", () => {
     pintar(queVence("Anulada en plazo", 2, "ANUL"), queVence("Lejana", 30));
 
     expect(titulos()).toEqual(["Lejana", "Anulada en plazo"]);
-    expect(screen.queryByText("2 d para cierre")).not.toBeInTheDocument();
+    expect(lista().queryByText(/en 2 días/)).not.toBeInTheDocument();
     expect(screen.queryByText("Sin fecha límite")).not.toBeInTheDocument();
   });
 });

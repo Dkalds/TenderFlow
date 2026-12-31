@@ -37,6 +37,13 @@ function montar(ruta = "/ops", admin = true) {
       if (url.startsWith("/api/v1/analytics/quality")) {
         return { duplicados_pendientes: 4, organos_revision_pendiente: null };
       }
+      if (url === "/api/v1/admin/solicitudes-acceso/invitados") {
+        return [
+          { id: 1, email: "a@x.es", tiene_acceso: false, caducada: false },
+          { id: 2, email: "b@x.es", tiene_acceso: false, caducada: true },
+          { id: 3, email: "c@x.es", tiene_acceso: true, caducada: true },
+        ];
+      }
       if (!url.startsWith("/api/v1/admin/solicitudes-acceso")) return {};
       return [1, 2, 3].map((id) => ({ id, email: `${id}@x.es`, estado: "pendiente" }));
     },
@@ -93,7 +100,8 @@ describe("OpsPage", () => {
     expect(await screen.findByRole("tab", { name: "Ejecuciones 2" })).toBeInTheDocument();
     // Duplicados y órganos por decidir; una cola sin medir no suma ni rompe la otra.
     expect(await screen.findByRole("tab", { name: "Datos 4" })).toBeInTheDocument();
-    expect(await screen.findByRole("tab", { name: "Accesos y claves 3" })).toBeInTheDocument();
+    // Tres solicitudes y el invitado sin acceso; una invitación caducada la arregla su equipo.
+    expect(await screen.findByRole("tab", { name: "Accesos y claves 4" })).toBeInTheDocument();
     // Sin nada esperando, la pestaña va sin número.
     expect(screen.getByRole("tab", { name: "Hoy" })).toBeInTheDocument();
   });

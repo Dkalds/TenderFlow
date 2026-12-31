@@ -376,10 +376,10 @@ test.describe("Móvil (375×812)", () => {
     // ámbito en su rama «no aplica» (sin `overflow-x-auto`, ~650 px de
     // rótulo y utilidades). Arreglada la barra, el `fixme` sale (2026-09-18).
     await page.goto("/mi-watchlist");
-    const reglas = page.getByRole("tab", { name: "Reglas" });
+    const vigilancia = page.getByRole("tab", { name: "Vigilancia" });
     const favoritos = page.getByRole("tab", { name: "Favoritos" });
 
-    for (const tab of [reglas, favoritos]) {
+    for (const tab of [vigilancia, favoritos]) {
       await expect(tab).toBeVisible();
       await expect(tab).toBeInViewport();
       const box = await tab.boundingBox();
@@ -533,7 +533,7 @@ test.describe("Poco alto (1100×520)", () => {
   test("los rótulos del rail no alargan el documento", async ({ page }) => {
     await page.goto("/mi-watchlist");
     await expect(page.getByRole("navigation", { name: "Espacios" })).toBeVisible();
-    await expect(page.getByRole("tab", { name: "Reglas" })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("tab", { name: "Vigilancia" })).toBeVisible({ timeout: 20_000 });
 
     await expectDocumentFitsVertically(page);
   });

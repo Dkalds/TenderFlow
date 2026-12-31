@@ -116,6 +116,8 @@ USER_TOTP_REMOVED: Final = "user.totp_removed"
 SOLICITUD_ACCESO_ESTADO: Final = "solicitud_acceso.estado"
 ACCESS_GRANT_GRANTED: Final = "access_grant.granted"
 ACCESS_GRANT_REVOKED: Final = "access_grant.revoked"
+#: Volver a mandar a la persona el correo que dice que ya puede entrar.
+ACCESS_GRANT_NOTIFIED: Final = "access_grant.notified"
 
 # ── email.* — la lista de supresión del correo ─────────────────────────────
 #: Un rebote permanente o una queja paró el correo a una dirección. Actor
@@ -236,7 +238,14 @@ FAMILIAS: Final[Mapping[str, frozenset[str]]] = {
             USER_TOTP_REMOVED,
         }
     ),
-    "acceso": frozenset({SOLICITUD_ACCESO_ESTADO, ACCESS_GRANT_GRANTED, ACCESS_GRANT_REVOKED}),
+    "acceso": frozenset(
+        {
+            SOLICITUD_ACCESO_ESTADO,
+            ACCESS_GRANT_GRANTED,
+            ACCESS_GRANT_REVOKED,
+            ACCESS_GRANT_NOTIFIED,
+        }
+    ),
     "email": frozenset({EMAIL_SUPPRESSED, EMAIL_SUPPRESSION_LIFTED}),
     "webhook": frozenset(
         {

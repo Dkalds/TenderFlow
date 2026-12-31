@@ -60,6 +60,7 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 - Dominio propio — [Identidad y equipo](#p1-ola-1--s1-identidad-y-equipo-invitar-sin-cuenta-previa-oidc-y-el-ratchet-de-user_key)
 - Casillas de `docs/legal/`, incluido si el registro de tratamientos recoge la memoria de la organización — [Memoria de la organización: ponerla en producción, decidir sus topes y medir sus citas](#p2-memoria-de-la-organización-ponerla-en-producción-decidir-sus-topes-y-medir-sus-citas). Y anotar en él que la frase escrita en el Investigador llega al proveedor de IA (hoy solo consta la de `/ask`), antes de encender la flag `investigador_preguntas`; las otras tres condiciones: `python scripts/medir_adscripcion.py` da 95 % con cadena en PLACSP y PSCP, `make eval-investigador ARGS="--pasadas 3"` sale con 0 (gasta IA) y la pantalla ya usa el endpoint ([spec](superpowers/specs/2026-12-30-investigador-preguntas-design.md) §7).
 - Preguntar a las 2 organizaciones que retiran oportunidades (la 21, 16 de sus 22, y la 10, su única) por qué lo hacen: 17 de 27 el 2026-12-01.
+- Decidir si invitar a un compañero le da acceso solo ([RFC, borrador](rfc/2026-12-31-rfc-la-invitacion-da-acceso.md)): si se aprueba la opción recomendada, qué topes, y si expulsar a alguien le retira el acceso que le dio la invitación. Hasta entonces, a los invitados sin acceso se les da en Ops › Accesos y claves.
 
 ## Sueltas: las hace una sesión
 

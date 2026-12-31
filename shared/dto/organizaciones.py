@@ -325,6 +325,9 @@ class OrganizationInvitationOut(BaseModel):
     created_at: PgDateTime
     expires_at: PgDateTime
     accepted_at: PgDateTime | None = None
+    #: Si el correo salió, al invitar y al reenviar. ``None`` en los listados:
+    #: el resultado del envío no se guarda.
+    email_sent: bool | None = None
 
 
 class OrganizationInvitationAccept(BaseModel):

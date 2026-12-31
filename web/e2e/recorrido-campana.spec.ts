@@ -21,7 +21,8 @@ import { SEED_LICITACION } from "./fixtures";
  * pertenece a un equipo, y es el camino que tiene que llegar a su campana.
  */
 
-const REGLA = "ERP"; // casa con un único expediente del seed: el del Radar
+const FRASE = "ERP"; // casa con un único expediente del seed: el del Radar
+const REGLA = "ERP (genérico)"; // el nombre que le pone lo entendido: la tecnología
 const TITULO_ALERTA = `1 licitación nueva para «${REGLA}»`;
 const MENCION = `Te han mencionado en un comentario: ${SEED_LICITACION.radarId}`;
 
@@ -37,16 +38,16 @@ test("la campana enseña solo lo tuyo, lo marca al abrirlo y pausa la regla sin 
   // Con el equipo ya formado, que la consola elige como organización activa.
   const oid = await formarEquipo(page.request, companera, "Equipo CU-29");
   await page.goto("/mi-watchlist");
-  await page.getByRole("textbox", { name: "Palabra clave" }).fill(REGLA);
+  await page.getByRole("textbox", { name: "Escríbelo con tus palabras" }).fill(FRASE);
   const [alta] = await Promise.all([
     page.waitForResponse(
       (respuesta) =>
         /\/api\/v1\/watchlist\/rules(\?|$)/.test(respuesta.url()) && respuesta.request().method() === "POST",
     ),
-    page.getByRole("button", { name: "Añadir regla" }).click(),
+    page.getByRole("button", { name: "Encender", exact: true }).click(),
   ]);
   expect(alta.status(), "POST /watchlist/rules").toBe(201);
-  await expect(page.getByRole("heading", { name: "Reglas (1)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Vigilamos por ti/ })).toBeVisible();
 
   // ── Y una mención de la compañera en una oportunidad del equipo ──────────
   const { id: pid } = await escribirPorApi<{ id: number }>(page.request, "POST", "/pursuits", {
@@ -120,7 +121,7 @@ test("la campana enseña solo lo tuyo, lo marca al abrirlo y pausa la regla sin 
     bandeja.getByRole("button", { name: `Silenciar esta regla: ${TITULO_ALERTA}` }).click(),
   ]);
   expect(pausa.status(), "PUT de la regla").toBe(200);
-  expect(JSON.parse(pausa.request().postData() ?? "{}")).toMatchObject({ active: false, keyword: REGLA });
+  expect(JSON.parse(pausa.request().postData() ?? "{}")).toMatchObject({ active: false, tecnologia: "ERP" });
   await expect(page.getByText("Regla en pausa: deja de avisarte")).toBeVisible();
 
   // ── «Marcar todo como leído» es una acción aparte ────────────────────────
@@ -132,7 +133,7 @@ test("la campana enseña solo lo tuyo, lo marca al abrirlo y pausa la regla sin 
 
   // ── Y así sigue al volver: leída y con la regla en pausa ─────────────────
   await page.goto("/mi-watchlist");
-  await expect(page.getByText("Ninguna regla activa")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: /Nadie vigila ahora/ })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("switch", { name: `Avisos de ${REGLA}` })).not.toBeChecked();
   await expect(campana(page, 0)).toBeVisible();
 });

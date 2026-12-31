@@ -12,6 +12,8 @@ export const adminKeys = {
     all: ["admin-solicitudes-acceso"] as const,
     vista: (vista: "pendiente" | "historico") => ["admin-solicitudes-acceso", vista] as const,
   },
+  /** Bajo `solicitudes.all`: atender una solicitud también puede dar acceso a un invitado. */
+  invitadosSinAcceso: ["admin-solicitudes-acceso", "invitados"] as const,
   accessGrants: ["admin-access-grants"] as const,
   /** Claves de API de toda la instancia (`/admin/api-keys`), no las de quien mira. */
   apiKeys: ["admin-api-keys"] as const,

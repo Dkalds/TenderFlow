@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Cola de solicitudes de acceso: las dos consultas, la de concesiones y las dos
- * mutaciones que las mueven.
+ * Quién puede entrar: la cola de solicitudes, las concesiones, los invitados a
+ * un equipo que se quedan en la puerta y las mutaciones que los mueven.
  *
  * **La vista por defecto son las pendientes, y no es cosmética.** El endpoint
  * devuelve las N más recientes ordenadas por `created_at DESC` mezclando los
@@ -17,35 +17,18 @@
  */
 
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
-import { apiMutate, fetchWithAuth } from "@/lib/api-client";
+import { apiGet, apiMutate, fetchWithAuth } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { adminKeys } from "@/lib/query-keys";
 
 export type SolicitudAcceso = Schemas["SolicitudAccesoOut"];
 export type AccessGrant = Schemas["AccessGrantOut"];
-
-/**
- * La solicitud sobre la que se vuelve a conceder una concesión revocada.
- *
- * La API no tiene una ruta para conceder sin solicitud: el único camino que
- * reactiva la fila es el `PATCH … conceder` sobre una solicitud cuyo correo dé
- * ese valor (el correo mismo, o su dominio). Se toma la más reciente —la lista
- * viene por `created_at DESC`—. Sin solicitud que case no hay forma de volver a
- * conceder desde aquí y el panel lo dice.
- */
-export function solicitudParaConcesion(
-  grant: AccessGrant,
-  solicitudes: SolicitudAcceso[] | undefined,
-): SolicitudAcceso | undefined {
-  const valor = grant.value.trim().toLowerCase();
-  return solicitudes?.find((solicitud) => {
-    const correo = solicitud.email.trim().toLowerCase();
-    return grant.kind === "email" ? correo === valor : correo.endsWith(`@${valor}`);
-  });
-}
+export type InvitadoSinEntrar = Schemas["InvitadoSinEntrarOut"];
+/** `volver_a_conceder` solo lo manda quien devuelve a propósito un acceso que se retiró. */
+export type ConcesionBody = Omit<Schemas["ConcesionBody"], "volver_a_conceder"> & { volver_a_conceder?: true };
 
 /**
  * Tope que acepta el endpoint (`limit: int = Query(100, ge=1, le=500)`).
@@ -82,13 +65,25 @@ async function cargarSolicitudes(query: string): Promise<SolicitudAcceso[]> {
   return fetchWithAuth<SolicitudAcceso[]>(`/api/v1/admin/solicitudes-acceso?${query}`);
 }
 
+/** Invitados a un equipo a los que su enlace no les sirve, y las invitaciones que caducaron. */
+export function useInvitadosSinAcceso({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: adminKeys.invitadosSinAcceso,
+    queryFn: () => apiGet("/api/v1/admin/solicitudes-acceso/invitados"),
+    enabled,
+    meta: META_ERROR_EN_LINEA,
+  });
+}
+
 /**
- * Cuántas solicitudes esperan a una persona, para el contador de la pestaña.
+ * Cuánta gente espera a que se le dé acceso, para el contador de la pestaña:
+ * las solicitudes pendientes y los invitados que no pueden entrar. Una
+ * invitación caducada no cuenta: la arregla su equipo, no dar el acceso.
  *
- * Es la misma consulta que la lista de pendientes de la tarjeta —misma clave,
- * misma `queryFn`—, así que entrar en Administración no la vuelve a pedir y el
- * número de la pestaña no puede discrepar del de la tarjeta. `truncado` avisa
- * de que hay al menos esas: el endpoint no da más de `LIMITE` filas.
+ * Son las mismas consultas que las listas de la tarjeta —misma clave, misma
+ * `queryFn`—, así que entrar en Administración no las vuelve a pedir. Cuenta
+ * personas y no filas: quien está en las dos listas espera una sola decisión.
+ * `truncado` avisa de que hay al menos esas: el endpoint no da más de `LIMITE` filas.
  */
 export function usePendientesDeAcceso({ enabled = true }: { enabled?: boolean } = {}) {
   const { data, isLoading, refetch } = useQuery<SolicitudAcceso[]>({
@@ -98,7 +93,58 @@ export function usePendientesDeAcceso({ enabled = true }: { enabled?: boolean } 
     // Un contador que no llega no es un incidente: la pestaña va sin número.
     meta: META_ERROR_EN_LINEA,
   });
-  return { total: data?.length, truncado: data?.length === LIMITE, isLoading, refetch };
+  const invitados = useInvitadosSinAcceso({ enabled });
+  const sinAcceso = invitados.data?.filter((i) => !i.tiene_acceso && !i.caducada);
+  return {
+    // Con una de las dos sin llegar no hay total: el de la otra pasaría por el de ambas.
+    total: data && sinAcceso && new Set([...data, ...sinAcceso].map((p) => p.email.toLowerCase())).size,
+    truncado: data?.length === LIMITE,
+    isLoading: isLoading || invitados.isLoading,
+    refetch: () => Promise.all([refetch(), invitados.refetch()]),
+  };
+}
+
+const REVISAR_CORREO = "Revisa la configuración de correo o escríbele a mano.";
+
+/** Lo que cambia al dar o quitar un acceso, la ficha de la persona incluida: dice si puede entrar. */
+function refrescarAccesos(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: adminKeys.solicitudes.all });
+  void queryClient.invalidateQueries({ queryKey: adminKeys.accessGrants });
+  void queryClient.invalidateQueries({ queryKey: adminKeys.users });
+  void queryClient.invalidateQueries({ queryKey: adminKeys.auditoria });
+}
+
+/** Da acceso a un correo o a un dominio sin que haya una solicitud. */
+export function useDarAcceso() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (concesion: ConcesionBody) =>
+      apiMutate<Schemas["CambioEstadoOut"]>("POST", "/api/v1/admin/solicitudes-acceso/grants", concesion),
+    onSuccess: ({ notificado }) => {
+      refrescarAccesos(queryClient);
+      if (notificado === false) {
+        toast.warning("Acceso dado; el correo no salió", { description: REVISAR_CORREO });
+      } else {
+        toast.success(notificado ? "Acceso dado y aviso enviado" : "Acceso dado al dominio");
+      }
+    },
+    meta: { errorTitle: "No se pudo dar el acceso" },
+  });
+}
+
+/** Vuelve a mandar a una persona con acceso el correo que le dice que ya puede entrar. */
+export function useReenviarAviso() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (grantId: number) =>
+      apiMutate<Schemas["CambioEstadoOut"]>("POST", `/api/v1/admin/solicitudes-acceso/grants/${grantId}/aviso`),
+    onSuccess: ({ notificado }) => {
+      void queryClient.invalidateQueries({ queryKey: adminKeys.auditoria });
+      if (notificado) toast.success("Aviso reenviado");
+      else toast.warning("El correo no salió", { description: REVISAR_CORREO });
+    },
+    meta: { errorTitle: "No se pudo reenviar el aviso" },
+  });
 }
 
 export function useSolicitudesAcceso({ limite = LIMITE }: OpcionesSolicitudesAcceso = {}) {
@@ -119,9 +165,6 @@ export function useSolicitudesAcceso({ limite = LIMITE }: OpcionesSolicitudesAcc
     meta: META_ERROR_EN_LINEA,
   });
 
-  // El histórico sólo se pide si alguien lo abre: es la vista de consulta, no
-  // la de trabajo, y no tiene por qué costar una petición a cada apertura del
-  // panel.
   const grantsQuery = useQuery<AccessGrant[]>({
     queryKey: adminKeys.accessGrants,
     // Con las revocadas: el panel las enseña y deja volver a concederlas.
@@ -130,15 +173,13 @@ export function useSolicitudesAcceso({ limite = LIMITE }: OpcionesSolicitudesAcc
     meta: META_ERROR_EN_LINEA,
   });
 
-  // Volver a conceder una revocada necesita su solicitud (ver
-  // `solicitudParaConcesion`), que puede estar en cualquier estado: por eso el
-  // histórico también se pide cuando hay revocadas que mostrar, con la misma
-  // clave que la vista «Todas» y sin duplicar la petición.
-  const hayRevocadas = grantsQuery.data?.some((grant) => !grant.active) ?? false;
+  // El histórico sólo se pide si alguien lo abre: es la vista de consulta, no
+  // la de trabajo, y no tiene por qué costar una petición a cada apertura del
+  // panel.
   const historicoQuery = useQuery<SolicitudAcceso[]>({
     queryKey: [...adminKeys.solicitudes.vista("historico"), limite],
     queryFn: () => cargarSolicitudes(`limit=${limite}`),
-    enabled: vista === "historico" || hayRevocadas,
+    enabled: vista === "historico",
     meta: META_ERROR_EN_LINEA,
   });
 
@@ -152,9 +193,7 @@ export function useSolicitudesAcceso({ limite = LIMITE }: OpcionesSolicitudesAcc
         conceder: vars.conceder ?? null,
       }),
     onSuccess: (respuesta) => {
-      void queryClient.invalidateQueries({ queryKey: adminKeys.solicitudes.all });
-      void queryClient.invalidateQueries({ queryKey: adminKeys.accessGrants });
-      void queryClient.invalidateQueries({ queryKey: adminKeys.auditoria });
+      refrescarAccesos(queryClient);
       // `notificado` distingue tres cosas y las tres importan: no se pidió
       // aviso (`null`), salió (`true`), o se pidió y NO salió (`false`). Sin
       // este reparto, un SMTP mal configurado dejaba al operador convencido de
@@ -164,7 +203,7 @@ export function useSolicitudesAcceso({ limite = LIMITE }: OpcionesSolicitudesAcc
         toast.success("Solicitud atendida y aviso enviado");
       } else if (respuesta?.notificado === false) {
         toast.warning("Solicitud atendida, pero el aviso no salió", {
-          description: "Revisa la configuración de correo o escríbele a mano.",
+          description: REVISAR_CORREO,
         });
       } else {
         toast.success("Solicitud actualizada");
@@ -179,8 +218,7 @@ export function useSolicitudesAcceso({ limite = LIMITE }: OpcionesSolicitudesAcc
   const revocar = useMutation({
     mutationFn: (grantId: number) => apiMutate("DELETE", `/api/v1/admin/solicitudes-acceso/grants/${grantId}`),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: adminKeys.accessGrants });
-      void queryClient.invalidateQueries({ queryKey: adminKeys.auditoria });
+      refrescarAccesos(queryClient);
       toast.success("Acceso revocado para nuevos inicios de sesión");
     },
     meta: { errorTitle: "No se pudo revocar el acceso" },
@@ -208,8 +246,6 @@ export function useSolicitudesAcceso({ limite = LIMITE }: OpcionesSolicitudesAcc
     grantsLoading: grantsQuery.isLoading,
     grantsError: grantsQuery.error,
     reintentarGrants: () => void grantsQuery.refetch(),
-    /** Todas las solicitudes, para casar una concesión revocada con la suya. */
-    historico: historicoQuery.data,
     cambiarEstado,
     revocar,
   };

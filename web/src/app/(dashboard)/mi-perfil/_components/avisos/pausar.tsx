@@ -92,9 +92,9 @@ const CUANDO: Record<Frequency, string> = {
 const ALERTAS_A_LA_VISTA = 6;
 
 export function TusAlertas() {
-  const { reglas } = useReglasDeLaOrganizacion();
+  const { reglas, items } = useReglasDeLaOrganizacion();
   const alternar = useAlternarAlerta();
-  const propias = (reglas.data ?? []).filter((r) => r.visibility !== "organization" || r.equipo?.propia);
+  const propias = (items ?? []).filter((r) => r.visibility !== "organization" || r.equipo?.propia);
   const cambiando = alternar.isPending ? alternar.variables : null;
 
   return (

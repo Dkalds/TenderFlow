@@ -399,9 +399,11 @@ corporativo. Las dos dejan auditoría, sin el email ni el dominio.
   ([ADR-030](adr/ADR-030-identidad-user-id-y-oidc.md) §D). Las sesiones abiertas no se
   vuelven a comprobar: siguen hasta caducar o hasta que se desactive la cuenta.
 - **Direcciones**: un único `@` con algo a cada lado (`oauth_email_parts`); lo demás se
-  deniega. El dominio de un proveedor de correo público (lista en
+  deniega. El dominio de un proveedor de correo público o desechable (`dominio_abierto`, en
   `shared/concesiones_acceso.py`) no se puede conceder: dejaría entrar a cualquiera de sus
   cuentas. Esas solicitudes se conceden por email.
+- **Lo ya decidido**: dar acceso a quien se le retiró responde 409 salvo que se pida a
+  propósito (`volver_a_conceder`), y con la cuenta desactivada responde 409 siempre.
 - **Correo acreditado**
   ([ADR-037](adr/ADR-037-correo-acreditado-y-vinculacion-por-proveedor.md)): Google con
   `email_verified`; Microsoft con el claim opcional `xms_edov`, que hay que pedir en el
@@ -520,7 +522,7 @@ busca con `git grep` de su constante. Un tipo fuera del catálogo se registra ig
 | `export.*` | `downloaded`, `calendar_link_created` |
 | `gdpr.*` | `export`, `delete` |
 | `user.*` | `admin_changed`, `deactivate`, `reactivate`, `anonymize`, `viewed` (un administrador abrió la ficha de alguien), `password_link_sent`, `sessions_revoked`, `login_unlocked`, `totp_removed` |
-| acceso | `solicitud_acceso.estado`, `access_grant.granted`, `access_grant.revoked` |
+| acceso | `solicitud_acceso.estado`, `access_grant.granted`, `access_grant.revoked`, `access_grant.notified` |
 | `email.*` | `suppressed` (un rebote o una queja paró el correo; actor `auto:correo_<proveedor>`, nunca la dirección), `suppression_lifted` |
 | `webhook.*` | `created`, `updated`, `deleted`, `secret_rotated`, `redelivered` |
 | configuración | `feature_flag.set`, `tecnologias_keyword.{added,removed,seeded}`, `empresa.review_resolved`, `dedupe.review_resolved`, `organo.review_resolved`, `reporte_dato.review_resolved`, `model.activated` |
