@@ -11,17 +11,15 @@ import { importeDeTexto, textoDeImporte } from "@/lib/forms/valores";
 import { formatCompactCurrency } from "@/lib/utils";
 
 /**
- * Los editores de las celdas de la rejilla de datos (`ficha-datos.tsx`): la
- * oferta prevista y el responsable. Cada uno se lleva el foco al abrirse
- * —también se abren desde el paso pendiente, lejos de aquí, y enfocar trae la
- * celda a la vista— y guarda con la versión que se estaba viendo.
+ * Los editores de un solo dato: la oferta prevista y el responsable. Van dentro
+ * de `DialogoEditar`, que les da el foco al abrirse, y guardan con la versión que
+ * se estaba viendo.
  */
 
 const SIN_ASIGNAR = "sin-asignar";
 
 /**
- * Guarda un cambio de la rejilla con `expected_version`, como el resto de la
- * ficha. `fallo` es el título del aviso de error, que da el global de
+ * Guarda el dato con `expected_version`, como el resto de la ficha. `fallo` es el título del aviso de error, que da el global de
  * mutaciones (con el 409 explicado en la descripción, D6).
  */
 function useGuardarDato(pursuit: Pursuit, onCerrar: () => void, fallo: string) {
@@ -43,11 +41,8 @@ export function EditorOferta({ pursuit, onCerrar }: { pursuit: Pursuit; onCerrar
   const [texto, setTexto] = React.useState(textoDeImporte(pursuit.offer_price_eur));
   const [error, setError] = React.useState<string | null>(null);
   const { guardar, guardando } = useGuardarDato(pursuit, onCerrar, "No se pudo guardar la oferta prevista");
-  const entrada = React.useRef<HTMLInputElement>(null);
   const inputId = React.useId();
   const errorId = React.useId();
-
-  React.useEffect(() => entrada.current?.focus(), []);
 
   const enviar = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -70,16 +65,12 @@ export function EditorOferta({ pursuit, onCerrar }: { pursuit: Pursuit; onCerrar
         Oferta prevista, sin IVA (€)
       </label>
       <Input
-        ref={entrada}
         id={inputId}
         inputMode="decimal"
         value={texto}
         onChange={(event) => {
           setTexto(event.target.value);
           setError(null);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") onCerrar();
         }}
         placeholder="p. ej. 170000"
         aria-invalid={error ? true : undefined}
@@ -106,9 +97,6 @@ export function EditorOferta({ pursuit, onCerrar }: { pursuit: Pursuit; onCerrar
 export function EditorResponsable({ pursuit, onCerrar }: { pursuit: Pursuit; onCerrar: () => void }) {
   const miembros = useOrganizationMembers(pursuit.organization_id).data ?? [];
   const { guardar, guardando } = useGuardarDato(pursuit, onCerrar, "No se pudo cambiar el responsable");
-  const disparador = React.useRef<HTMLButtonElement>(null);
-
-  React.useEffect(() => disparador.current?.focus(), []);
 
   const elegir = (valor: string) => {
     const id = valor === SIN_ASIGNAR ? null : Number(valor);
@@ -132,7 +120,7 @@ export function EditorResponsable({ pursuit, onCerrar }: { pursuit: Pursuit; onC
         onValueChange={elegir}
         disabled={guardando}
       >
-        <SelectTrigger ref={disparador} aria-label="Responsable de la oportunidad" className="text-tf-meta h-8">
+        <SelectTrigger aria-label="Responsable de la oportunidad" className="text-tf-meta h-8">
           <SelectValue placeholder="Elige a alguien" />
         </SelectTrigger>
         <SelectContent>

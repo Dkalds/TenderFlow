@@ -809,6 +809,10 @@ def _perfil_que_encaja(
     )
 
 
+def _contar(n: float, uno: str, varios: str) -> str:
+    return f"{n:g} {uno if n == 1 else varios}"
+
+
 def _evaluar_equipo(
     facts: TenderFactSheet,
     capacidad: OrganizationCapabilities,
@@ -842,13 +846,14 @@ def _evaluar_equipo(
                     "casar con la plantilla declarada."
                 ),
             )
-        dato = f"{encaje.rol}: {encaje.cantidad} persona(s), {encaje.anios:g} años"
+        personas = _contar(encaje.cantidad, "persona", "personas")
+        dato = f"{encaje.rol}: {personas}, {_contar(encaje.anios, 'año', 'años')}"
         if requisito.minimum_years is not None and encaje.anios < requisito.minimum_years:
             return item(
                 veredicto="no_cumple",
                 motivo=(
-                    f"El pliego exige {requisito.minimum_years:g} años y la plantilla "
-                    f"declara {encaje.anios:g}."
+                    f"El pliego exige {_contar(requisito.minimum_years, 'año', 'años')} y la "
+                    f"plantilla declara {encaje.anios:g}."
                 ),
                 dato_organizacion=dato,
             )
@@ -856,8 +861,8 @@ def _evaluar_equipo(
             return item(
                 veredicto="no_cumple",
                 motivo=(
-                    f"El pliego exige {requisito.quantity} persona(s) y la plantilla "
-                    f"declara {encaje.cantidad}."
+                    f"El pliego exige {_contar(requisito.quantity, 'persona', 'personas')} y la "
+                    f"plantilla declara {encaje.cantidad}."
                 ),
                 dato_organizacion=dato,
             )

@@ -109,7 +109,7 @@ function PursuitEditorForm({ pursuit, decisiones }: { pursuit: Pursuit; decision
     }
     try {
       await update.mutateAsync({
-        // Sin control propio: la fase se mueve desde «Para salir de…» y el
+        // Sin control propio: la fase se mueve con los botones de la ficha y el
         // resultado de una cerrada ya no cambia. Viaja el valor que ya tenía,
         // y `expected_version` corta si alguien la movió.
         status: form.status,
@@ -150,9 +150,7 @@ function PursuitEditorForm({ pursuit, decisiones }: { pursuit: Pursuit; decision
     <form onSubmit={save} noValidate className="flex flex-col gap-5">
       <fieldset>
         <legend className={cn(grupo, "mb-1")}>Decisión y responsable</legend>
-        <p className={cn(ayuda, "mb-3")}>
-          La fase se cambia desde «Para salir de…», arriba. Aquí se corrigen los datos de la oportunidad.
-        </p>
+        <p className={cn(ayuda, "mb-3")}>La fase se cambia con los botones de la ficha.</p>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={etiqueta} htmlFor={inputId("owner")}>
             Responsable

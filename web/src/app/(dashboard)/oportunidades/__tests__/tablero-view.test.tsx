@@ -306,7 +306,7 @@ describe("TableroView · fases", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Go: Por decidir" }));
     // La decisión ya la dice el botón: la capa solo pregunta por qué.
     const guardar = await screen.findByRole("button", { name: "Guardar decisión" });
-    expect(screen.getByRole("heading", { name: "GO" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Go" })).toBeInTheDocument();
     expect(guardar).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Motivo de la decisión"), { target: { value: "Encaja" } });
     fireEvent.click(guardar);

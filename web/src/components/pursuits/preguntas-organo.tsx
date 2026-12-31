@@ -136,7 +136,7 @@ export function PreguntasOrganoPanel({ pursuitId, licitacionId }: { pursuitId: n
   if (error || !datos) {
     return (
       <Panel>
-        <PanelTitle title="Preguntas al órgano" />
+        <PanelTitle as="h2" title="Preguntas al órgano" />
         <PanelError
           variant="inline"
           title="No se pudieron cargar las preguntas"
@@ -173,6 +173,7 @@ export function PreguntasOrganoPanel({ pursuitId, licitacionId }: { pursuitId: n
   return (
     <Panel aria-labelledby={tituloId}>
       <PanelTitle
+        as="h2"
         id={tituloId}
         title="Preguntas al órgano"
         hint="Lo que hay que aclarar antes de presentar la oferta"

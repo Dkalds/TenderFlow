@@ -2,29 +2,7 @@
 
 import * as React from "react";
 import { ChevronRight } from "lucide-react";
-import { SUPERFICIE_PANEL } from "@/components/console/panel";
 import { cn } from "@/lib/utils";
-
-/**
- * Un tramo del Resumen: su titular y los bloques que lo componen, pegados entre
- * sí y separados del tramo siguiente.
- */
-export function Tramo({ titulo, children }: { titulo: string; children: React.ReactNode }) {
-  const tituloId = React.useId();
-  return (
-    <section aria-labelledby={tituloId} className="flex min-w-0 flex-col gap-3">
-      <h2 id={tituloId} className="font-display text-tf-title font-semibold">
-        {titulo}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-/** Varias `FilaPlegable` en una sola superficie, con un filete entre ellas. */
-export function FilasPlegables({ children }: { children: React.ReactNode }) {
-  return <div className={cn(SUPERFICIE_PANEL, "divide-divider divide-y")}>{children}</div>;
-}
 
 /**
  * El único desplegable de la ficha: la fila entera abre y cierra, y el título no
@@ -38,7 +16,6 @@ export function FilaPlegable({
   abierta,
   onAlternar,
   accion,
-  aviso,
   children,
 }: {
   /** Ancla de `llevarA`: la fila recibe el foco. */
@@ -49,8 +26,6 @@ export function FilaPlegable({
   onAlternar: (abierta: boolean) => void;
   /** Un segundo control de la fila; va al lado del botón y no dentro. */
   accion?: React.ReactNode;
-  /** Lo que tiene que verse también con la fila plegada. */
-  aviso?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const cuerpoId = React.useId();
@@ -83,7 +58,6 @@ export function FilaPlegable({
         </button>
         {accion}
       </div>
-      {aviso}
       {abierta ? (
         <div id={cuerpoId} className="border-divider border-t px-4 py-4 md:px-5">
           {children}

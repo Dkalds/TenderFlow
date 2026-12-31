@@ -10,6 +10,7 @@ import type { Pursuit } from "@/hooks/use-pursuits";
 import type { Schemas } from "@/lib/api-types";
 import { detalleTecnico, getErrorMessage } from "@/lib/query-feedback";
 import { toast } from "@/lib/toast";
+import { estadoDeRevision } from "../../_lib/bloqueos-entrega";
 import { FilaPlegable } from "./fila-plegable";
 import {
   CASILLA,
@@ -23,14 +24,6 @@ import {
 } from "./revision-documentos";
 
 type Control = Schemas["ControlOferta"];
-
-function estadoCorto(control: Control): string {
-  if (control.revisar) return "Ha cambiado la oferta";
-  if (control.vigente) {
-    return control.historial[0]?.excepcion ? "Revisión confirmada con excepción" : "Revisión confirmada";
-  }
-  return control.pendiente_segunda ? "Pendiente de revisión por otra persona" : "Sin confirmar";
-}
 
 function Detalle({ pursuit }: { pursuit: Pursuit }) {
   const puedeEscribir = usePuedeEscribir();
@@ -56,7 +49,7 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
   const errorAlGuardar = getErrorMessage(guardar.error, "accion");
   const estado = control.revisar
     ? "Ha cambiado la oferta. Revisa de nuevo la decisión, las tareas y el kit."
-    : estadoCorto(control);
+    : estadoDeRevision(control);
   return (
     <div className="text-tf-body max-w-[75ch] space-y-4">
       <p role="status" className="font-medium">
@@ -253,9 +246,8 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
 }
 
 /**
- * Plegada en todas las fases: es un formulario largo que se rellena una vez. En
- * preparación y presentada la propia fila dice cómo está la revisión, que es
- * cuando importa; antes ni se pide.
+ * Plegada en todas las fases: es un formulario largo que se rellena una vez.
+ * Cómo está la revisión lo dice «Antes de presentar».
  */
 export function RevisionOferta({
   pursuit,
@@ -266,33 +258,14 @@ export function RevisionOferta({
   abierta: boolean;
   onAlternar: (abierta: boolean) => void;
 }) {
-  const enCurso = pursuit.status === "preparing" || pursuit.status === "submitted";
-  // El mismo árbol en todas las fases: cambiar de fase no borra lo escrito.
-  const { consulta } = useControlOferta(pursuit.id, enCurso);
-  const control = enCurso ? consulta.data : undefined;
-  const sinComprobar = enCurso && !control && consulta.error != null;
-  const bloqueos = control?.bloqueos ?? [];
-  const pendientes = control?.avisos.length ?? 0;
   return (
     <FilaPlegable
       titulo="Control de entrega y preventa"
-      pista={
-        control
-          ? [pendientes > 0 && `${pendientes} por comprobar`, estadoCorto(control)].filter(Boolean).join(" · ")
-          : "Horas, versión, firma y evidencias"
-      }
+      pista="Horas, versión, firma y evidencias"
       abierta={abierta}
       onAlternar={onAlternar}
-      aviso={
-        !abierta && (sinComprobar || bloqueos.length > 0) ? (
-          <p className="text-destructive text-tf-meta px-4 pb-3 pl-10 font-medium md:pl-11">
-            {sinComprobar
-              ? "No se pudo comprobar la revisión. Abre la fila para reintentar."
-              : `${bloqueos.length === 1 ? "Un bloqueo" : `${bloqueos.length} bloqueos`}: ${bloqueos.join(" · ")}`}
-          </p>
-        ) : null
-      }
     >
+      {/* La clave es la oportunidad y no la fase: cambiar de fase no borra lo escrito. */}
       <Detalle key={pursuit.id} pursuit={pursuit} />
     </FilaPlegable>
   );

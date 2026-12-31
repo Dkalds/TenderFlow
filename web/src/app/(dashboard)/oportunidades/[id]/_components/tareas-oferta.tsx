@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { useRolActivo } from "@/hooks/use-organization";
 import { ROLES_GESTION } from "@/lib/console-spaces";
 import { llevarA } from "@/lib/llevar-a";
+import { ANCLA_TAREAS } from "../_lib/vistas";
+import { useFicha } from "./ficha-contexto";
 import { FilaPlegable } from "./fila-plegable";
 
 const CapacidadOferta = dynamic(
@@ -15,23 +17,19 @@ const CapacidadOferta = dynamic(
   { loading: () => <PanelLoading height={140} /> },
 );
 
-/** Ancla del bloque: la enlaza la carga del equipo en Dirección. */
-const ANCLA = "tareas-oferta";
-
-export function TareasOferta({ pursuitId, organizationId }: { pursuitId: number; organizationId: number }) {
-  // Solo se monta en el navegador, con la oportunidad ya leída: aquí hay `window`.
-  const [abierto, setAbierto] = useState(() => window.location.hash === `#${ANCLA}`);
+export function TareasOferta() {
+  const { pursuit, abiertas, alternar } = useFicha();
   const [simular, setSimular] = useState(false);
   const rol = useRolActivo();
   const direccion = rol && ROLES_GESTION.has(rol);
 
   // El navegador busca el ancla antes de que este bloque exista. Y lo que va
-  // encima (el contraste, el kit) llega después y mueve el destino: se vuelve a
-  // él con cada cambio de alto, hasta que la persona toca algo o pasa la carga.
+  // encima (los criterios, los pasos) llega después y mueve el destino: se vuelve
+  // a él con cada cambio de alto, hasta que la persona toca algo o pasa la carga.
   useEffect(() => {
-    const contenido = document.getElementById(ANCLA)?.closest("[role=tabpanel]");
-    if (!contenido || window.location.hash !== `#${ANCLA}`) return;
-    const observador = new ResizeObserver(() => llevarA(ANCLA));
+    const contenido = document.getElementById(ANCLA_TAREAS)?.closest("[role=tabpanel]");
+    if (!contenido || window.location.hash !== `#${ANCLA_TAREAS}`) return;
+    const observador = new ResizeObserver(() => llevarA(ANCLA_TAREAS));
     observador.observe(contenido);
     const soltar = () => observador.disconnect();
     const plazo = setTimeout(soltar, 10_000);
@@ -46,34 +44,27 @@ export function TareasOferta({ pursuitId, organizationId }: { pursuitId: number;
 
   return (
     <FilaPlegable
-      id={ANCLA}
-      titulo="Tareas de la oferta"
-      pista="Quién hace qué y para cuándo"
-      abierta={abierto}
-      onAlternar={setAbierto}
-      accion={
-        direccion ? (
+      id={ANCLA_TAREAS}
+      titulo="Todas las tareas"
+      abierta={abiertas.tareas}
+      onAlternar={(abierta) => alternar("tareas", abierta)}
+    >
+      <AgendaTareas pursuitId={pursuit.id} />
+      {direccion ? (
+        <div className="border-divider mt-4 border-t pt-3">
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className="text-muted-foreground max-md:mb-2 max-md:ml-7"
+            className="text-muted-foreground -ml-2"
             aria-expanded={simular}
             onClick={() => setSimular(!simular)}
           >
             {simular ? "Ocultar capacidad" : "Ver capacidad y simular otra oferta"}
           </Button>
-        ) : null
-      }
-      aviso={
-        direccion && simular ? (
-          <div className="border-divider border-t px-4 py-4 md:px-5">
-            <CapacidadOferta organizationId={organizationId} />
-          </div>
-        ) : null
-      }
-    >
-      <AgendaTareas pursuitId={pursuitId} />
+          {simular ? <CapacidadOferta organizationId={pursuit.organization_id} /> : null}
+        </div>
+      ) : null}
     </FilaPlegable>
   );
 }

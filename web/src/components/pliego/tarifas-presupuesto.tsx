@@ -18,6 +18,7 @@
 
 import * as React from "react";
 import { FileSearch } from "lucide-react";
+import { SUPERFICIE_PANEL } from "@/components/console/superficie";
 import { PaginaPliegoDialog } from "@/components/pliego/pagina-pliego-dialog";
 import { Th } from "@/components/ui/table";
 import { useTenderFactSheet } from "@/hooks/use-tender-fact-sheet";
@@ -69,10 +70,13 @@ export function TarifasPresupuesto({ licitacionId }: { licitacionId: string }) {
   if (tarifas.length === 0 && partidas.length === 0) return null;
 
   return (
-    <section aria-labelledby="tarifas-presupuesto" className="space-y-4">
-      <h3 id="tarifas-presupuesto" className="text-tf-body font-semibold">
-        Tarifas y desglose del presupuesto del pliego
-      </h3>
+    <section
+      aria-labelledby="tarifas-presupuesto"
+      className={`${SUPERFICIE_PANEL} min-w-0 space-y-4 px-4 py-4 md:px-5`}
+    >
+      <h2 id="tarifas-presupuesto" className="font-display text-tf-title font-semibold">
+        Tarifas y presupuesto del pliego
+      </h2>
 
       {tarifas.length > 0 && (
         <div className="overflow-x-auto">

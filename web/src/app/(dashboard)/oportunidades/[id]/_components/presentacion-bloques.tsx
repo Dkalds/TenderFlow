@@ -75,7 +75,7 @@ const VEREDICTO: Record<ChecklistVeredicto, { texto: string; clase: string; colo
 /** Por qué no hay nada que contrastar, según cómo quedó la ficha del pliego. */
 const SIN_REQUISITOS: Record<string, string> = {
   pending: "La ficha del pliego se está extrayendo.",
-  failed: "No se pudo leer el pliego. Se puede reintentar en la pestaña «Pliego» de la oportunidad.",
+  failed: "No se pudo leer el pliego. Se puede reintentar en la pestaña «Encaje» de la oportunidad.",
 };
 
 export function BloqueRequisitos({ pursuit }: { pursuit: Pursuit }) {
@@ -103,7 +103,7 @@ export function BloqueRequisitos({ pursuit }: { pursuit: Pursuit }) {
       {total === 0 ? (
         <p className="text-tf-lede text-muted-foreground font-normal">
           {datos?.ficha_estado == null
-            ? "Falta extraer la ficha del pliego, en la pestaña «Pliego» de la oportunidad."
+            ? "Falta extraer la ficha del pliego, en la pestaña «Encaje» de la oportunidad."
             : (SIN_REQUISITOS[datos.ficha_estado] ??
               "La ficha del pliego no recoge ningún requisito de solvencia, equipo ni certificados.")}
         </p>

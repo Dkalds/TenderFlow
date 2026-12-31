@@ -38,12 +38,38 @@ export function llevarA(donde: string | HTMLElement): void {
   if (contenedor) {
     const reducido = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const desplazamiento = destino.getBoundingClientRect().top - contenedor.getBoundingClientRect().top;
+    // Con una barra pegada arriba, el contenedor dice cuánto tapa (`scroll-pt-*`).
+    const tapado = parseFloat(getComputedStyle(contenedor).scrollPaddingTop) || 0;
     contenedor.scrollTo({
-      top: contenedor.scrollTop + desplazamiento - MARGEN,
+      top: contenedor.scrollTop + desplazamiento - tapado - MARGEN,
       behavior: reducido ? "auto" : "smooth",
     });
   }
   destino.focus({ preventScroll: true });
+}
+
+/**
+ * Hace `algo` con lo que diga `selector` en cuanto exista: el destino puede
+ * llegar después, con el código de su pestaña. Pasados diez segundos se deja,
+ * que la persona ya estará en otra cosa.
+ */
+export function cuandoEste(selector: string, algo: (elemento: HTMLElement) => void): void {
+  const intentar = () => {
+    const elemento = document.querySelector<HTMLElement>(selector);
+    if (elemento) algo(elemento);
+    return elemento != null;
+  };
+  // Al siguiente fotograma: lo que acaba de pedirse todavía no está pintado.
+  requestAnimationFrame(() => {
+    if (intentar()) return;
+    const observador = new MutationObserver(() => intentar() && soltar());
+    const plazo = setTimeout(() => soltar(), 10_000);
+    const soltar = () => {
+      observador.disconnect();
+      clearTimeout(plazo);
+    };
+    observador.observe(document.body, { childList: true, subtree: true });
+  });
 }
 
 /**

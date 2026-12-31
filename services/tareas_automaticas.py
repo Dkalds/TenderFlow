@@ -108,10 +108,9 @@ TAREAS: tuple[Tarea, ...] = (
         "pliegos.yml",
         "Leer pliegos",
         "Descarga los documentos, los prepara para poder citarlos y saca la ficha de cada uno. "
-        "Aparte, busca fallos conocidos en las dependencias que usa. Lanzada a mano descarga "
-        "menos documentos que en su turno.",
+        "Aparte, busca fallos conocidos en las dependencias que usa.",
         "cada día",
-        _DOS_DIAS,
+        26,
         lanzable=True,
         comparte_cola_con=("etiquetas-tecnologia.yml",),
         texto_si_falla="Falló una parte",
@@ -215,7 +214,7 @@ TAREAS: tuple[Tarea, ...] = (
         "Vigilar los modelos de IA",
         "Comprueba que los modelos en uso siguen disponibles y cambia el que falle.",
         "cada día",
-        _DOS_DIAS,
+        26,
     ),
     Tarea(
         "busqueda-semantica.yml",

@@ -246,7 +246,8 @@ def test_el_equipo_tiene_que_llegar_al_numero_de_personas(declaradas: int, vered
     (item,) = familia(checklist, "team_requirements").items
     assert item.veredicto == veredicto
     if veredicto == "no_cumple":
-        assert item.motivo == "El pliego exige 3 persona(s) y la plantilla declara 2."
+        assert item.motivo == "El pliego exige 3 personas y la plantilla declara 2."
+        assert item.dato_organizacion == "Consultor SAP: 2 personas, 5 años"
 
 
 # ── Solvencia técnica acumulada anual (art. 90.1.a LCSP) ────────────────────

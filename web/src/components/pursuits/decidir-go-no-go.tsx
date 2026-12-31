@@ -65,6 +65,7 @@ export function DecidirGoNoGo({
   onGuardar,
   variant = "tinted",
   className,
+  align = "end",
   sobre,
 }: {
   etiqueta?: string;
@@ -76,6 +77,8 @@ export function DecidirGoNoGo({
   /** `quiet` en una fila en reposo; con tinte cuando es el paso que toca. */
   variant?: ButtonProps["variant"];
   className?: string;
+  /** A qué borde del botón se alinea la capa: `start` cuando el botón está a la izquierda. */
+  align?: "start" | "end";
   /** De qué oportunidad es, para quien oye el botón fuera de su tarjeta. */
   sobre?: string;
 }) {
@@ -123,8 +126,8 @@ export function DecidirGoNoGo({
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        align="end"
-        aria-label={fija ? decisionLabel(fija) : "Decisión"}
+        align={align}
+        aria-label={fija ? etiqueta : "Decisión"}
         className="w-[320px] max-w-[calc(100vw-2rem)] p-3"
         // La capa se pinta fuera de la fila pero sus eventos burbujean por el
         // árbol de React hasta ella.
@@ -132,7 +135,7 @@ export function DecidirGoNoGo({
         onDoubleClick={(event) => event.stopPropagation()}
       >
         <form onSubmit={guardar} className="space-y-2">
-          <h3 className="text-tf-body font-semibold">{fija ? decisionLabel(fija) : "Decisión"}</h3>
+          <h3 className="text-tf-body font-semibold">{fija ? etiqueta : "Decisión"}</h3>
           {fija ? null : (
             <div className="flex gap-1.5">
               {OPCIONES.map((opcion) => (
