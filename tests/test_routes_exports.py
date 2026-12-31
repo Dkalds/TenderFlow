@@ -18,10 +18,11 @@ import pytest
 from fastapi import HTTPException
 
 import api.routes.exports as exports_mod
+from db.repositories.aggregates.organos import OrganoListaFila
 from services import exports
+from services.analytics import organos_lista
 from services.analytics.competitors import CompetitorEntry, CompetitorResult
 from services.analytics.geography import GeoEntry, GeoResult
-from services.analytics.organos import OrganoEntry, OrganosResult
 from services.analytics.tecnologias import TecnologiaEntry, TecnologiasResult
 from services.analytics.utes import UTEFilters, UTEMiembro, UTEResult
 from services.pdf_tabular import construir_pdf_tabular
@@ -205,21 +206,55 @@ def test_geografia_ignora_los_filtros_que_su_pantalla_no_aplica(tabla) -> None:
     assert vistos[0].tecnologia == "SAP"
 
 
-def test_utes_organos_y_tecnologias_salen_de_sus_tablas(tabla) -> None:
+def test_utes_y_tecnologias_salen_de_sus_tablas(tabla) -> None:
     ute = UTEMiembro(nombre="UTE A", count=2, importe=5.0)
-    organo = OrganoEntry(organo_contratacion="Ayto. X", count=1, importe=9.0, pct=100.0)
     sap = TecnologiaEntry(
         tecnologia="SAP", count=3, importe=30.0, importe_medio=10.0, pct=50.0, pct_adjudicado=20.0
     )
     tabla("get_utes", UTEResult(top_miembros=[ute]))
-    organos_vistos = tabla("get_organos", OrganosResult(organos=[organo]))
     tabla("get_tecnologias", TecnologiasResult(tecnologias=[sap]))
 
     assert exports.filas_de_seccion("utes", {})[0]["Nombre"] == "UTE A"
-    assert exports.filas_de_seccion("organos", {})[0]["Órgano de contratación"] == "Ayto. X"
-    # Como competidores: el tope del endpoint, no el de la pantalla.
-    assert organos_vistos[0].limit == 500
     assert exports.filas_de_seccion("tecnologias", {})[0]["% adjudicado"] == 20.0
+
+
+def test_organos_baja_la_lista_entera_con_las_cifras_de_su_pantalla(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lista = [
+        OrganoListaFila(
+            organo=f"Órgano {n}",
+            organo_norm=f"organo {n}",
+            ccaa="Madrid",
+            licitaciones=n,
+            importe=9.0 * n,
+            abiertas=1,
+            vencen=2,
+            ultima_publicacion="2026-12-28",
+        )
+        for n in range(1, 701)
+    ]
+    monkeypatch.setattr(organos_lista, "_del_ambito", lambda filtros: lista)
+
+    # Los 700, sin el tope de 500 del ranking; primero el que más publica.
+    filas = exports.filas_de_seccion("organos", {})
+    assert len(filas) == 700
+    assert filas[0] == {
+        "Órgano": "Órgano 700",
+        "Comunidad autónoma": "Madrid",
+        "Licitaciones": 700,
+        "Importe (€)": 6300.0,
+        "Abiertas": 1,
+        "Vencen en 12 meses": 2,
+        "Última publicación": "2026-12-28",
+    }
+    # Con lo que hay en el buscador, los que casan.
+    assert [
+        f["Órgano"] for f in exports.filas_de_seccion("organos", {"organo_q": "ORGANO 69"})
+    ] == [
+        *(f"Órgano {n}" for n in range(699, 689, -1)),
+        "Órgano 69",
+    ]
 
 
 def test_una_seccion_en_pdf_es_un_422() -> None:

@@ -72,6 +72,8 @@ class OrganoDetailFilters(BaseModel):
     estado: str | None = None
     importe_min: float | None = None
     solo_abiertas: bool = False
+    #: Cuenta como la ficha de ``/organos`` y no como el ranking (``where_de_organo``).
+    como_ficha: bool = False
 
 
 class OrganoKpis(BaseModel):
@@ -92,6 +94,12 @@ class OrganoKpis(BaseModel):
 class TopAdjudicatario(BaseModel):
     nombre: str
     count: int
+    importe: float
+
+
+class MayorAdjudicatario(BaseModel):
+    nombre: str
+    empresa_id: int | None = None
     importe: float
 
 
@@ -125,7 +133,12 @@ class TopScored(BaseModel):
 
 class OrganoDetailResult(BaseModel):
     kpis: OrganoKpis = Field(default_factory=OrganoKpis)
-    top_adjudicatarios: list[TopAdjudicatario] = Field(default_factory=list)
+    top_adjudicatarios: list[TopAdjudicatario] = Field(
+        default_factory=list, description="Los que más contratos ganan, hasta 20."
+    )
+    mayores_adjudicatarios: list[MayorAdjudicatario] = Field(
+        default_factory=list, description="Los que más importe suman, hasta 5."
+    )
     estacionalidad: list[Estacionalidad] = Field(default_factory=list)
     top_scored: list[TopScored] = Field(default_factory=list)
     # ADR-026, camino 2: el ranking puntúa las licitaciones más recientes, con
@@ -332,6 +345,10 @@ def get_organo_detail(organo: str, filters: OrganoDetailFilters) -> OrganoDetail
     return OrganoDetailResult(
         kpis=kpis,
         top_adjudicatarios=top_adj,
+        mayores_adjudicatarios=[
+            MayorAdjudicatario(**fila)
+            for fila in _adj_repo.mayores_adjudicatarios_por_organo(organo, repo_filters)
+        ],
         estacionalidad=estacionalidad,
         top_scored=top_scored,
         ranking_truncado=ranking_truncado,

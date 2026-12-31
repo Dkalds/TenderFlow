@@ -517,7 +517,8 @@ def trends_cpv(
     return get_trends_cpv(filters)
 
 
-@router.get("/organos/{organo}", response_model=OrganoDetailResult)
+# ``:path`` porque hay nombres con barra, como «Concejalía de Hacienda/Contratación».
+@router.get("/organos/{organo:path}", response_model=OrganoDetailResult)
 @cache_response(ttl=3600, cpu_bound=True, user_scoped=False, hasta_ingesta=True)
 def organo_detail(
     organo: str,
@@ -529,6 +530,13 @@ def organo_detail(
     importe_min: float | None = Query(default=None, ge=0, description="Min tender budget (EUR)"),
     solo_abiertas: bool = Query(
         default=False, description="Solo licitaciones que siguen abiertas (no terminales)"
+    ),
+    como_ficha: bool = Query(
+        default=False,
+        description=(
+            "Cuenta las mismas licitaciones que `/organos/ficha`: cualquier grafía del nombre, "
+            "sin listas agregadas ni duplicados"
+        ),
     ),
     _user: Principal = Depends(require_analytics_auth),
 ) -> OrganoDetailResult:
@@ -547,6 +555,7 @@ def organo_detail(
         estado=estado,
         importe_min=importe_min,
         solo_abiertas=solo_abiertas,
+        como_ficha=como_ficha,
     )
     return get_organo_detail(organo, filters)
 

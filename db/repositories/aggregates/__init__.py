@@ -74,6 +74,7 @@ from db.repositories.aggregates.calidad_forecast import CalidadForecastMixin
 from db.repositories.aggregates.filtros import (
     LicitacionesFilters,
     build_licitaciones_where,
+    where_de_organo,
 )
 from db.repositories.aggregates.geografia_tendencias import (
     DiaImporteFila,
@@ -107,4 +108,5 @@ __all__ = [
     "OrganoLicitacionFila",
     "TecnologiaEntradaFila",
     "build_licitaciones_where",
+    "where_de_organo",
 ]

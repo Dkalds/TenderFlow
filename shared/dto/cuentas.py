@@ -72,8 +72,18 @@ class AmbitoCifra(BaseModel):
     ventana: str
 
 
+class UltimaPublicacion(BaseModel):
+    """El expediente con la fecha de publicación más reciente de una cuenta."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id_externo: str
+    titulo: str
+    fecha: str
+
+
 class CuentaResumen(BaseModel):
-    """Lo que pasa hoy en una cuenta, en cuatro números."""
+    """Lo que pasa en una cuenta: cuatro números, sus fechas del año y lo último publicado."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -84,6 +94,12 @@ class CuentaResumen(BaseModel):
     ultima_publicacion: str | None = None
     vencen: int = Field(ge=0)
     oportunidades_activas: int = Field(ge=0)
+    #: Días (``AAAA-MM-DD``) de los próximos 12 meses en que cierra algún plazo de
+    #: ofertas y en que acaba algún contrato. Un día sale una vez, por muchos que caigan en él.
+    plazos: list[str] = Field(default_factory=list)
+    fechas_fin: list[str] = Field(default_factory=list)
+    #: Por fecha de publicación; ``ultima_publicacion`` es cuándo entró en la base.
+    ultima: UltimaPublicacion | None = None
 
 
 class CuentasResumen(BaseModel):

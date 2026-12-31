@@ -1,0 +1,27 @@
+{
+  "items": [
+    {
+      "organo": "Aena. Consejo de Administración",
+      "organo_norm": "aena. consejo de administracion",
+      "ccaa": "Madrid",
+      "licitaciones": 117,
+      "importe": 1400000000.0,
+      "abiertas": 2,
+      "vencen": 42,
+      "ultima_publicacion": "2026-12-18"
+    },
+    {
+      "organo": "Ayuntamiento de Soria",
+      "organo_norm": "ayuntamiento de soria",
+      "ccaa": null,
+      "licitaciones": 3,
+      "importe": null,
+      "abiertas": 0,
+      "vencen": 1,
+      "ultima_publicacion": null
+    }
+  ],
+  "total": 4866,
+  "limit": 50,
+  "offset": 0
+}

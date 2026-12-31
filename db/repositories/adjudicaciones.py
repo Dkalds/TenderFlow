@@ -7,10 +7,11 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, TypedDict
 
 from db.database import connect_read
-from db.repositories.aggregates import LicitacionesFilters, build_licitaciones_where
+from db.repositories.aggregates import LicitacionesFilters, where_de_organo
 from db.repositories.base import count_where, csv_values, rows_to_dicts, typed_rows
 from db.sql_fragments import (
     PRESUPUESTO_DE_LA_BAJA_SQL,
+    dias_hasta_adjudicar_sql,
     escape_like,
     exclude_duplicados_sql,
     exclude_ted_pendiente_sql,
@@ -102,6 +103,14 @@ class NombreConteoImporteRow(TypedDict):
     importe: float
 
 
+class NombreImporteRow(TypedDict):
+    """``{nombre, empresa_id, importe}``: ranking de adjudicatarios por importe."""
+
+    nombre: str
+    empresa_id: int | None
+    importe: float
+
+
 class UteEvolucionRow(TypedDict):
     """Un mes (``YYYY-MM``) de la serie de adjudicaciones UTE."""
 
@@ -185,26 +194,6 @@ _GRAPH_FROM = (
     "LEFT JOIN licitaciones l ON l.id_externo = a.licitacion_id "
     "LEFT JOIN empresas e ON e.empresa_id = a.empresa_id "
 )
-
-
-#: Una marca horaria con hora y zona al final (``…10:00:00+02:00``, ``…Z``).
-#: Exige la hora delante para no confundir el ``-01`` del día de
-#: ``2026-01-01`` con un offset.
-_CON_ZONA_RE = r"[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?\s*(Z|[+-][0-9]{2}(:?[0-9]{2})?)$"
-
-
-def _ts_utc(columna: str) -> str:
-    """Una fecha TEXT como ``timestamptz``, leyendo en UTC las que no traen zona.
-
-    Es lo que hace ``pd.to_datetime(..., utc=True)``. Un ``::timestamptz`` a
-    secas leería las fechas sin zona en la zona de la sesión, y con una zona
-    con horario de verano un intervalo que cruza el cambio pierde una hora: el
-    ``floor`` de días sale uno menos que en pandas.
-    """
-    return (
-        f"(CASE WHEN {columna} ~ '{_CON_ZONA_RE}' THEN {columna}::timestamptz "
-        f"ELSE {columna}::timestamp AT TIME ZONE 'UTC' END)"
-    )
 
 
 def _adj_filter_conditions(
@@ -599,13 +588,13 @@ class AdjudicacionRepository:
         adjudicaciones se desempata por nombre: dos lecturas seguidas no pueden
         devolver el ranking en distinto orden.
         """
-        where, params = build_licitaciones_where(filters or LicitacionesFilters(), alias="l")
+        where, params = where_de_organo(organo, filters or LicitacionesFilters(), alias="l")
         sql = (
             "SELECT nombre, COUNT(*) AS count, COALESCE(SUM(importe_adjudicado), 0) AS importe "
             "FROM ("
             f"  SELECT {_EMPRESA_KEY_SQL} AS nombre, a.importe_adjudicado "
             f"  {_GRAPH_FROM}"
-            f"  WHERE {where} AND l.organo_contratacion = %s"
+            f"  WHERE {where}"
             ") t "
             "WHERE nombre IS NOT NULL "
             "GROUP BY nombre "
@@ -615,8 +604,32 @@ class AdjudicacionRepository:
         with connect_read() as c:
             return typed_rows(
                 NombreConteoImporteRow,
-                rows_to_dicts(c.execute(sql, [*params, organo, max(1, int(limit))])),
+                rows_to_dicts(c.execute(sql, [*params, max(1, int(limit))])),
             )
+
+    def mayores_adjudicatarios_por_organo(
+        self, organo: str, filters: LicitacionesFilters | None = None, *, limit: int = 5
+    ) -> list[NombreImporteRow]:
+        """``[{nombre, empresa_id, importe}]`` de un órgano, por importe adjudicado.
+
+        No sale de reordenar :meth:`top_adjudicatarios_por_organo`: ese corta por número
+        de contratos, y deja fuera a quien ganó uno solo y el mayor de todos.
+        """
+        where, params = where_de_organo(organo, filters or LicitacionesFilters(), alias="l")
+        sql = (
+            "SELECT nombre, MIN(empresa_id) AS empresa_id, SUM(importe_adjudicado) AS importe "
+            "FROM ("
+            f"  SELECT {_EMPRESA_KEY_SQL} AS nombre, a.empresa_id, a.importe_adjudicado "
+            f"  {_GRAPH_FROM}"
+            f"  WHERE {where} AND a.importe_adjudicado > 0"
+            ") t "
+            "WHERE nombre IS NOT NULL "
+            "GROUP BY nombre "
+            "ORDER BY importe DESC, nombre "
+            "LIMIT %s"
+        )
+        with connect_read() as c:
+            return typed_rows(NombreImporteRow, rows_to_dicts(c.execute(sql, [*params, limit])))
 
     def lead_time_mediano_por_organo(
         self, organo: str, filters: LicitacionesFilters | None = None
@@ -624,32 +637,24 @@ class AdjudicacionRepository:
         """Mediana de días entre publicar la licitación y adjudicarla, o ``None``.
 
         Una observación por fila de adjudicación y sólo diferencias positivas,
-        como el cálculo en pandas al que sustituye. Los días son los **días
-        completos** del intervalo en UTC (``floor`` del intervalo, que es lo que
-        daba ``Timedelta.days``), no la resta de fechas de calendario: con horas
-        en las dos columnas, las dos cosas difieren en un día.
+        como el cálculo en pandas al que sustituye
+        (:func:`~db.sql_fragments.dias_hasta_adjudicar_sql`).
 
         ``percentile_cont(0.5)`` es la mediana de pandas: con un número par de
         observaciones, la media de las dos centrales.
         """
-        where, params = build_licitaciones_where(filters or LicitacionesFilters(), alias="l")
-        dias = (
-            f"floor(extract(epoch FROM ({_ts_utc('a.fecha_adjudicacion')} - "
-            f"{_ts_utc('l.fecha_publicacion')})) / 86400)"
-        )
+        where, params = where_de_organo(organo, filters or LicitacionesFilters(), alias="l")
         sql = (
             "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY dias) AS mediana "
             "FROM ("
-            f"  SELECT {dias} AS dias "
+            f"  SELECT {dias_hasta_adjudicar_sql()} AS dias "
             f"  {_GRAPH_FROM}"
-            f"  WHERE {where} AND l.organo_contratacion = %s "
-            f"    AND {iso_guard('a.fecha_adjudicacion')} "
-            f"    AND {iso_guard('l.fecha_publicacion')}"
+            f"  WHERE {where}"
             ") d "
             "WHERE dias > 0"
         )
         with connect_read() as c:
-            fila = c.execute(sql, [*params, organo]).fetchone()
+            fila = c.execute(sql, params).fetchone()
         # Un agregado sin filas devuelve una fila con NULL, no ninguna fila.
         return float(fila[0]) if fila is not None and fila[0] is not None else None
 
@@ -667,14 +672,14 @@ class AdjudicacionRepository:
         """
         if not licitacion_ids:
             return []
-        where, params = build_licitaciones_where(filters or LicitacionesFilters(), alias="l")
+        where, params = where_de_organo(organo, filters or LicitacionesFilters(), alias="l")
         sql = (
             "SELECT DISTINCT ON (a.licitacion_id) "
             f"       a.licitacion_id, {_EMPRESA_KEY_SQL} AS nombre, "
             "       a.importe_adjudicado, a.fecha_adjudicacion, "
             f"      {PRESUPUESTO_DE_LA_BAJA_SQL} AS importe_licitacion "
             f"{_GRAPH_FROM} LEFT JOIN lotes lo ON lo.id = a.lote_id "
-            f"WHERE a.licitacion_id = ANY(%s) AND {where} AND l.organo_contratacion = %s "
+            f"WHERE a.licitacion_id = ANY(%s) AND {where} "
             "ORDER BY a.licitacion_id, a.importe_adjudicado DESC NULLS LAST, a.id "
             "LIMIT %s"
         )
@@ -682,7 +687,7 @@ class AdjudicacionRepository:
         with connect_read() as c:
             return typed_rows(
                 MejorAdjudicacionRow,
-                rows_to_dicts(c.execute(sql, [ids, *params, organo, len(ids)])),
+                rows_to_dicts(c.execute(sql, [ids, *params, len(ids)])),
             )
 
     # ── Etiquetado de retención (Fase 6.2) ───────────────────────────────
