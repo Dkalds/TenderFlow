@@ -46,7 +46,7 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import date
 from functools import partial
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -112,12 +112,7 @@ ChecklistFamilia = Literal[
     "team_requirements",
 ]
 
-_FAMILIAS: tuple[ChecklistFamilia, ...] = (
-    "certifications",
-    "economic_solvency",
-    "technical_solvency",
-    "team_requirements",
-)
+FAMILIAS: tuple[ChecklistFamilia, ...] = get_args(ChecklistFamilia)
 
 _ETIQUETAS: dict[ChecklistFamilia, str] = {
     "certifications": "Certificaciones",
@@ -926,7 +921,8 @@ def _perfil_que_encaja(
 
 
 def _contar(n: float, uno: str, varios: str) -> str:
-    return f"{n:g} {uno if n == 1 else varios}"
+    # Un entero desmedido no cabe en un ``float``, que es lo que pide «:g».
+    return f"{n if isinstance(n, int) else f'{n:g}'} {uno if n == 1 else varios}"
 
 
 def _evaluar_equipo(
@@ -1082,7 +1078,7 @@ def evaluate(
     oficiales: CondicionesOficiales | None = None,
     lote_numero: str | None = None,
     fecha_presentacion: date | None = None,
-    solo: Collection[ChecklistFamilia] = _FAMILIAS,
+    solo: Collection[ChecklistFamilia] = FAMILIAS,
 ) -> GoNoGoChecklist:
     """Contrasta una ficha contra un perfil. Función pura: ni lee ni escribe BD.
 

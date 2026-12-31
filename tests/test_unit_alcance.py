@@ -430,6 +430,7 @@ def test_una_clasificacion_empresarial_se_propone_como_lo_que_es():
     "raro",
     [
         {"team_requirements": [hecho("Agentes", role="Agente", quantity=10_000)]},
+        {"team_requirements": [hecho("Agentes", role="Agente", quantity=10**400)]},
         {"team_requirements": [hecho("Perfil", role="  ", quantity=2)]},
         {"team_requirements": [hecho("Perfil", role="Jefe\x00", quantity=2)]},
         {"certifications": [hecho("Certificado", name="  ", scope="company")]},
@@ -498,6 +499,16 @@ def test_el_alcance_no_repite_trabajo_con_un_perfil_lleno(monkeypatch: pytest.Mo
     assert len(plegados) < 400
     # Una vez cada pliego, más una por cada perfil que se le propone.
     assert len(equipos) == 5 + 15
+
+
+def test_de_un_texto_largo_no_se_guarda_nada(monkeypatch: pytest.MonkeyPatch):
+    from services import normas
+
+    leidos: list[str] = []
+    leer = normas._recordar(lambda texto: leidos.append(texto) or len(texto))
+    for texto in ("ISO 9001", "x" * 5_000):
+        assert (leer(texto), leer(texto)) == (len(texto), len(texto))
+    assert [len(texto) for texto in leidos] == [8, 5_000, 5_000]
 
 
 def test_un_papel_ya_renovado_no_avisa():

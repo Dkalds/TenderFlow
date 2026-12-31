@@ -19,7 +19,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from functools import cache
-from typing import Literal, get_args
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -34,6 +34,7 @@ from services.condiciones_oficiales import VOLUMEN_NEGOCIOS
 from services.digest_pliego import capacidad_declarada, solvencia_publicada
 from services.documentos_kit import DocumentoDeEmpresa, documentos_de_empresa
 from services.go_no_go import (
+    FAMILIAS,
     ChecklistFamilia,
     ChecklistItem,
     evaluate,
@@ -62,8 +63,6 @@ MAX_LICITACIONES = 400
 MAX_OPCIONES = 6
 #: Una cifra mayor es un error de lectura, no una solvencia.
 _TOPE_IMPORTE = 1e12
-
-_FAMILIAS: tuple[ChecklistFamilia, ...] = get_args(ChecklistFamilia)
 
 #: Las que pide solo el pliego que las nombra; el resto del papeleo lo piden todos.
 _SEGUN_EL_PLIEGO = frozenset({"certificacion_tecnica", "clasificacion_empresarial"})
@@ -168,7 +167,7 @@ class _Pliego:
         self,
         capacidad: OrganizationCapabilities,
         hoy: date,
-        solo: Collection[ChecklistFamilia] = _FAMILIAS,
+        solo: Collection[ChecklistFamilia] = FAMILIAS,
     ) -> list[ChecklistItem]:
         """Los requisitos contrastados. El orden depende del pliego, no del perfil."""
         checklist = evaluate(

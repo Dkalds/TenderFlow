@@ -53,7 +53,7 @@ _HEAVY_ENDPOINT_PATTERNS: tuple[tuple[re.Pattern[str], int], ...] = (
     (re.compile(r"^/api/v1/licitaciones/.+/resumen$"), 10),
     # El alcance contrasta hasta 400 pliegos con todo lo declarado, en uno de los dos
     # hilos de CPU que comparten todas las organizaciones.
-    (re.compile(r"^/api/v1/organizations/[^/]+/alcance$"), 20),
+    (re.compile(r"^/api/v1/organizations/[^/]+/alcance$"), 10),
     # /models/{name}/activate/{version}
     (re.compile(r"^/api/v1/models/[^/]+/activate/[^/]+$"), 10),
 )
