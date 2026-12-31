@@ -508,3 +508,21 @@ otra, menor, en su cuenta.
   y el primero, la CCMA, con 4.608 de sus 5.163 filas en ese estado.
 - **Efecto:** quien sigue a un órgano catalán ve más licitaciones y recibe avisos de
   sus publicaciones, que antes no le llegaban.
+
+## Addendum 2026-12-31 — Renovaciones usa ese mismo universo
+
+`CON_FECHA_FIN_SQL`, el filtro del listado de Renovaciones, sus totales, la agenda y sus
+avisos, exigía `technology_observed`: ningún contrato de la PSCP salía, tuviera o no
+fecha de fin. Era el resto del filtro que el addendum anterior quitó a órganos y cuentas.
+
+- Pasa a `universo_organos_sql`. `AGR` queda fuera también aquí: son contratos ya
+  celebrados que no se relicitan, y sus 1.878 contratos con fecha de fin por venir
+  serían más del doble que los 789 de la PSCP que sí lo hacen.
+- **Efecto:** a un año, de 6.720 a 7.155 contratos. Con la fecha que añade
+  `relectura-pscp` entrarán unos 1.900 más.
+- **Avisos:** los de segmento van agrupados, uno por regla cada siete días como mucho,
+  y los de una empresa vigilada solo cuentan lo que cruza los 90 días. Lo que ya estaba
+  dentro no manda un aviso por contrato.
+- **Coste:** el predicado repite la exclusión de `AGR` como rangos de `estado` para
+  entrar por `idx_estado`. La consulta de un año tarda 585 ms en producción (711 antes);
+  sin los rangos, 892.
