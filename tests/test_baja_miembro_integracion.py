@@ -363,7 +363,12 @@ def test_una_baja_no_mueve_la_linea_del_resumen_de_los_demas(equipo):
         "pursuit.commented",
         1,
         "pursuit",
-        {"licitacion_id": "BAJA-1", "destinatarios": [equipo["miembro"], equipo["owner"]]},
+        {
+            "pursuit_id": 1,
+            "licitacion_id": "BAJA-1",
+            "actor_user_id": 0,
+            "destinatarios": [equipo["miembro"], equipo["owner"]],
+        },
         organization_id=equipo["organization_id"],
     )
 
