@@ -542,7 +542,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-34 — Arrancar por lo que da valor
 
 - **Quién:** quien entra en una organización recién creada. **Dónde:**
-  `/resumen`, «Primeros pasos», sobre el mapa de cierres; la búsqueda por
+  `/resumen`, «Primeros pasos», debajo del mapa de cierres; la búsqueda por
   empresa o por criterios, en `/equipo?tab=organizacion`.
 - Los tres pasos enlazan con encontrar la primera oportunidad, crear o revisar la
   alerta y completar la capacidad (NIF, certificaciones y facturación). La

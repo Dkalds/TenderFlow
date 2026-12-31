@@ -15,6 +15,9 @@ import {
 } from "../cierres";
 import { cierre, HOY } from "./cierre";
 
+/** Las 20:00 de ese día en Madrid. */
+const AHORA = Date.parse(`${HOY}T19:00:00Z`);
+
 const ids = (cierres: readonly { id: string }[]) => cierres.map(({ id }) => id);
 
 const enAgenda = (licitacion_id: string, due_date: string | null, cambios: Partial<PipelineAgendaItem> = {}) =>
@@ -126,20 +129,28 @@ describe("lo recomendado", () => {
       enRadar("D", { score: 70 }),
       enRadar("E", { score: 60 }),
     ];
-    const recomendadas = paraTiDe(radar, new Set(["MÍA"]), new Set(["SEGUIDA"]), HOY, LIBRE);
+    const recomendadas = paraTiDe(radar, new Set(["MÍA"]), new Set(["SEGUIDA"]), HOY, LIBRE, AHORA);
     expect(ids(recomendadas)).toEqual(["B", "C", "D"]);
   });
 
+  it("la de hoy se recomienda hasta su hora, y sin hora todo el día", () => {
+    const radar = [
+      enRadar("CERRÓ-A-LAS-14", { fecha_limite: `${HOY}T13:00:00Z` }),
+      enRadar("CIERRA-A-LAS-21", { fecha_limite: `${HOY}T20:00:00Z` }),
+      enRadar("SIN-HORA", { fecha_limite: HOY }),
+    ];
+    expect(ids(paraTiDe(radar, NADA, NADA, HOY, LIBRE, AHORA))).toEqual(["CIERRA-A-LAS-21", "SIN-HORA"]);
+  });
+
   it("lleva su puntuación, la hora de Madrid y el enlace a su fila", () => {
-    const radar = [enRadar("2026/1", { fecha_limite: "2027-01-05T23:30:00Z" })];
-    const [recomendada] = paraTiDe(radar, NADA, NADA, HOY, LIBRE);
+    const radar = [enRadar("2026/1", { fecha_limite: "2027-01-06T13:30:00Z" })];
+    const [recomendada] = paraTiDe(radar, NADA, NADA, HOY, LIBRE, AHORA);
     expect(recomendada).toEqual({
       id: "2026/1",
       clase: "parati",
-      // Las 23:30 en UTC ya son el día siguiente aquí.
       dias: 6,
       dia: "2027-01-06",
-      hora: "00:30",
+      hora: "14:30",
       titulo: "ERP municipal",
       organo: "Universidad de León",
       corto: "Universidad de León",
@@ -151,8 +162,13 @@ describe("lo recomendado", () => {
     });
   });
 
+  it("cierra el día en el que la cuentan los puntos; si aquí esa hora ya es del siguiente, no se dice", () => {
+    const radar = [enRadar("A", { fecha_limite: "2027-01-05T23:59:00+00:00" })];
+    expect(paraTiDe(radar, NADA, NADA, HOY, LIBRE, AHORA)[0]).toMatchObject({ dias: 5, dia: "2027-01-05", hora: null });
+  });
+
   it("no enseña nada si hay un filtro que el Radar no permite comprobar", () => {
-    expect(paraTiDe([enRadar("A")], NADA, NADA, HOY, { ...LIBRE, incomprobable: true })).toEqual([]);
+    expect(paraTiDe([enRadar("A")], NADA, NADA, HOY, { ...LIBRE, incomprobable: true }, AHORA)).toEqual([]);
   });
 
   it.each([
@@ -169,8 +185,8 @@ describe("lo recomendado", () => {
     ];
     // Lo que no trae el dato entra si nadie filtra por él.
     const conPlaza = radar.toReversed();
-    expect(ids(paraTiDe(conPlaza, NADA, NADA, HOY, LIBRE))).toContain("SIN-DATOS");
-    expect(ids(paraTiDe(radar, NADA, NADA, HOY, { ...LIBRE, ...ambito }))).toEqual(esperadas);
+    expect(ids(paraTiDe(conPlaza, NADA, NADA, HOY, LIBRE, AHORA))).toContain("SIN-DATOS");
+    expect(ids(paraTiDe(radar, NADA, NADA, HOY, { ...LIBRE, ...ambito }, AHORA))).toEqual(esperadas);
   });
 });
 
@@ -188,8 +204,9 @@ describe("el resto con nombre", () => {
       licitacion("DEL-EQUIPO"),
       licitacion("B/2", { organo_contratacion: "ENAIRE", importe: 0, fecha_publicacion: "2026-12-20" }),
       licitacion("PASADA", { fecha_limite: "2026-12-01" }),
+      licitacion("CERRÓ-A-LAS-14", { fecha_limite: `${HOY}T13:00:00Z` }),
     ];
-    expect(otrasDe(lista, new Set(["DEL-EQUIPO"]), [cierre({ id: "A" })], HOY)).toEqual([
+    expect(otrasDe(lista, new Set(["DEL-EQUIPO"]), [cierre({ id: "A" })], HOY, AHORA)).toEqual([
       expect.objectContaining({
         id: "B/2",
         clase: "otra",

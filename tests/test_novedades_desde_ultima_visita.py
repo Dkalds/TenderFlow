@@ -508,7 +508,7 @@ def test_dentro_del_mismo_dia_el_orden_tambien_es_por_hora(novedades):
 
 
 def test_un_pliego_de_hoy_cuenta_y_ordena_por_su_hora(novedades):
-    """Miro el Resumen por la mañana y el órgano publica el pliego por la tarde."""
+    """Miro Mi Watchlist por la mañana y el órgano publica el pliego por la tarde."""
     _seguida()
     dia = _ingerir_documento("technical", "https://placsp.test/ppt.pdf")
     assert _subtipos(novedades(dia)) == ["documento_nuevo"]
@@ -522,7 +522,7 @@ def test_un_pliego_de_hoy_cuenta_y_ordena_por_su_hora(novedades):
 
 def test_un_pliego_con_la_fecha_antigua_de_now_cuenta_y_ordena_por_instante(novedades):
     """La consulta no depende de que v151 haya normalizado ``created_at``, y ``cuando``
-    sale en ISO con ``T``: el formato antiguo no vale para el ``<time>`` del Resumen."""
+    sale en ISO con ``T``: el formato antiguo no vale para el ``<time>`` de Mi Watchlist."""
     _seguida()
     dia = _medianoche(_hace(days=2))
     _historial(dia + timedelta(hours=8))

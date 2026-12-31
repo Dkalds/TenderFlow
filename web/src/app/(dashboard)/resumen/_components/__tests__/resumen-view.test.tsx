@@ -281,6 +281,22 @@ it("lo elegido sobrevive a un cambio de ámbito si sigue en él; si no, vuelve l
   expect(screen.queryByRole("button", { name: /Diputación de Jaén/ })).toBeNull();
 });
 
+it("si el ámbito se lleva lo elegido con «Para ti», el filtro vuelve a «Todo»: la ficha no enseña algo apagado", async () => {
+  const radar = [
+    { ...JAEN, ccaa: "Andalucía" },
+    { ...CANAL, ccaa: "Galicia" },
+  ];
+  montar({ [RADAR]: [200, { opportunities: radar, total_scored: 400 }] });
+  await marca(/^91 Diputación de Jaén/);
+  fireEvent.click(boton("Para ti"));
+  expect(boton("Para ti")).toHaveAttribute("aria-pressed", "true");
+
+  fireEvent.click(boton("Ver solo Galicia"));
+  await waitFor(() => expect(tituloFicha()).toBe("Soporte del padrón"));
+  expect(boton("Todo")).toHaveAttribute("aria-pressed", "true");
+  expect(await marca(/^Ayto\. de Vigo/)).not.toHaveAttribute("aria-disabled");
+});
+
 it("mientras llega el ámbito nuevo, lo del anterior se atenúa", async () => {
   montar();
   await marca(HOY);

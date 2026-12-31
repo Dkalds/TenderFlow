@@ -485,7 +485,7 @@ def _clausula_organo(organo_norm: str) -> Clausula:
     El needle ya viene normalizado con ``services/dedupe.normalize_organo``
     (sin acentos, sin formas societarias, en minúsculas) y la columna se pliega
     con ``db.sql_fragments.fold_expr``, que es la misma aproximación que usan
-    el ranking de órganos y el constructor de filtros del Resumen. Sin plegar
+    el ranking de órganos y el constructor de filtros de Equipo. Sin plegar
     los dos lados, «Ayuntamiento de Alcañiz» y «ayuntamiento de alcaniz» eran
     dos órganos distintos y la regla no disparaba nunca.
 

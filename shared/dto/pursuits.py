@@ -620,8 +620,8 @@ class PursuitMetrics(BaseModel):
     #: ganar, así que tampoco entran en el valor ponderado.
     pipeline_plazo_vencido: int = Field(default=0, ge=0)
     #: Campo ADITIVO. Reparto por estado **actual**, uno por cada valor de
-    #: ``PursuitStatus`` y en su orden, con ceros incluidos: el Resumen pinta
-    #: las fases del tablero sin contar oportunidades en el navegador. Sale de
+    #: ``PursuitStatus`` y en su orden, con ceros incluidos: Oportunidades pinta
+    #: sus fases, y el Resumen dice cuántas siguen abiertas, sin contar filas. Sale de
     #: las mismas filas que el resto de métricas, así que con periodo solo
     #: reparte las identificadas en él. No es el ``por_estado`` de
     #: ``/analytics/overview``, que reparte licitaciones del corpus.

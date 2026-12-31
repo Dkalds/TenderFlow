@@ -118,7 +118,8 @@ _DESC_DIAS_RESTANTES_MAX = (
 )
 _DESC_IDS = (
     "Sólo estos `id_externo`, repitiendo el parámetro (`ids=A&ids=B`, 50 como "
-    "máximo). Con los demás filtros dice cuáles de ellos caen dentro."
+    "máximo). Con los demás filtros dice cuáles de ellos caen dentro, también "
+    "si son la republicación de otro, que sin este parámetro no se lista."
 )
 _DESC_SORT_CURSOR = (
     "Orden, con los mismos valores que `/licitaciones`: `fecha_publicacion` "

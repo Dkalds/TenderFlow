@@ -19,6 +19,7 @@ from db.repositories.licitaciones.filtros import _codigo_en
 from db.sql_fragments import normaliza_codigo
 from shared.dto import FiltrosLicitacion
 from tests.analitica_comun import dia, sembrar
+from tests.dedupe_comun import marcar
 
 _repo = LicitacionRepository()
 
@@ -137,6 +138,14 @@ def test_offset_y_cursor_devuelven_lo_mismo(
     dto = FiltrosLicitacion(**filtros)
     assert _ids(_repo.list_paginated(dto, limit=200)[0]) == esperados
     assert _ids(_repo.list_cursor(dto, limit=200)) == esperados
+
+
+def test_pedida_por_su_id_una_republicacion_no_se_esconde(corpus: None) -> None:
+    """Tu oportunidad puede ir sobre la copia: el Resumen pregunta si cae en el ámbito, no si es única."""
+    marcar("E1", "E3")
+    assert "E1" not in _ids(_repo.list_cursor(FiltrosLicitacion(), limit=200))
+    dto = FiltrosLicitacion(ids=("E1", "E2"), importe_max=500_000)
+    assert _ids(_repo.list_cursor(dto, limit=200)) == {"E1"}
 
 
 @pytest.mark.parametrize(

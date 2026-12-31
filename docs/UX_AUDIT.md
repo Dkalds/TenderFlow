@@ -440,6 +440,5 @@ RFC ([api-design.md](api-design.md)). Cómo cuenta el script y qué no ve está 
 docstring.
 
 `audit_log` no sirve para confirmarlas: solo lo escriben unas 50 operaciones, todas
-de escritura. De las candidatas que quedan, dos auditan su éxito y no tenían ninguna
-fila en los 30 días hasta el 2026-12-01: `POST /auth/logout-all` y
-`POST /tecnologias/keywords/sembrar`.
+de escritura. De las candidatas que quedan solo respalda una, `POST /auth/logout-all`:
+audita su éxito y no tenía ninguna fila en los 30 días hasta el 2026-12-01.

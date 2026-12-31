@@ -225,7 +225,7 @@ def _emitir_cambio_seguido(
 
     # F5.3: el cambio sale con nombre. La clasificación es la misma función
     # pura que usa «desde tu última visita», así que la campana, el digest y
-    # el Resumen llaman igual a lo mismo. Se clasifica sobre los campos con
+    # Mi Watchlist llaman igual a lo mismo. Se clasifica sobre los campos con
     # cambio real (`valores`), no sobre `changed`, para que un campo que la
     # fuente reescribió con el mismo valor no gane el titular.
     aviso = clasificar_cambio(antes, despues, sorted(valores))

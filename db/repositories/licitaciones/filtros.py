@@ -287,16 +287,18 @@ class FiltrosMixin:
         llamador para que paginado, cursor y export —y los KPIs que comparten
         este ámbito vía ``build_licitaciones_where``— midan lo mismo. La ficha
         por id no pasa por aquí: un enlace guardado sigue respondiendo, y
-        declara ``republicacion_de``.
+        declara ``republicacion_de``. Con ``ids`` tampoco se esconde nada: quien
+        las nombra ya las tiene, y una oportunidad puede ir sobre una republicación.
         """
         filtros = filtros or FiltrosLicitacion()
-        clauses: list[Clausula] = [_SIN_REPUBLICACIONES]
-
-        if solo_universo:
-            clauses.append(_UNIVERSO_PRODUCTO)
+        clauses: list[Clausula] = []
 
         if filtros.ids is not None:
             clauses.append(licitaciones.c.id_externo.in_(filtros.ids))
+        else:
+            clauses.append(_SIN_REPUBLICACIONES)
+            if solo_universo:
+                clauses.append(_UNIVERSO_PRODUCTO)
         if filtros.q and filtros.q.strip():
             # El mismo filtro que los KPIs de la pantalla y el export: el mismo
             # texto en la misma caja da un solo recuento.

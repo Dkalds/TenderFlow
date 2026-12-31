@@ -96,7 +96,8 @@ export function ResumenView() {
     ...(marcas.some((marca) => marca.clase === "tuya") ? [opcion("tuyas", "Tuyas")] : []),
     ...(marcas.some((marca) => marca.clase === "parati") ? [opcion("parati", "Para ti")] : []),
   ];
-  const filtroVigente = opciones.some(({ value }) => value === filtro) ? filtro : "todo";
+  // Lo de la ficha no queda apagado en el mapa: si ya no es de la clase filtrada, se ve todo.
+  const filtroVigente = filtro !== "todo" && licitacion?.clase === CLASE[filtro] ? filtro : "todo";
   const lejos = mercado?.despues ?? null;
   const hayPuntos = mercado != null && mercado.total > 0;
   const medidas = useMedidas(

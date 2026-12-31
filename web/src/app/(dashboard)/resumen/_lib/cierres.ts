@@ -39,16 +39,21 @@ export const DIAS_EN_CARTA = 30;
 /** El instante con el que se cuentan los días de `hoy`, que lo dice la API. */
 const mediodia = (hoy: string) => Date.parse(`${hoy}T12:00:00Z`);
 
+/**
+ * El día es el del texto, como lo agrupa la API en los puntos del mapa; si en España
+ * esa hora ya cae en otro, se calla la hora (`hora_local_de_plazo`, en `shared/dates.py`).
+ */
 function plazo(fecha: string | null | undefined, hoy: string): Pick<Cierre, "dias" | "dia" | "hora"> | null {
-  const dias = daysLeft(fecha, mediodia(hoy));
-  if (!fecha || dias == null || dias < 0) return null;
-  const conHora = tieneHora(fecha);
-  return {
-    dias,
-    dia: conHora ? diaISO(new Date(fecha)) : fecha.slice(0, 10),
-    hora: conHora ? formatHoraMinuto(fecha, "es-ES", ZONA_ES) : null,
-  };
+  const dia = fecha?.slice(0, 10);
+  const dias = daysLeft(dia, mediodia(hoy));
+  if (!fecha || !dia || dias == null || dias < 0) return null;
+  const conHora = tieneHora(fecha) && diaISO(new Date(fecha)) === dia;
+  return { dias, dia, hora: conHora ? formatHoraMinuto(fecha, "es-ES", ZONA_ES) : null };
 }
+
+/** Cierra hoy, pero a una hora que ya pasó. */
+const yaCerro = (fecha: string | null | undefined, ahora: number) =>
+  fecha != null && tieneHora(fecha) && Date.parse(fecha) <= ahora;
 
 export const SIN_ORGANO = "Órgano sin publicar";
 
@@ -119,12 +124,14 @@ export function paraTiDe(
   seguidas: ReadonlySet<string>,
   hoy: string,
   { ccaas, importeMin, importeMax, incomprobable }: AmbitoRadar,
+  ahora = Date.now(),
 ): Cierre[] {
   if (incomprobable) return [];
   return items
     .flatMap((item): Cierre[] => {
       const cuando = plazo(item.fecha_limite, hoy);
-      if (!cuando || delEquipo.has(item.id_externo) || seguidas.has(item.id_externo)) return [];
+      if (!cuando || yaCerro(item.fecha_limite, ahora)) return [];
+      if (delEquipo.has(item.id_externo) || seguidas.has(item.id_externo)) return [];
       if (ccaas.length > 0 && !ccaas.includes(item.ccaa ?? "")) return [];
       if (importeMin != null && (item.importe == null || item.importe < importeMin)) return [];
       if (importeMax != null && (item.importe == null || item.importe > importeMax)) return [];
@@ -150,10 +157,12 @@ export function otrasDe(
   delEquipo: ReadonlySet<string>,
   paraTi: readonly Cierre[],
   hoy: string,
+  ahora = Date.now(),
 ): Cierre[] {
   return items.flatMap((item): Cierre[] => {
     const cuando = plazo(item.fecha_limite, hoy);
-    if (!cuando || delEquipo.has(item.id_externo) || paraTi.some(({ id }) => id === item.id_externo)) return [];
+    if (!cuando || yaCerro(item.fecha_limite, ahora)) return [];
+    if (delEquipo.has(item.id_externo) || paraTi.some(({ id }) => id === item.id_externo)) return [];
     return [
       {
         ...identidad(item.organo_contratacion, item.titulo, item.id_externo),

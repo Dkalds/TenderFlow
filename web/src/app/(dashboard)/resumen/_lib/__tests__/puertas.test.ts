@@ -6,7 +6,7 @@ import type { ScoredOpportunity } from "@/lib/api-types";
 import { puertaAgenda, puertaLicitaciones, puertaOportunidades, puertaRadar } from "../puertas";
 
 describe("la Agenda", () => {
-  const CERO = { go_no_go: 0, accion_vencida: 0, plazo_semana: 0, sin_paso: 0 };
+  const CERO = { go_no_go: 0, accion_vencida: 0, plazo_semana: 0, sin_paso: 0, plazo_pasado: 0 };
   const agenda = (contadores: Partial<typeof CERO>) =>
     ({ contadores: { ...CERO, ...contadores }, kpis: { go_no_go_pendientes: 99 } }) as PipelineAgenda;
 
@@ -15,6 +15,8 @@ describe("la Agenda", () => {
     [{ accion_vencida: 1 }, "accion_vencida", "1", "acción de hoy o vencida"],
     [{ plazo_semana: 1 }, "plazo_semana", "1", "oferta por presentar en 7 días"],
     [{ sin_paso: 1 }, "sin_paso", "1", "oportunidad sin próxima acción"],
+    // Se les pasó el plazo sin oferta: lo que queda es cerrarlas.
+    [{ plazo_pasado: 3 }, "plazo_pasado", "3", "oportunidades por cerrar"],
     // La decisión parada va delante aunque haya más de lo otro.
     [
       { go_no_go: 2, plazo_semana: 5, sin_paso: 9 },
@@ -37,12 +39,12 @@ describe("la Agenda", () => {
     });
   });
 
-  it("sin nada pendiente no enseña un cero", () => {
+  it("sin nada que atender no enseña un cero, ni dice que no quede nada: puede haber avisos por triar", () => {
     expect(puertaAgenda(agenda({}))).toEqual({
       destino: "Agenda",
       href: "/mi-pipeline",
       numero: null,
-      texto: "Nada pendiente",
+      texto: "Nada urgente",
     });
   });
 

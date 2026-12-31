@@ -21,6 +21,7 @@ export function puertaAgenda({ contadores, kpis }: PipelineAgenda): Puerta {
   const acciones = contadores?.accion_vencida ?? kpis.acciones_hoy;
   const plazos = contadores?.plazo_semana ?? kpis.vence_semana;
   const sinPaso = contadores?.sin_paso ?? kpis.sin_proxima_accion;
+  const porCerrar = contadores?.plazo_pasado ?? 0;
   const pendientes = [
     { filtro: "go_no_go", n: goNoGo, texto: palabra(goNoGo, "decisión Go/No-Go", "decisiones Go/No-Go") },
     {
@@ -38,9 +39,15 @@ export function puertaAgenda({ contadores, kpis }: PipelineAgenda): Puerta {
       n: sinPaso,
       texto: `${palabra(sinPaso, "oportunidad", "oportunidades")} sin próxima acción`,
     },
+    {
+      filtro: "plazo_pasado",
+      n: porCerrar,
+      texto: `${palabra(porCerrar, "oportunidad", "oportunidades")} por cerrar`,
+    },
   ].filter(({ n }) => n > 0);
   const [primero, segundo] = pendientes;
-  if (!primero) return { destino: "Agenda", href: "/mi-pipeline", numero: null, texto: "Nada pendiente" };
+  // No «Nada pendiente»: los avisos por triar no están en ningún contador.
+  if (!primero) return { destino: "Agenda", href: "/mi-pipeline", numero: null, texto: "Nada urgente" };
   return {
     destino: "Agenda",
     href: `/mi-pipeline?filtro=${primero.filtro}`,

@@ -312,7 +312,7 @@ describe("lo tuyo, con un filtro que la agenda no aplica", () => {
     const { result } = montar({ [AGENDA]: agenda(presentada) });
     await listo(result);
     expect(result.current.tuyas).toEqual([]);
-    expect(result.current.titular?.lineas).toEqual(["Hoy cierran 4.", "Nada pendiente."]);
+    expect(result.current.titular?.lineas).toEqual(["Hoy cierran 4.", "Nada más tuyo."]);
 
     const fuera = montar({ [AGENDA]: agenda(presentada), [LICITACIONES]: { items: [] } }, "?provincia=Jaén");
     await listo(fuera.result);

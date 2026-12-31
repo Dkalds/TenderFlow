@@ -31,7 +31,7 @@ export interface Situacion {
   /** El día con más cierres. */
   diaPico: number | null;
   tuyas: readonly Cierre[];
-  /** Algo del equipo cierra hoy y ya no espera nada: no se dice que hoy no haya nada tuyo. */
+  /** Algo del equipo cierra hoy y ya no admite oferta: ni se dice que hoy no haya nada tuyo ni que todo esté hecho. */
   despachadaHoy: boolean;
   /** Lo del Radar y, con pocas licitaciones, el resto con nombre. */
   otras: readonly Cierre[];
@@ -87,7 +87,7 @@ function siguienteTuya({ tuyas, hoy, despachadaHoy }: Situacion): Titular {
   const otras = varias ? ` y ${juntas.length === 2 ? "otra más" : `otras ${formatNumber(juntas.length - 1)}`}` : "";
   const cuando = `${varias ? "cierran" : "cierra"} el ${diaSemana(primera.dia, hoy)}${varias ? "" : aLas(primera.hora)}`;
   return {
-    lineas: [despachadaHoy ? "Nada para hoy." : "Hoy, nada tuyo.", quedan(primera.dias)],
+    lineas: [despachadaHoy ? "Hoy, nada más." : "Hoy, nada tuyo.", quedan(primera.dias)],
     texto: `La ${de(primera)}${otras} ${cuando}${sinDecidir ? ` y ${varias ? "siguen" : "sigue"} sin Go/No-Go` : ""}.`,
     boton: { texto: primera.porDecidir ? "Decidir Go/No-Go" : "Abrir la oportunidad", href: primera.href },
     seleccion: lic(primera),
@@ -100,10 +100,7 @@ function sinNadaTuyo({ hoy, cierranHoy, proximoDia, otras, despachadaHoy }: Situ
   const mejor = otras.find((o) => o.clase === "parati");
   if (cierranHoy > 0) {
     return {
-      lineas: [
-        cierran(cierranHoy),
-        despachadaHoy ? "Nada pendiente." : cierranHoy === 1 ? "No es tuya." : "Nada tuyo.",
-      ],
+      lineas: [cierran(cierranHoy), despachadaHoy ? "Nada más tuyo." : cierranHoy === 1 ? "No es tuya." : "Nada tuyo."],
       texto: mejor
         ? `La que más encaja contigo es la ${de(mejor)}: cierra ${mejor.dias === 0 ? "hoy" : `el ${diaSemana(mejor.dia, hoy)}`}.`
         : "Cada curva es un día más de plazo. Busca en el Radar la siguiente a la que presentarte.",

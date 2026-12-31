@@ -188,10 +188,10 @@ const CASOS: [string, Partial<Situacion>, Titular][] = [
     },
   ],
   [
-    "lo tuyo de hoy ya está presentado y la siguiente es otro día: no dice que hoy no haya nada tuyo",
+    "lo tuyo de hoy ya está presentado o se pasó, y la siguiente es otro día: no dice que hoy no haya nada tuyo",
     { despachadaHoy: true, tuyas: [cierre({ hora: "14:00" })] },
     {
-      lineas: ["Nada para hoy.", "Quedan 8 días."],
+      lineas: ["Hoy, nada más.", "Quedan 8 días."],
       texto: "La del Ayuntamiento de Vigo cierra el viernes 8 de enero a las 14:00.",
       boton: { texto: "Abrir la oportunidad", href: "/oportunidades/1" },
       seleccion: { tipo: "lic", id: "EXP-1" },
@@ -199,10 +199,10 @@ const CASOS: [string, Partial<Situacion>, Titular][] = [
     },
   ],
   [
-    "lo único que cierra hoy es tuyo y ya está presentado: no dice que no sea tuya",
+    "lo único que cierra hoy es tuyo y ya está presentado o se pasó: ni que no es tuya ni que no quede cerrarla",
     { despachadaHoy: true, cierranHoy: 1, otras: [recomendada] },
     {
-      lineas: ["Hoy cierra 1.", "Nada pendiente."],
+      lineas: ["Hoy cierra 1.", "Nada más tuyo."],
       texto: "La que más encaja contigo es la de la Universidad de León: cierra el viernes 8 de enero.",
       boton: { texto: "Verla en el Radar", href: "/radar?fila=RADAR" },
       seleccion: { tipo: "lic", id: "RADAR" },
