@@ -157,7 +157,8 @@ _BARRIDOS = {
     "db/repositories/audit.py::AuditRepository.list_administracion",
     # «¿Tiene alguna regla esta organización, de quien sea?»: la frontera es la organización.
     "db/repositories/watchlist_rules.py::crear_reglas_por_defecto",
-    "db/repositories/organizations.py::OrganizationRepository.para_alerta_por_defecto",
+    # Recuentos por organización, sin identidades; la única ruta que lo sirve exige `require_admin`.
+    "db/repositories/organizations.py::OrganizationRepository.resumen_por_organizacion",
     # Se acotan por `user_id` (ADR-030 fase 3), que es más estricto que la clave.
     "db/repositories/organizations.py::OrganizationRepository._retirar_huellas",
     "db/notifications.py::ultima_visita_ficha",

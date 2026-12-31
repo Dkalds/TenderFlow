@@ -27,7 +27,7 @@ describe("SPACE_VIEWS", () => {
       "mi-pipeline": ["agenda", "renovaciones"],
       direccion: ["resultado", "carga", "detalle"],
       ajustes: ["cuenta", "seguridad", "notificaciones", "claves", "privacidad"],
-      ops: ["observabilidad", "ejecuciones", "calidad", "etiquetado", "administracion"],
+      ops: ["observabilidad", "clientes", "ejecuciones", "calidad", "etiquetado", "administracion"],
     });
     expect(SPACE_VIEWS["mi-pipeline"].map((view) => view.label)).toEqual(["Pendiente", "Renovaciones"]);
   });

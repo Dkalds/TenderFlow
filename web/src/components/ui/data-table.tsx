@@ -55,6 +55,11 @@ interface DataTableProps<TData extends RowData, TValue> {
    * recuento y dos mensajes se pisarían.
    */
   rowNoun?: string | null;
+  /**
+   * Lo que se despliega bajo una fila; `null` si está plegada. Cuál lo está y el
+   * botón que la abre (con su `aria-expanded`) son de quien usa la tabla.
+   */
+  renderDetail?: (row: TData) => React.ReactNode;
 }
 
 export function DataTable<TData extends RowData, TValue>({
@@ -63,6 +68,7 @@ export function DataTable<TData extends RowData, TValue>({
   initialSorting = [],
   emptyMessage = "Sin datos disponibles",
   rowNoun = "resultados",
+  renderDetail,
 }: DataTableProps<TData, TValue>) {
   const [sorting, setSorting] = React.useState<SortingState>(initialSorting);
 
@@ -126,13 +132,23 @@ export function DataTable<TData extends RowData, TValue>({
         </TableHeader>
         <TableBody>
           {table.getRowModel().rows.length > 0 ? (
-            table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id}>
-                {row.getVisibleCells().map((cell) => (
-                  <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>
-                ))}
-              </TableRow>
-            ))
+            table.getRowModel().rows.map((row) => {
+              const detalle = renderDetail?.(row.original);
+              return (
+                <React.Fragment key={row.id}>
+                  <TableRow>
+                    {row.getVisibleCells().map((cell) => (
+                      <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>
+                    ))}
+                  </TableRow>
+                  {detalle && (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell colSpan={columns.length}>{detalle}</TableCell>
+                    </TableRow>
+                  )}
+                </React.Fragment>
+              );
+            })
           ) : (
             <TableRow>
               <TableCell colSpan={columns.length} className="text-tf-meta text-muted-foreground py-8 text-center">

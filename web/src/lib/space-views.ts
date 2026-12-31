@@ -106,13 +106,14 @@ export const SPACE_VIEWS: Record<string, SpaceView[]> = {
   // trabajo (etiquetar) y gobierno (quién entra, qué está encendido).
   //
   // Los `key` no cambian aunque cambie la etiqueta: son la URL, el redirect de
-  // la ruta heredada y la serie de `espacio_abierto`. `ejecuciones` es la única
-  // vista nueva (los pasos del cierre y la cola de trabajo, que la API
-  // registraba y ninguna pantalla leía) y por eso no absorbe ruta. `flags` y
+  // la ruta heredada y la serie de `espacio_abierto`. `clientes` (quién usa el
+  // producto y quién se ha parado) y `ejecuciones` (los pasos del cierre y la
+  // cola de trabajo) nacieron como vistas y por eso no absorben ruta. `flags` y
   // `webhooks` dejaron de ser vistas: en producción eran una fila y ninguna.
   // Viven dentro de `administracion` y siguen entrando — `VISTAS_FUSIONADAS`.
   ops: [
     { key: "observabilidad", label: "Hoy", from: "observabilidad" },
+    { key: "clientes", label: "Clientes" },
     { key: "ejecuciones", label: "Ejecuciones" },
     { key: "calidad", label: "Datos", from: "calidad-datos" },
     { key: "etiquetado", label: "Etiquetado", from: "active-learning" },
