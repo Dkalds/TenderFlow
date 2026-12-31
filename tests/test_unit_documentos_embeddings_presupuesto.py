@@ -252,7 +252,7 @@ class TestEmbedConTope:
         assert (counts["reembebidos"], counts["aplazados"]) == (0, 2)
 
     def test_pone_vectores_a_varios_documentos_a_la_vez(self, repo_embed, monkeypatch) -> None:
-        """En serie la CPU esperaba parada a la red: 15 vectores por segundo de 78."""
+        """En serie la CPU esperaba parada a la red: 15 vectores por segundo el 2026-12-31."""
         monkeypatch.setattr(documentos_embeddings, "_HILOS_DOCUMENTOS", 4)
         barrera = threading.Barrier(4, timeout=5)
 

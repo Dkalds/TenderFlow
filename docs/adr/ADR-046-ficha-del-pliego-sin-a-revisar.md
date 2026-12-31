@@ -94,4 +94,4 @@ herramientas siguen en `scripts/` para quien quiera mirar algo que el anuncio no
 - Si de un pliego no se confirma nada, la ficha queda fallida, no vacía: vacía diría que el
   pliego no pide nada.
 - Cada ficha puede costar una llamada más ([COSTES](../COSTES.md) §5.1), y `pliegos.yml`
-  puede durar hasta 165 minutos. La relectura es su última fase: si algo se corta, es ella.
+  puede durar hasta 190 minutos. La relectura es su última fase: si algo se corta, es ella.

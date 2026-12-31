@@ -93,7 +93,7 @@ class PliegosSettings(BaseSettings):
     PLIEGO_CHUNK_MAX_SECONDS: int = 300
     # 600 → 1200 el 2026-12-31: quedaban unos 204.000 fragmentos en juego sin vector y
     # entran de 10.000 a 20.000 al día. Con el modelo a 40 por segundo, lo más lento
-    # medido, son 48.000 por noche: unas seis noches; con 600 s, más de diez. Al
+    # medido, son 48.000 por noche: de cinco a siete noches; con 600 s, más de diez. Al
     # ponerse al día la fase acaba antes sola.
     PLIEGO_EMBED_MAX_SECONDS: int = 1200
     # 30 min desde tender-facts-v6 (2026-09-28): con contexto de ~16k tokens y

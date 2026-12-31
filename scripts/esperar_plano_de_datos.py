@@ -2,7 +2,7 @@
 """No migrar con una pasada del plano de datos a medias (ADR-041 y ADR-042).
 
 Con una migración pendiente, el plano de datos corre el último commit compatible
-con la BD: una pasada de hasta 165 min puede estar escribiendo con código viejo.
+con la BD: una pasada de hasta 190 min puede estar escribiendo con código viejo.
 Migrar entonces la deja escribiendo sobre el esquema nuevo con el preflight ya
 pasado. Ningún grupo de ``concurrency`` lo cubre: ``migrate.yml`` no puede estar
 en el de cada pasada a la vez.
