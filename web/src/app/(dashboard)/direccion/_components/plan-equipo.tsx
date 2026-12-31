@@ -82,15 +82,18 @@ export function PlanEquipo({
   plan,
   organizationId,
   hoy,
+  personaInicial,
   enPaneles = false,
 }: {
   plan: Schemas["PlanCapacidad"];
   organizationId: number;
   hoy: string;
+  /** De quién se abren las horas; sin nadie, de la primera persona del plan. */
+  personaInicial?: number;
   /** Dirección lo pinta suelto en la página; la ficha de la oferta, dentro de su propia hoja. */
   enPaneles?: boolean;
 }) {
-  const [id, setId] = useState(plan.personas[0]?.user_id);
+  const [id, setId] = useState(personaInicial ?? plan.personas[0]?.user_id);
   const [oferta, setOferta] = useState<Parameters<typeof useCargaEquipo>[1]>(null);
   const consulta = useCargaEquipo(organizationId, oferta);
   const vista = (oferta && consulta.data?.plan) || plan;

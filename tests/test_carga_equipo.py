@@ -10,7 +10,7 @@ from datetime import date
 from typing import Any
 
 from services.carga_equipo import CargaEquipo, CargaResponsable, construir_carga
-from services.plan_capacidad import TramoOferta, planificar
+from services.plan_capacidad import TramoOferta, carga_proxima, planificar
 
 HOY = date(2026, 10, 9)
 
@@ -182,3 +182,138 @@ def test_dos_ofertas_no_reservan_la_misma_hora_y_se_respeta_un_cero_declarado():
     assert plan.personas[0].semanas[0].comprometidas == 2
     assert plan.personas[0].semanas[0].sin_cabida == 0.5
     assert plan.personas[1].semanas[0].disponibles == 0
+
+
+def test_la_carga_proxima_suma_por_persona_y_oferta_lo_que_hay_que_terminar():
+    lunes = date(2026, 10, 12)
+    plan = planificar(
+        lunes,
+        {1: "Ana", 2: "Luis"},
+        [{"user_id": 1, "horas_semanales": 10, "ausencias": []}],
+        [
+            _tarea(1, 30),
+            _tarea(2, 15),
+            {**_tarea(3, 4), "pursuit_id": 6},
+            {**_tarea(4, 8), "pursuit_id": 7},  # cierra el lunes siguiente a las cuatro semanas
+            {**_tarea(5, 9), "pursuit_id": 8},  # el plazo ya pasó
+            _tarea(6, None),
+            {**_tarea(7, 2), "pursuit_id": 9},  # ni la tarea ni la oferta tienen fecha
+            _tarea(8, 3, usuario=None),
+            _tarea(9, 1, usuario=99),  # ya no está en el equipo
+        ],
+        {5: "2026-11-06", 6: "2026-10-16", 7: "2026-11-09", 8: "2026-10-01", 9: None},
+    )
+    carga = carga_proxima(plan, lunes, {i: (f"Oferta {i}", "Adif") for i in range(5, 10)})
+    ana, luis = carga.personas
+    assert carga.hasta == date(2026, 11, 8)
+    # Cuatro semanas de diez horas, y quince de más: de la oferta 7, dos se hacen el
+    # mismo lunes en que cierra y seis, antes.
+    assert (ana.disponibles, ana.comprometidas, ana.libres) == (40, 55, -15)
+    assert [(o.pursuit_id, o.horas, o.dias, sorted(o.tareas)) for o in ana.ofertas] == [
+        (6, 4, 4, [3]),
+        (5, 45, 25, [1, 2]),
+        (7, 6, 28, [4]),
+    ]
+    assert [o.faltarian for o in ana.ofertas] == [11, 0, 9]
+    # Sin horas declaradas no se sabe si está libre.
+    assert (luis.disponibles, luis.libres, luis.ofertas) == (None, None, [])
+    assert [(o.pursuit_id, o.horas, sorted(o.tareas)) for o in carga.sin_asignar] == [
+        (5, 4, [8, 9])
+    ]
+    assert (carga.sin_horas, carga.sin_fecha) == (1, 1)
+
+
+def _proxima(horas_semanales: dict[int, int], tareas, cierres, hoy=date(2026, 10, 12)):
+    plan = planificar(
+        hoy,
+        dict.fromkeys(horas_semanales, "Alguien"),
+        [
+            {"user_id": uid, "horas_semanales": horas, "ausencias": []}
+            for uid, horas in horas_semanales.items()
+        ],
+        tareas,
+        cierres,
+    )
+    return carga_proxima(plan, hoy, dict.fromkeys(cierres, ("Oferta", None)))
+
+
+def test_no_esta_libre_quien_ya_reserva_estas_semanas_para_una_oferta_posterior():
+    # Cierra en la sexta semana: 20 h se hacen en las dos últimas y 38, en estas cuatro.
+    carga = _proxima({1: 10}, [_tarea(1, 58)], {5: "2026-11-20"})
+    [ana] = carga.personas
+    assert (ana.disponibles, ana.comprometidas, ana.libres) == (40, 38, 2)
+    assert [(o.pursuit_id, o.horas) for o in ana.ofertas] == [(5, 38)]
+
+
+def test_va_pasado_quien_no_llega_al_plazo_aunque_le_sobren_horas_despues():
+    """Y no se le puede pasar a quien tampoco llega."""
+    tareas = [
+        _tarea(1, 60),
+        {**_tarea(2, 30), "pursuit_id": 6},
+        {**_tarea(3, 5, usuario=None), "pursuit_id": 7},
+    ]
+    cierres = {5: "2026-10-16", 6: "2026-10-30", 7: "2026-10-30"}
+    carga = _proxima({1: 40, 2: 40, 3: 80}, tareas, cierres)
+    ana, luis, eva = carga.personas
+    assert (ana.disponibles, ana.comprometidas, ana.libres) == (160, 90, -20)
+    assert (luis.libres, eva.libres) == (160, 320)
+    # Quitarle la que cierra después no le hace sitio a la de esta semana.
+    assert [(o.pursuit_id, o.caben_en, o.faltarian) for o in ana.ofertas] == [
+        (5, [3], 0),
+        (6, [2, 3], 20),
+    ]
+    # Lo que no lleva nadie, a cualquiera menos a quien ya va pasado.
+    assert carga.sin_asignar[0].caben_en == [2, 3]
+
+
+def test_una_tarea_atrasada_se_puede_hacer_mientras_la_oferta_siga_abierta():
+    tareas = [_tarea(1, 6, vence="2026-10-08"), _tarea(2, 6, vence="2026-10-08", usuario=2)]
+    ana, luis = _proxima({1: 10, 2: 5}, tareas, {5: "2026-10-16"}).personas
+    assert (ana.libres, ana.ofertas[0].horas) == (34, 6)
+    # A cinco horas por semana, una se queda fuera.
+    assert luis.libres == -1
+
+
+def test_una_tarea_atrasada_que_no_cabe_en_estas_semanas_sigue_hasta_el_cierre():
+    tareas = [_tarea(1, 40), {**_tarea(2, 8, vence="2026-10-08"), "pursuit_id": 6}]
+    [ana] = _proxima({1: 10}, tareas, {5: "2026-11-06", 6: "2026-12-04"}).personas
+    assert (ana.libres, ana.comprometidas) == (0, 40)
+
+
+def test_la_previa_sin_dias_antes_de_la_siguiente_no_cabe():
+    """Luis necesita la semana entera: a Ana no le queda ni un día para la suya."""
+    tareas = [_tarea(1, 16), _tarea(2, 40, [1], usuario=2)]
+    ana, luis = _proxima({1: 40, 2: 40}, tareas, {5: "2026-10-16"}).personas
+    assert (ana.libres, luis.libres) == (-16, 120)
+
+
+def test_lo_que_cierra_hoy_a_una_hora_aun_se_puede_hacer_hasta_que_pasa():
+    lejos = date(2099, 10, 12)  # lunes; la hora de corte se compara con el reloj
+    tareas = [_tarea(1, 1), {**_tarea(2, 10, usuario=None), "pursuit_id": 6}]
+    cierres = {5: "2099-10-12T21:30:00Z", 6: "2099-10-30"}
+    carga = _proxima({1: 40, 2: 40}, tareas, cierres, hoy=lejos)
+    assert carga.personas[0].libres == 159
+    assert carga.sin_asignar[0].caben_en == [1, 2]
+
+    vencida = _proxima({1: 40}, [_tarea(1, 1)], {5: "2026-10-12T08:00:00Z"})
+    assert (vencida.personas[0].libres, vencida.personas[0].ofertas) == (160, [])
+
+
+def test_pasar_una_oferta_recoloca_sus_tareas_en_la_agenda_de_quien_la_recibe():
+    """La agenda llena de Ana adelanta sus tareas; en la de Luis no hace falta."""
+    tareas = [
+        {**_tarea(3, 8), "pursuit_id": 6},
+        {**_tarea(4, 8, [3]), "pursuit_id": 6},
+        _tarea(1, 32),
+        _tarea(2, 8, [1]),
+    ]
+    ana, luis = _proxima({1: 40, 2: 40}, tareas, {5: "2026-10-16", 6: "2026-10-16"}).personas
+    assert ana.libres < 0
+    assert {o.pursuit_id: (o.caben_en, o.faltarian) for o in ana.ofertas} == {
+        5: ([2], 0),
+        6: ([2], 0),
+    }
+    # Pasada de verdad, sale lo mismo que se había dicho.
+    pasada = [{**t, "responsable_user_id": 2} if t["pursuit_id"] == 5 else t for t in tareas]
+    ana, luis = _proxima({1: 40, 2: 40}, pasada, {5: "2026-10-16", 6: "2026-10-16"}).personas
+    assert (ana.libres, luis.libres) == (144, 120)

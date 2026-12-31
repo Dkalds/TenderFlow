@@ -1,3 +1,4 @@
+import { MARCO } from "@/components/layout/marco";
 import { SpaceShellEsqueleto } from "@/components/layout/space-shell-esqueleto";
 import { DireccionEsqueleto } from "./_components/direccion-esqueleto";
 
@@ -8,7 +9,7 @@ import { DireccionEsqueleto } from "./_components/direccion-esqueleto";
  */
 export default function DireccionLoading() {
   return (
-    <SpaceShellEsqueleto spaceKey="direccion">
+    <SpaceShellEsqueleto spaceKey="direccion" cabecera={MARCO}>
       <DireccionEsqueleto />
     </SpaceShellEsqueleto>
   );

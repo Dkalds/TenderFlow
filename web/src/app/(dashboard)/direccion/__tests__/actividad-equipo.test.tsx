@@ -49,7 +49,7 @@ const peticion = (query: { usuario?: number; antes_de_id?: number } = {}) => [
 afterEach(() => {
   apiGet.mockReset();
   miembros.data = [];
-  irA("/direccion?vista=actividad");
+  irA("/equipo?tab=actividad");
 });
 
 describe("ActividadEquipo", () => {
@@ -98,7 +98,7 @@ describe("ActividadEquipo", () => {
   });
 
   it("la persona filtrada sale de la URL y viaja en la petición", async () => {
-    irA("/direccion?vista=actividad&persona=7");
+    irA("/equipo?tab=actividad&persona=7");
     apiGet.mockResolvedValue(pagina([]));
     pintar();
 

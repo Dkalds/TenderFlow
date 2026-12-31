@@ -153,7 +153,7 @@ export const CONSOLE_SPACES: ConsoleSpace[] = [
     key: "direccion",
     label: "Dirección",
     slug: "direccion",
-    description: "Resultados, carga y actividad del equipo.",
+    description: "Lo ganado, lo que falta y cómo va el equipo.",
     icon: ICONO_ESPACIO.direccion,
     group: "organizacion",
     // `gestion` aquí es un filtro de **navegación**: la autorización real la
