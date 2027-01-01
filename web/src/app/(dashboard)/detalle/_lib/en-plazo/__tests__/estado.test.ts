@@ -86,4 +86,9 @@ describe("vistas fijas", () => {
     expect(consultaDe(pulsar(1, grandes))).toBe("ccaa=Madrid&importe_min=1000000");
     expect(consultaDe(pulsar(0, grandes))).toBe("");
   });
+
+  it("«De 1 M € o más» no arrastra las que no publican importe", () => {
+    const pequenas = estadoDeConsulta("importe_max=500000&sin_importe=1");
+    expect(consultaDe(pulsar(2, pequenas))).toBe("importe_min=1000000");
+  });
 });

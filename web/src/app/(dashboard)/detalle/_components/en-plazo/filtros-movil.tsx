@@ -129,7 +129,7 @@ export function FiltrosMovil({ mesa, cuantas, onCerrar }: { mesa: Mesa; cuantas:
             Quitar todos
           </Button>
           <Button className="h-11 flex-1" onClick={onCerrar}>
-            Ver {contar(cuantas)}
+            Ver {mesa.volverABuscar ? "licitaciones" : contar(cuantas)}
           </Button>
         </div>
       </SheetContent>

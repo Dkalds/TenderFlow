@@ -25,7 +25,9 @@ const mismosFiltros = (a: Filtros, b: Filtros): boolean =>
 export function vistaSobre({ acota }: VistaFija, filtros: Filtros, hoy: number): { puesta: boolean; deja: Filtros } {
   if (!acota) return { puesta: mismosFiltros(filtros, SIN_FILTROS), deja: SIN_FILTROS };
   const [m, tramo] = acota;
-  const conElla = conTramo(filtros, m, tramo(hoy));
+  // Se parte de cero en lo suyo: con el importe va «incluir las que no lo publican», y «De 1 M € o más» no las quiere.
+  const sinLoSuyo = conTramo(filtros, m, [null, null]);
+  const conElla = conTramo(sinLoSuyo, m, tramo(hoy));
   const puesta = mismosFiltros(filtros, conElla);
-  return { puesta, deja: puesta ? conTramo(filtros, m, [null, null]) : conElla };
+  return { puesta, deja: puesta ? sinLoSuyo : conElla };
 }

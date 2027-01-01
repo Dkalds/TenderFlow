@@ -828,16 +828,18 @@ test.describe("Escritorio (1440×900)", () => {
     await expectPantallaLlenaElAlto(page);
   });
 
-  test("las filas compactas de lo que está en plazo son más bajas que las cómodas", async ({ page }) => {
-    await page.goto("/detalle");
-    const filas = page.locator("tbody tr");
-    await expect(filas.first()).toBeVisible({ timeout: 20_000 });
-    const masAlta = () => filas.evaluateAll((todas) => Math.max(...todas.map((fila) => fila.clientHeight)));
-    const comoda = await masAlta();
-    await page.getByRole("button", { name: "Filas compactas" }).click();
-    await expect(page.getByRole("button", { name: "Filas cómodas" })).toBeVisible();
-    expect(await masAlta()).toBeLessThan(comoda * 0.7);
-  });
+  for (const width of [1440, 1100]) {
+    test(`a ${width} px, las filas compactas de lo que está en plazo son de una línea`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/detalle");
+      const filas = page.locator("tbody tr");
+      await expect(filas.first()).toBeVisible({ timeout: 20_000 });
+      await page.getByRole("button", { name: "Filas compactas" }).click();
+      await expect(page.getByRole("button", { name: "Filas cómodas" })).toBeVisible();
+      // `h-9`. Una celda que se parte en dos líneas sube la fila a 40.
+      expect(await filas.evaluateAll((todas) => Math.max(...todas.map((fila) => fila.clientHeight)))).toBe(36);
+    });
+  }
 
   test("el histórico llena el alto que le deja la franja de primer uso", async ({ page }) => {
     await page.goto(`/detalle?lic=${SEED_LICITACION.id}&historico=1`);

@@ -120,7 +120,8 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
           key={columna}
           className={cn(
             "min-w-0 px-2",
-            columna === "importe" && "tf-tnum text-right whitespace-nowrap",
+            (compacta || columna === "importe") && "whitespace-nowrap",
+            columna === "importe" && "tf-tnum text-right",
             i === columnas.length - 1 && "pr-6",
           )}
         >

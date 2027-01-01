@@ -297,10 +297,18 @@ describe("EnPlazoView: filtrar", () => {
       await enUrl("");
       arrastra(x("hasta") - 3, x("hasta") - 45);
       await enUrl("importe_max=199999999.99");
+      await pulsar("Deshacer");
+      await enUrl("");
+      // Junto al extremo pero fuera de su dibujo, pulsar es pulsar el tramo.
+      arrastra(x("desde") + 8);
+      await enUrl("importe_max=1999.99");
     });
 
     it("en el menú, el dedo los coge desde más lejos; si no se mueve, se queda con el tramo", async () => {
       const { enUrl, x, arrastra } = await reparto("", true);
+      // Moverlo sin salir de su tramo no lo cambia, ni elige el tramo.
+      arrastra(x("desde") + 18, x("desde") + 6);
+      await sinCambios();
       arrastra(x("desde") + 18, x("desde") + 45);
       await enUrl("importe_min=2000");
       await pulsar("Deshacer");
@@ -515,8 +523,20 @@ describe("EnPlazoView: cuando no hay lista", () => {
 
     buscar = queCasan;
     await pulsar("Reintentar");
+    // El botón se va con el aviso: el foco no puede quedarse en ninguna parte.
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
     await titular(/^2 licitaciones abiertas/);
     expect(aviso).not.toBeInTheDocument();
+  });
+
+  it("si falla la búsqueda y aun así no hay ninguna, no promete cuántas saldrían", async () => {
+    buscar = () => respuesta(503, { detail: "Base de datos ocupada" });
+    pintar("?q=campus&ccaa=Cataluña&tecnologia=ORACLE");
+    const vacio = (await screen.findByText("Ninguna licitación abierta cumple todo eso")).parentElement!;
+    expect(await boton("Quitar «en Cataluña»", vacio)).toBeInTheDocument();
+    expect(screen.queryByText("Quitando uno de los filtros sí hay.")).not.toBeInTheDocument();
+    // Sin la búsqueda tampoco hay: quitarla no arregla nada.
+    expect(within(vacio).queryByRole("button", { name: /campus/ })).not.toBeInTheDocument();
   });
 
   it("sin Score, la lista está entera, lo dice y se vuelve a pedir", async () => {
@@ -564,6 +584,14 @@ describe("EnPlazoView: en el móvil", () => {
     await enUrl("orden=importe.desc&ccaa=Madrid");
     expect(await boton("Filtros (1)")).toBeInTheDocument();
     expect(titulos()).toEqual([REDES, OFIMATICA]);
+  });
+
+  it("si falla la búsqueda, la hoja de filtros tampoco dice cuántas hay", async () => {
+    buscar = () => respuesta(503, { detail: "Base de datos ocupada" });
+    pintar("?q=campus");
+    await screen.findByText("No hemos podido buscar «campus».");
+    await pulsar("Filtros (1)");
+    expect(await boton("Ver licitaciones", await screen.findByRole("dialog"))).toBeInTheDocument();
   });
 
   it("las etiquetas del equipo también se eligen en la hoja de filtros", async () => {

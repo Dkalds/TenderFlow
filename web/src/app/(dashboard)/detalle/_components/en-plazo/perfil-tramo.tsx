@@ -108,12 +108,20 @@ export function PerfilTramo({
     };
     // Pulsar el único tramo elegido lo quita; pulsar un tirador, nada.
     const unico = elegidas != null && a === i && b === i;
-    const enTirador = distancia < (unico ? Math.min(4, ((xs[i + 1] - xs[i]) * ancho) / 4) : 12);
-    // Un dedo junto al extremo, sin filtro: hasta que se mueva no se sabe si lo coge o pulsa el tramo.
-    const enDuda = !elegidas && tirador != null;
+    // Sin filtro, en la cabecera solo cuenta el dibujo del tirador: con 12 px no se podrían pulsar los primeros días.
+    const muerta = unico ? Math.min(4, ((xs[i + 1] - xs[i]) * ancho) / 4) : elegidas || holgado ? 12 : 4;
+    const enTirador = distancia < muerta;
+    // Junto al extremo, sin filtro: hasta que se mueva no se sabe si lo coge o pulsa el tramo.
+    const enDuda = !elegidas && tirador != null && !enTirador;
     if (enTirador || unico || enDuda) {
       const alPulsar: Tramo = unico ? [null, null] : tramoEntre(escala, i, i);
-      gesto.current = { i: suya, lleva, deja: enTirador ? null : alPulsar, quieto: event.clientX };
+      // `-1`: en duda, moverse lo decide aunque no llegue a salir de su tramo.
+      gesto.current = {
+        i: enDuda ? -1 : suya,
+        lleva,
+        deja: enTirador ? null : alPulsar,
+        quieto: event.clientX,
+      };
     } else {
       gesto.current = { i, lleva, deja: lleva(i), quieto: null };
       probar(con(lleva(i)));
