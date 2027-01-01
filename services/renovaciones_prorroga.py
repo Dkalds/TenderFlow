@@ -59,9 +59,23 @@ _DURACION_RE = re.compile(
 )
 _MENCION_RE = re.compile(r"\bprorrog\w+")
 _NEGADA_RE = re.compile(r"\b(?:sin|no (?!obstante))[^,;:()]*$")
-# «No se contemplan prórrogas», «no es prorrogable»; no «no podrá exceder, incluidas las prórrogas».
+# «No se contemplan prórrogas», «no es prorrogable». Lista cerrada: con cualquier palabra en
+# medio, «no podrá negarse a la prórroga» o «no más de dos prórrogas» dirían que no la hay.
 _NO_ADMITE_RE = re.compile(
-    r"\b(?:sin (?:posibilidad de )?|0 |no (?!obstante)(?:(?!excede|exceda|super|inclu)\w+ ){0,6}?)prorrog"
+    r"\b(?:sin|0|non?)"
+    r"(?: (?:se|es|e|esta\w*|sera\w*|ser|hay|tiene|cabe\w*|existe\w*|admite\w*|procede\w*|podra\w*"
+    r"|contempla\w*|preve\w*|previst\w+|establece\w*|objeto|sujet\w+|susceptible|posibilidad"
+    r"|opcion|posibles?|ningun\w*|la|de|del|a)){0,7} prorrog\w*\b(?! mas de\b)"
+    r"|\bprorrogas?:? no(?:$| (?:se|esta|procede|hay|existe))"
+    r"|^no(?: (?:procede\w*|aplica|hay|existe\w*|se (?:contempla|preve|admite)\w*))?$"
+)
+# Lo que dice que sí sin decir cuántos meses, y «un año más», que va en el campo de la prórroga.
+_ADMITE_RE = re.compile(
+    r"\bprorrogable|\b[1-9]\d* (?:posibles? |eventuales |sucesivas )?prorroga"
+    r"|\b(?:podra\w*|pudiendo\w*|posib\w+|susceptible|opcion|preve\w*|previst\w+|contempla\w*|admite\w*)"
+    r" (?:\w+ ){0,6}prorrog"
+    r"|^(?:si )?(?:se )?preve\w*,? por\b"
+    r"|\b(?:ano|mes)(?:e?s)? (?:mas\b|adicional|cada 1\b)"
 )
 _INCLUIDA_ANTES_RE = re.compile(
     r"\binclu\w+ (?:(?:las?|sus?|todas|posibles?|eventuales|cualquier) )*$"
@@ -231,12 +245,19 @@ def meses_de_prorroga_en_texto(texto: str) -> int | None:
 
 
 def admite_prorroga(texto: str | None) -> bool | None:
-    """¿Se puede prorrogar? ``None`` donde no lo dice, o manda a leerlo en el pliego."""
+    """¿Se puede prorrogar? ``None`` donde no lo dice claro, o manda a leerlo en el pliego.
+
+    Se lee frase a frase: con que un lote la admita, la admite.
+    """
     if not texto:
         return None
-    if meses_de_prorroga_en_texto(texto) is not None:
+    frases = [frase.strip() for frase in _FRASE_RE.split(_normalizar(texto))]
+    niegan = [bool(_NO_ADMITE_RE.search(frase)) for frase in frases]
+    if meses_de_prorroga_en_texto(texto) is not None or any(
+        _ADMITE_RE.search(frase) for frase, niega in zip(frases, niegan, strict=True) if not niega
+    ):
         return True
-    return False if _NO_ADMITE_RE.search(_normalizar(texto)) else None
+    return False if any(niegan) else None
 
 
 def meses_de_prorroga(facts: dict[str, Any] | str | None) -> int | None:

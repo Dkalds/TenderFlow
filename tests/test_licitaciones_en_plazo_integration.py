@@ -241,6 +241,59 @@ def test_lo_que_no_se_publico_no_se_rellena(sesion: Sesion) -> None:
     assert (hoy["n_lotes"], hoy["pliegos"], cerca["pliegos"]) == (0, "sin_publicar", "publicados")
 
 
+def test_la_garantia_de_pscp_va_por_su_nombre_porque_no_trae_codigo(sesion: Sesion) -> None:
+    for orden, (descripcion, pct) in enumerate(
+        (("Garantía definitiva", 5), ("Garantía complementaria", 10))
+    ):
+        insertar(
+            "licitacion_garantias",
+            licitacion_id="LEJOS",
+            orden=orden,
+            descripcion=descripcion,
+            porcentaje=pct,
+            fecha_extraccion="2026-12-01T08:00",
+        )
+    assert _items(sesion)[-1]["garantia_definitiva_pct"] == 5.0
+
+
+def test_un_pliego_anunciado_que_placsp_aun_no_sirve_no_esta_publicado(sesion: Sesion) -> None:
+    for id_externo, anuncios in (("ANUNCIADO", "DOC_CN"), ("SERVIDO", "DOC_CN,DOC_CD")):
+        sembrar_licitacion(id_externo, "Soporte SAP", fecha_limite=_dia(60), tipos_anuncio=anuncios)
+        insertar(
+            "documentos",
+            licitacion_id=id_externo,
+            tipo="legal",
+            uri="https://contrataciondelestado.es/FileSystem/servlet/GetDocumentByIdServlet?x="
+            + id_externo,
+        )
+    pliegos = {i["id_externo"]: i["pliegos"] for i in _items(sesion)}
+    assert (pliegos["ANUNCIADO"], pliegos["SERVIDO"]) == ("sin_publicar", "publicados")
+
+
+def test_sin_las_fichas_la_lista_se_sirve_igual_y_no_dice_que_falten_por_leer(
+    sesion: Sesion, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    insertar("documentos", licitacion_id="CERCA", tipo="legal", uri="https://ejemplo.test/a.pdf")
+    sembrar_ficha("CERCA", certifications=[])
+
+    def _falla(*_a: object, **_k: object) -> None:
+        raise RuntimeError("sin fichas")
+
+    with monkeypatch.context() as m:
+        m.setattr(
+            "db.repositories.tender_fact_sheets.TenderFactSheetsRepository.certificaciones", _falla
+        )
+        cuerpo = sesion.get("/licitaciones/en-plazo").json()
+    assert (cuerpo["sin_pliegos"], cuerpo["sin_score"]) == (True, False)
+    assert {i["pliegos"] for i in cuerpo["items"]} == {None}
+
+    # No se guarda: la siguiente ya los trae, y una lista vacía no es «sin leer».
+    cuerpo = sesion.get("/licitaciones/en-plazo").json()
+    assert cuerpo["sin_pliegos"] is False
+    cerca = cuerpo["items"][1]
+    assert (cerca["pliegos"], cerca["certificaciones"]) == ("leidos", [])
+
+
 @pytest.mark.parametrize(
     "roto",
     ["services.analytics.scoring._puntuar", "db.repositories.user_profiles.get_user_profile"],

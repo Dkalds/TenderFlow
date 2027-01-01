@@ -12200,6 +12200,12 @@ export interface components {
             /** Items */
             items: components["schemas"]["LicitacionEnPlazo"][];
             /**
+             * Sin Pliegos
+             * @description No se pudo leer lo que sale de los pliegos: van sin estado ni certificaciones.
+             * @default false
+             */
+            sin_pliegos: boolean;
+            /**
              * Sin Score
              * @description No se pudo calcular el Score y la lista va sin él.
              * @default false
@@ -14726,11 +14732,8 @@ export interface components {
             origen: string;
             /** Peso Precio Pct */
             peso_precio_pct?: number | null;
-            /**
-             * Pliegos
-             * @enum {string}
-             */
-            pliegos: "leidos" | "publicados" | "sin_publicar";
+            /** Pliegos */
+            pliegos?: ("leidos" | "publicados" | "sin_publicar") | null;
             /** Primera Extraccion */
             primera_extraccion?: string | null;
             /** Procedimiento */

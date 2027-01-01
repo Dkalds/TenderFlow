@@ -11,6 +11,7 @@ from sqlalchemy import ColumnElement, and_, func, literal_column, or_, select, t
 from db.database import connect_read
 from db.models import compile_query, licitaciones
 from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.documentos import TIPO_ACTA, _sin_publicar_sql
 from db.repositories.licitaciones.filas import LicitacionEnPlazoRow, LicitacionResumenRow
 from db.repositories.licitaciones.filtros import (
     Clausula,
@@ -53,8 +54,10 @@ _DE_OTRAS_TABLAS: Final = (
     ("n_lotes", "SELECT count(*) FROM lotes t WHERE t.licitacion_id = licitaciones.id_externo"),
     (
         "garantia_definitiva_pct",
+        # PSCP no da el código y la llama por su nombre.
         "SELECT max(g.porcentaje) FROM licitacion_garantias g "
-        "WHERE g.licitacion_id = licitaciones.id_externo AND g.tipo_codigo = '2'",
+        "WHERE g.licitacion_id = licitaciones.id_externo AND (g.tipo_codigo = '2' "
+        "OR (g.tipo_codigo IS NULL AND g.descripcion = 'Garantía definitiva'))",
     ),
     (
         "baja_p50",
@@ -65,7 +68,7 @@ _DE_OTRAS_TABLAS: Final = (
         "con_documentos",
         "SELECT EXISTS (SELECT 1 FROM documentos d "
         "WHERE d.licitacion_id = licitaciones.id_externo AND d.retirado_at IS NULL "
-        "AND d.tipo <> 'acta')",
+        f"AND d.tipo <> '{TIPO_ACTA}' AND NOT {_sin_publicar_sql('d', 'licitaciones')})",
     ),
 )
 

@@ -43,7 +43,7 @@ class LicitacionEnPlazo(LicitacionSummary):
     #: Las tres primeras cifras del CPV principal; su nombre, en ``grupos_cpv``.
     grupo_cpv: str | None = None
     sistema_contratacion: SistemaContratacion | None = None
-    #: ``None`` si el anuncio no lo dice o manda a leerlo en el pliego.
+    #: ``None`` si el anuncio no lo dice claro o manda a leerlo en el pliego.
     admite_prorroga: bool | None = None
     duracion_meses: float | None = None
     fecha_inicio: str | None = None
@@ -54,13 +54,15 @@ class LicitacionEnPlazo(LicitacionSummary):
     importe_con_iva: float | None = None
     peso_precio_pct: float | None = None
     garantia_definitiva_pct: float | None = None
-    #: La baja con la que se espera que se adjudique, según el modelo de precios.
+    #: La baja con la que se espera que se adjudique: del modelo de precios, o la media de lo
+    #: ya adjudicado donde el modelo no llega.
     baja_esperada_pct: float | None = None
     ministerio: str | None = None
     sector: str | None = None
     #: El portal del que sale el anuncio (``placsp``, ``ted``, ``pscp``…).
     origen: str
-    pliegos: Pliegos
+    #: ``None`` si no se pudo mirar cuáles están leídos.
+    pliegos: Pliegos | None = None
     #: Las que el pliego pide a la empresa (ENS, ISO…). ``None`` si no se ha leído.
     certificaciones: list[str] | None = None
     fecha_actualizacion_fuente: str | None = None
@@ -76,13 +78,19 @@ class EnPlazoResult(BaseModel):
     sin_score: bool = Field(
         default=False, description="No se pudo calcular el Score y la lista va sin él."
     )
+    sin_pliegos: bool = Field(
+        default=False,
+        description="No se pudo leer lo que sale de los pliegos: van sin estado ni certificaciones.",
+    )
     grupos_cpv: list[CpvNombre] = Field(
         default_factory=list, description="El nombre de cada ``grupo_cpv`` que sale en la lista."
     )
 
 
-def _con_score(resultado: object) -> bool:
-    return isinstance(resultado, EnPlazoResult) and not resultado.sin_score
+def _completo(resultado: object) -> bool:
+    return isinstance(resultado, EnPlazoResult) and not (
+        resultado.sin_score or resultado.sin_pliegos
+    )
 
 
 @router.get(
@@ -91,7 +99,7 @@ def _con_score(resultado: object) -> bool:
     summary="Todas las licitaciones abiertas y en plazo, con su Score",
     responses={401: {"description": "Autenticación inválida"}},
 )
-@cache_response(ttl=300, cpu_bound=True, guardar_si=_con_score)
+@cache_response(ttl=300, cpu_bound=True, guardar_si=_completo)
 def list_en_plazo(_user: Principal = Depends(require_organization())) -> EnPlazoResult:
     """Lo abierto cuya fecha límite no ha pasado, sin paginar.
 
@@ -101,7 +109,11 @@ def list_en_plazo(_user: Principal = Depends(require_organization())) -> EnPlazo
     with lecturas_agrupadas():
         filas = _lic_repo.list_en_plazo(hoy_peninsular())
         ids = [f["id_externo"] for f in filas]
-        certificaciones = certificaciones_pedidas(ids)
+        try:
+            certificaciones = certificaciones_pedidas(ids)
+        except Exception:
+            log.exception("en_plazo_sin_pliegos", filas=len(filas))
+            certificaciones = None
         sin_score = False
         try:
             puntos = puntuar_lista(
@@ -125,5 +137,6 @@ def list_en_plazo(_user: Principal = Depends(require_organization())) -> EnPlazo
     return EnPlazoResult(
         items=items,
         sin_score=sin_score,
+        sin_pliegos=certificaciones is None,
         grupos_cpv=[CpvNombre(codigo=c, nombre=n) for c, n in nombres.items()],
     )

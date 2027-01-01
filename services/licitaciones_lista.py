@@ -9,25 +9,31 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from typing import Final, Literal, TypedDict
 
+from pydantic import ValidationError
+
 from db.repositories.licitaciones import LicitacionEnPlazoRow
 from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
 from db.sql_fragments import normaliza_codigo
+from observability.logging import get_logger
 from services._data_cache import SignalAwareCache
 from services.classification import cpv_nombre
 from services.normas import ENS, normas_de
-from services.rag.ficha_vigente import fichas_vigentes
+from services.rag.valor_en_cita import sin_lo_contradicho
 from services.renovaciones_prorroga import admite_prorroga
 from shared.dates import a_fecha, es_fecha_plausible
 from shared.duracion import meses_de
 from shared.geo import provincia_de
 from shared.identidad_placsp import es_fuente_placsp
 from shared.procedimientos import codigo_tipo_contrato
+from shared.tender_facts import TenderFactSheet
+
+log = get_logger(__name__)
 
 Pliegos = Literal["leidos", "publicados", "sin_publicar"]
 
 OTRAS_CERTIFICACIONES: Final = "Otras"
 #: Las fuentes rellenan «sin fecha de fin» con 2999-12-31 y parecidos.
-_ULTIMO_ANIO: Final = 2100
+_ULTIMO_ANIO: Final = 2099
 
 #: De las abiertas, y las mismas para todos: releer y contrastar las fichas en cada visita no cabe.
 _CERTIFICACIONES: SignalAwareCache[dict[str, list[str]]] = SignalAwareCache()
@@ -46,7 +52,7 @@ class ColumnasDeLista(TypedDict):
     grupo_cpv: str | None
     origen: str
     admite_prorroga: bool | None
-    pliegos: Pliegos
+    pliegos: Pliegos | None
     certificaciones: list[str] | None
     duracion_meses: float | None
     baja_esperada_pct: float | None
@@ -77,10 +83,10 @@ def _pliegos(leidos: bool, con_documentos: bool) -> Pliegos:
 
 
 def columnas_de_lista(
-    fila: LicitacionEnPlazoRow, certificaciones: Mapping[str, list[str]]
+    fila: LicitacionEnPlazoRow, certificaciones: Mapping[str, list[str]] | None
 ) -> ColumnasDeLista:
-    """``certificaciones``: las de :func:`certificaciones_pedidas`."""
-    leidas = certificaciones.get(fila["id_externo"])
+    """``certificaciones``: las de :func:`certificaciones_pedidas`; ``None`` si fallaron."""
+    leidas = None if certificaciones is None else certificaciones.get(fila["id_externo"])
     meses = meses_de(fila["duracion_valor"], fila["duracion_unidad"])
     cpv = (fila["cpv"] or "").strip()
     baja = fila["baja_p50"]
@@ -96,9 +102,12 @@ def columnas_de_lista(
         "grupo_cpv": cpv[:3] if cpv[:3].isdigit() else None,
         "origen": _origen(fila["fuente"]),
         "admite_prorroga": admite_prorroga(fila["prorroga_descripcion"]),
-        "pliegos": _pliegos(leidas is not None, fila["con_documentos"]),
+        # Sin las fichas no se sabe cuáles están leídos, y «sin leer» sería inventárselo.
+        "pliegos": None
+        if certificaciones is None
+        else _pliegos(leidas is not None, fila["con_documentos"]),
         "certificaciones": leidas,
-        "duracion_meses": meses and round(meses, 2),
+        "duracion_meses": (round(meses, 2) or None) if meses else None,
         "baja_esperada_pct": None if baja is None else round(baja * 100, 1),
         "fecha_inicio": _dia(fila["fecha_inicio"]),
         "fecha_fin": _dia(fila["fecha_fin"]),
@@ -113,11 +122,14 @@ def nombres_de_grupos_cpv(grupos: Collection[str | None]) -> dict[str, str]:
 
 def _certificaciones(ids: Sequence[str]) -> dict[str, list[str]]:
     pedidas: dict[str, list[str]] = {}
-    for lic, ficha in fichas_vigentes(TenderFactSheetsRepository().get_many(list(ids))).items():
-        if ficha.status != "extracted" or ficha.facts is None:
+    for lic, requisitos in TenderFactSheetsRepository().certificaciones(ids).items():
+        try:
+            leidas = TenderFactSheet.model_validate({"certifications": requisitos})
+        except ValidationError:
+            log.warning("certificaciones_ilegibles", licitacion_id=lic)
             continue
         claves: set[str] = set()
-        for requisito in ficha.facts.certifications:
+        for requisito in sin_lo_contradicho(leidas).certifications:
             # Un título del equipo no es un certificado de la empresa.
             if requisito.scope != "team":
                 normas = [norma.clave for norma in normas_de(requisito.name)]
