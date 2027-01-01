@@ -24,6 +24,7 @@ import { BarraMovil } from "./en-plazo/barra-movil";
 import { PieEnPlazo, VacioEnPlazo } from "./en-plazo/pie";
 import { TablaEnPlazo } from "./en-plazo/tabla";
 import { TarjetasEnPlazo } from "./en-plazo/tarjetas";
+import { enfocarTitular } from "./en-plazo/titular";
 
 // Los menús solo existen al pulsar algo: fuera del First Load de la lista.
 const EmergenteEnPlazo = dynamic(() => import("./en-plazo/emergente").then((modulo) => modulo.EmergenteEnPlazo), {
@@ -124,7 +125,9 @@ export function EnPlazoView() {
     [lastViewed],
   );
 
-  useAnnounceOnChange(mesa.cargando || mesa.buscando || mesa.error != null ? null : contar(filtradas.length));
+  const sinCuenta = mesa.cargando || mesa.buscando || mesa.error != null || mesa.volverABuscar != null;
+  useAnnounceOnChange(sinCuenta ? null : contar(filtradas.length));
+  const { q, etiqueta } = mesa.estado.filtros;
 
   const exportar = () =>
     void import("./detalle-seleccion").then((modulo) =>
@@ -169,6 +172,26 @@ export function EnPlazoView() {
             <span className="font-medium">No hemos podido calcular el Score.</span> Están todas las licitaciones, sin
             él.{" "}
             <Button variant="link" size="xs" className="h-auto p-0" onClick={mesa.volverAPuntuar}>
+              Reintentar
+            </Button>
+          </FranjaAviso>
+        )}
+        {mesa.error == null && mesa.volverABuscar && (
+          <FranjaAviso>
+            <span className="font-medium">
+              No hemos podido buscar {[q && `«${q}»`, etiqueta && "la etiqueta"].filter(Boolean).join(" ni ")}.
+            </span>{" "}
+            La lista está sin ese filtro.{" "}
+            <Button
+              variant="link"
+              size="xs"
+              className="h-auto p-0"
+              onClick={() => {
+                // El aviso se va al pulsar, y con él este botón.
+                enfocarTitular();
+                mesa.volverABuscar?.();
+              }}
+            >
               Reintentar
             </Button>
           </FranjaAviso>

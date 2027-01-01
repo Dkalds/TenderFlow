@@ -124,6 +124,7 @@ _ORIGEN_MARGEN = {
     "mixto": "según modelo e histórico",
     "sin_predicciones": "según el histórico",
 }
+_ORIGEN_HISTORICO = frozenset({"baseline", "sin_predicciones"})
 
 
 def _frase_margen(hechos: HechosDeFila) -> str | None:
@@ -131,12 +132,15 @@ def _frase_margen(hechos: HechosDeFila) -> str | None:
     if baja is None:
         return None
     fuente = _ORIGEN_MARGEN.get(hechos.margen_origen)
+    # Una media de otros contratos no es la baja que se espera de este: la ficha
+    # puede estar diciendo a la vez que de este no hay estimación.
+    que = "media" if hechos.margen_origen in _ORIGEN_HISTORICO else "esperada"
     # Origen desconocido → se omite la coletilla en vez de inventar una
     # procedencia. La frase sigue siendo cierta; solo dice menos.
     cola = f" {fuente}" if fuente else ""
     if baja >= 0.25:
-        return f"Baja esperada del {_pct(baja)}{cola}: margen apretado."
-    return f"Baja esperada del {_pct(baja)}{cola}."
+        return f"Baja {que} del {_pct(baja)}{cola}: margen apretado."
+    return f"Baja {que} del {_pct(baja)}{cola}."
 
 
 _METODO_AFINIDAD = {

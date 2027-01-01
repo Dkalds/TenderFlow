@@ -243,14 +243,20 @@ describe("EnPlazoView: filtrar", () => {
 
   describe("arrastrar sobre el reparto del importe", () => {
     /** En la cabecera, con el dibujo a 510 px: 30 por tramo. */
-    async function reparto(tramo: string) {
+    async function reparto(tramo: string, enMenu = false) {
       const enUrl = pintar(tramo);
       await titular(/licitaci/);
-      const dibujo = screen.getByRole("group", { name: /^Importe: / });
+      if (enMenu) await pulsar("Menú de Importe");
+      const donde = enMenu ? await screen.findByRole("dialog", { name: "Columna Importe" }) : document.body;
+      const dibujo = within(donde).getByRole("group", { name: /^Importe: / });
       vi.spyOn(dibujo, "getBoundingClientRect").mockReturnValue({ left: 0, width: 510 } as DOMRect);
       vi.spyOn(dibujo, "setPointerCapture").mockImplementation(() => undefined);
       const x = (cual: "desde" | "hasta") =>
-        Number.parseFloat(screen.getByRole("slider", { name: `Importe, ${cual}` }).getAttribute("x")!) * 5.1;
+        Number.parseFloat(
+          within(dibujo)
+            .getByRole("slider", { name: `Importe, ${cual}` })
+            .getAttribute("x")!,
+        ) * 5.1;
       const arrastra = (desde: number, ...hasta: number[]) => {
         fireEvent.pointerDown(dibujo, { button: 0, clientX: desde });
         for (const clientX of hasta) fireEvent.pointerMove(dibujo, { clientX });
@@ -278,6 +284,37 @@ describe("EnPlazoView: filtrar", () => {
       // Llevarlo a otro tramo y devolverlo tampoco.
       arrastra(x("hasta") - 3, x("hasta") + 15, x("hasta") - 3);
       await sinCambios();
+    });
+
+    it("sin filtro, los extremos también se cogen: pulsarlos no hace nada y arrastrarlos acota desde su lado", async () => {
+      const { enUrl, x, arrastra } = await reparto("");
+      arrastra(x("desde") + 3);
+      arrastra(x("hasta") - 3);
+      await sinCambios();
+      arrastra(x("desde") + 3, x("desde") + 45);
+      await enUrl("importe_min=2000");
+      await pulsar("Deshacer");
+      await enUrl("");
+      arrastra(x("hasta") - 3, x("hasta") - 45);
+      await enUrl("importe_max=199999999.99");
+      await pulsar("Deshacer");
+      await enUrl("");
+      // Junto al extremo pero fuera de su dibujo, pulsar es pulsar el tramo.
+      arrastra(x("desde") + 8);
+      await enUrl("importe_max=1999.99");
+    });
+
+    it("en el menú, el dedo los coge desde más lejos; si no se mueve, se queda con el tramo", async () => {
+      const { enUrl, x, arrastra } = await reparto("", true);
+      // Moverlo sin salir de su tramo no lo cambia, ni elige el tramo.
+      arrastra(x("desde") + 18, x("desde") + 6);
+      await sinCambios();
+      arrastra(x("desde") + 18, x("desde") + 45);
+      await enUrl("importe_min=2000");
+      await pulsar("Deshacer");
+      await enUrl("");
+      arrastra(x("desde") + 18);
+      await enUrl("importe_max=1999.99");
     });
 
     it("con un solo tramo, pulsar su extremo no hace nada y pulsar el tramo lo quita", async () => {
@@ -473,13 +510,33 @@ describe("EnPlazoView: cuando no hay lista", () => {
     },
   );
 
-  it("si falla la búsqueda no enseña ni exporta las que no se sabe si casan", async () => {
+  it("si falla la búsqueda deja la lista, dice que está sin ella y no cuenta ni exporta como si casaran", async () => {
+    const queCasan = buscar;
     buscar = () => respuesta(503, { detail: "Base de datos ocupada" });
-    pintar("?q=campus");
-    expect(await screen.findByText("No hemos podido cargar las licitaciones en plazo")).toBeInTheDocument();
-    expect(screen.queryByRole("row", { name: /Soporte SAP/ })).not.toBeInTheDocument();
+    pintar("?q=campus&ccaa=Madrid");
+    const aviso = await screen.findByText("No hemos podido buscar «campus».");
+    // El otro filtro sigue puesto.
+    expect(titulos()).toEqual([REDES, OFIMATICA]);
+    await titular(/^Licitaciones abiertas/);
     for (const exportar of screen.getAllByRole("button", { name: "Exportar la lista" }))
       expect(exportar).toBeDisabled();
+
+    buscar = queCasan;
+    await pulsar("Reintentar");
+    // El botón se va con el aviso: el foco no puede quedarse en ninguna parte.
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+    await titular(/^2 licitaciones abiertas/);
+    expect(aviso).not.toBeInTheDocument();
+  });
+
+  it("si falla la búsqueda y aun así no hay ninguna, no promete cuántas saldrían", async () => {
+    buscar = () => respuesta(503, { detail: "Base de datos ocupada" });
+    pintar("?q=campus&ccaa=Cataluña&tecnologia=ORACLE");
+    const vacio = (await screen.findByText("Ninguna licitación abierta cumple todo eso")).parentElement!;
+    expect(await boton("Quitar «en Cataluña»", vacio)).toBeInTheDocument();
+    expect(screen.queryByText("Quitando uno de los filtros sí hay.")).not.toBeInTheDocument();
+    // Sin la búsqueda tampoco hay: quitarla no arregla nada.
+    expect(within(vacio).queryByRole("button", { name: /campus/ })).not.toBeInTheDocument();
   });
 
   it("sin Score, la lista está entera, lo dice y se vuelve a pedir", async () => {
@@ -517,12 +574,24 @@ describe("EnPlazoView: en el móvil", () => {
 
     await pulsar("Filtros");
     const hoja = await screen.findByRole("dialog");
+    // Al plegarse la que estaba abierta, la que se abre no puede quedar fuera de la vista.
+    const aLaVista = vi.spyOn(Element.prototype, "scrollIntoView");
     await pulsar("Comunidad", hoja);
+    const seccion = (await boton("Comunidad", hoja)).closest("section");
+    await waitFor(() => expect(aLaVista.mock.contexts).toContain(seccion));
     fireEvent.click(within(hoja).getByRole("checkbox", { name: "Madrid, 2 licitaciones" }));
     await pulsar("Ver 2 licitaciones", hoja);
     await enUrl("orden=importe.desc&ccaa=Madrid");
     expect(await boton("Filtros (1)")).toBeInTheDocument();
     expect(titulos()).toEqual([REDES, OFIMATICA]);
+  });
+
+  it("si falla la búsqueda, la hoja de filtros tampoco dice cuántas hay", async () => {
+    buscar = () => respuesta(503, { detail: "Base de datos ocupada" });
+    pintar("?q=campus");
+    await screen.findByText("No hemos podido buscar «campus».");
+    await pulsar("Filtros (1)");
+    expect(await boton("Ver licitaciones", await screen.findByRole("dialog"))).toBeInTheDocument();
   });
 
   it("las etiquetas del equipo también se eligen en la hoja de filtros", async () => {

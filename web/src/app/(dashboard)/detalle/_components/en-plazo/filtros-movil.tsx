@@ -49,7 +49,12 @@ function Seccion({
         <button
           type="button"
           aria-expanded={abierta}
-          onClick={onAlternar}
+          onClick={(event) => {
+            const seccion = event.currentTarget.closest("section");
+            onAlternar();
+            // Al plegarse la anterior, la que se abre se iría por arriba; la última abre por debajo del borde.
+            if (!abierta) requestAnimationFrame(() => seccion?.scrollIntoView({ block: "start" }));
+          }}
           className="text-tf-body flex min-h-12 w-full items-center gap-3 text-left font-medium"
         >
           {nombre}
@@ -124,7 +129,7 @@ export function FiltrosMovil({ mesa, cuantas, onCerrar }: { mesa: Mesa; cuantas:
             Quitar todos
           </Button>
           <Button className="h-11 flex-1" onClick={onCerrar}>
-            Ver {contar(cuantas)}
+            Ver {mesa.volverABuscar ? "licitaciones" : contar(cuantas)}
           </Button>
         </div>
       </SheetContent>

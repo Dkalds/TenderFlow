@@ -97,8 +97,18 @@ export function useDetalleTeclado({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- toggleFavorite se redefine cada render
-  }, [mergedRows, cursor, detailId, showComparator, closeComparator, closeDetail, openDetail, fichaCompleta]);
+  }, [
+    mergedRows,
+    cursor,
+    detailId,
+    showComparator,
+    closeComparator,
+    closeDetail,
+    openDetail,
+    // Cambia en cada render, y hace falta: la de antes no sabe lo que se acaba de seguir.
+    toggleFavorite,
+    fichaCompleta,
+  ]);
 
   // La fila del cursor se mantiene a la vista al recorrer con teclado.
   useEffect(() => {

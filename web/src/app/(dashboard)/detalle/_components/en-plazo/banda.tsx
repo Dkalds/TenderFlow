@@ -25,7 +25,7 @@ import { useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import { puestos, SIN_FILTROS } from "../../_lib/en-plazo/filtros";
 import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
-import { mismosFiltros, VISTAS } from "../../_lib/en-plazo/vistas";
+import { VISTAS, vistaSobre } from "../../_lib/en-plazo/vistas";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { CampoFrase } from "./campo-frase";
 import { enfocarTitular, Titular, TrozosMovil } from "./titular";
@@ -47,14 +47,13 @@ function Vistas({ mesa }: { mesa: Mesa }) {
     <div className="flex [scrollbar-width:none] items-center gap-1 overflow-x-auto max-md:-mx-4 max-md:w-[calc(100%+2rem)] max-md:px-4">
       <div role="group" aria-label="Vistas" className="bg-rail-hover flex flex-none gap-0.5 rounded-xl p-1">
         {VISTAS.map((vista) => {
-          const filtros = vista.filtros(hoy);
-          const puesta = mismosFiltros(filtros, estado.filtros);
+          const { puesta, deja } = vistaSobre(vista, estado.filtros, hoy);
           return (
             <button
               key={vista.nombre}
               type="button"
               aria-pressed={puesta}
-              onClick={() => filtrar(filtros)}
+              onClick={() => filtrar(deja)}
               className={claseVistaMarco(puesta)}
             >
               {vista.nombre}
@@ -127,7 +126,7 @@ export function Banda({
   onPerfiles: () => void;
   onExportar: () => void;
 }) {
-  const { estado, filtrar, deshacer, rehacer, abrir, cargando, buscando } = mesa;
+  const { estado, filtrar, deshacer, rehacer, abrir, cargando, buscando, volverABuscar } = mesa;
   const { compact, toggleCompact } = useDensity();
   return (
     <header className={cn(MARCO, "@container/banda relative z-20 flex-none")}>
@@ -210,7 +209,7 @@ export function Banda({
           <BotonIcono
             icono={Download}
             nombre="Exportar la lista"
-            disabled={!cuantas || buscando}
+            disabled={!cuantas || buscando || volverABuscar != null}
             onClick={onExportar}
           />
         </div>

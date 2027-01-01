@@ -60,15 +60,26 @@ describe("paginación", () => {
 
 describe("buildCsv", () => {
   const CABECERA =
-    "id_externo;titulo;organo_contratacion;importe;estado;fecha_publicacion;ccaa;cpv;tecnologia;fecha_limite;score";
+    "Expediente;Título;Órgano de contratación;Importe (€);Estado;Publicación;Comunidad;CPV;Tecnología;Fecha límite;Score;Identificador";
 
   it("emite la cabecera, con sus columnas en orden, aunque no haya filas", () => {
     expect(buildCsv([])).toBe(CABECERA);
   });
 
-  it("lleva el plazo y el Score", () => {
-    const [, linea] = buildCsv([{ ...row({ id_externo: "A", fecha_limite: "2027-01-05" }), score: 80 }]).split("\n");
-    expect(linea).toMatch(/;2027-01-05;80$/);
+  it("dice lo mismo que la pantalla: sin códigos, con coma decimal y la hora de Madrid", () => {
+    const fila = row({
+      id_externo: "placsp:1",
+      expediente: "2026/45",
+      importe: 783116.25,
+      estado: "PUB",
+      tecnologia: "CLOUD_INFRA,DESARROLLO",
+      fecha_publicacion: "2026-12-03T00:00:00",
+      fecha_limite: "2027-01-05T13:00:00Z",
+    });
+    const [, linea] = buildCsv([{ ...fila, score: 80 }]).split("\n");
+    expect(linea).toBe(
+      "2026/45;;;783116,25;Publicada;2026-12-03;;;Infraestructura, cloud y redes · Desarrollo de software;2027-01-05 14:00;80;placsp:1",
+    );
   });
 
   it.each([
@@ -89,7 +100,7 @@ describe("buildCsv", () => {
     // Algunos motores recortan los blancos antes de decidir si es una fórmula.
     ["neutraliza la que lleva blancos delante", { titulo: "  =cmd|' /C calc'!A0" }, "'  =cmd|' /C calc'!A0;;;;;;;"],
   ])("%s", (_, cambios, celdas) => {
-    expect(buildCsv([row({ id_externo: "A", ...cambios })])).toBe(`${CABECERA}\nA;${celdas};;`);
+    expect(buildCsv([row({ id_externo: "A", ...cambios })])).toBe(`${CABECERA}\nA;${celdas};;;A`);
   });
 });
 

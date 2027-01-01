@@ -33,10 +33,17 @@ const NOMBRES: Record<string, string> = {
   PUESTO_TRABAJO: "Puesto de trabajo y soporte",
 };
 
-/** Un código que no está en la lista (o un nombre que ya lo es) pasa tal cual. */
+/**
+ * El nombre de un código o de varios («SAP,ORACLE»), que es como los guarda una licitación.
+ * Uno que no está en la lista (o un nombre que ya lo es) pasa tal cual.
+ */
 export function nombreTecnologia(codigo: string): string;
 export function nombreTecnologia(codigo: string | null | undefined): string | null;
 export function nombreTecnologia(codigo: string | null | undefined): string | null {
   if (!codigo) return null;
-  return NOMBRES[codigo] ?? codigo;
+  // Entre códigos la coma va sin espacio; con él, es la de un nombre («Infraestructura, cloud y redes»).
+  return codigo
+    .split(/,(?! )/)
+    .map((uno) => NOMBRES[uno] ?? uno)
+    .join(" · ");
 }

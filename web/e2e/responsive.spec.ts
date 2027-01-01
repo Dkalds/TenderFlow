@@ -238,6 +238,24 @@ test.describe("Móvil (375×812)", () => {
     await expectDocumentFits(page);
     await hoja.getByRole("button", { name: /^Ver / }).click();
     await expect(hoja).toHaveCount(0);
+
+    // Al bajar, la barra se queda arriba y las casillas de las tarjetas pasan por debajo, no por encima.
+    const tapada = await page.getByRole("button", { name: "Filtros" }).evaluate(async (boton) => {
+      let lista = boton.parentElement!;
+      while (!/auto|scroll/.test(getComputedStyle(lista).overflowY)) lista = lista.parentElement!;
+      const tapan: string[] = [];
+      for (lista.scrollTop = 200; ; lista.scrollTop += 16) {
+        await new Promise(requestAnimationFrame);
+        const { x, y, width, height } = boton.getBoundingClientRect();
+        // La casilla cae a la izquierda del botón.
+        for (const punto of [20, width / 2]) {
+          const encima = document.elementFromPoint(x + punto, y + height / 2);
+          if (!boton.contains(encima)) tapan.push(encima?.getAttribute("aria-label") ?? String(encima?.tagName));
+        }
+        if (lista.scrollTop >= Math.min(600, lista.scrollHeight - lista.clientHeight - 1)) return tapan;
+      }
+    });
+    expect(tapada).toEqual([]);
   });
 
   test("el histórico se lee en tarjetas, sin scroll horizontal", async ({ page }) => {
@@ -809,6 +827,19 @@ test.describe("Escritorio (1440×900)", () => {
 
     await expectPantallaLlenaElAlto(page);
   });
+
+  for (const width of [1440, 1100]) {
+    test(`a ${width} px, las filas compactas de lo que está en plazo son de una línea`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/detalle");
+      const filas = page.locator("tbody tr");
+      await expect(filas.first()).toBeVisible({ timeout: 20_000 });
+      await page.getByRole("button", { name: "Filas compactas" }).click();
+      await expect(page.getByRole("button", { name: "Filas cómodas" })).toBeVisible();
+      // `h-9`. Una celda que se parte en dos líneas sube la fila a 40.
+      expect(await filas.evaluateAll((todas) => Math.max(...todas.map((fila) => fila.clientHeight)))).toBe(36);
+    });
+  }
 
   test("el histórico llena el alto que le deja la franja de primer uso", async ({ page }) => {
     await page.goto(`/detalle?lic=${SEED_LICITACION.id}&historico=1`);

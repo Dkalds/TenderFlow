@@ -15,7 +15,10 @@
 
 import type { PaginationState, RowSelectionState, SortingState } from "@tanstack/react-table";
 import type { LicitacionSummary, Schemas } from "@/lib/api-types";
+import { estadoLabel } from "@/lib/estados";
 import { neutralizarFormula } from "@/lib/neutralizar-formula";
+import { nombreTecnologia } from "@/lib/tecnologias";
+import { diaISO, formatHoraMinuto, tieneHora, ZONA_ES } from "@/lib/utils";
 
 export const PAGE_SIZE = 25;
 
@@ -239,19 +242,28 @@ export function pageWindowFor(pageIndex: number, totalPages: number, alcanzables
 
 export type LicitacionParaCsv = LicitacionSummary & { score?: number | null };
 
-const CSV_HEADERS = [
-  "id_externo",
-  "titulo",
-  "organo_contratacion",
-  "importe",
-  "estado",
-  "fecha_publicacion",
-  "ccaa",
-  "cpv",
-  "tecnologia",
-  "fecha_limite",
-  "score",
-] as const satisfies readonly (keyof LicitacionParaCsv)[];
+/** El día y, si se publicó, la hora, en Madrid y como los entiende una hoja de cálculo. */
+const fechaCsv = (valor: string | null | undefined) =>
+  valor && tieneHora(valor)
+    ? `${diaISO(new Date(valor))} ${formatHoraMinuto(valor, "es-ES", ZONA_ES)}`
+    : valor?.slice(0, 10);
+
+/** Las columnas del fichero, con los nombres y los valores que se leen en pantalla. */
+const COLUMNAS_CSV: readonly (readonly [string, (row: LicitacionParaCsv) => string | number | null | undefined])[] = [
+  ["Expediente", (row) => row.expediente ?? row.id_externo],
+  ["Título", (row) => row.titulo],
+  ["Órgano de contratación", (row) => row.organo_contratacion],
+  ["Importe (€)", (row) => row.importe],
+  ["Estado", (row) => estadoLabel(row.estado)],
+  ["Publicación", (row) => fechaCsv(row.fecha_publicacion)],
+  ["Comunidad", (row) => row.ccaa],
+  ["CPV", (row) => row.cpv],
+  ["Tecnología", (row) => nombreTecnologia(row.tecnologia)],
+  ["Fecha límite", (row) => fechaCsv(row.fecha_limite)],
+  ["Score", (row) => row.score],
+  // El de la API: cruza este fichero con sus otras exportaciones.
+  ["Identificador", (row) => row.id_externo],
+];
 
 /**
  * CSV de las filas exportadas, con comillas escapadas al estilo RFC 4180 y los
@@ -259,19 +271,18 @@ const CSV_HEADERS = [
  * de terceros (PLACSP/TED) y Excel ejecutaría un `=HYPERLINK(…)` al abrirlo.
  * Solo los `string`: un número negativo es un número, no una fórmula.
  *
- * Punto y coma como separador, igual que el CSV de la API
- * (`services/exports.py::generate_csv`): con coma, Excel en español abre la
- * fila entera en una columna. No usa `csvBlob` de `lib/export` porque este
+ * Punto y coma como separador y coma decimal: es lo que Excel en español lee
+ * como columnas y como números. No usa `csvBlob` de `lib/export` porque este
  * módulo corre también en el prefetch de servidor y aquél arrastra Sonner.
  */
 export function buildCsv(rows: LicitacionParaCsv[]): string {
   return [
-    CSV_HEADERS.join(";"),
+    COLUMNAS_CSV.map(([rotulo]) => rotulo).join(";"),
     ...rows.map((row) =>
-      CSV_HEADERS.map((header) => {
-        const value = row[header];
-        const text = typeof value === "string" ? neutralizarFormula(value) : value == null ? "" : String(value);
-        return /[";\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+      COLUMNAS_CSV.map(([, valorDe]) => {
+        const valor = valorDe(row);
+        const texto = typeof valor === "string" ? neutralizarFormula(valor) : String(valor ?? "").replace(".", ",");
+        return /[";\r\n]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
       }).join(";"),
     ),
   ].join("\n");

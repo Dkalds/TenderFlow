@@ -52,6 +52,8 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
     .map((trozo) => {
       const resto = sinPuesto(filtros, trozo);
       const buscado = trozo.de === "q" || trozo.de === "etiqueta";
+      // La búsqueda ha fallado y `filas` está sin ella: cuántas saldrían no se sabe, pero si ni así hay, ninguna.
+      if (mesa.volverABuscar) return { trozo, resto, n: filas.some((fila) => pasa(fila, resto)) ? null : 0 };
       // Con texto y etiqueta a la vez el servidor dice cuáles cumplen los dos: cuántas
       // quedan con uno solo no se sabe sin volver a preguntar, y se ofrece sin cifra.
       if (buscado && filtros.q && filtros.etiqueta) return { trozo, resto, n: null };
