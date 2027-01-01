@@ -278,6 +278,10 @@ def test_a_igualdad_de_puntos_no_gana_el_resumen() -> None:
         ("p50 j60 j40 f30 f20", "p50 j60 j40 f30 f20"),
         ("j50 f10 p40 q50", "j50 f10 p40 q50"),
         ("p60 j20 j10 j10", "p60 j20 j10 j10"),
+        ("p50 f50 j25 j15 j10", "p50 f50 j25 j15 j10"),
+        ("f60 f30 f20 f10 j10", "f60 f30 f20 f10 j10"),
+        ("p60 j20 j10 j10 f10", "p60 j20 j10 j10 f10"),
+        ("p60 j40 p60 j25 j15", "p60 j40 p60 j25 j15"),
     ],
     ids=[
         "los dos bloques, a uno le falta una parte",
@@ -286,6 +290,10 @@ def test_a_igualdad_de_puntos_no_gana_el_resumen() -> None:
         "el precio no es el total de las fórmulas",
         "dos que valen lo mismo no son un bloque y su parte",
         "sin pasar de 100 no se toca",
+        "quitarlo no basta, sobra otro",
+        "el precio leído como fórmula",
+        "sobran menos puntos de los que tiene",
+        "dos lotes que nadie leyó",
     ],
 )
 def test_de_una_que_pasa_de_100_se_quita_el_total_de_cada_bloque(leidos: str, quedan: str) -> None:

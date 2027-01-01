@@ -688,6 +688,23 @@ def test_al_corregir_una_de_mas_de_100_no_se_pierde_el_umbral_del_bloque(modelos
     assert leidos == [(50, None), (40, None), (None, 10), (None, 25)]
 
 
+def test_una_guardada_que_pasa_de_100_se_guarda_sin_el_total_aunque_la_nueva_no_sirva(
+    modelos, repos
+) -> None:
+    def _de(peso: float, cita: str, nombre: str, tipo: str) -> dict:
+        return {**_criterio(peso, cita, nombre=nombre), "criterion_type": tipo}
+
+    antes = [
+        _de(60, _PRECIO, "Precio", "price"),
+        _de(40, _CALIDAD, "Juicio de valor", "judgement"),
+        _de(25, _CALIDAD, "Plan de trabajo", "judgement"),
+        _de(15, _CALIDAD, "Equipo", "judgement"),
+    ]
+    nueva = _respuesta({**_criterio(50, _TEXTOS[9], nombre="Plazo"), "evidence": [_CITA_9]})
+    facts = _releida(modelos, repos, nueva, award_criteria=antes)
+    assert [c["weight_pct"] for c in facts["award_criteria"]] == [60, 25, 15]
+
+
 def test_una_version_nueva_corrige_un_peso_aunque_deje_algo_en_duda(modelos, repos) -> None:
     calidad = _criterio(40, _CALIDAD, nombre="Calidad")
     nueva = _respuesta(
