@@ -208,6 +208,8 @@ test.describe("Accesibilidad básica con sesión", () => {
     "/organos?vista=todos",
     "/organos?vista=reparto",
     `/organos/ficha?organo=${encodeURIComponent(SEED_LICITACION.organo)}`,
+    "/investigador",
+    "/investigador?consulta=sap",
     "/mi-perfil",
     "/mi-perfil?vista=avisos",
     "/mi-perfil?vista=cuenta",

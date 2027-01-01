@@ -5,10 +5,10 @@
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { DEFAULT_CONFIG } from "../_lib/config-storage";
+import { DEFAULT_CONFIG, EJEMPLOS_PREGUNTA } from "../_lib/config-storage";
 import type { ChipFiltro } from "../_lib/interpretacion";
 import type { SearchResult } from "../_lib/types";
-import { resultado } from "./datos";
+import { paginasPliego, resultado } from "./datos";
 
 const descargarBlob = vi.hoisted(() => vi.fn());
 // El CSV se compone con el `csvBlob` de verdad; solo la descarga es un doble.
@@ -18,6 +18,13 @@ vi.mock("@/lib/export", async (original) => ({ ...(await original<typeof import(
 const { conOportunidad, abrirOportunidad } = vi.hoisted(() => ({
   conOportunidad: new Map<string, number>(),
   abrirOportunidad: vi.fn(),
+}));
+vi.mock("@/components/pliego/pagina-pliego-dialog", () => ({
+  PaginaPliegoDialog: ({ cita }: { cita: { documento_id: number; page_number: number } }) => (
+    <div role="dialog">
+      documento {cita.documento_id}, página {cita.page_number}
+    </div>
+  ),
 }));
 vi.mock("@/hooks/use-pursuits", () => ({ useLicitacionesConPursuit: () => ({ data: conOportunidad }) }));
 vi.mock("@/hooks/use-abrir-oportunidad", () => ({
@@ -33,7 +40,7 @@ vi.mock("@/components/seguir-boton", () => ({
 
 import { InvestigadorAsistente } from "../_components/investigador-asistente";
 import { InvestigadorConfigPanel } from "../_components/investigador-config-panel";
-import { ConsultasDeEjemplo } from "../_components/investigador-empty";
+import { EnBlanco } from "../_components/investigador-empty";
 import { InvestigadorResultCard } from "../_components/investigador-result-card";
 import { InvestigadorResults } from "../_components/investigador-results";
 import { InvestigadorSearchBar } from "../_components/investigador-search-bar";
@@ -104,6 +111,27 @@ describe("InvestigadorResultCard", () => {
     expect(screen.getByText("Pliego administrativo · PCAP.pdf · p. 14")).toBeInTheDocument();
     expect(screen.getByText("baja temeraria").tagName).toBe("MARK");
     expect(screen.getByText("Coincide en el pliego")).toBeInTheDocument();
+  });
+
+  it("abre el pliego por la página citada, o por otra de las que también lo dicen", async () => {
+    const documento = { documento_id: 7, tipo: "legal", filename: "PCAP.pdf", page_number: 14 };
+    render(
+      <InvestigadorResultCard
+        result={resultado({ coincide_en: ["pliego"], pasaje: pasaje("baja temeraria", documento) })}
+        pliegos={[
+          paginasPliego({ documento_id: 7, tipo: "legal", paginas: 20, con_todo: [14, 15] }),
+          paginasPliego({ documento_id: 8, tipo: "technical", paginas: 30, con_todo: [3] }),
+        ]}
+        {...props}
+      />,
+    );
+    pulsar("Ver en el pliego, p. 14");
+    expect(await screen.findByRole("dialog")).toHaveTextContent("documento 7, página 14");
+    // La citada no se repite entre las demás.
+    expect(screen.queryByRole("button", { name: "Pliego administrativo, página 14" })).toBeNull();
+    expect(boton("Pliego administrativo, página 15")).toBeInTheDocument();
+    pulsar("Pliego técnico, página 3");
+    expect(screen.getByRole("dialog")).toHaveTextContent("documento 8, página 3");
   });
 
   it("un pasaje sin clase conocida ni página se nombra igual", () => {
@@ -213,8 +241,7 @@ describe("InvestigadorResults", () => {
   it("cuenta los resultados, dice por qué camino llegaron y lleva la búsqueda a una alerta", () => {
     lista();
 
-    // El recuento se anuncia al llegar.
-    expect(screen.getByRole("heading", { name: "2 resultados" })).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByRole("heading", { name: "2 resultados" })).toBeInTheDocument();
     expect(screen.getByText("Por texto")).toBeInTheDocument();
     expect(screen.getByText(/dentro de los pliegos/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Crear alerta/ })).toHaveAttribute("href", base.alerta.href);
@@ -222,6 +249,29 @@ describe("InvestigadorResults", () => {
     // Con un solo grupo no hay rótulos: las tarjetas cuelgan de la lista.
     expect(screen.queryByText("Con todas tus palabras")).toBeNull();
     expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(2);
+  });
+
+  it("el recuento se anuncia al llegar, en la misma región que la espera", () => {
+    const { rerender } = lista({ results: null });
+    const region = screen.getByRole("status");
+    expect(region).toHaveTextContent("Buscando");
+    rerender(<InvestigadorResults {...base} />);
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region).toHaveTextContent("Resultado: 2 resultados");
+  });
+
+  it("un fallo lo dice su panel, y se puede reintentar", () => {
+    const onRetry = vi.fn();
+    lista({ results: null, error: new Error("x"), onRetry });
+    expect(screen.getByRole("heading", { name: "No se pudo buscar" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    pulsar("Reintentar");
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("si solo lo dicen los pliegos, el titular no se queda en el cero", () => {
+    lista({ total: 0, pliegos: [paginasPliego({ con_todo: [3] })] });
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Pero hay pliegos que sí lo dicen.");
   });
 
   it("uno solo va en singular", () => {
@@ -262,20 +312,20 @@ describe("InvestigadorResults", () => {
   it("se reordena desde la lista", () => {
     const onOrdenar = vi.fn();
     lista({ onOrdenar });
-    const grupo = within(screen.getByRole("group", { name: "Ordenar por" }));
+    const orden = screen.getByRole("combobox", { name: "Ordenar por" });
 
-    expect(grupo.getByRole("button", { name: "Relevancia" })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(grupo.getByRole("button", { name: "Cierran antes" }));
+    expect(orden).toHaveDisplayValue("Relevancia");
+    fireEvent.change(orden, { target: { value: "plazo" } });
     expect(onOrdenar).toHaveBeenCalledWith("plazo");
   });
 
   it("sin palabras no ofrece relevancia, y la coincidencia literal no se ordena", () => {
     const { rerender } = lista({ source: "filtros" });
-    expect(screen.queryByRole("button", { name: "Relevancia" })).toBeNull();
-    expect(boton("Más recientes")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("option", { name: "Relevancia" })).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Ordenar por" })).toHaveDisplayValue("Más recientes");
 
     rerender(<InvestigadorResults {...base} source="like" />);
-    expect(screen.queryByRole("group", { name: "Ordenar por" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Ordenar por" })).toBeNull();
   });
 
   it("exporta lo que hay en pantalla", async () => {
@@ -345,7 +395,7 @@ describe("InvestigadorSearchBar", () => {
     onTextoChange: vi.fn(),
     onSubmit: vi.fn(),
     busy: false,
-    history: [] as string[],
+    onNueva: vi.fn(),
     ambito: [] as string[],
     ambitoAplicado: true,
     onAmbitoAplicadoChange: vi.fn(),
@@ -390,10 +440,29 @@ describe("InvestigadorSearchBar", () => {
     expect(boton("Buscando…")).toBeDisabled();
   });
 
-  it("una búsqueda reciente se repite con un clic", () => {
+  it("en blanco explica qué hace la caja; con una búsqueda hecha, deja empezar otra con el foco en ella", () => {
+    const onNueva = vi.fn();
+    const { rerender } = barra({ enBlanco: true, onNueva });
+    expect(screen.getByText(/se leen como filtros/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nueva búsqueda" })).toBeNull();
+
+    rerender(<InvestigadorSearchBar {...base} texto="sap" onNueva={onNueva} />);
+    pulsar("Nueva búsqueda");
+    expect(onNueva).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("textbox", { name: "Busca o pregunta" })).toHaveFocus();
+  });
+
+  it("con una búsqueda hecha, las recientes siguen a mano; en blanco van en el papel, no aquí", () => {
     const onSubmit = vi.fn();
-    barra({ history: ["licencias sap", "oracle"], onSubmit });
-    fireEvent.click(within(screen.getByRole("group", { name: "Búsquedas recientes" })).getByText("oracle"));
+    const recientes = { history: ["licencias sap", "oracle"], onSubmit };
+    const { rerender } = barra({ ...recientes, enBlanco: true });
+    expect(screen.queryByRole("group", { name: "Búsquedas recientes" })).toBeNull();
+
+    // La que se está viendo no se ofrece.
+    rerender(<InvestigadorSearchBar {...base} {...recientes} texto="licencias sap" />);
+    const grupo = within(screen.getByRole("group", { name: "Búsquedas recientes" }));
+    expect(grupo.getAllByRole("button").map((b) => b.textContent)).toEqual(["oracle"]);
+    fireEvent.click(grupo.getByRole("button", { name: "oracle" }));
     expect(onSubmit).toHaveBeenCalledWith("oracle");
   });
 
@@ -401,8 +470,7 @@ describe("InvestigadorSearchBar", () => {
     const onQuitarFiltro = vi.fn();
     barra({ ambito: ["Madrid"], entendido, onQuitarFiltro });
 
-    expect(screen.getByText("Ámbito aplicado")).toBeInTheDocument();
-    expect(screen.getByText("Madrid")).toBeInTheDocument();
+    expect(screen.getByText("Tu ámbito está aplicado: Madrid.")).toBeInTheDocument();
     expect(screen.getByText("Entendido de tu frase")).toBeInTheDocument();
     expect(screen.getByText("En plazo")).toBeInTheDocument();
     // Un tercio de lo abierto no publica fecha límite: se dice que queda fuera.
@@ -428,8 +496,8 @@ describe("InvestigadorSearchBar", () => {
 
     rerender(<InvestigadorSearchBar {...props} ambitoAplicado={false} />);
     // La barra lo sigue enseñando puesto: aquí se dice que no acota.
-    expect(screen.getByText("Ámbito sin aplicar")).toBeInTheDocument();
-    expect(screen.queryByText("Madrid")).toBeNull();
+    expect(screen.getByText("Tu ámbito no está aplicado.")).toBeInTheDocument();
+    expect(screen.queryByText(/Madrid/)).toBeNull();
     pulsar("Aplicarlo");
     expect(props.onAmbitoAplicadoChange).toHaveBeenLastCalledWith(true);
   });
@@ -549,6 +617,7 @@ describe("InvestigadorAsistente", () => {
   it("con resultados marcados dice sobre cuáles responde, y se quitan desde ahí", () => {
     const { onQuitar, onAbrir } = asistente({ seleccion: [{ id: "A", titulo: "Mantenimiento de licencias SAP" }] });
 
+    expect(screen.getByRole("heading", { name: "1 de 3 marcado" })).toBeInTheDocument();
     expect(screen.queryByText("todas las licitaciones")).toBeNull();
     // Con un alcance elegido, «responder lo buscado» ya no es la pregunta.
     expect(screen.queryByRole("button", { name: /^Responder/ })).toBeNull();
@@ -559,10 +628,21 @@ describe("InvestigadorAsistente", () => {
   });
 });
 
-it("en blanco, los ejemplos se lanzan con un clic y a su lado se explica qué hace la caja", () => {
-  const onPick = vi.fn();
-  render(<ConsultasDeEjemplo onPick={onPick} />);
-  expect(screen.getByText(/se leen como filtros/)).toBeInTheDocument();
-  pulsar("baja temeraria");
-  expect(onPick).toHaveBeenCalledWith("baja temeraria");
+describe("EnBlanco", () => {
+  it("los ejemplos y las búsquedas recientes se lanzan con un clic", () => {
+    const onPick = vi.fn();
+    render(<EnBlanco onPick={onPick} history={["licencias sap", "oracle"]} />);
+    pulsar("baja temeraria");
+    expect(onPick).toHaveBeenLastCalledWith("baja temeraria");
+    expect(screen.getByRole("heading", { name: "Búsquedas recientes" })).toBeInTheDocument();
+    pulsar("oracle");
+    expect(onPick).toHaveBeenLastCalledWith("oracle");
+  });
+
+  it("sin recientes no hay apartado vacío, y con las preguntas encendidas los ejemplos son preguntas", () => {
+    const onPick = vi.fn();
+    render(<EnBlanco onPick={onPick} history={[]} preguntas />);
+    expect(screen.queryByRole("heading", { name: "Búsquedas recientes" })).toBeNull();
+    for (const ejemplo of EJEMPLOS_PREGUNTA) expect(boton(ejemplo)).toBeInTheDocument();
+  });
 });

@@ -231,7 +231,8 @@ export function ScopeBar() {
   // (entonces cerraba y reabría un SSE; hoy perdería el menú abierto).
   return (
     <MarcoAmbito
-      delMapa={enResumen}
+      // El Investigador abre con su caja sobre el marco: la barra sigue el mismo fondo.
+      delMapa={enResumen || pathname === "/investigador"}
       flota={enResumen && fuentesParadas.length === 0}
       // En móvil, con ámbito, una sola fila que lo resume y abre el editor en
       // una hoja (`scope-movil.tsx`). Sin ámbito solo se pinta el aviso de

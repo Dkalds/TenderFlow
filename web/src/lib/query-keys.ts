@@ -286,6 +286,10 @@ export const investigadorKeys = {
   preguntasActivas: ["investigador", "preguntas-activas"] as const,
   /** La respuesta a una frase o a una ficha corregida, con la petición entera. */
   pregunta: (peticion: object | null) => ["investigador", "pregunta", peticion] as const,
+  /** Lo que se dibuja de esa respuesta: no cambia al ordenarla ni al pedir más. */
+  criba: (peticion: object | null) => ["investigador", "criba", peticion] as const,
+  /** Cuántas licitaciones hay de cada tecnología, sin el ámbito de la barra. */
+  tecnologias: ["investigador", "tecnologias"] as const,
   /** Las consultas recientes de la cuenta (`/me/consultas-recientes`). */
   historial: ["investigador", "historial"] as const,
 };

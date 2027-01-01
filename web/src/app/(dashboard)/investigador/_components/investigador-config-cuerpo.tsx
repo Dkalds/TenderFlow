@@ -67,7 +67,7 @@ export function InvestigadorConfigCuerpo({
   const idCoincidencia = useId();
 
   return (
-    <div className={cn("grid gap-4 sm:grid-cols-2", fusionDisponible && "lg:grid-cols-3")}>
+    <div className={cn("grid gap-4 @min-[32rem]:grid-cols-2", fusionDisponible && "@min-[56rem]:grid-cols-3")}>
       {!enPregunta && (
         <div className="space-y-1.5">
           {/* El nombre del deslizador es solo «Resultados»: la cifra ya la

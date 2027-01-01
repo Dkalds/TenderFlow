@@ -6,9 +6,7 @@
  * Una sola caja. Lo que se escribe siempre se busca
  * (`POST /api/v1/search/semantic`) y, si además es una pregunta, la responde
  * el asistente único de la consola, que se abre a un lado sin tapar la lista
- * (`use-asistente.ts`). Hasta 2026-10 eran dos modos que había que elegir
- * antes de escribir, y se excluían; y hasta entonces también el asistente era
- * propio del Investigador.
+ * (`use-asistente.ts`).
  *
  * - **La consulta vive en la URL** (`?consulta=`) y sus resultados en la caché
  *   de React Query, con la petición entera en la clave. Abrir una ficha y
@@ -24,6 +22,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FiltrosCorpus } from "@/lib/api-types";
 import { useAskModels } from "@/hooks/use-ask";
+import type { PaginasPliego } from "../_lib/mural";
 import { MAX_RESULTADOS } from "../_lib/paginas";
 import { useParametros } from "../_lib/parametros";
 import { esPregunta } from "../_lib/pregunta";
@@ -59,6 +58,8 @@ export interface UseInvestigadorResult {
   error: unknown;
   reintentar: () => void;
   searchResults: SearchResult[] | null;
+  /** En qué páginas de sus pliegos está lo buscado, de los primeros que lo dicen ahí. */
+  pliegos: PaginasPliego[];
   /** Fuente REAL de la última búsqueda, tal cual llega en la respuesta. */
   searchSource: string | null;
   /** Anuncios con todas las palabras, estén o no en la lista; `null` si la API no los contó. */
@@ -266,6 +267,7 @@ export function useInvestigador(): UseInvestigadorResult {
     error: busqueda.error,
     reintentar: () => void refetch(),
     searchResults: encontrado?.hits ?? null,
+    pliegos: encontrado?.pliegos ?? [],
     searchSource,
     total: encontrado?.total ?? null,
     interpretacion: encontrado?.interpretacion ?? null,

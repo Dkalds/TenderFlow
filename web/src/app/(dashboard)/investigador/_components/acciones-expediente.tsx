@@ -15,9 +15,11 @@ import { cn } from "@/lib/utils";
 
 const MOTIVO_SIN_HUECO = "El asistente lee como mucho tres expedientes a la vez";
 
+const TALLA = "h-11 px-3 md:h-9";
+
 /** «Seguir» con la piel de las demás acciones de la tarjeta. */
 const CLASES_SEGUIR = {
-  base: buttonVariants({ variant: "ghost", size: "sm" }),
+  base: cn(buttonVariants({ variant: "outline", size: "sm" }), TALLA),
   activo: "text-primary",
   inactivo: "",
 };
@@ -31,7 +33,7 @@ function OportunidadAccion({ licitacionId }: { licitacionId: string }) {
 
   if (existente != null) {
     return (
-      <Button asChild variant="ghost" size="sm">
+      <Button asChild variant="outline" size="sm" className={TALLA}>
         <Link href={`/oportunidades/${existente}`}>Ver oportunidad</Link>
       </Button>
     );
@@ -39,8 +41,9 @@ function OportunidadAccion({ licitacionId }: { licitacionId: string }) {
   return (
     <Button
       type="button"
-      variant="ghost"
+      variant="outline"
       size="sm"
+      className={TALLA}
       onClick={() => void abrir()}
       disabled={abriendo}
       aria-busy={abriendo}
@@ -75,13 +78,13 @@ export function AccionesExpediente({
           asociado como descripción. */}
       <Button
         type="button"
-        variant={marcado ? "secondary" : "ghost"}
+        variant={marcado ? "tinted" : "outline"}
         size="sm"
         aria-pressed={marcado}
         aria-disabled={sinHueco || undefined}
         aria-describedby={sinHueco ? idMotivo : undefined}
         title={sinHueco ? MOTIVO_SIN_HUECO : undefined}
-        className={cn(sinHueco && "cursor-not-allowed opacity-50")}
+        className={cn(TALLA, sinHueco && "cursor-not-allowed opacity-50")}
         onClick={() => {
           if (!sinHueco) onAlternar();
         }}

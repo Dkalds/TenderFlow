@@ -196,10 +196,11 @@ en [docs/frontend-motion.md](docs/frontend-motion.md).
 **Key Characteristics:**
 
 - Un marco oscuro (rail, barra superior e inferior del móvil, las bandas de
-  Oportunidades, Dirección, Mi perfil y Equipo, y el Resumen entero) y un contenido claro.
+  Oportunidades, Dirección, Mi perfil, Equipo y el Investigador, y el Resumen entero) y
+  un contenido claro.
 - Verde pino para actuar; sol para decir «estás aquí» y, en el Resumen, Oportunidades,
-  Dirección, la Agenda, Mi perfil y Equipo, «esto te espera» y «es hoy»; azul de
-  profundidad para puntuar.
+  Dirección, la Agenda, Mi perfil, Equipo y el Investigador, «esto te espera» y «es
+  hoy»; azul de profundidad para puntuar.
 - Archivo ancha en titulares y cifras protagonistas; Geist en todo lo demás.
 - Láminas opacas con borde sobre papel; la sombra solo en lo que flota.
 - Movimiento corto (150 ms) y únicamente cuando explica un cambio.
@@ -230,7 +231,9 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
   Agenda, la tira de Hoy y «Sin decidir»; en Mi perfil, las calientes del mar, la línea
   de hoy y lo que te avisa al momento; en Equipo, quien falta por entrar, la oferta
   quieta, el papel que caduca y lo que se está probando antes de guardarlo; en
-  Competencia, el contorno de la empresa elegida. Fuera de ahí y de la portada no se usa.
+  Competencia, el contorno de la empresa elegida; en el Investigador, lo dudoso, el filtro
+  que deja cero contratos, la línea de hoy, la página que se cita y el contrato que has
+  apartado de una cuenta. Fuera de ahí y de la portada no se usa.
 - **Orilla** (`orilla`): el agua clara sobre el marco. En el Resumen, lo que flota en
   su mapa (los días y las licitaciones); en Oportunidades, el filo de luz del río; en
   las dos, la segunda línea del titular cuando nada espera por ti. En Mi perfil, la
@@ -300,6 +303,26 @@ días hasta el cierre; en Expediente, la vida del contrato.
 - Los dos dibujos van `aria-hidden`: lo que enseñan se lee en la frase de la banda, en
   el buscador y en las listas de debajo.
 
+### La criba (Investigador)
+
+- Usa las aguas del río. Un punto es un contrato, y cada filtro, un tamiz: lo que pasa
+  cae. Cuando son demasiados, cada punto vale 5, 10 o más, y se dice al lado.
+- Cada respuesta tiene su dibujo. Un listado, montones por sector y el eje de las bajas;
+  lo que vence, los meses; un ranking y un recuento por años, columnas; una suma, un vaso
+  por año con sus contratos dentro; una búsqueda por palabras, las páginas de los pliegos.
+  Una baja media no lleva dibujo.
+- En los vasos y en los meses, el área de cada círculo es el importe. Todos los de un
+  dibujo van a la misma escala; los de dos preguntas, no.
+- Lo que se pulsa en el dibujo se hace también debajo: los filtros, las listas y la
+  tabla. Mover un límite cuenta los puntos, si hay uno por contrato; se pregunta al soltarlo.
+- Una cifra sale siempre de la API o de puntos que están todos. Si no caben todos, se dice
+  cuáles se dibujan. Mientras llega el dibujo nuevo, el de antes sigue, con sus números, más
+  tenue, y el titular no dice nada de él.
+- Los dibujos van `aria-hidden`. Lo que dicen está en el titular, en los botones y en las
+  listas. De quién es cada punto que no llega al límite solo se ve con el ratón: para
+  tenerlos en una lista se baja el límite o se quita. En estrecho, el ranking y los años se
+  quedan en su tabla.
+
 ### Cota (la puntuación como profundidad)
 
 - **Fosa** (`cota-hot`): Caliente. **Mar abierto** (`cota-warm`): Atractiva.
@@ -362,7 +385,9 @@ dónde quieres llegar. En la Agenda, qué es hoy y qué está por decidir. En Mi
 es la luz del faro: lo que se vigila y lo que falta por mirar. En Mi perfil, qué
 licitaciones son las calientes, dónde cae hoy y qué te avisa al momento. En Equipo, a
 quién o a qué hay que atender y qué cambiaría si guardas lo que pruebas. En
-Competencia, qué empresa estás mirando. No decora.
+Competencia, qué empresa estás mirando. En el Investigador, lo que tienes que mirar tú:
+lo dudoso, el filtro que lo deja en cero, hoy, la página citada y el contrato apartado.
+No decora.
 
 **The One Grey Family Rule.** Un solo gris, con un punto de verde, en todo el
 producto: nada de pizarra (tono ~200), ni negro puro, ni la paleta cruda de
@@ -390,8 +415,8 @@ Resumen; el lint bloquea `text-[Npx]`. La superficie pública trabaja con
 - **Portada** (`text-tf-portada`, 36-78 px, Archivo): el titular del Resumen.
 - **Cifra** (`text-tf-cifra`, 42-64 px, Archivo): la cifra de cada puerta del Resumen.
 - **Titular** (`text-tf-titular`, 46 px, Archivo): la frase que abre la banda de
-  Oportunidades y la de Mi Watchlist, desde `md` y con alto de sobra; si no,
-  `text-tf-hero`. Al escribir una regla, también cuántas hay abiertas.
+  Oportunidades, la de Mi Watchlist y la del Investigador, desde `md` y con alto de
+  sobra; si no, `text-tf-hero`. Al escribir una regla, también cuántas hay abiertas.
 - **Display** (`text-tf-hero`, 32 px, Archivo): titular de portada, cifra única y la
   cuenta de cada fase en Oportunidades.
 - **Page title** (`text-tf-display`, 26 px, Archivo): el `h1` de cada espacio desde
