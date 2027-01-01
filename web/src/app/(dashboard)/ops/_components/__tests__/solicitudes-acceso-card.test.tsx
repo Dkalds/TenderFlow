@@ -377,7 +377,9 @@ describe("confirmaciones", () => {
     const confirmacion = await dialogo();
     expect(confirmacion.getByText("Revocar el acceso de empresa.es")).toBeInTheDocument();
     expect(
-      confirmacion.getByText(/las cuentas @empresa\.es.*se les cierra la sesión.*sus claves de API personales dejarán de funcionar/),
+      confirmacion.getByText(
+        /las cuentas @empresa\.es.*se les cierra la sesión.*sus claves de API personales dejarán de funcionar/,
+      ),
     ).toBeInTheDocument();
     expect(mutar).not.toHaveBeenCalled();
 
