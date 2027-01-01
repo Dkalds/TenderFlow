@@ -42,6 +42,7 @@ def _filas_de_servicios() -> list[kpi_db.FilaSnapshot]:
     from services.analytics.competitors import COMPETIDORES
     from services.analytics.forecast_svc import PREVISION
     from services.analytics.geography import GEOGRAFIA
+    from services.analytics.mercado import MERCADO
     from services.analytics.organos import ORGANOS
     from services.analytics.organos_lista import ORGANOS_LISTA
     from services.analytics.quality import PRECALCULOS_CALIDAD
@@ -75,6 +76,7 @@ def _filas_de_servicios() -> list[kpi_db.FilaSnapshot]:
             REFERENCIA_CPV4,
             HISTORICO,
             GEOGRAFIA,
+            MERCADO,
             ORGANOS,
             ORGANOS_LISTA,
             TECNOLOGIAS,

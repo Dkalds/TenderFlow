@@ -634,6 +634,14 @@ NUEVAS: dict[str, str] = {
         "qué dominios tienen acceso. GET /admin/solicitudes-acceso lista a quien lo pidió, no a "
         "quien invitaron."
     ),
+    "GET /api/v1/analytics/mercado": (
+        "Se miró lo que pedía Mercado, siete rutas de /analytics (trends, trends-cpv, geography, "
+        "tecnologias, tecnologias/detail, forecast/volume y resumen/timeline): cada una da su "
+        "corte de toda la base, sin un año contra el anterior sobre las mismas fuentes, y "
+        "ninguna da el presupuesto típico, las ofertas por contrato ni los órganos de una "
+        "tecnología. Esta las sustituye con una sola petición, que además es lo que deja "
+        "comparar una tecnología con otra sin mezclar universos (CU-54)."
+    ),
 }
 
 

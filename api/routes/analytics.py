@@ -27,6 +27,7 @@ from db.connection import lecturas_agrupadas
 from services.analytics.compare import CompareFilters, CompareResult, get_compare_periods
 from services.analytics.competitors import CompetitorFilters, CompetitorResult, get_competitors
 from services.analytics.geography import GeoFilters, GeoResult, get_geography
+from services.analytics.mercado import MercadoResult, get_mercado
 from services.analytics.organo_detail import (
     OrganoDetailFilters,
     OrganoDetailResult,
@@ -219,6 +220,13 @@ def calendario_vencimientos(
         solo_abiertas=solo_abiertas,
     )
     return get_vencimientos(filters)
+
+
+@router.get("/mercado", response_model=MercadoResult)
+@cache_response(ttl=3600, user_scoped=False, hasta_ingesta=True)
+def mercado(_user: Principal = Depends(require_analytics_auth)) -> MercadoResult:
+    """Un año de licitaciones de tecnología contra el anterior, por tecnología y comunidad."""
+    return get_mercado()
 
 
 @router.get("/geography", response_model=GeoResult)

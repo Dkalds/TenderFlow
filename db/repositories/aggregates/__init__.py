@@ -55,6 +55,7 @@ Un submódulo por familia de métodos (2026-11-06; hasta entonces era un único
 - ``tecnologias``: ranking, cruces, evolución y detalle de una tecnología.
 - ``geografia_tendencias``: geografía, tendencias (también por CPV) y
   calendario de vencimientos.
+- ``mercado``: la pantalla Mercado, un año de tecnología contra el anterior.
 - ``organos``: totales, ranking y treemap de órganos.
 - ``proyectos``: módulos SAP y listas CODICE.
 - ``calidad_forecast``: completitud, forecast y retendering.
@@ -80,6 +81,7 @@ from db.repositories.aggregates.geografia_tendencias import (
     DiaImporteFila,
     GeografiaTendenciasMixin,
 )
+from db.repositories.aggregates.mercado import MercadoMixin
 from db.repositories.aggregates.organos import OrganosMixin
 from db.repositories.aggregates.overview import OverviewMixin
 from db.repositories.aggregates.proyectos import ProyectosMixin
@@ -93,6 +95,7 @@ class AggregateRepository(
     ResumenMixin,
     TecnologiasMixin,
     GeografiaTendenciasMixin,
+    MercadoMixin,
     OrganosMixin,
     ProyectosMixin,
     CalidadForecastMixin,

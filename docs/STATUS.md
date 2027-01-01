@@ -6,7 +6,7 @@ tags: [status, generado]
 
 <!-- generado por scripts/gen_status.py — no editar a mano -->
 
-Generado: 2026-12-31
+Generado: 2027-01-01
 
 ## Workflows de GitHub Actions: qué corre cuándo
 
@@ -107,9 +107,9 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 
 ## Superficie de la API
 
-**377 endpoints** expuestos.
+**378 endpoints** expuestos.
 
-Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada uno con su motivo: **99** (`scripts/check_api_surface.py`).
+Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada uno con su motivo: **100** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -162,6 +162,7 @@ Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/analytics/forecast/retendering` |
 | GET | `/api/v1/analytics/forecast/volume` |
 | GET | `/api/v1/analytics/geography` |
+| GET | `/api/v1/analytics/mercado` |
 | GET | `/api/v1/analytics/organos` |
 | GET | `/api/v1/analytics/organos/{organo:path}` |
 | GET | `/api/v1/analytics/overview` |
