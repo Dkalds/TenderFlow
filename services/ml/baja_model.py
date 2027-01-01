@@ -52,8 +52,10 @@ tiene masa en 0 (adjudicar al presupuesto): ver
 :func:`_offsets_conformal_por_lado` y :func:`motivos_cobertura`.
 
 Además del intervalo, un clasificador auxiliar estima **P(sin baja)**
-(:data:`UMBRAL_SIN_BAJA`), que en la práctica es la probabilidad de que solo
-se presente un licitador. Solo se sirve si bate a la prevalencia en Brier.
+(:data:`UMBRAL_SIN_BAJA`). No es la de que se presente uno solo: de los contratos
+con una oferta, el 26 % se adjudica sin baja (medido el 2027-01-01; la de las
+ofertas la da ``services.ml.pricing_scenarios``). Solo se sirve si bate a la
+prevalencia en Brier.
 
 El **baseline** (:func:`predecir_baseline`, lo que se sirve mientras no haya
 versión activa) se conformaliza igual, pero contra los pares

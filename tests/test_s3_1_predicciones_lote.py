@@ -32,14 +32,17 @@ _ADITIVOS = {
     "lote_numero": None,
     "base": "sin_iva",
     "tender_amount_base": "sin_iva",
+    "probabilidad_competencia": None,
+    "sin_probabilidad": "No hay contratos comparables suficientes.",
 }
 
-# Capturado con el módulo anterior a `lote_id`: se comparan los valores y el orden.
+# Capturado con el módulo anterior a `lote_id`: se comparan los valores y el orden. La
+# cohorte cambió el 2027-01-01: con competencia esperada manda la banda.
 _GOLDEN_SIN_LOTE: dict[str, Any] = {
     "licitacion_id": "TARGET",
     "tender_amount_eur": 100000.0,
     "expected_competition": 3,
-    "cohort": ["organo", "cpv4", "importe", "competencia"],
+    "cohort": ["cpv4", "competencia"],
     "sample_quality": "robusta",
     "distribution": {
         "n": 40,
@@ -201,6 +204,7 @@ def test_sin_lote_la_respuesta_es_exactamente_la_de_antes() -> None:
 
     assert result is not None
     servido = json.loads(result.model_dump_json())
+    assert [e["banda"] for e in servido.pop("por_competencia")] == ["1", "2-4", "5+"]
     previos = {clave: valor for clave, valor in servido.items() if clave not in _ADITIVOS}
     assert previos == _GOLDEN_SIN_LOTE
     assert list(previos) == list(_GOLDEN_SIN_LOTE)
