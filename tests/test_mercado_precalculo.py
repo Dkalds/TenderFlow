@@ -18,6 +18,7 @@ from db.kpi_precompute import compute_and_persist_snapshots
 from services.analytics import (
     forecast_svc,
     geography,
+    mercado,
     organos,
     tecnologias,
     trends,
@@ -32,6 +33,7 @@ from tests.escenarios import sembrar_licitacion
 from tests.recorridos import insertar
 
 PIEZAS = (
+    mercado.MERCADO,
     geography.GEOGRAFIA,
     organos.ORGANOS,
     tecnologias.TECNOLOGIAS,

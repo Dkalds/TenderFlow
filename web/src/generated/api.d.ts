@@ -825,6 +825,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/mercado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mercado
+         * @description Un año de licitaciones de tecnología contra el anterior, por tecnología y comunidad.
+         */
+        get: operations["mercado_api_v1_analytics_mercado_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/analytics/organos": {
         parameters: {
             query?: never;
@@ -7903,6 +7923,99 @@ export interface components {
             motivo: string;
         };
         /**
+         * AmbitoMercado
+         * @description Una tecnología, un código CPV o toda la tecnología.
+         */
+        AmbitoMercado: {
+            /**
+             * Actual
+             * @default 0
+             */
+            actual: number;
+            /**
+             * Anterior
+             * @default 0
+             */
+            anterior: number;
+            /** Baja Mediana */
+            baja_mediana?: number | null;
+            /**
+             * Cierran Pronto
+             * @default 0
+             */
+            cierran_pronto: number;
+            /** Codigo */
+            codigo: string;
+            /** Comunidades */
+            comunidades?: components["schemas"]["ComunidadMercado"][];
+            /**
+             * Contratos
+             * @description Adjudicados en los dos años, con sus ofertas.
+             * @default 0
+             */
+            contratos: number;
+            /**
+             * En Plazo
+             * @default 0
+             */
+            en_plazo: number;
+            /**
+             * Grupo
+             * @enum {string}
+             */
+            grupo: "todo" | "fabricante" | "proyecto" | "cpv";
+            /** Nombre */
+            nombre: string;
+            /** Ofertas */
+            ofertas: components["schemas"]["TramoOfertas"][];
+            /**
+             * Organos
+             * @default 0
+             */
+            organos: number;
+            /** Organos Principales */
+            organos_principales?: components["schemas"]["OrganoMercado"][];
+            /**
+             * Por Mes
+             * @description Una por cada mes de `meses`.
+             */
+            por_mes: number[];
+            /** Presupuesto P25 */
+            presupuesto_p25?: number | null;
+            /** Presupuesto P75 */
+            presupuesto_p75?: number | null;
+            /**
+             * Presupuesto Tipico
+             * @description Mediana sin IVA del último año. Nula si hay pocas.
+             */
+            presupuesto_tipico?: number | null;
+            /**
+             * Recientes
+             * @description Solo si son tan pocas que no hay cifras que dar.
+             */
+            recientes?: components["schemas"]["LicitacionReciente"][];
+            /**
+             * Recientes Fuera
+             * @description Cuántas llegaron por una fuente que no cuenta en el total.
+             * @default 0
+             */
+            recientes_fuera: number;
+            /**
+             * Sin Comunidad
+             * @default 0
+             */
+            sin_comunidad: number;
+            /**
+             * Sin Importe
+             * @default 0
+             */
+            sin_importe: number;
+            /** Tramos */
+            tramos: components["schemas"]["TramoPresupuesto"][];
+            /** Una Oferta Pct */
+            una_oferta_pct?: number | null;
+        };
+        /**
          * AmpliacionDelOrgano
          * @description Cuánto acaban costando, sobre lo adjudicado, los contratos modificados del órgano.
          *
@@ -9978,6 +10091,55 @@ export interface components {
              * @description Va en el perfil propuesto; el resto solo se ofrece.
              */
             marcada: boolean;
+        };
+        /** ComunidadMercado */
+        ComunidadMercado: {
+            /**
+             * Actual
+             * @default 0
+             */
+            actual: number;
+            /**
+             * Anterior
+             * @default 0
+             */
+            anterior: number;
+            /** Ccaa */
+            ccaa: string;
+            /**
+             * Contratos
+             * @default 0
+             */
+            contratos: number;
+            /**
+             * En Plazo
+             * @default 0
+             */
+            en_plazo: number;
+            especialidad?: components["schemas"]["Especialidad"] | null;
+            /**
+             * Incompleta
+             * @description La mayoría está en su plataforma, que aún no cubre los dos años.
+             * @default false
+             */
+            incompleta: boolean;
+            organo_principal?: components["schemas"]["OrganoMercado"] | null;
+            /**
+             * Otras Plataformas
+             * @description Las del último año que solo están en la plataforma de la comunidad.
+             * @default 0
+             */
+            otras_plataformas: number;
+            /**
+             * Presupuesto Tipico
+             * @description Mediana sin IVA del último año. Nula si hay pocas.
+             */
+            presupuesto_tipico?: number | null;
+            /**
+             * Una Oferta Pct
+             * @description Contratos con una sola oferta, en %. Nulo si hay pocos.
+             */
+            una_oferta_pct?: number | null;
         };
         /** ComunidadParaTi */
         ComunidadParaTi: {
@@ -12185,6 +12347,26 @@ export interface components {
              * @default false
              */
             temeraria: boolean;
+        };
+        /**
+         * Especialidad
+         * @description La tecnología que una comunidad compra más que la media.
+         */
+        Especialidad: {
+            /** Codigo */
+            codigo: string;
+            /** Nombre */
+            nombre: string;
+            /**
+             * Pct
+             * @description De sus licitaciones, en %.
+             */
+            pct: number;
+            /**
+             * Pct Media
+             * @description De las de todas las comunidades, en %.
+             */
+            pct_media: number;
         };
         /** Estacionalidad */
         Estacionalidad: {
@@ -14410,6 +14592,23 @@ export interface components {
             /** Url */
             url?: string | null;
         };
+        /** LicitacionReciente */
+        LicitacionReciente: {
+            /** Fecha Publicacion */
+            fecha_publicacion: string;
+            /**
+             * Fuera Del Total
+             * @description Llegó por una fuente que aún no cubre los dos años.
+             * @default false
+             */
+            fuera_del_total: boolean;
+            /** Id Externo */
+            id_externo: string;
+            /** Importe */
+            importe?: number | null;
+            /** Titulo */
+            titulo: string;
+        };
         /** LicitacionSummary */
         LicitacionSummary: {
             /** Ccaa */
@@ -14765,6 +14964,41 @@ export interface components {
              * @description La URL que se pega en el asistente
              */
             url: string;
+        };
+        /** MercadoResult */
+        MercadoResult: {
+            /**
+             * Ambitos
+             * @description Toda la tecnología va la primera.
+             */
+            ambitos: components["schemas"]["AmbitoMercado"][];
+            /**
+             * Cierre Pronto
+             * @description `cierran_pronto` cuenta las que cierran antes de este día.
+             */
+            cierre_pronto?: string | null;
+            /**
+             * Con Fabricante
+             * @description Licitaciones del año que nombran un fabricante.
+             */
+            con_fabricante: number;
+            /**
+             * Desde
+             * Format: date
+             * @description Primer día del último año.
+             */
+            desde: string;
+            /**
+             * Hasta
+             * Format: date
+             * @description Último día del último año.
+             */
+            hasta: string;
+            /**
+             * Meses
+             * @description Los 24 meses (`AAAA-MM`); el último año, los 12 finales.
+             */
+            meses: string[];
         };
         /**
          * MesAggregate
@@ -16641,6 +16875,13 @@ export interface components {
              * @default 0
              */
             total_licitaciones: number;
+        };
+        /** OrganoMercado */
+        OrganoMercado: {
+            /** Licitaciones */
+            licitaciones: number;
+            /** Organo */
+            organo: string;
         };
         /**
          * OrganoPendiente
@@ -22375,6 +22616,47 @@ export interface components {
             user_id: number | null;
         };
         /**
+         * TramoOfertas
+         * @description Contratos que recibieron ``desde`` ofertas o más, hasta el tramo siguiente.
+         */
+        TramoOfertas: {
+            /**
+             * Baja Mediana
+             * @description Bajada típica del precio, en %. Nula si hay pocos casos.
+             */
+            baja_mediana?: number | null;
+            /**
+             * Contratos
+             * @default 0
+             */
+            contratos: number;
+            /**
+             * Desde
+             * @enum {integer}
+             */
+            desde: 1 | 2 | 3 | 5;
+        };
+        /**
+         * TramoPresupuesto
+         * @description Licitaciones con un presupuesto de ``desde`` (incluido) a ``hasta``.
+         */
+        TramoPresupuesto: {
+            /** Desde */
+            desde?: number | null;
+            /** Hasta */
+            hasta?: number | null;
+            /**
+             * Importe
+             * @default 0
+             */
+            importe: number;
+            /**
+             * Licitaciones
+             * @default 0
+             */
+            licitaciones: number;
+        };
+        /**
          * TramoTexto
          * @description Un trozo de un título o de un extracto, y si casa con la consulta.
          */
@@ -25853,6 +26135,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GeoResult"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    mercado_api_v1_analytics_mercado_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MercadoResult"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */

@@ -5,6 +5,7 @@
 /analytics/forecast/retendering
 /analytics/forecast/volume
 /analytics/geography
+/analytics/mercado
 /analytics/organos
 /analytics/organos/{organo}
 /analytics/overview
