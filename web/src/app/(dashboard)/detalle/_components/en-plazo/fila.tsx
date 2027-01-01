@@ -89,8 +89,9 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
           <Pista contenido={lic.titulo}>
             <span
               className={cn(
-                "leading-snug text-pretty",
-                compacta ? "min-w-0 truncate" : "line-clamp-2",
+                "leading-snug",
+                // `text-pretty` deshace el `nowrap` de `truncate`: en una sola línea, sin él.
+                compacta ? "min-w-0 truncate" : "line-clamp-2 text-pretty",
                 abierta ? "font-semibold" : "font-medium",
               )}
             >

@@ -11,7 +11,7 @@ import {
 } from "../estado";
 import { puestos } from "../filtros";
 import { ORDEN_INICIAL } from "../orden";
-import { mismosFiltros, VISTAS } from "../vistas";
+import { VISTAS, vistaSobre } from "../vistas";
 import { HOY } from "./fixtures";
 
 const LLENA =
@@ -65,15 +65,25 @@ describe("vistas guardadas", () => {
 });
 
 describe("vistas fijas", () => {
+  const inicial = estadoDeConsulta("");
+  const pulsar = (i: number, estado = inicial) => ({
+    ...estado,
+    filtros: vistaSobre(VISTAS[i], estado.filtros, HOY).deja,
+  });
+  const puestas = (estado = inicial) =>
+    VISTAS.filter((vista) => vistaSobre(vista, estado.filtros, HOY).puesta).map(({ nombre }) => nombre);
+
   it("cada una se reconoce a sí misma y a ninguna otra", () => {
-    for (const vista of VISTAS) {
-      const iguales = VISTAS.filter((otra) => mismosFiltros(vista.filtros(HOY), otra.filtros(HOY)));
-      expect(iguales.map((v) => v.nombre)).toEqual([vista.nombre]);
-    }
+    VISTAS.forEach(({ nombre }, i) => expect(puestas(pulsar(i))).toEqual([nombre]));
   });
 
-  it("«Cierran en 7 días» llega hasta dentro de una semana", () => {
-    const estado = { ...leerEstado(() => null), filtros: VISTAS[1].filtros(HOY) };
-    expect(consultaDe(estado)).toBe("cierre_hasta=2027-01-07");
+  it("se suman a lo que hubiera, y pulsada otra vez quita solo lo suyo", () => {
+    const madrid = estadoDeConsulta("ccaa=Madrid&cierre_hasta=2027-03-01");
+    const semana = pulsar(1, madrid);
+    expect(consultaDe(semana)).toBe("ccaa=Madrid&cierre_hasta=2027-01-07");
+    const grandes = pulsar(2, semana);
+    expect(puestas(grandes)).toEqual(["Cierran en 7 días", "De 1 M € o más"]);
+    expect(consultaDe(pulsar(1, grandes))).toBe("ccaa=Madrid&importe_min=1000000");
+    expect(consultaDe(pulsar(0, grandes))).toBe("");
   });
 });

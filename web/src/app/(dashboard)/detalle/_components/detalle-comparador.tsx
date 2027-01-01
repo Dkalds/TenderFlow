@@ -28,7 +28,9 @@ export function DetalleComparador({ filas, onClose }: { filas: MergedRow[]; onCl
     return ficha ? { ...desdeFicha(ficha), score: row.score, band: row.band } : desdeListado(row);
   });
   const pendientes = fichas.filter((consulta) => consulta.isPending).length;
-  const fallidas = filas.filter((_row, indice) => fichas[indice]?.isError).map((row) => row.id_externo);
+  const fallidas = filas
+    .filter((_row, indice) => fichas[indice]?.isError)
+    .map((row) => row.expediente ?? row.id_externo);
 
   return (
     <Comparator
@@ -52,6 +54,7 @@ export function DetalleComparador({ filas, onClose }: { filas: MergedRow[]; onCl
 function desdeFicha(f: FichaApi): LicitacionDetail {
   return {
     id_externo: f.id_externo,
+    expediente: f.expediente ?? null,
     titulo: f.titulo,
     organo_contratacion: f.organo_contratacion ?? null,
     importe: f.importe ?? null,
@@ -75,6 +78,7 @@ function desdeFicha(f: FichaApi): LicitacionDetail {
 function desdeListado(row: MergedRow): LicitacionDetail {
   return {
     id_externo: row.id_externo,
+    expediente: row.expediente ?? null,
     titulo: row.titulo,
     organo_contratacion: row.organo_contratacion ?? null,
     importe: row.importe ?? null,

@@ -95,9 +95,11 @@ export function PerfilTramo({
     if (event.button !== 0) return;
     const { x, ancho, i } = bajoElPuntero(escala, event);
     event.currentTarget.setPointerCapture(event.pointerId);
-    const lejos = [xs[a], xs[b + 1]].map((extremo) => (elegidas ? Math.abs(x - extremo) * ancho : Infinity));
+    const lejos = [xs[a], xs[b + 1]].map((extremo) => Math.abs(x - extremo) * ancho);
     const distancia = Math.min(...lejos);
-    const tirador = elegidas && (holgado || distancia < 12) ? (lejos[0] < lejos[1] ? 0 : 1) : null;
+    // Sin filtro también se cogen los extremos, pero solo de cerca: en el resto se acota de nuevas.
+    const alcance = !holgado ? 12 : elegidas ? Infinity : 24;
+    const tirador = distancia < alcance ? (lejos[0] < lejos[1] ? 0 : 1) : null;
     // La suya, no la de debajo del puntero: por su lado de fuera se coge pisando ya la siguiente.
     const suya = tirador == null ? i : [a, b][tirador];
     const lleva = (j: number) => {
@@ -107,8 +109,11 @@ export function PerfilTramo({
     // Pulsar el único tramo elegido lo quita; pulsar un tirador, nada.
     const unico = elegidas != null && a === i && b === i;
     const enTirador = distancia < (unico ? Math.min(4, ((xs[i + 1] - xs[i]) * ancho) / 4) : 12);
-    if (enTirador || unico) {
-      gesto.current = { i: suya, lleva, deja: enTirador ? null : [null, null], quieto: event.clientX };
+    // Un dedo junto al extremo, sin filtro: hasta que se mueva no se sabe si lo coge o pulsa el tramo.
+    const enDuda = !elegidas && tirador != null;
+    if (enTirador || unico || enDuda) {
+      const alPulsar: Tramo = unico ? [null, null] : tramoEntre(escala, i, i);
+      gesto.current = { i: suya, lleva, deja: enTirador ? null : alPulsar, quieto: event.clientX };
     } else {
       gesto.current = { i, lleva, deja: lleva(i), quieto: null };
       probar(con(lleva(i)));

@@ -90,7 +90,7 @@ export function Comparator({ items, onClose, catalogo, aviso }: ComparatorProps)
                         <TituloLicitacion titulo={item.titulo ?? item.id_externo} />
                       </span>
                       <span className="text-tf-micro text-muted-foreground mt-1 block font-mono">
-                        {item.id_externo}
+                        {item.expediente ?? item.id_externo}
                       </span>
                     </th>
                   ))}
@@ -141,9 +141,12 @@ export function Comparator({ items, onClose, catalogo, aviso }: ComparatorProps)
           {puedeFichas && (
             <section className="border-border mt-6 border-t pt-4" aria-label="Fichas del pliego">
               {conFichas ? (
-                // Cabeceras por id, como la tabla de arriba: las dos se leen
-                // columna contra columna.
-                <ComparacionFichasTabla ids={items.map((item) => item.id_externo)} />
+                // Cabeceras por expediente, como la tabla de arriba: las dos se
+                // leen columna contra columna.
+                <ComparacionFichasTabla
+                  ids={items.map((item) => item.id_externo)}
+                  etiquetas={Object.fromEntries(items.map((item) => [item.id_externo, item.expediente]))}
+                />
               ) : (
                 <Button variant="outline" size="sm" onClick={() => setConFichas(true)}>
                   Comparar también las fichas del pliego

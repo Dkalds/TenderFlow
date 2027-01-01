@@ -62,7 +62,7 @@ export function Titular({ mesa, cuantas }: { mesa: Mesa; cuantas: number }) {
         lista.length < 3 && "md:text-tf-display",
       )}
     >
-      {mesa.cargando || mesa.error != null ? (
+      {mesa.cargando || mesa.error != null || mesa.volverABuscar ? (
         "Licitaciones abiertas"
       ) : (
         <span className="tf-tnum">

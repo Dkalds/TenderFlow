@@ -476,12 +476,15 @@ def test_cada_fila_cita_de_donde_salio_su_baja():
         res = _puntuar(filas, marg=marg)
 
     frases = {
-        o.id_externo: next(f for f in o.explicacion if f.startswith("Baja esperada"))
+        o.id_externo: next(f for f in o.explicacion if f.startswith("Baja "))
         for o in res.opportunities
     }
-    assert "según el modelo de baja" in frases["MODELO"]
-    assert "según el histórico del CPV" in frases["CPV"]
-    assert frases["GLOBAL"].endswith("según el histórico.")
+    # «Esperada» solo la que se estimó para esa licitación: lo demás es la media de otras.
+    assert frases == {
+        "MODELO": "Baja esperada del 10 % según el modelo de baja.",
+        "CPV": "Baja media del 20 % según el histórico del CPV.",
+        "GLOBAL": "Baja media del 5 % según el histórico.",
+    }
     assert res.signals is not None
     assert res.signals.margen_origen == "modelo"
 

@@ -71,7 +71,8 @@ function Tarjeta({ fila, indice, abierta, marcada, cursor, nueva, onAbrir, onMar
 /** La misma lista en el móvil: una tarjeta por licitación, con los mismos grupos. */
 export function TarjetasEnPlazo({ mesa, lista, detailId, cursor, marcadas, esNueva, onAbrir, onMarcar }: PropsLista) {
   return (
-    <div className={cn("bg-card", mesa.buscando && "opacity-60", marcadas.size > 0 && "pb-32")}>
+    // `isolate`: la casilla y la estrella van por encima de su tarjeta, no de la barra que se queda arriba al bajar.
+    <div className={cn("bg-card isolate", mesa.buscando && "opacity-60", marcadas.size > 0 && "pb-32")}>
       {lista.tramos.map((tramo) => (
         <section key={tramo.grupo?.clave ?? ""}>
           {tramo.grupo && (

@@ -72,7 +72,10 @@ def test_siempre_empieza_por_la_puntuacion(score: int) -> None:
         ({"media_ofertas": 2.4}, " 2,4 ofertas"),
         ({"media_ofertas": 2.0}, " 2 ofertas"),
         ({"baja_esperada": 0.12, "margen_origen": "modelo"}, "12 % según el modelo de baja"),
-        ({"baja_esperada": 0.12, "margen_origen": "baseline"}, "según el histórico del CPV"),
+        (
+            {"baja_esperada": 0.12, "margen_origen": "baseline"},
+            "Baja media del 12 % según el histórico del CPV.",
+        ),
         # Sin origen conocido no se inventa la procedencia.
         ({"baja_esperada": 0.1234, "margen_origen": "desconocido"}, "Baja esperada del 12 %."),
         ({"baja_esperada": 0.30, "margen_origen": "modelo"}, "margen apretado"),

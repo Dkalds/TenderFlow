@@ -13,7 +13,7 @@ import { aFila, type Fila } from "../_lib/en-plazo/filtros";
 export interface EnPlazo {
   /** Todas las que se pueden licitar hoy. */
   todas: readonly Fila[];
-  /** Las de `todas` que casan con el texto y la etiqueta: sobre ellas filtra la pantalla. Si no se sabe cuáles, ninguna. */
+  /** Las de `todas` que casan con el texto y la etiqueta: sobre ellas filtra la pantalla. Si no se sabe cuáles, todas. */
   filas: readonly Fila[];
   cargando: boolean;
   /** La búsqueda por texto está en vuelo: `filas` es todavía la de antes. */
@@ -22,10 +22,11 @@ export interface EnPlazo {
   reintentar: () => void;
   /** Vuelve a pedir la lista porque ha llegado sin Score; con él, `null`. */
   volverAPuntuar: (() => void) | null;
+  /** Repite la búsqueda del texto y la etiqueta porque ha fallado, y `filas` está sin ella; si no, `null`. */
+  volverABuscar: (() => void) | null;
 }
 
 const SIN_FILAS: readonly Fila[] = [];
-const NINGUNO: readonly string[] = [];
 
 /** Los ids que casan, siguiendo los cursores: el listado da 500 por página y aquí hacen falta todos. */
 async function idsQueCasan(consulta: string, signal: AbortSignal): Promise<string[]> {
@@ -80,22 +81,22 @@ export function useEnPlazo({ q, etiqueta }: { q: string; etiqueta: string }): En
 
   const items = lista.data?.items;
   const todas = useMemo(() => items?.map(aFila) ?? SIN_FILAS, [items]);
-  const ids = buscar ? (texto.data ?? (texto.error ? NINGUNO : undefined)) : undefined;
+  const ids = buscar ? texto.data : undefined;
   const filas = useMemo(() => {
     if (!ids) return todas;
     const casan = new Set(ids);
     return todas.filter((fila) => casan.has(fila.id));
   }, [todas, ids]);
 
-  // Un refresco que falla con la lista ya en pantalla no la quita: solo el primero es un error.
-  const falla = !lista.data ? lista : buscar && !texto.data ? texto : null;
   return {
     todas,
     filas,
     cargando: !lista.data && !lista.error,
     buscando: buscar && (texto.isPending || texto.isPlaceholderData) && !texto.error,
-    error: falla?.error ?? null,
-    reintentar: () => void falla?.refetch(),
+    // Un refresco que falla con la lista ya en pantalla no la quita: solo el primero es un error.
+    error: lista.data ? null : lista.error,
+    reintentar: () => void lista.refetch(),
     volverAPuntuar: lista.data?.sin_score ? () => void lista.refetch() : null,
+    volverABuscar: buscar && texto.error && !texto.data ? () => void texto.refetch() : null,
   };
 }

@@ -35,6 +35,14 @@ describe("Comparator", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it("nombra el expediente y las tecnologías como se leen, no con los códigos de la base", () => {
+    const item = { ...EXT1, id_externo: "placsp:1", expediente: "2026/45", tecnologia: "CLOUD_INFRA,DESARROLLO" };
+    render(<Comparator items={[item]} onClose={() => {}} />);
+    expect(screen.getByText("2026/45")).toBeInTheDocument();
+    expect(screen.queryByText("placsp:1")).not.toBeInTheDocument();
+    expect(screen.getByText("Infraestructura, cloud y redes · Desarrollo de software")).toBeInTheDocument();
+  });
+
   it("con un solo expediente no ofrece comparar fichas, y se cierra con el botón y con Escape", () => {
     const onClose = vi.fn();
     render(<Comparator items={[EXT1]} onClose={onClose} />);
