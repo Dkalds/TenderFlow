@@ -875,7 +875,11 @@ def test_el_precio_que_contradice_al_anuncio_se_quita() -> None:
 @pytest.mark.parametrize(
     ("facts", "precio", "quedan"),
     [
-        (_leidos(("Equipo", "judgement", 70), ("Plan", "judgement", 30)), 100, []),
+        (
+            _leidos(("Equipo", "judgement", 70), ("Gestión del presupuesto", "judgement", 30)),
+            100,
+            [],
+        ),
         (_leidos(("Equipo", "judgement", 70), ("Plan", "judgement", 30)), 60, []),
         (_leidos(("Equipo", "judgement", 70), ("Corte", "other", None)), 100, [70, None]),
         (_leidos(("Memoria", "judgement", 40), ("Automáticos", "automatic", 60)), 45, [40, 60]),

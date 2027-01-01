@@ -33,7 +33,7 @@ _PRECIO = frozenset(["precio", "precios", "economica", "economico", "economicas"
 _OTRO_NOMBRE_DEL_PRECIO = (
     _PRECIO
     | frozenset(["coste", "costes", "cost", "baja", "tarifa", "tarifas"])
-    | frozenset(["presupuesto", "importe", "descuento"])
+    | frozenset(["importe", "descuento"])
     | frozenset(["preu", "preus", "prezo", "prezos", "prezioa"])
 )
 #: Lo que puede acompañar al precio sin sumarle ni quitarle nada.
