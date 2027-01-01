@@ -20,13 +20,14 @@ worker.
   solo actúa pasado el umbral de cada turno, dos horas por encima de su cron.
 
 Un turno que GitHub retrasa puede llegar cuando ya se encoló el suyo. En
-``scrape-daily.yml``, ``pliegos.yml``, ``modelos-ia.yml`` y ``reprocesos.yml`` un primer
-job pregunta ``--cubierto`` y no repite la pasada, salvo que la encolada fallara: entonces
+``scrape-daily.yml``, ``pliegos.yml``, ``modelos-ia.yml``, ``reprocesos.yml`` y
+``relectura-pscp.yml`` un primer job pregunta ``--cubierto`` y no repite la pasada, salvo que la encolada fallara: entonces
 hace de reintento.
 
 ``reprocesos.yml`` cede su turno si hay ingesta, y acaba en verde sin hacer nada. Del
 2026-12-27 al 2027-01-01 GitHub lo arrancó entre 6 y 7 h tarde, a la hora de la pasada de
-las 08:23, y así perdió noches enteras. Un turno cedido sigue pendiente: se relanza una vez,
+las 08:23, y así perdió noches enteras. ``relectura-pscp.yml``, que cede igual, habría perdido
+semanas. Un turno cedido sigue pendiente: se relanza una vez,
 cuando no quede ingesta en marcha y quepa antes de la siguiente.
 
 ``ml-entrenar.yml`` agrupa entrenamientos con un cron mensual cada uno: el turno
@@ -85,15 +86,16 @@ class Turno:
 
     ``umbral_horas`` es lo que tolera el rescate horario desde el último run.
     ``cada_horas`` y ``minuto`` describen un cron ``M */N * * *`` (con 24 y ``hora``,
-    uno diario ``M H * * *``) y permiten al vigía mirar turno a turno; sin ellos
+    uno diario ``M H * * *``; con 168 y ``dia``, que empieza en el lunes como 0, uno
+    semanal) y permiten al vigía mirar turno a turno; sin ellos
     (los mensuales) usa el mismo umbral. Que coincidan con el YAML lo
     comprueba ``tests/test_unit_rescate_turnos.py``.
 
     ``job`` es el que hace el trabajo, si el workflow tiene otros que pueden ponerlo
     en rojo: con él en verde, el turno está cubierto. ``puerta`` es el que decide si
     ``job`` corre: un run en verde con la puerta hecha y ``job`` no cedió su turno, y no
-    lo cubre. Mientras alguno de ``despues_de``, que van antes en la lista, esté en
-    marcha, el turno no se relanza: queda para la ronda siguiente. Tampoco si al próximo
+    lo cubre. Mientras alguno de ``despues_de`` esté en marcha, o se haya encolado antes
+    en la misma ronda, el turno no se relanza: queda para la ronda siguiente. Tampoco si al próximo
     turno de ``despues_de`` le falta menos de ``hueco``.
     """
 
@@ -101,6 +103,7 @@ class Turno:
     umbral_horas: int
     modelo: str = ""
     cada_horas: int = 0
+    dia: int = 0
     hora: int = 0
     minuto: int = 0
     job: str = ""
@@ -115,7 +118,9 @@ class Turno:
     def inicio(self, momento: datetime) -> datetime:
         """La hora del cron más reciente que no es posterior a ``momento``."""
         medianoche = momento.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-        base = medianoche + timedelta(hours=self.hora, minutes=self.minuto)
+        # Restar días enteros no mueve los turnos diarios ni los de varias horas.
+        lunes = medianoche - timedelta(days=medianoche.weekday())
+        base = lunes + timedelta(days=self.dia, hours=self.hora, minutes=self.minuto)
         periodo = timedelta(hours=self.cada_horas)
         return base + periodo * ((momento - base) // periodo)
 
@@ -137,6 +142,26 @@ TURNOS: tuple[Turno, ...] = (
         minuto=37,
         job="pliegos",
         despues_de=("modelos-ia.yml",),
+    ),
+    # Dura hasta 235 min: la pasada que toque mientras tanto espera en el grupo, y por eso
+    # no puede empezar con una al caer. Va antes que los reprocesos porque su turno es
+    # semanal: si en una ronda faltan los dos, corre este.
+    Turno(
+        "relectura-pscp.yml",
+        umbral_horas=9 * 24,
+        cada_horas=7 * 24,
+        dia=5,
+        hora=21,
+        minuto=52,
+        job="relectura",
+        puerta="puerta",
+        despues_de=(
+            "scrape-daily.yml",
+            "scrape-bulk.yml",
+            "operaciones-datos.yml",
+            "reprocesos.yml",
+        ),
+        hueco=timedelta(minutes=15),
     ),
     # Cede a los que comparten con él el grupo `scrape`: relanzarlo con uno en marcha
     # sería ceder otra vez. Su tope es de 140 min y el vigía lo encola entre las 02:12 y

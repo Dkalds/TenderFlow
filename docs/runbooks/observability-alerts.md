@@ -191,7 +191,8 @@ Alta, una sola vez (**acción humana pendiente**):
 `rescate-turnos.yml` corre cada hora (minuto 41) y relanza por `workflow_dispatch`, con
 la anotación «Turno perdido relanzado», lo que lleva demasiado sin un run
 (`scheduler/rescate_turnos.py::TURNOS`): `scrape-daily.yml` a las 6 h, `healthcheck.yml`
-a las 8 h, `modelos-ia.yml`, `pliegos.yml` y `reprocesos.yml` a las 26 h, y los mensuales (`mantenimiento-mensual.yml` y
+a las 8 h, `modelos-ia.yml`, `pliegos.yml` y `reprocesos.yml` a las 26 h,
+`relectura-pscp.yml` a los 9 días, y los mensuales (`mantenimiento-mensual.yml` y
 los dos modelos de `ml-entrenar.yml`) a los 33 días. No relanza un run fallido ni un
 workflow deshabilitado en la pestaña Actions.
 
@@ -201,9 +202,9 @@ El rescate también es un `schedule` que GitHub descarta. Por eso hace lo mismo,
 minutos y con la misma lista, un hilo de la API de producción
 (`scheduler/vigia_turnos.py`): encola el turno que a los 20 minutos de su hora no tiene
 run. `pliegos.yml` espera a que acabe `modelos-ia.yml` si está en marcha, y
-`reprocesos.yml`, a que no haya ingesta y quepa antes de la siguiente
+`reprocesos.yml` y `relectura-pscp.yml`, a que no haya ingesta ni la haya al caer
 ([reprocesos.md](reprocesos.md#cuándo-corre)). Un `schedule` de `scrape-daily`, `pliegos`,
-`modelos-ia` o `reprocesos` que llega después termina sin repetir la pasada,
+`modelos-ia`, `reprocesos` o `relectura-pscp` que llega después termina sin repetir la pasada,
 salvo que la encolada fallara: entonces hace de reintento.
 
 Entra en GitHub como una **GitHub App**: en cada ronda firma con su clave y pide un token

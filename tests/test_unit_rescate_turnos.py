@@ -335,13 +335,74 @@ def test_una_lectura_fallida_no_relanza_un_turno_hecho(
     assert dispatch.called is relanza
 
 
-def test_los_reprocesos_esperan_a_todo_lo_que_les_haria_ceder() -> None:
+@pytest.mark.parametrize("workflow", ["reprocesos.yml", "relectura-pscp.yml"])
+def test_el_turno_que_cede_espera_a_todo_lo_que_le_haria_ceder(workflow: str) -> None:
     """Uno que falte sería un relanzamiento por ronda mientras durase."""
-    assert set(_REPROCESOS.despues_de) == set(WORKFLOWS_DE_INGESTA)
-    jobs = leer("reprocesos.yml")["jobs"]
+    (turno,) = (t for t in rescate_turnos.TURNOS if t.workflow == workflow)
+    assert set(turno.despues_de) == {*WORKFLOWS_DE_INGESTA, "reprocesos.yml"} - {workflow}
+    jobs = leer(workflow)["jobs"]
     # La API los llama por su `name:` o, sin él, por su clave.
-    for clave in (_REPROCESOS.puerta, _REPROCESOS.job):
+    for clave in (turno.puerta, turno.job):
         assert "name" not in jobs[clave]
+
+
+@pytest.mark.parametrize(
+    ("hora", "en_marcha", "relanzados"),
+    [
+        # Sábado 5: aún es el turno de la semana pasada, que sí corrió.
+        ("05T22:11", (), []),
+        ("05T22:12", (), ["relectura-pscp.yml"]),
+        ("05T22:25", ("scrape-daily.yml",), []),
+        # La pasada de las 00:23 está al caer o aún no se ha encolado.
+        ("06T00:10", (), []),
+        ("06T00:40", (), []),
+        # Los reprocesos de las 01:52 esperan a que acabe, y a la pasada que la esperaba.
+        ("06T02:12", ("relectura-pscp.yml",), []),
+        ("06T02:30", ("scrape-daily.yml",), []),
+        # Si faltan los dos, primero el semanal.
+        ("06T05:10", (), ["relectura-pscp.yml"]),
+        # El turno dura la semana entera: el lunes, si no corrió, sigue pendiente.
+        ("07T05:10", (), ["relectura-pscp.yml"]),
+    ],
+)
+def test_la_relectura_de_pscp_corre_el_sabado_a_su_hora(
+    hora: str, en_marcha: tuple[str, ...], relanzados: list[str]
+) -> None:
+    """Sin ningún run desde las 21:00 del sábado, ni suyo ni de los reprocesos."""
+    ahora = datetime.fromisoformat(f"2026-12-{hora}:00+00:00")
+    umbrales = rescate_turnos.umbrales_del_vigia(ahora)
+    with (
+        patch.object(rescate_turnos, "workflow_activo", return_value=True),
+        patch.object(
+            rescate_turnos, "ultimo_run", return_value=datetime(2026, 12, 5, 21, 0, tzinfo=UTC)
+        ),
+        patch.object(rescate_turnos, "listar_runs", return_value=(0, [])),
+        patch.object(
+            rescate_turnos,
+            "runs_sin_terminar",
+            side_effect=lambda _r, wf, token: int(wf in en_marcha),
+        ),
+        patch.object(rescate_turnos, "record_event"),
+        patch.object(rescate_turnos, "dispatch_workflow", return_value=True) as dispatch,
+    ):
+        assert rescate_turnos.rescatar(
+            {
+                t.clave: umbrales[t.clave]
+                for t in rescate_turnos.TURNOS
+                # El que esté en marcha ya tiene su run.
+                if t.puerta and t.workflow not in en_marcha
+            },
+            **_REPO,
+            ahora=lambda: ahora,
+        )
+    assert [c.args[1] for c in dispatch.call_args_list] == relanzados
+
+
+def test_un_turno_cedido_de_los_reprocesos_no_pisa_el_semanal_de_pscp() -> None:
+    """Entre las pasadas de las 20:23 y las 00:23 cabría, y a las 21:52 seguiría en marcha."""
+    sabado = datetime(2026, 12, 5, 20, 50, tzinfo=UTC)
+    assert not rescate_turnos._cabe(_REPROCESOS, sabado)
+    assert rescate_turnos._cabe(_REPROCESOS, sabado - timedelta(days=1))
 
 
 @pytest.mark.parametrize(
@@ -405,6 +466,10 @@ def test_los_turnos_del_vigia_son_los_cron_del_yaml() -> None:
         crones = _crones(turno.workflow)
         if turno.cada_horas == 24:
             assert crones == [f"{turno.minuto} {turno.hora} * * *"], turno.clave
+        elif turno.cada_horas == 7 * 24:
+            # En cron el domingo es el 0; en Python, el lunes.
+            dia = (turno.dia + 1) % 7
+            assert crones == [f"{turno.minuto} {turno.hora} * * {dia}"], turno.clave
         elif turno.cada_horas:
             assert crones == [f"{turno.minuto} */{turno.cada_horas} * * *"], turno.clave
         else:
@@ -568,6 +633,7 @@ def test_un_run_en_rojo_cubre_el_turno_si_su_trabajo_salio(
         ("modelos-ia.yml", "probar"),
         # Detrás de la puerta va el que trabaja, que no corre si ella no corre.
         ("reprocesos.yml", "puerta"),
+        ("relectura-pscp.yml", "puerta"),
     ],
 )
 def test_un_turno_tardio_pregunta_antes_de_repetir_la_pasada(workflow: str, trabajo: str) -> None:

@@ -11,7 +11,9 @@ name: Relectura completa de PSCP (fin de semana)
 on:
   schedule:
     # Sábado por la noche, tras la pasada de las 20:23 de `scrape-daily.yml`. La de
-    # las 00:23 espera en el grupo `scrape` a que acabe.
+    # las 00:23 espera en el grupo `scrape` a que acabe. GitHub arranca los cron horas
+    # tarde: a su hora lo encola el vigía de la API (scheduler/rescate_turnos.py),
+    # entre las 22:12 y las 22:25.
     - cron: "52 21 * * 6"
   workflow_dispatch: {}
 
@@ -21,10 +23,44 @@ permissions:
   actions: read
 
 jobs:
+  # El vigía de la API encola el turno a los 20 minutos: el `schedule` que llega
+  # después no repite la pasada, salvo que aquella fallara o cediera
+  # (scheduler/rescate_turnos.py). Un dispatch no pregunta.
+  turno:
+    name: ¿Está ya cubierto este turno?
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      cubierto: ${{ steps.mirar.outputs.cubierto }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      - name: Mirar si otro run cubre el turno
+        id: mirar
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          LOG_FORMAT: json
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python -m scheduler.rescate_turnos --cubierto relectura-pscp.yml
+
   # Fuera del grupo `scrape`, por lo mismo que en `reprocesos.yml`: entrar con una
-  # pasada en cola la cancelaría.
+  # pasada en cola la cancelaría. Si cede, el run acaba en verde y el vigía vuelve a
+  # encolar el turno cuando pueda.
   puerta:
-    if: vars.REPROCESOS_ENABLED != 'false'
+    needs: turno
+    # `!cancelled()`: con `turno` omitido (dispatch) o roto, la pasada corre.
+    if: ${{ !cancelled() && needs.turno.outputs.cubierto != 'true' && vars.REPROCESOS_ENABLED != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -43,7 +79,7 @@ jobs:
               n=$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=20&event=$evento" \
                 --jq '[.workflow_runs[] | select(.status != "completed")] | length')
               if [ "$n" != "0" ]; then
-                echo "::warning title=Turno cedido a la ingesta::$wf está en curso o en cola. La relectura queda para el sábado que viene, o se lanza a mano cuando termine."
+                echo "::warning title=Turno cedido a la ingesta::$wf está en curso o en cola. El vigía relanza la relectura cuando termine."
                 echo "libre=false" >> "$GITHUB_OUTPUT"
                 exit 0
               fi
@@ -53,7 +89,8 @@ jobs:
 
   relectura:
     needs: puerta
-    if: needs.puerta.outputs.libre == 'true'
+    # Sin `!cancelled()`, un dispatch lo saltaría: `turno`, dos jobs más atrás, se omite.
+    if: ${{ !cancelled() && needs.puerta.outputs.libre == 'true' }}
     runs-on: ubuntu-latest
     concurrency:
       group: scrape

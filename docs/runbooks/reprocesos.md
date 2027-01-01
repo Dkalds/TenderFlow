@@ -92,7 +92,7 @@ Un campo que el lector no guardaba solo llega volviendo a leer el anuncio. Lo ha
 | --- | --- | --- |
 | `relectura-placsp` | la misma noche, en la hora de la cola de fallos y si esta no gastó el turno | un ZIP mensual, de 2025-01 al mes en curso |
 | `relectura-ted` | con los demás reprocesos | por la API: primero, de una vez, solo los avisos de modificación de 2024-11 a 2026-05; después, todo, un mes por pasada desde 2026-06, que es desde cuando la base tiene TED |
-| `relectura-pscp` | los sábados a las 21:52 UTC, en `relectura-pscp.yml` | todo |
+| `relectura-pscp` | los sábados, entre las 22:12 y las 22:25 UTC, en `relectura-pscp.yml` | todo |
 
 - **No meten expedientes que la base no tenga**, ni avisan de ellos: corrigen lo guardado,
   no amplían el corpus. Cuántos faltan, y de qué mes, sale en el informe mensual
@@ -147,6 +147,12 @@ tanto, después de la pasada que lo impidió, y una sola vez.
 Si el vigía no está, `rescate-turnos.yml` lo relanza pasadas 26 h sin un run que no
 cediera, con las mismas esperas.
 
+`relectura-pscp.yml` funciona igual con su turno semanal: lo encola entre las 22:12 y las
+22:25 del sábado. Si cede, lo relanza cuando no haya nada en marcha ni una pasada a menos de
+15 min, también otro día de la semana, y la pasada que le toque espera a que acabe.
+`rescate-turnos.yml` lo relanza a los 9 días. Si una ingesta llega en el minuto que tarda en
+prepararse, ya pasada la puerta, suelta el sitio y espera al sábado siguiente: entonces lanzalo a mano.
+
 ## Convivencia con la ingesta
 
 Escribe con el grupo de concurrency `scrape` ([ADR-012](../adr/ADR-012-plano-unico-orquestacion.md)),
@@ -159,9 +165,9 @@ ingesta que llegue entonces espera en la cola a que acabe. Encolado a su hora, e
 termina, si agota todos sus topes, hacia las 05:00; el vigía encola la pasada de las 04:23
 entre las 04:43 y las 04:56, así que esperaría unos 15 min, y hasta 35 si GitHub la trae puntual.
 
-`relectura-pscp.yml` también cede si encuentra este workflow en marcha, y nadie lo relanza:
-si GitHub lo arranca el domingo entre las 02:12 y las 05:00, pasa al sábado siguiente. Si se
-repite, lanzalo a mano.
+`relectura-pscp.yml` tampoco entra con este workflow en marcha. La noche del sábado va ella
+primero: si a las 02:12 sigue, los reprocesos esperan a que acabe y a la pasada de ingesta que
+tenía en cola, y corren el domingo, normalmente tras la de las 04:23.
 
 Si la web de PLACSP va lenta (el 2026-12-30 tardó 36 min en un ZIP), la descarga se
 corta a los 50 min de pasada y ese mes se repite entero la noche siguiente. No es un
