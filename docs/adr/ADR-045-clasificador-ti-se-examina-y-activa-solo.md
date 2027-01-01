@@ -88,6 +88,12 @@ clave no vieran, y daba por encima del umbral a la mayoría de lo que puntuaba (
     donde deben decir que no. El listón es el del punto 2. Hasta aprobarlo no deciden nada. Si
     una pareja lo suspende, la siguiente lee la semana desde el principio; se avisa cuando no
     queda ninguna.
+
+    **Las nombradas que falten se buscan** (2027-01-01). La primera muestra trajo 3 en 83
+    contratos: al azar, los 40 tardarían unos tres meses, lo que dura la ventana, y el aprobado
+    iría y vendría. Salen de los órganos de esa semana a los que la muestra no llegó, así que
+    ninguno cuenta dos veces, y solo cuentan para el control. Qué es una nombrada, lo que se
+    pregunta y el listón no cambian.
 12. **Una palabra de serie se apaga** con 16 órganos y la cota **alta** del IC95 de su precisión
     por debajo de 0,70: ni siendo generosos acierta lo que se le pide. **Vuelve** cuando la cota
     baja llega a 0,70. En medio no se toca. Si falla en los títulos se apaga en todas partes; si

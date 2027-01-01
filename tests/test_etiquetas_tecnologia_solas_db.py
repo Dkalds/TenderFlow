@@ -494,6 +494,48 @@ def test_la_semana_sigue_donde_se_quedo_y_no_repite(monkeypatch: pytest.MonkeyPa
     assert "C0" not in json.dumps(registro.datos), "se guardan recuentos, no contratos"
 
 
+def test_el_control_que_falta_sale_de_los_organos_que_la_muestra_no_alcanza(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Al azar casi ningún contrato nombra a un fabricante: sin buscarlos no había veredicto."""
+    monkeypatch.setattr(muestra_tecnologias, "SEMANAS", 1)
+    monkeypatch.setattr(muestra_tecnologias, "CASOS", 4)
+    monkeypatch.setattr(examen, "CONTROLES_POR_CLASE", 6)
+    for i in range(20):
+        _contrato(
+            f"N{i}",
+            f"Contrato N{i}. Soporte de Salesforce. {_RELLENO * 50}",
+            titulo="Soporte de Salesforce",
+            tecnologia="SALESFORCE",
+        )
+        # Ni el que no lo nombra en el pliego ni el que no lo nombra en el título.
+        _contrato(
+            f"P{i}",
+            f"Contrato P{i}. Trabajos varios. {_RELLENO * 50}",
+            titulo="Soporte de Salesforce",
+            tecnologia="SALESFORCE",
+        )
+        _contrato(f"T{i}", f"Contrato T{i}. Salesforce. {_RELLENO * 50}", tecnologia="SALESFORCE")
+    leidos = _lector(monkeypatch, lambda tec, texto: tec == "SALESFORCE")
+    turnos = iter([True] * 6 + [False])
+
+    primera = muestra_tecnologias.ampliar(seguir=lambda: next(turnos), hoy=_HOY)
+    assert (primera.casos, primera.completa) == (4, False)
+    segunda = muestra_tecnologias.ampliar(seguir=lambda: True, hoy=_HOY)
+    assert (segunda.casos, segunda.completa) == (0, True)
+
+    control = muestra_tecnologias.ventana().controles[_CLAVE]["nombrada"]
+    assert (control.leidos, control.con_consenso, control.aciertos) == (6, 6, 6)
+    # Un voto por órgano, y los del control no cuentan como muestra.
+    assert len({t.split(".")[0] for t in leidos}) == len(leidos)
+    assert all("Contrato N" in t for t in leidos[4:])
+    (registro,) = registros.todos(registros.MUESTRA_TECNOLOGIAS)
+    assert registro.datos["casos"] == 4
+    assert registro.datos["control"]["ajena"][0] == 4
+    assert sum(n for _, n in registro.datos["etiquetas"].values()) == 4
+    assert muestra_tecnologias.ampliar(seguir=lambda: True, hoy=_HOY).controles == 0
+
+
 def test_no_se_pregunta_por_un_pliego_mal_extraido(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(muestra_tecnologias, "SEMANAS", 1)
     _contrato("ROTO", "xq zrt Salesforce " * 400, tecnologia="SALESFORCE")
