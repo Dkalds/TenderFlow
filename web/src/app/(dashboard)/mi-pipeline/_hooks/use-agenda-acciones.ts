@@ -239,6 +239,8 @@ export function useAgendaAcciones() {
     descartar,
     posponer,
     completarTarea,
+    /** La tarea que se está cerrando: su casilla sale ya marcada mientras la API confirma. */
+    completando: actualizarTarea.isPending ? actualizarTarea.variables?.taskId : null,
     apuntarAccion,
     apuntando: crearTarea.isPending,
     decidir,

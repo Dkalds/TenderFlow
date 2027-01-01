@@ -125,12 +125,12 @@ test("una oportunidad va del Radar a la oferta en preparación, con sus cinco vi
   });
   await esperarFase(page, "Preparando oferta");
 
-  // ── En la Agenda, su día sale abierto con su ficha ───────────────────────
-  // Es lo único de esta cuenta con fecha, así que se entra por él.
+  // ── En la Agenda está en su día, y dice qué toca hacer ───────────────────
   await page.goto("/mi-pipeline");
-  const dias = page.getByRole("list", { name: "Días" });
-  await expect(dias.getByRole("article", { name: TITULO })).toBeVisible({ timeout: 20_000 });
-  await expect(dias.getByRole("button", { expanded: true })).toHaveCount(1);
+  const dias = page.getByRole("group", { name: "Tus compromisos por días" });
+  await expect(dias.getByRole("listitem").filter({ hasText: TITULO })).toContainText("Presentar la oferta", {
+    timeout: 20_000,
+  });
 
   // ── Una tarea para preparar la oferta, en la lista ───────────────────────
   await page.getByRole("button", { name: "Ver en lista" }).click();

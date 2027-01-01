@@ -154,39 +154,6 @@ describe("tema oscuro: texto sobre superficies tintadas", () => {
   });
 });
 
-describe.each(["claro", "oscuro"] as const)("las tiras de la Agenda, tema %s", (tema) => {
-  const DIAS = Array.from({ length: 15 }, (_, indice) => indice + 1);
-  /** El día está cerca hasta el 7. La mezcla es la de `dia-cerca-*` y `dia-lejos-*` en `globals.css`. */
-  const cerca = (dia: number) => dia <= 7;
-  const fondo = (dia: number): Rgb =>
-    cerca(dia)
-      ? mezcla(color(tema, "dia-7"), color(tema, "dia-1"), (dia - 1) / 6)
-      : mezcla(color(tema, "dia-15"), color(tema, "dia-8"), (dia - 8) / 7);
-  const tinta = (dia: number) => color(tema, cerca(dia) ? "dia-cerca-foreground" : "dia-lejos-foreground");
-
-  it("la mezcla que se mide aquí es la que pinta la hoja", () => {
-    expect(HOJA).toContain("hsl(var(--dia-7)) calc((--value(integer) - 1) / 6 * 100%), hsl(var(--dia-1))");
-    expect(HOJA).toContain("hsl(var(--dia-15)) calc((--value(integer) - 8) / 7 * 100%), hsl(var(--dia-8))");
-    expect(HOJA).toContain("hsl(var(--destructive)) 10%, hsl(var(--card))");
-  });
-
-  it.each(DIAS)("el rótulo del día %i pasa 4,5:1 sobre su tira, también con el puntero encima", (dia) => {
-    expect(ratioContraste(tinta(dia), fondo(dia))).toBeGreaterThanOrEqual(AA_TEXTO);
-    // `hover:bg-current/6` en `tira.tsx`.
-    expect(ratioContraste(tinta(dia), mezcla(tinta(dia), fondo(dia), 0.06))).toBeGreaterThanOrEqual(AA_TEXTO);
-  });
-
-  it("lo cercano es lo que más se separa del papel, y se va apagando día a día", () => {
-    const separacion = DIAS.map((dia) => ratioContraste(fondo(dia), color(tema, "background")));
-    expect(separacion).toEqual([...separacion].sort((a, b) => b - a));
-  });
-
-  it("lo atrasado se lee sobre su rojo pálido", () => {
-    const palido = mezcla(color(tema, "destructive"), color(tema, "card"), 0.1);
-    expect(ratioContraste(color(tema, "destructive"), palido)).toBeGreaterThanOrEqual(AA_TEXTO);
-  });
-});
-
 describe("el marco y las cotas", () => {
   // El marco (rail, cabecera de la portada) va igual en los dos temas: sus tokens
   // solo están en `:root`. El par `sol`/`rail` es el anillo de foco.

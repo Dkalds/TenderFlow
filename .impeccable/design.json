@@ -938,7 +938,7 @@
     "dos": [
       "Do usa los tokens semánticos (`bg-card`, `text-muted-foreground`) y la escala `text-tf-*`.",
       "Do transiciona color, fondo y borde en los cambios de estado, a 150 ms por defecto y ≤ 200 ms en la UI operativa, con las curvas propias (`--ease-out`, `--ease-in-out`, `--ease-drawer`).",
-      "Do mueve solo con `transform` y `opacity`, y respeta `prefers-reduced-motion` conservando los fundidos de opacidad y color. La excepción es lo que se despliega en su sitio (un acordeón, una tira del abanico).",
+      "Do mueve solo con `transform` y `opacity`, y respeta `prefers-reduced-motion` conservando los fundidos de opacidad y color. La excepción es lo que se despliega en su sitio (un acordeón).",
       "Do pinta las cifras, las barras de puntuación y las de progreso en su valor."
     ],
     "donts": [
