@@ -15,8 +15,6 @@ export interface EstadoCriba {
   criba: Criba | null;
   /** Es la de esta respuesta; si no, la de antes mientras llega. */
   actual: boolean;
-  /** No hay nada que dibujar todavía, pero lo habrá. */
-  esperando: boolean;
 }
 
 export function useCriba(respuesta: Respuesta | null): EstadoCriba {
@@ -37,9 +35,5 @@ export function useCriba(respuesta: Respuesta | null): EstadoCriba {
     retry: false,
     meta: META_ERROR_EN_LINEA,
   });
-  return {
-    criba: consulta.data ?? null,
-    actual: !consulta.isPlaceholderData,
-    esperando: consulta.isLoading,
-  };
+  return { criba: consulta.data ?? null, actual: !consulta.isPlaceholderData };
 }

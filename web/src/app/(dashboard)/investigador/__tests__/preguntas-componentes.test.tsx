@@ -4,7 +4,7 @@
  */
 
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("@/hooks/use-meta-filters", () => ({
@@ -23,78 +23,23 @@ vi.mock("@/components/pliego/pagina-pliego-dialog", () => ({
       </div>
     ),
 }));
+// Lo que se dibuja de una respuesta lo prueba `dibujos.test.tsx`: aquí la respuesta va sin él, como si fallara.
+const criba = vi.hoisted(() => ({ pasos: null as number[] | null }));
+vi.mock("../_hooks/use-criba", () => ({
+  useCriba: () => ({ criba: criba.pasos && { pasos: criba.pasos }, actual: true }),
+}));
+// Los contratos de una parte de la respuesta son otra petición.
+const usePregunta = vi.hoisted(() => vi.fn());
+vi.mock("../_hooks/use-preguntas", async (original) => ({
+  ...(await original<typeof import("../_hooks/use-preguntas")>()),
+  usePregunta,
+}));
 
 import type { PreguntasInvestigador } from "../_hooks/use-conversacion";
-import type { Respuesta } from "../_hooks/use-preguntas";
-import type { Contrato } from "../_lib/ficha";
 import { InvestigadorRespuesta } from "../_components/investigador-respuesta";
 import { InvestigadorSearchBar } from "../_components/investigador-search-bar";
-
-function contrato(extra: Partial<Contrato> = {}): Contrato {
-  return {
-    id_externo: "EXP-1",
-    titulo: "Mantenimiento SAP",
-    organo: "INTA",
-    estado: "ADJ",
-    ccaa: "Madrid",
-    fecha_publicacion: "2025-03-10",
-    fecha_limite: null,
-    fecha_adjudicacion: "2025-06-02",
-    vence: null,
-    adjudicatarias: ["ACME SL"],
-    presupuesto: 100000,
-    adjudicado: 80000,
-    baja_pct: 20,
-    baja_base: 100000,
-    baja_adjudicado: 80000,
-    tarifa: null,
-    dudas: [],
-    ...extra,
-  };
-}
-
-function respuesta(extra: Partial<Respuesta> = {}): Respuesta {
-  return {
-    salida: "resultado",
-    motivo: null,
-    asunto: null,
-    otra_pregunta: false,
-    total: 0,
-    total_dudosos: 0,
-    contratos: [],
-    dudosos: [],
-    cercanos: [],
-    ranking: [],
-    cifras: [],
-    avisos: [],
-    organismos: [],
-    sin_resolver: [],
-    ...extra,
-  };
-}
-
-function preguntas(extra: Partial<PreguntasInvestigador> = {}): PreguntasInvestigador {
-  return {
-    activas: true,
-    modo: "pregunta",
-    caida: null,
-    respuesta: respuesta(),
-    contratos: [],
-    ficha: { tecnologias: ["SAP"] },
-    anteriores: [],
-    cargando: false,
-    leyendo: false,
-    actualizando: false,
-    error: null,
-    reintentar: vi.fn(),
-    corregir: vi.fn(),
-    mostrarMas: null,
-    cargandoMas: false,
-    comoPalabras: vi.fn(),
-    nueva: vi.fn(),
-    ...extra,
-  };
-}
+import type { Ficha } from "../_lib/ficha";
+import { contrato, fichaLeida, preguntas, respuesta } from "./datos";
 
 function verRespuesta(p: PreguntasInvestigador, onAlternar = vi.fn()) {
   render(<InvestigadorRespuesta preguntas={p} seleccion={[]} seleccionLlena={false} onAlternar={onAlternar} />);
@@ -106,7 +51,7 @@ function verCaja(p: PreguntasInvestigador, extra: Partial<Parameters<typeof Inve
     onTextoChange: vi.fn(),
     onSubmit: vi.fn(),
     busy: false,
-    history: [],
+    onNueva: vi.fn(),
     ambito: [],
     ambitoAplicado: true,
     onAmbitoAplicadoChange: vi.fn(),
@@ -125,16 +70,25 @@ function verCaja(p: PreguntasInvestigador, extra: Partial<Parameters<typeof Inve
 
 /** El texto con espacios corrientes: los importes llevan uno que no parte línea. */
 const texto = (elemento: HTMLElement) => elemento.textContent!.replace(/\u00a0/g, " ");
+const ordenar = (orden: string) =>
+  fireEvent.change(screen.getByRole("combobox", { name: "Ordenar por" }), { target: { value: orden } });
+/** El titular de la banda. */
+const titular = () => texto(screen.getByRole("heading", { level: 2 })).trim();
 
+beforeEach(() => {
+  usePregunta.mockReturnValue({ respuesta: respuesta({ total: 1 }), contratos: [contrato()], error: null });
+});
 afterEach(() => {
   cleanup();
   descargarBlob.mockReset();
+  usePregunta.mockReset();
+  criba.pasos = null;
 });
 
 describe("la caja", () => {
   it("dice que la IA lee la frase y deja no usarla antes de enviar nada", () => {
     const p = preguntas({ respuesta: null, ficha: null });
-    verCaja(p);
+    verCaja(p, { enBlanco: true });
     expect(screen.getByRole("button", { name: "Preguntar" })).toBeEnabled();
     expect(screen.getByText(/La IA lee tu frase/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Buscar como palabras" }));
@@ -149,6 +103,20 @@ describe("la caja", () => {
     expect(p.corregir).toHaveBeenCalledWith({ tecnologias: ["SAP"], procedimiento: ["1"] });
   });
 
+  it("cada filtro dice con cuántos contratos deja, y el último es el total", () => {
+    criba.pasos = [1204];
+    const ficha: Ficha = { tecnologias: ["SAP"], baja_min: 20 };
+    const conBaja = { ficha, respuesta: respuesta({ total: 3, ficha: fichaLeida(ficha) }) };
+    verCaja(preguntas(conBaja));
+    const quedan = (n: number) => expect.stringMatching(new RegExp(`^Quedan ?${n}$`));
+    expect(screen.getByRole("button", { name: /SAP/ })).toHaveAccessibleDescription(quedan(1204));
+    expect(screen.getByRole("button", { name: /Baja/ })).toHaveAccessibleDescription(quedan(3));
+    cleanup();
+    // Mientras llega otra respuesta, los números son de otros filtros.
+    verCaja(preguntas({ ...conBaja, actualizando: true }));
+    expect(screen.getByRole("button", { name: /Baja/ })).not.toHaveAccessibleDescription();
+  });
+
   it("enseña qué organismos entraron por el ministerio", () => {
     verCaja(preguntas({ respuesta: respuesta({ organismos: ["INTA", "ISDEFE"] }) }));
     expect(screen.getByText("2 organismos incluidos")).toBeInTheDocument();
@@ -157,10 +125,10 @@ describe("la caja", () => {
 
   it("dice de qué frases parte y deja empezar otra, con el foco en la caja", () => {
     const p = preguntas({ anteriores: ["SAP en defensa", "¿y en Madrid?"] });
-    verCaja(p);
+    const { onNueva } = verCaja(p);
     expect(screen.getByText("«SAP en defensa», «¿y en Madrid?»")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Nueva pregunta" }));
-    expect(p.nueva).toHaveBeenCalled();
+    expect(onNueva).toHaveBeenCalled();
     expect(screen.getByRole("textbox", { name: "Busca o pregunta" })).toHaveFocus();
   });
 
@@ -172,14 +140,14 @@ describe("la caja", () => {
   it("avisa de que el ámbito de la barra no acota las preguntas", () => {
     verCaja(preguntas(), { ambito: ["Madrid"] });
     expect(screen.getByText(/El ámbito de la barra no se aplica a las preguntas/)).toBeInTheDocument();
-    expect(screen.queryByText("Ámbito aplicado")).toBeNull();
+    expect(screen.queryByText(/Tu ámbito está aplicado/)).toBeNull();
   });
 
   it("si la IA no está, dice que se buscaron las palabras y deja reintentar", () => {
     const p = preguntas({ modo: "palabras", caida: "ia_no_disponible", respuesta: null, ficha: null });
     verCaja(p, { ambito: ["Madrid"] });
     expect(screen.getByText(/La IA no ha respondido/)).toBeInTheDocument();
-    expect(screen.getByText("Ámbito aplicado")).toBeInTheDocument();
+    expect(screen.getByText("Tu ámbito está aplicado: Madrid.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Volver a preguntar" }));
     expect(p.reintentar).toHaveBeenCalled();
   });
@@ -206,11 +174,15 @@ describe("la espera y las salidas sin lista", () => {
     expect(p.reintentar).toHaveBeenCalled();
   });
 
-  it("lo que no se publica se dice, y no se sustituye por una lista", () => {
-    verRespuesta(preguntas({ respuesta: respuesta({ salida: "sin_datos", motivo: "Los sueldos no se publican." }) }));
-    expect(screen.getByText("Eso no se publica")).toBeInTheDocument();
+  it("lo que no se publica se dice, y no se sustituye por una lista: buscar las palabras es cosa de quien pregunta", () => {
+    const p = preguntas({ respuesta: respuesta({ salida: "sin_datos", motivo: "Los sueldos no se publican." }) });
+    verRespuesta(p);
+    expect(titular()).toBe("Eso no se publica");
     expect(screen.getByText("Los sueldos no se publican.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Buscar como palabras" })).toBeNull();
+    expect(screen.queryByRole("list")).toBeNull();
+    expect(p.comoPalabras).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Buscar como palabras" }));
+    expect(p.comoPalabras).toHaveBeenCalled();
   });
 
   it("un lector de pantalla oye la respuesta en la misma región que la espera", () => {
@@ -237,11 +209,11 @@ describe("la espera y las salidas sin lista", () => {
 describe("el listado", () => {
   it("cada contrato enseña los importes que explican su baja", () => {
     verRespuesta(preguntas({ respuesta: respuesta({ total: 1 }), contratos: [contrato()] }));
-    expect(screen.getByRole("heading", { name: "1 contrato" })).toBeInTheDocument();
+    expect(titular()).toBe("1 contrato.");
+    expect(screen.getByRole("heading", { level: 3, name: "Contratos" })).toBeInTheDocument();
     const tarjeta = texto(screen.getByRole("article"));
-    expect(tarjeta).toContain("Presupuesto 100.000 €");
-    expect(tarjeta).toContain("Adjudicado 80.000 €");
-    expect(tarjeta).toContain("Baja 20,0%");
+    expect(tarjeta).toContain("80.000 € de 100.000 € de presupuesto");
+    expect(tarjeta).toContain("Baja del 20%");
     expect(tarjeta).toContain("Adjudicado el 2 jun 2025");
     expect(tarjeta).toContain("ACME SL");
   });
@@ -253,7 +225,7 @@ describe("el listado", () => {
         contratos: [contrato({ baja_pct: 50, baja_base: 10000, baja_adjudicado: 5000 })],
       }),
     );
-    expect(texto(screen.getByRole("article"))).toMatch(/Baja 50,0% \(10\.?000 € → 5\.?000 €\)/);
+    expect(texto(screen.getByRole("article"))).toMatch(/Baja del 50%10\.?000 € → 5\.?000 €/);
   });
 
   it("los dudosos van aparte, con su motivo dicho una sola vez si es el mismo", () => {
@@ -268,8 +240,9 @@ describe("el listado", () => {
         }),
       }),
     );
-    expect(screen.getByRole("heading", { name: "Ningún contrato confirmado" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "2 dudosos" })).toBeInTheDocument();
+    expect(titular()).toMatch(/^Ninguno lo cumple\.\s*Dos están en duda\.$/);
+    const dudosos = screen.getByRole("region", { name: "2 dudosos" });
+    expect(within(dudosos).getAllByRole("article")).toHaveLength(2);
     expect(screen.getAllByText(/No consta si el presupuesto lleva IVA/)).toHaveLength(1);
   });
 
@@ -282,8 +255,16 @@ describe("el listado", () => {
 
   it("los más cercanos solo salen cuando no hay ninguno", () => {
     verRespuesta(preguntas({ respuesta: respuesta({ cercanos: [contrato({ baja_pct: 14 })] }) }));
-    expect(screen.getByRole("heading", { name: "Ningún contrato cumple todo lo que pides" })).toBeInTheDocument();
+    expect(titular()).toBe("Ninguno lo cumple.");
     expect(screen.getByRole("heading", { name: "Los más cercanos" })).toBeInTheDocument();
+    cleanup();
+    verRespuesta(
+      preguntas({
+        respuesta: respuesta({ total: 1, cercanos: [contrato()] }),
+        contratos: [contrato({ baja_pct: 25 })],
+      }),
+    );
+    expect(screen.queryByRole("heading", { name: "Los más cercanos" })).toBeNull();
   });
 
   it("dice qué nombre no está en ningún contrato, y lo que la respuesta no cubre", () => {
@@ -303,7 +284,7 @@ describe("el listado", () => {
         contratos: [contrato({ tarifa: { perfil: "Jefe de proyecto", eur_hora: 62.5, documento_id: 7, pagina: 12 } })],
       }),
     );
-    expect(texto(screen.getByRole("article"))).toContain("Jefe de proyecto: 62,50 €/hora");
+    expect(texto(screen.getByRole("article"))).toContain("62,50 €/horaJefe de proyecto");
     fireEvent.click(screen.getByRole("button", { name: "Ver en el pliego, p. 12" }));
     expect(await screen.findByRole("dialog")).toHaveTextContent("documento 7, página 12");
   });
@@ -315,7 +296,7 @@ describe("el listado", () => {
       mostrarMas: vi.fn(),
     });
     verRespuesta(p);
-    fireEvent.click(screen.getByRole("button", { name: "Mayor importe" }));
+    ordenar("importe");
     expect(p.corregir).toHaveBeenCalledWith({ tecnologias: ["SAP"], orden: "importe" });
     fireEvent.click(screen.getByRole("button", { name: "Mostrar más" }));
     expect(p.mostrarMas).toHaveBeenCalled();
@@ -323,10 +304,10 @@ describe("el listado", () => {
 
   it("ordenar por baja aparta las dudosas: solo se ofrece si ya se pregunta por la baja", () => {
     verRespuesta(preguntas({ respuesta: respuesta({ total: 30 }), contratos: [contrato()] }));
-    expect(screen.queryByRole("button", { name: "Mayor baja" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Mayor baja" })).toBeNull();
     cleanup();
     verRespuesta(preguntas({ ficha: { baja_min: 20 }, respuesta: respuesta({ total: 30 }), contratos: [contrato()] }));
-    expect(screen.getByRole("button", { name: "Mayor baja" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Mayor baja" })).toBeInTheDocument();
   });
 
   it("si el orden pedido deja la lista vacía, se puede volver al de antes", () => {
@@ -335,14 +316,14 @@ describe("el listado", () => {
       respuesta: respuesta({ total_dudosos: 1, dudosos: [contrato({ dudas: ["iva_desconocido"] })] }),
     });
     verRespuesta(p);
-    fireEvent.click(screen.getByRole("button", { name: "Más recientes" }));
+    ordenar("recientes");
     expect(p.corregir).toHaveBeenCalledWith({ tecnologias: ["SAP"], orden: "recientes" });
   });
 
   it("si falla «Mostrar más», lo que había sigue y se puede reintentar", () => {
     const p = preguntas({ respuesta: respuesta({ total: 30 }), contratos: [contrato()], error: new Error("x") });
     verRespuesta(p);
-    expect(screen.getByRole("heading", { name: "30 contratos" })).toBeInTheDocument();
+    expect(titular()).toBe("30 contratos.");
     expect(screen.queryByText("No se pudo responder a tu pregunta")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(p.reintentar).toHaveBeenCalled();
@@ -376,17 +357,64 @@ describe("el listado", () => {
 });
 
 describe("rankings y cifras", () => {
-  it("de cada empresa se llega a sus contratos", () => {
+  const DOS = [
+    { clave: "1", nombre: "ACME SL", contratos: 3, importe: 250000 },
+    { clave: "2", nombre: "GLOBEX SA", contratos: 2, importe: 900000 },
+  ];
+
+  it("de cada empresa se ven sus contratos al lado, y se llega a ellos", () => {
     const p = preguntas({
       ficha: { tecnologias: ["SAP"], salida: "ranking_empresas" },
-      respuesta: respuesta({ ranking: [{ clave: "1", nombre: "ACME SL", contratos: 3, importe: 250000 }] }),
+      respuesta: respuesta({
+        ranking: DOS,
+        resumen_ranking: {
+          nombres: 2,
+          con_nombre: 5,
+          participaciones: 5,
+          contratos: 7,
+          primero_por_la_otra: DOS[1],
+        },
+      }),
     });
     verRespuesta(p);
-    expect(screen.getByRole("heading", { name: "Empresas con más contratos ganados" })).toBeInTheDocument();
-    const fila = within(screen.getByRole("table")).getAllByRole("row")[1];
-    expect(texto(fila)).toContain("250.000 €");
-    fireEvent.click(within(fila).getByRole("button", { name: "ACME SL" }));
-    expect(p.corregir).toHaveBeenCalledWith({ tecnologias: ["SAP"], empresas: ["ACME SL"] });
+    expect(titular()).toMatch(/^ACME gana más veces\.\s*GLOBEX, más dinero\.$/);
+    expect(screen.getByText("De 7 contratos, 5 tienen ganador publicado.")).toBeInTheDocument();
+
+    const fila = within(screen.getByRole("table")).getAllByRole("row")[2];
+    expect(texto(fila)).toContain("900.000 €");
+    fireEvent.click(within(fila).getByRole("button", { name: "GLOBEX SA" }));
+    expect(within(fila).getByRole("button", { name: "GLOBEX SA" })).toHaveAttribute("aria-pressed", "true");
+    // Sin cambiar la pregunta: es otra petición, que no vuelve a pasar por la IA.
+    expect(usePregunta).toHaveBeenLastCalledWith({
+      ficha: { tecnologias: ["SAP"], empresas: ["GLOBEX SA"], orden: "importe" },
+    });
+    const suyos = screen.getByRole("region", { name: "GLOBEX SA" });
+    expect(within(suyos).getByRole("article")).toBeInTheDocument();
+    expect(p.corregir).not.toHaveBeenCalled();
+    fireEvent.click(within(suyos).getByRole("button", { name: "Ver los contratos" }));
+    expect(p.corregir).toHaveBeenCalledWith({ tecnologias: ["SAP"], empresas: ["GLOBEX SA"] });
+  });
+
+  it("con un empate en cabeza no dice que gane nadie", () => {
+    const empate = DOS.map((fila) => ({ ...fila, contratos: 3 }));
+    verRespuesta(preguntas({ ficha: { salida: "ranking_empresas" }, respuesta: respuesta({ ranking: empate }) }));
+    expect(titular()).toBe("Empresas con más contratos ganados.");
+  });
+
+  it("el ranking se ordena por importe sin volver a preguntar a la IA", () => {
+    const p = preguntas({ ficha: { salida: "ranking_empresas" }, respuesta: respuesta({ ranking: DOS }) });
+    verRespuesta(p);
+    fireEvent.click(screen.getByRole("button", { name: "Por importe" }));
+    expect(p.corregir).toHaveBeenCalledWith({ salida: "ranking_empresas", medida: "importe" });
+  });
+
+  it("si los contratos del elegido no llegan, la tabla sigue y se puede reintentar", () => {
+    const refetch = vi.fn();
+    usePregunta.mockReturnValue({ respuesta: null, contratos: [], error: new Error("x"), refetch });
+    verRespuesta(preguntas({ ficha: { salida: "ranking_empresas" }, respuesta: respuesta({ ranking: DOS }) }));
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(refetch).toHaveBeenCalled();
   });
 
   it("una cifra dice con cuántos contratos se calculó y lleva a ellos", () => {
@@ -395,8 +423,9 @@ describe("rankings y cifras", () => {
       respuesta: respuesta({ cifras: [{ anio: null, valor: 18.25, contratos: 40 }] }),
     });
     verRespuesta(p);
+    expect(titular()).toMatch(/^Baja media del 18,[23] ?%\s*en 40 contratos\.$/);
     expect(screen.getByText("Baja media")).toBeInTheDocument();
-    expect(screen.getByText(/18,3|18,2/)).toBeInTheDocument();
+    expect(screen.getByText(/^18,[23]/)).toBeInTheDocument();
     expect(screen.getByText("De 40 contratos")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Ver los contratos" }));
     expect(p.corregir).toHaveBeenCalledWith({ baja_min: -100 });
@@ -405,7 +434,7 @@ describe("rankings y cifras", () => {
   it("dice qué más sale al abrir una fila del ranking", () => {
     const ranking = [{ clave: "1", nombre: "Ministerio de Defensa", contratos: 3, importe: null }];
     verRespuesta(preguntas({ ficha: { salida: "ranking_organos" }, respuesta: respuesta({ ranking }) }));
-    expect(screen.getByText(/salen también los contratos de los que dependen de él/)).toBeInTheDocument();
+    expect(screen.getByText(/Salen también los contratos de los organismos que dependen de él/)).toBeInTheDocument();
     cleanup();
     verRespuesta(preguntas({ ficha: { salida: "ranking_empresas" }, respuesta: respuesta({ ranking }) }));
     expect(screen.getByText(/otras con un nombre parecido/)).toBeInTheDocument();
@@ -435,7 +464,7 @@ describe("rankings y cifras", () => {
       }),
     });
     verRespuesta(p);
-    expect(screen.getByRole("heading", { name: "No hay ningún contrato con el que calcularlo" })).toBeInTheDocument();
+    expect(titular()).toMatch(/^No hay ningún contrato\s*con el que calcularlo\.$/);
     expect(screen.queryByText(/Ningún contrato cumple/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Ver los contratos" }));
     expect(p.corregir).toHaveBeenCalledWith({ ccaa: ["Madrid"] });
@@ -448,7 +477,7 @@ describe("rankings y cifras", () => {
         respuesta: respuesta({ cifras: [{ anio: null, valor: 0, contratos: 0 }] }),
       }),
     );
-    expect(screen.getByText("Ningún contrato cumple todo lo que pides")).toBeInTheDocument();
+    expect(titular()).toBe("Ningún contrato cumple todo lo que pides.");
   });
 
   it("si a los apartados les falta un dato que la lista exige, no se ofrece abrir una lista vacía", () => {
@@ -461,7 +490,7 @@ describe("rankings y cifras", () => {
         }),
       }),
     );
-    expect(screen.getByRole("heading", { name: "Ningún contrato confirmado" })).toBeInTheDocument();
+    expect(titular()).toBe("Ningún contrato confirmado.");
     expect(screen.queryByRole("button", { name: "Ver los contratos" })).toBeNull();
   });
 
@@ -474,7 +503,7 @@ describe("rankings y cifras", () => {
       }),
     });
     verRespuesta(p);
-    expect(screen.getByRole("heading", { name: "Ningún contrato confirmado" })).toBeInTheDocument();
+    expect(titular()).toBe("Ningún contrato confirmado.");
     fireEvent.click(screen.getByRole("button", { name: "Ver los contratos" }));
     expect(p.corregir).toHaveBeenCalledWith({ tecnologias: ["SAP"] });
   });

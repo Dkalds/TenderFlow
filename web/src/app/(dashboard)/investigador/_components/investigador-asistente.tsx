@@ -1,16 +1,15 @@
 "use client";
 
 /**
- * La barra del asistente, encima de la lista de resultados: sobre qué
- * responderá y cómo abrirlo. Comparte línea con «Opciones avanzadas», que es
- * quien pone el panel (`InvestigadorConfigPanel`).
+ * El asistente, desde la lista: sobre qué responderá y cómo abrirlo. Sin nada
+ * marcado va en la línea de «Opciones avanzadas», al final; con algo marcado, en
+ * una barra que acompaña a la lista (`page.tsx`).
  *
- * Hasta 2026-10 aquí había un chat propio, en un panel junto a la lista. Hoy
- * la conversación es la del asistente único de la consola, que se abre a un
+ * La conversación es la del asistente único de la consola, que se abre a un
  * lado sin tapar la lista (no es modal, y esta pantalla le deja el hueco): se
  * siguen marcando resultados con él abierto, y la siguiente pregunta ya va
- * sobre lo marcado. Esta barra dice el alcance —todas las licitaciones o los
- * resultados marcados, hasta tres, que se quitan desde aquí— y ofrece la
+ * sobre lo marcado. Aquí se dice el alcance —todas las licitaciones o los
+ * resultados marcados, hasta tres, que se quitan desde aquí— y se ofrece la
  * pregunta obvia de cada caso.
  */
 
@@ -18,7 +17,7 @@ import { X } from "lucide-react";
 import { ROTULO_DATO } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import type { FiltrosCorpus } from "@/lib/api-types";
-import { alcanceDelCorpus } from "@/lib/asistente-store";
+import { alcanceDelCorpus, MAX_EXPEDIENTES_ASISTENTE } from "@/lib/asistente-store";
 import type { ExpedienteMarcado } from "../_hooks/use-investigador";
 
 interface Props {
@@ -36,9 +35,13 @@ interface Props {
 export function InvestigadorAsistente({ consulta, filtros, seleccion, onPreguntar, onQuitar, onAbrir }: Props) {
   return (
     <>
-      <h2 className="text-tf-body font-semibold">Asistente</h2>
+      <h2 className="text-tf-body font-semibold">
+        {seleccion.length === 0
+          ? "Asistente"
+          : `${seleccion.length} de ${MAX_EXPEDIENTES_ASISTENTE} ${seleccion.length === 1 ? "marcado" : "marcados"}`}
+      </h2>
       <div className="flex min-w-0 flex-1 basis-44 flex-wrap items-center gap-1.5">
-        <span className={ROTULO_DATO}>Sobre</span>
+        {seleccion.length === 0 && <span className={ROTULO_DATO}>Sobre</span>}
         {seleccion.length === 0 ? (
           <span className="text-tf-meta text-muted-foreground">{alcanceDelCorpus(filtros)}</span>
         ) : (
@@ -58,10 +61,8 @@ export function InvestigadorAsistente({ consulta, filtros, seleccion, onPregunta
           ))
         )}
       </div>
-      {/* Sueltos en la línea del panel: en el móvil, «Abrir el asistente» y
-          «Opciones avanzadas» caben juntos y no gastan una fila cada uno. */}
       {seleccion.length > 0 ? (
-        <Button size="sm" onClick={onAbrir}>
+        <Button className="max-md:h-11" onClick={onAbrir}>
           Preguntar por lo marcado
         </Button>
       ) : (

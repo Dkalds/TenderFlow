@@ -19,7 +19,7 @@ export function MarcoAmbito({
   children,
   debajo,
 }: {
-  /** Se pinta como parte del mapa del Resumen. */
+  /** Se pinta como parte del mapa del Resumen, o de la banda con que abre el Investigador. */
   delMapa: boolean;
   /** Va encima del mapa. Con un aviso debajo, no: taparía el titular. */
   flota: boolean;
