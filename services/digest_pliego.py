@@ -75,7 +75,7 @@ MAX_FICHAS_POR_PASADA = 10
 #: cuarto de hora a quien pulse «Extraer ficha»; así espera más o menos una.
 _SEPARACION_SEGUNDOS = 90
 #: La de las relecturas, que van por decenas: holgada sobre los 77 s de media, para que
-#: una ficha lenta no junte varias delante de quien pulse «Extraer ficha».
+#: la mayor parte del tiempo quien pulse «Extraer ficha» no encuentre ninguna en marcha.
 _SEPARACION_RELECTURA_SEGUNDOS = 300
 #: Lo que el resumen espera como mucho: caben unas seis pedidas en la misma
 #: pasada que envía. El cierre más largo de noviembre y diciembre gastó 26 de sus

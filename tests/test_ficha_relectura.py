@@ -302,6 +302,8 @@ def por_releer(bd: ModuleType, monkeypatch: pytest.MonkeyPatch) -> list[str]:
             "UPDATE tender_fact_sheets SET extraction_version = 'v1' "
             "WHERE licitacion_id = 'version-vieja'"
         )
+        # Ya falló otra noche: un fallo del proveedor ahora no la deja fuera.
+        c.execute("UPDATE tender_fact_sheets SET attempts = 1 WHERE licitacion_id = 'pasada'")
     leidas: list[str] = []
 
     errores = {"sin-pesos": "JSON roto", "pasada": FALLOS_DEL_PROVEEDOR[3]}
@@ -387,8 +389,21 @@ def test_releer_por_tandas_no_repite_ninguna_ni_pierde_la_que_falla(
     salida = capsys.readouterr().out
     assert "RELEÍDA corta: [60.0] → [60.0, 40.0]" in salida
     assert "2  menos de 90 → de 90 a 100" in salida
-    assert "2  se queda la que había" in salida
+    assert "2  falló y se queda la que había" in salida
+    assert "FALLÓ sin-pesos: JSON roto" in salida
     assert re.findall(r"ANTES (\S+):", salida) == ["pasada"], "la que el proveedor no contestó"
+
+
+def test_quien_pide_una_ficha_pasa_delante_de_las_relecturas(
+    bd: ModuleType, por_releer: list[str]
+) -> None:
+    """Aunque se hayan juntado varias vencidas, como tras una hora con la API parada."""
+    releer_fichas.main(["--aplicar"])
+    with bd.connect() as c:
+        c.execute("UPDATE jobs SET run_after = run_after - interval '1 day'")
+    pedida = jobs.enqueue(jobs.TIPO_FICHA_PLIEGO, {"licitacion_id": "cuadra", "model": "m"})
+    job = jobs.claim("test")
+    assert job is not None and job.id == pedida
 
 
 def test_un_despliegue_a_media_lectura_no_la_pierde_ni_la_repite(

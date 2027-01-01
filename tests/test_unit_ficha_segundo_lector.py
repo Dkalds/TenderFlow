@@ -661,10 +661,15 @@ def test_si_los_pesos_no_cuadran_se_conserva_la_guardada(modelos, repos) -> None
         ([60, 25], [None, 25]),
         ([60], [30]),
         ([60, 40, 40], [None, None]),
+        ([100, 100], [None, None]),
     ],
-    ids=["todo sin peso", "uno sin peso", "menos peso", "pasaba de 100"],
+    ids=["todo sin peso", "uno sin peso", "menos peso", "pasaba de 100", "sumaba 200"],
 )
-def test_una_relectura_que_deja_menos_puntos_no_sustituye(modelos, repos, antes, nueva) -> None:
+def test_una_relectura_no_cambia_los_criterios_por_otros_con_menos_puntos(
+    modelos, repos, antes, nueva
+) -> None:
+    """El resto de lo que trae la lectura nueva sí entra."""
+
     def _filas(pesos: list[int | None]) -> list[dict]:
         bases = [
             _criterio(60, _PRECIO),
@@ -673,9 +678,10 @@ def test_una_relectura_que_deja_menos_puntos_no_sustituye(modelos, repos, antes,
         ]
         return [{**b, "weight_pct": p} for b, p in zip(bases, pesos, strict=False)]
 
-    with pytest.raises(fs.LecturaPeorError):
-        _releida(modelos, repos, _respuesta(*_filas(nueva)), award_criteria=_filas(antes))
-    assert repos.upsert.call_args.kwargs["status"] == "failed"
+    leida = json.loads(_respuesta(*_filas(nueva))) | {"extensions": [_prorroga(_TEXTOS[9])]}
+    facts = _releida(modelos, repos, json.dumps(leida), award_criteria=_filas(antes))
+    assert [c["weight_pct"] for c in facts["award_criteria"]] == antes
+    assert [e["description"] for e in facts["extensions"]] == ["Prórroga de un año"]
 
 
 _CITA_9 = {"documento_id": 1, "page_number": 9, "quote": _TEXTOS[9]}

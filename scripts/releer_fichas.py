@@ -48,9 +48,10 @@ def _criterios(ficha: Mapping[str, object]) -> list[WeightedCriterion]:
     return TenderFactSheet.model_validate(ficha["facts"] or {}).award_criteria
 
 
-def _ya_pedidas() -> set[str]:
-    """Escribe cómo fue cada relectura y devuelve las que aún esperan o se están leyendo."""
+def _ya_pedidas() -> tuple[set[str], set[str]]:
+    """Escribe cómo fue cada relectura; devuelve las que siguen en cola y las que no mejoran."""
     en_cola: set[str] = set()
+    sin_remedio: set[str] = set()
     cambios: Counter[str] = Counter()
     for job in reversed(JobsRepository().ultimos(TIPO_FICHA_PLIEGO, limite=5000)):
         payload = json.loads(job["payload_json"])
@@ -63,17 +64,22 @@ def _ya_pedidas() -> set[str]:
             cambios["en cola"] += 1
         elif "pesos_antes" in resultado:
             antes, despues = resultado["pesos_antes"], resultado["pesos_despues"]
-            if resultado["conservada"]:
-                cambios["se queda la que había"] += 1
-            else:
-                cambios[f"{_clase(antes)} → {_clase(despues)}"] += 1
+            if motivo := resultado.get("motivo"):
+                if not resultado["repetible"]:
+                    sin_remedio.add(lic)
+                cambios["falló y se queda la que había"] += 1
+                print(f"FALLÓ {lic}: {motivo}")
+                continue
+            # shortcut: si solo falla la llamada de criterios, la ficha sale igual y no
+            # vuelve, mirar `fact_sheet_pasada_dedicada_failed` si muchas no cambian.
+            cambios[f"{_clase(antes)} → {_clase(despues)}"] += 1
             print(f"RELEÍDA {lic}: {antes} → {despues}")
         else:
             cambios["sin leer"] += 1
             print(f"SIN LEER {lic}: {job['error_detail'] or 'omitida'}")
     for cambio, n in cambios.most_common():
         print(f"  {n:>4}  {cambio}")
-    return en_cola
+    return en_cola, sin_remedio
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -82,14 +88,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cuantas", type=int, default=10, help="como mucho (%(default)s)")
     args = parser.parse_args(argv)
 
-    en_cola = _ya_pedidas()
+    en_cola, sin_remedio = _ya_pedidas()
     repo = TenderFactSheetsRepository()
     ids = [
         lic
         for lic in repo.list_con_pesos_incompletos(
             extraction_version=pregunta_vigente().version, leidas_antes_de=_DESDE_EL_CAMBIO
         )
-        if lic not in en_cola
+        if lic not in en_cola | sin_remedio
     ]
     criterios = {lic: _criterios(ficha) for lic, ficha in repo.get_many(ids).items()}
     print(f"Fichas por releer: {len(ids)}, unos {len(ids) * _COSTE:.2f} USD nocionales.")

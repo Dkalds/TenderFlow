@@ -104,6 +104,7 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
     próxima pasada la vuelve a pedir.
     """
     from config.settings import jobs_max_intentos
+    from db.repositories.tender_fact_sheets import FALLOS_DEL_PROVEEDOR
     from llm.budget import LLMBudgetExceeded, get_budget_guard, medio_mes_gastado
     from services.jobs import JobSinReintento, reportar_progreso
     from services.rag.fact_sheet import get_fact_sheet, run_background_extraction
@@ -130,6 +131,7 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
             raise JobSinReintento(exc.para_personas) from exc
         log.info("ficha_sin_ia", licitacion_id=licitacion_id, motivo=exc.motivo)
         return {"licitacion_id": licitacion_id, "omitida": True}
+    fallos: list[Exception] = []
     reintentable = run_background_extraction(
         licitacion_id,
         model=str(job.payload["model"]),
@@ -139,6 +141,7 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
             job.id, etapa, detalle=detalle, locked_by=job.locked_by
         ),
         ultimo_intento=relectura or job.intentos >= jobs_max_intentos(),
+        on_fallo=fallos.append,
     )
     ficha = get_fact_sheet(licitacion_id)
     if ficha is None:
@@ -156,6 +159,12 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
     }
     if relectura:
         resultado |= {"pesos_antes": _pesos(antes), "pesos_despues": _pesos(ficha)}
+        for fallo in fallos:
+            # Lo ajeno a la ficha, el gasto o el proveedor, se puede volver a pedir.
+            ajeno = isinstance(fallo, LLMBudgetExceeded) or any(
+                s in str(fallo) for s in FALLOS_DEL_PROVEEDOR
+            )
+            resultado |= {"motivo": str(fallo)[:300], "repetible": ajeno}
     return resultado
 
 

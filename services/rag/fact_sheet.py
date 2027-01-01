@@ -966,7 +966,7 @@ def _poner_criterios(
     if _puntos(nuevos) > _TOPE_PUNTOS:
         return
     # La pregunta pide que la cita traiga los puntos: uno que no está lo puso el modelo.
-    # Si al releer eso deja menos pesos que los guardados, `_rescatar` conserva los guardados.
+    # Si al releer eso deja menos puntos que los guardados, `_rescatar` conserva los guardados.
     nuevos = [
         c
         if c.weight_pct is None or escrito("weight_pct", c.weight_pct, c.evidence)
@@ -1265,14 +1265,17 @@ def _rescatar(
                 "guardada; se conserva la guardada."
             )
         faltan.award_criteria = [c for c in faltan.award_criteria if not c.weight_pct]
+    # Un criterio releído sin peso, o con otro menor, da por corregido al guardado: si así
+    # se pierden puntos, valen los criterios que había. El resto de la lectura sí entra.
     queda = nuevo + sum(c.weight_pct or 0.0 for c in faltan.award_criteria)
-    # Un criterio releído sin peso, o con otro menor, da por corregido al guardado.
     pierde = viejo - queda if con_lotes else abs(100.0 - queda) - abs(100.0 - viejo)
-    if misma and pierde > TOLERANCIA_PESO:
-        raise LecturaPeorError(
-            f"La lectura nueva deja los criterios en {queda:g} puntos y la ficha guardada "
-            f"tenía {viejo:g}; se conserva la guardada."
-        )
+    if (
+        misma
+        and not _reparten_todo(extraccion.facts.award_criteria)
+        and (pierde > TOLERANCIA_PESO or (viejo and not queda))
+    ):
+        extraccion.facts.award_criteria = []
+        faltan.award_criteria = antes.award_criteria
     return faltan
 
 
@@ -1442,6 +1445,7 @@ def run_background_extraction(
     budget_org: str | None = None,
     on_etapa: Callable[[str, str | None], None] | None = None,
     ultimo_intento: bool = True,
+    on_fallo: Callable[[Exception], None] | None = None,
 ) -> bool:
     """Cuerpo del BackgroundTask de ``POST …/ficha-pliego/extract-async``.
 
@@ -1456,6 +1460,8 @@ def run_background_extraction(
     se miró). Guardarlo en la del anuncio TED lo dejaría en una fila que
     ``get_fact_sheet`` nunca consulta.
 
+    ``on_fallo`` recibe el error: sobre una ficha que se conserva, la fila no lo dice.
+
     Returns:
         Si un fallo, de haberlo, puede curarse repitiendo en minutos. Lo lee el
         handler de la cola (``scheduler.worker``) para no gastar reintentos en
@@ -1469,9 +1475,14 @@ def run_background_extraction(
     # del usuario: el tope diario por organización (C2.9) nunca lo vería.
     bind_budget_org(budget_org)
     try:
-        record = extract_fact_sheet_on_demand(
-            licitacion_id, model=model, on_etapa=on_etapa, ultimo_intento=ultimo_intento
-        )
+        try:
+            record = extract_fact_sheet_on_demand(
+                licitacion_id, model=model, on_etapa=on_etapa, ultimo_intento=ultimo_intento
+            )
+        except Exception as exc:
+            if on_fallo is not None:
+                on_fallo(exc)
+            raise
     except ValidationError:
         # extract_fact_sheet ya persistió el estado failed con su detalle.
         log.warning("fact_sheet_background_validation_failed", licitacion_id=licitacion_id)

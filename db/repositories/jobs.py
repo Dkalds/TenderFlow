@@ -171,6 +171,9 @@ class JobsRepository:
         pide los tipos a demanda y el cierre de la pasada pide los suyos, sobre
         la misma tabla (D14). Sin filtro, un consumidor se llevaría trabajo que
         no sabe ejecutar y lo haría fallar tres veces antes de rendirse.
+
+        Las relecturas van detrás de todo lo demás: se piden por decenas y nadie las
+        espera, así que nadie las tiene delante más que la que ya se está leyendo.
         """
         filtro_tipo = "" if tipos is None else " AND tipo = ANY(%s)"
         params: list[object] = []
@@ -183,7 +186,7 @@ class JobsRepository:
                 "WITH candidato AS ("
                 "  SELECT id FROM jobs"
                 "   WHERE estado = 'pending' AND run_after <= NOW()" + filtro_tipo + ""
-                "   ORDER BY run_after, id"
+                "   ORDER BY payload_json::jsonb @> '{\"relectura\": true}', run_after, id"
                 "   FOR UPDATE SKIP LOCKED"
                 "   LIMIT 1"
                 ") "
