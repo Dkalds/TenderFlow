@@ -1,5 +1,19 @@
 import type { Columna } from "../../_lib/en-plazo/filtros";
 
+/**
+ * Las casillas y «Licitación» se quedan a la vista al desplazar la tabla de lado. Solo
+ * mientras está desplazada (`data-desplazada` en la caja): fijar dos celdas por fila
+ * cuesta al bajar, y sin desplazar no se nota.
+ */
+export const FIJA =
+  "group-data-desplazada/caja:sticky group-data-desplazada/caja:z-[1] group-data-desplazada/caja:[background:inherit]";
+/** La línea que separa las fijas de las que pasan por debajo. */
+export const FIJA_ULTIMA =
+  "group-data-desplazada/caja:after:bg-divider group-data-desplazada/caja:after:absolute group-data-desplazada/caja:after:inset-y-0 group-data-desplazada/caja:after:right-0 group-data-desplazada/caja:after:w-px group-data-desplazada/caja:after:content-['']";
+
+/** Un campo de los menús y de la hoja del móvil: su fondo es el del panel, así que lo que lo dibuja es el borde. */
+export const CAMPO_DE_MENU = "border-muted-foreground/70 h-8 px-2 max-md:h-11";
+
 /** Ancho de cada columna; lo que sobra es para «Licitación». Por debajo de 1280 px, las de entrada se aprietan para caber. */
 export const ANCHO: Readonly<Record<Columna, string>> = {
   tecnologia: "w-44 max-xl:w-36",

@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { conTramo, diaDeNumero, diaNumero, pasa, type Magnitud, type Tramo } from "../../_lib/en-plazo/filtros";
 import { cuantas } from "../../_lib/en-plazo/orden";
 import type { Mesa } from "../../_hooks/use-mesa";
+import { CAMPO_DE_MENU } from "./columnas";
 import { PerfilTramo } from "./perfil-tramo";
 
 /** Los tramos que se piden una y otra vez. */
@@ -83,7 +84,13 @@ function Extremo({
         {rotulo}
       </label>
       {m === "importe" ? (
-        <InputImporte {...comunes} valor={campo.valor} onCambiar={campo.cambiar} placeholder="€" className="h-8 px-2" />
+        <InputImporte
+          {...comunes}
+          valor={campo.valor}
+          onCambiar={campo.cambiar}
+          placeholder="€"
+          className={CAMPO_DE_MENU}
+        />
       ) : m === "score" ? (
         <Input
           {...comunes}
@@ -92,7 +99,7 @@ function Extremo({
           max={100}
           value={campo.valor ?? ""}
           onChange={(event) => campo.cambiar(acotado(event.target.value))}
-          className="h-8 px-2"
+          className={CAMPO_DE_MENU}
         />
       ) : (
         <Input
@@ -102,7 +109,7 @@ function Extremo({
           onChange={(event) => campo.cambiar(diaNumero(event.target.value))}
           aria-invalid={pasado || undefined}
           aria-describedby={pasado ? `${id}-pasado` : undefined}
-          className="aria-invalid:border-destructive h-8 px-2"
+          className={cn("aria-invalid:border-destructive", CAMPO_DE_MENU)}
         />
       )}
       {pasado && (
@@ -134,7 +141,7 @@ export function EditorTramo({ mesa, m, className }: { mesa: Mesa; m: Magnitud; c
               size="xs"
               variant={puesto ? "tinted" : "quiet"}
               aria-pressed={puesto}
-              className="max-md:h-9"
+              className="max-md:h-11 max-md:px-3"
               onClick={() => filtrar(conTramo(estado.filtros, m, puesto ? [null, null] : atajo))}
             >
               {nombre}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { parseAsString, useQueryStates } from "nuqs";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { estadoLabel } from "@/lib/estados";
@@ -36,7 +36,7 @@ export interface Mesa extends EnPlazo {
   estado: Estado;
   /** Los que se ven aplicados: los de la URL o, al arrastrar, los que quedarían. Sin Score calculado, sin el suyo. */
   filtros: Filtros;
-  /** Cambia algo de la vista. Se puede deshacer. */
+  /** Cambia algo de la vista. Se puede deshacer, y si es un filtro, también con «Atrás». */
   cambiar: (parcial: Partial<Estado>) => void;
   filtrar: (filtros: Filtros) => void;
   /** Enseña unos filtros sin aplicarlos todavía; `null` vuelve a los de la URL. */
@@ -44,6 +44,11 @@ export interface Mesa extends EnPlazo {
   /** Sin nada que deshacer (o rehacer), `null`. */
   deshacer: (() => void) | null;
   rehacer: (() => void) | null;
+  /** La hoja de filtros del móvil. */
+  hoja: { abierta: boolean; abrir: () => void; cerrar: () => void };
+  /** El texto buscado que se ha devuelto al campo para corregirlo, y cuántas veces. */
+  retomado: { texto: string; vez: number };
+  retomarTexto: (texto: string) => void;
   emergente: Emergente | null;
   /** Abre junto a `ancla`; si ya estaba abierto ahí, lo cierra. */
   abrir: (ancla: HTMLElement, contenido: Contenido) => void;
@@ -52,6 +57,8 @@ export interface Mesa extends EnPlazo {
 
 const PARSERS = Object.fromEntries(PARAMETROS.map((p) => [p, parseAsString]));
 const PASOS = 40;
+/** Varios filtros seguidos son un solo paso del historial: «Atrás» no los desanda de uno en uno. */
+const SEGUIDOS_MS = 800;
 
 const mayuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
@@ -71,6 +78,23 @@ function useRotulo(): RotuloValor {
   );
 }
 
+const mismos = (a: Params, b: Params) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Ctrl+Z y Ctrl+Mayús+Z, salvo mientras se escribe: ahí son del campo. */
+function useTeclasDeshacer(deshacer: (() => void) | null, rehacer: (() => void) | null) {
+  const alPulsar = useEffectEvent((event: KeyboardEvent) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== "z") return;
+    if (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable=true]")) return;
+    event.preventDefault();
+    (event.shiftKey ? rehacer : deshacer)?.();
+  });
+  useEffect(() => {
+    const escuchar = (event: KeyboardEvent) => alPulsar(event);
+    window.addEventListener("keydown", escuchar);
+    return () => window.removeEventListener("keydown", escuchar);
+  }, []);
+}
+
 export function useMesa(): Mesa {
   const [hoy] = useState(() => diaNumero(diaISO())!);
   const rotulo = useRotulo();
@@ -82,28 +106,83 @@ export function useMesa(): Mesa {
     despues: [],
   });
   const [emergente, setEmergente] = useState<Emergente | null>(null);
+  const [retomado, setRetomado] = useState({ texto: "", vez: 0 });
 
+  // Quien guarda `cambiar` para después (el «Deshacer» de un aviso) parte de lo que haya entonces.
+  const alDia = useRef(estado);
+  useEffect(() => {
+    alDia.current = estado;
+  }, [estado]);
+
+  /** Cuándo se apuntó en el historial del navegador el último cambio de filtro. */
+  const apuntado = useRef(-Infinity);
+  const [hoja, setHoja] = useState(false);
+  const ir = useCallback(
+    (destino: Params, conFiltros: boolean) => {
+      const seguido = hoja || performance.now() - apuntado.current < SEGUIDOS_MS;
+      if (conFiltros) apuntado.current = performance.now();
+      void setParams(destino, { history: conFiltros && !seguido ? "push" : "replace" });
+    },
+    [setParams, hoja],
+  );
   const cambiar = useCallback(
     (parcial: Partial<Estado>) => {
       probar(null);
-      const previo = escribirEstado(estado);
-      const siguiente = escribirEstado({ ...estado, ...parcial });
-      if (JSON.stringify(previo) === JSON.stringify(siguiente)) return;
+      const previo = escribirEstado(alDia.current);
+      const siguiente = escribirEstado({ ...alDia.current, ...parcial });
+      if (mismos(previo, siguiente)) return;
       setPasos((pasos) => ({ antes: [...pasos.antes, previo].slice(-PASOS), despues: [] }));
-      void setParams(siguiente);
+      ir(siguiente, parcial.filtros != null);
     },
-    [estado, setParams],
+    [ir],
   );
   const filtrar = useCallback((filtros: Filtros) => cambiar({ filtros }), [cambiar]);
 
-  const deshacer = () => {
-    setPasos({ antes: antes.slice(0, -1), despues: [escribirEstado(estado), ...despues] });
-    void setParams(antes.at(-1)!);
+  // La hoja de filtros del móvil: «Atrás» la cierra, y lo que se filtra dentro es un solo paso del historial.
+  const alAbrirHoja = useRef<Params>({});
+  const abrirHoja = useCallback(() => {
+    alAbrirHoja.current = escribirEstado(alDia.current);
+    window.history.pushState(window.history.state, "");
+    setHoja(true);
+  }, []);
+  const sinCambios = () => mismos(alAbrirHoja.current, escribirEstado(alDia.current));
+  const cerrarHoja = () => {
+    setHoja(false);
+    if (sinCambios()) window.history.back();
   };
-  const rehacer = () => {
-    setPasos({ antes: [...antes, escribirEstado(estado)], despues: despues.slice(1) });
-    void setParams(despues[0]);
-  };
+  const alVolver = useEffectEvent(() => {
+    const suyos = escribirEstado(alDia.current);
+    setHoja(false);
+    if (!sinCambios()) void setParams(suyos, { history: "push" });
+  });
+  useEffect(() => {
+    if (!hoja) return;
+    const volver = () => alVolver();
+    // En captura: antes de que la URL de la que se sale vacíe los filtros.
+    window.addEventListener("popstate", volver, true);
+    return () => window.removeEventListener("popstate", volver, true);
+  }, [hoja]);
+
+  // «Atrás» ya ha podido volver a un paso: ese no cuenta como algo que deshacer.
+  const actual = escribirEstado(estado);
+  const ultimo = antes.findLastIndex((paso) => !mismos(paso, actual));
+  const proximo = despues.findIndex((paso) => !mismos(paso, actual));
+  const deshacer =
+    ultimo < 0
+      ? null
+      : () => {
+          setPasos({ antes: antes.slice(0, ultimo), despues: [actual, ...despues] });
+          ir(antes[ultimo], true);
+        };
+  const rehacer =
+    proximo < 0
+      ? null
+      : () => {
+          setPasos({ antes: [...antes, actual], despues: despues.slice(proximo + 1) });
+          ir(despues[proximo], true);
+        };
+  useTeclasDeshacer(deshacer, rehacer);
+  const retomarTexto = useCallback((texto: string) => setRetomado(({ vez }) => ({ texto, vez: vez + 1 })), []);
 
   const abrir = useCallback((ancla: HTMLElement, contenido: Contenido) => {
     setEmergente((previo) => (previo?.ancla === ancla ? null : { ancla, contenido }));
@@ -127,8 +206,11 @@ export function useMesa(): Mesa {
     cambiar,
     filtrar,
     probar,
-    deshacer: antes.length ? deshacer : null,
-    rehacer: despues.length ? rehacer : null,
+    deshacer,
+    rehacer,
+    hoja: { abierta: hoja, abrir: abrirHoja, cerrar: cerrarHoja },
+    retomado,
+    retomarTexto,
     emergente,
     abrir,
     cerrar,

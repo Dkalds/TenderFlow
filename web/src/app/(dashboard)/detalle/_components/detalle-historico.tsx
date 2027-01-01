@@ -118,7 +118,8 @@ export function DetalleHistorico() {
       seleccionadas={selectedItems}
       todasMarcadas={filas.allPageSelected}
       onAlternarTodas={filas.toggleAllPage}
-      onSeguir={(ids) => ids.forEach((id) => favoritos.seguir(id))}
+      onExportar={() => void import("./detalle-seleccion").then((modulo) => modulo.descargarSeleccion(selectedItems))}
+      onSeguir={favoritos.seguirVarias}
       onLimpiar={() => setRowSelection({})}
     >
       <section className="border-divider flex min-w-0 flex-1 flex-col border-r">

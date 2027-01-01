@@ -232,6 +232,11 @@ test.describe("Móvil (375×812)", () => {
     });
     await expectDocumentFits(page);
     await expectDocumentFitsVertically(page);
+    // La lista se desplaza dentro de su sección, y esa sección solo hacia abajo: el documento no lo nota.
+    const deLado = await page
+      .getByRole("region", { name: "Licitaciones abiertas" })
+      .evaluate((lista) => lista.scrollWidth - lista.clientWidth);
+    expect(deLado).toBe(0);
 
     const hoja = page.getByRole("dialog");
     await expect(async () => {

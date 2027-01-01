@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { teclaDeOtroControl } from "@/hooks/use-keyboard-shortcuts";
 import { pasosDeFicha } from "./use-ficha-completa";
 
@@ -8,19 +8,23 @@ export interface DetalleTeclado {
   /** Fila sobre la que actúan los atajos, recortada al tamaño de la página. */
   cursor: number;
   setCursor: React.Dispatch<React.SetStateAction<number>>;
+  /** La fila que ha recibido el foco pasa a ser la del cursor. Ya está a la vista: no se desplaza nada. */
+  alEnfocar: (indice: number) => void;
 }
 
 /**
  * Teclado de la tabla: J/K recorren, ⏎ abre la ficha, S sigue la licitación, Esc
  * cierra. Se ignora si el foco está en un campo de texto.
  *
+ * J/K llevan el foco a la fila: la del cursor y la del foco son siempre la misma, y ⏎ o
+ * S no pueden actuar sobre otra. Con una ficha abierta, abren la siguiente o la anterior.
+ *
  * Esc cierra primero el comparador y sólo después la ficha: es el orden de
  * apilamiento que ve el usuario, y cerrar la ficha por debajo del comparador
  * dejaría abierto lo que está encima.
  *
- * Con la ficha completa en pantalla no hay tabla que recorrer: J/K abren la
- * licitación siguiente o la anterior de la página (y el cursor las sigue, para
- * volver a la tabla en la fila donde se estaba), S marca la abierta y las
+ * Con la ficha completa en pantalla no hay tabla que recorrer: el cursor las sigue, para
+ * volver a la tabla en la fila donde se estaba, S marca la abierta y las
  * flechas se quedan para desplazar la ficha.
  */
 export function useDetalleTeclado({
@@ -32,6 +36,7 @@ export function useDetalleTeclado({
   openDetail,
   toggleFavorite,
   fichaCompleta = false,
+  vista,
 }: {
   mergedRows: ReadonlyArray<{ id_externo: string }>;
   detailId: string | null;
@@ -42,8 +47,17 @@ export function useDetalleTeclado({
   toggleFavorite: (id: string) => void;
   /** La ficha completa ocupa el sitio de la tabla. */
   fichaCompleta?: boolean;
+  /** Al cambiar (otro orden u otros filtros) el cursor vuelve a la primera. */
+  vista?: string;
 }): DetalleTeclado {
   const [cursor, setCursor] = useState(0);
+  const [vistaDelCursor, setVistaDelCursor] = useState(vista);
+  if (vistaDelCursor !== vista) {
+    setVistaDelCursor(vista);
+    setCursor(0);
+  }
+  /** El cursor lo acaba de mover una tecla: la fila se lleva el foco. */
+  const porTeclado = useRef(false);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -76,23 +90,30 @@ export function useDetalleTeclado({
         }
         return;
       }
-      const current = mergedRows[Math.min(cursor, mergedRows.length - 1)];
-      if (key === "j" || event.key === "ArrowDown") {
+      const ultima = mergedRows.length - 1;
+      const aqui = Math.min(cursor, ultima);
+      const current = mergedRows[aqui];
+      const paso = key === "j" || event.key === "ArrowDown" ? 1 : key === "k" || event.key === "ArrowUp" ? -1 : 0;
+      if (paso) {
         event.preventDefault();
-        setCursor((index) => Math.min(index + 1, mergedRows.length - 1));
-      } else if (key === "k" || event.key === "ArrowUp") {
-        event.preventDefault();
-        setCursor((index) => Math.max(index - 1, 0));
+        // Con una ficha al lado se parte de ella, aunque el cursor esté en otra (se llegó por un enlace).
+        const abierta =
+          detailId && current.id_externo !== detailId ? pasosDeFicha(mergedRows, detailId).posicion : null;
+        const destino = Math.max(0, Math.min((abierta?.indice ?? aqui) + paso, ultima));
+        porTeclado.current = true;
+        setCursor(destino);
+        if (detailId && mergedRows[destino].id_externo !== detailId) openDetail(mergedRows[destino].id_externo);
       } else if (key === "s") {
         event.preventDefault();
-        if (current) toggleFavorite(current.id_externo);
+        toggleFavorite(current.id_externo);
       } else if (event.key === "Enter") {
         // ⏎ sobre un enlace o un botón (el rail, «Ver en PLACSP», «Cerrar
         // ficha», la paginación) es de ese control: escuchando en `window`, el
-        // `preventDefault` lo cancelaba y abría la fila del cursor.
-        if (target?.closest('a, button, select, [role="button"]')) return;
+        // `preventDefault` lo cancelaba y abría la fila del cursor. Y si la fila
+        // enfocada ya la ha atendido, no se abre dos veces.
+        if (event.defaultPrevented || target?.closest('a, button, select, [role="button"]')) return;
         event.preventDefault();
-        if (current) openDetail(current.id_externo);
+        openDetail(current.id_externo);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -114,14 +135,25 @@ export function useDetalleTeclado({
   // fila: se acerca al volver, y solo si desde ella se pasó a otra licitación.
   const acercada = useRef(cursor);
   useEffect(() => {
+    const conTecla = porTeclado.current;
+    porTeclado.current = false;
     const fila = document.querySelector<HTMLElement>('[data-detalle-row="cursor"]');
-    if (!fila || acercada.current === cursor) return;
-    acercada.current = cursor;
-    // Los rótulos van pegados arriba: sin este margen, al subir la fila queda debajo.
-    const rotulos = fila.closest("table")?.tHead?.rows[0];
-    if (rotulos) fila.style.scrollMarginTop = `${rotulos.offsetHeight}px`;
-    fila.scrollIntoView({ block: "nearest" });
+    if (!fila) return;
+    if (acercada.current !== cursor) {
+      acercada.current = cursor;
+      // Los rótulos y el encabezado del grupo van pegados arriba: sin este margen, al subir la fila queda debajo.
+      const rotulos = fila.closest("table")?.tHead?.rows[0];
+      const grupo = fila.closest("tbody")?.querySelector<HTMLElement>('[scope="rowgroup"]');
+      if (rotulos) fila.style.scrollMarginTop = `${rotulos.offsetHeight + (grupo?.offsetHeight ?? 0)}px`;
+      fila.scrollIntoView({ block: "nearest" });
+    }
+    if (conTecla) fila.focus({ preventScroll: true });
   }, [cursor, fichaCompleta]);
 
-  return { cursor, setCursor };
+  const alEnfocar = useCallback((indice: number) => {
+    acercada.current = indice;
+    setCursor(indice);
+  }, []);
+
+  return { cursor, setCursor, alEnfocar };
 }

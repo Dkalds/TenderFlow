@@ -3,7 +3,7 @@ import { conTramo, conValor, diaDeNumero, MAGNITUDES, SIN_DATO, SIN_FILTROS, typ
 import { EJEMPLOS } from "../ejemplos";
 import { leerFrase, sumarLectura } from "../frase";
 import { completar, terminosDe } from "../terminos";
-import { tramoEnPalabras, trozos } from "../titular";
+import { enCorto, quitarEnPalabras, tramoEnPalabras, trozos } from "../titular";
 import { HOY, rotulo } from "./fixtures";
 
 const uno = (valor: string, nombre = valor) => ({ valor, nombre });
@@ -186,6 +186,22 @@ describe("el titular", () => {
     for (const m of MAGNITUDES) expect(tramoEnPalabras(m, [null, null], HOY)).toBe("sin acotar");
     expect(enPalabras(conTramo(SIN_FILTROS, "publicacion", [null, HOY]))).toBe("publicadas hasta el 31 dic");
     expect(enPalabras(conTramo(SIN_FILTROS, "publicacion", [HOY, HOY]))).toBe("publicadas hoy");
+  });
+
+  it("una provincia de la comunidad elegida la acota; de otra, se suma", () => {
+    const f = conValor(conValor(SIN_FILTROS, "ccaa", "Cataluña", "alterna"), "provincia", "Barcelona", "alterna");
+    const dicen = (comunidad: string) =>
+      trozos(f, rotulo, HOY, new Map([["Barcelona", comunidad]])).map((t) => `${t.union} ${t.texto}`);
+    expect(dicen("Cataluña")).toEqual(["en Cataluña", "solo en Barcelona"]);
+    expect(dicen("Aragón")).toEqual(["en Cataluña", "o en Barcelona"]);
+  });
+
+  it("suelto, cada filtro se entiende sin la frase, y el texto no lleva unas comillas dentro de otras", () => {
+    const f = { ...conTramo(conValor(SIN_FILTROS, "ccaa", "Aragón", "excluye"), "score", [50, null]), q: "viernes" };
+    const puestos = trozos(f, rotulo, HOY);
+    expect(puestos.map(enCorto)).toEqual(["fuera de Aragón", "Score 50 o más", "«viernes»"]);
+    expect(quitarEnPalabras(puestos[0])).toBe("Quitar «fuera de Aragón»");
+    expect(quitarEnPalabras(puestos[2])).toBe("Quitar el texto «viernes»");
   });
 
   it("abrevia las listas largas y nombra lo que no trae dato", () => {

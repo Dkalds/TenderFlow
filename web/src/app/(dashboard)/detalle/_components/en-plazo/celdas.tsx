@@ -1,5 +1,6 @@
 "use client";
 
+import { ListFilter } from "lucide-react";
 import { CotaScore } from "@/components/console/chip-banda";
 import { plazoVisual } from "@/components/pursuits/pursuit-presenters";
 import { SeguirBoton } from "@/components/seguir-boton";
@@ -30,23 +31,35 @@ export function Valor({
   abrir,
   className,
 }: Herramientas & { d: Dimension; valor: string; className?: string }) {
+  const nombre = rotulo(d, valor);
   return (
-    <button
-      type="button"
-      tabIndex={-1}
-      aria-haspopup="dialog"
-      onClick={(event) => {
-        event.stopPropagation();
-        abrir(event.currentTarget, { tipo: "valor", d, valor });
-      }}
-      className={cn(
-        "hover:text-primary min-w-0 truncate rounded-sm text-left decoration-1 underline-offset-4 transition-colors hover:underline",
-        valor === SIN_DATO && "text-muted-foreground",
-        className,
-      )}
+    <Pista
+      contenido={
+        <span className="flex items-center gap-1.5">
+          <ListFilter aria-hidden="true" className="h-3.5 w-3.5 flex-none" />
+          {nombre}
+        </span>
+      }
     >
-      {rotulo(d, valor)}
-    </button>
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-haspopup="dialog"
+        // Al cerrarse el menú el foco vuelve aquí: eso no es pasar por encima.
+        onFocus={(event) => event.preventDefault()}
+        onClick={(event) => {
+          event.stopPropagation();
+          abrir(event.currentTarget, { tipo: "valor", d, valor });
+        }}
+        className={cn(
+          "hover:text-primary min-w-0 truncate rounded-sm text-left decoration-1 underline-offset-4 transition-colors hover:underline",
+          valor === SIN_DATO && "text-muted-foreground",
+          className,
+        )}
+      >
+        {nombre}
+      </button>
+    </Pista>
   );
 }
 
@@ -59,12 +72,21 @@ function Tecnologias({ fila, compacta, ...util }: Herramientas & { fila: Fila; c
     return <Tecnologia row={{ ...fila.lic, tecnologia: null }} activo={false} onToggle={NADIE} />;
   }
   return (
-    <span className={cn("flex min-w-0", compacta ? "items-baseline gap-1.5" : "flex-col items-start")}>
-      <Valor d="tecnologia" valor={primera} className="max-w-full font-medium" {...util} />
+    // `-mt-0.5`: las líneas de 24 px, lo que hace falta para pulsarlas, siguen alineadas con el título.
+    <span className={cn("flex min-w-0", compacta ? "items-center gap-1.5" : "-mt-0.5 flex-col items-start")}>
+      <Valor
+        d="tecnologia"
+        valor={primera}
+        className={cn(
+          "min-h-6 max-w-full font-medium",
+          !compacta && !segunda && "line-clamp-2 py-0.5 whitespace-normal",
+        )}
+        {...util}
+      />
       {segunda && (
-        <span className="text-muted-foreground text-tf-meta flex max-w-full min-w-0 gap-1">
+        <span className="text-muted-foreground text-tf-meta flex max-w-full min-w-0 items-center gap-1">
           <span>y</span>
-          <Valor d="tecnologia" valor={segunda} {...util} />
+          <Valor d="tecnologia" valor={segunda} className="min-h-6" {...util} />
           {resto.length > 0 && (
             <Pista contenido={resto.map((valor) => util.rotulo("tecnologia", valor)).join(", ")}>
               <span className="flex-none">y {resto.length} más</span>

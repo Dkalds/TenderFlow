@@ -11,7 +11,7 @@ import {
   type Puesto,
   type Tramo,
 } from "./filtros";
-import type { ColumnaTabla, RotuloValor } from "./orden";
+import type { AgruparPor, ColumnaTabla, RotuloValor } from "./orden";
 
 /** Nombre de cada columna en los menús y en el titular de la tabla. */
 export const NOMBRE_COLUMNA: Readonly<Record<ColumnaTabla, string>> = {
@@ -26,8 +26,11 @@ export const NOMBRE_COLUMNA: Readonly<Record<ColumnaTabla, string>> = {
   procedimiento: "Procedimiento",
   estado: "Estado",
   provincia: "Provincia",
-  publicacion: "Publicada",
+  publicacion: "Publicación",
 };
+
+/** Y el de cada forma de agrupar: por cierre, los grupos son semanas. */
+export const NOMBRE_GRUPO: Readonly<Record<AgruparPor, string>> = { ...NOMBRE_COLUMNA, cierre: "Semana de cierre" };
 
 /** Cómo se llama lo que no trae el dato, en minúscula para que quepa en una frase. */
 export const NOMBRE_SIN_DATO: Readonly<Record<Dimension, string>> = {
@@ -136,7 +139,29 @@ const LECTURA: readonly Columna[] = [
 
 const esMagnitud = (c: Columna): c is Magnitud => c in UNION_TRAMO;
 
-export function trozos(filtros: Filtros, rotulo: RotuloValor, hoy: number): Trozo[] {
+/** Un trozo suelto, sin la frase que lo explica: «Score 50 o más», «sin Cataluña». */
+export const enCorto = ({ de, fuera, union, texto }: Trozo): string => {
+  if (de === "q" || de === "etiqueta") return texto;
+  return `${esMagnitud(de) ? NOMBRE_COLUMNA[de] : fuera ? union : ""} ${texto}`.trim();
+};
+
+export const quitarEnPalabras = ({ de, union, texto }: Trozo): string =>
+  de === "q" ? `Quitar el texto ${texto}` : `Quitar «${`${union} ${texto}`.trim()}»`;
+
+const NINGUNA: ReadonlyMap<string, string> = new Map();
+
+/** Las provincias se suman a las comunidades elegidas, salvo que sean de una de ellas: entonces la acotan (`pasa`). */
+function unionDeProvincias(provincias: readonly string[], ccaas: readonly string[], comunidadDe: typeof NINGUNA) {
+  if (!ccaas.length) return UNION.provincia[0];
+  return provincias.every((p) => ccaas.includes(comunidadDe.get(p) ?? "")) ? "solo en" : "o en";
+}
+
+export function trozos(
+  filtros: Filtros,
+  rotulo: RotuloValor,
+  hoy: number,
+  comunidadDe: ReadonlyMap<string, string> = NINGUNA,
+): Trozo[] {
   const frase: Trozo[] = [];
   for (const de of LECTURA) {
     if (!filtrada(filtros, de)) continue;
@@ -144,10 +169,11 @@ export function trozos(filtros: Filtros, rotulo: RotuloValor, hoy: number): Troz
       frase.push({ de, union: UNION_TRAMO[de], texto: tramoEnPalabras(de, filtros.tramos[de], hoy) });
       continue;
     }
-    const [dentro, fuera, enlace] = UNION[de];
+    const [en, fuera, enlace] = UNION[de];
     const { si, no } = filtros.cortes[de];
     if (si.length) {
       const [conDato, sinDato] = [si.filter((v) => v !== SIN_DATO), si.includes(SIN_DATO)];
+      const dentro = de === "provincia" ? unionDeProvincias(conDato, filtros.cortes.ccaa.si, comunidadDe) : en;
       const nombres = [...conDato.map((v) => rotulo(de, v)), ...(sinDato ? [NOMBRE_SIN_DATO[de]] : [])];
       frase.push({ de, union: conDato.length ? dentro : "", texto: enumerar(nombres, "o") });
     }

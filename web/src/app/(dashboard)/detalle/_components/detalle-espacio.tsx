@@ -45,8 +45,10 @@ export function DetalleEspacio({
   seleccionadas,
   todasMarcadas,
   onAlternarTodas,
+  onExportar,
   onSeguir,
   onLimpiar,
+  entera = false,
   children,
 }: {
   pantalla: FichaEnPantalla;
@@ -60,8 +62,12 @@ export function DetalleEspacio({
   seleccionadas: MergedRow[];
   todasMarcadas: boolean;
   onAlternarTodas: () => void;
+  /** Exporta las seleccionadas. */
+  onExportar: () => void;
   onSeguir: (ids: string[]) => void;
   onLimpiar: () => void;
+  /** `filas` es la lista entera, no una página. */
+  entera?: boolean;
   children: ReactNode;
 }) {
   const { detailId, ficha, intencion, comparando, dejarDeComparar } = pantalla;
@@ -82,6 +88,7 @@ export function DetalleEspacio({
             error={error}
             onReintentar={onReintentar}
             pasos={pasosDeFicha(filas, detailId)}
+            enPagina={!entera}
             onIr={(paso) => onIr(paso.indice, paso.id)}
             rotuloVolver={ficha.vuelta?.rotulo}
             onVolver={pantalla.volver}
@@ -103,9 +110,7 @@ export function DetalleEspacio({
           todasLaPagina={todasMarcadas}
           onAlternarPagina={onAlternarTodas}
           onComparar={pantalla.comparar}
-          onExportar={() =>
-            void import("./detalle-seleccion").then((modulo) => modulo.descargarSeleccion(seleccionadas))
-          }
+          onExportar={onExportar}
           onSeguir={() => {
             onSeguir(seleccionadas.map((fila) => fila.id_externo));
             limpiar();

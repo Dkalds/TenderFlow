@@ -3,18 +3,19 @@
 import { Download, GitCompareArrows, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { descargarBlob } from "@/lib/export";
 import { buildCsv, type LicitacionParaCsv } from "../_lib/csv";
 
-/** CSV de unas filas, con la fecha del día en el nombre. */
-export function descargarSeleccion(rows: LicitacionParaCsv[], nombre = "seleccion") {
+/** Descarga un CSV ya escrito, con la fecha del día en el nombre. */
+export function descargarCsv(csv: string, nombre: string) {
   const filename = `${nombre}_${new Date().toISOString().slice(0, 10)}.csv`;
   // Vía `descargarBlob` y no con un ancla propia: esta exportación se arma en el
   // cliente, no pasa por `/exports/download` y por eso no emitía ningún evento.
   // El BOM delante, como `csvBlob`: sin él Excel lee las tildes como «Ã³».
-  descargarBlob(filename, new Blob(["﻿", buildCsv(rows)], { type: "text/csv;charset=utf-8" }), "detalle");
+  descargarBlob(filename, new Blob(["﻿", csv], { type: "text/csv;charset=utf-8" }), "detalle");
 }
+
+export const descargarSeleccion = (rows: LicitacionParaCsv[]) => descargarCsv(buildCsv(rows), "seleccion");
 
 /**
  * Barra flotante de selección.
@@ -80,31 +81,17 @@ export function DetalleSeleccion({
             onAlternarPagina();
           }}
         />
-        <span className="tf-tnum text-tf-body font-semibold max-md:mr-auto">{seleccionadas} seleccionadas</span>
+        <span className="tf-tnum text-tf-body font-semibold max-md:mr-auto">
+          {seleccionadas} {seleccionadas === 1 ? "seleccionada" : "seleccionadas"}
+        </span>
         {limpiar("md:hidden")}
         <span className="bg-divider h-4.5 w-px max-md:hidden" aria-hidden="true" />
         <div className="flex items-center gap-2 max-md:w-full max-md:flex-wrap max-md:[&>*]:flex-auto">
-          <Tooltip>
-            {/* El disparador es el `span`, no el `Button`: cuando el botón
-                está deshabilitado no emite eventos de puntero, y justo ahí es
-                cuando hace falta explicar por qué. `focusin` sí burbujea, así
-                que con el botón activo el tooltip también abre con teclado. */}
-            <TooltipTrigger asChild>
-              <span className="inline-flex">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="max-md:w-full"
-                  onClick={onComparar}
-                  disabled={seleccionadas < 2 || seleccionadas > 3}
-                >
-                  <GitCompareArrows aria-hidden="true" />
-                  Comparar ({seleccionadas})
-                </Button>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>Comparar 2 o 3 licitaciones</TooltipContent>
-          </Tooltip>
+          <Button variant="outline" size="sm" onClick={onComparar} disabled={seleccionadas < 2 || seleccionadas > 3}>
+            <GitCompareArrows aria-hidden="true" />
+            {/* El motivo, en el botón: deshabilitado no recibe el foco, y una pista no llegaría con el teclado. */}
+            Comparar ({seleccionadas > 3 ? "máximo 3" : seleccionadas < 2 ? "elige 2 o 3" : seleccionadas})
+          </Button>
           <Button variant="outline" size="sm" onClick={onExportar}>
             <Download aria-hidden="true" />
             {/* En la barra de selección, «Exportar» basta a la vista; el nombre

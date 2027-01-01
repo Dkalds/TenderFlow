@@ -47,10 +47,13 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   listas de la consola.
 - Abre Licitaciones con todo lo que está en plazo. Cada columna enseña cómo se
   reparte, y la filtra pulsando un valor, arrastrando sobre el reparto o
-  escribiéndolo («SAP en Madrid de más de 100 mil»). El titular dice qué está
-  viendo y quita cada filtro.
-- Ordena por varias columnas, agrupa, elige qué columnas ve, deshace y guarda la
-  vista con un nombre; la dirección la lleva entera y se comparte.
+  escribiéndolo («SAP en Madrid de más de 100 mil»); mientras escribe ve los nombres
+  que casan y cuántas quedarían. El titular dice qué está viendo y quita cada filtro.
+- La que cierra a una hora deja la lista a esa hora. Al elegir una provincia, le dice
+  cuántas de su comunidad no publican la suya y se las deja incluir.
+- Ordena por varias columnas, agrupa, elige qué columnas ve, deshace —también con
+  «Atrás»— y guarda la vista con un nombre; la dirección la lleva entera y se comparte.
+- Marca varias, o un grupo entero, y las sigue o las exporta con las columnas que ve.
 - En el histórico busca en todo lo publicado, cerradas incluidas: filtra por texto,
   comunidad e importe, y obtiene solo expedientes clasificados con tecnología.
 - Abre la ficha de uno por su enlace permanente; uno que no existe no rompe la

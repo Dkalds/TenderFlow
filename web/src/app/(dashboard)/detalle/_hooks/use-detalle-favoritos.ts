@@ -8,6 +8,7 @@ import { apiMutate } from "@/lib/api-client";
 import type { WatchlistFavoriteCreated } from "@/lib/api-types";
 import { watchlistKeys } from "@/lib/query-keys";
 import { getJSON, setJSON, remove as removeStored } from "@/lib/storage";
+import { toast } from "@/lib/toast";
 
 const LAST_VIEWED_KEY = "detalle_last_viewed";
 const WATCHLIST_KEY = "detalle_watchlist";
@@ -24,8 +25,8 @@ export interface DetalleFavoritos {
   /** Sello de la última visita: alimenta el punto de «nueva» de cada fila. */
   lastViewed: number;
   toggleFavorite: (id: string) => void;
-  /** La barra de selección sigue en bloque; por eso el `mutate` se expone. */
-  seguir: (id: string) => void;
+  /** La barra de selección sigue en bloque: lo dice en un aviso, desde el que se deshace. */
+  seguirVarias: (ids: readonly string[]) => void;
 }
 
 /**
@@ -42,7 +43,7 @@ export interface DetalleFavoritos {
  */
 export function useDetalleFavoritos(): DetalleFavoritos {
   const queryClient = useQueryClient();
-  const { seguir, alternar } = useSeguimiento("licitacion");
+  const { seguir, dejar, sigue, alternar } = useSeguimiento("licitacion");
 
   const [visitaGuardada] = useState(() => getJSON<number>(LAST_VIEWED_KEY, 0));
   // El servidor no sabe cuándo fue la última visita: hasta hidratar, ninguna
@@ -93,6 +94,14 @@ export function useDetalleFavoritos(): DetalleFavoritos {
     toggleFavorite: (id: string) => {
       alternar(id);
     },
-    seguir,
+    seguirVarias: (ids) => {
+      // Solo las nuevas: deshacer no puede quitar las que ya se seguían.
+      const nuevas = ids.filter((id) => !sigue(id));
+      if (!nuevas.length) return toast.info(ids.length === 1 ? "Ya la seguías" : "Ya las seguías todas");
+      nuevas.forEach((id) => seguir(id));
+      toast.success(nuevas.length === 1 ? "Sigues 1 licitación más" : `Sigues ${nuevas.length} licitaciones más`, {
+        action: { label: "Deshacer", onClick: () => nuevas.forEach((id) => dejar(id)) },
+      });
+    },
   };
 }
