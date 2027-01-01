@@ -44,6 +44,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import TYPE_CHECKING, cast
 
 from db.connection import connect, connect_read
+from shared.numeric import TOPE_NUMERO
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
@@ -123,11 +124,6 @@ def ts_sql(columna: str) -> str:
 
 
 # ── Importe y duración ────────────────────────────────────────────────────
-#: ``numeric(14,2)`` admite hasta 999.999.999.999,99. Un importe mayor no es un
-#: contrato: es un error de parseo (unidades en céntimos, un NIF leído como
-#: cifra). Se deja la sombra a ``NULL`` en vez de abortar el lote del upsert con
-#: un ``numeric field overflow``, y la verificación lo cuenta aparte.
-IMPORTE_NUM_TOPE = Decimal("1000000000000")
 _CENTIMO = Decimal("0.01")
 
 #: Cifras significativas con las que Postgres convierte ``float8`` a
@@ -150,15 +146,18 @@ def a_importe_num(valor: float | None) -> Decimal | None:
     """Gemela Python de :func:`importe_num_sql`: céntimos exactos o ``None``.
 
     Redondeo a céntimo **alejándose de cero** en el empate (``ROUND_HALF_UP``
-    de ``decimal``), que es como redondea ``numeric`` en Postgres.
+    de ``decimal``), que es como redondea ``numeric`` en Postgres. Desde
+    ``TOPE_NUMERO`` no cabe en la columna: la sombra queda a ``NULL`` en vez de
+    abortar el lote del upsert, y la verificación lo cuenta aparte.
     """
     if valor is None:
         return None
     exacto = _decimal_de_float(float(valor))
-    if exacto is None:
+    # El tope va antes de redondear: `quantize` lanza con más de 28 cifras.
+    if exacto is None or abs(exacto) >= TOPE_NUMERO:
         return None
     redondeado = exacto.quantize(_CENTIMO, rounding=ROUND_HALF_UP)
-    if abs(redondeado) >= IMPORTE_NUM_TOPE:
+    if abs(redondeado) >= TOPE_NUMERO:
         return None
     return redondeado
 
@@ -184,7 +183,7 @@ def importe_num_sql(columna: str = "importe") -> str:
     redondeado = f"round(CAST({f8} AS numeric), 2)"
     return (
         f"CASE WHEN {columna} IS NULL OR {f8} IN ('NaN', 'Infinity', '-Infinity') THEN NULL "
-        f"WHEN abs({redondeado}) >= {IMPORTE_NUM_TOPE} THEN NULL "
+        f"WHEN abs({redondeado}) >= {TOPE_NUMERO} THEN NULL "
         f"ELSE {redondeado} END"
     )
 

@@ -27,6 +27,7 @@ from db.repositories import pursuit_tasks as tareas_repo
 from llm.budget import LLMBudgetExceeded
 from scheduler.worker import ejecutar_ficha_pliego
 from scraper import document_fetcher as df
+from scraper._document_extractors import _extract_docx_paginas, _leer_entrada_acotada
 from services import jobs, pursuits_pesos
 from services import organizations as organizaciones
 from services import pursuit_tasks as tareas
@@ -213,7 +214,7 @@ def test_una_bomba_en_el_docx_se_rechaza_sin_materializarla(
     if tope is not None:
         monkeypatch.setattr(df.settings, "MAX_DOCUMENT_SIZE_BYTES", tope)
     with pytest.raises(df.DocumentFetchError, match=mensaje):
-        df._extract_docx_paginas(docx)
+        _extract_docx_paginas(docx)
 
 
 def test_una_entrada_zip_con_crc_roto_es_document_fetch_error() -> None:
@@ -224,7 +225,7 @@ def test_una_entrada_zip_con_crc_roto_es_document_fetch_error() -> None:
         zipfile.ZipFile(io.BytesIO(bytes(datos))) as archivo,
         pytest.raises(df.DocumentFetchError, match="ilegible"),
     ):
-        df._leer_entrada_acotada(archivo, archivo.infolist()[0], tope=_MIB, que="Entrada 'a.txt'")
+        _leer_entrada_acotada(archivo, archivo.infolist()[0], tope=_MIB, que="Entrada 'a.txt'")
 
 
 # ── Calendario ICS ─────────────────────────────────────────────────────────────

@@ -7,11 +7,14 @@ fichero: un ``DOCTYPE``, una entrada con ``..``, una bomba.
 from __future__ import annotations
 
 import sys
+import tracemalloc
 import zipfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import pytest
 
-import scraper.document_fetcher as df
+from scraper import _document_extractors, _lectura
 from scraper._document_extractors import (
     CONTENT_TYPE_ODP,
     CONTENT_TYPE_ODS,
@@ -22,7 +25,7 @@ from scraper._document_extractors import (
     _resolver_content_type,
     supported_content_types,
 )
-from scraper.document_fetcher import _extract_paginas
+from scraper.document_fetcher import _extract_paginas, extraer_paginas
 from tests.documentos_comun import texto_de, zip_de
 
 _NS = (
@@ -141,13 +144,44 @@ class TestOpenDocument:
     def test_un_odt_ilegible_es_error_y_no_un_formato_sin_soporte(
         self, monkeypatch, contenido, mensaje
     ):
-        monkeypatch.setattr(df, "_ZIP_RATIO_UMBRAL_BYTES", 1024)
+        monkeypatch.setattr(_document_extractors, "_ZIP_RATIO_UMBRAL_BYTES", 1024)
         with pytest.raises(DocumentFetchError, match=mensaje) as exc:
             _extract_paginas(contenido, CONTENT_TYPE_ODT)
         assert not isinstance(exc.value, UnsupportedDocumentError)
 
+    def test_los_espacios_repetidos_cuentan_para_el_tope_de_texto(self):
+        contenido = _odt("<text:s text:c='1000'/>" * 40_000)
+        with _pico_de_memoria() as pico, pytest.raises(DocumentFetchError, match="máximo de texto"):
+            _extract_paginas(contenido, CONTENT_TYPE_ODT)
+        assert pico[0] < 30_000_000  # expandidos son 40 MB, y otros 40 al juntarlos
+
+    def test_un_documento_alineado_con_espacios_se_lee(self, monkeypatch):
+        monkeypatch.setattr(_document_extractors.settings, "MAX_DOCUMENT_TEXT_CHARS", 200)
+        contenido = _odt("</text:p><text:p>".join(["<text:s text:c='100'/>Partida"] * 10))
+        assert _extract_paginas(contenido, CONTENT_TYPE_ODT)[0].texto == "\n".join(["Partida"] * 10)
+
+
+@contextmanager
+def _pico_de_memoria() -> Iterator[list[int]]:
+    """El pico, en bytes, de lo que reserva Python dentro del bloque."""
+    pico = [0]
+    tracemalloc.start()
+    try:
+        yield pico
+    finally:
+        pico[0] = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+
 
 class TestZip:
+    def test_un_directorio_enorme_no_se_carga_para_saber_el_formato(self):
+        archivo = zip_de({f"{n}.txt": b"" for n in range(20_000)})
+        with _pico_de_memoria() as pico:
+            assert _resolver_content_type(archivo, CONTENT_TYPE_ODT) == CONTENT_TYPE_ZIP
+        assert pico[0] < 1_000_000
+        with pytest.raises(DocumentFetchError, match="20000 entradas"):
+            _extract_paginas(archivo, CONTENT_TYPE_ZIP)
+
     def test_cada_entrada_lleva_su_separador_y_solo_cuentan_los_documentos(self):
         archivo = zip_de({"b/anexo.odt": _odt("Pliego en ODT"), "a/leeme.txt": b"no se procesa"})
         assert texto_de(archivo, CONTENT_TYPE_ZIP) == "── b/anexo.odt ──\nPliego en ODT"
@@ -183,14 +217,14 @@ class TestZip:
 
     def test_zip_bomb_pequena_se_corta_por_ratio(self, monkeypatch):
         """2 MB de ceros comprimen a ~2 KB: ratio ~1000:1, muy por encima del tope."""
-        monkeypatch.setattr(df, "_ZIP_RATIO_UMBRAL_BYTES", 64 * 1024)
+        monkeypatch.setattr(_document_extractors, "_ZIP_RATIO_UMBRAL_BYTES", 64 * 1024)
         archivo = zip_de({"pliego.pdf": b"%PDF-" + b"\x00" * 2_000_000})
         with pytest.raises(DocumentFetchError, match="ratio de compresión"):
             _extract_paginas(archivo, CONTENT_TYPE_ZIP)
 
     def test_el_tope_por_entrada_corta_sin_leerla_si_la_cabecera_ya_lo_confiesa(self, monkeypatch):
         """Aunque quede presupuesto para el ZIP entero."""
-        monkeypatch.setattr(df, "_ZIP_MAX_BYTES_POR_ENTRADA", 10_000)
+        monkeypatch.setattr(_lectura, "_ZIP_MAX_BYTES_POR_ENTRADA", 10_000)
         archivo = zip_de(
             {"pliego.pdf": b"%PDF-" + bytes(range(256)) * 100}, comprimir=zipfile.ZIP_STORED
         )
@@ -205,6 +239,25 @@ class TestZip:
         with pytest.raises(DocumentFetchError, match="descomprimido"):
             _extract_paginas(archivo, CONTENT_TYPE_ZIP)
         assert leidas == []
+
+    @pytest.mark.parametrize("caso", ["version", "nombre", "cifrado"])
+    def test_un_zip_que_la_biblioteca_no_abre_es_un_error_del_documento(self, caso):
+        """Ni corta el lote ni, dentro de otro ZIP, se lleva a los demás documentos."""
+        roto = zip_de({"mimetype": b"application/zip", "ñ.odt": b"nada"})
+        if caso == "nombre":
+            roto = roto.replace("ñ".encode(), b"\xc3\xc3")
+        else:
+            # Los campos van en la cabecera local y, dos bytes más allá, en la central.
+            campo, valor = {"version": (4, 0xFF), "cifrado": (6, 0x09)}[caso]
+            crudo = bytearray(roto)
+            for firma, salto in ((b"PK\x03\x04", campo), (b"PK\x01\x02", campo + 2)):
+                crudo[crudo.find(firma) + salto] = valor
+            roto = bytes(crudo)
+
+        with pytest.raises(DocumentFetchError):
+            extraer_paginas(roto, None)
+        archivo = zip_de({"a.odt": roto, "b.odt": _odt("texto")})
+        assert [p.texto for p in extraer_paginas(archivo, None)] == ["── b.odt ──\ntexto"]
 
     def test_el_nombre_utf8_sin_bandera_se_recupera(self):
         """Muchos compresores de Windows escriben UTF-8 sin la bandera 0x800."""

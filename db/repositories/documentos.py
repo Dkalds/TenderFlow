@@ -224,6 +224,7 @@ _VERSION_VECTOR_SQL: Final = "COALESCE(v.embedding_version, dc.embedding_version
 def registrar_demanda(fase: str, niveles: Iterable[int]) -> None:
     """Distribución efectiva tras LIMIT, sin identificadores ni datos de las reglas."""
     nombres = {
+        -2: "relectura",
         -1: "preparacion",
         0: "oportunidad",
         1: "favorito",
@@ -300,6 +301,12 @@ _FALLOS_DE_PYPDF = (
 #: plataforma rechazó con su página «Request Rejected» (un 200 con HTML). Lo
 #: escribe ``scraper/document_fetcher.py`` y lo busca la ficha para decirlo.
 RECHAZO_DEL_CORTAFUEGOS = "el cortafuegos de la plataforma rechazó la petición"
+
+#: Lo que lleva el ``error_detail`` de un ZIP con escaneados a los que no les llegó el
+#: OCR. Lo escribe ``scraper/document_fetcher.py`` y lo busca ``reencolar_sin_texto``.
+SIN_TURNO_DE_OCR = "sin turno de OCR"
+#: Prefijo del ``error_detail`` de un documento ya leído que espera otra lectura con OCR.
+_RELECTURA_PEDIDA = "relectura pedida; "
 
 #: Con lo que quedaba una fila cuando el rechazo se guardaba como el documento.
 _DETALLE_HTML_NO_SOPORTADO = f"{_FORMATO_SIN_SOPORTE} 'text/html'"
@@ -455,6 +462,8 @@ class DocumentoPendiente(TypedDict):
     source_hash: str | None
     blob_key: str | None
     sha256_previo: NotRequired[str]
+    #: Ya se leyó y espera otra lectura (:meth:`DocumentosRepository.reencolar_sin_texto`).
+    releer: NotRequired[bool]
 
 
 class PaginaDocumento(TypedDict):
@@ -1184,6 +1193,10 @@ class DocumentosRepository:
     ) -> list[DocumentoPendiente]:
         """Documentos con ``status='pending'``, priorizados por relevancia.
 
+        Delante de todos, las relecturas pedidas (``releer``): no están ``pending``
+        porque su texto se sigue usando (:meth:`reencolar_sin_texto`), son pocas y
+        alguien las lanzó a mano.
+
         El backlog (155.000 documentos el 2026-11-09, 89.000 de ellos
         ``additional``) se drena por lotes diarios pequeños frente al feed
         PLACSP diario, así que el orden decide qué se procesa primero:
@@ -1232,10 +1245,13 @@ class DocumentosRepository:
             "   OR starts_with(coalesce(d.source_hash, ''), %s)) AS pliego, "
             "  (l.tecnologia IS NOT NULL AND l.tecnologia != '') AS tecnologia, "
             "  (l.ml_tecnologias IS NOT NULL AND l.ml_tecnologias != '') AS ml, "
-            f"  {_DEMANDA_SQL} AS demanda "
+            # La relectura pedida es un nivel aparte, sin organización: no entra en turnos.
+            f"  CASE WHEN starts_with(d.error_detail, '{_RELECTURA_PEDIDA}') THEN -2 "
+            f"   ELSE {_DEMANDA_SQL} END AS demanda "
             "  FROM documentos d "
             "  JOIN licitaciones l ON l.id_externo = d.licitacion_id "
-            "  WHERE d.status = 'pending' "
+            "  WHERE (d.status = 'pending' "
+            f"  OR starts_with(d.error_detail, '{_RELECTURA_PEDIDA}')) "
             # Las actas no se descargan en la pasada nocturna (spec §3.3), ni
             # lo que la fuente ya retiró.
             "  AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
@@ -1249,7 +1265,8 @@ class DocumentosRepository:
                 # una consulta extra por documento multiplicaría por dos los
                 # viajes del lote.
                 "SELECT d.id, d.licitacion_id, d.tipo, d.uri, d.filename, "
-                "d.content_type, d.size_bytes, d.source_hash, d.blob_key, lote.demanda "
+                "d.content_type, d.size_bytes, d.source_hash, d.blob_key, lote.demanda, "
+                "lote.demanda = -2 AS releer "
                 f"FROM (WITH cola AS ({cola}), {POR_TURNOS_SQL}) lote "
                 "JOIN documentos d ON d.id = lote.id ORDER BY lote.salida",
                 (
@@ -1688,6 +1705,7 @@ class DocumentosRepository:
         size_bytes: int | None = None,
         filename: str | None = None,
         desde_origen: bool = False,
+        error_detail: str | None = None,
     ) -> None:
         """Texto extraído con éxito. ``sha256`` es del binario descargado —
         usado por el job de embeddings (F8) para saber si el contenido cambió
@@ -1711,19 +1729,28 @@ class DocumentosRepository:
         que no incluía la que sí hay. ``None`` conserva el valor actual
         (``COALESCE``): quien no los sepa no los borra.
 
+        ``error_detail`` dice qué falta de un documento que se leyó en parte (una
+        entrada de un ZIP, unas páginas sin OCR); ``None`` borra el que hubiera.
+
         ``texto`` y el de cada página pasan por :func:`_texto_para_postgres`
         antes de calcular offsets: un NUL o un surrogate suelto hacían fallar
         el ``UPDATE`` entero.
         """
         texto = _texto_para_postgres(texto)
         with connect() as c:
+            # Releído con otro texto: sin chunks, `list_extracted_without_chunks` lo trocea.
+            c.execute(
+                "DELETE FROM documento_chunks WHERE documento_id = %s AND EXISTS ("
+                "SELECT 1 FROM documentos WHERE id = %s AND texto IS DISTINCT FROM %s)",
+                (documento_id, documento_id, texto),
+            )
             c.execute(
                 "UPDATE documentos SET status = 'extracted', texto = %s, sha256 = %s, "
                 "content_type = coalesce(%s, content_type), "
                 "size_bytes = coalesce(%s, size_bytes), "
                 "filename = coalesce(%s, filename), "
                 "comprobado_at = CASE WHEN %s THEN now() ELSE comprobado_at END, "
-                "error_detail = NULL, fetched_at = %s, updated_at = %s WHERE id = %s",
+                "error_detail = %s, fetched_at = %s, updated_at = %s WHERE id = %s",
                 (
                     texto,
                     sha256,
@@ -1731,6 +1758,10 @@ class DocumentosRepository:
                     size_bytes,
                     filename,
                     desde_origen,
+                    # Los nombres de dentro de un ZIP los escribe quien lo hizo.
+                    _texto_para_postgres(error_detail)[:_MAX_ERROR_DETAIL_LEN]
+                    if error_detail
+                    else None,
                     now_utc_iso(),
                     now_utc_iso(),
                     documento_id,
@@ -2009,31 +2040,67 @@ class DocumentosRepository:
         ]
 
     def reencolar_sin_texto(self, *, antes_de: str, aplicar: bool) -> int:
-        """Devuelve a ``pending`` los PDF ``sin_texto`` que se leyeron antes de ``antes_de``.
+        """Pone en la cola lo escaneado por lo que el OCR no llegó a pasar.
 
         ``sin_texto`` es terminal por la misma razón que ``unsupported``: leerlo
-        otra vez con el mismo proceso daría lo mismo. Pero los que se marcaron
-        antes de que el runner tuviera OCR nunca pasaron por él, y la próxima
-        pasada de ``pliegos.yml`` sí se lo aplica. Los de después ya lo
-        intentaron y se quedan. Con ``aplicar=False`` solo cuenta.
+        otra vez con el mismo proceso daría lo mismo. Hay dos excepciones, y la
+        próxima pasada de ``pliegos.yml`` les aplica el OCR:
+
+        - los ``sin_texto`` leídos antes de ``antes_de``, cuando el runner no lo
+          tenía, vuelven a ``pending``;
+        - los ZIP con escaneados que se quedaron :data:`SIN_TURNO_DE_OCR`, también los
+          ``extracted`` por sus otras entradas, se marcan con :data:`_RELECTURA_PEDIDA`.
+          No cambian de estado: lo leído se sigue usando hasta que
+          ``scraper.document_fetcher`` lo sustituya por algo mejor.
+
+        Los demás ya lo intentaron y se quedan. Solo se lanza a mano: un ZIP que
+        vuelva a quedarse sin turno no entra solo en la cola otra vez. Con
+        ``aplicar=False`` solo cuenta.
         """
-        filtro = "status = 'sin_texto' AND coalesce(fetched_at, updated_at) < %s"
+        sin_turno = "strpos(coalesce(error_detail, ''), %s) > 0"
+        filtro = (
+            f"NOT starts_with(coalesce(error_detail, ''), '{_RELECTURA_PEDIDA}') "
+            "AND (status = 'sin_texto' AND coalesce(fetched_at, updated_at) < %s "
+            f"OR status IN ('sin_texto', 'extracted') AND {sin_turno} "
+            # Lo que `list_pendientes` no devuelve no se releería nunca.
+            "AND tipo <> 'acta' AND retirado_at IS NULL)"
+        )
         if not aplicar:
             with connect_read() as c:
                 fila = c.execute(
                     f"SELECT count(*) FROM documentos WHERE {filtro}",
-                    (antes_de,),
+                    (antes_de, SIN_TURNO_DE_OCR),
                 ).fetchone()
             return int(fila[0]) if fila else 0
         with connect() as c:
             cur = c.execute(
-                "UPDATE documentos SET status = 'pending', error_detail = NULL, updated_at = %s "
-                f"WHERE {filtro}",
-                (now_utc_iso(), antes_de),
+                # ``updated_at`` no se mueve en lo marcado: rehace la ficha, y no hay
+                # nada nuevo que leer.
+                "UPDATE documentos d SET "
+                "status = CASE WHEN m.marcar THEN d.status ELSE 'pending' END, "
+                "updated_at = CASE WHEN m.marcar THEN d.updated_at ELSE %s END, "
+                "error_detail = CASE WHEN m.marcar "
+                f"THEN '{_RELECTURA_PEDIDA}' || d.error_detail END "
+                f"FROM (SELECT id, {sin_turno} AS marcar FROM documentos WHERE {filtro}) m "
+                "WHERE d.id = m.id",
+                (now_utc_iso(), SIN_TURNO_DE_OCR, antes_de, SIN_TURNO_DE_OCR),
             )
             total = int(cur.rowcount or 0)
         log.info("documentos_sin_texto_reencolados", total=total, antes_de=antes_de)
         return total
+
+    def cerrar_relectura(self, documento_id: int) -> None:
+        """Quita de la cola una relectura que no mejoró el texto; lo demás se queda igual.
+
+        El motivo (:data:`SIN_TURNO_DE_OCR`) sigue ahí, así que
+        :meth:`reencolar_sin_texto` puede volver a pedirla.
+        """
+        with connect() as c:
+            c.execute(
+                "UPDATE documentos SET error_detail = substr(error_detail, %s) "
+                f"WHERE id = %s AND starts_with(error_detail, '{_RELECTURA_PEDIDA}')",
+                (len(_RELECTURA_PEDIDA) + 1, documento_id),
+            )
 
     def reencolar_fallos_de_pypdf(self, *, aplicar: bool) -> int:
         """Devuelve a ``pending`` los PDF que pypdf no supo leer (:data:`_FALLOS_DE_PYPDF`).
@@ -2094,8 +2161,12 @@ class DocumentosRepository:
 
     # ── Binario conservado en el almacén de objetos (v103, S8.1) ─────────
 
-    def mark_blob(self, documento_id: int, *, blob_key: str) -> None:
-        """Anota dónde quedó guardado el binario del adjunto.
+    def mark_blob(self, documento_id: int, *, blob_key: str, sha256: str | None = None) -> None:
+        """Anota dónde quedó guardado el binario del adjunto y su huella.
+
+        La huella va aquí y no solo en :meth:`mark_extracted`: lo que aún no se
+        ha podido leer también se recupera del almacén, y se compara con ella.
+        ``None`` conserva la que hubiera.
 
         No toca ``status``: guardar el binario es ortogonal al ciclo de vida de
         la extracción (puede haberse guardado y haber fallado la extracción, y
@@ -2103,8 +2174,9 @@ class DocumentosRepository:
         """
         with connect() as c:
             c.execute(
-                "UPDATE documentos SET blob_key = %s, updated_at = %s WHERE id = %s",
-                (blob_key, now_utc_iso(), documento_id),
+                "UPDATE documentos SET blob_key = %s, sha256 = coalesce(%s, sha256), "
+                "updated_at = %s WHERE id = %s",
+                (blob_key, sha256, now_utc_iso(), documento_id),
             )
 
     def list_blobs_de_expedientes_cerrados(
@@ -2208,12 +2280,10 @@ class DocumentosRepository:
     ) -> list[DocumentoPorTrocear]:
         """Documentos con texto extraído que aún no tienen chunks generados.
 
-        Selección deliberadamente simple ("sin chunks" = candidato): en el
-        pipeline actual (F6/F7) un documento pasa por ``extracted`` una sola
-        vez — no hay camino de re-extracción que cambie ``texto`` después.
-        Por eso la idempotencia entre corridas la da esta misma condición
-        (`NOT EXISTS`): un documento ya chunkeado nunca vuelve a aparecer
-        aquí, así que el job nunca reprocesa trabajo ya hecho.
+        Selección deliberadamente simple ("sin chunks" = candidato): la
+        idempotencia entre corridas la da esta misma condición (`NOT EXISTS`).
+        Un documento ya chunkeado solo vuelve a aparecer aquí si se relee y su
+        texto cambia, porque :meth:`mark_extracted` le quita los chunks.
 
         Primero lo que alguien mira o puede ofertar (:data:`_DEMANDA_SQL`, por
         turnos de organización) y, dentro, lo más reciente. Hasta el 2026-12-25 salía por antigüedad, con

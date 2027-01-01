@@ -121,9 +121,40 @@ SELECT status, count(*), max(fetched_at_ts) FROM documentos
 WHERE uri LIKE '%/wps/wcm/%' AND retirado_at IS NULL GROUP BY 1;
 ```
 
+## Reencolar los ZIP que se quedaron sin turno de OCR
+
+Los escaneados de un ZIP comparten `DOCUMENT_OCR_TIMEOUT_SECONDS` (600 s). El que no
+llega a empezar deja la fila con «sin turno de OCR» en `error_detail`, con lo demás del
+ZIP ya leído. Volver a leerlos se lanza a mano:
+
+```bash
+make reencolar-documentos SIN_TEXTO=1            # cuenta, no escribe
+make reencolar-documentos SIN_TEXTO=1 APLICAR=1  # reencola
+```
+
+Con el mismo tiempo lo normal es que se queden otra vez en el mismo sitio. Antes de la
+pasada, subí la variable de repo `DOCUMENT_OCR_TIMEOUT_SECONDS` (por ejemplo, a 1200) y
+devolvela después a su valor: si `pliegos.yml` se alarga hasta su tope, lo que se corta es
+la relectura de fichas, que va la última. Un ZIP que vuelva a quedarse sin turno sigue
+marcado y no entra solo en la cola.
+
+Mientras espera, el documento sigue en su estado y la ficha y el asistente usan lo ya
+leído: la petición es solo el prefijo «relectura pedida;» en `error_detail`. Lo relee el
+lote nocturno, delante de los demás pendientes y dentro del mismo `PLIEGO_FETCH_BATCH`. El
+texto se sustituye solo si la relectura trae más y ninguna entrada sale más corta. Si no:
+
+- sin OCR en el runner, con el OCR ocupado o con la plataforma sin responder (conexión
+  fallida o tiempo agotado), sigue en la cola para la noche siguiente. El OCR va de uno en
+  uno: varios ZIP pueden tardar varias noches;
+- con cualquier otro final (un error HTTP, un enlace caducado, una página HTML, un ZIP
+  roto, un OCR que falla), sale de la cola tal como estaba y se puede volver a pedir.
+
+La cuenta suma los escaneados de antes del 2026-09-08, cuando el runner no tenía OCR: esos
+no tienen texto y vuelven a `pending`.
+
 ## Fuera de alcance
 
-El OCR de escaneados no se amplía con esto: los PDF «sin texto extraíble» no
+El OCR de escaneados no se amplía con esto: los demás PDF «sin texto extraíble» no
 se reencolan, porque el coste por página del OCR sigue sin medir (S8.3, ítem
 S8 de [IMPROVEMENT_BACKLOG.md](../IMPROVEMENT_BACKLOG.md)).
 

@@ -175,6 +175,16 @@ def test_lead_time_no_depende_de_la_zona_de_la_sesion(tmp_db: Any) -> None:
     assert float(dias[0]) == 31
 
 
+def test_lead_time_se_salta_las_fechas_que_no_existen(tmp_db: Any) -> None:
+    for lic_id, adjudicada in [("P1", "2025-01-21"), ("P2", "2025-02-31")]:
+        sembrar_licitacion(
+            lic_id, lic_id, organo_contratacion=ORGANO, fecha_publicacion="2025-01-01"
+        )
+        sembrar_adjudicacion(lic_id, "ALFA SA", fecha_adjudicacion=adjudicada)
+
+    assert _REPO.lead_time_mediano_por_organo(ORGANO) == 20
+
+
 def test_lead_time_sin_adjudicaciones_es_none(tmp_db: Any) -> None:
     assert _REPO.lead_time_mediano_por_organo("ORG INEXISTENTE") is None
 

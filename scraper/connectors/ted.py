@@ -65,8 +65,11 @@ from scraper.puerta_tecnologica import tiene_cpv_ti
 from scraper.resilience import pedir_con_reintentos
 from services.dedupe import DedupeResult, ReferenciaCruzada, id_evl_de_url
 from services.tecnologias_diccionario import sin_automaticos
+from shared.dates import to_iso_date
 from shared.geo import nuts_to_ccaa
+from shared.numeric import numero_publicado
 from shared.sistema_contratacion import SistemaContratacion
+from shared.texto import sin_controles
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -249,9 +252,9 @@ def _first_lang(value: object) -> str | None:
     if value is None:
         return None
     if isinstance(value, str):
-        return value
+        return sin_controles(value)
     if isinstance(value, list):
-        return str(value[0]) if value else None
+        return sin_controles(str(value[0])) if value else None
     if isinstance(value, dict):
         for lang in ("spa", "eng"):
             if lang in value:
@@ -357,20 +360,13 @@ def _first_date(value: object) -> str | None:
     """Normaliza fechas eForms ('2026-06-01+02:00' o lista) a YYYY-MM-DD."""
     if isinstance(value, list):
         value = value[0] if value else None
-    if not value or not isinstance(value, str):
-        return None
-    return str(value)[:10]
+    return to_iso_date(value) if isinstance(value, str) else None
 
 
 def _to_float(value: object) -> float | None:
     if isinstance(value, list):
         value = value[0] if value else None
-    if not isinstance(value, (str, int, float)):
-        return None
-    try:
-        return float(value)
-    except ValueError:
-        return None
+    return numero_publicado(value) if isinstance(value, (str, int, float)) else None
 
 
 def _suma(value: object) -> float | None:
@@ -383,7 +379,7 @@ def _suma(value: object) -> float | None:
     numeros = [_to_float(v) for v in valores if v is not None]
     if not numeros or any(v is None for v in numeros):
         return None
-    return sum(v for v in numeros if v is not None)
+    return numero_publicado(sum(v for v in numeros if v is not None))
 
 
 def _valores(value: object) -> list[str]:
@@ -492,7 +488,8 @@ def _adjudicatarios(notice: Mapping[str, object]) -> list[tuple[str, str | None]
         crudo = next((crudo[lang] for lang in ("spa", "eng") if lang in crudo), None) or next(
             iter(crudo.values()), None
         )
-    nombres = [str(n).strip() for n in (crudo if isinstance(crudo, list) else [crudo]) if n]
+    lista = crudo if isinstance(crudo, list) else [crudo]
+    nombres = [sin_controles(str(n)).strip() for n in lista if n]
     identificadores = notice.get("winner-identifier")
     nifs: list[object] = (
         identificadores
@@ -878,16 +875,19 @@ class TedConnector:
         """
         if self.ventana:
             return self.ventana[0]
+        hoy = datetime.now(UTC).date()
         watermark = _cursor_date((cursor or {}).get("last_seen_updated"))
-        if watermark is not None:
+        # Uno posterior a hoy no dice qué se ha leído: cuenta como ausente.
+        if watermark is not None and watermark <= hoy:
             return (watermark - timedelta(days=self.overlap_days)).strftime("%Y%m%d")
-        start = datetime.now(UTC).date() - timedelta(days=self.default_lookback_days)
+        start = hoy - timedelta(days=self.default_lookback_days)
         return start.strftime("%Y%m%d")
 
     def fetch(self, cursor: dict[str, object] | None) -> Iterator[RawNotice]:
         previo = _cursor_date((cursor or {}).get("last_seen_updated"))
         watermark = previo.isoformat() if previo else None
         query = self._build_query(self._since(cursor))
+        hoy = datetime.now(UTC).date().isoformat()
         page = 1
         total: int | None = None
         seen = 0
@@ -915,8 +915,8 @@ class TedConnector:
                     continue
                 pub_date = _first_date(notice.get("publication-date"))
                 if pub_date:
-                    if self._max_pub_date is None or pub_date > self._max_pub_date:
-                        self._max_pub_date = pub_date
+                    if pub_date <= hoy:
+                        self._max_pub_date = max(pub_date, self._max_pub_date or "")
                     if watermark is not None and pub_date < watermark:
                         tras_watermark += 1
                 seen += 1
@@ -1371,7 +1371,7 @@ class TedConnector:
         """
         from db.cache_signal import signal_cache_invalidation
         from db.repositories.condiciones_oficiales import ted_sin_condiciones_leidas
-        from db.upsert import guardar_condiciones_de_avisos
+        from db.upsert import escribir_aislando, guardar_condiciones_de_avisos
         from scraper.documentos_plataforma import numero_publicacion_ted
         from scraper.ted_xml import avisos_del_paquete, leer_aviso, url_paquete
 
@@ -1414,11 +1414,16 @@ class TedConnector:
                 resumen["fallos"] += 1
                 log.warning("ted_paquete_fallido", url=url, error=str(e))
             try:
-                guardar_condiciones_de_avisos(leidos)
-                resumen["leidos"] += len(leidos)
+                rechazados = escribir_aislando(leidos, guardar_condiciones_de_avisos)
+                resumen["leidos"] += len(leidos) - len(rechazados)
+                resumen["fallos"] += len(rechazados)
+                for aviso, error in rechazados:
+                    log.warning(
+                        "ted_condiciones_rechazadas", aviso=aviso.id_externo, error=str(error)
+                    )
             except Exception as e:
-                # Sin esto, un aviso que la BD rechaza dejaría sin leer, pasada
-                # tras pasada, los paquetes que van detrás del suyo.
+                # Sin esto, un paquete que no se guarda dejaría sin leer, pasada
+                # tras pasada, los que van detrás.
                 resumen["fallos"] += 1
                 log.warning("ted_condiciones_sin_guardar", url=url, error=str(e))
         if resumen["leidos"]:

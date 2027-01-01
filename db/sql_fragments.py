@@ -242,29 +242,42 @@ def abierta_hoy_sql(alias: str = "l") -> str:
     )
 
 
+def fecha_sql(expr: str) -> str:
+    """El día de una fecha guardada como texto ISO, o ``NULL`` si no existe (un 31 de febrero).
+
+    La consulta sigue con las demás filas, cosa que no haría un ``::date`` a secas.
+    """
+    dia = f"substr({expr}, 1, 10)"
+    return f"(CASE WHEN pg_input_is_valid({dia}, 'date') THEN {dia}::date END)"
+
+
+# Cien años en días, el tope para las tres unidades: más no es la duración de un contrato
+# y su suma a una fecha puede salirse del calendario. ``NaN`` tampoco entra en el rango.
+_DURACION_LEGIBLE_SQL = "l.duracion_valor BETWEEN 0 AND 36525"
+
 # Fecha de fin efectiva del contrato, con prioridad:
 # 1. ``licitaciones.fecha_fin`` explícita (solo ~6% de las filas).
 # 2. ``fecha_inicio + duracion`` (unidades CODICE: ANN/MON/DAY).
 # 3. ``fecha_adjudicacion + duracion`` como último recurso.
-# substr(x, 1, 10) normaliza timestamps ISO a fecha pura; CAST a INT porque
+# Una fecha o una duración ilegible cuenta como ausente. CAST a INT porque
 # duracion_valor es REAL y el CAST a INTEGER es necesario para la aritmética
 # de INTERVAL. Asume alias ``l`` (licitaciones) y ``a`` (adjudicaciones).
 #
 # Devuelve TEXT 'YYYY-MM-DD' (via to_char) y no un date, para que las
 # comparaciones lexicográficas contra las columnas de fecha —que son TEXT en
 # este esquema— sean equivalentes.
-FECHA_FIN_SQL = """
-COALESCE(
-    substr(l.fecha_fin, 1, 10),
-    CASE l.duracion_unidad
-        WHEN 'ANN' THEN to_char(substr(COALESCE(l.fecha_inicio, a.fecha_adjudicacion), 1, 10)::date
-                             + (CAST(l.duracion_valor AS INTEGER) * INTERVAL '1 year'), 'YYYY-MM-DD')
-        WHEN 'MON' THEN to_char(substr(COALESCE(l.fecha_inicio, a.fecha_adjudicacion), 1, 10)::date
-                             + (CAST(l.duracion_valor AS INTEGER) * INTERVAL '1 month'), 'YYYY-MM-DD')
-        WHEN 'DAY' THEN to_char(substr(COALESCE(l.fecha_inicio, a.fecha_adjudicacion), 1, 10)::date
-                             + (CAST(l.duracion_valor AS INTEGER) * INTERVAL '1 day'), 'YYYY-MM-DD')
+FECHA_FIN_SQL = f"""
+to_char(COALESCE(
+    {fecha_sql("l.fecha_fin")},
+    CASE WHEN {_DURACION_LEGIBLE_SQL} THEN
+        COALESCE({fecha_sql("l.fecha_inicio")}, {fecha_sql("a.fecha_adjudicacion")})
+        + CAST(l.duracion_valor AS INTEGER) * CASE l.duracion_unidad
+            WHEN 'ANN' THEN INTERVAL '1 year'
+            WHEN 'MON' THEN INTERVAL '1 month'
+            WHEN 'DAY' THEN INTERVAL '1 day'
+        END
     END
-)
+), 'YYYY-MM-DD')
 """
 
 
@@ -295,13 +308,13 @@ CON_FECHA_FIN_SQL = (
 # hasta la UI, que rotula «estimada» todo lo que no sea ``real`` — el ~94% del
 # horizonte de renovaciones se calcula, no se lee, y presentarlo como fecha
 # firme era una de las promesas que el producto no podía sostener.
-FECHA_FIN_ORIGEN_SQL = """
+FECHA_FIN_ORIGEN_SQL = f"""
 CASE
-    WHEN l.fecha_fin IS NOT NULL THEN 'real'
-    WHEN l.duracion_unidad IN ('ANN', 'MON', 'DAY') AND l.duracion_valor IS NOT NULL
-         AND l.fecha_inicio IS NOT NULL THEN 'estimada_inicio'
-    WHEN l.duracion_unidad IN ('ANN', 'MON', 'DAY') AND l.duracion_valor IS NOT NULL
-         AND a.fecha_adjudicacion IS NOT NULL THEN 'estimada_adjudicacion'
+    WHEN {fecha_sql("l.fecha_fin")} IS NOT NULL THEN 'real'
+    WHEN l.duracion_unidad IN ('ANN', 'MON', 'DAY') AND {_DURACION_LEGIBLE_SQL}
+         AND {fecha_sql("l.fecha_inicio")} IS NOT NULL THEN 'estimada_inicio'
+    WHEN l.duracion_unidad IN ('ANN', 'MON', 'DAY') AND {_DURACION_LEGIBLE_SQL}
+         AND {fecha_sql("a.fecha_adjudicacion")} IS NOT NULL THEN 'estimada_adjudicacion'
     ELSE 'desconocida'
 END
 """
@@ -1012,10 +1025,11 @@ def _ts_utc(columna: str) -> str:
     Es lo que hace ``pd.to_datetime(..., utc=True)``. Un ``::timestamptz`` a
     secas leería las fechas sin zona en la zona de la sesión, y con una zona
     con horario de verano un intervalo que cruza el cambio pierde una hora: el
-    ``floor`` de días sale uno menos que en pandas.
+    ``floor`` de días sale uno menos que en pandas. Una fecha que no existe es ``NULL``.
     """
     return (
-        f"(CASE WHEN {columna} ~ '{_CON_ZONA_RE}' THEN {columna}::timestamptz "
+        f"(CASE WHEN NOT pg_input_is_valid({columna}, 'timestamptz') THEN NULL "
+        f"WHEN {columna} ~ '{_CON_ZONA_RE}' THEN {columna}::timestamptz "
         f"ELSE {columna}::timestamp AT TIME ZONE 'UTC' END)"
     )
 

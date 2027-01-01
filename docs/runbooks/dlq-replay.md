@@ -94,21 +94,33 @@ sin escribir si no se pasa `--aplicar`).
 
 ### Si llega «entradas descartadas sin recuperar el dato»
 
-El correo dice fuente, ámbito y error. Con ámbito `parse` o `adjudicacion` puede
-faltar un aviso o una de sus adjudicaciones: seguí la sección siguiente. Si el
-`payload_ref` es una fecha o un fichero, no se pudo leer la clave del expediente ni
-comprobar si entró después: buscalo antes de reprocesar nada. Con ámbito `fetch`,
-la fuente lleva un mes sin una sola pasada buena, y el healthcheck ya lo dice.
+El correo dice fuente, ámbito y error. Con ámbito `parse`, `licitacion` o
+`adjudicacion` puede faltar un aviso, parte de lo que trae o una de sus
+adjudicaciones: seguí la sección siguiente. Si el `payload_ref` es una fecha o un
+fichero, no se pudo leer la clave del expediente ni comprobar si entró después:
+buscalo antes de reprocesar nada. Con ámbito `fetch`, la fuente lleva un mes sin una
+sola pasada buena, y el healthcheck ya lo dice.
 
-## Avisos que no parsearon o no persistieron (`scope="parse"` / `"adjudicacion"`)
+## Avisos que no parsearon o no persistieron (`scope="parse"` / `"licitacion"` / `"adjudicacion"`)
 
-`run_connector` registra un aviso que no parsea con `scope="parse"`, y el upsert
-enruta una adjudicación que viola un constraint (CHECK de fecha, FK a
-`licitaciones`, NOT NULL) con `scope="adjudicacion"` (RFC
-dlq-violaciones-integridad-upsert). En ambos casos `payload_ref` localiza el
-aviso: la clave de su expediente si se pudo leer (en contratos menores y consultas
-de PLACSP, siempre el `<updated>`); para adjudicaciones,
+`run_connector` registra un aviso que no parsea con `scope="parse"` y uno que la
+base rechaza por su contenido (una fecha que no existe, un texto que no cabe en su
+índice) con `scope="licitacion"`. El upsert enruta una adjudicación que viola un
+constraint (CHECK de fecha, FK a `licitaciones`, NOT NULL) o trae un valor fuera de
+rango con `scope="adjudicacion"` (RFC dlq-violaciones-integridad-upsert). En los
+tres casos `payload_ref` localiza el aviso y se recorta a 500 caracteres: en
+`parse`, la clave de su expediente si se pudo leer (en contratos menores y consultas
+de PLACSP, siempre el `<updated>`); en `licitacion`, su `id_externo`, o la clave de
+la modificación en los avisos de modificación de TED; para adjudicaciones,
 `licitacion_id:nif:importe_adjudicado`.
+
+Un aviso rechazado no frena a su fuente: el lote se repite aviso por aviso, los
+demás se guardan y el cursor avanza. También si venía solo y el error es de su valor
+(una fecha, un número o un texto que no caben en su columna). Si la base rechaza todos
+los de un lote de dos o más y la pasada no había guardado ningún otro, falla entera con
+`scope="fetch"` y el cursor no se mueve, porque ahí el problema no es un aviso. Con las
+modificaciones de TED la regla es la misma. De un aviso rechazado puede haberse escrito
+una parte: la licitación va antes que sus lotes y sus adjudicaciones.
 
 Su reintento depende de la fuente:
 
@@ -128,16 +140,17 @@ Inspeccionarlas (abiertas y agotadas):
 python - <<'EOF'
 from db.dlq import get_failure, list_exhausted, list_unresolved
 for f in list_unresolved(limit=200) + list_exhausted(limit=200):
-    if f["scope"] in ("parse", "adjudicacion"):
+    if f["scope"] in ("parse", "licitacion", "adjudicacion"):
         r = get_failure(f["id"]) or {}
         print(f"  {f['id']:5d} {f['fuente']:20s} {str(r.get('payload_ref')):40s} {f['error_type']}")
 EOF
 ```
 
-Causa raíz típica de `adjudicacion`: fechas no-ISO (`DD/MM/YYYY`) que violan el
-CHECK. Tras corregir la causa, el remedio es reprocesar el mes del aviso (el
-`DELETE`-then-insert del upsert y el `UNIQUE` lo hacen idempotente). Cuando la
-fila entra limpia, descartá la entrada desde la consola o, para un lote:
+Causa raíz típica de `licitacion` y `adjudicacion`: un valor que el parser deja
+pasar y su columna no admite. Tras corregir la causa, el remedio es reprocesar el
+mes del aviso (el `DELETE`-then-insert del upsert y el `UNIQUE` lo hacen
+idempotente). Cuando la fila entra limpia, descartá la entrada desde la consola o,
+para un lote:
 
 ```bash
 python - <<'EOF'

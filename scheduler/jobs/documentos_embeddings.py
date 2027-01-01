@@ -293,7 +293,8 @@ def _descargar_documento(repo: DocumentosRepository, doc: DocumentoPendiente) ->
             error=str(e),
             exc_info=True,
         )
-        if not doc.get("sha256_previo"):
+        # Lo que ya estaba leído se queda como está.
+        if not doc.get("sha256_previo") and not doc.get("releer"):
             _marcar_error_inesperado(repo, doc, e)
         status = "error"
     documentos_fetched_total.labels(status=status).inc()

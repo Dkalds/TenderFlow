@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from datetime import UTC, date, datetime, timedelta
 from unittest.mock import MagicMock
@@ -10,6 +11,8 @@ import pytest
 from psycopg import errors as pg_errors
 
 from db.repositories.documentos import DocumentosRepository
+from db.repositories.modificaciones import ModificacionContrato
+from db.repositories.organo_adscripcion import FilaAdscripcion
 from db.upsert import Adjudicacion, DocumentoReferencia, Licitacion, Lote
 from scraper.connectors import base
 from scraper.connectors.base import ParsedTender, RawNotice, run_connector
@@ -51,9 +54,9 @@ class FakeConnector:
             return None
         lic = Licitacion(
             id_externo=f"fake:{raw.natural_id}",
-            titulo="Aviso",
+            titulo=raw.payload.get("titulo", "Aviso"),
             fuente="fake",
-            fecha_publicacion="2026-01-15",
+            fecha_publicacion=raw.payload.get("publicada", "2026-01-15"),
         )
         return ParsedTender(
             licitacion=lic,
@@ -64,6 +67,7 @@ class FakeConnector:
                     nif=nif,
                     importe_adjudicado=5000.0,
                     fecha_adjudicacion="2026-02-01",
+                    n_ofertas_recibidas=raw.payload.get("ofertas"),
                     lote_numero_raw=lote,
                 )
                 for nif, lote in raw.payload.get("ganadores", [])
@@ -76,6 +80,11 @@ class FakeConnector:
                 Lote(licitacion_id=lic.id_externo, numero=numero)
                 for numero in raw.payload.get("lotes", [])
             ],
+            modificaciones=[
+                ModificacionContrato(clave=clave, fuente="placsp", licitacion_id=lic.id_externo)
+                for clave in raw.payload.get("modificaciones", [])
+            ],
+            adscripcion=raw.payload.get("adscripcion"),
         )
 
     def new_cursor(self):
@@ -178,6 +187,8 @@ def test_runner_reintenta_el_lote_ante_contencion_de_postgres(db, monkeypatch, e
     ("error", "intentos"),
     [
         pytest.param(pg_errors.UndefinedColumn, 1, id="permanente_no_se_reintenta"),
+        # No dice que el valor esté mal: con un solo aviso puede ser cosa de la fuente.
+        pytest.param(pg_errors.ForeignKeyViolation, 1, id="integridad_no_es_del_valor"),
         pytest.param(pg_errors.DeadlockDetected, 3, id="contencion_que_no_cede_se_rinde"),
     ],
 )
@@ -191,6 +202,183 @@ def test_runner_no_avanza_el_cursor_si_el_lote_no_se_escribe(db, monkeypatch, er
     assert escribir.call_count == intentos
     assert result.fetch_failed
     assert db.get_cursor("fake") is None
+
+
+#: Más de lo que cabe en un índice de Postgres, y sin repeticiones que lo compriman.
+_TEXTO_ENORME = "".join(hashlib.sha512(str(i).encode()).hexdigest() for i in range(80))
+_DLQ = "SELECT fuente, scope, payload_ref FROM failed_extractions"
+
+
+@pytest.mark.parametrize(
+    "malo",
+    [
+        pytest.param({"publicada": "2026-02-31"}, id="fecha-que-no-existe"),
+        pytest.param({"publicada": "31/01/2026"}, id="otro-formato"),
+        pytest.param({"titulo": "Aviso \ud800"}, id="texto-sin-codificacion"),
+        pytest.param({"lotes": [_TEXTO_ENORME]}, id="lote-que-no-cabe-en-su-indice"),
+    ],
+)
+def test_runner_un_aviso_que_la_base_rechaza_no_para_a_los_demas(db, malo):
+    """Va a la DLQ con su referencia; los sanos se guardan y el cursor avanza."""
+    avisos = [{"id": "N1", "ganadores": [(None, None)]}, {"id": "N2", **malo}, {"id": "N3"}]
+
+    result = run_connector(FakeConnector(*avisos))
+
+    guardadas = {i for (i,) in _filas(db, "SELECT id_externo FROM licitaciones")}
+    assert guardadas - {"fake:N2"} == {"fake:N1", "fake:N3"}
+    assert not result.fetch_failed
+    assert (result.nuevas, result.adjudicaciones, result.errores) == (len(guardadas), 1, 1)
+    assert sorted(result.inserted_ids) == sorted(guardadas)
+    assert _filas(db, _DLQ) == [("fake", "licitacion", "fake:N2")]
+    assert db.get_cursor("fake")["last_seen_updated"] == "2026-01-31"
+
+    segunda = run_connector(FakeConnector(*avisos))
+    assert (segunda.nuevas, segunda.actualizadas, segunda.errores) == (0, 0, 1)
+    assert len(_filas(db, _DLQ)) == 1
+
+
+@pytest.mark.parametrize(
+    "malo",
+    [{"publicada": "2026-02-31"}, {"titulo": "Aviso \ud800"}, {"lotes": [_TEXTO_ENORME]}],
+    ids=["fecha-que-no-existe", "texto-sin-codificacion", "lote-que-no-cabe-en-su-indice"],
+)
+def test_runner_un_unico_aviso_con_un_valor_que_no_cabe_se_aparta(db, malo):
+    """El fallo es claramente suyo: esperar a que coincida con otro pararía la fuente."""
+    result = run_connector(FakeConnector({"id": "N1", **malo}))
+
+    assert (result.fetch_failed, result.errores) == (False, 1)
+    assert _filas(db, _DLQ) == [("fake", "licitacion", "fake:N1")]
+    assert db.get_cursor("fake")["last_seen_updated"] == "2026-01-31"
+
+
+def test_runner_no_avanza_el_cursor_si_la_base_rechaza_todos_los_avisos(db):
+    """Si no entra ninguno no es cosa de un aviso: avanzar los perdería a todos."""
+    result = run_connector(
+        FakeConnector(*({"id": f"N{i}", "publicada": "2026-02-31"} for i in range(3)))
+    )
+
+    assert result.fetch_failed
+    assert _filas(db, _DLQ) == [("fake", "fetch", None)]
+    assert db.get_cursor("fake") is None
+
+
+@pytest.mark.parametrize("malos", [1, 2])
+def test_runner_un_ultimo_lote_rechazado_no_frena_la_pasada_que_ya_guardo_otros(
+    db, monkeypatch, malos
+):
+    """Lo guardado antes prueba que la base y la fuente funcionan."""
+    escribir = base.upsert_licitaciones_with_history
+
+    def con_rechazo(lics, **kwargs):
+        if any(lic.titulo == "Malo" for lic in lics):
+            raise pg_errors.ForeignKeyViolation("boom")
+        return escribir(lics, **kwargs)
+
+    monkeypatch.setattr(base, "upsert_licitaciones_with_history", con_rechazo)
+    avisos = [{"id": "N1"}, {"id": "N2"}]
+    avisos += [{"id": f"M{i}", "titulo": "Malo"} for i in range(malos)]
+
+    result = run_connector(FakeConnector(*avisos), batch_size=2)
+
+    assert (result.fetch_failed, result.nuevas, result.errores) == (False, 2, malos)
+    assert _filas(db, _DLQ) == [("fake", "licitacion", f"fake:M{i}") for i in range(malos)]
+    assert db.get_cursor("fake")["last_seen_updated"] == "2026-01-31"
+
+
+def test_runner_un_identificador_que_no_cabe_en_su_indice_deja_rastro(db):
+    result = run_connector(FakeConnector({"id": "N1"}, {"id": _TEXTO_ENORME}))
+
+    assert (result.nuevas, result.errores) == (1, 1)
+    ((_, scope, ref),) = _filas(db, _DLQ)
+    assert scope == "licitacion"
+    assert f"fake:{_TEXTO_ENORME}".startswith(ref)
+
+
+def test_runner_una_adjudicacion_fuera_de_rango_no_se_lleva_a_las_demas(db):
+    result = run_connector(
+        FakeConnector(
+            _CON_ADJUDICACION,
+            {"id": "N2", "ganadores": [("B00000001", None)], "ofertas": 99_999_999_999},
+        )
+    )
+
+    assert (result.nuevas, result.adjudicaciones, result.errores) == (2, 1, 0)
+    assert _filas(db, "SELECT licitacion_id FROM adjudicaciones") == [("fake:N1",)]
+    assert _filas(db, _DLQ) == [("fake", "adjudicacion", "fake:N2:B00000001:5000.0")]
+    assert db.get_cursor("fake")["last_seen_updated"] == "2026-01-31"
+
+
+def test_runner_la_relectura_aparta_el_aviso_rechazado_sin_encolarlo(db):
+    """Una relectura no usa la DLQ: quien la lanza la repite si falla."""
+    conector = FakeConnector({"id": "N1"}, {"id": "N2", "publicada": "2026-02-31"})
+    conector.relectura = True
+
+    result = run_connector(conector)
+
+    assert (result.nuevas, result.errores, result.fetch_failed) == (1, 1, False)
+    assert _filas(db, _DLQ) == []
+
+
+def test_runner_apartar_un_aviso_no_descarta_los_que_repiten_fila(db):
+    """Quitar los expedientes con varias filas sin lote es cosa de la relectura."""
+    conector = FakeConnector({"id": "N1"}, {"id": "N1"}, {"id": "N2", "publicada": "2026-02-31"})
+    conector.repite_filas_sin_lote = conector.cursor_advances_incrementally = True
+
+    result = run_connector(conector)
+
+    assert _filas(db, "SELECT id_externo FROM licitaciones") == [("fake:N1",)]
+    assert (result.nuevas, result.repetidos) == (1, 0)
+
+
+def _adscripcion(clave: str) -> FilaAdscripcion:
+    return FilaAdscripcion(clave, "Consorcio", (), (), None, None, "2026-01-15T10:00:00+01:00")
+
+
+def test_runner_lo_que_cuelga_de_un_aviso_rechazado_no_se_lleva_lo_de_los_demas(db):
+    """El primer aviso no entra; las modificaciones y los organismos del resto, sí."""
+    run_connector(
+        FakeConnector(
+            {"id": "N1", "publicada": "2026-02-31", "adscripcion": _adscripcion("org:1")},
+            {"id": "N2", "modificaciones": [_TEXTO_ENORME], "adscripcion": _adscripcion("org:2")},
+            {"id": "N3", "modificaciones": ["M3"], "adscripcion": _adscripcion(_TEXTO_ENORME)},
+        )
+    )
+
+    assert _filas(db, "SELECT licitacion_id, clave FROM contrato_modificaciones") == [
+        ("fake:N3", "M3")
+    ]
+    assert _filas(db, "SELECT clave FROM organo_adscripcion ORDER BY 1") == [("org:1",), ("org:2",)]
+
+
+@pytest.mark.parametrize(
+    ("avisos", "sanas", "malas", "avanza"),
+    [
+        pytest.param(0, 1, 1, True, id="una-de-dos"),
+        pytest.param(0, 0, 1, True, id="una-sola"),
+        pytest.param(1, 0, 2, True, id="todas-con-un-aviso-guardado"),
+        pytest.param(0, 0, 2, False, id="todas-y-nada-guardado"),
+    ],
+)
+def test_runner_una_modificacion_suelta_rechazada_no_frena_el_cursor(
+    db, avisos, sanas, malas, avanza
+):
+    """Los avisos de modificación de TED van aparte del lote, con la misma regla."""
+    claves = ["ted:1-2026"] * sanas + [f"ted:{_TEXTO_ENORME}{i}" for i in range(malas)]
+    conector = FakeConnector(*({"id": f"N{i}"} for i in range(avisos)))
+    conector.modificaciones_pendientes = lambda: [
+        ModificacionContrato(clave=clave, fuente="ted") for clave in claves
+    ]
+
+    for _ in range(2):  # La segunda deja el aviso igual, y sigue contando como guardado.
+        result = run_connector(conector)
+
+    assert result.modificaciones_perdidas is not avanza
+    assert (db.get_cursor("fake") is not None) is avanza
+    assert _filas(db, "SELECT clave FROM contrato_modificaciones") == [("ted:1-2026",)] * sanas
+    assert {(f, s) for f, s, _ in _filas(db, _DLQ)} == (
+        {("fake", "licitacion")} if avanza else set()
+    )
+    assert result.errores == malas * avanza
 
 
 def test_runner_pasa_cursor_al_conector(db):
@@ -310,6 +498,8 @@ def test_runner_documentos_persist_failure_no_aborta_el_run(db, monkeypatch):
         ({"eng": ["English"]}, "English"),
         ({"deu": ["Deutsch"]}, "Deutsch"),
         ("plano", "plano"),
+        # Lo que XML no admite no se guarda: ninguna exportación podría escribirlo.
+        ({"spa": ["Servicio\x0bde nube"]}, "Servicio de nube"),
         (None, None),
     ],
 )
@@ -388,6 +578,21 @@ def test_ted_parse_contract_notice():
     assert lic.url == _PDF
     assert "SAP" in (lic.tecnologia or "")  # detectado en la descripción
     assert parsed.adjudicaciones == []
+
+
+def test_ted_una_fecha_que_no_existe_queda_sin_informar():
+    lic = parsear_ted(
+        {
+            "deadline-receipt-tender-date-lot": ["2026-06-31+02:00"],
+            "contract-duration-start-date-lot": ["2026-07-01+02:00"],
+            "contract-duration-end-date-lot": ["2027-02-29+01:00"],
+            "duration-period-value-lot": ["INF"],
+            "duration-period-unit-lot": ["month"],
+        }
+    ).licitacion
+
+    assert (lic.fecha_limite, lic.fecha_inicio, lic.fecha_fin) == (None, "2026-07-01", None)
+    assert (lic.duracion_valor, lic.duracion_unidad) == (None, None)
 
 
 def test_ted_parse_award_notice_crea_adjudicacion():
@@ -638,7 +843,17 @@ def test_ted_since_tolera_los_formatos_del_cursor(valor):
     assert TedConnector(overlap_days=5)._since({"last_seen_updated": valor}) == "20260615"
 
 
-@pytest.mark.parametrize("cursor", [None, {"last_seen_updated": "no-es-una-fecha"}])
+def test_ted_una_fecha_posterior_a_hoy_no_mueve_el_cursor():
+    connector = TedConnector(session=_SesionTed(("333333-2026", "2099-12-31"), _AL_DIA))
+
+    assert _fetch_ids(connector) == ["333333-2026", _AL_DIA[0]]
+    assert connector.new_cursor() == _CURSOR
+
+
+@pytest.mark.parametrize(
+    "cursor",
+    [None, {"last_seen_updated": "no-es-una-fecha"}, {"last_seen_updated": "2099-12-31"}],
+)
 def test_ted_since_sin_cursor_legible_cae_al_lookback(cursor):
     esperado = (datetime.now(UTC).date() - timedelta(days=30)).strftime("%Y%m%d")
 

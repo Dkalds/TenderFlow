@@ -22,28 +22,29 @@ _MADRID_TZ = ZoneInfo("Europe/Madrid")
 
 
 def to_iso_date(raw: str | None) -> str | None:
-    """Normaliza una fecha a ISO 8601 (YYYY-MM-DD).
+    """Normaliza una fecha a ISO 8601 (YYYY-MM-DD), o ``None`` si no existe.
 
     Idempotente: una fecha ISO entra y sale sin cambio (primeros 10 chars).
-    Convierte DD/MM/YYYY y DD-MM-YYYY al formato canónico.
-    Formatos no reconocidos se devuelven tal cual (el CHECK de la BD los atrapará).
+    Convierte DD/MM/YYYY y DD-MM-YYYY al formato canónico. Ni un formato no
+    reconocido ni un 31 de febrero salen de aquí: lo que devuelve se puede
+    convertir siempre a fecha.
     """
+    raw = (raw or "").strip()
     if not raw:
         return None
-    raw = raw.strip()
-    if not raw:
-        return None
-    # Ya es ISO (YYYY-MM-DD o YYYY-MM-DDTHH:MM:SS) → devolver los primeros 10 chars
     if len(raw) >= 10 and raw[4] == "-" and raw[7] == "-":
-        return raw[:10]
-    # DD/MM/YYYY o DD-MM-YYYY → convertir
-    m = _DATE_DMY_RE.match(raw)
-    if m:
+        iso = raw[:10]
+    elif m := _DATE_DMY_RE.match(raw):
         day, month, year = m.groups()
-        return f"{year}-{month}-{day}"
-    # Formato no reconocido — devolver como está y loguear
-    _log.debug("date_unrecognized_format", raw=raw)
-    return raw
+        iso = f"{year}-{month}-{day}"
+    else:
+        _log.debug("date_unrecognized_format", raw=raw)
+        return None
+    try:
+        return date.fromisoformat(iso).isoformat()
+    except ValueError:
+        _log.debug("date_not_in_calendar", raw=raw)
+        return None
 
 
 def a_fecha(valor: object) -> date | None:
@@ -67,13 +68,8 @@ def a_fecha(valor: object) -> date | None:
         return valor.date()
     if isinstance(valor, date):
         return valor
-    iso = to_iso_date(str(valor).strip())
-    if not iso:
-        return None
-    try:
-        return date.fromisoformat(iso[:10])
-    except ValueError:
-        return None
+    iso = to_iso_date(str(valor))
+    return date.fromisoformat(iso[:10]) if iso else None
 
 
 def to_iso_datetime(raw_date: str | None, raw_time: str | None = None) -> str | None:

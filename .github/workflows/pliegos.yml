@@ -187,7 +187,7 @@ jobs:
       # Fallido o cortado, el run sale verde. El paso de debajo lo avisa,
       # porque esa noche los escaneados se quedan en `sin_texto`, que es
       # terminal, y `reencolar_documentos_no_soportados.py --sin-texto` solo
-      # devuelve a `pending` los leídos antes del 2026-09-08.
+      # reencola los leídos antes del 2026-09-08 o sin turno de OCR.
       - name: Instalar ocrmypdf (OCR de escaneados)
         id: ocr
         continue-on-error: true

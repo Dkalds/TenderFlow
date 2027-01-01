@@ -103,6 +103,7 @@ from db.upsert import (
     CondicionesCodice,
     CondicionesDeAviso,
     DocumentoReferencia,
+    escribir_aislando,
     guardar_condiciones_de_avisos,
 )
 from observability import get_logger
@@ -1059,12 +1060,14 @@ def _volcar_condiciones(avisos: list[CondicionesDeAviso], resumen: ResumenDocume
     if not avisos:
         return
     try:
-        guardar_condiciones_de_avisos(avisos)
+        rechazados = escribir_aislando(avisos, guardar_condiciones_de_avisos)
     except Exception as e:
         resumen.fallidas += len(avisos)
         resumen.errores.append(f"condiciones de {avisos[0].id_externo} y siguientes: {e}")
     else:
-        resumen.con_condiciones += len(avisos)
+        resumen.con_condiciones += len(avisos) - len(rechazados)
+        resumen.fallidas += len(rechazados)
+        resumen.errores.extend(f"condiciones de {a.id_externo}: {e}" for a, e in rechazados)
     avisos.clear()
 
 

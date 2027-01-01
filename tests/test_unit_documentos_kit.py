@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import re
+import time
 import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import replace
@@ -372,3 +373,18 @@ def test_cada_plantilla_encuentra_el_suyo() -> None:
 def test_no_devuelve_mas_de_cinco() -> None:
     paginas = [_pagina(n, "ANEXO II\nDECLARACIÓN RESPONSABLE") for n in range(1, 9)]
     assert len(modelos_del_pliego(paginas, "declaracion_responsable")) == 5
+
+
+def test_buscar_el_modelo_no_depende_de_lo_largo_del_renglon() -> None:
+    """De menos a más: si vuelve a crecer de más, falla en el primero en vez de no acabar."""
+    for relleno, renglones in (
+        ("." * 1_500, 1),
+        ("." * 200, 200),
+        ("." * 100_000, 1),
+        (" " * 100_000, 1),
+        ("...   " * 15_000, 1),
+    ):
+        texto = "\n".join([f"ANEXO I. {relleno}x"] * renglones)
+        inicio = time.process_time()
+        assert modelos_del_pliego([_pagina(1, texto)], "deuc") == []
+        assert time.process_time() - inicio < 1, (relleno[:6], len(relleno), renglones)

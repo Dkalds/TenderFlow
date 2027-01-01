@@ -120,6 +120,11 @@ class AgotadaPorCerrar(TypedDict):
 log = get_logger(__name__)
 
 
+def _guardable(texto: str, tope: int) -> str:
+    """Recortado y sin lo que Postgres rechaza: el fallo se apunta aunque lo cause ese texto."""
+    return texto[:tope].replace("\x00", "").encode("utf-8", "replace").decode()
+
+
 def record_failure(
     run_id: str | None,
     fuente: str,
@@ -135,10 +140,13 @@ def record_failure(
     Si ya existe un fallo no resuelto con el mismo (fuente, scope, payload_ref),
     incrementa ``retry_count``, actualiza el mensaje y registra ``last_attempt_at``.
     ``created_at`` permanece immutable (timestamp de la primera ocurrencia).
-    Apoyado por el índice parcial ``idx_fail_unique_unresolved`` (migración 11).
+    Apoyado por el índice parcial ``idx_fail_unique_unresolved`` (migración 11):
+    ``payload_ref`` se recorta a lo que cabe en él.
     """
     error_type = type(error).__name__
-    error_message = str(error)[:2000]
+    error_message = _guardable(str(error), 2000)
+    if payload_ref is not None:
+        payload_ref = _guardable(payload_ref, 500)
     now = now_utc_iso()
     try:
         with connect() as c:
@@ -262,6 +270,8 @@ def expediente_de_fallo(fallo: Fallo | AgotadaPorCerrar) -> str | None:
         # licitacion_id:nif:importe (db.upsert)
         partes = ref.rsplit(":", 2)
         return partes[0] if len(partes) == 3 else None
+    if fallo.get("scope") == "licitacion":
+        return ref or None
     if fallo.get("scope") == "parse" and ref:
         # PLACSP deja la clave entera (``clave_de_aviso`` del conector), o el
         # ``<updated>`` o el fichero si no la pudo leer: esos no casan con ninguna

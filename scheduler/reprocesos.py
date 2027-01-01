@@ -498,7 +498,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
             "db.nucleo_tipado:importe_num_sql",
             "db.nucleo_tipado:duracion_num_sql",
         ),
-        huella="edb319b4f06e3d81",  # pragma: allowlist secret
+        huella="932c6160711a91ae",  # pragma: allowlist secret
         repetir_si=_nucleo_no_coincide,
     ),
     Reproceso(
@@ -518,7 +518,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
         hecha_al_estrenar=1,
         trozo=_lotes,
         regla=("scraper.reproceso_lotes:asignaciones_de_entry",),
-        huella="bdf9f12c35d03052",  # pragma: allowlist secret
+        huella="20854fd104bb2193",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="reproceso-ted",

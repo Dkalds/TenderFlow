@@ -15,6 +15,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
+from db.repositories.marcos import expediente
 from db.repositories.renovaciones import (
     DIAS_POR_MES,
     proximas_renovaciones,
@@ -117,6 +119,58 @@ def test_top_por_score_no_es_el_top_por_fecha(db) -> None:
         "SIN-RIESGO",
     ]
     assert ids(order_by="score", limit=1) == ["GRANDE-ARRIESGADO"]
+
+
+@pytest.mark.parametrize(
+    "ilegible",
+    [
+        pytest.param({"fecha_fin": "2027-02-31"}, id="fin"),
+        pytest.param({"fecha_inicio": "2026-02-31", "fecha_adjudicacion": None}, id="inicio"),
+        pytest.param({"fecha_adjudicacion": "2026-02-31"}, id="adjudicacion"),
+        pytest.param({"duracion_valor": 99_999_999_999.0}, id="duracion-fuera-de-entero"),
+        pytest.param({"duracion_valor": 400_000.0}, id="duracion-fuera-de-calendario"),
+        pytest.param({"duracion_valor": float("nan")}, id="duracion-sin-numero"),
+    ],
+)
+def test_un_contrato_con_la_vigencia_ilegible_se_queda_sin_fecha_y_los_demas_salen(
+    db, ilegible: dict[str, Any]
+) -> None:
+    if "fecha_fin" not in ilegible:
+        ilegible = {"duracion_valor": 1.0, "duracion_unidad": "ANN", **ilegible}
+    insert_contract(db, "ILEGIBLE", "Empresa A SL", **ilegible)
+    insert_contract(db, "SANO", "Empresa B SL", fecha_fin=_date(30))
+    resolve(db)
+
+    for orden in ("fecha", "score"):
+        (fila,) = proximas_renovaciones(months_ahead=6, order_by=orden)
+        assert (fila["licitacion_id"], fila["dias_restantes"]) == ("SANO", 30)
+    (organo,) = AggregateRepository().organos_lista(LicitacionesFilters(), meses_vencimiento=6)
+    assert (organo["licitaciones"], organo["vencen"]) == (2, 1)
+    ficha = expediente("ILEGIBLE")
+    assert ficha is not None
+    assert (ficha["fecha_fin"], ficha["fecha_fin_origen"]) == (None, "desconocida")
+
+
+def test_una_fecha_ilegible_deja_paso_a_la_siguiente_y_el_origen_lo_dice(db) -> None:
+    un_mes = {"duracion_valor": 1.0, "duracion_unidad": "MON"}
+    insert_contract(
+        db, "SIN-FIN", "A SL", fecha_fin="2027-02-31", fecha_inicio="2026-01-15", **un_mes
+    )
+    insert_contract(
+        db,
+        "SIN-INICIO",
+        "B SL",
+        fecha_inicio="2026-02-31",
+        fecha_adjudicacion="2026-03-15",
+        **un_mes,
+    )
+
+    fichas = [expediente("SIN-FIN"), expediente("SIN-INICIO")]
+
+    assert [(f["fecha_fin"], f["fecha_fin_origen"]) for f in fichas if f] == [
+        ("2026-02-15", "estimada_inicio"),
+        ("2026-04-15", "estimada_adjudicacion"),
+    ]
 
 
 def _sentencia(monkeypatch: pytest.MonkeyPatch, **filtros: Any) -> tuple[str, list[Any]]:

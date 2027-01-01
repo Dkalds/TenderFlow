@@ -488,7 +488,9 @@ def test_lead_time_elige_el_primer_lote_por_instante_solo_con_el_flag(
     orden = _instante("a.fecha_adjudicacion") if encendido else "a.fecha_adjudicacion"
     assert f"ORDER BY a.licitacion_id, {orden} " in sql
     # La diferencia en días sigue calculándose sobre el texto validado por iso_guard.
-    assert "(a.fecha_adjudicacion::date - l.fecha_publicacion::date) AS dias" in sql
+    dias = f"{sf.fecha_sql('a.fecha_adjudicacion')} - {sf.fecha_sql('l.fecha_publicacion')}"
+    assert f"{dias} AS dias" in sql
+    assert "_ts" not in dias
 
 
 # ── Script de backfill ────────────────────────────────────────────────────

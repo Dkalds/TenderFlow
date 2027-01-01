@@ -76,9 +76,10 @@ def test_unit_sin_cadena_ni_actividad_no_hay_fila() -> None:
     assert adscripcion_de_entry(_sin_jerarquia(_entry()), _AEAT) is None
 
 
-def test_unit_una_actividad_que_no_es_un_codigo_se_ignora() -> None:
+@pytest.mark.parametrize("codigo", ["otros", "32768", "9" * 5000])
+def test_unit_una_actividad_que_no_es_un_codigo_se_ignora(codigo: str) -> None:
     entry = _entry()
-    entry.xpath(".//cbc:ActivityCode", namespaces=NS)[0].text = "otros"
+    entry.xpath(".//cbc:ActivityCode", namespaces=NS)[0].text = codigo
     fila = adscripcion_de_entry(entry, _AEAT)
     assert fila is not None
     assert (fila.actividades, fila.sector) == ((), None)

@@ -13,8 +13,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+from shared.memoria import acotar_memoria
+
 #: Un certificado dice qué es y hasta cuándo vale en las primeras.
 MAX_PAGINAS = 4
+#: Una página llena no pasa de unos miles.
+MAX_CARACTERES_POR_PAGINA = 20_000
+#: Un fichero pequeño puede pedir gigas al abrirse, y la API comparte memoria con él.
+_MAX_MEMORIA_BYTES = 256 * 1024 * 1024
 _ESPERA_SEGUNDOS = 15
 _RAIZ = Path(__file__).resolve().parents[1]
 
@@ -40,10 +46,11 @@ def _leer(datos: bytes) -> list[str]:
 
     pdf = pdfium.PdfDocument(datos)
     return [
-        pdf[i].get_textpage().get_text_bounded().replace("\r\n", "\n")
+        pdf[i].get_textpage().get_text_bounded().replace("\r\n", "\n")[:MAX_CARACTERES_POR_PAGINA]
         for i in range(min(len(pdf), MAX_PAGINAS))
     ]
 
 
 if __name__ == "__main__":
+    acotar_memoria(_MAX_MEMORIA_BYTES)
     json.dump(_leer(sys.stdin.buffer.read()), sys.stdout)

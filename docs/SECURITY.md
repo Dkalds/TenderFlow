@@ -214,7 +214,13 @@ en GitHub (que además corta el aviso) y como variable de la API en Render.
 - **Descarga de documentos**: `DOCUMENT_ALLOWED_HOSTS` se limita a fuentes de
   contratación aprobadas. Las conexiones salientes fijan la IP validada, verifican
   TLS/SNI y rechazan redirecciones. `DOCUMENT_EXTRACTION_TIMEOUT_SECONDS` tiene que ser
-  positivo: cada PDF se extrae en un proceso aislado que se corta al agotarlo.
+  positivo: cada PDF, documento de Office u OpenDocument y ZIP se lee en un proceso
+  aislado, que se corta al agotar ese plazo y no puede pedir más de 768 MiB de memoria (en
+  Windows solo rige el plazo). En un ZIP el plazo es de cada documento, con el doble para
+  todos: el que lo agota se salta, y la fila dice en `error_detail` qué falta. El OCR de
+  los escaneados va aparte, con `DOCUMENT_OCR_TIMEOUT_SECONDS`. Un pliego que se relee del
+  almacén se descarta si su sha256 no es el de su fila, que se anota al descargarlo o, si
+  es anterior a esa comprobación, la primera vez que se relee.
 - **CORS**: con `APP_PROFILE=api` en prod/staging, `CORS_ALLOWED_ORIGINS` solo admite
   `https://…` (y el loopback por `http`). Un `*` o un origen `http://` aborta el
   arranque, porque la API responde con cookies de sesión.

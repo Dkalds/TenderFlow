@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from typing import Any
 
 import pytest
@@ -237,6 +238,35 @@ def test_por_encima_del_tope_dice_hasta_donde_comparo(monkeypatch: pytest.Monkey
     )
     assert hasta is not None
     assert cambios and all("777" in _texto(c.despues) for c in cambios)
+
+
+def test_comparar_no_depende_de_lo_largo_del_renglon() -> None:
+    """De menos a más: si vuelve a crecer de más, falla en el primero en vez de no acabar."""
+
+    def _pagina(texto: str) -> list[PaginaDocumento]:
+        return [
+            PaginaDocumento(
+                documento_id=1,
+                page_number=1,
+                texto=texto,
+                start_offset=0,
+                end_offset=len(texto),
+                ocr=False,
+            )
+        ]
+
+    for relleno, renglones in (
+        ("." * 10_000, 1),
+        (" " * 20_000, 1),
+        ("." * 100_000, 1),
+        (" " * 100_000, 1),
+        ("." * 200, 200),
+    ):
+        antes = "\n".join([f"El plazo es de{relleno}diez días"] * renglones)
+        inicio = time.process_time()
+        [cambio], _ = comparar_textos(1, _pagina(antes), 2, _pagina(f"{antes} hábiles"))
+        assert time.process_time() - inicio < 1, (relleno[:6], len(relleno), renglones)
+        assert _cambia(cambio.despues) == "hábiles"
 
 
 # ── Emparejado de versiones ────────────────────────────────────────────────

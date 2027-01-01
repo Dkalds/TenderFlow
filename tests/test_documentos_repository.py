@@ -13,6 +13,7 @@ from db.database import DocumentoReferencia, connect
 from db.repositories.documentos import (
     PREFIJO_HASH_ANUNCIO_TED,
     RECHAZO_DEL_CORTAFUEGOS,
+    SIN_TURNO_DE_OCR,
     DocumentosRepository,
     _fallo_achacable_a_la_fuente,
     _toca_reintentar_descarga,
@@ -722,10 +723,47 @@ def test_reencolar_sin_texto_solo_los_leidos_antes_del_ocr(repo):
     _set(viejo, status="sin_texto", fetched_at="2026-08-20T10:00:00+00:00")
     _set(reciente, status="sin_texto", fetched_at="2026-10-31T10:00:00+00:00")
 
+    [en_parte] = _con_documentos(repo, "EXP-3", _ref())
+    repo.mark_extracted(
+        en_parte, texto="x", sha256="0", error_detail="leído en parte: falta a.pdf (sin OCR)"
+    )
+    # Lo que la noche no vuelve a descargar conserva su texto donde está.
+    acta, retirado = _con_documentos(
+        repo, "EXP-4", _ref("https://x/acta.zip", "acta"), _ref("https://x/viejo.zip")
+    )
+    for doc_id in (acta, retirado):
+        repo.mark_extracted(
+            doc_id, texto="x", sha256="0", error_detail=f"falta a.pdf ({SIN_TURNO_DE_OCR})"
+        )
+    _set(retirado, retirado_at="2026-12-01T10:00:00+00:00")
+
     assert repo.reencolar_sin_texto(antes_de="2026-09-08", aplicar=False) == 1
     assert repo.get(viejo)["status"] == "sin_texto"  # contar no escribe
 
     assert repo.reencolar_sin_texto(antes_de="2026-09-08", aplicar=True) == 1
     assert repo.get(viejo)["status"] == "pending"
     assert repo.get(reciente)["status"] == "sin_texto"
+    assert {repo.get(d)["status"] for d in (en_parte, acta, retirado)} == {"extracted"}
     assert repo.reencolar_sin_texto(antes_de="2026-09-08", aplicar=True) == 0
+
+
+def test_las_relecturas_pedidas_van_delante_dentro_del_mismo_tope(repo):
+    """También la de un anexo de un expediente cerrado, y sin dejar de estar leída."""
+    [releer] = _con_documentos(repo, "EXP-1", _ref("https://x/anexo.zip", "additional"))
+    with connect() as c:
+        c.execute("UPDATE licitaciones SET estado = 'RES' WHERE id_externo = 'EXP-1'")
+    repo.mark_extracted(
+        releer, texto="leído", sha256="0", error_detail=f"falta a.pdf ({SIN_TURNO_DE_OCR})"
+    )
+    for n in (2, 3):
+        _con_documentos(repo, f"EXP-{n}", _ref())
+    assert releer not in {d["id"] for d in repo.list_pendientes()}
+
+    assert repo.reencolar_sin_texto(antes_de="2026-09-08", aplicar=True) == 1
+
+    assert [d["id"] for d in repo.list_pendientes(limit=1)] == [releer]
+    assert len(repo.list_pendientes(limit=2)) == 2
+    assert [t["texto"] for t in repo.list_textos_by_licitacion("EXP-1")] == ["leído"]
+    # La ingesta, que no tiene OCR, no la recoge.
+    assert repo.list_pendientes_de(["EXP-1"]) == []
+    assert repo.reencolar_sin_texto(antes_de="2026-09-08", aplicar=False) == 0

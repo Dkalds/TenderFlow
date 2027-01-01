@@ -24,7 +24,12 @@ import scheduler.kpi_precompute as job
 from db.connection import _PgConnAdapter
 from db.database import connect
 from db.kpi_precompute import compute_all_kpis, get_all_latest, persist_snapshots
-from db.upsert import Licitacion, upsert_licitaciones
+from db.upsert import (
+    Adjudicacion,
+    Licitacion,
+    replace_adjudicaciones_batch,
+    upsert_licitaciones,
+)
 from scheduler.kpi_precompute import run_kpi_precompute
 
 pytestmark = pytest.mark.usefixtures("tmp_db")
@@ -82,6 +87,34 @@ def test_compute_all_kpis_cuenta_lo_que_hay() -> None:
         [Licitacion(id_externo=f"KPI-{i}", titulo="SAP ERP Andalucía") for i in range(2)]
     )
     assert _total() == 2
+
+
+def test_una_fecha_que_no_existe_no_deja_al_precalculo_sin_escribir() -> None:
+    """El plazo medio sale de los expedientes con las dos fechas legibles."""
+    for lic_id, adjudicada in [("SANA", "2026-05-21"), ("ILEGIBLE", "2026-02-31")]:
+        upsert_licitaciones(
+            [
+                Licitacion(
+                    id_externo=lic_id,
+                    titulo="SAP ERP",
+                    organo_contratacion="Ayuntamiento de Prueba",
+                    fecha_publicacion="2026-05-01",
+                )
+            ]
+        )
+        replace_adjudicaciones_batch(
+            {
+                lic_id: [
+                    Adjudicacion(licitacion_id=lic_id, nombre="A", fecha_adjudicacion=adjudicada)
+                ]
+            }
+        )
+
+    run_kpi_precompute()
+
+    guardado = get_all_latest()
+    assert guardado["ov_adj_indicadores"]["lead_time_medio"] == 20
+    assert "lt_organos" in guardado
 
 
 def test_persistir_leer_y_vaciar() -> None:

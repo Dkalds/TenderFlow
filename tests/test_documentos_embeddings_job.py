@@ -17,7 +17,7 @@ from prometheus_client import REGISTRY
 import observability.runtime_metrics  # noqa: F401
 from config import settings
 from db.database import connect
-from db.repositories.documentos import DocumentosRepository
+from db.repositories.documentos import SIN_TURNO_DE_OCR, DocumentosRepository
 from scheduler.jobs import documentos_embeddings
 from scheduler.jobs.documentos_embeddings import (
     _run_chunk_phase,
@@ -130,6 +130,17 @@ class TestRunFetchPhase:
         fila = repo.get(doc["id"])
         assert fila["status"] == "error"
         assert "boom" in fila["error_detail"]
+
+    def test_una_excepcion_inesperada_no_quita_lo_leido_a_una_relectura(self, repo, fetch):
+        documento_id = int(sembrar_documento()["id"])
+        repo.mark_extracted(
+            documento_id, texto="leído", sha256="h", error_detail=f"falta a ({SIN_TURNO_DE_OCR})"
+        )
+        assert repo.reencolar_sin_texto(antes_de="2026-09-08", aplicar=True) == 1
+        fetch.side_effect = RuntimeError("boom")
+
+        assert _run_fetch_phase() == _descargados(error=1)
+        assert [t["texto"] for t in repo.list_textos_by_licitacion("EXP-DOC")] == ["leído"]
 
 
 class TestRunChunkPhase:

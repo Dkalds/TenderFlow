@@ -190,8 +190,9 @@ _NUMERO_DE_PAGINA_RE = re.compile(
     r"^[-\u2013\u2014\s]*(?:p[aá]g(?:ina)?\.?\s*)?\d{1,4}(?:\s*(?:/|de)\s*\d{1,4})?[-\u2013\u2014\s]*$",
     re.IGNORECASE,
 )
-#: Línea de índice: «3. Presupuesto ........ 12». Cambia con cada repaginación.
-_LINEA_DE_INDICE_RE = re.compile(r"(?:\.\s?){4,}\s*\d{0,4}\s*$")
+#: Línea de índice: «3. Presupuesto ........ 12». Cambia con cada repaginación. Cada
+#: tira de puntos se recorre una sola vez, desde su principio.
+_LINEA_DE_INDICE_RE = re.compile(r"(?<!\.)(?<!\.\s)(?:\.\s?+){4,}+\s*+\d{0,4}\s*$")
 _SELLO_RE = re.compile(
     r"^(?:c[oó]digo seguro de verificaci[oó]n|csv)\s*:|"
     r"^(?:documento )?firmado (?:electr[oó]nicamente |digitalmente )?por\b",
@@ -236,10 +237,11 @@ _MAX_TITULO: Final = 110
 #: dependiera de él, la misma cláusula en otra caja de texto se partiría distinto.
 #: Un número solo abre cláusula detrás de punto: en «hasta 60. Los licitadores» o
 #: «máximo: 60. Los…» el 60 es un dato, y :data:`_NUMERACION_RE` lo borraría.
+#: Un hueco se mira solo desde su primer espacio, mida lo que mida.
 _CORTE_RE = re.compile(
     r"(?<=[.;])(?<![\s.]\d\.)(?<![\s.]\d\d\.)\s+(?=[A-ZÁÉÍÓÚÑ¿«\"0-9•●▪·\-\u2013])"
     r"|(?<=:)\s+(?=[A-ZÁÉÍÓÚÑ¿«\"•●▪·\-\u2013])"
-    r"|\s+(?=(?:[a-z]\)|[•●▪])\s+[A-ZÁÉÍÓÚÑ])"
+    r"|(?<!\s)\s+(?=(?:[a-z]\)|[•●▪])\s+[A-ZÁÉÍÓÚÑ])"
 )
 #: Numeración que abre la cláusula. Exige mayúscula detrás para no comerse
 #: «10 días» ni «1.5 puntos».

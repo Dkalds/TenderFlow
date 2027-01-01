@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -21,6 +22,8 @@ from scraper.atom_live import (
     iter_live_entries,
 )
 from scraper.connectors.placsp import PlacspAtomConnector
+from scraper.connectors.sindicacion_placsp import FeedSindicacionPlacsp
+from tests.escenarios import sembrar_licitacion
 
 _FEED_URL = "https://x.com/feed"
 _PAGE2_URL = (
@@ -374,3 +377,91 @@ def test_conector_placsp_pasa_el_etag_del_cursor():
     assert mock_iter.call_args.kwargs["etag"] == '"prev"'
     assert mock_iter.call_args.kwargs["last_modified"] == "lm"
     assert conector.new_cursor() == cursor
+
+
+def test_una_entry_posterior_a_ahora_entra_y_no_mueve_el_cursor(fetch: MagicMock) -> None:
+    futura = "2099-12-31T10:00:00+01:00"
+    cursor = "2026-05-01T09:30:00Z"
+    fetch.side_effect = [
+        FetchResult(content=_atom(futura, "2026-05-01T10:00:00Z", cursor), status_code=200)
+    ]
+
+    entries, meta = _iterar(cursor)
+
+    assert entries == [futura, "2026-05-01T10:00:00Z"]
+    siguiente = cursor_siguiente(meta, cursor)
+    assert siguiente is not None
+    assert siguiente["last_seen_updated"] == "2026-05-01T10:00:00Z"
+
+
+#: Un cursor posterior a ahora, y cuándo se guardó.
+_CURSOR_FUTURO = {
+    "last_seen_updated": "2099-12-31T10:00:00+01:00",
+    "etag": '"e1"',
+    "last_modified": "lm",
+    "updated_at": "2026-05-01T09:30:00+00:00",
+}
+
+
+@pytest.mark.parametrize("paginas", [50, 1], ids=["llega", "se_corta"])
+@pytest.mark.parametrize(
+    "conector",
+    [PlacspAtomConnector, lambda: FeedSindicacionPlacsp(_PAGE2_URL.replace("page=2", "page=1"))],
+    ids=["placsp", "sindicacion"],
+)
+def test_un_cursor_guardado_posterior_a_ahora_relee_desde_que_se_guardo(
+    fetch: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    conector: Callable[[], PlacspAtomConnector | FeedSindicacionPlacsp],
+    paginas: int,
+) -> None:
+    """Lo publicado desde esa pasada no está leído, y un 304 lo escondería."""
+    monkeypatch.setattr(atom_live.settings, "DAILY_MAX_PAGES", paginas)
+    # Un feed sin tanda en un festivo largo: la segunda página es de tres días antes.
+    segunda = _atom("2026-04-28T10:00:00Z", "2026-04-20T10:00:00Z")
+    fetch.side_effect = lambda url, **_: FetchResult(
+        content=segunda if url == _PAGE2_URL else _ATOM_PAGE_1, status_code=200, etag='"e2"'
+    )
+    lector = conector()
+
+    leidas = [raw.natural_id for raw in lector.fetch(_CURSOR_FUTURO)]
+
+    assert (
+        leidas
+        == ["2026-05-01T10:00:00Z", "2026-05-01T09:00:00Z", "2026-04-28T10:00:00Z"][
+            : 3 if paginas > 1 else 2
+        ]
+    )
+    assert fetch.call_args_list[0].kwargs["etag"] is None
+    siguiente = lector.new_cursor()
+    assert siguiente is not None
+    if paginas > 1:
+        assert siguiente["last_seen_updated"] == "2026-05-01T10:00:00Z"
+    else:
+        assert siguiente["last_seen_updated"] < "2026-04-28"
+
+
+def test_un_cursor_posterior_a_ahora_relee_desde_lo_ultimo_guardado_de_su_fuente(
+    tmp_db: Any, fetch: MagicMock
+) -> None:
+    """La fecha del cursor la renueva cada pasada, haya leído algo o no: no sirve de punto."""
+    db, _ = tmp_db
+
+    def hace(dias: int) -> str:
+        return (datetime.now(UTC) - timedelta(days=dias)).isoformat()
+
+    guardadas = [("placsp", 20), ("placsp", 40), ("placsp", -9), ("ted", 1), ("bulk_202601", 1)]
+    for n, (fuente, dias) in enumerate(guardadas):
+        sembrar_licitacion(f"E{n}", "A", fuente=fuente, fecha_actualizacion_fuente=hace(dias))
+    db.set_cursor("placsp", **{k: v for k, v in _CURSOR_FUTURO.items() if k != "updated_at"})
+    sin_leer = [hace(1), hace(10), hace(19), hace(23)]
+    fetch.side_effect = lambda *_, **__: FetchResult(_atom(*sin_leer, hace(25)), 200)
+
+    def leidas() -> list[str]:
+        return [raw.natural_id for raw in PlacspAtomConnector().fetch(db.get_cursor("placsp"))]
+
+    assert leidas() == sin_leer
+
+    # Esa pasada se cayó tras escribir lo más nuevo: la siguiente parte del mismo sitio.
+    sembrar_licitacion("E9", "A", fecha_actualizacion_fuente=hace(1))
+    assert leidas() == sin_leer

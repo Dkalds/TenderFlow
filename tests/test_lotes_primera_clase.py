@@ -12,7 +12,7 @@ def test_la_ficha_y_el_export_por_lote_traen_los_lotes_en_orden_numerico(client,
     sembrar_licitacion("LIC-A-LOTES", "Multilote")
     sembrar_licitacion("LIC-B-SIN", "Lote único implícito")
     with connect() as c:
-        for numero in ("10", "2", "1.A", "1"):
+        for numero in ("10", "2", "1.A", "20260000123", "1"):
             c.execute(
                 "INSERT INTO lotes (licitacion_id, numero, titulo, cpv, importe, fecha_limite, "
                 "fecha_extraccion) VALUES ('LIC-A-LOTES', %s, 'Soporte', '72000000', 5000, "
@@ -25,8 +25,8 @@ def test_la_ficha_y_el_export_por_lote_traen_los_lotes_en_orden_numerico(client,
         assert respuesta.status_code == 200, respuesta.text
         return respuesta.json()["lotes"]
 
-    # Como texto, el 10 iría antes del 2; los que no son enteros, al final.
-    orden = ["1", "2", "10", "1.A"]
+    # Como texto, el 10 iría antes del 2; los que no son enteros, o no caben en uno, al final.
+    orden = ["1", "2", "10", "1.A", "20260000123"]
     assert [lote["numero"] for lote in lotes("LIC-A-LOTES")] == orden
     primero = lotes("LIC-A-LOTES")[0]
     assert primero["fecha_limite"].startswith("2027-01-15")
@@ -39,6 +39,11 @@ def test_la_ficha_y_el_export_por_lote_traen_los_lotes_en_orden_numerico(client,
         *(("LIC-A-LOTES", numero) for numero in orden),
         ("LIC-B-SIN", None),
     ]
+    descarga = client.get("/api/v1/exports/download?format=csv&por_lote=true", headers=auth)
+    assert descarga.status_code == 200, descarga.text
+    lineas = [linea.split(";") for linea in descarga.content.decode("utf-8-sig").splitlines()]
+    n = lineas[0].index("lote_numero")
+    assert [celdas[n] for celdas in lineas[1:] if celdas[0] == "LIC-A-LOTES"] == orden
 
 
 def test_por_lote_es_opcional_en_el_export() -> None:

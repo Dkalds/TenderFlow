@@ -46,14 +46,22 @@ con una excepción: un DOCX extraído antes de 2026-11 con ``python-docx`` (tabl
 al final, sin controles de contenido ni cuadros de texto) sale distinto si se
 re-extrae, y los offsets de sus citas guardadas se moverían.
 
-**Zip bomb**: están acotados el número de entradas (:data:`_ZIP_MAX_ENTRADAS`),
-el tamaño descomprimido por entrada (:data:`_ZIP_MAX_BYTES_POR_ENTRADA`) y
-acumulado (``MAX_DOCUMENT_SIZE_BYTES``) y el ratio de compresión
-(:data:`scraper._document_extractors._ZIP_RATIO_MAX`); la lectura de cada entrada se hace por bloques con
-un tope explícito en vez de fiarse de ``file_size`` de la cabecera, que la
-escribe quien construyó el ZIP. El ``content.xml`` de un OpenDocument y el
-``word/document.xml`` de un DOCX pasan por la misma lectura acotada. No hay recursión: un ZIP dentro de un ZIP se ignora,
-y una entrada con ``..`` o ruta absoluta tampoco se lee.
+**Un proceso por documento**: en producción y staging, todo lo que no es
+``text/plain`` se lee en un proceso desechable (``scraper/_lectura.py``) con un
+plazo (``DOCUMENT_EXTRACTION_TIMEOUT_SECONDS``) y un tope de memoria
+(:data:`scraper._lectura.MAX_MEMORIA_BYTES`). Quien los agota queda en ``error``,
+y el lote no lo vuelve a elegir cada noche. En un ZIP los agota solo la entrada
+culpable: las demás se leen, con un tiempo total (:data:`_PLAZOS_POR_ZIP`).
+
+**Leído en parte**: si a un ZIP le falta alguna entrada, o a un PDF casi todo el
+texto, la fila es ``extracted`` y su ``error_detail`` dice qué falta.
+
+**Zip bomb**: los límites están en :func:`scraper._lectura.leer_zip`; la lectura
+de cada entrada se hace por bloques con un tope explícito en vez de fiarse de
+``file_size`` de la cabecera, que la escribe quien construyó el ZIP. El
+``content.xml`` de un OpenDocument y el ``word/document.xml`` de un DOCX pasan por
+la misma lectura acotada. No hay recursión: un ZIP dentro de un ZIP se ignora, y
+una entrada con ``..`` o ruta absoluta tampoco se lee.
 
 Un content-type que no sepamos leer marca el documento como ``unsupported``
 **con su content-type** (``v103``), no como ``error``: son cosas distintas y
@@ -82,17 +90,17 @@ no lo tiene.
 from __future__ import annotations
 
 import hashlib
-import io
+import math
 import multiprocessing
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 import threading
 import time
-import zipfile
-from collections.abc import Mapping, Sequence
-from pathlib import Path, PurePosixPath
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlparse
 
@@ -103,38 +111,23 @@ import urllib3
 from config import USER_AGENT, settings
 from observability.logging import get_logger
 from scraper._document_extractors import (
-    _ODF_TIPOS,
     _TIPOS_DENTRO_DE_ZIP,
     _ZIP_ALIASES,
-    _ZIP_EXTENSIONES,
-    _ZIP_MAX_BYTES_POR_ENTRADA,
-    _ZIP_MAX_ENTRADAS,
-    _ZIP_RATIO_UMBRAL_BYTES,
-    CONTENT_TYPE_DOCX,
+    _ZIP_MAX_CARACTERES,
     CONTENT_TYPE_PDF,
     CONTENT_TYPE_TEXT,
-    CONTENT_TYPE_XLSX,
     CONTENT_TYPE_ZIP,
     DocumentFetchError,
     ExtractorAusenteError,
+    LecturaCortadaError,
     PaginaExtraida,
     PdfSinTextoError,
     UnsupportedDocumentError,
-    _extract_docx_paginas,
-    _extract_odf_paginas,
-    _extract_xlsx_paginas,
-    _leer_entrada_acotada,
-    _nombre_de_entrada,
     _resolver_content_type,
-    _ruta_segura,
     _separador_de_entrada,
 )
-from scraper._pdf import (
-    _MSG_PDF_SIN_TEXTO,
-    _extract_pdf_pages_local,
-    _pdf_extraction_worker,
-    _tiene_texto,
-)
+from scraper._lectura import EntradaZip, leer, leer_zip, por_piezas, proceso_de_lectura
+from scraper._pdf import _MSG_PDF_SIN_TEXTO, _tiene_texto, faltan_paginas
 from scraper.resilience import (
     RecursoNoServidoError,
     breaker_para_url,
@@ -352,60 +345,60 @@ def _descargar_un_intento(uri: str) -> tuple[bytes, str | None]:
     return contenido, content_type
 
 
-#: Cómo nace el proceso desechable de cada PDF. ``spawn`` arranca un intérprete
-#: entero cada vez (0,8-0,9 s de CPU para un parseo de milisegundos).
+#: Cómo nace el proceso desechable de cada documento. ``spawn`` arranca un
+#: intérprete entero cada vez (0,8-0,9 s de CPU para un parseo de milisegundos).
 _metodo_de_proceso = "spawn"
 
-#: Lo que importa :func:`_pdf_extraction_worker`. pdfium se importa al extraer,
-#: así que hay que nombrarlo para que el servidor de forks ya lo tenga cargado.
-_PRECARGA_PDF = ("scraper._pdf", "pypdfium2", "pypdfium2.raw")
+#: Lo que importa :func:`proceso_de_lectura`. pdfium se importa al extraer, así que
+#: hay que nombrarlo para que el servidor de forks ya lo tenga cargado. ``openpyxl``
+#: no: trae ``numpy``, que arranca hilos al importarse.
+_PRECARGA = ("scraper._lectura", "pypdfium2", "pypdfium2.raw")
 
 
 def usar_forkserver(precarga: Sequence[str] = ()) -> None:
-    """Los procesos de los PDF nacen por ``fork`` de un servidor con todo importado.
+    """Los procesos de lectura nacen por ``fork`` de un servidor con todo importado.
 
-    Sigue habiendo un proceso por PDF, con el mismo corte por tiempo; se ahorra
+    Sigue habiendo un proceso por documento, con los mismos topes; se ahorra
     arrancar Python. Es para un lote: el servidor se queda residente (~75 MB),
     así que la API no lo activa. Donde no hay ``forkserver`` (Windows) sigue
     ``spawn``.
 
     ``precarga`` son los módulos que importa el ``__main__`` de quien llama: con
     ``python -m`` cada hijo lo vuelve a ejecutar. No incluyas el propio
-    ``__main__``: ``runpy`` avisaría en cada PDF de que ya estaba importado.
-    Ninguno puede arrancar hilos al importarse. Se llama antes del primer PDF.
+    ``__main__``: ``runpy`` avisaría en cada documento de que ya estaba importado.
+    Ninguno puede arrancar hilos al importarse. Se llama antes del primer documento.
     """
     global _metodo_de_proceso
     if "forkserver" not in multiprocessing.get_all_start_methods():
         return
-    multiprocessing.set_forkserver_preload([*_PRECARGA_PDF, *precarga])
+    multiprocessing.set_forkserver_preload([*_PRECARGA, *precarga])
     _metodo_de_proceso = "forkserver"
 
 
-def _extract_pdf_pages(content: bytes) -> list[str]:
-    """Extrae páginas de PDF con límites de recursos también en tiempo.
+def _en_proceso_aislado(
+    funcion: Callable[..., object], *argumentos: object, fin: float = math.inf
+) -> Iterator[object]:
+    """Lo que da *funcion*, con el plazo y la memoria de un documento.
 
-    En producción y staging se usa un proceso desechable: si un PDF malicioso
-    bloquea el parser, se corta al vencer el presupuesto configurado. En local
-    se conserva la ejecución directa para que el ciclo de desarrollo y los
+    Si es un generador, el plazo es de cada cosa que da, y ``fin`` (del reloj
+    monótono), el de todas. Pasarse, o de la memoria, es :class:`LecturaCortadaError`.
+
+    En producción y staging se usa un proceso desechable: si un documento
+    malicioso bloquea el parser, se corta al vencer el presupuesto configurado.
+    En local se conserva la ejecución directa para que el ciclo de desarrollo y los
     tests no dependan de cómo arranca procesos cada sistema operativo.
     """
-    max_pages = settings.MAX_DOCUMENT_PAGES
-    max_text_chars = settings.MAX_DOCUMENT_TEXT_CHARS
     timeout_seconds = float(settings.DOCUMENT_EXTRACTION_TIMEOUT_SECONDS)
-
     if settings.ENV not in ("prod", "staging") or timeout_seconds <= 0:
-        return _extract_pdf_pages_local(
-            content,
-            max_pages=max_pages,
-            max_text_chars=max_text_chars,
-        )
+        yield from por_piezas(funcion, argumentos)
+        return
 
     # Con un método variable typeshed da ``BaseContext``, que no declara ``Process``.
     context = cast("SpawnContext", multiprocessing.get_context(_metodo_de_proceso))
     receive_connection, send_connection = context.Pipe(duplex=False)
     process = context.Process(
-        target=_pdf_extraction_worker,
-        args=(content, max_pages, max_text_chars, send_connection),
+        target=proceso_de_lectura,
+        args=(funcion, argumentos, send_connection),
         daemon=True,
     )
 
@@ -414,39 +407,48 @@ def _extract_pdf_pages(content: bytes) -> list[str]:
         # El padre consume antes de hacer join: el texto puede ocupar varios MB
         # y bloquear el pipe si se esperase a que el hijo terminase primero.
         send_connection.close()
-        if not receive_connection.poll(timeout_seconds):
-            process.terminate()
+        while True:
+            plazo = max(0.0, min(timeout_seconds, fin - time.monotonic()))
+            if not receive_connection.poll(plazo):
+                process.terminate()
+                process.join(timeout=1)
+                raise LecturaCortadaError(
+                    "La lectura del documento agotó el tiempo máximo de extracción "
+                    f"({timeout_seconds:g} segundos)"
+                )
+
+            try:
+                outcome, payload = receive_connection.recv()
+            except EOFError as exc:
+                raise LecturaCortadaError(
+                    "El proceso que leía el documento terminó inesperadamente"
+                ) from exc
+
+            if outcome == "ok":
+                yield payload
+                continue
             process.join(timeout=1)
-            raise DocumentFetchError(
-                f"PDFium agotó el tiempo máximo de extracción ({timeout_seconds:g} segundos)"
-            )
-
-        try:
-            outcome, payload = receive_connection.recv()
-        except EOFError as exc:
-            raise DocumentFetchError(
-                "El proceso de extracción de PDF terminó inesperadamente"
-            ) from exc
-
-        process.join(timeout=1)
-        if process.is_alive():
-            process.terminate()
-            process.join(timeout=1)
-
-        if outcome != "ok":
-            # El tipo no cruza el ``Pipe``: se reconstruye por el mensaje.
-            if _MSG_PDF_SIN_TEXTO in str(payload):
-                raise PdfSinTextoError(str(payload))
-            raise DocumentFetchError(str(payload))
-        if not isinstance(payload, list) or not all(isinstance(page, str) for page in payload):
-            raise DocumentFetchError("El extractor devolvió un resultado de páginas inválido")
-        return payload
+            if outcome != "fin":
+                raise cast("DocumentFetchError", payload)
+            return
     finally:
         if process.is_alive():
             process.terminate()
             process.join(timeout=1)
         receive_connection.close()
         send_connection.close()
+
+
+def _leer_aislado(content: bytes, content_type: str) -> list[str]:
+    [paginas] = _en_proceso_aislado(leer, content, content_type)
+    if not isinstance(paginas, list) or not all(isinstance(pagina, str) for pagina in paginas):
+        raise DocumentFetchError("El extractor devolvió un resultado de páginas inválido")
+    return paginas
+
+
+def _extract_pdf_pages(content: bytes) -> list[str]:
+    """Texto por página de un PDF, sin OCR."""
+    return _leer_aislado(content, CONTENT_TYPE_PDF)
 
 
 # ── OCR de PDF escaneados (S8.3) ───────────────────────────────────────────
@@ -493,6 +495,10 @@ def _idiomas_ocr() -> str:
     return "+".join(dict.fromkeys(validos)) or _IDIOMAS_OCR_DEFECTO
 
 
+def _presupuesto_ocr() -> float:
+    return float(os.environ.get("DOCUMENT_OCR_TIMEOUT_SECONDS", "600") or 600)
+
+
 def _ocr_pdf(content: bytes) -> bytes | None:
     """Devuelve el PDF con capa de texto, o ``None`` si el OCR no se pudo hacer.
 
@@ -506,7 +512,7 @@ def _ocr_pdf(content: bytes) -> bytes | None:
         log.info("document_ocr_no_disponible")
         return None
 
-    timeout = float(os.environ.get("DOCUMENT_OCR_TIMEOUT_SECONDS", "600") or 600)
+    timeout = _presupuesto_ocr()
     idiomas = _idiomas_ocr()
 
     with tempfile.TemporaryDirectory(prefix="tf-ocr-") as tmp:
@@ -563,10 +569,6 @@ def _ocr_pdf(content: bytes) -> bytes | None:
         return salida.read_bytes()
 
 
-def _es_pdf_sin_texto(exc: DocumentFetchError) -> bool:
-    return isinstance(exc, PdfSinTextoError) or _MSG_PDF_SIN_TEXTO in str(exc)
-
-
 def _extract_pdf_paginas_con_ocr(content: bytes) -> list[PaginaExtraida]:
     """Páginas de un PDF, cayendo al OCR **sólo** si faltaba el texto.
 
@@ -575,17 +577,17 @@ def _extract_pdf_paginas_con_ocr(content: bytes) -> list[PaginaExtraida]:
     faltan más de la mitad (``_completar_escaneadas``).
     """
     try:
-        paginas = [PaginaExtraida(texto=texto) for texto in _extract_pdf_pages(content)]
-    except DocumentFetchError as exc:
-        if not _es_pdf_sin_texto(exc):
-            raise
+        paginas = _extract_pdf_pages(content)
+    except PdfSinTextoError:
         leidas = _paginas_por_ocr(content)
         if leidas is None:
-            if isinstance(exc, PdfSinTextoError):
-                raise
-            raise PdfSinTextoError(str(exc)) from exc
+            raise
         return leidas
-    return _completar_escaneadas(content, paginas)
+    return _completar_escaneadas(content, _sin_ocr(paginas))
+
+
+def _sin_ocr(textos: list[str]) -> list[PaginaExtraida]:
+    return [PaginaExtraida(texto=texto) for texto in textos]
 
 
 def _paginas_por_ocr(content: bytes) -> list[PaginaExtraida] | None:
@@ -614,8 +616,7 @@ def _completar_escaneadas(content: bytes, paginas: list[PaginaExtraida]) -> list
     faltan más de la mitad, y sin tocar las que traían texto. Si el OCR no se
     puede hacer, se queda lo que había.
     """
-    vacias = sum(not _tiene_texto([p.texto]) for p in paginas)
-    if vacias * 2 <= len(paginas) or len(paginas) > settings.MAX_DOCUMENT_PAGES:
+    if not faltan_paginas([p.texto for p in paginas]):
         return paginas
     try:
         leidas = _paginas_por_ocr(content)
@@ -635,104 +636,136 @@ def _completar_escaneadas(content: bytes, paginas: list[PaginaExtraida]) -> list
 # ── ZIP (S8.2) ─────────────────────────────────────────────────────────────
 
 
-def _extract_zip_paginas(content: bytes) -> list[PaginaExtraida]:
-    """Expande el ZIP y concatena las páginas de los documentos de dentro.
+#: Plazos de un documento que tiene un ZIP entero: uno que se atasca deja a los demás
+#: el tiempo de un ZIP sano.
+_PLAZOS_POR_ZIP = 2
 
-    Las entradas se procesan en orden alfabético para que el resultado sea
-    reproducible entre corridas: los offsets de ``documento_pages`` —y por
-    tanto las citas ya persistidas— dependen del orden en que se concatenan.
 
-    Límites (todos lanzan :class:`DocumentFetchError`, que deja la fila en
-    ``error`` y no ``unsupported``: un ZIP hostil no es cobertura que falte):
-    número de entradas (:data:`_ZIP_MAX_ENTRADAS`), tamaño descomprimido por
-    entrada (:data:`_ZIP_MAX_BYTES_POR_ENTRADA`) y total
-    (``MAX_DOCUMENT_SIZE_BYTES``), y ratio de compresión
-    (:data:`scraper._document_extractors._ZIP_RATIO_MAX`). Profundidad 1: un
-    ZIP dentro se ignora. Las rutas con ``..``, absolutas o de unidad se ignoran (:func:`_ruta_segura`).
+def _leer_entradas(content: bytes) -> list[EntradaZip]:
+    """Lee los documentos del ZIP en un proceso, y en otro lo que siga al que lo corte.
+
+    Lo ya leído no se pierde: el que agota el tiempo o la memoria queda con su error,
+    y también lo que no se llega a abrir.
     """
-    try:
-        archivo = zipfile.ZipFile(io.BytesIO(content))
-    except Exception as exc:
-        raise DocumentFetchError(f"ZIP corrupto o ilegible: {exc}") from exc
-
-    with archivo:
-        entradas = [info for info in archivo.infolist() if not info.is_dir()]
-        if len(entradas) > _ZIP_MAX_ENTRADAS:
-            raise DocumentFetchError(
-                f"ZIP con {len(entradas)} entradas supera el máximo de {_ZIP_MAX_ENTRADAS}"
-            )
-
-        presupuesto = int(settings.MAX_DOCUMENT_SIZE_BYTES)
-        paginas: list[PaginaExtraida] = []
-        procesadas = 0
-        escaneados = 0
-        for info in sorted(entradas, key=lambda i: i.filename):
-            nombre = _nombre_de_entrada(info)
-            if not _ruta_segura(nombre):
-                log.info("document_zip_entry_ruta_insegura", entry=nombre)
-                continue
-            tipo_por_extension = _ZIP_EXTENSIONES.get(PurePosixPath(nombre).suffix.lower())
-            if tipo_por_extension is None:
-                continue
-            if presupuesto <= 0:
-                raise DocumentFetchError(
-                    "El contenido descomprimido del ZIP supera "
-                    f"{settings.MAX_DOCUMENT_SIZE_BYTES:,} bytes"
-                )
-            datos = _leer_entrada_acotada(
-                archivo,
-                info,
-                tope=min(_ZIP_MAX_BYTES_POR_ENTRADA, presupuesto),
-                que=f"Entrada {nombre!r} del ZIP",
-                ratio_umbral_bytes=_ZIP_RATIO_UMBRAL_BYTES,
-            )
-            presupuesto -= len(datos)
-            # La firma decide, como en una descarga directa: un «.docx» que en
-            # realidad es un ZIP cualquiera no se abre (eso sería recursión).
-            tipo_interno = _resolver_content_type(datos, tipo_por_extension)
-            if tipo_interno not in _TIPOS_DENTRO_DE_ZIP:
-                continue
-            procesadas += 1
-            try:
-                de_la_entrada = _extraer_paginas_de_tipo(datos, tipo_interno)
-            except ExtractorAusenteError:
-                # No es un adjunto roto: saltarlo dejaría el ZIP `extracted`
-                # sin esa entrada, y ninguna pasada volvería a por ella. Hoy
-                # ningún formato de dentro lo lanza (DOCX y OpenDocument se leen
-                # con la biblioteca estándar); queda para el que lo necesite.
+    fin = time.monotonic() + _PLAZOS_POR_ZIP * float(settings.DOCUMENT_EXTRACTION_TIMEOUT_SECONDS)
+    entradas: list[EntradaZip] = []
+    caracteres = quedan = 0
+    while True:
+        en_curso = None
+        try:
+            for pieza in _en_proceso_aislado(leer_zip, content, len(entradas), fin=fin):
+                if not isinstance(pieza, EntradaZip):
+                    en_curso, quedan = cast("tuple[str, int]", pieza)
+                    continue
+                en_curso = None
+                entradas.append(pieza)
+                if isinstance(pieza.leido, list):
+                    caracteres += sum(map(len, pieza.leido))
+                if caracteres > _ZIP_MAX_CARACTERES:
+                    raise DocumentFetchError("El ZIP excede el máximo de texto extraíble permitido")
+            return entradas
+        except LecturaCortadaError as exc:
+            if en_curso is not None:
+                entradas.append(EntradaZip(en_curso, exc))
+            elif not entradas:
                 raise
-            except DocumentFetchError as exc:
-                # Un adjunto roto dentro del ZIP no invalida los demás: mismo
-                # criterio fail-open que el lote diario.
-                if _es_pdf_sin_texto(exc):
-                    escaneados += 1
-                log.info("document_zip_entry_skipped", entry=nombre, error=str(exc))
-                continue
-            if de_la_entrada:
-                primera = de_la_entrada[0]
-                de_la_entrada[0] = PaginaExtraida(
-                    texto=f"{_separador_de_entrada(nombre)}\n{primera.texto}", ocr=primera.ocr
-                )
-            paginas.extend(de_la_entrada)
+            if quedan and (en_curso is None or time.monotonic() >= fin):
+                entradas.append(EntradaZip(f"{quedan} más", exc))
+                return entradas
+            if not quedan:
+                return entradas
 
+
+def _extract_zip_paginas(content: bytes, sin_leer: list[str]) -> list[PaginaExtraida]:
+    """Concatena las páginas de los documentos de dentro del ZIP.
+
+    Los límites están en :func:`scraper._lectura.leer_zip`. El OCR va aquí, con el
+    presupuesto de un documento para todas las entradas: agotado, no empieza otra, y la
+    que se queda sin leer lo dice (``DocumentosRepository.reencolar_sin_texto``).
+    """
+    from db.repositories.documentos import SIN_TURNO_DE_OCR
+
+    entradas = _leer_entradas(content)
+    fin_del_ocr = time.monotonic() + _presupuesto_ocr()
+    paginas: list[PaginaExtraida] = []
+    escaneados = sin_turno = 0
+    corte: LecturaCortadaError | None = None
+    for entrada in entradas:
+        agotado = entrada.para_ocr is not None and time.monotonic() >= fin_del_ocr
+        sin_turno += agotado
+        try:
+            de_la_entrada = _paginas_de_entrada(
+                entrada.leido, None if agotado else entrada.para_ocr
+            )
+        except ExtractorAusenteError:
+            # El OCR está ocupado: saltar la entrada dejaría el ZIP `extracted` sin
+            # ella, y ninguna pasada volvería a leerla.
+            raise
+        except DocumentFetchError as exc:
+            # Un adjunto roto dentro del ZIP no invalida los demás: mismo
+            # criterio fail-open que el lote diario.
+            if isinstance(exc, PdfSinTextoError):
+                escaneados += 1
+            if isinstance(exc, LecturaCortadaError):
+                corte = corte or exc
+            log.info("document_zip_entry_skipped", entry=entrada.nombre, error=str(exc))
+            sin_leer.append(f"{entrada.nombre} ({SIN_TURNO_DE_OCR if agotado else exc})")
+            continue
+        if entrada.para_ocr is not None and faltan_paginas([p.texto for p in de_la_entrada]):
+            motivo = SIN_TURNO_DE_OCR if agotado else _CASI_TODO_SIN_TEXTO
+            sin_leer.append(f"{entrada.nombre} ({motivo})")
+        if de_la_entrada:
+            primera = de_la_entrada[0]
+            de_la_entrada[0] = PaginaExtraida(
+                texto=f"{_separador_de_entrada(entrada.nombre)}\n{primera.texto}", ocr=primera.ocr
+            )
+        paginas.extend(de_la_entrada)
+    # Delante, para que el recorte del ``error_detail`` no se los lleve.
+    sin_leer.sort(key=lambda aviso: SIN_TURNO_DE_OCR not in aviso)
+
+    if not paginas and corte:
+        raise corte
     if not paginas and escaneados:
         # Lo único legible del ZIP eran escaneados: es el mismo caso que un
         # PDF escaneado suelto, no un formato que falte.
         raise PdfSinTextoError(
-            f"{_MSG_PDF_SIN_TEXTO}: {escaneados} de {procesadas} entradas del ZIP"
+            f"{_MSG_PDF_SIN_TEXTO}: {escaneados} de {len(entradas)} entradas del ZIP"
+            + (f", {sin_turno} {SIN_TURNO_DE_OCR}" if sin_turno else "")
         )
     if not paginas:
         raise UnsupportedDocumentError(
-            f"ZIP sin documentos procesables ({procesadas} entradas candidatas)",
+            f"ZIP sin documentos procesables ({len(entradas)} entradas candidatas)",
             content_type=CONTENT_TYPE_ZIP,
         )
     return paginas
 
 
+def _paginas_de_entrada(
+    leido: list[str] | DocumentFetchError, para_ocr: bytes | None
+) -> list[PaginaExtraida]:
+    """Lo leído de una entrada, con las páginas que añada el OCR."""
+    if isinstance(leido, DocumentFetchError):
+        por_ocr = None if para_ocr is None else _paginas_por_ocr(para_ocr)
+        if por_ocr is None:
+            raise leido
+        return por_ocr
+    paginas = _sin_ocr(leido)
+    return paginas if para_ocr is None else _completar_escaneadas(para_ocr, paginas)
+
+
 # ── Despacho ───────────────────────────────────────────────────────────────
 
+_CASI_TODO_SIN_TEXTO = "más de la mitad de las páginas, sin texto"
 
-def _extraer_paginas_de_tipo(content: bytes, content_type: str) -> list[PaginaExtraida]:
+
+def _aviso_de_lectura(sin_leer: list[str]) -> str | None:
+    """El ``error_detail`` de un documento ``extracted`` del que falta algo."""
+    return f"leído en parte: falta {'; '.join(sin_leer)}" if sin_leer else None
+
+
+def _extraer_paginas_de_tipo(
+    content: bytes, content_type: str, sin_leer: list[str]
+) -> list[PaginaExtraida]:
     """Extrae páginas de un binario de ``content_type`` ya normalizado."""
     if content_type == CONTENT_TYPE_TEXT:
         texto = content.decode("utf-8", errors="replace").strip()
@@ -742,35 +775,31 @@ def _extraer_paginas_de_tipo(content: bytes, content_type: str) -> list[PaginaEx
             raise DocumentFetchError("text/plain vacío tras decodificar")
         return [PaginaExtraida(texto=texto)]
     if content_type == CONTENT_TYPE_PDF:
-        return _extract_pdf_paginas_con_ocr(content)
-    if content_type == CONTENT_TYPE_DOCX:
-        return [
-            PaginaExtraida(texto=t)
-            for t in _extract_docx_paginas(content, ratio_umbral_bytes=_ZIP_RATIO_UMBRAL_BYTES)
-        ]
-    if content_type == CONTENT_TYPE_XLSX:
-        return [PaginaExtraida(texto=t) for t in _extract_xlsx_paginas(content)]
-    if content_type in _ODF_TIPOS:
-        return [
-            PaginaExtraida(texto=t)
-            for t in _extract_odf_paginas(
-                content, content_type, ratio_umbral_bytes=_ZIP_RATIO_UMBRAL_BYTES
-            )
-        ]
+        paginas = _extract_pdf_paginas_con_ocr(content)
+        if faltan_paginas([p.texto for p in paginas]):
+            sin_leer.append(_CASI_TODO_SIN_TEXTO)
+        return paginas
+    if content_type in _TIPOS_DENTRO_DE_ZIP:
+        return _sin_ocr(_leer_aislado(content, content_type))
     if content_type in _ZIP_ALIASES:
-        return _extract_zip_paginas(content)
+        return _extract_zip_paginas(content, sin_leer)
     raise UnsupportedDocumentError(
         f"content-type no soportado: {content_type!r}", content_type=content_type
     )
 
 
-def _extract_paginas(content: bytes, content_type: str | None) -> list[PaginaExtraida]:
+def _extract_paginas(
+    content: bytes, content_type: str | None, sin_leer: list[str] | None = None
+) -> list[PaginaExtraida]:
     """Despacha extracción preservando límites de página.
 
     ``None`` sigue significando PDF: hay servidores de PLACSP que no declaran
-    content-type y el PDF es, con diferencia, el caso mayoritario.
+    content-type y el PDF es, con diferencia, el caso mayoritario. En ``sin_leer`` se
+    apunta lo que falta de un documento que se lee en parte.
     """
-    return _extraer_paginas_de_tipo(content, content_type or CONTENT_TYPE_PDF)
+    return _extraer_paginas_de_tipo(
+        content, content_type or CONTENT_TYPE_PDF, [] if sin_leer is None else sin_leer
+    )
 
 
 def extraer_paginas(content: bytes, declarado: str | None) -> list[PaginaExtraida]:
@@ -822,6 +851,9 @@ def _contenido_desde_blob(
 
     Es lo que convierte «la fuente ya no responde» en un problema recuperable:
     con el binario en el bucket, la re-extracción no necesita a PLACSP.
+
+    Lo guardado se comprueba con la huella de la fila (``sha256``) y, si no es ese
+    fichero, se descarta. Una fila que aún no la tiene anota aquí la suya.
     """
     if not fila:
         return None
@@ -837,6 +869,14 @@ def _contenido_desde_blob(
         log.warning("document_blob_get_failed", documento_id=documento_id, error=str(exc))
         return None
     if datos is None:
+        return None
+    huella = hashlib.sha256(datos).hexdigest()
+    if not fila.get("sha256"):
+        from db.repositories.documentos import DocumentosRepository
+
+        DocumentosRepository().mark_blob(documento_id, blob_key=str(clave), sha256=huella)
+    elif fila["sha256"] != huella:
+        log.warning("document_blob_huella_distinta", documento_id=documento_id)
         return None
     log.info("document_fetch_desde_blob", documento_id=documento_id, bytes=len(datos))
     return datos, (str(fila["content_type"]) if fila.get("content_type") else None)
@@ -859,6 +899,74 @@ def _marcar_fallo_de_extraccion(
     log.warning("document_fetch_extract_failed", documento_id=documento_id, error=detalle)
     repo.mark_error(documento_id, error_detail=detalle)
     return "error"
+
+
+_SEPARADOR_DE_ENTRADA = re.compile(rf"^{_separador_de_entrada('(.*)')}$", re.MULTILINE)
+
+
+def _largo_por_entrada(texto: str) -> Iterator[tuple[str, int]]:
+    """Nombre y caracteres de cada entrada del ZIP, en su orden."""
+    trozos = _SEPARADOR_DE_ENTRADA.split(texto)
+    for nombre, cuerpo in zip(trozos[1::2], trozos[2::2], strict=True):
+        yield nombre, len(cuerpo.strip())
+
+
+def _mejora_lo_leido(previo: str, nuevo: str) -> bool:
+    """¿Trae *nuevo* más texto que *previo*, sin acortar ninguna entrada del ZIP?"""
+    # Se avanza a la vez por las dos: el nombre de una hoja se repite entre libros.
+    nuevas = _largo_por_entrada(nuevo)
+    return len(nuevo) > len(previo) and all(
+        any(nombre == leida and largo >= antes for nombre, largo in nuevas)
+        for leida, antes in _largo_por_entrada(previo)
+    )
+
+
+def _releer_con_ocr(documento_id: int, uri: str) -> str:
+    """Otra lectura de un documento cuyos escaneados se quedaron sin turno de OCR.
+
+    Solo escribe si mejora lo que hay. Con cualquier otro final la fila conserva su
+    texto y el motivo por el que se puede volver a pedir
+    (``DocumentosRepository.reencolar_sin_texto``); si no se llegó a intentar, sigue
+    además en la cola.
+    """
+    from db.repositories.documentos import DocumentoPagina, DocumentosRepository
+
+    if ocr_binario() is None:
+        return "skipped"
+    repo = DocumentosRepository()
+    try:
+        fila = repo.get(documento_id) or {}
+        content, content_type = _contenido_desde_blob(documento_id, fila) or _download_bytes(uri)
+        content_type = _resolver_content_type(content, content_type)
+        sin_leer: list[str] = []
+        paginas = _extract_paginas(content, content_type, sin_leer)
+        texto = "\n".join(p.texto for p in paginas).strip()
+        if _mejora_lo_leido(str(fila.get("texto") or ""), texto):
+            repo.mark_extracted(
+                documento_id,
+                texto=texto,
+                sha256=hashlib.sha256(content).hexdigest(),
+                pages=[DocumentoPagina(texto=p.texto, ocr=p.ocr) for p in paginas],
+                content_type=content_type,
+                size_bytes=len(content),
+                error_detail=_aviso_de_lectura(sin_leer),
+            )
+            return "extracted"
+        resultado = "sin_cambios"
+    except (
+        pybreaker.CircuitBreakerError,
+        requests.ConnectionError,
+        requests.Timeout,
+        ExtractorAusenteError,
+    ):
+        # La plataforma no contesta ahora o el OCR está ocupado: nada que ver con él.
+        # Un error HTTP sí es una respuesta, y no espera otra noche en la cola.
+        return "skipped"
+    except Exception as exc:
+        log.warning("document_relectura_fallida", documento_id=documento_id, error=str(exc))
+        resultado = "error"
+    repo.cerrar_relectura(documento_id)
+    return resultado
 
 
 def fetch_and_extract(documento: Mapping[str, Any]) -> str:
@@ -885,6 +993,8 @@ def fetch_and_extract(documento: Mapping[str, Any]) -> str:
     repo = DocumentosRepository()
     documento_id = int(documento["id"])
     uri = str(documento["uri"])
+    if documento.get("releer"):
+        return _releer_con_ocr(documento_id, uri)
 
     # ``list_pendientes`` trae ``source_hash`` y ``blob_key``; ``list_by_licitacion``
     # —el camino bajo demanda de la ficha— no, porque su forma la consume además
@@ -928,7 +1038,9 @@ def fetch_and_extract(documento: Mapping[str, Any]) -> str:
     try:
         content, content_type = _download_bytes(uri)
     except Exception as e:
-        recuperado = _contenido_desde_blob(documento_id, documento)
+        # Las filas del lote no traen la huella con la que se compara lo guardado.
+        fila = repo.get(documento_id) if documento.get("blob_key") else None
+        recuperado = _contenido_desde_blob(documento_id, fila)
         if recuperado is None:
             if isinstance(e, pybreaker.CircuitBreakerError):
                 # El breaker abierto no dice nada de ESTE documento: dice que su
@@ -980,11 +1092,12 @@ def _persistir_descarga(
         if source_hash and source_hash.startswith("navarra-"):
             source_hash = sha256
         clave = _guardar_binario(source_hash, documento_id, content, content_type, sha256)
-        if clave is not None and clave != documento.get("blob_key"):
-            repo.mark_blob(documento_id, blob_key=clave)
+        if clave is not None:
+            repo.mark_blob(documento_id, blob_key=clave, sha256=sha256)
 
+    sin_leer: list[str] = []
     try:
-        paginas = _extract_paginas(content, content_type)
+        paginas = _extract_paginas(content, content_type, sin_leer)
         texto = "\n".join(p.texto for p in paginas).strip()
     except ExtractorAusenteError as e:
         # Mismo trato que el breaker abierto: nada que decir de ESTE documento,
@@ -1025,6 +1138,7 @@ def _persistir_descarga(
         size_bytes=size_bytes,
         filename=filename,
         desde_origen=not desde_blob,
+        error_detail=_aviso_de_lectura(sin_leer),
     )
     log.info(
         "document_fetch_extracted",
@@ -1033,6 +1147,7 @@ def _persistir_descarga(
         texto_len=len(texto),
         desde_blob=desde_blob,
         ocr=any(p.ocr for p in paginas),
+        sin_leer=len(sin_leer),
     )
     return "extracted"
 
@@ -1055,8 +1170,9 @@ def reextract_from_blob(documento_id: int) -> str:
     content, content_type = recuperado
     content_type = _resolver_content_type(content, content_type)
 
+    sin_leer: list[str] = []
     try:
-        paginas = _extract_paginas(content, content_type)
+        paginas = _extract_paginas(content, content_type, sin_leer)
         texto = "\n".join(p.texto for p in paginas).strip()
     except DocumentFetchError as e:
         return _marcar_fallo_de_extraccion(repo, documento_id, content_type, e)
@@ -1070,5 +1186,6 @@ def reextract_from_blob(documento_id: int) -> str:
         # ``extracted``: el desglose por formato tiene que moverse con ella.
         content_type=content_type,
         size_bytes=len(content),
+        error_detail=_aviso_de_lectura(sin_leer),
     )
     return "extracted"

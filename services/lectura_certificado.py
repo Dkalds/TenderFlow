@@ -48,7 +48,7 @@ _CABECERA_RE = re.compile(r"\bfecha\b|\bdate\b|emision|expedicion|inicial|\bprox
 #: Cada columna de esa cabecera: la de caducidad, aunque la nombre en dos idiomas, u otra.
 _COLUMNA_RE = re.compile(
     r"(?P<caduca>(?:(?:caducidad|expiracion|vencimiento|expiry|expiration"
-    r"|(?:valid|vigen)[a-z]* (?:hasta|until))"
+    r"|\b(?:valid|vigen)[a-z]{0,6} (?:hasta|until))"
     r"(?:[\s/()]|\b(?:fecha|de|date|of)\b)*)+)"
     r"|(?:emision|expedicion|certificacion)(?: inicial)?(?:\s*/[^/]*?\bissued?\b)?"
     r"|initial|inici(?:al|o)|\b(?:desde|from)\b|issued?\b|renovacion|modificacion|revision"

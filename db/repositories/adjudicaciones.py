@@ -17,6 +17,7 @@ from db.sql_fragments import (
     exclude_ted_pendiente_sql,
     excluir_contratos_menores_sql,
     fecha_fin_sql,
+    fecha_sql,
     instante_sql,
     iso_guard,
     organo_normalizado_sql,
@@ -837,8 +838,7 @@ def _lead_time_sql(*, pedidos: str, filtro: str) -> str:
     muestra a esos órganos. Los dos son SQL fijo de este módulo, nunca entrada.
     """
     # `iso_guard` sobre las dos fechas: son TEXT y hay filas legacy
-    # malformadas (v59). Sin él, el CAST revienta la consulta entera por una
-    # fila de 2019 con la fecha en DD/MM/YYYY.
+    # malformadas (v59). Una con la forma buena que no existe da `dias` nulo.
     return (
         f"WITH pedidos AS ({pedidos}), muestra AS ("
         # `DISTINCT ON (a.licitacion_id)`: una observación por expediente, no
@@ -849,7 +849,7 @@ def _lead_time_sql(*, pedidos: str, filtro: str) -> str:
         # detrás, una confianza fabricada sobre un único expediente.
         "  SELECT DISTINCT ON (a.licitacion_id) a.licitacion_id, l.organo_id, "
         f"        {_ORGANO_PLANO_SQL} AS plano, "
-        "         (a.fecha_adjudicacion::date - l.fecha_publicacion::date) AS dias "
+        f"        {fecha_sql('a.fecha_adjudicacion')} - {fecha_sql('l.fecha_publicacion')} AS dias "
         "  FROM adjudicaciones a "
         "  JOIN licitaciones l ON l.id_externo = a.licitacion_id "
         f" WHERE {iso_guard('a.fecha_adjudicacion')} "

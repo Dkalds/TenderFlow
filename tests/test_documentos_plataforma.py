@@ -22,6 +22,7 @@ from typing import Any
 
 import pybreaker
 import pytest
+from psycopg import errors as pg_errors
 
 import scraper.document_fetcher as df
 import scraper.documentos_plataforma as dp
@@ -1100,6 +1101,28 @@ def test_completar_pscp_guarda_las_condiciones_que_no_estan_al_dia(
 
     assert [(a.id_externo, [lote.numero for lote in a.lotes]) for a in guardadas] == escritas
     assert (resumen.candidatas, resumen.con_condiciones) == (1, len(escritas))
+
+
+def test_completar_pscp_un_anuncio_que_la_base_rechaza_no_se_lleva_a_los_demas(
+    repo_falso, monkeypatch
+):
+    """Siguen siendo candidatas: sin esto, su tanda entera se quedaría sin leer cada vez."""
+    repo_falso(*({"id_externo": f"pscp:{c}", "url": _FICHA_PSCP} for c in "ABC"))
+    guardadas: set[str] = set()
+
+    def guardar(lote: list[Any]) -> None:
+        if any(a.id_externo == "pscp:B" for a in lote):
+            raise pg_errors.NumericValueOutOfRange("fuera de rango")
+        guardadas.update(a.id_externo for a in lote)
+
+    monkeypatch.setattr(dp, "guardar_condiciones_de_avisos", guardar)
+    monkeypatch.setattr("db.cache_signal.signal_cache_invalidation", lambda: None)
+
+    resumen = _completar_pscp(obtener=_Portal(_ANUNCI_CON_LOTES))
+
+    assert guardadas == {"pscp:A", "pscp:C"}
+    assert (resumen.con_condiciones, resumen.fallidas) == (2, 1)
+    assert [e for e in resumen.errores if "pscp:B" in e]
 
 
 _SIN_MARCO = {"expedientIdReferencia": None, "codiExpedientReferencia": None}

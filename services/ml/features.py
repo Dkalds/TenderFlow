@@ -181,27 +181,16 @@ def _fecha_dt(fecha: str) -> datetime:
     Normaliza primero con :func:`shared.dates.to_iso_date`, el normalizador
     canónico del proyecto: las columnas de fecha son TEXT y la fuente publica
     también ``DD/MM/YYYY`` y ``DD-MM-YYYY``, que antes llegaban aquí crudas y
-    reventaban el ``strptime``. Lo que ``to_iso_date`` no reconoce lo devuelve
-    tal cual, así que el contrato se conserva: **estricto**, lanza en vez de
-    inventar una fecha. Quien no pueda permitirse la excepción usa
+    reventaban el parseo. Es **estricto**: donde ``to_iso_date`` da ``None``
+    (otro formato, un 31 de febrero), lanza en vez de inventar una fecha. Quien no pueda permitirse la excepción usa
     :func:`_fecha_opt` o :func:`fecha_valida` y descarta la fila.
     """
     iso = to_iso_date(fecha)
     if not iso:
-        raise ValueError(f"fecha vacía: {fecha!r}")
-    dia = iso[:10]
-    # Camino rápido para la forma canónica `AAAA-MM-DD` (unas 40 veces más rápido que
-    # `strptime`, y el baseline de baja lo llama por fila en cada fold). Solo con
-    # esa forma exacta: `fromisoformat` acepta además semanas ISO y la forma
-    # compacta, que `strptime` rechaza y aquí deben seguir lanzando.
-    if (
-        len(dia) == 10
-        and dia[4] == dia[7] == "-"
-        and dia.isascii()
-        and dia.replace("-", "").isdigit()
-    ):
-        return datetime.fromisoformat(dia)
-    return datetime.strptime(dia, "%Y-%m-%d")
+        raise ValueError(f"fecha vacía o ilegible: {fecha!r}")
+    # Ya es `AAAA-MM-DD`; `fromisoformat` va unas 40 veces más rápido que `strptime`,
+    # y el baseline de baja pasa por aquí por fila en cada fold.
+    return datetime.fromisoformat(iso)
 
 
 def _fecha_opt(fecha: Any) -> datetime | None:

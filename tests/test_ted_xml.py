@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import gzip
 import io
+import math
 import tarfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -82,6 +83,15 @@ def test_con_varios_lotes_cada_condicion_lleva_el_numero_del_organo() -> None:
     assert {c.lote_numero for c in aviso.condiciones.criterios} == {"1", "10"}
 
 
+def test_un_plazo_de_lote_que_no_existe_queda_sin_informar() -> None:
+    xml = _xml(_LOTES)
+    assert b"2027-01-25" in xml
+
+    aviso = leer_aviso(f"ted:{_LOTES}", xml.replace(b"2027-01-25", b"2027-02-31"))
+
+    assert aviso.lotes[0].fecha_limite is None
+
+
 def test_la_solvencia_no_incluye_exclusiones_ni_registro() -> None:
     solvencia = leer_aviso(f"ted:{_LOTES}", _xml(_LOTES)).condiciones.solvencia
 
@@ -111,6 +121,7 @@ def test_con_un_solo_lote_las_condiciones_son_del_expediente() -> None:
         ("poi-exa", (30, 49), [None, None]),
         # Un orden de importancia no es un peso.
         ("ord-imp", (1, 2), [None, None]),
+        ("per-exa", (float("nan"), 40), [None, None]),
     ],
 )
 def test_el_porcentaje_solo_sale_si_los_pesos_declaran_su_escala(
@@ -140,6 +151,7 @@ def test_el_porcentaje_solo_sale_si_los_pesos_declaran_su_escala(
     aviso = leer_aviso("ted:1-2026", xml.encode())
 
     assert [c.peso_pct for c in aviso.condiciones.criterios] == esperado
+    assert all(c.peso is None or math.isfinite(c.peso) for c in aviso.condiciones.criterios)
     assert [c.descripcion for c in aviso.condiciones.criterios] == ["Oferta", "Memoria"]
     assert aviso.peso_precio_pct == esperado[0]
     assert aviso.condiciones.garantias == []
@@ -254,6 +266,28 @@ def test_integration_lo_que_falla_no_tapa_a_los_demas_y_se_reintenta() -> None:
 
     assert (resumen["leidos"], resumen["fallos"]) == (1, 2)
     assert set(ted_sin_condiciones_leidas()) == {f"ted:{_LOTES}", "ted:700001-2026"}
+
+
+@pytest.mark.usefixtures("bd")
+def test_integration_un_aviso_que_la_base_rechaza_no_tapa_a_los_de_su_paquete(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def leer(id_externo: str, xml: bytes) -> CondicionesDeAviso:
+        aviso = leer_aviso(id_externo, xml)
+        if id_externo == f"ted:{_LOTES}":
+            aviso.lotes[0].titulo = "Lote\x00"
+        return aviso
+
+    monkeypatch.setattr("scraper.ted_xml.leer_aviso", leer)
+    _sembrar(f"ted:{_LOTES}", f"ted:{_UNICO}")
+    sesion = _Sesion(
+        {_LOTES: "250/2026", _UNICO: "250/2026"}, {_PAQUETE_250: _paquete(_LOTES, _UNICO)}
+    )
+
+    resumen = TedConnector(session=sesion).leer_condiciones()  # type: ignore[arg-type]  # doble
+
+    assert (resumen["leidos"], resumen["fallos"]) == (1, 1)
+    assert ted_sin_condiciones_leidas() == [f"ted:{_LOTES}"]
 
 
 def test_un_rotulo_de_ted_no_da_un_indicio_de_certificado_sin_equivalente() -> None:

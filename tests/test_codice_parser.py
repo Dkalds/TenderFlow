@@ -170,6 +170,54 @@ def test_parse_adjudicaciones() -> None:
     assert (adj.fecha_adjudicacion, adj.lote_numero_raw) == ("2024-04-01", None)
 
 
+@pytest.mark.parametrize(
+    ("lee", "numero"),
+    [
+        *((_float, n) for n in ("NaN", "-INF", "9" * 401, "1000000000000")),
+        *((_int, n) for n in ("2147483648", "9" * 401)),
+    ],
+)
+def test_un_numero_que_no_cabe_en_su_columna_no_es_un_dato(lee, numero: str) -> None:
+    assert lee(etree.fromstring(f"<r><v>{numero}</v></r>"), "./v") is None
+
+
+def test_un_summary_con_un_importe_desmedido_se_lee_sin_importe() -> None:
+    texto = "Id licitación: A; Órgano de Contratación: B; Importe: {} EUR; Estado: PUB"
+
+    assert "importe" in parse_summary(texto.format("9" * 6))
+    assert "importe" not in parse_summary(texto.format("9" * 401))
+
+
+@pytest.mark.parametrize("importe", ["NaN", "INF", "9" * 401])
+def test_un_importe_ilegible_o_una_fecha_que_no_existe_quedan_sin_informar(importe: str) -> None:
+    (adj,) = parse_adjudicaciones(entry(adjudicacion(importe=importe, fecha="2024-02-31")), "E-1")
+
+    assert (adj.importe_adjudicado, adj.fecha_adjudicacion) == (None, None)
+    assert (adj.nombre, adj.importe_pagable) == ("Empresa SL", 56_870.61)
+
+
+@LOS_DOS_PARSERS
+def test_las_fechas_que_no_existen_no_llegan_a_la_licitacion(parse) -> None:
+    publicacion = (
+        "<cacext:ValidNoticeInfo><cacext:AdditionalPublicationStatus>"
+        "<cacext:AdditionalPublicationDocumentReference><cbc:IssueDate>2026-02-30</cbc:IssueDate>"
+        "</cacext:AdditionalPublicationDocumentReference></cacext:AdditionalPublicationStatus>"
+        "</cacext:ValidNoticeInfo>"
+    )
+    plazo = (
+        "<cac:TenderingProcess><cac:TenderSubmissionDeadlinePeriod>"
+        "<cbc:EndDate>2026-09-31</cbc:EndDate><cbc:EndTime>14:00:00</cbc:EndTime>"
+        "</cac:TenderSubmissionDeadlinePeriod></cac:TenderingProcess>"
+    )
+    ejecucion = _EJECUCION.replace("2027-12-31", "2027-11-31")
+
+    lic = parse(entry(publicacion + ejecucion + plazo))
+
+    assert (lic.fecha_limite, lic.fecha_fin) == (None, None)
+    # Sin un día de anuncio legible queda el de la propia entrada.
+    assert lic.fecha_publicacion == "2026-10-01"
+
+
 def test_dos_lotes_con_la_misma_empresa_e_importe_se_distinguen_por_su_lote() -> None:
     """Sin ``lote_numero_raw`` la clave única de la BD descartaba una de las dos."""
     adjudicaciones = parse_adjudicaciones(

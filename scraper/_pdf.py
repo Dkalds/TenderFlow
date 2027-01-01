@@ -1,9 +1,6 @@
 """Texto de un PDF, página a página, con pypdfium2.
 
-Aparte de ``scraper/document_fetcher.py`` por el proceso aislado: cada PDF de
-producción tiene el suyo, que importa el módulo de su función (con ``spawn``,
-entero en cada PDF; con ``forkserver``, una vez por lote), y este no arrastra ni
-``requests`` ni los circuitos ni el almacén de objetos.
+En producción corre en el proceso desechable de ``scraper/_lectura.py``.
 """
 
 from __future__ import annotations
@@ -12,21 +9,17 @@ import threading
 from contextlib import closing
 from typing import TYPE_CHECKING
 
+from config import settings
 from observability.logging import get_logger
 from scraper._document_extractors import DocumentFetchError, PdfSinTextoError
 from shared.letras_cambiadas import reparar_paginas
 
 if TYPE_CHECKING:
-    from multiprocessing.connection import Connection
-
     import pypdfium2
 
 log = get_logger(__name__)
 
-#: Marca del fallo «este PDF no tiene texto». Se compara por texto y no por
-#: tipo de excepción porque el parser aislado (:func:`_pdf_extraction_worker`)
-#: devuelve el error por un ``Pipe`` como cadena: el tipo no sobrevive al
-#: cruce de procesos, y es justo en producción donde ese camino se usa.
+#: Lo que queda escrito en la fila de un PDF sin texto, suelto o dentro de un ZIP.
 _MSG_PDF_SIN_TEXTO = "PDF sin texto extraíble (posible escaneado sin OCR)"
 
 #: Letras mínimas para dar un PDF por «con capa de texto» (ver
@@ -73,6 +66,8 @@ def _extract_pdf_pages_local(content: bytes, *, max_pages: int, max_text_chars: 
             for indice in range(len(pdf)):
                 try:
                     page_text = _texto_de_pagina(pdf, indice)
+                except MemoryError:
+                    raise
                 except Exception:
                     # Una página dañada no tira las demás: queda vacía, en su sitio.
                     ilegibles += 1
@@ -124,28 +119,10 @@ def _tiene_texto(paginas: list[str]) -> bool:
     return False
 
 
-def _pdf_extraction_worker(
-    content: bytes,
-    max_pages: int,
-    max_text_chars: int,
-    result_connection: Connection[object, object],
-) -> None:
-    """Ejecuta el parser en un proceso aislado y devuelve solo texto o error.
+def faltan_paginas(paginas: list[str]) -> bool:
+    """¿Es un escaneado con alguna página de texto que el OCR puede completar?
 
-    PDFium es código nativo que procesa estructuras controladas por terceros.
-    Aislarlo permite terminar un parser bloqueado o excesivamente costoso, o que
-    se caiga entero, sin comprometer al worker que procesa el lote completo.
+    Solo si faltan más de la mitad y caben en lo que el OCR admite.
     """
-    try:
-        result_connection.send(
-            (
-                "ok",
-                _extract_pdf_pages_local(
-                    content, max_pages=max_pages, max_text_chars=max_text_chars
-                ),
-            )
-        )
-    except Exception as exc:  # El padre convierte el error en DocumentFetchError.
-        result_connection.send(("error", str(exc)))
-    finally:
-        result_connection.close()
+    vacias = sum(not _tiene_texto([texto]) for texto in paginas)
+    return vacias * 2 > len(paginas) and len(paginas) <= settings.MAX_DOCUMENT_PAGES

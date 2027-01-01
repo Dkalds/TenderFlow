@@ -10,7 +10,7 @@ import sys
 
 import pytest
 
-from scraper.document_fetcher import (
+from scraper._document_extractors import (
     CONTENT_TYPE_DOCX,
     DocumentFetchError,
     UnsupportedDocumentError,

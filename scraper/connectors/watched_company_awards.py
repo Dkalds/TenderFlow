@@ -99,8 +99,9 @@ class PlacspWatchedCompanyAwardsConnector:
         Un hueco que no cabe en ``PRESUPUESTO_ATOM_S`` se lee por tramos: cada
         pasada sigue en la página donde se cortó la anterior (:meth:`new_cursor`).
         """
-        from scraper.atom_live import PAGINA_RETIRADA, iter_live_entries
+        from scraper.atom_live import PAGINA_RETIRADA, cursor_de_partida, iter_live_entries
 
+        cursor = cursor_de_partida(cursor, fuente_del_feed=PLACSP_SOURCE_ID)
         last_seen_updated = str(cursor.get("last_seen_updated") or "") or None
         self._last_seen_updated = last_seen_updated
         if pendiente := cursor.get("last_entry_id"):
@@ -293,9 +294,12 @@ class PlacspWatchedCompanyAwardsCompartidoConnector(PlacspWatchedCompanyAwardsCo
         super().__init__(watched_nifs)
         self._pasada = pasada
 
-    def fetch(self, cursor: Mapping[str, object] | None) -> Iterator[RawNotice]:
+    def fetch(self, cursor: Mapping[str, str | None] | None) -> Iterator[RawNotice]:
         """Emite las entradas de la pasada y encola los meses que no cubre."""
-        self._last_seen_updated = str((cursor or {}).get("last_seen_updated") or "") or None
+        from scraper.atom_live import cursor_de_partida
+
+        partida = cursor_de_partida(cursor, fuente_del_feed=PLACSP_SOURCE_ID)
+        self._last_seen_updated = str(partida.get("last_seen_updated") or "") or None
         if not self._watched_nifs:
             return
         if self.new_cursor():
@@ -372,10 +376,11 @@ def compartir_pasada(pasada: PasadaAtom) -> None:
 def _al_dia_con_placsp() -> bool:
     """¿La pasada compartida ya dejó este cursor donde el de PLACSP, o más allá?"""
     from db.database import get_cursor
-    from scraper.atom_live import _posterior
+    from scraper.atom_live import _posterior, cursor_de_partida
 
-    propio = (get_cursor(SOURCE_ID) or {}).get("last_seen_updated")
-    placsp = (get_cursor(PLACSP_SOURCE_ID) or {}).get("last_seen_updated")
+    partida = cursor_de_partida(get_cursor(SOURCE_ID), fuente_del_feed=PLACSP_SOURCE_ID)
+    propio = partida.get("last_seen_updated")
+    placsp = cursor_de_partida(get_cursor(PLACSP_SOURCE_ID)).get("last_seen_updated")
     return bool(propio and placsp) and not _posterior(str(placsp), str(propio))
 
 

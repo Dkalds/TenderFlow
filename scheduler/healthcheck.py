@@ -187,6 +187,10 @@ MEMORIA_AVISO_UNICO_S = 7 * 86_400
 #: Actions no pasa de 6.
 LOTE_INTERRUMPIDO_HORAS = 12
 
+#: Horas por delante de ahora a partir de las que un cursor está mal. Un día de
+#: margen: hay fuentes con cursor sin hora o con la hora peninsular como UTC.
+CURSOR_FUTURO_HORAS = 24
+
 
 def _lag_horas(last_success_at: Any, momento: datetime) -> float | None:
     """Horas desde el último run exitoso; ``None`` si nunca hubo uno legible.
@@ -237,7 +241,8 @@ def comprobar_frescura_fuentes(
       avisos y la fuente figuró como «fresca» durante 16 días. La antigüedad
       solo se mide en las fuentes que declaran el umbral, y un cursor ilegible
       cuenta como parado, por lo mismo que en :func:`_lag_horas`. Un cursor
-      **ausente** avisa en todas: runs exitosos sin un solo aviso leído jamás
+      **futuro** (:data:`CURSOR_FUTURO_HORAS`) avisa en todas: deja atrás lo
+      que se publique hasta esa fecha. Un cursor **ausente** avisa en todas: runs exitosos sin un solo aviso leído jamás
       son una fuente que no produce (``euskadi_rss`` hasta el 2026-12-01, en
       ``success`` con ``fetched=0``). No hace ruido en las fuentes de
       descubrimiento: su cursor avanza con cada aviso leído, pase o no el
@@ -346,8 +351,13 @@ def comprobar_frescura_fuentes(
             entrada["estado"] = "sin_datos_nuevos"
             sin_datos_nuevos.append(fuente.source_id)
             continue
+        antiguedad = _lag_horas(cursor, momento)
+        if antiguedad is not None and antiguedad < -CURSOR_FUTURO_HORAS:
+            entrada["antiguedad_dato_hours"] = round(antiguedad, 1)
+            entrada["estado"] = "sin_datos_nuevos"
+            sin_datos_nuevos.append(fuente.source_id)
+            continue
         if umbral_dato is not None:
-            antiguedad = _lag_horas(cursor, momento)
             entrada["max_antiguedad_dato_hours"] = umbral_dato
             entrada["antiguedad_dato_hours"] = None if antiguedad is None else round(antiguedad, 1)
             if antiguedad is None or antiguedad > umbral_dato:

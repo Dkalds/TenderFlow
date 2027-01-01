@@ -42,8 +42,8 @@ class ScraperSettings(EntornoSettings):
     MAX_DOCUMENT_SIZE_BYTES: int = 50 * 1024 * 1024
     MAX_DOCUMENT_PAGES: int = 250
     MAX_DOCUMENT_TEXT_CHARS: int = 2_000_000
-    # In production PDF parsing runs in a disposable child process. A malformed
-    # document cannot monopolize the scheduler process indefinitely.
+    # Plazo de un documento, o de cada uno de un ZIP, que en total tiene el doble: en
+    # producción se lee en un proceso desechable, y uno que no acaba no para el lote.
     DOCUMENT_EXTRACTION_TIMEOUT_SECONDS: int = 30
     # Union de `dominios_documentos` del inventario de fuentes, en su orden
     # (`scraper/connectors/__init__.py`); `config/` no puede importar `scraper/`,

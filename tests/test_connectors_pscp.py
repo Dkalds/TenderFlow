@@ -84,6 +84,8 @@ def test_pscp_parse_procedimiento_tramitacion_y_descripcion():
         # No caben en una unidad sin redondear, o no son una duración.
         ({"durada_contracte": "8 mesos 7 dies"}, (None, None, None, None)),
         ({"durada_contracte": "31/12/2027 a 01/01/2027"}, (None, None, None, None)),
+        ({"durada_contracte": "01/01/2027 a 31/11/2027"}, (None, None, None, None)),
+        ({"durada_contracte": "31/02/2027 a 31/12/2027"}, (None, None, None, None)),
         ({"durada_contracte": "Segons plec"}, (None, None, None, None)),
         # La de un lote: si vale para el expediente lo decide el lote de escritura.
         ({"durada_contracte": "2 anys", "numero_lot": "1"}, (2, "ANN", None, None)),
@@ -168,6 +170,7 @@ def test_varios_adjudicatarios_en_una_fila(nombres, nifs, importes, esperado):
         # El cero de la epoch de Excel es una celda vacía: cae a la publicación.
         ("1899-12-30T00:00:00.000", "2026-05-20", 1),
         ("2026-08-20T00:00:00.000", "2026-08-20", 0),
+        ("2026-02-31T00:00:00.000", "2026-05-20", 0),
     ],
 )
 def test_la_fecha_de_adjudicacion_imposible_se_descarta(fecha, guardada, implausibles):
@@ -222,6 +225,30 @@ def test_field_candidates_y_number():
     assert _field(record, "importe") == "1512500.61"
     assert _number({"pressupost_licitacio_sense": "1250000.50"}, "importe") == 1250000.50
     assert _number({"pressupost_licitacio_sense": "n/d"}, "importe") is None
+
+
+def test_los_textos_llegan_sin_los_caracteres_que_xml_no_admite():
+    lic = parsear_pscp(
+        objecte_contracte="Suport\x0bSAP S/4HANA\x1f\ufffe",
+        denominacio="Línia 1\nLínia\t2\x00",
+    ).licitacion
+
+    assert lic.titulo == "Suport SAP S/4HANA"
+    assert lic.descripcion == "Línia 1\nLínia\t2"
+
+
+@pytest.mark.parametrize("numero", ["NaN", "Infinity", "9" * 401, "1000000000000"])
+def test_un_numero_ilegible_de_la_fila_queda_sin_informar(numero):
+    parsed = parsear_pscp(
+        denominacio_adjudicatari="Empresa SL",
+        pressupost_licitacio_sense=numero,
+        import_adjudicacio_sense=numero,
+        ofertes_rebudes=numero,
+    )
+
+    (adj,) = parsed.adjudicaciones
+    assert (parsed.licitacion.importe, parsed.licitacion.importe_base_sin_iva) == (None, None)
+    assert (adj.importe_adjudicado, adj.n_ofertas_recibidas) == (None, None)
 
 
 # ── La puerta tecnológica (C4.1 / D24): títulos reales con su CPV ────────────
