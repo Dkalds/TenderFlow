@@ -102,8 +102,8 @@ async def _organizacion_gestionada(
     return int(resuelto["organization_id"])
 
 
-async def _invalidar_ranking(organization_id: int) -> None:
-    """La banda de una licitación depende de los NIF y la facturación declarados."""
+async def invalidar_ranking(organization_id: int) -> None:
+    """El ranking depende de los NIF, la facturación y el ámbito de la organización."""
     for funcion in ("scoring", "list_en_plazo"):
         await ainvalidate_organization_scoped("analytics", funcion, organization_id)
 
@@ -256,7 +256,7 @@ async def put_organization_nifs(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    await _invalidar_ranking(resolved_id)
+    await invalidar_ranking(resolved_id)
     # Cuántos, no cuáles: el conjunto vigente lo sirve el GET y el rastro solo
     # tiene que decir que cambió y quién lo cambió.
     await run_db(
@@ -344,7 +344,7 @@ async def put_organization_capabilities(
     """Reemplaza el perfil completo. Es dato corporativo, no personal."""
     resolved_id = await _organizacion_gestionada(ctx, organization_id, write=True)
     perfil = await run_db(_escribir_capacidad, resolved_id, body)
-    await _invalidar_ranking(resolved_id)
+    await invalidar_ranking(resolved_id)
     await run_db(
         log_event,
         event_type=ORG_CAPABILITIES_UPDATED,

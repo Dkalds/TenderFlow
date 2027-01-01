@@ -674,6 +674,13 @@ describe("AgendaView — una fila por clase de compromiso", () => {
     ).toBeInTheDocument();
   });
 
+  it("sin la base sin IVA enseña el importe publicado, y el detalle dice que es ese", () => {
+    pintar({ items: [item({ importe_eur: null, importe_publicado: 250_000 })] });
+    expect(filas().getByText("250 mil €")).toBeInTheDocument();
+    const detalle = within(screen.getByRole("complementary", { name: "Detalle del compromiso" }));
+    expect(detalle.getByText("Importe publicado").nextSibling).toHaveTextContent("250 mil €");
+  });
+
   it("la tarea que va detrás de su oportunidad no repite de quién es ni su importe", () => {
     const suya = { ...TAREA, urgencia: "semana", dias_restantes: 2 } as const;
     pintar({ items: [item({ tareas_abiertas: 1 }), suya] });

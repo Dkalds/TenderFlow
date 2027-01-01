@@ -156,7 +156,7 @@ describe("qué hay en la página", () => {
   it("dice cuántas son para ti, qué trae cada palabra y las primeras del Radar", async () => {
     montar();
     expect(await cargado()).toBeInTheDocument();
-    expect(screen.getByText(/De 583 abiertas hoy/)).toBeInTheDocument();
+    expect(await screen.findByText("De 583 por revisar en el ámbito de tu equipo.")).toBeInTheDocument();
 
     const tuyas = within(screen.getByRole("list", { name: "Tus palabras y tus CPV" }));
     expect(tuyas.getByText("sap").closest("li")).toHaveTextContent("12");
@@ -171,11 +171,28 @@ describe("qué hay en la página", () => {
   it("los ajustes de la organización no se editan aquí: se ven y se enlazan", async () => {
     montar();
     await cargado();
-    expect(await screen.findByText("SAP, Oracle")).toBeInTheDocument();
+    expect(await screen.findByText("SAP y Oracle")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Equipo › Empresa/ })).toHaveAttribute(
       "href",
       "/equipo?tab=organizacion#tecnologias",
     );
+  });
+
+  it("si el equipo no acota, la cuenta no habla de su ámbito", async () => {
+    api.respuestas["GET /api/v1/organizations/7/settings"] = [200, { organization_id: 7, tecnologias: [] }];
+    montar();
+    await cargado();
+    expect(await screen.findByText("Tu equipo no acota el Radar.")).toBeInTheDocument();
+    expect(screen.getByText("De 583 por revisar.")).toBeInTheDocument();
+  });
+
+  it("sin ninguna abierta en el ámbito no dice «Todo en orden» ni culpa al perfil", async () => {
+    const vacia = { ...PREVIA, para_ti: 0, total_scored: 0, chequeo: [], puntos: [], primeras: [] };
+    api.respuestas[PREVIA_RUTA] = [200, vacia];
+    montar();
+    expect(await screen.findByText("De 0 por revisar en el ámbito de tu equipo.", {}, { timeout: 3000 })).toBeVisible();
+    expect(screen.queryByText("Todo en orden.")).not.toBeInTheDocument();
+    expect(screen.getByText("Ahora mismo no queda ninguna por revisar.")).toBeInTheDocument();
   });
 
   it("un perfil heredado dice de quién es, y el propio que nace de él es privado", async () => {
@@ -550,7 +567,7 @@ describe("la primera vez", () => {
     expect(await screen.findByText("No se pudo calcular qué es para ti", {}, { timeout: 3000 })).toBeInTheDocument();
     api.respuestas[PREVIA_RUTA] = [200, PREVIA];
     fireEvent.click(boton("Reintentar"));
-    expect(await screen.findByText(/Hoy hay 583 abiertas/)).toBeInTheDocument();
+    expect(await screen.findByText(/Hoy hay 583 por revisar/)).toBeInTheDocument();
   });
 
   it("quien empieza en blanco y mira otra pestaña vuelve donde estaba", async () => {

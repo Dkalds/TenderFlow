@@ -48,16 +48,32 @@ describe("En juego", () => {
   });
 
   it("dice cuántas esperan la decisión", () => {
-    const limpia = (n: number) => fraseDeDecision(n).replaceAll("\u2060", "");
+    const limpia = (esperan: number, sinDecidir = esperan) =>
+      fraseDeDecision({ esperan, sinDecidir }).replaceAll("\u2060", "");
     expect(limpia(0)).toBe("Todo decidido.");
     expect(limpia(1)).toBe("1 espera tu Go/No-Go.");
-    expect(limpia(3)).toBe("3 esperan tu Go/No-Go.");
+    expect(limpia(3, 5)).toBe("3 esperan tu Go/No-Go.");
+    expect(limpia(0, 2)).toBe("2 aún sin decidir.");
+  });
+
+  it("sin nada en «Decisión» cuenta las que siguen sin decidir en otra fase, y no las presentadas ni cerradas", () => {
+    const resumen = resumenEnJuego({
+      oportunidades_por_estado: [
+        estado("identified", 3, { sin_decidir: 2 }),
+        estado("preparing", 2, { sin_decidir: 1 }),
+        estado("submitted", 1, { sin_decidir: 1 }),
+        estado("lost", 4, { sin_decidir: 4 }),
+      ],
+    } as unknown as PursuitMetrics);
+    expect(resumen).toMatchObject({ esperan: 0, sinDecidir: 3 });
   });
 
   it("con la lista entera manda la tarjeta, que sabe la hora: un plazo de hoy que ya pasó no se anuncia", () => {
     const pasada = oportunidad({ tender_deadline: "2026-10-05T08:00:00Z", tender_organo: "Ayto. de Vigo" });
     const manana = oportunidad({ tender_deadline: "2026-10-06T12:00:00Z", tender_organo: "SERGAS" });
-    expect(fraseDePlazo("2026-10-05", [pasada, manana], true, HOY)).toBe("SERGAS cierra mañana a las 14:00.");
+    expect(fraseDePlazo("2026-10-05", [pasada, manana], true, HOY)).toBe(
+      "Lo siguiente que cierra: SERGAS, mañana a las 14:00.",
+    );
     expect(fraseDePlazo("2026-10-05", [pasada], true, HOY)).toBeNull();
   });
 

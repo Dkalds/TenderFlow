@@ -12,6 +12,7 @@ const NADA_TUYO: Situacion = {
   proximo: { dia: 1, fecha: "2027-01-01", count: 6 },
   diaPico: 14,
   tuyas: [],
+  acciones: 0,
   despachadaHoy: false,
   otras: [],
   sinPerfil: false,
@@ -98,6 +99,39 @@ const CASOS: [string, Partial<Situacion>, Titular][] = [
     { despachadaHoy: true, tuyas: [deHoy(), deHoy({ id: "B" })] },
     {
       lineas: ["Hoy cierran 17.", "Te quedan 2."],
+      hoyEsTuyo: true,
+      texto: "Presenta la oferta del Ayuntamiento de Vigo antes de las 14:00.",
+      boton: { texto: "Terminar la oferta", href: "/oportunidades/9" },
+      seleccion: { tipo: "lic", id: "HOY" },
+    },
+  ],
+  [
+    "nada tuyo cierra hoy pero hay acciones que vencen: no dice que hoy no haya nada tuyo",
+    { acciones: 3, tuyas: [cierre({ hora: "14:00" })] },
+    {
+      lineas: ["Hay 3 acciones", "para hoy."],
+      hoyEsTuyo: true,
+      texto: "Vencen hoy o ya han vencido. La del Ayuntamiento de Vigo cierra el viernes 8 de enero a las 14:00.",
+      boton: { texto: "Ver las acciones", href: "/mi-pipeline?filtro=accion_vencida" },
+      seleccion: { tipo: "lic", id: "EXP-1" },
+    },
+  ],
+  [
+    "una sola acción y nada tuyo en plazo",
+    { acciones: 1, otras: [recomendada] },
+    {
+      lineas: ["Hay 1 acción", "para hoy."],
+      hoyEsTuyo: true,
+      texto: "Vence hoy o ya ha vencido.",
+      boton: { texto: "Ver la acción", href: "/mi-pipeline?filtro=accion_vencida" },
+      seleccion: { tipo: "lic", id: "RADAR" },
+    },
+  ],
+  [
+    "lo que cierra hoy va antes que las acciones",
+    { acciones: 3, tuyas: [deHoy()] },
+    {
+      lineas: ["Hoy cierran 17.", "Una es tuya."],
       hoyEsTuyo: true,
       texto: "Presenta la oferta del Ayuntamiento de Vigo antes de las 14:00.",
       boton: { texto: "Terminar la oferta", href: "/oportunidades/9" },

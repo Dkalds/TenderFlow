@@ -12,7 +12,7 @@ import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { diaISO } from "@/lib/utils";
 import { despachadasDe, diasDeCierres, diasDesde, marcasDe, otrasDe, paraTiDe, tuyasDe } from "../_lib/cierres";
 import { CIERRES, ventanaDeCierres } from "../_lib/prefetch";
-import { puertaAgenda, puertaLicitaciones, puertaOportunidades, puertaRadar } from "../_lib/puertas";
+import { accionesDeHoy, puertaAgenda, puertaLicitaciones, puertaOportunidades, puertaRadar } from "../_lib/puertas";
 import { titularDe } from "../_lib/titular";
 import { useCierres } from "./use-cierres";
 import { useEnAmbito } from "./use-en-ambito";
@@ -121,6 +121,7 @@ export function useCosta() {
           proximo: dias.find(({ dia }) => dia > 0) ?? null,
           diaPico: mercado.dia_pico ? diasDesde(hoy, mercado.dia_pico.fecha) : null,
           tuyas,
+          acciones: agenda.data ? accionesDeHoy(agenda.data) : 0,
           despachadaHoy: despachadas.some(({ dias }) => dias === 0),
           otras: [...paraTi, ...otras],
           sinPerfil: faltaPerfil(radar.data?.signals),

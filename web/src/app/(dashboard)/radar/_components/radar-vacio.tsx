@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { EnlaceIr, PanelEmpty } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
+import { RUTA_AMBITO_EQUIPO } from "@/hooks/use-ambito-equipo";
 import { useWithFilters } from "@/lib/filters";
 import { formatNumber } from "@/lib/utils";
 
@@ -21,7 +22,10 @@ const enlacePerfil = (
 
 const PUEDE_HABER_MAS = "Si has acotado la tecnología o dejado solo las elegibles, puede haber más.";
 
-/** «De mis alertas», «Para ti» o los dos puestos: qué los alimenta y cómo quitarlos. */
+/**
+ * Los filtros del Radar puestos y cómo quitarlos. De «De mis alertas» y «Para ti», además, qué
+ * los alimenta; sin ninguno de los dos, es «Solo elegibles» o una etiqueta.
+ */
 export interface VacioConFiltro {
   alertas?: { reglasActivas: number | null | undefined };
   paraTi?: { terminos: number | null | undefined };
@@ -53,38 +57,76 @@ function textoConFiltro({ alertas, paraTi }: VacioConFiltro): { title: string; h
       ),
     };
   }
+  if (alertas) {
+    return {
+      title: "Nada por revisar de tus alertas",
+      hint: (
+        <>
+          Aquí entra lo que encuentran tus reglas mientras está abierto y en plazo, hasta que lo sigues, lo descartas o
+          abres su oportunidad. {PUEDE_HABER_MAS} Lo que aún no tiene fecha límite está en {enlaceWatchlist}.
+        </>
+      ),
+    };
+  }
   return {
-    title: "Nada por revisar de tus alertas",
-    hint: (
-      <>
-        Aquí entra lo que encuentran tus reglas mientras está abierto y en plazo, hasta que lo sigues, lo descartas o
-        abres su oportunidad. {PUEDE_HABER_MAS} Lo que aún no tiene fecha límite está en {enlaceWatchlist}.
-      </>
-    ),
+    title: "Nada con los filtros puestos",
+    hint: "Has dejado solo las elegibles o las de una etiqueta. Sin esos filtros puede haber más.",
   };
 }
 
 /**
  * La bandeja vacía, diciendo qué hacer (C7.3). `primeras`: el ranking llegó
  * recortado y esas ya las siguió o descartó todas; hay más detrás, así que no
- * está al día.
+ * está al día. `ambitoEquipo`: a qué lo acota la organización, si aquí se aplica;
+ * `undefined` si no se sabe, y entonces tampoco se dice que esté al día.
  */
-export function RadarVacio({ filtro, primeras }: { filtro?: VacioConFiltro; primeras?: number }) {
+export function RadarVacio({
+  filtro,
+  primeras,
+  ambitoEquipo,
+}: {
+  filtro?: VacioConFiltro;
+  primeras?: number;
+  ambitoEquipo?: string | null;
+}) {
   const withFilters = useWithFilters();
+  const enLicitaciones = <EnlaceIr href={withFilters("/detalle")}>Ver todas en Licitaciones</EnlaceIr>;
+  const acota = ambitoEquipo && (
+    <>
+      Tu equipo acota el Radar: <span className="text-foreground">{ambitoEquipo}</span>.
+    </>
+  );
   const verTodo = filtro && (
     <Button type="button" variant="outline" size="sm" onClick={filtro.onQuitar}>
       Ver todo el Radar
     </Button>
   );
   if (primeras) {
-    const cuales = filtro?.paraTi ? "para ti" : filtro ? "de tus alertas" : "abiertas";
+    const cuales = filtro?.paraTi ? "para ti" : filtro?.alertas ? "de tus alertas" : "abiertas";
     return (
       <PanelEmpty
         size="pagina"
         className="md:px-3.5"
         title={`Ya has revisado las ${formatNumber(primeras)} mejores`}
         hint={`Quedan más ${cuales}, con menos puntuación.`}
-        action={verTodo ?? <EnlaceIr href={withFilters("/detalle")}>Ver todas en Licitaciones</EnlaceIr>}
+        action={verTodo ?? enLicitaciones}
+      />
+    );
+  }
+  // Con el recorte del equipo puesto no consta que no haya nada más abierto: se dice qué recorta y dónde está el resto.
+  if (!filtro && acota) {
+    return (
+      <PanelEmpty
+        size="pagina"
+        className="md:px-3.5"
+        title="Nada por revisar en el ámbito de tu equipo"
+        hint={<>{acota} Puede haber más abiertas fuera de él.</>}
+        action={
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            {enLicitaciones}
+            <EnlaceIr href={RUTA_AMBITO_EQUIPO}>Cambiarlo en Equipo › Empresa</EnlaceIr>
+          </div>
+        }
       />
     );
   }
@@ -93,7 +135,7 @@ export function RadarVacio({ filtro, primeras }: { filtro?: VacioConFiltro; prim
       <PanelEmpty
         size="pagina"
         className="md:px-3.5"
-        title="Bandeja al día"
+        title={ambitoEquipo === undefined ? "Nada por revisar" : "Bandeja al día"}
         hint={
           <>
             No quedan señales con el ámbito actual. Si has acotado la tecnología en la barra de ámbito, quítala para ver
@@ -103,5 +145,18 @@ export function RadarVacio({ filtro, primeras }: { filtro?: VacioConFiltro; prim
       />
     );
   }
-  return <PanelEmpty size="pagina" className="md:px-3.5" {...textoConFiltro(filtro)} action={verTodo} />;
+  const { title, hint } = textoConFiltro(filtro);
+  return (
+    <PanelEmpty
+      size="pagina"
+      className="md:px-3.5"
+      title={title}
+      hint={
+        <>
+          {hint} {acota}
+        </>
+      }
+      action={verTodo}
+    />
+  );
 }

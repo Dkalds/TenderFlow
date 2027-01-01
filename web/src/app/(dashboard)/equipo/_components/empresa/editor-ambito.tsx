@@ -21,6 +21,7 @@ import { Field } from "@/components/ui/field";
 import { InputImporte } from "@/components/ui/input-importe";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ambitoEnTexto } from "@/hooks/use-ambito-equipo";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { useOrganizationSettings, useUpdateOrganizationSettings } from "@/hooks/use-organization-settings";
 import type { OrganizationSettingsOut } from "@/lib/api-types";
@@ -32,6 +33,15 @@ interface Props {
   canManage: boolean;
   onGuardado: () => void;
 }
+
+const SIN_LO_DEMAS = { cpvs: [], importe_max: null, tipos_organo: [], procedimientos_excluidos: [] };
+/** Lo que también acota el Radar y aquí no tiene campo: llega al importar una empresa o por la API. */
+const loDemas = ({ cpvs, importe_max, tipos_organo, procedimientos_excluidos }: OrganizationSettingsOut) => ({
+  cpvs,
+  importe_max,
+  tipos_organo,
+  procedimientos_excluidos,
+});
 
 export function EditorAmbito(props: Props) {
   const { data, error, refetch } = useOrganizationSettings(props.organizationId);
@@ -46,7 +56,11 @@ export function EditorAmbito(props: Props) {
     );
   // La `key` tira el borrador si alguien cambió el ámbito mientras tanto.
   return data ? (
-    <Formulario key={JSON.stringify([data.tecnologias, data.ccaas, data.importe_min])} {...props} ajustes={data} />
+    <Formulario
+      key={JSON.stringify([data.tecnologias, data.ccaas, data.importe_min, loDemas(data)])}
+      {...props}
+      ajustes={data}
+    />
   ) : (
     <Skeleton className="h-40 w-full rounded-md" />
   );
@@ -58,6 +72,8 @@ function Formulario({ organizationId, canManage, onGuardado, ajustes }: Props & 
   const [tecnologias, setTecnologias] = React.useState(ajustes.tecnologias ?? []);
   const [ccaas, setCcaas] = React.useState(ajustes.ccaas ?? []);
   const [importeMin, setImporteMin] = React.useState(ajustes.importe_min ?? null);
+  const [quitarLoDemas, setQuitarLoDemas] = React.useState(false);
+  const demas = ambitoEnTexto(loDemas(ajustes));
   const id = React.useId();
   const disponibles = ajustes.tecnologias_disponibles ?? [];
 
@@ -67,7 +83,12 @@ function Formulario({ organizationId, canManage, onGuardado, ajustes }: Props & 
     const ilegible = evento.currentTarget.querySelector<HTMLElement>('[aria-invalid="true"]');
     if (ilegible) return ilegible.focus();
     try {
-      await guardar.mutateAsync({ tecnologias, ccaas, importe_min: importeMin });
+      await guardar.mutateAsync({
+        tecnologias,
+        ccaas,
+        importe_min: importeMin,
+        ...(quitarLoDemas && SIN_LO_DEMAS),
+      });
       toast.success("Guardado. El Radar y los edificios ya usan este ámbito.");
       onGuardado();
     } catch {
@@ -121,6 +142,19 @@ function Formulario({ organizationId, canManage, onGuardado, ajustes }: Props & 
           onCambiar={setImporteMin}
         />
       </Field>
+      {demas && (
+        <div className="text-tf-body flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <p className="min-w-0">
+            <span className="text-muted-foreground">También acota el Radar:</span> {demas}.
+            <span role="status">{quitarLoDemas && " Se quita al guardar."}</span>
+          </p>
+          {canManage && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setQuitarLoDemas(!quitarLoDemas)}>
+              {quitarLoDemas ? "Conservarlo" : "Quitarlo"}
+            </Button>
+          )}
+        </div>
+      )}
       {canManage ? (
         <Button type="submit" disabled={guardar.isPending}>
           {guardar.isPending ? "Guardando…" : "Guardar"}

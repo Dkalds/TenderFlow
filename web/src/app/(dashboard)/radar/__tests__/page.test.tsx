@@ -145,9 +145,14 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
   }),
 }));
 
+const ambito = vi.hoisted(() => ({ tecnologias: [] as string[], equipo: null as string | null | undefined }));
 vi.mock("@/lib/filters", () => ({
-  useFilters: () => ({ tecnologias: [] }),
+  useFilters: () => ({ tecnologias: ambito.tecnologias }),
   useWithFilters: () => (path: string) => `${path}?ambito`,
+}));
+vi.mock("@/hooks/use-ambito-equipo", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/use-ambito-equipo")>()),
+  useAmbitoEquipo: () => ambito.equipo,
 }));
 
 // `page.tsx` solo envuelve esta vista en servidor con el prefetch.
@@ -214,6 +219,8 @@ beforeEach(() => {
   radarState.error = null;
   watchedItems.length = 0;
   metricsState.data = undefined;
+  ambito.tecnologias = [];
+  ambito.equipo = null;
   window.history.replaceState(null, "", "/radar");
 });
 
@@ -411,6 +418,56 @@ describe("RadarPage", () => {
     expect(screen.getByText("Nada por revisar de tus alertas")).toBeInTheDocument();
     pulsar("Ver todo el Radar");
     expect(screen.getByText("Bandeja al día")).toBeInTheDocument();
+  });
+
+  it("vacío con el equipo acotando: dice a qué acota y dónde está el resto, y no que esté al día", () => {
+    ambito.equipo = "SAP · País Vasco";
+    radarState.data = { items: [], signals: null, total: 0, reglasActivas: 2, terminosPerfil: 4 };
+    const { unmount } = renderRadar();
+    expect(screen.getByText("Nada por revisar en el ámbito de tu equipo")).toBeInTheDocument();
+    expect(screen.getByText("SAP · País Vasco")).toBeInTheDocument();
+    expect(screen.queryByText("Bandeja al día")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver todas en Licitaciones" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cambiarlo en Equipo › Empresa" })).toBeInTheDocument();
+    unmount();
+
+    const paraTi = renderRadar({ para_ti: "1" });
+    expect(screen.getByText("SAP · País Vasco")).toBeInTheDocument();
+    paraTi.unmount();
+
+    // En las alertas y con una tecnología elegida a mano la API no aplica ese recorte.
+    const alertas = renderRadar({ alertas: "1" });
+    expect(screen.queryByText("SAP · País Vasco")).not.toBeInTheDocument();
+    alertas.unmount();
+    ambito.tecnologias = ["ORACLE"];
+    renderRadar();
+    expect(screen.getByText("Bandeja al día")).toBeInTheDocument();
+  });
+
+  it("vacío por «Solo elegibles»: no culpa al ámbito del equipo, y el botón quita el filtro", () => {
+    ambito.equipo = "SAP";
+    radarState.data = { items: [], signals: null, total: 0 };
+    renderRadar();
+    pulsar("Solo elegibles");
+    expect(screen.getByText("Nada con los filtros puestos")).toBeInTheDocument();
+    expect(screen.queryByText("Nada por revisar en el ámbito de tu equipo")).not.toBeInTheDocument();
+    pulsar("Ver todo el Radar");
+    expect(screen.getByRole("button", { name: "Solo elegibles" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("Nada por revisar en el ámbito de tu equipo")).toBeInTheDocument();
+  });
+
+  it("vacío sin saber si el equipo acota: no dice que esté al día", () => {
+    ambito.equipo = undefined;
+    radarState.data = { items: [], signals: null, total: 0 };
+    renderRadar();
+    expect(screen.getByText("Nada por revisar")).toBeInTheDocument();
+    expect(screen.queryByText("Bandeja al día")).not.toBeInTheDocument();
+  });
+
+  it("con señales, la cabecera dice a qué acota el equipo", () => {
+    ambito.equipo = "SAP";
+    renderRadar();
+    expect(screen.getByText("Tu equipo acota el Radar: SAP.")).toBeInTheDocument();
   });
 
   it("CU-17: «Para ti» se pone desde la barra, y queda en la URL", async () => {

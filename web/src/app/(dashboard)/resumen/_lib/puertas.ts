@@ -3,6 +3,7 @@ import { esTerminal, type PipelineAgenda, type PursuitMetrics } from "@/hooks/us
 import type { ScoringSignals } from "@/hooks/use-radar";
 import type { ScoredOpportunity } from "@/lib/api-types";
 import { formatCompactCurrency, formatNumber } from "@/lib/utils";
+import { ponderadoDe } from "../../oportunidades/_lib/en-juego";
 
 export interface Puerta {
   destino: string;
@@ -14,11 +15,15 @@ export interface Puerta {
 
 const palabra = (n: number, uno: string, varios: string) => (n === 1 ? uno : varios);
 
+/** Una API anterior a los contadores manda solo los `kpis`. */
+export const accionesDeHoy = ({ contadores, kpis }: PipelineAgenda) => contadores?.accion_vencida ?? kpis.acciones_hoy;
+
 /** Lo primero que no está a cero, en el orden en que se atiende: lo parado a la espera de una decisión va delante. */
-export function puertaAgenda({ contadores, kpis }: PipelineAgenda): Puerta {
-  // Una API anterior a los contadores manda solo los `kpis`, que cuentan de más lo ya vencido.
+export function puertaAgenda(agenda: PipelineAgenda): Puerta {
+  const { contadores, kpis } = agenda;
+  // Los `kpis` de una API anterior cuentan de más lo ya vencido.
   const goNoGo = contadores?.go_no_go ?? kpis.go_no_go_pendientes;
-  const acciones = contadores?.accion_vencida ?? kpis.acciones_hoy;
+  const acciones = accionesDeHoy(agenda);
   const plazos = contadores?.plazo_semana ?? kpis.vence_semana;
   const sinPaso = contadores?.sin_paso ?? kpis.sin_proxima_accion;
   const porCerrar = contadores?.plazo_pasado ?? 0;
@@ -80,8 +85,7 @@ export function puertaOportunidades(metricas: PursuitMetrics): Puerta {
   const abiertas = (metricas.oportunidades_por_estado ?? [])
     .filter(({ estado }) => !esTerminal(estado))
     .reduce((suma, { n }) => suma + n, 0);
-  // Si ninguna declara importe la API suma cero, y «0 €» sería falso.
-  const valor = metricas.pipeline_value_eur > 0 ? metricas.pipeline_value_eur : null;
+  const { importe, fuera } = ponderadoDe(metricas);
   return {
     destino: "Oportunidades",
     href: "/oportunidades",
@@ -89,9 +93,10 @@ export function puertaOportunidades(metricas: PursuitMetrics): Puerta {
     texto:
       abiertas === 0
         ? "Ninguna abierta"
-        : valor == null
+        : // Si ninguna declara importe la API suma cero, y «0 €» sería falso.
+          !importe
           ? palabra(abiertas, "oportunidad abierta", "oportunidades abiertas")
-          : `${palabra(abiertas, "oportunidad", "oportunidades")}, ${formatCompactCurrency(valor)} ponderados`,
+          : `${palabra(abiertas, "oportunidad", "oportunidades")}, ${formatCompactCurrency(importe)} ponderados${fuera ? `, ${fuera}` : ""}`,
   };
 }
 

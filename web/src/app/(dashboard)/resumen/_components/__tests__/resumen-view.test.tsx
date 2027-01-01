@@ -340,6 +340,13 @@ describe("lo que dice el mapa", () => {
     expect(within(await carta()).getByText("8 días")).toBeInTheDocument();
   });
 
+  it("con acciones que vencen hoy el titular las dice y lleva a ellas", async () => {
+    const conAccion = agenda(LEON);
+    montar({ [AGENDA]: [200, { ...conAccion, contadores: { ...conAccion.contadores, accion_vencida: 3 } }] });
+    await titular("Hay 3 acciones para hoy.");
+    expect(enlace("Ver las acciones")).toHaveAttribute("href", "/mi-pipeline?filtro=accion_vencida");
+  });
+
   it("marca el día elegido: hoy en su rótulo y otro en su curva", async () => {
     montar();
     const hoy = await marca(HOY);
