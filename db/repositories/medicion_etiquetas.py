@@ -17,14 +17,21 @@ _ORGANO = "COALESCE(l.organo_id::text, lower(btrim(l.organo_contratacion)))"
 
 
 def expedientes_por_organo(
-    *, semana: str, tramo: int, tramos: int, despues_de: str, por_organo: int
+    *,
+    semana: str,
+    tramo: int,
+    tramos: int,
+    despues_de: str,
+    por_organo: int,
+    anuncian: list[str] | None = None,
 ) -> list[tuple[str, list[str]]]:
     """``(turno, expedientes)`` de cada órgano al que le toca, en un orden al azar pero fijo.
 
     Los órganos se reparten en ``tramos`` por hash y cada semana le toca a uno: un mismo
     órgano no repite hasta que han pasado todos. Entran los expedientes con pliego técnico
     leído, lleven o no etiqueta: una palabra apagada ya no la pone y hay que seguir
-    midiéndola. ``despues_de`` es el último turno visto.
+    midiéndola. ``despues_de`` es el último turno visto. Con ``anuncian``, solo los
+    expedientes cuyo anuncio nombra alguna de esas tecnologías.
     """
     sql = (
         "WITH e AS ("
@@ -32,6 +39,8 @@ def expedientes_por_organo(
         "  WHERE EXISTS (SELECT 1 FROM documentos d WHERE d.licitacion_id = l.id_externo "
         "    AND d.tipo = 'technical' AND d.status = 'extracted' AND d.retirado_at IS NULL) "
         f"  AND {exclude_duplicados_sql('l.id_externo')}"
+        "  AND (%(anuncian)s::text[] IS NULL "
+        "    OR string_to_array(replace(l.tecnologia, ' ', ''), ',') && %(anuncian)s::text[])"
         "), t AS ("
         "  SELECT id_externo, md5(organo || %(semana)s) AS turno, "
         "    row_number() OVER (PARTITION BY organo ORDER BY md5(id_externo || %(semana)s)) AS n "
@@ -50,6 +59,7 @@ def expedientes_por_organo(
                 "tramos": tramos,
                 "despues_de": despues_de,
                 "por_organo": por_organo,
+                "anuncian": anuncian,
             },
         ).fetchall()
     return [(str(turno), [str(i) for i in ids]) for turno, ids in filas]

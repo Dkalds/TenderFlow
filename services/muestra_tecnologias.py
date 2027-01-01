@@ -11,7 +11,8 @@ cada voto es de un órgano distinto y la cota no se infla con una plantilla repe
 Con «¿qué se contrata?» los lectores pasan su propio control: tecnologías que el título y
 el pliego nombran, donde deben decir que sí, y otras que no salen en ningún sitio, donde
 deben decir que no. Hasta que lo aprueban, lo que leen no decide nada, y si lo suspenden
-otra pareja lee la semana.
+otra pareja lee la semana. Las que nombran salen poco al azar (3 en los primeros 83
+contratos): lo que falte se busca en los órganos de la semana a los que la muestra no llegó.
 
 No cabe el pliego entero. Van delante las menciones de las palabras que se juzgan, y de lo
 que el pliego nombra y no se llega a enseñar no se pregunta ni cuenta nada.
@@ -26,6 +27,7 @@ import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from typing import Any, Final
 
 from config import settings
@@ -64,6 +66,7 @@ MIN_CASOS: Final = 50
 SEMANAS: Final = 13
 #: Contratos que se miran de un órgano hasta dar con uno que tenga algo que preguntar.
 _POR_ORGANO: Final = 3
+_FABRICANTES: Final = sorted(t for t, tipo in TECH_LABEL_TIPO.items() if tipo == "fabricante")
 
 #: ``{"SAP|sap": [aciertos, casos]}``
 Votos = dict[str, list[int]]
@@ -213,6 +216,8 @@ class Recuento:
 
     #: El último órgano visto, para seguir por ahí mañana.
     hasta: str = ""
+    #: Lo mismo al buscar los casos de control que la muestra no trae.
+    hasta_control: str = ""
     casos: int = 0
     sin_respuesta: int = 0
     #: Etiquetas en las que los lectores no coinciden o no se deciden.
@@ -230,13 +235,7 @@ class Recuento:
         """Suma las respuestas de un contrato. ``humana``: el CSV de quien lo revisó."""
         self.casos += 1
         for clase, tec in caso.control.items():
-            leidos, consenso, aciertos = self.control.get(clase, [0, 0, 0])
-            respuesta = dicho.get(tec)
-            self.control[clase] = [
-                leidos + 1,
-                consenso + (respuesta is not None),
-                aciertos + (respuesta is (clase == "nombrada")),
-            ]
+            self.anotar_control(clase, dicho.get(tec))
         verdad = dict(dicho) if humana is None else {t: t in _csv(humana) for t in caso.preguntas}
         for tec, fuentes in caso.fuentes.items():
             es = verdad.get(tec)
@@ -252,6 +251,14 @@ class Recuento:
                 votos = self.titulo if donde == FUENTE_TITULO else self.pliego
                 for palabra in palabras:
                     _sumar(votos, f"{tec}|{palabra.lower()}", es)
+
+    def anotar_control(self, clase: str, respuesta: bool | None) -> None:
+        leidos, consenso, aciertos = self.control.get(clase, [0, 0, 0])
+        self.control[clase] = [
+            leidos + 1,
+            consenso + (respuesta is not None),
+            aciertos + (respuesta is (clase == "nombrada")),
+        ]
 
 
 @dataclass(frozen=True)
@@ -329,6 +336,8 @@ class Pasada:
     casos: int = 0
     #: Casos de la semana, con los de noches anteriores.
     llevamos: int = 0
+    #: Contratos leídos solo para el control de los lectores.
+    controles: int = 0
     completa: bool = False
     corte: str | None = None
     #: Las parejas que suspenden el control de esta pregunta: lo que leyeron no decide nada.
@@ -370,14 +379,15 @@ def _leer_semana(lector: examen.Lector, pasada: Pasada, hasta: str, lunes: date)
     previo = registros.leer(registros.MUESTRA_TECNOLOGIAS, periodo)
     recuento = Recuento(**previo.datos) if previo else Recuento()
     vocabulario = Vocabulario()
-    organos = repo.expedientes_por_organo(
+    organos = partial(
+        repo.expedientes_por_organo,
         semana=pasada.semana,
         tramo=lunes.toordinal() // 7 % SEMANAS,
         tramos=SEMANAS,
-        despues_de=hasta,
         por_organo=_POR_ORGANO,
     )
-    for turno, ids in organos:
+    # Si la pareja vuelve tras suspender otra, los de su control ya los leyó.
+    for turno, ids in organos(despues_de=max(hasta, recuento.hasta_control)):
         if pasada.llevamos >= CASOS:
             break
         lector.comprobar()
@@ -385,6 +395,19 @@ def _leer_semana(lector: examen.Lector, pasada: Pasada, hasta: str, lunes: date)
         pasada.casos += leido
         pasada.llevamos += leido
         recuento.hasta = turno
+        _guardar(periodo, recuento, ok=False)
+    # Detrás del último órgano de la muestra: ninguno cuenta dos veces para una pareja.
+    # shortcut: dos parejas aptas sí comparten órganos en `acierto_lectores`, repartirlos
+    # si alguna vez conviven.
+    desde = max(hasta, recuento.hasta, recuento.hasta_control)
+    control = ventana(lunes).controles.get(lector.clave)
+    faltan = examen.CONTROLES_POR_CLASE - (control["nombrada"].leidos if control else 0)
+    for turno, ids in organos(despues_de=desde, anuncian=_FABRICANTES) if faltan > 0 else ():
+        if pasada.controles >= faltan:
+            break
+        lector.comprobar()
+        pasada.controles += _leer_organo(lector, vocabulario, recuento, ids, solo_control=True)
+        recuento.hasta_control = turno
         _guardar(periodo, recuento, ok=False)
     pasada.completa = True
     _guardar(periodo, recuento, ok=True)
@@ -395,9 +418,18 @@ def _guardar(periodo: str, recuento: Recuento, *, ok: bool) -> None:
 
 
 def _leer_organo(
-    lector: examen.Lector, vocabulario: Vocabulario, recuento: Recuento, ids: list[str]
+    lector: examen.Lector,
+    vocabulario: Vocabulario,
+    recuento: Recuento,
+    ids: list[str],
+    *,
+    solo_control: bool = False,
 ) -> bool:
-    """Lee el primero de ``ids`` que tenga algo que preguntar. ``True`` si contestaron."""
+    """Lee el primero de ``ids`` que tenga algo que preguntar. ``True`` si contestaron.
+
+    ``solo_control``: el primero que nombre a un fabricante. Se pregunta lo mismo que en la
+    muestra, pero solo cuenta esa respuesta: no se eligió al azar.
+    """
     filas = {str(f["id_externo"]): f for f in repo.filas_etiquetas_tecnologia(ids)}
     for licitacion_id in ids:
         fila = filas.get(licitacion_id)
@@ -413,7 +445,7 @@ def _leer_organo(
             continue
         texto, visto = vocabulario.ensenar(caso, paginas)
         preguntas = visto.preguntas
-        if not preguntas:
+        if not preguntas or (solo_control and "nombrada" not in visto.control):
             continue
 
         def _lee(t: str, modelo: str, tecs: list[str] = preguntas) -> dict[str, bool | None]:
@@ -424,6 +456,10 @@ def _leer_organo(
             recuento.sin_respuesta += 1
             return False
         a, b = lecturas
+        if solo_control:
+            tec = visto.control["nombrada"]
+            recuento.anotar_control("nombrada", examen.consenso(a[tec], b[tec]))
+            return True
         humana = LicitacionRepository().familias_humanas([licitacion_id]).get(licitacion_id)
         recuento.anotar(
             # Quien lo revisó lo vio entero.

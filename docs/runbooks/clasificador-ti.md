@@ -9,7 +9,7 @@ lectores, en [modelos-ia.md](modelos-ia.md).
 | Paso | Qué hace | Qué no hace |
 | --- | --- | --- |
 | `examen` | Controla a los lectores (80 pliegos, una vez por pareja) y lee hasta 60 pliegos más por noche | Sin dos lectores no lee; si no aprueban el control, prueba con la pareja siguiente |
-| `tecnologias` | Sigue con la muestra semanal de etiquetas: 100 contratos, uno por órgano, hasta completarla | No apaga palabras: lo hace el paso semanal `tecnologias_auto` de la ingesta ([reglas](../taxonomia-tecnologica.md#palabras-de-serie-que-se-apagan-solas-2026-12-30)) |
+| `tecnologias` | Sigue con la muestra semanal de etiquetas: 100 contratos, uno por órgano, hasta completarla. Después lee los que falten para el control de los lectores (`controles` en el log) | No apaga palabras: lo hace el paso semanal `tecnologias_auto` de la ingesta ([reglas](../taxonomia-tecnologica.md#palabras-de-serie-que-se-apagan-solas-2026-12-30)) |
 | `entrenar` | Entrena si el examen da para juzgar, hay etiquetas que coincidan con él, ha crecido un 25 % desde el último intento y ha pasado una semana (30 días si ya hay versión sirviendo). Sube el artefacto si pasa el gate | No activa |
 | `revisar` | Puntúa en sombra, compara la versión servida, activa a los siete días o retira, y pone `ml_proba` al día | Con `ML_PRED_AUTO_ACTIVATE=false` no cambia de versión |
 
@@ -34,8 +34,9 @@ SELECT version, is_active, trained_at, notes, metrics_json::jsonb -> 'activacion
 FROM model_versions WHERE name = 'nivel1' ORDER BY version DESC;
 
 -- La muestra de etiquetas, por semana y pareja. `control`: [leídos, con acuerdo, aciertos], y
--- hacen falta 40 leídos por clase en la ventana de 13 semanas. `completa`: no quedan órganos que
--- leer; con menos de 50 casos la semana no cuenta.
+-- hacen falta 40 leídos por clase en la ventana de 13 semanas. `completa`: están los 100
+-- casos, o no quedan órganos que leer, y se han buscado los controles que faltaban; con menos
+-- de 50 casos la semana no cuenta.
 SELECT periodo, ok AS completa, datos -> 'casos' AS casos, datos -> 'fuentes' AS fuentes,
        datos -> 'control' AS control
 FROM registros_mantenimiento WHERE tipo = 'muestra_tecnologias' ORDER BY periodo DESC;
