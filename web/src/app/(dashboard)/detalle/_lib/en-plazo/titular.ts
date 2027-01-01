@@ -169,7 +169,9 @@ function juntoAComunidades(
   const cuales = acotadas.map((c) => rotulo("ccaa", c));
   return {
     union: acotadas.length === ccaa.si.length ? "solo en" : `de ${enumerar(cuales, "y")} solo en`,
-    texto: [nombrar([...acotan, ...sinDato]), ...(suman.length ? [nombrar(suman)] : [])].join(", o en "),
+    texto: suman.length
+      ? `${nombrar(acotan)}, o en ${nombrar([...suman, ...sinDato])}`
+      : nombrar([...acotan, ...sinDato]),
   };
 }
 

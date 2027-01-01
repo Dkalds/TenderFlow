@@ -146,44 +146,52 @@ export function useMesa(): Mesa {
   // La hoja de filtros del móvil: «Atrás» la cierra, y lo que se filtra dentro es un solo paso del historial.
   const alAbrirHoja = useRef<Params>({});
   const abrirHoja = useCallback(() => {
+    // Mientras se descarga, su botón sigue ahí: otro toque apuntaría otro paso.
+    if (hoja) return;
     alAbrirHoja.current = puesto.current = escribirEstado(alDia.current);
     window.history.pushState(window.history.state, "");
     setHoja(true);
-  }, []);
+  }, [hoja]);
   const sinCambios = () => mismos(alAbrirHoja.current, puesto.current);
   const cerrarHoja = () => {
     setHoja(false);
     if (sinCambios()) window.history.back();
   };
   const alVolver = useEffectEvent(() => {
+    apuntado.current = -Infinity;
+    if (!hoja) return;
     setHoja(false);
     // Después del `popstate`: mientras lo atiende, `nuqs` descarta lo que se le pida escribir.
     if (!sinCambios()) setTimeout(() => void setParams(puesto.current, { history: "push" }));
   });
   useEffect(() => {
-    if (!hoja) return;
     const volver = () => alVolver();
     window.addEventListener("popstate", volver);
     return () => window.removeEventListener("popstate", volver);
-  }, [hoja]);
+  }, []);
 
   // «Atrás» ya ha podido volver a un paso: ese no cuenta como algo que deshacer.
   const actual = escribirEstado(estado);
   const ultimo = antes.findLastIndex((paso) => !mismos(paso, actual));
   const proximo = despues.findIndex((paso) => !mismos(paso, actual));
+  const volverA = (paso: Params) => {
+    // Deshacer no se junta con lo que deshace: dejaría dos entradas iguales en el historial.
+    apuntado.current = -Infinity;
+    ir(paso, otrosFiltros(paso, actual));
+  };
   const deshacer =
     ultimo < 0
       ? null
       : () => {
           setPasos({ antes: antes.slice(0, ultimo), despues: [actual, ...despues] });
-          ir(antes[ultimo], otrosFiltros(antes[ultimo], actual));
+          volverA(antes[ultimo]);
         };
   const rehacer =
     proximo < 0
       ? null
       : () => {
           setPasos({ antes: [...antes, actual], despues: despues.slice(proximo + 1) });
-          ir(despues[proximo], otrosFiltros(despues[proximo], actual));
+          volverA(despues[proximo]);
         };
   useTeclasDeshacer(deshacer, rehacer);
   const retomarTexto = useCallback((texto: string) => setRetomado(({ vez }) => ({ texto, vez: vez + 1 })), []);

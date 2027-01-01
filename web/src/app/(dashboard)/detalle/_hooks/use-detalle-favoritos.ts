@@ -25,8 +25,8 @@ export interface DetalleFavoritos {
   /** Sello de la última visita: alimenta el punto de «nueva» de cada fila. */
   lastViewed: number;
   toggleFavorite: (id: string) => void;
-  /** La barra de selección sigue en bloque: lo dice en un aviso, desde el que se deshace. */
-  seguirVarias: (ids: readonly string[]) => Promise<void>;
+  /** La barra de selección sigue en bloque: lo dice en un aviso, desde el que se deshace. Devuelve las que no se guardaron. */
+  seguirVarias: (ids: readonly string[]) => Promise<readonly string[]>;
 }
 
 /**
@@ -95,17 +95,24 @@ export function useDetalleFavoritos(): DetalleFavoritos {
       alternar(id);
     },
     seguirVarias: async (ids) => {
-      // Solo las nuevas: deshacer no puede quitar las que ya se seguían.
+      // Solo las nuevas: deshacer no puede quitar las que ya se seguían, que además perderían su nota. Sin
+      // la lista de favoritos no se sabe cuáles son, y no se ofrece.
+      const seSabe = queryClient.getQueryData(watchlistKeys.items) !== undefined;
       const nuevas = ids.filter((id) => !sigue(id));
-      if (!nuevas.length) return toast.info(ids.length === 1 ? "Ya la seguías" : "Ya las seguías todas");
+      if (!nuevas.length) {
+        toast.info(ids.length === 1 ? "Ya la seguías" : "Ya las seguías todas");
+        return [];
+      }
       const guardadas = await Promise.all(nuevas.map((id) => seguir(id)));
       const seguidas = nuevas.filter((_, i) => guardadas[i]);
+      if (seguidas.length) {
+        const cuantas = seguidas.length === nuevas.length ? seguidas.length : `${seguidas.length} de ${nuevas.length}`;
+        toast.success(nuevas.length === 1 ? "Sigues 1 licitación más" : `Sigues ${cuantas} licitaciones más`, {
+          ...(seSabe && { action: { label: "Deshacer", onClick: () => seguidas.forEach((id) => dejar(id)) } }),
+        });
+      }
       // Del fallo ya avisa la mutación.
-      if (!seguidas.length) return;
-      const cuantas = seguidas.length === nuevas.length ? seguidas.length : `${seguidas.length} de ${nuevas.length}`;
-      toast.success(nuevas.length === 1 ? "Sigues 1 licitación más" : `Sigues ${cuantas} licitaciones más`, {
-        action: { label: "Deshacer", onClick: () => seguidas.forEach((id) => dejar(id)) },
-      });
+      return nuevas.filter((_, i) => !guardadas[i]);
     },
   };
 }

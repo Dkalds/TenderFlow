@@ -6,6 +6,14 @@ import { pasosDeFicha } from "./use-ficha-completa";
 
 const FILA_DEL_CURSOR = '[data-detalle-row="cursor"]';
 
+function acercar(fila: HTMLElement) {
+  // Los rótulos y el encabezado del grupo van pegados arriba: sin este margen, al subir la fila queda debajo.
+  const rotulos = fila.closest("table")?.tHead?.rows[0];
+  const grupo = fila.closest("tbody")?.querySelector<HTMLElement>('[scope="rowgroup"]');
+  if (rotulos) fila.style.scrollMarginTop = `${rotulos.offsetHeight + (grupo?.offsetHeight ?? 0)}px`;
+  fila.scrollIntoView({ block: "nearest" });
+}
+
 export interface DetalleTeclado {
   /** Fila sobre la que actúan los atajos, recortada al tamaño de la página. */
   cursor: number;
@@ -104,8 +112,11 @@ export function useDetalleTeclado({
           detailId && current.id_externo !== detailId ? pasosDeFicha(mergedRows, detailId).posicion : null;
         const destino = Math.max(0, Math.min((abierta?.indice ?? aqui) + paso, ultima));
         // En el borde el cursor no cambia y no hay efecto que lleve el foco: se lleva aquí.
-        if (destino === cursor) document.querySelector<HTMLElement>(FILA_DEL_CURSOR)?.focus();
-        else porTeclado.current = true;
+        const fila = destino === cursor && document.querySelector<HTMLElement>(FILA_DEL_CURSOR);
+        if (fila) {
+          acercar(fila);
+          fila.focus({ preventScroll: true });
+        } else porTeclado.current = true;
         setCursor(destino);
         if (detailId && mergedRows[destino].id_externo !== detailId) openDetail(mergedRows[destino].id_externo);
       } else if (key === "s") {
@@ -145,11 +156,7 @@ export function useDetalleTeclado({
     if (!fila) return;
     if (acercada.current !== cursor) {
       acercada.current = cursor;
-      // Los rótulos y el encabezado del grupo van pegados arriba: sin este margen, al subir la fila queda debajo.
-      const rotulos = fila.closest("table")?.tHead?.rows[0];
-      const grupo = fila.closest("tbody")?.querySelector<HTMLElement>('[scope="rowgroup"]');
-      if (rotulos) fila.style.scrollMarginTop = `${rotulos.offsetHeight + (grupo?.offsetHeight ?? 0)}px`;
-      fila.scrollIntoView({ block: "nearest" });
+      acercar(fila);
     }
     if (conTecla) fila.focus({ preventScroll: true });
   }, [cursor, fichaCompleta]);

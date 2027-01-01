@@ -178,7 +178,10 @@ export function EnPlazoView() {
       todasMarcadas={visibles.length > 0 && visibles.every((fila) => marcadas.has(fila.id))}
       onAlternarTodas={() => marcarVarias(visibles.map((fila) => fila.id))}
       onExportar={() => exportar(filasMarcadas, "seleccion")}
-      onSeguir={favoritos.seguirVarias}
+      onSeguir={async (ids) => {
+        const fallidas = await favoritos.seguirVarias(ids);
+        if (fallidas.length) setMarcadas((previas) => new Set([...previas, ...fallidas]));
+      }}
       onLimpiar={() => setMarcadas(NINGUNA)}
     >
       <section

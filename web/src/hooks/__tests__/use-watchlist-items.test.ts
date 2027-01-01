@@ -105,6 +105,29 @@ describe("alta y baja optimistas", () => {
   });
 
   it.each([
+    { accion: "alta", hook: useAddWatchlistItem, antes: [item(4)], quedan: ["EXT-3", "EXT-1", "EXT-4"] },
+    {
+      accion: "baja",
+      hook: useRemoveWatchlistItem,
+      antes: [item(1), item(2), item(3), item(4)],
+      // El orden lo repone la lista que se vuelve a pedir al acabar.
+      quedan: ["EXT-4", "EXT-2"],
+    },
+  ])("si una $accion falla mientras otras siguen en vuelo, solo vuelve atrás la suya", async (caso) => {
+    const { promise } = Promise.withResolvers<Response>();
+    servir((url, _metodo, init) => (`${url}${init?.body}`.includes("EXT-2") ? respuesta(500, {}) : promise));
+    const { result, enCache } = montar<ReturnType<typeof useAddWatchlistItem | typeof useRemoveWatchlistItem>>(
+      caso.hook,
+      caso.antes,
+    );
+
+    act(() => ["EXT-1", "EXT-2", "EXT-3"].forEach((id) => result.current.mutate(id)));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(enCache()?.map((i) => i.id_externo)).toEqual(caso.quedan);
+  });
+
+  it.each([
     { accion: "alta", hook: useAddWatchlistItem, id: "EXT-FAIL", aviso: "No se pudo seguir la licitación" },
     { accion: "baja", hook: useRemoveWatchlistItem, id: "EXT-1", aviso: "No se pudo dejar de seguir la licitación" },
   ])("si la $accion falla, la lista vuelve como estaba, se avisa y no cuenta en la métrica", async (caso) => {

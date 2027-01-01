@@ -307,14 +307,17 @@ export function notifyQueryError(error: unknown, meta?: QueryFeedbackMeta): void
  * Las mutaciones **no** se agrupan ni se reintentan: cada una es una acción que
  * el usuario pidió de una en una (y repetir un POST no es inocuo). El aviso
  * individual es aquí la respuesta correcta, no un problema de volumen. Salvo las
- * que también se piden en bloque (`meta.enBloque`).
+ * que también se piden en bloque (`meta.enBloque`): son un aviso, que dice cuántas han fallado.
  */
 export function notifyMutationError(error: unknown, meta?: QueryFeedbackMeta): void {
   if (meta?.silent || isAuthError(error)) return;
   const accion = typeof meta?.accion === "function" ? meta.accion(error) : meta?.accion;
-  toast.error(meta?.errorTitle ?? "La acción no se pudo completar", {
-    description: meta?.errorDescription?.(error) ?? getErrorMessage(error, "accion"),
-    ...(meta?.enBloque && { id: meta.errorTitle }),
+  const titulo = meta?.errorTitle ?? "La acción no se pudo completar";
+  const motivo = meta?.errorDescription?.(error) ?? getErrorMessage(error, "accion");
+  const veces = meta?.enBloque ? registrarIncidente(titulo) : 1;
+  toast.error(titulo, {
+    description: veces > 1 ? `${motivo} (${veces} peticiones afectadas)` : motivo,
+    ...(meta?.enBloque && { id: titulo }),
     ...(accion && { action: accion, duration: 30_000 }),
   });
 }

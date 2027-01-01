@@ -50,7 +50,7 @@ describe("DetalleSeleccion", () => {
     expect(screen.getByRole("button", { name: "Seguir (máximo 50)" })).toBeDisabled();
   });
 
-  it("al desmarcar la página o limpiar, lleva el foco a la fila del cursor antes de desaparecer", () => {
+  it("al desmarcar la página, limpiar o seguir, lleva el foco a la fila del cursor antes de desaparecer", () => {
     const fila = document.createElement("div");
     fila.dataset.detalleRow = "cursor";
     fila.tabIndex = 0;
@@ -61,9 +61,14 @@ describe("DetalleSeleccion", () => {
       fireEvent.click(casilla());
       expect(fila).toHaveFocus();
 
-      fila.blur();
-      fireEvent.click(screen.getAllByRole("button", { name: "Limpiar selección" })[0]);
-      expect(fila).toHaveFocus();
+      for (const boton of [
+        screen.getAllByRole("button", { name: "Limpiar selección" })[0],
+        screen.getByText("Seguir"),
+      ]) {
+        fila.blur();
+        fireEvent.click(boton);
+        expect(fila).toHaveFocus();
+      }
     } finally {
       fila.remove();
     }

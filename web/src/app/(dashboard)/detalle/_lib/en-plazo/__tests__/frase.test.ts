@@ -238,6 +238,11 @@ describe("el titular", () => {
       "en Cataluña",
       "solo en Barcelona o sin provincia",
     ]);
+    // Con otras que se suman, las que no dicen su provincia pueden ser también de su comunidad.
+    expect(dicen("ccaa=Cataluña&provincia=Barcelona,Huesca&vacios=provincia")).toEqual([
+      "en Cataluña",
+      "solo en Barcelona, o en Huesca o sin provincia",
+    ]);
     expect(dicen("vacios=provincia")).toEqual(["sin provincia"]);
   });
 

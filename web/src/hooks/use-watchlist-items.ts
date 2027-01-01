@@ -83,20 +83,22 @@ export function useWatchlistItems({ enabled = true }: { enabled?: boolean } = {}
 
 export function useAddWatchlistItem() {
   const qc = useQueryClient();
-  return useMutation<WatchlistFavoriteCreated, unknown, string, MutationContext>({
+  return useMutation<WatchlistFavoriteCreated, unknown, string>({
     mutationKey: WATCHLIST_ITEMS_KEY,
     mutationFn: (idExterno: string) =>
       apiMutate<WatchlistFavoriteCreated>("POST", "/api/v1/watchlist/items", {
         id_externo: idExterno,
       }),
     onMutate: async (idExterno: string) => {
-      const previous = await cancelAndSnapshot(qc);
+      await cancelAndSnapshot(qc);
       qc.setQueryData<WatchlistItem[]>(WATCHLIST_ITEMS_KEY, (old) => [buildOptimisticItem(idExterno), ...(old ?? [])]);
-      return { previous };
     },
     meta: { errorTitle: "No se pudo seguir la licitación", enBloque: true },
-    onError: (_err, _idExterno, ctx) => {
-      qc.setQueryData(WATCHLIST_ITEMS_KEY, ctx?.previous);
+    // Solo la suya: volver a la lista de antes apagaría las demás que se siguen a la vez.
+    onError: (_err, idExterno) => {
+      qc.setQueryData<WatchlistItem[]>(WATCHLIST_ITEMS_KEY, (old) =>
+        old?.filter((item) => item.id_externo !== idExterno || item.id > 0),
+      );
     },
     // `POST /watchlist/items` devuelve `WatchlistFavoriteCreated`: trae el `id`
     // real pero NO los campos enriquecidos (titulo/importe/estado/fecha) que sí
@@ -136,8 +138,10 @@ export function useRemoveWatchlistItem() {
       return { previous };
     },
     meta: { errorTitle: "No se pudo dejar de seguir la licitación", enBloque: true },
-    onError: (_err, _idExterno, ctx) => {
-      qc.setQueryData(WATCHLIST_ITEMS_KEY, ctx?.previous);
+    onError: (_err, idExterno, ctx) => {
+      const donde = ctx?.previous?.findIndex((item) => item.id_externo === idExterno) ?? -1;
+      if (donde < 0) return;
+      qc.setQueryData<WatchlistItem[]>(WATCHLIST_ITEMS_KEY, (old) => old?.toSpliced(donde, 0, ctx!.previous![donde]));
     },
     // La otra mitad del par: sin ella, "500 seguimientos" no dice si la lista
     // crece o si la gente entra y sale de las mismas licitaciones.

@@ -123,13 +123,16 @@ describe("mutaciones", () => {
     });
   });
 
-  it("con meta.enBloque, varios fallos son el mismo aviso", () => {
-    notifyMutationError(new ApiError(400, "Ya existe"), {
-      errorTitle: "No se pudo seguir",
-      enBloque: true,
-    });
+  it("con meta.enBloque, varios fallos son el mismo aviso, que dice cuántos", () => {
+    const meta = { errorTitle: "No se pudo seguir", enBloque: true };
+    notifyMutationError(new ApiError(400, "Ya existe"), meta);
     expect(toast.error).toHaveBeenCalledWith("No se pudo seguir", {
       description: "Ya existe",
+      id: "No se pudo seguir",
+    });
+    notifyMutationError(new ApiError(400, "Ya existe"), meta);
+    expect(toast.error).toHaveBeenLastCalledWith("No se pudo seguir", {
+      description: "Ya existe (2 peticiones afectadas)",
       id: "No se pudo seguir",
     });
   });

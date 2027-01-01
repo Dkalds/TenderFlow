@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDensity } from "@/lib/density";
+import { watchlistKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
@@ -14,6 +15,8 @@ import { pedidas, respuesta, servir } from "@/test/respuesta-api";
 
 const h = vi.hoisted(() => ({
   modo: "anclado" as "anclado" | "tarjeta",
+  /** La lista de favoritos ya ha llegado. */
+  conFavoritos: true,
   seguidas: new Set<string>(),
   seguir: vi.fn<(id: string) => Promise<boolean>>(async () => true),
   dejar: vi.fn(),
@@ -94,11 +97,13 @@ let api: ReturnType<typeof servir>;
 function pintar(searchParams = "") {
   const onUrlUpdate = vi.fn();
   const Nuqs = withNuqsTestingAdapter({ searchParams, onUrlUpdate, hasMemory: true });
+  const qc = crearQueryClientDePrueba();
+  if (h.conFavoritos) qc.setQueryData(watchlistKeys.items, []);
   render(
     <Nuqs>
       <EnPlazoView />
     </Nuqs>,
-    { wrapper: conProveedores(crearQueryClientDePrueba()) },
+    { wrapper: conProveedores(qc) },
   );
   /** Espera a que la query string de la pantalla sea esa: `nuqs` junta los cambios seguidos. */
   const enUrl = (esperada: string) =>
@@ -135,6 +140,7 @@ beforeEach(() => {
   h.seguir.mockReset();
   h.dejar.mockClear();
   h.seguidas = new Set();
+  h.conFavoritos = true;
   useDensity.setState(useDensity.getInitialState());
   localStorage.clear();
   items = ITEMS;
@@ -378,6 +384,13 @@ describe("EnPlazoView: filtrar", () => {
     await pulsar(/^Score de 75/);
     await enUrl("orden=importe.desc&cierre_hasta=2027-01-07&score_min=75");
     expect(enUrl.pasos()).toEqual(["replace", "push", "replace"]);
+    // Ni deshacer, ni lo que se filtra tras volver, se juntan con lo de antes.
+    await pulsar("Deshacer");
+    await enUrl("orden=importe.desc&cierre_hasta=2027-01-07");
+    act(() => window.dispatchEvent(new PopStateEvent("popstate")));
+    await pulsar(/^Score de 75/);
+    await enUrl("orden=importe.desc&cierre_hasta=2027-01-07&score_min=75");
+    expect(enUrl.pasos().slice(3)).toEqual(["push", "push"]);
   });
 
   it("deshacer un orden tampoco deja paso en el historial", async () => {
@@ -682,8 +695,10 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
     pintar();
     await titular(/^3 /);
     await pulsar("Importe");
+    const acercar = vi.spyOn(Element.prototype, "scrollIntoView");
     fireEvent.keyDown(document.body, { key: "k" });
     expect(filaDe("Redes")).toHaveFocus();
+    expect(acercar.mock.contexts).toEqual([filaDe("Redes")]);
     fireEvent.keyDown(filaDe("Redes"), { key: "z", ctrlKey: true });
     await waitFor(() => expect(filaDe("Soporte SAP")).toHaveFocus());
   });
@@ -782,7 +797,18 @@ describe("EnPlazoView: fichas, selección y exportar", () => {
     expect(h.dejar.mock.calls).toEqual([["b"], ["c"]]);
   });
 
-  it("si alguna no se guarda no dice que la sigues, ni la suelta al deshacer", async () => {
+  it("sin la lista de favoritos no se sabe cuáles ya se seguían: no ofrece deshacer", async () => {
+    const avisar = vi.spyOn(toast, "success").mockImplementation(() => undefined);
+    h.conFavoritos = false;
+    h.seguir.mockResolvedValue(true);
+    pintar();
+    await titular(/^3 /);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todas las que se ven" }));
+    fireEvent.click(screen.getByRole("button", { name: "Seguir" }));
+    await waitFor(() => expect(avisar).toHaveBeenCalledExactlyOnceWith("Sigues 3 licitaciones más", {}));
+  });
+
+  it("si alguna no se guarda no dice que la sigues, ni la suelta al deshacer, y la deja marcada", async () => {
     const avisar = vi.spyOn(toast, "success").mockImplementation(() => undefined);
     h.seguir.mockImplementation(async (id) => id !== "b");
     pintar();
@@ -794,6 +820,8 @@ describe("EnPlazoView: fichas, selección y exportar", () => {
     expect(mensaje).toBe("Sigues 2 de 3 licitaciones más");
     (opciones!.action as unknown as { onClick: () => void }).onClick();
     expect(h.dejar.mock.calls).toEqual([["a"], ["c"]]);
+    expect(await screen.findByText("1 seleccionada")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: `Seleccionar ${REDES}` })).toBeChecked();
   });
 
   it("exporta lo que se ve, con todos sus filtros, en su orden y con sus columnas", async () => {
@@ -1015,7 +1043,12 @@ describe("EnPlazoView: en el móvil", () => {
   it("en la hoja, quitarlos todos se deshace en el mismo sitio", async () => {
     const enUrl = pintar("?ccaa=Madrid&score_max=90");
     await titular(/^1 /);
-    await pulsar("Filtros (2)");
+    const apuntar = vi.spyOn(window.history, "pushState");
+    const filtros = await boton("Filtros (2)");
+    // La hoja se descarga al abrirla: un segundo toque mientras llega no apunta otro paso.
+    fireEvent.click(filtros);
+    fireEvent.click(filtros);
+    expect(apuntar).toHaveBeenCalledOnce();
     const hoja = await screen.findByRole("dialog");
     await pulsar("Quitar todos", hoja);
     await enUrl("");
