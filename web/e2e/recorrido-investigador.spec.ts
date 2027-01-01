@@ -81,6 +81,27 @@ test("una frase con órgano filtra, se puede buscar tal cual y se convierte en a
   await expect(page.getByText("1 licitación(es) coincidirían hoy")).toBeVisible();
 });
 
+test("en blanco, una tecnología del dibujo empieza la frase y la búsqueda se repite desde las recientes", async ({
+  page,
+}) => {
+  // CU-23
+  await page.goto("/investigador");
+  await page.getByRole("button", { name: /^ERP \(genérico\)/ }).click();
+  const caja = page.getByRole("search").getByRole("textbox", { name: "Busca o pregunta" });
+  // No busca hasta que se envía.
+  await expect(caja).toHaveValue("ERP");
+  await expect(page).toHaveURL(/\/investigador$/);
+
+  await buscar(page, "ERP");
+  await expect(page.getByRole("link", { name: DEL_ORGANO })).toBeVisible();
+  await page.getByRole("button", { name: "Nueva búsqueda" }).click();
+  await expect(caja).toHaveValue("");
+  await expect(page.getByRole("heading", { name: "Búsquedas recientes" })).toBeVisible();
+  await page.getByRole("button", { name: "ERP", exact: true }).click();
+  await expect(page).toHaveURL(/consulta=ERP/);
+  await expect(page.getByRole("link", { name: DEL_ORGANO })).toBeVisible();
+});
+
 test("la provincia y el importe máximo de la frase viajan a la alerta", async ({ page }) => {
   // CU-23
   await page.goto("/investigador");

@@ -485,7 +485,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   pliegos citados.
 - Ve qué filtros se leyeron de la frase, además del ámbito, y quita el que
   sobre. Los anuncios que tienen todas sus palabras van aparte de los que solo
-  tienen una parte.
+  tienen una parte. De cada uno ve en qué páginas de sus pliegos está lo que
+  busca, y abre cualquiera de ellas.
 - Convierte la búsqueda en alerta: casa los mismos anuncios mientras estén a
   tiempo, con los filtros de la frase. Una regla guarda un valor por filtro: si
   la frase trae dos (Sevilla o Cádiz), se lo dice antes. La comunidad de una
@@ -499,6 +500,11 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   llega de cada cifra a sus contratos. Una pregunta que ya dice qué contratos
   busca no hereda los filtros de la anterior. Lo dudoso va aparte y con su
   motivo. Si no quiere que la IA lea la frase, la busca como palabras.
+- La respuesta llega dibujada. Ve cuántos contratos deja cada filtro y, si no
+  queda ninguno, cuál soltar. Elige un sector o un mes en el dibujo, mueve la baja
+  mínima o la fecha de vencimiento y ve al momento cuántos entran. De una suma ve
+  qué contratos la forman y aparta los que quiera para rehacer la cuenta. Si el
+  dibujo falla, la respuesta se lee igual.
 
 ### CU-24 — Ver el trabajo del equipo desde Dirección
 
@@ -1104,7 +1110,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-20** Gestionar la plataforma como administrador | [test_escenario_alta_tras_concesion.py](../tests/test_escenario_alta_tras_concesion.py)<br>[test_escenario_revision_datos.py](../tests/test_escenario_revision_datos.py) (x5) | [admin-guard.spec.ts](../web/e2e/admin-guard.spec.ts) | [test_admin_api_keys_route.py](../tests/test_admin_api_keys_route.py)<br>[test_admin_ia.py](../tests/test_admin_ia.py)<br>[test_ficha_de_persona.py](../tests/test_ficha_de_persona.py)<br>[test_unit_admin_revision.py](../tests/test_unit_admin_revision.py)<br>[claves-instancia-card.test.tsx](../web/src/app/(dashboard)/ops/_components/__tests__/claves-instancia-card.test.tsx) |
 | **CU-21** Descubrir el producto en la web pública | — | [seo.spec.ts](../web/e2e/seo.spec.ts) | — |
 | **CU-22** Leer el pliego con la cita delante | [test_escenario_pliego_rectificado.py](../tests/test_escenario_pliego_rectificado.py) | [pagina-cita.spec.ts](../web/e2e/pagina-cita.spec.ts) | — |
-| **CU-23** Preguntar al Investigador en lenguaje natural | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [recorrido-investigador.spec.ts](../web/e2e/recorrido-investigador.spec.ts) (x2) | [preguntas-componentes.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/preguntas-componentes.test.tsx)<br>[use-preguntas.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/use-preguntas.test.tsx) |
+| **CU-23** Preguntar al Investigador en lenguaje natural | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [recorrido-investigador.spec.ts](../web/e2e/recorrido-investigador.spec.ts) (x3) | [dibujos.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/dibujos.test.tsx)<br>[pasos.test.ts](../web/src/app/(dashboard)/investigador/__tests__/pasos.test.ts)<br>[preguntas-componentes.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/preguntas-componentes.test.tsx)<br>[use-preguntas.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/use-preguntas.test.tsx) |
 | **CU-24** Ver el trabajo del equipo desde Dirección | [test_escenario_capacidad.py](../tests/test_escenario_capacidad.py)<br>[test_escenario_documentos_oferta.py](../tests/test_escenario_documentos_oferta.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-direccion.spec.ts](../web/e2e/recorrido-direccion.spec.ts) | [test_pursuits_filtros_tablero.py](../tests/test_pursuits_filtros_tablero.py)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[use-cuadro-direccion.test.tsx](../web/src/app/(dashboard)/direccion/_hooks/__tests__/use-cuadro-direccion.test.tsx) |
 | **CU-25** Proteger mi cuenta con la verificación en dos pasos | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | — | [segundo-paso.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/segundo-paso.test.tsx) |
 | **CU-26** Salir, traspasar o borrar una organización | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | — | [ciclo-organizacion.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/ciclo-organizacion.test.tsx) |

@@ -115,3 +115,24 @@ aquí da todas las filas, y contar las que casan es exacto. Vale solo si:
 
 El histórico (más de 100.000 filas) no cumple la primera y sigue paginado, filtrado y
 contado en el servidor.
+
+## Revisión 2027-01-01: apartar un contrato de una suma
+
+El Investigador deja apartar de una suma el contrato que más pesa, para ver cuánto queda
+sin él. Las tres condiciones de la revisión anterior siguen; esta acota la segunda, que
+no deja sumar importes: **restar de un total del servidor filas que también dio el
+servidor** sí vale, porque la resta no depende de las filas que falten. Solo si:
+
+1. **El total es el de la API**, nunca la suma de las filas que hay en pantalla.
+2. **Cada fila trae lo que pone en ese total**, ya calculado: `importe` en los puntos de
+   `POST /investigador/criba`, uno por contrato y año.
+3. **Se ve que es una cuenta aparte**: la pantalla nombra lo apartado y lo devuelve con un
+   clic. No se guarda ni se exporta como si fuera la respuesta.
+
+Sin años, el resultado es exacto. Por años llegan los mayores de cada uno, y un contrato
+adjudicado en varios puede no estar entre ellos en todos: en ese año no se resta. Lo que
+sobra, por cada apartado, es como mucho lo del menor de los que llegan. La comparación entre
+los dos últimos años solo se dice si eso no la cambia; si la cambia, se dice en qué año se
+quita solo lo que se dibuja.
+
+Una media no cumple la primera, porque quitarle una fila no es restar: no se ofrece.
