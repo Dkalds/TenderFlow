@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  avisoDeCerradas,
   COLUMNAS_INICIALES,
   consultaDe,
   escribirEstado,
@@ -46,6 +47,25 @@ describe("la vista en la URL", () => {
       tecnologia: "SAP,ORACLE",
       importe_min: "100000",
     });
+  });
+
+  it.each([
+    [LLENA, "exclusiones ni Score"],
+    ["organo=Mutua&score_min=60&score_max=75", "órgano ni Score"],
+    ["q=erp&etiqueta=7", "etiqueta"],
+    // Ninguno se abrevia: el aviso está para decir cuáles son.
+    [
+      "tipo=2&organo=Mutua&vacios=ccaa&importe_min=5000&sin_importe=1&cierre_hasta=2027-01-20",
+      "órgano, tipo de contrato, cierre, «sin dato» ni «sin importe»",
+    ],
+  ])("y al pasar a las cerradas se dice lo que no: «%s»", (consulta, perdido) => {
+    expect(avisoDeCerradas(estadoDeConsulta(consulta).filtros)).toBe(
+      `En las cerradas no se aplica el filtro de ${perdido}.`,
+    );
+  });
+
+  it("si no se pierde nada, no avisa", () => {
+    expect(avisoDeCerradas(estadoDeConsulta("tecnologia=SAP&importe_min=5000&q=erp&orden=cierre").filtros)).toBeNull();
   });
 });
 

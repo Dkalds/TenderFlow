@@ -93,6 +93,32 @@ const PARAMS_COMUNES = new Set(Object.values(FILTER_KEY_PARAMS).flat());
 export const paramsComunes = (filtros: Filtros): Record<string, string> =>
   Object.fromEntries(conValor(escribirFiltros(filtros)).filter(([param]) => PARAMS_COMUNES.has(param)));
 
+const SOLO_EN_PLAZO: Readonly<Record<string, string>> = {
+  // El histórico tiene su filtro de etiqueta, pero no lo lee de la URL.
+  etiqueta: "etiqueta",
+  tipo: "tipo de contrato",
+  organo: "órgano",
+  cierre_desde: "cierre",
+  cierre_hasta: "cierre",
+  score_min: "Score",
+  score_max: "Score",
+  vacios: "«sin dato»",
+  sin_importe: "«sin importe»",
+};
+
+/** Lo que `paramsComunes` deja atrás, dicho junto al enlace a las cerradas. `null` si no deja nada. */
+export function avisoDeCerradas(filtros: Filtros): string | null {
+  const perdidos = conValor(escribirFiltros(filtros))
+    .filter(([param]) => !PARAMS_COMUNES.has(param))
+    // Los demás son los `sin_…` de cada columna.
+    .map(([param]) => SOLO_EN_PLAZO[param] ?? "exclusiones");
+  const nombres = [...new Set(perdidos)];
+  const ultimo = nombres.pop();
+  return ultimo == null
+    ? null
+    : `En las cerradas no se aplica el filtro de ${nombres.length ? `${nombres.join(", ")} ni ` : ""}${ultimo}.`;
+}
+
 // ── Vistas guardadas ─────────────────────────────────────────────────────
 
 /** Lo que guarda una vista: el ámbito de siempre, que abre cualquier pantalla, y la consulta de esta. */

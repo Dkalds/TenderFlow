@@ -2,17 +2,11 @@
 
 import { useId, useMemo, useState } from "react";
 import { CornerDownLeft, Search } from "lucide-react";
+import { EJEMPLOS } from "../../_lib/en-plazo/ejemplos";
 import { DIMENSIONES, MAX_TEXTO, SIN_DATO } from "../../_lib/en-plazo/filtros";
 import { leerFrase, sumarLectura, terminosDe } from "../../_lib/en-plazo/frase";
 import { trozos } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
-
-const EJEMPLOS = [
-  "SAP en Madrid de más de 100 mil",
-  "score 75 que cierran en 15 días",
-  "ciberseguridad sin Cataluña",
-  "mantenimiento de aplicaciones",
-];
 
 /**
  * Escribir el filtro en vez de montarlo. Mientras se escribe dice qué ha entendido y qué

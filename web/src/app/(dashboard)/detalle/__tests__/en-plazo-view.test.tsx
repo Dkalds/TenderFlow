@@ -30,8 +30,16 @@ vi.mock("@/hooks/use-seguimiento", () => ({
   }),
 }));
 vi.mock("../_components/detalle-inspector-panel", () => ({
-  DetalleInspectorPanel: ({ licitacion }: { licitacion: { titulo: string } | null }) =>
-    licitacion && <aside aria-label="Inspector">{licitacion.titulo}</aside>,
+  DetalleInspectorPanel: (props: { licitacion: { titulo: string } | null; onExpandir?: () => void }) =>
+    props.licitacion && (
+      <aside aria-label="Inspector">
+        {props.licitacion.titulo}
+        <button onClick={props.onExpandir}>expandir</button>
+      </aside>
+    ),
+}));
+vi.mock("../_components/detalle-ficha-completa", () => ({
+  DetalleFichaCompleta: ({ onVolver }: { onVolver: () => void }) => <button onClick={onVolver}>volver</button>,
 }));
 
 import * as seleccion from "../_components/detalle-seleccion";
@@ -201,6 +209,45 @@ describe("EnPlazoView: filtrar", () => {
     const buscadas = pedidas(api, "/licitaciones/cursor");
     expect(buscadas).toHaveLength(2);
     expect(buscadas[0]).toMatch(/solo_abiertas=true&cierre_desde=2026-12-31&limit=500&q=campus/);
+  });
+
+  it("mientras busca no da una cuenta que aún no es la suya", async () => {
+    const queCasan = buscar;
+    let llega = () => {};
+    buscar = (params) => new Promise((resolve) => (llega = () => resolve(queCasan(params))));
+    pintar();
+    await titular(/^3 /);
+    const campo = screen.getByRole("searchbox", { name: "Filtrar escribiendo" });
+    fireEvent.change(campo, { target: { value: "campus" } });
+    fireEvent.submit(campo);
+    await titular(/^Buscando licitaciones abiertas que hablan de «campus»/);
+    expect(screen.getByText("Buscando…")).toBeInTheDocument();
+    expect(screen.queryByText("3 en la lista")).not.toBeInTheDocument();
+
+    buscar = queCasan;
+    llega();
+    await titular(/^2 licitaciones abiertas que hablan de «campus»/);
+    expect(screen.getByText("2 en la lista")).toBeInTheDocument();
+  });
+
+  it("mientras busca sobre una lista que estaba vacía no dice que ninguna cumple", async () => {
+    buscar = () => new Promise(() => {});
+    pintar("?ccaa=Cataluña&tecnologia=MICROSOFT&q=campus");
+    await titular(/^Buscando licitaciones abiertas/);
+    expect(screen.queryByText("Ninguna licitación abierta cumple todo eso")).not.toBeInTheDocument();
+  });
+
+  it("las vistas fijas se suman, y cada una se quita sola", async () => {
+    const enUrl = pintar();
+    await titular(/^3 /);
+    await pulsar("Cierran en 7 días");
+    await enUrl("cierre_hasta=2027-01-07");
+    await pulsar("Score de 75 o más");
+    await enUrl("cierre_hasta=2027-01-07&score_min=75");
+    expect(await boton("Cierran en 7 días")).toHaveAttribute("aria-pressed", "true");
+    expect(await boton("Score de 75 o más")).toHaveAttribute("aria-pressed", "true");
+    await pulsar("Cierran en 7 días");
+    await enUrl("score_min=75");
   });
 
   it("arrastrando sobre el reparto se ve el resultado antes de soltar; pulsar un tramo se queda con él", async () => {
@@ -385,6 +432,14 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
     expect(screen.queryByRole("columnheader", { name: /Comunidad/ })).not.toBeInTheDocument();
   });
 
+  it("cambiar el sentido de una columna desde su menú conserva las demás y su puesto", async () => {
+    const enUrl = pintar("?orden=importe.desc,cierre");
+    await titular(/^3 /);
+    await pulsar("Menú de Importe");
+    await pulsar("De menor a mayor", await screen.findByRole("dialog", { name: "Columna Importe" }));
+    await enUrl("orden=importe,cierre");
+  });
+
   it("agrupada, solo se abre el primer grupo y los demás se despliegan", async () => {
     pintar("?grupo=ccaa");
     const madrid = await boton(/^Madrid2 licitaciones/);
@@ -433,6 +488,18 @@ describe("EnPlazoView: fichas, selección y exportar", () => {
     await pulsar("Menú de Importe");
     const menu = await screen.findByRole("dialog", { name: "Columna Importe" });
     expect(within(menu).queryByRole("button", { name: "Ocultar la columna" })).not.toBeInTheDocument();
+  });
+
+  it("volver de la ficha completa deja la tabla a la altura en que estaba", async () => {
+    pintar();
+    await titular(/^3 /);
+    const caja = () => screen.getByRole("table").closest('[class*="overflow-auto"]')!;
+    fireEvent.click(screen.getByRole("row", { name: /Redes del campus/ }));
+    fireEvent.scroll(caja(), { target: { scrollTop: 640 } });
+    await pulsar("expandir");
+    await pulsar("volver");
+    await titular(/^3 /);
+    expect(caja().scrollTop).toBe(640);
   });
 
   it("lo marcado se conserva al filtrar, y se sigue en bloque", async () => {
@@ -550,6 +617,33 @@ describe("EnPlazoView: cuando no hay lista", () => {
     expect(titulos()).toHaveLength(3);
   });
 
+  it("sin Score, su filtro espera sin vaciar la lista, y vuelve con él", async () => {
+    enPlazo = () => ({
+      items: items.map((item) => ({ ...item, score: null })),
+      total: items.length,
+      sin_score: true,
+    });
+    const enUrl = pintar("?score_min=75&ccaa=Madrid");
+    await titular(/^2 licitaciones abiertas en Madrid$/);
+    expect(screen.getByText(/La lista está sin ese filtro\./)).toBeInTheDocument();
+    await pulsar("Madrid, 2 licitaciones", screen.getAllByRole("rowgroup")[0]);
+    await enUrl("score_min=75");
+
+    enPlazo = () => ({ items, total: items.length });
+    await pulsar("Reintentar");
+    await titular(/^1 licitación abierta con Score de 75 o más/);
+  });
+
+  it("al pasar a las cerradas dice qué filtros se quedan", async () => {
+    pintar("?ccaa=Madrid&score_min=75&cierre_hasta=2027-02-01");
+    const aviso = "En las cerradas no se aplica el filtro de cierre ni Score.";
+    const vacio = (await screen.findByText("Ninguna licitación abierta cumple todo eso")).parentElement!;
+    expect(vacio).toHaveTextContent(aviso);
+    await pulsar(/^Quitar «con Score de 75 o más»/, vacio);
+    await titular(/^1 licitación/);
+    expect(screen.getByText("En las cerradas no se aplica el filtro de cierre.")).toBeInTheDocument();
+  });
+
   it("si falla lo dice y se reintenta", async () => {
     enPlazo = () => respuesta(503, { detail: "Base de datos ocupada" });
     pintar();
@@ -584,6 +678,23 @@ describe("EnPlazoView: en el móvil", () => {
     await enUrl("orden=importe.desc&ccaa=Madrid");
     expect(await boton("Filtros (1)")).toBeInTheDocument();
     expect(titulos()).toEqual([REDES, OFIMATICA]);
+  });
+
+  it("volver de la ficha deja la lista donde estaba", async () => {
+    pintar();
+    await titular(/^3 /);
+    const pantalla = () => screen.findByRole("region", { name: "Licitaciones en plazo" });
+    fireEvent.scroll(await pantalla(), { target: { scrollTop: 900 } });
+    await pulsar(REDES);
+    await pulsar("volver");
+    expect((await pantalla()).scrollTop).toBe(900);
+  });
+
+  it("la tarjeta dice la comunidad además del órgano", async () => {
+    pintar();
+    await titular(/^3 /);
+    const tarjeta = screen.getByRole("checkbox", { name: `Seleccionar ${SAP}` }).closest("li");
+    expect(tarjeta).toHaveTextContent("Cataluña");
   });
 
   it("si falla la búsqueda, la hoja de filtros tampoco dice cuántas hay", async () => {

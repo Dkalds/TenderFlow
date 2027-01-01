@@ -76,6 +76,6 @@ export const ANCHO_MINIMO_TABLA = "md:min-w-[894px]";
 export const SHORTCUTS = [
   { key: "J K", label: "recorrer" },
   { key: "⏎", label: "abrir ficha" },
-  { key: "S", label: "favorito" },
+  { key: "S", label: "seguir" },
   { key: "Esc", label: "cerrar" },
 ];

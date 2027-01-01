@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { conTramo, conValor, diaDeNumero, MAGNITUDES, SIN_DATO, SIN_FILTROS, type Filtros } from "../filtros";
+import { EJEMPLOS } from "../ejemplos";
 import { leerFrase, sumarLectura, terminosDe } from "../frase";
 import { tramoEnPalabras, trozos } from "../titular";
 import { HOY, rotulo } from "./fixtures";
@@ -11,6 +12,7 @@ const TERMINOS = [
     uno("ORACLE", "Oracle"),
     uno("MICROSOFT", "Microsoft Dynamics / Azure"),
     uno("DATOS_IA", "Datos e IA"),
+    uno("CIBERSEGURIDAD", "Ciberseguridad"),
     uno("RRHH_NOMINA", "RRHH y nómina"),
   ]),
   ...terminosDe("ccaa", [uno("Cataluña"), uno("Comunidad de Madrid"), uno("Aragón")]),
@@ -83,6 +85,15 @@ describe("leer una frase", () => {
     ["esta semana", [null, "2027-01-03"]],
     ["la semana que viene", ["2027-01-04", "2027-01-10"]],
     ["en 10 días", [null, "2027-01-10"]],
+    ["cierran en más de 15 días", ["2027-01-16", null]],
+    ["en menos de 15 días", [null, "2027-01-14"]],
+    ["al menos 2 semanas", ["2027-01-14", null]],
+    ["en 10 días o más", ["2027-01-10", null]],
+    ["en 10 días o menos", [null, "2027-01-10"]],
+    ["a partir de 10 días", ["2027-01-10", null]],
+    ["cierran en no más de 15 días", [null, "2027-01-15"]],
+    ["no menos de 15 días", ["2027-01-15", null]],
+    ["que no cierren en menos de 15 días", ["2027-01-15", null]],
     ["este mes", [null, "2026-12-31"]],
     ["en febrero", ["2027-02-01", "2027-02-28"]],
     ["desde el 3 de enero hasta el 9 de enero", ["2027-01-03", "2027-01-09"]],
@@ -91,6 +102,17 @@ describe("leer una frase", () => {
     ["antes del 31 de diciembre", [null, "2027-12-30"]],
     ["antes del 1 de enero", [null, "2026-12-31"]],
   ])("el plazo de «%s»", (frase, esperado) => expect(cierre(frase)).toEqual(esperado));
+
+  it.each(["en menos de 15 días SAP", "en 15 días o menos SAP"])(
+    "el «menos» de un plazo no deja fuera lo que viene detrás: «%s»",
+    (frase) => {
+      expect(lee(frase).filtros).toMatchObject({ q: "", cortes: { tecnologia: { si: ["SAP"], no: [] } } });
+    },
+  );
+
+  it("entiende los ejemplos que se enseñan: solo el último se busca como texto", () => {
+    expect(EJEMPLOS.map((ejemplo) => lee(ejemplo).filtros.q)).toEqual(["", "", "", "mantenimiento aplicaciones"]);
+  });
 
   it("lo que no entiende se busca como texto, con sus tildes", () => {
     expect(lee("SAP con migración a S/4HANA en Aragón").filtros.q).toBe("migración S/4HANA");

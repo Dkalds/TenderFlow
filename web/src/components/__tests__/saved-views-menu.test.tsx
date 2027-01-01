@@ -29,7 +29,9 @@ const filtersStub = {
   setSoloAbiertas: vi.fn(),
 };
 vi.mock("@/lib/filters", () => ({ useFilters: () => filtersStub }));
+vi.mock("@/lib/toast", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
+import { toast } from "@/lib/toast";
 import { SavedViewsMenu } from "@/components/saved-views-menu";
 
 const VIEWS = [
@@ -91,6 +93,29 @@ describe("SavedViewsMenu", () => {
     fireEvent.click(screen.getByRole("button", { name: "Eliminar vista Vista A" }));
     await waitFor(() => expect(pedidas(fetchMock, "DELETE")).toEqual(["DELETE /api/v1/saved-filters/1"]));
     expect(setQ).not.toHaveBeenCalled();
+  });
+
+  it("y se puede deshacer: la vuelve a guardar tal como estaba, también si era del equipo", async () => {
+    const deEquipo = { ...VIEWS[0], visibility: "organization", organization_id: 3 };
+    renderMenu([deEquipo]);
+    fireEvent.click(boton());
+    fetchMock.mockImplementation(async () => Response.json({ items: [] }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar vista Vista A" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Vista eliminada", expect.anything()));
+
+    const { description, action } = vi.mocked(toast).mock.calls[0][1] as unknown as {
+      description: string;
+      action: { label: string; onClick: () => void };
+    };
+    expect([description, action.label]).toEqual(["Vista A", "Deshacer"]);
+    act(() => action.onClick());
+    const { name, filters_json, visibility, organization_id } = deEquipo;
+    await waitFor(() =>
+      expect(escrituras(fetchMock)).toEqual([
+        ["DELETE", "/api/v1/saved-filters/1", undefined],
+        ["POST", "/api/v1/saved-filters", { name, filters_json, visibility, organization_id }],
+      ]),
+    );
   });
 
   it("opens from the ui store (command palette) and Escape closes it there too", () => {

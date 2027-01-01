@@ -64,6 +64,8 @@ export function Titular({ mesa, cuantas }: { mesa: Mesa; cuantas: number }) {
     >
       {mesa.cargando || mesa.error != null || mesa.volverABuscar ? (
         "Licitaciones abiertas"
+      ) : mesa.buscando ? (
+        "Buscando licitaciones abiertas"
       ) : (
         <span className="tf-tnum">
           {formatNumber(cuantas)} {cuantas === 1 ? "licitación abierta" : "licitaciones abiertas"}

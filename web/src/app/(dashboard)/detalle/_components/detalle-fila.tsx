@@ -10,7 +10,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { estadoLabel } from "@/lib/estados";
 import { cn, formatCompactCurrency, formatCurrency, formatFechaExpediente } from "@/lib/utils";
 import type { MergedRow } from "../_hooks/detalle-table-model";
-import { FiltroCruzado, Procedimiento, RotuloMovil, Tecnologia } from "./detalle-celdas";
+import { DONDE_LO_QUE_SIGUES, FiltroCruzado, Procedimiento, RotuloMovil, Tecnologia } from "./detalle-celdas";
 import { DiasPlazo } from "./dias-plazo";
 
 const SEPARADOR = <span aria-hidden="true">·</span>;
@@ -114,20 +114,21 @@ export function DetalleFila({
               </Pista>
             )}
           </span>
-          {/* El control único de ADR-031 §C (el mismo del Radar), con la piel
-              y los nombres accesibles de siempre de esta tabla. */}
-          <SeguirBoton
-            targetType="licitacion"
-            targetId={row.id_externo}
-            variante="icono"
-            icono="estrella"
-            nombreAccesible={{ seguir: "Añadir a favoritos", dejar: "Quitar de favoritos" }}
-            clases={{
-              base: "tf-pressable max-md:diana-tactil grid h-6 w-6 place-items-center rounded-md",
-              activo: "text-primary",
-              inactivo: "text-muted-foreground",
-            }}
-          />
+          {/* El control único de ADR-031 §C (el mismo del Radar), con la piel de esta tabla. */}
+          <Pista contenido={DONDE_LO_QUE_SIGUES}>
+            <SeguirBoton
+              targetType="licitacion"
+              targetId={row.id_externo}
+              etiqueta={row.titulo}
+              variante="icono"
+              icono="estrella"
+              clases={{
+                base: "tf-pressable max-md:diana-tactil grid h-6 w-6 place-items-center rounded-md",
+                activo: "text-primary",
+                inactivo: "text-muted-foreground",
+              }}
+            />
+          </Pista>
         </div>
       </td>
       <td className={cn("min-w-0 px-2 max-md:basis-full", celda)}>

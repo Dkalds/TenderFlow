@@ -1,8 +1,11 @@
 "use client";
 
 import * as React from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { EJEMPLOS } from "@/app/(dashboard)/detalle/_lib/en-plazo/ejemplos";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { NUMBER_SHORTCUTS } from "@/hooks/use-keyboard-shortcuts";
+import { pideHistorico } from "@/lib/modo-licitaciones";
 import { useUiStore } from "@/lib/ui-store";
 import { Kbd } from "@/components/ui/kbd";
 
@@ -17,6 +20,15 @@ const GENERAL_SHORTCUTS: ShortcutRow[] = [
   { keys: ["Esc"], description: "Cerrar el panel abierto" },
   { keys: ["?"], description: "Abrir esta ayuda" },
 ];
+
+const LICITACIONES_SHORTCUTS: ShortcutRow[] = [
+  { keys: ["J"], description: "Bajar a la siguiente" },
+  { keys: ["K"], description: "Subir a la anterior" },
+  { keys: ["⏎"], description: "Abrir la ficha" },
+  { keys: ["S"], description: "Seguir; queda en Mi Watchlist" },
+];
+/** Solo en lo que está en plazo: el histórico ordena por una columna. */
+const ORDEN_VARIAS: ShortcutRow = { keys: ["Mayús", "clic"], description: "Ordenar también por esa columna" };
 
 function Keys({ keys }: { keys: string[] }) {
   return (
@@ -58,6 +70,9 @@ function Group({ title, rows }: { title: string; rows: ShortcutRow[] }) {
 export function KeyboardHelp() {
   const open = useUiStore((s) => s.shortcutsHelpOpen);
   const setOpen = useUiStore((s) => s.setShortcutsHelpOpen);
+  const search = useSearchParams();
+  const enLicitaciones = usePathname() === "/detalle";
+  const enPlazo = enLicitaciones && !pideHistorico((param) => search.get(param));
 
   const navigation: ShortcutRow[] = NUMBER_SHORTCUTS.map((shortcut) => ({
     keys: [shortcut.key],
@@ -72,6 +87,22 @@ export function KeyboardHelp() {
           Los atajos de una sola tecla no actúan mientras escribes en un campo o navegas dentro de un menú.
         </DialogDescription>
         <div className="mt-5 space-y-5">
+          {enLicitaciones && (
+            <Group
+              title="En Licitaciones"
+              rows={enPlazo ? [...LICITACIONES_SHORTCUTS, ORDEN_VARIAS] : LICITACIONES_SHORTCUTS}
+            />
+          )}
+          {enPlazo && (
+            <section className="space-y-2">
+              <h3 className="text-tf-meta text-muted-foreground font-semibold">Frases para filtrar</h3>
+              <ul className="text-tf-body text-muted-foreground space-y-1">
+                {EJEMPLOS.map((ejemplo) => (
+                  <li key={ejemplo}>«{ejemplo}»</li>
+                ))}
+              </ul>
+            </section>
+          )}
           <Group title="General" rows={GENERAL_SHORTCUTS} />
           <Group title="Navegación" rows={navigation} />
         </div>

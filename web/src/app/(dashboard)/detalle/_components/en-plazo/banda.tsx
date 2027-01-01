@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import {
   AreaChart,
   Bookmark,
+  Check,
   ChevronDown,
   Columns3,
   Download,
@@ -17,7 +18,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { CampanaDiferida } from "@/components/layout/menus-diferidos";
-import { claseVistaMarco, MARCO } from "@/components/layout/marco";
+import { MARCO } from "@/components/layout/marco";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDensity } from "@/lib/density";
@@ -45,19 +46,23 @@ function Vistas({ mesa }: { mesa: Mesa }) {
 
   return (
     <div className="flex [scrollbar-width:none] items-center gap-1 overflow-x-auto max-md:-mx-4 max-md:w-[calc(100%+2rem)] max-md:px-4">
-      <div role="group" aria-label="Vistas" className="bg-rail-hover flex flex-none gap-0.5 rounded-xl p-1">
+      {/* Sueltas y con «+», no en un grupo cerrado: se suman entre ellas y a los demás filtros. */}
+      <div role="group" aria-label="Vistas" className="flex flex-none gap-1.5">
         {VISTAS.map((vista) => {
           const { puesta, deja } = vistaSobre(vista, estado.filtros, hoy);
+          const Icono = puesta ? Check : Plus;
           return (
-            <button
+            <Button
               key={vista.nombre}
-              type="button"
+              variant={puesta ? "tinted" : "quiet"}
+              size="sm"
+              className="max-md:h-11 md:h-8"
               aria-pressed={puesta}
               onClick={() => filtrar(deja)}
-              className={claseVistaMarco(puesta)}
             >
+              {vista.acota && <Icono aria-hidden="true" />}
               {vista.nombre}
-            </button>
+            </Button>
           );
         })}
       </div>

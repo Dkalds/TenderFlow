@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useEtiquetas } from "@/hooks/use-etiquetas";
 import { cn } from "@/lib/utils";
-import { SIN_FILTROS, type Columna } from "../../_lib/en-plazo/filtros";
+import { puestos, SIN_FILTROS, type Columna } from "../../_lib/en-plazo/filtros";
 import { cuantas as contar, GRUPOS } from "../../_lib/en-plazo/orden";
 import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
@@ -74,10 +74,10 @@ function Seccion({
 export function FiltrosMovil({ mesa, cuantas, onCerrar }: { mesa: Mesa; cuantas: number; onCerrar: () => void }) {
   const { estado, filtrar, cambiar } = mesa;
   const [desplegada, setDesplegada] = useState<Columna | "etiqueta" | null>("tecnologia");
-  const puestos = useTrozos(mesa);
+  const trozos = useTrozos(mesa);
   const hayEtiquetas = (useEtiquetas().data ?? []).length > 0;
   const seccion = (de: Columna | "etiqueta") => ({
-    puesto: puestos
+    puesto: trozos
       .filter((trozo) => trozo.de === de)
       .map((trozo) => trozo.texto)
       .join(", "),
@@ -123,13 +123,13 @@ export function FiltrosMovil({ mesa, cuantas, onCerrar }: { mesa: Mesa; cuantas:
           <Button
             variant="outline"
             className="h-11"
-            disabled={puestos.length === 0}
+            disabled={puestos(estado.filtros).length === 0}
             onClick={() => filtrar(SIN_FILTROS)}
           >
             Quitar todos
           </Button>
           <Button className="h-11 flex-1" onClick={onCerrar}>
-            Ver {mesa.volverABuscar ? "licitaciones" : contar(cuantas)}
+            Ver {mesa.volverABuscar || mesa.buscando ? "licitaciones" : contar(cuantas)}
           </Button>
         </div>
       </SheetContent>

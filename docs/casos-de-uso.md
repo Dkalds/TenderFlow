@@ -238,7 +238,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 - **Quién:** cualquier usuario. **Dónde:** barra de ámbito.
 - Guarda los filtros con nombre, los recupera tal cual tras recargar y los
-  borra. Una vista privada no la ve nadie más.
+  borra, con un aviso para deshacerlo. Una vista privada no la ve nadie más.
 
 ### CU-10 — Priorizar con el Radar
 

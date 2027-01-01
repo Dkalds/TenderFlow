@@ -81,7 +81,7 @@ export function useAddWatchlistItem() {
       qc.setQueryData<WatchlistItem[]>(WATCHLIST_ITEMS_KEY, (old) => [buildOptimisticItem(idExterno), ...(old ?? [])]);
       return { previous };
     },
-    meta: { errorTitle: "No se pudo añadir a favoritos" },
+    meta: { errorTitle: "No se pudo seguir la licitación" },
     onError: (_err, _idExterno, ctx) => {
       qc.setQueryData(WATCHLIST_ITEMS_KEY, ctx?.previous);
     },
@@ -123,7 +123,7 @@ export function useRemoveWatchlistItem() {
       );
       return { previous };
     },
-    meta: { errorTitle: "No se pudo quitar de favoritos" },
+    meta: { errorTitle: "No se pudo dejar de seguir la licitación" },
     onError: (_err, _idExterno, ctx) => {
       qc.setQueryData(WATCHLIST_ITEMS_KEY, ctx?.previous);
     },

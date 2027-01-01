@@ -99,7 +99,7 @@ export function SavedViewsMenu(montaje: MontajeDiferido = {}) {
             applySnapshot(filters, view.filters_json);
             setOpen(false);
           }}
-          onEliminar={(view) => deleteView.mutate(view.id)}
+          onEliminar={(view) => deleteView.mutate(view)}
           eliminando={deleteView.isPending}
         />
       </PopoverContent>

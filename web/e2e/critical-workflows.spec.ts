@@ -24,6 +24,11 @@ test.describe("Flujos de trabajo críticos", () => {
       // vista y «Eliminar <nombre>», cuyo accessible name lo contiene), y el
       // strict mode de Playwright rechaza el locator ambiguo.
       await expect(page.getByRole("button", { name }).first()).toBeVisible();
+
+      await page.getByRole("button", { name: `Eliminar vista ${name}` }).click();
+      await expect.poll(() => savedViewExists(page, name)).toBe(false);
+      await page.getByRole("button", { name: "Deshacer" }).click();
+      await expect.poll(() => savedViewExists(page, name)).toBe(true);
     } finally {
       await deleteSavedView(page, context, name);
     }

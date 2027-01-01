@@ -15,6 +15,7 @@ import { apiMutate, fetchWithAuth } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { primeraVez, registrarEvento } from "@/lib/analytics";
 import type { FilterValues, FiltersState } from "@/lib/filters";
+import { toast } from "@/lib/toast";
 
 export type SavedView = Schemas["SavedFilter"];
 
@@ -89,14 +90,25 @@ export function useSaveView() {
   });
 }
 
+/** Elimina una vista al momento y ofrece deshacerlo: la vuelve a guardar tal como estaba. */
 export function useDeleteView() {
   const qc = useQueryClient();
+  const refrescar = () => qc.invalidateQueries({ queryKey: SAVED_VIEWS_KEY });
+  const recuperar = useMutation({
+    mutationFn: ({ name, filters_json, visibility, organization_id }: SavedView) =>
+      apiMutate("POST", "/api/v1/saved-filters", { name, filters_json, visibility, organization_id }),
+    meta: { successMessage: "Vista recuperada", errorTitle: "No se pudo recuperar la vista" },
+    onSuccess: refrescar,
+  });
   return useMutation({
-    mutationFn: (id: number) => apiMutate("DELETE", `/api/v1/saved-filters/${id}`),
-    meta: {
-      successMessage: "Vista eliminada",
-      errorTitle: "No se pudo eliminar la vista",
+    mutationFn: ({ id }: SavedView) => apiMutate("DELETE", `/api/v1/saved-filters/${id}`),
+    meta: { errorTitle: "No se pudo eliminar la vista" },
+    onSuccess: (_, vista) => {
+      toast("Vista eliminada", {
+        description: vista.name,
+        action: { label: "Deshacer", onClick: () => recuperar.mutate(vista) },
+      });
+      return refrescar();
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: SAVED_VIEWS_KEY }),
   });
 }

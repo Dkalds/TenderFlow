@@ -104,6 +104,8 @@ function pintar(searchParams = "", client = crearQueryClientDePrueba()) {
 
 const pulsar = async (name: string | RegExp) => fireEvent.click(await screen.findByRole("button", { name }));
 const casilla = (id: string) => screen.findByRole("checkbox", { name: `Seleccionar Licitación ${id}` });
+/** Lo que se desplaza con la tabla dentro. */
+const caja = () => screen.getByRole("table").closest<HTMLElement>(".overflow-auto")!;
 const seleccionarLasDos = async () => {
   for (const id of ["1a", "1b"]) fireEvent.click(await casilla(id));
 };
@@ -186,8 +188,9 @@ describe("DetalleHistorico — ficha", () => {
     expect(screen.getAllByRole("columnheader")).toHaveLength(columnas);
   });
 
-  it("la ficha completa sustituye a la tabla, y volver regresa al inspector", async () => {
+  it("la ficha completa sustituye a la tabla, y volver regresa al inspector y a la altura en que estaba", async () => {
     const url = pintar("?lic=1a");
+    fireEvent.scroll(caja(), { target: { scrollTop: 640 } });
     await pulsar("expandir");
 
     expect(await screen.findByRole("article", { name: "Ficha completa" })).toBeInTheDocument();
@@ -196,6 +199,7 @@ describe("DetalleHistorico — ficha", () => {
     await pulsar("volver");
     expect(await screen.findByRole("complementary", { name: "Inspector" })).toBeInTheDocument();
     expect(url().get("lic")).toBe("1a");
+    expect(caja().scrollTop).toBe(640);
   });
 
   it("en móvil la ficha es la completa, y volver lleva a la tabla", async () => {
@@ -259,7 +263,7 @@ describe("DetalleHistorico — selección", () => {
   it("seguir en bloque sigue cada una y suelta la selección", async () => {
     pintar();
     await seleccionarLasDos();
-    await pulsar(/^Seguir/);
+    await pulsar("Seguir");
 
     expect(h.seguir.mock.calls).toEqual([["1a"], ["1b"]]);
     expect(await casilla("1b")).not.toBeChecked();

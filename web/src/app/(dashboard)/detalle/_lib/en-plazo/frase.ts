@@ -124,9 +124,19 @@ export function leerFrase(frase: string, terminos: readonly Termino[], hoy: numb
     filtros.tramos.score = [75, null];
   });
   comer(
-    "(?:que )?(?:cierran? |cierren? )?(?:en |dentro de )?(?:los )?(?:proximos )?(\\d{1,3}) (dias?|semanas?)",
-    (n, u) => {
-      cierre(null, hoy + Number(n) * (u.startsWith("s") ? 7 : 1));
+    "(?:que )?(?:(no )?cierr[ae]n? )?(?:en |dentro de )?(no (?=mas|menos))?" +
+      "(?:(mas de|menos de|al menos|minimo|desde|a partir de) )?" +
+      "(?:los )?(?:proximos )?(\\d{1,3}) (dias?|semanas?)( o mas| o menos)?",
+    (noCierran, no, limite, n, u, o) => {
+      const dia = hoy + Number(n) * (u.startsWith("s") ? 7 : 1);
+      // Por dónde se corta y si se queda lo de después; un «no» se queda con el otro lado.
+      let [corte, despues] = [dia + 1, false];
+      if (limite === "mas de") despues = true;
+      else if (limite === "menos de") corte = dia;
+      else if (limite || o === " o mas") [corte, despues] = [dia, true];
+      if (noCierran || no) despues = !despues;
+      if (despues) cierre(corte, null);
+      else cierre(null, corte - 1);
     },
   );
   comer("(?:que )?(?:cierran? |cierren? )?hoy", () => cierre(null, hoy));

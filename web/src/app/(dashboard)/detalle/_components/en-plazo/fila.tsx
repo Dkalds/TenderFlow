@@ -80,7 +80,7 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
             onCheckedChange={() => onMarcar(id)}
             onClick={(event) => event.stopPropagation()}
           />
-          <Estrella id={id} />
+          <Estrella fila={fila} />
           {nueva && <Nueva />}
         </div>
       </td>

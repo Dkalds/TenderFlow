@@ -91,8 +91,8 @@ describe("alta y baja optimistas", () => {
   });
 
   it.each([
-    { accion: "alta", hook: useAddWatchlistItem, id: "EXT-FAIL", aviso: "No se pudo añadir a favoritos" },
-    { accion: "baja", hook: useRemoveWatchlistItem, id: "EXT-1", aviso: "No se pudo quitar de favoritos" },
+    { accion: "alta", hook: useAddWatchlistItem, id: "EXT-FAIL", aviso: "No se pudo seguir la licitación" },
+    { accion: "baja", hook: useRemoveWatchlistItem, id: "EXT-1", aviso: "No se pudo dejar de seguir la licitación" },
   ])("si la $accion falla, la lista vuelve como estaba, se avisa y no cuenta en la métrica", async (caso) => {
     apiResponde(500, { detail: "boom" });
     const { result, enCache } = montar<ReturnType<typeof useAddWatchlistItem | typeof useRemoveWatchlistItem>>(

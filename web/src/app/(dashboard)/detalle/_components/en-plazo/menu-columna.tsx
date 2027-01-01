@@ -51,7 +51,11 @@ function Ordenar({ mesa, columna }: { mesa: Mesa; columna: ColumnaTabla }) {
   const { orden } = mesa.estado;
   const [asc, desc] = SENTIDOS[columna] ?? ["De la A a la Z", "De la Z a la A"];
   const actual = orden.find((o) => o.por === columna);
-  const poner = (haciaAbajo: boolean) => mesa.cambiar({ orden: [{ por: columna, desc: haciaAbajo }] });
+  // Si ya ordena, cambia de sentido en su puesto: las demás columnas del orden se quedan.
+  const poner = (desc: boolean) =>
+    mesa.cambiar({
+      orden: actual ? orden.map((o) => (o === actual ? { ...o, desc } : o)) : [{ por: columna, desc }],
+    });
   return (
     <section aria-label="Ordenar">
       <OpcionMenu icono={<ArrowUp aria-hidden="true" />} puesta={actual?.desc === false} onClick={() => poner(false)}>
