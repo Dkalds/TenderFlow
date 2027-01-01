@@ -54,7 +54,9 @@ export function useFichaDeLaFila(consola: RadarConsola): { consola: RadarConsola
     const seCierra = abierta.current && !ver;
     abierta.current = Boolean(ver);
     const foco = document.activeElement;
-    if (!seCierra || (foco !== document.body && !foco?.matches('[data-slot="radar-fila-seleccion"]'))) return;
+    // En tableta la ficha es una hoja que aún se está yendo, con el foco dentro.
+    const suyo = foco === document.body || foco?.closest('[data-slot="radar-fila-seleccion"], [role="dialog"]');
+    if (!seCierra || !suyo) return;
     document.querySelector<HTMLElement>('[data-active="true"] [data-slot="radar-fila-seleccion"]')?.focus();
   }, [ver]);
 

@@ -25,15 +25,31 @@ function CerrarX() {
 }
 
 /**
+ * Al cerrarse un diálogo o una hoja, el foco vuelve a lo que lo tenía al abrirse.
+ * Radix solo lo hace con un `DialogTrigger`, y casi todos los de aquí los abre un
+ * botón suelto: sin esto, el foco acaba en el documento. Si ya está en otro sitio
+ * (una hoja que no es modal), ahí se queda.
+ */
+function useVueltaDelFoco(sinOrigen?: () => HTMLElement | null | undefined) {
+  const origen = React.useRef<HTMLElement | null>(null);
+  return {
+    onOpenAutoFocus: () => {
+      origen.current = document.activeElement as HTMLElement | null;
+    },
+    onCloseAutoFocus: () => {
+      const antes = origen.current;
+      if (document.activeElement !== document.body) return;
+      (antes?.isConnected && antes !== document.body ? antes : sinOrigen?.())?.focus();
+    },
+  };
+}
+
+/**
  * Centered modal (comparator, confirmations). Unlike Sheet/DropdownMenu/
  * Popover, this is **not** origin-aware on purpose — a modal isn't anchored
  * to a trigger, it appears centered in the viewport, so the default
  * `transform-origin: center` is correct here (apple-design §7 / emil-design-eng:
  * "modals are exempt — they keep transform-origin: center").
- *
- * Al cerrarse, el foco vuelve a lo que lo tenía al abrirse. Radix solo lo hace
- * con un `DialogTrigger`, y casi todos los de aquí los abre un botón suelto: sin
- * esto, el foco acaba en el documento.
  */
 function DialogContent({
   className,
@@ -44,7 +60,7 @@ function DialogContent({
   /** A dónde va el foco si lo que se hizo en el diálogo quitó de la pantalla el botón que lo abrió. */
   sinOrigen?: () => HTMLElement | null | undefined;
 }) {
-  const origen = React.useRef<HTMLElement | null>(null);
+  const foco = useVueltaDelFoco(sinOrigen);
   return (
     <DialogPrimitive.Portal>
       <DialogOverlay />
@@ -54,13 +70,7 @@ function DialogContent({
           "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
           className,
         )}
-        onOpenAutoFocus={() => {
-          origen.current = document.activeElement as HTMLElement | null;
-        }}
-        onCloseAutoFocus={() => {
-          const antes = origen.current;
-          (antes?.isConnected && antes !== document.body ? antes : sinOrigen?.())?.focus();
-        }}
+        {...foco}
         {...props}
       >
         {children}
@@ -81,4 +91,4 @@ function DialogDescription({ className, ...props }: React.ComponentProps<typeof 
   return <DialogPrimitive.Description className={cn("text-muted-foreground text-sm", className)} {...props} />;
 }
 
-export { CerrarX, Dialog, DialogClose, DialogOverlay, DialogContent, DialogTitle, DialogDescription };
+export { CerrarX, Dialog, DialogClose, DialogOverlay, DialogContent, DialogTitle, DialogDescription, useVueltaDelFoco };

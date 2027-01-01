@@ -1,6 +1,6 @@
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { describe, it, expect } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 
 const hoja = (props: ComponentProps<typeof Sheet>, side?: ComponentProps<typeof SheetContent>["side"]) => (
@@ -35,6 +35,54 @@ describe("Sheet", () => {
     render(hoja({ defaultOpen: true }));
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(screen.queryByText("Panel")).not.toBeInTheDocument();
+  });
+
+  describe("el foco al cerrar", () => {
+    /** La abre un botón suelto, sin `DialogTrigger`, y al entrar lleva el foco a donde quiere. */
+    function Suelta({ modal = true }: { modal?: boolean }) {
+      const [abierta, setAbierta] = useState(false);
+      return (
+        <>
+          <button onClick={() => setAbierta(true)}>Filtros</button>
+          <button>Otro sitio</button>
+          <Sheet open={abierta} onOpenChange={setAbierta} modal={modal}>
+            <SheetContent
+              onInteractOutside={(evento) => evento.preventDefault()}
+              onOpenAutoFocus={(evento) => {
+                evento.preventDefault();
+                (evento.currentTarget as HTMLElement).focus();
+              }}
+            >
+              <SheetTitle>Panel</SheetTitle>
+              <SheetDescription>Descripción</SheetDescription>
+            </SheetContent>
+          </Sheet>
+        </>
+      );
+    }
+    const abrir = () => {
+      const boton = screen.getByText("Filtros");
+      act(() => boton.focus());
+      fireEvent.click(boton);
+      expect(screen.getByRole("dialog")).toHaveFocus();
+    };
+
+    it.each([true, false])("vuelve al botón que la abrió (modal: %s)", async (modal) => {
+      render(<Suelta modal={modal} />);
+      abrir();
+      fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+      await waitFor(() => expect(screen.getByText("Filtros")).toHaveFocus());
+    });
+
+    it("si no es modal y se está ya en otro sitio, no se lo quita", async () => {
+      render(<Suelta modal={false} />);
+      abrir();
+      act(() => screen.getByText("Otro sitio").focus());
+      fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+      // Radix devuelve el foco en el siguiente turno.
+      await act(() => new Promise((resolver) => setTimeout(resolver, 20)));
+      expect(screen.getByText("Otro sitio")).toHaveFocus();
+    });
   });
 
   it.each([

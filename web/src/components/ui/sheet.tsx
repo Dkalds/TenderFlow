@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { CerrarX, DialogOverlay } from "@/components/ui/dialog";
+import { CerrarX, DialogOverlay, useVueltaDelFoco } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
 /** Cada hoja sale por el borde por el que entró (apple-design §7).
@@ -26,8 +26,10 @@ function SheetContent({
   className,
   side = "right",
   children,
+  onOpenAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & { side?: keyof typeof LADO }) {
+  const foco = useVueltaDelFoco();
   return (
     <DialogPrimitive.Portal>
       <DialogOverlay />
@@ -40,6 +42,12 @@ function SheetContent({
           LADO[side],
           className,
         )}
+        {...foco}
+        // Varias hojas eligen a dónde entra el foco: antes se anota de dónde venía.
+        onOpenAutoFocus={(event) => {
+          foco.onOpenAutoFocus();
+          onOpenAutoFocus?.(event);
+        }}
         {...props}
       >
         {children}
