@@ -17,7 +17,7 @@ worker.
   tiene run y, si no, lo encola a los :data:`GRACIA` de su hora.
 - **``rescate-turnos.yml``**, el respaldo si la API o su token fallan. También
   es un ``schedule``, así que GitHub le descarta casi todas las horas: por eso
-  solo actúa pasado el umbral de cada turno, dos horas por encima de su cron.
+  solo actúa pasado el umbral de cada turno, por encima de su cron.
 
 Un turno que GitHub retrasa puede llegar cuando ya se encoló el suyo. En
 ``scrape-daily.yml``, ``pliegos.yml``, ``modelos-ia.yml``, ``reprocesos.yml`` y
@@ -218,12 +218,17 @@ def _cedio(turno: Turno, run: RunDeWorkflow, *, repo: str, token: str) -> bool:
     Con la puerta omitida (el workflow apagado por variable, o un turno ya cubierto) no
     cedió nada: relanzarlo haría lo mismo en cada ronda.
     """
-    return (
-        bool(turno.puerta)
-        and run["conclusion"] == "success"
-        and not job_acabo_bien(repo, int(run["id"]), turno.job, token=token)
-        and job_acabo_bien(repo, int(run["id"]), turno.puerta, token=token)
-    )
+    if not turno.puerta or run["conclusion"] != "success":
+        return False
+
+    def bien(job: str) -> bool:
+        return job_acabo_bien(repo, int(run["id"]), job, token=token)
+
+    # `job_acabo_bien` calla sus fallos de lectura, y un turno hecho pasaría por cedido:
+    # se pregunta otra vez cuando la puerta ya ha contestado.
+    # shortcut: dos lecturas fallidas a los lados de una buena repiten una pasada, que es
+    # idempotente; separar «no» de «no se sabe» en shared/github_actions.py si se ve.
+    return not bien(turno.job) and bien(turno.puerta) and not bien(turno.job)
 
 
 def _solo_cedio(turno: Turno, desde: datetime, *, repo: str, token: str) -> bool:
@@ -232,11 +237,7 @@ def _solo_cedio(turno: Turno, desde: datetime, *, repo: str, token: str) -> bool
     runs = (
         [r for r in leidos[1] if datetime.fromisoformat(r["created_at"]) >= desde] if leidos else []
     )
-    if not runs or not all(_cedio(turno, r, repo=repo, token=token) for r in runs):
-        return False
-    # `job_acabo_bien` calla sus fallos de lectura, y un turno hecho pasaría por cedido.
-    trabajo = ultimo_run(repo, turno.workflow, token=token, job=turno.job)
-    return trabajo is not None and trabajo < desde
+    return bool(runs) and all(_cedio(turno, r, repo=repo, token=token) for r in runs)
 
 
 def _cabe(turno: Turno, momento: datetime) -> bool:

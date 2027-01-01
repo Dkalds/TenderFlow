@@ -110,8 +110,10 @@ Un campo que el lector no guardaba solo llega volviendo a leer el anuncio. Lo ha
   `relectura_repetidos`, `relectura_ilegible` y `upsert_row_dropped`.
 - El intento se apunta antes de empezar. Un mes que no se lee entero (se agota el tiempo,
   TED falla) o del que no llega ni una fila (PLACSP no publica el ZIP, o manda otra cosa)
-  se repite la noche siguiente, y tras dos intentos se salta. PSCP tiene dos sábados: si
-  ninguno acaba, el tercero la descarta sin leer. Lo dice el informe mensual.
+  se repite la noche siguiente, y tras dos intentos se salta. PSCP tiene dos intentos: si
+  ninguno acaba, el siguiente la descarta sin leer. Los dos pueden caer en el mismo fin de
+  semana, si el del sábado acaba en rojo y el `schedule` tardío hace de reintento. Lo dice el
+  informe mensual.
 - `rehacer` empieza otra vez desde el primer mes. Con `relectura-pscp` solo la deja
   pendiente: corre el sábado, o al lanzar `relectura-pscp.yml`.
 - **Si PSCP republica el dataset entero**, como el 2026-07-13, lanzá `rehacer` con
@@ -166,8 +168,8 @@ termina, si agota todos sus topes, hacia las 05:00; el vigía encola la pasada d
 entre las 04:43 y las 04:56, así que esperaría unos 15 min, y hasta 35 si GitHub la trae puntual.
 
 `relectura-pscp.yml` tampoco entra con este workflow en marcha. La noche del sábado va ella
-primero: si a las 02:12 sigue, los reprocesos esperan a que acabe y a la pasada de ingesta que
-tenía en cola, y corren el domingo, normalmente tras la de las 04:23.
+primero: si a las 02:12 sigue, o corre aún la pasada de ingesta que esperaba por ella, los
+reprocesos aguardan a las dos y corren el domingo, normalmente tras la de las 04:23.
 
 Si la web de PLACSP va lenta (el 2026-12-30 tardó 36 min en un ZIP), la descarga se
 corta a los 50 min de pasada y ese mes se repite entero la noche siguiente. No es un

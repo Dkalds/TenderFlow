@@ -287,10 +287,11 @@ def test_los_reprocesos_corren_una_vez_y_donde_no_estorban_a_la_ingesta(
 @pytest.mark.parametrize(
     ("reprocesos", "fallan", "relanza"),
     [
+        # Sin ningún run anterior que trabajara: así se estrena `relectura-pscp.yml`.
         ("skipped", set(), True),
         ("success", {1}, False),
-        # Cedió, pero sin poder confirmarlo queda para la ronda siguiente.
-        ("skipped", {3}, False),
+        # Cedió, pero sin poder leer la puerta queda para la ronda siguiente.
+        ("skipped", {2}, False),
     ],
 )
 def test_una_lectura_fallida_no_relanza_un_turno_hecho(
@@ -305,23 +306,20 @@ def test_una_lectura_fallida_no_relanza_un_turno_hecho(
         "conclusion": "success",
         "created_at": "2026-12-06T02:13:00Z",
     }
-    de_ayer = hecho | {"id": 2, "created_at": "2026-12-05T02:13:00Z"}
     lecturas = 0
 
     def leer_de_github(ruta: str, _token: str) -> bytes:
         nonlocal lecturas
         if ruta.endswith("/jobs"):
-            jobs = {"puerta": "success", "reprocesos": "success"}
-            if "/runs/1/" in ruta:
-                lecturas += 1
-                if lecturas in fallan:
-                    raise TimeoutError
-                jobs["reprocesos"] = reprocesos
+            lecturas += 1
+            if lecturas in fallan:
+                raise TimeoutError
+            jobs = {"puerta": "success", "reprocesos": reprocesos}
             return json.dumps(
                 {"jobs": [{"name": n, "conclusion": c} for n, c in jobs.items()]}
             ).encode()
         if "/runs?" in ruta:
-            propios = [hecho, de_ayer] if "/reprocesos.yml/" in ruta else []
+            propios = [hecho] if "/reprocesos.yml/" in ruta else []
             return json.dumps(runs_de_github(ruta, propios)).encode()
         return json.dumps({"state": "active"}).encode()
 
