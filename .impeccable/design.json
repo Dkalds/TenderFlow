@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-30T20:32:01+00:00",
+  "generatedAt": "2027-01-01T17:49:49+00:00",
   "title": "Design System: Outvey",
   "extensions": {
     "colorMeta": {
@@ -364,6 +364,21 @@
           "hsl(166 60% 95%)"
         ]
       },
+      "orilla": {
+        "role": "secondary",
+        "displayName": "Orilla (agua clara sobre el marco)",
+        "canonical": "hsl(152 53% 77%)",
+        "tonalRamp": [
+          "hsl(152 53% 15%)",
+          "hsl(152 53% 25%)",
+          "hsl(152 53% 35%)",
+          "hsl(152 53% 45%)",
+          "hsl(152 53% 55%)",
+          "hsl(152 53% 65%)",
+          "hsl(152 53% 80%)",
+          "hsl(152 53% 95%)"
+        ]
+      },
       "cota-hot": {
         "role": "semantic",
         "displayName": "Fosa (Caliente)",
@@ -484,6 +499,156 @@
           "hsl(176 12% 95%)"
         ]
       },
+      "dia-1": {
+        "role": "semantic",
+        "displayName": "Día 1 (el más cercano)",
+        "canonical": "hsl(166 58% 11%)",
+        "tonalRamp": [
+          "hsl(166 58% 15%)",
+          "hsl(166 58% 25%)",
+          "hsl(166 58% 35%)",
+          "hsl(166 58% 45%)",
+          "hsl(166 58% 55%)",
+          "hsl(166 58% 65%)",
+          "hsl(166 58% 80%)",
+          "hsl(166 58% 95%)"
+        ]
+      },
+      "dia-7": {
+        "role": "semantic",
+        "displayName": "Día 7",
+        "canonical": "hsl(164 84% 22%)",
+        "tonalRamp": [
+          "hsl(164 84% 15%)",
+          "hsl(164 84% 25%)",
+          "hsl(164 84% 35%)",
+          "hsl(164 84% 45%)",
+          "hsl(164 84% 55%)",
+          "hsl(164 84% 65%)",
+          "hsl(164 84% 80%)",
+          "hsl(164 84% 95%)"
+        ]
+      },
+      "dia-8": {
+        "role": "semantic",
+        "displayName": "Día 8",
+        "canonical": "hsl(155 55% 60%)",
+        "tonalRamp": [
+          "hsl(155 55% 15%)",
+          "hsl(155 55% 25%)",
+          "hsl(155 55% 35%)",
+          "hsl(155 55% 45%)",
+          "hsl(155 55% 55%)",
+          "hsl(155 55% 65%)",
+          "hsl(155 55% 80%)",
+          "hsl(155 55% 95%)"
+        ]
+      },
+      "dia-15": {
+        "role": "semantic",
+        "displayName": "Día 15 (el más lejano)",
+        "canonical": "hsl(153 51% 85%)",
+        "tonalRamp": [
+          "hsl(153 51% 15%)",
+          "hsl(153 51% 25%)",
+          "hsl(153 51% 35%)",
+          "hsl(153 51% 45%)",
+          "hsl(153 51% 55%)",
+          "hsl(153 51% 65%)",
+          "hsl(153 51% 80%)",
+          "hsl(153 51% 95%)"
+        ]
+      },
+      "dia-cerca-foreground": {
+        "role": "semantic",
+        "displayName": "Tinta sobre los días 1 a 7",
+        "canonical": "hsl(140 38% 97%)",
+        "tonalRamp": [
+          "hsl(140 38% 15%)",
+          "hsl(140 38% 25%)",
+          "hsl(140 38% 35%)",
+          "hsl(140 38% 45%)",
+          "hsl(140 38% 55%)",
+          "hsl(140 38% 65%)",
+          "hsl(140 38% 80%)",
+          "hsl(140 38% 95%)"
+        ]
+      },
+      "dia-lejos-foreground": {
+        "role": "semantic",
+        "displayName": "Tinta sobre los días 8 a 15",
+        "canonical": "hsl(166 58% 11%)",
+        "tonalRamp": [
+          "hsl(166 58% 15%)",
+          "hsl(166 58% 25%)",
+          "hsl(166 58% 35%)",
+          "hsl(166 58% 45%)",
+          "hsl(166 58% 55%)",
+          "hsl(166 58% 65%)",
+          "hsl(166 58% 80%)",
+          "hsl(166 58% 95%)"
+        ]
+      },
+      "dia-1-dark": {
+        "role": "semantic",
+        "displayName": "Día 1 (oscuro)",
+        "canonical": "hsl(150 60% 74%)",
+        "tonalRamp": [
+          "hsl(150 60% 15%)",
+          "hsl(150 60% 25%)",
+          "hsl(150 60% 35%)",
+          "hsl(150 60% 45%)",
+          "hsl(150 60% 55%)",
+          "hsl(150 60% 65%)",
+          "hsl(150 60% 80%)",
+          "hsl(150 60% 95%)"
+        ]
+      },
+      "dia-7-dark": {
+        "role": "semantic",
+        "displayName": "Día 7 (oscuro)",
+        "canonical": "hsl(158 50% 46%)",
+        "tonalRamp": [
+          "hsl(158 50% 15%)",
+          "hsl(158 50% 25%)",
+          "hsl(158 50% 35%)",
+          "hsl(158 50% 45%)",
+          "hsl(158 50% 55%)",
+          "hsl(158 50% 65%)",
+          "hsl(158 50% 80%)",
+          "hsl(158 50% 95%)"
+        ]
+      },
+      "dia-8-dark": {
+        "role": "semantic",
+        "displayName": "Día 8 (oscuro)",
+        "canonical": "hsl(162 48% 27%)",
+        "tonalRamp": [
+          "hsl(162 48% 15%)",
+          "hsl(162 48% 25%)",
+          "hsl(162 48% 35%)",
+          "hsl(162 48% 45%)",
+          "hsl(162 48% 55%)",
+          "hsl(162 48% 65%)",
+          "hsl(162 48% 80%)",
+          "hsl(162 48% 95%)"
+        ]
+      },
+      "dia-15-dark": {
+        "role": "semantic",
+        "displayName": "Día 15 (oscuro)",
+        "canonical": "hsl(166 28% 15%)",
+        "tonalRamp": [
+          "hsl(166 28% 15%)",
+          "hsl(166 28% 25%)",
+          "hsl(166 28% 35%)",
+          "hsl(166 28% 45%)",
+          "hsl(166 28% 55%)",
+          "hsl(166 28% 65%)",
+          "hsl(166 28% 80%)",
+          "hsl(166 28% 95%)"
+        ]
+      },
       "primary-dark": {
         "role": "primary",
         "displayName": "Verde claro (oscuro)",
@@ -563,7 +728,7 @@
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "Titular de portada y cifra única (text-tf-hero, 32 px, Archivo)."
+        "purpose": "Titular de portada, cifra única y la cuenta de cada fase en Oportunidades (text-tf-hero, 32 px, Archivo)."
       },
       "page-title": {
         "displayName": "Page title",
@@ -725,10 +890,10 @@
   ],
   "narrative": {
     "northStar": "El atlas del mercado",
-    "overview": "La contratación pública es un territorio, y Outvey es su mapa físico: papel claro con un punto de verde, láminas blancas, un marco verde pino que no se mueve y la puntuación pintada como la profundidad del mar. Lo hondo es intenso y se ve desde lejos; la orilla se aclara. El color hace un trabajo, que es enseñar dónde mirar, y por eso puede ser intenso donde está y no estar donde no toca.\n\nAire arriba, listas densas (decisión del dueño, 2026-12-30): la cabecera, las cifras y los paneles respiran; las tablas de trabajo conservan su densidad (unas once filas en el Radar y diez en Licitaciones a 1440 × 900).\n\nLa portada pública habla el mismo idioma con más superficie de pino, más tamaño y composición editorial. Las páginas públicas abren con una banda de pino (`banda-pagina.tsx`) bajo una cabecera sólida, sin rótulo sobre el titular; el mapa lleva la costa dibujada como curvas de nivel (`costa.tsx`). Nada se mueve si no explica algo; el movimiento completo está en docs/frontend-motion.md.",
+    "overview": "La contratación pública es un territorio, y Outvey es su mapa físico: papel claro con un punto de verde, láminas blancas, un marco verde pino que no se mueve y la puntuación pintada como la profundidad del mar. Lo hondo es intenso y se ve desde lejos; la orilla se aclara. El color hace un trabajo, que es enseñar dónde mirar, y por eso puede ser intenso donde está y no estar donde no toca.\n\nAire arriba, listas densas (decisión del dueño, 2026-12-30): la cabecera, las cifras y los paneles respiran; las tablas de trabajo conservan su densidad (unas once filas en el Radar y diez en Licitaciones a 1440 × 900; nueve con los repartos de lo que está en plazo a la vista, que se pliegan).\n\nLa portada pública habla el mismo idioma con más superficie de pino, más tamaño y composición editorial. Las páginas públicas abren con una banda de pino (`banda-pagina.tsx`) bajo una cabecera sólida, sin rótulo sobre el titular; el mapa lleva la costa dibujada como curvas de nivel (`costa.tsx`). Nada se mueve si no explica algo, salvo la red de partículas del marco de la puerta (`fondo-particulas.tsx`), que se puede pausar; el movimiento completo está en docs/frontend-motion.md.",
     "keyCharacteristics": [
-      "Un marco oscuro (rail, barra superior e inferior del móvil) y un contenido claro.",
-      "Verde pino para actuar; sol solo para decir «estás aquí»; azul de profundidad para puntuar.",
+      "Un marco oscuro (rail, barra superior e inferior del móvil, las bandas de Oportunidades, Dirección, Mi perfil, Equipo y el Investigador, y el Resumen entero) y un contenido claro.",
+      "Verde pino para actuar; sol para decir «estás aquí» y, en el Resumen, Oportunidades, Dirección, la Agenda, Mi perfil, Equipo y el Investigador, «esto te espera» y «es hoy»; azul de profundidad para puntuar.",
       "Archivo ancha en titulares y cifras protagonistas; Geist en todo lo demás.",
       "Láminas opacas con borde sobre papel; la sombra solo en lo que flota.",
       "Movimiento corto (150 ms) y únicamente cuando explica un cambio."
@@ -741,7 +906,7 @@
       },
       {
         "name": "The One Sun Rule",
-        "body": "El sol aparece una vez por pantalla, en el marco, y dice dónde estás.",
+        "body": "El sol va en el marco y dice dónde estás. Hay ocho excepciones. En el Resumen es hoy (la línea del mapa) y lo tuyo que cierra hoy. En Oportunidades dice qué espera por ti (si no espera nada, no sale), por qué pierdes y dónde cae hoy en el eje de los contratos. En Dirección dice cuándo: hoy, lo que no espera y hasta dónde quieres llegar. En la Agenda, qué es hoy y qué está por decidir. En Mi Watchlist es la luz del faro: lo que se vigila y lo que falta por mirar. En Mi perfil, qué licitaciones son las calientes, dónde cae hoy y qué te avisa al momento. En Equipo, a quién o a qué hay que atender y qué cambiaría si guardas lo que pruebas. En Competencia, qué empresa estás mirando. En el Investigador, lo que tienes que mirar tú: lo dudoso, el filtro que lo deja en cero, hoy, la página citada y el contrato apartado. No decora.",
         "section": "colors"
       },
       {
@@ -773,11 +938,11 @@
     "dos": [
       "Do usa los tokens semánticos (`bg-card`, `text-muted-foreground`) y la escala `text-tf-*`.",
       "Do transiciona color, fondo y borde en los cambios de estado, a 150 ms por defecto y ≤ 200 ms en la UI operativa, con las curvas propias (`--ease-out`, `--ease-in-out`, `--ease-drawer`).",
-      "Do mueve solo con `transform` y `opacity`, y respeta `prefers-reduced-motion` conservando los fundidos de opacidad y color.",
+      "Do mueve solo con `transform` y `opacity`, y respeta `prefers-reduced-motion` conservando los fundidos de opacidad y color. La excepción es lo que se despliega en su sitio (un acordeón, una tira del abanico).",
       "Do pinta las cifras, las barras de puntuación y las de progreso en su valor."
     ],
     "donts": [
-      "Don't animes lo que se usa cien veces al día (teclado, navegación, cambio de pestaña) ni los datos que el usuario vino a leer.",
+      "Don't animes lo que se usa cien veces al día (teclado, navegación, cambio de pestaña) ni los datos que el usuario vino a leer. El ancho del río de Oportunidades es la excepción, escrita en docs/frontend-motion.md; sus cifras cambian de golpe.",
       "Don't uses `translate` en hover, pulsos infinitos decorativos ni Framer Motion: los enter/exit son los primitivos CSS de `globals.css`.",
       "Don't pongas sombra a lo que vive en la página, ni cristal, grano, mallas de degradado o negro puro.",
       "Don't escribas `text-[Npx]` ni uses la paleta cruda de Tailwind.",
@@ -789,6 +954,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "1d32b61fc081466677bd14fdc0da1afe963d2c13faa04b990f1edad42088a0e2"
+    "digest": "61ee029a1ff45d98041d6ad3cb69cc3eb230fbd3faa68f40e98da8dae5055c11"
   }
 }
