@@ -29,6 +29,7 @@ import {
 import { usePuedeEscribir } from "@/hooks/use-organization";
 import type { EvidenceRef } from "@/lib/api-types";
 import { toast } from "@/lib/toast";
+import { ID_ABRIR_OBLIGACIONES } from "./compromisos";
 import { FormularioObligacion } from "./obligacion-formularios";
 import { type AccionesObligacion, CabeceraObligacion, ObligacionTarjeta } from "./obligacion-tarjeta";
 import { euros } from "./obligacion-texto";
@@ -245,7 +246,11 @@ export function ObligacionesHoja({
 
   return (
     <Sheet open onOpenChange={(abierta) => !abierta && onCerrar()}>
-      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
+      <SheetContent
+        side="right"
+        className="w-full overflow-y-auto sm:max-w-lg"
+        sinOrigen={() => document.getElementById(ID_ABRIR_OBLIGACIONES)}
+      >
         <SheetHeader className="mb-5 pr-6 text-left">
           <SheetTitle>Obligaciones del contrato</SheetTitle>
           <SheetDescription className="text-tf-meta text-muted-foreground">{titulo}</SheetDescription>

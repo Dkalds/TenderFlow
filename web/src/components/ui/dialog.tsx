@@ -24,27 +24,53 @@ function CerrarX() {
   );
 }
 
+/** Lo que tiene el foco. Si es la opción de un menú, que se va con él, el botón que lo abrió. */
+function disparador(): HTMLElement | null {
+  const activo = document.activeElement;
+  const menu = activo?.closest('[role="menu"]');
+  if (menu) return document.getElementById(menu.getAttribute("aria-labelledby") ?? "");
+  return activo instanceof HTMLElement ? activo : null;
+}
+
+/** A dónde va el foco si, al cerrar, lo que abrió la hoja o el diálogo ya no está, o no lo hubo. */
+type SinOrigen = () => HTMLElement | null | undefined;
+
+/**
+ * Al cerrarse un diálogo o una hoja, el foco vuelve a lo que lo tenía al abrirse.
+ * Radix solo lo hace con un `DialogTrigger`, y casi todos los de aquí los abre un
+ * botón suelto: sin esto, el foco acaba en el documento. Si ya está en otro sitio
+ * (una hoja que no es modal), ahí se queda.
+ */
+function useVueltaDelFoco(sinOrigen?: SinOrigen) {
+  const origen = React.useRef<HTMLElement | null>(null);
+  return {
+    onOpenAutoFocus: () => {
+      origen.current = disparador();
+    },
+    onCloseAutoFocus: () => {
+      const antes = origen.current;
+      if (document.activeElement !== document.body) return;
+      // Sin desplazar: junto a una hoja que no es modal, la página puede ir ya por otro sitio.
+      if (antes?.isConnected && antes !== document.body) antes.focus({ preventScroll: true });
+      else sinOrigen?.()?.focus();
+    },
+  };
+}
+
 /**
  * Centered modal (comparator, confirmations). Unlike Sheet/DropdownMenu/
  * Popover, this is **not** origin-aware on purpose — a modal isn't anchored
  * to a trigger, it appears centered in the viewport, so the default
  * `transform-origin: center` is correct here (apple-design §7 / emil-design-eng:
  * "modals are exempt — they keep transform-origin: center").
- *
- * Al cerrarse, el foco vuelve a lo que lo tenía al abrirse. Radix solo lo hace
- * con un `DialogTrigger`, y casi todos los de aquí los abre un botón suelto: sin
- * esto, el foco acaba en el documento.
  */
 function DialogContent({
   className,
   children,
   sinOrigen,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & {
-  /** A dónde va el foco si lo que se hizo en el diálogo quitó de la pantalla el botón que lo abrió. */
-  sinOrigen?: () => HTMLElement | null | undefined;
-}) {
-  const origen = React.useRef<HTMLElement | null>(null);
+}: React.ComponentProps<typeof DialogPrimitive.Content> & { sinOrigen?: SinOrigen }) {
+  const foco = useVueltaDelFoco(sinOrigen);
   return (
     <DialogPrimitive.Portal>
       <DialogOverlay />
@@ -54,13 +80,7 @@ function DialogContent({
           "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
           className,
         )}
-        onOpenAutoFocus={() => {
-          origen.current = document.activeElement as HTMLElement | null;
-        }}
-        onCloseAutoFocus={() => {
-          const antes = origen.current;
-          (antes?.isConnected && antes !== document.body ? antes : sinOrigen?.())?.focus();
-        }}
+        {...foco}
         {...props}
       >
         {children}
@@ -82,3 +102,4 @@ function DialogDescription({ className, ...props }: React.ComponentProps<typeof 
 }
 
 export { CerrarX, Dialog, DialogClose, DialogOverlay, DialogContent, DialogTitle, DialogDescription };
+export { useVueltaDelFoco, type SinOrigen };

@@ -64,7 +64,7 @@ export function BuscadorDeBanda({
           placeholder={placeholder}
           value={texto}
           onChange={(e) => onTexto(e.target.value)}
-          className="border-rail-line bg-rail-hover h-10 pl-9"
+          className="bg-rail-hover h-10 pl-9"
         />
       </div>
       {abierto && (

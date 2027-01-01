@@ -126,7 +126,7 @@ export function InspectorAcciones({
             value={plazo}
             onChange={(event) => setPlazo(Number(event.target.value))}
             // `text-campo` en móvil: a 12 px iOS hace zoom al enfocarlo.
-            className="border-border bg-card text-campo md:text-tf-micro mr-2 h-7 rounded-md border px-1"
+            className="border-input bg-card text-campo md:text-tf-micro mr-2 h-7 rounded-md border px-1"
           >
             {PLAZOS_RECORDATORIO.map((dias) => (
               <option key={dias} value={dias}>

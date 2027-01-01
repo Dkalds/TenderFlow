@@ -98,7 +98,7 @@ export function DetalleBarra({
             }
             className={cn(
               "text-campo text-foreground md:text-tf-meta h-8 rounded-md border px-2 font-medium",
-              orden ? "border-primary-line bg-primary-selected" : "border-border bg-card",
+              orden ? "border-primary-line bg-primary-selected" : "border-input bg-card",
             )}
           >
             {/* Sin orden elegido la API devuelve lo publicado hace menos. */}

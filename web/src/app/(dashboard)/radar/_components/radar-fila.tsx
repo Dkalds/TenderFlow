@@ -117,6 +117,8 @@ export function RadarFila({
           event.preventDefault();
           onSelect(index);
           abrirFicha(tender.id_externo);
+          // Ya abierta (J/K la cambian sin salir de la lista), ⏎ pasa a leerla.
+          document.querySelector<HTMLElement>('[data-slot="ficha-flotante"]')?.focus({ preventScroll: true });
         }}
         className="focus-visible:ring-ring absolute inset-0 cursor-pointer focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
       />
