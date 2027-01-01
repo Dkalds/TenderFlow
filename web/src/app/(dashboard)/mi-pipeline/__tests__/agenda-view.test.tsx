@@ -394,7 +394,7 @@ beforeEach(() => {
   tasksState.data = [];
   filtersState.tecnologias = [];
   filtersState.ccaas = [];
-  // La lista; el abanico, con el que se entra, está en `abanico.test.tsx`.
+  // La lista; la vista por días, con la que se entra, está en `dias.test.tsx`.
   irA("/mi-pipeline?lista=1");
 });
 

@@ -7,6 +7,7 @@ import { SpaceShell, useSpaceView } from "@/components/layout/space-shell";
 import { VistaEsqueleto } from "@/components/layout/space-shell-esqueleto";
 import { CONSOLE_SPACES } from "@/lib/console-spaces";
 import { VISTAS_FUSIONADAS } from "@/lib/space-views";
+import { AgendaEsqueleto } from "./_components/agenda-esqueleto";
 
 /**
  * Agenda (`/mi-pipeline`) — lo que viene, en dos pestañas.
@@ -22,13 +23,11 @@ import { VISTAS_FUSIONADAS } from "@/lib/space-views";
  * `espacio_abierto`.
  */
 
-// El mismo esqueleto que pinta `loading.tsx` de la ruta: la vista aparece donde
-// estaba, sin un segundo salto al llegar su chunk.
-const Loading = () => <VistaEsqueleto />;
-
+// Los mismos esqueletos que pinta `loading.tsx` de la ruta: la vista aparece
+// donde estaba, sin un segundo salto al llegar su chunk.
 const VIEWS: Record<string, React.ComponentType> = {
-  agenda: dynamic(() => import("./_components/agenda-view"), { loading: Loading }),
-  renovaciones: dynamic(() => import("./_components/renovaciones-view"), { loading: Loading }),
+  agenda: dynamic(() => import("./_components/agenda-view"), { loading: () => <AgendaEsqueleto /> }),
+  renovaciones: dynamic(() => import("./_components/renovaciones-view"), { loading: () => <VistaEsqueleto /> }),
 };
 
 // Diferido como la vista: con él, su petición y su capa entrarían en el primer JS.
@@ -75,12 +74,15 @@ export default function MiPipelinePage() {
       spaceKey="mi-pipeline"
       view={effective}
       onViewChange={setView}
+      marco
+      // Pendiente abre con su propia banda y pone ella el relleno de la lista.
+      bleed={effective !== "renovaciones"}
       // El calendario suscrito lleva tus plazos, no los contratos del mercado.
       actions={!reubicada && effective === "agenda" && <CalendarioSuscripcion />}
     >
       {/* Mientras se reenvía no se monta la agenda: pediría sus datos para una
           pantalla que se va a ir en el siguiente tick. */}
-      {reubicada ? <Loading /> : <View />}
+      {reubicada ? <AgendaEsqueleto /> : <View />}
     </SpaceShell>
   );
 }

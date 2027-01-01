@@ -35,16 +35,6 @@ colors:
   cota-cold-foreground: "hsl(218 72% 22%)"
   cota-skip: "hsl(176 10% 85%)"
   cota-skip-foreground: "hsl(176 12% 28%)"
-  dia-1: "hsl(166 58% 11%)"
-  dia-7: "hsl(164 84% 22%)"
-  dia-8: "hsl(155 55% 60%)"
-  dia-15: "hsl(153 51% 85%)"
-  dia-cerca-foreground: "hsl(140 38% 97%)"
-  dia-lejos-foreground: "hsl(166 58% 11%)"
-  dia-1-dark: "hsl(150 60% 74%)"
-  dia-7-dark: "hsl(158 50% 46%)"
-  dia-8-dark: "hsl(162 48% 27%)"
-  dia-15-dark: "hsl(166 28% 15%)"
   primary-dark: "hsl(154 54% 56%)"
   background-dark: "hsl(168 26% 6%)"
   foreground-dark: "hsl(132 14% 93%)"
@@ -196,8 +186,8 @@ en [docs/frontend-motion.md](docs/frontend-motion.md).
 **Key Characteristics:**
 
 - Un marco oscuro (rail, barra superior e inferior del móvil, las bandas de
-  Oportunidades, Dirección, Mi perfil, Equipo y el Investigador, y el Resumen entero) y
-  un contenido claro.
+  Oportunidades, Dirección, la Agenda, Mi perfil, Equipo y el Investigador, y el Resumen
+  entero) y un contenido claro.
 - Verde pino para actuar; sol para decir «estás aquí» y, en el Resumen, Oportunidades,
   Dirección, la Agenda, Mi perfil, Equipo y el Investigador, «esto te espera» y «es
   hoy»; azul de profundidad para puntuar.
@@ -228,15 +218,15 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
   hoy y lo tuyo que cierra hoy; en Oportunidades, la decisión pendiente y lo que
   cierra hoy; en Dirección, la línea de hoy, las ofertas que llevan tiempo sin
   resultado, las que cierran en siete días o menos y el objetivo elegido; en la
-  Agenda, la tira de Hoy y «Sin decidir»; en Mi perfil, las calientes del mar, la línea
+  Agenda, Hoy y lo que está por decidir; en Mi perfil, las calientes del mar, la línea
   de hoy y lo que te avisa al momento; en Equipo, quien falta por entrar, la oferta
   quieta, el papel que caduca y lo que se está probando antes de guardarlo; en
   Competencia, el contorno de la empresa elegida; en el Investigador, lo dudoso, el filtro
   que deja cero contratos, la línea de hoy, la página que se cita y el contrato que has
   apartado de una cuenta. Fuera de ahí y de la portada no se usa.
 - **Orilla** (`orilla`): el agua clara sobre el marco. En el Resumen, lo que flota en
-  su mapa (los días y las licitaciones); en Oportunidades, el filo de luz del río; en
-  las dos, la segunda línea del titular cuando nada espera por ti. En Mi perfil, la
+  su mapa (los días y las licitaciones); en Oportunidades, el filo de luz del río; en la
+  Agenda, las ofertas por presentar de cada día; en las tres, la segunda línea del titular cuando nada espera por ti. En Mi perfil, la
   superficie del agua y las licitaciones que no son para ti; las que sí, y no son
   calientes, van en `rail-foreground`.
 
@@ -251,10 +241,9 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
   estás, no puntúa nada.
 - **Equipo** toma las dos rampas para sus dibujos (la isla de las personas, los
   edificios de la empresa, el camino del método y los cables): ahí tampoco puntúan.
-- `cifra-cumbre` y el día abierto de la Agenda (`tf-dia`) son las cifras más grandes
-  de la consola: una por pantalla. La del año encoge con sus caracteres para no
-  salirse. Por encima de `tf-hero` solo van ellas y las de las puertas del Resumen
-  (`tf-cifra`).
+- `cifra-cumbre` es la cifra más grande de la consola: una por pantalla. Encoge con sus
+  caracteres para no salirse. Por encima de `tf-hero` solo van ella y las de las puertas
+  del Resumen (`tf-cifra`).
 
 ### Los territorios (Competencia)
 
@@ -332,16 +321,6 @@ días hasta el cierre; en Expediente, la vida del contrato.
   confundía con un aviso y «Tibia» con un acierto.
 - Cada una lleva su `-foreground` y se pinta como relleno con la cifra encima
   (`CotaScore`, `ChipBanda`). El nombre o la cifra van siempre con el color.
-
-### Días (el abanico de la Agenda)
-
-- De `dia-1` a `dia-7`, pino a pleno con tinta clara; de `dia-8` a `dia-15`, verde
-  claro con tinta de pino. Lo cercano pesa más. En oscuro se invierte: lo cercano
-  es lo que más brilla.
-- Cada día es una mezcla entre los extremos de su tramo (`dia-cerca-N`,
-  `dia-lejos-N`). El salto entre el 7 y el 8 es a propósito: a media rampa no hay
-  tinta que llegue a 4,5:1.
-- Solo dicen cuánto falta. No puntúan ni indican qué se puede pulsar.
 
 ### Neutral
 
@@ -435,8 +414,6 @@ Resumen; el lint bloquea `text-[Npx]`. La superficie pública trabaja con
 - **Label** (`text-tf-micro`, 12 px, 500): rótulos de dato (`ROTULO_DATO`), en
   frase.
 - **Mono** (Geist Mono): expediente, CPV, ids, claves y `<kbd>`, nada más.
-- **Día** (`text-tf-dia`, 208 px, y `text-tf-dia-corto`, 124 px, Archivo): el número
-  de la tira abierta en la Agenda. En ningún otro sitio.
 - **Pesos:** tres, `font-normal`, `font-medium` y `font-semibold`; el lint
   retira `font-bold` y lo que pesa más.
 
@@ -629,21 +606,21 @@ estrecha) con el rótulo en frase encima (D7). `destacado` marca la cifra que ma
 en la tira, una como mucho; `sinMarco`, la tira que ya vive dentro de un panel. Un
 importe largo baja de talla (hasta 16 px) antes que cortarse: nunca `truncate`.
 
-### Abanico
+### Agenda por días
 
-Los días de la Agenda, en
-[_components/abanico](web/src/app/(dashboard)/mi-pipeline/_components/abanico): una
-tira por día y una siempre abierta. La cerrada lleva el día, y hasta tres marcas
-con su rótulo en vertical; si la tira mide menos de 54 px, solo las marcas. Un día
-sin nada es una lámina fina. La abierta lleva el número gigante y hasta tres fichas
-enteras, con un solo botón sólido; el resto, en filas. Por debajo de 64 rem de
-ancho, las mismas tiras van apiladas.
+La vista Pendiente, en
+[_components/dias](web/src/app/(dashboard)/mi-pipeline/_components/dias), responde en
+este orden: qué urge (el titular, con su botón), cómo vienen los catorce días (la tira,
+sobre el marco) y qué toca cada uno (la lista, sobre el papel).
 
-La forma de la marca dice qué es (círculo, oferta; anillo, sin decidir; cuadrado,
-tarea o plazo; círculo con visto, presentada; flechas, contrato por renovar) y el
-tamaño del círculo, su importe. Qué es va también en el nombre accesible; el
-importe se lee en la ficha. Las tareas que cuelgan de una oferta salen en su ficha,
-y como «+N» donde la ficha no se ve.
+- En la tira cada día dice con palabras lo que tiene («1 decidir», «2 tareas»). En
+  estrecho quedan la cifra y su color, con la leyenda debajo, y salen siete días; los
+  otros siete, tras un botón.
+- Pulsar un día lleva a su bloque de la lista y lo marca. No filtra.
+- Cada fila empieza por el verbo («Presentar la oferta») y lleva una acción. Los días sin
+  nada se dicen juntos en una línea («Nada del martes 5 al jueves 7»).
+- Lo que no es de un día (presentadas a la espera y contratos por renovar) va aparte, en
+  «Sin día fijado».
 
 ### Estados
 
@@ -675,7 +652,7 @@ emojis ni Sparkles (D5).
   `--ease-in-out`, `--ease-drawer`).
 - **Do** mueve solo con `transform` y `opacity`, y respeta
   `prefers-reduced-motion` conservando los fundidos de opacidad y color. La
-  excepción es lo que se despliega en su sitio (un acordeón, una tira del abanico).
+  excepción es lo que se despliega en su sitio (un acordeón).
 - **Do** pinta las cifras, las barras de puntuación y las de progreso en su
   valor.
 

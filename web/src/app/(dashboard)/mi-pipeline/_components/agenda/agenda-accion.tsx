@@ -77,7 +77,7 @@ export function AgendaAccion({
   activa?: boolean;
   /** El contador que filtra la lista: dice qué ha venido a hacer quien mira. */
   filtro?: AgendaContador | null;
-  /** En una ficha del abanico: el aspecto lo elige ella, y su título ya enlaza a la oportunidad. */
+  /** En la vista por días: el aspecto lo elige ella, y su título ya enlaza a la oportunidad. */
   enFicha?: ButtonProps["variant"];
 }) {
   const banda = bandaDe(item);

@@ -432,14 +432,14 @@ test.describe("Móvil (375×812)", () => {
     await expectDocumentFitsVertically(page);
   });
 
-  test("los días de la agenda se apilan y no desbordan el documento", async ({ page }) => {
+  test("los días de la agenda caben en la pantalla y no desbordan el documento", async ({ page }) => {
     await page.goto("/mi-pipeline");
-    const dias = page.getByRole("list", { name: "Días" });
-    await expect(dias).toHaveAttribute("aria-busy", "false", { timeout: 20_000 });
-    // La tira abierta ocupa el ancho entero: en columnas no cabría ni su número.
-    const abierta = dias.getByRole("listitem").filter({ has: page.getByRole("button", { expanded: true }) });
-    const [ancho, total] = [(await abierta.boundingBox())!.width, (await dias.boundingBox())!.width];
-    expect(ancho).toBeCloseTo(total, 0);
+    const dias = page.getByRole("group", { name: "Los próximos 14 días" }).getByRole("button");
+    // Siete a la vista; los otros siete, tras su botón.
+    await expect(dias).toHaveCount(7, { timeout: 20_000 });
+    for (const dia of await dias.all()) await expect(dia).toBeInViewport({ ratio: 1 });
+    await page.getByRole("button", { name: "7 días más" }).click();
+    await expect(dias).toHaveCount(14);
 
     await expectDocumentFits(page);
     await expectDocumentFitsVertically(page);

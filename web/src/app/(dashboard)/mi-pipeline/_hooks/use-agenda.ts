@@ -40,6 +40,7 @@ import {
   esContador,
   esRevisionDeContrato,
 } from "../_components/agenda/agenda-meta";
+import { esFiltroDias, type FiltroDias } from "../_components/dias/reparto";
 import { useModoInspector } from "../../radar/_hooks/use-media-query";
 import { useAgendaAcciones } from "./use-agenda-acciones";
 
@@ -73,11 +74,13 @@ export function useAgenda() {
    */
   const sinReglas = data?.reglas_activas === 0;
   const carril: Carril = params.get("carril") === "triaje" && !sinReglas ? "triaje" : "compromisos";
-  /** Por triar solo existe en la lista: una señal no tiene día en el abanico. */
+  /** Por triar solo existe en la lista: una señal no tiene día en el que caer. */
   const enLista = params.get("lista") === "1" || carril === "triaje";
   const pedido = params.get("filtro");
   // El filtro es de los compromisos: en el triaje no hay contador que valga.
   const filtro: AgendaContador | null = carril === "compromisos" && esContador(pedido) ? pedido : null;
+  /** Por días se puede además recortar a lo que hay que presentar o a las tareas; la lista no sabe. */
+  const filtroDias: FiltroDias | null = esFiltroDias(pedido) ? pedido : null;
 
   const acciones = useAgendaAcciones();
   const { abrir, completarTarea, descartar, seguir } = acciones;
@@ -87,7 +90,7 @@ export function useAgenda() {
     const conAlgoQueHacer = recibidos.filter((item) => !aunNoPideNada(item));
     return { todos: conAlgoQueHacer, contratosLejanos: recibidos.length - conAlgoQueHacer.length };
   }, [data]);
-  /** Los del primer carril, sin filtrar: el abanico apaga lo que no cuenta, no lo esconde. */
+  /** Los del primer carril, sin filtrar: por días, la tira y el titular cuentan todo lo que hay. */
   const compromisos = React.useMemo(() => todos.filter((item) => carrilDe(item) === "compromisos"), [todos]);
   const conteos = { compromisos: compromisos.length, triaje: todos.length - compromisos.length };
   const items = React.useMemo(
@@ -127,9 +130,14 @@ export function useAgenda() {
   );
 
   const verLista = React.useCallback(
-    (si: boolean) => escribirParams(si ? { lista: "1" } : { lista: null, carril: null }),
-    [escribirParams],
+    (si: boolean) =>
+      // A la lista solo viaja el filtro que ella entiende.
+      escribirParams(si ? { lista: "1", filtro } : { lista: null, carril: null }),
+    [escribirParams, filtro],
   );
+
+  const filtrar = React.useCallback((nuevo: FiltroDias | null) => escribirParams({ filtro: nuevo }), [escribirParams]);
+  const verTodo = React.useCallback(() => escribirParams({ filtro: null, mios: null }), [escribirParams]);
 
   /** Pulsar un contador lo pone; pulsarlo otra vez lo quita. */
   const alternarFiltro = React.useCallback(
@@ -158,8 +166,8 @@ export function useAgenda() {
   // Teclado: mismo contrato que el Radar, más `C` para cerrar la tarea activa.
   // Ignorado con el foco en un campo o dentro de un diálogo, que tienen sus
   // propias teclas. Tampoco en ficha móvil: ahí no se ve qué fila está
-  // seleccionada, y `S` crearía una oportunidad a ciegas; ni en el abanico, que
-  // no tiene fila seleccionada.
+  // seleccionada, y `S` crearía una oportunidad a ciegas; ni en la vista por
+  // días, que no tiene fila seleccionada.
   const conSeleccion = useModoInspector() !== "tarjeta" && enLista;
   React.useEffect(() => {
     if (!conSeleccion) return;
@@ -225,6 +233,11 @@ export function useAgenda() {
     sinReglas,
     filtro,
     alternarFiltro,
+    filtroDias,
+    filtrar,
+    verTodo,
+    /** El ámbito de arriba recorta la agenda: una vacía puede no estarlo. */
+    conAmbito: tecnologia != null || ccaa != null,
     activeIndex,
     active,
     setSelected,
