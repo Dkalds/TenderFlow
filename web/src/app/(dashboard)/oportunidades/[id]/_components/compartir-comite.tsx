@@ -28,11 +28,11 @@ function CompartirComiteContenido({ pursuitId }: { pursuitId: number }) {
 
   return (
     <>
-      <div className="space-y-1">
+      <div id={idAviso} className="space-y-1">
         <p className="text-tf-meta font-semibold">Enlace temporal de solo lectura</p>
-        <p id={idAviso} className="text-tf-meta">
-          Cualquiera que tenga el enlace verá la oferta prevista, la decisión y su motivo, qué requisitos cumple tu
-          empresa y cuáles no, y la etiqueta. Si cambias algo, también lo verá.
+        <p className="text-tf-meta">
+          Cualquiera que tenga el enlace verá la oferta prevista, la decisión y su motivo, la etiqueta, y si tu empresa
+          cumple la solvencia, las certificaciones y el equipo que se piden. Si esos datos cambian, verá los nuevos.
         </p>
         <p className="text-tf-micro text-muted-foreground">
           Para dirección o socios de UTE sin cuenta. No incluye costes de ejecución, márgenes ni notas internas.
