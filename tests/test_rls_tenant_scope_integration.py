@@ -578,6 +578,7 @@ def test_toda_tabla_con_organization_id_tiene_decision_rls(db: ModuleType) -> No
 _NO_LEEN_LA_ORGANIZACION: dict[str, list[dict[str, Any]]] = {
     "GET /api/v1/licitaciones": [{"etiqueta": 1}],
     "GET /api/v1/licitaciones/cursor": [{"etiqueta": 1}],
+    "GET /api/v1/licitaciones/ids": [{"etiqueta": 1}],
     "GET /api/v1/exports/download": [
         {"recurso": "pursuits"},
         {"format": "pdf", "limit": 50_000},
