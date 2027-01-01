@@ -37,17 +37,20 @@ export function resumenEnJuego(metrics: Pick<PursuitMetrics, "oportunidades_por_
   const porEstado = metrics.oportunidades_por_estado ?? [];
   const cuantas = (estado: string) => porEstado.find((fila) => fila.estado === estado)?.n ?? 0;
   const abiertas = porEstado.filter((fila) => !esTerminal(fila.estado));
+  const sumar = (valor: (fila: (typeof abiertas)[number]) => number) =>
+    abiertas.reduce((suma, fila) => suma + valor(fila), 0);
   // Una API anterior no trae `sin_decidir`; entonces, todas las de la fase.
-  const sinDecidir = (filas: typeof porEstado) => filas.reduce((suma, fila) => suma + (fila.sin_decidir ?? fila.n), 0);
+  const sinDecidir = (cuenta: typeof faltaPresentar) =>
+    sumar((fila) => (cuenta(fila.estado) ? (fila.sin_decidir ?? fila.n) : 0));
   return {
     fases: FASES_ABIERTAS.map(({ key }) => {
       const fila = porEstado.find(({ estado }) => estado === key);
       return { n: fila?.n ?? 0, importe: fila?.importe_eur ?? 0, sinImporte: fila?.sin_importe ?? 0 };
     }),
-    abiertas: abiertas.reduce((suma, fila) => suma + fila.n, 0),
-    importe: abiertas.reduce((suma, fila) => suma + (fila.importe_eur ?? 0), 0),
-    esperan: sinDecidir(porEstado.filter(({ estado }) => estado === "go_no_go")),
-    sinDecidir: sinDecidir(porEstado.filter(({ estado }) => faltaPresentar(estado))),
+    abiertas: sumar((fila) => fila.n),
+    importe: sumar((fila) => fila.importe_eur ?? 0),
+    esperan: sinDecidir((estado) => estado === "go_no_go"),
+    sinDecidir: sinDecidir(faltaPresentar),
     ganadas: cuantas("won"),
     perdidas: cuantas("lost"),
     retiradas: cuantas("withdrawn"),
@@ -70,8 +73,8 @@ export function ponderadoDe(
   const { pipeline_value_eur: importe, pipeline_sin_importe: sinImporte, pipeline_plazo_vencido: vencidas } = metrics;
   const partes = [
     // «Comparable»: puede tener importe, pero sin saber si lleva IVA.
-    sinImporte ? `${formatNumber(sinImporte)} sin importe comparable` : null,
-    vencidas ? `${formatNumber(vencidas)} fuera de plazo` : null,
+    sinImporte && `${formatNumber(sinImporte)} sin importe comparable`,
+    vencidas && `${formatNumber(vencidas)} fuera de plazo`,
   ].filter(Boolean);
   const fuera = partes.length ? `salvo ${partes.join(" y ")}` : null;
   return { importe: importe || !fuera ? importe : null, fuera };
@@ -82,9 +85,8 @@ export const GO_NO_GO = "Go/\u2060No\u2060-\u2060Go";
 
 /** Con la fase «Decisión» vacía puede haber otras sin decidir en las anteriores: no está todo decidido. */
 export function fraseDeDecision({ esperan, sinDecidir }: Pick<EnJuego, "esperan" | "sinDecidir">): string {
-  if (sinDecidir === 0) return "Todo decidido.";
-  if (esperan === 0) return `${formatNumber(sinDecidir)} aún sin decidir.`;
-  return esperan === 1 ? `1 espera tu ${GO_NO_GO}.` : `${esperan} esperan tu ${GO_NO_GO}.`;
+  if (!sinDecidir) return "Todo decidido.";
+  return esperan ? `${esperan} espera${esperan === 1 ? "" : "n"} tu ${GO_NO_GO}.` : `${sinDecidir} aún sin decidir.`;
 }
 
 const diaDe = (iso: string) => (iso.length > 10 ? diaISO(new Date(iso)) : iso);
