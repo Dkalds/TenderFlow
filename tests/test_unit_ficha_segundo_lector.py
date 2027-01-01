@@ -674,6 +674,31 @@ def test_sin_lotes_una_relectura_no_deja_la_ficha_en_mas_de_100(
     assert [c["weight_pct"] for c in facts["award_criteria"]] == quedan
 
 
+def test_al_corregir_una_de_mas_de_100_no_se_pierde_el_umbral_del_bloque(modelos, repos) -> None:
+    partes = [_criterio(60, _PRECIO), _criterio(40, _CALIDAD, nombre="Plan de trabajo")]
+    bloque = {
+        **_criterio(40, _TEXTOS[9], nombre="Juicio de valor"),
+        "evidence": [_CITA_9],
+        "minimum_threshold_points": 25,
+    }
+    nueva = _respuesta(_criterio(50, _PRECIO), partes[1])
+    facts = _releida(modelos, repos, nueva, award_criteria=[*partes, bloque])
+    leidos = [(c["weight_pct"], c["minimum_threshold_points"]) for c in facts["award_criteria"]]
+    assert leidos == [(50, None), (40, None), (None, 25)]
+
+
+def test_de_otra_version_una_lectura_incompleta_no_borra_los_criterios(modelos, repos) -> None:
+    antes = [
+        _criterio(60, _PRECIO),
+        _criterio(40, _CALIDAD, nombre="Calidad"),
+        {**_criterio(40, _TEXTOS[9], nombre="Juicio de valor"), "evidence": [_CITA_9]},
+    ]
+    dudosa = _respuesta(_criterio(30, _INVENTADA, nombre="Otro"))
+    dudosa = json.dumps(json.loads(dudosa) | {"extensions": [_prorroga(_TEXTOS[9])]})
+    facts = _releida(modelos, repos, dudosa, version="tender-facts-v7", award_criteria=antes)
+    assert [c["weight_pct"] for c in facts["award_criteria"]] == [60, 40, 40]
+
+
 @pytest.mark.parametrize(
     ("antes", "nueva"),
     [
@@ -682,8 +707,16 @@ def test_sin_lotes_una_relectura_no_deja_la_ficha_en_mas_de_100(
         ([60], [30]),
         ([60, 40, 40], [None, None]),
         ([100, 100], [None, None]),
+        ([92, 100], [10]),
     ],
-    ids=["todo sin peso", "uno sin peso", "menos peso", "pasaba de 100", "sumaba 200"],
+    ids=[
+        "todo sin peso",
+        "uno sin peso",
+        "menos peso",
+        "pasaba de 100",
+        "sumaba 200",
+        "10 por 192",
+    ],
 )
 def test_una_relectura_no_cambia_los_criterios_por_otros_con_menos_puntos(
     modelos, repos, antes, nueva

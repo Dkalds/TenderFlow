@@ -916,12 +916,16 @@ def _puntos(criterios: list[WeightedCriterion]) -> float:
     return sum(c.weight_pct or 0.0 for c in criterios)
 
 
-def _lejos_de_100(puntos: float) -> float:
-    return abs(puntos - 100.0)
-
-
 def _reparten_todo(criterios: list[WeightedCriterion]) -> bool:
-    return _lejos_de_100(_puntos(criterios)) <= TOLERANCIA_PESO
+    return abs(_puntos(criterios) - 100.0) <= TOLERANCIA_PESO
+
+
+def _corrigen(puntos: float, de_mas: float) -> bool:
+    """¿Vale más una lectura de ``puntos`` que otra que pasa de 100, sin lotes?
+
+    Si queda más cerca de 100 y trae más de la mitad: 92 sí, 10 no.
+    """
+    return puntos > 50.0 and abs(puntos - 100.0) < de_mas - 100.0
 
 
 def _cortes_que_faltan(
@@ -943,16 +947,14 @@ def _cortes_que_faltan(
 def _mejoran(nuevos: list[WeightedCriterion], facts: TenderFactSheet) -> bool:
     """¿Dice la pasada dedicada al menos lo que la general?
 
-    Si la general pasa de 100 cuenta un bloque y sus partes: vale la que quede más cerca
-    de 100, aunque le falte alguna. Con varios lotes puede estar bien y se queda.
+    Si la general pasa de 100 cuenta un bloque y sus partes, y basta con que la corrija
+    (:func:`_corrigen`). Con varios lotes puede estar bien y se queda.
     """
     generales = facts.award_criteria
     if not nuevos:
         return False
     if _puntos(generales) > _TOPE_PUNTOS:
-        return len(facts.lots) <= 1 and _lejos_de_100(_puntos(nuevos)) < _lejos_de_100(
-            _puntos(generales)
-        )
+        return len(facts.lots) <= 1 and _corrigen(_puntos(nuevos), _puntos(generales))
     return (_puntos(nuevos), len(nuevos)) >= (_puntos(generales), len(generales))
 
 
@@ -1257,9 +1259,9 @@ def _rescatar(
         for f in (extraccion.facts, antes, faltan)
     )
     con_lotes = max(len(antes.lots), len(extraccion.facts.lots)) > 1
+    comparable = misma or "award_criteria" in extraccion.incompletas
     if _reparten_todo(extraccion.facts.award_criteria) and (viejo <= _TOPE_PUNTOS or not con_lotes):
         # Están todos: lo guardado es un resumen de ellos o el mismo con otro nombre.
-        comparable = misma or "award_criteria" in extraccion.incompletas
         faltan.award_criteria = _cortes_que_faltan(
             antes.award_criteria if comparable else [], extraccion.facts.award_criteria
         )
@@ -1270,18 +1272,23 @@ def _rescatar(
                 "La lectura nueva trae menos criterios y con otro reparto que la ficha "
                 "guardada; se conserva la guardada."
             )
-        faltan.award_criteria = [c for c in faltan.award_criteria if not c.weight_pct]
+        sin_peso = [c for c in faltan.award_criteria if not c.weight_pct]
+        faltan.award_criteria = sin_peso + _cortes_que_faltan(
+            [c for c in faltan.award_criteria if c.weight_pct],
+            [*extraccion.facts.award_criteria, *sin_peso],
+        )
     # Un criterio releído sin peso, o con otro menor, da por corregido al guardado: si así
     # se pierden puntos, valen los criterios que había. El resto de la lectura sí entra.
     queda = nuevo + sum(c.weight_pct or 0.0 for c in faltan.award_criteria)
-    pierde = viejo - queda if con_lotes else _lejos_de_100(queda) - _lejos_de_100(viejo)
-    # Sin lotes, una que pasa de 100 no mejora ni a una sin pesos.
-    de_mas = antes.award_criteria and not con_lotes and viejo <= _TOPE_PUNTOS < queda
-    if (
-        misma
-        and not _reparten_todo(extraccion.facts.award_criteria)
-        and (pierde > TOLERANCIA_PESO or (viejo and not queda) or de_mas)
-    ):
+    if con_lotes:
+        peor = queda < viejo - TOLERANCIA_PESO
+    elif viejo > _TOPE_PUNTOS:
+        peor = not _corrigen(queda, viejo)
+    else:
+        # Sin lotes, una que pasa de 100 no mejora ni a una sin pesos.
+        peor = queda < viejo - TOLERANCIA_PESO or queda > _TOPE_PUNTOS
+    nuevos_bien = _reparten_todo(extraccion.facts.award_criteria)
+    if antes.award_criteria and comparable and peor and not nuevos_bien:
         extraccion.facts.award_criteria = []
         faltan.award_criteria = antes.award_criteria
     return faltan

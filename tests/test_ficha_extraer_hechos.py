@@ -278,12 +278,14 @@ def test_a_una_general_que_pasa_de_100_le_gana_una_a_la_que_le_falta_algo() -> N
     assert [c.weight_pct for c in resultado.facts.award_criteria] == [60, 25]
 
 
-def test_una_general_que_pasa_de_100_no_la_cambia_una_lectura_a_medias() -> None:
-    general = {"award_criteria": [*_CUADRO, _BLOQUE]}
-    with _llm(general, {"award_criteria": _CUADRO[2:]}):
+@pytest.mark.parametrize("bloques", [1, 3], ids=["140", "220"])
+@pytest.mark.parametrize("dedicada", [_CUADRO[2:], [_RESUMIDO]], ids=["15 puntos", "sin pesos"])
+def test_una_general_que_pasa_de_100_no_la_cambia_una_lectura_a_medias(bloques, dedicada) -> None:
+    general = {"award_criteria": [*_CUADRO, *[_BLOQUE] * bloques]}
+    with _llm(general, {"award_criteria": dedicada}):
         resultado = _extraer(_PAGINAS_CON_CUADRO)
 
-    assert len(resultado.facts.award_criteria) == 4
+    assert len(resultado.facts.award_criteria) == 3 + bloques
 
 
 def test_el_umbral_eliminatorio_de_la_general_no_se_pierde() -> None:
