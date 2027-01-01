@@ -16,6 +16,11 @@ import { MutationCache } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import { ApiError, esAborto, MENSAJE_SIN_CONEXION, mensajePorEstado } from "@/lib/api-client";
 
+interface AccionDeAviso {
+  label: string;
+  onClick: () => void;
+}
+
 /** Meta flags recognized by the global query/mutation feedback handlers. */
 export interface QueryFeedbackMeta extends Record<string, unknown> {
   /**
@@ -38,8 +43,11 @@ export interface QueryFeedbackMeta extends Record<string, unknown> {
    * usa la de siempre: el `detail` de la API en castellano.
    */
   errorDescription?: (error: unknown) => string | undefined;
-  /** Qué se puede hacer desde el aviso de error de una mutación. Con ella, el aviso dura más. */
-  accion?: { label: string; onClick: () => void };
+  /**
+   * Qué se puede hacer desde el aviso de error de una mutación. Con ella, el aviso dura más.
+   * Como función, la ofrece solo ante los errores que se arreglan así.
+   */
+  accion?: AccionDeAviso | ((error: unknown) => AccionDeAviso | undefined);
   /** Toast shown when a mutation succeeds. */
   successMessage?: string;
 }
@@ -300,9 +308,10 @@ export function notifyQueryError(error: unknown, meta?: QueryFeedbackMeta): void
  */
 export function notifyMutationError(error: unknown, meta?: QueryFeedbackMeta): void {
   if (meta?.silent || isAuthError(error)) return;
+  const accion = typeof meta?.accion === "function" ? meta.accion(error) : meta?.accion;
   toast.error(meta?.errorTitle ?? "La acción no se pudo completar", {
     description: meta?.errorDescription?.(error) ?? getErrorMessage(error, "accion"),
-    ...(meta?.accion && { action: meta.accion, duration: 30_000 }),
+    ...(accion && { action: accion, duration: 30_000 }),
   });
 }
 

@@ -7,6 +7,7 @@ error, y el aviso al operador no depende de que haya un webhook configurado.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import DEFAULT, MagicMock, patch
 
@@ -208,8 +209,9 @@ class TestPatchNotifica:
     @pytest.fixture(autouse=True)
     def ruta(self):
         """La ruta con sus colaboradores doblados: solicitud pendiente de alguien que ya entra."""
+        ahora = datetime.now(UTC).isoformat()
         with (
-            autenticado_como(principal_de_sesion(1, is_admin=True)),
+            autenticado_como(principal_de_sesion(1, is_admin=True, authenticated_at=ahora)),
             patch.multiple(
                 "api.routes.admin_solicitudes",
                 actualizar_estado=DEFAULT,

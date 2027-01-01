@@ -621,8 +621,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   elige la contraseña con la que va a entrar; la que escribió en el alta no
   sirve por sí sola, porque otro pudo darse de alta con su correo. Si la habían
   invitado a un equipo, entra ya dentro de él.
-- Sin el acceso concedido, el alta lo dice y no crea nada. Si se revoca, deja
-  de poder entrar con su contraseña (también con Google) y sus claves de API
+- Sin el acceso concedido, el alta lo dice y no crea nada. Si se revoca y no
+  entraba por otra vía, se le cierra la sesión en el momento, deja de poder entrar con su contraseña (también con Google) y sus claves de API
   personales dejan de funcionar.
 
 ### CU-32 — Revisar y exportar lo que cambió en la organización

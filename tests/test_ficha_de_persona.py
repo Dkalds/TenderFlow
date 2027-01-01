@@ -360,7 +360,11 @@ def test_si_quitar_los_dos_pasos_falla_a_mitad_se_puede_repetir(admin, correos, 
     assert (correos.call_count, len(_auditoria("user.totp_removed"))) == (1, 1)
 
 
-def test_quitar_los_dos_pasos_pide_haber_entrado_hace_poco(admin, correos):
+@pytest.mark.parametrize("accion", ["remove_totp", "send_password_link", "unlock_login"])
+def test_ayudar_a_entrar_en_una_cuenta_pide_haber_entrado_hace_poco(
+    admin, correos, con_acceso, accion
+):
+    con_acceso.add("ana@cliente.example")
     ana = _con_dos_pasos("ana@cliente.example")
     hace_mucho = datetime.now(UTC) - timedelta(
         seconds=settings.SENSITIVE_ACTION_MAX_AGE_SECONDS + 60
@@ -371,7 +375,7 @@ def test_quitar_los_dos_pasos_pide_haber_entrado_hace_poco(admin, correos):
             (hace_mucho.isoformat(), admin.user_id),
         )
 
-    respuesta = _accion(admin, ana.user_id, "remove_totp")
+    respuesta = _accion(admin, ana.user_id, accion)
 
     assert respuesta.status_code == 403
     assert respuesta.json()["type"].endswith("/errors/reauthentication-required")
@@ -381,13 +385,17 @@ def test_quitar_los_dos_pasos_pide_haber_entrado_hace_poco(admin, correos):
     assert _accion(admin, ana.user_id, "revoke_sessions").status_code == 200
 
 
-def test_una_clave_de_api_de_administrador_no_quita_los_dos_pasos(admin, correos):
+@pytest.mark.parametrize("accion", ["remove_totp", "send_password_link", "unlock_login"])
+def test_una_clave_de_api_de_administrador_no_ayuda_a_entrar_en_una_cuenta(
+    admin, correos, con_acceso, accion
+):
+    con_acceso.add("ana@cliente.example")
     ana = _con_dos_pasos("ana@cliente.example")
     clave = clave_de_prueba("ops", scopes="*", user_id=admin.user_id)
 
     respuesta = TestClient(admin.client.app).post(
         f"/api/v1/admin/users/{ana.user_id}/deactivate",
-        json={"action": "remove_totp"},
+        json={"action": accion},
         headers={"X-API-Key": clave},
     )
 

@@ -13,14 +13,15 @@ from typing import Literal, TypedDict, cast
 
 from db.audit import contar_en_24h, registrar_evento
 from db.connection import _PgConnAdapter
-from db.database import connect, connect_read
+from db.database import connect, connect_read, now_utc_iso
+from db.mcp_oauth import revocar_de_usuario_en
 from db.repositories.base import rows_to_dicts, typed_rows
 from shared.audit_events import (
     ACCESS_GRANT_GRANTED,
     ACCESS_GRANT_REVOKED,
     SOLICITUD_ACCESO_ESTADO,
 )
-from shared.auth_core import oauth_email_parts
+from shared.auth_core import oauth_email_allowed, oauth_email_parts
 from shared.concesiones_acceso import AccessGrantKind as AccessGrantKind
 from shared.concesiones_acceso import ConcesionInvalida as ConcesionInvalida
 from shared.concesiones_acceso import validar_concesion
@@ -95,9 +96,10 @@ _COLUMNAS = (
     "id, kind, value, active, granted_by, created_at, updated_at, revoked_at, granted_by_rule"
 )
 
-#: La primera sentencia de quien concede, persona o regla: sin él, dos trabajos
-#: pasarían un tope a la vez y una regla se apropiaría de lo que una persona está
-#: concediendo en ese momento.
+#: La primera sentencia de quien concede, persona o regla, y de quien revoca: sin él,
+#: dos trabajos pasarían un tope a la vez, una regla se apropiaría de lo que una
+#: persona está concediendo en ese momento, y dos revocaciones simultáneas verían
+#: cada una viva la concesión de la otra y no echarían a nadie.
 _UNA_CONCESION_A_LA_VEZ = "SELECT pg_advisory_xact_lock(hashtext('acceso_por_regla'))"
 
 #: Una concesión mal escrita se guardaría igual y no dejaría entrar a nadie.
@@ -149,14 +151,17 @@ def is_access_granted(email: str) -> bool:
         # Sin forma de dirección no hay nada que buscar: ni como email ni,
         # sobre todo, como dominio.
         return False
-    normalized, domain = partes
     with connect_read() as connection:
-        row = connection.execute(
-            "SELECT 1 FROM access_grants "
-            "WHERE active = TRUE AND ((kind = 'email' AND value = %s) "
-            "OR (kind = 'domain' AND value = %s)) LIMIT 1",
-            (normalized, domain),
-        ).fetchone()
+        return _concedido(connection, *partes)
+
+
+def _concedido(connection: _PgConnAdapter, normalized: str, domain: str) -> bool:
+    row = connection.execute(
+        "SELECT 1 FROM access_grants "
+        "WHERE active = TRUE AND ((kind = 'email' AND value = %s) "
+        "OR (kind = 'domain' AND value = %s)) LIMIT 1",
+        (normalized, domain),
+    ).fetchone()
     return row is not None
 
 
@@ -471,13 +476,45 @@ def _hay_decision_en_contra(connection: _PgConnAdapter, email: str, dominio: str
     return fila is None or bool(fila[0])
 
 
-def revoke_access(grant_id: int, *, revoked_by: int | None = None) -> AccessGrant | None:
-    """Revoca una concesión viva y lo audita en la misma transacción (ADR-039).
+def _cerrar_a_quien_ya_no_entra(connection: _PgConnAdapter, grant: AccessGrant) -> int:
+    """Cierra las sesiones y conexiones del MCP de quien entraba solo por ``grant``.
 
-    ``revoked_by`` queda en la concesión (v171) y como actor del evento.
+    La regla es la del login: no toca a un administrador, ni a quien sigue en la
+    lista estática o en otra concesión viva. Devuelve a cuántas cuentas.
+
+    shortcut: unas seis sentencias por cuenta, hacerlo en bloque si un dominio pasa
+    de cientos. Y mira ``users.email``: a quien entra por Google o Microsoft con una
+    dirección que cambió allí después del alta hay que cortarlo desde su ficha.
+    """
+    # Sin parámetro en la columna: solo hay dos clases y las dos son literales.
+    columna = "lower(email)" if grant["kind"] == "email" else "split_part(lower(email), '@', 2)"
+    cuentas = connection.execute(
+        f"SELECT id, email FROM users WHERE {columna} = %s AND is_admin = 0 ORDER BY id",
+        (grant["value"],),
+    ).fetchall()
+    cerradas = 0
+    for user_id, email in cuentas:
+        partes = oauth_email_parts(str(email))
+        if oauth_email_allowed(str(email)) or (partes and _concedido(connection, *partes)):
+            continue
+        connection.execute(
+            "UPDATE sessions SET revoked = 1, revoked_at = %s WHERE user_id = %s AND revoked = 0",
+            (now_utc_iso(), user_id),
+        )
+        revocar_de_usuario_en(connection, int(user_id))
+        cerradas += 1
+    return cerradas
+
+
+def revoke_access(grant_id: int, *, revoked_by: int | None = None) -> AccessGrant | None:
+    """Revoca una concesión viva, echa a quien entraba por ella y lo audita (ADR-039).
+
+    Todo en una transacción: si algo falla, el acceso sigue dado y se puede
+    repetir. ``revoked_by`` queda en la concesión (v171) y como actor del evento.
     ``None`` si no existe o ya estaba revocada: entonces no se audita nada.
     """
     with connect() as connection:
+        connection.execute(_UNA_CONCESION_A_LA_VEZ)
         cursor = connection.execute(
             "UPDATE access_grants SET active = FALSE, revoked_at = NOW(), updated_at = NOW(), "
             "revoked_by = %s "
@@ -494,7 +531,10 @@ def revoke_access(grant_id: int, *, revoked_by: int | None = None) -> AccessGran
             event_type=ACCESS_GRANT_REVOKED,
             user_id=revoked_by,
             resource=f"access_grant:{grant_id}",
-            detail={"kind": grant["kind"]},
+            detail={
+                "kind": grant["kind"],
+                "cuentas_cerradas": _cerrar_a_quien_ya_no_entra(connection, grant),
+            },
         )
     return grant
 

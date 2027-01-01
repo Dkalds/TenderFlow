@@ -7,13 +7,17 @@ Lo que se decide sin tocar la tabla se prueba en ``tests/test_auth_dynamic_grant
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import threading
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, call, patch
 
 import pytest
 
+from db import access_grants
 from db.access_grants import (
     ConcesionInvalida,
     grant_access,
@@ -23,9 +27,11 @@ from db.access_grants import (
     revoke_access,
 )
 from db.database import connect_read
+from db.mcp_oauth import guardar_cliente, guardar_token, listar_sesiones_usuario
 from db.repositories.organizations import OrganizationRepository
+from db.sessions import create_session, validate_session_principal
 from db.solicitudes_acceso import crear_solicitud, obtener_solicitud
-from db.users import deactivate_user
+from db.users import deactivate_user, set_admin
 from services.rate_limiting import reset_rate_limiter
 from tests.concesiones import conceder
 from tests.recorridos import exigir
@@ -38,7 +44,8 @@ RUTA = "/api/v1/admin/solicitudes-acceso"
 def admin(api_db) -> Iterator[int]:
     """Un usuario real (``granted_by`` y ``audit_log.user_id`` son FK) con la sesión puesta."""
     user_id = crear_usuario("admin-242@example.test", "Admin 242")
-    with autenticado_como(principal_de_sesion(user_id, is_admin=True)):
+    ahora = datetime.now(UTC).isoformat()
+    with autenticado_como(principal_de_sesion(user_id, is_admin=True, authenticated_at=ahora)):
         yield user_id
 
 
@@ -254,6 +261,102 @@ def test_revocar_desde_la_ruta_corta_los_logins_nuevos_y_deja_rastro(client, adm
     assert (accion, user_id, user_key) == ("access_grant.revoked", admin, str(admin))
     assert f"resource=access_grant:{grant_id}" in detalle
     assert "ana@example.com" not in str(detalle)
+
+
+def _entrar(email: str) -> tuple[int, str]:
+    """Una cuenta con la sesión abierta y un asistente conectado por MCP."""
+    user_id = crear_usuario(email)
+    guardar_cliente("cliente", "cliente", [], {})
+    guardar_token(
+        f"mcp-{email}",
+        kind="refresh",
+        client_id="cliente",
+        user_id=user_id,
+        family_id=f"familia-{email}",
+        scopes=[],
+        datos=None,
+        expires_at=datetime.now(UTC) + timedelta(days=1),
+    )
+    return user_id, create_session(user_id)
+
+
+@pytest.mark.parametrize(
+    ("kind", "value"), [("email", "ana@empresa.example"), ("domain", "empresa.example")]
+)
+def test_revocar_echa_a_quien_entraba_solo_por_esa_concesion(
+    admin, monkeypatch: pytest.MonkeyPatch, kind, value
+):
+    monkeypatch.setattr(
+        "db.access_grants.oauth_email_allowed", lambda email: email.startswith("fija@")
+    )
+    personas = ("ana", "concedida", "fija", "jefa")
+    abiertas = {nombre: _entrar(f"{nombre}@empresa.example") for nombre in personas}
+    abiertas["ajena"] = _entrar("ana@otra-empresa.example")
+    set_admin(abiertas["jefa"][0], True)
+    conceder("email", "concedida@empresa.example")
+    grant_id = conceder(kind, value)["id"]
+
+    assert revoke_access(grant_id, revoked_by=admin) is not None
+
+    dentro = {n for n, (_, token) in abiertas.items() if validate_session_principal(token)}
+    assert dentro == {"concedida", "fija", "jefa", "ajena"}
+    conectadas = {n for n, (uid, _) in abiertas.items() if listar_sesiones_usuario(uid)}
+    assert conectadas == dentro
+    [(*_, detalle)] = _rastro("access_grant.revoked")
+    assert '"cuentas_cerradas": 1' in detalle
+
+
+def test_dos_revocaciones_a_la_vez_no_dejan_dentro_a_quien_entraba_por_las_dos(
+    api_db, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr("db.access_grants.oauth_email_allowed", lambda _email: False)
+    _, token = _entrar("ana@empresa.example")
+    concesiones = [
+        conceder("email", "ana@empresa.example")["id"],
+        conceder("domain", "empresa.example")["id"],
+    ]
+    cerrar = access_grants._cerrar_a_quien_ya_no_entra
+    juntas = threading.Barrier(2)
+
+    def cerrar_a_la_vez(connection, grant):
+        # Espera a la otra antes y después de mirar; si van de una en una, no llega.
+        resultado = None
+        for paso in (lambda: cerrar(connection, grant), lambda: None):
+            with contextlib.suppress(threading.BrokenBarrierError):
+                juntas.wait(timeout=1)
+            resultado = resultado if resultado is not None else paso()
+        return resultado
+
+    monkeypatch.setattr(access_grants, "_cerrar_a_quien_ya_no_entra", cerrar_a_la_vez)
+    with ThreadPoolExecutor(2) as hilos:
+        assert all(hilos.map(revoke_access, concesiones))
+
+    assert validate_session_principal(token) is None
+
+
+@pytest.mark.parametrize("sesion", ["antigua", "clave_de_api"])
+def test_dar_acceso_pide_haber_entrado_hace_poco(client, api_db, avisar, sesion):
+    user_id = crear_usuario("admin-242@example.test")
+    solicitud_id = _solicitud("ana@empresa.example")
+    campos = (
+        {"auth_method": "api_key"}
+        if sesion == "clave_de_api"
+        else {"authenticated_at": "2026-01-01T00:00:00+00:00"}
+    )
+    with autenticado_como(principal_de_sesion(user_id, is_admin=True, **campos)):
+        respuestas = [
+            client.post(f"{RUTA}/grants", json={"kind": "email", "value": "ana@empresa.example"}),
+            client.patch(
+                f"{RUTA}/{solicitud_id}", json={"estado": "atendida", "conceder": "email"}
+            ),
+        ]
+        # Descartar no abre nada: no lo pide.
+        descartada = client.patch(f"{RUTA}/{solicitud_id}", json={"estado": "descartada"})
+
+    assert [r.status_code for r in respuestas] == [403, 403]
+    assert list_access_grants(include_inactive=True) == []
+    avisar.assert_not_called()
+    assert (descartada.status_code, _estado(solicitud_id)) == (200, "descartada")
 
 
 def test_conceder_el_dominio_de_un_correo_publico_desde_la_ruta_es_422(client, admin, avisar):

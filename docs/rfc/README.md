@@ -17,7 +17,7 @@ git log --diff-filter=D --name-only --format=%h -- docs/rfc
 
 <!-- BEGIN indice-rfc (generado por scripts/gen_rfc_index.py — no editar a mano) -->
 
-**20 RFC**, de los cuales **12** siguen abiertos. `approved` 4 · `draft` 1 · `implemented` 8 · `partially-implemented` 6 · `review` 1.
+**20 RFC**, de los cuales **12** siguen abiertos. `approved` 5 · `draft` 1 · `implemented` 8 · `partially-implemented` 6.
 
 **Criterio de `implemented`: que el código exista en el árbol, no que el PR se haya mergeado.** Un RFC cuyo código está pero cuyo PR quedó abierto está implementado; uno cuyo PR se mergeó sin dejar código, no.
 
@@ -40,6 +40,7 @@ Esta tabla se genera con `python scripts/gen_rfc_index.py`; CI la verifica con `
 |---|---|---|---|
 | [Retirar `user_key` del payload del webhook `watchlist_rule.matched`](2026-09-18-rfc-retirar-user-key-payload-watchlist-rule-matched.md) | `approved` | 2026-09-18 | — |
 | [Lo que la convención de la API dejó congelado: sobres de paginación, `type` de error por condición e idioma de las rutas](2026-11-08-rfc-convencion-api-lo-incompatible.md) | `approved` | 2026-11-08 | — |
+| [El asistente del cliente: un segundo perfil del MCP, atado a una persona y una organización](2026-12-26-rfc-asistente-de-cliente-por-mcp.md) | `approved` | 2026-12-26 | Aprobado el 2027-01-01. Código en el árbol y apagado (MCP_CLIENTES_ENABLED) hasta confirmar el encargo de tratamiento. mcp_server/perfiles.py, mcp_server/tools/organizacion.py, mcp_server/auth/proveedor.py, tests/test_mcp_perfil_cliente.py, tests/test_escenario_asistente_propio.py |
 | [Borrar sin preguntar las tablas y columnas que llevan 30 días retiradas](2026-12-30-rfc-borrar-lo-retirado.md) | `approved` | 2026-12-30 | — |
 | [Entrar en la misma cuenta con Google y con Microsoft, vinculando el segundo desde Ajustes](2026-12-30-rfc-vincular-microsoft.md) | `approved` | 2026-12-30 | — |
 | [Retirada de los endpoints antiguos de seguimiento (favoritos, empresas vigiladas y descartes) en favor de `/follows`](2026-09-19-rfc-retirada-endpoints-watchlist.md) | `draft` | 2026-09-19 | — |
@@ -57,7 +58,6 @@ Esta tabla se genera con `python scripts/gen_rfc_index.py`; CI la verifica con `
 | [De dónde sale la IP del cliente cuando la API está detrás de Vercel y del proxy de Render](2026-10-24-rfc-ip-del-cliente-tras-vercel-y-render.md) | `partially-implemented` | 2026-10-24 | Código en el árbol: cabecera x-tf-origin-secret en api/middleware.py, API_ORIGIN_SECRET en config/settings.py, web/src/lib/server-prefetch.ts, tests/test_unit_ip_cliente_origen.py y docs/runbooks/ip-del-cliente.md. Secreto puesto en Vercel y Render y verificado en el log de producción el 2026-11-07 (origen acreditado, IP pública y distinta por persona); api/diagnostico_proxy.py retirado ese día. Faltan los pasos 4-6 de la verificación de §7. |
 | [Acotar el `offset` de `/publico` y paginar el sitemap por cursor](2026-11-06-rfc-offset-publico.md) | `partially-implemented` | 2026-11-06 | El listado, en el árbol (2026-12-31): `_MAX_OFFSET_PUBLICO` en api/routes/publico.py, el mismo corte en web/src/app/(publico)/_components/paginacion.tsx y tests/test_unit_publico_cotas.py. Falta el cursor `despues_de` del sitemap y retirar su `offset`. |
 | [Retirada de las resoluciones del TACRC: conector, avisos, pantallas y `GET /resoluciones`](2026-12-31-rfc-retirada-tacrc.md) | `partially-implemented` | 2026-12-31 | Fase 1 en el árbol: sin conector ni avisos ni pantallas, y `[DEPRECADO 2027-04-01]` en api/routes/resoluciones.py. La fase 2, borrar la ruta y retirar la tabla, es a partir del 2027-04-01. |
-| [El asistente del cliente: un segundo perfil del MCP, atado a una persona y una organización](2026-12-26-rfc-asistente-de-cliente-por-mcp.md) | `review` | 2026-12-26 | Código en el árbol y apagado (MCP_CLIENTES_ENABLED); falta la aprobación del propietario. mcp_server/perfiles.py, mcp_server/tools/organizacion.py, mcp_server/auth/proveedor.py, tests/test_mcp_perfil_cliente.py, tests/test_escenario_asistente_propio.py |
 
 <!-- END indice-rfc -->
 
