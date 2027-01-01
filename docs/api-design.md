@@ -95,7 +95,7 @@ Los scopes los resuelve `api/scopes.py::required_scope_for_request` a partir del
 | `feature_flags:read` | GET | `/feature-flags` |
 | `feedback:read` | GET | `/feedback/asistente`, `/feedback/model-info`, `/feedback/queue`, `/feedback/stats`, `/feedback/taxonomia` |
 | `feedback:write` | POST | `/feedback`, `/feedback/asistente` |
-| `licitaciones:read` | GET/POST | `/licitaciones`, `/licitaciones/bulk-get`, `/licitaciones/cursor`, `/licitaciones/en-plazo`, `/licitaciones/search`, `/licitaciones/stream` |
+| `licitaciones:read` | GET/POST | `/licitaciones`, `/licitaciones/bulk-get`, `/licitaciones/cursor`, `/licitaciones/en-plazo`, `/licitaciones/fuera-de-plazo`, `/licitaciones/ids`, `/licitaciones/search`, `/licitaciones/stream` |
 | `licitaciones:write` | POST | `/licitaciones`, `/licitaciones/comparar` |
 | `models:read` | GET/POST | `/models` |
 | `notifications:read` | GET | `/me/notification-preferences`, `/notifications`, `/notifications/alerts`, `/notifications/baja` |

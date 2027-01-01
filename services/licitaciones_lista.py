@@ -20,7 +20,7 @@ from services.classification import cpv_nombre
 from services.normas import ENS, normas_de
 from services.rag.valor_en_cita import sin_lo_contradicho
 from services.renovaciones_prorroga import admite_prorroga
-from shared.dates import a_fecha, es_fecha_plausible
+from shared.dates import es_fecha_plausible, fecha_de_plazo
 from shared.duracion import meses_de
 from shared.geo import provincia_de
 from shared.identidad_placsp import es_fuente_placsp
@@ -69,8 +69,9 @@ def _codigo(valor: str | None) -> str | None:
     return normaliza_codigo(valor) if valor else None
 
 
-def _dia(valor: str | None) -> str | None:
-    dia = a_fecha(valor)
+def dia_publicado(valor: str | None) -> str | None:
+    """El día en Madrid, o ``None`` si la fuente no lo dio o escribió uno imposible."""
+    dia = fecha_de_plazo(valor)
     if dia is None or dia.year >= _ULTIMO_ANIO or not es_fecha_plausible(dia.isoformat()):
         return None
     return dia.isoformat()
@@ -120,8 +121,8 @@ def columnas_de_lista(
         # Con un decimal, 365 días son 12 meses; con dos serían 11,99 y «12 o más» los dejaría fuera.
         "duracion_meses": max(round(meses, 1), 0.1) if meses else None,
         "baja_esperada_pct": None if baja is None else round(baja * 100, 1),
-        "fecha_inicio": _dia(fila["fecha_inicio"]),
-        "fecha_fin": _dia(fila["fecha_fin"]),
+        "fecha_inicio": dia_publicado(fila["fecha_inicio"]),
+        "fecha_fin": dia_publicado(fila["fecha_fin"]),
     }
 
 
@@ -131,7 +132,8 @@ def nombres_de_grupos_cpv(grupos: Collection[str | None]) -> dict[str, str]:
     return {grupo: nombre for grupo, nombre in nombres.items() if nombre}
 
 
-def _certificaciones(ids: Sequence[str]) -> dict[str, list[str]]:
+def leer_certificaciones(ids: Sequence[str]) -> dict[str, list[str]]:
+    """Las que pide a la empresa cada pliego leído. Sin leer, no sale."""
     pedidas: dict[str, list[str]] = {}
     for lic, requisitos in TenderFactSheetsRepository().certificaciones(ids).items():
         try:
@@ -150,8 +152,8 @@ def _certificaciones(ids: Sequence[str]) -> dict[str, list[str]]:
 
 
 def certificaciones_pedidas(ids: Sequence[str]) -> Mapping[str, list[str]]:
-    """Las que pide a la empresa el pliego de cada abierta. Sin el pliego leído, no sale."""
-    return _CERTIFICACIONES.get(lambda: _certificaciones(ids))
+    """:func:`leer_certificaciones` de las abiertas, guardadas hasta la ingesta siguiente."""
+    return _CERTIFICACIONES.get(lambda: leer_certificaciones(ids))
 
 
 def olvidar_certificaciones() -> None:

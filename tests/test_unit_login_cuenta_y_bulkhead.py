@@ -619,6 +619,11 @@ def test_un_hueco_que_nunca_arranco_caduca_solo(sin_cupos: Any) -> None:
 _BUSQUEDAS = [
     ("GET", "/api/v1/licitaciones/cursor", "api.routes.licitaciones.listado._lic_repo.list_cursor"),
     ("GET", "/api/v1/licitaciones", "api.routes.licitaciones.listado._lic_repo.list_paginated"),
+    (
+        "GET",
+        "/api/v1/licitaciones/ids",
+        "api.routes.licitaciones.listado._lic_repo.ids_del_listado",
+    ),
     ("POST", "/api/v1/licitaciones/search", "services.licitaciones.search_advanced"),
     ("GET", "/api/v1/exports/download", "services.licitaciones.fetch_for_pdf"),
     ("GET", "/api/v1/search/global", "api.routes.search.buscar_global"),

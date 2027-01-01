@@ -81,6 +81,7 @@ _NO_IDENTIFICAN: dict[str, str] = {
     "GET /api/v1/analytics/scoring ids": "licitaciones",
     "GET /api/v1/exports/calendario.ics u": "persona del enlace, con firma",
     "GET /api/v1/licitaciones/cursor ids": "licitaciones",
+    "GET /api/v1/licitaciones/ids ids": "licitaciones",
     "GET /api/v1/licitaciones/{id_externo}/documentos/{documento_id}/paginas/{page_number} fin": (
         "posición en el texto"
     ),
@@ -681,6 +682,13 @@ _CAMPOS: list[Campo] = [
     _filtro("GET /api/v1/pursuits", "responsible_user_id", "duena"),
     _filtro("GET /api/v1/licitaciones", "etiqueta", "etiqueta_id"),
     _filtro("GET /api/v1/licitaciones/cursor", "etiqueta", "etiqueta_id"),
+    Campo(
+        "GET /api/v1/licitaciones/ids",
+        ("etiqueta",),
+        lambda yo, o: ({"etiqueta": o["etiqueta_id"]}, None),
+        ajeno='"ids":[]',
+        propio='"ids":["EXP-B"]',
+    ),
     _filtro("GET /api/v1/exports/download", "responsible_user_id", "duena", recurso="pursuits"),
     _filtro("GET /api/v1/exports/crm", "responsible_user_id", "duena"),
     _filtro("GET /api/v1/pursuits/actividad", "usuario", "duena"),
