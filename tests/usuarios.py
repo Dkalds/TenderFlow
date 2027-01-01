@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from typing import Any
 
 #: ``password_hash`` sintético: estas cuentas no inician sesión por contraseña.
@@ -60,6 +61,12 @@ def principal_de_sesion(user_id: int, **campos: Any) -> dict[str, Any]:
         "is_admin": False,
         **campos,
     }
+
+
+def administrador_recien_entrado(user_id: int) -> dict[str, Any]:
+    """Un administrador al que ``require_recent_session`` deja pasar."""
+    ahora = datetime.now(UTC).isoformat()
+    return principal_de_sesion(user_id, is_admin=True, authenticated_at=ahora)
 
 
 @contextmanager

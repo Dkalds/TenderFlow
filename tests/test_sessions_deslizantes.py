@@ -23,6 +23,7 @@ import db.sessions as sesiones
 from api.routes.dual_auth import require_recent_session
 from config.settings import settings
 from db.database import connect
+from db.users import deactivate_user
 from tests.usuarios import crear_usuario
 
 _VALID_PASSWORD = "P@ssw0rd1234"  # pragma: allowlist secret
@@ -232,17 +233,42 @@ def test_purge_borra_sesiones_mas_alla_del_techo(tmp_db: object) -> None:
         assert c.execute("SELECT 1 FROM sessions").fetchone() is None
 
 
-def test_purge_borra_las_revocadas_y_las_caducadas_hace_mas_de_30_dias(tmp_db: object) -> None:
-    viva, hace_29, hace_31, revocada = (_crear(f"u{i}@example.com") for i in range(4))
+@pytest.mark.parametrize("fin", ["expires_at", "revoked_at"])
+def test_purge_borra_las_caducadas_y_las_revocadas_hace_mas_de_30_dias(
+    tmp_db: object, fin: str
+) -> None:
+    viva, hace_29, hace_31 = (_crear(f"u{i}@example.com") for i in range(3))
     ahora = datetime.now(UTC)
-    _envejecer(hace_29, expires_at=ahora - timedelta(days=29))
-    _envejecer(hace_31, expires_at=ahora - timedelta(days=31))
-    sesiones.revoke_session(revocada)
+    if fin == "revoked_at":
+        sesiones.revoke_session(hace_29)
+        sesiones.revoke_session(hace_31)
+    _envejecer(hace_29, **{fin: ahora - timedelta(days=29)})
+    _envejecer(hace_31, **{fin: ahora - timedelta(days=31)})
 
-    assert sesiones.purge_expired_sessions() == 2
+    assert sesiones.purge_expired_sessions() == 1
     with connect() as c:
         quedan = {fila[0] for fila in c.execute("SELECT token_hash FROM sessions").fetchall()}
     assert quedan == {sesiones._hash_token(viva), sesiones._hash_token(hace_29)}
+
+
+def test_purge_cuenta_desde_el_alta_la_revocada_que_no_dice_cuando(tmp_db: object) -> None:
+    reciente, antigua = (_crear(f"u{i}@example.com") for i in range(2))
+    _envejecer(antigua, created_at=datetime.now(UTC) - timedelta(days=31))
+    with connect() as c:
+        c.execute("UPDATE sessions SET revoked = 1")
+
+    assert sesiones.purge_expired_sessions() == 1
+    assert _fila(reciente).revocada == 1
+
+
+def test_purge_no_conserva_las_revocadas_de_una_cuenta_cerrada(tmp_db: object) -> None:
+    """Su IP y su navegador ya no sirven para reconocer a nadie."""
+    user_id = crear_usuario("cerrada@example.com")
+    sesiones.create_session(user_id)
+    deactivate_user(user_id)
+    sesiones.revoke_all_sessions(user_id)
+
+    assert sesiones.purge_expired_sessions() == 1
 
 
 def test_revocar_es_idempotente_y_no_alcanza_a_otros_usuarios(tmp_db: object) -> None:

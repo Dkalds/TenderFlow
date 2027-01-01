@@ -79,7 +79,7 @@ def url_de_login() -> str | None:
     return url_absoluta("/login")
 
 
-def _cuerpo_acceso(empresa: str | None, enlace: str | None, email: str) -> tuple[str, str]:
+def _cuerpo_acceso(enlace: str | None, email: str) -> tuple[str, str]:
     """Texto plano y HTML del correo de acceso concedido.
 
     Se escribe entero aquí y no con la plantilla de alertas porque el
@@ -91,8 +91,9 @@ def _cuerpo_acceso(empresa: str | None, enlace: str | None, email: str) -> tuple
     contraseña —el enlace abre «Crear cuenta» con la dirección ya puesta— o
     entrar con Google. Hasta entonces solo se ofrecía Google, y quien no tenía
     cuenta de Google con esa dirección no tenía por dónde entrar.
+
+    Es igual para todos: no lleva ningún texto de la solicitud, tampoco la empresa.
     """
-    saludo = "Hola" if not empresa else f"Hola, equipo de {empresa}"
     pasos = (
         "Crea tu cuenta con esta misma dirección de correo y la contraseña que "
         "elijas, o entra con el botón «Continuar con Google» si esta dirección es "
@@ -104,24 +105,22 @@ def _cuerpo_acceso(empresa: str | None, enlace: str | None, email: str) -> tuple
     )
     enlace_alta = f"{enlace}?modo=registro&email={quote(email)}" if enlace else None
 
-    lineas = [f"{saludo}:", "", "Ya tienes acceso a Outvey.", "", pasos]
+    lineas = ["Hola:", "", "Ya tienes acceso a Outvey.", "", pasos]
     if enlace_alta and enlace:
         lineas += ["", f"Crear mi cuenta: {enlace_alta}", f"Entrar con Google: {enlace}"]
     lineas += ["", cierre, "", "— Outvey"]
     texto = "\n".join(lineas)
 
-    # `empresa` es texto que escribió el visitante en un formulario público: las
-    # piezas de `email_html` escapan todo lo que reciben.
     return texto, documento_de_cuenta(
         "Ya tienes acceso a Outvey",
-        [f"{saludo}:", pasos],
+        ["Hola:", pasos],
         accion=("Crear mi cuenta", enlace_alta) if enlace_alta else None,
         alternativa=("O entra con Google", enlace) if enlace else None,
         nota=cierre,
     )
 
 
-def notificar_acceso_concedido(*, email: str, empresa: str | None = None) -> bool:
+def notificar_acceso_concedido(*, email: str) -> bool:
     """Escribe a quien pidió acceso para decirle que ya puede entrar.
 
     Devuelve si el correo salió. **No lanza**: el cambio de estado de la
@@ -131,7 +130,7 @@ def notificar_acceso_concedido(*, email: str, empresa: str | None = None) -> boo
     justamente el fallo que este módulo existe para evitar.
     """
     enlace = url_de_login()
-    texto, cuerpo_html = _cuerpo_acceso(empresa, enlace, email)
+    texto, cuerpo_html = _cuerpo_acceso(enlace, email)
     enviado = enviar_email_transaccional(
         to_addr=email,
         subject=_ASUNTO_ACCESO,

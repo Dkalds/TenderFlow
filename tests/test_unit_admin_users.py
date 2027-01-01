@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -23,7 +24,8 @@ _CREDENCIALES = {
 
 @pytest.fixture()
 def client() -> Iterator[TestClient]:
-    with autenticado_como(principal_de_sesion(1, is_admin=True)):
+    recien_entrada = datetime.now(UTC).isoformat()
+    with autenticado_como(principal_de_sesion(1, is_admin=True, authenticated_at=recien_entrada)):
         yield TestClient(app)
 
 
@@ -36,8 +38,10 @@ def cuenta() -> Iterator[MagicMock]:
         "email": f"u{user_id}@x.com",
         "is_admin": 0,
     }
+    dobles.organizaciones_con_unico_owner.return_value = []
     nombres = (
         "get_user_by_id",
+        "organizaciones_con_unico_owner",
         "deactivate_user",
         "reactivate_user",
         "anonymize_account",
@@ -110,6 +114,17 @@ def test_anonimizar_cierra_la_cuenta_antes_de_purgar_los_documentos(client, cuen
     cuenta.anonymize_account.assert_called_once_with(7, "u7@x.com")
     for revocar in _CREDENCIALES:
         getattr(cuenta, revocar).assert_called_once_with(7)
+
+
+def test_no_se_anonimiza_a_quien_dejaria_equipos_sin_propietario(client, cuenta):
+    cuenta.organizaciones_con_unico_owner.return_value = ["Norte", "Sur"]
+
+    resp = client.post(f"{RUTA}/7/deactivate", json={"action": "anonymize"})
+
+    assert resp.status_code == 409
+    assert "«Norte», «Sur»" in resp.json()["detail"]
+    for accion in ("anonymize_account", "log_event", *_CREDENCIALES):
+        getattr(cuenta, accion).assert_not_called()
 
 
 def test_reactivar_no_revoca_credenciales(client, cuenta):

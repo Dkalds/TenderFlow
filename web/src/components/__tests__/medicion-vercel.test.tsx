@@ -22,3 +22,13 @@ it.each(["visitas", "rendimiento"])("a Vercel no le llega lo escrito en el Inves
     url: "https://outvey.example/login?utm_content=ficha",
   });
 });
+
+it.each(["visitas", "rendimiento"])(
+  "del dossier compartido a Vercel le llega la pantalla, no el enlace (%s)",
+  (medidor) => {
+    render(<MedicionVercel />);
+    expect(
+      montados[medidor].beforeSend({ type: "pageview", url: "https://outvey.example/compartido/SECRETO" }),
+    ).toEqual({ type: "pageview", url: "https://outvey.example/compartido/[token]" });
+  },
+);

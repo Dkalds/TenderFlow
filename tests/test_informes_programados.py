@@ -13,6 +13,7 @@ import pytest
 from db.repositories import notification_preferences as prefs
 from db.repositories import report_schedules
 from db.repositories.organizations import OrganizationRepository
+from db.users import deactivate_user
 from observability.mailer import (
     Adjunto,
     Mensaje,
@@ -218,6 +219,22 @@ def test_los_destinatarios_excluyen_a_quien_apago_el_informe(
     ]
 
 
+@pytest.mark.parametrize(
+    "lista", [["buzon@example.test"], None], ids=["buzon-externo", "sin-lista"]
+)
+def test_sin_miembros_activos_no_se_envia_a_nadie(
+    equipo: tuple[int, int], enviar: MagicMock, lista: list[str] | None
+) -> None:
+    _pursuit(equipo)
+    _programar(equipo[1], destinatarios=lista)
+    deactivate_user(equipo[0])
+
+    resumen = ejecutar(AHORA)
+
+    assert (resumen.sin_destinatarios, resumen.enviados) == (1, 0)
+    enviar.assert_not_called()
+
+
 def test_sin_oportunidades_no_se_envia_y_queda_en_ops_events(
     equipo: tuple[int, int], enviar: MagicMock
 ) -> None:
@@ -271,6 +288,31 @@ def test_sin_pdf_el_correo_sale_y_no_dice_que_lo_lleva(
     mensaje = enviar.call_args.args[0]
     assert mensaje.adjuntos == []
     assert "PDF adjunto" not in mensaje.html
+
+
+@pytest.mark.parametrize(
+    ("nombre", "sale"),
+    [
+        pytest.param("Equipo\r\nNorte", "Equipo Norte", id="varias-lineas"),
+        pytest.param("Equipo ejemplo.test/a", "organización {id}", id="direccion-web"),
+        # La organización personal de quien no puso su nombre.
+        pytest.param("ana@empresa.example", "ana@empresa.example", id="correo"),
+    ],
+)
+def test_el_nombre_de_la_organizacion_sale_en_una_linea_y_sin_direcciones_web(
+    equipo: tuple[int, int], enviar: MagicMock, nombre: str, sale: str
+) -> None:
+    """El informe también se puede mandar a direcciones de fuera del equipo."""
+    org_id = int(OrganizationRepository().create_organization(nombre, equipo[0])["id"])
+    _pursuit((equipo[0], org_id))
+    _programar(org_id, destinatarios=["fuera@otra.test"])
+
+    assert ejecutar(AHORA).enviados == 1
+
+    mensaje = enviar.call_args.args[0]
+    sale = sale.format(id=org_id)
+    assert mensaje.subject == f"Informe semanal de pipeline · {sale} · 2026-09-13"
+    assert f"{sale} · del 7 al 13 de septiembre" in texto_desde_html(mensaje.html)
 
 
 def test_un_fallo_del_proveedor_no_sella_la_ventana(

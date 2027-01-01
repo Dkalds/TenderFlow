@@ -28,11 +28,12 @@ from db.repositories.watchlist_rules import (
     reglas_sin_evaluar,
 )
 from db.repositories.webhooks import WebhookRepository
-from db.users import deactivate_user, reactivate_user
+from db.users import admin_granted_by, deactivate_user, is_admin, reactivate_user, set_admin
 from db.watchlist_empresas import WatchlistEmpresaEntry, add_entry, list_all
 from scheduler.jobs import event_dispatch
 from services.cartera import emitir_avisos_de_fin
 from services.deadline_reminders import check_pursuit_deadlines
+from services.gdpr import anonymize_account
 from services.pursuit_awards import _destinatarios as destinatarios_de_adjudicacion
 from services.pursuit_share_links import crear_enlace, leer_dossier_compartido, listar_enlaces
 from shared.dates import hoy_peninsular
@@ -50,14 +51,15 @@ def equipo(tmp_db):
     owner = crear_usuario("baja-owner@example.test")
     miembro = crear_usuario("baja-miembro@example.test")
     organization_id = int(repo.create_organization("Equipo de baja", owner)["id"])
+    otra = int(repo.create_organization("Otro equipo", miembro)["id"])
     repo.add_membership(organization_id, miembro, "admin")
 
-    def webhook(autor: int) -> int:
+    def webhook(autor: int, organizacion: int = organization_id) -> int:
         return WebhookRepository().create(
             name=f"de-{autor}",
             url=f"https://hooks.example.com/{autor}",
             event_types=["*"],
-            organization_id=organization_id,
+            organization_id=organizacion,
             created_by=autor,
         )[0]
 
@@ -78,6 +80,7 @@ def equipo(tmp_db):
         "miembro": miembro,
         "organization_id": organization_id,
         "webhook_miembro": webhook(miembro),
+        "webhook_miembro_en_otra": webhook(miembro, otra),
         "webhook_owner": webhook(owner),
     }
 
@@ -99,28 +102,106 @@ def _cambiar_rol(equipo: dict, rol: str, **campos: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("cambio", "conserva_el_perfil"),
+    ("cambio", "conserva_el_perfil", "sigue_en_las_demas"),
     [
         pytest.param(
-            lambda e: e["repo"].salir(e["organization_id"], e["miembro"]), False, id="se-va"
+            lambda e: e["repo"].salir(e["organization_id"], e["miembro"]), False, True, id="se-va"
         ),
         pytest.param(
-            lambda e: _cambiar_rol(e, "admin", status="revoked"), False, id="lo-retira-un-admin"
+            lambda e: _cambiar_rol(e, "admin", status="revoked"),
+            False,
+            True,
+            id="lo-retira-un-admin",
         ),
         # Webhooks e invitaciones solo los crea owner/admin; compartir el perfil, cualquiera.
-        pytest.param(lambda e: _cambiar_rol(e, "member"), True, id="pasa-a-member"),
+        pytest.param(lambda e: _cambiar_rol(e, "member"), True, True, id="pasa-a-member"),
+        pytest.param(
+            lambda e: anonymize_account(e["miembro"], "baja-miembro@example.test"),
+            False,
+            False,
+            id="borra-su-cuenta",
+        ),
+        # Se puede deshacer, así que conserva la membresía y con ella el perfil.
+        pytest.param(lambda e: deactivate_user(e["miembro"]), True, False, id="cuenta-de-baja"),
     ],
 )
-def test_quien_deja_de_ser_gestor_no_conserva_lo_que_lo_exige(equipo, cambio, conserva_el_perfil):
+def test_quien_deja_de_ser_gestor_no_conserva_lo_que_lo_exige(
+    equipo, cambio, conserva_el_perfil, sigue_en_las_demas
+):
     organization_id = equipo["organization_id"]
 
     cambio(equipo)
 
     assert not _webhook_activo(equipo["webhook_miembro"])
+    assert _webhook_activo(equipo["webhook_miembro_en_otra"]) is sigue_en_las_demas
     assert _webhook_activo(equipo["webhook_owner"]), "el webhook de otro no se toca"
     assert equipo["repo"].list_invitations(organization_id) == []
     perfil = get_user_profile(organization_id, user_id=equipo["owner"])
     assert (perfil is not None) is conserva_el_perfil
+
+
+@pytest.mark.parametrize(
+    "cierre",
+    [
+        pytest.param(lambda uid: deactivate_user(uid), id="cuenta-de-baja"),
+        pytest.param(
+            lambda uid: anonymize_account(uid, "baja-miembro@example.test"), id="borra-su-cuenta"
+        ),
+    ],
+)
+@pytest.mark.parametrize("antes", ["sale-y-vuelve", "sale", "sigue"])
+def test_cerrar_la_cuenta_no_apaga_lo_que_reactivo_otra_persona(equipo, cierre, antes):
+    """Quien enciende un webhook apagado lo ha revisado: desde ahí responde de él."""
+
+    def encender(activo: bool) -> None:
+        WebhookRepository().update(
+            equipo["webhook_miembro"],
+            name=None,
+            url=None,
+            event_types=None,
+            active=activo,
+            actor_id=equipo["owner"],
+        )
+
+    encender(True)  # ya lo estaba: no cambia de autor
+    if antes == "sigue":
+        encender(False)
+    else:
+        _cambiar_rol(equipo, "admin", status="revoked")
+    assert not _webhook_activo(equipo["webhook_miembro"])
+    encender(True)
+    if antes == "sale-y-vuelve":
+        _cambiar_rol(equipo, "admin")
+
+    cierre(equipo["miembro"])
+
+    assert _webhook_activo(equipo["webhook_miembro"])
+    assert not _webhook_activo(equipo["webhook_miembro_en_otra"])
+
+
+@pytest.mark.parametrize("ya_estaba_de_baja", [False, True])
+def test_una_cuenta_de_baja_no_vuelve_como_administradora(tmp_db, ya_estaba_de_baja):
+    exadministradora = crear_usuario("exadmin@example.test")
+    if ya_estaba_de_baja:
+        deactivate_user(exadministradora)
+    set_admin(exadministradora, True, granted_by="panel")
+
+    if not ya_estaba_de_baja:
+        deactivate_user(exadministradora)
+        assert not is_admin(exadministradora)
+    reactivate_user(exadministradora)
+
+    assert not is_admin(exadministradora)
+    assert admin_granted_by(exadministradora) is None
+
+
+def test_reactivar_una_cuenta_que_no_estaba_de_baja_no_le_quita_nada(tmp_db):
+    administradora = crear_usuario("admin-activa@example.test")
+    set_admin(administradora, True, granted_by="panel")
+
+    reactivate_user(administradora)
+
+    assert is_admin(administradora)
 
 
 def test_repetir_el_rol_de_admin_no_retira_nada(equipo):

@@ -14,7 +14,9 @@ related:
 
 > **Aprobado por el propietario el 2027-01-01**, con un cambio: todas piden la sesión
 > reciente del administrador, y ninguna se puede hacer con una clave de API. Alcanza también a
-> quitar un bloqueo de inicio de sesión (`unlock_login`), que este RFC no nombraba.
+> quitar un bloqueo de inicio de sesión (`unlock_login`), a reactivar una cuenta y a
+> hacer administrador a alguien, que este RFC no nombraba. Quitar ese rol y anonimizar una cuenta
+> la piden desde el #1161.
 
 ## Contexto
 

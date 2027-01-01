@@ -112,9 +112,9 @@ def export_user_profiles(user_id: int) -> list[dict[str, Any]]:
 
 def export_user_notifications(user_id: int) -> list[dict[str, Any]]:
     """Exporta las alertas in-app (user_notifications) del usuario."""
-    from services.notifications import get_user_alerts
+    from db.notifications import exportar_alertas_de_usuario
 
-    return get_user_alerts(limit=5000, user_id=user_id)
+    return exportar_alertas_de_usuario(user_id, limit=EXPORT_TOPES["notificaciones"])
 
 
 def export_feedback(user_id: int) -> list[dict[str, object]]:
@@ -154,17 +154,18 @@ def secciones_truncadas(secciones: Mapping[str, Sequence[object]]) -> dict[str, 
 def export_account_data(user_id: int) -> dict[str, list[dict[str, object]]]:
     """Lo que se guarda de la cuenta y no cubre ningún otro export (RGPD Art. 15/20).
 
-    La fila de ``users`` (sin credenciales), los accesos, las sesiones activas
-    (con el id público, nunca el hash), las preferencias de notificación, los
+    La fila de ``users`` (sin credenciales), los accesos, las sesiones, cerradas
+    incluidas (con el id público, nunca el hash), las preferencias de notificación, los
     descartes del Radar con su motivo y su puntuación (y las decisiones de equipo que
     restauró, sin su contenido), los votos del asistente, las tareas asignadas,
     las empresas que vigila (con su correo de aviso), los avisos por correo
     encolados o enviados, las consultas recientes del Investigador, sus llamadas
-    al MCP y las fichas de la biblioteca de su organización personal
+    al MCP, la concesión de acceso a su correo, los ajustes, los NIF y el informe
+    programado de su organización personal y las fichas de la biblioteca de esta
     (sin los ficheros, que se descargan desde ella): todo lo que el borrado alcanza.
     Las claves son nombres de fichero del ZIP.
     """
-    from db import sessions, users
+    from db import access_grants, sessions, users
     from db.repositories import (
         asistente_feedback,
         consultas_recientes,
@@ -175,6 +176,8 @@ def export_account_data(user_id: int) -> dict[str, list[dict[str, object]]]:
 
     return {
         "biblioteca_personal": biblioteca.exportar_personal(user_id),
+        "organizacion_personal": _organization_repo.exportar_personal(user_id),
+        "concesion_acceso": access_grants.exportar_de_usuario(user_id),
         "cuenta": users.export_account(user_id),
         "accesos": users.export_access_log(user_id),
         "sesiones": [
@@ -182,7 +185,7 @@ def export_account_data(user_id: int) -> dict[str, list[dict[str, object]]]:
                 "id": sessions.session_public_id(str(fila["token_hash"])),
                 **{k: v for k, v in fila.items() if k != "token_hash"},
             }
-            for fila in sessions.list_active_sessions(user_id)
+            for fila in sessions.exportar_de_usuario(user_id)
         ],
         "preferencias_notificacion": notification_preferences.listar(user_id),
         "entrega_avisos": notification_settings.exportar_de_usuario(user_id),
@@ -232,8 +235,9 @@ def anonymize_user_data(
     informes programados, reglas de watchlist por criterio, perfil de scoring,
     alertas in-app y sus marcas de lectura, descartes del Radar, seguimientos
     (``follows``), votos del asistente, consultas recientes del Investigador,
-    preferencias de notificación, de entrega y de correo, el segundo factor (TOTP), las tareas
-    asignadas y el nombre de la organización personal — todo lo persistido bajo
+    preferencias de notificación, de entrega y de correo, el segundo factor (TOTP), las
+    tareas asignadas y el nombre, los ajustes, la identidad fiscal y el informe
+    programado de la organización personal — todo lo persistido bajo
     ``user_key`` **o** ``user_id`` (v129: un borrado que sólo mirase la clave del
     correo actual dejaría vivo lo guardado con el anterior). Si se pasa ``key_id``
     (autenticación por API key), además revoca esa key.

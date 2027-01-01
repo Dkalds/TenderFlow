@@ -21,7 +21,6 @@ from fastapi.security import APIKeyHeader
 
 from api.auth import validate_api_key_credential
 from api.concurrency import run_db
-from api.routes._exports_comun import _exigir_lectura_del_tablero
 from api.routes.dual_auth import require_any_auth
 from api.tenancy import resolver_organizacion
 from db.audit import log_event
@@ -295,7 +294,6 @@ async def calendario_enlace(
 
     # El cuerpo es una credencial bearer: ningún caché, ni el del navegador.
     response.headers["Cache-Control"] = "private, no-store"
-    _exigir_lectura_del_tablero(ctx)
 
     user_id = int(ctx["user_id"])
     organization_id = await _organizacion_del_calendario(ctx["user_id"])

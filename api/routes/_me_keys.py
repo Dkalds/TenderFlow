@@ -199,6 +199,7 @@ def list_my_keys(ctx: Principal = Depends(require_any_auth)) -> MyApiKeysResult:
     responses={
         201: {"description": "Clave creada. El secreto solo se muestra aquí."},
         403: {"description": "Sesión no reciente, o scopes por encima del rol"},
+        409: {"description": "Ya tienes el máximo de claves activas"},
         422: {"description": "TTL fuera del rango permitido"},
     },
 )
@@ -315,6 +316,7 @@ async def revoke_my_key(
         400: {"description": "Falta key_id — la sesión no identifica qué key rotar"},
         403: {"description": "Requiere una sesión de navegador reciente"},
         404: {"description": "La key no existe o no pertenece al usuario"},
+        409: {"description": "Ya tienes el máximo de claves activas"},
     },
 )
 def rotate_my_key(

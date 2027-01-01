@@ -7,6 +7,9 @@ borrarlo con ella dejaría al equipo sin el dato con el que contrasta los pliego
 Leer el **código** de ``services/gdpr.py`` impide que alguien añada mañana ahí la línea
 que exporta o borra estas tablas. El último test ejecuta el export y el borrado contra
 la BD: es el que ve un ``DELETE`` añadido en un repositorio al que ese servicio llama.
+
+La organización **personal** es otra cosa: no hay empresa ni equipo detrás, y sus NIF son
+de su dueño. Se exportan y se borran con su cuenta (``tests/test_gdpr_cadena.py``).
 """
 
 from __future__ import annotations

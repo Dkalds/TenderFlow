@@ -151,7 +151,7 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
     for ruta, filas in {
         "db.users.export_account": [{"id": 3}],
         "db.users.export_access_log": [],
-        "db.sessions.list_active_sessions": [sesion],
+        "db.sessions.exportar_de_usuario": [sesion],
         "db.repositories.notification_preferences.listar": [],
         "db.repositories.notification_settings.exportar_de_usuario": [],
         "services.gdpr.radar_dismissals.exportar_de_usuario": [],
@@ -162,6 +162,8 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
         "services.gdpr._audit_repo.export_mcp": [],
         "services.gdpr.watchlist_empresas.exportar_de_usuario": [empresa],
         "services.gdpr._watchlist_repo.exportar_digests": [],
+        "services.gdpr._organization_repo.personal_de": None,
+        "db.access_grants.exportar_de_usuario": [],
     }.items():
         monkeypatch.setattr(ruta, MagicMock(return_value=filas))
 
@@ -184,6 +186,8 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
         "avisos_por_correo": [],
         "consultas_recientes": [{"consulta": "sap"}],
         "biblioteca_personal": [],
+        "organizacion_personal": [],
+        "concesion_acceso": [],
     }
 
 

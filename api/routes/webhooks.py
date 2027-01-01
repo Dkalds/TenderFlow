@@ -596,6 +596,7 @@ async def update(
         active=body.active,
         formato=body.formato,
         organization_id=organization_id,
+        actor_id=int(ctx["user_id"]),
     )
     if not found:
         raise HTTPException(status_code=404, detail="Webhook no encontrado.")
@@ -795,7 +796,12 @@ async def rotate_secret(
         401: {"description": "API key inválida"},
         403: {"description": "Scope insuficiente o sin permiso de escritura en la organización"},
         404: {"description": "El webhook no es de tu organización, o la entrega no es suya"},
-        409: {"description": "La entrega ya se completó o no guarda cuerpo que reenviar"},
+        409: {
+            "description": (
+                "La entrega ya se completó o no guarda cuerpo que reenviar, "
+                "o el webhook está inactivo"
+            )
+        },
     },
 )
 async def redeliver(
@@ -823,8 +829,16 @@ async def redeliver(
     from db.repositories.webhooks import encolar_reintento
 
     organization_id = int(ctx["organization_id"])
-    if await run_db(_repo.get_by_id, webhook_id, organization_id=organization_id) is None:
+    wh = await run_db(_repo.get_by_id, webhook_id, organization_id=organization_id)
+    if wh is None:
         raise HTTPException(status_code=404, detail="Webhook no encontrado.")
+    if not wh["active"]:
+        # El job no envía nada por un webhook apagado: un 202 prometería un reenvío
+        # que no va a ocurrir.
+        raise HTTPException(
+            status_code=409,
+            detail="El webhook está inactivo: actívalo antes de reenviar.",
+        )
 
     resultado = await run_db(
         encolar_reintento, delivery_id, webhook_id=webhook_id, ahora=now_utc_iso()

@@ -9,7 +9,7 @@ import pytest
 
 from db.database import connect
 from db.email_supresion import registrar_incidencia
-from db.events import get_events
+from db.events import get_events, pending_events
 from db.repositories import notification_preferences as prefs
 from db.repositories import notification_settings
 from db.repositories.cuentas import CuentasRepository
@@ -23,9 +23,16 @@ from db.watchlist_empresas import (
 )
 from observability.mailer import ResultadoEnvio
 from scheduler.competitor_alerts import check_and_notify
+from scheduler.jobs.event_dispatch import _sale_al_equipo, dispatch_pending
 from shared.dates import hoy_peninsular
+from shared.events import CATALOGO
 from tests.test_competitive import empresa_de, insert_contract, resolve
-from tests.usuarios import crear_usuario, crear_usuario_con_organizacion
+from tests.usuarios import (
+    crear_miembro,
+    crear_organizacion,
+    crear_usuario,
+    crear_usuario_con_organizacion,
+)
 
 _RIVAL = {"empresa": "Rival SL", "nif": "B99999997"}
 _ORGANO = "Ayuntamiento de Prueba"
@@ -278,6 +285,60 @@ def test_en_pausa_espera_el_correo_y_no_el_aviso_del_equipo(db, buzon: _Buzon) -
     assert check_and_notify() == 1
     assert "E-3" in buzon.mensajes[0].text
     assert len(get_events("licitacion", "E-3")) == 1
+
+
+@pytest.mark.parametrize("compartida", [False, True])
+def test_una_empresa_que_solo_se_vigila_en_privado_no_sale_al_equipo(
+    db, buzon: _Buzon, compartida: bool
+) -> None:
+    empresa = _contrato(db, "E-3", organo=_ORGANO)
+    org = crear_organizacion("privada")
+    _seguir_organo(org)
+    ana, bea = (crear_miembro(org, f"privada-{n}@example.test") for n in ("ana", "bea"))
+    _entrada(ana, org, empresa, "daily")
+    entrada = _entrada(bea, org, empresa, "daily")
+    if compartida:
+        with connect() as c:
+            c.execute(
+                "UPDATE watchlist_empresas SET visibility = 'organization' WHERE id = %s",
+                (entrada,),
+            )
+
+    check_and_notify()
+
+    (evento,) = pending_events()
+    assert evento["event_type"] == "competidor.adjudicacion_en_mi_segmento"
+    assert {s["user_id"] for s in evento["payload"]["seguidores"]} == {ana, bea}
+    assert _sale_al_equipo(evento, CATALOGO[evento["event_type"]]) is compartida
+
+
+def test_lo_que_se_comparte_despues_de_avisar_en_privado_sale_al_equipo_una_vez(
+    db, buzon: _Buzon
+) -> None:
+    empresa = _contrato(db, "E-3", organo=_ORGANO)
+    org = crear_organizacion("luego-compartida")
+    _seguir_organo(org)
+    ana, bea = (crear_miembro(org, f"luego-{n}@example.test") for n in ("ana", "bea"))
+    _entrada(ana, org, empresa, "daily")
+    check_and_notify()
+    dispatch_pending()
+
+    entrada = _entrada(bea, org, empresa, "daily")
+    with connect() as c:
+        c.execute(
+            "UPDATE watchlist_empresas SET visibility = 'organization', last_notified_at = NULL"
+        )
+    assert entrada
+    for _ in range(2):
+        check_and_notify()
+    dispatch_pending()
+
+    privado, equipo = get_events("licitacion", "E-3")
+    spec = CATALOGO[privado["event_type"]]
+    assert [_sale_al_equipo(e, spec) for e in (privado, equipo)] == [False, True]
+    with connect() as c:
+        campana = c.execute("SELECT user_id FROM user_notifications ORDER BY user_id").fetchall()
+    assert [fila[0] for fila in campana] == [ana, bea]
 
 
 def test_es_un_correo_de_producto_y_dice_como_dejar_de_vigilar(

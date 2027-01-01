@@ -6,16 +6,21 @@ La lógica de ventanas y destinatarios, sin base, está en
 
 from __future__ import annotations
 
+import json
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 
-from db import connection
+from db import connection, radar_dismissals
 from db.database import connect, connect_read
 from db.notifications import listar_alertas
+from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuits import PursuitRepository
 from db.repositories.watchlist import WatchlistRepository
+from db.repositories.webhooks import WebhookRepository
+from db.users import deactivate_user
 from scheduler.jobs import event_dispatch
 from services.deadline_reminders import _notificar_favoritos, check_all_users_deadlines
 from services.notifications import get_user_alerts
@@ -24,12 +29,7 @@ from shared.dates import hoy_peninsular
 from shared.dto import PursuitCreate
 from shared.identity import user_key_from_email
 from tests.escenarios import sembrar_licitacion
-from tests.usuarios import (
-    crear_miembro,
-    crear_organizacion,
-    crear_usuario,
-    crear_usuario_con_organizacion,
-)
+from tests.usuarios import crear_miembro, crear_organizacion, crear_usuario_con_organizacion
 
 _ALICE = "alice@example.test"
 
@@ -55,11 +55,20 @@ def _licitacion(id_externo: str, **fechas: str) -> None:
     sembrar_licitacion(id_externo, f"Licitación {id_externo}", **{**base, **fechas})
 
 
-def _favorito(user_id: int, organizacion: int, id_externo: str, **fechas: str) -> None:
+def _favorito(
+    user_id: int, organizacion: int, id_externo: str, *, visibility: str = "private", **fechas: str
+) -> None:
     _licitacion(id_externo, **fechas)
     WatchlistRepository().add_item(
-        user_id=user_id, id_externo=id_externo, organization_id=organizacion
+        user_id=user_id, id_externo=id_externo, organization_id=organizacion, visibility=visibility
     )
+
+
+def _oportunidad(responsable: int, organizacion: int, id_externo: str) -> None:
+    alta = PursuitCreate(
+        licitacion_id=id_externo, organization_id=organizacion, responsible_user_id=responsable
+    )
+    create_pursuit(responsable, alta)
 
 
 def _favorito_legado(
@@ -84,6 +93,10 @@ def _campana(monkeypatch: pytest.MonkeyPatch, user_id: int) -> list[tuple[str, s
     monkeypatch.setattr(event_dispatch, "_canal_webhook", lambda _e, _s: 0)
     monkeypatch.setattr(event_dispatch, "_canal_cache", lambda: None)
     event_dispatch.dispatch_pending()
+    return _ya_en_la_campana(user_id)
+
+
+def _ya_en_la_campana(user_id: int) -> list[tuple[str, str]]:
     with connect_read() as c:
         filas = c.execute(
             "SELECT type, licitacion_id FROM user_notifications WHERE user_id = %s", (user_id,)
@@ -239,7 +252,7 @@ def test_check_all_users_lee_por_lote_y_no_por_usuario(
     assert check_all_users_deadlines() == 2
     con_uno = len(lecturas)
 
-    otros = [crear_usuario(f"lote{i}@example.test") for i in range(6)]
+    otros = [crear_miembro(organizacion, f"lote{i}@example.test") for i in range(6)]
     for i, user_id in enumerate(otros, start=1):
         _favorito(user_id, organizacion, f"EXP-L{i}", **en_plazo)
     renovacion = {"fecha_fin": _iso_in(5), "fecha_publicacion": _iso_in(-3)[:10]}
@@ -294,6 +307,118 @@ def test_un_favorito_legacy_sin_organizacion_no_genera_un_aviso_invisible(
 
     assert _notificar_favoritos([alice], {}) == 0
     assert _campana(monkeypatch, alice) == []
+
+
+@pytest.fixture()
+def al_webhook(monkeypatch: pytest.MonkeyPatch, organizacion: int) -> list[dict[str, Any]]:
+    """Los recordatorios que recibe el webhook del equipo."""
+    recibidos: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        "db.webhooks.entregar_firmado",
+        lambda **kw: recibidos.append(json.loads(kw["body"])["data"]) or True,
+    )
+    WebhookRepository().create(
+        name="Equipo",
+        url="https://hooks.example.test/equipo",
+        event_types=["plazo.*", "renovacion.*"],
+        organization_id=organizacion,
+    )
+    return recibidos
+
+
+def _pasada() -> None:
+    check_all_users_deadlines()
+    event_dispatch.dispatch_pending()
+
+
+def _avisos(recibidos: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    return sorted((d["aviso"].split(":")[0], d["id_externo"]) for d in recibidos)
+
+
+def test_al_webhook_del_equipo_no_sale_lo_que_es_de_una_persona(
+    organizacion: int, alice: int, al_webhook: list[dict[str, Any]]
+) -> None:
+    """El favorito privado y el aplazamiento se quedan en la campana de su dueña."""
+    plazo = {"fecha_limite": _iso_in(5)}
+    _favorito(alice, organizacion, "EXP-PRIVADO", fecha_fin=_iso_in(5), **plazo)
+    _favorito(alice, organizacion, "EXP-COMPARTIDO", visibility="organization", **plazo)
+    _licitacion("EXP-OPORTUNIDAD", **plazo)
+    _oportunidad(alice, organizacion, "EXP-OPORTUNIDAD")
+    radar_dismissals.add(
+        "EXP-APLAZADO",
+        user_id=alice,
+        organization_id=organizacion,
+        hasta=_iso_in(-1),
+        accion="posponer",
+    )
+    _pasada()
+
+    del_equipo = [("deadline_7", "EXP-COMPARTIDO"), ("deadline_7", "EXP-OPORTUNIDAD")]
+    assert _avisos(al_webhook) == del_equipo
+    assert not any("personal" in datos for datos in al_webhook)
+    assert _ya_en_la_campana(alice) == [
+        *del_equipo,
+        ("deadline_7", "EXP-PRIVADO"),
+        ("radar_recordatorio", "EXP-APLAZADO"),
+        ("renovacion_7", "EXP-PRIVADO"),
+    ]
+
+
+def test_el_webhook_de_su_organizacion_personal_si_recibe_lo_suyo(
+    al_webhook: list[dict[str, Any]],
+) -> None:
+    """Ahí no hay nadie más: el webhook es de la misma persona que el favorito. El de la
+    instancia, no, y no lo recibe."""
+    sola, personal = crear_usuario_con_organizacion("sola@example.test")
+    for nombre, organizacion in (("mio", personal), ("instancia", None)):
+        WebhookRepository().create(
+            name=nombre,
+            url=f"https://hooks.example.test/{nombre}",
+            event_types=["plazo.*"],
+            organization_id=organizacion,
+        )
+    _favorito(sola, personal, "EXP-MIO", fecha_limite=_iso_in(5))
+    _pasada()
+
+    assert _avisos(al_webhook) == [("deadline_7", "EXP-MIO")]
+
+
+def test_la_oportunidad_avisa_al_equipo_aunque_su_responsable_ya_la_tuviera_en_favoritos(
+    organizacion: int, alice: int, al_webhook: list[dict[str, Any]]
+) -> None:
+    """Guardarlo primero y abrir la oportunidad después es el orden habitual."""
+    _favorito(alice, organizacion, "EXP-1", fecha_limite=_iso_in(5))
+    _pasada()
+    assert al_webhook == []
+
+    _oportunidad(alice, organizacion, "EXP-1")
+    for _ in range(2):
+        _pasada()
+        assert _avisos(al_webhook) == [("deadline_7", "EXP-1")]
+    # La persona ya lo sabía: su campana no lo repite.
+    assert _ya_en_la_campana(alice) == [("deadline_7", "EXP-1")]
+
+
+@pytest.mark.parametrize(
+    "se_va",
+    [
+        pytest.param(OrganizationRepository().salir, id="sale-del-equipo"),
+        pytest.param(lambda _org, persona: deactivate_user(persona), id="cuenta-de-baja"),
+    ],
+)
+def test_los_favoritos_de_quien_ya_no_esta_no_generan_recordatorios(
+    organizacion: int, alice: int, se_va: Callable[[int, int], object]
+) -> None:
+    plazo = {"fecha_limite": _iso_in(5)}
+    _favorito(alice, organizacion, "EXP-PRIVADO", **plazo)
+    _favorito(alice, organizacion, "EXP-COMPARTIDO", visibility="organization", **plazo)
+    _favorito_legado(alice, _ALICE, organizacion, "EXP-LEGADO", **plazo)
+    bruno = crear_miembro(organizacion, "bruno@example.test")
+    _favorito(bruno, organizacion, "EXP-BRUNO", **plazo)
+    se_va(organizacion, alice)
+
+    assert check_all_users_deadlines() == 1
+    assert _claves_del_outbox() == {("deadline_7", "EXP-BRUNO", str(bruno), str(organizacion))}
 
 
 def test_deadline_rows_incluye_lo_publicado_desde_el_horizonte_aunque_cierre_lejos(

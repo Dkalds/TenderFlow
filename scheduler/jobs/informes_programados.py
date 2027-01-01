@@ -85,13 +85,17 @@ def _destinatarios(fila: ProgramacionRow) -> list[tuple[int | None, str]]:
     que consultar, y darse de baja de ellos es quitarlos de la lista.
 
     Quien fue miembro y ya no lo es, o tiene la cuenta de baja, no recibe nada
-    aunque su correo siga en la lista: no es un correo externo.
+    aunque su correo siga en la lista: no es un correo externo. Y si a la
+    organización no le queda nadie activo, no recibe nadie: no hay quien lo pida
+    ni quien pueda apagarlo.
     """
     from db.repositories.organizations import OrganizationRepository
 
     organization_id = int(fila["organization_id"])
     repo = OrganizationRepository()
     dentro = {uid for org, uid in repo.membresias_con_cuenta_activa() if org == organization_id}
+    if not dentro:
+        return []
     miembros = [m for m in repo.list_members(organization_id) if str(m.get("email") or "").strip()]
     activos = [m for m in miembros if int(m["user_id"]) in dentro]
     explicitos = [str(c).strip() for c in fila.get("destinatarios") or [] if str(c).strip()]

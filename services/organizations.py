@@ -18,7 +18,7 @@ from db.repositories.organizations import Invitacion, OrganizationRepository
 from db.repositories.pursuits import Relevo
 from db.users import get_active_user_by_email_ci
 from observability.logging import get_logger
-from services.email_html import documento_de_cuenta
+from services.email_html import documento_de_cuenta, nombre_en_correo
 from services.jobs import TIPO_ACCESO_INVITADO, enqueue, solicitar_despacho_de_eventos
 from shared.dto import (
     OrganizationInvitationOut,
@@ -405,15 +405,18 @@ def _invitation_signature_valid(raw: str) -> bool:
 
 
 def _invitation_status(row: Invitacion) -> str:
-    """Estado derivado de las tres marcas de tiempo de la fila."""
+    """Estado derivado de las tres marcas de tiempo de la fila.
+
+    También sale ``expired`` la de quien ya no gestiona el equipo: no se puede
+    canjear, y lo que toca es lo mismo, que otro gestor la reenvíe.
+    """
     if row.get("accepted_at") is not None:
         return "accepted"
     if row.get("revoked_at") is not None:
         return "revoked"
     expires_at = row.get("expires_at")
-    if isinstance(expires_at, datetime) and expires_at <= datetime.now(UTC):
-        return "expired"
-    return "invited"
+    caducada = isinstance(expires_at, datetime) and expires_at <= datetime.now(UTC)
+    return "expired" if caducada or not row.get("emisor_gestiona", True) else "invited"
 
 
 def _to_invitation_dto(row: Invitacion) -> OrganizationInvitationOut:
@@ -466,12 +469,14 @@ def _send_invitation_email(email: str, organization_name: str, token: str) -> bo
         return False
     invite_url = f"{login_url}?invitacion={quote(token)}"
 
-    motivo = f"Te han invitado a unirte a «{organization_name}» en Outvey."
+    nombre = nombre_en_correo(organization_name)
+    equipo = f"«{nombre}»" if nombre else "una organización"
+    motivo = f"Te han invitado a unirte a {equipo} en Outvey."
     caducidad = f"El enlace caduca en {INVITATION_TTL_DAYS} días y solo puede usarse una vez."
     nota = "Si no esperabas esta invitación, ignora este correo."
     enviado = enviar_email_transaccional(
         to_addr=email,
-        subject=f"Te han invitado a {organization_name} en Outvey",
+        subject=f"Te han invitado a {nombre or equipo} en Outvey",
         texto=f"{motivo}\n\n{caducidad}\n\n{invite_url}\n\n{nota}",
         html=documento_de_cuenta(
             "Te han invitado a un equipo",
@@ -896,8 +901,8 @@ def borrar_organizacion(
     **Qué se borra y qué no** lo fija ADR-030 §D: el dato corporativo
     —oportunidades, comentarios, capacidades, claves de organización— muere con
     ella, porque sin la organización no tiene dueño. También cae lo que cada
-    miembro guardó en ella —perfil de scoring, favoritos, reglas—: su FK es
-    ``ON DELETE CASCADE``. Lo de sus otras organizaciones no se toca.
+    miembro guardó en ella —perfil de scoring, favoritos, reglas, descartes—. Lo
+    de sus otras organizaciones no se toca.
 
     Devuelve el recuento de lo borrado, para el registro de auditoría.
     """

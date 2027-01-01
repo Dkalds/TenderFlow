@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any
@@ -18,6 +19,8 @@ from db.repositories.renovaciones import (
     totales_ventana,
     vencimientos_de_la_ventana,
 )
+from db.repositories.webhooks import WebhookRepository
+from scheduler.jobs.event_dispatch import dispatch_pending
 from scheduler.kpi_precompute import run_kpi_precompute
 from services import avisos_renovacion_segmento as productor
 from services import segmento_renovaciones as segmentos
@@ -27,7 +30,12 @@ from services.cartera import emitir_avisos_de_fin
 from services.renovaciones_prorroga import sumar_meses
 from services.vencimientos_de_reglas import VENTANA, vencimientos_de_reglas
 from services.watchlist_rules import WatchlistRule, create_rule
-from tests.usuarios import crear_usuario, crear_usuario_con_organizacion
+from tests.usuarios import (
+    crear_miembro,
+    crear_organizacion,
+    crear_usuario,
+    crear_usuario_con_organizacion,
+)
 
 HOY = date.today()
 
@@ -103,6 +111,26 @@ def _ids(payload: dict[str, Any]) -> set[str]:
 def ana(tmp_db) -> tuple[int, int]:
     """``(user_id, org_id)``."""
     return crear_usuario_con_organizacion("segmento-ana@example.test")
+
+
+@pytest.fixture()
+def cuerpos(monkeypatch) -> list[dict[str, Any]]:
+    """Lo que sale por los webhooks, sin red."""
+    entregados: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        "db.webhooks.entregar_firmado",
+        lambda **kw: entregados.append(json.loads(kw["body"])["data"]) or True,
+    )
+    return entregados
+
+
+def _webhook(nombre: str, organization_id: int | None) -> None:
+    WebhookRepository().create(
+        name=nombre,
+        url=f"https://hooks.example.test/{nombre}",
+        event_types=["renovacion.*"],
+        organization_id=organization_id,
+    )
 
 
 @pytest.fixture()
@@ -252,6 +280,59 @@ def test_la_regla_compartida_avisa_solo_a_su_duena_en_su_organizacion(ana):
     assert evento["event_type"] == productor.EVENTO
     assert evento["organization_id"] == ana[1]
     assert bea not in {s["user_id"] for s in evento["payload"]["seguidores"]}
+
+
+@pytest.mark.parametrize(
+    ("al_evaluar", "antes_de_repartir", "sale"),
+    [
+        ("organization", None, True),
+        ("private", None, False),
+        ("private", "UPDATE watchlist_rules SET visibility = 'organization'", False),
+        ("organization", "UPDATE watchlist_rules SET visibility = 'private'", False),
+        ("organization", "UPDATE watchlist_rules SET active = 0", False),
+        (
+            "organization",
+            "UPDATE domain_events "
+            "SET payload_json = (payload_json::jsonb - 'regla_compartida')::text",
+            False,
+        ),
+    ],
+    ids=["compartida", "privada", "pasa-a-compartida", "pasa-a-privada", "se-pausa", "sin-marca"],
+)
+def test_al_webhook_del_equipo_solo_sale_la_regla_que_era_y_sigue_siendo_compartida(
+    tmp_db, cuerpos, al_evaluar, antes_de_repartir, sale
+):
+    """La campana de su dueña no depende de eso: es suya en todos los casos."""
+    equipo = crear_organizacion("segmento-equipo")
+    ana = (crear_miembro(equipo, "segmento-ana@example.test"), equipo)
+    _webhook("equipo", equipo)
+    _contrato("SEG-1", _en_meses(5))
+    regla = _regla(*ana, tecnologia="SAP", visibility=al_evaluar)
+    assert productor.emitir_vencimientos_de_segmentos() == 1
+    if antes_de_repartir:
+        _ejecutar(antes_de_repartir)
+    dispatch_pending()
+
+    assert [datos["rule_id"] for datos in cuerpos] == ([regla] if sale else [])
+    assert not any("regla_compartida" in datos for datos in cuerpos)
+    with connect() as c:
+        campana = c.execute("SELECT user_id, rule_id FROM user_notifications").fetchall()
+    assert [tuple(fila) for fila in campana] == [(ana[0], regla)]
+
+
+@pytest.mark.parametrize("en_pausa", [False, True])
+def test_la_regla_privada_sale_por_el_webhook_de_la_organizacion_personal(ana, cuerpos, en_pausa):
+    """Ahí no hay nadie más. El de la instancia lo leen otros y no la recibe."""
+    _webhook("mio", ana[1])
+    _webhook("instancia", None)
+    _contrato("SEG-1", _en_meses(5))
+    regla = _regla(*ana, tecnologia="SAP")
+    assert productor.emitir_vencimientos_de_segmentos() == 1
+    if en_pausa:
+        _ejecutar("UPDATE watchlist_rules SET active = 0")
+    dispatch_pending()
+
+    assert [datos["rule_id"] for datos in cuerpos] == ([] if en_pausa else [regla])
 
 
 def test_quien_dejo_la_organizacion_no_recibe_el_aviso(con_regla_sap):

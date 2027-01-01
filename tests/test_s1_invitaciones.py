@@ -172,6 +172,59 @@ def test_una_invitacion_caducada_o_revocada_no_se_puede_canjear(
     assert svc.accept_invitations_for_email(invitada, _INVITADA) == 0
 
 
+@pytest.mark.parametrize(
+    "cambio",
+    [
+        "UPDATE organization_memberships SET status = 'revoked' WHERE user_id = %s",
+        "UPDATE organization_memberships SET role = 'member' WHERE user_id = %s",
+        "DELETE FROM organization_memberships WHERE user_id = %s",
+        "UPDATE users SET deactivated_at = now()::text WHERE id = %s",
+    ],
+    ids=["salio", "ya-no-gestiona", "sin-membresia", "cuenta-cerrada"],
+)
+def test_la_invitacion_de_quien_ya_no_gestiona_el_equipo_no_se_canjea(
+    equipo, invitacion, correos, cambio
+):
+    """Se mira al canjear: una fila que ninguna baja anuló tampoco da entrada."""
+    owner, organization_id = equipo
+    invitada = crear_usuario(_INVITADA)
+    with connect() as conn:
+        conn.execute(cambio, (owner,))
+
+    with pytest.raises(svc.OrganizationInvitationNotFoundError):
+        svc.accept_invitation_token(invitada, _INVITADA, correos[0]["token"])
+    assert OrganizationRepository().accept_invitation_by_id(invitacion.id, invitada) == []
+    assert svc.accept_invitations_for_email(invitada, _INVITADA) == 0
+    assert OrganizationRepository().get_active_membership(organization_id, invitada) is None
+
+
+def test_la_lista_dice_que_ya_no_vale_y_otro_gestor_la_reenvia(equipo, correos):
+    """La lista y el canje aplican la misma regla: lo que no abre no sale pendiente."""
+    admin = crear_usuario("admin@example.test")
+    OrganizationRepository().add_membership(equipo[1], admin, "admin")
+    invitacion = svc.invite_member_by_email(admin, equipo[1], _INVITADA, "member")
+    assert [i.status for i in svc.list_invitations(*equipo)] == ["invited"]
+
+    # Por SQL: el cambio de rol normal la anula, y entonces ya no sale en la lista.
+    with connect() as conn:
+        conn.execute(
+            "UPDATE organization_memberships SET role = 'member' WHERE user_id = %s", (admin,)
+        )
+    assert [i.status for i in svc.list_invitations(*equipo)] == ["expired"]
+
+    svc.resend_invitation(*equipo, invitacion.id)
+    assert [i.status for i in svc.list_invitations(*equipo)] == ["invited"]
+
+
+def test_la_invitacion_de_un_admin_en_activo_se_canjea(equipo, correos):
+    admin = crear_usuario("admin@example.test")
+    OrganizationRepository().add_membership(equipo[1], admin, "admin")
+    svc.invite_member_by_email(admin, equipo[1], _INVITADA, "member")
+
+    invitada = crear_usuario(_INVITADA)
+    assert svc.accept_invitation_token(invitada, _INVITADA, correos[0]["token"]).id == equipo[1]
+
+
 def test_el_token_solo_vale_para_el_correo_al_que_se_envio(equipo, invitacion, correos):
     intrusa = crear_usuario("intrusa@example.test")
 

@@ -159,16 +159,20 @@ def referencia_legible(marco_ref: str) -> str:
     return f"{fuente.upper()} {numero}" if numero else marco_ref
 
 
-def marco_de_licitacion(id_externo: str, *, organization_id: int) -> MarcoDeLicitacion | None:
+def marco_de_licitacion(
+    id_externo: str, *, organization_id: int | None
+) -> MarcoDeLicitacion | None:
     """El marco de un expediente para ``organization_id``; ``None`` si el expediente no existe.
 
-    ``organization_id`` llega ya resuelto por la ruta (``require_organization``).
+    ``organization_id`` llega ya resuelto por la ruta (``require_organization``). Con
+    ``None`` —quien pregunta no puede saber cuál es— responde como a quien no ha
+    declarado NIF.
     """
     fila = repo.expediente(id_externo)
     if fila is None:
         return None
     sistema = _sistema(fila)
-    identidad = identidad_fiscal(organization_id)
+    identidad = IdentidadFiscal() if organization_id is None else identidad_fiscal(organization_id)
     base = MarcoDeLicitacion(
         licitacion_id=id_externo, sistema=sistema, identidad_conocida=identidad.conocida
     )

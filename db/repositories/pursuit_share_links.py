@@ -5,8 +5,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TypedDict
 
+from db.audit import registrar_evento
 from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
+from shared.audit_events import EXPORT_SHARE_LINK_CREATED
 
 
 class ShareLinkRow(TypedDict):
@@ -55,8 +57,15 @@ class PursuitShareLinksRepository:
                 f"VALUES (%s, %s, %s, %s, %s, %s) RETURNING {_COLS}",
                 (pursuit_id, organization_id, token_hash, etiqueta, created_by, expires_at),
             )
-            filas = typed_rows(ShareLinkRow, rows_to_dicts(cur))
-        return filas[0]
+            fila = typed_rows(ShareLinkRow, rows_to_dicts(cur))[0]
+            registrar_evento(
+                c,
+                event_type=EXPORT_SHARE_LINK_CREATED,
+                user_id=created_by,
+                resource=f"org:{organization_id}",
+                detail={"link_id": fila["id"], "pursuit_id": pursuit_id},
+            )
+        return fila
 
     def listar_por_pursuit(self, pursuit_id: int, organization_id: int) -> list[ShareLinkRow]:
         with connect_read() as c:

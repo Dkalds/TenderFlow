@@ -95,8 +95,9 @@ def _favoritos(
 ) -> list[dict[str, Any]]:
     """Payloads de una pasada; las licitaciones de los favoritos comparten ``campos``."""
     lics = [{"id_externo": lic, "titulo": f"Título {lic}", **campos} for _, lic, _ in favoritos]
+    privados = [(*favorito, False) for favorito in favoritos]
     with (
-        patch.object(mod._repo_watchlist, "favoritos_con_organizacion", return_value=favoritos),
+        patch.object(mod._repo_watchlist, "favoritos_con_organizacion", return_value=privados),
         patch.object(mod._repo_watchlist, "plazos_de_licitaciones", return_value=lics),
     ):
         total = mod._notificar_favoritos(sorted({f[0] for f in favoritos}), {})

@@ -55,6 +55,7 @@ from shared.cache import invalidate_organization_scoped
 from shared.events import (
     CATALOGO,
     CLAVES_INTERNAS,
+    TIPOS_SIN_CADUCIDAD,
     Canal,
     EspecificacionEvento,
     renderizar,
@@ -902,6 +903,7 @@ def _canal_webhook(
     spec: EspecificacionEvento,
     *,
     webhook_objetivo: int | None = None,
+    con_globales: bool = True,
 ) -> int:
     """Entrega el evento a los webhooks suscritos. Devuelve entregas con 2xx.
 
@@ -914,7 +916,8 @@ def _canal_webhook(
     plantilla del formato del webhook, sin ``seguidores``) y qué filas se
     consultan (las de la organización del evento, más las globales sin dueño;
     un evento sin organización solo sale por las globales, ver
-    :func:`_ambitos_del_webhook`).
+    :func:`_ambitos_del_webhook`). Sin ``con_globales``, solo las de la organización:
+    es lo que toca con lo de una sola persona.
 
     **Preferencia personal sobre una suscripción de organización (R7.2).** El
     webhook es de la organización (``webhooks`` no tiene ``user_id``) y la
@@ -949,11 +952,15 @@ def _canal_webhook(
     payload.pop("webhook_id", None)
     for clave in CLAVES_INTERNAS:
         payload.pop(clave, None)
+    if spec.tipo == "pursuit.mentioned":
+        # El comentario es texto libre para el equipo: lo leen la campana y el correo.
+        payload.pop("detalle", None)
     # Por id: un webhook global sale en la consulta de cada organización.
     suscriptores = {
         int(fila["id"]): fila
         for ambito in _ambitos_del_webhook(organization_id, seguidores)
         for fila in repo.list_active_subscribers(organization_id=ambito)
+        if con_globales or fila.get("organization_id") is not None
     }
     if isinstance(webhook_objetivo, int) and spec.tipo == "watchlist_rule.matched":
         elegido = suscriptores.get(webhook_objetivo)
@@ -1179,6 +1186,45 @@ def _encolar_digest(entrada: JsonDict, licitaciones: list[str]) -> int:
     return len(licitaciones)
 
 
+def _es_del_equipo(regla: JsonDict | None, evento: EventoPendiente) -> bool:
+    """Una regla que era privada al evaluar o lo es ahora no sale al equipo."""
+    return bool(
+        regla
+        and regla.get("active", True)
+        and regla.get("organization_id") == evento.get("organization_id")
+        and regla.get("visibility") == "organization"
+        and (evento.get("payload") or {}).get("regla_compartida")
+    )
+
+
+def _sale_al_equipo(evento: EventoPendiente, spec: EspecificacionEvento) -> bool:
+    """Un webhook lo lee toda la organización: lo que es de una sola persona no sale."""
+    payload = evento.get("payload") or {}
+    if payload.get("personal"):
+        return False
+    if spec.tipo != "renovacion.en_segmento":
+        return True
+    from db.repositories.watchlist_rules import fila_de_regla
+
+    return _es_del_equipo(fila_de_regla(int(payload["rule_id"])), evento)
+
+
+def _sale_a_su_dueno(evento: EventoPendiente, spec: EspecificacionEvento) -> bool:
+    """Lo que no sale al equipo sí sale en la organización personal, donde no hay nadie más."""
+    from db.repositories.organizations import OrganizationRepository
+    from db.repositories.watchlist_rules import fila_de_regla
+
+    organizacion = evento.get("organization_id")
+    if organizacion is None or not OrganizationRepository().es_personal(organizacion):
+        return False
+    if spec.tipo != "renovacion.en_segmento":
+        return True
+    regla = fila_de_regla(int((evento.get("payload") or {})["rule_id"]))
+    return bool(
+        regla and regla.get("active", True) and regla.get("organization_id") == organizacion
+    )
+
+
 def _canal_regla(
     canal: Canal, evento: EventoPendiente, spec: EspecificacionEvento, resultado: ResultadoDespacho
 ) -> None:
@@ -1204,8 +1250,7 @@ def _canal_regla(
                 int(payload["aviso"]),
             )
         return
-    # Una regla que era privada al evaluar o lo es ahora no sale al equipo.
-    compartida = regla.get("visibility") == "organization" and payload.get("regla_compartida")
+    compartida = _es_del_equipo(regla, evento)
     licitaciones = _ids(payload.get("licitaciones"))
     if canal == "in_app":
         created_at = str(evento.get("created_at") or now_utc_iso())
@@ -1217,10 +1262,12 @@ def _canal_regla(
             invalidate_organization_scoped("analytics", "scoring", int(regla["organization_id"]))
     elif canal == "digest" and regla.get("email") and licitaciones:
         resultado.digest += _encolar_digest(regla, licitaciones)
-    elif canal == "webhook" and compartida:
+    elif canal == "webhook" and (compartida or _sale_a_su_dueno(evento, spec)):
         raw_wh = regla.get("webhook_id")
         objetivo = int(raw_wh) if isinstance(raw_wh, int) else None
-        resultado.webhooks += _canal_webhook(evento, spec, webhook_objetivo=objetivo)
+        resultado.webhooks += _canal_webhook(
+            evento, spec, webhook_objetivo=objetivo, con_globales=compartida
+        )
 
 
 def _entradas_de_watchlist(payload: JsonDict) -> dict[int, JsonDict]:
@@ -1322,9 +1369,38 @@ def _despachar_canal(
         resultado.digest += encoladas
         resultado.correos += enviados
     elif canal == "webhook":
-        resultado.webhooks += _canal_webhook(evento, spec)
+        if _sale_al_equipo(evento, spec):
+            resultado.webhooks += _canal_webhook(evento, spec)
+        elif _sale_a_su_dueno(evento, spec):
+            resultado.webhooks += _canal_webhook(evento, spec, con_globales=False)
     elif canal == "cache":
         _canal_cache()
+
+
+def _limite_de_entrega(max_age_hours: int | None) -> str:
+    """La marca ISO antes de la cual un evento supera la antigüedad máxima."""
+    from datetime import timedelta
+
+    from config.settings import event_dispatch_max_age_hours
+
+    horas = max_age_hours if max_age_hours is not None else event_dispatch_max_age_hours()
+    return (now_utc() - timedelta(hours=max(1, int(horas)))).isoformat()
+
+
+def _webhook_fuera_de_plazo(canal: Canal, evento: EventoPendiente, limite: str) -> bool:
+    """La campana y el correo de un tipo sin caducidad salen tarde; su webhook, no.
+
+    Sin este tope, un receptor caído o un proceso sin destinos dejaría el evento
+    pendiente para siempre.
+    """
+    if (
+        canal != "webhook"
+        or evento["event_type"] not in TIPOS_SIN_CADUCIDAD
+        or str(evento["created_at"]) >= limite
+    ):
+        return False
+    log.warning("event_dispatch_webhook_caducado", event_id=evento["id"], tipo=evento["event_type"])
+    return True
 
 
 def caducar_viejos(max_age_hours: int | None = None) -> int:
@@ -1349,28 +1425,26 @@ def caducar_viejos(max_age_hours: int | None = None) -> int:
 
     Excepción: ``shared.events.TIPOS_SIN_CADUCIDAD`` (alertas de watchlist),
     cuyo productor ya movió la ventana al escribir el evento. Caducarlos
-    perdería las coincidencias; salen tarde.
+    perdería las coincidencias; salen tarde, salvo por webhook
+    (:func:`_webhook_fuera_de_plazo`).
     """
     from datetime import timedelta
 
-    from config.settings import event_dispatch_max_age_hours
     from db.events import caducar_pendientes
     from shared.dates import hoy_peninsular
-    from shared.events import TIPOS_SIN_CADUCIDAD
 
-    horas = max_age_hours if max_age_hours is not None else event_dispatch_max_age_hours()
-    horas = max(1, int(horas))
     ahora = now_utc()
-    sin_intento = ahora - timedelta(hours=max(horas, ANTIGUEDAD_SIN_INTENTO_H))
+    limite = _limite_de_entrega(max_age_hours)
+    sin_intento = (ahora - timedelta(hours=ANTIGUEDAD_SIN_INTENTO_H)).isoformat()
     conteo = caducar_pendientes(
-        (ahora - timedelta(hours=horas)).isoformat(),
+        limite,
         salvo=TIPOS_SIN_CADUCIDAD,
-        sin_intento_antes_de=sin_intento.isoformat(),
+        sin_intento_antes_de=min(limite, sin_intento),
         vencen_hasta=(hoy_peninsular(ahora) + timedelta(days=1)).isoformat(),
     )
     total = sum(conteo.values())
     if total:
-        log.warning("event_dispatch_caducados", total=total, horas=horas, por_tipo=conteo)
+        log.warning("event_dispatch_caducados", total=total, limite=limite, por_tipo=conteo)
         try:
             from observability.ops_events import record_event
 
@@ -1405,6 +1479,7 @@ def dispatch_pending(
         resultado.caducados = caducar_viejos(max_age_hours)
     else:
         resultado = continuar
+    limite = _limite_de_entrega(max_age_hours)
     cache = _CachePasada()
     token = _CACHE_PASADA.set(cache)
     try:
@@ -1429,7 +1504,8 @@ def dispatch_pending(
                     if not claim_channel(event_id, canal):
                         continue
                     try:
-                        _despachar_canal(canal, evento, spec, resultado)
+                        if not _webhook_fuera_de_plazo(canal, evento, limite):
+                            _despachar_canal(canal, evento, spec, resultado)
                     except Exception:
                         # El reclamo se libera para que la pasada siguiente reintente
                         # SOLO este canal: los que ya salieron siguen reclamados.

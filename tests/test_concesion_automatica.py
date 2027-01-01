@@ -51,7 +51,7 @@ class _Avisos:
         self.operador: list[str] = []
         self.sale = True
 
-    def a_la_persona(self, *, email: str, empresa: str | None = None) -> bool:
+    def a_la_persona(self, *, email: str) -> bool:
         self.persona.append(email)
         return self.sale
 

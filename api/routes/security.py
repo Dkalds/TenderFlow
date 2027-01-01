@@ -138,8 +138,9 @@ async def csp_report(request: Request) -> None:
     if not isinstance(csp_data, dict):
         return
     # Sin query ni fragmento: llevan la pregunta del Investigador y enlaces de un solo uso.
+    # El del dossier compartido lleva el token en la ruta: lo quita `redact_text`.
     blocked_uri, document_uri, source_file = (
-        re.split(r"[?#]", str(csp_data.get(campo, "")), maxsplit=1)[0][:500]
+        redact_text(re.split(r"[?#]", str(csp_data.get(campo, "")), maxsplit=1)[0])[:500]
         for campo in ("blocked-uri", "document-uri", "source-file")
     )
     violated_directive = str(csp_data.get("violated-directive", ""))[:200]
@@ -245,9 +246,10 @@ def _ruta_sin_query(valor: str) -> str:
     una empresa, tokens de un enlace mágico, o el correo que el repo se niega
     explícitamente a poner en una URL (ver ``api/routes/publico_solicitudes.py``).
     Se corta antes de mirar nada más, y lo que no empiece por ``/`` —una URL
-    absoluta, que podría traer credenciales en el userinfo— se tira entero.
+    absoluta, que podría traer credenciales en el userinfo— se tira entero. El token
+    que el dossier compartido lleva en la propia ruta se redacta.
     """
-    ruta = valor.split("?", 1)[0].split("#", 1)[0]
+    ruta = redact_text(valor.split("?", 1)[0].split("#", 1)[0])
     return ruta[:_MAX_PATH] if ruta.startswith("/") else ""
 
 

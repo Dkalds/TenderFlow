@@ -7,7 +7,6 @@ error, y el aviso al operador no depende de que haya un webhook configurado.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import DEFAULT, MagicMock, patch
 
@@ -21,7 +20,7 @@ from services.solicitudes_acceso import (
     notificar_acceso_concedido,
     url_de_login,
 )
-from tests.usuarios import autenticado_como, principal_de_sesion
+from tests.usuarios import administrador_recien_entrado, autenticado_como
 
 RUTA = "/api/v1/admin/solicitudes-acceso"
 _CORREO = "ana@empresa.example"
@@ -67,7 +66,7 @@ class TestCorreoDeAcceso:
 
     def test_ofrece_crear_la_cuenta_con_el_correo_puesto_y_tambien_google(self, enviar):
         """RFC 2026-10-21. Los enlaces van en las dos partes del multipart."""
-        assert notificar_acceso_concedido(email="ana+tf@empresa.example", empresa="Empresa SL")
+        assert notificar_acceso_concedido(email="ana+tf@empresa.example")
 
         kwargs = enviar.call_args.kwargs
         assert kwargs["to_addr"] == "ana+tf@empresa.example"
@@ -78,15 +77,14 @@ class TestCorreoDeAcceso:
         assert f"Google: {_LOGIN}" in kwargs["texto"]
         assert f'href="{_LOGIN}"' in kwargs["html"]
 
-    @pytest.mark.parametrize("login", [_LOGIN, None], ids=["con-boton", "sin-url-de-login"])
-    def test_escapa_el_nombre_de_empresa_en_el_html(self, enviar, login):
-        """`empresa` es texto que escribió un desconocido en un formulario público."""
-        with patch("services.solicitudes_acceso.url_de_login", return_value=login):
-            assert notificar_acceso_concedido(email=_CORREO, empresa="<script>alert(1)</script>")
+    def test_sin_url_de_login_el_correo_sale_sin_enlaces(self, enviar):
+        with patch("services.solicitudes_acceso.url_de_login", return_value=None):
+            assert notificar_acceso_concedido(email=_CORREO)
 
-        html_generado = enviar.call_args.kwargs["html"]
-        assert "<script>" not in html_generado
-        assert "&lt;script&gt;" in html_generado
+        kwargs = enviar.call_args.kwargs
+        assert "Ya tienes acceso a Outvey" in kwargs["texto"]
+        assert "None" not in kwargs["texto"] + kwargs["html"]
+        assert "Crear mi cuenta" not in kwargs["texto"] + kwargs["html"]
 
     def test_un_smtp_caido_no_lanza(self, enviar):
         """La solicitud ya está marcada cuando esto corre: no puede reventar."""
@@ -209,9 +207,8 @@ class TestPatchNotifica:
     @pytest.fixture(autouse=True)
     def ruta(self):
         """La ruta con sus colaboradores doblados: solicitud pendiente de alguien que ya entra."""
-        ahora = datetime.now(UTC).isoformat()
         with (
-            autenticado_como(principal_de_sesion(1, is_admin=True, authenticated_at=ahora)),
+            autenticado_como(administrador_recien_entrado(1)),
             patch.multiple(
                 "api.routes.admin_solicitudes",
                 actualizar_estado=DEFAULT,
@@ -258,7 +255,7 @@ class TestPatchNotifica:
 
         assert cuerpo == {"status": "ok", "notificado": sale, "grant_id": None}
         ruta._oauth_access_allowed.assert_awaited_once_with(_CORREO)
-        ruta.notificar_acceso_concedido.assert_called_once_with(email=_CORREO, empresa="Empresa SL")
+        ruta.notificar_acceso_concedido.assert_called_once_with(email=_CORREO)
 
     def test_no_reenvia_a_quien_ya_estaba_atendido(self, client, ruta):
         ruta.obtener_solicitud.return_value = self._solicitud("atendida")
@@ -287,7 +284,6 @@ class TestPatchNotifica:
         ruta.grant_access_request.return_value = {
             "grant": {"id": 11},
             "email": _CORREO,
-            "empresa": "Empresa SL",
             "previous_state": "pendiente",
         }
 
@@ -295,4 +291,4 @@ class TestPatchNotifica:
 
         assert cuerpo == {"status": "ok", "notificado": True, "grant_id": 11}
         ruta._oauth_access_allowed.assert_not_awaited()
-        ruta.notificar_acceso_concedido.assert_called_once_with(email=_CORREO, empresa="Empresa SL")
+        ruta.notificar_acceso_concedido.assert_called_once_with(email=_CORREO)

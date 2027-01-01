@@ -19,8 +19,10 @@ from api.routes.auth.comun import (
     _set_session_cookie,
 )
 from db.audit import log_event
+from db.sessions import ips_de_sesiones
 from db.users import get_user_by_email, is_admin, log_access
 from observability.logging import get_logger
+from services.rate_limiting import ip_de_cuota
 from shared.audit_events import AUTH_LOGIN_FAILED, AUTH_LOGIN_SUCCESS
 from shared.auth_core import verify_password, verify_password_against_dummy
 
@@ -30,16 +32,19 @@ log = get_logger("api.routes.auth")
 router = APIRouter()
 
 
-def _login_client_key(request: Request, email: str) -> str:
-    """Clave opaca por IP y cuenta para el lockout, sin persistir PII directa.
+def _red_del_cliente(request: Request) -> str:
+    """La IP con la que cuenta el login: una IPv6, por su /64.
 
-    La IP es la de cuota (:func:`services.rate_limiting.ip_de_cuota`): una IPv6
-    por su /64, o el lockout se evita cambiando de dirección dentro del prefijo.
+    Con la dirección entera, el lockout se evita cambiándola dentro del prefijo.
     """
     from api.middleware import _trusted_client_ip
-    from services.rate_limiting import ip_de_cuota
 
-    material = f"{ip_de_cuota(_trusted_client_ip(request))}:{email.strip().lower()}"
+    return ip_de_cuota(_trusted_client_ip(request))
+
+
+def _login_client_key(request: Request, email: str) -> str:
+    """Clave opaca por IP y cuenta para el lockout, sin persistir PII directa."""
+    material = f"{_red_del_cliente(request)}:{email.strip().lower()}"
     return hashlib.sha256(material.encode()).hexdigest()[:32]
 
 
@@ -84,7 +89,9 @@ def _auditar_fallo_despues(user_id: int) -> None:
 #: cualquiera la posibilidad de dejar fuera a un titular— sino que exige una
 #: pausa entre intentos que se duplica con cada fallo más (15, 30, 60 s…) hasta
 #: un máximo de dos minutos: 30 intentos por hora y cuenta como mucho, frente
-#: a los que dé el KDF.
+#: a los que dé el KDF. No alcanza a la red desde la que esa cuenta ya entró
+#: (:func:`_ya_entro_desde`), y restablecer la contraseña demuestra el buzón y
+#: pone el contador a cero: el titular siempre tiene cómo entrar.
 _LOGIN_CUENTA_BUCKET = "login_fail_cuenta"
 _LOGIN_CUENTA_VENTANA_S = 3600.0
 _LOGIN_CUENTA_UMBRAL = 20
@@ -110,8 +117,17 @@ def _pausa_por_cuenta(fallos: int, desde_el_ultimo: float) -> float:
     return max(0.0, pausa - desde_el_ultimo)
 
 
+def _ya_entro_desde(red: str, email: str) -> bool:
+    """¿Esta cuenta ha abierto sesión desde ``red``? Mismas consultas haya o no cuenta."""
+    user = get_user_by_email(email, o_en_minusculas=True)
+    return red in {ip_de_cuota(ip) for ip in ips_de_sesiones(user["id"] if user else None)}
+
+
 def pausa_de_la_cuenta(email: str) -> float:
-    """Segundos que esa cuenta tiene que esperar ahora mismo; para la ficha del administrador."""
+    """Segundos que tiene que esperar quien intente entrar en esa cuenta desde una red nueva.
+
+    Para la ficha del administrador.
+    """
     from db.rate_limits import fallos_recientes
 
     return _pausa_por_cuenta(
@@ -225,12 +241,13 @@ async def login(body: LoginRequest, response: Response, request: Request) -> Use
             raise _demasiados_intentos(retry_after)
         # Contador por cuenta, de todas las IP: pasado el umbral exige una pausa
         # creciente entre intentos. Cuenta también los correos sin cuenta, para
-        # que la pausa no diga cuáles existen.
+        # que la pausa no diga cuáles existen. A la red del titular la frena solo
+        # el tope por (IP, correo), que ya se comprobó y se vuelve a comprobar.
         fallos, desde_el_ultimo = fallos_recientes(
             cuenta_key, bucket=_LOGIN_CUENTA_BUCKET, window_seconds=_LOGIN_CUENTA_VENTANA_S
         )
         pausa = _pausa_por_cuenta(fallos, desde_el_ultimo)
-        if pausa > 0:
+        if pausa > 0 and not _ya_entro_desde(_red_del_cliente(request), body.email):
             log.warning("login_cuenta_en_pausa", fallos=fallos)
             raise _demasiados_intentos(pausa)
         # El intento se apunta ANTES de verificar la contraseña, como en el
@@ -247,9 +264,9 @@ async def login(body: LoginRequest, response: Response, request: Request) -> Use
         # capitalización que se tecleó— y después en minúsculas, que es como
         # guarda el correo el alta cerrada: quien se dio de alta como
         # «Ana@Empresa.es» tiene que poder entrar escribiéndolo igual. Las dos
-        # son búsquedas exactas; no se compara sin mayúsculas porque ahí pueden
-        # coincidir dos cuentas heredadas.
-        user = get_user_by_email(body.email) or get_user_by_email(str(body.email).strip().lower())
+        # son comparaciones exactas; no se compara sin mayúsculas porque ahí
+        # pueden coincidir dos cuentas heredadas.
+        user = get_user_by_email(body.email, o_en_minusculas=True)
         # Sin hash con el que comparar (no hay cuenta, o es solo-OAuth) se
         # verifica igual contra uno ficticio del mismo KDF y coste: respondiendo
         # sin pasar por argon2, el tiempo decía qué correos tienen contraseña.

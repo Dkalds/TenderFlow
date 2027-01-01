@@ -478,7 +478,7 @@ CATALOGO: dict[str, EspecificacionEvento] = {
 
 TIPOS: frozenset[str] = frozenset(CATALOGO)
 
-#: Tipos que el despachador entrega aunque superen la antigüedad máxima.
+#: Tipos cuya campana y correo se entregan aunque superen la antigüedad máxima.
 #: Sus productores mueven la ventana de la regla o de la entrada al escribir el
 #: evento, así que caducarlo perdería las coincidencias para siempre: son un
 #: digest, no un aviso que se quede viejo. ``renovacion.en_segmento`` igual: el
@@ -488,8 +488,11 @@ TIPOS_SIN_CADUCIDAD: frozenset[str] = frozenset(
 )
 
 #: Claves del payload que son del despachador o del productor y no salen por
-#: webhook: a quién va el aviso, si se compartió y la contabilidad de lo ya avisado.
-CLAVES_INTERNAS: frozenset[str] = frozenset({"seguidores", "avisados", "regla_compartida"})
+#: webhook: a quién va el aviso, si es solo suyo, si se compartió la regla y la
+#: contabilidad de lo ya avisado.
+CLAVES_INTERNAS: frozenset[str] = frozenset(
+    {"seguidores", "avisados", "personal", "regla_compartida"}
+)
 
 
 def validar_tipo(tipo: str) -> str:

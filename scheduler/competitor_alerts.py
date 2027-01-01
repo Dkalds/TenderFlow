@@ -73,6 +73,8 @@ class _EnSegmento(TypedDict):
     adjudicacion: _AdjAnotada
     motivo: MotivoSegmento
     seguidores: list[dict[str, int]]
+    #: Nadie la comparte con el equipo: el aviso no sale por su webhook.
+    personal: bool
 
 
 # Ventana inicial cuando la entrada nunca ha notificado
@@ -444,9 +446,12 @@ def _acumular_en_segmento(
                 "adjudicacion": adj,
                 "motivo": motivo,
                 "seguidores": [],
+                "personal": True,
             }
+        if entry["visibility"] == "organization":
+            acumulado[clave]["personal"] = False
         # Sólo por id (ADR-030): una entrada legada sin `user_id` no tiene a
-        # quién pintarle la campana, pero el webhook de su organización sale.
+        # quién pintarle la campana.
         if user_id is not None:
             fila = {"user_id": int(user_id), "organization_id": int(organization_id)}
             if fila not in acumulado[clave]["seguidores"]:
@@ -457,7 +462,8 @@ def _emitir_en_segmento(acumulado: dict[tuple[int, int, str], _EnSegmento]) -> i
     """Escribe un ``competidor.adjudicacion_en_mi_segmento`` por entrada (F3.4).
 
     Uno en la vida, no uno por pasada: la misma adjudicación vuelve a pasar por
-    aquí si el correo falló o si otra persona del equipo la ve en su día.
+    aquí si el correo falló o si otra persona del equipo la ve en su día. El que solo
+    era de quien vigila en privado no cuenta para el equipo cuando alguien la comparte.
 
     Best-effort por evento: un fallo al escribir uno no puede impedir los demás
     ni, sobre todo, el correo de competidores, que ya salió arriba.
@@ -474,6 +480,7 @@ def _emitir_en_segmento(acumulado: dict[tuple[int, int, str], _EnSegmento]) -> i
             if any(
                 previo["payload"].get("organization_id") == organization_id
                 and previo["payload"].get("empresa_id") == empresa_id
+                and (datos["personal"] or not previo["payload"].get("personal"))
                 for previo in get_events("licitacion", licitacion_id, event_type=tipo)
             ):
                 continue
@@ -497,6 +504,7 @@ def _emitir_en_segmento(acumulado: dict[tuple[int, int, str], _EnSegmento]) -> i
                     "aviso_detalle": f"Te toca: {_motivo_legible(motivo)}.",
                     "organization_id": organization_id,
                     "seguidores": datos["seguidores"],
+                    **({"personal": True} if datos["personal"] else {}),
                 },
                 organization_id=organization_id,
             )
