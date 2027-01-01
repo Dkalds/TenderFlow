@@ -103,6 +103,16 @@ function Ordenar({ mesa, columna }: { mesa: Mesa; columna: ColumnaTabla }) {
 /** El editor del filtro de una columna: su lista de valores o su tramo. */
 export function FiltroDeColumna({ mesa, columna }: { mesa: Mesa; columna: Columna }) {
   const { ayuda } = ENTRADA[columna];
+  if (mesa.faltan.includes(columna)) {
+    return (
+      <p className="text-tf-body text-muted-foreground px-2 pb-2">
+        No hemos podido cargar este dato.{" "}
+        <Button size="xs" variant="link" className="px-0" onClick={mesa.reintentar}>
+          Reintentar
+        </Button>
+      </p>
+    );
+  }
   return (
     <>
       {ayuda && <p className="text-tf-meta text-muted-foreground px-2 pb-2">{ayuda}</p>}

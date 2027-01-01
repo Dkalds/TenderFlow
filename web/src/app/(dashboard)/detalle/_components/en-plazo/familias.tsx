@@ -31,8 +31,8 @@ export function Familias<O extends Opcion>({
 }) {
   const [buscado, setBuscado] = useState("");
   const id = useId();
+  // También sin nada buscado: la casilla pulsada desaparece con el foco dentro.
   const vaciar = () => {
-    if (!buscado) return;
     setBuscado("");
     document.getElementById(id)?.focus();
   };

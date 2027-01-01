@@ -2,7 +2,16 @@
 import { formatCompactCurrency, formatCurrency, formatDia, formatNumber } from "@/lib/utils";
 import { COLUMNAS, DIMENSION, ENTRADA, MAGNITUD, type Columna, type Dimension, type Magnitud } from "./catalogo";
 import type { EntradaDimension, Unidad } from "./columna";
-import { diaDeNumero, esDimension, filtrada, SIN_DATO, type Filtros, type Puesto, type Tramo } from "./filtros";
+import {
+  diaDeNumero,
+  esDimension,
+  filtrada,
+  SIN_DATO,
+  type Corte,
+  type Filtros,
+  type Puesto,
+  type Tramo,
+} from "./filtros";
 import type { AgruparPor, ColumnaTabla, RotuloValor } from "./orden";
 
 /** Nombre de cada columna en los menús y en el titular de la tabla. */
@@ -42,6 +51,7 @@ function enumerar(valores: readonly string[], union: "o" | "y" | "ni"): string {
 /** «100 mil €» si es redondo; si no, entero: redondear un filtro diría otra cosa. */
 export function euros(importe: number): string {
   const redondo = importe >= 1e6 ? importe % 1e5 === 0 : importe >= 1e4 && importe % 1e3 === 0;
+  if (!Number.isInteger(importe)) return `${formatNumber(importe)} €`;
   return redondo ? formatCompactCurrency(importe) : formatCurrency(importe);
 }
 
@@ -151,13 +161,13 @@ const suelto = ({ sinDato, sueltos }: EntradaDimension, valor: string): string |
   valor === SIN_DATO ? sinDato : sueltos?.[valor]?.[0];
 
 /** Y lo que queda al excluir solo eso: «con comunidad». */
-function queda({ sinDato, sueltos }: EntradaDimension, no: readonly string[]): string | undefined {
+function queda({ sinDato, sueltos }: EntradaDimension, { si, no }: Corte): string | undefined {
   const [valor, ...mas] = no.filter((v) => v !== SIN_DATO);
   if (mas.length) return undefined;
   if (valor == null) return sinDato.replace(/^sin/, "con");
-  const con = sueltos?.[valor]?.[1];
-  // Sin las que dicen que no piden ninguna siguen estando las que no lo dicen.
-  return con && (no.includes(SIN_DATO) ? con : `${con}, o ${sinDato}`);
+  const con = si.includes(SIN_DATO) ? undefined : sueltos?.[valor]?.[1];
+  // Sin las que dicen que no piden ninguna siguen estando las que no lo dicen, salvo que se hayan elegido otras.
+  return con && (si.length || no.includes(SIN_DATO) ? con : `${con}, o ${sinDato}`);
 }
 
 function trozosDeValores(
@@ -185,7 +195,7 @@ function trozosDeValores(
     frase.push({ de, union: conUnion.length ? en : "", texto: nombrar([...conUnion, ...sueltos]) });
   }
   if (no.length) {
-    const resto = queda(entrada, no);
+    const resto = queda(entrada, cortes[de]);
     const nombres = no.map((v) => {
       const dicho = suelto(entrada, v);
       return dicho ? `«${dicho}»` : decir(v);

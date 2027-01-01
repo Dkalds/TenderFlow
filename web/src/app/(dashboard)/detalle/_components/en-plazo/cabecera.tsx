@@ -132,7 +132,7 @@ export function Cabecera({
                 <div className="max-w-64">
                   <PerfilValores mesa={mesa} d="tipo" />
                 </div>
-              ) : esDimension(columna) ? (
+              ) : mesa.faltan.includes(columna) ? null : esDimension(columna) ? (
                 <PerfilValores mesa={mesa} d={columna} />
               ) : (
                 <PerfilTramo mesa={mesa} m={columna} marca={abierta?.medidas[columna]} />

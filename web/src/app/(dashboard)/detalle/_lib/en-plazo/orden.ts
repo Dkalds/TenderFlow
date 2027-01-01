@@ -1,6 +1,6 @@
 /** Ordenar y agrupar lo que está en plazo. Funciones puras, sin React. */
 import { formatDia, formatNumber } from "@/lib/utils";
-import { ENTRADA } from "./catalogo";
+import { DIMENSION, ENTRADA } from "./catalogo";
 import {
   conCorte,
   conSinDato,
@@ -73,7 +73,8 @@ function claveDe(fila: Fila, por: ColumnaTabla, rotulo: RotuloValor): string | n
   if (por === "titulo") return fila.lic.titulo || null;
   if (!esDimension(por)) return fila.medidas[por];
   const [valor] = fila.valores[por];
-  return valor === SIN_DATO ? null : rotulo(por, valor);
+  if (valor === SIN_DATO) return null;
+  return DIMENSION[por].cifras ? Number(valor) : rotulo(por, valor);
 }
 
 /** Las filas ordenadas. Lo que no trae el dato va siempre al final, se ordene como se ordene. */

@@ -5,6 +5,7 @@ import { parseAsString, useQueryStates } from "nuqs";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { diaISO } from "@/lib/utils";
 import { DIMENSION } from "../_lib/en-plazo/catalogo";
+import { SIN_CIFRA } from "../_lib/en-plazo/columna";
 import { escribirEstado, leerEstado, PARAMETROS, type Estado, type Params } from "../_lib/en-plazo/estado";
 import {
   diaNumero,
@@ -67,15 +68,16 @@ const SEGUIDOS_MS = 800;
 
 const mayuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
-function useRotulo(gruposCpv: EnPlazo["gruposCpv"]): RotuloValor {
+function useRotulo({ gruposCpv, faltan }: EnPlazo): RotuloValor {
   const { data: meta } = useMetaFilters();
   return useCallback(
     (d, valor) => {
       const { sinDato, rotulo } = DIMENSION[d];
-      if (valor === SIN_DATO) return mayuscula(sinDato);
+      // Lo que no se ha podido cargar no es que no esté: «Sin pliego leído» sería inventárselo.
+      if (valor === SIN_DATO) return faltan.includes(d) ? SIN_CIFRA : mayuscula(sinDato);
       return rotulo?.(valor, { meta, gruposCpv }) ?? valor;
     },
-    [meta, gruposCpv],
+    [meta, gruposCpv, faltan],
   );
 }
 
@@ -201,7 +203,7 @@ export function useMesa(): Mesa {
   const cerrar = useCallback(() => setEmergente(null), []);
 
   const enPlazo = useEnPlazo(estado.filtros);
-  const rotulo = useRotulo(enPlazo.gruposCpv);
+  const rotulo = useRotulo(enPlazo);
   const { faltan } = enPlazo;
   const filtros = useMemo(() => sinLasQueFaltan(prueba ?? estado.filtros, faltan), [prueba, estado.filtros, faltan]);
 

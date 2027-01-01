@@ -26,6 +26,12 @@ describe("ordenar", () => {
     expect(ids(ordenar(FILAS, [{ por: "importe", desc: true }], rotulo))).toBe("badc");
   });
 
+  it("las cifras, como cifras: el 3% antes que el 3,5%", () => {
+    const filas = [4, 4.75, 3, 3.5].map((pct, i) => fila("abcd"[i], { garantia_definitiva_pct: pct }));
+    expect(ids(ordenar(filas, [{ por: "garantia", desc: false }], rotulo))).toBe("cdab");
+    expect(ids(ordenar(filas, [{ por: "garantia", desc: true }], rotulo))).toBe("badc");
+  });
+
   it("por varias columnas, y a igualdad lo que antes cierra", () => {
     expect(ids(ordenar(FILAS, [{ por: "ccaa", desc: false }], rotulo))).toBe("acbd");
     const orden = [

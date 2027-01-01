@@ -684,6 +684,12 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
     // Ya no está entre las que faltan: seguir buscándola diría que no existe.
     expect(buscar).toHaveValue("");
     expect(buscar).toHaveFocus();
+    // Sin haber buscado también: la casilla se va con el foco dentro.
+    const portal = within(menu).getByRole("checkbox", { name: "Portal" });
+    portal.focus();
+    fireEvent.click(portal);
+    await enUrl("cols=tecnologia,ccaa,importe,cierre,score,cpv,portal");
+    expect(buscar).toHaveFocus();
   });
 
   it("lo que es una cifra se ordena de menor a mayor, también la garantía", async () => {
@@ -1059,13 +1065,20 @@ describe("EnPlazoView: cuando no hay lista", () => {
       sin_score: true,
       sin_pliegos: true,
     });
-    pintar("?certificaciones=ENS&ccaa=Madrid");
+    pintar("?certificaciones=ENS&ccaa=Madrid&cols=certificaciones");
     await titular(/^2 licitaciones abiertas en Madrid$/);
     expect(screen.getByText("No hemos podido calcular el Score ni leer los pliegos.")).toBeInTheDocument();
     expect(screen.getByText(/La lista está sin ese filtro\./)).toBeInTheDocument();
+    // Ni la tabla ni su menú dicen que los pliegos no estén leídos: no se sabe.
+    expect(screen.queryByText(/Sin pliego leído/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("cell", { name: "Sin dato" })).toHaveLength(2);
+    await pulsar("Menú de Certificaciones, con filtro");
+    const menu = await screen.findByRole("dialog", { name: "Columna Certificaciones" });
+    expect(within(menu).getByText(/No hemos podido cargar este dato\./)).toBeInTheDocument();
+    expect(within(menu).queryByRole("checkbox")).not.toBeInTheDocument();
 
     enPlazo = () => ({ items: items.map((item) => ({ ...item, certificaciones: ["ENS"] })) });
-    await pulsar("Reintentar");
+    await pulsar("Reintentar", menu);
     await titular(/^2 licitaciones abiertas en Madrid que piden ENS$/);
   });
 
