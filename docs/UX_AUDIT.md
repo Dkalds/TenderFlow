@@ -359,6 +359,13 @@ llegue al resumen de una empresa y a su análisis completo.
   - Cada columna lleva su reparto en la cabecera, y el reparto es el filtro: se pulsa
     un valor o se arrastra un tramo. El titular dice con palabras qué se ve, y cada
     trozo se cambia o se quita. No hay fila de chips que lo repita.
+  - **Toda columna es un filtro, un orden y un dato del CSV**, desde el 2027-01-01: se
+    declara una vez en `_lib/en-plazo/catalogo-*.ts` y sale en los menús, la hoja del móvil,
+    la dirección y el titular. Como son más de treinta, los menús van por familias y con
+    buscador. Las cifras no agrupan, salvo importe, cierre y Score. Las tarjetas del móvil
+    enseñan lo de siempre: allí las demás solo filtran y ordenan.
+  - Lo que deduce Outvey (la tecnología estimada, la baja esperada) lo dice su menú, y lo que
+    falta se llama por su nombre: «Sin pliego leído» no es «Ninguna».
   - Los filtros son de la pantalla, no del ámbito: por eso no lleva su barra. Van en
     la URL con los nombres del ámbito, así que los enlaces de otras pantallas y las
     vistas guardadas de antes siguen valiendo.

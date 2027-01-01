@@ -5,6 +5,7 @@ import { Download, Rows3, SlidersHorizontal } from "lucide-react";
 import { MARCO } from "@/components/layout/marco";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { porFamilias } from "../../_lib/en-plazo/catalogo";
 import { puestos } from "../../_lib/en-plazo/filtros";
 import { escribirOrden, GRUPOS, leerOrden, type ColumnaTabla } from "../../_lib/en-plazo/orden";
 import { NOMBRE_GRUPO } from "../../_lib/en-plazo/titular";
@@ -70,10 +71,14 @@ export function BarraMovil({ mesa, cuantas, onExportar }: { mesa: Mesa; cuantas:
           className="text-campo absolute inset-0 appearance-none opacity-0"
         >
           <option value="">Sin agrupar</option>
-          {GRUPOS.map((grupo) => (
-            <option key={grupo} value={grupo}>
-              {NOMBRE_GRUPO[grupo]}
-            </option>
+          {porFamilias(GRUPOS).map(({ nombre, opciones }) => (
+            <optgroup key={nombre} label={nombre}>
+              {opciones.map((grupo) => (
+                <option key={grupo} value={grupo}>
+                  {NOMBRE_GRUPO[grupo]}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </label>

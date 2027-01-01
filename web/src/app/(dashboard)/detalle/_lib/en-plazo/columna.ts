@@ -1,0 +1,91 @@
+/** De qué consta la entrada de una columna en el catálogo de Licitaciones (`catalogo.ts`) y lo que comparten varias. */
+import type { MetaFilters, Schemas } from "@/lib/api-types";
+import { resolverCodigo, type FamiliaCodigo } from "@/lib/procedimientos";
+
+export type LicitacionEnPlazo = Schemas["LicitacionEnPlazo"];
+
+/** Cómo se juntan las columnas en los menús, en el orden en que se ofrecen. */
+export const FAMILIAS = {
+  que: "Qué se compra",
+  dinero: "Dinero",
+  quien: "Quién compra y dónde",
+  como: "Cómo se contrata",
+  anuncio: "El anuncio",
+  plazos: "Plazos",
+  empresa: "Para tu empresa",
+} as const;
+export type Familia = keyof typeof FAMILIAS;
+
+/** Lo que da nombre a los códigos y llega de la API. */
+export interface Catalogos {
+  meta: Pick<MetaFilters, FamiliaCodigo> | undefined;
+  /** El nombre de cada grupo de CPV que sale en la lista. */
+  gruposCpv: ReadonlyMap<string, string>;
+}
+
+interface EntradaComun {
+  nombre: string;
+  familia: Familia;
+  /** El de la tabla. Por debajo de 1280 px, las columnas de entrada se aprietan para caber. */
+  ancho: string;
+  /** Lo que su nombre no dice, encima de su filtro. */
+  ayuda?: string;
+}
+
+export interface EntradaDimension extends EntradaComun {
+  clase: "valores";
+  lee: (lic: LicitacionEnPlazo) => string | readonly string[] | null | undefined;
+  /** Cómo se llama lo que no trae el dato, en minúscula para que quepa en una frase. */
+  sinDato: string;
+  /** Lo que une sus valores a la frase del titular: `[dentro, fuera, conjunción de lo de fuera]`. */
+  union: readonly [string, string, "y" | "ni"];
+  /** El nombre de un valor; sin él, el valor tal cual. */
+  rotulo?: (valor: string, catalogos: Catalogos) => string;
+  /** Sus valores no son nombres propios: en la frase van en minúscula. */
+  comunes?: true;
+  /** Valores que se dicen sin la unión: `[al elegirlo, al excluirlo]`. */
+  sueltos?: Readonly<Record<string, readonly [string, string]>>;
+  /** Nombres largos que empiezan casi todos igual: en las listas ocupan dos líneas. */
+  largos?: true;
+  /** Lo que separa sus valores en la URL si ellos llevan comas («Correos y Telégrafos, S.A.»). */
+  separador?: "|";
+  /** El campo de la banda reconoce sus nombres al escribirlos. */
+  seEscribe?: true;
+}
+
+export type Unidad = "euros" | "dia" | "puntos" | "meses" | "pct" | "lotes";
+
+export interface EntradaMagnitud extends EntradaComun {
+  clase: "tramo";
+  /** La cifra o la fecha, como la da la API. */
+  lee: (lic: LicitacionEnPlazo) => number | string | null | undefined;
+  unidad: Unidad;
+  /** Lo que la une a la frase del titular. */
+  union: string;
+  /** Lo que se lee en su celda sin el dato. */
+  vacio: string;
+  /** El primer clic ordena de más a menos: lo que se busca está arriba del todo. */
+  desc?: true;
+  /** En una fecha, el lado de hoy en el que no hay ninguna. */
+  nada?: "antes de hoy" | "después de hoy";
+  /** Los parámetros de la URL, si no son los de su nombre. */
+  params?: readonly [string, string];
+}
+
+export type EntradaColumna = EntradaDimension | EntradaMagnitud;
+
+export const SIN_IMPORTE = "Sin importe";
+export const SIN_FECHA = "Sin fecha";
+export const SIN_CIFRA = "Sin dato";
+
+/** El nombre de un código CODICE, del catálogo que sirve la API. */
+export const deCodice =
+  (familia: FamiliaCodigo) =>
+  (codigo: string, { meta }: Catalogos): string =>
+    resolverCodigo(meta, familia, codigo)?.etiqueta ?? codigo;
+
+/** El nombre de un valor en una tabla; el que no está en ella, tal cual. */
+export const deTabla =
+  (tabla: Readonly<Record<string, string>>) =>
+  (valor: string): string =>
+    tabla[valor] ?? valor;

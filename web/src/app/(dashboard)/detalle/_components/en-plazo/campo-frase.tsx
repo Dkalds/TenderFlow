@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CornerDownLeft, Search } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useMetaFilters, type MetaFilters } from "@/hooks/use-meta-filters";
+import { DIMENSION } from "../../_lib/en-plazo/catalogo";
 import { EJEMPLOS } from "../../_lib/en-plazo/ejemplos";
 import { DIMENSIONES, pasa, SIN_DATO, sinColumna, type Dimension, type Filtros } from "../../_lib/en-plazo/filtros";
 import { MAX_TEXTO } from "../../_lib/en-plazo/filtros-url";
@@ -30,7 +31,7 @@ function useTerminos({ todas, rotulo, comunidadDe }: Mesa) {
   const meta = useMetaFilters().data;
   return useMemo(() => {
     const peso = new Map<string, number>();
-    const terminos = DIMENSIONES.flatMap((d): Termino[] => {
+    const terminos = DIMENSIONES.filter((d) => DIMENSION[d].seEscribe).flatMap((d): Termino[] => {
       const valores = new Set((meta && DEL_CATALOGO[d]?.(meta)) ?? []);
       for (const valor of todas.flatMap((fila) => fila.valores[d])) {
         valores.add(valor);

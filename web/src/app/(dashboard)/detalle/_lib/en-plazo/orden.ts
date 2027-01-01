@@ -1,10 +1,13 @@
 /** Ordenar y agrupar lo que está en plazo. Funciones puras, sin React. */
 import { formatDia, formatNumber } from "@/lib/utils";
+import { ENTRADA } from "./catalogo";
 import {
   conCorte,
+  conSinDato,
   conTramo,
   conValor,
   diaDeNumero,
+  DIMENSIONES,
   esDimension,
   SIN_DATO,
   type Columna,
@@ -24,8 +27,11 @@ export interface Orden {
 /** Lo mejor puntuado primero y, a igualdad, lo que antes cierra. */
 export const ORDEN_INICIAL: readonly Orden[] = [{ por: "score", desc: true }];
 
-/** Hacia dónde ordena el primer clic: en estas, lo que se busca está arriba del todo. */
-export const EMPIEZA_DESC: ReadonlySet<ColumnaTabla> = new Set(["importe", "score", "publicacion"]);
+/** Hacia dónde ordena el primer clic. */
+export function empiezaDesc(por: ColumnaTabla): boolean {
+  const entrada = por === "titulo" ? null : ENTRADA[por];
+  return entrada?.clase === "tramo" && entrada.desc === true;
+}
 
 /** Los rótulos de cada valor (`SAP`, `Servicios`), que es por lo que se ordena y no por el código. */
 export type RotuloValor = (d: Dimension, valor: string) => string;
@@ -35,7 +41,7 @@ export type RotuloValor = (d: Dimension, valor: string) => string;
  * `sumar` se añade a los que ya hay en vez de sustituirlos.
  */
 export function alPulsar(orden: readonly Orden[], por: ColumnaTabla, sumar: boolean): readonly Orden[] {
-  const natural = EMPIEZA_DESC.has(por);
+  const natural = empiezaDesc(por);
   const actual = orden.find((o) => o.por === por);
   const otros = sumar ? orden.filter((o) => o.por !== por) : [];
   if (!actual) return [...otros, { por, desc: natural }];
@@ -93,8 +99,10 @@ export function ordenar(filas: readonly Fila[], orden: readonly Orden[], rotulo:
 
 // ── Agrupar ──────────────────────────────────────────────────────────────
 
-export const GRUPOS = ["cierre", "importe", "tecnologia", "ccaa", "organo", "score", "tipo", "procedimiento"] as const;
-export type AgruparPor = (typeof GRUPOS)[number];
+/** Las cifras y las fechas que tienen grupos con sentido; las columnas de valores, todas. */
+const MAGNITUDES_CON_GRUPOS = ["cierre", "importe", "score"] as const;
+export type AgruparPor = Dimension | (typeof MAGNITUDES_CON_GRUPOS)[number];
+export const GRUPOS: readonly AgruparPor[] = [...MAGNITUDES_CON_GRUPOS, ...DIMENSIONES];
 
 /** Los grupos por importe: desde cuánto y cómo se llaman. Lo más grande, arriba. */
 const IMPORTES: readonly (readonly [number, string])[] = [
@@ -132,7 +140,7 @@ function soloEl(por: AgruparPor, clave: string, filas: readonly Fila[]): Grupo["
       const [desde, hasta] = filtros.tramos.importe;
       const max = Math.min(hasta ?? Infinity, tope);
       const tramo = [Math.max(desde ?? 0, IMPORTES[i][0]) || null, max === Infinity ? null : max] as const;
-      return { ...conTramo(filtros, por, tramo), conSinImporte: false };
+      return conSinDato(conTramo(filtros, por, tramo), por, false);
     };
   }
   if (por === "ccaa") {

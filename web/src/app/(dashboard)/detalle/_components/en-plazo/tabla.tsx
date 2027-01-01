@@ -1,12 +1,14 @@
 "use client";
 
 import { Skeleton } from "@/components/ui/skeleton";
+import { medidas } from "@/lib/medidas";
 import { cn } from "@/lib/utils";
+import { esCifra } from "../../_lib/en-plazo/catalogo";
 import type { Columna, Fila } from "../../_lib/en-plazo/filtros";
 import { PAGINA, type ListaEnPlazo } from "../../_hooks/use-lista-en-plazo";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { Cabecera } from "./cabecera";
-import { ANCHO, ANCHO_CON_FICHA, anchoMinimo } from "./columnas";
+import { ANCHO_MINIMO, anchoDe, minimosDe } from "./columnas";
 import { FilaEnPlazo } from "./fila";
 import { ResumenGrupo, VerMas } from "./resumen-grupo";
 
@@ -38,7 +40,7 @@ function FilasPorVenir({ columnas, compacta }: { columnas: readonly Columna[]; c
           </td>
           {columnas.map((columna) => (
             <td key={columna} className="px-2 last:pr-6">
-              <Skeleton className={cn("h-3.5 w-3/4", columna === "importe" && "ml-auto")} />
+              <Skeleton className={cn("h-3.5 w-3/4", esCifra(columna) && "ml-auto")} />
             </td>
           ))}
         </tr>
@@ -78,9 +80,10 @@ export function TablaEnPlazo({
   const ultima = visibles.length - 1;
   return (
     <table
+      ref={medidas(minimosDe(columnas))}
       className={cn(
         "w-full table-fixed border-collapse",
-        !conFicha && anchoMinimo(columnas.length),
+        !conFicha && ANCHO_MINIMO,
         mesa.buscando && "[&>tbody]:opacity-60",
       )}
     >
@@ -88,7 +91,7 @@ export function TablaEnPlazo({
         <col className="w-22" />
         <col />
         {columnas.map((columna) => (
-          <col key={columna} className={(conFicha && ANCHO_CON_FICHA[columna]) || ANCHO[columna]} />
+          <col key={columna} className={anchoDe(columna, conFicha)} />
         ))}
       </colgroup>
       <Cabecera

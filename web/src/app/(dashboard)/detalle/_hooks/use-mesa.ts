@@ -3,15 +3,12 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { parseAsString, useQueryStates } from "nuqs";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
-import { estadoLabel } from "@/lib/estados";
-import { resolverCodigo } from "@/lib/procedimientos";
-import { nombreTecnologia } from "@/lib/tecnologias";
 import { diaISO } from "@/lib/utils";
+import { DIMENSION } from "../_lib/en-plazo/catalogo";
 import { escribirEstado, leerEstado, PARAMETROS, type Estado, type Params } from "../_lib/en-plazo/estado";
 import { diaNumero, SIN_DATO, sinColumna, type Columna, type Dimension, type Filtros } from "../_lib/en-plazo/filtros";
 import { PARAMETROS_FILTROS } from "../_lib/en-plazo/filtros-url";
 import type { RotuloValor } from "../_lib/en-plazo/orden";
-import { NOMBRE_SIN_DATO } from "../_lib/en-plazo/titular";
 import { useEnPlazo, type EnPlazo } from "./use-en-plazo";
 
 /** Lo que se abre junto a un control: uno a la vez en toda la pantalla. */
@@ -63,19 +60,15 @@ const SEGUIDOS_MS = 800;
 
 const mayuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
-function useRotulo(): RotuloValor {
+function useRotulo(gruposCpv: EnPlazo["gruposCpv"]): RotuloValor {
   const { data: meta } = useMetaFilters();
   return useCallback(
     (d, valor) => {
-      if (valor === SIN_DATO) return mayuscula(NOMBRE_SIN_DATO[d]);
-      if (d === "tecnologia") return nombreTecnologia(valor);
-      if (d === "estado") return estadoLabel(valor);
-      if (d === "procedimiento" || d === "tipo") {
-        return resolverCodigo(meta, d === "tipo" ? "tipo_contrato" : d, valor)?.etiqueta ?? valor;
-      }
-      return valor;
+      const { sinDato, rotulo } = DIMENSION[d];
+      if (valor === SIN_DATO) return mayuscula(sinDato);
+      return rotulo?.(valor, { meta, gruposCpv }) ?? valor;
     },
-    [meta],
+    [meta, gruposCpv],
   );
 }
 
@@ -99,7 +92,6 @@ function useTeclasDeshacer(deshacer: (() => void) | null, rehacer: (() => void) 
 
 export function useMesa(): Mesa {
   const [hoy] = useState(() => diaNumero(diaISO())!);
-  const rotulo = useRotulo();
   const [params, setParams] = useQueryStates(PARSERS, { history: "replace", shallow: true });
   const estado = useMemo(() => leerEstado((p) => params[p]), [params]);
   const [prueba, probar] = useState<Filtros | null>(null);
@@ -202,6 +194,7 @@ export function useMesa(): Mesa {
   const cerrar = useCallback(() => setEmergente(null), []);
 
   const enPlazo = useEnPlazo(estado.filtros);
+  const rotulo = useRotulo(enPlazo.gruposCpv);
   const sinScore = enPlazo.volverAPuntuar != null;
   const filtros = useMemo(() => {
     const puestos = prueba ?? estado.filtros;

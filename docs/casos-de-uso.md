@@ -51,8 +51,12 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   que casan y cuántas quedarían. El titular dice qué está viendo y quita cada filtro.
 - La que cierra a una hora deja la lista a esa hora. Al elegir una provincia, le dice
   cuántas de su comunidad no publican la suya y se las deja incluir.
-- Ordena por varias columnas, agrupa, elige qué columnas ve, deshace —también con
-  «Atrás»— y guarda la vista con un nombre; la dirección la lleva entera y se comparte.
+- Elige entre más de treinta columnas —qué se compra, el dinero, quién compra, cómo se
+  contrata, el anuncio, los plazos y el encaje—, que busca por su nombre, y filtra por
+  cualquiera, esté o no a la vista. Donde falta el dato se lo dice, y al acotar una cifra
+  puede dejar dentro las que no la publican.
+- Ordena por varias columnas, agrupa, deshace —también con «Atrás»— y guarda la vista con
+  un nombre; la dirección la lleva entera y se comparte.
 - Marca varias, o un grupo entero, y las exporta con las columnas que ve o las sigue
   (hasta 50 de una vez); si alguna no se guarda, se lo dice.
 - En el histórico busca en todo lo publicado, cerradas incluidas: filtra por texto,

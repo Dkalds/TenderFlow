@@ -77,7 +77,7 @@ describe("la vista en la URL", () => {
     // Ninguno se abrevia: el aviso está para decir cuáles son.
     [
       "tipo=2&organo=Mutua&vacios=ccaa&importe_min=5000&sin_importe=1&cierre_hasta=2027-01-20",
-      "órgano, tipo de contrato, cierre, «sin dato» ni «sin importe»",
+      "tipo de contrato, órgano, «sin importe», cierre ni «sin dato»",
     ],
   ])("y al pasar a las cerradas se dice lo que no: «%s»", (consulta, perdido) => {
     expect(avisoDeCerradas(estadoDeConsulta(consulta).filtros, COMUNIDAD_DE)).toBe(

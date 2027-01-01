@@ -1,0 +1,164 @@
+import { describe, expect, it } from "vitest";
+import { atajosDe } from "../atajos";
+import { COLUMNAS, DIMENSION, DIMENSIONES, MAGNITUD, MAGNITUDES, porFamilias } from "../catalogo";
+import { csvDeLista } from "../csv";
+import { estadoDeConsulta } from "../estado";
+import { aFila, conSinDato, conTramo, conValor, pasa, SIN_DATO, SIN_FILTROS, type Filtros } from "../filtros";
+import { escribirFiltros, leerFiltros, PARAMETROS_FILTROS } from "../filtros-url";
+import type { RotuloValor } from "../orden";
+import { casillasDe, escalaDe, repartoDe, tramoEntre } from "../repartos";
+import { enCorto, enSingular, trozos } from "../titular";
+import { COMPLETA, fila, HOY } from "./fixtures";
+
+const catalogos = {
+  meta: { tipo_contrato: [], procedimiento: [], tramitacion: [{ codigo: "2", etiqueta: "Urgente" }] },
+  gruposCpv: new Map([["722", "Servicios de programación"]]),
+} as unknown as Parameters<NonNullable<(typeof DIMENSION)["cpv"]["rotulo"]>>[1];
+/** Con los nombres de verdad, menos los que da la API. */
+const rotulo: RotuloValor = (d, valor) =>
+  valor === SIN_DATO ? DIMENSION[d].sinDato : (DIMENSION[d].rotulo?.(valor, catalogos) ?? valor);
+
+const TODA = aFila(COMPLETA);
+const VACIA = fila("v", { estado: null, origen: "", pliegos: undefined });
+const filtrosDe = (consulta: string) => estadoDeConsulta(consulta).filtros;
+
+describe("cada columna", () => {
+  it.each(DIMENSIONES)("«%s» se filtra por su valor, por los demás y por no traerlo", (d) => {
+    const [valor] = TODA.valores[d];
+    expect(valor).not.toBe(SIN_DATO);
+    const quedan = (filtros: Filtros) => [TODA, VACIA].filter((f) => pasa(f, filtros)).map((f) => f.id);
+    expect(quedan(conValor(SIN_FILTROS, d, valor, "solo"))).toEqual(["z"]);
+    expect(quedan(conValor(SIN_FILTROS, d, valor, "excluye"))).toEqual(["v"]);
+    expect(quedan(conValor(SIN_FILTROS, d, SIN_DATO, "solo"))).toEqual(["v"]);
+  });
+
+  it.each(MAGNITUDES)("«%s» se acota, y su reparto dice lo mismo que el filtro que deja", (m) => {
+    const escala = escalaDe(m, HOY, [TODA], String);
+    const { total, sinDato } = repartoDe([TODA, VACIA], SIN_FILTROS, m, escala);
+    expect(total.reduce((a, b) => a + b) + sinDato).toBe(2);
+    total.forEach((n, i) => {
+      const tramo = tramoEntre(escala, i, i);
+      expect([i, casillasDe(escala, tramo)]).toEqual([i, [i, i]]);
+      const suyas = [TODA, VACIA].filter((f) => pasa(f, conTramo(SIN_FILTROS, m, tramo)));
+      expect([i, suyas.length]).toEqual([i, n]);
+    });
+    for (const [nombre, tramo] of atajosDe(m, HOY)) {
+      expect([nombre, trozos(conTramo(SIN_FILTROS, m, tramo), rotulo, HOY)]).toEqual([nombre, [expect.anything()]]);
+    }
+  });
+
+  it("todas viajan en la URL y vuelven iguales, sin repetir parámetro", () => {
+    let todos = DIMENSIONES.reduce(
+      (f, d) => conValor(conValor(f, d, TODA.valores[d][0], "alterna"), d, "otro", "excluye"),
+      SIN_FILTROS,
+    );
+    for (const m of MAGNITUDES) todos = conSinDato(conTramo(todos, m, [1, 20_000]), m, true);
+    const params = escribirFiltros(todos);
+    expect(new Set(PARAMETROS_FILTROS).size).toBe(PARAMETROS_FILTROS.length);
+    expect(Object.keys(params).sort()).toEqual([...PARAMETROS_FILTROS].sort());
+    expect(leerFiltros((p) => params[p])).toEqual(todos);
+  });
+
+  it("sale en una familia, y solo en una", () => {
+    expect(porFamilias([...COLUMNAS, "etiqueta"]).flatMap(({ opciones }) => opciones)).toHaveLength(
+      COLUMNAS.length + 1,
+    );
+  });
+
+  it("sale en el fichero con su nombre, su unidad y un número que se puede sumar", () => {
+    const [cabecera, datos] = csvDeLista([TODA], estadoDeConsulta(`cols=${COLUMNAS.join()}`), rotulo).split("\n");
+    const celdas = datos.split(";");
+    const celda = (nombre: string) => celdas[cabecera.split(";").indexOf(nombre)];
+    expect(celda("Valor estimado (€)")).toBe("1500000");
+    expect(celda("Baja esperada (%)")).toBe("12,5");
+    expect(celda("Duración (meses)")).toBe("24");
+    expect(celda("Lotes")).toBe("3");
+    expect(celda("Certificaciones")).toBe("ENS · ISO 27001 · ISO 9001");
+    expect(celda("Inicio del contrato")).toBe("2027-03-01");
+    expect(celda("Prórroga")).toBe("Prorrogable");
+  });
+});
+
+describe("dicha en el titular", () => {
+  const dice = (consulta: string) =>
+    trozos(filtrosDe(consulta), rotulo, HOY)
+      .map(({ union, texto }) => `${union} ${texto}`.trim())
+      .join(" ")
+      .replace(/\s/g, " ");
+
+  it.each([
+    ["estimada=SAP", "que parecen de SAP"],
+    ["cpv=722", "del CPV 722 Servicios de programación"],
+    ["con_iva_min=121000", "con importe con IVA de 121 mil € o más"],
+    ["valor_max=999999.99", "con valor estimado de menos de 1 M €"],
+    ["baja_min=7.5", "con baja esperada de 7,5% o más"],
+    ["ministerio=Ministerio de Hacienda|Ministerio del Interior", "del Ministerio de Hacienda o Interior"],
+    ["sin_sector=sanidad", "fuera del sector Sanidad"],
+    ["tramitacion=2", "con tramitación urgente"],
+    ["sistema=sda,marco", "que son sistema dinámico de adquisición o acuerdo marco"],
+    ["sistema=ninguno", "sin acuerdo marco ni sistema dinámico"],
+    ["sin_sistema=ninguno", "con acuerdo marco o sistema dinámico"],
+    ["lotes_max=0", "sin lotes"],
+    ["lotes_min=1&lotes_max=1", "con 1 lote"],
+    ["lotes_min=2", "con 2 lotes o más"],
+    ["precio_min=100", "con peso del precio de 100%"],
+    ["precio_max=49.99", "con peso del precio de menos de 50%"],
+    ["garantia=5", "con garantía definitiva del 5%"],
+    ["vacios=garantia", "sin garantía publicada"],
+    ["certificaciones=ENS,ninguna", "que piden ENS o sin certificaciones en el pliego"],
+    ["vacios=certificaciones", "sin pliego leído"],
+    ["sin_certificaciones=ENS,ninguna", "que no piden ENS ni «sin certificaciones en el pliego»"],
+    ["pliegos=leidos", "con los pliegos leídos"],
+    ["pliegos=sin_publicar", "con los pliegos sin publicar"],
+    ["cambio_desde=2026-12-24", "con cambios desde el 24 dic"],
+    ["llegada_desde=2026-12-31", "llegadas a Outvey hoy"],
+    ["duracion_min=6&duracion_max=12", "que duran entre 6 y 12 meses"],
+    ["duracion_max=11.99", "que duran menos de 12 meses"],
+    ["duracion_min=24&sin_duracion=1", "que duran 24 meses o más, o sin dato"],
+    ["importe_min=1000000&sin_importe=1", "de 1 M € o más, o sin importe"],
+    ["duracion_max=1", "que duran hasta 1 mes"],
+    ["inicio_desde=2027-01-01&inicio_hasta=2027-03-31", "que empiezan del 1 ene al 31 mar"],
+    ["fin_hasta=2027-12-31", "que terminan hasta el 31 dic 2027"],
+    ["prorroga=si", "de contrato prorrogable"],
+  ])("«%s» → «%s»", (consulta, frase) => {
+    expect(dice(consulta)).toBe(frase);
+  });
+
+  it("con una sola, la frase va en singular", () => {
+    const uniones = [...DIMENSIONES.flatMap((d) => DIMENSION[d].union), ...MAGNITUDES.map((m) => MAGNITUD[m].union)];
+    expect([...new Set(uniones.filter((union) => enSingular(union) !== union).map(enSingular))].sort()).toEqual([
+      "llegada a Outvey",
+      "publicada",
+      "que cierra",
+      "que dura",
+      "que empieza",
+      "que es",
+      "que no es",
+      "que no esté en",
+      "que no lleve tramitación",
+      "que no parece de",
+      "que no pide",
+      "que no sea de",
+      "que no sea de contrato",
+      "que no sea del Ministerio de",
+      "que no sea del portal",
+      "que no tenga los pliegos",
+      "que no vaya por",
+      "que parece de",
+      "que pide",
+      "que termina",
+    ]);
+    expect(enSingular("que hablan de")).toBe("que habla de");
+  });
+
+  it("suelta, se entiende sin la frase", () => {
+    const sueltos = trozos(filtrosDe("garantia=5&duracion_min=12&lotes_min=2&pliegos=leidos&ccaa=Aragón"), rotulo, HOY);
+    expect(sueltos.map(enCorto)).toEqual([
+      "Aragón",
+      "2 lotes o más",
+      "con garantía definitiva del 5%",
+      "con los pliegos leídos",
+      "Duración 12 meses o más",
+    ]);
+  });
+});

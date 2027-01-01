@@ -21,6 +21,8 @@ export interface EnPlazo {
   casan: Casan;
   /** De qué comunidad es cada provincia. */
   comunidadDe: ReadonlyMap<string, string>;
+  /** El nombre de cada grupo de CPV que sale en la lista. */
+  gruposCpv: ReadonlyMap<string, string>;
   cargando: boolean;
   /** La búsqueda por texto está en vuelo: `filas` es todavía la de antes. */
   buscando: boolean;
@@ -123,6 +125,8 @@ export function useEnPlazo({ q, etiqueta }: { q: string; etiqueta: string }): En
 
   const items = lista.data?.items ?? SIN_LICITACIONES;
   const comunidadDe = useComunidadDe(items);
+  const grupos = lista.data?.grupos_cpv;
+  const gruposCpv = useMemo(() => new Map(grupos?.map(({ codigo, nombre }) => [codigo, nombre])), [grupos]);
   const publicadas = useMemo(() => {
     const provincias = new Map<string, Set<string>>();
     for (const [provincia, ccaa] of comunidadDe) {
@@ -140,6 +144,7 @@ export function useEnPlazo({ q, etiqueta }: { q: string; etiqueta: string }): En
     filas,
     casan,
     comunidadDe,
+    gruposCpv,
     cargando: !lista.data && !lista.error,
     buscando: buscar && (texto.isPending || texto.isPlaceholderData) && !texto.error,
     // Un refresco que falla con la lista ya en pantalla no la quita: solo el primero es un error.

@@ -16,6 +16,42 @@ export function licitacion(datos: Partial<LicitacionEnPlazo> & { id_externo: str
   };
 }
 
+/** La que trae el dato de todas las columnas. */
+export const COMPLETA = licitacion({
+  id_externo: "z",
+  tipo_contrato: "2",
+  tecnologia: "SAP",
+  ml_tech_principal: "ERP",
+  grupo_cpv: "722",
+  importe: 100_000,
+  importe_con_iva: 121_000,
+  valor_estimado: 1_500_000,
+  baja_esperada_pct: 12.5,
+  ccaa: "Cataluña",
+  provincia: "Barcelona",
+  organo_contratacion: "Agència de Salut, S.A.",
+  ministerio: "Ministerio de Hacienda",
+  sector: "sanidad",
+  procedimiento: "1",
+  tramitacion: "2",
+  sistema_contratacion: "sda",
+  n_lotes: 3,
+  peso_precio_pct: 60,
+  garantia_definitiva_pct: 5,
+  certificaciones: ["ENS", "ISO 27001", "ISO 9001"],
+  pliegos: "leidos",
+  fecha_publicacion: "2026-12-20",
+  fecha_actualizacion_fuente: "2026-12-28T09:00:00+01:00",
+  primera_extraccion: "2026-12-21T05:00:00+00:00",
+  fecha_limite: "2027-01-12",
+  duracion_meses: 24,
+  fecha_inicio: "2027-03-01",
+  fecha_fin: "2029-02-28",
+  admite_prorroga: true,
+  score: 80,
+  band: "Caliente",
+});
+
 export const fila = (id: string, datos: Partial<LicitacionEnPlazo> = {}): Fila =>
   aFila(licitacion({ id_externo: id, ...datos }));
 

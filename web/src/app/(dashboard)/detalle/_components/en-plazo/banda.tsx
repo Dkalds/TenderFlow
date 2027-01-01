@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useUiStore } from "@/lib/ui-store";
 import { cn, formatNumber } from "@/lib/utils";
 import { pasa, puestos, SIN_FILTROS } from "../../_lib/en-plazo/filtros";
-import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
+import { enFrase } from "../../_lib/en-plazo/titular";
 import { vistasDe, vistaSobre } from "../../_lib/en-plazo/vistas";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { CampoFrase } from "./campo-frase";
@@ -182,7 +182,7 @@ export function Banda({
             onClick={(event) => abrir(event.currentTarget, { tipo: "agrupar" })}
           >
             <Rows3 aria-hidden="true" />
-            <Rotulo>{estado.grupo ? `Por ${NOMBRE_COLUMNA[estado.grupo].toLowerCase()}` : "Agrupar"}</Rotulo>
+            <Rotulo>{estado.grupo ? `Por ${enFrase(estado.grupo)}` : "Agrupar"}</Rotulo>
           </Button>
           <Button
             variant="ghost"

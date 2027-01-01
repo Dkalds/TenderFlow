@@ -4,8 +4,8 @@
  */
 
 import type { Schemas } from "@/lib/api-types";
+import { SECTOR } from "@/lib/sectores";
 import { formatNumber } from "@/lib/utils";
-import { SECTOR } from "./ficha";
 
 export type Criba = Schemas["Criba"];
 export type Punto = Schemas["PuntoContrato"];

@@ -5,6 +5,7 @@ import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Pista } from "@/components/ui/pista";
 import { cn } from "@/lib/utils";
+import { esCifra } from "../../_lib/en-plazo/catalogo";
 import { SIN_DATO, type Columna, type Dimension, type Fila } from "../../_lib/en-plazo/filtros";
 import { Celda, Estrella, Valor, type Herramientas } from "./celdas";
 import { FIJA, FIJA_ULTIMA } from "./columnas";
@@ -133,8 +134,8 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
           key={columna}
           className={cn(
             "min-w-0 px-2",
-            (compacta || columna === "importe") && "whitespace-nowrap",
-            columna === "importe" && "tf-tnum text-right",
+            (compacta || esCifra(columna)) && "whitespace-nowrap",
+            esCifra(columna) && "tf-tnum text-right",
             i === columnas.length - 1 && "pr-6",
           )}
         >
