@@ -1235,6 +1235,8 @@ jobs:
       # «Crear cuenta» ya no depende de ninguna variable pública: se muestra
       # siempre desde el RFC 2026-10-21-alta-con-contrasena-tras-concesion.
       ALLOW_SELF_REGISTRATION: "1"
+      # Almacén de documentos en disco: sin él la consola no ofrece subir adjuntos.
+      DOCUMENT_BLOB_DIR: /tmp/e2e-blobs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1257,6 +1259,11 @@ jobs:
 
       - name: Seed deterministic data
         run: python scripts/seed_dev.py --with-predicciones
+
+      # De usar y tirar. Sin ella, en `dev` cada proceso firma con una clave propia
+      # y la API rechaza el enlace de invitación que emite el recorrido de CU-12.
+      - name: Generate signing key
+        run: echo "SIGNING_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
 
       # El limitador es global por IP (120 req/60s) y los specs cargan decenas
       # de páginas, cada una con varias llamadas a través del proxy: sin subir

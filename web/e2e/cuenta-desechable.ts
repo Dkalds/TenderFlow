@@ -39,6 +39,7 @@ type EstadoDeSesion = Awaited<ReturnType<APIRequestContext["storageState"]>>;
 
 export interface CuentaDesechable {
   email: string;
+  password: string;
   nombre: string;
   userId: number;
   /** Las cookies que dejó el alta: la sesión con la que arranca `page`. */
@@ -87,7 +88,7 @@ async function darDeAlta(
       "¿Lleva la API `ALLOW_SELF_REGISTRATION=1`?",
   ).toBe(201);
   const { user_id: userId } = (await alta.json()) as { user_id: number };
-  return { api, cuenta: { email, nombre, userId, estado: await api.storageState() } };
+  return { api, cuenta: { email, password, nombre, userId, estado: await api.storageState() } };
 }
 
 export const test = base.extend<{ cuenta: CuentaDesechable; companera: Companera }>({
