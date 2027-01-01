@@ -307,7 +307,7 @@ _Sin ítems abiertos._
 - **Historial:** `git show 3691ae7:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
 
 ### [P2] Modelo de baja por lote
-- **Estado actual (2026-11-08):** `mixto` — Código hecho; `ML_BAJA_POR_LOTE` apagado, así que lo servido es el agregado. Medir: `ENV=dev python scripts/comparar_baja_por_lote.py` (solo lectura) contra la BD real. Después el propietario decide si enciende el flag.
+- **Estado actual (2027-01-01):** `medir` — Código hecho; `ML_BAJA_POR_LOTE` sigue apagado porque la mejora medida no se distingue del ruido. Con el backtest del repo sobre 4.365 lotes de 1.597 expedientes, el modelo por lote se equivoca 0,5 puntos menos (12,8 frente a 13,3 con corte a 6 meses, 440 lotes), con un error de 0,36 al agrupar por expediente; con cortes a 4 y 9 meses sale igual. Es un análisis aparte: dio por buena la base de los lotes cuya suma es la del expediente (±0,1 %). En la BD casi ninguno la tiene acreditada (13 de 1.775 expedientes de varios lotes adjudicados desde 2024), así que `scripts/comparar_baja_por_lote.py` aún no tiene con qué comparar. Repetirlo cuando `relectura-placsp` ([reprocesos](runbooks/reprocesos.md)) haya releído los ZIP, que traen la base de cada lote. Los de `placsp_agregadas` seguirán sin ella: ese feed no publica importe por lote.
 - **Área:** services/ml, api/routes/predicciones.py
 - **Problema:** el modelo servido predice la baja **agregada por expediente**, pero el lote es la unidad sobre la que se puja: en un expediente de 30 lotes, una sola cifra es menos accionable que 30.
 - **Acceptance criteria:** `mae_p50` por lote comparado con el agregado sobre los mismos lotes. Si no mejora, se documenta y se queda el agregado; si mejora, se entrena `baja_model_lote` (`score_predicciones.py --model baja --por-lote --train`) y se enciende el flag.
@@ -355,15 +355,17 @@ _Sin ítems abiertos._
 - **Riesgo:** bajo.
 
 ### [P2] ml-scoring: verificar en producción el arreglo del 2026-09-24 y cerrar sus flecos
-- **Estado actual (2026-12-30):** `mixto` — El arreglo está verificado en producción (2026-12-28 y 29): el scoring tarda unos 2 min 20 s, corre una vez por día UTC y no activa versiones peores (sirven `baja_model` v8 y el baseline de retención). Medir: los cuatro puntos de abajo. Propietario: correr `scripts/audit_retencion.py --resueltos` contra la base real y decidir `ML_RETENCION_EXCLUIR_RESUELTOS`, y dar el OK para mover la publicación de `tecnologias` en `ml-entrenar.yml` al tag fijo.
+- **Estado actual (2027-01-01):** `mixto` — El arreglo está verificado en producción (2026-12-28 y 29): el scoring tarda unos 2 min 20 s, corre una vez por día UTC y no activa versiones peores (sirven `baja_model` v8 y el baseline de retención). Medir: los cuatro puntos de abajo. Propietario: correr `scripts/audit_retencion.py --resueltos` contra la base real y decidir `ML_RETENCION_EXCLUIR_RESUELTOS`, y dar el OK para mover la publicación de `tecnologias` en `ml-entrenar.yml` al tag fijo.
 - **Área:** services/ml/, scheduler/jobs/ml_predicciones.py, .github/workflows/ml-scoring.yml, shared/release_assets.py
 - **Problema:** el job rozaba su `timeout-minutes: 20` (1.190 de 1.200 s el 2026-09-20). Eso está resuelto; quedan los flecos que no entraron y lo que solo se ve con el tiempo.
 - **Medir:**
   - La fila «Calibración de retención» cuando reúna 100 desenlaces.
-  - El gate de retención en el próximo reentreno mensual (`baja_model` v9–v11 y `retencion_model` v8–v10 siguen inactivas).
+  - El gate de retención en el próximo reentreno mensual (`baja_model` v9–v12 y `retencion_model` v8–v10 siguen inactivas).
   - El sesgo de la baja: el 58 % de las reales queda por encima de p50 y el 15 % por encima de p90 (n=515).
   - Que tras una pasada fallida el job sale `skipped`; aún no ha fallado ninguna.
-- **Ya explicado:** el PSI que avisa es `peso_precio_pct` (0,30), porque agregadas y TED no traen el dato.
+- **Ya explicado:**
+  - El PSI que avisa es `peso_precio_pct` (0,30), porque agregadas y TED no traen el dato.
+  - El intervalo ancho de la baja no lo arregla otro modelo. Medido el 2027-01-01 en 6.092 contratos: 12,2 puntos de error con todo lo que se sabe antes del cierre, 13,0 con la media del segmento y 10,1 sabiendo cuántos se presentaron; el p10-p90 mide 38 y 33 puntos. Por eso el precio se da por número de ofertas (`por_competencia` en `escenarios-precio`).
 - **Acceptance criteria:**
   - Decidido `ML_RETENCION_EXCLUIR_RESUELTOS` tras auditar una muestra. Está apagado porque la heurística daba por resuelto casi cualquier segmento con actividad, y excluir un contrato lo esconde del orden «score». Desde el 2026-12-26 exige además un título parecido: 44 detectados de 18.545 contratos el 2026-12-29.
   - Publicado el modelo `tecnologias` de `ml-entrenar.yml` en la Release fija `ml-models` en vez de en *latest* (la descarga ya busca en las dos).

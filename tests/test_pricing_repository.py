@@ -26,7 +26,11 @@ def _sembrar_lote(lic_id: str, importe: float, importe_tipo: str | None) -> int:
 
 
 def _sembrar(
-    lic_id: str, *adjudicados: float, fuente: str = "placsp", lote: float | None = None
+    lic_id: str,
+    *adjudicados: float,
+    fuente: str = "placsp",
+    lote: float | None = None,
+    limite: str | None = "2025-05-20T14:00:00+00:00",
 ) -> None:
     """Un expediente de 90.000 € con una adjudicación por importe; ``lote``, su presupuesto."""
     upsert_licitaciones(
@@ -40,6 +44,7 @@ def _sembrar(
                 organo_contratacion="Ministerio X",
                 cpv="72000000",
                 fecha_publicacion="2025-05-01",
+                fecha_limite=limite,
                 analysis_universe="technology_observed",
                 fuente=fuente,
             )
@@ -102,3 +107,13 @@ def test_ni_los_duplicados_confirmados_ni_ted_entran_en_la_cohorte(db):
         marcar_duplicado(c, "PRICE-DUP", "PRICE-CANON")
 
     assert [fila[0] for fila in _historia()] == ["PRICE-CANON"]
+
+
+def test_solo_entra_lo_que_tuvo_un_plazo_de_ofertas_cerrado_antes_de_adjudicar():
+    """Una prórroga no es una puja, y arrastraría la baja hacia 0."""
+    _sembrar("CONCURSO", 80_000.0)
+    _sembrar("PRORROGA", 90_000.0, limite=None)
+    _sembrar("PLAZO-DESPUES", 90_000.0, limite="2025-07-01T14:00:00+00:00")
+
+    assert [fila[0] for fila in _historia()] == ["CONCURSO"]
+    assert PricingRepository().load_history(desde="2025-06-02") == []
