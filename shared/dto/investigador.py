@@ -312,6 +312,20 @@ class FilaRanking(BaseModel):
     importe: float | None
 
 
+class ResumenRanking(BaseModel):
+    """De dónde salen los primeros de un ranking."""
+
+    contratos: int
+    #: Los que tienen alguna adjudicación con nombre. Con organismos, todos.
+    con_nombre: int
+    #: Cuántas empresas u organismos hay, y lo que suman sus ``contratos``: uno de una UTE
+    #: cuenta en cada socio.
+    nombres: int
+    participaciones: int
+    #: Quien va primero por la otra medida.
+    primero_por_la_otra: FilaRanking | None = None
+
+
 class Cifra(BaseModel):
     #: ``None``: todo el periodo.
     anio: int | None
@@ -364,9 +378,69 @@ class RespuestaInvestigador(BaseModel):
     #: Lo más parecido cuando nada llega al límite pedido.
     cercanos: list[ContratoEncontrado] = Field(default_factory=list)
     ranking: list[FilaRanking] = Field(default_factory=list)
+    resumen_ranking: ResumenRanking | None = None
     cifras: list[Cifra] = Field(default_factory=list)
     avisos: list[AvisoInvestigador] = Field(default_factory=list)
     #: Organismos que entraron por ministerio, sector o nombre.
     organismos: list[str] = Field(default_factory=list)
     #: Nombres pedidos que no están en ningún contrato.
     sin_resolver: list[str] = Field(default_factory=list)
+
+
+class CribaIn(BaseModel):
+    """La ficha que se dibuja y otras que solo se cuentan: la misma con menos filtros."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ficha: Ficha | None = None
+    pasos: list[Ficha] = Field(default_factory=list, max_length=12)
+
+
+class RepartoSector(BaseModel):
+    #: ``None``: el organismo está sin clasificar.
+    sector: Sector | None
+    #: Los que cumplen todo menos el sector y la baja.
+    contratos: int
+    #: Los que además cumplen la baja, comprobada.
+    cumplen: int
+
+
+class PuntoContrato(BaseModel):
+    """Un contrato en el dibujo: solo el dato que lo coloca."""
+
+    id_externo: str
+    #: Sin él cuando son tantos que el punto no se puede señalar.
+    titulo: str | None
+    organo: str | None = None
+    baja_pct: float | None = None
+    #: En un vencimiento, lo adjudicado; en una suma, lo que pone en ella.
+    importe: float | None = None
+    vence: str | None = None
+    anio: int | None = None
+    duda: Duda | None = None
+
+
+class MesVencimiento(BaseModel):
+    #: ``AAAA-MM``.
+    mes: str
+    #: Sin los dudosos.
+    contratos: int
+    #: Lo adjudicado en ellos.
+    importe: float | None
+
+
+class Criba(BaseModel):
+    #: Cuántos cumplen cada paso, en su orden. ``None``: no dio tiempo a contarlo.
+    pasos: list[int | None] = Field(default_factory=list)
+    sectores: list[RepartoSector] = Field(default_factory=list)
+    #: Uno por contrato, con baja, vencimiento o importe según lo que se pregunta. En una suma
+    #: por años, uno por contrato y año.
+    puntos: list[PuntoContrato] = Field(default_factory=list)
+    #: Cuántos serían con uno por contrato: por importe, ``puntos`` trae solo los mayores.
+    total_puntos: int = 0
+    #: Cuántos contratos vale cada punto, si son demasiados para uno por contrato.
+    cada: int = 1
+    meses: list[MesVencimiento] = Field(default_factory=list)
+    #: Lo adjudicado en los que vencen entre las dos fechas pedidas, sin los dudosos. ``None``
+    #: si falta alguna o se salen de los meses dibujados.
+    importe_pedido: float | None = None

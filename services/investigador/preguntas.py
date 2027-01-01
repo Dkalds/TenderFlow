@@ -39,7 +39,7 @@ from llm.herramientas import Eleccion, Herramienta, SinEleccion, elegir_herramie
 from llm.prompts import ChatMessage
 from observability.logging import get_logger
 from services import tecnologias_diccionario
-from shared.dto import Asunto, Ficha, PreguntaIn, RespuestaInvestigador
+from shared.dto import Asunto, Criba, CribaIn, Ficha, PreguntaIn, RespuestaInvestigador
 from shared.geo import NUTS3_TO_CCAA, PROVINCIAS
 from shared.texto import sin_tildes
 
@@ -57,6 +57,8 @@ _ESPERA_RESERVA_S = 3.0
 #: Rescates a la vez. Sobreviven a la pregunta que los pidió, así que ``LLM_TOKENS`` no los acota.
 _rescates = threading.BoundedSemaphore(8)
 _MAX_MOTIVO = 300
+#: Pasado este tiempo no se empieza otro recuento del dibujo.
+_PLAZO_CRIBA_S = 8.0
 
 _INSTRUCCIONES = """\
 Traduces la pregunta de una persona sobre licitaciones públicas españolas a UNA herramienta.
@@ -588,9 +590,35 @@ def _ejecutar(
         if not encontrado.total:
             respuesta.cercanos = repo.cercanos(ficha, firmes, hoy=hoy)
     elif ficha.salida in ("ranking_empresas", "ranking_organos"):
-        respuesta.ranking, respuesta.avisos = repo.ranking(ficha, firmes, hoy=hoy)
+        respuesta.ranking, respuesta.resumen_ranking, respuesta.avisos = repo.ranking(
+            ficha, firmes, hoy=hoy
+        )
     else:
         respuesta.cifras, respuesta.avisos = repo.cifras(ficha, firmes, hoy=hoy)
+
+
+def dibujar(peticion: CribaIn, *, hoy: date) -> Criba:
+    """Lo que se dibuja de una respuesta y cuántos pasan cada paso, contados mientras hay
+    tiempo: el dibujo acompaña a la respuesta, no la hace esperar."""
+    limite = time.monotonic() + _PLAZO_CRIBA_S
+    criba = _dibujo(peticion.ficha, hoy) if peticion.ficha else Criba()
+    for paso in peticion.pasos:
+        queda_ms = int((limite - time.monotonic()) * 1000)
+        criba.pasos.append(
+            repo.contar(paso, _firmes(paso), hoy=hoy, plazo_ms=queda_ms) if queda_ms > 0 else None
+        )
+    return criba
+
+
+def _dibujo(ficha: Ficha, hoy: date) -> Criba:
+    firmes = _firmes(ficha)
+    if ficha.salida in ("suma_presupuesto", "suma_adjudicado"):
+        return repo.sumandos(ficha, firmes, hoy=hoy)
+    if ficha.salida != "listado":
+        return Criba()
+    if ficha.vence_desde or ficha.vence_hasta or ficha.orden == "vencimiento":
+        return repo.vencimientos(ficha, firmes, hoy=hoy)
+    return repo.reparto(ficha, firmes, hoy=hoy)
 
 
 def _firmes(ficha: Ficha) -> dict[str, list[str]]:

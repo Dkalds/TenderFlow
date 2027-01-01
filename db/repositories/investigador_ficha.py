@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Literal, NamedTuple
 
+from psycopg.errors import QueryCanceled
+
 from db.database import connect_read
 from db.repositories.base import ambito_busqueda_sql, rows_to_dicts
 from db.repositories.investigador import provincia_sql
@@ -43,9 +45,14 @@ from shared.dto import (
     AvisoInvestigador,
     Cifra,
     ContratoEncontrado,
+    Criba,
     Duda,
     Ficha,
     FilaRanking,
+    MesVencimiento,
+    PuntoContrato,
+    RepartoSector,
+    ResumenRanking,
     TarifaLeida,
 )
 from shared.estados import abierta_sql
@@ -394,7 +401,7 @@ class _Expresion(NamedTuple):
 _COLUMNAS_CANDIDATO = (
     "l.id_externo, l.fuente, l.estado, l.importe, l.importe_tipo, l.importe_base_sin_iva, "
     "l.fecha_inicio, l.fecha_fin, l.duracion_valor, l.duracion_unidad, l.fecha_publicacion, "
-    "l.organo_id, l.organo_contratacion"
+    "l.organo_id, l.organo_contratacion, l.organo_ref_fuente"
 )
 
 
@@ -403,6 +410,9 @@ def _base(
     firmes: Firmes,
     hoy: date,
     orden: _Expresion | Literal["baja_pct", "distancia"],
+    *,
+    aun_sin_baja: bool = False,
+    mide: _Expresion | None = None,
 ) -> _Expresion:
     """``WITH`` que acaba en ``base``, con una fila por contrato que cumple la ficha.
 
@@ -410,11 +420,14 @@ def _base(
     baja_adjudicado, baja_duda``. Lo que no está ``clasificado`` o no va ``con_baja`` no la
     cumple: viene para decir cuántos quedan fuera por falta del dato. Si la baja hace falta,
     ``por_lote`` trae la de cada lote y su ``distancia`` a los límites. Con ``orden`` por
-    ``distancia`` los límites de la baja no filtran, solo miden lo que falta.
+    ``distancia`` los límites de la baja no filtran, solo miden lo que falta; y con
+    ``aun_sin_baja`` tampoco se exige tenerla. ``mide`` son las adjudicaciones en las que se
+    mide, si no son todas las que cumplen la ficha.
     """
     f = _del_contrato(ficha, hoy)
     adjudicacion = _de_la_adjudicacion(ficha)
-    exige_baja = _exige_baja(ficha)
+    mide = mide or _Expresion(adjudicacion.sql, adjudicacion.params)
+    exige_baja = _exige_baja(ficha) and not aun_sin_baja
     if exige_baja:
         f.y("COALESCE(l.estado, '') <> 'AGR'")
     if adjudicacion.clausulas or exige_baja:
@@ -451,7 +464,7 @@ def _base(
         f"NOT ({exclude_duplicados_presentacion_sql()}) AS pendiente FROM licitaciones l {cruce}WHERE {exclude_duplicados_sql()} AND {f.sql})"
     )
     params = [*por.params, *params_posible, *params_clasificado, *f.params]
-    if not (exige_baja or ficha.orden == "baja"):
+    if not (exige_baja or ficha.orden == "baja" or orden == "distancia"):
         return _Expresion(
             f"WITH {candidatos}, base AS (SELECT id_externo AS id, orden, posible, clasificado, "
             "pendiente, TRUE AS con_baja, NULL::float8 AS baja_pct, NULL::float8 AS baja_base, "
@@ -463,7 +476,7 @@ def _base(
     # confirmado antes que uno dudoso; y el de más baja. Si no entra ninguno, el más cercano.
     bajas = (
         f"por_lote AS (SELECT v.*, {_distancia_sql('v.baja_pct')} AS distancia "
-        f"FROM ({bajas_por_lote_sql('candidatos', adjudicacion.sql)}) v), "
+        f"FROM ({bajas_por_lote_sql('candidatos', mide.sql)}) v), "
         "bajas AS (SELECT DISTINCT ON (v.licitacion_id) v.* FROM por_lote v "
         "ORDER BY v.licitacion_id, v.distancia > 0, v.duda IS NOT NULL, v.distancia, "
         "v.baja_pct DESC)"
@@ -476,7 +489,7 @@ def _base(
         f"l.clasificado, l.pendiente, {con_baja} AS con_baja, b.baja_pct, b.base AS baja_base, "
         "b.adjudicado AS baja_adjudicado, b.duda AS baja_duda "
         f"FROM candidatos l LEFT JOIN bajas b ON b.licitacion_id = l.id_externo WHERE {entra})",
-        [*params, ficha.baja_min, ficha.baja_max, *adjudicacion.params],
+        [*params, ficha.baja_min, ficha.baja_max, *mide.params],
     )
 
 
@@ -681,10 +694,12 @@ def _avisos_de_cuentas(
 
 def ranking(
     ficha: Ficha, firmes: Firmes, *, hoy: date
-) -> tuple[list[FilaRanking], list[AvisoInvestigador]]:
+) -> tuple[list[FilaRanking], ResumenRanking, list[AvisoInvestigador]]:
     """Los 20 primeros. Cada socio de una UTE suma el importe entero."""
     base = _contables(ficha, firmes, hoy)
+    con_nombre = "(SELECT sum(contratos)::int FROM todas)"
     if ficha.salida == "ranking_empresas":
+        con_nombre = "(SELECT count(DISTINCT id) FROM ganadas WHERE empresa IS NOT NULL)"
         filas_sql = (
             "SELECT u.empresa AS clave, max(u.nombre) AS nombre, "
             "count(DISTINCT u.id) AS contratos, sum(u.importe) AS importe FROM ("
@@ -703,21 +718,40 @@ def ranking(
             f"WHERE {clave_organo_sql('l')} IS NOT NULL GROUP BY 1"
         )
     orden = "contratos DESC, importe DESC NULLS LAST"
+    otro = "importe DESC NULLS LAST, contratos DESC"
     if ficha.medida == "importe":
-        orden = "importe DESC NULLS LAST, contratos DESC"
+        orden, otro = otro, orden
     with connect_read() as c:
         filas = c.execute(
-            f"{base.sql}, primeros AS (SELECT * FROM ({filas_sql}) t "
-            f"ORDER BY {orden}, nombre, clave LIMIT {_MAX_RANKING}) "
-            "SELECT f.*, p.clave, p.nombre, p.contratos, p.importe "
-            f"FROM fuera f LEFT JOIN primeros p ON TRUE ORDER BY {orden}, nombre, clave",
+            f"{base.sql}, todas AS MATERIALIZED ({filas_sql}), puestos AS (SELECT *, "
+            f"row_number() OVER (ORDER BY {orden}, nombre, clave) AS puesto, "
+            f"row_number() OVER (ORDER BY {otro}, nombre, clave) AS puesto_otro FROM todas) "
+            f"SELECT f.*, (SELECT count(*) FROM contados), {con_nombre}, "
+            "(SELECT count(*) FROM todas), (SELECT sum(contratos)::int FROM todas), "
+            "p.puesto, p.puesto_otro, p.clave, p.nombre, p.contratos, p.importe "
+            f"FROM fuera f LEFT JOIN puestos p ON p.puesto <= {_MAX_RANKING} OR p.puesto_otro = 1 "
+            "ORDER BY p.puesto",
             base.params,
         ).fetchall()
-    return [
-        FilaRanking(clave=clave, nombre=nombre, contratos=contratos, importe=importe)
-        for *_, clave, nombre, contratos, importe in filas
-        if clave is not None
-    ], _avisos_de_cuentas(*filas[0][:6])
+    primeros: list[FilaRanking] = []
+    primero_por_la_otra = None
+    for *_, puesto, puesto_otro, clave, nombre, contratos, importe in filas:
+        if clave is None:
+            continue
+        fila = FilaRanking(clave=clave, nombre=nombre, contratos=contratos, importe=importe)
+        if puesto <= _MAX_RANKING:
+            primeros.append(fila)
+        if puesto_otro == 1 and (ficha.medida == "importe" or importe is not None):
+            primero_por_la_otra = fila
+    cuentan, con_nombre_n, nombres, participaciones = filas[0][6:10]
+    resumen = ResumenRanking(
+        contratos=cuentan,
+        con_nombre=con_nombre_n or 0,
+        nombres=nombres,
+        participaciones=participaciones or 0,
+        primero_por_la_otra=primero_por_la_otra,
+    )
+    return primeros, resumen, _avisos_de_cuentas(*filas[0][:6])
 
 
 #: El año de un contrato ``l``: el de su primera adjudicación o el de publicación.
@@ -727,34 +761,38 @@ _ANIO_DEL_CONTRATO = {
 }
 
 
-def cifras(
-    ficha: Ficha, firmes: Firmes, *, hoy: date
-) -> tuple[list[Cifra], list[AvisoInvestigador]]:
-    """Una cifra o, con ``por_anio``, una por año. Un contrato con adjudicaciones de varios
-    años cuenta en el primero."""
-    base = _contables(ficha, firmes, hoy)
+def _hechos(ficha: Ficha) -> str:
+    """Lo que suma cada contrato, ``id, anio, valor``, sobre :func:`_contables`. Uno con
+    adjudicaciones de varios años cuenta en el primero."""
     anio = _ANIO_DEL_CONTRATO[bool(ficha.adjudicada_desde or ficha.adjudicada_hasta)]
-    valor = "sum(h.valor)"
     if ficha.salida == "suma_adjudicado":
-        hechos = (
+        return (
             "SELECT id, min(anio) AS anio, importe AS valor FROM ganadas "
             "WHERE importe IS NOT NULL GROUP BY id, lote_id, importe"
         )
-    elif ficha.salida == "baja_media":
-        valor = "avg(h.valor)"
-        hechos = (
+    if ficha.salida == "baja_media":
+        return (
             f"SELECT v.licitacion_id AS id, {_anio_sql('v.fecha')} AS anio, v.baja_pct AS valor "
             "FROM por_lote v WHERE v.duda IS NULL AND COALESCE(v.distancia, 0) = 0 "
             "AND (v.licitacion_id IN (SELECT id_externo FROM contados)) IS TRUE"
         )
-    elif ficha.salida == "suma_presupuesto":
-        hechos = (
+    if ficha.salida == "suma_presupuesto":
+        return (
             f"SELECT l.id_externo AS id, {anio} AS anio, l.importe_base_sin_iva AS valor "
             f"FROM contados l WHERE {_BASE_DECLARADA_SQL}"
         )
-    else:
-        valor = "count(DISTINCT h.id)::float8"
-        hechos = f"SELECT l.id_externo AS id, {anio} AS anio, 1 AS valor FROM contados l"
+    return f"SELECT l.id_externo AS id, {anio} AS anio, 1 AS valor FROM contados l"
+
+
+def cifras(
+    ficha: Ficha, firmes: Firmes, *, hoy: date
+) -> tuple[list[Cifra], list[AvisoInvestigador]]:
+    """Una cifra o, con ``por_anio``, una por año."""
+    base = _contables(ficha, firmes, hoy)
+    hechos = _hechos(ficha)
+    valor = {"baja_media": "avg(h.valor)", "recuento": "count(DISTINCT h.id)::float8"}.get(
+        ficha.salida, "sum(h.valor)"
+    )
     grupo = "h.anio" if ficha.por_anio else "NULL::int"
     # Sin ``GROUP BY`` hay una fila aunque no haya contratos: un recuento de 0.
     por_anio = "WHERE h.anio IS NOT NULL GROUP BY h.anio" if ficha.por_anio else ""
@@ -779,6 +817,169 @@ def cifras(
         for *_, anio_, valor_, contratos in filas
         if contratos is not None
     ], avisos
+
+
+# ── Lo que se dibuja: un punto por contrato ──────────────────────────────
+
+_MAX_PUNTOS = 2_000
+#: Con más contratos que puntos, cada punto vale el primero de estos que los hace caber.
+_VALE = (1, 5, 10, 50, 100, 500)
+#: Con más, un punto no se puede señalar y su título sobra.
+_MAX_CON_TITULO = 60
+#: Aquí el punto mide lo que su importe: los pequeños no se verían. Por años, entre todos.
+_MAX_BURBUJAS = 300
+
+_DUDA_SQL = "CASE WHEN b.posible THEN 'tecnologia_posible' ELSE b.baja_duda END"
+_ROTULO_SQL = "left(t.titulo, 160) AS titulo, left(t.organo_contratacion, 160) AS organo"
+
+
+def contar(ficha: Ficha, firmes: Firmes, *, hoy: date, plazo_ms: int | None = None) -> int | None:
+    """Los seguros de :func:`listado` o, en un ranking o una cifra, los que cuentan: de una suma,
+    los que ponen algo. ``None`` si no acaba en ``plazo_ms``."""
+    if ficha.salida == "listado":
+        base = _base(ficha, firmes, hoy, _Expresion("NULL"))
+        cuantos = (
+            "count(*) FROM base WHERE clasificado AND con_baja AND NOT pendiente "
+            "AND NOT posible AND baja_duda IS NULL"
+        )
+    else:
+        base = _contables(ficha, firmes, hoy)
+        cuantos = "count(*) FROM contados"
+        if ficha.salida in ("suma_presupuesto", "suma_adjudicado"):
+            cuantos = f"count(DISTINCT h.id) FROM ({_hechos(ficha)}) h"
+    try:
+        with connect_read(statement_timeout_ms=plazo_ms) as c:
+            fila = c.execute(f"{base.sql} SELECT {cuantos}", base.params).fetchone()
+    except QueryCanceled:
+        if plazo_ms is None:
+            raise
+        return None
+    return int(fila[0]) if fila else 0
+
+
+def reparto(ficha: Ficha, firmes: Firmes, *, hoy: date) -> Criba:
+    """Cuántos hay en cada sector y cuántos cumplen la baja pedida; y, si se pide alguna, la
+    de cada contrato del sector de la ficha, la cumpla o no."""
+    acota = _acota_baja(ficha)
+    base = _base(
+        ficha.model_copy(update={"sector": None}),
+        firmes,
+        hoy,
+        "distancia" if acota else _Expresion("0"),
+        aun_sin_baja=True,
+    )
+    cada = " ".join(f"WHEN max(n) <= {vale * _MAX_PUNTOS} THEN {vale}" for vale in _VALE)
+    with connect_read() as c:
+        fila = c.execute(
+            f"{base.sql}, "
+            f"vistos AS MATERIALIZED (SELECT b.id, b.posible, b.baja_pct, {_DUDA_SQL} AS duda, "
+            "b.orden = 0 AS entra, s.sector FROM base b JOIN candidatos l ON l.id_externo = b.id "
+            f"LEFT JOIN organo_adscripcion s ON s.clave = {clave_adscripcion_sql('l')} "
+            "WHERE b.clasificado AND NOT b.pendiente), "
+            "sectores AS (SELECT sector, count(*) AS contratos, "
+            "count(*) FILTER (WHERE entra AND duda IS NULL) AS cumplen "
+            "FROM vistos WHERE NOT posible GROUP BY sector), "
+            "del_sector AS MATERIALIZED (SELECT v.*, count(*) OVER () AS n, "
+            "row_number() OVER (PARTITION BY duda IS NULL ORDER BY baja_pct NULLS FIRST, id) AS i "
+            "FROM vistos v WHERE %s AND (%s::text IS NULL OR sector = %s)), "
+            f"escala AS (SELECT CASE {cada} ELSE {_VALE[-1]} END AS cada, "
+            "COALESCE(max(n), 0) AS n FROM del_sector) "
+            "SELECT (SELECT json_agg(s) FROM sectores s), "
+            "(SELECT json_agg(p) FROM (SELECT v.id AS id_externo, v.baja_pct, v.duda, "
+            f"CASE WHEN v.n <= {_MAX_CON_TITULO} THEN (SELECT left(t.titulo, 160) "
+            "FROM licitaciones t WHERE t.id_externo = v.id) END AS titulo "
+            # El primero siempre entra: uno solo en duda no desaparece del dibujo.
+            "FROM del_sector v, escala e WHERE mod(v.i - 1, e.cada) = 0 "
+            "ORDER BY v.baja_pct NULLS FIRST, v.id) p), e.n, e.cada FROM escala e",
+            [*base.params, acota, ficha.sector, ficha.sector],
+        ).fetchone()
+    sectores, puntos, total, vale = fila or (None, None, 0, 1)
+    return Criba(
+        sectores=[RepartoSector.model_validate(s) for s in sectores or ()],
+        puntos=[PuntoContrato.model_validate(p) for p in puntos or ()],
+        total_puntos=total,
+        cada=vale if total else 1,
+    )
+
+
+def _mes(dia: date, mas: int) -> date:
+    """El primer día del mes que está ``mas`` meses después del de ``dia``."""
+    anio, mes = divmod(dia.year * 12 + dia.month - 1 + mas, 12)
+    return date(anio, mes + 1, 1)
+
+
+def vencimientos(ficha: Ficha, firmes: Firmes, *, hoy: date) -> Criba:
+    """Los que vencen en lo que se pide y alrededor: desde tres meses antes y un año al menos,
+    sin pasar de dos. De uno con lotes cuenta el que vence en lo que se pide, si lo hay."""
+    desde = ficha.vence_desde or min(hoy, ficha.vence_hasta or hoy)
+    primero = _mes(desde, -3)
+    ultimo = max(ficha.vence_hasta or desde, _mes(desde, 12))
+    fin = min(_mes(ultimo, 1), _mes(primero, 24)) - timedelta(days=1)
+    dibujada = ficha.model_copy(update={"vence_desde": primero, "vence_hasta": fin})
+    dia_1, dia_2 = ficha.vence_desde or primero, min(ficha.vence_hasta or fin, fin)
+    todo = _de_la_adjudicacion(dibujada)
+    pedido = _de_la_adjudicacion(
+        dibujada.model_copy(update={"vence_desde": dia_1, "vence_hasta": dia_2})
+    )
+    vence = ", ".join(
+        f"(SELECT left(max({FECHA_FIN_SQL}), 10) FROM adjudicaciones a "
+        f"WHERE a.licitacion_id = l.id_externo AND {adj.sql})"
+        for adj in (pedido, todo)
+    )
+    de_las_dos = [*pedido.params, *todo.params]
+    entre = [dia_1.isoformat(), dia_2.isoformat()]
+    # Las suyas: si alguna vence en lo que se pide, lo de alrededor no mide ni suma.
+    suyas = _Expresion(
+        f"CASE WHEN l.orden BETWEEN %s AND %s THEN {pedido.sql} ELSE {todo.sql} END",
+        [*entre, *de_las_dos],
+    )
+    base = _base(dibujada, firmes, hoy, _Expresion(f"COALESCE({vence})", de_las_dos), mide=suyas)
+    with connect_read() as c:
+        fila = c.execute(
+            f"{base.sql}, vencen AS MATERIALIZED (SELECT b.id AS id_externo, b.orden AS vence, "
+            f"{_DUDA_SQL} AS duda, (SELECT sum(x.importe) FROM (SELECT DISTINCT a.lote_id, "
+            "a.importe_adjudicado AS importe FROM adjudicaciones a WHERE a.licitacion_id = b.id "
+            f"AND {suyas.sql}) x) AS importe FROM base b JOIN candidatos l ON l.id_externo = b.id "
+            "WHERE b.clasificado AND b.con_baja AND NOT b.pendiente) "
+            "SELECT (SELECT json_agg(m) FROM (SELECT left(vence, 7) AS mes, count(*) AS contratos, "
+            "sum(importe) AS importe FROM vencen WHERE duda IS NULL GROUP BY 1 ORDER BY 1) m), "
+            f"(SELECT json_agg(p) FROM (SELECT v.*, {_ROTULO_SQL} FROM vencen v "
+            "JOIN licitaciones t ON t.id_externo = v.id_externo "
+            f"ORDER BY v.importe DESC NULLS LAST, v.id_externo LIMIT {_MAX_BURBUJAS}) p), "
+            "(SELECT count(*) FROM vencen), (SELECT sum(importe) FROM vencen "
+            "WHERE duda IS NULL AND vence BETWEEN %s AND %s)",
+            [*base.params, *suyas.params, *entre],
+        ).fetchone()
+    meses, puntos, total, importe = fila or (None, None, 0, None)
+    cabe = ficha.vence_desde is not None and ficha.vence_hasta is not None
+    return Criba(
+        meses=[MesVencimiento.model_validate(m) for m in meses or ()],
+        puntos=[PuntoContrato.model_validate(p) for p in puntos or ()],
+        total_puntos=total,
+        importe_pedido=importe if cabe and ficha.vence_hasta == dia_2 else None,
+    )
+
+
+def sumandos(ficha: Ficha, firmes: Firmes, *, hoy: date) -> Criba:
+    """Lo que pone cada contrato en la suma de :func:`cifras`; los mayores de cada año."""
+    base = _contables(ficha, firmes, hoy)
+    grupo, donde = ("h.anio", "WHERE h.anio IS NOT NULL") if ficha.por_anio else ("NULL::int", "")
+    with connect_read() as c:
+        fila = c.execute(
+            f"{base.sql}, hechos AS MATERIALIZED ({_hechos(ficha)}), "
+            f"puestos AS MATERIALIZED (SELECT x.*, row_number() OVER ("
+            "PARTITION BY x.anio ORDER BY x.importe DESC, x.id_externo) AS puesto FROM ("
+            f"SELECT h.id AS id_externo, {grupo} AS anio, sum(h.valor) AS importe "
+            f"FROM hechos h {donde} GROUP BY 1, 2) x) "
+            "SELECT (SELECT json_agg(p) FROM (SELECT v.id_externo, v.anio, v.importe, "
+            f"{_ROTULO_SQL} FROM puestos v JOIN licitaciones t ON t.id_externo = v.id_externo "
+            f"WHERE v.puesto <= {_MAX_BURBUJAS} / (SELECT count(DISTINCT COALESCE(anio, 0)) "
+            "FROM puestos) ORDER BY v.anio, v.puesto) p), "
+            "(SELECT count(*) FROM puestos)",
+            base.params,
+        ).fetchone()
+    puntos, total = fila or (None, 0)
+    return Criba(puntos=[PuntoContrato.model_validate(p) for p in puntos or ()], total_puntos=total)
 
 
 # ── Lo que se enseña de cada contrato ────────────────────────────────────
