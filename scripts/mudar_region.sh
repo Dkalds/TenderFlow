@@ -37,7 +37,7 @@ paso() {
 # solo salen las líneas que nombran objetos.
 sin_filas() {
     "$@" 2>"$CARPETA/errores" && return
-    sed -nE '/^pg_(dump|restore): /{s/\(.*/(…)/;p}' "$CARPETA/errores" | head -30 >&2
+    sed -nE '/^pg_(dump|restore): /{s/(COPY failed.*ERROR:).*/\1 (…)/;s/\(.*/(…)/;p}' "$CARPETA/errores" | head -30 >&2
     return 1
 }
 
@@ -54,14 +54,19 @@ pedir() {
     USUARIO=${BASH_REMATCH[2]}
     CLAVE=${BASH_REMATCH[3]#:}
     local host=${BASH_REMATCH[4]} puerto=${BASH_REMATCH[5]} base=${BASH_REMATCH[6]}
+    if [[ -n $MODO_PEDIDO ]]; then
+        printf -v CLAVE '%b' "${CLAVE//%/\\x}" # en una URL va codificada: %40 es @
+        # GitHub tapa el secreto entero, no sus trozos, y `psql` los cita si no conecta.
+        [[ -z ${GITHUB_ACTIONS:-} ]] || printf '::add-mask::%s\n' "$CLAVE" "$USUARIO" "${USUARIO#*.}" "$host"
+    fi
     [[ $puerto != 6543 ]] || morir "el puerto 6543 no sirve para copiar: elegí Session pooler (5432)"
+    [[ $host != db.*.supabase.co ]] || morir "$1: es la conexión directa, que solo va por IPv6: elegí Session pooler"
     local tls="sslmode=verify-full sslrootcert=db/certs/prod-ca-2021.crt"
     [[ $host != localhost ]] || tls="sslmode=disable"
     CONEXION="host=$host port=$puerto user=$USUARIO dbname=$base connect_timeout=15 $tls"
-    if [[ -n $MODO_PEDIDO ]]; then
-        printf -v CLAVE '%b' "${CLAVE//%/\\x}" # en una URL va codificada: %40 es @
-        return
-    fi
+    # Mientras se hacen los índices no hay tráfico, y un NAT corta la conexión sin avisar.
+    CONEXION+=" keepalives=1 keepalives_idle=30 keepalives_interval=10 keepalives_count=3"
+    [[ -z $MODO_PEDIDO ]] || return 0
     read -rsp "Contraseña de la base (no se ve al escribir): " CLAVE
     echo
 }
@@ -72,6 +77,7 @@ destino() { PGPASSWORD=$CLAVE_DESTINO "$1" --dbname="$DESTINO" "${@:2}"; }
 # El rol `postgres` de Supabase corta a los 2 minutos; contar y ANALYZE tardan más.
 SQL=(psql -X -q -A -t -v ON_ERROR_STOP=1 -c "SET statement_timeout = 0"
     -c "SET search_path = public, extensions")
+LEER=("${SQL[@]}" -c "SET default_transaction_read_only = on")
 
 # ── 1. Comprobaciones previas ───────────────────────────────────────────────
 
@@ -90,8 +96,8 @@ CUENTA_TABLAS="SELECT count(*) FROM pg_class
     WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p', 'v', 'm')"
 hay=$(destino "${SQL[@]}" -c "$CUENTA_TABLAS") || morir "no conecta con el destino"
 [[ $hay == 0 ]] || morir "el destino ya tiene $hay tablas: tiene que ser un proyecto recién creado"
-tablas=$(origen "${SQL[@]}" -c "$CUENTA_TABLAS") || morir "no conecta con el origen"
-revision=$(origen "${SQL[@]}" -c "SELECT version_num FROM alembic_version")
+tablas=$(origen "${LEER[@]}" -c "$CUENTA_TABLAS") || morir "no conecta con el origen"
+revision=$(origen "${LEER[@]}" -c "SELECT version_num FROM alembic_version")
 
 # Los permisos salen de este checkout: si no es el de producción, faltarían tablas.
 grep -rqE "^revision\b.*[\"']${revision}[\"']" db/alembic/versions ||
@@ -99,11 +105,11 @@ grep -rqE "^revision\b.*[\"']${revision}[\"']" db/alembic/versions ||
 ! grep -rqE "^down_revision\b.*[\"']${revision}[\"']" db/alembic/versions ||
     morir "este checkout lleva migraciones que producción no tiene: esperá a que se apliquen"
 
-abiertos=$(origen "${SQL[@]}" -c "SELECT count(*) FROM pg_roles
+abiertos=$(origen "${LEER[@]}" -c "SELECT count(*) FROM pg_roles
     WHERE rolcanlogin AND rolname = ANY (string_to_array('${ROLES[*]}', ' '))")
 if [[ $abiertos == 0 ]]; then
     MODO=real
-    vivas=$(origen "${SQL[@]}" -c "SELECT count(*) FROM pg_stat_activity
+    vivas=$(origen "${LEER[@]}" -c "SELECT count(*) FROM pg_stat_activity
         WHERE usename = ANY (string_to_array('${ROLES[*]}', ' '))")
     [[ $vivas == 0 ]] || morir "quedan $vivas sesiones de la aplicación en el origen: cerralas antes"
 else
@@ -117,7 +123,7 @@ al_salir() {
     [[ $codigo == 0 ]] || echo "No ha terminado. El origen no se ha tocado. Si el destino ya tiene tablas, para repetir creá otro proyecto vacío." >&2
 }
 trap al_salir EXIT
-necesita=$(origen "${SQL[@]}" -c "SELECT pg_database_size(current_database()) / 1024")
+necesita=$(origen "${LEER[@]}" -c "SELECT pg_database_size(current_database()) / 1024")
 libre=$(df -Pk "$CARPETA" | awk 'NR == 2 { print $4 }')
 ((libre > necesita)) || morir "hacen falta $((necesita / 1048576 + 1)) GB libres en $HOME"
 
@@ -140,6 +146,10 @@ destino "${SQL[@]}" --single-transaction -f - <<'SQL'
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM anon, authenticated;
+REVOKE ALL ON SCHEMA public FROM anon, authenticated;
+-- Si el proyecto nació con «RLS automática»: los dos vienen en la copia.
+DROP EVENT TRIGGER IF EXISTS ensure_rls;
+DROP FUNCTION IF EXISTS public.rls_auto_enable();
 CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public;
 CREATE EXTENSION IF NOT EXISTS vector SCHEMA public;
 CREATE EXTENSION IF NOT EXISTS unaccent SCHEMA public;
@@ -167,7 +177,7 @@ destino "${SQL[@]}" -f scripts/setup_pg_roles.sql # hace COMMIT: no admite trans
 destino "${SQL[@]}" --single-transaction -f scripts/setup_pg_role_mcp.sql
 
 # Postgres deja que cualquiera ejecute una función nueva: se cierran las que lo estaban.
-origen "${SQL[@]}" -c "SELECT format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC;', p.oid::regprocedure)
+origen "${LEER[@]}" -c "SELECT format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC;', p.oid::regprocedure)
     FROM pg_proc p
     WHERE p.pronamespace = 'public'::regnamespace AND p.proacl IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM aclexplode(p.proacl) a WHERE a.grantee = 0)
@@ -176,9 +186,8 @@ origen "${SQL[@]}" -c "SELECT format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC;
 destino "${SQL[@]}" --single-transaction -f "$CARPETA/cerrar.sql"
 
 # Solo si el origen lo tiene; su función ya viajó en la copia.
-hay=$(origen "${SQL[@]}" -c "SELECT count(*) FROM pg_event_trigger WHERE evtname = 'ensure_rls'")
-ya=$(destino "${SQL[@]}" -c "SELECT count(*) FROM pg_event_trigger WHERE evtname = 'ensure_rls'")
-if [[ $hay == 1 && $ya == 0 ]]; then
+hay=$(origen "${LEER[@]}" -c "SELECT count(*) FROM pg_event_trigger WHERE evtname = 'ensure_rls'")
+if [[ $hay == 1 ]]; then
     destino "${SQL[@]}" -c "CREATE EVENT TRIGGER ensure_rls ON ddl_command_end
         WHEN TAG IN ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
         EXECUTE FUNCTION public.rls_auto_enable()"
@@ -204,11 +213,19 @@ acl AS (
     UNION ALL
     SELECT 'función ' || oid::regprocedure, a.*
     FROM fun, aclexplode(COALESCE(proacl, acldefault('f', proowner))) a
+    UNION ALL
+    SELECT 'esquema ' || nspname, a.* FROM pg_namespace, aclexplode(nspacl) a
+    WHERE nspname = 'public'
+      AND (a.grantee = 0 OR a.grantee::regrole::text ~ '^(anon|authenticated|tenderflow_.*)$')
 )
 SELECT linea FROM (
     SELECT 'migración ' || version_num AS linea FROM alembic_version
     UNION ALL SELECT format('relación %s tipo=%s rls=%s forzada=%s', relname, relkind,
                             relrowsecurity, relforcerowsecurity) FROM rel
+    UNION ALL SELECT format('columna %s.%s %s obligatoria=%s defecto=%s', rel.relname, attname,
+                            format_type(atttypid, atttypmod), attnotnull, pg_get_expr(adbin, adrelid))
+              FROM rel JOIN pg_attribute t ON t.attrelid = rel.oid AND attnum > 0 AND NOT attisdropped
+              LEFT JOIN pg_attrdef ON adrelid = rel.oid AND adnum = attnum
     UNION ALL SELECT format('índice %s válido=%s', pg_get_indexdef(i.indexrelid), i.indisvalid)
               FROM pg_index i JOIN rel ON rel.oid = i.indrelid
     UNION ALL SELECT format('restricción %s.%s %s', rel.relname, conname, pg_get_constraintdef(k.oid))
@@ -225,9 +242,11 @@ SELECT linea FROM (
               FROM acl WHERE grantee = 0 OR grantee::regrole::text NOT IN ('postgres', 'service_role')
     UNION ALL SELECT format('rol %s %s conexiones=%s salta_rls=%s', rolname, rolconfig, rolconnlimit,
                             rolbypassrls) FROM pg_roles WHERE rolname LIKE 'tenderflow%'
+    UNION ALL SELECT format('miembro %s de %s', member::regrole, roleid::regrole) FROM pg_auth_members
+              WHERE member::regrole::text LIKE 'tenderflow%' AND roleid::regrole::text LIKE 'tenderflow%'
 ) x ORDER BY linea COLLATE "C"
 SQL
-origen "${SQL[@]}" -f "$CARPETA/estructura.sql" >"$CARPETA/estructura.origen"
+origen "${LEER[@]}" -f "$CARPETA/estructura.sql" >"$CARPETA/estructura.origen"
 destino "${SQL[@]}" -f "$CARPETA/estructura.sql" >"$CARPETA/estructura.destino"
 if ! diff "$CARPETA/estructura.origen" "$CARPETA/estructura.destino" >"$CARPETA/diff"; then
     echo "  «<» solo está en el origen; «>», solo en el destino:"
@@ -244,16 +263,17 @@ echo "  Los roles públicos no llegan a ninguna tabla"
 
 paso "Contando filas"
 cat >"$CARPETA/filas.sql" <<'SQL'
-SELECT c.relname || '|' || (xpath('/row/n/text()', query_to_xml(
+SELECT CASE c.relkind WHEN 'm' THEN 'vista ' ELSE '' END || c.relname || '|' || (xpath('/row/n/text()', query_to_xml(
            format('SELECT count(*) AS n FROM public.%I', c.relname), false, true, '')))[1]::text
 FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'm')
 UNION ALL
 SELECT 'secuencia ' || sequencename || '|' || COALESCE(last_value, 0)
 FROM pg_sequences WHERE schemaname = 'public'
 SQL
-origen "${SQL[@]}" -f "$CARPETA/filas.sql" >"$CARPETA/filas.origen"
+origen "${LEER[@]}" -f "$CARPETA/filas.sql" >"$CARPETA/filas.origen"
 destino "${SQL[@]}" -f "$CARPETA/filas.sql" >"$CARPETA/filas.destino"
 # Sin terminal no salen las cifras: el log es público.
+# Una vista materializada se rehace al restaurar: si en el origen iba atrasada, difiere.
 # En un ensayo el origen sigue recibiendo filas: se tolera un 1 % o 100.
 awk -F'|' -v modo="$MODO" -v callar="$MODO_PEDIDO" '
     NR == FNR { antes[$1] = $2; next }
@@ -262,9 +282,9 @@ awk -F'|' -v modo="$MODO" -v callar="$MODO_PEDIDO" '
         for (t in antes) {
             total++
             d = antes[t] - ahora[t]; if (d < 0) d = -d
-            margen = modo == "real" ? 0 : (antes[t] * 0.01 > 100 ? antes[t] * 0.01 : 100)
-            if (!(t in ahora) || d > margen) { mal++; printf "  MAL %s%s\n", t, callar ? "" : ": " antes[t] " en el origen, " ahora[t] " en el destino" }
-            else if (d) { distintas++; printf "  (normal en un ensayo) %s%s\n", t, callar ? "" : ": " antes[t] " → " ahora[t] }
+            margen = modo == "real" && t !~ /^vista / ? 0 : (antes[t] * 0.01 > 100 ? antes[t] * 0.01 : 100)
+            if (!(t in ahora) || d > margen || (antes[t] > 0 && ahora[t] == 0)) { mal++; printf "  MAL %s%s\n", t, callar ? "" : ": " antes[t] " en el origen, " ahora[t] " en el destino" }
+            else if (d) { distintas++; printf "  (diferencia esperable) %s%s\n", t, callar ? "" : ": " antes[t] " → " ahora[t] }
         }
         printf "  %d tablas y secuencias; %d con diferencias pequeñas; %d mal\n", total, distintas, mal
         exit mal > 0
@@ -288,6 +308,7 @@ paso "TERMINADO sin errores en $((SECONDS / 60)) min ($MODO)"
 if [[ $MODO == ensayo ]]; then
     echo "Apuntá ese tiempo: es lo que duraría el corte. Este proyecto es de ensayo:"
     echo "no apuntes nada a él, y para el día del cambio creá otro vacío."
+    echo "Borralo ya: lleva los datos de los usuarios. Su conexión guardada en GitHub, también."
 else
     [[ -z $MODO_PEDIDO ]] || echo "Los roles ${ROLES[*]} siguen cerrados: falta ponerles contraseña y LOGIN."
     echo "Falta cambiar las conexiones en GitHub y Render, y reactivar los servicios."

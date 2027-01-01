@@ -98,6 +98,7 @@ def test_un_fallo_de_la_copia_no_deja_filas_ni_credenciales_en_el_log(tmp_path: 
     [
         ({"MUDANZA_DESTINO": ""}, "NUEVO (destino): falta la conexión"),
         ({"MUDANZA_DESTINO": _DESTINO.replace("5432", "6543")}, "puerto 6543"),
+        ({"MUDANZA_DESTINO": _DESTINO.replace("destino.test", "db.x.supabase.co")}, "IPv6"),
         ({"MUDANZA_DESTINO": _ORIGEN}, "las dos conexiones son la misma"),
         ({"MUDANZA_MODO": "real"}, "se pidió «real» y toca «ensayo»"),
         ({"REVISION": "v000_otra"}, "no conoce la migración"),
@@ -108,6 +109,14 @@ def test_se_para_antes_de_copiar(tmp_path: Path, entorno: dict[str, str], motivo
     assert r.returncode != 0
     assert motivo in r.stderr
     assert "Copiando el origen" not in r.stdout
+
+
+def test_github_tapa_los_trozos_del_secreto_antes_de_conectar(tmp_path: Path) -> None:
+    """Si ``psql`` no conecta, cita el host y el usuario, que GitHub no reconoce solos."""
+    r, _ = _mudar(tmp_path, GITHUB_ACTIONS="true")
+    tapados = r.stdout.split("Comprobando las dos bases")[0]
+    for trozo in ("cl@ve-vieja", "postgres.viejo", "viejo", "origen.test", "destino.test"):
+        assert f"::add-mask::{trozo}\n" in tapados
 
 
 def test_solo_se_lanza_a_mano_y_desde_master() -> None:
