@@ -13,15 +13,20 @@ from pydantic import BaseModel, Field
 from api.cache_http import cache_response
 from api.routes.licitaciones._base import _lic_repo
 from api.routes.licitaciones.modelos import LicitacionSummary
+from api.routes.meta import CpvNombre
 from api.tenancy import require_organization
 from db.connection import lecturas_agrupadas
-from db.sql_fragments import normaliza_codigo
 from observability.logging import get_logger
 from services.analytics.scoring import puntuar_lista
+from services.licitaciones_lista import (
+    Pliegos,
+    certificaciones_pedidas,
+    columnas_de_lista,
+    nombres_de_grupos_cpv,
+)
 from shared.dates import hoy_peninsular
-from shared.geo import provincia_de
 from shared.identity import Principal
-from shared.procedimientos import codigo_tipo_contrato
+from shared.sistema_contratacion import SistemaContratacion
 
 log = get_logger(__name__)
 
@@ -35,6 +40,32 @@ class LicitacionEnPlazo(LicitacionSummary):
     provincia: str | None = None
     #: Código CODICE ya normalizado: las fuentes escriben ``02``, ``2`` o «Serveis».
     tipo_contrato: str | None = None
+    #: Las tres primeras cifras del CPV principal; su nombre, en ``grupos_cpv``.
+    grupo_cpv: str | None = None
+    sistema_contratacion: SistemaContratacion | None = None
+    #: ``None`` si el anuncio no lo dice o manda a leerlo en el pliego.
+    admite_prorroga: bool | None = None
+    duracion_meses: float | None = None
+    fecha_inicio: str | None = None
+    fecha_fin: str | None = None
+    n_lotes: int = 0
+    #: Con prórrogas y modificaciones, sin IVA.
+    valor_estimado: float | None = None
+    importe_con_iva: float | None = None
+    peso_precio_pct: float | None = None
+    garantia_definitiva_pct: float | None = None
+    #: La baja con la que se espera que se adjudique, según el modelo de precios.
+    baja_esperada_pct: float | None = None
+    ministerio: str | None = None
+    sector: str | None = None
+    #: El portal del que sale el anuncio (``placsp``, ``ted``, ``pscp``…).
+    origen: str
+    pliegos: Pliegos
+    #: Las que el pliego pide a la empresa (ENS, ISO…). ``None`` si no se ha leído.
+    certificaciones: list[str] | None = None
+    fecha_actualizacion_fuente: str | None = None
+    #: Cuándo apareció aquí por primera vez.
+    primera_extraccion: str | None = None
     #: ``None`` si no se pudo puntuar: la lista se sirve igual.
     score: int | None = None
     band: str | None = None
@@ -44,6 +75,9 @@ class EnPlazoResult(BaseModel):
     items: list[LicitacionEnPlazo]
     sin_score: bool = Field(
         default=False, description="No se pudo calcular el Score y la lista va sin él."
+    )
+    grupos_cpv: list[CpvNombre] = Field(
+        default_factory=list, description="El nombre de cada ``grupo_cpv`` que sale en la lista."
     )
 
 
@@ -66,10 +100,12 @@ def list_en_plazo(_user: Principal = Depends(require_organization())) -> EnPlazo
     """
     with lecturas_agrupadas():
         filas = _lic_repo.list_en_plazo(hoy_peninsular())
+        ids = [f["id_externo"] for f in filas]
+        certificaciones = certificaciones_pedidas(ids)
         sin_score = False
         try:
             puntos = puntuar_lista(
-                [f["id_externo"] for f in filas],
+                ids,
                 user_id=int(_user["user_id"]),
                 organization_id=int(_user["organization_id"]),
             )
@@ -82,16 +118,12 @@ def list_en_plazo(_user: Principal = Depends(require_organization())) -> EnPlazo
         score, band = puntos.get(f["id_externo"], (None, None))
         items.append(
             LicitacionEnPlazo.model_validate(
-                {
-                    **f,
-                    # Un 0 es que no se publicó, como en el ranking y en los filtros.
-                    "importe": f["importe"] or None,
-                    "procedimiento": f["procedimiento"] and normaliza_codigo(f["procedimiento"]),
-                    "provincia": provincia_de(f["nuts_code"], f["provincia"]),
-                    "tipo_contrato": codigo_tipo_contrato(f["tipo_contrato"]),
-                    "score": score,
-                    "band": band,
-                }
+                {**f, **columnas_de_lista(f, certificaciones), "score": score, "band": band}
             )
         )
-    return EnPlazoResult(items=items, sin_score=sin_score)
+    nombres = nombres_de_grupos_cpv({item.grupo_cpv for item in items})
+    return EnPlazoResult(
+        items=items,
+        sin_score=sin_score,
+        grupos_cpv=[CpvNombre(codigo=c, nombre=n) for c, n in nombres.items()],
+    )

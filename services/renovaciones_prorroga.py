@@ -59,6 +59,10 @@ _DURACION_RE = re.compile(
 )
 _MENCION_RE = re.compile(r"\bprorrog\w+")
 _NEGADA_RE = re.compile(r"\b(?:sin|no (?!obstante))[^,;:()]*$")
+# «No se contemplan prórrogas», «no es prorrogable»; no «no podrá exceder, incluidas las prórrogas».
+_NO_ADMITE_RE = re.compile(
+    r"\b(?:sin (?:posibilidad de )?|0 |no (?!obstante)(?:(?!excede|exceda|super|inclu)\w+ ){0,6}?)prorrog"
+)
 _INCLUIDA_ANTES_RE = re.compile(
     r"\binclu\w+ (?:(?:las?|sus?|todas|posibles?|eventuales|cualquier) )*$"
 )
@@ -224,6 +228,15 @@ def meses_de_prorroga_en_texto(texto: str) -> int | None:
     """
     leidos = [_meses_en_frase(frase) for frase in _FRASE_RE.split(_normalizar(texto))]
     return max((m for m in leidos if m is not None and 0 < m <= _MAX_MESES), default=None)
+
+
+def admite_prorroga(texto: str | None) -> bool | None:
+    """¿Se puede prorrogar? ``None`` donde no lo dice, o manda a leerlo en el pliego."""
+    if not texto:
+        return None
+    if meses_de_prorroga_en_texto(texto) is not None:
+        return True
+    return False if _NO_ADMITE_RE.search(_normalizar(texto)) else None
 
 
 def meses_de_prorroga(facts: dict[str, Any] | str | None) -> int | None:

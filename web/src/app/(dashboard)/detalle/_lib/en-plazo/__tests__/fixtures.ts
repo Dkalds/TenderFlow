@@ -6,7 +6,14 @@ import type { RotuloValor } from "../orden";
 export const HOY = diaNumero("2026-12-31")!;
 
 export function licitacion(datos: Partial<LicitacionEnPlazo> & { id_externo: string }): LicitacionEnPlazo {
-  return { titulo: `Licitación ${datos.id_externo}`, estado: "PUB", ...datos };
+  return {
+    titulo: `Licitación ${datos.id_externo}`,
+    estado: "PUB",
+    n_lotes: 0,
+    origen: "placsp",
+    pliegos: "publicados",
+    ...datos,
+  };
 }
 
 export const fila = (id: string, datos: Partial<LicitacionEnPlazo> = {}): Fila =>

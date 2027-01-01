@@ -111,6 +111,9 @@ licitaciones = Table(
     Column("organo_ref_fuente", Text),
     # Qué base lleva `importe`: sin_iva, con_iva o desconocido (ADR-032).
     Column("importe_tipo", Text),
+    Column("importe_con_iva", Float),
+    Column("valor_estimado", Float),
+    Column("primera_extraccion", String),
 )
 
 # ---------------------------------------------------------------------------
