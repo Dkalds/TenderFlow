@@ -276,6 +276,14 @@ trigger pueda perderla.
 `universo_tecnologico_sql` es la misma, así que la vista materializada no se
 reconstruye.
 
+**2027-01-01: lo que solo dice el pliego pesa menos en el resumen.** Un pliego largo nombra
+varias tecnologías a score 1,0 y `ml_tech_principal` salía por orden alfabético en 255 de 587
+licitaciones abiertas. Al fundirlas (`services.tech_signal._peso_en_el_resumen`), las palabras
+del pliego y lo que cita la ficha entran justo por encima de `PLIEGO_TECH_MIN_SCORE`, por
+debajo de lo que el LLM leyó en el anuncio y de lo que ve el clasificador: el pliego prueba que
+algo aparece, no que sea lo que se compra. Cambia el orden de `ml_tecnologias`, la principal y
+`ml_proba_max`; no qué etiquetas hay. `licitacion_tecnologia_pliego.score` sigue igual.
+
 ---
 
 ## Addendum 2026-09-24 — TED frente a la plataforma del comprador
