@@ -8,7 +8,7 @@ servir ahí lo guardado enseñaría el mercado entero como si fuera el ámbito p
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -68,6 +68,7 @@ def _insertar(id_externo: str, i: int, *, ccaa: str) -> None:
     # Meses cerrados y seguidos: la previsión necesita una serie, no un punto.
     publicada = (ahora.replace(day=15) - timedelta(days=30 * (i % 12 + 1))).date().isoformat()
     vence = (ahora + timedelta(days=30 + i)).date().isoformat()
+    limite = (date.fromisoformat(publicada) - timedelta(days=5)).isoformat()
     sembrar_licitacion(
         id_externo,
         "Soporte SAP FI",
@@ -82,7 +83,7 @@ def _insertar(id_externo: str, i: int, *, ccaa: str) -> None:
         importe_base_sin_iva=100_000,
         estado="ADJ",
         fecha_publicacion=publicada,
-        fecha_limite=None,
+        fecha_limite=limite,
         fecha_fin=vence,
         fecha_extraccion=ahora.isoformat(),
     )

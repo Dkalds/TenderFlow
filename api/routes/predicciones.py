@@ -106,8 +106,8 @@ class PrediccionBajaResult(BaseModel):
     #: ``mae_p50`` no diga otra cosa.
     lotes: list[PrediccionBajaLote] | None = None
     #: Probabilidad de que se adjudique sin baja (al presupuesto), ADITIVA
-    #: (v173). En la práctica es la de que solo se presente un licitador. Solo
-    #: aparece si la sirvió un modelo cuyo clasificador batió a la prevalencia;
+    #: (v173). No es la de que solo se presente un licitador, que va en
+    #: ``escenarios-precio`` (``probabilidad_competencia``). Solo aparece si la sirvió un modelo cuyo clasificador batió a la prevalencia;
     #: el baseline no la da. Es independiente del intervalo: p10..p90 describen
     #: la baja contando también los casos sin baja.
     prob_sin_baja: float | None = None
