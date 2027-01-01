@@ -48,12 +48,12 @@ export const CTA_PRIMARIO =
 
 /* Botón secundario grande (hero, página de gracias). */
 export const CTA_SECUNDARIO =
-  "inline-flex h-11 items-center justify-center rounded-md border border-input bg-background px-6 " +
+  "inline-flex h-11 items-center justify-center rounded-md border border-border bg-background px-6 " +
   "text-sm font-medium transition-[scale,background-color,border-color] " +
   `hover:bg-accent hover:text-accent-foreground active:scale-[0.97] ${FOCO}`;
 
 /* Botón secundario de navegación (paginación, salidas de la ficha). */
 export const BOTON_SECUNDARIO =
-  "inline-flex h-9 items-center justify-center rounded-md border border-input bg-background px-4 " +
+  "inline-flex h-9 items-center justify-center rounded-md border border-border bg-background px-4 " +
   "text-sm font-medium transition-[scale,background-color,border-color] " +
   `hover:bg-accent hover:text-accent-foreground active:scale-[0.97] ${FOCO}`;

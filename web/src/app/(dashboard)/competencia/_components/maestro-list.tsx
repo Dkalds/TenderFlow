@@ -86,7 +86,7 @@ export function MaestroList({
           espacio, encima de las dos vistas, así que seguía visible en la cola
           de revisión —donde no busca nada— y parecía global. */}
       <div className="border-divider flex flex-none items-center gap-2 border-b px-4 py-3">
-        <div className="border-divider bg-background focus-within:border-ring focus-within:ring-ring flex h-8 flex-1 items-center gap-2 rounded-md border px-2.5 transition-colors focus-within:ring-1">
+        <div className="border-input bg-background focus-within:border-ring focus-within:ring-ring flex h-8 flex-1 items-center gap-2 rounded-md border px-2.5 transition-colors focus-within:ring-1">
           <Search className="text-muted-foreground h-3.5 w-3.5 flex-none" aria-hidden="true" />
           <input
             data-search-input

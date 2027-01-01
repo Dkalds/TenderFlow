@@ -87,7 +87,8 @@
      * aclara. Lo vigila `restriccionesDeAspecto` (web/oxlint.config.ts). */
     --divider: 166 14% 34% / 0.16;
     --divider-subtle: 166 14% 34% / 0.1;
-    --input: 166 14% 34% / 0.32;
+    /* El borde de un campo: opaco y a 3:1 sobre `card`, `popover` y `background`. */
+    --input: 166 14% 48%;
     --ring: 164 84% 22%;
     --radius: 0.625rem;
 
@@ -238,7 +239,8 @@
     --border: 150 14% 70% / 0.22;
     --divider: 150 14% 70% / 0.14;
     --divider-subtle: 150 14% 70% / 0.09;
-    --input: 150 14% 70% / 0.28;
+    /* También el de los campos del marco, que va con `.dark` puesto. */
+    --input: 150 8% 43%;
     --ring: 154 54% 56%;
 
     /* En oscuro la rampa se invierte: lo que más vale es lo que más brilla, y un

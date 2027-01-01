@@ -194,7 +194,7 @@ export function RadarControles({
               value={sort}
               onChange={(event) => onSort(event.target.value as SortKey)}
               // `text-campo` en móvil: por debajo de 16 px iOS hace zoom al enfocarlo.
-              className="border-border bg-card text-campo md:text-tf-meta h-8 cursor-pointer appearance-none rounded-md border pr-6 pl-2 font-medium md:h-7"
+              className="border-input bg-card text-campo md:text-tf-meta h-8 cursor-pointer appearance-none rounded-md border pr-6 pl-2 font-medium md:h-7"
             >
               {SORTS.map((item) => (
                 <option key={item.key} value={item.key}>

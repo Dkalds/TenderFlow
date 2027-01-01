@@ -196,7 +196,7 @@ export function SelectorOrganos({
                 <span
                   className={cn(
                     "mt-0.5 grid h-4 w-4 flex-none place-items-center rounded-sm border",
-                    marcado ? "border-primary bg-primary text-primary-foreground" : "border-border",
+                    marcado ? "border-primary bg-primary text-primary-foreground" : "border-input",
                   )}
                   aria-hidden="true"
                 >

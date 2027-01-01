@@ -43,7 +43,7 @@ function Formulario({ tender, descarte }: { tender: RadarTender; descarte: Desca
         {etiquetaMotivo}
         <input
           aria-label={etiquetaMotivo}
-          className="border-border bg-card text-foreground text-campo md:text-tf-body rounded-md border px-2 py-1.5"
+          className="border-input bg-card text-foreground text-campo md:text-tf-body rounded-md border px-2 py-1.5"
           required
           maxLength={500}
           value={motivo}
@@ -54,7 +54,7 @@ function Formulario({ tender, descarte }: { tender: RadarTender; descarte: Desca
         Aviso en Radar si cambia
         <select
           aria-label="Aviso en Radar si cambia"
-          className="border-border bg-card text-foreground text-campo md:text-tf-body min-w-0 rounded-md border px-2 py-1.5"
+          className="border-input bg-card text-foreground text-campo md:text-tf-body min-w-0 rounded-md border px-2 py-1.5"
           value={condicion ?? ""}
           onChange={(event) => setCondicion((event.target.value || null) as Condicion | null)}
         >

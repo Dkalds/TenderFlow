@@ -152,7 +152,7 @@ export function RenovacionesLista({
           // El foco se ve en el contenedor, con el anillo de `Input`; el input
           // quita el contorno global (`!`: esa regla va sin capa y gana a
           // cualquier utilidad) para no pintar dos marcas.
-          <div className="border-divider bg-card focus-within:border-ring focus-within:ring-ring flex h-8 w-56 items-center gap-1.5 rounded-md border px-2 transition-colors focus-within:ring-1 md:h-7">
+          <div className="border-input bg-card focus-within:border-ring focus-within:ring-ring flex h-8 w-56 items-center gap-1.5 rounded-md border px-2 transition-colors focus-within:ring-1 md:h-7">
             <Search className="text-muted-foreground h-3.5 w-3.5 flex-none" aria-hidden="true" />
             <input
               type="search"
