@@ -14,10 +14,10 @@ export function idsVigiladas(data: Movimientos | undefined): Set<number> {
 }
 
 /**
- * ¿Vigilas a este competidor? Una agrupación lo está si lo está cualquiera de
- * las identidades del maestro que suma; una empresa sin identidad, nunca.
+ * ¿Es una de esas, las que vigilas o las tuyas? Una agrupación lo es si lo es cualquiera
+ * de las identidades del maestro que suma; una empresa sin identidad, nunca.
  */
-export function esVigilada(c: Competitor, ids: ReadonlySet<number>): boolean {
+export function esUnaDe(c: Competitor, ids: ReadonlySet<number>): boolean {
   if (c.empresa_id != null && ids.has(c.empresa_id)) return true;
   return (c.empresa_ids ?? []).some((id) => ids.has(id));
 }

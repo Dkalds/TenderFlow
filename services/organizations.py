@@ -13,6 +13,7 @@ from urllib.parse import quote
 from pydantic import ValidationError
 
 from config.settings import jobs_consumidor_en_api, settings
+from db.repositories.organization_nifs import OrganizationNifRepository
 from db.repositories.organizations import Invitacion, OrganizationRepository
 from db.repositories.pursuits import Relevo
 from db.users import get_active_user_by_email_ci
@@ -33,6 +34,7 @@ from shared.tenant_context import organizacion_de_la_credencial, tenant_scope
 log = get_logger(__name__)
 
 _repo = OrganizationRepository()
+_nif_repo = OrganizationNifRepository()
 
 #: Vida del enlace de invitación. Siete días es lo que el plan fija y lo que
 #: aguanta un fin de semana largo sin obligar a reenviar.
@@ -664,15 +666,29 @@ def ajustes_guardados(raw: dict[str, Any], organization_id: int) -> Organization
         return OrganizationSettings()
 
 
+def _nifs_declarados(organization_id: int) -> list[dict[str, Any]]:
+    # ``resolve_organization`` no fija ámbito, y ``organization_nifs`` sí va con RLS (ADR-034).
+    with tenant_scope(organization_id):
+        return _nif_repo.list_for_organization(organization_id)
+
+
+def _ajustes_out(
+    organization_id: int, ajustes: OrganizationSettings, nifs: list[dict[str, Any]]
+) -> OrganizationSettingsOut:
+    return OrganizationSettingsOut(
+        organization_id=organization_id,
+        **ajustes.model_dump(),
+        tecnologias_disponibles=_tecnologias_disponibles(),
+        empresas_propias=sorted({n["empresa_id"] for n in nifs if n["empresa_id"] is not None}),
+        sin_nif_propio=not nifs,
+    )
+
+
 def get_settings(user_id: int, organization_id: int) -> OrganizationSettingsOut:
     """Configuración de la organización; cualquier miembro activo puede leerla."""
     resolve_organization(user_id, organization_id)
     parsed = ajustes_guardados(_repo.get_settings(organization_id), organization_id)
-    return OrganizationSettingsOut(
-        organization_id=organization_id,
-        **parsed.model_dump(),
-        tecnologias_disponibles=_tecnologias_disponibles(),
-    )
+    return _ajustes_out(organization_id, parsed, _nifs_declarados(organization_id))
 
 
 def _alerta_por_defecto(organization_id: int, user_id: int, ajustes: OrganizationSettings) -> None:
@@ -730,6 +746,8 @@ def update_settings(
     desconocidas = sorted(set(body.tecnologias) - disponibles)
     if desconocidas:
         raise ValueError(f"Tecnologías desconocidas: {', '.join(desconocidas)}.")
+    # Antes de escribir: si fallara después, daría error con los ajustes ya guardados.
+    nifs = _nifs_declarados(organization_id)
     merged = _repo.update_settings(
         organization_id,
         body.model_dump(mode="json", exclude_unset=True),
@@ -737,11 +755,7 @@ def update_settings(
     )
     guardados = ajustes_guardados(merged, organization_id)
     _alerta_por_defecto(organization_id, user_id, guardados)
-    return OrganizationSettingsOut(
-        organization_id=organization_id,
-        **guardados.model_dump(),
-        tecnologias_disponibles=sorted(disponibles),
-    )
+    return _ajustes_out(organization_id, guardados, nifs)
 
 
 # ── Ciclo de vida de la organización (C2.2, ADR-030 §D) ─────────────────────

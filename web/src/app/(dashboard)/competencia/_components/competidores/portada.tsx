@@ -17,7 +17,7 @@ import { cn, formatCompactCurrency, formatNumber } from "@/lib/utils";
 import { drillDownIds } from "../../_hooks/competidores-tabla";
 import type { CompetitorsData, Metrica } from "../../_hooks/competidores-types";
 import type { Competencia } from "../../_hooks/use-competencia";
-import { esVigilada } from "../../_hooks/vigilados";
+import { esUnaDe } from "../../_hooks/vigilados";
 import { nombreEmpresa } from "../../_lib/nombre-empresa";
 import { type Modo, PREGUNTAS } from "../../_lib/preguntas";
 import { ID_MAPA } from "../../_lib/resumen-empresa";
@@ -248,7 +248,7 @@ function Vigilas({
   competencia: Competencia;
   onPulsar: (nombre: string) => void;
 }) {
-  const aqui = empresas.filter((e) => esVigilada(e, vigiladas));
+  const aqui = empresas.filter((e) => esUnaDe(e, vigiladas));
   const idsAqui = new Set(aqui.flatMap(drillDownIds));
   const fuera = (movimientos?.empresas ?? []).filter((v) => !idsAqui.has(v.empresa_id));
   if (!vigiladas.size) return null;

@@ -62,6 +62,8 @@ export function useSaveOrganizationNifs(organizationId: number | null) {
       queryClient.setQueryData(capacidadKeys.nifs(organizationId), data);
       // De los NIF salen las referencias que se proponen y qué documentos se rellenan solos.
       void queryClient.invalidateQueries({ queryKey: capacidadKeys.capabilities(organizationId) });
+      // Y cuál de las empresas que ganan es la tuya.
+      void queryClient.invalidateQueries({ queryKey: organizationKeys.settings(organizationId) });
       // Con los NIF y la facturación se decide qué licitaciones no se pueden ganar.
       void queryClient.invalidateQueries({ queryKey: radarKeys.scoring });
       void queryClient.invalidateQueries({ queryKey: organizationKeys.alcance(organizationId) });

@@ -9,6 +9,7 @@ import pytest
 
 import services.organizations as mod
 from shared.dto import OrganizationSettings
+from shared.tenant_context import current_organization
 
 
 @pytest.fixture()
@@ -33,6 +34,15 @@ def alerta(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     """Guardar crea la alerta por defecto (D53), que escribe en la base."""
     doble = MagicMock()
     monkeypatch.setattr("services.watchlist_rules.asegurar_alerta_por_defecto", doble)
+    return doble
+
+
+@pytest.fixture(autouse=True)
+def nifs(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """Los NIF declarados, que también se leen de la base."""
+    doble = MagicMock()
+    doble.list_for_organization.return_value = []
+    monkeypatch.setattr(mod, "_nif_repo", doble)
     return doble
 
 
@@ -62,6 +72,32 @@ def test_cualquier_miembro_lee_y_recibe_el_catalogo_de_familias(
     out = mod.get_settings(1, 7)
     assert (out.organization_id, out.tecnologias) == (7, tecnologias)
     assert {"SAP", "MICROSOFT"} <= set(out.tecnologias_disponibles)
+
+
+@pytest.mark.parametrize(
+    ("fichas", "propias", "sin_nif"),
+    [([], [], True), ([None], [], False), ([9, None, 3, 9], [3, 9], False)],
+)
+def test_dice_que_fichas_son_suyas_y_si_falta_el_nif(
+    repo: MagicMock, nifs: MagicMock, fichas: list[int | None], propias: list[int], sin_nif: bool
+) -> None:
+    def _leer(organization_id: int) -> list[dict[str, Any]]:
+        # La tabla va con RLS: sin ámbito, la política deja pasar cualquier fila.
+        assert current_organization() == organization_id
+        return [{"empresa_id": ficha} for ficha in fichas]
+
+    nifs.list_for_organization.side_effect = _leer
+    out = mod.get_settings(1, 7)
+    assert (out.empresas_propias, out.sin_nif_propio) == (propias, sin_nif)
+
+
+def test_si_no_se_pueden_leer_los_nif_no_se_guarda_a_medias(
+    repo: MagicMock, nifs: MagicMock
+) -> None:
+    nifs.list_for_organization.side_effect = RuntimeError("sin base")
+    with pytest.raises(RuntimeError):
+        mod.update_settings(1, 7, OrganizationSettings(tecnologias=["SAP"]))
+    repo.update_settings.assert_not_called()
 
 
 @pytest.mark.parametrize("rol", ["member", "viewer"])

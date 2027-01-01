@@ -1,11 +1,11 @@
 /** `_hooks/vigilados.ts`: el cruce por identidad entre lo que vigilas y el mapa. */
 import { describe, it, expect } from "vitest";
 
-import { esVigilada, idsVigiladas } from "../_hooks/vigilados";
+import { esUnaDe, idsVigiladas } from "../_hooks/vigilados";
 
 import { ACME, GAMMA, competitor } from "./competidores-fixtures";
 
-describe("idsVigiladas y esVigilada", () => {
+describe("idsVigiladas y esUnaDe", () => {
   const ids = idsVigiladas({
     desde: "2026-09-09",
     dias: 30,
@@ -27,6 +27,6 @@ describe("idsVigiladas y esVigilada", () => {
     ["no con otra empresa", ACME, false],
     ["no sin identidad en el maestro", GAMMA, false],
   ])("cruza %s", (_, empresa, vigilada) => {
-    expect(esVigilada(empresa, ids)).toBe(vigilada);
+    expect(esUnaDe(empresa, ids)).toBe(vigilada);
   });
 });

@@ -89,7 +89,9 @@ async def _organizacion_gestionada(
 
     ``write`` distingue las dos llamadas porque no significan lo mismo: la
     lectura de NIFs está restringida a gestores por lo que revela (con qué
-    identidad concurre la casa), no porque escriba nada.
+    identidades concurre la casa), no porque escriba nada. Cuál de las empresas
+    que ganan es la suya sí lo sabe cualquier miembro: ``empresas_propias`` en
+    ``GET /organizations/{id}/settings``.
     """
     resuelto = await resolve_organization_ctx(ctx, organization_id, write=write)
     if str(resuelto["organization_role"]) not in _ROLES_GESTORES:
