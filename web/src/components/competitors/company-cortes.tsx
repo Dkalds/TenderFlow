@@ -10,8 +10,9 @@
  * en tanto por uno.
  */
 
-import { Th } from "@/components/ui/table";
-import { EMPTY, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
+import { cn, EMPTY, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
+
+import { CABECERA } from "@/app/(dashboard)/competencia/_components/competidores/piezas";
 
 import type { CompanyCorte } from "./company-profile-types";
 
@@ -27,18 +28,19 @@ function TablaCorte({
   minimo: number;
 }) {
   return (
-    <section className="min-w-0 p-4" aria-label={titulo}>
-      <h3 className="text-tf-body font-semibold">{titulo}</h3>
+    <section className="min-w-0 px-5 py-4" aria-label={titulo}>
+      <h3 className="font-semibold">{titulo}</h3>
       <p className="text-tf-meta text-muted-foreground mt-0.5">{descripcion}</p>
       {celdas.length ? (
-        <table className="text-tf-body mt-4 w-full text-left">
+        <table className="tf-tnum mt-2 w-full text-left">
           <caption className="sr-only">{titulo}</caption>
           <thead>
             <tr className="border-divider border-b">
-              <Th className="py-1.5 pr-3">Corte</Th>
-              <Th className="py-1.5 pr-3 text-right">Adjudicaciones</Th>
-              <Th className="py-1.5 pr-3 text-right">Baja media</Th>
-              <Th className="py-1.5 text-right">Adjudicado</Th>
+              {["Corte", "Contratos", "Baja media", "Adjudicado"].map((texto, i) => (
+                <th key={texto} scope="col" className={cn(CABECERA, "px-0", i > 0 && "text-right", i < 3 && "pr-3")}>
+                  {texto}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -85,7 +87,7 @@ export function CompanyCortes({
     <div className="divide-divider grid divide-y lg:grid-cols-2 lg:divide-x lg:divide-y-0">
       <TablaCorte
         titulo="Por procedimiento"
-        descripcion="Adjudicaciones y baja media según el tipo de procedimiento"
+        descripcion="Contratos y baja media según el tipo de procedimiento"
         celdas={porProcedimiento}
         minimo={minimo}
       />

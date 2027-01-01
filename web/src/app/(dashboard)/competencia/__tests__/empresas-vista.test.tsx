@@ -138,11 +138,19 @@ describe("Competencia › qué monta cada vista", () => {
     estado.vista = "competidores";
     pintar();
     expect(await screen.findByText("Vista de competidores", {}, CARGA_DE_VISTA)).toBeInTheDocument();
-    expect(screen.getByTestId("espacio")).toHaveAttribute("data-bleed", "no");
+    // Su banda del mapa llega hasta los bordes.
+    expect(screen.getByTestId("espacio")).toHaveAttribute("data-bleed", "si");
     expect(screen.queryByText("Canónicas")).not.toBeInTheDocument();
     // Quien no entra en la cola también tiene que saber que hay trabajo en ella.
     await waitFor(() => expect(screen.getByTestId("contador-revision")).toHaveTextContent("8"));
     expect(pedidas("/api/v1/empresas?")).toHaveLength(0);
+  });
+
+  it("UTE no va a sangre", async () => {
+    estado.vista = "utes";
+    pintar();
+    expect(await screen.findByText("Vista de UTEs", {}, CARGA_DE_VISTA)).toBeInTheDocument();
+    expect(screen.getByTestId("espacio")).toHaveAttribute("data-bleed", "no");
   });
 
   it("la cola sigue reservada a administradores", async () => {

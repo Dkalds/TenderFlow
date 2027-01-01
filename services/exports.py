@@ -198,7 +198,7 @@ def filas_de_seccion(
         # Las mismas empresas y el mismo orden que la tabla de la pantalla, sin
         # pagar el detalle de cada una.
         competidores = CompetitorFilters.model_validate(
-            {**_filtros_de(CompetitorFilters, filtros), "limit": 100}
+            {**_filtros_de(CompetitorFilters, filtros), "limit": 500, "orden": "importe"}
         )
         entradas = get_competitors(competidores, incluir_graficos=False).competitors
     elif seccion == "utes":

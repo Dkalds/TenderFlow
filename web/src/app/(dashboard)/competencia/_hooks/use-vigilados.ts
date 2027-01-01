@@ -3,8 +3,8 @@
 /**
  * La petición de las empresas vigiladas y sus movimientos.
  *
- * La comparten el panel «Tus vigilados» y la vista, que con los ids marca esas
- * empresas en el mapa y en el ranking: misma clave, una sola petición.
+ * Sus ids marcan esas empresas en el mapa y en la tabla, y sus señales son las
+ * «Novedades de 30 días» del resumen.
  *
  * No depende del ámbito global a propósito: la watchlist es el ámbito, y una
  * señal «entra en Galicia» no puede desaparecer porque la barra filtre por
@@ -19,7 +19,7 @@ import { competitiveKeys } from "@/lib/query-keys";
 import type { Movimientos } from "./vigilados";
 
 /** Ventana de los movimientos, en días. */
-export const DIAS_VIGILADOS = 30;
+const DIAS_VIGILADOS = 30;
 
 export function useMovimientosVigiladas() {
   return useQuery<Movimientos>({

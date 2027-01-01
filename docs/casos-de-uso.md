@@ -354,13 +354,18 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-18 — Estudiar a la competencia
 
 - **Quién:** preventa y dirección. **Dónde:** `/competencia`.
-- Ve quién gana en su ámbito y abre el perfil de una empresa con sus
-  adjudicaciones.
-- Ve qué segmentos —familia CPV, comunidad, órgano o tecnología— están
-  concentrados; en uno elegido, quién se lo reparte y a qué baja se gana, y
-  las bajas medias por órgano, CPV o comunidad. Cada cifra dice sobre qué base
-  de importe se calculó.
-- En el perfil de una empresa ve cómo puntúa en las actas de la mesa ya
+- Al entrar ve en un mapa quién gana en lo que vende su organización, y con un
+  clic cuánto se concentra, quién baja más y menos y quién crece o cae frente a un
+  año antes. Elige tecnología, periodo y si mira el importe o los contratos.
+- Pulsa una empresa, en el mapa o en las listas, y lee su resumen; desde ahí la
+  vigila, la compara con otra o abre su análisis completo, con el mismo periodo.
+- En el análisis ve qué organismos le compran y pulsa uno para ver sus contratos,
+  qué se le acaba en doce meses y cómo ha ido cada año. Puede mirar todo su
+  histórico, sin los filtros de su ámbito.
+- Ve quién domina en cada comunidad, familia CPV, órgano o tecnología, cuánto se
+  concentra y a qué baja se gana; y qué empresas bajan más y menos, con la base de
+  importe contra la que se mide la baja.
+- En el análisis de una empresa ve cómo puntúa en las actas de la mesa ya
   leídas: qué parte de los puntos de precio y de los técnicos saca de media,
   en cuántas actas figura y en cuántas quedó excluida. Con menos de tres actas
   no hay media, y lo dice.

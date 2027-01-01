@@ -669,11 +669,11 @@ def _calcular_competidores(
     return result
 
 
-#: Lo que pide la pantalla al abrirse: el mercado entero, sin filtros.
-_FILTROS_DE_ENTRADA = CompetitorFilters(limit=100)
+#: Lo que pide la pantalla con el mercado entero, sin filtros.
+_FILTROS_DE_ENTRADA = CompetitorFilters(limit=500, orden="importe")
 
 COMPETIDORES = Precalculo(
-    "cm_competidores_v4",
+    "cm_competidores_v5",
     TypeAdapter(CompetitorResult),
     lambda: _calcular_competidores(_FILTROS_DE_ENTRADA),
 )

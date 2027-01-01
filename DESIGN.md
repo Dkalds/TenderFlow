@@ -229,8 +229,8 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
   resultado, las que cierran en siete días o menos y el objetivo elegido; en la
   Agenda, la tira de Hoy y «Sin decidir»; en Mi perfil, las calientes del mar, la línea
   de hoy y lo que te avisa al momento; en Equipo, quien falta por entrar, la oferta
-  quieta, el papel que caduca y lo que se está probando antes de guardarlo. Fuera de
-  ahí y de la portada no se usa.
+  quieta, el papel que caduca y lo que se está probando antes de guardarlo; en
+  Competencia, el contorno de la empresa elegida. Fuera de ahí y de la portada no se usa.
 - **Orilla** (`orilla`): el agua clara sobre el marco. En el Resumen, lo que flota en
   su mapa (los días y las licitaciones); en Oportunidades, el filo de luz del río; en
   las dos, la segunda línea del titular cuando nada espera por ti. En Mi perfil, la
@@ -252,6 +252,18 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
   de la consola: una por pantalla. La del año encoge con sus caracteres para no
   salirse. Por encima de `tf-hero` solo van ellas y las de las puertas del Resumen
   (`tf-cifra`).
+
+### Los territorios (Competencia)
+
+- **Cada empresa es un país y su área, lo que gana**; las que no caben en tierra son
+  islas a la misma escala. En el análisis de una empresa, cada provincia es un
+  organismo que le compra.
+- Se pinta con la cumbre y el río, más `territorio` (el país mediano) y
+  `territorio-cae` (el que gana menos contratos que antes), siempre sobre `rail`. El
+  color responde a la pregunta activa; no puntúa.
+- El nombre y la cifra solo se escriben dentro si caben. Con teclado se recorren los que
+  llevan nombre; los demás países y las islas se pulsan, y todos, también los que no caben
+  en el mar, se eligen en la tabla de debajo o, en el análisis, en la lista de organismos.
 
 ### El río (Oportunidades)
 
@@ -342,14 +354,15 @@ las series categóricas que de verdad necesitan distinguirse.
 rampa de cota la única de puntuación. Ningún botón va en color de cota y ninguna
 banda en verde de acción.
 
-**The One Sun Rule.** El sol va en el marco y dice dónde estás. Hay seis excepciones.
+**The One Sun Rule.** El sol va en el marco y dice dónde estás. Hay ocho excepciones.
 En el Resumen es hoy (la línea del mapa) y lo tuyo que cierra hoy. En Oportunidades
 dice qué espera por ti (si no espera nada, no sale), por qué pierdes y dónde cae hoy
 en el eje de los contratos. En Dirección dice cuándo: hoy, lo que no espera y hasta
 dónde quieres llegar. En la Agenda, qué es hoy y qué está por decidir. En Mi Watchlist
 es la luz del faro: lo que se vigila y lo que falta por mirar. En Mi perfil, qué
 licitaciones son las calientes, dónde cae hoy y qué te avisa al momento. En Equipo, a
-quién o a qué hay que atender y qué cambiaría si guardas lo que pruebas. No decora.
+quién o a qué hay que atender y qué cambiaría si guardas lo que pruebas. En
+Competencia, qué empresa estás mirando. No decora.
 
 **The One Grey Family Rule.** Un solo gris, con un punto de verde, en todo el
 producto: nada de pizarra (tono ~200), ni negro puro, ni la paleta cruda de
@@ -422,7 +435,7 @@ conservan su scroll interno.
 - **Cabecera de espacio** (`SpaceShell`): título y descripción a la izquierda,
   acciones a la derecha y, debajo, las vistas como pestañas con subrayado. El
   esqueleto usa las mismas constantes (`CABECERA_ESPACIO`, `CUERPO_ESPACIO`). Con
-  `marco` (Oportunidades y Mi Watchlist), la cabecera va sobre el pino, en una fila y sin
+  `marco` (Oportunidades, Mi Watchlist y Competencia, entre otras), la cabecera va sobre el pino, en una fila y sin
   descripción, y se lee como una sola pieza con la banda que abre la vista. Dentro
   mandan los tokens del tema oscuro (`MARCO`): ahí no van láminas claras.
 - **Un foco por pantalla**: lo primero que se lee es más grande que lo demás. Una

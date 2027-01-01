@@ -7,6 +7,4 @@
  * Load de la pantalla.
  */
 
-export const ALTO_MAPA_COMPETIDORES = 380;
-
 export const ALTO_MAPA = 420;

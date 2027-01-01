@@ -35,9 +35,9 @@
  * pino en oscuro, con el amarillo `--sol` para lo que te toca: el sitio donde
  * estás y, en la costa del Resumen, las bandas de Oportunidades, Dirección y Equipo y
  * la Agenda, lo que espera por ti y el día en que estás; en Oportunidades el dinero corre como un
- * río (`--rio-*`) y en Dirección sube como una montaña (`--cumbre-*`); y la
- * puntuación se pinta como la profundidad del mar (`--cota-*`, `--score-*`): un
- * solo azul que se hace más hondo cuanto más vale. Encima, una rampa semántica y una paleta de
+ * río (`--rio-*`), en Dirección sube como una montaña (`--cumbre-*`) y en Competencia
+ * cada empresa es un país (`--territorio*`, con esas dos); y la puntuación se pinta como
+ * la profundidad del mar (`--cota-*`, `--score-*`): un solo azul que se hace más hondo cuanto más vale. Encima, una rampa semántica y una paleta de
  * series con el contraste medido. Si cambia la paleta, cambia también este
  * párrafo: un comentario que describe otra manda a buscar el token equivocado.
  */
@@ -133,6 +133,11 @@
     --rio-3: 159 48% 24%;
     --rio-4: 160 50% 20%;
     --rio-5: 162 51% 17%;
+
+    /* El mapa de Competencia se pinta con la cumbre y el río, y le faltan dos:
+     * el país mediano y el que gana menos contratos que antes. Encima va `rail`. */
+    --territorio: 155 47% 46%;
+    --territorio-cae: 226 70% 78%;
 
     /* Las tiras de la Agenda: del día 1 al 7 y del 8 al 15, cada tramo mezclado
      * entre sus dos extremos (`dia-cerca-*` y `dia-lejos-*`). El salto entre el
@@ -398,6 +403,8 @@
   --color-rio-3: hsl(var(--rio-3));
   --color-rio-4: hsl(var(--rio-4));
   --color-rio-5: hsl(var(--rio-5));
+  --color-territorio: hsl(var(--territorio));
+  --color-territorio-cae: hsl(var(--territorio-cae));
   --color-orilla: hsl(var(--orilla));
   --color-cota-hot: hsl(var(--cota-hot));
   --color-cota-hot-foreground: hsl(var(--cota-hot-foreground));

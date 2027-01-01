@@ -98,11 +98,18 @@ _SEGMENT_COLUMNS: Final[Mapping[str, str]] = MappingProxyType(
     }
 )
 
+#: Las fuentes publican alguna adjudicación de 2033: no es lo último que ha ganado
+#: nadie. Hora peninsular, como ``hoy_peninsular`` al enseñar las fechas.
+_MANANA_SQL: Final = "to_char((now() AT TIME ZONE 'Europe/Madrid')::date + 1, 'YYYY-MM-DD')"
+
 #: Órdenes admitidos del listado de adjudicaciones. Un ``sort`` desconocido cae
 #: en ``fecha_desc`` en vez de fallar, igual que antes de la migración.
 _AWARD_SORT_SQL: Final[Mapping[str, str]] = MappingProxyType(
     {
-        "fecha_desc": "a.fecha_adjudicacion IS NULL, a.fecha_adjudicacion DESC",
+        "fecha_desc": (
+            f"a.fecha_adjudicacion IS NULL, a.fecha_adjudicacion >= {_MANANA_SQL}, "
+            "a.fecha_adjudicacion DESC"
+        ),
         "fecha_asc": "a.fecha_adjudicacion IS NULL, a.fecha_adjudicacion ASC",
         "importe_desc": "a.importe_adjudicado IS NULL, a.importe_adjudicado DESC",
         "importe_asc": "a.importe_adjudicado IS NULL, a.importe_adjudicado ASC",
@@ -477,7 +484,7 @@ def filas_perfil_empresa(
     # lote de 100 € adjudicado en 87.095 € pasaba por una baja del 29,5 %).
     # Proyección acotada: `l.titulo` solo se materializa para los 12 contratos más
     # recientes, en el mismo orden determinista que `_contratos_recientes`.
-    orden_recientes = "COALESCE(a.fecha_adjudicacion, '') DESC, a.licitacion_id DESC"
+    orden_recientes = f"{_AWARD_SORT_SQL['fecha_desc']}, a.licitacion_id DESC"
     activity_sql = f"""
         SELECT a.licitacion_id,
                CASE
@@ -512,18 +519,17 @@ def filas_perfil_empresa(
                 group_ids,
             )
         )
-        # Las fechas de año imposible («0025-07-18») no abren ni cierran la
+        # Las fechas imposibles («0025-07-18», 2033) no abren ni cierran la
         # trayectoria; su contrato sí cuenta.
         fecha_minima = f"{ANIO_MINIMO_PLAUSIBLE:04d}-01-01"
+        posible = f"a.fecha_adjudicacion >= %s AND a.fecha_adjudicacion < {_MANANA_SQL}"
         history_rows = rows_to_dicts(
             c.execute(
                 f"""
                 SELECT COUNT(*) AS contratos,
                        COALESCE(SUM(a.importe_adjudicado), 0) AS importe_total,
-                       MIN(a.fecha_adjudicacion) FILTER (WHERE a.fecha_adjudicacion >= %s)
-                           AS primera_adjudicacion,
-                       MAX(a.fecha_adjudicacion) FILTER (WHERE a.fecha_adjudicacion >= %s)
-                           AS ultima_adjudicacion
+                       MIN(a.fecha_adjudicacion) FILTER (WHERE {posible}) AS primera_adjudicacion,
+                       MAX(a.fecha_adjudicacion) FILTER (WHERE {posible}) AS ultima_adjudicacion
                 FROM adjudicaciones a
                 {_LICITACION_DE_CADA_ADJUDICACION}
                 WHERE {history_where}
@@ -748,7 +754,7 @@ def adjudicaciones_empresa(
                 JOIN licitaciones l ON l.id_externo = a.licitacion_id
                 LEFT JOIN lotes lo ON lo.id = a.lote_id
                 WHERE {full_where}
-                ORDER BY {order_sql}
+                ORDER BY {order_sql}, a.id DESC
                 LIMIT %s OFFSET %s
                 """,
                 [*params, safe_limit, safe_offset],

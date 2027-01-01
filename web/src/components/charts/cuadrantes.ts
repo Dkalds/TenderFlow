@@ -1,21 +1,4 @@
-/** Lo que comparten los dos mapas de burbujas (compradores y competidores). */
-
-export type Cuadrante = "arribaIzquierda" | "arribaDerecha" | "abajoIzquierda" | "abajoDerecha";
-
-/**
- * Los lados de un cuadrante que tocan las medianas; los otros dos van al borde.
- *
- * En `ReferenceArea` el lado que falta se va al borde del **lienzo**, no del
- * valor: sin `x2` llega al borde derecho, y sin `y1` al borde de arriba, porque
- * el eje Y crece hacia arriba y los píxeles hacia abajo. Por eso un cuadrante
- * de arriba lleva `y2` (su suelo) y uno de abajo lleva `y1` (su techo).
- */
-export function ladosDe(cuadrante: Cuadrante, medianaX: number, medianaY: number) {
-  return {
-    ...(cuadrante.endsWith("Derecha") ? { x1: medianaX } : { x2: medianaX }),
-    ...(cuadrante.startsWith("arriba") ? { y2: medianaY } : { y1: medianaY }),
-  };
-}
+/** La geometría del mapa de burbujas de los compradores. */
 
 /**
  * Dominio de un eje logarítmico: un tercio de década a cada lado, para que el

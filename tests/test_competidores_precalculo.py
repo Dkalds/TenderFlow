@@ -61,7 +61,7 @@ def _pantalla() -> dict[str, Any]:
         for corte in mercado.SEGMENTACIONES_HHI
     }
     return {
-        "ranking": get_competitors(CompetitorFilters(limit=100)),
+        "ranking": get_competitors(CompetitorFilters(limit=500, orden="importe")),
         "hhi": {corte: items for corte, (items, _scope) in hhi.items()},
         "scope": [s.model_dump(exclude={"computed_at"}) for _items, s in hhi.values()],
         "bajas": {
@@ -110,9 +110,12 @@ def test_el_alcance_guardado_llega_hasta_hoy(corpus, monkeypatch) -> None:
 @pytest.mark.parametrize(
     "pedir",
     [
-        lambda: get_competitors(CompetitorFilters(limit=100, ccaa="Galicia")),
-        lambda: get_competitors(CompetitorFilters(limit=1)),
-        lambda: get_competitors(CompetitorFilters(limit=100), incluir_graficos=False),
+        lambda: get_competitors(CompetitorFilters(limit=500, orden="importe", ccaa="Galicia")),
+        lambda: get_competitors(CompetitorFilters(limit=1, orden="importe")),
+        lambda: get_competitors(CompetitorFilters(limit=500)),
+        lambda: get_competitors(
+            CompetitorFilters(limit=500, orden="importe"), incluir_graficos=False
+        ),
         lambda: mercado.hhi_por_segmento(segment_by="cpv", min_contratos=6)[0],
         lambda: mercado.metric_scope(ccaa="Galicia").denominator_records,
         lambda: bajas_agregadas(group_by="cpv", ccaa="Galicia"),

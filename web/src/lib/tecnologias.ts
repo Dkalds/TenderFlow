@@ -33,6 +33,10 @@ const NOMBRES: Record<string, string> = {
   PUESTO_TRABAJO: "Puesto de trabajo y soporte",
 };
 
+/** El nombre sin su coletilla, para un chip o una leyenda: «Microsoft», «ERP». */
+export const nombreCortoTecnologia = (codigo: string): string =>
+  nombreTecnologia(codigo).replace(/ (?:Dynamics|\().*$/, "");
+
 /**
  * El nombre de un código o de varios («SAP,ORACLE»), que es como los guarda una licitación.
  * Uno que no está en la lista (o un nombre que ya lo es) pasa tal cual.

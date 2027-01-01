@@ -87,10 +87,6 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   // La respuesta saca de los rivales a la organización que mira.
   muestra(k.competitiveKeys.competenciaEsperada, ["ES-1", 21], ["ES-1", null]),
   muestra(k.competitiveKeys.watchlistMovimientos, [30], [7]),
-  muestra(k.competitiveKeys.hhi, ["cpv", 5], ["organo", 5]),
-  muestra(k.competitiveKeys.cuota, [{ cpv: "72" }], [{ cpv: "48" }]),
-  muestra(k.competitiveKeys.bajas, [{ group_by: "organo" }], [{ group_by: "cpv" }]),
-  muestra(k.competitiveKeys.bajaReferencia, [{ cpv: "72" }], [{ cpv: "48" }]),
   muestra(k.searchKeys.global, ["indra", 21], ["indra", null]),
   muestra(k.pursuitKeys.list, [{ estado: "abierto" }], [{ estado: "ganado" }]),
   muestra(k.pursuitKeys.licitaciones, [21], [null]),

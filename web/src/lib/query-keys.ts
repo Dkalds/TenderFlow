@@ -390,16 +390,6 @@ export const competitiveKeys = {
    * invalidarla los refresca con el resto de la competencia.
    */
   watchlistMovimientos: (dias: number) => ["competitive", "watchlist-movimientos", dias] as const,
-  /**
-   * Mercado por segmento en Competencia: HHI por corte (`GET /competitive/hhi`),
-   * cuota de un segmento (`/cuota`), bajas por grupo con el ámbito de la barra
-   * (`/bajas`) y la baja de referencia de un segmento (`/bajas/referencia`).
-   * No dependen de quién pregunta: el backend las cachea compartidas.
-   */
-  hhi: (segmentBy: string, minContratos: number) => ["competitive", "hhi", segmentBy, minContratos] as const,
-  cuota: (params: Record<string, string>) => ["competitive", "cuota", params] as const,
-  bajas: (params: Record<string, string>) => ["competitive", "bajas", params] as const,
-  bajaReferencia: (params: Record<string, string>) => ["competitive", "bajas-referencia", params] as const,
 };
 
 // ---------------------------------------------------------------------------

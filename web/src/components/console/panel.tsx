@@ -744,6 +744,7 @@ export function PanelTabs<T extends string>({
   label,
   idBase,
   className,
+  clase = clasePestana,
 }: {
   tabs: { key: T; label: string; badge?: React.ReactNode }[];
   value: T;
@@ -752,6 +753,8 @@ export function PanelTabs<T extends string>({
   /** Con él, cada pestaña apunta a su panel (`panelDePestana`). */
   idBase?: string;
   className?: string;
+  /** La piel de cada pestaña: `claseVistaMarco` en una cabecera sobre el marco. */
+  clase?: (on: boolean) => string;
 }) {
   const claves = React.useMemo(() => tabs.map((tab) => tab.key), [tabs]);
   const { ref, onKeyDown } = useTeclasPestanas(claves, value, onChange);
@@ -779,7 +782,7 @@ export function PanelTabs<T extends string>({
             tabIndex={on ? 0 : -1}
             onKeyDown={onKeyDown}
             onClick={() => onChange(tab.key)}
-            className={clasePestana(on)}
+            className={clase(on)}
           >
             {tab.label}
             {/* El espacio separa etiqueta y recuento en el nombre accesible

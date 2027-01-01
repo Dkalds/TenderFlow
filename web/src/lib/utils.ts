@@ -355,7 +355,7 @@ export function formatDiaCorto(date: Date, locale = "es-ES"): string {
 /** Un día `AAAA-MM-DD` con las partes que se pidan: "31 de diciembre", "viernes 8", "8 ene". */
 export function formatDia(
   dia: string,
-  partes: Pick<Intl.DateTimeFormatOptions, "weekday" | "day" | "month">,
+  partes: Pick<Intl.DateTimeFormatOptions, "weekday" | "day" | "month" | "year">,
   locale = "es-ES",
 ): string {
   return formatPartesDia(new Date(epochDelDia(dia)), { ...partes, timeZone: "UTC" }, locale);
