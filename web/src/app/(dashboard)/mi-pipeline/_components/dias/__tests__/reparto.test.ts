@@ -113,6 +113,12 @@ describe("repartir y filtrar", () => {
     expect(renovar.map(({ fecha_fin_efectiva }) => fecha_fin_efectiva)).toEqual(["2027-03-01", null]);
   });
 
+  it("un contrato que ya acabó va detrás de los que aún se renuevan", () => {
+    const acabado = item(null, { due_kind: "relicitacion", fecha_fin_efectiva: "2026-10-01" });
+    const vivo = item(-5, { kind: "contrato", due_kind: "relicitacion", fecha_fin_efectiva: "2027-02-12" });
+    expect(repartir([acabado, vivo]).renovar).toEqual([vivo, acabado]);
+  });
+
   it("los tres filtros cubren la lista entera sin repetir", () => {
     const { principal } = repartir(TODOS);
     const cuantos = (["go_no_go", "presentar", "tareas"] as const).map(

@@ -165,8 +165,12 @@ function fraseDe(semana: readonly PipelineAgendaItem[], importe: number | undefi
     decidir > 0 &&
       `${cifra(decidir)} ${presentar ? "" : `${plural(decidir, "licitación", "licitaciones")} `}por decidir`,
   ].filter((parte): parte is string => Boolean(parte));
-  // La API suma como cero los importes sin publicar: «con 0 € en juego» sería falso.
-  const dinero = importe ? `, con ${formatCompactCurrency(importe)} en juego` : "";
+  // La API suma como cero lo que no tiene la base sin IVA: «con 0 € en juego» sería
+  // falso, y una suma a la que le faltan ofertas lo dice.
+  const fuera = semana.filter(({ importe_eur }) => !importe_eur).length;
+  const dinero = importe
+    ? `, con ${formatCompactCurrency(importe)} en juego${fuera ? ` (sin contar ${cifra(fuera)})` : ""}`
+    : "";
   const cual = `${deQuien(semana[0])}, ${cuando(semana[0], ahora)}.`;
   const inicio = conMayuscula(enLista(partes)) + dinero;
   return semana.length === 1 ? `${inicio}: ${cual}` : `${inicio}. La primera en cerrar: ${cual}`;

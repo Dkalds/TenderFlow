@@ -58,10 +58,20 @@ describe("titularDe", () => {
   });
 
   it("dice cuántas de cada, lo que hay en juego y la primera en cerrar, con su hora", () => {
-    const filas = [item(6), item(5, { organo: "Ministerio de Hacienda", due_hora: "14:00" }), sinDecidir(7)];
+    const conBase = { importe_eur: 100_000 };
+    const filas = [
+      item(6, conBase),
+      item(5, { ...conBase, organo: "Ministerio de Hacienda", due_hora: "14:00" }),
+      sinDecidir(7, conBase),
+    ];
     expect(limpio(dice(filas, 2_600_000).frase)).toBe(
       "Dos ofertas por presentar y una por decidir, con 2,6 M € en juego. La primera en cerrar: Ministerio de Hacienda, el miércoles 6 a las 14:00.",
     );
+  });
+
+  it("si a la suma le falta alguna, lo dice", () => {
+    const filas = [item(1, { importe_eur: 2_600_000 }), item(2, { importe_eur: null, importe_publicado: 5_000_000 })];
+    expect(limpio(dice(filas, 2_600_000).frase)).toContain("con 2,6 M € en juego (sin contar una). La primera");
   });
 
   it("sin importe publicado no dice «0 €»", () => {

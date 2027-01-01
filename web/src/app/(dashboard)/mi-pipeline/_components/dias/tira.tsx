@@ -159,7 +159,11 @@ export function Tira({
         <button
           type="button"
           aria-expanded={lasDos}
-          onClick={() => setLasDos(!lasDos)}
+          onClick={() => {
+            setLasDos(!lasDos);
+            // La parada del tabulador no puede quedarse en un día que se esconde.
+            setParada(0);
+          }}
           className="text-tf-meta text-orilla ml-auto min-h-11 font-medium underline underline-offset-4"
         >
           {lasDos ? "Solo 7 días" : "7 días más"}

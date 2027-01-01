@@ -56,9 +56,13 @@ export function pasa(item: PipelineAgendaItem, filtro: FiltroDias | null): boole
   return (item.cuenta_en ?? []).includes(filtro);
 }
 
-/** «9999» detrás de cualquier fecha: el contrato cuyo final no se sabe va el último. */
-const porFin = (a: PipelineAgendaItem, b: PipelineAgendaItem) =>
-  (a.fecha_fin_efectiva ?? "9999").localeCompare(b.fecha_fin_efectiva ?? "9999");
+/**
+ * Primero el contrato que antes acaba. El que ya acabó o no dice cuándo llega sin
+ * `dias_restantes` y va detrás: no puede tapar a uno que aún se renueva.
+ */
+const ordenDeFin = (item: PipelineAgendaItem) =>
+  `${item.dias_restantes == null ? 1 : 0} ${item.fecha_fin_efectiva ?? "9999"}`;
+const porFin = (a: PipelineAgendaItem, b: PipelineAgendaItem) => ordenDeFin(a).localeCompare(ordenDeFin(b));
 
 export function repartir(items: readonly PipelineAgendaItem[]) {
   const de = (clase: Clase) => items.filter((item) => claseDeFila(item) === clase);

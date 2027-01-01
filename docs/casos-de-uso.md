@@ -894,7 +894,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Al anticipar uno, su oportunidad sale en Agenda › Pendiente con la fecha en que
   se espera la relicitación y quién lo tiene. Que el contrato vigente esté
   adjudicado no la da por perdida: ni va a «Vencidas» o «Por cerrar» ni se
-  retira en bloque. Si el contrato termina sin relicitarse, pasa a «Sin fecha».
+  retira en bloque. Si el contrato termina sin relicitarse, sigue en «Contratos
+  por renovar», detrás de los que aún no han acabado; en la lista, en «Sin fecha».
   La ficha dice quién lo tiene y no propone retirarla.
 - Un contrato no se repite, salvo que entre en una ventana más urgente o una
   prórroga larga le ponga otro final. Guardarlo en favoritos o preparar su

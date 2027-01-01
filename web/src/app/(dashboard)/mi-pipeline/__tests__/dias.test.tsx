@@ -188,6 +188,25 @@ describe("Por días — la tira", () => {
     expect(document.querySelectorAll("[data-elegido]")).toHaveLength(1);
   });
 
+  it("pulsar otra vez el mismo día vuelve a llevar a él, y lo que llegue luego no mueve el foco", () => {
+    const { llega } = pintar([oferta(5)]);
+    fireEvent.click(dia(/^Martes 5/));
+    dia(/^Martes 5/).focus();
+    fireEvent.click(dia(/^Martes 5/));
+    expect(document.activeElement).toBe(bloque("Martes 5"));
+    dia(/^Hoy/).focus();
+    llega([oferta(5)]);
+    expect(document.activeElement).toBe(dia(/^Hoy/));
+  });
+
+  it("al plegar la segunda semana, la parada del tabulador vuelve a un día que se ve", () => {
+    pintar([oferta(5)]);
+    fireEvent.click(screen.getByRole("button", { name: "7 días más" }));
+    dia(/^Sábado 9/).focus();
+    fireEvent.click(screen.getByRole("button", { name: "Solo 7 días" }));
+    expect(dia(/^Hoy/).tabIndex).toBe(0);
+  });
+
   it("pulsar un día que el filtro esconde quita el filtro", () => {
     irA("/mi-pipeline?filtro=go_no_go");
     pintar([sinDecidir(5), oferta(12)]);
@@ -367,8 +386,9 @@ describe("Por días — los filtros", () => {
 
   it("si lo único que cuenta está al lado, se enseña sin un vacío delante", () => {
     irA("/mi-pipeline?filtro=sin_paso");
-    pintar([oferta(3), contrato("Metro", "2027-06-01", { cuenta_en: ["sin_paso"] })]);
+    pintar([oferta(3), oferta(-10, { organo: "Metro", due_kind: "relicitacion", cuenta_en: ["sin_paso"] })]);
     expect(screen.getByRole("link", { name: "Metro" })).toBeInTheDocument();
+    expect(filtro(/^Sin próxima acción/)).toHaveTextContent("Sin próxima acción1");
     expect(screen.queryByText(/Ya no queda nada/)).toBeNull();
   });
 
@@ -501,6 +521,9 @@ describe("Por días — vacía, a medias o con error", () => {
     ambito.tecnologias = ["sap"];
     pintar([]);
     expect(screen.getByText("Nada en este ámbito")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
+      "Nada con este filtro. Sin él puede haber más.",
+    );
   });
 
   it("avisa si la agenda llega recortada", () => {

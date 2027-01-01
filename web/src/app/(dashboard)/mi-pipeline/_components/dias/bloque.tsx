@@ -19,7 +19,8 @@ const TOPE_RESPONDER = 3;
 const ROTULOS = {
   atrasado: { titulo: "Atrasado", detalle: "" },
   responder: { titulo: "Pasó el plazo", detalle: "Falta tu respuesta" },
-  sin_fecha: { titulo: "Sin fecha", detalle: "Ponle día para no perderlo de vista" },
+  // Sin mandar poner día: a los plazos que el pliego deja sin fecha no se les puede poner.
+  sin_fecha: { titulo: "Sin fecha", detalle: "Todavía no tienen día" },
 };
 
 export function Bloque({
