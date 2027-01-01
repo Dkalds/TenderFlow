@@ -23,6 +23,7 @@ import { apiGet, apiMutate, fetchWithAuth } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { adminKeys } from "@/lib/query-keys";
+import { META_SESION_RECIENTE } from "@/lib/reautenticacion";
 
 export type SolicitudAcceso = Schemas["SolicitudAccesoOut"];
 export type AccessGrant = Schemas["AccessGrantOut"];
@@ -128,7 +129,7 @@ export function useDarAcceso() {
         toast.success(notificado ? "Acceso dado y aviso enviado" : "Acceso dado al dominio");
       }
     },
-    meta: { errorTitle: "No se pudo dar el acceso" },
+    meta: { ...META_SESION_RECIENTE, errorTitle: "No se pudo dar el acceso" },
   });
 }
 
@@ -212,7 +213,7 @@ export function useSolicitudesAcceso({ limite = LIMITE }: OpcionesSolicitudesAcc
     // Un solo aviso de error: el global (`providers.tsx`) lo pinta con este
     // título y el `detail` de la API —p. ej. el motivo de un dominio no
     // concedible, un 422—. Un `onError` con su propio toast lo duplicaba.
-    meta: { errorTitle: "No se pudo actualizar la solicitud" },
+    meta: { ...META_SESION_RECIENTE, errorTitle: "No se pudo actualizar la solicitud" },
   });
 
   const revocar = useMutation({

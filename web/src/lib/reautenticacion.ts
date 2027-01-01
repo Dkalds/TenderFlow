@@ -9,6 +9,7 @@
  * en inglés del `detail` no es contrato de nada.
  */
 import { apiMutate, ApiError } from "@/lib/api-client";
+import type { QueryFeedbackMeta } from "@/lib/query-feedback";
 import { reportError } from "@/lib/report-error";
 
 /** Identificador del contrato de errores, no una URL que se pida. */
@@ -54,3 +55,17 @@ export async function volverAEntrar(
   await cerrarSesion("volverAEntrar.logout");
   irA(destinoTrasVolver(window.location.pathname, window.location.search));
 }
+
+/**
+ * `meta` de una mutación sensible que avisa con toast: si la sesión es antigua,
+ * el aviso ofrece volver a entrar en vez del `detail` de la API, técnico y en
+ * inglés. Aquí y no en el aviso global, que lo cargan todas las pantallas.
+ */
+export const META_SESION_RECIENTE = {
+  errorDescription: (error) =>
+    pideReautenticacion(error)
+      ? "Por seguridad, solo se acepta poco después de iniciar sesión. Vuelve a entrar y repítelo."
+      : undefined,
+  accion: (error) =>
+    pideReautenticacion(error) ? { label: "Volver a entrar", onClick: () => void volverAEntrar() } : undefined,
+} satisfies QueryFeedbackMeta;

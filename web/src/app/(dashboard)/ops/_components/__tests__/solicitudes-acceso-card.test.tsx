@@ -15,6 +15,7 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
 }));
 
 import { ApiError, apiMutate } from "@/lib/api-client";
+import { TIPO_REAUTENTICACION } from "@/lib/reautenticacion";
 import { toast } from "@/lib/toast";
 import { conProveedores } from "@/test/proveedores";
 import { respuesta, servir } from "@/test/respuesta-api";
@@ -400,6 +401,24 @@ describe("confirmaciones", () => {
     expect(toast.error).toHaveBeenCalledWith(
       "No se pudo actualizar la solicitud",
       expect.objectContaining({ description: motivo }),
+    );
+  });
+
+  it.each([
+    ["No se pudo actualizar la solicitud", "Conceder dominio", [solicitud(1, "pendiente")], []],
+    ["No se pudo dar el acceso", "Volver a conceder", [], [REVOCADA]],
+  ])("con la sesión antigua, «%s» ofrece volver a entrar", async (titulo, boton, cola, concesiones) => {
+    mutar.mockRejectedValue(new ApiError(403, "Reauthenticate…", TIPO_REAUTENTICACION));
+    renderCard(cola, concesiones);
+
+    fireEvent.click((await screen.findAllByRole("button", { name: new RegExp(`^${boton}`) }))[0]);
+    fireEvent.click((await dialogo()).getByRole("button", { name: boton }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        titulo,
+        expect.objectContaining({ action: expect.objectContaining({ label: "Volver a entrar" }) }),
+      ),
     );
   });
 });

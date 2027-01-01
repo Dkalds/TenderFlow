@@ -13,7 +13,7 @@ import {
   TIPO_CONSULTA_CANCELADA,
 } from "@/lib/query-feedback";
 import { ApiError } from "@/lib/api-client";
-import { TIPO_REAUTENTICACION } from "@/lib/reautenticacion";
+import { META_SESION_RECIENTE, TIPO_REAUTENTICACION } from "@/lib/reautenticacion";
 
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
@@ -132,11 +132,18 @@ describe("mutaciones", () => {
 
   it("si la acción pide haber entrado hace poco, ofrece volver a entrar en vez del detail", () => {
     const error = new ApiError(403, "Reauthenticate before performing this.", TIPO_REAUTENTICACION);
-    notifyMutationError(error, { errorTitle: "No se pudo dar el acceso" });
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith("No se pudo dar el acceso", {
+    const meta = { ...META_SESION_RECIENTE, errorTitle: "No se pudo dar el acceso" };
+    notifyMutationError(error, meta);
+    expect(toast.error).toHaveBeenLastCalledWith("No se pudo dar el acceso", {
       description: expect.stringContaining("Vuelve a entrar"),
       action: { label: "Volver a entrar", onClick: expect.any(Function) },
       duration: 30_000,
+    });
+
+    // Otro fallo de la misma acción sigue contando lo suyo, sin ese botón.
+    notifyMutationError(new ApiError(422, "Ese dominio no se puede conceder."), meta);
+    expect(toast.error).toHaveBeenLastCalledWith("No se pudo dar el acceso", {
+      description: "Ese dominio no se puede conceder.",
     });
   });
 
