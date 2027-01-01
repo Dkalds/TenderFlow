@@ -362,6 +362,8 @@ llegue al resumen de una empresa y a su análisis completo.
     no se aplica ni se pierde: un aviso lo dice y lo quita.
   - Las cerradas son decenas de miles, así que se piden al elegirlas y no llevan los avisos
     agregados de Cataluña, que el pie nombra. Agrupadas, los grupos salen de 50 en 50.
+  - «Todas» es más que las abiertas y las cerradas: lleva también los anuncios previos y las
+    que no dicen su plazo. Por eso una lista vacía ofrece buscar en todas, no en las otras.
   - Cada columna lleva su reparto en la cabecera, y el reparto es el filtro: se pulsa
     un valor o se arrastra un tramo. El titular dice con palabras qué se ve, y cada
     trozo se cambia o se quita. No hay fila de chips que lo repita.

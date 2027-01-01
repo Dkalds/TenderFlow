@@ -103,6 +103,19 @@ export function AvisosEnPlazo({ mesa }: { mesa: Mesa }) {
     <>
       {mesa.cargando && <Tarda key={plazo} plazo={plazo} onReintentar={mesa.reintentar} />}
       <Sobrantes mesa={mesa} />
+      {mesa.sinLasDeHoy && (
+        <FranjaAviso>
+          <span className="font-medium">Pueden faltar las que han cerrado hoy.</span>{" "}
+          <Accion
+            onClick={() => {
+              enfocarTitular();
+              mesa.reintentar();
+            }}
+          >
+            Reintentar
+          </Accion>
+        </FranjaAviso>
+      )}
       {mesa.faltan.length > 0 && (
         <FranjaAviso>
           <span className="font-medium">

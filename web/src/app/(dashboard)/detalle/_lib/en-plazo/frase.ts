@@ -5,10 +5,8 @@
  */
 import type { Plazo } from "@/lib/plazo-licitaciones";
 import { foldText } from "@/lib/utils";
-import { DIA_SEMANA, diaDeLaSemana, diaDelMes, finDeSemana, MES, numeroMes, primerDiaDeMes } from "./calendario";
 import {
   conCorte,
-  diaDeNumero,
   DIMENSIONES,
   esLugar,
   filtrada,
@@ -18,6 +16,7 @@ import {
   type Dimension,
   type Filtros,
 } from "./filtros";
+import { leerFechas, tapar } from "./frase-fechas";
 import { PALABRAS_VACIAS, type Termino } from "./terminos";
 
 export interface Lectura {
@@ -34,11 +33,6 @@ const DE_IMPORTE = "(?:(?:con |de )?(?:(?:un |el )?(?:presupuesto|importe|valor)
 const ANIO = String.raw`(?!(?:19|20)\d\d(?!\d|[.,]\d|\s*(?:mil|millon|millones|k|m|€|eur|euros)(?![a-z])))`;
 const CIFRA = String.raw`(\d[\d.,]*)\s*(mil(?!l)|k|millones|millon|m)?(?:\s*(€|euros|eur))?(?![a-z\d])`;
 const IMPORTE = `${ANIO}${CIFRA}`;
-const CIERRAN = "(?:que )?(?:cierr[ae]n? |cerraron |cerrad[ao]s )?";
-/** De qué fecha se habla cuando la frase lo dice: «publicadas», «cerradas», «adjudicadas». */
-const CUANDO = "(?:que )?(?:se )?(publicad[ao]s?|nuev[ao]s|salidas|cerrad[ao]s|cerraron|adjudicad[ao]s|adjudicaron)";
-const fechaDe = (verbo = "") =>
-  verbo.startsWith("adjudic") ? "adjudicacion" : verbo.startsWith("cerr") ? "cierre" : "publicacion";
 
 /** El plazo que se nombra. «Adjudicadas» vale entre todas; «cerradas», no. */
 function plazoDicho(texto: string, actual: Plazo): Plazo | null {
@@ -71,10 +65,35 @@ function deLargoACorto(terminos: readonly Termino[]): readonly Termino[] {
   return ya;
 }
 
+/** Con más, la palabra no dice de quién se habla («grupo»), y los nombres no caben en la URL. */
+const MAX_EMPRESAS = 25;
+
+/**
+ * «Adjudicadas a Indra»: las empresas cuyo nombre empieza así, que suelen ser varias, y por
+ * dónde va en el texto. De lo que sigue a la «a», lo más largo que sea el principio de alguna.
+ */
+function empresasDichas(texto: string, terminos: readonly Termino[]): (Termino & { inicio: number; fin: number })[] {
+  const seguido = /(?<=\sal? )[^\s,;]+(?: [^\s,;]+)*/.exec(texto);
+  if (!seguido) return [];
+  const palabras = seguido[0].split(" ");
+  const tope = palabras.findIndex((palabra) => PALABRAS_VACIAS.has(palabra));
+  for (let n = tope < 0 ? palabras.length : tope; n > 0; n -= 1) {
+    const dicho = palabras.slice(0, n).join(" ");
+    const suyas = terminos.filter(
+      ({ d, nombre }) =>
+        d === "adjudicatario" && nombre.startsWith(dicho) && !/[a-z\d]/.test(nombre[dicho.length] ?? " "),
+    );
+    if (suyas.length > MAX_EMPRESAS) return [];
+    if (suyas.length) {
+      return suyas.map((termino) => ({ ...termino, inicio: seguido.index, fin: seguido.index + dicho.length }));
+    }
+  }
+  return [];
+}
+
 /**
  * Lee la frase. `hoy` en días desde 1970. Cada trozo reconocido se tapa con espacios
  * del mismo largo: así lo que queda se recupera de la frase original, con sus tildes.
- * Las fechas miran adelante, y entre las cerradas, atrás: «en enero» es el último que hubo.
  */
 export function leerFrase(
   frase: string,
@@ -83,43 +102,17 @@ export function leerFrase(
   actual: Plazo = "abiertas",
 ): Lectura {
   const original = ` ${frase.normalize("NFC").replace(/\s+/g, " ")} `;
-  let resto = foldText(original);
-  const pedido = plazoDicho(resto, actual);
-  const adjudicadas = /(?<![a-z])adjudicad[ao]s(?![a-z])/.test(resto);
-  const plazo = pedido ?? actual;
-  const atras = plazo === "cerradas";
-  /** Entre las abiertas ninguna cierra antes de hoy: no hace falta decir desde cuándo. */
-  const desdeEl = (dia: number) => (plazo === "abiertas" ? null : dia);
-  const filtros = { ...SIN_FILTROS, tramos: { ...SIN_FILTROS.tramos } };
+  const plegada = foldText(original);
+  const pedido = plazoDicho(plegada, actual);
+  const adjudicadas = /(?<![a-z])adjudic(ad[ao]s|aron)(?![a-z])/.test(plegada);
+  const fechas = leerFechas(plegada, hoy, pedido ?? actual);
+  let { resto } = fechas;
+  const filtros = { ...SIN_FILTROS, tramos: { ...SIN_FILTROS.tramos, ...fechas.tramos } };
   const comer = (patron: string, leer: (...grupos: string[]) => boolean | void) => {
-    resto = resto.replace(new RegExp(`(?<![a-z\\d])(?:${patron})(?![a-z\\d])`), (todo: string, ...grupos: string[]) =>
-      leer(...grupos) === false ? todo : " ".repeat(todo.length),
-    );
-  };
-  const cierre = (desde: number | null, hasta: number | null) => {
-    filtros.tramos.cierre = [desde, hasta];
+    resto = tapar(resto, patron, leer);
   };
 
-  // Primero lo largo: «en los últimos 7 días» antes que «7 días», «entre» antes que «más de».
-  const [anio, mesActual] = diaDeNumero(hoy).split("-").map(Number);
-  comer(`(?:${CUANDO} )?(?:en |de )?(?:los |las )?ultim[oa]s (\\d{1,3}) dias`, (verbo, n) => {
-    const fecha = fechaDe(verbo);
-    filtros.tramos[fecha] = [hoy - Number(n), fecha === "cierre" ? hoy : null];
-  });
-  comer(`${CUANDO} (?:de |desde )?(hoy|ayer|esta semana|este mes|este ano)`, (verbo, cuando) => {
-    const desde = {
-      hoy,
-      ayer: hoy - 1,
-      "esta semana": finDeSemana(hoy) - 6,
-      "este mes": primerDiaDeMes(anio, mesActual - 1),
-      "este ano": primerDiaDeMes(anio, 0),
-    }[cuando]!;
-    const fecha = fechaDe(verbo);
-    filtros.tramos[fecha] = [desde, fecha === "cierre" ? hoy : null];
-  });
-  comer(`${CUANDO} (?:en |durante )?(?:el )?(?:ano )?((?:19|20)\\d\\d)`, (verbo, cual) => {
-    filtros.tramos[fechaDe(verbo)] = [primerDiaDeMes(Number(cual), 0), primerDiaDeMes(Number(cual), 12) - 1];
-  });
+  // Primero lo largo: «entre» antes que «más de».
   // Sin el «entre», solo una unidad o una moneda dicen que es dinero: «expediente 1234-5678», «1500 a 3000 usuarios».
   const rango =
     (conEntre: boolean) =>
@@ -136,79 +129,6 @@ export function leerFrase(
   });
   comer("(?:las )?calientes?", () => {
     filtros.tramos.score = [75, null];
-  });
-  comer(
-    "(?:que )?(?:(no )?cierr[ae]n? )?(?:en |dentro de )?(no (?=mas|menos))?" +
-      "(?:(mas de|menos de|al menos|minimo|desde|a partir de) )?" +
-      "(?:los )?(?:proximos )?(\\d{1,3}) (dias?|semanas?)( o mas| o menos)?",
-    (noCierran, no, limite, n, u, o) => {
-      const dia = hoy + Number(n) * (u.startsWith("s") ? 7 : 1);
-      // Por dónde se corta y si se queda lo de después; un «no» se queda con el otro lado.
-      let [corte, despues] = [dia + 1, false];
-      if (limite === "mas de") despues = true;
-      else if (limite === "menos de") corte = dia;
-      else if (limite || o === " o mas") [corte, despues] = [dia, true];
-      if (noCierran || no) despues = !despues;
-      if (atras) {
-        // «En 30 días» de lo que ya cerró son los últimos 30.
-        const espejo = 2 * hoy - corte;
-        return despues ? cierre(null, espejo) : cierre(espejo + 1, hoy);
-      }
-      if (despues) cierre(corte, null);
-      else cierre(desdeEl(hoy), corte - 1);
-    },
-  );
-  comer(`${CIERRAN}hoy`, () => cierre(desdeEl(hoy), hoy));
-  comer(`${CIERRAN}manana`, () => cierre(hoy + 1, hoy + 1));
-  comer(`${CIERRAN}(?:en )?esta semana`, () => cierre(desdeEl(finDeSemana(hoy) - 6), finDeSemana(hoy)));
-  comer(`${CIERRAN}(?:en )?(?:la )?(?:semana que viene|proxima semana)`, () =>
-    cierre(finDeSemana(hoy) + 1, finDeSemana(hoy) + 7),
-  );
-  const mes = (desplazado: number) => {
-    const primero = primerDiaDeMes(anio, mesActual - 1 + desplazado);
-    cierre(desplazado ? primero : desdeEl(primero), primerDiaDeMes(anio, mesActual + desplazado) - 1);
-  };
-  comer(`${CIERRAN}(?:en )?este mes`, () => mes(0));
-  comer(`${CIERRAN}(?:en )?(?:el )?(?:mes que viene|proximo mes)`, () => mes(1));
-  // «El viernes 15 de enero»: manda la fecha.
-  const sobra = new RegExp(`(?<![a-z\\d])${DIA_SEMANA},?(?= \\d{1,2}(?: de)? ${MES}(?![a-z\\d]))`, "g");
-  resto = resto.replace(sobra, (todo) => " ".repeat(todo.length));
-  comer(
-    `${CIERRAN}(?:entre el|del) +(\\d{1,2})(?: de ${MES})? (?:y el|al) +(\\d{1,2})(?: de)? ${MES}`,
-    (a, mesDeA, b, mesDeB) => {
-      const hasta = diaDelMes(b, mesDeB, atras ? hoy - 364 : hoy);
-      // «Del 28 de diciembre al 8 de enero»: el anterior a ese, aunque ya haya pasado.
-      cierre(diaDelMes(a, mesDeA || mesDeB, hasta - 364), hasta);
-    },
-  );
-  comer(`${CIERRAN}(?:entre el|del) ${DIA_SEMANA} (?:y el|al) ${DIA_SEMANA}`, (a, b) => {
-    const desde = diaDeLaSemana(a, atras ? hoy - 6 : hoy);
-    cierre(desde, diaDeLaSemana(b, desde));
-  });
-  /** «Antes del 20 de enero», «desde el lunes»: `primero` es el primer día que puede ser. */
-  const conDia = (patron: string, poner: (dia: number) => void, primero = hoy) => {
-    // Lo que ya cerró, lo hizo el último de ese nombre: se busca desde un año o una semana antes.
-    const pasado = atras && primero >= hoy;
-    comer(`${CIERRAN}${patron} +(\\d{1,2})(?: de)? ${MES}`, (d, nombre) =>
-      poner(diaDelMes(d, nombre, pasado ? primero - 364 : primero)),
-    );
-    comer(`${CIERRAN}${patron}( proximo| este)? ${DIA_SEMANA}( que viene)?`, (cual, nombre, queViene) => {
-      const delQueViene = cual === " proximo" || queViene;
-      poner(diaDeLaSemana(nombre, delQueViene ? Math.max(primero, hoy + 1) : pasado ? primero - 6 : primero));
-    });
-  };
-  conDia("(?:desde el|a partir del|despues del)", (dia) => cierre(dia, null));
-  // «Desde el lunes hasta el viernes»: el viernes de detrás de ese lunes.
-  const [desde] = filtros.tramos.cierre;
-  const primero = atras ? (desde ?? hoy) : Math.max(hoy, desde ?? hoy);
-  // «Antes del» día de hoy ya no queda nada en plazo.
-  conDia("antes del", (dia) => cierre(desde, dia - 1), primero + 1);
-  conDia("(?:hasta el|como tarde el)", (dia) => cierre(desde, dia), primero);
-  conDia("(?:el|este)", (dia) => cierre(dia, dia));
-  comer(`${CIERRAN}en ${MES}`, (nombre) => {
-    const m = numeroMes(nombre);
-    const enAnio = atras ? anio - Number(m >= mesActual) : anio + Number(m < mesActual - 1);
-    cierre(primerDiaDeMes(enAnio, m), primerDiaDeMes(enAnio, m + 1) - 1);
   });
   // «De 100 a 300 mil euros», sin el «entre».
   comer(`${DE_IMPORTE}(?:de )?${CIFRA}(?: a | ?[-–] ?)${CIFRA}`, rango(false));
@@ -240,6 +160,13 @@ export function leerFrase(
       resto = resto.slice(0, inicio) + " ".repeat(termino.nombre.length) + resto.slice(fin);
       inicio = resto.indexOf(termino.nombre, fin);
     }
+  }
+  if (adjudicadas && !vistos.some(({ d }) => d === "adjudicatario")) {
+    const empresas = empresasDichas(resto, terminos);
+    vistos.push(...empresas);
+    // Todas salen del mismo trozo.
+    const { inicio, fin } = empresas[0] ?? { inicio: 0, fin: 0 };
+    resto = resto.slice(0, inicio) + " ".repeat(fin - inicio) + resto.slice(fin);
   }
   let leidos: Filtros = filtros;
   let previo = null as { d: Dimension; fin: number; fuera: boolean } | null;
@@ -276,9 +203,13 @@ export function sumarLectura(antes: Filtros, { filtros, solo }: Lectura): Filtro
     const { si, no } = filtros.cortes[d];
     const sustituye = solo && (esLugar(d) ? hayLugar : si.length > 0);
     const previos = sustituye ? SIN_FILTROS.cortes[d] : antes.cortes[d];
+    const elegidos = [...new Set([...previos.si.filter((v) => !no.includes(v)), ...si])];
     juntos = conCorte(juntos, d, {
-      si: [...new Set([...previos.si.filter((v) => !no.includes(v)), ...si])],
-      no: [...new Set([...previos.no.filter((v) => !si.includes(v)), ...no])],
+      si: elegidos,
+      // Diciendo cuáles ya no hace falta decir que alguna: «adjudicadas» y después «adjudicadas a Indra».
+      no: [...new Set([...previos.no, ...no])].filter(
+        (v) => !elegidos.includes(v) && !(v === SIN_DATO && elegidos.length),
+      ),
     });
   }
   const tramos = { ...juntos.tramos };

@@ -7,7 +7,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { MARCO } from "@/components/layout/marco";
 import { cn } from "@/lib/utils";
 import { ENTRADA, esCifra } from "../../_lib/en-plazo/catalogo";
-import { DE_ENTRADA } from "../../_lib/en-plazo/entrada";
 import { esDimension, filtrada, type Columna, type Fila } from "../../_lib/en-plazo/filtros";
 import { alPulsar, type ColumnaTabla } from "../../_lib/en-plazo/orden";
 import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
@@ -40,7 +39,7 @@ function Titulo({ mesa, columna, ultima }: { mesa: Mesa; columna: ColumnaTabla; 
         <button
           type="button"
           onClick={({ shiftKey, metaKey, ctrlKey }) =>
-            cambiar({ orden: alPulsar(orden, columna, shiftKey || metaKey || ctrlKey, DE_ENTRADA[plazo].orden) })
+            cambiar({ orden: alPulsar(orden, columna, shiftKey || metaKey || ctrlKey, plazo) })
           }
           className={cn(
             "group text-tf-meta hover:text-foreground flex h-6 min-w-0 items-center gap-1 rounded-sm px-1 font-medium transition-colors",

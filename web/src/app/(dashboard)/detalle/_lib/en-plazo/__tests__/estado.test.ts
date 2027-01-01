@@ -46,14 +46,30 @@ describe("la vista en la URL", () => {
     // Lo que ya se deduce de los filtros no se escribe; lo que los contradice, sí.
     expect(consultaDe(estadoDeConsulta("estado=ADJ"))).toBe("estado=ADJ");
     expect(estadoDeConsulta("estado=ADJ").plazo).toBe("todas");
-    expect(consultaDe(conPlazo(estadoDeConsulta("estado=ADJ"), "abiertas"))).toBe("estado=ADJ&plazo=abiertas");
+    expect(consultaDe(conPlazo(estadoDeConsulta("estado=ADJ"), "abiertas", HOY))).toBe("estado=ADJ&plazo=abiertas");
   });
 
   it("al cambiar de plazo, lo que se ha tocado se queda y lo demás es lo de entrada del nuevo", () => {
     const tocada = estadoDeConsulta("ccaa=Madrid&orden=importe.desc");
-    expect(consultaDe(conPlazo(tocada, "cerradas"))).toBe("ccaa=Madrid&plazo=cerradas&orden=importe.desc");
-    expect(conPlazo(tocada, "cerradas").columnas).toEqual(DE_ENTRADA.cerradas.columnas);
-    expect(consultaDe(conPlazo(conPlazo(tocada, "cerradas"), "abiertas"))).toBe(consultaDe(tocada));
+    const cerradas = conPlazo(tocada, "cerradas", HOY);
+    expect(consultaDe(cerradas)).toBe("ccaa=Madrid&plazo=cerradas&orden=importe.desc");
+    expect(cerradas.columnas).toEqual(DE_ENTRADA.cerradas.columnas);
+    expect(consultaDe(conPlazo(cerradas, "abiertas", HOY))).toBe(consultaDe(tocada));
+  });
+
+  it("«que cierren desde hoy», con lo que enlazan otras pantallas, no se lleva a las cerradas", () => {
+    const delResumen = estadoDeConsulta("ccaa=Madrid&cierre_desde=2026-12-31");
+    expect(consultaDe(conPlazo(delResumen, "cerradas", HOY))).toBe("ccaa=Madrid&plazo=cerradas");
+    expect(consultaDe(conPlazo(delResumen, "todas", HOY))).toBe("ccaa=Madrid&plazo=todas");
+    // Lo que sí acota se queda: un día por venir, y el que se acaba de pedir.
+    const porVenir = estadoDeConsulta("cierre_desde=2027-01-08");
+    expect(consultaDe(conPlazo(porVenir, "todas", HOY))).toBe("cierre_desde=2027-01-08&plazo=todas");
+    const { filtros } = estadoDeConsulta("cierre_desde=2025-01-01");
+    expect(consultaDe(conPlazo(delResumen, "cerradas", HOY, filtros))).toBe("cierre_desde=2025-01-01&plazo=cerradas");
+    // Entre las cerradas, «desde marzo» es un filtro como otro.
+    expect(consultaDe(conPlazo(estadoDeConsulta("cierre_desde=2026-03-01&plazo=cerradas"), "todas", HOY))).toBe(
+      "cierre_desde=2026-03-01&plazo=todas",
+    );
   });
 
   it("lo que no traen las que se enseñan no cuenta, pero sigue en la URL para al volver", () => {
@@ -63,7 +79,7 @@ describe("la vista en la URL", () => {
       grupo: null,
       columnas: ["organo"],
     });
-    expect(consultaDe(conPlazo(conScore, "abiertas"))).toBe(
+    expect(consultaDe(conPlazo(conScore, "abiertas", HOY))).toBe(
       new URLSearchParams("orden=score.desc,importe&grupo=score&cols=score,organo").toString(),
     );
     // Si no queda ninguna, las de entrada; si se quitaron todas, solo el título.

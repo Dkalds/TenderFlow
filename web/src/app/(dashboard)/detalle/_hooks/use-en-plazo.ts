@@ -30,6 +30,8 @@ export interface EnPlazo {
   buscando: boolean;
   error: unknown;
   reintentar: () => void;
+  /** Son las cerradas, y no se sabe cuáles han cerrado hoy: lo dicen las que estaban en plazo, que han fallado. */
+  sinLasDeHoy: boolean;
   /** Las columnas que no se han podido calcular: la lista ha llegado sin ellas. Se piden otra vez con `reintentar`. */
   faltan: readonly Columna[];
   /** Repite la búsqueda del texto y la etiqueta porque ha fallado, y `filas` está sin ella; si no, `null`. */
@@ -167,12 +169,14 @@ export function useEnPlazo({ q, etiqueta }: { q: string; etiqueta: string }, pla
   const filas = useMemo(() => (casan ? todas.filter((fila) => casan.has(fila.id)) : todas), [todas, casan]);
 
   // Las que hacen falta para lo que se enseña: «todas» no lo son hasta que están las dos.
+  const lasAbiertas = { consulta: lista, clave: radarKeys.enPlazo(organizationId) as QueryKey };
   const hacenFalta = [
-    ...(plazo === "cerradas" ? [] : [{ consulta: lista, clave: radarKeys.enPlazo(organizationId) as QueryKey }]),
+    ...(plazo === "cerradas" ? [] : [lasAbiertas]),
     ...(plazo === "abiertas" ? [] : [{ consulta: fuera, clave: licitacionesKeys.fueraDePlazo as QueryKey }]),
   ];
   // Un refresco que falla con la lista ya en pantalla no la quita: solo el primero es un error.
   const error = hacenFalta.find(({ consulta }) => !consulta.data && consulta.error)?.consulta.error ?? null;
+  const sinLasDeHoy = plazo === "cerradas" && !lista.data && lista.error != null;
 
   return {
     todas,
@@ -186,8 +190,10 @@ export function useEnPlazo({ q, etiqueta }: { q: string; etiqueta: string }, pla
     reintentar: () => {
       // Con las columnas que faltan la lista está, y aun así se vuelve a pedir.
       const fallidas = hacenFalta.filter(({ consulta }) => !consulta.data || consulta === lista);
+      if (sinLasDeHoy) fallidas.push(lasAbiertas);
       for (const { consulta, clave } of fallidas) void repetir(clave, () => consulta.refetch());
     },
+    sinLasDeHoy,
     faltan,
     volverABuscar: buscar && texto.error && !texto.data ? () => void texto.refetch() : null,
   };

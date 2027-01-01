@@ -40,6 +40,8 @@ export function PieEnPlazo({ mesa, visibles, cuantas }: { mesa: Mesa; visibles: 
       {relative && <span>Actualizado {relative}</span>}
       {/* El estado `AGR`: avisos que agrupan contratos ya celebrados y nunca se pudieron licitar. */}
       {mesa.estado.plazo !== "abiertas" && <span>Sin las publicaciones agregadas de Cataluña</span>}
+      {/* Ni se puede ofertar ya ni consta que se haya dejado de poder: por eso suman más que abiertas y cerradas. */}
+      {mesa.estado.plazo === "todas" && <span>Con anuncios previos y las sin plazo</span>}
       <span className="ml-auto flex items-center gap-3 max-lg:hidden">
         {ATAJOS.map(({ key, label }) => (
           <span key={label} className="flex items-center gap-1">
@@ -56,14 +58,10 @@ const DE_UN_AVISO = new Set(["q", "tecnologia", "ccaa", "provincia", "procedimie
 
 const ALTO_MOVIL = "max-md:h-11";
 
-/** Dónde más se puede mirar con los mismos filtros. Con todas a la vista, en ningún sitio. */
-const DONDE_MAS: Partial<Record<Plazo, Plazo>> = { abiertas: "cerradas", cerradas: "abiertas" };
-
-/** Ninguna casa: se dice qué filtro quitar y cuántas saldrían, y se ofrece un aviso o mirar en las del otro plazo. */
+/** Ninguna casa: se dice qué filtro quitar y cuántas saldrían, y se ofrece un aviso o mirar en todas. */
 export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
   const { filtros, todas, filas } = mesa;
   const { plazo } = mesa.estado;
-  const otro = DONDE_MAS[plazo];
   const { data: meta } = useMetaFilters();
   const filtrar = (nuevos: Filtros, enOtro?: Plazo) => {
     enfocarTitular();
@@ -97,14 +95,14 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
         className="py-16"
         title={`${plazo === "abiertas" ? "Hoy no" : "No"} hay ninguna ${NOMBRE_PLAZO[plazo][0]}`}
         action={
-          otro && (
+          plazo !== "todas" && (
             <Button
               variant="outline"
               size="sm"
               className={ALTO_MOVIL}
-              onClick={() => filtrar(mesa.estado.filtros, otro)}
+              onClick={() => filtrar(mesa.estado.filtros, "todas")}
             >
-              Ver las {otro}
+              Ver todas
             </Button>
           )
         }
@@ -142,14 +140,14 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
               Avísame cuando salga una
             </Link>
           )}
-          {otro && (
+          {plazo !== "todas" && (
             <Button
               variant="outline"
               size="sm"
               className={ALTO_MOVIL}
-              onClick={() => filtrar(mesa.estado.filtros, otro)}
+              onClick={() => filtrar(mesa.estado.filtros, "todas")}
             >
-              Buscar en las {otro}
+              Buscar en todas
             </Button>
           )}
         </div>

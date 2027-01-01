@@ -14,14 +14,16 @@ const yaPaso = (dia: string | null | undefined): boolean =>
 
 /**
  * El plazo que pide la URL. Si no lo dice, se deduce: un estado cerrado o un cierre que ya
- * pasó no existen entre las abiertas, y la pantalla saldría vacía. `historico=1` es como lo
- * decían los enlaces de antes.
+ * pasó no existen entre las abiertas, y la pantalla saldría vacía. `historico=1`, sin
+ * `solo_abiertas`, es como lo decían los enlaces de antes.
  */
 export function plazoDe(leer: (param: string) => string | null | undefined): Plazo {
   const dicho = PLAZOS.find((plazo) => plazo === leer("plazo"));
   if (dicho) return dicho;
   const conCerradas =
-    leer("historico") === "1" || (leer("estado") ?? "").split(",").some(estaCerrada) || yaPaso(leer("cierre_hasta"));
+    (leer("historico") === "1" && leer("solo_abiertas") !== "true") ||
+    (leer("estado") ?? "").split(",").some(estaCerrada) ||
+    yaPaso(leer("cierre_hasta"));
   return conCerradas ? "todas" : "abiertas";
 }
 

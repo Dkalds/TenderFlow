@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CornerDownLeft, Search } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useMetaFilters, type MetaFilters } from "@/hooks/use-meta-filters";
+import type { Plazo } from "@/lib/plazo-licitaciones";
 import { aplica, DIMENSION } from "../../_lib/en-plazo/catalogo";
 import { EJEMPLOS } from "../../_lib/en-plazo/ejemplos";
 import { DIMENSIONES, pasa, SIN_DATO, sinColumnas, type Dimension, type Filtros } from "../../_lib/en-plazo/filtros";
@@ -133,10 +134,25 @@ export function CampoFrase({ mesa }: { mesa: Mesa }) {
     campo.current?.focus();
   }, [retomado.vez]);
 
+  /** Una frase que pide las de otro plazo, a la espera de sus nombres: entre las abiertas nadie ha ganado nada. */
+  const aMedias = useRef<{ texto: string; plazo: Plazo; q: string; antes: string } | null>(null);
+  useEffect(() => {
+    const frase = aMedias.current;
+    if (!frase || frase.plazo !== plazo || mesa.cargando || mesa.error != null) return;
+    aMedias.current = null;
+    // Si mientras tanto se ha buscado otra cosa, manda lo último.
+    if (estado.filtros.q !== frase.q) return;
+    const leida = leerFrase(frase.texto, terminos, hoy, plazo);
+    if (leida.filtros.q !== frase.q) filtrar(sumarLectura({ ...estado.filtros, q: frase.antes }, leida));
+  }, [plazo, mesa.cargando, mesa.error, estado.filtros, terminos, hoy, filtrar]);
+
   const aplicar = (texto: string) => {
     // Lo que se ha pulsado desaparece con el desplegable.
     if (document.activeElement !== campo.current) enfocarTitular();
     const leida = leerFrase(texto, terminos, hoy, plazo);
+    const { q } = leida.filtros;
+    const aOtro = leida.plazo && leida.plazo !== plazo ? leida.plazo : null;
+    aMedias.current = aOtro && q ? { texto, plazo: aOtro, q, antes: base.q } : null;
     filtrar(sumarLectura(base, leida), leida.plazo ?? undefined);
     setFrase("");
     setCorrige(false);
@@ -237,7 +253,9 @@ export function CampoFrase({ mesa }: { mesa: Mesa }) {
                 )}
                 {lectura.filtros.q && (
                   <p>
-                    <span className="text-rail/75">Busco el texto: </span>«{lectura.filtros.q}»
+                    {/* Las de otro plazo traen otros nombres: qué es se sabrá cuando lleguen. */}
+                    <span className="text-rail/75">Busco {enEste ? "el texto" : `entre las ${lectura.plazo}`}: </span>«
+                    {lectura.filtros.q}»
                   </p>
                 )}
               </div>

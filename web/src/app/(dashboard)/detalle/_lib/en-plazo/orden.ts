@@ -2,6 +2,7 @@
 import type { Plazo } from "@/lib/plazo-licitaciones";
 import { formatNumber } from "@/lib/utils";
 import { DIMENSION, ENTRADA } from "./catalogo";
+import { DE_ENTRADA } from "./entrada";
 import { esDimension, SIN_DATO, type Columna, type Dimension, type Fila } from "./filtros";
 
 /** Las columnas de la tabla: las de los filtros y el título. */
@@ -12,10 +13,10 @@ export interface Orden {
   desc: boolean;
 }
 
-/** Hacia dónde ordena el primer clic. */
-export function empiezaDesc(por: ColumnaTabla): boolean {
+/** Hacia dónde ordena el primer clic. De una fecha, entre las abiertas lo que antes llega; si no, lo más reciente. */
+export function empiezaDesc(por: ColumnaTabla, plazo: Plazo): boolean {
   const entrada = por === "titulo" ? null : ENTRADA[por];
-  return entrada?.clase === "tramo" && entrada.desc === true;
+  return entrada?.clase === "tramo" && (entrada.desc === true || (entrada.unidad === "dia" && plazo !== "abiertas"));
 }
 
 /** Los rótulos de cada valor (`SAP`, `Servicios`), que es por lo que se ordena y no por el código. */
@@ -25,18 +26,13 @@ export type RotuloValor = (d: Dimension, valor: string) => string;
  * El orden tras pulsar una cabecera: su sentido natural, el contrario y el de entrada. Con
  * `sumar` se añade a los que ya hay en vez de sustituirlos.
  */
-export function alPulsar(
-  orden: readonly Orden[],
-  por: ColumnaTabla,
-  sumar: boolean,
-  deEntrada: readonly Orden[],
-): readonly Orden[] {
-  const natural = empiezaDesc(por);
+export function alPulsar(orden: readonly Orden[], por: ColumnaTabla, sumar: boolean, plazo: Plazo): readonly Orden[] {
+  const natural = empiezaDesc(por, plazo);
   const actual = orden.find((o) => o.por === por);
   const otros = sumar ? orden.filter((o) => o.por !== por) : [];
   if (!actual) return [...otros, { por, desc: natural }];
   const siguiente = actual.desc === natural ? [...otros, { por, desc: !natural }] : otros;
-  return siguiente.length ? siguiente : deEntrada;
+  return siguiente.length ? siguiente : DE_ENTRADA[plazo].orden;
 }
 
 export function mismoOrden(a: readonly Orden[], b: readonly Orden[]): boolean {

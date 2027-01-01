@@ -69,7 +69,7 @@ function Ordenar({ mesa, columna }: { mesa: Mesa; columna: ColumnaTabla }) {
   const { orden, plazo } = mesa.estado;
   const [asc, desc] = sentidosDe(columna, plazo);
   const actual = orden.find((o) => o.por === columna);
-  const natural = empiezaDesc(columna);
+  const natural = empiezaDesc(columna, plazo);
   // Si ya ordena, cambia de sentido en su puesto: las demás columnas del orden se quedan.
   const poner = (desc: boolean) =>
     mesa.cambiar({

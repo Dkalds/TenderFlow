@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PLAZOS } from "@/lib/plazo-licitaciones";
 import { finDeSemana } from "../calendario";
 import { DE_ENTRADA } from "../entrada";
 import { estadoDeConsulta } from "../estado";
@@ -50,13 +51,18 @@ describe("ordenar", () => {
   });
 
   it("cada clic: su sentido natural, el contrario y vuelta al de siempre", () => {
-    const uno = alPulsar(ORDEN_INICIAL, "importe", false, ORDEN_INICIAL);
+    const uno = alPulsar(ORDEN_INICIAL, "importe", false, "abiertas");
     expect(escribirOrden(uno)).toBe("importe.desc");
-    const dos = alPulsar(uno, "importe", false, ORDEN_INICIAL);
+    const dos = alPulsar(uno, "importe", false, "abiertas");
     expect(escribirOrden(dos)).toBe("importe");
-    expect(alPulsar(dos, "importe", false, ORDEN_INICIAL)).toBe(ORDEN_INICIAL);
-    expect(alPulsar(dos, "importe", false, DE_ENTRADA.cerradas.orden)).toBe(DE_ENTRADA.cerradas.orden);
-    expect(escribirOrden(alPulsar(uno, "cierre", true, ORDEN_INICIAL))).toBe("importe.desc,cierre");
+    expect(alPulsar(dos, "importe", false, "abiertas")).toBe(ORDEN_INICIAL);
+    expect(alPulsar(dos, "importe", false, "cerradas")).toBe(DE_ENTRADA.cerradas.orden);
+    expect(escribirOrden(alPulsar(uno, "cierre", true, "abiertas"))).toBe("importe.desc,cierre");
+  });
+
+  it.each(PLAZOS)("entre las %s, un clic en la columna que ya ordena de entrada cambia el orden", (plazo) => {
+    const [{ por }] = DE_ENTRADA[plazo].orden;
+    expect(alPulsar(DE_ENTRADA[plazo].orden, por, false, plazo)).toEqual([{ por, desc: false }]);
   });
 
   it("entre las cerradas, a igualdad, lo que cerró hace menos", () => {

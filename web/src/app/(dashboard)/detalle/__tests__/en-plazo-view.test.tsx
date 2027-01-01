@@ -1065,6 +1065,8 @@ describe("EnPlazoView: abiertas, cerradas o todas", () => {
     await titular(/^3 licitaciones en Madrid$/);
     await enUrl("ccaa=Madrid&plazo=todas");
     expect(pedidas(api, "fuera-de-plazo")).toHaveLength(1);
+    // Por eso son más que las abiertas y las cerradas juntas.
+    expect(screen.getByText("Con anuncios previos y las sin plazo")).toBeInTheDocument();
 
     // «Atrás» y «Deshacer» vuelven al plazo de antes, como a cualquier filtro.
     expect(enUrl.pasos()[0]).toBe("push");
@@ -1079,6 +1081,11 @@ describe("EnPlazoView: abiertas, cerradas o todas", () => {
     expect(titulos()).toEqual([ORACLE, NOMINAS]);
     expect(columnas().join()).toMatch(/Adjudicatario.*Adjudicado/);
     expect(columnas().join()).not.toMatch(/Score/);
+    const porCierre = () => within(screen.getByRole("columnheader", { name: /^Cierre/ })).getByText("Cierre");
+    fireEvent.click(porCierre());
+    expect(titulos()).toEqual([NOMINAS, ORACLE]);
+    fireEvent.click(porCierre());
+    expect(titulos()).toEqual([ORACLE, NOMINAS]);
     await pulsar(/^Con una sola oferta\W+1$/);
     await titular(/^1 licitación cerrada con 1 oferta$/);
     await enUrl("plazo=cerradas&ofertas_min=1&ofertas_max=1");
@@ -1140,6 +1147,56 @@ describe("EnPlazoView: abiertas, cerradas o todas", () => {
     await enUrl("tecnologia=SAP&cierre_desde=2025-01-01&cierre_hasta=2025-12-31&plazo=cerradas");
   });
 
+  it("escrito entre las abiertas, el nombre de quien ganó se reconoce al llegar las cerradas", async () => {
+    const enUrl = pintar("?q=erp");
+    await titular(/que hablan de «erp»$/);
+    const escribir = (frase: string) => fireEvent.change(campoDeFiltro(), { target: { value: frase } });
+    escribir("adjudicadas a Uno");
+    expect(screen.getByText(/^Busco entre las cerradas/).parentElement).toHaveTextContent("«Uno»");
+    fireEvent.submit(campoDeFiltro());
+    await enUrl("q=erp&adjudicatario=Uno,+S.L.&plazo=cerradas");
+
+    // El que no es de ninguna se queda como texto.
+    await elegir("Abiertas");
+    escribir("adjudicadas a Nadie");
+    fireEvent.submit(campoDeFiltro());
+    await enUrl("q=Nadie&adjudicatario=Uno,+S.L.&plazo=cerradas");
+  });
+
+  it("si se pide otra cosa antes de que lleguen, manda lo último", async () => {
+    let llegan = () => {};
+    fuera = () => new Promise((resolve) => (llegan = () => resolve(fueraDePlazo(CERRADAS))));
+    const enUrl = pintar();
+    await titular(/^3 /);
+    fireEvent.change(campoDeFiltro(), { target: { value: "adjudicadas a Uno" } });
+    fireEvent.submit(campoDeFiltro());
+    await enUrl("q=Uno&sin_adjudicatario=-&plazo=cerradas");
+    await pulsar("Quitar todos");
+    llegan();
+    await titular(/^2 licitaciones cerradas$/);
+    await enUrl("plazo=cerradas");
+  });
+
+  it("del Resumen se llega «desde hoy», que a las cerradas no se lleva", async () => {
+    const enUrl = pintar("?solo_abiertas=true&cierre_desde=2026-12-31");
+    await titular(/^3 licitaciones abiertas/);
+    await elegir("Cerradas");
+    await titular(/^2 licitaciones cerradas$/);
+    await enUrl("solo_abiertas=true&plazo=cerradas");
+  });
+
+  it("si fallan las abiertas, avisa de que pueden faltar las que han cerrado hoy", async () => {
+    enPlazo = () => respuesta(503, { detail: "Base de datos ocupada" });
+    pintar("?plazo=cerradas");
+    await titular(/^2 licitaciones cerradas$/);
+    const aviso = await screen.findByText("Pueden faltar las que han cerrado hoy.");
+    enPlazo = () => ({ items, total: items.length });
+    await pulsar("Reintentar");
+    await waitFor(() => expect(aviso).not.toBeInTheDocument());
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+    expect(titulos()).toHaveLength(2);
+  });
+
   it("el texto se busca entre las que se enseñan", async () => {
     pintar("?q=campus&plazo=cerradas");
     await titular(/^1 licitación cerrada que habla de «campus»$/);
@@ -1152,14 +1209,30 @@ describe("EnPlazoView: abiertas, cerradas o todas", () => {
     await titular(/^3 licitaciones en Madrid$/);
   });
 
-  it("sin ninguna entre las abiertas, lleva a las cerradas con los mismos filtros", async () => {
+  it("sin ninguna entre las abiertas, lleva a todas con los mismos filtros", async () => {
     const enUrl = pintar("?ccaa=Aragón");
     expect(await screen.findByText("Ninguna licitación abierta cumple todo eso")).toBeInTheDocument();
-    await pulsar("Buscar en las cerradas");
-    await titular(/^1 licitación cerrada en Aragón$/);
-    await enUrl("ccaa=Aragón&plazo=cerradas");
+    await pulsar("Buscar en todas");
+    await titular(/^1 licitación en Aragón$/);
+    await enUrl("ccaa=Aragón&plazo=todas");
     // El botón se va: el foco no puede quedarse en ninguna parte.
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
+
+  // Entre las abiertas y las cerradas no están todas: se va a las mismas desde las dos.
+  it("sin ninguna entre las cerradas, también lleva a todas", async () => {
+    pintar("?ccaa=Cataluña&plazo=cerradas");
+    await pulsar("Buscar en todas");
+    await titular(/^1 licitación en Cataluña$/);
+  });
+
+  it("sin ninguna abierta y sin filtros, también", async () => {
+    items = [];
+    const enUrl = pintar();
+    expect(await screen.findByText("Hoy no hay ninguna licitación abierta")).toBeInTheDocument();
+    await pulsar("Ver todas");
+    await titular(/^2 licitaciones$/);
+    await enUrl("plazo=todas");
   });
 
   it("agrupadas por empresa, los grupos también van de cincuenta en cincuenta", async () => {

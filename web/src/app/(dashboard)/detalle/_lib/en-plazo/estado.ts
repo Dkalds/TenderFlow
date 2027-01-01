@@ -7,7 +7,7 @@ import { FILTER_KEY_PARAMS, filtersToParams, type FilterValues } from "@/lib/fil
 import { plazoDe, type Plazo } from "@/lib/plazo-licitaciones";
 import { aplica, COLUMNAS, esColumna, type Columna } from "./catalogo";
 import { DE_ENTRADA } from "./entrada";
-import type { Filtros } from "./filtros";
+import { conTramo, type Filtros } from "./filtros";
 import { escribirFiltros, leerFiltros, PARAMETROS_FILTROS } from "./filtros-url";
 import { leerGrupo, type AgruparPor } from "./grupos";
 import { escribirOrden, leerOrden, mismoOrden, type ColumnaTabla, type Orden } from "./orden";
@@ -24,8 +24,16 @@ export interface Estado {
 
 export type Params = Readonly<Record<string, string | null>>;
 
-/** Los parámetros de la URL que son de esta pantalla. Los demás (`lic`, `ficha`…) no se tocan. */
-export const PARAMETROS: readonly string[] = [...PARAMETROS_FILTROS, "plazo", "historico", "orden", "grupo", "cols"];
+/** Los parámetros de la URL que lee esta pantalla. Los demás (`lic`, `ficha`…) no se tocan; `solo_abiertas`, tampoco. */
+export const PARAMETROS: readonly string[] = [
+  ...PARAMETROS_FILTROS,
+  "plazo",
+  "historico",
+  "solo_abiertas",
+  "orden",
+  "grupo",
+  "cols",
+];
 
 const deEntrada = <T>(lista: readonly T[], deSiempre: readonly T[]) => (lista.length ? lista : deSiempre);
 
@@ -56,9 +64,17 @@ export function escribirEstado({ plazo, filtros, orden, grupo, columnas }: Estad
   };
 }
 
-/** La misma vista con otro plazo: el orden y las columnas que no se hubieran tocado, los de entrada del nuevo. */
-export function conPlazo(estado: Estado, plazo: Plazo): Estado {
-  const params: Params = { ...escribirEstado(estado), plazo };
+/**
+ * La misma vista con otro plazo y, si se dan, otros filtros. El orden y las columnas que no se
+ * hubieran tocado, los de entrada del nuevo. «Que cierren desde hoy», con lo que enlazan otras
+ * pantallas, no acota nada entre las abiertas, y entre las cerradas las dejaría casi sin ninguna.
+ */
+export function conPlazo(estado: Estado, plazo: Plazo, hoy: number, filtros = estado.filtros): Estado {
+  const [desde] = estado.filtros.tramos.cierre;
+  const [nuevo, hasta] = filtros.tramos.cierre;
+  const sobra = estado.plazo === "abiertas" && desde != null && desde <= hoy && nuevo === desde;
+  const suyos = sobra ? conTramo(filtros, "cierre", [null, hasta]) : filtros;
+  const params: Params = { ...escribirEstado({ ...estado, filtros: suyos }), plazo };
   return leerEstado((param) => params[param]);
 }
 

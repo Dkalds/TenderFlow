@@ -27,6 +27,12 @@ describe("el plazo que pide la URL", () => {
     },
   );
 
+  it("los enlaces de antes al histórico podían pedir, dentro de él, solo las abiertas", () => {
+    expect(pide("historico=1&solo_abiertas=true")).toBe("abiertas");
+    // Es también del ámbito de las demás pantallas: con un estado cerrado saldría vacía.
+    expect(pide("solo_abiertas=true&estado=ADJ")).toBe("todas");
+  });
+
   it("si lo dice, manda sobre lo que se deduciría", () => {
     expect(pide("plazo=cerradas")).toBe("cerradas");
     expect(pide("plazo=abiertas&estado=ADJ&historico=1")).toBe("abiertas");

@@ -60,7 +60,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Marca varias, o un grupo entero, y las exporta con las columnas que ve o las sigue
   (hasta 50 de una vez); si alguna no se guarda, se lo dice.
 - Pasa de las abiertas a las cerradas, o a todas, en la misma tabla y con los filtros que
-  lleva. De las cerradas ve quién ganó, por cuánto, con qué baja y contra cuántas ofertas, y
+  lleva. «Todas» suma además los anuncios previos y las que no dicen su plazo, y el pie lo
+  dice. Si entre las que mira no hay ninguna, busca en todas de un toque. De las cerradas ve quién ganó, por cuánto, con qué baja y contra cuántas ofertas, y
   las filtra, ordena y agrupa por ello. Un filtro que ellas no traen, como el Score, se lo
   dice en vez de dejarle la lista vacía.
 - Abre la ficha de uno por su enlace permanente; uno que no existe no rompe la

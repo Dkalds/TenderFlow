@@ -161,8 +161,8 @@ export function useMesa(): Mesa {
     [ir],
   );
   const filtrar = useCallback(
-    (filtros: Filtros, plazo?: Plazo) => cambiar(plazo ? conPlazo({ ...alDia.current, filtros }, plazo) : { filtros }),
-    [cambiar],
+    (filtros: Filtros, plazo?: Plazo) => cambiar(plazo ? conPlazo(alDia.current, plazo, hoy, filtros) : { filtros }),
+    [cambiar, hoy],
   );
 
   // La hoja de filtros del móvil: «Atrás» la cierra, y lo que se filtra dentro es un solo paso del historial.
