@@ -117,7 +117,7 @@ const SIN_FILTROS = {
   importeMax: null,
 };
 const INICIAL: typeof estado = {
-  ruta: "/mercado",
+  ruta: "/detalle",
   vista: null,
   filtros: {},
   params: {},
@@ -259,7 +259,7 @@ describe("ScopeBar — filtros del listado (F1.1)", () => {
   });
 
   it("en una pantalla analítica que no los declara no se pintan, se avisa y se pueden quitar solo ellos", () => {
-    montar(LISTADO);
+    montar({ ruta: "/organos", vista: "todos", ...LISTADO });
     sinBoton(/Quitar provincia/);
     expect(paramsDelRecuento()).not.toHaveProperty("provincia");
     expect(screen.getByText("3 filtros activos no aplican en esta pantalla")).toBeInTheDocument();
@@ -288,21 +288,6 @@ describe("ScopeBar — pantallas de subconjunto", () => {
     expect(setters.setCcaas).toHaveBeenCalledWith([]);
     expect(setters.setTecnologias).not.toHaveBeenCalled();
     expect(setters.resetFilters).not.toHaveBeenCalled();
-  });
-
-  // En Geografía el mapa resalta la comunidad que se pulsa: «no aplica» lo desmentía.
-  it.each([
-    [{ ccaa: "Galicia" }, "La comunidad se resalta aquí, no recorta", "Quitarlo"],
-    [
-      { ccaa: "Galicia", importe_min: "100000" },
-      "La comunidad se resalta aquí, no recorta · 1 filtro activo no aplica en esta pantalla",
-      "Quitarlos",
-    ],
-    [{ importe_min: "100000" }, "1 filtro activo no aplica en esta pantalla", "Quitarlo"],
-  ])("en Mercado › Geografía, con %j dice «%s»", (params, texto, quitar) => {
-    montar({ vista: "geografia", params });
-    expect(screen.getByText(texto)).toBeInTheDocument();
-    expect(boton(quitar)).toBeInTheDocument();
   });
 
   it("se calla cuando todo lo activo cae dentro del subconjunto", () => {
@@ -373,7 +358,7 @@ describe("ScopeBar — en el Resumen", () => {
 
   it.each([
     ["/resumen", "Ver resultados", 0],
-    ["/mercado", "Ver 1234 licitaciones", 1],
+    ["/detalle", "Ver 1234 licitaciones", 1],
   ])("en móvil, la hoja de %s se cierra con «%s» y ofrece exportar %i veces", async (ruta, ver, veces) => {
     montar({ ruta });
     fireEvent.click(boton(/^Ámbito/));
@@ -428,7 +413,7 @@ describe("ScopeBar — en el Resumen", () => {
     const explicacion = () => screen.queryByRole("complementary", { name: "Qué es el ámbito" });
     expect(explicacion()).toBeNull();
 
-    ver({ ruta: "/mercado" });
+    ver({ ruta: "/detalle" });
     rerender(<ScopeBar />);
     expect(explicacion()).toBeInTheDocument();
     expect(boton("Exportar ámbito")).toBeInTheDocument();
@@ -438,7 +423,7 @@ describe("ScopeBar — en el Resumen", () => {
   });
 });
 
-describe.each(["/mercado", "/mi-perfil"])("ScopeBar — con y sin ámbito (%s)", (ruta) => {
+describe.each(["/detalle", "/mi-perfil"])("ScopeBar — con y sin ámbito (%s)", (ruta) => {
   it("Buscar se llama como lo que enseña, anuncia su atajo y abre la paleta", () => {
     montar({ ruta });
     // WCAG 2.5.3: el «⌘K» es decoración; el atajo va en `aria-keyshortcuts`.
@@ -480,10 +465,10 @@ it("la campana se monta una sola vez al pasar entre pantallas con y sin ámbito"
   const { rerender } = montar();
   const nodo = screen.getByTestId("campana");
 
-  for (const ruta of ["/mi-perfil", "/mercado", "/mi-perfil"]) {
+  for (const ruta of ["/mi-perfil", "/detalle", "/mi-perfil"]) {
     ver({ ruta });
     rerender(<ScopeBar />);
-    expect(screen.queryAllByRole("button", { name: "+ Añadir" })).toHaveLength(ruta === "/mercado" ? 1 : 0);
+    expect(screen.queryAllByRole("button", { name: "+ Añadir" })).toHaveLength(ruta === "/detalle" ? 1 : 0);
   }
 
   expect(campana.montada).toHaveBeenCalledTimes(1);
@@ -555,7 +540,7 @@ describe("ScopeBar — editor del ámbito", () => {
 
   it("al cambiar de pantalla el editor se cierra: la barra no se desmonta", async () => {
     const { rerender } = await abrirEditor();
-    ver({ ruta: "/detalle" });
+    ver({ ruta: "/radar" });
     rerender(<ScopeBar />);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });

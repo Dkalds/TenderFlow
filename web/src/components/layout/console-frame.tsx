@@ -10,13 +10,14 @@ import { ScrollEdgeProvider } from "@/components/layout/scroll-edge";
 import { pideHistorico } from "@/lib/modo-licitaciones";
 
 /**
- * La barra de ámbito, menos en lo que está en plazo de Licitaciones: allí los filtros son
- * los de la tabla, y su banda ocupa este sitio con la campana y las vistas.
+ * La barra de ámbito, menos en las dos pantallas que se filtran en su propia banda, donde
+ * van también el buscador y la campana: lo que está en plazo de Licitaciones y Mercado.
  */
 function BarraDeAmbito() {
   const ruta = usePathname();
   const search = useSearchParams();
-  return ruta === "/detalle" && !pideHistorico((param) => search.get(param)) ? null : <ScopeBar />;
+  const enSuBanda = ruta === "/mercado" || (ruta === "/detalle" && !pideHistorico((param) => search.get(param)));
+  return enSuBanda ? null : <ScopeBar />;
 }
 
 /**

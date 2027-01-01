@@ -7,7 +7,7 @@ const HASTA = { cierre_hasta: "2026-08-27" };
 
 it.each([
   ["2026-08-26", "2026-08-27", { ...DESDE, ...HASTA }, "Cierra del 26 ago 2026 al 27 ago 2026"],
-  // Un solo día, como lo enlaza el calendario de Mercado.
+  // Un solo día, como lo enlaza la carta de cierres del Resumen.
   ["2026-08-26", "2026-08-26", { ...DESDE, cierre_hasta: "2026-08-26" }, "Cierra el 26 ago 2026"],
   [null, "2026-08-27", HASTA, "Cierra hasta el 27 ago 2026"],
   ["2026-08-26", null, DESDE, "Cierra desde el 26 ago 2026"],

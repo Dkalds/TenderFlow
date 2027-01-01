@@ -61,8 +61,6 @@ export interface NavPage {
   singleValueFilterKeys?: GlobalFilterKey[];
   /** Filtros de {@link FILTROS_OPT_IN} que la página aplica además del resto. */
   optInFilterKeys?: GlobalFilterKey[];
-  /** La comunidad del ámbito no recorta esta página, pero sí se resalta en ella. */
-  resaltaCcaa?: boolean;
 }
 
 export interface NavSection {
@@ -126,43 +124,11 @@ export const SECTIONS: NavSection[] = [
     ],
   },
   {
-    label: "Tendencias",
-    pages: [
-      {
-        label: "Tendencias",
-        slug: "tendencias",
-      },
-      {
-        label: "Tendencias CPV",
-        slug: "tendencias-cpv",
-        // Lo que acepta `GET /analytics/trends-cpv`; el resto la barra no lo ofrecía en vano.
-        globalFilterKeys: ["fecha", "ccaa", "tecnologia"],
-      },
-      {
-        label: "Calendario",
-        slug: "calendario",
-      },
-    ],
-  },
-  {
     label: "Mercado",
     pages: [
       {
         label: "Órganos",
         slug: "organos",
-      },
-      {
-        label: "Geografía",
-        slug: "geografia",
-        // `GET /analytics/geography` solo filtra por fechas y tecnología.
-        globalFilterKeys: ["fecha", "tecnologia"],
-        resaltaCcaa: true,
-      },
-      {
-        label: "Tecnologías",
-        slug: "tecnologias",
-        // `GET /analytics/tecnologias` solo filtra por fechas y CCAA.
-        globalFilterKeys: ["fecha", "ccaa"],
       },
     ],
   },
@@ -328,9 +294,9 @@ export function esPantallaDeCuenta(pathname: string): boolean {
 /**
  * Espacios que no leen el ámbito y no absorben ninguna ruta que lo declare: sin
  * esto caían en «ruta desconocida = todos» y la barra ofrecía filtros que no
- * cambiaban nada en Dirección.
+ * cambiaban nada en Dirección. Mercado se filtra en su propia cabecera.
  */
-const ESPACIOS_SIN_AMBITO: ReadonlySet<string> = new Set(["direccion"]);
+const ESPACIOS_SIN_AMBITO: ReadonlySet<string> = new Set(["direccion", "mercado"]);
 
 /** En Órganos, las listas de todo el mercado. Lo que sigue el equipo y la ficha se ven enteros. */
 const ORGANOS_CON_AMBITO: ReadonlySet<string | null | undefined> = new Set(["todos", "reparto"]);
@@ -372,13 +338,6 @@ export function pageGlobalFilterKeys(pathname: string, vista?: string | null): G
 export function pageOptInFilterKeys(pathname: string, vista?: string | null): GlobalFilterKey[] {
   const slug = pathname.replace(/^\//, "").split("/")[0];
   return paginaDe(slug, vista)?.optInFilterKeys ?? [];
-}
-
-/** ¿La vista resalta la comunidad del ámbito en vez de recortar por ella? (`NavPage.resaltaCcaa`). */
-export function pageResaltaCcaa(pathname: string, vista?: string | null): boolean {
-  const slug = pathname.replace(/^\//, "").split("/")[0];
-  const page = findPage(slug) ?? (vista ? paginaDeVista(slug, vista) : undefined);
-  return page?.resaltaCcaa === true;
 }
 
 /**

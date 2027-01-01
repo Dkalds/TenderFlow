@@ -9,7 +9,7 @@ it("formatoIntervalo redondea a puntos enteros", () => {
 
 it.each([
   ["organo", "Ayuntamiento de Soria", "/organos/ficha?organo=Ayuntamiento%20de%20Soria"],
-  ["tecnologia", "SAP", "/mercado?vista=tecnologias&tecnologia=SAP"],
+  ["tecnologia", "SAP", "/mercado?tecnologia=SAP"],
   ["tramo_importe", "hasta_100k", null],
   ["organo", "sin clasificar", null],
 ] as const)("el corte %s «%s» enlaza a %s", (corte, clave, destino) => {

@@ -131,5 +131,7 @@ describe("el titular", () => {
     const f = ["A", "B", "C", "D"].reduce((acc, v) => conValor(acc, "ccaa", v, "alterna"), SIN_FILTROS);
     expect(enPalabras(f)).toBe("en A, B o 2 más");
     expect(enPalabras(conValor(SIN_FILTROS, "tecnologia", SIN_DATO, "solo"))).toBe("sin tecnología identificada");
+    // Así enlaza Mercado a las que están en plazo.
+    expect(enPalabras(conValor(SIN_FILTROS, "tecnologia", SIN_DATO, "excluye"))).toBe("con tecnología identificada");
   });
 });

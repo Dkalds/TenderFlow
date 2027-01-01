@@ -2,64 +2,97 @@
 
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
+import { useState } from "react";
+
+import { CampanaDiferida } from "@/components/layout/menus-diferidos";
+import { BotonBuscar } from "@/components/layout/scope-barras";
 import { SpaceShell, useSpaceView } from "@/components/layout/space-shell";
-import { VistaEsqueleto } from "@/components/layout/space-shell-esqueleto";
+import { useHidratado } from "@/hooks/use-hidratado";
 import { CONSOLE_SPACES } from "@/lib/console-spaces";
 import { VISTAS_FUSIONADAS } from "@/lib/space-views";
+import { useUiStore } from "@/lib/ui-store";
+import { CargandoMercado, FalloMercado } from "./_components/estados";
+import type { PropsVista } from "./_components/piezas";
+import { SelectorTecnologia } from "./_components/selector-tecnologia";
+import { useMercado, useTecnologia } from "./_hooks/use-mercado";
 
 /**
- * Mercado — cinco rutas de mercado como cortes de una sola superficie.
+ * Mercado: qué compra el sector público en tecnología, en un año y contra el anterior.
  *
- * `/tendencias`, `/tendencias-cpv`, `/calendario`, `/geografia` y
- * `/tecnologias` eran el mismo dataset mirado de cinco maneras, cada una en su
- * página y con su propio menú. Aquí son vistas de un espacio: **el ámbito
- * sobrevive al cambio de corte**, porque cambiar de vista no navega, sólo
- * cambia qué se pinta. Clusters y Proyectos y módulos se retiraron el
- * 2026-12-28 y sus enlaces abren Tecnologías (`VISTAS_FUSIONADAS`); Órganos
- * tiene su propio espacio desde el 2026-12-31.
- *
- * Se cargan bajo demanda (`next/dynamic`): cinco pantallas en un solo bundle
- * costarían el arranque del espacio entero para ver un corte.
- *
- * Las vistas viven en `_components/<x>-view.tsx` y las monta una sola entrada,
- * este espacio. Hasta 2026-08 este módulo importaba directamente los `page.tsx`
- * de las rutas heredadas, así que cada uno era a la vez boundary de ruta y
- * componente y Next no podía tratarlo como lo primero.
+ * Una sola pregunta —qué tecnología— manda en las tres pestañas, y va en la cabecera.
+ * No lleva barra de ámbito (`console-frame.tsx`): un año cerrado no se filtra por fechas
+ * ni por importe, y cada panel enlaza a Licitaciones, que es donde se filtra.
  */
-
-// El mismo esqueleto que pinta `loading.tsx` de la ruta: la vista aparece donde
-// estaba, sin un segundo salto al llegar su chunk.
-const loading = () => <VistaEsqueleto />;
-
-const VIEWS: Record<string, React.ComponentType<{ ancla?: string }>> = {
-  tiempo: dynamic(() => import("./_components/tendencias-view"), { loading }),
-  cpv: dynamic(() => import("./_components/tendencias-cpv-view"), { loading }),
-  calendario: dynamic(() => import("./_components/calendario-view"), { loading }),
-  geografia: dynamic(() => import("./_components/geografia-view"), { loading }),
-  tecnologias: dynamic(() => import("./_components/tecnologias-view"), { loading }),
+const VISTAS: Record<string, React.ComponentType<PropsVista>> = {
+  panorama: dynamic(() => import("./_components/panorama").then((m) => m.Panorama), {
+    ssr: false,
+    loading: CargandoMercado,
+  }),
+  tecnologias: dynamic(() => import("./_components/tecnologias").then((m) => m.Tecnologias), {
+    ssr: false,
+    loading: CargandoMercado,
+  }),
+  territorio: dynamic(() => import("./_components/territorio").then((m) => m.Territorio), {
+    ssr: false,
+    loading: CargandoMercado,
+  }),
 };
 
-const SPACE = CONSOLE_SPACES.find((space) => space.key === "mercado")!;
+const ESPACIO = CONSOLE_SPACES.find((space) => space.key === "mercado")!;
+const FUSIONADAS = new Map((VISTAS_FUSIONADAS.mercado ?? []).map((vista) => [vista.key, vista.en]));
 
-const FUSIONADAS = new Map((VISTAS_FUSIONADAS.mercado ?? []).map((vista) => [vista.key, vista]));
-
-/*
- * Sin «Exportar» propio en la cabecera: el «Exportar ámbito» de la barra de
- * ámbito descarga lo mismo (mismo endpoint, mismos filtros), y cada vista que
- * exporta un corte concreto lo nombra («Exportar tecnologías»…).
- */
 export default function MercadoPage() {
-  const params = useSearchParams();
-  const { view, setView } = useSpaceView(SPACE);
+  const enlace = useSearchParams();
+  const pedida = enlace.get("vista") ?? "";
+  const { view, setView } = useSpaceView(ESPACIO);
+  const vista = FUSIONADAS.get(pedida) ?? view;
+  const Contenido = VISTAS[vista];
 
-  // `?vista=clusters` y `?vista=proyectos` de antes: se abre Tecnologías.
-  const fusionada = FUSIONADAS.get(params.get("vista") ?? "");
-  const effective = fusionada?.en ?? view;
-  const View = VIEWS[effective] ?? VIEWS.tiempo;
+  const consulta = useMercado();
+  // El HTML del servidor no trae los datos, y al hidratar pueden estar ya en caché.
+  const mercado = useHidratado() ? consulta.data : undefined;
+  const { ambito, elegir } = useTecnologia(mercado?.ambitos);
+  const [ccaa, setCcaa] = useState(enlace.get("ccaa"));
+  const buscar = useUiStore((s) => s.setCommandOpen);
 
   return (
-    <SpaceShell spaceKey="mercado" view={effective} onViewChange={setView}>
-      <View ancla={fusionada?.ancla} />
+    <SpaceShell
+      marco
+      spaceKey="mercado"
+      view={vista}
+      onViewChange={setView}
+      actions={
+        <>
+          <SelectorTecnologia ambitos={mercado?.ambitos ?? []} elegido={ambito} onElegir={elegir} />
+          <BotonBuscar onSearch={() => buscar(true)} className="w-40 md:h-9" />
+          <span className="max-md:hidden">
+            <CampanaDiferida />
+          </span>
+        </>
+      }
+    >
+      {mercado && ambito ? (
+        <Contenido
+          mercado={mercado}
+          ambito={ambito}
+          ccaa={ccaa}
+          porCpv={pedida === "cpv"}
+          onTecnologia={elegir}
+          onPanorama={(codigo) => {
+            elegir(codigo);
+            setView("panorama");
+          }}
+          onComunidad={setCcaa}
+          onTerritorio={(nombre) => {
+            setCcaa(nombre);
+            setView("territorio");
+          }}
+        />
+      ) : consulta.isError ? (
+        <FalloMercado onReintentar={() => void consulta.refetch()} reintentando={consulta.isFetching} />
+      ) : (
+        <CargandoMercado />
+      )}
     </SpaceShell>
   );
 }

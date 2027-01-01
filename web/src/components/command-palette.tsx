@@ -529,7 +529,7 @@ function CommandPaletteInner() {
 
           {/* Destinos: los espacios de la consola, no las rutas heredadas. Cada
               vista es su propia entrada, así que ⌘K salta directo al corte
-              (`/mercado?vista=geografia`) en vez de pasar por un redirect. */}
+              (`/mercado?vista=territorio`) en vez de pasar por un redirect. */}
           {spaceGroups.map((group) => (
             <Command.Group key={group.label} heading={group.label} className={GRUPO}>
               {group.items.map((item) => {

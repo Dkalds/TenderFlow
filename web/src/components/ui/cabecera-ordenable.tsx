@@ -36,7 +36,8 @@ export function CabeceraOrdenable<K extends string>({
         onClick={() => onSort(columnKey)}
         className={cn(
           CABECERA_COLUMNA,
-          "group hover:text-foreground inline-flex items-center gap-1 transition-colors",
+          // Un `<button>` centra su texto: partido en dos líneas, se despegaría de su columna.
+          "group hover:text-foreground inline-flex items-center gap-1 [text-align:inherit] transition-colors",
           activa && "text-foreground",
         )}
       >

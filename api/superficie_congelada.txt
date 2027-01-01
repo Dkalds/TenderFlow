@@ -285,7 +285,7 @@ PUT /api/v1/tecnologias/keywords
 PUT /api/v1/watchlist/items/{id_externo:path}/nota
 PUT /api/v1/watchlist/rules/{rule_id}
 
-# ── Candidatas a encoger (2026-12-31): 23 ──
+# ── Candidatas a encoger (2027-01-01): 33 ──
 # Sin consumidor en el repo: ni web/src, mcp_server/, docs/integraciones/, E2E
 # o tests de escenario, ni un enlace que reparta el backend, un sondeo de
 # infraestructura o un tercero declarado. Falta cruzarlas con las llamadas de
@@ -293,14 +293,24 @@ PUT /api/v1/watchlist/rules/{rule_id}
 # api/routes/; [pública] = está en api/contrato_publico.py y retirarla pide RFC.
 # Se regenera con: make inventario-uso ARGS="consumidores --bloque"
 # GET /api/v1/analytics/forecast/retendering  (_analytics_forecast)
+# GET /api/v1/analytics/forecast/volume  (_analytics_forecast)
 # GET /api/v1/analytics/resumen/hoy  (_analytics_resumen)
 # GET /api/v1/analytics/resumen/sankey  (_analytics_resumen)
+# GET /api/v1/analytics/resumen/timeline  (_analytics_resumen)
 # GET /api/v1/analytics/resumen/top  (_analytics_resumen)
 # POST /api/v1/auth/logout-all  (_me_gdpr)
 # GET /api/v1/pursuits/{pursuit_id}/kit/documentos/{plantilla}.docx  (_pursuits_documentos)
 # PATCH /api/v1/pursuits/{pursuit_id}/preguntas/{clave}  (_pursuits_preguntas)
 # DELETE /api/v1/pursuits/{pursuit_id}/tasks/{task_id}  (_pursuits_tasks)
 # GET /api/v1/analytics/compare-periods  (analytics)
+# GET /api/v1/analytics/geography  (analytics)
+# GET /api/v1/analytics/organos  (analytics)
+# GET /api/v1/analytics/tecnologias  (analytics)
+# GET /api/v1/analytics/tecnologias/detail  (analytics)
+# GET /api/v1/analytics/trends  (analytics)
+# GET /api/v1/analytics/trends-cpv  (analytics)
+# DELETE /api/v1/cuentas/por-organo  (cuentas)
+# DELETE /api/v1/cuentas/{cuenta_id}/organos/{cuenta_organo_id}  (cuentas)
 # DELETE /api/v1/etiquetas/{etiqueta_id}  (cuentas)
 # GET /api/v1/jobs/{job_id}  (jobs)
 # GET /api/v1/adjudicaciones  (licitaciones/adjudicaciones)  [pública]

@@ -34,9 +34,9 @@ beforeEach(() => irA("/mercado"));
 
 describe("useSpaceView", () => {
   it.each([
-    ["entra por la primera vista sin `?vista=`", "/mercado", "mercado", "tiempo"],
-    ["respeta la vista pedida si existe", "/mercado?vista=geografia", "mercado", "geografia"],
-    ["cae a la primera si la pedida no existe", "/mercado?vista=no-existe", "mercado", "tiempo"],
+    ["entra por la primera vista sin `?vista=`", "/mercado", "mercado", "panorama"],
+    ["respeta la vista pedida si existe", "/mercado?vista=territorio", "mercado", "territorio"],
+    ["cae a la primera si la pedida no existe", "/mercado?vista=no-existe", "mercado", "panorama"],
     ["devuelve vista vacía en un espacio sin vistas", "/mercado", "resumen", ""],
   ])("%s", (_caso, ruta, key, vista) => {
     irA(ruta);
@@ -44,45 +44,45 @@ describe("useSpaceView", () => {
   });
 
   it("cambia de corte sin navegar: la URL y `useSearchParams` llevan la vista, el ámbito sobrevive y queda registrado", () => {
-    irA("/mercado?ccaa=MD&vista=tiempo");
+    irA("/mercado?ccaa=MD&vista=panorama");
     const entradas = window.history.length;
     const { result } = renderHook(() => useSpaceView(mercado));
 
-    act(() => result.current.setView("geografia"));
+    act(() => result.current.setView("territorio"));
 
     sinNavegar();
     // En su sitio: mismo path, el resto de la query intacto y sin una entrada de historial más.
     expect(window.location.pathname).toBe("/mercado");
-    expect(query().get("vista")).toBe("geografia");
+    expect(query().get("vista")).toBe("territorio");
     expect(query().get("ccaa")).toBe("MD");
     expect(window.history.length).toBe(entradas);
-    expect(result.current.view).toBe("geografia");
+    expect(result.current.view).toBe("territorio");
     expect(registrarEvento).toHaveBeenCalledWith("espacio_abierto", {
       espacio: "mercado",
       origen: "conmutador",
-      vista: "geografia",
+      vista: "territorio",
     });
   });
 
   it("parte de la URL viva: no pisa un parámetro escrito justo antes", () => {
-    irA("/mercado?vista=tiempo");
+    irA("/mercado?vista=panorama");
     const { result } = renderHook(() => useSpaceView(mercado));
 
     act(() => {
       // Así escribe `nuqs` el ámbito, y el `useSearchParams` del hook todavía no lo ha visto.
-      window.history.replaceState(null, "", "/mercado?vista=tiempo&tecnologia=SAP");
-      result.current.setView("cpv");
+      window.history.replaceState(null, "", "/mercado?vista=panorama&tecnologia=SAP");
+      result.current.setView("tecnologias");
     });
 
     expect(query().get("tecnologia")).toBe("SAP");
-    expect(query().get("vista")).toBe("cpv");
+    expect(query().get("vista")).toBe("tecnologias");
   });
 });
 
 describe("SpaceShell", () => {
   function montar(props: Partial<React.ComponentProps<typeof SpaceShell>> = {}) {
     const { container } = render(
-      <SpaceShell spaceKey="mercado" view="tiempo" {...props}>
+      <SpaceShell spaceKey="mercado" view="panorama" {...props}>
         <p>contenido</p>
       </SpaceShell>,
     );
@@ -103,35 +103,35 @@ describe("SpaceShell", () => {
 
   it("con `marco` la cabecera es oscura, sin descripción, y las pestañas funcionan igual", () => {
     const onViewChange = vi.fn();
-    const { container } = montar({ marco: true, onViewChange, viewBadges: { geografia: 3 } });
+    const { container } = montar({ marco: true, onViewChange, viewBadges: { territorio: 3 } });
     expect(container.querySelector("header")).toHaveClass("dark", "bg-rail");
     expect(screen.getByRole("heading", { level: 1, name: "Mercado" })).toBeInTheDocument();
     expect(screen.queryByText(mercado.description)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Geografía 3" }));
-    expect(onViewChange).toHaveBeenCalledWith("geografia");
+    fireEvent.click(screen.getByRole("tab", { name: "Territorio 3" }));
+    expect(onViewChange).toHaveBeenCalledWith("territorio");
   });
 
   it("pinta una pestaña por vista, marca la activa y el cuerpo es su panel", () => {
-    const { cuerpo } = montar({ view: "geografia" });
+    const { cuerpo } = montar({ view: "territorio" });
     expect(screen.getAllByRole("tab")).toHaveLength(SPACE_VIEWS.mercado.length);
-    const activa = screen.getByRole("tab", { name: "Geografía" });
+    const activa = screen.getByRole("tab", { name: "Territorio" });
     expect(activa).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Calendario" })).toHaveAttribute("aria-selected", "false");
-    expect(screen.getByRole("tabpanel", { name: "Geografía" })).toBe(cuerpo);
+    expect(screen.getByRole("tab", { name: "Tecnologías" })).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("tabpanel", { name: "Territorio" })).toBe(cuerpo);
     expect(activa).toHaveAttribute("aria-controls", cuerpo.id);
   });
 
   it("las pestañas siguen el teclado de WAI-ARIA: solo la activa se tabula y las flechas cambian de vista", () => {
     const onViewChange = vi.fn();
-    montar({ view: "cpv", onViewChange });
-    const activa = screen.getByRole("tab", { name: "CPV" });
+    montar({ view: "tecnologias", onViewChange });
+    const activa = screen.getByRole("tab", { name: "Tecnologías" });
     expect(activa).toHaveAttribute("tabindex", "0");
-    expect(screen.getByRole("tab", { name: "Tiempo" })).toHaveAttribute("tabindex", "-1");
+    expect(screen.getByRole("tab", { name: "Panorama" })).toHaveAttribute("tabindex", "-1");
 
     fireEvent.keyDown(activa, { key: "ArrowRight" });
-    expect(onViewChange).toHaveBeenLastCalledWith("calendario");
+    expect(onViewChange).toHaveBeenLastCalledWith("territorio");
     fireEvent.keyDown(activa, { key: "ArrowLeft" });
-    expect(onViewChange).toHaveBeenLastCalledWith("tiempo");
+    expect(onViewChange).toHaveBeenLastCalledWith("panorama");
     fireEvent.keyDown(activa, { key: "End" });
     expect(onViewChange).toHaveBeenLastCalledWith(SPACE_VIEWS.mercado.at(-1)!.key);
   });
@@ -155,17 +155,17 @@ describe("SpaceShell", () => {
     }
     render(<Espacio />);
 
-    fireEvent.click(screen.getByRole("tab", { name: "CPV" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Tecnologías" }));
 
-    expect(screen.getByRole("tab", { name: "CPV" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText("vista cpv")).toBeInTheDocument();
-    expect(query().get("vista")).toBe("cpv");
+    expect(screen.getByRole("tab", { name: "Tecnologías" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("vista tecnologias")).toBeInTheDocument();
+    expect(query().get("vista")).toBe("tecnologias");
     sinNavegar();
   });
 
   it("no revienta si nadie escucha el cambio de vista", () => {
     montar();
-    expect(() => fireEvent.click(screen.getByRole("tab", { name: "CPV" }))).not.toThrow();
+    expect(() => fireEvent.click(screen.getByRole("tab", { name: "Tecnologías" }))).not.toThrow();
   });
 
   it.each([

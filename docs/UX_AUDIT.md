@@ -219,9 +219,29 @@ una aplicación más visual: creció el dato dibujado, no la paleta.
 - **Una barra o un dibujo nuevo** sale de `components/console/dibujos.tsx`, sin
   atributo `style`, que la CSP no permite. El mapa es propio
   (`components/charts/mapa-espana.tsx`).
-- **Cada vista de Mercado empieza por su conclusión**, con cifras que ya da la API.
+- **Cada vista de Mercado empieza por su conclusión**, con cifras que ya da la API. Su
+  forma vigente, en «Mercado (2027-01-01)».
 - **Una fuente que deja de publicar se dice**, en vez de enseñar una lista que
   parece al día.
+
+## Mercado (2027-01-01)
+
+El dueño pidió una página directa, sin métricas que solo metieran ruido, y revisar si
+las pestañas debían unirse. Aprobó esta forma:
+
+- **Tres pestañas**: Panorama, Tecnologías y Territorio. Calendario, Tendencias, CPV,
+  Geografía y el desglose por tecnología se unen en ellas; los enlaces viejos siguen
+  llegando (`lib/space-views.ts`).
+- **La tecnología se elige en el titular**, no en la barra de ámbito, que aquí no sale:
+  la pantalla lee una sola respuesta (`GET /analytics/mercado`) con todos los ámbitos.
+  Abre en todas y recuerda la última elegida en ese navegador.
+- **Doce meses enteros contra los doce de antes**, solo con las plataformas completas en
+  ambos. Las otras se cuentan aparte, y la comunidad a la que le falta una lo dice.
+- **Con pocos casos no hay media ni porcentaje**: se dicen las cifras, o que son pocas.
+- **Retirado**: dispersión de importes, cascada, mapa de calor de cierres, previsión de
+  volumen, módulos SAP y las series semanal y diaria. El importe total no es titular ni
+  se compara entre años: unas pocas licitaciones enormes lo mueven sin que cambie el
+  mercado. Va bajo los tramos de presupuesto, con lo que pesan esas.
 
 ## Atlas (2026-12-30)
 
@@ -304,9 +324,8 @@ botón de encender.
 - **La previsión por trimestre vive en Oportunidades › Resultados**, que ve
   cualquier miembro; Dirección enlaza allí. `prevision_trimestral` sigue viajando en
   `CuadroDireccion`: retirarlo es un cambio de contrato.
-- **Clusters y Proyectos y módulos, retiradas** el 2026-12-28. Queda la tabla
-  «Importe medio por módulo SAP», en Mercado › Tecnologías, adonde llegan los
-  enlaces viejos.
+- **Clusters y Proyectos y módulos, retiradas** el 2026-12-28. Los enlaces viejos
+  llegan a Mercado › Tecnologías.
 - **«Detalle» se llama «Licitaciones»**, pero la ruta `/detalle`, la clave del
   espacio y el código conservan el nombre: cambiarlos rompería enlaces y la serie de
   `espacio_abierto`.

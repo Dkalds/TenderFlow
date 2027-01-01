@@ -1,7 +1,7 @@
 "use client";
 
 /** Lo que comparten las pantallas que abren con una banda de marco: su frase, sus cifras y el recuadro de los vacíos. */
-import { SUPERFICIE_PANEL } from "@/components/console/panel";
+import { SUPERFICIE_PANEL } from "@/components/console/superficie";
 import { Pista } from "@/components/ui/pista";
 import { cn } from "@/lib/utils";
 

@@ -53,23 +53,12 @@ export interface FueraDeAmbito {
   quitar: "Quitarlo" | "Quitarlos";
 }
 
-/**
- * `resaltaCcaa`: la comunidad es uno de ellos y la vista la resalta entre las
- * demás (Mercado › Geografía). Decir que «no aplica» sobre el filtro que se
- * acaba de pulsar en el mapa lo desmentía.
- */
-export function describirFueraDeAmbito(cuantos: number, resaltaCcaa: boolean): FueraDeAmbito | null {
+export function describirFueraDeAmbito(cuantos: number): FueraDeAmbito | null {
   if (cuantos === 0) return null;
-  const inertes = cuantos - (resaltaCcaa ? 1 : 0);
-  const aplica = inertes === 1 ? "aplica" : "aplican";
-  const frases = [
-    resaltaCcaa && "La comunidad se resalta aquí, no recorta",
-    inertes > 0 && `${inertes} ${inertes === 1 ? "filtro activo" : "filtros activos"} no ${aplica} en esta pantalla`,
-  ];
-  const cortos = [resaltaCcaa && "1 se resalta", inertes > 0 && `${inertes} no ${aplica}`];
+  const aplica = cuantos === 1 ? "aplica" : "aplican";
   return {
-    texto: frases.filter(Boolean).join(" · "),
-    corto: cortos.filter(Boolean).join(" · "),
+    texto: `${cuantos} ${cuantos === 1 ? "filtro activo" : "filtros activos"} no ${aplica} en esta pantalla`,
+    corto: `${cuantos} no ${aplica}`,
     quitar: cuantos === 1 ? "Quitarlo" : "Quitarlos",
   };
 }
@@ -106,7 +95,7 @@ function BotonHistorial({
  * dice el campo de la paleta, y al cerrarla el foco vuelve aquí y lo reabría
  * encima de la ficha que se acababa de elegir.
  */
-export function BotonBuscar({ onSearch }: { onSearch: () => void }) {
+export function BotonBuscar({ onSearch, className }: { onSearch: () => void; className?: string }) {
   return (
     <Button
       variant="outline"
@@ -117,7 +106,10 @@ export function BotonBuscar({ onSearch }: { onSearch: () => void }) {
       // Con forma de campo, que es lo que abre: ancho y con el rótulo a la
       // izquierda. Es lo primero que cede sitio, hasta su mínimo, y por eso
       // encoge mucho antes que la caja del ámbito, que se desplaza.
-      className="text-muted-foreground hover:text-foreground hidden w-72 min-w-32 shrink-[999] justify-start md:inline-flex"
+      className={cn(
+        "text-muted-foreground hover:text-foreground hidden w-72 min-w-32 shrink-[999] justify-start md:inline-flex",
+        className,
+      )}
     >
       <IconoBuscar aria-hidden="true" />
       Buscar

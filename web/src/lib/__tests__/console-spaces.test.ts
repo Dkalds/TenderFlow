@@ -161,7 +161,7 @@ describe("isSpaceImplemented / landingHref", () => {
 
   it("un espacio con vistas pero sin ruta propia aterriza en la primera heredada, no en un 404", () => {
     expect(isSpaceImplemented(pendiente)).toBe(false);
-    expect(landingHref(pendiente)).toBe("/tendencias");
+    expect(landingHref(pendiente)).toBe("/tecnologias");
   });
 
   it("cae a su propio slug si ninguna vista declara ruta heredada", () => {
@@ -204,10 +204,11 @@ describe("legacyRedirects frente a los espacios", () => {
 
 describe("spaceAbsorbing", () => {
   it.each([
-    ["tendencias-cpv", "mercado", "cpv"],
+    ["tecnologias", "mercado", "tecnologias"],
     ["observabilidad", "ops", "observabilidad"],
     ["empresas", "competencia", "empresas"],
     // Vistas que se fundieron en otra: la vista donde viven hoy.
+    ["tendencias-cpv", "mercado", "tecnologias"],
     ["feature-flags", "ops", "administracion"],
     ["webhooks", "ops", "administracion"],
   ])("%s la absorbió %s › %s", (slug, key, view) => {

@@ -134,7 +134,7 @@ export const CONSOLE_SPACES: ConsoleSpace[] = [
     label: "Mercado",
     slug: "mercado",
     description: "Cuánto se licita, dónde y de qué.",
-    terminos: "CPV geografía tecnologías calendario tendencias",
+    terminos: "CPV geografía comunidades mapa fabricantes presupuesto tendencias",
     icon: ICONO_ESPACIO.mercado,
     group: "analisis",
     views: SPACE_VIEWS.mercado,

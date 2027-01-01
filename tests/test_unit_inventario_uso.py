@@ -38,7 +38,7 @@ def test_catalogo_real_del_frontend() -> None:
     assert espacios[0] == "resumen"
     assert {"radar", "mercado", "competencia", "ops"} <= set(espacios)
     assert len(espacios) == len(set(espacios))
-    assert vistas["mercado"][:2] == ["tiempo", "cpv"]
+    assert vistas["mercado"][:2] == ["panorama", "tecnologias"]
     assert "agenda" in vistas["mi-pipeline"]  # la entrada de una sola línea
     assert set(vistas) <= set(espacios)
 

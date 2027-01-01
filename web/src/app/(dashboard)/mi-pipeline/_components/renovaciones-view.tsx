@@ -29,8 +29,7 @@ import { RenovacionesCartera } from "./renovaciones/renovaciones-cartera";
 import { RenovacionesKpis } from "./renovaciones/renovaciones-kpis";
 import { RenovacionesLista } from "./renovaciones/renovaciones-lista";
 import { RenovacionesSegmento } from "./renovaciones/renovaciones-segmento";
-import { TitularVista } from "@/app/(dashboard)/mercado/_components/titular-vista";
-import { titularRenovaciones } from "@/app/(dashboard)/mercado/_components/titulares";
+import { TitularRenovaciones } from "./renovaciones/titular-renovaciones";
 
 export default function RenovacionesView() {
   const renovaciones = useRenovaciones();
@@ -56,9 +55,9 @@ export default function RenovacionesView() {
 
   return (
     <div className="space-y-4">
-      <TitularVista
-        titular={titularRenovaciones(renovaciones.totales, renovaciones.meses)}
-        pregunta="Qué contratos vencen y quién los tiene"
+      <TitularRenovaciones
+        totales={renovaciones.totales}
+        meses={renovaciones.meses}
         detalle={`Los tuyos se preparan desde Oportunidades › Contratos.${
           renovaciones.segmento.hayFiltros
             ? ""
@@ -77,7 +76,7 @@ export default function RenovacionesView() {
             ))}
           </SelectContent>
         </Select>
-      </TitularVista>
+      </TitularRenovaciones>
 
       <RenovacionesSegmento segmento={renovaciones.segmento} />
 

@@ -20,12 +20,12 @@ export interface SpaceView {
 
 /** slug del espacio → sus vistas, en orden de aparición. */
 export const SPACE_VIEWS: Record<string, SpaceView[]> = {
+  // 2027-01: tres preguntas —cuánto se compra, de qué y dónde— en vez de cinco cortes
+  // del mismo año. Tiempo, CPV y Calendario siguen entrando por `VISTAS_FUSIONADAS`.
   mercado: [
-    { key: "tiempo", label: "Tiempo", from: "tendencias" },
-    { key: "cpv", label: "CPV", from: "tendencias-cpv" },
-    { key: "calendario", label: "Calendario", from: "calendario" },
-    { key: "geografia", label: "Geografía", from: "geografia" },
+    { key: "panorama", label: "Panorama" },
     { key: "tecnologias", label: "Tecnologías", from: "tecnologias" },
+    { key: "territorio", label: "Territorio" },
   ],
   // 2026-10: Empresas deja de ser espacio. Identidad (maestro canónico, alias)
   // y rendimiento (cuota, rivales) eran dos espacios para la misma empresa, y la
@@ -138,11 +138,15 @@ export interface VistaFusionada {
  * y el destino nuevo no podría decir a qué sección ir.
  */
 export const VISTAS_FUSIONADAS: Record<string, VistaFusionada[]> = {
-  // Retiradas el 2026-12-28 (`docs/UX_AUDIT.md`). De Proyectos y módulos queda la
-  // tabla de módulos SAP; de Clusters, nada: su enlace entra por la vista más próxima.
+  // Cada una entra por la vista que responde hoy a lo mismo (`docs/UX_AUDIT.md`).
+  // `cpv` abre Tecnologías ya agrupada por código CPV.
   mercado: [
+    { key: "tiempo", from: "tendencias", en: "panorama" },
+    { key: "calendario", from: "calendario", en: "panorama" },
+    { key: "cpv", from: "tendencias-cpv", en: "tecnologias" },
+    { key: "geografia", from: "geografia", en: "territorio" },
     { key: "clusters", from: "clusters", en: "tecnologias" },
-    { key: "proyectos", from: "proyectos-modulos", en: "tecnologias", ancla: "modulos-sap" },
+    { key: "proyectos", from: "proyectos-modulos", en: "tecnologias" },
   ],
   ops: [
     { key: "flags", from: "feature-flags", en: "administracion", ancla: "feature-flags" },

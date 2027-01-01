@@ -763,7 +763,7 @@ test.describe("Escritorio (1440×900)", () => {
   });
 
   // Desde `xl` la ficha se ancla y se lleva 512 px: a la barra le quedan de 676 a
-  // 772. En Mercado, que la abre desde sus listas y tiene «Exportar».
+  // 772. En Competencia, que tiene el ámbito entero y «Exportar».
   for (const ancho of [1280, 1366, 1440]) {
     for (const [caso, ambito] of [
       ["sin chips", ""],
@@ -773,7 +773,7 @@ test.describe("Escritorio (1440×900)", () => {
         page,
       }) => {
         await page.setViewportSize({ width: ancho, height: 768 });
-        await page.goto(`/mercado?${ambito}ver=${SEED_LICITACION.id}`);
+        await page.goto(`/competencia?${ambito}ver=${SEED_LICITACION.id}`);
         await expect(page.getByRole("heading", { name: SEED_LICITACION.titulo })).toBeVisible({ timeout: 20_000 });
         // La ficha desplaza la pantalla, no se superpone: si no, no habría barra estrecha que medir.
         const barra = page.locator('[data-slot="barra-ambito"]');

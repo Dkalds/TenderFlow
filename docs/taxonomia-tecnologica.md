@@ -290,8 +290,8 @@ cuando no queda ninguna, `precompute_ml_tecnologias(force=True)` +
 
 ## Módulos SAP
 
-Mercado › Tecnologías cierra con los módulos SAP (S/4HANA, FI, Ariba…). Se
-buscan en el título y solo en lo etiquetado como SAP: «financiero» es keyword de
+`GET /analytics/tecnologias` da también los módulos SAP (S/4HANA, FI, Ariba…), que
+desde el 2027-01-01 no enseña ninguna pantalla. Se buscan en el título y solo en lo etiquetado como SAP: «financiero» es keyword de
 SAP FI y casaría con cualquier asesoramiento financiero. Una licitación que
 nombra dos módulos cuenta en los dos.
 

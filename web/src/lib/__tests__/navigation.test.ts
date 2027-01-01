@@ -9,7 +9,9 @@ import { pageGlobalFilterKeys, pageOptInFilterKeys, pathUsesGlobalFilters } from
 describe("contrato de filtros", () => {
   it.each([
     ["/ops", undefined, false],
-    ["/mercado", undefined, true],
+    // Mercado se filtra en su propia cabecera, también desde un enlace a una vista antigua.
+    ["/mercado", undefined, false],
+    ["/mercado", "geografia", false],
     // La barra aparece igual: la Agenda declara un subconjunto de filtros.
     ["/mi-pipeline", undefined, false],
     ["/competencia", undefined, true],
@@ -35,14 +37,6 @@ describe("contrato de filtros", () => {
   });
 
   it.each([
-    ["/mercado", undefined, null],
-    ["/mercado", "no-existe", null],
-    ["/mercado", "tiempo", null],
-    ["/mercado", "geografia", ["fecha", "tecnologia"]],
-    ["/mercado", "tecnologias", ["fecha", "ccaa"]],
-    // Vistas retiradas: los filtros de la que se abre en su lugar.
-    ["/mercado", "clusters", ["fecha", "ccaa"]],
-    ["/mercado", "proyectos", ["fecha", "ccaa"]],
     ["/detalle", undefined, null],
     ["/radar", undefined, ["tecnologia"]],
     // Pendiente no busca ni acota por importe: esos son de su otra pestaña.
@@ -62,8 +56,6 @@ describe("contrato de filtros", () => {
     ["/detalle", undefined, ["procedimiento", "provincia", "importe_max"]],
     ["/mi-pipeline", "renovaciones", ["procedimiento", "provincia", "importe_max"]],
     ["/mi-pipeline", undefined, []],
-    ["/mercado", "geografia", []],
-    ["/mercado", undefined, []],
     ["/radar", undefined, []],
   ])("%s, vista %s: los opcionales que aplica son %j", (ruta, vista, claves) => {
     expect(pageOptInFilterKeys(ruta, vista)).toEqual(claves);

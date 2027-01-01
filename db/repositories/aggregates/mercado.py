@@ -147,9 +147,9 @@ class RecienteFila(TypedDict):
 def _base(ventana: VentanaMercado) -> tuple[str, list[object]]:
     """Los CTE ``base`` (una fila por licitación) y ``ambito`` (una por ámbito suyo).
 
-    De los duplicados confirmados solo sale el que repite otro anuncio de estas mismas
-    fuentes: miles de anuncios de Cataluña son copia de uno de las agregadas, que aquí
-    no cuentan, y sin ellos parecería que Cataluña dejó de licitar.
+    De los duplicados confirmados solo sale el que repite otro que aquí cuenta: miles de
+    anuncios de Cataluña son copia de uno de las agregadas, que aquí no cuentan, y sin
+    ellos parecería que Cataluña dejó de licitar.
     """
     sql = f"""
 WITH base AS MATERIALIZED (
@@ -169,7 +169,7 @@ WITH base AS MATERIALIZED (
           SELECT 1 FROM licitaciones_duplicados d
           JOIN licitaciones c ON c.id_externo = d.canonical_id
           WHERE d.licitacion_id = l.id_externo AND d.status = 'confirmed'
-            AND {_comparable_sql("c")})
+            AND {_convocada_sql("c")} AND {_comparable_sql("c")})
 ), cpv_principales AS (
     SELECT cpv FROM base WHERE actual AND cpv ~ '^[0-9]{{8}}$'
     GROUP BY cpv ORDER BY COUNT(*) DESC, cpv LIMIT {N_CPV}
@@ -309,7 +309,7 @@ ORDER BY codigo, ccaa NULLS FIRST, puesto"""
           SELECT 1 FROM licitaciones_duplicados d
           JOIN licitaciones c ON c.id_externo = d.licitacion_id
           WHERE d.canonical_id = l.id_externo AND d.status = 'confirmed'
-            AND {_comparable_sql("c")})
+            AND {_convocada_sql("c")} AND {_comparable_sql("c")})
 )"""
         return sql, [ventana.mitad.isoformat(), ventana.hasta.isoformat()]
 

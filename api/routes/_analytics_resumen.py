@@ -1,9 +1,8 @@
 """``/analytics/resumen/*``.
 
-El nombre es de cuando todo se pintaba en el Resumen. Hoy ``novedades`` es suya,
-``desde-mi-ultima-visita`` de Mi Watchlist y ``timeline`` de las tendencias de
-Mercado; ``hoy`` no tiene consumidor en la web y ``sankey`` y ``top`` están
-deprecadas.
+El nombre es de cuando todo se pintaba en el Resumen. Hoy ``novedades`` es suya y
+``desde-mi-ultima-visita`` de Mi Watchlist; ``hoy`` y ``timeline`` no tienen
+consumidor en la web y ``sankey`` y ``top`` están deprecadas.
 """
 
 from __future__ import annotations
