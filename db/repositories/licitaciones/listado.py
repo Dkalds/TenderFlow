@@ -4,13 +4,18 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import date
-from typing import Any
+from typing import Any, Final
 
-from sqlalchemy import ColumnElement, and_, func, or_, select, true
+from sqlalchemy import ColumnElement, and_, func, literal_column, or_, select, true
 
 from db.database import connect_read
 from db.models import compile_query, licitaciones
 from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.documentos import (
+    PREFIJO_HASH_ANUNCIO_TED,
+    TIPO_ACTA,
+    _sin_publicar_sql,
+)
 from db.repositories.licitaciones.filas import LicitacionEnPlazoRow, LicitacionResumenRow
 from db.repositories.licitaciones.filtros import (
     Clausula,
@@ -21,7 +26,57 @@ from db.repositories.licitaciones.filtros import (
     _orden,
     _orden_cursor,
 )
+from db.sql_fragments import clave_adscripcion_sql
 from shared.dto import FiltrosLicitacion
+
+#: Las columnas de ``licitaciones`` que la lista en plazo enseña además del resumen.
+_SOLO_EN_PLAZO: Final = (
+    "provincia",
+    "nuts_code",
+    "tipo_contrato",
+    "fuente",
+    "sistema_contratacion",
+    "valor_estimado",
+    "importe_con_iva",
+    "peso_precio_pct",
+    "duracion_valor",
+    "duracion_unidad",
+    "prorroga_descripcion",
+    "fecha_inicio",
+    "fecha_fin",
+    "fecha_actualizacion_fuente",
+    "primera_extraccion",
+)
+
+_ADSCRIPCION: Final = (
+    f"FROM organo_adscripcion s WHERE s.clave = {clave_adscripcion_sql('licitaciones')}"
+)
+#: Y las que salen de otra tabla, una subconsulta por índice cada una.
+_DE_OTRAS_TABLAS: Final = (
+    ("ministerio", f"SELECT s.ministerio {_ADSCRIPCION}"),
+    ("sector", f"SELECT s.sector {_ADSCRIPCION}"),
+    ("n_lotes", "SELECT count(*) FROM lotes t WHERE t.licitacion_id = licitaciones.id_externo"),
+    (
+        "garantia_definitiva_pct",
+        # PSCP no da el código y la llama por su nombre.
+        "SELECT max(g.porcentaje) FROM licitacion_garantias g "
+        "WHERE g.licitacion_id = licitaciones.id_externo AND (g.tipo_codigo = '2' "
+        "OR (g.tipo_codigo IS NULL AND g.descripcion = 'Garantía definitiva'))",
+    ),
+    (
+        "baja_p50",
+        "SELECT p.p50 FROM predicciones_baja p "
+        "WHERE p.licitacion_id = licitaciones.id_externo AND p.lote_numero IS NULL",
+    ),
+    (
+        "con_pliegos",
+        "SELECT EXISTS (SELECT 1 FROM documentos d "
+        "WHERE d.licitacion_id = licitaciones.id_externo AND d.retirado_at IS NULL "
+        f"AND d.tipo <> '{TIPO_ACTA}' "
+        f"AND NOT starts_with(COALESCE(d.source_hash, ''), '{PREFIJO_HASH_ANUNCIO_TED}') "
+        f"AND NOT {_sin_publicar_sql('d', 'licitaciones')})",
+    ),
+)
 
 
 def pagina[Fila: Mapping[str, object]](
@@ -237,9 +292,8 @@ class ListadoMixin(FiltrosMixin):
         stmt = (
             select(
                 *_columnas_resumen(),
-                licitaciones.c.provincia,
-                licitaciones.c.nuts_code,
-                licitaciones.c.tipo_contrato,
+                *(licitaciones.c[nombre] for nombre in _SOLO_EN_PLAZO),
+                *(literal_column(f"({sql})").label(alias) for alias, sql in _DE_OTRAS_TABLAS),
             )
             .where(and_(*donde))
             .order_by(_nucleo("fecha_limite"), licitaciones.c.id_externo)

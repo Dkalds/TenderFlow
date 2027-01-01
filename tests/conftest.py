@@ -361,6 +361,7 @@ def _clear_service_data_caches():
     from services.analytics.organos_lista import olvidar_listas
     from services.analytics.scoring_signals import clear_scoring_signals_cache
     from services.investigador.search_engine import codificar_consulta
+    from services.licitaciones_lista import olvidar_certificaciones
     from services.ml.pricing_scenarios import clear_historico_cache
     from services.modelos_llm import olvidar
 
@@ -369,12 +370,14 @@ def _clear_service_data_caches():
     codificar_consulta.cache_clear()
     olvidar()
     olvidar_listas()
+    olvidar_certificaciones()
     yield
     clear_scoring_signals_cache()
     clear_historico_cache()
     codificar_consulta.cache_clear()
     olvidar()
     olvidar_listas()
+    olvidar_certificaciones()
 
 
 @pytest.fixture(autouse=True)

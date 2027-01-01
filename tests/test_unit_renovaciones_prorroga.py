@@ -8,6 +8,7 @@ import pytest
 
 from services.competitive.renovaciones import enriquecer_renovaciones
 from services.renovaciones_prorroga import (
+    admite_prorroga,
     meses_de_prorroga,
     meses_de_prorroga_en_texto,
     sumar_meses,
@@ -88,6 +89,58 @@ from services.renovaciones_prorroga import (
 )
 def test_meses_de_prorroga_en_texto(texto: str, meses: int | None) -> None:
     assert meses_de_prorroga_en_texto(texto) == meses
+
+
+@pytest.mark.parametrize(
+    ("texto", "admite"),
+    [
+        ("Dos prórrogas de 12 meses", True),
+        ("Lote 1: se podrá prorrogar 12 meses. Lote 2: No se contemplan prórrogas", True),
+        ("No se contemplan prórrogas", False),
+        ("No se contempla la posibilidad de prórroga", False),
+        ("Expediente con 0 prórrogas", False),
+        ("no proceden prórrogas", False),
+        ("No hay posibilidad de prórroga", False),
+        ("Contrato no sujeto a prórrogas", False),
+        ("No es prorrogable", False),
+        ("No susceptible de prórroga, duración máxima 8 meses", False),
+        ("No existen previstas prórrogas", False),
+        ("no podrá ser prorrogado", False),
+        ("no se admite prórroga", False),
+        ("sin posibilidad de prórroga", False),
+        ("el procedimiento no contempla opcion de prorroga", False),
+        ("Este contrato non é susceptible de prórroga.", False),
+        ("Ver apartado letra D. del PCAP, no se admite prórroga.", False),
+        ("La prórroga no está prevista", False),
+        ("Prórrogas: No", False),
+        ("No procede", False),
+        # Hay un «no», pero no es a la prórroga.
+        ("El contratista no podrá negarse a la prórroga", True),
+        ("No más de dos prórrogas", True),
+        ("El plazo no podrá ser prorrogado más de dos veces", True),
+        ("No se contemplan más prórrogas que la de 12 meses", True),
+        # Lo dice sin decir los meses, o sin decir «prórroga», que es el nombre del campo.
+        ("Con posibilidad de 2 prórrogas previa comunicación", True),
+        ("El contrato podrá prorrogarse", True),
+        ("Prorrogable", True),
+        ("Un año más", True),
+        ("Máximo 24 meses adicionales", True),
+        ("Se prevé, por un plazo de 12 meses y un importe de 143.252,00 €", True),
+        # No lo dice, o manda a leerlo en otro sitio.
+        ("Ver PCAP", None),
+        ("Consultar detalle de las prórrogas en el pliego", None),
+        ("El contrato tendrá una duración de 24 meses.", None),
+        ("Se prevé la modificación del contrato", None),
+        ("El precio no se revisará en la prórroga", None),
+        ("La duración, incluidas las prórrogas, no puede exceder los 4 años", None),
+        ("no podrá superar, incluidas las prórrogas, cinco años", None),
+        ("Conforme a la cláusula 10 del pliego", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_admite_prorroga(texto: str | None, admite: bool | None) -> None:
+    assert admite_prorroga(texto) is admite
 
 
 _DOS_PRORROGAS = {

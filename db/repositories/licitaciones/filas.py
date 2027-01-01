@@ -41,6 +41,26 @@ class LicitacionEnPlazoRow(LicitacionResumenRow):
     provincia: str | None
     nuts_code: str | None
     tipo_contrato: str | None
+    fuente: str
+    sistema_contratacion: str | None
+    valor_estimado: float | None
+    importe_con_iva: float | None
+    peso_precio_pct: float | None
+    duracion_valor: float | None
+    duracion_unidad: str | None
+    prorroga_descripcion: str | None
+    fecha_inicio: str | None
+    fecha_fin: str | None
+    fecha_actualizacion_fuente: str | None
+    primera_extraccion: str | None
+    ministerio: str | None
+    sector: str | None
+    n_lotes: int
+    garantia_definitiva_pct: float | None
+    #: Mediana de la baja que se espera, en tanto por uno.
+    baja_p50: float | None
+    #: Hay algún documento de la licitación que bajar. El anuncio de TED no cuenta: es el anuncio.
+    con_pliegos: bool
 
 
 class LicitacionBusquedaRow(LicitacionResumenRow):

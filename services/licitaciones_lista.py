@@ -1,0 +1,158 @@
+"""Las columnas de la pantalla Licitaciones, escritas igual vengan de donde vengan.
+
+Por ellas se filtra, se ordena y se agrupa en la web: dos maneras de escribir lo mismo
+serían dos opciones del mismo filtro, y un 0 que es «no se publicó», un importe.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Mapping, Sequence
+from typing import Final, Literal, TypedDict
+
+from pydantic import ValidationError
+
+from db.repositories.licitaciones import LicitacionEnPlazoRow
+from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
+from db.sql_fragments import normaliza_codigo
+from observability.logging import get_logger
+from services._data_cache import SignalAwareCache
+from services.classification import cpv_nombre
+from services.normas import ENS, normas_de
+from services.rag.valor_en_cita import sin_lo_contradicho
+from services.renovaciones_prorroga import admite_prorroga
+from shared.dates import a_fecha, es_fecha_plausible
+from shared.duracion import meses_de
+from shared.geo import provincia_de
+from shared.identidad_placsp import es_fuente_placsp
+from shared.procedimientos import codigo_tipo_contrato
+from shared.tender_facts import TenderFactSheet
+
+log = get_logger(__name__)
+
+Pliegos = Literal["leidos", "publicados", "sin_publicar"]
+
+#: Los portales que dan los lotes y los pliegos. En los demás (TED, los RSS autonómicos), que no
+#: estén aquí no dice que no los haya.
+_CON_DETALLE: Final = ("placsp", "pscp")
+
+OTRAS_CERTIFICACIONES: Final = "Otras"
+#: Las fuentes rellenan «sin fecha de fin» con 2999-12-31 y parecidos.
+_ULTIMO_ANIO: Final = 2099
+
+#: De las abiertas, y las mismas para todos: releer y contrastar las fichas en cada visita no cabe.
+_CERTIFICACIONES: SignalAwareCache[dict[str, list[str]]] = SignalAwareCache()
+
+
+class ColumnasDeLista(TypedDict):
+    """Lo que cambia, o se deduce, respecto a la fila de ``licitaciones``."""
+
+    importe: float | None
+    valor_estimado: float | None
+    importe_con_iva: float | None
+    procedimiento: str | None
+    tramitacion: str | None
+    provincia: str | None
+    tipo_contrato: str | None
+    grupo_cpv: str | None
+    origen: str
+    admite_prorroga: bool | None
+    pliegos: Pliegos | None
+    certificaciones: list[str] | None
+    n_lotes: int | None
+    duracion_meses: float | None
+    baja_esperada_pct: float | None
+    fecha_inicio: str | None
+    fecha_fin: str | None
+
+
+def _codigo(valor: str | None) -> str | None:
+    return normaliza_codigo(valor) if valor else None
+
+
+def _dia(valor: str | None) -> str | None:
+    dia = a_fecha(valor)
+    if dia is None or dia.year >= _ULTIMO_ANIO or not es_fecha_plausible(dia.isoformat()):
+        return None
+    return dia.isoformat()
+
+
+def _origen(fuente: str) -> str:
+    """El portal. Los conectores de PLACSP escriben el suyo (``placsp_…_bulk_202601``)."""
+    return "placsp" if es_fuente_placsp(fuente) or fuente.startswith("placsp") else fuente
+
+
+def _pliegos(leidos: bool, con_pliegos: bool, origen: str) -> Pliegos | None:
+    if leidos:
+        return "leidos"
+    if con_pliegos:
+        return "publicados"
+    return "sin_publicar" if origen in _CON_DETALLE else None
+
+
+def columnas_de_lista(
+    fila: LicitacionEnPlazoRow, certificaciones: Mapping[str, list[str]] | None
+) -> ColumnasDeLista:
+    """``certificaciones``: las de :func:`certificaciones_pedidas`; ``None`` si fallaron."""
+    origen = _origen(fila["fuente"])
+    # Sin un pliego propio, lo leído es el anuncio, que no dice qué certificados se piden.
+    leidas = (certificaciones or {}).get(fila["id_externo"]) if fila["con_pliegos"] else None
+    meses = meses_de(fila["duracion_valor"], fila["duracion_unidad"])
+    cpv = (fila["cpv"] or "").strip()
+    baja = fila["baja_p50"]
+    return {
+        # Un 0 es que no se publicó, como en el ranking y en los filtros.
+        "importe": fila["importe"] or None,
+        "valor_estimado": fila["valor_estimado"] or None,
+        "importe_con_iva": fila["importe_con_iva"] or None,
+        "procedimiento": _codigo(fila["procedimiento"]),
+        "tramitacion": _codigo(fila["tramitacion"]),
+        "provincia": provincia_de(fila["nuts_code"], fila["provincia"]),
+        "tipo_contrato": codigo_tipo_contrato(fila["tipo_contrato"]),
+        "grupo_cpv": cpv[:3] if cpv[:3].isdigit() else None,
+        "origen": origen,
+        "admite_prorroga": admite_prorroga(fila["prorroga_descripcion"]),
+        # Sin las fichas no se sabe cuáles están leídos, y «sin leer» sería inventárselo.
+        "pliegos": None
+        if certificaciones is None
+        else _pliegos(leidas is not None, fila["con_pliegos"], origen),
+        "certificaciones": leidas,
+        "n_lotes": fila["n_lotes"] or (0 if origen in _CON_DETALLE else None),
+        # Con un decimal, 365 días son 12 meses; con dos serían 11,99 y «12 o más» los dejaría fuera.
+        "duracion_meses": max(round(meses, 1), 0.1) if meses else None,
+        "baja_esperada_pct": None if baja is None else round(baja * 100, 1),
+        "fecha_inicio": _dia(fila["fecha_inicio"]),
+        "fecha_fin": _dia(fila["fecha_fin"]),
+    }
+
+
+def nombres_de_grupos_cpv(grupos: Collection[str | None]) -> dict[str, str]:
+    """El nombre de cada grupo (las tres primeras cifras), por su número."""
+    nombres = {g: cpv_nombre(f"{g}00000") for g in sorted({g for g in grupos if g})}
+    return {grupo: nombre for grupo, nombre in nombres.items() if nombre}
+
+
+def _certificaciones(ids: Sequence[str]) -> dict[str, list[str]]:
+    pedidas: dict[str, list[str]] = {}
+    for lic, requisitos in TenderFactSheetsRepository().certificaciones(ids).items():
+        try:
+            leidas = TenderFactSheet.model_validate({"certifications": requisitos})
+        except ValidationError:
+            log.warning("certificaciones_ilegibles", licitacion_id=lic)
+            continue
+        claves: set[str] = set()
+        for requisito in sin_lo_contradicho(leidas).certifications:
+            # Un título del equipo no es un certificado de la empresa.
+            if requisito.scope != "team":
+                normas = [norma.clave for norma in normas_de(requisito.name)]
+                claves.update(normas or [OTRAS_CERTIFICACIONES])
+        pedidas[lic] = sorted(claves, key=lambda c: (c != ENS, c == OTRAS_CERTIFICACIONES, c))
+    return pedidas
+
+
+def certificaciones_pedidas(ids: Sequence[str]) -> Mapping[str, list[str]]:
+    """Las que pide a la empresa el pliego de cada abierta. Sin el pliego leído, no sale."""
+    return _CERTIFICACIONES.get(lambda: _certificaciones(ids))
+
+
+def olvidar_certificaciones() -> None:
+    _CERTIFICACIONES.clear()
