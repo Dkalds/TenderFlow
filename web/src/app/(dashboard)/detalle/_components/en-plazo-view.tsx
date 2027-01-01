@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useDataFreshness } from "@/hooks/use-data-freshness";
 import { useDensity } from "@/lib/density";
 import { COLUMNAS_CON_FICHA } from "../_lib/en-plazo/estado";
-import type { Fila } from "../_lib/en-plazo/filtros";
+import { filtrada, type Fila } from "../_lib/en-plazo/filtros";
 import { cuantas as contar } from "../_lib/en-plazo/orden";
 import { useDetalleFavoritos } from "../_hooks/use-detalle-favoritos";
 import { useDetalleTeclado } from "../_hooks/use-detalle-teclado";
@@ -18,6 +18,7 @@ import { useFichaAbierta } from "../_hooks/use-ficha-abierta";
 import { useFichaEnPantalla } from "../_hooks/use-ficha-en-pantalla";
 import { useListaEnPlazo } from "../_hooks/use-lista-en-plazo";
 import { useMesa } from "../_hooks/use-mesa";
+import { useScrollGuardado } from "../_hooks/use-scroll-guardado";
 import { DetalleEspacio } from "./detalle-espacio";
 import { Banda } from "./en-plazo/banda";
 import { BarraMovil } from "./en-plazo/barra-movil";
@@ -66,6 +67,9 @@ export function EnPlazoView() {
   const { fuentesParadas } = useDataFreshness();
   const abierta = useFichaAbierta(detailId, { errorEnLinea: ficha.activa });
   const [perfiles, setPerfiles] = useState(true);
+  // En móvil baja la pantalla entera; en escritorio, la tabla.
+  const pantallaRef = useScrollGuardado();
+  const tablaRef = useScrollGuardado();
 
   // Lo marcado se conserva al filtrar: se puede reunir una selección de varias búsquedas.
   const [marcadas, setMarcadas] = useState(NINGUNA);
@@ -127,6 +131,8 @@ export function EnPlazoView() {
 
   const sinCuenta = mesa.cargando || mesa.buscando || mesa.error != null || mesa.volverABuscar != null;
   useAnnounceOnChange(sinCuenta ? null : contar(filtradas.length));
+  // Si la lista de antes estaba vacía, mientras se busca no se puede decir que ninguna casa.
+  const esperando = mesa.cargando || (mesa.buscando && filtradas.length === 0);
   const { q, etiqueta } = mesa.estado.filtros;
 
   const exportar = () =>
@@ -154,6 +160,7 @@ export function EnPlazoView() {
       onLimpiar={() => setMarcadas(NINGUNA)}
     >
       <section
+        ref={pantallaRef}
         aria-label="Licitaciones en plazo"
         className="border-divider flex min-w-0 flex-1 flex-col border-r max-md:overflow-y-auto"
       >
@@ -169,8 +176,10 @@ export function EnPlazoView() {
         <FranjaFuentesParadas fuentes={fuentesParadas} />
         {mesa.volverAPuntuar && (
           <FranjaAviso>
-            <span className="font-medium">No hemos podido calcular el Score.</span> Están todas las licitaciones, sin
-            él.{" "}
+            <span className="font-medium">No hemos podido calcular el Score.</span>{" "}
+            {filtrada(mesa.estado.filtros, "score")
+              ? "La lista está sin ese filtro."
+              : "Están todas las licitaciones, sin él."}{" "}
             <Button variant="link" size="xs" className="h-auto p-0" onClick={mesa.volverAPuntuar}>
               Reintentar
             </Button>
@@ -197,7 +206,7 @@ export function EnPlazoView() {
           </FranjaAviso>
         )}
         {/* En móvil baja la pantalla entera: la lista mide lo que miden sus tarjetas, con el pie detrás. */}
-        <div className="relative flex-1 max-md:shrink-0 max-md:basis-auto md:min-h-0 md:overflow-auto">
+        <div ref={tablaRef} className="relative flex-1 max-md:shrink-0 max-md:basis-auto md:min-h-0 md:overflow-auto">
           {mesa.error != null ? (
             <PanelError
               title="No hemos podido cargar las licitaciones en plazo"
@@ -205,11 +214,7 @@ export function EnPlazoView() {
               onRetry={mesa.reintentar}
             />
           ) : modo === "tarjeta" ? (
-            mesa.cargando ? (
-              <Cargando />
-            ) : (
-              <TarjetasEnPlazo {...propsLista} />
-            )
+            !esperando && <TarjetasEnPlazo {...propsLista} />
           ) : (
             <TablaEnPlazo
               {...propsLista}
@@ -221,8 +226,8 @@ export function EnPlazoView() {
               onMarcarTodas={marcarTodas}
             />
           )}
-          {modo !== "tarjeta" && mesa.cargando && <Cargando />}
-          {!mesa.cargando && mesa.error == null && filtradas.length === 0 && <VacioEnPlazo mesa={mesa} />}
+          {esperando && <Cargando />}
+          {!esperando && mesa.error == null && filtradas.length === 0 && <VacioEnPlazo mesa={mesa} />}
         </div>
         {!mesa.cargando && mesa.error == null && (
           <PieEnPlazo mesa={mesa} visibles={visibles.length} cuantas={filtradas.length} />

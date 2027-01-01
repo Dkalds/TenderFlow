@@ -9,7 +9,7 @@ import { cn, formatCurrency, formatFechaExpediente } from "@/lib/utils";
 import { SIN_DATO, type Columna, type Dimension, type Fila } from "../../_lib/en-plazo/filtros";
 import type { RotuloValor } from "../../_lib/en-plazo/orden";
 import type { Mesa } from "../../_hooks/use-mesa";
-import { Tecnologia } from "../detalle-celdas";
+import { DONDE_LO_QUE_SIGUES, Tecnologia } from "../detalle-celdas";
 import { DiasPlazo } from "../dias-plazo";
 
 /** Lo que una celda necesita de la mesa: estable mientras se arrastra, para no repintar las filas. */
@@ -99,21 +99,23 @@ export function Puntuacion({ fila }: { fila: Fila }) {
   );
 }
 
-export function Estrella({ id }: { id: string }) {
+export function Estrella({ fila: { id, lic } }: { fila: Fila }) {
   return (
-    // El control único de ADR-031 §C (el mismo del Radar y del histórico).
-    <SeguirBoton
-      targetType="licitacion"
-      targetId={id}
-      variante="icono"
-      icono="estrella"
-      nombreAccesible={{ seguir: "Añadir a favoritos", dejar: "Quitar de favoritos" }}
-      clases={{
-        base: "tf-pressable diana-tactil grid h-6 w-6 flex-none place-items-center rounded-md",
-        activo: "text-primary",
-        inactivo: "text-muted-foreground",
-      }}
-    />
+    <Pista contenido={DONDE_LO_QUE_SIGUES}>
+      {/* El control único de ADR-031 §C (el mismo del Radar y del histórico). */}
+      <SeguirBoton
+        targetType="licitacion"
+        targetId={id}
+        etiqueta={lic.titulo}
+        variante="icono"
+        icono="estrella"
+        clases={{
+          base: "tf-pressable diana-tactil grid h-6 w-6 flex-none place-items-center rounded-md",
+          activo: "text-primary",
+          inactivo: "text-muted-foreground",
+        }}
+      />
+    </Pista>
   );
 }
 

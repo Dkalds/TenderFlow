@@ -8,7 +8,7 @@ import { resolverCodigo } from "@/lib/procedimientos";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import { diaISO } from "@/lib/utils";
 import { escribirEstado, leerEstado, PARAMETROS, type Estado, type Params } from "../_lib/en-plazo/estado";
-import { diaNumero, SIN_DATO, type Columna, type Dimension, type Filtros } from "../_lib/en-plazo/filtros";
+import { diaNumero, SIN_DATO, sinColumna, type Columna, type Dimension, type Filtros } from "../_lib/en-plazo/filtros";
 import type { RotuloValor } from "../_lib/en-plazo/orden";
 import { NOMBRE_SIN_DATO } from "../_lib/en-plazo/titular";
 import { useEnPlazo, type EnPlazo } from "./use-en-plazo";
@@ -34,7 +34,7 @@ export interface Mesa extends EnPlazo {
   hoy: number;
   rotulo: RotuloValor;
   estado: Estado;
-  /** Los filtros que se ven aplicados: los de la URL o, mientras se arrastra, los que quedarían. */
+  /** Los que se ven aplicados: los de la URL o, al arrastrar, los que quedarían. Sin Score calculado, sin el suyo. */
   filtros: Filtros;
   /** Cambia algo de la vista. Se puede deshacer. */
   cambiar: (parcial: Partial<Estado>) => void;
@@ -110,12 +110,20 @@ export function useMesa(): Mesa {
   }, []);
   const cerrar = useCallback(() => setEmergente(null), []);
 
+  const enPlazo = useEnPlazo(estado.filtros);
+  const sinScore = enPlazo.volverAPuntuar != null;
+  const filtros = useMemo(() => {
+    const puestos = prueba ?? estado.filtros;
+    // Sin Score calculado no se sabe cuáles lo cumplen: dejar la lista a cero sería decir que ninguna.
+    return sinScore ? sinColumna(puestos, "score") : puestos;
+  }, [prueba, estado.filtros, sinScore]);
+
   return {
-    ...useEnPlazo(estado.filtros),
+    ...enPlazo,
     hoy,
     rotulo,
     estado,
-    filtros: prueba ?? estado.filtros,
+    filtros,
     cambiar,
     filtrar,
     probar,

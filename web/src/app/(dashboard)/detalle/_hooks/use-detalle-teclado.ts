@@ -11,7 +11,7 @@ export interface DetalleTeclado {
 }
 
 /**
- * Teclado de la tabla: J/K recorren, ⏎ abre la ficha, S marca favorito, Esc
+ * Teclado de la tabla: J/K recorren, ⏎ abre la ficha, S sigue la licitación, Esc
  * cierra. Se ignora si el foco está en un campo de texto.
  *
  * Esc cierra primero el comparador y sólo después la ficha: es el orden de
@@ -110,10 +110,16 @@ export function useDetalleTeclado({
     fichaCompleta,
   ]);
 
-  // La fila del cursor se mantiene a la vista al recorrer con teclado.
+  // La fila del cursor se mantiene a la vista al recorrer con teclado y al volver de la ficha completa,
+  // desde la que se puede haber pasado a otra.
   useEffect(() => {
-    document.querySelector<HTMLElement>('[data-detalle-row="cursor"]')?.scrollIntoView({ block: "nearest" });
-  }, [cursor]);
+    const fila = document.querySelector<HTMLElement>('[data-detalle-row="cursor"]');
+    if (!fila) return;
+    // La cabecera va pegada arriba y su alto cambia: sin este margen, al subir la fila queda debajo.
+    const cabecera = fila.closest("table")?.tHead;
+    if (cabecera) fila.style.scrollMarginTop = `${cabecera.offsetHeight}px`;
+    fila.scrollIntoView({ block: "nearest" });
+  }, [cursor, fichaCompleta]);
 
   return { cursor, setCursor };
 }

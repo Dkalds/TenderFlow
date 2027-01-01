@@ -13,11 +13,13 @@ import type { PropsLista } from "./tabla";
 function Tarjeta({ fila, indice, abierta, marcada, cursor, nueva, onAbrir, onMarcar, ...util }: PropsFila) {
   const { lic, id, valores } = fila;
   const tecnologias = valores.tecnologia.filter((valor) => valor !== SIN_DATO).slice(0, 2);
+  const [comunidad] = valores.ccaa;
   return (
     <li
       data-detalle-row={cursor ? "cursor" : undefined}
       className={cn(
-        "border-divider-subtle relative flex gap-2 border-b py-3 pr-4 pl-2",
+        // `scroll-mt-14`: lo que mide `BarraMovil`, que se queda arriba.
+        "border-divider-subtle relative flex scroll-mt-14 gap-2 border-b py-3 pr-4 pl-2",
         abierta ? "bg-primary-selected" : marcada && "bg-primary-hover",
       )}
     >
@@ -28,7 +30,7 @@ function Tarjeta({ fila, indice, abierta, marcada, cursor, nueva, onAbrir, onMar
           checked={marcada}
           onCheckedChange={() => onMarcar(id)}
         />
-        <Estrella id={id} />
+        <Estrella fila={fila} />
       </div>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-start gap-3">
@@ -45,7 +47,13 @@ function Tarjeta({ fila, indice, abierta, marcada, cursor, nueva, onAbrir, onMar
           {nueva && <Nueva />}
           <Puntuacion fila={fila} />
         </div>
-        <p className="text-tf-meta text-muted-foreground truncate">{lic.organo_contratacion}</p>
+        {/* Si no cabe, se recorta el órgano y no la comunidad. */}
+        <p className="text-tf-meta text-muted-foreground flex">
+          <span className="truncate">{lic.organo_contratacion}</span>
+          {comunidad !== SIN_DATO && (
+            <span className="flex-none whitespace-pre"> · {util.rotulo("ccaa", comunidad)}</span>
+          )}
+        </p>
         <div className="text-tf-meta flex items-baseline gap-x-3">
           <span className="tf-tnum text-tf-body font-semibold">
             {lic.importe == null ? "Sin importe" : formatCompactCurrency(lic.importe)}
@@ -58,7 +66,8 @@ function Tarjeta({ fila, indice, abierta, marcada, cursor, nueva, onAbrir, onMar
               key={valor}
               d="tecnologia"
               valor={valor}
-              className="diana-tactil text-muted-foreground relative z-10"
+              // 44 px de alto en relleno y no con `diana-tactil`: `truncate` le recortaría la diana.
+              className="text-muted-foreground relative z-10 -mx-1.5 -my-3.25 px-1.5 py-3.25"
               {...util}
             />
           ))}

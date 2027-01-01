@@ -365,6 +365,12 @@ llegue al resumen de una empresa y a su análisis completo.
   - Un enlace que cuenta todo lo publicado (las barras de Tendencias, las provincias,
     la ficha de un órgano, buscar en ⌘K) va al histórico con `hrefHistorico`. Uno con
     un estado cerrado o un cierre pasado acaba allí sin pedirlo (`pideHistorico`).
+  - Las cerradas no entienden todos sus filtros (el cierre, el Score, el órgano, el tipo,
+    lo excluido): el enlace que lleva a ellas dice cuáles se quedan (`avisoDeCerradas`).
+  - Las vistas fijas se suman: llevan un «+» y son botones sueltos, no un selector. Una
+    vista guardada se borra al momento y se puede deshacer.
+  - La estrella se llama «Seguir» en toda la pantalla, y dice que lo que sigues está en
+    Mi Watchlist.
   - Se exporta en CSV lo que se ve, desde el navegador. Excel, PDF y calendario siguen
     en el histórico.
 - **La densidad compacta del histórico es una línea por fila**: en escritorio no

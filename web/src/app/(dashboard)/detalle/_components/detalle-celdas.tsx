@@ -11,6 +11,9 @@ import { COLUMNS } from "./detalle-columnas";
 
 /** Piezas de las celdas de `DetalleFila`; viven aparte por el límite de líneas. */
 
+/** La pista de la estrella de una fila: seguir y Mi Watchlist son lo mismo. */
+export const DONDE_LO_QUE_SIGUES = "Lo que sigues está en Mi Watchlist";
+
 /** Botón de filtro cruzado: CCAA y Tecnología filtran el ámbito al pulsarlos. */
 export function FiltroCruzado({
   valor,

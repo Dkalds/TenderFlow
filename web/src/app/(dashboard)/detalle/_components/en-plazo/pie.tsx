@@ -8,7 +8,7 @@ import { useDataFreshness } from "@/hooks/use-data-freshness";
 import { hrefHistorico } from "@/lib/enlaces-licitaciones";
 import { formatNumber } from "@/lib/utils";
 import { SHORTCUTS } from "../detalle-columnas";
-import { paramsComunes } from "../../_lib/en-plazo/estado";
+import { avisoDeCerradas, paramsCerradas, paramsComunes } from "../../_lib/en-plazo/estado";
 import { escribirFiltros, pasa, puestos, SIN_FILTROS, sinPuesto, type Filtros } from "../../_lib/en-plazo/filtros";
 import { cuantas as contar } from "../../_lib/en-plazo/orden";
 import type { Mesa } from "../../_hooks/use-mesa";
@@ -17,16 +17,21 @@ import { enfocarTitular, useTrozos } from "./titular";
 /** Debajo de la lista: hasta dónde llega, de cuándo es y dónde están las que ya cerraron. */
 export function PieEnPlazo({ mesa, visibles, cuantas }: { mesa: Mesa; visibles: number; cuantas: number }) {
   const { relative } = useDataFreshness();
+  // Con la lista vacía ya lo dice el vacío, junto a su propio enlace.
+  const aviso = cuantas > 0 && avisoDeCerradas(mesa.estado.filtros);
   return (
     <footer className="text-tf-meta text-muted-foreground border-divider bg-background flex flex-none flex-wrap items-center gap-x-4 gap-y-1 border-t px-4 py-2 md:px-6">
       <span className="tf-tnum">
         {/* Agrupada, una licitación con dos tecnologías sale en dos grupos: «del 1 al 58 de 42» no querría decir nada. */}
-        {mesa.estado.grupo || visibles >= cuantas
-          ? `${formatNumber(cuantas)} en la lista`
-          : `Las ${formatNumber(visibles)} primeras de ${formatNumber(cuantas)}`}
+        {mesa.buscando
+          ? "Buscando…"
+          : mesa.estado.grupo || visibles >= cuantas
+            ? `${formatNumber(cuantas)} en la lista`
+            : `Las ${formatNumber(visibles)} primeras de ${formatNumber(cuantas)}`}
       </span>
       {relative && <span>Actualizado {relative}</span>}
-      <EnlaceIr href={hrefHistorico(paramsComunes(mesa.estado.filtros))}>Buscar también en las cerradas</EnlaceIr>
+      <EnlaceIr href={hrefHistorico(paramsCerradas(mesa.estado.filtros))}>Buscar también en las cerradas</EnlaceIr>
+      {aviso && <span>{aviso}</span>}
       <span className="ml-auto flex items-center gap-3 max-lg:hidden">
         {SHORTCUTS.map(({ key, label }) => (
           <span key={label} className="flex items-center gap-1">
@@ -53,17 +58,17 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
       const resto = sinPuesto(filtros, trozo);
       const buscado = trozo.de === "q" || trozo.de === "etiqueta";
       // La búsqueda ha fallado y `filas` está sin ella: cuántas saldrían no se sabe, pero si ni así hay, ninguna.
-      if (mesa.volverABuscar) return { trozo, resto, n: filas.some((fila) => pasa(fila, resto)) ? null : 0 };
+      if (mesa.volverABuscar) return { trozo, n: filas.some((fila) => pasa(fila, resto)) ? null : 0 };
       // Con texto y etiqueta a la vez el servidor dice cuáles cumplen los dos: cuántas
       // quedan con uno solo no se sabe sin volver a preguntar, y se ofrece sin cifra.
-      if (buscado && filtros.q && filtros.etiqueta) return { trozo, resto, n: null };
+      if (buscado && filtros.q && filtros.etiqueta) return { trozo, n: null };
       // `filas` son las que casan con el texto o la etiqueta: quitarlo las recupera todas.
-      return { trozo, resto, n: (buscado ? todas : filas).filter((fila) => pasa(fila, resto)).length };
+      return { trozo, n: (buscado ? todas : filas).filter((fila) => pasa(fila, resto)).length };
     })
     .filter(({ n }) => n !== 0);
-  const comunes = paramsComunes(filtros);
+  const comunes = paramsComunes(mesa.estado.filtros);
   // Un aviso admite un valor por criterio, y no lo excluido ni el Score: si algo se quedara fuera, avisaría de otra cosa.
-  const escritos = Object.values(escribirFiltros(filtros)).filter(Boolean);
+  const escritos = Object.values(escribirFiltros(mesa.estado.filtros)).filter(Boolean);
   const avisable =
     escritos.length === Object.keys(comunes).length &&
     Object.entries(comunes).every(([param, valor]) => DE_UN_AVISO.has(param) && !valor.includes(","));
@@ -84,15 +89,20 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
     <PanelEmpty
       className="py-16"
       title="Ninguna licitación abierta cumple todo eso"
-      hint={salidas.some(({ n }) => n) ? "Quitando uno de los filtros sí hay." : undefined}
+      hint={
+        [salidas.some(({ n }) => n) && "Quitando uno de los filtros sí hay.", avisoDeCerradas(mesa.estado.filtros)]
+          .filter(Boolean)
+          .join(" ") || undefined
+      }
       action={
         <div className="flex flex-wrap justify-center gap-2">
-          {salidas.map(({ trozo, resto, n }) => (
+          {salidas.map(({ trozo, n }) => (
             <Button
               key={`${trozo.de}-${trozo.fuera ?? false}`}
               variant="outline"
               size="sm"
-              onClick={() => filtrar(resto)}
+              // De los puestos, no de `filtros`: sin Score calculado, ese filtro no está ahí y se perdería.
+              onClick={() => filtrar(sinPuesto(mesa.estado.filtros, trozo))}
             >
               Quitar «{`${trozo.union} ${trozo.texto}`.trim()}»
               {n != null && <span className="text-primary">{contar(n)}</span>}
@@ -109,7 +119,10 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
               Avísame cuando salga una
             </Link>
           )}
-          <Link href={hrefHistorico(comunes)} className={buttonVariants({ variant: "outline", size: "sm" })}>
+          <Link
+            href={hrefHistorico(paramsCerradas(mesa.estado.filtros))}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
             Buscar en las cerradas
           </Link>
         </div>

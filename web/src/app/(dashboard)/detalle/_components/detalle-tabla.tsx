@@ -49,7 +49,7 @@ function DetalleCabecera({
             onCheckedChange={onToggleAllPage}
           />
         </th>
-        <th scope="col" aria-label="Novedad y favorito" />
+        <th scope="col" aria-label="Novedad y seguimiento" />
         {/* Las dos primeras, la casilla y las marcas, no se ordenan. */}
         {columnas.slice(2).map((column) => {
           const active = sorting[0]?.id === column.key;
@@ -142,6 +142,8 @@ export interface DetalleTablaProps {
   onToggleSelect: (id: string) => void;
   onToggleCcaa: (ccaa: string) => void;
   onToggleTecnologia: (tecnologia: string) => void;
+  /** De quien sigue montado con la ficha completa abierta (`useScrollGuardado`): la tabla no. */
+  cajaRef?: React.Ref<HTMLDivElement>;
 }
 
 /**
@@ -150,13 +152,13 @@ export interface DetalleTablaProps {
  * Por debajo de `md` cada fila se pinta como tarjeta (`detalle-fila.tsx`), sin
  * perder la semántica de tabla para el lector de pantalla.
  */
-export function DetalleTabla(props: DetalleTablaProps) {
+export function DetalleTabla({ cajaRef, ...props }: DetalleTablaProps) {
   const { rows, estado, conFicha = false } = props;
   const haySeleccion = Object.values(props.rowSelection).some(Boolean);
   const columnas = columnasDe(conFicha);
 
   return (
-    <div className="bg-card relative min-h-0 flex-1 overflow-auto">
+    <div ref={cajaRef} className="bg-card relative min-h-0 flex-1 overflow-auto">
       <div
         // En móvil la barra de selección mide dos líneas y flota sobre las
         // últimas filas: el relleno deja desplazar la última tarjeta por encima.

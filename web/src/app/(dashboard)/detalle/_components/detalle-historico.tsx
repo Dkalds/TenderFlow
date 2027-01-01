@@ -17,6 +17,7 @@ import { useDetalleTeclado } from "../_hooks/use-detalle-teclado";
 import { useFichaAbierta } from "../_hooks/use-ficha-abierta";
 import { useFichaEnPantalla } from "../_hooks/use-ficha-en-pantalla";
 import { useFiltrosDelListado } from "../_hooks/use-filtros-listado";
+import { useScrollGuardado } from "../_hooks/use-scroll-guardado";
 
 /**
  * El histórico de Licitaciones: todo lo publicado, cerradas incluidas, con los filtros
@@ -45,6 +46,7 @@ export function DetalleHistorico() {
   const pantalla = useFichaEnPantalla();
   const { detailId, openDetail, ficha } = pantalla;
   const { compact, toggleCompact } = useDensity();
+  const cajaRef = useScrollGuardado();
   const favoritos = useDetalleFavoritos();
   const organizationId = useActiveOrganizationId();
 
@@ -138,6 +140,7 @@ export function DetalleHistorico() {
         />
 
         <DetalleTabla
+          cajaRef={cajaRef}
           rows={mergedRows}
           sorting={sorting}
           allPageSelected={filas.allPageSelected}

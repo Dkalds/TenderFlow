@@ -24,9 +24,9 @@ export function MenuVistas({ mesa }: { mesa: Mesa }) {
   const yaExiste = guardadas.some((v) => v.name === limpio);
   const ahora = consultaDe(estado);
   // Una vista de una versión que no se entiende no se ofrece: abrirla no haría nada.
-  const vistas = guardadas.flatMap(({ id, name, filters_json }) => {
-    const suya = estadoDeVista(filters_json);
-    return suya ? [{ id, name, suya, puesta: consultaDe(suya) === ahora }] : [];
+  const vistas = guardadas.flatMap((vista) => {
+    const suya = estadoDeVista(vista.filters_json);
+    return suya ? [{ vista, suya, puesta: consultaDe(suya) === ahora }] : [];
   });
 
   return (
@@ -60,8 +60,8 @@ export function MenuVistas({ mesa }: { mesa: Mesa }) {
         </p>
       )}
       <ul>
-        {vistas.map(({ id, name, suya, puesta }) => (
-          <li key={id} className="flex items-center gap-1">
+        {vistas.map(({ vista, suya, puesta }) => (
+          <li key={vista.id} className="flex items-center gap-1">
             <OpcionMenu
               puesta={puesta}
               onClick={() => {
@@ -69,15 +69,15 @@ export function MenuVistas({ mesa }: { mesa: Mesa }) {
                 cambiar(suya);
               }}
             >
-              {name}
+              {vista.name}
             </OpcionMenu>
             <Button
               variant="ghost"
               size="icon-sm"
               className="text-muted-foreground"
-              aria-label={`Eliminar la vista ${name}`}
+              aria-label={`Eliminar la vista ${vista.name}`}
               disabled={eliminar.isPending}
-              onClick={() => eliminar.mutate(id)}
+              onClick={() => eliminar.mutate(vista)}
             >
               <Trash2 aria-hidden="true" />
             </Button>
