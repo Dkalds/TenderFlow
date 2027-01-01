@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from scraper._document_extractors import _extract_docx_paginas
+from services import control_oferta
 from services.docx_minimo import CONTENT_TYPE_DOCX
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 from tests.recorridos import (
@@ -122,6 +123,30 @@ def test_cu46_control_de_entrega_y_esfuerzo(client, api_db, rol_runtime):  # noq
     assert preventa["coste_eur"] == 100 and preventa["horas"] == 2.5
     otra = abrir_sesion("otra-entrega@example.com", client)
     exigir(otra.get(url), 404)
+
+
+def test_cu46_un_campo_nuevo_del_contraste_no_deja_obsoleta_la_revision(
+    client, api_db, monkeypatch
+):
+    """CU-46 — lo ya revisado sigue vigente aunque el contraste gane `falta_declarar`."""
+    sembrar_licitacion("EXP-HUELLA", "Soporte")
+    _sembrar_pliego("EXP-HUELLA")
+    sesion = abrir_sesion("huella@example.com", client)
+    url = f"/pursuits/{abrir_oportunidad(sesion, 'EXP-HUELLA')['id']}/kit/control"
+    antes = exigir(sesion.get(url))["huella"]
+    contrastar = control_oferta.build_checklist
+    marcados = []
+
+    def con_el_campo(*args: Any, **kwargs: Any) -> Any:
+        contraste = contrastar(*args, **kwargs)
+        for item in (item for familia in contraste.familias for item in familia.items):
+            item.falta_declarar = True
+            marcados.append(item)
+        return contraste
+
+    monkeypatch.setattr(control_oferta, "build_checklist", con_el_campo)
+    assert exigir(sesion.get(url))["huella"] == antes
+    assert marcados
 
 
 def test_cu46_doble_revision_de_la_misma_matriz(client, api_db, almacen):  # noqa: F811

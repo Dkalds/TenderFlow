@@ -9081,6 +9081,11 @@ export interface components {
             /** Evidencia */
             evidencia?: components["schemas"]["EvidenceRef"][];
             /**
+             * Falta Declarar
+             * @default false
+             */
+            falta_declarar: boolean;
+            /**
              * Familia
              * @enum {string}
              */

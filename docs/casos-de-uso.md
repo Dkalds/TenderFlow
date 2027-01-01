@@ -1027,7 +1027,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - «¿Y si tuvieras…?» ordena las acreditaciones que le faltan por cuántos concursos
   abrirían, y enseña cuáles antes de declarar nada.
 - Una certificación escrita de otra forma (ISO/IEC 27001 o UNE-EN ISO 27001) es la
-  misma norma, y una categoría superior del ENS cubre la inferior.
+  misma norma, y una categoría superior del ENS cubre la inferior. Un ENS sin
+  categoría queda por comprobar cuando el pliego pide una.
 - Ve qué papel habrá caducado cuando cierre una oferta que está preparando.
 - Sin tecnologías en su ámbito no se cuenta nada: se le pide elegirlas.
 

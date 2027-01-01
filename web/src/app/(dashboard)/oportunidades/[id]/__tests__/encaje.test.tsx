@@ -145,6 +145,25 @@ describe("Encaje", TEST_LENTO, () => {
     expect(elegido().getByRole("link", COMPLETAR)).toHaveAttribute("href", "/equipo?tab=organizacion#capacidad");
   });
 
+  it("un ENS declarado sin su categoría se enseña y se completa en la empresa, no se pregunta al órgano", async () => {
+    const ens = familia("certifications", "Certificaciones", {
+      requisito: "ENS categoría ALTA",
+      veredicto: "desconocido",
+      motivo: "La organización declara «ENS», y no consta que acredite ENS de categoría alta.",
+      evidencia: [cita(4, "certificado ENS de categoría ALTA")],
+      dato_organizacion: "ENS",
+      falta_declarar: true,
+    });
+    montar(
+      contraste({ familias: [ens, ECONOMICA, TECNICA, EQUIPO], cumple: 1, desconocido: 2, desconocido_extraidos: 2 }),
+    );
+    const fila = (await tabla()).getByRole("button", { name: /ENS categoría ALTA/ });
+    expect(fila).toHaveTextContent("Por comprobar:");
+    fireEvent.click(fila);
+    expect(elegido().getByRole("link", COMPLETAR)).toBeInTheDocument();
+    expect(elegido().queryByRole("button", { name: "Preguntar al órgano" })).toBeNull();
+  });
+
   it("no da por cumplido un requisito que llega sin cita del pliego", async () => {
     montar();
     const fila = (await tabla()).getByRole("button", { name: /Jefe de proyecto/ });

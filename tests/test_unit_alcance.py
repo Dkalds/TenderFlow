@@ -113,6 +113,10 @@ def test_una_norma_vale_con_cualquier_redaccion(declarada: str, exigida: str, va
         ("ENS nivel medio en el lote 1 y nivel alto en el lote 2", ["ENS media"], "por_comprobar"),
         ("ENS nivel medio en el lote 1 y nivel alto en el lote 2", ["ENS básica"], "falta"),
         ("ENS nivel medio en el lote 1 y nivel alto en el lote 2", ["ENS alta"], "cumple"),
+        # Un ENS sin categoría no afirma la que se pide; si falta otra norma, da igual.
+        ("ENS nivel medio en el lote 1 y nivel alto en el lote 2", ["ENS"], "por_comprobar"),
+        ("ENS categoría ALTA", ["Esquema Nacional de Seguridad"], "por_comprobar"),
+        ("ISO 27001 y ENS alto", ["Esquema Nacional de Seguridad"], "falta"),
         # El EMAS es otra norma solo si se suma: si no, es la alternativa a la ISO 14001.
         ("ISO 9001 e ISO 14001/EMAS", ["ISO 9001", "ISO 14001"], "cumple"),
         ("ISO 9001 e ISO 14001 (EMAS)", ["ISO 9001", "ISO 14001"], "cumple"),

@@ -58,7 +58,7 @@ function QueTeFrena({ concurso, estado }: { concurso: Concurso; estado: EstadoVe
       )}
       {porComprobar ? (
         <p className="text-muted-foreground">
-          {porComprobar === 1 ? "Queda 1 requisito" : `Quedan ${porComprobar} requisitos`} por comprobar en el pliego.
+          {porComprobar === 1 ? "Queda 1 requisito" : `Quedan ${porComprobar} requisitos`} por comprobar.
         </p>
       ) : null}
       <EnlaceFicha idExterno={concurso.id_externo} className={cn(ENLACE, "diana-tactil inline-block")}>

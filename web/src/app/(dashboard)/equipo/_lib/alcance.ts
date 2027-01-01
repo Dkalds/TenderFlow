@@ -64,7 +64,7 @@ export function titularDeAlcance(
     return {
       primera: hay,
       segunda: alcance.por_comprobar
-        ? "Nada te frena todavía, pero lo que piden hay que comprobarlo en el pliego."
+        ? "Nada te frena todavía, pero lo que piden hay que comprobarlo."
         : "Aún no sabemos qué piden sus pliegos.",
     };
   const primera = alcance.cumple

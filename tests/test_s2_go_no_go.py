@@ -191,6 +191,8 @@ _ISO_LARGA = {"nombre": "UNE-EN ISO/IEC 27001:2022", "vigente_hasta": "2028-01-3
 _OTRA_NORMA = {"nombre": "ISO 27017", "vigente_hasta": "2030-01-31"}
 _LAS_DOS = {"nombre": "ISO 27001 y 27017", "vigente_hasta": "2026-11-10"}
 _ENS_A_SECAS = {"nombre": "ENS", "vigente_hasta": None}
+_ENS_CADUCADO = {"nombre": "ENS", "vigente_hasta": "2025-01-31"}
+_ENS_CON_SU_NOMBRE = {"nombre": "Esquema Nacional de Seguridad", "vigente_hasta": None}
 _ENS_ALTA = {"nombre": "ENS, categoría alta", "vigente_hasta": "2028-01-31"}
 
 
@@ -220,6 +222,51 @@ _ENS_ALTA = {"nombre": "ENS, categoría alta", "vigente_hasta": "2028-01-31"}
         ("ISO 27001 y 27017", (_LAS_DOS, _ISO_LARGA, _OTRA_NORMA), "cumple", "ISO 27017"),
         # Un ENS sin su categoría no tapa a quien la dice.
         ("ENS categoría ALTA", (_ENS_A_SECAS, _ENS_ALTA), "cumple", _ENS_ALTA["nombre"]),
+        # Y solo, no dice si llega a la que se pide, con sus siglas o con su nombre.
+        ("ENS categoría ALTA", (_ENS_A_SECAS,), "desconocido", "ENS"),
+        ("ENS categoría ALTA", (_ENS_CON_SU_NOMBRE,), "desconocido", _ENS_CON_SU_NOMBRE["nombre"]),
+        ("Esquema Nacional de Seguridad, nivel alto", (_ENS_A_SECAS,), "desconocido", "ENS"),
+        (
+            "Esquema Nacional de Seguridad, nivel alto",
+            (_ENS_CON_SU_NOMBRE,),
+            "desconocido",
+            _ENS_CON_SU_NOMBRE["nombre"],
+        ),
+        (
+            "ISO 27001 o ENS alto",
+            (_ENS_CON_SU_NOMBRE,),
+            "desconocido",
+            _ENS_CON_SU_NOMBRE["nombre"],
+        ),
+        ("ENS", (_ENS_CON_SU_NOMBRE,), "cumple", _ENS_CON_SU_NOMBRE["nombre"]),
+        # Si además falta otra norma, la categoría da igual.
+        ("ISO 27001 y ENS alto", (_ENS_A_SECAS,), "no_cumple", "ENS"),
+        # Uno caducado con otra redacción no tapa al vigente.
+        (
+            "ENS categoría ALTA",
+            (_ENS_CADUCADO, _ENS_CON_SU_NOMBRE),
+            "desconocido",
+            _ENS_CON_SU_NOMBRE["nombre"],
+        ),
+        # Ni a los que cubren cada uno una norma.
+        (
+            "ISO 27001 y ENS alto",
+            (_ENS_CADUCADO, _ENS_CON_SU_NOMBRE, _ISO_LARGA),
+            "desconocido",
+            _ISO_LARGA["nombre"],
+        ),
+        (
+            "ISO 27001 y ENS alto",
+            (_ISO_CADUCADA, _ISO_LARGA, _ENS_A_SECAS),
+            "desconocido",
+            "ENS",
+        ),
+        (
+            "ENS nivel medio / ISO 27001",
+            ({**_ENS_CON_SU_NOMBRE, "vigente_hasta": "2025-01-31"}, _ENS_ALTA),
+            "desconocido",
+            _ENS_ALTA["nombre"],
+        ),
     ],
 )
 def test_varias_certificaciones_para_el_mismo_requisito(
@@ -227,6 +274,28 @@ def test_varias_certificaciones_para_el_mismo_requisito(
 ) -> None:
     item = _certificacion(pedida, *declaradas, plazo=_PLAZO)
     assert (item.veredicto, item.dato_organizacion) == (veredicto, gana)
+
+
+@pytest.mark.parametrize(
+    ("pedida", "declarada", "falta"),
+    [
+        ("ENS categoría ALTA", _ENS_CON_SU_NOMBRE, True),
+        # Dudas del pliego: declarar más no las resuelve.
+        (
+            "ENS nivel medio en el lote 1 y nivel alto en el lote 2",
+            {"nombre": "ENS media", "vigente_hasta": None},
+            False,
+        ),
+        ("ENS / ISO 27001", _ISO_RENOVADA, False),
+        ("ENS categoría ALTA", _ENS_ALTA, False),
+    ],
+)
+def test_la_categoria_del_ens_la_completa_la_empresa(
+    pedida: str, declarada: dict[str, Any], falta: bool
+) -> None:
+    item = _certificacion(pedida, declarada, plazo=_PLAZO)
+    assert item.falta_declarar is falta
+    assert ("Falta la categoría del ENS declarado." in item.motivo) is falta
 
 
 @pytest.mark.parametrize(
