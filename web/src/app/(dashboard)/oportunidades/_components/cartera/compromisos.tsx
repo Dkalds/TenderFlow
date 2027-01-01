@@ -40,6 +40,9 @@ const MARCHA: Record<Marcha, { texto: string; icono: typeof Check | null; punto:
   "sin-revisar": { texto: "Sin revisar", icono: null, punto: "border-input", tono: "text-muted-foreground" },
 };
 
+/** El botón que abre la hoja: al cerrarla recoge el foco si se llegó por un enlace. */
+export const ID_ABRIR_OBLIGACIONES = "abrir-obligaciones";
+
 export function Compromisos({
   carteraId,
   hoy,
@@ -117,7 +120,13 @@ export function Compromisos({
                 : "Nada en seguimiento. Apunta lo que exige el contrato."}
             </p>
           )}
-          <Button type="button" variant="outline" className="mt-3 max-md:h-11 max-sm:w-full" onClick={onAbrir}>
+          <Button
+            id={ID_ABRIR_OBLIGACIONES}
+            type="button"
+            variant="outline"
+            className="mt-3 max-md:h-11 max-sm:w-full"
+            onClick={onAbrir}
+          >
             {!puedeEscribir
               ? "Ver las obligaciones"
               : propuestas

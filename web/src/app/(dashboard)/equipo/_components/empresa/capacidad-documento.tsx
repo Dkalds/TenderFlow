@@ -19,6 +19,9 @@ import { Campo } from "./capacidad-filas";
 
 const TIPOS = Object.keys(TIPO_DOCUMENTO_LABELS) as TipoDocumento[];
 
+/** Opaco: al soltar un papel van sobre `accent`, donde el borde solo no llega a 3:1. */
+const RELLENO = "bg-card";
+
 /** Cambio de tipo: el ámbito vuelve a empresa y, si no había nombre, se sugiere el del tipo. */
 export function cambioDeTipo(fila: Certificacion, tipo: TipoDocumento): Partial<Certificacion> {
   if (tipo === "certificacion_tecnica") return { tipo };
@@ -40,7 +43,7 @@ export function filaDocumento(
     <>
       <Campo etiqueta="Tipo" ancho="min-w-52">
         <Select value={tipo} onValueChange={(value) => actualizar(cambioDeTipo(fila, value as TipoDocumento))}>
-          <SelectTrigger>
+          <SelectTrigger className={RELLENO}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -54,6 +57,7 @@ export function filaDocumento(
       </Campo>
       <Campo etiqueta="Nombre" ancho="min-w-56 flex-[2]">
         <Input
+          className={RELLENO}
           value={fila.nombre}
           placeholder={tipo === "certificacion_tecnica" ? "ISO/IEC 27001" : TIPO_DOCUMENTO_LABELS[tipo]}
           onChange={(event) => actualizar({ nombre: event.target.value })}
@@ -65,7 +69,7 @@ export function filaDocumento(
             value={fila.ambito}
             onValueChange={(value) => actualizar({ ambito: value as Certificacion["ambito"] })}
           >
-            <SelectTrigger>
+            <SelectTrigger className={RELLENO}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -78,6 +82,7 @@ export function filaDocumento(
       <Campo etiqueta="Vigente hasta" ancho="min-w-40">
         <Input
           type="date"
+          className={RELLENO}
           value={fila.vigente_hasta ?? ""}
           onChange={(event) => actualizar({ vigente_hasta: event.target.value || null })}
         />

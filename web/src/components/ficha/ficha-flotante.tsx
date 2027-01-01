@@ -111,6 +111,7 @@ export function FichaFlotante() {
     return abierta ? (
       <div
         ref={columna}
+        data-slot="ficha-flotante"
         tabIndex={-1}
         className="border-divider bg-card flex w-[clamp(30rem,40vw,46rem)] flex-none flex-col border-l focus-visible:-outline-offset-2!"
       >
@@ -130,6 +131,7 @@ export function FichaFlotante() {
     >
       <SheetContent
         side="right"
+        data-slot="ficha-flotante"
         // Mismo marco que el `Sheet` de /detalle: el inspector trae su ritmo
         // (`p-0`) y su propio «Cerrar · Esc» (`[&>button]:hidden`).
         className="flex w-[min(36rem,94vw)] flex-col gap-0 p-0 sm:max-w-none [&>button]:hidden"

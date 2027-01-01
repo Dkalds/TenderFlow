@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useFichaFlotante } from "@/components/ficha/enlace-ficha";
 import type { RadarConsola } from "./use-radar-consola";
+import { filaActiva } from "./use-radar-teclado";
 
 /**
  * La ficha del expediente abierta junto al Radar va con la fila activa: sin
@@ -48,16 +49,18 @@ export function useFichaDeLaFila(consola: RadarConsola): { consola: RadarConsola
   }, [rows, setSelected, ver]);
 
   // Al cerrarla, el teclado vuelve a la fila activa, que tras J/K ya no es
-  // aquella desde la que se abrió. Si el foco está en otro control, se respeta.
+  // aquella desde la que se abrió. Si el foco está en otro control, se respeta; y
+  // si se abrió desde la hoja del inspector, que sigue delante, vuelve a esa hoja.
   const abierta = React.useRef(false);
   React.useEffect(() => {
     const seCierra = abierta.current && !ver;
     abierta.current = Boolean(ver);
     const foco = document.activeElement;
     // En tableta la ficha es una hoja que aún se está yendo, con el foco dentro.
-    const suyo = foco === document.body || foco?.closest('[data-slot="radar-fila-seleccion"], [role="dialog"]');
-    if (!seCierra || !suyo) return;
-    document.querySelector<HTMLElement>('[data-active="true"] [data-slot="radar-fila-seleccion"]')?.focus();
+    const suyo =
+      foco === document.body || foco?.closest('[data-slot="radar-fila-seleccion"], [data-slot="ficha-flotante"]');
+    if (!seCierra || !suyo || document.querySelector('[data-slot="radar-inspector"]')) return;
+    filaActiva()?.focus();
   }, [ver]);
 
   return {

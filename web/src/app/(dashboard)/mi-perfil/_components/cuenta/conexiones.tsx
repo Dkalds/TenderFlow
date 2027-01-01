@@ -63,6 +63,7 @@ function NuevaClave({ onCreada }: { onCreada: (token: string) => void }) {
             value={nombre}
             maxLength={80}
             placeholder="Por ejemplo, Power BI"
+            className="bg-card"
             onChange={(evento) => setNombre(evento.target.value)}
           />
         </Field>

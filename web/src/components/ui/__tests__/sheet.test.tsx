@@ -74,6 +74,33 @@ describe("Sheet", () => {
       await waitFor(() => expect(screen.getByText("Filtros")).toHaveFocus());
     });
 
+    it.each([
+      ["desde la opción de un menú, al botón del menú", "Ver todas", "Campana"],
+      ["sin nada que la abriera, a donde diga quien la pinta", null, "Relevo"],
+    ])("vuelve, %s", async (_caso, desde, destino) => {
+      const conMenu = (abierta: boolean) => (
+        <>
+          <button id="campana">Campana</button>
+          <button id="relevo">Relevo</button>
+          {/* El menú sigue en pantalla mientras se va, con el foco en su opción. */}
+          <div role="menu" aria-labelledby="campana">
+            <button>Ver todas</button>
+          </div>
+          <Sheet open={abierta}>
+            <SheetContent sinOrigen={() => document.getElementById("relevo")}>
+              <SheetTitle>Panel</SheetTitle>
+              <SheetDescription>Descripción</SheetDescription>
+            </SheetContent>
+          </Sheet>
+        </>
+      );
+      const { rerender } = render(conMenu(false));
+      if (desde) act(() => screen.getByText(desde).focus());
+      rerender(conMenu(true));
+      rerender(conMenu(false));
+      await waitFor(() => expect(screen.getByText(destino)).toHaveFocus());
+    });
+
     it("si no es modal y se está ya en otro sitio, no se lo quita", async () => {
       render(<Suelta modal={false} />);
       abrir();

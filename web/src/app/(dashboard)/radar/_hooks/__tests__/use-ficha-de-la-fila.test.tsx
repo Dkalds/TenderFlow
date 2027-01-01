@@ -8,12 +8,17 @@ import type { RadarConsola } from "../use-radar-consola";
 const fila = (nombre: string, activa: boolean) =>
   `<div data-active="${activa}"><button data-slot="radar-fila-seleccion">${nombre}</button></div>`;
 
+const ASISTENTE = '<div role="dialog"><button>Preguntar</button></div>';
+const INSPECTOR = '<div role="dialog" data-slot="radar-inspector"></div>';
+
 // En tableta la ficha es una hoja: al cerrarla aún está en pantalla, con el foco dentro.
 it.each([
-  ["desde la propia hoja, el foco va a la fila activa", "Cerrar", "Dos"],
-  ["desde otro control, el foco no se mueve", "Filtros", "Filtros"],
-])("al cerrar la ficha %s", async (_caso, desde, destino) => {
-  document.body.innerHTML = `${fila("Uno", false)}${fila("Dos", true)}<button>Filtros</button><div role="dialog"><button>Cerrar</button></div>`;
+  ["desde la propia hoja, el foco va a la fila activa", "", "Cerrar", "Dos"],
+  ["desde otro control, el foco no se mueve", "", "Filtros", "Filtros"],
+  ["desde el Asistente, el foco no se mueve", ASISTENTE, "Preguntar", "Preguntar"],
+  ["con el inspector delante, el foco no va a la fila que tapa", INSPECTOR, "Cerrar", "Cerrar"],
+])("al cerrar la ficha %s", async (_caso, ademas, desde, destino) => {
+  document.body.innerHTML = `${fila("Uno", false)}${fila("Dos", true)}<button>Filtros</button>${ademas}<div role="dialog" data-slot="ficha-flotante"><button>Cerrar</button></div>`;
   const consola = { rows: [{ id_externo: "LIC-2" }], activeIndex: 0, setSelected: () => {} } as unknown as RadarConsola;
   const { result } = renderHook(
     () => {

@@ -19,6 +19,8 @@ const CONTROLES_CON_INTRO_PROPIO = 'a, button, select, summary, [role="button"]'
 
 const FILA = '[data-slot="radar-fila-seleccion"]';
 
+export const filaActiva = () => document.querySelector<HTMLElement>(`[data-active="true"] ${FILA}`);
+
 function enfocar(fila: HTMLElement | null | undefined) {
   fila?.scrollIntoView({ block: "nearest" });
   fila?.focus({ preventScroll: true });
@@ -96,9 +98,7 @@ export function useRadarTeclado({
   // La fila que quitan X o S se lleva el foco: lo recoge la que ocupa su sitio.
   const idActivo = active?.id_externo;
   React.useEffect(() => {
-    if (quitando.current && document.activeElement === document.body) {
-      enfocar(listRef.current?.querySelector<HTMLElement>(`[data-active="true"] ${FILA}`));
-    }
+    if (quitando.current && document.activeElement === document.body) enfocar(filaActiva());
     quitando.current = false;
   }, [idActivo]);
 

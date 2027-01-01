@@ -20,18 +20,6 @@ import type { PasoSalida } from "../_lib/salida-fase";
 const enTexto = (paso: PasoSalida) => (paso.detalle ? `${paso.texto} · ${paso.detalle}` : paso.texto);
 
 /**
- * A quién se le devuelve el foco al cerrar: Radix solo lo hace con un
- * `DialogTrigger`, y aquí no lo hay. Desde «Mover a» el foco sigue en una opción
- * que desaparece con su menú, así que vale el botón que lo abrió.
- */
-function disparador(): HTMLElement | null {
-  const activo = document.activeElement;
-  const menu = activo?.closest('[role="menu"]');
-  if (menu) return document.getElementById(menu.getAttribute("aria-labelledby") ?? "");
-  return activo instanceof HTMLElement ? activo : null;
-}
-
-/**
  * Presentar tampoco es mover: no tiene vuelta atrás y desde ahí la oportunidad
  * deja de contar como plazo pendiente. Por eso se pregunta siempre, venga de la
  * ficha, del arrastre o de «Mover a», y se dice qué falta sin impedirlo: avanzar
@@ -92,7 +80,6 @@ export function DialogoPresentada({
   const movida = !preparando && !actualizar.isPending && !actualizar.isSuccess;
   const hoy = diaISO();
   const [fecha, setFecha] = React.useState(hoy);
-  const [abiertoDesde] = React.useState(disparador);
   const fechaId = React.useId();
   const precioId = React.useId();
   const descripcionId = React.useId();
@@ -134,10 +121,6 @@ export function DialogoPresentada({
         // El foco entra en la fecha: sin esto, un lector de pantalla se saltaría
         // la lista de lo que falta.
         aria-describedby={descripcionId}
-        onCloseAutoFocus={(evento) => {
-          evento.preventDefault();
-          abiertoDesde?.focus();
-        }}
         className="max-h-[calc(100dvh-2rem)] w-[min(27.5rem,calc(100vw-2rem))] overflow-y-auto p-5"
       >
         <DialogTitle>¿Marcar como presentada?</DialogTitle>

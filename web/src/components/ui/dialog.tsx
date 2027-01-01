@@ -24,22 +24,35 @@ function CerrarX() {
   );
 }
 
+/** Lo que tiene el foco. Si es la opción de un menú, que se va con él, el botón que lo abrió. */
+function disparador(): HTMLElement | null {
+  const activo = document.activeElement;
+  const menu = activo?.closest('[role="menu"]');
+  if (menu) return document.getElementById(menu.getAttribute("aria-labelledby") ?? "");
+  return activo instanceof HTMLElement ? activo : null;
+}
+
+/** A dónde va el foco si, al cerrar, lo que abrió la hoja o el diálogo ya no está, o no lo hubo. */
+type SinOrigen = () => HTMLElement | null | undefined;
+
 /**
  * Al cerrarse un diálogo o una hoja, el foco vuelve a lo que lo tenía al abrirse.
  * Radix solo lo hace con un `DialogTrigger`, y casi todos los de aquí los abre un
  * botón suelto: sin esto, el foco acaba en el documento. Si ya está en otro sitio
  * (una hoja que no es modal), ahí se queda.
  */
-function useVueltaDelFoco(sinOrigen?: () => HTMLElement | null | undefined) {
+function useVueltaDelFoco(sinOrigen?: SinOrigen) {
   const origen = React.useRef<HTMLElement | null>(null);
   return {
     onOpenAutoFocus: () => {
-      origen.current = document.activeElement as HTMLElement | null;
+      origen.current = disparador();
     },
     onCloseAutoFocus: () => {
       const antes = origen.current;
       if (document.activeElement !== document.body) return;
-      (antes?.isConnected && antes !== document.body ? antes : sinOrigen?.())?.focus();
+      // Sin desplazar: junto a una hoja que no es modal, la página puede ir ya por otro sitio.
+      if (antes?.isConnected && antes !== document.body) antes.focus({ preventScroll: true });
+      else sinOrigen?.()?.focus();
     },
   };
 }
@@ -56,10 +69,7 @@ function DialogContent({
   children,
   sinOrigen,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & {
-  /** A dónde va el foco si lo que se hizo en el diálogo quitó de la pantalla el botón que lo abrió. */
-  sinOrigen?: () => HTMLElement | null | undefined;
-}) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> & { sinOrigen?: SinOrigen }) {
   const foco = useVueltaDelFoco(sinOrigen);
   return (
     <DialogPrimitive.Portal>
@@ -91,4 +101,5 @@ function DialogDescription({ className, ...props }: React.ComponentProps<typeof 
   return <DialogPrimitive.Description className={cn("text-muted-foreground text-sm", className)} {...props} />;
 }
 
-export { CerrarX, Dialog, DialogClose, DialogOverlay, DialogContent, DialogTitle, DialogDescription, useVueltaDelFoco };
+export { CerrarX, Dialog, DialogClose, DialogOverlay, DialogContent, DialogTitle, DialogDescription };
+export { useVueltaDelFoco, type SinOrigen };

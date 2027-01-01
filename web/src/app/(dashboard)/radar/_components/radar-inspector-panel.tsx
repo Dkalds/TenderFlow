@@ -6,6 +6,7 @@ import { PanelEmpty } from "@/components/console/panel";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import type { AccionAplazar, RadarTender } from "@/hooks/use-radar";
 import type { ModoInspector } from "../_hooks/use-media-query";
+import { filaActiva } from "../_hooks/use-radar-teclado";
 import type { Descarte } from "./radar-descarte-motivo";
 
 const RadarInspector = dynamic(() => import("./radar-inspector").then((m) => m.RadarInspector), {
@@ -92,6 +93,9 @@ export function RadarInspectorPanel({
       <Sheet open={modo === "sheet" && abierta && tender != null} onOpenChange={onAbiertaChange}>
         <SheetContent
           side="right"
+          data-slot="radar-inspector"
+          // Descartar desde aquí se lleva la fila que la abrió y deja la siguiente.
+          sinOrigen={filaActiva}
           // `p-0` porque el inspector trae su propio ritmo de márgenes, y
           // `[&>button]:hidden` esconde la X que el Sheet pone en `right-4
           // top-4`: ahí ya está el score de la señal, y el inspector tiene su

@@ -824,6 +824,20 @@ describe("RadarPage — foco y teclado", () => {
     expect(fichaEnUrl()).toBe("LIC-2");
   });
 
+  it("con la ficha ya abierta al lado, Intro pasa el foco de la fila a la ficha", () => {
+    conAnchoDePantalla(1280);
+    renderTresFilas("LIC-1");
+    // La monta el marco, no la pantalla (`ficha-flotante.tsx`).
+    const ficha = document.body.appendChild(document.createElement("div"));
+    ficha.dataset.slot = "ficha-flotante";
+    ficha.tabIndex = -1;
+    fireEvent.keyDown(document.body, { key: "j" });
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+
+    expect(ficha).toHaveFocus();
+    ficha.remove();
+  });
+
   it("al descartar con X la fila que tenía el foco, pasa a la que ocupa su sitio", async () => {
     conAnchoDePantalla(1024);
     renderTresFilas();
@@ -934,6 +948,20 @@ describe("RadarPage — foco y teclado", () => {
     const panel = await screen.findByRole("dialog");
     await waitFor(() => expect(panel).toHaveTextContent(titulo));
     expect(panel).toHaveTextContent("Desglose de score");
+  });
+
+  it("al cerrar ese panel tras descartar en él, el foco va a la fila que queda activa", async () => {
+    conAnchoDePantalla(1024);
+    renderTresFilas();
+    const abridor = screen.getAllByRole("button", { name: nombreFicha })[0];
+    act(() => abridor.focus());
+    fireEvent.click(abridor);
+    const panel = await screen.findByRole("dialog");
+    fireEvent.click(await within(panel).findByRole("button", { name: /^Descartar/ }));
+    await waitFor(() => expect(panel).toHaveTextContent("Fila dos"));
+
+    fireEvent.keyDown(panel, { key: "Escape" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Seleccionar Fila dos" })).toHaveFocus());
   });
 
   it("en móvil tocar la fila abre la ficha del expediente, sin crear nada ni un icono aparte", () => {

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { CerrarX, DialogOverlay, useVueltaDelFoco } from "@/components/ui/dialog";
+import { CerrarX, DialogOverlay, type SinOrigen, useVueltaDelFoco } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
 /** Cada hoja sale por el borde por el que entró (apple-design §7).
@@ -27,9 +27,10 @@ function SheetContent({
   side = "right",
   children,
   onOpenAutoFocus,
+  sinOrigen,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & { side?: keyof typeof LADO }) {
-  const foco = useVueltaDelFoco();
+}: React.ComponentProps<typeof DialogPrimitive.Content> & { side?: keyof typeof LADO; sinOrigen?: SinOrigen }) {
+  const foco = useVueltaDelFoco(sinOrigen);
   return (
     <DialogPrimitive.Portal>
       <DialogOverlay />
