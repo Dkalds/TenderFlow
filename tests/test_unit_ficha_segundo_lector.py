@@ -18,7 +18,7 @@ from db.repositories.tender_fact_sheets import _del_proveedor
 from services import modelos_llm
 from services.rag import fact_sheet as fs
 from services.rag import ficha_vigente
-from services.rag.contraste_oficial import contrastar
+from services.rag.contraste_oficial import contrastable, contrastar
 from services.rag.segundo_lector import coinciden, confirmados, lo_que_falta, paginas_a_releer
 from shared.dto import CondicionesOficiales
 from shared.tender_facts import TenderFactSheet, TenderFactSheetRecord
@@ -870,6 +870,51 @@ def test_el_precio_que_contradice_al_anuncio_se_quita() -> None:
     assert [c.name for c in limpia.award_criteria] == ["Memoria"]
     assert [familia for familia, _ in quitados] == ["award_criteria"]
     assert len(_MAL.award_criteria) == 2, "la original no se toca"
+
+
+@pytest.mark.parametrize(
+    ("facts", "precio", "quedan"),
+    [
+        (
+            _leidos(("Equipo", "judgement", 70), ("Gestión del presupuesto", "judgement", 30)),
+            100,
+            [],
+        ),
+        (_leidos(("Equipo", "judgement", 70), ("Plan", "judgement", 30)), 60, []),
+        (_leidos(("Equipo", "judgement", 70), ("Corte", "other", None)), 100, [70, None]),
+        (_leidos(("Memoria", "judgement", 40), ("Automáticos", "automatic", 60)), 45, [40, 60]),
+        (_leidos(("Memoria", "judgement", 40), ("Notas", "quality", 60)), 60, [40, 60]),
+        (_leidos(("Memoria", "judgement", 40), ("Preu", "judgement", 60)), 60, [40, 60]),
+        (_leidos(("Memoria", "judgement", 50), ("Plan", "judgement", 50)), 52, [50, 50]),
+    ],
+    ids=[
+        "solo cuenta el precio",
+        "no cabe",
+        "no suman 100",
+        "dentro va el precio",
+        "de otro tipo",
+        "el precio con otro nombre",
+        "el anuncio publica ese peso",
+    ],
+)
+def test_el_juicio_que_no_cabe_con_el_precio_del_anuncio_se_quita(facts, precio, quedan) -> None:
+    """DTC-514/2026: la nota técnica es un mínimo para pasar y el precio vale 100."""
+    criterios = [{"descripcion": "Precio", "peso_pct": precio, "es_precio": True}]
+    if precio == 52:
+        criterios.append({"descripcion": "Memoria", "peso_pct": 50, "es_precio": False})
+    limpia, _ = contrastar(facts, _oficial(criterios=criterios))
+    assert [c.weight_pct for c in limpia.award_criteria] == quedan
+
+
+def test_al_quitar_el_juicio_sigue_su_minimo_para_pasar() -> None:
+    facts = _leidos(("Evaluación técnica", "judgement", 100))
+    facts.award_criteria[0].minimum_threshold_points = 70
+    oficial = _oficial(criterios=[{"descripcion": "Precio", "peso_pct": 100, "es_precio": True}])
+    limpia, quitados = contrastar(facts, oficial)
+    assert contrastable(facts), "sin esto ni se lee el anuncio"
+    leidos = [(c.weight_pct, c.minimum_threshold_points) for c in limpia.award_criteria]
+    assert leidos == [(None, 70)]
+    assert len(quitados) == 1
 
 
 def test_un_criterio_sin_peso_no_apaga_el_contraste_si_los_demas_suman_100() -> None:
