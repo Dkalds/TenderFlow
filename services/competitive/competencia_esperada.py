@@ -48,6 +48,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from db.repositories import competencia_esperada as repo
 from db.repositories.competencia_esperada import NivelSegmento, Segmento
 from db.sql_fragments import BASE_MIXTA, plegar_organo
+from observability.logging import get_logger
 from services.analytics.scoring_signals import (
     VENTANA_COMPETENCIA_MESES,
     corte_ventana_competencia_iso,
@@ -62,6 +63,8 @@ from services.renovaciones_prorroga import sumar_meses
 from services.similares import Candidato, Metodo, predecesor_de
 from shared.cpv import cpv4 as _cpv4
 from shared.numeric import formatear_euros
+
+log = get_logger(__name__)
 
 #: Ventana de rivales y puja. Más larga que la de ofertas a propósito: un
 #: contrato de servicios dura dos o cuatro años, y con 24 meses el incumbente
@@ -138,7 +141,9 @@ class OfertasEsperadas(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ventana_meses: int = Field(ge=1)
-    #: Ofertas esperadas, redondeadas, del nivel más concreto con muestra. Es la
+    #: Ofertas esperadas, redondeadas, del nivel más concreto con muestra. Es una media,
+    #: que unos pocos contratos muy disputados suben: su banda puede no ser la más
+    #: probable, que es la que dice ``probabilidad``. Es la
     #: competencia que se puede pasar a ``escenarios-precio``. ``None`` sin dato.
     estimacion: int | None = Field(default=None, ge=1)
     estimacion_nivel: NivelEstimacion | None = None
@@ -609,7 +614,12 @@ def competencia_esperada(
         media_global=None if cpv_con_muestra else load_competencia_stats().media_global,
         tiene_cpv=segmento is not None,
     )
-    ofertas.probabilidad, ofertas.sin_probabilidad = probabilidad_competencia(id_externo)
+    try:
+        ofertas.probabilidad, ofertas.sin_probabilidad = probabilidad_competencia(id_externo)
+    except Exception:
+        # Lee todo el histórico si no está precalculado: que falle no se lleva lo demás.
+        log.warning("competencia_probabilidad_error", licitacion_id=id_externo, exc_info=True)
+        ofertas.sin_probabilidad = "No se pudo calcular ahora."
 
     # ── ¿Quién lo tiene hoy? ──
     predecesor = predecesor_de(objetivo)

@@ -48,7 +48,7 @@ def test_price_scenarios_relax_cohort_and_flag_small_sample() -> None:
 
     assert result is not None
     assert result.sample_quality == "insuficiente"
-    assert result.cohort == ["competencia"]
+    assert result.cohort == ["global", "competencia"]
     assert result.distribution is not None
     assert result.distribution.n == 3
     payload = result.model_dump()
@@ -126,7 +126,7 @@ def test_cada_banda_trae_su_baja_su_muestra_y_sus_precios() -> None:
     ] == [(100, 0.02), (40, 0.2), (40, 0.3)]
     # Con 30 del mismo CPV basta; con 5, la banda entera.
     assert pocas.cohort == ["cpv4", "competencia"]
-    assert muchas.cohort == ["competencia"]
+    assert muchas.cohort == ["global", "competencia"]
     assert [s.price_eur for s in pocas.scenarios] == [80_000.0] * 3
 
 
@@ -165,7 +165,7 @@ def test_la_probabilidad_parte_del_universo_y_se_corrige_con_el_segmento() -> No
         ({"adjudicado": True}, "adjudicado"),
         ({"procedimiento": "3"}, "negociado"),
         ({"n_lotes": 2}, "lotes"),
-        ({"lote_numero": "1"}, "lotes"),
+        ({"lote_numero": "1", "n_lotes": 2}, "lotes"),
     ],
 )
 def test_sin_calibracion_comprobada_no_hay_probabilidad_y_se_dice(campos, motivo) -> None:
@@ -173,6 +173,16 @@ def test_sin_calibracion_comprobada_no_hay_probabilidad_y_se_dice(campos, motivo
     assert resultado.probabilidad_competencia is None
     assert motivo in (resultado.sin_probabilidad or "")
     assert resultado.por_competencia
+
+
+def test_el_unico_lote_de_un_expediente_tiene_su_misma_probabilidad() -> None:
+    del_lote = _con_historico(lote_numero="1", n_lotes=1, cpv_lote="72000000")
+    assert _probabilidades(del_lote) == _probabilidades(_con_historico(n_lotes=1))
+
+
+def test_sin_competencia_esperada_se_dice_que_la_base_es_otra() -> None:
+    assert "no de las bandas" in _con_historico().methodology
+    assert "no de las bandas" not in _con_historico(3).methodology
 
 
 def test_un_negociado_solo_se_compara_con_negociados() -> None:

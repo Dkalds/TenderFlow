@@ -331,7 +331,7 @@ def _cohorte_de_banda(
     del_cpv = [row for row in de_la_banda if row.cpv4 == cpv4] if cpv4 else []
     if len(del_cpv) >= _MIN_ROBUST_N:
         return del_cpv, ["cpv4", "competencia"]
-    return de_la_banda, ["competencia"]
+    return de_la_banda, ["global", "competencia"]
 
 
 def _probabilidad(
@@ -408,7 +408,7 @@ class _Ambito:
 
 
 def _sin_probabilidad(target: Mapping[str, object], *, por_lotes: bool) -> str | None:
-    """La calibración solo se comprobó en concursos abiertos a todos y de un solo lote."""
+    """La calibración solo se comprobó en concursos con anuncio y de un solo lote."""
     if target.get("adjudicado"):
         return "El expediente ya está adjudicado."
     if target.get("procedimiento") == _NEGOCIADO_SIN_PUBLICIDAD:
@@ -473,7 +473,7 @@ def _ambito_lote(lote: dict[str, Any]) -> _Ambito:
         lote_numero=lote_numero,
         methodology="".join(partes),
         negociado=lote.get("procedimiento") == _NEGOCIADO_SIN_PUBLICIDAD,
-        sin_probabilidad=_sin_probabilidad(lote, por_lotes=True),
+        sin_probabilidad=_sin_probabilidad(lote, por_lotes=(lote.get("n_lotes") or 0) > 1),
     )
 
 
@@ -622,6 +622,11 @@ def get_price_scenarios(
     else:
         cohort, dimensions = _select_cohort(history, organ=ambito.organ, cpv4=cpv4, amount=amount)
         precios = _precios(cohort, amount, tarifas)
+        # Con pocos contratos muy parecidos puede salirse de las tres bandas.
+        base["methodology"] += (
+            " Sin una competencia esperada, los tres precios salen de los contratos más"
+            " parecidos y no de las bandas de ofertas, que miran un mercado más amplio."
+        )
 
     return PriceScenariosResult(
         tender_amount_eur=amount,

@@ -342,6 +342,19 @@ def test_la_probabilidad_es_la_de_los_escenarios_de_precio(
 
 
 @pytest.mark.usefixtures("muestra")
+def test_si_falla_la_probabilidad_el_resto_sigue(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _cae(_id: str) -> None:
+        raise RuntimeError("statement timeout")
+
+    monkeypatch.setattr(ce, "probabilidad_competencia", _cae)
+    resultado = ce.competencia_esperada("OBJ2", ahora=AHORA)
+
+    assert resultado is not None and resultado.rivales.items
+    assert resultado.ofertas.probabilidad is None
+    assert resultado.ofertas.sin_probabilidad
+
+
+@pytest.mark.usefixtures("muestra")
 def test_servicio_sin_identidad_cuenta_a_todos() -> None:
     resultado = ce.competencia_esperada("OBJ", organization_id=None, ahora=AHORA)
     assert resultado is not None

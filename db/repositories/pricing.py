@@ -9,6 +9,7 @@ from db.repositories.base import rows_to_dicts
 from db.sql_fragments import (
     BASE_COMPARABLE_SQL,
     BASE_DECLARADA_SQL,
+    PLAZO_EFECTIVO_SQL,
     PUJA_CON_PRESUPUESTO_SQL,
     SUELO_PRECIO_UNITARIO,
     TECHNOLOGY_OBSERVED_SQL,
@@ -57,7 +58,12 @@ class PricingRepository:
                     "SELECT l.id_externo, lo.id AS lote_id, lo.numero AS lote_numero, "
                     "       lo.titulo AS lote_titulo, l.organo_contratacion, "
                     "       lo.cpv AS cpv_lote, l.cpv AS cpv_expediente, lo.importe, lo.importe_tipo, "
-                    "       l.procedimiento "
+                    "       l.procedimiento, "
+                    "       (SELECT COUNT(*) FROM lotes t WHERE t.licitacion_id = l.id_externo) "
+                    "         AS n_lotes, "
+                    "       EXISTS (SELECT 1 FROM adjudicaciones a "
+                    "               WHERE a.licitacion_id = l.id_externo "
+                    "                 AND (a.lote_id = lo.id OR a.lote_id IS NULL)) AS adjudicado "
                     "FROM lotes lo "
                     "JOIN licitaciones l ON l.id_externo = lo.licitacion_id "
                     "WHERE lo.id = %s AND lo.licitacion_id = %s",
@@ -114,10 +120,11 @@ class PricingRepository:
             f"  AND {PUJA_CON_PRESUPUESTO_SQL} "
             f"  AND {exclude_duplicados_sql('a.licitacion_id')} "
             "GROUP BY a.licitacion_id, a.lote_id, l.organo_contratacion, l.cpv, l.procedimiento, "
-            "         l.fecha_limite, lo.importe, lo.importe_tipo, l.importe_tipo, "
+            "         l.fecha_limite, lo.fecha_limite, lo.importe, lo.importe_tipo, l.importe_tipo, "
             "         l.importe_base_sin_iva, l.importe "
             "HAVING bool_and(COALESCE(a.importe_adjudicado, 0) > 0) "
-            "  AND left(l.fecha_limite, 10) < left(MAX(a.fecha_adjudicacion), 10) "
+            f"  AND left(NULLIF({PLAZO_EFECTIVO_SQL}, ''), 10) "
+            "      < left(MAX(a.fecha_adjudicacion), 10) "
             "  AND MAX(a.fecha_adjudicacion) >= %s "
             f"  AND SUM(a.importe_adjudicado) <= {base} "
             f"  AND SUM(a.importe_adjudicado) >= {base} * {SUELO_PRECIO_UNITARIO} "
