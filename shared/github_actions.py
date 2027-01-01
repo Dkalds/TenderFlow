@@ -188,6 +188,7 @@ _EVENTOS = {
     "entrega.yml": ("workflow_run",),
     "etiquetas-tecnologia.yml": ("workflow_dispatch",),
     "ml-scoring.yml": ("schedule", "workflow_dispatch", "workflow_run"),
+    "mudar-region.yml": ("workflow_dispatch",),
     "operaciones-datos.yml": ("workflow_dispatch",),
     "scrape-bulk.yml": ("workflow_dispatch",),
 }

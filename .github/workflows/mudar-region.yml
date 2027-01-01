@@ -1,0 +1,65 @@
+name: Mudar la base de región
+
+# Copia producción, entera, a un proyecto de Supabase vacío: `scripts/mudar_region.sh`.
+# De producción solo lee. `ensayo` corre con la aplicación en marcha; `real`, el día
+# del cambio, exige que sus roles estén cerrados y que las filas cuadren exactas.
+#
+# Se usa una vez: después se borran este workflow y el secreto `MUDANZA_DATABASE_URL`.
+#
+# El repositorio es público: ni artefactos, ni filas, ni cifras en el log. La copia
+# pasa por el disco del runner, que se destruye al acabar.
+
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "ensayo = con la aplicación en marcha · real = el día del cambio, con sus roles cerrados"
+        type: choice
+        options:
+          - ensayo
+          - real
+        default: ensayo
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mudar-region
+  cancel-in-progress: false
+
+jobs:
+  mudar:
+    name: Copiar, restaurar y comparar
+    # A mano desde otra rama leería producción con código sin revisar.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # El mismo paso que el simulacro de `mantenimiento-mensual.yml`.
+      - name: Cliente de Postgres 17
+        run: |
+          set -euo pipefail
+          if [ ! -x /usr/lib/postgresql/17/bin/pg_dump ]; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q postgresql-common
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            sudo apt-get install -y -q postgresql-client-17
+          fi
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      # GitHub garantiza 14 GB libres y la base ocupa más.
+      - name: Hacer sitio para la copia
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+
+      - name: Mudar
+        env:
+          MUDANZA_ORIGEN: ${{ secrets.DATABASE_ADMIN_URL }}
+          MUDANZA_DESTINO: ${{ secrets.MUDANZA_DATABASE_URL }}
+          MUDANZA_MODO: ${{ inputs.modo }}
+        run: bash scripts/mudar_region.sh
