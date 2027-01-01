@@ -58,6 +58,7 @@ def test_redondea_las_medianas_fraccionarias() -> None:
         ("n/d", ORGANO_CONOCIDO),
         ("2026-13", ORGANO_CONOCIDO),
         ("  ", ORGANO_CONOCIDO),
+        ("9999-12-31", ORGANO_CONOCIDO),
         ("2026-10-01", {"n": 9, "p50": 60.0}),
         ("2026-10-01", {"n": 0, "p25": 1, "p50": 2, "p75": 3}),
         ("2026-10-01", {"n": 9, "p25": "a", "p50": "b", "p75": "c"}),

@@ -111,6 +111,24 @@ def test_un_cambio_de_plazo_en_expediente_seguido_avisa_una_vez(ana):
     assert count_pending_events() == pendientes
 
 
+@pytest.mark.parametrize("borde", ["9999-12-31T23:30:00+00:00", "0001-01-01T00:30:00+02:00"])
+def test_un_plazo_en_el_borde_del_calendario_no_calla_a_los_demas_expedientes(ana, borde):
+    """Cada uno recibe su aviso y la cola avanza."""
+    bea = _alta("s4-seguidor-borde@example.test")
+    sembrar_licitacion("S4-BORDE", "Expediente", estado="PUB", fecha_limite=borde)
+    ana.seguir("S4-BORDE")
+    bea.seguir()
+    _historial("S4-BORDE", fecha_limite="2026-11-01T10:00:00+00:00")
+    _historial()
+
+    derive_new_events()
+
+    avisos = {e["payload"]["id_externo"]: e["payload"] for e in _eventos_de_cambio()}
+    assert avisos.keys() == {"S4-BORDE", _ID}
+    assert avisos["S4-BORDE"]["valores"]["fecha_limite"]["despues"] == borde
+    assert avisos[_ID]["seguidores"] == [bea.como_seguidor]
+
+
 def test_el_despachador_escribe_la_alerta_in_app_con_campo_y_valores(ana, db):
     """Criterio de S4.5: el seguidor ve QUÉ cambió y a QUÉ, no un «algo cambió»."""
     ana.seguir()

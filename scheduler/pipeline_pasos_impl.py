@@ -734,6 +734,9 @@ def _run_cartera_avisos() -> str:
     ayer (una prórroga que ``contract_events`` registró mueve la fecha de fin),
     y después escribe en el outbox los avisos a seis, tres y un mes. En ese
     orden, para que el aviso salga con la fecha ya movida.
+
+    Un contrato que no se pudo sincronizar no retiene los avisos: salen, y
+    después el paso acaba en error para que se vea y la pasada siguiente repita.
     """
     from services.cartera import emitir_avisos_de_fin, sincronizar_cartera
 
@@ -746,8 +749,11 @@ def _run_cartera_avisos() -> str:
             nuevos=resumen.nuevos,
             actualizados=resumen.actualizados,
             sin_fecha=resumen.sin_fecha,
+            fallidos=resumen.fallidos,
             avisos=emitidos,
         )
+        if resumen.fallidos:
+            raise RuntimeError(f"cartera: {resumen.fallidos} contrato(s) sin sincronizar")
 
     return _run_periodic("cartera_avisos", _SEGUNDOS_DIA, _run)
 

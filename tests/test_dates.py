@@ -15,8 +15,10 @@ import pytest
 from shared.dates import (
     a_fecha,
     es_fecha_plausible,
+    fecha_de_plazo,
     hora_local_de_plazo,
     hoy_peninsular,
+    instante_de_plazo,
     instante_utc,
     plazo_presentacion,
     to_iso_date,
@@ -37,6 +39,24 @@ def test_el_plazo_vence_al_instante_solo_si_la_hora_es_fiable():
 
 
 @pytest.mark.parametrize(
+    ("guardado", "dia", "vencido"),
+    [
+        ("9999-12-31T23:30:00+00:00", date(9999, 12, 31), False),
+        ("9999-12-31T23:30:00-02:00", date(9999, 12, 31), False),
+        ("0001-01-01T00:30:00+02:00", date(1, 1, 1), True),
+    ],
+)
+@pytest.mark.parametrize("como", [str, datetime.fromisoformat], ids=["texto", "datetime"])
+def test_una_hora_que_se_sale_del_calendario_deja_solo_el_dia(como, guardado, dia, vencido):
+    """Al pasarla a la hora peninsular o a UTC caería antes del año 1 o después del 9999."""
+    valor = como(guardado)
+    assert plazo_presentacion(valor, hoy=date(2026, 7, 15)) == (dia, None, vencido)
+    assert fecha_de_plazo(valor) == dia
+    assert instante_de_plazo(valor) is None
+    assert hora_local_de_plazo(valor) is None
+
+
+@pytest.mark.parametrize(
     ("fecha", "hora", "esperado"),
     [
         # CODICE publica la hora sin offset: es la peninsular, UTC+2 en verano y +1 en invierno.
@@ -49,6 +69,9 @@ def test_el_plazo_vence_al_instante_solo_si_la_hora_es_fiable():
         ("2026-07-15", "no-es-una-hora", "2026-07-15"),
         (None, "23:59:00", None),
         ("", "23:59:00", None),
+        # En UTC se saldría del calendario: se guarda solo el día publicado.
+        ("9999-12-31", "23:30:00-02:00", "9999-12-31"),
+        ("0001-01-01", "00:30:00+02:00", "0001-01-01"),
     ],
 )
 def test_to_iso_datetime(fecha, hora, esperado):

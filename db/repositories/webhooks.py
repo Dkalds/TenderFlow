@@ -660,7 +660,9 @@ def encolar_reintento(delivery_id: int, *, webhook_id: int, ahora: str) -> Resul
 
 
 def pendientes_de_reintento(*, ahora: str, limit: int = 100) -> list[EntregaPendiente]:
-    """Entregas cuyo `proximo_intento` ya venció. Las lee el job de reintento.
+    """Entregas cuyo `proximo_intento` ya venció, por turnos de organización.
+
+    Las lee el job de reintento, y el receptor caído de una no agota su lote.
 
     ``created_at`` viaja en la fila porque es el sello de la entrega original:
     el reintento lo pone en ``X-Webhook-Timestamp`` en vez de regenerarlo, y
@@ -671,12 +673,14 @@ def pendientes_de_reintento(*, ahora: str, limit: int = 100) -> list[EntregaPend
             EntregaPendiente,
             rows_to_dicts(
                 c.execute(
-                    "SELECT id, webhook_id, event_type, payload_json, delivery_uid, intentos, "
-                    "       created_at "
-                    "FROM webhook_deliveries "
-                    "WHERE estado = 'pending' AND proximo_intento IS NOT NULL "
-                    "  AND proximo_intento <= %s "
-                    "ORDER BY proximo_intento LIMIT %s",
+                    "SELECT d.id, d.webhook_id, d.event_type, d.payload_json, d.delivery_uid, "
+                    "       d.intentos, d.created_at "
+                    "FROM webhook_deliveries d LEFT JOIN webhooks w ON w.id = d.webhook_id "
+                    "WHERE d.estado = 'pending' AND d.proximo_intento IS NOT NULL "
+                    "  AND d.proximo_intento <= %s "
+                    "ORDER BY row_number() OVER ("
+                    "  PARTITION BY w.organization_id ORDER BY d.proximo_intento, d.id"
+                    "), d.proximo_intento, d.id LIMIT %s",
                     (ahora, limit),
                 )
             ),

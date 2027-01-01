@@ -64,10 +64,14 @@ def estimar_adjudicacion(
     if n <= 0:
         return None
 
-    return ExpectedAward(
-        fecha=limite + timedelta(days=round(p50)),
-        p25=limite + timedelta(days=round(p25)),
-        p75=limite + timedelta(days=round(p75)),
-        n=n,
-        metodo="estimacion",
-    )
+    try:
+        return ExpectedAward(
+            fecha=limite + timedelta(days=round(p50)),
+            p25=limite + timedelta(days=round(p25)),
+            p75=limite + timedelta(days=round(p75)),
+            n=n,
+            metodo="estimacion",
+        )
+    except OverflowError:
+        # Un cierre en el borde del calendario no tiene fecha posterior que dar.
+        return None

@@ -7,10 +7,13 @@ siempre viene de un documento—.
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import (
     APIRouter,
     Depends,
     HTTPException,
+    Path,
     Query,
     Response,
     status,
@@ -157,22 +160,34 @@ class ReporteDatoResult(BaseModel):
     created_at: str
 
 
+async def _id_reportable(
+    id_externo: Annotated[str, Path(max_length=120)], response: Response
+) -> str:
+    """Como ``resolver_id_externo``, con el largo que admiten favoritos y descartes."""
+    return await id_vigente(id_externo, response)
+
+
 @router.post(
     "/licitaciones/{id_externo:path}/reportes",
     status_code=status.HTTP_201_CREATED,
     summary="Reportar un dato incorrecto de un expediente",
-    responses={401: {"description": "Autenticación inválida"}},
+    responses={
+        401: {"description": "Autenticación inválida"},
+        409: {"description": "Ya tienes abiertos todos los reportes que caben"},
+    },
 )
 async def post_reporte_dato(
     body: ReporteDatoBody,
     ctx: Principal = Depends(require_any_auth),
-    id_externo: str = Depends(resolver_id_externo),
+    id_externo: str = Depends(_id_reportable),
 ) -> ReporteDatoResult:
     """F6.2 — «este dato está mal», desde la ficha.
 
     No comprueba que el expediente exista: la corrección más valiosa es
     justamente la de una fila que no debería estar, y un 404 aquí convertiría
     un reporte legítimo en un error del usuario.
+
+    Repetir uno que sigue abierto devuelve el que ya había.
     """
     user_id = ctx.get("user_id")
     creado = await run_db(

@@ -365,23 +365,33 @@ def get_events_by_type(event_type: str, *, limit: int = 500) -> list[EventoDomin
 # ── Outbox: cola pendiente, reclamo por canal y métrica ──────────────────────
 
 
-def pending_events(limit: int = 200, *, tras_id: int = 0) -> list[EventoPendiente]:
-    """Eventos aún sin despachar, del más antiguo al más nuevo.
+def pending_events(limit: int = 200, *, salvo: Collection[int] = ()) -> list[EventoPendiente]:
+    """Eventos aún sin despachar, por turnos: el más antiguo de cada organización,
+    luego el segundo de cada una, y así.
 
-    ``tras_id`` pide el lote siguiente al que acabó en ese id: los que fallaron
-    siguen pendientes y sin él volverían a ocupar el lote.
+    La cola de una organización no retrasa a las demás. Los que no son de ninguna
+    comparten turno.
+
+    ``salvo`` son los ya intentados en la pasada: los que fallaron siguen pendientes
+    y volverían a ocupar el lote. Con turnos no sirve recordar el último id, porque
+    detrás de él quedan eventos más antiguos sin repartir.
 
     El orden es por ``id`` y no por ``created_at``: ``created_at`` es TEXT ISO
     y dos eventos escritos en el mismo milisegundo empatarían, mientras que la
-    secuencia de la tabla es total. Con un empate, el despachador podría
-    procesar dos veces la misma frontera al reanudar.
+    secuencia de la tabla es total.
     """
     with connect_read() as c:
         cur = c.execute(
-            "SELECT id, event_type, aggregate_id, aggregate_type, payload_json, "
-            "       actor_id, created_at, organization_id "
-            "FROM domain_events WHERE dispatched_at IS NULL AND id > %s ORDER BY id LIMIT %s",
-            (tras_id, limit),
+            # El turno se calcula solo con los ids: ordenar la cola entera con sus
+            # payloads costaría memoria para quedarse con un lote.
+            "WITH turnos AS ("
+            "  SELECT id, row_number() OVER (PARTITION BY organization_id ORDER BY id) AS turno "
+            "  FROM domain_events WHERE dispatched_at IS NULL AND id <> ALL(%s::int[])"
+            "), lote AS (SELECT id, turno FROM turnos ORDER BY turno, id LIMIT %s) "
+            "SELECT e.id, e.event_type, e.aggregate_id, e.aggregate_type, e.payload_json, "
+            "       e.actor_id, e.created_at, e.organization_id "
+            "FROM lote JOIN domain_events e ON e.id = lote.id ORDER BY lote.turno, e.id",
+            (list(salvo), limit),
         )
         return typed_rows(EventoPendiente, _con_payload(cur))
 
@@ -601,7 +611,13 @@ def mark_dispatched(
         return bool(cur.rowcount > 0)
 
 
-def caducar_pendientes(creados_antes_de: str, *, salvo: Collection[str] = ()) -> dict[str, int]:
+def caducar_pendientes(
+    creados_antes_de: str,
+    *,
+    salvo: Collection[str] = (),
+    sin_intento_antes_de: str | None = None,
+    vencen_hasta: str | None = None,
+) -> dict[str, int]:
     """Da por despachados, **sin entregarlos**, los pendientes anteriores a la marca.
 
     Devuelve el conteo por ``event_type`` de lo que caducó. Es la política de
@@ -622,6 +638,10 @@ def caducar_pendientes(creados_antes_de: str, *, salvo: Collection[str] = ()) ->
 
     ``salvo`` son tipos que no caducan nunca: los que su productor ya dio por
     avisados al escribirlos (``shared.events.TIPOS_SIN_CADUCIDAD``).
+
+    ``sin_intento_antes_de`` es la marca para los que no tienen ninguna fila en
+    ``domain_event_dispatches``: esperan turno, no se atascaron. Sin ella valen lo mismo,
+    y no se aplica a los que vencen (``vence`` del payload) hasta el día ``vencen_hasta``.
     """
     ahora = now_utc_iso()
     with connect() as c:
@@ -632,11 +652,22 @@ def caducar_pendientes(creados_antes_de: str, *, salvo: Collection[str] = ()) ->
         # sentencia siguiente lo cierra otra vez sin entregarlo.
         _reabrir_caducados(c, ahora)
         cur = c.execute(
-            "UPDATE domain_events SET dispatched_at = %s "
+            "UPDATE domain_events e SET dispatched_at = %s "
             "WHERE dispatched_at IS NULL AND created_at < %s "
             "AND NOT (event_type = ANY(%s)) "
+            "AND (created_at < %s OR EXISTS ("
+            "  SELECT 1 FROM domain_event_dispatches d WHERE d.event_id = e.id) "
+            # Con `CASE`: un payload ilegible tampoco puede hacer fallar la sentencia.
+            "  OR CASE WHEN pg_input_is_valid(payload_json, 'jsonb') "
+            "     THEN payload_json::jsonb ->> 'vence' <= %s END) "
             "RETURNING event_type",
-            (ahora, creados_antes_de, list(salvo)),
+            (
+                ahora,
+                creados_antes_de,
+                list(salvo),
+                sin_intento_antes_de or creados_antes_de,
+                vencen_hasta,
+            ),
         )
         return dict(Counter(str(fila[0]) for fila in cur.fetchall()))
 

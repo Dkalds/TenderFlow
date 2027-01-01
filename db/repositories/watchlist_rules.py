@@ -789,6 +789,54 @@ def _insertar_en(
     return int(row[0]) if row else 0
 
 
+#: Reglas de una persona entre todas sus organizaciones, en pausa incluidas. Cada una
+#: es una evaluación en el cierre, que es de todos, y otra al abrir Mi Watchlist.
+MAX_REGLAS_POR_PERSONA = 50
+
+
+class TopeDeReglasAlcanzado(Exception):
+    """La persona ya tiene las reglas que caben; el mensaje es para ella."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            f"Has llegado al máximo de {MAX_REGLAS_POR_PERSONA} reglas entre todas tus "
+            "organizaciones. Borra alguna que ya no uses."
+        )
+
+
+#: La regla no es de una organización donde ``{persona}`` solo lee o de la que salió.
+_PUEDE_BORRARLA = (
+    "(organization_id IS NULL OR EXISTS (SELECT 1 FROM organization_memberships m "
+    "  WHERE m.organization_id = watchlist_rules.organization_id AND m.user_id = {persona} "
+    "    AND m.status = 'active' AND m.role <> 'viewer'))"
+)
+
+#: Se creó sola. Recibe la ruta de su marca, :data:`_RUTA_POR_DEFECTO`.
+_POR_DEFECTO = (
+    "EXISTS (SELECT 1 FROM organizations o WHERE o.id = watchlist_rules.organization_id "
+    "  AND CASE WHEN pg_input_is_valid(o.settings_json, 'jsonb') "
+    "      THEN o.settings_json::jsonb #> %s @> to_jsonb(watchlist_rules.id) END)"
+)
+
+
+def _exigir_hueco(c: Connection[TupleRow], user_id: int, *, nuevas: int) -> None:
+    """Lanza :class:`TopeDeReglasAlcanzado` si con ``nuevas`` más se pasa del tope.
+
+    El cerrojo por persona dura lo que la transacción: en READ COMMITTED dos altas a la
+    vez no se ven al contar. Cuentan las que la persona puede borrar, salvo la alerta por
+    defecto, que nadie pidió. Las demás no gastan sitio, pero tampoco se evalúan más de
+    las que caben (:data:`_DENTRO_DEL_TOPE`).
+    """
+    c.execute("SELECT pg_advisory_xact_lock(hashtext('tope_reglas:' || %s))", (user_id,))
+    fila = c.execute(
+        f"SELECT COUNT(*) FROM watchlist_rules WHERE {_IDENT} "
+        f"AND {_PUEDE_BORRARLA.format(persona='%s')} AND NOT {_POR_DEFECTO}",
+        (user_id, user_id, user_id, _RUTA_POR_DEFECTO),
+    ).fetchone()
+    if fila and int(fila[0]) + nuevas > MAX_REGLAS_POR_PERSONA:
+        raise TopeDeReglasAlcanzado
+
+
 def insertar_regla(
     user_id: int,
     valores: ValoresRegla,
@@ -796,8 +844,12 @@ def insertar_regla(
     organization_id: int | None = None,
     visibility: str = "private",
 ) -> int:
-    """Persiste una regla nueva y devuelve su id."""
+    """Persiste una regla nueva y devuelve su id.
+
+    Lanza :class:`TopeDeReglasAlcanzado` si la persona ya tiene las que caben.
+    """
     with connect() as c:
+        _exigir_hueco(c, user_id, nuevas=1)
         return _insertar_en(
             c,
             user_id,
@@ -816,6 +868,7 @@ def insertar_regla(
 #: claves que declara ``OrganizationSettings``, así que esta no llega al GET, y
 #: el ``PUT`` fusiona en vez de reemplazar, así que tampoco la borra.
 MARCA_ALERTA_POR_DEFECTO = "alerta_por_defecto"
+_RUTA_POR_DEFECTO = [MARCA_ALERTA_POR_DEFECTO, "reglas"]
 
 
 def crear_reglas_por_defecto(
@@ -944,21 +997,6 @@ def reglas_que_recibe(user_id: int) -> list[FilaReglaRecibida]:
         return typed_rows(FilaReglaRecibida, rows_to_dicts(cur))
 
 
-def filas_de_reglas_activas() -> list[FilaRegla]:
-    """Las reglas activas de **todos** los usuarios, por id.
-
-    Barrido global a propósito: lo usa la priorización nocturna de la ficha del
-    pliego (``scheduler/jobs/documentos_embeddings.py``), que pregunta «¿este
-    expediente le importa a alguien?». El id resuelve el perfil del Radar
-    para las reglas privadas; no se lee el correo.
-    """
-    with connect_read() as c:
-        cur = c.execute(
-            f"SELECT {_COLS_REGLA}, user_id FROM watchlist_rules WHERE active = 1 ORDER BY id"
-        )
-        return typed_rows(FilaRegla, rows_to_dicts(cur))
-
-
 #: Una regla activa que todavía avisa a alguien. La privada deja de hacerlo si su
 #: dueño salió de la organización o tiene la cuenta de baja: el resumen lleva la
 #: capacidad del equipo. La compartida sigue, por los compañeros suscritos.
@@ -970,9 +1008,43 @@ _REGLA_VIVA = (
     "     AND m.status = 'active' AND u.deactivated_at IS NULL))"
 )
 
+#: De las activas de cada persona, :data:`MAX_REGLAS_POR_PERSONA`: primero las que gastan
+#: tope, así que esas entran siempre; luego las vivas. Las que se crearon solas van aparte.
+#: Recibe ``(_RUTA_POR_DEFECTO, MAX_REGLAS_POR_PERSONA)``.
+_DENTRO_DEL_TOPE = (
+    "id = ANY(ARRAY(SELECT id FROM (SELECT id, row_number() OVER ("
+    f"  PARTITION BY COALESCE(user_id::text, user_key), {_POR_DEFECTO} "
+    f"  ORDER BY {_PUEDE_BORRARLA.format(persona='watchlist_rules.user_id')} DESC, "
+    f"    ({_REGLA_VIVA}) DESC, id) AS puesto "
+    "  FROM watchlist_rules WHERE active = 1) por_persona WHERE puesto <= %s))"
+)
+
+
+def filas_de_reglas_activas() -> list[FilaRegla]:
+    """Las reglas activas de **todos** los usuarios, por id y con el tope de cada uno.
+
+    Barrido global a propósito: lo usa la priorización nocturna de la ficha del
+    pliego (``scheduler/jobs/documentos_embeddings.py``), que pregunta «¿este
+    expediente le importa a alguien?». El id resuelve el perfil del Radar
+    para las reglas privadas; no se lee el correo.
+    """
+    with connect_read() as c:
+        cur = c.execute(
+            f"SELECT {_COLS_REGLA}, user_id FROM watchlist_rules "
+            f"WHERE active = 1 AND {_DENTRO_DEL_TOPE} ORDER BY id",
+            (_RUTA_POR_DEFECTO, MAX_REGLAS_POR_PERSONA),
+        )
+        return typed_rows(FilaRegla, rows_to_dicts(cur))
+
+
+#: Primero la que más lleva sin evaluarse. La que nunca se evaluó cuenta desde el alta.
+_MAS_ESPERA = "COALESCE(last_notified_at, created_at), id"
+
 
 def filas_de_reglas_a_evaluar() -> list[dict[str, Any]]:
     """Las reglas activas con dueño y correo de entrega, para el job de avisos.
+
+    Primero la que más lleva sin evaluarse. De cada persona, las que caben en el tope.
 
     A diferencia de :func:`filas_de_reglas_activas`, trae ``user_key``,
     ``email`` y ``last_notified_at``: el job decide a quién avisar y cuándo.
@@ -980,13 +1052,20 @@ def filas_de_reglas_a_evaluar() -> list[dict[str, Any]]:
     """
     with connect_read() as c:
         try:
-            cur = c.execute(f"SELECT {_RULE_COLS} FROM watchlist_rules WHERE {_REGLA_VIVA}")
+            cur = c.execute(
+                f"SELECT {_RULE_COLS} FROM watchlist_rules "
+                f"WHERE {_REGLA_VIVA} AND {_DENTRO_DEL_TOPE} ORDER BY {_MAS_ESPERA}",
+                (_RUTA_POR_DEFECTO, MAX_REGLAS_POR_PERSONA),
+            )
             return rows_to_dicts(cur)
         except Exception as exc:
             if not _columna_ausente(exc):
                 raise
     with connect_read() as c:
-        cur = c.execute(f"SELECT {_RULE_COLS_LEGACY} FROM watchlist_rules WHERE active = 1")
+        cur = c.execute(
+            f"SELECT {_RULE_COLS_LEGACY} FROM watchlist_rules WHERE active = 1 "
+            f"ORDER BY {_MAS_ESPERA}"
+        )
         return rows_to_dicts(cur)
 
 
@@ -994,15 +1073,15 @@ def reglas_sin_evaluar(*, inmediatas: str, diarias: str, semanales: str) -> int:
     """Reglas activas cuya última evaluación es anterior al límite de su frecuencia.
 
     ``last_notified_at`` avanza en cada evaluación, haya coincidencias o no. Las
-    reglas sin ``user_id`` no cuentan: el job no las evalúa nunca.
+    reglas sin ``user_id`` o fuera del tope no cuentan: el job no las evalúa.
     """
     with connect_read() as c:
         total: int = c.execute(
             "SELECT COUNT(*) FROM watchlist_rules "
-            f"WHERE {_REGLA_VIVA} AND user_id IS NOT NULL "
+            f"WHERE {_REGLA_VIVA} AND {_DENTRO_DEL_TOPE} AND user_id IS NOT NULL "
             "  AND COALESCE(last_notified_at, created_at) < CASE frequency "
             "    WHEN 'immediate' THEN %s WHEN 'weekly' THEN %s ELSE %s END",
-            (inmediatas, semanales, diarias),
+            (_RUTA_POR_DEFECTO, MAX_REGLAS_POR_PERSONA, inmediatas, semanales, diarias),
         ).fetchone()[0]
     return total
 
@@ -1048,7 +1127,8 @@ def actualizar_regla(
 ) -> bool:
     """Reescribe una regla propia. ``False`` si no existe o no es del usuario.
 
-    ``visibility=None`` deja la que tenga: quien pausa una regla no la manda.
+    ``visibility=None`` deja la que tenga: quien pausa una regla no la manda. Volver a
+    encender una lanza :class:`TopeDeReglasAlcanzado` si la persona se pasa del tope.
     """
     # COALESCE: sin visibilidad nueva, la columna se queda como estaba.
     sets = (*_valores_set(valores), visibility)
@@ -1056,6 +1136,14 @@ def actualizar_regla(
     if visibility == "private":
         sql_sets += ", ultimo_aviso_equipo = NULL"
     with connect() as c:
+        if (
+            valores["active"]
+            and c.execute(
+                f"SELECT 1 FROM watchlist_rules WHERE id = %s AND {_IDENT} AND active = 0",
+                (rule_id, user_id, user_id),
+            ).fetchone()
+        ):
+            _exigir_hueco(c, user_id, nuevas=0)
         if organization_id is None:
             cur = c.execute(
                 f"UPDATE watchlist_rules SET {sql_sets} WHERE id = %s AND {_IDENT}",

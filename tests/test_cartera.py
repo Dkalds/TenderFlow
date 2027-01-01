@@ -59,6 +59,17 @@ from tests.dobles_tenencia import alcance_fijo
         pytest.param(None, None, 12, "meses", 0, (None, None), id="duracion-sin-inicio"),
         pytest.param("n/d", None, None, None, 0, (None, None), id="malformada"),
         pytest.param("2027-13-45", None, None, None, 0, (None, None), id="imposible"),
+        # Una duración que no lo es cuenta como ausente.
+        pytest.param(None, "2026-01-01", 9_000, "ANN", 0, (None, None), id="milenios"),
+        pytest.param(None, "2026-01-01", 10**400, "MON", 0, (None, None), id="descomunal"),
+        pytest.param(None, "2026-01-01", float("inf"), "MON", 0, (None, None), id="infinita"),
+        pytest.param(None, "2026-01-01", float("nan"), "MON", 0, (None, None), id="nan"),
+        # Y una suma que se sale del calendario, también.
+        pytest.param(None, "9999-01-01", 48, "MON", 0, (None, None), id="fin-tras-el-9999"),
+        pytest.param("9999-12-31", None, None, None, 12, (None, None), id="prorroga-tras-el-9999"),
+        pytest.param(
+            "9999-12-31", None, None, None, 0, ("9999-12-31", "publicada"), id="ultimo-dia"
+        ),
         # Lo que el usuario tiene delante ya no es lo que publicó la fuente.
         pytest.param("2027-03-31", None, None, None, 12, ("2028-03-31", "prorroga"), id="prorroga"),
         pytest.param(
@@ -105,6 +116,9 @@ def test_fin_efectivo(
         ("2027-05-31", ("2026-11-30", "2027-02-28")),
         (None, (None, None)),
         ("", (None, None)),
+        # Antes del año 1 no hay ventana que enseñar.
+        ("0001-01-01", (None, None)),
+        ("9999-12-31", ("9999-06-30", "9999-09-30")),
     ],
 )
 def test_la_ventana_de_relicitacion_es_un_intervalo(

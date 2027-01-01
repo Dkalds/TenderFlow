@@ -65,8 +65,8 @@ def test_que_es_un_fallo_de_infraestructura(counts: dict[str, Any], sistemico: b
 @pytest.fixture
 def casan(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     """El casado con reglas de vigilancia va a la BD: por defecto no casa nada."""
-    casado = MagicMock(return_value=[])
-    monkeypatch.setattr("services.watchlist_rules.ids_abiertas_que_casan", casado)
+    casado = MagicMock(return_value={})
+    monkeypatch.setattr("services.watchlist_rules.abiertas_por_organizacion", casado)
     return casado
 
 
@@ -279,9 +279,9 @@ def test_sin_redis_el_lote_no_crece(fichas: MagicMock) -> None:
 @pytest.mark.parametrize(
     ("casado", "llegan"),
     [
-        ({"return_value": ["EXP-R1", "EXP-R2"]}, ["EXP-R1", "EXP-R2"]),
+        ({"return_value": {"EXP-R1": {1}, "EXP-R2": {2}}}, {"EXP-R1": {1}, "EXP-R2": {2}}),
         # Si el casado falla, el lote sale con el orden de antes.
-        ({"side_effect": RuntimeError("scorer caído")}, []),
+        ({"side_effect": RuntimeError("scorer caído")}, {}),
     ],
     ids=["casan", "falla"],
 )
@@ -290,7 +290,7 @@ def test_el_selector_recibe_lo_que_casa_con_reglas_y_la_espera_entre_reintentos(
     casan: MagicMock,
     monkeypatch: pytest.MonkeyPatch,
     casado: dict[str, Any],
-    llegan: list[str],
+    llegan: dict[str, set[int]],
 ) -> None:
     monkeypatch.setattr(settings, "PLIEGO_FACTS_REINTENTO_DIAS", 3)
     casan.configure_mock(**casado)

@@ -149,7 +149,9 @@ def jobs_cierre_por_cola() -> bool:
 #: asignado» una oportunidad que se cerró hace diez días—, así que lo que supera
 #: esta antigüedad se marca como despachado **sin** entregarse, con su conteo en
 #: el log y en ``ops_events``. 48 h cubren un fin de semana con el cierre caído
-#: sin tirar nada que todavía se pueda leer como noticia.
+#: sin tirar nada que todavía se pueda leer como noticia. Lo que no ha tenido ni un
+#: intento, y no vence mañana o antes, espera más
+#: (``event_dispatch.ANTIGUEDAD_SIN_INTENTO_H``).
 EVENT_DISPATCH_MAX_AGE_HOURS_DEFAULT = 48
 
 

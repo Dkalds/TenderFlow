@@ -130,6 +130,24 @@ def test_cada_fecha_avisa_en_su_ventana_mas_proxima_y_una_sola_vez(
     assert _campana(monkeypatch, alice) == en_campana
 
 
+def test_si_el_reparto_se_retrasa_solo_se_pierde_el_aviso_de_un_plazo_encima(
+    monkeypatch: pytest.MonkeyPatch, organizacion: int, alice: int
+) -> None:
+    """Lo que tiene margen no se vuelve a emitir: si no sale tarde, no sale."""
+    manana, en_un_mes = (_iso_in(dias)[:10] for dias in (1, 28))
+    _favorito(alice, organizacion, "EXP-ENCIMA", fecha_limite=manana, fecha_fin=en_un_mes)
+    _favorito(alice, organizacion, "EXP-LEJOS", fecha_limite=en_un_mes, fecha_fin=manana)
+    assert _notificar_favoritos([alice], {}) == 4
+    with connect() as c:
+        c.execute("UPDATE domain_events SET created_at = %s", (_iso_in(-2.5),))
+
+    assert _campana(monkeypatch, alice) == [
+        ("deadline_30", "EXP-LEJOS"),
+        ("renovacion_30", "EXP-ENCIMA"),
+    ]
+    assert _notificar_favoritos([alice], {}) == 0
+
+
 def test_cambiar_la_hora_renueva_el_aviso_pero_no_repetir_el_instante(
     monkeypatch: pytest.MonkeyPatch, organizacion: int, alice: int
 ) -> None:

@@ -49,12 +49,16 @@ minutos (`SCHEDULER_EVENT_DISPATCH_INTERVAL_MINUTES`).
    `ingestion_cursors` (`outbox_documentos_nuevos`,
    `outbox_cuentas_publicaciones`); la primera pasada **fija el cursor en el
    máximo actual y no emite nada**.
-3. `caducar_viejos` — lo pendiente con más de `EVENT_DISPATCH_MAX_AGE_HOURS`
-   sale de la cola sin entregarse.
+3. `caducar_viejos` — sale de la cola sin entregarse lo que lleva más de
+   `EVENT_DISPATCH_MAX_AGE_HOURS` si ya se intentó o avisa de algo que vence mañana o
+   antes (`vence` en su payload), y lo demás que no tiene ningún canal reclamado, a los
+   siete días (`ANTIGUEDAD_SIN_INTENTO_H`).
 4. `dispatch_pending` — en lotes de 200, hasta vaciar la cola o gastar cinco
    minutos (`PRESUPUESTO_PASADA_S`); lo que no entre queda para la pasada
-   siguiente y se ve como `quedan=true` en `event_dispatch_done`. Un evento que
-   falla se intenta una vez por pasada. La pasada a demanda hace un solo lote.
+   siguiente y se ve como `quedan=true` en `event_dispatch_done`. Cada lote va por
+   turnos: el evento más antiguo de cada organización, luego el segundo de cada una; los
+   que no son de ninguna comparten turno. Un evento que falla se intenta una vez por
+   pasada. La pasada a demanda hace un solo lote.
 
 El paso va **después** de `watchlist_notify` (que escribe los eventos de reglas
 y de competidores, F3.4) y **antes** de `digests`, así que lo que el
@@ -68,16 +72,20 @@ vencido es ruido que enseña a ignorar el canal. Lo que supera la antigüedad
 máxima se marca `dispatched_at` sin pasar por ningún canal; el evento no se
 borra (sigue en `domain_events` para la cronología).
 
-La regla es permanente, no sólo del arranque: un evento atascado —un canal que
-falla pasada tras pasada, o el despachador apagado más de dos días— caduca
-igual en vez de salir tarde.
+La regla es permanente, no sólo del arranque: un evento que salió por un canal y se
+atasca en otro caduca a las `EVENT_DISPATCH_MAX_AGE_HOURS`. El que no tiene ninguna
+fila en `domain_event_dispatches` espera hasta siete días, porque lo normal es que la
+cola fuera larga y no le tocara; ahí entra también el que falla en todos sus canales,
+que se reintenta en cada pasada. El aviso de algo que vence mañana o antes no espera más
+que `EVENT_DISPATCH_MAX_AGE_HOURS`, se intentara o no: lo que dice del plazo ya no es
+verdad. El de un plazo con más margen sale tarde, porque su productor no lo repite.
 
 ## Variables
 
 | Variable | Defecto | Efecto |
 |---|---|---|
 | `EVENT_DISPATCH_ENABLED` | `1` | `0`/`false`/`off` apaga el paso (queda `skipped` en el resumen del cierre). Los eventos se siguen escribiendo y esperan en la cola. |
-| `EVENT_DISPATCH_MAX_AGE_HOURS` | `48` | Antigüedad máxima de entrega. Mínimo 1; un valor ilegible cae al defecto. |
+| `EVENT_DISPATCH_MAX_AGE_HOURS` | `48` | Antigüedad máxima de lo que ya se intentó y de los avisos de algo que vence mañana o antes. Lo demás espera siete días, o esto si es más. Mínimo 1; un valor ilegible cae al defecto. |
 
 Las dos se leen en cada pasada: cambiarlas no exige desplegar, sólo que el
 siguiente cierre las vea (variables del workflow o del entorno del runner).
@@ -98,18 +106,24 @@ siguiente cierre las vea (variables del workflow o del entorno del runner).
 
 - **Cola:** `/metrics` expone `domain_events_pending`; la alerta
   `DomainEventsBacklogHigh` salta con más de 1.000 durante una hora. Con el
-  paso cableado y la caducidad a 48 h, una cola alta significa que el paso no
-  está corriendo (cierre caído o `EVENT_DISPATCH_ENABLED=0`), no que se esté
-  acumulando trabajo.
+  paso cableado, una cola alta significa que no está corriendo (cierre caído o
+  `EVENT_DISPATCH_ENABLED=0`) o que entra más de lo que cabe en la pasada: lo dice
+  `quedan=true` en `event_dispatch_done`. De quién es:
+
+  ```sql
+  SELECT organization_id, COUNT(*), MIN(created_at) FROM domain_events
+  WHERE dispatched_at IS NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 20;
+  ```
 
 ## Apagar y volver a encender
 
 1. `EVENT_DISPATCH_ENABLED=0` en el entorno del cierre. El paso queda
    `skipped` y no se envía nada.
-2. Para encender, quitar la variable. En la primera pasada, lo que lleve más de
-   `EVENT_DISPATCH_MAX_AGE_HOURS` en cola caduca sin salir. Si la parada fue
-   corta y **sí** se quiere entregar lo acumulado, subir temporalmente
-   `EVENT_DISPATCH_MAX_AGE_HOURS` para esa pasada y devolverlo después.
+2. Para encender, quitar la variable. En la primera pasada sale lo escrito en los
+   últimos siete días, y de los avisos de algo que vence mañana o antes solo los de las
+   últimas `EVENT_DISPATCH_MAX_AGE_HOURS`; lo anterior caduca. Si la parada fue más larga y
+   **sí** se quiere entregar lo acumulado, subir temporalmente esa variable para esa
+   pasada y devolverla después: salen también los avisos de plazos que ya pasaron.
 
 ## Límites conocidos
 

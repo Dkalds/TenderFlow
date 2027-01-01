@@ -389,6 +389,20 @@ Límites que conviene tener presentes:
   la caché no cuenta. Las de más esperan hasta 20 s y solo entonces reciben un 429; con 20
   ya en espera, el 429 es inmediato. Un texto sin tres letras o cifras seguidas lleva además
   un techo de 10 s por sentencia (503 `query-timeout`), o el de la analítica si es más bajo.
+- **Trabajo que comparten todas las cuentas**: el volumen de una no le quita el turno a las
+  demás (`shared/turnos.py`).
+  - Reglas de alerta: 50 por persona entre las organizaciones donde puede escribir, sin
+    contar la que se crea sola (409 al pasarse, `MAX_REGLAS_POR_PERSONA`). De cada persona
+    se evalúan como mucho esas 50, cuenten o no para el tope, y las que se crearon solas. La
+    evaluación va por turnos de persona y para a los 300 s; la pasada siguiente sigue por la
+    persona a la que le tocaba, salga bien o mal lo que se evaluó antes.
+  - Reparto de eventos: cada lote coge por turnos los de cada organización, y lo que no
+    ha tenido ni un intento no caduca con el plazo de lo atascado, salvo los avisos de algo
+    que vence mañana o antes (`db/events.py`).
+  - Reportes de dato: 25 abiertos por persona (409 al pasarse, `MAX_REPORTES_ABIERTOS`),
+    y los 50 de cada pasada se reparten por turnos de persona.
+  - Pliegos: la descarga, el troceado y la ficha de cada noche, y las fichas que pide el
+    resumen diario, van por turnos de organización (`POR_TURNOS_SQL`).
 - **`ALLOW_SELF_REGISTRATION`** (alta abierta, sin probar el buzón) impide arrancar en prod y
   staging. En dev, el alta abierta no acepta las invitaciones pendientes de la dirección.
 - **SQL**: todas las consultas usan parámetros, y los identificadores interpolados se

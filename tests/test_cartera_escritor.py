@@ -224,6 +224,33 @@ def test_apply_escribe_solo_lo_que_cambia(repo: MagicMock) -> None:
     assert repo.upsert.call_count == 1
 
 
+def test_un_contrato_que_falla_no_deja_fuera_a_los_demas(repo: MagicMock) -> None:
+    ilegible = _fuente(pursuit_id=1, prorrogas="no-es-un-numero")
+    rechazado, bueno = (_fuente(pursuit_id=i, fecha_fin="2027-03-31") for i in (2, 3))
+    repo.fuentes_ganadas.return_value = [ilegible, rechazado, bueno]
+    repo.upsert.side_effect = [RuntimeError("la base lo rechaza"), None]
+
+    resumen = sincronizar_cartera(dry_run=False)
+
+    assert [c.kwargs["pursuit_id"] for c in repo.upsert.call_args_list] == [2, 3]
+    assert (resumen.ganadas, resumen.nuevos, resumen.fallidos) == (3, 1, 2)
+
+
+def test_el_paso_avisa_aunque_falle_un_contrato_y_despues_lo_dice(
+    monkeypatch: pytest.MonkeyPatch, repo: MagicMock, eventos: MagicMock
+) -> None:
+    """El paso acaba en error: es lo que ve el operador."""
+    monkeypatch.setattr(pasos, "_run_periodic", lambda _nombre, _ttl, fn: fn() or "ok")
+    monkeypatch.setattr(cartera, "hoy_peninsular", lambda: _HOY)
+    repo.fuentes_ganadas.return_value = [_fuente(prorrogas="no-es-un-numero")]
+    repo.vencen_entre.return_value = [_contrato()]
+
+    with pytest.raises(RuntimeError, match="1 contrato"):
+        pasos._run_cartera_avisos()
+
+    eventos.append_domain_event.assert_called_once()
+
+
 def test_el_fallo_del_escritor_no_rompe_el_cierre(repo: MagicMock) -> None:
     from services.pursuits import _registrar_en_cartera
 
@@ -275,6 +302,7 @@ def test_emite_un_evento_por_contrato_y_ventana(repo: MagicMock, eventos: MagicM
     tipo, agregado, tipo_agregado, payload = eventos.append_domain_event.call_args.args
     assert (tipo, agregado, tipo_agregado) == (EVENTO_CARTERA_VENCE, 11, "contrato_cartera")
     assert (payload["meses"], payload["fecha_fin"]) == (3, "2026-11-30")
+    assert payload["vence"] == "2026-11-30"
     assert payload["destinatarios"] == [42]
     assert eventos.append_domain_event.call_args.kwargs == {"organization_id": 3}
     # La consulta mira de mañana a seis meses vista.
@@ -337,6 +365,7 @@ def test_el_paso_diario_es_advisory() -> None:
 def test_el_paso_diario_sincroniza_antes_de_avisar(monkeypatch: pytest.MonkeyPatch) -> None:
     """Al revés, el aviso saldría con la fecha de fin anterior a la prórroga."""
     orden = MagicMock()
+    orden.sincronizar.return_value = cartera.ResumenSincronizacion()
     monkeypatch.setattr(pasos, "_run_periodic", lambda _nombre, _ttl, fn: fn() or "ok")
     monkeypatch.setattr(cartera, "sincronizar_cartera", orden.sincronizar)
     monkeypatch.setattr(cartera, "emitir_avisos_de_fin", orden.avisar)

@@ -232,6 +232,8 @@ def emitir_avisos_de_caducidad(hoy: date | None = None) -> int:
                 "tipo": tipo,
                 "categoria": categoria_de(tipo),
                 "vigente_hasta": vigente_hasta.isoformat(),
+                # «Ha caducado» vale aunque llegue tarde (`event_dispatch.caducar_viejos`).
+                "vence": vigente_hasta.isoformat() if dias >= 0 else None,
                 "umbral": umbral,
                 "dias_restantes": dias,
                 # `titulo`, `aviso_titulo` y `aviso_detalle` son lo que pintan

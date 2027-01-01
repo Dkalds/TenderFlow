@@ -109,11 +109,6 @@ class Resolucion(NamedTuple):
     regla: str
 
 
-def source_de(tipo: str) -> str:
-    """El ``source`` con el que se guarda un reporte de este tipo."""
-    return f"{PREFIJO_SOURCE}{tipo}"
-
-
 def registrar_reporte(
     *,
     id_externo: str,
@@ -121,20 +116,22 @@ def registrar_reporte(
     comentario: str | None,
     user_id: int | None,
 ) -> str:
-    """Guarda el reporte y devuelve su marca de tiempo.
+    """Guarda el reporte y devuelve su marca de tiempo, o la del que ya estaba abierto.
+
+    Lanza ``TopeDeReportesAlcanzado`` si la persona tiene abiertos los que caben.
 
     El comentario es opcional y va tal cual a ``nota``: es texto del usuario
     sobre un expediente concreto, así que **no** viaja a la telemetría (sólo
     el ``tipo``, que es categórico) y no se usa para nada automático.
     """
     datos = _repo.datos_reportables([id_externo]).get(id_externo)
-    creado = _repo.insert(
+    creado = _repo.insertar_reporte(
         expediente=id_externo,
-        relevante=False,
+        prefijo=PREFIJO_SOURCE,
+        tipo=tipo,
         nota=(comentario or "").strip()[:2000],
-        source=source_de(tipo),
         user_id=user_id,
-        reporte_huella=huella(tipo, datos),
+        huella=huella(tipo, datos),
     )
     log.info("dato_reportado", tipo=tipo, cola=COLA_POR_TIPO[tipo])
     return creado
@@ -243,14 +240,21 @@ def contrastar(
     return Resolucion(CORREGIDO, "la_fuente_dice_otra_cosa")
 
 
-def cerrar(reporte_id: int, *, estado: EstadoReporte, resuelto_por: str) -> bool:
+def cerrar(
+    reporte_id: int, *, estado: EstadoReporte, resuelto_por: str, creado_en: str | None = None
+) -> bool:
     """Cierra un reporte y avisa en la campana a quien lo envió.
 
-    ``resuelto_por`` es ``auto:<regla>`` o el id de quien decide en la consola
-    (ver ``FeedbackRepository.cerrar_reporte``). ``False`` si ya no se podía.
+    ``resuelto_por`` es ``auto:<regla>`` o el id de quien decide en la consola, y
+    ``creado_en``, el del reporte que contrastó la regla (ver
+    ``FeedbackRepository.cerrar_reporte``). ``False`` si ya no se podía.
     """
     reporte = _repo.cerrar_reporte(
-        reporte_id, prefijo=PREFIJO_SOURCE, estado=estado, resuelto_por=resuelto_por
+        reporte_id,
+        prefijo=PREFIJO_SOURCE,
+        estado=estado,
+        resuelto_por=resuelto_por,
+        creado_en=creado_en,
     )
     if reporte is None:
         return False

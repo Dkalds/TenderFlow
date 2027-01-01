@@ -20,7 +20,7 @@ módulo resuelve.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Final, Literal, TypedDict, get_args
@@ -194,10 +194,12 @@ def clasificar_cambio(
                 f"Antes era {formatear_euros(importe_viejo)}.",
             )
 
-    # Cajón. Lleva los campos para que el aviso genérico diga al menos qué
-    # tocaron, en vez de «algo cambió».
-    detalle = ", ".join(sorted(campos)[:5]) if campos else None
-    return Aviso("cambio", "Cambio en el expediente", detalle)
+    return aviso_generico(campos)
+
+
+def aviso_generico(campos: Iterable[str]) -> Aviso:
+    """El cajón. Lleva los campos para decir al menos qué tocaron, en vez de «algo cambió»."""
+    return Aviso("cambio", "Cambio en el expediente", ", ".join(sorted(campos)[:5]) or None)
 
 
 #: Los mismos nombres que `TIPO_LABELS` de `web/src/components/documentos-block.tsx`:

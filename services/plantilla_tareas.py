@@ -172,7 +172,10 @@ def vence_relativo(fecha_limite: object, dias_antes: int | None) -> str | None:
     limite = a_fecha(fecha_limite)
     if limite is None:
         return None
-    return (limite - timedelta(days=dias_antes)).isoformat()
+    try:
+        return (limite - timedelta(days=dias_antes)).isoformat()
+    except OverflowError:
+        return None
 
 
 def instanciar_en_pursuit(

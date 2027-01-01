@@ -524,6 +524,9 @@ que para un cron que no llegó.
 3. Con los tres en `ok`: `watchlist_rule_fallo` da la regla que lanza,
    `watchlist_rule_aviso_en_cola` la que espera al despachador, y `watchlist_digest_fallo`
    el correo que no sale ([correo-transaccional.md](correo-transaccional.md)).
+   `watchlist_rules_sin_tiempo` dice en `sin_mirar` cuántas no cupieron en los 300 s de la
+   pasada, y en `fallos` cuántas de las miradas fallaron. La siguiente sigue por la persona
+   a la que le tocaba; si se repite es que las reglas cuestan más de lo previsto.
 
 Una regla que se reactiva tras semanas en pausa, o que pasa de semanal a diaria, puede dar
 el aviso hasta que la evalúe la pasada siguiente.

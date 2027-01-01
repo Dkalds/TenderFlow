@@ -351,7 +351,12 @@ async def get_vencimientos(
     return await run_db(_leer)
 
 
-@router.post("", status_code=status.HTTP_201_CREATED, summary="Crear una regla")
+@router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    summary="Crear una regla",
+    responses={409: {"description": "La persona llegó al máximo de reglas"}},
+)
 async def post_rule(
     body: WatchlistRuleBody,
     idempotency_key: IdempotencyKeyConRespuesta = None,
@@ -412,7 +417,11 @@ async def post_rule(
     return CreatedId(**creado)
 
 
-@router.put("/{rule_id}", summary="Actualizar una regla propia")
+@router.put(
+    "/{rule_id}",
+    summary="Actualizar una regla propia",
+    responses={409: {"description": "Encenderla pasaría del máximo de reglas de la persona"}},
+)
 async def put_rule(
     rule_id: int,
     body: WatchlistRuleBody,

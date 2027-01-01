@@ -310,15 +310,21 @@ _UNIDADES: dict[Unidad, tuple[str, str]] = {
 
 
 def calcular(regla: ReglaRelativa, anclas: Anclas) -> tuple[date, str] | None:
-    """``(fecha, explicación)`` de un plazo relativo, o ``None`` sin ancla."""
+    """``(fecha, explicación)`` de un plazo relativo.
+
+    ``None`` sin ancla o si la cuenta se sale del calendario.
+    """
     desde: date | None = getattr(anclas, regla.ancla)
     if desde is None:
         return None
     dias = -regla.dias if regla.sentido == "antes" else regla.dias
-    if regla.unidad == "habiles":
-        fecha = sumar_dias_habiles(desde, dias)
-    else:
-        fecha = desde + timedelta(days=dias)
+    try:
+        if regla.unidad == "habiles":
+            fecha = sumar_dias_habiles(desde, dias)
+        else:
+            fecha = desde + timedelta(days=dias)
+    except OverflowError:
+        return None
     uno, varios = _UNIDADES[regla.unidad]
     cuantos = f"1 día {uno}" if regla.dias == 1 else f"{regla.dias} días {varios}"
     de, desde_texto = _NOMBRE_ANCLA[regla.ancla]

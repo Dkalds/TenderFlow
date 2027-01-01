@@ -98,7 +98,7 @@ def test_dispatch_pending_caduca_antes_de_repartir(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(
         event_dispatch,
         "pending_events",
-        lambda _limit, *, tras_id: orden.append("pendientes") or [],
+        lambda _limit, *, salvo: orden.append("pendientes") or [],
     )
 
     resultado = event_dispatch.dispatch_pending()

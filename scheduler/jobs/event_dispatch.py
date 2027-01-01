@@ -75,6 +75,12 @@ LOTE_POR_PASADA = 200
 #: solo lote cada 4 h, una cola grande caducaba (48 h) sin haberse entregado.
 PRESUPUESTO_PASADA_S = 300
 
+#: Cuántas horas espera un evento al que no le ha llegado el turno. Es más que
+#: ``EVENT_DISPATCH_MAX_AGE_HOURS`` porque el retraso es de la cola, no suyo, y tiene
+#: fin para que una parada larga no acabe en avisos de hace semanas. No vale para lo que
+#: vence mañana o antes (:func:`caducar_viejos`).
+ANTIGUEDAD_SIN_INTENTO_H = 7 * 24
+
 
 @dataclass(frozen=True)
 class Destinatario:
@@ -98,12 +104,12 @@ class ResultadoDespacho:
     correos_fallidos: int = 0
     webhooks: int = 0
     fallidos: int = 0
-    #: Pendientes más viejos que ``EVENT_DISPATCH_MAX_AGE_HOURS``: se dieron
-    #: por despachados sin entregarse (ver :func:`caducar_viejos`).
+    #: Pendientes que superaron su antigüedad máxima: se dieron por despachados
+    #: sin entregarse (ver :func:`caducar_viejos`).
     caducados: int = 0
-    #: Dónde acabó el último lote y si vino lleno: es lo que necesita
+    #: Los eventos ya intentados y si el último lote vino lleno: es lo que necesita
     #: ``dispatch_pending(continuar=…)`` para pedir el siguiente.
-    ultimo_id: int = 0
+    intentados: set[int] = field(default_factory=set)
     quedan: bool = False
 
 
@@ -1334,11 +1340,12 @@ def caducar_viejos(max_age_hours: int | None = None) -> int:
     (``domain_events_caducados``), que es la métrica que sobrevive a los
     runners efímeros de Actions.
 
-    La misma regla vale después del arranque: un evento que se queda atascado
-    —un canal que falla pasada tras pasada, o el despachador apagado con
-    ``EVENT_DISPATCH_ENABLED=0`` más de dos días— caduca igual en vez de salir
-    tarde. El evento no se borra: sigue en ``domain_events`` para la
-    cronología y la auditoría, sólo deja de estar pendiente.
+    La misma regla vale después del arranque para un evento que se queda atascado
+    con algún canal ya reclamado. El que no tiene ninguno no llegó tarde: no le
+    tocó, así que espera hasta ``ANTIGUEDAD_SIN_INTENTO_H``; salvo que avise de algo
+    que vence mañana o antes (``vence`` en su payload), porque lo que dice del plazo ya
+    no es verdad. Con más margen sale tarde. El evento no se borra: sigue en
+    ``domain_events`` para la cronología y la auditoría, sólo deja de estar pendiente.
 
     Excepción: ``shared.events.TIPOS_SIN_CADUCIDAD`` (alertas de watchlist),
     cuyo productor ya movió la ventana al escribir el evento. Caducarlos
@@ -1348,11 +1355,19 @@ def caducar_viejos(max_age_hours: int | None = None) -> int:
 
     from config.settings import event_dispatch_max_age_hours
     from db.events import caducar_pendientes
+    from shared.dates import hoy_peninsular
     from shared.events import TIPOS_SIN_CADUCIDAD
 
     horas = max_age_hours if max_age_hours is not None else event_dispatch_max_age_hours()
-    limite = (now_utc() - timedelta(hours=max(1, int(horas)))).isoformat()
-    conteo = caducar_pendientes(limite, salvo=TIPOS_SIN_CADUCIDAD)
+    horas = max(1, int(horas))
+    ahora = now_utc()
+    sin_intento = ahora - timedelta(hours=max(horas, ANTIGUEDAD_SIN_INTENTO_H))
+    conteo = caducar_pendientes(
+        (ahora - timedelta(hours=horas)).isoformat(),
+        salvo=TIPOS_SIN_CADUCIDAD,
+        sin_intento_antes_de=sin_intento.isoformat(),
+        vencen_hasta=(hoy_peninsular(ahora) + timedelta(days=1)).isoformat(),
+    )
     total = sum(conteo.values())
     if total:
         log.warning("event_dispatch_caducados", total=total, horas=horas, por_tipo=conteo)
@@ -1393,10 +1408,11 @@ def dispatch_pending(
     cache = _CachePasada()
     token = _CACHE_PASADA.set(cache)
     try:
-        lote = pending_events(limit, tras_id=resultado.ultimo_id)
+        lote = pending_events(limit, salvo=resultado.intentados)
         resultado.quedan = len(lote) >= limit
         for evento in lote:
-            event_id = resultado.ultimo_id = int(evento["id"])
+            event_id = int(evento["id"])
+            resultado.intentados.add(event_id)
             spec = CATALOGO.get(str(evento.get("event_type") or ""))
             if spec is None:
                 # Eventos de log (``cache.invalidated``, la señal de tecnología, lo

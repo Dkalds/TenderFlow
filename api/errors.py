@@ -18,6 +18,8 @@ from psycopg.errors import QueryCanceled
 from pydantic import TypeAdapter
 
 from api import errores_registrados
+from db.repositories.feedback import TopeDeReportesAlcanzado
+from db.repositories.watchlist_rules import TopeDeReglasAlcanzado
 from llm.budget import IAApagada, LLMBudgetExceeded
 from observability.logging import get_logger
 from services import cartera, cuentas, obligaciones_contrato, organizations, pursuits
@@ -55,6 +57,8 @@ _ESTADO_DEL_RECHAZO: dict[type[Exception], int] = {
     cuentas.CuentaNombreOcupadoError: 409,
     cuentas.UltimoOrganoError: 409,
     cuentas.EtiquetaLimiteError: 409,
+    TopeDeReglasAlcanzado: 409,
+    TopeDeReportesAlcanzado: 409,
     CuotaDeJobsExcedida: 429,
 }
 

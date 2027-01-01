@@ -3544,6 +3544,8 @@ export interface paths {
          *     No comprueba que el expediente exista: la corrección más valiosa es
          *     justamente la de una fila que no debería estar, y un 404 aquí convertiría
          *     un reporte legítimo en un error del usuario.
+         *
+         *     Repetir uno que sigue abierto devuelve el que ya había.
          */
         post: operations["post_reporte_dato_api_v1_licitaciones__id_externo__reportes_post"];
         delete?: never;
@@ -32712,6 +32714,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description Ya tienes abiertos todos los reportes que caben */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description La petición no pasó la validación (``errors`` por campo). */
             422: {
                 headers: {
@@ -42154,6 +42165,15 @@ export interface operations {
                     "application/json": components["schemas"]["CreatedId"];
                 };
             };
+            /** @description La persona llegó al máximo de reglas */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description La petición no pasó la validación (``errors`` por campo). */
             422: {
                 headers: {
@@ -42405,6 +42425,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatusOk"];
+                };
+            };
+            /** @description Encenderla pasaría del máximo de reglas de la persona */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */

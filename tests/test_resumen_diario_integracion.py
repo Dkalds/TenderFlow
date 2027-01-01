@@ -203,6 +203,24 @@ def test_una_regla_que_casa_muchas_no_llena_la_cola(pendiente) -> None:
     assert segunda.run_after - primera.run_after == timedelta(seconds=90)
 
 
+def test_cada_organizacion_tiene_su_turno_en_las_fichas_del_resumen(pendiente) -> None:
+    """Lo que cierra antes manda dentro de cada una, no entre ellas."""
+    _, regla = pendiente
+    otra, org_otra = crear_usuario_con_organizacion("otra@example.test")
+    regla_otra = create_rule(otra, WatchlistRule(keyword="soporte"), organization_id=org_otra)
+    manana = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    for i in range(MAX_FICHAS_POR_PASADA + 1):
+        _en_el_resumen(f"MUCHAS-{i:02d}", regla=regla, plazo=manana)
+        sembrar_documento(f"MUCHAS-{i:02d}", status="pending")
+    _en_el_resumen("LA-OTRA", regla=regla_otra, plazo="2099-01-01", user_id=otra)
+    sembrar_documento("LA-OTRA", status="pending")
+
+    pedidas = [jobs.obtener(job_id) for job_id in pedir_fichas_que_faltan()]
+
+    assert len(pedidas) == MAX_FICHAS_POR_PASADA
+    assert [p.payload["licitacion_id"] for p in pedidas if p][:2] == ["MUCHAS-00", "LA-OTRA"]
+
+
 @pytest.mark.usefixtures("pendiente", "_hora_de_entrega")
 @pytest.mark.parametrize("falla", ["pedir", "esperar", "nadie_la_hace"])
 def test_sin_la_ficha_el_correo_sale_igual(envio, falla: str) -> None:

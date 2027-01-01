@@ -69,6 +69,7 @@ def test_una_plantilla_invalida_se_rechaza(tareas: list[dict[str, Any]]) -> None
         # Sin fecha límite no se inventa plazo.
         (None, 5, None),
         ("2026-10-20", None, None),
+        ("0001-01-01", 5, None),
     ],
 )
 def test_el_plazo_es_relativo_a_la_fecha_limite(

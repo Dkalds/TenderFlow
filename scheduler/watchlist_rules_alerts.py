@@ -25,9 +25,11 @@ tabla ``watchlist_rules`` (RFC ux-mi-watchlist, increment 4).
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime
 from typing import Any
 
+from db.database import get_cursor, set_cursor
 from db.events import agregados_pendientes, append_domain_event
 from db.repositories.watchlist_rules import (
     encolar_escalados,
@@ -38,6 +40,7 @@ from observability import get_logger
 from scheduler.frecuencia_avisos import toca_avisar
 from scheduler.pipeline_pasos import _contar_error
 from services.watchlist_rules import WatchlistRule, buscar_desde, matches_since
+from shared.turnos import por_turnos
 from shared.types import JsonDict
 
 log = get_logger(__name__)
@@ -45,6 +48,14 @@ log = get_logger(__name__)
 #: Coincidencias por evento. No es un tope: una regla con más emite varios.
 #: Acota el cuerpo del webhook y las filas de campana de cada reparto.
 _TAMANO_PAGINA = 500
+
+#: Tiempo de una pasada, que se mira entre regla y regla. El cierre es un proceso con 45
+#: minutos y detrás van el reparto de eventos y los resúmenes: lo que no quepa conserva
+#: su ventana, y la pasada siguiente sigue por la persona a la que le tocaba.
+PRESUPUESTO_PASADA_S = 300
+
+#: Fila de ``ingestion_cursors`` con la última persona atendida en una pasada sin tiempo.
+_CURSOR_TURNO = "watchlist_rules_turno"
 
 #: El evento de una regla con matches nuevos, con la regla como agregado.
 _EVENTO = "watchlist_rule.matched"
@@ -71,9 +82,27 @@ def check_rules_and_notify(*, tamano_pagina: int = _TAMANO_PAGINA) -> int:
 
     en_cola = agregados_pendientes(_EVENTO, _AGREGADO)
     alerted = 0
-    tocan = [r for r in rules if toca_avisar(r.get("last_notified_at"), r.get("frequency"), now)]
+    # El turno es por persona, en orden de id desde la que sigue a la última atendida; las
+    # reglas que nadie conserva comparten uno. Las de cada una, por la que más lleva esperando.
+    ultima = int((get_cursor(_CURSOR_TURNO) or {}).get("last_entry_id") or 0)
+    rules.sort(key=lambda r: ((r.get("user_id") or 0) <= ultima, r.get("user_id") or 0))
+    tocan = por_turnos(
+        (r for r in rules if toca_avisar(r.get("last_notified_at"), r.get("frequency"), now)),
+        lambda r: r.get("user_id"),
+    )
     fallos = 0
-    for row in tocan:
+    limite = time.monotonic() + PRESUPUESTO_PASADA_S
+    for miradas, row in enumerate(tocan):
+        if time.monotonic() >= limite:
+            # Sin lanzar: `digests` depende de este paso, y lo ya evaluado tiene que salir.
+            log.warning(
+                "watchlist_rules_sin_tiempo",
+                miradas=miradas,
+                fallos=fallos,
+                sin_mirar=len(tocan) - miradas,
+            )
+            set_cursor(_CURSOR_TURNO, last_entry_id=str(tocan[miradas - 1].get("user_id") or 0))
+            break
         try:
             alerted += _evaluar_regla(row, now, tamano_pagina, en_cola)
         except Exception:
@@ -88,9 +117,9 @@ def check_rules_and_notify(*, tamano_pagina: int = _TAMANO_PAGINA) -> int:
     except Exception:
         _contar_error("escalado_reglas_equipo")
         log.warning("watchlist_rules_escalado_failed", exc_info=True)
-    # Varias y ninguna sale: no es una regla rota, es la evaluación. Con una sola
-    # no se distingue, y no puede dejar sin resumen a los demás: la ve el
-    # healthcheck (`reglas_sin_evaluar`).
+    # Varias y ninguna sale: no es una regla rota, es la evaluación. Con una sola, o si
+    # quedaron otras sin mirar, no se distingue, y no puede dejar sin resumen a los
+    # demás: la ve el healthcheck (`reglas_sin_evaluar`).
     if fallos > 1 and fallos == len(tocan):
         raise RuntimeError(f"Fallaron las {fallos} reglas que tocaba evaluar")
     return alerted

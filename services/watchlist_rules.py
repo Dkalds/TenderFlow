@@ -1321,7 +1321,20 @@ def ids_abiertas_que_casan(
     hoy_iso: str | None = None,
     estricta: bool = False,
 ) -> list[str]:
+    """Los expedientes de :func:`abiertas_por_organizacion`, sin decir de quién."""
+    return list(abiertas_por_organizacion(reglas, hoy_iso=hoy_iso, estricta=estricta))
+
+
+def abiertas_por_organizacion(
+    reglas: Sequence[WatchlistRule] | None = None,
+    *,
+    hoy_iso: str | None = None,
+    estricta: bool = False,
+) -> dict[str, set[int | None]]:
     """``id_externo`` abiertos con plazo vigente que casan con alguna regla.
+
+    Con cada uno, las organizaciones de las reglas con las que casa: el lote de
+    pliegos se reparte por turnos entre ellas.
 
     Es la selección de D52 (plan 2026-10): la ficha del pliego nocturna va
     primero a lo que el resumen diario va a enseñar. Cada regla se evalúa con
@@ -1344,14 +1357,14 @@ def ids_abiertas_que_casan(
     """
     if reglas is None:
         reglas = reglas_activas()
-    vistos: dict[str, None] = {}
-    evaluadas: set[tuple[object, ...]] = set()
+    casan: dict[str, set[int | None]] = {}
+    evaluadas: dict[tuple[object, ...], list[str]] = {}
     for regla in reglas:
         clave = clave_predicado_regla(regla)
-        if clave in evaluadas:
-            continue
         try:
-            if regla.banda_min:
+            if clave in evaluadas:
+                ids = evaluadas[clave]
+            elif regla.banda_min:
                 ids = _ids_desde_banda(regla, hoy_iso=hoy_iso)
             else:
                 ids = ids_que_casan(
@@ -1371,9 +1384,10 @@ def ids_abiertas_que_casan(
             if estricta:
                 raise
             continue
-        evaluadas.add(clave)
-        vistos.update(dict.fromkeys(ids))
-    return list(vistos)
+        evaluadas[clave] = ids
+        for lic in ids:
+            casan.setdefault(lic, set()).add(regla.organization_id)
+    return casan
 
 
 def matches_since(

@@ -8,8 +8,10 @@ despachador. :func:`_pasada` hace lo que el cierre canónico: una cosa y despué
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
+from structlog.testing import capture_logs
 
 import db.webhooks as salida
 from config import settings
@@ -117,6 +119,74 @@ def test_ni_la_pausada_ni_la_recien_avisada_se_evaluan():
 
     assert alertas.check_rules_and_notify() == 0
     assert _eventos() == []
+
+
+def test_sin_tiempo_para_todas_cada_persona_tiene_su_turno(monkeypatch):
+    """Tres reglas de Ana no dejan sin mirar la de Berta, y lo que falta va después."""
+    ana, org_ana = crear_usuario_con_organizacion("ana@example.test")
+    berta, org_berta = crear_usuario_con_organizacion("berta@example.test")
+    a1, a2, a3 = (
+        create_rule(ana, WatchlistRule(keyword=f"SAP {n}"), organization_id=org_ana)
+        for n in range(3)
+    )
+    b1 = create_rule(berta, WatchlistRule(keyword="ERP"), organization_id=org_berta)
+    # La que más lleva sin mirarse abre el turno de Ana; la recién creada, no.
+    _ultimo_aviso(a3, _hace(9))
+
+    miradas: list[int] = []
+    original = alertas.matches_since
+
+    def _lenta(regla, *args, **kwargs):
+        miradas.append(regla.id)
+        return original(regla, *args, **kwargs)
+
+    # Cada regla gasta la mitad del tiempo de la pasada.
+    reloj = SimpleNamespace(monotonic=lambda: float(len(miradas)))
+    monkeypatch.setattr(alertas, "matches_since", _lenta)
+    monkeypatch.setattr(alertas, "time", reloj, raising=False)
+    monkeypatch.setattr(alertas, "PRESUPUESTO_PASADA_S", 2, raising=False)
+
+    with capture_logs() as registro:
+        assert alertas.check_rules_and_notify() == 0
+    assert miradas == [a3, b1]
+    (corte,) = [r for r in registro if r["event"] == "watchlist_rules_sin_tiempo"]
+    assert corte["sin_mirar"] == 2
+
+    monkeypatch.setattr(reloj, "monotonic", lambda: float(len(miradas) - 2))
+    assert alertas.check_rules_and_notify() == 0
+    assert miradas == [a3, b1, a1, a2]
+
+
+def test_la_pasada_que_se_corta_sigue_por_la_persona_siguiente(monkeypatch):
+    """Tres personas y dos turnos por pasada: también le llega a la última si fallan las demás."""
+    ana, berta, clara = (
+        create_rule(persona, WatchlistRule(keyword="SAP"), organization_id=organizacion)
+        for persona, organizacion in (
+            crear_usuario_con_organizacion(f"{nombre}@example.test")
+            for nombre in ("ana", "berta", "clara")
+        )
+    )
+    miradas: list[int] = []
+
+    def _falla_salvo_la_de_clara(regla, *_args, **_kwargs):
+        miradas.append(regla.id)
+        if regla.id != clara:
+            raise RuntimeError("timeout")
+        return []
+
+    monkeypatch.setattr(alertas, "matches_since", _falla_salvo_la_de_clara)
+    monkeypatch.setattr(
+        alertas, "time", SimpleNamespace(monotonic=lambda: float(len(miradas))), raising=False
+    )
+    monkeypatch.setattr(alertas, "PRESUPUESTO_PASADA_S", 2, raising=False)
+
+    # Sin tiempo para todas no se sabe si fallan todas: el paso no acaba en error.
+    assert alertas.check_rules_and_notify() == 0
+    assert miradas == [ana, berta]
+
+    assert alertas.check_rules_and_notify() == 0
+    assert miradas == [ana, berta, clara, ana]
+    assert _ventana(clara) is not None
 
 
 def test_aplica_importe_maximo_provincia_y_cierre():

@@ -13,10 +13,16 @@ from urllib.parse import quote
 
 import pytest
 
-from db.repositories.feedback import FeedbackRepository
+from db.repositories.feedback import FeedbackRepository, TopeDeReportesAlcanzado
 from db.repositories.licitaciones import PREFIJO_REPORTE, LicitacionRepository
 from services.analytics.quality import get_quality
-from services.reportes_dato import COLA_POR_TIPO, PREFIJO_SOURCE, TipoReporte, registrar_reporte
+from services.reportes_dato import (
+    COLA_POR_TIPO,
+    PREFIJO_SOURCE,
+    TipoReporte,
+    cerrar,
+    registrar_reporte,
+)
 from tests.claves import clave_de_prueba
 from tests.empresas_comun import filas
 from tests.escenarios import sembrar_licitacion
@@ -103,6 +109,59 @@ def test_el_acuse_nombra_la_cola_y_el_reporte_queda_guardado(client, autor, tipo
         # Señal negativa y sin tecnología, para que nadie la lea como etiqueta.
         (id_externo, 0, "revisadlo", None, f"reporte:{tipo}", user_id, cuerpo["created_at"])
     ]
+
+
+def test_repetir_un_reporte_abierto_devuelve_el_que_ya_habia(client, autor):
+    """Quien pulsa dos veces recibe su acuse, y lo que añade la segunda no se pierde."""
+    _, cabeceras = autor
+
+    def reportar(**cuerpo: str) -> str:
+        respuesta = client.post(_url("REP-DOS"), json={"tipo": "ccaa", **cuerpo}, headers=cabeceras)
+        assert respuesta.status_code == 201
+        return respuesta.json()["created_at"]
+
+    primero = reportar(comentario="es Aragón")
+    assert reportar() == reportar(comentario="es Aragón") == primero
+    assert reportar(comentario="provincia de Teruel") == primero
+    assert _feedback("nota") == [("es Aragón\nprovincia de Teruel",)]
+
+    # Otro tipo es otro reporte, y uno ya cerrado se puede volver a enviar.
+    client.post(_url("REP-DOS"), json={"tipo": "importe"}, headers=cabeceras)
+    ((reporte_id,),) = filas("SELECT id FROM ml_feedback WHERE source = 'reporte:ccaa'")
+    assert cerrar(int(reporte_id), estado="corregido", resuelto_por="auto:x")
+    assert reportar() != primero
+    assert len(_feedback()) == 3
+
+
+def test_los_reportes_abiertos_de_una_persona_tienen_tope(client, autor, monkeypatch):
+    monkeypatch.setattr("db.repositories.feedback.MAX_REPORTES_ABIERTOS", 2)
+    user_id, cabeceras = autor
+    otra = crear_usuario("reportes-otra@example.test")
+    registrar_reporte(id_externo="REP-A", tipo="ccaa", comentario=None, user_id=otra)
+
+    altas = [
+        client.post(_url(f"REP-{n}"), json={"tipo": "ccaa"}, headers=cabeceras) for n in range(3)
+    ]
+
+    assert [alta.status_code for alta in altas] == [201, 201, 409]
+    assert "2 reportes" in altas[2].json()["detail"]
+    assert _feedback("user_id") == [(otra,), (user_id,), (user_id,)]
+
+
+def test_los_reportes_sin_persona_comparten_tope_y_no_se_juntan(tmp_db, monkeypatch):
+    monkeypatch.setattr("db.repositories.feedback.MAX_REPORTES_ABIERTOS", 2)
+    _reportar("REP-A", "ccaa", "uno")
+    _reportar("REP-A", "ccaa", "dos")
+
+    with pytest.raises(TopeDeReportesAlcanzado):
+        _reportar("REP-B", "ccaa")
+    assert _feedback("nota") == [("uno",), ("dos",)]
+
+
+def test_un_id_mas_largo_que_cualquier_expediente_no_se_guarda(client, autor):
+    respuesta = client.post(_url("X" * 121), json={"tipo": "ccaa"}, headers=autor[1])
+    assert respuesta.status_code == 422
+    assert _feedback() == []
 
 
 def test_lo_reportado_aparece_en_la_vista_de_calidad(client, autor):
