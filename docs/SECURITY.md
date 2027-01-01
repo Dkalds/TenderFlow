@@ -17,7 +17,7 @@ se mide sola: ver [Edad de los secretos](#edad-de-los-secretos).
 | Variable | Alcance | Dónde vive | Procedimiento |
 |---|---|---|---|
 | `DATABASE_URL` | Credenciales Postgres/Supabase (user:pass embebidos) | GitHub Secrets + Render env + `.env` | [Postgres / Supabase](#postgres--supabase-database_url) |
-| `DATABASE_ADMIN_URL` | DSN del rol DUEÑO del schema: el único con DDL y el único que bypassa la RLS de `v52` | **Solo** GitHub Secrets (lo usan `migrate.yml`, también llamado desde `entrega.yml`, y, para leer, el simulacro de `mantenimiento-mensual.yml`). Nunca en Render ni en el `.env` de la API. **No la mide nadie**: con DDL, no se lleva a otro workflow para saber su edad | [Rol administrador](#rol-administrador-database_admin_url) |
+| `DATABASE_ADMIN_URL` | DSN del rol DUEÑO del schema: el único con DDL y el único que bypassa la RLS de `v52` | **Solo** GitHub Secrets (lo usan `migrate.yml`, también llamado desde `entrega.yml`, y, para leer, el simulacro de `mantenimiento-mensual.yml` y la mudanza de `mudar-region.yml`). Nunca en Render ni en el `.env` de la API. **No la mide nadie**: con DDL, no se lleva a otro workflow para saber su edad | [Rol administrador](#rol-administrador-database_admin_url) |
 | `ALERT_SMTP_PASSWORD` | App Password de Gmail (16 chars) | GitHub Secrets + Render env + `.env` | [Correo](#correo-alert_smtp_password-y-email_api_key) |
 | `EMAIL_API_KEY` | Clave del ESP (Resend / Postmark) cuando `EMAIL_BACKEND` no es `smtp`; sólo permiso de envío | Render env (dashboard) + `.env`; si el healthcheck de GitHub Actions cambia de backend, también GitHub Secrets | [Correo](#correo-alert_smtp_password-y-email_api_key) |
 | `GOOGLE_CLIENT_SECRET` | Login con Google | Render env (API y MCP) | [Google OAuth](#google-oauth-google_client_secret) |
@@ -59,6 +59,7 @@ Se cambian si se filtran o si cambia lo que nombran, no por fecha. No avisan.
 | `SUPABASE_ACCESS_TOKEN` | Opcional, solo en GitHub Secrets: lee las copias del proveedor en `mantenimiento-mensual.yml`; caduca solo |
 | `VERCEL_TOKEN` | Opcional, solo en GitHub Secrets: lee la factura en `mantenimiento-mensual.yml`; caduca solo |
 | `VERCEL_TEAM_ID` | Identificador del equipo |
+| `MUDANZA_DATABASE_URL` | Temporal, solo en GitHub Secrets: dueño de la base nueva mientras `mudar-region.yml` la llena. Se borra al acabar la mudanza |
 | `ALERTMANAGER_WEBHOOK_URL` | URL de destino de avisos, no da acceso a datos |
 | `SENTRY_DSN` | Solo permite enviar errores, no leerlos |
 | `PSCP_APP_TOKEN` | Identifica la cuota en un portal de datos abiertos |

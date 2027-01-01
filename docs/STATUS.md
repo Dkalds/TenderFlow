@@ -27,6 +27,7 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 | [`ml-entrenar.yml`](../.github/workflows/ml-entrenar.yml) | Entrenar y publicar modelos ML |  |  | `10 3 1 * *`, `10 11 1 * *` | sí |  |
 | [`ml-scoring.yml`](../.github/workflows/ml-scoring.yml) | ML scoring predicciones |  |  | `13 7 * * *` | sí | al terminar «Scrape PLACSP diario (ATOM live feed + conectores)» |
 | [`modelos-ia.yml`](../.github/workflows/modelos-ia.yml) | Modelos de IA (probar y relevar) |  |  | `43 5 * * *` | sí |  |
+| [`mudar-region.yml`](../.github/workflows/mudar-region.yml) | Mudar la base de región |  |  |  | sí |  |
 | [`mutation-sample.yml`](../.github/workflows/mutation-sample.yml) | Mutation sample |  |  | `0 4 * * 0` | sí |  |
 | [`nivel1.yml`](../.github/workflows/nivel1.yml) | Clasificador de informática (examinar, entrenar, activar) |  |  | `8 2 * * *` | sí |  |
 | [`operaciones-datos.yml`](../.github/workflows/operaciones-datos.yml) | Operaciones manuales de datos |  |  |  | sí |  |

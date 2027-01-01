@@ -37,8 +37,8 @@ from observability.acciones_github import anotar  # noqa: E402
 from scripts.entregas import motivo_de_retirada, salida  # noqa: E402
 from shared.github_actions import eventos_de  # noqa: E402
 
-#: Los workflows que escriben en la BD de producción, y la copia mensual, cuya
-#: transacción larga haría caducar el `lock_timeout` de la migración.
+#: Los workflows que escriben en la BD de producción, y las copias (la mensual y la
+#: mudanza), cuya transacción larga haría caducar el `lock_timeout` de la migración.
 PLANO_DE_DATOS = (
     "scrape-daily.yml",
     "scrape-bulk.yml",
@@ -50,6 +50,7 @@ PLANO_DE_DATOS = (
     "modelos-ia.yml",
     "nivel1.yml",
     "mantenimiento-mensual.yml",
+    "mudar-region.yml",
 )
 
 # Cada vuelta hace unas veinte peticiones, y `github.token` admite mil por hora.

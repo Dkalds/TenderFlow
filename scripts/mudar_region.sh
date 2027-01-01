@@ -6,6 +6,9 @@
 # Pide las dos conexiones y sus contraseñas: no las muestra ni las guarda. Copia,
 # restaura, repone los permisos y compara las dos bases; se para al primer error.
 #
+# Sin terminal (`mudar-region.yml`), las conexiones llegan en `MUDANZA_ORIGEN` y
+# `MUDANZA_DESTINO`, con la contraseña dentro, y el modo en `MUDANZA_MODO`.
+#
 # Del origen solo lee. Si sus roles `tenderflow_*` pueden entrar, es un ensayo. El
 # día del cambio se cierran antes a mano, y entonces exige que las filas cuadren
 # exactas y pide las contraseñas de los roles en el destino.
@@ -18,6 +21,7 @@ umask 077
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 ROLES=(tenderflow_app tenderflow_mcp tenderflow_mcp_app)
+MODO_PEDIDO=${MUDANZA_MODO:-}
 
 morir() {
     echo "ERROR: $*" >&2
@@ -29,19 +33,35 @@ paso() {
     echo "[$((SECONDS / 60)) min] $*"
 }
 
-# Deja en CONEXION la cadena sin contraseña y en CLAVE lo que se teclee.
+# Un error de COPY o de un índice único cita la fila, y el log de GitHub es público:
+# solo salen las líneas que nombran objetos.
+sin_filas() {
+    "$@" 2>"$CARPETA/errores" && return
+    sed -nE '/^pg_(dump|restore): /{s/\(.*/(…)/;p}' "$CARPETA/errores" | head -30 >&2
+    return 1
+}
+
+# Deja en CONEXION la cadena sin contraseña y en CLAVE la contraseña. $2: la cadena,
+# si no hay terminal.
 pedir() {
-    local url patron='^postgres(ql)?://([A-Za-z0-9._-]+)(:.*)?@([A-Za-z0-9.-]+):([0-9]+)/([A-Za-z0-9_]+)'
-    echo
-    echo "Proyecto $1: Supabase → Connect → Session pooler. Pegá la cadena tal cual,"
-    read -rp "con [YOUR-PASSWORD] sin cambiar: " url
-    [[ $url =~ $patron ]] || morir "no parece una cadena postgresql://usuario@host:puerto/base"
+    local url=${2//[[:space:]]/} patron='^postgres(ql)?://([A-Za-z0-9._-]+)(:.*)?@([A-Za-z0-9.-]+):([0-9]+)/([A-Za-z0-9_]+)'
+    if [[ -z $MODO_PEDIDO ]]; then
+        echo
+        echo "Proyecto $1: Supabase → Connect → Session pooler. Pegá la cadena tal cual,"
+        read -rp "con [YOUR-PASSWORD] sin cambiar: " url
+    fi
+    [[ $url =~ $patron ]] || morir "$1: falta la conexión o no es postgresql://usuario@host:puerto/base"
     USUARIO=${BASH_REMATCH[2]}
+    CLAVE=${BASH_REMATCH[3]#:}
     local host=${BASH_REMATCH[4]} puerto=${BASH_REMATCH[5]} base=${BASH_REMATCH[6]}
     [[ $puerto != 6543 ]] || morir "el puerto 6543 no sirve para copiar: elegí Session pooler (5432)"
     local tls="sslmode=verify-full sslrootcert=db/certs/prod-ca-2021.crt"
     [[ $host != localhost ]] || tls="sslmode=disable"
     CONEXION="host=$host port=$puerto user=$USUARIO dbname=$base connect_timeout=15 $tls"
+    if [[ -n $MODO_PEDIDO ]]; then
+        printf -v CLAVE '%b' "${CLAVE//%/\\x}" # en una URL va codificada: %40 es @
+        return
+    fi
     read -rsp "Contraseña de la base (no se ve al escribir): " CLAVE
     echo
 }
@@ -59,9 +79,9 @@ for programa in pg_dump pg_restore psql; do
     [[ $("$programa" --version 2>/dev/null) == *" 17."* ]] || morir "hace falta $programa 17"
 done
 
-pedir "ACTUAL (origen)"
+pedir "ACTUAL (origen)" "${MUDANZA_ORIGEN:-}"
 ORIGEN=$CONEXION CLAVE_ORIGEN=$CLAVE USUARIO_ORIGEN=$USUARIO
-pedir "NUEVO (destino)"
+pedir "NUEVO (destino)" "${MUDANZA_DESTINO:-}"
 DESTINO=$CONEXION CLAVE_DESTINO=$CLAVE USUARIO_DESTINO=$USUARIO
 [[ $ORIGEN != "$DESTINO" ]] || morir "las dos conexiones son la misma"
 
@@ -101,15 +121,17 @@ necesita=$(origen "${SQL[@]}" -c "SELECT pg_database_size(current_database()) / 
 libre=$(df -Pk "$CARPETA" | awk 'NR == 2 { print $4 }')
 ((libre > necesita)) || morir "hacen falta $((necesita / 1048576 + 1)) GB libres en $HOME"
 
-echo "  Origen:  $USUARIO_ORIGEN · $tablas tablas y vistas · $((necesita / 1024)) MB · $revision"
-echo "  Destino: $USUARIO_DESTINO · vacío"
+[[ -n $MODO_PEDIDO ]] || echo "  De $USUARIO_ORIGEN a $USUARIO_DESTINO"
+echo "  Origen:  $tablas tablas y vistas · $((necesita / 1024)) MB · $revision"
+echo "  Destino: vacío"
 if [[ $MODO == ensayo ]]; then
     echo "  Modo:    ENSAYO (la aplicación sigue pudiendo escribir en el origen)"
 else
     echo "  Modo:    REAL (el origen está cerrado)"
 fi
-read -rp "Escribí «$MODO» para empezar: " respuesta
-[[ $respuesta == "$MODO" ]] || morir "cancelado: no se ha tocado nada"
+respuesta=$MODO_PEDIDO
+[[ -n $respuesta ]] || read -rp "Escribí «$MODO» para empezar: " respuesta
+[[ $respuesta == "$MODO" ]] || morir "se pidió «$respuesta» y toca «$MODO»: no se ha tocado nada"
 
 # ── 2. Copiar y restaurar ───────────────────────────────────────────────────
 
@@ -129,13 +151,13 @@ WHERE to_regrole(rol) IS NULL
 SQL
 
 paso "Copiando el origen"
-origen pg_dump --schema=public --format=directory --jobs=4 --compress=zstd:3 \
+sin_filas origen pg_dump --schema=public --format=directory --jobs=4 --compress=zstd:3 \
     --no-owner --no-privileges --lock-wait-timeout=30s --file="$CARPETA/copia"
 # `public` ya existe en el destino, con las extensiones dentro.
 pg_restore --list "$CARPETA/copia" | grep -v " SCHEMA - public" >"$CARPETA/lista"
 
 paso "Restaurando en el destino (lo más largo: rehace los índices)"
-destino pg_restore --exit-on-error --no-owner --no-privileges --jobs=4 \
+sin_filas destino pg_restore --exit-on-error --no-owner --no-privileges --jobs=4 \
     --use-list="$CARPETA/lista" "$CARPETA/copia"
 
 # ── 3. Permisos ─────────────────────────────────────────────────────────────
@@ -231,8 +253,9 @@ FROM pg_sequences WHERE schemaname = 'public'
 SQL
 origen "${SQL[@]}" -f "$CARPETA/filas.sql" >"$CARPETA/filas.origen"
 destino "${SQL[@]}" -f "$CARPETA/filas.sql" >"$CARPETA/filas.destino"
+# Sin terminal no salen las cifras: el log es público.
 # En un ensayo el origen sigue recibiendo filas: se tolera un 1 % o 100.
-awk -F'|' -v modo="$MODO" '
+awk -F'|' -v modo="$MODO" -v callar="$MODO_PEDIDO" '
     NR == FNR { antes[$1] = $2; next }
     { ahora[$1] = $2 }
     END {
@@ -240,8 +263,8 @@ awk -F'|' -v modo="$MODO" '
             total++
             d = antes[t] - ahora[t]; if (d < 0) d = -d
             margen = modo == "real" ? 0 : (antes[t] * 0.01 > 100 ? antes[t] * 0.01 : 100)
-            if (!(t in ahora) || d > margen) { mal++; printf "  %s: %s en el origen, %s en el destino\n", t, antes[t], ahora[t] }
-            else if (d) { distintas++; printf "  (normal en un ensayo) %s: %s → %s\n", t, antes[t], ahora[t] }
+            if (!(t in ahora) || d > margen) { mal++; printf "  MAL %s%s\n", t, callar ? "" : ": " antes[t] " en el origen, " ahora[t] " en el destino" }
+            else if (d) { distintas++; printf "  (normal en un ensayo) %s%s\n", t, callar ? "" : ": " antes[t] " → " ahora[t] }
         }
         printf "  %d tablas y secuencias; %d con diferencias pequeñas; %d mal\n", total, distintas, mal
         exit mal > 0
@@ -249,7 +272,7 @@ awk -F'|' -v modo="$MODO" '
 
 # ── 5. Abrir el destino, solo el día del cambio ─────────────────────────────
 
-if [[ $MODO == real ]]; then
+if [[ $MODO == real && -z $MODO_PEDIDO ]]; then
     paso "Contraseñas de los roles en el destino (guardalas: van en Render y GitHub)"
     for rol in "${ROLES[@]}"; do
         echo "Contraseña nueva para $rol:"
@@ -266,5 +289,6 @@ if [[ $MODO == ensayo ]]; then
     echo "Apuntá ese tiempo: es lo que duraría el corte. Este proyecto es de ensayo:"
     echo "no apuntes nada a él, y para el día del cambio creá otro vacío."
 else
+    [[ -z $MODO_PEDIDO ]] || echo "Los roles ${ROLES[*]} siguen cerrados: falta ponerles contraseña y LOGIN."
     echo "Falta cambiar las conexiones en GitHub y Render, y reactivar los servicios."
 fi
