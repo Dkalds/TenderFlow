@@ -459,7 +459,8 @@ corporativo. Las dos dejan auditoría, sin el email ni el dominio.
   una dirección de la lista estática no: las sesiones no se vuelven a comprobar, y siguen
   hasta caducar o hasta que se desactive la cuenta.
 - **Conceder un acceso pide la sesión reciente del administrador**: una clave de API no basta.
-  Tampoco para mandar un enlace de contraseña ni para quitar un bloqueo de inicio de sesión
+  Tampoco para mandar un enlace de contraseña, quitar un bloqueo de inicio de sesión,
+  reactivar una cuenta ni hacer administrador a alguien
   ([RFC 2026-12-31](rfc/2026-12-31-rfc-acciones-de-acceso-del-administrador.md)).
 - **Direcciones**: un único `@` con algo a cada lado (`oauth_email_parts`); lo demás se
   deniega. El dominio de un proveedor de correo público o desechable (`dominio_abierto`, en
@@ -636,8 +637,8 @@ Cualquier usuario acuña una clave con los scopes que quiera (`POST /me/keys` so
 - **Gestionar el equipo** (miembros, invitaciones, NIF, plantillas, salir) pide
   `organizations:manage`, no `pursuits:write`.
 - **Traspasar la propiedad** y **asignar un `owner`** exigen sesión reciente: ninguna API key
-  sirve, ni con `*`. Nombrar o quitar administradores, anonimizar una cuenta desde la consola,
-  ayudar a alguien a entrar en la suya y conceder un acceso piden lo mismo
+  sirve, ni con `*`. Nombrar o quitar administradores, reactivar o anonimizar una cuenta
+  desde la consola, ayudar a alguien a entrar en la suya y conceder un acceso piden lo mismo
   (`api/routes/dual_auth.py::administrador_en_persona`).
 - **Dar de baja una cuenta** le quita el rol de administrador, y reactivarla no se lo devuelve.
   Si su correo está en `OAUTH_ADMIN_EMAILS` hay que quitarlo también de ahí: esa lista concede

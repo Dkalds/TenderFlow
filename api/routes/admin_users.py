@@ -258,7 +258,13 @@ async def _admin_de_la_accion(
     body: DeactivateBody, admin: Principal = Depends(require_admin)
 ) -> Principal:
     """Ayudar a entrar en una cuenta ajena, o anonimizarla, pide haber entrado hace poco."""
-    if body.action in ("remove_totp", "send_password_link", "unlock_login", "anonymize"):
+    if body.action in (
+        "remove_totp",
+        "send_password_link",
+        "unlock_login",
+        "reactivate",
+        "anonymize",
+    ):
         return await administrador_en_persona(admin)
     return admin
 

@@ -433,6 +433,31 @@ def test_una_clave_de_api_no_nombra_administradores_ni_anonimiza(admin):
     assert baja.status_code == 200
 
 
+def test_reactivar_pide_haber_entrado_hace_poco_y_dar_de_baja_no(admin):
+    ana = crear_usuario("ana@cliente.example")
+    clave = clave_de_prueba("ops", scopes="*", user_id=admin.user_id)
+    hace_mucho = datetime.now(UTC) - timedelta(
+        seconds=settings.SENSITIVE_ACTION_MAX_AGE_SECONDS + 60
+    )
+    with connect() as c:
+        c.execute(
+            "UPDATE sessions SET created_at = %s WHERE user_id = %s",
+            (hace_mucho.isoformat(), admin.user_id),
+        )
+
+    assert _accion(admin, ana, "deactivate").status_code == 200
+
+    antigua = _accion(admin, ana, "reactivate")
+    con_clave = TestClient(admin.client.app).post(
+        f"/api/v1/admin/users/{ana}/deactivate",
+        json={"action": "reactivate"},
+        headers={"X-API-Key": clave},
+    )
+    assert (antigua.status_code, con_clave.status_code) == (403, 403)
+    assert antigua.json()["type"].endswith("/errors/reauthentication-required")
+    assert get_user_by_id(ana) is None
+
+
 def test_no_se_anonimiza_a_la_unica_propietaria_de_un_equipo(admin):
     ana, bea = (crear_usuario(f"{quien}@cliente.example") for quien in ("ana", "bea"))
     repo = OrganizationRepository()

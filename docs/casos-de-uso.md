@@ -414,8 +414,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   que no tienen dueño, cuándo caducan y cuándo se usaron— y revoca una, con
   confirmación.
 - Busca a una persona, le da o le quita el rol y el acceso, y anonimiza una
-  cuenta ya desactivada, con aviso de que no se deshace. Cambiar el rol y
-  anonimizar piden haber entrado hace poco. Si la persona es la única
+  cuenta ya desactivada, con aviso de que no se deshace. Cambiar el rol,
+  reactivar y anonimizar piden haber entrado hace poco. Si la persona es la única
   propietaria de una organización, le dice de cuál y no la anonimiza.
 - Lee qué han hecho los administradores —quién cambió qué y cuándo— y comprueba
   que el registro no se ha alterado.
