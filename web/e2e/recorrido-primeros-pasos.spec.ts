@@ -78,7 +78,7 @@ test("los primeros pasos llevan a crear la organización, la alerta y la primera
   await expect(paso(ORGANIZACION)).toContainText("pendiente");
 
   // ── CU-51: en el mapa es suya, con un filtro puesto también ──────────────
-  // El rótulo «Hoy, …» también es un botón y sale solo si cabe: el 31 de diciembre no, el 1 de enero sí.
+  // Solo las licitaciones: el rótulo «Hoy, 1 de enero» también es un botón, y sale los días en que cabe.
   const marcas = page.getByRole("group", { name: "Carta de cierres" }).getByRole("button", { name: /\. Cierra / });
   const suya = marcas.and(page.getByRole("button", { name: `Tuya. ${SEED_LICITACION.tituloRadar}` }));
   await expect(suya).toBeVisible();

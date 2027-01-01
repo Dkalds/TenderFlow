@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -17,6 +16,7 @@ from fastapi.testclient import TestClient
 from db.database import connect, connect_read
 from db.repositories.organization_nifs import OrganizationNifRepository
 from db.repositories.organizations import OrganizationRepository
+from shared.dates import hoy_peninsular
 from tests.usuarios import autenticado_como, crear_usuario, principal_de_sesion
 
 
@@ -198,7 +198,8 @@ def test_sin_cierres_suficientes_ensena_lo_que_publican_las_adjudicaciones(equip
     assert (sin_nif["nifs"], sin_nif["contratos"]) == (0, 0)
 
     equipo.poner_nif()
-    hace_un_anio = f"{datetime.now(UTC).year - 1}-06-01"
+    # El cuadro cuenta los años en hora peninsular.
+    hace_un_anio = f"{hoy_peninsular().year - 1}-06-01"
     with connect() as c:
         c.execute("UPDATE licitaciones SET organo_contratacion = 'Ayuntamiento de Málaga'")
         for i, importe in enumerate((100_000, 50_000)):
@@ -218,7 +219,7 @@ def test_sin_cierres_suficientes_ensena_lo_que_publican_las_adjudicaciones(equip
     }
 
     # Un contrato de este año cuenta en el historial, pero no en el año pasado.
-    este_anio = datetime.now(UTC).date().isoformat()
+    este_anio = hoy_peninsular().isoformat()
     with connect() as c:
         c.execute(
             "INSERT INTO adjudicaciones (licitacion_id, nombre, nif, fecha_adjudicacion, "
