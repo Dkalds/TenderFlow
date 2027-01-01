@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { conTramo, conValor, diaDeNumero, MAGNITUDES, SIN_DATO, SIN_FILTROS, type Filtros } from "../filtros";
 import { EJEMPLOS } from "../ejemplos";
+import { estadoDeConsulta } from "../estado";
 import { leerFrase, sumarLectura } from "../frase";
 import { completar, terminosDe } from "../terminos";
 import { enCorto, quitarEnPalabras, tramoEnPalabras, trozos } from "../titular";
@@ -215,6 +216,29 @@ describe("el titular", () => {
       trozos(f, rotulo, HOY, new Map([["Barcelona", comunidad]])).map((t) => `${t.union} ${t.texto}`);
     expect(dicen("Cataluña")).toEqual(["en Cataluña", "solo en Barcelona"]);
     expect(dicen("Aragón")).toEqual(["en Cataluña", "o en Barcelona"]);
+  });
+
+  it("si unas provincias acotan y otras se suman, o si otra comunidad va entera, dice de cuál es cada cosa", () => {
+    const comunidadDe = new Map([
+      ["Barcelona", "Cataluña"],
+      ["Girona", "Cataluña"],
+      ["Huesca", "Aragón"],
+    ]);
+    const dicen = (consulta: string) =>
+      trozos(estadoDeConsulta(consulta).filtros, rotulo, HOY, comunidadDe).map((t) => `${t.union} ${t.texto}`.trim());
+    expect(dicen("ccaa=Madrid,Cataluña&provincia=Barcelona")).toEqual([
+      "en Madrid o Cataluña",
+      "de Cataluña solo en Barcelona",
+    ]);
+    expect(dicen("ccaa=Cataluña&provincia=Huesca,Barcelona,Girona")).toEqual([
+      "en Cataluña",
+      "solo en Barcelona o Girona, o en Huesca",
+    ]);
+    expect(dicen("ccaa=Cataluña&provincia=Barcelona&vacios=provincia")).toEqual([
+      "en Cataluña",
+      "solo en Barcelona o sin provincia",
+    ]);
+    expect(dicen("vacios=provincia")).toEqual(["sin provincia"]);
   });
 
   it("suelto, cada filtro se entiende sin la frase, y el texto no lleva unas comillas dentro de otras", () => {

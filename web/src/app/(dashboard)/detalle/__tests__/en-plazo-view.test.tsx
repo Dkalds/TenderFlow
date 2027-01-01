@@ -5,7 +5,7 @@
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDensity } from "@/lib/density";
 import { toast } from "@/lib/toast";
 import { conProveedores } from "@/test/proveedores";
@@ -15,7 +15,7 @@ import { pedidas, respuesta, servir } from "@/test/respuesta-api";
 const h = vi.hoisted(() => ({
   modo: "anclado" as "anclado" | "tarjeta",
   seguidas: new Set<string>(),
-  seguir: vi.fn(),
+  seguir: vi.fn<(id: string) => Promise<boolean>>(async () => true),
   dejar: vi.fn(),
 }));
 
@@ -132,7 +132,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-31T10:00:00+01:00"));
   h.modo = "anclado";
-  h.seguir.mockClear();
+  h.seguir.mockReset();
   h.dejar.mockClear();
   h.seguidas = new Set();
   useDensity.setState(useDensity.getInitialState());
@@ -142,13 +142,23 @@ beforeEach(() => {
   buscar = (params) => {
     // Dos páginas, para comprobar que el texto sigue los cursores hasta el final.
     const segunda = params.has("cursor");
-    return { items: [{ id_externo: segunda ? "c" : "b" }], has_more: !segunda, next_cursor: segunda ? null : "2" };
+    return {
+      items: [{ id_externo: segunda ? "c" : "b" }],
+      has_more: !segunda,
+      next_cursor: segunda ? null : "2",
+    };
   };
   api = servir((ruta) => {
     const { pathname, searchParams } = new URL(ruta, "http://x");
     if (pathname.endsWith("/licitaciones/en-plazo")) return enPlazo();
     if (pathname.endsWith("/licitaciones/cursor")) return buscar(searchParams);
-    if (pathname.endsWith("/meta/filters")) return { provincia: [{ nombre: "Huelva", ccaa: "Andalucía" }] };
+    if (pathname.endsWith("/meta/filters"))
+      return {
+        provincia: [
+          { nombre: "Huelva", ccaa: "Andalucía" },
+          { nombre: "Madrid", ccaa: "Madrid" },
+        ],
+      };
     if (pathname.endsWith("/etiquetas")) return [{ id: 7, nombre: "Urgente", color: "#dc2626" }];
     const id = /\/licitaciones\/([^/]+)$/.exec(pathname)?.[1];
     return id ? { ...ITEMS.find((item) => item.id_externo === id), id_externo: id } : [];
@@ -288,6 +298,45 @@ describe("EnPlazoView: filtrar", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
   });
 
+  it("lo que se despliega se anuncia, y sus flechas no recorren la tabla de debajo", async () => {
+    pintar();
+    await titular(/^3 /);
+    const campo = campoDeFiltro();
+    fireEvent.focus(campo);
+    fireEvent.change(campo, { target: { value: "sap en mad" } });
+    // «Madrid» comunidad y provincia son lo mismo: una propuesta.
+    const anuncio = () => within(screen.getByRole("search")).getByRole("status");
+    await waitFor(() => expect(anuncio()).toHaveTextContent(/^1 propuesta/));
+    fireEvent.change(campo, { target: { value: "sap en madrid" } });
+    await waitFor(() => expect(anuncio()).toHaveTextContent("quedaría 1 licitación"));
+    const ultima = await boton("Filtrar · 1 licitación");
+    ultima.focus();
+    fireEvent.keyDown(ultima, { key: "ArrowDown" });
+    expect(ultima).toHaveFocus();
+  });
+
+  it("sin Score calculado, la cuenta tampoco lo tiene en cuenta", async () => {
+    enPlazo = () => ({
+      items: items.map((item) => ({ ...item, score: null })),
+      total: 3,
+      sin_score: true,
+    });
+    pintar("?score_min=75");
+    await titular(/^3 /);
+    fireEvent.focus(campoDeFiltro());
+    fireEvent.change(campoDeFiltro(), { target: { value: "madrid" } });
+    expect(await boton("Filtrar · 2 licitaciones")).toBeInTheDocument();
+  });
+
+  it("vaciar el texto que se corrige lo quita", async () => {
+    pintar("?q=campus");
+    await titular(/^2 licitaciones abiertas que hablan de «campus»/);
+    await pulsar("«campus»", screen.getByRole("heading", { level: 1 }));
+    fireEvent.change(campoDeFiltro(), { target: { value: "" } });
+    fireEvent.submit(campoDeFiltro());
+    await titular(/^3 licitaciones abiertas$/);
+  });
+
   it("el texto buscado se corrige en el campo, sin escribirlo otra vez", async () => {
     pintar("?q=campus");
     await titular(/^2 licitaciones abiertas que hablan de «campus»/);
@@ -329,6 +378,16 @@ describe("EnPlazoView: filtrar", () => {
     await pulsar(/^Score de 75/);
     await enUrl("orden=importe.desc&cierre_hasta=2027-01-07&score_min=75");
     expect(enUrl.pasos()).toEqual(["replace", "push", "replace"]);
+  });
+
+  it("deshacer un orden tampoco deja paso en el historial", async () => {
+    const enUrl = pintar();
+    await titular(/^3 /);
+    await pulsar("Importe");
+    await enUrl("orden=importe.desc");
+    await pulsar("Deshacer");
+    await enUrl("");
+    expect(enUrl.pasos()).toEqual(["replace", "replace"]);
   });
 
   it("Ctrl+Z deshace y Ctrl+Mayús+Z rehace, salvo mientras se escribe", async () => {
@@ -568,6 +627,13 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
     expect(titulos()).toEqual([SAP]);
   });
 
+  it("no ofrece «Ver solo» cuando los filtros ya son ese grupo", async () => {
+    // «Redes del campus» es también de Oracle: con SAP puesto siguen saliendo los dos grupos.
+    pintar("?grupo=tecnologia&tecnologia=SAP");
+    expect(await boton("Ver solo Oracle")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ver solo SAP" })).not.toBeInTheDocument();
+  });
+
   it("los grupos se pliegan y se despliegan todos a la vez", async () => {
     pintar("?grupo=ccaa");
     await titular(/^3 /);
@@ -599,6 +665,27 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
     await pulsar("Importe");
     expect(delCursor()).toBe(filaDe("Redes"));
     expect(caja.scrollTop).toBe(0);
+  });
+
+  it("quitar una columna no devuelve la lista arriba", async () => {
+    pintar();
+    await titular(/^3 /);
+    const caja = screen.getByRole("table").closest('[class*="overflow-auto"]')!;
+    fireEvent.scroll(caja, { target: { scrollTop: 640 } });
+    await pulsar("Menú de Tecnología");
+    await pulsar("Ocultar la columna");
+    await waitFor(() => expect(screen.queryByRole("columnheader", { name: /Tecnología/ })).not.toBeInTheDocument());
+    expect(caja.scrollTop).toBe(640);
+  });
+
+  it("en el borde de la lista la tecla también lleva el foco, y al deshacer el foco sigue al cursor", async () => {
+    pintar();
+    await titular(/^3 /);
+    await pulsar("Importe");
+    fireEvent.keyDown(document.body, { key: "k" });
+    expect(filaDe("Redes")).toHaveFocus();
+    fireEvent.keyDown(filaDe("Redes"), { key: "z", ctrlKey: true });
+    await waitFor(() => expect(filaDe("Soporte SAP")).toHaveFocus());
   });
 
   it("J lleva el foco a la fila, e Intro abre esa y no otra", async () => {
@@ -688,10 +775,25 @@ describe("EnPlazoView: fichas, selección y exportar", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todas las que se ven" }));
     fireEvent.click(screen.getByRole("button", { name: "Seguir" }));
     expect(h.seguir.mock.calls).toEqual([["b"], ["c"]]);
+    await waitFor(() => expect(avisar).toHaveBeenCalled());
     const [mensaje, opciones] = avisar.mock.calls[0];
     expect(mensaje).toBe("Sigues 2 licitaciones más");
     (opciones!.action as unknown as { onClick: () => void }).onClick();
     expect(h.dejar.mock.calls).toEqual([["b"], ["c"]]);
+  });
+
+  it("si alguna no se guarda no dice que la sigues, ni la suelta al deshacer", async () => {
+    const avisar = vi.spyOn(toast, "success").mockImplementation(() => undefined);
+    h.seguir.mockImplementation(async (id) => id !== "b");
+    pintar();
+    await titular(/^3 /);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todas las que se ven" }));
+    fireEvent.click(screen.getByRole("button", { name: "Seguir" }));
+    await waitFor(() => expect(avisar).toHaveBeenCalled());
+    const [mensaje, opciones] = avisar.mock.calls[0];
+    expect(mensaje).toBe("Sigues 2 de 3 licitaciones más");
+    (opciones!.action as unknown as { onClick: () => void }).onClick();
+    expect(h.dejar.mock.calls).toEqual([["a"], ["c"]]);
   });
 
   it("exporta lo que se ve, con todos sus filtros, en su orden y con sus columnas", async () => {
@@ -843,12 +945,22 @@ describe("EnPlazoView: cuando no hay lista", () => {
       vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true });
       vi.setSystemTime(new Date("2026-12-31T10:00:00+01:00"));
     });
+    // jsdom lleva `requestAnimationFrame` con este reloj: con uno a medias, no volvería a correr en los tests de después.
+    afterEach(() => act(() => vi.runOnlyPendingTimersAsync()).then(() => undefined));
 
     it("si tarda en cargar, a los cinco segundos ofrece no esperar más", async () => {
       enPlazo = () => new Promise(() => {});
       pintar();
       expect(await screen.findByRole("status", { name: "Cargando las licitaciones abiertas" })).toBeInTheDocument();
       expect(screen.queryByText("La lista tarda más de lo normal.")).not.toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(screen.getByText("La lista tarda más de lo normal.")).toBeInTheDocument();
+
+      // Reintentar pide otra, aunque la primera siga en vuelo, y vuelve a dar su tiempo.
+      await pulsar("Reintentar");
+      await waitFor(() => expect(pedidas(api, "/licitaciones/en-plazo")).toHaveLength(2));
+      expect(screen.queryByText("La lista tarda más de lo normal.")).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
       await act(() => vi.advanceTimersByTimeAsync(5000));
       expect(screen.getByText("La lista tarda más de lo normal.")).toBeInTheDocument();
     });
@@ -881,7 +993,9 @@ describe("EnPlazoView: en el móvil", () => {
     const enUrl = pintar();
     await titular(/^3 /);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    fireEvent.change(screen.getByRole("combobox", { name: "Ordenar por" }), { target: { value: "importe.desc" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Ordenar por" }), {
+      target: { value: "importe.desc" },
+    });
     expect(titulos()).toEqual([REDES, SAP, OFIMATICA]);
 
     await pulsar("Filtros");
@@ -913,7 +1027,9 @@ describe("EnPlazoView: en el móvil", () => {
     pintar();
     await titular(/^3 /);
     expect(screen.getAllByRole("heading", { level: 2 }).map((t) => t.textContent)).toEqual([SAP, REDES, OFIMATICA]);
-    fireEvent.change(screen.getByRole("combobox", { name: "Agrupar por" }), { target: { value: "ccaa" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Agrupar por" }), {
+      target: { value: "ccaa" },
+    });
     expect(await screen.findByRole("heading", { level: 2, name: /^Madrid\s*2 licitaciones/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: REDES })).toBeInTheDocument();
   });

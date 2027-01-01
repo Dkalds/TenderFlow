@@ -19,14 +19,23 @@ const PACIENCIA_MS = 5000;
 function Tarda({ onReintentar }: { onReintentar: () => void }) {
   const [tarda, setTarda] = useState(false);
   useEffect(() => {
+    if (tarda) return;
     const reloj = setTimeout(() => setTarda(true), PACIENCIA_MS);
     return () => clearTimeout(reloj);
-  }, []);
+  }, [tarda]);
   if (!tarda) return null;
   return (
     <FranjaAviso>
       <span className="font-medium">La lista tarda más de lo normal.</span>{" "}
-      <Accion onClick={onReintentar}>Reintentar</Accion>
+      <Accion
+        onClick={() => {
+          enfocarTitular();
+          setTarda(false);
+          onReintentar();
+        }}
+      >
+        Reintentar
+      </Accion>
     </FranjaAviso>
   );
 }

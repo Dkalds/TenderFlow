@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { teclaDeOtroControl } from "@/hooks/use-keyboard-shortcuts";
 import { pasosDeFicha } from "./use-ficha-completa";
 
+const FILA_DEL_CURSOR = '[data-detalle-row="cursor"]';
+
 export interface DetalleTeclado {
   /** Fila sobre la que actúan los atajos, recortada al tamaño de la página. */
   cursor: number;
@@ -74,7 +76,8 @@ export function useDetalleTeclado({
         else if (detailId) closeDetail();
         return;
       }
-      if (teclaDeOtroControl(event)) return;
+      // Lo que ya ha atendido otro (la fila enfocada, las flechas del campo de filtrar) no se hace dos veces.
+      if (event.defaultPrevented || teclaDeOtroControl(event)) return;
       if (!mergedRows.length) return;
       const key = event.key.toLowerCase();
       if (fichaCompleta) {
@@ -100,7 +103,9 @@ export function useDetalleTeclado({
         const abierta =
           detailId && current.id_externo !== detailId ? pasosDeFicha(mergedRows, detailId).posicion : null;
         const destino = Math.max(0, Math.min((abierta?.indice ?? aqui) + paso, ultima));
-        porTeclado.current = true;
+        // En el borde el cursor no cambia y no hay efecto que lleve el foco: se lleva aquí.
+        if (destino === cursor) document.querySelector<HTMLElement>(FILA_DEL_CURSOR)?.focus();
+        else porTeclado.current = true;
         setCursor(destino);
         if (detailId && mergedRows[destino].id_externo !== detailId) openDetail(mergedRows[destino].id_externo);
       } else if (key === "s") {
@@ -109,9 +114,8 @@ export function useDetalleTeclado({
       } else if (event.key === "Enter") {
         // ⏎ sobre un enlace o un botón (el rail, «Ver en PLACSP», «Cerrar
         // ficha», la paginación) es de ese control: escuchando en `window`, el
-        // `preventDefault` lo cancelaba y abría la fila del cursor. Y si la fila
-        // enfocada ya la ha atendido, no se abre dos veces.
-        if (event.defaultPrevented || target?.closest('a, button, select, [role="button"]')) return;
+        // `preventDefault` lo cancelaba y abría la fila del cursor.
+        if (target?.closest('a, button, select, [role="button"]')) return;
         event.preventDefault();
         openDetail(current.id_externo);
       }
@@ -137,7 +141,7 @@ export function useDetalleTeclado({
   useEffect(() => {
     const conTecla = porTeclado.current;
     porTeclado.current = false;
-    const fila = document.querySelector<HTMLElement>('[data-detalle-row="cursor"]');
+    const fila = document.querySelector<HTMLElement>(FILA_DEL_CURSOR);
     if (!fila) return;
     if (acercada.current !== cursor) {
       acercada.current = cursor;
@@ -149,6 +153,12 @@ export function useDetalleTeclado({
     }
     if (conTecla) fila.focus({ preventScroll: true });
   }, [cursor, fichaCompleta]);
+
+  // Otra vista (deshacer, «Atrás») lleva el cursor a la primera; la fila con el foco puede seguir ahí, en otro sitio.
+  useEffect(() => {
+    const [con, del] = [document.activeElement, document.querySelector<HTMLElement>(FILA_DEL_CURSOR)];
+    if (con !== del && con instanceof HTMLTableRowElement) del?.focus({ preventScroll: true });
+  }, [vista]);
 
   const alEnfocar = useCallback((indice: number) => {
     acercada.current = indice;

@@ -12,7 +12,7 @@ import { crearQueryClientDePrueba } from "@/test/query-client";
 import { pedidas, respuesta, servir } from "@/test/respuesta-api";
 import { router } from "@/test/navegacion-superficial";
 
-const h = vi.hoisted(() => ({ modo: "anclado" as "anclado" | "tarjeta", seguir: vi.fn() }));
+const h = vi.hoisted(() => ({ modo: "anclado" as "anclado" | "tarjeta", seguir: vi.fn(async () => true) }));
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 vi.mock("../../radar/_hooks/use-media-query", () => ({ useModoInspector: () => h.modo }));

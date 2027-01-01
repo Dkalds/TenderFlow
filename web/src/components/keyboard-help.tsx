@@ -27,8 +27,11 @@ const LICITACIONES_SHORTCUTS: ShortcutRow[] = [
   { keys: ["⏎"], description: "Abrir la ficha" },
   { keys: ["S"], description: "Seguir; queda en Mi Watchlist" },
 ];
-/** Solo en lo que está en plazo: el histórico ordena por una columna. */
-const ORDEN_VARIAS: ShortcutRow = { keys: ["Mayús", "clic"], description: "Ordenar también por esa columna" };
+/** El histórico ordena por una columna y no deshace. */
+const SOLO_EN_PLAZO: ShortcutRow[] = [
+  { keys: ["Mayús", "clic"], description: "Ordenar también por esa columna" },
+  { keys: ["Ctrl", "Z"], description: "Deshacer el último cambio de la lista" },
+];
 
 function Keys({ keys }: { keys: string[] }) {
   return (
@@ -90,7 +93,7 @@ export function KeyboardHelp() {
           {enLicitaciones && (
             <Group
               title="En Licitaciones"
-              rows={enPlazo ? [...LICITACIONES_SHORTCUTS, ORDEN_VARIAS] : LICITACIONES_SHORTCUTS}
+              rows={enPlazo ? [...LICITACIONES_SHORTCUTS, ...SOLO_EN_PLAZO] : LICITACIONES_SHORTCUTS}
             />
           )}
           {enPlazo && (

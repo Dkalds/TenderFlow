@@ -373,9 +373,10 @@ llegue al resumen de una empresa y a su análisis completo.
   - **Comunidad y provincia son un solo filtro de lugar**: una provincia acota su
     comunidad si también está puesta, y se suma a las demás. La que no publica la suya no
     desaparece en silencio: un aviso dice cuántas son y las incluye.
-  - **«Atrás» deshace los filtros, y solo los filtros**: ni el orden ni las columnas dejan
-    paso en el historial, y varios seguidos cuentan como uno. En móvil cierra antes la
-    hoja de filtros.
+  - **«Atrás» deshace los filtros**: ni el orden ni las columnas dejan paso en el
+    historial, y varios filtros seguidos cuentan como uno. Vuelve a la dirección anterior
+    entera, así que se lleva el orden o las columnas que se pusieran después. Ctrl+Z va
+    cambio a cambio. En móvil, «Atrás» cierra antes la hoja de filtros.
   - El texto buscado se sustituye, no se acumula: pulsarlo en el titular lo devuelve al
     campo. Con un texto puesto, el gris de los repartos sigue siendo todo lo que está en
     plazo.

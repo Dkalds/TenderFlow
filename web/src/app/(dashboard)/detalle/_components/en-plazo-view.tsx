@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useDataFreshness } from "@/hooks/use-data-freshness";
 import { useDensity } from "@/lib/density";
 import { cn } from "@/lib/utils";
-import { COLUMNAS_CON_FICHA, consultaDe } from "../_lib/en-plazo/estado";
+import { COLUMNAS_CON_FICHA, filasDe } from "../_lib/en-plazo/estado";
 import type { Fila } from "../_lib/en-plazo/filtros";
 import { cuantas as contar } from "../_lib/en-plazo/orden";
 import { useDetalleFavoritos } from "../_hooks/use-detalle-favoritos";
@@ -78,7 +78,7 @@ export function EnPlazoView() {
   const { todas, estado, rotulo } = mesa;
   const lista = useListaEnPlazo(mesa);
   const { filtradas, visibles } = lista;
-  const vista = consultaDe(estado);
+  const vista = filasDe(estado);
   const pantalla = useFichaEnPantalla();
   const { detailId, openDetail, ficha, modo } = pantalla;
   const { compact, repartos } = useDensity();

@@ -41,6 +41,18 @@ interface MutationContext {
   previous: WatchlistItem[] | undefined;
 }
 
+let refresco: ReturnType<typeof setTimeout> | undefined;
+
+/** Al seguir o dejar varias a la vez, la lista se vuelve a pedir una vez, con la última, y no con cada una. */
+function refrescarConLaUltima(qc: QueryClient) {
+  clearTimeout(refresco);
+  // Aparte: mientras corre `onSettled`, la mutación todavía cuenta como pendiente.
+  refresco = setTimeout(() => {
+    if (qc.isMutating({ mutationKey: WATCHLIST_ITEMS_KEY })) return;
+    void qc.invalidateQueries({ queryKey: WATCHLIST_ITEMS_KEY });
+  });
+}
+
 async function cancelAndSnapshot(qc: QueryClient): Promise<WatchlistItem[] | undefined> {
   await qc.cancelQueries({ queryKey: WATCHLIST_ITEMS_KEY });
   return qc.getQueryData<WatchlistItem[]>(WATCHLIST_ITEMS_KEY);
@@ -72,6 +84,7 @@ export function useWatchlistItems({ enabled = true }: { enabled?: boolean } = {}
 export function useAddWatchlistItem() {
   const qc = useQueryClient();
   return useMutation<WatchlistFavoriteCreated, unknown, string, MutationContext>({
+    mutationKey: WATCHLIST_ITEMS_KEY,
     mutationFn: (idExterno: string) =>
       apiMutate<WatchlistFavoriteCreated>("POST", "/api/v1/watchlist/items", {
         id_externo: idExterno,
@@ -81,7 +94,7 @@ export function useAddWatchlistItem() {
       qc.setQueryData<WatchlistItem[]>(WATCHLIST_ITEMS_KEY, (old) => [buildOptimisticItem(idExterno), ...(old ?? [])]);
       return { previous };
     },
-    meta: { errorTitle: "No se pudo seguir la licitación" },
+    meta: { errorTitle: "No se pudo seguir la licitación", enBloque: true },
     onError: (_err, _idExterno, ctx) => {
       qc.setQueryData(WATCHLIST_ITEMS_KEY, ctx?.previous);
     },
@@ -99,15 +112,14 @@ export function useAddWatchlistItem() {
       // quedarse con una señal, no cuál.
       registrarEvento("licitacion_seguida", { accion: "seguir" });
     },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: WATCHLIST_ITEMS_KEY });
-    },
+    onSettled: () => refrescarConLaUltima(qc),
   });
 }
 
 export function useRemoveWatchlistItem() {
   const qc = useQueryClient();
   return useMutation<void, unknown, string, MutationContext>({
+    mutationKey: WATCHLIST_ITEMS_KEY,
     mutationFn: (idExterno: string) =>
       apiMutate<void>(
         "DELETE",
@@ -123,7 +135,7 @@ export function useRemoveWatchlistItem() {
       );
       return { previous };
     },
-    meta: { errorTitle: "No se pudo dejar de seguir la licitación" },
+    meta: { errorTitle: "No se pudo dejar de seguir la licitación", enBloque: true },
     onError: (_err, _idExterno, ctx) => {
       qc.setQueryData(WATCHLIST_ITEMS_KEY, ctx?.previous);
     },
@@ -132,9 +144,7 @@ export function useRemoveWatchlistItem() {
     onSuccess: () => {
       registrarEvento("licitacion_seguida", { accion: "dejar_de_seguir" });
     },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: WATCHLIST_ITEMS_KEY });
-    },
+    onSettled: () => refrescarConLaUltima(qc),
   });
 }
 

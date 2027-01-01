@@ -80,6 +80,9 @@ const conValor = (params: Params) =>
 /** La vista como query string, para guardarla o compararla. */
 export const consultaDe = (estado: Estado): string => new URLSearchParams(conValor(escribirEstado(estado))).toString();
 
+/** Qué filas hay y en qué orden. Las columnas no cuentan: poner o quitar una no devuelve la lista arriba. */
+export const filasDe = (estado: Estado): string => consultaDe({ ...estado, columnas: COLUMNAS_INICIALES });
+
 export const estadoDeConsulta = (consulta: string): Estado => {
   const params = new URLSearchParams(consulta);
   return leerEstado((p) => params.get(p));

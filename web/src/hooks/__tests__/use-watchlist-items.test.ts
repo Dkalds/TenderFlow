@@ -90,6 +90,20 @@ describe("alta y baja optimistas", () => {
     expect(enCache()).toEqual([ITEMS[1]]);
   });
 
+  it("varias altas a la vez piden la lista una sola vez, con la última", async () => {
+    const fetchMock = servir((_url, metodo) => (metodo === "POST" ? respuesta(201, item(9)) : { items: ITEMS }));
+    const { result } = montar(() => ({ lista: useWatchlistItems(), alta: useAddWatchlistItem() }));
+    const listas = () => pedidas(fetchMock, "GET ").length;
+    await waitFor(() => expect(result.current.lista.isFetching).toBe(false));
+    const antes = listas();
+
+    await act(() => Promise.all(["A", "B", "C"].map((id) => result.current.alta.mutateAsync(id))));
+
+    await waitFor(() => expect(listas()).toBeGreaterThan(antes));
+    await waitFor(() => expect(result.current.lista.isFetching).toBe(false));
+    expect(listas() - antes).toBe(1);
+  });
+
   it.each([
     { accion: "alta", hook: useAddWatchlistItem, id: "EXT-FAIL", aviso: "No se pudo seguir la licitación" },
     { accion: "baja", hook: useRemoveWatchlistItem, id: "EXT-1", aviso: "No se pudo dejar de seguir la licitación" },

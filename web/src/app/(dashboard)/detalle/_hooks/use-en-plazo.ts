@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { organizacionResuelta, useActiveOrganizationId } from "@/hooks/use-organization";
 import { fetchWithAuth } from "@/lib/api-client";
@@ -114,6 +114,12 @@ export function useEnPlazo({ q, etiqueta }: { q: string; etiqueta: string }): En
   });
   const buscar = Boolean(q || etiqueta);
   const texto = useCasan({ q, etiqueta });
+  const queryClient = useQueryClient();
+  // Con la primera petición todavía en vuelo, `refetch` a secas se queda esperándola.
+  const reintentar = async () => {
+    await queryClient.cancelQueries({ queryKey: radarKeys.enPlazo(organizationId), exact: true });
+    await lista.refetch();
+  };
 
   const items = lista.data?.items ?? SIN_LICITACIONES;
   const comunidadDe = useComunidadDe(items);
@@ -138,8 +144,8 @@ export function useEnPlazo({ q, etiqueta }: { q: string; etiqueta: string }): En
     buscando: buscar && (texto.isPending || texto.isPlaceholderData) && !texto.error,
     // Un refresco que falla con la lista ya en pantalla no la quita: solo el primero es un error.
     error: lista.data ? null : lista.error,
-    reintentar: () => void lista.refetch(),
-    volverAPuntuar: lista.data?.sin_score ? () => void lista.refetch() : null,
+    reintentar: () => void reintentar(),
+    volverAPuntuar: lista.data?.sin_score ? () => void reintentar() : null,
     volverABuscar: buscar && texto.error && !texto.data ? () => void texto.refetch() : null,
   };
 }

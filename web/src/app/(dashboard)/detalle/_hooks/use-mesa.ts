@@ -9,6 +9,7 @@ import { nombreTecnologia } from "@/lib/tecnologias";
 import { diaISO } from "@/lib/utils";
 import { escribirEstado, leerEstado, PARAMETROS, type Estado, type Params } from "../_lib/en-plazo/estado";
 import { diaNumero, SIN_DATO, sinColumna, type Columna, type Dimension, type Filtros } from "../_lib/en-plazo/filtros";
+import { PARAMETROS_FILTROS } from "../_lib/en-plazo/filtros-url";
 import type { RotuloValor } from "../_lib/en-plazo/orden";
 import { NOMBRE_SIN_DATO } from "../_lib/en-plazo/titular";
 import { useEnPlazo, type EnPlazo } from "./use-en-plazo";
@@ -79,6 +80,7 @@ function useRotulo(): RotuloValor {
 }
 
 const mismos = (a: Params, b: Params) => JSON.stringify(a) === JSON.stringify(b);
+const otrosFiltros = (a: Params, b: Params) => PARAMETROS_FILTROS.some((p) => a[p] !== b[p]);
 
 /** Ctrl+Z y Ctrl+Mayús+Z, salvo mientras se escribe: ahí son del campo. */
 function useTeclasDeshacer(deshacer: (() => void) | null, rehacer: (() => void) | null) {
@@ -153,7 +155,8 @@ export function useMesa(): Mesa {
   const alVolver = useEffectEvent(() => {
     const suyos = escribirEstado(alDia.current);
     setHoja(false);
-    if (!sinCambios()) void setParams(suyos, { history: "push" });
+    // Después del `popstate`: mientras lo atiende, `nuqs` descarta lo que se le pida escribir.
+    if (!sinCambios()) setTimeout(() => void setParams(suyos, { history: "push" }));
   });
   useEffect(() => {
     if (!hoja) return;
@@ -172,14 +175,14 @@ export function useMesa(): Mesa {
       ? null
       : () => {
           setPasos({ antes: antes.slice(0, ultimo), despues: [actual, ...despues] });
-          ir(antes[ultimo], true);
+          ir(antes[ultimo], otrosFiltros(antes[ultimo], actual));
         };
   const rehacer =
     proximo < 0
       ? null
       : () => {
           setPasos({ antes: [...antes, actual], despues: despues.slice(proximo + 1) });
-          ir(despues[proximo], true);
+          ir(despues[proximo], otrosFiltros(despues[proximo], actual));
         };
   useTeclasDeshacer(deshacer, rehacer);
   const retomarTexto = useCallback((texto: string) => setRetomado(({ vez }) => ({ texto, vez: vez + 1 })), []);

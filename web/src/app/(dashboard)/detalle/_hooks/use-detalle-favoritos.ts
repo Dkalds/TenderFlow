@@ -26,7 +26,7 @@ export interface DetalleFavoritos {
   lastViewed: number;
   toggleFavorite: (id: string) => void;
   /** La barra de selección sigue en bloque: lo dice en un aviso, desde el que se deshace. */
-  seguirVarias: (ids: readonly string[]) => void;
+  seguirVarias: (ids: readonly string[]) => Promise<void>;
 }
 
 /**
@@ -94,13 +94,17 @@ export function useDetalleFavoritos(): DetalleFavoritos {
     toggleFavorite: (id: string) => {
       alternar(id);
     },
-    seguirVarias: (ids) => {
+    seguirVarias: async (ids) => {
       // Solo las nuevas: deshacer no puede quitar las que ya se seguían.
       const nuevas = ids.filter((id) => !sigue(id));
       if (!nuevas.length) return toast.info(ids.length === 1 ? "Ya la seguías" : "Ya las seguías todas");
-      nuevas.forEach((id) => seguir(id));
-      toast.success(nuevas.length === 1 ? "Sigues 1 licitación más" : `Sigues ${nuevas.length} licitaciones más`, {
-        action: { label: "Deshacer", onClick: () => nuevas.forEach((id) => dejar(id)) },
+      const guardadas = await Promise.all(nuevas.map((id) => seguir(id)));
+      const seguidas = nuevas.filter((_, i) => guardadas[i]);
+      // Del fallo ya avisa la mutación.
+      if (!seguidas.length) return;
+      const cuantas = seguidas.length === nuevas.length ? seguidas.length : `${seguidas.length} de ${nuevas.length}`;
+      toast.success(nuevas.length === 1 ? "Sigues 1 licitación más" : `Sigues ${cuantas} licitaciones más`, {
+        action: { label: "Deshacer", onClick: () => seguidas.forEach((id) => dejar(id)) },
       });
     },
   };

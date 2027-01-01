@@ -4,7 +4,7 @@
  * de `md`: en escritorio ya lo da la casilla de la cabecera.
  */
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { DetalleSeleccion } from "../_components/detalle-seleccion";
 
@@ -40,6 +40,14 @@ describe("DetalleSeleccion", () => {
     expect(casilla()).toHaveClass("md:hidden", "diana-tactil");
     fireEvent.click(casilla());
     expect(onAlternarPagina).toHaveBeenCalledOnce();
+  });
+
+  it("sigue hasta 50 de una vez, y con más el botón dice el máximo", () => {
+    pintar(50);
+    expect(screen.getByRole("button", { name: "Seguir" })).toBeEnabled();
+    cleanup();
+    pintar(51);
+    expect(screen.getByRole("button", { name: "Seguir (máximo 50)" })).toBeDisabled();
   });
 
   it("al desmarcar la página o limpiar, lleva el foco a la fila del cursor antes de desaparecer", () => {

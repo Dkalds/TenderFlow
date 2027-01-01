@@ -5,7 +5,7 @@ import { CornerDownLeft, Search } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useMetaFilters, type MetaFilters } from "@/hooks/use-meta-filters";
 import { EJEMPLOS } from "../../_lib/en-plazo/ejemplos";
-import { DIMENSIONES, pasa, SIN_DATO, type Dimension, type Filtros } from "../../_lib/en-plazo/filtros";
+import { DIMENSIONES, pasa, SIN_DATO, sinColumna, type Dimension, type Filtros } from "../../_lib/en-plazo/filtros";
 import { MAX_TEXTO } from "../../_lib/en-plazo/filtros-url";
 import { leerFrase, sumarLectura } from "../../_lib/en-plazo/frase";
 import { cuantas } from "../../_lib/en-plazo/orden";
@@ -26,7 +26,7 @@ const DEL_CATALOGO: Partial<Record<Dimension, (meta: MetaFilters) => readonly st
 const claveDe = ({ d, valor }: { d: Dimension; valor: string }) => `${d}:${valor}`;
 
 /** Los nombres que entiende el campo y cuántas licitaciones en plazo hay de cada uno. */
-function useTerminos({ todas, rotulo }: Mesa) {
+function useTerminos({ todas, rotulo, comunidadDe }: Mesa) {
   const meta = useMetaFilters().data;
   return useMemo(() => {
     const peso = new Map<string, number>();
@@ -37,13 +37,15 @@ function useTerminos({ todas, rotulo }: Mesa) {
         peso.set(claveDe({ d, valor }), (peso.get(claveDe({ d, valor })) ?? 0) + 1);
       }
       valores.delete(SIN_DATO);
+      // «Madrid» es la comunidad, que trae también las que no dicen su provincia: dos propuestas iguales sobran.
+      if (d === "provincia") for (const [suya, comunidad] of comunidadDe) if (suya === comunidad) valores.delete(suya);
       return terminosDe(
         d,
         [...valores].map((valor) => ({ valor, nombre: rotulo(d, valor) })),
       );
     });
     return { terminos, pesoDe: (termino: Termino) => peso.get(claveDe(termino)) ?? 0 };
-  }, [todas, rotulo, meta]);
+  }, [todas, rotulo, comunidadDe, meta]);
 }
 
 /** Con menos letras casa media lista, y no dice nada. */
@@ -73,11 +75,10 @@ function conFlechas(event: TeclaDelCampo) {
   const paso = { ArrowDown: 1, ArrowUp: -1 }[event.key];
   const formulario = event.currentTarget.form;
   if (!paso || !formulario) return;
-  const paradas = [...formulario.querySelectorAll<HTMLElement>("input, [data-opcion]")];
-  const siguiente = paradas[paradas.indexOf(event.currentTarget) + paso];
-  if (!siguiente) return;
+  // También en los extremos: sin atender, la flecha recorrería la tabla de debajo.
   event.preventDefault();
-  siguiente.focus();
+  const paradas = [...formulario.querySelectorAll<HTMLElement>("input, [data-opcion]")];
+  paradas[paradas.indexOf(event.currentTarget) + paso]?.focus();
 }
 
 const OPCION =
@@ -105,7 +106,12 @@ export function CampoFrase({ mesa }: { mesa: Mesa }) {
   const [corrige, setCorrige] = useState(false);
   // El texto que se está corrigiendo se va aunque lo nuevo ya no sea un texto: «salesfroce» pasa a ser la tecnología Salesforce.
   const base = useMemo(() => (corrige ? { ...estado.filtros, q: "" } : estado.filtros), [corrige, estado.filtros]);
-  const deja = useMemo(() => sumarLectura(base, lectura), [base, lectura]);
+  const sinScore = mesa.volverAPuntuar != null;
+  const deja = useMemo(() => {
+    const suma = sumarLectura(base, lectura);
+    // Sin Score calculado la lista está sin ese filtro: contar con él diría que no quedaría ninguna.
+    return sinScore ? sinColumna(suma, "score") : suma;
+  }, [base, lectura, sinScore]);
   const n = useCuantasDejan(mesa, deja, abierto && escrito !== "");
 
   // El texto buscado vuelve al campo para corregirlo, en vez de escribirlo otra vez entero.
@@ -160,9 +166,21 @@ export function CampoFrase({ mesa }: { mesa: Mesa }) {
       className="relative min-w-0 flex-1 md:max-w-[35rem] md:min-w-40"
       onSubmit={(event) => {
         event.preventDefault();
-        if (escrito) aplicar(escrito);
+        // Vaciar el texto que se estaba corrigiendo lo quita.
+        if (escrito || corrige) aplicar(escrito);
       }}
     >
+      {/* Lo que se despliega no se anuncia solo: el foco sigue en el campo. */}
+      <span role="status" className="sr-only">
+        {abierto &&
+          escrito &&
+          [
+            propuestas.length > 0 && cuantas(propuestas.length, "propuesta", "propuestas"),
+            n != null && `${n === 1 ? "quedaría" : "quedarían"} ${cuantas(n)}`,
+          ]
+            .filter(Boolean)
+            .join(", ")}
+      </span>
       <Search aria-hidden="true" className="text-rail absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
       <input
         {...cierra}

@@ -17,6 +17,9 @@ export function descargarCsv(csv: string, nombre: string) {
 
 export const descargarSeleccion = (rows: LicitacionParaCsv[]) => descargarCsv(buildCsv(rows), "seleccion");
 
+/** shortcut: cada una es una petición, y la API admite 120 por minuto; con más, un alta en bloque en la API. */
+const MAXIMO_A_SEGUIR = 50;
+
 /**
  * Barra flotante de selección.
  *
@@ -100,9 +103,9 @@ export function DetalleSeleccion({
               Exportar<span className="max-md:sr-only"> selección</span>
             </span>
           </Button>
-          <Button variant="outline" size="sm" onClick={onSeguir}>
+          <Button variant="outline" size="sm" onClick={onSeguir} disabled={seleccionadas > MAXIMO_A_SEGUIR}>
             <Star aria-hidden="true" />
-            Seguir
+            Seguir{seleccionadas > MAXIMO_A_SEGUIR && ` (máximo ${MAXIMO_A_SEGUIR})`}
           </Button>
         </div>
         {limpiar("max-md:hidden")}

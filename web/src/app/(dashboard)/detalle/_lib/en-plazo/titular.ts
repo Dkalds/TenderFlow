@@ -150,10 +150,27 @@ export const quitarEnPalabras = ({ de, union, texto }: Trozo): string =>
 
 const NINGUNA: ReadonlyMap<string, string> = new Map();
 
-/** Las provincias se suman a las comunidades elegidas, salvo que sean de una de ellas: entonces la acotan (`pasa`). */
-function unionDeProvincias(provincias: readonly string[], ccaas: readonly string[], comunidadDe: typeof NINGUNA) {
-  if (!ccaas.length) return UNION.provincia[0];
-  return provincias.every((p) => ccaas.includes(comunidadDe.get(p) ?? "")) ? "solo en" : "o en";
+/**
+ * Las provincias se suman a las comunidades elegidas, salvo las de una de ellas, que la acotan (`pasa`):
+ * «en Madrid o Cataluña, de Cataluña solo en Barcelona, o en Huesca». Lo que no dice su provincia, detrás.
+ */
+function juntoAComunidades(
+  { ccaa, provincia }: Filtros["cortes"],
+  nombrar: (valores: readonly string[]) => string,
+  comunidadDe: typeof NINGUNA,
+  rotulo: RotuloValor,
+): Pick<Trozo, "union" | "texto"> {
+  const sinDato = provincia.si.filter((p) => p === SIN_DATO);
+  const suma = (p: string) => !ccaa.si.includes(comunidadDe.get(p) ?? "");
+  const acotan = provincia.si.filter((p) => p !== SIN_DATO && !suma(p));
+  const suman = provincia.si.filter((p) => p !== SIN_DATO && suma(p));
+  if (!acotan.length) return { union: "o en", texto: nombrar([...suman, ...sinDato]) };
+  const acotadas = [...new Set(acotan.map((p) => comunidadDe.get(p)!))];
+  const cuales = acotadas.map((c) => rotulo("ccaa", c));
+  return {
+    union: acotadas.length === ccaa.si.length ? "solo en" : `de ${enumerar(cuales, "y")} solo en`,
+    texto: [nombrar([...acotan, ...sinDato]), ...(suman.length ? [nombrar(suman)] : [])].join(", o en "),
+  };
 }
 
 export function trozos(
@@ -172,10 +189,22 @@ export function trozos(
     const [en, fuera, enlace] = UNION[de];
     const { si, no } = filtros.cortes[de];
     if (si.length) {
-      const [conDato, sinDato] = [si.filter((v) => v !== SIN_DATO), si.includes(SIN_DATO)];
-      const dentro = de === "provincia" ? unionDeProvincias(conDato, filtros.cortes.ccaa.si, comunidadDe) : en;
-      const nombres = [...conDato.map((v) => rotulo(de, v)), ...(sinDato ? [NOMBRE_SIN_DATO[de]] : [])];
-      frase.push({ de, union: conDato.length ? dentro : "", texto: enumerar(nombres, "o") });
+      const conDato = si.filter((v) => v !== SIN_DATO);
+      const nombrar = (valores: readonly string[]) =>
+        enumerar(
+          valores.map((v) => (v === SIN_DATO ? NOMBRE_SIN_DATO[de] : rotulo(de, v))),
+          "o",
+        );
+      const conComunidad = de === "provincia" && conDato.length > 0 && filtros.cortes.ccaa.si.length > 0;
+      frase.push({
+        de,
+        ...(conComunidad
+          ? juntoAComunidades(filtros.cortes, nombrar, comunidadDe, rotulo)
+          : {
+              union: conDato.length ? en : "",
+              texto: nombrar(si.includes(SIN_DATO) ? [...conDato, SIN_DATO] : conDato),
+            }),
+      });
     }
     if (no.length === 1 && no[0] === SIN_DATO) {
       // Quitar lo que no trae el dato es quedarse con lo que sí: «con tecnología identificada».

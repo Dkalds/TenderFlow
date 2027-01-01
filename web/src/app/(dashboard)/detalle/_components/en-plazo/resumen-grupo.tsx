@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn, formatCompactCurrency } from "@/lib/utils";
+import { consultaDe } from "../../_lib/en-plazo/estado";
 import { cuantas } from "../../_lib/en-plazo/orden";
 import { rotuloDia } from "../../_lib/en-plazo/titular";
 import type { ListaEnPlazo } from "../../_hooks/use-lista-en-plazo";
@@ -36,7 +37,9 @@ export function ResumenGrupo({
     grupo.calientes > 0 && cuantas(grupo.calientes, "caliente", "calientes"),
   ].filter(Boolean);
   const ids = grupo.filas.map((fila) => fila.id);
-  const { solo } = grupo;
+  const suyas = grupo.solo?.(estado.filtros);
+  // Con los filtros que ya dejan solo ese grupo (y las que además son de otro), el botón no haría nada.
+  const acota = suyas && consultaDe({ ...estado, filtros: suyas }) !== consultaDe(estado);
   return (
     <div className="flex min-h-11 items-center gap-2 pr-4 pl-4 md:pl-6">
       <Checkbox
@@ -64,13 +67,13 @@ export function ResumenGrupo({
           </span>
         </button>
       </Nombre>
-      {solo && lista.tramos.length > 1 && (
+      {acota && lista.tramos.length > 1 && (
         <Button
           variant="link"
           size="xs"
           className="flex-none font-medium max-md:ml-auto max-md:h-11"
           aria-label={`Ver solo ${grupo.titulo}`}
-          onClick={() => filtrar(solo(estado.filtros))}
+          onClick={() => filtrar(suyas)}
         >
           Ver solo
         </Button>
