@@ -87,22 +87,32 @@ def test_no_poder_medirlo_avisa_y_no_tumba_el_informe(bloque: str, aviso: str, c
         conexion.rollback.assert_called_once()
 
 
-def test_un_error_de_frontend_que_se_repite_degrada_y_dice_cual_es() -> None:
-    error = {
-        "mensaje": "TypeError: Cannot read properties of undefined (reading 'map')",
-        "ruta": "/radar",
-        "ocurrencias": 12,
-    }
+@pytest.mark.parametrize(
+    ("ruta", "pantalla"),
+    [
+        ("/mi-empresa/equipo", "/mi-empresa/equipo"),
+        ("/detalle/PLACSP-123", "/detalle/…"),
+        # Un admin copia el informe y lo pega: ni un segmento raro ni media orden.
+        ("/a/##[error]x/b", "/a/…/b"),
+        ("", "?"),
+    ],
+)
+def test_un_error_de_frontend_que_se_repite_degrada_y_dice_en_que_pantalla(
+    ruta: str, pantalla: str
+) -> None:
+    error = {"mensaje": "TypeError: lo escribe el navegador", "ruta": ruta, "ocurrencias": 12}
     avisos, ok, info, consulta = _incorporar("errores_de_frontend", (3, [error]))
 
     assert (avisos, ok) == (["client_errors_activos:3"], False)
     assert consulta.call_args.kwargs["min_ocurrencias"] == 2
     assert info == {
-        "client_errors": {"ventana_horas": 24, "activos": 3, "top": [error]},
+        "client_errors": {
+            "ventana_horas": 24,
+            "activos": 3,
+            "top": [{"ruta": pantalla, "ocurrencias": 12}],
+        },
         # Plano: el correo de alerta descarta los valores que no lo son.
-        "client_errors_top": (
-            "TypeError: Cannot read properties of undefined (reading 'map') · /radar · 12 veces"
-        ),
+        "client_errors_top": f"{pantalla} · 12 veces",
     }
 
 

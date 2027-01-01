@@ -33,6 +33,7 @@ from services.email_html import (
     contar,
     documento,
     fecha_legible,
+    nombre_en_correo,
 )
 from services.informes import InformeSemanal, Vencimiento, render_html
 from services.solicitudes_acceso import _cuerpo_acceso, avisar_operador_de_solicitud
@@ -86,6 +87,37 @@ def test_la_fecha_dice_el_año_solo_si_se_puede_confundir() -> None:
     assert fecha_legible(date(2027, 1, 3), hoy) == "3 de enero"
     assert fecha_legible(date(2027, 12, 3), hoy) == "3 de diciembre de 2027"
     assert fecha_legible(date(2026, 1, 15), hoy) == "15 de enero de 2026"
+
+
+@pytest.mark.parametrize(
+    ("escrito", "sale"),
+    [
+        *((n, n) for n in ("Cliente S.L.", "Obras S.Coop. y Cía.", "Grupo 2.0, S.A.U.")),
+        *((n, n) for n in ("Obras S.Coop.Mad.", "Dr.Schär", "Inetum.España, S.A.")),
+        ("ana.lopez@empresa.example", "ana.lopez@empresa.example"),
+        ("Equipo ejemplo.рф", ""),
+        ("Obras S.COOP.MAD.", "Obras S.COOP.MAD."),
+        ("Equipo ejemplo.coop", ""),
+        ("Equipo S.Coop.test", ""),
+        ("Equipo S.Coop.Mad.test", ""),
+        (" Equipo\u2028Norte\u200b ", "Equipo Norte"),
+        ("Equipo https://ejemplo", ""),
+        ("Equipo www.ejemplo.test", ""),
+        ("Equipo ejemplo.test", ""),
+        ("Equipo ejemplo\u200b.test", ""),
+        ("Equipo e.test/a", ""),
+        ("Equipo de ana@ejemplo.test", ""),
+        *((n, n) for n in ("Obras S.Coop.Galega", "J.López", "U.T.E.Norte", "Año 2.000", "N.º 3")),
+        ("Equipo ejemplo\uff0etest", ""),
+        ("Equipo ejemplo。test", ""),
+        *((f"Equipo e.test{resto}", "") for resto in ("?a=1", "#a", ":8080/a")),
+        ("www.ejemplo.test@a", ""),
+    ],
+)
+def test_un_nombre_sale_en_una_linea_o_no_sale_si_lleva_una_direccion(
+    escrito: str, sale: str
+) -> None:
+    assert nombre_en_correo(escrito) == sale
 
 
 @pytest.mark.parametrize(
@@ -255,10 +287,9 @@ def test_informe_tutea_y_nombra_las_fases_en_castellano() -> None:
 
 
 def test_correo_de_acceso_con_boton_de_marca() -> None:
-    texto, html = _cuerpo_acceso("<script>", "https://x.example/login", "ana@empresa.example")
+    texto, html = _cuerpo_acceso("https://x.example/login", "ana@empresa.example")
     _comprobar_html(html)
     assert f'bgcolor="{PINO}"' in html
-    assert "&lt;script&gt;" in html and "<script>" not in html
     assert "https://x.example/login" in texto
 
 

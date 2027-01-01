@@ -1,7 +1,8 @@
 """Persistencia de concesiones dinámicas de acceso OAuth.
 
 Conceder y revocar escriben su fila de ``audit_log`` en la misma transacción
-(ADR-039): si la auditoría no se puede escribir, la operación no ocurre.
+(ADR-039): si la auditoría no se puede escribir, la operación no ocurre. Olvidar
+a quien cierra su cuenta no la espera.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Literal, TypedDict, cast
 
-from db.audit import contar_en_24h, registrar_evento
+from db.audit import contar_en_24h, log_event, registrar_evento
 from db.connection import _PgConnAdapter
 from db.database import connect, connect_read, now_utc_iso
 from db.mcp_oauth import revocar_de_usuario_en
@@ -49,14 +50,7 @@ class AccessGrantListado(AccessGrant):
 class GrantedAccessRequest(TypedDict):
     grant: AccessGrant
     email: str
-    empresa: str | None
     previous_state: str
-
-
-class DirectGrant(TypedDict):
-    grant: AccessGrant
-    #: De la solicitud pendiente que quedó atendida, si la había.
-    empresa: str | None
 
 
 #: Lo que una persona ya decidió sobre alguien y dar el acceso desharía sin avisar.
@@ -195,14 +189,13 @@ def grant_access_request(
     with connect() as connection:
         connection.execute(_UNA_CONCESION_A_LA_VEZ)
         request_row = connection.execute(
-            "SELECT email, empresa, estado FROM solicitudes_acceso WHERE id = %s FOR UPDATE",
+            "SELECT email, estado FROM solicitudes_acceso WHERE id = %s FOR UPDATE",
             (solicitud_id,),
         ).fetchone()
         if request_row is None:
             return None
         email = str(request_row[0]).strip().lower()
-        empresa = str(request_row[1]) if request_row[1] else None
-        previous_state = str(request_row[2])
+        previous_state = str(request_row[1])
         partes = oauth_email_parts(email)
         if partes is None:
             # El dominio se deriva de la dirección: de una que no lo es no se
@@ -213,14 +206,13 @@ def grant_access_request(
     return GrantedAccessRequest(
         grant=grant,
         email=email,
-        empresa=empresa,
         previous_state=previous_state,
     )
 
 
 def grant_access(
     kind: AccessGrantKind, value: str, *, granted_by: int | None, volver_a_conceder: bool = False
-) -> DirectGrant | MotivoSinConceder:
+) -> AccessGrant | MotivoSinConceder:
     """Concede sin partir de una solicitud, con la misma validación y auditoría (ADR-039).
 
     La solicitud pendiente de esa misma dirección queda atendida. Las de un
@@ -246,24 +238,21 @@ def grant_access(
             return "ya_activa"
         if previa == "acceso_retirado" and not volver_a_conceder:
             return "acceso_retirado"
-        solicitud_id, empresa = _solicitud_pendiente(connection, value)
-        grant = _conceder(connection, solicitud_id, kind, value, granted_by=granted_by)
-    return DirectGrant(grant=grant, empresa=empresa)
+        solicitud_id = _solicitud_pendiente(connection, value)
+        return _conceder(connection, solicitud_id, kind, value, granted_by=granted_by)
 
 
-def _solicitud_pendiente(connection: _PgConnAdapter, value: str) -> tuple[int | None, str | None]:
-    """``(id, empresa)`` de la solicitud que esa concesión atiende, bloqueada.
+def _solicitud_pendiente(connection: _PgConnAdapter, value: str) -> int | None:
+    """La solicitud que esa concesión atiende, bloqueada.
 
     Un dominio nunca casa: ``email`` siempre lleva la «@».
     """
     fila = connection.execute(
-        "SELECT id, empresa FROM solicitudes_acceso "
+        "SELECT id FROM solicitudes_acceso "
         "WHERE lower(email) = %s AND estado = 'pendiente' FOR UPDATE",
         (value,),
     ).fetchone()
-    if fila is None:
-        return None, None
-    return int(fila[0]), str(fila[1]) if fila[1] else None
+    return int(fila[0]) if fila is not None else None
 
 
 def _conceder(
@@ -410,7 +399,7 @@ def conceder_invitado_por_regla(
             # Otro equipo, o una persona, se lo dio mientras el trabajo esperaba.
             return "ya_entraba"
         # Antes de mirar las decisiones: si alguien la está descartando, espera a verlo.
-        solicitud_id, _ = _solicitud_pendiente(connection, email)
+        solicitud_id = _solicitud_pendiente(connection, email)
         if _hay_decision_en_contra(connection, email, dominio):
             return "decision_previa"
         invitado_por = _InvitadoPor(organization_id=int(fila[1]), invited_by_user_id=fila[2])
@@ -539,14 +528,63 @@ def revoke_access(grant_id: int, *, revoked_by: int | None = None) -> AccessGran
     return grant
 
 
+def olvidar_correo(connection: _PgConnAdapter, email: str) -> int | None:
+    """Revoca la concesión de ``email`` y deja de guardar la dirección (RGPD Art. 17).
+
+    En la transacción de quien anonimiza la cuenta. La fila se queda, sin correo,
+    para que su rastro siga apuntando a algo; una concesión de dominio no es de
+    nadie en concreto y no se toca.
+
+    Devuelve el id de la que estaba viva, para :func:`anotar_olvido` tras el commit:
+    el derecho al olvido no espera a la auditoría, al contrario que una revocación.
+    """
+    fila = connection.execute(
+        "SELECT id, active FROM access_grants WHERE kind = 'email' AND value = %s FOR UPDATE",
+        (email.strip().lower(),),
+    ).fetchone()
+    if fila is None:
+        return None
+    connection.execute(
+        "UPDATE access_grants SET value = 'eliminada:' || id, active = FALSE, "
+        "revoked_at = COALESCE(revoked_at, NOW()), updated_at = NOW() WHERE id = %s",
+        (fila[0],),
+    )
+    return int(fila[0]) if fila[1] else None
+
+
+def anotar_olvido(grant_id: int) -> None:
+    """El rastro de la concesión que retiró :func:`olvidar_correo`. No lanza."""
+    log_event(
+        event_type=ACCESS_GRANT_REVOKED,
+        resource=f"access_grant:{grant_id}",
+        detail={"kind": "email", "motivo": "cuenta_anonimizada"},
+    )
+
+
+def exportar_de_usuario(user_id: int) -> list[dict[str, object]]:
+    """La concesión hecha a la dirección de la persona, para el export RGPD."""
+    with connect_read() as connection:
+        cursor = connection.execute(
+            "SELECT g.value, g.active, g.created_at, g.revoked_at "
+            "FROM access_grants g JOIN users u ON g.value = lower(btrim(u.email)) "
+            "WHERE g.kind = 'email' AND u.id = %s",
+            (user_id,),
+        )
+        return rows_to_dicts(cursor)
+
+
 def list_access_grants(*, include_inactive: bool = False) -> list[AccessGrantListado]:
     """Concesiones, vivas primero; con ``include_inactive`` también las revocadas.
 
     ``granted_by_name`` resuelve ``granted_by`` a un nombre legible (nombre de
     pantalla o, si no lo hay, el correo); es ``None`` si no se registró quién
-    concedió o esa cuenta ya no existe.
+    concedió o esa cuenta ya no existe. Las que vació :func:`olvidar_correo` no salen.
     """
-    where = "" if include_inactive else "WHERE g.active = TRUE"
+    where = (
+        "WHERE NOT starts_with(g.value, 'eliminada:')"
+        if include_inactive
+        else "WHERE g.active = TRUE"
+    )
     with connect_read() as connection:
         rows = connection.execute(
             "SELECT g.id, g.kind, g.value, g.active, g.granted_by, g.created_at, "

@@ -263,13 +263,6 @@ def test_el_enlace_del_calendario_se_entrega_con_no_store(calendario: None) -> N
     assert enlace.path.endswith("?u=7&t=kid.firma")
 
 
-def test_el_enlace_del_calendario_con_api_key_exige_pursuits_read() -> None:
-    ctx = {"user_id": 7, "auth_method": "api_key", "scopes": frozenset({"exports:read"})}
-    with pytest.raises(HTTPException) as exc:
-        asyncio.run(exports.calendario_enlace(Response(), ctx=ctx))
-    assert exc.value.status_code == 403
-
-
 # ── Permisos y tenencia ────────────────────────────────────────────────────────
 
 

@@ -501,6 +501,24 @@ def test_webhook_sin_destinatarios_sale(webhook_org: dict[str, Any]) -> None:
     assert webhook_org["lecturas_explicitas"] == 0
 
 
+@pytest.mark.parametrize("formato", ["json", "slack_blocks", "teams_adaptive_card"])
+def test_el_texto_del_comentario_llega_a_la_persona_y_no_al_webhook(
+    webhook_org: dict[str, Any], formato: str
+) -> None:
+    """Es texto libre para el equipo, y el webhook lo lee un sistema de terceros."""
+    webhook_org["suscriptor"]["formato"] = formato
+    texto = "@{Ana Ruiz} nota interna"
+    evento = {**_EVENTO_MENCION, "payload": {**_EVENTO_MENCION["payload"], "detalle": texto}}
+
+    assert despachador._canal_webhook(evento, _MENCION) == 1
+    (registro,) = webhook_org["registros"]
+    assert "LIC-9" in registro["payload_json"]
+    assert "nota interna" not in registro["payload_json"]
+
+    assert despachador._canal_in_app(evento, _MENCION) == 1
+    assert webhook_org["notificaciones"][0]["body"] == texto
+
+
 def test_webhook_de_evento_sin_clave_ajustes_no_cambia(webhook_org: dict[str, Any]) -> None:
     """`pursuit.assigned` tiene un solo destinatario: su preferencia no puede cortar
     la integración del equipo."""

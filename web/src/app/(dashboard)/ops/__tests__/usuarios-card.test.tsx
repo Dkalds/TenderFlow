@@ -6,8 +6,6 @@ import { respuesta } from "@/test/respuesta-api";
 import { escrituras, montarOps, pedidas } from "./montar-ops";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
-const toast = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }));
-vi.mock("@/lib/toast", () => ({ toast }));
 
 import { UsuariosCard } from "../_components/administracion/usuarios-card";
 
@@ -61,26 +59,27 @@ describe("UsuariosCard", () => {
   });
 
   it.each([
-    ["hacer administrador", "ana@tf.es", "No se pudo cambiar el rol"],
-    ["reactivar", "baja@tf.es", "No se pudo cambiar el acceso"],
-  ])("«%s» a %s con la sesión antigua ofrece volver a entrar", async (accion, email, titulo) => {
-    montarOps(
-      <UsuariosCard />,
-      (_url, metodo) =>
-        metodo === "GET" ? USUARIOS : respuesta(403, { type: TIPO_REAUTENTICACION, detail: "Recent authentication." }),
-      true,
-    );
-    const usuario = await fila(email);
+    [
+      "si pide volver a entrar, lo ofrece junto a la acción",
+      respuesta(403, { type: TIPO_REAUTENTICACION, detail: "Reauthenticate before performing this operation." }),
+      () => screen.findByRole("button", { name: "Volver a entrar" }),
+    ],
+    [
+      "si la API se niega, su motivo se queda junto a la acción",
+      respuesta(409, { detail: "Es la única persona propietaria de «Norte»." }),
+      () => screen.findByText("Es la única persona propietaria de «Norte»."),
+    ],
+  ])("%s, y al cancelar se va", async (_caso, negativa, aviso) => {
+    montarOps(<UsuariosCard />, (_url, metodo) => (metodo === "GET" ? USUARIOS : negativa), true);
+    const baja = await fila("baja@tf.es");
+    fireEvent.click(baja.getByRole("button", { name: "Anonimizar a baja@tf.es" }));
+    fireEvent.click(baja.getByRole("button", { name: "Confirmar: anonimizar a baja@tf.es" }));
 
-    fireEvent.click(usuario.getByRole("button", { name: `${accion[0].toUpperCase() + accion.slice(1)} a ${email}` }));
-    fireEvent.click(usuario.getByRole("button", { name: `Confirmar: ${accion} a ${email}` }));
-
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        titulo,
-        expect.objectContaining({ action: expect.objectContaining({ label: "Volver a entrar" }) }),
-      ),
-    );
+    expect(await aviso()).toBeInTheDocument();
+    expect(screen.queryByText(/Reauthenticate/)).not.toBeInTheDocument();
+    fireEvent.click(baja.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(baja.getByRole("button", { name: "Anonimizar a baja@tf.es" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("cancelar deja la fila como estaba", async () => {

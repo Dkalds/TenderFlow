@@ -131,6 +131,15 @@ class TestSentry:
         }
         assert result["user"] == {"id": "abc"}
 
+    def test_strip_pii_quita_el_token_que_va_en_la_ruta(self):
+        event = {
+            "request": {
+                "url": "https://api.test/api/v1/pursuits/compartido/SECRETO",
+                "headers": {"Referer": "https://app.test/compartido/SECRETO"},
+            }
+        }
+        assert "SECRETO" not in json.dumps(self._mod._strip_pii(event, {}))
+
     def test_strip_pii_redacta_los_textos_libres(self):
         """Mensajes de excepción, de log y `extra` pasan por el redactor del log."""
         event = {

@@ -80,6 +80,11 @@ que se reintenta en cada pasada. El aviso de algo que vence mañana o antes no e
 que `EVENT_DISPATCH_MAX_AGE_HOURS`, se intentara o no: lo que dice del plazo ya no es
 verdad. El de un plazo con más margen sale tarde, porque su productor no lo repite.
 
+Los tipos de `shared/events.py::TIPOS_SIN_CADUCIDAD` (reglas, watchlist y
+renovaciones) no caducan enteros: su campana y su correo salen tarde, porque el
+productor no vuelve a emitir esas coincidencias. Su webhook sí caduca
+(`event_dispatch_webhook_caducado` en el log).
+
 ## Variables
 
 | Variable | Defecto | Efecto |

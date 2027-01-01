@@ -215,12 +215,12 @@ def _validar_credencial(api_key_raw: str, method: str | None, path: str | None) 
                 available=sorted(scopes),
             )
             raise _FORBIDDEN
-        if solo_con_sesion(path):
+        if solo_con_sesion(method, path):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Esta ruta solo se abre con la sesión de una persona, no con una clave.",
             )
-        if organization_id is not None and not abierta_a_clave_de_organizacion(path):
+        if organization_id is not None and not abierta_a_clave_de_organizacion(method, path):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Esta ruta es personal: no admite una clave de organización.",

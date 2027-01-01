@@ -293,6 +293,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   cambiado de manos entre tanto.
 - Ve cada oferta abierta con lo que se ha movido en dos semanas y cuáles llevan
   siete días quietas; ahí mismo pregunta o la pasa a otra persona.
+- La invitación vale mientras quien la envió siga gestionando el equipo; si no,
+  la reenvía otro propietario o administrador.
 
 ### CU-13 — Mantener separados los datos de cada organización
 
@@ -317,7 +319,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Descarga lo que el producto guarda de él, con el motivo y la puntuación de los
   descartes que firmó y la lista de decisiones de equipo que restauró.
 - Borra la cuenta con confirmación explícita; después no valen ni su sesión, ni
-  sus claves, ni sus credenciales.
+  sus claves, ni sus credenciales, ni las invitaciones que dejó pendientes.
 
 ### CU-16 — Exportar el ámbito a CSV
 
@@ -412,8 +414,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   que no tienen dueño, cuándo caducan y cuándo se usaron— y revoca una, con
   confirmación.
 - Busca a una persona, le da o le quita el rol y el acceso, y anonimiza una
-  cuenta ya desactivada, con aviso de que no se deshace. Dar el rol o reactivar
-  la cuenta pide haber entrado hace poco; si no, el aviso ofrece volver a entrar.
+  cuenta ya desactivada, con aviso de que no se deshace. Cambiar el rol,
+  reactivar y anonimizar piden haber entrado hace poco. Si la persona es la única
+  propietaria de una organización, le dice de cuál y no la anonimiza.
 - Lee qué han hecho los administradores —quién cambió qué y cuándo— y comprueba
   que el registro no se ha alterado.
 - Ve los reportes de dato que mandan los usuarios con su comentario y en qué
@@ -550,6 +553,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   administradora.
 - Antes de borrarla ve cuánto trabajo se lleva el borrado, y lo confirma
   escribiendo el nombre; la organización personal no se borra por aquí.
+- Borrada, no queda nada suyo: tampoco sus cuentas con las notas, sus etiquetas,
+  su cartera, sus plantillas ni sus webhooks.
 
 ### CU-27 — Guardar la propuesta del equipo en la oportunidad
 
@@ -636,9 +641,10 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - **Quién:** propietario o administrador de la organización. **Dónde:**
   Equipo › Actividad, «Lo que ha cambiado en el equipo».
 - Ve, del más reciente al más antiguo, quién entró y salió del equipo, los
-  cambios de rol, de configuración, de capacidad y de pesos del go/no-go, y
-  qué adjuntos se permitió citar o se dejó de permitir (CU-37), con quién lo
-  hizo (por su identidad, nunca por su correo).
+  cambios de rol, de configuración, de capacidad y de pesos del go/no-go,
+  quién exportó el tablero de oportunidades y qué adjuntos se permitió citar o
+  se dejó de permitir (CU-37), con quién lo hizo (por su identidad, nunca por
+  su correo).
 - Acota por fechas, recorre el rastro página a página sin repetir ni saltarse
   nada y se lo lleva en CSV.
 - Un miembro que no administra no lo ve.
@@ -655,8 +661,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   el siguiente ciclo de reintentos.
 - Otra organización no ve el webhook ni puede rotarlo ni reenviar sus entregas.
 - Un miembro o un lector de la misma organización tampoco lo ve (la URL es un
-  secreto portador). Si quien lo creó sale o se le retira, el webhook queda
-  inactivo hasta que un propietario o administrador lo reactive.
+  secreto portador). Si quien puso su URL sale, se le retira o cierra su cuenta,
+  el webhook queda inactivo hasta que un propietario o administrador lo reactive;
+  mientras tanto no se puede reenviar nada.
 
 ### CU-34 — Arrancar por lo que da valor
 

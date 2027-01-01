@@ -24,6 +24,12 @@ _IDENTIFICADOR = re.compile(
     r"|telefono|phone|display_name|apellidos?|oauth_sub)(_json)?$"
 )
 
+#: Los ajustes y la identidad fiscal de una organización son dato personal cuando es la
+#: personal de alguien; la concesión de acceso guarda un correo sin decirlo en el nombre.
+_IDENTIFICADOR_POR_TABLA = re.compile(
+    r"^(organizations?(_\w+)?\.(nif|razon_social|settings_json)|access_grants\.value)$"
+)
+
 #: ``tabla.columna`` → qué la limpia. Un motivo vago no vale: nombrá la función
 #: o la regla de retención.
 CLASIFICADAS: dict[str, str] = {
@@ -38,7 +44,12 @@ CLASIFICADAS: dict[str, str] = {
     "watchlist_empresas.email": "db.watchlist_empresas.borrar_de_usuario",
     "watchlist_rules.email": "services.watchlist_rules.delete_all_for_user",
     "organization_invitations.email": "remove_memberships_for_user; retención",
-    "organization_report_schedules.destinatarios_json": "report_schedules.quitar_destinatario",
+    "organization_report_schedules.destinatarios_json": "report_schedules.quitar_destinatario; "
+    "la de la organización personal, remove_memberships_for_user",
+    "organizations.settings_json": "la de la personal, remove_memberships_for_user",
+    "organization_nifs.nif": "los de la personal, remove_memberships_for_user",
+    "organization_nifs.razon_social": "los de la personal, remove_memberships_for_user",
+    "access_grants.value": "db.access_grants.olvidar_correo, desde db.users.anonymize_user",
     "feature_flags.user_emails": "ninguna ruta la rellena: la escribe a mano quien opera",
     "solicitudes_acceso.email": "retención de solicitudes_acceso (plazo publicado)",
 }
@@ -51,6 +62,7 @@ def _columnas_del_esquema() -> set[str]:
         for bloque in re.finditer(r"^### `(\w+)`\n(.*?)(?=^### |\Z)", texto, re.M | re.S)
         for columna in re.findall(r"^\| `(\w+)` \|", bloque[2], re.M)
         if _IDENTIFICADOR.search(columna)
+        or _IDENTIFICADOR_POR_TABLA.match(f"{bloque[1]}.{columna}")
     }
 
 

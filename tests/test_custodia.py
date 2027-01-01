@@ -17,6 +17,7 @@ from db import audit
 from db.audit import (
     CADENA_GENERAL,
     CADENA_MCP,
+    Cadena,
     log_action,
     purgar_extremo_antiguo,
     reconocer_rotura,
@@ -230,6 +231,43 @@ def test_reconocer_cierra_tambien_un_borrado(borradas: slice, hasta: int | None)
     log_action("u", "s", "despues")
     assert verify_hash_chain()["valid"] is True
     assert [f[1] for f in _filas()].count("despues") == 1
+
+
+@_con_bd
+@pytest.mark.parametrize("cadena", [CADENA_GENERAL, CADENA_MCP], ids=["general", "mcp"])
+def test_sin_su_cabecera_firmada_la_cadena_esta_rota_y_no_se_vuelve_a_firmar_sola(
+    avisos: MagicMock, cadena: Cadena
+) -> None:
+    ids = _sembrar(5) if cadena is CADENA_GENERAL else _sembrar_mcp(5)
+    _ejecutar(f"DELETE FROM {cadena.tabla} WHERE id = ANY(%s)", ids[-2:])  # noqa: S608 -- constante de db/audit.py
+    _ejecutar("DELETE FROM audit_chain_state WHERE chain_name = %s", cadena.tabla)
+
+    assert custodia.verificar_auditoria(cadena)["valid"] is False
+    avisos.assert_called_once()
+
+    # El evento siguiente no firma una cabecera nueva sobre lo que quede.
+    with pytest.raises(RuntimeError, match="signed header is missing"), connect() as c:
+        audit._escribir(c, "u", "s", "despues", "d", None, cadena)
+    assert verify_hash_chain(cadena)["valid"] is False
+
+    assert reconocer_rotura(ids[2], "motivo", cadena)["valid"] is True
+
+
+@_con_bd
+@pytest.mark.parametrize("resto", [CADENA_GENERAL.purga, CADENA_GENERAL.reconocida])
+def test_una_tabla_vacia_con_historia_firmada_no_es_una_cadena_por_estrenar(
+    avisos: MagicMock, resto: str
+) -> None:
+    ids = _sembrar(4, antiguas=2)
+    _alterar(ids[2])
+    reconocer_rotura(ids[2], "motivo")
+    assert custodia.verificar_auditoria()["purgadas"] == 2
+    _ejecutar("DELETE FROM audit_log")
+    _ejecutar("DELETE FROM audit_chain_state WHERE chain_name <> %s", resto)
+
+    assert verify_hash_chain()["valid"] is False
+    log_action("u", "s", "despues")
+    assert _filas() == []
 
 
 @_con_bd

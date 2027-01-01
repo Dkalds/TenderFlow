@@ -64,8 +64,8 @@ _CODIGOS_DE_ERROR = frozenset(range(500, 600)) - {503}
 
 
 def _sin_query(url: str) -> str:
-    """La URL sin query ni fragmento."""
-    return _QUERY_RE.sub("", url)
+    """La URL sin query ni fragmento, ni el token que alguna lleva en la ruta."""
+    return redact_text(_QUERY_RE.sub("", url))
 
 
 def _entorno() -> str:

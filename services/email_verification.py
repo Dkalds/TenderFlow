@@ -35,7 +35,6 @@ from services.app_urls import url_absoluta
 from services.email_html import documento_de_cuenta
 from services.password_reset import token_hash
 from shared.audit_events import AUTH_SIGNUP_REQUESTED
-from shared.auth_core import hash_password
 
 log = get_logger(__name__)
 
@@ -132,14 +131,13 @@ def _registrar_envio(evento: str, email: str, enviado: bool) -> None:
         log.warning(evento, sent=False, domain=dominio)
 
 
-def process_registration(email: str, password: str, display_name: str | None) -> None:
+def process_registration(email: str, password_hash: str, display_name: str | None) -> None:
     """Atiende un alta cerrada ya respondida: escribe lo que toque y envía.
 
     Corre como tarea en segundo plano de ``POST /auth/register``, por el mismo
     motivo que el reset: la respuesta no puede distinguir por su latencia una
-    cuenta nueva de una existente. El hash de la contraseña también va aquí:
-    cuesta lo mismo en todas las ramas, pero hacerlo en línea alargaría la
-    respuesta sin necesidad.
+    cuenta nueva de una existente. El hash llega hecho: la ruta lo calcula dentro
+    del tope de contraseñas a la vez, que no debe esperar a la BD ni al correo.
 
     **Nunca lanza.** La respuesta ya salió y no hay a quién devolver el error.
     """
@@ -147,7 +145,7 @@ def process_registration(email: str, password: str, display_name: str | None) ->
         raw, digest, expires_at = issue_verification_token()
         estado, user_id = register_unverified(
             email=email,
-            password_hash=hash_password(password),
+            password_hash=password_hash,
             display_name=display_name,
             token_hash=digest,
             expires_at=expires_at,

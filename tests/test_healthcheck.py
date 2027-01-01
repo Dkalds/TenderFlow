@@ -5,6 +5,7 @@ Qué hace el informe con lo que mide cada bloque, en ``test_unit_healthcheck_blo
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -170,6 +171,26 @@ def test_un_error_de_frontend_que_se_repite_degrada_un_sistema_sano(sano):
     assert {"name": "client_errors_sin_actividad", "ok": False} in result["checks"]
     assert result["info"]["client_errors"]["top"][0]["ocurrencias"] == 3
     assert result["info"]["client_errors_top"].endswith("/radar · 3 veces")
+
+
+def test_de_un_error_del_navegador_solo_salen_la_pantalla_y_las_veces(sano):
+    from db.repositories.client_errors import registrar
+
+    for _ in range(2):
+        registrar(
+            mensaje="MARCA",
+            ruta="/compartido/TOKEN",
+            origen="onerror",
+            build=None,
+        )
+
+    result = run_check()
+
+    assert result["warnings"] == ["client_errors_activos:1"]
+    assert result["info"]["client_errors_top"] == "/compartido/… · 2 veces"
+    volcado = json.dumps(result, default=str)
+    assert "MARCA" not in volcado
+    assert "TOKEN" not in volcado
 
 
 def test_un_error_de_la_api_que_se_repite_lleva_su_propio_aviso(sano):

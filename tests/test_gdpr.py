@@ -7,6 +7,7 @@ from datetime import date
 
 import pytest
 
+from db import sessions
 from db.audit import registrar_mcp
 from db.database import connect, now_utc_iso
 from db.notifications import mark_all_read
@@ -128,6 +129,19 @@ def test_el_export_lleva_las_llamadas_al_mcp_de_la_persona_y_de_nadie_mas(titula
 
     filas = gdpr.export_account_data(yo)["auditoria_mcp"]
     assert [f["action"] for f in filas] == ["mcp.consultar_sql"]
+
+
+def test_el_export_lleva_tambien_las_sesiones_cerradas_que_se_conservan(titular):
+    user_id, _ = titular
+    sessions.revoke_session(sessions.create_session(user_id, ip="192.0.2.1"))
+    sessions.create_session(user_id, ip="192.0.2.2")
+
+    exportadas = gdpr.export_account_data(user_id)["sesiones"]
+
+    assert [(s["ip"], s["revoked_at"] is None) for s in exportadas] == [
+        ("192.0.2.2", True),
+        ("192.0.2.1", False),
+    ]
 
 
 @pytest.mark.parametrize("con_clave", [True, False], ids=["clave_de_api", "sesion"])

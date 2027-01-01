@@ -41,7 +41,10 @@ def _emitir(
         antes={"fecha_limite": "2026-11-01"},
         despues={"fecha_limite": "2026-12-01"},
         changed=["fecha_limite"],
-        seguidores=[{"organization_id": org, "user_id": user_id} for org, user_id in seguidores],
+        seguidores=[
+            {"organization_id": org, "user_id": user_id, "privado": False}
+            for org, user_id in seguidores
+        ],
     )
     return emitido, escritos
 

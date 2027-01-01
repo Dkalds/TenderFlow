@@ -8,8 +8,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response, StreamingResponse
 
 from api.concurrency import run_db
-from api.routes._exports_comun import _adjunto, _exigir_lectura_del_tablero
+from api.routes._exports_comun import _adjunto
 from api.routes.dual_auth import require_any_auth
+from api.tenancy import exigir_lectura_del_tablero, resolve_organization_ctx
 from db.audit import log_event
 from observability.logging import get_logger
 from shared.audit_events import EXPORT_DOWNLOADED
@@ -43,13 +44,15 @@ async def _download_pursuits(
     """
     from services.exports import get_export_filename, render_pursuits_export
 
-    _exigir_lectura_del_tablero(user)
+    exigir_lectura_del_tablero(user)
     if format == "pdf":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="El tablero de oportunidades se exporta en CSV o Excel, no en PDF.",
         )
 
+    ctx = await resolve_organization_ctx(user, organization_id)
+    organizacion = int(ctx["organization_id"])
     content, media_type, n_rows = await run_db(
         render_pursuits_export,
         int(user["user_id"]),
@@ -57,7 +60,7 @@ async def _download_pursuits(
         status=status_filtro,
         responsible_user_id=responsible_user_id,
         limit=limit,
-        organization_id=organization_id,
+        organization_id=organizacion,
     )
 
     filename = get_export_filename(format, prefix="oportunidades")
@@ -65,7 +68,8 @@ async def _download_pursuits(
         log_event,
         event_type=EXPORT_DOWNLOADED,
         user_id=int(user["user_id"]),
-        resource=f"user:{int(user['user_id'])}",
+        # De la organización: es su rastro el que tiene que decir quién se llevó el tablero.
+        resource=f"org:{organizacion}",
         detail={"recurso": "pursuits", "format": format, "n_rows": n_rows},
     )
     log.info("export_download", format=format, recurso="pursuits", n_rows=n_rows)
@@ -113,11 +117,13 @@ async def download_crm(
     from services.exports import get_export_filename
     from services.exports_crm import render_crm_export
 
-    _exigir_lectura_del_tablero(user)
+    exigir_lectura_del_tablero(user)
+    ctx = await resolve_organization_ctx(user, organization_id)
+    organizacion = int(ctx["organization_id"])
     content, n_rows = await run_db(
         render_crm_export,
         int(user["user_id"]),
-        organization_id=organization_id,
+        organization_id=organizacion,
         status=pursuit_status,
         responsible_user_id=responsible_user_id,
         limit=limit,
@@ -127,7 +133,7 @@ async def download_crm(
         log_event,
         event_type=EXPORT_DOWNLOADED,
         user_id=int(user["user_id"]),
-        resource=f"user:{int(user['user_id'])}",
+        resource=f"org:{organizacion}",
         detail={"recurso": "pursuits", "format": "crm", "n_rows": n_rows},
     )
     log.info("export_download", format="crm", recurso="pursuits", n_rows=n_rows)

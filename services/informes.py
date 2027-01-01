@@ -54,6 +54,7 @@ from services.email_html import (
     documento,
     enlace_pie,
     fecha_legible,
+    nombre_en_correo,
     parrafo,
     seccion,
 )
@@ -183,7 +184,7 @@ def construir(
 
     informe = InformeSemanal(
         organization_id=organization_id,
-        organizacion=organizacion or f"organización {organization_id}",
+        organizacion=nombre_en_correo(organizacion) or f"organización {organization_id}",
         generado_en=instante,
         desde=desde,
         hasta=hasta,

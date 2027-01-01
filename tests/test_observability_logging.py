@@ -139,6 +139,12 @@ def test_redact_token_en_el_fragmento_de_un_enlace(registra):
     assert data["url"] == "https://app.example/docs#seccion=2&page=3"
 
 
+@pytest.mark.parametrize("ruta", ["/compartido/", "/api/v1/pursuits/compartido/"])
+def test_el_token_del_dossier_compartido_se_redacta_aunque_vaya_en_la_ruta(registra, ruta):
+    assert f"{ruta}[REDACTED] " in _linea_de_acceso(f"{ruta}VALOR-SECRETO")
+    assert registra(path=f"{ruta}VALOR-SECRETO")["path"] == f"{ruta}{_REDACTADO}"
+
+
 def test_redacta_la_password_de_un_dsn_que_no_esta_en_el_entorno(registra):
     dsn = "postgresql://u:topsecretpw@h:5432/db"  # pragma: allowlist secret
     assert registra(error=f"fallo en {dsn}")["error"] == "fallo en postgresql://u:***@h:5432/db"
@@ -220,3 +226,22 @@ def test_la_traza_de_log_exception_sale_redactada(capsys, logger):
     assert correo not in out
     assert token not in out
     assert f"#token={_REDACTADO}" in out
+
+
+# ── El log de un workflow es público ────────────────────────────────────────
+
+
+def test_en_actions_el_log_no_dice_a_quien_se_escribe_ni_de_que(registra, monkeypatch):
+    """El cierre de la pasada manda los correos de producto desde GitHub Actions."""
+    dominios = ("to", "to_dominio", "recipient_dominio", "domain", "dominio")
+    campos = {**dict.fromkeys(dominios, "cliente.example"), "subject": "Cambios en EXP-1"}
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    fuera = registra(**campos)
+    assert {campo: fuera[campo] for campo in campos} == campos
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    dentro = registra(**campos, nifs=["B12345678"], enviado=True)
+    assert {campo: dentro[campo] for campo in (*campos, "nifs")} == dict.fromkeys(
+        (*campos, "nifs"), _REDACTADO
+    )
+    assert dentro["enviado"] is True

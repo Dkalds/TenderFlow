@@ -13,6 +13,14 @@ from observability.logging import get_logger
 
 log = get_logger(__name__)
 
+#: Claves vivas por persona, y por organización. Cada una trae su cuota de
+#: peticiones: el tope acota también la suma.
+MAX_CLAVES_VIVAS = 20
+
+
+class TopeDeClavesError(Exception):
+    """La persona o la organización ya tiene ``MAX_CLAVES_VIVAS`` claves vivas."""
+
 
 class ClaveActiva(TypedDict):
     """Lo que devuelve :meth:`ApiKeyRepository.get_by_hash` (nunca el hash)."""
@@ -348,7 +356,22 @@ class ApiKeyRepository:
             campos["tier"] = tier
         if organization_id is not None:
             campos |= {"organization_id": organization_id, "created_by": user_id}
+        # shortcut: dos altas a la vez pueden pasarse en una; un bloqueo, si importa.
         with connect() as c:
+            fila = c.execute(
+                "SELECT COUNT(*) FROM api_keys WHERE is_active = 1 AND expires_at > %s AND "
+                + (
+                    "user_id = %s AND organization_id IS NULL"
+                    if organization_id is None
+                    else "organization_id = %s"
+                ),
+                (now_utc_iso(), user_id if organization_id is None else organization_id),
+            ).fetchone()
+            if fila and fila[0] >= MAX_CLAVES_VIVAS:
+                raise TopeDeClavesError(
+                    f"Hay {MAX_CLAVES_VIVAS} claves activas, que es el máximo. "
+                    "Revoca una que ya no uses."
+                )
             c.execute(
                 f"INSERT INTO api_keys ({', '.join(campos)}) "
                 f"VALUES ({', '.join(['%s'] * len(campos))})",
@@ -477,32 +500,37 @@ class ApiKeyRepository:
             ).fetchall()
         return [int(f[0]) for f in filas]
 
-    def expirar_por_nombre(
-        self, name: str, user_id: int, expires_at: str
-    ) -> tuple[str | None, int]:
-        """Pone ``expires_at`` a las claves vivas ``name`` de ``user_id``.
+    def scopes_por_nombre(self, name: str, user_id: int) -> str | None:
+        """Scopes de la clave personal ``name`` más reciente sin revocar, o ``None``.
 
-        Es la mitad de BD de ``scripts/rotate_api_keys.py`` (bajó aquí el
-        2026-10-25, ADR-022): devuelve ``(scopes de la clave viva más reciente
-        o None, claves marcadas)``. Solo las personales: la sustituta que crea
-        el script lo es, y no reemplaza a una de organización.
+        Vale también una a punto de caducar o ya caducada: es justo cuando se rota.
+        """
+        with connect_read() as c:
+            fila = c.execute(
+                "SELECT scopes FROM api_keys WHERE name = %s AND user_id = %s AND is_active = 1 "
+                "AND organization_id IS NULL ORDER BY id DESC LIMIT 1",
+                (name, user_id),
+            ).fetchone()
+        return str(fila[0] or "*") if fila else None
+
+    def expirar_por_nombre(
+        self, name: str, user_id: int, expires_at: str, *, salvo_hash: str
+    ) -> int:
+        """Acorta a ``expires_at`` las claves vivas ``name`` de ``user_id``; dice cuántas.
+
+        Es la mitad de BD de ``scripts/rotate_api_keys.py`` (ADR-022).
+        ``salvo_hash`` es la sustituta, que ya existe y lleva el mismo nombre. Solo
+        las personales: la sustituta lo es, y no reemplaza a una de organización.
         """
         with connect() as c:
-            existing = c.execute(
-                "SELECT scopes FROM api_keys WHERE name = %s AND user_id = %s AND is_active = 1 "
-                "AND organization_id IS NULL "
-                "AND (expires_at IS NULL OR expires_at > %s) ORDER BY id DESC LIMIT 1",
-                (name, user_id, expires_at),
-            ).fetchone()
-            scopes = str(existing[0] or "*") if existing else None
             cur = c.execute(
                 "UPDATE api_keys SET expires_at = %s "
                 "WHERE name = %s AND user_id = %s AND is_active = 1 "
-                "AND organization_id IS NULL "
+                "AND organization_id IS NULL AND key_hash <> %s "
                 "AND (expires_at IS NULL OR expires_at > %s)",
-                (expires_at, name, user_id, expires_at),
+                (expires_at, name, user_id, salvo_hash, expires_at),
             )
-            return scopes, int(cur.rowcount)
+            return int(cur.rowcount)
 
 
 def tier_de_clave_por_hash(key_hash: str) -> tuple[bool, int | None]:

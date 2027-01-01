@@ -10,18 +10,28 @@ from typing import Any
 
 from db import radar_dismissals as radar
 from db import watchlist_empresas as vigilancia
+from db.access_grants import grant_access_request, is_access_granted, list_access_grants
 from db.repositories import client_errors, report_schedules
+from db.repositories.organization_nifs import OrganizationNifRepository
 from db.repositories.organizations import NOMBRE_ORGANIZACION_ELIMINADA, OrganizationRepository
 from db.repositories.pursuit_comments import PursuitCommentRepository
 from db.repositories.pursuits import PursuitRepository
 from db.repositories.watchlist import WatchlistRepository
-from services.gdpr import anonymize_account, anonymize_user_data, export_account_data
+from db.solicitudes_acceso import crear_solicitud
+from db.users import deactivate_user
+from services.gdpr import (
+    anonymize_account,
+    anonymize_user_data,
+    export_account_data,
+    export_user_notifications,
+)
 from services.pursuit_comments import add_comment
 from services.pursuits import create_pursuit
 from shared.dto import PursuitCommentCreate, PursuitCreate
 from tests.analitica_comun import iso
 from tests.escenarios import sembrar_licitacion
 from tests.follows_comun import crear_empresa
+from tests.recorridos import insertar
 from tests.usuarios import crear_usuario, crear_usuario_con_organizacion
 
 
@@ -56,6 +66,10 @@ def test_solo_el_unico_owner_de_una_compartida_cuenta_como_huerfana(db):
     assert repo.organizaciones_con_unico_owner(owner) == ["Solo"]
     assert repo.organizaciones_con_unico_owner(otro) == []
 
+    # Quien no puede entrar no releva a nadie.
+    deactivate_user(otro)
+    assert repo.organizaciones_con_unico_owner(owner) == ["Solo", "Compartida"]
+
 
 def test_el_export_de_un_ex_miembro_no_trae_el_estado_corporativo(db):
     owner = crear_usuario("export-owner@example.test")
@@ -69,9 +83,14 @@ def test_el_export_de_un_ex_miembro_no_trae_el_estado_corporativo(db):
     )
     razon = "razón interna de la decisión"
     add_comment(ex, pursuit.id, PursuitCommentCreate(body=razon), organization_id=organizacion)
+    aviso = {"type": "mencion", "title": "Te mencionan", "body": razon, "created_at": iso()}
+    vinculo = {"user_id": ex, "organization_id": organizacion, "licitacion_id": "LIC-EXPORT"}
+    insertar("user_notifications", **aviso, **vinculo)
 
     assert PursuitRepository().export_personal_data(ex)["pursuits"][0]["status"] is not None
     assert PursuitCommentRepository().export_for_user(ex)[0]["body"] == razon
+    (recibido,) = export_user_notifications(ex)
+    assert (recibido["body"], recibido["pursuit_id"]) == (razon, pursuit.id)
 
     with db.connect() as conn:
         conn.execute(
@@ -85,6 +104,10 @@ def test_el_export_de_un_ex_miembro_no_trae_el_estado_corporativo(db):
     assert all(e["payload_json"] is None for e in saliente["pursuit_events"])
     (comentario,) = PursuitCommentRepository().export_for_user(ex)
     assert (comentario["body"], comentario["author_user_id"]) == (None, ex)
+    # Que se le avisó, sí; lo que escribió el equipo y lo que tiene hoy, no.
+    (recibido,) = export_user_notifications(ex)
+    assert (recibido["type"], recibido["licitacion_id"]) == ("mencion", "LIC-EXPORT")
+    assert {recibido[c] for c in ("title", "body", "pursuit_id", "destino")} == {None}
 
 
 def test_la_retencion_purga_votos_invitaciones_caducadas_y_eventos_despachados(db):
@@ -286,9 +309,9 @@ def test_export_borrado_y_retencion_alcanzan_los_avisos_por_correo(db):
 
 
 def test_el_borrado_saca_el_correo_de_los_informes_programados(db):
-    yo, personal = crear_usuario_con_organizacion("informe@example.test")
-    _, ajena = crear_usuario_con_organizacion("informe-otra@example.test")
-    orgs = (personal, ajena)
+    yo = crear_usuario("informe@example.test")
+    otra, ajena = crear_usuario_con_organizacion("informe-otra@example.test")
+    orgs = (int(OrganizationRepository().create_organization("Equipo", otra)["id"]), ajena)
     listas = (["Informe@Example.test", "xinforme@example.test"], ["informe@example.test"])
     for org, lista in zip(orgs, listas, strict=True):
         report_schedules.guardar(org, activo=True, dia_semana=0, hora_utc=7, destinatarios=lista)
@@ -301,3 +324,67 @@ def test_el_borrado_saca_el_correo_de_los_informes_programados(db):
     assert (compartida["destinatarios"], compartida["activo"]) == (["xinforme@example.test"], True)
     # Sin nadie en la lista se apaga: vacía significaría «owner y admin».
     assert (solo_yo["destinatarios"], solo_yo["activo"]) == (None, False)
+
+
+def _con_identidad_fiscal(organizacion: int, correo_del_informe: str) -> None:
+    """Los datos que una organización guarda de su licitador, y un informe a un buzón externo."""
+    ajustes = {"datos_licitador": {"domicilio": "Calle Prueba 7", "firmante_nombre": "Ana P."}}
+    OrganizationRepository().update_settings(organizacion, ajustes)
+    OrganizationNifRepository().replace_all(
+        organizacion, nifs=[{"nif": "12345678Z", "razon_social": "Ana P.", "principal": True}]
+    )
+    report_schedules.guardar(
+        organizacion, activo=True, dia_semana=0, hora_utc=7, destinatarios=[correo_del_informe]
+    )
+
+
+def _identidad_fiscal(organizacion: int) -> tuple[Any, list[str], bool]:
+    return (
+        OrganizationRepository().get_settings(organizacion).get("datos_licitador"),
+        OrganizationNifRepository().nifs(organizacion),
+        report_schedules.get(organizacion) is not None,
+    )
+
+
+def test_el_borrado_vacia_la_organizacion_personal_y_no_toca_la_del_equipo(db):
+    yo, personal = crear_usuario_con_organizacion("licitador@example.test")
+    companera, su_personal = crear_usuario_con_organizacion("licitador-otra@example.test")
+    equipo = int(OrganizationRepository().create_organization("Equipo", companera)["id"])
+    OrganizationRepository().add_membership(equipo, yo, "owner")
+    for organizacion in (personal, su_personal, equipo):
+        _con_identidad_fiscal(organizacion, "gestoria@example.test")
+
+    (exportada,) = export_account_data(yo)["organizacion_personal"]
+    assert exportada["ajustes"]["datos_licitador"]["domicilio"] == "Calle Prueba 7"
+    assert [n["nif"] for n in exportada["nifs"]] == ["12345678Z"]
+    assert exportada["informe_programado"]["destinatarios"] == ["gestoria@example.test"]
+
+    anonymize_account(yo, "licitador@example.test")
+
+    assert _identidad_fiscal(personal) == (None, [], False)
+    for ajena in (su_personal, equipo):
+        assert _identidad_fiscal(ajena) == (
+            {"domicilio": "Calle Prueba 7", "firmante_nombre": "Ana P."},
+            ["12345678Z"],
+            True,
+        )
+
+
+def test_el_borrado_revoca_la_concesion_de_acceso_y_no_guarda_el_correo(db):
+    correos = ("concedida@example.test", "concedida-otra@example.test")
+    yo, _ = (crear_usuario(correo) for correo in correos)
+    for correo in correos:
+        solicitud = crear_solicitud(email=correo, empresa=None, mensaje=None, origen="landing")
+        grant_access_request(solicitud, "email", granted_by=None)
+    (exportada,) = export_account_data(yo)["concesion_acceso"]
+    assert (exportada["value"], exportada["active"]) == (correos[0], True)
+
+    anonymize_account(yo, correos[0])
+
+    assert [is_access_granted(correo) for correo in correos] == [False, True]
+    assert not _filas(db, "SELECT 1 FROM access_grants WHERE value = %s", correos[0])
+    # Ni sale entre las revocadas: sin dirección no hay a quién volver a conceder.
+    assert [g["value"] for g in list_access_grants(include_inactive=True)] == [correos[1]]
+    rastro = "SELECT detail FROM audit_log WHERE action = 'access_grant.revoked'"
+    ((detalle,),) = _filas(db, rastro)
+    assert correos[0] not in detalle

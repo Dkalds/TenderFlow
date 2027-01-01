@@ -23,10 +23,13 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, Final, Literal, TypedDict, get_args
+from typing import TYPE_CHECKING, Any, Final, Literal, TypedDict, get_args
 
 from shared.dates import instante_de_plazo, plazo_presentacion
 from shared.numeric import FLOAT_REL_TOL_HISTORIAL, formatear_euros, values_equal
+
+if TYPE_CHECKING:
+    from db.events import Seguidor
 
 #: Vocabulario cerrado de avisos. Los cuatro primeros son los que F5.3 nombra;
 #: `documento_nuevo` es F5.1 y `cambio` es el cajón.
@@ -78,6 +81,31 @@ class Aviso:
     titulo: str
     #: Segunda línea, cuando aporta. `None` si el titular ya lo dice todo.
     detalle: str | None = None
+
+
+def destino_por_organizacion(seguidores: Sequence[Seguidor]) -> dict[int, dict[str, object]]:
+    """Lo que el payload dice de a quién va el aviso, por organización.
+
+    ``seguidores`` sin repetir y solo por id (ADR-030): el despachador resuelve el
+    correo. Sin id o sin organización no hay bandeja que lo lea. ``personal``, que lo
+    deja fuera del webhook del equipo, si ahí nadie lo sigue a la vista de los demás.
+    """
+    destinos: dict[int, dict[str, object]] = {}
+    for organization_id in sorted({o for s in seguidores if (o := s["organization_id"])}):
+        suyos = [
+            s
+            for s in seguidores
+            if s["organization_id"] == organization_id and s["user_id"] is not None
+        ]
+        if not suyos:
+            continue
+        ids = dict.fromkeys(s["user_id"] for s in suyos)
+        destinos[organization_id] = {
+            "organization_id": organization_id,
+            "seguidores": [{"organization_id": organization_id, "user_id": u} for u in ids],
+            **({"personal": True} if all(s["privado"] for s in suyos) else {}),
+        }
+    return destinos
 
 
 def etiqueta_de(subtipo: str) -> str:

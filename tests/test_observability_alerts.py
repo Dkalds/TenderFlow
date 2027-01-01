@@ -202,6 +202,13 @@ def test_no_se_guarda_lo_que_no_llega_al_operador(smtp, ventanas):
     assert _guardados() == []
 
 
+def test_el_cuerpo_del_correo_de_una_persona_no_va_al_log(smtp, ventanas, monkeypatch):
+    log = MagicMock()
+    monkeypatch.setattr(alerts, "log", log)
+    notify("error", "t", "lo que vigila Ana", to_addr="ana@example.com")
+    assert "lo que vigila Ana" not in str(log.mock_calls)
+
+
 def test_si_el_cuerpo_se_calla_en_el_log_su_clave_no_se_guarda(smtp, ventanas):
     notify("error", "t", "b", dedup_key=["SECRETO_A"], cooldown_s=60, cuerpo_en_log=False)
     assert [a["clave"] for a in _guardados()] == [None]

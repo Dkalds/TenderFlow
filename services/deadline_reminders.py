@@ -4,7 +4,9 @@ Escribe en el outbox (``domain_events``) un evento por recordatorio de las
 licitaciones favoritas cuyo plazo (``fecha_limite``) o fin de contrato
 (``fecha_fin``) se aproxima, de la próxima acción de las oportunidades, de los
 demás plazos que fija su pliego y de los aplazamientos del Radar que vencen; el
-despachador los reparte a la campana y a los webhooks.
+despachador los reparte a la campana y a los webhooks. Lo que es de una sola
+persona, un favorito privado o un aplazamiento (``personal``), va a su campana y no
+al webhook de un equipo.
 
 Ventanas: 30 dias, 7 dias, 1 dia. El plazo para recurrir los pliegos de un
 expediente con indicios (``recurso_<n>``) avisa a 5 y 1 días, y los hitos del
@@ -102,12 +104,14 @@ def _candidato(
     dia: date | None,
     vence: date | None = None,
     fecha_fin: str | None = None,
+    personal: bool = False,
 ) -> _Candidato:
     """Un recordatorio listo para el outbox.
 
     La clave es la misma identidad que la alerta: aviso, expediente, persona y
     organización. ``dia`` es el del vencimiento, y sin él el aviso vale aunque
-    llegue tarde (``event_dispatch.caducar_viejos``).
+    llegue tarde (``event_dispatch.caducar_viejos``). Con ``personal`` no sale por
+    el webhook del equipo.
     """
     if vence is not None:
         # El índice único de la campana no incluye la organización.
@@ -129,17 +133,38 @@ def _candidato(
     if fecha_fin is not None:
         tipo = "renovacion.en_ventana"
         payload["fecha_fin"] = fecha_fin
+    if personal:
+        payload["personal"] = True
     return tipo, f"{aviso}:{lic_id}:{destinatario}:{organization_id}", payload, organization_id
 
 
+def _clave_del_evento(candidato: _Candidato) -> str:
+    """Lo personal lleva clave propia, para no gastar la del equipo.
+
+    Quien guarda un expediente suele abrir la oportunidad días después: su aviso
+    todavía tiene que llegar al webhook aunque el del favorito ya haya salido.
+    """
+    _tipo, clave, payload, _organization_id = candidato
+    if not payload.get("personal"):
+        return clave
+    aviso = payload["aviso"]
+    return f"{aviso}:personal{clave.removeprefix(aviso)}"
+
+
 def _emitir(candidatos: list[_Candidato]) -> int:
-    """Escribe los recordatorios que aún no tienen evento. Devuelve cuántos."""
+    """Escribe los recordatorios que aún no tienen evento. Devuelve cuántos.
+
+    El personal tampoco se escribe si la misma persona ya tiene el del equipo:
+    en su campana son el mismo aviso.
+    """
     emitidos = 0
     for tipo in sorted({c[0] for c in candidatos}):
-        del_tipo = [c for c in candidatos if c[0] == tipo]
-        ya = agregados_con_evento(tipo, _AGREGADO, {c[1] for c in del_tipo})
-        for _tipo, clave, payload, organization_id in del_tipo:
-            if clave in ya:
+        del_tipo = [(_clave_del_evento(c), c) for c in candidatos if c[0] == tipo]
+        ya = agregados_con_evento(
+            tipo, _AGREGADO, {k for clave, c in del_tipo for k in (clave, c[1])}
+        )
+        for clave, (_tipo, del_equipo, payload, organization_id) in del_tipo:
+            if clave in ya or del_equipo in ya:
                 continue
             try:
                 append_domain_event(
@@ -195,6 +220,7 @@ def _candidatos_recurso(
     hoy: date,
     plazos: _PlazosRecurso,
     sufijo: str = "",
+    personal: bool = False,
 ) -> list[_Candidato]:
     """Los avisos ``recurso_<n>`` del expediente para esa persona.
 
@@ -225,12 +251,13 @@ def _candidatos_recurso(
                 f"orientativo del recurso especial vence el {vence.isoformat()}."
             ),
             user_id=user_id,
+            personal=personal,
         )
     ]
 
 
-def _favoritos_por_usuario(user_ids: list[int]) -> dict[int, dict[str, int]]:
-    """``user_id -> {id_externo -> organization_id}`` de los favoritos, en una lectura.
+def _favoritos_por_usuario(user_ids: list[int]) -> dict[int, dict[str, tuple[int, bool]]]:
+    """``user_id -> {id_externo -> (organization_id, compartido)}``, en una lectura.
 
     Incluye los guardados bajo la clave de un correo anterior que el backfill
     no resolvió: sin ellos no tendrían recordatorio.
@@ -252,13 +279,13 @@ def _favoritos_por_usuario(user_ids: list[int]) -> dict[int, dict[str, int]]:
     el favorito pasa a la organización personal de su dueño (lo hizo el
     backfill de tenencia, ya ejecutado), la siguiente pasada del job lo avisa.
     """
-    por_usuario: dict[int, dict[str, int]] = {}
+    por_usuario: dict[int, dict[str, tuple[int, bool]]] = {}
     descartados: dict[int, int] = {}
-    for user_id, lic, org in _repo_watchlist.favoritos_con_organizacion(user_ids):
+    for user_id, lic, org, compartido in _repo_watchlist.favoritos_con_organizacion(user_ids):
         if org is None:
             descartados[user_id] = descartados.get(user_id, 0) + 1
         else:
-            por_usuario.setdefault(user_id, {})[lic] = org
+            por_usuario.setdefault(user_id, {})[lic] = (org, compartido)
     for user_id, n in descartados.items():
         # Silenciarlo dejaría a un usuario sin recordatorios sin que nada lo
         # delate; el aviso nombra cuántos y a quién para poder correr el
@@ -277,6 +304,7 @@ def _candidatos_plazo(
     hoy: date,
     sufijo: str = "",
     renovacion: bool = False,
+    personal: bool = False,
 ) -> list[_Candidato]:
     """Favorito y oportunidad comparten vencimiento y aviso, salvo los lotes."""
     plazo = plazo_presentacion(valor, hoy=hoy)
@@ -300,6 +328,7 @@ def _candidatos_plazo(
             detalle=f"Vence el {texto_plazo(plazo.fecha, plazo.hora)}. {titulo}",
             user_id=user_id,
             fecha_fin=plazo.fecha.isoformat() if renovacion else None,
+            personal=personal,
         )
     ]
 
@@ -349,14 +378,14 @@ def _notificar_favoritos(user_ids: list[int], plazos: _PlazosRecurso) -> int:
 
 def _candidatos_favoritos(
     user_id: int,
-    favoritos: dict[str, int],
+    favoritos: dict[str, tuple[int, bool]],
     lics: dict[str, PlazoLicitacion],
     hoy: date,
     plazos: _PlazosRecurso,
 ) -> list[_Candidato]:
     """Los recordatorios de plazo de los favoritos de un usuario."""
     candidatos: list[_Candidato] = []
-    for lic_id, organization_id in favoritos.items():
+    for lic_id, (organization_id, compartido) in favoritos.items():
         lic = lics.get(lic_id)
         if lic is None:
             continue
@@ -369,6 +398,7 @@ def _candidatos_favoritos(
             user_id=user_id,
             hoy=hoy,
             plazos=plazos,
+            personal=not compartido,
         )
 
         for field in ("fecha_limite", "fecha_fin"):
@@ -380,6 +410,7 @@ def _candidatos_favoritos(
                 user_id=user_id,
                 hoy=hoy,
                 renovacion=field == "fecha_fin",
+                personal=not compartido,
             )
     return candidatos
 
@@ -549,14 +580,15 @@ def check_all_users_deadlines() -> int:
 
     total = 0
     plazos: _PlazosRecurso = {}
-    try:
-        total += _notificar_favoritos(usuarios, plazos)
-    except Exception as exc:
-        log.warning("deadline_check_error", usuarios=len(usuarios), error=str(exc)[:200])
+    # Antes que los favoritos: quien tiene las dos cosas recibe solo el del equipo.
     try:
         total += check_pursuit_deadlines(plazos)
     except Exception as exc:
         log.warning("pursuit_deadline_check_error", error=str(exc)[:200])
+    try:
+        total += _notificar_favoritos(usuarios, plazos)
+    except Exception as exc:
+        log.warning("deadline_check_error", usuarios=len(usuarios), error=str(exc)[:200])
     try:
         total += check_hitos_del_pliego()
     except Exception as exc:
@@ -622,6 +654,7 @@ def check_radar_postponements() -> int:
                 aviso_titulo="Vuelve a tu Radar la licitación que aplazaste",
                 detalle="Terminó el aplazamiento que pediste.",
                 user_id=int(fila["user_id"]),
+                personal=True,
             )
         )
     escritas = _emitir(candidatos)

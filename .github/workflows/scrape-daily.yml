@@ -407,6 +407,9 @@ jobs:
           # Los reintentos de webhooks firman con esta y, si falta, con
           # SIGNING_KEY: si Render la tiene, aquí también hace falta.
           WEBHOOK_SIGNING_KEY: ${{ secrets.WEBHOOK_SIGNING_KEY }}
+          # La misma lista que en Render. Vacía, de aquí no sale ningún webhook:
+          # los eventos esperan en la cola y caducan a los dos días.
+          WEBHOOK_ALLOWED_HOSTS: ${{ vars.WEBHOOK_ALLOWED_HOSTS }}
         run: python -m scheduler.run_update --daily --fase cierre
 
       # Resultado real de cada conector, a la vista.

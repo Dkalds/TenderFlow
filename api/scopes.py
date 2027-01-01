@@ -62,12 +62,17 @@ _LICITACIONES_READ_POST_PATTERNS: tuple[re.Pattern[str], ...] = (
 # Sub-rutas bajo `/licitaciones/{id}` que cruzan el anuncio con la capacidad,
 # el NIF o el historial de oportunidades (`pursuits`) de la organización activa:
 # pertenecen al tablero (`pursuits:read`), no al `licitaciones:read` que hereda
-# toda API key por defecto (`data:read`).
+# toda API key por defecto (`data:read`). `marco` no está: sus admitidos son públicos y
+# la ruta calla cuál es la organización a la clave que no lee el tablero.
 _LICITACIONES_PURSUITS_GET_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
         r"^/api/v1/licitaciones/.+/(?:checklist|historial-propio|dossier\.pdf|competencia-esperada)$"
     ),
 )
+
+# «Contra mí» cruza a un competidor con las oportunidades de la organización: es
+# del tablero, no del `competitive:read` de su prefijo.
+_CONTRA_MI_PATTERN: re.Pattern[str] = re.compile(r"^/api/v1/competitive/empresas/[^/]+/contra-mi$")
 
 # El rastro de auditoría de una organización (``GET /organizations/{id}/audit``)
 # es la superficie más sensible del subárbol: enumera quién hizo qué. Que una
@@ -200,21 +205,31 @@ _RUTAS_PERSONALES: tuple[str, ...] = (
 #: margen de la oferta y su revisión; los documentos del kit, que llevan el NIF y el nombre y
 #: contacto de quien firma; y la biblioteca, que guarda currículos (copiar uno a un
 #: adjunto también lo sacaría). Con ``pursuits:read`` las leerían claves creadas
-#: antes de que existieran, sin que nadie lo hubiera decidido.
+#: antes de que existieran, sin que nadie lo hubiera decidido. Tampoco el enlace del
+#: calendario, que abre sin credencial: sobrevive a la clave que lo pidiera, y revocarla
+#: no lo cerraría.
 _SOLO_SESION_PATTERN: re.Pattern[str] = re.compile(
     r"^/api/v1/(?:pursuits/[^/]+/(?:costes|kit/(?:documentos|control)|adjuntos/desde-biblioteca)"
-    r"|organizations/[^/]+/documentos)(?:/|$)"
+    r"|organizations/[^/]+/documentos|exports/calendario/enlace)(?:/|$)"
+)
+
+#: Los enlaces de comité también abren sin credencial, pero solo crearlos pide sesión: la
+#: lista no trae el enlace, y revocarlo es cerrarlo.
+_ENLACES_DE_COMITE_PATTERN: re.Pattern[str] = re.compile(
+    r"^/api/v1/pursuits/[^/]+/enlaces-compartidos(?:/|$)"
 )
 
 
-def solo_con_sesion(path: str) -> bool:
-    """¿Esta ruta exige la sesión de una persona, sea cual sea la clave?"""
+def solo_con_sesion(method: str, path: str) -> bool:
+    """¿Esta operación exige la sesión de una persona, sea cual sea la clave?"""
+    if _ENLACES_DE_COMITE_PATTERN.match(path):
+        return method.upper() not in _READ_METHODS | {"DELETE"}
     return _SOLO_SESION_PATTERN.match(path) is not None
 
 
-def abierta_a_clave_de_organizacion(path: str) -> bool:
-    """¿Puede llamar a esta ruta una clave de organización?"""
-    return not path.startswith(_RUTAS_PERSONALES) and not solo_con_sesion(path)
+def abierta_a_clave_de_organizacion(method: str, path: str) -> bool:
+    """¿Puede llamar a esta operación una clave de organización?"""
+    return not path.startswith(_RUTAS_PERSONALES) and not solo_con_sesion(method, path)
 
 
 def _es_post_de_lectura_de_licitaciones(path: str) -> bool:
@@ -261,6 +276,8 @@ def required_scope_for_request(method: str, path: str) -> str:
         return "audit:read"
     if _ORGANIZATION_KEYS_PATTERN.match(normalized_path):
         return "organizations:manage"
+    if _CONTRA_MI_PATTERN.match(normalized_path):
+        return "pursuits:read"
     if normalized_path.startswith("/api/v1/licitaciones"):
         return _scope_licitaciones(normalized_path, is_read=is_read)
 
@@ -289,6 +306,17 @@ def scopes_del_principal(principal: Mapping[str, object]) -> frozenset[str]:
     return frozenset()
 
 
+def lee_el_tablero(principal: Mapping[str, object]) -> bool:
+    """¿Puede leer las oportunidades de su organización, llame a la ruta que llame?
+
+    Una sesión, sí; una API key, solo con ``pursuits:read``. Cada ruta pide un único
+    scope: las que además enseñan algo del tablero lo comprueban con esto.
+    """
+    return principal.get("auth_method") != "api_key" or has_scope(
+        scopes_del_principal(principal), "pursuits:read"
+    )
+
+
 def organizacion_para_citas(principal: Mapping[str, object]) -> int | None:
     """Organización cuyos documentos propios puede citar una respuesta, o ``None``.
 
@@ -300,8 +328,4 @@ def organizacion_para_citas(principal: Mapping[str, object]) -> int | None:
     organizacion = principal.get("organization_id")
     if not isinstance(organizacion, int) or isinstance(organizacion, bool):
         return None
-    if principal.get("auth_method") == "api_key" and not has_scope(
-        scopes_del_principal(principal), "pursuits:read"
-    ):
-        return None
-    return organizacion
+    return organizacion if lee_el_tablero(principal) else None

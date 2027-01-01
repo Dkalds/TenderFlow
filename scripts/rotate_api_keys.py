@@ -22,33 +22,42 @@ import sys
 from datetime import UTC, datetime, timedelta
 
 from api.auth import create_api_key, hash_api_key
-from db.repositories.api_keys import ApiKeyRepository
+from db.repositories.api_keys import ApiKeyRepository, TopeDeClavesError
 
 
-def rotate(name: str, user_id: int, grace_days: int, scopes: str = "*") -> int:
+def rotate(name: str, user_id: int, grace_days: int, scopes: str | None = None) -> int:
     """Rota la(s) clave(s) activa(s) con ``name`` y crea una nueva.
 
     Args:
         name: Nombre lógico de la clave (e.g. "mi-cliente").
         user_id: Propietario de las claves a rotar y de la nueva clave.
         grace_days: Días que la clave anterior seguirá siendo válida.
-        scopes: Scopes para una primera emisión; en una rotación conserva los existentes.
+        scopes: Scopes para una primera emisión (sin ellos, ``API_KEY_DEFAULT_SCOPES``);
+            en una rotación conserva los existentes.
 
     Returns:
-        Exit code (0 OK, 1 si no había clave previa pero se crea una nueva).
+        Exit code (0 OK, 1 si no cabe otra clave: entonces no cambia ninguna).
     """
     expires_at = (datetime.now(UTC) + timedelta(days=grace_days)).isoformat()
-
-    # Marcar las claves activas existentes con ese nombre como expirando
-    scopes_previos, rotated = ApiKeyRepository().expirar_por_nombre(name, user_id, expires_at)
+    repo = ApiKeyRepository()
+    scopes_previos = repo.scopes_por_nombre(name, user_id)
     effective_scopes = scopes_previos if scopes_previos is not None else scopes
 
-    new_token = create_api_key(name, scopes=effective_scopes, user_id=user_id)
+    # Primero la nueva: si no se puede emitir, la anterior conserva su fecha.
+    try:
+        new_token = create_api_key(name, scopes=effective_scopes, user_id=user_id)
+    except TopeDeClavesError as exc:
+        print(f"No se ha rotado nada. {exc}", file=sys.stderr)
+        return 1
+    new_hash = hash_api_key(new_token)
+    rotated = repo.expirar_por_nombre(name, user_id, expires_at, salvo_hash=new_hash)
 
     print(f"NEW_API_KEY={new_token}")
-    print(f"NEW_API_KEY_HASH={hash_api_key(new_token)}")
+    print(f"NEW_API_KEY_HASH={new_hash}")
     if rotated:
         print(f"OLD_KEYS_EXPIRES_AT={expires_at}  (afectadas: {rotated})")
+    elif scopes_previos is not None:
+        print("(la clave previa caduca antes de ese plazo: su fecha no cambia)")
     else:
         print("(sin claves previas con ese nombre — primera emisión)")
 
@@ -59,7 +68,9 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--name", required=True, help="Nombre lógico de la clave")
     p.add_argument("--user-id", type=int, required=True, help="ID del propietario de la clave")
-    p.add_argument("--scopes", default="*", help="Scopes para una primera emisión")
+    p.add_argument(
+        "--scopes", help="Scopes para una primera emisión (por defecto, el mínimo configurado)"
+    )
     p.add_argument(
         "--grace-days",
         type=int,

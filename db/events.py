@@ -1,6 +1,7 @@
 """Event sourcing ligero — append-only log de eventos de dominio, y **outbox**.
 
-La tabla ``domain_events`` almacena eventos inmutables::
+La tabla ``domain_events`` almacena eventos inmutables, salvo el extracto de una
+mención, que se quita al borrar el comentario::
 
     domain_events(id, event_type, aggregate_id, aggregate_type,
                   payload_json, actor_id, created_at,
@@ -81,6 +82,8 @@ class Seguidor(TypedDict):
     organization_id: int | None
     #: ``None`` en un favorito legado cuya clave no es de ningún usuario.
     user_id: int | None
+    #: Solo lo sabe esta persona: favorito sin compartir y sin oportunidad abierta del equipo.
+    privado: bool
 
 
 class EventoDominio(TypedDict):
@@ -765,14 +768,15 @@ def seguidores_de_licitaciones(ids_externos: Collection[str]) -> dict[str, list[
     expedientes en una consulta. Un expediente que no sigue nadie no aparece en
     el resultado.
 
-    Por expediente, filas ``{organization_id, user_id}``, una por persona y
-    organización: el ``UNION`` junta al que sigue el expediente como favorito y
-    como responsable de la oportunidad. El favorito legado sin ``user_id`` se
+    Por expediente, filas ``{organization_id, user_id, privado}``, una por persona
+    y organización: el ``GROUP BY`` junta al que sigue el expediente como favorito
+    y como responsable de la oportunidad. El favorito legado sin ``user_id`` se
     resuelve aquí por la clave que ``clave_legada_de_usuario`` da al correo
     actual de cada usuario (v181), como ``usuarios_con_favoritos``; el
-    ``COALESCE`` solo evalúa la subconsulta en esas filas. Si su clave no es la
-    de ningún usuario sale con ``user_id`` nulo: no hay a quién avisar, y los
-    productores la descartan.
+    ``COALESCE`` solo evalúa la subconsulta en esas filas. El favorito de quien
+    ya no está en la organización (o cuya clave no es de nadie) no sale: ni hay a
+    quién avisar ni es del equipo, que lo recibiría por su webhook. La
+    oportunidad sí es del equipo, siga o no su responsable.
 
     Vive en este módulo —y no en un repositorio de watchlist— porque sus
     consumidores son los productores del outbox (``services/contract_events``
@@ -789,22 +793,33 @@ def seguidores_de_licitaciones(ids_externos: Collection[str]) -> dict[str, list[
         return {}
     with connect_read() as c:
         filas = c.execute(
-            "SELECT w.id_externo, w.organization_id, COALESCE(w.user_id, ("
-            "    SELECT u.id FROM users u "
-            "     WHERE clave_legada_de_usuario(u.id) = w.user_key LIMIT 1)) AS user_id "
-            "  FROM watchlist_items w WHERE w.id_externo = ANY(%s) "
-            "UNION "
-            "SELECT p.licitacion_id, p.organization_id, p.responsible_user_id "
-            "  FROM pursuits p "
-            " WHERE p.licitacion_id = ANY(%s) "
-            "   AND p.status NOT IN ('won', 'lost', 'withdrawn') "
-            "   AND p.responsible_user_id IS NOT NULL",
+            "WITH abiertas AS ("
+            "  SELECT p.licitacion_id, p.organization_id, p.responsible_user_id FROM pursuits p "
+            "   WHERE p.licitacion_id = ANY(%s) "
+            "     AND p.status NOT IN ('won', 'lost', 'withdrawn')) "
+            "SELECT s.id_externo, s.organization_id, s.user_id, bool_and(s.privado) FROM ("
+            "SELECT f.id_externo, f.organization_id, f.user_id, "
+            "       f.visibility <> 'organization' AND NOT EXISTS ("
+            "           SELECT 1 FROM abiertas a WHERE a.licitacion_id = f.id_externo "
+            "              AND a.organization_id = f.organization_id) AS privado "
+            "  FROM (SELECT w.id_externo, w.organization_id, w.visibility, COALESCE(w.user_id, ("
+            "            SELECT u.id FROM users u "
+            "             WHERE clave_legada_de_usuario(u.id) = w.user_key LIMIT 1)) AS user_id "
+            "          FROM watchlist_items w WHERE w.id_externo = ANY(%s)) f "
+            " WHERE EXISTS ("
+            "       SELECT 1 FROM organization_memberships m JOIN users u ON u.id = m.user_id "
+            "        WHERE m.organization_id = f.organization_id AND m.user_id = f.user_id "
+            "          AND m.status = 'active' AND u.deactivated_at IS NULL) "
+            "UNION ALL "
+            "SELECT a.licitacion_id, a.organization_id, a.responsible_user_id, FALSE "
+            "  FROM abiertas a WHERE a.responsible_user_id IS NOT NULL"
+            ") s GROUP BY s.id_externo, s.organization_id, s.user_id",
             (ids, ids),
         ).fetchall()
     seguidores: dict[str, list[Seguidor]] = {}
-    for id_externo, organization_id, user_id in filas:
+    for id_externo, organization_id, user_id, privado in filas:
         seguidores.setdefault(str(id_externo), []).append(
-            {"organization_id": organization_id, "user_id": user_id}
+            {"organization_id": organization_id, "user_id": user_id, "privado": privado}
         )
     return seguidores
 

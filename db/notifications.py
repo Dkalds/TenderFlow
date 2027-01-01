@@ -30,6 +30,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, Literal, TypedDict
 
+from db.connection import _PgConnAdapter
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import instante_plazo_sql, instante_sql
@@ -384,6 +385,23 @@ def insertar_escalado(rule_id: int, organization_id: int, titular: int, aviso: i
         return int(cur.rowcount)
 
 
+def quitar_extracto_de_mencion(
+    conexion: _PgConnAdapter, comment_id: int, organization_id: int
+) -> None:
+    """Pone el expediente en el lugar del texto en los avisos de mención de un comentario.
+
+    En la transacción de quien borra el comentario.
+    """
+    conexion.execute(
+        "UPDATE user_notifications n SET body = n.licitacion_id "
+        "FROM pursuit_comment_mentions m "
+        "WHERE m.comment_id = %s AND n.organization_id = %s AND n.type = %s "
+        "AND (n.user_id = m.user_id OR (n.user_id IS NULL "
+        "     AND n.user_key = clave_legada_de_usuario(m.user_id)))",
+        (comment_id, organization_id, f"pursuit_mencion:{comment_id}"),
+    )
+
+
 #: Filtro de lectura de «Ver todas» en la campana. Cerrado: el predicado SQL de
 #: cada valor está escrito aquí y no se compone desde lo que llega por la query.
 EstadoLectura = Literal["todas", "sin_leer", "leidas"]
@@ -573,6 +591,27 @@ def alertas_de_usuario(
             (*params, limit),
         )
         return rows_to_dicts(cur)
+
+
+def exportar_alertas_de_usuario(user_id: int, *, limit: int) -> list[dict[str, object]]:
+    """Las alertas de la persona, de todas sus organizaciones, para su export RGPD.
+
+    De un equipo que dejó queda la constancia de que se le avisó, no lo que escribió el equipo
+    ni la oportunidad y el destino, que se calculan al leer y dirían lo que tiene hoy (ver
+    ``PursuitRepository.export_personal_data``).
+    """
+    with connect_read() as c:
+        cur = c.execute(
+            f"SELECT {_COLUMNAS_ALERTA}, n.read_at, n.organization_id, "
+            "(n.organization_id IS NULL OR EXISTS (SELECT 1 FROM organization_memberships m "
+            "WHERE m.organization_id = n.organization_id AND m.user_id = %s "
+            "AND m.status = 'active')) AS legible "
+            f"FROM user_notifications n WHERE {_IDENT_N} ORDER BY n.id DESC LIMIT %s",
+            (user_id, user_id, user_id, limit),
+        )
+        filas = rows_to_dicts(cur)
+    del_equipo = dict.fromkeys(("title", "body", "pursuit_id", "destino"))
+    return [fila if fila.pop("legible") else fila | del_equipo for fila in filas]
 
 
 def contar_alertas_sin_leer(organization_id: int | None = None, *, user_id: int) -> int:

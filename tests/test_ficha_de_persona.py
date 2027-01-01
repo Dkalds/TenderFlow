@@ -360,7 +360,12 @@ def test_si_quitar_los_dos_pasos_falla_a_mitad_se_puede_repetir(admin, correos, 
     assert (correos.call_count, len(_auditoria("user.totp_removed"))) == (1, 1)
 
 
-def _sesion_antigua(admin: Sesion) -> None:
+@pytest.mark.parametrize(
+    "accion", ["remove_totp", "send_password_link", "unlock_login", "anonymize", "admin"]
+)
+def test_lo_mas_delicado_pide_haber_entrado_hace_poco(admin, correos, con_acceso, accion):
+    con_acceso.add("ana@cliente.example")
+    ana = _con_dos_pasos("ana@cliente.example")
     hace_mucho = datetime.now(UTC) - timedelta(
         seconds=settings.SENSITIVE_ACTION_MAX_AGE_SECONDS + 60
     )
@@ -370,20 +375,17 @@ def _sesion_antigua(admin: Sesion) -> None:
             (hace_mucho.isoformat(), admin.user_id),
         )
 
-
-@pytest.mark.parametrize("accion", ["remove_totp", "send_password_link", "unlock_login"])
-def test_ayudar_a_entrar_en_una_cuenta_pide_haber_entrado_hace_poco(
-    admin, correos, con_acceso, accion
-):
-    con_acceso.add("ana@cliente.example")
-    ana = _con_dos_pasos("ana@cliente.example")
-    _sesion_antigua(admin)
-
-    respuesta = _accion(admin, ana.user_id, accion)
+    if accion == "admin":
+        respuesta = admin.put(f"/admin/users/{ana.user_id}/admin", json={"is_admin": True})
+    else:
+        respuesta = _accion(admin, ana.user_id, accion)
 
     assert respuesta.status_code == 403
     assert respuesta.json()["type"].endswith("/errors/reauthentication-required")
     assert has_confirmed_totp(ana.user_id)
+    cuenta = get_user_by_id(ana.user_id)
+    assert cuenta is not None
+    assert (cuenta["email"], bool(cuenta["is_admin"])) == ("ana@cliente.example", False)
     correos.assert_not_called()
     # Las demás no lo piden.
     assert _accion(admin, ana.user_id, "revoke_sessions").status_code == 200
@@ -408,35 +410,72 @@ def test_una_clave_de_api_de_administrador_no_ayuda_a_entrar_en_una_cuenta(
     correos.assert_not_called()
 
 
-@pytest.mark.parametrize(
-    ("metodo", "ruta", "cuerpo"),
-    [("PUT", "admin", {"is_admin": True}), ("POST", "deactivate", {"action": "reactivate"})],
-    ids=["nombrar-administrador", "reactivar"],
-)
-def test_nombrar_administrador_y_reactivar_piden_haber_entrado_hace_poco(
-    admin, metodo, ruta, cuerpo
-):
+def test_una_clave_de_api_no_nombra_administradores_ni_anonimiza(admin):
+    """Lo primero sobrevive a revocar la clave; lo segundo no se deshace."""
     ana = crear_usuario("ana@cliente.example")
-    deactivate_user(ana)
-    url = f"/api/v1/admin/users/{ana}/{ruta}"
+    con_clave = TestClient(admin.client.app)
+    con_clave.headers["X-API-Key"] = clave_de_prueba("ops", scopes="*", user_id=admin.user_id)
+    ruta = f"/api/v1/admin/users/{ana}"
+
+    for respuesta in (
+        con_clave.put(f"{ruta}/admin", json={"is_admin": True}),
+        con_clave.post(f"{ruta}/deactivate", json={"action": "anonymize"}),
+    ):
+        assert respuesta.status_code == 403
+        assert "sesión de una persona" in respuesta.json()["detail"]
+    cuenta = get_user_by_id(ana)
+    assert cuenta is not None
+    assert (cuenta["email"], bool(cuenta["is_admin"])) == ("ana@cliente.example", False)
+
+    # Con su sesión sí, y una clave sigue valiendo para lo que se deshace.
+    assert admin.put(f"/admin/users/{ana}/admin", json={"is_admin": True}).status_code == 200
+    baja = con_clave.post(f"{ruta}/deactivate", json={"action": "deactivate"})
+    assert baja.status_code == 200
+
+
+def test_reactivar_pide_haber_entrado_hace_poco_y_dar_de_baja_no(admin):
+    ana = crear_usuario("ana@cliente.example")
     clave = clave_de_prueba("ops", scopes="*", user_id=admin.user_id)
-    _sesion_antigua(admin)
-
-    con_clave = TestClient(admin.client.app).request(
-        metodo, url, json=cuerpo, headers={"X-API-Key": clave}
+    hace_mucho = datetime.now(UTC) - timedelta(
+        seconds=settings.SENSITIVE_ACTION_MAX_AGE_SECONDS + 60
     )
-    con_sesion = admin.put if metodo == "PUT" else admin.post
-    antigua = con_sesion(url.removeprefix("/api/v1"), json=cuerpo)
+    with connect() as c:
+        c.execute(
+            "UPDATE sessions SET created_at = %s WHERE user_id = %s",
+            (hace_mucho.isoformat(), admin.user_id),
+        )
 
-    assert (con_clave.status_code, antigua.status_code) == (403, 403)
-    assert antigua.json()["type"].endswith("/errors/reauthentication-required")
-    persona = get_user_by_id(ana, include_deactivated=True)
-    assert persona is not None
-    assert not persona["is_admin"]
-    assert persona["deactivated_at"] is not None
-    # Lo que corta no espera a que nadie vuelva a entrar.
-    assert admin.put(f"/admin/users/{ana}/admin", json={"is_admin": False}).status_code == 200
     assert _accion(admin, ana, "deactivate").status_code == 200
+
+    antigua = _accion(admin, ana, "reactivate")
+    con_clave = TestClient(admin.client.app).post(
+        f"/api/v1/admin/users/{ana}/deactivate",
+        json={"action": "reactivate"},
+        headers={"X-API-Key": clave},
+    )
+    assert (antigua.status_code, con_clave.status_code) == (403, 403)
+    assert antigua.json()["type"].endswith("/errors/reauthentication-required")
+    assert get_user_by_id(ana) is None
+
+
+def test_no_se_anonimiza_a_la_unica_propietaria_de_un_equipo(admin):
+    ana, bea = (crear_usuario(f"{quien}@cliente.example") for quien in ("ana", "bea"))
+    repo = OrganizationRepository()
+    equipo = int(repo.create_organization("Equipo Norte", ana)["id"])
+    repo.add_membership(equipo, bea, "member")
+
+    respuesta = _accion(admin, ana, "anonymize")
+
+    assert respuesta.status_code == 409
+    # El panel no traspasa: dice de qué organización se trata y quién puede hacerlo.
+    assert "«Equipo Norte»" in respuesta.json()["detail"]
+    assert "traspas" in respuesta.json()["detail"].lower()
+    cuenta = get_user_by_id(ana)
+    assert cuenta is not None
+    assert cuenta["email"] == "ana@cliente.example"
+
+    assert repo.traspasar_propiedad(equipo, de_user_id=ana, a_user_id=bea)
+    assert _accion(admin, ana, "anonymize").status_code == 200
 
 
 def test_la_ficha_dice_que_su_correo_esta_suspendido_y_una_accion_que_no_existe_se_rechaza(admin):

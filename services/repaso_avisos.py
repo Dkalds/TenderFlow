@@ -105,7 +105,7 @@ def _plazos(user_id: int, organization_id: int, hoy: date, hasta: date) -> list[
     }
     favoritas = [
         id_externo
-        for _, id_externo, organizacion in repo.favoritos_con_organizacion([user_id])
+        for _, id_externo, organizacion, _ in repo.favoritos_con_organizacion([user_id])
         if organizacion == organization_id
     ]
     plazos: list[PlazoProximo] = []
