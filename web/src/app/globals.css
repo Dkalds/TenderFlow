@@ -769,6 +769,37 @@
 }
 
 /*
+ * El contorno de la fila de una tabla: la del cursor y, más gruesa, la del foco.
+ * Lo dibujan sus celdas y no la fila, porque las que se quedan fijas al desplazar
+ * de lado taparían el suyo. Con los colores forzados, que quitan las sombras,
+ * vuelve el `outline` de la fila.
+ */
+@utility contorno-fila {
+  --grosor: 1px;
+  --tinta: hsl(var(--primary));
+  --bordes: inset 0 var(--grosor) var(--tinta), inset 0 calc(-1 * var(--grosor)) var(--tinta);
+
+  &:focus-visible {
+    --grosor: 2px;
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+  }
+  & > td {
+    box-shadow: var(--bordes);
+  }
+  & > td:first-child {
+    box-shadow:
+      var(--bordes),
+      inset var(--grosor) 0 var(--tinta);
+  }
+  & > td:last-child {
+    box-shadow:
+      var(--bordes),
+      inset calc(-1 * var(--grosor)) 0 var(--tinta);
+  }
+}
+
+/*
  * La cifra del año en Dirección, la más grande de la consola.
  * `--largo` son sus caracteres: «3,1 M €» sale a la talla entera y «12,4 M €» o
  * «310 mil €» bajan lo justo para no salirse de su columna.

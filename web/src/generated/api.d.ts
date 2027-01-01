@@ -12192,8 +12192,19 @@ export interface components {
         };
         /** EnPlazoResult */
         EnPlazoResult: {
+            /**
+             * Grupos Cpv
+             * @description El nombre de cada ``grupo_cpv`` que sale en la lista.
+             */
+            grupos_cpv?: components["schemas"]["CpvNombre"][];
             /** Items */
             items: components["schemas"]["LicitacionEnPlazo"][];
+            /**
+             * Sin Pliegos
+             * @description No se pudo leer lo que sale de los pliegos: van sin estado ni certificaciones.
+             * @default false
+             */
+            sin_pliegos: boolean;
             /**
              * Sin Score
              * @description No se pudo calcular el Score y la lista va sin él.
@@ -14664,38 +14675,74 @@ export interface components {
          * @description Una licitación a la que todavía se puede ofertar.
          */
         LicitacionEnPlazo: {
+            /** Admite Prorroga */
+            admite_prorroga?: boolean | null;
+            /** Baja Esperada Pct */
+            baja_esperada_pct?: number | null;
             /** Band */
             band?: string | null;
             /** Ccaa */
             ccaa?: string | null;
+            /** Certificaciones */
+            certificaciones?: string[] | null;
             /** Cpv */
             cpv?: string | null;
+            /** Duracion Meses */
+            duracion_meses?: number | null;
             /** Estado */
             estado?: string | null;
             /** Expediente */
             expediente?: string | null;
+            /** Fecha Actualizacion Fuente */
+            fecha_actualizacion_fuente?: string | null;
+            /** Fecha Fin */
+            fecha_fin?: string | null;
+            /** Fecha Inicio */
+            fecha_inicio?: string | null;
             /** Fecha Limite */
             fecha_limite?: string | null;
             /** Fecha Publicacion */
             fecha_publicacion?: string | null;
+            /** Garantia Definitiva Pct */
+            garantia_definitiva_pct?: number | null;
+            /** Grupo Cpv */
+            grupo_cpv?: string | null;
             /** Id Externo */
             id_externo: string;
             /** Importe */
             importe?: number | null;
+            /** Importe Con Iva */
+            importe_con_iva?: number | null;
+            /** Ministerio */
+            ministerio?: string | null;
             /** Ml Proba Max */
             ml_proba_max?: number | null;
             /** Ml Tech Principal */
             ml_tech_principal?: string | null;
             /** Ml Tecnologias */
             ml_tecnologias?: string | null;
+            /** N Lotes */
+            n_lotes?: number | null;
             /** Organo Contratacion */
             organo_contratacion?: string | null;
+            /** Origen */
+            origen: string;
+            /** Peso Precio Pct */
+            peso_precio_pct?: number | null;
+            /** Pliegos */
+            pliegos?: ("leidos" | "publicados" | "sin_publicar") | null;
+            /** Primera Extraccion */
+            primera_extraccion?: string | null;
             /** Procedimiento */
             procedimiento?: string | null;
             /** Provincia */
             provincia?: string | null;
             /** Score */
             score?: number | null;
+            /** Sector */
+            sector?: string | null;
+            /** Sistema Contratacion */
+            sistema_contratacion?: ("ninguno" | "marco" | "sda" | "basado_marco" | "basado_sda") | null;
             /** Tecnologia */
             tecnologia?: string | null;
             /** Tipo Contrato */
@@ -14706,6 +14753,8 @@ export interface components {
             tramitacion?: string | null;
             /** Url */
             url?: string | null;
+            /** Valor Estimado */
+            valor_estimado?: number | null;
         };
         /**
          * LicitacionPublica

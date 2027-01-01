@@ -90,6 +90,43 @@ describe("alta y baja optimistas", () => {
     expect(enCache()).toEqual([ITEMS[1]]);
   });
 
+  it("varias altas a la vez piden la lista una sola vez, con la última", async () => {
+    const fetchMock = servir((_url, metodo) => (metodo === "POST" ? respuesta(201, item(9)) : { items: ITEMS }));
+    const { result } = montar(() => ({ lista: useWatchlistItems(), alta: useAddWatchlistItem() }));
+    const listas = () => pedidas(fetchMock, "GET ").length;
+    await waitFor(() => expect(result.current.lista.isFetching).toBe(false));
+    const antes = listas();
+
+    await act(() => Promise.all(["A", "B", "C"].map((id) => result.current.alta.mutateAsync(id))));
+
+    await waitFor(() => expect(listas()).toBeGreaterThan(antes));
+    await waitFor(() => expect(result.current.lista.isFetching).toBe(false));
+    expect(listas() - antes).toBe(1);
+  });
+
+  it.each([
+    { accion: "alta", hook: useAddWatchlistItem, antes: [item(4)], quedan: ["EXT-3", "EXT-1", "EXT-4"] },
+    {
+      accion: "baja",
+      hook: useRemoveWatchlistItem,
+      antes: [item(1), item(2), item(3), item(4)],
+      // El orden lo repone la lista que se vuelve a pedir al acabar.
+      quedan: ["EXT-4", "EXT-2"],
+    },
+  ])("si una $accion falla mientras otras siguen en vuelo, solo vuelve atrás la suya", async (caso) => {
+    const { promise } = Promise.withResolvers<Response>();
+    servir((url, _metodo, init) => (`${url}${init?.body}`.includes("EXT-2") ? respuesta(500, {}) : promise));
+    const { result, enCache } = montar<ReturnType<typeof useAddWatchlistItem | typeof useRemoveWatchlistItem>>(
+      caso.hook,
+      caso.antes,
+    );
+
+    act(() => ["EXT-1", "EXT-2", "EXT-3"].forEach((id) => result.current.mutate(id)));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(enCache()?.map((i) => i.id_externo)).toEqual(caso.quedan);
+  });
+
   it.each([
     { accion: "alta", hook: useAddWatchlistItem, id: "EXT-FAIL", aviso: "No se pudo seguir la licitación" },
     { accion: "baja", hook: useRemoveWatchlistItem, id: "EXT-1", aviso: "No se pudo dejar de seguir la licitación" },

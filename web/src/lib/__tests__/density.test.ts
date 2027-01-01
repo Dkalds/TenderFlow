@@ -29,3 +29,12 @@ it.each([
   initDensity();
   expect(useDensity.getState().compact).toBe(compact);
 });
+
+it("los repartos de la cabecera se ven de entrada, y quitados siguen quitados al volver", () => {
+  initDensity();
+  expect(useDensity.getState().repartos).toBe(true);
+  useDensity.getState().toggleRepartos();
+  useDensity.setState(useDensity.getInitialState());
+  initDensity();
+  expect(useDensity.getState().repartos).toBe(false);
+});

@@ -3,14 +3,24 @@
  * muevan juntos. Todo va de verdad (los menús, la lectura de la frase, las consultas)
  * salvo la API y las piezas que ya prueba la ficha.
  */
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useDensity } from "@/lib/density";
+import { watchlistKeys } from "@/lib/query-keys";
+import { toast } from "@/lib/toast";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
 import { pedidas, respuesta, servir } from "@/test/respuesta-api";
 
-const h = vi.hoisted(() => ({ modo: "anclado" as "anclado" | "tarjeta", seguir: vi.fn(), exportar: vi.fn() }));
+const h = vi.hoisted(() => ({
+  modo: "anclado" as "anclado" | "tarjeta",
+  /** La lista de favoritos ya ha llegado. */
+  conFavoritos: true,
+  seguidas: new Set<string>(),
+  seguir: vi.fn<(id: string) => Promise<boolean>>(async () => true),
+  dejar: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 vi.mock("../../radar/_hooks/use-media-query", () => ({ useModoInspector: () => h.modo }));
@@ -20,11 +30,11 @@ vi.mock("@/hooks/use-organization", () => ({
 }));
 vi.mock("@/hooks/use-seguimiento", () => ({
   useSeguimiento: () => ({
-    ids: new Set<string>(),
-    sigue: () => false,
+    ids: h.seguidas,
+    sigue: (id: string) => h.seguidas.has(id),
     alternar: vi.fn(),
     seguir: h.seguir,
-    dejar: vi.fn(),
+    dejar: h.dejar,
     isLoading: false,
     enVuelo: false,
   }),
@@ -44,7 +54,8 @@ vi.mock("../_components/detalle-ficha-completa", () => ({
 
 import * as seleccion from "../_components/detalle-seleccion";
 import { EnPlazoView } from "../_components/en-plazo-view";
-import { licitacion } from "../_lib/en-plazo/__tests__/fixtures";
+import { COMPLETA, licitacion } from "../_lib/en-plazo/__tests__/fixtures";
+import { COLUMNAS } from "../_lib/en-plazo/catalogo";
 
 const ITEMS = [
   licitacion({
@@ -87,17 +98,22 @@ let api: ReturnType<typeof servir>;
 function pintar(searchParams = "") {
   const onUrlUpdate = vi.fn();
   const Nuqs = withNuqsTestingAdapter({ searchParams, onUrlUpdate, hasMemory: true });
+  const qc = crearQueryClientDePrueba();
+  if (h.conFavoritos) qc.setQueryData(watchlistKeys.items, []);
   render(
     <Nuqs>
       <EnPlazoView />
     </Nuqs>,
-    { wrapper: conProveedores(crearQueryClientDePrueba()) },
+    { wrapper: conProveedores(qc) },
   );
   /** Espera a que la query string de la pantalla sea esa: `nuqs` junta los cambios seguidos. */
-  return (esperada: string) =>
+  const enUrl = (esperada: string) =>
     waitFor(() =>
       expect(decodeURIComponent(String(onUrlUpdate.mock.calls.at(-1)?.[0].searchParams ?? ""))).toBe(esperada),
     );
+  /** Cómo entró cada cambio en el historial del navegador: `push` es un paso que «Atrás» deshace. */
+  const pasos = () => onUrlUpdate.mock.calls.map(([{ options }]) => options.history as string);
+  return Object.assign(enUrl, { pasos });
 }
 
 /** Espera a que el titular diga eso, sin contar los nombres de sus botones «×». */
@@ -113,27 +129,43 @@ const titulos = () =>
   screen
     .getAllByRole("checkbox", { name: /^Seleccionar / })
     .map((casilla) => casilla.getAttribute("aria-label")!.replace("Seleccionar ", ""))
-    .filter((titulo) => titulo !== "todas las que se ven");
+    .filter((titulo) => !/^(todas las .*|el grupo .*)$/.test(titulo));
+const campoDeFiltro = () => screen.getByRole("searchbox", { name: "Filtrar escribiendo" });
+const filaDe = (titulo: string) => screen.getByRole("row", { name: new RegExp(titulo) });
 const [SAP, REDES, OFIMATICA] = ITEMS.map((item) => item.titulo);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-31T10:00:00+01:00"));
   h.modo = "anclado";
-  h.seguir.mockClear();
+  h.seguir.mockReset();
+  h.dejar.mockClear();
+  h.seguidas = new Set();
+  h.conFavoritos = true;
+  useDensity.setState(useDensity.getInitialState());
   localStorage.clear();
   items = ITEMS;
   enPlazo = () => ({ items, total: items.length });
   buscar = (params) => {
     // Dos páginas, para comprobar que el texto sigue los cursores hasta el final.
     const segunda = params.has("cursor");
-    return { items: [{ id_externo: segunda ? "c" : "b" }], has_more: !segunda, next_cursor: segunda ? null : "2" };
+    return {
+      items: [{ id_externo: segunda ? "c" : "b" }],
+      has_more: !segunda,
+      next_cursor: segunda ? null : "2",
+    };
   };
   api = servir((ruta) => {
     const { pathname, searchParams } = new URL(ruta, "http://x");
     if (pathname.endsWith("/licitaciones/en-plazo")) return enPlazo();
     if (pathname.endsWith("/licitaciones/cursor")) return buscar(searchParams);
-    if (pathname.endsWith("/meta/filters")) return { provincia: [{ nombre: "Huelva", ccaa: "Andalucía" }] };
+    if (pathname.endsWith("/meta/filters"))
+      return {
+        provincia: [
+          { nombre: "Huelva", ccaa: "Andalucía" },
+          { nombre: "Madrid", ccaa: "Madrid" },
+        ],
+      };
     if (pathname.endsWith("/etiquetas")) return [{ id: 7, nombre: "Urgente", color: "#dc2626" }];
     const id = /\/licitaciones\/([^/]+)$/.exec(pathname)?.[1];
     return id ? { ...ITEMS.find((item) => item.id_externo === id), id_externo: id } : [];
@@ -241,14 +273,160 @@ describe("EnPlazoView: filtrar", () => {
   it("las vistas fijas se suman, y cada una se quita sola", async () => {
     const enUrl = pintar();
     await titular(/^3 /);
-    await pulsar("Cierran en 7 días");
+    // Con cuántas hay de cada una.
+    await pulsar(/^Cierran en 7 días\W+1$/);
     await enUrl("cierre_hasta=2027-01-07");
-    await pulsar("Score de 75 o más");
+    await pulsar(/^Score de 75 o más\W+1$/);
     await enUrl("cierre_hasta=2027-01-07&score_min=75");
-    expect(await boton("Cierran en 7 días")).toHaveAttribute("aria-pressed", "true");
-    expect(await boton("Score de 75 o más")).toHaveAttribute("aria-pressed", "true");
-    await pulsar("Cierran en 7 días");
+    expect(await boton(/^Cierran en 7 días/)).toHaveAttribute("aria-pressed", "true");
+    expect(await boton(/^Score de 75 o más/)).toHaveAttribute("aria-pressed", "true");
+    await pulsar(/^Cierran en 7 días/);
     await enUrl("score_min=75");
+  });
+
+  it("el campo completa los nombres, dice cuántas quedarían y se recorre con las flechas", async () => {
+    const enUrl = pintar();
+    await titular(/^3 /);
+    const campo = campoDeFiltro();
+    fireEvent.focus(campo);
+    fireEvent.change(campo, { target: { value: "sap en mad" } });
+    fireEvent.keyDown(campo, { key: "ArrowDown" });
+    const propuesta = await boton("MadridComunidad");
+    expect(propuesta).toHaveFocus();
+    fireEvent.keyDown(propuesta, { key: "ArrowUp" });
+    expect(campo).toHaveFocus();
+    fireEvent.click(propuesta);
+    expect(campo).toHaveValue("sap en Madrid ");
+    const aplicar = await boton("Filtrar · 1 licitación");
+    aplicar.focus();
+    fireEvent.click(aplicar);
+    await enUrl("tecnologia=SAP&ccaa=Madrid");
+    // El botón se va con el desplegable: el foco no puede quedarse en ninguna parte.
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
+
+  it("lo que se despliega se anuncia, y sus flechas no recorren la tabla de debajo", async () => {
+    pintar();
+    await titular(/^3 /);
+    const campo = campoDeFiltro();
+    fireEvent.focus(campo);
+    fireEvent.change(campo, { target: { value: "sap en mad" } });
+    // «Madrid» comunidad y provincia son lo mismo: una propuesta.
+    const anuncio = () => within(screen.getByRole("search")).getByRole("status");
+    await waitFor(() => expect(anuncio()).toHaveTextContent(/^1 propuesta/));
+    fireEvent.change(campo, { target: { value: "sap en madrid" } });
+    await waitFor(() => expect(anuncio()).toHaveTextContent("quedaría 1 licitación"));
+    const ultima = await boton("Filtrar · 1 licitación");
+    ultima.focus();
+    fireEvent.keyDown(ultima, { key: "ArrowDown" });
+    expect(ultima).toHaveFocus();
+  });
+
+  it("sin Score calculado, la cuenta tampoco lo tiene en cuenta", async () => {
+    enPlazo = () => ({
+      items: items.map((item) => ({ ...item, score: null })),
+      total: 3,
+      sin_score: true,
+    });
+    pintar("?score_min=75");
+    await titular(/^3 /);
+    fireEvent.focus(campoDeFiltro());
+    fireEvent.change(campoDeFiltro(), { target: { value: "madrid" } });
+    expect(await boton("Filtrar · 2 licitaciones")).toBeInTheDocument();
+  });
+
+  it("vaciar el texto que se corrige lo quita", async () => {
+    pintar("?q=campus");
+    await titular(/^2 licitaciones abiertas que hablan de «campus»/);
+    await pulsar("«campus»", screen.getByRole("heading", { level: 1 }));
+    fireEvent.change(campoDeFiltro(), { target: { value: "" } });
+    fireEvent.submit(campoDeFiltro());
+    await titular(/^3 licitaciones abiertas$/);
+  });
+
+  it("el texto buscado se corrige en el campo, sin escribirlo otra vez", async () => {
+    pintar("?q=campus");
+    await titular(/^2 licitaciones abiertas que hablan de «campus»/);
+    await pulsar("«campus»", screen.getByRole("heading", { level: 1 }));
+    expect(campoDeFiltro()).toHaveValue("campus");
+    expect(campoDeFiltro()).toHaveFocus();
+    fireEvent.change(campoDeFiltro(), { target: { value: "redes" } });
+    fireEvent.submit(campoDeFiltro());
+    await titular(/^2 licitaciones abiertas que hablan de «redes»$/);
+
+    // Corregido a algo que ya no es un texto, el de antes no se queda puesto.
+    await pulsar("«redes»", screen.getByRole("heading", { level: 1 }));
+    fireEvent.change(campoDeFiltro(), { target: { value: "cataluña" } });
+    fireEvent.submit(campoDeFiltro());
+    await titular(/^1 licitación abierta en Cataluña$/);
+  });
+
+  it("al elegir una provincia dice cuántas no la publican, y las incluye", async () => {
+    items = [
+      licitacion({ id_externo: "p", ccaa: "Cataluña", provincia: "Barcelona" }),
+      licitacion({ id_externo: "s", ccaa: "Cataluña", provincia: null }),
+    ];
+    const enUrl = pintar("?ccaa=Cataluña&provincia=Barcelona");
+    await titular(/^1 licitación abierta en Cataluña .*solo en Barcelona/);
+    expect(screen.getByText("1 licitación de Cataluña no dice su provincia")).toBeInTheDocument();
+    await pulsar("Incluirla");
+    await titular(/^2 licitaciones abiertas/);
+    await enUrl("ccaa=Cataluña&provincia=Barcelona&vacios=provincia");
+    expect(screen.queryByText(/no dice su provincia/)).not.toBeInTheDocument();
+  });
+
+  it("«Atrás» deshace los filtros, no el orden, y varios seguidos son un solo paso", async () => {
+    const enUrl = pintar();
+    await titular(/^3 /);
+    await pulsar("Importe");
+    await enUrl("orden=importe.desc");
+    await pulsar(/^Cierran en 7 días/);
+    await enUrl("orden=importe.desc&cierre_hasta=2027-01-07");
+    await pulsar(/^Score de 75/);
+    await enUrl("orden=importe.desc&cierre_hasta=2027-01-07&score_min=75");
+    expect(enUrl.pasos()).toEqual(["replace", "push", "replace"]);
+    // Ni deshacer, ni lo que se filtra tras volver, se juntan con lo de antes.
+    await pulsar("Deshacer");
+    await enUrl("orden=importe.desc&cierre_hasta=2027-01-07");
+    act(() => window.dispatchEvent(new PopStateEvent("popstate")));
+    await pulsar(/^Score de 75/);
+    await enUrl("orden=importe.desc&cierre_hasta=2027-01-07&score_min=75");
+    expect(enUrl.pasos().slice(3)).toEqual(["push", "push"]);
+  });
+
+  it("deshacer un orden tampoco deja paso en el historial", async () => {
+    const enUrl = pintar();
+    await titular(/^3 /);
+    await pulsar("Importe");
+    await enUrl("orden=importe.desc");
+    await pulsar("Deshacer");
+    await enUrl("");
+    expect(enUrl.pasos()).toEqual(["replace", "replace"]);
+  });
+
+  it("Ctrl+Z deshace y Ctrl+Mayús+Z rehace, salvo mientras se escribe", async () => {
+    const enUrl = pintar();
+    await titular(/^3 /);
+    await pulsar(/^Cierran en 7 días/);
+    await titular(/^1 /);
+    fireEvent.keyDown(campoDeFiltro(), { key: "z", ctrlKey: true });
+    await enUrl("cierre_hasta=2027-01-07");
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    await titular(/^3 /);
+    fireEvent.keyDown(document.body, { key: "Z", ctrlKey: true, shiftKey: true });
+    await titular(/^1 /);
+  });
+
+  it("con muchos filtros el titular enseña los primeros y dice cuántos más hay", async () => {
+    pintar(
+      "?tecnologia=SAP,ORACLE,MICROSOFT&ccaa=Madrid,Cataluña,Aragón&procedimiento=1,2,3&importe_min=1000&importe_max=900000&cierre_hasta=2027-03-01&score_max=99&q=campus",
+    );
+    await titular(/^\d+ licitaci.* y \d más$/);
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1).not.toHaveTextContent("«campus»");
+    await pulsar(/^y \d más$/, h1);
+    expect(await boton("Ver menos", h1)).toHaveAttribute("aria-expanded", "true");
+    expect(h1).toHaveTextContent("«campus»");
   });
 
   it("arrastrando sobre el reparto se ve el resultado antes de soltar; pulsar un tramo se queda con él", async () => {
@@ -433,6 +611,106 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
     expect(screen.queryByRole("columnheader", { name: /Comunidad/ })).not.toBeInTheDocument();
   });
 
+  it("todas las columnas se pueden enseñar, y dicen su dato o qué falta", async () => {
+    items = [COMPLETA, ITEMS[2]];
+    enPlazo = () => ({ items, grupos_cpv: [{ codigo: "722", nombre: "Servicios de programación" }] });
+    pintar(`?cols=${COLUMNAS.join()}`);
+    await titular(/^2 /);
+    const celdas = (titulo: string) =>
+      within(filaDe(titulo))
+        .getAllByRole("cell")
+        .slice(2)
+        .map((celda) => celda.textContent!.replace(/\s/g, " "));
+    const leido = Object.fromEntries(COLUMNAS.map((columna, i) => [columna, celdas(COMPLETA.titulo)[i]]));
+    expect(leido).toMatchObject({
+      cpv: "722 Servicios de programación",
+      con_iva: "121.000 €",
+      baja: "12,5%",
+      ministerio: "Hacienda",
+      sector: "Sanidad",
+      sistema: "Sistema dinámico de adquisición",
+      lotes: "3 lotes",
+      precio: "60%",
+      garantia: "5%",
+      certificaciones: "ENSyISO 27001y 1 más",
+      pliegos: "Leídos",
+      duracion: "24 meses",
+      prorroga: "Prorrogable",
+    });
+    const falta = Object.fromEntries(COLUMNAS.map((columna, i) => [columna, celdas(OFIMATICA)[i]]));
+    expect(falta).toMatchObject({
+      importe: "Sin importe",
+      lotes: "Sin lotes",
+      inicio: "Sin fecha",
+      duracion: "Sin dato",
+      prorroga: "Sin dato de prórroga",
+      certificaciones: "Sin pliego leído",
+    });
+  });
+
+  it("«Añadir filtro» encuentra por su nombre o su familia lo que no está en la tabla", async () => {
+    items = [...ITEMS, COMPLETA];
+    const enUrl = pintar();
+    await titular(/^4 /);
+    await pulsar("Añadir filtro");
+    const menu = await screen.findByRole("dialog", { name: "Añadir filtro" });
+    const buscar = within(menu).getByRole("searchbox", { name: "Buscar un filtro" });
+    fireEvent.change(buscar, { target: { value: "dinero" } });
+    expect(
+      within(menu)
+        .getAllByRole("button")
+        .map((opcion) => opcion.textContent),
+    ).toEqual(["Importe", "Importe con IVA", "Valor estimado", "Baja esperada"]);
+    fireEvent.change(buscar, { target: { value: "duracion" } });
+    await pulsar("Duración", menu);
+    await pulsar("2 años o más", menu);
+    await titular(/^1 licitación abierta que dura 24 meses o más$/);
+    // Acotar quita las que no traen el dato; se pueden conservar.
+    fireEvent.click(within(menu).getByRole("checkbox", { name: "Incluir también 3 sin dato" }));
+    await titular(/^4 licitaciones abiertas que duran 24 meses o más, o sin dato$/);
+    await enUrl("duracion_min=24&sin_duracion=1");
+  });
+
+  it("del menú «Columnas» se saca cualquiera, buscándola", async () => {
+    const enUrl = pintar();
+    await titular(/^3 /);
+    await pulsar("Columnas");
+    const menu = await screen.findByRole("dialog", { name: "Columnas" });
+    const buscar = within(menu).getByRole("searchbox", { name: "Buscar una columna" });
+    fireEvent.change(buscar, { target: { value: "cpv" } });
+    fireEvent.click(within(menu).getByRole("checkbox", { name: "Grupo CPV" }));
+    await enUrl("cols=tecnologia,ccaa,importe,cierre,score,cpv");
+    expect(screen.getByRole("columnheader", { name: /Grupo CPV/ })).toBeInTheDocument();
+    // Ya no está entre las que faltan: seguir buscándola diría que no existe.
+    expect(buscar).toHaveValue("");
+    expect(buscar).toHaveFocus();
+    // Sin haber buscado también: la casilla se va con el foco dentro.
+    const portal = within(menu).getByRole("checkbox", { name: "Portal" });
+    portal.focus();
+    fireEvent.click(portal);
+    await enUrl("cols=tecnologia,ccaa,importe,cierre,score,cpv,portal");
+    expect(buscar).toHaveFocus();
+  });
+
+  it("lo que es una cifra se ordena de menor a mayor, también la garantía", async () => {
+    pintar("?cols=garantia,organo");
+    await titular(/^3 /);
+    await pulsar("Menú de Garantía definitiva");
+    expect(
+      await boton("De menor a mayor", await screen.findByRole("dialog", { name: "Columna Garantía definitiva" })),
+    ).toBeInTheDocument();
+  });
+
+  it("la tecnología estimada se distingue de la que nombra el anuncio, y filtra por la suya", async () => {
+    items = [...ITEMS, licitacion({ id_externo: "e", titulo: "Nóminas", ml_tech_principal: "SAP" })];
+    const enUrl = pintar();
+    await titular(/^4 /);
+    fireEvent.click(within(filaDe("Nóminas")).getByRole("button", { name: /^SAP\s*\(estimada\)$/ }));
+    await pulsar("Ver solo SAP");
+    await enUrl("estimada=SAP");
+    await titular(/^1 licitación abierta que parece de SAP$/);
+  });
+
   it("cambiar el sentido de una columna desde su menú conserva las demás y su puesto", async () => {
     const enUrl = pintar("?orden=importe.desc,cierre");
     await titular(/^3 /);
@@ -452,6 +730,94 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
     expect(titulos()).toEqual([REDES, OFIMATICA, SAP]);
     fireEvent.click(madrid);
     expect(titulos()).toEqual([SAP]);
+  });
+
+  it("desde su encabezado, un grupo se marca entero o se deja solo en la lista", async () => {
+    const enUrl = pintar("?grupo=ccaa");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Seleccionar el grupo Madrid" }));
+    expect(screen.getByText("2 seleccionadas")).toBeInTheDocument();
+    await pulsar("Ver solo Cataluña");
+    await enUrl("grupo=ccaa&ccaa=Cataluña");
+    expect(titulos()).toEqual([SAP]);
+  });
+
+  it("no ofrece «Ver solo» cuando los filtros ya son ese grupo", async () => {
+    // «Redes del campus» es también de Oracle: con SAP puesto siguen saliendo los dos grupos.
+    pintar("?grupo=tecnologia&tecnologia=SAP");
+    expect(await boton("Ver solo Oracle")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ver solo SAP" })).not.toBeInTheDocument();
+  });
+
+  it("los grupos se pliegan y se despliegan todos a la vez", async () => {
+    pintar("?grupo=ccaa");
+    await titular(/^3 /);
+    await pulsar("Por comunidad");
+    await pulsar("Desplegar todos");
+    expect(titulos()).toHaveLength(3);
+    if (!screen.queryByRole("button", { name: "Plegar todos" })) await pulsar("Por comunidad");
+    await pulsar("Plegar todos");
+    expect(titulos()).toEqual([]);
+  });
+
+  it("los repartos de la cabecera se pueden quitar, y se recuerda", async () => {
+    pintar();
+    await titular(/^3 /);
+    await pulsar("Columnas");
+    fireEvent.click(await screen.findByRole("switch", { name: "Repartos en la cabecera" }));
+    expect(screen.queryByRole("group", { name: "Score: sin acotar" })).not.toBeInTheDocument();
+    expect(localStorage.getItem("lsap:v1:repartos")).toBe("false");
+  });
+
+  it("la fila con el foco es la del cursor, y otro orden empieza arriba y por la primera", async () => {
+    pintar();
+    await titular(/^3 /);
+    const caja = screen.getByRole("table").closest('[class*="overflow-auto"]')!;
+    const delCursor = () => document.querySelector('[data-detalle-row="cursor"]');
+    fireEvent.focus(filaDe("Licencias"));
+    expect(delCursor()).toBe(filaDe("Licencias"));
+    fireEvent.scroll(caja, { target: { scrollTop: 640 } });
+    await pulsar("Importe");
+    expect(delCursor()).toBe(filaDe("Redes"));
+    expect(caja.scrollTop).toBe(0);
+  });
+
+  it("quitar una columna no devuelve la lista arriba", async () => {
+    pintar();
+    await titular(/^3 /);
+    const caja = screen.getByRole("table").closest('[class*="overflow-auto"]')!;
+    fireEvent.scroll(caja, { target: { scrollTop: 640 } });
+    await pulsar("Menú de Tecnología");
+    await pulsar("Ocultar la columna");
+    await waitFor(() => expect(screen.queryByRole("columnheader", { name: /Tecnología/ })).not.toBeInTheDocument());
+    expect(caja.scrollTop).toBe(640);
+  });
+
+  it("en el borde de la lista la tecla también lleva el foco, y al deshacer el foco sigue al cursor", async () => {
+    pintar();
+    await titular(/^3 /);
+    await pulsar("Importe");
+    const acercar = vi.spyOn(Element.prototype, "scrollIntoView");
+    fireEvent.keyDown(document.body, { key: "k" });
+    expect(filaDe("Redes")).toHaveFocus();
+    expect(acercar.mock.contexts).toEqual([filaDe("Redes")]);
+    fireEvent.keyDown(filaDe("Redes"), { key: "z", ctrlKey: true });
+    await waitFor(() => expect(filaDe("Soporte SAP")).toHaveFocus());
+  });
+
+  it("J lleva el foco a la fila, e Intro abre esa y no otra", async () => {
+    pintar();
+    await titular(/^3 /);
+    fireEvent.keyDown(document.body, { key: "j" });
+    expect(filaDe("Redes")).toHaveFocus();
+    fireEvent.keyDown(filaDe("Redes"), { key: "Enter" });
+    expect(await screen.findByRole("complementary", { name: "Inspector" })).toHaveTextContent(REDES);
+  });
+
+  it("del principio de la página se salta a la primera fila", async () => {
+    pintar();
+    await titular(/^3 /);
+    await pulsar("Saltar a la lista");
+    expect(filaDe("Soporte SAP")).toHaveFocus();
   });
 
   it("un grupo largo enseña sus primeras y se pide entero", async () => {
@@ -484,8 +850,10 @@ describe("EnPlazoView: fichas, selección y exportar", () => {
     fireEvent.click(screen.getByRole("row", { name: /Redes del campus/ }));
     expect(await screen.findByRole("complementary", { name: "Inspector" })).toHaveTextContent(REDES);
     expect(screen.queryByRole("columnheader", { name: /Tecnología/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Columnas" })).not.toBeInTheDocument();
-    // Las columnas son fijas: ocultar una no haría nada a la vista.
+    // Las columnas son fijas: ocultar una no haría nada a la vista. Cómo se leen las filas sí se elige.
+    await pulsar("Columnas");
+    expect(await screen.findByRole("switch", { name: "Filas compactas" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Tecnología" })).not.toBeInTheDocument();
     await pulsar("Menú de Importe");
     const menu = await screen.findByRole("dialog", { name: "Columna Importe" });
     expect(within(menu).queryByRole("button", { name: "Ocultar la columna" })).not.toBeInTheDocument();
@@ -515,14 +883,60 @@ describe("EnPlazoView: fichas, selección y exportar", () => {
     expect(h.seguir.mock.calls).toEqual([["a"], ["b"]]);
   });
 
-  it("exporta lo que se ve, con todos sus filtros y en su orden", async () => {
-    const descargar = vi.spyOn(seleccion, "descargarSeleccion").mockImplementation(() => undefined);
-    pintar("?ccaa=Madrid&orden=importe.desc");
+  it("al seguir en bloque lo dice, y deshacer no suelta las que ya se seguían", async () => {
+    const avisar = vi.spyOn(toast, "success").mockImplementation(() => undefined);
+    h.seguidas = new Set(["a"]);
+    pintar();
+    await titular(/^3 /);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todas las que se ven" }));
+    fireEvent.click(screen.getByRole("button", { name: "Seguir" }));
+    expect(h.seguir.mock.calls).toEqual([["b"], ["c"]]);
+    await waitFor(() => expect(avisar).toHaveBeenCalled());
+    const [mensaje, opciones] = avisar.mock.calls[0];
+    expect(mensaje).toBe("Sigues 2 licitaciones más");
+    (opciones!.action as unknown as { onClick: () => void }).onClick();
+    expect(h.dejar.mock.calls).toEqual([["b"], ["c"]]);
+  });
+
+  it("sin la lista de favoritos no se sabe cuáles ya se seguían: no ofrece deshacer", async () => {
+    const avisar = vi.spyOn(toast, "success").mockImplementation(() => undefined);
+    h.conFavoritos = false;
+    h.seguir.mockResolvedValue(true);
+    pintar();
+    await titular(/^3 /);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todas las que se ven" }));
+    fireEvent.click(screen.getByRole("button", { name: "Seguir" }));
+    await waitFor(() => expect(avisar).toHaveBeenCalledExactlyOnceWith("Sigues 3 licitaciones más", {}));
+  });
+
+  it("si alguna no se guarda no dice que la sigues, ni la suelta al deshacer, y la deja marcada", async () => {
+    const avisar = vi.spyOn(toast, "success").mockImplementation(() => undefined);
+    h.seguir.mockImplementation(async (id) => id !== "b");
+    pintar();
+    await titular(/^3 /);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todas las que se ven" }));
+    fireEvent.click(screen.getByRole("button", { name: "Seguir" }));
+    await waitFor(() => expect(avisar).toHaveBeenCalled());
+    const [mensaje, opciones] = avisar.mock.calls[0];
+    expect(mensaje).toBe("Sigues 2 de 3 licitaciones más");
+    (opciones!.action as unknown as { onClick: () => void }).onClick();
+    expect(h.dejar.mock.calls).toEqual([["a"], ["c"]]);
+    expect(await screen.findByText("1 seleccionada")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: `Seleccionar ${REDES}` })).toBeChecked();
+  });
+
+  it("exporta lo que se ve, con todos sus filtros, en su orden y con sus columnas", async () => {
+    const descargar = vi.spyOn(seleccion, "descargarCsv").mockImplementation(() => undefined);
+    pintar("?ccaa=Madrid&orden=importe.desc&cols=importe");
     await titular(/^2 /);
     fireEvent.click(screen.getAllByRole("button", { name: "Exportar la lista" })[0]);
     await waitFor(() => expect(descargar).toHaveBeenCalled());
-    const [filas, nombre] = descargar.mock.calls[0];
-    expect(filas.map((lic) => lic.id_externo)).toEqual(["b", "c"]);
+    const [csv, nombre] = descargar.mock.calls[0];
+    expect(csv.split("\n")).toEqual([
+      "Expediente;Título;Órgano;Tipo de contrato;Importe (€);Identificador",
+      `b;${REDES};;;250000;b`,
+      `c;${OFIMATICA};;;;c`,
+    ]);
     expect(nombre).toBe("licitaciones_en_plazo");
   });
 
@@ -565,7 +979,7 @@ describe("EnPlazoView: cuando no hay lista", () => {
     pintar("?q=campus&etiqueta=7");
     const vacio = (await screen.findByText("Ninguna licitación abierta cumple todo eso")).parentElement!;
     expect(await boton("Quitar «con tu etiqueta Urgente»", vacio)).toBeInTheDocument();
-    expect(await boton("Quitar «que hablan de «campus»»", vacio)).toBeInTheDocument();
+    expect(await boton("Quitar el texto «campus»", vacio)).toBeInTheDocument();
     expect(screen.queryByText("Quitando uno de los filtros sí hay.")).not.toBeInTheDocument();
   });
 
@@ -645,6 +1059,29 @@ describe("EnPlazoView: cuando no hay lista", () => {
     await titular(/^1 licitación abierta con Score de 75 o más/);
   });
 
+  it("sin los pliegos, su filtro también espera", async () => {
+    enPlazo = () => ({
+      items: items.map((item) => ({ ...item, pliegos: null, certificaciones: null })),
+      sin_score: true,
+      sin_pliegos: true,
+    });
+    pintar("?certificaciones=ENS&ccaa=Madrid&cols=certificaciones");
+    await titular(/^2 licitaciones abiertas en Madrid$/);
+    expect(screen.getByText("No hemos podido calcular el Score ni leer los pliegos.")).toBeInTheDocument();
+    expect(screen.getByText(/La lista está sin ese filtro\./)).toBeInTheDocument();
+    // Ni la tabla ni su menú dicen que los pliegos no estén leídos: no se sabe.
+    expect(screen.queryByText(/Sin pliego leído/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("cell", { name: "Sin dato" })).toHaveLength(2);
+    await pulsar("Menú de Certificaciones, con filtro");
+    const menu = await screen.findByRole("dialog", { name: "Columna Certificaciones" });
+    expect(within(menu).getByText(/No hemos podido cargar este dato\./)).toBeInTheDocument();
+    expect(within(menu).queryByRole("checkbox")).not.toBeInTheDocument();
+
+    enPlazo = () => ({ items: items.map((item) => ({ ...item, certificaciones: ["ENS"] })) });
+    await pulsar("Reintentar", menu);
+    await titular(/^2 licitaciones abiertas en Madrid que piden ENS$/);
+  });
+
   it("al pasar a las cerradas dice qué filtros se quedan", async () => {
     pintar("?ccaa=Madrid&score_min=75&cierre_hasta=2027-02-01");
     const aviso = "En las cerradas no se aplica el filtro de cierre ni Score.";
@@ -655,10 +1092,44 @@ describe("EnPlazoView: cuando no hay lista", () => {
     expect(screen.getByText("En las cerradas no se aplica el filtro de cierre.")).toBeInTheDocument();
   });
 
+  describe("con el reloj en la mano", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+      vi.setSystemTime(new Date("2026-12-31T10:00:00+01:00"));
+    });
+    // jsdom lleva `requestAnimationFrame` con este reloj: con uno a medias, no volvería a correr en los tests de después.
+    afterEach(() => act(() => vi.runOnlyPendingTimersAsync()).then(() => undefined));
+
+    it("si tarda en cargar, a los cinco segundos ofrece no esperar más", async () => {
+      enPlazo = () => new Promise(() => {});
+      pintar();
+      expect(await screen.findByRole("status", { name: "Cargando las licitaciones abiertas" })).toBeInTheDocument();
+      expect(screen.queryByText("La lista tarda más de lo normal.")).not.toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(screen.getByText("La lista tarda más de lo normal.")).toBeInTheDocument();
+
+      // Reintentar pide otra, aunque la primera siga en vuelo, y vuelve a dar su tiempo.
+      await pulsar("Reintentar");
+      await waitFor(() => expect(pedidas(api, "/licitaciones/en-plazo")).toHaveLength(2));
+      expect(screen.queryByText("La lista tarda más de lo normal.")).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(screen.getByText("La lista tarda más de lo normal.")).toBeInTheDocument();
+    });
+
+    it("la que cierra a una hora deja la lista a esa hora", async () => {
+      items = [ITEMS[0], licitacion({ id_externo: "h", fecha_limite: "2026-12-31T10:30:00+01:00" })];
+      pintar();
+      await titular(/^2 /);
+      await act(() => vi.advanceTimersByTimeAsync(31 * 60_000));
+      await titular(/^1 licitación abierta$/);
+    });
+  });
+
   it("si falla lo dice y se reintenta", async () => {
     enPlazo = () => respuesta(503, { detail: "Base de datos ocupada" });
     pintar();
-    expect(await screen.findByText("No hemos podido cargar las licitaciones en plazo")).toBeInTheDocument();
+    expect(await screen.findByText("No hemos podido cargar las licitaciones abiertas")).toBeInTheDocument();
     enPlazo = () => ({ items, total: items.length });
     await pulsar("Reintentar");
     await titular(/^3 /);
@@ -674,7 +1145,9 @@ describe("EnPlazoView: en el móvil", () => {
     const enUrl = pintar();
     await titular(/^3 /);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    fireEvent.change(screen.getByRole("combobox", { name: "Ordenar por" }), { target: { value: "importe.desc" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Ordenar por" }), {
+      target: { value: "importe.desc" },
+    });
     expect(titulos()).toEqual([REDES, SAP, OFIMATICA]);
 
     await pulsar("Filtros");
@@ -691,10 +1164,37 @@ describe("EnPlazoView: en el móvil", () => {
     expect(titulos()).toEqual([REDES, OFIMATICA]);
   });
 
+  it("en la hoja, quitarlos todos se deshace en el mismo sitio", async () => {
+    const enUrl = pintar("?ccaa=Madrid&score_max=90");
+    await titular(/^1 /);
+    const apuntar = vi.spyOn(window.history, "pushState");
+    const filtros = await boton("Filtros (2)");
+    // La hoja se descarga al abrirla: un segundo toque mientras llega no apunta otro paso.
+    fireEvent.click(filtros);
+    fireEvent.click(filtros);
+    expect(apuntar).toHaveBeenCalledOnce();
+    const hoja = await screen.findByRole("dialog");
+    await pulsar("Quitar todos", hoja);
+    await enUrl("");
+    await pulsar("Deshacer", hoja);
+    await enUrl("ccaa=Madrid&score_max=90");
+  });
+
+  it("los títulos son encabezados sin saltos: un nivel por debajo del titular, o del de su grupo", async () => {
+    pintar();
+    await titular(/^3 /);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((t) => t.textContent)).toEqual([SAP, REDES, OFIMATICA]);
+    fireEvent.change(screen.getByRole("combobox", { name: "Agrupar por" }), {
+      target: { value: "ccaa" },
+    });
+    expect(await screen.findByRole("heading", { level: 2, name: /^Madrid\s*2 licitaciones/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: REDES })).toBeInTheDocument();
+  });
+
   it("volver de la ficha deja la lista donde estaba", async () => {
     pintar();
     await titular(/^3 /);
-    const pantalla = () => screen.findByRole("region", { name: "Licitaciones en plazo" });
+    const pantalla = () => screen.findByRole("region", { name: "Licitaciones abiertas" });
     fireEvent.scroll(await pantalla(), { target: { scrollTop: 900 } });
     await pulsar(REDES);
     await pulsar("volver");
@@ -725,5 +1225,27 @@ describe("EnPlazoView: en el móvil", () => {
     await pulsar("Urgente", hoja);
     await enUrl("etiqueta=7");
     expect(await boton(/^Etiqueta\s*Urgente$/, hoja)).toBeInTheDocument();
+  });
+
+  it("la hoja se abre con todo plegado y, lo primero, los filtros ya puestos", async () => {
+    items = [...ITEMS, COMPLETA];
+    pintar("?garantia=5");
+    await titular(/^1 /);
+    await pulsar("Filtros (1)");
+    const hoja = await screen.findByRole("dialog");
+    const secciones = within(hoja)
+      .getAllByRole("button", { expanded: false })
+      .map((seccion) => seccion.textContent);
+    expect(secciones.slice(0, 2)).toEqual(["Garantía definitiva5%", "Tecnología"]);
+    expect(within(hoja).queryAllByRole("button", { expanded: true })).toEqual([]);
+  });
+
+  it("en la hoja, la etiqueta puesta va delante y lo excluido no parece elegido", async () => {
+    pintar("?etiqueta=7&sin_ccaa=Madrid");
+    await titular(/fuera de Madrid con tu etiqueta Urgente$/);
+    await pulsar("Filtros (2)");
+    const hoja = await screen.findByRole("dialog");
+    expect(await boton(/^Comunidad\s*fuera de Madrid$/, hoja)).toBeInTheDocument();
+    expect(within(hoja).getAllByRole("button", { expanded: false })[0]).toHaveTextContent(/^Etiqueta/);
   });
 });

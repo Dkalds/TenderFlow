@@ -639,6 +639,24 @@ class TenderFactSheetsRepository:
             fichas[str(row["licitacion_id"])] = row
         return fichas
 
+    def certificaciones(self, licitacion_ids: Sequence[str]) -> dict[str, list[object]]:
+        """Las que recoge cada ficha visible; ``[]`` si el pliego no pide ninguna.
+
+        Solo esa lista y no la ficha entera, como :meth:`hechos_de_plazo`: se piden las
+        de todas las licitaciones abiertas a la vez.
+        """
+        if not licitacion_ids:
+            return {}
+        with connect_read() as c:
+            filas = c.execute(
+                "SELECT licitacion_id, "
+                "  COALESCE(NULLIF(data_json, '')::jsonb -> 'certifications', '[]')::text "
+                f"FROM tender_fact_sheets WHERE licitacion_id = ANY(%s) AND status {FICHA_VISIBLE_SQL} "
+                "  AND NULLIF(data_json, '') IS NOT NULL",
+                (list(licitacion_ids),),
+            ).fetchall()
+        return {str(lic): json.loads(lista) for lic, lista in filas}
+
     def hechos_de_plazo(
         self, licitacion_ids: Sequence[str]
     ) -> dict[str, tuple[list[object], frozenset[int]]]:

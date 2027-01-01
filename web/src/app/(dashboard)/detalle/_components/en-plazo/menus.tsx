@@ -1,15 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Ban, ListFilter, Plus, X } from "lucide-react";
+import { ArrowLeft, Ban, ChevronsDownUp, ChevronsUpDown, ListFilter, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { useEtiquetas } from "@/hooks/use-etiquetas";
-import { COLUMNAS, COLUMNAS_INICIALES } from "../../_lib/en-plazo/estado";
-import { conValor, DIMENSIONES, filtrada, MAGNITUDES, type Columna, type Dimension } from "../../_lib/en-plazo/filtros";
+import { COLUMNAS, type Opcion } from "../../_lib/en-plazo/catalogo";
+import { conValor, filtrada, type Dimension } from "../../_lib/en-plazo/filtros";
 import { GRUPOS, type AgruparPor } from "../../_lib/en-plazo/orden";
-import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
+import { NOMBRE_COLUMNA, NOMBRE_GRUPO } from "../../_lib/en-plazo/titular";
+import type { ListaEnPlazo } from "../../_hooks/use-lista-en-plazo";
 import type { Mesa } from "../../_hooks/use-mesa";
+import { Familias, nombreDeOpcion } from "./familias";
 import { FileteMenu, FiltroDeColumna, OpcionMenu } from "./menu-columna";
 
 /** Al pulsar un valor de una fila: quedarse con él, sumarlo a los que haya o quitarlo de la lista. */
@@ -74,10 +75,17 @@ export function MenuEtiqueta({ mesa }: { mesa: Mesa }) {
   );
 }
 
+/** Lo que se puede filtrar: todas las columnas y, si la empresa tiene alguna, sus etiquetas. */
+export function useFiltrables(): readonly Opcion[] {
+  const hayEtiquetas = (useEtiquetas().data ?? []).length > 0;
+  return hayEtiquetas ? [...COLUMNAS, "etiqueta"] : COLUMNAS;
+}
+
 /** «Añadir filtro»: se elige la columna, esté o no en la tabla, y se filtra ahí mismo. */
 export function MenuAnadir({ mesa }: { mesa: Mesa }) {
-  const [elegida, setElegida] = useState<Columna | "etiqueta" | null>(null);
-  const etiquetas = useEtiquetas().data ?? [];
+  const [elegida, setElegida] = useState<Opcion | null>(null);
+  const filtrables = useFiltrables();
+  const { filtros, columnas } = mesa.estado;
   if (elegida) {
     return (
       <div>
@@ -96,32 +104,31 @@ export function MenuAnadir({ mesa }: { mesa: Mesa }) {
       </div>
     );
   }
+  const puesta = (opcion: Opcion) => (opcion === "etiqueta" ? filtros.etiqueta !== "" : filtrada(filtros, opcion));
   return (
     <div>
-      <h2 className="text-tf-meta text-muted-foreground px-2 pb-1">Filtrar por</h2>
-      {[...DIMENSIONES, ...MAGNITUDES].map((columna) => (
-        <OpcionMenu
-          key={columna}
-          puesta={filtrada(mesa.estado.filtros, columna) || undefined}
-          onClick={() => setElegida(columna)}
-        >
-          {NOMBRE_COLUMNA[columna]}
-        </OpcionMenu>
-      ))}
-      {etiquetas.length > 0 && (
-        <OpcionMenu puesta={mesa.estado.filtros.etiqueta !== "" || undefined} onClick={() => setElegida("etiqueta")}>
-          Etiqueta
-        </OpcionMenu>
-      )}
+      <h2 className="text-tf-body px-2 pb-1.5 font-semibold">Añadir filtro</h2>
+      <Familias opciones={filtrables} primero={{ nombre: "En la tabla", opciones: columnas }} buscar="un filtro">
+        {(opcion) => (
+          <OpcionMenu puesta={puesta(opcion) || undefined} onClick={() => setElegida(opcion)}>
+            {nombreDeOpcion(opcion)}
+          </OpcionMenu>
+        )}
+      </Familias>
     </div>
   );
 }
 
-export function MenuAgrupar({ mesa }: { mesa: Mesa }) {
+const GRUPOS_USADOS: readonly AgruparPor[] = ["cierre", "importe", "tecnologia", "ccaa", "organo", "score"];
+
+export function MenuAgrupar({ mesa, lista }: { mesa: Mesa; lista: ListaEnPlazo }) {
   const { estado, cambiar, cerrar } = mesa;
+  const plegar = (plegado: boolean) => {
+    cerrar();
+    lista.plegarTodos(plegado);
+  };
   const opcion = (grupo: AgruparPor | null, nombre: string) => (
     <OpcionMenu
-      key={nombre}
       puesta={estado.grupo === grupo}
       onClick={() => {
         cerrar();
@@ -133,78 +140,30 @@ export function MenuAgrupar({ mesa }: { mesa: Mesa }) {
   );
   return (
     <div>
-      <h2 className="text-tf-meta text-muted-foreground px-2 pb-1">Agrupar por</h2>
+      <h2 className="text-tf-body px-2 pb-1 font-semibold">Agrupar por</h2>
       {opcion(null, "Sin agrupar")}
-      {GRUPOS.map((grupo) => opcion(grupo, grupo === "cierre" ? "Semana de cierre" : NOMBRE_COLUMNA[grupo]))}
-    </div>
-  );
-}
-
-/** Qué columnas se ven y en qué orden. «Licitación» va siempre la primera. */
-export function MenuColumnas({ mesa }: { mesa: Mesa }) {
-  const { estado, cambiar } = mesa;
-  const { columnas } = estado;
-  const mover = (columna: Columna, hacia: -1 | 1) => {
-    const i = columnas.indexOf(columna);
-    const nuevas = [...columnas];
-    [nuevas[i], nuevas[i + hacia]] = [nuevas[i + hacia], nuevas[i]];
-    cambiar({ columnas: nuevas });
-  };
-  const ocultas = COLUMNAS.filter((c) => !columnas.includes(c));
-  const casilla = (columna: Columna, visible: boolean) => (
-    <label className="text-tf-body flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1.5">
-      <Checkbox
-        checked={visible}
-        onCheckedChange={() =>
-          cambiar({ columnas: visible ? columnas.filter((c) => c !== columna) : [...columnas, columna] })
-        }
-      />
-      {NOMBRE_COLUMNA[columna]}
-    </label>
-  );
-  return (
-    <div>
-      <div className="flex min-h-8 items-center justify-between gap-2 px-2">
-        <h2 className="text-tf-body font-semibold">Columnas</h2>
-        {columnas.join() !== COLUMNAS_INICIALES.join() && (
-          <Button size="xs" variant="link" onClick={() => cambiar({ columnas: COLUMNAS_INICIALES })}>
-            Volver a las de siempre
-          </Button>
-        )}
-      </div>
-      <ul>
-        {columnas.map((columna, i) => (
-          <li key={columna} className="hover:bg-accent flex items-center gap-1 rounded-md pr-1 pl-2">
-            {casilla(columna, true)}
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              disabled={i === 0}
-              aria-label={`Subir ${NOMBRE_COLUMNA[columna]}`}
-              onClick={() => mover(columna, -1)}
-            >
-              <ArrowUp aria-hidden="true" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              disabled={i === columnas.length - 1}
-              aria-label={`Bajar ${NOMBRE_COLUMNA[columna]}`}
-              onClick={() => mover(columna, 1)}
-            >
-              <ArrowDown aria-hidden="true" />
-            </Button>
-          </li>
-        ))}
-      </ul>
-      {ocultas.length > 0 && <FileteMenu />}
-      <ul>
-        {ocultas.map((columna) => (
-          <li key={columna} className="hover:bg-accent flex items-center rounded-md px-2">
-            {casilla(columna, false)}
-          </li>
-        ))}
-      </ul>
+      {estado.grupo && lista.tramos.length > 1 && (
+        <>
+          <OpcionMenu
+            icono={<ChevronsUpDown aria-hidden="true" />}
+            disabled={lista.tramos.every((tramo) => !tramo.plegado)}
+            onClick={() => plegar(false)}
+          >
+            Desplegar todos
+          </OpcionMenu>
+          <OpcionMenu
+            icono={<ChevronsDownUp aria-hidden="true" />}
+            disabled={lista.tramos.every((tramo) => tramo.plegado)}
+            onClick={() => plegar(true)}
+          >
+            Plegar todos
+          </OpcionMenu>
+        </>
+      )}
+      <FileteMenu />
+      <Familias opciones={GRUPOS} primero={{ nombre: "Lo más usado", opciones: GRUPOS_USADOS }} buscar="un dato">
+        {(grupo) => opcion(grupo, NOMBRE_GRUPO[grupo])}
+      </Familias>
     </div>
   );
 }

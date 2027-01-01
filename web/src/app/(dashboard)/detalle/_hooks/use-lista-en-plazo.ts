@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { consultaDe } from "../_lib/en-plazo/estado";
+import { filasDe } from "../_lib/en-plazo/estado";
 import { pasa, type Fila } from "../_lib/en-plazo/filtros";
 import { agrupar, ordenar, type Grupo } from "../_lib/en-plazo/orden";
 import type { Mesa } from "./use-mesa";
@@ -51,7 +51,7 @@ export function useListaEnPlazo({ filas, filtros, estado, rotulo, hoy }: Mesa): 
   // De entrada solo está abierto el primero: lo que se compara son los grupos, y así caben en una pantalla.
   const [grupos, setGrupos] = useState<Readonly<Record<string, "plegado" | "abierto" | "entero">>>({});
   // Otra vista empieza por arriba. Ajuste durante el render, sin pintar antes la página de la anterior.
-  const vista = consultaDe(estado);
+  const vista = filasDe(estado);
   const [vistaDePaginas, setVistaDePaginas] = useState(vista);
   if (vistaDePaginas !== vista) {
     setVistaDePaginas(vista);

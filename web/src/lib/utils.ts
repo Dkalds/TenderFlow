@@ -248,16 +248,22 @@ export function formatFechaExpediente(date: string | Date | null | undefined): s
   return formatDate(date, "es-ES", ZONA_ES);
 }
 
+/** Uno por zona: crearlo cuesta cincuenta veces más que usarlo, y una lista lo usa por fila. */
+const diasPorZona = new Map<string, Intl.DateTimeFormat>();
+
 /**
  * El día (`AAAA-MM-DD`) de un instante en Madrid. `toISOString().slice(0, 10)`
  * da el día UTC: entre las 00:00 y las 01:00 o 02:00 de Madrid es todavía
  * ayer, y «cierran hoy» o «vencen en 48 h» se calculaban con un día de menos.
  */
 export function diaISO(instante: number | Date = Date.now(), timeZone = ZONA_ES): string {
-  // `en-CA` formatea la fecha como AAAA-MM-DD.
-  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
-    instante,
-  );
+  let formato = diasPorZona.get(timeZone);
+  if (!formato) {
+    // `en-CA` formatea la fecha como AAAA-MM-DD.
+    formato = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    diasPorZona.set(timeZone, formato);
+  }
+  return formato.format(instante);
 }
 
 /** Milisegundos desde el epoch del día `AAAA-MM-DD`, a medianoche UTC: aritmética de calendario sin cambio de hora. */

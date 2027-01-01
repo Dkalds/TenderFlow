@@ -3,14 +3,14 @@
 import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { PanelError } from "@/components/console/panel";
-import { FranjaAviso, FranjaFuentesParadas } from "@/components/layout/franja-fuentes-paradas";
+import { FranjaFuentesParadas } from "@/components/layout/franja-fuentes-paradas";
 import { useAnnounceOnChange } from "@/components/live-region";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDataFreshness } from "@/hooks/use-data-freshness";
 import { useDensity } from "@/lib/density";
-import { COLUMNAS_CON_FICHA } from "../_lib/en-plazo/estado";
-import { filtrada, type Fila } from "../_lib/en-plazo/filtros";
+import { cn } from "@/lib/utils";
+import { COLUMNAS_CON_FICHA, filasDe } from "../_lib/en-plazo/estado";
+import type { Fila } from "../_lib/en-plazo/filtros";
 import { cuantas as contar } from "../_lib/en-plazo/orden";
 import { useDetalleFavoritos } from "../_hooks/use-detalle-favoritos";
 import { useDetalleTeclado } from "../_hooks/use-detalle-teclado";
@@ -20,12 +20,12 @@ import { useListaEnPlazo } from "../_hooks/use-lista-en-plazo";
 import { useMesa } from "../_hooks/use-mesa";
 import { useScrollGuardado } from "../_hooks/use-scroll-guardado";
 import { DetalleEspacio } from "./detalle-espacio";
+import { AvisosEnPlazo } from "./en-plazo/avisos";
 import { Banda } from "./en-plazo/banda";
 import { BarraMovil } from "./en-plazo/barra-movil";
 import { PieEnPlazo, VacioEnPlazo } from "./en-plazo/pie";
 import { TablaEnPlazo } from "./en-plazo/tabla";
 import { TarjetasEnPlazo } from "./en-plazo/tarjetas";
-import { enfocarTitular } from "./en-plazo/titular";
 
 // Los menús solo existen al pulsar algo: fuera del First Load de la lista.
 const EmergenteEnPlazo = dynamic(() => import("./en-plazo/emergente").then((modulo) => modulo.EmergenteEnPlazo), {
@@ -34,17 +34,34 @@ const EmergenteEnPlazo = dynamic(() => import("./en-plazo/emergente").then((modu
 
 const NINGUNA: ReadonlySet<string> = new Set();
 
-function Cargando() {
+/** Las tarjetas que vendrán; el hueco de la tabla lo pinta ella, con sus columnas. */
+function TarjetasPorVenir() {
   return (
-    <div role="status" aria-label="Cargando las licitaciones en plazo" className="space-y-px">
+    <div aria-hidden="true">
       {Array.from({ length: 9 }, (_, i) => (
-        <div key={i} className="border-divider-subtle flex h-17 items-center gap-6 border-b px-4 md:px-6">
-          <Skeleton className="h-8 flex-1" />
-          <Skeleton className="h-5 w-28 max-md:hidden" />
-          <Skeleton className="h-5 w-24" />
+        <div key={i} className="border-divider-subtle flex h-28 items-center gap-4 border-b px-4">
+          <Skeleton className="h-16 flex-1" />
+          <Skeleton className="h-8 w-8 flex-none" />
         </div>
       ))}
     </div>
+  );
+}
+
+/** Con el tabulador, los repartos y los filtros son decenas de paradas antes de la primera fila. */
+function SaltarALaLista() {
+  return (
+    <button
+      type="button"
+      className="skip-link"
+      onClick={() => {
+        const fila = document.querySelector<HTMLElement>("[data-detalle-row]");
+        // La tarjeta del móvil no recibe el foco: lo recibe el título que la abre.
+        (fila?.matches("[tabindex]") ? fila : fila?.querySelector<HTMLElement>("h2 button, h3 button"))?.focus();
+      }}
+    >
+      Saltar a la lista
+    </button>
   );
 }
 
@@ -58,46 +75,41 @@ function Cargando() {
  */
 export function EnPlazoView() {
   const mesa = useMesa();
+  const { todas, estado, rotulo } = mesa;
   const lista = useListaEnPlazo(mesa);
   const { filtradas, visibles } = lista;
+  const vista = filasDe(estado);
   const pantalla = useFichaEnPantalla();
   const { detailId, openDetail, ficha, modo } = pantalla;
-  const { compact } = useDensity();
+  const { compact, repartos } = useDensity();
   const favoritos = useDetalleFavoritos();
   const { fuentesParadas } = useDataFreshness();
   const abierta = useFichaAbierta(detailId, { errorEnLinea: ficha.activa });
-  const [perfiles, setPerfiles] = useState(true);
   // En móvil baja la pantalla entera; en escritorio, la tabla.
-  const pantallaRef = useScrollGuardado();
-  const tablaRef = useScrollGuardado();
+  const pantallaRef = useScrollGuardado(vista);
+  const tablaRef = useScrollGuardado(vista);
 
   // Lo marcado se conserva al filtrar: se puede reunir una selección de varias búsquedas.
   const [marcadas, setMarcadas] = useState(NINGUNA);
-  const marcar = useCallback((id: string) => {
+  const marcarVarias = useCallback((ids: readonly string[]) => {
     setMarcadas((previas) => {
       const siguientes = new Set(previas);
-      if (!siguientes.delete(id)) siguientes.add(id);
-      return siguientes;
-    });
-  }, []);
-  const todasMarcadas = visibles.length > 0 && visibles.every((fila) => marcadas.has(fila.id));
-  const marcarTodas = () =>
-    setMarcadas((previas) => {
-      const siguientes = new Set(previas);
-      for (const { id } of visibles) {
-        if (todasMarcadas) siguientes.delete(id);
+      const yaEstaban = ids.every((id) => previas.has(id));
+      for (const id of ids) {
+        if (yaEstaban) siguientes.delete(id);
         else siguientes.add(id);
       }
       return siguientes;
     });
+  }, []);
+  const marcar = useCallback((id: string) => marcarVarias([id]), [marcarVarias]);
+  const filasMarcadas = useMemo(
+    () => (marcadas.size ? todas.filter((fila) => marcadas.has(fila.id)) : []),
+    [todas, marcadas],
+  );
   const seleccionadas = useMemo(
-    () =>
-      marcadas.size
-        ? mesa.todas
-            .filter((fila) => marcadas.has(fila.id))
-            .map(({ lic }) => ({ ...lic, score: lic.score ?? undefined, band: lic.band ?? undefined }))
-        : [],
-    [mesa.todas, marcadas],
+    () => filasMarcadas.map(({ lic }) => ({ ...lic, score: lic.score ?? undefined, band: lic.band ?? undefined })),
+    [filasMarcadas],
   );
 
   // Las que se recorren con J/K: las que están en pantalla o, con la ficha completa en su sitio, la lista entera.
@@ -105,7 +117,7 @@ export function EnPlazoView() {
     () => (ficha.activa ? filtradas : visibles).map((fila) => fila.lic),
     [ficha.activa, filtradas, visibles],
   );
-  const { cursor, setCursor } = useDetalleTeclado({
+  const { cursor, setCursor, alEnfocar } = useDetalleTeclado({
     mergedRows: recorridas,
     detailId,
     showComparator: pantalla.comparando,
@@ -114,6 +126,7 @@ export function EnPlazoView() {
     openDetail,
     toggleFavorite: favoritos.toggleFavorite,
     fichaCompleta: ficha.activa,
+    vista,
   });
   const irA = useCallback(
     (indice: number, id: string) => {
@@ -133,17 +146,24 @@ export function EnPlazoView() {
   useAnnounceOnChange(sinCuenta ? null : contar(filtradas.length));
   // Si la lista de antes estaba vacía, mientras se busca no se puede decir que ninguna casa.
   const esperando = mesa.cargando || (mesa.buscando && filtradas.length === 0);
-  const { q, etiqueta } = mesa.estado.filtros;
 
-  const exportar = () =>
-    void import("./detalle-seleccion").then((modulo) =>
-      modulo.descargarSeleccion(
-        filtradas.map((fila) => fila.lic),
-        "licitaciones_en_plazo",
-      ),
+  const exportar = (filas: readonly Fila[], nombre: string) =>
+    void Promise.all([import("./detalle-seleccion"), import("../_lib/en-plazo/csv")]).then(
+      ([{ descargarCsv }, { csvDeLista }]) => descargarCsv(csvDeLista(filas, estado, rotulo), nombre),
     );
+  const exportarLista = () => exportar(filtradas, "licitaciones_en_plazo");
   const conFicha = modo === "anclado" && detailId != null && (abierta.licitacion != null || !abierta.error);
-  const propsLista = { mesa, lista, detailId, cursor, marcadas, esNueva, onAbrir: irA, onMarcar: marcar };
+  const propsLista = {
+    mesa,
+    lista,
+    detailId,
+    cursor,
+    marcadas,
+    esNueva,
+    onAbrir: irA,
+    onMarcar: marcar,
+    onMarcarVarias: marcarVarias,
+  };
 
   return (
     <DetalleEspacio
@@ -152,88 +172,72 @@ export function EnPlazoView() {
       error={abierta.error}
       onReintentar={abierta.reintentar}
       filas={recorridas}
+      entera
       onIr={irA}
       seleccionadas={seleccionadas}
-      todasMarcadas={todasMarcadas}
-      onAlternarTodas={marcarTodas}
-      onSeguir={(ids) => ids.forEach((id) => favoritos.seguir(id))}
+      todasMarcadas={visibles.length > 0 && visibles.every((fila) => marcadas.has(fila.id))}
+      onAlternarTodas={() => marcarVarias(visibles.map((fila) => fila.id))}
+      onExportar={() => exportar(filasMarcadas, "seleccion")}
+      onSeguir={async (ids) => {
+        const fallidas = await favoritos.seguirVarias(ids);
+        if (fallidas.length) setMarcadas((previas) => new Set([...previas, ...fallidas]));
+      }}
       onLimpiar={() => setMarcadas(NINGUNA)}
     >
       <section
         ref={pantallaRef}
-        aria-label="Licitaciones en plazo"
-        className="border-divider flex min-w-0 flex-1 flex-col border-r max-md:overflow-y-auto"
+        aria-label="Licitaciones abiertas"
+        className={cn(
+          "md:border-divider flex min-w-0 flex-1 flex-col max-md:overflow-y-auto md:border-r",
+          // El alto de la barra de selección, que flota sobre el final de la lista.
+          marcadas.size > 0 && "max-md:pb-32",
+        )}
       >
-        <Banda
-          mesa={mesa}
-          cuantas={filtradas.length}
-          conFicha={conFicha}
-          perfiles={perfiles}
-          onPerfiles={() => setPerfiles((ver) => !ver)}
-          onExportar={exportar}
-        />
-        <BarraMovil mesa={mesa} cuantas={filtradas.length} onExportar={exportar} />
+        <SaltarALaLista />
+        <Banda mesa={mesa} cuantas={filtradas.length} conFicha={conFicha} onExportar={exportarLista} />
+        <BarraMovil mesa={mesa} cuantas={filtradas.length} onExportar={exportarLista} />
         <FranjaFuentesParadas fuentes={fuentesParadas} />
-        {mesa.volverAPuntuar && (
-          <FranjaAviso>
-            <span className="font-medium">No hemos podido calcular el Score.</span>{" "}
-            {filtrada(mesa.estado.filtros, "score")
-              ? "La lista está sin ese filtro."
-              : "Están todas las licitaciones, sin él."}{" "}
-            <Button variant="link" size="xs" className="h-auto p-0" onClick={mesa.volverAPuntuar}>
-              Reintentar
-            </Button>
-          </FranjaAviso>
-        )}
-        {mesa.error == null && mesa.volverABuscar && (
-          <FranjaAviso>
-            <span className="font-medium">
-              No hemos podido buscar {[q && `«${q}»`, etiqueta && "la etiqueta"].filter(Boolean).join(" ni ")}.
-            </span>{" "}
-            La lista está sin ese filtro.{" "}
-            <Button
-              variant="link"
-              size="xs"
-              className="h-auto p-0"
-              onClick={() => {
-                // El aviso se va al pulsar, y con él este botón.
-                enfocarTitular();
-                mesa.volverABuscar?.();
-              }}
-            >
-              Reintentar
-            </Button>
-          </FranjaAviso>
-        )}
+        <AvisosEnPlazo mesa={mesa} />
+        {esperando && <div role="status" aria-label="Cargando las licitaciones abiertas" className="sr-only" />}
         {/* En móvil baja la pantalla entera: la lista mide lo que miden sus tarjetas, con el pie detrás. */}
-        <div ref={tablaRef} className="relative flex-1 max-md:shrink-0 max-md:basis-auto md:min-h-0 md:overflow-auto">
+        <div
+          ref={tablaRef}
+          onScroll={({ currentTarget: caja }) => caja.toggleAttribute("data-desplazada", caja.scrollLeft > 0)}
+          className={cn(
+            "group/caja relative flex-1 max-md:shrink-0 max-md:basis-auto md:min-h-0 md:overflow-auto",
+            marcadas.size > 0 && "md:pb-20",
+          )}
+        >
           {mesa.error != null ? (
             <PanelError
-              title="No hemos podido cargar las licitaciones en plazo"
+              title="No hemos podido cargar las licitaciones abiertas"
               error={mesa.error}
               onRetry={mesa.reintentar}
             />
           ) : modo === "tarjeta" ? (
-            !esperando && <TarjetasEnPlazo {...propsLista} />
+            esperando ? (
+              <TarjetasPorVenir />
+            ) : (
+              <TarjetasEnPlazo {...propsLista} />
+            )
           ) : (
             <TablaEnPlazo
               {...propsLista}
-              columnas={conFicha ? COLUMNAS_CON_FICHA : mesa.estado.columnas}
+              onEnfocar={alEnfocar}
+              columnas={conFicha ? COLUMNAS_CON_FICHA : estado.columnas}
               conFicha={conFicha}
               compacta={compact}
-              perfiles={perfiles}
-              todasMarcadas={todasMarcadas}
-              onMarcarTodas={marcarTodas}
+              perfiles={repartos}
+              esperando={esperando}
             />
           )}
-          {esperando && <Cargando />}
           {!esperando && mesa.error == null && filtradas.length === 0 && <VacioEnPlazo mesa={mesa} />}
         </div>
         {!mesa.cargando && mesa.error == null && (
           <PieEnPlazo mesa={mesa} visibles={visibles.length} cuantas={filtradas.length} />
         )}
       </section>
-      {mesa.emergente && <EmergenteEnPlazo mesa={mesa} conFicha={conFicha} />}
+      {mesa.emergente && <EmergenteEnPlazo mesa={mesa} lista={lista} conFicha={conFicha} />}
     </DetalleEspacio>
   );
 }

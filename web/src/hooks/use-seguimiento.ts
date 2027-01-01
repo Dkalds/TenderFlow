@@ -57,7 +57,8 @@ export interface Seguimiento {
   sigue: (ids: string | readonly string[]) => boolean;
   /** Alterna el estado de los ids y devuelve el estado **nuevo**. */
   alternar: (ids: string | readonly string[]) => boolean;
-  seguir: (id: string) => void;
+  /** Dice si se ha guardado. No se rechaza: del fallo avisa la mutación. */
+  seguir: (id: string) => Promise<boolean>;
   dejar: (id: string) => void;
   isLoading: boolean;
   enVuelo: boolean;
@@ -113,9 +114,16 @@ export function useSeguimiento(tipo: TipoSeguible, kind: FollowKind = "seguir"):
 
   const seguir = useCallback(
     (id: string) => {
-      if (fuente === "favoritos") altaFavorito.mutate(id);
-      else if (fuente === "empresas") alternarEmpresa.mutate({ empresaIds: [Number(id)], watched: false });
-      else altaFollow.mutate(id);
+      const alta: Promise<unknown> =
+        fuente === "favoritos"
+          ? altaFavorito.mutateAsync(id)
+          : fuente === "empresas"
+            ? alternarEmpresa.mutateAsync({ empresaIds: [Number(id)], watched: false })
+            : altaFollow.mutateAsync(id);
+      return alta.then(
+        () => true,
+        () => false,
+      );
     },
     [fuente, altaFavorito, alternarEmpresa, altaFollow],
   );

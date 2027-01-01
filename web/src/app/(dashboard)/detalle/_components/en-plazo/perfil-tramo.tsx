@@ -45,9 +45,9 @@ function bajoElPuntero({ xs }: Escala, event: React.PointerEvent<SVGSVGElement>)
 }
 
 /**
- * Cuántas licitaciones hay por importe, cierre, Score o publicación, y el filtro encima:
- * se arrastra para acotar, se pulsa un tramo para quedarse con él. Detrás, en tenue, el
- * total; delante, lo que queda con los demás filtros.
+ * Cuántas licitaciones hay en cada tramo de una cifra o una fecha, y el filtro encima: se
+ * arrastra para acotar, se pulsa un tramo para quedarse con él. Detrás, en tenue, el total;
+ * delante, lo que queda con los demás filtros.
  *
  * `holgado` es el del menú y el móvil: ahí el dedo mueve siempre el tirador más cercano.
  */
@@ -63,10 +63,13 @@ export function PerfilTramo({
   marca?: number | null;
   holgado?: boolean;
 }) {
-  const { todas, filas, filtros, estado, hoy, probar, filtrar } = mesa;
+  const { todas, casan, filtros, estado, hoy, probar, filtrar } = mesa;
   const recorte = React.useId();
   const escala = React.useMemo(() => escalaDe(m, hoy, todas, (dia) => rotuloDia(dia, hoy)), [m, hoy, todas]);
-  const { total, ahora } = React.useMemo(() => repartoDe(filas, filtros, m, escala), [filas, filtros, m, escala]);
+  const { total, ahora } = React.useMemo(
+    () => repartoDe(todas, filtros, m, escala, casan),
+    [todas, filtros, m, escala, casan],
+  );
   const [encima, setEncima] = React.useState<number | null>(null);
   /**
    * El arrastre en curso: por qué casilla va, el filtro que deja cada una, el que quedaría
@@ -87,7 +90,9 @@ export function PerfilTramo({
   // El último tramo del cierre junta meses: se dibuja aparte para que no aplaste a los días.
   const seguidas = resto ? ultima : ultima + 1;
   const maximo = Math.max(1, ...total.slice(0, seguidas));
-  const color = m === "score" ? "fill-cota-warm" : "fill-primary";
+  const color = m === "score" ? "fill-[hsl(var(--score-warm))]" : "fill-primary";
+  /** Hasta dónde se coge un extremo a cada lado: más para el dedo que para el ratón. */
+  const zona = holgado ? 22 : 12;
   const palabras = (cual: Tramo) => tramoEnPalabras(m, cual, hoy);
   const con = (cual: Tramo) => conTramo(estado.filtros, m, cual);
 
@@ -98,7 +103,7 @@ export function PerfilTramo({
     const lejos = [xs[a], xs[b + 1]].map((extremo) => Math.abs(x - extremo) * ancho);
     const distancia = Math.min(...lejos);
     // Sin filtro también se cogen los extremos, pero solo de cerca: en el resto se acota de nuevas.
-    const alcance = !holgado ? 12 : elegidas ? Infinity : 24;
+    const alcance = holgado && elegidas ? Infinity : zona;
     const tirador = distancia < alcance ? (lejos[0] < lejos[1] ? 0 : 1) : null;
     // La suya, no la de debajo del puntero: por su lado de fuera se coge pisando ya la siguiente.
     const suya = tirador == null ? i : [a, b][tirador];
@@ -223,6 +228,7 @@ export function PerfilTramo({
         )}
         <Tirador
           x={xs[a]}
+          zona={zona}
           puesto={elegidas != null}
           nombre={`${NOMBRE_COLUMNA[m]}, desde`}
           valor={a}
@@ -232,6 +238,7 @@ export function PerfilTramo({
         />
         <Tirador
           x={xs[b + 1]}
+          zona={zona}
           puesto={elegidas != null}
           nombre={`${NOMBRE_COLUMNA[m]}, hasta`}
           valor={b}

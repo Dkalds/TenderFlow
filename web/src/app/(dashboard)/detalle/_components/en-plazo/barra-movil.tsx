@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
 import dynamic from "next/dynamic";
-import { Download, SlidersHorizontal } from "lucide-react";
+import { Download, Rows3, SlidersHorizontal } from "lucide-react";
 import { MARCO } from "@/components/layout/marco";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { porFamilias } from "../../_lib/en-plazo/catalogo";
 import { puestos } from "../../_lib/en-plazo/filtros";
-import { escribirOrden, leerOrden, type ColumnaTabla } from "../../_lib/en-plazo/orden";
+import { escribirOrden, GRUPOS, leerOrden, type ColumnaTabla } from "../../_lib/en-plazo/orden";
+import { NOMBRE_GRUPO } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
 
 const FiltrosMovil = dynamic(() => import("./filtros-movil").then((modulo) => modulo.FiltrosMovil), { ssr: false });
@@ -17,24 +18,25 @@ const ORDENES: readonly (readonly [string, string])[] = [
   ["score.desc", "Mejor Score"],
   ["cierre", "Antes cierran"],
   ["importe.desc", "Más importe"],
+  ["importe", "Menos importe"],
   ["publicacion.desc", "Más recientes"],
+  ["ccaa", "Comunidad"],
 ];
-const COLUMNAS_ORDEN: readonly ColumnaTabla[] = ["score", "cierre", "importe", "publicacion"];
+const COLUMNAS_ORDEN: readonly ColumnaTabla[] = ["score", "cierre", "importe", "publicacion", "ccaa"];
 
-/** Lo que en el ordenador hace la cabecera de la tabla: filtrar, ordenar y exportar. Se queda arriba al bajar. */
+/** Lo que en el ordenador hace la cabecera de la tabla: filtrar, ordenar, agrupar y exportar. Se queda arriba al bajar. */
 export function BarraMovil({ mesa, cuantas, onExportar }: { mesa: Mesa; cuantas: number; onExportar: () => void }) {
-  const [abierta, setAbierta] = useState(false);
-  const { estado, cambiar } = mesa;
+  const { estado, cambiar, hoja } = mesa;
   const n = puestos(estado.filtros).length;
   const actual = escribirOrden(estado.orden);
   return (
-    <div className={cn(MARCO, "sticky top-0 z-10 flex flex-none items-center gap-2 px-4 pb-2.5 md:hidden")}>
+    <div className={cn(MARCO, "sticky top-0 z-10 flex flex-none items-center gap-2 px-4 pt-1 pb-2.5 md:hidden")}>
       <Button
         variant="ghost"
-        className="bg-rail-hover h-11"
+        className="bg-rail-hover h-11 px-3"
         aria-haspopup="dialog"
         disabled={mesa.cargando}
-        onClick={() => setAbierta(true)}
+        onClick={hoja.abrir}
       >
         <SlidersHorizontal aria-hidden="true" />
         Filtros{n > 0 && ` (${n})`}
@@ -54,17 +56,43 @@ export function BarraMovil({ mesa, cuantas, onExportar }: { mesa: Mesa; cuantas:
           {!ORDENES.some(([valor]) => valor === actual) && <option value={actual}>Orden de la vista</option>}
         </select>
       </label>
+      {/* El desplegable del móvil, con un icono por cara: otro más escrito no cabe en la línea. */}
+      <label
+        className={cn(
+          "has-focus-visible:outline-ring relative grid h-11 w-11 flex-none place-items-center rounded-md has-focus-visible:outline-2",
+          estado.grupo && "bg-rail-hover text-orilla",
+        )}
+      >
+        <span className="sr-only">Agrupar por</span>
+        <Rows3 aria-hidden="true" className="h-4 w-4" />
+        <select
+          value={estado.grupo ?? ""}
+          onChange={(event) => cambiar({ grupo: GRUPOS.find((g) => g === event.target.value) ?? null })}
+          className="text-campo absolute inset-0 appearance-none opacity-0"
+        >
+          <option value="">Sin agrupar</option>
+          {porFamilias(GRUPOS).map(({ nombre, opciones }) => (
+            <optgroup key={nombre} label={nombre}>
+              {opciones.map((grupo) => (
+                <option key={grupo} value={grupo}>
+                  {NOMBRE_GRUPO[grupo]}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
       <Button
         variant="ghost"
         size="icon"
-        className="h-11 w-11"
+        className="h-11 w-11 flex-none"
         aria-label="Exportar la lista"
         disabled={!cuantas || mesa.buscando || mesa.volverABuscar != null}
         onClick={onExportar}
       >
         <Download aria-hidden="true" />
       </Button>
-      {abierta && <FiltrosMovil mesa={mesa} cuantas={cuantas} onCerrar={() => setAbierta(false)} />}
+      {hoja.abierta && <FiltrosMovil mesa={mesa} cuantas={cuantas} />}
     </div>
   );
 }

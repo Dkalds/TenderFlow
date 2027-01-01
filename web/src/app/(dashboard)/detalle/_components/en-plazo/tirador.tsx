@@ -13,10 +13,13 @@ export function Tirador({
   valor,
   texto,
   topes,
+  zona,
   onMover,
 }: {
   x: number;
   puesto: boolean;
+  /** Hasta dónde se coge a cada lado, en píxeles. */
+  zona: number;
   nombre: string;
   valor: number;
   texto: string;
@@ -46,17 +49,22 @@ export function Tirador({
         if (casilla !== valor) onMover(casilla);
       }}
     >
-      <g className={cn("transition-opacity", !puesto && "opacity-45 group-focus-visible:opacity-100")}>
-        <line y1="0" y2={ALTO} className="stroke-foreground" strokeWidth="1.5" />
-        <rect
-          x="-3.5"
-          y={ALTO / 2 - 9}
-          width="7"
-          height="18"
-          rx="3.5"
-          className="fill-foreground group-focus-visible:stroke-ring group-focus-visible:stroke-[3px]"
-        />
-      </g>
+      {/* Lo que se coge, también por fuera del dibujo: el primer y el último extremo caen en su borde. */}
+      <rect x={-zona} width={zona * 2} height={ALTO} fill="transparent" />
+      <line y1="0" y2={ALTO} className={cn("stroke-foreground", !puesto && "opacity-60")} strokeWidth="1.5" />
+      {/* Hueco sin filtro y lleno con él, siempre con su filete: cae sobre el fondo o sobre la barra de color. */}
+      <rect
+        x="-3.5"
+        y={ALTO / 2 - 9}
+        width="7"
+        height="18"
+        rx="3.5"
+        strokeWidth="1.5"
+        className={cn(
+          "group-focus-visible:stroke-ring group-focus-visible:stroke-[3px]",
+          puesto ? "fill-foreground stroke-background" : "fill-background stroke-foreground",
+        )}
+      />
     </svg>
   );
 }

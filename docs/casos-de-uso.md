@@ -47,10 +47,18 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   listas de la consola.
 - Abre Licitaciones con todo lo que está en plazo. Cada columna enseña cómo se
   reparte, y la filtra pulsando un valor, arrastrando sobre el reparto o
-  escribiéndolo («SAP en Madrid de más de 100 mil»). El titular dice qué está
-  viendo y quita cada filtro.
-- Ordena por varias columnas, agrupa, elige qué columnas ve, deshace y guarda la
-  vista con un nombre; la dirección la lleva entera y se comparte.
+  escribiéndolo («SAP en Madrid de más de 100 mil»); mientras escribe ve los nombres
+  que casan y cuántas quedarían. El titular dice qué está viendo y quita cada filtro.
+- La que cierra a una hora deja la lista a esa hora. Al elegir una provincia, le dice
+  cuántas de su comunidad no publican la suya y se las deja incluir.
+- Elige entre más de treinta columnas —qué se compra, el dinero, quién compra, cómo se
+  contrata, el anuncio, los plazos y el encaje—, que busca por su nombre, y filtra por
+  cualquiera, esté o no a la vista. Donde falta el dato se lo dice, y al acotar una cifra
+  puede dejar dentro las que no la publican.
+- Ordena por varias columnas, agrupa, deshace —también con «Atrás»— y guarda la vista con
+  un nombre; la dirección la lleva entera y se comparte.
+- Marca varias, o un grupo entero, y las exporta con las columnas que ve o las sigue
+  (hasta 50 de una vez); si alguna no se guarda, se lo dice.
 - En el histórico busca en todo lo publicado, cerradas incluidas: filtra por texto,
   comunidad e importe, y obtiene solo expedientes clasificados con tecnología.
 - Abre la ficha de uno por su enlace permanente; uno que no existe no rompe la
@@ -1092,7 +1100,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | Caso | Recorrido por la API | E2E en el navegador | Otros tests que lo citan |
 |---|---|---|---|
 | **CU-01** Entrar y salir de la consola | — | [login.spec.ts](../web/e2e/login.spec.ts) | — |
-| **CU-02** Buscar un expediente y abrir su ficha | [test_escenario_ficha_y_filtros.py](../tests/test_escenario_ficha_y_filtros.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [detail-permalink.spec.ts](../web/e2e/detail-permalink.spec.ts) | [en-plazo-view.test.tsx](../web/src/app/(dashboard)/detalle/__tests__/en-plazo-view.test.tsx)<br>[enlace-ficha.test.tsx](../web/src/components/ficha/__tests__/enlace-ficha.test.tsx)<br>[ficha-flotante.test.tsx](../web/src/components/ficha/__tests__/ficha-flotante.test.tsx) |
+| **CU-02** Buscar un expediente y abrir su ficha | [test_escenario_ficha_y_filtros.py](../tests/test_escenario_ficha_y_filtros.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [detail-permalink.spec.ts](../web/e2e/detail-permalink.spec.ts)<br>[recorrido-licitaciones.spec.ts](../web/e2e/recorrido-licitaciones.spec.ts) | [en-plazo-view.test.tsx](../web/src/app/(dashboard)/detalle/__tests__/en-plazo-view.test.tsx)<br>[enlace-ficha.test.tsx](../web/src/components/ficha/__tests__/enlace-ficha.test.tsx)<br>[ficha-flotante.test.tsx](../web/src/components/ficha/__tests__/ficha-flotante.test.tsx) |
 | **CU-03** Seguir un expediente y anotarlo | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | [test_user_id_cambio_email_integration.py](../tests/test_user_id_cambio_email_integration.py)<br>[favoritos-nota.test.tsx](../web/src/app/(dashboard)/mi-watchlist/__tests__/favoritos-nota.test.tsx)<br>[use-watchlist-items.test.ts](../web/src/hooks/__tests__/use-watchlist-items.test.ts) |
 | **CU-04** Vigilar el mercado con una alerta | [test_escenario_campana.py](../tests/test_escenario_campana.py)<br>[test_escenario_feed_alertas.py](../tests/test_escenario_feed_alertas.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x4) | [recorrido-alerta.spec.ts](../web/e2e/recorrido-alerta.spec.ts) | [test_avisos_perfil_integracion.py](../tests/test_avisos_perfil_integracion.py)<br>[test_resumen_diario_integracion.py](../tests/test_resumen_diario_integracion.py)<br>[test_user_id_cambio_email_integration.py](../tests/test_user_id_cambio_email_integration.py)<br>[test_watchlist_rules_api.py](../tests/test_watchlist_rules_api.py)<br>[test_watchlist_rules_maquina_property.py](../tests/test_watchlist_rules_maquina_property.py)<br>[triaje-resumen.test.tsx](../web/src/app/(dashboard)/detalle/__tests__/triaje-resumen.test.tsx) |
 | **CU-05** Llevar una oportunidad del expediente al cierre | [test_escenario_coste_oferta.py](../tests/test_escenario_coste_oferta.py)<br>[test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) (x4) | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [test_pursuit_maquina_property.py](../tests/test_pursuit_maquina_property.py)<br>[test_pursuits_filtros_tablero.py](../tests/test_pursuits_filtros_tablero.py)<br>[resumen.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/resumen.test.tsx) |

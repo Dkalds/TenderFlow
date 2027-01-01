@@ -1,49 +1,32 @@
 /** Cómo viajan en la URL los filtros de Licitaciones. Funciones puras, sin React. */
 import { importeDeUrl } from "@/lib/filter-params";
-import {
-  diaDeNumero,
-  diaNumero,
-  DIMENSIONES,
-  MAGNITUDES,
-  SIN_DATO,
-  SIN_FILTROS,
-  type Corte,
-  type Dimension,
-  type Filtros,
-  type Magnitud,
-  type Tramo,
-} from "./filtros";
+import { DIMENSION, DIMENSIONES, MAGNITUD, MAGNITUDES, type Dimension, type Magnitud } from "./catalogo";
+import { diaDeNumero, diaNumero, SIN_DATO, SIN_FILTROS, type Corte, type Filtros, type Tramo } from "./filtros";
+
+const esDia = (m: Magnitud) => MAGNITUD[m].unidad === "dia";
 
 /**
- * Los que ya existían (`tecnologia`, `ccaa`, `importe_min`, `fecha_desde`…) son los
- * del ámbito global: el filtro sigue puesto al ir al Radar o al Mercado, y los
- * enlaces que ya traían aquí siguen valiendo. Los demás son de esta pantalla.
+ * Cada columna viaja con su nombre. Los de las que ya existían (`tecnologia`, `ccaa`,
+ * `importe_min`, `fecha_desde`…) son los del ámbito global: el filtro sigue puesto al ir al
+ * Radar o al Mercado, y los enlaces que ya traían aquí siguen valiendo.
  */
-const PARAM_TRAMO: Record<Magnitud, readonly [string, string]> = {
-  importe: ["importe_min", "importe_max"],
-  cierre: ["cierre_desde", "cierre_hasta"],
-  score: ["score_min", "score_max"],
-  publicacion: ["fecha_desde", "fecha_hasta"],
-};
-const paramFuera = (d: Dimension) => `sin_${d}`;
-/** Un órgano lleva comas en el nombre («Correos y Telégrafos, S.A.»). */
-const separador = (d: Dimension) => (d === "organo" ? "|" : ",");
+export const paramsTramo = (m: Magnitud): readonly [string, string] =>
+  MAGNITUD[m].params ?? (esDia(m) ? [`${m}_desde`, `${m}_hasta`] : [`${m}_min`, `${m}_max`]);
+/** Lo excluido de una columna de valores y, en una de tramos, si se conserva lo que no trae el dato. */
+const paramSin = (columna: Dimension | Magnitud) => `sin_${columna}`;
+const separador = (d: Dimension) => DIMENSION[d].separador ?? ",";
 /** Columnas en las que se eligió «sin dato»: va aparte porque el resto de la consola lee `ccaa` tal cual. */
 const PARAM_VACIOS = "vacios";
-const PARAM_SIN_IMPORTE = "sin_importe";
 /** El tope de `q` en la API: con uno más, la búsqueda entera se rechaza. */
 export const MAX_TEXTO = 200;
 
 export const PARAMETROS_FILTROS: readonly string[] = [
   "q",
   "etiqueta",
-  ...DIMENSIONES.flatMap((d) => [d, paramFuera(d)]),
-  ...MAGNITUDES.flatMap((m) => PARAM_TRAMO[m]),
+  ...DIMENSIONES.flatMap((d) => [d, paramSin(d)]),
+  ...MAGNITUDES.flatMap((m) => [...paramsTramo(m), paramSin(m)]),
   PARAM_VACIOS,
-  PARAM_SIN_IMPORTE,
 ];
-
-const esDia = (m: Magnitud) => m === "cierre" || m === "publicacion";
 
 function leerMedida(m: Magnitud, texto: string | null | undefined): number | null {
   return esDia(m) ? diaNumero(texto) : importeDeUrl(texto);
@@ -56,7 +39,7 @@ export function leerFiltros(leer: (param: string) => string | null | undefined):
   const cortes = Object.fromEntries(
     DIMENSIONES.map((d): [Dimension, Corte] => {
       // Los enlaces y las vistas de antes traen la provincia como la escribía la fuente: «Valencia/València».
-      const [si, no] = [d, paramFuera(d)].map((param) => {
+      const [si, no] = [d, paramSin(d)].map((param) => {
         const valores = lista(param, separador(d));
         return d === "provincia" ? [...new Set(valores.map((v) => v.split("/")[0].trim()))] : valores;
       });
@@ -66,7 +49,7 @@ export function leerFiltros(leer: (param: string) => string | null | undefined):
   ) as Record<Dimension, Corte>;
   const tramos = Object.fromEntries(
     MAGNITUDES.map((m): [Magnitud, Tramo] => {
-      const [a, b] = PARAM_TRAMO[m];
+      const [a, b] = paramsTramo(m);
       return [m, [leerMedida(m, leer(a)), leerMedida(m, leer(b))]];
     }),
   ) as Record<Magnitud, Tramo>;
@@ -76,7 +59,7 @@ export function leerFiltros(leer: (param: string) => string | null | undefined):
     etiqueta: /^\d+$/.test(etiqueta) ? etiqueta : "",
     cortes,
     tramos,
-    conSinImporte: leer(PARAM_SIN_IMPORTE) === "1",
+    conSinDato: MAGNITUDES.filter((m) => leer(paramSin(m)) === "1"),
   };
 }
 
@@ -86,15 +69,15 @@ export function escribirFiltros(filtros: Filtros): Record<string, string | null>
   for (const d of DIMENSIONES) {
     const { si, no } = filtros.cortes[d];
     params[d] = si.filter((v) => v !== SIN_DATO).join(separador(d)) || null;
-    params[paramFuera(d)] = no.join(separador(d)) || null;
+    params[paramSin(d)] = no.join(separador(d)) || null;
   }
   for (const m of MAGNITUDES) {
-    PARAM_TRAMO[m].forEach((param, i) => {
+    paramsTramo(m).forEach((param, i) => {
       const v = filtros.tramos[m][i];
       params[param] = v == null ? null : esDia(m) ? diaDeNumero(v) : String(v);
     });
+    params[paramSin(m)] = filtros.conSinDato.includes(m) ? "1" : null;
   }
   params[PARAM_VACIOS] = DIMENSIONES.filter((d) => filtros.cortes[d].si.includes(SIN_DATO)).join(",") || null;
-  params[PARAM_SIN_IMPORTE] = filtros.conSinImporte ? "1" : null;
   return params;
 }

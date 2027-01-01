@@ -10,9 +10,20 @@ import { Nueva, type PropsFila } from "./fila";
 import { ResumenGrupo, VerMas } from "./resumen-grupo";
 import type { PropsLista } from "./tabla";
 
-function Tarjeta({ fila, indice, abierta, marcada, cursor, nueva, onAbrir, onMarcar, ...util }: PropsFila) {
+function Tarjeta({
+  como: Titulo,
+  fila,
+  indice,
+  abierta,
+  marcada,
+  cursor,
+  nueva,
+  onAbrir,
+  onMarcar,
+  ...util
+}: PropsFila & { como: "h2" | "h3" }) {
   const { lic, id, valores } = fila;
-  const tecnologias = valores.tecnologia.filter((valor) => valor !== SIN_DATO).slice(0, 2);
+  const [tecnologia, ...otras] = valores.tecnologia;
   const [comunidad] = valores.ccaa;
   return (
     <li
@@ -20,10 +31,13 @@ function Tarjeta({ fila, indice, abierta, marcada, cursor, nueva, onAbrir, onMar
       className={cn(
         // `scroll-mt-14`: lo que mide `BarraMovil`, que se queda arriba.
         "border-divider-subtle relative flex scroll-mt-14 gap-2 border-b py-3 pr-4 pl-2",
+        // Las que no se ven no se maquetan: con «Ver 50 más» pueden ser cientos.
+        "[contain-intrinsic-size:auto_7rem] [content-visibility:auto]",
         abierta ? "bg-primary-selected" : marcada && "bg-primary-hover",
       )}
     >
-      <div className="relative z-10 flex w-9 flex-none flex-col items-center gap-4 pt-1">
+      {/* Entre los dos centros, 44 px: la diana de uno no pisa la del otro. */}
+      <div className="relative z-10 flex w-9 flex-none flex-col items-center gap-6 pt-1">
         <Checkbox
           className="diana-tactil relative block h-4 w-4"
           aria-label={`Seleccionar ${lic.titulo}`}
@@ -34,7 +48,7 @@ function Tarjeta({ fila, indice, abierta, marcada, cursor, nueva, onAbrir, onMar
       </div>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-start gap-3">
-          <h3 className="text-tf-body min-w-0 flex-1 leading-snug font-medium">
+          <Titulo className="text-tf-body min-w-0 flex-1 leading-snug font-medium">
             {/* La tarjeta entera abre la ficha; los valores y las casillas quedan por encima. */}
             <button
               type="button"
@@ -43,7 +57,7 @@ function Tarjeta({ fila, indice, abierta, marcada, cursor, nueva, onAbrir, onMar
             >
               <TituloLicitacion titulo={lic.titulo} />
             </button>
-          </h3>
+          </Titulo>
           {nueva && <Nueva />}
           <Puntuacion fila={fila} />
         </div>
@@ -57,23 +71,26 @@ function Tarjeta({ fila, indice, abierta, marcada, cursor, nueva, onAbrir, onMar
             </span>
           )}
         </p>
-        <div className="text-tf-meta flex items-baseline gap-x-3">
+        {/* La tecnología entera, aunque baje de línea: dos recortadas no se distinguen. */}
+        <div className="text-tf-meta flex flex-wrap items-baseline gap-x-3">
           <span className="tf-tnum text-tf-body font-semibold">
             {lic.importe == null ? "Sin importe" : formatCompactCurrency(lic.importe)}
           </span>
           <span className="whitespace-nowrap">
             <Plazo fecha={lic.fecha_limite} compacta />
           </span>
-          {tecnologias.map((valor) => (
-            <Valor
-              key={valor}
-              d="tecnologia"
-              valor={valor}
-              // 44 px de alto en relleno y no con `diana-tactil`: `truncate` le recortaría la diana.
-              className="text-muted-foreground relative z-10 -mx-1.5 -my-3.5 px-1.5 py-3.5"
-              {...util}
-            />
-          ))}
+          {tecnologia !== SIN_DATO && (
+            <span className="text-muted-foreground flex max-w-full items-baseline gap-1">
+              <Valor
+                d="tecnologia"
+                valor={tecnologia}
+                // 44 px de alto en relleno y no con `diana-tactil`: `truncate` le recortaría la diana.
+                className="relative z-10 -mx-1.5 -my-3.5 px-1.5 py-3.5"
+                {...util}
+              />
+              {otras.length > 0 && <span className="flex-none">y {otras.length} más</span>}
+            </span>
+          )}
         </div>
       </div>
     </li>
@@ -81,26 +98,39 @@ function Tarjeta({ fila, indice, abierta, marcada, cursor, nueva, onAbrir, onMar
 }
 
 /** La misma lista en el móvil: una tarjeta por licitación, con los mismos grupos. */
-export function TarjetasEnPlazo({ mesa, lista, detailId, cursor, marcadas, esNueva, onAbrir, onMarcar }: PropsLista) {
+export function TarjetasEnPlazo({
+  mesa,
+  lista,
+  detailId,
+  cursor,
+  marcadas,
+  esNueva,
+  onAbrir,
+  onMarcar,
+  onMarcarVarias,
+}: PropsLista) {
   return (
     // `isolate`: la casilla y la estrella van por encima de su tarjeta, no de la barra que se queda arriba al bajar.
-    <div className={cn("bg-card isolate", mesa.buscando && "opacity-60", marcadas.size > 0 && "pb-32")}>
+    <div className={cn("bg-card isolate", mesa.buscando && "opacity-60")}>
       {lista.tramos.map((tramo) => (
         <section key={tramo.grupo?.clave ?? ""}>
           {tramo.grupo && (
-            <h2 className="border-divider bg-secondary border-b">
+            <div className="border-divider bg-secondary border-b">
               <ResumenGrupo
-                grupo={tramo.grupo}
-                plegado={tramo.plegado}
-                hoy={mesa.hoy}
-                onPlegar={() => lista.plegar(tramo.grupo!.clave, !tramo.plegado)}
+                como="h2"
+                mesa={mesa}
+                lista={lista}
+                tramo={tramo}
+                marcadas={marcadas}
+                onMarcarVarias={onMarcarVarias}
               />
-            </h2>
+            </div>
           )}
           <ul>
             {tramo.filas.map((fila, i) => (
               <Tarjeta
                 key={fila.id}
+                como={tramo.grupo ? "h3" : "h2"}
                 fila={fila}
                 indice={tramo.desde + i}
                 abierta={fila.id === detailId}

@@ -232,6 +232,11 @@ test.describe("Móvil (375×812)", () => {
     });
     await expectDocumentFits(page);
     await expectDocumentFitsVertically(page);
+    // La lista se desplaza dentro de su sección, y esa sección solo hacia abajo: el documento no lo nota.
+    const deLado = await page
+      .getByRole("region", { name: "Licitaciones abiertas" })
+      .evaluate((lista) => lista.scrollWidth - lista.clientWidth);
+    expect(deLado).toBe(0);
 
     const hoja = page.getByRole("dialog");
     await expect(async () => {
@@ -835,10 +840,13 @@ test.describe("Escritorio (1440×900)", () => {
     test(`a ${width} px, las filas compactas de lo que está en plazo son de una línea`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/detalle");
-      const filas = page.locator("tbody tr");
+      // Las de licitaciones: la de «Ver más» es más alta a propósito.
+      const filas = page.locator("tbody tr").filter({ has: page.getByRole("checkbox") });
       await expect(filas.first()).toBeVisible({ timeout: 20_000 });
-      await page.getByRole("button", { name: "Filas compactas" }).click();
-      await expect(page.getByRole("button", { name: "Filas cómodas" })).toBeVisible();
+      await page.getByRole("button", { name: "Columnas", exact: true }).click();
+      const compactas = page.getByRole("switch", { name: "Filas compactas" });
+      await compactas.click();
+      await expect(compactas).toBeChecked();
       // `h-9`. Una celda que se parte en dos líneas sube la fila a 40.
       expect(await filas.evaluateAll((todas) => Math.max(...todas.map((fila) => fila.clientHeight)))).toBe(36);
     });

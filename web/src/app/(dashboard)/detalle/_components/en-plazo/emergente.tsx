@@ -2,18 +2,22 @@
 
 import { useMemo } from "react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
+import { cn } from "@/lib/utils";
+import { DIMENSION, esDimension } from "../../_lib/en-plazo/catalogo";
+import { enFrase, NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
+import type { ListaEnPlazo } from "../../_hooks/use-lista-en-plazo";
 import type { Contenido, Mesa } from "../../_hooks/use-mesa";
+import { MenuColumnas } from "./elegir-columnas";
 import { MenuColumna } from "./menu-columna";
 import { MenuVistas } from "./menu-vistas";
-import { MenuAgrupar, MenuAnadir, MenuColumnas, MenuEtiqueta, MenuValor } from "./menus";
+import { MenuAgrupar, MenuAnadir, MenuEtiqueta, MenuValor } from "./menus";
 
 function nombreDe(contenido: Contenido): string {
   switch (contenido.tipo) {
     case "columna":
       return `Columna ${NOMBRE_COLUMNA[contenido.columna]}`;
     case "valor":
-      return `Filtrar por ${NOMBRE_COLUMNA[contenido.d].toLowerCase()}`;
+      return `Filtrar por ${enFrase(contenido.d)}`;
     case "anadir":
       return "Añadir filtro";
     case "etiqueta":
@@ -29,11 +33,12 @@ function nombreDe(contenido: Contenido): string {
 
 interface PropsEmergente {
   mesa: Mesa;
+  lista: ListaEnPlazo;
   /** Con la ficha al lado las columnas son fijas: no se ofrece ocultarlas. */
   conFicha: boolean;
 }
 
-function Cuerpo({ mesa, conFicha, contenido }: PropsEmergente & { contenido: Contenido }) {
+function Cuerpo({ mesa, lista, conFicha, contenido }: PropsEmergente & { contenido: Contenido }) {
   switch (contenido.tipo) {
     case "columna":
       return (
@@ -51,19 +56,23 @@ function Cuerpo({ mesa, conFicha, contenido }: PropsEmergente & { contenido: Con
     case "etiqueta":
       return <MenuEtiqueta mesa={mesa} />;
     case "agrupar":
-      return <MenuAgrupar mesa={mesa} />;
+      return <MenuAgrupar mesa={mesa} lista={lista} />;
     case "columnas":
-      return <MenuColumnas mesa={mesa} />;
+      return <MenuColumnas mesa={mesa} fijas={conFicha} />;
     default:
       return <MenuVistas mesa={mesa} />;
   }
 }
 
+/** Los nombres de los órganos empiezan casi todos igual: lo que los distingue está al final. */
+const deNombresLargos = (contenido: Contenido) =>
+  contenido.tipo === "columna" && esDimension(contenido.columna) && DIMENSION[contenido.columna].largos === true;
+
 /**
  * El único popover de la lista, anclado a lo que se pulsó. Uno y no uno por botón: hay
  * cientos de celdas pulsables, y así Radix y los menús llegan la primera vez que se abre algo.
  */
-export function EmergenteEnPlazo({ mesa, conFicha }: PropsEmergente) {
+export function EmergenteEnPlazo({ mesa, lista, conFicha }: PropsEmergente) {
   const { emergente, cerrar } = mesa;
   const ancla = emergente?.ancla;
   // Filtrar puede quitar de la pantalla justo lo que se pulsó: el popover se queda donde estaba.
@@ -81,7 +90,7 @@ export function EmergenteEnPlazo({ mesa, conFicha }: PropsEmergente) {
         collisionPadding={12}
         aria-label={nombreDe(emergente.contenido)}
         // Opaco: se abre a caballo entre la banda oscura y la tabla, y el cristal deja media cara gris.
-        className="bg-popover! w-80"
+        className={cn("bg-popover!", deNombresLargos(emergente.contenido) ? "w-[26rem]" : "w-80")}
         // Pulsar otra vez el mismo botón lo cierra él: si también lo cerrara el popover, se reabriría.
         onInteractOutside={(event) => {
           if (event.target instanceof Node && ancla.contains(event.target)) event.preventDefault();
@@ -91,7 +100,7 @@ export function EmergenteEnPlazo({ mesa, conFicha }: PropsEmergente) {
           if (ancla.isConnected) ancla.focus({ preventScroll: true });
         }}
       >
-        <Cuerpo mesa={mesa} conFicha={conFicha} contenido={emergente.contenido} />
+        <Cuerpo mesa={mesa} lista={lista} conFicha={conFicha} contenido={emergente.contenido} />
       </PopoverContent>
     </Popover>
   );

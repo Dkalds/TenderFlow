@@ -1,12 +1,14 @@
 "use client";
 
-import { Fragment } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { medidas } from "@/lib/medidas";
 import { cn } from "@/lib/utils";
+import { esCifra } from "../../_lib/en-plazo/catalogo";
 import type { Columna, Fila } from "../../_lib/en-plazo/filtros";
 import { PAGINA, type ListaEnPlazo } from "../../_hooks/use-lista-en-plazo";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { Cabecera } from "./cabecera";
-import { ANCHO, ANCHO_CON_FICHA, anchoMinimo } from "./columnas";
+import { ANCHO_MINIMO, anchoDe, minimosDe } from "./columnas";
 import { FilaEnPlazo } from "./fila";
 import { ResumenGrupo, VerMas } from "./resumen-grupo";
 
@@ -19,6 +21,32 @@ export interface PropsLista {
   esNueva: (fila: Fila) => boolean;
   onAbrir: (indice: number, id: string) => void;
   onMarcar: (id: string) => void;
+  /** Marca todas estas o, si ya lo están, las desmarca. */
+  onMarcarVarias: (ids: readonly string[]) => void;
+}
+
+/** Mientras llega la lista, filas con la forma de las que vendrán. */
+function FilasPorVenir({ columnas, compacta }: { columnas: readonly Columna[]; compacta: boolean }) {
+  return (
+    <tbody aria-hidden="true">
+      {Array.from({ length: 9 }, (_, i) => (
+        <tr key={i} className={cn("border-divider-subtle border-b", compacta ? "h-9" : "h-17 align-top [&>td]:pt-3")}>
+          <td className="pl-6">
+            <Skeleton className="h-3.5 w-10" />
+          </td>
+          <td className="px-2">
+            <Skeleton className="h-3.5 w-4/5" />
+            {!compacta && <Skeleton className="mt-2 h-3 w-1/2" />}
+          </td>
+          {columnas.map((columna) => (
+            <td key={columna} className="px-2 last:pr-6">
+              <Skeleton className={cn("h-3.5 w-3/4", esCifra(columna) && "ml-auto")} />
+            </td>
+          ))}
+        </tr>
+      ))}
+    </tbody>
+  );
 }
 
 /** La tabla de escritorio: cabecera que ordena y filtra, y las licitaciones, seguidas o en grupos. */
@@ -31,27 +59,31 @@ export function TablaEnPlazo({
   esNueva,
   onAbrir,
   onMarcar,
+  onMarcarVarias,
+  onEnfocar,
   columnas,
   conFicha,
   compacta,
   perfiles,
-  todasMarcadas,
-  onMarcarTodas,
+  esperando,
 }: PropsLista & {
+  onEnfocar: (indice: number) => void;
   columnas: readonly Columna[];
   /** La ficha está al lado: menos columnas y más estrechas. */
   conFicha: boolean;
   compacta: boolean;
   perfiles: boolean;
-  todasMarcadas: boolean;
-  onMarcarTodas: () => void;
+  /** Aún no se sabe qué licitaciones hay. */
+  esperando: boolean;
 }) {
-  const ultima = lista.visibles.length - 1;
+  const { visibles } = lista;
+  const ultima = visibles.length - 1;
   return (
     <table
+      ref={medidas(minimosDe(columnas))}
       className={cn(
         "w-full table-fixed border-collapse",
-        !conFicha && anchoMinimo(columnas.length),
+        !conFicha && ANCHO_MINIMO,
         mesa.buscando && "[&>tbody]:opacity-60",
       )}
     >
@@ -59,7 +91,7 @@ export function TablaEnPlazo({
         <col className="w-22" />
         <col />
         {columnas.map((columna) => (
-          <col key={columna} className={(conFicha && ANCHO_CON_FICHA[columna]) || ANCHO[columna]} />
+          <col key={columna} className={anchoDe(columna, conFicha)} />
         ))}
       </colgroup>
       <Cabecera
@@ -67,40 +99,50 @@ export function TablaEnPlazo({
         columnas={columnas}
         perfiles={perfiles}
         abierta={detailId ? mesa.todas.find((fila) => fila.id === detailId) : undefined}
-        marcadas={todasMarcadas}
-        onMarcarTodas={onMarcarTodas}
+        marcadas={visibles.length > 0 && visibles.every((fila) => marcadas.has(fila.id))}
+        onMarcarTodas={() => onMarcarVarias(visibles.map((fila) => fila.id))}
       />
+      {esperando && <FilasPorVenir columnas={columnas} compacta={compacta} />}
       {lista.tramos.map((tramo) => (
-        <tbody key={tramo.grupo?.clave ?? ""}>
+        // El tabulador deja la fila enfocada fuera de lo que va pegado arriba: los nombres de columna y el del grupo.
+        <tbody key={tramo.grupo?.clave ?? ""} className={tramo.grupo ? "[&>tr]:scroll-mt-20" : "[&>tr]:scroll-mt-9"}>
           {tramo.grupo && (
-            <tr className="border-divider bg-secondary border-b">
-              <th scope="rowgroup" colSpan={columnas.length + 2} className="p-0 text-left">
-                <ResumenGrupo
-                  grupo={tramo.grupo}
-                  plegado={tramo.plegado}
-                  hoy={mesa.hoy}
-                  onPlegar={() => lista.plegar(tramo.grupo!.clave, !tramo.plegado)}
-                />
+            <tr>
+              <th
+                scope="rowgroup"
+                colSpan={columnas.length + 2}
+                className="bg-secondary sticky top-9 z-[5] p-0 text-left shadow-[inset_0_-1px_hsl(var(--divider))]"
+              >
+                {/* Al desplazar de lado, el encabezado se queda donde empieza la lista. */}
+                <div className="sticky left-0 w-fit max-w-full">
+                  <ResumenGrupo
+                    mesa={mesa}
+                    lista={lista}
+                    tramo={tramo}
+                    marcadas={marcadas}
+                    onMarcarVarias={onMarcarVarias}
+                  />
+                </div>
               </th>
             </tr>
           )}
           {tramo.filas.map((fila, i) => (
-            <Fragment key={fila.id}>
-              <FilaEnPlazo
-                fila={fila}
-                indice={tramo.desde + i}
-                columnas={columnas}
-                compacta={compacta}
-                abierta={fila.id === detailId}
-                marcada={marcadas.has(fila.id)}
-                cursor={tramo.desde + i === Math.min(cursor, ultima)}
-                nueva={esNueva(fila)}
-                onAbrir={onAbrir}
-                onMarcar={onMarcar}
-                rotulo={mesa.rotulo}
-                abrir={mesa.abrir}
-              />
-            </Fragment>
+            <FilaEnPlazo
+              key={fila.id}
+              fila={fila}
+              indice={tramo.desde + i}
+              columnas={columnas}
+              compacta={compacta}
+              abierta={fila.id === detailId}
+              marcada={marcadas.has(fila.id)}
+              cursor={tramo.desde + i === Math.min(cursor, ultima)}
+              nueva={esNueva(fila)}
+              onAbrir={onAbrir}
+              onMarcar={onMarcar}
+              onEnfocar={onEnfocar}
+              rotulo={mesa.rotulo}
+              abrir={mesa.abrir}
+            />
           ))}
           {!tramo.plegado && tramo.quedan > 0 && (
             <tr>

@@ -43,6 +43,8 @@ export interface QueryFeedbackMeta extends Record<string, unknown> {
    * usa la de siempre: el `detail` de la API en castellano.
    */
   errorDescription?: (error: unknown) => string | undefined;
+  /** La acción también se pide en bloque: si fallan varias, el aviso se actualiza en su sitio en vez de apilarse. */
+  enBloque?: boolean;
   /**
    * Qué se puede hacer desde el aviso de error de una mutación. Con ella, el aviso dura más.
    * Como función, la ofrece solo ante los errores que se arreglan así.
@@ -304,13 +306,18 @@ export function notifyQueryError(error: unknown, meta?: QueryFeedbackMeta): void
 /**
  * Las mutaciones **no** se agrupan ni se reintentan: cada una es una acción que
  * el usuario pidió de una en una (y repetir un POST no es inocuo). El aviso
- * individual es aquí la respuesta correcta, no un problema de volumen.
+ * individual es aquí la respuesta correcta, no un problema de volumen. Salvo las
+ * que también se piden en bloque (`meta.enBloque`): son un aviso, que dice cuántas han fallado.
  */
 export function notifyMutationError(error: unknown, meta?: QueryFeedbackMeta): void {
   if (meta?.silent || isAuthError(error)) return;
   const accion = typeof meta?.accion === "function" ? meta.accion(error) : meta?.accion;
-  toast.error(meta?.errorTitle ?? "La acción no se pudo completar", {
-    description: meta?.errorDescription?.(error) ?? getErrorMessage(error, "accion"),
+  const titulo = meta?.errorTitle ?? "La acción no se pudo completar";
+  const motivo = meta?.errorDescription?.(error) ?? getErrorMessage(error, "accion");
+  const veces = meta?.enBloque ? registrarIncidente(titulo) : 1;
+  toast.error(titulo, {
+    description: veces > 1 ? `${motivo} (${veces} peticiones afectadas)` : motivo,
+    ...(meta?.enBloque && { id: titulo }),
     ...(accion && { action: accion, duration: 30_000 }),
   });
 }

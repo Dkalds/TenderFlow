@@ -359,19 +359,42 @@ llegue al resumen de una empresa y a su análisis completo.
   - Cada columna lleva su reparto en la cabecera, y el reparto es el filtro: se pulsa
     un valor o se arrastra un tramo. El titular dice con palabras qué se ve, y cada
     trozo se cambia o se quita. No hay fila de chips que lo repita.
+  - **Toda columna es un filtro, un orden y un dato del CSV**, desde el 2027-01-01: se
+    declara una vez en `_lib/en-plazo/catalogo-*.ts` y sale en los menús, la hoja del móvil,
+    la dirección y el titular. Como son más de treinta, los menús van por familias y con
+    buscador. Las cifras no agrupan, salvo importe, cierre y Score. Las tarjetas del móvil
+    enseñan lo de siempre: allí las demás solo filtran y agrupan.
+  - Lo que deduce Outvey (la tecnología estimada, la baja esperada) lo dice su menú, y lo que
+    falta se llama por su nombre: «Sin pliego leído» no es «Ninguna», y excluir «Ninguna» deja
+    también las que no lo dicen, así que el titular las nombra.
   - Los filtros son de la pantalla, no del ámbito: por eso no lleva su barra. Van en
     la URL con los nombres del ámbito, así que los enlaces de otras pantallas y las
     vistas guardadas de antes siguen valiendo.
   - Un enlace que cuenta todo lo publicado (las barras de Tendencias, las provincias,
     la ficha de un órgano, buscar en ⌘K) va al histórico con `hrefHistorico`. Uno con
     un estado cerrado o un cierre pasado acaba allí sin pedirlo (`pideHistorico`).
-  - El enlace a las cerradas no lleva todos los filtros (se quedan el cierre, el Score, el
-    órgano, el tipo, la etiqueta y lo excluido), y dice cuáles (`avisoDeCerradas`).
-  - Las vistas fijas se suman: llevan un «+» y son botones sueltos, no un selector. Una
-    vista guardada se borra al momento y se puede deshacer.
+  - El enlace a las cerradas solo lleva los filtros que su barra tiene (`paramsComunes`), y
+    dice cuáles se quedan (`avisoDeCerradas`).
+  - Las vistas fijas se suman: llevan un «+», cuántas quedarían, y son botones sueltos, no
+    un selector. La del Score pide lo más exigente que cumple alguna. Una vista guardada
+    se borra al momento y se puede deshacer.
+  - **Comunidad y provincia son un solo filtro de lugar**: una provincia acota su
+    comunidad si también está puesta, y se suma a las demás. La que no publica la suya no
+    desaparece en silencio: un aviso dice cuántas son y las incluye.
+  - **«Atrás» deshace los filtros**: ni el orden ni las columnas dejan paso en el
+    historial, y varios filtros seguidos cuentan como uno. Vuelve a la dirección anterior
+    entera, así que se lleva el orden o las columnas que se pusieran después. Ctrl+Z va
+    cambio a cambio. En móvil, «Atrás» cierra antes la hoja de filtros.
+  - El texto buscado se sustituye, no se acumula: pulsarlo en el titular lo devuelve al
+    campo. Con un texto puesto, el gris de los repartos sigue siendo todo lo que está en
+    plazo.
+  - La fila del cursor y la del foco son la misma, y otro orden u otro filtro empiezan por
+    la primera.
+  - Los repartos de la cabecera se pueden quitar: es una preferencia de lectura, como la
+    densidad, y vive en el navegador.
   - La estrella se llama «Seguir» en toda la pantalla, y dice que lo que sigues está en
     Mi Watchlist.
-  - Se exporta en CSV lo que se ve, desde el navegador. Excel, PDF y calendario siguen
+  - Se exporta en CSV lo que se ve, con sus columnas y en su orden, desde el navegador. Excel, PDF y calendario siguen
     en el histórico.
 - **La densidad compacta del histórico es una línea por fila**: en escritorio no
   lleva expediente, CPV ni publicación, que están en la cómoda y en la ficha. La

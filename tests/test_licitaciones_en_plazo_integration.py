@@ -8,8 +8,11 @@ from typing import Any
 import pytest
 
 from db.database import connect
+from services.classification import cpv_nombre
 from shared.dates import hoy_peninsular
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
+from tests.ml_comun import sembrar_prediccion
+from tests.recorridos import hecho, insertar, sembrar_ficha
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
@@ -125,6 +128,196 @@ def test_el_procedimiento_y_el_importe_van_como_en_el_resto_del_producto(sesion:
     cero = _items(sesion)[-1]
     # «01» y «1» son el mismo procedimiento, y 0 € es que no se publicó.
     assert (cero["id_externo"], cero["procedimiento"], cero["importe"]) == ("CERO", "1", None)
+
+
+def test_trae_las_columnas_de_las_otras_tablas(sesion: Sesion) -> None:
+    sembrar_licitacion(
+        "COMPLETA",
+        "Soporte SAP",
+        fecha_limite=_dia(70),
+        cpv="72260000-5||48000000-8",
+        fuente="placsp_resto_bulk_202612",
+        organo_ref_fuente="dir3:E0",
+        sistema_contratacion="basado_marco",
+        duracion_valor=2,
+        duracion_unidad="ANN",
+        prorroga_descripcion="Dos prórrogas de 12 meses",
+        fecha_inicio="2027-03-01",
+        fecha_fin="2999-12-31",
+        valor_estimado=500_000.0,
+        importe_con_iva=0,
+        peso_precio_pct=40,
+        tramitacion="02",
+        primera_extraccion="2026-12-01T08:00:00+00:00",
+    )
+    for numero in ("1", "2"):
+        insertar(
+            "lotes", licitacion_id="COMPLETA", numero=numero, fecha_extraccion="2026-12-01T08:00"
+        )
+    for orden, (tipo, pct) in enumerate((("1", 3), ("2", 5))):
+        insertar(
+            "licitacion_garantias",
+            licitacion_id="COMPLETA",
+            orden=orden,
+            tipo_codigo=tipo,
+            porcentaje=pct,
+            fecha_extraccion="2026-12-01T08:00",
+        )
+    documento = insertar(
+        "documentos", licitacion_id="COMPLETA", tipo="legal", uri="https://ejemplo.test/pcap.pdf"
+    )
+    certificado = [
+        hecho(
+            documento,
+            "ISO 27001 y ENS de categoría media",
+            name="ISO 27001 y ENS de categoría media",
+            scope="company",
+        ),
+        hecho(documento, "Certificación PMP", name="Certificación PMP", scope="team"),
+        hecho(documento, "Partner del fabricante", name="Partner del fabricante", scope="other"),
+    ]
+    sembrar_ficha("COMPLETA", certifications=certificado)
+    with connect() as c:
+        c.execute(
+            "INSERT INTO organo_adscripcion (clave, nombre, cadena, actividades, visto_en, "
+            "updated_at, ministerio, sector) VALUES ('dir3:E0', 'Dirección', '{}', '{}', "
+            "'placsp', '2026-12-01', 'Ministerio de Defensa', 'defensa')"
+        )
+        sembrar_prediccion(c, "COMPLETA", p50=0.1234)
+        sembrar_prediccion(c, "COMPLETA", p50=0.9, lote_numero="1")
+
+    cuerpo = sesion.get("/licitaciones/en-plazo").json()
+    completa = cuerpo["items"][-1]
+    esperado = {
+        "grupo_cpv": "722",
+        "origen": "placsp",
+        "sistema_contratacion": "basado_marco",
+        "duracion_meses": 24.0,
+        "admite_prorroga": True,
+        "fecha_inicio": "2027-03-01",
+        # El año 2999 es «sin fecha», y 0 €, «sin publicar».
+        "fecha_fin": None,
+        "importe_con_iva": None,
+        "valor_estimado": 500_000.0,
+        "peso_precio_pct": 40.0,
+        "tramitacion": "2",
+        "n_lotes": 2,
+        # La definitiva, no la provisional.
+        "garantia_definitiva_pct": 5.0,
+        # La del contrato, no la de un lote.
+        "baja_esperada_pct": 12.3,
+        "ministerio": "Ministerio de Defensa",
+        "sector": "defensa",
+        "pliegos": "leidos",
+        # Lo que se pide al equipo no es un certificado de la empresa.
+        "certificaciones": ["ENS", "ISO 27001", "Otras"],
+        "primera_extraccion": "2026-12-01T08:00:00+00:00",
+    }
+    assert {campo: completa[campo] for campo in esperado} == esperado
+    assert {"codigo": "722", "nombre": cpv_nombre("72200000")} in cuerpo["grupos_cpv"]
+    assert len(cuerpo["grupos_cpv"]) == 2
+
+
+def test_lo_que_no_se_publico_no_se_rellena(sesion: Sesion) -> None:
+    insertar("documentos", licitacion_id="HOY", tipo="acta", uri="https://ejemplo.test/acta.pdf")
+    insertar("documentos", licitacion_id="CERCA", tipo="legal", uri="https://ejemplo.test/a.pdf")
+    hoy, cerca, _ = _items(sesion)
+    sin_dato = {
+        "duracion_meses",
+        "admite_prorroga",
+        "fecha_inicio",
+        "fecha_fin",
+        "valor_estimado",
+        "importe_con_iva",
+        "peso_precio_pct",
+        "garantia_definitiva_pct",
+        "baja_esperada_pct",
+        "ministerio",
+        "sector",
+        "sistema_contratacion",
+        "certificaciones",
+    }
+    assert {hoy[campo] for campo in sin_dato} == {None}
+    assert (hoy["n_lotes"], hoy["pliegos"], cerca["pliegos"]) == (0, "sin_publicar", "publicados")
+
+
+def test_la_garantia_de_pscp_va_por_su_nombre_porque_no_trae_codigo(sesion: Sesion) -> None:
+    for orden, (descripcion, pct) in enumerate(
+        (("Garantía definitiva", 5), ("Garantía complementaria", 10))
+    ):
+        insertar(
+            "licitacion_garantias",
+            licitacion_id="LEJOS",
+            orden=orden,
+            descripcion=descripcion,
+            porcentaje=pct,
+            fecha_extraccion="2026-12-01T08:00",
+        )
+    assert _items(sesion)[-1]["garantia_definitiva_pct"] == 5.0
+
+
+def test_un_pliego_anunciado_que_placsp_aun_no_sirve_no_esta_publicado(sesion: Sesion) -> None:
+    for id_externo, anuncios in (("ANUNCIADO", "DOC_CN"), ("SERVIDO", "DOC_CN,DOC_CD")):
+        sembrar_licitacion(id_externo, "Soporte SAP", fecha_limite=_dia(60), tipos_anuncio=anuncios)
+        insertar(
+            "documentos",
+            licitacion_id=id_externo,
+            tipo="legal",
+            uri="https://contrataciondelestado.es/FileSystem/servlet/GetDocumentByIdServlet?x="
+            + id_externo,
+        )
+    pliegos = {i["id_externo"]: i["pliegos"] for i in _items(sesion)}
+    assert (pliegos["ANUNCIADO"], pliegos["SERVIDO"]) == ("sin_publicar", "publicados")
+
+
+def test_de_un_portal_que_no_da_lotes_ni_pliegos_no_se_dice_que_no_los_haya(sesion: Sesion) -> None:
+    for id_externo, fuente in (("GAL", "galicia_rss"), ("ted:1-2026", "ted"), ("TED-CON", "ted")):
+        sembrar_licitacion(id_externo, "Soporte SAP", fecha_limite=_dia(60), fuente=fuente)
+    # El de TED es su propio anuncio: leerlo no es haber leído el pliego.
+    anuncio = {"tipo": "additional", "uri": "https://ted.europa.eu/es/notice/1-2026/pdf"}
+    insertar("documentos", licitacion_id="ted:1-2026", source_hash="ted-1-2026", **anuncio)
+    sembrar_ficha("ted:1-2026", certifications=[])
+    insertar("documentos", licitacion_id="TED-CON", tipo="legal", uri="https://ejemplo.test/p.pdf")
+    items = {i["id_externo"]: i for i in _items(sesion)}
+    assert {
+        id_externo: (items[id_externo]["n_lotes"], items[id_externo]["pliegos"])
+        for id_externo in ("GAL", "ted:1-2026", "TED-CON")
+    } == {"GAL": (None, None), "ted:1-2026": (None, None), "TED-CON": (None, "publicados")}
+    assert items["ted:1-2026"]["certificaciones"] is None
+
+
+@pytest.mark.parametrize(("dias", "meses"), [(365, 12.0), (30, 1.0), (1, 0.1), (45, 1.5)])
+def test_una_duracion_en_dias_cae_en_los_mismos_meses_que_dicha_en_meses(
+    sesion: Sesion, dias: int, meses: float
+) -> None:
+    sembrar_licitacion(
+        "DIAS", "Soporte SAP", fecha_limite=_dia(60), duracion_valor=dias, duracion_unidad="DAY"
+    )
+    assert _items(sesion)[-1]["duracion_meses"] == meses
+
+
+def test_sin_las_fichas_la_lista_se_sirve_igual_y_no_dice_que_falten_por_leer(
+    sesion: Sesion, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    insertar("documentos", licitacion_id="CERCA", tipo="legal", uri="https://ejemplo.test/a.pdf")
+    sembrar_ficha("CERCA", certifications=[])
+
+    def _falla(*_a: object, **_k: object) -> None:
+        raise RuntimeError("sin fichas")
+
+    with monkeypatch.context() as m:
+        m.setattr(
+            "db.repositories.tender_fact_sheets.TenderFactSheetsRepository.certificaciones", _falla
+        )
+        cuerpo = sesion.get("/licitaciones/en-plazo").json()
+    assert (cuerpo["sin_pliegos"], cuerpo["sin_score"]) == (True, False)
+    assert {i["pliegos"] for i in cuerpo["items"]} == {None}
+
+    # No se guarda: la siguiente ya los trae, y una lista vacía no es «sin leer».
+    cuerpo = sesion.get("/licitaciones/en-plazo").json()
+    assert cuerpo["sin_pliegos"] is False
+    cerca = cuerpo["items"][1]
+    assert (cerca["pliegos"], cerca["certificaciones"]) == ("leidos", [])
 
 
 @pytest.mark.parametrize(

@@ -1,15 +1,25 @@
 "use client";
 
+import { ListFilter } from "lucide-react";
 import { CotaScore } from "@/components/console/chip-banda";
 import { plazoVisual } from "@/components/pursuits/pursuit-presenters";
 import { SeguirBoton } from "@/components/seguir-boton";
 import { Pista } from "@/components/ui/pista";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { cn, formatCurrency, formatFechaExpediente } from "@/lib/utils";
-import { SIN_DATO, type Columna, type Dimension, type Fila } from "../../_lib/en-plazo/filtros";
+import { MAGNITUD } from "../../_lib/en-plazo/catalogo";
+import {
+  esDimension,
+  SIN_DATO,
+  type Columna,
+  type Dimension,
+  type Fila,
+  type Magnitud,
+} from "../../_lib/en-plazo/filtros";
 import type { RotuloValor } from "../../_lib/en-plazo/orden";
+import { cifra } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
-import { DONDE_LO_QUE_SIGUES, Tecnologia } from "../detalle-celdas";
+import { DONDE_LO_QUE_SIGUES } from "../detalle-celdas";
 import { DiasPlazo } from "../dias-plazo";
 
 /** Lo que una celda necesita de la mesa: estable mientras se arrastra, para no repintar las filas. */
@@ -26,53 +36,97 @@ export interface Herramientas {
 export function Valor({
   d,
   valor,
+  nota,
   rotulo,
   abrir,
   className,
-}: Herramientas & { d: Dimension; valor: string; className?: string }) {
+}: Herramientas & {
+  d: Dimension;
+  valor: string;
+  /** Lo que hay que saber del valor y no se lee en la celda. */
+  nota?: string;
+  className?: string;
+}) {
+  const nombre = rotulo(d, valor);
   return (
-    <button
-      type="button"
-      tabIndex={-1}
-      aria-haspopup="dialog"
-      onClick={(event) => {
-        event.stopPropagation();
-        abrir(event.currentTarget, { tipo: "valor", d, valor });
-      }}
-      className={cn(
-        "hover:text-primary min-w-0 truncate rounded-sm text-left decoration-1 underline-offset-4 transition-colors hover:underline",
-        valor === SIN_DATO && "text-muted-foreground",
-        className,
-      )}
+    <Pista
+      contenido={
+        <span className="flex items-center gap-1.5">
+          <ListFilter aria-hidden="true" className="h-3.5 w-3.5 flex-none" />
+          {nombre}
+          {nota && ` (${nota})`}
+        </span>
+      }
     >
-      {rotulo(d, valor)}
-    </button>
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-haspopup="dialog"
+        // Al cerrarse el menú el foco vuelve aquí: eso no es pasar por encima.
+        onFocus={(event) => event.preventDefault()}
+        onClick={(event) => {
+          event.stopPropagation();
+          abrir(event.currentTarget, { tipo: "valor", d, valor });
+        }}
+        className={cn(
+          "hover:text-primary relative min-w-0 truncate rounded-sm text-left decoration-1 underline-offset-4 transition-colors hover:underline",
+          valor === SIN_DATO && "text-muted-foreground",
+          className,
+        )}
+      >
+        {nombre}
+        {/* Sin `left-0`, ir hasta él corre el nombre dentro del recorte. */}
+        {nota && <span className="sr-only left-0"> ({nota})</span>}
+      </button>
+    </Pista>
   );
 }
 
-const NADIE = () => undefined;
-
-function Tecnologias({ fila, compacta, ...util }: Herramientas & { fila: Fila; compacta: boolean }) {
-  const [primera, segunda, ...resto] = fila.valores.tecnologia;
-  // Sin término del diccionario, la del clasificador, que va marcada como estimada y no filtra.
-  if (primera === SIN_DATO && fila.lic.ml_tech_principal) {
-    return <Tecnologia row={{ ...fila.lic, tecnologia: null }} activo={false} onToggle={NADIE} />;
-  }
+/** Los valores de una columna que puede traer varios: dos a la vista y los demás, contados. */
+function Varios({ d, fila, compacta, ...util }: Herramientas & { d: Dimension; fila: Fila; compacta: boolean }) {
+  const [primero, segundo, ...resto] = fila.valores[d];
   return (
-    <span className={cn("flex min-w-0", compacta ? "items-baseline gap-1.5" : "flex-col items-start")}>
-      <Valor d="tecnologia" valor={primera} className="max-w-full font-medium" {...util} />
-      {segunda && (
-        <span className="text-muted-foreground text-tf-meta flex max-w-full min-w-0 gap-1">
+    // `-mt-0.5`: las líneas de 24 px, lo que hace falta para pulsarlas, siguen alineadas con el título.
+    <span className={cn("flex min-w-0", compacta ? "items-center gap-1.5" : "-mt-0.5 flex-col items-start")}>
+      <Valor
+        d={d}
+        valor={primero}
+        className={cn(
+          "min-h-6 max-w-full",
+          d === "tecnologia" && "font-medium",
+          !compacta && !segundo && "line-clamp-2 py-0.5 whitespace-normal",
+        )}
+        {...util}
+      />
+      {segundo && (
+        <span className="text-muted-foreground text-tf-meta flex max-w-full min-w-0 items-center gap-1">
           <span>y</span>
-          <Valor d="tecnologia" valor={segunda} {...util} />
+          <Valor d={d} valor={segundo} className="min-h-6" {...util} />
           {resto.length > 0 && (
-            <Pista contenido={resto.map((valor) => util.rotulo("tecnologia", valor)).join(", ")}>
+            <Pista contenido={resto.map((valor) => util.rotulo(d, valor)).join(", ")}>
               <span className="flex-none">y {resto.length} más</span>
             </Pista>
           )}
         </span>
       )}
     </span>
+  );
+}
+
+function Tecnologias(props: Herramientas & { fila: Fila; compacta: boolean }) {
+  const { fila, rotulo, abrir } = props;
+  const [estimada] = fila.valores.estimada;
+  if (fila.valores.tecnologia[0] !== SIN_DATO || estimada === SIN_DATO) return <Varios d="tecnologia" {...props} />;
+  // Sin término del diccionario, la del clasificador: el borde discontinuo la distingue, y filtra por la estimada.
+  return (
+    <Valor
+      d="estimada"
+      valor={estimada}
+      nota="estimada"
+      rotulo={rotulo}
+      abrir={abrir}
+      className="border-input text-tf-micro text-muted-foreground block max-w-full rounded-md border border-dashed px-1.5 py-0.5 font-medium"
+    />
   );
 }
 
@@ -119,6 +173,25 @@ export function Estrella({ fila: { id, lic } }: { fila: Fila }) {
   );
 }
 
+/** Una cifra o una fecha, o qué falta. */
+function Medida({ fila, m }: { fila: Fila; m: Magnitud }) {
+  const { lee, unidad, vacio } = MAGNITUD[m];
+  const leida = lee(fila.lic);
+  // «Sin lotes» es un dato, pero no es lo que se busca en esa columna.
+  const falta = leida == null || leida === "" ? vacio : unidad === "lotes" && leida === 0 ? "Sin lotes" : null;
+  if (falta) return <span className="text-muted-foreground">{falta}</span>;
+  if (typeof leida === "string") return <span className="tf-tnum">{formatFechaExpediente(leida)}</span>;
+  return (
+    <span className={cn(m === "importe" && "font-semibold")}>
+      {unidad === "euros"
+        ? formatCurrency(leida)
+        : unidad === "dia"
+          ? null
+          : cifra(Math.round(leida! * 10) / 10, unidad)}
+    </span>
+  );
+}
+
 /** El contenido de una celda, según su columna. */
 export function Celda({
   fila,
@@ -130,32 +203,24 @@ export function Celda({
   switch (columna) {
     case "tecnologia":
       return <Tecnologias fila={fila} compacta={compacta} {...util} />;
-    case "importe":
-      return lic.importe == null ? (
-        <span className="text-muted-foreground">Sin importe</span>
-      ) : (
-        <span className="font-semibold">{formatCurrency(lic.importe)}</span>
-      );
+    case "certificaciones":
+      return <Varios d={columna} fila={fila} compacta={compacta} {...util} />;
     case "cierre":
       return <Plazo fecha={lic.fecha_limite} compacta={compacta} />;
     case "score":
       return <Puntuacion fila={fila} />;
-    case "publicacion":
-      return lic.fecha_publicacion ? (
-        <span className="tf-tnum">{formatFechaExpediente(lic.fecha_publicacion)}</span>
-      ) : (
-        <span className="text-muted-foreground">Sin fecha</span>
-      );
     case "estado":
       return <StatusBadge value={lic.estado} kind="estado" className="text-tf-micro" />;
     default:
-      return (
+      return esDimension(columna) ? (
         <Valor
           d={columna}
           valor={fila.valores[columna][0]}
           className={compacta ? "block w-full" : "line-clamp-2 whitespace-normal"}
           {...util}
         />
+      ) : (
+        <Medida fila={fila} m={columna} />
       );
   }
 }

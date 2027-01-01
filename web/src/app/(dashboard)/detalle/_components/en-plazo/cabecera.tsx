@@ -3,8 +3,10 @@
 import { EllipsisVertical, ListFilter } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { IndicadorOrden } from "@/components/ui/indicador-orden";
+import { Skeleton } from "@/components/ui/skeleton";
 import { MARCO } from "@/components/layout/marco";
 import { cn } from "@/lib/utils";
+import { esCifra } from "../../_lib/en-plazo/catalogo";
 import { esDimension, filtrada, type Columna, type Fila } from "../../_lib/en-plazo/filtros";
 import { alPulsar, type ColumnaTabla } from "../../_lib/en-plazo/orden";
 import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
@@ -27,18 +29,23 @@ function Titulo({ mesa, columna, ultima }: { mesa: Mesa; columna: ColumnaTabla; 
       scope="col"
       // Solo la primera del orden: `aria-sort` no sabe decir «y luego por».
       aria-sort={puesto === 0 ? (direccion === "desc" ? "descending" : "ascending") : undefined}
-      className={cn("bg-rail sticky top-0 z-10 h-9 px-2 text-left font-normal", ultima && "pr-6")}
+      className={cn(
+        "bg-rail sticky top-0 z-10 h-9 px-2 text-left font-normal",
+        columna === "titulo" && "group-data-desplazada/caja:left-22 group-data-desplazada/caja:z-20",
+        ultima && "pr-6",
+      )}
     >
-      <div className={cn("flex items-center gap-0.5", columna === "importe" && "flex-row-reverse")}>
+      <div className={cn("flex items-center gap-0.5", esCifra(columna) && "flex-row-reverse")}>
         <button
           type="button"
           onClick={(event) =>
             cambiar({ orden: alPulsar(orden, columna, event.shiftKey || event.metaKey || event.ctrlKey) })
           }
           className={cn(
-            "group text-tf-meta hover:text-foreground -mx-1 flex h-6 min-w-0 items-center gap-1 rounded-sm px-1 font-medium transition-colors",
+            "group text-tf-meta hover:text-foreground flex h-6 min-w-0 items-center gap-1 rounded-sm px-1 font-medium transition-colors",
             direccion ? "text-foreground" : "text-rail-muted",
-            columna === "importe" && "flex-row-reverse",
+            // Sale solo por su lado: por el otro pisaría el botón del menú.
+            esCifra(columna) ? "-mr-1 flex-row-reverse" : "-ml-1",
           )}
         >
           <span className="truncate">{nombre}</span>
@@ -89,7 +96,10 @@ export function Cabecera({
   return (
     <thead className={MARCO}>
       <tr>
-        <th scope="col" className="bg-rail sticky top-0 z-10 h-9 pl-6 text-left">
+        <th
+          scope="col"
+          className="bg-rail sticky top-0 z-10 h-9 pl-6 text-left group-data-desplazada/caja:left-0 group-data-desplazada/caja:z-20"
+        >
           <Checkbox
             className="relative block h-3.5 w-3.5 after:absolute after:-inset-1.5 after:content-['']"
             aria-label="Seleccionar todas las que se ven"
@@ -108,13 +118,21 @@ export function Cabecera({
               key={columna}
               // El reparto de «Licitación» empieza donde el título: a la derecha de las casillas.
               colSpan={i === 0 ? 2 : 1}
-              className={cn("bg-rail px-2 pt-1 pb-2.5", i === 0 && "pl-24", i === todas.length - 1 && "pr-6")}
+              className={cn(
+                "bg-rail px-2 pt-1 pb-2.5",
+                i === 0 &&
+                  "pl-24 group-data-desplazada/caja:sticky group-data-desplazada/caja:left-0 group-data-desplazada/caja:z-[1]",
+                i === todas.length - 1 && "pr-6",
+              )}
             >
-              {columna === "titulo" ? (
+              {/* Sin los datos no hay cuentas que dar: el hueco mide lo que medirá el reparto. */}
+              {mesa.cargando ? (
+                <Skeleton className="bg-rail-hover h-24" />
+              ) : columna === "titulo" ? (
                 <div className="max-w-64">
                   <PerfilValores mesa={mesa} d="tipo" />
                 </div>
-              ) : esDimension(columna) ? (
+              ) : mesa.faltan.includes(columna) ? null : esDimension(columna) ? (
                 <PerfilValores mesa={mesa} d={columna} />
               ) : (
                 <PerfilTramo mesa={mesa} m={columna} marca={abierta?.medidas[columna]} />

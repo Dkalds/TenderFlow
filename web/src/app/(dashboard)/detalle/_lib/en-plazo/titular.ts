@@ -1,61 +1,40 @@
 /** El filtro dicho en palabras: los trozos que se pulsan en el titular. Funciones puras, sin React. */
-import { formatCompactCurrency, formatCurrency, formatDia } from "@/lib/utils";
+import { formatCompactCurrency, formatCurrency, formatDia, formatNumber } from "@/lib/utils";
+import { COLUMNAS, DIMENSION, ENTRADA, MAGNITUD, type Columna, type Dimension, type Magnitud } from "./catalogo";
+import type { EntradaDimension, Unidad } from "./columna";
 import {
   diaDeNumero,
+  esDimension,
   filtrada,
   SIN_DATO,
-  type Columna,
-  type Dimension,
+  type Corte,
   type Filtros,
-  type Magnitud,
   type Puesto,
   type Tramo,
 } from "./filtros";
-import type { ColumnaTabla, RotuloValor } from "./orden";
+import type { AgruparPor, ColumnaTabla, RotuloValor } from "./orden";
 
 /** Nombre de cada columna en los menús y en el titular de la tabla. */
-export const NOMBRE_COLUMNA: Readonly<Record<ColumnaTabla, string>> = {
+export const NOMBRE_COLUMNA = {
   titulo: "Licitación",
-  tecnologia: "Tecnología",
-  ccaa: "Comunidad",
-  organo: "Órgano",
-  importe: "Importe",
-  cierre: "Cierre",
-  score: "Score",
-  tipo: "Tipo de contrato",
-  procedimiento: "Procedimiento",
-  estado: "Estado",
-  provincia: "Provincia",
-  publicacion: "Publicada",
-};
+  ...Object.fromEntries(COLUMNAS.map((c) => [c, ENTRADA[c].nombre])),
+} as Readonly<Record<ColumnaTabla, string>>;
 
-/** Cómo se llama lo que no trae el dato, en minúscula para que quepa en una frase. */
-export const NOMBRE_SIN_DATO: Readonly<Record<Dimension, string>> = {
-  tecnologia: "sin tecnología identificada",
-  ccaa: "sin comunidad",
-  organo: "sin órgano",
-  tipo: "sin tipo de contrato",
-  procedimiento: "sin procedimiento",
-  estado: "sin estado",
-  provincia: "sin provincia",
-};
+/** Y el de cada forma de agrupar: por cierre, los grupos son semanas. */
+export const NOMBRE_GRUPO: Readonly<Record<AgruparPor, string>> = { ...NOMBRE_COLUMNA, cierre: "Semana de cierre" };
+
+/** Un nombre dentro de una frase: «grupo CPV», pero «ENS» tal cual. */
+export const minuscula = (texto: string) => texto.replace(/^\p{Lu}(?=\p{Ll})/u, (letra) => letra.toLowerCase());
+
+/** El de una columna: «Score» se escribe siempre así. */
+export const enFrase = (columna: ColumnaTabla): string =>
+  columna === "score" ? NOMBRE_COLUMNA.score : minuscula(NOMBRE_COLUMNA[columna]);
 
 export interface Trozo extends Puesto {
   /** Lo que lo une a la frase: «de», «en», «que cierran». */
   union: string;
   texto: string;
 }
-
-/** `[dentro, fuera, conjunción de lo de fuera]`. */
-const UNION: Readonly<Record<Dimension, readonly [string, string, "y" | "ni"]>> = {
-  tipo: ["de", "que no sean de", "ni"],
-  tecnologia: ["de", "sin", "ni"],
-  ccaa: ["en", "fuera de", "y"],
-  provincia: ["en", "fuera de", "y"],
-  organo: ["de", "que no sean de", "ni"],
-  procedimiento: ["por procedimiento", "que no vayan por", "ni"],
-  estado: ["en estado", "que no estén en", "ni"],
-};
 
 /** `Intl` pone «u» y «e» donde tocan: «Salesforce u Oracle». */
 const LISTAS = {
@@ -72,7 +51,21 @@ function enumerar(valores: readonly string[], union: "o" | "y" | "ni"): string {
 /** «100 mil €» si es redondo; si no, entero: redondear un filtro diría otra cosa. */
 export function euros(importe: number): string {
   const redondo = importe >= 1e6 ? importe % 1e5 === 0 : importe >= 1e4 && importe % 1e3 === 0;
+  if (!Number.isInteger(importe)) return `${formatNumber(importe)} €`;
   return redondo ? formatCompactCurrency(importe) : formatCurrency(importe);
+}
+
+/** `[singular, plural]` de lo que se cuenta. */
+const UNIDADES: Readonly<Record<Exclude<Unidad, "dia" | "euros">, readonly [string, string]>> = {
+  puntos: ["", ""],
+  pct: ["%", "%"],
+  meses: [" mes", " meses"],
+  lotes: [" lote", " lotes"],
+};
+
+/** Una cifra con su unidad: «12 meses», «7,5%», «100 mil €». Tal cual: redondear un filtro diría otra cosa. */
+export function cifra(valor: number, unidad: Exclude<Unidad, "dia">): string {
+  return unidad === "euros" ? euros(valor) : `${formatNumber(valor)}${UNIDADES[unidad][valor === 1 ? 0 : 1]}`;
 }
 
 /** «15 ene», y con el año si está a casi un año de hoy. */
@@ -89,76 +82,141 @@ function rango([desde, hasta]: Tramo, hoy: number): string {
   return `del ${rotuloDia(desde, hoy)} al ${rotuloDia(hasta, hoy)}`;
 }
 
-/** Un tramo en palabras: «100 mil € o más», «del 4 ene al 10 ene», «50 o más». */
+const SIN_LOTES = "sin lotes";
+
+/** Un tramo en palabras: «100 mil € o más», «del 4 ene al 10 ene», «entre 6 y 12 meses». */
 export function tramoEnPalabras(m: Magnitud, tramo: Tramo, hoy: number): string {
   const [desde, hasta] = tramo;
+  const { unidad, nada } = MAGNITUD[m];
   if (desde == null && hasta == null) return "sin acotar";
-  // Aquí nada cierra antes de hoy: «hasta hoy» es hoy.
-  if (m === "cierre") return hasta === hoy ? "hoy" : rango(tramo, hoy);
-  if (m === "publicacion") {
+  if (unidad === "dia") {
+    // Aquí nada cierra antes de hoy: «hasta hoy» es hoy.
+    if (nada === "antes de hoy" && hasta === hoy) return "hoy";
     // Nada se publica mañana: con un «desde», llegar hasta hoy es no tener tope.
-    const tope = desde != null && hasta != null && hasta >= hoy ? null : hasta;
-    return desde === hoy && tope == null ? "hoy" : rango([desde, tope], hoy);
+    const sinTope = nada === "después de hoy" && desde != null && hasta != null && hasta >= hoy;
+    const tope = sinTope ? null : hasta;
+    return nada === "después de hoy" && desde === hoy && tope == null ? "hoy" : rango([desde, tope], hoy);
   }
-  if (m === "score") {
-    if (hasta == null) return `${desde} o más`;
-    return desde == null ? `hasta ${hasta}` : `${desde} a ${hasta}`;
-  }
-  if (hasta == null) return `${euros(desde!)} o más`;
+  // Más del 100% no hay.
+  if (hasta == null) return unidad === "pct" && desde! >= 100 ? "100%" : `${cifra(desde!, unidad)} o más`;
   // Lo que deja el reparto al arrastrar acaba en ,99: el siguiente ya no entra.
-  const sinIncluir = hasta % 1 !== 0;
-  const tope = euros(sinIncluir ? Math.ceil(hasta) : hasta);
-  if (desde == null) return `${sinIncluir ? "menos de" : "hasta"} ${tope}`;
-  return `entre ${euros(desde)} y ${tope}`;
+  const sinIncluir = Math.round(hasta * 100) % 100 === 99;
+  const tope = cifra(sinIncluir ? Math.ceil(hasta) : hasta, unidad);
+  if (desde == null) {
+    if (unidad === "lotes" && hasta === 0) return SIN_LOTES;
+    return `${sinIncluir ? "menos de" : "hasta"} ${tope}`;
+  }
+  if (unidad === "puntos") return `${desde} a ${hasta}`;
+  if (desde === hasta) return tope;
+  return `entre ${unidad === "euros" ? euros(desde) : formatNumber(desde)} y ${sinIncluir ? "menos de " : ""}${tope}`;
 }
 
-const UNION_TRAMO: Readonly<Record<Magnitud, string>> = {
-  importe: "de",
-  cierre: "que cierran",
-  score: "con Score de",
-  publicacion: "publicadas",
+/** La unión cuando solo queda una: «que cierra», «que no es», «publicada». */
+export const enSingular = (union: string): string =>
+  union
+    .replace(/^(que(?: no)?) son\b/, "$1 es")
+    .replace(/^(que(?: no)? \p{L}+)n(?=\s|$)/u, "$1")
+    .replace(/^(publicada|llegada)s/, "$1");
+
+/** Un trozo suelto, sin la frase que lo explica: «Score 50 o más», «sin Cataluña», «con los pliegos leídos». */
+export const enCorto = ({ de, fuera, union, texto }: Trozo): string => {
+  if (de === "q" || de === "etiqueta") return texto;
+  // «2 lotes o más» ya dice de qué habla, y «Cataluña» también; «leídos», no.
+  if (!esDimension(de)) return MAGNITUD[de].unidad === "lotes" ? texto : `${NOMBRE_COLUMNA[de]} ${texto}`;
+  return `${fuera || !DIMENSION[de].seEscribe ? union : ""} ${texto}`.trim();
 };
 
-/** El orden en que se leen, que no es el de las columnas. */
-const LECTURA: readonly Columna[] = [
-  "tipo",
-  "tecnologia",
-  "importe",
-  "ccaa",
-  "provincia",
-  "organo",
-  "procedimiento",
-  "estado",
-  "publicacion",
-  "cierre",
-  "score",
-];
+export const quitarEnPalabras = ({ de, union, texto }: Trozo): string =>
+  de === "q" ? `Quitar el texto ${texto}` : `Quitar «${`${union} ${texto}`.trim()}»`;
 
-const esMagnitud = (c: Columna): c is Magnitud => c in UNION_TRAMO;
+const NINGUNA: ReadonlyMap<string, string> = new Map();
 
-export function trozos(filtros: Filtros, rotulo: RotuloValor, hoy: number): Trozo[] {
+/**
+ * Las provincias se suman a las comunidades elegidas, salvo las de una de ellas, que la acotan (`pasa`):
+ * «en Madrid o Cataluña, de Cataluña solo en Barcelona, o en Huesca». Lo que no dice su provincia, detrás.
+ */
+function juntoAComunidades(
+  { ccaa, provincia }: Filtros["cortes"],
+  nombrar: (valores: readonly string[]) => string,
+  comunidadDe: typeof NINGUNA,
+  rotulo: RotuloValor,
+): Pick<Trozo, "union" | "texto"> {
+  const sinDato = provincia.si.filter((p) => p === SIN_DATO);
+  const suma = (p: string) => !ccaa.si.includes(comunidadDe.get(p) ?? "");
+  const acotan = provincia.si.filter((p) => p !== SIN_DATO && !suma(p));
+  const suman = provincia.si.filter((p) => p !== SIN_DATO && suma(p));
+  if (!acotan.length) return { union: "o en", texto: nombrar([...suman, ...sinDato]) };
+  const acotadas = [...new Set(acotan.map((p) => comunidadDe.get(p)!))];
+  const cuales = acotadas.map((c) => rotulo("ccaa", c));
+  return {
+    union: acotadas.length === ccaa.si.length ? "solo en" : `de ${enumerar(cuales, "y")} solo en`,
+    texto: suman.length
+      ? `${nombrar(acotan)}, o en ${nombrar([...suman, ...sinDato])}`
+      : nombrar([...acotan, ...sinDato]),
+  };
+}
+
+/** Lo que se dice sin la unión de su columna: «sin comunidad». */
+const suelto = ({ sinDato, sueltos }: EntradaDimension, valor: string): string | undefined =>
+  valor === SIN_DATO ? sinDato : sueltos?.[valor]?.[0];
+
+/** Y lo que queda al excluir solo eso: «con comunidad». */
+function queda({ sinDato, sueltos }: EntradaDimension, { si, no }: Corte): string | undefined {
+  const [valor, ...mas] = no.filter((v) => v !== SIN_DATO);
+  if (mas.length) return undefined;
+  if (valor == null) return sinDato.replace(/^sin/, "con");
+  const con = si.includes(SIN_DATO) ? undefined : sueltos?.[valor]?.[1];
+  // Sin las que dicen que no piden ninguna siguen estando las que no lo dicen, salvo que se hayan elegido otras.
+  return con && (si.length || no.includes(SIN_DATO) ? con : `${con}, o ${sinDato}`);
+}
+
+function trozosDeValores(
+  de: Dimension,
+  { cortes }: Filtros,
+  rotulo: RotuloValor,
+  comunidadDe: typeof NINGUNA,
+): Trozo[] {
+  const entrada = DIMENSION[de];
+  const [en, fuera, enlace] = entrada.union;
+  const { si, no } = cortes[de];
+  const decir = (v: string) => (entrada.enteros ? v : entrada.comunes ? minuscula(rotulo(de, v)) : rotulo(de, v));
+  const nombrar = (valores: readonly string[]) =>
+    enumerar(
+      valores.map((v) => suelto(entrada, v) ?? decir(v)),
+      "o",
+    );
   const frase: Trozo[] = [];
-  for (const de of LECTURA) {
-    if (!filtrada(filtros, de)) continue;
-    if (esMagnitud(de)) {
-      frase.push({ de, union: UNION_TRAMO[de], texto: tramoEnPalabras(de, filtros.tramos[de], hoy) });
-      continue;
-    }
-    const [dentro, fuera, enlace] = UNION[de];
-    const { si, no } = filtros.cortes[de];
-    if (si.length) {
-      const [conDato, sinDato] = [si.filter((v) => v !== SIN_DATO), si.includes(SIN_DATO)];
-      const nombres = [...conDato.map((v) => rotulo(de, v)), ...(sinDato ? [NOMBRE_SIN_DATO[de]] : [])];
-      frase.push({ de, union: conDato.length ? dentro : "", texto: enumerar(nombres, "o") });
-    }
-    if (no.length === 1 && no[0] === SIN_DATO) {
-      // Quitar lo que no trae el dato es quedarse con lo que sí: «con tecnología identificada».
-      frase.push({ de, fuera: true, union: "", texto: NOMBRE_SIN_DATO[de].replace(/^sin/, "con") });
-    } else if (no.length) {
-      const nombres = no.map((v) => (v === SIN_DATO ? `«${NOMBRE_SIN_DATO[de]}»` : rotulo(de, v)));
-      frase.push({ de, fuera: true, union: fuera, texto: enumerar(nombres, enlace) });
-    }
+  const conUnion = si.filter((v) => !suelto(entrada, v));
+  if (si.length && de === "provincia" && conUnion.length && cortes.ccaa.si.length) {
+    frase.push({ de, ...juntoAComunidades(cortes, nombrar, comunidadDe, rotulo) });
+  } else if (si.length) {
+    // Lo que va sin la unión, detrás: «de SAP o sin tecnología identificada».
+    const sueltos = si.filter((v) => suelto(entrada, v));
+    frase.push({ de, union: conUnion.length ? en : "", texto: nombrar([...conUnion, ...sueltos]) });
   }
+  if (no.length) {
+    const resto = queda(entrada, cortes[de]);
+    const nombres = no.map((v) => {
+      const dicho = suelto(entrada, v);
+      return dicho ? `«${dicho}»` : decir(v);
+    });
+    frase.push({ de, fuera: true, union: resto ? "" : fuera, texto: resto ?? enumerar(nombres, enlace) });
+  }
+  return frase;
+}
+
+export function trozos(
+  filtros: Filtros,
+  rotulo: RotuloValor,
+  hoy: number,
+  comunidadDe: ReadonlyMap<string, string> = NINGUNA,
+): Trozo[] {
+  const frase = COLUMNAS.filter((de) => filtrada(filtros, de)).flatMap((de: Columna): Trozo[] => {
+    if (esDimension(de)) return trozosDeValores(de, filtros, rotulo, comunidadDe);
+    const tramo = tramoEnPalabras(de, filtros.tramos[de], hoy);
+    const texto = filtros.conSinDato.includes(de) ? `${tramo}, o ${minuscula(MAGNITUD[de].vacio)}` : tramo;
+    return [{ de, union: tramo === SIN_LOTES ? "" : MAGNITUD[de].union, texto }];
+  });
   // Detrás del sustantivo y antes de los plazos se entendería peor: el texto va al final.
   if (filtros.q) frase.push({ de: "q", union: "que hablan de", texto: `«${filtros.q}»` });
   if (filtros.etiqueta) frase.push({ de: "etiqueta", union: "con tu etiqueta", texto: filtros.etiqueta });
