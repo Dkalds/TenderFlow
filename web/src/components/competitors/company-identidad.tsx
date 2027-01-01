@@ -29,6 +29,10 @@ import { useIdentidadesEmpresa } from "@/hooks/use-empresa-competencia";
 import type { Schemas } from "@/lib/api-types";
 import { cn, formatNumber } from "@/lib/utils";
 
+import { titularIdentidad } from "@/app/(dashboard)/competencia/_lib/analisis";
+
+import { CompanyBanda } from "./company-banda";
+
 type EmpresaDetalle = Schemas["EmpresaDetail"];
 
 /** Alias que se pintan antes de resumir el resto en «+N más». */
@@ -37,24 +41,33 @@ const ALIAS_VISIBLES = 12;
 export function CompanyIdentidad({ empresaIds }: { empresaIds: number[] }) {
   // Cada fallo se dice en su tarjeta (PanelError).
   const consultas = useIdentidadesEmpresa(empresaIds);
+  const nombres = new Set(consultas.flatMap((c) => c.data?.aliases.map((a) => a.alias_normalizado) ?? []));
 
   return (
-    <section aria-labelledby="identidad-titulo" className="space-y-4">
-      <h2 id="identidad-titulo" className="sr-only">
-        Identidad en el maestro
-      </h2>
-      {empresaIds.length > 1 && (
-        <p className="text-tf-body text-muted-foreground max-w-3xl">
-          Esta ficha suma {formatNumber(empresaIds.length)} identidades del maestro. Competencia las cuenta como un solo
-          competidor porque comparten NIF o nombre normalizado; el maestro las conserva por separado.
-        </p>
-      )}
-      <div className="grid gap-4 xl:grid-cols-2">
+    <>
+      <CompanyBanda
+        titular={
+          consultas.some((c) => c.isLoading)
+            ? null
+            : // Con una sin cargar, la cuenta de nombres se quedaría corta.
+              consultas.every((c) => c.data)
+              ? titularIdentidad(nombres.size, empresaIds.length)
+              : ["Quién es en el registro", null]
+        }
+      >
+        {empresaIds.length > 1 && (
+          <p className="text-tf-body text-rail-foreground max-w-3xl">
+            Esta ficha suma {formatNumber(empresaIds.length)} identidades del maestro. Competencia las cuenta como un
+            solo competidor porque comparten NIF o nombre normalizado; el maestro las conserva por separado.
+          </p>
+        )}
+      </CompanyBanda>
+      <div className="grid items-start gap-4 px-4 pt-6 pb-14 md:px-6 xl:grid-cols-2">
         {consultas.map((consulta, indice) => (
           <IdentidadTarjeta key={empresaIds[indice]} consulta={consulta} />
         ))}
       </div>
-    </section>
+    </>
   );
 }
 
@@ -86,10 +99,10 @@ function IdentidadTarjeta({ consulta }: { consulta: UseQueryResult<EmpresaDetall
   const tituloId = `identidad-${empresa.empresa_id}`;
 
   return (
-    <section aria-labelledby={tituloId} className={cn(SUPERFICIE_PANEL, "space-y-4 p-4")}>
+    <section aria-labelledby={tituloId} className={cn(SUPERFICIE_PANEL, "space-y-4 p-5")}>
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <h3 id={tituloId} className="text-tf-body font-semibold">
+          <h3 id={tituloId} className="font-display text-tf-title font-semibold">
             {empresa.nombre_canonico}
           </h3>
           {empresa.es_ute ? <Badge variant="info">UTE</Badge> : null}

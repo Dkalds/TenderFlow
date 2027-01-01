@@ -453,6 +453,57 @@ def test_perfil_empresa_desglosa_por_ccaa_anio_y_cpv(db):
     assert perfil["participaciones_ute"] == []
 
 
+def test_una_fecha_futura_no_es_lo_ultimo_que_ha_ganado(db):
+    """Un anuncio de 2033 salía como el «Último» de la empresa y el primero de su lista."""
+    for lic_id, fecha in (("F-1", "2024-07-01"), ("F-2", "2033-03-21"), ("F-3", "2024-07-02")):
+        insert_contract(db, lic_id, "Solo SL", nif="B99999997", fecha_adjudicacion=fecha)
+    resolve(db)
+
+    perfil = perfil_empresa(empresa_de("F-1"))
+    # Cuenta como contrato, sin fecha.
+    assert perfil["totales"]["contratos"] == 3
+    assert [
+        (c["licitacion_id"], c["fecha_adjudicacion"], bool(c["titulo"]))
+        for c in perfil["contratos_recientes"]
+    ] == [("F-3", "2024-07-02", True), ("F-1", "2024-07-01", True), ("F-2", None, True)]
+    assert [r["anio"] for r in perfil["por_anio"]] == [2024]
+    for resumen in (perfil["totales"], perfil["actividad_historica"]):
+        assert resumen["ultima_adjudicacion"] == "2024-07-02"
+
+    lista = listar_adjudicaciones_empresa(empresa_de("F-1"), sort="fecha_desc")
+    assert [item["licitacion_id"] for item in lista["items"]] == ["F-3", "F-1", "F-2"]
+
+
+def test_los_doce_ultimos_llevan_titulo_y_las_paginas_no_repiten(db):
+    """El SQL pone título a los doce que Python enseña: han de elegir los mismos."""
+    insert_contract(db, "P-00", "Solo SL", nif="B99999997", fecha_adjudicacion="2033-03-21")
+    for n in range(1, 15):
+        insert_contract(
+            db, f"P-{n:02d}", "Solo SL", nif="B99999997", fecha_adjudicacion="2024-07-01"
+        )
+    resolve(db)
+    empresa = empresa_de("P-01")
+
+    recientes = perfil_empresa(empresa)["contratos_recientes"]
+    assert [c["licitacion_id"] for c in recientes] == [f"P-{n:02d}" for n in range(14, 2, -1)]
+    assert all(c["titulo"] for c in recientes)
+
+    paginas = [
+        listar_adjudicaciones_empresa(empresa, sort="fecha_desc", limit=5, offset=offset)["items"]
+        for offset in (0, 5, 10)
+    ]
+    ids = [item["licitacion_id"] for pagina in paginas for item in pagina]
+    assert ids == [f"P-{n:02d}" for n in range(14, 0, -1)] + ["P-00"]
+
+
+def test_una_empresa_con_solo_una_fecha_futura_no_dice_desde_cuando(db):
+    """La ficha escribía «1 contrato desde 2033»."""
+    insert_contract(db, "S-1", "Solo SL", nif="B99999997", fecha_adjudicacion="2033-03-21")
+    resolve(db)
+    historia = perfil_empresa(empresa_de("S-1"))["actividad_historica"]
+    assert (historia["contratos"], historia["primera_adjudicacion"]) == (1, None)
+
+
 def test_el_ranking_y_el_perfil_cuentan_los_mismos_contratos(db):
     """El resumen de una empresa decía 69 contratos y su análisis, 41."""
     catalana: dict[str, Any] = {"analysis_universe": "pscp_observed", "ccaa": "Cataluña"}

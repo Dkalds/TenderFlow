@@ -2,7 +2,8 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { ProfileSkeleton } from "@/components/competitors/company-profile-esqueleto";
-import { SpaceShellEsqueleto, VistaEsqueleto } from "@/components/layout/space-shell-esqueleto";
+import { EspacioMarcoEsqueleto, VistaMarcoEsqueleto } from "@/components/layout/marco-esqueleto";
+import { CUERPO_ESPACIO, VistaEsqueleto } from "@/components/layout/space-shell-esqueleto";
 import { EmpresasEsqueleto } from "./_components/empresas-esqueleto";
 
 /**
@@ -16,23 +17,24 @@ import { EmpresasEsqueleto } from "./_components/empresas-esqueleto";
  * vista, y cualquier hija la forma de la ficha, la misma que pinta
  * `CompanyProfile` mientras llega su dato.
  *
- * Y mira la vista: Empresas y Revisión (el antiguo espacio Empresas) van a
- * sangre, con la columna del maestro, y su esqueleto también.
+ * Y mira la vista: Competidores abre con su banda, Empresas y Revisión van a
+ * sangre con la columna del maestro, y UTE lleva el relleno del cuerpo.
  */
 export default function CompetenciaLoading() {
   const pathname = usePathname();
   const vista = useSearchParams()?.get("vista");
   if (pathname !== "/competencia") return <ProfileSkeleton />;
-  if (vista === "empresas" || vista === "revision") {
-    return (
-      <SpaceShellEsqueleto spaceKey="competencia" bleed>
-        <EmpresasEsqueleto />
-      </SpaceShellEsqueleto>
-    );
-  }
   return (
-    <SpaceShellEsqueleto spaceKey="competencia">
-      <VistaEsqueleto />
-    </SpaceShellEsqueleto>
+    <EspacioMarcoEsqueleto spaceKey="competencia">
+      {vista === "empresas" || vista === "revision" ? (
+        <EmpresasEsqueleto />
+      ) : vista === "utes" ? (
+        <div className={CUERPO_ESPACIO}>
+          <VistaEsqueleto />
+        </div>
+      ) : (
+        <VistaMarcoEsqueleto />
+      )}
+    </EspacioMarcoEsqueleto>
   );
 }

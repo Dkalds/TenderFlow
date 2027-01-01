@@ -185,7 +185,9 @@ def test_competidores_sale_de_su_servicio_con_sus_filtros(tabla) -> None:
     assert [f["Nombre"] for f in filas] == ["ACME"]
     # Las listas y las fichas anidadas no caben en una celda: fuera.
     assert not {"nifs", "mayor", "anterior"} & set(filas[0])
-    assert (vistos[0].ccaa, vistos[0].estado, vistos[0].limit) == ("Madrid", "RES", 100)
+    assert (vistos[0].ccaa, vistos[0].estado) == ("Madrid", "RES")
+    # Las mismas filas que la tabla de la pantalla.
+    assert (vistos[0].limit, vistos[0].orden) == (500, "importe")
 
 
 def test_geografia_ignora_los_filtros_que_su_pantalla_no_aplica(tabla) -> None:

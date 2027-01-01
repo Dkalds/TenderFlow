@@ -1,158 +1,106 @@
 "use client";
 
-import { ROTULO_DATO } from "@/components/console/panel";
-import { Badge } from "@/components/ui/badge";
+/** Lo que gana la empresa cada año, con todos sus años aunque el periodo elegido sea más corto. */
+
 import { Pista } from "@/components/ui/pista";
-import { cn, formatCompactCurrency, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
+import { medidas } from "@/lib/medidas";
+import { cn, diaISO, formatCurrency, formatNumber } from "@/lib/utils";
+
+import { PAPEL, Seccion } from "@/app/(dashboard)/competencia/_components/competidores/piezas";
+import { añosSeguidos, escalaAnual, tituloAnual } from "@/app/(dashboard)/competencia/_lib/analisis";
 
 import type { CompanyYear } from "./company-profile-types";
 
-interface CompanyYearTrendProps {
-  rows: CompanyYear[];
-  compact?: boolean;
-}
+/** Con muchos años el dibujo se desplaza, y lo último es lo que se busca. Fuera del componente: una vez, al montar. */
+const alFinal = (nodo: HTMLElement | null) => {
+  if (nodo) nodo.scrollLeft = nodo.scrollWidth;
+};
 
-function amountDelta(current: number, previous: number): number | null {
-  if (previous === 0) return null;
-  return ((current - previous) / previous) * 100;
-}
+const contratosDe = ({ contratos }: CompanyYear) =>
+  contratos === 1 ? "1 contrato" : `${formatNumber(contratos)} contratos`;
 
-export function CompanyYearTrend({ rows, compact = false }: CompanyYearTrendProps) {
-  const sorted = [...rows].sort((a, b) => a.anio - b.anio);
-  const maxAmount = Math.max(...sorted.map((row) => row.importe), 1);
-  // eslint-disable-next-line react-hooks/purity -- el año en curso
-  const currentYear = new Date().getFullYear();
-
-  if (sorted.length === 0) {
-    return (
-      <p role="status" className="text-tf-meta text-muted-foreground py-6 text-center">
-        No hay años con actividad dentro del periodo seleccionado.
-      </p>
-    );
-  }
-
-  const latest = sorted.at(-1)!;
-  const currentPartial = latest.anio === currentYear ? latest : null;
-  const latestCompleted = currentPartial ? sorted.at(-2) : latest;
-  const completedIndex = latestCompleted ? sorted.findIndex((row) => row.anio === latestCompleted.anio) : -1;
-  const previousCompleted = completedIndex > 0 ? sorted[completedIndex - 1] : null;
-  const delta =
-    latestCompleted && previousCompleted ? amountDelta(latestCompleted.importe, previousCompleted.importe) : null;
+export function CompanyYearTrend({ rows }: { rows: readonly CompanyYear[] }) {
+  const años = añosSeguidos(rows);
+  const { unidad, cifra } = escalaAnual(años);
+  const mayor = Math.max(...años.map((a) => a.importe), 1);
+  const esteAño = Number(diaISO().slice(0, 4));
 
   return (
-    <div className="space-y-5">
-      {!compact ? (
-        <div className="bg-muted/40 grid gap-3 rounded-md px-4 py-3 sm:grid-cols-[1fr_auto] sm:items-center">
-          <div className="flex flex-wrap items-end gap-x-7 gap-y-3">
-            {latestCompleted ? (
-              <div>
-                <p className={ROTULO_DATO}>Último ejercicio completo · {latestCompleted.anio}</p>
-                <p className="text-tf-title mt-1 font-semibold">{formatCurrency(latestCompleted.importe)}</p>
-                <p className="text-tf-meta text-muted-foreground">
-                  {formatNumber(latestCompleted.contratos)} adjudicaciones
-                </p>
-              </div>
-            ) : null}
-            {currentPartial ? (
-              <div>
-                <Badge variant="secondary">Año en curso · dato parcial</Badge>
-                <p className="text-tf-body mt-1.5 font-semibold">
-                  {formatCurrency(currentPartial.importe)} · {formatNumber(currentPartial.contratos)} adjudicaciones
-                </p>
-              </div>
-            ) : null}
-          </div>
-          {latestCompleted && previousCompleted ? (
-            // Neutro: que un competidor crezca no es ni bueno ni malo para
-            // quien lo mira.
-            <Badge variant="outline" className="w-fit">
-              {delta == null ? "Sin base comparable" : `${delta >= 0 ? "+" : ""}${formatPercent(delta)} interanual`}
-            </Badge>
-          ) : null}
-        </div>
-      ) : currentPartial ? (
-        <div className="flex justify-end">
-          <Badge variant="secondary">Año en curso · dato parcial</Badge>
-        </div>
-      ) : null}
-
-      <div className="overflow-x-auto pb-1">
-        <ol
-          className={cn("grid w-full items-end gap-2", compact ? "h-36" : "h-64")}
-          style={{
-            gridTemplateColumns: `repeat(${sorted.length}, minmax(${compact ? 42 : 54}px, 1fr))`,
-            minWidth: `${sorted.length * (compact ? 48 : 64)}px`,
-          }}
-          aria-label="Evolución anual del importe adjudicado"
-        >
-          {sorted.map((row) => {
-            const height = Math.max(5, (row.importe / maxAmount) * 100);
-            const isCurrentPartial = row.anio === currentYear;
-            // `Pista` en vez de `title`: el lector ya tiene la tabla `sr-only`
-            // de abajo con las mismas cifras, así que la barra no necesita ser
-            // focusable para contarlas.
-            return (
-              <Pista
-                key={row.anio}
-                contenido={`${row.anio}: ${formatCurrency(row.importe)}, ${formatNumber(row.contratos)} adjudicaciones${isCurrentPartial ? ", dato parcial" : ""}`}
-              >
-                <li className="group mx-auto flex h-full w-full max-w-24 min-w-0 flex-col justify-end gap-2 rounded-sm">
-                  {!compact ? (
-                    <div className="tf-tnum text-tf-meta text-center font-semibold whitespace-nowrap">
-                      {formatCompactCurrency(row.importe)}
-                    </div>
-                  ) : null}
-                  <div className="bg-muted relative flex min-h-0 flex-1 items-end rounded-sm">
-                    {/* Sin transición de altura: es una medida, no algo que
-                        se mueva al cambiar de periodo. */}
-                    <div
-                      className={cn(
-                        "w-full rounded-sm transition-colors",
-                        isCurrentPartial
-                          ? "bg-primary-ramp-2 ring-primary-line-strong ring-1 ring-inset"
-                          : "bg-primary-ramp-4 group-hover:bg-primary",
-                      )}
-                      style={{ height: `${height}%` }}
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <div className="text-center">
-                    <p className="text-tf-meta font-semibold">{row.anio}</p>
-                    <p className="text-tf-micro text-muted-foreground mt-0.5">{formatNumber(row.contratos)} adj.</p>
-                  </div>
-                </li>
-              </Pista>
-            );
-          })}
-        </ol>
+    <Seccion titulo={tituloAnual(años)}>
+      <div className={cn(PAPEL, "px-4 pt-4 pb-3.5")}>
+        {años.length ? (
+          <>
+            <div ref={alFinal} className="overflow-x-auto">
+              <ol aria-hidden="true" className="tf-tnum flex gap-1.5 md:gap-3">
+                {años.map((año) => {
+                  const enCurso = año.anio === esteAño;
+                  return (
+                    <Pista
+                      key={año.anio}
+                      contenido={`${año.anio}: ${formatCurrency(año.importe)}, ${contratosDe(año)}${enCurso ? ", hasta hoy" : ""}`}
+                    >
+                      <li className="max-w-40 min-w-11 flex-1 text-center">
+                        <div className="flex h-52 flex-col justify-end">
+                          <span className="font-medium">{cifra(año.importe)}</span>
+                          {/* Sin transición de altura: es una medida, no algo que se mueva. */}
+                          <div
+                            ref={medidas({ height: `${(año.importe / mayor) * 86}%` })}
+                            className={cn(
+                              "border-foreground/25 mt-1 min-h-0.5 rounded-t-sm border-b",
+                              año.anio === esteAño - 1
+                                ? "bg-primary"
+                                : enCurso
+                                  ? "bg-primary-soft ring-primary-line-strong ring-1 ring-inset"
+                                  : "bg-primary-ramp-2",
+                            )}
+                          />
+                        </div>
+                        <p className={cn("mt-1.5", año.anio === esteAño - 1 && "font-semibold")}>{año.anio}</p>
+                        <p className="text-tf-meta text-muted-foreground">{formatNumber(año.contratos)}</p>
+                      </li>
+                    </Pista>
+                  );
+                })}
+              </ol>
+            </div>
+            <div className="text-tf-meta text-muted-foreground mt-3 flex flex-wrap items-center justify-between gap-x-5 gap-y-1">
+              <p>{unidad} y, debajo del año, número de contratos.</p>
+              <p className="inline-flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="bg-primary-soft ring-primary-line-strong size-3 flex-none rounded-sm ring-1 ring-inset"
+                />
+                <span>Año en curso · dato parcial</span>
+              </p>
+            </div>
+            {/* `sr-only` en un envoltorio y no en la tabla: una tabla no encoge por
+                debajo de su contenido y ensancharía la caja con scroll que la contuviera. */}
+            <div className="sr-only">
+              <table>
+                <caption>Lo que ha ganado cada año</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Año</th>
+                    <th scope="col">Contratos</th>
+                    <th scope="col">Importe</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {años.map((año) => (
+                    <tr key={año.anio}>
+                      <th scope="row">{año.anio}</th>
+                      <td>{formatNumber(año.contratos)}</td>
+                      <td>{formatCurrency(año.importe)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : (
+          <p className="text-tf-body text-muted-foreground py-6 text-center">Ninguno de sus contratos dice su fecha.</p>
+        )}
       </div>
-
-      {/* `sr-only` en un envoltorio y no en la tabla: una tabla no encoge por
-          debajo de su contenido, así que seguía midiendo su ancho entero fuera
-          de pantalla y ensanchaba la caja con scroll que la contuviera. */}
-      <div className="sr-only">
-        <table>
-          <caption>Evolución anual de adjudicaciones</caption>
-          <thead>
-            <tr>
-              <th>Año</th>
-              <th>Adjudicaciones</th>
-              <th>Importe</th>
-              <th>Estado</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((row) => (
-              <tr key={row.anio}>
-                <td>{row.anio}</td>
-                <td>{row.contratos}</td>
-                <td>{row.importe}</td>
-                <td>{row.anio === currentYear ? "Año en curso, dato parcial" : "Ejercicio completo"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    </Seccion>
   );
 }

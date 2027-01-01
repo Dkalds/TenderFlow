@@ -35,7 +35,7 @@ from services.competitive.batallas import (
 )
 from services.precalculo import Precalculo, PrecalculoPorDimension
 from services.puntuaciones_acta import perfil_por_criterio
-from shared.dates import ANIO_MINIMO_PLAUSIBLE, a_fecha
+from shared.dates import ANIO_MINIMO_PLAUSIBLE, a_fecha, hoy_peninsular
 from shared.metric_scope import MetricScope
 from shared.numeric import formatear_numero
 
@@ -128,9 +128,11 @@ SCOPE_GLOBAL = Precalculo("cm_scope_v2", TypeAdapter(MetricScope), metric_scope)
 
 
 def _fecha_adjudicacion_plausible(row: mercado_repo.Fila) -> date | None:
-    """La fecha de adjudicación, o ``None`` si falta o su año es imposible («0025»)."""
+    """La fecha de adjudicación, o ``None`` si falta o es imposible («0025», «2033»)."""
     fecha = a_fecha(row.get("fecha_adjudicacion"))
-    return fecha if fecha is not None and fecha.year >= ANIO_MINIMO_PLAUSIBLE else None
+    if fecha is None or fecha.year < ANIO_MINIMO_PLAUSIBLE or fecha > hoy_peninsular():
+        return None
+    return fecha
 
 
 def _pct(value: float, total: float) -> float:
@@ -694,21 +696,25 @@ def _construir_participaciones_ute(
 
 
 def _contratos_recientes(scope_rows: list[mercado_repo.Fila]) -> list[dict[str, object]]:
-    """Las 12 adjudicaciones más recientes del alcance, con su baja comparable."""
+    """Las 12 adjudicaciones más recientes del alcance, con su baja comparable.
+
+    Una fecha imposible cuenta como sin fecha, y va la última.
+    """
+    recientes = sorted(
+        ((_fecha_adjudicacion_plausible(row), row) for row in scope_rows),
+        key=lambda par: par[0] or date.min,
+        reverse=True,
+    )
     return [
         {
             "licitacion_id": row["licitacion_id"],
             "titulo": row.get("titulo"),
             "organo_contratacion": row.get("organo_contratacion"),
-            "fecha_adjudicacion": row.get("fecha_adjudicacion"),
+            "fecha_adjudicacion": fecha.isoformat() if fecha else None,
             "importe_adjudicado": row.get("importe_adjudicado"),
             "baja_pct": _baja_pct(row),
         }
-        for row in sorted(
-            scope_rows,
-            key=lambda item: str(item.get("fecha_adjudicacion") or ""),
-            reverse=True,
-        )[:12]
+        for fecha, row in recientes[:12]
     ]
 
 

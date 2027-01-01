@@ -229,6 +229,14 @@ describe("el marco y las cotas", () => {
     expect(ratioContraste(tinta, color("claro", superficie))).toBeGreaterThanOrEqual(AA_TEXTO);
   });
 
+  // El mapa de Competencia (`competencia/_lib/preguntas.ts`): tinta de marco en los países claros.
+  it.each(["cumbre-media", "territorio", "territorio-cae"])("--rail pasa 4,5:1 sobre --%s", (pais) => {
+    expect(ratioContraste(color("claro", "rail"), color("claro", pais))).toBeGreaterThanOrEqual(AA_TEXTO);
+  });
+  it("--rail-muted pasa 4,5:1 sobre --rio-5, el país sin datos", () => {
+    expect(ratioContraste(color("claro", "rail-muted"), color("claro", "rio-5"))).toBeGreaterThanOrEqual(AA_TEXTO);
+  });
+
   it.each(["cota-hot", "cota-warm", "cota-cold", "cota-skip"])(
     "--%s-foreground pasa 4,5:1 sobre su cota en los dos temas",
     (cota) => {

@@ -1,5 +1,6 @@
-import { TableCell } from "@/components/ui/table";
-import { formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
+
+import { CELDA } from "@/app/(dashboard)/competencia/_components/competidores/piezas";
 
 import type { CompanyAward } from "./company-profile-types";
 
@@ -15,12 +16,9 @@ export function CeldaPresupuesto({ award }: { award: CompanyAward }) {
   // Se comparan formateados: la base sin IVA y el importe difieren en decimales de float4.
   const otroExpediente = award.presupuesto_licitacion != null && expediente !== presupuesto;
   return (
-    <TableCell numeric>
+    <td className={cn(CELDA, "text-right whitespace-nowrap max-lg:hidden")}>
       <p>{presupuesto}</p>
-      {/* nowrap: la tabla ya se desplaza en horizontal; partida, la línea dejaba filas de alto desigual. */}
-      {otroExpediente ? (
-        <p className="text-tf-meta text-muted-foreground whitespace-nowrap">Expediente: {expediente}</p>
-      ) : null}
-    </TableCell>
+      {otroExpediente ? <p className="text-tf-meta text-muted-foreground">Expediente: {expediente}</p> : null}
+    </td>
   );
 }

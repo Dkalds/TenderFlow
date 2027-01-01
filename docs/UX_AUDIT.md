@@ -312,6 +312,28 @@ botón de encender.
   dicen lo mismo. Con el teclado se llega a todo por ellas y por las listas: los puntos
   no son paradas de foco.
 
+## Competencia, un mapa (2027-01-01)
+
+El dueño pidió que al entrar se vea de un vistazo quién es la competencia, qué está
+haciendo, las cuotas, la concentración, quién baja más y quién menos, y que de ahí se
+llegue al resumen de una empresa y a su análisis completo.
+
+- **Cuatro preguntas sobre el mismo mapa** (quién manda, cuánto se concentra, quién baja
+  más y menos, quién crece y quién cae): cambian el titular y el color, no el tamaño ni
+  la empresa elegida. Cada botón ya lleva su respuesta corta.
+- **Abre con lo que vende la organización** y los últimos 12 meses. La tecnología y el
+  periodo son de la pantalla, no del ámbito; con fechas en el ámbito mandan esas, y sin
+  nada que acote se ve todo y no se ofrece periodo.
+- **Un clic, el resumen; otro, el análisis.** El resumen está al lado del mapa (debajo,
+  por debajo de `xl`) y ahí llega cualquier empresa de la pantalla. Comparar usa el
+  mismo sitio. El análisis se abre con la tecnología y el periodo que se miraban.
+- **Con menos de cinco contratos comparables no hay baja media de una empresa**, y se
+  dice «Pocos datos».
+- **El análisis tiene la misma forma**: los organismos que le compran, en el mapa; al
+  lado, sus cifras o las del organismo pulsado. Identidad y Contra mí siguen en sus
+  pestañas, y «Todo su histórico» es una opción más del periodo.
+- UTE, Empresas y Revisión no cambian.
+
 ## Un sitio por dato (2026-10-12 a 2026-12-31)
 
 - **Empresas es una vista de Competencia**, con Revisión al lado. `/empresas` y sus

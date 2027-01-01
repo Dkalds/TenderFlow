@@ -2,60 +2,59 @@ import { test, expect } from "@playwright/test";
 import { SEED_ADJUDICATARIAS } from "./fixtures";
 
 /**
- * Competencia: quién gana en el ámbito y el perfil de una adjudicataria.
+ * Competencia: quién gana, qué responde cada pregunta y el resumen de una empresa.
  *
  * Con la sesión del proyecto (el usuario del seed) y no con una cuenta
- * desechable: el recorrido solo lee. Abrir un perfil no escribe nada —la
- * empresa abierta es estado de la pantalla, ni siquiera va a la URL—, así que
- * no hay nada que aislar.
+ * desechable: el recorrido solo lee. Elegir una empresa no escribe nada —es
+ * estado de la pantalla, ni siquiera va a la URL—, así que no hay nada que aislar.
  *
  * El seed trae tres adjudicaciones y ningún maestro de empresas. Por eso el
- * perfil que se abre es el de una adjudicataria «sin identidad»: sus cifras
- * del ámbito y la salida a Empresas, sin dónde gana, quién le compra ni cómo
- * le ha ido contra ti, que piden una empresa resuelta. Lo que se afirma es lo
+ * resumen que se abre es el de una adjudicataria «sin identidad»: sus cifras
+ * del ámbito y la salida a Empresas, sin qué se le acaba, cómo le ha ido contra ti
+ * ni análisis completo, que piden una empresa resuelta. Lo que se afirma es lo
  * que hay.
  */
 
-const [PRIMERA, SEGUNDA] = SEED_ADJUDICATARIAS;
+// La pantalla quita la forma jurídica: «SecureTech Solutions». El mapa y los titulares
+// usan además la marca a secas: «SecureTech».
+const [PRIMERA, SEGUNDA] = SEED_ADJUDICATARIAS.map((nombre) => nombre.replace(/ S\.[AL]\.$/, ""));
+const MARCAS = ["Servidores Ibéricos", "SecureTech", "CertISO"] as const;
 
-test("el ranking lista las adjudicatarias del seed y abre el perfil de la que se pulsa", async ({ page }) => {
+test("el mapa dice quién gana, y al pulsar una empresa enseña su resumen", async ({ page }) => {
   // CU-18
   await page.goto("/competencia");
 
-  // ── Quién gana ───────────────────────────────────────────────────────────
-  const ranking = page.getByRole("table", { name: /^Ranking de competidores/ });
-  await expect(ranking).toBeVisible({ timeout: 20_000 });
-  for (const empresa of SEED_ADJUDICATARIAS) {
-    await expect(ranking.getByRole("button", { name: empresa, exact: true })).toBeVisible();
+  // ── De un vistazo ────────────────────────────────────────────────────────
+  const portada = page.getByRole("region", { name: "El mapa de tu competencia" });
+  await expect(portada.getByRole("heading", { level: 2 })).toContainText(`${MARCAS[0]} se lleva`, { timeout: 20_000 });
+  const mapa = portada.getByRole("group", { name: /^Mapa de la competencia/ });
+  for (const empresa of MARCAS) {
+    await expect(mapa.getByRole("button", { name: new RegExp(`^${empresa}: 1 contrato`) })).toBeVisible();
   }
 
-  // La pantalla abre con el perfil de la primera por importe.
-  const perfilInicial = page.getByRole("region", { name: `Perfil de ${PRIMERA}` });
-  await expect(perfilInicial).toBeVisible();
+  // Otra pregunta cambia la respuesta, no la pantalla.
+  const pregunta = portada.getByRole("button", { name: /^Quién baja más y menos/ });
+  await pregunta.click();
+  await expect(pregunta).toHaveAttribute("aria-pressed", "true");
+  await expect(portada.getByRole("heading", { level: 2 })).toContainText("Todavía no hay bajas suficientes");
 
-  // ── Abrir el perfil de otra ──────────────────────────────────────────────
-  const boton = ranking.getByRole("button", { name: SEGUNDA, exact: true });
-  await expect(boton).toHaveAttribute("aria-pressed", "false");
-  await boton.click();
+  // ── El resumen: abre con la primera y cambia con la que se pulsa ─────────
+  const resumen = page.getByRole("complementary", { name: "Resumen de la empresa elegida" });
+  await expect(resumen.getByRole("heading", { level: 3, name: PRIMERA })).toBeVisible();
 
-  const perfil = page.getByRole("region", { name: `Perfil de ${SEGUNDA}` });
-  await expect(perfil).toBeVisible();
-  await expect(perfil.getByRole("heading", { level: 2, name: SEGUNDA })).toBeVisible();
-  await expect(boton).toHaveAttribute("aria-pressed", "true");
-  // Un perfil a la vez: el de la primera se ha ido.
-  await expect(perfilInicial).toHaveCount(0);
-
-  // Sus adjudicaciones en el ámbito, y por dónde seguir.
-  await expect(perfil.getByText("Importe adjudicado")).toBeVisible();
-  await expect(perfil.getByText("Expedientes ganados")).toBeVisible();
+  const todas = page.getByRole("region", { name: "Las 3 empresas que ganan aquí" });
+  await todas.getByRole("button", { name: SEGUNDA, exact: true }).click();
+  await expect(resumen.getByRole("heading", { level: 3, name: SEGUNDA })).toBeVisible();
+  await expect(resumen.getByText(/^N\.º 2 de 3 por importe/)).toBeVisible();
+  await expect(resumen.getByText("Adjudicado", { exact: true })).toBeVisible();
   // Empresas es una vista de este mismo espacio desde 2026-10.
-  await expect(perfil.getByRole("link", { name: "Buscarla en Empresas" })).toHaveAttribute(
+  await expect(resumen.getByRole("link", { name: "Buscarla en Empresas" })).toHaveAttribute(
     "href",
-    `/competencia?vista=empresas&q=${encodeURIComponent(SEGUNDA)}`,
+    `/competencia?vista=empresas&q=${encodeURIComponent(SEED_ADJUDICATARIAS[1])}`,
   );
 
-  // ── Cerrarlo ─────────────────────────────────────────────────────────────
-  await perfil.getByRole("button", { name: "Cerrar perfil del competidor" }).click();
-  await expect(perfil).toHaveCount(0);
-  await expect(boton).toHaveAttribute("aria-pressed", "false");
+  // ── Frente a otra ────────────────────────────────────────────────────────
+  await resumen.getByRole("button", { name: "Comparar" }).click();
+  await mapa.getByRole("button", { name: new RegExp(`^${MARCAS[2]}: `) }).click();
+  await expect(resumen.getByRole("table")).toContainText(MARCAS[2]);
 });

@@ -48,8 +48,8 @@ const SENTIDO_INICIAL = (key: EmpresaSortKey): "asc" | "desc" => (key === "nombr
 export default function EmpresasVista({ vista }: { vista: string }) {
   const { isAdmin, isLoading: sesionCargando } = useSession();
 
-  // Deep-link: `?q=` desde la ficha de un competidor sin identidad en el
-  // maestro (`competidor-perfil.tsx`) y desde el NIF o el nombre de cada
+  // Deep-link: `?q=` desde el resumen de un competidor sin identidad en el
+  // maestro (`competidores/resumen-empresa.tsx`) y desde el NIF o el nombre de cada
   // identidad de su dossier («Ver en el maestro»). Se marca en el buscador
   // mientras no se toque, para que se vea de dónde sale el filtro con el que se
   // ha aterrizado.

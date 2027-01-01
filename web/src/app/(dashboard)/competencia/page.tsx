@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { VistaMarcoEsqueleto } from "@/components/layout/marco-esqueleto";
 import { SpaceShell, useSpaceView } from "@/components/layout/space-shell";
 import { VistaEsqueleto } from "@/components/layout/space-shell-esqueleto";
 import { useEmpresasStats } from "@/hooks/use-empresas-stats";
@@ -20,11 +21,10 @@ import { EmpresasEsqueleto } from "./_components/empresas-esqueleto";
  * entre sí; ninguna función se ha quedado por el camino, y la cola sigue
  * reservada a administradores (lo dice su vista y lo impone la API).
  *
- * Las vistas de análisis van «primero el dibujo, después la lista»:
- * Competidores abre con el reparto y el mapa, UTE es una red de alianzas. Las
- * de identidad gobiernan su superficie entera (`bleed`: el maestro y la ficha
- * llevan cada uno su scroll) y traen a la cabecera la línea de contexto del
- * maestro. El contador de la cola va en su pestaña desde cualquier vista: quien
+ * La cabecera va sobre el marco porque Competidores abre con su propia banda
+ * oscura, el mapa de la competencia. Competidores y las dos de identidad llevan
+ * su propio scroll (`bleed`); estas traen además a la cabecera la línea de
+ * contexto del maestro. El contador de la cola va en su pestaña desde cualquier vista: quien
  * no entra en ella también tiene que saber que hay coincidencias esperando.
  *
  * Los cuerpos viven en `_components/`, no en los `page.tsx` de las rutas
@@ -34,13 +34,11 @@ import { EmpresasEsqueleto } from "./_components/empresas-esqueleto";
  * preserva los enlaces guardados es el redirect, no el fichero.
  */
 
-// El mismo esqueleto que pinta `loading.tsx` de la ruta: la vista aparece donde
+// Los mismos esqueletos que pinta `loading.tsx` de la ruta: la vista aparece donde
 // estaba, sin un segundo salto al llegar su chunk.
-const loading = () => <VistaEsqueleto />;
-
 const VIEWS: Record<string, React.ComponentType> = {
-  competidores: dynamic(() => import("./_components/competidores-view"), { loading }),
-  utes: dynamic(() => import("./_components/utes-view"), { loading }),
+  competidores: dynamic(() => import("./_components/competidores-view"), { loading: VistaMarcoEsqueleto }),
+  utes: dynamic(() => import("./_components/utes-view"), { loading: () => <VistaEsqueleto /> }),
 };
 
 const EmpresasVista = dynamic(() => import("./_components/empresas-vista"), { loading: EmpresasEsqueleto });
@@ -63,7 +61,8 @@ export default function CompetenciaPage() {
       onViewChange={setView}
       viewBadges={{ revision: pendientes > 0 ? formatNumber(pendientes) : undefined }}
       actions={identidad ? <EmpresasContexto onAbrirCola={() => setView("revision")} /> : undefined}
-      bleed={identidad}
+      marco
+      bleed={view !== "utes"}
     >
       {identidad ? <EmpresasVista vista={view} /> : <View />}
     </SpaceShell>

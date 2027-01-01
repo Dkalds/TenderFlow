@@ -21,9 +21,9 @@ describe("CompanyUteParticipations", () => {
     render(<CompanyUteParticipations participations={participations} companyName="Ejemplo Digital" />);
 
     for (const texto of [
-      "Participación en UTEs",
+      "Participa en 2 UTE",
       GAMMA,
-      "Sistemas Beta",
+      "Con Sistemas Beta",
       "Sin otros miembros identificados",
       "2 adjudicaciones de la UTE",
       "1 adjudicación de la UTE",
@@ -40,9 +40,7 @@ describe("CompanyUteParticipations", () => {
     expect(note).toHaveTextContent("Importes adicionales, no un desglose de los totales");
     expect(note).toHaveTextContent(/Nada de lo que aparece aquí está incluido en el importe adjudicado/i);
     expect(note).toHaveTextContent(/contaría el mismo dinero dos veces/i);
-    expect(
-      screen.getByText(/Los totales del dossier miden solo lo adjudicado directamente a Ejemplo Digital/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/lo adjudicado va a su nombre/)).toBeInTheDocument();
     // 270.000 € sería la suma prohibida de las dos UTE.
     expect(screen.queryByText(/270/)).not.toBeInTheDocument();
   });

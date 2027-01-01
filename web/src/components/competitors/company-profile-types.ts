@@ -1,7 +1,6 @@
 "use client";
 
 import type { Schemas } from "@/lib/api-types";
-import { formatPercent } from "@/lib/utils";
 
 /*
  * El dossier de `GET /competitive/empresas/{empresa_id}/perfil`, con las
@@ -69,46 +68,4 @@ const CPV_FAMILY_LABELS: Record<string, string> = {
 export function cpvFamilyLabel(code: string | null | undefined): string {
   if (!code) return "Familia CPV sin identificar";
   return CPV_FAMILY_LABELS[code] ?? `Familia CPV ${code}`;
-}
-
-/**
- * La variación frente al periodo anterior, en neutro: que un competidor crezca
- * no es ni bueno ni malo para quien mira, así que no lleva verde ni rojo. Sin
- * variación, el detalle de la cifra.
- */
-export function variacionFrenteAnterior(delta: number | null | undefined, detalle?: string): string | undefined {
-  if (delta == null) return detalle;
-  return `${delta >= 0 ? "+" : ""}${formatPercent(delta)} frente al periodo anterior`;
-}
-
-export function buildExecutiveSummary(profile: CompanyProfileData): string {
-  const parts: string[] = [];
-  const topCpv = profile.por_cpv?.[0];
-  const topRegion = profile.por_ccaa?.[0];
-  const concentration = profile.concentracion_clientes;
-  const delta = profile.comparacion.variacion_importe_pct;
-
-  if (topCpv) {
-    parts.push(
-      `Su actividad se concentra en ${cpvFamilyLabel(topCpv.codigo)} (${topCpv.cuota_empresa_pct.toFixed(0)}% del importe)`,
-    );
-  }
-  if (topRegion) {
-    parts.push(`opera principalmente en ${topRegion.label} (${topRegion.cuota_empresa_pct.toFixed(0)}%)`);
-  }
-  if (concentration.organo_principal) {
-    parts.push(
-      `y su principal cliente es ${concentration.organo_principal} (${concentration.top1_importe_pct.toFixed(0)}% del importe)`,
-    );
-  }
-  if (delta != null) {
-    parts.push(
-      `El volumen adjudicado ${delta >= 0 ? "crece" : "retrocede"} un ${formatPercent(Math.abs(delta))} frente al periodo comparable`,
-    );
-  }
-
-  if (parts.length === 0) {
-    return "Todavía no hay suficiente cobertura para describir la operativa de esta empresa.";
-  }
-  return `${parts.join("; ")}.`;
 }
