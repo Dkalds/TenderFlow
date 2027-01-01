@@ -147,8 +147,8 @@ def _run_tech_signal_merge() -> None:
     Sin ids, ``merge_doc_signals`` ya no barre todas las licitaciones con
     señal: ``list_signals_for_merge`` selecciona solo las que tienen alguna
     señal sin ``merged_at`` o cuyo resumen (``ml_tecnologias``/
-    ``ml_proba_max``/``ml_tech_principal``) está a NULL o no contiene la
-    tecnología detectada. Desde 2026-09-14 las cuatro columnas ML están en
+    ``ml_proba_max``/``ml_tech_principal``) está a NULL, no contiene la
+    tecnología detectada o perdió el peso de lo leído en el anuncio. Desde 2026-09-14 las cuatro columnas ML están en
     ``_LIC_COALESCE_UPDATE_FIELDS`` (``db/upsert.py``), así que una re-ingesta
     ya no las nulea; lo que queda por sanar aquí son los caminos que
     reescriben el resumen por UPDATE explícito sin la señal:
