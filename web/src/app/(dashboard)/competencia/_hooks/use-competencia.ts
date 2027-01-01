@@ -76,7 +76,10 @@ export function useCompetencia() {
   const [comparada, setComparada] = useState<string | null>(null);
   const [eligiendo, setEligiendo] = useState(false);
 
-  const propias = (hidratado ? ajustes.data?.tecnologias : undefined) ?? SIN_TECNOLOGIAS;
+  const casa = hidratado ? ajustes.data : undefined;
+  // Las fichas de tu organización; `null` mientras no se sabe.
+  const tuyas = useMemo(() => (casa?.empresas_propias ? new Set(casa.empresas_propias) : null), [casa]);
+  const propias = casa?.tecnologias ?? SIN_TECNOLOGIAS;
   const { opciones, elegido, tecnologias } = enfoque(foco, delAmbito, propias);
   const acotado = tecnologias.length > 0 || ACOTAN.some((param) => param !== "tecnologia" && ambito[param]);
   const tramoPedido = tramoDe(clave, { delAmbito: rango, acotado });
@@ -175,6 +178,8 @@ export function useCompetencia() {
 
     vigiladas,
     movimientos,
+    tuyas,
+    sinNifPropio: casa?.sin_nif_propio ?? false,
   };
 }
 

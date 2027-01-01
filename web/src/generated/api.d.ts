@@ -16819,6 +16819,8 @@ export interface components {
             /** Cpvs */
             cpvs?: string[];
             datos_licitador?: components["schemas"]["DatosLicitador"] | null;
+            /** Empresas Propias */
+            empresas_propias?: number[];
             /** Importe Max */
             importe_max?: number | null;
             /** Importe Min */
@@ -16837,6 +16839,11 @@ export interface components {
             };
             /** Procedimientos Excluidos */
             procedimientos_excluidos?: string[];
+            /**
+             * Sin Nif Propio
+             * @default false
+             */
+            sin_nif_propio: boolean;
             /** Tecnologias */
             tecnologias?: string[];
             /** Tecnologias Disponibles */

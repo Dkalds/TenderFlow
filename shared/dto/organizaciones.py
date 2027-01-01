@@ -326,6 +326,11 @@ class OrganizationSettingsOut(OrganizationSettings):
     probabilidades_etapa_default: dict[str, int] = Field(
         default_factory=lambda: dict(PROBABILIDADES_ETAPA_DEFAULT)
     )
+    #: ``empresa_id`` de las fichas del maestro que son de la organización. Los NIF
+    #: solo los leen owner y admin; cuál de las que ganan es la suya, cualquiera.
+    empresas_propias: list[int] = Field(default_factory=list)
+    #: No ha declarado ningún NIF: que no haya fichas no dice que no haya ganado nada.
+    sin_nif_propio: bool = False
 
 
 # ── ANCLA S1 — identidad y equipo (invitaciones, proveedores OAuth) ────────

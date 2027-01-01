@@ -361,6 +361,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   año antes. Elige tecnología, periodo y si mira el importe o los contratos.
 - Pulsa una empresa, en el mapa o en las listas, y lee su resumen; desde ahí la
   vigila, la compara con otra o abre su análisis completo, con el mismo periodo.
+- En la tabla ve señalada la suya con su puesto, aunque no esté entre las primeras;
+  si la organización no ha declarado su NIF, ve dónde se hace. Lo ve cualquiera del
+  equipo, aunque no pueda leer los NIF.
 - En el análisis ve qué organismos le compran y pulsa uno para ver sus contratos,
   qué se le acaba en doce meses y cómo ha ido cada año. Puede mirar todo su
   histórico, sin los filtros de su ámbito.
@@ -485,7 +488,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   pliegos citados.
 - Ve qué filtros se leyeron de la frase, además del ámbito, y quita el que
   sobre. Los anuncios que tienen todas sus palabras van aparte de los que solo
-  tienen una parte.
+  tienen una parte. De cada uno ve en qué páginas de sus pliegos está lo que
+  busca, y abre cualquiera de ellas.
 - Convierte la búsqueda en alerta: casa los mismos anuncios mientras estén a
   tiempo, con los filtros de la frase. Una regla guarda un valor por filtro: si
   la frase trae dos (Sevilla o Cádiz), se lo dice antes. La comunidad de una
@@ -499,6 +503,11 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   llega de cada cifra a sus contratos. Una pregunta que ya dice qué contratos
   busca no hereda los filtros de la anterior. Lo dudoso va aparte y con su
   motivo. Si no quiere que la IA lea la frase, la busca como palabras.
+- La respuesta llega dibujada. Ve cuántos contratos deja cada filtro y, si no
+  queda ninguno, cuál soltar. Elige un sector o un mes en el dibujo, mueve la baja
+  mínima o la fecha de vencimiento y ve al momento cuántos entran. De una suma ve
+  qué contratos la forman y aparta los que quiera para rehacer la cuenta. Si el
+  dibujo falla, la respuesta se lee igual.
 
 ### CU-24 — Ver el trabajo del equipo desde Dirección
 
@@ -1099,12 +1108,12 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-15** Exportar mis datos y borrar mi cuenta | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | — |
 | **CU-16** Exportar el ámbito a CSV | — | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | — |
 | **CU-17** Ajustar mi perfil de puntuación | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [recorrido-perfil.spec.ts](../web/e2e/recorrido-perfil.spec.ts) | [test_me_profile_routes.py](../tests/test_me_profile_routes.py)<br>[test_para_ti.py](../tests/test_para_ti.py)<br>[test_s3_lotes_api.py](../tests/test_s3_lotes_api.py)<br>[test_s3_pesos_propuestos.py](../tests/test_s3_pesos_propuestos.py)<br>[test_scoring_preview.py](../tests/test_scoring_preview.py)<br>[test_v203_perfil_por_organizacion.py](../tests/test_v203_perfil_por_organizacion.py)<br>[test_v243_perfil_y_entrega.py](../tests/test_v243_perfil_y_entrega.py)<br>[pagina-perfil.test.tsx](../web/src/app/(dashboard)/mi-perfil/__tests__/pagina-perfil.test.tsx)<br>[pesos-propuestos-card.test.tsx](../web/src/app/(dashboard)/mi-perfil/__tests__/pesos-propuestos-card.test.tsx)<br>[tus-datos.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/tus-datos.test.tsx)<br>[page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx)<br>[use-radar-consola.test.tsx](../web/src/app/(dashboard)/radar/_hooks/__tests__/use-radar-consola.test.tsx)<br>[use-radar.test.tsx](../web/src/hooks/__tests__/use-radar.test.tsx) |
-| **CU-18** Estudiar a la competencia | [test_escenario_competencia.py](../tests/test_escenario_competencia.py) (x3) | [recorrido-competencia.spec.ts](../web/e2e/recorrido-competencia.spec.ts) | — |
+| **CU-18** Estudiar a la competencia | [test_escenario_competencia.py](../tests/test_escenario_competencia.py) (x4) | [recorrido-competencia.spec.ts](../web/e2e/recorrido-competencia.spec.ts) | — |
 | **CU-19** Gobernar mi cuenta: preferencias, sesiones y contraseña | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | [avisos-y-cuenta.spec.ts](../web/e2e/avisos-y-cuenta.spec.ts) | [test_repaso_avisos_integracion.py](../tests/test_repaso_avisos_integracion.py)<br>[avisos-view.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/avisos/__tests__/avisos-view.test.tsx)<br>[cambio-contrasena.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/cambio-contrasena.test.tsx)<br>[cuenta-view.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/cuenta-view.test.tsx) |
 | **CU-20** Gestionar la plataforma como administrador | [test_escenario_alta_tras_concesion.py](../tests/test_escenario_alta_tras_concesion.py)<br>[test_escenario_revision_datos.py](../tests/test_escenario_revision_datos.py) (x5) | [admin-guard.spec.ts](../web/e2e/admin-guard.spec.ts) | [test_admin_api_keys_route.py](../tests/test_admin_api_keys_route.py)<br>[test_admin_ia.py](../tests/test_admin_ia.py)<br>[test_ficha_de_persona.py](../tests/test_ficha_de_persona.py)<br>[test_unit_admin_revision.py](../tests/test_unit_admin_revision.py)<br>[claves-instancia-card.test.tsx](../web/src/app/(dashboard)/ops/_components/__tests__/claves-instancia-card.test.tsx) |
 | **CU-21** Descubrir el producto en la web pública | — | [seo.spec.ts](../web/e2e/seo.spec.ts) | — |
 | **CU-22** Leer el pliego con la cita delante | [test_escenario_pliego_rectificado.py](../tests/test_escenario_pliego_rectificado.py) | [pagina-cita.spec.ts](../web/e2e/pagina-cita.spec.ts) | — |
-| **CU-23** Preguntar al Investigador en lenguaje natural | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [recorrido-investigador.spec.ts](../web/e2e/recorrido-investigador.spec.ts) (x2) | [preguntas-componentes.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/preguntas-componentes.test.tsx)<br>[use-preguntas.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/use-preguntas.test.tsx) |
+| **CU-23** Preguntar al Investigador en lenguaje natural | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [recorrido-investigador.spec.ts](../web/e2e/recorrido-investigador.spec.ts) (x3) | [dibujos.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/dibujos.test.tsx)<br>[pasos.test.ts](../web/src/app/(dashboard)/investigador/__tests__/pasos.test.ts)<br>[preguntas-componentes.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/preguntas-componentes.test.tsx)<br>[use-preguntas.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/use-preguntas.test.tsx) |
 | **CU-24** Ver el trabajo del equipo desde Dirección | [test_escenario_capacidad.py](../tests/test_escenario_capacidad.py)<br>[test_escenario_documentos_oferta.py](../tests/test_escenario_documentos_oferta.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-direccion.spec.ts](../web/e2e/recorrido-direccion.spec.ts) | [test_pursuits_filtros_tablero.py](../tests/test_pursuits_filtros_tablero.py)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[use-cuadro-direccion.test.tsx](../web/src/app/(dashboard)/direccion/_hooks/__tests__/use-cuadro-direccion.test.tsx) |
 | **CU-25** Proteger mi cuenta con la verificación en dos pasos | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | — | [segundo-paso.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/segundo-paso.test.tsx) |
 | **CU-26** Salir, traspasar o borrar una organización | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | — | [ciclo-organizacion.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/ciclo-organizacion.test.tsx) |

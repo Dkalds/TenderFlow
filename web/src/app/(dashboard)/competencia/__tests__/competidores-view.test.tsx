@@ -6,7 +6,7 @@
  * su análisis.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import type { Schemas } from "@/lib/api-types";
 import { conAmbito } from "@/test/con-ambito";
@@ -26,6 +26,7 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 1,
+  useOrganizacionPersonal: () => false,
   organizacionResuelta: () => true,
 }));
 vi.mock("@/hooks/use-organization-settings", () => ({ useOrganizationSettings: ajustes }));
@@ -295,6 +296,78 @@ describe("las que vigilas", () => {
     await titulo("Beta Consulting");
     expect(marco.getByText("Fuera del mapa:")).toBeInTheDocument();
     expect(marco.getByRole("link", { name: "Lejana Servicios" })).toHaveAttribute("href", "/competencia/empresa/99");
+  });
+});
+
+describe("tu empresa en la tabla", () => {
+  /** Los ajustes de la organización, con sus fichas del maestro. */
+  const deLaCasa = (cambios: Partial<Schemas["OrganizationSettingsOut"]>) =>
+    ajustes.mockReturnValue({ data: { tecnologias: ["SAP"], ...cambios }, isPending: false });
+  const marcadas = () =>
+    tabla()
+      .getAllByRole("rowheader")
+      .filter((fila) => within(fila).queryByText("Tu empresa"))
+      .map((fila) => within(fila).getByRole("button").textContent);
+
+  it("va señalada, también si es una de las identidades que suma la agrupación", async () => {
+    deLaCasa({ empresas_propias: [8] });
+    await abrir();
+    expect(marcadas()).toEqual(["Acme Sistemas"]);
+    expect(tabla().queryByText(/tu empresa/)).not.toBeInTheDocument();
+  });
+
+  it("sale con su puesto aunque vaya detrás de las primeras", async () => {
+    deLaCasa({ empresas_propias: [120] });
+    const otras = Array.from({ length: 20 }, (_, i) => ({
+      ...BETA,
+      nombre: `Empresa ${i + 1}`,
+      empresa_id: 101 + i,
+      importe: 1_000 - i,
+    }));
+    await abrir({ competitors: [...COMPETIDORES.competitors!, ...otras], total_empresas: 23 });
+    expect(marcadas()).toEqual(["Empresa 20"]);
+    expect(tabla().getAllByRole("rowheader")).toHaveLength(13);
+    expect(tabla().getAllByRole("rowheader").at(-1)).toHaveTextContent(/^23Empresa 20/);
+    expect(tabla().getByText("13 de 23 empresas")).toBeInTheDocument();
+    fireEvent.click(tabla().getByRole("button", { name: "Ver las 23 empresas" }));
+    expect(tabla().getAllByRole("rowheader")).toHaveLength(23);
+    expect(tabla().getByRole("button", { name: "Ver solo las primeras" })).toBeInTheDocument();
+    cleanup();
+
+    // Con trece y la tuya la última ya se ven todas: no hay más que enseñar.
+    deLaCasa({ empresas_propias: [110] });
+    await abrir({ competitors: [...COMPETIDORES.competitors!, ...otras.slice(0, 10)], total_empresas: 13 });
+    expect(tabla().getByText("13 de 13 empresas")).toBeInTheDocument();
+    expect(tabla().queryByRole("button", { name: /^Ver las/ })).not.toBeInTheDocument();
+  });
+
+  it("mientras no se sabe cuál es, ni la señala ni dice que no esté", async () => {
+    deLaCasa({});
+    await abrir();
+    expect(marcadas()).toEqual([]);
+    expect(tabla().queryByText(/tu empresa/i)).not.toBeInTheDocument();
+  });
+
+  it("si falta el NIF, dice dónde se declara; si no está entre ellas, también lo dice", async () => {
+    deLaCasa({ empresas_propias: [], sin_nif_propio: true });
+    await abrir();
+    expect(marcadas()).toEqual([]);
+    expect(tabla().getByText(/Falta el NIF de tu empresa/)).toBeInTheDocument();
+    expect(tabla().getByRole("link", { name: "Declararlo en Equipo › Empresa" })).toHaveAttribute(
+      "href",
+      "/equipo?tab=organizacion#nif",
+    );
+    cleanup();
+
+    deLaCasa({ empresas_propias: [77], sin_nif_propio: false });
+    await abrir();
+    expect(marcadas()).toEqual([]);
+    expect(tabla().getByText("No encontramos tu empresa entre ellas.")).toBeInTheDocument();
+    cleanup();
+
+    // Si la lista viene recortada puede estar más abajo: no se dice que no gane.
+    await abrir({ total_empresas: 4321 });
+    expect(tabla().getByText("Tu empresa no está entre las 3 mayores.")).toBeInTheDocument();
   });
 });
 

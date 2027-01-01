@@ -384,6 +384,13 @@ describe("ScopeBar — en el Resumen", () => {
     expect(container.querySelector("header")).not.toHaveClass("transparente-en-mapa");
   });
 
+  it("en el Investigador sigue el fondo de su banda, sin ir encima de ella", () => {
+    const { container } = montar({ ruta: "/investigador" });
+    expect(container.firstElementChild).toHaveClass("dark", "barra-del-mapa");
+    expect(container.firstElementChild).not.toHaveClass("flota-en-mapa");
+    expect(container.querySelector("header")).not.toHaveClass("transparente-en-mapa");
+  });
+
   it("recupera su fondo en cuanto algo se desplaza por debajo", () => {
     // jsdom no trae `IntersectionObserver`: este da el centinela por desplazado nada más mirarlo.
     vi.stubGlobal(
