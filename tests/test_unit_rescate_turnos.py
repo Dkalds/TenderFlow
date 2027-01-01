@@ -211,8 +211,12 @@ def _noche(
         patch.object(
             rescate_turnos,
             "ultimo_run",
-            return_value=max(
-                (datetime.fromisoformat(str(r["created_at"])) for r in listado),
+            side_effect=lambda _r, _wf, token, job: max(
+                (
+                    datetime.fromisoformat(str(r["created_at"]))
+                    for r, (_, _, jobs) in zip(listado, runs, strict=True)
+                    if not job or jobs.get(job) != "skipped"
+                ),
                 default=ahora - timedelta(hours=20),
             ),
         ),
@@ -278,6 +282,57 @@ def test_los_reprocesos_corren_una_vez_y_donde_no_estorban_a_la_ingesta(
     relanza: bool,
 ) -> None:
     assert _noche(hora, runs, en_marcha=en_marcha) == ["reprocesos.yml"] * relanza
+
+
+@pytest.mark.parametrize(
+    ("reprocesos", "fallan", "relanza"),
+    [
+        ("skipped", set(), True),
+        ("success", {1}, False),
+        # Cedió, pero sin poder confirmarlo queda para la ronda siguiente.
+        ("skipped", {3}, False),
+    ],
+)
+def test_una_lectura_fallida_no_relanza_un_turno_hecho(
+    reprocesos: str, fallan: set[int], relanza: bool
+) -> None:
+    """``fallan``: qué lecturas de los jobs del run de las 02:13 no contesta GitHub."""
+    ahora = datetime(2026, 12, 6, 5, 10, tzinfo=UTC)
+    hecho = {
+        "id": 1,
+        "event": "workflow_dispatch",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-06T02:13:00Z",
+    }
+    de_ayer = hecho | {"id": 2, "created_at": "2026-12-05T02:13:00Z"}
+    lecturas = 0
+
+    def leer_de_github(ruta: str, _token: str) -> bytes:
+        nonlocal lecturas
+        if ruta.endswith("/jobs"):
+            jobs = {"puerta": "success", "reprocesos": "success"}
+            if "/runs/1/" in ruta:
+                lecturas += 1
+                if lecturas in fallan:
+                    raise TimeoutError
+                jobs["reprocesos"] = reprocesos
+            return json.dumps(
+                {"jobs": [{"name": n, "conclusion": c} for n, c in jobs.items()]}
+            ).encode()
+        if "/runs?" in ruta:
+            propios = [hecho, de_ayer] if "/reprocesos.yml/" in ruta else []
+            return json.dumps(runs_de_github(ruta, propios)).encode()
+        return json.dumps({"state": "active"}).encode()
+
+    with (
+        patch.object(github_actions, "_leer", leer_de_github),
+        patch.object(rescate_turnos, "record_event"),
+        patch.object(rescate_turnos, "dispatch_workflow", return_value=True) as dispatch,
+    ):
+        umbral = rescate_turnos.umbrales_del_vigia(ahora)["reprocesos.yml"]
+        rescate_turnos.rescatar({"reprocesos.yml": umbral}, **_REPO, ahora=lambda: ahora)
+    assert dispatch.called is relanza
 
 
 def test_los_reprocesos_esperan_a_todo_lo_que_les_haria_ceder() -> None:

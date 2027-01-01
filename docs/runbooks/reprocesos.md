@@ -135,7 +135,7 @@ encola el [vigía de turnos](observability-alerts.md#32-el-vigía-de-turnos), y 
 
 | Cómo acabó el run | ¿Turno hecho? |
 | --- | --- |
-| En marcha, o `reprocesos` en verde | sí, aunque soltara el sitio a mitad: guardó por dónde iba y sigue la noche siguiente |
+| En marcha, o `reprocesos` en verde | sí, aunque soltara el sitio ya dentro: lo que falte, todo si fue nada más entrar, sigue la noche siguiente. También cuenta un `deshacer` lanzado esa noche |
 | `puerta` en verde y `reprocesos` omitido, con el aviso «Turno cedido a la ingesta» | no: el vigía lo encola otra vez |
 | En rojo | no se relanza; lo reintenta el `schedule` tardío, si llega y no hay ingesta |
 | Apagado con `REPROCESOS_ENABLED=false` | sí: no se relanza |
@@ -156,7 +156,12 @@ en cola. Una vez dentro lo vuelve a mirar entre trozos, como mucho cada minuto, 
 suelta el turno; un trozo de los que bajan un ZIP mensual tarda de 4 a 15 min. El último
 paso lo mira solo al empezar: releer un mes entero son de 20 a 60 min, y una pasada de
 ingesta que llegue entonces espera en la cola a que acabe. Encolado a su hora, el run
-termina como muy tarde hacia las 04:45, que es cuando el vigía encola la pasada de las 04:23.
+termina, si agota todos sus topes, hacia las 05:00; el vigía encola la pasada de las 04:23
+entre las 04:43 y las 04:56, así que esperaría unos 15 min, y hasta 35 si GitHub la trae puntual.
+
+`relectura-pscp.yml` también cede si encuentra este workflow en marcha, y nadie lo relanza:
+si GitHub lo arranca el domingo entre las 02:12 y las 05:00, pasa al sábado siguiente. Si se
+repite, lanzalo a mano.
 
 Si la web de PLACSP va lenta (el 2026-12-30 tardó 36 min en un ZIP), la descarga se
 corta a los 50 min de pasada y ese mes se repite entero la noche siguiente. No es un

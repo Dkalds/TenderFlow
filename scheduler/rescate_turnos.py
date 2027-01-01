@@ -140,8 +140,8 @@ TURNOS: tuple[Turno, ...] = (
     ),
     # Cede a los que comparten con él el grupo `scrape`: relanzarlo con uno en marcha
     # sería ceder otra vez. Su tope es de 140 min y el vigía lo encola entre las 02:12 y
-    # las 02:25: con 110 cabe siempre a su hora, y lo que se pase de las 04:23 coincide
-    # con la gracia de esa pasada.
+    # las 02:25: con 110 cabe siempre a su hora (hasta las 02:33, si un despliegue reinicia
+    # las rondas). Lo que se pase de las 04:23 cae casi entero en la gracia de esa pasada.
     Turno(
         "reprocesos.yml",
         umbral_horas=26,
@@ -207,7 +207,11 @@ def _solo_cedio(turno: Turno, desde: datetime, *, repo: str, token: str) -> bool
     runs = (
         [r for r in leidos[1] if datetime.fromisoformat(r["created_at"]) >= desde] if leidos else []
     )
-    return bool(runs) and all(_cedio(turno, r, repo=repo, token=token) for r in runs)
+    if not runs or not all(_cedio(turno, r, repo=repo, token=token) for r in runs):
+        return False
+    # `job_acabo_bien` calla sus fallos de lectura, y un turno hecho pasaría por cedido.
+    trabajo = ultimo_run(repo, turno.workflow, token=token, job=turno.job)
+    return trabajo is not None and trabajo < desde
 
 
 def _cabe(turno: Turno, momento: datetime) -> bool:
