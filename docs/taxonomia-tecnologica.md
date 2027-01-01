@@ -255,6 +255,12 @@ predicho. Causas y reglas que las acotan, todas con test:
   portal de transparencia o de datos abiertos, y sus formas cooficiales), que
   cualquier pliego repite; en el título sigue contando, porque ahí nombra lo
   que se compra.
+- **Cuál es la principal** (2027-01-01): `ml_tech_principal` es la de más peso en el resumen, y
+  lo que solo dice el pliego entra entre 0,5 y 0,7. Suele quedar por debajo de lo que el LLM leyó
+  en el anuncio y de lo que ve el clasificador, que conservan su score. Entre palabras del
+  pliego, a igual score gana la tecnología con más términos. Con 90 contratos etiquetados a
+  ciegas, de 20 aciertos a entre 64 y 67. Lo ya fundido conserva su peso anterior hasta que se
+  rehaga.
 - **Modelo sin respaldo** (`TechnologyClassifier._corroborar`, 2026-10-31):
   una etiqueta de un tier ML que pasa su umbral solo se sirve si el texto trae
   alguna keyword suya o el CPV es 48/72. El modelo aprendió de keywords sobre

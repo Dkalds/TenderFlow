@@ -232,7 +232,7 @@ class TestMergePorLotes:
         )
         _senales({"META4": 0.8}, licitacion_id="GANA-ML")
         _senales({"DOCKER": 0.7}, licitacion_id="NUEVA")
-        _senales({"META4": 0.9}, licitacion_id="GANA-PLIEGO")
+        _senales({"META4": 0.9}, method="llm_metadata", licitacion_id="GANA-PLIEGO")
         _senales({"DOCKER": 0.6}, licitacion_id="BAJO-UMBRAL")
 
         result = merge_doc_signals()
@@ -285,7 +285,7 @@ class TestMergePorLotes:
             "licitaciones_candidatas": 1,
             "licitaciones_reparadas": 0,
         }
-        assert _resumen() == ("META4,SAP", "META4", pytest.approx(0.8))
+        assert _resumen() == ("META4,SAP", "META4", pytest.approx(0.54))
 
     def test_guardar_scores_salta_la_licitacion_que_ya_no_existe(self, repo):
         """La ingesta puede borrarla entre la lectura del lote y la escritura."""
@@ -319,6 +319,50 @@ def test_el_trigger_deriva_el_resumen(repo, filas, csv, principal, proba_max):
     with connect() as c:
         c.execute("DELETE FROM licitacion_tecnologia_score")
     assert _resumen() == (None, None, pytest.approx(proba_max))
+
+
+_PLIEGO = {"ADMIN_ELECTRONICA": 6, "CIBERSEGURIDAD": 9, "CLOUD_INFRA": 7}
+
+
+@pytest.mark.parametrize(
+    ("clasificador", "anuncio", "ficha", "principal"),
+    [
+        ({}, {}, {}, "CIBERSEGURIDAD"),
+        ({}, {}, {"ORACLE": 0.9}, "ORACLE"),
+        ({"CLOUD_INFRA": 0.8}, {}, {"ORACLE": 0.9}, "CLOUD_INFRA"),
+        ({"ADMIN_ELECTRONICA": 0.72}, {"GIS": 0.85}, {"ORACLE": 0.9}, "GIS"),
+    ],
+    ids=["mas-terminos", "ficha", "titulo", "anuncio"],
+)
+def test_la_principal_es_lo_que_se_compra_no_lo_que_mas_sale_en_el_pliego(
+    repo, clasificador, anuncio, ficha, principal
+):
+    """Un pliego largo nombra varias a score 1,0 y ganaba la primera del abecedario."""
+    _licitacion()
+    _filas_ml(*(("L1", t, p, 0.6) for t, p in clasificador.items()))
+    _senales(anuncio, method="llm_metadata")
+    _senales(ficha, method="llm")
+    repo.upsert_signals(
+        "L1",
+        method="keywords",
+        signal_version="v1",
+        scores={
+            t: TechSignal(score=1.0, matched_terms=[f"termino {i}" for i in range(n)])
+            for t, n in _PLIEGO.items()
+        },
+    )
+
+    merge_doc_signals(licitacion_ids=["L1"])
+
+    etiquetas, elegida, _ = _resumen()
+    assert elegida == principal
+    # Solo cambia el orden: no entra ni sale ninguna, y otra pasada deja lo mismo.
+    assert set(etiquetas.split(",")) == {*clasificador, *anuncio, *ficha, *_PLIEGO}
+    merge_doc_signals(licitacion_ids=["L1"])
+    assert _resumen()[:2] == (etiquetas, elegida)
+    assert merge_doc_signals()["licitaciones_candidatas"] == 0
+    # La fuerza en el Radar sale del score de la señal, que no se toca.
+    assert AggregateRepository().tech_signal_by_ids(["L1"]) == {"L1": 1.0}
 
 
 class TestSeleccionParaPuntuar:
@@ -726,4 +770,4 @@ class TestVetoDelLlmAlClasificador:
         merge_doc_signals(licitacion_ids=["L1"])
 
         assert repo.licitaciones_con_etiquetas_vetadas(min_score=0.5) == []
-        assert _resumen()[0] == "GIS,SAP"
+        assert _resumen()[0] == "SAP,GIS"

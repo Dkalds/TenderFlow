@@ -219,6 +219,27 @@ def _decode_evidence(row: SenalParaMerge) -> object:
         return raw
 
 
+def _peso_en_el_resumen(row: SenalParaMerge, minimo: float) -> float:
+    """Cuánto vale una señal al fundirla, que es lo que decide la tecnología principal.
+
+    El pliego prueba que una tecnología aparece, no que sea lo que se compra: uno largo
+    nombra media docena a score 1,0 y la principal salía por orden alfabético (255 de 587
+    abiertas el 2027-01-01). Por eso entra justo por encima de ``minimo`` (de 0,5 a 0,7),
+    y lo que el LLM leyó en el anuncio, con su score: primero las palabras, y a igual score
+    gana la tecnología con más términos; después lo que cita la ficha. Ninguna baja de
+    ``minimo``: cambia el orden, no qué etiquetas hay.
+    """
+    score = float(row["score"])
+    margen = (1 - minimo) / 5
+    if row["method"] == "keywords":
+        evidencia = _decode_evidence(row)
+        terminos = len(evidencia) if isinstance(evidencia, list) else 1
+        return minimo + margen * score * terminos / (terminos + 1)
+    if row["method"] == "llm":
+        return minimo + margen * (1 + score)
+    return score
+
+
 def _build_merge_result(
     state: dict[str, Any], pliego_scores: dict[str, float], threshold_aplicado: float
 ) -> dict[str, Any]:
@@ -367,15 +388,15 @@ def merge_doc_signals(licitacion_ids: list[str] | None = None) -> dict[str, int]
             "licitaciones_reparadas": 0,
         }
 
+    threshold = settings.PLIEGO_TECH_MIN_SCORE
     pliego_scores_por_licitacion: dict[str, dict[str, float]] = {}
     for licitacion_id, rows in by_licitacion.items():
         pliego_scores: dict[str, float] = {}
         for row in rows:
             tech = str(row["tecnologia"])
-            pliego_scores[tech] = max(pliego_scores.get(tech, 0.0), float(row["score"]))
+            peso = _peso_en_el_resumen(row, threshold)
+            pliego_scores[tech] = max(pliego_scores.get(tech, 0.0), peso)
         pliego_scores_por_licitacion[licitacion_id] = pliego_scores
-
-    threshold = settings.PLIEGO_TECH_MIN_SCORE
 
     def _compute(licitacion_id: str, state: dict[str, Any]) -> dict[str, Any] | None:
         return _build_merge_result(

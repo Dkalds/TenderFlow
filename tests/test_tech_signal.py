@@ -6,6 +6,7 @@ se dobla entero. Las pruebas contra un repo real viven en ``tests/test_tech_sign
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterator
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -14,7 +15,12 @@ import pytest
 
 from config.keywords import patron_de_keywords
 from db.repositories.tecnologia_pliego import MergeOutcome, TechSignal
-from services.tech_signal import _build_merge_result, merge_doc_signals, score_documents
+from services.tech_signal import (
+    _build_merge_result,
+    _peso_en_el_resumen,
+    merge_doc_signals,
+    score_documents,
+)
 
 _DICCIONARIO_MINIMO = {"SAP": ["sap", "hana"], "ORACLE": ["oracle"]}
 _CLOUD = {"CLOUD_INFRA": ["copia de seguridad", "copias de seguridad", "kubernetes"]}
@@ -208,6 +214,22 @@ def _signal_row(**overrides: object) -> dict[str, object]:
         "merged_at": None,
         **overrides,
     }
+
+
+@pytest.mark.parametrize("minimo", [0.5, 0.6, 0.9])
+def test_el_peso_de_una_senal_cambia_el_orden_y_no_la_saca(minimo: float) -> None:
+    def _peso(**fila: object) -> float:
+        return _peso_en_el_resumen(_signal_row(**fila), minimo)  # type: ignore[arg-type]  # fila de mentira
+
+    palabras = [
+        _peso(score=minimo, matched_terms='["a"]'),
+        _peso(score=1.0, matched_terms='["a"]'),
+        _peso(score=1.0, matched_terms=json.dumps([str(i) for i in range(40)])),
+    ]
+    ficha = [_peso(method="llm", score=minimo), _peso(method="llm", score=1.0)]
+
+    assert minimo < palabras[0] < palabras[1] < palabras[2] < ficha[0] < ficha[1] < 1
+    assert _peso(method="llm_metadata", score=0.85) == 0.85
 
 
 class TestMergeDocSignals:
