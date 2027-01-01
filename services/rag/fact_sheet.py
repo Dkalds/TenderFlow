@@ -929,6 +929,10 @@ def _corrigen(puntos: float, de_mas: float) -> bool:
     return puntos >= 50.0 and abs(puntos - 100.0) <= de_mas - 100.0
 
 
+def _corta(c: WeightedCriterion) -> bool:
+    return c.minimum_threshold_pct is not None or c.minimum_threshold_points is not None
+
+
 def _cortes_que_faltan(
     antes: list[WeightedCriterion], nuevos: list[WeightedCriterion]
 ) -> list[WeightedCriterion]:
@@ -936,13 +940,50 @@ def _cortes_que_faltan(
 
     Sin su peso, que ya está repartido: los lee el simulador (art. 146.3 LCSP).
     """
-
-    def corta(c: WeightedCriterion) -> bool:
-        return c.minimum_threshold_pct is not None or c.minimum_threshold_points is not None
-
-    if any(corta(c) for c in nuevos):
+    if any(_corta(c) for c in nuevos):
         return []
-    return [c.model_copy(update={"weight_pct": None}) for c in antes if corta(c)]
+    return [c.model_copy(update={"weight_pct": None}) for c in antes if _corta(c)]
+
+
+#: Con qué tipos puede ir el total de un bloque: el juicio de valor no se mezcla con las
+#: fórmulas (art. 146.2 LCSP). El precio nunca es un total.
+_SIN_BLOQUE = frozenset({"quality", "other"})
+_PARTES: dict[str, tuple[frozenset[str], ...]] = {
+    "judgement": (frozenset({"judgement"}),),
+    "automatic": (frozenset({"automatic", "price"}),),
+} | {t: (frozenset({"judgement"}), frozenset({"automatic"})) for t in _SIN_BLOQUE}
+
+
+def _es_total(c: WeightedCriterion, otros: list[WeightedCriterion]) -> bool:
+    """¿Es ``c`` el total de los demás de su grupo? Vale que falte alguna parte pequeña."""
+    for grupo in _PARTES.get(c.criterion_type, ()):
+        for tipos in (grupo, grupo | _SIN_BLOQUE):
+            partes = [o.weight_pct for o in otros if o.weight_pct and o.criterion_type in tipos]
+            # Con una sola parte serían dos criterios que valen lo mismo.
+            if (
+                c.weight_pct
+                and len(partes) > 1
+                and 0.8 * c.weight_pct <= sum(partes) <= c.weight_pct + TOLERANCIA_PESO
+            ):
+                return True
+    return False
+
+
+def _sin_totales(criterios: list[WeightedCriterion]) -> list[WeightedCriterion]:
+    """Sin lotes: si pasan de 100, quita el total de cada bloque y deja sus partes.
+
+    Para en cuanto dejan de pasar: más allá, una suma que cuadra es casualidad. El umbral
+    eliminatorio del que se quita se queda, sin su peso.
+    """
+    for c in sorted(criterios, key=lambda c: -(c.weight_pct or 0.0)):
+        if _puntos(criterios) <= _TOPE_PUNTOS:
+            break
+        otros = [o for o in criterios if o is not c]
+        if _es_total(c, otros):
+            criterios = otros
+            if _corta(c):
+                criterios.append(c.model_copy(update={"weight_pct": None}))
+    return criterios
 
 
 def _mejoran(nuevos: list[WeightedCriterion], facts: TenderFactSheet) -> bool:
@@ -970,6 +1011,9 @@ def _poner_criterios(
     Enteros: juntar dos lecturas repetiría criterios con otro nombre. Si falta algo por
     repartir, lo dudoso de la general sigue en duda.
     """
+    if len(facts.lots) <= 1:
+        facts.award_criteria = _sin_totales(facts.award_criteria)
+        nuevos = _sin_totales(nuevos)
     # Pasar de 100 es contar un bloque y sus partes, o porcentajes de dentro de un bloque:
     # los 29 pesos equivocados de 90 pliegos salieron de lecturas así (2027-01-01).
     if _puntos(nuevos) > _TOPE_PUNTOS:
@@ -1250,6 +1294,9 @@ def _rescatar(
         return faltan
     misma = (guardada or {}).get("extraction_version") == pregunta_vigente().version
     antes, _ = _validate_fact_evidence(antes, pages)
+    con_lotes = max(len(antes.lots), len(extraccion.facts.lots)) > 1
+    if not con_lotes:
+        antes.award_criteria = _sin_totales(antes.award_criteria)
     for familia in familias_con_hechos(antes):
         if misma or familia in extraccion.incompletas:
             nuevos = getattr(extraccion.facts, familia)
@@ -1259,7 +1306,6 @@ def _rescatar(
         sum(c.weight_pct or 0.0 for c in f.award_criteria)
         for f in (extraccion.facts, antes, faltan)
     )
-    con_lotes = max(len(antes.lots), len(extraccion.facts.lots)) > 1
     comparable = misma or "award_criteria" in extraccion.incompletas
     if _reparten_todo(extraccion.facts.award_criteria) and (viejo <= _TOPE_PUNTOS or not con_lotes):
         # Están todos: lo guardado es un resumen de ellos o el mismo con otro nombre.
