@@ -74,7 +74,8 @@ class PliegosSettings(BaseSettings):
     PLIEGO_FACTS_EXTRA: int = 75
     # Fichas que se leen a la vez con esa misma condición; sin ella, de una en una.
     # Casi todo el tiempo es esperar al modelo. NVIDIA atendió 8 a la vez sin rechazar
-    # ninguna (2026-12-31); 4 caben en `DB_POOL_SIZE` (5) y son unas 7 peticiones/min.
+    # ninguna (2026-12-31), que es el pico de 4 fichas: cada una hace dos pasadas a la
+    # vez al final. Y 4 caben en `DB_POOL_SIZE` (5).
     PLIEGO_FACTS_HILOS: int = 4
     # Tope de reloj por fase del mismo job, en segundos (0 = sin tope). El lote
     # por número no acota la duración: 300 documentos tardaron de 17 a 37 min
