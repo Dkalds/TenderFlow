@@ -114,7 +114,11 @@ export function Titular({ mesa, cuantas, conFicha }: { mesa: Mesa; cuantas: numb
           {" "}
           {/* Cada trozo salta de línea entero, y si no cabe en una se recorta: el menú que abre lo dice completo. */}
           <span className="inline-flex max-w-full items-baseline gap-x-2 whitespace-nowrap">
-            <span className="text-rail-muted font-medium">{cuantas === 1 ? enSingular(trozo.union) : trozo.union}</span>{" "}
+            {trozo.union && (
+              <span className="text-rail-muted font-medium">
+                {cuantas === 1 ? enSingular(trozo.union) : trozo.union}{" "}
+              </span>
+            )}
             <Editar
               mesa={mesa}
               trozo={trozo}
