@@ -486,6 +486,24 @@ class TestPasadaSinIds:
         assert segunda["licitaciones_reparadas"] == 1
         assert _resumen()[0] == reparado
 
+    def test_repone_lo_que_se_leyo_en_el_anuncio_aunque_no_falte_la_etiqueta(self, repo):
+        """Tras un ``precompute(force=True)`` el clasificador ya ponía las dos etiquetas: el
+        resumen no perdía ninguna y la principal se quedaba con su orden, no con lo leído."""
+        _licitacion()
+        _responde_llm(RRHH_NOMINA=0.95, CLOUD_INFRA=0.7)
+        merge_doc_signals(licitacion_ids=["L1"])
+        guardar_scores_tecnologia(
+            scores=[("L1", "RRHH_NOMINA", 0.4, 0.3), ("L1", "CLOUD_INFRA", 0.8, 0.35)],
+            sin_score=[],
+            reemplazar=["L1"],
+        )
+        assert _resumen()[:2] == ("CLOUD_INFRA,RRHH_NOMINA", "CLOUD_INFRA")
+
+        assert merge_doc_signals()["licitaciones_reparadas"] == 1
+
+        assert _resumen()[:2] == ("RRHH_NOMINA,CLOUD_INFRA", "RRHH_NOMINA")
+        assert merge_doc_signals()["licitaciones_candidatas"] == 0
+
     def test_only_touches_licitaciones_that_need_it(self, repo):
         for licitacion_id in ("FUSIONADA", "PENDIENTE"):
             _licitacion(licitacion_id)

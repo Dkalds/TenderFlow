@@ -706,7 +706,12 @@ class TecnologiaPliegoRepository:
           ``ml_tech_principal``) está a NULL o no contiene la tecnología de
           la señal -- el resumen perdió lo que ya se fusionó (un
           ``precompute_ml_tecnologias(force=True)``, una limpieza manual) y
-          hay que repararlo.
+          hay que repararlo, o
+        - donde lo que el LLM leyó en el anuncio pesa menos que su score: el mismo
+          ``force=True`` deja la etiqueta, porque también la pone el clasificador,
+          pero con el peso de este, y de él sale la principal.
+          shortcut: no mira el peso de las palabras del pliego ni el de la ficha,
+          hacerlo si se ve una principal mal elegida por eso.
 
         Hasta 2026-09-14 era un barrido de toda la tabla cada 4 h, porque
         ``db/upsert.py`` nuleaba las columnas ML en cada re-ingesta y este
@@ -756,6 +761,11 @@ class TecnologiaPliegoRepository:
                 "    OR l.ml_proba_max IS NULL"
                 "    OR l.ml_tech_principal IS NULL"
                 "    OR NOT (q.tecnologia = ANY(string_to_array(l.ml_tecnologias, ',')))"
+                # ``::real`` como la columna: sin él, 0.95 nunca llegaría a 0.95.
+                "    OR (q.method = 'llm_metadata' AND EXISTS ("
+                "      SELECT 1 FROM licitacion_tecnologia_score s"
+                "      WHERE s.licitacion_id = q.licitacion_id AND s.tecnologia = q.tecnologia"
+                "      AND s.probabilidad < q.score::real))"
                 "  )"
                 ")"
             )
