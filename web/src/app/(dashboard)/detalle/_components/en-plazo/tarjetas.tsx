@@ -3,12 +3,34 @@
 import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn, formatCompactCurrency } from "@/lib/utils";
-import { SIN_DATO } from "../../_lib/en-plazo/filtros";
-import { PAGINA } from "../../_hooks/use-lista-en-plazo";
-import { Estrella, Plazo, Puntuacion, Valor } from "./celdas";
+import { SIN_DATO, type Fila } from "../../_lib/en-plazo/filtros";
+import { Estado, Estrella, Plazo, Puntuacion, Valor, type Herramientas } from "./celdas";
 import { Nueva, type PropsFila } from "./fila";
-import { ResumenGrupo, VerMas } from "./resumen-grupo";
+import { ResumenGrupo, VerMas, VerMasGrupos } from "./resumen-grupo";
 import type { PropsLista } from "./tabla";
+
+/** Quién ganó y por cuánto. */
+function Ganador({ fila: { lic, valores }, ...util }: Herramientas & { fila: Fila }) {
+  const [primero, ...otros] = valores.adjudicatario;
+  if (primero === SIN_DATO) return null;
+  return (
+    <p className="text-tf-meta flex min-w-0 items-baseline gap-1 whitespace-nowrap">
+      <span className="text-muted-foreground">Para</span>
+      <Valor
+        d="adjudicatario"
+        valor={primero}
+        className="relative z-10 -mx-1.5 -my-3.5 px-1.5 py-3.5 font-medium"
+        {...util}
+      />
+      {otros.length > 0 && <span className="text-muted-foreground">y {otros.length} más</span>}
+      {lic.importe_adjudicado != null && (
+        <span className="tf-tnum">
+          <span className="text-muted-foreground">por</span> {formatCompactCurrency(lic.importe_adjudicado)}
+        </span>
+      )}
+    </p>
+  );
+}
 
 function Tarjeta({
   como: Titulo,
@@ -18,10 +40,15 @@ function Tarjeta({
   marcada,
   cursor,
   nueva,
+  conEstado,
   onAbrir,
   onMarcar,
   ...util
-}: PropsFila & { como: "h2" | "h3" }) {
+}: PropsFila & {
+  como: "h2" | "h3";
+  /** Con cerradas en la lista, en qué fase está en vez del Score, que ellas no tienen. */
+  conEstado: boolean;
+}) {
   const { lic, id, valores } = fila;
   const [tecnologia, ...otras] = valores.tecnologia;
   const [comunidad] = valores.ccaa;
@@ -59,7 +86,7 @@ function Tarjeta({
             </button>
           </Titulo>
           {nueva && <Nueva />}
-          <Puntuacion fila={fila} />
+          {conEstado ? <Estado fila={fila} /> : <Puntuacion fila={fila} />}
         </div>
         {/* Si no cabe, se recorta el órgano y no la comunidad. */}
         <p className="text-tf-meta text-muted-foreground flex">
@@ -77,7 +104,7 @@ function Tarjeta({
             {lic.importe == null ? "Sin importe" : formatCompactCurrency(lic.importe)}
           </span>
           <span className="whitespace-nowrap">
-            <Plazo fecha={lic.fecha_limite} compacta />
+            <Plazo fila={fila} compacta />
           </span>
           {tecnologia !== SIN_DATO && (
             <span className="text-muted-foreground flex max-w-full items-baseline gap-1">
@@ -92,6 +119,7 @@ function Tarjeta({
             </span>
           )}
         </div>
+        <Ganador fila={fila} {...util} />
       </div>
     </li>
   );
@@ -137,6 +165,7 @@ export function TarjetasEnPlazo({
                 marcada={marcadas.has(fila.id)}
                 cursor={tramo.desde + i === cursor}
                 nueva={esNueva(fila)}
+                conEstado={mesa.estado.plazo !== "abiertas"}
                 onAbrir={onAbrir}
                 onMarcar={onMarcar}
                 rotulo={mesa.rotulo}
@@ -146,11 +175,12 @@ export function TarjetasEnPlazo({
           </ul>
           {!tramo.plegado && tramo.quedan > 0 && (
             <div className="p-4 text-center">
-              <VerMas tramo={tramo} paso={PAGINA} onVerMas={lista.verMas} />
+              <VerMas tramo={tramo} onVerMas={lista.verMas} />
             </div>
           )}
         </section>
       ))}
+      <VerMasGrupos lista={lista} />
     </div>
   );
 }

@@ -17,6 +17,23 @@ test("«Atrás» quita el filtro que se acaba de escribir, sin salir de la lista
   await expect(titular).toHaveText(/^\d+ licitaciones abiertas$/);
 });
 
+test("de las abiertas se pasa a las cerradas con los filtros puestos, y «Atrás» devuelve las abiertas", async ({
+  page,
+}) => {
+  await page.goto("/detalle?importe_min=1000");
+  const titular = page.getByRole("heading", { level: 1 });
+  await expect(titular).toHaveText(/^\d+ licitaciones abiertas de 1000\s€ o más$/, { timeout: 20_000 });
+  await page.getByRole("button", { name: "Cerradas", exact: true }).click();
+  await expect(titular).toHaveText(/^\d+ licitaciones cerradas de 1000\s€ o más$/);
+  await expect(page).toHaveURL(/importe_min=1000&plazo=cerradas/);
+  await page.reload();
+  await expect(titular).toHaveText(/^\d+ licitaciones cerradas de 1000\s€ o más$/, { timeout: 20_000 });
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/detalle\?importe_min=1000$/);
+  await expect(titular).toHaveText(/^\d+ licitaciones abiertas de 1000\s€ o más$/);
+});
+
 test.describe("en el móvil", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 

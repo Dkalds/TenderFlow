@@ -86,6 +86,7 @@ export const COMPRA = {
     clase: "tramo",
     nombre: "Baja esperada",
     familia: "dinero",
+    solo: "abiertas",
     ancho: "w-42",
     ayuda: "La baja con la que Outvey espera que se adjudique.",
     lee: (lic) => lic.baja_esperada_pct,

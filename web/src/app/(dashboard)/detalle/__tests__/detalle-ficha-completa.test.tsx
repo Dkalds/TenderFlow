@@ -118,10 +118,10 @@ describe("DetalleFichaCompleta", () => {
     expect(await screen.findByText("Un solo contrato, sin división en lotes.")).toBeInTheDocument();
   });
 
-  it("pasa a la anterior o la siguiente de la página, y dice dónde está", () => {
+  it("pasa a la anterior o la siguiente de la lista, y dice dónde está", () => {
     const anterior = { indice: 1, id: "A" };
     const { onIr } = pintar({ pasos: { posicion: { indice: 2, total: 25 }, anterior, siguiente: null } });
-    expect(screen.getByText("3 de 25")).toHaveTextContent(/^3 de 25 en esta página$/);
+    expect(screen.getByText("3 de 25")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Licitación anterior" }));
     const siguiente = screen.getByRole("button", { name: "Licitación siguiente" });
@@ -130,7 +130,7 @@ describe("DetalleFichaCompleta", () => {
     expect(onIr).toHaveBeenCalledExactlyOnceWith(anterior);
   });
 
-  it("fuera de la página de la tabla no hay flechas ni posición", () => {
+  it("fuera de la lista no hay flechas ni posición", () => {
     pintar();
     expect(screen.queryByRole("button", { name: /^Licitación (anterior|siguiente)$/ })).not.toBeInTheDocument();
   });

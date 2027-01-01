@@ -354,8 +354,14 @@ llegue al resumen de una empresa y a su análisis completo.
 - **Radar y Licitaciones no se unen**: una ordena por encaje y se recorre
   descartando; la otra filtra, compara y exporta sobre el conjunto entero.
 - **Licitaciones abre con lo que está en plazo, y se filtra desde la tabla**, desde el
-  2026-12-31. El histórico es la otra cara de la misma ruta (`historico=1`), con la
-  tabla paginada y la barra de ámbito de siempre.
+  2026-12-31. Un selector pasa a las cerradas o a todas en la misma tabla, desde el
+  2027-01-01: el histórico, que era otra tabla paginada con la barra de ámbito, se retira.
+  - Cada plazo tiene sus columnas y su orden de entrada, y lo que se hubiera tocado se
+    conserva al cambiar. Lo que solo tiene sentido en uno (el Score en las abiertas, la
+    adjudicación en las cerradas) no se ofrece en el otro. Un filtro que se queda sin efecto
+    no se aplica ni se pierde: un aviso lo dice y lo quita.
+  - Las cerradas son decenas de miles, así que se piden al elegirlas y no llevan los avisos
+    agregados de Cataluña, que el pie nombra. Agrupadas, los grupos salen de 50 en 50.
   - Cada columna lleva su reparto en la cabecera, y el reparto es el filtro: se pulsa
     un valor o se arrastra un tramo. El titular dice con palabras qué se ve, y cada
     trozo se cambia o se quita. No hay fila de chips que lo repita.
@@ -371,10 +377,9 @@ llegue al resumen de una empresa y a su análisis completo.
     la URL con los nombres del ámbito, así que los enlaces de otras pantallas y las
     vistas guardadas de antes siguen valiendo.
   - Un enlace que cuenta todo lo publicado (las barras de Tendencias, las provincias,
-    la ficha de un órgano, buscar en ⌘K) va al histórico con `hrefHistorico`. Uno con
-    un estado cerrado o un cierre pasado acaba allí sin pedirlo (`pideHistorico`).
-  - El enlace a las cerradas solo lleva los filtros que su barra tiene (`paramsComunes`), y
-    dice cuáles se quedan (`avisoDeCerradas`).
+    la ficha de un órgano, buscar en ⌘K) abre todas, con `hrefTodas`. Uno con un estado
+    cerrado o un cierre pasado las abre sin pedirlo (`plazoDe`), y los `historico=1` de antes,
+    también.
   - Las vistas fijas se suman: llevan un «+», cuántas quedarían, y son botones sueltos, no
     un selector. La del Score pide lo más exigente que cumple alguna. Una vista guardada
     se borra al momento y se puede deshacer.
@@ -386,19 +391,16 @@ llegue al resumen de una empresa y a su análisis completo.
     entera, así que se lleva el orden o las columnas que se pusieran después. Ctrl+Z va
     cambio a cambio. En móvil, «Atrás» cierra antes la hoja de filtros.
   - El texto buscado se sustituye, no se acumula: pulsarlo en el titular lo devuelve al
-    campo. Con un texto puesto, el gris de los repartos sigue siendo todo lo que está en
-    plazo.
+    campo. Con un texto puesto, el gris de los repartos sigue siendo todo lo que da el
+    selector.
   - La fila del cursor y la del foco son la misma, y otro orden u otro filtro empiezan por
     la primera.
   - Los repartos de la cabecera se pueden quitar: es una preferencia de lectura, como la
     densidad, y vive en el navegador.
   - La estrella se llama «Seguir» en toda la pantalla, y dice que lo que sigues está en
     Mi Watchlist.
-  - Se exporta en CSV lo que se ve, con sus columnas y en su orden, desde el navegador. Excel, PDF y calendario siguen
-    en el histórico.
-- **La densidad compacta del histórico es una línea por fila**: en escritorio no
-  lleva expediente, CPV ni publicación, que están en la cómoda y en la ficha. La
-  tarjeta del móvil los lleva en las dos.
+  - Se exporta en CSV lo que se ve, con sus columnas y en su orden, desde el navegador. Excel,
+    PDF y calendario se bajan desde la barra de ámbito de las demás pantallas.
 - **Mi perfil es el único sitio de la persona**, desde el 2026-12-31: Qué busco, Avisos
   y Mi cuenta. Ajustes desaparece del menú y sus direcciones, también las de los correos
   ya enviados, redirigen por `ESPACIOS_ABSORBIDOS`.

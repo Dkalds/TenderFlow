@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { useEmpresasList, type EmpresaRow } from "../../competencia/_hooks/use-maestro";
-import { useDetalleQueries } from "../../detalle/_hooks/use-detalle-queries";
-import { buildScoreMap } from "../../detalle/_hooks/detalle-table-model";
+import { useLicitacionesQueSeguir } from "../_hooks/use-licitaciones-que-seguir";
 import { prefijoCpv } from "@/components/competitors/socios-ute";
 import { EnlaceIr, PanelError } from "@/components/console/panel";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
@@ -16,7 +15,7 @@ import { useAdjudicacionesEmpresa } from "@/hooks/use-empresa-competencia";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import type { Schemas } from "@/lib/api-types";
 import { nombreTecnologia } from "@/lib/tecnologias";
-import { diaISO, formatFechaExpediente } from "@/lib/utils";
+import { formatFechaExpediente } from "@/lib/utils";
 import { CriterioSelect } from "./criterio-select";
 import { ImportarEmpresaBanda } from "./importar-empresa-banda";
 
@@ -30,26 +29,23 @@ function valores(valores: (string | null | undefined)[]) {
 
 function Seleccion({ criterios }: { criterios: Criterios }) {
   const [sinAlerta, setSinAlerta] = useState(false);
-  const { data, error, refetch, scoring, isPlaceholderData } = useDetalleQueries({
-    queryParams: { ...criterios, solo_abiertas: "true", cierre_desde: diaISO(), limit: "5" },
-  });
+  const { items, scoreDe, error, refetch } = useLicitacionesQueSeguir({ ...criterios });
   if (error) {
     return (
       <PanelError variant="inline" title="Error al buscar licitaciones" error={error} onRetry={() => void refetch()} />
     );
   }
-  if (!data || isPlaceholderData) return <p role="status">Buscando licitaciones…</p>;
+  if (!items) return <p role="status">Buscando licitaciones…</p>;
 
-  const puntuaciones = buildScoreMap(scoring);
   const prefill = encodeURIComponent(JSON.stringify({ ...criterios, plazo_min_dias: "0" }));
   return (
     <div className="space-y-2">
-      {data.items.length > 0 ? (
+      {items.length > 0 ? (
         <>
           <p className="font-medium">Publicaciones recientes con cierre desde hoy. Sigue las que te interesen.</p>
           <ul>
-            {data.items.map(({ id_externo: id, titulo, ...item }) => {
-              const score = puntuaciones.get(id);
+            {items.map(({ id_externo: id, titulo, ...item }) => {
+              const score = scoreDe.get(id);
               return (
                 <li key={id} className="border-divider-subtle flex items-center gap-2 border-t py-1.5">
                   <EnlaceFicha idExterno={id} className="hover:text-primary min-w-0 flex-1">
@@ -58,7 +54,7 @@ function Seleccion({ criterios }: { criterios: Criterios }) {
                     </span>
                     <span className="text-muted-foreground block truncate">
                       {[
-                        score && `Score ${score.score}`,
+                        score != null && `Score ${score}`,
                         item.organo_contratacion,
                         item.fecha_limite && `Cierre: ${formatFechaExpediente(item.fecha_limite)}`,
                       ]

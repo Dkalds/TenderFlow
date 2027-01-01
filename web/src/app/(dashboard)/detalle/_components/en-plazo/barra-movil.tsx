@@ -4,31 +4,51 @@ import dynamic from "next/dynamic";
 import { Download, Rows3, SlidersHorizontal } from "lucide-react";
 import { MARCO } from "@/components/layout/marco";
 import { Button } from "@/components/ui/button";
+import type { Plazo } from "@/lib/plazo-licitaciones";
 import { cn } from "@/lib/utils";
-import { porFamilias } from "../../_lib/en-plazo/catalogo";
+import { COLUMNAS, porFamilias } from "../../_lib/en-plazo/catalogo";
 import { puestos } from "../../_lib/en-plazo/filtros";
-import { escribirOrden, GRUPOS, leerOrden, type ColumnaTabla } from "../../_lib/en-plazo/orden";
+import { gruposDe, leerGrupo } from "../../_lib/en-plazo/grupos";
+import { escribirOrden, leerOrden } from "../../_lib/en-plazo/orden";
 import { NOMBRE_GRUPO } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
 
 const FiltrosMovil = dynamic(() => import("./filtros-movil").then((modulo) => modulo.FiltrosMovil), { ssr: false });
 
 /** Las órdenes que se piden con el dedo; las demás, desde la tabla del ordenador. */
-const ORDENES: readonly (readonly [string, string])[] = [
-  ["score.desc", "Mejor Score"],
-  ["cierre", "Antes cierran"],
-  ["importe.desc", "Más importe"],
-  ["importe", "Menos importe"],
-  ["publicacion.desc", "Más recientes"],
-  ["ccaa", "Comunidad"],
-];
-const COLUMNAS_ORDEN: readonly ColumnaTabla[] = ["score", "cierre", "importe", "publicacion", "ccaa"];
+const ORDENES: Readonly<Record<Plazo, readonly (readonly [string, string])[]>> = {
+  abiertas: [
+    ["score.desc", "Mejor Score"],
+    ["cierre", "Antes cierran"],
+    ["importe.desc", "Más importe"],
+    ["importe", "Menos importe"],
+    ["publicacion.desc", "Más recientes"],
+    ["ccaa", "Comunidad"],
+  ],
+  cerradas: [
+    ["cierre.desc", "Últimas en cerrar"],
+    ["adjudicacion.desc", "Últimas adjudicadas"],
+    ["adjudicado.desc", "Mayor adjudicación"],
+    ["baja_real.desc", "Mayor baja"],
+    ["importe.desc", "Más importe"],
+    ["importe", "Menos importe"],
+    ["ccaa", "Comunidad"],
+  ],
+  todas: [
+    ["publicacion.desc", "Más recientes"],
+    ["importe.desc", "Más importe"],
+    ["importe", "Menos importe"],
+    ["score.desc", "Mejor Score"],
+    ["ccaa", "Comunidad"],
+  ],
+};
 
 /** Lo que en el ordenador hace la cabecera de la tabla: filtrar, ordenar, agrupar y exportar. Se queda arriba al bajar. */
 export function BarraMovil({ mesa, cuantas, onExportar }: { mesa: Mesa; cuantas: number; onExportar: () => void }) {
   const { estado, cambiar, hoja } = mesa;
   const n = puestos(estado.filtros).length;
   const actual = escribirOrden(estado.orden);
+  const ordenes = ORDENES[estado.plazo];
   return (
     <div className={cn(MARCO, "sticky top-0 z-10 flex flex-none items-center gap-2 px-4 pt-1 pb-2.5 md:hidden")}>
       <Button
@@ -45,15 +65,15 @@ export function BarraMovil({ mesa, cuantas, onExportar }: { mesa: Mesa; cuantas:
         <span className="sr-only">Ordenar por</span>
         <select
           value={actual}
-          onChange={(event) => cambiar({ orden: leerOrden(event.target.value, COLUMNAS_ORDEN) })}
+          onChange={(event) => cambiar({ orden: leerOrden(event.target.value, COLUMNAS) })}
           className="text-campo bg-rail-hover h-11 w-full rounded-md px-2.5"
         >
-          {ORDENES.map(([valor, nombre]) => (
+          {ordenes.map(([valor, nombre]) => (
             <option key={valor} value={valor}>
               {nombre}
             </option>
           ))}
-          {!ORDENES.some(([valor]) => valor === actual) && <option value={actual}>Orden de la vista</option>}
+          {!ordenes.some(([valor]) => valor === actual) && <option value={actual}>Orden de la vista</option>}
         </select>
       </label>
       {/* El desplegable del móvil, con un icono por cara: otro más escrito no cabe en la línea. */}
@@ -67,11 +87,11 @@ export function BarraMovil({ mesa, cuantas, onExportar }: { mesa: Mesa; cuantas:
         <Rows3 aria-hidden="true" className="h-4 w-4" />
         <select
           value={estado.grupo ?? ""}
-          onChange={(event) => cambiar({ grupo: GRUPOS.find((g) => g === event.target.value) ?? null })}
+          onChange={(event) => cambiar({ grupo: leerGrupo(event.target.value) })}
           className="text-campo absolute inset-0 appearance-none opacity-0"
         >
           <option value="">Sin agrupar</option>
-          {porFamilias(GRUPOS).map(({ nombre, opciones }) => (
+          {porFamilias(gruposDe(estado.plazo)).map(({ nombre, opciones }) => (
             <optgroup key={nombre} label={nombre}>
               {opciones.map((grupo) => (
                 <option key={grupo} value={grupo}>

@@ -5,7 +5,7 @@ import { medidas } from "@/lib/medidas";
 import { cn } from "@/lib/utils";
 import { esCifra } from "../../_lib/en-plazo/catalogo";
 import type { Columna, Fila } from "../../_lib/en-plazo/filtros";
-import { PAGINA, type ListaEnPlazo } from "../../_hooks/use-lista-en-plazo";
+import type { ListaEnPlazo } from "../../_hooks/use-lista-en-plazo";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { Cabecera } from "./cabecera";
 import { ANCHO_MINIMO, anchoDe, minimosDe } from "./columnas";
@@ -147,7 +147,7 @@ export function TablaEnPlazo({
           {!tramo.plegado && tramo.quedan > 0 && (
             <tr>
               <td colSpan={columnas.length + 2} className="px-6 py-2.5 text-center">
-                <VerMas tramo={tramo} paso={PAGINA} onVerMas={lista.verMas} />
+                <VerMas tramo={tramo} onVerMas={lista.verMas} />
               </td>
             </tr>
           )}

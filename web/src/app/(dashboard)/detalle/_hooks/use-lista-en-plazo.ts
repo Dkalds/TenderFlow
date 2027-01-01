@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { filasDe } from "../_lib/en-plazo/estado";
 import { pasa, type Fila } from "../_lib/en-plazo/filtros";
-import { agrupar, ordenar, type Grupo } from "../_lib/en-plazo/orden";
+import { agrupar, type Grupo } from "../_lib/en-plazo/grupos";
+import { ordenar } from "../_lib/en-plazo/orden";
 import type { Mesa } from "./use-mesa";
 
 /** De cincuenta en cincuenta: caben en un par de pantallas y la tabla responde al arrastrar. */
@@ -28,28 +29,31 @@ export interface ListaEnPlazo {
   tramos: readonly TramoDeLista[];
   /** Las que están en pantalla, de arriba abajo. Agrupada por tecnología, una puede salir dos veces. */
   visibles: readonly Fila[];
-  /** Enseña más de la lista o, con su clave, el grupo entero. */
+  /** Cuántos grupos no se enseñan. */
+  masGrupos: number;
+  /** Otra página de la lista (agrupada, de grupos) o, con su clave, de las filas de uno. */
   verMas: (grupo?: string) => void;
   plegar: (grupo: string, plegado: boolean) => void;
   plegarTodos: (plegado: boolean) => void;
 }
 
-/** De las licitaciones en plazo a lo que se pinta: filtradas, ordenadas, en grupos y por páginas. */
+/** De las licitaciones del plazo a lo que se pinta: filtradas, ordenadas, en grupos y por páginas. */
 export function useListaEnPlazo({ filas, filtros, estado, rotulo, hoy }: Mesa): ListaEnPlazo {
-  const { orden, grupo: por } = estado;
+  const { plazo, orden, grupo: por } = estado;
   const filtradas = useMemo(
     () =>
       ordenar(
         filas.filter((fila) => pasa(fila, filtros)),
         orden,
         rotulo,
+        plazo,
       ),
-    [filas, filtros, orden, rotulo],
+    [filas, filtros, orden, rotulo, plazo],
   );
 
   const [paginas, setPaginas] = useState(1);
-  // De entrada solo está abierto el primero: lo que se compara son los grupos, y así caben en una pantalla.
-  const [grupos, setGrupos] = useState<Readonly<Record<string, "plegado" | "abierto" | "entero">>>({});
+  /** Cuántas filas enseña cada grupo que se ha tocado; cero, plegado. */
+  const [grupos, setGrupos] = useState<Readonly<Record<string, number>>>({});
   // Otra vista empieza por arriba. Ajuste durante el render, sin pintar antes la página de la anterior.
   const vista = filasDe(estado);
   const [vistaDePaginas, setVistaDePaginas] = useState(vista);
@@ -59,39 +63,44 @@ export function useListaEnPlazo({ filas, filtros, estado, rotulo, hoy }: Mesa): 
     setGrupos({});
   }
 
+  const agrupadas = useMemo(
+    () => (por ? agrupar(filtradas, por, hoy, rotulo, plazo) : null),
+    [por, filtradas, hoy, rotulo, plazo],
+  );
   const { tramos, visibles } = useMemo(() => {
-    if (!por) {
+    if (!agrupadas) {
       const caben = filtradas.slice(0, paginas * PAGINA);
       const unico = { grupo: null, plegado: false, filas: caben, quedan: filtradas.length - caben.length, desde: 0 };
       return { tramos: [unico], visibles: caben };
     }
     let desde = 0;
-    const partidos = agrupar(filtradas, por, hoy, rotulo).map((grupo, i): TramoDeLista => {
-      const como = grupos[grupo.clave] ?? (i === 0 ? "abierto" : "plegado");
-      const plegado = como === "plegado";
+    const partidos = agrupadas.slice(0, paginas * PAGINA).map((grupo, i): TramoDeLista => {
+      // De entrada solo está abierto el primero: lo que se compara son los grupos, y así caben en una pantalla.
+      const tope = grupos[grupo.clave] ?? (i === 0 ? POR_GRUPO : 0);
+      const plegado = tope === 0;
       // Por una o dos que faltan no se pone un botón: ocupa lo mismo.
-      const entero = como === "entero" || grupo.filas.length <= POR_GRUPO + 2;
-      const caben = plegado ? [] : entero ? grupo.filas : grupo.filas.slice(0, POR_GRUPO);
+      const caben = plegado ? [] : grupo.filas.slice(0, grupo.filas.length <= tope + 2 ? undefined : tope);
       const tramo = { grupo, plegado, filas: caben, quedan: grupo.filas.length - caben.length, desde };
       desde += caben.length;
       return tramo;
     });
     return { tramos: partidos, visibles: partidos.flatMap((tramo) => tramo.filas) };
-  }, [por, filtradas, paginas, grupos, hoy, rotulo]);
+  }, [agrupadas, filtradas, paginas, grupos]);
 
   return {
     filtradas,
     tramos,
     visibles,
+    masGrupos: Math.max(0, (agrupadas?.length ?? 0) - tramos.length),
     verMas: (grupo) => {
       if (grupo == null) setPaginas((n) => n + 1);
-      else setGrupos((previos) => ({ ...previos, [grupo]: "entero" }));
+      else setGrupos((previos) => ({ ...previos, [grupo]: (previos[grupo] ?? POR_GRUPO) + PAGINA }));
     },
-    plegar: (grupo, plegado) => setGrupos((previos) => ({ ...previos, [grupo]: plegado ? "plegado" : "abierto" })),
+    plegar: (grupo, plegado) => setGrupos((previos) => ({ ...previos, [grupo]: plegado ? 0 : POR_GRUPO })),
     plegarTodos: (plegado) =>
       setGrupos(
         Object.fromEntries(
-          tramos.flatMap(({ grupo }) => (grupo ? [[grupo.clave, plegado ? "plegado" : "abierto"] as const] : [])),
+          tramos.flatMap(({ grupo }) => (grupo ? [[grupo.clave, plegado ? 0 : POR_GRUPO] as const] : [])),
         ),
       ),
   };

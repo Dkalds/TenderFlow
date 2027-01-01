@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Bookmark, Check, ChevronDown, Columns3, Download, Plus, Redo2, Rows3, Undo2, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { Segmented } from "@/components/console/panel";
 import { CampanaDiferida } from "@/components/layout/menus-diferidos";
 import { MARCO } from "@/components/layout/marco";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { PLAZOS } from "@/lib/plazo-licitaciones";
 import { useUiStore } from "@/lib/ui-store";
 import { cn, formatNumber } from "@/lib/utils";
 import { pasa, puestos, SIN_FILTROS } from "../../_lib/en-plazo/filtros";
@@ -16,9 +18,25 @@ import type { Mesa } from "../../_hooks/use-mesa";
 import { CampoFrase } from "./campo-frase";
 import { enfocarTitular, Titular, TrozosMovil, useTrozos } from "./titular";
 
+const PLAZO = { abiertas: "Abiertas", cerradas: "Cerradas", todas: "Todas" };
+
+/** Lo que se puede licitar, lo que ya no o las dos cosas, con los mismos filtros. */
+function ElegirPlazo({ mesa: { estado, filtrar }, className }: { mesa: Mesa; className: string }) {
+  return (
+    <Segmented
+      aria-label="Qué licitaciones se ven"
+      value={estado.plazo}
+      onChange={(plazo) => filtrar(estado.filtros, plazo)}
+      options={PLAZOS.map((plazo) => ({ value: plazo, label: PLAZO[plazo] }))}
+      className={cn("flex-none flex-nowrap", className)}
+    />
+  );
+}
+
 /** Las vistas fijas, cada una con las que dejaría, y detrás las que se han guardado con nombre. */
 function Vistas({ mesa }: { mesa: Mesa }) {
   const { estado, todas, filas, filtros, hoy, filtrar, abrir } = mesa;
+  const { plazo } = estado;
   const boton = useRef<HTMLButtonElement>(null);
   // La paleta de comandos también las abre («Vistas guardadas»), desde cualquier pantalla.
   const pedidas = useUiStore((s) => s.savedViewsOpen);
@@ -30,11 +48,11 @@ function Vistas({ mesa }: { mesa: Mesa }) {
   }, [pedidas, setPedidas, abrir]);
   const vistas = useMemo(
     () =>
-      vistasDe(todas, hoy).map((vista) => {
+      vistasDe(todas, hoy, plazo).map((vista) => {
         const { con } = vistaSobre(vista, filtros);
         return { vista, n: filas.filter((fila) => pasa(fila, con)).length };
       }),
-    [todas, filas, filtros, hoy],
+    [todas, filas, filtros, hoy, plazo],
   );
   const sinCuenta = mesa.cargando || mesa.buscando || mesa.error != null || mesa.volverABuscar != null;
 
@@ -42,6 +60,7 @@ function Vistas({ mesa }: { mesa: Mesa }) {
     // El margen negativo deja sitio al anillo del foco, que la fila que se desliza recortaría.
     // `relative` recorta también sus textos ocultos: sin él ensanchan la pantalla entera del móvil.
     <div className="relative -m-1 flex min-w-0 [scrollbar-width:none] items-center gap-1 overflow-x-auto p-1 max-md:-mx-4 max-md:w-[calc(100%+2rem)] max-md:px-4">
+      <ElegirPlazo mesa={mesa} className="md:hidden" />
       {/* Sueltas y con «+», no en un grupo cerrado: se suman entre ellas y a los demás filtros. */}
       <div role="group" aria-label="Vistas" className="flex flex-none gap-1.5">
         {vistas.map(({ vista, n }) => {
@@ -149,6 +168,7 @@ export function Banda({
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-1 px-4 pb-2.5 md:px-6 md:pb-3">
+        <ElegirPlazo mesa={mesa} className="mr-2 max-md:hidden" />
         <CampoFrase mesa={mesa} />
         <div className="contents max-md:hidden">
           <Button

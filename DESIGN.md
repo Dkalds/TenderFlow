@@ -473,10 +473,10 @@ conservan su scroll interno.
   mientras no haya ninguno hecho. Sin tablas ni gráficos: el detalle vive en cada
   espacio. Desde `md` la barra de ámbito flota sobre él (`scope-marco.tsx`).
 - **Licitaciones es una tabla que se filtra a sí misma**
-  (`detalle/_components/en-plazo/`): una banda de pino con el campo, las vistas y las
-  acciones; el titular, que es la frase de los filtros; y la tabla, con el reparto de
-  cada columna en su cabecera. En el reparto, el gris es todo lo que está en plazo y
-  el color, lo que pasa los filtros.
+  (`detalle/_components/en-plazo/`): una banda de pino con el campo, las vistas, las
+  acciones y el selector de abiertas, cerradas o todas; el titular, que es la frase de
+  los filtros; y la tabla, con el reparto de cada columna en su cabecera. En el reparto,
+  el gris es todo lo que da el selector y el color, lo que pasa los filtros.
 - **La tabla de trabajo es una lámina** (`bg-card`) sobre el papel.
 - Alturas de pantalla completa en `dvh` (`h-dvh`, `min-h-dvh`), no `h-screen`:
   en iOS Safari `100vh` no descuenta la barra de direcciones.

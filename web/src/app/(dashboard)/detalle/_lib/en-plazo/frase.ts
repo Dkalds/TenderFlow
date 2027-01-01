@@ -3,7 +3,9 @@
  * cierren antes del 20 de enero». Lo que no se entiende se busca como texto, y se
  * dice cuál es. Funciones puras, sin React ni modelo: responde mientras se escribe.
  */
+import type { Plazo } from "@/lib/plazo-licitaciones";
 import { foldText } from "@/lib/utils";
+import { DIA_SEMANA, diaDeLaSemana, diaDelMes, finDeSemana, MES, numeroMes, primerDiaDeMes } from "./calendario";
 import {
   conCorte,
   diaDeNumero,
@@ -11,25 +13,20 @@ import {
   esLugar,
   filtrada,
   MAGNITUDES,
+  SIN_DATO,
   SIN_FILTROS,
   type Dimension,
   type Filtros,
 } from "./filtros";
-import { finDeSemana } from "./orden";
 import { PALABRAS_VACIAS, type Termino } from "./terminos";
 
 export interface Lectura {
   filtros: Filtros;
   /** «Solo Cataluña» sustituye a lo que hubiera; «Cataluña» se suma. */
   solo: boolean;
+  /** Las que pide: «SAP cerradas», «adjudicadas en 2025». Si no lo dice, `null`. */
+  plazo: Plazo | null;
 }
-
-const MESES = "enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre";
-const MES = `(${MESES}|ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)`;
-const numeroMes = (mes: string) => MESES.split("|").findIndex((m) => m.startsWith(mes.slice(0, 3)));
-
-const DIAS_SEMANA = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"];
-const DIA_SEMANA = `(${DIAS_SEMANA.join("|")})`;
 
 /** «Con un presupuesto» delante de la cifra, que no se busca como texto. */
 const DE_IMPORTE = "(?:(?:con |de )?(?:(?:un |el )?(?:presupuesto|importe|valor) ))?";
@@ -37,7 +34,20 @@ const DE_IMPORTE = "(?:(?:con |de )?(?:(?:un |el )?(?:presupuesto|importe|valor)
 const ANIO = String.raw`(?!(?:19|20)\d\d(?!\d|[.,]\d|\s*(?:mil|millon|millones|k|m|€|eur|euros)(?![a-z])))`;
 const CIFRA = String.raw`(\d[\d.,]*)\s*(mil(?!l)|k|millones|millon|m)?(?:\s*(€|euros|eur))?(?![a-z\d])`;
 const IMPORTE = `${ANIO}${CIFRA}`;
-const CIERRAN = "(?:que )?(?:cierran? |cierren? )?";
+const CIERRAN = "(?:que )?(?:cierr[ae]n? |cerraron |cerrad[ao]s )?";
+/** De qué fecha se habla cuando la frase lo dice: «publicadas», «cerradas», «adjudicadas». */
+const CUANDO = "(?:que )?(?:se )?(publicad[ao]s?|nuev[ao]s|salidas|cerrad[ao]s|cerraron|adjudicad[ao]s|adjudicaron)";
+const fechaDe = (verbo = "") =>
+  verbo.startsWith("adjudic") ? "adjudicacion" : verbo.startsWith("cerr") ? "cierre" : "publicacion";
+
+/** El plazo que se nombra. «Adjudicadas» vale entre todas; «cerradas», no. */
+function plazoDicho(texto: string, actual: Plazo): Plazo | null {
+  // «Abiertos» no: son los procedimientos.
+  const [dicho] = /(?<![a-z])(abiertas|cerrad[ao]s|cerraron|adjudicad[ao]s|adjudicaron)(?![a-z])/.exec(texto) ?? [];
+  if (!dicho) return null;
+  if (dicho === "abiertas") return dicho;
+  return dicho.startsWith("adjudic") && actual === "todas" ? null : "cerradas";
+}
 
 function importe(cifra: string, unidad: string | undefined): number {
   const n = Number.parseFloat(cifra.replace(/\.(?=\d{3})/g, "").replace(",", "."));
@@ -47,32 +57,39 @@ function importe(cifra: string, unidad: string | undefined): number {
 /** Por debajo de mil euros y sin unidad es un número cualquiera: «menos de 3 lotes». */
 const esImporte = (v: number, unidad: string | undefined) => Number.isFinite(v) && (!!unidad || v >= 1000);
 
-const primerDiaDeMes = (anio: number, mes: number) => Date.UTC(anio, mes, 1) / 86_400_000;
-
-/** El primer «15 de enero» desde `primero`: los plazos miran adelante, y uno que ya pasó es el del año siguiente. */
-function diaDelMes(dia: string, mes: string, primero: number): number {
-  const anio = Number(diaDeNumero(primero).slice(0, 4));
-  const en = (a: number) => primerDiaDeMes(a, numeroMes(mes)) + Number(dia) - 1;
-  return en(anio) < primero ? en(anio + 1) : en(anio);
-}
-
-/** El primer «viernes» desde `primero`, él incluido. El día 0 fue jueves. */
-const diaDeLaSemana = (nombre: string, primero: number) =>
-  primero + ((((DIAS_SEMANA.indexOf(nombre) - 3 - primero) % 7) + 7) % 7);
-
 /** Lo que niega al nombre que lleva detrás, con lo que cabe entre medias: «no quiero ver nada de SAP». */
 const NIEGA =
   /(?<![a-z])(sin|menos|excepto|salvo|fuera|quitando|quita|ni|no|nada)\s+(?:(?:de|en|del|la|el|los|las|nada|sean?|esten?|quiero|ver|me|interesan?|incluyan?)\s+)*$/;
 /** Lo que puede ir entre dos nombres de una misma lista: «sin SAP, Oracle ni Sage». */
 const ENLACE = /^[\s,;]*(?:(?:y|e|o|u|ni|de|del|la|el|los|las|en)[\s,;]+)*$/;
 
+/** Los nombres, de más largo a más corto: «Ayuntamiento de Madrid» antes que «Madrid». Son miles y se lee a cada tecla. */
+const ordenados = new WeakMap<readonly Termino[], readonly Termino[]>();
+function deLargoACorto(terminos: readonly Termino[]): readonly Termino[] {
+  const ya = ordenados.get(terminos) ?? [...terminos].sort((a, b) => b.nombre.length - a.nombre.length);
+  ordenados.set(terminos, ya);
+  return ya;
+}
+
 /**
  * Lee la frase. `hoy` en días desde 1970. Cada trozo reconocido se tapa con espacios
  * del mismo largo: así lo que queda se recupera de la frase original, con sus tildes.
+ * Las fechas miran adelante, y entre las cerradas, atrás: «en enero» es el último que hubo.
  */
-export function leerFrase(frase: string, terminos: readonly Termino[], hoy: number): Lectura {
+export function leerFrase(
+  frase: string,
+  terminos: readonly Termino[],
+  hoy: number,
+  actual: Plazo = "abiertas",
+): Lectura {
   const original = ` ${frase.normalize("NFC").replace(/\s+/g, " ")} `;
   let resto = foldText(original);
+  const pedido = plazoDicho(resto, actual);
+  const adjudicadas = /(?<![a-z])adjudicad[ao]s(?![a-z])/.test(resto);
+  const plazo = pedido ?? actual;
+  const atras = plazo === "cerradas";
+  /** Entre las abiertas ninguna cierra antes de hoy: no hace falta decir desde cuándo. */
+  const desdeEl = (dia: number) => (plazo === "abiertas" ? null : dia);
   const filtros = { ...SIN_FILTROS, tramos: { ...SIN_FILTROS.tramos } };
   const comer = (patron: string, leer: (...grupos: string[]) => boolean | void) => {
     resto = resto.replace(new RegExp(`(?<![a-z\\d])(?:${patron})(?![a-z\\d])`), (todo: string, ...grupos: string[]) =>
@@ -84,11 +101,24 @@ export function leerFrase(frase: string, terminos: readonly Termino[], hoy: numb
   };
 
   // Primero lo largo: «en los últimos 7 días» antes que «7 días», «entre» antes que «más de».
-  comer("(?:publicadas? |nuevas |salidas )?(?:en |de )?(?:los |las )?ultim[oa]s (\\d{1,3}) dias", (n) => {
-    filtros.tramos.publicacion = [hoy - Number(n), null];
+  const [anio, mesActual] = diaDeNumero(hoy).split("-").map(Number);
+  comer(`(?:${CUANDO} )?(?:en |de )?(?:los |las )?ultim[oa]s (\\d{1,3}) dias`, (verbo, n) => {
+    const fecha = fechaDe(verbo);
+    filtros.tramos[fecha] = [hoy - Number(n), fecha === "cierre" ? hoy : null];
   });
-  comer("(?:publicadas? |nuevas )(?:de |desde )?(hoy|ayer|esta semana)", (cuando) => {
-    filtros.tramos.publicacion = [cuando === "hoy" ? hoy : cuando === "ayer" ? hoy - 1 : finDeSemana(hoy) - 6, null];
+  comer(`${CUANDO} (?:de |desde )?(hoy|ayer|esta semana|este mes|este ano)`, (verbo, cuando) => {
+    const desde = {
+      hoy,
+      ayer: hoy - 1,
+      "esta semana": finDeSemana(hoy) - 6,
+      "este mes": primerDiaDeMes(anio, mesActual - 1),
+      "este ano": primerDiaDeMes(anio, 0),
+    }[cuando]!;
+    const fecha = fechaDe(verbo);
+    filtros.tramos[fecha] = [desde, fecha === "cierre" ? hoy : null];
+  });
+  comer(`${CUANDO} (?:en |durante )?(?:el )?(?:ano )?((?:19|20)\\d\\d)`, (verbo, cual) => {
+    filtros.tramos[fechaDe(verbo)] = [primerDiaDeMes(Number(cual), 0), primerDiaDeMes(Number(cual), 12) - 1];
   });
   // Sin el «entre», solo una unidad o una moneda dicen que es dinero: «expediente 1234-5678», «1500 a 3000 usuarios».
   const rango =
@@ -119,57 +149,65 @@ export function leerFrase(frase: string, terminos: readonly Termino[], hoy: numb
       else if (limite === "menos de") corte = dia;
       else if (limite || o === " o mas") [corte, despues] = [dia, true];
       if (noCierran || no) despues = !despues;
+      if (atras) {
+        // «En 30 días» de lo que ya cerró son los últimos 30.
+        const espejo = 2 * hoy - corte;
+        return despues ? cierre(null, espejo) : cierre(espejo + 1, hoy);
+      }
       if (despues) cierre(corte, null);
-      else cierre(null, corte - 1);
+      else cierre(desdeEl(hoy), corte - 1);
     },
   );
-  comer("(?:que )?(?:cierran? |cierren? )?hoy", () => cierre(null, hoy));
-  comer("(?:que )?(?:cierran? |cierren? )?manana", () => cierre(hoy + 1, hoy + 1));
-  comer("(?:que )?(?:cierran? |cierren? )?(?:en )?esta semana", () => cierre(null, finDeSemana(hoy)));
-  comer("(?:que )?(?:cierran? |cierren? )?(?:en )?(?:la )?(?:semana que viene|proxima semana)", () =>
+  comer(`${CIERRAN}hoy`, () => cierre(desdeEl(hoy), hoy));
+  comer(`${CIERRAN}manana`, () => cierre(hoy + 1, hoy + 1));
+  comer(`${CIERRAN}(?:en )?esta semana`, () => cierre(desdeEl(finDeSemana(hoy) - 6), finDeSemana(hoy)));
+  comer(`${CIERRAN}(?:en )?(?:la )?(?:semana que viene|proxima semana)`, () =>
     cierre(finDeSemana(hoy) + 1, finDeSemana(hoy) + 7),
   );
-  const [anio, mesActual] = diaDeNumero(hoy).split("-").map(Number);
-  const mes = (desplazado: number) =>
-    cierre(
-      desplazado ? primerDiaDeMes(anio, mesActual - 1 + desplazado) : null,
-      primerDiaDeMes(anio, mesActual + desplazado) - 1,
-    );
-  comer("(?:que )?(?:cierran? |cierren? )?(?:en )?este mes", () => mes(0));
-  comer("(?:que )?(?:cierran? |cierren? )?(?:en )?(?:el )?(?:mes que viene|proximo mes)", () => mes(1));
+  const mes = (desplazado: number) => {
+    const primero = primerDiaDeMes(anio, mesActual - 1 + desplazado);
+    cierre(desplazado ? primero : desdeEl(primero), primerDiaDeMes(anio, mesActual + desplazado) - 1);
+  };
+  comer(`${CIERRAN}(?:en )?este mes`, () => mes(0));
+  comer(`${CIERRAN}(?:en )?(?:el )?(?:mes que viene|proximo mes)`, () => mes(1));
   // «El viernes 15 de enero»: manda la fecha.
   const sobra = new RegExp(`(?<![a-z\\d])${DIA_SEMANA},?(?= \\d{1,2}(?: de)? ${MES}(?![a-z\\d]))`, "g");
   resto = resto.replace(sobra, (todo) => " ".repeat(todo.length));
   comer(
     `${CIERRAN}(?:entre el|del) +(\\d{1,2})(?: de ${MES})? (?:y el|al) +(\\d{1,2})(?: de)? ${MES}`,
     (a, mesDeA, b, mesDeB) => {
-      const hasta = diaDelMes(b, mesDeB, hoy);
+      const hasta = diaDelMes(b, mesDeB, atras ? hoy - 364 : hoy);
       // «Del 28 de diciembre al 8 de enero»: el anterior a ese, aunque ya haya pasado.
       cierre(diaDelMes(a, mesDeA || mesDeB, hasta - 364), hasta);
     },
   );
   comer(`${CIERRAN}(?:entre el|del) ${DIA_SEMANA} (?:y el|al) ${DIA_SEMANA}`, (a, b) => {
-    const desde = diaDeLaSemana(a, hoy);
+    const desde = diaDeLaSemana(a, atras ? hoy - 6 : hoy);
     cierre(desde, diaDeLaSemana(b, desde));
   });
   /** «Antes del 20 de enero», «desde el lunes»: `primero` es el primer día que puede ser. */
   const conDia = (patron: string, poner: (dia: number) => void, primero = hoy) => {
-    comer(`${CIERRAN}${patron} +(\\d{1,2})(?: de)? ${MES}`, (d, nombre) => poner(diaDelMes(d, nombre, primero)));
-    comer(`${CIERRAN}${patron}( proximo| este)? ${DIA_SEMANA}( que viene)?`, (cual, nombre, queViene) =>
-      poner(diaDeLaSemana(nombre, cual === " proximo" || queViene ? Math.max(primero, hoy + 1) : primero)),
+    // Lo que ya cerró, lo hizo el último de ese nombre: se busca desde un año o una semana antes.
+    const pasado = atras && primero >= hoy;
+    comer(`${CIERRAN}${patron} +(\\d{1,2})(?: de)? ${MES}`, (d, nombre) =>
+      poner(diaDelMes(d, nombre, pasado ? primero - 364 : primero)),
     );
+    comer(`${CIERRAN}${patron}( proximo| este)? ${DIA_SEMANA}( que viene)?`, (cual, nombre, queViene) => {
+      const delQueViene = cual === " proximo" || queViene;
+      poner(diaDeLaSemana(nombre, delQueViene ? Math.max(primero, hoy + 1) : pasado ? primero - 6 : primero));
+    });
   };
   conDia("(?:desde el|a partir del|despues del)", (dia) => cierre(dia, null));
   // «Desde el lunes hasta el viernes»: el viernes de detrás de ese lunes.
-  const [desdeEl] = filtros.tramos.cierre;
-  const primero = Math.max(hoy, desdeEl ?? hoy);
+  const [desde] = filtros.tramos.cierre;
+  const primero = atras ? (desde ?? hoy) : Math.max(hoy, desde ?? hoy);
   // «Antes del» día de hoy ya no queda nada en plazo.
-  conDia("antes del", (dia) => cierre(desdeEl, dia - 1), primero + 1);
-  conDia("(?:hasta el|como tarde el)", (dia) => cierre(desdeEl, dia), primero);
+  conDia("antes del", (dia) => cierre(desde, dia - 1), primero + 1);
+  conDia("(?:hasta el|como tarde el)", (dia) => cierre(desde, dia), primero);
   conDia("(?:el|este)", (dia) => cierre(dia, dia));
   comer(`${CIERRAN}en ${MES}`, (nombre) => {
     const m = numeroMes(nombre);
-    const enAnio = m < mesActual - 1 ? anio + 1 : anio;
+    const enAnio = atras ? anio - Number(m >= mesActual) : anio + Number(m < mesActual - 1);
     cierre(primerDiaDeMes(enAnio, m), primerDiaDeMes(enAnio, m + 1) - 1);
   });
   // «De 100 a 300 mil euros», sin el «entre».
@@ -189,9 +227,8 @@ export function leerFrase(frase: string, terminos: readonly Termino[], hoy: numb
     filtros.tramos.importe = [filtros.tramos.importe[0], v];
   });
 
-  // Los nombres, de más largo a más corto: «Ayuntamiento de Madrid» antes que «Madrid».
   const vistos: (Termino & { inicio: number; fin: number })[] = [];
-  for (const termino of [...terminos].sort((a, b) => b.nombre.length - a.nombre.length)) {
+  for (const termino of deLargoACorto(terminos)) {
     let inicio = resto.indexOf(termino.nombre);
     while (termino.nombre && inicio >= 0) {
       const fin = inicio + termino.nombre.length;
@@ -215,6 +252,10 @@ export function leerFrase(frase: string, terminos: readonly Termino[], hoy: numb
     }
     previo = { d, fin, fuera };
   }
+  // «Adjudicadas», sin decir a quién: las que tienen adjudicatario.
+  if (adjudicadas && !leidos.cortes.adjudicatario.si.length) {
+    leidos = conCorte(leidos, "adjudicatario", { si: [], no: [...leidos.cortes.adjudicatario.no, SIN_DATO] });
+  }
 
   const palabras = [...resto.matchAll(/[^\s,;]+/g)].filter(([p]) => !PALABRAS_VACIAS.has(p) && /[a-z\d]/.test(p));
   // Una letra rara puede cambiar de largo al plegarla: entonces no se puede volver a la original.
@@ -222,6 +263,7 @@ export function leerFrase(frase: string, terminos: readonly Termino[], hoy: numb
   return {
     filtros: { ...leidos, q: palabras.map((m) => fuente.slice(m.index, m.index + m[0].length)).join(" ") },
     solo: /(?<![a-z])(solo|solamente)(?![a-z])/.test(foldText(original)),
+    plazo: pedido,
   };
 }
 

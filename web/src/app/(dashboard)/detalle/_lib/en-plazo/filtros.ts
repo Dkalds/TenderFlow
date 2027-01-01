@@ -1,10 +1,11 @@
 /**
- * Los filtros de Licitaciones sobre lo que está en plazo: qué son y qué filas
- * pasan. Cómo viajan en la URL, en `filtros-url.ts`.
+ * Los filtros de Licitaciones: qué son y qué filas pasan. Cómo viajan en la URL, en
+ * `filtros-url.ts`.
  *
- * Se aplican en el navegador porque la pantalla tiene el conjunto entero
- * (`GET /licitaciones/en-plazo`), no una página: los recuentos de cada columna son
- * los del mercado en plazo y no una muestra (ADR-014). Funciones puras, sin React.
+ * Se aplican en el navegador porque la pantalla tiene el conjunto entero, también el de
+ * las cerradas, y no una página: los recuentos de cada columna son los del mercado y no
+ * los de una muestra (ADR-014). Las cerradas son decenas de miles y esto se pregunta por
+ * cada una y cada columna: lo que se repite se calcula una vez. Funciones puras, sin React.
  */
 import { diaISO, tieneHora } from "@/lib/utils";
 import {
@@ -17,9 +18,9 @@ import {
   type Dimension,
   type Magnitud,
 } from "./catalogo";
-import type { LicitacionEnPlazo } from "./columna";
+import type { Licitacion } from "./columna";
 
-export { DIMENSIONES, esDimension, MAGNITUDES, type Columna, type Dimension, type LicitacionEnPlazo, type Magnitud };
+export { DIMENSIONES, esDimension, MAGNITUDES, type Columna, type Dimension, type Licitacion, type Magnitud };
 
 /** Lo que se quiere dentro y lo que se quiere fuera. */
 export interface Corte {
@@ -56,7 +57,7 @@ export const SIN_FILTROS: Filtros = {
 /** Una licitación con sus valores ya listos para filtrar, repartir y ordenar. */
 export interface Fila {
   id: string;
-  lic: LicitacionEnPlazo;
+  lic: Licitacion;
   valores: Readonly<Record<Dimension, readonly string[]>>;
   medidas: Readonly<Record<Magnitud, number | null>>;
   /** El instante en que se cierra el plazo, si se publicó con su hora. */
@@ -79,28 +80,43 @@ export function diaDeNumero(dia: number): string {
   return new Date(dia * DIA_MS).toISOString().slice(0, 10);
 }
 
+/** Un cálculo sobre un texto que se repite de una licitación a otra: una vez por texto. */
+function unaVez<T>(calcular: (texto: string) => T): (texto: string) => T {
+  const hechos = new Map<string, T>();
+  return (texto) => {
+    let hecho = hechos.get(texto);
+    if (hecho === undefined) hechos.set(texto, (hecho = calcular(texto)));
+    return hecho;
+  };
+}
+
 /** El día de un instante, en Madrid: el mismo que cuentan `daysLeft` y el servidor. */
-function diaDe(fecha: string | null | undefined): number | null {
-  if (!fecha) return null;
+const diaDe = unaVez((fecha): number | null => {
   if (/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return diaNumero(fecha);
   const instante = new Date(fecha);
   return Number.isNaN(instante.getTime()) ? null : diaNumero(diaISO(instante));
+});
+
+const SOLO_SIN_DATO: readonly string[] = [SIN_DATO];
+const unValor = unaVez((valor) => (valor.trim() ? [valor.trim()] : SOLO_SIN_DATO));
+
+function valoresEn(lic: Licitacion, d: Dimension): readonly string[] {
+  const leido = DIMENSION[d].lee(lic);
+  if (leido == null) return SOLO_SIN_DATO;
+  if (typeof leido === "string") return unValor(leido);
+  if (leido.length === 1) return unValor(leido[0]);
+  const valores = leido.map((valor) => valor.trim()).filter(Boolean);
+  return valores.length ? valores : SOLO_SIN_DATO;
 }
 
-function valoresEn(lic: LicitacionEnPlazo, d: Dimension): readonly string[] {
-  const leido = DIMENSION[d].lee(lic) ?? [];
-  const valores = (typeof leido === "string" ? [leido] : leido).map((valor) => valor.trim()).filter(Boolean);
-  return valores.length ? valores : [SIN_DATO];
-}
-
-function medidaEn(lic: LicitacionEnPlazo, m: Magnitud): number | null {
+function medidaEn(lic: Licitacion, m: Magnitud): number | null {
   const leida = MAGNITUD[m].lee(lic) ?? null;
   return typeof leida === "string" ? diaDe(leida) : leida;
 }
 
 const NINGUNA: ReadonlySet<string> = new Set();
 
-export function aFila(lic: LicitacionEnPlazo, provincias = NINGUNA): Fila {
+export function aFila(lic: Licitacion, provincias = NINGUNA): Fila {
   return {
     id: lic.id_externo,
     lic,
@@ -129,22 +145,34 @@ function enLugar({ valores, provincias }: Fila, { ccaa, provincia }: Filtros["co
   return elegidas.includes(suya) || (entera && !acotada && elegidas.length > 0);
 }
 
+/** Las columnas que llevan filtro: suelen ser dos o tres de cuarenta. */
+const queFiltran = new WeakMap<Filtros, { dimensiones: readonly Dimension[]; magnitudes: readonly Magnitud[] }>();
+function lasQueFiltran(filtros: Filtros) {
+  let suyas = queFiltran.get(filtros);
+  if (!suyas) {
+    const conFiltro = (c: Columna) => filtrada(filtros, c);
+    suyas = { dimensiones: DIMENSIONES.filter(conFiltro), magnitudes: MAGNITUDES.filter(conFiltro) };
+    queFiltran.set(filtros, suyas);
+  }
+  return suyas;
+}
+
 /**
  * ¿Pasa la fila los filtros? Con `salvo`, todos menos el de esa columna: es lo que cuenta
  * su reparto. Del lugar solo se salta lo excluido, porque lo elegido va en las dos columnas.
  */
 export function pasa(fila: Fila, filtros: Filtros, salvo?: Columna): boolean {
   if (!enLugar(fila, filtros.cortes)) return false;
-  for (const d of DIMENSIONES) {
+  const { dimensiones, magnitudes } = lasQueFiltran(filtros);
+  for (const d of dimensiones) {
     if (d === salvo) continue;
     const { si, no } = filtros.cortes[d];
     if (si.length && !esLugar(d) && !fila.valores[d].some((v) => si.includes(v))) return false;
     if (no.length && fila.valores[d].some((v) => no.includes(v))) return false;
   }
-  for (const m of MAGNITUDES) {
+  for (const m of magnitudes) {
     if (m === salvo) continue;
     const [desde, hasta] = filtros.tramos[m];
-    if (desde == null && hasta == null) continue;
     const v = fila.medidas[m];
     if (v == null) {
       if (filtros.conSinDato.includes(m)) continue;
@@ -228,9 +256,9 @@ export function sinColumna(filtros: Filtros, columna: Columna): Filtros {
   return esDimension(columna) ? conCorte(filtros, columna, NADA) : conTramo(filtros, columna, SIN_TRAMO);
 }
 
-/** Sin los de las columnas que no se han podido calcular: con ellos, la lista a cero diría que no los cumple ninguna. */
-export const sinLasQueFaltan = (filtros: Filtros, faltan: readonly Columna[]): Filtros =>
-  faltan.reduce(sinColumna, filtros);
+/** Sin los de las columnas que ninguna trae: con ellos, la lista a cero diría que no los cumple ninguna. */
+export const sinColumnas = (filtros: Filtros, columnas: readonly Columna[]): Filtros =>
+  columnas.reduce(sinColumna, filtros);
 
 export function filtrada(filtros: Filtros, columna: Columna): boolean {
   if (esDimension(columna)) {

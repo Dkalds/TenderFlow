@@ -4,7 +4,6 @@ import { Download, GitCompareArrows, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { descargarBlob } from "@/lib/export";
-import { buildCsv, type LicitacionParaCsv } from "../_lib/csv";
 
 /** Descarga un CSV ya escrito, con la fecha del día en el nombre. */
 export function descargarCsv(csv: string, nombre: string) {
@@ -14,8 +13,6 @@ export function descargarCsv(csv: string, nombre: string) {
   // El BOM delante, como `csvBlob`: sin él Excel lee las tildes como «Ã³».
   descargarBlob(filename, new Blob(["﻿", csv], { type: "text/csv;charset=utf-8" }), "detalle");
 }
-
-export const descargarSeleccion = (rows: LicitacionParaCsv[]) => descargarCsv(buildCsv(rows), "seleccion");
 
 /**
  * shortcut: cada una es una petición, y la API admite 120 por minuto y por IP, entre todas las rutas: 50, y
@@ -39,16 +36,16 @@ const MAXIMO_A_SEGUIR = 50;
  */
 export function DetalleSeleccion({
   seleccionadas,
-  todasLaPagina,
-  onAlternarPagina,
+  todasMarcadas,
+  onAlternarTodas,
   onComparar,
   onExportar,
   onSeguir,
   onLimpiar,
 }: {
   seleccionadas: number;
-  todasLaPagina: boolean;
-  onAlternarPagina: () => void;
+  todasMarcadas: boolean;
+  onAlternarTodas: () => void;
   onComparar: () => void;
   onExportar: () => void;
   onSeguir: () => void;
@@ -80,11 +77,11 @@ export function DetalleSeleccion({
       <div className="tf-glass-strong border-divider animate-in fade-in-0 slide-in-from-bottom-2 pointer-events-auto flex items-center gap-2 rounded-xl border px-3.5 py-2.5 shadow-md max-md:w-full max-md:flex-wrap">
         <Checkbox
           className="diana-tactil relative h-3.5 w-3.5 md:hidden pointer-fine:after:absolute pointer-fine:after:-inset-1.5 pointer-fine:after:content-['']" // la diana de la casilla de cada fila
-          aria-label="Seleccionar todas las filas de la página"
-          checked={todasLaPagina}
+          aria-label="Seleccionar todas las que se ven"
+          checked={todasMarcadas}
           onCheckedChange={() => {
-            if (todasLaPagina) devolverFoco();
-            onAlternarPagina();
+            if (todasMarcadas) devolverFoco();
+            onAlternarTodas();
           }}
         />
         <span className="tf-tnum text-tf-body font-semibold max-md:mr-auto">

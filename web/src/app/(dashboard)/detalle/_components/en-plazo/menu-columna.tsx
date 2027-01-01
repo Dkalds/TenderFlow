@@ -4,10 +4,12 @@ import type { ReactNode } from "react";
 import { ArrowDown, ArrowUp, Check, EyeOff, ListPlus, Rows3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import type { Plazo } from "@/lib/plazo-licitaciones";
 import { cn } from "@/lib/utils";
 import { ENTRADA } from "../../_lib/en-plazo/catalogo";
 import { esDimension, filtrada, sinColumna, type Columna } from "../../_lib/en-plazo/filtros";
-import { empiezaDesc, GRUPOS, type AgruparPor, type ColumnaTabla } from "../../_lib/en-plazo/orden";
+import { gruposDe } from "../../_lib/en-plazo/grupos";
+import { empiezaDesc, type ColumnaTabla } from "../../_lib/en-plazo/orden";
 import { enFrase, minuscula, NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { EditorTramo } from "./editor-tramo";
@@ -48,24 +50,24 @@ export function OpcionMenu({
 
 export const FileteMenu = () => <hr className="border-divider -mx-2 my-2" />;
 
-/** Las fechas que están por venir: lo reciente y lo antiguo no les dice nada. */
+/** Las fechas que entre las abiertas están por venir: lo reciente y lo antiguo no les dice nada. */
 const POR_VENIR: Partial<Record<ColumnaTabla, string>> = { cierre: "cierra", inicio: "empieza", fin: "termina" };
 
 /** Cómo se dicen los dos sentidos de cada columna: `[ascendente, descendente]`. */
-function sentidosDe(columna: ColumnaTabla): readonly [string, string] {
+function sentidosDe(columna: ColumnaTabla, plazo: Plazo): readonly [string, string] {
   const entrada = columna === "titulo" ? null : ENTRADA[columna];
   const cifras = entrada?.clase === "tramo" ? entrada.unidad !== "dia" : entrada?.cifras;
   if (cifras) return ["De menor a mayor", "De mayor a menor"];
   if (entrada?.clase !== "tramo") return ["De la A a la Z", "De la Z a la A"];
-  const verbo = POR_VENIR[columna];
+  const verbo = plazo === "abiertas" && POR_VENIR[columna];
   return verbo
     ? [`Primero lo que antes ${verbo}`, "Primero lo que más tarda"]
     : ["Primero lo más antiguo", "Primero lo más reciente"];
 }
 
 function Ordenar({ mesa, columna }: { mesa: Mesa; columna: ColumnaTabla }) {
-  const { orden } = mesa.estado;
-  const [asc, desc] = sentidosDe(columna);
+  const { orden, plazo } = mesa.estado;
+  const [asc, desc] = sentidosDe(columna, plazo);
   const actual = orden.find((o) => o.por === columna);
   const natural = empiezaDesc(columna);
   // Si ya ordena, cambia de sentido en su puesto: las demás columnas del orden se quedan.
@@ -139,7 +141,7 @@ export function MenuColumna({
   const { estado, cambiar, filtrar, cerrar } = mesa;
   // La columna «Licitación» filtra por el tipo de contrato, que es lo que lleva debajo del título.
   const filtro: Columna = columna === "titulo" ? "tipo" : columna;
-  const agrupable = (GRUPOS as readonly string[]).includes(filtro) ? (filtro as AgruparPor) : null;
+  const agrupable = gruposDe(estado.plazo).find((grupo) => grupo === filtro);
 
   return (
     <div>

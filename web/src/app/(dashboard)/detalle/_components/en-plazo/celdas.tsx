@@ -6,6 +6,7 @@ import { plazoVisual } from "@/components/pursuits/pursuit-presenters";
 import { SeguirBoton } from "@/components/seguir-boton";
 import { Pista } from "@/components/ui/pista";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { estaCerrada } from "@/lib/estados";
 import { cn, formatCurrency, formatFechaExpediente } from "@/lib/utils";
 import { MAGNITUD } from "../../_lib/en-plazo/catalogo";
 import {
@@ -19,7 +20,6 @@ import {
 import type { RotuloValor } from "../../_lib/en-plazo/orden";
 import { cifra } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
-import { DONDE_LO_QUE_SIGUES } from "../detalle-celdas";
 import { DiasPlazo } from "../dias-plazo";
 
 /** Lo que una celda necesita de la mesa: estable mientras se arrastra, para no repintar las filas. */
@@ -130,16 +130,23 @@ function Tecnologias(props: Herramientas & { fila: Fila; compacta: boolean }) {
   );
 }
 
-export function Plazo({ fecha, compacta }: { fecha: string | null | undefined; compacta: boolean }) {
+export function Plazo({ fila: { lic }, compacta }: { fila: Fila; compacta: boolean }) {
+  const { fecha_limite: fecha, estado } = lic;
   const plazo = plazoVisual(fecha);
   if (!fecha || !plazo) return <span className="text-muted-foreground">Sin fecha</span>;
+  // A una cerrada no le queda plazo que contar, aunque se adjudicara antes de que acabase.
+  const cerrada = plazo.dias < 0 || estaCerrada(estado);
   return (
     <>
-      <span className={cn("tf-tnum", compacta ? "mr-2" : "block")}>{formatFechaExpediente(fecha)}</span>
-      <DiasPlazo plazo={plazo} corto={compacta} />
+      <span className={cn("tf-tnum", !cerrada && (compacta ? "mr-2" : "block"))}>{formatFechaExpediente(fecha)}</span>
+      {!cerrada && <DiasPlazo plazo={plazo} corto={compacta} />}
     </>
   );
 }
+
+export const Estado = ({ fila: { lic } }: { fila: Fila }) => (
+  <StatusBadge value={lic.estado} kind="estado" className="text-tf-micro" />
+);
 
 export function Puntuacion({ fila }: { fila: Fila }) {
   const { score, band } = fila.lic;
@@ -155,8 +162,8 @@ export function Puntuacion({ fila }: { fila: Fila }) {
 
 export function Estrella({ fila: { id, lic } }: { fila: Fila }) {
   return (
-    <Pista contenido={DONDE_LO_QUE_SIGUES}>
-      {/* El control único de ADR-031 §C (el mismo del Radar y del histórico). */}
+    <Pista contenido="Lo que sigues está en Mi Watchlist">
+      {/* El control único de ADR-031 §C (el mismo del Radar). */}
       <SeguirBoton
         targetType="licitacion"
         targetId={id}
@@ -199,18 +206,18 @@ export function Celda({
   compacta,
   ...util
 }: Herramientas & { fila: Fila; columna: Columna; compacta: boolean }) {
-  const { lic } = fila;
   switch (columna) {
     case "tecnologia":
       return <Tecnologias fila={fila} compacta={compacta} {...util} />;
     case "certificaciones":
+    case "adjudicatario":
       return <Varios d={columna} fila={fila} compacta={compacta} {...util} />;
     case "cierre":
-      return <Plazo fecha={lic.fecha_limite} compacta={compacta} />;
+      return <Plazo fila={fila} compacta={compacta} />;
     case "score":
       return <Puntuacion fila={fila} />;
     case "estado":
-      return <StatusBadge value={lic.estado} kind="estado" className="text-tf-micro" />;
+      return <Estado fila={fila} />;
     default:
       return esDimension(columna) ? (
         <Valor

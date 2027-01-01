@@ -1,8 +1,18 @@
 /** De qué consta la entrada de una columna en el catálogo de Licitaciones (`catalogo.ts`) y lo que comparten varias. */
 import type { MetaFilters, Schemas } from "@/lib/api-types";
+import type { Plazo } from "@/lib/plazo-licitaciones";
 import { resolverCodigo, type FamiliaCodigo } from "@/lib/procedimientos";
 
-export type LicitacionEnPlazo = Schemas["LicitacionEnPlazo"];
+/** Cómo acabó: solo lo traen las cerradas. */
+interface Adjudicacion {
+  adjudicatarios: readonly string[] | null;
+  importe_adjudicado: number | null;
+  baja_real_pct: number | null;
+  n_ofertas: number | null;
+  pyme: boolean | null;
+  fecha_adjudicacion: string | null;
+}
+export type Licitacion = Schemas["LicitacionEnPlazo"] & Partial<Adjudicacion>;
 
 /** Cómo se juntan las columnas en los menús, en el orden en que se ofrecen. */
 export const FAMILIAS = {
@@ -12,6 +22,7 @@ export const FAMILIAS = {
   como: "Cómo se contrata",
   anuncio: "El anuncio",
   plazos: "Plazos",
+  adjudicacion: "Adjudicación",
   empresa: "Para tu empresa",
 } as const;
 export type Familia = keyof typeof FAMILIAS;
@@ -25,16 +36,20 @@ export interface Catalogos {
 
 interface EntradaComun {
   nombre: string;
+  /** El de la cabecera, cuando el entero no cabe en su ancho. */
+  corto?: string;
   familia: Familia;
   /** El de la tabla. Por debajo de 1280 px, las columnas de entrada se aprietan para caber. */
   ancho: string;
   /** Lo que su nombre no dice, encima de su filtro. */
   ayuda?: string;
+  /** Las demás no lo traen nunca: donde solo están ellas, la columna no se ofrece. */
+  solo?: Exclude<Plazo, "todas">;
 }
 
 export interface EntradaDimension extends EntradaComun {
   clase: "valores";
-  lee: (lic: LicitacionEnPlazo) => string | readonly string[] | null | undefined;
+  lee: (lic: Licitacion) => string | readonly string[] | null | undefined;
   /** Cómo se llama lo que no trae el dato, en minúscula para que quepa en una frase. */
   sinDato: string;
   /** Lo que une sus valores a la frase del titular: `[dentro, fuera, conjunción de lo de fuera]`. */
@@ -57,20 +72,22 @@ export interface EntradaDimension extends EntradaComun {
   seEscribe?: true;
 }
 
-export type Unidad = "euros" | "dia" | "puntos" | "meses" | "pct" | "lotes";
+export type Unidad = "euros" | "dia" | "puntos" | "meses" | "pct" | "lotes" | "ofertas";
 
 export interface EntradaMagnitud extends EntradaComun {
   clase: "tramo";
   /** La cifra o la fecha, como la da la API. */
-  lee: (lic: LicitacionEnPlazo) => number | string | null | undefined;
+  lee: (lic: Licitacion) => number | string | null | undefined;
   unidad: Unidad;
   /** Lo que la une a la frase del titular. */
   union: string;
+  /** Y si también hay cerradas, cuando esa solo vale para lo que está por venir. */
+  unionConCerradas?: string;
   /** Lo que se lee en su celda sin el dato. */
   vacio: string;
   /** El primer clic ordena de más a menos: lo que se busca está arriba del todo. */
   desc?: true;
-  /** En una fecha, el lado de hoy en el que no hay ninguna. */
+  /** En una fecha, el lado de hoy en el que no hay ninguna. Antes de hoy, solo entre las abiertas (`ladoVacio`). */
   nada?: "antes de hoy" | "después de hoy";
   /** Los parámetros de la URL, si no son los de su nombre. */
   params?: readonly [string, string];

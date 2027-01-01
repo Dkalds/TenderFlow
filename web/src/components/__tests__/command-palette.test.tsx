@@ -320,7 +320,7 @@ describe("CommandPalette — búsqueda global", () => {
     expect(aviso).toHaveTextContent("Sin organización activa no se buscan oportunidades.");
 
     pulsar(/en licitaciones/);
-    expect(push).toHaveBeenCalledWith("/detalle?q=zzzz&historico=1");
+    expect(push).toHaveBeenCalledWith("/detalle?q=zzzz&plazo=todas");
     expect(registrarEvento).toHaveBeenCalledWith("busqueda_realizada", { superficie: "paleta", con_resultados: "no" });
   });
 

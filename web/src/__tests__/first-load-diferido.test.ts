@@ -54,14 +54,9 @@ describe("First Load del dashboard: lo que se carga al usarse", { timeout: 60_00
     ],
     ["el Toaster común", () => import("@/components/toaster"), ["sonner"]],
     [
-      "/detalle (en plazo)",
+      "/detalle",
       () => import("@/app/(dashboard)/detalle/_components/en-plazo-view"),
       [...TABLA, SELECT, SHEET, COMPARADOR, "@radix-ui/react-popover", "zod/mini", "react-markdown"],
-    ],
-    [
-      "/detalle (histórico)",
-      () => import("@/app/(dashboard)/detalle/_components/detalle-historico"),
-      [...TABLA, SELECT, COMPARADOR, "zod/mini", "react-markdown"],
     ],
     [
       "/resumen",

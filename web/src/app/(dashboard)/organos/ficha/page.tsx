@@ -18,8 +18,8 @@ import { BotonSeguirOrgano } from "@/components/organos/boton-seguir-organo";
 import { useFichaOrgano, useOrganosSeguidos, type FichaOrgano } from "@/hooks/use-organos";
 import { useTituloPestana } from "@/hooks/use-titulo-pestana";
 import { ApiError } from "@/lib/api-client";
-import { hrefHistorico } from "@/lib/enlaces-licitaciones";
 import { hrefBuscarOrgano, hrefFichaOrgano } from "@/lib/organos";
+import { hrefTodas } from "@/lib/plazo-licitaciones";
 import { cn, formatNumber } from "@/lib/utils";
 
 import { FECHAS_ESTIMADAS } from "../_lib/meses";
@@ -146,7 +146,7 @@ export default function FichaOrganoPage() {
             <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
               <p className="text-tf-meta text-muted-foreground">{notaDeCifras(ficha)}</p>
               {ficha.organos.length === 1 && conCifras.length > 0 && (
-                <EnlaceIr href={hrefHistorico({ q: ficha.organos[0].organo })}>Buscar sus licitaciones</EnlaceIr>
+                <EnlaceIr href={hrefTodas({ q: ficha.organos[0].organo })}>Buscar sus licitaciones</EnlaceIr>
               )}
             </div>
           </div>

@@ -4,16 +4,9 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CornerDownLeft, Search } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useMetaFilters, type MetaFilters } from "@/hooks/use-meta-filters";
-import { DIMENSION } from "../../_lib/en-plazo/catalogo";
+import { aplica, DIMENSION } from "../../_lib/en-plazo/catalogo";
 import { EJEMPLOS } from "../../_lib/en-plazo/ejemplos";
-import {
-  DIMENSIONES,
-  pasa,
-  SIN_DATO,
-  sinLasQueFaltan,
-  type Dimension,
-  type Filtros,
-} from "../../_lib/en-plazo/filtros";
+import { DIMENSIONES, pasa, SIN_DATO, sinColumnas, type Dimension, type Filtros } from "../../_lib/en-plazo/filtros";
 import { MAX_TEXTO } from "../../_lib/en-plazo/filtros-url";
 import { leerFrase, sumarLectura } from "../../_lib/en-plazo/frase";
 import { cuantas } from "../../_lib/en-plazo/orden";
@@ -33,17 +26,16 @@ const DEL_CATALOGO: Partial<Record<Dimension, (meta: MetaFilters) => readonly st
 
 const claveDe = ({ d, valor }: { d: Dimension; valor: string }) => `${d}:${valor}`;
 
-/** Los nombres que entiende el campo y cuántas licitaciones en plazo hay de cada uno. */
-function useTerminos({ todas, rotulo, comunidadDe }: Mesa) {
+/** Los nombres que entiende el campo y cuántas de las licitaciones que se enseñan hay de cada uno. */
+function useTerminos({ todas, rotulo, comunidadDe, estado: { plazo } }: Mesa) {
   const meta = useMetaFilters().data;
   return useMemo(() => {
     const peso = new Map<string, number>();
-    const terminos = DIMENSIONES.filter((d) => DIMENSION[d].seEscribe).flatMap((d): Termino[] => {
-      const valores = new Set((meta && DEL_CATALOGO[d]?.(meta)) ?? []);
-      for (const valor of todas.flatMap((fila) => fila.valores[d])) {
-        valores.add(valor);
-        peso.set(claveDe({ d, valor }), (peso.get(claveDe({ d, valor })) ?? 0) + 1);
-      }
+    const terminos = DIMENSIONES.filter((d) => DIMENSION[d].seEscribe && aplica(d, plazo)).flatMap((d): Termino[] => {
+      const suyos = new Map<string, number>();
+      for (const fila of todas) for (const valor of fila.valores[d]) suyos.set(valor, (suyos.get(valor) ?? 0) + 1);
+      for (const [valor, n] of suyos) peso.set(claveDe({ d, valor }), n);
+      const valores = new Set([...((meta && DEL_CATALOGO[d]?.(meta)) ?? []), ...suyos.keys()]);
       valores.delete(SIN_DATO);
       // «Madrid» es la comunidad, que trae también las que no dicen su provincia: dos propuestas iguales sobran.
       if (d === "provincia") for (const [suya, comunidad] of comunidadDe) if (suya === comunidad) valores.delete(suya);
@@ -53,7 +45,7 @@ function useTerminos({ todas, rotulo, comunidadDe }: Mesa) {
       );
     });
     return { terminos, pesoDe: (termino: Termino) => peso.get(claveDe(termino)) ?? 0 };
-  }, [todas, rotulo, comunidadDe, meta]);
+  }, [todas, rotulo, comunidadDe, meta, plazo]);
 }
 
 /** Con menos letras casa media lista, y no dice nada. */
@@ -65,7 +57,7 @@ function useCuantasDejan({ todas, estado, cargando }: Mesa, filtros: Filtros, ac
   const buscable = q.length >= MINIMO_TEXTO;
   const { etiqueta } = filtros;
   // Sin nada nuevo que buscar se pide lo que ya tiene la lista.
-  const texto = useCasan({ q: buscable ? q : estado.filtros.q, etiqueta });
+  const texto = useCasan({ q: buscable ? q : estado.filtros.q, etiqueta }, estado.plazo);
   const casan = useMemo(() => (texto.data ? new Set(texto.data) : null), [texto.data]);
   return useMemo(() => {
     if (!activo || cargando) return null;
@@ -98,15 +90,19 @@ const OPCION =
  * suma a los filtros que hubiera.
  */
 export function CampoFrase({ mesa }: { mesa: Mesa }) {
-  const { rotulo, hoy, estado, filtrar, comunidadDe, retomado } = mesa;
+  const { rotulo, hoy, estado, filtrar, comunidadDe, retomado, faltan, sobrantes } = mesa;
+  const { plazo } = estado;
   const [frase, setFrase] = useState("");
   const [abierto, setAbierto] = useState(false);
   const campo = useRef<HTMLInputElement>(null);
   const id = useId();
   const { terminos, pesoDe } = useTerminos(mesa);
   const escrito = frase.trim();
-  const lectura = useMemo(() => leerFrase(escrito, terminos, hoy), [escrito, terminos, hoy]);
-  const entendido = trozos({ ...lectura.filtros, q: "" }, rotulo, hoy, comunidadDe);
+  const lectura = useMemo(() => leerFrase(escrito, terminos, hoy, plazo), [escrito, terminos, hoy, plazo]);
+  const entendido = [
+    ...(lectura.plazo ? [{ union: "", texto: lectura.plazo }] : []),
+    ...trozos({ ...lectura.filtros, q: "" }, rotulo, hoy, comunidadDe, lectura.plazo ?? plazo),
+  ];
   const propuestas = useMemo(
     () => (abierto ? completar(frase, terminos, pesoDe) : []),
     [abierto, frase, terminos, pesoDe],
@@ -114,9 +110,13 @@ export function CampoFrase({ mesa }: { mesa: Mesa }) {
   const [corrige, setCorrige] = useState(false);
   // El texto que se está corrigiendo se va aunque lo nuevo ya no sea un texto: «salesfroce» pasa a ser la tecnología Salesforce.
   const base = useMemo(() => (corrige ? { ...estado.filtros, q: "" } : estado.filtros), [corrige, estado.filtros]);
-  const { faltan } = mesa;
-  const deja = useMemo(() => sinLasQueFaltan(sumarLectura(base, lectura), faltan), [base, lectura, faltan]);
-  const n = useCuantasDejan(mesa, deja, abierto && escrito !== "");
+  const deja = useMemo(
+    () => sinColumnas(sumarLectura(base, lectura), [...faltan, ...sobrantes]),
+    [base, lectura, faltan, sobrantes],
+  );
+  // Si pide las de otro plazo, no están aquí para contarlas.
+  const enEste = (lectura.plazo ?? plazo) === plazo;
+  const n = useCuantasDejan(mesa, deja, abierto && escrito !== "" && enEste);
 
   // El texto buscado vuelve al campo para corregirlo, en vez de escribirlo otra vez entero.
   const [vez, setVez] = useState(retomado.vez);
@@ -136,7 +136,8 @@ export function CampoFrase({ mesa }: { mesa: Mesa }) {
   const aplicar = (texto: string) => {
     // Lo que se ha pulsado desaparece con el desplegable.
     if (document.activeElement !== campo.current) enfocarTitular();
-    filtrar(sumarLectura(base, leerFrase(texto, terminos, hoy)));
+    const leida = leerFrase(texto, terminos, hoy, plazo);
+    filtrar(sumarLectura(base, leida), leida.plazo ?? undefined);
     setFrase("");
     setCorrige(false);
     setAbierto(false);
