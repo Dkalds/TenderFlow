@@ -3137,8 +3137,8 @@ export interface paths {
          *     Con `/licitaciones/en-plazo` completa el universo del listado, salvo los avisos `AGR`,
          *     que juntan contratos ya hechos. Lo que cierra hoy o mañana puede salir en las dos.
          *
-         *     Son decenas de miles: va por columnas, cada texto repetido una sola vez, y solo cambia
-         *     con la ingesta.
+         *     Son decenas de miles: va por columnas, cada texto repetido una sola vez, y se rehace con
+         *     la ingesta.
          */
         get: operations["list_fuera_de_plazo_api_v1_licitaciones_fuera_de_plazo_get"];
         put?: never;

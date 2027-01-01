@@ -25,6 +25,7 @@ from db.sql_fragments import (
     tecnologia_en_csv_sql,
     universo_competencia_sql,
 )
+from shared.dates import hoy_peninsular
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
@@ -714,17 +715,21 @@ class AdjudicacionRepository:
 
         Dentro de un lote, un importe repetido cuenta una vez, como en
         :func:`~db.sql_fragments.bajas_por_lote_sql`: una UTE sale con una fila por empresa y
-        el mismo importe en todas. Un 0, en el importe o en las ofertas, es que no se publicó.
+        el mismo importe en todas. Un 0, en el importe o en las ofertas, es que no se publicó, y
+        una adjudicación posterior a hoy, una errata.
         """
         if not ids:
             return {}
-        sql = """
+        # S608 no aplica: lo interpolado es una constante de código.
+        sql = f"""
             WITH a AS (
                 SELECT a.licitacion_id, a.lote_id, NULLIF(a.importe_adjudicado, 0) AS importe,
-                       a.fecha_adjudicacion, a.n_ofertas_recibidas, a.es_pyme,
+                       CASE WHEN substr(a.fecha_adjudicacion, 1, 10) <= %s
+                            THEN a.fecha_adjudicacion END AS fecha_adjudicacion,
+                       a.n_ofertas_recibidas, a.es_pyme,
                        COALESCE(e.nombre_canonico, a.nombre) AS empresa
                 FROM adjudicaciones a LEFT JOIN empresas e ON e.empresa_id = a.empresa_id
-                WHERE a.licitacion_id = ANY(%s)
+                WHERE a.licitacion_id = ANY(%s) AND {exclude_duplicados_sql("a.licitacion_id")}
             ), totales AS (
                 SELECT licitacion_id, sum(importe) AS importe
                 FROM (SELECT licitacion_id, sum(DISTINCT importe) AS importe
@@ -739,7 +744,8 @@ class AdjudicacionRepository:
         """
         with connect_read() as c:
             filas = typed_rows(
-                AdjudicacionDeExpedienteRow, rows_to_dicts(c.execute(sql, (list(ids),)))
+                AdjudicacionDeExpedienteRow,
+                rows_to_dicts(c.execute(sql, (hoy_peninsular().isoformat(), list(ids)))),
             )
         return {fila["licitacion_id"]: fila for fila in filas}
 

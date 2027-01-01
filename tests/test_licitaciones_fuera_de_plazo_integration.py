@@ -13,6 +13,7 @@ from services.licitaciones_fuera_de_plazo import FueraDePlazo, olvidar_fuera_de_
 from shared.dates import hoy_peninsular
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 from tests.recorridos import hecho, insertar, sembrar_adjudicacion, sembrar_ficha
+from tests.semilla_ficha import duplicado
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
@@ -32,10 +33,13 @@ def sesion(client: Any, api_db: Any) -> Sesion:
         "ABIERTA": {"fecha_limite": f"{_dia(2)}T12:00:00+00:00"},
         # Cerrada aunque su fecha no haya llegado: ya se adjudicó.
         "ADJUDICADA": {"fecha_limite": f"{_dia(10)}T12:00:00+00:00", "estado": "ADJ"},
-        "SIN-PLAZO": {"fecha_limite": None},
+        # Ni plazo ni estado: no se sabe que esté abierta, y tampoco es un aviso agregado.
+        "SIN-PLAZO": {"fecha_limite": None, "estado": None},
         "AGREGADA": {"fecha_limite": None, "estado": "AGR"},
+        "REPUBLICADA": {"fecha_limite": None},
     }.items():
         sembrar_licitacion(id_externo, "Mantenimiento SAP", **{"tecnologia": "SAP", **campos})
+    duplicado("REPUBLICADA", "AYER", "confirmed")
     # Fuera del universo del producto, como en el listado.
     sembrar_licitacion("OBRA", "Reforma", fecha_limite=None, analysis_universe="pscp_observed")
     return abrir_sesion("fuera-de-plazo@example.com", client)
@@ -105,6 +109,18 @@ def test_las_columnas_comunes_valen_lo_mismo_que_en_la_lista_de_lo_que_esta_en_p
     # Lo que es igual que el id no se repite.
     assert (fila["expediente"], abierta["expediente"]) == (None, "HOY")
     assert cuerpo["grupos_cpv"] == {g["codigo"]: g["nombre"] for g in en_plazo["grupos_cpv"]}
+
+
+def test_el_dia_es_el_de_madrid_aunque_en_utc_fuese_aun_el_anterior(sesion: Sesion) -> None:
+    sembrar_licitacion("MEDIANOCHE", "Soporte", fecha_limite="2026-06-30T22:00:00+00:00")
+    assert _fila(_cuerpo(sesion), "MEDIANOCHE")["fecha_limite"] == "2026-07-01"
+
+
+def test_una_adjudicacion_con_fecha_futura_es_una_errata(sesion: Sesion) -> None:
+    sembrar_adjudicacion("ADJUDICADA", "Una", fecha_adjudicacion="2026-03-01")
+    sembrar_adjudicacion("ADJUDICADA", "Otra", fecha_adjudicacion="2062-03-01")
+    fila = _fila(_cuerpo(sesion), "ADJUDICADA")
+    assert (fila["fecha_adjudicacion"], fila["adjudicatarios"]) == ("2026-03-01", ["Otra", "Una"])
 
 
 def test_la_adjudicacion_junta_los_lotes_y_no_cuenta_dos_veces_la_de_una_ute(

@@ -20,7 +20,7 @@ from services.classification import cpv_nombre
 from services.normas import ENS, normas_de
 from services.rag.valor_en_cita import sin_lo_contradicho
 from services.renovaciones_prorroga import admite_prorroga
-from shared.dates import a_fecha, es_fecha_plausible
+from shared.dates import es_fecha_plausible, fecha_de_plazo
 from shared.duracion import meses_de
 from shared.geo import provincia_de
 from shared.identidad_placsp import es_fuente_placsp
@@ -70,8 +70,8 @@ def _codigo(valor: str | None) -> str | None:
 
 
 def dia_publicado(valor: str | None) -> str | None:
-    """El día, o ``None`` si la fuente no lo dio o escribió uno imposible."""
-    dia = a_fecha(valor)
+    """El día en Madrid, o ``None`` si la fuente no lo dio o escribió uno imposible."""
+    dia = fecha_de_plazo(valor)
     if dia is None or dia.year >= _ULTIMO_ANIO or not es_fecha_plausible(dia.isoformat()):
         return None
     return dia.isoformat()
