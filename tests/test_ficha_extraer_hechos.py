@@ -269,6 +269,15 @@ def test_a_igualdad_de_puntos_no_gana_el_resumen() -> None:
     ]
 
 
+def test_a_una_general_que_pasa_de_100_le_gana_una_a_la_que_le_falta_algo() -> None:
+    """192 puntos con los dos bloques y sus partes, frente a 92 sin contar nada dos veces."""
+    general = {"award_criteria": [*_CUADRO, _BLOQUE]}
+    with _llm(general, {"award_criteria": _CUADRO[:2]}):
+        resultado = _extraer(_PAGINAS_CON_CUADRO)
+
+    assert [c.weight_pct for c in resultado.facts.award_criteria] == [60, 25]
+
+
 def test_una_general_que_pasa_de_100_no_la_cambia_una_lectura_a_medias() -> None:
     general = {"award_criteria": [*_CUADRO, _BLOQUE]}
     with _llm(general, {"award_criteria": _CUADRO[2:]}):

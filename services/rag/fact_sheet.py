@@ -916,8 +916,12 @@ def _puntos(criterios: list[WeightedCriterion]) -> float:
     return sum(c.weight_pct or 0.0 for c in criterios)
 
 
+def _lejos_de_100(puntos: float) -> float:
+    return abs(puntos - 100.0)
+
+
 def _reparten_todo(criterios: list[WeightedCriterion]) -> bool:
-    return abs(_puntos(criterios) - 100.0) <= TOLERANCIA_PESO
+    return _lejos_de_100(_puntos(criterios)) <= TOLERANCIA_PESO
 
 
 def _cortes_que_faltan(
@@ -939,14 +943,16 @@ def _cortes_que_faltan(
 def _mejoran(nuevos: list[WeightedCriterion], facts: TenderFactSheet) -> bool:
     """¿Dice la pasada dedicada al menos lo que la general?
 
-    Si la general pasa de 100, hace falta una que los reparta todos; con varios lotes
-    puede estar bien y se queda.
+    Si la general pasa de 100 cuenta un bloque y sus partes: vale la que quede más cerca
+    de 100, aunque le falte alguna. Con varios lotes puede estar bien y se queda.
     """
     generales = facts.award_criteria
     if not nuevos:
         return False
     if _puntos(generales) > _TOPE_PUNTOS:
-        return len(facts.lots) <= 1 and _reparten_todo(nuevos)
+        return len(facts.lots) <= 1 and _lejos_de_100(_puntos(nuevos)) < _lejos_de_100(
+            _puntos(generales)
+        )
     return (_puntos(nuevos), len(nuevos)) >= (_puntos(generales), len(generales))
 
 
@@ -1258,8 +1264,8 @@ def _rescatar(
             antes.award_criteria if comparable else [], extraccion.facts.award_criteria
         )
     # Con lotes, la guardada puede pasar de 100 y estar bien.
-    elif falta and nuevo + falta > max(100.0, viejo) + TOLERANCIA_PESO:
-        if nuevo < viejo - TOLERANCIA_PESO:
+    elif falta and nuevo + falta > max(100.0, viejo if con_lotes else 0.0) + TOLERANCIA_PESO:
+        if nuevo < viejo - TOLERANCIA_PESO and (con_lotes or viejo <= _TOPE_PUNTOS):
             raise LecturaPeorError(
                 "La lectura nueva trae menos criterios y con otro reparto que la ficha "
                 "guardada; se conserva la guardada."
@@ -1268,11 +1274,13 @@ def _rescatar(
     # Un criterio releído sin peso, o con otro menor, da por corregido al guardado: si así
     # se pierden puntos, valen los criterios que había. El resto de la lectura sí entra.
     queda = nuevo + sum(c.weight_pct or 0.0 for c in faltan.award_criteria)
-    pierde = viejo - queda if con_lotes else abs(100.0 - queda) - abs(100.0 - viejo)
+    pierde = viejo - queda if con_lotes else _lejos_de_100(queda) - _lejos_de_100(viejo)
+    # Sin lotes, una que pasa de 100 no mejora ni a una sin pesos.
+    de_mas = antes.award_criteria and not con_lotes and viejo <= _TOPE_PUNTOS < queda
     if (
         misma
         and not _reparten_todo(extraccion.facts.award_criteria)
-        and (pierde > TOLERANCIA_PESO or (viejo and not queda))
+        and (pierde > TOLERANCIA_PESO or (viejo and not queda) or de_mas)
     ):
         extraccion.facts.award_criteria = []
         faltan.award_criteria = antes.award_criteria

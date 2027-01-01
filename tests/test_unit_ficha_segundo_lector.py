@@ -655,6 +655,26 @@ def test_si_los_pesos_no_cuadran_se_conserva_la_guardada(modelos, repos) -> None
 
 
 @pytest.mark.parametrize(
+    ("antes", "nueva", "quedan"),
+    [([None, None], [60, 40, 40], [None, None]), ([60, 40, 40], [50, 40], [50, 40])],
+    ids=["140 sobre ninguno", "90 sobre 140"],
+)
+def test_sin_lotes_una_relectura_no_deja_la_ficha_en_mas_de_100(
+    modelos, repos, antes, nueva, quedan
+) -> None:
+    def _filas(pesos: list[int | None]) -> list[dict]:
+        bases = [
+            _criterio(60, _PRECIO),
+            _criterio(40, _CALIDAD, nombre="Calidad"),
+            {**_criterio(40, _TEXTOS[9], nombre="Juicio de valor"), "evidence": [_CITA_9]},
+        ]
+        return [{**b, "weight_pct": p} for b, p in zip(bases, pesos, strict=False)]
+
+    facts = _releida(modelos, repos, _respuesta(*_filas(nueva)), award_criteria=_filas(antes))
+    assert [c["weight_pct"] for c in facts["award_criteria"]] == quedan
+
+
+@pytest.mark.parametrize(
     ("antes", "nueva"),
     [
         ([60], [None, None]),
