@@ -33,6 +33,18 @@ export const FILAS: readonly Fila[] = [
   fila("d", { tecnologia: null, ccaa: null, importe: 5_000, fecha_limite: "2026-12-31T22:30:00Z", score: 40 }),
 ];
 
+const CATALANAS = new Set(["Barcelona", "Girona"]);
+const en = (id: string, ccaa: string, provincia: string | null, suyas: ReadonlySet<string>) =>
+  aFila(licitacion({ id_externo: id, ccaa, provincia }), suyas);
+/** De tres comunidades, y una que no dice su provincia. */
+export const LUGARES: readonly Fila[] = [
+  en("b", "Cataluña", "Barcelona", CATALANAS),
+  en("g", "Cataluña", "Girona", CATALANAS),
+  en("x", "Cataluña", null, CATALANAS),
+  en("m", "Madrid", "Madrid", new Set(["Madrid"])),
+  en("v", "Aragón", "Huesca", new Set(["Huesca"])),
+];
+
 const NOMBRES: Record<string, string> = { ORACLE: "Oracle", MICROSOFT: "Microsoft Dynamics / Azure", "2": "Servicios" };
 export const rotulo: RotuloValor = (_, valor) => NOMBRES[valor] ?? valor;
 export const ids = (filas: readonly Fila[]) => filas.map((f) => f.id).join("");

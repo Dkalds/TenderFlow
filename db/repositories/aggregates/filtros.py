@@ -12,6 +12,7 @@ from db.repositories.base import csv_values
 from db.sql_fragments import (
     codigo_normalizado_sql,
     columna_nucleo_sql,
+    en_provincias_sql,
     escape_like,
     exclude_duplicados_presentacion_sql,
     exclude_duplicados_sql,
@@ -249,8 +250,9 @@ def build_licitaciones_where(
         params.append(filters.importe_max)
     provincias = csv_values(filters.provincia)
     if provincias:
-        clauses.append(_in_clause(col("provincia"), provincias))
-        params.extend(provincias)
+        condicion, publicados = en_provincias_sql(col(""), provincias)
+        clauses.append(condicion)
+        params.extend(publicados)
     procedimientos = sorted({normaliza_codigo(c) for c in csv_values(filters.procedimiento)})
     if procedimientos:
         marcadores = ",".join("%s" for _ in procedimientos)

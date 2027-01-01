@@ -6,7 +6,14 @@ import re
 
 import pytest
 
-from shared.geo import NUTS3_TO_CCAA, es_nuts_de_pais, es_nuts_supraprovincial, nuts_to_ccaa
+from shared.geo import (
+    NUTS3_TO_CCAA,
+    PROVINCIAS,
+    es_nuts_de_pais,
+    es_nuts_supraprovincial,
+    nuts_to_ccaa,
+    provincia_de,
+)
 
 # En España cada NUTS2 es una comunidad o ciudad autónoma (NUTS-2021). Escrito
 # aparte de la tabla del módulo para que el test no la compare consigo misma.
@@ -112,3 +119,45 @@ def test_es_nuts_supraprovincial(nuts: str | None, esperado: bool) -> None:
 )
 def test_es_nuts_de_pais_son_dos_letras(nuts: str | None, esperado: bool) -> None:
     assert es_nuts_de_pais(nuts) is esperado
+
+
+def test_cada_nuts3_tiene_su_provincia_con_el_nombre_del_catalogo() -> None:
+    nombres = {code: provincia_de(code, None) for code in NUTS3_TO_CCAA}
+    assert len(set(nombres.values())) == len(NUTS3_TO_CCAA)
+    for code, nombre in nombres.items():
+        ccaa = NUTS3_TO_CCAA[code]
+        # Fuera del catálogo solo están las uniprovinciales y «Valencia», que allí nombra la comunidad.
+        del_catalogo = PROVINCIAS[nombre].ccaa if nombre in PROVINCIAS else None
+        assert del_catalogo == ccaa or nombre in {ccaa, "Valencia"}, code
+
+
+@pytest.mark.parametrize(
+    ("nuts", "publicada", "esperada"),
+    [
+        ("ES511", None, "Barcelona"),
+        ("ES212", "Guipúzcoa", "Gipuzkoa"),
+        ("ES213", "Vizcaya", "Bizkaia"),
+        ("ES523", "Valencia/València", "Valencia"),
+        ("ES30", "Comunidad de Madrid", "Madrid"),
+        ("ES3", "COMUNIDAD DE MADRID", "Madrid"),
+        (" es300 ", "Madrid", "Madrid"),
+        # Abarcan varias provincias, o ninguna.
+        ("ES51", None, None),
+        ("ES70", "Canarias", None),
+        ("ES7", "Canarias", None),
+        ("ES", "España", None),
+        ("ESZZZ", "Extra-Regio NUTS 3", None),
+        ("ES511||ES513", None, None),
+        # Los que no están en la tabla no dicen nada en contra de lo publicado.
+        ("ES53", "Illes Balears", "Illes Balears"),
+        ("ES702", "Santa Cruz de Tenerife", "Tenerife"),
+        ("BE100", "Bruxelles", "Bruxelles"),
+        (None, " Sevilla ", "Sevilla"),
+        (None, "Coruña, A", "A Coruña"),
+        (None, "Gran Canaria", "Gran Canaria"),
+        ("", "", None),
+        (None, None, None),
+    ],
+)
+def test_provincia_de(nuts: str | None, publicada: str | None, esperada: str | None) -> None:
+    assert provincia_de(nuts, publicada) == esperada

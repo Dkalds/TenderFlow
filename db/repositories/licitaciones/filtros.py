@@ -32,6 +32,7 @@ from db.sql_fragments import (
     FOLD_DST_SQL,
     FOLD_SRC_SQL,
     columna_nucleo,
+    en_provincias_sql,
     escape_like,
     exclude_duplicados_presentacion_sql,
     fecha_valida_sql,
@@ -412,7 +413,7 @@ class FiltrosMixin:
 
         provincias = csv_values(filtros.provincia)
         if provincias:
-            clauses.append(_any_of(licitaciones.c.provincia, provincias))
+            clauses.append(a_core(*en_provincias_sql("licitaciones.", provincias)))
 
         # Códigos CODICE. Se comparan **normalizados** (sin ceros a la
         # izquierda) porque la fuente publica `01` y `1` para lo mismo según el

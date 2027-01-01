@@ -64,6 +64,7 @@ export function DetalleFichaCompleta({
   error,
   onReintentar,
   pasos,
+  enPagina = true,
   onIr,
   rotuloVolver = "Volver a la tabla",
   onVolver,
@@ -74,6 +75,8 @@ export function DetalleFichaCompleta({
   onReintentar: () => void;
   /** La posición en la página de la tabla y sus vecinas, para J/K y las flechas. */
   pasos: PasosDeFicha;
+  /** La posición es en una página de la tabla, no en la lista entera. */
+  enPagina?: boolean;
   onIr: (paso: PasoDeFicha) => void;
   /** Con un origen en la URL, el nombre de la pantalla a la que se vuelve. */
   rotuloVolver?: string;
@@ -97,7 +100,7 @@ export function DetalleFichaCompleta({
           <span className="tf-tnum text-tf-meta text-muted-foreground">
             {formatNumber(posicion.indice + 1)} de {formatNumber(posicion.total)}
             {/* En móvil no cabe en la línea de «Volver a la tabla». */}
-            <span className="max-md:sr-only"> en esta página</span>
+            {enPagina && <span className="max-md:sr-only"> en esta página</span>}
           </span>
         )}
         {(anterior || siguiente) && (

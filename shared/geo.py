@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
+from shared.texto import sin_tildes
+
 # ── NUTS3 (provincia) → Comunidad Autónoma ─────────────────────────────
 # Códigos NUTS-2021 a 5 caracteres (ES + 3) para España.
 NUTS3_TO_CCAA: dict[str, str] = {}
@@ -197,3 +199,97 @@ def nuts_to_ccaa(nuts: str | None) -> str | None:
             if code.startswith(prefix):
                 return ccaa
     return None
+
+
+#: La provincia (o isla) de cada NUTS3 de las comunidades que tienen varias, con el
+#: nombre de ``PROVINCIAS``. «Valencia» no está allí, pero como provincia se llama así.
+_PROVINCIA_POR_NUTS3: dict[str, str] = {
+    "ES111": "A Coruña",
+    "ES112": "Lugo",
+    "ES113": "Ourense",
+    "ES114": "Pontevedra",
+    "ES211": "Álava",
+    "ES212": "Gipuzkoa",
+    "ES213": "Bizkaia",
+    "ES241": "Huesca",
+    "ES242": "Teruel",
+    "ES243": "Zaragoza",
+    "ES411": "Ávila",
+    "ES412": "Burgos",
+    "ES413": "León",
+    "ES414": "Palencia",
+    "ES415": "Salamanca",
+    "ES416": "Segovia",
+    "ES417": "Soria",
+    "ES418": "Valladolid",
+    "ES419": "Zamora",
+    "ES421": "Albacete",
+    "ES422": "Ciudad Real",
+    "ES423": "Cuenca",
+    "ES424": "Guadalajara",
+    "ES425": "Toledo",
+    "ES431": "Badajoz",
+    "ES432": "Cáceres",
+    "ES511": "Barcelona",
+    "ES512": "Girona",
+    "ES513": "Lleida",
+    "ES514": "Tarragona",
+    "ES521": "Alicante",
+    "ES522": "Castellón",
+    "ES523": "Valencia",
+    "ES531": "Ibiza y Formentera",
+    "ES532": "Mallorca",
+    "ES533": "Menorca",
+    "ES611": "Almería",
+    "ES612": "Cádiz",
+    "ES613": "Córdoba",
+    "ES614": "Granada",
+    "ES615": "Huelva",
+    "ES616": "Jaén",
+    "ES617": "Málaga",
+    "ES618": "Sevilla",
+    "ES703": "El Hierro",
+    "ES704": "Fuerteventura",
+    "ES705": "Gran Canaria",
+    "ES706": "La Gomera",
+    "ES707": "La Palma",
+    "ES708": "Lanzarote",
+    "ES709": "Tenerife",
+}
+
+
+def provincia_de(nuts: str | None, publicada: str | None) -> str | None:
+    """La provincia de un contrato, con un solo nombre por provincia.
+
+    Manda el código: media Cataluña lo trae sin el nombre, y el nombre llega escrito de
+    varias maneras («Valencia/València», «Comunidad de Madrid»). Con uno que abarca
+    varias provincias no se sabe cuál, y lo publicado es la región: ``None``. Sin
+    código, o con uno que no está en la tabla (``ES701``, otro país), lo publicado.
+    """
+    codigo = (nuts or "").strip().upper()
+    if codigo in _PROVINCIA_POR_NUTS3:
+        return _PROVINCIA_POR_NUTS3[codigo]
+    suyas = [c for c in NUTS3_TO_CCAA if codigo and c.startswith(codigo)]
+    if len(suyas) == 1:
+        return NUTS3_TO_CCAA[suyas[0]]
+    # La «Z» es «Extra-Regio»: fuera de cualquier territorio.
+    if es_nuts_de_pais(codigo) or es_nuts_supraprovincial(codigo) or codigo[2:3] == "Z":
+        return None
+    nombre = (publicada or "").strip()
+    return _PROVINCIA_POR_FORMA.get(sin_tildes(nombre).lower(), nombre) or None
+
+
+_PROVINCIA_POR_FORMA: dict[str, str] = {
+    **{forma: nombre for nombre, p in PROVINCIAS.items() for forma in p.columna},
+    # Detrás, porque mandan: «Gran Canaria» es la isla antes que una grafía de «Las Palmas».
+    **{forma: nombre for nombre, p in PROVINCIAS.items() for forma in p.alias},
+    **dict.fromkeys(
+        ("valencia", "valencia/valencia", "valencia / valencia", "valencia (valencia)"), "Valencia"
+    ),
+}
+
+#: El inverso de ``provincia_de``: los códigos con que se publica cada provincia.
+NUTS_POR_PROVINCIA: dict[str, tuple[str, ...]] = {"Las Palmas": ("ES704", "ES705", "ES708")}
+for _nuts in sorted({code[:largo] for code in NUTS3_TO_CCAA for largo in (3, 4, 5)}):
+    if _nombre := provincia_de(_nuts, None):
+        NUTS_POR_PROVINCIA[_nombre] = (*NUTS_POR_PROVINCIA.get(_nombre, ()), _nuts)

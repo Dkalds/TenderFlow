@@ -66,9 +66,10 @@ def test_el_where_de_analytics_entiende_los_tres() -> None:
         LicitacionesFilters(importe_max=100.0, provincia="Madrid,Toledo", procedimiento="01,1,6")
     )
     assert "importe <= %s" in where
-    assert "provincia IN (%s,%s)" in where
+    assert "(provincia IN (%s,%s) OR nuts_code IN (%s,%s,%s,%s))" in where
     assert "COALESCE(NULLIF(ltrim(trim(procedimiento), '0'), ''), '0') IN (%s,%s)" in where
-    assert params == [100.0, "Madrid", "Toledo", "1", "6"]
+    nuts = ["ES3", "ES30", "ES300", "ES425"]
+    assert params == [100.0, "Madrid", "Toledo", *nuts, "1", "6"]
 
 
 @pytest.mark.parametrize(
@@ -78,16 +79,16 @@ def test_el_where_de_analytics_entiende_los_tres() -> None:
             {
                 "importe_min": 10.0,
                 "importe_max": 20.0,
-                "provincia": "Madrid",
+                "provincia": "Toledo",
                 "procedimiento": "06",
             },
             [
                 "licitaciones.importe >= %s",
                 "licitaciones.importe > %s AND licitaciones.importe <= %s",
-                "licitaciones.provincia = %s",
+                "(licitaciones.provincia IN (%s) OR licitaciones.nuts_code IN (%s))",
                 "coalesce(nullif(ltrim(trim(licitaciones.procedimiento), %s), %s), %s) IN (%s)",
             ],
-            [10.0, 0, 20.0, "Madrid", "0", "", "0", "6", 5],
+            [10.0, 0, 20.0, "Toledo", "ES425", "0", "", "0", "6", 5],
             id="importe_provincia_y_procedimiento",
         ),
         pytest.param(
@@ -185,6 +186,38 @@ def test_listado_overview_y_export_cuentan_lo_mismo(
         estado="PUB",
         fecha_publicacion="2026-09-01",
     )
+    _cuentan_lo_mismo(filtros, total)
+
+
+@pytest.mark.parametrize(
+    ("provincia", "total"),
+    [
+        # Casi todo lo catalán trae el código sin el nombre.
+        ("Barcelona", 1),
+        ("Valencia", 2),
+        # Como lo escribe la fuente: así está en vistas y enlaces de antes.
+        ("Valencia/València", 2),
+        ("Madrid,Barcelona", 2),
+    ],
+)
+def test_la_provincia_casa_por_codigo_y_por_las_formas_en_que_se_escribe(
+    tmp_db: Any, provincia: str, total: int
+) -> None:
+    sembrar(
+        {"id_externo": "N1", "nuts_code": "ES511"},
+        {"id_externo": "N2", "nuts_code": "ES523", "provincia": "Valencia/València"},
+        {"id_externo": "N3", "provincia": "Valencia"},
+        {"id_externo": "N4", "nuts_code": "ES30", "provincia": "Comunidad de Madrid"},
+        # La comunidad entera: no dice en qué provincia.
+        {"id_externo": "N5", "nuts_code": "ES52", "provincia": "Comunitat Valenciana"},
+        tecnologia="SAP",
+        estado="PUB",
+        fecha_publicacion="2026-09-01",
+    )
+    _cuentan_lo_mismo({"provincia": provincia}, total)
+
+
+def _cuentan_lo_mismo(filtros: dict[str, Any], total: int) -> None:
     repo = LicitacionRepository()
     assert repo.list_paginated(FiltrosLicitacion(**filtros), limit=200)[1] == total
     assert AggregateRepository().overview_kpis(LicitacionesFilters(**filtros))["total"] == total

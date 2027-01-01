@@ -15,7 +15,7 @@ import { FileteMenu, OpcionMenu } from "./menu-columna";
  * las de antes, que solo traían el ámbito, se abren igual.
  */
 export function MenuVistas({ mesa }: { mesa: Mesa }) {
-  const { estado, cambiar, cerrar } = mesa;
+  const { estado, comunidadDe, cambiar, cerrar } = mesa;
   const { data: guardadas = [], isLoading } = useSavedViews();
   const guardar = useSaveView();
   const eliminar = useDeleteView();
@@ -37,7 +37,10 @@ export function MenuVistas({ mesa }: { mesa: Mesa }) {
         onSubmit={(event) => {
           event.preventDefault();
           if (limpio) {
-            guardar.mutate({ name: limpio, filters_json: vistaDeEstado(estado) }, { onSuccess: () => setNombre("") });
+            guardar.mutate(
+              { name: limpio, filters_json: vistaDeEstado(estado, comunidadDe) },
+              { onSuccess: () => setNombre("") },
+            );
           }
         }}
       >

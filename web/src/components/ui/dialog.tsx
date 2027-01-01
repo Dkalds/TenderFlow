@@ -17,7 +17,7 @@ function DialogOverlay() {
 
 function CerrarX() {
   return (
-    <DialogPrimitive.Close className="ring-offset-background focus-visible:ring-ring absolute top-4 right-4 rounded-sm opacity-70 transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none">
+    <DialogPrimitive.Close className="ring-offset-background focus-visible:ring-ring absolute top-4 right-4 rounded-sm opacity-70 transition-opacity after:absolute after:-inset-1 after:content-[''] hover:opacity-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:after:-inset-3.5">
       <X className="h-4 w-4" aria-hidden="true" />
       <span className="sr-only">Cerrar</span>
     </DialogPrimitive.Close>

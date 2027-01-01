@@ -28,6 +28,7 @@ from datetime import datetime, timedelta
 from db import lecturas
 from shared.dates import hoy_peninsular
 from shared.estados import ESTADOS_CERRADOS, ESTADOS_PRE_LICITACION, abierta_sql
+from shared.geo import NUTS_POR_PROVINCIA, provincia_de
 from shared.identidad_placsp import FUENTE_CONSULTAS
 
 #: Días que algo sigue siendo noticia aunque la base lo vea por primera vez hoy. Más
@@ -953,6 +954,22 @@ def tecnologia_en_csv_sql(col: str, *, n: int, marcador: str = "%s") -> str:
         raise ValueError("tecnologia_en_csv_sql necesita al menos un código")
     marcadores = ",".join([marcador] * n)
     return f"({col} IS NOT NULL AND {tecnologia_tokens_sql(col)} && ARRAY[{marcadores}]::text[])"
+
+
+def en_provincias_sql(prefijo: str, nombres: Sequence[str]) -> tuple[str, list[str]]:
+    """``(condición, parámetros)``: la fila es de alguna de estas provincias.
+
+    Por el nombre publicado y por el código NUTS: de las 10.287 de Barcelona con
+    tecnología solo 405 traían el nombre (2026-12-31), y otras lo escriben de dos
+    maneras («Valencia/València»). ``prefijo`` es ``""``, ``"l."``, ``"licitaciones."``…
+    """
+    provincias = {provincia_de(None, nombre) or nombre for nombre in nombres}
+    publicados = list(dict.fromkeys([*nombres, *sorted(provincias)]))
+    codigos = [c for nombre in sorted(provincias) for c in NUTS_POR_PROVINCIA.get(nombre, ())]
+    partes = [f"{prefijo}provincia IN ({','.join(['%s'] * len(publicados))})"]
+    if codigos:
+        partes.append(f"{prefijo}nuts_code IN ({','.join(['%s'] * len(codigos))})")
+    return f"({' OR '.join(partes)})", [*publicados, *codigos]
 
 
 # ── Guarda de fecha bien formada ──────────────────────────────────────────

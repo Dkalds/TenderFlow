@@ -66,15 +66,16 @@ export function ConnectionBanner() {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 top-3 z-50 flex justify-center px-4"
+      // Abajo: arriba tapaba el título de la pantalla y sus controles.
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(0.75rem+var(--alto-barra-inferior))] z-50 flex justify-center px-4"
     >
       {reconectando ? (
         <div
           data-testid="connection-banner"
-          // Capa flotante anclada arriba: `bg-card/95` y la sombra de lo
+          // Capa flotante anclada abajo: `bg-card/95` y la sombra de lo
           // flotante (`shadow-md`); el punto es el tono de aviso, sin pulso.
           // eslint-disable-next-line no-restricted-syntax -- capa `fixed` sobre el contenido que se desplaza: aquí la translucidez sí deja ver algo detrás (regla 5)
-          className="animate-in fade-in-0 slide-in-from-top-2 border-divider bg-card/95 text-tf-micro text-muted-foreground flex items-center gap-2 rounded-full border px-3 py-1.5 leading-none shadow-md"
+          className="animate-in fade-in-0 slide-in-from-bottom-2 border-divider bg-card/95 text-tf-micro text-muted-foreground flex items-center gap-2 rounded-full border px-3 py-1.5 leading-none shadow-md"
         >
           <span aria-hidden="true" className="bg-warning size-1.5 rounded-full" />
           <span>

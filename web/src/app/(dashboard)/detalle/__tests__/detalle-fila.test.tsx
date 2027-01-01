@@ -119,7 +119,8 @@ describe("DetalleFila", () => {
 
   it("da a la fecha límite columna propia, y pinta el score en su cota sin repetir la banda a la vista", () => {
     const celdas = pintar().en.getAllByRole("cell");
-    expect(celdas[5]).toHaveTextContent(/24 d para cierre$/);
+    // Con la hora a la que cierra: es la que manda el último día.
+    expect(celdas[5]).toHaveTextContent(/24 d, a las \d\d:\d\d$/);
     // Sin color más allá de la última semana: así destaca lo que aprieta.
     expect(celdas[5].innerHTML).not.toContain("--urgency-");
     const score = celdas[COLUMNS.length - 1];
@@ -141,7 +142,7 @@ describe("DetalleFila", () => {
     const { en } = pintar({}, { conFicha: true });
     const celdas = en.getAllByRole("cell");
     expect(celdas).toHaveLength(columnasDe(true).length);
-    expect(celdas[3]).toHaveTextContent(/942\.990\s€24 d para cierre$/);
+    expect(celdas[3]).toHaveTextContent(/942\.990\s€24 d, a las \d\d:\d\d$/);
     expect(en.queryByText("Publicada")).toBeNull();
   });
 

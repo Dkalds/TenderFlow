@@ -19,6 +19,7 @@ from db.sql_fragments import normaliza_codigo
 from observability.logging import get_logger
 from services.analytics.scoring import puntuar_lista
 from shared.dates import hoy_peninsular
+from shared.geo import provincia_de
 from shared.identity import Principal
 from shared.procedimientos import codigo_tipo_contrato
 
@@ -30,6 +31,7 @@ router = APIRouter(tags=["licitaciones"])
 class LicitacionEnPlazo(LicitacionSummary):
     """Una licitación a la que todavía se puede ofertar."""
 
+    #: Con un solo nombre por provincia, aunque el anuncio solo traiga su código NUTS.
     provincia: str | None = None
     #: Código CODICE ya normalizado: las fuentes escriben ``02``, ``2`` o «Serveis».
     tipo_contrato: str | None = None
@@ -85,6 +87,7 @@ def list_en_plazo(_user: Principal = Depends(require_organization())) -> EnPlazo
                     # Un 0 es que no se publicó, como en el ranking y en los filtros.
                     "importe": f["importe"] or None,
                     "procedimiento": f["procedimiento"] and normaliza_codigo(f["procedimiento"]),
+                    "provincia": provincia_de(f["nuts_code"], f["provincia"]),
                     "tipo_contrato": codigo_tipo_contrato(f["tipo_contrato"]),
                     "score": score,
                     "band": band,

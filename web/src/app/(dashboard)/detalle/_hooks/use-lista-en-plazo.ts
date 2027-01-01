@@ -31,6 +31,7 @@ export interface ListaEnPlazo {
   /** Enseña más de la lista o, con su clave, el grupo entero. */
   verMas: (grupo?: string) => void;
   plegar: (grupo: string, plegado: boolean) => void;
+  plegarTodos: (plegado: boolean) => void;
 }
 
 /** De las licitaciones en plazo a lo que se pinta: filtradas, ordenadas, en grupos y por páginas. */
@@ -87,5 +88,11 @@ export function useListaEnPlazo({ filas, filtros, estado, rotulo, hoy }: Mesa): 
       else setGrupos((previos) => ({ ...previos, [grupo]: "entero" }));
     },
     plegar: (grupo, plegado) => setGrupos((previos) => ({ ...previos, [grupo]: plegado ? "plegado" : "abierto" })),
+    plegarTodos: (plegado) =>
+      setGrupos(
+        Object.fromEntries(
+          tramos.flatMap(({ grupo }) => (grupo ? [[grupo.clave, plegado ? "plegado" : "abierto"] as const] : [])),
+        ),
+      ),
   };
 }

@@ -2,7 +2,7 @@
  * Los repartos que van en la cabecera de cada columna: cuántas licitaciones hay por
  * valor y por tramo, con los demás filtros puestos. Funciones puras, sin React.
  */
-import { pasa, type Dimension, type Fila, type Filtros, type Magnitud, type Tramo } from "./filtros";
+import { conCorte, esLugar, pasa, type Dimension, type Fila, type Filtros, type Magnitud, type Tramo } from "./filtros";
 
 export interface ValorDeColumna {
   valor: string;
@@ -14,15 +14,23 @@ export interface ValorDeColumna {
   fuera: boolean;
 }
 
+/** Las que casan con el texto y la etiqueta, que los resuelve el servidor; `null`, todas. */
+export type Casan = ReadonlySet<string> | null;
+
 /**
  * Los valores de una columna, de más a menos sobre el total y no sobre lo filtrado:
  * así la lista no cambia de orden mientras se marca, y se acierta en el siguiente.
+ * Con una comunidad elegida, sus provincias van antes que las demás.
  */
-export function valoresDe(filas: readonly Fila[], filtros: Filtros, d: Dimension): ValorDeColumna[] {
+export function valoresDe(filas: readonly Fila[], filtros: Filtros, d: Dimension, casan: Casan = null) {
   const { si, no } = filtros.cortes[d];
   const cuenta = new Map<string, { n: number; total: number }>();
+  const cerca = new Set<string>();
   for (const fila of filas) {
-    const pasaLosDemas = pasa(fila, filtros, d);
+    // El lugar son dos columnas que se leen juntas: cuenta las que saldrían al elegir también ese sitio.
+    const con = esLugar(d) ? conCorte(filtros, d, { si: [...si, fila.valores[d][0]], no }) : filtros;
+    const pasaLosDemas = (!casan || casan.has(fila.id)) && pasa(fila, con, d);
+    if (d === "provincia" && filtros.cortes.ccaa.si.includes(fila.valores.ccaa[0])) cerca.add(fila.valores[d][0]);
     for (const valor of fila.valores[d]) {
       const previo = cuenta.get(valor) ?? { n: 0, total: 0 };
       // Con dos tecnologías, la que está fuera se lleva la licitación aunque se elija la otra.
@@ -33,8 +41,19 @@ export function valoresDe(filas: readonly Fila[], filtros: Filtros, d: Dimension
   // Un valor elegido que hoy no tiene ninguna sigue en la lista: si no, no habría dónde quitarlo.
   for (const valor of [...si, ...no]) if (!cuenta.has(valor)) cuenta.set(valor, { n: 0, total: 0 });
   return [...cuenta]
-    .map(([valor, { n, total }]) => ({ valor, n, total, dentro: si.includes(valor), fuera: no.includes(valor) }))
-    .sort((a, b) => b.total - a.total || a.valor.localeCompare(b.valor, "es"));
+    .map(([valor, { n, total }]): ValorDeColumna => ({
+      valor,
+      n,
+      total,
+      dentro: si.includes(valor),
+      fuera: no.includes(valor),
+    }))
+    .sort(
+      (a, b) =>
+        Number(cerca.has(b.valor)) - Number(cerca.has(a.valor)) ||
+        b.total - a.total ||
+        a.valor.localeCompare(b.valor, "es"),
+    );
 }
 
 /** Los que caben en la cabecera: los primeros, y los que llevan filtro aunque no lo sean. */
@@ -170,13 +189,19 @@ export interface Reparto {
   sinDato: number;
 }
 
-export function repartoDe(filas: readonly Fila[], filtros: Filtros, m: Magnitud, escala: Escala): Reparto {
+export function repartoDe(
+  filas: readonly Fila[],
+  filtros: Filtros,
+  m: Magnitud,
+  escala: Escala,
+  casan: Casan = null,
+): Reparto {
   const total = new Array<number>(escala.cortes.length - 1).fill(0);
   const ahora = new Array<number>(escala.cortes.length - 1).fill(0);
   let sinDato = 0;
   for (const fila of filas) {
     const v = fila.medidas[m];
-    const dentro = pasa(fila, filtros, m);
+    const dentro = (!casan || casan.has(fila.id)) && pasa(fila, filtros, m);
     const i = v == null ? -1 : casillaDe(escala, v);
     if (i < 0) {
       if (v == null && dentro) sinDato += 1;

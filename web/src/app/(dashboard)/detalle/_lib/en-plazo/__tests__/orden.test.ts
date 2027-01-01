@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { diaNumero } from "../filtros";
+import { estadoDeConsulta } from "../estado";
+import { diaNumero, pasa } from "../filtros";
 import {
   agrupar,
   alPulsar,
@@ -11,7 +12,7 @@ import {
   ORDEN_INICIAL,
   semanaDeCierre,
 } from "../orden";
-import { fila, FILAS, HOY, ids, rotulo } from "./fixtures";
+import { fila, FILAS, HOY, ids, LUGARES, rotulo } from "./fixtures";
 
 const dia = (iso: string) => diaNumero(iso)!;
 
@@ -37,6 +38,15 @@ describe("ordenar", () => {
       fila("y", { score: 50, fecha_limite: "2027-01-01" }),
     ];
     expect(ids(ordenar(empate, ORDEN_INICIAL, rotulo))).toBe("yz");
+  });
+
+  it("el mismo día, primero la que antes cierra, y sin hora publicada al final", () => {
+    const delDia = [
+      fila("s", { fecha_limite: "2027-01-05" }),
+      fila("t", { fecha_limite: "2027-01-05T17:00:00Z" }),
+      fila("m", { fecha_limite: "2027-01-05T09:00:00Z" }),
+    ];
+    expect(ids(ordenar(delDia, [{ por: "cierre", desc: false }], rotulo))).toBe("mts");
   });
 
   it("cada clic: su sentido natural, el contrario y vuelta al de siempre", () => {
@@ -90,5 +100,43 @@ describe("agrupar", () => {
     const grupos = agrupar(FILAS, "tecnologia", HOY, rotulo);
     expect(grupos.map((g) => `${g.clave}:${ids(g.filas)}`)).toEqual(["SAP:ab", "MICROSOFT:c", "ORACLE:a", "-:d"]);
     expect(grupos[0]).toMatchObject({ mediana: 175_000, primerCierre: dia("2027-01-05"), calientes: 1 });
+  });
+
+  it("por importe, de lo más grande a lo que no lo publica", () => {
+    expect(agrupar(FILAS, "importe", HOY, rotulo).map((g) => [g.titulo, ids(g.filas)])).toEqual([
+      ["De 100 a 500 mil €", "ab"],
+      ["Menos de 100 mil €", "d"],
+      ["Sin importe", "c"],
+    ]);
+  });
+
+  it.each(["tecnologia", "ccaa", "importe", "cierre", "organo"] as const)(
+    "«Ver solo» un grupo por %s deja justo sus licitaciones, haya los filtros que haya",
+    (por) => {
+      for (const consulta of [
+        "",
+        "importe_min=50000&sin_importe=1",
+        "importe_max=150000&tecnologia=SAP,MICROSOFT",
+        "ccaa=Madrid&provincia=Barcelona",
+        "ccaa=Cataluña&provincia=Barcelona&vacios=provincia",
+        "ccaa=Madrid&provincia=Barcelona&vacios=provincia",
+        "provincia=Girona,Madrid",
+        "vacios=provincia",
+      ]) {
+        const { filtros } = estadoDeConsulta(consulta);
+        for (const todas of [FILAS, LUGARES]) {
+          const salen = todas.filter((f) => pasa(f, filtros));
+          for (const { clave, solo, filas } of agrupar(salen, por, HOY, rotulo)) {
+            const quedan = solo && ids(todas.filter((f) => pasa(f, solo(filtros))));
+            if (solo) expect([consulta, clave, quedan]).toEqual([consulta, clave, ids(filas)]);
+          }
+        }
+      }
+    },
+  );
+
+  it("no ofrece «Ver solo» donde ningún filtro lo diría", () => {
+    expect(agrupar(FILAS, "score", HOY, rotulo).every((g) => g.solo === null)).toBe(true);
+    expect(agrupar(FILAS, "importe", HOY, rotulo).map((g) => g.solo !== null)).toEqual([true, true, false]);
   });
 });

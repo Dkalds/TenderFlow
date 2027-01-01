@@ -193,7 +193,7 @@ export function ConsoleRail() {
           aquélla. Fondo sólido y no vidrio: la barra va encima de la columna,
           no encima del contenido. El logotipo es el de la marca
           (`OutveyLogo`), con el wordmark en la display a 16 px. */}
-      <div
+      <header
         data-slot="barra-superior-movil"
         className="bg-rail text-rail-foreground sticky top-0 z-40 flex h-12 flex-none items-center gap-1 pr-2 pl-3 [--ring:var(--sol)] md:hidden"
       >
@@ -205,8 +205,9 @@ export function ConsoleRail() {
           <OutveyLogo boxSize={28} sobreMarco />
         </Link>
         {/* Los tres botones son los de la consola (`ghost`), pensados para ir
-            sobre papel: aquí su tinta y su hover son los del marco. */}
-        <span className="[&_button]:text-rail-foreground [&_button:hover]:bg-rail-hover ml-auto flex flex-none items-center gap-1">
+            sobre papel: aquí su tinta y su hover son los del marco, y miden lo
+            que un dedo necesita. */}
+        <span className="[&_button]:text-rail-foreground [&_button:hover]:bg-rail-hover ml-auto flex flex-none items-center [&_button]:size-11">
           <Button
             variant="ghost"
             size="icon-sm"
@@ -219,7 +220,7 @@ export function ConsoleRail() {
           <CampanaDiferida />
           <MenuCuentaDiferido />
         </span>
-      </div>
+      </header>
     </>
   );
 }

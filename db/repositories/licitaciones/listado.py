@@ -235,7 +235,12 @@ class ListadoMixin(FiltrosMixin):
         # shortcut: sin LIMIT porque lo vivo son unos cientos de filas (790 en diciembre
         # de 2026, antes de recortar al universo tecnológico), paginar si pasa de 3.000.
         stmt = (
-            select(*_columnas_resumen(), licitaciones.c.provincia, licitaciones.c.tipo_contrato)
+            select(
+                *_columnas_resumen(),
+                licitaciones.c.provincia,
+                licitaciones.c.nuts_code,
+                licitaciones.c.tipo_contrato,
+            )
             .where(and_(*donde))
             .order_by(_nucleo("fecha_limite"), licitaciones.c.id_externo)
         )

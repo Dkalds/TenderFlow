@@ -3,7 +3,8 @@
  * va en la URL, lo que se deshace y lo que se guarda con nombre. Funciones puras.
  */
 import { FILTER_KEY_PARAMS, filtersToParams, type FilterValues } from "@/lib/filter-params";
-import { escribirFiltros, leerFiltros, PARAMETROS_FILTROS, type Columna, type Filtros } from "./filtros";
+import type { Columna, Filtros } from "./filtros";
+import { escribirFiltros, leerFiltros, PARAMETROS_FILTROS } from "./filtros-url";
 import {
   escribirOrden,
   leerGrupo,
@@ -86,18 +87,32 @@ export const estadoDeConsulta = (consulta: string): Estado => {
 
 const PARAMS_COMUNES = new Set(Object.values(FILTER_KEY_PARAMS).flat());
 
+/** De qué comunidad es cada provincia. */
+type ComunidadDe = ReadonlyMap<string, string>;
+
 /**
  * De estos filtros, los que entiende el resto de la API (`GET /licitaciones`, los
  * avisos). Lo excluido, el Score y las columnas no tienen equivalente: se quedan aquí.
  */
-export const paramsComunes = (filtros: Filtros): Record<string, string> =>
-  Object.fromEntries(conValor(escribirFiltros(filtros)).filter(([param]) => PARAMS_COMUNES.has(param)));
+export function paramsComunes(filtros: Filtros, comunidadDe: ComunidadDe): Record<string, string> {
+  const params = conValor(escribirFiltros(filtros)).filter(([param]) => PARAMS_COMUNES.has(param));
+  const comunes: Record<string, string> = Object.fromEntries(params);
+  const { ccaa, provincia, ...resto } = comunes;
+  if (!ccaa || !provincia) return comunes;
+  // Aquí «Madrid o Barcelona» se suman; el resto de la API exige la comunidad y la provincia a la vez.
+  const elegidas = ccaa.split(",");
+  const suyas = new Set(provincia.split(",").map((p) => comunidadDe.get(p) ?? p));
+  // Una comunidad sin ninguna provincia elegida va entera: con las provincias no se puede decir.
+  if (!elegidas.every((c) => suyas.has(c))) return { ...resto, ccaa: [...new Set([...elegidas, ...suyas])].join(",") };
+  return suyas.size > elegidas.length ? { ...resto, provincia } : comunes;
+}
 
 const SOLO_EN_PLAZO: Readonly<Record<string, string>> = {
   // El histórico tiene su filtro de etiqueta, pero no lo lee de la URL.
   etiqueta: "etiqueta",
   tipo: "tipo de contrato",
   organo: "órgano",
+  provincia: "provincia",
   cierre_desde: "cierre",
   cierre_hasta: "cierre",
   score_min: "Score",
@@ -107,9 +122,11 @@ const SOLO_EN_PLAZO: Readonly<Record<string, string>> = {
 };
 
 /** Lo que `paramsComunes` deja atrás, dicho junto al enlace a las cerradas. `null` si no deja nada. */
-export function avisoDeCerradas(filtros: Filtros): string | null {
+export function avisoDeCerradas(filtros: Filtros, comunidadDe: ComunidadDe): string | null {
+  const comunes = paramsComunes(filtros, comunidadDe);
   const perdidos = conValor(escribirFiltros(filtros))
-    .filter(([param]) => !PARAMS_COMUNES.has(param))
+    // La comunidad solo falta cuando ya la dicen sus provincias.
+    .filter(([param]) => !(param in comunes) && param !== "ccaa")
     // Los demás son los `sin_…` de cada columna.
     .map(([param]) => SOLO_EN_PLAZO[param] ?? "exclusiones");
   const nombres = [...new Set(perdidos)];
@@ -124,9 +141,9 @@ export function avisoDeCerradas(filtros: Filtros): string | null {
 /** Lo que guarda una vista: el ámbito de siempre, que abre cualquier pantalla, y la consulta de esta. */
 type VistaGuardada = Partial<FilterValues> & { consulta?: string };
 
-export function vistaDeEstado(estado: Estado): string {
+export function vistaDeEstado(estado: Estado, comunidadDe: ComunidadDe): string {
   const { q, tramos } = estado.filtros;
-  const comunes = paramsComunes(estado.filtros);
+  const comunes = paramsComunes(estado.filtros, comunidadDe);
   const lista = (param: string) => comunes[param]?.split(",") ?? [];
   const vista: VistaGuardada = {
     q,
