@@ -164,17 +164,35 @@ def test_sin_numero_de_publicacion_valido_no_hay_anuncio(id_externo):
     assert dp.referencia_anuncio_ted(id_externo) is None
 
 
-def test_numeros_ted_citados_en_cualquier_forma_de_enlace_y_sin_repetir():
-    nodo = {
-        "publicacionsOficials": [
-            {"url": "https://ted.europa.eu/en/notice/-/detail/675385-2026"},
-            {"url": "https://ted.europa.eu/es/notice/675385-2026/pdf"},
-        ],
-        "lots": [{"altres": "https://ted.europa.eu/es/notice/-/detail/12-2026"}],
-        "boe": "https://www.boe.es/notice/1-2026",
+@pytest.mark.parametrize(
+    ("oficiales", "numeros"),
+    [
+        pytest.param(
+            [
+                {"url": "https://ted.europa.eu/en/notice/-/detail/675385-2026"},
+                {"url": "https://ted.europa.eu/es/notice/675385-2026/pdf"},
+                {"url": "https://ted.europa.eu/es/notice/-/detail/12-2026"},
+                {"url": "https://www.boe.es/notice/1-2026"},
+                {"url": None},
+                None,
+            ],
+            ["675385-2026", "12-2026"],
+            id="en-cualquier-forma-de-enlace-y-sin-repetir",
+        ),
+        pytest.param([], [], id="sin-ninguna"),
+        pytest.param(None, [], id="sin-el-campo"),
+    ],
+)
+def test_los_anuncios_ted_de_una_ficha_son_los_de_sus_publicaciones_oficiales(oficiales, numeros):
+    """Los textos de la ficha no cuentan: pueden nombrar el aviso de otro contrato."""
+    publicacion = {
+        "publicacionsOficials": oficiales,
+        "dadesBasiquesPublicacio": {
+            "denominacio": {"text": "Continuació de https://ted.europa.eu/es/notice/99-2026/pdf"}
+        },
     }
 
-    assert dp.numeros_ted_citados(nodo) == ["675385-2026", "12-2026"]
+    assert dp.numeros_ted_citados(publicacion) == numeros
 
 
 # ── La ficha de cada portal ──────────────────────────────────────────────────
@@ -2355,6 +2373,42 @@ def test_integration_la_ficha_pscp_empareja_su_anuncio_ted(
     # 999-2026 no está en la BD.
     assert marcar_republicaciones_ted(_PSCP_1428, ["675385-2026", "999-2026"]) == resultado
     assert _marcas() == marcas
+
+
+@pytest.mark.parametrize(
+    "titulo",
+    # Con un título tan corto la superficie pública no sirve la ficha, pero se lee igual.
+    ["Subministrament de divers programari", "Llicències SAP"],
+    ids=["se-publica", "no-se-publica"],
+)
+def test_integration_el_aviso_de_otro_contrato_ni_se_empareja_ni_recibe_los_pliegos(
+    db, titulo
+) -> None:
+    ajeno = "ted:675385-2026"
+    with connect() as c:
+        _insertar(
+            c,
+            _PSCP_1428,
+            titulo=titulo,
+            url=_FICHA_PSCP,
+            analysis_universe="pscp_observed",
+            tecnologia="SAP",
+            valor_estimado=150000.0,
+        )
+        _insertar(
+            c,
+            ajeno,
+            titulo="Mantenimiento del equipamiento electromédico",
+            organo_contratacion="Servicio Madrileño de Salud",
+            valor_estimado=9000000.0,
+        )
+
+    resumen = _completar_pscp(obtener=_Portal(_DETALLE_PSCP))
+
+    assert _marcas() == {}
+    assert DocumentosRepository().list_by_licitacion(ajeno) == []
+    # Los de la propia ficha se guardan igual.
+    assert (resumen.con_documentos, resumen.emparejadas, resumen.errores) == (1, 0, [])
 
 
 @pytest.mark.parametrize("filas", [1, 0], ids=["con_lote", "sin_lote"])

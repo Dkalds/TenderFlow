@@ -57,6 +57,7 @@ from db.sql_fragments import (
     TECHNOLOGY_OBSERVED_SQL,
     VALID_PAIR_LOTE,
     WATCHED_COMPANY_AWARDS_SQL,
+    es_ute_sql,
     escape_like,
     exclude_duplicados_sql,
     fold_expr,
@@ -601,7 +602,7 @@ def filas_perfil_empresa(
             c.execute(
                 "SELECT DISTINCT u.ute_empresa_id, e.nombre_canonico AS ute_nombre "
                 "FROM ute_miembros u JOIN empresas e ON e.empresa_id = u.ute_empresa_id "
-                f"WHERE u.miembro_empresa_id IN ({id_placeholders})",
+                f"WHERE u.miembro_empresa_id IN ({id_placeholders}) AND {es_ute_sql('e')}",
                 group_ids,
             )
         )

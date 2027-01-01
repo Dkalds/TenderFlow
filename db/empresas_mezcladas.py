@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, NamedTuple
 
 from db.database import now_utc_iso
+from db.sql_fragments import nif_de_ute_sql
 from shared.normalization import nif_de_relleno
 
 if TYPE_CHECKING:
@@ -94,14 +95,19 @@ def trasladar_alias(conn: _PgConnAdapter, traslados: Sequence[TrasladoAlias]) ->
 
 
 def utes_por_revisar(conn: _PgConnAdapter, ids: Sequence[int]) -> dict[int, set[str]]:
-    """Esas fichas y las UTE que tienen a alguna de miembro, con los nombres que firman."""
+    """Esas fichas y las UTE que tienen a alguna de miembro, con los nombres que firman.
+
+    De una ficha con NIF de empresa cuenta solo su nombre: un contrato publicado a
+    nombre de una UTE con ese NIF no la convierte en ella.
+    """
     nombres: dict[int, set[str]] = {}
     for empresa_id, nombre in conn.execute(
         "WITH v AS (SELECT unnest(%s::int[]) AS empresa_id UNION "
         "           SELECT ute_empresa_id FROM ute_miembros WHERE miembro_empresa_id = ANY(%s)) "
         "SELECT e.empresa_id, e.nombre_canonico FROM v JOIN empresas e USING (empresa_id) "
         "UNION SELECT a.empresa_id, a.nombre FROM v JOIN adjudicaciones a USING (empresa_id) "
-        "WHERE a.nombre IS NOT NULL",
+        "JOIN empresas e ON e.empresa_id = a.empresa_id "
+        f"WHERE a.nombre IS NOT NULL AND (e.nif_canonico IS NULL OR {nif_de_ute_sql('e')})",
         (list(ids), list(ids)),
     ).fetchall():
         nombres.setdefault(int(empresa_id), set()).add(str(nombre))
@@ -124,7 +130,7 @@ def alias_de_miembros(conn: _PgConnAdapter, utes: Sequence[int]) -> dict[int, di
 
 
 def fijar_miembros(conn: _PgConnAdapter, utes: Mapping[int, Collection[int]]) -> None:
-    """Deja a cada ficha con esos miembros y ninguno más; sin miembros no es una UTE."""
+    """Deja a cada ficha con esos miembros y ninguno más; sin miembros ni NIF de UTE no lo es."""
     pares = [(ute, miembro) for ute, miembros in utes.items() for miembro in miembros]
     columnas = ([ute for ute, _ in pares], [miembro for _, miembro in pares])
     conn.execute(
@@ -141,7 +147,8 @@ def fijar_miembros(conn: _PgConnAdapter, utes: Mapping[int, Collection[int]]) ->
     conn.execute(
         "UPDATE empresas e SET es_ute = v.es_ute, updated_at = %s "
         "FROM unnest(%s::int[], %s::int[]) AS v(empresa_id, es_ute) "
-        "WHERE e.empresa_id = v.empresa_id AND e.es_ute IS DISTINCT FROM v.es_ute",
+        "WHERE e.empresa_id = v.empresa_id AND e.es_ute IS DISTINCT FROM v.es_ute "
+        f"AND (v.es_ute = 1 OR NOT {nif_de_ute_sql('e')})",
         (now_utc_iso(), list(utes), [int(bool(m)) for m in utes.values()]),
     )
 

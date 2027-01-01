@@ -18,7 +18,14 @@ from typing import Literal, NotRequired, TypedDict
 
 from db.database import connect_read
 from db.repositories.base import refrescar_vista, rows_to_dicts, typed_rows, vista_poblada
-from db.sql_fragments import FOLD_TABLE, escape_like, exclude_duplicados_sql, fold_expr
+from db.sql_fragments import (
+    FOLD_TABLE,
+    es_ute_sql,
+    escape_like,
+    exclude_duplicados_sql,
+    fold_expr,
+)
+from shared.normalization import sin_prefijo_pais
 
 EmpresasOrderBy = Literal["nombre", "nif", "contratos", "importe"]
 EmpresasOrderDir = Literal["asc", "desc"]
@@ -101,11 +108,12 @@ def _parametros_busqueda(q: str) -> list[object]:
     """Los tres patrones de :data:`_LISTA_WHERE_BUSQUEDA`, en su orden.
 
     El nombre se compara plegado y en minúsculas; NIF y alias ya se guardan en
-    mayúsculas y sin tildes. Los comodines del usuario se escapan.
+    mayúsculas y sin tildes, y el NIF sin el ``ES`` del IVA. Los comodines del
+    usuario se escapan.
     """
     plegado = escape_like(q.strip().translate(FOLD_TABLE))
-    mayusculas = f"%{plegado.upper()}%"
-    return [f"%{plegado.lower()}%", mayusculas, mayusculas]
+    mayusculas = plegado.upper()
+    return [f"%{plegado.lower()}%", f"%{sin_prefijo_pais(mayusculas)}%", f"%{mayusculas}%"]
 
 
 _LISTA_GROUP = (
@@ -278,7 +286,8 @@ class EmpresasReadRepository:
                 c.execute(
                     "SELECT m.empresa_id, m.nombre_canonico, m.nif_canonico "
                     "FROM ute_miembros u JOIN empresas m ON m.empresa_id = u.miembro_empresa_id "
-                    "WHERE u.ute_empresa_id = %s",
+                    "JOIN empresas e ON e.empresa_id = u.ute_empresa_id "
+                    f"WHERE u.ute_empresa_id = %s AND {es_ute_sql('e')}",
                     (empresa_id,),
                 )
             )
@@ -286,7 +295,7 @@ class EmpresasReadRepository:
                 c.execute(
                     "SELECT u2.ute_empresa_id AS empresa_id, e2.nombre_canonico "
                     "FROM ute_miembros u2 JOIN empresas e2 ON e2.empresa_id = u2.ute_empresa_id "
-                    "WHERE u2.miembro_empresa_id = %s",
+                    f"WHERE u2.miembro_empresa_id = %s AND {es_ute_sql('e2')}",
                     (empresa_id,),
                 )
             )

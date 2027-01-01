@@ -112,7 +112,9 @@ class ScraperSettings(EntornoSettings):
     # ── Colas de revisión que se resuelven solas en el cierre ──────────────
     # Segundos que cada pasada dedica a cada cola; 0 la apaga y lo dudoso vuelve
     # a esperar a una persona en /ops/datos. Duplicados (ADR-026), grafías de
-    # órgano (ADR-032) y reportes «este dato está mal» de los usuarios.
+    # órgano (ADR-032) y reportes «este dato está mal» de los usuarios. La de
+    # duplicados corre además tras cada conector: con 0, un contrato que llega por
+    # dos fuentes cuenta doble en las métricas hasta que una persona lo confirme.
     DEDUPE_REVISION_BUDGET_S: int = 60
     ORGANOS_REVISION_BUDGET_S: int = 30
     REPORTES_DATO_BUDGET_S: int = 60

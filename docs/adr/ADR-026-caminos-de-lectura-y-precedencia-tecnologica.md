@@ -563,3 +563,27 @@ lo que decidió una persona.
 
 Implementación: `services.dedupe._gemela_por_valor` y
 `db.repositories.dedupe.CLAVE_POR_VALOR`.
+
+## Addendum 2026-12-31 — Entre dos fuentes, la clave propone y las señales confirman
+
+El nombre del órgano se repite entre entidades («Alcaldía», «Junta de Gobierno») y el
+número del expediente lo pone cada una. Por eso la clave de `detect_duplicates` propone el
+par, y confirmarlo exige una señal del contrato.
+
+- Entre varias candidatas con el mismo órgano y expediente, la marca va a la que comparte más
+  señales del contrato, aunque llegue después de otra que se rechazó. Lo que decidió una
+  persona no cambia.
+- La marca nace siempre `pending`. La decide la regla del addendum del 2026-12-26, que
+  corre también justo después del dedupe de cada conector: el contrato que llega por dos
+  fuentes queda confirmado en ese mismo cierre y las métricas no lo cuentan dos veces.
+- Con la clave del expediente, una de las dos señales tiene que ser del contrato: título,
+  importe, fecha límite o adjudicatario. El CPV y el día de publicación no bastan entre sí.
+- Dos filas de PLACSP (`placsp` y `bulk_*`) con identificadores de órgano distintos son
+  expedientes distintos ([ADR-038](ADR-038-clave-de-placsp-acotada-por-organo.md)). No vale
+  para las agregadas, que identifican al órgano con otro código.
+- **Efecto sobre lo legítimo:** de los 600 pares PSCP↔agregadas confirmados que se midieron
+  el 2026-12-26, 595 tienen tres señales o más, y tres incluyen siempre una del contrato.
+  Uno cuya única adjudicación está en la fila que se escondería pasa a esperar en
+  `pending`, como ya hacían los demás.
+- Con `DEDUPE_REVISION_BUDGET_S=0` estos pares esperan a una persona, y mientras tanto
+  cuentan dos veces en las métricas.

@@ -8,8 +8,10 @@ matching acierte. El fixture trae pares cross-fuente ``duplicate``/``distinct`` 
   real del análisis de competencia.
 - **recall (cualquier marca)**: solo informativo, sale con ``pytest -s``.
 
-Baseline sobre 58 pares: precision 0.933 (28 TP, 2 FP conocidos), recall 0.857 (36/42).
-``PRECISION_MIN`` es un ratchet (baseline − margen): solo puede subir.
+Baseline sobre 59 pares: precision 0.900 (36 TP, 4 FP conocidos), recall 0.857 (36/42).
+Es el peor caso: un par sin importe ni plazo en el fixture los lleva iguales, así que lo
+único que separa a los ``distinct`` es la clave. Los que traen los suyos prueban además la
+regla que confirma. ``PRECISION_MIN`` es un ratchet: solo puede subir.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from services.dedupe import detect_duplicates
+from services.dedupe_revision import resolver_cola
 from tests.dedupe_comun import marcas, sembrar
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "dedupe_golden.jsonl"
@@ -44,6 +47,10 @@ def test_dedupe_golden_precision_gate(db: Any) -> None:
                 "fecha_publicacion": lado.get("fecha_pub"),
                 "fuente": lado["fuente"],
                 "fecha_extraccion": lado.get("extraccion"),
+                "titulo": f"Contrato con el expediente {lado['id']}",
+                # Sin estos campos en el fixture, importe y plazo quedan iguales en los
+                # dos lados y el título distinto: el peor caso para la precisión.
+                **{k: lado[k] for k in ("titulo", "importe", "fecha_limite") if k in lado},
             }
             for par in pares
             for lado in (par["a"], par["b"])
@@ -52,6 +59,8 @@ def test_dedupe_golden_precision_gate(db: Any) -> None:
 
     for fuente in sorted({par["b"]["fuente"] for par in pares}):
         detect_duplicates(fuente=fuente)
+    # El detector propone y la revisión decide: se mide lo que queda confirmado.
+    resolver_cola(presupuesto_s=60)
 
     status = {frozenset((lic, marca[0])): marca[1] for lic, marca in marcas().items()}
     par_de = {frozenset((par["a"]["id"], par["b"]["id"])): par for par in pares}

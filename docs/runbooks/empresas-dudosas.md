@@ -13,6 +13,7 @@ día había 756, con 1.338 adjudicaciones sin empresa detrás.
 | --- | --- | --- |
 | Su NIF ya es uno de los de esa ficha, con cualquier nombre | unir | `auto:mismo_nif` |
 | El nombre normalizado no es igual, solo parecido | separar | `auto:nombre_distinto` |
+| La ficha es de una UTE y quien llega, con ese mismo nombre, trae un NIF que no es de UTE | separar | `auto:nif_incompatible` |
 | Dos NIF españoles completos y distintos | separar | `auto:nif_distinto` |
 | Los mismos dígitos con la letra A en uno y B en otro (una SA que pasó a SL) | unir | `auto:nif_compatible` |
 | Mismo nombre, y las cifras visibles del NIF enmascarado coinciden en su posición | unir | `auto:nif_compatible` |
@@ -28,6 +29,22 @@ lo pendiente en un minuto como mucho por pasada.
 Un NIF enmascarado o de relleno se compara, pero no se guarda como NIF de la ficha
 ni sirve para encontrarla. Un código con menos de cinco cifras («ORG0002», «US2»)
 no es un NIF: cuenta como si no lo trajera.
+
+**Las UTE.** Solo las identifican su nombre y un NIF que empiece por U. La fuente
+las publica a veces con el NIF de un socio: en los contratos que entran, ni se
+guarda en la ficha de la UTE ni lleva a la de esa empresa, y los de la empresa no
+van a la UTE, salvo que una persona las haya unido en la cola. Los que ya estaban
+enlazados no se mueven. Si la ficha de una UTE guarda el NIF de una empresa, pasa a
+la de esa empresa en cuanto llega un contrato suyo. Una ficha que recibe un NIF con U
+queda marcada como UTE, y los socios solo se leen de fichas que lo son.
+
+`ESB12345674` es el mismo NIF que `B12345674`: la ficha lo guarda sin el prefijo.
+
+**Qué fichas son de un cliente.** Llevar un NIF que declaró la organización no
+basta: también cuentan el nombre de la ficha y lo que dicen sus contratos
+(`fichas_de_organizacion`, en `db/repositories/organization_nifs.py`). Si un cliente
+no ve como suya la ficha de su empresa, que declare su razón social en Equipo ›
+Organización. Los contratos con su NIF se le reconocen siempre.
 
 **Lo que espera.** Si la única ficha con ese nombre mezcla varias empresas, la
 decisión se queda en la cola hasta que se separe (ver abajo). Si la separación ya

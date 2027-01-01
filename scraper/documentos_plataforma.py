@@ -26,8 +26,8 @@ hueco sobre datos abiertos:
   detalle de cada publicación como JSON público —el mismo que pinta su web—,
   con los pliegos (``plecsDeClausulesAdministratives``,
   ``plecsDePrescripcionsTecniques``…) y la descarga directa de cada uno. El JSON
-  cita además el anuncio TED del mismo contrato (``publicacionsOficials``),
-  que es la referencia exacta para emparejarlos: el BT-15 de esos avisos apunta
+  declara además el anuncio TED del contrato (``publicacionsOficials``), que se
+  empareja si coincide en órgano, título o valor: el BT-15 de esos avisos apunta
   al perfil del comprador, no al expediente, y el BT-22 falta en muchos. Y trae
   los criterios, la solvencia, la garantía y los lotes, que lee
   ``scraper/pscp_anuncio.py``.
@@ -234,23 +234,17 @@ def referencia_anuncio_ted(id_externo: str) -> DocumentoReferencia | None:
     )
 
 
-def numeros_ted_citados(nodo: Any) -> list[str]:
-    """Números de anuncio TED enlazados en cualquier punto de *nodo* (JSON ya decodificado)."""
-    vistos: dict[str, None] = {}
+def numeros_ted_citados(publicacion: Mapping[str, object]) -> list[str]:
+    """Números de los anuncios TED que la ficha declara en ``publicacionsOficials``.
 
-    def recorrer(valor: Any) -> None:
-        if isinstance(valor, str):
-            for numero in _ENLACE_ANUNCIO_TED.findall(valor):
-                vistos.setdefault(numero, None)
-        elif isinstance(valor, dict):
-            for hijo in valor.values():
-                recorrer(hijo)
-        elif isinstance(valor, list):
-            for hijo in valor:
-                recorrer(hijo)
-
-    recorrer(nodo)
-    return list(vistos)
+    Solo de ese campo: el título y la descripción son texto libre, y pueden nombrar el
+    aviso de otro contrato.
+    """
+    oficiales = publicacion.get("publicacionsOficials")
+    declaradas = oficiales if isinstance(oficiales, list) else []
+    urls = [oficial.get("url") for oficial in declaradas if isinstance(oficial, dict)]
+    numeros = (n for u in urls if isinstance(u, str) for n in _ENLACE_ANUNCIO_TED.findall(u))
+    return list(dict.fromkeys(numeros))
 
 
 # ── PSCP ─────────────────────────────────────────────────────────────────────
@@ -261,7 +255,7 @@ class DetallePscp:
     """Lo que la ficha de una publicación de la PSCP dice de sus documentos."""
 
     documentos: list[DocumentoReferencia]
-    #: ``publication-number`` de los anuncios TED del mismo contrato.
+    #: ``publication-number`` de los anuncios TED que la ficha declara como suyos.
     anuncios_ted: list[str]
     #: ``dades.publicacio`` del anuncio de licitación, de donde salen los criterios,
     #: la solvencia, la garantía y los lotes (``scraper.pscp_anuncio.leer_anuncio``).
@@ -301,10 +295,7 @@ def parse_detalle_pscp(datos: Any) -> DetallePscp:
     Solo la publicación del anuncio de licitación aporta documentos y avisos
     TED. Las de otras fases traen actas de la mesa, resoluciones y contratos:
     guardarlos como ``additional`` los metería en la descarga nocturna, el RAG y
-    la ficha como si fueran pliego. Y su cita a TED no está comprobada como la
-    del mismo contrato, que es lo que la marca ``confirmed`` de
-    ``marcar_republicaciones_ted`` da por hecho: un contrato basado en un
-    acuerdo marco podría citar el aviso del acuerdo.
+    la ficha como si fueran pliego, y pueden citar avisos que no son del contrato.
     """
     dades = datos.get("dades") if isinstance(datos, dict) else None
     publicacion = dades.get("publicacio") if isinstance(dades, dict) else None
@@ -1111,8 +1102,8 @@ def completar_documentos_pscp(
     su presupuesto se lo quita a la resolución de empresas. *reloj* existe para
     los tests.
 
-    El anuncio TED citado se marca como republicación si la fila PSCP se
-    publica; si no, recibe él los mismos pliegos
+    El anuncio TED que la ficha declara, si coincide con ella, se marca como
+    republicación si la fila PSCP se publica; si no, recibe él los mismos pliegos
     (``services.dedupe.marcar_republicaciones_ted``).
     """
     from db.cache_signal import signal_cache_invalidation

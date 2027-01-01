@@ -16,6 +16,7 @@ Las funciones públicas son:
 
 from __future__ import annotations
 
+import difflib
 import functools
 import re
 from typing import Literal
@@ -103,6 +104,35 @@ def _normalize_company(name: str) -> str | None:
         s = new
     s = _WS_RE.sub(" ", s).strip()
     return s or None
+
+
+#: Umbral de similitud (ratio difflib 0-1) a partir del cual dos nombres se
+#: consideran variantes uno del otro. Al entrar, por encima se compara y por
+#: debajo es una empresa nueva sin más.
+FUZZY_THRESHOLD = 0.92
+
+
+def es_variante(a: str, b: str) -> bool:
+    """Dos nombres normalizados son el mismo, con erratas o las palabras en otro orden."""
+    if sorted(a.split()) == sorted(b.split()):
+        return True
+    comparador = difflib.SequenceMatcher(None, a, b)
+    return comparador.quick_ratio() >= FUZZY_THRESHOLD and comparador.ratio() >= FUZZY_THRESHOLD
+
+
+def nombre_propio(alias: str | None, canonico: str | None) -> bool:
+    """El nombre normalizado es el de la ficha, entero o abreviado, y no uno que se coló.
+
+    La fuente publica a veces el NIF de otra empresa, y su nombre queda de alias en
+    una ficha ajena. El 2026-12-27, 3 de 44 uniones por el nombre salieron así.
+
+    shortcut: basta con que un nombre contenga las palabras del otro; exigir más si
+    aparecen uniones falsas por eso.
+    """
+    if not alias or not canonico:
+        return False
+    a, b = set(alias.split()), set(canonico.split())
+    return a <= b or b <= a or es_variante(alias, canonico)
 
 
 def tiene_forma_juridica(name: str | None) -> bool:
@@ -209,6 +239,15 @@ def clasificar_nif(nif: str | None) -> TipoNif:
     return "extranjero"
 
 
+def nif_de_ute(nif: str | None) -> bool:
+    """``True`` si es un CIF de unión temporal de empresas: los que empiezan por ``U``.
+
+    ``db.sql_fragments.nif_de_ute_sql`` hace la misma pregunta en SQL.
+    """
+    s = nif_identificador(nif)
+    return s is not None and s.startswith("U") and nif_completo(s)
+
+
 def nif_espanol_malformado(nif: str | None) -> bool:
     """``True`` si tiene forma española y la letra de control no cuadra.
 
@@ -262,10 +301,50 @@ def nif_identificador(nif: str | None) -> str | None:
 
     ``None`` para lo que la resolución de entidades no usa como clave: vacío, de
     relleno, enmascarado o con forma española y la letra de control mal. Un
-    identificador extranjero pasa: es opaco, pero es suyo.
+    identificador extranjero pasa: es opaco, pero es suyo. El de un NIF español no
+    lleva ``ES`` delante (:func:`sin_prefijo_pais`).
     """
     s = normalize_nif(nif)
-    return None if s is None or nif_de_relleno(s) or nif_espanol_malformado(s) else s
+    if s is None or nif_de_relleno(s) or nif_espanol_malformado(s):
+        return None
+    return sin_prefijo_pais(s)
+
+
+def nif_completo(nif: str) -> bool:
+    """Un NIF español entero y con la letra de control bien."""
+    return clasificar_nif(nif) in ("dni", "nie", "cif")
+
+
+def sin_prefijo_pais(nif: str) -> str:
+    """``ESB12345674`` es el IVA intracomunitario de ``B12345674``: el mismo NIF."""
+    resto = nif[2:]
+    return resto if nif.startswith("ES") and nif_completo(resto) else nif
+
+
+#: Con menos cifras a la vista, un NIF enmascarado no dice nada.
+_MIN_CIFRAS_VISIBLES = 3
+_MIN_VISIBLES = 4
+
+
+def nif_compatible(a: str, b: str) -> bool:
+    """``True`` si dos NIF pueden ser el mismo: uno enmascarado que no contradice al otro.
+
+    Con la misma longitud se compara posición a posición. Si no coincide, la
+    máscara no dice qué posición enseña, así que contra un NIF completo no vale;
+    entre dos máscaras cuenta que enseñen exactamente las mismas cifras.
+    """
+    if "*" not in a and "*" not in b:
+        return a == b
+    if len(a) != len(b):
+        visibles = a.replace("*", "")
+        return "*" in a and "*" in b and visibles == b.replace("*", "") and _bastan(visibles)
+    comunes = [(x, y) for x, y in zip(a, b, strict=True) if x != "*" and y != "*"]
+    return all(x == y for x, y in comunes) and _bastan("".join(x for x, _ in comunes))
+
+
+def _bastan(visibles: str) -> bool:
+    cifras = sum(c.isdigit() for c in visibles)
+    return len(visibles) >= _MIN_VISIBLES and cifras >= _MIN_CIFRAS_VISIBLES
 
 
 # ── UTE member extraction ────────────────────────────────────────────────

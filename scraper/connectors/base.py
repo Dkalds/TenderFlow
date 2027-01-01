@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
+from config import settings
 from db.database import (
     campos_con_historial,
     get_cursor,
@@ -638,6 +639,14 @@ def _post_ingestion(
         from services.dedupe import detect_duplicates
 
         detect_duplicates(fuente=source_id)
+    if settings.DEDUPE_REVISION_BUDGET_S:
+        with _paso_fail_open(source_id, "dedupe_revision"):
+            from services.dedupe_revision import resolver_cola
+
+            # Aquí y no solo en el cierre de la pasada: un contrato que acaba de llegar
+            # por dos fuentes contaría doble en las métricas hasta entonces. Y antes de
+            # las republicaciones, que no toman como canónica una fila ya confirmada.
+            resolver_cola(presupuesto_s=float(settings.DEDUPE_REVISION_BUDGET_S))
     with _paso_fail_open(source_id, "dedupe_republicaciones"):
         from services.dedupe import detect_republicaciones
 

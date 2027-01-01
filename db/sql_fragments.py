@@ -648,6 +648,22 @@ def exclude_duplicados_presentacion_sql(col: str = "l.id_externo") -> str:
     return f"{col} NOT IN {subquery}"
 
 
+def nif_de_ute_sql(alias: str = "e") -> str:
+    """El NIF de la ficha de ``empresas`` es de UTE, como ``shared.normalization.nif_de_ute``.
+
+    Mira solo la forma: un NIF con el control mal no llega a ``nif_canonico``.
+    """
+    return f"(COALESCE({alias}.nif_canonico, '') ~ '^(ES)?U[0-9]{{7}}[0-9A-J]$')"
+
+
+def es_ute_sql(alias: str = "e") -> str:
+    """La ficha de ``empresas`` es una UTE: está marcada o su NIF es de UTE.
+
+    El NIF cubre las fichas anteriores a que la resolución las marcara por él.
+    """
+    return f"({alias}.es_ute = 1 OR {nif_de_ute_sql(alias)})"
+
+
 def excluir_contratos_menores_sql(col: str = "a.licitacion_id") -> str:
     """Cláusula SQL que deja fuera los contratos menores (fuente ``placsp_menores``).
 

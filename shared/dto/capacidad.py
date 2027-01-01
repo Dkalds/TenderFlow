@@ -63,9 +63,9 @@ class OrganizationNifOut(OrganizationNif):
     """Un NIF ya persistido, resuelto contra el maestro de empresas."""
 
     id: int = Field(ge=1)
-    #: ``empresas.empresa_id`` cuando el maestro conoce ese NIF. Es lo que
-    #: permite excluir a la propia organización de «contra quién»: sin esta
-    #: resolución habría que comparar nombres, y los nombres no son claves.
+    #: La ficha del maestro con ese NIF que consta como de la organización: la que
+    #: se excluye de «contra quién». ``None`` si no hay ninguna o si la que hay no
+    #: está confirmada como suya (``db.repositories.organization_nifs``).
     empresa_id: int | None = None
     created_at: PgDateTime
 

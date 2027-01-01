@@ -230,10 +230,15 @@ def _rehacer_miembros(conn: _PgConnAdapter, tocadas: list[int]) -> None:
     }
     actuales = alias_de_miembros(conn, list(esperados))
     todos: set[str] = set().union(*esperados.values())
-    maestro = Fichas(cargar_candidatas(conn, alias=todos))
+    # El socio de «Acme UTE» es la empresa Acme, no la propia UTE.
+    maestro = Fichas(c for c in cargar_candidatas(conn, alias=todos) if not c.es_ute)
     miembros: dict[int, set[int]] = {}
     for ute, socios in esperados.items():
-        siguen = {m: alias & socios for m, alias in actuales.get(ute, {}).items() if alias & socios}
+        siguen = {
+            m: alias & socios
+            for m, alias in actuales.get(ute, {}).items()
+            if alias & socios and m != ute
+        }
         faltan = socios.difference(*siguen.values())
         miembros[ute] = set(siguen) | {_miembro(conn, maestro, s) for s in sorted(faltan)}
     fijar_miembros(conn, miembros)
@@ -262,6 +267,7 @@ def _destino(conn: _PgConnAdapter, maestro: Fichas, origen: CandidataEmpresa, gr
         destino = create_empresa(
             conn,
             nombre_canonico=nombre,
+            es_ute=bool(parse_ute_members(nombre)),
             es_pyme=next((c.es_pyme for c in grupo.contratos if c.es_pyme is not None), None),
         )
     clave = nif_identificador(nif)

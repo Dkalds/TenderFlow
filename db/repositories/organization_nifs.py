@@ -18,40 +18,166 @@ fila que ningún cruce va a encontrar.
 
 from __future__ import annotations
 
-from typing import Any
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts
+from db.sql_fragments import exclude_duplicados_presentacion_sql
+from shared.normalization import (
+    nif_compatible,
+    nif_identificador,
+    nombre_propio,
+    normalize_company,
+    normalize_nif,
+    sin_prefijo_pais,
+)
 
-# El maestro de empresas guarda su NIF en ``empresas.nif_canonico`` con la
-# misma forma (mayúsculas, sin separadores), así que el enlace es una igualdad
-# y no una normalización en tiempo de consulta. ``LEFT JOIN`` porque una
-# organización que aún no ha ganado nada en el corpus no está en el maestro, y
-# eso no es un error: es una organización nueva.
-#
-# Las columnas son **exactamente** las de ``OrganizationNifOut``. En particular
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
+
+# Las columnas, con el ``empresa_id`` de :func:`fichas_de_organizacion`, son
+# **exactamente** las de ``OrganizationNifOut``. En particular
 # no se selecciona ``n.organization_id`` —la consulta ya filtra por él, así que
 # devolverlo solo serviría para repetir el dato que el llamador acaba de pasar—
 # ni la contabilidad interna de la fila (``created_by_user_id``,
 # ``updated_at``): el DTO declara ``extra="forbid"`` para no publicar de más, y
 # la forma de respetarlo es enumerar lo que sale, no ampliar el DTO.
 _SELECT = (
-    "SELECT n.id, n.nif, n.razon_social, n.principal, n.created_at, "
-    "       e.empresa_id "
+    "SELECT n.id, n.nif, n.razon_social, n.principal, n.created_at "
     "FROM organization_nifs n "
-    "LEFT JOIN empresas e ON e.nif_canonico = n.nif "
     "WHERE n.organization_id = %s "
     "ORDER BY n.principal DESC, n.nif"
 )
+
+# El maestro de empresas guarda su NIF en ``empresas.nif_canonico`` con la
+# misma forma (mayúsculas, sin separadores), así que el enlace es una igualdad
+# y no una normalización en tiempo de consulta.
+_FICHAS_SQL = (
+    "SELECT n.nif, n.razon_social, o.name AS organizacion, e.empresa_id, e.nombre_canonico "
+    "FROM organization_nifs n "
+    "JOIN organizations o ON o.id = n.organization_id "
+    "JOIN empresas e ON e.nif_canonico = n.nif "
+    "WHERE n.organization_id = %s"
+)
+
+#: Contratos con su NIF y su nombre que confirman una ficha de nombre distinto
+#: al declarado. Uno solo puede ser una errata de la fuente.
+_CONTRATOS_QUE_CONFIRMAN = 2
+
+# Lo ganado por esas fichas, por nombre y NIF, con los contratos que hacen falta para
+# confirmar. El mismo en dos fuentes es una sola prueba, también antes de confirmarse.
+_CONTRATOS_SQL = (
+    "SELECT a.empresa_id, a.nombre, a.nif, "
+    f"      (array_agg(DISTINCT a.licitacion_id))[1:{_CONTRATOS_QUE_CONFIRMAN}] AS contratos "
+    "FROM adjudicaciones a "
+    f"WHERE a.empresa_id = ANY(%s) AND {exclude_duplicados_presentacion_sql('a.licitacion_id')} "
+    "GROUP BY 1, 2, 3"
+)
+
+
+@dataclass
+class _FichaDudosa:
+    """Una ficha con el NIF de la organización y otro nombre, y lo que dicen sus contratos."""
+
+    nif: str
+    nombre: str | None
+    #: Hay una razón social declarada para ese NIF, y no es la de la ficha.
+    con_razon_social: bool
+    #: Contratos con su NIF y su nombre.
+    confirman: set[str] = field(default_factory=set)
+    #: Contratos con su nombre y sin un NIF que lo confirme ni lo desmienta.
+    callan: set[str] = field(default_factory=set)
+    en_contra: bool = False
+    #: Alguien con otro nombre firma con ese NIF.
+    otro_nombre: bool = False
+
+    def anotar(self, nombre: str | None, nif: str | None, contratos: list[str]) -> None:
+        visto = sin_prefijo_pais(normalize_nif(nif) or "")
+        mismo_nombre = nombre_propio(normalize_company(nombre), self.nombre)
+        if visto == self.nif:
+            if mismo_nombre:
+                self.confirman.update(contratos)
+            else:
+                self.otro_nombre = True
+        elif mismo_nombre and (
+            nif_compatible(visto, self.nif) if "*" in visto else nif_identificador(visto) is None
+        ):
+            self.callan.update(contratos)
+        else:
+            self.en_contra = True
+
+    def es_suya(self) -> bool:
+        if len(self.confirman) >= _CONTRATOS_QUE_CONFIRMAN:
+            return True
+        if self.en_contra:
+            return False
+        return not self.callan or (
+            len(self.callan) <= len(self.confirman)
+            and not self.otro_nombre
+            and not self.con_razon_social
+        )
+
+
+class FichasDeOrganizacion(NamedTuple):
+    #: ``{nif: empresa_id}`` de las fichas que son de la organización.
+    propias: dict[str, int]
+    #: Nombre normalizado de las que llevan su NIF y no constan como suyas.
+    nombres_ajenos: frozenset[str]
+
+
+def fichas_de_organizacion(conn: _PgConnAdapter, organization_id: int) -> FichasDeOrganizacion:
+    """Qué fichas del maestro son de la organización, de las que llevan sus NIF.
+
+    La fuente publica a veces el NIF de otra empresa: por sí solo no basta. La
+    ficha es suya si se llama como la razón social o la organización, si todos sus
+    contratos traen ese NIF, o si lo confirman :data:`_CONTRATOS_QUE_CONFIRMAN`
+    contratos con el nombre de la ficha (marcas comerciales y cambios de
+    denominación). El NIF es el mismo con ``ES`` delante. Los contratos a su nombre
+    sin NIF, o con uno enmascarado que encaja, no cuentan en contra si no son más que
+    los que la confirman, nadie más firma con ese NIF y no se ha declarado otra razón
+    social.
+    """
+    propias: dict[str, int] = {}
+    dudosas: dict[int, _FichaDudosa] = {}
+    for fila in rows_to_dicts(conn.execute(_FICHAS_SQL, (organization_id,))):
+        nombre = normalize_company(fila["nombre_canonico"])
+        if any(
+            nombre_propio(normalize_company(declarado), nombre)
+            for declarado in (fila["razon_social"], fila["organizacion"])
+        ):
+            propias[str(fila["nif"])] = int(fila["empresa_id"])
+        else:
+            dudosas[int(fila["empresa_id"])] = _FichaDudosa(
+                str(fila["nif"]), nombre, normalize_company(fila["razon_social"]) is not None
+            )
+    if not dudosas:
+        return FichasDeOrganizacion(propias, frozenset())
+
+    for fila in rows_to_dicts(conn.execute(_CONTRATOS_SQL, (list(dudosas),))):
+        dudosas[int(fila["empresa_id"])].anotar(fila["nombre"], fila["nif"], fila["contratos"])
+    ajenos: set[str] = set()
+    for empresa_id, ficha in dudosas.items():
+        if ficha.es_suya():
+            propias[ficha.nif] = empresa_id
+        elif ficha.nombre:
+            ajenos.add(ficha.nombre)
+    return FichasDeOrganizacion(propias, frozenset(ajenos))
+
+
+def _con_ficha(conn: _PgConnAdapter, organization_id: int) -> list[dict[str, Any]]:
+    filas = rows_to_dicts(conn.execute(_SELECT, (organization_id,)))
+    propias = fichas_de_organizacion(conn, organization_id).propias
+    return [{**fila, "empresa_id": propias.get(str(fila["nif"]))} for fila in filas]
 
 
 class OrganizationNifRepository:
     """Consultas de ``organization_nifs``, siempre acotadas por organización."""
 
     def list_for_organization(self, organization_id: int) -> list[dict[str, Any]]:
-        """Los NIFs de la organización, con su ``empresa_id`` canónico si existe."""
+        """Los NIFs de la organización, con el ``empresa_id`` de su ficha si la tiene."""
         with connect_read() as conn:
-            return rows_to_dicts(conn.execute(_SELECT, (organization_id,)))
+            return _con_ficha(conn, organization_id)
 
     def nifs(self, organization_id: int) -> list[str]:
         """Solo los NIFs, para el cruce con adjudicatarios."""
@@ -67,16 +193,10 @@ class OrganizationNifRepository:
 
         Es lo que permite excluirla de su propia lista de competidores: la
         analítica competitiva agrupa por identidad canónica, no por NIF suelto.
+        Qué fichas son suyas lo decide :func:`fichas_de_organizacion`.
         """
         with connect_read() as conn:
-            rows = conn.execute(
-                "SELECT DISTINCT e.empresa_id "
-                "FROM organization_nifs n "
-                "JOIN empresas e ON e.nif_canonico = n.nif "
-                "WHERE n.organization_id = %s",
-                (organization_id,),
-            ).fetchall()
-        return sorted(int(row[0]) for row in rows)
+            return sorted(set(fichas_de_organizacion(conn, organization_id).propias.values()))
 
     def replace_all(
         self,
@@ -116,4 +236,4 @@ class OrganizationNifRepository:
                         now,
                     ),
                 )
-            return rows_to_dicts(conn.execute(_SELECT, (organization_id,)))
+            return _con_ficha(conn, organization_id)

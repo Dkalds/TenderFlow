@@ -5,8 +5,8 @@ cada regla y una persona puede cambiarlo; lo que decide una persona no lo vuelve
 tocar ninguna regla.
 
 - **Duplicados** (ADR-026, ``services.dedupe_revision``). El detector marca
-  ``pending`` el par que no puede confirmar (mismo órgano y expediente, CPV
-  distinto; una republicación TED sin referencia explícita). Un ``pending`` se
+  ``pending`` el par que su clave solo propone (mismo órgano y expediente en dos
+  fuentes; una republicación TED sin referencia explícita). Un ``pending`` se
   esconde de los listados pero cuenta en las métricas hasta que se decide.
 - **Órganos** (ADR-032 §C, ``services.organos_revision``). El resolver encola la
   grafía que se parece a un órgano del maestro pero no lo bastante para
