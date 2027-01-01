@@ -29,6 +29,13 @@ from shared.tender_facts import FactItem, MonetaryFact, TenderFactSheet, Weighte
 #: Medio punto: el mismo margen con el que se examinan los modelos.
 TOLERANCIA_PESO = 0.5
 _PRECIO = frozenset(["precio", "precios", "economica", "economico", "economicas", "economicos"])
+#: Con cualquiera de estos, el precio puede estar en la ficha aunque lleve otro tipo.
+_OTRO_NOMBRE_DEL_PRECIO = (
+    _PRECIO
+    | frozenset(["coste", "costes", "cost", "baja", "tarifa", "tarifas"])
+    | frozenset(["presupuesto", "importe", "descuento"])
+    | frozenset(["preu", "preus", "prezo", "prezos", "prezioa"])
+)
 #: Lo que puede acompañar al precio sin sumarle ni quitarle nada.
 _JUNTO_AL_PRECIO = _PRECIO | frozenset(
     [
@@ -109,17 +116,18 @@ def _precio_leido(facts: TenderFactSheet) -> WeightedCriterion | None:
 
 
 def _juicio_sin_precio(facts: TenderFactSheet) -> list[WeightedCriterion]:
-    """El juicio de valor y la calidad, si la ficha reparte 100 puntos y no nombra el precio.
+    """El juicio de valor con peso, si la ficha reparte 100 puntos y no nombra el precio.
 
-    Con «automático» no vale: «criterios automáticos, 60» puede traer el precio dentro.
+    Los demás tipos no cuentan: «criterios automáticos, 60» puede traer el precio dentro.
     """
     con_peso = [c for c in facts.award_criteria if c.weight_pct]
     total = sum(c.weight_pct or 0.0 for c in con_peso)
     if not _cerca((total,), 100.0, margen=TOLERANCIA_PESO) or any(
-        c.criterion_type == "price" or _palabras(c.name) & _PRECIO for c in facts.award_criteria
+        c.criterion_type == "price" or _palabras(c.name) & _OTRO_NOMBRE_DEL_PRECIO
+        for c in facts.award_criteria
     ):
         return []
-    return [c for c in con_peso if c.criterion_type in ("judgement", "quality")]
+    return [c for c in con_peso if c.criterion_type == "judgement"]
 
 
 def _peso_del_precio(oficiales: list[CriterioOficial]) -> float | None:
@@ -176,6 +184,8 @@ def contrastar(
     if ambito.lote_numero is not None:
         return facts, []
     quitados: list[HechoQuitado] = []
+    # El anuncio contradice el peso, no el mínimo para pasar: ese sigue, sin su peso.
+    cortes: list[FactItem] = []
     # Un cero publicado es un campo sin rellenar, no un peso ni un porcentaje.
     precio, peso = _precio_leido(facts), _peso_del_precio(ambito.criterios)
     leidos = [c.weight_pct for c in facts.award_criteria if c.weight_pct is not None]
@@ -190,11 +200,23 @@ def contrastar(
         if not _cerca(pesos, peso, margen=TOLERANCIA_PESO):
             quitados.append(("award_criteria", precio))
     # Con el precio en 51, el juicio no puede pasar de 49: son notas de dentro de la
-    # evaluación técnica, que a veces solo es un mínimo para pasar.
+    # evaluación técnica, que a veces solo es un mínimo para pasar. Si el anuncio publica
+    # alguno de esos pesos, el que no cuadra es otro.
     juicio = _juicio_sin_precio(facts)
-    puntos = sum(c.weight_pct or 0.0 for c in juicio)
-    if peso and peso > 1 and puntos + peso > 100.0 + TOLERANCIA_PESO:
+    puntos = [c.weight_pct or 0.0 for c in juicio]
+    publicados = [c.peso_pct for c in ambito.criterios if c.peso_pct and not c.es_precio]
+    if (
+        peso
+        and peso > 1
+        and sum(puntos) + peso > 100.0 + TOLERANCIA_PESO
+        and not any(_cerca([*puntos, sum(puntos)], p, margen=TOLERANCIA_PESO) for p in publicados)
+    ):
         quitados += [("award_criteria", c) for c in juicio]
+        cortes = [
+            c.model_copy(update={"weight_pct": None})
+            for c in juicio
+            if c.minimum_threshold_pct is not None or c.minimum_threshold_points is not None
+        ]
     for tipo in _TIPO_POR_CODIGO.values():
         garantia = _garantia_leida(facts, tipo)
         publicado = _porcentaje_de_garantia(ambito.garantias, tipo)
@@ -205,7 +227,10 @@ def contrastar(
     fuera = {id(hecho) for _, hecho in quitados}
     return facts.model_copy(
         update={
-            familia: [h for h in getattr(facts, familia) if id(h) not in fuera]
+            familia: [
+                *(h for h in getattr(facts, familia) if id(h) not in fuera),
+                *(cortes if familia == "award_criteria" else ()),
+            ]
             for familia, _ in quitados
         }
     ), quitados

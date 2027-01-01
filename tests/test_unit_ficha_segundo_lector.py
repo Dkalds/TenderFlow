@@ -875,19 +875,42 @@ def test_el_precio_que_contradice_al_anuncio_se_quita() -> None:
 @pytest.mark.parametrize(
     ("facts", "precio", "quedan"),
     [
-        (_leidos(("Equipo", "judgement", 70), ("ISO", "quality", 30)), 100, []),
+        (_leidos(("Equipo", "judgement", 70), ("Plan", "judgement", 30)), 100, []),
         (_leidos(("Equipo", "judgement", 70), ("Plan", "judgement", 30)), 60, []),
         (_leidos(("Equipo", "judgement", 70), ("Corte", "other", None)), 100, [70, None]),
         (_leidos(("Memoria", "judgement", 40), ("Automáticos", "automatic", 60)), 45, [40, 60]),
-        (_leidos(("Automáticos", "automatic", 100)), 60, [100]),
+        (_leidos(("Memoria", "judgement", 40), ("Notas", "quality", 60)), 60, [40, 60]),
+        (_leidos(("Memoria", "judgement", 40), ("Preu", "judgement", 60)), 60, [40, 60]),
+        (_leidos(("Memoria", "judgement", 50), ("Plan", "judgement", 50)), 52, [50, 50]),
     ],
-    ids=["solo cuenta el precio", "no cabe", "no suman 100", "dentro va el precio", "fórmulas"],
+    ids=[
+        "solo cuenta el precio",
+        "no cabe",
+        "no suman 100",
+        "dentro va el precio",
+        "de otro tipo",
+        "el precio con otro nombre",
+        "el anuncio publica ese peso",
+    ],
 )
 def test_el_juicio_que_no_cabe_con_el_precio_del_anuncio_se_quita(facts, precio, quedan) -> None:
     """DTC-514/2026: la nota técnica es un mínimo para pasar y el precio vale 100."""
-    oficial = _oficial(criterios=[{"descripcion": "Precio", "peso_pct": precio, "es_precio": True}])
-    assert [c.weight_pct for c in contrastar(facts, oficial)[0].award_criteria] == quedan
-    assert contrastable(facts) or quedan
+    criterios = [{"descripcion": "Precio", "peso_pct": precio, "es_precio": True}]
+    if precio == 52:
+        criterios.append({"descripcion": "Memoria", "peso_pct": 50, "es_precio": False})
+    limpia, _ = contrastar(facts, _oficial(criterios=criterios))
+    assert [c.weight_pct for c in limpia.award_criteria] == quedan
+
+
+def test_al_quitar_el_juicio_sigue_su_minimo_para_pasar() -> None:
+    facts = _leidos(("Evaluación técnica", "judgement", 100))
+    facts.award_criteria[0].minimum_threshold_points = 70
+    oficial = _oficial(criterios=[{"descripcion": "Precio", "peso_pct": 100, "es_precio": True}])
+    limpia, quitados = contrastar(facts, oficial)
+    assert contrastable(facts), "sin esto ni se lee el anuncio"
+    leidos = [(c.weight_pct, c.minimum_threshold_points) for c in limpia.award_criteria]
+    assert leidos == [(None, 70)]
+    assert len(quitados) == 1
 
 
 def test_un_criterio_sin_peso_no_apaga_el_contraste_si_los_demas_suman_100() -> None:

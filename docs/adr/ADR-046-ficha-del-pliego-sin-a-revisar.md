@@ -152,9 +152,11 @@ perdía con la página delante; por no elegir la página, un 7 %.
   distintos por lote sacados de los anuncios, quita de más en uno si se leen enteros y en 20
   de 8.764 lecturas a medias (0,2 %): con solo los pesos, esas no se distinguen.
 - **El contraste mira también el juicio de valor cuando la ficha no nombra el precio.** Si
-  reparte los 100 puntos y el juicio y la calidad no caben al lado del precio publicado, no se
-  enseñan: son notas de dentro de la evaluación técnica. En AENA esa nota es un mínimo para
-  pasar y el precio vale 100. El 2027-01-01 afecta a una de las 222 fichas abiertas con un
+  reparte los 100 puntos y el juicio no cabe al lado del precio publicado, no se enseña: son
+  notas de dentro de la evaluación técnica. En AENA esa nota es un mínimo para pasar y el
+  precio vale 100. El mínimo se queda, sin su peso, y no se quita nada si el anuncio publica
+  alguno de esos pesos. Estas fichas también leen el anuncio al abrirse, y en esto se amplían
+  el punto 5 y lo que «Consecuencias» dice del contraste. El 2027-01-01 afecta a una de las 222 fichas abiertas con un
   único precio en el anuncio y sin lotes.
 - **Un umbral eliminatorio no se pierde en el cambio:** si los nuevos no traen ninguno, el
   de antes se queda, sin su peso.
