@@ -970,10 +970,11 @@ def _falta_al_total(c: WeightedCriterion, otros: list[WeightedCriterion]) -> flo
 
 
 def _sin_totales(criterios: list[WeightedCriterion]) -> list[WeightedCriterion]:
-    """Sin lotes: si pasan de 100, quita el total de cada bloque y deja sus partes.
+    """Si pasan de 100, quita el total de cada bloque y deja sus partes.
 
     Una suma puede cuadrar por casualidad: solo vale si lo que queda son 100 puntos, menos
-    los de las partes que falten. Si no, la misma lista. El umbral eliminatorio del que se
+    los de las partes que falten. Si no, la misma lista: por eso vale también con varios
+    lotes, que si puntúan distinto suman 100 cada uno. El umbral eliminatorio del que se
     quita se queda, sin su peso.
     """
     limpios, faltan = criterios, 0.0
@@ -1014,11 +1015,10 @@ def _poner_criterios(
     Enteros: juntar dos lecturas repetiría criterios con otro nombre. Si falta algo por
     repartir, lo dudoso de la general sigue en duda.
     """
-    sin_totales = _sin_totales if len(facts.lots) <= 1 else list
-    facts.award_criteria = sin_totales(facts.award_criteria)
+    facts.award_criteria = _sin_totales(facts.award_criteria)
     # Pasar de 100 es contar un bloque y sus partes, o porcentajes de dentro de un bloque:
     # los 29 pesos equivocados de 90 pliegos salieron de lecturas así (2027-01-01).
-    if _puntos(sin_totales(nuevos)) > _TOPE_PUNTOS:
+    if _puntos(_sin_totales(nuevos)) > _TOPE_PUNTOS:
         return
     # La pregunta pide que la cita traiga los puntos: uno que no está lo puso el modelo.
     # Si al releer eso deja menos puntos que los guardados, `_rescatar` conserva los guardados.
@@ -1029,7 +1029,7 @@ def _poner_criterios(
         for c in nuevos
     ]
     # Después de lo anterior: un total no se quita si sus partes se quedan sin valor.
-    nuevos = sin_totales(nuevos)
+    nuevos = _sin_totales(nuevos)
     if not _mejoran(nuevos, facts):
         return
     cortes = _cortes_que_faltan(facts.award_criteria, nuevos)
@@ -1232,6 +1232,8 @@ def _extraer_de_seleccion(
     }
     sobres = _fusionar_documentos(facts.required_documents, nuevos.required_documents)
     _anadir(facts, nuevos)
+    # Con varios lotes lo confirmado sí puede pasar de 100, pero no por ser un total.
+    facts.award_criteria = _sin_totales(facts.award_criteria)
     facts.required_documents = sobres
     return ExtraccionHechos(
         facts=facts,
@@ -1300,10 +1302,11 @@ def _rescatar(
     antes, _ = _validate_fact_evidence(antes, pages)
     con_lotes = max(len(antes.lots), len(extraccion.facts.lots)) > 1
     guardados = antes.award_criteria
-    if not con_lotes:
-        antes.award_criteria = _sin_totales(guardados)
-    # Pasaba de 100 sin lotes: aunque la nueva no sirva, se guarda lo corregido.
-    de_mas = not con_lotes and _puntos(guardados) > _TOPE_PUNTOS
+    antes.award_criteria = _sin_totales(guardados)
+    # Contaba algo dos veces: aunque la nueva no sirva, se guarda lo corregido.
+    de_mas = _puntos(guardados) > _TOPE_PUNTOS and (
+        not con_lotes or _puntos(antes.award_criteria) <= _TOPE_PUNTOS
+    )
     for familia in familias_con_hechos(antes):
         if misma or familia in extraccion.incompletas:
             nuevos = getattr(extraccion.facts, familia)
