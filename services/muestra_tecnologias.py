@@ -386,7 +386,8 @@ def _leer_semana(lector: examen.Lector, pasada: Pasada, hasta: str, lunes: date)
         tramos=SEMANAS,
         por_organo=_POR_ORGANO,
     )
-    for turno, ids in organos(despues_de=hasta):
+    # Si la pareja vuelve tras suspender otra, los de su control ya los leyó.
+    for turno, ids in organos(despues_de=max(hasta, recuento.hasta_control)):
         if pasada.llevamos >= CASOS:
             break
         lector.comprobar()
@@ -395,7 +396,9 @@ def _leer_semana(lector: examen.Lector, pasada: Pasada, hasta: str, lunes: date)
         pasada.llevamos += leido
         recuento.hasta = turno
         _guardar(periodo, recuento, ok=False)
-    # Detrás del último órgano de la muestra: ninguno cuenta dos veces en la ventana.
+    # Detrás del último órgano de la muestra: ninguno cuenta dos veces para una pareja.
+    # shortcut: dos parejas aptas sí comparten órganos en `acierto_lectores`, repartirlos
+    # si alguna vez conviven.
     desde = max(hasta, recuento.hasta, recuento.hasta_control)
     control = ventana(lunes).controles.get(lector.clave)
     faltan = examen.CONTROLES_POR_CLASE - (control["nombrada"].leidos if control else 0)

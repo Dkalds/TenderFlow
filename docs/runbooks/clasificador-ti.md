@@ -34,8 +34,9 @@ SELECT version, is_active, trained_at, notes, metrics_json::jsonb -> 'activacion
 FROM model_versions WHERE name = 'nivel1' ORDER BY version DESC;
 
 -- La muestra de etiquetas, por semana y pareja. `control`: [leídos, con acuerdo, aciertos], y
--- hacen falta 40 leídos por clase en la ventana de 13 semanas. `completa`: no quedan órganos que
--- leer; con menos de 50 casos la semana no cuenta.
+-- hacen falta 40 leídos por clase en la ventana de 13 semanas. `completa`: están los 100
+-- casos, o no quedan órganos que leer, y se han buscado los controles que faltaban; con menos
+-- de 50 casos la semana no cuenta.
 SELECT periodo, ok AS completa, datos -> 'casos' AS casos, datos -> 'fuentes' AS fuentes,
        datos -> 'control' AS control
 FROM registros_mantenimiento WHERE tipo = 'muestra_tecnologias' ORDER BY periodo DESC;
