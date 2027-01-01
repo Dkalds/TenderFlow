@@ -3123,6 +3123,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/licitaciones/fuera-de-plazo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Todas las licitaciones que ya no están en plazo, con su adjudicación, por columnas
+         * @description Lo cerrado, lo que no publicó su fecha de cierre y lo que aún no ha abierto el plazo.
+         *
+         *     Con `/licitaciones/en-plazo` completa el universo del listado, salvo los avisos `AGR`,
+         *     que juntan contratos ya hechos. Lo que cierra hoy o mañana puede salir en las dos.
+         *
+         *     Son decenas de miles: va por columnas, cada texto repetido una sola vez, y solo cambia
+         *     con la ingesta.
+         */
+        get: operations["list_fuera_de_plazo_api_v1_licitaciones_fuera_de_plazo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/licitaciones/ids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * El id de todas las licitaciones que casan, sin paginar
+         * @description Los mismos filtros y el mismo universo que `/licitaciones/cursor`, sin orden.
+         *
+         *     Para quien ya tiene las licitaciones y solo pregunta cuáles casan con un texto o una
+         *     etiqueta.
+         */
+        get: operations["list_ids_api_v1_licitaciones_ids_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/licitaciones/search": {
         parameters: {
             query?: never;
@@ -9465,6 +9514,26 @@ export interface components {
             pct: number;
         };
         /**
+         * ColumnaDeListas
+         * @description Como :class:`ColumnaDeTextos`, con varios textos por licitación. ``null``: no se sabe.
+         */
+        ColumnaDeListas: {
+            /** Filas */
+            filas: (number[] | null)[];
+            /** Valores */
+            valores: string[];
+        };
+        /**
+         * ColumnaDeTextos
+         * @description Cada texto distinto una vez y, por licitación, su posición en ``valores``.
+         */
+        ColumnaDeTextos: {
+            /** Filas */
+            filas: (number | null)[];
+            /** Valores */
+            valores: string[];
+        };
+        /**
          * ComparacionDocumento
          * @description Una versión retirada y la que la sustituyó.
          */
@@ -13542,6 +13611,89 @@ export interface components {
             ultimo_dato: string;
         };
         /**
+         * FueraDePlazo
+         * @description Una lista por columna, todas en el orden de ``id_externo``.
+         *
+         *     Las de nombre igual a las de ``GET /licitaciones/en-plazo`` valen lo mismo; las fechas,
+         *     sin hora.
+         */
+        FueraDePlazo: {
+            adjudicatarios: components["schemas"]["ColumnaDeListas"];
+            /** Admite Prorroga */
+            admite_prorroga: (boolean | null)[];
+            /**
+             * Baja Real Pct
+             * @description Lo adjudicado contra el presupuesto de esos lotes; ``null`` si no se puede medir.
+             */
+            baja_real_pct: (number | null)[];
+            ccaa: components["schemas"]["ColumnaDeTextos"];
+            certificaciones: components["schemas"]["ColumnaDeListas"];
+            /** Duracion Meses */
+            duracion_meses: (number | null)[];
+            estado: components["schemas"]["ColumnaDeTextos"];
+            /**
+             * Expediente
+             * @description ``null`` si es el mismo ``id_externo``.
+             */
+            expediente: (string | null)[];
+            fecha_actualizacion_fuente: components["schemas"]["ColumnaDeTextos"];
+            /** @description La última, si los lotes se adjudicaron en días distintos. */
+            fecha_adjudicacion: components["schemas"]["ColumnaDeTextos"];
+            fecha_fin: components["schemas"]["ColumnaDeTextos"];
+            fecha_inicio: components["schemas"]["ColumnaDeTextos"];
+            fecha_limite: components["schemas"]["ColumnaDeTextos"];
+            fecha_publicacion: components["schemas"]["ColumnaDeTextos"];
+            /** Garantia Definitiva Pct */
+            garantia_definitiva_pct: (number | null)[];
+            grupo_cpv: components["schemas"]["ColumnaDeTextos"];
+            /**
+             * Grupos Cpv
+             * @description El nombre de cada ``grupo_cpv`` que sale.
+             */
+            grupos_cpv: {
+                [key: string]: string;
+            };
+            /** Id Externo */
+            id_externo: string[];
+            /** Importe */
+            importe: (number | null)[];
+            /** Importe Adjudicado */
+            importe_adjudicado: (number | null)[];
+            /** Importe Con Iva */
+            importe_con_iva: (number | null)[];
+            ministerio: components["schemas"]["ColumnaDeTextos"];
+            ml_tech_principal: components["schemas"]["ColumnaDeTextos"];
+            /** N Lotes */
+            n_lotes: (number | null)[];
+            /**
+             * N Ofertas
+             * @description Las del lote que más recibió.
+             */
+            n_ofertas: (number | null)[];
+            organo_contratacion: components["schemas"]["ColumnaDeTextos"];
+            origen: components["schemas"]["ColumnaDeTextos"];
+            /** Peso Precio Pct */
+            peso_precio_pct: (number | null)[];
+            pliegos: components["schemas"]["ColumnaDeTextos"];
+            primera_extraccion: components["schemas"]["ColumnaDeTextos"];
+            procedimiento: components["schemas"]["ColumnaDeTextos"];
+            provincia: components["schemas"]["ColumnaDeTextos"];
+            /**
+             * Pyme
+             * @description Si el anuncio dice que ganó una pyme.
+             */
+            pyme: (boolean | null)[];
+            sector: components["schemas"]["ColumnaDeTextos"];
+            sistema_contratacion: components["schemas"]["ColumnaDeTextos"];
+            tecnologia: components["schemas"]["ColumnaDeTextos"];
+            tipo_contrato: components["schemas"]["ColumnaDeTextos"];
+            /** Titulo */
+            titulo: string[];
+            tramitacion: components["schemas"]["ColumnaDeTextos"];
+            /** Valor Estimado */
+            valor_estimado: (number | null)[];
+        };
+        /**
          * FunnelStep
          * @description Tramo del embudo por estado, con su conteo y su porcentaje.
          *
@@ -14153,6 +14305,11 @@ export interface components {
              * @enum {string}
              */
             donde: "organizacion" | "capacidad" | "identidad_fiscal" | "oportunidad" | "documento";
+        };
+        /** IdsDelListado */
+        IdsDelListado: {
+            /** Ids */
+            ids: string[];
         };
         /** ImpactoOut */
         ImpactoOut: {
@@ -32400,6 +32557,151 @@ export interface operations {
                 };
             };
             /** @description Autenticación inválida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_fuera_de_plazo_api_v1_licitaciones_fuera_de_plazo_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FueraDePlazo"];
+                };
+            };
+            /** @description Autenticación inválida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_ids_api_v1_licitaciones_ids_get: {
+        parameters: {
+            query?: {
+                /** @description Búsqueda en título y descripción */
+                q?: string | null;
+                /** @description Código de estado (PUB, EV, ADJ…) */
+                estado?: string | null;
+                /** @description Excluye los expedientes en estado terminal */
+                solo_abiertas?: boolean;
+                /** @description Comunidad Autónoma */
+                ccaa?: string | null;
+                /** @description Tecnología (SAP, ORACLE…) */
+                tecnologia?: string | null;
+                /** @description Fecha publicación desde (YYYY-MM-DD) */
+                fecha_desde?: string | null;
+                /** @description Fecha publicación hasta (YYYY-MM-DD) */
+                fecha_hasta?: string | null;
+                /** @description Fecha límite desde (YYYY-MM-DD) */
+                cierre_desde?: string | null;
+                /** @description Fecha límite hasta (YYYY-MM-DD) */
+                cierre_hasta?: string | null;
+                /** @description Importe mínimo, en euros */
+                importe_min?: number | null;
+                /** @description Importe máximo, en euros */
+                importe_max?: number | null;
+                /** @description CPV por prefijo (multi-valor) */
+                cpv?: string | null;
+                /** @description Órgano por subcadena */
+                organo?: string | null;
+                /** @description Provincia (multi-valor) */
+                provincia?: string | null;
+                /** @description Código CODICE de procedimiento (multi-valor) */
+                procedimiento?: string | null;
+                /** @description Código CODICE de tramitación (multi-valor) */
+                tramitacion?: string | null;
+                /** @description Código CODICE de tipo de contrato (multi-valor) */
+                tipo_contrato?: string | null;
+                /** @description Plazo que vence dentro de N días */
+                dias_restantes_max?: number | null;
+                /** @description Sólo estos `id_externo`, repitiendo el parámetro (`ids=A&ids=B`, 50 como máximo). Con los demás filtros dice cuáles de ellos caen dentro. Incluye los que sin este parámetro no se listan: la republicación de otro y lo que queda fuera del universo tecnológico. */
+                ids?: string[] | null;
+                /** @description Sólo expedientes con esta etiqueta de la organización (F1.6), puesta como favorito. Filtra en servidor: el total y las páginas son las del conjunto etiquetado entero, no las de la página que el cliente tenga cargada. */
+                etiqueta?: number | null;
+                /** @description Organización dueña de `etiqueta`; por defecto la personal. Sólo se usa con `etiqueta`: sin ella el listado es el mismo para cualquier organización. */
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdsDelListado"];
+                };
+            };
+            /** @description API key inválida */
             401: {
                 headers: {
                     [name: string]: unknown;

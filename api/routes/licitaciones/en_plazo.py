@@ -1,16 +1,20 @@
-"""Familia **en plazo**: todo lo que hoy se puede licitar, entero y con su Score.
+"""Familia **en plazo**: lo que hoy se puede licitar, con su Score, y lo que ya no.
 
-``GET /licitaciones/en-plazo`` es la lista de la pantalla Licitaciones. Va entera, y
-no por páginas, porque la pantalla reparte, ordena y agrupa por cualquier columna: sobre
-una página, esos repartos serían los de la página y no los del mercado (ADR-014).
+``GET /licitaciones/en-plazo`` y ``GET /licitaciones/fuera-de-plazo`` son la lista de la
+pantalla Licitaciones. Van enteras, y no por páginas, porque la pantalla reparte, ordena y
+agrupa por cualquier columna: sobre una página, esos repartos serían los de la página y no
+los del mercado (ADR-014).
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+import gzip
+
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
 from api.cache_http import cache_response
+from api.routes.dual_auth import require_any_auth
 from api.routes.licitaciones._base import _lic_repo
 from api.routes.licitaciones.modelos import LicitacionSummary
 from api.routes.meta import CpvNombre
@@ -18,6 +22,7 @@ from api.tenancy import require_organization
 from db.connection import lecturas_agrupadas
 from observability.logging import get_logger
 from services.analytics.scoring import puntuar_lista
+from services.licitaciones_fuera_de_plazo import FueraDePlazo, fuera_de_plazo_comprimido
 from services.licitaciones_lista import (
     Pliegos,
     certificaciones_pedidas,
@@ -141,3 +146,27 @@ def list_en_plazo(_user: Principal = Depends(require_organization())) -> EnPlazo
         sin_pliegos=certificaciones is None,
         grupos_cpv=[CpvNombre(codigo=c, nombre=n) for c, n in nombres.items()],
     )
+
+
+@router.get(
+    "/licitaciones/fuera-de-plazo",
+    response_model=FueraDePlazo,
+    summary="Todas las licitaciones que ya no están en plazo, con su adjudicación, por columnas",
+    responses={401: {"description": "Autenticación inválida"}},
+)
+def list_fuera_de_plazo(request: Request, _ctx: Principal = Depends(require_any_auth)) -> Response:
+    """Lo cerrado, lo que no publicó su fecha de cierre y lo que aún no ha abierto el plazo.
+
+    Con `/licitaciones/en-plazo` completa el universo del listado, salvo los avisos `AGR`,
+    que juntan contratos ya hechos. Lo que cierra hoy o mañana puede salir en las dos.
+
+    Son decenas de miles: va por columnas, cada texto repetido una sola vez, y solo cambia
+    con la ingesta.
+    """
+    cuerpo, etag = fuera_de_plazo_comprimido()
+    cabeceras = {"ETag": etag, "Vary": "Accept-Encoding"}
+    if "gzip" in request.headers.get("accept-encoding", ""):
+        cabeceras["Content-Encoding"] = "gzip"
+    else:
+        cuerpo = gzip.decompress(cuerpo)
+    return Response(cuerpo, media_type="application/json", headers=cabeceras)

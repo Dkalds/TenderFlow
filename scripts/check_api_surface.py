@@ -63,6 +63,17 @@ NUEVAS: dict[str, str] = {
         "Repartir, ordenar y agrupar por cualquier columna pide el conjunto entero: sobre una "
         "página serían los repartos de esa página (ADR-014, CU-02)."
     ),
+    "GET /api/v1/licitaciones/fuera-de-plazo": (
+        "Se miró GET /licitaciones/en-plazo, que va fila a fila y se calcula por persona porque "
+        "lleva su Score: con 46.000 cerradas serían 50 MB por cabeza; y GET /licitaciones/cursor, "
+        "que las da de 500 en 500 y sin adjudicatario ni baja. Ver las cerradas con los mismos "
+        "filtros, recuentos y orden que las abiertas pide el conjunto entero (ADR-014, CU-02)."
+    ),
+    "GET /api/v1/licitaciones/ids": (
+        "Se miró GET /licitaciones/cursor, que da los mismos ids con los mismos filtros, pero de "
+        "500 en 500 y con el resumen de cada licitación: un texto que casa con 20.000 cerradas "
+        "son 40 peticiones seguidas para quedarse solo con el id (CU-02)."
+    ),
     "GET /api/v1/licitaciones/{id_externo:path}/cambios-pliego": (
         "Se miró GET /licitaciones/{id}/documentos, que lista las versiones vigentes y las "
         "retiradas pero no su texto ni qué cambió entre ellas; compararlas cuesta CPU y ese "

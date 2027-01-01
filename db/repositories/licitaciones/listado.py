@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from datetime import date
 from typing import Any, Final
 
-from sqlalchemy import ColumnElement, and_, func, literal_column, or_, select, true
+from sqlalchemy import ColumnElement, Select, and_, func, literal_column, or_, select, true
 
 from db.database import connect_read
 from db.models import compile_query, licitaciones
@@ -284,11 +284,46 @@ class ListadoMixin(FiltrosMixin):
         El universo es el del listado con ``solo_abiertas`` y ``cierre_desde``: lo que se
         ve aquí y lo que cuenta ``/licitaciones/cursor`` con esos filtros es lo mismo.
         """
-        donde = self._base_filters(
-            FiltrosLicitacion(solo_abiertas=True, cierre_desde=hoy.isoformat())
-        )
         # shortcut: sin LIMIT porque lo vivo son unos cientos de filas (790 en diciembre
         # de 2026, antes de recortar al universo tecnológico), paginar si pasa de 3.000.
+        return self._filas_de_lista(*self._en_plazo(hoy))
+
+    def ids_fuera_de_plazo(self, desde: date) -> list[str]:
+        """Todo el universo del listado menos lo que :meth:`list_en_plazo` daría ese día.
+
+        Sin ``AGR``: son avisos que juntan contratos ya hechos, no licitaciones a las que
+        alguien pudo presentarse.
+        """
+        en_plazo = select(licitaciones.c.id_externo).where(and_(*self._en_plazo(desde)))
+        stmt = (
+            select(licitaciones.c.id_externo)
+            .where(
+                *self._base_filters(None),
+                licitaciones.c.estado.is_distinct_from("AGR"),
+                licitaciones.c.id_externo.not_in(en_plazo),
+            )
+            .order_by(licitaciones.c.id_externo)
+        )
+        return self._ids(stmt)
+
+    def list_de_ids(self, ids: Sequence[str]) -> list[LicitacionEnPlazoRow]:
+        """Las mismas columnas que :meth:`list_en_plazo`, de los expedientes pedidos."""
+        return self._filas_de_lista(licitaciones.c.id_externo == func.any(list(ids)))
+
+    def ids_del_listado(self, filtros: FiltrosLicitacion) -> list[str]:
+        """El id de todo lo que :meth:`list_cursor` recorrería con esos filtros."""
+        return self._ids(select(licitaciones.c.id_externo).where(*self._base_filters(filtros)))
+
+    def _en_plazo(self, hoy: date) -> list[Clausula]:
+        return self._base_filters(
+            FiltrosLicitacion(solo_abiertas=True, cierre_desde=hoy.isoformat())
+        )
+
+    def _ids(self, stmt: Select[tuple[str]]) -> list[str]:
+        with connect_read() as c:
+            return [str(fila[0]) for fila in c.execute(*compile_query(stmt)).fetchall()]
+
+    def _filas_de_lista(self, *donde: Clausula) -> list[LicitacionEnPlazoRow]:
         stmt = (
             select(
                 *_columnas_resumen(),
