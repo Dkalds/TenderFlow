@@ -7,8 +7,9 @@ import { useMetaFilters, type MetaFilters } from "@/hooks/use-meta-filters";
 import type { Plazo } from "@/lib/plazo-licitaciones";
 import { aplica, DIMENSION } from "../../_lib/en-plazo/catalogo";
 import { EJEMPLOS } from "../../_lib/en-plazo/ejemplos";
+import { conPlazo } from "../../_lib/en-plazo/estado";
 import { DIMENSIONES, pasa, SIN_DATO, sinColumnas, type Dimension, type Filtros } from "../../_lib/en-plazo/filtros";
-import { MAX_TEXTO } from "../../_lib/en-plazo/filtros-url";
+import { escribirFiltros, MAX_TEXTO } from "../../_lib/en-plazo/filtros-url";
 import { leerFrase, sumarLectura } from "../../_lib/en-plazo/frase";
 import { cuantas } from "../../_lib/en-plazo/orden";
 import { completar, terminosDe, type Propuesta, type Termino } from "../../_lib/en-plazo/terminos";
@@ -91,7 +92,7 @@ const OPCION =
  * suma a los filtros que hubiera.
  */
 export function CampoFrase({ mesa }: { mesa: Mesa }) {
-  const { rotulo, hoy, estado, filtrar, comunidadDe, retomado, faltan, sobrantes } = mesa;
+  const { rotulo, hoy, estado, filtrar, rectificar, comunidadDe, retomado, faltan, sobrantes } = mesa;
   const { plazo } = estado;
   const [frase, setFrase] = useState("");
   const [abierto, setAbierto] = useState(false);
@@ -135,24 +136,28 @@ export function CampoFrase({ mesa }: { mesa: Mesa }) {
   }, [retomado.vez]);
 
   /** Una frase que pide las de otro plazo, a la espera de sus nombres: entre las abiertas nadie ha ganado nada. */
-  const aMedias = useRef<{ texto: string; plazo: Plazo; q: string; antes: string } | null>(null);
+  const aMedias = useRef<{ texto: string; plazo: Plazo; sobre: Filtros; puestos?: string } | null>(null);
   useEffect(() => {
     const frase = aMedias.current;
-    if (!frase || frase.plazo !== plazo || mesa.cargando || mesa.error != null) return;
-    aMedias.current = null;
-    // Si mientras tanto se ha buscado otra cosa, manda lo último.
-    if (estado.filtros.q !== frase.q) return;
-    const leida = leerFrase(frase.texto, terminos, hoy, plazo);
-    if (leida.filtros.q !== frase.q) filtrar(sumarLectura({ ...estado.filtros, q: frase.antes }, leida));
-  }, [plazo, mesa.cargando, mesa.error, estado.filtros, terminos, hoy, filtrar]);
+    if (frase?.plazo !== plazo) return;
+    const puestos = JSON.stringify(escribirFiltros(estado.filtros));
+    frase.puestos ??= puestos;
+    // Si mientras llegaban se ha tocado algún filtro, manda lo último.
+    if (frase.puestos !== puestos) aMedias.current = null;
+    else if (!mesa.cargando && mesa.error == null) {
+      aMedias.current = null;
+      rectificar(sumarLectura(frase.sobre, leerFrase(frase.texto, terminos, hoy, plazo)));
+    }
+  }, [plazo, mesa.cargando, mesa.error, estado.filtros, terminos, hoy, rectificar]);
 
   const aplicar = (texto: string) => {
     // Lo que se ha pulsado desaparece con el desplegable.
     if (document.activeElement !== campo.current) enfocarTitular();
     const leida = leerFrase(texto, terminos, hoy, plazo);
-    const { q } = leida.filtros;
-    const aOtro = leida.plazo && leida.plazo !== plazo ? leida.plazo : null;
-    aMedias.current = aOtro && q ? { texto, plazo: aOtro, q, antes: base.q } : null;
+    aMedias.current =
+      leida.plazo && leida.plazo !== plazo
+        ? { texto, plazo: leida.plazo, sobre: conPlazo({ ...estado, filtros: base }, leida.plazo, hoy).filtros }
+        : null;
     filtrar(sumarLectura(base, leida), leida.plazo ?? undefined);
     setFrase("");
     setCorrige(false);

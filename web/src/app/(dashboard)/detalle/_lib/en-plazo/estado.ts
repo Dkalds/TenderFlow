@@ -70,9 +70,11 @@ export function escribirEstado({ plazo, filtros, orden, grupo, columnas }: Estad
  * pantallas, no acota nada entre las abiertas, y entre las cerradas las dejaría casi sin ninguna.
  */
 export function conPlazo(estado: Estado, plazo: Plazo, hoy: number, filtros = estado.filtros): Estado {
-  const [desde] = estado.filtros.tramos.cierre;
+  const [desde, tope] = estado.filtros.tramos.cierre;
   const [nuevo, hasta] = filtros.tramos.cierre;
-  const sobra = estado.plazo === "abiertas" && desde != null && desde <= hoy && nuevo === desde;
+  // El heredado, no el que se acaba de pedir: «cerradas hoy».
+  const elMismo = nuevo === desde && hasta === tope;
+  const sobra = estado.plazo === "abiertas" && desde != null && desde <= hoy && elMismo;
   const suyos = sobra ? conTramo(filtros, "cierre", [null, hasta]) : filtros;
   const params: Params = { ...escribirEstado({ ...estado, filtros: suyos }), plazo };
   return leerEstado((param) => params[param]);

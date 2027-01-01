@@ -1177,6 +1177,43 @@ describe("EnPlazoView: abiertas, cerradas o todas", () => {
     await enUrl("plazo=cerradas");
   });
 
+  it("si se quita un filtro antes de que lleguen, no vuelve", async () => {
+    let llegan = () => {};
+    fuera = () => new Promise((resolve) => (llegan = () => resolve(fueraDePlazo(CERRADAS))));
+    const enUrl = pintar("?ccaa=Madrid");
+    await titular(/en Madrid$/);
+    fireEvent.change(campoDeFiltro(), { target: { value: "adjudicadas a Uno" } });
+    fireEvent.submit(campoDeFiltro());
+    await enUrl("ccaa=Madrid&q=Uno&sin_adjudicatario=-&plazo=cerradas");
+    await pulsar(/^Quitar .*Madrid/, screen.getByRole("heading", { level: 1 }));
+    llegan();
+    await waitFor(() => expect(titulos()).toEqual([NOMINAS]));
+    await enUrl("q=Uno&sin_adjudicatario=-&plazo=cerradas");
+  });
+
+  it("con las cerradas ya cargadas, la frase se lee igual, y deshacerla es un solo paso", async () => {
+    const enUrl = pintar("?ccaa=Madrid");
+    await titular(/en Madrid$/);
+    await elegir("Cerradas");
+    await titular(/^1 licitación cerrada en Madrid$/);
+    await elegir("Abiertas");
+    await enUrl("ccaa=Madrid");
+    const antes = enUrl.pasos().length;
+    fireEvent.change(campoDeFiltro(), { target: { value: "adjudicadas a Uno" } });
+    fireEvent.submit(campoDeFiltro());
+    await enUrl("ccaa=Madrid&adjudicatario=Uno,+S.L.&plazo=cerradas");
+    await titular(/^1 licitación cerrada /);
+    expect(titulos()).toEqual([ORACLE]);
+    expect(
+      enUrl
+        .pasos()
+        .slice(antes)
+        .filter((paso) => paso === "push").length,
+    ).toBeLessThanOrEqual(1);
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    await enUrl("ccaa=Madrid");
+  });
+
   it("del Resumen se llega «desde hoy», que a las cerradas no se lleva", async () => {
     const enUrl = pintar("?solo_abiertas=true&cierre_desde=2026-12-31");
     await titular(/^3 licitaciones abiertas/);

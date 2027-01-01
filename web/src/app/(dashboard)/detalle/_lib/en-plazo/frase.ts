@@ -16,6 +16,7 @@ import {
   type Dimension,
   type Filtros,
 } from "./filtros";
+import { empresasDichas, type Visto } from "./frase-empresas";
 import { leerFechas, tapar } from "./frase-fechas";
 import { PALABRAS_VACIAS, type Termino } from "./terminos";
 
@@ -37,10 +38,11 @@ const IMPORTE = `${ANIO}${CIFRA}`;
 /** El plazo que se nombra. «Adjudicadas» vale entre todas; «cerradas», no. */
 function plazoDicho(texto: string, actual: Plazo): Plazo | null {
   // «Abiertos» no: son los procedimientos.
-  const [dicho] = /(?<![a-z])(abiertas|cerrad[ao]s|cerraron|adjudicad[ao]s|adjudicaron)(?![a-z])/.exec(texto) ?? [];
-  if (!dicho) return null;
-  if (dicho === "abiertas") return dicho;
-  return dicho.startsWith("adjudic") && actual === "todas" ? null : "cerradas";
+  const visto = /(?<![a-z])(abiertas|cerrad[ao]s|cerraron|adjudicad[ao]s|adjudicaron)(?![a-z])/.exec(texto);
+  if (!visto) return null;
+  const [dicho] = visto;
+  if (dicho.startsWith("adjudic")) return actual === "todas" ? null : "cerradas";
+  return (dicho === "abiertas") !== NIEGA.test(texto.slice(0, visto.index)) ? "abiertas" : "cerradas";
 }
 
 function importe(cifra: string, unidad: string | undefined): number {
@@ -51,11 +53,11 @@ function importe(cifra: string, unidad: string | undefined): number {
 /** Por debajo de mil euros y sin unidad es un número cualquiera: «menos de 3 lotes». */
 const esImporte = (v: number, unidad: string | undefined) => Number.isFinite(v) && (!!unidad || v >= 1000);
 
-/** Lo que niega al nombre que lleva detrás, con lo que cabe entre medias: «no quiero ver nada de SAP». */
+/** Lo que niega al nombre que lleva detrás, con lo que cabe entre medias: «no quiero ver nada de SAP», «menos las adjudicadas a Indra». */
 const NIEGA =
-  /(?<![a-z])(sin|menos|excepto|salvo|fuera|quitando|quita|ni|no|nada)\s+(?:(?:de|en|del|la|el|los|las|nada|sean?|esten?|quiero|ver|me|interesan?|incluyan?)\s+)*$/;
+  /(?<![a-z])(sin|menos|excepto|salvo|fuera|quitando|quita|ni|no|nada)\s+(?:(?:de|en|del|al?|la|el|los|las|nada|se|sean?|esten?|quiero|ver|contar|me|interesan?|incluyan?|adjudicad[ao]s)\s+)*$/;
 /** Lo que puede ir entre dos nombres de una misma lista: «sin SAP, Oracle ni Sage». */
-const ENLACE = /^[\s,;]*(?:(?:y|e|o|u|ni|de|del|la|el|los|las|en)[\s,;]+)*$/;
+const ENLACE = /^[\s,;]*(?:(?:y|e|o|u|ni|de|del|al?|la|el|los|las|en)[\s,;]+)*$/;
 
 /** Los nombres, de más largo a más corto: «Ayuntamiento de Madrid» antes que «Madrid». Son miles y se lee a cada tecla. */
 const ordenados = new WeakMap<readonly Termino[], readonly Termino[]>();
@@ -63,32 +65,6 @@ function deLargoACorto(terminos: readonly Termino[]): readonly Termino[] {
   const ya = ordenados.get(terminos) ?? [...terminos].sort((a, b) => b.nombre.length - a.nombre.length);
   ordenados.set(terminos, ya);
   return ya;
-}
-
-/** Con más, la palabra no dice de quién se habla («grupo»), y los nombres no caben en la URL. */
-const MAX_EMPRESAS = 25;
-
-/**
- * «Adjudicadas a Indra»: las empresas cuyo nombre empieza así, que suelen ser varias, y por
- * dónde va en el texto. De lo que sigue a la «a», lo más largo que sea el principio de alguna.
- */
-function empresasDichas(texto: string, terminos: readonly Termino[]): (Termino & { inicio: number; fin: number })[] {
-  const seguido = /(?<=\sal? )[^\s,;]+(?: [^\s,;]+)*/.exec(texto);
-  if (!seguido) return [];
-  const palabras = seguido[0].split(" ");
-  const tope = palabras.findIndex((palabra) => PALABRAS_VACIAS.has(palabra));
-  for (let n = tope < 0 ? palabras.length : tope; n > 0; n -= 1) {
-    const dicho = palabras.slice(0, n).join(" ");
-    const suyas = terminos.filter(
-      ({ d, nombre }) =>
-        d === "adjudicatario" && nombre.startsWith(dicho) && !/[a-z\d]/.test(nombre[dicho.length] ?? " "),
-    );
-    if (suyas.length > MAX_EMPRESAS) return [];
-    if (suyas.length) {
-      return suyas.map((termino) => ({ ...termino, inicio: seguido.index, fin: seguido.index + dicho.length }));
-    }
-  }
-  return [];
 }
 
 /**
@@ -104,7 +80,7 @@ export function leerFrase(
   const original = ` ${frase.normalize("NFC").replace(/\s+/g, " ")} `;
   const plegada = foldText(original);
   const pedido = plazoDicho(plegada, actual);
-  const adjudicadas = /(?<![a-z])adjudic(ad[ao]s|aron)(?![a-z])/.test(plegada);
+  const adjudicadas = plegada.search(/(?<![a-z])adjudic(ad[ao]s|aron)(?![a-z])/);
   const fechas = leerFechas(plegada, hoy, pedido ?? actual);
   let { resto } = fechas;
   const filtros = { ...SIN_FILTROS, tramos: { ...SIN_FILTROS.tramos, ...fechas.tramos } };
@@ -147,7 +123,16 @@ export function leerFrase(
     filtros.tramos.importe = [filtros.tramos.importe[0], v];
   });
 
-  const vistos: (Termino & { inicio: number; fin: number })[] = [];
+  const vistos: Visto[] = [];
+  const leerEmpresas = () => {
+    if (adjudicadas < 0 || vistos.some(({ d }) => d === "adjudicatario")) return;
+    for (const empresa of empresasDichas(resto, adjudicadas, terminos)) {
+      vistos.push(empresa);
+      resto = resto.slice(0, empresa.inicio) + " ".repeat(empresa.fin - empresa.inicio) + resto.slice(empresa.fin);
+    }
+  };
+  // Antes que los demás nombres, que pueden empezar igual: «Oracle Ibérica» no es la tecnología.
+  leerEmpresas();
   for (const termino of deLargoACorto(terminos)) {
     let inicio = resto.indexOf(termino.nombre);
     while (termino.nombre && inicio >= 0) {
@@ -161,13 +146,8 @@ export function leerFrase(
       inicio = resto.indexOf(termino.nombre, fin);
     }
   }
-  if (adjudicadas && !vistos.some(({ d }) => d === "adjudicatario")) {
-    const empresas = empresasDichas(resto, terminos);
-    vistos.push(...empresas);
-    // Todas salen del mismo trozo.
-    const { inicio, fin } = empresas[0] ?? { inicio: 0, fin: 0 };
-    resto = resto.slice(0, inicio) + " ".repeat(fin - inicio) + resto.slice(fin);
-  }
+  // Y después, por si iban entre medias: «adjudicadas en Madrid a Indra».
+  leerEmpresas();
   let leidos: Filtros = filtros;
   let previo = null as { d: Dimension; fin: number; fuera: boolean } | null;
   for (const { d, valor, inicio, fin } of vistos.sort((a, b) => a.inicio - b.inicio)) {
@@ -179,18 +159,24 @@ export function leerFrase(
     }
     previo = { d, fin, fuera };
   }
-  // «Adjudicadas», sin decir a quién: las que tienen adjudicatario.
-  if (adjudicadas && !leidos.cortes.adjudicatario.si.length) {
-    leidos = conCorte(leidos, "adjudicatario", { si: [], no: [...leidos.cortes.adjudicatario.no, SIN_DATO] });
+  // «Adjudicadas», sin decir a quién: las que tienen adjudicatario. «No adjudicadas», las que no.
+  const { si, no } = leidos.cortes.adjudicatario;
+  if (adjudicadas >= 0 && !si.length) {
+    const ninguna = NIEGA.test(fechas.resto.slice(0, adjudicadas));
+    if (!ninguna) leidos = conCorte(leidos, "adjudicatario", { si, no: [...no, SIN_DATO] });
+    else if (!no.length) leidos = conCorte(leidos, "adjudicatario", { si: [SIN_DATO], no });
   }
 
   const palabras = [...resto.matchAll(/[^\s,;]+/g)].filter(([p]) => !PALABRAS_VACIAS.has(p) && /[a-z\d]/.test(p));
   // Una letra rara puede cambiar de largo al plegarla: entonces no se puede volver a la original.
   const fuente = original.length === resto.length ? original : resto;
+  // «En diciembre de 2024»: de las abiertas no cerró ninguna.
+  const [, ultimo] = filtros.tramos.cierre;
+  const yaCerradas = actual === "abiertas" && ultimo != null && ultimo < hoy;
   return {
     filtros: { ...leidos, q: palabras.map((m) => fuente.slice(m.index, m.index + m[0].length)).join(" ") },
     solo: /(?<![a-z])(solo|solamente)(?![a-z])/.test(foldText(original)),
-    plazo: pedido,
+    plazo: pedido ?? (yaCerradas ? "cerradas" : null),
   };
 }
 

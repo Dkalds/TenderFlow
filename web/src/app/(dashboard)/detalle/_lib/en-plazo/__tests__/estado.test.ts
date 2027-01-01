@@ -66,6 +66,11 @@ describe("la vista en la URL", () => {
     expect(consultaDe(conPlazo(porVenir, "todas", HOY))).toBe("cierre_desde=2027-01-08&plazo=todas");
     const { filtros } = estadoDeConsulta("cierre_desde=2025-01-01");
     expect(consultaDe(conPlazo(delResumen, "cerradas", HOY, filtros))).toBe("cierre_desde=2025-01-01&plazo=cerradas");
+    // «Cerradas hoy» empieza el mismo día que lo heredado, y no es lo heredado.
+    const hoyMismo = estadoDeConsulta("cierre_desde=2026-12-31&cierre_hasta=2026-12-31").filtros;
+    expect(consultaDe(conPlazo(delResumen, "cerradas", HOY, hoyMismo))).toBe(
+      "cierre_desde=2026-12-31&cierre_hasta=2026-12-31&plazo=cerradas",
+    );
     // Entre las cerradas, «desde marzo» es un filtro como otro.
     expect(consultaDe(conPlazo(estadoDeConsulta("cierre_desde=2026-03-01&plazo=cerradas"), "todas", HOY))).toBe(
       "cierre_desde=2026-03-01&plazo=todas",

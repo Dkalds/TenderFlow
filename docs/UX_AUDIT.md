@@ -401,8 +401,8 @@ llegue al resumen de una empresa y a su análisis completo.
     densidad, y vive en el navegador.
   - La estrella se llama «Seguir» en toda la pantalla, y dice que lo que sigues está en
     Mi Watchlist.
-  - Se exporta en CSV lo que se ve, con sus columnas y en su orden, desde el navegador. Excel,
-    PDF y calendario se bajan desde la barra de ámbito de las demás pantallas.
+  - Se exporta en CSV lo que se ve, con sus columnas y en su orden, desde el navegador. El
+    Excel se baja desde la barra de ámbito de las demás pantallas.
 - **Mi perfil es el único sitio de la persona**, desde el 2026-12-31: Qué busco, Avisos
   y Mi cuenta. Ajustes desaparece del menú y sus direcciones, también las de los correos
   ya enviados, redirigen por `ESPACIOS_ABSORBIDOS`.

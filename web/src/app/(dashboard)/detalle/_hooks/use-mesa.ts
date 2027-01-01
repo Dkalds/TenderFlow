@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { parseAsString, useQueryStates } from "nuqs";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import type { Plazo } from "@/lib/plazo-licitaciones";
@@ -62,6 +62,8 @@ export interface Mesa extends EnPlazo {
   cambiar: (parcial: Partial<Estado>) => void;
   /** Pone estos filtros y, si se dice, enseña otro plazo. */
   filtrar: (filtros: Filtros, plazo?: Plazo) => void;
+  /** Sustituye los filtros que se acaban de poner, sin contar como otro cambio: ni «Atrás» ni «Deshacer» paran entre medias. */
+  rectificar: (filtros: Filtros) => void;
   /** Enseña unos filtros sin aplicarlos todavía; `null` vuelve a los de la URL. */
   probar: (filtros: Filtros | null) => void;
   /** Sin nada que deshacer (o rehacer), `null`. */
@@ -131,7 +133,8 @@ export function useMesa(): Mesa {
 
   // Quien guarda `cambiar` para después (el «Deshacer» de un aviso) parte de lo que haya entonces.
   const alDia = useRef(deLaUrl);
-  useEffect(() => {
+  // Antes que los efectos de los componentes de dentro, que también cambian filtros.
+  useLayoutEffect(() => {
     alDia.current = deLaUrl;
   }, [deLaUrl]);
 
@@ -164,6 +167,7 @@ export function useMesa(): Mesa {
     (filtros: Filtros, plazo?: Plazo) => cambiar(plazo ? conPlazo(alDia.current, plazo, hoy, filtros) : { filtros }),
     [cambiar, hoy],
   );
+  const rectificar = useCallback((filtros: Filtros) => ir(escribirEstado({ ...alDia.current, filtros }), false), [ir]);
 
   // La hoja de filtros del móvil: «Atrás» la cierra, y lo que se filtra dentro es un solo paso del historial.
   const alAbrirHoja = useRef<Params>({});
@@ -245,6 +249,7 @@ export function useMesa(): Mesa {
     filtros,
     cambiar,
     filtrar,
+    rectificar,
     probar,
     deshacer,
     rehacer,
