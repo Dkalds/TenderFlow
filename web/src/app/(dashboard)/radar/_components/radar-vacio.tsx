@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { EnlaceIr, PanelEmpty } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
+import { RUTA_AMBITO_EQUIPO } from "@/hooks/use-ambito-equipo";
 import { useWithFilters } from "@/lib/filters";
 import { formatNumber } from "@/lib/utils";
 
@@ -67,10 +68,24 @@ function textoConFiltro({ alertas, paraTi }: VacioConFiltro): { title: string; h
 /**
  * La bandeja vacía, diciendo qué hacer (C7.3). `primeras`: el ranking llegó
  * recortado y esas ya las siguió o descartó todas; hay más detrás, así que no
- * está al día.
+ * está al día. `ambitoEquipo`: a qué lo acota la organización, si aquí se aplica.
  */
-export function RadarVacio({ filtro, primeras }: { filtro?: VacioConFiltro; primeras?: number }) {
+export function RadarVacio({
+  filtro,
+  primeras,
+  ambitoEquipo,
+}: {
+  filtro?: VacioConFiltro;
+  primeras?: number;
+  ambitoEquipo?: string | null;
+}) {
   const withFilters = useWithFilters();
+  const enLicitaciones = <EnlaceIr href={withFilters("/detalle")}>Ver todas en Licitaciones</EnlaceIr>;
+  const acota = ambitoEquipo && (
+    <>
+      Tu equipo acota el Radar: <span className="text-foreground">{ambitoEquipo}</span>.
+    </>
+  );
   const verTodo = filtro && (
     <Button type="button" variant="outline" size="sm" onClick={filtro.onQuitar}>
       Ver todo el Radar
@@ -84,7 +99,24 @@ export function RadarVacio({ filtro, primeras }: { filtro?: VacioConFiltro; prim
         className="md:px-3.5"
         title={`Ya has revisado las ${formatNumber(primeras)} mejores`}
         hint={`Quedan más ${cuales}, con menos puntuación.`}
-        action={verTodo ?? <EnlaceIr href={withFilters("/detalle")}>Ver todas en Licitaciones</EnlaceIr>}
+        action={verTodo ?? enLicitaciones}
+      />
+    );
+  }
+  // Con el recorte del equipo puesto no consta que no haya nada más abierto: se dice qué recorta y dónde está el resto.
+  if (!filtro && acota) {
+    return (
+      <PanelEmpty
+        size="pagina"
+        className="md:px-3.5"
+        title="Nada por revisar en el ámbito de tu equipo"
+        hint={<>{acota} Puede haber más abiertas fuera de él.</>}
+        action={
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            {enLicitaciones}
+            <EnlaceIr href={RUTA_AMBITO_EQUIPO}>Cambiarlo en Equipo › Empresa</EnlaceIr>
+          </div>
+        }
       />
     );
   }
@@ -103,5 +135,18 @@ export function RadarVacio({ filtro, primeras }: { filtro?: VacioConFiltro; prim
       />
     );
   }
-  return <PanelEmpty size="pagina" className="md:px-3.5" {...textoConFiltro(filtro)} action={verTodo} />;
+  const { title, hint } = textoConFiltro(filtro);
+  return (
+    <PanelEmpty
+      size="pagina"
+      className="md:px-3.5"
+      title={title}
+      hint={
+        <>
+          {hint} {acota}
+        </>
+      }
+      action={verTodo}
+    />
+  );
 }

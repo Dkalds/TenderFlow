@@ -13,6 +13,7 @@ import { FraseBanda } from "@/components/layout/banda";
 import { MARCO } from "@/components/layout/marco";
 import { AYUDA_CAMPO, ETIQUETA_CAMPO } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
+import { useAmbitoEquipo } from "@/hooks/use-ambito-equipo";
 import { cn, formatNumber } from "@/lib/utils";
 import { useAvisarme } from "../../_hooks/use-encaje";
 import type { Perfil } from "../../_hooks/use-perfil-scoring";
@@ -38,6 +39,7 @@ export function QueBuscoView({ perfil, previa }: { perfil: Perfil; previa: Vista
   const { avisadas, avisarme } = useAvisarme();
   const { valores, data } = perfil;
   const cifras = previa.data;
+  const ambito = useAmbitoEquipo();
 
   const elegir = (licitacionId: string) => {
     const { activeElement } = document;
@@ -91,11 +93,20 @@ export function QueBuscoView({ perfil, previa }: { perfil: Perfil; previa: Vista
                       ? "Lo que buscas."
                       : "Buscando lo tuyo."
                 }
-                segunda={cifras ? `De ${formatNumber(cifras.total_scored)} abiertas hoy.` : null}
+                segunda={
+                  cifras
+                    ? `De ${formatNumber(cifras.total_scored)} abiertas ${ambito ? "en el ámbito de tu equipo" : "hoy"}.`
+                    : null
+                }
               />
               <p className="text-tf-body text-rail-foreground mt-3 max-w-[66ch] text-pretty">
                 Cada punto es una licitación: cuanto más honda, más puntúa. Las claras encajan contigo.
               </p>
+              {ambito && (
+                <div className="mt-2 max-w-[66ch]">
+                  <AmbitoOrganizacion ambito={ambito} />
+                </div>
+              )}
             </div>
             <Buscador onElegir={elegir} />
           </div>
@@ -126,7 +137,8 @@ export function QueBuscoView({ perfil, previa }: { perfil: Perfil; previa: Vista
             compartas; el de la organización no cambia.
           </Aviso>
         )}
-        {cifras && (
+        {/* Sin ninguna abierta que mirar no hay nada comprobado: «Todo en orden» sería falso. */}
+        {cifras && cifras.total_scored > 0 && (
           <Chequeo hallazgos={cifras.chequeo ?? []} paraTi={cifras.para_ti} avisadas={avisadas} onArreglar={afinar} />
         )}
         <div className="grid items-start gap-3 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)_23rem]">
@@ -159,7 +171,8 @@ export function QueBuscoView({ perfil, previa }: { perfil: Perfil; previa: Vista
           </div>
         </div>
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <AmbitoOrganizacion />
+          {/* Si acota, ya está arriba, junto a la cuenta que recorta. */}
+          {!ambito && <AmbitoOrganizacion ambito={ambito} />}
           {/* Con cambios pendientes, borrar se llevaría también lo que no se ha guardado. */}
           {perfil.hasProfile && !perfil.inherited && !perfil.dirty && (
             <EliminarPerfil

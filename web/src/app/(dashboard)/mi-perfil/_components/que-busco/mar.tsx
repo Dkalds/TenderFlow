@@ -67,7 +67,7 @@ export function Mar({
     <div className="relative h-[270px]">
       <p className="sr-only">
         {previa &&
-          `${previa.para_ti} licitaciones para ti de ${previa.total_scored} abiertas, colocadas por importe y por puntuación.`}
+          `${previa.para_ti} licitaciones para ti de ${previa.total_scored} puntuadas, colocadas por importe y por puntuación.`}
       </p>
       <svg
         viewBox={`0 0 ${LIENZO.ancho} ${LIENZO.alto}`}

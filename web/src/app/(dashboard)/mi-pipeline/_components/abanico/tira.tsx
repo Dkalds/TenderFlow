@@ -13,6 +13,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import type { AgendaContador } from "../agenda/agenda-meta";
 import { claveDe } from "../agenda/agenda-meta";
+import { importeDe } from "../agenda/agenda-texto";
 import { claseDe, marcaDe, nombreDeTira, resumenDeTira, ROTULOS, rotuloDe } from "./abanico-texto";
 import { type ClaveTira, cuentaEn, deLaTira, type Tira } from "./abanico-tiras";
 import { YCuelgan } from "./ficha";
@@ -221,7 +222,7 @@ function Cerrada({ tira, ahora, filtro }: { tira: Tira; ahora: Date; filtro: Age
             )}
           >
             <span className="flex-none place-items-center @5xl/abanico:grid @5xl/abanico:size-5">
-              <DibujoMarca marca={marcaDe(compromiso.item)} importe={compromiso.item.importe_eur} />
+              <DibujoMarca marca={marcaDe(compromiso.item)} importe={importeDe(compromiso.item)} />
             </span>
             {cuenta(compromiso) && (
               <>

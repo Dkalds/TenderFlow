@@ -24,6 +24,8 @@ export interface EnJuego {
   importe: number;
   /** Las que están en «Decisión» sin Go ni No-Go. */
   esperan: number;
+  /** Las que siguen sin Go ni No-Go en cualquier fase antes de presentar, `esperan` incluidas. */
+  sinDecidir: number;
   ganadas: number;
   perdidas: number;
   retiradas: number;
@@ -35,6 +37,8 @@ export function resumenEnJuego(metrics: Pick<PursuitMetrics, "oportunidades_por_
   const porEstado = metrics.oportunidades_por_estado ?? [];
   const cuantas = (estado: string) => porEstado.find((fila) => fila.estado === estado)?.n ?? 0;
   const abiertas = porEstado.filter((fila) => !esTerminal(fila.estado));
+  // Una API anterior no trae `sin_decidir`; entonces, todas las de la fase.
+  const sinDecidir = (filas: typeof porEstado) => filas.reduce((suma, fila) => suma + (fila.sin_decidir ?? fila.n), 0);
   return {
     fases: FASES_ABIERTAS.map(({ key }) => {
       const fila = porEstado.find(({ estado }) => estado === key);
@@ -42,8 +46,8 @@ export function resumenEnJuego(metrics: Pick<PursuitMetrics, "oportunidades_por_
     }),
     abiertas: abiertas.reduce((suma, fila) => suma + fila.n, 0),
     importe: abiertas.reduce((suma, fila) => suma + (fila.importe_eur ?? 0), 0),
-    // Una API anterior no trae el campo; entonces, todas las de la fase.
-    esperan: porEstado.find(({ estado }) => estado === "go_no_go")?.sin_decidir ?? cuantas("go_no_go"),
+    esperan: sinDecidir(porEstado.filter(({ estado }) => estado === "go_no_go")),
+    sinDecidir: sinDecidir(porEstado.filter(({ estado }) => faltaPresentar(estado))),
     ganadas: cuantas("won"),
     perdidas: cuantas("lost"),
     retiradas: cuantas("withdrawn"),
@@ -76,8 +80,10 @@ export function ponderadoDe(
 /** «Go/No-Go» no se parte entre líneas: lleva unidores invisibles junto a la barra y el guion. */
 export const GO_NO_GO = "Go/\u2060No\u2060-\u2060Go";
 
-export function fraseDeDecision(esperan: number): string {
-  if (esperan === 0) return "Todo decidido.";
+/** Con la fase «Decisión» vacía puede haber otras sin decidir en las anteriores: no está todo decidido. */
+export function fraseDeDecision({ esperan, sinDecidir }: Pick<EnJuego, "esperan" | "sinDecidir">): string {
+  if (sinDecidir === 0) return "Todo decidido.";
+  if (esperan === 0) return `${formatNumber(sinDecidir)} aún sin decidir.`;
   return esperan === 1 ? `1 espera tu ${GO_NO_GO}.` : `${esperan} esperan tu ${GO_NO_GO}.`;
 }
 
@@ -89,6 +95,9 @@ const instante = (iso: string) => Date.parse(tieneHora(iso) ? iso : `${iso.slice
  * Lo primero que cierra. Con la lista entera delante (`completa`) manda la
  * tarjeta, que sabe la hora: un plazo de hoy que ya pasó no se anuncia. Si no,
  * el día que da la API, y con nombre solo si la tarjeta de ese día se ve.
+ *
+ * Empieza diciendo de qué habla: va junto al botón «Decidir», y el órgano a
+ * secas se leía como el que espera la decisión.
  */
 export function fraseDePlazo(
   proximoCierre: string | null,
@@ -110,5 +119,5 @@ export function fraseDePlazo(
   if (!organo) return `Lo siguiente cierra ${fecha}.`;
   const plazo = primera!.tender_deadline!;
   const hora = dias <= 1 && tieneHora(plazo) ? ` a las ${formatHoraMinuto(plazo, "es-ES", ZONA_ES)}` : "";
-  return `${organo} cierra ${fecha}${hora}.`;
+  return `Lo siguiente que cierra: ${organo}, ${fecha}${hora}.`;
 }

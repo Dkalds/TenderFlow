@@ -21,7 +21,7 @@ import type { Agenda } from "../../_hooks/use-agenda";
 import { accionesDe } from "../agenda/acciones-fila";
 import { AgendaAccion } from "../agenda/agenda-accion";
 import { claveDe, destinoDe } from "../agenda/agenda-meta";
-import { origenDelHito, tituloDe } from "../agenda/agenda-texto";
+import { importeDe, origenDelHito, tituloDe } from "../agenda/agenda-texto";
 import { detalleDe, marcaDe } from "./abanico-texto";
 import type { Compromiso } from "./abanico-tiras";
 import { DibujoMarca } from "./marca";
@@ -76,6 +76,7 @@ export function Ficha({
     if (enfocar) titulo.current?.focus();
   }, [enfocar]);
   const id = React.useId();
+  const importe = importeDe(item);
 
   const acciones = (uno: PipelineAgendaItem, enFicha: ButtonProps["variant"]) => (
     <AgendaAccion
@@ -102,9 +103,9 @@ export function Ficha({
           <p className="text-tf-meta text-muted-foreground mt-0.5 line-clamp-2">{detalleDe(item, ahora).join(" · ")}</p>
         </div>
         {/* El importe es de la licitación: una vez, en su ficha, y no en cada tarea suya. */}
-        {item.importe_eur != null && item.kind !== "tarea" && !item.hito && (
+        {importe != null && item.kind !== "tarea" && !item.hito && (
           <span className="tf-tnum font-display text-tf-lede font-semibold whitespace-nowrap">
-            {formatCompactCurrency(item.importe_eur)}
+            {formatCompactCurrency(importe)}
           </span>
         )}
       </div>
@@ -164,7 +165,7 @@ export function FilaCompromiso({
       onClick={onAbrir}
       className="border-divider bg-card text-card-foreground hover:border-input text-tf-meta flex min-h-9 w-full items-center gap-2 rounded-md border px-3.5 py-1.5 text-left transition-colors max-md:min-h-11"
     >
-      <DibujoMarca marca={marcaDe(item)} importe={item.importe_eur} />
+      <DibujoMarca marca={marcaDe(item)} importe={importeDe(item)} />
       <span className="min-w-0 flex-1 truncate font-medium">
         <Titulo item={item} />
       </span>

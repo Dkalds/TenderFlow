@@ -106,6 +106,12 @@ describe("Oportunidades", () => {
       "oportunidades, 1,2 M € ponderados",
     ],
     ["con una", tablero(90_000, ["identified", 1]), "1", "oportunidad, 90 mil € ponderados"],
+    [
+      "dice lo que el ponderado deja fuera, como Oportunidades",
+      { ...tablero(126_000, ["identified", 4]), pipeline_sin_importe: 2, pipeline_plazo_vencido: 1 },
+      "4",
+      "oportunidades, 126 mil € ponderados, salvo 2 sin importe comparable y 1 fuera de plazo",
+    ],
     // La API suma cero si ninguna declara importe: «0 €» sería falso.
     ["sin importe, una", tablero(0, ["identified", 1]), "1", "oportunidad abierta"],
     ["sin importe, varias", tablero(0, ["identified", 3]), "3", "oportunidades abiertas"],

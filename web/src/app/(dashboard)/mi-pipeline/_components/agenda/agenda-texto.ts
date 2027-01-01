@@ -27,6 +27,14 @@ export function sinDecidir(item: PipelineAgendaItem): boolean {
 }
 
 /**
+ * El importe que se enseña: la base sin IVA o, si no consta, el publicado, lleve
+ * IVA o no. Solo para verlo: lo que se suma es `importe_eur` (ADR-032).
+ */
+export function importeDe(item: PipelineAgendaItem): number | null {
+  return item.importe_eur ?? item.importe_publicado ?? null;
+}
+
+/**
  * Lo que la fila tiene que decir en alto: que el plazo cae dentro de la semana
  * y la oportunidad sigue sin decidir. Las dos cosas las marca la API
  * (`cuenta_en`); aquí solo se juntan en una palabra.

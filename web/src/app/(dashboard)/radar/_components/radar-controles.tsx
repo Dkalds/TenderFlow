@@ -45,6 +45,7 @@ export function RadarControles({
   onDeMisAlertas,
   paraTi = false,
   onParaTi,
+  ambitoEquipo,
 }: {
   segment: SegmentKey;
   onSegment: (segment: SegmentKey) => void;
@@ -68,6 +69,8 @@ export function RadarControles({
   /** Solo lo que encaja con «Qué busco» de Mi perfil. */
   paraTi?: boolean;
   onParaTi?: (valor: boolean) => void;
+  /** A qué acota la organización la lista que se ve: ocupa el sitio de la descripción. */
+  ambitoEquipo?: string | null;
 }) {
   const conOrden = segment !== "proximas";
   // «Siguiendo» y «Descartadas» se cargan por id: ahí el filtro no recortaría nada.
@@ -88,7 +91,7 @@ export function RadarControles({
             {ESPACIO?.label}
           </h1>
           <p className="text-tf-body text-muted-foreground hidden truncate md:block [@media(max-height:42rem)]:hidden">
-            {ESPACIO?.description}
+            {ambitoEquipo ? `Tu equipo acota el Radar: ${ambitoEquipo}.` : ESPACIO?.description}
           </p>
         </div>
 

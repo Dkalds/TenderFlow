@@ -31,6 +31,8 @@ export interface Situacion {
   /** El día con más cierres. */
   diaPico: number | null;
   tuyas: readonly Cierre[];
+  /** Tareas y plazos del equipo que vencen hoy o ya han vencido. */
+  acciones: number;
   /** Algo del equipo cierra hoy y ya no admite oferta: ni se dice que hoy no haya nada tuyo ni que todo esté hecho. */
   despachadaHoy: boolean;
   /** Lo del Radar y, con pocas licitaciones, el resto con nombre. */
@@ -161,11 +163,27 @@ function sinNadaTuyo(situacion: Situacion): Titular {
   };
 }
 
+/** Nada tuyo cierra hoy, pero hay trabajo que vence: va delante, y lo próximo que cierra queda en el texto. */
+function conAcciones(n: number, { texto, seleccion }: Titular, hayTuyas: boolean): Titular {
+  const vencen = n === 1 ? "Vence hoy o ya ha vencido." : "Vencen hoy o ya han vencido.";
+  return {
+    lineas: [n === 1 ? "Hay 1 acción" : `Hay ${formatNumber(n)} acciones`, "para hoy."],
+    hoyEsTuyo: true,
+    texto: hayTuyas ? `${vencen} ${texto}` : vencen,
+    boton: { texto: n === 1 ? "Ver la acción" : "Ver las acciones", href: "/mi-pipeline?filtro=accion_vencida" },
+    seleccion,
+  };
+}
+
 /** Lo que dice la pantalla y a dónde manda: una frase, un botón y la ficha con la que abre. */
 export function titularDe(situacion: Situacion): Titular {
-  const { enPlazo, cierranHoy, tuyas, cuentaNueva, diaPico, sinAgenda, conFiltros } = situacion;
+  const { enPlazo, cierranHoy, tuyas, acciones, cuentaNueva, diaPico, sinAgenda, conFiltros } = situacion;
   const deHoyTuyas = tuyas.filter((t) => t.dias === 0);
   if (deHoyTuyas.length > 0) return deHoy(deHoyTuyas, situacion);
+  if (acciones > 0) {
+    const sinHoy = tuyas.length > 0 ? siguienteTuya(situacion) : sinNadaTuyo(situacion);
+    return conAcciones(acciones, sinHoy, tuyas.length > 0);
+  }
   if (tuyas.length > 0) return siguienteTuya(situacion);
   const alPico: Seleccion | null = diaPico == null ? null : { tipo: "dia", dia: diaPico };
   if (enPlazo === 0) {

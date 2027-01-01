@@ -53,7 +53,15 @@ export function Primeras({
           ))}
         </div>
       ) : primeras.length === 0 ? (
-        <PanelEmpty size="linea" hint="Con esto no sale ninguna. Añade una palabra o amplía el importe." />
+        <PanelEmpty
+          size="linea"
+          hint={
+            // Sin abiertas en las que buscar, cambiar el perfil no trae ninguna.
+            previa.data?.total_scored === 0
+              ? "Ahora mismo no hay ninguna abierta en la que buscar."
+              : "Con esto no sale ninguna. Añade una palabra o amplía el importe."
+          }
+        />
       ) : (
         <ol className={cn("-mx-2 transition-opacity", previa.desfasada && "opacity-60")}>
           {primeras.map((l, i) => {

@@ -13,6 +13,7 @@ import { FraseBanda } from "@/components/layout/banda";
 import { MARCO } from "@/components/layout/marco";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAmbitoEquipo } from "@/hooks/use-ambito-equipo";
 import type { Schemas } from "@/lib/api-types";
 import { cn, formatCompactCurrency, formatNumber } from "@/lib/utils";
 import { cuerpoDePerfil, type Perfil, type PerfilValores } from "../_hooks/use-perfil-scoring";
@@ -100,6 +101,7 @@ export function PrimeraVez({ perfil, onEnBlanco }: { perfil: Perfil; onEnBlanco:
   const [tocadas, setTocadas] = useState<Marcas | null>(null);
   const empresas = useEmpresas(texto);
   const { data: propuesta, error, refetch, isLoading } = usePropuesta(empresaId);
+  const ambito = useAmbitoEquipo();
 
   const conContratos = propuesta && propuesta.contratos > 0 ? propuesta : null;
   const marcas = tocadas ?? (conContratos ? marcasDe(conContratos) : SIN_MARCAR);
@@ -129,7 +131,11 @@ export function PrimeraVez({ perfil, onEnBlanco }: { perfil: Perfil; onEnBlanco:
             ) : (
               <FraseBanda
                 primera="¿A qué te dedicas?"
-                segunda={previa ? `Hoy hay ${formatNumber(previa.total_scored)} abiertas.` : null}
+                segunda={
+                  previa
+                    ? `Hoy hay ${formatNumber(previa.total_scored)} abiertas${ambito ? " en el ámbito de tu equipo" : ""}.`
+                    : null
+                }
               />
             )}
             <p className="text-tf-body text-rail-foreground mt-3 max-w-[66ch] text-pretty">
