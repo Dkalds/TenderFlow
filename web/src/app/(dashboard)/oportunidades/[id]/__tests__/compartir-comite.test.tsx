@@ -59,6 +59,15 @@ describe("CompartirComite", () => {
     expect(pedidas(api)).toEqual([`GET ${RUTA}?organization_id=7`]);
   });
 
+  it("antes de crearlo dice qué va a ver quien lo abra", () => {
+    montar();
+    abrir();
+
+    expect(screen.getByPlaceholderText(/Etiqueta opcional/)).toHaveAccessibleDescription(
+      /oferta prevista, la decisión y su motivo, qué requisitos cumple/,
+    );
+  });
+
   it("crea el enlace con siete días de validez y enseña su URL completa una vez", async () => {
     const api = montar();
     abrir();

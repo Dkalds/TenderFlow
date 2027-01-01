@@ -840,6 +840,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - La decisión y su motivo se guardan ahí mismo, sin volver a la ficha.
 - No tiene datos propios: son los de la ficha. Lo que falta dice por qué falta,
   y lo que no se pudo cargar no se presenta como ausente.
+- «Compartir dossier» crea un enlace temporal que se abre sin cuenta. Antes de
+  crearlo dice qué verá quien lo tenga, incluidos la oferta prevista y el motivo
+  de la decisión.
 
 ### CU-41 — Integrar los sistemas del equipo con una clave que no es de nadie
 
