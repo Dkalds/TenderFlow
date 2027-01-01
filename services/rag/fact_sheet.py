@@ -954,19 +954,21 @@ _PARTES: dict[str, tuple[frozenset[str], ...]] = {
 } | {t: (frozenset({"judgement"}), frozenset({"automatic"})) for t in _SIN_BLOQUE}
 
 
-def _falta_al_total(c: WeightedCriterion, otros: list[WeightedCriterion]) -> float | None:
-    """Si ``c`` es el total de los demás de su grupo, los puntos de las partes que no están."""
+def _partes_del_total(
+    c: WeightedCriterion, otros: list[WeightedCriterion]
+) -> list[WeightedCriterion]:
+    """Si ``c`` es el total de los demás de su grupo, sus partes; puede faltar alguna."""
     for grupo in _PARTES.get(c.criterion_type, ()):
         for tipos in (grupo, grupo | _SIN_BLOQUE):
-            partes = [o.weight_pct for o in otros if o.weight_pct and o.criterion_type in tipos]
+            partes = [o for o in otros if o.weight_pct and o.criterion_type in tipos]
             # Con una sola parte serían dos criterios que valen lo mismo.
             if (
                 c.weight_pct
                 and len(partes) > 1
-                and 0.8 * c.weight_pct <= sum(partes) <= c.weight_pct + TOLERANCIA_PESO
+                and 0.8 * c.weight_pct <= _puntos(partes) <= c.weight_pct + TOLERANCIA_PESO
             ):
-                return max(0.0, c.weight_pct - sum(partes))
-    return None
+                return partes
+    return []
 
 
 def _sin_totales(criterios: list[WeightedCriterion]) -> list[WeightedCriterion]:
@@ -978,13 +980,17 @@ def _sin_totales(criterios: list[WeightedCriterion]) -> list[WeightedCriterion]:
     quita se queda, sin su peso.
     """
     limpios, faltan = criterios, 0.0
+    ya_partes: set[int] = set()
     for c in sorted(criterios, key=lambda c: -(c.weight_pct or 0.0)):
         if _puntos(limpios) <= _TOPE_PUNTOS:
             break
+        # Lo que ya es parte de un total no es otro: se irían quitando en cadena.
+        if id(c) in ya_partes:
+            continue
         otros = [o for o in limpios if o is not c]
-        falta = _falta_al_total(c, otros)
-        if falta is not None:
-            faltan += falta
+        if partes := _partes_del_total(c, otros):
+            ya_partes |= {id(p) for p in partes}
+            faltan += max(0.0, (c.weight_pct or 0.0) - _puntos(partes))
             limpios = [*otros, c.model_copy(update={"weight_pct": None})] if _corta(c) else otros
     cuadran = 100.0 - faltan - TOLERANCIA_PESO <= _puntos(limpios) <= _TOPE_PUNTOS
     return limpios if cuadran else criterios
@@ -1338,7 +1344,8 @@ def _rescatar(
     # se pierden puntos, valen los criterios que había. El resto de la lectura sí entra.
     queda = nuevo + sum(c.weight_pct or 0.0 for c in faltan.award_criteria)
     if con_lotes:
-        peor = queda < viejo - TOLERANCIA_PESO
+        # Tampoco mejora a una ya corregida otra que vuelve a pasar de 100.
+        peor = queda < viejo - TOLERANCIA_PESO or (de_mas and queda > _TOPE_PUNTOS)
     elif viejo > _TOPE_PUNTOS:
         peor = not _corrigen(queda, viejo)
     else:

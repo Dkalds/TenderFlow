@@ -721,6 +721,14 @@ def test_una_guardada_que_pasa_de_100_se_guarda_sin_el_total_aunque_la_nueva_no_
     facts = _releida(modelos, repos, nueva, award_criteria=antes, lots=_lotes(lotes))
     assert [c["weight_pct"] for c in facts["award_criteria"]] == [60, 25, 15]
 
+    otra_de_mas = _respuesta(
+        _de(70, _PRECIO, "Precio", "price"),
+        _de(35, _CALIDAD, "Plan de trabajo", "judgement"),
+        _de(20, _CALIDAD, "Equipo", "judgement"),
+    )
+    facts = _releida(modelos, repos, otra_de_mas, award_criteria=antes, lots=_lotes(lotes))
+    assert [c["weight_pct"] for c in facts["award_criteria"]] == [60, 25, 15]
+
 
 def test_una_version_nueva_corrige_un_peso_aunque_deje_algo_en_duda(modelos, repos) -> None:
     calidad = _criterio(40, _CALIDAD, nombre="Calidad")

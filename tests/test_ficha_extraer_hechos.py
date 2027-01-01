@@ -283,6 +283,7 @@ def test_a_igualdad_de_puntos_no_gana_el_resumen() -> None:
         ("p60 j20 j10 j10 f10", "p60 j20 j10 j10 f10"),
         ("p60 j40 p60 j25 j15", "p60 j40 p60 j25 j15"),
         ("f60 j40 p40 f15", "j40 p40 f15"),
+        ("f10 f20 j45 p5 f50 j45 p5", "f10 f20 j45 p5 f50 j45 p5"),
     ],
     ids=[
         "los dos bloques, a uno le falta una parte",
@@ -296,6 +297,7 @@ def test_a_igualdad_de_puntos_no_gana_el_resumen() -> None:
         "sobran menos puntos de los que tiene",
         "dos lotes, cada uno con sus criterios",
         "al bloque le falta una parte: quedan 95",
+        "dos lotes a medias: no se quitan en cadena",
     ],
 )
 def test_de_una_que_pasa_de_100_se_quita_el_total_de_cada_bloque(leidos: str, quedan: str) -> None:
