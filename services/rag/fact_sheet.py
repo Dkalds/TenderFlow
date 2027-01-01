@@ -1276,7 +1276,7 @@ def _rescatar(
         sin_peso = [c for c in faltan.award_criteria if not c.weight_pct]
         faltan.award_criteria = sin_peso + _cortes_que_faltan(
             [c for c in faltan.award_criteria if c.weight_pct],
-            [*extraccion.facts.award_criteria, *sin_peso],
+            extraccion.facts.award_criteria,
         )
     # Un criterio releído sin peso, o con otro menor, da por corregido al guardado: si así
     # se pierden puntos, valen los criterios que había. El resto de la lectura sí entra.
@@ -1288,8 +1288,10 @@ def _rescatar(
     else:
         # Sin lotes, una que pasa de 100 no mejora ni a una sin pesos.
         peor = queda < viejo - TOLERANCIA_PESO or queda > _TOPE_PUNTOS
+    # De otra versión pudo venir a corregir pesos: solo cuenta si arriba se quitaron los de más.
+    vale = misma or (comparable and not con_lotes and viejo > _TOPE_PUNTOS)
     nuevos_bien = _reparten_todo(extraccion.facts.award_criteria)
-    if antes.award_criteria and comparable and peor and not nuevos_bien:
+    if antes.award_criteria and vale and peor and not nuevos_bien:
         extraccion.facts.award_criteria = []
         faltan.award_criteria = antes.award_criteria
     return faltan

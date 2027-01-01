@@ -681,10 +681,21 @@ def test_al_corregir_una_de_mas_de_100_no_se_pierde_el_umbral_del_bloque(modelos
         "evidence": [_CITA_9],
         "minimum_threshold_points": 25,
     }
+    equipo = {**bloque, "name": "Equipo", "weight_pct": None, "minimum_threshold_points": 10}
     nueva = _respuesta(_criterio(50, _PRECIO), partes[1])
-    facts = _releida(modelos, repos, nueva, award_criteria=[*partes, bloque])
+    facts = _releida(modelos, repos, nueva, award_criteria=[*partes, bloque, equipo])
     leidos = [(c["weight_pct"], c["minimum_threshold_points"]) for c in facts["award_criteria"]]
-    assert leidos == [(50, None), (40, None), (None, 25)]
+    assert leidos == [(50, None), (40, None), (None, 10), (None, 25)]
+
+
+def test_una_version_nueva_corrige_un_peso_aunque_deje_algo_en_duda(modelos, repos) -> None:
+    calidad = _criterio(40, _CALIDAD, nombre="Calidad")
+    nueva = _respuesta(
+        _criterio(30, _PRECIO), calidad, _criterio(10, _INVENTADA, nombre="Plazo de entrega")
+    )
+    antes = [_criterio(45, _PRECIO), calidad]
+    facts = _releida(modelos, repos, nueva, version="tender-facts-v7", award_criteria=antes)
+    assert [c["weight_pct"] for c in facts["award_criteria"]] == [30, 40]
 
 
 def test_de_otra_version_una_lectura_incompleta_no_borra_los_criterios(modelos, repos) -> None:
