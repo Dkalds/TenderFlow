@@ -191,7 +191,9 @@ def _breakdown(
     key: str,
     code_prefix: bool = False,
     limit: int,
+    total: float | None = None,
 ) -> list[_Desglose]:
+    """``total``: sobre qué se mide el peso, si no es la suma de ``rows``."""
     grouped: dict[str, dict[str, float | int]] = defaultdict(
         lambda: {"contratos": 0, "importe": 0.0}
     )
@@ -206,7 +208,8 @@ def _breakdown(
         grouped[label]["importe"] = float(grouped[label]["importe"]) + float(
             row.get("importe_adjudicado") or 0
         )
-    total = sum(float(values["importe"]) for values in grouped.values())
+    if total is None:
+        total = sum(float(values["importe"]) for values in grouped.values())
     ordered = sorted(
         grouped.items(),
         key=lambda item: (float(item[1]["importe"]), int(item[1]["contratos"])),
@@ -652,7 +655,10 @@ def _agregar_metricas_perfil(
         por_cpv=cpv_rows,
         por_ccaa=ccaa_rows,
         por_tecnologia=_breakdown(
-            _por_tecnologia(scope_rows, tecnologias or []), key="tecnologia", limit=10
+            _por_tecnologia(scope_rows, tecnologias or []),
+            key="tecnologia",
+            limit=10,
+            total=total_amount,
         ),
         organos_principales=organ_rows,
         por_anio=_agregar_por_anio(scope_rows),

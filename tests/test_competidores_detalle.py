@@ -236,6 +236,29 @@ def test_quien_domina_en_cada_segmento():
     assert celdas == {("Madrid", "Alfa SA"): 75.0, ("Madrid", "Beta SL"): 25.0}
 
 
+def test_un_segmento_con_importes_que_se_anulan_no_tiene_lideres():
+    filas = [
+        _fila("L1", "Alfa SA", 50.0, "2026-02-01", ccaa="Madrid"),
+        _fila("L2", "Beta SL", -50.0, "2026-02-02", ccaa="Madrid"),
+    ]
+    assert [s.lideres for s in _competidores(filas).segmentos] == [[]]
+
+
+@pytest.mark.parametrize("fecha_desde", [None, date(2, 1, 1), date(202, 1, 1)])
+def test_una_fecha_imposible_cuenta_como_sin_fecha(fecha_desde):
+    """PLACSP ha publicado adjudicaciones del año 26 y de 2033."""
+    filas = [
+        _fila("L1", "Alfa SA", 1.0, "2026-02-01"),
+        _fila("L2", "Alfa SA", 1.0, "2033-03-21"),
+        _fila("L3", "Alfa SA", 1.0, "0206-10-29"),
+    ]
+    res = _competidores(filas, fecha_desde=fecha_desde)
+    alfa = res.competitors[0]
+    assert (alfa.count, alfa.ultima, alfa.contratos_por_anio) == (3, "2026-02-01", 3)
+    assert [c.licitacion_id for c in res.ultimos] == ["L1"]
+    assert (res.primera_fecha, sum(m.count for m in res.meses)) == ("2026-02-01", 1)
+
+
 def test_la_exportacion_trae_las_empresas_de_la_pantalla_sin_su_detalle():
     """Dos nombres de este año son la misma empresa porque una fila del anterior los une."""
     filas = [
@@ -261,6 +284,8 @@ def test_la_exportacion_trae_las_empresas_de_la_pantalla_sin_su_detalle():
         (date(2024, 3, 1), date(2026, 2, 28), (date(2022, 3, 1), date(2024, 2, 28))),
         (None, date(2026, 1, 1), None),
         (HOY + timedelta(days=1), None, None),
+        # Al teclear «2026» en el ámbito, el campo pasa por 0002, 0020 y 0202.
+        (date(202, 1, 1), None, None),
     ],
 )
 def test_ventana_anterior(desde, hasta, esperado):

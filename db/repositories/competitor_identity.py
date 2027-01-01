@@ -328,8 +328,9 @@ def resolve_identity_for_rows(
 
     Es el camino de ``services/analytics/competitors.py``: las filas ya las
     cargó ``load_for_competitors`` (con su ``LIMIT`` y su orden), así que se
-    reparten **exactamente las filas** que la pantalla ve — con el filtro sin
-    techo, la partición podría unir por filas que la pantalla no ve.
+    reparten las que usa la pantalla: las del periodo y, si se compara con el año
+    anterior, también las de entonces, que pueden unir dos nombres de ahora. Con
+    el filtro sin techo uniría además por filas que no usa.
 
     ``nombres``/``nifs`` llegan sin normalizar (ya con el maestro preferido
     sobre el crudo y los blancos a ``None``, que es limpieza de pandas y no

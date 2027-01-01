@@ -120,7 +120,10 @@ def test_el_corte_cuenta_los_pares_imposibles_pero_no_los_promedia() -> None:
 def test_el_dossier_dice_con_que_gana_y_cuanto_pesan_sus_mayores(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Un contrato con dos tecnologías cuenta en las dos; con una en el alcance, solo en esa."""
+    """Un contrato con dos tecnologías cuenta en las dos; con una en el alcance, solo en esa.
+
+    El peso de cada una es sobre todo lo ganado, así que no suman 100.
+    """
     actividad = [
         _adjudicacion(1, 60_000) | {"tecnologia": "SAP, MICROSOFT"},
         _adjudicacion(2, 30_000),
@@ -129,9 +132,9 @@ def test_el_dossier_dice_con_que_gana_y_cuanto_pesan_sus_mayores(
     dto = CompetitiveCompanyProfileDTO.model_validate(
         {k: v for k, v in _perfil(monkeypatch, actividad).items() if k != "_exists"}
     )
-    assert [(t.label, t.contratos, t.importe) for t in dto.por_tecnologia] == [
-        ("SAP", 2, 90_000),
-        ("MICROSOFT", 1, 60_000),
+    assert [(t.label, t.contratos, t.importe, t.cuota_empresa_pct) for t in dto.por_tecnologia] == [
+        ("SAP", 2, 90_000, 90),
+        ("MICROSOFT", 1, 60_000, 60),
     ]
     assert dto.totales.pct_mayor_contrato == 60
     assert dto.totales.pct_dos_mayores_contratos == 90

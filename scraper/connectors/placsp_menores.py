@@ -35,8 +35,9 @@ la vista ``licitaciones_canonicas`` (ADR-026), y por tanto sin migración:
 
 Lo que sí alimenta: ``adjudicaciones`` (con su NIF) y, vía la resolución de
 empresas que ``run_connector`` lanza acotada a la fuente, el maestro de
-empresas. Competencia no las cuenta: los competidores, el análisis de una
-empresa y las UTE las excluyen (``excluir_contratos_menores_sql``).
+empresas, con lo que suman en la pestaña Empresas y en los movimientos de las
+vigiladas. Los competidores, el análisis de una empresa y las UTE las excluyen
+(``excluir_contratos_menores_sql``).
 
 **Filtro TI igual que PLACSP**: la misma puerta
 (``scraper.puerta_tecnologica.senal_tecnologica``) sobre el título y todos los

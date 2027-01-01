@@ -602,6 +602,9 @@ y su análisis, 41.
   33.070 adjudicaciones de 2026, y 37 de las 39 de la cuarta empresa con más contratos.
 - **Efecto:** Orange tiene 48 contratos en las dos. El análisis suma los de la PSCP que no
   son menores; la posición en el mercado y la cuota se calculan sobre ese mismo total.
+- Siguen sin cuadrar en dos casos. El ranking cuenta las adjudicaciones sin enlazar al
+  maestro y el análisis no: eran 4 de las 33.070 de 2026. Y el ranking admite filtrar por
+  estado; el análisis, no.
 - La clave `technology_observed` del servicio se conserva: nombra este universo, no la
   columna `analysis_universe`.
 - Cambian con él otros dos consumidores. El perfil que se propone a una organización
@@ -612,7 +615,7 @@ y su análisis, 41.
   sin filtros sale precalculada.
 - La pestaña UTE queda fuera: cuenta todo lo adjudicado menos los menores de PLACSP.
 - `cuota_mercado`, `concentracion_hhi` y las bajas por segmento siguen con el predicado
-  estrecho: ninguna pantalla las enseña ya junto al ranking.
+  estrecho. La pantalla anterior al rediseño las enseña junto al ranking; la nueva, no.
 - La comunidad del ranking pasa a ser la del contrato. `adjudicaciones.ccaa` es la sede de
   quien gana: filtrar por Andalucía daba las empresas andaluzas, no quién gana allí. Vale
   también para `/competitive/partners`; la pestaña UTE sigue filtrando por la sede.

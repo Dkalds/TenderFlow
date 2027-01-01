@@ -16,6 +16,7 @@ import pandas as pd
 from pydantic import BaseModel, Field
 
 from services.classification import cpv_nombre
+from shared.dates import ANIO_MINIMO_PLAUSIBLE
 
 GROUP_KEY = "_competitor_key"
 
@@ -143,10 +144,10 @@ def ventana_anterior(desde: date | None, hasta: date | None, hoy: date) -> tuple
     Se comparan las mismas fechas y no los N días previos porque la contratación
     pública es estacional: un trimestre contra el anterior mide el calendario.
     Un tramo que aún no ha acabado se corta en hoy, para no compararlo con uno
-    entero. Sin principio no hay tramo que mover.
+    entero. Sin principio, o con un año a medio teclear, no hay tramo que mover.
     """
     fin = min(hasta or hoy, hoy)
-    if desde is None or desde > fin:
+    if desde is None or desde > fin or desde.year < ANIO_MINIMO_PLAUSIBLE:
         return None
 
     def antes(dia: date, anios: int) -> date:
@@ -352,7 +353,7 @@ def _segmentos_de(
     resultado = []
     for valor, count, importe, baja_media, comparables in totales.itertuples(name=None):
         empresas = de_empresas.loc[valor]
-        lideres = empresas[empresas["importe"] > 0].head(_LIDERES)
+        lideres = empresas[(empresas["importe"] > 0) & (importe > 0)].head(_LIDERES)
         resultado.append(
             SegmentoCompetencia(
                 dimension=dimension,

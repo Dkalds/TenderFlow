@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Literal
 
 import pandas as pd
@@ -26,7 +26,7 @@ from services.analytics._competitors_detalle import (
 )
 from services.normalization import nif_de_relleno, normalize_nif, parse_ute_members
 from services.precalculo import Precalculo
-from shared.dates import hoy_peninsular
+from shared.dates import ANIO_MINIMO_PLAUSIBLE, hoy_peninsular
 from shared.normalization import NIF_TEXTOS_DE_RELLENO
 
 log = get_logger(__name__)
@@ -165,8 +165,8 @@ class CompetitorResult(BaseModel):
     anterior: PeriodoAnterior | None = None
     """El mismo tramo del año anterior.
 
-    ``None`` si el filtro no tiene principio, si no hubo adjudicaciones entonces o
-    si uno de los dos tramos llega a ``limite_filas``: comparar una muestra con un
+    ``None`` si el filtro no tiene principio, si no hay adjudicaciones ahora o no las
+    hubo entonces, o si uno de los dos tramos llega a ``limite_filas``: comparar una muestra con un
     periodo entero daría un cambio que no existe.
     """
 
@@ -418,7 +418,14 @@ def _cargar_filas(
     if not rows:
         return pd.DataFrame(), truncado
     df = pd.DataFrame(rows, columns=_COLUMNAS)
-    df["fecha_adjudicacion"] = pd.to_datetime(df["fecha_adjudicacion"], errors="coerce", utc=True)
+    fechas = pd.to_datetime(df["fecha_adjudicacion"], errors="coerce", utc=True)
+    # Las fuentes publican alguna del año 26 o de 2033: cuenta como sin fecha.
+    plausibles = fechas.between(
+        pd.Timestamp(f"{ANIO_MINIMO_PLAUSIBLE}-01-01", tz="UTC"),
+        pd.Timestamp(hoy_peninsular() + timedelta(days=1), tz="UTC"),
+        inclusive="left",
+    )
+    df["fecha_adjudicacion"] = fechas.where(plausibles)
     df["importe"] = pd.to_numeric(df["importe_adjudicado"], errors="coerce")
     return df, truncado
 
