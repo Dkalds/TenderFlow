@@ -42,11 +42,11 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import date
 from functools import partial
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -67,6 +67,7 @@ from services.normas import (
     categoria_en_duda,
     misma_norma,
     normas_de,
+    plegar,
     sin_acreditar,
 )
 from services.organizations import alcance_resuelto
@@ -111,12 +112,7 @@ ChecklistFamilia = Literal[
     "team_requirements",
 ]
 
-_FAMILIAS: tuple[ChecklistFamilia, ...] = (
-    "certifications",
-    "economic_solvency",
-    "technical_solvency",
-    "team_requirements",
-)
+FAMILIAS: tuple[ChecklistFamilia, ...] = get_args(ChecklistFamilia)
 
 _ETIQUETAS: dict[ChecklistFamilia, str] = {
     "certifications": "Certificaciones",
@@ -240,7 +236,7 @@ def _contiene(texto: str, aguja: str) -> bool:
     el pliego escribe «certificado ISO 27001 vigente» y la organización
     declara «ISO 27001». Exigir igualdad exacta no casaría ninguna de las dos.
     """
-    aguja_plegada = fold_text(aguja).strip()
+    aguja_plegada = plegar(aguja).strip()
     if not aguja_plegada:
         return False
     es_norma = bool(normas_de(aguja))
@@ -250,8 +246,8 @@ def _contiene(texto: str, aguja: str) -> bool:
         delante = r"(?<![a-z])" if aguja_plegada[0].isalnum() else ""  # «ASP.NET» lleva «.NET»
         detras = r"(?!\w)" if es_norma else r"(?:s|v?\d+)?(?![a-z])"
         entera = rf"{delante}{re.escape(aguja_plegada)}{detras}"
-        return re.search(entera, fold_text(texto)) is not None
-    return aguja_plegada in fold_text(texto)
+        return re.search(entera, plegar(texto)) is not None
+    return aguja_plegada in plegar(texto)
 
 
 def _coincidencias[T](texto: str, declarados: list[T], nombre: Callable[[T], str]) -> list[T]:
@@ -925,7 +921,8 @@ def _perfil_que_encaja(
 
 
 def _contar(n: float, uno: str, varios: str) -> str:
-    return f"{n:g} {uno if n == 1 else varios}"
+    # Un entero desmedido no cabe en un ``float``, que es lo que pide «:g».
+    return f"{n if isinstance(n, int) else f'{n:g}'} {uno if n == 1 else varios}"
 
 
 def _evaluar_equipo(
@@ -1081,6 +1078,7 @@ def evaluate(
     oficiales: CondicionesOficiales | None = None,
     lote_numero: str | None = None,
     fecha_presentacion: date | None = None,
+    solo: Collection[ChecklistFamilia] = FAMILIAS,
 ) -> GoNoGoChecklist:
     """Contrasta una ficha contra un perfil. Función pura: ni lee ni escribe BD.
 
@@ -1091,7 +1089,8 @@ def evaluate(
     traen solvencia económica o técnica, esa familia se contrasta con ellas y
     no con la ficha. ``lote_numero`` acota sus requisitos al lote de la
     oportunidad. ``fecha_presentacion`` es la fecha límite de la licitación:
-    con ella, una certificación que caduca antes no cuenta como vigente.
+    con ella, una certificación que caduca antes no cuenta como vigente. ``solo``
+    deja fuera las familias que no hace falta contrastar.
     """
     facts = record.facts if record is not None else None
     if facts is None:
@@ -1121,19 +1120,24 @@ def evaluate(
     clas_acreditada = _clasificacion_acreditadora(
         clas_oficiales, capabilities, hoy, fecha_presentacion
     )
-    por_familia: dict[ChecklistFamilia, list[ChecklistItem]] = {
-        "certifications": _evaluar_certificaciones(facts, capabilities, hoy, fecha_presentacion),
-        "economic_solvency": _evaluar_solvencia_economica(
+    contrastes: dict[ChecklistFamilia, Callable[[], list[ChecklistItem]]] = {
+        "certifications": lambda: _evaluar_certificaciones(
+            facts, capabilities, hoy, fecha_presentacion
+        ),
+        "economic_solvency": lambda: _evaluar_solvencia_economica(
             economica, capabilities, clasificacion_acreditada=clas_acreditada
         ),
-        "technical_solvency": _evaluar_solvencia_tecnica(
+        "technical_solvency": lambda: _evaluar_solvencia_tecnica(
             tecnica, capabilities, hoy, clasificacion_acreditada=clas_acreditada
         ),
-        "team_requirements": _evaluar_equipo(facts, capabilities),
+        "team_requirements": lambda: _evaluar_equipo(facts, capabilities),
+    }
+    por_familia = {
+        familia: contrastar() for familia, contrastar in contrastes.items() if familia in solo
     }
 
     familias: list[ChecklistFamiliaResultado] = []
-    for familia in _FAMILIAS:
+    for familia in por_familia:
         items = por_familia[familia] or [_sin_hechos(familia)]
         familias.append(
             ChecklistFamiliaResultado(

@@ -15,12 +15,13 @@ from __future__ import annotations
 
 import math
 from collections import Counter, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
+from functools import cache
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from db.connection import lecturas_agrupadas
 from db.repositories.condiciones_oficiales import CondicionesOficialesRepository
@@ -33,6 +34,7 @@ from services.condiciones_oficiales import VOLUMEN_NEGOCIOS
 from services.digest_pliego import capacidad_declarada, solvencia_publicada
 from services.documentos_kit import DocumentoDeEmpresa, documentos_de_empresa
 from services.go_no_go import (
+    FAMILIAS,
     ChecklistFamilia,
     ChecklistItem,
     evaluate,
@@ -59,6 +61,8 @@ from shared.tender_facts import TenderFactSheetRecord
 MAX_LICITACIONES = 400
 #: Cuántas propuestas de «¿y si tuvieras…?» se enseñan.
 MAX_OPCIONES = 6
+#: Una cifra mayor es un error de lectura, no una solvencia.
+_TOPE_IMPORTE = 1e12
 
 #: Las que pide solo el pliego que las nombra; el resto del papeleo lo piden todos.
 _SEGUN_EL_PLIEGO = frozenset({"certificacion_tecnica", "clasificacion_empresarial"})
@@ -159,7 +163,12 @@ class _Pliego:
     oficiales: CondicionesOficiales | None
     cierra: date | None
 
-    def items(self, capacidad: OrganizationCapabilities, hoy: date) -> list[ChecklistItem]:
+    def items(
+        self,
+        capacidad: OrganizationCapabilities,
+        hoy: date,
+        solo: Collection[ChecklistFamilia] = FAMILIAS,
+    ) -> list[ChecklistItem]:
         """Los requisitos contrastados. El orden depende del pliego, no del perfil."""
         checklist = evaluate(
             licitacion_id=self.licitacion_id,
@@ -169,6 +178,7 @@ class _Pliego:
             hoy=hoy,
             oficiales=self.oficiales,
             fecha_presentacion=self.cierra,
+            solo=solo,
         )
         return [
             i for familia in checklist.familias if not familia.sin_hechos for i in familia.items
@@ -197,6 +207,21 @@ class _Propuesta:
             OrganizationTeamProfile: "perfiles_equipo",
         }[type(nueva)]
         return capacidad.model_copy(update={campo: [*getattr(capacidad, campo), nueva]})
+
+    def puede_cambiar(self) -> Collection[ChecklistFamilia]:
+        """Las familias que hay que volver a contrastar con esto puesto."""
+        match self.acreditacion:
+            case OrganizationCertification(tipo="clasificacion_empresarial"):
+                # Suple también las solvencias, económica y técnica.
+                return {"certifications", "economic_solvency", "technical_solvency"}
+            case OrganizationCertification():
+                return {"certifications"}
+            case OrganizationFacturacion():
+                return {"economic_solvency"}
+            case OrganizationReferencia():
+                return {"technical_solvency"}
+            case OrganizationTeamProfile():
+                return {"team_requirements"}
 
 
 def _sin_declarar(capacidad: OrganizationCapabilities) -> set[ChecklistFamilia]:
@@ -244,7 +269,7 @@ def _cifras(
                 if s.clase == clase
                 and (clase == "tecnica" or s.tipo_codigo in (None, VOLUMEN_NEGOCIOS))
             ]
-        if (mayor := max(cifras, default=0)) > 0:
+        if (mayor := max((c for c in cifras if c < _TOPE_IMPORTE), default=0)) > 0:
             salida[lic] = mayor
     return salida
 
@@ -270,7 +295,6 @@ def _propuestas(frenados: _Frenados, hoy: date) -> dict[str, list[_Propuesta]]:
     }
     for lic, pares in exigidas.items():
         for requisito, norma in pares:
-            ambito: Literal["company", "team"] = "team" if requisito.scope == "team" else "company"
             if norma and norma.clave == ENS and niveles:
                 nombres = [
                     f"ENS, categoría {NIVELES_ENS[nivel]}"
@@ -288,14 +312,21 @@ def _propuestas(frenados: _Frenados, hoy: date) -> dict[str, list[_Propuesta]]:
                 if parsear_clasificacion(nombres[0])
                 else "certificacion_tecnica"
             )
-            por_lic[lic] += [
-                _Propuesta(
-                    f"cert:{fold_text(nombre)}",
-                    nombre,
-                    OrganizationCertification(nombre=nombre, ambito=ambito, tipo=tipo),
-                )
-                for nombre in nombres
-            ]
+            # La clasificación es de la empresa aunque el pliego la pida al equipo.
+            del_equipo = requisito.scope == "team" and tipo == "certificacion_tecnica"
+            try:
+                por_lic[lic] += [
+                    _Propuesta(
+                        f"cert:{fold_text(nombre)}",
+                        nombre,
+                        OrganizationCertification(
+                            nombre=nombre, ambito="team" if del_equipo else "company", tipo=tipo
+                        ),
+                    )
+                    for nombre in nombres
+                ]
+            except ValidationError:  # un nombre en blanco: no hay nada que declarar
+                continue
 
     # Solvencias: una sola cifra para todos, la que ya abre la mitad de los que frena.
     anio = hoy.year - 1
@@ -333,18 +364,22 @@ def _propuestas(frenados: _Frenados, hoy: date) -> dict[str, list[_Propuesta]]:
             roles[clave] = (
                 rol,
                 max(anios, min(perfil.minimum_years or 0.0, 60.0)),
-                max(cantidad, perfil.quantity or 1),
+                max(cantidad, min(perfil.quantity or 1, 9999)),
             )
             con_rol[lic].add(clave)
     for lic, claves in con_rol.items():
         for clave in sorted(claves):
             rol, anios, cantidad = roles[clave]
+            try:
+                perfil_propuesto = OrganizationTeamProfile(rol=rol, anios=anios, cantidad=cantidad)
+            except ValidationError:  # un rol en blanco: no hay nada que declarar
+                continue
             experiencia = f" con {anios:g} años de experiencia" if anios else ""
             por_lic[lic].append(
                 _Propuesta(
                     f"equipo:{clave}",
                     f"{rol}{experiencia}" + (f", {cantidad} personas" if cantidad > 1 else ""),
-                    OrganizationTeamProfile(rol=rol, anios=anios, cantidad=cantidad),
+                    perfil_propuesto,
                 )
             )
     return por_lic
@@ -388,8 +423,10 @@ def construir_alcance(
         cubren[lic] = defaultdict(list)
         for propuesta in {p.id: p for p in posibles}.values():
             catalogo[propuesta.id] = propuesta
-            puestos = pliegos[lic].items(propuesta.con(capacidad), hoy)
-            for i, (antes, ahora) in enumerate(zip(items[lic], puestos, strict=True)):
+            solo = propuesta.puede_cambiar()
+            puestos = pliegos[lic].items(propuesta.con(capacidad), hoy, solo)
+            previos = [(i, item) for i, item in enumerate(items[lic]) if item.familia in solo]
+            for (i, antes), ahora in zip(previos, puestos, strict=True):
                 if not puede_frenar(antes):
                     continue
                 # Sin cita del pliego nunca sale como cumplido: se mira a mano.
@@ -517,13 +554,20 @@ def _papeles(
         key=lambda par: (par[0], par[1]["pursuit_id"]),
     )
 
+    @cache
+    def no_llegan(lic: str) -> set[str | None]:
+        """Lo declarado que ese pliego nombra y no le vale."""
+        if (pliego := pliegos.get(lic)) is None:
+            return set()
+        return {
+            item.dato_organizacion
+            for item in pliego.items(capacidad, hoy, {"certifications"})
+            if item.veredicto == "no_cumple"
+        }
+
     def la_pide(oferta: AgendaPursuitRow, papel: OrganizationCertification) -> bool:
-        if papel.tipo not in _SEGUN_EL_PLIEGO:
-            return True
-        pliego = pliegos.get(oferta["licitacion_id"])
-        return pliego is not None and any(
-            item.dato_organizacion == papel.nombre and item.veredicto == "no_cumple"
-            for item in pliego.items(capacidad, hoy)
+        return papel.tipo not in _SEGUN_EL_PLIEGO or papel.nombre in no_llegan(
+            oferta["licitacion_id"]
         )
 
     # Del mismo papel administrativo solo cuenta el que más dura: el anterior ya está renovado.

@@ -426,6 +426,91 @@ def test_una_clasificacion_empresarial_se_propone_como_lo_que_es():
     assert {o.nombre: o.abre for o in alcance.opciones}[clasificacion] == 1
 
 
+@pytest.mark.parametrize(
+    "raro",
+    [
+        {"team_requirements": [hecho("Agentes", role="Agente", quantity=10_000)]},
+        {"team_requirements": [hecho("Agentes", role="Agente", quantity=10**400)]},
+        {"team_requirements": [hecho("Perfil", role="  ", quantity=2)]},
+        {"team_requirements": [hecho("Perfil", role="Jefe\x00", quantity=2)]},
+        {"certifications": [hecho("Certificado", name="  ", scope="company")]},
+        {
+            "certifications": [
+                hecho("Clasificación", name="Grupo V, Subgrupo 2, Categoría 3", scope="team")
+            ]
+        },
+        {"economic_solvency": [hecho(f"Volumen anual de {'9' * 400} euros")]},
+        {"economic_solvency": [hecho("Volumen anual", amount_eur=float("inf"))]},
+    ],
+)
+def test_un_dato_raro_de_un_pliego_no_deja_sin_alcance(raro: dict[str, Any]):
+    alcance = _alcance(
+        [_pliego("RARO", **raro), _pliego("ISO", certifications=[_cert("ISO 9001")])]
+    )
+
+    assert alcance.total == 2
+    assert {o.nombre: o.abre for o in alcance.opciones}["ISO 9001"] == 1
+
+
+def test_el_alcance_no_repite_trabajo_con_un_perfil_lleno(monkeypatch: pytest.MonkeyPatch):
+    """Cada texto se pliega una vez, y cada propuesta mira solo lo que puede cambiar."""
+    from services import go_no_go
+    from shared import normalization
+
+    plegados: list[str] = []
+    equipos: list[int] = []
+    sin_tildes, evaluar_equipo = normalization.sin_tildes, go_no_go._evaluar_equipo
+    monkeypatch.setattr(
+        normalization, "sin_tildes", lambda texto: plegados.append(texto) or sin_tildes(texto)
+    )
+    monkeypatch.setattr(
+        go_no_go, "_evaluar_equipo", lambda *a: equipos.append(1) or evaluar_equipo(*a)
+    )
+    pliegos = [
+        _pliego(
+            f"L{i}",
+            certifications=[_cert(f"Certificado de fabricante {i}-{j}") for j in range(3)],
+            team_requirements=[hecho(f"Perfil {j}", role=f"Consultor {i}-{j}") for j in range(3)],
+        )
+        for i in range(5)
+    ]
+    ofertas = [
+        {
+            "pursuit_id": i,
+            "licitacion_id": f"L{i % 5}",
+            "titulo": "Oferta",
+            "organo": None,
+            "tender_deadline": "2026-11-10",
+            "status": "preparing",
+        }
+        for i in range(20)
+    ]
+
+    _alcance(
+        pliegos,
+        ofertas=ofertas,
+        certificaciones=[
+            {"nombre": f"Propio {j}", "vigente_hasta": "2026-10-20"} for j in range(50)
+        ],
+        perfiles_equipo=[{"rol": f"Rol {j}", "anios": 1, "cantidad": 1} for j in range(50)],
+    )
+
+    # 130 textos distintos entre los pliegos y el perfil, más las propuestas.
+    assert len(plegados) < 400
+    # Una vez cada pliego, más una por cada perfil que se le propone.
+    assert len(equipos) == 5 + 15
+
+
+def test_de_un_texto_largo_no_se_guarda_nada(monkeypatch: pytest.MonkeyPatch):
+    from services import normas
+
+    leidos: list[str] = []
+    leer = normas._recordar(lambda texto: leidos.append(texto) or len(texto))
+    for texto in ("ISO 9001", "x" * 5_000):
+        assert (leer(texto), leer(texto)) == (len(texto), len(texto))
+    assert [len(texto) for texto in leidos] == [8, 5_000, 5_000]
+
+
 def test_un_papel_ya_renovado_no_avisa():
     oferta = {
         "pursuit_id": 1,
