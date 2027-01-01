@@ -121,7 +121,7 @@ export type Columna = Dimension | Magnitud;
 
 export const esDimension = (c: string): c is Dimension => (DIMENSIONES as readonly string[]).includes(c);
 
-const esLugar = (c: Columna | undefined) => c === "ccaa" || c === "provincia";
+export const esLugar = (c: Columna) => c === "ccaa" || c === "provincia";
 
 /**
  * La comunidad y la provincia son un solo filtro: una provincia acota la comunidad de la
@@ -139,9 +139,12 @@ function enLugar({ valores, provincias }: Fila, { ccaa, provincia }: Filtros["co
   return elegidas.includes(suya) || (entera && !acotada && elegidas.length > 0);
 }
 
-/** ¿Pasa la fila los filtros? Con `salvo`, todos menos el de esa columna: es lo que cuenta su reparto. */
+/**
+ * ¿Pasa la fila los filtros? Con `salvo`, todos menos el de esa columna: es lo que cuenta
+ * su reparto. Del lugar solo se salta lo excluido, porque lo elegido va en las dos columnas.
+ */
 export function pasa(fila: Fila, filtros: Filtros, salvo?: Columna): boolean {
-  if (!esLugar(salvo) && !enLugar(fila, filtros.cortes)) return false;
+  if (!enLugar(fila, filtros.cortes)) return false;
   for (const d of DIMENSIONES) {
     if (d === salvo) continue;
     const { si, no } = filtros.cortes[d];
@@ -202,7 +205,13 @@ export function conValor(
 ): Filtros {
   const { si, no } = filtros.cortes[d];
   const sinEl = (lista: readonly string[]) => lista.filter((v) => v !== valor);
-  if (gesto === "solo") return conCorte(filtros, d, { si: [valor], no: sinEl(no) });
+  if (gesto === "solo") {
+    const solo = conCorte(filtros, d, { si: [valor], no: sinEl(no) });
+    // Las que no dicen su provincia se quedan en la comunidad elegida: por sí solo no es un sitio.
+    if (!esLugar(d) || (d === "provincia" && valor === SIN_DATO)) return solo;
+    const otra = d === "ccaa" ? "provincia" : "ccaa";
+    return conCorte(solo, otra, { ...filtros.cortes[otra], si: [] });
+  }
   if (gesto === "excluye") {
     return conCorte(filtros, d, { si: sinEl(si), no: no.includes(valor) ? sinEl(no) : [...no, valor] });
   }

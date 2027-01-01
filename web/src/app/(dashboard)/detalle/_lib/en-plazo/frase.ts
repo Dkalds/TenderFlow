@@ -8,6 +8,7 @@ import {
   conCorte,
   diaDeNumero,
   DIMENSIONES,
+  esLugar,
   filtrada,
   MAGNITUDES,
   SIN_FILTROS,
@@ -34,7 +35,9 @@ const DIA_SEMANA = `(${DIAS_SEMANA.join("|")})`;
 const DE_IMPORTE = "(?:(?:con |de )?(?:(?:un |el )?(?:presupuesto|importe|valor) ))?";
 /** «Licencias 2026 a 2027»: un número suelto que puede ser un año, sin unidad ni moneda, no es un importe. */
 const ANIO = String.raw`(?!(?:19|20)\d\d(?!\d|[.,]\d|\s*(?:mil|millon|millones|k|m|€|eur|euros)(?![a-z])))`;
-const IMPORTE = `${ANIO}${String.raw`(\d[\d.,]*)\s*(mil(?!l)|k|millones|millon|m)?(?:\s*(?:€|euros|eur))?(?![a-z\d])`}`;
+const CIFRA = String.raw`(\d[\d.,]*)\s*(mil(?!l)|k|millones|millon|m)?(?:\s*(€|euros|eur))?(?![a-z\d])`;
+const IMPORTE = `${ANIO}${CIFRA}`;
+const CIERRAN = "(?:que )?(?:cierran? |cierren? )?";
 
 function importe(cifra: string, unidad: string | undefined): number {
   const n = Number.parseFloat(cifra.replace(/\.(?=\d{3})/g, "").replace(",", "."));
@@ -45,6 +48,17 @@ function importe(cifra: string, unidad: string | undefined): number {
 const esImporte = (v: number, unidad: string | undefined) => Number.isFinite(v) && (!!unidad || v >= 1000);
 
 const primerDiaDeMes = (anio: number, mes: number) => Date.UTC(anio, mes, 1) / 86_400_000;
+
+/** El primer «15 de enero» desde `primero`: los plazos miran adelante, y uno que ya pasó es el del año siguiente. */
+function diaDelMes(dia: string, mes: string, primero: number): number {
+  const anio = Number(diaDeNumero(primero).slice(0, 4));
+  const en = (a: number) => primerDiaDeMes(a, numeroMes(mes)) + Number(dia) - 1;
+  return en(anio) < primero ? en(anio + 1) : en(anio);
+}
+
+/** El primer «viernes» desde `primero`, él incluido. El día 0 fue jueves. */
+const diaDeLaSemana = (nombre: string, primero: number) =>
+  primero + ((((DIAS_SEMANA.indexOf(nombre) - 3 - primero) % 7) + 7) % 7);
 
 /** Lo que niega al nombre que lleva detrás, con lo que cabe entre medias: «no quiero ver nada de SAP». */
 const NIEGA =
@@ -76,12 +90,17 @@ export function leerFrase(frase: string, terminos: readonly Termino[], hoy: numb
   comer("(?:publicadas? |nuevas )(?:de |desde )?(hoy|ayer|esta semana)", (cuando) => {
     filtros.tramos.publicacion = [cuando === "hoy" ? hoy : cuando === "ayer" ? hoy - 1 : finDeSemana(hoy) - 6, null];
   });
-  const rango = (a: string, ua: string, b: string, ub: string) => {
-    const [desde, hasta] = [importe(a, ua || ub), importe(b, ub)];
-    if (!esImporte(hasta, ub)) return false;
-    filtros.tramos.importe = [Math.min(desde, hasta), Math.max(desde, hasta)];
-  };
-  comer(`${DE_IMPORTE}(?:de )?entre ${IMPORTE} y ${IMPORTE}`, rango);
+  // Sin el «entre», solo una unidad o una moneda dicen que es dinero: «expediente 1234-5678», «1500 a 3000 usuarios».
+  const rango =
+    (conEntre: boolean) =>
+    (...[a, ua, moneda, b, ub, otra]: string[]) => {
+      const pareceAnio = [a, b].some((n) => /^(19|20)\d\d$/.test(n));
+      const esDinero = ua || moneda || ub || otra || (conEntre && !pareceAnio);
+      const [desde, hasta] = [importe(a, ua || ub), importe(b, ub)];
+      if (!esDinero || !esImporte(hasta, ub)) return false;
+      filtros.tramos.importe = [Math.min(desde, hasta), Math.max(desde, hasta)];
+    };
+  comer(`${DE_IMPORTE}(?:de )?entre ${CIFRA} y ${CIFRA}`, rango(true));
   comer("(?:con )?(?:un )?score (?:(?:de|desde|mas|por|encima|minimo|al|que) )*(\\d{1,3})(?: o mas)?", (n) => {
     filtros.tramos.score = [Math.min(100, Number(n)), null];
   });
@@ -118,38 +137,43 @@ export function leerFrase(frase: string, terminos: readonly Termino[], hoy: numb
     );
   comer("(?:que )?(?:cierran? |cierren? )?(?:en )?este mes", () => mes(0));
   comer("(?:que )?(?:cierran? |cierren? )?(?:en )?(?:el )?(?:mes que viene|proximo mes)", () => mes(1));
-  // «Antes del 20 de enero» y «desde el 3 de febrero», las dos si vienen las dos.
-  const conDia = (patron: string, poner: (dia: number) => void, primero = hoy) =>
-    comer(`(?:que )?(?:cierran? |cierren? )?${patron} (\\d{1,2})(?: de)? ${MES}`, (d, nombre) => {
-      const m = numeroMes(nombre);
-      let dia = primerDiaDeMes(anio, m) + Number(d) - 1;
-      // Los plazos miran adelante: un día que ya pasó es el del año que viene.
-      if (dia < primero) dia = primerDiaDeMes(anio + 1, m) + Number(d) - 1;
-      poner(dia);
-    });
+  // «El viernes 15 de enero»: manda la fecha.
+  const sobra = new RegExp(`(?<![a-z\\d])${DIA_SEMANA},?(?= \\d{1,2}(?: de)? ${MES}(?![a-z\\d]))`, "g");
+  resto = resto.replace(sobra, (todo) => " ".repeat(todo.length));
+  comer(
+    `${CIERRAN}(?:entre el|del) +(\\d{1,2})(?: de ${MES})? (?:y el|al) +(\\d{1,2})(?: de)? ${MES}`,
+    (a, mesDeA, b, mesDeB) => {
+      const hasta = diaDelMes(b, mesDeB, hoy);
+      // «Del 28 de diciembre al 8 de enero»: el anterior a ese, aunque ya haya pasado.
+      cierre(diaDelMes(a, mesDeA || mesDeB, hasta - 364), hasta);
+    },
+  );
+  comer(`${CIERRAN}(?:entre el|del) ${DIA_SEMANA} (?:y el|al) ${DIA_SEMANA}`, (a, b) => {
+    const desde = diaDeLaSemana(a, hoy);
+    cierre(desde, diaDeLaSemana(b, desde));
+  });
+  /** «Antes del 20 de enero», «desde el lunes»: `primero` es el primer día que puede ser. */
+  const conDia = (patron: string, poner: (dia: number) => void, primero = hoy) => {
+    comer(`${CIERRAN}${patron} +(\\d{1,2})(?: de)? ${MES}`, (d, nombre) => poner(diaDelMes(d, nombre, primero)));
+    comer(`${CIERRAN}${patron}( proximo| este)? ${DIA_SEMANA}( que viene)?`, (cual, nombre, queViene) =>
+      poner(diaDeLaSemana(nombre, cual === " proximo" || queViene ? Math.max(primero, hoy + 1) : primero)),
+    );
+  };
   conDia("(?:desde el|a partir del|despues del)", (dia) => cierre(dia, null));
+  // «Desde el lunes hasta el viernes»: el viernes de detrás de ese lunes.
+  const [desdeEl] = filtros.tramos.cierre;
+  const primero = Math.max(hoy, desdeEl ?? hoy);
   // «Antes del» día de hoy ya no queda nada en plazo.
-  conDia("antes del", (dia) => cierre(filtros.tramos.cierre[0], dia - 1), hoy + 1);
-  conDia("(?:hasta el|como tarde el)", (dia) => cierre(filtros.tramos.cierre[0], dia));
-  conDia("el", (dia) => cierre(dia, dia));
-  comer(`(?:que )?(?:cierran? |cierren? )?en ${MES}`, (nombre) => {
+  conDia("antes del", (dia) => cierre(desdeEl, dia - 1), primero + 1);
+  conDia("(?:hasta el|como tarde el)", (dia) => cierre(desdeEl, dia), primero);
+  conDia("(?:el|este)", (dia) => cierre(dia, dia));
+  comer(`${CIERRAN}en ${MES}`, (nombre) => {
     const m = numeroMes(nombre);
     const enAnio = m < mesActual - 1 ? anio + 1 : anio;
     cierre(primerDiaDeMes(enAnio, m), primerDiaDeMes(enAnio, m + 1) - 1);
   });
-  // «Que cierren el viernes»: el primero que venga, hoy incluido.
-  const conDiaDeLaSemana = (patron: string, poner: (dia: number) => void, primero = hoy) =>
-    comer(`(?:que )?(?:cierran? |cierren? )?${patron}(?: proximo| este)? ${DIA_SEMANA}(?: que viene)?`, (nombre) => {
-      // El día 0 fue jueves.
-      const faltan = DIAS_SEMANA.indexOf(nombre) - ((((primero + 3) % 7) + 7) % 7);
-      poner(primero + ((faltan + 7) % 7));
-    });
-  conDiaDeLaSemana("(?:desde el|a partir del|despues del)", (dia) => cierre(dia, null));
-  conDiaDeLaSemana("antes del", (dia) => cierre(filtros.tramos.cierre[0], dia - 1), hoy + 1);
-  conDiaDeLaSemana("(?:hasta el|como tarde el)", (dia) => cierre(filtros.tramos.cierre[0], dia));
-  conDiaDeLaSemana("(?:el|este)", (dia) => cierre(dia, dia));
   // «De 100 a 300 mil euros», sin el «entre».
-  comer(`${DE_IMPORTE}(?:de )?${IMPORTE}(?: a | ?[-–] ?)${IMPORTE}`, rango);
+  comer(`${DE_IMPORTE}(?:de )?${CIFRA}(?: a | ?[-–] ?)${CIFRA}`, rango(false));
   comer(
     `${DE_IMPORTE}(?:de )?(?:mas de|desde|minimo|al menos|a partir de|por encima de|superior a|mayor de|mayor que) ${IMPORTE}`,
     (n, u) => {
@@ -205,10 +229,11 @@ export function leerFrase(frase: string, terminos: readonly Termino[], hoy: numb
 export function sumarLectura(antes: Filtros, { filtros, solo }: Lectura): Filtros {
   // El texto sustituye al de antes: corregir «salesfroce» no es buscar las dos.
   let juntos: Filtros = { ...antes, q: filtros.q || antes.q };
+  const hayLugar = filtros.cortes.ccaa.si.length + filtros.cortes.provincia.si.length > 0;
   for (const d of DIMENSIONES) {
     const { si, no } = filtros.cortes[d];
-    if (!si.length && !no.length) continue;
-    const previos = solo && si.length ? { si: [], no: [] } : antes.cortes[d];
+    const sustituye = solo && (esLugar(d) ? hayLugar : si.length > 0);
+    const previos = sustituye ? SIN_FILTROS.cortes[d] : antes.cortes[d];
     juntos = conCorte(juntos, d, {
       si: [...new Set([...previos.si.filter((v) => !no.includes(v)), ...si])],
       no: [...new Set([...previos.no.filter((v) => !si.includes(v)), ...no])],

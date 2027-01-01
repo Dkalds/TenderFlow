@@ -2,7 +2,7 @@
  * Los repartos que van en la cabecera de cada columna: cuántas licitaciones hay por
  * valor y por tramo, con los demás filtros puestos. Funciones puras, sin React.
  */
-import { pasa, type Dimension, type Fila, type Filtros, type Magnitud, type Tramo } from "./filtros";
+import { conCorte, esLugar, pasa, type Dimension, type Fila, type Filtros, type Magnitud, type Tramo } from "./filtros";
 
 export interface ValorDeColumna {
   valor: string;
@@ -27,7 +27,9 @@ export function valoresDe(filas: readonly Fila[], filtros: Filtros, d: Dimension
   const cuenta = new Map<string, { n: number; total: number }>();
   const cerca = new Set<string>();
   for (const fila of filas) {
-    const pasaLosDemas = (!casan || casan.has(fila.id)) && pasa(fila, filtros, d);
+    // El lugar son dos columnas que se leen juntas: cuenta las que saldrían al elegir también ese sitio.
+    const con = esLugar(d) ? conCorte(filtros, d, { si: [...si, fila.valores[d][0]], no }) : filtros;
+    const pasaLosDemas = (!casan || casan.has(fila.id)) && pasa(fila, con, d);
     if (d === "provincia" && filtros.cortes.ccaa.si.includes(fila.valores.ccaa[0])) cerca.add(fila.valores[d][0]);
     for (const valor of fila.valores[d]) {
       const previo = cuenta.get(valor) ?? { n: 0, total: 0 };

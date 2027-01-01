@@ -20,12 +20,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from urllib.parse import urlencode
 
-from sqlalchemy import ColumnElement, and_, bindparam, literal_column, or_
+from sqlalchemy import and_, or_
 
 from db.repositories.licitaciones.filtros import Clausula
 from db.repositories.renovaciones import casan_con_segmentos
-from db.sql_fragments import fold_expr
-from db.terminos_busqueda import plegar
+from db.sql_fragments import en_provincias_sql
+from db.terminos_busqueda import a_core, plegar
 from services.watchlist_rules import WatchlistRule, clausulas_criterios
 from shared.geo import PROVINCIAS
 from shared.numeric import formatear_euros
@@ -205,8 +205,7 @@ def _de_un_criterio(campo: str, valor: str) -> list[Clausula]:
         if conocida is None:
             # El ámbito de la barra deja escribirla a mano y el catálogo no
             # tiene las de comunidades de una sola provincia («Madrid»): se
-            # compara la columna, que es lo que hace el listado.
-            columna: ColumnElement[str] = literal_column(fold_expr("licitaciones.provincia"))
-            return [columna == bindparam("seg_provincia", plegar(valor), unique=True)]
+            # busca como en el listado.
+            return [a_core(*en_provincias_sql("licitaciones.", [valor]))]
         valor = conocida
     return clausulas_criterios(WatchlistRule.model_validate({campo: valor}))

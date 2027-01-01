@@ -5,6 +5,7 @@ import { EnlaceIr, PanelEmpty } from "@/components/console/panel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { useDataFreshness } from "@/hooks/use-data-freshness";
+import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { hrefHistorico } from "@/lib/enlaces-licitaciones";
 import { formatNumber } from "@/lib/utils";
 import { SHORTCUTS } from "../detalle-columnas";
@@ -19,7 +20,7 @@ import { enfocarTitular, useTrozos } from "./titular";
 export function PieEnPlazo({ mesa, visibles, cuantas }: { mesa: Mesa; visibles: number; cuantas: number }) {
   const { relative } = useDataFreshness();
   // Con la lista vacía ya lo dice el vacío, junto a su propio enlace.
-  const aviso = cuantas > 0 && avisoDeCerradas(mesa.estado.filtros);
+  const aviso = cuantas > 0 && avisoDeCerradas(mesa.estado.filtros, mesa.comunidadDe);
   return (
     <footer className="text-tf-meta text-muted-foreground border-divider bg-background flex flex-none flex-wrap items-center gap-x-4 gap-y-1 border-t px-4 py-2 md:px-6">
       <span className="tf-tnum">
@@ -31,7 +32,9 @@ export function PieEnPlazo({ mesa, visibles, cuantas }: { mesa: Mesa; visibles: 
             : `Las ${formatNumber(visibles)} primeras de ${formatNumber(cuantas)}`}
       </span>
       {relative && <span>Actualizado {relative}</span>}
-      <EnlaceIr href={hrefHistorico(paramsComunes(mesa.estado.filtros))}>Buscar también en las cerradas</EnlaceIr>
+      <EnlaceIr href={hrefHistorico(paramsComunes(mesa.estado.filtros, mesa.comunidadDe))}>
+        Buscar también en las cerradas
+      </EnlaceIr>
       {aviso && <span>{aviso}</span>}
       <span className="ml-auto flex items-center gap-3 max-lg:hidden">
         {SHORTCUTS.map(({ key, label }) => (
@@ -50,6 +53,7 @@ const DE_UN_AVISO = new Set(["q", "tecnologia", "ccaa", "provincia", "procedimie
 /** Ninguna casa: se dice qué filtro quitar y cuántas saldrían, y se ofrece un aviso o mirar en las cerradas. */
 export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
   const { filtros, todas, filas } = mesa;
+  const { data: meta } = useMetaFilters();
   const filtrar = (nuevos: Filtros) => {
     enfocarTitular();
     mesa.filtrar(nuevos);
@@ -67,10 +71,13 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
       return { trozo, n: (buscado ? todas : filas).filter((fila) => pasa(fila, resto)).length };
     })
     .filter(({ n }) => n !== 0);
-  const comunes = paramsComunes(mesa.estado.filtros);
+  const comunes = paramsComunes(mesa.estado.filtros, mesa.comunidadDe);
   // Un aviso admite un valor por criterio, y no lo excluido ni el Score: si algo se quedara fuera, avisaría de otra cosa.
   const escritos = Object.values(escribirFiltros(mesa.estado.filtros)).filter(Boolean);
+  // Las provincias que sabe vigilar son las del catálogo: «Madrid» o «Valencia» las pide por su comunidad.
+  const vigilable = !comunes.provincia || meta?.provincia?.some(({ nombre }) => nombre === comunes.provincia);
   const avisable =
+    vigilable &&
     escritos.length === Object.keys(comunes).length &&
     Object.entries(comunes).every(([param, valor]) => DE_UN_AVISO.has(param) && !valor.includes(","));
   if (puestos(filtros).length === 0) {
@@ -91,7 +98,10 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
       className="py-16"
       title="Ninguna licitación abierta cumple todo eso"
       hint={
-        [salidas.some(({ n }) => n) && "Quitando uno de los filtros sí hay.", avisoDeCerradas(mesa.estado.filtros)]
+        [
+          salidas.some(({ n }) => n) && "Quitando uno de los filtros sí hay.",
+          avisoDeCerradas(mesa.estado.filtros, mesa.comunidadDe),
+        ]
           .filter(Boolean)
           .join(" ") || undefined
       }

@@ -55,8 +55,12 @@ export function leerFiltros(leer: (param: string) => string | null | undefined):
   const vacios = lista(PARAM_VACIOS, ",");
   const cortes = Object.fromEntries(
     DIMENSIONES.map((d): [Dimension, Corte] => {
-      const no = lista(paramFuera(d), separador(d));
-      const si = [...lista(d, separador(d)), ...(vacios.includes(d) ? [SIN_DATO] : [])];
+      // Los enlaces y las vistas de antes traen la provincia como la escribía la fuente: «Valencia/València».
+      const [si, no] = [d, paramFuera(d)].map((param) => {
+        const valores = lista(param, separador(d));
+        return d === "provincia" ? [...new Set(valores.map((v) => v.split("/")[0].trim()))] : valores;
+      });
+      if (vacios.includes(d)) si.push(SIN_DATO);
       return [d, si.length || no.length ? { si, no } : SIN_FILTROS.cortes[d]];
     }),
   ) as Record<Dimension, Corte>;

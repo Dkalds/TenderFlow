@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  aFila,
   conTramo,
   conValor,
   diaNumero,
@@ -15,7 +14,7 @@ import {
 } from "../filtros";
 import { escribirFiltros, leerFiltros, PARAMETROS_FILTROS } from "../filtros-url";
 import { casillasDe, escalaDe, repartoDe, tramoEntre, tramoMovido, valoresALaVista, valoresDe } from "../repartos";
-import { FILAS, HOY, ids, licitacion } from "./fixtures";
+import { FILAS, HOY, ids, LUGARES } from "./fixtures";
 
 const quedan = (filtros: Filtros, salvo?: Columna) => ids(FILAS.filter((f) => pasa(f, filtros, salvo)));
 const deUrl = (url: string) => {
@@ -62,16 +61,6 @@ describe("filtrar", () => {
 });
 
 describe("la comunidad y la provincia son un solo filtro", () => {
-  const CATALANAS = new Set(["Barcelona", "Girona"]);
-  const en = (id: string, ccaa: string | null, provincia: string | null, suyas?: ReadonlySet<string>) =>
-    aFila(licitacion({ id_externo: id, ccaa, provincia }), suyas);
-  const LUGARES = [
-    en("b", "Cataluña", "Barcelona", CATALANAS),
-    en("g", "Cataluña", "Girona", CATALANAS),
-    en("x", "Cataluña", null, CATALANAS),
-    en("m", "Madrid", "Madrid", new Set(["Madrid"])),
-    en("v", "Aragón", "Huesca", new Set(["Huesca"])),
-  ];
   const elegir = (...valores: ["ccaa" | "provincia", string][]) =>
     valores.reduce((filtros, [d, valor]) => conValor(filtros, d, valor, "alterna"), SIN_FILTROS);
   const salen = (...valores: ["ccaa" | "provincia", string][]) =>
@@ -90,6 +79,32 @@ describe("la comunidad y la provincia son un solo filtro", () => {
     expect(salen(["ccaa", "Cataluña"], ["provincia", "Barcelona"], ["provincia", SIN_DATO])).toBe("bx");
     expect(sinDecirProvincia(LUGARES, conValor(barcelona, "provincia", SIN_DATO, "excluye"))).toBeNull();
     expect(sinDecirProvincia(LUGARES, elegir(["ccaa", "Cataluña"]))).toBeNull();
+  });
+
+  it("el número de cada sitio es el de las que salen al pulsarlo", () => {
+    for (const puesto of [
+      SIN_FILTROS,
+      elegir(["ccaa", "Cataluña"]),
+      elegir(["provincia", "Barcelona"]),
+      elegir(["ccaa", "Madrid"], ["provincia", "Barcelona"]),
+    ]) {
+      for (const d of ["ccaa", "provincia"] as const) {
+        for (const { valor, n, dentro } of valoresDe(LUGARES, puesto, d)) {
+          const con = dentro ? puesto : conValor(puesto, d, valor, "alterna");
+          const suyas = LUGARES.filter((fila) => fila.valores[d][0] === valor && pasa(fila, con));
+          expect([d, valor, n]).toEqual([d, valor, suyas.length]);
+        }
+      }
+    }
+  });
+
+  it("«solo» deja ese sitio y ninguno más, aunque el otro esté en la otra columna", () => {
+    const quedan = (filtros: Filtros) => ids(LUGARES.filter((fila) => pasa(fila, filtros)));
+    const puesto = elegir(["ccaa", "Madrid"], ["provincia", "Barcelona"]);
+    expect(quedan(conValor(puesto, "ccaa", "Aragón", "solo"))).toBe("v");
+    expect(quedan(conValor(puesto, "provincia", "Girona", "solo"))).toBe("g");
+    // Las que no dicen su provincia, dentro de la comunidad que estuviera elegida.
+    expect(quedan(conValor(elegir(["ccaa", "Cataluña"]), "provincia", SIN_DATO, "solo"))).toBe("x");
   });
 
   it("en la lista de provincias, primero las de la comunidad elegida", () => {
@@ -120,6 +135,10 @@ describe("la URL", () => {
 
   it("ignora lo que no es una cifra ni una fecha", () => {
     expect(deUrl("importe_min=abc&score_max=-3&cierre_desde=2027-02-31&fecha_desde=ayer")).toEqual(SIN_FILTROS);
+  });
+
+  it("entiende la provincia como se escribía en los enlaces de antes", () => {
+    expect(deUrl("provincia=Valencia/València,Valencia").cortes.provincia.si).toEqual(["Valencia"]);
   });
 
   it("no le pide al servidor lo que rechazaría: una etiqueta que no es un número o un texto larguísimo", () => {
