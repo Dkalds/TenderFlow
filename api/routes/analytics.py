@@ -25,7 +25,12 @@ from api.techo_analitica import techo_sentencia_analitica
 from api.tenancy import require_organization
 from db.connection import lecturas_agrupadas
 from services.analytics.compare import CompareFilters, CompareResult, get_compare_periods
-from services.analytics.competitors import CompetitorFilters, CompetitorResult, get_competitors
+from services.analytics.competitors import (
+    CompetitorFilters,
+    CompetitorResult,
+    Orden,
+    get_competitors,
+)
 from services.analytics.geography import GeoFilters, GeoResult, get_geography
 from services.analytics.mercado import MercadoResult, get_mercado
 from services.analytics.organo_detail import (
@@ -251,11 +256,17 @@ def geography(
 def competitors(
     fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
     fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),
-    ccaa: str | None = Query(default=None, description="Filter by CCAA"),
+    ccaa: str | None = Query(
+        default=None, description="Filter by the contract's CCAA, not the winner's headquarters"
+    ),
     tecnologia: str | None = Query(default=None, description="Filter by technology"),
     estado: str | None = Query(default=None, description="Filter by tender status"),
     importe_min: float | None = Query(default=None, ge=0, description="Min tender budget (EUR)"),
-    limit: int = Query(default=20, ge=1, le=100, description="Max competitors to return"),
+    limit: int = Query(default=20, ge=1, le=500, description="Max competitors to return"),
+    orden: Orden = Query(
+        default="contratos",
+        description="Ranking order, which is also what `limit` cuts by: 'contratos' or 'importe'",
+    ),
     _user: Principal = Depends(require_analytics_auth),
 ) -> CompetitorResult:
     """Competitor analysis — market share, HHI, bidder rankings."""
@@ -267,6 +278,7 @@ def competitors(
         estado=estado,
         importe_min=importe_min,
         limit=limit,
+        orden=orden,
     )
     return get_competitors(filters)
 

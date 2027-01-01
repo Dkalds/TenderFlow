@@ -125,6 +125,10 @@ def test_la_base_de_comparacion_llega_fuera_de_la_ventana(tmp_db):
     assert (comparacion["contratos"], comparacion["contratos_anterior"]) == (1, 1)
     assert (comparacion["importe"], comparacion["importe_anterior"]) == (250_000, 100_000)
     assert comparacion["variacion_importe_pct"] == 150.0
+    # Lo que se lee en pantalla lleva la coma decimal española.
+    assert [m["detail"] for m in perfil["movimientos"] if m["kind"] == "growth"] == [
+        "El importe adjudicado crece un 150,0% frente al periodo comparable anterior."
+    ]
 
 
 def test_un_duplicado_confirmado_no_cuenta_en_ninguna_superficie(client, auth):

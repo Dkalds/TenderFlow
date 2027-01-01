@@ -9512,6 +9512,18 @@ export interface components {
             rivales: components["schemas"]["RivalesEsperados"];
         };
         /**
+         * CompetidorAusente
+         * @description Ganó en el periodo anterior y en este no ha ganado nada.
+         */
+        CompetidorAusente: {
+            /** Count */
+            count: number;
+            /** Importe */
+            importe: number;
+            /** Nombre */
+            nombre: string;
+        };
+        /**
          * CompetitiveCompanyActaCriterioDTO
          * @description Qué parte de los puntos de una familia de criterios saca la empresa en las actas.
          */
@@ -9803,6 +9815,11 @@ export interface components {
              */
             corte_min_n: number;
             empresa: components["schemas"]["CompetitiveCompanyIdentityDTO"];
+            /**
+             * Evolucion Anual
+             * @description Como `por_anio`, con todos los años: no aplica las fechas del alcance.
+             */
+            evolucion_anual?: components["schemas"]["CompetitiveCompanyYearDTO"][];
             /** Movimientos */
             movimientos?: components["schemas"]["CompetitiveCompanySignalDTO"][];
             /** Organos Principales */
@@ -9817,6 +9834,11 @@ export interface components {
             por_cpv?: components["schemas"]["CompetitiveCompanyBreakdownDTO"][];
             /** Por Procedimiento */
             por_procedimiento?: components["schemas"]["CompetitiveCompanyCorteDTO"][];
+            /**
+             * Por Tecnologia
+             * @description Un contrato con dos tecnologías cuenta en las dos: no suman el total.
+             */
+            por_tecnologia?: components["schemas"]["CompetitiveCompanyBreakdownDTO"][];
             /** Por Tramo Importe */
             por_tramo_importe?: components["schemas"]["CompetitiveCompanyCorteDTO"][];
             posicion_mercado: components["schemas"]["CompetitiveCompanyPositionDTO"];
@@ -9869,6 +9891,12 @@ export interface components {
              */
             cobertura_ofertas_pct: number;
             /**
+             * Comparables
+             * @description Contratos de los que sale la baja media.
+             * @default 0
+             */
+            comparables: number;
+            /**
              * Contratos
              * @default 0
              */
@@ -9892,6 +9920,18 @@ export interface components {
              * @default 0
              */
             organos: number;
+            /**
+             * Pct Dos Mayores Contratos
+             * @description Lo mismo, con los dos mayores.
+             * @default 0
+             */
+            pct_dos_mayores_contratos: number;
+            /**
+             * Pct Mayor Contrato
+             * @description Cuánto de lo ganado es su mayor contrato, en %.
+             * @default 0
+             */
+            pct_mayor_contrato: number;
             /** Pct Oferta Unica */
             pct_oferta_unica?: number | null;
             /** Primera Adjudicacion */
@@ -9949,8 +9989,16 @@ export interface components {
          * @description Single competitor entry.
          */
         CompetitorEntry: {
+            /** Actividad */
+            actividad?: number[];
+            anterior?: components["schemas"]["EntradaAnterior"] | null;
             /** Baja Media */
             baja_media?: number | null;
+            /**
+             * Comparables
+             * @default 0
+             */
+            comparables: number;
             /**
              * Contratos Por Anio
              * @default 0
@@ -9976,6 +10024,7 @@ export interface components {
              * @default 0
              */
             importe_medio: number;
+            mayor?: components["schemas"]["ContratoGanado"] | null;
             /**
              * N Organos
              * @default 0
@@ -9991,6 +10040,8 @@ export interface components {
             nombres_variantes?: string[];
             /** Ofertas Medias */
             ofertas_medias?: number | null;
+            /** Organos */
+            organos?: components["schemas"]["Parte"][];
             /** Pct Monopolio */
             pct_monopolio?: number | null;
             /**
@@ -9998,6 +10049,8 @@ export interface components {
              * @default 0
              */
             pct_top_organo: number;
+            /** Tecnologias */
+            tecnologias?: components["schemas"]["Parte"][];
             /** Ultima */
             ultima?: string | null;
         };
@@ -10006,10 +10059,18 @@ export interface components {
          * @description Combined competitor response.
          */
         CompetitorResult: {
+            anterior?: components["schemas"]["PeriodoAnterior"] | null;
+            /** Baja Media */
+            baja_media?: number | null;
             /** Cobertura Ofertas Pct */
             cobertura_ofertas_pct?: number | null;
             /** Cobertura Pyme Pct */
             cobertura_pyme_pct?: number | null;
+            /**
+             * Comparables
+             * @default 0
+             */
+            comparables: number;
             /** Competitors */
             competitors?: components["schemas"]["CompetitorEntry"][];
             /** Estacionalidad */
@@ -10031,6 +10092,8 @@ export interface components {
              * @default 5000
              */
             limite_filas: number;
+            /** Meses */
+            meses?: components["schemas"]["MesDeActividad"][];
             /**
              * Pct Oferta Unica
              * @default 0
@@ -10043,8 +10106,12 @@ export interface components {
             pct_pyme: number;
             /** Pct Pyme Declaradas */
             pct_pyme_declaradas?: number | null;
+            /** Primera Fecha */
+            primera_fecha?: string | null;
             /** Scatter Data */
             scatter_data?: components["schemas"]["ScatterPoint"][];
+            /** Segmentos */
+            segmentos?: components["schemas"]["SegmentoCompetencia"][];
             /**
              * Total Adjudicaciones
              * @default 0
@@ -10060,6 +10127,8 @@ export interface components {
              * @default false
              */
             truncado: boolean;
+            /** Ultimos */
+            ultimos?: components["schemas"]["ContratoGanado"][];
         };
         /**
          * CompletitudMes
@@ -10358,6 +10427,24 @@ export interface components {
             importe_delta_eur?: number | null;
             /** Tipo */
             tipo: string;
+        };
+        /**
+         * ContratoGanado
+         * @description Una adjudicación con quien la ganó, para enseñarla y poder abrirla.
+         */
+        ContratoGanado: {
+            /** Empresa */
+            empresa: string;
+            /** Fecha */
+            fecha: string | null;
+            /** Importe */
+            importe: number | null;
+            /** Licitacion Id */
+            licitacion_id: string;
+            /** Organo */
+            organo: string | null;
+            /** Titulo */
+            titulo: string | null;
         };
         /**
          * ContratoPublico
@@ -12179,6 +12266,16 @@ export interface components {
             items: components["schemas"]["EnlaceCompartidoOut"][];
         };
         /**
+         * EntradaAnterior
+         * @description Lo que ganó la misma empresa en el periodo anterior.
+         */
+        EntradaAnterior: {
+            /** Count */
+            count: number;
+            /** Importe */
+            importe: number;
+        };
+        /**
          * EntradaSitemap
          * @description Lo mínimo para construir una URL de sitemap y su ``lastmod``.
          */
@@ -13756,6 +13853,11 @@ export interface components {
             count: number;
             /** Empresa */
             empresa: string;
+            /**
+             * Importe
+             * @default 0
+             */
+            importe: number;
         };
         /**
          * HeatmapCell
@@ -14649,6 +14751,16 @@ export interface components {
             url?: string | null;
         };
         /**
+         * LiderDeSegmento
+         * @description Una de las empresas que más importe ganan en un segmento.
+         */
+        LiderDeSegmento: {
+            /** Cuota */
+            cuota: number;
+            /** Empresa */
+            empresa: string;
+        };
+        /**
          * LiderSegmento
          * @description Una empresa que domina el segmento, con su cuota.
          */
@@ -15013,6 +15125,18 @@ export interface components {
             mes: string;
             /** N Licitaciones */
             n_licitaciones: number;
+        };
+        /**
+         * MesDeActividad
+         * @description Adjudicaciones de un mes concreto (``AAAA-MM``).
+         */
+        MesDeActividad: {
+            /** Count */
+            count: number;
+            /** Importe */
+            importe: number;
+            /** Mes */
+            mes: string;
         };
         /**
          * MesPico
@@ -17312,6 +17436,18 @@ export interface components {
             titulo?: string | null;
         };
         /**
+         * Parte
+         * @description Una parte de lo adjudicado: una tecnología o un órgano.
+         */
+        Parte: {
+            /** Count */
+            count: number;
+            /** Importe */
+            importe: number;
+            /** Valor */
+            valor: string;
+        };
+        /**
          * ParticipacionRegla
          * @description Acción personal, nunca en nombre de otro miembro. Solo avisos en la campana.
          */
@@ -17460,6 +17596,34 @@ export interface components {
              * @default 0
              */
             total: number;
+        };
+        /**
+         * PeriodoAnterior
+         * @description El mismo tramo del calendario, un año (o los que haga falta) antes.
+         */
+        PeriodoAnterior: {
+            /** Baja Media */
+            baja_media: number | null;
+            /** Cobertura Ofertas Pct */
+            cobertura_ofertas_pct: number;
+            /** Comparables */
+            comparables: number;
+            /** Desde */
+            desde: string;
+            /** Hasta */
+            hasta: string;
+            /** Hhi */
+            hhi: number;
+            /** Importe Total */
+            importe_total: number;
+            /** Pct Oferta Unica */
+            pct_oferta_unica: number | null;
+            /** Total Adjudicaciones */
+            total_adjudicaciones: number;
+            /** Total Empresas */
+            total_empresas: number;
+            /** Ya No Ganan */
+            ya_no_ganan?: components["schemas"]["CompetidorAusente"][];
         };
         /** PersonaCliente */
         PersonaCliente: {
@@ -21277,6 +21441,33 @@ export interface components {
              * @default true
              */
             with_total: boolean;
+        };
+        /**
+         * SegmentoCompetencia
+         * @description Cómo se reparte una comunidad, un órgano, un tipo de trabajo o una tecnología.
+         */
+        SegmentoCompetencia: {
+            /** Baja Media */
+            baja_media: number | null;
+            /** Comparables */
+            comparables: number;
+            /** Count */
+            count: number;
+            /**
+             * Dimension
+             * @enum {string}
+             */
+            dimension: "ccaa" | "organo" | "cpv" | "tecnologia";
+            /** Hhi */
+            hhi: number;
+            /** Importe */
+            importe: number;
+            /** Lideres */
+            lideres: components["schemas"]["LiderDeSegmento"][];
+            /** Nombre */
+            nombre: string;
+            /** Valor */
+            valor: string;
         };
         /** SemanaCarga */
         SemanaCarga: {
@@ -25946,7 +26137,7 @@ export interface operations {
                 fecha_desde?: string | null;
                 /** @description End date (YYYY-MM-DD) */
                 fecha_hasta?: string | null;
-                /** @description Filter by CCAA */
+                /** @description Filter by the contract's CCAA, not the winner's headquarters */
                 ccaa?: string | null;
                 /** @description Filter by technology */
                 tecnologia?: string | null;
@@ -25956,6 +26147,8 @@ export interface operations {
                 importe_min?: number | null;
                 /** @description Max competitors to return */
                 limit?: number;
+                /** @description Ranking order, which is also what `limit` cuts by: 'contratos' or 'importe' */
+                orden?: "contratos" | "importe";
             };
             header?: {
                 "X-CSRF-Token"?: string | null;
@@ -28690,7 +28883,7 @@ export interface operations {
             query?: {
                 /** @description CPV del segmento, por prefijo (sólo dígitos) */
                 cpv?: string | null;
-                /** @description Comunidad Autónoma */
+                /** @description Comunidad de los contratos, no la sede de la empresa */
                 ccaa?: string | null;
                 limit?: number;
             };
@@ -28748,8 +28941,10 @@ export interface operations {
                 /** @description Horizonte en meses */
                 months?: number;
                 empresa_id?: number | null;
-                /** @description Orden del listado: 'fecha' (vencimiento más próximo primero) o 'score' (oportunidad = riesgo x importe x urgencia, descendente). Con 'score' el `limit` recorta el top-N real del dataset. */
-                order_by?: "fecha" | "score";
+                /** @description Todas las identidades de una misma empresa, separadas por comas */
+                empresa_ids?: string | null;
+                /** @description Orden del listado: 'fecha' (vencimiento más próximo primero), 'score' (oportunidad = riesgo x importe x urgencia, descendente) o 'importe' (los contratos más grandes primero). Con 'score' e 'importe' el `limit` recorta el top-N real del dataset. */
+                order_by?: "fecha" | "score" | "importe";
                 limit?: number;
                 offset?: number;
                 /** @description Palabras del anuncio o del órgano; casan todas */

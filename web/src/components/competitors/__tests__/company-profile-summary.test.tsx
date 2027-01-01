@@ -37,6 +37,9 @@ const PERFIL: CompanyProfileData = {
     territorios: 3,
     familias_cpv: 2,
     pct_oferta_unica: 25,
+    pct_mayor_contrato: 20,
+    pct_dos_mayores_contratos: 30,
+    comparables: 9,
   },
   posicion_mercado: { cuota_pct: 4.5, rank: 6, empresas: 210, importe_segmento: 9_000_000 },
   comparacion: {

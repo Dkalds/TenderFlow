@@ -15,7 +15,7 @@ const nombres = (lista: { nombre: string }[]) => lista.map((c) => c.nombre);
 function vista(cambios: Partial<CompetidoresViewInput> = {}) {
   const input: CompetidoresViewInput = {
     competitors: [ACME, BETA, GAMMA],
-    heatmapCcaa: [{ empresa: "Acme Sistemas", ccaa: "Madrid", count: 4 }],
+    heatmapCcaa: [{ empresa: "Acme Sistemas", ccaa: "Madrid", count: 4, importe: 400_000 }],
     estacionalidad: [{ mes: 3, count: 2, importe: 10 }],
     totalAdjudicaciones: 50,
     totalEmpresas: 3,

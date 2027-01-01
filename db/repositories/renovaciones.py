@@ -43,7 +43,7 @@ from db.sql_fragments import (
     tecnologia_en_csv_sql,
 )
 
-OrderBy = Literal["fecha", "score"]
+OrderBy = Literal["fecha", "score", "importe"]
 
 # Días por mes con los que se convierte el horizonte de la consulta en la
 # escala de urgencia del score. Es el mismo 30 que usa la vista
@@ -247,6 +247,7 @@ def proximas_renovaciones(
     *,
     months_ahead: int = 6,
     empresa_id: int | None = None,
+    empresa_ids: Sequence[int] = (),
     ccaa: str | None = None,
     tecnologias: list[str] | None = None,
     min_importe: float | None = None,
@@ -269,6 +270,10 @@ def proximas_renovaciones(
       más próxima a vencer de una UTE.
     - ``"score"``: score de oportunidad descendente, con el vencimiento como
       desempate. Con este orden ``limit`` recorta el **top-N real**.
+    - ``"importe"``: los contratos más grandes primero.
+
+    ``empresa_ids`` son las identidades de una misma empresa que el maestro aún
+    no ha fusionado, las mismas que suma su perfil.
 
     Coste: los dos órdenes son expresiones calculadas, así que ninguno se
     resuelve por índice y ambos ordenan la ventana filtrada entera antes del
@@ -325,6 +330,9 @@ def proximas_renovaciones(
     if empresa_id is not None:
         sql += " AND a.empresa_id = %s"
         params.append(empresa_id)
+    if empresa_ids:
+        sql += " AND a.empresa_id = ANY(%s)"
+        params.append(list(empresa_ids))
     if ccaa:
         sql += " AND l.ccaa = %s"
         params.append(ccaa)
@@ -347,6 +355,8 @@ def proximas_renovaciones(
         # ya tipado evita depender de que Postgres resuelva el cast int→float8
         # del placeholder.
         params.append(float(months_ahead * DIAS_POR_MES))
+    elif order_by == "importe":
+        sql += " ORDER BY a.importe_adjudicado DESC NULLS LAST, fecha_fin_efectiva ASC, a.id ASC"
     else:
         sql += " ORDER BY fecha_fin_efectiva ASC"
     sql += " LIMIT %s OFFSET %s"

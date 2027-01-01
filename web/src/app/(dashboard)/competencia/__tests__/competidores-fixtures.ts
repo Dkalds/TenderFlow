@@ -20,7 +20,8 @@ export function competitor(over: Partial<Competitor> & { nombre: string }): Comp
     count: 0,
     importe: 0,
     cuota: 0,
-    // Los cinco que el backend rellena con su valor por defecto.
+    // Los seis que el backend rellena con su valor por defecto.
+    comparables: 0,
     contratos_por_anio: 0,
     importe_medio: 0,
     n_organos: 0,

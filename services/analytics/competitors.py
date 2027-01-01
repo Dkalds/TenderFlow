@@ -2,17 +2,31 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
+from typing import Literal
 
 import pandas as pd
 from pydantic import BaseModel, Field, TypeAdapter
 
 from db.repositories.adjudicaciones import LIMITE_COMPETIDORES
+from db.repositories.base import csv_values
 from db.sql_fragments import TOLERANCIA_SOBRECOSTE
 from observability.logging import get_logger
 from services.adjudicaciones import load_for_competitors
+from services.analytics import _competitors_detalle as detalle
+from services.analytics._competitors_detalle import GROUP_KEY as _GROUP_KEY
+from services.analytics._competitors_detalle import (
+    ContratoGanado,
+    DetalleCompetidor,
+    MesDeActividad,
+    PeriodoAnterior,
+    SegmentoCompetencia,
+    indice_hhi,
+    media,
+)
 from services.normalization import nif_de_relleno, normalize_nif, parse_ute_members
 from services.precalculo import Precalculo
+from shared.dates import ANIO_MINIMO_PLAUSIBLE, hoy_peninsular
 from shared.normalization import NIF_TEXTOS_DE_RELLENO
 
 log = get_logger(__name__)
@@ -21,6 +35,10 @@ log = get_logger(__name__)
 # ---------------------------------------------------------------------------
 # DTOs
 # ---------------------------------------------------------------------------
+
+
+#: Por qué se ordena el ranking, que es también por qué se corta en ``limit``.
+Orden = Literal["contratos", "importe"]
 
 
 class CompetitorFilters(BaseModel):
@@ -33,9 +51,10 @@ class CompetitorFilters(BaseModel):
     estado: str | None = None
     importe_min: float | None = None
     limit: int = 20
+    orden: Orden = "contratos"
 
 
-class CompetitorEntry(BaseModel):
+class CompetitorEntry(DetalleCompetidor):
     """Single competitor entry."""
 
     nombre: str
@@ -51,6 +70,9 @@ class CompetitorEntry(BaseModel):
     contratos_por_anio: float = 0.0
     importe_medio: float = 0.0
     baja_media: float | None = None
+    comparables: int = 0
+    """Contratos con presupuesto comparable: los que promedia ``baja_media``."""
+
     n_organos: int = 0
     ofertas_medias: float | None = None
     pct_monopolio: float | None = None
@@ -72,6 +94,7 @@ class HeatmapCcaaCell(BaseModel):
     ccaa: str
     empresa: str
     count: int
+    importe: float = 0.0
 
 
 class EstacionalidadEntry(BaseModel):
@@ -127,6 +150,26 @@ class CompetitorResult(BaseModel):
     """
 
     estacionalidad: list[EstacionalidadEntry] = Field(default_factory=list)
+    baja_media: float | None = None
+    """Media de las adjudicaciones con presupuesto comparable, no de las empresas."""
+
+    comparables: int = 0
+    primera_fecha: str | None = None
+    """La adjudicación más antigua de las contadas: hasta dónde llega si ``truncado``."""
+
+    meses: list[MesDeActividad] = Field(default_factory=list)
+    """Los últimos doce meses del periodo, o los que tenga."""
+
+    ultimos: list[ContratoGanado] = Field(default_factory=list)
+    segmentos: list[SegmentoCompetencia] = Field(default_factory=list)
+    anterior: PeriodoAnterior | None = None
+    """El mismo tramo del año anterior.
+
+    ``None`` si el filtro no tiene principio, si no hay adjudicaciones ahora o no las
+    hubo entonces, o si uno de los dos tramos llega a ``limite_filas``: comparar una muestra con un
+    periodo entero daría un cambio que no existe.
+    """
+
     truncado: bool = False
     """El corte de filas mordió: esto describe una muestra, no el universo.
 
@@ -152,8 +195,6 @@ class CompetitorResult(BaseModel):
 # Internal helpers
 # ---------------------------------------------------------------------------
 
-
-_GROUP_KEY = "_competitor_key"
 
 #: Lo que se usa de cada adjudicación; una columna que la carga no traiga queda vacía.
 _COLUMNAS = (
@@ -355,6 +396,15 @@ def _load_df(
     existe para no pagar. El falso positivo posible (justo ``limite_filas``
     filas y ni una más) sobreestima la incertidumbre, que es el lado seguro.
     """
+    df, truncado = _cargar_filas(filters, cpv_prefijo=cpv_prefijo)
+    # Una sola clave analítica combina maestro, CIF y nombre normalizados.
+    return (df if df.empty else _prepare_company_identity(df)), truncado
+
+
+def _cargar_filas(
+    filters: CompetitorFilters, *, cpv_prefijo: str | None = None
+) -> tuple[pd.DataFrame, bool]:
+    """Las filas de ``_load_df`` antes de resolver la identidad de empresa."""
     rows = load_for_competitors(
         ccaa=filters.ccaa,
         tecnologia=filters.tecnologia,
@@ -368,10 +418,57 @@ def _load_df(
     if not rows:
         return pd.DataFrame(), truncado
     df = pd.DataFrame(rows, columns=_COLUMNAS)
-    df["fecha_adjudicacion"] = pd.to_datetime(df["fecha_adjudicacion"], errors="coerce", utc=True)
+    fechas = pd.to_datetime(df["fecha_adjudicacion"], errors="coerce", utc=True)
+    # Las fuentes publican alguna del año 26 o de 2033: cuenta como sin fecha.
+    plausibles = fechas.between(
+        pd.Timestamp(f"{ANIO_MINIMO_PLAUSIBLE}-01-01", tz="UTC"),
+        pd.Timestamp(hoy_peninsular() + timedelta(days=1), tz="UTC"),
+        inclusive="left",
+    )
+    df["fecha_adjudicacion"] = fechas.where(plausibles)
     df["importe"] = pd.to_numeric(df["importe_adjudicado"], errors="coerce")
-    # Una sola clave analítica combina maestro, CIF y nombre normalizados.
-    return _prepare_company_identity(df), truncado
+    return df, truncado
+
+
+def _cargar_con_anterior(
+    filters: CompetitorFilters, ventana: tuple[date, date] | None
+) -> tuple[pd.DataFrame, pd.DataFrame, bool]:
+    """Las filas del periodo, las de ``ventana`` y si el periodo se truncó.
+
+    La identidad se resuelve sobre las dos juntas: por separado, la misma empresa
+    podía salir con una clave distinta en cada una y nadie se compararía consigo.
+    """
+    df, truncado = _cargar_filas(filters)
+    previas = pd.DataFrame()
+    if ventana and not df.empty and not truncado:
+        previas, corto = _cargar_filas(
+            filters.model_copy(update={"fecha_desde": ventana[0], "fecha_hasta": ventana[1]})
+        )
+        if corto:
+            previas = pd.DataFrame()
+    if df.empty:
+        return df, previas, truncado
+    todas = _prepare_company_identity(
+        pd.concat(
+            [
+                tabla.assign(_previa=es)
+                for tabla, es in ((df, False), (previas, True))
+                if len(tabla)
+            ],
+            ignore_index=True,
+        )
+    )
+    todas["_baja"] = _baja(todas)
+    # Señal de "oferta única" basada en el número REAL de ofertantes
+    # (``n_ofertas_recibidas``), no en el nº de adjudicatarios: la tabla
+    # ``adjudicaciones`` solo contiene ganadores, así que contar adjudicatarios
+    # distintos por licitación da ~1 siempre y no mide competencia. Solo se
+    # consideran licitaciones que reportan el dato (cobertura parcial según fuente).
+    todas["_ofertas"] = pd.to_numeric(todas["n_ofertas_recibidas"], errors="coerce")
+    por_licitacion = todas.groupby(["_previa", "licitacion_id"])["_ofertas"]
+    todas["_ofertas_licitacion"] = por_licitacion.transform("max")
+    es_previa = todas["_previa"]
+    return todas[~es_previa].copy(), todas[es_previa].copy(), truncado
 
 
 def _baja(df: pd.DataFrame) -> pd.Series:
@@ -408,7 +505,6 @@ def _entrada(grupo: pd.DataFrame, cuota: float) -> CompetitorEntry:
     variantes = _unique_strings(grupo["_raw_name"])
     fechas = grupo["fecha_adjudicacion"].dropna()
     por_organo = grupo["organo_contratacion"].value_counts()
-    baja_media, ofertas_medias = grupo["_baja"].mean(), grupo["_ofertas"].mean()
     con_ofertas = _con_ofertas(grupo)
     return CompetitorEntry(
         nombre=str(grupo["empresa"].iloc[0]),
@@ -423,9 +519,10 @@ def _entrada(grupo: pd.DataFrame, cuota: float) -> CompetitorEntry:
         es_agrupacion=max(len(empresa_ids), len(nifs), len(variantes)) > 1,
         contratos_por_anio=count / max(fechas.dt.year.nunique(), 1),
         importe_medio=importe / count,
-        baja_media=float(baja_media) if pd.notna(baja_media) else None,
+        baja_media=media(grupo["_baja"]),
+        comparables=int(grupo["_baja"].count()),
         n_organos=len(por_organo),
-        ofertas_medias=float(ofertas_medias) if pd.notna(ofertas_medias) else None,
+        ofertas_medias=media(grupo["_ofertas"]),
         pct_monopolio=float((con_ofertas <= 1).mean() * 100) if len(con_ofertas) else None,
         pct_top_organo=float(por_organo.max() / count * 100) if len(por_organo) else 0.0,
         ultima=fechas.max().strftime("%Y-%m-%d") if len(fechas) else None,
@@ -445,7 +542,7 @@ def _calcular_visualizaciones(result: CompetitorResult, df: pd.DataFrame, top: p
     por_ccaa = (
         df[df[_GROUP_KEY].isin(top)]
         .groupby(["ccaa", _GROUP_KEY], observed=True)
-        .agg(empresa=("empresa", "first"), count=(_GROUP_KEY, "count"))
+        .agg(empresa=("empresa", "first"), count=(_GROUP_KEY, "count"), importe=("importe", "sum"))
         .reset_index("ccaa")
     )
     result.heatmap_ccaa = [
@@ -459,6 +556,36 @@ def _calcular_visualizaciones(result: CompetitorResult, df: pd.DataFrame, top: p
     result.estacionalidad = [
         EstacionalidadEntry.model_validate(mes) for mes in por_mes.to_dict("records")
     ]
+
+
+def _completar_detalle(
+    result: CompetitorResult,
+    df: pd.DataFrame,
+    previas: pd.DataFrame,
+    top: pd.Index,
+    filters: CompetitorFilters,
+    hoy: date,
+) -> None:
+    """Rellena lo que hace cada empresa y cómo se reparte el ámbito."""
+    fechas = df["fecha_adjudicacion"]
+    desde = filters.fecha_desde
+    if result.truncado and fechas.notna().any():
+        # El mes en el que se corta la muestra está a medias, y los de antes no vinieron.
+        desde = (fechas.min() + pd.offsets.MonthBegin()).date()
+    meses = detalle.meses_del_periodo(fechas, desde, filters.fecha_hasta, hoy)
+    con_mes = df.assign(_mes=fechas.dt.strftime("%Y-%m"))
+    tecnologias = detalle.por_tecnologia(df, csv_values(filters.tecnologia))
+    empresas = detalle.DetallePorEmpresa(con_mes, tecnologias, previas, meses)
+    result.competitors = [
+        entrada.model_copy(update=dict(empresas.de(str(clave))))
+        for clave, entrada in zip(top, result.competitors, strict=True)
+    ]
+    result.baja_media = media(df["_baja"])
+    result.comparables = int(df["_baja"].count())
+    result.primera_fecha = f"{fechas.min():%Y-%m-%d}" if fechas.notna().any() else None
+    result.meses = detalle.meses_de_actividad(con_mes, meses)
+    result.ultimos = detalle.ultimos_contratos(df)
+    result.segmentos = detalle.segmentos(df, tecnologias)
 
 
 # ---------------------------------------------------------------------------
@@ -494,27 +621,24 @@ def _calcular_competidores(
     filters: CompetitorFilters, *, incluir_graficos: bool = True
 ) -> CompetitorResult:
     log.info("analytics_competitors_start", filters=filters.model_dump(exclude_none=True))
-    df, truncado = _load_df(filters)
+    hoy = hoy_peninsular()
+    # También al exportar: las filas de antes deciden qué nombres son la misma empresa, y sin
+    # ellas el fichero podía separar en dos a la que la pantalla enseña junta.
+    ventana = detalle.ventana_anterior(filters.fecha_desde, filters.fecha_hasta, hoy)
+    df, previas, truncado = _cargar_con_anterior(filters, ventana)
 
     if df.empty:
         log.info("analytics_competitors_done", total=0, truncado=truncado)
         return CompetitorResult(truncado=truncado)
 
-    # Señal de "oferta única" basada en el número REAL de ofertantes
-    # (``n_ofertas_recibidas``), no en el nº de adjudicatarios: la tabla
-    # ``adjudicaciones`` solo contiene ganadores, así que contar adjudicatarios
-    # distintos por licitación da ~1 siempre y no mide competencia. Solo se
-    # consideran licitaciones que reportan el dato (cobertura parcial según fuente).
-    df["_ofertas"] = pd.to_numeric(df["n_ofertas_recibidas"], errors="coerce")
-    df["_ofertas_licitacion"] = df.groupby("licitacion_id")["_ofertas"].transform("max")
-    df["_baja"] = _baja(df)
     con_ofertas = _con_ofertas(df)
     es_pyme = pd.to_numeric(df["es_pyme"], errors="coerce").dropna()
 
+    claves = ["importe", "count"] if filters.orden == "importe" else ["count", "importe"]
     ranking = (
         df.groupby(_GROUP_KEY, sort=False, observed=True)
         .agg(count=(_GROUP_KEY, "count"), importe=("importe", "sum"))
-        .sort_values(["count", "importe"], ascending=False)
+        .sort_values(claves, ascending=False)
     )
     importe_total = float(ranking["importe"].sum())
     # El `or 1.0` solo protege la división: devolverlo decía «1 €» de mercado.
@@ -524,7 +648,7 @@ def _calcular_competidores(
 
     result = CompetitorResult(
         competitors=[_entrada(grupos.get_group(key), float(cuotas[key])) for key in top],
-        hhi=float((cuotas**2).sum()),
+        hhi=indice_hhi(ranking["importe"]),
         pct_oferta_unica=float((con_ofertas <= 1).mean() * 100) if len(con_ofertas) else 0.0,
         # Misma base que el porcentaje: licitaciones distintas, no filas.
         cobertura_ofertas_pct=len(con_ofertas) / df["licitacion_id"].nunique() * 100,
@@ -538,6 +662,9 @@ def _calcular_competidores(
     )
     if incluir_graficos:
         _calcular_visualizaciones(result, df, top)
+        _completar_detalle(result, df, previas, top, filters, hoy)
+        if ventana and len(previas):
+            result.anterior = detalle.periodo_anterior(previas, df, ventana, _con_ofertas(previas))
     log.info("analytics_competitors_done", total=len(df), hhi=result.hhi, truncado=truncado)
     return result
 
@@ -546,7 +673,7 @@ def _calcular_competidores(
 _FILTROS_DE_ENTRADA = CompetitorFilters(limit=100)
 
 COMPETIDORES = Precalculo(
-    "cm_competidores_v3",
+    "cm_competidores_v4",
     TypeAdapter(CompetitorResult),
     lambda: _calcular_competidores(_FILTROS_DE_ENTRADA),
 )

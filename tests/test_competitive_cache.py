@@ -148,6 +148,7 @@ _PARAMETROS: dict[str, dict[str, tuple[Any, Any]]] = {
     "get_renovaciones": {
         "months": (6, 12),
         "empresa_id": (None, 7),
+        "empresa_ids": (None, "7,8"),
         "segmento": (Segmento(), Segmento(tecnologias=("SAP",))),
         "order_by": ("fecha", "score"),
         "limit": (200, 50),

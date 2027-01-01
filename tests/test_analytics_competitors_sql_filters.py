@@ -23,9 +23,13 @@ def _insert(
     *,
     adjudicada_hace: int,
     importe_adjudicado: float = 90.0,
+    sede: str = "Asturias",
     **licitacion,
 ) -> None:
-    """Una licitación (SAP, adjudicada, Madrid salvo que se diga otra cosa) y su adjudicación."""
+    """Una licitación (SAP, adjudicada, Madrid salvo que se diga otra cosa) y su adjudicación.
+
+    ``sede`` es la comunidad de quien gana, que es lo que guarda ``adjudicaciones.ccaa``.
+    """
     lic = {"tecnologia": "SAP", "estado": "ADJ", "importe": 100.0, "ccaa": "Madrid", **licitacion}
     sembrar({"id_externo": lic_id, "fecha_publicacion": dia(-500), **lic})
     sembrar_adjudicaciones(
@@ -34,7 +38,7 @@ def _insert(
             "nombre": empresa,
             "importe_adjudicado": importe_adjudicado,
             "fecha_adjudicacion": dia(-adjudicada_hace),
-            "ccaa": lic["ccaa"],
+            "ccaa": sede,
         }
     )
 
@@ -49,6 +53,7 @@ def _hace(dias: int):
         ({}, 3, {"Accenture", "Indra"}),
         ({"tecnologia": "SAP"}, 2, {"Accenture", "Indra"}),
         ({"estado": "ADJ"}, 1, {"Accenture"}),
+        ({"estado": "ADJ,ANUL"}, 2, {"Accenture", "Indra"}),
         ({"importe_min": 150_000}, 1, {"Indra"}),
         ({"fecha_desde": _hace(20)}, 2, {"Accenture", "Indra"}),
         ({"fecha_hasta": _hace(50)}, 1, {"Accenture"}),
@@ -99,6 +104,14 @@ def test_presupuesto_efectivo_prefiere_la_base_sin_iva():
 
     (fila,) = AdjudicacionRepository().load_for_competitors()
     assert fila["presupuesto_efectivo"] == pytest.approx(100_000.0)
+
+
+def test_la_comunidad_es_la_del_contrato_y_no_la_sede_de_quien_gana():
+    _insert("CC-1", "Accenture", adjudicada_hace=1, ccaa="Andalucía", sede="Madrid")
+
+    assert AdjudicacionRepository().load_for_competitors(ccaa="Madrid") == []
+    (celda,) = get_competitors(CompetitorFilters(ccaa="Andalucía")).heatmap_ccaa
+    assert (celda.ccaa, celda.empresa) == ("Andalucía", "Accenture")
 
 
 def test_varias_ccaa_separadas_por_comas():

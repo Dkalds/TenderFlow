@@ -74,8 +74,17 @@ class CompetitiveCompanyTotalsDTO(BaseModel):
     contratos: int = Field(default=0, ge=0)
     importe_total: float = Field(default=0, ge=0)
     importe_mediano: float | None = Field(default=None, ge=0)
+    pct_mayor_contrato: float = Field(
+        default=0, ge=0, le=100, description="Cuánto de lo ganado es su mayor contrato, en %."
+    )
+    pct_dos_mayores_contratos: float = Field(
+        default=0, ge=0, le=100, description="Lo mismo, con los dos mayores."
+    )
     ofertas_medias: float | None = Field(default=None, ge=0)
     baja_media_pct: float | None = None
+    comparables: int = Field(
+        default=0, ge=0, description="Contratos de los que sale la baja media."
+    )
     pct_oferta_unica: float | None = Field(default=None, ge=0, le=100)
     cobertura_ofertas_pct: float = Field(default=0, ge=0, le=100)
     primera_adjudicacion: str | None = None
@@ -282,8 +291,16 @@ class CompetitiveCompanyProfileDTO(BaseModel):
     concentracion_clientes: CompetitiveCompanyConcentrationDTO
     por_cpv: list[CompetitiveCompanyBreakdownDTO] = Field(default_factory=list)
     por_ccaa: list[CompetitiveCompanyBreakdownDTO] = Field(default_factory=list)
+    por_tecnologia: list[CompetitiveCompanyBreakdownDTO] = Field(
+        default_factory=list,
+        description="Un contrato con dos tecnologías cuenta en las dos: no suman el total.",
+    )
     organos_principales: list[CompetitiveCompanyBreakdownDTO] = Field(default_factory=list)
     por_anio: list[CompetitiveCompanyYearDTO] = Field(default_factory=list)
+    evolucion_anual: list[CompetitiveCompanyYearDTO] = Field(
+        default_factory=list,
+        description="Como `por_anio`, con todos los años: no aplica las fechas del alcance.",
+    )
     movimientos: list[CompetitiveCompanySignalDTO] = Field(default_factory=list)
     contratos_recientes: list[CompetitiveCompanyAwardDTO] = Field(default_factory=list)
     participaciones_ute: list[CompetitiveCompanyUteParticipationDTO] = Field(default_factory=list)
