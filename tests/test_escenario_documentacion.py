@@ -17,7 +17,7 @@ from tests.recorridos import bandeja, crear_equipo, exigir
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
-# El «hoy» de la aplicación: con el de UTC fallaba en la última hora del día.
+# El «hoy» de la aplicación, que el test fija: sin eso fallaba si la pasada cruzaba medianoche.
 HOY = hoy_peninsular()
 
 
@@ -25,11 +25,16 @@ def _dentro_de(dias: int) -> str:
     return (HOY + timedelta(days=dias)).isoformat()
 
 
-def test_cu30_la_documentacion_avisa_antes_de_caducar_a_quien_la_renueva(client, api_db):
+def test_cu30_la_documentacion_avisa_antes_de_caducar_a_quien_la_renueva(
+    client, api_db, monkeypatch
+):
     """CU-30 — tipos de documento, estado por vigencia y avisos de caducidad una sola vez."""
     from scheduler.jobs.event_dispatch import dispatch_pending
     from scheduler.pipeline_pasos_impl import _run_documentacion_avisos
     from services.documentacion_caducidad import emitir_avisos_de_caducidad
+
+    monkeypatch.setattr("api.routes.organizations_capacidad.hoy_peninsular", lambda: HOY)
+    monkeypatch.setattr("services.documentacion_caducidad.hoy_peninsular", lambda: HOY)
 
     duena = abrir_sesion("docs-duena@example.com", client, nombre="Duena")
     admin = abrir_sesion("docs-admin@example.com", nombre="Admin")
