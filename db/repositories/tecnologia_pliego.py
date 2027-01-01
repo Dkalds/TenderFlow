@@ -709,8 +709,9 @@ class TecnologiaPliegoRepository:
           hay que repararlo, o
         - donde lo que el LLM leyó en el anuncio pesa menos que su score: el mismo
           ``force=True`` deja la etiqueta, porque también la pone el clasificador,
-          pero con el peso de este, y de él sale la principal. De lo que solo dice
-          el pliego no se mira: pesa poco y casi nunca la decide.
+          pero con el peso de este, y de él sale la principal.
+          shortcut: no mira el peso de las palabras del pliego ni el de la ficha,
+          hacerlo si se ve una principal mal elegida por eso.
 
         Hasta 2026-09-14 era un barrido de toda la tabla cada 4 h, porque
         ``db/upsert.py`` nuleaba las columnas ML en cada re-ingesta y este
