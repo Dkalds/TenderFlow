@@ -607,17 +607,20 @@ def test_si_la_nueva_ya_reparte_los_100_no_se_rescata_el_resumen_guardado(modelo
     assert _pesos(facts) == [("Calidad", 40), ("Precio", 60)]
 
 
+def _lotes(cuantos: int) -> list[dict[str, Any]]:
+    return [
+        {"lot_number": str(n), "description": f"Lote {n}", "confidence": 0.9, "evidence": [_CITA_9]}
+        for n in range(1, cuantos + 1)
+    ]
+
+
 @pytest.mark.parametrize("lotes", [1, 2])
 def test_una_guardada_que_pasa_de_100_se_corrige_si_no_hay_lotes(modelos, repos, lotes) -> None:
     """El bloque y sus partes sumaban 140: con un solo lote, el bloque no vuelve."""
     partes = [_criterio(60, _PRECIO), _criterio(40, _CALIDAD, nombre="Plan de trabajo")]
     bloque = {**_criterio(40, _TEXTOS[9], nombre="Juicio de valor"), "evidence": [_CITA_9]}
-    lots = [
-        {"lot_number": str(n), "description": f"Lote {n}", "confidence": 0.9, "evidence": [_CITA_9]}
-        for n in range(1, lotes + 1)
-    ]
     facts = _releida(
-        modelos, repos, _respuesta(*partes), award_criteria=[*partes, bloque], lots=lots
+        modelos, repos, _respuesta(*partes), award_criteria=[*partes, bloque], lots=_lotes(lotes)
     )
     assert sum(c["weight_pct"] for c in facts["award_criteria"]) == (100 if lotes == 1 else 140)
 
@@ -643,6 +646,19 @@ def test_lo_confirmado_no_hace_pasar_de_100(modelos) -> None:
     e = _extraer()
     assert [c.weight_pct for c in e.facts.award_criteria] == [60, 25]
     assert (e.confirmados, e.inverificables) == (0, 1)
+
+
+def test_con_lotes_lo_confirmado_no_trae_el_total_de_un_bloque(modelos) -> None:
+    partes = [
+        _criterio(60, _PRECIO),
+        _criterio(25, _CALIDAD, nombre="Plan de trabajo"),
+        _criterio(15, _CALIDAD, nombre="Equipo"),
+    ]
+    bloque = _criterio(40, _INVENTADA, nombre="Juicio de valor")
+    confirmado = _respuesta(_criterio(40, _CALIDAD, nombre="Juicio de valor"))
+    leida = json.dumps({"award_criteria": [*partes, bloque], "lots": _lotes(2)})
+    modelos({_A: leida, _B: confirmado})
+    assert [c.weight_pct for c in _extraer().facts.award_criteria] == [60, 25, 15]
 
 
 def test_si_los_pesos_no_cuadran_se_conserva_la_guardada(modelos, repos) -> None:
@@ -688,8 +704,9 @@ def test_al_corregir_una_de_mas_de_100_no_se_pierde_el_umbral_del_bloque(modelos
     assert leidos == [(50, None), (40, None), (None, 10), (None, 25)]
 
 
+@pytest.mark.parametrize("lotes", [1, 2])
 def test_una_guardada_que_pasa_de_100_se_guarda_sin_el_total_aunque_la_nueva_no_sirva(
-    modelos, repos
+    modelos, repos, lotes
 ) -> None:
     def _de(peso: float, cita: str, nombre: str, tipo: str) -> dict:
         return {**_criterio(peso, cita, nombre=nombre), "criterion_type": tipo}
@@ -701,7 +718,15 @@ def test_una_guardada_que_pasa_de_100_se_guarda_sin_el_total_aunque_la_nueva_no_
         _de(15, _CALIDAD, "Equipo", "judgement"),
     ]
     nueva = _respuesta({**_criterio(50, _TEXTOS[9], nombre="Plazo"), "evidence": [_CITA_9]})
-    facts = _releida(modelos, repos, nueva, award_criteria=antes)
+    facts = _releida(modelos, repos, nueva, award_criteria=antes, lots=_lotes(lotes))
+    assert [c["weight_pct"] for c in facts["award_criteria"]] == [60, 25, 15]
+
+    otra_de_mas = _respuesta(
+        _de(70, _PRECIO, "Precio", "price"),
+        _de(35, _CALIDAD, "Plan de trabajo", "judgement"),
+        _de(20, _CALIDAD, "Equipo", "judgement"),
+    )
+    facts = _releida(modelos, repos, otra_de_mas, award_criteria=antes, lots=_lotes(lotes))
     assert [c["weight_pct"] for c in facts["award_criteria"]] == [60, 25, 15]
 
 

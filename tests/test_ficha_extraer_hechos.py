@@ -282,6 +282,8 @@ def test_a_igualdad_de_puntos_no_gana_el_resumen() -> None:
         ("f60 f30 f20 f10 j10", "f60 f30 f20 f10 j10"),
         ("p60 j20 j10 j10 f10", "p60 j20 j10 j10 f10"),
         ("p60 j40 p60 j25 j15", "p60 j40 p60 j25 j15"),
+        ("f60 j40 p40 f15", "j40 p40 f15"),
+        ("f10 f20 j45 p5 f50 j45 p5", "f10 f20 j45 p5 f50 j45 p5"),
     ],
     ids=[
         "los dos bloques, a uno le falta una parte",
@@ -293,7 +295,9 @@ def test_a_igualdad_de_puntos_no_gana_el_resumen() -> None:
         "quitarlo no basta, sobra otro",
         "el precio leído como fórmula",
         "sobran menos puntos de los que tiene",
-        "dos lotes que nadie leyó",
+        "dos lotes, cada uno con sus criterios",
+        "al bloque le falta una parte: quedan 95",
+        "dos lotes a medias: no se quitan en cadena",
     ],
 )
 def test_de_una_que_pasa_de_100_se_quita_el_total_de_cada_bloque(leidos: str, quedan: str) -> None:
@@ -309,7 +313,7 @@ def test_de_una_que_pasa_de_100_se_quita_el_total_de_cada_bloque(leidos: str, qu
 
 @pytest.mark.parametrize("lotes", [1, 2])
 def test_la_general_sin_sus_totales_gana_a_una_dedicada_mas_corta(lotes: int) -> None:
-    """Se queda el umbral eliminatorio del bloque; con lotes no se toca nada."""
+    """Se queda el umbral eliminatorio del bloque. Los lotes comparten los mismos criterios."""
     partes = [
         {**c, "criterion_type": t}
         for c, t in zip(_CUADRO, ("price", "judgement", "judgement"), strict=True)
@@ -320,8 +324,7 @@ def test_la_general_sin_sus_totales_gana_a_una_dedicada_mas_corta(lotes: int) ->
         resultado = _extraer(_PAGINAS_CON_CUADRO)
 
     leidos = [(c.weight_pct, c.minimum_threshold_points) for c in resultado.facts.award_criteria]
-    esperado = [(60, None), (25, None), (15, None)]
-    assert leidos == ([*esperado, (None, 20)] if lotes == 1 else [(40, 20), *esperado])
+    assert leidos == [(60, None), (25, None), (15, None), (None, 20)]
 
 
 def test_a_una_general_que_pasa_de_100_le_gana_una_a_la_que_le_falta_algo() -> None:

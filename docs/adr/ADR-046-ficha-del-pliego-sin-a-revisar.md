@@ -145,6 +145,12 @@ perdía con la página delante; por no elegir la página, un 7 %.
   quede más cerca de 100, aunque a la dedicada le falte una parte, si trae al menos
   la mitad: 92 bien leídos valen más que 192, y 50 más que 150. Al releer con la misma versión, una así no
   sustituye a la guardada, tampoco a una sin pesos.
+- **Con varios lotes también se quita el total de un bloque**, pero solo si lo que queda son
+  los 100 puntos de unos criterios comunes, menos lo que falte por leer: si cada lote puntúa
+  distinto, suman 100 cada uno. De las 42 fichas con varios lotes que pasaban de 100 el
+  2027-01-01, cambia una, y era un bloque contado con sus partes. Probado con 562 repartos
+  distintos por lote sacados de los anuncios, quita de más en uno si se leen enteros y en 20
+  de 8.764 lecturas a medias (0,2 %): con solo los pesos, esas no se distinguen.
 - **Un umbral eliminatorio no se pierde en el cambio:** si los nuevos no traen ninguno, el
   de antes se queda, sin su peso.
 - **Sobre el punto 4:** si la lectura nueva ya reparte los 100 puntos, de los criterios
