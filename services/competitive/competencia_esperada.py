@@ -54,6 +54,7 @@ from services.analytics.scoring_signals import (
     load_competencia_stats,
 )
 from services.ficha_pdf import BloqueFicha
+from services.ml.pricing_scenarios import ProbabilidadCompetencia, probabilidad_competencia
 from services.normalization import normalize_nif
 from services.precalculo import PrecalculoPorDimension
 from services.pursuit_awards import IdentidadFiscal, identidad_fiscal_o_vacia
@@ -150,6 +151,11 @@ class OfertasEsperadas(BaseModel):
     media_global: float | None = Field(default=None, ge=0)
     #: Por qué no hay estimación, cuando no la hay.
     sin_datos: str | None = None
+    #: ADITIVO. Lo probable que es cada banda: la misma cifra que en
+    #: ``escenarios-precio``. Las ``bandas`` de cada segmento son recuentos, que con
+    #: pocos expedientes se van a los extremos: no son una probabilidad.
+    probabilidad: ProbabilidadCompetencia | None = None
+    sin_probabilidad: str | None = None
 
 
 class Incumbente(BaseModel):
@@ -603,6 +609,7 @@ def competencia_esperada(
         media_global=None if cpv_con_muestra else load_competencia_stats().media_global,
         tiene_cpv=segmento is not None,
     )
+    ofertas.probabilidad, ofertas.sin_probabilidad = probabilidad_competencia(id_externo)
 
     # ── ¿Quién lo tiene hoy? ──
     predecesor = predecesor_de(objetivo)

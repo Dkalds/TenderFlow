@@ -47,7 +47,7 @@ def _expediente(
     with connect() as conn:
         conn.execute(
             "UPDATE licitaciones SET importe_tipo = %s, importe_base_sin_iva = %s, "
-            "cpv = '72220000' WHERE id_externo = %s",
+            "cpv = '72220000', fecha_limite = '2026-05-15' WHERE id_externo = %s",
             (tipo, 1_000_000.0 if tipo == "sin_iva" else None, lic),
         )
         for numero, importe in (lotes or {}).items():

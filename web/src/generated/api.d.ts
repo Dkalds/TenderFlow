@@ -12490,6 +12490,27 @@ export interface components {
             tecnica_para_empatar: number | null;
         };
         /**
+         * EscenarioCompetencia
+         * @description A qué baja se adjudicó cuando se presentaron tantos como dice ``banda``.
+         */
+        EscenarioCompetencia: {
+            /**
+             * Banda
+             * @enum {string}
+             */
+            banda: "1" | "2-4" | "5+";
+            /** Cohort */
+            cohort: string[];
+            distribution?: components["schemas"]["HistoricalDistribution"] | null;
+            /**
+             * Sample Quality
+             * @enum {string}
+             */
+            sample_quality: "robusta" | "indicativa" | "insuficiente";
+            /** Scenarios */
+            scenarios?: components["schemas"]["PriceScenario"][];
+        };
+        /**
          * EscenarioPuntos
          * @description Los puntos de precio que da una baja concreta.
          */
@@ -16131,8 +16152,11 @@ export interface components {
             /** Media Global */
             media_global?: number | null;
             organo_cpv4?: components["schemas"]["OfertasSegmento"] | null;
+            probabilidad?: components["schemas"]["ProbabilidadCompetencia"] | null;
             /** Sin Datos */
             sin_datos?: string | null;
+            /** Sin Probabilidad */
+            sin_probabilidad?: string | null;
             /** Ventana Meses */
             ventana_meses: number;
         };
@@ -18733,6 +18757,9 @@ export interface components {
              * @default Distribución empírica de bajas en adjudicaciones comparables observadas.
              */
             methodology: string;
+            /** Por Competencia */
+            por_competencia?: components["schemas"]["EscenarioCompetencia"][];
+            probabilidad_competencia?: components["schemas"]["ProbabilidadCompetencia"] | null;
             /**
              * Sample Quality
              * @enum {string}
@@ -18740,6 +18767,8 @@ export interface components {
             sample_quality: "robusta" | "indicativa" | "insuficiente";
             /** Scenarios */
             scenarios?: components["schemas"]["PriceScenario"][];
+            /** Sin Probabilidad */
+            sin_probabilidad?: string | null;
             /**
              * Tender Amount Base
              * @default desconocido
@@ -18774,6 +18803,42 @@ export interface components {
             score: number;
             /** Titulo */
             titulo?: string | null;
+        };
+        /** ProbabilidadBanda */
+        ProbabilidadBanda: {
+            /**
+             * Banda
+             * @enum {string}
+             */
+            banda: "1" | "2-4" | "5+";
+            /** Probabilidad */
+            probabilidad: number;
+        };
+        /**
+         * ProbabilidadCompetencia
+         * @description Lo probable que es cada número de ofertas. No es la probabilidad de ganar.
+         *
+         *     Es el reparto observado de todo el universo, corregido por el del CPV-4, el del CPV,
+         *     el del órgano y el del órgano en ese CPV-4, cada uno según los contratos que tiene.
+         *     Medido el 2027-01-01 sobre 4.345 contratos publicados de enero a septiembre de 2026:
+         *     lo dicho y lo ocurrido difieren de 2 a 3 puntos de media por quintil, 5 en el peor.
+         */
+        ProbabilidadCompetencia: {
+            /** Bandas */
+            bandas: components["schemas"]["ProbabilidadBanda"][];
+            /** N Cpv4 */
+            n_cpv4: number;
+            /** N Organo */
+            n_organo: number;
+            /** N Organo Cpv4 */
+            n_organo_cpv4: number;
+            /** N Universo */
+            n_universo: number;
+            /**
+             * Ventana Meses
+             * @default 24
+             */
+            ventana_meses: number;
         };
         /**
          * ProbabilidadEtapa

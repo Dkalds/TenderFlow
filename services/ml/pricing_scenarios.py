@@ -6,16 +6,21 @@ expone tamaño muestral, cohorte usada y cuantiles para evitar falsa precisión.
 
 **Por lote (S3.1).** Un expediente dividido en lotes no se puja entero: se puja
 un lote, con su presupuesto. Con ``lote_id`` el denominador de los tres
-escenarios es el importe **de ese lote** y no el del expediente; sin él, el
-cálculo y la respuesta son exactamente los de siempre.
+escenarios es el importe **de ese lote** y no el del expediente.
+
+**Por competencia.** Lo que más mueve la baja es cuántos se presentan, y no se sabe al
+ofertar. Por eso se da una estimación por banda de ofertas, con su ``n``, y aparte lo
+probable que es cada banda donde está comprobado. Ni sabiendo el número real se estrecha
+mucho el intervalo: p10-p90 pasa de 38 a 33 puntos (2027-01-01).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, Literal, NamedTuple, Protocol
+from typing import Any, Literal, NamedTuple, Protocol, TypedDict
 
 import numpy as np
 from pydantic import BaseModel, Field, TypeAdapter
@@ -25,9 +30,26 @@ from observability.logging import get_logger
 from services._data_cache import SignalAwareCache
 from services.precalculo import Precalculo
 from shared.cpv import cpv4
+from shared.dates import hace_meses
 from shared.tender_facts import RateCardFact
 
 _MIN_INDICATIVE_N = 8
+_MIN_ROBUST_N = 30
+
+#: Cuánto histórico entra: la ventana con la que se comprobaron las probabilidades.
+VENTANA_MESES = 24
+
+#: Peso del nivel de arriba en :func:`_probabilidad`, en contratos. Elegido con lo
+#: publicado en jul-dic de 2025 y comprobado con lo de ene-sep de 2026.
+_PESO_NIVEL_SUPERIOR = 20
+_MIN_UNIVERSO_PROBABILIDAD = 100
+
+#: ``shared.procedimientos``: el órgano invita a quien quiere. El 96 % recibe una sola
+#: oferta, así que es otro mercado y no se mezcla con los que se anuncian.
+_NEGOCIADO_SIN_PUBLICIDAD = "3"
+
+Banda = Literal["1", "2-4", "5+"]
+_BANDAS: tuple[Banda, ...] = ("1", "2-4", "5+")
 
 log = get_logger(__name__)
 
@@ -93,6 +115,41 @@ class WinProbabilityGate(BaseModel):
     )
 
 
+class ProbabilidadBanda(BaseModel):
+    banda: Banda
+    #: De 0 a 1; las tres suman 1 salvo redondeo.
+    probabilidad: float = Field(ge=0, le=1)
+
+
+class ProbabilidadCompetencia(BaseModel):
+    """Lo probable que es cada número de ofertas. No es la probabilidad de ganar.
+
+    Es el reparto observado de todo el universo, corregido por el del CPV-4, el del CPV,
+    el del órgano y el del órgano en ese CPV-4, cada uno según los contratos que tiene.
+    Medido el 2027-01-01 sobre 4.345 contratos publicados de enero a septiembre de 2026:
+    lo dicho y lo ocurrido difieren de 2 a 3 puntos de media por quintil, 5 en el peor.
+    """
+
+    bandas: list[ProbabilidadBanda]
+    ventana_meses: int = VENTANA_MESES
+    #: Contratos con el número de ofertas publicado en cada nivel.
+    n_universo: int = Field(ge=1)
+    n_cpv4: int = Field(ge=0)
+    n_organo: int = Field(ge=0)
+    n_organo_cpv4: int = Field(ge=0)
+
+
+class EscenarioCompetencia(BaseModel):
+    """A qué baja se adjudicó cuando se presentaron tantos como dice ``banda``."""
+
+    banda: Banda
+    cohort: list[str]
+    sample_quality: Literal["robusta", "indicativa", "insuficiente"]
+    #: Con su ``n``. ``None`` si ningún contrato comparable cayó en la banda.
+    distribution: HistoricalDistribution | None = None
+    scenarios: list[PriceScenario] = Field(default_factory=list)
+
+
 BaseImporte = Literal["sin_iva", "con_iva", "desconocido"]
 
 _METHODOLOGY_EXPEDIENTE = "Distribución empírica de bajas en adjudicaciones comparables observadas."
@@ -134,6 +191,12 @@ class PriceScenariosResult(BaseModel):
     #: ``price_eur``. No es ``base``, que habla de las bajas del histórico.
     #: Solo se calculan escenarios si el presupuesto publicado es sin IVA.
     tender_amount_base: BaseImporte = "desconocido"
+    #: ADITIVO. Los mismos tres precios para cada número de ofertas: uno por banda, en
+    #: orden. El de la banda de ``expected_competition`` es el de ``scenarios``.
+    por_competencia: list[EscenarioCompetencia] = Field(default_factory=list)
+    #: ADITIVO. ``None`` donde no está comprobada; ``sin_probabilidad`` dice por qué.
+    probabilidad_competencia: ProbabilidadCompetencia | None = None
+    sin_probabilidad: str | None = None
 
 
 class PricingDataSource(Protocol):
@@ -141,24 +204,26 @@ class PricingDataSource(Protocol):
 
     def get_lote_target(self, licitacion_id: str, lote_id: int) -> dict[str, Any] | None: ...
 
-    def load_history(self, *, limit: int = 10_000) -> list[dict[str, Any]]: ...
+    def load_history(self) -> list[dict[str, Any]]: ...
 
 
 class _HistoryRow(NamedTuple):
     """Tupla y no dataclass: se guarda como lista JSON en ``kpi_snapshots``."""
 
     organ: str
+    cpv: str
     cpv4: str
     tender_amount: float
-    competition_band: str | None
+    competition_band: Banda | None
     discount: float
+    negociado: bool
 
 
 def _cpv4(value: object) -> str:
     return cpv4(value) or ""
 
 
-def _competition_band(value: object) -> str | None:
+def _competition_band(value: object) -> Banda | None:
     if not isinstance(value, int | float | str | Decimal):
         return None
     try:
@@ -188,22 +253,26 @@ def _normalise_history(rows: list[dict[str, Any]]) -> list[_HistoryRow]:
         result.append(
             _HistoryRow(
                 organ=str(row.get("organo_contratacion") or "").strip().casefold(),
+                cpv=str(row.get("cpv") or ""),
                 cpv4=_cpv4(row.get("cpv")),
                 tender_amount=tender,
                 competition_band=_competition_band(row.get("n_ofertas_recibidas")),
                 discount=discount,
+                negociado=row.get("procedimiento") == _NEGOCIADO_SIN_PUBLICIDAD,
             )
         )
     return result
 
 
 #: El histórico comparable, igual para cualquier expediente: solo cambia con la
-#: ingesta. Son ~10.000 filas (1 MB), así que el proceso las conserva en memoria
-#: hasta la señal de la siguiente en vez de releerlas en cada ficha.
+#: ingesta. Son menos de 20.000 filas (2 MB), así que el proceso las conserva en
+#: memoria hasta la señal de la siguiente en vez de releerlas en cada ficha.
 HISTORICO = Precalculo(
     "pr_historico_sin_iva",
     TypeAdapter(list[_HistoryRow]),
-    lambda: _normalise_history(PricingRepository().load_history()),
+    lambda: _normalise_history(
+        PricingRepository().load_history(desde=hace_meses(VENTANA_MESES).date().isoformat())
+    ),
 )
 _historico_cache: SignalAwareCache[list[_HistoryRow]] = SignalAwareCache(ttl=3600)
 
@@ -219,9 +288,7 @@ def _select_cohort(
     organ: str,
     cpv4: str,
     amount: float,
-    expected_competition: int | None,
 ) -> tuple[list[_HistoryRow], list[str]]:
-    target_band = _competition_band(expected_competition)
     # No fingir una dimensión ausente: la que no se conoce no entra en ``matches``.
     matches: dict[str, Callable[[_HistoryRow], bool]] = {
         "importe": lambda row: amount * 0.5 <= row.tender_amount <= amount * 2.0,
@@ -231,14 +298,10 @@ def _select_cohort(
         matches["organo"] = lambda row: row.organ == organ
     if cpv4:
         matches["cpv4"] = lambda row: row.cpv4 == cpv4
-    if target_band is not None:
-        matches["competencia"] = lambda row: row.competition_band == target_band
 
     first_non_empty: tuple[list[_HistoryRow], list[str]] | None = None
     for dimensions in (
-        ["organo", "cpv4", "importe", "competencia"],
         ["organo", "cpv4", "importe"],
-        ["cpv4", "importe", "competencia"],
         ["cpv4", "importe"],
         ["cpv4"],
         ["importe"],
@@ -254,6 +317,65 @@ def _select_cohort(
         if len(cohort) >= _MIN_INDICATIVE_N:
             return cohort, dimensions
     return first_non_empty or ([], ["global"])
+
+
+def _cohorte_de_banda(
+    rows: list[_HistoryRow], *, cpv4: str, banda: Banda
+) -> tuple[list[_HistoryRow], list[str]]:
+    """Los contratos de la banda en el CPV-4 o, con menos de 30, en todo el universo.
+
+    Sabida la banda, estrechar por órgano o por importe empeora la estimación: medido el
+    2027-01-01 sobre 2.100 contratos, 11,6 puntos de error contra 10,3 con esta regla.
+    """
+    de_la_banda = [row for row in rows if row.competition_band == banda]
+    del_cpv = [row for row in de_la_banda if row.cpv4 == cpv4] if cpv4 else []
+    if len(del_cpv) >= _MIN_ROBUST_N:
+        return del_cpv, ["cpv4", "competencia"]
+    return de_la_banda, ["competencia"]
+
+
+def _probabilidad(
+    rows: list[_HistoryRow], *, organ: str, cpv: str
+) -> ProbabilidadCompetencia | None:
+    """Reparto por bandas, de lo general a lo concreto; ``None`` sin universo suficiente."""
+    cpv4 = _cpv4(cpv)
+    universo: Counter[Banda] = Counter()
+    del_cpv4: Counter[Banda] = Counter()
+    del_cpv: Counter[Banda] = Counter()
+    del_organo: Counter[Banda] = Counter()
+    del_organo_cpv4: Counter[Banda] = Counter()
+    for row in rows:
+        if (banda := row.competition_band) is None:
+            continue
+        universo[banda] += 1
+        en_cpv4 = bool(cpv4) and row.cpv4 == cpv4
+        if en_cpv4:
+            del_cpv4[banda] += 1
+            if row.cpv == cpv:
+                del_cpv[banda] += 1
+        if organ and row.organ == organ:
+            del_organo[banda] += 1
+            if en_cpv4:
+                del_organo_cpv4[banda] += 1
+
+    total = universo.total()
+    if total < _MIN_UNIVERSO_PROBABILIDAD:
+        return None
+    reparto = {banda: universo[banda] / total for banda in _BANDAS}
+    for nivel in (del_cpv4, del_cpv, del_organo, del_organo_cpv4):
+        n = nivel.total()
+        reparto = {
+            banda: (nivel[banda] + _PESO_NIVEL_SUPERIOR * reparto[banda])
+            / (n + _PESO_NIVEL_SUPERIOR)
+            for banda in _BANDAS
+        }
+    return ProbabilidadCompetencia(
+        bandas=[ProbabilidadBanda(banda=b, probabilidad=round(reparto[b], 3)) for b in _BANDAS],
+        n_universo=total,
+        n_cpv4=del_cpv4.total(),
+        n_organo=del_organo.total(),
+        n_organo_cpv4=del_organo_cpv4.total(),
+    )
 
 
 def _distribution(discounts: list[float]) -> HistoricalDistribution:
@@ -276,10 +398,24 @@ class _Ambito:
     amount: float
     amount_base: BaseImporte
     organ: str
-    cpv4: str
+    cpv: str
     lote_id: int | None
     lote_numero: str | None
     methodology: str
+    negociado: bool
+    #: Por qué no se da la probabilidad de cada banda, o ``None`` si se puede dar.
+    sin_probabilidad: str | None
+
+
+def _sin_probabilidad(target: Mapping[str, object], *, por_lotes: bool) -> str | None:
+    """La calibración solo se comprobó en concursos abiertos a todos y de un solo lote."""
+    if target.get("adjudicado"):
+        return "El expediente ya está adjudicado."
+    if target.get("procedimiento") == _NEGOCIADO_SIN_PUBLICIDAD:
+        return "Es un negociado sin publicidad: el órgano decide a cuántos invita."
+    if por_lotes:
+        return "Va por lotes, y la probabilidad solo está comprobada en contratos sin lotes."
+    return None
 
 
 def _ambito_expediente(target: dict[str, Any]) -> _Ambito:
@@ -294,10 +430,12 @@ def _ambito_expediente(target: dict[str, Any]) -> _Ambito:
         amount=float(importe or 0.0),
         amount_base=tipo if tipo in ("sin_iva", "con_iva") else "desconocido",
         organ=str(target.get("organo_contratacion") or "").strip().casefold(),
-        cpv4=_cpv4(target.get("cpv")),
+        cpv=str(target.get("cpv") or ""),
         lote_id=None,
         lote_numero=None,
         methodology=_METHODOLOGY_EXPEDIENTE,
+        negociado=target.get("procedimiento") == _NEGOCIADO_SIN_PUBLICIDAD,
+        sin_probabilidad=_sin_probabilidad(target, por_lotes=(target.get("n_lotes") or 0) > 1),
     )
 
 
@@ -309,8 +447,8 @@ def _ambito_lote(lote: dict[str, Any]) -> _Ambito:
     pinta). Un lote sin importe cae por el mismo camino que un expediente sin
     importe: ``sample_quality='insuficiente'`` y ningún escenario.
     """
-    cpv_lote = _cpv4(lote.get("cpv_lote"))
-    cpv4 = cpv_lote or _cpv4(lote.get("cpv_expediente"))
+    hereda = not _cpv4(lote.get("cpv_lote"))
+    cpv = str(lote.get("cpv_expediente" if hereda else "cpv_lote") or "")
     numero = lote.get("lote_numero")
     lote_numero = None if numero is None else str(numero)
     identificador = int(lote["lote_id"])
@@ -318,7 +456,7 @@ def _ambito_lote(lote: dict[str, Any]) -> _Ambito:
         "Distribución empírica de bajas en adjudicaciones comparables observadas; "
         f"el denominador es el importe del lote {lote_numero or identificador}.",
     ]
-    if not cpv_lote and cpv4:
+    if hereda and _cpv4(cpv):
         partes.append(" El CPV se hereda del expediente: el lote no publica uno propio.")
     # F2.4 no se puede servir por lote: ``rate_cards`` sale de la ficha del
     # pliego, que describe el expediente. Restarle a un precio de lote el coste
@@ -330,11 +468,85 @@ def _ambito_lote(lote: dict[str, Any]) -> _Ambito:
         amount=float(lote.get("importe") or 0.0),
         amount_base=tipo if tipo in ("sin_iva", "con_iva") else "desconocido",
         organ=str(lote.get("organo_contratacion") or "").strip().casefold(),
-        cpv4=cpv4,
+        cpv=cpv,
         lote_id=identificador,
         lote_numero=lote_numero,
         methodology="".join(partes),
+        negociado=lote.get("procedimiento") == _NEGOCIADO_SIN_PUBLICIDAD,
+        sin_probabilidad=_sin_probabilidad(lote, por_lotes=True),
     )
+
+
+def _historico(repository: PricingDataSource | None, *, negociado: bool) -> list[_HistoryRow]:
+    """El histórico comparable: el de los negociados sin publicidad o el del resto."""
+    filas = (
+        _historico_cache.get(HISTORICO.obtener)
+        if repository is None
+        else _normalise_history(repository.load_history())
+    )
+    return [fila for fila in filas if fila.negociado == negociado]
+
+
+class _Precios(TypedDict):
+    """Lo que comparten :class:`PriceScenariosResult` y :class:`EscenarioCompetencia`."""
+
+    sample_quality: Literal["robusta", "indicativa", "insuficiente"]
+    distribution: HistoricalDistribution | None
+    scenarios: list[PriceScenario]
+
+
+def _precios(cohort: list[_HistoryRow], amount: float, tarifas: list[RateCardFact]) -> _Precios:
+    """Calidad, reparto y los tres precios de una cohorte."""
+    if not cohort:
+        return {"sample_quality": "insuficiente", "distribution": None, "scenarios": []}
+    distribution = _distribution([row.discount for row in cohort])
+    quality: Literal["robusta", "indicativa", "insuficiente"]
+    quality = (
+        "robusta"
+        if distribution.n >= _MIN_ROBUST_N
+        else ("indicativa" if distribution.n >= _MIN_INDICATIVE_N else "insuficiente")
+    )
+    quantiles: list[tuple[Literal["defensivo", "central", "competitivo"], float, str]] = [
+        ("defensivo", distribution.p25_discount, "percentil 25 de la baja observada"),
+        ("central", distribution.p50_discount, "mediana de la baja observada"),
+        ("competitivo", distribution.p75_discount, "percentil 75 de la baja observada"),
+    ]
+    return {
+        "sample_quality": quality,
+        "distribution": distribution,
+        "scenarios": [
+            PriceScenario(
+                name=name,
+                discount=discount,
+                price_eur=(precio := round(amount * (1.0 - discount), 2)),
+                basis=basis,
+                margen_implicito=margen_de(precio, tarifas) if tarifas else None,
+            )
+            for name, discount, basis in quantiles
+        ],
+    }
+
+
+def probabilidad_competencia(
+    licitacion_id: str,
+) -> tuple[ProbabilidadCompetencia | None, str | None]:
+    """``(probabilidad, por qué no la hay)`` de un expediente, la misma que va con sus precios."""
+    target = PricingRepository().get_target(licitacion_id)
+    if target is None:
+        return None, None
+    ambito = _ambito_expediente(target)
+    return _probabilidad_de(ambito, _historico(None, negociado=ambito.negociado))
+
+
+def _probabilidad_de(
+    ambito: _Ambito, history: list[_HistoryRow]
+) -> tuple[ProbabilidadCompetencia | None, str | None]:
+    if ambito.sin_probabilidad is not None:
+        return None, ambito.sin_probabilidad
+    probabilidad = _probabilidad(history, organ=ambito.organ, cpv=ambito.cpv)
+    if probabilidad is None:
+        return None, "No hay contratos comparables suficientes."
+    return probabilidad, None
 
 
 def get_price_scenarios(
@@ -364,6 +576,8 @@ def get_price_scenarios(
             return None
         ambito = _ambito_lote(lote)
 
+    history = _historico(repository, negociado=ambito.negociado)
+    probabilidad, sin_probabilidad = _probabilidad_de(ambito, history)
     base: dict[str, Any] = {
         "licitacion_id": licitacion_id,
         "expected_competition": expected_competition,
@@ -371,6 +585,8 @@ def get_price_scenarios(
         "lote_numero": ambito.lote_numero,
         "tender_amount_base": ambito.amount_base,
         "methodology": ambito.methodology,
+        "probabilidad_competencia": probabilidad,
+        "sin_probabilidad": sin_probabilidad,
     }
     amount = ambito.amount
     if amount <= 0 or ambito.amount_base != "sin_iva":
@@ -380,59 +596,38 @@ def get_price_scenarios(
             **base,
         )
 
-    history = (
-        _historico_cache.get(HISTORICO.obtener)
-        if repository is None
-        else _normalise_history(repo.load_history())
-    )
-    cohort, dimensions = _select_cohort(
-        history,
-        organ=ambito.organ,
-        cpv4=ambito.cpv4,
-        amount=amount,
-        expected_competition=expected_competition,
-    )
-    if not cohort:
-        return PriceScenariosResult(
-            tender_amount_eur=amount,
-            cohort=dimensions,
-            sample_quality="insuficiente",
-            **base,
-        )
-
-    distribution = _distribution([row.discount for row in cohort])
-    quality: Literal["robusta", "indicativa", "insuficiente"]
-    quality = (
-        "robusta"
-        if distribution.n >= 30
-        else ("indicativa" if distribution.n >= _MIN_INDICATIVE_N else "insuficiente")
-    )
-    quantiles: list[tuple[Literal["defensivo", "central", "competitivo"], float, str]] = [
-        ("defensivo", distribution.p25_discount, "percentil 25 de la baja observada"),
-        ("central", distribution.p50_discount, "mediana de la baja observada"),
-        ("competitivo", distribution.p75_discount, "percentil 75 de la baja observada"),
-    ]
+    cpv4 = _cpv4(ambito.cpv)
     # F2.4: el margen implícito sólo aparece si el pliego publicó tarifas Y
     # horas. Se leen una vez —no una por escenario— y una ficha que no exista
     # todavía deja los tres escenarios sin margen, que es lo correcto. Por lote
     # no se leen siquiera: ver el comentario de ``_ambito_lote``.
     tarifas = _tarifas_del_pliego(licitacion_id) if ambito.lote_id is None else []
-    scenarios = [
-        PriceScenario(
-            name=name,
-            discount=discount,
-            price_eur=(precio := round(amount * (1.0 - discount), 2)),
-            basis=basis,
-            margen_implicito=margen_de(precio, tarifas) if tarifas else None,
-        )
-        for name, discount, basis in quantiles
-    ]
+    por_competencia: list[EscenarioCompetencia] = []
+    for banda in _BANDAS:
+        cohort, dimensions = _cohorte_de_banda(history, cpv4=cpv4, banda=banda)
+        precios = _precios(cohort, amount, tarifas)
+        por_competencia.append(EscenarioCompetencia(banda=banda, cohort=dimensions, **precios))
+
+    # Con una competencia esperada, los tres precios son los de su banda y no otra
+    # estimación de lo mismo. Sin ningún contrato en ella, los de siempre.
+    esperada = _competition_band(expected_competition)
+    elegido = next((e for e in por_competencia if e.banda == esperada and e.scenarios), None)
+    if elegido is not None:
+        dimensions = elegido.cohort
+        precios = {
+            "sample_quality": elegido.sample_quality,
+            "distribution": elegido.distribution,
+            "scenarios": elegido.scenarios,
+        }
+    else:
+        cohort, dimensions = _select_cohort(history, organ=ambito.organ, cpv4=cpv4, amount=amount)
+        precios = _precios(cohort, amount, tarifas)
+
     return PriceScenariosResult(
         tender_amount_eur=amount,
         cohort=dimensions,
-        sample_quality=quality,
-        distribution=distribution,
-        scenarios=scenarios,
+        por_competencia=por_competencia,
+        **precios,
         **base,
     )
 

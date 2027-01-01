@@ -24,7 +24,10 @@ class PricingRepository:
             rows = rows_to_dicts(
                 connection.execute(
                     "SELECT id_externo, titulo, organo_contratacion, cpv, importe, importe_tipo, "
-                    "importe_base_sin_iva "
+                    "importe_base_sin_iva, procedimiento, "
+                    "(SELECT COUNT(*) FROM lotes lo WHERE lo.licitacion_id = id_externo) AS n_lotes, "
+                    "EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id = id_externo) "
+                    "  AS adjudicado "
                     "FROM licitaciones WHERE id_externo = %s",
                     (licitacion_id,),
                 )
@@ -53,7 +56,8 @@ class PricingRepository:
                 connection.execute(
                     "SELECT l.id_externo, lo.id AS lote_id, lo.numero AS lote_numero, "
                     "       lo.titulo AS lote_titulo, l.organo_contratacion, "
-                    "       lo.cpv AS cpv_lote, l.cpv AS cpv_expediente, lo.importe, lo.importe_tipo "
+                    "       lo.cpv AS cpv_lote, l.cpv AS cpv_expediente, lo.importe, lo.importe_tipo, "
+                    "       l.procedimiento "
                     "FROM lotes lo "
                     "JOIN licitaciones l ON l.id_externo = lo.licitacion_id "
                     "WHERE lo.id = %s AND lo.licitacion_id = %s",
@@ -62,8 +66,14 @@ class PricingRepository:
             )
         return rows[0] if rows else None
 
-    def load_history(self, *, limit: int = 10_000) -> list[dict[str, Any]]:
+    def load_history(
+        self, *, limit: int = 20_000, desde: str | None = None
+    ) -> list[dict[str, Any]]:
         """Devuelve adjudicaciones comparables con presupuesto y precio positivos.
+
+        Solo las que tuvieron un plazo de ofertas que cerró antes de adjudicar: las
+        demás son sobre todo prórrogas y contratos derivados, a los que nadie más pujó,
+        y arrastran la baja hacia 0. ``desde`` acota la fecha de adjudicación.
 
         ``importe_licitacion`` es el presupuesto del LOTE cuando la
         adjudicación tiene uno resuelto (v65_lotes), o el del expediente
@@ -94,7 +104,7 @@ class PricingRepository:
             "SELECT a.licitacion_id, SUM(a.importe_adjudicado) AS importe_adjudicado, "
             "       MAX(a.n_ofertas_recibidas) AS n_ofertas_recibidas, "
             "       MAX(a.fecha_adjudicacion) AS fecha_adjudicacion, "
-            f"      l.organo_contratacion, l.cpv, {base} AS importe_licitacion "
+            f"      l.organo_contratacion, l.cpv, l.procedimiento, {base} AS importe_licitacion "
             "FROM adjudicaciones a "
             "JOIN licitaciones l ON l.id_externo = a.licitacion_id "
             "LEFT JOIN lotes lo ON lo.id = a.lote_id "
@@ -103,13 +113,16 @@ class PricingRepository:
             f"  AND {TECHNOLOGY_OBSERVED_SQL} "
             f"  AND {PUJA_CON_PRESUPUESTO_SQL} "
             f"  AND {exclude_duplicados_sql('a.licitacion_id')} "
-            "GROUP BY a.licitacion_id, a.lote_id, l.organo_contratacion, l.cpv, "
-            "         lo.importe, lo.importe_tipo, l.importe_tipo, l.importe_base_sin_iva, l.importe "
+            "GROUP BY a.licitacion_id, a.lote_id, l.organo_contratacion, l.cpv, l.procedimiento, "
+            "         l.fecha_limite, lo.importe, lo.importe_tipo, l.importe_tipo, "
+            "         l.importe_base_sin_iva, l.importe "
             "HAVING bool_and(COALESCE(a.importe_adjudicado, 0) > 0) "
+            "  AND left(l.fecha_limite, 10) < left(MAX(a.fecha_adjudicacion), 10) "
+            "  AND MAX(a.fecha_adjudicacion) >= %s "
             f"  AND SUM(a.importe_adjudicado) <= {base} "
             f"  AND SUM(a.importe_adjudicado) >= {base} * {SUELO_PRECIO_UNITARIO} "
             "ORDER BY MAX(a.fecha_adjudicacion) DESC, a.licitacion_id, a.lote_id "
             "LIMIT %s"
         )
         with connect_read() as connection:
-            return rows_to_dicts(connection.execute(sql, (limit,)))
+            return rows_to_dicts(connection.execute(sql, (desde or "", limit)))

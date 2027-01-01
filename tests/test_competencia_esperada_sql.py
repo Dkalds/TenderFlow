@@ -33,6 +33,7 @@ from db.repositories.competencia_esperada import (
     rivales_del_segmento,
 )
 from db.repositories.organization_nifs import OrganizationNifRepository
+from db.repositories.pricing import PricingRepository
 from db.upsert import (
     Adjudicacion,
     Licitacion,
@@ -41,6 +42,7 @@ from db.upsert import (
 )
 from services.analytics.scoring_signals import corte_ventana_competencia_iso
 from services.competitive import competencia_esperada as ce
+from services.ml import pricing_scenarios
 from services.precalculo import filas_precalculadas
 from tests.usuarios import (
     autenticado_como,
@@ -305,6 +307,38 @@ def test_servicio_responde_las_tres_preguntas() -> None:
     assert resultado.puja is not None
     assert resultado.puja.baja_ganadora_mediana_pct == 12.5
     assert resultado.calculado_en.startswith("2026-10-01T12:00:00")
+
+
+@pytest.mark.usefixtures("muestra")
+def test_la_probabilidad_es_la_de_los_escenarios_de_precio(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Dos bloques de la misma ficha no pueden dar dos probabilidades."""
+    historico = [
+        {
+            "organo_contratacion": ORGANO,
+            "cpv": "72267100",
+            "importe_licitacion": 100.0,
+            "importe_adjudicado": 90.0,
+            "n_ofertas_recibidas": i % 7,
+        }
+        for i in range(120)
+    ]
+    monkeypatch.setattr(PricingRepository, "load_history", lambda *_a, **_kw: historico)
+    pricing_scenarios.clear_historico_cache()
+    try:
+        competencia = ce.competencia_esperada("OBJ2", ahora=AHORA)
+        precios = pricing_scenarios.get_price_scenarios("OBJ2")
+        adjudicado = ce.competencia_esperada("OBJ", ahora=AHORA)
+    finally:
+        pricing_scenarios.clear_historico_cache()
+
+    assert competencia is not None and precios is not None and adjudicado is not None
+    assert competencia.ofertas.probabilidad is not None
+    assert competencia.ofertas.probabilidad.n_organo_cpv4 == 120
+    assert competencia.ofertas.probabilidad == precios.probabilidad_competencia
+    assert adjudicado.ofertas.probabilidad is None
+    assert adjudicado.ofertas.sin_probabilidad == "El expediente ya está adjudicado."
 
 
 @pytest.mark.usefixtures("muestra")
