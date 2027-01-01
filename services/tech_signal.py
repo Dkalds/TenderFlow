@@ -324,7 +324,8 @@ def merge_doc_signals(licitacion_ids: list[str] | None = None) -> dict[str, int]
 
     Sin ``licitacion_ids``, cubre solo las licitaciones que lo NECESITAN
     (``list_signals_for_merge``: alguna señal sin ``merged_at``, o un resumen
-    ML a NULL o que no contiene la tecnología detectada) -- uso del paso
+    ML a NULL, que no contiene la tecnología detectada o que perdió el peso de
+    lo que el LLM leyó en el anuncio) -- uso del paso
     ``tech_signal_merge`` (``scheduler/pipeline_runs.py``, tras
     ``precompute_ml_tecnologias``, que reescribe las tres columnas resumen de
     lo que puntúa). Hasta 2026-09-14 barría TODAS las licitaciones con señal
@@ -343,7 +344,7 @@ def merge_doc_signals(licitacion_ids: list[str] | None = None) -> dict[str, int]
     Devuelve, además de lo fusionado y lo emitido, ``licitaciones_candidatas``
     (las que entraron en el lote) y ``licitaciones_reparadas`` (las del lote
     cuya señal ya estaba TODA estampada: en la pasada sin ids, cada una es un
-    resumen ML que perdió una señal ya fusionada y hubo que reescribir). El
+    resumen ML que perdió una señal ya fusionada, o su peso, y hubo que reescribir). El
     paso de la pipeline los loguea; «cero reparaciones en siete días» se mide
     sobre ese contador.
     El read-modify-write en sí es atómico (``merge_many_with_lock``); el
@@ -367,7 +368,7 @@ def merge_doc_signals(licitacion_ids: list[str] | None = None) -> dict[str, int]
         by_licitacion.setdefault(str(row["licitacion_id"]), []).append(row)
     # Reparación = ninguna fila de la licitación quedaba por estampar. En la
     # pasada sin ids, la única forma de volver a salir es que el resumen ML
-    # haya perdido la señal; es el contador del backlog («cero reparaciones
+    # haya perdido la señal o su peso; es el contador del backlog («cero reparaciones
     # en siete días»), y se loguea aquí además de devolverse para que también
     # quede rastro cuando el llamador descarta el resultado.
     reparadas = sum(
