@@ -361,7 +361,7 @@ def test_la_principal_es_lo_que_se_compra_no_lo_que_mas_sale_en_el_pliego(
     merge_doc_signals(licitacion_ids=["L1"])
     assert _resumen()[:2] == (etiquetas, elegida)
     assert merge_doc_signals()["licitaciones_candidatas"] == 0
-    # El Radar y el detalle leen la señal del pliego, que no se toca.
+    # La fuerza en el Radar sale del score de la señal, que no se toca.
     assert AggregateRepository().tech_signal_by_ids(["L1"]) == {"L1": 1.0}
 
 

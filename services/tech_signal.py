@@ -219,27 +219,24 @@ def _decode_evidence(row: SenalParaMerge) -> object:
         return raw
 
 
-#: Lo más que puede valer en el resumen lo que solo dice el pliego, sobre el mínimo.
-_MARGEN_PLIEGO = 0.1
-
-
 def _peso_en_el_resumen(row: SenalParaMerge, minimo: float) -> float:
     """Cuánto vale una señal al fundirla, que es lo que decide la tecnología principal.
 
     El pliego prueba que una tecnología aparece, no que sea lo que se compra: uno largo
     nombra media docena a score 1,0 y la principal salía por orden alfabético (255 de 587
-    abiertas el 2027-01-01). Por eso entra justo por encima de ``minimo``, debajo de lo que
-    el LLM leyó en el anuncio y de lo que el clasificador ve en el título: primero las
-    palabras, y entre ellas gana la tecnología con más términos distintos; después lo que
-    cita la ficha. Ninguna baja de ``minimo``: cambia el orden, no qué etiquetas hay.
+    abiertas el 2027-01-01). Por eso entra justo por encima de ``minimo`` (de 0,5 a 0,7),
+    y lo que el LLM leyó en el anuncio, con su score: primero las palabras, y a igual score
+    gana la tecnología con más términos; después lo que cita la ficha. Ninguna baja de
+    ``minimo``: cambia el orden, no qué etiquetas hay.
     """
     score = float(row["score"])
+    margen = (1 - minimo) / 5
     if row["method"] == "keywords":
         evidencia = _decode_evidence(row)
         terminos = len(evidencia) if isinstance(evidencia, list) else 1
-        return minimo + _MARGEN_PLIEGO * score * terminos / (terminos + 1)
+        return minimo + margen * score * terminos / (terminos + 1)
     if row["method"] == "llm":
-        return minimo + _MARGEN_PLIEGO * (1 + score)
+        return minimo + margen * (1 + score)
     return score
 
 

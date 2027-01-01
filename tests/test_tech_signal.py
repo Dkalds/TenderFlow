@@ -216,7 +216,7 @@ def _signal_row(**overrides: object) -> dict[str, object]:
     }
 
 
-@pytest.mark.parametrize("minimo", [0.5, 0.6])
+@pytest.mark.parametrize("minimo", [0.5, 0.6, 0.9])
 def test_el_peso_de_una_senal_cambia_el_orden_y_no_la_saca(minimo: float) -> None:
     def _peso(**fila: object) -> float:
         return _peso_en_el_resumen(_signal_row(**fila), minimo)  # type: ignore[arg-type]  # fila de mentira
@@ -228,7 +228,7 @@ def test_el_peso_de_una_senal_cambia_el_orden_y_no_la_saca(minimo: float) -> Non
     ]
     ficha = [_peso(method="llm", score=minimo), _peso(method="llm", score=1.0)]
 
-    assert minimo < palabras[0] < palabras[1] < palabras[2] < ficha[0] < ficha[1] <= minimo + 0.2
+    assert minimo < palabras[0] < palabras[1] < palabras[2] < ficha[0] < ficha[1] < 1
     assert _peso(method="llm_metadata", score=0.85) == 0.85
 
 
