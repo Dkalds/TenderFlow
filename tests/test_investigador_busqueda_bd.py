@@ -238,6 +238,39 @@ def test_un_pasaje_que_solo_tiene_parte_no_cuenta(corpus):
     assert _ids(_buscar("baja temeraria")) == []
 
 
+def test_en_que_paginas_del_pliego_aparece(corpus, client, auth):
+    administrativo = _sembrar_pasajes(
+        "E-LIMPIEZA",
+        "Objeto del contrato.",
+        "Se considerará baja temeraria la oferta inferior.",
+        "La baja se calcula sobre el presupuesto.",
+        "Firma.",
+    )
+    _sembrar_pasajes(
+        "E-LIMPIEZA",
+        "Prescripciones técnicas de limpieza.",
+        tipo="technical",
+        uri="https://example.com/ppt.pdf",
+    )
+    ruta = "/api/v1/search/semantic"
+    datos = exigir(client.post(ruta, json={"q": "baja temeraria"}, headers=auth))
+    assert datos["pliegos"] == [
+        {
+            "licitacion_id": "E-LIMPIEZA",
+            "documento_id": administrativo,
+            "tipo": "legal",
+            "filename": "PCAP.pdf",
+            "paginas": 13,
+            "con_todo": [11],
+            "con_parte": [11, 12],
+        }
+    ]
+    exacta = exigir(client.post(ruta, json={"q": '"baja temeraria"'}, headers=auth))
+    assert [p["con_todo"] for p in exacta["pliegos"]] == [[11]]
+    sin_pliego = exigir(client.post(ruta, json={"q": "licencias oracle"}, headers=auth))
+    assert sin_pliego["pliegos"] == []
+
+
 def test_search_for_ask_usa_el_mismo_motor_y_trae_el_pasaje(corpus):
     _sembrar_pasajes("E-LIMPIEZA", "Se considerará baja temeraria la oferta inferior.")
 

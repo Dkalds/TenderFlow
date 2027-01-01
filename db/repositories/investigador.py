@@ -77,6 +77,7 @@ __all__ = [
     "contar_del_ambito",
     "licitaciones_con_pasaje",
     "mejores_pasajes",
+    "paginas_de_pliegos",
     "pasajes_de_contexto",
     "resumen_de_coincidencias",
 ]
@@ -150,6 +151,18 @@ class PasajePliego(TypedDict):
     texto: str
     #: Solo en :func:`mejores_pasajes`, con las marcas de lo que casa.
     extracto: NotRequired[str]
+
+
+class PliegoPorPaginas(TypedDict):
+    """Un pliego y en qué páginas suyas aparece lo buscado."""
+
+    licitacion_id: str
+    documento_id: int
+    tipo: str
+    filename: str | None
+    paginas: int
+    con_todo: list[int]
+    con_parte: list[int]
 
 
 _RANK = f"'{TS_RANK_WEIGHTS}'::float4[]"
@@ -647,6 +660,80 @@ def mejores_pasajes(
     return {str(f["licitacion_id"]): f for f in filas}
 
 
+#: Una fila con el ``tsquery`` de **alguno** de los términos; sus dos parámetros son los
+#: términos y sus acentuadas (:func:`_alineadas`).
+_ALGUNO_DE_LOS_TERMINOS_SQL = """
+    SELECT string_agg('(' || lex::text || ')', ' | ')::tsquery AS q
+    FROM unnest(%s::text[], %s::text[]) AS u(t, a)
+    CROSS JOIN LATERAL (
+        SELECT CASE WHEN u.a <> ''
+            THEN plainto_tsquery('spanish', u.t) || plainto_tsquery('spanish', u.a)
+            ELSE plainto_tsquery('spanish', u.t)
+        END AS lex
+    ) x
+    WHERE numnode(lex) > 0
+"""
+
+
+def paginas_de_pliegos(
+    ids: Sequence[str],
+    texto: str,
+    terminos: Sequence[str],
+    *,
+    acentuadas: Sequence[str] = (),
+    expresion: bool = False,
+    acentuado: str | None = None,
+) -> list[PliegoPorPaginas]:
+    """Cuántas páginas tiene cada pliego de ``ids`` y en cuáles aparece lo buscado.
+
+    ``con_todo`` son las que responden a ``texto`` como en :func:`mejores_pasajes`, y
+    ``con_parte``, las que tienen alguno de ``terminos``, aquellas incluidas. ``paginas`` es
+    la última con texto. Un pliego sin ninguna no viene.
+    """
+    if not ids or not texto.strip():
+        return []
+    tsq, valores_tsq = _tsquery_de_pasaje(texto, expresion=expresion, acentuado=acentuado)
+    sql = f"""
+        WITH consulta AS MATERIALIZED ({_ALGUNO_DE_LOS_TERMINOS_SQL}),
+        paginas AS MATERIALIZED (
+            SELECT dc.documento_id, dc.page_number, bool_or(dc.search_vector @@ {tsq}) AS todo,
+                   bool_or(dc.search_vector @@ {tsq} OR dc.search_vector @@ c.q) AS parte
+            FROM documentos d
+            JOIN documento_chunks dc ON dc.documento_id = d.id
+            CROSS JOIN consulta c
+            WHERE d.licitacion_id = ANY(%s) AND d.tipo <> 'acta' AND d.retirado_at IS NULL
+              AND dc.page_number IS NOT NULL
+            GROUP BY dc.documento_id, dc.page_number
+        )
+        SELECT d.licitacion_id, d.id AS documento_id, d.tipo, d.filename,
+               p.paginas, p.con_todo, p.con_parte
+        FROM (
+            SELECT documento_id AS id, max(page_number) AS paginas,
+                   COALESCE(array_agg(page_number ORDER BY page_number) FILTER (WHERE todo),
+                            '{{}}') AS con_todo,
+                   array_agg(page_number ORDER BY page_number) FILTER (WHERE parte) AS con_parte
+            FROM paginas GROUP BY documento_id HAVING bool_or(parte)
+        ) p
+        JOIN documentos d ON d.id = p.id
+        ORDER BY array_position(%s::text[], d.licitacion_id),
+                 CASE d.tipo WHEN 'legal' THEN 0 WHEN 'technical' THEN 1 ELSE 2 END, d.id
+    """
+    # Acompañan a la lista, que no espera más por ellas.
+    with connect_read(statement_timeout_ms=3_000) as c:
+        cur = c.execute(
+            sql,
+            [
+                list(terminos),
+                _alineadas(acentuadas, len(terminos)),
+                *valores_tsq,
+                *valores_tsq,
+                list(ids),
+                list(ids),
+            ],
+        )
+        return typed_rows(PliegoPorPaginas, rows_to_dicts(cur))
+
+
 def pasajes_de_contexto(
     ids: Sequence[str], terminos: Sequence[str], acentuadas: Sequence[str] = ()
 ) -> dict[str, PasajePliego]:
@@ -671,18 +758,8 @@ def pasajes_de_contexto(
     """
     if not ids:
         return {}
-    sql = """
-        WITH consulta AS MATERIALIZED (
-            SELECT string_agg('(' || lex::text || ')', ' | ')::tsquery AS q
-            FROM unnest(%s::text[], %s::text[]) AS u(t, a)
-            CROSS JOIN LATERAL (
-                SELECT CASE WHEN u.a <> ''
-                    THEN plainto_tsquery('spanish', u.t) || plainto_tsquery('spanish', u.a)
-                    ELSE plainto_tsquery('spanish', u.t)
-                END AS lex
-            ) x
-            WHERE numnode(lex) > 0
-        )
+    sql = f"""
+        WITH consulta AS MATERIALIZED ({_ALGUNO_DE_LOS_TERMINOS_SQL})
         SELECT licitacion_id, documento_id, tipo, filename, chunk_index, page_number, texto
         FROM (
             SELECT d.licitacion_id, d.id AS documento_id, d.tipo, d.filename,

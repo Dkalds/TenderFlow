@@ -135,6 +135,12 @@ NUEVAS: dict[str, str] = {
         "pantalla tiene que decir antes de escribir si la leerá una IA. GET /feature-flags es "
         "de administración."
     ),
+    "POST /api/v1/investigador/criba": (
+        "Se miró POST /investigador/preguntar, que da la respuesta y una página de contratos: "
+        "colocar un punto por contrato y contar qué quita cada condición son varias consultas "
+        "más sobre la misma base, y meterlas ahí haría esperar a la respuesta y la tumbaría si "
+        "una se agota. GET /analytics/* no conoce los filtros de la ficha."
+    ),
     "POST /api/v1/investigador/preguntar": (
         "Se miró POST /search/semantic, que busca palabras y solo devuelve contratos: es "
         "contrato público y no cabe en él un ranking, una cifra ni los filtros que la persona "

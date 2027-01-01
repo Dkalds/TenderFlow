@@ -57,6 +57,7 @@ from api.concurrency import run_db, run_ml
 from api.cupo_busqueda import con_cupo_de_busqueda, cupo_de_busqueda
 from api.routes.dual_auth import require_any_auth
 from api.tenancy import resolve_organization_ctx
+from db.repositories.investigador import PliegoPorPaginas
 from observability.logging import get_logger
 from services.busqueda_global import BusquedaGlobal, buscar_global
 from services.investigador import busqueda
@@ -181,6 +182,18 @@ class PasajePliego(BaseModel):
     filename: str | None
     page_number: int | None
     tramos: list[TramoTexto]
+
+
+class PaginasPliego(BaseModel):
+    """Un pliego y en qué páginas suyas aparece lo buscado."""
+
+    licitacion_id: str
+    documento_id: int
+    tipo: str = Field(description="Clase del documento: legal, technical o additional.")
+    filename: str | None
+    paginas: int = Field(description="La última página con texto.")
+    con_todo: list[int] = Field(description="Las páginas con todos los términos.")
+    con_parte: list[int] = Field(description="Las que tienen alguno, las de con_todo incluidas.")
 
 
 class SemanticHit(BaseModel):
@@ -348,6 +361,13 @@ class SemanticSearchResponse(BaseModel):
     interpretacion: Interpretacion = Field(
         description="Los filtros y términos que salieron de la frase y se aplicaron.",
     )
+    pliegos: list[PaginasPliego] = Field(
+        default_factory=list,
+        description=(
+            "En qué páginas aparece lo buscado, en los pliegos de los primeros resultados "
+            "que coinciden en el pliego. Vacío si no se pudo leer."
+        ),
+    )
 
 
 # ── Endpoint ─────────────────────────────────────────────────────────────────
@@ -391,20 +411,21 @@ async def semantic_search(
     # Uno de más: si llega, hay otra tanda que pedir.
     pedidos = body.top_k + 1
 
-    def _texto() -> tuple[Resultado, bool]:
-        """Lo que casa por texto, y si falta completarlo por significado."""
+    def _texto() -> tuple[Resultado, list[PliegoPorPaginas], bool]:
+        """Lo que casa por texto, sus pliegos y si falta completarlo por significado."""
         por_texto = busqueda.buscar_por_texto(consulta, ambito, pedidos)
+        pliegos = busqueda.pliegos_por_paginas(por_texto.hits[: body.top_k], consulta)
         if not busqueda.semantica_activa(ctx.get("email")):
-            return por_texto, False
+            return por_texto, pliegos, False
         if busqueda.aplica_significado(consulta, body.alpha):
-            return por_texto, True
-        return replace(por_texto, semantica=busqueda.SEMANTICA_NO_APLICA), False
+            return por_texto, pliegos, True
+        return replace(por_texto, semantica=busqueda.SEMANTICA_NO_APLICA), pliegos, False
 
     try:
         # El texto es una consulta a la base y va a su pool. En el de ML, de dos
         # huecos, dos búsquedas a la vez hacían esperar a la tercera.
         async with cupo_de_busqueda(request, ctx, body.q):
-            resultado, falta_significado = await run_db(_texto)
+            resultado, pliegos, falta_significado = await run_db(_texto)
             if falta_significado:
                 resultado = await run_ml(
                     busqueda.completar_con_significado,
@@ -463,6 +484,7 @@ async def semantic_search(
         total=resultado.total,
         elapsed_ms=elapsed_ms,
         interpretacion=Interpretacion.de(consulta),
+        pliegos=[PaginasPliego.model_validate(p) for p in pliegos],
     )
 
 

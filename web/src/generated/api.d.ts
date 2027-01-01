@@ -2922,6 +2922,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/investigador/criba": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lo que se dibuja de una respuesta: sus contratos punto a punto y sus recuentos
+         * @description Va aparte de la respuesta para que esta no la espere. Sin IA.
+         */
+        post: operations["criba_api_v1_investigador_criba_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/investigador/preguntar": {
         parameters: {
             query?: never;
@@ -10727,6 +10747,38 @@ export interface components {
             /** Organization Id */
             organization_id?: number | null;
         };
+        /** Criba */
+        Criba: {
+            /**
+             * Cada
+             * @default 1
+             */
+            cada: number;
+            /** Importe Pedido */
+            importe_pedido?: number | null;
+            /** Meses */
+            meses?: components["schemas"]["MesVencimiento"][];
+            /** Pasos */
+            pasos?: (number | null)[];
+            /** Puntos */
+            puntos?: components["schemas"]["PuntoContrato"][];
+            /** Sectores */
+            sectores?: components["schemas"]["RepartoSector"][];
+            /**
+             * Total Puntos
+             * @default 0
+             */
+            total_puntos: number;
+        };
+        /**
+         * CribaIn
+         * @description La ficha que se dibuja y otras que solo se cuentan: la misma con menos filtros.
+         */
+        CribaIn: {
+            ficha?: components["schemas"]["Ficha"] | null;
+            /** Pasos */
+            pasos?: components["schemas"]["Ficha"][];
+        };
         /**
          * CriterioOficial
          * @description Un criterio de adjudicación publicado (`cac:AwardingCriteria`).
@@ -15153,6 +15205,15 @@ export interface components {
              */
             mes: string;
         };
+        /** MesVencimiento */
+        MesVencimiento: {
+            /** Contratos */
+            contratos: number;
+            /** Importe */
+            importe: number | null;
+            /** Mes */
+            mes: string;
+        };
         /**
          * MetaFilters
          * @description Valores únicos disponibles para los selectores de filtros.
@@ -17257,6 +17318,38 @@ export interface components {
             /** Uri */
             uri?: string | null;
         };
+        /**
+         * PaginasPliego
+         * @description Un pliego y en qué páginas suyas aparece lo buscado.
+         */
+        PaginasPliego: {
+            /**
+             * Con Parte
+             * @description Las que tienen alguno, las de con_todo incluidas.
+             */
+            con_parte: number[];
+            /**
+             * Con Todo
+             * @description Las páginas con todos los términos.
+             */
+            con_todo: number[];
+            /** Documento Id */
+            documento_id: number;
+            /** Filename */
+            filename: string | null;
+            /** Licitacion Id */
+            licitacion_id: string;
+            /**
+             * Paginas
+             * @description La última página con texto.
+             */
+            paginas: number;
+            /**
+             * Tipo
+             * @description Clase del documento: legal, technical o additional.
+             */
+            tipo: string;
+        };
         /** PaginatedResponse[AccionAdministracion] */
         PaginatedResponse_AccionAdministracion_: {
             /** Deprecation Notice */
@@ -18906,6 +18999,28 @@ export interface components {
             truncado: boolean;
         };
         /**
+         * PuntoContrato
+         * @description Un contrato en el dibujo: solo el dato que lo coloca.
+         */
+        PuntoContrato: {
+            /** Anio */
+            anio?: number | null;
+            /** Baja Pct */
+            baja_pct?: number | null;
+            /** Duda */
+            duda?: ("tecnologia_posible" | "iva_desconocido" | "varias_adjudicaciones") | null;
+            /** Id Externo */
+            id_externo: string;
+            /** Importe */
+            importe?: number | null;
+            /** Organo */
+            organo?: string | null;
+            /** Titulo */
+            titulo: string | null;
+            /** Vence */
+            vence?: string | null;
+        };
+        /**
          * PuntoDelPerfil
          * @description Una licitación abierta, lo justo para dibujarla.
          */
@@ -20225,6 +20340,15 @@ export interface components {
             /** Top10 Licitaciones */
             top10_licitaciones: number | null;
         };
+        /** RepartoSector */
+        RepartoSector: {
+            /** Contratos */
+            contratos: number;
+            /** Cumplen */
+            cumplen: number;
+            /** Sector */
+            sector: ("administracion_general" | "defensa" | "seguridad" | "economia" | "medio_ambiente" | "vivienda" | "sanidad" | "cultura" | "educacion" | "proteccion_social" | "transporte" | "energia" | "correos" | "agua") | null;
+        };
         /**
          * RepasoAvisos
          * @description Lo que los ajustes de hoy habrían mandado y los plazos de las dos semanas que vienen.
@@ -20564,6 +20688,7 @@ export interface components {
             otra_pregunta: boolean;
             /** Ranking */
             ranking?: components["schemas"]["FilaRanking"][];
+            resumen_ranking?: components["schemas"]["ResumenRanking"] | null;
             /**
              * Salida
              * @enum {string}
@@ -20749,6 +20874,21 @@ export interface components {
             expedientes: number;
             /** Importe */
             importe: number;
+        };
+        /**
+         * ResumenRanking
+         * @description De dónde salen los primeros de un ranking.
+         */
+        ResumenRanking: {
+            /** Con Nombre */
+            con_nombre: number;
+            /** Contratos */
+            contratos: number;
+            /** Nombres */
+            nombres: number;
+            /** Participaciones */
+            participaciones: number;
+            primero_por_la_otra?: components["schemas"]["FilaRanking"] | null;
         };
         /**
          * ResumenRequest
@@ -21648,6 +21788,11 @@ export interface components {
             hits: components["schemas"]["SemanticHit"][];
             /** @description Los filtros y términos que salieron de la frase y se aplicaron. */
             interpretacion: components["schemas"]["Interpretacion"];
+            /**
+             * Pliegos
+             * @description En qué páginas aparece lo buscado, en los pliegos de los primeros resultados que coinciden en el pliego. Vacío si no se pudo leer.
+             */
+            pliegos?: components["schemas"]["PaginasPliego"][];
             /** Q */
             q: string;
             /**
@@ -31482,6 +31627,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    criba_api_v1_investigador_criba_post: {
+        parameters: {
+            query?: {
+                /** @description Organización activa; por defecto la personal del usuario. */
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CribaIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Criba"];
+                };
+            };
+            /** @description Autenticación inválida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Sin membresía en la organización pedida */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La consulta tardó demasiado */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description Error: cualquier código no listado (RFC 9457). */

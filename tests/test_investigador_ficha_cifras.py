@@ -20,7 +20,7 @@ def _avisos(avisos: list[AvisoInvestigador]) -> dict[str, int]:
 
 
 def _ranking(**campos: Any) -> list[tuple[str, int, float | None]]:
-    filas, _ = ranking(Ficha.model_validate(campos), FIRMES, hoy=HOY)
+    filas, _, _ = ranking(Ficha.model_validate(campos), FIRMES, hoy=HOY)
     return [(f.nombre, f.contratos, f.importe) for f in filas]
 
 
@@ -63,6 +63,27 @@ def test_ranking_por_contratos_y_por_importe() -> None:
     assert _ranking(salida="ranking_empresas", empresas=["Beta"]) == [("BETA", 1, 500_000.0)]
 
 
+def test_resumen_del_ranking() -> None:
+    contrato("a1", adjudicaciones=[_ganado("ACME", 10_000.0)])
+    contrato("ute", adjudicaciones=[_ganado("ACME", 20_000.0), _ganado("BETA", 500_000.0)])
+    contrato("abierto")
+    _, por_contratos, _ = ranking(Ficha(salida="ranking_empresas"), FIRMES, hoy=HOY)
+    assert (por_contratos.contratos, por_contratos.con_nombre) == (3, 2)
+    assert (por_contratos.nombres, por_contratos.participaciones) == (2, 3)
+    assert por_contratos.primero_por_la_otra and por_contratos.primero_por_la_otra.nombre == "BETA"
+    ficha = Ficha(salida="ranking_empresas", medida="importe")
+    otra = ranking(ficha, FIRMES, hoy=HOY)[1].primero_por_la_otra
+    assert otra and otra.nombre == "ACME"
+    nadie = ranking(Ficha(salida="ranking_empresas", empresas=["Nadie"]), FIRMES, hoy=HOY)[1]
+    assert (nadie.contratos, nadie.nombres, nadie.primero_por_la_otra) == (0, 0, None)
+
+
+def test_sin_importes_publicados_ninguna_es_la_primera_por_importe() -> None:
+    contrato("a1", adjudicaciones=[_ganado("ACME", None)])
+    assert _ranking(salida="ranking_empresas") == [("ACME", 1, None)]
+    assert ranking(Ficha(salida="ranking_empresas"), FIRMES, hoy=HOY)[1].primero_por_la_otra is None
+
+
 def test_ranking_junta_los_nombres_de_una_empresa() -> None:
     contrato("e1", adjudicaciones=[_ganado("EVERIS SPAIN", 1.0)])
     contrato("e2", adjudicaciones=[_ganado("NTT DATA SPAIN SLU", 2.0)])
@@ -88,7 +109,7 @@ def test_agr_y_confirmados_fuera_pendientes_dentro() -> None:
     assert _ranking(salida="ranking_empresas") == [("ACME", 2, 200.0)]
     esperados = {"posibles_repetidos": 1, "avisos_agregados": 1}
     assert _avisos_de(salida="recuento") == esperados
-    _, avisos = ranking(Ficha(salida="ranking_organos"), FIRMES, hoy=HOY)
+    _, _, avisos = ranking(Ficha(salida="ranking_organos"), FIRMES, hoy=HOY)
     assert _avisos(avisos) == esperados
 
 

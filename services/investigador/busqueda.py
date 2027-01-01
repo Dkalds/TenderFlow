@@ -51,6 +51,7 @@ from db.repositories.investigador import (
     AnuncioEncontrado,
     Orden,
     PasajePliego,
+    PliegoPorPaginas,
 )
 from observability.logging import get_logger
 from services.investigador.consulta import ConsultaInterpretada, Filtro, interpretar
@@ -97,6 +98,10 @@ EN_SIGNIFICADO = "significado"
 #: llegó por significado: no hay términos que resaltar, así que se enseña el
 #: arranque del fragmento más cercano.
 _MAX_FRAGMENTO_PARECIDO = 320
+
+#: Expedientes cuyos pliegos se miran página a página: leer los de todos costaría más que
+#: la búsqueda.
+_PLIEGOS_POR_PAGINAS = 5
 
 #: Columnas de un expediente que viajan en cada resultado.
 _CAMPOS = (
@@ -410,6 +415,28 @@ def _mejores_seguro(ids: list[str], consulta: ConsultaInterpretada) -> dict[str,
     except Exception:
         log.warning("investigador.mejores_pasajes_failed", exc_info=True)
         return {}
+
+
+def pliegos_por_paginas(
+    hits: Sequence[Hit], consulta: ConsultaInterpretada
+) -> list[PliegoPorPaginas]:
+    """Página a página, los pliegos de los primeros ``hits`` con pasaje, o ``[]`` si falla:
+    acompañan a la lista, no la sostienen."""
+    ids = [h["id_externo"] for h in hits if EN_PLIEGO in h["coincide_en"]][:_PLIEGOS_POR_PAGINAS]
+    if not ids:
+        return []
+    try:
+        return repo.paginas_de_pliegos(
+            ids,
+            consulta.texto,
+            consulta.terminos,
+            acentuadas=consulta.acentuadas,
+            expresion=consulta.con_operadores,
+            acentuado=consulta.texto_acentuado,
+        )
+    except Exception:
+        log.warning("investigador.pliegos_por_paginas_failed", exc_info=True)
+        return []
 
 
 def _proporcion(fila: AnuncioEncontrado) -> float:
