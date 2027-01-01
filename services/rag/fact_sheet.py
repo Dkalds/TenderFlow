@@ -920,6 +920,19 @@ def _reparten_todo(criterios: list[WeightedCriterion]) -> bool:
     return abs(_puntos(criterios) - 100.0) <= TOLERANCIA_PESO
 
 
+def _corrigen(puntos: float, de_mas: float) -> bool:
+    """¿Vale más una lectura de ``puntos`` que otra que pasa de 100, sin lotes?
+
+    Si trae al menos la mitad y no queda más lejos de 100: 92 sí, 10 no. A igual
+    distancia, mejor quedarse corto que contar doble.
+    """
+    return puntos >= 50.0 and abs(puntos - 100.0) <= de_mas - 100.0
+
+
+def _corta(c: WeightedCriterion) -> bool:
+    return c.minimum_threshold_pct is not None or c.minimum_threshold_points is not None
+
+
 def _cortes_que_faltan(
     antes: list[WeightedCriterion], nuevos: list[WeightedCriterion]
 ) -> list[WeightedCriterion]:
@@ -927,26 +940,66 @@ def _cortes_que_faltan(
 
     Sin su peso, que ya está repartido: los lee el simulador (art. 146.3 LCSP).
     """
-
-    def corta(c: WeightedCriterion) -> bool:
-        return c.minimum_threshold_pct is not None or c.minimum_threshold_points is not None
-
-    if any(corta(c) for c in nuevos):
+    if any(_corta(c) for c in nuevos):
         return []
-    return [c.model_copy(update={"weight_pct": None}) for c in antes if corta(c)]
+    return [c.model_copy(update={"weight_pct": None}) for c in antes if _corta(c)]
+
+
+#: Con qué tipos puede ir el total de un bloque: el juicio de valor no se mezcla con las
+#: fórmulas (art. 146.2 LCSP). El precio nunca es un total.
+_SIN_BLOQUE = frozenset({"quality", "other"})
+_PARTES: dict[str, tuple[frozenset[str], ...]] = {
+    "judgement": (frozenset({"judgement"}),),
+    "automatic": (frozenset({"automatic", "price"}),),
+} | {t: (frozenset({"judgement"}), frozenset({"automatic"})) for t in _SIN_BLOQUE}
+
+
+def _falta_al_total(c: WeightedCriterion, otros: list[WeightedCriterion]) -> float | None:
+    """Si ``c`` es el total de los demás de su grupo, los puntos de las partes que no están."""
+    for grupo in _PARTES.get(c.criterion_type, ()):
+        for tipos in (grupo, grupo | _SIN_BLOQUE):
+            partes = [o.weight_pct for o in otros if o.weight_pct and o.criterion_type in tipos]
+            # Con una sola parte serían dos criterios que valen lo mismo.
+            if (
+                c.weight_pct
+                and len(partes) > 1
+                and 0.8 * c.weight_pct <= sum(partes) <= c.weight_pct + TOLERANCIA_PESO
+            ):
+                return max(0.0, c.weight_pct - sum(partes))
+    return None
+
+
+def _sin_totales(criterios: list[WeightedCriterion]) -> list[WeightedCriterion]:
+    """Sin lotes: si pasan de 100, quita el total de cada bloque y deja sus partes.
+
+    Una suma puede cuadrar por casualidad: solo vale si lo que queda son 100 puntos, menos
+    los de las partes que falten. Si no, la misma lista. El umbral eliminatorio del que se
+    quita se queda, sin su peso.
+    """
+    limpios, faltan = criterios, 0.0
+    for c in sorted(criterios, key=lambda c: -(c.weight_pct or 0.0)):
+        if _puntos(limpios) <= _TOPE_PUNTOS:
+            break
+        otros = [o for o in limpios if o is not c]
+        falta = _falta_al_total(c, otros)
+        if falta is not None:
+            faltan += falta
+            limpios = [*otros, c.model_copy(update={"weight_pct": None})] if _corta(c) else otros
+    cuadran = 100.0 - faltan - TOLERANCIA_PESO <= _puntos(limpios) <= _TOPE_PUNTOS
+    return limpios if cuadran else criterios
 
 
 def _mejoran(nuevos: list[WeightedCriterion], facts: TenderFactSheet) -> bool:
     """¿Dice la pasada dedicada al menos lo que la general?
 
-    Si la general pasa de 100, hace falta una que los reparta todos; con varios lotes
-    puede estar bien y se queda.
+    Si la general pasa de 100 cuenta un bloque y sus partes, y basta con que la corrija
+    (:func:`_corrigen`). Con varios lotes puede estar bien y se queda.
     """
     generales = facts.award_criteria
     if not nuevos:
         return False
     if _puntos(generales) > _TOPE_PUNTOS:
-        return len(facts.lots) <= 1 and _reparten_todo(nuevos)
+        return len(facts.lots) <= 1 and _corrigen(_puntos(nuevos), _puntos(generales))
     return (_puntos(nuevos), len(nuevos)) >= (_puntos(generales), len(generales))
 
 
@@ -961,9 +1014,11 @@ def _poner_criterios(
     Enteros: juntar dos lecturas repetiría criterios con otro nombre. Si falta algo por
     repartir, lo dudoso de la general sigue en duda.
     """
+    sin_totales = _sin_totales if len(facts.lots) <= 1 else list
+    facts.award_criteria = sin_totales(facts.award_criteria)
     # Pasar de 100 es contar un bloque y sus partes, o porcentajes de dentro de un bloque:
     # los 29 pesos equivocados de 90 pliegos salieron de lecturas así (2027-01-01).
-    if _puntos(nuevos) > _TOPE_PUNTOS:
+    if _puntos(sin_totales(nuevos)) > _TOPE_PUNTOS:
         return
     # La pregunta pide que la cita traiga los puntos: uno que no está lo puso el modelo.
     # Si al releer eso deja menos puntos que los guardados, `_rescatar` conserva los guardados.
@@ -973,6 +1028,8 @@ def _poner_criterios(
         else c.model_copy(update={"weight_pct": None})
         for c in nuevos
     ]
+    # Después de lo anterior: un total no se quita si sus partes se quedan sin valor.
+    nuevos = sin_totales(nuevos)
     if not _mejoran(nuevos, facts):
         return
     cortes = _cortes_que_faltan(facts.award_criteria, nuevos)
@@ -1241,6 +1298,12 @@ def _rescatar(
         return faltan
     misma = (guardada or {}).get("extraction_version") == pregunta_vigente().version
     antes, _ = _validate_fact_evidence(antes, pages)
+    con_lotes = max(len(antes.lots), len(extraccion.facts.lots)) > 1
+    guardados = antes.award_criteria
+    if not con_lotes:
+        antes.award_criteria = _sin_totales(guardados)
+    # Pasaba de 100 sin lotes: aunque la nueva no sirva, se guarda lo corregido.
+    de_mas = not con_lotes and _puntos(guardados) > _TOPE_PUNTOS
     for familia in familias_con_hechos(antes):
         if misma or familia in extraccion.incompletas:
             nuevos = getattr(extraccion.facts, familia)
@@ -1250,30 +1313,38 @@ def _rescatar(
         sum(c.weight_pct or 0.0 for c in f.award_criteria)
         for f in (extraccion.facts, antes, faltan)
     )
-    con_lotes = max(len(antes.lots), len(extraccion.facts.lots)) > 1
+    comparable = misma or "award_criteria" in extraccion.incompletas
     if _reparten_todo(extraccion.facts.award_criteria) and (viejo <= _TOPE_PUNTOS or not con_lotes):
         # Están todos: lo guardado es un resumen de ellos o el mismo con otro nombre.
-        comparable = misma or "award_criteria" in extraccion.incompletas
         faltan.award_criteria = _cortes_que_faltan(
             antes.award_criteria if comparable else [], extraccion.facts.award_criteria
         )
     # Con lotes, la guardada puede pasar de 100 y estar bien.
-    elif falta and nuevo + falta > max(100.0, viejo) + TOLERANCIA_PESO:
-        if nuevo < viejo - TOLERANCIA_PESO:
+    elif falta and nuevo + falta > max(100.0, viejo if con_lotes else 0.0) + TOLERANCIA_PESO:
+        if nuevo < viejo - TOLERANCIA_PESO and not de_mas:
             raise LecturaPeorError(
                 "La lectura nueva trae menos criterios y con otro reparto que la ficha "
                 "guardada; se conserva la guardada."
             )
-        faltan.award_criteria = [c for c in faltan.award_criteria if not c.weight_pct]
+        sin_peso = [c for c in faltan.award_criteria if not c.weight_pct]
+        faltan.award_criteria = sin_peso + _cortes_que_faltan(
+            [c for c in faltan.award_criteria if c.weight_pct],
+            extraccion.facts.award_criteria,
+        )
     # Un criterio releído sin peso, o con otro menor, da por corregido al guardado: si así
     # se pierden puntos, valen los criterios que había. El resto de la lectura sí entra.
     queda = nuevo + sum(c.weight_pct or 0.0 for c in faltan.award_criteria)
-    pierde = viejo - queda if con_lotes else abs(100.0 - queda) - abs(100.0 - viejo)
-    if (
-        misma
-        and not _reparten_todo(extraccion.facts.award_criteria)
-        and (pierde > TOLERANCIA_PESO or (viejo and not queda))
-    ):
+    if con_lotes:
+        peor = queda < viejo - TOLERANCIA_PESO
+    elif viejo > _TOPE_PUNTOS:
+        peor = not _corrigen(queda, viejo)
+    else:
+        # Sin lotes, una que pasa de 100 no mejora ni a una sin pesos.
+        peor = queda < viejo - TOLERANCIA_PESO or queda > _TOPE_PUNTOS
+    # De otra versión pudo venir a corregir pesos: solo cuenta si arriba se quitaron los de más.
+    vale = misma or (comparable and de_mas)
+    nuevos_bien = _reparten_todo(extraccion.facts.award_criteria)
+    if antes.award_criteria and vale and peor and not nuevos_bien:
         extraccion.facts.award_criteria = []
         faltan.award_criteria = antes.award_criteria
     return faltan

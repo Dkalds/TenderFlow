@@ -269,12 +269,87 @@ def test_a_igualdad_de_puntos_no_gana_el_resumen() -> None:
     ]
 
 
-def test_una_general_que_pasa_de_100_no_la_cambia_una_lectura_a_medias() -> None:
-    general = {"award_criteria": [*_CUADRO, _BLOQUE]}
-    with _llm(general, {"award_criteria": _CUADRO[2:]}):
+@pytest.mark.parametrize(
+    ("leidos", "quedan"),
+    [
+        ("j45 f55 j12 j15 j10 p25 f10 f5 f5 f5 f5", "j12 j15 j10 p25 f10 f5 f5 f5 f5"),
+        ("f70 p30 f30 f10 j30", "p30 f30 f10 j30"),
+        ("p80 q20 q10 q5 q5", "p80 q10 q5 q5"),
+        ("p50 j60 j40 f30 f20", "p50 j60 j40 f30 f20"),
+        ("j50 f10 p40 q50", "j50 f10 p40 q50"),
+        ("p60 j20 j10 j10", "p60 j20 j10 j10"),
+        ("p50 f50 j25 j15 j10", "p50 f50 j25 j15 j10"),
+        ("f60 f30 f20 f10 j10", "f60 f30 f20 f10 j10"),
+        ("p60 j20 j10 j10 f10", "p60 j20 j10 j10 f10"),
+        ("p60 j40 p60 j25 j15", "p60 j40 p60 j25 j15"),
+    ],
+    ids=[
+        "los dos bloques, a uno le falta una parte",
+        "el bloque sin partes se queda",
+        "para al llegar a 100, aunque 5 + 5 sumen el 10",
+        "el precio no es el total de las fórmulas",
+        "dos que valen lo mismo no son un bloque y su parte",
+        "sin pasar de 100 no se toca",
+        "quitarlo no basta, sobra otro",
+        "el precio leído como fórmula",
+        "sobran menos puntos de los que tiene",
+        "dos lotes que nadie leyó",
+    ],
+)
+def test_de_una_que_pasa_de_100_se_quita_el_total_de_cada_bloque(leidos: str, quedan: str) -> None:
+    tipos = {"j": "judgement", "f": "automatic", "p": "price", "q": "quality"}
+    criterios = [
+        fs.WeightedCriterion(
+            name=x, description=x, confidence=1, weight_pct=float(x[1:]), criterion_type=tipos[x[0]]
+        )
+        for x in leidos.split()
+    ]
+    assert [c.name for c in fs._sin_totales(criterios)] == quedan.split()
+
+
+@pytest.mark.parametrize("lotes", [1, 2])
+def test_la_general_sin_sus_totales_gana_a_una_dedicada_mas_corta(lotes: int) -> None:
+    """Se queda el umbral eliminatorio del bloque; con lotes no se toca nada."""
+    partes = [
+        {**c, "criterion_type": t}
+        for c, t in zip(_CUADRO, ("price", "judgement", "judgement"), strict=True)
+    ]
+    bloque = {**_BLOQUE, "criterion_type": "judgement", "minimum_threshold_points": 20}
+    lots = [_hecho(8, "Criterios de adjudicación.", lot_number=str(n)) for n in range(1, lotes + 1)]
+    with _llm({"award_criteria": [bloque, *partes], "lots": lots}, {"award_criteria": _CUADRO[:1]}):
         resultado = _extraer(_PAGINAS_CON_CUADRO)
 
-    assert len(resultado.facts.award_criteria) == 4
+    leidos = [(c.weight_pct, c.minimum_threshold_points) for c in resultado.facts.award_criteria]
+    esperado = [(60, None), (25, None), (15, None)]
+    assert leidos == ([*esperado, (None, 20)] if lotes == 1 else [(40, 20), *esperado])
+
+
+def test_a_una_general_que_pasa_de_100_le_gana_una_a_la_que_le_falta_algo() -> None:
+    """192 puntos con los dos bloques y sus partes, frente a 92 sin contar nada dos veces."""
+    general = {"award_criteria": [*_CUADRO, _BLOQUE]}
+    with _llm(general, {"award_criteria": _CUADRO[:2]}):
+        resultado = _extraer(_PAGINAS_CON_CUADRO)
+
+    assert [c.weight_pct for c in resultado.facts.award_criteria] == [60, 25]
+
+
+def test_a_igual_distancia_de_100_gana_la_que_no_cuenta_doble() -> None:
+    plan = _del_cuadro("Plan", 35, "Plan de trabajo: 25 puntos.")  # su cita no trae el 35
+    general = {"award_criteria": [*_CUADRO, _BLOQUE]}
+    with _llm(general, {"award_criteria": [_CUADRO[0], plan]}):
+        resultado = _extraer(_PAGINAS_CON_CUADRO)
+
+    assert [c.weight_pct for c in resultado.facts.award_criteria] == [60, None]
+
+
+@pytest.mark.parametrize("bloques", [1, 3], ids=["140", "220"])
+@pytest.mark.parametrize("dedicada", [_CUADRO[2:], [_RESUMIDO]], ids=["15 puntos", "sin pesos"])
+def test_una_general_que_pasa_de_100_no_la_cambia_una_lectura_a_medias(bloques, dedicada) -> None:
+    general = {"award_criteria": [*_CUADRO, *[_BLOQUE] * bloques]}
+    with _llm(general, {"award_criteria": dedicada}):
+        resultado = _extraer(_PAGINAS_CON_CUADRO)
+
+    assert len(resultado.facts.award_criteria) == 3 + bloques
 
 
 def test_el_umbral_eliminatorio_de_la_general_no_se_pierde() -> None:
