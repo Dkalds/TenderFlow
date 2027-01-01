@@ -56,6 +56,8 @@ def _vigia() -> VigiaTurnos:
         ("pliegos.yml", (6, 9, 56), (5, 9, 37)),
         ("pliegos.yml", (6, 9, 57), (6, 9, 37)),
         ("modelos-ia.yml", (6, 6, 3), (6, 5, 43)),
+        # El `schedule` de las 08:56 de ayer no cubre la noche de hoy.
+        ("reprocesos.yml", (6, 2, 12), (6, 1, 52)),
     ],
 )
 def test_el_vigia_mira_el_ultimo_turno_con_la_gracia_vencida(workflow, hora, inicio) -> None:
