@@ -12,8 +12,8 @@ import {
 } from "../estado";
 import { puestos } from "../filtros";
 import { ORDEN_INICIAL } from "../orden";
-import { VISTAS, vistaSobre } from "../vistas";
-import { HOY } from "./fixtures";
+import { vistasDe, vistaSobre } from "../vistas";
+import { fila, FILAS, HOY } from "./fixtures";
 
 const LLENA =
   "tecnologia=SAP%2CORACLE&sin_ccaa=Catalu%C3%B1a&importe_min=100000&score_min=75&orden=importe.desc%2Ccierre&grupo=cierre&cols=organo%2Cimporte";
@@ -108,12 +108,13 @@ describe("vistas guardadas", () => {
 
 describe("vistas fijas", () => {
   const inicial = estadoDeConsulta("");
+  const VISTAS = vistasDe(FILAS, HOY);
   const pulsar = (i: number, estado = inicial) => ({
     ...estado,
-    filtros: vistaSobre(VISTAS[i], estado.filtros, HOY).deja,
+    filtros: vistaSobre(VISTAS[i], estado.filtros).deja,
   });
   const puestas = (estado = inicial) =>
-    VISTAS.filter((vista) => vistaSobre(vista, estado.filtros, HOY).puesta).map(({ nombre }) => nombre);
+    VISTAS.filter((vista) => vistaSobre(vista, estado.filtros).puesta).map(({ nombre }) => nombre);
 
   it("cada una se reconoce a sí misma y a ninguna otra", () => {
     VISTAS.forEach(({ nombre }, i) => expect(puestas(pulsar(i))).toEqual([nombre]));
@@ -121,16 +122,26 @@ describe("vistas fijas", () => {
 
   it("se suman a lo que hubiera, y pulsada otra vez quita solo lo suyo", () => {
     const madrid = estadoDeConsulta("ccaa=Madrid&cierre_hasta=2027-03-01");
-    const semana = pulsar(1, madrid);
+    const semana = pulsar(0, madrid);
     expect(consultaDe(semana)).toBe("ccaa=Madrid&cierre_hasta=2027-01-07");
-    const grandes = pulsar(2, semana);
+    const grandes = pulsar(1, semana);
     expect(puestas(grandes)).toEqual(["Cierran en 7 días", "De 1 M € o más"]);
-    expect(consultaDe(pulsar(1, grandes))).toBe("ccaa=Madrid&importe_min=1000000");
-    expect(consultaDe(pulsar(0, grandes))).toBe("");
+    expect(consultaDe(pulsar(0, grandes))).toBe("ccaa=Madrid&importe_min=1000000");
+  });
+
+  it("la del Score pide lo más exigente que cumple alguna, y sin ninguna que llegue no se ofrece", () => {
+    const delScore = (score: number | null) => vistasDe([fila("x", { score })], HOY)[2]?.nombre;
+    expect([80, 62, 50, 49, null].map(delScore)).toEqual([
+      "Score de 75 o más",
+      "Score de 60 o más",
+      "Score de 50 o más",
+      undefined,
+      undefined,
+    ]);
   });
 
   it("«De 1 M € o más» no arrastra las que no publican importe", () => {
     const pequenas = estadoDeConsulta("importe_max=500000&sin_importe=1");
-    expect(consultaDe(pulsar(2, pequenas))).toBe("importe_min=1000000");
+    expect(consultaDe(pulsar(1, pequenas))).toBe("importe_min=1000000");
   });
 });

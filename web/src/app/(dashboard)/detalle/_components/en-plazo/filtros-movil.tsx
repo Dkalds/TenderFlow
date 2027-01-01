@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useEtiquetas } from "@/hooks/use-etiquetas";
 import { cn } from "@/lib/utils";
-import { puestos, SIN_FILTROS, type Columna } from "../../_lib/en-plazo/filtros";
-import { cuantas as contar, GRUPOS } from "../../_lib/en-plazo/orden";
+import { puestos, SIN_FILTROS, type Columna, type Filtros } from "../../_lib/en-plazo/filtros";
+import { cuantas as contar } from "../../_lib/en-plazo/orden";
 import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { FiltroDeColumna } from "./menu-columna";
@@ -71,8 +71,11 @@ function Seccion({
 }
 
 /** Todos los filtros en una hoja: cada columna se despliega con su reparto o su lista de valores. */
-export function FiltrosMovil({ mesa, cuantas, onCerrar }: { mesa: Mesa; cuantas: number; onCerrar: () => void }) {
-  const { estado, filtrar, cambiar } = mesa;
+export function FiltrosMovil({ mesa, cuantas }: { mesa: Mesa; cuantas: number }) {
+  const { estado, filtrar, hoja } = mesa;
+  const hay = puestos(estado.filtros).length > 0;
+  /** Los que había al pulsar «Quitar todos»: un toque en falso no puede costar montarlos otra vez. */
+  const [quitados, setQuitados] = useState<Filtros | null>(null);
   const [desplegada, setDesplegada] = useState<Columna | "etiqueta" | null>("tecnologia");
   const trozos = useTrozos(mesa);
   const hayEtiquetas = (useEtiquetas().data ?? []).length > 0;
@@ -85,7 +88,7 @@ export function FiltrosMovil({ mesa, cuantas, onCerrar }: { mesa: Mesa; cuantas:
     onAlternar: () => setDesplegada(desplegada === de ? null : de),
   });
   return (
-    <Sheet open onOpenChange={(abierta) => !abierta && onCerrar()}>
+    <Sheet open onOpenChange={(abierta) => !abierta && hoja.cerrar()}>
       <SheetContent
         side="bottom"
         aria-describedby={undefined}
@@ -93,21 +96,6 @@ export function FiltrosMovil({ mesa, cuantas, onCerrar }: { mesa: Mesa; cuantas:
       >
         <SheetTitle className="flex-none px-4 pt-4 pb-3">Filtros</SheetTitle>
         <div className="min-h-0 flex-1 overflow-y-auto px-4">
-          <label className="text-tf-body border-divider flex items-center justify-between gap-3 border-t py-2">
-            Agrupar por
-            <select
-              value={estado.grupo ?? ""}
-              onChange={(event) => cambiar({ grupo: GRUPOS.find((g) => g === event.target.value) ?? null })}
-              className="text-campo border-input bg-card h-11 rounded-md border px-2.5"
-            >
-              <option value="">Sin agrupar</option>
-              {GRUPOS.map((grupo) => (
-                <option key={grupo} value={grupo}>
-                  {grupo === "cierre" ? "Semana de cierre" : NOMBRE_COLUMNA[grupo]}
-                </option>
-              ))}
-            </select>
-          </label>
           {COLUMNAS.map((columna) => (
             <Seccion key={columna} nombre={NOMBRE_COLUMNA[columna]} {...seccion(columna)}>
               <FiltroDeColumna mesa={mesa} columna={columna} />
@@ -120,15 +108,24 @@ export function FiltrosMovil({ mesa, cuantas, onCerrar }: { mesa: Mesa; cuantas:
           )}
         </div>
         <div className="border-divider flex flex-none gap-2 border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-          <Button
-            variant="outline"
-            className="h-11"
-            disabled={puestos(estado.filtros).length === 0}
-            onClick={() => filtrar(SIN_FILTROS)}
-          >
-            Quitar todos
-          </Button>
-          <Button className="h-11 flex-1" onClick={onCerrar}>
+          {!hay && quitados ? (
+            <Button variant="outline" className="h-11" onClick={() => filtrar(quitados)}>
+              Deshacer
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              className="h-11"
+              disabled={!hay}
+              onClick={() => {
+                setQuitados(estado.filtros);
+                filtrar(SIN_FILTROS);
+              }}
+            >
+              Quitar todos
+            </Button>
+          )}
+          <Button className="h-11 flex-1" onClick={hoja.cerrar}>
             Ver {mesa.volverABuscar || mesa.buscando ? "licitaciones" : contar(cuantas)}
           </Button>
         </div>

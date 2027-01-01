@@ -1,13 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import { X } from "lucide-react";
 import { useEtiquetas } from "@/hooks/use-etiquetas";
 import { cn, formatNumber } from "@/lib/utils";
 import { sinPuesto } from "../../_lib/en-plazo/filtros";
-import { trozos, type Trozo } from "../../_lib/en-plazo/titular";
+import { enCorto, quitarEnPalabras, trozos, type Trozo } from "../../_lib/en-plazo/titular";
 import type { Contenido, Mesa } from "../../_hooks/use-mesa";
 
-/** Lo que se abre al pulsar un trozo: el filtro del que sale. El texto buscado no se edita, se quita. */
+/** Lo que se abre al pulsar un trozo: el filtro del que sale. */
 function editorDe({ de }: Trozo): Contenido | null {
   if (de === "q") return null;
   return de === "etiqueta" ? { tipo: "etiqueta" } : { tipo: "columna", columna: de, soloFiltro: true };
@@ -19,20 +20,29 @@ const ID_TITULAR = "titular-en-plazo";
 export const enfocarTitular = () => document.getElementById(ID_TITULAR)?.focus({ preventScroll: true });
 
 /** Los filtros puestos, en palabras y con el nombre de la etiqueta en vez de su número. */
-export function useTrozos({ filtros, rotulo, hoy }: Mesa): Trozo[] {
+export function useTrozos({ filtros, rotulo, hoy, comunidadDe }: Mesa): Trozo[] {
   const etiquetas = useEtiquetas().data;
-  return trozos(filtros, rotulo, hoy).map((trozo) =>
+  return trozos(filtros, rotulo, hoy, comunidadDe).map((trozo) =>
     trozo.de === "etiqueta"
       ? { ...trozo, texto: etiquetas?.find(({ id }) => String(id) === filtros.etiqueta)?.nombre ?? "…" }
       : trozo,
   );
 }
 
+const claveDe = ({ de, fuera }: Trozo) => `${de}-${fuera ?? false}`;
+
+/** Los que caben en dos líneas, que es lo que el titular puede ocupar sin comerse la tabla. Uno, siempre. */
+function losQueCaben(lista: readonly Trozo[], letras: number): number {
+  let suma = 0;
+  const sobra = lista.findIndex(({ union, texto }, i) => (suma += union.length + texto.length + 4) > letras && i > 0);
+  return sobra < 0 ? lista.length : sobra;
+}
+
 function Quitar({ mesa, trozo, className }: { mesa: Mesa; trozo: Trozo; className?: string }) {
   return (
     <button
       type="button"
-      aria-label={`Quitar «${trozo.union} ${trozo.texto}»`}
+      aria-label={quitarEnPalabras(trozo)}
       onClick={() => {
         enfocarTitular();
         mesa.filtrar(sinPuesto(mesa.estado.filtros, trozo));
@@ -44,13 +54,41 @@ function Quitar({ mesa, trozo, className }: { mesa: Mesa; trozo: Trozo; classNam
   );
 }
 
+/** El texto de un trozo, que se pulsa: abre su filtro o, si es el texto buscado, lo devuelve al campo para corregirlo. */
+function Editar({
+  mesa,
+  trozo,
+  className,
+  children,
+}: {
+  mesa: Mesa;
+  trozo: Trozo;
+  className: string;
+  children: React.ReactNode;
+}) {
+  const editor = editorDe(trozo);
+  return (
+    <button
+      type="button"
+      aria-haspopup={editor ? "dialog" : undefined}
+      onClick={(event) => (editor ? mesa.abrir(event.currentTarget, editor) : mesa.retomarTexto(mesa.estado.filtros.q))}
+      className={className}
+    >
+      {children}
+    </button>
+  );
+}
+
 /**
  * El titular dice qué se está viendo: «42 licitaciones abiertas de SAP en Cataluña». Cada
  * trozo es el filtro del que sale: se pulsa para cambiarlo y su «×» lo quita. En móvil van
  * debajo, en fila (`TrozosMovil`), y el titular se queda en una línea.
  */
-export function Titular({ mesa, cuantas }: { mesa: Mesa; cuantas: number }) {
+export function Titular({ mesa, cuantas, conFicha }: { mesa: Mesa; cuantas: number; conFicha: boolean }) {
   const lista = useTrozos(mesa);
+  const [entero, setEntero] = useState(false);
+  const caben = losQueCaben(lista, conFicha ? 70 : 150);
+  const quedan = lista.length - caben;
   return (
     <h1
       id={ID_TITULAR}
@@ -59,7 +97,7 @@ export function Titular({ mesa, cuantas }: { mesa: Mesa; cuantas: number }) {
       className={cn(
         "font-display text-tf-title min-w-0 flex-1 basis-96 leading-tight font-semibold outline-none max-md:truncate",
         // Con muchos filtros, más pequeño: el titular no puede comerse la tabla que titula.
-        lista.length < 3 && "md:text-tf-display",
+        lista.length < 3 && !conFicha && "md:text-tf-display",
       )}
     >
       {mesa.cargando || mesa.error != null || mesa.volverABuscar ? (
@@ -71,31 +109,36 @@ export function Titular({ mesa, cuantas }: { mesa: Mesa; cuantas: number }) {
           {formatNumber(cuantas)} {cuantas === 1 ? "licitación abierta" : "licitaciones abiertas"}
         </span>
       )}
-      {lista.map((trozo) => {
-        const editor = editorDe(trozo);
-        return (
-          <span key={`${trozo.de}-${trozo.fuera ?? false}`} className="max-md:hidden">
-            {" "}
-            {/* Cada trozo salta de línea entero, y si no cabe en una se recorta: el menú que abre lo dice completo. */}
-            <span className="inline-flex max-w-full items-baseline gap-x-2 whitespace-nowrap">
-              <span className="text-rail-muted font-medium">{trozo.union}</span>{" "}
-              {editor ? (
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  onClick={(event) => mesa.abrir(event.currentTarget, editor)}
-                  className="decoration-orilla hover:text-orilla -mb-1 min-w-0 truncate rounded-sm pb-1 underline decoration-2 underline-offset-[6px] transition-colors"
-                >
-                  {trozo.texto}
-                </button>
-              ) : (
-                <span className="min-w-0 truncate">{trozo.texto}</span>
-              )}
-              <Quitar mesa={mesa} trozo={trozo} className="-ml-1.5 h-6 w-6 flex-none self-center p-1" />
-            </span>
+      {(entero ? lista : lista.slice(0, caben)).map((trozo) => (
+        <span key={claveDe(trozo)} className="max-md:hidden">
+          {" "}
+          {/* Cada trozo salta de línea entero, y si no cabe en una se recorta: el menú que abre lo dice completo. */}
+          <span className="inline-flex max-w-full items-baseline gap-x-2 whitespace-nowrap">
+            <span className="text-rail-muted font-medium">{trozo.union}</span>{" "}
+            <Editar
+              mesa={mesa}
+              trozo={trozo}
+              className="decoration-orilla hover:text-orilla -mb-1 min-w-0 truncate rounded-sm pb-1 underline decoration-2 underline-offset-[6px] transition-colors"
+            >
+              {trozo.texto}
+            </Editar>
+            <Quitar mesa={mesa} trozo={trozo} className="-ml-1.5 h-6 w-6 flex-none self-center p-1" />
           </span>
-        );
-      })}
+        </span>
+      ))}
+      {quedan > 0 && (
+        <span className="max-md:hidden">
+          {" "}
+          <button
+            type="button"
+            aria-expanded={entero}
+            onClick={() => setEntero(!entero)}
+            className="text-rail-muted hover:text-rail-foreground text-tf-body rounded-sm px-1 font-sans font-medium underline underline-offset-4 transition-colors"
+          >
+            {entero ? "Ver menos" : `y ${quedan} más`}
+          </button>
+        </span>
+      )}
     </h1>
   );
 }
@@ -105,15 +148,16 @@ export function TrozosMovil({ mesa }: { mesa: Mesa }) {
   const lista = useTrozos(mesa);
   if (!lista.length) return null;
   return (
-    <ul className="flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 pb-2.5 md:hidden">
+    <ul className="flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 py-1 md:hidden">
       {lista.map((trozo) => (
         <li
-          key={`${trozo.de}-${trozo.fuera ?? false}`}
-          className="border-rail-line text-tf-meta flex h-9 flex-none items-center rounded-md border pl-2.5"
+          key={claveDe(trozo)}
+          className="border-rail-line text-tf-meta flex h-11 flex-none items-center rounded-md border"
         >
-          {trozo.fuera ? `${trozo.union} ` : ""}
-          {trozo.texto}
-          <Quitar mesa={mesa} trozo={trozo} className="diana-tactil grid h-9 w-8 place-items-center" />
+          <Editar mesa={mesa} trozo={trozo} className="h-full rounded-l-md pl-3">
+            {enCorto(trozo)}
+          </Editar>
+          <Quitar mesa={mesa} trozo={trozo} className="grid h-full w-11 place-items-center" />
         </li>
       ))}
     </ul>

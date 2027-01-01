@@ -8,6 +8,7 @@ import { apiMutate } from "@/lib/api-client";
 import type { WatchlistFavoriteCreated } from "@/lib/api-types";
 import { watchlistKeys } from "@/lib/query-keys";
 import { getJSON, setJSON, remove as removeStored } from "@/lib/storage";
+import { toast } from "@/lib/toast";
 
 const LAST_VIEWED_KEY = "detalle_last_viewed";
 const WATCHLIST_KEY = "detalle_watchlist";
@@ -24,8 +25,8 @@ export interface DetalleFavoritos {
   /** Sello de la última visita: alimenta el punto de «nueva» de cada fila. */
   lastViewed: number;
   toggleFavorite: (id: string) => void;
-  /** La barra de selección sigue en bloque; por eso el `mutate` se expone. */
-  seguir: (id: string) => void;
+  /** La barra de selección sigue en bloque: lo dice en un aviso, desde el que se deshace. Devuelve las que no se guardaron. */
+  seguirVarias: (ids: readonly string[]) => Promise<readonly string[]>;
 }
 
 /**
@@ -42,7 +43,7 @@ export interface DetalleFavoritos {
  */
 export function useDetalleFavoritos(): DetalleFavoritos {
   const queryClient = useQueryClient();
-  const { seguir, alternar } = useSeguimiento("licitacion");
+  const { seguir, dejar, sigue, alternar } = useSeguimiento("licitacion");
 
   const [visitaGuardada] = useState(() => getJSON<number>(LAST_VIEWED_KEY, 0));
   // El servidor no sabe cuándo fue la última visita: hasta hidratar, ninguna
@@ -93,6 +94,25 @@ export function useDetalleFavoritos(): DetalleFavoritos {
     toggleFavorite: (id: string) => {
       alternar(id);
     },
-    seguir,
+    seguirVarias: async (ids) => {
+      // Solo las nuevas: deshacer no puede quitar las que ya se seguían, que además perderían su nota. Sin
+      // la lista de favoritos no se sabe cuáles son, y no se ofrece.
+      const seSabe = queryClient.getQueryData(watchlistKeys.items) !== undefined;
+      const nuevas = ids.filter((id) => !sigue(id));
+      if (!nuevas.length) {
+        toast.info(ids.length === 1 ? "Ya la seguías" : "Ya las seguías todas");
+        return [];
+      }
+      const guardadas = await Promise.all(nuevas.map((id) => seguir(id)));
+      const seguidas = nuevas.filter((_, i) => guardadas[i]);
+      if (seguidas.length) {
+        const cuantas = seguidas.length === nuevas.length ? seguidas.length : `${seguidas.length} de ${nuevas.length}`;
+        toast.success(nuevas.length === 1 ? "Sigues 1 licitación más" : `Sigues ${cuantas} licitaciones más`, {
+          ...(seSabe && { action: { label: "Deshacer", onClick: () => seguidas.forEach((id) => dejar(id)) } }),
+        });
+      }
+      // Del fallo ya avisa la mutación.
+      return nuevas.filter((_, i) => !guardadas[i]);
+    },
   };
 }

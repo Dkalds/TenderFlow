@@ -13,6 +13,7 @@ import { avisoDeCerradas, paramsComunes } from "../../_lib/en-plazo/estado";
 import { pasa, puestos, SIN_FILTROS, sinPuesto, type Filtros } from "../../_lib/en-plazo/filtros";
 import { escribirFiltros } from "../../_lib/en-plazo/filtros-url";
 import { cuantas as contar } from "../../_lib/en-plazo/orden";
+import { quitarEnPalabras } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { enfocarTitular, useTrozos } from "./titular";
 
@@ -37,7 +38,7 @@ export function PieEnPlazo({ mesa, visibles, cuantas }: { mesa: Mesa; visibles: 
       </EnlaceIr>
       {aviso && <span>{aviso}</span>}
       <span className="ml-auto flex items-center gap-3 max-lg:hidden">
-        {SHORTCUTS.map(({ key, label }) => (
+        {[...SHORTCUTS, { key: "?", label: "ayuda" }].map(({ key, label }) => (
           <span key={label} className="flex items-center gap-1">
             <Kbd>{key}</Kbd> {label}
           </span>
@@ -49,6 +50,8 @@ export function PieEnPlazo({ mesa, visibles, cuantas }: { mesa: Mesa; visibles: 
 
 /** De estos filtros, los que sabe guardar un aviso (el formulario de Mi Watchlist). */
 const DE_UN_AVISO = new Set(["q", "tecnologia", "ccaa", "provincia", "procedimiento", "importe_min", "importe_max"]);
+
+const ALTO_MOVIL = "max-md:h-11";
 
 /** Ninguna casa: se dice qué filtro quitar y cuántas saldrían, y se ofrece un aviso o mirar en las cerradas. */
 export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
@@ -84,7 +87,7 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
     return (
       <PanelEmpty
         className="py-16"
-        title="Hoy no hay ninguna licitación en plazo"
+        title="Hoy no hay ninguna licitación abierta"
         action={
           <Link href={hrefHistorico({})} className={buttonVariants({ variant: "outline", size: "sm" })}>
             Ver las cerradas
@@ -112,25 +115,29 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
               key={`${trozo.de}-${trozo.fuera ?? false}`}
               variant="outline"
               size="sm"
+              className={ALTO_MOVIL}
               // De los puestos, no de `filtros`: sin Score calculado, ese filtro no está ahí y se perdería.
               onClick={() => filtrar(sinPuesto(mesa.estado.filtros, trozo))}
             >
-              Quitar «{`${trozo.union} ${trozo.texto}`.trim()}»
+              {quitarEnPalabras(trozo)}
               {n != null && <span className="text-primary">{contar(n)}</span>}
             </Button>
           ))}
-          <Button variant="outline" size="sm" onClick={() => filtrar(SIN_FILTROS)}>
+          <Button variant="outline" size="sm" className={ALTO_MOVIL} onClick={() => filtrar(SIN_FILTROS)}>
             Quitar todos los filtros
           </Button>
           {avisable && (
             <Link
               href={`/mi-watchlist?prefill=${encodeURIComponent(JSON.stringify(comunes))}`}
-              className={buttonVariants({ variant: "outline", size: "sm" })}
+              className={buttonVariants({ variant: "outline", size: "sm", className: ALTO_MOVIL })}
             >
               Avísame cuando salga una
             </Link>
           )}
-          <Link href={hrefHistorico(comunes)} className={buttonVariants({ variant: "outline", size: "sm" })}>
+          <Link
+            href={hrefHistorico(comunes)}
+            className={buttonVariants({ variant: "outline", size: "sm", className: ALTO_MOVIL })}
+          >
             Buscar en las cerradas
           </Link>
         </div>

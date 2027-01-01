@@ -2,46 +2,83 @@
 
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { cn, formatCompactCurrency } from "@/lib/utils";
-import { cuantas, type Grupo } from "../../_lib/en-plazo/orden";
+import { consultaDe } from "../../_lib/en-plazo/estado";
+import { cuantas } from "../../_lib/en-plazo/orden";
 import { rotuloDia } from "../../_lib/en-plazo/titular";
 import type { ListaEnPlazo } from "../../_hooks/use-lista-en-plazo";
+import type { Mesa } from "../../_hooks/use-mesa";
 
-/** El encabezado de un grupo: qué hay dentro sin abrirlo. Se pulsa para plegarlo. */
+/**
+ * El encabezado de un grupo: qué hay dentro sin abrirlo. Se pulsa para plegarlo, y desde
+ * él se marca entero o se deja solo en la lista.
+ */
 export function ResumenGrupo({
-  grupo,
-  plegado,
-  hoy,
-  onPlegar,
+  mesa: { hoy, estado, filtrar },
+  lista,
+  tramo: { grupo, plegado },
+  marcadas,
+  onMarcarVarias,
+  como: Nombre = "div",
 }: {
-  grupo: Grupo;
-  plegado: boolean;
-  hoy: number;
-  onPlegar: () => void;
+  /** En la tabla el encabezado es la celda; en las tarjetas, un `h2`. */
+  como?: "div" | "h2";
+  mesa: Mesa;
+  lista: ListaEnPlazo;
+  tramo: ListaEnPlazo["tramos"][number];
+  marcadas: ReadonlySet<string>;
+  onMarcarVarias: (ids: readonly string[]) => void;
 }) {
+  if (!grupo) return null;
   const datos = [
     grupo.mediana != null && `la mitad pasa de ${formatCompactCurrency(grupo.mediana)}`,
     grupo.primerCierre != null && `primer cierre ${rotuloDia(grupo.primerCierre, hoy)}`,
     grupo.calientes > 0 && cuantas(grupo.calientes, "caliente", "calientes"),
   ].filter(Boolean);
+  const ids = grupo.filas.map((fila) => fila.id);
+  const suyas = grupo.solo?.(estado.filtros);
+  // Con los filtros que ya dejan solo ese grupo (y las que además son de otro), el botón no haría nada.
+  const acota = suyas && consultaDe({ ...estado, filtros: suyas }) !== consultaDe(estado);
   return (
-    <button
-      type="button"
-      aria-expanded={!plegado}
-      onClick={onPlegar}
-      className="text-tf-body flex min-h-11 w-full items-center gap-3 px-4 py-1.5 text-left md:px-6"
-    >
-      <ChevronDown
-        aria-hidden="true"
-        className={cn("text-muted-foreground h-4 w-4 flex-none transition-transform", plegado && "-rotate-90")}
+    <div className="flex min-h-11 items-center gap-2 pr-4 pl-4 md:pl-6">
+      <Checkbox
+        className="diana-tactil relative block h-3.5 w-3.5 flex-none max-md:h-4 max-md:w-4 pointer-fine:after:absolute pointer-fine:after:-inset-1.5 pointer-fine:after:content-['']"
+        aria-label={`Seleccionar el grupo ${grupo.titulo}`}
+        checked={ids.every((id) => marcadas.has(id))}
+        onCheckedChange={() => onMarcarVarias(ids)}
       />
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-        <span className="font-semibold">{grupo.titulo}</span>
-        <span className="tf-tnum text-tf-meta text-muted-foreground font-normal">
-          {[cuantas(grupo.filas.length), ...datos].join(" · ")}
-        </span>
-      </span>
-    </button>
+      <Nombre className="min-w-0">
+        <button
+          type="button"
+          aria-expanded={!plegado}
+          onClick={() => lista.plegar(grupo.clave, !plegado)}
+          className="text-tf-body flex min-h-11 min-w-0 items-center gap-2 px-1.5 py-1.5 text-left"
+        >
+          <ChevronDown
+            aria-hidden="true"
+            className={cn("text-muted-foreground h-4 w-4 flex-none transition-transform", plegado && "-rotate-90")}
+          />
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+            <span className="font-semibold">{grupo.titulo}</span>
+            <span className="tf-tnum text-tf-meta text-muted-foreground font-normal">
+              {[cuantas(grupo.filas.length), ...datos].join(" · ")}
+            </span>
+          </span>
+        </button>
+      </Nombre>
+      {acota && lista.tramos.length > 1 && (
+        <Button
+          variant="link"
+          size="xs"
+          className="flex-none font-medium max-md:ml-auto max-md:h-11"
+          aria-label={`Ver solo ${grupo.titulo}`}
+          onClick={() => filtrar(suyas)}
+        >
+          Ver solo
+        </Button>
+      )}
+    </div>
   );
 }
 

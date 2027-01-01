@@ -1,39 +1,24 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import {
-  AreaChart,
-  Bookmark,
-  Check,
-  ChevronDown,
-  Columns3,
-  Download,
-  Plus,
-  Redo2,
-  Rows2,
-  Rows3,
-  Rows4,
-  Undo2,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { useEffect, useMemo, useRef } from "react";
+import { Bookmark, Check, ChevronDown, Columns3, Download, Plus, Redo2, Rows3, Undo2, X } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { CampanaDiferida } from "@/components/layout/menus-diferidos";
 import { MARCO } from "@/components/layout/marco";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useDensity } from "@/lib/density";
 import { useUiStore } from "@/lib/ui-store";
-import { cn } from "@/lib/utils";
-import { puestos, SIN_FILTROS } from "../../_lib/en-plazo/filtros";
+import { cn, formatNumber } from "@/lib/utils";
+import { pasa, puestos, SIN_FILTROS } from "../../_lib/en-plazo/filtros";
 import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
-import { VISTAS, vistaSobre } from "../../_lib/en-plazo/vistas";
+import { vistasDe, vistaSobre } from "../../_lib/en-plazo/vistas";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { CampoFrase } from "./campo-frase";
 import { enfocarTitular, Titular, TrozosMovil } from "./titular";
 
-/** Las vistas fijas y, detrás, las que se han guardado con nombre. */
+/** Las vistas fijas, cada una con las que dejaría, y detrás las que se han guardado con nombre. */
 function Vistas({ mesa }: { mesa: Mesa }) {
-  const { estado, hoy, filtrar, abrir } = mesa;
+  const { estado, todas, filas, filtros, hoy, filtrar, abrir } = mesa;
   const boton = useRef<HTMLButtonElement>(null);
   // La paleta de comandos también las abre («Vistas guardadas»), desde cualquier pantalla.
   const pedidas = useUiStore((s) => s.savedViewsOpen);
@@ -43,13 +28,24 @@ function Vistas({ mesa }: { mesa: Mesa }) {
     setPedidas(false);
     abrir(boton.current, { tipo: "vistas" });
   }, [pedidas, setPedidas, abrir]);
+  const vistas = useMemo(
+    () =>
+      vistasDe(todas, hoy).map((vista) => {
+        const { con } = vistaSobre(vista, filtros);
+        return { vista, n: filas.filter((fila) => pasa(fila, con)).length };
+      }),
+    [todas, filas, filtros, hoy],
+  );
+  const sinCuenta = mesa.cargando || mesa.buscando || mesa.error != null || mesa.volverABuscar != null;
 
   return (
-    <div className="flex [scrollbar-width:none] items-center gap-1 overflow-x-auto max-md:-mx-4 max-md:w-[calc(100%+2rem)] max-md:px-4">
+    // El margen negativo deja sitio al anillo del foco, que la fila que se desliza recortaría.
+    // `relative` recorta también sus textos ocultos: sin él ensanchan la pantalla entera del móvil.
+    <div className="relative -m-1 flex min-w-0 [scrollbar-width:none] items-center gap-1 overflow-x-auto p-1 max-md:-mx-4 max-md:w-[calc(100%+2rem)] max-md:px-4">
       {/* Sueltas y con «+», no en un grupo cerrado: se suman entre ellas y a los demás filtros. */}
       <div role="group" aria-label="Vistas" className="flex flex-none gap-1.5">
-        {VISTAS.map((vista) => {
-          const { puesta, deja } = vistaSobre(vista, estado.filtros, hoy);
+        {vistas.map(({ vista, n }) => {
+          const { puesta, deja } = vistaSobre(vista, estado.filtros);
           const Icono = puesta ? Check : Plus;
           return (
             <Button
@@ -60,8 +56,14 @@ function Vistas({ mesa }: { mesa: Mesa }) {
               aria-pressed={puesta}
               onClick={() => filtrar(deja)}
             >
-              {vista.acota && <Icono aria-hidden="true" />}
+              <Icono aria-hidden="true" />
               {vista.nombre}
+              {!sinCuenta && (
+                <span className="tf-tnum text-tf-meta font-normal opacity-80">
+                  <span className="sr-only">, </span>
+                  {formatNumber(n)}
+                </span>
+              )}
             </Button>
           );
         })}
@@ -102,11 +104,11 @@ function BotonIcono({
 }
 
 const Filete = () => <span aria-hidden="true" className="bg-rail-line mx-1 h-5 w-px flex-none @max-4xl/banda:hidden" />;
-/** El texto de un botón que abre un menú. Con la ficha al lado o en una tableta queda su icono: así es una sola fila. */
-const RotuloMenu = ({ children }: { children: string }) => (
+/** El texto de un botón de la derecha. Con la ficha al lado o en una tableta queda su icono: así es una sola fila. */
+const Rotulo = ({ menu = true, children }: { menu?: boolean; children: string }) => (
   <span className="flex items-center gap-1.5 @max-4xl/banda:sr-only">
     {children}
-    <ChevronDown aria-hidden="true" />
+    {menu && <ChevronDown aria-hidden="true" />}
   </span>
 );
 
@@ -119,25 +121,22 @@ export function Banda({
   mesa,
   cuantas,
   conFicha,
-  perfiles,
-  onPerfiles,
   onExportar,
 }: {
   mesa: Mesa;
   cuantas: number;
-  /** Con la ficha al lado las columnas son fijas: no hay nada que elegir. */
   conFicha: boolean;
-  perfiles: boolean;
-  onPerfiles: () => void;
   onExportar: () => void;
 }) {
   const { estado, filtrar, deshacer, rehacer, abrir, cargando, buscando, volverABuscar } = mesa;
-  const { compact, toggleCompact } = useDensity();
+  // Por los filtros aplicados y no por los que se prueban: al arrastrar, las vistas no pueden cambiar de sitio.
+  const n = puestos(estado.filtros).length;
   return (
     <header className={cn(MARCO, "@container/banda relative z-20 flex-none")}>
       <div className="flex flex-wrap items-start gap-x-6 gap-y-2 px-4 pt-3 pb-2 md:min-h-[4.75rem] md:px-6 md:pt-4">
-        <Titular mesa={mesa} cuantas={cuantas} />
-        <div className="flex items-center gap-2 max-md:w-full">
+        <Titular mesa={mesa} cuantas={cuantas} conFicha={conFicha} />
+        {/* Con dos filtros, el titular necesita la línea entera y las vistas bajan a la suya. */}
+        <div className={cn("flex min-w-0 items-center gap-2 max-md:w-full", n > 1 && "md:w-full md:justify-between")}>
           <Vistas mesa={mesa} />
           <span className="flex-none max-md:hidden">
             <CampanaDiferida />
@@ -158,7 +157,7 @@ export function Banda({
             <Plus aria-hidden="true" />
             Añadir filtro
           </Button>
-          {puestos(estado.filtros).length > 0 && (
+          {n > 0 && (
             <Button
               variant="ghost"
               size="sm"
@@ -183,40 +182,29 @@ export function Banda({
             onClick={(event) => abrir(event.currentTarget, { tipo: "agrupar" })}
           >
             <Rows3 aria-hidden="true" />
-            <RotuloMenu>{estado.grupo ? `Por ${NOMBRE_COLUMNA[estado.grupo].toLowerCase()}` : "Agrupar"}</RotuloMenu>
+            <Rotulo>{estado.grupo ? `Por ${NOMBRE_COLUMNA[estado.grupo].toLowerCase()}` : "Agrupar"}</Rotulo>
           </Button>
-          {!conFicha && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="md:h-8"
-              aria-haspopup="dialog"
-              onClick={(event) => abrir(event.currentTarget, { tipo: "columnas" })}
-            >
-              <Columns3 aria-hidden="true" />
-              <RotuloMenu>Columnas</RotuloMenu>
-            </Button>
-          )}
-          <Filete />
-          <span className="contents max-[1100px]:hidden">
-            <BotonIcono
-              icono={AreaChart}
-              nombre={perfiles ? "Ocultar los repartos" : "Ver los repartos"}
-              aria-pressed={perfiles}
-              onClick={onPerfiles}
-            />
-          </span>
-          <BotonIcono
-            icono={compact ? Rows4 : Rows2}
-            nombre={compact ? "Filas cómodas" : "Filas compactas"}
-            onClick={toggleCompact}
-          />
-          <BotonIcono
-            icono={Download}
-            nombre="Exportar la lista"
+          <Button
+            variant="ghost"
+            size="sm"
+            className="md:h-8"
+            aria-haspopup="dialog"
+            onClick={(event) => abrir(event.currentTarget, { tipo: "columnas" })}
+          >
+            <Columns3 aria-hidden="true" />
+            <Rotulo>Columnas</Rotulo>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="md:h-8"
+            aria-label="Exportar la lista"
             disabled={!cuantas || buscando || volverABuscar != null}
             onClick={onExportar}
-          />
+          >
+            <Download aria-hidden="true" />
+            <Rotulo menu={false}>Exportar</Rotulo>
+          </Button>
         </div>
       </div>
       <TrozosMovil mesa={mesa} />

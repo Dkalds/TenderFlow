@@ -5,8 +5,9 @@ import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Pista } from "@/components/ui/pista";
 import { cn } from "@/lib/utils";
-import { SIN_DATO, type Columna, type Fila } from "../../_lib/en-plazo/filtros";
+import { SIN_DATO, type Columna, type Dimension, type Fila } from "../../_lib/en-plazo/filtros";
 import { Celda, Estrella, Valor, type Herramientas } from "./celdas";
+import { FIJA, FIJA_ULTIMA } from "./columnas";
 
 export interface PropsFila extends Herramientas {
   fila: Fila;
@@ -30,6 +31,10 @@ export function Nueva() {
   );
 }
 
+const DEBAJO: readonly Dimension[] = ["organo", "tipo"];
+/** En una línea cabe uno: el órgano, que es lo que distingue dos títulos iguales. */
+const AL_LADO: readonly Dimension[] = ["organo"];
+
 /**
  * Una licitación en la tabla. Pulsar la fila abre su ficha; pulsar un valor, sus filtros.
  * Una parada de tabulador por fila más la casilla y la estrella.
@@ -45,16 +50,19 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
   nueva,
   onAbrir,
   onMarcar,
+  onEnfocar,
   ...util
-}: PropsFila & { columnas: readonly Columna[]; compacta: boolean }) {
+}: PropsFila & { columnas: readonly Columna[]; compacta: boolean; onEnfocar: (indice: number) => void }) {
   const { lic, id } = fila;
   // Lo que ya tiene su columna no se repite bajo el título.
-  const debajo = (["organo", "tipo"] as const).filter((d) => !columnas.includes(d) && fila.valores[d][0] !== SIN_DATO);
+  const debajo = (compacta ? AL_LADO : DEBAJO).filter((d) => !columnas.includes(d) && fila.valores[d][0] !== SIN_DATO);
   return (
     <tr
       data-detalle-row={cursor ? "cursor" : undefined}
       tabIndex={0}
       aria-selected={marcada}
+      // El cursor de J/K y el foco son la misma fila: se llegue con el ratón o con el tabulador.
+      onFocus={() => onEnfocar(indice)}
       onClick={() => onAbrir(indice, id)}
       onKeyDown={(event) => {
         // Intro o Espacio en un control de la fila son de ese control.
@@ -65,13 +73,18 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
         }
       }}
       className={cn(
-        "border-divider-subtle text-tf-body cursor-pointer border-b transition-colors duration-110 ease-out",
+        // El tinte va en la imagen y el papel en el color: así el fondo que heredan las columnas fijas es opaco.
+        "border-divider-subtle text-tf-body bg-background cursor-pointer border-b bg-linear-to-r",
         compacta ? "h-9 align-middle" : "h-17 align-top [&>td]:pt-2.5",
-        abierta ? "bg-primary-selected" : marcada ? "bg-primary-hover" : "hover:bg-primary-hover",
-        cursor && !abierta && "ring-primary-line ring-1 ring-inset",
+        abierta
+          ? "from-primary-selected to-primary-selected"
+          : marcada || cursor
+            ? "from-primary-hover to-primary-hover"
+            : "hover:from-primary-hover hover:to-primary-hover",
+        cursor && "contorno-fila",
       )}
     >
-      <td className="pl-6">
+      <td className={cn("left-0 pl-6", FIJA)}>
         <div className="flex items-start gap-1.5">
           <Checkbox
             className="diana-tactil relative mt-1 block h-3.5 w-3.5 pointer-fine:after:absolute pointer-fine:after:-inset-1.5 pointer-fine:after:content-['']"
@@ -84,7 +97,7 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
           {nueva && <Nueva />}
         </div>
       </td>
-      <td className="min-w-0 px-2">
+      <td className={cn("left-22 min-w-0 px-2", FIJA, FIJA_ULTIMA)}>
         <div className={cn("min-w-0", compacta && "flex items-baseline gap-3")}>
           <Pista contenido={lic.titulo}>
             <span
@@ -102,7 +115,7 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
             <div
               className={cn(
                 "text-tf-meta text-muted-foreground flex min-w-0 items-baseline gap-1.5",
-                compacta && "flex-[0_1000_auto] overflow-hidden",
+                compacta && "max-w-2/5 flex-none",
               )}
             >
               {debajo.map((d, i) => (
