@@ -5,7 +5,7 @@
 import { act } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { useUpdateOrganizationSettings } from "@/hooks/use-organization-settings";
-import { organizationKeys } from "@/lib/query-keys";
+import { organizationKeys, perfilKeys } from "@/lib/query-keys";
 import { cuerpos, montar, pedidas, servir } from "./entorno";
 
 const EN_CACHE = { organization_id: 7, tecnologias: ["SAP"], probabilidades_etapa: { preparing: 70 } };
@@ -30,6 +30,14 @@ describe("useUpdateOrganizationSettings", () => {
       tecnologias: ["ORACLE"],
       objetivo_anual_eur: 450000,
     });
+  });
+
+  it("deja vieja la vista previa de Mi perfil, que se cuenta dentro de este ámbito", async () => {
+    const { client, result } = montarAjustes();
+    const previa = perfilKeys.preview(7, "{}");
+    client.setQueryData(previa, { total_scored: 13 });
+    await act(() => result.current.mutateAsync({ tecnologias: [] }));
+    expect(client.getQueryState(previa)?.isInvalidated).toBe(true);
   });
 
   it("lo que se compone sobre lo guardado se lee del servidor, no de la caché", async () => {

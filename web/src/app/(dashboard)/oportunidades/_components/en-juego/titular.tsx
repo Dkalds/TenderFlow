@@ -34,7 +34,7 @@ export function Titular({
     <div className="max-w-2xl">
       <FraseBanda
         primera={abiertas ? `${formatNumber(abiertas)} en juego.` : "Nada en juego."}
-        segunda={abiertas ? fraseDeDecision(esperan) : null}
+        segunda={abiertas ? fraseDeDecision(enJuego) : null}
         espera={esperan > 0}
       />
       {/* En una fila: debajo, el botón caería sobre el río cuando viene ancho. */}

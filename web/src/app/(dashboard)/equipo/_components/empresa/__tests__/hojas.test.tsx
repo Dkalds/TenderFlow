@@ -71,6 +71,30 @@ describe("qué concursos miras", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("lo que acota sin tener campo aquí, como los CPV al importar una empresa, se ve y se puede quitar", async () => {
+    api[`GET ${API}/settings`] = { ...AJUSTES, cpvs: ["72"], importe_max: 200_000 };
+    pintar("tecnologias");
+    const ambito = await hoja(TITULO);
+    expect(await ambito.findByText(/CPV 72 · hasta 200\smil\s€\./)).toBeInTheDocument();
+    fireEvent.click(ambito.getByRole("button", { name: "Quitarlo" }));
+    expect(ambito.getByRole("status")).toHaveTextContent("Se quita al guardar.");
+    fireEvent.click(ambito.getByRole("button", { name: /^Guardar/ }));
+
+    await waitFor(() =>
+      expect(cuerpos(fetchMock, "PUT")).toEqual([
+        {
+          tecnologias: ["SAP"],
+          ccaas: ["Madrid"],
+          importe_min: 40_000,
+          cpvs: [],
+          importe_max: null,
+          tipos_organo: [],
+          procedimientos_excluidos: [],
+        },
+      ]),
+    );
+  });
+
   it("un importe que no se entiende no se guarda como si no hubiera mínimo", async () => {
     pintar("tecnologias");
     const ambito = await hoja(TITULO);

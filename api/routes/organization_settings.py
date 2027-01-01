@@ -24,6 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from api.concurrency import run_db
 from api.routes.dual_auth import require_any_auth
+from api.routes.organizations_capacidad import invalidar_ranking
 from db.audit import log_event
 from services.informes import guardar_programacion, leer_programacion, vista_previa
 from services.organizations import get_settings, update_settings
@@ -91,6 +92,7 @@ async def put_organization_settings(
         guardados = await run_db(update_settings, int(ctx["user_id"]), organization_id, body)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await invalidar_ranking(organization_id)
     # Qué claves se tocaron, no su contenido: el rastro dice «cambió la
     # estrategia» y la configuración vigente ya la sirve el GET.
     await run_db(

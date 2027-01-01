@@ -40,7 +40,7 @@ import {
   GRID,
   ICONOS,
 } from "./agenda-meta";
-import { avisoDeFila, fechaDeFila, metaLinea, plazoChip, tituloDe } from "./agenda-texto";
+import { avisoDeFila, fechaDeFila, importeDe, metaLinea, plazoChip, tituloDe } from "./agenda-texto";
 
 export function AgendaFila({
   item,
@@ -68,6 +68,7 @@ export function AgendaFila({
   const Icono = ICONOS[anidada && item.kind === "tarea" ? "anidada" : claseDeIcono(item)];
   const fecha = fechaDeFila(item);
   const aviso = avisoDeFila(item);
+  const importe = importeDe(item);
 
   return (
     <div
@@ -148,7 +149,7 @@ export function AgendaFila({
         <span className="tf-tnum text-tf-meta text-foreground/85 md:text-right">
           {/* El importe es de la licitación: va una vez, en su fila, y no en
               cada tarea suya (tres tareas no son tres veces 2,3 M €). */}
-          {anidada ? null : item.importe_eur != null ? formatCompactCurrency(item.importe_eur) : EMPTY}
+          {anidada ? null : importe != null ? formatCompactCurrency(importe) : EMPTY}
         </span>
         <span className="relative z-10 flex min-w-0 flex-none justify-end">
           <AgendaAccion item={item} acciones={acciones} activa={activa} filtro={filtro} />

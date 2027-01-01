@@ -2,8 +2,11 @@
 
 import dynamic from "next/dynamic";
 import * as React from "react";
+import { TODAS_LAS_ETIQUETAS } from "@/components/etiquetas/filtro-etiqueta";
 import { abrirFicha } from "@/components/ficha/enlace-ficha";
+import { useAmbitoEquipo } from "@/hooks/use-ambito-equipo";
 import { useDensity } from "@/lib/density";
+import { useFilters } from "@/lib/filters";
 import { cn, formatNumber } from "@/lib/utils";
 import { RadarAvisoSenales } from "./radar-aviso-senales";
 import { RadarControles } from "./radar-controles";
@@ -106,6 +109,10 @@ export function RadarView() {
   const conParaTi = consola.paraTi && delRanking;
   const cargadas = consola.ranking?.items.length ?? 0;
   const total = consola.ranking?.total ?? cargadas;
+  // La API no lo aplica con una tecnología elegida en la barra ni en «De mis alertas».
+  const acotaElEquipo = useAmbitoEquipo();
+  const { tecnologias } = useFilters();
+  const ambitoEquipo = delRanking && !conAlertas && tecnologias.length === 0 ? acotaElEquipo : null;
 
   const statusLine = enProximas
     ? consola.proximas.error
@@ -142,6 +149,8 @@ export function RadarView() {
           onDeMisAlertas={consola.setDeMisAlertas}
           paraTi={consola.paraTi}
           onParaTi={consola.setParaTi}
+          // Vacía, ya lo dice la lista.
+          ambitoEquipo={rows.length > 0 ? ambitoEquipo : null}
         />
 
         {enProximas ? (
@@ -177,18 +186,21 @@ export function RadarView() {
               onExplicacion={consola.marcarExplicacion}
               afinidadOrigen={consola.signals?.afinidad_origen}
               descarte={consola}
+              ambitoEquipo={ambitoEquipo}
               // Por el recuento y no por las filas: un filtro de etiqueta también las vacía.
               primeras={
                 consola.segment === "bandeja" && total > cargadas && consola.counts.bandeja === 0 ? cargadas : undefined
               }
               filtro={
-                conAlertas || conParaTi
+                conAlertas || conParaTi || (consola.soloElegibles && delRanking) || consola.etiqueta.activo
                   ? {
                       alertas: conAlertas ? { reglasActivas: consola.ranking?.reglasActivas } : undefined,
                       paraTi: conParaTi ? { terminos: consola.ranking?.terminosPerfil } : undefined,
                       onQuitar: () => {
                         consola.setDeMisAlertas(false);
                         consola.setParaTi(false);
+                        consola.setSoloElegibles(false);
+                        consola.etiqueta.setFiltro(TODAS_LAS_ETIQUETAS);
                       },
                     }
                   : undefined

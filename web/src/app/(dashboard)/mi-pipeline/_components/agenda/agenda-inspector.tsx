@@ -52,7 +52,7 @@ import {
   etiquetaKind,
   FORMA_CHIP_PLAZO,
 } from "./agenda-meta";
-import { estadoDeFila, plazoChip, tipoDeFecha, tituloDe } from "./agenda-texto";
+import { estadoDeFila, importeDe, plazoChip, tipoDeFecha, tituloDe } from "./agenda-texto";
 
 /** `ancho`: el nombre de un órgano o de una empresa no cabe en media columna. */
 function Dato({ label, valor, ancho }: { label: string; valor: ReactNode; ancho?: boolean }) {
@@ -89,6 +89,7 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
   const porCerrar = item?.kind === "pursuit" && bandaDe(item) === "plazo_pasado";
   const estado = item ? estadoDeFila(item) : null;
   const expediente = urlHttp(item?.url);
+  const importe = item ? importeDe(item) : null;
 
   return (
     <aside
@@ -178,12 +179,9 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
           <dl className="border-divider grid grid-cols-2 gap-x-4 gap-y-3 border-t pt-4">
             {item.organo && <Dato ancho label="Órgano" valor={item.organo} />}
             <Dato
-              label="Importe"
-              valor={
-                <span className="tf-tnum">
-                  {item.importe_eur != null ? formatCompactCurrency(item.importe_eur) : EMPTY}
-                </span>
-              }
+              // Sin la base acreditada no se sabe si lleva IVA: se dice que es el publicado.
+              label={item.importe_eur == null && importe != null ? "Importe publicado" : "Importe"}
+              valor={<span className="tf-tnum">{importe != null ? formatCompactCurrency(importe) : EMPTY}</span>}
             />
             {item.ccaa && <Dato label="CCAA" valor={item.ccaa} />}
             {estado && <Dato label="Estado" valor={estado} />}
