@@ -587,3 +587,32 @@ par, y confirmarlo exige una señal del contrato.
   `pending`, como ya hacían los demás.
 - Con `DEDUPE_REVISION_BUDGET_S=0` estos pares esperan a una persona, y mientras tanto
   cuentan dos veces en las métricas.
+
+## Addendum 2027-01-01 — Competencia cuenta con un solo universo, sin listas de menores
+
+El ranking de competidores no filtraba por universo y el análisis de una empresa exigía
+`technology_observed`. Con el rediseño las dos cifras se leen seguidas y no cuadraban: en
+2026, para SAP, Microsoft, ciberseguridad y nube, el resumen de Orange decía 69 contratos
+y su análisis, 41.
+
+- `universo_competencia_sql` es el universo de las dos pantallas: `universo_organos_sql`
+  sin los contratos menores de PLACSP, que el ranking ya quitaba.
+- `AGR` queda fuera por lo mismo que en los dos addendums anteriores sobre este universo:
+  son los contratos menores de la PSCP, con una mediana de unos 1.000 €. Eran 12.433 de las
+  33.070 adjudicaciones de 2026, y 37 de las 39 de la cuarta empresa con más contratos.
+- **Efecto:** Orange tiene 48 contratos en las dos. El análisis suma los de la PSCP que no
+  son menores; la posición en el mercado y la cuota se calculan sobre ese mismo total.
+- La clave `technology_observed` del servicio se conserva: nombra este universo, no la
+  columna `analysis_universe`.
+- Cambian con él otros dos consumidores. El perfil que se propone a una organización
+  (`services/perfil/propuesta.py`) suma los contratos de la PSCP que no son menores, y los
+  socios para una UTE (`/competitive/partners`) salen de este universo.
+- **Coste:** la posición en el mercado con un periodo y sin tecnología pasa de 0,3 a unos
+  3 s en producción, porque recorre `licitaciones` entera. Con tecnologías tarda 0,2 s, y
+  sin filtros sale precalculada.
+- La pestaña UTE queda fuera: cuenta todo lo adjudicado menos los menores de PLACSP.
+- `cuota_mercado`, `concentracion_hhi` y las bajas por segmento siguen con el predicado
+  estrecho: ninguna pantalla las enseña ya junto al ranking.
+- La comunidad del ranking pasa a ser la del contrato. `adjudicaciones.ccaa` es la sede de
+  quien gana: filtrar por Andalucía daba las empresas andaluzas, no quién gana allí. Vale
+  también para `/competitive/partners`; la pestaña UTE sigue filtrando por la sede.

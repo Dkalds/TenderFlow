@@ -74,7 +74,7 @@ def _prohibir_calculo(monkeypatch: pytest.MonkeyPatch) -> None:
     def _no(*_a: Any, **_kw: Any) -> Any:
         raise AssertionError("se recalculó algo que estaba guardado")
 
-    monkeypatch.setattr(competitors, "_load_df", _no)
+    monkeypatch.setattr(competitors, "_cargar_filas", _no)
     monkeypatch.setattr(mercado.mercado_repo, "concentracion_hhi", _no)
     monkeypatch.setattr(mercado.mercado_repo, "denominador_cuota", _no)
     monkeypatch.setattr(bajas, "filas_bajas_agregadas", _no)

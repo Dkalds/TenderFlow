@@ -22,7 +22,8 @@ type Medianas = [number, number] | [null, null];
 function competidor(nombre: string, over: Partial<PuntoMapaCompetidor> = {}): PuntoMapaCompetidor {
   const punto = { nombre, x: 12, y: 75_000, cuota: 8, etiqueta: nombre, seleccionado: false, vigilada: false };
   const empresa = { nombre, count: 12, importe: 900_000, cuota: 8, contratos_por_anio: 3, importe_medio: 75_000 };
-  return { ...punto, empresa: { ...empresa, n_organos: 4, pct_top_organo: 40, es_agrupacion: false }, ...over };
+  const resto = { comparables: 5, n_organos: 4, pct_top_organo: 40, es_agrupacion: false };
+  return { ...punto, empresa: { ...empresa, ...resto }, ...over };
 }
 const COMPETIDORES = [
   competidor("A", { seleccionado: true }),

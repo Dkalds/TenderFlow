@@ -20,6 +20,7 @@ from db.upsert import (
     upsert_licitaciones,
 )
 from db.watchlist_empresas import WatchlistEmpresaEntry, add_entry, list_entries, remove_entry
+from services.analytics.competitors import CompetitorFilters, get_competitors
 from services.competitive.bajas import baja_de_referencia, bajas_agregadas
 from services.competitive.mercado import (
     listar_adjudicaciones_empresa,
@@ -206,8 +207,15 @@ def test_renovaciones_filtro_por_empresa(db):
     insert_contract(db, "R-007", "Omega Digital", nif="B22222228", fecha_fin=_date(30))
     resolve(db)
 
-    (fila,) = proximas_renovaciones(months_ahead=2, empresa_id=empresa_de("R-006"))
+    insert_contract(db, "R-008", "Tercera SL", nif="B33333337", fecha_fin=_date(30))
+    resolve(db)
+
+    zeta, omega = empresa_de("R-006"), empresa_de("R-007")
+    (fila,) = proximas_renovaciones(months_ahead=2, empresa_id=zeta)
     assert fila["empresa"] == "Zeta Solutions"
+    # Una empresa que el maestro tiene partida en dos identidades.
+    juntas = proximas_renovaciones(months_ahead=2, empresa_ids=[zeta, omega])
+    assert {f["empresa"] for f in juntas} == {"Zeta Solutions", "Omega Digital"}
 
 
 _POR_TECNOLOGIA = {"Sap SL": "SAP", "Sf SL": "SALESFORCE", "Erp SL": "ERP,SAP", "Ora SL": "ORACLE"}
@@ -445,6 +453,31 @@ def test_perfil_empresa_desglosa_por_ccaa_anio_y_cpv(db):
     assert perfil["participaciones_ute"] == []
 
 
+def test_el_ranking_y_el_perfil_cuentan_los_mismos_contratos(db):
+    """El resumen de una empresa decía 69 contratos y su análisis, 41."""
+    catalana: dict[str, Any] = {"analysis_universe": "pscp_observed", "ccaa": "Cataluña"}
+    menor = "placsp_menores:1:2026/1"
+    for lic_id, campos in (
+        ("U-PLACSP", {}),
+        ("U-PSCP-TEC", {**catalana, "tecnologia": "SAP"}),
+        ("U-PSCP-CPV", {**catalana, "inclusion_reason": "cpv_ti_universe"}),
+        # Ni lo que no es tecnología ni los contratos menores, con cualquiera de sus formas.
+        ("U-PSCP-OTRO", catalana),
+        ("U-PSCP-LISTA", {**catalana, "tecnologia": "SAP", "estado": "AGR"}),
+        (menor, {"tecnologia": "SAP"}),
+    ):
+        insert_contract(db, lic_id, "Ancha SL", nif="B99999997", **campos)
+    resolve(db)
+
+    perfil = perfil_empresa(empresa_de("U-PLACSP"))
+    assert {c["licitacion_id"] for c in perfil["contratos_recientes"]} == {
+        *("U-PLACSP", "U-PSCP-TEC", "U-PSCP-CPV"),
+    }
+    (fila,) = get_competitors(CompetitorFilters()).competitors
+    assert fila.count == perfil["totales"]["contratos"] == 3
+    assert perfil["posicion_mercado"]["cuota_pct"] == 100.0
+
+
 def test_perfil_empresa_con_un_anio_imposible_responde_sin_esa_fecha(db):
     """PLACSP publicó una adjudicación con año «0025»: el contrato cuenta, su fecha no."""
     insert_contract(db, "I-1", "Prórroga SL", nif="B12121224", fecha_adjudicacion="0025-07-18")
@@ -505,6 +538,10 @@ def test_perfil_empresa_dossier_filtrado_y_posicion(db):
     assert profile["posicion_mercado"]["empresas"] == 2
     assert profile["por_ccaa"][0]["label"] == "Galicia"
     assert any(item["kind"] == "territory" for item in profile["movimientos"])
+    # Año a año van los dos recuentos: el del tramo y el de siempre.
+    for clave, contratos, importe in (("por_anio", 2, 300000), ("evolucion_anual", 3, 400000)):
+        assert sum(anio["contratos"] for anio in profile[clave]) == contratos
+        assert sum(anio["importe"] for anio in profile[clave]) == importe
     CompetitiveCompanyProfileDTO.model_validate(
         {key: value for key, value in profile.items() if not key.startswith("_")}
     )

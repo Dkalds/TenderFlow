@@ -696,6 +696,17 @@ def excluir_contratos_menores_sql(col: str = "a.licitacion_id") -> str:
     return f"({col} IS NULL OR split_part({col}, ':', 1) <> 'placsp_menores')"
 
 
+def universo_competencia_sql() -> str:
+    """Lo adjudicado que cuenta en Competencia: el ranking y el análisis de una empresa.
+
+    :func:`universo_organos_sql` sin los contratos menores. ``AGR`` también lo son: las
+    listas que publica la PSCP, con una mediana de unos 1.000 € en las 12.433 adjudicaciones
+    de 2026. Un solo fragmento para las dos pantallas porque con uno cada una el resumen decía
+    69 contratos de una empresa y su análisis, 41. Alias fijos: ``a`` y ``l``.
+    """
+    return f"({universo_organos_sql('l')} AND {excluir_contratos_menores_sql('a.licitacion_id')})"
+
+
 # ── Plegado de acentos en SQL ─────────────────────────────────────────────
 # Pares de `translate()` para que una tilde distinta no convierta dos valores
 # iguales en dos valores distintos. Hasta 2026-09 estaban además copiados como

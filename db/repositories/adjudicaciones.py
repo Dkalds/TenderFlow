@@ -22,6 +22,7 @@ from db.sql_fragments import (
     iso_guard,
     organo_normalizado_sql,
     tecnologia_en_csv_sql,
+    universo_competencia_sql,
 )
 
 if TYPE_CHECKING:
@@ -310,7 +311,7 @@ class AdjudicacionRepository:
     # ── Columnas usadas por services/analytics/competitors.py ────────────
     _COMPETITOR_COLS = (
         "a.licitacion_id, a.nombre, a.nif, a.empresa_id, a.es_pyme, "
-        "a.importe_adjudicado, a.fecha_adjudicacion, a.ccaa, a.n_ofertas_recibidas, "
+        "a.importe_adjudicado, a.fecha_adjudicacion, l.ccaa, a.n_ofertas_recibidas, "
         "l.organo_contratacion, l.tecnologia, l.estado, l.importe AS importe_licitacion, "
         # `cpv` y `titulo` los necesita el ranking de socios (F3.3) para acotar
         # el segmento. Son dos columnas de la misma fila ya unida: traerlas aquí
@@ -370,12 +371,13 @@ class AdjudicacionRepository:
         # y en volumen dominarían el recuento de adjudicaciones del ranking.
         conditions: list[str] = [
             exclude_duplicados_sql("a.licitacion_id"),
-            excluir_contratos_menores_sql("a.licitacion_id"),
+            universo_competencia_sql(),
         ]
         params: list[object] = []
         ccaas = csv_values(ccaa)
         if ccaas:
-            conditions.append("a.ccaa IN (" + ", ".join("%s" for _ in ccaas) + ")")
+            # La del contrato: `a.ccaa` es la sede de quien lo gana.
+            conditions.append("l.ccaa IN (" + ", ".join("%s" for _ in ccaas) + ")")
             params.extend(ccaas)
         tecnologias = csv_values(tecnologia)
         if tecnologias:
@@ -387,9 +389,10 @@ class AdjudicacionRepository:
             # al lado decía estar mirando.
             conditions.append(tecnologia_en_csv_sql("l.tecnologia", n=len(tecnologias)))
             params.extend(tecnologias)
-        if estado:
-            conditions.append("l.estado = %s")
-            params.append(estado)
+        estados = csv_values(estado)
+        if estados:
+            conditions.append("l.estado IN (" + ", ".join("%s" for _ in estados) + ")")
+            params.extend(estados)
         if fecha_desde and _DATE_RE.match(fecha_desde):
             conditions.append("a.fecha_adjudicacion >= %s")
             params.append(fecha_desde)

@@ -169,7 +169,12 @@ _CABECERAS: dict[str, str] = {
     "pct_monopolio": "% con oferta única",
     "pct_top_organo": "% en su primer órgano",
     "ultima": "Última adjudicación",
+    "comparables": "Contratos con baja conocida",
 }
+
+#: Lo que el modelo lleva y no es una columna: una clave interna y las fichas
+#: anidadas de un competidor, que en el ranking solo viajan vacías.
+_SIN_COLUMNA = {"organo_norm", "mayor", "anterior"}
 
 
 def _filtros_de(modelo: type[BaseModel], filtros: Mapping[str, object]) -> dict[str, object]:
@@ -190,8 +195,8 @@ def filas_de_seccion(
     """
     entradas: Sequence[BaseModel]
     if seccion == "competidores":
-        # El tope del endpoint (100), no los 20 de la pantalla: quien exporta
-        # quiere la cola también, sin pagar scatter/heatmap/estacionalidad.
+        # Las mismas empresas y el mismo orden que la tabla de la pantalla, sin
+        # pagar el detalle de cada una.
         competidores = CompetitorFilters.model_validate(
             {**_filtros_de(CompetitorFilters, filtros), "limit": 100}
         )
@@ -221,7 +226,7 @@ def filas_de_seccion(
         {
             _CABECERAS.get(k, k): v
             for k, v in entrada.model_dump().items()
-            if not isinstance(v, (list, dict)) and k != "organo_norm"
+            if not isinstance(v, (list, dict)) and k not in _SIN_COLUMNA
         }
         for entrada in entradas
     ]

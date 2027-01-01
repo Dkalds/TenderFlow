@@ -231,6 +231,7 @@ class FiltrosRenovaciones(Segmento):
 
     months: int = 6
     empresa_id: int | None = None
+    empresa_ids: tuple[int, ...] = ()
     order_by: OrderBy = "score"
     limit: int = 200
     offset: int = 0
@@ -246,6 +247,7 @@ def _calcular_listado(filtros: FiltrosRenovaciones) -> RenovacionesResult:
     filas = proximas_renovaciones(
         months_ahead=filtros.months,
         empresa_id=filtros.empresa_id,
+        empresa_ids=filtros.empresa_ids,
         tecnologias=list(filtros.tecnologias),
         min_importe=filtros.min_importe,
         max_importe=filtros.max_importe,

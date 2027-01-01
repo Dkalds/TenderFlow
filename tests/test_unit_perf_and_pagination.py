@@ -381,10 +381,24 @@ def test_get_competitors_sin_graficos_no_los_calcula_y_conserva_la_tabla(
     graficos = {"scatter_data": [], "heatmap_ccaa": [], "estacionalidad": []}
     assert [len(getattr(con_graficos, campo)) for campo in graficos] == [2, 2, 2]
 
-    with patch.object(comp, "_calcular_visualizaciones") as calcular:
+    with (
+        patch.object(comp, "_calcular_visualizaciones") as calcular,
+        patch.object(comp, "_completar_detalle") as completar,
+    ):
         sin_graficos = comp.get_competitors(comp.CompetitorFilters(), incluir_graficos=False)
     calcular.assert_not_called()
-    assert sin_graficos == con_graficos.model_copy(update=graficos)
+    completar.assert_not_called()
+
+    def tabla(resultado: Any) -> Any:
+        resumen = ("baja_media", "comparables", "primera_fecha", "meses", "ultimos", "segmentos")
+        return resultado.model_dump(
+            exclude={
+                "competitors": {"__all__": set(comp.DetalleCompetidor.model_fields)},
+                **dict.fromkeys(resumen, True),
+            }
+        )
+
+    assert tabla(sin_graficos) == {**tabla(con_graficos), **graficos}
 
 
 def test_el_export_de_competidores_se_pide_sin_graficos() -> None:

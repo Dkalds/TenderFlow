@@ -63,6 +63,7 @@ from db.sql_fragments import (
     fold_expr,
     round_sql,
     tecnologia_en_csv_sql,
+    universo_competencia_sql,
 )
 from shared.dates import ANIO_MINIMO_PLAUSIBLE
 
@@ -76,10 +77,11 @@ UniversoAnalisis = Literal["technology_observed", "watched_company_awards_observ
 
 #: Predicado de cada universo. Un nombre fuera de la tabla falla con
 #: ``KeyError`` en :func:`alcance_sql`, igual que cuando la tabla vivía en el
-#: servicio.
+#: servicio. ``technology_observed`` es el del ranking de competidores y no la
+#: columna ``analysis_universe`` (ADR-026, addendum 2027-01-01).
 _UNIVERSO_SQL: Final[Mapping[str, str]] = MappingProxyType(
     {
-        "technology_observed": TECHNOLOGY_OBSERVED_SQL,
+        "technology_observed": universo_competencia_sql(),
         "watched_company_awards_observed": WATCHED_COMPANY_AWARDS_SQL,
     }
 )
@@ -443,7 +445,8 @@ def _exigir_dedupe(*alcances: Alcance | None) -> None:
 _LICITACION_DE_CADA_ADJUDICACION: Final = """CROSS JOIN LATERAL (
             SELECT li.id_externo, li.titulo, li.importe, li.importe_base_sin_iva, li.importe_tipo,
                    li.organo_contratacion, li.ccaa, li.cpv, li.procedimiento,
-                   li.tecnologia, li.analysis_universe, li.fuente, li.estado
+                   li.tecnologia, li.ml_tecnologias, li.analysis_universe, li.inclusion_reason,
+                   li.fuente, li.estado
             FROM licitaciones li WHERE li.id_externo = a.licitacion_id OFFSET 0
         ) l"""
 
@@ -472,9 +475,8 @@ def filas_perfil_empresa(
     # `presupuesto_licitacion` es el del expediente (el tramo LCSP se mide con
     # él); `presupuesto_comparable`, el que mide su baja (contra el expediente, un
     # lote de 100 € adjudicado en 87.095 € pasaba por una baja del 29,5 %).
-    # Proyección acotada: se omite `l.tecnologia` (no consumida en el dossier) y
-    # `l.titulo` solo se materializa para los 12 contratos más recientes, en el
-    # mismo orden determinista que `_contratos_recientes`.
+    # Proyección acotada: `l.titulo` solo se materializa para los 12 contratos más
+    # recientes, en el mismo orden determinista que `_contratos_recientes`.
     orden_recientes = "COALESCE(a.fecha_adjudicacion, '') DESC, a.licitacion_id DESC"
     activity_sql = f"""
         SELECT a.licitacion_id,
@@ -489,6 +491,7 @@ def filas_perfil_empresa(
                l.organo_contratacion,
                l.ccaa,
                l.cpv,
+               l.tecnologia,
                l.procedimiento
         FROM adjudicaciones a
         {_LICITACION_DE_CADA_ADJUDICACION}

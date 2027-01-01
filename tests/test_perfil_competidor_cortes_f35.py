@@ -115,3 +115,27 @@ def test_el_corte_cuenta_los_pares_imposibles_pero_no_los_promedia() -> None:
     # La baja se mide contra el lote, pero el régimen LCSP lo fija el expediente:
     # el lote de 100 € de un expediente de 123.504 € no es un contrato menor.
     assert {c.clave: c.n for c in corte_por_tramo(filas)} == {"60k-140k": 7}
+
+
+def test_el_dossier_dice_con_que_gana_y_cuanto_pesan_sus_mayores(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Un contrato con dos tecnologías cuenta en las dos; con una en el alcance, solo en esa."""
+    actividad = [
+        _adjudicacion(1, 60_000) | {"tecnologia": "SAP, MICROSOFT"},
+        _adjudicacion(2, 30_000),
+        _adjudicacion(3, 10_000) | {"tecnologia": None},
+    ]
+    dto = CompetitiveCompanyProfileDTO.model_validate(
+        {k: v for k, v in _perfil(monkeypatch, actividad).items() if k != "_exists"}
+    )
+    assert [(t.label, t.contratos, t.importe) for t in dto.por_tecnologia] == [
+        ("SAP", 2, 90_000),
+        ("MICROSOFT", 1, 60_000),
+    ]
+    assert dto.totales.pct_mayor_contrato == 60
+    assert dto.totales.pct_dos_mayores_contratos == 90
+    assert dto.totales.comparables == 3
+
+    solo_sap = svc.perfil_empresa(1, tecnologias=["SAP"])["por_tecnologia"]
+    assert [t["label"] for t in solo_sap] == ["SAP"]

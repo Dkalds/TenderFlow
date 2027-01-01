@@ -37,6 +37,7 @@ from services.precalculo import Precalculo, PrecalculoPorDimension
 from services.puntuaciones_acta import perfil_por_criterio
 from shared.dates import ANIO_MINIMO_PLAUSIBLE, a_fecha
 from shared.metric_scope import MetricScope
+from shared.numeric import formatear_numero
 
 AnalysisUniverse = mercado_repo.UniversoAnalisis
 
@@ -293,7 +294,8 @@ def _company_movements(
                 "tone": "positive" if growing else "negative",
                 "title": "Aceleración de actividad" if growing else "Retroceso de actividad",
                 "detail": (
-                    f"El importe adjudicado varía un {float(amount_delta):+.1f}% "
+                    f"El importe adjudicado {'crece' if growing else 'cae'} un "
+                    f"{formatear_numero(abs(float(amount_delta)), decimales=1)}% "
                     "frente al periodo comparable anterior."
                 ),
             }
@@ -333,7 +335,8 @@ def _company_movements(
                 "title": "Dependencia elevada de un cliente",
                 "detail": (
                     f"El principal organismo concentra "
-                    f"{float(concentration['top1_importe_pct']):.1f}% del importe."
+                    f"{formatear_numero(float(concentration['top1_importe_pct']), decimales=1)}% "
+                    "del importe."
                 ),
             }
         )
@@ -345,8 +348,8 @@ def _company_movements(
                 "tone": "warning",
                 "title": "Alta exposición a concursos con oferta única",
                 "detail": (
-                    f"El {pct_single:.1f}% de las adjudicaciones con dato de ofertas "
-                    "se resolvió con un solo ofertante."
+                    f"El {formatear_numero(pct_single, decimales=1)}% de las adjudicaciones "
+                    "con dato de ofertas se resolvió con un solo ofertante."
                 ),
             }
         )
@@ -381,16 +384,20 @@ class _MetricasPerfil:
     concentracion: _Concentracion
     por_cpv: list[_Desglose]
     por_ccaa: list[_Desglose]
+    por_tecnologia: list[_Desglose]
     organos_principales: list[_Desglose]
     por_anio: list[dict[str, int | float]]
     pct_oferta_unica: float | None
     cobertura_ofertas_count: int
 
 
+#: Cuántos compradores lleva el dossier: los que caben en el mapa de la web.
+ORGANOS_DEL_PERFIL = 60
+
 #: Lo adjudicado a cada empresa en el mercado entero: con ello, la posición de
 #: cualquier competidor sale sin volver a recorrerlo.
 IMPORTE_POR_EMPRESA = Precalculo(
-    "cm_importe_empresas",
+    "cm_importe_empresas_v2",
     TypeAdapter(dict[int, float]),
     lambda: mercado_repo.importe_por_empresa(
         mercado_repo.alcance_sql(universo="technology_observed")
@@ -527,13 +534,19 @@ def _resolver_identidad_empresa(
 
 
 def _agregar_por_anio(scope_rows: list[mercado_repo.Fila]) -> list[dict[str, int | float]]:
-    """Agrupa contratos e importe adjudicado por año natural."""
+    """Agrupa contratos e importe adjudicado por año natural.
+
+    Las filas de ``FilasPerfil.base`` ya vienen sumadas por día y comunidad, con su
+    recuento en ``contratos``; las de la actividad son un contrato cada una.
+    """
     years: dict[int, dict[str, float | int]] = defaultdict(lambda: {"contratos": 0, "importe": 0.0})
     for row in scope_rows:
         row_date = _fecha_adjudicacion_plausible(row)
         if row_date is None:
             continue
-        years[row_date.year]["contratos"] = int(years[row_date.year]["contratos"]) + 1
+        years[row_date.year]["contratos"] = int(years[row_date.year]["contratos"]) + int(
+            row.get("contratos") or 1
+        )
         years[row_date.year]["importe"] = float(years[row_date.year]["importe"]) + float(
             row.get("importe_adjudicado") or 0
         )
@@ -566,7 +579,25 @@ def _calcular_concentracion(
     }
 
 
-def _agregar_metricas_perfil(scope_rows: list[mercado_repo.Fila]) -> _MetricasPerfil:
+def _por_tecnologia(
+    rows: list[mercado_repo.Fila], permitidas: list[str]
+) -> list[mercado_repo.Fila]:
+    """Una fila por contrato y tecnología: uno con dos cuenta en las dos.
+
+    Con tecnologías en el alcance, solo esas: un contrato de SAP que además lleva
+    Microsoft no convierte a la empresa en proveedora de Microsoft ahí.
+    """
+    return [
+        {**row, "tecnologia": tecnologia}
+        for row in rows
+        for tecnologia in (parte.strip() for parte in str(row.get("tecnologia") or "").split(","))
+        if tecnologia and (not permitidas or tecnologia in permitidas)
+    ]
+
+
+def _agregar_metricas_perfil(
+    scope_rows: list[mercado_repo.Fila], tecnologias: list[str] | None
+) -> _MetricasPerfil:
     """Calcula totales, concentración y desgloses sobre la actividad filtrada."""
     amounts = [
         float(row["importe_adjudicado"])
@@ -585,7 +616,7 @@ def _agregar_metricas_perfil(scope_rows: list[mercado_repo.Fila]) -> _MetricasPe
 
     cpv_rows = _breakdown(scope_rows, key="cpv", code_prefix=True, limit=10)
     ccaa_rows = _breakdown(scope_rows, key="ccaa", limit=20)
-    organ_rows = _breakdown(scope_rows, key="organo_contratacion", limit=10)
+    organ_rows = _breakdown(scope_rows, key="organo_contratacion", limit=ORGANOS_DEL_PERFIL)
     total_amount = sum(amounts)
     total_contracts = len(scope_rows)
     pct_single = (
@@ -595,12 +626,16 @@ def _agregar_metricas_perfil(scope_rows: list[mercado_repo.Fila]) -> _MetricasPe
         organ_rows, total_contracts=total_contracts, total_amount=total_amount
     )
 
+    mayores = sorted(amounts, reverse=True)
     totales: dict[str, object] = {
         "contratos": total_contracts,
         "importe_total": total_amount,
         "importe_mediano": float(median(amounts)) if amounts else None,
+        "pct_mayor_contrato": _pct(sum(mayores[:1]), total_amount),
+        "pct_dos_mayores_contratos": _pct(sum(mayores[:2]), total_amount),
         "ofertas_medias": round(sum(offers) / len(offers), 1) if offers else None,
         "baja_media_pct": round(sum(discounts) / len(discounts), 1) if discounts else None,
+        "comparables": len(discounts),
         "pct_oferta_unica": pct_single,
         "cobertura_ofertas_pct": _pct(float(len(offers)), float(total_contracts)),
         "primera_adjudicacion": min(valid_dates).isoformat() if valid_dates else None,
@@ -616,6 +651,9 @@ def _agregar_metricas_perfil(scope_rows: list[mercado_repo.Fila]) -> _MetricasPe
         concentracion=concentration,
         por_cpv=cpv_rows,
         por_ccaa=ccaa_rows,
+        por_tecnologia=_breakdown(
+            _por_tecnologia(scope_rows, tecnologias or []), key="tecnologia", limit=10
+        ),
         organos_principales=organ_rows,
         por_anio=_agregar_por_anio(scope_rows),
         pct_oferta_unica=pct_single,
@@ -733,8 +771,10 @@ def _construir_dossier_empresa(
         "concentracion_clientes": metricas.concentracion,
         "por_cpv": metricas.por_cpv,
         "por_ccaa": metricas.por_ccaa,
+        "por_tecnologia": metricas.por_tecnologia,
         "organos_principales": metricas.organos_principales,
         "por_anio": metricas.por_anio,
+        "evolucion_anual": _agregar_por_anio(filas.base),
         "movimientos": movements,
         "contratos_recientes": _contratos_recientes(filas.actividad),
         "participaciones_ute": _construir_participaciones_ute(
@@ -790,7 +830,7 @@ def perfil_empresa(
         alcance_mercado=alcances.mercado,
         alcance_historia=alcances.historia,
     )
-    metricas = _agregar_metricas_perfil(filas.actividad)
+    metricas = _agregar_metricas_perfil(filas.actividad, tecnologias)
     return _construir_dossier_empresa(
         empresa_id=empresa_id,
         group_ids=group_ids,

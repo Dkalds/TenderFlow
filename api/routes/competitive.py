@@ -165,13 +165,19 @@ async def get_renovaciones(
         6, ge=1, le=HORIZONTE_RENOVACIONES_MAX_MESES, description="Horizonte en meses"
     ),
     empresa_id: int | None = Query(None),
+    empresa_ids: str | None = Query(
+        None,
+        max_length=1000,
+        description="Todas las identidades de una misma empresa, separadas por comas",
+    ),
     segmento: Segmento = Depends(_segmento),
-    order_by: Literal["fecha", "score"] = Query(
+    order_by: Literal["fecha", "score", "importe"] = Query(
         "fecha",
         description=(
-            "Orden del listado: 'fecha' (vencimiento más próximo primero) o "
-            "'score' (oportunidad = riesgo x importe x urgencia, descendente). "
-            "Con 'score' el `limit` recorta el top-N real del dataset."
+            "Orden del listado: 'fecha' (vencimiento más próximo primero), "
+            "'score' (oportunidad = riesgo x importe x urgencia, descendente) o "
+            "'importe' (los contratos más grandes primero). "
+            "Con 'score' e 'importe' el `limit` recorta el top-N real del dataset."
         ),
     ),
     # C8.5: el tope pasa de 1000 a MAX_PAGE_LIMIT (500). Es un estrechamiento
@@ -189,6 +195,7 @@ async def get_renovaciones(
         **asdict(segmento),
         months=months,
         empresa_id=empresa_id,
+        empresa_ids=tuple(_split_int_filter(empresa_ids) or ()),
         order_by=order_by,
         limit=limit,
         offset=offset,
@@ -531,7 +538,9 @@ async def get_partners(
         pattern=r"^\d{2,8}$",
         description="CPV del segmento, por prefijo (sólo dígitos)",
     ),
-    ccaa: str | None = Query(None, max_length=100, description="Comunidad Autónoma"),
+    ccaa: str | None = Query(
+        None, max_length=100, description="Comunidad de los contratos, no la sede de la empresa"
+    ),
     limit: int = Query(10, ge=1, le=50),
     ctx: Principal = Depends(require_any_auth),
 ) -> SugerenciaSocios:

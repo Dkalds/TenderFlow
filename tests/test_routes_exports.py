@@ -183,8 +183,8 @@ def test_competidores_sale_de_su_servicio_con_sus_filtros(tabla) -> None:
     )
 
     assert [f["Nombre"] for f in filas] == ["ACME"]
-    # Las listas no caben en una celda: fuera.
-    assert "nifs" not in filas[0]
+    # Las listas y las fichas anidadas no caben en una celda: fuera.
+    assert not {"nifs", "mayor", "anterior"} & set(filas[0])
     assert (vistos[0].ccaa, vistos[0].estado, vistos[0].limit) == ("Madrid", "RES", 100)
 
 

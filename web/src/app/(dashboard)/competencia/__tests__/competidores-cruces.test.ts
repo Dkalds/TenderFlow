@@ -8,9 +8,9 @@ import { ACME, BETA, GAMMA, competitor } from "./competidores-fixtures";
 
 describe("buildHeatmap", () => {
   const entries = [
-    { empresa: "Acme", ccaa: "Madrid", count: 5 },
-    { empresa: "Acme", ccaa: "Galicia", count: 3 },
-    { empresa: "Beta", ccaa: "Madrid", count: 9 },
+    { empresa: "Acme", ccaa: "Madrid", count: 5, importe: 0 },
+    { empresa: "Acme", ccaa: "Galicia", count: 3, importe: 0 },
+    { empresa: "Beta", ccaa: "Madrid", count: 9, importe: 0 },
   ];
 
   it.each([undefined, []])("modelo vacío sin datos (%s)", (vacio) => {
@@ -28,7 +28,12 @@ describe("buildHeatmap", () => {
   });
 
   it("recorta a las diez empresas con más contratos", () => {
-    const many = Array.from({ length: 14 }, (_, i) => ({ empresa: `E${i}`, ccaa: "Madrid", count: i + 1 }));
+    const many = Array.from({ length: 14 }, (_, i) => ({
+      empresa: `E${i}`,
+      ccaa: "Madrid",
+      count: i + 1,
+      importe: 0,
+    }));
     const { empresas } = buildHeatmap(many, "");
     expect(empresas).toHaveLength(10);
     expect(empresas).not.toContain("E0");

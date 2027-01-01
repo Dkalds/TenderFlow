@@ -119,6 +119,8 @@ def test_top_por_score_no_es_el_top_por_fecha(db) -> None:
         "SIN-RIESGO",
     ]
     assert ids(order_by="score", limit=1) == ["GRANDE-ARRIESGADO"]
+    # Los más grandes, venzan cuando venzan y se sepa o no su riesgo.
+    assert ids(order_by="importe", limit=2) == ["SIN-RIESGO", "GRANDE-ARRIESGADO"]
 
 
 @pytest.mark.parametrize(
