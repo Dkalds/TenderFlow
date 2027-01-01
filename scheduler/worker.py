@@ -37,6 +37,7 @@ import socket
 import threading
 import time
 from collections.abc import Mapping
+from datetime import datetime
 from types import FrameType
 from typing import Any
 
@@ -50,6 +51,7 @@ from services.jobs import (
     reclamar_caducados,
     ruta_descarga_export,
 )
+from shared.tender_facts import TenderFactSheetRecord
 
 log = get_logger(__name__)
 
@@ -92,13 +94,17 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
 
     La que se pide por adelantado para el Radar (``services/fichas_del_radar.py``) se
     deja si otro la hizo mientras esperaba o si el mes ya gastó la mitad. Se mira aquí
-    porque la pasada que la encola corre sin Redis y no conoce el gasto.
+    porque la pasada que la encola corre sin Redis y no conoce el gasto. Una
+    ``relectura`` (``scripts/releer_fichas.py``) va igual, pero solo la da por hecha si
+    la ficha es posterior al encargo; se intenta una vez y deja los pesos de antes y de
+    después en su resultado.
 
     Sin presupuesto o con la IA apagada no se descarga ni se toca la ficha: la que
     pidió una organización falla ya con el motivo, y la automática se omite, que la
     próxima pasada la vuelve a pedir.
     """
     from config.settings import jobs_max_intentos
+    from db.repositories.tender_fact_sheets import FALLOS_DEL_PROVEEDOR
     from llm.budget import LLMBudgetExceeded, get_budget_guard, medio_mes_gastado
     from services.jobs import JobSinReintento, reportar_progreso
     from services.rag.fact_sheet import get_fact_sheet, run_background_extraction
@@ -107,7 +113,12 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
     licitacion_id = str(job.payload["licitacion_id"])
     antes = get_fact_sheet(licitacion_id)
     # Una `failed` es la de su propio intento anterior: el reintento sigue.
-    ya_hecha = antes is not None and antes.status != "failed"
+    relectura = bool(job.payload.get("relectura"))
+    ya_hecha = (
+        antes is not None
+        and antes.status != "failed"
+        and (not relectura or datetime.fromisoformat(antes.updated_at) >= job.created_at)
+    )
     if job.payload.get("anticipada") and (ya_hecha or medio_mes_gastado()):
         log.info("ficha_anticipada_omitida", licitacion_id=licitacion_id, ya_hecha=ya_hecha)
         return {"licitacion_id": licitacion_id, "omitida": True}
@@ -120,6 +131,7 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
             raise JobSinReintento(exc.para_personas) from exc
         log.info("ficha_sin_ia", licitacion_id=licitacion_id, motivo=exc.motivo)
         return {"licitacion_id": licitacion_id, "omitida": True}
+    fallos: list[Exception] = []
     reintentable = run_background_extraction(
         licitacion_id,
         model=str(job.payload["model"]),
@@ -128,7 +140,8 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
         on_etapa=lambda etapa, detalle: reportar_progreso(
             job.id, etapa, detalle=detalle, locked_by=job.locked_by
         ),
-        ultimo_intento=job.intentos >= jobs_max_intentos(),
+        ultimo_intento=relectura or job.intentos >= jobs_max_intentos(),
+        on_fallo=fallos.append,
     )
     ficha = get_fact_sheet(licitacion_id)
     if ficha is None:
@@ -136,7 +149,7 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
     if ficha.status == "failed":
         detalle = ficha.error_detail or "La extracción de la ficha falló sin detalle"
         raise RuntimeError(detalle) if reintentable else JobSinReintento(detalle)
-    return {
+    resultado = {
         "licitacion_id": licitacion_id,
         "estado_ficha": ficha.status,
         "campos": ficha.field_count,
@@ -144,6 +157,22 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
         # Un fallo no toca la ficha buena que había, ni su fecha.
         "conservada": antes is not None and antes.updated_at == ficha.updated_at,
     }
+    if relectura:
+        resultado |= {"pesos_antes": _pesos(antes), "pesos_despues": _pesos(ficha)}
+        for fallo in fallos:
+            # Lo ajeno a la ficha, el gasto o el proveedor, se puede volver a pedir.
+            ajeno = isinstance(fallo, LLMBudgetExceeded) or any(
+                s in str(fallo) for s in FALLOS_DEL_PROVEEDOR
+            )
+            resultado |= {"motivo": str(fallo)[:300], "repetible": ajeno}
+    return resultado
+
+
+def _pesos(ficha: TenderFactSheetRecord | None) -> list[float | None]:
+    """El peso de cada criterio de la ficha, en su orden."""
+    if ficha is None or ficha.facts is None:
+        return []
+    return [c.weight_pct for c in ficha.facts.award_criteria]
 
 
 def ejecutar_despacho_eventos(job: Job) -> dict[str, object]:

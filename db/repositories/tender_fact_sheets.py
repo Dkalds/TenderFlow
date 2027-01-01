@@ -448,6 +448,40 @@ class TenderFactSheetsRepository:
             ).fetchall()
         return [str(f[0]) for f in filas]
 
+    def list_con_pesos_incompletos(
+        self, *, extraction_version: str, leidas_antes_de: datetime, ahora: datetime | None = None
+    ) -> list[str]:
+        """Fichas abiertas cuyos criterios no cuadran, por fecha de cierre.
+
+        Suman menos de 90 puntos, o más de 100 sin varios lotes que lo expliquen. Las de
+        otra versión del extractor no salen: ya las rehace :meth:`list_pending_licitaciones`.
+        Tampoco las leídas desde ``leidas_antes_de``; un intento fallido no cuenta.
+        """
+        ahora = ahora or datetime.now(UTC)
+        with connect_read() as c:
+            filas = c.execute(
+                "SELECT tf.licitacion_id FROM tender_fact_sheets tf "
+                "JOIN licitaciones l ON l.id_externo = tf.licitacion_id "
+                "CROSS JOIN LATERAL (SELECT tf.data_json::jsonb AS datos) f "
+                "CROSS JOIN LATERAL ("
+                "  SELECT COALESCE(SUM((k ->> 'weight_pct')::float8), 0) AS puntos "
+                "  FROM jsonb_array_elements(COALESCE(f.datos -> 'award_criteria', '[]')) k) p "
+                f"WHERE tf.status {FICHA_VISIBLE_SQL} AND tf.data_json IS NOT NULL "
+                "AND tf.extraction_version = %s "
+                f"AND {abierta_sql('l.estado')} AND {iso_guard('l.fecha_limite')} "
+                f"AND l.fecha_limite >= %s AND {exclude_duplicados_presentacion_sql()} "
+                "AND nucleo_iso_a_timestamptz(tf.updated_at) < %s "
+                "AND (p.puntos < 90 OR (p.puntos > 100.5 "
+                "  AND jsonb_array_length(COALESCE(f.datos -> 'lots', '[]')) <= 1)) "
+                "AND EXISTS (SELECT 1 FROM documento_pages dp "
+                "  JOIN documentos d ON d.id = dp.documento_id "
+                "  WHERE d.licitacion_id = tf.licitacion_id AND d.tipo <> 'acta' "
+                "  AND d.retirado_at IS NULL) "
+                "ORDER BY l.fecha_limite, tf.licitacion_id",
+                (extraction_version, ahora.date().isoformat(), leidas_antes_de),
+            ).fetchall()
+        return [str(f[0]) for f in filas]
+
     def pedir_relectura(self, licitacion_id: str) -> None:
         """Alguien abrió la ficha: si está «a revisar» o fallida, se relee aunque venciera."""
         with connect() as c:

@@ -74,6 +74,9 @@ MAX_FICHAS_POR_PASADA = 10
 #: atiende un solo consumidor, en orden, y todas a la vez harían esperar un
 #: cuarto de hora a quien pulse «Extraer ficha»; así espera más o menos una.
 _SEPARACION_SEGUNDOS = 90
+#: La de las relecturas, que van por decenas: holgada sobre los 77 s de media, para que
+#: la mayor parte del tiempo quien pulse «Extraer ficha» no encuentre ninguna en marcha.
+_SEPARACION_RELECTURA_SEGUNDOS = 300
 #: Lo que el resumen espera como mucho: caben unas seis pedidas en la misma
 #: pasada que envía. El cierre más largo de noviembre y diciembre gastó 26 de sus
 #: 45 min (``scrape-daily.yml``).
@@ -180,17 +183,22 @@ def sin_ficha(ids: list[str]) -> list[str]:
     return [lic for lic in ids if lic in con_pliego and lic not in fichas and origen[lic] == lic]
 
 
-def encolar_fichas(ids: list[str], *, desde: int = 0, anticipada: bool = False) -> list[int]:
+def encolar_fichas(
+    ids: list[str], *, desde: int = 0, anticipada: bool = False, relectura: bool = False
+) -> list[int]:
     """Encola esas fichas, espaciadas a partir del puesto ``desde``.
 
     Devuelve los jobs, también los que ya estaban en marcha, de otra pasada o de
     quien acaba de abrir la oportunidad. Con ``anticipada`` nadie las espera, y quien
-    las atiende puede dejarlas (``scheduler.worker.ejecutar_ficha_pliego``).
+    las atiende puede dejarlas (``scheduler.worker.ejecutar_ficha_pliego``). Con
+    ``relectura``, además, se leen aunque ya tengan ficha.
 
     Sin organización, como las actas: la ficha es dato compartido y la misma
     licitación puede interesar a varias.
     """
     ahora = datetime.now(UTC)
+    anticipada = anticipada or relectura
+    separacion = _SEPARACION_RELECTURA_SEGUNDOS if relectura else _SEPARACION_SEGUNDOS
     trabajos: list[int] = []
     for puesto, lic in enumerate(ids, start=desde):
         # `enqueue` deduplica por organización: el job de un usuario no lo vería. Y el
@@ -207,8 +215,9 @@ def encolar_fichas(ids: list[str], *, desde: int = 0, anticipada: bool = False) 
                     "licitacion_id": lic,
                     "model": settings.PLIEGO_FACTS_MODEL,
                     "anticipada": anticipada,
+                    "relectura": relectura,
                 },
-                run_after=ahora + timedelta(seconds=puesto * _SEPARACION_SEGUNDOS),
+                run_after=ahora + timedelta(seconds=puesto * separacion),
                 deduplicar=False,
             )
         )

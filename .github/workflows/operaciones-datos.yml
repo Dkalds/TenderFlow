@@ -30,6 +30,7 @@ name: Operaciones manuales de datos
 # | backfill-universo-negativos | aplicar                             |
 # | backfill-criterio-precio | aplicar                                |
 # | reencolar-documentos | aplicar                                    |
+# | releer-fichas        | aplicar, cuantas                           |
 #
 # El tamaño de lote del backfill no es una entrada: corre con el default de su
 # script (5000). Para otro valor, el script admite `--batch`.
@@ -54,10 +55,15 @@ on:
           - backfill-universo-negativos
           - backfill-criterio-precio
           - reencolar-documentos
+          - releer-fichas
       aplicar:
-        description: "Escribir en la BD (sin marcar, solo cuenta). Reprocesos, reetiquetar, activar, universo de negativos, criterio de precio y reencolar"
+        description: "Escribir en la BD (sin marcar, solo cuenta). Reprocesos, reetiquetar, activar, universo de negativos, criterio de precio, reencolar y releer"
         type: boolean
         default: false
+      cuantas:
+        description: "releer-fichas: cuántas como mucho"
+        required: false
+        default: "10"
       desde:
         description: "Primer mes, YYYY-MM. Reprocesos e histórico"
         required: false
@@ -97,13 +103,14 @@ permissions:
 # Las que escriben licitaciones comparten el grupo de la ingesta (ADR-012):
 # nunca corren a la vez que un bulk o un tick diario contra la misma BD. El
 # rescore solo se excluye consigo mismo: dos a la vez escribirían las mismas
-# filas dos veces. El reencolado no toca licitaciones: tampoco espera a la
-# ingesta.
+# filas dos veces. El reencolado y la relectura de fichas no tocan licitaciones:
+# tampoco esperan a la ingesta.
 concurrency:
   group: >-
     ${{ inputs.operacion == 'rescore-ml-proba' && 'rescore-ml-proba'
     || inputs.operacion == 'activar-predictivo' && 'activar-predictivo'
     || inputs.operacion == 'reencolar-documentos' && 'reencolar-documentos'
+    || inputs.operacion == 'releer-fichas' && 'releer-fichas'
     || 'scrape' }}
   cancel-in-progress: false
 
@@ -758,5 +765,52 @@ jobs:
             echo '```'
             python -m scripts.reencolar_documentos_no_soportados "${ARGS[@]}"
             python -m scripts.reencolar_documentos_no_soportados --fallos-pypdf "${ARGS[@]}"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # ── releer-fichas ─────────────────────────────────────────────
+  # Encola la relectura de las fichas abiertas cuyos criterios suman menos de 90
+  # puntos o pasan de 100 sin lotes que lo expliquen (`scripts/releer_fichas.py`).
+  # Las lee la API, una cada 5 minutos desde que acaba este job. Sin `aplicar`
+  # solo las cuenta y enseña el antes y el después de las ya pedidas. Otra tanda
+  # sigue donde quedó la anterior; una lectura fallida o peor no toca la guardada.
+  releer_fichas:
+    if: inputs.operacion == 'releer-fichas'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      ENV: prod
+      APP_PROFILE: scraper
+      SCHEDULER_PLANE: actions
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+      LOG_FORMAT: json
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      - name: Preflight de schema
+        timeout-minutes: 3
+        run: python -m db.schema_revision
+
+      - name: Releer fichas (solo cuenta salvo aplicar)
+        shell: bash
+        env:
+          APLICAR: ${{ inputs.aplicar }}
+          CUANTAS: ${{ inputs.cuantas }}
+        run: |
+          ARGS=(--cuantas "$CUANTAS")
+          if [ "$APLICAR" = "true" ]; then
+            ARGS+=(--aplicar)
+          fi
+          echo "Args: ${ARGS[*]}"
+          {
+            echo '```'
+            python -m scripts.releer_fichas "${ARGS[@]}"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
