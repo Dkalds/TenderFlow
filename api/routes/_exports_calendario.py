@@ -32,6 +32,7 @@ from services.plazos_pursuits import hitos_pendientes
 from shared.audit_events import EXPORT_CALENDAR_LINK_CREATED
 from shared.dates import a_fecha, hoy_peninsular, instante_de_plazo
 from shared.dto import CalendarioEnlace
+from shared.export_safety import quitar_no_xml
 from shared.identity import Principal
 
 log = get_logger(__name__)
@@ -41,6 +42,7 @@ router = APIRouter()
 
 def _ics_escape(value: str) -> str:
     """Escapa caracteres especiales segun RFC 5545 para valores de texto."""
+    value = quitar_no_xml(value)  # Tampoco iCalendar admite los de control.
     value = value.replace("\\", "\\\\")
     value = value.replace(";", "\\;")
     value = value.replace(",", "\\,")

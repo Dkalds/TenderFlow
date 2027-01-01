@@ -8,8 +8,9 @@ El servicio atiende dos servidores MCP con un solo servidor de autorización:
   **una** de sus organizaciones, con las herramientas de
   ``mcp_server/tools/organizacion.py``.
 
-El perfil lo decide el servidor al autorizar (:func:`perfil_pedido`) y viaja en
-la columna ``datos`` del token; ni el canje ni el refresh lo leen de la petición.
+El perfil lo decide el servidor al autorizar, por la URL que se pide como ``resource``
+(RFC 8707, :func:`perfil_pedido`), y viaja en la columna ``datos`` del token; ni el
+canje ni el refresh lo leen de la petición.
 Cada servidor solo registra lo que :data:`HERRAMIENTAS_POR_PERFIL` le reconoce:
 una herramienta nueva sin clasificar no arranca. Modelo de amenazas:
 ``docs/rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md``.
@@ -17,13 +18,13 @@ una herramienta nueva sin clasificar no arranca. Modelo de amenazas:
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Literal
-from urllib.parse import urlsplit
 
 from mcp.server.auth.provider import AccessToken, AuthorizationCode, RefreshToken
+from pydantic import AnyHttpUrl, ValidationError
 
 from config.settings import RUTA_MCP_CLIENTE, mcp_public_url
 
@@ -73,16 +74,25 @@ def url_mcp_cliente() -> str:
     return f"{url_publica()}{RUTA_MCP_CLIENTE}"
 
 
-def perfil_pedido(resource: str | None, scopes: Sequence[str]) -> Perfil:
-    """El perfil de una petición de ``/authorize``. Pedir ``admin`` no es tenerlo.
+def _canonica(url: str | None) -> str | None:
+    """La URL como la compara el SDK con la del token: caja, puerto por defecto y «/» aparte."""
+    try:
+        return str(AnyHttpUrl(url or "")).removesuffix("/")
+    except ValidationError:
+        return None
 
-    Cliente si el ``resource`` es el servidor de clientes —se mira solo la ruta: ante
-    la duda, el perfil con menos alcance— o si, sin ``resource``, solo se pide su
-    ámbito. Lo demás es administración, que sigue exigiendo ``is_admin``.
+
+def perfil_pedido(resource: str | None) -> Perfil | None:
+    """El perfil del servidor al que apunta ``resource``. Pedir ``admin`` no es tenerlo.
+
+    ``None`` si falta o es de otro servidor, y entonces no se autoriza.
     """
-    if resource is not None:
-        return "cliente" if urlsplit(resource).path.rstrip("/") == RUTA_MCP_CLIENTE else "admin"
-    return "cliente" if set(scopes) == {SCOPE_CLIENTE} else "admin"
+    pedida = _canonica(resource)
+    if pedida is None:
+        return None
+    if pedida == _canonica(url_mcp_cliente()):
+        return "cliente"
+    return "admin" if pedida == _canonica(f"{url_publica()}{RUTA_MCP}") else None
 
 
 @dataclass(frozen=True)

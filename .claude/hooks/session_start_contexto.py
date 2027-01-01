@@ -50,8 +50,13 @@ MAX_PRS = 15
 BOTS = ("dependabot", "renovate")
 # Workflows programados del plano de datos: su rojo se dice al empezar. Con una
 # migración pendiente los dos primeros siguen en verde (ADR-041) y quien queda
-# en rojo, con la causa anotada, es `healthcheck.yml`.
-WORKFLOWS_DE_DATOS = ("scrape-daily.yml", "ml-scoring.yml", "healthcheck.yml")
+# en rojo, con la causa anotada, es `healthcheck.yml`. Cada uno, con los eventos
+# que lo lanzan, que son los únicos que cuentan.
+WORKFLOWS_DE_DATOS = {
+    "scrape-daily.yml": ("schedule", "workflow_dispatch"),
+    "ml-scoring.yml": ("schedule", "workflow_dispatch", "workflow_run"),
+    "healthcheck.yml": ("schedule", "workflow_dispatch"),
+}
 # Pasadas que se leen por workflow: una racha así de larga se dice «al menos».
 RACHA_MAXIMA = 30
 ARTEFACTOS_DEL_GRAFO = ("graph.json", "GRAPH_REPORT.md")
@@ -244,20 +249,33 @@ def entorno(principal: pathlib.Path | None) -> list[str]:
 
 
 def prs_abiertos() -> list[str] | None:
-    """Los PR abiertos que no son de un bot. ``None`` si no se pudo consultar."""
+    """Los PR abiertos que no son de un bot. ``None`` si no se pudo consultar.
+
+    De los de fuera —de un fork, o de alguien sin escritura— solo se dice cuántos
+    hay, y no ocupan sitio de los propios.
+    """
     if shutil.which("gh") is None:
         return None
-    prs = _gh_api("pulls?state=open&per_page=40")
+    prs = _gh_api("pulls?state=open&per_page=100")
     if not isinstance(prs, list):
         return None
     lineas = []
+    de_fuera = 0
     for pr in prs:
         autor = str((pr.get("user") or {}).get("login") or "")
         rama = str((pr.get("head") or {}).get("ref") or "")
         if any(bot in autor or rama.startswith(bot) for bot in BOTS):
             continue
+        origen, destino = (
+            ((pr.get(lado) or {}).get("repo") or {}).get("id") for lado in ("head", "base")
+        )
+        con_escritura = pr.get("author_association") in ("OWNER", "MEMBER", "COLLABORATOR")
+        if origen is None or origen != destino or not con_escritura:
+            de_fuera += 1
+            continue
         lineas.append(f"#{pr.get('number')} {pr.get('title')} ({rama})")
-    return lineas[:MAX_PRS]
+    aviso = [f"{de_fuera} de fuera, sin leer su título"] if de_fuera else []
+    return lineas[:MAX_PRS] + aviso
 
 
 def ramas_vivas() -> list[str]:
@@ -335,18 +353,29 @@ def causa_del_fallo(run_id: object) -> str:
     return ""
 
 
+def _ultimas_pasadas(workflow: str, eventos: tuple[str, ...]) -> list[dict[str, object]]:
+    """Las últimas terminadas, de la más nueva a la más vieja; ninguna si GitHub no contesta."""
+    runs: list[dict[str, object]] = []
+    for evento in eventos:
+        datos = _gh_api(
+            f"actions/workflows/{workflow}/runs"
+            f"?status=completed&per_page={RACHA_MAXIMA}&event={evento}"
+        )
+        del_evento = datos.get("workflow_runs") if isinstance(datos, dict) else None
+        if not isinstance(del_evento, list):
+            return []
+        runs += del_evento
+    runs.sort(key=lambda r: str(r.get("created_at")), reverse=True)
+    return runs[:RACHA_MAXIMA]
+
+
 def plano_de_datos_en_rojo() -> list[str]:
     """Una línea por workflow de datos cuya última pasada terminada falló."""
     if shutil.which("gh") is None:
         return []
     lineas = []
-    for workflow in WORKFLOWS_DE_DATOS:
-        datos = _gh_api(
-            f"actions/workflows/{workflow}/runs?status=completed&per_page={RACHA_MAXIMA}"
-        )
-        runs = datos.get("workflow_runs") if isinstance(datos, dict) else None
-        if not isinstance(runs, list):
-            continue
+    for workflow, eventos in WORKFLOWS_DE_DATOS.items():
+        runs = _ultimas_pasadas(workflow, eventos)
         rojos = []
         hasta_el_final = True
         for corrida in runs:

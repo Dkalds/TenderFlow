@@ -15,8 +15,8 @@ vetan unas pocas funciones (defensa en profundidad, no frontera):
 * a lo sumo ``MAX_FILAS`` filas (se pide una de más para detectar truncado),
   leídas por lotes con un cursor de servidor que deja de pedir en cuanto la
   respuesta ya no cabe;
-* celdas de texto recortadas a ``MAX_CHARS_CELDA`` (las ``text``/``varchar``/``xml``
-  ya en el servidor, :func:`envolver_con_recorte`, que también convierte en texto
+* celdas recortadas a ``MAX_CHARS_CELDA`` ya en el servidor, salvo las de tipos de
+  tamaño fijo (:func:`envolver_con_recorte`, que también convierte en texto
   recortado un ``json``/``jsonb``/array desmedido) y respuesta serializada de
   como mucho ``MAX_CHARS_RESPUESTA`` caracteres (se quitan filas del final);
 * ninguna llamada a las funciones vetadas (cerrojos de aviso, ``pg_notify``,
@@ -65,9 +65,9 @@ __all__ = [
     "MAX_CHARS_SQL",
     "MAX_FILAS",
     "OIDS_JSON",
-    "OIDS_SIN_TOPE_A_TEXTO",
-    "OIDS_TEXTO",
+    "OIDS_TAMANO_FIJO",
     "OID_BYTEA",
+    "OID_NUMERIC",
     "PISTAS",
     "TOPE_SENTENCIA_POR_DEFECTO_MS",
     "ErrorConsulta",
@@ -92,6 +92,8 @@ JSONValue: TypeAlias = bool | int | float | str | list["JSONValue"] | dict[str, 
 
 MAX_FILAS = 500
 MAX_CHARS_CELDA = 1_000
+#: Tope del mensaje de un error de Postgres.
+MAX_CHARS_ERROR = 300
 MAX_CHARS_SQL = 20_000
 MAX_CHARS_RESPUESTA = 100_000
 
@@ -273,6 +275,8 @@ class _Lexico:
     nombres: tuple[str, ...]
     #: Hay algún identificador ``U&"…"`` (con escapes Unicode que no se descifran).
     unicode: bool
+    #: Hay un ``)`` sin su ``(``.
+    cierra_de_mas: bool
 
 
 def _analizar(sql: str) -> _Lexico:
@@ -290,9 +294,11 @@ def _analizar(sql: str) -> _Lexico:
     corte: int | None = None
     nombres: list[str] = []
     unicode = False
+    abiertos = 0
+    cierra_de_mas = False
 
     def incompleto() -> _Lexico:
-        return _Lexico(False, None, tuple(nombres), unicode)
+        return _Lexico(False, None, tuple(nombres), unicode, cierra_de_mas)
 
     while i < n:
         c = sql[i]
@@ -369,11 +375,13 @@ def _analizar(sql: str) -> _Lexico:
                     j += 1
                 fin = j
             else:
+                abiertos += (c == "(") - (c == ")")
+                cierra_de_mas = cierra_de_mas or abiertos < 0
                 fin = i + 1
             if fin is None:
                 return incompleto()
             i = fin
-    return _Lexico(True, corte, tuple(nombres), unicode)
+    return _Lexico(True, corte, tuple(nombres), unicode, cierra_de_mas)
 
 
 # ── Funciones vetadas ──────────────────────────────────────────────────────
@@ -482,7 +490,8 @@ def normalizar_sql(sql: str) -> str:
     """Quita espacios y la cola ``; …`` y veta funciones; rechaza lo vacío o largo.
 
     Las funciones vetadas (:data:`_VETADAS`) se rechazan aquí, antes de tocar la
-    base, con ``ErrorConsulta(sqlstate=None)``.
+    base, con ``ErrorConsulta(sqlstate=None)``. Un ``)`` sin su ``(`` se
+    rechaza con el error de sintaxis de Postgres.
     """
     if len(sql) > 2 * MAX_CHARS_SQL:  # tope barato antes de recorrer el texto
         raise ErrorConsulta(
@@ -503,6 +512,8 @@ def normalizar_sql(sql: str) -> str:
             "Simplifica la consulta o divídela en varias.",
         )
     _rechazar_vetadas(limpio, lexico)
+    if lexico.cierra_de_mas:
+        raise ErrorConsulta("42601", 'syntax error at or near ")"', PISTAS["42601"])
     return limpio
 
 
@@ -521,14 +532,18 @@ def envolver(sql: str, max_filas: int) -> str:
     return f"SELECT * FROM (\n{literal}\n) AS q LIMIT %s"
 
 
-#: OIDs de ``text``, ``varchar`` y ``xml``: las columnas que
-#: :func:`envolver_con_recorte` acota en el servidor (``char(n)`` no: es de
-#: ancho fijo y el ``::text`` le quitaría los espacios finales).
-OIDS_TEXTO = frozenset({25, 1043, 142})
-#: OIDs de tipos sin tope de tamaño que ``serializar_valor`` acaba mostrando como
-#: texto recortado: ``bit``, ``varbit``, ``tsvector``, ``tsquery``, ``jsonpath`` y
-#: ``record``. Se piden ya como texto recortado, igual que :data:`OIDS_TEXTO`.
-OIDS_SIN_TOPE_A_TEXTO = frozenset({1560, 1562, 3614, 3615, 4072, 2249})
+#: Los únicos tipos que llegan sin recortar: un valor suyo ocupa siempre unos pocos
+#: bytes. Uno que falte aquí llega como texto recortado, que es el lado seguro.
+OIDS_TAMANO_FIJO = frozenset(
+    tipos_nativos[tipo].oid
+    for tipo in (
+        *("bool", "int2", "int4", "int8", "oid", "float4", "float8", "uuid", "inet", "cidr"),
+        *("date", "time", "timetz", "timestamp", "timestamptz", "interval"),
+    )
+)
+#: OID de ``numeric``: no tiene un tamaño fijo, así que viaja como texto recortado y
+#: :func:`_numero` lo vuelve a leer como número.
+OID_NUMERIC = 1700
 #: OID de ``bytea``: ``serializar_valor`` lo descarta (``None``), así que ni se transfiere.
 OID_BYTEA = 17
 #: OIDs de ``json`` y ``jsonb``: junto con los arrays nativos, las celdas con estructura.
@@ -576,26 +591,27 @@ def _recorte_estructura_sql(columna: str) -> str:
 
 
 def envolver_con_recorte(sql: str, tipos: Sequence[int]) -> tuple[str, frozenset[int]]:
-    """Como :func:`envolver`, pero las columnas de texto llegan ya recortadas.
+    """Como :func:`envolver`, pero lo que no es de tamaño fijo llega ya recortado.
 
-    Sin esto, un único valor gigante (``string_agg`` de ``documentos.texto``,
-    ``database_to_xml``) llegaba entero a la memoria del proceso antes de
-    recortarse a :data:`MAX_CHARS_CELDA`. Las celdas con estructura
+    El recorte a :data:`MAX_CHARS_CELDA` lo hace el servidor, antes de transferir la
+    celda. Solo :data:`OIDS_TAMANO_FIJO` pasa tal cual. Las celdas con estructura
     (:func:`es_estructurada`) llegan como ``jsonb``; si pasan de
-    :data:`MAX_CHARS_ESTRUCTURA`, como texto recortado. Los tipos sin tope que no
-    son texto (``bit``, ``tsvector``, ``record``... :data:`OIDS_SIN_TOPE_A_TEXTO`)
-    llegan como texto recortado y los ``bytea``, que ``serializar_valor`` descarta,
-    como ``NULL`` sin transferirse. ``tipos`` son los OID de
+    :data:`MAX_CHARS_ESTRUCTURA`, como texto recortado. Los ``bytea``, que
+    ``serializar_valor`` descarta, como ``NULL`` sin transferirse. Todo lo demás
+    (texto, ``numeric``, ``record``, la fila de una tabla, ``tsvector``, un tipo que
+    este módulo no conoce…) llega como texto recortado. ``tipos`` son los OID de
     las columnas del resultado (``cursor.description``); las columnas se
     renombran por posición (``q(c0, c1, …)``) para que nombres repetidos o raros
-    no estorben. Devuelve la sentencia y las posiciones de las columnas de texto
-    ya recortadas.
+    no estorben. Devuelve la sentencia y las posiciones de las columnas que llegan
+    como texto ya recortado.
     """
-    recortadas = frozenset(
-        i for i, oid in enumerate(tipos) if oid in OIDS_TEXTO or oid in OIDS_SIN_TOPE_A_TEXTO
-    )
     estructuradas = frozenset(i for i, oid in enumerate(tipos) if es_estructurada(oid))
     binarias = frozenset(i for i, oid in enumerate(tipos) if oid == OID_BYTEA)
+    recortadas = (
+        frozenset(i for i, oid in enumerate(tipos) if oid not in OIDS_TAMANO_FIJO)
+        - estructuradas
+        - binarias
+    )
     if not recortadas and not estructuradas and not binarias:
         return envolver(sql, 0), recortadas
 
@@ -617,10 +633,10 @@ def envolver_con_recorte(sql: str, tipos: Sequence[int]) -> tuple[str, frozenset
 # ── Serialización ──────────────────────────────────────────────────────────
 
 
-def _recortar(texto: str) -> str:
-    if len(texto) <= MAX_CHARS_CELDA:
+def _recortar(texto: str, maximo: int = MAX_CHARS_CELDA) -> str:
+    if len(texto) <= maximo:
         return texto
-    return f"{texto[:MAX_CHARS_CELDA]}…[+{len(texto) - MAX_CHARS_CELDA}]"
+    return f"{texto[:maximo]}…[+{len(texto) - maximo}]"
 
 
 def _iso_intervalo(td: timedelta) -> str:
@@ -678,6 +694,16 @@ def serializar_valor(v: object) -> JSONValue:
     if isinstance(v, dict):
         return {_recortar(str(k)): serializar_valor(x) for k, x in v.items()}
     return _recortar(str(v))
+
+
+def _numero(texto: str) -> JSONValue:
+    """El ``numeric`` que :func:`envolver_con_recorte` pidió como texto, serializado como número.
+
+    A uno recortado le quedan :data:`MAX_CHARS_CELDA` cifras, más de las que distingue un
+    ``float``. Si no cabe en ``float`` se devuelve el texto con su marca ``…[+N]``.
+    """
+    valor = serializar_valor(Decimal(texto.partition("…")[0]))
+    return texto if isinstance(valor, str) else valor
 
 
 def _acotar_respuesta(
@@ -871,7 +897,11 @@ def _traducir(exc: psycopg.Error) -> ErrorConsulta:
     sqlstate = exc.sqlstate
     primario = exc.diag.message_primary or str(exc)
     primera_linea = primario.strip().splitlines()[0] if primario.strip() else type(exc).__name__
-    return ErrorConsulta(sqlstate, primera_linea, PISTAS.get(sqlstate) if sqlstate else None)
+    return ErrorConsulta(
+        sqlstate,
+        _recortar(primera_linea, MAX_CHARS_ERROR),
+        PISTAS.get(sqlstate) if sqlstate else None,
+    )
 
 
 #: Filas por ``FETCH`` del cursor de servidor de :func:`ejecutar_select`.
@@ -966,7 +996,11 @@ def _leer_por_lotes(
             for cruda in lote:
                 # Las recortadas ya traen la marca `…[+N]`: recortarlas otra vez la falsearía.
                 fila = [
-                    v if _ya_recortada(v, i, recortadas, estructuradas) else serializar_valor(v)
+                    _numero(v)
+                    if tipos[i] == OID_NUMERIC and isinstance(v, str)
+                    else v
+                    if _ya_recortada(v, i, recortadas, estructuradas)
+                    else serializar_valor(v)
                     for i, v in enumerate(cruda)
                 ]
                 filas.append(fila)
@@ -1040,6 +1074,9 @@ def explicar_select(sql: str, *, clientes: bool = False) -> ResultadoConsulta:
     Nunca usa ``ANALYZE`` (no ejecuta la consulta) y envuelve igual que
     :func:`ejecutar_select` con parámetro enlazado (protocolo extendido, una
     sola sentencia, transacción ``READ ONLY`` y rol ``tenderflow_mcp``).
+
+    El plan se lee línea a línea y de cada una se guarda solo lo recortado. shortcut:
+    se recorta aquí y no en el servidor, moverlo cuando un ``EXPLAIN`` se pueda envolver.
     """
     url = mcp_database_url()
     if not url:
@@ -1048,15 +1085,18 @@ def explicar_select(sql: str, *, clientes: bool = False) -> ResultadoConsulta:
     plan_sql = "EXPLAIN (FORMAT TEXT) " + envolver(limpio, MAX_FILAS)
     pool = _get_pool(url)
     inicio = time.perf_counter()
+    filas: list[list[JSONValue]] = []
     try:
         with pool.connection() as conn, _transaccion(conn, clientes=clientes):
             _asegurar_timeout(conn)
-            crudas = conn.execute(plan_sql, (MAX_FILAS + 1,)).fetchall()
+            with conn.cursor() as cur:
+                for (linea,) in cur.stream(plan_sql, (MAX_FILAS + 1,)):
+                    if len(filas) <= MAX_FILAS:
+                        filas.append([serializar_valor(linea)])
     except psycopg.Error as exc:
         raise _con_columnas_reales(_traducir(exc), limpio, clientes=clientes) from None
     duracion_ms = int((time.perf_counter() - inicio) * 1000)
-    filas: list[list[JSONValue]] = [[serializar_valor(f[0])] for f in crudas[:MAX_FILAS]]
-    return _acotar_respuesta(["plan"], filas, len(crudas) > MAX_FILAS, duracion_ms)
+    return _acotar_respuesta(["plan"], filas[:MAX_FILAS], len(filas) > MAX_FILAS, duracion_ms)
 
 
 # ── Introspección ──────────────────────────────────────────────────────────

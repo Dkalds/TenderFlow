@@ -618,6 +618,14 @@ def test_una_formula_en_el_motivo_de_la_decision_no_se_ejecuta(peligroso: str) -
     assert not str(limpio["decision_reason"]).lstrip().startswith(("=", "+", "-", "@"))
 
 
+@pytest.mark.parametrize("prefijo", ["\uff1d", "\uff0b", "\uff0d", "\uff20"])
+def test_un_prefijo_de_formula_de_ancho_completo_tampoco(prefijo: str) -> None:
+    """Cuentan igual que ``= + - @``."""
+    from shared.export_safety import sanitize_spreadsheet_value
+
+    assert sanitize_spreadsheet_value(f"{prefijo}1+1") == f"'{prefijo}1+1"
+
+
 @pytest.fixture(scope="module")
 def rutas() -> list[str]:
     from api.app import app

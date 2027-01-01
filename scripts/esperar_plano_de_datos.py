@@ -35,6 +35,7 @@ if str(_REPO_ROOT) not in sys.path:
 
 from observability.acciones_github import anotar  # noqa: E402
 from scripts.entregas import motivo_de_retirada, salida  # noqa: E402
+from shared.github_actions import eventos_de  # noqa: E402
 
 #: Los workflows que escriben en la BD de producción, y la copia mensual, cuya
 #: transacción larga haría caducar el `lock_timeout` de la migración.
@@ -51,7 +52,8 @@ PLANO_DE_DATOS = (
     "mantenimiento-mensual.yml",
 )
 
-_PAUSA_SEGUNDOS = 60.0
+# Cada vuelta hace unas veinte peticiones, y `github.token` admite mil por hora.
+_PAUSA_SEGUNDOS = 120.0
 
 
 def pasadas_en_curso(repo: str) -> list[str]:
@@ -62,13 +64,14 @@ def pasadas_en_curso(repo: str) -> list[str]:
     """
     en_curso = []
     for workflow in PLANO_DE_DATOS:
-        ruta = f"repos/{repo}/actions/workflows/{workflow}/runs?per_page=20"
-        runs = json.loads(salida("gh", "api", ruta))["workflow_runs"]
-        en_curso += [
-            f"{r['name']} ({r['status']}): {r['html_url']}"
-            for r in runs
-            if r["status"] != "completed"
-        ]
+        for evento in eventos_de(workflow):
+            ruta = f"repos/{repo}/actions/workflows/{workflow}/runs?per_page=20&event={evento}"
+            runs = json.loads(salida("gh", "api", ruta))["workflow_runs"]
+            en_curso += [
+                f"{r['name']} ({r['status']}): {r['html_url']}"
+                for r in runs
+                if r["status"] != "completed"
+            ]
     return en_curso
 
 

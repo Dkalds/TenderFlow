@@ -16,6 +16,10 @@ import type { ApiRule, MatchItem } from "./watchlist-rule-types";
  */
 export const MAX_POR_REGLA = 200;
 
+/** Reglas que se piden a la vez. La API calcula tres de una cuenta, deja veinte en espera
+ * y rechaza el resto (`api/cupo_busqueda.py`): de cinco en cinco caben cuatro pestañas. */
+const POR_TANDA = 5;
+
 export interface Resultados {
   items: ResultadoCombinado[];
   /** Reglas que no respondieron cuando otras sí: la lista es parcial. */
@@ -38,18 +42,20 @@ export function useResultadosCombinados(activeRules: ApiRule[], organizationId: 
     queryKey: watchlistKeys.combined(organizationId, activeRules.map((r) => r.id).join(",")),
     enabled: activeRules.length > 0,
     meta: META_ERROR_EN_LINEA,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       // La regla se busca en la organización de la petición: sin ella, una
       // regla del equipo respondía 404.
-      const perRule = await Promise.allSettled(
-        activeRules.map((rule) =>
-          fetchWithAuth<{ items?: MatchItem[]; total?: number }>(
-            conOrganizacion(`/api/v1/watchlist/rules/${rule.id}/matches`, organizationId, {
-              limit: String(MAX_POR_REGLA),
-            }),
-          ).then(({ items = [], total = 0 }) => ({ regla: rule.id, items, total })),
-        ),
-      );
+      const pedir = (rule: ApiRule) =>
+        fetchWithAuth<{ items?: MatchItem[]; total?: number }>(
+          conOrganizacion(`/api/v1/watchlist/rules/${rule.id}/matches`, organizationId, {
+            limit: String(MAX_POR_REGLA),
+          }),
+          { signal },
+        ).then(({ items = [], total = 0 }) => ({ regla: rule.id, items, total }));
+      const perRule: PromiseSettledResult<Awaited<ReturnType<typeof pedir>>>[] = [];
+      for (let i = 0; i < activeRules.length; i += POR_TANDA) {
+        perRule.push(...(await Promise.allSettled(activeRules.slice(i, i + POR_TANDA).map(pedir))));
+      }
       const respondidas = perRule.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
       const fallo = perRule.find((r): r is PromiseRejectedResult => r.status === "rejected");
       if (fallo && respondidas.length === 0) throw fallo.reason;

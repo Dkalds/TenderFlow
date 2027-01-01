@@ -71,6 +71,7 @@ Sin ítem propio y sin nada que esperar del propietario. Al hacer una, se borra.
 - [RFC del borrado de lo retirado](rfc/2026-12-30-rfc-borrar-lo-retirado.md), aprobado el 2026-12-30: que `clasificar_migracion.py` reconozca la clase, sin `CASCADE`, y que `plan_entrega.py` la aplique tras mirar la copia del día. Hasta entonces cada borrado pide OK.
 - Cuota de adjuntos (2 GiB por organización, `PURSUIT_ATTACHMENT_MAX_BYTES_POR_ORGANIZACION`): decidir si descuenta los retirados.
 - Corpus CODICE (`tests/fixtures/placsp/`): hay catorce casos reales y once sintéticos sin ejemplar real en el feed (su procedencia, en el README del corpus). Decidir si se queda así o se borran los dos ficticios, 01 y 12.
+- RLS declarado en Alembic: que las migraciones por sí solas activen RLS en toda tabla con política por organización, igual que está en producción (visto el 2026-12-31). Va con una migración y un test que lo exija; antes, que `clasificar_migracion.py` decida si activarlo donde ya hay políticas es aditivo.
 - Limitar o no `hubs_cpv` (`db/repositories/publico.py`) a divisiones TI: el 2026-12-30 `/cpv` enlaza 1.014 códigos y 420 no son de las divisiones 72, 48, 32 ni 30. Son contratos con tecnología clasificados bajo otro CPV, pero un visitante ve agricultura y alimentos en un radar de TI.
 - Variable de repo `PLIEGO_FACTS_ENABLED` (coste LLM): confirmar su valor y si el lote nocturno sigue; el 2026-12-01 extraía de 12 a 23 fichas al día.
 

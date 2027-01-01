@@ -38,7 +38,7 @@ from starlette.types import Message, Receive, Scope, Send
 from config import settings
 from config.settings import mcp_database_ssl_problema
 from db import connection
-from db.consulta_libre import ErrorConsulta, ResultadoConsulta
+from db.consulta_libre import MAX_CHARS_SQL, ErrorConsulta, ResultadoConsulta
 from mcp_server import __main__ as principal
 from mcp_server import envoltura
 from mcp_server import servidor as mod_servidor
@@ -162,8 +162,9 @@ async def test_audita_tambien_el_error(
     fallo = ErrorConsulta("42P01", "no existe la relación «nada»", "usa describir_esquema")
     monkeypatch.setattr(consulta, "ejecutar_select", MagicMock(side_effect=fallo))
 
-    # Exactamente "{mensaje}\nPista: {pista}": sin el prefijo "Error executing tool …" del SDK.
+    # La marca y "{mensaje}\nPista: {pista}": sin el prefijo "Error executing tool …" del SDK.
     assert await _error(servidor.call_tool("consultar_sql", {"sql": "SELECT * FROM nada"})) == (
+        "contenido_no_confiable: true\n"
         "no existe la relación «nada» (SQLSTATE 42P01)\nPista: usa describir_esquema"
     )
     _, detalle = _auditado(auditoria)
@@ -249,6 +250,47 @@ async def test_el_detail_entero_tiene_tope(auditoria: MagicMock) -> None:
     assert "…[+" in recortados
 
 
+@pytest.mark.parametrize(
+    "relleno", ['"', "\\", "\n", "\x01"], ids=["comillas", "barras", "saltos", "control"]
+)
+async def test_el_sql_y_el_motivo_se_auditan_enteros(
+    monkeypatch: pytest.MonkeyPatch, auditoria: MagicMock, servidor: Any, relleno: str
+) -> None:
+    """Los más largos que se ejecutan, también con caracteres que el JSON escribe escapados."""
+    vacio = ResultadoConsulta(columnas=[], filas=[], n_filas=0, truncado=False, duracion_ms=1)
+    monkeypatch.setattr(consulta, "ejecutar_select", lambda sql, *, clientes: vacio)
+    final = "*/ SELECT id FROM users"
+    sql = "/*" + relleno * (MAX_CHARS_SQL - 2 - len(final)) + final
+    motivo = relleno * 280 + "lo pide la persona"
+
+    await servidor.call_tool("consultar_sql_clientes", {"sql": sql, "motivo": motivo})
+
+    args = _auditado(auditoria)[1]["args"]
+    assert args == {"sql": sql, "motivo": motivo, "solo_plan": False}
+
+
+async def test_el_detail_de_una_llamada_rechazada_tambien_tiene_tope(auditoria: MagicMock) -> None:
+    """También con todo su texto escapado en el JSON, que es cuando más ocupa."""
+    largo = "\x01" * 50_000
+    argumentos = {"sql": largo, "motivo": largo, "x": largo}
+    await envoltura.auditar_rechazo("consultar_sql_clientes", argumentos, "e")
+    args = _auditado(auditoria)[1]["args"]
+    assert args["sql"] == "\x01" * MAX_CHARS_SQL + f"…[+{50_000 - MAX_CHARS_SQL}]"
+    assert args["motivo"] == "\x01" * 300 + "…[+49700]"
+    tope = envoltura.MAX_CHARS_DETALLE + 6 * (MAX_CHARS_SQL + 300) + 100
+    assert len(auditoria.call_args.args[2]) <= tope
+
+
+async def test_el_tope_del_detail_recorta_los_demas_argumentos(auditoria: MagicMock) -> None:
+    propios = {"sql": "SELECT 1", "motivo": "lo pide la persona"}
+    ajenos = {f"x{i}": '"' * 20_000 for i in range(5)}
+    await envoltura.auditar_rechazo("consultar_sql_clientes", {**ajenos, **propios}, "e")
+    args = _auditado(auditoria)[1]["args"]
+    assert {clave: args[clave] for clave in propios} == propios
+    assert "…[+" in args["otros"]
+    assert len(auditoria.call_args.args[2]) <= envoltura.MAX_CHARS_DETALLE + 100
+
+
 async def test_la_auditoria_sobrevive_a_la_cancelacion(auditoria: MagicMock) -> None:
     """El cliente cortó a mitad: lo ejecutado queda auditado igual."""
 
@@ -291,6 +333,21 @@ async def test_texto_de_terceros_marca_la_salida_y_solo_si_se_pide() -> None:
     resultado = await ajena()
     assert resultado.structured_content == {envoltura.MARCA_NO_CONFIABLE: True, "fragmentos": []}
     assert json.loads(_texto(resultado)) == resultado.structured_content
+
+
+async def test_texto_de_terceros_marca_tambien_el_error(auditoria: MagicMock) -> None:
+    """Un error de Postgres cita el valor de una celda: el LLM lo lee con el mismo aviso."""
+
+    def falla() -> dict[str, Any]:
+        raise ErrorConsulta("22P02", 'no es un número: "texto de un pliego"', "revisa el tipo")
+
+    error = 'no es un número: "texto de un pliego" (SQLSTATE 22P02)\nPista: revisa el tipo'
+    propia = envoltura.herramienta("describir_esquema", falla)
+    ajena = envoltura.herramienta("buscar_en_pliegos", falla, texto_de_terceros=True)
+    assert await _error(propia()) == error
+    assert await _error(ajena()) == f"contenido_no_confiable: true\n{error}"
+    # El aviso es para quien lee la respuesta: la auditoría guarda el error solo.
+    assert json.loads(auditoria.call_args.args[2])["error"] == error
 
 
 async def test_el_esquema_de_salida_declara_la_marca_menos_en_describir_esquema(

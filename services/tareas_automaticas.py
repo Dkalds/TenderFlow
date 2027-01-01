@@ -422,7 +422,8 @@ def _leer() -> Tablero:
             estados = hilos.submit(workflows_activos, credencial.repo, token=token)
             for workflow, futuro in pedidas.items():
                 leidos = _valor(futuro, limite)
-                runs[workflow] = None if leidos is None else leidos[1]
+                # Vienen 20 de cada evento: más atrás hay huecos del que corre más a menudo.
+                runs[workflow] = None if leidos is None else leidos[1][:20]
             leidos_estados = _valor(estados, limite)
             activas = leidos_estados or {}
         version_mcp = _valor(mcp, limite)

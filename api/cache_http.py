@@ -16,6 +16,8 @@ import json
 import threading
 import typing
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractAsyncContextManager, nullcontext
+from contextvars import ContextVar
 from typing import ParamSpec, cast
 
 import anyio.to_thread
@@ -49,6 +51,18 @@ _PARAM_RESPUESTA = "_cache_response_temporal"
 
 #: Nombres habituales de dependencias de autenticación cuando no llevan ``_``.
 _NOMBRES_PRINCIPAL = frozenset({"user", "principal", "ctx", "admin", "current_user"})
+
+_Reserva = Callable[[], AbstractAsyncContextManager[None]]
+
+_reserva: ContextVar[_Reserva] = ContextVar("reserva_antes_de_calcular", default=nullcontext)
+
+
+def reservar_antes_de_calcular(reserva: _Reserva) -> None:
+    """Lo que esta petición reserva mientras calcula; un acierto de caché no reserva nada.
+
+    La fija una dependencia ``async`` de la ruta y muere con el contexto de la petición.
+    """
+    _reserva.set(reserva)
 
 
 def _json_canonico(valor: object) -> str:
@@ -371,7 +385,9 @@ def cache_response(
 
             # --- Stampede-protected slow path ---
             lock = _get_cache_lock(f"{namespace}:{cache_key}")
-            async with lock:
+            # La reserva va antes que el lock: quien espera hueco no retiene a las
+            # demás cuentas que piden esta misma respuesta.
+            async with _reserva.get()(), lock:
                 # Double-check inside lock
                 entrada = await cache.aget_respuesta(cache_key)
                 if entrada is not None:

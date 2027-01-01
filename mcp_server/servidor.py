@@ -49,6 +49,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, Icon, InputRequiredResult, Tool, ToolAnnotations
 from pydantic import ValidationError
 from starlette.applications import Starlette
+from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
@@ -83,6 +84,7 @@ from mcp_server.auth.proveedor import (
     ligadura_de_consentimiento,
     ligadura_de_login,
     ligadura_navegador,
+    vuelta_al_cliente,
 )
 from mcp_server.envoltura import (
     auditar_rechazo,
@@ -275,6 +277,9 @@ class _CookieDeLogin:
     la añade este middleware a esa redirección, con el valor que dejó
     ``ProveedorOutvey.authorize``. ``Path`` limita su envío al callback de
     Google y ``SameSite=Lax`` la deja viajar en esa navegación de vuelta.
+
+    Sin ese valor no se fue a Google: es un error que el SDK devuelve al cliente, y aquí
+    se completa como las demás vueltas (:func:`vuelta_al_cliente`).
     """
 
     def __init__(self, app: ASGIApp, *, segura: bool) -> None:
@@ -291,10 +296,15 @@ class _CookieDeLogin:
         cajon: dict[str, str] = {}
 
         async def enviar(mensaje: Message) -> None:
-            if mensaje["type"] == "http.response.start" and "valor" in cajon:
-                cookie = f"{COOKIE_LOGIN}={cajon['valor']}{self._atributos}"
-                cabeceras = [*mensaje.get("headers", []), (b"set-cookie", cookie.encode("latin-1"))]
-                mensaje = {**mensaje, "headers": cabeceras}
+            if mensaje["type"] == "http.response.start":
+                cabeceras = MutableHeaders(raw=list(mensaje.get("headers", [])))
+                if "valor" in cajon:
+                    cabeceras.append(
+                        "set-cookie", f"{COOKIE_LOGIN}={cajon['valor']}{self._atributos}"
+                    )
+                elif "location" in cabeceras:
+                    cabeceras["location"] = vuelta_al_cliente(cabeceras["location"])
+                mensaje = {**mensaje, "headers": cabeceras.raw}
             await send(mensaje)
 
         marca = ligadura_navegador.set(cajon)
@@ -795,9 +805,7 @@ def _ajustes_auth(url: str) -> AuthSettings:
             ),
             "revocation_options": RevocationOptions(enabled=True),
             "required_scopes": [SCOPE],
-            # Los tokens de administración no van atados a un `resource` (los hay
-            # emitidos sin él). Los de cliente no entran: les falta `SCOPE`.
-            "validate_token_resource": False,
+            "validate_token_resource": True,
         }
     )
 
@@ -1062,11 +1070,12 @@ def _app_http(servidor: MCPServer[None], ruta: str) -> Starlette:
     )
 
 
-def _anunciar_cimd(app: Starlette) -> None:
-    """Publica ``client_id_metadata_document_supported`` en los metadatos OAuth (RFC 8414).
+def _completar_metadatos(app: Starlette) -> None:
+    """Publica en los metadatos OAuth (RFC 8414) dos cosas que el SDK no deja decir.
 
-    El SDK tiene el campo pero no deja ponerlo: esta ruta va delante de la suya y
-    sirve los mismos metadatos con él.
+    Que toda vuelta al cliente lleva ``iss`` (:func:`vuelta_al_cliente`), para que lo
+    compruebe. Y, si está encendido, que se admite un cliente que se identifica con una
+    URL. Esta ruta va delante de la del SDK y sirve sus mismos metadatos con esos campos.
     """
     auth = _ajustes_auth(url_publica())
     metadatos = build_metadata(
@@ -1075,7 +1084,9 @@ def _anunciar_cimd(app: Starlette) -> None:
         auth.client_registration_options or ClientRegistrationOptions(),
         auth.revocation_options or RevocationOptions(),
     )
-    metadatos.client_id_metadata_document_supported = True
+    metadatos.authorization_response_iss_parameter_supported = True
+    if mcp_cimd_hosts():
+        metadatos.client_id_metadata_document_supported = True
     metodos = ["GET", "OPTIONS"]
     servir = cors_middleware(MetadataHandler(metadatos).handle, metodos)
     app.router.routes.insert(
@@ -1126,8 +1137,7 @@ def crear_app() -> Starlette:
     segura = url_publica().startswith("https://")
     proveedor = ProveedorOutvey(AlmacenOAuthPostgres(), ClienteGoogleReal())
     app = _app_http(crear_servidor(proveedor), RUTA_MCP)
-    if mcp_cimd_hosts():
-        _anunciar_cimd(app)
+    _completar_metadatos(app)
     if mcp_clientes_enabled():
         # El primero que se añade es el más interno: los de abajo cubren a las dos.
         _montar_clientes(app, proveedor)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import io
 from datetime import datetime
 from typing import Any
@@ -90,6 +91,29 @@ def test_spreadsheet_exports_neutralize_formula_cells():
     assert celda.value.startswith("'=")
 
 
+def test_el_texto_de_una_hoja_llega_como_literal_y_sin_caracteres_de_control():
+    """El salto de línea de Word (U+000B) queda en uno normal; el resto se quita.
+
+    El CSV que arma la web pasa los mismos casos: ``web/src/lib/__tests__/export.test.ts``.
+    """
+    casos = {
+        "\uff1d1+1": "'\uff1d1+1",
+        "\uff0b1": "'\uff0b1",
+        "\uff0d1": "'\uff0d1",
+        "\uff20SUM(A1)": "'\uff20SUM(A1)",
+        "\x02=1+1": "'=1+1",
+        "\x0b=1+1": "'\n=1+1",
+        "Soporte\x0bSAP\x02": "Soporte\nSAP",
+    }
+    records = [{"titulo": texto} for texto in casos]
+    esperado = ["titulo", *casos.values()]
+
+    hoja = _hoja(generate_excel(records, columns=["titulo"]))
+    assert [celda.value for celda in hoja["A"]] == esperado
+    texto = generate_csv(records, columns=["titulo"]).decode("utf-8-sig")
+    assert [celda for [celda] in csv.reader(io.StringIO(texto), delimiter=";")] == esperado
+
+
 def test_ics_solo_fija_una_hora_si_hay_instante_de_cierre():
     contenido = _generate_ics(
         [
@@ -116,6 +140,13 @@ def test_ics_url_rejects_newline_property_injection():
     )
     assert "ATTENDEE:" not in content
     assert "URL:" not in content
+
+
+def test_ics_sin_los_caracteres_de_control_que_prohibe_la_rfc_5545():
+    contenido = _generate_ics(
+        [{"uid": "id-1", "dtstart": "2026-07-26", "summary": "Soporte\x0bSAP\x02\x7f"}]
+    )
+    assert "SUMMARY:Soporte\\nSAP\r\n" in contenido
 
 
 @pytest.mark.parametrize(

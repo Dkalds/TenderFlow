@@ -27,6 +27,7 @@ from scheduler.jobs.informe_mensual import Metrica
 from scheduler.reparacion_protegida import Estado
 from scripts import simulacro_restauracion as simulacro
 from tests.escenarios import sembrar_licitacion
+from tests.workflows_comun import runs_de_github
 
 _AHORA = datetime(2026, 12, 2, 2, 41, tzinfo=UTC)
 _WORKFLOW = Path(__file__).parents[1] / ".github/workflows/mantenimiento-mensual.yml"
@@ -236,6 +237,27 @@ def test_los_minutos_de_runner_recorren_las_paginas(monkeypatch) -> None:
 
     monkeypatch.setattr(informe, "listar_runs", lambda *a, **k: None)
     assert informe._minutos_de_runner("a/b", "t", _AHORA) is None
+
+
+def test_los_sondeos_del_informe_son_los_programados(monkeypatch) -> None:
+    """Los de un PR no mueven ni el porcentaje ni el número."""
+    monkeypatch.setenv("GITHUB_REPOSITORY", "a/b")
+    monkeypatch.setenv("GITHUB_TOKEN", "t0k3n")
+    comun = {"id": 1, "status": "completed", "created_at": "2026-12-01T00:00:00Z"}
+    comun |= {"run_started_at": None}
+    runs = [
+        *[comun | {"event": "pull_request", "conclusion": "failure"}] * 50,
+        *[comun | {"event": "schedule", "conclusion": "success"}] * 9,
+        comun | {"event": "workflow_dispatch", "conclusion": "failure"},
+    ]
+
+    def github(_metodo: str, url: str, **_kw: Any) -> MagicMock:
+        return _respuesta_https(json.dumps(runs_de_github(url, runs)).encode())
+
+    monkeypatch.setattr("shared.github_actions.pinned_https_request", github)
+
+    sondeos = informe._github(_AHORA)[0]
+    assert (sondeos.valor, sondeos.nota) == (90.0, "10 sondeos en el periodo")
 
 
 def test_dos_pasadas_en_un_turno_no_tapan_el_que_se_perdio(monkeypatch, tmp_db) -> None:

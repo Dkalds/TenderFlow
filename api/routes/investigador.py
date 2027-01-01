@@ -8,10 +8,11 @@ La IA convierte la frase en una ficha de filtros y la respuesta sale de la base
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from api.concurrency import run_db, run_llm
+from api.cupo_busqueda import cupo_de_busqueda
 from api.tenancy import require_organization
 from config.settings import settings
 from db.connection import fijar_techo_de_sentencia
@@ -51,7 +52,7 @@ async def estado_preguntas(ctx: Principal = Depends(require_organization())) -> 
     },
 )
 async def preguntar(
-    body: PreguntaIn, ctx: Principal = Depends(require_organization())
+    request: Request, body: PreguntaIn, ctx: Principal = Depends(require_organization())
 ) -> RespuestaInvestigador:
     """Con ``frase`` traduce y ejecuta; solo con ``ficha`` ejecuta, sin IA."""
     # El contexto es el de esta petición: lo heredan los hilos y muere con ella.
@@ -64,4 +65,7 @@ async def preguntar(
     # Sin frase no hay IA: pasar de página no espera su cola.
     en_hilo = run_db if body.frase is None else run_llm
     traduccion = await en_hilo(preguntas.traducir, body, hoy=hoy)
-    return await run_db(preguntas.responder, body, traduccion, hoy=hoy)
+    ficha = traduccion.ficha
+    textos = (*ficha.texto, *ficha.organos, *ficha.empresas) if ficha else ()
+    async with cupo_de_busqueda(request, ctx, *textos):
+        return await run_db(preguntas.responder, body, traduccion, hoy=hoy)

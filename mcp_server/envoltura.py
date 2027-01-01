@@ -18,9 +18,10 @@ y ``services/``; :func:`herramienta` les pone lo que exige el servidor:
 4. **Auditoría siempre**, también si la llamada falla o la corta el límite
    (las denegaciones por límite, una fila por usuario, ventana y minuto):
    ``mcp_audit_log``, la cadena propia del MCP, con ``action = "mcp.<tool>"`` y en ``detail`` los argumentos
-   (el SQL entero hasta 20 000 caracteres; cada texto se recorta ahí con la
-   marca ``…[+N]`` y el ``detail`` completo a 25 000), ``n_filas``,
-   ``duracion_ms`` y ``error``. La escritura está blindada frente a la
+   (cada texto hasta 20 000 caracteres, lo que admite el SQL, con la marca ``…[+N]``;
+   ``sql`` y ``motivo`` van enteros si la llamada es válida y el resto del ``detail``
+   cabe en 25 000),
+   ``n_filas``, ``duracion_ms`` y ``error``. La escritura está blindada frente a la
    cancelación. Pasa por ``auditar_oauth``, la única llamada a
    ``registrar_mcp`` (ruling R12). En administración, si la fila no se puede
    escribir la respuesta no se entrega (:data:`ERROR_SIN_RASTRO`); en el perfil
@@ -32,6 +33,8 @@ y ``services/``; :func:`herramienta` les pone lo que exige el servidor:
    los modelos de entrada, como lista compacta de campos; una consulta cortada
    por el techo, con su pista; cualquier otra cosa
    se registra con traza en el log y sale como un mensaje genérico, sin ella.
+   Los de una tool con texto de terceros empiezan por ``contenido_no_confiable:
+   true``: el de Postgres puede citar una celda.
 
 En el **perfil de cliente** (:mod:`mcp_server.perfiles`) cambian tres cosas: la
 tool corre bajo ``tenant_scope`` de la organización del token y con la credencial
@@ -67,7 +70,7 @@ from db.consulta_libre import MAX_CHARS_SQL, ErrorConsulta, JSONValue
 from mcp_server.auth.proveedor import auditar_oauth
 from mcp_server.perfiles import AccesoMcp, IdentidadCliente, Perfil, fijar_identidad
 from mcp_server.tools import ErrorHerramienta
-from mcp_server.tools.consulta import error_de_consulta
+from mcp_server.tools.consulta import MAX_CHARS_MOTIVO, error_de_consulta
 from observability.logging import get_logger
 from observability.runtime_metrics import mcp_tool_calls_total, mcp_tool_duration_seconds
 from services.rate_limiting import get_rate_limiter
@@ -136,7 +139,11 @@ ERROR_TIEMPO = (
 )
 #: Tope de cada texto auditado (argumento o error): el del SQL que admite el esquema.
 MAX_CHARS_AUDITADO = MAX_CHARS_SQL
-#: Tope del ``detail`` entero: un SQL máximo más los metadatos, con holgura.
+#: Qué se consultó y por qué: quedan fuera de :data:`MAX_CHARS_DETALLE` y solo se recortan
+#: a lo más largo que admite su esquema, así que lo que se ejecutó está siempre entero.
+_ARGS_ENTEROS: Mapping[str, int] = {"sql": MAX_CHARS_AUDITADO, "motivo": MAX_CHARS_MOTIVO}
+#: Tope del ``detail`` ya serializado, sin contar :data:`_ARGS_ENTEROS`. Con ellos, y con
+#: todo su texto escapado en el JSON, no pasa de unos 147 000.
 MAX_CHARS_DETALLE = 25_000
 #: Clave que encabeza la salida de las tools que pueden traer texto de terceros.
 MARCA_NO_CONFIABLE = "contenido_no_confiable"
@@ -329,11 +336,17 @@ def _construir_detalle_auditoria(
     error: str | None,
 ) -> dict[str, object]:
     """Serializa y acota ``argumentos`` y el ``detail`` de auditoría (CPU/JSON en hilo)."""
+    enteros = {
+        k: _recortar(v, _ARGS_ENTEROS[k])
+        for k, v in argumentos.items()
+        if k in _ARGS_ENTEROS and isinstance(v, str)
+    }
+    demas = {k: v for k, v in argumentos.items() if k not in enteros}
     # Ida y vuelta por JSON con `default=str`: un argumento que el SDK no validó
     # (llamada rechazada) puede no ser serializable tal cual. Cada texto se
     # recorta: el SDK admite cuerpos de hasta 4 MiB y lo rechazado por el
     # esquema (un `sql` de 30 000 caracteres) también se audita.
-    args = _acotar(json.loads(json.dumps(dict(argumentos), ensure_ascii=False, default=str)))
+    args = _acotar(json.loads(json.dumps(demas, ensure_ascii=False, default=str)))
     detalle: dict[str, object] = {
         "args": args,
         "n_filas": n_filas,
@@ -346,10 +359,12 @@ def _construir_detalle_auditoria(
         crudo = json.dumps(args, ensure_ascii=False)
         maximo = MAX_CHARS_DETALLE
         while True:
-            detalle["args"] = _recortar(crudo, maximo)
+            detalle["args"] = args = _recortar(crudo, maximo)
             if maximo == 0 or len(json.dumps(detalle, ensure_ascii=False)) <= MAX_CHARS_DETALLE:
                 break
             maximo //= 2
+    if enteros:
+        detalle["args"] = {**enteros, **(args if isinstance(args, dict) else {"otros": args})}
     return detalle
 
 
@@ -470,11 +485,14 @@ def herramienta(
     ``TypedDict``) es la forma de lo que devuelve: el SDK la publica como
     ``outputSchema``. ``texto_de_terceros`` marca la respuesta con
     ``contenido_no_confiable: true`` (:data:`MARCA_NO_CONFIABLE`, la primera
-    clave): lo que traen pliegos, anuncios o cualquier celda de la base lo
-    escribe quien publica, y el LLM que lo lee no puede tomarlo por instrucciones.
+    clave o, en un error, la primera línea): lo que traen pliegos, anuncios o
+    cualquier celda de la base lo escribe quien publica, y el LLM que lo lee no
+    puede tomarlo por instrucciones.
     """
     firma = inspect.signature(fn, eval_str=True)
     validador: TypeAdapter[object] | None = None if salida is None else TypeAdapter(salida)
+    # Solo en lo que sale: la auditoría guarda el error sin la marca.
+    marca = f"{MARCA_NO_CONFIABLE}: true\n" if texto_de_terceros else ""
 
     @functools.wraps(fn)
     async def envuelta(*args: P.args, **kwargs: P.kwargs) -> CallToolResult:
@@ -506,24 +524,25 @@ def herramienta(
         except ErrorHerramienta as exc:
             error = _texto_herramienta(exc)
             outcome = "tool_error"
-            raise ToolError(error) from None
+            raise ToolError(marca + error) from None
         except ErrorConsulta as exc:
             error = _texto_herramienta(error_de_consulta(exc))
             outcome = "timeout" if exc.sqlstate == "57014" else "tool_error"
-            raise ToolError(error) from None
+            raise ToolError(marca + error) from None
         except QueryCanceled:
             error = ERROR_TIEMPO
             outcome = "timeout"
-            raise ToolError(error) from None
+            raise ToolError(marca + error) from None
         except ValidationError as exc:
             error = resumir_validacion(exc)
             outcome = "tool_error"
-            raise ToolError(error) from None
+            raise ToolError(marca + error) from None
         except Exception as exc:
             log.exception("mcp_tool_error_interno", tool=nombre, user_id=user_id)
             error = f"interno: {type(exc).__name__}"
             outcome = "internal_error"
-            raise ToolError(ERROR_INTERNO if perfil == "admin" else ERROR_INTERNO_CLIENTE) from None
+            generico = ERROR_INTERNO if perfil == "admin" else ERROR_INTERNO_CLIENTE
+            raise ToolError(marca + generico) from None
         finally:
             duracion_s = time.perf_counter() - inicio
             duracion_ms = int(duracion_s * 1000)
@@ -538,7 +557,7 @@ def herramienta(
             if sin_rastro:
                 # El acceso de administración ve los datos de todos los clientes: sin
                 # rastro no hay respuesta (ADR-039). Sustituye al `return` de arriba.
-                raise ToolError(ERROR_SIN_RASTRO)
+                raise ToolError(marca + ERROR_SIN_RASTRO)
 
     # El SDK lee la firma con `inspect.signature(..., eval_str=True)`: se le da
     # la de `fn` ya evaluada (sus módulos usan `from __future__ import

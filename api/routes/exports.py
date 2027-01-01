@@ -34,6 +34,7 @@ from fastapi import (
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from api.concurrency import run_db
+from api.cupo_busqueda import con_cupo_de_busqueda
 from api.routes import _exports_calendario, _exports_tablero
 from api.routes._exports_comun import _adjunto
 from api.routes._exports_tablero import _download_pursuits
@@ -72,6 +73,7 @@ def _es_recurso_seccion(recurso: object) -> TypeGuard[SeccionExport]:
 # modelo: es el mismo cuerpo que sirve `GET /jobs/{id}`.
 @router.get(
     "/download",
+    dependencies=[Depends(con_cupo_de_busqueda)],
     response_class=StreamingResponse,
     responses={
         200: {

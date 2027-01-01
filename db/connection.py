@@ -949,10 +949,12 @@ def fijar_techo_de_sentencia(statement_timeout_ms: int | None) -> None:
     su propia tarea, con su copia del contexto, así que el valor muere con ella
     y no hace falta deshacerlo — ni arriesgarse a deshacerlo desde un contexto
     que no es el que lo fijó, que es un ``ValueError`` de ``ContextVar.reset``.
+
+    Solo baja el techo: si el contexto ya trae uno más estricto, se queda ese.
     """
-    valor = statement_timeout_ms or None
-    _timeout_de_lectura(valor)
-    _techo_sentencia.set(valor)
+    _timeout_de_lectura(statement_timeout_ms or None)
+    techos = [t for t in (_techo_sentencia.get(), statement_timeout_ms) if t]
+    _techo_sentencia.set(min(techos, default=None))
 
 
 def _timeout_de_lectura(statement_timeout_ms: int | None) -> int | None:

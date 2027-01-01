@@ -34,6 +34,7 @@ from pydantic import BaseModel, Field
 
 from api.cache_http import cache_response
 from api.concurrency import run_db
+from api.cupo_busqueda import con_cupo_de_busqueda, con_cupo_tras_la_cache
 from api.pagination import MAX_OFFSET, PageParams, pagina
 from api.routes._cabeceras import IdempotencyKeyConRespuesta
 from api.routes.dual_auth import require_any_auth
@@ -85,7 +86,7 @@ log = get_logger(__name__)
 router = APIRouter(
     prefix="/competitive",
     tags=["competitive"],
-    dependencies=[Depends(techo_sentencia_analitica)],
+    dependencies=[Depends(techo_sentencia_analitica), Depends(con_cupo_tras_la_cache)],
 )
 
 
@@ -456,6 +457,7 @@ async def get_perfil(
 
 @router.get(
     "/empresas/{empresa_id}/adjudicaciones",
+    dependencies=[Depends(con_cupo_de_busqueda)],  # No pasa por la caché.
     response_model=CompetitiveCompanyAwardsDTO,
     summary="Adjudicaciones paginadas de una empresa",
 )

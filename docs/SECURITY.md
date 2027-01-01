@@ -235,9 +235,11 @@ en GitHub (que además corta el aviso) y como variable de la API en Render.
   al activar otra versión se cambia también. Sin él, el log trae
   `model_integrity.sin_pin_fuera_de_banda` (prod/staging) o `*.verificacion_circular` (al
   descargar).
-- **MCP interno**: las tools que pueden devolver texto de terceros lo marcan
-  (`open_world_hint`, `contenido_no_confiable: true`); el login pide el código TOTP a las
-  cuentas que lo tienen y rechaza las ligadas a otro proveedor o `sub`; el registro de
+- **MCP interno**: las tools que pueden devolver texto de terceros lo marcan, también en
+  sus errores (`open_world_hint`, `contenido_no_confiable: true`); el login pide el código TOTP a las
+  cuentas que lo tienen y rechaza las ligadas a otro proveedor o `sub`; un token se emite
+  para la URL de este servidor y solo vale en ella (`resource`, RFC 8707), y toda vuelta a la
+  aplicación dice qué servidor le contesta (`iss`, RFC 9207); el registro de
   clientes y `/authorize` tienen cuota por IP, y `consultar_sql` corta a los 15 s y solo
   lee mercado: los datos de clientes piden otra tool, `consultar_sql_clientes`, con otro rol
   y un motivo que queda auditado. Con `MCP_CIMD_HOSTS` (apagada) descarga el documento que
@@ -380,6 +382,13 @@ Límites que conviene tener presentes:
 - **Cuerpo de la petición** (`api/_middleware_security.py`): si la ruta lo lee y no termina
   de llegar, 408; se espera al cliente 20 s, más lo que avance. Toda respuesta que sale sin
   haberlo recibido entero cierra la conexión, también un 429 o un preflight de CORS.
+- **Búsquedas por texto** (`api/cupo_busqueda.py`): 3 a la vez por cuenta entre el listado,
+  la paleta, el Investigador, la exportación, la vista previa y el detalle de una regla, el
+  buscador de órganos de las cuentas y las rutas de `/analytics`, `/organos` y
+  `/competitive` que admiten `q`: el pool de lectura se reparte entre todas. Lo que sale de
+  la caché no cuenta. Las de más esperan hasta 20 s y solo entonces reciben un 429; con 20
+  ya en espera, el 429 es inmediato. Un texto sin tres letras o cifras seguidas lleva además
+  un techo de 10 s por sentencia (503 `query-timeout`), o el de la analítica si es más bajo.
 - **`ALLOW_SELF_REGISTRATION`** (alta abierta, sin probar el buzón) impide arrancar en prod y
   staging. En dev, el alta abierta no acepta las invitaciones pendientes de la dirección.
 - **SQL**: todas las consultas usan parámetros, y los identificadores interpolados se

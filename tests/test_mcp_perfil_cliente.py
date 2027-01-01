@@ -64,7 +64,7 @@ class Escena:
         return self.flujo.proveedor
 
     async def autorizar(
-        self, persona: str, resource: str | None = None, scopes: list[str] | None = None
+        self, persona: str, resource: str, scopes: list[str] | None = None
     ) -> ConsentimientoPendiente | str:
         return await self.flujo.volver_de_google(f"g-{persona}", resource=resource, scopes=scopes)
 
@@ -115,20 +115,42 @@ async def escena(monkeypatch: pytest.MonkeyPatch) -> Escena:
 
 
 @pytest.mark.parametrize(
-    ("resource", "scopes", "esperado"),
+    ("resource", "esperado"),
     [
-        (URL_CLIENTE, [SCOPE], "cliente"),
-        (URL_CLIENTE + "/", [SCOPE, SCOPE_CLIENTE], "cliente"),
-        # Otro host con la misma ruta: ante la duda, el que alcanza menos.
-        ("https://otro.example/equipo/mcp", [], "cliente"),
-        (None, [SCOPE_CLIENTE], "cliente"),
-        (None, [SCOPE, SCOPE_CLIENTE], "admin"),
-        (None, [], "admin"),
-        (URL_ADMIN, [SCOPE_CLIENTE], "admin"),
+        (URL_CLIENTE, "cliente"),
+        (URL_CLIENTE + "/", "cliente"),
+        (URL_ADMIN, "admin"),
+        # La misma URL escrita de otra forma: así la compara el SDK en cada petición.
+        ("HTTPS://MCP.example:443/mcp/", "admin"),
+        # Sin destino, o con el de otro servidor, no hay perfil que dar.
+        (None, None),
+        ("", None),
+        ("https://otro.example/mcp", None),
+        ("https://otro.example/equipo/mcp", None),
+        ("http://mcp.example/mcp", None),
+        ("https://mcp.example", None),
+        ("https://mcp.example/mcp?de=otro", None),
+        ("https://mcp.example@otro.example/mcp", None),
+        ("esto no es una url", None),
     ],
 )
-def test_perfil_pedido(resource: str | None, scopes: list[str], esperado: str) -> None:
-    assert perfil_pedido(resource, scopes) == esperado
+def test_perfil_pedido(
+    monkeypatch: pytest.MonkeyPatch, resource: str | None, esperado: str | None
+) -> None:
+    monkeypatch.setenv("MCP_PUBLIC_URL", "https://mcp.example")
+    assert perfil_pedido(resource) == esperado
+
+
+@pytest.mark.parametrize("scopes", [None, [SCOPE], [SCOPE_CLIENTE]])
+@pytest.mark.parametrize("resource", [None, "https://otro.example/mcp"])
+async def test_no_se_autoriza_nada_sin_un_destino_de_este_servidor(
+    escena: Escena, resource: str | None, scopes: list[str] | None
+) -> None:
+    """Un token se emite solo para la URL de uno de los dos servidores de aquí."""
+    with pytest.raises(AuthorizeError) as exc:
+        await escena.flujo.ir_a_google(resource=resource, scopes=scopes)
+    assert exc.value.error == "invalid_target"
+    assert escena.mundo.almacen.tokens == {}  # ni la petición pendiente
 
 
 @pytest.mark.parametrize(
@@ -170,14 +192,11 @@ async def test_un_administrador_que_conecta_el_de_cliente_recibe_un_token_de_cli
     _comprobar_de_cliente(await escena.flujo.acceso(nuevos))
 
 
-@pytest.mark.parametrize(
-    ("resource", "scopes"),
-    [(URL_ADMIN, [SCOPE]), (URL_ADMIN, [SCOPE_CLIENTE]), (None, [SCOPE]), (None, None)],
-)
+@pytest.mark.parametrize("scopes", [[SCOPE], [SCOPE_CLIENTE], None])
 async def test_quien_no_es_administrador_no_obtiene_un_token_de_administracion(
-    escena: Escena, resource: str | None, scopes: list[str] | None
+    escena: Escena, scopes: list[str] | None
 ) -> None:
-    vuelta = await escena.autorizar("luis", resource, scopes)
+    vuelta = await escena.autorizar("luis", URL_ADMIN, scopes)
     assert isinstance(vuelta, str) and query(vuelta)["error"] == "access_denied"
     assert escena.mundo.auditoria[-1][2]["motivo"] == "no_admin"
 
@@ -324,7 +343,7 @@ async def test_apagado_no_se_puede_autorizar_un_cliente(escena: Escena) -> None:
 
 
 async def test_apagado_a_mitad_del_login(escena: Escena) -> None:
-    state = await escena.flujo.ir_a_google(resource=None, scopes=[SCOPE_CLIENTE])
+    state = await escena.flujo.ir_a_google(resource=URL_CLIENTE)
     _apagar(escena)
     vuelta = await escena.proveedor.iniciar_consentimiento(state, "g-luis", None)
     assert isinstance(vuelta, str) and query(vuelta)["error"] == "access_denied"

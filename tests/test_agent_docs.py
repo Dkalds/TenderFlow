@@ -19,6 +19,7 @@ from unittest.mock import patch
 import pytest
 
 from scripts import check_agent_docs
+from tests.workflows_comun import leer, runs_de_github
 
 HOOKS = Path(__file__).resolve().parents[1] / ".claude/hooks"
 SKILL = "---\nname: demo\ndescription: Demo skill\n---\n\n# Demo\n"
@@ -540,9 +541,10 @@ class _Sesion:
             return _proceso(cmd, json.dumps(self.prs))
         if cmd[:2] == ["gh", "api"]:
             ruta = cmd[2].split("?")[0]
-            return _proceso(
-                cmd, next((json.dumps(v) for k, v in self.api.items() if ruta.endswith(k)), "")
-            )
+            dato = next((v for k, v in self.api.items() if ruta.endswith(k)), None)
+            if isinstance(dato, dict) and "workflow_runs" in dato:
+                dato = runs_de_github(cmd[2], dato["workflow_runs"])
+            return _proceso(cmd, "" if dato is None else json.dumps(dato))
         if "for-each-ref" in cmd:
             return _proceso(cmd, self.ramas)
         if "--is-shallow-repository" in cmd:
@@ -584,6 +586,7 @@ def test_dice_lo_que_le_falta_al_worktree_y_no_al_checkout_del_script(sesion: _S
 def _pasada(numero: int, conclusion: str, fecha: str = "x") -> dict[str, object]:
     return {
         "id": numero,
+        "status": "completed",
         "conclusion": conclusion,
         "created_at": fecha,
         "html_url": f"u{numero}",
@@ -595,12 +598,14 @@ def test_dice_el_plano_de_datos_en_rojo_con_su_causa(sesion: _Sesion) -> None:
     sesion.api = {
         "scrape-daily.yml/runs": {
             "workflow_runs": [
-                _pasada(3, "failure", "2026-11-27"),
+                # Los runs de un PR no cuentan para la racha; uno a mano, sí.
+                *[_pasada(9, "success", "2026-11-28") | {"event": "pull_request"}] * 30,
+                _pasada(3, "failure", "2026-11-27") | {"event": "workflow_dispatch"},
                 _pasada(2, "failure", "2026-11-26"),
                 _pasada(1, "success", "2026-11-25"),
             ]
         },
-        "ml-scoring.yml/runs": {"workflow_runs": [{"id": 9, "conclusion": "success"}]},
+        "ml-scoring.yml/runs": {"workflow_runs": [_pasada(9, "success")]},
         "runs/3/jobs": {"jobs": [{"id": 30, "conclusion": "failure"}]},
         "check-runs/30/annotations": [
             {"annotation_level": "failure", "title": "", "message": "exit code 1"},
@@ -621,8 +626,51 @@ def test_dice_el_plano_de_datos_en_rojo_con_su_causa(sesion: _Sesion) -> None:
     assert "ml-scoring" not in contexto
 
 
+def test_el_hook_pide_los_eventos_con_los_que_corre_cada_workflow() -> None:
+    hook = runpy.run_path(str(HOOKS / "session_start_contexto.py"))
+    for workflow, eventos in hook["WORKFLOWS_DE_DATOS"].items():
+        assert set(eventos) == set(leer(workflow)[True]), workflow
+
+
+def test_lo_que_escribe_un_fork_no_entra_en_el_contexto(sesion: _Sesion) -> None:
+    propio, ajeno = {"id": 1}, {"id": 2}
+    sesion.prs = [
+        {
+            "number": numero,
+            "title": titulo,
+            "user": {"login": "x"},
+            "author_association": autor,
+            "head": {"ref": f"rama-{numero}", "repo": origen},
+            "base": {"repo": propio},
+        }
+        for numero, titulo, origen, autor in [
+            *((100 + i, "texto de fuera", ajeno, "NONE") for i in range(20)),
+            (9, "fork borrado", None, "OWNER"),
+            # Sin permiso de escritura es de fuera, sea de quien sea la rama.
+            (8, "autor de fuera", propio, "CONTRIBUTOR"),
+            (7, "feat: propio", propio, "OWNER"),
+        ]
+    ]
+    pasada = _pasada(3, "failure") | {"event": "pull_request"}
+    sesion.api = {
+        "scrape-daily.yml/runs": {"workflow_runs": [pasada]},
+        "runs/3/jobs": {"jobs": [{"id": 30, "conclusion": "failure"}]},
+        "check-runs/30/annotations": [
+            {"annotation_level": "failure", "title": "anotación de fuera", "message": "m"}
+        ],
+    }
+
+    contexto = sesion.contexto()
+
+    assert "#7 feat: propio (rama-7)" in contexto
+    assert "22 de fuera, sin leer su título" in contexto
+    for texto in ("de fuera (", "fork borrado", "rama-8", "rama-9", "anotación de fuera"):
+        assert texto not in contexto
+    assert "Producción en rojo" not in contexto
+
+
 def test_una_racha_que_llena_la_pagina_se_dice_al_menos(sesion: _Sesion) -> None:
-    pasadas = [_pasada(1, "failure"), {"id": 2, "conclusion": "cancelled"}] * 15
+    pasadas = [_pasada(1, "failure"), _pasada(2, "cancelled")] * 15
     sesion.api = {"healthcheck.yml/runs": {"workflow_runs": pasadas}}
 
     assert "`healthcheck.yml`: al menos 15 pasada(s) seguidas" in sesion.contexto()
@@ -739,7 +787,14 @@ def test_sin_gh_remite_tambien_a_la_herramienta_mcp_de_github(sesion: _Sesion) -
 
 def test_lista_los_pr_de_personas_y_las_ramas_recientes(sesion: _Sesion) -> None:
     sesion.prs = [
-        {"number": 12, "title": "feat: cosa", "head": {"ref": "feat/cosa"}, "user": {}},
+        {
+            "number": 12,
+            "title": "feat: cosa",
+            "author_association": "OWNER",
+            "head": {"ref": "feat/cosa", "repo": {"id": 1}},
+            "base": {"repo": {"id": 1}},
+            "user": {},
+        },
         {
             "number": 13,
             "title": "chore(deps): bump x",

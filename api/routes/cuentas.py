@@ -20,6 +20,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.concurrency import run_db
+from api.cupo_busqueda import con_cupo_de_busqueda
 from api.routes.dual_auth import require_any_auth
 from observability.logging import get_logger
 from services.cuentas import (
@@ -161,6 +162,7 @@ async def get_cuentas_resumen(
 
 @router.get(
     "/cuentas/buscar-organos",
+    dependencies=[Depends(con_cupo_de_busqueda)],
     summary="Órganos para el alta de una cuenta, y de qué cuenta es ya cada uno",
 )
 async def get_buscar_organos(

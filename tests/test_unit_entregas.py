@@ -6,6 +6,7 @@ GitHub y la API son dobles; el historial de git es uno de verdad, en ``tmp_path`
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -50,6 +51,7 @@ class _GitHub:
             "run_started_at": hora,
             "created_at": hora,
             "html_url": f"https://github.example/{numero}",
+            "event": "workflow_run" if workflow == "entrega.yml" else "workflow_dispatch",
         }
         self.runs[workflow].insert(0, base | campos)
         self.jobs[numero] = [{"id": numero * 100 + i, **j} for i, j in enumerate(jobs)]
@@ -64,7 +66,11 @@ class _GitHub:
         if partes[3] == "deployments":
             return json.dumps([{"state": self.webs[int(partes[4])][1]}])
         if partes[4] == "workflows":
-            return json.dumps({"workflow_runs": self.runs.get(partes[5], [])})
+            pedido = re.search(r"&event=(\w+)", orden[2])
+            runs = [
+                r for r in self.runs.get(partes[5], []) if pedido is None or r["event"] == pedido[1]
+            ]
+            return json.dumps({"workflow_runs": runs})
         if partes[3] == "check-runs":
             return json.dumps([{"message": m} for m in self.anotaciones.get(int(partes[4]), [])])
         return json.dumps({"jobs": self.jobs[int(partes[5])]})
@@ -195,6 +201,16 @@ def test_un_deploy_que_render_no_acepto_no_cuenta_como_retirado(github, commits,
     github.run("entrega.yml", b, rechazado, conclusion="failure")
 
     assert planificar(c, servido=a).accion == "entregar"
+
+
+def test_el_run_de_un_pr_no_cuenta_como_entrega(github, commits, planificar):
+    """Una entrega es del evento con el que despliega su workflow."""
+    a, b = commits("services/a.py", "services/b.py")
+    github.run("entrega.yml", a, _VERIFICADO)
+    falso = {"event": "pull_request", "display_title": f"Deploy de {b}"}
+    github.run("entrega.yml", b, _VERIFICADO, **falso)
+
+    assert planificar(b, servido=a).accion == "entregar"
 
 
 # Pedir la web a Vercel
@@ -351,8 +367,8 @@ def correos(monkeypatch: pytest.MonkeyPatch, github: _GitHub) -> list[str]:
     return enviados
 
 
-def _parada(github: _GitHub, motivo: str) -> None:
-    run = github.run("entrega.yml", _COMMIT, _PARADO, conclusion="failure")
+def _parada(github: _GitHub, motivo: str, **campos: Any) -> None:
+    run = github.run("entrega.yml", _COMMIT, _PARADO, conclusion="failure", **campos)
     github.anotaciones[run * 100] = ["otra cosa", f"{motivo}. A mano:\ngh workflow run"]
 
 
@@ -373,6 +389,12 @@ def test_se_vuelve_a_avisar_si_cambia_el_motivo_o_hubo_una_entrega(github, corre
     github.run("entrega.yml", _COMMIT, _VERIFICADO)
     avisar_entrega.main()
     assert len(correos) == 2
+
+
+def test_el_run_de_un_pr_no_calla_el_correo(github, correos):
+    _parada(github, _MOTIVO, event="pull_request")
+    avisar_entrega.main()
+    assert len(correos) == 1
 
 
 def test_si_no_se_sabe_si_se_aviso_se_avisa(monkeypatch, correos):

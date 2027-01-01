@@ -45,7 +45,12 @@ jobs:
     runs-on: ubuntu-latest
     # Tras una ingesta fallida no: gastaría el turno del día (`debe-correr`) y
     # saltaría las pasadas buenas de después. Si fallan todas, queda el cron.
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # Solo cuentan las ingestas de este repo que no son de un PR.
+    if: >-
+      github.event_name != 'workflow_run'
+      || (github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event != 'pull_request'
+      && github.event.workflow_run.head_repository.full_name == github.repository)
     # El 2026-09-20 el job usó 1.190 s de estos 1.200: ~11 min eran features
     # de retención que la rama baseline calculaba y tiraba, más un minuto
     # esperando hilos del pool que el CLI no cerraba. Sin ese trabajo el batch

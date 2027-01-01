@@ -8,7 +8,10 @@ una réplica con el dueño del schema).
 from __future__ import annotations
 
 import json
+import re
 import time
+import tracemalloc
+from collections.abc import Callable
 from types import ModuleType
 from typing import Any
 
@@ -20,10 +23,13 @@ from db import consulta_libre
 from db.consulta_libre import (
     MAX_CHARS_CELDA,
     MAX_CHARS_RESPUESTA,
+    PISTAS,
     ErrorConsulta,
+    ResultadoConsulta,
     ejecutar_select,
     explicar_select,
 )
+from db.upsert import Licitacion, upsert_licitaciones
 from tests.test_rls_tenant_scope_integration import _sembrar
 
 
@@ -58,6 +64,13 @@ def test_explain_tambien_dice_las_columnas(rol_mcp: str) -> None:
     with pytest.raises(ErrorConsulta) as exc:
         explicar_select("SELECT plazo FROM licitaciones")
     assert "fecha_limite" in (exc.value.pista or "")
+
+
+def test_un_error_que_cita_un_valor_largo_va_recortado(rol_mcp: str) -> None:
+    err = _err("SELECT repeat('x', 5000)::int")
+    assert (err.sqlstate, err.pista) == ("22P02", PISTAS["22P02"])
+    completo = f'invalid input syntax for type integer: "{"x" * 5000}"'
+    assert err.mensaje == f"{completo[:300]}…[+{len(completo) - 300}]"
 
 
 def test_tope_de_filas(rol_mcp: str) -> None:
@@ -129,9 +142,15 @@ def test_lo_prohibido_falla_con_su_sqlstate(
 
 def test_escape_del_envoltorio_rechazado(rol_mcp: str, db: ModuleType) -> None:
     """Cerrar el subselect y abrir otro no puede colar una segunda sentencia."""
-    err = _err("SELECT 1) AS x; DROP TABLE licitaciones; SELECT (1")
-    assert err.sqlstate == "42601"
-    assert "multiple commands" in err.mensaje
+    escape = "SELECT 1) AS x; DROP TABLE licitaciones; SELECT (1"
+    assert _err(escape).sqlstate == "42601"
+    # La ejecución admite una sola sentencia, además de lo que mira `normalizar_sql`.
+    pool = consulta_libre._get_pool(mcp_database_url())
+    with (
+        pool.connection() as conn,
+        pytest.raises(psycopg.errors.SyntaxError, match="multiple commands"),
+    ):
+        consulta_libre._ejecutar_en_conexion(conn, escape, 1)
     # Nada más allá de una sentencia llegó a ejecutarse.
     with db.connect() as c:
         assert c.execute("SELECT to_regclass('licitaciones')").fetchone()[0] is not None
@@ -369,6 +388,88 @@ def test_una_estructura_desmedida_llega_recortada_desde_el_servidor(rol_mcp: str
         assert isinstance(celda, str)
         assert len(celda) < MAX_CHARS_CELDA + 20 and "…[+" in celda
     assert (corto, js) == ([1, 2], ["x"])
+
+
+def _memoria_mb(ejecutar: Callable[[str], ResultadoConsulta], sql: str) -> float:
+    """Pico de memoria del proceso mientras se lee el resultado de ``sql``."""
+    ejecutar("SELECT 1 AS a")  # el pool y los imports no cuentan
+    tracemalloc.start()
+    try:
+        ejecutar(sql)
+        return tracemalloc.get_traced_memory()[1] / 1e6
+    finally:
+        tracemalloc.stop()
+
+
+def test_una_celda_enorme_no_se_carga_en_el_proceso_sea_del_tipo_que_sea(
+    rol_mcp: str, db: ModuleType, subtests: pytest.Subtests
+) -> None:
+    upsert_licitaciones([Licitacion(id_externo="FILA-1", titulo="t", descripcion="x" * 2_000_000)])
+    for sql in (
+        "SELECT repeat('x', 2000000)::bpchar AS t",
+        "SELECT repeat('x', 2000000)::refcursor AS t",
+        "SELECT ROW(repeat('x', 2000000)) AS t",
+        "SELECT ARRAY[ROW(repeat('x', 2000000))] AS t",
+        "SELECT l AS t FROM licitaciones l",
+        "SELECT ARRAY[l] AS t FROM licitaciones l",
+        "SELECT repeat('3', 100000)::numeric AS t FROM generate_series(1, 20)",
+    ):
+        with subtests.test(sql=sql):
+            assert _memoria_mb(ejecutar_select, sql) < 0.5
+            celda = ejecutar_select(sql).filas[0][0]
+            assert isinstance(celda, str)
+            assert re.fullmatch(rf"(?s).{{{MAX_CHARS_CELDA}}}…\[\+\d+\]", celda)
+
+
+def test_el_plan_se_lee_linea_a_linea_y_recortado(rol_mcp: str) -> None:
+    rama = "SELECT 1 AS a WHERE repeat('x', 1000000) = current_user"
+    sql = " UNION ALL ".join([rama] * 12)
+    assert _memoria_mb(explicar_select, sql) < 6
+    lineas = [str(fila[0]) for fila in explicar_select(sql).filas]
+    assert sum("…[+" in linea for linea in lineas) == 12
+    assert max(map(len, lineas)) < MAX_CHARS_CELDA + 20
+
+
+def test_el_plan_tiene_tope_de_lineas(rol_mcp: str) -> None:
+    r = explicar_select(" UNION ALL ".join(["SELECT random()"] * 600))
+    assert (r.n_filas, r.truncado) == (500, True)
+
+
+def test_los_valores_normales_llegan_tal_cual(rol_mcp: str, subtests: pytest.Subtests) -> None:
+    """Recortar en el servidor no cambia la forma ni el tipo de lo que cabe."""
+    mil_doscientas = "1" + "0" * 1200
+    casos: list[tuple[str, object]] = [
+        ("1::numeric", 1.0),
+        ("1234567.89::numeric(12,2)", 1234567.89),
+        ("sum(3.3)", 3.3),
+        ("'NaN'::numeric", None),
+        ("'Infinity'::numeric", None),
+        ("NULL::numeric", None),
+        # Miles de decimales siguen siendo un número; lo que no cabe en `float`, texto.
+        ("('0.' || repeat('3', 3000))::numeric", 0.3333333333333333),
+        ("(repeat('9', 300) || '.' || repeat('1', 900))::numeric", 1e300),
+        ("10::numeric ^ 400", "1" + "0" * 400),
+        (f"{mil_doscientas}::numeric", mil_doscientas[:1000] + "…[+201]"),
+        ("ARRAY[1.5, 2]", [1.5, 2]),
+        ("ARRAY[ROW(1, 'a')]", [{"f1": 1, "f2": "a"}]),
+        ("""'{"a": 1.50, "b": [null]}'::jsonb""", {"a": 1.5, "b": [None]}),
+        ("NULL::int[]", None),
+        ("DATE '2026-01-02'", "2026-01-02"),
+        ("TIMESTAMP '2026-01-02 03:04'", "2026-01-02T03:04:00"),
+        ("INTERVAL '25 hours'", "P1DT1H"),
+        ("'1.2.3.4'::inet", "1.2.3.4"),
+        ("1::oid", 1),
+        ("1.1::float8", 1.1),
+        ("true", True),
+        ("pg_sleep(0)", ""),
+        ("'pg_class'::regclass", "pg_class"),
+        ("NULL::text", None),
+        ("NULL::licitaciones", None),
+    ]
+    for expresion, esperado in casos:
+        with subtests.test(expresion=expresion[:60]):
+            ((valor,),) = ejecutar_select(f"SELECT {expresion} AS v").filas
+            assert (valor, type(valor)) == (esperado, type(esperado))
 
 
 def test_tope_de_tiempo_es_de_la_consulta_entera(rol_mcp: str) -> None:

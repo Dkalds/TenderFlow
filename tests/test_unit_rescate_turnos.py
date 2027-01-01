@@ -8,6 +8,7 @@ run que no pudo comprobar o relanzar algo.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -19,7 +20,8 @@ from unittest.mock import patch
 import pytest
 
 from scheduler import rescate_turnos
-from tests.workflows_comun import leer
+from shared import github_actions
+from tests.workflows_comun import leer, runs_de_github
 
 _RAIZ = Path(__file__).resolve().parents[1]
 _AHORA = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
@@ -128,6 +130,28 @@ def test_cuando_relanza_y_cuando_deja_el_run_en_rojo(
     assert resultado is ok
     assert [c.args[1] for c in llamadas] == ["scrape-daily.yml"] * relanza
     assert aviso in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("alta_hace", "relanza"), [(4, False), (6, True)])
+def test_un_run_de_un_pr_no_estrena_el_workflow(alta_hace: int, relanza: bool) -> None:
+    """Sin ninguno propio, el plazo cuenta desde el alta, haya corrido un PR o no."""
+    ajeno = {"id": 1, "event": "pull_request", "created_at": _hace(1).isoformat()}
+
+    def leer_de_github(ruta: str, _token: str) -> bytes:
+        if "/runs?" in ruta:
+            return json.dumps(runs_de_github(ruta, [ajeno])).encode()
+        ficha = {"state": "active", "created_at": _hace(alta_hace).isoformat()}
+        return json.dumps(ficha).encode()
+
+    with (
+        patch.object(github_actions, "_leer", leer_de_github),
+        patch.object(rescate_turnos, "record_event"),
+        patch.object(rescate_turnos, "dispatch_workflow", return_value=True) as dispatch,
+    ):
+        assert rescate_turnos.rescatar(
+            {"scrape-daily.yml": timedelta(hours=5)}, **_REPO, ahora=lambda: _AHORA
+        )
+    assert dispatch.called is relanza
 
 
 def test_cada_workflow_se_decide_por_separado() -> None:

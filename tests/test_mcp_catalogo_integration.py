@@ -147,6 +147,30 @@ def test_grants_aplican_en_postgres(db: ModuleType, rol: str) -> None:
             ).fetchone()
             return bool(fila[0])
 
+        # Columna a columna, cada rol lee lo que dice la etiqueta de su tabla y nada más.
+        legibles: dict[str, dict[str, set[str]]] = {rol: {}, rol_clientes(rol): {}}
+        columnas: dict[str, set[str]] = {}
+        for quien, tabla, columna, puede in c.execute(
+            "SELECT r.rol, t.relname::text, a.attname::text, "
+            "       has_column_privilege(r.rol, t.oid, a.attnum, 'SELECT') "
+            "FROM unnest(%s::text[]) AS r(rol), pg_class t "
+            "JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped "
+            "WHERE t.relnamespace = to_regnamespace(%s) AND t.relkind IN ('r', 'p', 'v', 'm')",
+            (list(legibles), schema),
+        ).fetchall():
+            columnas.setdefault(tabla, set()).add(columna)
+            if puede:
+                legibles[quien].setdefault(tabla, set()).add(columna)
+        segun_etiqueta = {
+            e.tabla: columnas[e.tabla] - set(e.columnas_excluidas)
+            for e in CATALOGO.values()
+            if e.visibilidad is not Visibilidad.OCULTA
+        }
+        assert legibles[rol_clientes(rol)] == segun_etiqueta
+        assert legibles[rol] == {
+            tabla: cols for tabla, cols in segun_etiqueta.items() if not CATALOGO[tabla].de_cliente
+        }
+
         # El de mercado no ve a ningún cliente, ni heredando del que puede asumir.
         assert lee(rol, "licitaciones", "titulo")
         assert not lee(rol, "users", "email")

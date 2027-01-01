@@ -37,12 +37,15 @@ Un proceso y un servidor de autorización, con **dos servidores MCP** dentro:
 | Token atado a | persona | persona **y** organización |
 
 **El perfil lo decide el servidor al autorizar**, y viaja en
-`mcp_oauth_tokens.datos` (`perfil`, `organization_id`), sin migración. Un
-`resource` (RFC 8707) que apunta a `/equipo/mcp`, o una petición que solo pide el
-ámbito de cliente, da un token de cliente. Todo lo demás es administración, que
-sigue exigiendo `is_admin`. Al canjear y al refrescar, perfil, organización y
-ámbito se copian de la fila guardada, nunca de la petición. Un token sin `perfil`
-es de los de antes y es de administración.
+`mcp_oauth_tokens.datos` (`perfil`, `organization_id`), sin migración. Lo dice el
+`resource` (RFC 8707) de la petición, que tiene que ser la URL de uno de los dos
+servidores: con `/equipo/mcp` sale un token de cliente y con `/mcp`, uno de
+administración, que sigue exigiendo `is_admin`. Sin `resource`, o con el de otro
+servidor, `/authorize` contesta `invalid_target`, y cada servidor solo admite los
+tokens pedidos para su URL. Toda vuelta al cliente lleva `iss` (RFC 9207), y los
+metadatos lo anuncian, para que el cliente compruebe qué servidor le contesta. Al
+canjear y al refrescar, perfil, organización y ámbito se copian de la fila guardada,
+nunca de la petición. Un token sin `perfil` es de los de antes y es de administración.
 
 **La separación de herramientas es estructural.** Cada servidor solo registra las
 de su perfil (`HERRAMIENTAS_POR_PERFIL`), y registrar una sin clasificar aborta el
