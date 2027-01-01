@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { TIPO_REAUTENTICACION } from "@/lib/reautenticacion";
 import { respuestaDeContrato } from "@/test/contrato";
+import { respuesta } from "@/test/respuesta-api";
 import { escrituras, montarOps, pedidas } from "./montar-ops";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
+const toast = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }));
+vi.mock("@/lib/toast", () => ({ toast }));
 
 import { UsuariosCard } from "../_components/administracion/usuarios-card";
 
@@ -54,6 +58,29 @@ describe("UsuariosCard", () => {
 
     fireEvent.click(usuario.getByRole("button", { name: `Confirmar: ${accion} a ${email}` }));
     await waitFor(() => expect(escrituras(fetchMock)).toEqual([[metodo, `/api/v1/admin/users/${ruta}`, cuerpo]]));
+  });
+
+  it.each([
+    ["hacer administrador", "ana@tf.es", "No se pudo cambiar el rol"],
+    ["reactivar", "baja@tf.es", "No se pudo cambiar el acceso"],
+  ])("«%s» a %s con la sesión antigua ofrece volver a entrar", async (accion, email, titulo) => {
+    montarOps(
+      <UsuariosCard />,
+      (_url, metodo) =>
+        metodo === "GET" ? USUARIOS : respuesta(403, { type: TIPO_REAUTENTICACION, detail: "Recent authentication." }),
+      true,
+    );
+    const usuario = await fila(email);
+
+    fireEvent.click(usuario.getByRole("button", { name: `${accion[0].toUpperCase() + accion.slice(1)} a ${email}` }));
+    fireEvent.click(usuario.getByRole("button", { name: `Confirmar: ${accion} a ${email}` }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        titulo,
+        expect.objectContaining({ action: expect.objectContaining({ label: "Volver a entrar" }) }),
+      ),
+    );
   });
 
   it("cancelar deja la fila como estaba", async () => {

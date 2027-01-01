@@ -218,11 +218,18 @@ def _persona_consultada(user_id: int, admin: Principal, *, vista: str) -> Usuari
     return user
 
 
+async def _admin_que_nombra(
+    body: SetAdminBody, admin: Principal = Depends(require_admin)
+) -> Principal:
+    """Nombrar a otro pide haber entrado hace poco; quitar el rol, que corta, no."""
+    return await require_recent_session()(admin) if body.is_admin else admin
+
+
 @router.put("/{user_id}/admin")
 def admin_set_admin(
     user_id: int,
     body: SetAdminBody,
-    admin: Principal = Depends(require_admin),
+    admin: Principal = Depends(_admin_que_nombra),
 ) -> StatusOk:
     """Promover/degradar admin de un usuario."""
     if user_id == admin.get("user_id"):
@@ -254,7 +261,7 @@ async def _admin_de_la_accion(
     body: DeactivateBody, admin: Principal = Depends(require_admin)
 ) -> Principal:
     """Lo que ayuda a entrar en una cuenta ajena pide además haber entrado hace poco."""
-    if body.action in ("remove_totp", "send_password_link", "unlock_login"):
+    if body.action in ("remove_totp", "send_password_link", "unlock_login", "reactivate"):
         return await require_recent_session()(admin)
     return admin
 

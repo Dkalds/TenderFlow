@@ -21,6 +21,7 @@ import { ApiError, apiGet, apiMutate } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { adminKeys } from "@/lib/query-keys";
+import { META_SESION_RECIENTE } from "@/lib/reautenticacion";
 
 type AdminUserOut = Schemas["AdminUserOut"];
 
@@ -114,7 +115,7 @@ export function useAdminUsers() {
     // El motivo real viaja en el `detail` de la API, que el aviso global pone
     // de descripción; antes el toast preguntaba «¿Tienes permisos de
     // administrador?» a quien acababa de usarlos.
-    meta: { errorTitle: "No se pudo cambiar el rol" },
+    meta: { ...META_SESION_RECIENTE, errorTitle: "No se pudo cambiar el rol" },
   });
 
   const cambiarAcceso = useMutation({
@@ -126,7 +127,7 @@ export function useAdminUsers() {
       void queryClient.invalidateQueries({ queryKey: adminKeys.invitadosSinAcceso });
       toast.success(HECHO[vars.action]);
     },
-    meta: { errorTitle: "No se pudo cambiar el acceso" },
+    meta: { ...META_SESION_RECIENTE, errorTitle: "No se pudo cambiar el acceso" },
   });
 
   return { users, isLoading, error, refetch: () => void refetch(), toggleAdmin, cambiarAcceso };

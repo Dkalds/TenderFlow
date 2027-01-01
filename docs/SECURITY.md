@@ -441,7 +441,8 @@ corporativo. Las dos dejan auditoría, sin el email ni el dominio.
   una dirección de la lista estática no: las sesiones no se vuelven a comprobar, y siguen
   hasta caducar o hasta que se desactive la cuenta.
 - **Conceder un acceso pide la sesión reciente del administrador**: una clave de API no basta.
-  Tampoco para mandar un enlace de contraseña ni para quitar un bloqueo de inicio de sesión
+  Tampoco para mandar un enlace de contraseña, quitar un bloqueo de inicio de sesión,
+  reactivar una cuenta ni hacer administrador a alguien
   ([RFC 2026-12-31](rfc/2026-12-31-rfc-acciones-de-acceso-del-administrador.md)).
 - **Direcciones**: un único `@` con algo a cada lado (`oauth_email_parts`); lo demás se
   deniega. El dominio de un proveedor de correo público o desechable (`dominio_abierto`, en

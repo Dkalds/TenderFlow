@@ -412,7 +412,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   que no tienen dueño, cuándo caducan y cuándo se usaron— y revoca una, con
   confirmación.
 - Busca a una persona, le da o le quita el rol y el acceso, y anonimiza una
-  cuenta ya desactivada, con aviso de que no se deshace.
+  cuenta ya desactivada, con aviso de que no se deshace. Dar el rol o reactivar
+  la cuenta pide haber entrado hace poco; si no, el aviso ofrece volver a entrar.
 - Lee qué han hecho los administradores —quién cambió qué y cuándo— y comprueba
   que el registro no se ha alterado.
 - Ve los reportes de dato que mandan los usuarios con su comentario y en qué

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -23,7 +24,8 @@ _CREDENCIALES = {
 
 @pytest.fixture()
 def client() -> Iterator[TestClient]:
-    with autenticado_como(principal_de_sesion(1, is_admin=True)):
+    ahora = datetime.now(UTC).isoformat()
+    with autenticado_como(principal_de_sesion(1, is_admin=True, authenticated_at=ahora)):
         yield TestClient(app)
 
 

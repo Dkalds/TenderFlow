@@ -19,7 +19,7 @@ from db.rate_limits import is_mfa_locked_out, record_failed_login, record_failed
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.watchlist import WatchlistRepository
 from db.totp import has_confirmed_totp
-from db.users import deactivate_user, set_admin
+from db.users import deactivate_user, get_user_by_id, set_admin
 from services import password_reset
 from services.watchlist_rules import WatchlistRule, create_rule
 from shared.audit_events import AUTH_LOGIN_FAILED
@@ -360,12 +360,7 @@ def test_si_quitar_los_dos_pasos_falla_a_mitad_se_puede_repetir(admin, correos, 
     assert (correos.call_count, len(_auditoria("user.totp_removed"))) == (1, 1)
 
 
-@pytest.mark.parametrize("accion", ["remove_totp", "send_password_link", "unlock_login"])
-def test_ayudar_a_entrar_en_una_cuenta_pide_haber_entrado_hace_poco(
-    admin, correos, con_acceso, accion
-):
-    con_acceso.add("ana@cliente.example")
-    ana = _con_dos_pasos("ana@cliente.example")
+def _sesion_antigua(admin: Sesion) -> None:
     hace_mucho = datetime.now(UTC) - timedelta(
         seconds=settings.SENSITIVE_ACTION_MAX_AGE_SECONDS + 60
     )
@@ -374,6 +369,15 @@ def test_ayudar_a_entrar_en_una_cuenta_pide_haber_entrado_hace_poco(
             "UPDATE sessions SET created_at = %s WHERE user_id = %s",
             (hace_mucho.isoformat(), admin.user_id),
         )
+
+
+@pytest.mark.parametrize("accion", ["remove_totp", "send_password_link", "unlock_login"])
+def test_ayudar_a_entrar_en_una_cuenta_pide_haber_entrado_hace_poco(
+    admin, correos, con_acceso, accion
+):
+    con_acceso.add("ana@cliente.example")
+    ana = _con_dos_pasos("ana@cliente.example")
+    _sesion_antigua(admin)
 
     respuesta = _accion(admin, ana.user_id, accion)
 
@@ -402,6 +406,37 @@ def test_una_clave_de_api_de_administrador_no_ayuda_a_entrar_en_una_cuenta(
     assert respuesta.status_code == 403
     assert has_confirmed_totp(ana.user_id)
     correos.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("metodo", "ruta", "cuerpo"),
+    [("PUT", "admin", {"is_admin": True}), ("POST", "deactivate", {"action": "reactivate"})],
+    ids=["nombrar-administrador", "reactivar"],
+)
+def test_nombrar_administrador_y_reactivar_piden_haber_entrado_hace_poco(
+    admin, metodo, ruta, cuerpo
+):
+    ana = crear_usuario("ana@cliente.example")
+    deactivate_user(ana)
+    url = f"/api/v1/admin/users/{ana}/{ruta}"
+    clave = clave_de_prueba("ops", scopes="*", user_id=admin.user_id)
+    _sesion_antigua(admin)
+
+    con_clave = TestClient(admin.client.app).request(
+        metodo, url, json=cuerpo, headers={"X-API-Key": clave}
+    )
+    con_sesion = admin.put if metodo == "PUT" else admin.post
+    antigua = con_sesion(url.removeprefix("/api/v1"), json=cuerpo)
+
+    assert (con_clave.status_code, antigua.status_code) == (403, 403)
+    assert antigua.json()["type"].endswith("/errors/reauthentication-required")
+    persona = get_user_by_id(ana, include_deactivated=True)
+    assert persona is not None
+    assert not persona["is_admin"]
+    assert persona["deactivated_at"] is not None
+    # Lo que corta no espera a que nadie vuelva a entrar.
+    assert admin.put(f"/admin/users/{ana}/admin", json={"is_admin": False}).status_code == 200
+    assert _accion(admin, ana, "deactivate").status_code == 200
 
 
 def test_la_ficha_dice_que_su_correo_esta_suspendido_y_una_accion_que_no_existe_se_rechaza(admin):
