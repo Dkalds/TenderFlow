@@ -18,6 +18,11 @@ import { fila, FILAS, HOY } from "./fixtures";
 const LLENA =
   "tecnologia=SAP%2CORACLE&sin_ccaa=Catalu%C3%B1a&importe_min=100000&score_min=75&orden=importe.desc%2Ccierre&grupo=cierre&cols=organo%2Cimporte";
 
+const COMUNIDAD_DE = new Map([
+  ["Barcelona", "Cataluña"],
+  ["Huesca", "Aragón"],
+]);
+
 describe("la vista en la URL", () => {
   it("la pantalla sin tocar no escribe nada", () => {
     const inicial = leerEstado(() => null);
@@ -43,10 +48,26 @@ describe("la vista en la URL", () => {
   });
 
   it("al resto de la API solo viaja lo que entiende", () => {
-    expect(paramsComunes(estadoDeConsulta(LLENA).filtros)).toEqual({
+    expect(paramsComunes(estadoDeConsulta(LLENA).filtros, COMUNIDAD_DE)).toEqual({
       tecnologia: "SAP,ORACLE",
       importe_min: "100000",
     });
+  });
+
+  it.each([
+    ["ccaa=Cataluña", { ccaa: "Cataluña" }, null],
+    ["provincia=Barcelona", { provincia: "Barcelona" }, null],
+    ["ccaa=Cataluña&provincia=Barcelona", { ccaa: "Cataluña", provincia: "Barcelona" }, null],
+    // El resto de la API exige las dos cosas a la vez: con las provincias basta…
+    ["ccaa=Cataluña&provincia=Barcelona,Huesca", { provincia: "Barcelona,Huesca" }, null],
+    // …y si no se puede decir lo mismo, de más y avisando, nunca de menos.
+    ["ccaa=Madrid&provincia=Barcelona", { ccaa: "Madrid,Cataluña" }, "provincia"],
+  ])("el lugar que viaja deja dentro todo lo que se veía: «%s»", (consulta, comunes, perdido) => {
+    const { filtros } = estadoDeConsulta(consulta);
+    expect(paramsComunes(filtros, COMUNIDAD_DE)).toEqual(comunes);
+    expect(avisoDeCerradas(filtros, COMUNIDAD_DE)).toBe(
+      perdido && `En las cerradas no se aplica el filtro de ${perdido}.`,
+    );
   });
 
   it.each([
@@ -59,19 +80,20 @@ describe("la vista en la URL", () => {
       "órgano, tipo de contrato, cierre, «sin dato» ni «sin importe»",
     ],
   ])("y al pasar a las cerradas se dice lo que no: «%s»", (consulta, perdido) => {
-    expect(avisoDeCerradas(estadoDeConsulta(consulta).filtros)).toBe(
+    expect(avisoDeCerradas(estadoDeConsulta(consulta).filtros, COMUNIDAD_DE)).toBe(
       `En las cerradas no se aplica el filtro de ${perdido}.`,
     );
   });
 
   it("si no se pierde nada, no avisa", () => {
-    expect(avisoDeCerradas(estadoDeConsulta("tecnologia=SAP&importe_min=5000&q=erp&orden=cierre").filtros)).toBeNull();
+    const { filtros } = estadoDeConsulta("tecnologia=SAP&importe_min=5000&q=erp&orden=cierre");
+    expect(avisoDeCerradas(filtros, COMUNIDAD_DE)).toBeNull();
   });
 });
 
 describe("vistas guardadas", () => {
   it("guarda y abre la vista entera, y deja el ámbito para las demás pantallas", () => {
-    const json = vistaDeEstado(estadoDeConsulta(LLENA));
+    const json = vistaDeEstado(estadoDeConsulta(LLENA), COMUNIDAD_DE);
     expect(JSON.parse(json)).toMatchObject({ tecnologias: ["SAP", "ORACLE"], ccaas: [], importeMin: 100_000 });
     expect(consultaDe(estadoDeVista(json)!)).toBe(consultaDe(estadoDeConsulta(LLENA)));
   });

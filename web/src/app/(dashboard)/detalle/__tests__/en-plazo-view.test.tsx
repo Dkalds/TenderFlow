@@ -3,7 +3,7 @@
  * muevan juntos. Todo va de verdad (los menús, la lectura de la frase, las consultas)
  * salvo la API y las piezas que ya prueba la ficha.
  */
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useDensity } from "@/lib/density";
@@ -148,6 +148,7 @@ beforeEach(() => {
     const { pathname, searchParams } = new URL(ruta, "http://x");
     if (pathname.endsWith("/licitaciones/en-plazo")) return enPlazo();
     if (pathname.endsWith("/licitaciones/cursor")) return buscar(searchParams);
+    if (pathname.endsWith("/meta/filters")) return { provincia: [{ nombre: "Huelva", ccaa: "Andalucía" }] };
     if (pathname.endsWith("/etiquetas")) return [{ id: 7, nombre: "Urgente", color: "#dc2626" }];
     const id = /\/licitaciones\/([^/]+)$/.exec(pathname)?.[1];
     return id ? { ...ITEMS.find((item) => item.id_externo === id), id_externo: id } : [];
@@ -749,6 +750,16 @@ describe("EnPlazoView: cuando no hay lista", () => {
     expect(await boton("Quitar «con tu etiqueta Urgente»", vacio)).toBeInTheDocument();
     expect(await boton("Quitar el texto «campus»", vacio)).toBeInTheDocument();
     expect(screen.queryByText("Quitando uno de los filtros sí hay.")).not.toBeInTheDocument();
+  });
+
+  it("de una provincia, el aviso solo si es de las que se pueden vigilar", async () => {
+    pintar("?provincia=Huelva");
+    expect(await screen.findByRole("link", { name: "Avísame cuando salga una" })).toBeInTheDocument();
+    cleanup();
+    pintar("?provincia=Murcia");
+    expect(await screen.findByText("Ninguna licitación abierta cumple todo eso")).toBeInTheDocument();
+    await waitFor(() => expect(pedidas(api, "/meta/filters")).toHaveLength(2));
+    expect(screen.queryByRole("link", { name: "Avísame cuando salga una" })).not.toBeInTheDocument();
   });
 
   it.each(["sin_tecnologia=SAP", "fecha_desde=2026-12-31&tecnologia=ORACLE"])(

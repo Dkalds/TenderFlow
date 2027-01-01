@@ -1,6 +1,7 @@
 /** Ordenar y agrupar lo que está en plazo. Funciones puras, sin React. */
 import { formatDia, formatNumber } from "@/lib/utils";
 import {
+  conCorte,
   conTramo,
   conValor,
   diaDeNumero,
@@ -120,13 +121,28 @@ export interface Grupo {
   solo: ((filtros: Filtros) => Filtros) | null;
 }
 
-/** El filtro que deja solo un grupo. */
+/** El filtro que deja solo un grupo, con lo que ya lo acotara. */
 function soloEl(por: AgruparPor, clave: string, filas: readonly Fila[]): Grupo["solo"] {
   if (por === "importe") {
     const i = IMPORTES.findIndex(([, titulo]) => titulo === clave);
     if (i < 0) return null;
     // Hasta el céntimo de antes: el tramo siguiente empieza en la cifra redonda.
-    return (filtros) => conTramo(filtros, por, [IMPORTES[i][0] || null, i ? IMPORTES[i - 1][0] - 0.01 : null]);
+    const tope = i ? IMPORTES[i - 1][0] - 0.01 : Infinity;
+    return (filtros) => {
+      const [desde, hasta] = filtros.tramos.importe;
+      const max = Math.min(hasta ?? Infinity, tope);
+      const tramo = [Math.max(desde ?? 0, IMPORTES[i][0]) || null, max === Infinity ? null : max] as const;
+      return { ...conTramo(filtros, por, tramo), conSinImporte: false };
+    };
+  }
+  if (por === "ccaa") {
+    return (filtros) => {
+      const { si, no } = filtros.cortes.provincia;
+      const suyas = si.filter((p) => p === SIN_DATO || filas[0].provincias.has(p));
+      // Sin ninguna provincia suya entre las elegidas, el grupo es la comunidad entera.
+      const acota = suyas.some((p) => p !== SIN_DATO) || suyas.length === si.length;
+      return conCorte(conValor(filtros, por, clave, "solo"), "provincia", { si: acota ? suyas : [], no });
+    };
   }
   if (por === "cierre") {
     const dias = filas.flatMap((fila) => fila.medidas.cierre ?? []);

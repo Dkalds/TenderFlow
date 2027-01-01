@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { diaNumero, pasa, SIN_FILTROS } from "../filtros";
+import { estadoDeConsulta } from "../estado";
+import { diaNumero, pasa } from "../filtros";
 import {
   agrupar,
   alPulsar,
@@ -11,7 +12,7 @@ import {
   ORDEN_INICIAL,
   semanaDeCierre,
 } from "../orden";
-import { fila, FILAS, HOY, ids, rotulo } from "./fixtures";
+import { fila, FILAS, HOY, ids, LUGARES, rotulo } from "./fixtures";
 
 const dia = (iso: string) => diaNumero(iso)!;
 
@@ -110,10 +111,26 @@ describe("agrupar", () => {
   });
 
   it.each(["tecnologia", "ccaa", "importe", "cierre", "organo"] as const)(
-    "«Ver solo» un grupo por %s deja justo sus licitaciones",
+    "«Ver solo» un grupo por %s deja justo sus licitaciones, haya los filtros que haya",
     (por) => {
-      for (const { solo, filas } of agrupar(FILAS, por, HOY, rotulo)) {
-        if (solo) expect(ids(FILAS.filter((f) => pasa(f, solo(SIN_FILTROS))))).toBe(ids(filas));
+      for (const consulta of [
+        "",
+        "importe_min=50000&sin_importe=1",
+        "importe_max=150000&tecnologia=SAP,MICROSOFT",
+        "ccaa=Madrid&provincia=Barcelona",
+        "ccaa=Cataluña&provincia=Barcelona&vacios=provincia",
+        "ccaa=Madrid&provincia=Barcelona&vacios=provincia",
+        "provincia=Girona,Madrid",
+        "vacios=provincia",
+      ]) {
+        const { filtros } = estadoDeConsulta(consulta);
+        for (const todas of [FILAS, LUGARES]) {
+          const salen = todas.filter((f) => pasa(f, filtros));
+          for (const { clave, solo, filas } of agrupar(salen, por, HOY, rotulo)) {
+            const quedan = solo && ids(todas.filter((f) => pasa(f, solo(filtros))));
+            if (solo) expect([consulta, clave, quedan]).toEqual([consulta, clave, ids(filas)]);
+          }
+        }
       }
     },
   );

@@ -135,8 +135,11 @@ def test_cada_nuts3_tiene_su_provincia_con_el_nombre_del_catalogo() -> None:
     ("nuts", "publicada", "esperada"),
     [
         ("ES511", None, "Barcelona"),
+        ("ES212", "Guipúzcoa", "Gipuzkoa"),
+        ("ES213", "Vizcaya", "Bizkaia"),
         ("ES523", "Valencia/València", "Valencia"),
         ("ES30", "Comunidad de Madrid", "Madrid"),
+        ("ES3", "COMUNIDAD DE MADRID", "Madrid"),
         (" es300 ", "Madrid", "Madrid"),
         # Abarcan varias provincias, o ninguna.
         ("ES51", None, None),
@@ -145,7 +148,13 @@ def test_cada_nuts3_tiene_su_provincia_con_el_nombre_del_catalogo() -> None:
         ("ES", "España", None),
         ("ESZZZ", "Extra-Regio NUTS 3", None),
         ("ES511||ES513", None, None),
+        # Los que no están en la tabla no dicen nada en contra de lo publicado.
+        ("ES53", "Illes Balears", "Illes Balears"),
+        ("ES702", "Santa Cruz de Tenerife", "Tenerife"),
+        ("BE100", "Bruxelles", "Bruxelles"),
         (None, " Sevilla ", "Sevilla"),
+        (None, "Coruña, A", "A Coruña"),
+        (None, "Gran Canaria", "Gran Canaria"),
         ("", "", None),
         (None, None, None),
     ],

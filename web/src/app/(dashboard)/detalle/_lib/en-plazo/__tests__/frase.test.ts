@@ -88,7 +88,15 @@ describe("leer una frase", () => {
     expect(lee("SAP 2026 a 2027").filtros).toMatchObject({ q: "2026 2027", tramos: { importe: [null, null] } });
     expect(lee("desde 2027 Madrid").filtros.tramos.importe).toEqual([null, null]);
     expect(lee("más de 2000 €").filtros.tramos.importe).toEqual([2000, null]);
+    expect(lee("entre 2000 y 5000 €").filtros.tramos.importe).toEqual([2000, 5000]);
+    expect(lee("de 2000 € a 5000").filtros.tramos.importe).toEqual([2000, 5000]);
+    expect(lee("entre 2026 y 2027").filtros.tramos.importe).toEqual([null, null]);
   });
+
+  it.each(["expediente 1234-5678", "4400-12345", "1500 a 3000 usuarios"])(
+    "dos números sin unidad ni moneda no son un importe: «%s»",
+    (frase) => expect(lee(frase).filtros.tramos.importe).toEqual([null, null]),
+  );
 
   it.each([
     ["cierran hoy", [null, "2026-12-31"]],
@@ -117,6 +125,16 @@ describe("leer una frase", () => {
     ["el jueves", ["2026-12-31", "2026-12-31"]],
     ["antes del jueves", [null, "2027-01-06"]],
     ["hasta el miércoles", [null, "2027-01-06"]],
+    ["el jueves que viene", ["2027-01-07", "2027-01-07"]],
+    ["el próximo jueves", ["2027-01-07", "2027-01-07"]],
+    ["desde el lunes hasta el viernes", ["2027-01-04", "2027-01-08"]],
+    ["que cierren entre el lunes y el viernes", ["2027-01-04", "2027-01-08"]],
+    // Con la fecha detrás, el día de la semana sobra.
+    ["antes del viernes 15 de enero", [null, "2027-01-14"]],
+    ["el martes, 12 de enero", ["2027-01-12", "2027-01-12"]],
+    ["entre el lunes 4 de enero y el viernes 8 de enero", ["2027-01-04", "2027-01-08"]],
+    ["entre el 3 y el 9 de enero", ["2027-01-03", "2027-01-09"]],
+    ["del 28 de diciembre al 8 de enero", ["2026-12-28", "2027-01-08"]],
   ])("el plazo de «%s»", (frase, esperado) => expect(cierre(frase)).toEqual(esperado));
 
   it.each(["en menos de 15 días SAP", "en 15 días o menos SAP"])(
@@ -173,6 +191,9 @@ describe("sumar a lo que ya había", () => {
     const f = sumarLectura(antes, lee("solo Cataluña"));
     expect(f.cortes.ccaa.si).toEqual(["Cataluña"]);
     expect(f.tramos.importe).toEqual([1e5, null]);
+    // La provincia que hubiera también se suma al lugar: con «solo», se va.
+    const conHuesca = conValor(SIN_FILTROS, "provincia", "Huesca", "alterna");
+    expect(sumarLectura(conHuesca, lee("solo Cataluña")).cortes.provincia.si).toEqual([]);
   });
 });
 
