@@ -5,7 +5,9 @@ from __future__ import annotations
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
+from urllib.parse import urlencode
 
+import httpx2 as httpx
 import pytest
 
 from db.database import connect
@@ -258,13 +260,16 @@ def test_todas_las_provincias_del_catalogo_se_pueden_vigilar(client, auth):
         exigir(client.post(f"{_RUTA}/preview", json=criterio, headers=auth))
 
 
-@pytest.mark.parametrize(("metodo", "aceptados"), [("GET", {200, 303}), ("POST", {200})])
-def test_el_enlace_de_baja_pausa_solo_las_reglas_de_quien_lo_recibio(client, metodo, aceptados):
+def test_la_baja_pausa_solo_las_reglas_de_quien_recibio_el_enlace_y_solo_al_confirmarla(
+    client, monkeypatch
+):
     """Escribe sin sesión, autorizado solo por la firma: la de Ana no vale para Berta.
 
-    El GET es quien pulsa el pie del digest; el POST, el cliente de correo, que no
-    sigue redirecciones (RFC 8058).
+    El GET es el enlace del pie, que también abren los filtros de correo: solo lleva a la
+    página que confirma. El POST es esa página o el cliente de correo, que no sigue
+    redirecciones (RFC 8058).
     """
+    monkeypatch.setattr("config.settings.CORS_ALLOWED_ORIGINS", "https://app.example.test")
     ana, berta = crear_usuario("ana@example.test"), crear_usuario("berta@example.test")
     for persona in (ana, berta):
         create_rule(persona, WatchlistRule(keyword="SAP"))
@@ -273,17 +278,22 @@ def test_el_enlace_de_baja_pausa_solo_las_reglas_de_quien_lo_recibio(client, met
     claves = {int(fila[0]): str(fila[1]) for fila in filas}
     firma_de_ana = token_de_baja(claves[ana])
 
-    def baja(persona: int) -> int:
+    def baja(metodo: str, persona: int) -> httpx.Response:
         params = {"k": claves[persona], "t": firma_de_ana}
-        return client.request(
-            metodo, f"{_RUTA}/baja", params=params, follow_redirects=False
-        ).status_code
+        return client.request(metodo, f"{_RUTA}/baja", params=params, follow_redirects=False)
 
     def activas() -> list[bool]:
         return [list_rules(persona)[0].active for persona in (ana, berta)]
 
-    assert baja(berta) == 403
+    abierto = baja("GET", ana)
+    assert abierto.status_code == 303
+    assert abierto.headers["location"] == "https://app.example.test/baja-correo?" + urlencode(
+        {"k": claves[ana], "t": firma_de_ana}
+    )
     assert activas() == [True, True]
 
-    assert baja(ana) in aceptados
+    exigir(baja("POST", berta), 403)
+    assert activas() == [True, True]
+
+    exigir(baja("POST", ana))
     assert activas() == [False, True]

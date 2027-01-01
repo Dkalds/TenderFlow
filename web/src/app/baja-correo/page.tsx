@@ -1,7 +1,7 @@
 /**
- * Confirma la baja de un correo con los datos firmados de su enlace, los mismos de
- * `/watchlist/rules/baja` y `/notifications/baja`. Abrirla no cambia nada: la baja
- * la hace el botón, con el `POST` de esas rutas.
+ * Adonde lleva el enlace de baja del pie de un correo: la API redirige aquí
+ * (`GET /watchlist/rules/baja` y `GET /notifications/baja`) con los datos firmados
+ * del enlace. Abrirla no cambia nada: la baja la hace el botón, con el `POST`.
  */
 
 import { ConfirmarBaja } from "./_components/confirmar-baja";

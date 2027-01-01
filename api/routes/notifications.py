@@ -47,6 +47,7 @@ from db.notifications import (
 )
 from observability.logging import get_logger
 from services.analytics.resumen import ResumenHoyFilters, get_resumen_hoy
+from services.app_urls import url_de_confirmar_baja
 from shared.dto import DESCRIPCION_GRANDES_EN_PLAZO, StatusOk
 from shared.identity import Principal
 
@@ -314,48 +315,68 @@ async def post_mark_alerts_read(
 # ── Baja de un tipo de notificación desde el correo ─────────────────────────
 
 
-def _apagar_por_enlace(user_id: int, tipo: str, token: str) -> tuple[bool, str | None]:
+def _apagar_por_enlace(user_id: int, tipo: str, token: str) -> bool:
     """Verifica la firma y apaga el canal ``email`` de ese tipo.
 
-    Devuelve ``(firma_valida, destino)`` en vez de lanzar: la ``HTTPException``
+    Devuelve si la firma vale en vez de lanzar: la ``HTTPException``
     es del handler y no del trabajo despachado al threadpool. Firma y escritura
     van en el mismo salto porque la primera es HMAC (CPU) y la segunda una
     escritura, y las dos en el event loop lo bloquearían.
     """
     from db.repositories.notification_preferences import TIPOS, apagar_canal
-    from services.app_urls import url_absoluta
     from services.email_digest import verificar_token_de_baja_de_tipo
 
     if tipo not in {t for t, _ in TIPOS}:
-        return False, None
+        return False
     if not verificar_token_de_baja_de_tipo(user_id, tipo, token):
-        return False, None
+        return False
     # Sólo el canal `email`: quien se da de baja del correo no está pidiendo
     # dejar de verlo en la aplicación. Y `apagar_canal` y no `guardar_varias`, porque
     # la preferencia de una organización concreta gana sobre la global: apagar
     # sólo la global dejaba el enlace sin efecto para quien tuviera una.
     apagar_canal(user_id, tipo=tipo, canal="email")
-    return True, url_absoluta("/mi-perfil?vista=avisos&baja=1")
+    return True
 
 
 @router.get(
     "/baja",
-    response_model=StatusOk,
-    summary="Dejar de recibir por correo un tipo de notificación",
-    responses={
-        303: {"description": "Redirige a los Avisos de Mi perfil con el tipo ya apagado"},
-        403: {"description": "Firma inválida o tipo desconocido"},
-    },
+    response_class=RedirectResponse,
+    status_code=status.HTTP_303_SEE_OTHER,
+    summary="Ir a la página que confirma la baja de un tipo de correo",
 )
-async def baja_de_tipo(
+def baja_de_tipo(
     u: int = Query(..., ge=1, description="Usuario"),
     tipo: str = Query(..., min_length=3, max_length=60, description="Tipo de notificación"),
     t: str = Query(..., min_length=8, max_length=200, description="Firma HMAC (kid.sig)"),
-) -> Any:
+) -> RedirectResponse:
+    """Destino del enlace del pie del correo: no cambia nada, lleva a confirmarlo.
+
+    Los filtros de correo abren los enlaces antes que la persona, así que la baja
+    la hace el ``POST``, con el botón de esa página. Sin sesión a propósito: quien
+    quiere dejar de recibir un correo no quiere antes hacer login.
+    """
+    return RedirectResponse(
+        url_de_confirmar_baja({"u": u, "tipo": tipo, "t": t}),
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post(
+    "/baja",
+    response_model=StatusOk,
+    summary="Dejar de recibir por correo un tipo de notificación (y RFC 8058)",
+    responses={403: {"description": "Firma inválida o tipo desconocido"}},
+)
+async def baja_de_tipo_un_clic(
+    u: int = Query(..., ge=1, description="Usuario"),
+    tipo: str = Query(..., min_length=3, max_length=60, description="Tipo de notificación"),
+    t: str = Query(..., min_length=8, max_length=200, description="Firma HMAC (kid.sig)"),
+) -> StatusOk:
     """Apaga el correo de **un** tipo, y nada más.
 
-    Sin sesión a propósito: quien quiere dejar de recibir un correo no quiere
-    antes hacer login. Lo que autoriza es la firma de ``(user_id, tipo)``.
+    La llaman el botón de ``/baja-correo`` y el cliente de correo. Sin sesión:
+    autoriza la firma de ``(user_id, tipo)``. RFC 8058 exige responder 2xx y **no**
+    redirigir: el cliente no sigue la redirección y daría la baja por fallida.
 
     Existe porque la baja del digest (``/watchlist/rules/baja``) pausa **todas
     las reglas de watchlist**, y el informe semanal salió apuntando ahí: pulsar
@@ -364,33 +385,7 @@ async def baja_de_tipo(
     ``notification_preferences``. Un enlace de baja que da de baja de otra cosa
     es peor que no tener enlace.
     """
-    valida, destino = await run_db(_apagar_por_enlace, u, tipo, t)
-    if not valida:
+    if not await run_db(_apagar_por_enlace, u, tipo, t):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Enlace no válido.")
     log.info("notificacion_baja", user_id=u, tipo=tipo)
-    if destino:
-        return RedirectResponse(destino, status_code=status.HTTP_303_SEE_OTHER)
-    return StatusOk(status="ok")
-
-
-@router.post(
-    "/baja",
-    response_model=StatusOk,
-    summary="Baja en un clic desde el cliente de correo (RFC 8058)",
-    responses={403: {"description": "Firma inválida o tipo desconocido"}},
-)
-async def baja_de_tipo_un_clic(
-    u: int = Query(..., ge=1, description="Usuario"),
-    tipo: str = Query(..., min_length=3, max_length=60, description="Tipo de notificación"),
-    t: str = Query(..., min_length=8, max_length=200, description="Firma HMAC (kid.sig)"),
-) -> StatusOk:
-    """La misma baja que el GET, para el ``POST`` del cliente de correo.
-
-    RFC 8058 exige responder 2xx y **no** redirigir: el cliente no sigue la
-    redirección y daría la baja por fallida.
-    """
-    valida, _destino = await run_db(_apagar_por_enlace, u, tipo, t)
-    if not valida:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Enlace no válido.")
-    log.info("notificacion_baja_un_clic", user_id=u, tipo=tipo)
     return StatusOk(status="ok")

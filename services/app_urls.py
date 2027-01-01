@@ -14,7 +14,7 @@ ninguno, por eso las funciones devuelven ``None`` antes que inventar un host.
 
 from __future__ import annotations
 
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
 from config import settings
 
@@ -42,3 +42,12 @@ def url_absoluta(path: str) -> str | None:
     if base is None:
         return None
     return f"{base}{path if path.startswith('/') else '/' + path}"
+
+
+def url_de_confirmar_baja(datos: dict[str, str | int]) -> str:
+    """Página de la web que confirma una baja con los ``datos`` firmados del enlace.
+
+    Sin origen conocido es relativa: el enlace del correo llega por la web.
+    """
+    ruta = f"/baja-correo?{urlencode(datos)}"
+    return url_absoluta(ruta) or ruta

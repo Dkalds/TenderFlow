@@ -4482,11 +4482,22 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Dejar de recibir por correo un tipo de notificación
+         * Ir a la página que confirma la baja de un tipo de correo
+         * @description Destino del enlace del pie del correo: no cambia nada, lleva a confirmarlo.
+         *
+         *     Los filtros de correo abren los enlaces antes que la persona, así que la baja
+         *     la hace el ``POST``, con el botón de esa página. Sin sesión a propósito: quien
+         *     quiere dejar de recibir un correo no quiere antes hacer login.
+         */
+        get: operations["baja_de_tipo_api_v1_notifications_baja_get"];
+        put?: never;
+        /**
+         * Dejar de recibir por correo un tipo de notificación (y RFC 8058)
          * @description Apaga el correo de **un** tipo, y nada más.
          *
-         *     Sin sesión a propósito: quien quiere dejar de recibir un correo no quiere
-         *     antes hacer login. Lo que autoriza es la firma de ``(user_id, tipo)``.
+         *     La llaman el botón de ``/baja-correo`` y el cliente de correo. Sin sesión:
+         *     autoriza la firma de ``(user_id, tipo)``. RFC 8058 exige responder 2xx y **no**
+         *     redirigir: el cliente no sigue la redirección y daría la baja por fallida.
          *
          *     Existe porque la baja del digest (``/watchlist/rules/baja``) pausa **todas
          *     las reglas de watchlist**, y el informe semanal salió apuntando ahí: pulsar
@@ -4494,15 +4505,6 @@ export interface paths {
          *     persona y el informe seguía llegando, porque su opt-out está en
          *     ``notification_preferences``. Un enlace de baja que da de baja de otra cosa
          *     es peor que no tener enlace.
-         */
-        get: operations["baja_de_tipo_api_v1_notifications_baja_get"];
-        put?: never;
-        /**
-         * Baja en un clic desde el cliente de correo (RFC 8058)
-         * @description La misma baja que el GET, para el ``POST`` del cliente de correo.
-         *
-         *     RFC 8058 exige responder 2xx y **no** redirigir: el cliente no sigue la
-         *     redirección y daría la baja por fallida.
          */
         post: operations["baja_de_tipo_un_clic_api_v1_notifications_baja_post"];
         delete?: never;
@@ -7035,20 +7037,21 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Pausar todas las reglas desde el enlace del pie de un digest
-         * @description Pausa las reglas de quien pulsa el enlace de baja del digest.
+         * Ir a la página que confirma la baja de las alertas
+         * @description Destino del enlace del pie del digest: no cambia nada, lleva a confirmarlo.
          *
-         *     Sin sesión a propósito: quien quiere dejar de recibir correo no quiere
-         *     antes hacer login. Lo que autoriza es la firma HMAC de la clave (ver
-         *     ``services/email_digest.py``). No borra nada —las reglas quedan en pausa
-         *     y se reactivan desde Mi Watchlist— y por eso, cuando se conoce el sitio,
-         *     responde con una redirección a esa pantalla en vez de con JSON.
+         *     Los filtros de correo abren los enlaces antes que la persona, así que la baja
+         *     la hace el ``POST``, con el botón de esa página. Sin sesión a propósito: quien
+         *     quiere dejar de recibir correo no quiere antes hacer login.
          */
         get: operations["baja_alertas_api_v1_watchlist_rules_baja_get"];
         put?: never;
         /**
-         * Baja en un clic desde el cliente de correo (RFC 8058)
-         * @description La misma baja que el GET, para el POST que hace el cliente de correo.
+         * Pausar todas las reglas de quien recibió el enlace (y RFC 8058)
+         * @description Pausa las reglas: el botón de ``/baja-correo`` o el cliente de correo.
+         *
+         *     Sin sesión: autoriza la firma HMAC de la clave (``services/email_digest.py``).
+         *     No borra nada, las reglas se reactivan desde Mi Watchlist.
          *
          *     Los digests salen con ``List-Unsubscribe: <esta URL>`` y
          *     ``List-Unsubscribe-Post: List-Unsubscribe=One-Click``
@@ -7056,7 +7059,6 @@ export interface paths {
          *     con un ``POST`` a la URL, cuerpo ``List-Unsubscribe=One-Click`` y sin
          *     cookies ni sesión; RFC 8058 exige responder 2xx y **no** redirigir, porque
          *     el cliente de correo no sigue la redirección y daría la baja por fallida.
-         *     Autoriza lo mismo que el GET: la firma HMAC de la clave.
          */
         post: operations["baja_alertas_un_clic_api_v1_watchlist_rules_baja_post"];
         delete?: never;
@@ -35234,29 +35236,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StatusOk"];
-                };
-            };
-            /** @description Redirige a los Avisos de Mi perfil con el tipo ya apagado */
             303: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Firma inválida o tipo desconocido */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
             422: {
@@ -42533,29 +42517,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StatusOk"];
-                };
-            };
-            /** @description Redirige a Mi Watchlist con las reglas ya pausadas */
             303: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Firma inválida */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
             422: {

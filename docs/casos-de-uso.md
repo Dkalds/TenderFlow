@@ -367,7 +367,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Vigila una empresa y le llega un correo cuando gana algo o cuando uno de sus
   contratos entra en los 90 días antes de vencer: como mucho una vez al día por
   empresa, y cada vencimiento una sola vez. El correo trae un enlace que lo
-  apaga sin iniciar sesión; la empresa sigue vigilada.
+  apaga, con un botón que lo confirma y sin iniciar sesión; la empresa sigue
+  vigilada.
 
 ### CU-19 — Gobernar mi cuenta: preferencias, sesiones y contraseña
 
@@ -386,7 +387,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   relevo no le pueden llegar (ya no está en la organización, también está en pausa o
   tiene apagado ese correo), los plazos le siguen llegando.
 - Cada aviso que llega por correo, suelto o dentro del resumen diario, trae un
-  enlace que apaga ese aviso y ningún otro, sin iniciar sesión.
+  enlace que apaga ese aviso y ningún otro, tras confirmarlo y sin iniciar sesión.
 - Ve sus sesiones abiertas, con la actual marcada, y cierra una o todas las
   demás sin salir de la suya.
 - Ve las aplicaciones que consultan Outvey en su nombre y desconecta la que

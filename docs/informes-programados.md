@@ -74,8 +74,8 @@ informe del lunes al martes es cambiar de día, no pedir dos.
   interruptores: `notification_preferences`, tipo `informe_semanal`, canal
   `email`, puesto a `off`. No hay una segunda pantalla para decir lo mismo.
   El correo lleva además `List-Unsubscribe` (RFC 8058) y un enlace de baja
-  firmado que apunta a `GET|POST /api/v1/notifications/baja` y apaga **ese**
-  tipo en el canal `email`.
+  firmado a `/api/v1/notifications/baja`: el `GET` lleva a la página que lo
+  confirma y el `POST` apaga **ese** tipo en el canal `email`.
 
   Conviene saber por qué se dice tan explícitamente: el informe se entregó
   usando el enlace de los digests, que pausa **todas las reglas de watchlist**

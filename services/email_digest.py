@@ -977,7 +977,7 @@ def render_evento(
 
 
 # ── Baja de los correos ─────────────────────────────────────────────────────
-# El enlace del pie pausa todas las reglas de quien lo pulsa sin pedirle sesión:
+# El enlace del pie lleva a confirmar la pausa de todas las reglas sin pedir sesión:
 # quien quiere dejar de recibir correo no quiere antes hacer login. Lo que
 # autoriza la acción es una firma HMAC del ``user_key`` (``shared/signing``,
 # con rotación por ``kid``), y el ``user_key`` es un hash opaco, no un dato

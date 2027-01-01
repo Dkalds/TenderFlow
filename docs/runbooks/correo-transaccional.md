@@ -47,13 +47,14 @@ Lo que el mailer garantiza a todos, sea cual sea el backend:
   digest usa `/api/v1/watchlist/rules/baja`, que pausa las reglas
   (`services/email_digest.py::url_de_baja_alertas`); los avisos de eventos, el
   informe semanal y el de empresas vigiladas, `/api/v1/notifications/baja`, que
-  apaga solo ese correo (`url_de_baja_de_tipo`). `GET` atiende a la persona que
-  pulsa el enlace; `POST` en la misma ruta atiende al cliente de correo que ejecuta la baja en
-  un clic (Gmail, Yahoo y Outlook mandan ese POST sin cookies y no siguen
-  redirecciones, de ahí que el POST responda 200 y no 303) y al botón de la
-  página `/baja-correo` de la web, que recibe los mismos datos firmados. **La web se
-  publica después de la API** (`deploy.yml`): la API solo puede enlazar a una página
-  que ya esté publicada.
+  apaga solo ese correo (`url_de_baja_de_tipo`). La baja la hace el `POST`, sin
+  sesión y con la firma como permiso. Lo mandan el cliente de correo que la
+  ejecuta en un clic (Gmail, Yahoo y Outlook, sin cookies y sin seguir
+  redirecciones, de ahí que responda 200 y no 303) y el botón de `/baja-correo`.
+  `GET` en la misma ruta, que es el enlace del pie, no cambia nada: redirige a esa
+  página. **La web se publica después de la API** (`deploy.yml`): si se cambia la
+  ruta de la página, la nueva tiene que estar publicada antes de que la API
+  redirija a ella.
 - **Adjuntos** (`Mensaje.adjuntos`, desde 2026-09-15). Por SMTP el
   `multipart/alternative` de siempre pasa a ser la primera parte de un
   `multipart/mixed`; por los dos ESP el contenido viaja en base64 dentro del
