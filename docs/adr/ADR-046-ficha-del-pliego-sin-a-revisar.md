@@ -139,8 +139,8 @@ perdía con la página delante; por no elegir la página, un 7 %.
   de un bloque. Un peso de esta llamada que su cita no trae se queda sin valor: la pregunta
   lo pide, y alguno lo ponía el modelo para llegar a 100. Con la respuesta general cortada no se sustituye nada: sigue el punto 2.
 - **Sin varios lotes, pasar de 100 es contar algo dos veces.** Si le pasa a la general, gana
-  la que quede más cerca de 100, aunque a la dedicada le falte una parte, si trae más de la
-  mitad: 92 bien leídos valen más que 192. Al releer con la misma versión, una así no
+  la que quede más cerca de 100, aunque a la dedicada le falte una parte, si trae al menos
+  la mitad: 92 bien leídos valen más que 192, y 50 más que 150. Al releer con la misma versión, una así no
   sustituye a la guardada, tampoco a una sin pesos.
 - **Un umbral eliminatorio no se pierde en el cambio:** si los nuevos no traen ninguno, el
   de antes se queda, sin su peso.

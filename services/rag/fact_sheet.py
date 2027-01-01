@@ -923,9 +923,10 @@ def _reparten_todo(criterios: list[WeightedCriterion]) -> bool:
 def _corrigen(puntos: float, de_mas: float) -> bool:
     """¿Vale más una lectura de ``puntos`` que otra que pasa de 100, sin lotes?
 
-    Si queda más cerca de 100 y trae más de la mitad: 92 sí, 10 no.
+    Si trae al menos la mitad y no queda más lejos de 100: 92 sí, 10 no. A igual
+    distancia, mejor quedarse corto que contar doble.
     """
-    return puntos > 50.0 and abs(puntos - 100.0) < de_mas - 100.0
+    return puntos >= 50.0 and abs(puntos - 100.0) <= de_mas - 100.0
 
 
 def _cortes_que_faltan(

@@ -278,6 +278,15 @@ def test_a_una_general_que_pasa_de_100_le_gana_una_a_la_que_le_falta_algo() -> N
     assert [c.weight_pct for c in resultado.facts.award_criteria] == [60, 25]
 
 
+def test_a_igual_distancia_de_100_gana_la_que_no_cuenta_doble() -> None:
+    plan = _del_cuadro("Plan", 35, "Plan de trabajo: 25 puntos.")  # su cita no trae el 35
+    general = {"award_criteria": [*_CUADRO, _BLOQUE]}
+    with _llm(general, {"award_criteria": [_CUADRO[0], plan]}):
+        resultado = _extraer(_PAGINAS_CON_CUADRO)
+
+    assert [c.weight_pct for c in resultado.facts.award_criteria] == [60, None]
+
+
 @pytest.mark.parametrize("bloques", [1, 3], ids=["140", "220"])
 @pytest.mark.parametrize("dedicada", [_CUADRO[2:], [_RESUMIDO]], ids=["15 puntos", "sin pesos"])
 def test_una_general_que_pasa_de_100_no_la_cambia_una_lectura_a_medias(bloques, dedicada) -> None:
