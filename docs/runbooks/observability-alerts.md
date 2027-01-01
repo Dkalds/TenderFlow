@@ -200,7 +200,10 @@ workflow deshabilitado en la pestaña Actions.
 El rescate también es un `schedule` que GitHub descarta. Por eso hace lo mismo, cada 12
 minutos y con la misma lista, un hilo de la API de producción
 (`scheduler/vigia_turnos.py`): encola el turno que a los 20 minutos de su hora no tiene
-run. `pliegos.yml` espera a que acabe `modelos-ia.yml` si está en marcha. Un `schedule` de `scrape-daily`, `pliegos` o `modelos-ia` que llega después termina sin repetir la pasada,
+run. `pliegos.yml` espera a que acabe `modelos-ia.yml` si está en marcha, y
+`reprocesos.yml`, a que no haya ingesta y quepa antes de la siguiente
+([reprocesos.md](reprocesos.md#cuándo-corre)). Un `schedule` de `scrape-daily`, `pliegos`,
+`modelos-ia` o `reprocesos` que llega después termina sin repetir la pasada,
 salvo que la encolada fallara: entonces hace de reintento.
 
 Entra en GitHub como una **GitHub App**: en cada ronda firma con su clave y pide un token

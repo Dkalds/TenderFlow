@@ -20,9 +20,14 @@ worker.
   solo actúa pasado el umbral de cada turno, dos horas por encima de su cron.
 
 Un turno que GitHub retrasa puede llegar cuando ya se encoló el suyo. En
-``scrape-daily.yml``, ``pliegos.yml`` y ``modelos-ia.yml`` un primer job pregunta
-``--cubierto`` y no repite la pasada, salvo que la encolada fallara: entonces hace
-de reintento.
+``scrape-daily.yml``, ``pliegos.yml``, ``modelos-ia.yml`` y ``reprocesos.yml`` un primer
+job pregunta ``--cubierto`` y no repite la pasada, salvo que la encolada fallara: entonces
+hace de reintento.
+
+``reprocesos.yml`` cede su turno si hay ingesta, y acaba en verde sin hacer nada. Del
+2026-12-27 al 2027-01-01 GitHub lo arrancó entre 6 y 7 h tarde, a la hora de la pasada de
+las 08:23, y así perdió noches enteras. Un turno cedido sigue pendiente: se relanza una vez,
+cuando no quede ingesta en marcha y quepa antes de la siguiente.
 
 ``ml-entrenar.yml`` agrupa entrenamientos con un cron mensual cada uno: el turno
 se mira y se relanza por modelo (``ml-entrenar.yml:predictivos``). GitHub
@@ -50,6 +55,7 @@ from observability.acciones_github import anotar
 from observability.logging import configure_logging, get_logger
 from observability.ops_events import record_event
 from shared.github_actions import (
+    RunDeWorkflow,
     dispatch_workflow,
     job_acabo_bien,
     listar_runs,
@@ -80,12 +86,15 @@ class Turno:
     ``umbral_horas`` es lo que tolera el rescate horario desde el último run.
     ``cada_horas`` y ``minuto`` describen un cron ``M */N * * *`` (con 24 y ``hora``,
     uno diario ``M H * * *``) y permiten al vigía mirar turno a turno; sin ellos
-    (``reprocesos.yml`` y los mensuales) usa el mismo umbral. Que coincidan con el YAML lo
+    (los mensuales) usa el mismo umbral. Que coincidan con el YAML lo
     comprueba ``tests/test_unit_rescate_turnos.py``.
 
     ``job`` es el que hace el trabajo, si el workflow tiene otros que pueden ponerlo
-    en rojo: con él en verde, el turno está cubierto. Mientras ``despues_de``, que va
-    antes en la lista, esté en marcha, el turno no se relanza: queda para la ronda siguiente.
+    en rojo: con él en verde, el turno está cubierto. ``puerta`` es el que decide si
+    ``job`` corre: un run en verde con la puerta hecha y ``job`` no cedió su turno, y no
+    lo cubre. Mientras alguno de ``despues_de``, que van antes en la lista, esté en
+    marcha, el turno no se relanza: queda para la ronda siguiente. Tampoco si al próximo
+    turno de ``despues_de`` le falta menos de ``hueco``.
     """
 
     workflow: str
@@ -95,7 +104,9 @@ class Turno:
     hora: int = 0
     minuto: int = 0
     job: str = ""
-    despues_de: str = ""
+    puerta: str = ""
+    despues_de: tuple[str, ...] = ()
+    hueco: timedelta = timedelta()
 
     @property
     def clave(self) -> str:
@@ -125,9 +136,28 @@ TURNOS: tuple[Turno, ...] = (
         hora=9,
         minuto=37,
         job="pliegos",
-        despues_de="modelos-ia.yml",
+        despues_de=("modelos-ia.yml",),
     ),
-    Turno("reprocesos.yml", umbral_horas=26),
+    # Cede a los que comparten con él el grupo `scrape`: relanzarlo con uno en marcha
+    # sería ceder otra vez. Su tope es de 140 min y el vigía lo encola entre las 02:12 y
+    # las 02:25: con 110 cabe siempre a su hora (hasta las 02:33, si un despliegue reinicia
+    # las rondas). Lo que se pase de las 04:23 cae casi entero en la gracia de esa pasada.
+    Turno(
+        "reprocesos.yml",
+        umbral_horas=26,
+        cada_horas=24,
+        hora=1,
+        minuto=52,
+        job="reprocesos",
+        puerta="puerta",
+        despues_de=(
+            "scrape-daily.yml",
+            "scrape-bulk.yml",
+            "operaciones-datos.yml",
+            "relectura-pscp.yml",
+        ),
+        hueco=timedelta(minutes=110),
+    ),
     Turno("ml-entrenar.yml", umbral_horas=792, modelo="predictivos"),
     Turno("ml-entrenar.yml", umbral_horas=792, modelo="tecnologias"),
     Turno("mantenimiento-mensual.yml", umbral_horas=792),
@@ -157,6 +187,45 @@ def umbrales_del_vigia(ahora: datetime) -> dict[str, timedelta]:
     }
 
 
+def _cedio(turno: Turno, run: RunDeWorkflow, *, repo: str, token: str) -> bool:
+    """Si ``run`` acabó en verde sin trabajar, porque su puerta cedió el turno.
+
+    Con la puerta omitida (el workflow apagado por variable, o un turno ya cubierto) no
+    cedió nada: relanzarlo haría lo mismo en cada ronda.
+    """
+    return (
+        bool(turno.puerta)
+        and run["conclusion"] == "success"
+        and not job_acabo_bien(repo, int(run["id"]), turno.job, token=token)
+        and job_acabo_bien(repo, int(run["id"]), turno.puerta, token=token)
+    )
+
+
+def _solo_cedio(turno: Turno, desde: datetime, *, repo: str, token: str) -> bool:
+    """Si todos los runs desde ``desde`` cedieron. Sin poder leerlos, no se relanza."""
+    leidos = listar_runs(repo, turno.workflow, token=token)
+    runs = (
+        [r for r in leidos[1] if datetime.fromisoformat(r["created_at"]) >= desde] if leidos else []
+    )
+    if not runs or not all(_cedio(turno, r, repo=repo, token=token) for r in runs):
+        return False
+    # `job_acabo_bien` calla sus fallos de lectura, y un turno hecho pasaría por cedido.
+    trabajo = ultimo_run(repo, turno.workflow, token=token, job=turno.job)
+    return trabajo is not None and trabajo < desde
+
+
+def _cabe(turno: Turno, momento: datetime) -> bool:
+    """Si queda ``hueco`` hasta el próximo turno de los de ``despues_de``.
+
+    En la gracia de uno de ellos el próximo es ese mismo, que aún no se ha encolado.
+    """
+    return not turno.hueco or all(
+        t.inicio(momento - GRACIA) + timedelta(hours=t.cada_horas) - momento >= turno.hueco
+        for t in TURNOS
+        if t.workflow in turno.despues_de and t.cada_horas
+    )
+
+
 def _umbrales(argumentos: Sequence[str]) -> dict[str, timedelta]:
     """``["scrape-daily.yml=5"]`` → ``{"scrape-daily.yml": 5 h}``."""
     umbrales: dict[str, timedelta] = {}
@@ -182,6 +251,7 @@ def rescatar(
     encolados: set[str] = set()
     for turno, umbral in umbrales.items():
         workflow, _, modelo = turno.partition(":")
+        definido = next((t for t in TURNOS if t.clave == turno), Turno(workflow, umbral_horas=0))
         activo = workflow_activo(repo, workflow, token=token)
         if activo is False:
             # Lo apagó una persona; el cutover al worker apaga así scrape-daily.yml (ADR-012).
@@ -208,14 +278,27 @@ def rescatar(
             )
             sin_fallos = False
             continue
-        transcurrido = ahora() - ultimo
+        momento = ahora()
+        transcurrido = momento - ultimo
         horas = transcurrido.total_seconds() / 3600
-        if transcurrido < umbral:
+        if transcurrido < umbral and not (
+            definido.puerta and _solo_cedio(definido, momento - umbral, repo=repo, token=token)
+        ):
             log.info("rescate_turnos.al_dia", workflow=turno, horas=round(horas, 1))
             continue
-        previo = next((t.despues_de for t in TURNOS if t.clave == turno), "")
+        if not _cabe(definido, momento):
+            log.info("rescate_turnos.no_cabe", workflow=turno)
+            continue
         # GitHub tarda en listar lo recién encolado: lo de esta ronda se sabe aparte.
-        if previo and (previo in encolados or runs_sin_terminar(repo, previo, token=token)):
+        previo = next(
+            (
+                p
+                for p in definido.despues_de
+                if p in encolados or runs_sin_terminar(repo, p, token=token)
+            ),
+            None,
+        )
+        if previo:
             log.info("rescate_turnos.espera", workflow=turno, a=previo)
             continue
         inputs = {"modelo": modelo} if modelo else None
@@ -224,7 +307,8 @@ def rescatar(
             anotar(
                 "warning",
                 "Turno perdido relanzado",
-                f"{turno}: {horas:.1f} h sin ningún run nuevo; encolado por workflow_dispatch.",
+                f"{turno}: {horas:.1f} h desde su último run, que no cubre este turno; "
+                "encolado por workflow_dispatch.",
             )
             record_event(EVENTO_RELANZADO, value=round(horas, 1), detail=turno)
         else:
@@ -237,9 +321,9 @@ def turno_cubierto(workflow: str, *, run_id: int, repo: str, token: str) -> bool
     """Si otro run anterior ya cubrió el turno en el que se creó ``run_id``.
 
     Lo pregunta un ``schedule`` antes de trabajar: si llega tarde, el vigía ya
-    encoló su turno. Solo cubre un run sin terminar o terminado bien: tras uno
-    fallido, el que llega tarde es el reintento, y si se saltara la pasada su run
-    en verde dispararía ``ml-scoring.yml`` sin datos nuevos. Ante la duda,
+    encoló su turno. Solo cubre un run sin terminar o terminado bien y sin ceder:
+    tras uno fallido, el que llega tarde es el reintento, y si se saltara la pasada su
+    run en verde dispararía ``ml-scoring.yml`` sin datos nuevos. Ante la duda,
     ``False``: una pasada de más cuesta runner; una de menos, frescura.
     """
     (turno,) = (t for t in TURNOS if t.workflow == workflow and t.cada_horas)
@@ -252,7 +336,7 @@ def turno_cubierto(workflow: str, *, run_id: int, repo: str, token: str) -> bool
         return False
     inicio = turno.inicio(propio)
     return any(
-        r["conclusion"] in (None, "success")
+        (r["conclusion"] in (None, "success") and not _cedio(turno, r, repo=repo, token=token))
         or (turno.job and job_acabo_bien(repo, int(r["id"]), turno.job, token=token))
         for r in leidos[1]
         if inicio <= creados[int(r["id"])] < propio

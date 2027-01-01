@@ -13,9 +13,9 @@ name: Reprocesos nocturnos (reglas nuevas sobre datos guardados)
 on:
   schedule:
     # Entre las pasadas de las 00:23 y las 04:23 de `scrape-daily.yml`, que en
-    # diciembre de 2026 duraron de 9 a 67 min. GitHub las arranca a veces horas
-    # tarde: la noche que coincidan, el job `puerta` cede el turno. Lejos del
-    # minuto 0, que es el pico de carga de GitHub.
+    # diciembre de 2026 duraron de 9 a 67 min. GitHub arranca este cron entre 6 y 7 h
+    # tarde, encima de la pasada de las 08:23: a su hora lo encola el vigía de la API
+    # (scheduler/rescate_turnos.py), entre las 02:12 y las 02:25.
     - cron: "52 1 * * *"
   workflow_dispatch:
     inputs:
@@ -65,12 +65,46 @@ permissions:
   actions: read
 
 jobs:
+  # El vigía de la API encola el turno a los 20 minutos: el `schedule` que llega
+  # después no repite la pasada, salvo que aquella fallara o cediera
+  # (scheduler/rescate_turnos.py). Un dispatch no pregunta.
+  turno:
+    name: ¿Está ya cubierto este turno?
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      cubierto: ${{ steps.mirar.outputs.cubierto }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      - name: Mirar si otro run cubre el turno
+        id: mirar
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          LOG_FORMAT: json
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python -m scheduler.rescate_turnos --cubierto reprocesos.yml
+
   # Fuera del grupo `scrape` a propósito: en un grupo de concurrency solo espera
   # uno, y el que llega reemplaza al que esperaba. Si este workflow entrara en el
   # grupo con una pasada de ingesta en cola, la cancelaría. Los nombres son los
   # de `WORKFLOWS_DE_INGESTA` (lo comprueba tests/test_unit_reprocesos.py).
+  # Si cede, el run acaba en verde y el vigía vuelve a encolar el turno cuando pueda.
   puerta:
-    if: vars.REPROCESOS_ENABLED != 'false' || inputs.deshacer
+    needs: turno
+    # `!cancelled()`: con `turno` omitido (dispatch) o roto, la pasada corre.
+    if: ${{ !cancelled() && needs.turno.outputs.cubierto != 'true' && (vars.REPROCESOS_ENABLED != 'false' || inputs.deshacer) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -89,7 +123,7 @@ jobs:
               n=$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=20&event=$evento" \
                 --jq '[.workflow_runs[] | select(.status != "completed")] | length')
               if [ "$n" != "0" ]; then
-                echo "::warning title=Turno cedido a la ingesta::$wf está en curso o en cola. Lo pendiente sigue la próxima noche; si lo lanzaste a mano, repetilo cuando termine."
+                echo "::warning title=Turno cedido a la ingesta::$wf está en curso o en cola. El vigía relanza el turno cuando termine; si lo lanzaste a mano, repetilo entonces."
                 echo "libre=false" >> "$GITHUB_OUTPUT"
                 exit 0
               fi
@@ -99,13 +133,16 @@ jobs:
 
   reprocesos:
     needs: puerta
-    if: needs.puerta.outputs.libre == 'true'
+    # Sin `!cancelled()`, un dispatch lo saltaría: `turno`, dos jobs más atrás, se omite.
+    if: ${{ !cancelled() && needs.puerta.outputs.libre == 'true' }}
     runs-on: ubuntu-latest
     concurrency:
       group: scrape
       cancel-in-progress: false
     # Preparación (~3) + generación (2 + 5) + preflight (3) + reprocesos (60) +
-    # el mes de la cola (65) = 138. Desde la 01:52 acaba antes de las 04:23.
+    # el mes de la cola (65) = 138. Encolado entre las 02:12 y las 02:25 acaba, en el
+    # peor caso, hacia las 05:00. La pasada de las 04:23, si llega antes, espera en la
+    # cola del grupo: entre trozos se le cede el sitio, pero no a mitad de un mes.
     timeout-minutes: 140
 
     env:

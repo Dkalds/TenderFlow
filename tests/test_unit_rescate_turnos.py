@@ -20,6 +20,7 @@ from unittest.mock import patch
 import pytest
 
 from scheduler import rescate_turnos
+from scheduler.reprocesos import WORKFLOWS_DE_INGESTA
 from shared import github_actions
 from tests.workflows_comun import leer, runs_de_github
 
@@ -181,6 +182,193 @@ def test_los_pliegos_esperan_al_examen_de_modelos(
     assert (ok, [c.args[1] for c in llamadas]) == (True, relanzados)
 
 
+# El turno de `reprocesos.yml`, que cede a la ingesta.
+
+_REPROCESOS = next(t for t in rescate_turnos.TURNOS if t.workflow == "reprocesos.yml")
+_CEDIDO = {"puerta": "success", "reprocesos": "skipped"}
+_HECHO = {"puerta": "success", "reprocesos": "success"}
+_ROTO = {"puerta": "success", "reprocesos": "failure"}
+_APAGADO = {"puerta": "skipped", "reprocesos": "skipped"}
+
+
+def _noche(
+    hora: str,
+    runs: list[tuple[str, str | None, dict[str, str]]],
+    *,
+    en_marcha: tuple[str, ...] = (),
+) -> list[str]:
+    """Lo que encola una ronda del vigía el 2026-12-06 a las ``hora``, solo con este turno.
+
+    Cada run es ``(hora de creación, conclusión, conclusión de cada job)``.
+    """
+    ahora = datetime.fromisoformat(f"2026-12-06T{hora}:00+00:00")
+    listado = [
+        {"id": i, "created_at": f"2026-12-06T{creado}:00+00:00", "conclusion": conclusion}
+        for i, (creado, conclusion, _) in enumerate(runs)
+    ]
+    with (
+        patch.object(rescate_turnos, "workflow_activo", return_value=True),
+        patch.object(
+            rescate_turnos,
+            "ultimo_run",
+            side_effect=lambda _r, _wf, token, job: max(
+                (
+                    datetime.fromisoformat(str(r["created_at"]))
+                    for r, (_, _, jobs) in zip(listado, runs, strict=True)
+                    if not job or jobs.get(job) != "skipped"
+                ),
+                default=ahora - timedelta(hours=20),
+            ),
+        ),
+        patch.object(rescate_turnos, "listar_runs", return_value=(len(listado), listado)),
+        patch.object(
+            rescate_turnos,
+            "job_acabo_bien",
+            side_effect=lambda _r, i, job, token: runs[i][2].get(job) == "success",
+        ),
+        patch.object(
+            rescate_turnos,
+            "runs_sin_terminar",
+            side_effect=lambda _r, wf, token: int(wf in en_marcha),
+        ),
+        patch.object(rescate_turnos, "record_event"),
+        patch.object(rescate_turnos, "dispatch_workflow", return_value=True) as dispatch,
+    ):
+        umbral = rescate_turnos.umbrales_del_vigia(ahora)["reprocesos.yml"]
+        assert rescate_turnos.rescatar({"reprocesos.yml": umbral}, **_REPO, ahora=lambda: ahora)
+    return [c.args[1] for c in dispatch.call_args_list]
+
+
+@pytest.mark.parametrize(
+    ("hora", "runs", "en_marcha", "relanza"),
+    [
+        pytest.param("02:11", [], (), False, id="aun_en_la_gracia"),
+        pytest.param("02:12", [], (), True, id="a_su_hora"),
+        # Una ronda cada 12 min y algo: la primera tras la gracia cae hasta aquí.
+        pytest.param("02:26", [], (), True, id="a_su_hora_en_la_ronda_mas_tardia"),
+        pytest.param("02:24", [("02:13", None, {})], (), False, id="en_marcha"),
+        pytest.param("05:10", [("02:13", "success", _HECHO)], (), False, id="hecho"),
+        # Un fallo no se relanza: repetirlo cada ronda solo multiplicaría los avisos.
+        pytest.param("05:10", [("02:13", "failure", _ROTO)], (), False, id="fallido"),
+        pytest.param("02:25", [("02:13", "success", _CEDIDO)], (), True, id="cedido"),
+        pytest.param(
+            "05:10",
+            [("04:55", "success", _CEDIDO), ("02:13", "success", _HECHO)],
+            (),
+            False,
+            id="hecho_aunque_otro_cediera",
+        ),
+        # Con REPROCESOS_ENABLED=false la puerta ni corre: no es una cesión.
+        pytest.param("05:10", [("02:13", "skipped", _APAGADO)], (), False, id="apagado"),
+        # En bucle no: mientras dure aquello a lo que cedió, espera.
+        *(
+            pytest.param(
+                "02:25", [("02:13", "success", _CEDIDO)], (wf,), False, id=f"espera_a_{wf}"
+            )
+            for wf in _REPROCESOS.despues_de
+        ),
+        # Lo que empezara aquí pillaría en medio a la pasada de las 04:23.
+        pytest.param("02:40", [], (), False, id="no_cabe_antes_de_la_ingesta"),
+        # Su hora pasó, pero el vigía aún no la ha encolado: cedería nada más empezar.
+        pytest.param("04:30", [], (), False, id="la_ingesta_esta_al_caer"),
+        pytest.param("04:45", [], ("scrape-daily.yml",), False, id="la_ingesta_corre"),
+        pytest.param("05:10", [], (), True, id="tras_la_ingesta"),
+    ],
+)
+def test_los_reprocesos_corren_una_vez_y_donde_no_estorban_a_la_ingesta(
+    hora: str,
+    runs: list[tuple[str, str | None, dict[str, str]]],
+    en_marcha: tuple[str, ...],
+    relanza: bool,
+) -> None:
+    assert _noche(hora, runs, en_marcha=en_marcha) == ["reprocesos.yml"] * relanza
+
+
+@pytest.mark.parametrize(
+    ("reprocesos", "fallan", "relanza"),
+    [
+        ("skipped", set(), True),
+        ("success", {1}, False),
+        # Cedió, pero sin poder confirmarlo queda para la ronda siguiente.
+        ("skipped", {3}, False),
+    ],
+)
+def test_una_lectura_fallida_no_relanza_un_turno_hecho(
+    reprocesos: str, fallan: set[int], relanza: bool
+) -> None:
+    """``fallan``: qué lecturas de los jobs del run de las 02:13 no contesta GitHub."""
+    ahora = datetime(2026, 12, 6, 5, 10, tzinfo=UTC)
+    hecho = {
+        "id": 1,
+        "event": "workflow_dispatch",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-06T02:13:00Z",
+    }
+    de_ayer = hecho | {"id": 2, "created_at": "2026-12-05T02:13:00Z"}
+    lecturas = 0
+
+    def leer_de_github(ruta: str, _token: str) -> bytes:
+        nonlocal lecturas
+        if ruta.endswith("/jobs"):
+            jobs = {"puerta": "success", "reprocesos": "success"}
+            if "/runs/1/" in ruta:
+                lecturas += 1
+                if lecturas in fallan:
+                    raise TimeoutError
+                jobs["reprocesos"] = reprocesos
+            return json.dumps(
+                {"jobs": [{"name": n, "conclusion": c} for n, c in jobs.items()]}
+            ).encode()
+        if "/runs?" in ruta:
+            propios = [hecho, de_ayer] if "/reprocesos.yml/" in ruta else []
+            return json.dumps(runs_de_github(ruta, propios)).encode()
+        return json.dumps({"state": "active"}).encode()
+
+    with (
+        patch.object(github_actions, "_leer", leer_de_github),
+        patch.object(rescate_turnos, "record_event"),
+        patch.object(rescate_turnos, "dispatch_workflow", return_value=True) as dispatch,
+    ):
+        umbral = rescate_turnos.umbrales_del_vigia(ahora)["reprocesos.yml"]
+        rescate_turnos.rescatar({"reprocesos.yml": umbral}, **_REPO, ahora=lambda: ahora)
+    assert dispatch.called is relanza
+
+
+def test_los_reprocesos_esperan_a_todo_lo_que_les_haria_ceder() -> None:
+    """Uno que falte sería un relanzamiento por ronda mientras durase."""
+    assert set(_REPROCESOS.despues_de) == set(WORKFLOWS_DE_INGESTA)
+    jobs = leer("reprocesos.yml")["jobs"]
+    # La API los llama por su `name:` o, sin él, por su clave.
+    for clave in (_REPROCESOS.puerta, _REPROCESOS.job):
+        assert "name" not in jobs[clave]
+
+
+@pytest.mark.parametrize(
+    ("conclusion", "jobs", "cubierto"),
+    [(None, {}, True), ("success", _HECHO, True), ("success", _CEDIDO, False)],
+)
+def test_un_turno_cedido_no_lo_cubre(
+    conclusion: str | None, jobs: dict[str, str], cubierto: bool
+) -> None:
+    """El ``schedule`` que llega tarde lo hace si el que encoló el vigía cedió."""
+    runs = [_run(2, "08:52"), _run(1, "02:13", conclusion)]
+    with (
+        patch.object(rescate_turnos, "listar_runs", return_value=(2, runs)),
+        patch.object(
+            rescate_turnos,
+            "job_acabo_bien",
+            side_effect=lambda _r, _i, job, token: jobs.get(job) == "success",
+        ),
+    ):
+        assert (
+            rescate_turnos.turno_cubierto(
+                "reprocesos.yml", run_id=2, repo="Dkalds/Outvey", token="t"
+            )
+            is cubierto
+        )
+
+
 def test_relanza_solo_el_modelo_que_perdio_su_turno() -> None:
     """Lo del 2026-12: `predictivos` se lanzó a mano y tapaba a `tecnologias`,
     que comparte fichero y no corría desde noviembre."""
@@ -219,10 +407,6 @@ def test_los_turnos_del_vigia_son_los_cron_del_yaml() -> None:
             assert crones == [f"{turno.minuto} {turno.hora} * * *"], turno.clave
         elif turno.cada_horas:
             assert crones == [f"{turno.minuto} */{turno.cada_horas} * * *"], turno.clave
-        elif turno.umbral_horas < 48:
-            # Diario: dos horas más que su cron, como el resto.
-            assert (len(crones), turno.umbral_horas) == (1, 26), turno.clave
-            assert crones[0].split()[2:] == ["*", "*", "*"], turno.clave
         else:
             assert all(cron.split()[2] != "*" for cron in crones), f"{turno.clave} no es mensual"
 
@@ -378,7 +562,13 @@ def test_un_run_en_rojo_cubre_el_turno_si_su_trabajo_salio(
 
 @pytest.mark.parametrize(
     ("workflow", "trabajo"),
-    [("scrape-daily.yml", "scrape"), ("pliegos.yml", "pliegos"), ("modelos-ia.yml", "probar")],
+    [
+        ("scrape-daily.yml", "scrape"),
+        ("pliegos.yml", "pliegos"),
+        ("modelos-ia.yml", "probar"),
+        # Detrás de la puerta va el que trabaja, que no corre si ella no corre.
+        ("reprocesos.yml", "puerta"),
+    ],
 )
 def test_un_turno_tardio_pregunta_antes_de_repetir_la_pasada(workflow: str, trabajo: str) -> None:
     jobs = leer(workflow)["jobs"]
@@ -391,7 +581,7 @@ def test_un_turno_tardio_pregunta_antes_de_repetir_la_pasada(workflow: str, trab
     assert "needs.turno.outputs.cubierto != 'true'" in jobs[trabajo]["if"]
     (turno,) = (t for t in rescate_turnos.TURNOS if t.workflow == workflow)
     # La API llama a cada job por su `name:` o, sin él, por su clave.
-    assert turno.job in ("", jobs[trabajo].get("name", trabajo))
+    assert (turno.puerta or turno.job) in ("", jobs[trabajo].get("name", trabajo))
 
 
 def test_lo_relanzado_hace_lo_mismo_que_lo_programado() -> None:

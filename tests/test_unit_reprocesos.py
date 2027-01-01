@@ -105,7 +105,9 @@ def test_el_workflow_deshace_solo_lo_que_guarda_un_diario(workflow) -> None:
 def test_apagar_los_reprocesos_no_impide_deshacer(workflow) -> None:
     """Quien ve el daño los apaga primero, y entonces tiene que poder revertirlo."""
     jobs = workflow["jobs"]
-    assert jobs["puerta"]["if"] == "vars.REPROCESOS_ENABLED != 'false' || inputs.deshacer"
+    assert "(vars.REPROCESOS_ENABLED != 'false' || inputs.deshacer)" in jobs["puerta"]["if"]
+    # Lanzado a mano, `turno` se omite, y el `success()` implícito saltaría también este.
+    assert "!cancelled()" in jobs["reprocesos"]["if"]
     # Apagados o no, la pasada que deshace no relee meses: volvería a enlazar empresas.
     (relectura,) = [s for s in jobs["reprocesos"]["steps"] if "dlq_retry" in str(s.get("run", ""))]
     assert "!inputs.deshacer" in relectura["if"]
@@ -184,17 +186,25 @@ def test_la_puerta_cede_solo_a_una_ingesta_propia(
 
 
 @pytest.mark.parametrize(
-    ("nombre", "job_id"), [("reprocesos.yml", "reprocesos"), ("relectura-pscp.yml", "relectura")]
+    ("nombre", "job_id", "condicion"),
+    [
+        (
+            "reprocesos.yml",
+            "reprocesos",
+            "${{ !cancelled() && needs.puerta.outputs.libre == 'true' }}",
+        ),
+        ("relectura-pscp.yml", "relectura", "needs.puerta.outputs.libre == 'true'"),
+    ],
 )
 def test_solo_entra_en_el_grupo_de_la_ingesta_despues_de_la_puerta(
-    nombre: str, job_id: str
+    nombre: str, job_id: str, condicion: str
 ) -> None:
     doc = leer(nombre)
     assert "concurrency" not in doc
     assert "concurrency" not in doc["jobs"]["puerta"]
     job = doc["jobs"][job_id]
     assert job["needs"] == "puerta"
-    assert job["if"] == "needs.puerta.outputs.libre == 'true'"
+    assert job["if"] == condicion
     assert job["concurrency"] == {"group": "scrape", "cancel-in-progress": False}
 
 

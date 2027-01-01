@@ -2,8 +2,9 @@
 
 Cuando mejora una regla (qué criterio es de precio, qué lleva etiqueta SAP, qué
 formatos se leen…), lo nuevo entra ya bien y lo guardado se queda como estaba.
-`.github/workflows/reprocesos.yml` lo pone al día cada noche a las 01:52 UTC, sin
-que nadie lance nada. El código está en `scheduler/reprocesos.py`.
+`.github/workflows/reprocesos.yml` lo pone al día cada noche, sin que nadie lance
+nada. Su turno es el de las 01:52 UTC; lo encola el vigía de la API entre las 02:12 y las
+02:25 ([Cuándo corre](#cuándo-corre)). El código está en `scheduler/reprocesos.py`.
 
 ## Cómo funciona
 
@@ -122,7 +123,29 @@ Un campo que el lector no guardaba solo llega volviendo a leer el anuncio. Lo ha
 ## Volver a pasar uno sin cambiar el código
 
 El mismo **Run workflow** con `rehacer`. Todos son idempotentes. Si el run avisa
-«Turno cedido a la ingesta», no apuntó nada: repetilo cuando termine la pasada.
+«Turno cedido a la ingesta», no apuntó nada: repetilo cuando termine la pasada. El vigía
+relanza el turno, pero sin `rehacer`.
+
+## Cuándo corre
+
+GitHub arranca su `schedule` entre 6 y 7 h tarde (del 2026-12-27 al 2027-01-01, entre las
+07:51 y las 08:56 UTC), encima de la pasada de ingesta de las 08:23. Por eso a su hora lo
+encola el [vigía de turnos](observability-alerts.md#32-el-vigía-de-turnos), y el
+`schedule` que llega después termina sin repetir nada, salvo que aquel run fallara.
+
+| Cómo acabó el run | ¿Turno hecho? |
+| --- | --- |
+| En marcha, o `reprocesos` en verde | sí, aunque soltara el sitio ya dentro: lo que falte, todo si fue nada más entrar, sigue la noche siguiente. También cuenta un `deshacer` lanzado esa noche |
+| `puerta` en verde y `reprocesos` omitido, con el aviso «Turno cedido a la ingesta» | no: el vigía lo encola otra vez |
+| En rojo | no se relanza; lo reintenta el `schedule` tardío, si llega y no hay ingesta |
+| Apagado con `REPROCESOS_ENABLED=false` | sí: no se relanza |
+
+El vigía no lo encola mientras haya ingesta en curso o en cola, ni con menos de 110 min
+hasta la siguiente pasada de `scrape-daily.yml`. Un turno cedido o perdido corre, por
+tanto, después de la pasada que lo impidió, y una sola vez.
+
+Si el vigía no está, `rescate-turnos.yml` lo relanza pasadas 26 h sin un run que no
+cediera, con las mismas esperas.
 
 ## Convivencia con la ingesta
 
@@ -130,15 +153,21 @@ Escribe con el grupo de concurrency `scrape` ([ADR-012](../adr/ADR-012-plano-uni
 donde solo cabe un run en cola y el que llega reemplaza al que esperaba. Por eso
 el job `puerta` mira antes, fuera del grupo, y no entra si hay ingesta en curso o
 en cola. Una vez dentro lo vuelve a mirar entre trozos, como mucho cada minuto, y
-suelta el turno; un trozo de los que bajan un ZIP mensual tarda de 4 a 15 min.
+suelta el turno; un trozo de los que bajan un ZIP mensual tarda de 4 a 15 min. El último
+paso lo mira solo al empezar: releer un mes entero son de 20 a 60 min, y una pasada de
+ingesta que llegue entonces espera en la cola a que acabe. Encolado a su hora, el run
+termina, si agota todos sus topes, hacia las 05:00; el vigía encola la pasada de las 04:23
+entre las 04:43 y las 04:56, así que esperaría unos 15 min, y hasta 35 si GitHub la trae puntual.
+
+`relectura-pscp.yml` también cede si encuentra este workflow en marcha, y nadie lo relanza:
+si GitHub lo arranca el domingo entre las 02:12 y las 05:00, pasa al sábado siguiente. Si se
+repite, lanzalo a mano.
 
 Si la web de PLACSP va lenta (el 2026-12-30 tardó 36 min en un ZIP), la descarga se
 corta a los 50 min de pasada y ese mes se repite entero la noche siguiente. No es un
 error, salvo que lleve 3 días sin avanzar: entonces llega el correo de abajo.
 
-GitHub atrasa a veces la pasada de las 00:23 y esa noche no corre nada. Si pasan
-26 h sin un run, `rescate-turnos.yml` lo relanza. Con una migración pendiente corre
-un commit anterior ([ADR-041](../adr/ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md)),
+Con una migración pendiente corre un commit anterior ([ADR-041](../adr/ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md)),
 cuyas versiones son menores que las guardadas, y no reprocesa.
 
 Su último paso relee un mes de la cola de fallos ([dlq-replay.md](dlq-replay.md)) o, si
