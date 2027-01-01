@@ -6,9 +6,9 @@ import { PRESUPUESTO_RECORRIDO_MS, test, expect, type CuentaDesechable } from ".
  * Activar el segundo paso y volver a entrar con él.
  *
  * Un fallo aquí deja a la persona fuera de su cuenta. Los códigos salen de la
- * clave que enseña la pantalla, como en la app del móvil. Quitarlo, regenerar
- * los de recuperación y los rechazos los cubre la API
- * (`tests/test_escenario_cuenta_y_acceso.py`).
+ * clave que enseña la pantalla, como en la app del móvil. Quitarlo y los
+ * rechazos los cubre la API (`tests/test_escenario_cuenta_y_acceso.py`), y
+ * regenerar los de recuperación, `tests/test_auth_totp_alta_y_baja.py`.
  */
 
 /** El código de la app (RFC 6238: SHA-1, 30 s, seis cifras), *periodos* más allá de ahora. */
@@ -57,17 +57,18 @@ test("con el segundo paso activado, entrar pide el código de la app o uno de re
   await expect(fila).toContainText("Activado, con tu app de códigos");
 
   // ── La contraseña sola ya no basta ───────────────────────────────────────
+  // A la API y no a la pantalla: la sesión a medias ya existe, y es la API quien la frena.
+  const misDatos = async () => (await page.request.get("/api/v1/me/account")).status();
   await entrarHastaElSegundoPaso(page, cuenta);
-  await page.goto("/mi-perfil?vista=cuenta");
-  await expect(fila).toHaveCount(0);
+  expect(await misDatos(), "la sesión sin el segundo paso lee los datos de la cuenta").toBe(403);
 
   // ── Con el código de la app ──────────────────────────────────────────────
   // El siguiente y no el de ahora: cada uno vale una vez, y el servidor admite
   // un periodo de adelanto. Así no hay que esperar 30 s.
-  await entrarHastaElSegundoPaso(page, cuenta);
   await page.getByLabel("Código de verificación").fill(codigoDeLaApp(clave, 1));
   await page.getByRole("button", { name: "Verificar" }).click();
   await page.waitForURL(/\/resumen/);
+  expect(await misDatos()).toBe(200);
 
   // ── Y sin el móvil, con uno de recuperación ──────────────────────────────
   await entrarHastaElSegundoPaso(page, cuenta);

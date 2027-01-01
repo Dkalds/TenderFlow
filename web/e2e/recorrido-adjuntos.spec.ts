@@ -6,8 +6,9 @@ import { SEED_LICITACION } from "./fixtures";
  * Subir la propuesta a la oportunidad, descargarla igual y retirarla.
  *
  * La subida va en cuerpo crudo y la descarga por un enlace firmado, las dos a
- * través del proxy de Next: es lo que aquí se prueba. Los permisos y los topes
- * los cubre la API (`tests/test_escenario_adjuntos.py`). La API necesita
+ * través del proxy de Next: es lo que aquí se prueba. Los permisos los
+ * cubre `tests/test_escenario_adjuntos.py`, y los topes,
+ * `tests/test_unit_rutas_adjuntos_contrato.py`. La API necesita
  * `DOCUMENT_BLOB_DIR`: sin almacén la pantalla no ofrece subir nada.
  */
 

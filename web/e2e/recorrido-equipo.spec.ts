@@ -6,7 +6,7 @@ import { PRESUPUESTO_RECORRIDO_MS, escribirPorApi, expect, test } from "./cuenta
  *
  * Si el canje de la invitación falla, la pantalla de acceso se lo calla a
  * propósito (`canjearInvitacion`) y la persona entra sin equipo: solo se ve
- * recorriéndolo. El relevo al quitar a alguien y los permisos ruta a ruta los
+ * recorriéndolo. El relevo al quitar a alguien y lo que puede cada rol los
  * cubre la API (`tests/test_escenario_equipo_y_cuentas.py`).
  */
 
@@ -76,12 +76,14 @@ test("quien recibe una invitación crea su cuenta, entra al equipo solo a leer y
     // ── La dueña la asciende ───────────────────────────────────────────────
     await page.reload();
     await page.getByRole("button", { name: "Lista", exact: true }).click();
-    await personas.getByRole("button", { name: /Irene Invitada/ }).click();
+    const irene = personas.getByRole("button", { name: /Irene Invitada/ });
+    await expect(irene).toContainText("Solo lectura");
+    await irene.click();
     await page
       .getByRole("region", { name: "Persona elegida" })
       .getByRole("button", { name: /^Administrador/ })
       .click();
-    await expect(personas.getByRole("button", { name: /Irene Invitada/ })).toContainText("Administrador");
+    await expect(irene).toContainText("Administrador");
 
     // ── Y entonces sí ──────────────────────────────────────────────────────
     await suya.reload();
