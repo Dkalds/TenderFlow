@@ -54,8 +54,9 @@ const POR_VENIR: Partial<Record<ColumnaTabla, string>> = { cierre: "cierra", ini
 /** Cómo se dicen los dos sentidos de cada columna: `[ascendente, descendente]`. */
 function sentidosDe(columna: ColumnaTabla): readonly [string, string] {
   const entrada = columna === "titulo" ? null : ENTRADA[columna];
+  const cifras = entrada?.clase === "tramo" ? entrada.unidad !== "dia" : entrada?.cifras;
+  if (cifras) return ["De menor a mayor", "De mayor a menor"];
   if (entrada?.clase !== "tramo") return ["De la A a la Z", "De la Z a la A"];
-  if (entrada.unidad !== "dia") return ["De menor a mayor", "De mayor a menor"];
   const verbo = POR_VENIR[columna];
   return verbo
     ? [`Primero lo que antes ${verbo}`, "Primero lo que más tarda"]

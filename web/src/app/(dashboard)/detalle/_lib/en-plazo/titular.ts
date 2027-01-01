@@ -53,10 +53,9 @@ const UNIDADES: Readonly<Record<Exclude<Unidad, "dia" | "euros">, readonly [stri
   lotes: [" lote", " lotes"],
 };
 
-/** Una cifra con su unidad: «12 meses», «7,5%», «100 mil €». */
+/** Una cifra con su unidad: «12 meses», «7,5%», «100 mil €». Tal cual: redondear un filtro diría otra cosa. */
 export function cifra(valor: number, unidad: Exclude<Unidad, "dia">): string {
-  if (unidad === "euros") return euros(valor);
-  return `${formatNumber(Math.round(valor * 10) / 10)}${UNIDADES[unidad][valor === 1 ? 0 : 1]}`;
+  return unidad === "euros" ? euros(valor) : `${formatNumber(valor)}${UNIDADES[unidad][valor === 1 ? 0 : 1]}`;
 }
 
 /** «15 ene», y con el año si está a casi un año de hoy. */
@@ -99,7 +98,7 @@ export function tramoEnPalabras(m: Magnitud, tramo: Tramo, hoy: number): string 
   }
   if (unidad === "puntos") return `${desde} a ${hasta}`;
   if (desde === hasta) return tope;
-  return `entre ${unidad === "euros" ? euros(desde) : formatNumber(desde)} y ${tope}`;
+  return `entre ${unidad === "euros" ? euros(desde) : formatNumber(desde)} y ${sinIncluir ? "menos de " : ""}${tope}`;
 }
 
 /** La unión cuando solo queda una: «que cierra», «que no es», «publicada». */
@@ -147,10 +146,18 @@ function juntoAComunidades(
   };
 }
 
-/** Lo que se dice sin la unión de su columna, `[al elegirlo, al excluirlo]`: «sin comunidad», «con comunidad». */
-function suelto({ sinDato, sueltos }: EntradaDimension, valor: string): readonly [string, string] | undefined {
-  // Quitar lo que no trae el dato es quedarse con lo que sí: «con tecnología identificada».
-  return valor === SIN_DATO ? [sinDato, sinDato.replace(/^sin/, "con")] : sueltos?.[valor];
+/** Lo que se dice sin la unión de su columna: «sin comunidad». */
+const suelto = ({ sinDato, sueltos }: EntradaDimension, valor: string): string | undefined =>
+  valor === SIN_DATO ? sinDato : sueltos?.[valor]?.[0];
+
+/** Y lo que queda al excluir solo eso: «con comunidad». */
+function queda({ sinDato, sueltos }: EntradaDimension, no: readonly string[]): string | undefined {
+  const [valor, ...mas] = no.filter((v) => v !== SIN_DATO);
+  if (mas.length) return undefined;
+  if (valor == null) return sinDato.replace(/^sin/, "con");
+  const con = sueltos?.[valor]?.[1];
+  // Sin las que dicen que no piden ninguna siguen estando las que no lo dicen.
+  return con && (no.includes(SIN_DATO) ? con : `${con}, o ${sinDato}`);
 }
 
 function trozosDeValores(
@@ -162,10 +169,10 @@ function trozosDeValores(
   const entrada = DIMENSION[de];
   const [en, fuera, enlace] = entrada.union;
   const { si, no } = cortes[de];
-  const decir = (v: string) => (entrada.comunes ? minuscula(rotulo(de, v)) : rotulo(de, v));
+  const decir = (v: string) => (entrada.enteros ? v : entrada.comunes ? minuscula(rotulo(de, v)) : rotulo(de, v));
   const nombrar = (valores: readonly string[]) =>
     enumerar(
-      valores.map((v) => suelto(entrada, v)?.[0] ?? decir(v)),
+      valores.map((v) => suelto(entrada, v) ?? decir(v)),
       "o",
     );
   const frase: Trozo[] = [];
@@ -177,15 +184,13 @@ function trozosDeValores(
     const sueltos = si.filter((v) => suelto(entrada, v));
     frase.push({ de, union: conUnion.length ? en : "", texto: nombrar([...conUnion, ...sueltos]) });
   }
-  const unico = no.length === 1 ? suelto(entrada, no[0]) : undefined;
-  if (unico) {
-    frase.push({ de, fuera: true, union: "", texto: unico[1] });
-  } else if (no.length) {
+  if (no.length) {
+    const resto = queda(entrada, no);
     const nombres = no.map((v) => {
-      const dicho = suelto(entrada, v)?.[0];
+      const dicho = suelto(entrada, v);
       return dicho ? `«${dicho}»` : decir(v);
     });
-    frase.push({ de, fuera: true, union: fuera, texto: enumerar(nombres, enlace) });
+    frase.push({ de, fuera: true, union: resto ? "" : fuera, texto: resto ?? enumerar(nombres, enlace) });
   }
   return frase;
 }

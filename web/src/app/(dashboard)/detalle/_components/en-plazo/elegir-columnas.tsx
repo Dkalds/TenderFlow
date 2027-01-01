@@ -46,13 +46,14 @@ export function MenuColumnas({ mesa, fijas }: { mesa: Mesa; fijas: boolean }) {
     cambiar({ columnas: nuevas });
   };
   const ocultas = COLUMNAS.filter((c) => !columnas.includes(c));
-  const casilla = (columna: Columna, visible: boolean) => (
+  const casilla = (columna: Columna, visible: boolean, alMarcar?: () => void) => (
     <label className="text-tf-body flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1.5">
       <Checkbox
         checked={visible}
-        onCheckedChange={() =>
-          cambiar({ columnas: visible ? columnas.filter((c) => c !== columna) : [...columnas, columna] })
-        }
+        onCheckedChange={() => {
+          cambiar({ columnas: visible ? columnas.filter((c) => c !== columna) : [...columnas, columna] });
+          alMarcar?.();
+        }}
       />
       {NOMBRE_COLUMNA[columna]}
     </label>
@@ -99,8 +100,8 @@ export function MenuColumnas({ mesa, fijas }: { mesa: Mesa; fijas: boolean }) {
         <>
           <FileteMenu />
           <Familias opciones={ocultas} buscar="una columna">
-            {(columna) => (
-              <div className="hover:bg-accent flex items-center rounded-md px-2">{casilla(columna, false)}</div>
+            {(columna, vaciar) => (
+              <div className="hover:bg-accent flex items-center rounded-md px-2">{casilla(columna, false, vaciar)}</div>
             )}
           </Familias>
         </>

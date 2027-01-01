@@ -183,7 +183,11 @@ function Medida({ fila, m }: { fila: Fila; m: Magnitud }) {
   if (typeof leida === "string") return <span className="tf-tnum">{formatFechaExpediente(leida)}</span>;
   return (
     <span className={cn(m === "importe" && "font-semibold")}>
-      {unidad === "euros" ? formatCurrency(leida) : unidad === "dia" ? null : cifra(leida!, unidad)}
+      {unidad === "euros"
+        ? formatCurrency(leida)
+        : unidad === "dia"
+          ? null
+          : cifra(Math.round(leida! * 10) / 10, unidad)}
     </span>
   );
 }

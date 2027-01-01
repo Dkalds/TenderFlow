@@ -133,9 +133,10 @@ export const COMPRA = {
     ayuda: "Del que depende el órgano, si es de la Administración del Estado.",
     lee: (lic) => lic.ministerio,
     sinDato: "sin ministerio",
-    union: ["del Ministerio de", "que no sean del Ministerio de", "ni"],
+    union: ["del", "que no sean del", "ni"],
     // Todos empiezan igual, y en su columna sobra.
     rotulo: (ministerio) => ministerio.replace(/^Ministerio (?:de la |del |de |para la |para el )/, ""),
+    enteros: true,
     largos: true,
     separador: "|",
   },

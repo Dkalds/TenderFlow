@@ -6,7 +6,14 @@ import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { diaISO } from "@/lib/utils";
 import { DIMENSION } from "../_lib/en-plazo/catalogo";
 import { escribirEstado, leerEstado, PARAMETROS, type Estado, type Params } from "../_lib/en-plazo/estado";
-import { diaNumero, SIN_DATO, sinColumna, type Columna, type Dimension, type Filtros } from "../_lib/en-plazo/filtros";
+import {
+  diaNumero,
+  SIN_DATO,
+  sinLasQueFaltan,
+  type Columna,
+  type Dimension,
+  type Filtros,
+} from "../_lib/en-plazo/filtros";
 import { PARAMETROS_FILTROS } from "../_lib/en-plazo/filtros-url";
 import type { RotuloValor } from "../_lib/en-plazo/orden";
 import { useEnPlazo, type EnPlazo } from "./use-en-plazo";
@@ -32,7 +39,7 @@ export interface Mesa extends EnPlazo {
   hoy: number;
   rotulo: RotuloValor;
   estado: Estado;
-  /** Los que se ven aplicados: los de la URL o, al arrastrar, los que quedarían. Sin Score calculado, sin el suyo. */
+  /** Los que se ven aplicados: los de la URL o, al arrastrar, los que quedarían. Sin los de las columnas que `faltan`. */
   filtros: Filtros;
   /** Cambia algo de la vista. Se puede deshacer, y si es un filtro, también con «Atrás». */
   cambiar: (parcial: Partial<Estado>) => void;
@@ -195,12 +202,8 @@ export function useMesa(): Mesa {
 
   const enPlazo = useEnPlazo(estado.filtros);
   const rotulo = useRotulo(enPlazo.gruposCpv);
-  const sinScore = enPlazo.volverAPuntuar != null;
-  const filtros = useMemo(() => {
-    const puestos = prueba ?? estado.filtros;
-    // Sin Score calculado no se sabe cuáles lo cumplen: dejar la lista a cero sería decir que ninguna.
-    return sinScore ? sinColumna(puestos, "score") : puestos;
-  }, [prueba, estado.filtros, sinScore]);
+  const { faltan } = enPlazo;
+  const filtros = useMemo(() => sinLasQueFaltan(prueba ?? estado.filtros, faltan), [prueba, estado.filtros, faltan]);
 
   return {
     ...enPlazo,

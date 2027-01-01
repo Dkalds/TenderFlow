@@ -38,11 +38,15 @@ export interface EntradaDimension extends EntradaComun {
   /** Cómo se llama lo que no trae el dato, en minúscula para que quepa en una frase. */
   sinDato: string;
   /** Lo que une sus valores a la frase del titular: `[dentro, fuera, conjunción de lo de fuera]`. */
-  union: readonly [string, string, "y" | "ni"];
+  union: readonly [string, string, "o" | "y" | "ni"];
   /** El nombre de un valor; sin él, el valor tal cual. */
   rotulo?: (valor: string, catalogos: Catalogos) => string;
   /** Sus valores no son nombres propios: en la frase van en minúscula. */
   comunes?: true;
+  /** Su nombre corto solo se entiende en su columna: en la frase van enteros. */
+  enteros?: true;
+  /** Sus valores son cifras: se ordenan de menor a mayor, y no de la A a la Z. */
+  cifras?: true;
   /** Valores que se dicen sin la unión: `[al elegirlo, al excluirlo]`. */
   sueltos?: Readonly<Record<string, readonly [string, string]>>;
   /** Nombres largos que empiezan casi todos igual: en las listas ocupan dos líneas. */

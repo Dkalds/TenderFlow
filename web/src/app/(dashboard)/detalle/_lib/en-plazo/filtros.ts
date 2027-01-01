@@ -228,6 +228,10 @@ export function sinColumna(filtros: Filtros, columna: Columna): Filtros {
   return esDimension(columna) ? conCorte(filtros, columna, NADA) : conTramo(filtros, columna, SIN_TRAMO);
 }
 
+/** Sin los de las columnas que no se han podido calcular: con ellos, la lista a cero diría que no los cumple ninguna. */
+export const sinLasQueFaltan = (filtros: Filtros, faltan: readonly Columna[]): Filtros =>
+  faltan.reduce(sinColumna, filtros);
+
 export function filtrada(filtros: Filtros, columna: Columna): boolean {
   if (esDimension(columna)) {
     const { si, no } = filtros.cortes[columna];

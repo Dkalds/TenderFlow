@@ -26,10 +26,16 @@ export function Familias<O extends Opcion>({
   buscar: string;
   /** De los títulos. */
   className?: string;
-  children: (opcion: O) => ReactNode;
+  /** `vaciar`, si al elegirla sale de la lista: lo buscado ya no la encontraría. */
+  children: (opcion: O, vaciar: () => void) => ReactNode;
 }) {
   const [buscado, setBuscado] = useState("");
   const id = useId();
+  const vaciar = () => {
+    if (!buscado) return;
+    setBuscado("");
+    document.getElementById(id)?.focus();
+  };
   const texto = foldText(buscado.trim());
   // Al buscar, cada una en su familia: «dinero» trae también el importe, esté o no en la tabla.
   const delante = texto ? undefined : primero;
@@ -47,6 +53,7 @@ export function Familias<O extends Opcion>({
   return (
     <>
       <Input
+        id={id}
         type="search"
         value={buscado}
         onChange={(event) => setBuscado(event.target.value)}
@@ -60,12 +67,12 @@ export function Familias<O extends Opcion>({
             {nombre}
           </h3>
           {suyas.map((opcion) => (
-            <Fragment key={opcion}>{children(opcion)}</Fragment>
+            <Fragment key={opcion}>{children(opcion, vaciar)}</Fragment>
           ))}
         </div>
       ))}
       {grupos.length === 0 && (
-        <p className="text-tf-meta text-muted-foreground px-2 py-2">Ninguno contiene «{buscado.trim()}».</p>
+        <p className="text-tf-meta text-muted-foreground px-2 py-2">Nada con «{buscado.trim()}».</p>
       )}
     </>
   );

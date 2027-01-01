@@ -363,17 +363,18 @@ llegue al resumen de una empresa y a su análisis completo.
     declara una vez en `_lib/en-plazo/catalogo-*.ts` y sale en los menús, la hoja del móvil,
     la dirección y el titular. Como son más de treinta, los menús van por familias y con
     buscador. Las cifras no agrupan, salvo importe, cierre y Score. Las tarjetas del móvil
-    enseñan lo de siempre: allí las demás solo filtran y ordenan.
+    enseñan lo de siempre: allí las demás solo filtran y agrupan.
   - Lo que deduce Outvey (la tecnología estimada, la baja esperada) lo dice su menú, y lo que
-    falta se llama por su nombre: «Sin pliego leído» no es «Ninguna».
+    falta se llama por su nombre: «Sin pliego leído» no es «Ninguna», y excluir «Ninguna» deja
+    también las que no lo dicen, así que el titular las nombra.
   - Los filtros son de la pantalla, no del ámbito: por eso no lleva su barra. Van en
     la URL con los nombres del ámbito, así que los enlaces de otras pantallas y las
     vistas guardadas de antes siguen valiendo.
   - Un enlace que cuenta todo lo publicado (las barras de Tendencias, las provincias,
     la ficha de un órgano, buscar en ⌘K) va al histórico con `hrefHistorico`. Uno con
     un estado cerrado o un cierre pasado acaba allí sin pedirlo (`pideHistorico`).
-  - El enlace a las cerradas no lleva todos los filtros (se quedan el cierre, el Score, el
-    órgano, el tipo, la etiqueta y lo excluido), y dice cuáles (`avisoDeCerradas`).
+  - El enlace a las cerradas solo lleva los filtros que su barra tiene (`paramsComunes`), y
+    dice cuáles se quedan (`avisoDeCerradas`).
   - Las vistas fijas se suman: llevan un «+», cuántas quedarían, y son botones sueltos, no
     un selector. La del Score pide lo más exigente que cumple alguna. Una vista guardada
     se borra al momento y se puede deshacer.

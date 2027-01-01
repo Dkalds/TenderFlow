@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { COLUMNAS, type Opcion } from "../../_lib/en-plazo/catalogo";
 import { filtrada, puestos, SIN_FILTROS, type Columna, type Filtros } from "../../_lib/en-plazo/filtros";
 import { cuantas as contar } from "../../_lib/en-plazo/orden";
+import { enCorto } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { Familias, nombreDeOpcion } from "./familias";
 import { FiltroDeColumna } from "./menu-columna";
@@ -65,7 +66,8 @@ export function FiltrosMovil({ mesa, cuantas }: { mesa: Mesa; cuantas: number })
   // Los que ya estaban puestos, los primeros: entre treinta, los de abajo no se ven. Se
   // miran al abrir: poner uno no puede moverlo de sitio.
   const [primero] = useState(() => {
-    const puestas = COLUMNAS.filter((c) => filtrada(estado.filtros, c) && !MAS_USADOS.includes(c));
+    const puestas: Opcion[] = COLUMNAS.filter((c) => filtrada(estado.filtros, c) && !MAS_USADOS.includes(c));
+    if (estado.filtros.etiqueta) puestas.push("etiqueta");
     return { nombre: puestas.length ? "Puestos y más usados" : "Más usados", opciones: [...puestas, ...MAS_USADOS] };
   });
   /** Los que había al pulsar «Quitar todos»: un toque en falso no puede costar montarlos otra vez. */
@@ -92,7 +94,8 @@ export function FiltrosMovil({ mesa, cuantas }: { mesa: Mesa; cuantas: number })
                 nombre={nombreDeOpcion(opcion)}
                 puesto={trozos
                   .filter((trozo) => trozo.de === opcion)
-                  .map((trozo) => trozo.texto)
+                  // Lo excluido, con su «sin»: a secas se leería como elegido.
+                  .map((trozo) => (trozo.fuera ? enCorto(trozo) : trozo.texto))
                   .join(", ")}
                 abierta={desplegada === opcion}
                 onAlternar={() => setDesplegada(desplegada === opcion ? null : opcion)}

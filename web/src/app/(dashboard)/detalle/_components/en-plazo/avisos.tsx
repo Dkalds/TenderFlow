@@ -73,13 +73,22 @@ export function AvisosEnPlazo({ mesa }: { mesa: Mesa }) {
   return (
     <>
       {mesa.cargando && <Tarda onReintentar={mesa.reintentar} />}
-      {mesa.volverAPuntuar && (
+      {mesa.faltan.length > 0 && (
         <FranjaAviso>
-          <span className="font-medium">No hemos podido calcular el Score.</span>{" "}
-          {filtrada(mesa.estado.filtros, "score")
+          <span className="font-medium">
+            No hemos podido{" "}
+            {[
+              mesa.faltan.includes("score") && "calcular el Score",
+              mesa.faltan.includes("pliegos") && "leer los pliegos",
+            ]
+              .filter(Boolean)
+              .join(" ni ")}
+            .
+          </span>{" "}
+          {mesa.faltan.some((columna) => filtrada(mesa.estado.filtros, columna))
             ? "La lista está sin ese filtro."
-            : "Están todas las licitaciones, sin él."}{" "}
-          <Accion onClick={mesa.volverAPuntuar}>Reintentar</Accion>
+            : "Están todas las licitaciones, sin ese dato."}{" "}
+          <Accion onClick={mesa.reintentar}>Reintentar</Accion>
         </FranjaAviso>
       )}
       {mesa.volverABuscar && (
