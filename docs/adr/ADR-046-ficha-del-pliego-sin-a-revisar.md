@@ -124,3 +124,31 @@ herramientas siguen en `scripts/` para quien quiera mirar algo que el anuncio no
   pliego no pide nada.
 - Cada ficha puede costar una llamada más ([COSTES](../COSTES.md) §5.1), y `pliegos.yml`
   puede durar hasta 190 minutos. La relectura es su última fase: si algo se corta, es ella.
+
+## Revisión 2027-01-01: los criterios se leen aparte
+
+La pasada general pide 18 familias a la vez y resumía los criterios en uno solo sin peso.
+En 90 fichas `tender-facts-v10` al azar (383 pesos oficiales), un tercio de los pesos se
+perdía con la página delante; por no elegir la página, un 7 %.
+
+- **Los criterios de adjudicación tienen su llamada**, con sus páginas, como la
+  documentación por sobres y a la vez que ella. Sustituyen enteros a los de la general:
+  juntar dos lecturas repetiría criterios con otro nombre. Quedan los de la general si la
+  llamada falla, si reparte menos puntos o si pasa de 100: ahí estaban los 29 pesos
+  equivocados de esas 90 fichas, un bloque contado con sus partes o porcentajes de dentro
+  de un bloque. Un peso de esta llamada que su cita no trae se queda sin valor: la pregunta
+  lo pide, y alguno lo ponía el modelo para llegar a 100. Con la respuesta general cortada no se sustituye nada: sigue el punto 2.
+- **Un umbral eliminatorio no se pierde en el cambio:** si los nuevos no traen ninguno, el
+  de antes se queda, sin su peso.
+- **Sobre el punto 4:** si la lectura nueva ya reparte los 100 puntos, de los criterios
+  guardados solo se rescatan esos umbrales. Lo demás sería un resumen de los mismos.
+- **Sobre el punto 9:** cambiar esa pregunta es, como la de documentación, un cambio de
+  código que se mide antes. El examen de modelos sigue con la pregunta general: así su nota
+  se compara con las guardadas.
+- **La medida semanal se queda corta por lo que el pliego desglosa:** la pregunta pide cada
+  criterio y no el bloque, y un 40 del anuncio repartido en 25 y 15 cuenta como no
+  encontrado. No se corrige sumando: al cruzar las 622 fichas con el anuncio de otra, el
+  reparto cuadraba tantas veces como con el suyo (25 frente a 27).
+- La versión del extractor no cambia, para no releer en masa las fichas ya hechas. Las
+  guardadas mejoran cuando se releen por otro motivo. La medida semanal las mezcla bajo la
+  misma versión: para ver este cambio hay que mirar las fichas por fecha.

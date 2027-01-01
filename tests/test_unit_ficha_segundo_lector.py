@@ -600,6 +600,36 @@ def test_un_hecho_nuevo_corrige_solo_al_que_habla_de_lo_mismo(
     assert [h.description for h in lo_que_falta(familia, viejos, nuevos)] == faltan
 
 
+def test_si_la_nueva_ya_reparte_los_100_no_se_rescata_el_resumen_guardado(modelos, repos) -> None:
+    resumen = {**_criterio(60, _PRECIO, nombre="Criterios del contrato"), "weight_pct": None}
+    nueva = _respuesta(_criterio(60, _PRECIO), _criterio(40, _CALIDAD, nombre="Calidad"))
+    facts = _releida(modelos, repos, nueva, award_criteria=[resumen])
+    assert _pesos(facts) == [("Calidad", 40), ("Precio", 60)]
+
+
+def test_una_relectura_no_pierde_el_umbral_eliminatorio_guardado(modelos, repos) -> None:
+    precio, calidad = _criterio(60, _PRECIO), _criterio(40, _CALIDAD, nombre="Calidad")
+    antes = [precio, {**calidad, "minimum_threshold_points": 25}]
+    facts = _releida(modelos, repos, _respuesta(precio, calidad), award_criteria=antes)
+    leidos = [(c["weight_pct"], c["minimum_threshold_points"]) for c in facts["award_criteria"]]
+    assert leidos == [(60, None), (40, None), (None, 25)]
+
+
+def test_lo_confirmado_no_hace_pasar_de_100(modelos) -> None:
+    """El segundo lector confirma el bloque de unos criterios que ya están."""
+    partes = [_criterio(60, _PRECIO), _criterio(25, _CALIDAD, nombre="Plan de trabajo")]
+    bloque = _criterio(40, _INVENTADA, nombre="Calidad técnica")
+    modelos(
+        {
+            _A: _respuesta(*partes, bloque),
+            _B: _respuesta(_criterio(40, _CALIDAD, nombre="Calidad técnica")),
+        }
+    )
+    e = _extraer()
+    assert [c.weight_pct for c in e.facts.award_criteria] == [60, 25]
+    assert (e.confirmados, e.inverificables) == (0, 1)
+
+
 def test_si_los_pesos_no_cuadran_se_conserva_la_guardada(modelos, repos) -> None:
     """La nueva trae menos y con otro reparto: juntarlas pasaría de 100."""
     antes = [_criterio(60, _PRECIO), _criterio(40, _CALIDAD, nombre="Calidad")]
@@ -689,6 +719,12 @@ def test_el_precio_que_contradice_al_anuncio_se_quita() -> None:
     assert [c.name for c in limpia.award_criteria] == ["Memoria"]
     assert [familia for familia, _ in quitados] == ["award_criteria"]
     assert len(_MAL.award_criteria) == 2, "la original no se toca"
+
+
+def test_un_criterio_sin_peso_no_apaga_el_contraste_si_los_demas_suman_100() -> None:
+    facts = _leidos(("Precio", "price", 45), ("Memoria", "judgement", 55), ("Corte", "other", None))
+    _, quitados = contrastar(facts, _oficial(criterios=_PESOS))
+    assert [familia for familia, _ in quitados] == ["award_criteria"]
 
 
 @pytest.mark.parametrize(

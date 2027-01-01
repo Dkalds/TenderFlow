@@ -128,6 +128,30 @@ _DOC_TERMS = (
 _DOC_MAX_CONTEXT_CHARS = 32_000
 _DOC_MAX_PAGES = 10
 
+#: Lo que dice cómo se puntúan las ofertas, también en catalán. «puntos» y sus
+#: abreviaturas llevan el peso: la página del cuadro los repite en cada fila.
+_CRITERIA_TERMS = (
+    "criterios de adjudicación",
+    "criterio de adjudicación",
+    "criteris d'adjudicació",
+    "criterios de valoración",
+    "criterios evaluables",
+    "criterios cuantificables",
+    "juicio de valor",
+    "judici de valor",
+    "mediante fórmulas",
+    "puntos",
+    "punts",
+    "ptos",
+    "puntuación",
+    "puntuació",
+    "ponderación",
+    "ponderació",
+    "baremo",
+)
+_CRITERIA_MAX_CONTEXT_CHARS = 24_000
+_CRITERIA_MAX_PAGES = 12
+
 
 def _page_score(page: _Pagina, terminos: tuple[str, ...] = _TOPIC_TERMS + _TECH_TERMS) -> int:
     text = str(page.get("texto") or "").casefold()
@@ -202,6 +226,17 @@ def _select_document_pages(pages: list[_Pagina]) -> list[_Pagina]:
         con_portadas=False,
         presupuesto=_DOC_MAX_CONTEXT_CHARS,
         max_paginas=_DOC_MAX_PAGES,
+    )
+
+
+def _select_criteria_pages(pages: list[_Pagina]) -> list[_Pagina]:
+    """Las páginas de la pasada de criterios. Vacío si ninguna dice cómo se puntúa."""
+    return _select_pages(
+        [page for page in pages if _page_score(page, _CRITERIA_TERMS) > 0],
+        terminos=_CRITERIA_TERMS,
+        con_portadas=False,
+        presupuesto=_CRITERIA_MAX_CONTEXT_CHARS,
+        max_paginas=_CRITERIA_MAX_PAGES,
     )
 
 

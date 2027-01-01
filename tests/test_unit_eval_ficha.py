@@ -101,7 +101,7 @@ def test_no_abre_conexiones_aunque_el_entorno_apunte_a_produccion(
 
     assert intentos == []
     # La URL de producción no llega a la extracción: el script la vació antes.
-    assert urls == [""]
+    assert set(urls) == {""}
 
 
 # ── evaluar() ────────────────────────────────────────────────────────────────

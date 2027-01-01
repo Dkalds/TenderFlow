@@ -5,7 +5,10 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from dataclasses import dataclass
+from functools import partial
 from typing import Protocol
 
 from pydantic import ValidationError
@@ -19,6 +22,7 @@ from llm.disponibilidad import anotar_respuesta
 from llm.json_utils import extract_json_object, extract_json_object_admitiendo_corte
 from observability.logging import get_logger
 from services.rag._fact_sheet_parsing import (
+    _CRITERIA_TERMS,
     _DOC_TERMS,
     _MAX_CONTEXT_CHARS,
     _TOPIC_TERMS,
@@ -28,6 +32,7 @@ from services.rag._fact_sheet_parsing import (
     _indexar_paginas,
     _IndicePaginas,
     _parse_facts,
+    _select_criteria_pages,
     _select_document_pages,
     _select_pages,
     _validate_fact_evidence,
@@ -38,11 +43,13 @@ from services.rag._fact_sheet_parsing import (
 from services.rag.contraste_oficial import TOLERANCIA_PESO
 from services.rag.ficha_vigente import contradicciones, ficha_vigente
 from services.rag.segundo_lector import (
+    coinciden,
     confirmados,
     familias_con_hechos,
     lo_que_falta,
     paginas_a_releer,
 )
+from services.rag.valor_en_cita import escrito
 from shared.tender_facts import (
     RequiredDocumentFact,
     TenderFactSheet,
@@ -115,14 +122,14 @@ log = get_logger(__name__)
 # reencola las fichas guardadas sin saber sobre qué se mide su umbral.
 EXTRACTION_VERSION = "tender-facts-v10"
 _MAX_OUTPUT_TOKENS = 8000
-# Tope total de cada llamada al modelo, no por lectura. La ficha hace dos (la
-# general y la de documentos), y una tercera si algo quedó en duda, y todas tienen
-# que acabar antes de que la barrida de locks reclame el job
+# Tope total de cada llamada al modelo, no por lectura. La ficha hace dos tandas (la
+# general; la de criterios y la de documentos, a la vez), y una más si algo quedó en
+# duda, y todas tienen que acabar antes de que la barrida de locks reclame el job
 # (``JOBS_LOCK_TTL_SEGUNDOS``, 900 s): si no, otro worker la repite mientras la
 # primera sigue viva. El 2026-10-31 un stream lento ocupó el hilo de la cola 15
 # minutos; el reintento sano tardó ~4,5 min en total.
 _TOPE_LLAMADA_SEGUNDOS = 360.0
-#: Las tres juntas: la del segundo lector tiene lo que dejen las otras dos.
+#: Todas juntas: la del segundo lector tiene lo que dejen las demás.
 _TOPE_FICHA_SEGUNDOS = 840.0
 
 # El texto viaja como ``question`` a ``stream_llm_response`` en modo interno
@@ -304,9 +311,9 @@ def _seleccion_general(licitacion_id: str, pages: list[PaginaConCita]) -> list[P
     return _select_pages(pages, puntuacion=puntuacion)
 
 
-# ── Pasada de documentos a presentar (v7) ──────────────────────────────────────
+# ── Pasadas dedicadas: documentos a presentar (v7) y criterios de adjudicación ──
 
-_DOC_MAX_OUTPUT_TOKENS = 4000
+_DEDICADA_MAX_OUTPUT_TOKENS = 4000
 
 _DOCUMENTS_QUESTION = """
 Devuelve un objeto JSON con una sola clave, required_documents: la lista de los
@@ -328,6 +335,35 @@ evidence es una lista de citas [{documento_id, page_number, quote}]:
 documento_id y page_number son los números N y M de la cabecera [doc:N p.M] del
 fragmento, y quote se copia literalmente de él, en menos de 300 caracteres.
 Lista vacía si el pliego no enumera documentos a presentar.
+""".strip()
+
+
+#: La general pide 18 familias y resumía los criterios en uno solo sin peso.
+_CRITERIA_QUESTION = """
+Devuelve un objeto JSON con una sola clave, award_criteria: los criterios con los
+que se puntúan las ofertas, un objeto por criterio con exactamente estos campos:
+{description, confidence, evidence, name, weight_pct, criterion_type,
+minimum_threshold_pct, minimum_threshold_points}. description, confidence y
+evidence son OBLIGATORIOS. description es una frase corta (máx. 200 caracteres);
+confidence es un número de 0 a 1.
+Un elemento por cada criterio que puntúa, el precio incluido y también los que
+valen pocos puntos. Nunca un solo elemento que los resuma.
+Si un bloque («criterios automáticos», «juicio de valor») se reparte en criterios
+con su propia puntuación, pon cada uno de ellos y no el bloque: juntos suman lo
+que reparte el pliego, casi siempre 100, sin contar nada dos veces. Los grados de
+una misma valoración («excelente: 10 puntos; bueno: 5») y los tramos no son
+criterios.
+name: el criterio como lo llama el pliego.
+weight_pct: los puntos máximos del criterio, o su porcentaje, copiados del pliego
+sin calcularlos; null solo si el pliego no los dice.
+criterion_type: solo "price", "quality", "automatic", "judgement" u "other".
+minimum_threshold_pct / minimum_threshold_points: umbral eliminatorio del criterio
+(art. 146.3 LCSP); null si no hay corte.
+evidence es una lista de citas [{documento_id, page_number, quote}]: documento_id y
+page_number son los números N y M de la cabecera [doc:N p.M] del fragmento, y quote
+se copia literalmente de él: una sola línea o fila seguida, la que da los puntos
+del criterio, sin unir trozos de sitios distintos ni añadir signos.
+Lista vacía si el pliego no dice cómo se puntúa.
 """.strip()
 
 
@@ -780,6 +816,53 @@ def _llamar_modelo(
         temporizador.cancel()
 
 
+def _pasada_dedicada(
+    familia: str,
+    pregunta: str,
+    selected: list[PaginaConCita],
+    pages: list[PaginaConCita],
+    *,
+    licitacion_id: str,
+    model: str,
+    keywords: tuple[str, ...],
+    indice: _IndicePaginas | None,
+    dudosos: TenderFactSheet | None,
+) -> tuple[TenderFactSheet, int]:
+    """Una llamada para una sola familia, con sus páginas: hechos e inválidos.
+
+    Fail-open ante errores del proveedor/parseo: si esta llamada falla, la ficha
+    sale con lo que dio la pasada general. El agotamiento de presupuesto
+    (:class:`LLMBudgetExceeded`) sí se propaga para que la ruta responda 429 en vez
+    de persistir una ficha parcial.
+    """
+    if not selected:
+        return TenderFactSheet(), 0
+    try:
+        raw = _llamar_modelo(
+            pregunta,
+            selected,
+            licitacion_id=licitacion_id,
+            model=model,
+            keywords=keywords,
+            max_tokens=_DEDICADA_MAX_OUTPUT_TOKENS,
+        )
+        payload = extract_json_object(raw)
+    except LLMBudgetExceeded:
+        raise
+    except Exception as exc:
+        log.warning(
+            "fact_sheet_pasada_dedicada_failed",
+            familia=familia,
+            licitacion_id=licitacion_id,
+            error=str(exc)[:200],
+        )
+        return TenderFactSheet(), 0
+    # Solo la familia pedida: si el modelo devuelve más, no se cuenta dos veces.
+    facts, invalid = _parse_facts({familia: payload.get(familia)})
+    facts, _ = _validate_fact_evidence(facts, pages, indice=indice, dudosos=dudosos)
+    return facts, invalid
+
+
 def _extraer_documentos(
     pages: list[PaginaConCita],
     *,
@@ -788,37 +871,121 @@ def _extraer_documentos(
     indice: _IndicePaginas | None = None,
     dudosos: TenderFactSheet | None = None,
 ) -> tuple[list[RequiredDocumentFact], int]:
-    """La pasada dedicada a ``required_documents``: documentos e inválidos.
-
-    Fail-open ante errores del proveedor/parseo: si esta llamada falla, la ficha
-    sale con los documentos de la pasada general, como hasta v6. El agotamiento
-    de presupuesto (:class:`LLMBudgetExceeded`) sí se propaga para que la ruta
-    responda 429 en vez de persistir una ficha parcial.
-    """
-    selected = _select_document_pages(pages)
-    if not selected:
-        return [], 0
-    try:
-        raw = _llamar_modelo(
-            _DOCUMENTS_QUESTION,
-            selected,
-            licitacion_id=licitacion_id,
-            model=model,
-            keywords=_DOC_TERMS,
-            max_tokens=_DOC_MAX_OUTPUT_TOKENS,
-        )
-        payload = extract_json_object(raw)
-    except LLMBudgetExceeded:
-        raise
-    except Exception as exc:
-        log.warning(
-            "fact_sheet_documents_pass_failed", licitacion_id=licitacion_id, error=str(exc)[:200]
-        )
-        return [], 0
-    # Solo la familia pedida: si el modelo devuelve más, no se cuenta dos veces.
-    facts, invalid = _parse_facts({"required_documents": payload.get("required_documents")})
-    facts, _ = _validate_fact_evidence(facts, pages, indice=indice, dudosos=dudosos)
+    """La pasada dedicada a ``required_documents``: documentos e inválidos."""
+    facts, invalid = _pasada_dedicada(
+        "required_documents",
+        _DOCUMENTS_QUESTION,
+        _select_document_pages(pages),
+        pages,
+        licitacion_id=licitacion_id,
+        model=model,
+        keywords=_DOC_TERMS,
+        indice=indice,
+        dudosos=dudosos,
+    )
     return facts.required_documents, invalid
+
+
+def _extraer_criterios_aparte(
+    pages: list[PaginaConCita],
+    *,
+    licitacion_id: str,
+    model: str,
+    indice: _IndicePaginas,
+    dudosos: TenderFactSheet,
+) -> tuple[list[WeightedCriterion], int]:
+    """La pasada dedicada a ``award_criteria``: criterios e inválidos."""
+    facts, invalid = _pasada_dedicada(
+        "award_criteria",
+        _CRITERIA_QUESTION,
+        _select_criteria_pages(pages),
+        pages,
+        licitacion_id=licitacion_id,
+        model=model,
+        keywords=_CRITERIA_TERMS,
+        indice=indice,
+        dudosos=dudosos,
+    )
+    return facts.award_criteria, invalid
+
+
+_TOPE_PUNTOS = 100.0 + TOLERANCIA_PESO
+
+
+def _puntos(criterios: list[WeightedCriterion]) -> float:
+    return sum(c.weight_pct or 0.0 for c in criterios)
+
+
+def _reparten_todo(criterios: list[WeightedCriterion]) -> bool:
+    return abs(_puntos(criterios) - 100.0) <= TOLERANCIA_PESO
+
+
+def _cortes_que_faltan(
+    antes: list[WeightedCriterion], nuevos: list[WeightedCriterion]
+) -> list[WeightedCriterion]:
+    """Los umbrales eliminatorios de ``antes`` si ``nuevos`` no trae ninguno.
+
+    Sin su peso, que ya está repartido: los lee el simulador (art. 146.3 LCSP).
+    """
+
+    def corta(c: WeightedCriterion) -> bool:
+        return c.minimum_threshold_pct is not None or c.minimum_threshold_points is not None
+
+    if any(corta(c) for c in nuevos):
+        return []
+    return [c.model_copy(update={"weight_pct": None}) for c in antes if corta(c)]
+
+
+def _mejoran(nuevos: list[WeightedCriterion], facts: TenderFactSheet) -> bool:
+    """¿Dice la pasada dedicada al menos lo que la general?
+
+    Si la general pasa de 100, hace falta una que los reparta todos; con varios lotes
+    puede estar bien y se queda.
+    """
+    generales = facts.award_criteria
+    if not nuevos:
+        return False
+    if _puntos(generales) > _TOPE_PUNTOS:
+        return len(facts.lots) <= 1 and _reparten_todo(nuevos)
+    return (_puntos(nuevos), len(nuevos)) >= (_puntos(generales), len(generales))
+
+
+def _poner_criterios(
+    facts: TenderFactSheet,
+    dudosos: TenderFactSheet,
+    nuevos: list[WeightedCriterion],
+    nuevos_dudosos: list[WeightedCriterion],
+) -> None:
+    """Cambia los criterios de la general por los de la dedicada, si no dicen menos.
+
+    Enteros: juntar dos lecturas repetiría criterios con otro nombre. Si falta algo por
+    repartir, lo dudoso de la general sigue en duda.
+    """
+    # Pasar de 100 es contar un bloque y sus partes, o porcentajes de dentro de un bloque:
+    # los 29 pesos equivocados de 90 pliegos salieron de lecturas así (2027-01-01).
+    if _puntos(nuevos) > _TOPE_PUNTOS:
+        return
+    # La pregunta pide que la cita traiga los puntos: uno que no está lo puso el modelo.
+    # shortcut: al releer, ese criterio sin peso tapa el guardado que sí lo tenía;
+    # recuperarlo en `_rescatar` si `fact_sheet_hechos_rescatados` deja pesos fuera.
+    nuevos = [
+        c
+        if c.weight_pct is None or escrito("weight_pct", c.weight_pct, c.evidence)
+        else c.model_copy(update={"weight_pct": None})
+        for c in nuevos
+    ]
+    if not _mejoran(nuevos, facts):
+        return
+    cortes = _cortes_que_faltan(facts.award_criteria, nuevos)
+    facts.award_criteria = nuevos
+    _anadir(facts, TenderFactSheet(award_criteria=cortes))
+    dudosos.award_criteria = [
+        d
+        for d in dudosos.award_criteria
+        if not _reparten_todo(nuevos)
+        and not any(coinciden("award_criteria", d, n) for n in [*nuevos, *nuevos_dudosos])
+    ]
+    _anadir(dudosos, TenderFactSheet(award_criteria=nuevos_dudosos))
 
 
 def _extraer_pasada_general(
@@ -930,9 +1097,29 @@ def _extraer_de_seleccion(
         facts = TenderFactSheet()
     if on_etapa is not None:
         on_etapa("extrayendo_documentos", "Extrayendo documentación por sobres…")
-    documentos, invalid_docs = _extraer_documentos(
-        pages, licitacion_id=licitacion_id, model=model, indice=indice, dudosos=dudosos
-    )
+    # A la vez: no dependen una de otra, y en fila restarían fichas al lote de la noche.
+    # El contexto lleva a quién se apunta el gasto.
+    criterios_dudosos = TenderFactSheet()
+    with ThreadPoolExecutor(max_workers=1) as hilo:
+        criterios_aparte = hilo.submit(
+            copy_context().run,
+            partial(
+                _extraer_criterios_aparte,
+                pages,
+                licitacion_id=licitacion_id,
+                model=model,
+                indice=indice,
+                dudosos=criterios_dudosos,
+            ),
+        )
+        documentos, invalid_docs = _extraer_documentos(
+            pages, licitacion_id=licitacion_id, model=model, indice=indice, dudosos=dudosos
+        )
+    criterios, invalid_criterios = criterios_aparte.result()
+    invalid += invalid_criterios
+    if not cortada:
+        # De una cortada, los criterios no tapan que falta el resto: confirma o falla.
+        _poner_criterios(facts, dudosos, criterios, criterios_dudosos.award_criteria)
     if not documentos:
         incompletas.add("required_documents")  # también sale así si el proveedor falla
     facts.required_documents = _fusionar_documentos(documentos, facts.required_documents)
@@ -970,6 +1157,10 @@ def _extraer_de_seleccion(
                 en_duda=en_duda,
                 error=str(exc)[:200],
             )
+    ya = _puntos(facts.award_criteria)
+    if ya and len(facts.lots) <= 1 and ya + _puntos(nuevos.award_criteria) > _TOPE_PUNTOS:
+        # Confirmado y todo, sería el bloque de unos criterios que ya están.
+        nuevos.award_criteria = [c for c in nuevos.award_criteria if not c.weight_pct]
     confirma, _ = _counts(nuevos)
     if en_duda:
         log.info(
@@ -1020,11 +1211,12 @@ def extraer_hechos(
 def extraer_criterios(
     pages: list[PaginaConCita], *, licitacion_id: str, model: str, pregunta: str | None = None
 ) -> list[WeightedCriterion]:
-    """Los criterios que ``model`` saca de un pliego, con la pregunta de producción.
+    """Los criterios que ``model`` saca de un pliego, con la pregunta general de producción.
 
     Una sola de las llamadas de :func:`extraer_hechos`: la batería de modelos
-    (``services/bateria_modelos.py``) no mira la documentación por sobres. Con
-    ``pregunta`` se examina una candidata.
+    (``services/bateria_modelos.py``) no mira las pasadas dedicadas, para que la nota
+    de un modelo se pueda comparar con las ya guardadas. Con ``pregunta`` se examina
+    una candidata.
     """
     selected = _select_pages(pages)
     if not selected:
@@ -1059,8 +1251,14 @@ def _rescatar(
         sum(c.weight_pct or 0.0 for c in f.award_criteria)
         for f in (extraccion.facts, antes, faltan)
     )
+    if _reparten_todo(extraccion.facts.award_criteria) and viejo <= _TOPE_PUNTOS:
+        # Están todos: lo guardado es un resumen de ellos o el mismo con otro nombre.
+        comparable = misma or "award_criteria" in extraccion.incompletas
+        faltan.award_criteria = _cortes_que_faltan(
+            antes.award_criteria if comparable else [], extraccion.facts.award_criteria
+        )
     # Con lotes, la guardada puede pasar de 100 y estar bien.
-    if falta and nuevo + falta > max(100.0, viejo) + TOLERANCIA_PESO:
+    elif falta and nuevo + falta > max(100.0, viejo) + TOLERANCIA_PESO:
         if nuevo < viejo - TOLERANCIA_PESO:
             raise LecturaPeorError(
                 "La lectura nueva trae menos criterios y con otro reparto que la ficha "

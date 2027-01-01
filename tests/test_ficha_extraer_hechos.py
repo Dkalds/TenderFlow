@@ -52,34 +52,48 @@ _SIN_NOMBRE = _hecho(1, "tendrá una ponderación del 60 por ciento", weight_pct
 _CRITERIO = {**_SIN_NOMBRE, "name": "Precio"}
 
 
-def _llm(*respuestas: dict[str, Any] | None) -> Any:
-    """El modelo contesta una respuesta por llamada; ``None`` es un stream vacío."""
-    return patch.object(
-        fs,
-        "stream_llm_response",
-        side_effect=[iter([json.dumps(r)] if r is not None else []) for r in respuestas],
-    )
+def _llm(
+    general: dict[str, Any] | None,
+    criterios: dict[str, Any] | None = None,
+    documentos: dict[str, Any] | None = None,
+) -> Any:
+    """Lo que contesta el modelo a cada pregunta; ``None`` es un stream vacío.
+
+    Por pregunta y no por orden: las dos pasadas dedicadas van a la vez.
+    """
+    dedicadas = {fs._CRITERIA_QUESTION: criterios, fs._DOCUMENTS_QUESTION: documentos}
+
+    def _contesta(*, question: str, **_: object) -> Iterator[str]:
+        respuesta = dedicadas.get(question, general)
+        return iter([json.dumps(respuesta)] if respuesta is not None else [])
+
+    return patch.object(fs, "stream_llm_response", side_effect=_contesta)
+
+
+def _paginas_enviadas(llm: Any, pregunta: str) -> list[int]:
+    (llamada,) = [c.kwargs for c in llm.call_args_list if c.kwargs["question"] == pregunta]
+    return [c["page_number"] for c in llamada["docs"][0]["chunks"]]
 
 
 def _extraer(paginas: list[dict[str, Any]] = _PAGINAS) -> fs.ExtraccionHechos:
     return fs.extraer_hechos(paginas, licitacion_id="EXP-1", model="modelo-x")
 
 
-def test_extraer_hechos_no_toca_los_repositorios_y_llama_una_vez() -> None:
+def test_extraer_hechos_no_toca_los_repositorios_ni_llama_de_mas() -> None:
     sin_bd = AssertionError("el núcleo de la extracción no puede usar un repositorio")
 
     with (
         patch.object(fs, "DocumentosRepository", side_effect=sin_bd),
         patch.object(fs, "TenderFactSheetsRepository", side_effect=sin_bd),
-        _llm({"award_criteria": [_CRITERIO]}) as llm,
+        _llm({"award_criteria": [_CRITERIO]}, {"award_criteria": [_CRITERIO]}) as llm,
     ):
         resultado = _extraer()
 
     assert [c.weight_pct for c in resultado.facts.award_criteria] == [60]
     assert (resultado.invalidos, resultado.inverificables) == (0, 0)
     assert resultado.seleccionadas == _PAGINAS
-    # Sin páginas de documentación no hay segunda pasada.
-    assert llm.call_count == 1
+    # Sin páginas de documentación no hay pasada de documentos.
+    assert llm.call_count == 2
 
 
 def test_extraer_hechos_cuenta_los_dos_tipos_de_descarte() -> None:
@@ -93,7 +107,7 @@ def test_extraer_hechos_cuenta_los_dos_tipos_de_descarte() -> None:
 
 
 def test_extraer_hechos_sin_texto_lanza_value_error() -> None:
-    with _llm() as llm, pytest.raises(ValueError, match="No hay texto por página"):
+    with _llm(None) as llm, pytest.raises(ValueError, match="No hay texto por página"):
         _extraer([_pagina(1, "   ")])
 
     llm.assert_not_called()
@@ -141,10 +155,152 @@ def test_sin_tokens_y_con_la_parada_activa_es_tiempo_no_proveedor() -> None:
         _extraer()
 
 
-def test_las_dos_llamadas_de_la_ficha_caben_en_el_lock_del_job() -> None:
+def test_las_llamadas_de_la_ficha_caben_en_el_lock_del_job() -> None:
     from config.settings import JOBS_LOCK_TTL_SEGUNDOS_DEFAULT
 
-    assert 2 * fs._TOPE_LLAMADA_SEGUNDOS < JOBS_LOCK_TTL_SEGUNDOS_DEFAULT
+    # Dos tandas: la general, y las dos dedicadas a la vez.
+    tandas = 2 * fs._TOPE_LLAMADA_SEGUNDOS
+    assert tandas < fs._TOPE_FICHA_SEGUNDOS < JOBS_LOCK_TTL_SEGUNDOS_DEFAULT
+
+
+def test_las_dos_pasadas_dedicadas_van_a_la_vez() -> None:
+    juntas = threading.Barrier(2, timeout=5)
+
+    def _contesta(*, question: str, **_: object) -> Iterator[str]:
+        if question in (fs._CRITERIA_QUESTION, fs._DOCUMENTS_QUESTION):
+            juntas.wait()
+        return iter([json.dumps({"award_criteria": [_CRITERIO]})])
+
+    with patch.object(fs, "stream_llm_response", side_effect=_contesta):
+        _extraer(_PAGINAS_CON_SOBRES)
+
+    assert not juntas.broken
+
+
+# ── Pasada de criterios de adjudicación ─────────────────────────────────────
+
+_TEXTO_CUADRO = (
+    "Criterios de adjudicación. Precio: 60 puntos. Plan de trabajo: 25 puntos. Equipo: 15 puntos."
+)
+_PAGINAS_CON_CUADRO = [_pagina(1, "Portada"), _pagina(8, _TEXTO_CUADRO)]
+
+
+def _del_cuadro(nombre: str, peso: float | None, cita: str) -> dict[str, Any]:
+    return _hecho(8, cita, name=nombre, weight_pct=peso)
+
+
+_RESUMIDO = _del_cuadro("Criterios de adjudicación", None, "Criterios de adjudicación.")
+_CUADRO = [
+    _del_cuadro("Precio", 60, "Precio: 60 puntos."),
+    _del_cuadro("Plan de trabajo", 25, "Plan de trabajo: 25 puntos."),
+    _del_cuadro("Equipo", 15, "Equipo: 15 puntos."),
+]
+
+
+def test_los_criterios_salen_de_su_propia_pasada() -> None:
+    """La general los resume en uno sin peso; la dedicada, con sus páginas, da cada uno."""
+    with _llm({"award_criteria": [_RESUMIDO]}, {"award_criteria": _CUADRO}) as llm:
+        resultado = _extraer(_PAGINAS_CON_CUADRO)
+
+    assert _paginas_enviadas(llm, fs._CRITERIA_QUESTION) == [8]
+    assert [c.weight_pct for c in resultado.facts.award_criteria] == [60, 25, 15]
+
+
+_BLOQUE = _del_cuadro("Criterios técnicos", 40, "Plan de trabajo: 25 puntos. Equipo: 15 puntos.")
+
+
+@pytest.mark.parametrize(
+    "dedicada",
+    [
+        None,
+        {"award_criteria": []},
+        {"award_criteria": _CUADRO[:1]},
+        {"award_criteria": [*_CUADRO, _BLOQUE]},
+    ],
+    ids=["falla", "vacia", "reparte menos", "cuenta un bloque y sus partes"],
+)
+def test_si_la_pasada_de_criterios_no_mejora_quedan_los_de_la_general(dedicada) -> None:
+    with _llm({"award_criteria": _CUADRO}, dedicada):
+        resultado = _extraer(_PAGINAS_CON_CUADRO)
+
+    assert [c.weight_pct for c in resultado.facts.award_criteria] == [60, 25, 15]
+
+
+@pytest.mark.parametrize(("lotes", "quedan"), [(1, 3), (2, 4)])
+def test_una_general_que_pasa_de_100_solo_se_queda_si_hay_lotes(lotes: int, quedan: int) -> None:
+    lots = [_hecho(8, "Criterios de adjudicación.", lot_number=str(n)) for n in range(1, lotes + 1)]
+    general = {"award_criteria": [*_CUADRO, _BLOQUE], "lots": lots}
+    with _llm(general, {"award_criteria": _CUADRO}):
+        resultado = _extraer(_PAGINAS_CON_CUADRO)
+
+    assert len(resultado.facts.award_criteria) == quedan
+
+
+@pytest.mark.parametrize(("leidos", "en_duda"), [(3, 0), (1, 1)])
+def test_lo_dudoso_de_la_general_solo_se_olvida_si_ya_estan_los_100(
+    leidos: int, en_duda: int
+) -> None:
+    dudoso = _del_cuadro("Memoria", 40, "Memoria técnica: 40 puntos.")
+    with _llm({"award_criteria": [dudoso]}, {"award_criteria": _CUADRO[:leidos]}):
+        resultado = _extraer(_PAGINAS_CON_CUADRO)
+
+    assert resultado.inverificables == en_duda
+    assert len(resultado.facts.award_criteria) == leidos
+
+
+def test_un_peso_que_su_cita_no_trae_se_queda_sin_valor() -> None:
+    """El modelo cuadra los 100 con un peso que no ha leído."""
+    inventado = _del_cuadro("Oferta", 15, "Criterios de adjudicación.")
+    with _llm({"award_criteria": []}, {"award_criteria": [*_CUADRO[:2], inventado]}):
+        resultado = _extraer(_PAGINAS_CON_CUADRO)
+
+    assert [c.weight_pct for c in resultado.facts.award_criteria] == [60, 25, None]
+
+
+def test_a_igualdad_de_puntos_no_gana_el_resumen() -> None:
+    sin_peso = [{**c, "weight_pct": None} for c in _CUADRO]
+    with _llm({"award_criteria": sin_peso}, {"award_criteria": [_RESUMIDO]}):
+        resultado = _extraer(_PAGINAS_CON_CUADRO)
+
+    assert [c.name for c in resultado.facts.award_criteria] == [
+        "Precio",
+        "Plan de trabajo",
+        "Equipo",
+    ]
+
+
+def test_una_general_que_pasa_de_100_no_la_cambia_una_lectura_a_medias() -> None:
+    general = {"award_criteria": [*_CUADRO, _BLOQUE]}
+    with _llm(general, {"award_criteria": _CUADRO[2:]}):
+        resultado = _extraer(_PAGINAS_CON_CUADRO)
+
+    assert len(resultado.facts.award_criteria) == 4
+
+
+def test_el_umbral_eliminatorio_de_la_general_no_se_pierde() -> None:
+    juicio = {**_BLOQUE, "minimum_threshold_points": 25}
+    with _llm({"award_criteria": [_CUADRO[0], juicio]}, {"award_criteria": _CUADRO}):
+        resultado = _extraer(_PAGINAS_CON_CUADRO)
+
+    leidos = [(c.weight_pct, c.minimum_threshold_points) for c in resultado.facts.award_criteria]
+    assert leidos == [(60, None), (25, None), (15, None), (None, 25)]
+
+
+def test_la_pasada_de_criterios_no_tapa_una_respuesta_cortada() -> None:
+    """Lo demás del pliego no se leyó: sin segundo lector se reintenta, no se guarda."""
+    entera = json.dumps({"award_criteria": _CUADRO[:2]})
+
+    def _contesta(*, question: str, **_: object) -> Iterator[str]:
+        criterios = json.dumps({"award_criteria": _CUADRO})
+        yield criterios if question == fs._CRITERIA_QUESTION else entera[:-20]
+
+    with (
+        patch.object(fs, "stream_llm_response", side_effect=_contesta),
+        patch("services.modelos_llm.sin_examinar", return_value=False),
+        patch("services.modelos_llm.segundo_lector", return_value=None),
+        pytest.raises(fs.RespuestaCortadaError),
+    ):
+        _extraer(_PAGINAS_CON_CUADRO)
 
 
 # ── Pasada de documentos a presentar (v7) ───────────────────────────────────
@@ -162,13 +318,11 @@ def test_la_pasada_de_documentos_va_aparte_y_se_fusiona_sin_repetir() -> None:
         ]
     }
 
-    with _llm(general, dedicada) as llm:
+    with _llm(general, None, dedicada) as llm:
         resultado = _extraer(_PAGINAS_CON_SOBRES)
 
-    assert llm.call_count == 2
-    segunda = llm.call_args_list[1].kwargs
-    assert segunda["question"] == fs._DOCUMENTS_QUESTION
-    assert [c["page_number"] for c in segunda["docs"][0]["chunks"]] == [6]
+    assert llm.call_count == 3
+    assert _paginas_enviadas(llm, fs._DOCUMENTS_QUESTION) == [6]
     # El DEUC de la pasada dedicada manda (con su sobre); el de la general no se repite.
     assert [(d.name, d.scope) for d in resultado.facts.required_documents] == [
         ("DEUC", "sobre_a"),
@@ -178,7 +332,7 @@ def test_la_pasada_de_documentos_va_aparte_y_se_fusiona_sin_repetir() -> None:
 
 
 def test_si_la_pasada_de_documentos_falla_queda_la_ficha_general() -> None:
-    with _llm({"required_documents": [_documento("DEUC", "Contendrá el DEUC")]}, None):
+    with _llm({"required_documents": [_documento("DEUC", "Contendrá el DEUC")]}, None, None):
         resultado = _extraer(_PAGINAS_CON_SOBRES)
 
     assert [d.name for d in resultado.facts.required_documents] == ["DEUC"]
@@ -187,7 +341,7 @@ def test_si_la_pasada_de_documentos_falla_queda_la_ficha_general() -> None:
 def test_los_descartes_de_la_pasada_de_documentos_cuentan() -> None:
     dedicada = {"required_documents": [_documento("Inventado", "frase que no está en el pliego")]}
 
-    with _llm({"award_criteria": [_CRITERIO]}, dedicada):
+    with _llm({"award_criteria": [_CRITERIO]}, None, dedicada):
         resultado = _extraer(_PAGINAS_CON_SOBRES)
 
     assert resultado.inverificables == 1
@@ -202,16 +356,16 @@ def test_la_pasada_de_documentos_ordena_por_terminos_y_respeta_su_presupuesto() 
         _pagina(4, "DEUC " + "x" * _DOC_MAX_CONTEXT_CHARS),
     ]
 
-    with _llm({"award_criteria": [_CRITERIO]}, {"required_documents": []}) as llm:
+    with _llm({"award_criteria": [_CRITERIO]}, None, {"required_documents": []}) as llm:
         _extraer(paginas)
 
-    chunks = llm.call_args_list[1].kwargs["docs"][0]["chunks"]
     # La 1 no habla de documentación ni entra como portada; la 4 no cabe
     # después de la 3, que puntúa más.
-    assert [c["page_number"] for c in chunks] == [2, 3]
+    assert _paginas_enviadas(llm, fs._DOCUMENTS_QUESTION) == [2, 3]
 
 
-def test_la_pregunta_de_documentos_cabe_en_el_limite() -> None:
+@pytest.mark.parametrize("pregunta", [fs._DOCUMENTS_QUESTION, fs._CRITERIA_QUESTION])
+def test_las_preguntas_dedicadas_caben_en_el_limite(pregunta: str) -> None:
     from llm.client import MAX_INTERNAL_QUESTION_LEN
 
-    assert len(fs._DOCUMENTS_QUESTION) <= MAX_INTERNAL_QUESTION_LEN
+    assert len(pregunta) <= MAX_INTERNAL_QUESTION_LEN

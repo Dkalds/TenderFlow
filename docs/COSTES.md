@@ -138,10 +138,11 @@ al encenderla.
 ### 5.1 Ficha nocturna del pliego (D52 del plan 2026-10)
 
 La fase de fichas de `pliegos.yml` (`scheduler/jobs/documentos_embeddings.py`,
-`_run_facts_phase`) hace dos llamadas al LLM por expediente: la ficha general y,
-desde `tender-facts-v7`, una más corta solo para los documentos a presentar
-(`_extraer_documentos`; no se hace si ninguna página habla de sobres ni de
-DEUC). Desde el 2026-12-30 hay una tercera si algo quedó en duda, a otro modelo
+`_run_facts_phase`) hace tres llamadas al LLM por expediente: la ficha general y dos
+más cortas, a la vez: una para los criterios de adjudicación (`_extraer_criterios_aparte`,
+desde el 2027-01-01) y otra para los documentos a presentar (`_extraer_documentos`, desde
+`tender-facts-v7`). Ninguna de las dos se hace si no hay páginas que hablen de lo suyo.
+Desde el 2026-12-30 hay una cuarta si algo quedó en duda, a otro modelo
 (más abajo). Su gasto mensual es
 
 > **gasto mensual ≈ fichas por noche × noches al mes × coste por ficha**
@@ -152,12 +153,12 @@ y cada factor sale de algo que el código ya mide o declara:
 |---|---|---|
 | Fichas por noche | Tope: `PLIEGO_FACTS_BATCH` (25), más `PLIEGO_FACTS_EXTRA` (75) con el gasto en Redis, y `PLIEGO_FACTS_MAX_SECONDS` (1800 s), una corrida al día (`cron: "37 9 * * *"`). Real: `counts["procesadas"]` del log del job, o la tabla | `SELECT left(updated_at::text, 10) AS dia, count(*) FROM tender_fact_sheets WHERE updated_at::text >= to_char(now() - interval '30 days', 'YYYY-MM-DD') GROUP BY 1 ORDER BY 1` |
 | Coste por ficha | `llm/client.py::_record_usage`: tokens de entrada y salida × `_PRICE_PER_MTOK[modelo]`. Lo mismo alimenta `llm_cost_usd_total` y el acumulador del `BudgetGuard` | Con `REDIS_URL` en `pliegos.yml`: diferencia de la clave `llm:budget:daily:<AAAA-MM-DD>` antes y después de la corrida, dividida entre `procesadas`. Sin Redis el acumulador arranca de cero en cada corrida y no sirve para medir |
-| Cota superior por ficha | `services/rag/fact_sheet.py`: `_MAX_CONTEXT_CHARS` (56 000) + la plantilla de extracción (≤ `MAX_INTERNAL_QUESTION_LEN`, 12 000) de entrada, ≤ `_MAX_OUTPUT_TOKENS` (8 000) de salida; más la pasada de documentos, `_DOC_MAX_CONTEXT_CHARS` (32 000) de entrada y ≤ `_DOC_MAX_OUTPUT_TOKENS` (4 000) de salida | Con `nvidia/nemotron-3.5-super-vl-120b-a12b` a su precio **nocional** (0,20 / 0,80 USD por millón): ~20 000 tokens de entrada y 8 000 de salida dan ≤ 0,011 USD; la pasada de documentos (~9 000 y 4 000) suma ≤ 0,005: **≤ 0,016 USD por ficha** |
+| Cota superior por ficha | `services/rag/fact_sheet.py`: `_MAX_CONTEXT_CHARS` (56 000) + la plantilla de extracción (≤ `MAX_INTERNAL_QUESTION_LEN`, 12 000) de entrada, ≤ `_MAX_OUTPUT_TOKENS` (8 000) de salida; más la pasada de documentos, `_DOC_MAX_CONTEXT_CHARS` (32 000), y la de criterios, `_CRITERIA_MAX_CONTEXT_CHARS` (24 000), cada una con ≤ `_DEDICADA_MAX_OUTPUT_TOKENS` (4 000) de salida | Con `nvidia/nemotron-3.5-super-vl-120b-a12b` a su precio **nocional** (0,20 / 0,80 USD por millón): ~20 000 tokens de entrada y 8 000 de salida dan ≤ 0,011 USD; las pasadas de documentos (~9 000 y 4 000) y de criterios (~8 000 y 4 000) suman ≤ 0,005 cada una: **≤ 0,021 USD por ficha** |
 
 Medido el 2026-10-26 (MCP de solo lectura): del 2026-09-26 al 2026-10-19 salieron
 25 fichas por noche, casi siempre el lote entero; del 20 al 26 de octubre, entre 1
 y 17. Con el tope actual son ≤ 750 fichas al mes y, con la cota de arriba,
-**≤ 12 USD nocionales al mes** (750 × 0,016). Con el modelo anterior, retirado por
+**≤ 16 USD nocionales al mes** (750 × 0,021). Con el modelo anterior, retirado por
 NVIDIA el 2026-12-20, la cota era de 56 USD y superaba los 50 de
 `LLM_BUDGET_USD_MONTHLY`. NVIDIA no factura el free tier, así que el
 **facturado es 0 mientras se use ese modelo**; el nocional cuenta igual contra
@@ -176,17 +177,19 @@ corta, sin medir aún. Se acaba solo cuando no quedan pliegos reservados por lee
 
 El segundo lector ([ADR-046](adr/ADR-046-ficha-del-pliego-sin-a-revisar.md)) lee como
 mucho lo mismo que la pasada general: ≤ 0,011 USD más por ficha al precio de arriba, **≤
-0,027 en total**; con otro modelo cambia. Y cada noche se releen, además del lote, hasta
+0,032 en total**; con otro modelo cambia. Y cada noche se releen, además del lote, hasta
 `PLIEGO_RELECTURA_BATCH` (20) fichas «a revisar» o fallidas en
 `PLIEGO_RELECTURA_MAX_SECONDS` (1800 s): las 214 en plazo del 2026-12-30 (166 «a revisar» y
-48 fallidas) son ≤ 6 USD nocionales por pasada. Con los dos lotes llenos todo el mes la cota
-sería de 36 USD (45 × 30 × 0,027), pero la relectura para cuando el mes lleva gastada la
+48 fallidas) son ≤ 7 USD nocionales por pasada. Con los dos lotes llenos todo el mes la cota
+sería de 43 USD (45 × 30 × 0,032), pero la relectura para cuando el mes lleva gastada la
 mitad de `LLM_BUDGET_USD_MONTHLY` (25 USD), y no arranca sin un segundo lector examinado. El
 log `fact_sheet_segundo_lector` dice cuántas fichas lo necesitan; sin medir aún.
 
 **Medido el 2026-12-31** en los logs de ocho pasadas del 22 al 29 de diciembre (181 fichas,
 tokens reales × precio nocional): **0,0093 USD por ficha**, sin segundo lector, y 75 s de
-espera al modelo por ficha.
+espera al modelo por ficha. Es de antes de la pasada de criterios, que va a la vez que la de
+documentos para no alargar la ficha (7 s de media en 90 pliegos) y, estimado por el tamaño
+del texto, suma unos 0,0024 USD por ficha. La tabla de abajo ya la cuenta (0,0117).
 
 Desde ese día el lote suma hasta 75 fichas de licitaciones abiertas (`PLIEGO_FACTS_EXTRA`) y
 lee 4 a la vez (`PLIEGO_FACTS_HILOS`), en los mismos 1800 s: caben unas 96 (de 67 a 141
@@ -195,10 +198,10 @@ según lo que tarde el modelo esa noche), frente a 25. Sin probar aún en produc
 | | Antes | Ahora, noche llena | Ahora, al día (31 abiertas de informática nuevas) |
 |---|---|---|---|
 | Fichas por noche | 17-25 | hasta 100 | 31 |
-| USD nocionales por noche | 0,23 | 0,93 | 0,29 |
-| USD nocionales en 30 noches | 7 | 28 | 9 |
+| USD nocionales por noche | 0,23 | 1,17 | 0,36 |
+| USD nocionales en 30 noches | 7 | 35 | 11 |
 
-Con el segundo lector a la cota de arriba (0,027 por ficha), la noche llena son 2,70 USD. El
+Con el segundo lector a la cota de arriba (0,032 por ficha), la noche llena son 3,20 USD. El
 extra y la relectura paran cuando el mes lleva gastada la mitad de `LLM_BUDGET_USD_MONTHLY`
 (25 USD); las 25 de siempre siguen, como se decidió el 2026-10-30. **Solo se activan si el
 gasto cuenta en Redis.** Del 22 al 30 de diciembre no contaba: el secret `REDIS_URL` de
@@ -231,23 +234,23 @@ saldrá en el resumen diario y aún no la tiene
 (`services/digest_pliego.py::pedir_fichas_que_faltan`), con un tope de
 `MAX_FICHAS_POR_PASADA` (10) y fuera del lote nocturno. Entre el 1 de noviembre
 y el 29 de diciembre casaron con una regla 42 licitaciones, 7 el día que más, sin
-contar un alta de 141: a la cota de 0,016 USD, como mucho 0,11 USD nocionales
-en uno de esos días y 0,96 con seis pasadas llenas, sin contar los reintentos de
+contar un alta de 141: a la cota de 0,021 USD, como mucho 0,15 USD nocionales
+en uno de esos días y 1,26 con seis pasadas llenas, sin contar los reintentos de
 la cola (hasta dos por ficha que falle). La hace la API, así que cuenta en su
 `LLM_BUDGET_USD_MONTHLY`; `PLIEGO_FACTS_ENABLED` no la apaga.
 
 Los huecos que el resumen deja en ese mismo cupo de 10 van a las 10 primeras del Radar
 de cada persona (`services/fichas_del_radar.py`), repartidas por rondas. El máximo por
 pasada no cambia, pero ahora se llena mientras quede alguna sin leer: con seis pasadas
-son hasta 60 fichas al día, entre 0,96 USD nocionales (0,016 por ficha) y 1,62 (0,027,
-con segundo lector), y de 29 a 49 al mes. Lo anticipado para cuando el mes lleva
+son hasta 60 fichas al día, entre 1,26 USD nocionales (0,021 por ficha) y 1,92 (0,032,
+con segundo lector), y de 38 a 58 al mes. Lo anticipado para cuando el mes lleva
 gastada la mitad de `LLM_BUDGET_USD_MONTHLY` (25 USD); lo del correo y lo que pide una
 persona siguen. Sin medir aún: el log `radar_fichas_pedidas` dice cuántas pide cada
 pasada y `ficha_anticipada_omitida`, las que se dejaron.
 
 | Concepto | Valor |
 |---|---|
-| Coste por ficha medido (USD, con fecha) | 0,0093 sin segundo lector (2026-12-31, logs de `pliegos.yml`); con él, **por medir** |
+| Coste por ficha medido (USD, con fecha) | 0,0093 sin segundo lector y antes de la pasada de criterios (2026-12-31, logs de `pliegos.yml`); con ellos, **por medir** |
 | Gasto mensual medido (USD, con fecha) | **por medir** |
 | **Tope mensual acordado para la ficha nocturna** | **por fijar — lo decide el propietario (D52)** |
 | Qué se hace al alcanzarlo | **por fijar** (bajar `PLIEGO_FACTS_EXTRA` o `PLIEGO_FACTS_BATCH`, o `PLIEGO_FACTS_ENABLED=false`) |

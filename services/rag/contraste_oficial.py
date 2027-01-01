@@ -162,15 +162,13 @@ def contrastar(
     # Un cero publicado es un campo sin rellenar, no un peso ni un porcentaje.
     precio, peso = _precio_leido(facts), _peso_del_precio(ambito.criterios)
     leidos = [c.weight_pct for c in facts.award_criteria if c.weight_pct is not None]
-    if (
-        precio is not None
-        and precio.weight_pct
-        and peso
-        and len(leidos) == len(facts.award_criteria)
-    ):
-        # El pliego puede repartir 80 puntos donde el anuncio reparte 100. Si a algún
-        # criterio le falta el peso no se sabe cuántos reparte, y no se quita nada.
-        total = sum(leidos)
+    total = sum(leidos)
+    # El pliego puede repartir 80 puntos donde el anuncio reparte 100. Si a algún criterio
+    # le falta el peso no se sabe cuántos reparte, salvo que los demás ya sumen 100.
+    se_sabe = len(leidos) == len(facts.award_criteria) or _cerca(
+        (total,), 100.0, margen=TOLERANCIA_PESO
+    )
+    if precio is not None and precio.weight_pct and peso and se_sabe:
         pesos = (precio.weight_pct, precio.weight_pct * 100 / total)
         if not _cerca(pesos, peso, margen=TOLERANCIA_PESO):
             quitados.append(("award_criteria", precio))
