@@ -118,6 +118,8 @@ def test_values_equal(a, b, iguales):
         ("12.50 €", [12.5]),
         ("300.000,00 euros y 1.200.000 €", [300000.0, 1200000.0]),
         ("Importe: 7&euro;", [7.0]),
+        # El apóstrofo es decimal ante una o dos cifras, y de miles ante tres.
+        ("35'50 €, 1\u00b4500.000 € y 1.234\u201950 euros", [35.5, 1_500_000.0, 1234.5]),
         # Ni una forma ambigua ni un número sin moneda cuentan como importe.
         ("1.2345 €", []),
         ("expediente 2026/123", []),

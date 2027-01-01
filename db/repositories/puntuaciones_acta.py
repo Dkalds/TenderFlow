@@ -106,9 +106,8 @@ _COLUMNAS_PUNTUACION = (
 
 # ``extracted_at`` es el instante de una lectura que llegó a una conclusión
 # (``ok`` o ``sin_tabla``); con ``error`` o ``sin_acta`` queda en ``NULL``. Va
-# pareado con las puntuaciones: ``guardar`` siempre las reemplaza, así que tras
-# un ``error`` o un ``sin_acta`` no queda ningún dato leído que esa fecha pueda
-# respaldar, y conservar la de una lectura anterior mentiría sobre lo guardado.
+# pareado con las puntuaciones: las dos se reemplazan juntas o, si lo que falla es
+# una relectura (``_RELECTURA_FALLIDA_SQL``), se quedan juntas como estaban.
 # ``attempts`` (v193) cuenta las lecturas seguidas en ``error`` o ``sin_tabla``,
 # las que ``_PENDIENTES_SQL`` reencola, y vuelve a 0 con ``ok`` o ``sin_acta``.
 # ``suma`` es 0 en un ``error`` al que la cola aún le da otro intento: así cuenta
@@ -131,6 +130,14 @@ _UPSERT_EXTRACCION_SQL = (
     "  updated_at = now(), "
     "  attempts = CASE WHEN EXCLUDED.status IN ('error', 'sin_tabla') "
     "                  THEN acta_extracciones.attempts + %(suma)s ELSE 0 END"
+)
+
+# Un ``error`` sobre un acta ya leída no dice nada de lo leído: queda la lectura
+# anterior con su versión, y solo se anotan el fallo y el intento.
+_RELECTURA_FALLIDA_SQL = (
+    "UPDATE acta_extracciones "
+    "   SET error_detail = %(error)s, updated_at = now(), attempts = attempts + %(suma)s "
+    " WHERE licitacion_id = %(lic)s AND status = 'ok'"
 )
 
 _INSERT_PUNTUACION_SQL = (
@@ -158,7 +165,9 @@ _FUENTES_CON_ACTAS_SQL = (
 # acta falta, es de otra versión, falló, dijo «sin acta» y desde entonces llegó
 # una, o dijo «sin tabla» y todavía le queda un acta publicable por descargar
 # (``_MAX_ACTAS`` por lectura: las de más esperan en ``pending``; mismo
-# «publicable» que ``DocumentosRepository.list_pendientes``). ``DISTINCT`` en la
+# «publicable» que ``DocumentosRepository.list_pendientes``). También sin nadie que
+# lo siga si ya se leyó con otra versión: esas filas no se sirven hasta releerlas y
+# el perfil de sus licitadores las perdería. ``UNION`` (sin repetidos) en la
 # subconsulta y no en la consulta: así el ``ORDER BY`` puede usar ``x.updated_at``
 # (lo no leído nunca primero, después lo que lleva más tiempo sin intentarse) y
 # el ``LIMIT`` no deja a los nuevos detrás de los ``error`` que se reencolan.
@@ -176,9 +185,12 @@ _PENDIENTES_SQL = (
     "SELECT l.licitacion_id, "
     "       EXISTS (SELECT 1 FROM documentos d "
     "                WHERE d.licitacion_id = l.licitacion_id AND d.tipo = %(tipo)s) AS tiene_acta "
-    "  FROM (SELECT DISTINCT p.licitacion_id FROM pursuits p "
+    "  FROM (SELECT p.licitacion_id FROM pursuits p "
     "          JOIN licitaciones li ON li.id_externo = p.licitacion_id "
-    f"        WHERE {_FUENTES_CON_ACTAS_SQL}) l "
+    f"        WHERE {_FUENTES_CON_ACTAS_SQL} "
+    "         UNION "
+    "        SELECT leida.licitacion_id FROM acta_extracciones leida "
+    "         WHERE leida.status = 'ok' AND leida.extraction_version <> %(version)s) l "
     "  LEFT JOIN acta_extracciones x ON x.licitacion_id = l.licitacion_id "
     " WHERE EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id = l.licitacion_id) "
     "   AND (x.licitacion_id IS NULL "
@@ -299,27 +311,26 @@ class PuntuacionesActaRepository:
         actualiza, y las puntuaciones del expediente se borran y se vuelven a
         insertar. Repetirla con lo mismo deja lo mismo; con ``filas`` vacías
         (``sin_tabla``, ``sin_acta``, ``error``) deja la extracción y ninguna
-        puntuación. Siempre reemplaza, también con ``error``: lo leído antes se
-        pierde, y por eso ``extracted_at`` solo se marca con ``ok`` y
-        ``sin_tabla``.
+        puntuación. Salvo un ``error`` sobre una lectura ``ok``: esa se queda como
+        estaba, con su versión, y solo se anotan ``error_detail`` y el intento.
 
         Dos filas con el mismo lote, licitador y criterio chocan con
         ``uq_acta_puntuaciones_fila`` y la transacción entera se deshace: quien
         llama es quien deduplica.
         """
+        parametros = {
+            "lic": licitacion_id,
+            "status": status,
+            "version": extraction_version,
+            "model": model,
+            "docs": documentos_leidos,
+            "error": error_detail,
+            "suma": 1 if cuenta_intento else 0,
+        }
         with connect() as conn:
-            conn.execute(
-                _UPSERT_EXTRACCION_SQL,
-                {
-                    "lic": licitacion_id,
-                    "status": status,
-                    "version": extraction_version,
-                    "model": model,
-                    "docs": documentos_leidos,
-                    "error": error_detail,
-                    "suma": 1 if cuenta_intento else 0,
-                },
-            )
+            if status == "error" and conn.execute(_RELECTURA_FALLIDA_SQL, parametros).rowcount:
+                return
+            conn.execute(_UPSERT_EXTRACCION_SQL, parametros)
             conn.execute("DELETE FROM acta_puntuaciones WHERE licitacion_id = %s", (licitacion_id,))
             if filas:
                 conn.executemany(
@@ -348,7 +359,8 @@ class PuntuacionesActaRepository:
     ) -> list[ExpedienteActaPendiente]:
         """Expedientes que alguien sigue, ya adjudicados, cuya lectura del acta toca hacer.
 
-        Un expediente con pursuits de dos organizaciones sale una vez: lo que se
+        Y los que ya se leyeron con otra versión, los siga alguien o no: sus filas
+        no se sirven hasta releerlas. Un expediente con pursuits de dos organizaciones sale una vez: lo que se
         lee es el acta, que es de mercado.
 
         Solo de las fuentes que ingieren actas (:data:`_FUENTES_CON_ACTAS_SQL`):
@@ -411,9 +423,9 @@ class PuntuacionesActaRepository:
         return [str(fila[0]) for fila in filas if fila[0]]
 
     def puntuaciones_de_licitadores(
-        self, normalizados: Sequence[str]
+        self, normalizados: Sequence[str], *, extraction_version: str
     ) -> list[PuntuacionDeLicitador]:
-        """Las filas de todas las actas leídas en que figura alguno de esos licitadores.
+        """Las filas de las actas leídas con esa versión en que figura alguno de esos licitadores.
 
         Usa ``idx_acta_puntuaciones_licitador`` (v193).
         """
@@ -421,10 +433,13 @@ class PuntuacionesActaRepository:
             return []
         with connect_read() as conn:
             cur = conn.execute(
-                "SELECT licitacion_id, lote_numero, puntos, puntos_max, es_precio, excluida "
-                "FROM acta_puntuaciones WHERE licitador_normalizado = ANY(%s) "
-                "ORDER BY licitacion_id, lote_numero, id",
-                (list(normalizados),),
+                "SELECT p.licitacion_id, p.lote_numero, p.puntos, p.puntos_max, p.es_precio, "
+                "       p.excluida "
+                "FROM acta_puntuaciones p "
+                "JOIN acta_extracciones x ON x.licitacion_id = p.licitacion_id "
+                "WHERE p.licitador_normalizado = ANY(%s) AND x.extraction_version = %s "
+                "ORDER BY p.licitacion_id, p.lote_numero, p.id",
+                (list(normalizados), extraction_version),
             )
             return typed_rows(PuntuacionDeLicitador, rows_to_dicts(cur))
 

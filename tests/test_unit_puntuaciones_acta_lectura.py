@@ -23,6 +23,7 @@ from db.repositories.puntuaciones_acta import PuntuacionDeLicitador
 from db.repositories.pursuits import PursuitConcurrencyError
 from services.normalization import normalize_company
 from services.puntuaciones_acta import (
+    EXTRACTION_VERSION,
     MIN_ACTAS_PERFIL,
     puntuaciones_de_pursuit,
     resumir_por_criterio,
@@ -31,6 +32,9 @@ from services.puntuaciones_acta import (
 from services.pursuit_awards import IdentidadFiscal
 from shared.dto import FilaActaRef, PuntuacionesActa, PursuitUpdate
 from tests.dobles_tenencia import alcance_fijo
+
+_LEIDA = {"status": "ok", "extraction_version": EXTRACTION_VERSION, "error_detail": None}
+_ANTERIOR = {**_LEIDA, "extraction_version": "acta-puntuaciones-v0"}
 
 _LIC = "EXP-1611"
 _ORG = 7
@@ -103,7 +107,7 @@ def repo() -> Iterator[MagicMock]:
         patch("services.puntuaciones_acta.PursuitRepository", clase),
     ):
         falso = clase.return_value
-        falso.get_extraccion.return_value = {"status": "ok"}
+        falso.get_extraccion.return_value = _LEIDA
         falso.list_puntuaciones.return_value = [*_adelante(), *_asap()]
         falso.adjudicatarios_por_lote.return_value = []
         falso.nombres_de_organizacion.return_value = []
@@ -123,7 +127,7 @@ def _lotes(lote_pursuit: str | None = None) -> list[Any]:
     return resultado.lotes
 
 
-# Aunque queden filas de una lectura anterior, solo `ok` trae lotes.
+# Aunque queden filas de una lectura anterior, solo un `ok` de la versión vigente trae lotes.
 @pytest.mark.parametrize(
     ("extraccion", "tiene_actas", "estado"),
     [
@@ -132,6 +136,8 @@ def _lotes(lote_pursuit: str | None = None) -> list[Any]:
         ({"status": "sin_acta"}, True, "sin_acta"),
         ({"status": "sin_tabla"}, True, "sin_tabla"),
         ({"status": "error"}, True, "error"),
+        (_ANTERIOR, True, "pendiente"),
+        ({**_ANTERIOR, "error_detail": "proveedor caído"}, True, "error"),
     ],
 )
 def test_sin_una_lectura_buena_solo_hay_estado(
@@ -339,6 +345,10 @@ def test_validar_fila_acta(repo: MagicMock, lote: str | None, licitador: str, va
     ref = FilaActaRef(lote_numero=lote, licitador_normalizado=licitador)
     repo.list_puntuaciones.return_value = [*_adelante("1"), *_asap("2")]
     assert validar_fila_acta(_LIC, ref) is valida
+    # Una fila que la ficha no enseña no se puede confirmar.
+    repo.get_extraccion.return_value = _ANTERIOR
+    assert validar_fila_acta(_LIC, ref) is False
+    repo.get_extraccion.return_value = _LEIDA
     repo.list_puntuaciones.return_value = []
     assert validar_fila_acta(_LIC, ref) is False
 

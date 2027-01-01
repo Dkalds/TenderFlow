@@ -12,7 +12,11 @@ y decidir por alguien:
    del pliego llega sin cita (``EvidenceRef``), el veredicto baja a
    ``desconocido`` aunque el dato de la organización encaje: afirmar que se
    cumple un requisito que nadie puede ir a leer al PDF es exactamente el tipo
-   de dato fabricado que este producto no publica. La otra fuente admitida es
+   de dato fabricado que este producto no publica. Si el veredicto sale de
+   comparar una cifra (importe, años, personas), la cita tiene que traerla:
+   sin ella tampoco hay ``no_cumple``. Y al revés: si la cita trae una cifra y
+   la ficha no, el dato no se leyó o la cita lo contradecía
+   (``services/rag/ficha_vigente.py``); no es que no se pida. La otra fuente admitida es
    la **publicación oficial** (v148): el requisito sale del anuncio de PLACSP
    o de la PSCP, que es público y está enlazado, y el ítem lo declara con
    ``fuente="placsp"`` o ``"pscp"``.
@@ -73,6 +77,7 @@ from services.normas import (
 )
 from services.organizations import alcance_resuelto
 from services.rag.ficha_vigente import ficha_vigente
+from services.rag.valor_en_cita import escrito, trae_cifra
 from shared.dates import fecha_de_plazo, hoy_peninsular
 from shared.dto import (
     CondicionesOficiales,
@@ -96,6 +101,9 @@ _capabilities_repo = OrganizationCapabilitiesRepository()
 _pursuit_repo = PursuitRepository()
 _fact_sheets_repo = TenderFactSheetsRepository()
 _lic_repo = LicitacionRepository()
+
+#: Se sube cuando la misma ficha pasa a dar otro veredicto, para que se vuelva a sellar.
+_VERSION_REGLAS = "2"
 
 ChecklistVeredicto = Literal["cumple", "no_cumple", "desconocido"]
 
@@ -133,15 +141,17 @@ _OTRA_SOLVENCIA_RE = re.compile(
     r"|responsabili(?:dad|tat) civil|patrimonio?|(?:fondos|recursos) propios"
     r"|(?:fons|recursos) propis|capital (?:social|minimo)|aval(?:es|s)?"
     r"|(?<!entidades de )credit(?:os?|s)?|(?:instituciones|entidades) financieras"
-    r"|(?:activo|actiu) corri?ente?)\b"
+    r"|(?:activo|actiu) corri?ente?|ratio(?:s|a|ak)?|aseguru\w*|asegurantza\w*|ondare\w*"
+    r"|erantzukizun zibil\w*|berezko funts\w*|funts propio\w*)\b"
 )
 #: Lo que une una solvencia con la que viene detrás.
 _UNION_RE = re.compile(
-    r"\b([yeou]|ademas|alternativamente|en su defecto)\b"
+    r"\b([yeiou]|ou|edo|eta|ademas|alternativamente|en su defecto)\b"
     r"(?:\W|\b(?:bien|alternativamente|ademas|tambien|en su defecto|una?|el|la|con|de|seguro)\b)*$"
 )
 _VOLUMEN_RE = re.compile(
-    r"\b(?:volum(?:en)?|ingresos|factur(?:acion?|ad[oa]s?|ar)|cifra (?:\w+ ){0,3}de negocios?)\b"
+    r"\b(?:volum(?:en|e)?|ingresos|factur(?:acion?|ad[oa]s?|ar)|cifra (?:\w+ ){0,3}de negocios?"
+    r"|xifra (?:\w+ ){0,3}de negocis?|bolumen\w*|fakturazio\w*)\b"
 )
 
 
@@ -311,6 +321,27 @@ class _Requisito:
     def umbral_efectivo(self) -> float | None:
         return self.umbral if self.umbral is not None else _importe_en_texto(self.texto)
 
+    def comprobable(self, umbral: float) -> bool:
+        """¿Se puede ir a leer ``umbral`` a la fuente? Del pliego, si está en la cita."""
+        return self.fuente != "pliego" or escrito("amount_eur", umbral, self.evidencia)
+
+    def importe_sin_leer(self) -> bool:
+        """¿Da la cita un importe que ni la ficha ni el texto del requisito recogen?"""
+        return self.umbral_efectivo() is None and trae_cifra("amount_eur", self.evidencia)
+
+    def pide_otra_cosa_que_volumen(self) -> bool:
+        """¿Es un seguro o un patrimonio neto, que no se miden con la facturación?
+
+        Lo dice el código, si lo hay; si no, el requisito y, si calla, su cita.
+        """
+        if self.tipo_codigo is not None:
+            return self.tipo_codigo != VOLUMEN_NEGOCIOS
+        for texto in (self.texto, *(e.quote for e in self.evidencia)):
+            plegado = fold_text(texto)
+            if _VOLUMEN_RE.search(plegado) or _OTRA_SOLVENCIA_RE.search(plegado):
+                return no_es_volumen(texto)
+        return False
+
 
 def _origen(fuente: ChecklistFuente) -> str:
     """Sujeto de las frases que hablan de lo que exige la fuente."""
@@ -326,6 +357,33 @@ def _con_evidencia(item: partial[ChecklistItem], motivo: str, dato: str) -> Chec
     if propuesta.evidencia or propuesta.fuente != "pliego":
         return propuesta
     return item(veredicto="desconocido", motivo=_SIN_EVIDENCIA, dato_organizacion=dato)
+
+
+def _cifra_sin_cita(item: partial[ChecklistItem], cifra: str, dato: str) -> ChecklistItem:
+    """``desconocido``: la cifra con la que se compararía no está en la cita."""
+    propuesta = item(
+        veredicto="desconocido",
+        motivo=(
+            f"La ficha dice {cifra}, pero la cita del pliego no trae esa cifra: "
+            "hay que comprobarla en el documento."
+        ),
+        dato_organizacion=dato,
+    )
+    if not propuesta.evidencia:
+        propuesta.motivo = _SIN_EVIDENCIA
+    return propuesta
+
+
+def _cifra_sin_leer(item: partial[ChecklistItem], que: str, dato: str) -> ChecklistItem:
+    """``desconocido``: el pliego pide una cifra y la ficha no la da, por no leída o por falsa."""
+    return item(
+        veredicto="desconocido",
+        motivo=(
+            f"La cita del pliego da {que} que la ficha no recoge: "
+            "hay que comprobarlo en el documento."
+        ),
+        dato_organizacion=dato,
+    )
 
 
 # ── Reglas por familia ─────────────────────────────────────────────────────
@@ -584,10 +642,12 @@ def _evaluar_certificaciones(
         faltan = sin_acreditar(requisito.name, [c.nombre for c in vigentes])
         # Un ENS que no dice su categoría no acredita la que se pide ni la descarta.
         en_duda = categoria_en_duda(requisito.name, [c.nombre for c in vigentes])
-        # Si entre las vigentes está todo, o solo falta aclararlo, la que caduca antes no
-        # las tapa.
+        # Si entre las vigentes está todo, solo falta aclararlo, o está algo y quizá baste,
+        # la que caduca antes no las tapa.
+        quiza_baste = len(faltan) < len(normas) and basta_una(requisito.name) is None
+        bastan = not faltan or en_duda or quiza_baste
         encaje = _certificacion_que_encaja(
-            requisito, vigentes if normas and (not faltan or en_duda) else del_ambito, acredita
+            requisito, vigentes if normas and bastan else del_ambito, acredita
         )
         if encaje is None and not tecnicas:
             return item(
@@ -706,7 +766,9 @@ def _con_otra_solvencia(texto: str) -> Literal["ninguna", "suma", "alternativa",
     union = _UNION_RE.search(entre)
     if union is None:
         return "dudosa"
-    elige = union[1] in ("o", "u") or "alternativa" in union[0] or "defecto" in union[0]
+    elige = (
+        union[1] in ("o", "u", "ou", "edo") or "alternativa" in union[0] or "defecto" in union[0]
+    )
     return "alternativa" if elige else "suma"
 
 
@@ -731,8 +793,8 @@ def _evaluar_solvencia_economica(
         if clasificacion_acreditada is not None:
             return _por_clasificacion(item, *clasificacion_acreditada)
         umbral = requisito.umbral_efectivo()
-        if requisito.tipo_codigo not in (None, VOLUMEN_NEGOCIOS) or (
-            requisito.tipo_codigo is None and umbral is not None and no_es_volumen(requisito.texto)
+        if requisito.pide_otra_cosa_que_volumen() and (
+            umbral is not None or requisito.tipo_codigo is not None
         ):
             # Un seguro de RC o un patrimonio neto no se mide con la facturación,
             # y el perfil de capacidad no declara otra cosa con que medirlo.
@@ -749,6 +811,8 @@ def _evaluar_solvencia_economica(
                 motivo="La organización no ha declarado su facturación anual.",
             )
         dato = f"{formatear_euros(mejor.importe_eur)} en {mejor.ejercicio}"
+        if requisito.importe_sin_leer():
+            return _cifra_sin_leer(item, "un importe", dato)
         if umbral is None:
             return item(
                 veredicto="desconocido",
@@ -758,6 +822,8 @@ def _evaluar_solvencia_economica(
                 ),
                 dato_organizacion=dato,
             )
+        if not requisito.comprobable(umbral):
+            return _cifra_sin_cita(item, f"un umbral de {formatear_euros(umbral)}", dato)
         cifra = f"{formatear_euros(umbral)}{de_donde}."
         llega = mejor.importe_eur >= umbral
         motivo = (
@@ -857,6 +923,12 @@ def _evaluar_solvencia_tecnica(
                         "declarada lleva importe."
                     ),
                 )
+            if not requisito.comprobable(umbral):
+                return _cifra_sin_cita(
+                    item,
+                    f"un umbral de {formatear_euros(umbral)}",
+                    f"{len(con_importe)} referencia(s) con importe",
+                )
             if acumulado is None:
                 return item(
                     veredicto="no_cumple",
@@ -889,6 +961,10 @@ def _evaluar_solvencia_tecnica(
                 dato_organizacion=dato,
             )
 
+        if requisito.importe_sin_leer():
+            return _cifra_sin_leer(
+                item, "un importe", f"{len(con_importe)} referencia(s) con importe"
+            )
         encaje = _referencia_por_tecnologia(requisito.texto, capacidad.referencias)
         if encaje is None:
             return item(
@@ -971,24 +1047,34 @@ def _evaluar_equipo(
             )
         personas = _contar(encaje.cantidad, "persona", "personas")
         dato = f"{encaje.rol}: {personas}, {_contar(encaje.anios, 'año', 'años')}"
-        if requisito.minimum_years is not None and encaje.anios < requisito.minimum_years:
-            return item(
-                veredicto="no_cumple",
-                motivo=(
-                    f"El pliego exige {_contar(requisito.minimum_years, 'año', 'años')} y la "
-                    f"plantilla declara {encaje.anios:g}."
-                ),
-                dato_organizacion=dato,
-            )
-        if requisito.quantity is not None and encaje.cantidad < requisito.quantity:
-            return item(
-                veredicto="no_cumple",
-                motivo=(
-                    f"El pliego exige {_contar(requisito.quantity, 'persona', 'personas')} y la "
-                    f"plantilla declara {encaje.cantidad}."
-                ),
-                dato_organizacion=dato,
-            )
+        sin_cita: str | None = None
+        sin_leer: str | None = None
+        for campo, exigido, declarado, uno, varios, que in (
+            ("minimum_years", requisito.minimum_years, encaje.anios, "año", "años", "unos años"),
+            (
+                *("quantity", requisito.quantity, encaje.cantidad, "persona", "personas"),
+                "una cifra, quizá el número de personas,",
+            ),
+        ):
+            if exigido is None:
+                # Vacío no es «no se pide»: puede ser que la cita contradijera lo leído.
+                if trae_cifra(campo, requisito.evidence):
+                    sin_leer = sin_leer or que
+            elif not escrito(campo, exigido, requisito.evidence):
+                sin_cita = sin_cita or _contar(exigido, uno, varios)
+            elif declarado < exigido:
+                return item(
+                    veredicto="no_cumple",
+                    motivo=(
+                        f"El pliego exige {_contar(exigido, uno, varios)} y la plantilla "
+                        f"declara {declarado:g}."
+                    ),
+                    dato_organizacion=dato,
+                )
+        if sin_cita is not None:
+            return _cifra_sin_cita(item, sin_cita, dato)
+        if sin_leer is not None:
+            return _cifra_sin_leer(item, sin_leer, dato)
         return _con_evidencia(item, f"La plantilla declarada cubre el perfil — {dato}.", dato)
 
     return [evaluar(requisito) for requisito in facts.team_requirements]
@@ -1191,16 +1277,15 @@ def _clave_de_sellado(checklist: GoNoGoChecklist) -> str:
     La versión sola no basta: reextraer el mismo pliego con el mismo extractor
     produce otra ficha (documentos nuevos, OCR) bajo la misma
     ``extraction_version``, y ese sí es un checklist distinto que merece su
-    evento. De ahí que la fecha de la ficha entre en la clave.
+    evento. De ahí que la fecha de la ficha entre en la clave. Y la versión de
+    las reglas (:data:`_VERSION_REGLAS`): la misma ficha con otras da otro veredicto.
 
     Con condiciones oficiales (v148) la clave añade su fecha: una corrección
-    del órgano re-ingerida es otro checklist. Se **añade** al final y solo en
-    ese caso, para que las evaluaciones con la ficha sola conserven la clave
-    que ya tenían en el ledger y no se vuelvan a sellar.
+    del órgano re-ingerida es otro checklist.
     """
     version = checklist.extraction_version or "sin_version"
     fecha = checklist.ficha_actualizada or "sin_fecha"
-    clave = f"checklist:{version}:{fecha}"
+    clave = f"checklist:{version}:{fecha}:reglas:{_VERSION_REGLAS}"
     if checklist.usa_condiciones_oficiales:
         clave += f":placsp:{checklist.condiciones_actualizadas or 'sin_fecha'}"
     return clave

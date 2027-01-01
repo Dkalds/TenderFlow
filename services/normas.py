@@ -39,7 +39,7 @@ NIVELES_ENS: dict[int, str] = {1: "básica", 2: "media", 3: "alta"}
 _ANIO = r"(?:19|20)\d\d\b"
 #: Sin las que cumple quien certifica: el pliego las nombra, pero no las pide a la empresa.
 _NUMERO = rf"(?!{_ANIO}|170(?:21|24|65)\b)\d{{4,5}}\b"
-_ENS_RE = re.compile(r"\bens\b|\besquema nacional de seguridad\b")
+_ENS_RE = re.compile(r"\bens\b|\besquema nacional de segur(?:idade?|etat)\b")
 #: Con las que cuelgan del mismo «ISO»: «ISO 9001:2015, 14001 y 27001».
 _ISO_RE = re.compile(
     rf"\biso(?:\s*[/-]\s*iec|\s+iec)?[\s-]*{_NUMERO}"
@@ -48,15 +48,28 @@ _ISO_RE = re.compile(
 _OTRA_RE = re.compile(
     rf"\bemas\b|\b(?:une(?:[\s-]*en)?|pecal(?:/aqap)?)[\s-]*(?!{_ANIO}|4501[1-3]\b)\d{{4,6}}\b"
 )
-_CATEGORIA = r"(?:basic|medi|median|alt)[ao]s?\b"
+#: En catalán, «bàsic», «mitjà» y «alt»; en euskera, «oinarrizko», «erdi», «ertain» y «goi».
+_CATEGORIA = (
+    r"(?:(?:basic|medi|median|alt)[ao]s?|basic|alt|mitja(?:na)?|oinarrizko\w*|erdi\w*|ertain\w*"
+    r"|goi\w*)\b"
+)
 #: La categoría solo donde se nombra: «ENS por medio de una entidad» no dice ninguna.
 _NIVEL_RE = re.compile(
-    r"\b(?:categoria|nivel|grado|ens|seguridad)\b"
-    r"(?:[\W\d]|\b(?:rd|real decreto|de|del|en|su|la|el|al?|minim[ao]|como|menos|sistema"
-    r"|igual|o|superior|no|inferior|exigid[ao]|requerid[ao])\b){0,30}?"
-    rf"\b({_CATEGORIA}(?:\s*(?:[,/]|\b[ouy]\b)\s*(?:(?:de\s+)?(?:nivel|categoria)\s+)?{_CATEGORIA})*)"
+    r"\b(?:categoria|nivell?|grado|ens|segur(?:idade?|etat)|maila)\b"
+    r"(?:[\W\d]|\b(?:rd|real decreto|de|del|en|su|la|el|al?|minim[ao]?|como?|menos|sistema"
+    r"|igual|o|superior|no|inferior|exigid[ao]|requerid[ao]|categoria|nivell?|maila)\b){0,30}?"
+    rf"\b({_CATEGORIA}(?:\s*(?:[,/]|\b[ouy]\b)\s*(?:(?:de\s+)?(?:nivell?|categoria)\s+)?{_CATEGORIA})*)"
 )
-_NIVEL: dict[str, int] = {"basic": 1, "medi": 2, "alt": 3}
+_NIVEL: dict[str, int] = {
+    "basic": 1,
+    "oinarrizko": 1,
+    "medi": 2,
+    "mitja": 2,
+    "erdi": 2,
+    "ertain": 2,
+    "alt": 3,
+    "goi": 3,
+}
 #: Lo que acompaña a una norma sin decir nada de las demás.
 _RELLENO = (
     r"(?:iso|iec|une|en|sgsi|certificad[oa]s?|certificacion(?:es)?|normas?|conformidad|sistemas?"
@@ -64,7 +77,7 @@ _RELLENO = (
     r"|segun|con|de|del|el|la|las|los|bien)\b"
 )
 _CATEGORIA_O_MAS = (
-    rf"(?:(?:(?:de|con|nivel|categoria|grado)\s+)*(?:(?!medio amb){_CATEGORIA}|superior\b))"
+    rf"(?:(?:(?:de|con|nivell?|categoria|grado)\s+)*(?:(?!medio amb){_CATEGORIA}|superior\b))"
 )
 #: Lo que sobra para saber si las normas se suman o se eligen, además del relleno: el
 #: «/» de «ISO/IEC», los años, «o equivalente» y las categorías del ENS.
@@ -103,7 +116,7 @@ class Norma(NamedTuple):
 def niveles_ens(texto: str) -> list[int]:
     """Las categorías que nombra un texto ya plegado, en su orden."""
     nombradas = " ".join(_NIVEL_RE.findall(texto))
-    return [_NIVEL[raiz] for raiz in re.findall("basic|medi|alt", nombradas)]
+    return [_NIVEL[raiz] for raiz in re.findall("|".join(_NIVEL), nombradas)]
 
 
 def _categoria_que_basta(texto: str) -> int | None:

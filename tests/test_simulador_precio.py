@@ -14,6 +14,7 @@ import pytest
 
 import services.rag.fact_sheet as fact_sheet
 from db.repositories.licitaciones import LicitacionRepository
+from services.rag.valor_en_cita import sin_lo_contradicho
 from services.simulador_precio import (
     MOTIVOS_SIN_CALCULO,
     SimulacionPrecio,
@@ -22,14 +23,17 @@ from services.simulador_precio import (
     simular,
     simular_precio_de,
 )
-from shared.tender_facts import EvidenceRef, PriceFormulaFact, WeightedCriterion
+from shared.tender_facts import EvidenceRef, PriceFormulaFact, TenderFactSheet, WeightedCriterion
 
 
-def _formula(formula_type: str, max_points: float | None = None, **campos) -> PriceFormulaFact:
+def _formula(
+    formula_type: str, max_points: float | None = None, *, cita: str | None = None, **campos
+) -> PriceFormulaFact:
+    cita = cita or f"se valorará la baja ofertada con hasta {max_points or 'los'} puntos"
     return PriceFormulaFact(
         description="Puntuación del criterio precio",
         confidence=0.9,
-        evidence=[EvidenceRef(documento_id=1, page_number=3, quote="se valorará la baja ofertada")],
+        evidence=[EvidenceRef(documento_id=1, page_number=3, quote=cita)],
         formula_type=formula_type,
         max_points=max_points,
         **campos,
@@ -231,8 +235,11 @@ def _preparar(
     """Sustituye la ficha del pliego y la fila de la licitación."""
     if isinstance(formulas, PriceFormulaFact):
         formulas = [formulas]
+    # Como la entrega ``get_fact_sheet``: ya sin lo que contradice su propia cita.
     ficha = formulas and SimpleNamespace(
-        facts=SimpleNamespace(price_formula=formulas, award_criteria=list(criterios))
+        facts=sin_lo_contradicho(
+            TenderFactSheet(price_formula=formulas, award_criteria=list(criterios))
+        )
     )
     monkeypatch.setattr(fact_sheet, "get_fact_sheet", lambda _lic: ficha)
 
@@ -279,6 +286,61 @@ def test_sin_puntos_en_el_pliego_usa_el_peso_del_precio_de_la_licitacion(
     assert sim.sin_calculo == motivo
 
 
+_CITA_TRAMOS = "baja del 5 %, 10 puntos; del 10 %, 20 puntos; del 15 %, 30 puntos"
+_CITA_TEMERIDAD = "hasta 45 puntos; temeraria si la baja supera el 20 %"
+
+
+@pytest.mark.parametrize(
+    ("formula", "puntos", "origen", "temeraria", "motivo"),
+    [
+        (_formula("inversa_precio", 45, cita="hasta 60 puntos"), 50, "peso_precio", False, None),
+        (_formula("inversa_precio", 45, cita="según la fórmula"), 50, "peso_precio", False, None),
+        (_formula("inversa_precio", 45, cita="hasta 45 puntos"), 45, "pliego", False, None),
+        (
+            _formula("con_umbral_temeridad", 45, cita=_CITA_TEMERIDAD, umbral_temeridad=0.2),
+            45,
+            "pliego",
+            True,
+            None,
+        ),
+        (
+            _formula("con_umbral_temeridad", 45, cita=_CITA_TEMERIDAD, umbral_temeridad=0.1),
+            45,
+            "pliego",
+            False,
+            None,
+        ),
+        (
+            _formula("lineal_por_tramos", 30, cita=_CITA_TRAMOS, params={"0.05": 10, "0.15": 30}),
+            30,
+            "pliego",
+            False,
+            None,
+        ),
+        (
+            _formula("lineal_por_tramos", 30, cita=_CITA_TRAMOS, params={"0.05": 25, "0.15": 30}),
+            None,
+            "desconocido",
+            False,
+            "formula_no_calculable",
+        ),
+    ],
+)
+def test_del_pliego_solo_se_calcula_con_cifras_que_estan_en_su_cita(
+    monkeypatch: pytest.MonkeyPatch,
+    formula: PriceFormulaFact,
+    puntos: float | None,
+    origen: str,
+    temeraria: bool,
+    motivo: str | None,
+) -> None:
+    _preparar(monkeypatch, formula, {"peso_precio_pct": 50})
+    sim = simular_precio_de("EXP-1", bajas=[0.22])
+    assert (sim.puntos_precio, sim.puntos_precio_origen) == (puntos, origen)
+    assert any(e.temeraria for e in sim.escenarios) is temeraria
+    assert sim.sin_calculo == motivo
+
+
 def test_comite_con_peso_ted_y_baja_rival(monkeypatch: pytest.MonkeyPatch) -> None:
     _preparar(monkeypatch, _formula("proporcional_inversa"), {"id_externo": "EXP"})
     monkeypatch.setattr(LicitacionRepository, "peso_precio_ted", lambda _self, _lic: 40)
@@ -293,18 +355,55 @@ def test_comite_con_peso_ted_y_baja_rival(monkeypatch: pytest.MonkeyPatch) -> No
     assert (sin_base.precio_eur, sin_base.margen_eur) == (None, None)
 
 
+def _memoria(cita: str, **campos: float) -> WeightedCriterion:
+    return WeightedCriterion(
+        name="Memoria técnica",
+        description="Memoria técnica",
+        criterion_type="judgement",
+        confidence=0.9,
+        evidence=[EvidenceRef(documento_id=1, page_number=4, quote=cita)],
+        **campos,
+    )
+
+
+_MITAD = {"weight_pct": 50, "minimum_threshold_pct": 50}
+
+
+@pytest.mark.parametrize(
+    ("memoria", "corte"),
+    [
+        (_memoria("mínimo de 35 puntos", minimum_threshold_points=35), (35.0, None)),
+        (_memoria("según el anexo", minimum_threshold_points=35), (None, None)),
+        (_memoria("mínimo de 25 puntos", minimum_threshold_points=35), (None, None)),
+        # Los puntos salen del peso y del porcentaje: hacen falta los dos.
+        (_memoria("hasta 50 puntos, con un mínimo del 50 %", **_MITAD), (25.0, 50.0)),
+        (_memoria("con un mínimo del 60 %", weight_pct=50, minimum_threshold_pct=60), (None, 60.0)),
+        (_memoria("hasta 50 puntos", weight_pct=50, minimum_threshold_pct=60), (None, None)),
+        # Un mínimo en puntos no es un porcentaje, se escriba en la lengua que se escriba.
+        *(
+            (_memoria(cita, weight_pct=60, minimum_threshold_pct=30), (None, None))
+            for cita in (
+                "fins a 60 punts, amb un mínim de 30 punts",
+                "ata 60 puntos, cun mínimo de 30 puntos",
+                "gehienez 60 puntu, gutxienez 30 puntu",
+            )
+        ),
+    ],
+)
+def test_el_corte_tecnico_solo_sale_de_cifras_que_estan_en_su_cita(
+    monkeypatch: pytest.MonkeyPatch,
+    memoria: WeightedCriterion,
+    corte: tuple[float | None, float | None],
+) -> None:
+    _preparar(monkeypatch, _PROPORCIONAL, None, (memoria,))
+    sim = simular_precio_de("EXP", bajas=[0.10])
+    assert (sim.corte_tecnico_puntos, sim.corte_tecnico_pct) == corte
+
+
 def test_por_lote_elige_su_formula_y_el_comite_respeta_el_corte_tecnico(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    memoria = WeightedCriterion(
-        name="Memoria técnica",
-        description="Mínimo 50% en juicio de valor",
-        weight_pct=50,
-        criterion_type="judgement",
-        minimum_threshold_pct=50,
-        confidence=0.9,
-        evidence=[EvidenceRef(documento_id=1, page_number=4, quote="Mínimo 25 puntos técnicos")],
-    )
+    memoria = _memoria("Memoria técnica, 50 puntos; mínimo del 50 %", **_MITAD)
     formulas = [
         _formula("proporcional_inversa", 40, lot_number="1"),
         _formula("inversa_precio", 60, lot_number="2"),

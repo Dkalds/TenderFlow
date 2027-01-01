@@ -306,8 +306,10 @@ def test_un_fallo_al_sellar_no_tumba_la_lectura(
     assert _certificaciones(cuerpo)["veredicto"] == "cumple"
 
 
-def test_se_sella_una_vez_por_ficha_y_no_por_visita(escenario: _Escenario) -> None:
-    """Otra ficha es otro veredicto, aunque la versión del extractor no cambie."""
+def test_se_sella_una_vez_por_ficha_y_no_por_visita(
+    escenario: _Escenario, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Otra ficha, u otras reglas, son otro veredicto, aunque el extractor no cambie."""
 
     def _evaluar() -> None:
         build_checklist(
@@ -324,6 +326,10 @@ def test_se_sella_una_vez_por_ficha_y_no_por_visita(escenario: _Escenario) -> No
     _ficha({**_FACTS, "team_requirements": []})
     _evaluar()
     assert len(_sellados(escenario.organizacion, escenario.oportunidad)) == 2
+
+    monkeypatch.setattr("services.go_no_go._VERSION_REGLAS", "otras")
+    _evaluar()
+    assert len(_sellados(escenario.organizacion, escenario.oportunidad)) == 3
     # El sellado se añade: no pisa lo que el ledger ya tenía.
     despues = PursuitRepository().list_events(escenario.organizacion, escenario.oportunidad)
     assert {e["event_type"] for e in antes} < {e["event_type"] for e in despues}

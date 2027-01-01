@@ -24,8 +24,10 @@ Modos:
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import re
+import unicodedata
 from collections.abc import Mapping, Sequence
 from typing import Literal, TypedDict, cast
 
@@ -328,26 +330,80 @@ _OPTIONAL_DOC_FIELDS = (
     ("url", "URL"),
 )
 
+
 # Tags estructurales que separan lo no confiable de lo confiable en
 # ``build_messages`` (``<fuentes_no_confiables>`` y ``<pregunta_usuario>``). Se
 # neutralizan en el texto scrapeado porque un pliego que contenga el literal de
 # cierre podría cerrar el sandbox e inyectar instrucciones fuera de él (prompt
-# injection por delimitador falsificable). Case-insensitive: el modelo no
-# distingue mayúsculas en los tags.
-# Un solo cuantificador entre `<` y el nombre: con dos, miles de espacios seguidos
-# en un pliego cuestan tiempo cuadrático.
+# injection por delimitador falsificable). Se buscan sobre la copia de
+# ``_sustituir``, que solo conserva los saltos de línea como separador.
+# Un solo cuantificador entre `<` y el nombre, para que la búsqueda sea lineal.
+def _con_saltos(palabra: str) -> str:
+    return r"\n*".join(palabra)
+
+
 _SANDBOX_DELIMITER_RE = re.compile(
-    r"<[\s/]*(?:fuentes_no_confiables|pregunta_usuario)\b", re.IGNORECASE
+    r"(?:<|&lt;|&#0*60;|&#x0*3c;|\[(?=/))[\n/]*"
+    rf"(?:{_con_saltos('fuentesnoconfiables')}|{_con_saltos('preguntausuario')})"
+)
+#: Las cabeceras que el propio prompt pone y a las que el sistema da peso. Las
+#: que son palabras corrientes, solo si ocupan la línea entera.
+_CABECERA_PROPIA_RE = re.compile(
+    r"fragmentodepliego(?=\()|fichaestructuradaverificada"
+    r"|(?<![^\n])(?:datoscalculados|muestradeexpedientes)(?=:?(?:\n|\Z))"
+)
+
+#: Signos y letras de otros alfabetos que se leen como los de las etiquetas.
+_PARECIDOS = str.maketrans(
+    "\u2039\u2329\u3008\u27e8\u276e\u02c2\u2215\u2044\u2571\u29f8\\"
+    "\u0430\u0435\u043e\u0441\u0440\u0456\u0455\u0442\u04cf\u0433\u043f"
+    "\u03b1\u03bf\u03b5\u03b9\u03c5\u03c4\u03c1\u0131\u0261\u057d\u0578",
+    "<<<<<</////aeocpistlrnaoeiutpigun",
 )
 
 
-def _neutralize_sandbox_delimiters(text: str) -> str:
-    """Quita del texto los tags que delimitan el sandbox, con o sin espacios.
+@functools.lru_cache(maxsize=4096)
+def _plano(signo: str) -> str:
+    """El carácter como se lee: sin tilde, ancho ni alfabeto; vacío si no se ve o separa."""
+    if signo == "\n":
+        return signo
+    return "".join(
+        c
+        for c in unicodedata.normalize("NFKD", signo).casefold().translate(_PARECIDOS)
+        if not c.isspace() and c not in "_-" and unicodedata.category(c) not in ("Cf", "Mn", "Pd")
+    )
 
-    Se sustituyen y no se borran: al borrar, lo que queda a los lados se junta y
-    puede formar otro tag.
+
+def _sustituir(patron: re.Pattern[str], text: str) -> str:
+    """Cambia por ``[etiqueta]`` lo que casa ``patron`` en la copia plana de ``text``.
+
+    La copia solo sirve para buscar: lo demás viaja como está en el pliego, porque
+    las citas del modelo se comprueban contra la página sin normalizar. Se
+    sustituye y no se borra: al borrar, lo que queda a los lados se junta y puede
+    formar otro tag.
     """
-    return _SANDBOX_DELIMITER_RE.sub("[etiqueta]", text)
+    trozos = [_plano(c) for c in text]
+    casos = list(patron.finditer("".join(trozos)))
+    if not casos:
+        return text
+    #: Posición en el original de cada carácter de la copia.
+    origen = [i for i, trozo in enumerate(trozos) for _ in trozo]
+    partes: list[str] = []
+    fin = 0
+    for caso in casos:
+        partes += [text[fin : origen[caso.start()]], "[etiqueta]"]
+        fin = origen[caso.end() - 1] + 1
+    return "".join([*partes, text[fin:]])
+
+
+def _neutralize_sandbox_delimiters(text: str) -> str:
+    """Quita del texto los tags que delimitan el sandbox, estén escritos como estén."""
+    return _sustituir(_SANDBOX_DELIMITER_RE, text)
+
+
+def _ajeno(valor: object) -> str:
+    """Texto de terceros sin las cabeceras que el prompt reserva para sus bloques."""
+    return _sustituir(_CABECERA_PROPIA_RE, str(valor))
 
 
 def marcador_de_chunk(chunk: Mapping[str, object]) -> str:
@@ -376,7 +432,7 @@ def _doc_block(
     excerpt_chars: int = 300,
     max_chars: int | None = None,
 ) -> str:
-    lines = [f"[{doc['id_externo']}] {doc.get('titulo', '')}"]
+    lines = [f"[{doc['id_externo']}] {_ajeno(doc.get('titulo', ''))}"]
     # Órgano, importe y estado se imprimían siempre, con «—» si faltaban. Con
     # los Nemotron de NVIDIA (2026-09-24) esa raya disparaba dos defectos: la
     # respuesta volcaba el bloque tal cual («Importe: —»), o comentaba el dato
@@ -388,18 +444,20 @@ def _doc_block(
         ("estado", "Estado"),
     ):
         if doc.get(key) not in (None, ""):
-            lines.append(f"{label}: {doc[key]}")
+            lines.append(f"{label}: {_ajeno(doc[key])}")
     for key, label in _OPTIONAL_DOC_FIELDS:
         if doc.get(key):
             lines.append(f"{label}: {doc[key]}")
     descripcion = cast(str | None, doc.get("descripcion"))
-    lines.append(f"Descripción: {_excerpt(descripcion, keywords, excerpt_chars)}")
+    lines.append(f"Descripción: {_ajeno(_excerpt(descripcion, keywords, excerpt_chars))}")
     total_len = sum(len(line) for line in lines) + len(lines) - 1
     chunks = cast(Sequence[Mapping[str, object]], doc.get("chunks") or ())
     for chunk in chunks:
         if max_chars is not None and total_len >= max_chars:
             break
-        etiqueta = " ".join(str(chunk[k]) for k in ("tipo", "filename") if chunk.get(k))
+        # El tipo lo pone el código; el nombre del fichero, quien publica el pliego.
+        nombres = (chunk.get("tipo"), chunk.get("filename") and _ajeno(chunk["filename"]))
+        etiqueta = " ".join(str(n) for n in nombres if n)
         marcador = marcador_de_chunk(chunk)
         cabecera = (
             f"--- Fragmento de pliego ({etiqueta or 'documento'}"
@@ -414,6 +472,7 @@ def _doc_block(
             hueco = max_chars - total_len - 1
             if len(texto) > hueco:
                 texto = texto[: max(0, hueco)]
+        texto = _ajeno(texto)
         lines.append(texto)
         total_len += 1 + len(texto)
     return "\n".join(lines)
@@ -533,7 +592,7 @@ def build_messages(
             excerpt_chars=_EXCERPT_CHARS_BY_MODE[mode],
         )
         if datos_calculados:
-            cifras = _neutralize_sandbox_delimiters(datos_calculados)
+            cifras = _neutralize_sandbox_delimiters(_ajeno(datos_calculados))
             block = f"DATOS CALCULADOS\n{cifras}\n\nMUESTRA DE EXPEDIENTES\n\n{block}"
         final = (
             "<fuentes_no_confiables>\n"

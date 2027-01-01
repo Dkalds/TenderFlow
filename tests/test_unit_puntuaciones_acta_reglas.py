@@ -81,6 +81,7 @@ def test_la_respuesta_tolera_como_escribe_el_modelo() -> None:
         "criterios": [
             {"nombre": "Precio", "puntos": "18,50", "maximo": "65"},
             {"nombre": "Plazo", "puntos": 7, "maximo": None},
+            {"nombre": "Memoria", "puntos": "12'5", "maximo": "20"},
         ],
         "total": "n/d",
         "excluida": None,
@@ -94,7 +95,8 @@ def test_la_respuesta_tolera_como_escribe_el_modelo() -> None:
     (lote,) = respuesta.lotes
     (leida,) = lote.filas
     assert lote.lote == "2"
-    assert [(c.puntos, c.maximo) for c in leida.criterios] == [(18.5, 65.0), (7.0, None)]
+    leidos = [(c.puntos, c.maximo) for c in leida.criterios]
+    assert leidos == [(18.5, 65.0), (7.0, None), (12.5, 20.0)]
     assert leida.total is None
     assert leida.excluida is False
 
@@ -319,6 +321,183 @@ def test_filas_validadas_descarta_solo_al_licitador_que_no_se_sostiene(
 
     assert not [f for f in filas if f["licitador_nombre"] in ("ASAP GLOBAL SOLUTION S.L.", "S.L.")]
     assert len(filas) == _FILAS_1 + _FILAS_2 - 4
+
+
+_ASAP = "ASAP GLOBAL SOLUTION S.L."
+
+
+@pytest.mark.parametrize(
+    ("licitador", "total"),
+    [
+        ("EMPRESA QUE NO CONSTA S.L.", "100"),
+        ("ADELANTE SERVICIOS INFORMÁTICOS S.L.", "100"),
+        # Un nombre corto está dentro de otras palabras («SOLUTION»).
+        ("LUT S.L.", "100"),
+        (_ASAP, "45"),
+        # «5 65» de la fila no es un 565.
+        (_ASAP, "565"),
+    ],
+)
+def test_una_fila_sin_su_nombre_y_su_total_en_la_cita_no_se_guarda(
+    respuesta: RespuestaActa, licitador: str, total: str
+) -> None:
+    fila = fila_del_modelo(licitador, CITA_ASAP, ["30", "5", "65"], total)
+    respuesta.lotes[0].filas[1] = FilaActa.model_validate(fila)
+
+    filas = _validar(respuesta)
+
+    assert len(filas) == _FILAS_1 + _FILAS_2 - 4
+    assert CITA_ASAP not in {f["cita"] for f in filas}
+
+
+def test_unos_puntos_que_la_cita_no_trae_quedan_vacios(respuesta: RespuestaActa) -> None:
+    respuesta.lotes[0].filas[1].criterios[2].puntos = 12.5
+    asap = _de(_validar(respuesta), "ASAP GLOBAL SOLUTION")
+    assert {k: v["puntos"] for k, v in asap.items()} == {
+        "Informe técnico": 30.0,
+        "Tiempo de respuesta": 5.0,
+        "Oferta económica": None,
+        None: 100.0,
+    }
+
+
+def test_una_exclusion_que_la_cita_no_dice_deja_la_fila_fuera(respuesta: RespuestaActa) -> None:
+    """Ni consta excluido ni pasa por admitido, que con 100 puntos sería la ganadora."""
+    respuesta.lotes[0].filas[1].excluida = True
+    filas = _validar(respuesta)
+    assert {f["licitador_normalizado"] for f in filas if f["excluida"]} == {"IT DIGITAL"}
+    assert _de(filas, "ASAP GLOBAL SOLUTION") == {}
+    assert len(filas) == _FILAS_1 + _FILAS_2 - 4
+
+
+@pytest.mark.parametrize(
+    ("licitador", "texto", "total", "excluida"),
+    [
+        ("Exclusivas Pérez S.L.", "EXCLUSIVAS PÉREZ, S.L.   10   20   30", "30", False),
+        ("Dades Vallès S.L.", "DADES VALLÈS SL: exclosa per no arribar al mínim", None, True),
+        ("Norte Sistemas SA", "NORTE SISTEMAS, S.A. No admitida. 0,00", "0", True),
+        # El PDF parte el nombre por donde quiere y el total lleva sus decimales.
+        ("Informática Levante SL", "INFOR-\nMÁTICA LEVANTE S.L. 40,00 1.050,50", "1050.5", False),
+        # El decimal con apóstrofo.
+        ("Norte Sistemas SA", "NORTE SISTEMAS, S.A. 12'50 30\u201900 42'50", "42.5", False),
+        *(
+            ("Norte Sistemas SA", f"NORTE SISTEMAS, S.A. 20,00 {dice}", "20", True)
+            for dice in (
+                "queda fuera por no alcanzar el umbral",
+                "no continúa en el procedimiento",
+                "oferta eliminada",
+                "no ha superado la fase técnica",
+                "no passa a la fase següent",
+                "no arriba al llindar",
+                "queda fora",
+                "non admitida",
+                "non supera o limiar",
+                "rexeitada",
+                "baztertua",
+                "ez da onartu",
+                "kanpoan geratu da",
+                # Con uno o dos auxiliares.
+                "no ha sido admitida",
+                "no se ha admitido",
+                "no resulta\nadmitida",
+                "no admitida puntuación máxima 40",
+                "no ha estat admesa",
+                "no s'ha admès",
+                "non foi admitida",
+                "non resultou admitida",
+                "quedó fuera de la licitación",
+                "ha quedado fuera",
+                "ha quedat fora",
+                "quedou fóra",
+                # El mínimo que no se cumple.
+                "no cumple el mínimo",
+                "no cumple con la puntuación mínima",
+                "no cumple los requisitos mínimos",
+                "no obtiene la puntuación técnica mínima",
+                "no ha obtenido el mínimo exigido",
+                "no ha alcanzado la puntuación mínima",
+                "no compleix el mínim",
+                "no obté la puntuació mínima",
+                "non cumpre o mínimo",
+                "non obtén a puntuación mínima",
+                "ez du gutxieneko puntuazioa lortu",
+                "gutxieneko puntuazioa ez du lortu",
+                "no cumple los criterios mínimos",
+                "no cumple las condiciones mínimas",
+                "no reúne los requisitos mínimos",
+                "no pasa a la siguiente fase",
+                "no accede a la fase 2",
+                "no ha pasado a la siguiente fase",
+                "no superó el umbral mínimo",
+                "no habiendo superado el umbral mínimo",
+                "no pasa el umbral",
+                "puntuación inferior al umbral mínimo",
+                "exclusió",
+                "inadmesa",
+                "no s'admet",
+                "kanporatua",
+                "ez du lortu gutxieneko puntuazioa",
+                "ez da iritsi gutxieneko puntuaziora",
+                "descalificada",
+                "no cumple el umbral de puntuación mínima",
+                "no obtiene los 25 puntos mínimos",
+                "non é admitida",
+                "non cumpre cos requisitos mínimos",
+                "ez du gutxieneko puntuazioa gainditu",
+                # «Máxima» es aquí la cabecera o el tope de la columna de al lado.
+                "no supera puntuación máxima 40",
+                "no superado máximo 40",
+                "no supera el umbral máximo 49",
+            )
+        ),
+        # Nada de esto deja fuera a nadie.
+        *(
+            ("Norte Sistemas SA", f"NORTE SISTEMAS, S.A. 20,00 {dice}", "20", False)
+            for dice in (
+                "no quedó fuera de la licitación",
+                "no ha quedado fuera",
+                "no alcanza la puntuación máxima",
+                "no obtiene la puntuación máxima",
+                "no obtiene puntos en mejoras",
+                "no cumple el plazo de entrega ofertado",
+                "no supera el precio máximo",
+                "no alcanza los máximos de cada criterio",
+                "no accede a la bonificación",
+                "no pasa de 20 puntos en precio",
+                "no ha sido descalificada",
+                "no excluida",
+                "Excluida: no",
+                "no ha sido rechazada",
+                "no llega a la máxima puntuación",
+                "non acada a máxima puntuación",
+                "no supera el umbral de baja temeraria",
+                "no supera el presupuesto de licitación",
+                "non alcanza a puntuación máxima",
+                "no obtiene puntos puntuación mínima 25",
+                "no cumple el plazo mínimo de garantía ofertado",
+                "obtiene la puntuación mínima",
+                "no ha sido necesario requerirle",
+                "gutxieneko puntuazioa lortu du",
+            )
+        ),
+    ],
+)
+def test_la_cita_vale_como_la_escriba_el_acta(
+    licitador: str, texto: str, total: str | None, excluida: bool
+) -> None:
+    pagina: Any = {"documento_id": 1, "page_number": 2, "texto": f"Puntuaciones\n{texto}\nFin"}
+
+    def validadas(segun_el_modelo: bool) -> list[Any]:
+        fila = fila_del_modelo(licitador, texto, [], "0", maximos={}, excluida=segun_el_modelo)
+        lotes = [{"lote": None, "filas": [{**fila, "total": total}]}]
+        return filas_validadas(RespuestaActa.model_validate({"lotes": lotes}), [pagina], [])
+
+    (guardada,) = validadas(excluida)
+
+    assert guardada["excluida"] is excluida
+    assert guardada["puntos"] == (None if total is None else float(total))
+    # «Exclusivas» es un nombre: no confirma que el acta la excluya.
+    assert len(validadas(True)) == (1 if excluida else 0)
 
 
 def test_filas_validadas_corrige_la_pagina_de_la_cita(respuesta: RespuestaActa) -> None:

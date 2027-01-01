@@ -16,7 +16,8 @@ tiene forma de saber en cuál de los dos casos está.
 Las formas que se calculan salen del catálogo de ``PriceFormulaType``:
 proporcional a la baja (``proporcional_inversa``, nombre histórico), inversa
 al precio, lineal por tramos y proporcional con umbral de temeridad. ``otra``
-no se calcula, por lo mismo.
+no se calcula, por lo mismo. Y de la ficha solo se usan las cifras que están en la
+cita de la fórmula: sin los puntos vale el peso publicado, que lo declara.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from typing import Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field
 
 from observability.logging import get_logger
+from services.rag.valor_en_cita import escrito
 from shared.tender_facts import PriceFormulaFact, WeightedCriterion
 
 log = get_logger(__name__)
@@ -75,14 +77,14 @@ class SimulacionPrecio(BaseModel):
     hueco_vs_referencia: float | None = None
     baja_referencia: float | None = None
     #: Baja por encima de la cual una oferta es temeraria, ya resuelta. `None` = el
-    #: pliego no publica umbral, o lo publica sobre la media y no se conoce.
+    #: pliego no publica umbral, la cita no lo trae, o va sobre la media y no se conoce.
     umbral_temeridad: float | None = None
     #: ``True`` si el pliego mide la temeridad sobre la media de las ofertas
     #: (art. 85 RGLCAP): el umbral se mueve con ellas y pide ``baja_media``.
     temeridad_sobre_media: bool = False
     baja_media: float | None = None
     #: Umbral mínimo eliminatorio en criterios técnicos / juicio de valor
-    #: (art. 146.3 LCSP), si la ficha del pliego lo recoge.
+    #: (art. 146.3 LCSP), si la ficha del pliego lo recoge y su cita lo escribe.
     corte_tecnico_puntos: float | None = None
     corte_tecnico_pct: float | None = None
     #: Lote cuya fórmula se usó, cuando la simulación se acota a un lote.
@@ -286,18 +288,51 @@ def _elegir_formulas(
     return generales or formulas
 
 
+def _lo_citado(formula: PriceFormulaFact) -> PriceFormulaFact:
+    """La fórmula sin las cifras que su cita no trae: con ellas se fija un precio."""
+
+    def citado(campo: str, valor: float) -> bool:
+        return escrito(campo, valor, formula.evidence)
+
+    # En una tabla de tramos solo alguno de los puntos lleva escrito «puntos».
+    tramos = _tramos_numericos(formula.params).items()
+    con_cita = all(
+        citado("umbral_temeridad", baja)
+        and (citado("max_points", puntos) or citado("params", puntos))
+        for baja, puntos in tramos
+    )
+    maximo, umbral = formula.max_points, formula.umbral_temeridad
+    return formula.model_copy(
+        update={
+            "max_points": maximo if maximo and citado("max_points", maximo) else None,
+            "umbral_temeridad": umbral if umbral and citado("umbral_temeridad", umbral) else None,
+            "params": formula.params if con_cita else {},
+        }
+    )
+
+
 def _corte_tecnico(criterios: list[WeightedCriterion]) -> tuple[float | None, float | None]:
-    """``(puntos_minimos, pct_minimo)`` del corte técnico eliminatorio (art. 146.3 LCSP)."""
+    """``(puntos_minimos, pct_minimo)`` del corte técnico eliminatorio (art. 146.3 LCSP).
+
+    Como en la fórmula, una cifra que la cita del criterio no trae no cuenta.
+    """
+
+    def citado(c: WeightedCriterion, campo: str, valor: float | None) -> float | None:
+        return valor if valor is not None and escrito(campo, valor, c.evidence) else None
+
     tecnicos = [c for c in criterios if c.criterion_type in ("judgement", "quality")]
     puntos_vals: list[float] = []
     pct_vals: list[float] = []
     for c in tecnicos:
-        if c.minimum_threshold_points is not None:
-            puntos_vals.append(float(c.minimum_threshold_points))
-        elif c.minimum_threshold_pct is not None and c.weight_pct is not None:
-            puntos_vals.append(round(float(c.weight_pct) * float(c.minimum_threshold_pct) / 100, 2))
-        if c.minimum_threshold_pct is not None:
-            pct_vals.append(float(c.minimum_threshold_pct))
+        puntos = citado(c, "minimum_threshold_points", c.minimum_threshold_points)
+        pct = citado(c, "minimum_threshold_pct", c.minimum_threshold_pct)
+        peso = citado(c, "weight_pct", c.weight_pct)
+        if puntos is not None:
+            puntos_vals.append(puntos)
+        elif pct is not None and peso is not None:
+            puntos_vals.append(round(peso * pct / 100, 2))
+        if pct is not None:
+            pct_vals.append(pct)
     return (max(puntos_vals) if puntos_vals else None, max(pct_vals) if pct_vals else None)
 
 
@@ -325,7 +360,7 @@ def simular_precio_de(
 
     record = get_fact_sheet(licitacion_id)
     todas = list(record.facts.price_formula) if record and record.facts else []
-    formulas = _elegir_formulas(todas, lote_numero)
+    formulas = [_lo_citado(f) for f in _elegir_formulas(todas, lote_numero)]
     corte_pts, corte_pct = _corte_tecnico(
         list(getattr(record.facts, "award_criteria", ())) if record and record.facts else []
     )

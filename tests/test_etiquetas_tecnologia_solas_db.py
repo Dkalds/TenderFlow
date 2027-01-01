@@ -28,6 +28,12 @@ from services import lectura_pliego, muestra_tecnologias, sap_sin_mencion, tech_
 from services import tecnologias_auto as auto
 from services import tecnologias_diccionario as dicc
 from services.ml.tech_classifier import TechnologyClassifier as _CLASIFICADOR
+from shared.tender_facts import (
+    EvidenceRef,
+    TechnologyMention,
+    TenderFactSheet,
+    TenderFactSheetRecord,
+)
 
 _PAREJA = ("casa-a/uno", "casa-b/dos")
 _CLAVE = "|".join(_PAREJA)
@@ -388,6 +394,62 @@ def test_lo_que_no_se_ha_puntuado_nunca_va_delante_del_repaso() -> None:
     )
     # Después, la que tiene un documento nuevo, y el repaso por la más antigua.
     assert pendientes == ["Z-nueva", "A2", "A3", "A1", "A0"]
+
+
+def _ficha_que_nombra(**citas: str) -> TenderFactSheetRecord:
+    """La ficha de L1 con esas tecnologías, cada una con su cita."""
+    return TenderFactSheetRecord(
+        licitacion_id="L1",
+        status="extracted",
+        extraction_version="tender-facts-v6",
+        facts=TenderFactSheet(
+            technologies=[
+                TechnologyMention(
+                    name=nombre,
+                    description=nombre,
+                    confidence=0.9,
+                    evidence=[EvidenceRef(documento_id=1, page_number=1, quote=cita)],
+                )
+                for nombre, cita in citas.items()
+            ]
+        ),
+        updated_at="2026-12-31T00:00:00+00:00",
+    )
+
+
+@pytest.mark.parametrize(
+    ("relectura", "quedan"),
+    [
+        ({"SAP": "Memoria técnica: hasta 40 puntos"}, None),
+        ({}, None),
+        ({"Salesforce": "soporte de Salesforce"}, "SALESFORCE"),
+    ],
+)
+def test_lo_que_la_relectura_de_la_ficha_ya_no_sostiene_pierde_su_etiqueta(
+    relectura: dict[str, str], quedan: str | None
+) -> None:
+    _contrato("L1", _SIN_SAP)
+    tech_signal.ingest_llm_technologies(
+        _ficha_que_nombra(SAP="soporte de SAP ERP", Salesforce="soporte de Salesforce")
+    )
+    assert _etiquetas("L1") == "SALESFORCE,SAP"
+
+    tech_signal.ingest_llm_technologies(_ficha_que_nombra(**relectura))
+
+    senales = TecnologiaPliegoRepository().list_for_licitacion("L1")
+    assert [s["tecnologia"] for s in senales] == ([quedan] if quedan else [])
+    assert tech_signal.deshacer_etiquetas_sin_senal() == 1
+    assert _etiquetas("L1") == quedan
+    assert tech_signal.deshacer_etiquetas_sin_senal() == 0
+
+
+def test_la_relectura_de_la_ficha_no_quita_lo_que_dicen_las_palabras_del_pliego() -> None:
+    _contrato("L1", f"{'Salesforce. ' * 3}{_SIN_SAP}")
+    _run_tech_signal_phase(licitacion_ids=["L1"])
+    tech_signal.ingest_llm_technologies(_ficha_que_nombra(Salesforce="soporte de Salesforce"))
+    tech_signal.ingest_llm_technologies(_ficha_que_nombra())
+    assert tech_signal.deshacer_etiquetas_sin_senal() == 0
+    assert _etiquetas("L1") == "SALESFORCE"
 
 
 def test_rehacer_conserva_lo_que_confirmo_una_persona() -> None:

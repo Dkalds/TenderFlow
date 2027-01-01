@@ -14,6 +14,7 @@ from db.database import connect
 from db.repositories.documentos import TIPO_ACTA
 from db.repositories.puntuaciones_acta import PuntuacionesActaRepository, PuntuacionNueva
 from services.normalization import normalize_company
+from services.puntuaciones_acta import EXTRACTION_VERSION
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 from tests.recorridos import (
     abrir_oportunidad,
@@ -75,7 +76,7 @@ def _leer_acta(licitacion_id: str, documento_id: int) -> None:
     PuntuacionesActaRepository().guardar(
         licitacion_id,
         status="ok",
-        extraction_version="acta-puntuaciones-v1",
+        extraction_version=EXTRACTION_VERSION,
         model="modelo-de-prueba",
         documentos_leidos=1,
         error_detail=None,

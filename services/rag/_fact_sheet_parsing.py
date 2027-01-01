@@ -7,14 +7,17 @@ import unicodedata
 from bisect import bisect_left
 from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
+from functools import cache
 from typing import Any, get_args
 
 from annotated_types import MaxLen
 from pydantic import ValidationError
 from pydantic.fields import FieldInfo
 
+from config.keywords import TECHNOLOGY_KEYWORDS, patron_de_keywords
 from db.repositories.documentos import PaginaConCita
 from observability.logging import get_logger
+from services.rag.valor_en_cita import cantidad_con_unidad
 from shared.tender_facts import EvidenceRef, RequiredDocumentFact, TenderFactSheet
 
 log = get_logger(__name__)
@@ -262,20 +265,56 @@ _ELIPSIS_RE = re.compile(r"\s*(?:\.{3,}|…)\s*")
 #: y no prueba nada: una cita con elipsis solo vale si su trozo más largo lo
 #: supera.
 _MIN_FRAGMENTO_CHARS = 20
+#: Entera basta con menos, porque las filas de un cuadro son cortas («Precio 60 %»).
+_MIN_CITA_CHARS = 8
+#: Y con esto si dice algo por sí sola: una norma o una tecnología del diccionario
+#: («ISO 9001», «SAP ERP»), o una cantidad con su unidad («1 año», «60 ptos»).
+_MIN_CITA_CON_SENTIDO_CHARS = 5
+_MIN_CITA_CON_CANTIDAD_CHARS = 4
+_CITA_CON_SENTIDO_RE = re.compile(
+    r"\b(?:iso|une|cmmi)\W*\d|\b(?:itil|pmp)\b|\bens\s(?:alt[oa]?|medi[oa]|mitj[aà]|b[aá]sic[oa]?)\b",
+    re.IGNORECASE,
+)
+#: Lo que precede a una cifra que es el final de otra: en número («15 puntos», «2,5 puntos»)
+#: o en letra («treinta y dos años», «vint-i-dos anys», «trinta e dous anos»), sin blancos.
+_SIN_OTRA_CIFRA = r"(?<!\d)(?<!\d[.,])"
+_SIN_OTRA_EN_LETRA = r"(?<![yi])(?<!nta)(?<!ntae)(?<!ntee)(?<!eta)(?<!mil)(?<!cien)(?<!ciento)"
+
+
+@cache
+def _tecnologias_re() -> re.Pattern[str]:
+    return patron_de_keywords(k for nombres in TECHNOLOGY_KEYWORDS.values() for k in nombres)
+
+
+def _dice_algo(quote: str) -> bool:
+    return bool(_CITA_CON_SENTIDO_RE.search(quote) or _tecnologias_re().search(quote))
+
+
+def _es_corta(fragmentos: list[str]) -> bool:
+    return max(len(f) for f in fragmentos) < _MIN_CITA_CHARS
 
 
 def _fragmentos_validos(quote: str) -> list[str] | None:
     """Trozos de ``quote`` entre elipsis, normalizados; ``None`` si no prueban literalidad."""
     fragmentos = [f for f in (_normalize_quote(t) for t in _ELIPSIS_RE.split(quote)) if f]
-    if not fragmentos or max(len(f) for f in fragmentos) < min(
-        _MIN_FRAGMENTO_CHARS, len(_normalize_quote(quote))
-    ):
+    entera = len(_normalize_quote(quote))
+    minimo = max(_MIN_CITA_CHARS, min(_MIN_FRAGMENTO_CHARS, entera))
+    if len(fragmentos) == 1 and entera < _MIN_CITA_CHARS:
+        if cantidad_con_unidad(quote):
+            minimo = _MIN_CITA_CON_CANTIDAD_CHARS
+        elif _dice_algo(quote):
+            minimo = _MIN_CITA_CON_SENTIDO_CHARS
+    if not fragmentos or max(len(f) for f in fragmentos) < minimo:
         return None
     return fragmentos
 
 
-def _cita_en_texto(fragmentos: list[str], texto_normalizado: str) -> bool:
-    """Todos los fragmentos aparecen literalmente y en orden."""
+def _cita_en_texto(quote: str, fragmentos: list[str], texto_normalizado: str) -> bool:
+    """Todos los fragmentos de ``quote`` aparecen literalmente y en orden."""
+    en_numero = fragmentos[0][0].isdigit()
+    if _es_corta(fragmentos) and (en_numero or cantidad_con_unidad(quote)):
+        antes = _SIN_OTRA_CIFRA if en_numero else _SIN_OTRA_EN_LETRA
+        return re.search(antes + re.escape(fragmentos[0]), texto_normalizado) is not None
     desde = 0
     for fragmento in fragmentos:
         pos = texto_normalizado.find(fragmento, desde)
@@ -288,7 +327,7 @@ def _cita_en_texto(fragmentos: list[str], texto_normalizado: str) -> bool:
 def cita_literal_en_texto(quote: str, texto_normalizado: str) -> bool:
     """True si ``quote`` aparece literalmente (con elipsis válidas) en ``texto_normalizado``."""
     fragmentos = _fragmentos_validos(quote)
-    return fragmentos is not None and _cita_en_texto(fragmentos, texto_normalizado)
+    return fragmentos is not None and _cita_en_texto(quote, fragmentos, texto_normalizado)
 
 
 def _candidatas_por_cercania(
@@ -359,8 +398,10 @@ def _aplicar_offsets_y_origen(
     # Offsets solo cuando la cita casa tal cual (sin elipsis ni saltos de línea
     # distintos): el resaltado de la UI necesita posiciones exactas, y un
     # resaltado aproximado es peor que ninguno.
-    exact_pos = page_text.casefold().find(evidence.quote.casefold())
-    if exact_pos >= 0:
+    antes = _SIN_OTRA_CIFRA if evidence.quote[:1].isdigit() else ""
+    exacta = re.search(antes + re.escape(evidence.quote.casefold()), page_text.casefold())
+    if exacta is not None:
+        exact_pos = exacta.start()
         raw_start = page.get("start_offset")
         page_start = int(raw_start) if isinstance(raw_start, int | str) else 0
         evidence.start_offset = page_start + exact_pos
@@ -388,7 +429,8 @@ def _validated_evidence(
     confunde páginas contiguas (una tabla de criterios que empieza en la 21 y
     se cita como 22), y el texto es el del pliego igual. No se busca en otros
     documentos: la misma frase en el PCAP y en el PPT puede decir cosas
-    distintas según el contexto.
+    distintas según el contexto. Una cita corta («5 puntos») tampoco se busca en
+    otra página: estaría en varias, hablando de otra cosa.
     """
     fragmentos = _fragmentos_validos(evidence.quote)
     if fragmentos is None:
@@ -400,7 +442,8 @@ def _validated_evidence(
         (
             clave
             for clave in _candidatas_por_cercania(claves_doc, evidence.page_number)
-            if _cita_en_texto(fragmentos, idx.texto_normalizado(clave))
+            if (clave[1] == evidence.page_number or not _es_corta(fragmentos))
+            and _cita_en_texto(evidence.quote, fragmentos, idx.texto_normalizado(clave))
         ),
         None,
     )

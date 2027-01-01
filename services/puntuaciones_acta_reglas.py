@@ -8,8 +8,9 @@ motivo proponer. Spec: ``docs/superpowers/specs/2026-11-01-puntuaciones-acta-des
 §5 (``es_precio``) y §6.2-§6.4.
 
 Sin cita verificable no hay dato (ADR-014): una fila cuya cita no está
-literalmente en el texto del acta se tira, no se corrige. Esa validación es la
-de la ficha del pliego (``_validated_evidence``); aquí no se copia.
+literalmente en el texto del acta, o no trae al licitador y su total, se tira, no
+se corrige. Que la cita exista lo comprueba la validación de la ficha del pliego
+(``_validated_evidence``); aquí no se copia.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from db.repositories.puntuaciones_acta import PuntuacionNueva
 from services.normalization import fold_text, normalize_company
 from services.rag.fact_sheet import _validated_evidence
 from shared.dto.pursuits import PursuitOutcomeReasonCode
+from shared.numeric import sin_apostrofos
 from shared.tender_facts import EvidenceRef
 
 # --- El JSON del modelo --------------------------------------------------------
@@ -40,7 +42,7 @@ def _a_numero(valor: object) -> float | None:
         numero = float(valor)
     elif isinstance(valor, str):
         try:
-            numero = float(valor.strip().replace(",", "."))
+            numero = float(sin_apostrofos(valor.strip()).replace(",", "."))
         except ValueError:
             return None
     else:
@@ -263,6 +265,63 @@ def seleccionar_paginas(
 
 # --- De la respuesta del modelo a las filas que se guardan ---------------------
 
+_CIFRA_RE = re.compile(r"\d+(?:[.,]\d+)*")
+_CON_MILLARES_RE = re.compile(r"\d{1,3}(?:[.,]\d{3})+")
+#: Un nombre más corto está dentro de otras palabras («ICA», en «informática»).
+_MIN_NOMBRE_PARTIDO = 6
+#: «No», con hasta dos auxiliares: «no ha sido», «no se ha», «non foi», «no resulta».
+_NO = (
+    r"\bnon? (?:s['\u2019])?(?:(?:se|es?|hi|habiendo|han?|esta[nt]?|estad[oa]s?|sido|son|ser|va|van|fue|fueron"
+    r"|foi|foron|result\w*|qued\w*) ){0,2}"
+)
+#: Cómo dice un acta que alguien quedó fuera, en castellano, catalán, gallego y euskera,
+#: sobre texto plegado. «Exclusivas» es el nombre de muchas empresas y no cuenta.
+_EXCLUSION_RE = re.compile(
+    r"(?<!\bno )(?<!\bnon )(?<!\bno ha sido )(?<!\bno queda )(?<!\bno resulta )\b(?:"
+    r"exclu(?:id|ir|ye|sio)|exclo(?:s|u)|rechaz|rebutj|rexeit|inadm|descart|desestim|retirad"
+    r"|des[cq]u?alifica(?:d[ao]|t\b)|desist|renunci|eliminad)(?!\w*: no\b)"
+    r"|(?<!\bno )(?<!\bnon )(?<!\bno ha )(?<!\bno han )"
+    r"\bqued(?:a[nrt]?|ad[oa]s?|o|ou|aron) f(?:uer|or)a\b"
+    r"|\binferior (?:al?|a l[ao]) (?:(?:umbral|puntuacion|nota) )?minim"
+    rf"|{_NO}(?:adm[ei]t|admes|apt[oa]\b|continu|segu|sigue"
+    r"|(?:pas(?:[ao]|ad[oa]|an|sat?)|acced\w*) (?:(?:a|de) (?:l?a )?(?:fase|siguiente|seguent"
+    r"|seguinte|segunda|segona|apertura|obertura)|(?:el|al|o) (?:corte|tall|umbral|llindar)\b)"
+    # Ni «no alcanza la puntuación máxima» ni «no cumple el plazo» dejan fuera a nadie; con
+    # una cifra detrás o sin artículo, «máxima» es de la columna de al lado.
+    r"|(?:super[ao]|alcan[zc]|acad|arriba|assol|lleg|cheg)"
+    r"(?!\w* (?:a )?(?:el|al|la|o|a|els|l[eo]s|[ao]s) (?:\w+ )?maxim\w*\b(?!\W{0,3}\d))"
+    # Tampoco no superar el presupuesto, que es lo que se pide, ni el umbral de la baja.
+    r"(?!\w* (?:el|la|o) (?:\w+ de (?:la )?(?:baja|temer|anormalidad)|presupuesto|pressupost)))"
+    rf"|{_NO}(?:cumpl|comple(?:ix|rt)|cumpr|obt|reun)\w* "
+    r"(?:(?:con|co[as]{0,2}|amb|las?|els?|les|l?os?|as?) ){0,2}"
+    r"(?:[\d.,]+ punt(?:o?s)? |(?:(?:umbral|llindar|limiar) de )?"
+    r"(?:puntuaci|nota|umbral|llindar|limiar|requis|condici|criteri)\w* (?:\w+ )?)?minim"
+    r"|\bbazter|\bkanpo(?:an|ra\w*)?\b|\bez (?:d[aiu]\w* )?(?:onar|gaindi)"
+    r"|\bez d\w+ (?:lor|iri)\w* gutxienek"
+    r"|\bez d\w+ gutxienek\w* (?:\w+ )?(?:lor|bete|iri|gaindi)"
+    r"|\bgutxienek\w* (?:\w+ )?ez d\w+ (?:lor|bete|iri)"
+)
+
+
+def _cifras_de(cita: str) -> set[float]:
+    """Las cifras de la fila, cada una por separado: en una tabla «5 100» son dos."""
+    cifras: set[float] = set()
+    for texto in _CIFRA_RE.findall(sin_apostrofos(cita)):
+        entero, coma, decimales = texto.replace(",", ".").rpartition(".")
+        cifras.add(float(entero.replace(".", "") + coma + decimales))
+        if _CON_MILLARES_RE.fullmatch(texto):
+            cifras.add(float(re.sub(r"[.,]", "", texto)))
+    return cifras
+
+
+def _nombra(cita: str, normalizado: str) -> bool:
+    """¿Está el licitador en la cita? El PDF parte los nombres, así que cuenta sin blancos."""
+    en_cita = normalize_company(cita) or ""
+    if f" {normalizado} " in f" {en_cita} ":
+        return True
+    junto = normalizado.replace(" ", "")
+    return len(junto) >= _MIN_NOMBRE_PARTIDO and junto in en_cita.replace(" ", "")
+
 
 def _filas_de(
     fila: FilaActa,
@@ -282,8 +341,13 @@ def _filas_de(
     except ValidationError:
         return []  # documento o página no positivos, o cita vacía
     cita = _validated_evidence(ref, indice)
-    if cita is None:
+    if cita is None or not _nombra(cita.quote, normalizado):
         return []
+    cifras = _cifras_de(cita.quote)
+    if fila.total is not None and fila.total not in cifras:
+        return []
+    if fila.excluida and _EXCLUSION_RE.search(" ".join(fold_text(cita.quote).split())) is None:
+        return []  # sin confirmar no consta excluida, pero tampoco puede salir ganadora
 
     def nueva(
         criterio: str | None, puntos: float | None, maximo: float | None, es_precio: bool | None
@@ -293,7 +357,7 @@ def _filas_de(
             "licitador_nombre": licitador,
             "licitador_normalizado": normalizado,
             "criterio": criterio,
-            "puntos": puntos,
+            "puntos": puntos if puntos in cifras else None,
             "puntos_max": maximo,
             "es_precio": es_precio,
             "excluida": fila.excluida,
@@ -320,7 +384,9 @@ def filas_validadas(
     Por licitador sale una fila por criterio y una de total (``criterio`` y
     ``puntos_max`` ``None``). Se tira el licitador entero si su cita no está en
     la página citada ni en otra del mismo documento (``_validated_evidence``,
-    que corrige la página si hace falta) o si su nombre no se puede normalizar.
+    que corrige la página si hace falta), si no lo nombra o no trae su total, si
+    el modelo lo da por excluido y la cita no lo dice, o si su nombre no se puede
+    normalizar. Unos puntos que la cita no trae quedan en ``None``.
 
     Sin duplicados por ``(lote, licitador normalizado, criterio)``: la
     escritura es una transacción contra un índice único y un solo duplicado la

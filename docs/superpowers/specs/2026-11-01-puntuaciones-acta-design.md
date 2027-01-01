@@ -125,6 +125,11 @@ quién y no cuántos puntos. Una relectura de un `sin_tabla` que no ha leído
 ningún documento de acta nuevo desde la última no llama al modelo: conserva el
 resultado anterior.
 
+Un acta ya leída (`ok`) con otra versión se relee aunque nadie siga el
+expediente. Hasta entonces sus filas no se sirven, ni en la ficha ni en el
+perfil de un competidor: la ficha dice `pendiente`, o `error` si la relectura
+falló. Ese fallo no borra la lectura anterior.
+
 Lo consume el mismo plano que hoy consume la cola en la API (ADR-028 §G).
 
 ### 4.2 Job
@@ -146,8 +151,11 @@ Lo consume el mismo plano que hoy consume la cola en la API (ADR-028 §G).
 5. Cada fila se guarda **solo si su cita aparece en la página citada**,
    reutilizando la validación de citas de `services/rag/fact_sheet.py`
    (`_validated_evidence` y la normalización de citas, sin duplicarla; si hay
-   que hacerla pública, se mueve, no se copia). Sin cita verificable no hay
-   dato (ADR-014).
+   que hacerla pública, se mueve, no se copia) **y nombra al licitador y trae
+   su total**. Unos puntos que la cita no trae quedan vacíos, y solo consta
+   excluido quien la cita dice que lo está: si el modelo da por excluido a uno
+   y su cita no lo dice, la fila no se guarda. Sin cita verificable no hay dato
+   (ADR-014).
 6. Escribe el resultado y el estado (§5).
 
 | Situación | `status` |
@@ -230,7 +238,7 @@ En `shared/dto/pursuits.py`, todo tipado (invariante §3.5):
   `es_precio`, `documento_id`, `pagina`, `cita`).
 
 `estado='pendiente'` cuando hay referencias `acta` y aún no hay fila en
-`acta_extracciones`.
+`acta_extracciones`, o la que hay es de otra versión y está por releer.
 
 ### 6.2 Fila ganadora
 

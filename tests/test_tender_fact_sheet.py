@@ -425,6 +425,23 @@ class TestIngestLlmTechnologies:
         assert record.field_count == 1
         assert ingest_llm_technologies(record) == 0
 
+    @pytest.mark.parametrize(
+        ("cita", "etiquetas"),
+        [
+            ("Memoria técnica: hasta 40 puntos", []),
+            ("la migración a S/4 HANA de SAP", ["SAP"]),
+            ("soporte del entorno S/4HANA", ["SAP"]),
+        ],
+    )
+    def test_solo_etiqueta_la_tecnologia_que_nombra_su_cita(self, tmp_db, cita, etiquetas):
+        documento_id = _con_pagina(texto=f"Objeto del contrato: {cita}.")
+
+        record = _extraer(technologies=[_hecho(documento_id, cita, name="SAP S/4HANA")])
+
+        assert ingest_llm_technologies(record) == len(etiquetas)
+        rows = TecnologiaPliegoRepository().list_for_licitacion("FACT-1")
+        assert [r["tecnologia"] for r in rows] == etiquetas
+
     def test_record_without_facts_is_a_noop(self):
         record = TenderFactSheetRecord(
             licitacion_id="X",
