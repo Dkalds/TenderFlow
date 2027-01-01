@@ -12,7 +12,7 @@ import pytest
 
 import db.database as db_mod
 from tests.escenarios import abrir_sesion
-from tests.recorridos import exigir, navegador
+from tests.recorridos import crear_equipo, declarar_nif, exigir, navegador
 from tests.test_competitive import insert_contract, resolve
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
@@ -75,6 +75,34 @@ def test_cu18_del_ranking_al_perfil_del_rival_y_a_vigilarlo(client, api_db):
     exigir(sesion.delete(f"{vigiladas}/{rival['empresa_id']}"))
     assert sesion.get(vigiladas).json()["items"] == []
     assert sesion.get(f"{vigiladas}/movimientos").json()["empresas"] == []
+
+
+def test_cu18_cualquiera_del_equipo_sabe_cual_es_su_empresa(client, api_db):
+    """CU-18 — declarar el NIF señala la propia entre las que ganan, también a quien solo lee."""
+    insert_contract(db_mod, "MIA-1", "Empresa de Pruebas SL", nif="B12345674")
+    insert_contract(db_mod, "MIA-2", "Rival SL", nif="B11111111")
+    resolve(db_mod)
+    duena = abrir_sesion("mia-duena@example.com", client)
+    lectora = abrir_sesion("mia-lectora@example.com")
+    oid = crear_equipo(duena, "Otro nombre", viewer=lectora)
+    exigir(lectora.get(f"/organizations/{oid}/nifs"), 403)
+
+    def quien_soy() -> tuple[list[int], bool]:
+        ajustes = exigir(lectora.get(f"/organizations/{oid}/settings"))
+        return ajustes["empresas_propias"], ajustes["sin_nif_propio"]
+
+    assert quien_soy() == ([], True)
+    declarar_nif(duena, "B12345674", oid)
+    mercado = exigir(lectora.get("/analytics/competitors"))["competitors"]
+    (mia,) = [c for c in mercado if c["nombre"] == "Empresa de Pruebas SL"]
+    assert quien_soy() == ([mia["empresa_id"]], False)
+    # Guardar los ajustes devuelve lo mismo: la consola se queda con esa respuesta.
+    guardado = exigir(duena.put(f"/organizations/{oid}/settings", json={"tecnologias": ["SAP"]}))
+    assert guardado["empresas_propias"] == [mia["empresa_id"]]
+
+    # Con un NIF que no ha ganado nada se sabe quién es, y que no está entre ellas.
+    declarar_nif(duena, "A28000008", oid)
+    assert quien_soy() == ([], False)
 
 
 def test_cu18_darse_de_baja_del_correo_de_empresas_vigiladas(client, api_db, monkeypatch):

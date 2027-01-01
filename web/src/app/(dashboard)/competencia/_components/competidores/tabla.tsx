@@ -6,7 +6,9 @@ import * as React from "react";
 import { Eye, Search } from "lucide-react";
 
 import { PanelEmpty } from "@/components/console/panel";
+import { EnlaceDeclararNif } from "@/components/enlace-declarar-nif";
 import { ExportPopover } from "@/components/export-popover";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { IndicadorOrden } from "@/components/ui/indicador-orden";
 import { Input } from "@/components/ui/input";
@@ -17,8 +19,9 @@ import { nombreCortoTecnologia } from "@/lib/tecnologias";
 import { cn, EMPTY, formatNumber, formatPercent } from "@/lib/utils";
 
 import { filterBySearch } from "../../_hooks/competidores-tabla";
+import type { Competitor } from "../../_hooks/competidores-types";
 import type { Competencia } from "../../_hooks/use-competencia";
-import { esVigilada } from "../../_hooks/vigilados";
+import { esUnaDe } from "../../_hooks/vigilados";
 import { nombreEmpresa } from "../../_lib/nombre-empresa";
 import { bajaDe, cuotaDe, sumaPublicada } from "../../_lib/resumen-empresa";
 import { cambioDe, type Columna, ordenar, primerSentido } from "../../_lib/tabla";
@@ -39,7 +42,7 @@ const ORDENES: readonly { value: Columna; label: string }[] = [
 ];
 
 export function Tabla({
-  competencia: { data, empresas, elegida, vigiladas, propios, tramo },
+  competencia: { data, empresas, elegida, vigiladas, tuyas, sinNifPropio, propios, tramo },
   onPulsar,
 }: {
   competencia: Competencia;
@@ -55,7 +58,9 @@ export function Tabla({
   const completa = empresas.length >= total;
   const buscadas = filterBySearch([...empresas], busca.trim());
   const ordenadas = ordenar(buscadas, sortKey, sortDir);
-  const filas = todas || busca.trim() ? ordenadas : ordenadas.slice(0, PRIMERAS);
+  const esTuya = (e: Competitor) => tuyas != null && esUnaDe(e, tuyas);
+  // La tuya sale siempre: si va la 57, detrás de las primeras y con su puesto.
+  const filas = todas || busca.trim() ? ordenadas : ordenadas.filter((e, i) => i < PRIMERAS || esTuya(e));
   const comparado = data?.anterior != null && tramo.antes != null;
   const mayorCuota = Math.max(0, ...empresas.map((e) => e.cuota));
   const cuantas = completa ? formatNumber(total) : `${formatNumber(empresas.length)} mayores`;
@@ -163,8 +168,13 @@ export function Tabla({
                       <span className="flex items-baseline gap-3">
                         <span className="text-tf-meta text-muted-foreground w-6 flex-none text-right">{e.puesto}</span>
                         <span className="min-w-0">
-                          <NombreEmpresa onPulsar={() => onPulsar(e.nombre)}>{nombreEmpresa(e.nombre)}</NombreEmpresa>
-                          {esVigilada(e, vigiladas) ? (
+                          <NombreEmpresa onPulsar={() => onPulsar(e.nombre)}>{nombreEmpresa(e.nombre)}</NombreEmpresa>{" "}
+                          {esTuya(e) ? (
+                            <Badge size="sm" variant="info" className="align-middle">
+                              Tu empresa
+                            </Badge>
+                          ) : null}
+                          {esUnaDe(e, vigiladas) ? (
                             <>
                               <Eye className="text-primary ml-1.5 inline size-4" aria-hidden="true" />
                               <span className="sr-only"> La vigilas</span>
@@ -247,7 +257,16 @@ export function Tabla({
             {formatNumber(filas.length)} de {cuantas}
             {completa ? " empresas" : `, de las ${formatNumber(total)} que ganan`}
           </span>
-          {!busca.trim() && empresas.length > PRIMERAS ? (
+          {sinNifPropio ? (
+            <span>
+              Falta el NIF de tu empresa para señalarla aquí. <EnlaceDeclararNif className="text-tf-body" />
+            </span>
+          ) : tuyas && !empresas.some(esTuya) ? (
+            <span>
+              {completa ? "No encontramos tu empresa entre ellas." : `Tu empresa no está entre las ${cuantas}.`}
+            </span>
+          ) : null}
+          {!busca.trim() && empresas.length > PRIMERAS && (todas || filas.length < empresas.length) ? (
             <Button variant="outline" size="sm" className="max-md:h-11" onClick={() => setTodas((v) => !v)}>
               {todas ? "Ver solo las primeras" : `Ver las ${cuantas}${completa ? " empresas" : ""}`}
             </Button>
