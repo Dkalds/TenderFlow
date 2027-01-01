@@ -18,7 +18,7 @@ from db.repositories.tender_fact_sheets import _del_proveedor
 from services import modelos_llm
 from services.rag import fact_sheet as fs
 from services.rag import ficha_vigente
-from services.rag.contraste_oficial import contrastar
+from services.rag.contraste_oficial import contrastable, contrastar
 from services.rag.segundo_lector import coinciden, confirmados, lo_que_falta, paginas_a_releer
 from shared.dto import CondicionesOficiales
 from shared.tender_facts import TenderFactSheet, TenderFactSheetRecord
@@ -870,6 +870,24 @@ def test_el_precio_que_contradice_al_anuncio_se_quita() -> None:
     assert [c.name for c in limpia.award_criteria] == ["Memoria"]
     assert [familia for familia, _ in quitados] == ["award_criteria"]
     assert len(_MAL.award_criteria) == 2, "la original no se toca"
+
+
+@pytest.mark.parametrize(
+    ("facts", "precio", "quedan"),
+    [
+        (_leidos(("Equipo", "judgement", 70), ("ISO", "quality", 30)), 100, []),
+        (_leidos(("Equipo", "judgement", 70), ("Plan", "judgement", 30)), 60, []),
+        (_leidos(("Equipo", "judgement", 70), ("Corte", "other", None)), 100, [70, None]),
+        (_leidos(("Memoria", "judgement", 40), ("Automáticos", "automatic", 60)), 45, [40, 60]),
+        (_leidos(("Automáticos", "automatic", 100)), 60, [100]),
+    ],
+    ids=["solo cuenta el precio", "no cabe", "no suman 100", "dentro va el precio", "fórmulas"],
+)
+def test_el_juicio_que_no_cabe_con_el_precio_del_anuncio_se_quita(facts, precio, quedan) -> None:
+    """DTC-514/2026: la nota técnica es un mínimo para pasar y el precio vale 100."""
+    oficial = _oficial(criterios=[{"descripcion": "Precio", "peso_pct": precio, "es_precio": True}])
+    assert [c.weight_pct for c in contrastar(facts, oficial)[0].award_criteria] == quedan
+    assert contrastable(facts) or quedan
 
 
 def test_un_criterio_sin_peso_no_apaga_el_contraste_si_los_demas_suman_100() -> None:
