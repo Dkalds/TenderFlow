@@ -213,5 +213,8 @@ describe("NotificationBell — solo lo tuyo", () => {
         }),
       ),
     );
+
+    fireEvent.keyDown(panel, { key: "Escape" });
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Notificaciones/ })).toHaveFocus());
   });
 });

@@ -39,7 +39,8 @@ const variantesBoton = cva(
           "bg-primary text-primary-foreground hover:bg-primary-solid-hover disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100",
         destructive:
           "bg-destructive text-destructive-foreground hover:bg-destructive/90 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100",
-        outline: "border border-input bg-card hover:bg-accent hover:text-accent-foreground",
+        // `border` y no `input`, que es el de los campos: aquí el texto ya dice que es un botón.
+        outline: "border border-border bg-card hover:bg-accent hover:text-accent-foreground",
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",

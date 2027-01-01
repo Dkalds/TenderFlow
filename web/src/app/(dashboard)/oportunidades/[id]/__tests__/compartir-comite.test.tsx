@@ -1,5 +1,5 @@
 /**
- * El enlace público del dossier: lo que saca datos de una oportunidad fuera del
+ * El enlace público del dossier (CU-40): lo que saca datos de una oportunidad fuera del
  * equipo. Se fija que crear y revocar llegan a la API con su organización y su
  * enlace, y que la URL se enseña la única vez que existe.
  *
@@ -57,6 +57,15 @@ describe("CompartirComite", () => {
     abrir();
     await screen.findByText("Socio UTE");
     expect(pedidas(api)).toEqual([`GET ${RUTA}?organization_id=7`]);
+  });
+
+  it("antes de crearlo dice qué va a ver quien lo abra", () => {
+    montar();
+    abrir();
+
+    expect(screen.getByPlaceholderText(/Etiqueta opcional/)).toHaveAccessibleDescription(
+      /verá la oferta prevista, la decisión y su motivo, la etiqueta, y si tu empresa cumple la solvencia.*verá los nuevos/,
+    );
   });
 
   it("crea el enlace con siete días de validez y enseña su URL completa una vez", async () => {

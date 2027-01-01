@@ -15,7 +15,7 @@ colors:
   secondary: "hsl(136 12% 89%)"
   secondary-foreground: "hsl(168 30% 11%)"
   border: "hsl(166 14% 34% / 0.26)"
-  input: "hsl(166 14% 34% / 0.32)"
+  input: "hsl(166 14% 48%)"
   shadow-ink: "hsl(166 40% 8%)"
   success: "hsl(150 72% 24%)"
   warning: "hsl(38 96% 25%)"
@@ -350,7 +350,10 @@ días hasta el cierre; en Expediente, la vida del contrato.
 - **Tinta** (`foreground`) y **tinta suave** (`muted-foreground`): texto principal
   y secundario.
 - **Bruma** (`muted`, `secondary`): fondos de chips, pistas y botones secundarios.
-- **Línea** (`border`, `input`): bordes semitransparentes del mismo tono.
+- **Línea** (`border`): borde semitransparente del mismo tono.
+- **Línea de campo** (`input`): el borde de campos y selectores y el fondo del
+  interruptor apagado. Opaca: es lo único que dice dónde está el control, y pasa
+  3:1 sobre `card`, `popover` y `background`.
 - **Tinta de sombra** (`shadow-ink`): tiñe sombras y el velo de modales
   (`bg-scrim`, al 50 %).
 
@@ -551,7 +554,7 @@ Antes de escribir una receta a mano, usa el primitivo. En la consola no se usan
 - **Deshabilitado:** el botón sólido pasa a gris neutro; no es el verde aclarado.
 - **Énfasis:** un botón sólido por zona. En una fila, solo lo vencido, lo de hoy o
   lo activo lleva tinte; el resto, `outline` o `ghost`.
-- **Outline / Ghost / Link:** outline sobre `card` con borde `input`; ghost sin
+- **Outline / Ghost / Link:** outline sobre `card` con borde `border`; ghost sin
   fondo hasta el hover en `accent`; link en `primary` subrayado al hover.
 - **Chip pulsable:** `size="xs"` (24 px, `text-tf-micro`) con `variant="quiet"`
   en reposo (filete `divider`, texto gris) o `variant="tinted"` activo o

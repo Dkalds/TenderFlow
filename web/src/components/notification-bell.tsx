@@ -144,6 +144,7 @@ export function NotificationBell(montaje: MontajeDiferido = {}) {
           open={verTodas}
           onOpenChange={setVerTodas}
           onSilenciarRegla={silenciarRegla}
+          sinOrigen={() => disparador.current}
         />
       )}
     </>

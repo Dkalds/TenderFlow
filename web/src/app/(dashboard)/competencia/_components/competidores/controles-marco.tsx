@@ -39,7 +39,7 @@ export function Desplegable<T extends string>({ etiqueta, opciones, valor, onCam
     <Select value={valor} onValueChange={(siguiente) => onCambiar(siguiente as T)}>
       <SelectTrigger
         aria-label={etiqueta}
-        className="border-rail-line bg-rail-hover text-tf-body h-11 w-auto max-w-full gap-2 rounded-xl md:h-10"
+        className="bg-rail-hover text-tf-body h-11 w-auto max-w-full gap-2 rounded-xl md:h-10"
       >
         <SelectValue />
       </SelectTrigger>

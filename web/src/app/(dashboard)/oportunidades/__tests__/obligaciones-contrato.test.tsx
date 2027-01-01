@@ -145,6 +145,8 @@ describe("Obligaciones del contrato", () => {
     fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getByRole("link", { name: "Soporte Oracle" })).toHaveAttribute("href", "/oportunidades/8");
+    // Nadie pulsó nada para abrirla: el foco va al botón que la abre, no al principio de la página.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Añadir obligaciones" })).toHaveFocus());
   });
 
   it("propone lo del pliego con su cita, y aceptar o descartar es decisión de quien lo lee", async () => {

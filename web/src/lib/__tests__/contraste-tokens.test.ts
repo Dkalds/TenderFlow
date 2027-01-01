@@ -65,6 +65,11 @@ describe.each(["claro", "oscuro"] as const)("tema %s", (tema) => {
     expect(ratioContraste(color(tema, token), color(tema, superficie))).toBeGreaterThanOrEqual(AA_TEXTO);
   });
 
+  // El borde es lo único que dice dónde está un campo vacío, y el relleno, que hay un interruptor apagado.
+  it.each(["card", "popover", "background"])("--input pasa 3:1 como borde de un campo sobre --%s", (superficie) => {
+    expect(ratioContraste(color(tema, "input"), color(tema, superficie))).toBeGreaterThanOrEqual(AA_GRAFICO);
+  });
+
   it("todos los --chart-* pasan 3:1 sobre la tarjeta", () => {
     const series = [...TEMAS[tema].keys()].filter((token) => /^chart-\d+$/.test(token));
     expect(series.length).toBeGreaterThanOrEqual(10);
@@ -204,6 +209,10 @@ describe("el marco y las cotas", () => {
       expect(ratioContraste(tinta, color("claro", "rail"))).toBeGreaterThanOrEqual(AA_TEXTO);
     },
   );
+
+  it("--input de `.dark` pasa 3:1 como borde de un campo del marco", () => {
+    expect(ratioContraste(color("oscuro", "input"), color("claro", "rail"))).toBeGreaterThanOrEqual(AA_GRAFICO);
+  });
 
   // Dirección › Detalle: los cuatro primeros estratos cambian con el tema; el quinto
   // y el rail llevan `dark` en los dos.

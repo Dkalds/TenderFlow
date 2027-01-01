@@ -54,11 +54,14 @@ export function VerTodasSheet({
   open,
   onOpenChange,
   onSilenciarRegla,
+  sinOrigen,
 }: {
   organizationId: OrganizacionActiva;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSilenciarRegla: (ruleId: number) => void;
+  /** La primera vez la hoja se descarga, y al llegar ya no está el menú que la abrió. */
+  sinOrigen?: () => HTMLElement | null;
 }) {
   const [estado, setEstado] = React.useState<EstadoLectura>("todas");
   const [pagina, setPagina] = React.useState(0);
@@ -85,7 +88,11 @@ export function VerTodasSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex w-full flex-col gap-3 overflow-y-auto sm:max-w-md">
+      <SheetContent
+        side="right"
+        className="flex w-full flex-col gap-3 overflow-y-auto sm:max-w-md"
+        sinOrigen={sinOrigen}
+      >
         <SheetHeader>
           <SheetTitle>Notificaciones</SheetTitle>
           <SheetDescription>Lo que te concierne en la organización activa.</SheetDescription>

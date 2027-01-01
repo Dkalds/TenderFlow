@@ -66,7 +66,7 @@ export function BarraMovil({ mesa, cuantas, onExportar }: { mesa: Mesa; cuantas:
         <select
           value={actual}
           onChange={(event) => cambiar({ orden: leerOrden(event.target.value, COLUMNAS) })}
-          className="text-campo bg-rail-hover h-11 w-full rounded-md px-2.5"
+          className="text-campo border-input bg-rail-hover h-11 w-full rounded-md border px-2.5"
         >
           {ordenes.map(([valor, nombre]) => (
             <option key={valor} value={valor}>

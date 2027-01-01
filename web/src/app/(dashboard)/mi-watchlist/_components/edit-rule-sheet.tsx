@@ -13,7 +13,6 @@
  * y un importe o un plazo imposibles se explican debajo de su campo.
  */
 
-import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Mail } from "lucide-react";
@@ -60,9 +59,6 @@ export function EditRuleSheet({
     Object.entries(errors).map(([campo, error]) => [campo, error?.message]),
   );
   const previewMut = usePreviewRegla(rule.organization_id, rule);
-  // La abre un estado de la página y no un disparador: Radix no sabe a quién
-  // devolver el foco al cerrar y lo dejaba en `body`. Vuelve al botón «Editar».
-  const [abridor] = useState(() => document.activeElement);
 
   /** Aplica el parche; tras el primer intento, revalida al escribir. */
   const cambiar = (patch: Partial<RuleFormState>) => {
@@ -96,14 +92,7 @@ export function EditRuleSheet({
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent
-        side="right"
-        className="w-full overflow-y-auto sm:max-w-lg"
-        onCloseAutoFocus={(evento) => {
-          evento.preventDefault();
-          if (abridor instanceof HTMLElement) abridor.focus();
-        }}
-      >
+      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
         <SheetHeader>
           <SheetTitle>Editar regla</SheetTitle>
           <SheetDescription>

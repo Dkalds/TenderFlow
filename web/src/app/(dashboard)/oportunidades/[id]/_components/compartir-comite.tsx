@@ -10,6 +10,7 @@ import { toast } from "@/lib/toast";
 import { formatDate } from "@/lib/utils";
 
 function CompartirComiteContenido({ pursuitId }: { pursuitId: number }) {
+  const idAviso = React.useId();
   const [etiqueta, setEtiqueta] = React.useState("");
   const [recienCreado, setRecienCreado] = React.useState<string | null>(null);
   const { lista, crear, revocar } = useEnlacesCompartidos(pursuitId, true);
@@ -27,8 +28,12 @@ function CompartirComiteContenido({ pursuitId }: { pursuitId: number }) {
 
   return (
     <>
-      <div className="space-y-1">
+      <div id={idAviso} className="space-y-1">
         <p className="text-tf-meta font-semibold">Enlace temporal de solo lectura</p>
+        <p className="text-tf-meta">
+          Cualquiera que tenga el enlace verá la oferta prevista, la decisión y su motivo, la etiqueta, y si tu empresa
+          cumple la solvencia, las certificaciones y el equipo que se piden. Si esos datos cambian, verá los nuevos.
+        </p>
         <p className="text-tf-micro text-muted-foreground">
           Para dirección o socios de UTE sin cuenta. No incluye costes de ejecución, márgenes ni notas internas.
         </p>
@@ -52,6 +57,8 @@ function CompartirComiteContenido({ pursuitId }: { pursuitId: number }) {
           onChange={(e) => setEtiqueta(e.target.value)}
           placeholder="Etiqueta opcional (ej. Comité jueves)"
           maxLength={120}
+          // Al abrirse, el foco cae aquí: sin esto un lector de pantalla se salta el aviso.
+          aria-describedby={idAviso}
           className="text-tf-meta h-8"
         />
         <Button type="submit" size="sm" disabled={crear.isPending}>
