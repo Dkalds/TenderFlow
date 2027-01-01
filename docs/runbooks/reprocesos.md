@@ -157,7 +157,10 @@ correo se repite, el error va en el correo y necesita código.
 
 ## Lo que sigue a mano, y por qué
 
-En `operaciones-datos.yml`, `historico-agregadas`, que es de una sola vez.
+En `operaciones-datos.yml`, `historico-agregadas` y `releer-fichas`, que son de una sola
+vez. La segunda gasta IA (unos 0,012 USD nocionales por ficha): con `aplicar` encola
+`cuantas` (10) y la API las lee, una cada 5 minutos; sin él las cuenta y enseña el antes y
+el después de las ya pedidas. La siguiente tanda sigue donde quedó.
 
 `backfill-fechas-ts`, `reingesta-pscp` y `scrape-bulk.yml` hacen a mano lo que ya hacen
 solos los reprocesos. Quedan para no esperar a la noche o para acotar los meses.

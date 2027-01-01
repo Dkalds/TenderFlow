@@ -12,8 +12,10 @@ import pytest
 from config import settings
 from db import registros_mantenimiento as registros
 from db.repositories.tender_fact_sheets import FALLOS_DEL_PROVEEDOR, TenderFactSheetsRepository
+from scheduler import worker
 from scheduler.jobs import documentos_embeddings, informe_mensual
-from services import calidad_fichas, modelos_llm
+from scripts import releer_fichas
+from services import calidad_fichas, jobs, modelos_llm
 from services.modelos_llm import segundo_lector as _segundo_lector
 from services.rag import fact_sheet
 from shared.tender_facts import TenderFactSheet
@@ -271,6 +273,148 @@ def test_la_relectura_es_la_ultima_fase(monkeypatch: pytest.MonkeyPatch) -> None
 def test_con_el_proveedor_caido_no_se_gasta_en_releer() -> None:
     caida = {"procesadas": 0, "error": 1, "credencial_rechazada": "401"}
     assert documentos_embeddings._run_relectura_phase(caida) == {"omitida": 1}
+
+
+# ── releer a mano las que no cuadran ────────────────────────────────────────
+
+
+@pytest.fixture
+def por_releer(bd: ModuleType, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Cuatro que no cuadran y las que no toca releer; devuelve lo que se va leyendo."""
+    monkeypatch.setattr(releer_fichas, "_DESDE_EL_CAMBIO", _AHORA - timedelta(days=1))
+    dos_lotes = {"lots": [{"description": "L", "lot_number": n, "confidence": 1} for n in "12"]}
+    casos: dict[str, tuple[int, dict[str, Any]]] = {
+        "corta": (2, _hechos(60)),
+        "sin-pesos": (3, {}),
+        "pasada": (4, _hechos(60, 40, 40)),
+        "a-medias": (5, _hechos(50, 35)),
+        "cuadra": (1, _hechos(60, 40)),
+        "con-lotes": (1, _hechos(60, 40, 60, 40) | dos_lotes),
+        "vencida": (-5, _hechos(60)),
+        "reciente": (1, _hechos(60)),
+        "version-vieja": (1, _hechos(60)),
+    }
+    for id_externo, (dias, facts) in casos.items():
+        _expediente(bd, id_externo, cierra_en=dias)
+        _ficha(bd, id_externo, "extracted", hace=0 if id_externo == "reciente" else 10, facts=facts)
+    with bd.connect() as c:
+        c.execute(
+            "UPDATE tender_fact_sheets SET extraction_version = 'v1' "
+            "WHERE licitacion_id = 'version-vieja'"
+        )
+    leidas: list[str] = []
+
+    errores = {"sin-pesos": "JSON roto", "pasada": FALLOS_DEL_PROVEEDOR[3]}
+
+    def _lee(id_externo: str, *, ultimo_intento: bool, **_: object) -> Any:
+        leidas.append(id_externo)
+        error = errores.get(id_externo)
+        TenderFactSheetsRepository().upsert(
+            licitacion_id=id_externo,
+            status="failed" if error else "extracted",
+            extraction_version=fact_sheet.EXTRACTION_VERSION,
+            model="nvidia/nemotron-a",
+            facts=None if error else _hechos(60, 40),
+            field_count=1,
+            evidence_count=1,
+            error_detail=error,
+            cuenta_intento=ultimo_intento,
+        )
+        if error:
+            raise ValueError(error)
+        return fact_sheet.get_fact_sheet(id_externo)
+
+    monkeypatch.setattr(fact_sheet, "extract_fact_sheet", _lee)
+    monkeypatch.setattr("services.tech_signal.ingest_llm_technologies", lambda *_a, **_k: None)
+    return leidas
+
+
+def _atender_la_cola(bd: ModuleType) -> None:
+    with bd.connect() as c:
+        c.execute("UPDATE jobs SET run_after = run_after - interval '1 day'")
+    while jobs.procesar_uno("test"):
+        pass
+
+
+def _esperas(bd: ModuleType) -> list[int]:
+    """Minutos que faltan para cada relectura en cola, en orden."""
+    with bd.connect() as c:
+        filas = c.execute("SELECT run_after - now() FROM jobs ORDER BY run_after").fetchall()
+    return [round(f[0].total_seconds() / 60) for f in filas]
+
+
+def _guardadas(bd: ModuleType) -> list[Any]:
+    with bd.connect() as c:
+        return c.execute("SELECT * FROM tender_fact_sheets ORDER BY licitacion_id").fetchall()
+
+
+def test_sin_aplicar_cuenta_las_que_no_cuadran_y_no_toca_nada(
+    bd: ModuleType, por_releer: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    antes = _guardadas(bd)
+    assert releer_fichas.main([]) == 0
+    salida = capsys.readouterr().out
+    assert "Fichas por releer: 4, unos 0.05 USD" in salida
+    assert re.findall(r"ANTES (\S+):", salida) == ["corta", "sin-pesos", "pasada", "a-medias"]
+    assert (_esperas(bd), _guardadas(bd)) == ([], antes)
+
+
+def test_releer_por_tandas_no_repite_ninguna_ni_pierde_la_que_falla(
+    bd: ModuleType, por_releer: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert releer_fichas.main(["--aplicar", "--cuantas", "2"]) == 0
+    assert "ANTES corta: [60.0 Precio]" in capsys.readouterr().out
+    for _ in range(2):  # antes de que se lea ninguna: detrás de las primeras, y una vez
+        assert releer_fichas.main(["--aplicar"]) == 0
+    assert _esperas(bd) == [0, 5, 10, 15]
+    assert (
+        jobs.job_activo(
+            jobs.TIPO_FICHA_PLIEGO, campo="licitacion_id", valor="corta", anticipadas=False
+        )
+        is None
+    ), "mientras espera, «Extraer ficha» sigue disponible"
+
+    _atender_la_cola(bd)
+    assert por_releer == ["corta", "sin-pesos", "pasada", "a-medias"]
+    for id_externo, pesos in {"sin-pesos": [], "pasada": [60, 40, 40]}.items():
+        guardada = TenderFactSheetsRepository().get(id_externo)
+        assert guardada is not None and guardada["status"] == "extracted"
+        leidos = [c["weight_pct"] for c in guardada["facts"].get("award_criteria", [])]
+        assert leidos == pesos, "un fallo deja la que había"
+
+    capsys.readouterr()
+    assert releer_fichas.main([]) == 0
+    salida = capsys.readouterr().out
+    assert "RELEÍDA corta: [60.0] → [60.0, 40.0]" in salida
+    assert "2  menos de 90 → de 90 a 100" in salida
+    assert "2  se queda la que había" in salida
+    assert re.findall(r"ANTES (\S+):", salida) == ["pasada"], "la que el proveedor no contestó"
+
+
+def test_un_despliegue_a_media_lectura_no_la_pierde_ni_la_repite(
+    bd: ModuleType, por_releer: list[str]
+) -> None:
+    releer_fichas.main(["--aplicar", "--cuantas", "1"])
+    assert jobs.claim("muere-antes-de-leer") is not None
+    jobs.reclamar_caducados(ttl_segundos=0)
+    job = jobs.claim("muere-sin-cerrar")
+    assert job is not None
+    worker.ejecutar_ficha_pliego(job)
+    jobs.reclamar_caducados(ttl_segundos=0)
+    _atender_la_cola(bd)
+    assert por_releer == ["corta"]
+
+
+def test_la_relectura_para_con_medio_mes_gastado(
+    bd: ModuleType, por_releer: list[str], lote: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lote.gastado = 50.0
+    releer_fichas.main(["--aplicar", "--cuantas", "1"])
+    _atender_la_cola(bd)
+    assert por_releer == []
+    capsys.readouterr()
+    releer_fichas.main([])
+    assert "ANTES corta" in capsys.readouterr().out, "se puede volver a pedir"
 
 
 # ── la medida semanal ───────────────────────────────────────────────────────

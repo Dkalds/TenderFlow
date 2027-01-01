@@ -16,6 +16,7 @@ from tests.workflows_comun import leer
 _PREFLIGHT = "python -m db.schema_revision"
 _ESCRIBE = re.compile(
     r"scraper\.|scheduler\.(run_update|jobs\.(documentos_embeddings|modelos_ia|nivel1)|reprocesos|dlq_retry)"
+    r"|scripts\.releer_fichas"
 )
 
 
@@ -34,6 +35,7 @@ def _pasos_y_ordenes(nombre: str, job_id: str | None) -> tuple[list[dict[str, An
         ("operaciones-datos.yml", "reproceso_lotes"),
         ("operaciones-datos.yml", "reproceso_ted"),
         ("operaciones-datos.yml", "historico_agregadas"),
+        ("operaciones-datos.yml", "releer_fichas"),
         ("pliegos.yml", "pliegos"),
         ("reprocesos.yml", "reprocesos"),
         ("relectura-pscp.yml", "relectura"),

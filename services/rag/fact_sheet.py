@@ -966,8 +966,7 @@ def _poner_criterios(
     if _puntos(nuevos) > _TOPE_PUNTOS:
         return
     # La pregunta pide que la cita traiga los puntos: uno que no está lo puso el modelo.
-    # shortcut: al releer, ese criterio sin peso tapa el guardado que sí lo tenía;
-    # recuperarlo en `_rescatar` si `fact_sheet_hechos_rescatados` deja pesos fuera.
+    # Si al releer eso deja menos pesos que los guardados, `_rescatar` conserva los guardados.
     nuevos = [
         c
         if c.weight_pct is None or escrito("weight_pct", c.weight_pct, c.evidence)
@@ -1251,7 +1250,8 @@ def _rescatar(
         sum(c.weight_pct or 0.0 for c in f.award_criteria)
         for f in (extraccion.facts, antes, faltan)
     )
-    if _reparten_todo(extraccion.facts.award_criteria) and viejo <= _TOPE_PUNTOS:
+    con_lotes = max(len(antes.lots), len(extraccion.facts.lots)) > 1
+    if _reparten_todo(extraccion.facts.award_criteria) and (viejo <= _TOPE_PUNTOS or not con_lotes):
         # Están todos: lo guardado es un resumen de ellos o el mismo con otro nombre.
         comparable = misma or "award_criteria" in extraccion.incompletas
         faltan.award_criteria = _cortes_que_faltan(
@@ -1265,6 +1265,14 @@ def _rescatar(
                 "guardada; se conserva la guardada."
             )
         faltan.award_criteria = [c for c in faltan.award_criteria if not c.weight_pct]
+    queda = nuevo + sum(c.weight_pct or 0.0 for c in faltan.award_criteria)
+    # Un criterio releído sin peso, o con otro menor, da por corregido al guardado.
+    pierde = viejo - queda if con_lotes else abs(100.0 - queda) - abs(100.0 - viejo)
+    if misma and pierde > TOLERANCIA_PESO:
+        raise LecturaPeorError(
+            f"La lectura nueva deja los criterios en {queda:g} puntos y la ficha guardada "
+            f"tenía {viejo:g}; se conserva la guardada."
+        )
     return faltan
 
 

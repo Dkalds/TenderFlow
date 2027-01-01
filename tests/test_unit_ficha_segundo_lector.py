@@ -607,6 +607,21 @@ def test_si_la_nueva_ya_reparte_los_100_no_se_rescata_el_resumen_guardado(modelo
     assert _pesos(facts) == [("Calidad", 40), ("Precio", 60)]
 
 
+@pytest.mark.parametrize("lotes", [1, 2])
+def test_una_guardada_que_pasa_de_100_se_corrige_si_no_hay_lotes(modelos, repos, lotes) -> None:
+    """El bloque y sus partes sumaban 140: con un solo lote, el bloque no vuelve."""
+    partes = [_criterio(60, _PRECIO), _criterio(40, _CALIDAD, nombre="Plan de trabajo")]
+    bloque = {**_criterio(40, _TEXTOS[9], nombre="Juicio de valor"), "evidence": [_CITA_9]}
+    lots = [
+        {"lot_number": str(n), "description": f"Lote {n}", "confidence": 0.9, "evidence": [_CITA_9]}
+        for n in range(1, lotes + 1)
+    ]
+    facts = _releida(
+        modelos, repos, _respuesta(*partes), award_criteria=[*partes, bloque], lots=lots
+    )
+    assert sum(c["weight_pct"] for c in facts["award_criteria"]) == (100 if lotes == 1 else 140)
+
+
 def test_una_relectura_no_pierde_el_umbral_eliminatorio_guardado(modelos, repos) -> None:
     precio, calidad = _criterio(60, _PRECIO), _criterio(40, _CALIDAD, nombre="Calidad")
     antes = [precio, {**calidad, "minimum_threshold_points": 25}]
@@ -637,6 +652,30 @@ def test_si_los_pesos_no_cuadran_se_conserva_la_guardada(modelos, repos) -> None
     with pytest.raises(fs.LecturaPeorError):
         _releida(modelos, repos, nueva, award_criteria=antes)
     assert repos.upsert.call_args.kwargs["status"] == "failed", "y un fallo no pisa la guardada"
+
+
+@pytest.mark.parametrize(
+    ("antes", "nueva"),
+    [
+        ([60], [None, None]),
+        ([60, 25], [None, 25]),
+        ([60], [30]),
+        ([60, 40, 40], [None, None]),
+    ],
+    ids=["todo sin peso", "uno sin peso", "menos peso", "pasaba de 100"],
+)
+def test_una_relectura_que_deja_menos_puntos_no_sustituye(modelos, repos, antes, nueva) -> None:
+    def _filas(pesos: list[int | None]) -> list[dict]:
+        bases = [
+            _criterio(60, _PRECIO),
+            _criterio(40, _CALIDAD, nombre="Calidad"),
+            {**_criterio(40, _TEXTOS[9], nombre="Juicio de valor"), "evidence": [_CITA_9]},
+        ]
+        return [{**b, "weight_pct": p} for b, p in zip(bases, pesos, strict=False)]
+
+    with pytest.raises(fs.LecturaPeorError):
+        _releida(modelos, repos, _respuesta(*_filas(nueva)), award_criteria=_filas(antes))
+    assert repos.upsert.call_args.kwargs["status"] == "failed"
 
 
 _CITA_9 = {"documento_id": 1, "page_number": 9, "quote": _TEXTOS[9]}
