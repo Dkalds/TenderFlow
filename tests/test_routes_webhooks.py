@@ -106,6 +106,31 @@ def test_el_patch_cambia_solo_lo_que_se_manda(ana, cambio):
     assert exigir(ana.patch(ruta, json=cambio)) == antes | cambio
 
 
+@pytest.mark.parametrize(
+    ("cambio", "pasa_a_ser_suyo"),
+    [
+        ({"url": "https://hooks.example.com/otro"}, True),
+        # La consola puede mandar la ficha entera: la misma URL no es un cambio.
+        ({"url": _URL, "name": "renombrado"}, False),
+        ({"active": True}, False),
+    ],
+    ids=["otra-url", "la-misma-url", "sin-url"],
+)
+def test_el_webhook_se_apaga_cuando_sale_quien_puso_su_url(ana, cambio, pasa_a_ser_suyo):
+    """Quien elige el destino es quien lo conoce: al salir, deja de recibir eventos."""
+    berta = abrir_sesion("berta@example.com")
+    oid = crear_equipo(ana, "Equipo", admin=berta)
+    en = {"organization_id": oid}
+    ruta = f"/webhooks/{_crear(ana, **en)['id']}"
+
+    editado = exigir(berta.patch(ruta, params=en, json=cambio))
+    assert editado["created_by"] == (berta if pasa_a_ser_suyo else ana).user_id
+
+    baja = {"user_id": berta.user_id, "role": "admin", "status": "revoked"}
+    exigir(ana.put(f"/organizations/{oid}/members/{berta.user_id}", json=baja))
+    assert exigir(ana.get(ruta, params=en))["active"] is not pasa_a_ser_suyo
+
+
 def test_borrado_deja_de_existir(ana):
     ruta = f"/webhooks/{_crear(ana)['id']}"
     exigir(ana.delete(ruta), 204)
@@ -400,6 +425,20 @@ def test_solo_se_reenvia_lo_que_fallo(ana):
     estados = {f[0]: (f[1], f[2] is not None) for f in filas}
     # Sin próximo intento el job de reintento no la recoge.
     assert estados == {fallida: ("pending", True), entregada: ("delivered", False)}
+
+
+def test_de_un_webhook_inactivo_no_se_reenvia_hasta_reactivarlo(ana):
+    """Aceptarlo sería un «encolada» que el reintento descarta sin enviar nada."""
+    webhook_id = _crear(ana)["id"]
+    fallida = _entrega(webhook_id)
+    exigir(ana.patch(f"/webhooks/{webhook_id}", json={"active": False}))
+    antes = _guardado(webhook_id)
+
+    assert "inactivo" in _reenviar(ana, webhook_id, fallida, 409)["detail"]
+    assert _guardado(webhook_id) == antes
+
+    exigir(ana.patch(f"/webhooks/{webhook_id}", json={"active": True}))
+    _reenviar(ana, webhook_id, fallida, 202)
 
 
 @pytest.mark.parametrize("de", ["el-mismo-equipo", "otra-organizacion"])

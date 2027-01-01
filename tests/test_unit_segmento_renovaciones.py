@@ -253,6 +253,7 @@ def test_el_webhook_no_lleva_destinatarios_ni_la_contabilidad(monkeypatch):
             "rule_id": 5,
             "contratos": [_contrato()],
             "avisados": [["EXP-1", 6, "2027-06-01"]],
+            "regla_compartida": True,
             "seguidores": [{"user_id": 7, "organization_id": 3}],
         },
     }

@@ -21,9 +21,33 @@ from fastapi import Depends, HTTPException, Query, status
 
 from api.concurrency import run_db
 from api.routes.dual_auth import require_any_auth
+from api.scopes import lee_el_tablero
 from services.organizations import resolve_organization
 from shared.identity import Principal
 from shared.tenant_context import set_organization
+
+
+def exigir_lectura_del_tablero(ctx: Principal) -> None:
+    """403 a una API key sin ``pursuits:read``; las sesiones pasan.
+
+    Para lo que enseña el tablero desde una ruta que pide otro scope: los exports,
+    el filtro por etiqueta, la banda del equipo en el Resumen. El permiso lo pide el
+    dato, no la ruta que lo enseña.
+    """
+    if not lee_el_tablero(ctx):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Acceso denegado. Los datos del equipo requieren también el scope pursuits:read.",
+        )
+
+
+async def alcanza_el_tablero(ctx: Principal = Depends(require_any_auth)) -> bool:
+    """:func:`~api.scopes.lee_el_tablero` como dependency.
+
+    Una respuesta cacheada por persona la comparten su sesión y sus claves: como
+    argumento del handler entra en la clave de caché y las separa.
+    """
+    return lee_el_tablero(ctx)
 
 
 async def resolve_organization_ctx(

@@ -671,11 +671,15 @@ def get_scoring(
     organization_id: int | None = None,
     *,
     user_id: int | None = None,
+    con_tablero: bool = True,
 ) -> ScoringResult:
     """Puntúa licitaciones y devuelve resultados filtrados/ordenados.
 
     Si ``user_id`` se pasa, carga el perfil del usuario y aplica sus pesos/keywords,
     y descarta lo que descartó en el Radar. Sin perfil, usa los settings globales.
+
+    Con ``con_tablero=False`` (una clave de API que no lee oportunidades), las filas
+    no dicen cuáles tiene la organización ni si puede concurrir, que cita su facturación.
     """
     log.info(
         "analytics_scoring_start",
@@ -765,7 +769,7 @@ def get_scoring(
 
     # Todas las filas se puntúan de una vez; el modelo, solo las devueltas.
     puntuaciones = _puntuar(df, ctx)
-    elegibilidad_por_id = _cargar_elegibilidad(df, organization_id)
+    elegibilidad_por_id = _cargar_elegibilidad(df, organization_id) if con_tablero else {}
 
     if filters.ids:
         # Page-aligned mode: la restricción por ids ya viene aplicada desde
@@ -795,7 +799,7 @@ def get_scoring(
         orden = candidatas[np.argsort(-puntuaciones.score[candidatas], kind="stable")]
         seleccion = orden[: filters.limit]
     scored = _oportunidades(df, puntuaciones, seleccion, elegibilidad_por_id=elegibilidad_por_id)
-    if organization_id is not None:
+    if organization_id is not None and con_tablero:
         _anotar_oportunidades(scored, organization_id)
 
     result = ScoringResult(

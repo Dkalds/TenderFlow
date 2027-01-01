@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from anyio import CapacityLimiter, to_thread
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr, Field
@@ -26,12 +27,17 @@ from db.users import create_user, get_user_by_email, get_user_by_id, is_admin, l
 from observability.logging import get_logger
 from shared.audit_events import AUTH_EMAIL_VERIFIED
 from shared.auth_core import hash_password
+from shared.concurrency import kdf_limiter
 from shared.dto import DetailMessage
 
 # El nombre de antes de partir el módulo: `logger` sale en cada línea de log.
 log = get_logger("api.routes.auth")
 
 router = APIRouter()
+
+#: Las altas hashean de una en una. Comparten los huecos de ``run_kdf`` con los logins, y
+#: varias en la cola los harían esperar hasta el 503.
+_TURNO_DE_ALTA = CapacityLimiter(1)
 
 
 class RegisterRequest(BaseModel):
@@ -124,7 +130,7 @@ async def register(
         log_access(auth_method="password_signup", user_id=new_id)
         return new_id
 
-    user_id = await run_db(_create_account)
+    user_id = await run_kdf(_create_account)
     log.info("signup_success", user_id=user_id)
 
     return UserInfo(
@@ -155,12 +161,10 @@ async def _register_closed(
         log.info("signup_rejected", reason=ACCESS_NOT_GRANTED)
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ACCESS_NOT_GRANTED)
 
-    from services.email_verification import process_registration
-
     # Como el reset: lo que depende de si la cuenta existe (crearla, reemplazar
     # una sin verificar, el correo que toca) va con la respuesta ya enviada, para
     # que ni el cuerpo ni la latencia lo distingan.
-    background_tasks.add_task(process_registration, email, body.password, display_name)
+    background_tasks.add_task(_terminar_alta, email, body.password, display_name)
     # Respuesta directa y no el modelo: `response_model` es el `UserInfo` del 201,
     # y FastAPI no valida contra él lo que ya es una `Response`. Las tareas en
     # segundo plano se le cuelgan igual (`background_tasks` inyectado).
@@ -168,6 +172,22 @@ async def _register_closed(
         status_code=status.HTTP_202_ACCEPTED,
         content=DetailMessage(detail=_REGISTER_RESPONSE).model_dump(),
     )
+
+
+async def _terminar_alta(email: str, password: str, display_name: str | None) -> None:
+    """Hashea la contraseña de un alta ya respondida y deja el resto a ``process_registration``.
+
+    Espera su hueco sin el plazo de ``run_kdf``: ese 503 no le llegaría a nadie y la persona
+    se quedaría sin correo. La BD y el envío van con el hueco ya devuelto. **Nunca lanza.**
+    """
+    from services.email_verification import process_registration
+
+    try:
+        async with _TURNO_DE_ALTA:
+            password_hash = await to_thread.run_sync(hash_password, password, limiter=kdf_limiter())
+        await run_db(process_registration, email, password_hash, display_name)
+    except Exception:
+        log.error("register_closed_failed", exc_info=True)
 
 
 @router.post(

@@ -25,6 +25,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from api.scopes import required_scope_for_request
 from db.database import connect
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 from tests.recorridos import (
@@ -124,6 +125,10 @@ _MEZCLAN_LO_PROPIO = {
     "GET /api/v1/licitaciones/{id_externo}/historial-propio",
     "GET /api/v1/licitaciones/{id_externo}/marco",
 }
+
+#: De ellas, las que a una clave sin leer oportunidades le sirven solo lo público
+#: (``test_escenario_claves_de_organizacion.py`` comprueba qué callan).
+_CALLAN_LO_PROPIO = {"GET /api/v1/licitaciones/{id_externo}/marco"}
 
 #: Cuerpos que el esquema no basta para generar.
 _CUERPOS: dict[str, Any] = {
@@ -499,9 +504,10 @@ def test_ninguna_ruta_abre_el_objeto_de_otra_organizacion(
         vistas = {}
         for op in lecturas:
             respuesta = _pedir(equipo.duena, op, publicos, equipo.oid)
-            # De un PDF, el texto: los bytes llevan la hora a la que se hizo.
+            # De un PDF, el texto sin la hora a la que se hizo, que también va en los bytes.
             es_pdf = respuesta.content.startswith(b"%PDF")
             texto = _texto(respuesta.content) if es_pdf else respuesta.text
+            texto = re.sub(r"\d\d:\d\d\s+UTC", "", texto) if es_pdf else texto
             vistas[op.nombre] = (respuesta.status_code, texto)
         return vistas
 
@@ -517,6 +523,9 @@ def test_ninguna_ruta_abre_el_objeto_de_otra_organizacion(
         # Sin esto, un rechazo o una lectura que ya no mezcla nada también cuadrarían.
         if despues_b[nombre][0] != 200 or despues_a[nombre] == antes_a[nombre]:
             fallos.append((nombre, "no prueba nada", despues_b[nombre]))
+    for nombre in despues_a.keys() - _MEZCLAN_LO_PROPIO:
+        if despues_a[nombre] != antes_a[nombre]:
+            fallos.append((nombre, "mezcla lo propio y falta en la lista", despues_a[nombre]))
     assert not fallos, fallos
 
     # La misma petición de su dueña llega al objeto: puede chocar con su estado (409, 410,
@@ -527,6 +536,13 @@ def test_ninguna_ruta_abre_el_objeto_de_otra_organizacion(
         if respuesta.status_code in (401, 403, 404) or respuesta.status_code >= 500:
             fallos.append((op.nombre, respuesta.status_code, respuesta.text[:200]))
     assert not fallos, fallos
+
+
+def test_lo_que_mezcla_lo_propio_pide_a_una_clave_leer_oportunidades() -> None:
+    """El anuncio es público; lo que la organización tiene con él, no."""
+    cerradas = _MEZCLAN_LO_PROPIO - _CALLAN_LO_PROPIO
+    piden = {op: required_scope_for_request(*op.split(" ", 1)) for op in cerradas}
+    assert piden == dict.fromkeys(cerradas, "pursuits:read")
 
 
 # ── Identificadores en el cuerpo y en la query ───────────────────────────────

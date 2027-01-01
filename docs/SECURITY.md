@@ -207,7 +207,10 @@ en GitHub (que además corta el aviso) y como variable de la API en Render.
   prod/staging `sign` y `verify` lanzan `RuntimeError`. Solo `ENV=dev` firma con una
   clave efímera.
 - **Webhooks salientes**: `WEBHOOK_ALLOWED_HOSTS` es una lista explícita de dominios,
-  sin comodín global; vacía, quedan deshabilitados. El secret de un webhook se rota con
+  sin comodín global; vacía, quedan deshabilitados. La necesitan, con el mismo valor,
+  la API (Render) y el cierre de la pasada (variable de Actions): al proceso que no la
+  tiene no le sale ninguno, y lo que le tocaba queda pendiente sin contar como fallo
+  del receptor. El secret de un webhook se rota con
   `POST /api/v1/webhooks/{id}/rotate-secret` y no borrándolo: conserva id e historial e
   invalida el anterior al instante. Firma y protección contra replays, en
   [integraciones/webhooks.md](integraciones/webhooks.md).
@@ -232,7 +235,9 @@ en GitHub (que además corta el aviso) y como variable de la API en Render.
 - **Redis**: con un host público, `rediss://`; con `redis://` avisa al arrancar.
 - **Claves de API**: producción y staging rechazan las que no tienen `user_id`; se ven y
   se revocan en Ops › Accesos y claves (`GET`/`DELETE /api/v1/admin/api-keys`). Ninguna
-  nace sin dueño ni sin caducidad: 90 días por defecto, 365 como máximo.
+  nace sin dueño ni sin caducidad: 90 días por defecto, 365 como máximo. Hay un tope de
+  claves vivas por persona y por organización (`MAX_CLAVES_VIVAS`), porque cada una trae
+  su cuota de peticiones.
 - **Modelos `.pkl`** (`joblib.load` ejecuta código): el fichero y su `.sha256` salen de
   la misma Release, así que solo un pin **fuera de ella** protege si alguien la controla.
   Fijar el sha256 publicado en el entorno de los jobs y servicios que cargan modelos:
@@ -276,7 +281,10 @@ en GitHub (que además corta el aviso) y como variable de la API en Render.
 - **Logs sin credenciales** (`observability/logging.py`): `redact_dsn` quita la
   contraseña de `DATABASE_URL`, y `AccessLogQueryRedactor` deja `token`, `code`, `state`,
   `id_token`, `access_token`, `u`, `t` y `k` como `[REDACTED]` en el access log de uvicorn.
-  `u`/`t` y `t`/`k` son las firmas sin caducidad del calendario y de las bajas. Las
+  `u`/`t` y `t`/`k` son las firmas sin caducidad del calendario y de las bajas. El token
+  del dossier de comité va en la ruta (`/compartido/…`) y se quita también de ahí, en los
+  logs, en Sentry y en lo que reporta el navegador. El log de un workflow lo lee cualquiera:
+  ahí tampoco salen el dominio ni el asunto de un correo de producto. Las
   respuestas del calendario salen con `Cache-Control: private, no-store`.
 
 **Rol de la app separado del dueño** (desde el 2026-12-30). La API y los jobs conectan
@@ -362,8 +370,12 @@ Límites que conviene tener presentes:
   antes de verificar la contraseña, para que las peticiones en paralelo no pasen todas; si
   la tabla de límites no responde, se deniega. Una IPv6 cuenta por su /64.
 - **Pausa por cuenta**, sumando todas las IP (`api/routes/auth/login.py`): a partir de 20
-  fallos por hora, una pausa que se duplica de 15 s a dos minutos. No bloquea del todo, para
-  que nadie pueda dejar fuera a un titular.
+  fallos por hora, una pausa que se duplica de 15 s a dos minutos. Para que nadie pueda dejar
+  fuera a un titular, no alcanza a la red desde la que esa cuenta ya abrió sesión
+  (`sessions.ip`, hasta 30 días después de cerrarla o de que caduque, `purge_expired_sessions`;
+  una IPv6, por su /64), donde sigue el bloqueo
+  de 5 intentos. Desde una red nueva, restablecer la contraseña pone el contador a cero:
+  abrir el enlace demuestra el buzón.
 - **El login no delata qué correos tienen cuenta**: sin hash con el que comparar verifica
   contra uno ficticio del mismo coste (`verify_password_against_dummy`). Un intento contra
   un correo sin cuenta solo deja log, no auditoría.
@@ -376,12 +388,14 @@ Límites que conviene tener presentes:
 - **Rate limit global** (`RateLimitMiddleware`) por IP verificada; solo quedan fuera la raíz
   y las sondas de salud. Una `X-API-Key` solo abre cubo propio si existe y está activa.
   `extract-async` y `guion` comparten el tope de los endpoints pesados.
-- **Coste del KDF**: login y confirmación del reset hashean tras un tope de concurrencia
-  (`api/concurrency.py::run_kdf`; 503 con `Retry-After` si no hay hueco en 5 s), y las
-  contraseñas tienen un máximo de 512 caracteres.
 - **Lecturas sin sesión** (`/publico`): como mucho cuatro a la vez
   (`api/concurrency.py::run_publico`; 503 con `Retry-After` si no hay hueco en 10 s), para
   que no ocupen las conexiones que usan las organizaciones. El listado pagina hasta 10.000.
+- **Coste del KDF**: las rutas que hashean o verifican una contraseña o un código de
+  recuperación comparten un tope de tres a la vez (`api/concurrency.py::run_kdf`; 503 con
+  `Retry-After` si no hay hueco en 5 s), y las contraseñas tienen un máximo de 512
+  caracteres. El alta, que hashea con la respuesta ya enviada, espera sin plazo y de una en
+  una, para no retrasar a quien entra.
 - **`GET /licitaciones/stream`**: 2 conexiones por cuenta y 50 en total (429 al pasarse).
   Sin ese tope agotarían las 200 de `--limit-concurrency`, que cortan también la sonda de
   salud.
@@ -414,6 +428,10 @@ Límites que conviene tener presentes:
 - **SQL**: todas las consultas usan parámetros, y los identificadores interpolados se
   validan antes contra una regex (`db/connection.py`, `db/repositories/base.py`).
 - **XML**: lxml con `resolve_entities=False` y `no_network=True`, contra XXE.
+- **Correos a gente de fuera**: el nombre de una organización sale en una línea, sin
+  caracteres de control y sin direcciones web (`services/email_html.py::nombre_en_correo`);
+  si lleva una, se pone un nombre genérico. El de acceso concedido no lleva nada de lo que
+  se escribió en el formulario, lo conceda la regla o una persona.
 
 ### Acceso OAuth dinámico
 
@@ -530,7 +548,8 @@ Tras el cambio y tras un reset, al titular le llega un correo de aviso, sin ning
 
 `audit_log` es una cadena de hashes firmada con HMAC (`db/audit.py`): cada fila enlaza con la
 anterior y una cabecera firmada ancla el último hash y el número de filas, así que se detecta
-tanto una fila alterada como un borrado por la cola.
+tanto una fila alterada como un borrado por la cola. Que falte la cabecera es una rotura,
+salvo en una cadena por estrenar, y después de la primera fila firmada no vale ninguna sin firmar.
 
 El MCP tiene la suya, `mcp_audit_log` (v232), con el mismo mecanismo, otra cabecera,
 otro candado y el nombre de la cadena dentro de lo firmado: ni se esperan ni valen las
@@ -564,7 +583,7 @@ busca con `git grep` de su constante. Un tipo fuera del catálogo se registra ig
 | `org.*` | `created`, `deleted`, `settings_updated`, `nifs_updated`, `capabilities_updated`, `member_added`, `member_role_changed`, `member_removed`, `ownership_transferred`, `left`, `invitation_sent`, `invitation_resent`, `invitation_revoked`, `invitation_accepted`, `mcp_client_connected`, `mcp_client_disconnected`, `document_uploaded`, `document_updated`, `document_deleted` (los de documentos llevan el id y el tipo, nunca el título ni el nombre del fichero) |
 | `auth.*` | `login_success`, `login_failed`, `logout`, `logout_all`, `password_reset_requested`, `password_reset_completed`, `password_changed`, `signup_requested`, `email_verified`, `totp_enabled`, `totp_disabled`, `totp_recovery_codes_regenerated`, `session_revoked`, `mcp_client_revoked` |
 | `api_key.*` | `created`, `rotated`, `revoked` (las de organización, con `resource=org:<id>`; `revoked` también lo emite el Secret Scanning de GitHub) |
-| `export.*` | `downloaded`, `calendar_link_created` |
+| `export.*` | `downloaded` (el del tablero, con `resource=org:<id>`), `calendar_link_created`, `share_link_created` (el de comité, con `resource=org:<id>`; nunca el token) |
 | `gdpr.*` | `export`, `delete` |
 | `user.*` | `admin_changed`, `deactivate`, `reactivate`, `anonymize`, `viewed` (un administrador abrió la ficha de alguien), `password_link_sent`, `sessions_revoked`, `login_unlocked`, `totp_removed` |
 | acceso | `solicitud_acceso.estado`, `access_grant.granted`, `access_grant.revoked`, `access_grant.notified` |
@@ -579,7 +598,8 @@ Reglas del rastro:
 
 - **Best-effort**, salvo para conceder y revocar acceso, donde la auditoría va en la misma
   transacción y es condición de la operación
-  ([ADR-039](adr/ADR-039-auditoria-como-condicion-del-control-de-acceso.md)). Añadir un
+  ([ADR-039](adr/ADR-039-auditoria-como-condicion-del-control-de-acceso.md)). Cerrar una cuenta
+  retira su concesión sin esperar a la auditoría: el derecho al olvido no depende de ella. Añadir un
   evento espera como mucho 2 s al candado de la cadena; pasado eso se pierde y queda
   `audit_log_persist_failed` en el log.
 - **Sin correos** (ADR-030 §D): el actor se guarda como `users.id`, y los eventos de
@@ -616,11 +636,22 @@ Cualquier usuario acuña una clave con los scopes que quiera (`POST /me/keys` so
 - **Gestionar el equipo** (miembros, invitaciones, NIF, plantillas, salir) pide
   `organizations:manage`, no `pursuits:write`.
 - **Traspasar la propiedad** y **asignar un `owner`** exigen sesión reciente: ninguna API key
-  sirve, ni con `*`.
+  sirve, ni con `*`. Nombrar o quitar administradores, anonimizar una cuenta desde la consola,
+  ayudar a alguien a entrar en la suya y conceder un acceso piden lo mismo
+  (`api/routes/dual_auth.py::administrador_en_persona`).
+- **Dar de baja una cuenta** le quita el rol de administrador, y reactivarla no se lo devuelve.
+  Si su correo está en `OAUTH_ADMIN_EMAILS` hay que quitarlo también de ahí: esa lista concede
+  el rol al entrar con Google.
+- **Crear un enlace que abre sin credencial** (el de comité, el del calendario) pide sesión:
+  sobreviviría a la clave, y revocarla no lo cerraría. Listar los de comité (sin el enlace) y
+  revocarlos sigue abierto a una clave con `pursuits:read` y `pursuits:write`.
 - **`/cuentas` y `/etiquetas`** usan `pursuits:read/write`, no los `data:*` que lleva una clave
   por defecto.
-- **Exportar el tablero** (`/exports/crm`, `/exports/download?recurso=pursuits`) pide
-  `pursuits:read` además de `exports:read`.
+- **Lo que enseña el tablero desde otra ruta** pide `pursuits:read` además del scope de la ruta:
+  exportarlo (`/exports/crm`, `/exports/download?recurso=pursuits`), filtrar el listado por
+  etiqueta, la banda del equipo en las novedades, en el Radar la oportunidad y la
+  elegibilidad de cada fila y, en un acuerdo marco, cuál de los admitidos es la
+  organización (`api/scopes.py::lee_el_tablero`).
 - **Etiquetar** (`POST /feedback`, que entrena los modelos compartidos) exige que el dueño de la
   clave sea administrador *hoy*, además de `feedback:write`.
 

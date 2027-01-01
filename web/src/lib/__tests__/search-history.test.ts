@@ -1,8 +1,10 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
-import { useSearchHistory } from "@/lib/search-history";
 
-const KEY = "licsap_search_history";
+const sesion = vi.hoisted((): { user: { user_id?: number | null } | null } => ({ user: null }));
+vi.mock("@/lib/auth", () => ({ useSession: () => sesion }));
+
+import { useSearchHistory } from "@/lib/search-history";
 
 /** El historial que queda tras buscar esos términos, en orden. */
 function buscar(...terminos: string[]): string[] {
@@ -14,6 +16,7 @@ function buscar(...terminos: string[]): string[] {
 describe("useSearchHistory", () => {
   beforeEach(() => {
     localStorage.clear();
+    sesion.user = { user_id: 1 };
   });
 
   it.each([
@@ -31,9 +34,44 @@ describe("useSearchHistory", () => {
   });
 
   it("lee lo guardado al montar, pone lo nuevo delante y lo persiste", () => {
-    localStorage.setItem(KEY, JSON.stringify(["viejo"]));
+    buscar("viejo");
     expect(buscar()).toEqual(["viejo"]);
     expect(buscar("nuevo")).toEqual(["nuevo", "viejo"]);
-    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual(["nuevo", "viejo"]);
+    expect(buscar()).toEqual(["nuevo", "viejo"]);
+  });
+
+  it("cada cuenta ve solo lo suyo en un navegador compartido", () => {
+    buscar("de la primera");
+    sesion.user = { user_id: 2 };
+    expect(buscar()).toEqual([]);
+    expect(buscar("de la segunda")).toEqual(["de la segunda"]);
+    sesion.user = { user_id: 1 };
+    expect(buscar()).toEqual(["de la primera"]);
+  });
+
+  it("relee cuando se conoce la sesión y cuando cambia de cuenta, sin desmontar", () => {
+    buscar("de la primera");
+    sesion.user = null;
+    const { result, rerender } = renderHook(() => useSearchHistory());
+    expect(result.current.history).toEqual([]);
+    sesion.user = { user_id: 1 };
+    rerender();
+    expect(result.current.history).toEqual(["de la primera"]);
+    act(() => result.current.addToHistory("otra"));
+    sesion.user = { user_id: 2 };
+    rerender();
+    expect(result.current.history).toEqual([]);
+  });
+
+  it("sin sesión no guarda nada", () => {
+    sesion.user = null;
+    expect(buscar("de nadie")).toEqual([]);
+    expect(localStorage).toHaveLength(0);
+  });
+
+  it("la lista que no decía de quién era se borra sin dársela a nadie", () => {
+    localStorage.setItem("licsap_search_history", JSON.stringify(["de otra persona"]));
+    expect(buscar()).toEqual([]);
+    expect(localStorage.getItem("licsap_search_history")).toBeNull();
   });
 });

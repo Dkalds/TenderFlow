@@ -343,10 +343,11 @@ def revoke_other_sessions(user_id: int, token_hash_actual: str) -> int:
 
 
 def purge_expired_sessions() -> int:
-    """Elimina sesiones expiradas/revocadas. Llamar en mantenimiento periódico.
+    """Elimina sesiones que terminaron hace 30 días. Llamar en mantenimiento periódico.
 
-    Además de las revocadas y las que llevan 30 días caducadas por
-    ``expires_at``, borra las que superaron el techo absoluto hace 30 días:
+    Cuentan igual las caducadas por ``expires_at`` y las revocadas: hasta entonces
+    :func:`ips_de_sesiones` reconoce su red. Las revocadas de una cuenta cerrada no
+    esperan. También las que superaron el techo absoluto hace 30 días:
     ninguna renovación las puede revivir y ``expires_at`` no lo refleja en
     filas escritas antes de este modelo o retocadas a mano.
     """
@@ -355,8 +356,10 @@ def purge_expired_sessions() -> int:
     ceiling_cutoff = (now - timedelta(days=settings.SESSION_ABSOLUTE_DAYS + 30)).isoformat()
     with connect() as c:
         cur = c.execute(
-            "DELETE FROM sessions WHERE expires_at < %s OR created_at < %s OR revoked = 1",
-            (cutoff, ceiling_cutoff),
+            "DELETE FROM sessions s WHERE s.expires_at < %s OR s.created_at < %s "
+            "OR (s.revoked = 1 AND (COALESCE(s.revoked_at, s.created_at) < %s OR NOT EXISTS ("
+            "    SELECT 1 FROM users u WHERE u.id = s.user_id AND u.deactivated_at IS NULL)))",
+            (cutoff, ceiling_cutoff, cutoff),
         )
         return cur.rowcount if hasattr(cur, "rowcount") else 0
 
@@ -397,6 +400,30 @@ def revoke_session_by_public_id(user_id: int, public_id: str) -> bool:
             (now_utc_iso(), user_id, SESSION_PUBLIC_ID_LEN, public_id),
         )
         return bool(getattr(cur, "rowcount", 0))
+
+
+def ips_de_sesiones(user_id: int | None) -> set[str]:
+    """IP desde las que esa cuenta abrió sesión, cerradas y caducadas incluidas.
+
+    Llega hasta donde guarda :func:`purge_expired_sessions`. ``None`` (no hay cuenta) no casa
+    con ninguna fila, pero consulta igual: el login no puede tardar distinto si no la hay.
+    """
+    with connect_read() as c:
+        cur = c.execute(
+            "SELECT DISTINCT ip FROM sessions WHERE user_id = %s AND ip IS NOT NULL", (user_id,)
+        )
+        return {str(ip) for (ip,) in cur.fetchall()}
+
+
+def exportar_de_usuario(user_id: int) -> list[dict[str, object]]:
+    """Todas las sesiones que se guardan de esa cuenta, también las cerradas."""
+    with connect_read() as c:
+        cur = c.execute(
+            "SELECT token_hash, created_at, last_seen_at, expires_at, revoked_at, ip, user_agent "
+            "FROM sessions WHERE user_id = %s ORDER BY created_at DESC",
+            (user_id,),
+        )
+        return rows_to_dicts(cur)
 
 
 def list_active_sessions(user_id: int) -> list[dict[str, Any]]:

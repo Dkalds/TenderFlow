@@ -26,6 +26,10 @@ from api.scopes import (
         ("GET", "/api/v1/licitaciones/EXP-1/checklist", "pursuits:read"),
         ("GET", "/api/v1/licitaciones/EXP-1/historial-propio", "pursuits:read"),
         ("GET", "/api/v1/licitaciones/EXP-1/dossier.pdf", "pursuits:read"),
+        # Los admitidos son públicos: sin `pursuits:read` responde sin decir cuál eres.
+        ("GET", "/api/v1/licitaciones/EXP-1/marco", "licitaciones:read"),
+        ("GET", "/api/v1/competitive/empresas/B12345674/contra-mi", "pursuits:read"),
+        ("GET", "/api/v1/competitive/empresas/B12345674", "competitive:read"),
         ("GET", "/api/v1/search/global", "pursuits:read"),
         ("GET", "/api/v1/licitaciones", "licitaciones:read"),
         ("GET", "/api/v1/licitaciones/ABC-1/ficha-pliego", "licitaciones:read"),

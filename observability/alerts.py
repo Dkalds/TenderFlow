@@ -379,7 +379,8 @@ def enviar_email_transaccional(
 
     Al log va **el dominio y no la dirección**: aquí el destinatario es una
     persona, no un buzón de operación, y el dominio basta para diagnosticar un
-    correo corporativo que rebota.
+    correo corporativo que rebota. En GitHub Actions no va ni eso ni el asunto:
+    ese log es público (:mod:`observability.logging`).
     """
     return _entregar_email(
         recipient=to_addr,
@@ -525,7 +526,8 @@ def notify(
     ``cuerpo_en_log=False`` deja el cuerpo solo en el correo: los logs de Actions
     son públicos.
 
-    ``to_addr`` sobreescribe el destinatario de ``ALERT_EMAIL_TO`` del entorno.
+    ``to_addr`` sobreescribe el destinatario de ``ALERT_EMAIL_TO`` del entorno. Ese
+    correo es de una persona, así que su cuerpo nunca va al log.
 
     ``dedup_key`` y ``cooldown_s``, **los dos**, callan las repeticiones: la
     primera alerta con esa clave sale y abre una ventana de ``cooldown_s``
@@ -561,6 +563,7 @@ def notify(
     if level < _min_level():
         return "suprimida_nivel"
 
+    cuerpo_en_log = cuerpo_en_log and to_addr is None
     claves = [dedup_key] if isinstance(dedup_key, str) else list(dedup_key or ())
     # Con ``cuerpo_en_log=False`` la clave nombra lo mismo que el cuerpo calla.
     claves_visibles = claves if cuerpo_en_log else []

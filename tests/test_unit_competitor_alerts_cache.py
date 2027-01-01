@@ -18,6 +18,7 @@ def _entrada(id_: int, email: str, org: int) -> dict[str, object]:
         "organization_id": org,
         "user_id": id_,
         "last_notified_at": "2026-11-01T00:00:00+00:00",
+        "visibility": "private",
     }
 
 

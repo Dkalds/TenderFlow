@@ -111,10 +111,8 @@ export function useAdminUsers() {
       alTerminar();
       toast.success(vars.is_admin ? "Ya es administrador" : "Ya no es administrador");
     },
-    // El motivo real viaja en el `detail` de la API, que el aviso global pone
-    // de descripción; antes el toast preguntaba «¿Tienes permisos de
-    // administrador?» a quien acababa de usarlos.
-    meta: { errorTitle: "No se pudo cambiar el rol" },
+    // El fallo se pinta en la fila, con «Volver a entrar» si es lo que pide.
+    meta: META_ERROR_EN_LINEA,
   });
 
   const cambiarAcceso = useMutation({
@@ -126,7 +124,7 @@ export function useAdminUsers() {
       void queryClient.invalidateQueries({ queryKey: adminKeys.invitadosSinAcceso });
       toast.success(HECHO[vars.action]);
     },
-    meta: { errorTitle: "No se pudo cambiar el acceso" },
+    meta: META_ERROR_EN_LINEA,
   });
 
   return { users, isLoading, error, refetch: () => void refetch(), toggleAdmin, cambiarAcceso };

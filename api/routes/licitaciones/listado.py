@@ -40,7 +40,7 @@ from api.routes.licitaciones._base import (
 from api.routes.licitaciones.modelos import (
     LicitacionSummary,
 )
-from api.tenancy import resolve_organization_ctx
+from api.tenancy import exigir_lectura_del_tablero, resolve_organization_ctx
 from db.repositories.licitaciones import LicitacionResumenRow
 from observability.logging import get_logger
 from services.licitaciones import total_del_listado
@@ -144,10 +144,12 @@ async def _organizacion_de_la_etiqueta(
     de ninguna organización, y validar una membresía en cada página sin filtro
     sería un viaje a la base por nada. Con ella puesta se resuelve siempre
     —también sin `organization_id`, que cae en la personal—, y quien pide la
-    organización de otro recibe el 403 de `resolve_organization_ctx`.
+    organización de otro recibe el 403 de `resolve_organization_ctx`. Qué ha
+    etiquetado el equipo es del tablero: una clave necesita además `pursuits:read`.
     """
     if etiqueta is None:
         return None
+    exigir_lectura_del_tablero(ctx)
     resuelto = await resolve_organization_ctx(ctx, organization_id)
     return int(resuelto["organization_id"])
 

@@ -18,8 +18,8 @@ from fastapi.testclient import TestClient
 import api.auth as auth_mod
 import api.routes.organizations as rutas
 from api.app import app
-from api.routes._exports_comun import _exigir_lectura_del_tablero
 from api.routes.dual_auth import require_any_auth
+from api.tenancy import exigir_lectura_del_tablero
 from services.organizations import OrganizationPermissionError
 from tests.usuarios import autenticado_como, principal_de_sesion
 
@@ -122,12 +122,12 @@ def test_exports_read_no_basta_para_llevarse_el_tablero(ruta: str) -> None:
 
 
 def test_leer_el_tablero_pide_pursuits_read_solo_a_la_api_key() -> None:
-    _exigir_lectura_del_tablero(_api_key("exports:read", "pursuits:read"))
-    _exigir_lectura_del_tablero(_api_key("*"))
-    _exigir_lectura_del_tablero(principal_de_sesion(5))  # una sesión no lleva scopes
+    exigir_lectura_del_tablero(_api_key("exports:read", "pursuits:read"))
+    exigir_lectura_del_tablero(_api_key("*"))
+    exigir_lectura_del_tablero(principal_de_sesion(5))  # una sesión no lleva scopes
 
     with pytest.raises(HTTPException) as exc:
-        _exigir_lectura_del_tablero(_api_key("exports:read", "data:read"))
+        exigir_lectura_del_tablero(_api_key("exports:read", "data:read"))
     assert exc.value.status_code == 403
 
 

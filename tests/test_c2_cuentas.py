@@ -280,7 +280,7 @@ def salida(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     doble = SimpleNamespace(codigos=[], enviados=[], creadas=[], estados=[])
     conexion = MagicMock()
     consulta = conexion.return_value.__enter__.return_value.execute.return_value
-    consulta.fetchone.return_value = ("https://hook.example.com/x", "s3cret")
+    consulta.fetchone.return_value = ("https://hook.example.com/x", "s3cret", 1)
 
     def _enviar(*, url: str, headers: dict[str, str], body: bytes, allowed_hosts: Any) -> Any:
         doble.enviados.append((headers, body))

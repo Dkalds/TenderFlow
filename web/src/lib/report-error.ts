@@ -7,7 +7,7 @@
  * `client_errors` y su vista en Ops.
  *
  * Desde 2026-10 hay además Sentry, opt-in por `NEXT_PUBLIC_SENTRY_DSN`. Este
- * módulo **no lo importa** —sigue sin dependencias, que es lo que le deja
+ * módulo **no lo importa** —sigue sin dependencias externas, que es lo que le deja
  * vivir dentro de `global-error`—: `src/instrumentation-client.ts` conecta un
  * sumidero (`conectarSumideroDeErrores`) y por él salen los reportes que
  * Sentry no ve solo, los `manual` y los `global-error`. Los de `onerror` y
@@ -33,6 +33,7 @@
  * Tampoco viaja la query string (`location.search`), por lo mismo: el ámbito de
  * una pantalla vive ahí y puede llevar nombres de empresa o identificadores.
  */
+import { rutaSinToken } from "@/lib/ruta-sin-token";
 
 /** De dónde salió el reporte. Es una dimensión del log, no texto libre. */
 export type OrigenError = "manual" | "onerror" | "unhandledrejection" | "global-error";
@@ -225,7 +226,7 @@ export function reportError(
         source: origen,
         context: context.slice(0, MAX_CONTEXTO),
         // Solo el `pathname`: `location.search` se queda fuera a propósito.
-        path: window.location?.pathname ?? "",
+        path: rutaSinToken(window.location?.pathname ?? ""),
         stack: error instanceof Error && error.stack ? error.stack.slice(0, MAX_STACK) : "",
         digest: digestDe(error),
       }),

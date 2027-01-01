@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from api.concurrency import run_cpu
 from api.routes.auth.login import pausa_de_la_cuenta, quitar_pausa_de_la_cuenta
-from api.routes.dual_auth import id_del_actor, require_admin, require_recent_session
+from api.routes.dual_auth import administrador_en_persona, id_del_actor, require_admin
 from config import settings
 from db.audit import log_event
 from db.email_supresion import levantar, motivo_de_supresion
@@ -35,7 +35,11 @@ from services import biblioteca
 from services.access_grants import acceso_oauth_permitido
 from services.aviso_no_recibido import AvisoDeExpediente, explicar_aviso
 from services.ficha_usuario import FichaUsuario, componer_ficha
-from services.gdpr import anonymize_account, revoke_all_api_keys_for_user
+from services.gdpr import (
+    anonymize_account,
+    organizaciones_con_unico_owner,
+    revoke_all_api_keys_for_user,
+)
 from services.password_reset import avisar_segundo_factor_quitado, enviar_enlace_del_administrador
 from shared.audit_events import (
     EMAIL_SUPPRESSION_LIFTED,
@@ -222,7 +226,7 @@ def _persona_consultada(user_id: int, admin: Principal, *, vista: str) -> Usuari
 def admin_set_admin(
     user_id: int,
     body: SetAdminBody,
-    admin: Principal = Depends(require_admin),
+    admin: Principal = Depends(administrador_en_persona),
 ) -> StatusOk:
     """Promover/degradar admin de un usuario."""
     if user_id == admin.get("user_id"):
@@ -253,10 +257,28 @@ def admin_set_admin(
 async def _admin_de_la_accion(
     body: DeactivateBody, admin: Principal = Depends(require_admin)
 ) -> Principal:
-    """Lo que ayuda a entrar en una cuenta ajena pide además haber entrado hace poco."""
-    if body.action in ("remove_totp", "send_password_link", "unlock_login"):
-        return await require_recent_session()(admin)
+    """Ayudar a entrar en una cuenta ajena, o anonimizarla, pide haber entrado hace poco."""
+    if body.action in ("remove_totp", "send_password_link", "unlock_login", "anonymize"):
+        return await administrador_en_persona(admin)
     return admin
+
+
+def _exigir_relevo(user_id: int) -> None:
+    """Como en ``DELETE /me``: anonimizar no deja un equipo sin quien lo administre.
+
+    La consola no traspasa la propiedad, así que el mensaje dice quién puede y cómo.
+    """
+    if huerfanas := organizaciones_con_unico_owner(user_id):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Es la única persona propietaria de "
+                f"{', '.join(f'«{nombre}»' for nombre in huerfanas)}. Antes tiene que "
+                "traspasar la propiedad o borrar la organización, desde «Equipo». Si su "
+                "cuenta está desactivada, reactívala; si no puede entrar, mándale un "
+                "enlace de contraseña desde su ficha."
+            ),
+        )
 
 
 def _mandar_enlace_de_contrasena(target: UsuarioPorId) -> bool:
@@ -288,7 +310,8 @@ def admin_deactivate_user(
     esto una baja dejaba vivas todas las credenciales que el usuario ya tenía
     en la mano. Es la misma limpieza que hace el borrado GDPR self-service
     (``api.routes.me.delete_my_data``). ``reactivate`` no revoca nada porque no
-    hay credencial que invalidar.
+    hay credencial que invalidar, y no devuelve el rol de administrador, que la
+    baja retira.
     """
     if user_id == admin.get("user_id"):
         raise HTTPException(status_code=400, detail="No puedes hacer esto con tu propia cuenta.")
@@ -302,6 +325,7 @@ def admin_deactivate_user(
     elif body.action == "reactivate":
         reactivate_user(user_id)
     elif body.action == "anonymize":
+        _exigir_relevo(user_id)
         # La cadena completa del derecho al olvido (la de `DELETE /me`), no solo
         # `users` y `access_log`: watchlist, reglas, perfil, vistas, alertas,
         # seguimientos, membresías, invitaciones, TOTP y contraseña.

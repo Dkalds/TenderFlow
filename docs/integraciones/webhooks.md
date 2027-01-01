@@ -42,8 +42,15 @@ personal. `event_types` acepta tipos del catálogo y comodines (`*`,
 leer, crear, editar, probar, rotar el secret y reenviar entregas. La URL de un
 webhook entrante de Slack o Teams es un secreto portador (quien la tiene publica
 en el canal), así que ni `member` ni `viewer` la leen. Cuando alguien sale de la
-organización o se le retira, sus webhooks (`created_by`) quedan **inactivos**:
-un `owner` o `admin` los revisa y los reactiva con `PATCH {"active": true}`.
+organización, se le retira, borra su cuenta o se la dan de baja, sus webhooks
+(`created_by`: quien lo creó o, después, quien cambió su URL o lo reactivó) quedan
+**inactivos**: un `owner` o `admin` los revisa y los reactiva con
+`PATCH {"active": true}`, y pasa a responder de ellos.
+
+**Lo que es de una sola persona.** Un favorito privado, una empresa vigilada en
+privado, un aplazamiento del Radar o lo que avisa una regla privada no salen
+por el webhook de un equipo ni por los globales. Sí por el de la organización
+personal de quien lo guardó.
 
 ```bash
 # Tu endpoint: JSON crudo (el formato por defecto; el campo puede omitirse)
@@ -72,8 +79,9 @@ webhook**: es la forma de comprobar que la tarjeta llega y se pinta.
 
 **Allowlist en producción.** En `prod` y `staging` los webhooks salientes solo
 van a hosts listados en `WEBHOOK_ALLOWED_HOSTS`; sin esa variable, el alta se
-rechaza. Para Slack o Teams, el host de la URL que te da la plataforma
-(`hooks.slack.com` en Slack) tiene que estar en la lista.
+rechaza y los eventos esperan sin salir, y no cuenta como fallo del receptor.
+Para Slack o Teams, el host de la URL que te da la plataforma (`hooks.slack.com`
+en Slack) tiene que estar en la lista.
 
 ### Ejemplos de cuerpo
 
@@ -218,12 +226,14 @@ vigila.
 
 | Evento | Cuándo sale | Campos que siempre trae |
 |---|---|---|
-| `licitacion.cambiada` | Cambia estado, importe, plazo, fin, duración, CPV o URL de un expediente seguido (favorito u oportunidad abierta). | `id_externo`, `changed_fields`, `valores` (`{campo: {antes, despues}}`), `history_id`, `subtipo`, `aviso_titulo` |
-| `licitacion.documento_nuevo` | Aparece un adjunto nuevo en un expediente seguido. El mismo pliego con el token de la URL rotado **no** cuenta (identidad por `source_hash`). | `id_externo`, `documento_id`, `tipo` (`legal`, `technical`, `additional`), `filename` |
-| `competidor.adjudicacion_en_mi_segmento` | Una empresa que alguien de la organización vigila gana en un órgano de una de las cuentas de la organización, o en un CPV (4 dígitos) donde tiene oportunidades abiertas. Uno por organización, empresa y expediente. Con `motivo=cuenta`, `referencia` es el nombre de la cuenta. | `id_externo`, `empresa_id`, `empresa`, `motivo` (`cuenta` u `oportunidad_abierta`), `referencia` |
+| `licitacion.cambiada` | Cambia estado, importe, plazo, fin, duración, CPV o URL de un expediente que sigue el equipo: un favorito compartido con la organización o una oportunidad abierta. Lo que solo es favorito privado de alguien no sale al equipo. | `id_externo`, `changed_fields`, `valores` (`{campo: {antes, despues}}`), `history_id`, `subtipo`, `aviso_titulo` |
+| `licitacion.documento_nuevo` | Aparece un adjunto nuevo en un expediente que sigue el equipo, con el mismo criterio que `licitacion.cambiada`. El mismo pliego con el token de la URL rotado **no** cuenta (identidad por `source_hash`). | `id_externo`, `documento_id`, `tipo` (`legal`, `technical`, `additional`), `filename` |
+| `competidor.adjudicacion_en_mi_segmento` | Una empresa que alguien vigila y comparte con la organización gana en un órgano de una de las cuentas de la organización, o en un CPV (4 dígitos) donde tiene oportunidades abiertas. Uno por organización, empresa y expediente; si solo se vigila en privado, no sale al equipo. Con `motivo=cuenta`, `referencia` es el nombre de la cuenta. | `id_externo`, `empresa_id`, `empresa`, `motivo` (`cuenta` u `oportunidad_abierta`), `referencia` |
 | `cuenta.publicacion_nueva` | Entra en el corpus un expediente de cualquiera de los órganos de una cuenta objetivo de la organización. | `id_externo`, `organo`, `cuenta_id`, `cuenta_nombre` |
 | `cuenta.vencimiento_proximo` | Un contrato adjudicado de un órgano de una cuenta entra en los seis meses previos a su fecha de fin (fin publicado o estimado por duración). Una vez por fecha de fin: una prórroga vuelve a avisar. | `id_externo`, `organo`, `cuenta_id`, `cuenta_nombre`, `fecha_fin` |
-| `renovacion.en_segmento` | Contratos adjudicados del segmento de una regla de seguimiento cruzan los 12, 6 o 3 meses previos a su fecha de fin. Uno por regla con todos ellos, como mucho cada siete días; no trae los que a seis meses ya contó `cuenta.vencimiento_proximo` con esa misma fecha de fin, ni los de la cartera propia que ya avisa a su responsable (`pursuit.cartera_vence`). | `rule_id`, `titulo` (nombre de la regla), `total`, `contratos` (los diez primeros: `licitacion_id`, `titulo`, `organo`, `adjudicatarias` con `empresa` e `importe_adjudicado`, `fecha_fin`, `fecha_fin_origen` y `ventana_meses`), `importe_base` (`sin_iva`), `enlace` (ruta de la consola), `aviso_titulo` y `aviso_detalle` |
+| `renovacion.en_segmento` | Contratos adjudicados del segmento de una regla de seguimiento compartida con el equipo cruzan los 12, 6 o 3 meses previos a su fecha de fin; los de una regla privada no salen al equipo. Uno por regla con todos ellos, como mucho cada siete días; no trae los que a seis meses ya contó `cuenta.vencimiento_proximo` con esa misma fecha de fin, ni los de la cartera propia que ya avisa a su responsable (`pursuit.cartera_vence`). | `rule_id`, `titulo` (nombre de la regla), `total`, `contratos` (los diez primeros: `licitacion_id`, `titulo`, `organo`, `adjudicatarias` con `empresa` e `importe_adjudicado`, `fecha_fin`, `fecha_fin_origen` y `ventana_meses`), `importe_base` (`sin_iva`), `enlace` (ruta de la consola), `aviso_titulo` y `aviso_detalle` |
+| `plazo.recordatorio` | Se acerca el plazo de presentación (30, 7 o 1 días) o el de recurrir los pliegos (5 o 1) de una oportunidad abierta o de un favorito compartido con la organización; y, de la oportunidad, su próxima acción (7, 1 o el mismo día) o cualquier otro plazo de su pliego (7 o 1). Lo que es de una sola persona, un favorito privado o un aplazamiento del Radar, no sale al equipo. | `id_externo`, `licitacion_id`, `aviso` (qué plazo, a cuántos días y cuándo vence), `titulo`, `aviso_titulo`, `detalle` |
+| `renovacion.en_ventana` | A 30, 7 y 1 días del fin de contrato de un favorito compartido con la organización; el de un favorito privado no sale al equipo. | Los de `plazo.recordatorio`, más `fecha_fin` |
 
 **Cuentas de varios órganos.** Desde 2026-09-25 una cuenta es un cliente con
 uno o varios órganos de contratación (el Ayuntamiento de Madrid contrata a
@@ -311,7 +321,9 @@ cambio se revierte, el evento no sale. Un reintento con la misma
 
 `titulo` es el del expediente, recortado a 80 caracteres. El motivo de la
 decisión (`decision_reason`) **no viaja**: es texto libre para el equipo y el
-webhook lo entrega a un sistema de terceros. Tampoco viaja ningún correo.
+webhook lo entrega a un sistema de terceros. Por lo mismo, `pursuit.mentioned`
+dice en qué comentario se mencionó a alguien (`comment_id`), no su texto.
+Tampoco viaja ningún correo.
 
 ## Cabeceras
 
@@ -343,6 +355,11 @@ quieres aceptar reintentos, deduplica por `X-Webhook-Delivery` y aplica la
 ventana solo a identificadores que no hayas visto; si prefieres rechazarlos,
 la ventana estricta es una decisión válida — Outvey los reintentará hasta
 agotar el cupo y desactivará el webhook.
+
+Al desactivar un webhook no sale nada más hacia esa dirección, tampoco los
+reintentos: lo que estuviera pendiente queda como fallido en el historial, y se
+puede reenviar a mano después de volver a activarlo; antes, el reenvío
+responde `409`.
 
 ## Verificar una entrega
 

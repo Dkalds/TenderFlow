@@ -60,7 +60,12 @@ from db.events import append_domain_event, seguidores_de_licitaciones
 from observability.errores import ContadorDeErrores
 from observability.logging import get_logger
 from observability.runtime_metrics import scraper_conector_errores_total
-from services.avisos import aviso_generico, clasificar_cambio, rellena_un_hueco
+from services.avisos import (
+    aviso_generico,
+    clasificar_cambio,
+    destino_por_organizacion,
+    rellena_un_hueco,
+)
 from shared.dates import instante_de_plazo
 from shared.duracion import DIAS_POR_MES, meses_de
 from shared.numeric import FLOAT_REL_TOL_HISTORIAL, values_equal
@@ -219,23 +224,8 @@ def _emitir_cambio_seguido(
     if not valores:
         return False
 
-    # Solo el id (ADR-030): el despachador resuelve el correo y lo que la
-    # bandeja necesita (`event_dispatch._usuario_a_destinatario`). Sin id no
-    # hay a quién avisar: un favorito legado cuya clave no es de nadie.
-    resueltos: list[dict[str, int]] = []
-    vistos: set[tuple[int, int]] = set()
-    for fila in seguidores:
-        organization_id = fila["organization_id"]
-        user_id = fila["user_id"]
-        if not organization_id or user_id is None:
-            continue
-        clave = (user_id, organization_id)
-        if clave in vistos:
-            continue
-        vistos.add(clave)
-        resueltos.append({"organization_id": organization_id, "user_id": user_id})
-
-    if not resueltos:
+    destinos = destino_por_organizacion(seguidores)
+    if not destinos:
         return False
 
     # F5.3: el cambio sale con nombre. La clasificación es la misma función
@@ -254,7 +244,7 @@ def _emitir_cambio_seguido(
     # Un evento por organización, con solo sus seguidores (como
     # `services/avisos_outbox`). Con uno solo y sin dueño, el webhook de cada
     # organización recibía los seguidores de todas las demás.
-    for organization_id in sorted({s["organization_id"] for s in resueltos}):
+    for organization_id, destino in destinos.items():
         append_domain_event(
             "licitacion.cambiada",
             id_externo,
@@ -269,8 +259,7 @@ def _emitir_cambio_seguido(
                 "subtipo": aviso.subtipo,
                 "aviso_titulo": aviso.titulo,
                 "aviso_detalle": aviso.detalle,
-                "organization_id": organization_id,
-                "seguidores": [s for s in resueltos if s["organization_id"] == organization_id],
+                **destino,
             },
             organization_id=organization_id,
             conn=conn,

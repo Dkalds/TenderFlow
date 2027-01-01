@@ -80,6 +80,11 @@ class FakeAuditDb:
             return [(rows[-1]["this_hash"],)] if rows else []
         if sql == "SELECT COUNT(*) FROM audit_log":
             return [(len(rows),)]
+        if sql.startswith("SELECT COUNT(*), MIN(id) FILTER (WHERE hash_version = %s)"):
+            firmadas = (r["id"] for r in rows if r["hash_version"] == p[0])
+            return [(len(rows), min(firmadas, default=None))]
+        if sql.startswith("SELECT NOT EXISTS (SELECT 1 FROM audit_log)"):
+            return [(not rows and not state.keys() & set(p),)]
         if sql == "SELECT COUNT(*) FROM audit_log WHERE id < %s":
             return [(sum(1 for r in rows if r["id"] < p[0]),)]
         if sql == "SELECT MIN(id) FROM audit_log WHERE created_at >= %s":
@@ -222,6 +227,48 @@ def test_la_verificacion_detecta_la_manipulacion(fake: FakeAuditDb) -> None:
     fake.rows[1]["detail"] = "TAMPERED"
     resultado = audit.verify_hash_chain()
     assert resultado["valid"] is False and resultado["first_tampered_id"] == 2
+
+
+def _sin_clave(fila: dict[str, Any], prev_hash: str) -> str:
+    """Encadena ``fila`` como antes de la firma: SHA-256 y sin versión."""
+    campos = ("user_key", "session_hash", "action", "detail", "created_at")
+    eslabon = audit._eslabon(prev_hash, *(fila[campo] for campo in campos))
+    this_hash = hashlib.sha256(eslabon.encode()).hexdigest()
+    fila.update(prev_hash=prev_hash, this_hash=this_hash, hash_version=None)
+    return this_hash
+
+
+def test_las_filas_anteriores_a_la_firma_siguen_verificando_y_se_purgan(
+    fake: FakeAuditDb,
+) -> None:
+    """La primera fila de producción es de antes de la firma; todas las demás la llevan."""
+    _escribir(1)
+    hash_1 = _sin_clave(fake.rows[0], "genesis")
+    audit._guardar_estado(
+        fake, "audit_log", hash_1, 1, audit._state_hmac(audit.CADENA_GENERAL, hash_1, 1)
+    )
+    _escribir(4)
+    assert audit.verify_hash_chain()["checked"] == 5
+
+    assert audit.purgar_extremo_antiguo(_ts(2), apply=True) == 1
+    resultado = audit.verify_hash_chain()
+    assert (resultado["valid"], resultado["checked"]) == (True, 4)
+
+
+def test_tras_la_primera_fila_firmada_no_vale_ninguna_de_otra_version(fake: FakeAuditDb) -> None:
+    _escribir(5)
+    prev_hash = fake.rows[1]["this_hash"]
+    for fila in fake.rows[2:]:
+        prev_hash = _sin_clave(fila, prev_hash)
+    resultado = audit.verify_hash_chain()
+    assert (resultado["valid"], resultado["first_tampered_id"]) == (False, 3)
+
+
+def test_tras_la_primera_fila_firmada_no_vale_ninguna_sin_hash(fake: FakeAuditDb) -> None:
+    _escribir(4)
+    fake.rows[3].update(prev_hash=None, this_hash=None, hash_version=None)
+    resultado = audit.verify_hash_chain()
+    assert (resultado["valid"], resultado["first_tampered_id"]) == (False, 4)
 
 
 def test_el_candado_de_la_cadena_lleva_lock_timeout_en_el_mismo_viaje(

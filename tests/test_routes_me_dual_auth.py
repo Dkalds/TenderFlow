@@ -12,9 +12,12 @@ import pytest
 
 from api.routes.me import _user_key
 from api.routes.watchlist_rules import _user_id as _watchlist_rules_user_id
+from db.access_grants import is_access_granted
+from db.database import connect
 from db.sessions import create_session, list_active_sessions
 from services.watchlist_rules import WatchlistRule, create_rule, list_rules
 from tests.claves import clave_de_prueba, dueno_de_prueba
+from tests.concesiones import conceder
 from tests.recorridos import exigir, maquina
 from tests.usuarios import autenticado_como, crear_usuario, principal_de_sesion
 
@@ -91,6 +94,27 @@ def test_borrar_la_cuenta_con_sesion_borra_sus_reglas(client, con_regla):
     with _con_sesion(con_regla):
         exigir(client.request("DELETE", "/api/v1/me", json={"confirmation": "DELETE"}))
     assert list_rules(con_regla) == []
+
+
+def test_borrar_la_cuenta_no_depende_de_que_se_pueda_auditar(client, con_regla):
+    conceder("email", EMAIL)
+    create_session(con_regla)
+    clave_de_prueba("suya", user_id=con_regla)
+    with connect() as c:
+        c.execute("DELETE FROM audit_chain_state")
+
+    with _con_sesion(con_regla):
+        exigir(client.request("DELETE", "/api/v1/me", json={"confirmation": "DELETE"}))
+
+    assert not is_access_granted(EMAIL)
+    assert list_active_sessions(con_regla) == []
+    with connect() as c:
+        assert c.execute(
+            "SELECT email, deactivated_at IS NOT NULL FROM users WHERE id = %s", (con_regla,)
+        ).fetchone()[:] == (None, True)
+        assert not c.execute(
+            "SELECT 1 FROM api_keys WHERE user_id = %s AND is_active = 1", (con_regla,)
+        ).fetchone()
 
 
 def test_una_clave_de_api_no_puede_borrar_la_cuenta_ni_confirmandolo(client, auth):

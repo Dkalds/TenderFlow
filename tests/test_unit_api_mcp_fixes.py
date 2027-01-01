@@ -76,6 +76,7 @@ def test_el_export_de_oportunidades_es_de_la_organizacion_pedida(
     render = MagicMock(return_value=(b"id\n1\n", "text/csv; charset=utf-8", 1))
     monkeypatch.setattr(svc_exports, "render_pursuits_export", render)
     monkeypatch.setattr(tablero, "log_event", MagicMock())
+    monkeypatch.setattr("api.tenancy.resolve_organization", lambda _u, oid, **_: (oid, "member"))
 
     assert _descargar(recurso="pursuits", organization_id=42).status_code == 200
     assert render.call_args.args == (7,)

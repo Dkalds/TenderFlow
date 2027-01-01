@@ -85,6 +85,12 @@ invitación de un equipo»; en la auditoría, el autor `auto:correo_corporativo`
 revoca como cualquier otra (§3) y lo revocado no se vuelve a conceder solo,
 tampoco con una etiqueta (`ana+otra@` es el buzón de `ana@`).
 
+**Anonimizar una cuenta borra su correo, también de una concesión retirada.** Si
+esa persona vuelve a pedir acceso, la regla la trata como a alguien nuevo, salvo
+que quede una solicitud suya descartada o su dominio esté revocado. Para que la
+decisión de no dejarla entrar se mantenga, basta con desactivar la cuenta: se
+anonimiza cuando la persona pide el borrado, no para retirarle el acceso.
+
 ---
 
 ## 0. ¿Me entero de lo que queda en la cola?
@@ -231,10 +237,8 @@ cuenta, desactívala desde Ops › Accesos y claves. Una entrada estática de en
 
 ## 4. Descartar
 
-```bash
-curl -s -X PATCH -H "X-API-Key: $ADMIN_API_KEY" -H "Content-Type: application/json" \
-  -d '{"estado":"descartada"}' "$API/api/v1/admin/solicitudes-acceso/<id>"
-```
+En la misma pantalla, «Descartar» (`{"estado":"descartada"}`). No abre nada, así
+que no pide una sesión reciente y vale también la clave de un administrador.
 
 Un descarte **nunca** envía correo, aunque se pase `notificar: true`: el aviso
 dice "ya puedes entrar", y mandárselo a alguien a quien se ha rechazado sería
@@ -253,7 +257,8 @@ peor que el silencio.
   una regla) y quién revocó (`revoked_by`). Reenviar el aviso deja
   `access_grant.notified`, con `outcome` según saliera o no.
 - El correo a la persona registra sólo el **dominio** del destinatario
-  (`solicitud_acceso_aviso_persona`), nunca la dirección completa.
+  (`solicitud_acceso_aviso_persona`), nunca la dirección completa. Desde GitHub
+  Actions, ni el dominio: ese log es público.
 - Reenviar el formulario con el mismo email **no** crea una fila nueva mientras
   la anterior siga pendiente: se actualiza la que ya había.
 

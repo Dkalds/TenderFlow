@@ -214,3 +214,14 @@ def test_conceder_una_direccion_no_abre_a_otra_del_mismo_dominio(buzon: Buzon) -
     for otra in ("eva@cliente.example", "ana@sub.cliente.example", "ana+x@cliente.example"):
         assert not acceso_oauth_permitido(otra)
         assert _alta(navegador(), _DEL_INTRUSO, otra) == 403
+
+
+def test_el_correo_de_acceso_no_repite_lo_escrito_en_el_formulario(buzon: Buzon) -> None:
+    """Lo concede una regla: sale sin que nadie haya leído la solicitud."""
+    _pedir_acceso(navegador())
+
+    [correo] = buzon.enviados
+    assert correo["to_addr"] == _ANA
+    assert "Ya tienes acceso a Outvey." in correo["texto"]
+    for parte in ("subject", "texto", "html"):
+        assert "Cliente SL" not in correo[parte], parte

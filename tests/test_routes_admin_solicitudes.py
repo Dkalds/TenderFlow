@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -13,7 +12,7 @@ from fastapi.testclient import TestClient
 from api.app import app
 from db.access_grants import normalize_grant
 from shared.concesiones_acceso import validar_concesion
-from tests.usuarios import autenticado_como, principal_de_sesion
+from tests.usuarios import administrador_recien_entrado, autenticado_como, principal_de_sesion
 
 RUTA = "/api/v1/admin/solicitudes-acceso"
 _CONCEDER = {"estado": "atendida", "conceder": "email", "notificar": True}
@@ -64,8 +63,7 @@ def rutas() -> Iterator[MagicMock]:
 
 @pytest.fixture()
 def client() -> Iterator[TestClient]:
-    ahora = datetime.now(UTC).isoformat()
-    with autenticado_como(principal_de_sesion(1, is_admin=True, authenticated_at=ahora)):
+    with autenticado_como(administrador_recien_entrado(1)):
         yield TestClient(app)
 
 
@@ -97,6 +95,37 @@ def test_solo_un_administrador_llega_a_la_cola_y_a_las_concesiones(
 
     assert resp.status_code == (401 if sesion is None else 403), resp.text
     assert rutas.mock_calls == []
+
+
+@pytest.mark.parametrize(
+    "credencial",
+    [{"auth_method": "api_key"}, {"authenticated_at": "2026-09-01T00:00:00+00:00"}],
+    ids=["clave", "sesion_antigua"],
+)
+@pytest.mark.parametrize(
+    ("metodo", "ruta", "cuerpo"),
+    [
+        ("PATCH", f"{RUTA}/7", _CONCEDER),
+        ("POST", f"{RUTA}/grants", {"kind": "domain", "value": "empresa.example"}),
+    ],
+)
+def test_dar_acceso_pide_un_administrador_que_acaba_de_entrar(
+    rutas, credencial, metodo, ruta, cuerpo
+):
+    with autenticado_como({**administrador_recien_entrado(1), **credencial}):
+        resp = TestClient(app).request(metodo, ruta, json=cuerpo)
+
+    assert resp.status_code == 403, resp.text
+    assert rutas.mock_calls == []
+
+
+def test_con_una_clave_se_lee_la_cola_y_se_retira_un_acceso(rutas):
+    rutas.listar_solicitudes.return_value = [_SOLICITUD]
+    rutas.revoke_access.return_value = {**_GRANT, "active": False}
+    with autenticado_como({**administrador_recien_entrado(1), "auth_method": "api_key"}):
+        cliente = TestClient(app)
+        assert cliente.get(RUTA).status_code == 200
+        assert cliente.delete(f"{RUTA}/grants/11").status_code == 200
 
 
 # ── La cola ─────────────────────────────────────────────────────────────────
@@ -153,7 +182,6 @@ def test_conceder_pasa_el_actor_y_no_audita_por_su_cuenta(client, rutas):
     rutas.grant_access_request.return_value = {
         "grant": _GRANT,
         "email": "ana@empresa.example",
-        "empresa": "Empresa SL",
         "previous_state": "pendiente",
     }
     rutas.notificar_acceso_concedido.return_value = True

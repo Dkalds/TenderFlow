@@ -65,6 +65,7 @@ class EntradaVigilancia(TypedDict):
     frequency: str
     last_notified_at: str | None
     organization_id: int | None
+    visibility: str
 
 
 class AdjudicacionNueva(TypedDict):
@@ -329,7 +330,8 @@ def list_all() -> list[EntradaVigilancia]:
             rows_to_dicts(
                 c.execute(
                     "SELECT w.id, w.user_id, w.empresa_id, e.nombre_canonico, "
-                    "       d.email, w.frequency, w.last_notified_at, w.organization_id "
+                    "       d.email, w.frequency, w.last_notified_at, w.organization_id, "
+                    "       w.visibility "
                     "FROM watchlist_empresas w "
                     "JOIN empresas e ON e.empresa_id = w.empresa_id "
                     "LEFT JOIN users u ON u.id = w.user_id AND u.deactivated_at IS NULL "

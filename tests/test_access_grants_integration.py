@@ -35,7 +35,12 @@ from db.users import deactivate_user, set_admin
 from services.rate_limiting import reset_rate_limiter
 from tests.concesiones import conceder
 from tests.recorridos import exigir
-from tests.usuarios import autenticado_como, crear_usuario, principal_de_sesion
+from tests.usuarios import (
+    administrador_recien_entrado,
+    autenticado_como,
+    crear_usuario,
+    principal_de_sesion,
+)
 
 RUTA = "/api/v1/admin/solicitudes-acceso"
 
@@ -44,8 +49,7 @@ RUTA = "/api/v1/admin/solicitudes-acceso"
 def admin(api_db) -> Iterator[int]:
     """Un usuario real (``granted_by`` y ``audit_log.user_id`` son FK) con la sesión puesta."""
     user_id = crear_usuario("admin-242@example.test", "Admin 242")
-    ahora = datetime.now(UTC).isoformat()
-    with autenticado_como(principal_de_sesion(user_id, is_admin=True, authenticated_at=ahora)):
+    with autenticado_como(administrador_recien_entrado(user_id)):
         yield user_id
 
 
@@ -97,7 +101,6 @@ def test_conceder_la_solicitud_escribe_la_concesion_y_la_atiende(admin):
     assert concedido is not None
     assert concedido["previous_state"] == "pendiente"
     assert concedido["email"] == "ana@example.com"
-    assert concedido["empresa"] == "Empresa SL"
     grant = concedido["grant"]
     assert (grant["kind"], grant["value"]) == ("email", "ana@example.com")
     assert grant["active"] is True
@@ -224,7 +227,7 @@ def test_conceder_desde_la_ruta_abre_el_login_y_deja_rastro(client, admin, avisa
     assert cuerpo["notificado"] is True
     grant_id = cuerpo["grant_id"]
     assert grant_id is not None
-    avisar.assert_called_once_with(email="ana@example.com", empresa="Empresa SL")
+    avisar.assert_called_once_with(email="ana@example.com")
 
     assert _login_permitido("ana@example.com") is True
     assert _login_permitido("otra@example.com") is False
@@ -394,7 +397,29 @@ def test_avisar_sin_conceder_solo_escribe_a_quien_ya_puede_entrar(client, admin,
             assert resp.json() == {"status": "ok", "notificado": notificado, "grant_id": None}
             assert _estado(solicitud_id) == "atendida"
 
-    avisar.assert_called_once_with(email="ana@empresa.example", empresa="Empresa SL")
+    avisar.assert_called_once_with(email="ana@empresa.example")
+
+
+@pytest.mark.parametrize("conceder_como", [None, "email"], ids=["solo-avisar", "conceder"])
+def test_el_correo_de_acceso_no_lleva_nada_de_la_solicitud(client, admin, conceder_como):
+    """El correo es igual para todos."""
+    solicitud_id = _solicitud("ana@empresa.example", empresa="Empresa SL")
+    assert conceder("domain", "empresa.example", granted_by=admin)["active"] is True
+    assert _solicitud("ana@empresa.example", empresa="Otra Cosa") == solicitud_id
+
+    with patch(
+        "services.solicitudes_acceso.enviar_email_transaccional", return_value=True
+    ) as enviar:
+        resp = client.patch(
+            f"{RUTA}/{solicitud_id}",
+            json={"estado": "atendida", "conceder": conceder_como, "notificar": True},
+        )
+
+    assert resp.json()["notificado"] is True, resp.text
+    correo = enviar.call_args.kwargs
+    assert correo["to_addr"] == "ana@empresa.example"
+    for parte in ("subject", "texto", "html"):
+        assert "Otra Cosa" not in correo[parte], parte
 
 
 # ── Dar acceso sin solicitud y volver a avisar ───────────────────────────────
@@ -410,7 +435,7 @@ def test_dar_acceso_a_un_correo_lo_concede_lo_audita_y_dice_si_aviso(client, adm
     [grant] = list_access_grants()
     assert (grant["value"], grant["granted_by"]) == ("ana@example.com", admin)
     assert cuerpo == {"status": "ok", "notificado": salio, "grant_id": grant["id"]}
-    avisar.assert_called_once_with(email="ana@example.com", empresa=None)
+    avisar.assert_called_once_with(email="ana@example.com")
     assert [fila[:2] for fila in _rastro("access_grant.granted")] == [
         ("access_grant.granted", admin)
     ]
@@ -424,7 +449,7 @@ def test_dar_acceso_atiende_la_solicitud_pendiente_de_esa_direccion(client, admi
     exigir(client.post(f"{RUTA}/grants", json={"kind": "email", "value": "ana@example.com"}), 201)
 
     assert (_estado(suya), _estado(ajena)) == ("atendida", "pendiente")
-    avisar.assert_called_once_with(email="ana@example.com", empresa="Empresa SL")
+    avisar.assert_called_once_with(email="ana@example.com")
     assert len(_rastro("solicitud_acceso.estado")) == 1
 
 

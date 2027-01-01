@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { TIPO_REAUTENTICACION } from "@/lib/reautenticacion";
 import { respuestaDeContrato } from "@/test/contrato";
+import { respuesta } from "@/test/respuesta-api";
 import { escrituras, montarOps, pedidas } from "./montar-ops";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
@@ -54,6 +56,30 @@ describe("UsuariosCard", () => {
 
     fireEvent.click(usuario.getByRole("button", { name: `Confirmar: ${accion} a ${email}` }));
     await waitFor(() => expect(escrituras(fetchMock)).toEqual([[metodo, `/api/v1/admin/users/${ruta}`, cuerpo]]));
+  });
+
+  it.each([
+    [
+      "si pide volver a entrar, lo ofrece junto a la acción",
+      respuesta(403, { type: TIPO_REAUTENTICACION, detail: "Reauthenticate before performing this operation." }),
+      () => screen.findByRole("button", { name: "Volver a entrar" }),
+    ],
+    [
+      "si la API se niega, su motivo se queda junto a la acción",
+      respuesta(409, { detail: "Es la única persona propietaria de «Norte»." }),
+      () => screen.findByText("Es la única persona propietaria de «Norte»."),
+    ],
+  ])("%s, y al cancelar se va", async (_caso, negativa, aviso) => {
+    montarOps(<UsuariosCard />, (_url, metodo) => (metodo === "GET" ? USUARIOS : negativa), true);
+    const baja = await fila("baja@tf.es");
+    fireEvent.click(baja.getByRole("button", { name: "Anonimizar a baja@tf.es" }));
+    fireEvent.click(baja.getByRole("button", { name: "Confirmar: anonimizar a baja@tf.es" }));
+
+    expect(await aviso()).toBeInTheDocument();
+    expect(screen.queryByText(/Reauthenticate/)).not.toBeInTheDocument();
+    fireEvent.click(baja.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(baja.getByRole("button", { name: "Anonimizar a baja@tf.es" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("cancelar deja la fila como estaba", async () => {

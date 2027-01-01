@@ -18,11 +18,10 @@ import pytest
 
 import services.email_verification as ev
 from db.email_verification import consume_verification_token
-from shared.auth_core import verify_password
 
 _ORIGEN = "https://app.example"
 _CORREO = "ana@empresa.example"
-_CLAVE = "AltaCerrada2026"  # pragma: allowlist secret # gitleaks:allow
+_HASH = "hash-de-la-contraseña"
 
 
 def _sha256(raw: str) -> str:
@@ -124,15 +123,14 @@ def test_alta_sin_verificar_manda_el_token_cuyo_hash_se_guardo(
 ) -> None:
     alta["registrar"].return_value = (estado, 7)
 
-    ev.process_registration(_CORREO, _CLAVE, "Ana")
+    ev.process_registration(_CORREO, _HASH, "Ana")
 
     guardado = alta["registrar"].call_args.kwargs
     alta["verificar"].assert_called_once()
     correo, raw = alta["verificar"].call_args.args
     assert correo == _CORREO
     assert _sha256(raw) == guardado["token_hash"]
-    assert guardado["password_hash"] != _CLAVE
-    assert verify_password(_CLAVE, guardado["password_hash"])
+    assert guardado["password_hash"] == _HASH
     alta["ya_tienes"].assert_not_called()
     alta["crear_reset"].assert_not_called()
     assert _CORREO not in repr(alta["auditar"].call_args)
@@ -144,7 +142,7 @@ def test_alta_sobre_cuenta_verificada_manda_reset_de_30_minutos(
     alta["registrar"].return_value = ("verified", 7)
     antes = datetime.now(UTC)
 
-    ev.process_registration(_CORREO, _CLAVE, None)
+    ev.process_registration(_CORREO, _HASH, None)
 
     user_id, guardado, expires_at = alta["crear_reset"].call_args.args
     correo, raw = alta["ya_tienes"].call_args.args
@@ -160,7 +158,7 @@ def test_sin_token_de_reset_no_sale_el_correo_ya_tienes_cuenta(
     alta["registrar"].return_value = ("verified", 7)
     alta["crear_reset"].return_value = False
 
-    ev.process_registration(_CORREO, _CLAVE, None)
+    ev.process_registration(_CORREO, _HASH, None)
 
     alta["ya_tienes"].assert_not_called()
 
@@ -170,7 +168,7 @@ def test_alta_sobre_cuenta_desactivada_no_manda_nada_y_audita_fallo(
 ) -> None:
     alta["registrar"].return_value = ("deactivated", 7)
 
-    ev.process_registration(_CORREO, _CLAVE, None)
+    ev.process_registration(_CORREO, _HASH, None)
 
     alta["verificar"].assert_not_called()
     alta["ya_tienes"].assert_not_called()
@@ -182,14 +180,14 @@ def test_alta_sobre_cuenta_desactivada_no_manda_nada_y_audita_fallo(
 def test_un_fallo_de_la_bd_no_escapa_de_la_tarea(alta: dict[str, MagicMock]) -> None:
     alta["registrar"].side_effect = RuntimeError("bd caída")
 
-    ev.process_registration(_CORREO, _CLAVE, None)  # no lanza
+    ev.process_registration(_CORREO, _HASH, None)  # no lanza
 
     alta["verificar"].assert_not_called()
 
 
 def _token_del_alta(buzon: MagicMock) -> str:
     """Hace el alta y devuelve el token bruto que llegó por correo."""
-    ev.process_registration(_CORREO, _CLAVE, None)
+    ev.process_registration(_CORREO, _HASH, None)
     texto: str = buzon.call_args.kwargs["texto"]
     return texto.split("#token=", 1)[1].split()[0]
 

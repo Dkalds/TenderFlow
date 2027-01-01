@@ -679,7 +679,8 @@ export interface paths {
          *     esto una baja dejaba vivas todas las credenciales que el usuario ya tenía
          *     en la mano. Es la misma limpieza que hace el borrado GDPR self-service
          *     (``api.routes.me.delete_my_data``). ``reactivate`` no revoca nada porque no
-         *     hay credencial que invalidar.
+         *     hay credencial que invalidar, y no devuelve el rol de administrador, que la
+         *     baja retira.
          */
         post: operations["admin_deactivate_user_api_v1_admin_users__user_id__deactivate_post"];
         delete?: never;
@@ -1134,6 +1135,9 @@ export interface paths {
          *     En modo top-N el universo son las oportunidades vivas (estado no terminal y
          *     plazo por vencer); ``tecnologia`` lo acota antes de ordenar y cortar, para
          *     que el top-N sea el de esa tecnología y no el global filtrado después.
+         *
+         *     Una clave de API sin ``pursuits:read`` recibe el ranking sin la oportunidad ni la
+         *     elegibilidad de cada fila, y los filtros que salen de ellas le responden 403.
          */
         get: operations["scoring_api_v1_analytics_scoring_get"];
         put?: never;
@@ -3534,7 +3538,8 @@ export interface paths {
          * @description Los admitidos de un marco o un SDA, su vigencia y si tu organización está entre ellos.
          *
          *     En un contrato basado son los de su marco, cuando la fuente publica cuál es
-         *     y está en el producto; si no, van sin dato. Ver `services/marcos.py`.
+         *     y está en el producto; si no, van sin dato. A una clave de API sin
+         *     `pursuits:read` no se le dice cuál es tu organización. Ver `services/marcos.py`.
          */
         get: operations["get_marco_api_v1_licitaciones__id_externo__marco_get"];
         put?: never;
@@ -34326,6 +34331,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description Ya tienes el máximo de claves activas */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description TTL fuera del rango permitido */
             422: {
                 headers: {
@@ -34392,6 +34406,15 @@ export interface operations {
             };
             /** @description La key no existe o no pertenece al usuario */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Ya tienes el máximo de claves activas */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -36186,6 +36209,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description La organización ya tiene el máximo de claves activas */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description Permiso desconocido o caducidad fuera del rango permitido */
             422: {
                 headers: {
@@ -36305,6 +36337,15 @@ export interface operations {
             };
             /** @description La clave no existe, no está viva o no es de esta organización */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La organización ya tiene el máximo de claves activas */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -43920,7 +43961,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description La entrega ya se completó o no guarda cuerpo que reenviar */
+            /** @description La entrega ya se completó o no guarda cuerpo que reenviar, o el webhook está inactivo */
             409: {
                 headers: {
                     [name: string]: unknown;

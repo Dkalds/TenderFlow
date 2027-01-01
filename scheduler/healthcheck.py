@@ -453,6 +453,11 @@ def _incorporar_frescura_fuentes(checks: _Checks, warnings: list[str], info: _In
             log.debug("fuentes_frescura_notify_failed")
 
 
+def _pantalla(ruta: object) -> str:
+    """La ruta de una página sin los segmentos que identifican algo: ``/detalle/…``."""
+    return re.sub(r"[^/]*[^/a-z-][^/]*", "…", str(ruta or "")) or "?"
+
+
 def _incorporar_errores_de_frontend(
     checks: _Checks,
     warnings: list[str],
@@ -468,6 +473,9 @@ def _incorporar_errores_de_frontend(
     estado degradado. ``de_la_api`` hace lo mismo con los fallos de la API, que
     comparten tabla (``client_errors``) y llevan sus propios códigos: los arregla
     otra persona y no pueden quedar tapados por los del navegador.
+
+    De los del navegador, el informe lleva la pantalla y las veces. El mensaje se
+    lee en ``/ops``.
 
     En su propio ``try`` como sus vecinos: un check secundario no puede llevarse
     por delante el informe entero.
@@ -486,16 +494,19 @@ def _incorporar_errores_de_frontend(
         checks.append({"name": f"{origen}_sin_actividad", "ok": True})
         return
 
+    if not de_la_api:
+        top = [
+            {k: _pantalla(v) if k == "ruta" else v for k, v in error.items() if k != "mensaje"}
+            for error in top
+        ]
     info[origen] = {"ventana_horas": horas, "activos": activos, "top": top}
     if activos:
         warnings.append(f"{origen}_activos:{activos}")
         # El correo solo lleva los valores planos de `info`: sin esta línea
         # diría «hay un error» y obligaría a ir a la BD a ver cuál.
         peor = top[0]
-        info[f"{origen}_top"] = (
-            f"{peor.get('mensaje') or 'sin mensaje'} · {peor.get('ruta') or '?'} · "
-            f"{peor.get('ocurrencias')} veces"
-        )
+        partes = (peor.get("mensaje"), peor.get("ruta") or "?", f"{peor.get('ocurrencias')} veces")
+        info[f"{origen}_top"] = " · ".join(parte for parte in partes if parte)
     checks.append({"name": f"{origen}_sin_actividad", "ok": not activos})
 
 

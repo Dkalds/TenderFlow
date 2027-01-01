@@ -45,6 +45,12 @@ def test_el_cierre_recibe_las_claves_de_firma(env: dict[str, Any]) -> None:
     assert env.get("WEBHOOK_SIGNING_KEY") == "${{ secrets.WEBHOOK_SIGNING_KEY }}"
 
 
+@pytest.mark.parametrize("env", _CIERRES.values(), ids=_CIERRES.keys())
+def test_el_cierre_recibe_la_lista_de_destinos_de_los_webhooks(env: dict[str, Any]) -> None:
+    """Sin ella el cierre no envía ninguno: esperan en la cola hasta caducar."""
+    assert env.get("WEBHOOK_ALLOWED_HOSTS") == "${{ vars.WEBHOOK_ALLOWED_HOSTS }}"
+
+
 @pytest.mark.usefixtures("_claves_limpias")
 @pytest.mark.parametrize("env", _CIERRES.values(), ids=_CIERRES.keys())
 def test_el_enlace_de_baja_del_cierre_va_al_sitio_y_la_api_lo_acepta(

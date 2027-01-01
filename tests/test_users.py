@@ -10,6 +10,7 @@ from db.database import connect, now_utc_iso
 from db.sessions import create_session
 from db.users import (
     anonymize_user,
+    create_user,
     deactivate_user,
     get_or_create_oauth_user,
     get_user_by_email,
@@ -56,6 +57,26 @@ def test_cada_identidad_oauth_es_una_sola_cuenta():
     assert (por_id["oauth_provider"], por_correo["oauth_sub"]) == ("google", "sub_alice")
     assert get_user_by_id(9999) is None
     assert get_user_by_email("nope@example.com") is None
+
+
+def test_el_correo_tal_cual_gana_al_escrito_en_minusculas():
+    """Dos cuentas heredadas pueden diferir solo en la capitalización."""
+    heredada = create_user(email="Ana@Empresa.example", password_hash="x")
+    nueva = create_user(email="ana@empresa.example", password_hash="x")
+
+    def _cual(correo: str) -> int | None:
+        cuenta = get_user_by_email(correo, o_en_minusculas=True)
+        return cuenta["id"] if cuenta else None
+
+    assert _cual("Ana@Empresa.example") == heredada
+    assert _cual("ana@empresa.example") == nueva
+    assert _cual("ANA@Empresa.example") == nueva
+    assert get_user_by_email("ANA@Empresa.example") is None
+
+    deactivate_user(heredada)
+    assert _cual("Ana@Empresa.example") == nueva
+    deactivate_user(nueva)
+    assert _cual("Ana@Empresa.example") is None
 
 
 def test_existing_email_links_oauth():

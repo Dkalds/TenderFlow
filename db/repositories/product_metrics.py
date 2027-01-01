@@ -81,8 +81,8 @@ class ProductMetricsRepository:
         """Cada cuenta viva, una vez por organización, con su último uso.
 
         El último uso es el más reciente entre la última petición de sus
-        sesiones y su último inicio de sesión. Una sesión cerrada se purga esa
-        noche, y las caducadas a los 30 días: entonces solo queda el inicio, 180 días.
+        sesiones y su último inicio de sesión. Una sesión se purga a los 30 días de
+        cerrarla o de caducar: entonces solo queda el inicio, 180 días.
         """
         with connect_read() as conn:
             cur = conn.execute(

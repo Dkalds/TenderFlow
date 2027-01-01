@@ -101,7 +101,7 @@ def revisar_solicitud(solicitud_id: int, *, ultimo_intento: bool, reintento: boo
     if resultado == "no_pendiente":
         return resultado
     motivo = _MOTIVOS.get(resultado)
-    if motivo is None and not _avisar_a_la_persona(email, empresa, sin_tope=a_medias):
+    if motivo is None and not _avisar_a_la_persona(email, sin_tope=a_medias):
         motivo = _MOTIVOS["aviso_no_enviado"]
     if motivo is not None:
         avisar_operador_de_solicitud(
@@ -197,7 +197,7 @@ def _motivo_para_no_conceder(email: str) -> str | None:
     return None
 
 
-def _avisar_a_la_persona(email: str, empresa: str | None, *, sin_tope: bool) -> bool:
+def _avisar_a_la_persona(email: str, *, sin_tope: bool) -> bool:
     """Le escribe que ya puede entrar, una vez al día por dirección como mucho.
 
     El formulario es anónimo: sin este tope, mandarlo en bucle con la dirección
@@ -214,4 +214,4 @@ def _avisar_a_la_persona(email: str, empresa: str | None, *, sin_tope: bool) -> 
         abierto_si_falla=True,
     ):
         return True
-    return notificar_acceso_concedido(email=email, empresa=empresa)
+    return notificar_acceso_concedido(email=email)

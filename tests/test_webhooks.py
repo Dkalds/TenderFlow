@@ -13,7 +13,9 @@ import pytest
 from config import settings
 from db import webhooks as wh
 from db.database import connect
+from db.events import append_domain_event, count_pending_events
 from db.repositories.webhooks import WebhookRepository, crear_entrega, pendientes_de_reintento
+from scheduler.jobs import event_dispatch
 from shared import crypto
 
 _CLAVE = "clave-maestra-de-prueba-32-caracteres!!"  # pragma: allowlist secret
@@ -110,6 +112,26 @@ def test_un_webhook_legacy_sale_de_la_rotacion_derivado(monkeypatch):
     assert repo.get_secret(webhook_id) == rotado != en_claro
 
 
+def test_sin_la_clave_maestra_no_sale_nada_y_la_entrega_espera(post, monkeypatch):
+    _poner_clave(monkeypatch, _CLAVE)
+    webhook_id, _ = _crear()
+    post.return_value.status_code = 503
+    assert _entregar(webhook_id) is False
+    (pendiente,) = pendientes_de_reintento(ahora="2999-01-01T00:00:00+00:00")
+    post.reset_mock()
+
+    _poner_clave(monkeypatch, "")  # el proceso que despacha no la tiene
+    with pytest.raises(ValueError, match="master_key"):
+        _entregar(webhook_id)
+    assert wh.reenviar(pendiente) is False
+    assert repo.get_secret(webhook_id) is None
+
+    post.assert_not_called()
+    # Ni gasta intentos ni cuenta como fallo del receptor: sale cuando haya clave.
+    assert pendientes_de_reintento(ahora="2999-01-01T00:00:00+00:00") == [pendiente]
+    assert _leer(webhook_id)["failure_count"] == 0
+
+
 def test_rotar_fuera_de_la_organizacion_no_encuentra_la_fila():
     webhook_id, _ = _crear(organization_id=11)
     assert repo.rotate_secret(webhook_id, organization_id=12) is None
@@ -134,15 +156,42 @@ def test_un_destino_privado_se_rechaza_tambien_al_entregar(post, url):
 
 @pytest.mark.parametrize("entorno", ["prod", "staging"])
 def test_sin_lista_de_hosts_no_sale_nada_en_produccion(post, monkeypatch, entorno):
-    """Con la lista vacía, la validación de URL aceptaría cualquier host público."""
+    """Ni lo nuevo ni lo que ya esperaba: las dos salidas leen la misma lista."""
     webhook_id, _ = _crear()
+    post.return_value.status_code = 503
+    assert _entregar(webhook_id) is False
+    (pendiente,) = pendientes_de_reintento(ahora="2999-01-01T00:00:00+00:00")
+    post.reset_mock()
     monkeypatch.setattr(settings, "WEBHOOK_ALLOWED_HOSTS", "")
     monkeypatch.setattr(settings, "ENV", entorno)
 
-    assert _entregar(webhook_id) is False
+    with pytest.raises(ValueError, match="WEBHOOK_ALLOWED_HOSTS"):
+        _entregar(webhook_id)
+    assert wh.reenviar(pendiente) is False
+
     post.assert_not_called()
-    # Tampoco queda en cola: el reintento la sacaría después.
-    assert pendientes_de_reintento(ahora="2999-01-01T00:00:00+00:00") == []
+    # Ni gasta intentos ni cuenta como fallo del receptor.
+    assert pendientes_de_reintento(ahora="2999-01-01T00:00:00+00:00") == [pendiente]
+    assert _leer(webhook_id)["failure_count"] == 0
+
+
+def test_sin_lista_de_hosts_el_evento_espera_y_sale_cuando_la_hay(post, monkeypatch):
+    """Los reparte el proceso que toque: a uno mal configurado no se le pierde ninguno."""
+    webhook_id, _ = _crear(event_types=["ficha.extraida"])
+    for i in range(wh._MAX_FAILURES_BEFORE_DISABLE):
+        append_domain_event("ficha.extraida", f"LIC-{i}", "licitacion", {"id_externo": f"LIC-{i}"})
+    monkeypatch.setattr(settings, "ENV", "prod")
+    monkeypatch.setattr(settings, "WEBHOOK_ALLOWED_HOSTS", "")
+
+    event_dispatch.dispatch_pending()
+    post.assert_not_called()
+    assert count_pending_events() == wh._MAX_FAILURES_BEFORE_DISABLE
+    assert _leer(webhook_id)["active"] == 1
+
+    monkeypatch.setattr(settings, "WEBHOOK_ALLOWED_HOSTS", "example.com")
+    event_dispatch.dispatch_pending()
+    assert post.call_count == wh._MAX_FAILURES_BEFORE_DISABLE
+    assert count_pending_events() == 0
 
 
 def test_los_reintentos_van_por_turnos_de_organizacion():
@@ -197,6 +246,23 @@ def test_el_reintento_reenvia_la_misma_entrega_con_su_sello_original(post, monke
             "SELECT estado, intentos FROM webhook_deliveries WHERE id = %s", (entrega["id"],)
         ).fetchone()
     assert tuple(estado) == ("delivered", 2)
+
+
+def test_un_webhook_desactivado_no_recibe_lo_que_quedo_pendiente(post):
+    """Quien lo apaga deja de mandar datos a esa dirección, también por el reintento."""
+    webhook_id, _ = _crear()
+    post.return_value.status_code = 503
+    assert _entregar(webhook_id) is False
+    (pendiente,) = pendientes_de_reintento(ahora="2999-01-01T00:00:00+00:00")
+    post.reset_mock()
+    repo.update(webhook_id, name=None, url=None, event_types=None, active=False)
+
+    assert wh.reenviar(pendiente) is False
+
+    post.assert_not_called()
+    assert pendientes_de_reintento(ahora="2999-01-01T00:00:00+00:00") == []
+    # En el historial, para poder reenviarla a mano si se vuelve a activar.
+    assert [e["estado"] for e in repo.list_deliveries(webhook_id)] == ["failed"]
 
 
 def test_los_fallos_seguidos_desactivan_el_webhook_y_un_exito_los_borra():

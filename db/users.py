@@ -5,8 +5,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TypedDict
 
+from db.access_grants import anotar_olvido, olvidar_correo
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.organizations import OrganizationRepository
 from observability.mailer import MotivoSupresion
 
 
@@ -265,13 +267,22 @@ def get_active_user_by_id(user_id: int) -> UsuarioActivo | None:
     return filas[0] if filas else None
 
 
-def get_user_by_email(email: str, *, include_deactivated: bool = False) -> UsuarioPorEmail | None:
-    """Busca usuario por email (pool de lectura, como :func:`get_user_by_id`)."""
+def get_user_by_email(
+    email: str, *, include_deactivated: bool = False, o_en_minusculas: bool = False
+) -> UsuarioPorEmail | None:
+    """Busca usuario por email (pool de lectura, como :func:`get_user_by_id`).
+
+    Con ``o_en_minusculas``, si no hay cuenta con el correo tal cual vale la que lo tenga
+    en minúsculas. Las dos formas van en una sola consulta para que el login haga el mismo
+    trabajo haya o no cuenta.
+    """
+    formas = [email, email.strip().lower()] if o_en_minusculas else [email]
+    sql = f"SELECT {_COLUMNAS_POR_EMAIL} FROM users WHERE email = ANY(%s)"
+    if not include_deactivated:
+        sql += " AND deactivated_at IS NULL"
     with connect_read() as c:
-        sql = f"SELECT {_COLUMNAS_POR_EMAIL} FROM users WHERE email = %s"
-        if not include_deactivated:
-            sql += " AND deactivated_at IS NULL"
-        filas = typed_rows(UsuarioPorEmail, rows_to_dicts(c.execute(sql, (email,))))
+        cur = c.execute(sql + " ORDER BY (email = %s) DESC LIMIT 1", (formas, email))
+        filas = typed_rows(UsuarioPorEmail, rows_to_dicts(cur))
     return filas[0] if filas else None
 
 
@@ -429,19 +440,31 @@ def ultimo_uso(user_id: int) -> str | None:
 
 
 def deactivate_user(user_id: int) -> None:
-    """Soft-delete: marca deactivated_at sin borrar datos ni audit trail."""
+    """Soft-delete: marca deactivated_at sin borrar datos ni audit trail.
+
+    Sus webhooks quedan inactivos y sus invitaciones pendientes, anuladas: ya no
+    hay quien responda de ellos. Tampoco conserva el rol de administrador.
+    Reactivar la cuenta no recupera nada de eso.
+    """
     with connect() as c:
         c.execute(
-            "UPDATE users SET deactivated_at = %s WHERE id = %s AND deactivated_at IS NULL",
+            "UPDATE users SET deactivated_at = COALESCE(deactivated_at, %s), "
+            "is_admin = 0, admin_granted_by = NULL WHERE id = %s",
             (now_utc_iso(), user_id),
         )
+        OrganizationRepository.retirar_huellas_de_gestor(c, user_id)
 
 
 def reactivate_user(user_id: int) -> None:
-    """Revierte un soft-delete (operación administrativa)."""
+    """Revierte un soft-delete (operación administrativa).
+
+    Vuelve sin el rol de administrador aunque la baja no se lo quitara: darlo es
+    una decisión aparte.
+    """
     with connect() as c:
         c.execute(
-            "UPDATE users SET deactivated_at = NULL WHERE id = %s",
+            "UPDATE users SET deactivated_at = NULL, is_admin = 0, admin_granted_by = NULL "
+            "WHERE id = %s AND deactivated_at IS NOT NULL",
             (user_id,),
         )
 
@@ -449,15 +472,20 @@ def reactivate_user(user_id: int) -> None:
 def anonymize_user(user_id: int) -> None:
     """Anonimiza PII del usuario (GDPR Art.17 erasure).
 
-    - Desactiva la cuenta si no lo estaba.
+    - Desactiva la cuenta si no lo estaba, y con ella sus webhooks, sus invitaciones
+      pendientes y su rol de administrador.
     - Nullifica email, display_name, cargo, oauth_sub y password_hash en users.
     - Nullifica email en access_log.
+    - Revoca la concesión de acceso a ese correo y borra la dirección de ella, salvo
+      que quede otra cuenta con el mismo.
     - Conserva el esqueleto de auditoría (user_id, auth_method, logged_in_at).
     """
+    concesion: int | None = None
     with connect() as c:
+        fila = c.execute("SELECT email FROM users WHERE id = %s FOR UPDATE", (user_id,)).fetchone()
         c.execute(
             "UPDATE users SET email = NULL, display_name = NULL, cargo = NULL, oauth_sub = NULL, "
-            "password_hash = NULL, "
+            "password_hash = NULL, is_admin = 0, admin_granted_by = NULL, "
             "deactivated_at = COALESCE(deactivated_at, %s) WHERE id = %s",
             (now_utc_iso(), user_id),
         )
@@ -465,6 +493,19 @@ def anonymize_user(user_id: int) -> None:
             "UPDATE access_log SET email = NULL WHERE user_id = %s",
             (user_id,),
         )
+        OrganizationRepository.retirar_huellas_de_gestor(c, user_id)
+        # `users.email` distingue mayúsculas y la concesión no: vale para las dos cuentas.
+        if (
+            fila
+            and fila[0]
+            and not c.execute(
+                "SELECT 1 FROM users WHERE lower(btrim(email)) = lower(btrim(%s)) LIMIT 1",
+                (fila[0],),
+            ).fetchone()
+        ):
+            concesion = olvidar_correo(c, str(fila[0]))
+    if concesion is not None:
+        anotar_olvido(concesion)
 
 
 def log_access(

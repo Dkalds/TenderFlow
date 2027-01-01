@@ -113,6 +113,14 @@ describe("reportError · envío al backend", () => {
     window.history.replaceState({}, "", "/");
   });
 
+  it("del dossier compartido envía la pantalla, no el enlace", () => {
+    window.history.replaceState({}, "", "/compartido/SECRETO");
+    reportError("Ctx", new Error("boom"));
+    expect(cuerpoEnviado().path).toBe("/compartido/[token]");
+    expect(crudoEnviado()).not.toContain("SECRETO");
+    window.history.replaceState({}, "", "/");
+  });
+
   it("deduplica el mismo error, en los dos destinos, hasta que pasa la ventana", () => {
     vi.useFakeTimers();
     for (let i = 0; i < 500; i += 1) reportError("Ctx", new Error("el mismo de siempre"));

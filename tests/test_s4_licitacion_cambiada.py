@@ -17,10 +17,11 @@ from db.events import count_pending_events, pending_events
 from scheduler.jobs import event_dispatch
 from services import contract_events
 from services.contract_events import derive_new_events
+from shared.events import CATALOGO
 from shared.identity import user_key_from_email
 from tests.escenarios import sembrar_licitacion
 from tests.recorridos import insertar
-from tests.usuarios import crear_usuario_con_organizacion
+from tests.usuarios import crear_miembro, crear_organizacion
 
 _ID = "S4-CAMBIO-1"
 _ID_NO_SEGUIDO = "S4-CAMBIO-SIN-SEGUIDOR"
@@ -31,7 +32,9 @@ class Seguidora(NamedTuple):
     user_id: int
     organization_id: int
 
-    def seguir(self, id_externo: str = _ID, *, user_key: str | None = None) -> None:
+    def seguir(
+        self, id_externo: str = _ID, *, user_key: str | None = None, visibility: str = "private"
+    ) -> None:
         """Favorito anterior al backfill: solo con la clave que da el correo, sin
         ``user_id``. La consulta de seguidores tiene que resolverlo al id
         (``clave_legada_de_usuario``, v181)."""
@@ -41,14 +44,17 @@ class Seguidora(NamedTuple):
             id_externo=id_externo,
             created_at="2026-09-01",
             organization_id=self.organization_id,
+            visibility=visibility,
         )
 
-    def abrir_oportunidad(self, id_externo: str = _ID, *, status: str = "identified") -> None:
+    def abrir_oportunidad(
+        self, id_externo: str = _ID, *, status: str = "identified", con_responsable: bool = True
+    ) -> None:
         insertar(
             "pursuits",
             organization_id=self.organization_id,
             licitacion_id=id_externo,
-            responsible_user_id=self.user_id,
+            responsible_user_id=self.user_id if con_responsable else None,
             status=status,
             created_at="2026-09-01",
             updated_at="2026-09-01",
@@ -61,7 +67,8 @@ class Seguidora(NamedTuple):
 
 
 def _alta(email: str) -> Seguidora:
-    return Seguidora(email, *crear_usuario_con_organizacion(email))
+    equipo = crear_organizacion(f"equipo-de-{email.partition('@')[0]}")
+    return Seguidora(email, crear_miembro(equipo, email), equipo)
 
 
 def _lic(id_externo: str) -> None:
@@ -163,6 +170,61 @@ def test_dos_organizaciones_que_siguen_el_expediente_reciben_cada_una_su_evento(
     assert {e["organization_id"]: e["payload"]["seguidores"] for e in eventos} == {
         s.organization_id: [s.como_seguidor] for s in (ana, bea)
     }
+
+
+@pytest.mark.parametrize(
+    "baja",
+    [
+        "UPDATE organization_memberships SET status = 'revoked' WHERE user_id = %s",
+        "DELETE FROM organization_memberships WHERE user_id = %s",
+        "UPDATE users SET deactivated_at = now()::text WHERE id = %s",
+    ],
+    ids=["revocada", "sin-membresia", "cuenta-cerrada"],
+)
+def test_el_favorito_de_quien_ya_no_esta_en_el_equipo_no_cuenta_como_seguimiento(ana, db, baja):
+    """Nadie del equipo lo sigue ya: su webhook tampoco tiene que recibir el cambio."""
+    ana.seguir()
+    _historial()
+    with db.connect() as c:
+        c.execute(baja, (ana.user_id,))
+
+    derive_new_events()
+
+    assert _eventos_de_cambio() == []
+
+
+@pytest.mark.parametrize(
+    ("caso", "sale_al_equipo"),
+    [
+        ("privado", False),
+        ("privado y oportunidad cerrada", False),
+        ("compartido", True),
+        ("privado y otro compartido", True),
+        ("privado y oportunidad abierta", True),
+        ("privado y oportunidad sin responsable", True),
+    ],
+)
+def test_lo_que_solo_se_sigue_en_privado_no_sale_al_equipo(ana, caso, sale_al_equipo):
+    """A quien lo sigue le llega siempre a su campana; el webhook es de toda la organización."""
+    ana.seguir(visibility="organization" if caso == "compartido" else "private")
+    if "otro" in caso:
+        bea = crear_miembro(ana.organization_id, "s4-companera@example.test")
+        Seguidora("s4-companera@example.test", bea, ana.organization_id).seguir(
+            visibility="organization"
+        )
+    if "oportunidad" in caso:
+        ana.abrir_oportunidad(
+            status="lost" if "cerrada" in caso else "identified",
+            con_responsable="sin responsable" not in caso,
+        )
+    _historial()
+
+    derive_new_events()
+
+    [evento] = _eventos_de_cambio()
+    spec = CATALOGO["licitacion.cambiada"]
+    assert event_dispatch._sale_al_equipo(evento, spec) is sale_al_equipo
+    assert ana.como_seguidor in evento["payload"]["seguidores"]
 
 
 def test_los_seguidores_del_lote_salen_de_una_sola_consulta(ana, monkeypatch):

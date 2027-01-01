@@ -321,14 +321,23 @@ class WebhookRepository:
         active: bool | None,
         formato: str | None = None,
         organization_id: int | None = None,
+        actor_id: int | None = None,
     ) -> bool:
         """Actualiza campos opcionales. Devuelve True si encontró el registro.
 
         ``organization_id`` acota **a qué fila** se aplica el update, no la
         cambia: un webhook no se muda de organización, se borra y se crea.
+        ``actor_id`` pasa a ser su autor si cambia la URL o lo reactiva: al dejar el
+        equipo se apagan los webhooks de cuyo destino responde esa persona.
         """
         sets: list[str] = []
         params: list[object] = []
+        if actor_id is not None and (url is not None or active):
+            # Postgres compara con la fila de antes, y con NULL ninguna de las dos se cumple.
+            sets.append(
+                "created_by = CASE WHEN url <> %s OR (%s AND active = 0) THEN %s ELSE created_by END"
+            )
+            params.extend((url, bool(active), actor_id))
         if name is not None:
             sets.append("name = %s")
             params.append(name)
@@ -358,7 +367,7 @@ class WebhookRepository:
     def get_secret(self, webhook_id: int) -> str | None:
         """Get the effective signing secret for a webhook.
 
-        For derived secrets, re-derives from the master key.
+        For derived secrets, re-derives from the master key (``None`` without it).
         For legacy secrets, returns the stored value.
         """
         with connect_read() as c:
@@ -368,8 +377,7 @@ class WebhookRepository:
         stored = str(row[0])
         if is_derived_secret(stored):
             master_key = _get_webhook_master_key()
-            if master_key:
-                return resolve_derived_secret(master_key, webhook_id, stored)
+            return resolve_derived_secret(master_key, webhook_id, stored) if master_key else None
         return stored
 
     def rotate_secret(

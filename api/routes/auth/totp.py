@@ -7,7 +7,7 @@ import re
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field, field_validator
 
-from api.concurrency import run_db
+from api.concurrency import run_db, run_kdf
 from api.routes.auth.comun import require_csrf, require_csrf_pending_mfa
 from config import settings
 from db.audit import log_event
@@ -161,7 +161,8 @@ async def confirm_totp(
         clear_mfa_attempts(user_id)
         return generate_recovery_codes(user_id)
 
-    recovery_codes = await run_db(_confirm)
+    # Cada código de recuperación se guarda con su argon2, como una contraseña.
+    recovery_codes = await run_kdf(_confirm)
     await run_db(
         log_event,
         event_type=AUTH_TOTP_ENABLED,
@@ -205,7 +206,8 @@ async def verify_totp_login(
         mark_session_mfa_verified(str(user["session_token"]))
         clear_mfa_attempts(user_id)
 
-    await run_db(_verify)
+    # El código del autenticador no se compara con argon2: no espera hueco.
+    await (run_kdf if len(body.code) == 16 else run_db)(_verify)
     return StatusOk(status="ok")
 
 
@@ -253,7 +255,7 @@ async def regenerate_recovery_codes(
         clear_mfa_attempts(user_id)
         return generate_recovery_codes(user_id)
 
-    recovery_codes = await run_db(_regenerar)
+    recovery_codes = await run_kdf(_regenerar)
     await run_db(
         log_event,
         event_type=AUTH_TOTP_RECOVERY_REGENERATED,
@@ -311,7 +313,7 @@ async def remove_totp(
         delete_totp(user_id)
         clear_mfa_attempts(user_id)
 
-    await run_db(_remove)
+    await (run_kdf if len(body.code) == 16 else run_db)(_remove)
     await run_db(
         log_event,
         event_type=AUTH_TOTP_DISABLED,

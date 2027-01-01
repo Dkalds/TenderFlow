@@ -18,6 +18,7 @@ from psycopg.errors import QueryCanceled
 from pydantic import TypeAdapter
 
 from api import errores_registrados
+from db.repositories.api_keys import TopeDeClavesError
 from db.repositories.feedback import TopeDeReportesAlcanzado
 from db.repositories.watchlist_rules import TopeDeReglasAlcanzado
 from llm.budget import IAApagada, LLMBudgetExceeded
@@ -60,6 +61,7 @@ _ESTADO_DEL_RECHAZO: dict[type[Exception], int] = {
     TopeDeReglasAlcanzado: 409,
     TopeDeReportesAlcanzado: 409,
     CuotaDeJobsExcedida: 429,
+    TopeDeClavesError: 409,
 }
 
 #: Media type de todo error de la API (RFC 9457).
