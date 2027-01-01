@@ -79,7 +79,7 @@ export function leerFicha(valor: unknown): Ficha | null {
   return Object.fromEntries(validos) as Ficha;
 }
 
-const SECTOR: Record<NonNullable<Schemas["Ficha"]["sector"]>, string> = {
+export const SECTOR: Record<NonNullable<Schemas["Ficha"]["sector"]>, string> = {
   administracion_general: "Administración general",
   defensa: "Defensa",
   seguridad: "Seguridad",
@@ -145,6 +145,9 @@ const enPalabras = (mapa: Record<string, string>, valor: string) => (Object.hasO
  */
 const CUALQUIER_BAJA = -100;
 const CUALQUIER_IMPORTE = 0.01;
+
+/** La baja mínima que se pidió de verdad. */
+export const bajaMinima = ({ baja_min }: Ficha) => (baja_min == null || baja_min === CUALQUIER_BAJA ? null : baja_min);
 
 /** Un chip por filtro, en el orden en que se lee la pregunta. */
 export function chipsDeFicha(f: Ficha, etiquetaProcedimiento: (codigo: string) => string): ChipFicha[] {
