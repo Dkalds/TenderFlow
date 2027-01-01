@@ -1,21 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
+  aFila,
   conTramo,
   conValor,
   diaNumero,
-  escribirFiltros,
-  leerFiltros,
   pasa,
-  PARAMETROS_FILTROS,
   puestos,
   SIN_DATO,
   SIN_FILTROS,
+  sinDecirProvincia,
   sinPuesto,
   type Columna,
   type Filtros,
 } from "../filtros";
+import { escribirFiltros, leerFiltros, PARAMETROS_FILTROS } from "../filtros-url";
 import { casillasDe, escalaDe, repartoDe, tramoEntre, tramoMovido, valoresALaVista, valoresDe } from "../repartos";
-import { FILAS, HOY, ids } from "./fixtures";
+import { FILAS, HOY, ids, licitacion } from "./fixtures";
 
 const quedan = (filtros: Filtros, salvo?: Columna) => ids(FILAS.filter((f) => pasa(f, filtros, salvo)));
 const deUrl = (url: string) => {
@@ -61,6 +61,44 @@ describe("filtrar", () => {
   });
 });
 
+describe("la comunidad y la provincia son un solo filtro", () => {
+  const CATALANAS = new Set(["Barcelona", "Girona"]);
+  const en = (id: string, ccaa: string | null, provincia: string | null, suyas?: ReadonlySet<string>) =>
+    aFila(licitacion({ id_externo: id, ccaa, provincia }), suyas);
+  const LUGARES = [
+    en("b", "Cataluña", "Barcelona", CATALANAS),
+    en("g", "Cataluña", "Girona", CATALANAS),
+    en("x", "Cataluña", null, CATALANAS),
+    en("m", "Madrid", "Madrid", new Set(["Madrid"])),
+    en("v", "Aragón", "Huesca", new Set(["Huesca"])),
+  ];
+  const elegir = (...valores: ["ccaa" | "provincia", string][]) =>
+    valores.reduce((filtros, [d, valor]) => conValor(filtros, d, valor, "alterna"), SIN_FILTROS);
+  const salen = (...valores: ["ccaa" | "provincia", string][]) =>
+    ids(LUGARES.filter((fila) => pasa(fila, elegir(...valores))));
+
+  it("una provincia acota la suya y se suma a las demás", () => {
+    expect(salen(["ccaa", "Cataluña"])).toBe("bgx");
+    expect(salen(["ccaa", "Cataluña"], ["provincia", "Barcelona"])).toBe("b");
+    expect(salen(["ccaa", "Madrid"], ["provincia", "Barcelona"])).toBe("bm");
+    expect(salen(["ccaa", "Cataluña"], ["ccaa", "Madrid"], ["provincia", "Barcelona"])).toBe("bm");
+  });
+
+  it("dice cuántas deja fuera por no decir su provincia, y eligiéndolo entran", () => {
+    const barcelona = elegir(["ccaa", "Cataluña"], ["provincia", "Barcelona"]);
+    expect(sinDecirProvincia(LUGARES, barcelona)).toEqual({ n: 1, comunidades: ["Cataluña"] });
+    expect(salen(["ccaa", "Cataluña"], ["provincia", "Barcelona"], ["provincia", SIN_DATO])).toBe("bx");
+    expect(sinDecirProvincia(LUGARES, conValor(barcelona, "provincia", SIN_DATO, "excluye"))).toBeNull();
+    expect(sinDecirProvincia(LUGARES, elegir(["ccaa", "Cataluña"]))).toBeNull();
+  });
+
+  it("en la lista de provincias, primero las de la comunidad elegida", () => {
+    const orden = (filtros: Filtros) => valoresDe(LUGARES, filtros, "provincia").map((v) => v.valor);
+    expect(orden(SIN_FILTROS)[1]).toBe("Barcelona");
+    expect(orden(elegir(["ccaa", "Madrid"]))[0]).toBe("Madrid");
+  });
+});
+
 describe("la URL", () => {
   it("ida y vuelta, con comas en el órgano y el «sin dato» aparte", () => {
     let f = conValor(SIN_FILTROS, "organo", "Correos y Telégrafos, S.A.", "alterna");
@@ -95,6 +133,14 @@ describe("los repartos de la cabecera", () => {
     const f = conValor(conValor(SIN_FILTROS, "tecnologia", "SAP", "solo"), "ccaa", "Cataluña", "solo");
     const tecnologias = Object.fromEntries(valoresDe(FILAS, f, "tecnologia").map((v) => [v.valor, [v.n, v.total]]));
     expect(tecnologias).toEqual({ SAP: [1, 2], ORACLE: [1, 1], MICROSOFT: [1, 1], [SIN_DATO]: [0, 1] });
+  });
+
+  it("con un texto buscado, solo cuentan las que casan, sin cambiar los valores que hay", () => {
+    const sap = valoresDe(FILAS, SIN_FILTROS, "tecnologia", new Set(["b"])).find((v) => v.valor === "SAP")!;
+    expect([sap.n, sap.total]).toEqual([1, 2]);
+    const escala = escalaDe("importe", HOY, FILAS, String);
+    const { total, ahora } = repartoDe(FILAS, SIN_FILTROS, "importe", escala, new Set(["b"]));
+    expect([total, ahora].map((cubos) => cubos.reduce((a, b) => a + b))).toEqual([3, 1]);
   });
 
   it("lo excluido en la misma columna sí cuenta: dice las que saldrían al pulsar", () => {

@@ -1,6 +1,16 @@
 /** Ordenar y agrupar lo que está en plazo. Funciones puras, sin React. */
 import { formatDia, formatNumber } from "@/lib/utils";
-import { diaDeNumero, esDimension, SIN_DATO, type Columna, type Dimension, type Fila } from "./filtros";
+import {
+  conTramo,
+  conValor,
+  diaDeNumero,
+  esDimension,
+  SIN_DATO,
+  type Columna,
+  type Dimension,
+  type Fila,
+  type Filtros,
+} from "./filtros";
 
 /** Las columnas de la tabla: las de los filtros y el título. */
 export type ColumnaTabla = "titulo" | Columna;
@@ -14,7 +24,7 @@ export interface Orden {
 export const ORDEN_INICIAL: readonly Orden[] = [{ por: "score", desc: true }];
 
 /** Hacia dónde ordena el primer clic: en estas, lo que se busca está arriba del todo. */
-const EMPIEZA_DESC: ReadonlySet<ColumnaTabla> = new Set(["importe", "score", "publicacion"]);
+export const EMPIEZA_DESC: ReadonlySet<ColumnaTabla> = new Set(["importe", "score", "publicacion"]);
 
 /** Los rótulos de cada valor (`SAP`, `Servicios`), que es por lo que se ordena y no por el código. */
 export type RotuloValor = (d: Dimension, valor: string) => string;
@@ -63,6 +73,8 @@ function claveDe(fila: Fila, por: ColumnaTabla, rotulo: RotuloValor): string | n
 export function ordenar(filas: readonly Fila[], orden: readonly Orden[], rotulo: RotuloValor): Fila[] {
   const claves = new Map(filas.map((f) => [f, orden.map((o) => claveDe(f, o.por, rotulo))]));
   const cierre = (f: Fila) => f.medidas.cierre ?? Infinity;
+  // Sin hora publicada, detrás de las que la tienen ese mismo día.
+  const hora = (f: Fila) => f.cierra ?? Infinity;
   return [...filas].sort((a, b) => {
     const [x, y] = [claves.get(a)!, claves.get(b)!];
     for (let i = 0; i < orden.length; i += 1) {
@@ -73,14 +85,24 @@ export function ordenar(filas: readonly Fila[], orden: readonly Orden[], rotulo:
       const dif = typeof p === "number" && typeof q === "number" ? p - q : comparador.compare(String(p), String(q));
       if (dif) return orden[i].desc ? -dif : dif;
     }
-    return cierre(a) - cierre(b) || a.id.localeCompare(b.id);
+    // `Infinity - Infinity` no es un número, y pasa al siguiente criterio.
+    return cierre(a) - cierre(b) || hora(a) - hora(b) || a.id.localeCompare(b.id);
   });
 }
 
 // ── Agrupar ──────────────────────────────────────────────────────────────
 
-export const GRUPOS = ["cierre", "tecnologia", "ccaa", "organo", "score", "tipo", "procedimiento"] as const;
+export const GRUPOS = ["cierre", "importe", "tecnologia", "ccaa", "organo", "score", "tipo", "procedimiento"] as const;
 export type AgruparPor = (typeof GRUPOS)[number];
+
+/** Los grupos por importe: desde cuánto y cómo se llaman. Lo más grande, arriba. */
+const IMPORTES: readonly (readonly [number, string])[] = [
+  [5e6, "5 M € o más"],
+  [1e6, "De 1 a 5 M €"],
+  [5e5, "De 500 mil a 1 M €"],
+  [1e5, "De 100 a 500 mil €"],
+  [0, "Menos de 100 mil €"],
+];
 
 export function leerGrupo(texto: string | null | undefined): AgruparPor | null {
   return GRUPOS.find((g) => g === texto) ?? null;
@@ -94,6 +116,25 @@ export interface Grupo {
   mediana: number | null;
   primerCierre: number | null;
   calientes: number;
+  /** Los filtros que dejan solo este grupo; `null` si no hay ninguno que lo diga. */
+  solo: ((filtros: Filtros) => Filtros) | null;
+}
+
+/** El filtro que deja solo un grupo. */
+function soloEl(por: AgruparPor, clave: string, filas: readonly Fila[]): Grupo["solo"] {
+  if (por === "importe") {
+    const i = IMPORTES.findIndex(([, titulo]) => titulo === clave);
+    if (i < 0) return null;
+    // Hasta el céntimo de antes: el tramo siguiente empieza en la cifra redonda.
+    return (filtros) => conTramo(filtros, por, [IMPORTES[i][0] || null, i ? IMPORTES[i - 1][0] - 0.01 : null]);
+  }
+  if (por === "cierre") {
+    const dias = filas.flatMap((fila) => fila.medidas.cierre ?? []);
+    if (!dias.length) return null;
+    return (filtros) => conTramo(filtros, por, [Math.min(...dias), Math.max(...dias)]);
+  }
+  // La banda del Score no sale solo de los puntos: no hay tramo que la diga.
+  return por === "score" ? null : (filtros) => conValor(filtros, por, clave, "solo");
 }
 
 /** La mediana: con un número par de importes, la media de los dos del centro. */
@@ -146,6 +187,11 @@ export function agrupar(filas: readonly Fila[], por: AgruparPor, hoy: number, ro
     if (por === "cierre") {
       const [orden, titulo] = semanaDeCierre(fila.medidas.cierre, hoy);
       meter(titulo, orden, titulo, fila);
+    } else if (por === "importe") {
+      const { importe } = fila.medidas;
+      const i = importe == null ? IMPORTES.length : IMPORTES.findIndex(([desde]) => importe >= desde);
+      const titulo = IMPORTES[i]?.[1] ?? "Sin importe";
+      meter(titulo, i, titulo, fila);
     } else if (por === "score") {
       const banda = fila.lic.band ?? "Sin puntuar";
       const i = BANDAS.indexOf(banda);
@@ -173,6 +219,7 @@ export function agrupar(filas: readonly Fila[], por: AgruparPor, hoy: number, ro
         // Agrupado por cierre lo dice ya el título.
         primerCierre: cierres.length && por !== "cierre" ? Math.min(...cierres) : null,
         calientes: g.filas.filter((f) => f.lic.band === "Caliente").length,
+        solo: soloEl(por, clave, g.filas),
       };
     });
 }

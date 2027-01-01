@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { conTramo, conValor, diaDeNumero, MAGNITUDES, SIN_DATO, SIN_FILTROS, type Filtros } from "../filtros";
 import { EJEMPLOS } from "../ejemplos";
-import { leerFrase, sumarLectura, terminosDe } from "../frase";
+import { leerFrase, sumarLectura } from "../frase";
+import { completar, terminosDe } from "../terminos";
 import { tramoEnPalabras, trozos } from "../titular";
 import { HOY, rotulo } from "./fixtures";
 
@@ -77,7 +78,17 @@ describe("leer una frase", () => {
     ["las calientes", "con Score de 75 o más"],
     ["publicadas en los últimos 7 días", "publicadas desde el 24 dic"],
     ["servicios de nómina", "de Servicios de RRHH_NOMINA"],
+    ["con un presupuesto de más de 100 mil euros", "de 100 mil € o más"],
+    ["importe superior a 2 millones", "de 2 M € o más"],
+    ["de 100 a 300 mil euros", "de entre 100 mil € y 300 mil €"],
+    ["por debajo de 50 mil", "de hasta 50 mil €"],
   ])("«%s»", (frase, esperado) => expect(dicho(frase)).toBe(esperado));
+
+  it("un año no es un importe, y un importe que parece un año sí lo es si dice su moneda", () => {
+    expect(lee("SAP 2026 a 2027").filtros).toMatchObject({ q: "2026 2027", tramos: { importe: [null, null] } });
+    expect(lee("desde 2027 Madrid").filtros.tramos.importe).toEqual([null, null]);
+    expect(lee("más de 2000 €").filtros.tramos.importe).toEqual([2000, null]);
+  });
 
   it.each([
     ["cierran hoy", [null, "2026-12-31"]],
@@ -101,6 +112,11 @@ describe("leer una frase", () => {
     // Antes de hoy no hay nada en plazo: es el del año que viene, como con cualquier día pasado.
     ["antes del 31 de diciembre", [null, "2027-12-30"]],
     ["antes del 1 de enero", [null, "2026-12-31"]],
+    // Hoy es jueves: el próximo es el primero que venga, hoy incluido.
+    ["que cierren el viernes", ["2027-01-01", "2027-01-01"]],
+    ["el jueves", ["2026-12-31", "2026-12-31"]],
+    ["antes del jueves", [null, "2027-01-06"]],
+    ["hasta el miércoles", [null, "2027-01-06"]],
   ])("el plazo de «%s»", (frase, esperado) => expect(cierre(frase)).toEqual(esperado));
 
   it.each(["en menos de 15 días SAP", "en 15 días o menos SAP"])(
@@ -121,6 +137,23 @@ describe("leer una frase", () => {
   });
 });
 
+describe("completar lo que se escribe", () => {
+  const propone = (frase: string, peso = () => 0) => completar(frase, TERMINOS, peso).map(({ valor }) => valor);
+
+  it("propone por el final de la frase y dice desde dónde se sustituye", () => {
+    expect(completar("SAP en arag", TERMINOS, () => 0)).toEqual([{ d: "ccaa", valor: "Aragón", desde: 7 }]);
+  });
+
+  it("primero lo que empieza así, y el trozo más largo que case", () => {
+    expect(propone("ma")).toEqual(["Comunidad de Madrid", "Ayuntamiento de Madrid"]);
+    expect(propone("ayuntamiento de ma")[0]).toBe("Ayuntamiento de Madrid");
+  });
+
+  it("no propone lo que ya está escrito entero, ni con una letra o una palabra vacía", () => {
+    expect([propone("sap"), propone("s"), propone("de"), propone("")]).toEqual([[], [], [], []]);
+  });
+});
+
 describe("sumar a lo que ya había", () => {
   const antes = conValor(conTramo(SIN_FILTROS, "importe", [1e5, null]), "ccaa", "Aragón", "solo");
 
@@ -128,6 +161,12 @@ describe("sumar a lo que ya había", () => {
     const f = sumarLectura(antes, lee("cataluña sin aragón, menos de 50 mil"));
     expect(f.cortes.ccaa).toEqual({ si: ["Cataluña"], no: ["Aragón"] });
     expect(f.tramos.importe).toEqual([null, 50_000]);
+  });
+
+  it("el texto nuevo sustituye al de antes, y sin texto nuevo se queda el que había", () => {
+    const conTexto = { ...antes, q: "salesfroce" };
+    expect(sumarLectura(conTexto, lee("licencias")).q).toBe("licencias");
+    expect(sumarLectura(conTexto, lee("en Cataluña")).q).toBe("salesfroce");
   });
 
   it("«solo» deja fuera lo de antes en esa columna y respeta las demás", () => {

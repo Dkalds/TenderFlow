@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { descargarBlob } from "@/lib/export";
-import { buildCsv, type LicitacionParaCsv } from "../_hooks/detalle-table-model";
+import { buildCsv, type LicitacionParaCsv } from "../_lib/csv";
 
 /** CSV de unas filas, con la fecha del día en el nombre. */
 export function descargarSeleccion(rows: LicitacionParaCsv[], nombre = "seleccion") {

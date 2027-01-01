@@ -3,7 +3,8 @@
  * va en la URL, lo que se deshace y lo que se guarda con nombre. Funciones puras.
  */
 import { FILTER_KEY_PARAMS, filtersToParams, type FilterValues } from "@/lib/filter-params";
-import { escribirFiltros, leerFiltros, PARAMETROS_FILTROS, type Columna, type Filtros } from "./filtros";
+import type { Columna, Filtros } from "./filtros";
+import { escribirFiltros, leerFiltros, PARAMETROS_FILTROS } from "./filtros-url";
 import {
   escribirOrden,
   leerGrupo,

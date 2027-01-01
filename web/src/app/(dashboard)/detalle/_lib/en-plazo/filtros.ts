@@ -1,14 +1,13 @@
 /**
- * Los filtros de Licitaciones sobre lo que está en plazo: qué son, qué filas
- * pasan y cómo viajan en la URL.
+ * Los filtros de Licitaciones sobre lo que está en plazo: qué son y qué filas
+ * pasan. Cómo viajan en la URL, en `filtros-url.ts`.
  *
  * Se aplican en el navegador porque la pantalla tiene el conjunto entero
  * (`GET /licitaciones/en-plazo`), no una página: los recuentos de cada columna son
  * los del mercado en plazo y no una muestra (ADR-014). Funciones puras, sin React.
  */
 import type { Schemas } from "@/lib/api-types";
-import { importeDeUrl } from "@/lib/filter-params";
-import { diaISO } from "@/lib/utils";
+import { diaISO, tieneHora } from "@/lib/utils";
 
 /** Columnas que se filtran eligiendo valores, dentro o fuera. */
 export const DIMENSIONES = ["tecnologia", "ccaa", "organo", "tipo", "procedimiento", "estado", "provincia"] as const;
@@ -58,6 +57,10 @@ export interface Fila {
   lic: LicitacionEnPlazo;
   valores: Readonly<Record<Dimension, readonly string[]>>;
   medidas: Readonly<Record<Magnitud, number | null>>;
+  /** El instante en que se cierra el plazo, si se publicó con su hora. */
+  cierra: number | null;
+  /** Todas las provincias de su comunidad: dicen si una elegida la acota o es de otro sitio. */
+  provincias: ReadonlySet<string>;
 }
 
 const DIA_MS = 86_400_000;
@@ -84,7 +87,9 @@ function diaDe(fecha: string | null | undefined): number | null {
 
 const uno = (valor: string | null | undefined): readonly string[] => [valor?.trim() || SIN_DATO];
 
-export function aFila(lic: LicitacionEnPlazo): Fila {
+const NINGUNA: ReadonlySet<string> = new Set();
+
+export function aFila(lic: LicitacionEnPlazo, provincias = NINGUNA): Fila {
   const tecnologias = (lic.tecnologia ?? "")
     .split(",")
     .map((t) => t.trim())
@@ -107,6 +112,8 @@ export function aFila(lic: LicitacionEnPlazo): Fila {
       score: lic.score ?? null,
       publicacion: diaDe(lic.fecha_publicacion),
     },
+    cierra: lic.fecha_limite && tieneHora(lic.fecha_limite) ? Date.parse(lic.fecha_limite) : null,
+    provincias,
   };
 }
 
@@ -114,12 +121,31 @@ export type Columna = Dimension | Magnitud;
 
 export const esDimension = (c: string): c is Dimension => (DIMENSIONES as readonly string[]).includes(c);
 
+const esLugar = (c: Columna | undefined) => c === "ccaa" || c === "provincia";
+
+/**
+ * La comunidad y la provincia son un solo filtro: una provincia acota la comunidad de la
+ * que es («Cataluña», y de ella Barcelona) y se suma a las demás («Madrid o Barcelona»).
+ */
+function enLugar({ valores, provincias }: Fila, { ccaa, provincia }: Filtros["cortes"]): boolean {
+  const entera = ccaa.si.includes(valores.ccaa[0]);
+  if (!provincia.si.length) return entera || !ccaa.si.length;
+  const [suya] = valores.provincia;
+  const elegidas = provincia.si.filter((p) => p !== SIN_DATO);
+  const acotada = elegidas.some((p) => p === suya || provincias.has(p));
+  if (suya === SIN_DATO && provincia.si.includes(SIN_DATO)) {
+    return entera || acotada || (!ccaa.si.length && !elegidas.length);
+  }
+  return elegidas.includes(suya) || (entera && !acotada && elegidas.length > 0);
+}
+
 /** ¿Pasa la fila los filtros? Con `salvo`, todos menos el de esa columna: es lo que cuenta su reparto. */
 export function pasa(fila: Fila, filtros: Filtros, salvo?: Columna): boolean {
+  if (!esLugar(salvo) && !enLugar(fila, filtros.cortes)) return false;
   for (const d of DIMENSIONES) {
     if (d === salvo) continue;
     const { si, no } = filtros.cortes[d];
-    if (si.length && !fila.valores[d].some((v) => si.includes(v))) return false;
+    if (si.length && !esLugar(d) && !fila.valores[d].some((v) => si.includes(v))) return false;
     if (no.length && fila.valores[d].some((v) => no.includes(v))) return false;
   }
   for (const m of MAGNITUDES) {
@@ -134,6 +160,19 @@ export function pasa(fila: Fila, filtros: Filtros, salvo?: Columna): boolean {
     if ((desde != null && v < desde) || (hasta != null && v > hasta)) return false;
   }
   return true;
+}
+
+/** Las que se quedan fuera solo porque no dicen de qué provincia son, y de qué comunidades. */
+export function sinDecirProvincia(
+  filas: readonly Fila[],
+  filtros: Filtros,
+): { n: number; comunidades: readonly string[] } | null {
+  const { si, no } = filtros.cortes.provincia;
+  if (!si.length || si.includes(SIN_DATO) || no.includes(SIN_DATO)) return null;
+  const con = conCorte(filtros, "provincia", { si: [...si, SIN_DATO], no });
+  const fuera = filas.filter((fila) => fila.valores.provincia[0] === SIN_DATO && pasa(fila, con));
+  if (!fuera.length) return null;
+  return { n: fuera.length, comunidades: [...new Set(fuera.map((fila) => fila.valores.ccaa[0]))] };
 }
 
 // ── Cambiar un filtro ────────────────────────────────────────────────────
@@ -205,87 +244,4 @@ export function puestos(filtros: Filtros): Puesto[] {
   for (const m of MAGNITUDES) if (filtrada(filtros, m)) lista.push({ de: m });
   if (filtros.etiqueta) lista.push({ de: "etiqueta" });
   return lista;
-}
-
-// ── La URL ───────────────────────────────────────────────────────────────
-
-/**
- * Los que ya existían (`tecnologia`, `ccaa`, `importe_min`, `fecha_desde`…) son los
- * del ámbito global: el filtro sigue puesto al ir al Radar o al Mercado, y los
- * enlaces que ya traían aquí siguen valiendo. Los demás son de esta pantalla.
- */
-const PARAM_TRAMO: Record<Magnitud, readonly [string, string]> = {
-  importe: ["importe_min", "importe_max"],
-  cierre: ["cierre_desde", "cierre_hasta"],
-  score: ["score_min", "score_max"],
-  publicacion: ["fecha_desde", "fecha_hasta"],
-};
-const paramFuera = (d: Dimension) => `sin_${d}`;
-/** Un órgano lleva comas en el nombre («Correos y Telégrafos, S.A.»). */
-const separador = (d: Dimension) => (d === "organo" ? "|" : ",");
-/** Columnas en las que se eligió «sin dato»: va aparte porque el resto de la consola lee `ccaa` tal cual. */
-const PARAM_VACIOS = "vacios";
-const PARAM_SIN_IMPORTE = "sin_importe";
-/** El tope de `q` en la API: con uno más, la búsqueda entera se rechaza. */
-export const MAX_TEXTO = 200;
-
-export const PARAMETROS_FILTROS: readonly string[] = [
-  "q",
-  "etiqueta",
-  ...DIMENSIONES.flatMap((d) => [d, paramFuera(d)]),
-  ...MAGNITUDES.flatMap((m) => PARAM_TRAMO[m]),
-  PARAM_VACIOS,
-  PARAM_SIN_IMPORTE,
-];
-
-const esDia = (m: Magnitud) => m === "cierre" || m === "publicacion";
-
-function leerMedida(m: Magnitud, texto: string | null | undefined): number | null {
-  return esDia(m) ? diaNumero(texto) : importeDeUrl(texto);
-}
-
-/** De la URL a los filtros. Lo que no se entiende se ignora, como en el resto del ámbito. */
-export function leerFiltros(leer: (param: string) => string | null | undefined): Filtros {
-  const lista = (param: string, sep: string) => [...new Set((leer(param) ?? "").split(sep).filter(Boolean))];
-  const vacios = lista(PARAM_VACIOS, ",");
-  const cortes = Object.fromEntries(
-    DIMENSIONES.map((d): [Dimension, Corte] => {
-      const no = lista(paramFuera(d), separador(d));
-      const si = [...lista(d, separador(d)), ...(vacios.includes(d) ? [SIN_DATO] : [])];
-      return [d, si.length || no.length ? { si, no } : NADA];
-    }),
-  ) as Record<Dimension, Corte>;
-  const tramos = Object.fromEntries(
-    MAGNITUDES.map((m): [Magnitud, Tramo] => {
-      const [a, b] = PARAM_TRAMO[m];
-      return [m, [leerMedida(m, leer(a)), leerMedida(m, leer(b))]];
-    }),
-  ) as Record<Magnitud, Tramo>;
-  const etiqueta = leer("etiqueta") ?? "";
-  return {
-    q: (leer("q") ?? "").slice(0, MAX_TEXTO),
-    etiqueta: /^\d+$/.test(etiqueta) ? etiqueta : "",
-    cortes,
-    tramos,
-    conSinImporte: leer(PARAM_SIN_IMPORTE) === "1",
-  };
-}
-
-/** De los filtros a la URL: todos los parámetros, con `null` en los que se quitan. */
-export function escribirFiltros(filtros: Filtros): Record<string, string | null> {
-  const params: Record<string, string | null> = { q: filtros.q || null, etiqueta: filtros.etiqueta || null };
-  for (const d of DIMENSIONES) {
-    const { si, no } = filtros.cortes[d];
-    params[d] = si.filter((v) => v !== SIN_DATO).join(separador(d)) || null;
-    params[paramFuera(d)] = no.join(separador(d)) || null;
-  }
-  for (const m of MAGNITUDES) {
-    PARAM_TRAMO[m].forEach((param, i) => {
-      const v = filtros.tramos[m][i];
-      params[param] = v == null ? null : esDia(m) ? diaDeNumero(v) : String(v);
-    });
-  }
-  params[PARAM_VACIOS] = DIMENSIONES.filter((d) => filtros.cortes[d].si.includes(SIN_DATO)).join(",") || null;
-  params[PARAM_SIN_IMPORTE] = filtros.conSinImporte ? "1" : null;
-  return params;
 }

@@ -29,7 +29,8 @@ export function useFichaEnPantalla() {
   const openDetail = useCallback(
     (id: string) => {
       if (id !== detailId) cerrarTriaje();
-      void setDetailId(id);
+      // Pasar de una ficha a otra no suma pasos: «Atrás» vuelve a la lista y no a cada una de las vistas.
+      void setDetailId(id, detailId ? { history: "replace" } : undefined);
     },
     [detailId, setDetailId, cerrarTriaje],
   );

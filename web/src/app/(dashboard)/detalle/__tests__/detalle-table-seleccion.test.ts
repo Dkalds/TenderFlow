@@ -2,8 +2,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { descargarBlob } from "@/lib/export";
 import { descargarSeleccion } from "../_components/detalle-seleccion";
+import { buildCsv } from "../_lib/csv";
 import {
-  buildCsv,
   nextSorting,
   pageIdsOf,
   pageWindowFor,

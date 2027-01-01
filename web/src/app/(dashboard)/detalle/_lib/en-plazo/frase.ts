@@ -15,13 +15,7 @@ import {
   type Filtros,
 } from "./filtros";
 import { finDeSemana } from "./orden";
-
-/** Un nombre que se reconoce y el valor al que lleva. */
-export interface Termino {
-  d: Dimension;
-  valor: string;
-  nombre: string;
-}
+import { PALABRAS_VACIAS, type Termino } from "./terminos";
 
 export interface Lectura {
   filtros: Filtros;
@@ -29,39 +23,18 @@ export interface Lectura {
   solo: boolean;
 }
 
-/** Cómo se dicen de otra manera las categorías que nadie nombra entera. */
-const OTROS_NOMBRES: Readonly<Record<string, readonly string[]>> = {
-  CIBERSEGURIDAD: ["ciber", "seguridad informática"],
-  CLOUD_INFRA: ["cloud", "nube", "redes"],
-  MICROSOFT: ["microsoft", "azure", "dynamics"],
-  DATOS_IA: ["datos", "inteligencia artificial", "ia"],
-  DESARROLLO: ["desarrollo", "software"],
-  GIS: ["gis", "geoinformación"],
-  RRHH_NOMINA: ["rrhh", "nómina", "nóminas", "recursos humanos"],
-  PUESTO_TRABAJO: ["puesto de trabajo"],
-  ERP: ["erp"],
-  CRM: ["crm"],
-  Cataluña: ["catalunya"],
-  "País Vasco": ["euskadi"],
-  "Comunitat Valenciana": ["comunidad valenciana"],
-  "Comunidad Valenciana": ["comunitat valenciana"],
-  "Comunidad de Madrid": ["madrid"],
-  Baleares: ["islas baleares", "illes balears"],
-  Canarias: ["islas canarias"],
-};
-
-/** Los términos de unos valores, con su nombre y los otros que se le dan. */
-export function terminosDe(d: Dimension, valores: readonly { valor: string; nombre: string }[]): Termino[] {
-  return valores.flatMap(({ valor, nombre }) =>
-    [nombre, ...(OTROS_NOMBRES[valor] ?? [])].map((n) => ({ d, valor, nombre: foldText(n.normalize("NFC")) })),
-  );
-}
-
 const MESES = "enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre";
 const MES = `(${MESES}|ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)`;
 const numeroMes = (mes: string) => MESES.split("|").findIndex((m) => m.startsWith(mes.slice(0, 3)));
 
-const IMPORTE = String.raw`(\d[\d.,]*)\s*(mil(?!l)|k|millones|millon|m)?(?:\s*(?:€|euros|eur))?(?![a-z\d])`;
+const DIAS_SEMANA = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"];
+const DIA_SEMANA = `(${DIAS_SEMANA.join("|")})`;
+
+/** «Con un presupuesto» delante de la cifra, que no se busca como texto. */
+const DE_IMPORTE = "(?:(?:con |de )?(?:(?:un |el )?(?:presupuesto|importe|valor) ))?";
+/** «Licencias 2026 a 2027»: un número suelto que puede ser un año, sin unidad ni moneda, no es un importe. */
+const ANIO = String.raw`(?!(?:19|20)\d\d(?!\d|[.,]\d|\s*(?:mil|millon|millones|k|m|€|eur|euros)(?![a-z])))`;
+const IMPORTE = `${ANIO}${String.raw`(\d[\d.,]*)\s*(mil(?!l)|k|millones|millon|m)?(?:\s*(?:€|euros|eur))?(?![a-z\d])`}`;
 
 function importe(cifra: string, unidad: string | undefined): number {
   const n = Number.parseFloat(cifra.replace(/\.(?=\d{3})/g, "").replace(",", "."));
@@ -78,15 +51,6 @@ const NIEGA =
   /(?<![a-z])(sin|menos|excepto|salvo|fuera|quitando|quita|ni|no|nada)\s+(?:(?:de|en|del|la|el|los|las|nada|sean?|esten?|quiero|ver|me|interesan?|incluyan?)\s+)*$/;
 /** Lo que puede ir entre dos nombres de una misma lista: «sin SAP, Oracle ni Sage». */
 const ENLACE = /^[\s,;]*(?:(?:y|e|o|u|ni|de|del|la|el|los|las|en)[\s,;]+)*$/;
-
-const PALABRAS_VACIAS = new Set(
-  (
-    "de del la el los las en y e o u ni con que para por a al un una unos unas mas menos sin no solo solamente " +
-    "excepto salvo fuera quitando quita licitaciones licitacion concursos concurso contratos contrato abiertas abiertos " +
-    "euros eur € cierran cierren cierra cierre plazo antes hasta desde sobre entre tambien sea sean este esten " +
-    "nada busco quiero dame ver me interesa interesan incluya incluyan"
-  ).split(" "),
-);
 
 /**
  * Lee la frase. `hoy` en días desde 1970. Cada trozo reconocido se tapa con espacios
@@ -112,11 +76,12 @@ export function leerFrase(frase: string, terminos: readonly Termino[], hoy: numb
   comer("(?:publicadas? |nuevas )(?:de |desde )?(hoy|ayer|esta semana)", (cuando) => {
     filtros.tramos.publicacion = [cuando === "hoy" ? hoy : cuando === "ayer" ? hoy - 1 : finDeSemana(hoy) - 6, null];
   });
-  comer(`(?:de )?entre ${IMPORTE} y ${IMPORTE}`, (a, ua, b, ub) => {
+  const rango = (a: string, ua: string, b: string, ub: string) => {
     const [desde, hasta] = [importe(a, ua || ub), importe(b, ub)];
     if (!esImporte(hasta, ub)) return false;
     filtros.tramos.importe = [Math.min(desde, hasta), Math.max(desde, hasta)];
-  });
+  };
+  comer(`${DE_IMPORTE}(?:de )?entre ${IMPORTE} y ${IMPORTE}`, rango);
   comer("(?:con )?(?:un )?score (?:(?:de|desde|mas|por|encima|minimo|al|que) )*(\\d{1,3})(?: o mas)?", (n) => {
     filtros.tramos.score = [Math.min(100, Number(n)), null];
   });
@@ -172,12 +137,29 @@ export function leerFrase(frase: string, terminos: readonly Termino[], hoy: numb
     const enAnio = m < mesActual - 1 ? anio + 1 : anio;
     cierre(primerDiaDeMes(enAnio, m), primerDiaDeMes(enAnio, m + 1) - 1);
   });
-  comer(`(?:de )?(?:mas de|desde|minimo|al menos|a partir de|por encima de) ${IMPORTE}`, (n, u) => {
-    const v = importe(n, u);
-    if (!esImporte(v, u)) return false;
-    filtros.tramos.importe = [v, filtros.tramos.importe[1]];
-  });
-  comer(`(?:de )?(?:menos de|hasta|maximo|como mucho|por debajo de) ${IMPORTE}`, (n, u) => {
+  // «Que cierren el viernes»: el primero que venga, hoy incluido.
+  const conDiaDeLaSemana = (patron: string, poner: (dia: number) => void, primero = hoy) =>
+    comer(`(?:que )?(?:cierran? |cierren? )?${patron}(?: proximo| este)? ${DIA_SEMANA}(?: que viene)?`, (nombre) => {
+      // El día 0 fue jueves.
+      const faltan = DIAS_SEMANA.indexOf(nombre) - ((((primero + 3) % 7) + 7) % 7);
+      poner(primero + ((faltan + 7) % 7));
+    });
+  conDiaDeLaSemana("(?:desde el|a partir del|despues del)", (dia) => cierre(dia, null));
+  conDiaDeLaSemana("antes del", (dia) => cierre(filtros.tramos.cierre[0], dia - 1), hoy + 1);
+  conDiaDeLaSemana("(?:hasta el|como tarde el)", (dia) => cierre(filtros.tramos.cierre[0], dia));
+  conDiaDeLaSemana("(?:el|este)", (dia) => cierre(dia, dia));
+  // «De 100 a 300 mil euros», sin el «entre».
+  comer(`${DE_IMPORTE}(?:de )?${IMPORTE}(?: a | ?[-–] ?)${IMPORTE}`, rango);
+  comer(
+    `${DE_IMPORTE}(?:de )?(?:mas de|desde|minimo|al menos|a partir de|por encima de|superior a|mayor de|mayor que) ${IMPORTE}`,
+    (n, u) => {
+      const v = importe(n, u);
+      if (!esImporte(v, u)) return false;
+      filtros.tramos.importe = [v, filtros.tramos.importe[1]];
+    },
+  );
+  const TOPE = "menos de|hasta|maximo|como mucho|por debajo de|inferior a|menor de|menor que";
+  comer(`${DE_IMPORTE}(?:de )?(?:${TOPE}) ${IMPORTE}`, (n, u) => {
     const v = importe(n, u);
     if (!esImporte(v, u)) return false;
     filtros.tramos.importe = [filtros.tramos.importe[0], v];
@@ -221,7 +203,8 @@ export function leerFrase(frase: string, terminos: readonly Termino[], hoy: numb
 
 /** Los filtros de antes con lo leído encima. Lo último que se dice manda. */
 export function sumarLectura(antes: Filtros, { filtros, solo }: Lectura): Filtros {
-  let juntos: Filtros = { ...antes, q: [antes.q, filtros.q].filter(Boolean).join(" ") };
+  // El texto sustituye al de antes: corregir «salesfroce» no es buscar las dos.
+  let juntos: Filtros = { ...antes, q: filtros.q || antes.q };
   for (const d of DIMENSIONES) {
     const { si, no } = filtros.cortes[d];
     if (!si.length && !no.length) continue;

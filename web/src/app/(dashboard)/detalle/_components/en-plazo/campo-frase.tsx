@@ -3,8 +3,10 @@
 import { useId, useMemo, useState } from "react";
 import { CornerDownLeft, Search } from "lucide-react";
 import { EJEMPLOS } from "../../_lib/en-plazo/ejemplos";
-import { DIMENSIONES, MAX_TEXTO, SIN_DATO } from "../../_lib/en-plazo/filtros";
-import { leerFrase, sumarLectura, terminosDe } from "../../_lib/en-plazo/frase";
+import { DIMENSIONES, SIN_DATO } from "../../_lib/en-plazo/filtros";
+import { MAX_TEXTO } from "../../_lib/en-plazo/filtros-url";
+import { leerFrase, sumarLectura } from "../../_lib/en-plazo/frase";
+import { terminosDe } from "../../_lib/en-plazo/terminos";
 import { trozos } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
 

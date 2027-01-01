@@ -1,5 +1,6 @@
 /** Las vistas fijas: las cuatro preguntas con las que se entra a la lista cada mañana. */
-import { conTramo, escribirFiltros, SIN_FILTROS, type Filtros, type Magnitud, type Tramo } from "./filtros";
+import { conTramo, SIN_FILTROS, type Filtros, type Magnitud, type Tramo } from "./filtros";
+import { escribirFiltros } from "./filtros-url";
 
 export interface VistaFija {
   nombre: string;

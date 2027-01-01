@@ -22,6 +22,11 @@ describe("TituloLicitacion", () => {
     expect(leido.textContent).toBe("El objeto del contrato es el suministro de licencias");
   });
 
+  it("un espacio publicado como entidad HTML se lee como un espacio", () => {
+    const { container } = render(<TituloLicitacion titulo={"Estructuración y&nbsp;digitalización"} />);
+    expect(container.textContent).toBe("Estructuración y digitalización");
+  });
+
   it("un título sin fórmula sale tal cual", () => {
     const { container } = render(<TituloLicitacion titulo="Soporte ServiceNow" />);
     expect(container.innerHTML).toBe("Soporte ServiceNow");

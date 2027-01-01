@@ -36,9 +36,10 @@ class LicitacionResumenRow(TypedDict):
 
 
 class LicitacionEnPlazoRow(LicitacionResumenRow):
-    """Una fila de ``list_en_plazo``: el resumen y las dos columnas más por las que se filtra."""
+    """Una fila de ``list_en_plazo``: el resumen y las demás columnas por las que se filtra."""
 
     provincia: str | None
+    nuts_code: str | None
     tipo_contrato: str | None
 
 

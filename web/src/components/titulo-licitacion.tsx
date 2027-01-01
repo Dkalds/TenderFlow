@@ -17,8 +17,9 @@ const UNA_LINEA = {
  * salta con «…»; el texto completo sigue en el DOM para el lector de pantalla.
  */
 export function TituloLicitacion({ titulo, unaLinea }: { titulo: string; unaLinea?: keyof typeof UNA_LINEA }) {
-  const { formula, resto } = separarFormula(titulo);
-  if (!formula) return titulo;
+  // Algunas plataformas agregadas publican el título con la entidad HTML escrita.
+  const { formula, resto } = separarFormula(titulo.replaceAll("&nbsp;", " "));
+  if (!formula) return resto;
   const recorte = unaLinea && UNA_LINEA[unaLinea];
   return (
     <>

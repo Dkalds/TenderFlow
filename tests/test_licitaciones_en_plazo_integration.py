@@ -54,6 +54,13 @@ def test_trae_todo_lo_que_se_puede_licitar_y_nada_mas(sesion: Sesion) -> None:
     assert items[1]["provincia"] == "Sevilla"
 
 
+def test_la_provincia_sale_del_codigo_nuts_cuando_no_viene_el_nombre(sesion: Sesion) -> None:
+    sembrar_licitacion(
+        "BCN", "Soporte SAP", fecha_limite=_dia(60), ccaa="Cataluña", nuts_code="ES511"
+    )
+    assert _items(sesion)[-1]["provincia"] == "Barcelona"
+
+
 def test_es_el_mismo_conjunto_que_cuenta_el_cursor(sesion: Sesion) -> None:
     cursor = sesion.get(
         "/licitaciones/cursor",
