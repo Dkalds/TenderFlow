@@ -93,13 +93,9 @@ const PARAMS_COMUNES = new Set(Object.values(FILTER_KEY_PARAMS).flat());
 export const paramsComunes = (filtros: Filtros): Record<string, string> =>
   Object.fromEntries(conValor(escribirFiltros(filtros)).filter(([param]) => PARAMS_COMUNES.has(param)));
 
-/** Los que se conservan al pasar a las cerradas: el histórico filtra además por etiqueta. */
-export const paramsCerradas = (filtros: Filtros): Record<string, string> => ({
-  ...paramsComunes(filtros),
-  ...(filtros.etiqueta && { etiqueta: filtros.etiqueta }),
-});
-
 const SOLO_EN_PLAZO: Readonly<Record<string, string>> = {
+  // El histórico tiene su filtro de etiqueta, pero no lo lee de la URL.
+  etiqueta: "etiqueta",
   tipo: "tipo de contrato",
   organo: "órgano",
   cierre_desde: "cierre",
@@ -110,11 +106,10 @@ const SOLO_EN_PLAZO: Readonly<Record<string, string>> = {
   sin_importe: "«sin importe»",
 };
 
-/** Lo que no se conserva, dicho junto al enlace. `null` si no se pierde nada. */
+/** Lo que `paramsComunes` deja atrás, dicho junto al enlace a las cerradas. `null` si no deja nada. */
 export function avisoDeCerradas(filtros: Filtros): string | null {
-  const pasan = paramsCerradas(filtros);
   const perdidos = conValor(escribirFiltros(filtros))
-    .filter(([param]) => !(param in pasan))
+    .filter(([param]) => !PARAMS_COMUNES.has(param))
     // Los demás son los `sin_…` de cada columna.
     .map(([param]) => SOLO_EN_PLAZO[param] ?? "exclusiones");
   const nombres = [...new Set(perdidos)];

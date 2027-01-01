@@ -30,8 +30,13 @@ vi.mock("@/hooks/use-seguimiento", () => ({
   }),
 }));
 vi.mock("../_components/detalle-inspector-panel", () => ({
-  DetalleInspectorPanel: ({ licitacion }: { licitacion: { titulo: string } | null }) =>
-    licitacion && <aside aria-label="Inspector">{licitacion.titulo}</aside>,
+  DetalleInspectorPanel: (props: { licitacion: { titulo: string } | null; onExpandir?: () => void }) =>
+    props.licitacion && (
+      <aside aria-label="Inspector">
+        {props.licitacion.titulo}
+        <button onClick={props.onExpandir}>expandir</button>
+      </aside>
+    ),
 }));
 vi.mock("../_components/detalle-ficha-completa", () => ({
   DetalleFichaCompleta: ({ onVolver }: { onVolver: () => void }) => <button onClick={onVolver}>volver</button>,
@@ -483,6 +488,18 @@ describe("EnPlazoView: fichas, selección y exportar", () => {
     await pulsar("Menú de Importe");
     const menu = await screen.findByRole("dialog", { name: "Columna Importe" });
     expect(within(menu).queryByRole("button", { name: "Ocultar la columna" })).not.toBeInTheDocument();
+  });
+
+  it("volver de la ficha completa deja la tabla a la altura en que estaba", async () => {
+    pintar();
+    await titular(/^3 /);
+    const caja = () => screen.getByRole("table").closest('[class*="overflow-auto"]')!;
+    fireEvent.click(screen.getByRole("row", { name: /Redes del campus/ }));
+    fireEvent.scroll(caja(), { target: { scrollTop: 640 } });
+    await pulsar("expandir");
+    await pulsar("volver");
+    await titular(/^3 /);
+    expect(caja().scrollTop).toBe(640);
   });
 
   it("lo marcado se conserva al filtrar, y se sigue en bloque", async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { teclaDeOtroControl } from "@/hooks/use-keyboard-shortcuts";
 import { pasosDeFicha } from "./use-ficha-completa";
 
@@ -110,14 +110,16 @@ export function useDetalleTeclado({
     fichaCompleta,
   ]);
 
-  // La fila del cursor se mantiene a la vista al recorrer con teclado y al volver de la ficha completa,
-  // desde la que se puede haber pasado a otra.
+  // La fila del cursor se mantiene a la vista al recorrer con teclado. Con la ficha completa no hay
+  // fila: se acerca al volver, y solo si desde ella se pasó a otra licitación.
+  const acercada = useRef(cursor);
   useEffect(() => {
     const fila = document.querySelector<HTMLElement>('[data-detalle-row="cursor"]');
-    if (!fila) return;
-    // La cabecera va pegada arriba y su alto cambia: sin este margen, al subir la fila queda debajo.
-    const cabecera = fila.closest("table")?.tHead;
-    if (cabecera) fila.style.scrollMarginTop = `${cabecera.offsetHeight}px`;
+    if (!fila || acercada.current === cursor) return;
+    acercada.current = cursor;
+    // Los rótulos van pegados arriba: sin este margen, al subir la fila queda debajo.
+    const rotulos = fila.closest("table")?.tHead?.rows[0];
+    if (rotulos) fila.style.scrollMarginTop = `${rotulos.offsetHeight}px`;
     fila.scrollIntoView({ block: "nearest" });
   }, [cursor, fichaCompleta]);
 

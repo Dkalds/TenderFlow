@@ -18,20 +18,30 @@ it("la S usa siempre el último «seguir»: dos seguidas siguen y dejan de segui
   expect(segunda).toHaveBeenCalledExactlyOnceWith("A");
 });
 
-it("al volver de la ficha completa acerca la fila por la que se iba, sin meterla bajo la cabecera", () => {
-  document.body.innerHTML = `<table><thead></thead><tbody><tr data-detalle-row="cursor"></tr></tbody></table>`;
-  // jsdom no mide.
-  vi.spyOn(document.querySelector("thead")!, "offsetHeight", "get").mockReturnValue(146);
+it("al volver de la ficha completa solo acerca la fila si se pasó a otra, sin meterla bajo los rótulos", () => {
+  const tabla = `<table><thead><tr></tr><tr></tr></thead><tbody><tr data-detalle-row="cursor"></tr></tbody></table>`;
   const acercar = vi.spyOn(Element.prototype, "scrollIntoView");
   const fijos = { closeComparator: vi.fn(), closeDetail: vi.fn(), openDetail: vi.fn(), toggleFavorite: vi.fn() };
+  const mergedRows = [{ id_externo: "A" }, { id_externo: "B" }];
   const { rerender } = renderHook(
     (fichaCompleta: boolean) =>
-      useDetalleTeclado({ mergedRows: [], detailId: "A", showComparator: false, ...fijos, fichaCompleta }),
+      useDetalleTeclado({ mergedRows, detailId: "A", showComparator: false, ...fijos, fichaCompleta }),
     { initialProps: true },
   );
-  acercar.mockClear();
-  rerender(false);
-  const fila = document.querySelector("tr")!;
+  const volver = () => {
+    document.body.innerHTML = tabla;
+    // jsdom no mide. La segunda fila de la cabecera, la de los repartos, no se queda pegada.
+    vi.spyOn(document.querySelector("thead tr") as HTMLElement, "offsetHeight", "get").mockReturnValue(36);
+    rerender(false);
+  };
+  volver();
+  expect(acercar).not.toHaveBeenCalled();
+
+  document.body.innerHTML = "";
+  rerender(true);
+  fireEvent.keyDown(document.body, { key: "j" });
+  volver();
+  const fila = document.querySelector<HTMLElement>("tbody tr")!;
   expect(acercar.mock.contexts).toEqual([fila]);
-  expect(fila.style.scrollMarginTop).toBe("146px");
+  expect(fila.style.scrollMarginTop).toBe("36px");
 });

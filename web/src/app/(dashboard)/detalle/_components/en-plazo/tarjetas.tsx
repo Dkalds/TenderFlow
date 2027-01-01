@@ -51,7 +51,10 @@ function Tarjeta({ fila, indice, abierta, marcada, cursor, nueva, onAbrir, onMar
         <p className="text-tf-meta text-muted-foreground flex">
           <span className="truncate">{lic.organo_contratacion}</span>
           {comunidad !== SIN_DATO && (
-            <span className="flex-none whitespace-pre"> · {util.rotulo("ccaa", comunidad)}</span>
+            <span className="flex-none whitespace-pre">
+              {lic.organo_contratacion && " · "}
+              {util.rotulo("ccaa", comunidad)}
+            </span>
           )}
         </p>
         <div className="text-tf-meta flex items-baseline gap-x-3">
@@ -67,7 +70,7 @@ function Tarjeta({ fila, indice, abierta, marcada, cursor, nueva, onAbrir, onMar
               d="tecnologia"
               valor={valor}
               // 44 px de alto en relleno y no con `diana-tactil`: `truncate` le recortaría la diana.
-              className="text-muted-foreground relative z-10 -mx-1.5 -my-3.25 px-1.5 py-3.25"
+              className="text-muted-foreground relative z-10 -mx-1.5 -my-3.5 px-1.5 py-3.5"
               {...util}
             />
           ))}

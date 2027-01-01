@@ -7,7 +7,6 @@ import {
   estadoDeConsulta,
   estadoDeVista,
   leerEstado,
-  paramsCerradas,
   paramsComunes,
   vistaDeEstado,
 } from "../estado";
@@ -53,6 +52,7 @@ describe("la vista en la URL", () => {
   it.each([
     [LLENA, "exclusiones ni Score"],
     ["organo=Mutua&score_min=60&score_max=75", "órgano ni Score"],
+    ["q=erp&etiqueta=7", "etiqueta"],
     // Ninguno se abrevia: el aviso está para decir cuáles son.
     [
       "tipo=2&organo=Mutua&vacios=ccaa&importe_min=5000&sin_importe=1&cierre_hasta=2027-01-20",
@@ -64,10 +64,8 @@ describe("la vista en la URL", () => {
     );
   });
 
-  it("si no se pierde nada, no avisa; la etiqueta también se conserva", () => {
-    const { filtros } = estadoDeConsulta("tecnologia=SAP&importe_min=5000&q=erp&etiqueta=7&orden=cierre");
-    expect(avisoDeCerradas(filtros)).toBeNull();
-    expect(paramsCerradas(filtros)).toEqual({ tecnologia: "SAP", importe_min: "5000", q: "erp", etiqueta: "7" });
+  it("si no se pierde nada, no avisa", () => {
+    expect(avisoDeCerradas(estadoDeConsulta("tecnologia=SAP&importe_min=5000&q=erp&orden=cierre").filtros)).toBeNull();
   });
 });
 

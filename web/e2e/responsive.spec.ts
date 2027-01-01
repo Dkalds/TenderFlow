@@ -226,7 +226,10 @@ test.describe("Móvil (375×812)", () => {
 
   test("lo que está en plazo se lee en tarjetas y se filtra desde una hoja, sin desbordar", async ({ page }) => {
     await page.goto("/detalle");
-    await expect(page.getByRole("button", { name: SEED_LICITACION.titulo })).toBeVisible({ timeout: 20_000 });
+    // `exact`: la estrella de la tarjeta también lleva el título («Seguir …»).
+    await expect(page.getByRole("button", { name: SEED_LICITACION.titulo, exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
     await expectDocumentFits(page);
     await expectDocumentFitsVertically(page);
 

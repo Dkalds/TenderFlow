@@ -89,6 +89,11 @@ describe("leer una frase", () => {
     ["en menos de 15 días", [null, "2027-01-14"]],
     ["al menos 2 semanas", ["2027-01-14", null]],
     ["en 10 días o más", ["2027-01-10", null]],
+    ["en 10 días o menos", [null, "2027-01-10"]],
+    ["a partir de 10 días", ["2027-01-10", null]],
+    ["cierran en no más de 15 días", [null, "2027-01-15"]],
+    ["no menos de 15 días", ["2027-01-15", null]],
+    ["que no cierren en menos de 15 días", ["2027-01-15", null]],
     ["este mes", [null, "2026-12-31"]],
     ["en febrero", ["2027-02-01", "2027-02-28"]],
     ["desde el 3 de enero hasta el 9 de enero", ["2027-01-03", "2027-01-09"]],
@@ -98,12 +103,12 @@ describe("leer una frase", () => {
     ["antes del 1 de enero", [null, "2026-12-31"]],
   ])("el plazo de «%s»", (frase, esperado) => expect(cierre(frase)).toEqual(esperado));
 
-  it("el «menos de» de un plazo no deja fuera lo que viene detrás", () => {
-    expect(lee("en menos de 15 días SAP").filtros).toMatchObject({
-      q: "",
-      cortes: { tecnologia: { si: ["SAP"], no: [] } },
-    });
-  });
+  it.each(["en menos de 15 días SAP", "en 15 días o menos SAP"])(
+    "el «menos» de un plazo no deja fuera lo que viene detrás: «%s»",
+    (frase) => {
+      expect(lee(frase).filtros).toMatchObject({ q: "", cortes: { tecnologia: { si: ["SAP"], no: [] } } });
+    },
+  );
 
   it("entiende los ejemplos que se enseñan: solo el último se busca como texto", () => {
     expect(EJEMPLOS.map((ejemplo) => lee(ejemplo).filtros.q)).toEqual(["", "", "", "mantenimiento aplicaciones"]);

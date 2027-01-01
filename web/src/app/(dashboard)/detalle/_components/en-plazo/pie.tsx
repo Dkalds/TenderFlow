@@ -8,7 +8,7 @@ import { useDataFreshness } from "@/hooks/use-data-freshness";
 import { hrefHistorico } from "@/lib/enlaces-licitaciones";
 import { formatNumber } from "@/lib/utils";
 import { SHORTCUTS } from "../detalle-columnas";
-import { avisoDeCerradas, paramsCerradas, paramsComunes } from "../../_lib/en-plazo/estado";
+import { avisoDeCerradas, paramsComunes } from "../../_lib/en-plazo/estado";
 import { escribirFiltros, pasa, puestos, SIN_FILTROS, sinPuesto, type Filtros } from "../../_lib/en-plazo/filtros";
 import { cuantas as contar } from "../../_lib/en-plazo/orden";
 import type { Mesa } from "../../_hooks/use-mesa";
@@ -30,7 +30,7 @@ export function PieEnPlazo({ mesa, visibles, cuantas }: { mesa: Mesa; visibles: 
             : `Las ${formatNumber(visibles)} primeras de ${formatNumber(cuantas)}`}
       </span>
       {relative && <span>Actualizado {relative}</span>}
-      <EnlaceIr href={hrefHistorico(paramsCerradas(mesa.estado.filtros))}>Buscar también en las cerradas</EnlaceIr>
+      <EnlaceIr href={hrefHistorico(paramsComunes(mesa.estado.filtros))}>Buscar también en las cerradas</EnlaceIr>
       {aviso && <span>{aviso}</span>}
       <span className="ml-auto flex items-center gap-3 max-lg:hidden">
         {SHORTCUTS.map(({ key, label }) => (
@@ -119,10 +119,7 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
               Avísame cuando salga una
             </Link>
           )}
-          <Link
-            href={hrefHistorico(paramsCerradas(mesa.estado.filtros))}
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
+          <Link href={hrefHistorico(comunes)} className={buttonVariants({ variant: "outline", size: "sm" })}>
             Buscar en las cerradas
           </Link>
         </div>
