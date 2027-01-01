@@ -119,8 +119,11 @@ export function useMesa(): Mesa {
   /** Cuándo se apuntó en el historial del navegador el último cambio de filtro. */
   const apuntado = useRef(-Infinity);
   const [hoja, setHoja] = useState(false);
+  /** Lo último que se ha puesto: al volver con «Atrás», la URL puede haberse vaciado ya. */
+  const puesto = useRef<Params>({});
   const ir = useCallback(
     (destino: Params, conFiltros: boolean) => {
+      puesto.current = destino;
       const seguido = hoja || performance.now() - apuntado.current < SEGUIDOS_MS;
       if (conFiltros) apuntado.current = performance.now();
       void setParams(destino, { history: conFiltros && !seguido ? "push" : "replace" });
@@ -143,27 +146,25 @@ export function useMesa(): Mesa {
   // La hoja de filtros del móvil: «Atrás» la cierra, y lo que se filtra dentro es un solo paso del historial.
   const alAbrirHoja = useRef<Params>({});
   const abrirHoja = useCallback(() => {
-    alAbrirHoja.current = escribirEstado(alDia.current);
+    alAbrirHoja.current = puesto.current = escribirEstado(alDia.current);
     window.history.pushState(window.history.state, "");
     setHoja(true);
   }, []);
-  const sinCambios = () => mismos(alAbrirHoja.current, escribirEstado(alDia.current));
+  const sinCambios = () => mismos(alAbrirHoja.current, puesto.current);
   const cerrarHoja = () => {
     setHoja(false);
     if (sinCambios()) window.history.back();
   };
   const alVolver = useEffectEvent(() => {
-    const suyos = escribirEstado(alDia.current);
     setHoja(false);
     // Después del `popstate`: mientras lo atiende, `nuqs` descarta lo que se le pida escribir.
-    if (!sinCambios()) setTimeout(() => void setParams(suyos, { history: "push" }));
+    if (!sinCambios()) setTimeout(() => void setParams(puesto.current, { history: "push" }));
   });
   useEffect(() => {
     if (!hoja) return;
     const volver = () => alVolver();
-    // En captura: antes de que la URL de la que se sale vacíe los filtros.
-    window.addEventListener("popstate", volver, true);
-    return () => window.removeEventListener("popstate", volver, true);
+    window.addEventListener("popstate", volver);
+    return () => window.removeEventListener("popstate", volver);
   }, [hoja]);
 
   // «Atrás» ya ha podido volver a un paso: ese no cuenta como algo que deshacer.
