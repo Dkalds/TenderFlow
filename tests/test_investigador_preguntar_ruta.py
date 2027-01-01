@@ -18,6 +18,7 @@ from tests.claves import clave_de_prueba, dueno_de_prueba
 from tests.semilla_ficha import contrato, organismo, sap
 
 RUTA = "/api/v1/investigador/preguntar"
+CRIBA = "/api/v1/investigador/criba"
 DEFENSA = "Ministerio de Defensa"
 P31 = "sácame licitaciones de SAP en defensa con una bajada superior al 20%"
 
@@ -123,6 +124,51 @@ def test_apagada_no_pregunta_ni_consulta(
     r = _preguntar(client, auth, ficha={})
     assert (r["salida"], r["motivo"]) == ("palabras", "apagado")
     assert ia.cobrado_a == []
+
+
+@pytest.mark.usefixtures("encendida", "corpus")
+def test_la_criba_de_la_pregunta(client: TestClient, auth: dict[str, str]) -> None:
+    ficha = {"tecnologias": ["SAP"], "ministerio": DEFENSA, "baja_min": 20}
+    pasos = [{"tecnologias": ["SAP"]}, {"tecnologias": ["SAP"], "ministerio": DEFENSA}]
+    r = client.post(CRIBA, json={"ficha": ficha, "pasos": pasos}, headers=auth).json()
+    assert r["pasos"] == [2, 1]
+    assert [(p["id_externo"], p["baja_pct"], p["duda"]) for p in r["puntos"]] == [
+        ("b14", pytest.approx(14), None),
+        ("posible", pytest.approx(30), "tecnologia_posible"),
+    ]
+
+
+@pytest.mark.usefixtures("encendida", "corpus")
+def test_la_criba_deja_de_contar_cuando_se_acaba_el_tiempo(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(preguntas, "_PLAZO_CRIBA_S", 0.0)
+    r = client.post(CRIBA, json={"pasos": [{"tecnologias": ["SAP"]}]}, headers=auth).json()
+    assert (r["pasos"], r["puntos"]) == ([None], [])
+
+
+@pytest.mark.usefixtures("encendida", "corpus")
+def test_un_recuento_lento_no_se_lleva_el_dibujo(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def contar(*_: Any, plazo_ms: int, **__: Any) -> None:
+        assert 0 < plazo_ms <= 8_000
+
+    monkeypatch.setattr(preguntas.repo, "contar", contar)
+    cuerpo = {"ficha": {"tecnologias": ["SAP"], "baja_min": 10}, "pasos": [{}, {}]}
+    r = client.post(CRIBA, json=cuerpo, headers=auth).json()
+    assert (r["pasos"], len(r["puntos"])) == ([None, None], 3)
+
+
+def test_la_criba_pide_sesion_y_flag(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert client.post(CRIBA, json={"ficha": {}}).status_code == 401
+    monkeypatch.setattr(preguntas, "dibujar", None)
+    r = client.post(CRIBA, json={"ficha": {}, "pasos": [{}]}, headers=auth)
+    assert (r.status_code, r.json()["pasos"]) == (200, [])
+    demasiados = client.post(CRIBA, json={"pasos": [{}] * 13}, headers=auth)
+    assert demasiados.status_code == 422
 
 
 def test_la_pantalla_sabe_si_esta_encendida(client: TestClient, auth: dict[str, str]) -> None:

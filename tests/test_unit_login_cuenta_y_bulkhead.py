@@ -33,7 +33,7 @@ from services.analytics.vencimientos import VencimientosKpis, VencimientosResult
 from services.investigador import preguntas
 from services.watchlist_rules import WatchlistRule
 from shared.concurrency import KDF_TOKENS, kdf_limiter, reset_limiters
-from shared.dto import RespuestaInvestigador
+from shared.dto import Criba, RespuestaInvestigador
 from tests.test_unit_security_review_config import _prod_settings
 
 _CORREO = "ana@example.com"
@@ -521,6 +521,7 @@ _BUSQUEDAS = [
 #: Los nombres con que una ruta de búsqueda recibe su texto.
 _CAMPOS_DE_TEXTO = {"q", "frase", "ficha"}
 _PREGUNTAR = "/api/v1/investigador/preguntar"
+_CRIBA = "/api/v1/investigador/criba"
 
 #: Rutas con uno de esos campos que no llevan cupo, y por qué.
 _SIN_CUPO = {
@@ -535,7 +536,7 @@ _VENTANA = {"desde": "2026-01-01", "hasta": "2026-01-31"}
 
 def test_toda_ruta_con_texto_libre_lleva_cupo_o_dice_por_que_no() -> None:
     """Una ruta nueva con texto, en la dirección o en el cuerpo, entra en ``_BUSQUEDAS``,
-    que es donde se prueba su cupo. La de las preguntas lleva el suyo aparte."""
+    que es donde se prueba su cupo. Las dos de las preguntas llevan el suyo aparte."""
     contrato = app.openapi()
 
     def _campos(operacion: dict[str, Any]) -> set[str]:
@@ -551,7 +552,7 @@ def test_toda_ruta_con_texto_libre_lleva_cupo_o_dice_por_que_no() -> None:
         for operacion in metodos.values()
         if _CAMPOS_DE_TEXTO & _campos(operacion)
     }
-    con_cupo = {_PREGUNTAR, *(ruta for _, ruta, _ in _BUSQUEDAS)}
+    con_cupo = {_PREGUNTAR, _CRIBA, *(ruta for _, ruta, _ in _BUSQUEDAS)}
     assert con_texto - con_cupo == set(_SIN_CUPO)
 
 
@@ -714,25 +715,44 @@ def test_comparar_con_una_regla_guardada_cuenta_tambien_el_texto_de_esa_regla(
     assert techos[:3] == [None, 10_000, None]
 
 
+@pytest.mark.parametrize(
+    ("ruta", "consulta", "respuesta", "cuerpo"),
+    [
+        (
+            _PREGUNTAR,
+            "responder",
+            RespuestaInvestigador(salida="sin_datos"),
+            lambda ficha: {"ficha": ficha},
+        ),
+        (_CRIBA, "dibujar", Criba(), lambda ficha: {"ficha": ficha}),
+        (_CRIBA, "dibujar", Criba(), lambda ficha: {"pasos": [{}, ficha]}),
+    ],
+    ids=["la respuesta", "su dibujo", "los recuentos del dibujo"],
+)
 def test_una_pregunta_del_investigador_gasta_hueco_por_el_texto_de_su_ficha(
-    lentas: _Lentas, monkeypatch: pytest.MonkeyPatch
+    ruta: str,
+    consulta: str,
+    respuesta: RespuestaInvestigador | Criba,
+    cuerpo: Callable[[dict[str, Any]], dict[str, Any]],
+    lentas: _Lentas,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(cupo_busqueda, "ESPERA_S", 0.05)
     monkeypatch.setattr(settings, "API_ANALYTICS_STATEMENT_TIMEOUT_MS", 15_000)
     monkeypatch.setattr(preguntas, "preguntas_activas", lambda _: True)
     techos: list[int | None] = []
 
-    def _responder(*_: object, **__: object) -> RespuestaInvestigador:
+    def _consultar(*_: object, **__: object) -> RespuestaInvestigador | Criba:
         techos.append(connection._techo_sentencia.get())
-        return RespuestaInvestigador(salida="sin_datos")
+        return respuesta
 
-    monkeypatch.setattr(preguntas, "responder", _responder)
+    monkeypatch.setattr(preguntas, consulta, _consultar)
 
     async def preguntar(**ficha: Any) -> int:
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app), base_url="http://testserver"
         ) as cliente:
-            peticion = asyncio.create_task(cliente.post(_PREGUNTAR, json={"ficha": ficha}))
+            peticion = asyncio.create_task(cliente.post(ruta, json=cuerpo(ficha)))
             return (await peticion).status_code
 
     async def main() -> None:

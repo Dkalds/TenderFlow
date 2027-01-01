@@ -18,7 +18,17 @@ from llm.budget import LLMBudgetExceeded
 from llm.herramientas import Eleccion, Herramienta, SinEleccion
 from llm.prompts import ChatMessage
 from services.investigador import preguntas
-from shared.dto import AvisoInvestigador, Cifra, ContratoEncontrado, Ficha, FilaRanking, PreguntaIn
+from shared.dto import (
+    AvisoInvestigador,
+    Cifra,
+    ContratoEncontrado,
+    Criba,
+    CribaIn,
+    Ficha,
+    FilaRanking,
+    PreguntaIn,
+    ResumenRanking,
+)
 
 HOY = date(2026, 12, 30)
 
@@ -107,6 +117,7 @@ def bd(monkeypatch: pytest.MonkeyPatch) -> _Bd:
         "ranking",
         lambda *_, **__: (
             [FilaRanking(clave="1", nombre="ACME", contratos=2, importe=3.0)],
+            ResumenRanking(contratos=2, con_nombre=2, nombres=1, participaciones=2),
             [aviso],
         ),
     )
@@ -769,6 +780,7 @@ def test_nombre_que_no_casa_se_dice_y_no_se_quita(bd: _Bd) -> None:
 def test_ranking(bd: _Bd, salida: str) -> None:
     r = _responder(salida=salida)
     assert [f.nombre for f in r.ranking] == ["ACME"]
+    assert r.resumen_ranking.nombres == 1
     assert (r.cifras, r.contratos, len(r.avisos)) == ([], [], 1)
 
 
@@ -779,6 +791,29 @@ def test_cifra(bd: _Bd, salida: str) -> None:
     r = _responder(salida=salida)
     assert [c.valor for c in r.cifras] == [7.0]
     assert (r.ranking, r.contratos, len(r.avisos)) == ([], [], 1)
+
+
+@pytest.mark.parametrize(
+    ("campos", "dibujo"),
+    [
+        ({"tecnologias": ("SAP",), "baja_min": 20}, "reparto"),
+        ({"vence_hasta": HOY}, "vencimientos"),
+        ({"orden": "vencimiento"}, "vencimientos"),
+        ({"salida": "suma_adjudicado"}, "sumandos"),
+        ({"salida": "ranking_empresas", "vence_hasta": HOY}, None),
+        ({"salida": "baja_media"}, None),
+    ],
+)
+def test_cada_respuesta_tiene_su_dibujo(
+    bd: _Bd, monkeypatch: pytest.MonkeyPatch, campos: dict[str, Any], dibujo: str | None
+) -> None:
+    pedidos: list[str] = []
+    for nombre in ("reparto", "vencimientos", "sumandos"):
+        monkeypatch.setattr(
+            preguntas.repo, nombre, lambda *_, _n=nombre, **__: pedidos.append(_n) or Criba()
+        )
+    preguntas.dibujar(CribaIn(ficha=Ficha(**campos)), hoy=HOY)
+    assert pedidos == ([dibujo] if dibujo else [])
 
 
 def test_lo_que_no_es_ficha_no_toca_la_base(ia: _Ia) -> None:

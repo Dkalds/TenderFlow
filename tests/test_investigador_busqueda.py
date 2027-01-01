@@ -396,6 +396,16 @@ def test_si_falla_el_extracto_del_pasaje_el_resultado_sigue(fake: MagicMock) -> 
     assert (hit["coincide_en"], hit["pasaje"]) == (["pliego"], None)
 
 
+def test_las_paginas_solo_de_los_primeros_y_su_fallo_no_tumba_la_lista(fake: MagicMock) -> None:
+    hits: list[Any] = [{"id_externo": "A", "coincide_en": ["anuncio"]}]
+    hits += [{"id_externo": f"P{n}", "coincide_en": ["pliego"]} for n in range(7)]
+    consulta, _ = preparar("baja temeraria")
+    busqueda.pliegos_por_paginas(hits, consulta)
+    assert fake.paginas_de_pliegos.call_args.args[0] == ["P0", "P1", "P2", "P3", "P4"]
+    fake.paginas_de_pliegos.side_effect = RuntimeError("timeout")
+    assert busqueda.pliegos_por_paginas(hits, consulta) == []
+
+
 def test_un_fallo_en_los_anuncios_si_se_propaga(fake: MagicMock) -> None:
     """La ruta lo convierte en 503: una búsqueda rota no es «sin resultados»."""
     fake.anuncios_por_terminos.side_effect = RuntimeError("bd caída")
