@@ -233,16 +233,19 @@ def test_retrain_cli_sin_artefactos(baja, retencion, codigo):
 
 
 @pytest.mark.parametrize(
-    ("extraidos", "errores", "codigo"),
+    ("extraidos", "errores", "aplazados", "codigo"),
     [
-        pytest.param(0, 7, 1, id="lote-entero-caido"),
-        pytest.param(3, 2, 0, id="pdfs-corruptos-sueltos"),
-        pytest.param(0, 0, 0, id="nada-pendiente"),
-        pytest.param(5, 0, 0, id="todo-bien"),
+        pytest.param(0, 7, 0, 1, id="lote-entero-caido"),
+        pytest.param(3, 2, 0, 0, id="pdfs-corruptos-sueltos"),
+        pytest.param(0, 1, 0, 0, id="lote-de-un-solo-documento"),
+        pytest.param(0, 1, 40, 1, id="un-error-que-deja-fuera-al-resto"),
+        pytest.param(0, 0, 0, 0, id="nada-pendiente"),
+        pytest.param(5, 0, 0, 0, id="todo-bien"),
     ],
 )
-def test_docs_cli_solo_falla_si_cayo_el_lote_entero(extraidos, errores, codigo):
-    resumen = {"fetch": {"extracted": extraidos, "error": errores}, "embed": {}, "facts": {}}
+def test_docs_cli_solo_falla_si_cayo_el_lote_entero(extraidos, errores, aplazados, codigo):
+    fetch = {"extracted": extraidos, "error": errores, "aplazados": aplazados}
+    resumen = {"fetch": fetch, "embed": {}, "facts": {}}
     with patch.object(docs_job, "run", return_value=resumen), patch("db.database.init_db"):
         assert docs_job.run_cli() == codigo
 

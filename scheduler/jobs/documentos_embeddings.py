@@ -1118,7 +1118,9 @@ def run_cli() -> int:
 
     Un PDF corrupto suelto es normal y esperado; que **todos** los documentos
     del lote fallen sin ninguno extraído señala un problema sistémico
-    (SSRF/red/breaker abierto) que sí debe romper el workflow.
+    (SSRF/red/breaker abierto) que sí debe romper el workflow. Un lote de un solo
+    documento no señala nada: el 2027-01-01 el cortafuegos de la plataforma rechazó el
+    único de una pasada lanzada a mano con ``fetch_batch`` a 1, y ``master`` salió en rojo.
 
     ``unsupported`` cuenta como lote procesado (S8.2): un lote entero de
     formatos que no sabemos leer es cobertura que falta —visible en el desglose
@@ -1145,11 +1147,17 @@ def run_cli() -> int:
     fallo = False
 
     fetch = resumen["fetch"]
-    if fetch.get("error") and not (
-        fetch.get("extracted")
-        or fetch.get("unsupported")
-        or fetch.get("sin_texto")
-        or fetch.get("sin_cambios")
+    # Con aplazados, un solo error sí puede ser el corte que dejó fuera a los demás.
+    documento_suelto = fetch.get("error") == 1 and not fetch.get("aplazados")
+    if (
+        fetch.get("error")
+        and not documento_suelto
+        and not (
+            fetch.get("extracted")
+            or fetch.get("unsupported")
+            or fetch.get("sin_texto")
+            or fetch.get("sin_cambios")
+        )
     ):
         log.error("documentos_embeddings_cli_batch_failed", fetch=fetch)
         fallo = True
