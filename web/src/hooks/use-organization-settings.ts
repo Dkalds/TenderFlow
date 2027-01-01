@@ -13,7 +13,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiMutate, fetchWithAuth } from "@/lib/api-client";
 import type { OrganizationSettings, OrganizationSettingsOut } from "@/lib/api-types";
 import { type OrganizacionActiva } from "@/hooks/use-organization";
-import { organizationKeys, pursuitKeys, radarKeys } from "@/lib/query-keys";
+import { organizationKeys, perfilKeys, pursuitKeys, radarKeys } from "@/lib/query-keys";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
 /** Alias histórico; la fábrica canónica es `organizationKeys` de `lib/query-keys`. */
@@ -55,12 +55,13 @@ export function useUpdateOrganizationSettings(organizationId: OrganizacionActiva
     },
     onSuccess: (settings) => {
       queryClient.setQueryData(organizationSettingsKeys.detail(organizationId), settings);
-      // El Radar acota su universo con estas familias y el valor ponderado del
-      // pipeline usa las probabilidades por etapa: las dos cachés dejan de ser
-      // válidas aquí y no en el siguiente refetch por tiempo.
+      // El Radar y la vista previa de Mi perfil acotan su universo con este ámbito
+      // y el valor ponderado del pipeline usa las probabilidades por etapa: esas
+      // cachés dejan de ser válidas aquí y no en el siguiente refetch por tiempo.
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: organizationKeys.all }),
         queryClient.invalidateQueries({ queryKey: radarKeys.scoring }),
+        queryClient.invalidateQueries({ queryKey: perfilKeys.calculado }),
         queryClient.invalidateQueries({ queryKey: pursuitKeys.metrics }),
         // El objetivo anual y las probabilidades se leen en Dirección.
         queryClient.invalidateQueries({ queryKey: pursuitKeys.direccionTodos }),

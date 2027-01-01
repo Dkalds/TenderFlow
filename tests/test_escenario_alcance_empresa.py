@@ -59,8 +59,8 @@ def test_cu52_que_acreditacion_abre_mas_concursos(client, api_db):
     exigir(ajena.get(ruta), 403)
 
 
-def test_cambiar_el_ambito_del_equipo_cambia_el_radar_en_el_momento(client, api_db):
-    """El ranking se guarda cinco minutos: cambiar el ámbito no puede esperar a que caduquen."""
+def test_cu10_cambiar_el_ambito_del_equipo_cambia_el_radar_en_el_momento(client, api_db):
+    """CU-10 — el ranking se guarda cinco minutos, y el ámbito nuevo no espera a que caduquen."""
     cierra = (hoy_peninsular() + timedelta(days=20)).isoformat()
     for ref, tecnologia in (("EXP-AM-1", "SAP"), ("EXP-AM-2", "ORACLE")):
         sembrar_licitacion(ref, f"Soporte {ref}", fecha_limite=cierra, tecnologia=tecnologia)

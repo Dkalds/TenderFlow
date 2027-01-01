@@ -5,7 +5,7 @@ import { prefijoCpv } from "@/components/competitors/socios-ute";
 import { useActiveOrganizationId } from "@/hooks/use-organization";
 import { apiMutate, fetchWithAuth } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
-import { organizationKeys, pursuitKeys, radarKeys, watchlistKeys } from "@/lib/query-keys";
+import { organizationKeys, perfilKeys, pursuitKeys, radarKeys, watchlistKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import type { EmpresaRow } from "../../competencia/_hooks/use-maestro";
 import { claveReferencia } from "../_lib/borrador";
@@ -154,6 +154,7 @@ export function useImportarEmpresa() {
       void queryClient.invalidateQueries({ queryKey: organizationKeys.capabilities(organizationId) });
       void queryClient.invalidateQueries({ queryKey: organizationKeys.settings(organizationId) });
       void queryClient.invalidateQueries({ queryKey: radarKeys.scoring });
+      void queryClient.invalidateQueries({ queryKey: perfilKeys.calculado });
       void queryClient.invalidateQueries({ queryKey: watchlistKeys.rules });
       void queryClient.invalidateQueries({ queryKey: pursuitKeys.all });
     },

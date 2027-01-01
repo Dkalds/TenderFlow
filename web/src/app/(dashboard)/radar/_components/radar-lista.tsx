@@ -83,11 +83,11 @@ export function RadarLista({
    *  desglose: es de la petición, no de la fila. */
   afinidadOrigen?: string | null;
   descarte: Descarte;
-  /** Con «De mis alertas» o «Para ti» puestos, para que el vacío hable de las reglas o del perfil. */
+  /** Con algún filtro puesto, para que el vacío hable de él. */
   filtro?: VacioConFiltro;
   /** Cuántas llegaron de un ranking recortado, si ya no queda ninguna en la bandeja. */
   primeras?: number;
-  /** A qué acota la organización esta lista; nada si no acota o aquí no se aplica. */
+  /** A qué acota la organización esta lista: `null` si no acota o aquí no se aplica, `undefined` si no se sabe. */
   ambitoEquipo?: string | null;
 }) {
   const showEmpty = !isLoading && !error && rows.length === 0;

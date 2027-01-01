@@ -56,9 +56,9 @@ export function Primeras({
         <PanelEmpty
           size="linea"
           hint={
-            // Sin abiertas en las que buscar, cambiar el perfil no trae ninguna.
+            // Sin ninguna por revisar, cambiar el perfil no trae más.
             previa.data?.total_scored === 0
-              ? "Ahora mismo no hay ninguna abierta en la que buscar."
+              ? "Ahora mismo no queda ninguna por revisar."
               : "Con esto no sale ninguna. Añade una palabra o amplía el importe."
           }
         />

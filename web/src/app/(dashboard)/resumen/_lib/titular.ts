@@ -31,7 +31,7 @@ export interface Situacion {
   /** El día con más cierres. */
   diaPico: number | null;
   tuyas: readonly Cierre[];
-  /** Tareas y plazos del equipo que vencen hoy o ya han vencido. */
+  /** Tareas del equipo que vencen hoy o ya han vencido. */
   acciones: number;
   /** Algo del equipo cierra hoy y ya no admite oferta: ni se dice que hoy no haya nada tuyo ni que todo esté hecho. */
   despachadaHoy: boolean;

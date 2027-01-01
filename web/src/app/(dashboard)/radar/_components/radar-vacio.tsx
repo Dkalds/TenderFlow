@@ -22,7 +22,10 @@ const enlacePerfil = (
 
 const PUEDE_HABER_MAS = "Si has acotado la tecnología o dejado solo las elegibles, puede haber más.";
 
-/** «De mis alertas», «Para ti» o los dos puestos: qué los alimenta y cómo quitarlos. */
+/**
+ * Los filtros del Radar puestos y cómo quitarlos. De «De mis alertas» y «Para ti», además, qué
+ * los alimenta; sin ninguno de los dos, es «Solo elegibles» o una etiqueta.
+ */
 export interface VacioConFiltro {
   alertas?: { reglasActivas: number | null | undefined };
   paraTi?: { terminos: number | null | undefined };
@@ -54,21 +57,28 @@ function textoConFiltro({ alertas, paraTi }: VacioConFiltro): { title: string; h
       ),
     };
   }
+  if (alertas) {
+    return {
+      title: "Nada por revisar de tus alertas",
+      hint: (
+        <>
+          Aquí entra lo que encuentran tus reglas mientras está abierto y en plazo, hasta que lo sigues, lo descartas o
+          abres su oportunidad. {PUEDE_HABER_MAS} Lo que aún no tiene fecha límite está en {enlaceWatchlist}.
+        </>
+      ),
+    };
+  }
   return {
-    title: "Nada por revisar de tus alertas",
-    hint: (
-      <>
-        Aquí entra lo que encuentran tus reglas mientras está abierto y en plazo, hasta que lo sigues, lo descartas o
-        abres su oportunidad. {PUEDE_HABER_MAS} Lo que aún no tiene fecha límite está en {enlaceWatchlist}.
-      </>
-    ),
+    title: "Nada con los filtros puestos",
+    hint: "Has dejado solo las elegibles o las de una etiqueta. Sin esos filtros puede haber más.",
   };
 }
 
 /**
  * La bandeja vacía, diciendo qué hacer (C7.3). `primeras`: el ranking llegó
  * recortado y esas ya las siguió o descartó todas; hay más detrás, así que no
- * está al día. `ambitoEquipo`: a qué lo acota la organización, si aquí se aplica.
+ * está al día. `ambitoEquipo`: a qué lo acota la organización, si aquí se aplica;
+ * `undefined` si no se sabe, y entonces tampoco se dice que esté al día.
  */
 export function RadarVacio({
   filtro,
@@ -92,7 +102,7 @@ export function RadarVacio({
     </Button>
   );
   if (primeras) {
-    const cuales = filtro?.paraTi ? "para ti" : filtro ? "de tus alertas" : "abiertas";
+    const cuales = filtro?.paraTi ? "para ti" : filtro?.alertas ? "de tus alertas" : "abiertas";
     return (
       <PanelEmpty
         size="pagina"
@@ -125,7 +135,7 @@ export function RadarVacio({
       <PanelEmpty
         size="pagina"
         className="md:px-3.5"
-        title="Bandeja al día"
+        title={ambitoEquipo === undefined ? "Nada por revisar" : "Bandeja al día"}
         hint={
           <>
             No quedan señales con el ámbito actual. Si has acotado la tecnología en la barra de ámbito, quítala para ver

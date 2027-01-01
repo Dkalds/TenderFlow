@@ -95,7 +95,7 @@ export function QueBuscoView({ perfil, previa }: { perfil: Perfil; previa: Vista
                 }
                 segunda={
                   cifras
-                    ? `De ${formatNumber(cifras.total_scored)} abiertas ${ambito ? "en el ámbito de tu equipo" : "hoy"}.`
+                    ? `De ${formatNumber(cifras.total_scored)} por revisar${ambito ? " en el ámbito de tu equipo" : ""}.`
                     : null
                 }
               />

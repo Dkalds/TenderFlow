@@ -28,7 +28,8 @@ export function sinDecidir(item: PipelineAgendaItem): boolean {
 
 /**
  * El importe que se enseña: la base sin IVA o, si no consta, el publicado, lleve
- * IVA o no. Solo para verlo: lo que se suma es `importe_eur` (ADR-032).
+ * IVA o no. Solo para verlo: lo que se suma es `importe_eur` (ADR-032). En una
+ * tarea la API ya manda en `importe_eur` el publicado.
  */
 export function importeDe(item: PipelineAgendaItem): number | null {
   return item.importe_eur ?? item.importe_publicado ?? null;

@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import * as React from "react";
+import { TODAS_LAS_ETIQUETAS } from "@/components/etiquetas/filtro-etiqueta";
 import { abrirFicha } from "@/components/ficha/enlace-ficha";
 import { useAmbitoEquipo } from "@/hooks/use-ambito-equipo";
 import { useDensity } from "@/lib/density";
@@ -191,13 +192,15 @@ export function RadarView() {
                 consola.segment === "bandeja" && total > cargadas && consola.counts.bandeja === 0 ? cargadas : undefined
               }
               filtro={
-                conAlertas || conParaTi
+                conAlertas || conParaTi || (consola.soloElegibles && delRanking) || consola.etiqueta.activo
                   ? {
                       alertas: conAlertas ? { reglasActivas: consola.ranking?.reglasActivas } : undefined,
                       paraTi: conParaTi ? { terminos: consola.ranking?.terminosPerfil } : undefined,
                       onQuitar: () => {
                         consola.setDeMisAlertas(false);
                         consola.setParaTi(false);
+                        consola.setSoloElegibles(false);
+                        consola.etiqueta.setFiltro(TODAS_LAS_ETIQUETAS);
                       },
                     }
                   : undefined

@@ -133,7 +133,7 @@ export function PrimeraVez({ perfil, onEnBlanco }: { perfil: Perfil; onEnBlanco:
                 primera="¿A qué te dedicas?"
                 segunda={
                   previa
-                    ? `Hoy hay ${formatNumber(previa.total_scored)} abiertas${ambito ? " en el ámbito de tu equipo" : ""}.`
+                    ? `Hoy hay ${formatNumber(previa.total_scored)} por revisar${ambito ? " en el ámbito de tu equipo" : ""}.`
                     : null
                 }
               />
