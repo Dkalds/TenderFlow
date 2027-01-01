@@ -1147,8 +1147,9 @@ def run_cli() -> int:
     fallo = False
 
     fetch = resumen["fetch"]
-    # Con aplazados, un solo error sí puede ser el corte que dejó fuera a los demás.
-    documento_suelto = fetch.get("error") == 1 and not fetch.get("aplazados")
+    # Con aplazados u omitidos, un solo error sí puede ser el corte que dejó fuera a los
+    # demás. Los revividos no son un resultado: se cuentan otra vez en el suyo.
+    documento_suelto = sum(n for clave, n in fetch.items() if clave != "revividos") == 1
     if (
         fetch.get("error")
         and not documento_suelto
