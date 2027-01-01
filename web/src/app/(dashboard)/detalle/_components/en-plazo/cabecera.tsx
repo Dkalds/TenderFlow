@@ -6,6 +6,7 @@ import { IndicadorOrden } from "@/components/ui/indicador-orden";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MARCO } from "@/components/layout/marco";
 import { cn } from "@/lib/utils";
+import { esCifra } from "../../_lib/en-plazo/catalogo";
 import { esDimension, filtrada, type Columna, type Fila } from "../../_lib/en-plazo/filtros";
 import { alPulsar, type ColumnaTabla } from "../../_lib/en-plazo/orden";
 import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
@@ -34,7 +35,7 @@ function Titulo({ mesa, columna, ultima }: { mesa: Mesa; columna: ColumnaTabla; 
         ultima && "pr-6",
       )}
     >
-      <div className={cn("flex items-center gap-0.5", columna === "importe" && "flex-row-reverse")}>
+      <div className={cn("flex items-center gap-0.5", esCifra(columna) && "flex-row-reverse")}>
         <button
           type="button"
           onClick={(event) =>
@@ -44,7 +45,7 @@ function Titulo({ mesa, columna, ultima }: { mesa: Mesa; columna: ColumnaTabla; 
             "group text-tf-meta hover:text-foreground flex h-6 min-w-0 items-center gap-1 rounded-sm px-1 font-medium transition-colors",
             direccion ? "text-foreground" : "text-rail-muted",
             // Sale solo por su lado: por el otro pisaría el botón del menú.
-            columna === "importe" ? "-mr-1 flex-row-reverse" : "-ml-1",
+            esCifra(columna) ? "-mr-1 flex-row-reverse" : "-ml-1",
           )}
         >
           <span className="truncate">{nombre}</span>
@@ -131,7 +132,7 @@ export function Cabecera({
                 <div className="max-w-64">
                   <PerfilValores mesa={mesa} d="tipo" />
                 </div>
-              ) : esDimension(columna) ? (
+              ) : mesa.faltan.includes(columna) ? null : esDimension(columna) ? (
                 <PerfilValores mesa={mesa} d={columna} />
               ) : (
                 <PerfilTramo mesa={mesa} m={columna} marca={abierta?.medidas[columna]} />

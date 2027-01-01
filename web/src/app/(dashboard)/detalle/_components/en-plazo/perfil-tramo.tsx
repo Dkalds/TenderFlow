@@ -45,9 +45,9 @@ function bajoElPuntero({ xs }: Escala, event: React.PointerEvent<SVGSVGElement>)
 }
 
 /**
- * Cuántas licitaciones hay por importe, cierre, Score o publicación, y el filtro encima:
- * se arrastra para acotar, se pulsa un tramo para quedarse con él. Detrás, en tenue, el
- * total; delante, lo que queda con los demás filtros.
+ * Cuántas licitaciones hay en cada tramo de una cifra o una fecha, y el filtro encima: se
+ * arrastra para acotar, se pulsa un tramo para quedarse con él. Detrás, en tenue, el total;
+ * delante, lo que queda con los demás filtros.
  *
  * `holgado` es el del menú y el móvil: ahí el dedo mueve siempre el tirador más cercano.
  */

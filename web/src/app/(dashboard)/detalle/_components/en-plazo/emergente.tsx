@@ -3,19 +3,21 @@
 import { useMemo } from "react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
+import { DIMENSION, esDimension } from "../../_lib/en-plazo/catalogo";
+import { enFrase, NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
 import type { ListaEnPlazo } from "../../_hooks/use-lista-en-plazo";
 import type { Contenido, Mesa } from "../../_hooks/use-mesa";
+import { MenuColumnas } from "./elegir-columnas";
 import { MenuColumna } from "./menu-columna";
 import { MenuVistas } from "./menu-vistas";
-import { MenuAgrupar, MenuAnadir, MenuColumnas, MenuEtiqueta, MenuValor } from "./menus";
+import { MenuAgrupar, MenuAnadir, MenuEtiqueta, MenuValor } from "./menus";
 
 function nombreDe(contenido: Contenido): string {
   switch (contenido.tipo) {
     case "columna":
       return `Columna ${NOMBRE_COLUMNA[contenido.columna]}`;
     case "valor":
-      return `Filtrar por ${NOMBRE_COLUMNA[contenido.d].toLowerCase()}`;
+      return `Filtrar por ${enFrase(contenido.d)}`;
     case "anadir":
       return "Añadir filtro";
     case "etiqueta":
@@ -63,7 +65,8 @@ function Cuerpo({ mesa, lista, conFicha, contenido }: PropsEmergente & { conteni
 }
 
 /** Los nombres de los órganos empiezan casi todos igual: lo que los distingue está al final. */
-const esDeOrganos = (contenido: Contenido) => contenido.tipo === "columna" && contenido.columna === "organo";
+const deNombresLargos = (contenido: Contenido) =>
+  contenido.tipo === "columna" && esDimension(contenido.columna) && DIMENSION[contenido.columna].largos === true;
 
 /**
  * El único popover de la lista, anclado a lo que se pulsó. Uno y no uno por botón: hay
@@ -87,7 +90,7 @@ export function EmergenteEnPlazo({ mesa, lista, conFicha }: PropsEmergente) {
         collisionPadding={12}
         aria-label={nombreDe(emergente.contenido)}
         // Opaco: se abre a caballo entre la banda oscura y la tabla, y el cristal deja media cara gris.
-        className={cn("bg-popover!", esDeOrganos(emergente.contenido) ? "w-[26rem]" : "w-80")}
+        className={cn("bg-popover!", deNombresLargos(emergente.contenido) ? "w-[26rem]" : "w-80")}
         // Pulsar otra vez el mismo botón lo cierra él: si también lo cerrara el popover, se reabriría.
         onInteractOutside={(event) => {
           if (event.target instanceof Node && ancla.contains(event.target)) event.preventDefault();

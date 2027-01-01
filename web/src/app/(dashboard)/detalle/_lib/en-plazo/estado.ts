@@ -3,8 +3,9 @@
  * va en la URL, lo que se deshace y lo que se guarda con nombre. Funciones puras.
  */
 import { FILTER_KEY_PARAMS, filtersToParams, type FilterValues } from "@/lib/filter-params";
-import type { Columna, Filtros } from "./filtros";
-import { escribirFiltros, leerFiltros, PARAMETROS_FILTROS } from "./filtros-url";
+import { COLUMNAS, DIMENSIONES, esColumna, MAGNITUDES, type Columna } from "./catalogo";
+import type { Filtros } from "./filtros";
+import { escribirFiltros, leerFiltros, PARAMETROS_FILTROS, paramsTramo } from "./filtros-url";
 import {
   escribirOrden,
   leerGrupo,
@@ -15,21 +16,8 @@ import {
   type ColumnaTabla,
   type Orden,
 } from "./orden";
+import { enFrase } from "./titular";
 
-/** Las columnas que se pueden enseñar, en el orden en que se ofrecen. «Licitación» va siempre. */
-export const COLUMNAS: readonly Columna[] = [
-  "tecnologia",
-  "ccaa",
-  "organo",
-  "importe",
-  "cierre",
-  "score",
-  "tipo",
-  "procedimiento",
-  "estado",
-  "provincia",
-  "publicacion",
-];
 export const COLUMNAS_INICIALES: readonly Columna[] = ["tecnologia", "ccaa", "importe", "cierre", "score"];
 /** Con la ficha al lado no caben más. */
 export const COLUMNAS_CON_FICHA: readonly Columna[] = ["importe", "cierre", "score"];
@@ -51,7 +39,7 @@ export const PARAMETROS: readonly string[] = [...PARAMETROS_FILTROS, "orden", "g
 function leerColumnas(texto: string | null | undefined): readonly Columna[] {
   if (!texto) return COLUMNAS_INICIALES;
   // `cols=titulo` es «solo el título»: una lista vacía no se distingue de no decir nada.
-  return [...new Set(texto.split(","))].filter((c): c is Columna => (COLUMNAS as readonly string[]).includes(c));
+  return [...new Set(texto.split(","))].filter(esColumna);
 }
 
 export function leerEstado(leer: (param: string) => string | null | undefined): Estado {
@@ -110,18 +98,14 @@ export function paramsComunes(filtros: Filtros, comunidadDe: ComunidadDe): Recor
   return suyas.size > elegidas.length ? { ...resto, provincia } : comunes;
 }
 
+/** Cómo se dice cada parámetro que las cerradas no entienden. */
 const SOLO_EN_PLAZO: Readonly<Record<string, string>> = {
   // El histórico tiene su filtro de etiqueta, pero no lo lee de la URL.
   etiqueta: "etiqueta",
-  tipo: "tipo de contrato",
-  organo: "órgano",
-  provincia: "provincia",
-  cierre_desde: "cierre",
-  cierre_hasta: "cierre",
-  score_min: "Score",
-  score_max: "Score",
+  ...Object.fromEntries(DIMENSIONES.map((d) => [d, enFrase(d)])),
+  ...Object.fromEntries(MAGNITUDES.flatMap((m) => paramsTramo(m).map((param) => [param, enFrase(m)]))),
+  ...Object.fromEntries(MAGNITUDES.map((m) => [`sin_${m}`, `«sin ${enFrase(m)}»`])),
   vacios: "«sin dato»",
-  sin_importe: "«sin importe»",
 };
 
 /** Lo que `paramsComunes` deja atrás, dicho junto al enlace a las cerradas. `null` si no deja nada. */

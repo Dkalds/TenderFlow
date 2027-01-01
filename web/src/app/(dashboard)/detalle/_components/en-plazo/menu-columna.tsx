@@ -5,9 +5,10 @@ import { ArrowDown, ArrowUp, Check, EyeOff, ListPlus, Rows3 } from "lucide-react
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
+import { ENTRADA } from "../../_lib/en-plazo/catalogo";
 import { esDimension, filtrada, sinColumna, type Columna } from "../../_lib/en-plazo/filtros";
-import { EMPIEZA_DESC, GRUPOS, type AgruparPor, type ColumnaTabla } from "../../_lib/en-plazo/orden";
-import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
+import { empiezaDesc, GRUPOS, type AgruparPor, type ColumnaTabla } from "../../_lib/en-plazo/orden";
+import { enFrase, minuscula, NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { EditorTramo } from "./editor-tramo";
 import { ListaValores } from "./lista-valores";
@@ -47,19 +48,26 @@ export function OpcionMenu({
 
 export const FileteMenu = () => <hr className="border-divider -mx-2 my-2" />;
 
+/** Las fechas que están por venir: lo reciente y lo antiguo no les dice nada. */
+const POR_VENIR: Partial<Record<ColumnaTabla, string>> = { cierre: "cierra", inicio: "empieza", fin: "termina" };
+
 /** Cómo se dicen los dos sentidos de cada columna: `[ascendente, descendente]`. */
-const SENTIDOS: Partial<Record<ColumnaTabla, readonly [string, string]>> = {
-  importe: ["De menor a mayor", "De mayor a menor"],
-  score: ["De menor a mayor", "De mayor a menor"],
-  cierre: ["Primero lo que antes cierra", "Primero lo que más tarda"],
-  publicacion: ["Primero lo más antiguo", "Primero lo más reciente"],
-};
+function sentidosDe(columna: ColumnaTabla): readonly [string, string] {
+  const entrada = columna === "titulo" ? null : ENTRADA[columna];
+  const cifras = entrada?.clase === "tramo" ? entrada.unidad !== "dia" : entrada?.cifras;
+  if (cifras) return ["De menor a mayor", "De mayor a menor"];
+  if (entrada?.clase !== "tramo") return ["De la A a la Z", "De la Z a la A"];
+  const verbo = POR_VENIR[columna];
+  return verbo
+    ? [`Primero lo que antes ${verbo}`, "Primero lo que más tarda"]
+    : ["Primero lo más antiguo", "Primero lo más reciente"];
+}
 
 function Ordenar({ mesa, columna }: { mesa: Mesa; columna: ColumnaTabla }) {
   const { orden } = mesa.estado;
-  const [asc, desc] = SENTIDOS[columna] ?? ["De la A a la Z", "De la Z a la A"];
+  const [asc, desc] = sentidosDe(columna);
   const actual = orden.find((o) => o.por === columna);
-  const natural = EMPIEZA_DESC.has(columna);
+  const natural = empiezaDesc(columna);
   // Si ya ordena, cambia de sentido en su puesto: las demás columnas del orden se quedan.
   const poner = (desc: boolean) =>
     mesa.cambiar({
@@ -85,7 +93,7 @@ function Ordenar({ mesa, columna }: { mesa: Mesa; columna: ColumnaTabla }) {
           }
           onClick={() => mesa.cambiar({ orden: [...orden, { por: columna, desc: natural }] })}
         >
-          Y luego por {NOMBRE_COLUMNA[columna]}, {(natural ? desc : asc).replace(/^./, (letra) => letra.toLowerCase())}
+          Y luego por {NOMBRE_COLUMNA[columna]}, {minuscula(natural ? desc : asc)}
         </OpcionMenu>
       )}
     </section>
@@ -94,13 +102,21 @@ function Ordenar({ mesa, columna }: { mesa: Mesa; columna: ColumnaTabla }) {
 
 /** El editor del filtro de una columna: su lista de valores o su tramo. */
 export function FiltroDeColumna({ mesa, columna }: { mesa: Mesa; columna: Columna }) {
-  if (esDimension(columna)) return <ListaValores mesa={mesa} d={columna} />;
+  const { ayuda } = ENTRADA[columna];
+  if (mesa.faltan.includes(columna)) {
+    return (
+      <p className="text-tf-body text-muted-foreground px-2 pb-2">
+        No hemos podido cargar este dato.{" "}
+        <Button size="xs" variant="link" className="px-0" onClick={mesa.reintentar}>
+          Reintentar
+        </Button>
+      </p>
+    );
+  }
   return (
     <>
-      {columna === "score" && (
-        <p className="text-tf-meta text-muted-foreground px-2 pb-2">Encaje con tu perfil, de 0 a 100.</p>
-      )}
-      <EditorTramo mesa={mesa} m={columna} />
+      {ayuda && <p className="text-tf-meta text-muted-foreground px-2 pb-2">{ayuda}</p>}
+      {esDimension(columna) ? <ListaValores mesa={mesa} d={columna} /> : <EditorTramo mesa={mesa} m={columna} />}
     </>
   );
 }
@@ -154,7 +170,7 @@ export function MenuColumna({
               puesta={estado.grupo === agrupable}
               onClick={() => cambiar({ grupo: estado.grupo === agrupable ? null : agrupable })}
             >
-              Agrupar por {NOMBRE_COLUMNA[filtro].toLowerCase()}
+              Agrupar por {enFrase(filtro)}
             </OpcionMenu>
           )}
           {ocultable && (

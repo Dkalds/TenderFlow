@@ -9,7 +9,7 @@ import type { LicitacionesCursorPage, Schemas } from "@/lib/api-types";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { radarKeys } from "@/lib/query-keys";
 import { conOrganizacion, diaISO } from "@/lib/utils";
-import { aFila, type Fila, type LicitacionEnPlazo } from "../_lib/en-plazo/filtros";
+import { aFila, type Columna, type Fila, type LicitacionEnPlazo } from "../_lib/en-plazo/filtros";
 import type { Casan } from "../_lib/en-plazo/repartos";
 
 export interface EnPlazo {
@@ -21,13 +21,15 @@ export interface EnPlazo {
   casan: Casan;
   /** De qué comunidad es cada provincia. */
   comunidadDe: ReadonlyMap<string, string>;
+  /** El nombre de cada grupo de CPV que sale en la lista. */
+  gruposCpv: ReadonlyMap<string, string>;
   cargando: boolean;
   /** La búsqueda por texto está en vuelo: `filas` es todavía la de antes. */
   buscando: boolean;
   error: unknown;
   reintentar: () => void;
-  /** Vuelve a pedir la lista porque ha llegado sin Score; con él, `null`. */
-  volverAPuntuar: (() => void) | null;
+  /** Las columnas que no se han podido calcular: la lista ha llegado sin ellas. Se piden otra vez con `reintentar`. */
+  faltan: readonly Columna[];
   /** Repite la búsqueda del texto y la etiqueta porque ha fallado, y `filas` está sin ella; si no, `null`. */
   volverABuscar: (() => void) | null;
 }
@@ -123,6 +125,8 @@ export function useEnPlazo({ q, etiqueta }: { q: string; etiqueta: string }): En
 
   const items = lista.data?.items ?? SIN_LICITACIONES;
   const comunidadDe = useComunidadDe(items);
+  const grupos = lista.data?.grupos_cpv;
+  const gruposCpv = useMemo(() => new Map(grupos?.map(({ codigo, nombre }) => [codigo, nombre])), [grupos]);
   const publicadas = useMemo(() => {
     const provincias = new Map<string, Set<string>>();
     for (const [provincia, ccaa] of comunidadDe) {
@@ -131,6 +135,11 @@ export function useEnPlazo({ q, etiqueta }: { q: string; etiqueta: string }): En
     return items.map((lic) => aFila(lic, lic.ccaa ? provincias.get(lic.ccaa) : undefined));
   }, [items, comunidadDe]);
   const todas = useSinCerrar(publicadas);
+  const { sin_score: sinScore, sin_pliegos: sinPliegos } = lista.data ?? {};
+  const faltan = useMemo<Columna[]>(
+    () => [...(sinScore ? (["score"] as const) : []), ...(sinPliegos ? (["pliegos", "certificaciones"] as const) : [])],
+    [sinScore, sinPliegos],
+  );
   const ids = buscar ? texto.data : undefined;
   const casan = useMemo(() => (ids ? new Set(ids) : null), [ids]);
   const filas = useMemo(() => (casan ? todas.filter((fila) => casan.has(fila.id)) : todas), [todas, casan]);
@@ -140,12 +149,13 @@ export function useEnPlazo({ q, etiqueta }: { q: string; etiqueta: string }): En
     filas,
     casan,
     comunidadDe,
+    gruposCpv,
     cargando: !lista.data && !lista.error,
     buscando: buscar && (texto.isPending || texto.isPlaceholderData) && !texto.error,
     // Un refresco que falla con la lista ya en pantalla no la quita: solo el primero es un error.
     error: lista.data ? null : lista.error,
     reintentar: () => void reintentar(),
-    volverAPuntuar: lista.data?.sin_score ? () => void reintentar() : null,
+    faltan,
     volverABuscar: buscar && texto.error && !texto.data ? () => void texto.refetch() : null,
   };
 }

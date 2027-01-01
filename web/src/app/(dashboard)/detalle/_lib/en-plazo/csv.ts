@@ -1,28 +1,32 @@
 /** El fichero que se exporta: las columnas que se ven en la tabla, en su orden. Funciones puras, sin React. */
 import { csvDe, fechaCsv, type ColumnaCsv } from "../csv";
+import { MAGNITUD } from "./catalogo";
+import type { Unidad } from "./columna";
 import type { Estado } from "./estado";
 import { esDimension, SIN_DATO, type Columna, type Fila } from "./filtros";
 import type { RotuloValor } from "./orden";
 import { NOMBRE_COLUMNA } from "./titular";
 
+/** La unidad va en la cabecera: en la celda, la hoja de cálculo no leería un número. */
+const EN_LA_CABECERA: Partial<Record<Unidad, string>> = { euros: " (€)", pct: " (%)", meses: " (meses)" };
+
 function columnaCsv(columna: Columna, rotulo: RotuloValor): ColumnaCsv<Fila> {
+  const nombre = NOMBRE_COLUMNA[columna];
   if (esDimension(columna)) {
     return [
-      NOMBRE_COLUMNA[columna],
+      nombre,
       ({ valores }) =>
         valores[columna].flatMap((valor) => (valor === SIN_DATO ? [] : rotulo(columna, valor))).join(" · "),
     ];
   }
-  switch (columna) {
-    case "importe":
-      return ["Importe (€)", ({ lic }) => lic.importe];
-    case "cierre":
-      return [NOMBRE_COLUMNA.cierre, ({ lic }) => fechaCsv(lic.fecha_limite)];
-    case "publicacion":
-      return [NOMBRE_COLUMNA.publicacion, ({ lic }) => fechaCsv(lic.fecha_publicacion)];
-    default:
-      return [NOMBRE_COLUMNA[columna], ({ lic }) => lic.score];
-  }
+  const { lee, unidad } = MAGNITUD[columna];
+  return [
+    `${nombre}${EN_LA_CABECERA[unidad] ?? ""}`,
+    ({ lic }) => {
+      const leida = lee(lic);
+      return typeof leida === "string" ? fechaCsv(leida) : leida;
+    },
+  ];
 }
 
 /** Lo que se lee bajo el título cuando no tiene su columna. */

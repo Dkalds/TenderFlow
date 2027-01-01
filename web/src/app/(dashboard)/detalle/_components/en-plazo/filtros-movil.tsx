@@ -4,30 +4,18 @@ import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { useEtiquetas } from "@/hooks/use-etiquetas";
 import { cn } from "@/lib/utils";
-import { puestos, SIN_FILTROS, type Columna, type Filtros } from "../../_lib/en-plazo/filtros";
+import { COLUMNAS, type Opcion } from "../../_lib/en-plazo/catalogo";
+import { filtrada, puestos, SIN_FILTROS, type Columna, type Filtros } from "../../_lib/en-plazo/filtros";
 import { cuantas as contar } from "../../_lib/en-plazo/orden";
-import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
+import { enCorto } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
+import { Familias, nombreDeOpcion } from "./familias";
 import { FiltroDeColumna } from "./menu-columna";
-import { ListaEtiquetas } from "./menus";
+import { ListaEtiquetas, useFiltrables } from "./menus";
 import { useTrozos } from "./titular";
 
-/** Primero lo que más se toca. */
-const COLUMNAS: readonly Columna[] = [
-  "tecnologia",
-  "importe",
-  "cierre",
-  "ccaa",
-  "score",
-  "tipo",
-  "organo",
-  "procedimiento",
-  "provincia",
-  "estado",
-  "publicacion",
-];
+const MAS_USADOS: readonly Columna[] = ["tecnologia", "importe", "cierre", "ccaa", "score", "tipo"];
 
 /** Un filtro de la hoja: su nombre, lo que tiene puesto y, desplegado, con qué se cambia. */
 function Seccion({
@@ -45,7 +33,7 @@ function Seccion({
 }) {
   return (
     <section className="border-divider border-t">
-      <h3>
+      <h4>
         <button
           type="button"
           aria-expanded={abierta}
@@ -64,7 +52,7 @@ function Seccion({
             className={cn("text-muted-foreground h-4 w-4 transition-transform", abierta && "rotate-180")}
           />
         </button>
-      </h3>
+      </h4>
       {abierta && <div className="pb-4">{children}</div>}
     </section>
   );
@@ -74,38 +62,52 @@ function Seccion({
 export function FiltrosMovil({ mesa, cuantas }: { mesa: Mesa; cuantas: number }) {
   const { estado, filtrar, hoja } = mesa;
   const hay = puestos(estado.filtros).length > 0;
+  const filtrables = useFiltrables();
+  // Los que ya estaban puestos, los primeros: entre treinta, los de abajo no se ven. Se
+  // miran al abrir: poner uno no puede moverlo de sitio.
+  const [primero] = useState(() => {
+    const puestas: Opcion[] = COLUMNAS.filter((c) => filtrada(estado.filtros, c) && !MAS_USADOS.includes(c));
+    if (estado.filtros.etiqueta) puestas.push("etiqueta");
+    return { nombre: puestas.length ? "Puestos y más usados" : "Más usados", opciones: [...puestas, ...MAS_USADOS] };
+  });
   /** Los que había al pulsar «Quitar todos»: un toque en falso no puede costar montarlos otra vez. */
   const [quitados, setQuitados] = useState<Filtros | null>(null);
-  const [desplegada, setDesplegada] = useState<Columna | "etiqueta" | null>("tecnologia");
+  const [desplegada, setDesplegada] = useState<Opcion | null>(null);
   const trozos = useTrozos(mesa);
-  const hayEtiquetas = (useEtiquetas().data ?? []).length > 0;
-  const seccion = (de: Columna | "etiqueta") => ({
-    puesto: trozos
-      .filter((trozo) => trozo.de === de)
-      .map((trozo) => trozo.texto)
-      .join(", "),
-    abierta: desplegada === de,
-    onAlternar: () => setDesplegada(desplegada === de ? null : de),
-  });
   return (
     <Sheet open onOpenChange={(abierta) => !abierta && hoja.cerrar()}>
       <SheetContent
         side="bottom"
         aria-describedby={undefined}
+        // El foco, a la hoja y no a su buscador: al abrirla saldría el teclado y taparía media.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+        }}
         className="flex max-h-[88dvh] flex-col gap-0 rounded-t-xl p-0"
       >
         <SheetTitle className="flex-none px-4 pt-4 pb-3">Filtros</SheetTitle>
         <div className="min-h-0 flex-1 overflow-y-auto px-4">
-          {COLUMNAS.map((columna) => (
-            <Seccion key={columna} nombre={NOMBRE_COLUMNA[columna]} {...seccion(columna)}>
-              <FiltroDeColumna mesa={mesa} columna={columna} />
-            </Seccion>
-          ))}
-          {hayEtiquetas && (
-            <Seccion nombre="Etiqueta" {...seccion("etiqueta")}>
-              <ListaEtiquetas mesa={mesa} />
-            </Seccion>
-          )}
+          <Familias opciones={filtrables} primero={primero} buscar="un filtro" className="px-0 pt-4 pb-2">
+            {(opcion) => (
+              <Seccion
+                nombre={nombreDeOpcion(opcion)}
+                puesto={trozos
+                  .filter((trozo) => trozo.de === opcion)
+                  // Lo excluido, con su «sin»: a secas se leería como elegido.
+                  .map((trozo) => (trozo.fuera ? enCorto(trozo) : trozo.texto))
+                  .join(", ")}
+                abierta={desplegada === opcion}
+                onAlternar={() => setDesplegada(desplegada === opcion ? null : opcion)}
+              >
+                {opcion === "etiqueta" ? (
+                  <ListaEtiquetas mesa={mesa} />
+                ) : (
+                  <FiltroDeColumna mesa={mesa} columna={opcion} />
+                )}
+              </Seccion>
+            )}
+          </Familias>
         </div>
         <div className="border-divider flex flex-none gap-2 border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           {!hay && quitados ? (

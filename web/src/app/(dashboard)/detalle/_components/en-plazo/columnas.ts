@@ -1,3 +1,4 @@
+import { ENTRADA } from "../../_lib/en-plazo/catalogo";
 import type { Columna } from "../../_lib/en-plazo/filtros";
 
 /**
@@ -14,36 +15,22 @@ export const FIJA_ULTIMA =
 /** Un campo de los menús y de la hoja del móvil: su fondo es el del panel, así que lo que lo dibuja es el borde. */
 export const CAMPO_DE_MENU = "border-muted-foreground/70 h-8 px-2 max-md:h-11";
 
-/** Ancho de cada columna; lo que sobra es para «Licitación». Por debajo de 1280 px, las de entrada se aprietan para caber. */
-export const ANCHO: Readonly<Record<Columna, string>> = {
-  tecnologia: "w-44 max-xl:w-36",
-  ccaa: "w-42 max-xl:w-32",
-  organo: "w-56",
-  importe: "w-40 max-xl:w-32",
-  cierre: "w-44 max-xl:w-32",
-  score: "w-32 max-xl:w-30",
-  tipo: "w-36",
-  procedimiento: "w-44",
-  estado: "w-36",
-  provincia: "w-36",
-  publicacion: "w-40",
-};
-/** Las tres que quedan con la ficha al lado. */
-export const ANCHO_CON_FICHA: Partial<Record<Columna, string>> = { importe: "w-32", cierre: "w-32", score: "w-30" };
+/** El ancho de las tres que quedan con la ficha al lado. */
+const ANCHO_CON_FICHA: Partial<Record<Columna, string>> = { importe: "w-32", cierre: "w-32", score: "w-30" };
+/** El ancho de una columna; lo que sobra es para «Licitación». */
+export const anchoDe = (columna: Columna, conFicha: boolean): string =>
+  (conFicha && ANCHO_CON_FICHA[columna]) || ENTRADA[columna].ancho;
 
-/** Con más columnas de las que caben, la tabla se desplaza: el título conserva unos 260 px. */
-const MINIMOS = [
-  "min-w-80",
-  "min-w-128",
-  "min-w-168",
-  "min-w-210",
-  "min-w-252",
-  "min-w-280 max-xl:min-w-232",
-  "min-w-324",
-  "min-w-364",
-  "min-w-404",
-  "min-w-444",
-  "min-w-484",
-  "min-w-524",
-];
-export const anchoMinimo = (columnas: number) => MINIMOS[Math.min(columnas, MINIMOS.length - 1)];
+/**
+ * Con más columnas de las que caben, la tabla se desplaza. Los valores de reserva son los de
+ * las columnas de entrada: sin ellos, lo que pinta el servidor cambiaría de ancho al hidratar.
+ */
+export const ANCHO_MINIMO = "min-w-[var(--minimo,70rem)] max-xl:min-w-[var(--minimo-estrecho,58rem)]";
+
+/** Cuánto mide como poco la tabla con estas columnas: lo que suman, las casillas y unos 220 px de título. */
+export function minimosDe(columnas: readonly Columna[]): Readonly<Record<string, string>> {
+  // «w-44 max-xl:w-36»: el de siempre y, si lo tiene, el estrecho.
+  const anchos = columnas.map((c) => [...ENTRADA[c].ancho.matchAll(/w-(\d+)/g)].map(([, n]) => Number(n)));
+  const suma = (cual: 0 | -1, base: number) => `${anchos.reduce((total, de) => total + de.at(cual)!, base) / 4}rem`;
+  return { "--minimo": suma(0, 78), "--minimo-estrecho": suma(-1, 70) };
+}

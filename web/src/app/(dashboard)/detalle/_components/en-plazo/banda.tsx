@@ -10,11 +10,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useUiStore } from "@/lib/ui-store";
 import { cn, formatNumber } from "@/lib/utils";
 import { pasa, puestos, SIN_FILTROS } from "../../_lib/en-plazo/filtros";
-import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
+import { enFrase } from "../../_lib/en-plazo/titular";
 import { vistasDe, vistaSobre } from "../../_lib/en-plazo/vistas";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { CampoFrase } from "./campo-frase";
-import { enfocarTitular, Titular, TrozosMovil } from "./titular";
+import { enfocarTitular, Titular, TrozosMovil, useTrozos } from "./titular";
 
 /** Las vistas fijas, cada una con las que dejaría, y detrás las que se han guardado con nombre. */
 function Vistas({ mesa }: { mesa: Mesa }) {
@@ -112,6 +112,9 @@ const Rotulo = ({ menu = true, children }: { menu?: boolean; children: string })
   </span>
 );
 
+/** Las letras de un filtro que caben en el titular con las vistas al lado. */
+const LETRAS_AL_LADO = 35;
+
 /**
  * La banda de arriba: el titular con los filtros dentro, las vistas y, en una sola fila,
  * lo que cambia la tabla. Hace de barra de ámbito de esta pantalla, así que lleva también
@@ -131,12 +134,14 @@ export function Banda({
   const { estado, filtrar, deshacer, rehacer, abrir, cargando, buscando, volverABuscar } = mesa;
   // Por los filtros aplicados y no por los que se prueban: al arrastrar, las vistas no pueden cambiar de sitio.
   const n = puestos(estado.filtros).length;
+  const aplicados = useTrozos({ ...mesa, filtros: estado.filtros });
+  const largo = n > 1 || aplicados.some(({ union, texto }) => union.length + texto.length > LETRAS_AL_LADO);
   return (
     <header className={cn(MARCO, "@container/banda relative z-20 flex-none")}>
       <div className="flex flex-wrap items-start gap-x-6 gap-y-2 px-4 pt-3 pb-2 md:min-h-[4.75rem] md:px-6 md:pt-4">
         <Titular mesa={mesa} cuantas={cuantas} conFicha={conFicha} />
-        {/* Con dos filtros, el titular necesita la línea entera y las vistas bajan a la suya. */}
-        <div className={cn("flex min-w-0 items-center gap-2 max-md:w-full", n > 1 && "md:w-full md:justify-between")}>
+        {/* Con dos filtros, o uno largo, el titular necesita la línea entera y las vistas bajan a la suya. */}
+        <div className={cn("flex min-w-0 items-center gap-2 max-md:w-full", largo && "md:w-full md:justify-between")}>
           <Vistas mesa={mesa} />
           <span className="flex-none max-md:hidden">
             <CampanaDiferida />
@@ -182,7 +187,7 @@ export function Banda({
             onClick={(event) => abrir(event.currentTarget, { tipo: "agrupar" })}
           >
             <Rows3 aria-hidden="true" />
-            <Rotulo>{estado.grupo ? `Por ${NOMBRE_COLUMNA[estado.grupo].toLowerCase()}` : "Agrupar"}</Rotulo>
+            <Rotulo>{estado.grupo ? `Por ${enFrase(estado.grupo)}` : "Agrupar"}</Rotulo>
           </Button>
           <Button
             variant="ghost"

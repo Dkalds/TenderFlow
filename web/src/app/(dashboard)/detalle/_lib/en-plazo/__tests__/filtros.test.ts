@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  conSinDato,
   conTramo,
   conValor,
   diaNumero,
@@ -44,8 +45,10 @@ describe("filtrar", () => {
   it("los dos extremos de un tramo entran, y sin importe solo si se pide", () => {
     const hasta = conTramo(SIN_FILTROS, "importe", [5_000, 100_000]);
     expect(quedan(hasta)).toBe("ad");
-    expect(quedan({ ...hasta, conSinImporte: true })).toBe("acd");
-    expect(conTramo({ ...hasta, conSinImporte: true }, "importe", [null, null]).conSinImporte).toBe(false);
+    const conSin = conSinDato(hasta, "importe", true);
+    expect(quedan(conSin)).toBe("acd");
+    expect(conSinDato(conSin, "importe", false)).toEqual(hasta);
+    expect(conTramo(conSin, "importe", [null, null])).toEqual(SIN_FILTROS);
   });
 
   it("el cierre cuenta el día de Madrid, no el de UTC", () => {
@@ -121,7 +124,8 @@ describe("la URL", () => {
     f = conValor(f, "ccaa", SIN_DATO, "alterna");
     f = conValor(f, "ccaa", "Madrid", "excluye");
     f = conTramo(f, "cierre", [HOY, HOY + 7]);
-    f = { ...conTramo(f, "importe", [null, 199_999.99]), conSinImporte: true, q: "licencias", etiqueta: "7" };
+    f = conSinDato(conTramo(f, "importe", [null, 199_999.99]), "importe", true);
+    f = { ...f, q: "licencias", etiqueta: "7" };
     const params = escribirFiltros(f);
     expect(Object.keys(params).sort()).toEqual([...PARAMETROS_FILTROS].sort());
     expect(params).toMatchObject({ ccaa: null, vacios: "ccaa", sin_ccaa: "Madrid", cierre_hasta: "2027-01-07" });

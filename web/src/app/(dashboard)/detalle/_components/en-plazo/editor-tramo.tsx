@@ -6,44 +6,23 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { InputImporte } from "@/components/ui/input-importe";
 import { useValorDiferido } from "@/hooks/use-valor-diferido";
-import { cn } from "@/lib/utils";
-import { conTramo, diaDeNumero, diaNumero, pasa, type Magnitud, type Tramo } from "../../_lib/en-plazo/filtros";
-import { cuantas } from "../../_lib/en-plazo/orden";
+import { cn, formatNumber } from "@/lib/utils";
+import { atajosDe } from "../../_lib/en-plazo/atajos";
+import { MAGNITUD } from "../../_lib/en-plazo/catalogo";
+import type { Unidad } from "../../_lib/en-plazo/columna";
+import { conSinDato, conTramo, diaDeNumero, diaNumero, pasa, type Magnitud } from "../../_lib/en-plazo/filtros";
+import { minuscula } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { CAMPO_DE_MENU } from "./columnas";
 import { PerfilTramo } from "./perfil-tramo";
 
-/** Los tramos que se piden una y otra vez. */
-function atajos(m: Magnitud, hoy: number): readonly (readonly [string, Tramo])[] {
-  switch (m) {
-    case "importe":
-      return [
-        ["100 mil € o más", [1e5, null]],
-        ["500 mil € o más", [5e5, null]],
-        ["1 M € o más", [1e6, null]],
-      ];
-    case "cierre":
-      return [
-        ["Hoy", [null, hoy]],
-        ["En 7 días", [null, hoy + 7]],
-        ["En 15 días", [null, hoy + 15]],
-        ["Con más de 15", [hoy + 16, null]],
-      ];
-    case "score":
-      return [
-        ["75 o más", [75, null]],
-        ["50 o más", [50, null]],
-      ];
-    default:
-      return [
-        ["Hoy", [hoy, null]],
-        ["Últimos 7 días", [hoy - 7, null]],
-        ["Último mes", [hoy - 30, null]],
-      ];
-  }
-}
-
-const acotado = (texto: string) => (texto === "" ? null : Math.max(0, Math.min(100, Number(texto))));
+/** Hasta dónde llega lo que se escribe en números y qué se lee junto a «Desde» y «Hasta». */
+const NUMEROS: Partial<Record<Unidad, { tope?: number; medida?: string }>> = {
+  puntos: { tope: 100 },
+  pct: { tope: 100, medida: "%" },
+  meses: { medida: "meses" },
+  lotes: {},
+};
 
 /** Un año a medio escribir («0002» camino de 2027) es una fecha válida para el navegador. */
 const PRIMER_DIA = diaNumero("2000-01-01")!;
@@ -62,8 +41,10 @@ function Extremo({
   onCambiar: (valor: number | null) => void;
 }) {
   const id = useId();
+  const { unidad, nada } = MAGNITUD[m];
   // En plazo nada cierra antes de hoy: aplicarlo cambiaría esta lista por la de las cerradas.
-  const primero = m === "cierre" ? hoy : m === "publicacion" ? PRIMER_DIA : 0;
+  const desdeHoy = nada === "antes de hoy";
+  const primero = desdeHoy ? hoy : unidad === "dia" ? PRIMER_DIA : 0;
   // Al dejar de teclear: por tecla, «100000» eran seis filtros y seis pasos que deshacer.
   const campo = useValorDiferido(valor, (v) => (v == null || v >= primero ? onCambiar(v) : undefined), 400);
   const aplicar = () => campo.aplicarYa(campo.valor);
@@ -77,13 +58,15 @@ function Extremo({
       if (event.key === "Enter") aplicar();
     },
   };
-  const pasado = m === "cierre" && campo.valor != null && campo.valor >= PRIMER_DIA && campo.valor < hoy;
+  const pasado = desdeHoy && campo.valor != null && campo.valor >= PRIMER_DIA && campo.valor < hoy;
+  const numeros = NUMEROS[unidad];
   return (
     <div className="min-w-0 flex-1">
       <label htmlFor={id} className="text-tf-micro text-muted-foreground mb-1 block">
         {rotulo}
+        {numeros?.medida && ` (${numeros.medida})`}
       </label>
-      {m === "importe" ? (
+      {unidad === "euros" ? (
         <InputImporte
           {...comunes}
           valor={campo.valor}
@@ -91,14 +74,19 @@ function Extremo({
           placeholder="€"
           className={CAMPO_DE_MENU}
         />
-      ) : m === "score" ? (
+      ) : numeros ? (
         <Input
           {...comunes}
           type="number"
           min={0}
-          max={100}
+          max={numeros.tope}
+          step="any"
           value={campo.valor ?? ""}
-          onChange={(event) => campo.cambiar(acotado(event.target.value))}
+          onChange={({ target }) =>
+            campo.cambiar(
+              target.value === "" ? null : Math.max(0, Math.min(numeros.tope ?? Infinity, Number(target.value))),
+            )
+          }
           className={CAMPO_DE_MENU}
         />
       ) : (
@@ -123,17 +111,16 @@ function Extremo({
 
 /** Acotar una columna de cifras o fechas: arrastrando el reparto, con un atajo o escribiendo los extremos. */
 export function EditorTramo({ mesa, m, className }: { mesa: Mesa; m: Magnitud; className?: string }) {
-  const { filas, estado, filtros, hoy, filtrar, cambiar } = mesa;
+  const { filas, estado, filtros, hoy, filtrar } = mesa;
   const tramo = estado.filtros.tramos[m];
   const [desde, hasta] = tramo;
-  const sinImporte =
-    m === "importe" ? filas.filter((f) => f.medidas.importe == null && pasa(f, filtros, "importe")).length : 0;
+  const sinDato = filas.filter((fila) => fila.medidas[m] == null && pasa(fila, filtros, m)).length;
 
   return (
     <div className={cn("space-y-3 px-1", className)}>
       <PerfilTramo mesa={mesa} m={m} holgado />
       <div className="flex flex-wrap gap-1.5">
-        {atajos(m, hoy).map(([nombre, atajo]) => {
+        {atajosDe(m, hoy).map(([nombre, atajo]) => {
           const puesto = atajo[0] === desde && atajo[1] === hasta;
           return (
             <Button
@@ -166,13 +153,13 @@ export function EditorTramo({ mesa, m, className }: { mesa: Mesa; m: Magnitud; c
           onCambiar={(v) => filtrar(conTramo(estado.filtros, m, [desde, v]))}
         />
       </div>
-      {sinImporte > 0 && (desde != null || hasta != null) && (
+      {sinDato > 0 && (desde != null || hasta != null) && (
         <label className="text-tf-meta flex cursor-pointer items-center gap-2">
           <Checkbox
-            checked={estado.filtros.conSinImporte}
-            onCheckedChange={(si) => cambiar({ filtros: { ...estado.filtros, conSinImporte: si } })}
+            checked={estado.filtros.conSinDato.includes(m)}
+            onCheckedChange={(si) => filtrar(conSinDato(estado.filtros, m, si))}
           />
-          Incluir {cuantas(sinImporte, "que no publica", "que no publican")} importe
+          Incluir también {formatNumber(sinDato)} {minuscula(MAGNITUD[m].vacio)}
         </label>
       )}
     </div>

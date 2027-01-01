@@ -4,8 +4,16 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CornerDownLeft, Search } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useMetaFilters, type MetaFilters } from "@/hooks/use-meta-filters";
+import { DIMENSION } from "../../_lib/en-plazo/catalogo";
 import { EJEMPLOS } from "../../_lib/en-plazo/ejemplos";
-import { DIMENSIONES, pasa, SIN_DATO, sinColumna, type Dimension, type Filtros } from "../../_lib/en-plazo/filtros";
+import {
+  DIMENSIONES,
+  pasa,
+  SIN_DATO,
+  sinLasQueFaltan,
+  type Dimension,
+  type Filtros,
+} from "../../_lib/en-plazo/filtros";
 import { MAX_TEXTO } from "../../_lib/en-plazo/filtros-url";
 import { leerFrase, sumarLectura } from "../../_lib/en-plazo/frase";
 import { cuantas } from "../../_lib/en-plazo/orden";
@@ -30,7 +38,7 @@ function useTerminos({ todas, rotulo, comunidadDe }: Mesa) {
   const meta = useMetaFilters().data;
   return useMemo(() => {
     const peso = new Map<string, number>();
-    const terminos = DIMENSIONES.flatMap((d): Termino[] => {
+    const terminos = DIMENSIONES.filter((d) => DIMENSION[d].seEscribe).flatMap((d): Termino[] => {
       const valores = new Set((meta && DEL_CATALOGO[d]?.(meta)) ?? []);
       for (const valor of todas.flatMap((fila) => fila.valores[d])) {
         valores.add(valor);
@@ -106,12 +114,8 @@ export function CampoFrase({ mesa }: { mesa: Mesa }) {
   const [corrige, setCorrige] = useState(false);
   // El texto que se está corrigiendo se va aunque lo nuevo ya no sea un texto: «salesfroce» pasa a ser la tecnología Salesforce.
   const base = useMemo(() => (corrige ? { ...estado.filtros, q: "" } : estado.filtros), [corrige, estado.filtros]);
-  const sinScore = mesa.volverAPuntuar != null;
-  const deja = useMemo(() => {
-    const suma = sumarLectura(base, lectura);
-    // Sin Score calculado la lista está sin ese filtro: contar con él diría que no quedaría ninguna.
-    return sinScore ? sinColumna(suma, "score") : suma;
-  }, [base, lectura, sinScore]);
+  const { faltan } = mesa;
+  const deja = useMemo(() => sinLasQueFaltan(sumarLectura(base, lectura), faltan), [base, lectura, faltan]);
   const n = useCuantasDejan(mesa, deja, abierto && escrito !== "");
 
   // El texto buscado vuelve al campo para corregirlo, en vez de escribirlo otra vez entero.

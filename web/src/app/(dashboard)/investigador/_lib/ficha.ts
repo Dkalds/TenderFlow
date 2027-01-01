@@ -7,6 +7,7 @@
  */
 
 import type { Schemas } from "@/lib/api-types";
+import { SECTOR } from "@/lib/sectores";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import { formatCurrency, formatNumber, formatPercent, formatVentana } from "@/lib/utils";
 
@@ -78,23 +79,6 @@ export function leerFicha(valor: unknown): Ficha | null {
   });
   return Object.fromEntries(validos) as Ficha;
 }
-
-export const SECTOR: Record<NonNullable<Schemas["Ficha"]["sector"]>, string> = {
-  administracion_general: "Administración general",
-  defensa: "Defensa",
-  seguridad: "Seguridad",
-  economia: "Economía",
-  medio_ambiente: "Medio ambiente",
-  vivienda: "Vivienda",
-  sanidad: "Sanidad",
-  cultura: "Cultura",
-  educacion: "Educación",
-  proteccion_social: "Protección social",
-  transporte: "Transporte",
-  energia: "Energía",
-  correos: "Correos",
-  agua: "Agua",
-};
 
 const SITUACION: Record<NonNullable<Schemas["Ficha"]["situacion"]>, string> = {
   admite_ofertas: "Admiten ofertas",

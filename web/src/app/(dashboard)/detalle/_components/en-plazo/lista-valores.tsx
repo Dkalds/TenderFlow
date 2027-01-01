@@ -5,10 +5,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Pista } from "@/components/ui/pista";
 import { cn, foldText, formatNumber } from "@/lib/utils";
+import { DIMENSION } from "../../_lib/en-plazo/catalogo";
 import { conValor, type Dimension } from "../../_lib/en-plazo/filtros";
 import { cuantas } from "../../_lib/en-plazo/orden";
 import { valoresDe } from "../../_lib/en-plazo/repartos";
-import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
+import { enFrase } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { CAMPO_DE_MENU } from "./columnas";
 
@@ -41,7 +42,7 @@ export function ListaValores({ mesa, d, className }: { mesa: Mesa; d: Dimension;
           value={buscado}
           onChange={(event) => setBuscado(event.target.value)}
           placeholder="Buscar en la lista"
-          aria-label={`Buscar en ${NOMBRE_COLUMNA[d].toLowerCase()}`}
+          aria-label={`Buscar en ${enFrase(d)}`}
           className={cn("mb-1", CAMPO_DE_MENU)}
         />
       )}
@@ -62,12 +63,11 @@ export function ListaValores({ mesa, d, className }: { mesa: Mesa; d: Dimension;
                   htmlFor={`${base}-${i}`}
                   className={cn(
                     "text-tf-body min-w-0 flex-1 cursor-pointer py-1.5 max-md:py-3",
-                    // El órgano, en dos líneas: por el principio se llaman casi todos igual.
-                    d === "organo" ? "line-clamp-2 leading-snug" : "truncate",
                     fuera && "text-muted-foreground line-through",
                   )}
                 >
-                  {nombre}
+                  {/* El recorte, dentro del relleno: con él en la misma caja asoma la tercera línea. */}
+                  <span className={DIMENSION[d].largos ? "line-clamp-2 leading-snug" : "block truncate"}>{nombre}</span>
                 </label>
               </Pista>
               <span className={cn("tf-tnum text-tf-meta", n ? "text-muted-foreground" : "text-muted-foreground/60")}>

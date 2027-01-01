@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import { useEtiquetas } from "@/hooks/use-etiquetas";
 import { cn, formatNumber } from "@/lib/utils";
 import { sinPuesto } from "../../_lib/en-plazo/filtros";
-import { enCorto, quitarEnPalabras, trozos, type Trozo } from "../../_lib/en-plazo/titular";
+import { enCorto, enSingular, quitarEnPalabras, trozos, type Trozo } from "../../_lib/en-plazo/titular";
 import type { Contenido, Mesa } from "../../_hooks/use-mesa";
 
 /** Lo que se abre al pulsar un trozo: el filtro del que sale. */
@@ -114,7 +114,11 @@ export function Titular({ mesa, cuantas, conFicha }: { mesa: Mesa; cuantas: numb
           {" "}
           {/* Cada trozo salta de línea entero, y si no cabe en una se recorta: el menú que abre lo dice completo. */}
           <span className="inline-flex max-w-full items-baseline gap-x-2 whitespace-nowrap">
-            <span className="text-rail-muted font-medium">{trozo.union}</span>{" "}
+            {trozo.union && (
+              <span className="text-rail-muted font-medium">
+                {cuantas === 1 ? enSingular(trozo.union) : trozo.union}{" "}
+              </span>
+            )}
             <Editar
               mesa={mesa}
               trozo={trozo}

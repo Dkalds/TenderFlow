@@ -81,27 +81,112 @@ export interface Escala {
 }
 
 const iguales = (n: number) => Array.from({ length: n + 1 }, (_, i) => i / n);
-const CORTES_IMPORTE = [0, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6, 2e6, 5e6, 1e7, 2e7, 5e7, 1e8, 2e8, Infinity];
+
+/** Tramos igual de anchos, estén donde estén sus cortes. `ejes`: qué se rotula bajo cada corte, por su puesto. */
+interface Cortes {
+  cortes: readonly number[];
+  ejes: readonly (readonly [number, string])[];
+  paso: number;
+}
+const aEscala = ({ cortes, ejes, paso }: Cortes): Escala => {
+  const xs = iguales(cortes.length - 1);
+  return { cortes, xs, ejes: ejes.map(([i, rotulo]) => ({ x: xs[i], rotulo })), paso, resto: false };
+};
+
+const EUROS: Cortes = {
+  cortes: [0, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6, 2e6, 5e6, 1e7, 2e7, 5e7, 1e8, 2e8, Infinity],
+  ejes: [
+    [3, "10 mil"],
+    [9, "1 M €"],
+    [15, "100 M"],
+  ],
+  paso: 0.01,
+};
+const CIFRAS: Partial<Record<Magnitud, Cortes>> = {
+  importe: EUROS,
+  con_iva: EUROS,
+  valor: EUROS,
+  baja: {
+    cortes: [0, 2, 4, 6, 8, 10, 12, 15, 20, 25, 30, Infinity],
+    ejes: [
+      [5, "10%"],
+      [8, "20%"],
+    ],
+    paso: 0.01,
+  },
+  precio: {
+    // Las que solo miran el precio, aparte.
+    cortes: [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, Infinity],
+    ejes: [
+      [5, "50%"],
+      [10, "100%"],
+    ],
+    paso: 0.01,
+  },
+  lotes: {
+    cortes: [0, 1, 2, 3, 4, 5, 6, 8, 10, 15, 20, Infinity],
+    ejes: [
+      [1, "1"],
+      [5, "5"],
+      [8, "10"],
+    ],
+    paso: 1,
+  },
+  duracion: {
+    cortes: [0, 1, 3, 6, 9, 12, 18, 24, 36, 48, 60, Infinity],
+    ejes: [
+      [5, "1 año"],
+      [9, "4 años"],
+    ],
+    paso: 0.01,
+  },
+};
+
 const DIAS_CIERRE = 38;
 /** El ancho del «después», en días: lo justo para poder pulsarlo. */
 const ANCHO_RESTO = 6;
-const DIAS_PUBLICACION = [-42, -35, -28, -21, -18, -15, -12, -9, -7, -5, -3, -1, 1];
+/** Los cortes de una fecha, en días desde hoy, y cuáles se rotulan. */
+type Dias = readonly [cortes: readonly number[], ejes: readonly (readonly [number, number])[]];
+const PASADO: Dias = [
+  [-Infinity, -42, -35, -28, -21, -18, -15, -12, -9, -7, -5, -3, -1, 1],
+  [
+    [4, -21],
+    [9, -7],
+    [13, 0],
+  ],
+];
+const FECHAS: Partial<Record<Magnitud, Dias>> = {
+  publicacion: PASADO,
+  cambio: PASADO,
+  llegada: PASADO,
+  inicio: [
+    [-Infinity, 0, 30, 60, 90, 120, 180, 270, 365, Infinity],
+    [
+      [1, 0],
+      [5, 120],
+    ],
+  ],
+  fin: [
+    [-Infinity, 180, 365, 545, 730, 1095, 1460, 1825, Infinity],
+    [
+      [2, 365],
+      [6, 1460],
+    ],
+  ],
+};
 
 /** La escala de cada columna. `hoy` va en días desde 1970; `rotuloDia` escribe «15 ene». */
 export function escalaDe(m: Magnitud, hoy: number, filas: readonly Fila[], rotuloDia: (dia: number) => string): Escala {
-  if (m === "importe") {
-    const xs = iguales(CORTES_IMPORTE.length - 1);
-    return {
-      cortes: CORTES_IMPORTE,
-      xs,
-      ejes: [
-        { x: xs[3], rotulo: "10 mil" },
-        { x: xs[9], rotulo: "1 M €" },
-        { x: xs[15], rotulo: "100 M" },
-      ],
-      paso: 0.01,
-      resto: false,
-    };
+  const cifras = CIFRAS[m];
+  if (cifras) return aEscala(cifras);
+  const fechas = FECHAS[m];
+  if (fechas) {
+    const [dias, ejes] = fechas;
+    return aEscala({
+      cortes: dias.map((dia) => hoy + dia),
+      ejes: ejes.map(([i, dia]) => [i, dia ? rotuloDia(hoy + dia) : "hoy"]),
+      paso: 1,
+    });
   }
   if (m === "score") {
     // Desde la decena donde empieza a haber licitaciones: media escala vacía no dice nada.
@@ -113,20 +198,6 @@ export function escalaDe(m: Magnitud, hoy: number, filas: readonly Fila[], rotul
       cortes,
       xs,
       ejes: [50, 75].flatMap((v) => (v > inicio ? [{ x: xs[(v - inicio) / 5], rotulo: String(v) }] : [])),
-      paso: 1,
-      resto: false,
-    };
-  }
-  if (m === "publicacion") {
-    const xs = iguales(DIAS_PUBLICACION.length);
-    return {
-      cortes: [-Infinity, ...DIAS_PUBLICACION.map((d) => hoy + d)],
-      xs,
-      ejes: [
-        { x: xs[4], rotulo: rotuloDia(hoy - 21) },
-        { x: xs[9], rotulo: rotuloDia(hoy - 7) },
-        { x: 1, rotulo: "hoy" },
-      ],
       paso: 1,
       resto: false,
     };

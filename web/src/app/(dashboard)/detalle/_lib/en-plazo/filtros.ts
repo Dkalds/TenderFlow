@@ -6,16 +6,20 @@
  * (`GET /licitaciones/en-plazo`), no una página: los recuentos de cada columna son
  * los del mercado en plazo y no una muestra (ADR-014). Funciones puras, sin React.
  */
-import type { Schemas } from "@/lib/api-types";
 import { diaISO, tieneHora } from "@/lib/utils";
+import {
+  DIMENSION,
+  DIMENSIONES,
+  esDimension,
+  MAGNITUD,
+  MAGNITUDES,
+  type Columna,
+  type Dimension,
+  type Magnitud,
+} from "./catalogo";
+import type { LicitacionEnPlazo } from "./columna";
 
-/** Columnas que se filtran eligiendo valores, dentro o fuera. */
-export const DIMENSIONES = ["tecnologia", "ccaa", "organo", "tipo", "procedimiento", "estado", "provincia"] as const;
-/** Columnas que se filtran con un tramo. */
-export const MAGNITUDES = ["importe", "cierre", "score", "publicacion"] as const;
-
-export type Dimension = (typeof DIMENSIONES)[number];
-export type Magnitud = (typeof MAGNITUDES)[number];
+export { DIMENSIONES, esDimension, MAGNITUDES, type Columna, type Dimension, type LicitacionEnPlazo, type Magnitud };
 
 /** Lo que se quiere dentro y lo que se quiere fuera. */
 export interface Corte {
@@ -31,8 +35,8 @@ export interface Filtros {
   etiqueta: string;
   cortes: Readonly<Record<Dimension, Corte>>;
   tramos: Readonly<Record<Magnitud, Tramo>>;
-  /** Al acotar por importe, conservar las que no lo publican. */
-  conSinImporte: boolean;
+  /** Las columnas que, al acotarlas, conservan también lo que no trae el dato. */
+  conSinDato: readonly Magnitud[];
 }
 
 /** El valor de una fila que no trae el dato: también se puede elegir o excluir. */
@@ -46,10 +50,8 @@ export const SIN_FILTROS: Filtros = {
   etiqueta: "",
   cortes: Object.fromEntries(DIMENSIONES.map((d) => [d, NADA])) as Record<Dimension, Corte>,
   tramos: Object.fromEntries(MAGNITUDES.map((m) => [m, SIN_TRAMO])) as Record<Magnitud, Tramo>,
-  conSinImporte: false,
+  conSinDato: [],
 };
-
-export type LicitacionEnPlazo = Schemas["LicitacionEnPlazo"];
 
 /** Una licitación con sus valores ya listos para filtrar, repartir y ordenar. */
 export interface Fila {
@@ -85,41 +87,29 @@ function diaDe(fecha: string | null | undefined): number | null {
   return Number.isNaN(instante.getTime()) ? null : diaNumero(diaISO(instante));
 }
 
-const uno = (valor: string | null | undefined): readonly string[] => [valor?.trim() || SIN_DATO];
+function valoresEn(lic: LicitacionEnPlazo, d: Dimension): readonly string[] {
+  const leido = DIMENSION[d].lee(lic) ?? [];
+  const valores = (typeof leido === "string" ? [leido] : leido).map((valor) => valor.trim()).filter(Boolean);
+  return valores.length ? valores : [SIN_DATO];
+}
+
+function medidaEn(lic: LicitacionEnPlazo, m: Magnitud): number | null {
+  const leida = MAGNITUD[m].lee(lic) ?? null;
+  return typeof leida === "string" ? diaDe(leida) : leida;
+}
 
 const NINGUNA: ReadonlySet<string> = new Set();
 
 export function aFila(lic: LicitacionEnPlazo, provincias = NINGUNA): Fila {
-  const tecnologias = (lic.tecnologia ?? "")
-    .split(",")
-    .map((t) => t.trim())
-    .filter(Boolean);
   return {
     id: lic.id_externo,
     lic,
-    valores: {
-      tecnologia: tecnologias.length ? tecnologias : [SIN_DATO],
-      ccaa: uno(lic.ccaa),
-      organo: uno(lic.organo_contratacion),
-      tipo: uno(lic.tipo_contrato),
-      procedimiento: uno(lic.procedimiento),
-      estado: uno(lic.estado),
-      provincia: uno(lic.provincia),
-    },
-    medidas: {
-      importe: lic.importe ?? null,
-      cierre: diaDe(lic.fecha_limite),
-      score: lic.score ?? null,
-      publicacion: diaDe(lic.fecha_publicacion),
-    },
+    valores: Object.fromEntries(DIMENSIONES.map((d) => [d, valoresEn(lic, d)])) as Fila["valores"],
+    medidas: Object.fromEntries(MAGNITUDES.map((m) => [m, medidaEn(lic, m)])) as Fila["medidas"],
     cierra: lic.fecha_limite && tieneHora(lic.fecha_limite) ? Date.parse(lic.fecha_limite) : null,
     provincias,
   };
 }
-
-export type Columna = Dimension | Magnitud;
-
-export const esDimension = (c: string): c is Dimension => (DIMENSIONES as readonly string[]).includes(c);
 
 export const esLugar = (c: Columna) => c === "ccaa" || c === "provincia";
 
@@ -157,7 +147,7 @@ export function pasa(fila: Fila, filtros: Filtros, salvo?: Columna): boolean {
     if (desde == null && hasta == null) continue;
     const v = fila.medidas[m];
     if (v == null) {
-      if (m === "importe" && filtros.conSinImporte) continue;
+      if (filtros.conSinDato.includes(m)) continue;
       return false;
     }
     if ((desde != null && v < desde) || (hasta != null && v > hasta)) return false;
@@ -185,12 +175,15 @@ export function conCorte(filtros: Filtros, d: Dimension, corte: Corte): Filtros 
 }
 
 export function conTramo(filtros: Filtros, m: Magnitud, tramo: Tramo): Filtros {
-  const vacio = tramo[0] == null && tramo[1] == null;
-  return {
-    ...filtros,
-    tramos: { ...filtros.tramos, [m]: tramo },
-    conSinImporte: m === "importe" && vacio ? false : filtros.conSinImporte,
-  };
+  const con = { ...filtros, tramos: { ...filtros.tramos, [m]: tramo } };
+  // Sin acotar ya salen todas: no hay nada que conservar.
+  return tramo[0] == null && tramo[1] == null ? conSinDato(con, m, false) : con;
+}
+
+/** Al acotar una columna, conservar o no lo que no trae el dato. */
+export function conSinDato(filtros: Filtros, m: Magnitud, conservar: boolean): Filtros {
+  const otras = filtros.conSinDato.filter((otra) => otra !== m);
+  return { ...filtros, conSinDato: conservar ? [...otras, m] : otras };
 }
 
 /**
@@ -234,6 +227,10 @@ export function sinPuesto(filtros: Filtros, { de, fuera }: Puesto): Filtros {
 export function sinColumna(filtros: Filtros, columna: Columna): Filtros {
   return esDimension(columna) ? conCorte(filtros, columna, NADA) : conTramo(filtros, columna, SIN_TRAMO);
 }
+
+/** Sin los de las columnas que no se han podido calcular: con ellos, la lista a cero diría que no los cumple ninguna. */
+export const sinLasQueFaltan = (filtros: Filtros, faltan: readonly Columna[]): Filtros =>
+  faltan.reduce(sinColumna, filtros);
 
 export function filtrada(filtros: Filtros, columna: Columna): boolean {
   if (esDimension(columna)) {

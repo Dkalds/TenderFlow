@@ -54,7 +54,8 @@ vi.mock("../_components/detalle-ficha-completa", () => ({
 
 import * as seleccion from "../_components/detalle-seleccion";
 import { EnPlazoView } from "../_components/en-plazo-view";
-import { licitacion } from "../_lib/en-plazo/__tests__/fixtures";
+import { COMPLETA, licitacion } from "../_lib/en-plazo/__tests__/fixtures";
+import { COLUMNAS } from "../_lib/en-plazo/catalogo";
 
 const ITEMS = [
   licitacion({
@@ -610,6 +611,106 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
     expect(screen.queryByRole("columnheader", { name: /Comunidad/ })).not.toBeInTheDocument();
   });
 
+  it("todas las columnas se pueden enseñar, y dicen su dato o qué falta", async () => {
+    items = [COMPLETA, ITEMS[2]];
+    enPlazo = () => ({ items, grupos_cpv: [{ codigo: "722", nombre: "Servicios de programación" }] });
+    pintar(`?cols=${COLUMNAS.join()}`);
+    await titular(/^2 /);
+    const celdas = (titulo: string) =>
+      within(filaDe(titulo))
+        .getAllByRole("cell")
+        .slice(2)
+        .map((celda) => celda.textContent!.replace(/\s/g, " "));
+    const leido = Object.fromEntries(COLUMNAS.map((columna, i) => [columna, celdas(COMPLETA.titulo)[i]]));
+    expect(leido).toMatchObject({
+      cpv: "722 Servicios de programación",
+      con_iva: "121.000 €",
+      baja: "12,5%",
+      ministerio: "Hacienda",
+      sector: "Sanidad",
+      sistema: "Sistema dinámico de adquisición",
+      lotes: "3 lotes",
+      precio: "60%",
+      garantia: "5%",
+      certificaciones: "ENSyISO 27001y 1 más",
+      pliegos: "Leídos",
+      duracion: "24 meses",
+      prorroga: "Prorrogable",
+    });
+    const falta = Object.fromEntries(COLUMNAS.map((columna, i) => [columna, celdas(OFIMATICA)[i]]));
+    expect(falta).toMatchObject({
+      importe: "Sin importe",
+      lotes: "Sin lotes",
+      inicio: "Sin fecha",
+      duracion: "Sin dato",
+      prorroga: "Sin dato de prórroga",
+      certificaciones: "Sin pliego leído",
+    });
+  });
+
+  it("«Añadir filtro» encuentra por su nombre o su familia lo que no está en la tabla", async () => {
+    items = [...ITEMS, COMPLETA];
+    const enUrl = pintar();
+    await titular(/^4 /);
+    await pulsar("Añadir filtro");
+    const menu = await screen.findByRole("dialog", { name: "Añadir filtro" });
+    const buscar = within(menu).getByRole("searchbox", { name: "Buscar un filtro" });
+    fireEvent.change(buscar, { target: { value: "dinero" } });
+    expect(
+      within(menu)
+        .getAllByRole("button")
+        .map((opcion) => opcion.textContent),
+    ).toEqual(["Importe", "Importe con IVA", "Valor estimado", "Baja esperada"]);
+    fireEvent.change(buscar, { target: { value: "duracion" } });
+    await pulsar("Duración", menu);
+    await pulsar("2 años o más", menu);
+    await titular(/^1 licitación abierta que dura 24 meses o más$/);
+    // Acotar quita las que no traen el dato; se pueden conservar.
+    fireEvent.click(within(menu).getByRole("checkbox", { name: "Incluir también 3 sin dato" }));
+    await titular(/^4 licitaciones abiertas que duran 24 meses o más, o sin dato$/);
+    await enUrl("duracion_min=24&sin_duracion=1");
+  });
+
+  it("del menú «Columnas» se saca cualquiera, buscándola", async () => {
+    const enUrl = pintar();
+    await titular(/^3 /);
+    await pulsar("Columnas");
+    const menu = await screen.findByRole("dialog", { name: "Columnas" });
+    const buscar = within(menu).getByRole("searchbox", { name: "Buscar una columna" });
+    fireEvent.change(buscar, { target: { value: "cpv" } });
+    fireEvent.click(within(menu).getByRole("checkbox", { name: "Grupo CPV" }));
+    await enUrl("cols=tecnologia,ccaa,importe,cierre,score,cpv");
+    expect(screen.getByRole("columnheader", { name: /Grupo CPV/ })).toBeInTheDocument();
+    // Ya no está entre las que faltan: seguir buscándola diría que no existe.
+    expect(buscar).toHaveValue("");
+    expect(buscar).toHaveFocus();
+    // Sin haber buscado también: la casilla se va con el foco dentro.
+    const portal = within(menu).getByRole("checkbox", { name: "Portal" });
+    portal.focus();
+    fireEvent.click(portal);
+    await enUrl("cols=tecnologia,ccaa,importe,cierre,score,cpv,portal");
+    expect(buscar).toHaveFocus();
+  });
+
+  it("lo que es una cifra se ordena de menor a mayor, también la garantía", async () => {
+    pintar("?cols=garantia,organo");
+    await titular(/^3 /);
+    await pulsar("Menú de Garantía definitiva");
+    expect(
+      await boton("De menor a mayor", await screen.findByRole("dialog", { name: "Columna Garantía definitiva" })),
+    ).toBeInTheDocument();
+  });
+
+  it("la tecnología estimada se distingue de la que nombra el anuncio, y filtra por la suya", async () => {
+    items = [...ITEMS, licitacion({ id_externo: "e", titulo: "Nóminas", ml_tech_principal: "SAP" })];
+    const enUrl = pintar();
+    await titular(/^4 /);
+    fireEvent.click(within(filaDe("Nóminas")).getByRole("button", { name: /^SAP\s*\(estimada\)$/ }));
+    await pulsar("Ver solo SAP");
+    await enUrl("estimada=SAP");
+    await titular(/^1 licitación abierta que parece de SAP$/);
+  });
+
   it("cambiar el sentido de una columna desde su menú conserva las demás y su puesto", async () => {
     const enUrl = pintar("?orden=importe.desc,cierre");
     await titular(/^3 /);
@@ -958,6 +1059,29 @@ describe("EnPlazoView: cuando no hay lista", () => {
     await titular(/^1 licitación abierta con Score de 75 o más/);
   });
 
+  it("sin los pliegos, su filtro también espera", async () => {
+    enPlazo = () => ({
+      items: items.map((item) => ({ ...item, pliegos: null, certificaciones: null })),
+      sin_score: true,
+      sin_pliegos: true,
+    });
+    pintar("?certificaciones=ENS&ccaa=Madrid&cols=certificaciones");
+    await titular(/^2 licitaciones abiertas en Madrid$/);
+    expect(screen.getByText("No hemos podido calcular el Score ni leer los pliegos.")).toBeInTheDocument();
+    expect(screen.getByText(/La lista está sin ese filtro\./)).toBeInTheDocument();
+    // Ni la tabla ni su menú dicen que los pliegos no estén leídos: no se sabe.
+    expect(screen.queryByText(/Sin pliego leído/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("cell", { name: "Sin dato" })).toHaveLength(2);
+    await pulsar("Menú de Certificaciones, con filtro");
+    const menu = await screen.findByRole("dialog", { name: "Columna Certificaciones" });
+    expect(within(menu).getByText(/No hemos podido cargar este dato\./)).toBeInTheDocument();
+    expect(within(menu).queryByRole("checkbox")).not.toBeInTheDocument();
+
+    enPlazo = () => ({ items: items.map((item) => ({ ...item, certificaciones: ["ENS"] })) });
+    await pulsar("Reintentar", menu);
+    await titular(/^2 licitaciones abiertas en Madrid que piden ENS$/);
+  });
+
   it("al pasar a las cerradas dice qué filtros se quedan", async () => {
     pintar("?ccaa=Madrid&score_min=75&cierre_hasta=2027-02-01");
     const aviso = "En las cerradas no se aplica el filtro de cierre ni Score.";
@@ -1101,5 +1225,27 @@ describe("EnPlazoView: en el móvil", () => {
     await pulsar("Urgente", hoja);
     await enUrl("etiqueta=7");
     expect(await boton(/^Etiqueta\s*Urgente$/, hoja)).toBeInTheDocument();
+  });
+
+  it("la hoja se abre con todo plegado y, lo primero, los filtros ya puestos", async () => {
+    items = [...ITEMS, COMPLETA];
+    pintar("?garantia=5");
+    await titular(/^1 /);
+    await pulsar("Filtros (1)");
+    const hoja = await screen.findByRole("dialog");
+    const secciones = within(hoja)
+      .getAllByRole("button", { expanded: false })
+      .map((seccion) => seccion.textContent);
+    expect(secciones.slice(0, 2)).toEqual(["Garantía definitiva5%", "Tecnología"]);
+    expect(within(hoja).queryAllByRole("button", { expanded: true })).toEqual([]);
+  });
+
+  it("en la hoja, la etiqueta puesta va delante y lo excluido no parece elegido", async () => {
+    pintar("?etiqueta=7&sin_ccaa=Madrid");
+    await titular(/fuera de Madrid con tu etiqueta Urgente$/);
+    await pulsar("Filtros (2)");
+    const hoja = await screen.findByRole("dialog");
+    expect(await boton(/^Comunidad\s*fuera de Madrid$/, hoja)).toBeInTheDocument();
+    expect(within(hoja).getAllByRole("button", { expanded: false })[0]).toHaveTextContent(/^Etiqueta/);
   });
 });
