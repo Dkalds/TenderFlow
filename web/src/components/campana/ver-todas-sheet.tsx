@@ -60,6 +60,7 @@ export function VerTodasSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSilenciarRegla: (ruleId: number) => void;
+  /** La primera vez la hoja se descarga, y al llegar ya no está el menú que la abrió. */
   sinOrigen?: () => HTMLElement | null;
 }) {
   const [estado, setEstado] = React.useState<EstadoLectura>("todas");

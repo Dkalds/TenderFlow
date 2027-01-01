@@ -144,7 +144,6 @@ export function NotificationBell(montaje: MontajeDiferido = {}) {
           open={verTodas}
           onOpenChange={setVerTodas}
           onSilenciarRegla={silenciarRegla}
-          // La primera vez la hoja se descarga, y el menú que la abre ya no está al llegar.
           sinOrigen={() => disparador.current}
         />
       )}
