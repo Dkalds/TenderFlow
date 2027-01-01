@@ -23,7 +23,7 @@ import { FondoParticulas } from "@/app/(publico)/_components/fondo-particulas";
 import { MarcoPuerta } from "@/app/(publico)/_components/marco-puerta";
 import LoginPage from "@/app/login/page";
 import { registrarEvento } from "@/lib/analytics";
-import { apiResponde, cuerpoEnviado, escrituras } from "@/test/respuesta-api";
+import { apiResponde, cuerpoEnviado, escrituras, servir } from "@/test/respuesta-api";
 
 const CORREO = "persona@example.test";
 const CLAVE = "NuevaClave2026"; // pragma: allowlist secret
@@ -172,11 +172,27 @@ describe("acceso con contraseña", () => {
   });
 
   it("cualquier otro fallo de la API enseña su detalle, no un genérico", async () => {
-    apiResponde(429, { detail: "Demasiados intentos desde esta IP" });
+    apiResponde(400, { detail: "Ese correo no se puede usar" });
     pintar();
     entrar();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Demasiados intentos desde esta IP");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ese correo no se puede usar");
+  });
+
+  it.each([
+    ["840", "Demasiados intentos fallidos. Vuelve a intentarlo dentro de 14 minutos."],
+    ["61", "Demasiados intentos fallidos. Vuelve a intentarlo dentro de 2 minutos."],
+    ["20", "Demasiados intentos fallidos. Vuelve a intentarlo dentro de 20 segundos."],
+    [null, "Demasiados intentos fallidos. Espera unos minutos e inténtalo de nuevo."],
+  ])("la pausa por intentos (Retry-After: %s) dice cuánto hay que esperar", async (espera, texto) => {
+    const headers = new Headers({ "Content-Type": "application/json" });
+    if (espera) headers.set("Retry-After", espera);
+    const cuerpo = JSON.stringify({ detail: "Too many failed login attempts. Try again later." });
+    servir(() => new Response(cuerpo, { status: 429, headers }));
+    pintar();
+    entrar();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(texto);
   });
 
   it("una cuenta sin activar lo explica y ofrece otro enlace, que sale repitiendo el alta", async () => {

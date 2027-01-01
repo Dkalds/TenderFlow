@@ -17,7 +17,7 @@ from starlette.testclient import TestClient
 from api.app import app as app_real
 from api.app import register_middlewares
 from api.errors import register_exception_handlers
-from api.middleware import RateLimitMiddleware, _regla_pesada
+from api.middleware import RateLimitMiddleware, _CierreSinCuerpoMiddleware, _regla_pesada
 
 _ORIGIN = "https://app.example.test"
 
@@ -70,9 +70,13 @@ def test_regla_pesada(path: str, regla: tuple[str, int] | None) -> None:
     assert _regla_pesada(path) == regla
 
 
-def test_cors_es_la_capa_mas_externa_de_la_app_real() -> None:
-    """Lo que se añada después de ``register_middlewares`` la envolvería."""
-    assert app_real.user_middleware[0].cls is CORSMiddleware
+def test_cors_envuelve_a_todo_lo_que_responde_en_la_app_real() -> None:
+    """Lo que se añada después de ``register_middlewares`` la envolvería.
+
+    Por fuera solo está la capa que cierra la conexión, que no responde nada.
+    """
+    capas = [m.cls for m in app_real.user_middleware[:2]]
+    assert capas == [_CierreSinCuerpoMiddleware, CORSMiddleware]
 
 
 def test_413_lleva_cabeceras_cors_y_de_seguridad(limiter: MagicMock) -> None:

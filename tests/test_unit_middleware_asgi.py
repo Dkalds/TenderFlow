@@ -9,15 +9,19 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import http.client
 import re
+import socket
 import sys
 import threading
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 from unittest.mock import Mock
 
 import pytest
+import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
@@ -107,6 +111,27 @@ def _app_completa(ruta: Callable[..., Any]) -> FastAPI:
     target.add_api_route("/api/v1/probe", ruta, methods=["GET"])
     register_middlewares(target, cors_origins=[_ORIGEN])
     return target
+
+
+@contextmanager
+def _uvicorn(app: Any) -> Iterator[int]:
+    """La app tras uvicorn con h11, como en producción, en el puerto que devuelve.
+
+    Una conexión ociosa no la cierra uvicorn durante el test: si se cierra, es por la app.
+    """
+    servidor = uvicorn.Server(
+        uvicorn.Config(app, port=0, http="h11", log_config=None, timeout_keep_alive=60)
+    )
+    hilo = threading.Thread(target=servidor.run, daemon=True)
+    hilo.start()
+    try:
+        while not servidor.started:
+            assert hilo.is_alive(), "uvicorn no arrancó"
+            time.sleep(0.01)
+        yield servidor.servers[0].sockets[0].getsockname()[1]
+    finally:
+        servidor.should_exit = True
+        hilo.join(timeout=5)
 
 
 async def _ok(request: Request) -> Response:
@@ -305,15 +330,27 @@ class TestRateLimit:
         asyncio.run(main())
         assert 2 <= maximo <= mw._HILOS_CUOTA, maximo
 
-    def test_un_path_excluido_ni_consulta_el_limitador(self, limitador: _Limitador) -> None:
+    @pytest.mark.parametrize("path", ["/", "/api/v1/health", "/api/v1/health/live"])
+    def test_la_sonda_de_la_plataforma_ni_consulta_el_limitador(
+        self, limitador: _Limitador, path: str
+    ) -> None:
+        """``/health/live`` es la que vigila Render: un 429 le haría reiniciar la API."""
         limitador.permitir = False
 
-        resp = TestClient(_app(RateLimitMiddleware, _ok, path="/api/v1/health")).get(
-            "/api/v1/health"
-        )
+        resp = TestClient(_app(RateLimitMiddleware, _ok, path=path)).get(path)
 
         assert resp.status_code == 200
         assert limitador.llamadas == []
+
+    @pytest.mark.parametrize(
+        "path", ["/api/openapi.json", "/api/docs", "/api/docs/oauth2-redirect", "/api/redoc"]
+    )
+    def test_la_documentacion_gasta_cuota_como_el_resto(
+        self, limitador: _Limitador, path: str
+    ) -> None:
+        limitador.permitir = False
+
+        assert TestClient(_app(RateLimitMiddleware, _ok, path=path)).get(path).status_code == 429
 
     def test_el_tier_de_la_api_key_se_consulta_fuera_del_loop(
         self, limitador: _Limitador, monkeypatch: pytest.MonkeyPatch
@@ -697,8 +734,9 @@ class TestStack:
 
         capas = _app_completa(_probe).user_middleware
 
-        assert capas[4].kwargs["compresor"].func.__name__ == "BrotliMiddleware"
+        assert capas[5].kwargs["compresor"].func.__name__ == "BrotliMiddleware"
         assert [m.cls for m in capas] == [
+            mw._CierreSinCuerpoMiddleware,
             CORSMiddleware,
             SecurityHeadersMiddleware,
             ObservabilityMiddleware,
@@ -737,6 +775,89 @@ class TestStack:
             assert set(_SEGURIDAD) <= set(resp.headers), resp.status_code
             assert resp.headers["access-control-allow-origin"] == _ORIGEN
             assert resp.headers["X-Correlation-Id"]
+
+    def test_un_metodo_inventado_no_deja_series_en_las_metricas(
+        self, limitador: _Limitador
+    ) -> None:
+        """El método es una etiqueta de las métricas: sus valores son una lista cerrada."""
+        from prometheus_client import REGISTRY, generate_latest
+
+        from api.app import app
+
+        resp = TestClient(app).request("INVENTADO", "/api/v1/auth/login")
+
+        assert resp.status_code == 405
+        assert "POST" in resp.headers["allow"]
+        por_metodo = REGISTRY.restricted_registry(
+            ["http_requests_total", "http_request_duration_seconds"]
+        )
+        assert b"INVENTADO" not in generate_latest(por_metodo)
+
+    @pytest.mark.parametrize("cuerpo", ["Content-Length: 1000", "Transfer-Encoding: chunked"])
+    @pytest.mark.parametrize(
+        ("peticion", "permitir", "estado"),
+        [
+            ("GET /api/v1/probe", True, 200),
+            ("POST /api/v1/no-existe", True, 404),
+            ("POST /api/v1/probe", False, 429),
+            ("OPTIONS /api/v1/probe", True, 200),  # la responde CORS
+        ],
+    )
+    def test_responder_sin_el_cuerpo_entero_cierra_la_conexion(
+        self, limitador: _Limitador, peticion: str, permitir: bool, estado: int, cuerpo: str
+    ) -> None:
+        limitador.permitir = permitir
+        cabeceras = (
+            f"Host: x\r\nOrigin: {_ORIGEN}\r\nAccess-Control-Request-Method: GET\r\n{cuerpo}"
+        )
+
+        with (
+            _uvicorn(_app_completa(_probe)) as puerto,
+            socket.create_connection(("127.0.0.1", puerto), timeout=2) as cliente,
+        ):
+            cliente.sendall(f"{peticion} HTTP/1.1\r\n{cabeceras}\r\n\r\n".encode())
+            # Hasta el fin de la conexión: si uvicorn la conserva, `recv` caduca.
+            respuesta = b"".join(iter(lambda: cliente.recv(4096), b""))
+
+        assert respuesta.startswith(f"HTTP/1.1 {estado} ".encode())
+
+    def test_con_el_cuerpo_entero_la_conexion_se_reutiliza(self, limitador: _Limitador) -> None:
+        async def eco(request: Request) -> Response:
+            return Response(await request.body())
+
+        app = _app_completa(_probe)
+        app.add_route("/api/v1/eco", eco, methods=["POST"])
+
+        with _uvicorn(app) as puerto:
+            cliente = http.client.HTTPConnection("127.0.0.1", puerto, timeout=2)
+            cliente.connect()
+            conexion = cliente.sock
+            for metodo, ruta, enviado, recibido in [
+                ("POST", "/api/v1/eco", b"hola", b"hola"),
+                ("POST", "/api/v1/eco", iter([b"ho", b"la"]), b"hola"),
+                ("POST", "/api/v1/no-existe", b"", b'{"detail":"Not Found"}'),
+                ("GET", "/api/v1/probe", None, b'{"ok":true}'),
+            ]:
+                cliente.request(metodo, ruta, body=enviado)
+                respuesta = cliente.getresponse()
+                assert respuesta.read() == recibido
+                assert respuesta.getheader("Connection") is None
+                assert cliente.sock is conexion
+            cliente.close()
+
+    def test_en_http2_no_se_anade_la_cabecera_que_ese_protocolo_prohibe(
+        self, limitador: _Limitador
+    ) -> None:
+        cabeceras: list[tuple[bytes, bytes]] = []
+
+        async def send(message: Message) -> None:
+            cabeceras.extend(message.get("headers", []))
+
+        scope = _scope("/api/v1/probe", headers={"Content-Length": "1000"}) | {"http_version": "2"}
+        asyncio.run(_app_completa(_probe)(scope, _receive_vacio(), send))
+
+        assert cabeceras
+        assert b"connection" not in dict(cabeceras)
 
     def test_un_json_pequeno_llega_entero_a_la_compresion(self) -> None:
         """Troceado por un relé, el compresor no vería el tamaño y comprimiría hasta lo mínimo."""

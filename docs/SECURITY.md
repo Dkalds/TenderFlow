@@ -365,15 +365,21 @@ Límites que conviene tener presentes:
   `SESSION_REMEMBER_DAYS` con el mismo techo. Las acciones sensibles
   (`require_recent_session`) exigen login y segundo factor recientes, por viva que esté la
   sesión.
-- **Rate limit global** (`RateLimitMiddleware`) por IP verificada. Una `X-API-Key` solo abre
-  cubo propio si existe y está activa. `extract-async` y `guion` comparten el tope de los
-  endpoints pesados.
+- **Rate limit global** (`RateLimitMiddleware`) por IP verificada; solo quedan fuera la raíz
+  y las sondas de salud. Una `X-API-Key` solo abre cubo propio si existe y está activa.
+  `extract-async` y `guion` comparten el tope de los endpoints pesados.
 - **Coste del KDF**: login y confirmación del reset hashean tras un tope de concurrencia
   (`api/concurrency.py::run_kdf`; 503 con `Retry-After` si no hay hueco en 5 s), y las
   contraseñas tienen un máximo de 512 caracteres.
+- **Lecturas sin sesión** (`/publico`): como mucho cuatro a la vez
+  (`api/concurrency.py::run_publico`; 503 con `Retry-After` si no hay hueco en 10 s), para
+  que no ocupen las conexiones que usan las organizaciones. El listado pagina hasta 10.000.
 - **`GET /licitaciones/stream`**: 2 conexiones por cuenta y 50 en total (429 al pasarse).
   Sin ese tope agotarían las 200 de `--limit-concurrency`, que cortan también la sonda de
   salud.
+- **Cuerpo de la petición** (`api/_middleware_security.py`): si la ruta lo lee y no termina
+  de llegar, 408; se espera al cliente 20 s, más lo que avance. Toda respuesta que sale sin
+  haberlo recibido entero cierra la conexión, también un 429 o un preflight de CORS.
 - **`ALLOW_SELF_REGISTRATION`** (alta abierta, sin probar el buzón) impide arrancar en prod y
   staging. En dev, el alta abierta no acepta las invitaciones pendientes de la dirección.
 - **SQL**: todas las consultas usan parámetros, y los identificadores interpolados se

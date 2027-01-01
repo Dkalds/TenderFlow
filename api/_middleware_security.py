@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import re
+from typing import Literal
 
+from anyio import current_time, fail_after
+from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from services.pursuit_attachments import MAX_BYTES as _ADJUNTO_MAX_BYTES
@@ -62,8 +65,13 @@ class SecurityHeadersMiddleware:
         await self.app(scope, receive, _send_with_security_headers)
 
 
-async def _enviar_problema(send: Send, status: int, cuerpo: bytes) -> None:
-    """Respuesta ``problem+json`` en ASGI crudo."""
+async def _enviar_problema(
+    send: Send, status: int, cuerpo: bytes, *cabeceras: tuple[bytes, bytes]
+) -> None:
+    """Respuesta ``problem+json`` en ASGI crudo, y fin de la conexión.
+
+    Todas se mandan sin haber leído el cuerpo de la petición.
+    """
     await send(
         {
             "type": "http.response.start",
@@ -71,10 +79,55 @@ async def _enviar_problema(send: Send, status: int, cuerpo: bytes) -> None:
             "headers": [
                 (b"content-type", b"application/problem+json"),
                 (b"content-length", str(len(cuerpo)).encode()),
+                (b"connection", b"close"),
+                *cabeceras,
             ],
         }
     )
     await send({"type": "http.response.body", "body": cuerpo})
+
+
+class _CierreSinCuerpoMiddleware:
+    """Cierra la conexión si la respuesta empieza sin haber recibido el cuerpo entero.
+
+    Una conexión con un cuerpo a medias no se reutiliza. Es la capa más externa: vale
+    para cualquier método y para lo que responden el rate limit y CORS. HTTP/2 no
+    admite la cabecera ``Connection``, y allí no se añade.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        peticion = dict(scope.get("headers") or [])
+        con_cuerpo = (
+            b"transfer-encoding" in peticion or peticion.get(b"content-length", b"0") != b"0"
+        )
+        if (
+            scope["type"] != "http"
+            or not con_cuerpo
+            or not scope.get("http_version", "1.1").startswith("1")
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        entero = False
+
+        async def recibir() -> Message:
+            nonlocal entero
+            message = await receive()
+            if message["type"] == "http.request":
+                entero = not message.get("more_body", False)
+            return message
+
+        async def enviar(message: Message) -> None:
+            if message["type"] == "http.response.start" and not entero:
+                cabeceras = MutableHeaders(raw=list(message.get("headers", [])))
+                cabeceras["Connection"] = "close"
+                message = {**message, "headers": cabeceras.raw}
+            await send(message)
+
+        await self.app(scope, recibir, enviar)
 
 
 class _BodyTooLargeError(Exception):
@@ -82,7 +135,7 @@ class _BodyTooLargeError(Exception):
 
 
 class _MaxBodyMiddleware:
-    """Rechaza requests con body > 1 MB usando raw ASGI.
+    """Rechaza requests con body > 1 MB, o que no termina de llegar, usando raw ASGI.
 
     Comprueba Content-Length (fast path) y acumula tamaño en streaming
     (slow path) sin buffering completo del body.
@@ -91,9 +144,16 @@ class _MaxBodyMiddleware:
     rutas cuyo cuerpo es un fichero: su tope es el del adjunto. Con el de 1 MB,
     el 413 salía de aquí antes de llegar a la ruta y ningún fichero mayor podía
     subirse.
+
+    **Plazo.** Se espera al cliente ``_ESPERA_CUERPO_S`` en total, más un segundo por
+    cada ``_RITMO_MINIMO`` bytes que haya mandado: un adjunto por una conexión mala
+    llega. Corre mientras la ruta lee; si responde sin leer, cierra
+    :class:`_CierreSinCuerpoMiddleware`.
     """
 
     _MAX_BYTES = 1 * 1024 * 1024  # 1 MB
+    _ESPERA_CUERPO_S = 20.0
+    _RITMO_MINIMO = 16 * 1024
     _RUTA_FICHEROS = re.compile(
         r"^/api/v1/(?:pursuits/\d+/adjuntos|organizations/\d+/documentos)/?$"
     )
@@ -105,6 +165,11 @@ class _MaxBodyMiddleware:
         b'{"type":"https://licitaciones-sap/errors/payload-too-large",'
         b'"title":"Payload Too Large","status":413,'
         b'"detail":"Request body demasiado grande (m\\u00e1x. 1 MB)."}'
+    )
+    _408_BODY = (
+        b'{"type":"https://licitaciones-sap/errors/request-timeout",'
+        b'"title":"Request Timeout","status":408,'
+        b'"detail":"El cuerpo de la petici\\u00f3n no termin\\u00f3 de llegar a tiempo."}'
     )
 
     def __init__(self, app: ASGIApp) -> None:
@@ -131,30 +196,45 @@ class _MaxBodyMiddleware:
             except (ValueError, UnicodeDecodeError):
                 pass
 
-        # Slow path: para requests con body, envolver receive para contar bytes
+        # Slow path: para requests con body, envolver receive para contar bytes y tiempo
         if method in ("POST", "PUT", "PATCH", "DELETE"):
             body_size = 0
-            cortado = False
+            espera = self._ESPERA_CUERPO_S
+            entero = False
+            cortado: Literal[False, 408, 413] = False
             respuesta_empezada = False
 
             async def limiting_receive() -> Message:
-                nonlocal body_size, cortado
-                message = await receive()
+                nonlocal body_size, cortado, entero, espera
+                if entero:
+                    # Ya solo espera a que el cliente se vaya: un SSE lo hace durante minutos.
+                    return dict(await receive())
+                desde = current_time()
+                try:
+                    with fail_after(espera):
+                        message = await receive()
+                except TimeoutError:
+                    cortado = 408
+                    raise
                 if message.get("type") == "http.request":
-                    body_size += len(message.get("body", b""))
+                    trozo = len(message.get("body", b""))
+                    body_size += trozo
                     if body_size > max_bytes:
-                        cortado = True
+                        cortado = 413
                         raise _BodyTooLargeError
+                    entero = not message.get("more_body", False)
+                    espera += trozo / self._RITMO_MINIMO - (current_time() - desde)
                 return dict(message)
 
-            # El _BodyTooLargeError no siempre sale de la app: FastAPI envuelve lo
+            # El error del corte no siempre sale de la app: FastAPI envuelve lo
             # que salte al leer el cuerpo de una ruta con parámetro de cuerpo en
             # HTTPException(400, "There was an error parsing the body"), y su
             # manejador responde ese 400. Por eso, cortado el cuerpo, se descarta
-            # lo que la app responda y el cliente recibe el 413. Si la app ya había
-            # empezado a responder antes del corte, el status no se puede cambiar:
-            # su respuesta pasa tal cual y, si el _BodyTooLargeError llega hasta
-            # aquí, se relanza en vez de mandar un segundo `http.response.start`.
+            # lo que la app responda y el cliente recibe el 413 o el 408. Si la app
+            # ya había empezado a responder antes del corte, el status no se puede
+            # cambiar: su respuesta pasa tal cual y, si el error llega hasta aquí,
+            # se relanza en vez de mandar un segundo `http.response.start`. Un
+            # TimeoutError sin corte es de la app, y también se relanza.
             async def send_hasta_el_corte(message: Message) -> None:
                 nonlocal respuesta_empezada
                 if cortado and not respuesta_empezada:
@@ -165,10 +245,12 @@ class _MaxBodyMiddleware:
 
             try:
                 await self.app(scope, limiting_receive, send_hasta_el_corte)
-            except _BodyTooLargeError:
-                if respuesta_empezada:
+            except (_BodyTooLargeError, TimeoutError):
+                if respuesta_empezada or not cortado:
                     raise
-            if cortado and not respuesta_empezada:
+            if cortado == 408 and not respuesta_empezada:
+                await _enviar_problema(send, 408, self._408_BODY)
+            elif cortado and not respuesta_empezada:
                 await self._send_413(send, max_bytes)
         else:
             await self.app(scope, receive, send)
@@ -179,7 +261,10 @@ class _MaxBodyMiddleware:
 
 
 class _RejectNulMiddleware:
-    """Rechaza el byte NUL en la línea de petición (path y query string).
+    """Rechaza el byte NUL en la línea de petición (path y query string) y los métodos raros.
+
+    Solo se aceptan los métodos que la API usa: el método es una etiqueta de las
+    métricas HTTP, que se registran más adentro, y sus valores son una lista cerrada.
 
     Postgres no admite ``\\x00`` en columnas de texto y psycopg lanza
     ``DataError`` al adaptar el parámetro, así que cualquier filtro de texto que
@@ -204,6 +289,11 @@ class _RejectNulMiddleware:
         b'"title":"Bad Request","status":400,'
         b'"detail":"La petici\\u00f3n no puede contener el byte NUL (\\\\x00)."}'
     )
+    _METODOS = ("DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT")
+    _405_BODY = (
+        b'{"type":"https://licitaciones-sap/errors/method-not-allowed",'
+        b'"title":"Method Not Allowed","status":405}'
+    )
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -219,6 +309,10 @@ class _RejectNulMiddleware:
         return "\x00" in str(scope.get("path") or "")
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["method"] not in self._METODOS:
+            permitidos = ", ".join(self._METODOS).encode()
+            await _enviar_problema(send, 405, self._405_BODY, (b"allow", permitidos))
+            return
         if scope["type"] == "http" and self._tiene_nul(scope):
             await _enviar_problema(send, 400, self._400_BODY)
             return

@@ -1,4 +1,4 @@
-"""`_MaxBodyMiddleware`: el tope del cuerpo, con `Content-Length` y sin él.
+"""`_MaxBodyMiddleware`: el tope del cuerpo, con `Content-Length` y sin él, y su plazo.
 
 Con la cabecera se rechaza sin leer nada. Casi todo el fichero prueba el camino
 lento (`limiting_receive`), el único que limita un cuerpo con
@@ -10,7 +10,8 @@ límite se aplica a la **suma** de los trozos.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
+from itertools import repeat
 
 import pytest
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -160,6 +161,8 @@ def test_trozos_que_juntos_pasan_del_limite_dan_413(metodo: str) -> None:
 
     assert _ejecutar(app, DOS_MIB, enviados, metodo) == [413]
     assert (b"content-type", b"application/problem+json") in enviados[0]["headers"]
+    # Lo que falta por llegar no se va a leer: la conexión no se reutiliza.
+    assert (b"connection", b"close") in enviados[0]["headers"]
     assert enviados[-1] == _CUERPO_413
     assert app.leyo_el_cuerpo_entero is False
     assert app.bytes_recibidos <= LIMITE
@@ -199,6 +202,94 @@ def test_si_la_app_ya_habia_empezado_a_responder_el_corte_no_manda_otro_inicio()
 
     assert _estados(enviados) == [200]
     assert _CUERPO_413 not in enviados
+
+
+# El plazo para recibir el cuerpo
+
+
+def _a_goteo(app: ASGIApp, trozos: Iterable[bytes], pausa: float) -> list[Message]:
+    """Lo que recibe un cliente que manda un trozo cada `pausa` y no dice que ha acabado.
+
+    Agotados los trozos, `receive` avisa de que el cliente se ha ido.
+    """
+    pendientes = iter(trozos)
+    enviados: list[Message] = []
+
+    async def receive() -> Message:
+        await asyncio.sleep(pausa)
+        trozo = next(pendientes, None)
+        if trozo is None:
+            return {"type": "http.disconnect"}
+        return {"type": "http.request", "body": trozo, "more_body": trozo != b""}
+
+    async def send(mensaje: Message) -> None:
+        enviados.append(mensaje)
+
+    async def _peticion() -> None:
+        scope: Scope = {"type": "http", "method": "POST", "path": "/", "headers": []}
+        await asyncio.wait_for(_MaxBodyMiddleware(app)(scope, receive, send), timeout=5)
+
+    asyncio.run(_peticion())
+    return enviados
+
+
+@pytest.mark.parametrize("app", [_AppQueLeeTodo(), _app_que_convierte_el_error_en_400])
+def test_un_cuerpo_que_no_termina_da_408_y_cierra_la_conexion(
+    monkeypatch: pytest.MonkeyPatch, app: ASGIApp
+) -> None:
+    """El plazo es del cuerpo entero, no de cada trozo."""
+    monkeypatch.setattr(_MaxBodyMiddleware, "_ESPERA_CUERPO_S", 0.2)
+
+    enviados = _a_goteo(app, repeat(b"x"), pausa=0.02)
+
+    assert _estados(enviados) == [408]
+    assert (b"content-type", b"application/problem+json") in enviados[0]["headers"]
+    assert (b"connection", b"close") in enviados[0]["headers"]
+
+
+def test_un_envio_lento_que_avanza_llega_entero(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Un adjunto por una conexión mala tarda más que el plazo, y no se corta."""
+    monkeypatch.setattr(_MaxBodyMiddleware, "_ESPERA_CUERPO_S", 0.2)
+    monkeypatch.setattr(_MaxBodyMiddleware, "_RITMO_MINIMO", 1024 * 1024)
+    app = _AppQueLeeTodo()
+
+    enviados = _a_goteo(app, [TROZO] * 4 + [b""], pausa=0.1)
+
+    assert _estados(enviados) == [200]
+    assert app.bytes_recibidos == LIMITE
+
+
+def test_con_el_cuerpo_entero_esperar_a_que_el_cliente_se_vaya_no_caduca(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Es lo que hace un SSE abierto por POST mientras escribe la respuesta."""
+    monkeypatch.setattr(_MaxBodyMiddleware, "_ESPERA_CUERPO_S", 0.1)
+    recibidos: list[str] = []
+
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        for _ in range(2):
+            recibidos.append((await receive())["type"])
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+
+    async def una_peticion() -> None:
+        mensajes: list[Message] = [
+            {"type": "http.request", "body": b"{}", "more_body": False},
+            {"type": "http.disconnect"},
+        ]
+
+        async def receive() -> Message:
+            if len(mensajes) == 1:
+                await asyncio.sleep(0.3)
+            return mensajes.pop(0)
+
+        async def send(mensaje: Message) -> None:
+            assert mensaje["status"] == 200
+
+        scope: Scope = {"type": "http", "method": "POST", "path": "/", "headers": []}
+        await _MaxBodyMiddleware(app)(scope, receive, send)
+
+    asyncio.run(una_peticion())
+    assert recibidos == ["http.request", "http.disconnect"]
 
 
 def test_una_ruta_fastapi_con_cuerpo_json_tambien_responde_413() -> None:

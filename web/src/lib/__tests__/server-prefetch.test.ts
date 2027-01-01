@@ -5,12 +5,8 @@ import { apiResponde, respuesta } from "@/test/respuesta-api";
 const cabeceras = vi.hoisted(() => ({ actual: new Headers() }));
 vi.mock("next/headers", () => ({ headers: async () => cabeceras.actual }));
 
-import {
-  CABECERA_SECRETO_ORIGEN,
-  PRESUPUESTO_PREFETCH_MS,
-  cabecerasHaciaApi,
-  prefetchEnServidor,
-} from "@/lib/server-prefetch";
+import { CABECERA_SECRETO_ORIGEN } from "@/lib/cabeceras-origen";
+import { PRESUPUESTO_PREFETCH_MS, cabecerasHaciaApi, prefetchEnServidor } from "@/lib/server-prefetch";
 
 const CONSULTA = { queryKey: ["x"], path: "/api/v1/x" };
 
@@ -39,6 +35,7 @@ describe("prefetchEnServidor", () => {
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith("https://api.example.test/api/v1/analytics/overview?q=erp", {
       headers: expect.objectContaining({ cookie: "session=abc; csrf_token=xyz" }),
       cache: "no-store",
+      redirect: "error",
       signal,
     });
     expect(timeout).toHaveBeenCalledWith(PRESUPUESTO_PREFETCH_MS);

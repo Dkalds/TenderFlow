@@ -10,6 +10,7 @@
 
 import { ApiError, MENSAJE_SIN_CONEXION } from "@/lib/api-client";
 import { getErrorMessage } from "@/lib/query-feedback";
+import { formatEspera } from "@/lib/utils";
 
 /**
  * Lo que acompaña a un error cuando hay algo que hacer con él, además de leerlo:
@@ -58,9 +59,19 @@ function falloGenerico(err: unknown): Fallo {
   return { texto: err instanceof ApiError ? getErrorMessage(err, "accion") : MENSAJE_SIN_CONEXION };
 }
 
+/** La pausa tras varios intentos fallidos, con la espera que pide la API: su `detail` llega en inglés y sin ella. */
+function demasiadosIntentos({ esperaSegundos }: ApiError): Fallo {
+  return {
+    texto: esperaSegundos
+      ? `Demasiados intentos fallidos. Vuelve a intentarlo ${formatEspera(esperaSegundos)}.`
+      : "Demasiados intentos fallidos. Espera unos minutos e inténtalo de nuevo.",
+  };
+}
+
 /** Fallo de `POST /auth/login`. */
 export function falloDelAcceso(err: unknown): Fallo {
   if (!(err instanceof ApiError)) return falloGenerico(err);
+  if (err.status === 429) return demasiadosIntentos(err);
   if (err.status === 401) return { texto: "Credenciales incorrectas." };
   // La contraseña es buena pero la cuenta nunca se activó. El enlace nuevo sale
   // repitiendo el alta con el mismo correo (la API invalida los anteriores),
@@ -78,7 +89,7 @@ export function falloDelAcceso(err: unknown): Fallo {
 /** Fallo de `POST /auth/totp/verify`. */
 export function falloDelSegundoFactor(err: unknown): Fallo {
   if (!(err instanceof ApiError)) return falloGenerico(err);
-  if (err.status === 429) return { texto: "Demasiados intentos fallidos. Espera unos minutos e inténtalo de nuevo." };
+  if (err.status === 429) return demasiadosIntentos(err);
   if (err.status === 401)
     return { texto: "Código incorrecto o ya usado. Escribe el siguiente que muestre tu app de autenticación." };
   return falloGenerico(err);

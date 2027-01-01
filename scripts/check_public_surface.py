@@ -82,6 +82,7 @@ SCAN_TARGETS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("api/routes", (".py",)),  # filtrado a los módulos públicos, ver _es_publico
     ("db/repositories/publico.py", (".py",)),  # donde vive la allowlist de columnas
     ("web/src/app/(publico)", (".ts", ".tsx")),
+    ("web/src/app/(publico-dinamico)", (".ts", ".tsx")),
     # Rutas de metadatos que sirven tráfico anónimo desde fuera de `(publico)/`.
     ("web/src/app/sitemap.ts", (".ts",)),
     ("web/src/app/sitemap-index.xml", (".ts",)),

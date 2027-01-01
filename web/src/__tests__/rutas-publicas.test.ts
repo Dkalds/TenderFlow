@@ -48,7 +48,8 @@ function rutasDePaginas(dir: string, prefijo = ""): PaginaEnDisco[] {
 }
 
 const PAGINAS_EN_DISCO = rutasDePaginas(path.resolve(__dirname, "..", "app"));
-const PUBLICAS = PAGINAS_EN_DISCO.filter((p) => p.fichero.includes("(publico)"));
+// `(publico)` y `(publico-dinamico)`, su hermano para lo que lleva nonce.
+const PUBLICAS = PAGINAS_EN_DISCO.filter((p) => p.fichero.includes("/(publico"));
 // Las del árbol interno de paginación comparten grupo con los hubs, pero solo
 // se alcanzan por el rewrite del proxy.
 const SERVIDAS = PUBLICAS.filter((p) => !esRutaPaginacionInterna(p.ruta)).map((p) => p.ruta);
@@ -65,6 +66,14 @@ describe("el grupo (publico) es público de verdad", () => {
   it.each(SERVIDAS)("%s está declarada pública y se sirve sin sesión", (ruta) => {
     expect(esPaginaPublica(ruta)).toBe(true);
     expect(responder(ruta).headers.get("location")).toBeNull();
+  });
+});
+
+describe("cada página pública cuelga del layout que casa con su CSP", () => {
+  // El de `(publico)` no puede leer el nonce sin sacar a todas del prerender, y sin
+  // él la CSP de una página dinámica bloquea el script que pone el tema.
+  it.each(PUBLICAS.filter((p) => !esRutaPaginacionInterna(p.ruta)))("$ruta", ({ ruta, fichero }) => {
+    expect(fichero.includes("/(publico)/")).toBe(esPaginaPrerenderizada(ruta));
   });
 });
 

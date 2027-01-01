@@ -40,6 +40,7 @@ from api.middleware import (
     ObservabilityMiddleware,
     RateLimitMiddleware,
     SecurityHeadersMiddleware,
+    _CierreSinCuerpoMiddleware,
     _MaxBodyMiddleware,
     _RejectNulMiddleware,
 )
@@ -406,13 +407,13 @@ def register_middlewares(target: FastAPI, *, cors_origins: list[str]) -> None:
     cortocircuitan la petición y emiten 429/413 sin llegar al router; con CORS
     registrado el primero (es decir, el más interno) esas respuestas salían sin
     ``Access-Control-Allow-Origin`` ni cabeceras OWASP, y el SPA veía un error
-    de red opaco en vez de un 429 accionable. CORS queda ahora el más externo y
-    ``SecurityHeadersMiddleware`` por fuera de ambos cortocircuitos.
+    de red opaco en vez de un 429 accionable. CORS envuelve ahora a todo lo que
+    responde y ``SecurityHeadersMiddleware`` va por fuera de ambos cortocircuitos.
 
     Orden de ejecución resultante, de fuera hacia dentro::
 
-        CORS → SecurityHeaders → Observability → RateLimit → compresión
-             → MaxBody → RejectNul → ETag → [Prometheus] → router
+        CierreSinCuerpo → CORS → SecurityHeaders → Observability → RateLimit
+             → compresión → MaxBody → RejectNul → ETag → [Prometheus] → router
 
     ``Observability`` es la fusión de los tres ``BaseHTTPMiddleware`` que
     ocupaban ese hueco (correlation id → access log → coste): al ser contiguos,
@@ -458,8 +459,8 @@ def register_middlewares(target: FastAPI, *, cors_origins: list[str]) -> None:
     # Security headers OWASP — por fuera de todo lo que puede cortocircuitar.
     target.add_middleware(SecurityHeadersMiddleware)
 
-    # CORS el más externo: sus cabeceras deben acompañar a cualquier respuesta,
-    # incluidas las que genera el propio stack de middlewares.
+    # CORS por fuera de todo lo que responde: sus cabeceras deben acompañar a
+    # cualquier respuesta, incluidas las que genera el propio stack de middlewares.
     target.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins,
@@ -475,6 +476,10 @@ def register_middlewares(target: FastAPI, *, cors_origins: list[str]) -> None:
             "Authorization",
         ],
     )
+
+    # La única capa por fuera de CORS: no responde, solo cierra la conexión de una
+    # petición cuyo cuerpo no se recibió entero, también en el preflight.
+    target.add_middleware(_CierreSinCuerpoMiddleware)
 
 
 register_middlewares(app, cors_origins=_cors_origins)

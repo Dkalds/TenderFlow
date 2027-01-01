@@ -71,7 +71,10 @@ const FRASES: Record<string, readonly [que: string | ((contexto: Contexto) => st
   // Los del Radar, que no son los de la decisión: esos se cambian en Método.
   "pursuit.weights_proposal_applied": ["aplicó al Radar los pesos que proponía tu historial"],
   "pursuit_attachment.indexing_changed": ["cambió si un adjunto se puede citar"],
+  "export.share_link_created": ["creó un enlace para el comité"],
   "watchlist_rule.created": ["creó una alerta"],
+  "watchlist_rule.updated": ["cambió una alerta"],
+  "watchlist_rule.deleted": ["borró una alerta"],
 };
 
 /** Los ajustes comparten evento: si solo se tocó uno, se dice cuál. */

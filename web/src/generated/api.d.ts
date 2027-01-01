@@ -5413,9 +5413,7 @@ export interface paths {
          *     temporal, un expediente republicado saltaría de fichero y el mismo tramo
          *     devolvería URLs distintas en cada regeneración.
          *
-         *     Es ``def`` y no ``async def``: la consulta y el armado de hasta
-         *     ``_MAX_ENTRADAS_SITEMAP`` modelos son trabajo de hilo, y en el event loop
-         *     competían con el resto de la API por cada petición anónima.
+         *     La respuesta se arma y se serializa en el hilo, no en el event loop.
          */
         get: operations["entradas_sitemap_api_v1_publico_sitemap_entradas_get"];
         put?: never;

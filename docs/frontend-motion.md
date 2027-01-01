@@ -132,8 +132,8 @@ no se aplican aquí, y no es un olvido:
   aparecen a la vez. El stagger solo vive en el hero de la portada y en el alta de
   una empresa.
 - `apple-design` §14 pide suavizar el salto de brillo al cambiar entre claro y
-  oscuro. Los dos `ThemeProvider` (`components/providers.tsx` y
-  `app/(publico)/layout.tsx`) usan `disableTransitionOnChange`: el cambio es
+  oscuro. Donde se puede elegir tema, `ThemeProvider` (`components/providers.tsx`)
+  usa `disableTransitionOnChange`: el cambio es
   instantáneo, para que las transiciones de color de 150 ms de cada control no
   se disparen a destiempo y la página no pase por estados intermedios.
 

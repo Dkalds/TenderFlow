@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { OFFSET_MAXIMO } from "@/lib/paginacion-hubs";
 import { cn, formatNumber } from "@/lib/utils";
 import { BOTON_SECUNDARIO } from "./piel-publica";
 
@@ -17,6 +18,9 @@ import { BOTON_SECUNDARIO } from "./piel-publica";
  * Se pintan todas las páginas cuando son pocas y una ventana alrededor de la
  * actual cuando son muchas. La primera y la última siempre están presentes:
  * son las que reciben más enlaces internos y las que cierran el recorrido.
+ *
+ * La última es la última que la API sirve: a partir de ahí, a las fichas de un hub
+ * muy grande se llega por el sitemap y por los hubs más estrechos.
  */
 
 const VENTANA = 2;
@@ -53,7 +57,7 @@ export function Paginacion({
   total: number;
   porPagina: number;
 }) {
-  const ultima = Math.ceil(total / porPagina);
+  const ultima = Math.min(Math.ceil(total / porPagina), Math.floor(OFFSET_MAXIMO / porPagina) + 1);
   if (ultima <= 1) return null;
 
   // La página 1 se enlaza sin `?p=1`: la misma lista bajo dos URLs distintas es
@@ -63,7 +67,9 @@ export function Paginacion({
   return (
     <nav aria-label="Paginación" className="mt-8 flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
       <p className="text-muted-foreground text-sm">
-        Página {paginaActual} de {ultima} · {formatNumber(total)} licitaciones
+        Página {paginaActual} de {ultima} ·{" "}
+        {total > ultima * porPagina && `las ${formatNumber(ultima * porPagina)} primeras de `}
+        {formatNumber(total)} licitaciones
       </p>
       <ul className="flex flex-wrap items-center gap-1.5">
         {paginaActual > 1 && (

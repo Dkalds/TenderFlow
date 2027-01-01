@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 import type { LicitacionPublica } from "@/lib/publico-api";
+import { slugificar } from "@/lib/slug";
 
 vi.mock("@/lib/publico-api", () => ({ obtenerLicitacion: vi.fn() }));
 vi.mock("@vercel/analytics", () => ({ track: vi.fn() }));
@@ -19,8 +20,11 @@ function conAnuncio(extra: Partial<LicitacionPublica> = {}) {
     ccaa: "Cataluña",
     ...extra,
   });
-  return { params: Promise.resolve({ ccaa: "cataluna", slug: "redes", ref: "abc123" }) };
+  const titulo = extra.titulo ?? "Servicios de mantenimiento de redes";
+  return { params: Promise.resolve({ ccaa: "cataluna", slug: slugificar(titulo), ref: "abc123" }) };
 }
+
+const CANONICA = "/licitaciones/cataluna/servicios-de-mantenimiento-de-redes/abc123";
 
 describe("FichaLicitacion", () => {
   beforeEach(() => void vi.useFakeTimers({ now: new Date("2026-08-28T10:00:00+02:00") }));
@@ -94,6 +98,18 @@ describe("FichaLicitacion", () => {
       "href",
       "/login?utm_source=publico&utm_content=ficha",
     );
+  });
+
+  it.each([
+    ["otra comunidad", { ccaa: "madrid" }],
+    ["otro título", { slug: "redes" }],
+    ["una referencia anterior", { ref: "viejo1" }],
+  ])("una URL con %s redirige para siempre a la canónica", async (_caso, distinto) => {
+    const params = { ...(await conAnuncio().params), ...distinto };
+
+    await expect(ficha.default({ params: Promise.resolve(params) })).rejects.toMatchObject({
+      digest: `NEXT_REDIRECT;replace;${CANONICA};308;`,
+    });
   });
 
   it("recorta el título de los metadatos entre palabras, no a mitad de una", async () => {

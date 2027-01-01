@@ -259,7 +259,7 @@ describe("rechazo del servidor", () => {
       controller.abort();
       return Promise.reject(new DOMException("The operation was aborted.", "AbortError"));
     };
-    vi.stubGlobal("fetch", async () => ({ ok: false, status: 503, json }));
+    vi.stubGlobal("fetch", async () => ({ ok: false, status: 503, headers: new Headers(), json }));
 
     const error = await preguntar({ signal: controller.signal }).catch((e: unknown) => e);
 

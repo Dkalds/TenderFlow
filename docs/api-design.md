@@ -313,7 +313,9 @@ RFC 8594 y un cliente que parsee la cabecera espera ese formato.
 3. La sucesora existiendo y sirviendo el mismo dato **antes** del anuncio.
 4. La etiqueta `api-breaking` en la PR que finalmente la borre, con la RFC
    enlazada — lo verifica el job `api-breaking-check`
-   (`scripts/check_api_breaking.py`).
+   (`scripts/check_api_breaking.py`). El job lee las etiquetas que tenía la PR en
+   su último push: puesta después, cuenta a partir del siguiente, y relanzar el job
+   no basta.
 
 Los pasos 1 a 3 son para lo que promete
 [`api/contrato_publico.py`](../api/contrato_publico.py) y para lo que ya anunció

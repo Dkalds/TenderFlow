@@ -30,6 +30,11 @@ _HEAVY_ENDPOINT_LIMITS: dict[str, int] = {
     # Preview de una regla de watchlist: cuenta y puntúa sobre el corpus con
     # los filtros que manda el cliente (y, con banda_min, pasa por pandas).
     "/api/v1/watchlist/rules/preview": 30,
+    # La web pide todos los trozos del sitemap seguidos al regenerarlo: el tope
+    # deja sitio a varias regeneraciones por minuto.
+    "/api/v1/publico/sitemap/entradas": 60,
+    # Quien abre la documentación pide el esquema una vez.
+    "/api/openapi.json": 10,
 }
 
 # Rutas pesadas **con** path params. El middleware corre antes del
@@ -93,6 +98,12 @@ PUBLIC_MAX_CALLS = 600
 SOLICITUDES_PATH = "/api/v1/publico/solicitudes-acceso"
 SOLICITUDES_MAX_CALLS = 5
 
+# Cliente de una petición que la web acredita con el secreto de origen y en la que
+# no hay IP que contar (``_client_key``). Es la web entera, así que su tope pasa de
+# lo que suman los nodos del proxy de Render: con menos, acreditarse le quitaría cuota.
+CLIENTE_ORIGEN = "origen"
+ORIGEN_MAX_CALLS = 6_000
+
 
 #: Cuánto se cachea el tier de una API key, en segundos (C2.3).
 #:
@@ -103,12 +114,14 @@ SOLICITUDES_MAX_CALLS = 5
 #: latencia es aceptable para una operación que hace un administrador a mano.
 _TIER_CACHE_TTL_S = 60.0
 
-#: Cuánto se recuerda un fallo del lookup (BD caída, pool de lectura agotado).
-#: Sin recordarlo, cada petición con una clave distinta esperaba su turno al pool
-#: (hasta 10 s) dentro de los cuatro hilos de la cuota, y cuatro bastaban para
-#: dejar parada la comprobación de toda la API. Es corto: la clave no se queda
-#: sin su tier más que unos segundos tras recuperarse la BD.
+#: Cuánto se recuerda un fallo del lookup, para **todas** las claves: lo que falla
+#: es la BD. Es corto: al recuperarse, la clave vuelve a tener su tier en segundos.
 _TIER_FALLO_TTL_S = 5.0
+_tier_fallo_hasta = 0.0
+
+#: Consultas de tier a la vez: la mitad de los hilos de la cuota. Una clave que no
+#: está en caché y no encuentra hueco se cuenta por IP esa vez.
+_consultas_de_tier = threading.BoundedSemaphore(2)
 
 #: `{key_hash: (viva, limite_o_None, expira_epoch)}`.
 _tier_cache: OrderedDict[str, tuple[bool, int | None, float]] = OrderedDict()
@@ -118,9 +131,12 @@ _tier_cache_lock = threading.Lock()
 def _tier_de_clave(key_hash: str) -> tuple[bool, int | None]:
     """``(viva, límite por minuto)`` de la clave, cacheado. Límite `None` = sin tope propio.
 
-    ``viva=False`` cubre la clave que no existe, la revocada, la caducada y el
-    fallo del lookup: en todos los casos el cubo es el de la IP.
+    ``viva=False`` cubre la clave que no existe, la revocada, la caducada y la que
+    no se pudo comprobar nunca: en todos los casos el cubo es el de la IP. La que ya se
+    comprobó conserva su última respuesta mientras no se pueda volver a preguntar: el
+    tier solo elige el cubo, no autentica.
     """
+    global _tier_fallo_hasta
     import api.middleware as _mw
 
     ahora = _mw.time.time()
@@ -128,21 +144,29 @@ def _tier_de_clave(key_hash: str) -> tuple[bool, int | None]:
         entrada = _tier_cache.get(key_hash)
         if entrada and entrada[2] > ahora:
             return entrada[0], entrada[1]
+        ultima = (entrada[0], entrada[1]) if entrada else (False, None)
+        if _tier_fallo_hasta > ahora:
+            return ultima
 
+    if not _consultas_de_tier.acquire(blocking=False):
+        return ultima
     try:
         from db.repositories.api_keys import tier_de_clave_por_hash
 
         viva, limite = tier_de_clave_por_hash(key_hash)
-        ttl = _TIER_CACHE_TTL_S
     except Exception:
         # Un fallo de BD aquí no puede tumbar el rate limiter. Tampoco puede
-        # dar un cubo propio a una clave sin comprobar: se cuenta por IP.
+        # dar un cubo propio a una clave sin comprobar: se cuenta por IP. El
+        # plazo corre desde el fallo, que puede llegar tras esperar al pool.
         _mw.log.debug("rate_limit_tier_lookup_fallo", exc_info=True)
-        viva, limite, ttl = False, None, _TIER_FALLO_TTL_S
+        _tier_fallo_hasta = _mw.time.time() + _TIER_FALLO_TTL_S
+        return ultima
+    finally:
+        _consultas_de_tier.release()
 
     with _tier_cache_lock:
         _tier_cache.pop(key_hash, None)
-        _tier_cache[key_hash] = (viva, limite, ahora + ttl)
+        _tier_cache[key_hash] = (viva, limite, ahora + _TIER_CACHE_TTL_S)
         while len(_tier_cache) > _mw._TIER_CACHE_MAX:
             _tier_cache.popitem(last=False)
     return viva, limite
@@ -150,8 +174,10 @@ def _tier_de_clave(key_hash: str) -> tuple[bool, int | None]:
 
 def reset_tier_cache() -> None:
     """Vacía la caché de tiers. Para tests que cambian el tier de una clave."""
+    global _tier_fallo_hasta
     with _tier_cache_lock:
         _tier_cache.clear()
+        _tier_fallo_hasta = 0.0
 
 
 def _tier_bucket(request: HTTPConnection) -> tuple[str, int | None] | None:
@@ -192,6 +218,8 @@ def _rate_bucket(path: str, client: str) -> tuple[str, int | None]:
     """
     if path == SOLICITUDES_PATH:
         return f"solicitudes:{client}", SOLICITUDES_MAX_CALLS
+    if client == CLIENTE_ORIGEN:
+        return client, ORIGEN_MAX_CALLS
     if path.startswith(PUBLIC_PATH_PREFIX):
         return f"publico:{client}", PUBLIC_MAX_CALLS
     return f"api:{client}", None
@@ -237,7 +265,8 @@ class RateLimitMiddleware:
     la tabla ``rate_limits``, según configuración).
     Devuelve ``429 Too Many Requests`` con cabeceras estándar cuando se excede.
 
-    Excluye paths configurables (e.g. ``/api/v1/health``) para no bloquear LBs.
+    Excluye la raíz y las dos sondas que sondea la plataforma: no hacen trabajo y
+    contarlas podría darla por caída. La documentación sí cuenta.
 
     Los endpoints pesados (inferencia ML, exports) tienen un límite inferior;
     ver :func:`_regla_pesada`.
@@ -268,7 +297,7 @@ class RateLimitMiddleware:
         app: Aplicación ASGI a envolver.
         max_calls: Máximo de requests permitidas en la ventana (endpoints estándar).
         window_seconds: Tamaño de la ventana en segundos.
-        exclude_paths: Iterable de paths exactos a excluir (e.g. health, docs).
+        exclude_paths: Iterable de paths exactos a excluir.
     """
 
     def __init__(
@@ -277,13 +306,7 @@ class RateLimitMiddleware:
         *,
         max_calls: int = 120,
         window_seconds: float = 60.0,
-        exclude_paths: tuple[str, ...] = (
-            "/",
-            "/api/v1/health",
-            "/api/docs",
-            "/api/redoc",
-            "/api/openapi.json",
-        ),
+        exclude_paths: tuple[str, ...] = ("/", "/api/v1/health", "/api/v1/health/live"),
     ) -> None:
         self.app = app
         self._max = max_calls
@@ -300,7 +323,7 @@ class RateLimitMiddleware:
         # (`/licitaciones/X%3F/resumen`), y con ella el patrón de `/resumen` no
         # casaba y la petición corría con el tope por defecto.
         path: str = scope["path"]
-        if path in self._exclude or path.startswith(("/api/docs", "/api/redoc")):
+        if path in self._exclude:
             await self.app(scope, receive, send)
             return
 

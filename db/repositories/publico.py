@@ -669,14 +669,22 @@ class PublicoRepository:
         # filtrara por la tabla y el otro por la vista, un refresco a medias los
         # haría discrepar y el hub paginaría hacia páginas vacías.
         where = " AND ".join(condiciones)
-        desde = f"FROM {VISTA_CANONICAS} c JOIN licitaciones l ON l.id_externo = c.id_externo"
+        cruce = "JOIN licitaciones l ON l.id_externo = c.id_externo"
+        desde = f"FROM {VISTA_CANONICAS} c {cruce}"
         limite, desplazamiento = max(1, min(limite, 200)), max(0, desplazamiento)
+
+        def pagina(donde: str) -> str:
+            """Corta en la vista y cruza después: al revés leería entera cada fila que se salta."""
+            return (
+                f"SELECT {_select_publico()} FROM (SELECT c.id_externo, c.fecha_publicacion "
+                f"FROM {VISTA_CANONICAS} c {donde} ORDER BY {orden} LIMIT %s OFFSET %s) c "
+                f"{cruce} ORDER BY {orden}"
+            )
 
         with connect_read() as c:
             if not condiciones:
-                sql = f"SELECT {_select_publico()} {desde} ORDER BY {orden} LIMIT %s OFFSET %s"
                 return _filas_tipadas(
-                    c.execute(sql, (limite, desplazamiento)), FilaLicitacionPublica
+                    c.execute(pagina(""), (limite, desplazamiento)), FilaLicitacionPublica
                 )
 
             # En dos tramos y no con un `ORDER BY` por «en plazo»: ese orden no está
@@ -704,9 +712,7 @@ class PublicoRepository:
             if len(tramo) < limite:
                 filas += _filas_tipadas(
                     c.execute(
-                        f"SELECT {_select_publico()} {desde} "
-                        f"WHERE {where} AND c.id_externo <> ALL(%s) "
-                        f"ORDER BY {orden} LIMIT %s OFFSET %s",
+                        pagina(f"WHERE {where} AND c.id_externo <> ALL(%s)"),
                         (
                             *params,
                             vivas,

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { EventoSolicitud } from "@/app/(publico)/_components/evento-solicitud";
+import { CTA_PRIMARIO, CTA_SECUNDARIO, TITULO_PAGINA } from "@/app/(publico)/_components/piel-publica";
 import { ANCLA_SOLICITUD } from "@/lib/contacto";
 import { cn } from "@/lib/utils";
-import { EventoSolicitud } from "../_components/evento-solicitud";
-import { CTA_PRIMARIO, CTA_SECUNDARIO, TITULO_PAGINA } from "../_components/piel-publica";
 
 /**
  * Destino del 303 con el que responde `POST /publico/solicitudes-acceso`.

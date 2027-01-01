@@ -41,22 +41,32 @@ def test_el_listado_por_cursor_recorre_su_indice_ya_ordenado() -> None:
     assert "idx_lic_cursor_ts" in obtenido
 
 
-def test_la_pagina_de_un_organo_recorre_su_indice_ya_ordenada(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    ("filtro", "indice"),
+    [
+        ({}, "idx_licitaciones_canonicas_fecha_pub"),
+        ({"organo_slug": "ayuntamiento-de-x"}, "idx_licitaciones_canonicas_organo"),
+    ],
+    ids=["todo", "organo"],
+)
+def test_una_pagina_publica_recorre_su_indice_ya_ordenada(
+    monkeypatch: pytest.MonkeyPatch, filtro: dict[str, str], indice: str
 ) -> None:
     """Sin ``Sort``: el índice da el orden, y ``LIMIT`` corta en la primera página.
 
-    Se explica la consulta que emite ``listar``, no una copia.
+    Se explica la consulta que emite ``listar``, no una copia. El corte va por debajo del
+    cruce con ``licitaciones``: al revés, cada fila que se salta se lee entera.
     """
     from db.repositories.publico import PublicoRepository
 
     with connect() as c:
         espia = MagicMock(wraps=c)
         monkeypatch.setattr("db.repositories.publico.connect_read", lambda: nullcontext(espia))
-        PublicoRepository().listar(organo_slug="ayuntamiento-de-x", limite=25)
+        PublicoRepository().listar(limite=25, desplazamiento=100, **filtro)
     obtenido = plan(*espia.execute.call_args.args, sin=("bitmapscan", "hashjoin", "mergejoin"))
-    assert "idx_licitaciones_canonicas_organo" in obtenido
+    assert indice in obtenido
     assert "Sort" not in obtenido
+    assert obtenido.startswith("Nested Loop")
 
 
 def test_el_indice_de_la_analitica_es_uno_valido_y_lleva_sus_columnas() -> None:

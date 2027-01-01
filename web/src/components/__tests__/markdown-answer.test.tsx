@@ -83,11 +83,28 @@ describe("MarkdownAnswer", () => {
     expect(screen.getByRole("table")).toHaveTextContent("AEAT");
   });
 
-  it("marca los externos como no fiables y los abre fuera", () => {
+  it("de los externos enseña el dominio, los marca como no fiables y avisa de que abren fuera", () => {
     render(<MarkdownAnswer text="[ver oferta](https://dominio-atacante.example/p)" />);
-    const link = screen.getByRole("link", { name: "ver oferta" });
+    const link = screen.getByRole("link", {
+      name: "ver oferta (dominio-atacante.example)(se abre en otra pestaña)",
+    });
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer nofollow");
+  });
+
+  it.each([
+    ["un texto que es otra dirección", "[https://boe.es/a](https://otro.example/a)", "(otro.example)"],
+    ["un usuario delante del dominio", "<https://boe.es@otro.example/a>", "(otro.example)"],
+    ["letras de otro alfabeto", "[boe](https://bоe.es/a)", "(xn--be-fmc.es)"],
+    ["un correo", "[Órgano de contratación](mailto:alguien@otro.example?subject=x)", "(alguien@otro.example)"],
+  ])("el destino real se ve aunque el enlace traiga %s", (_caso, text, destino) => {
+    render(<MarkdownAnswer text={text} />);
+    expect(screen.getByRole("link")).toHaveTextContent(destino);
+  });
+
+  it.each(["https://boe.es/a?b=1", "alguien@boe.es"])("no repite el destino de %s, que ya se lee entero", (text) => {
+    render(<MarkdownAnswer text={text} />);
+    expect(screen.getByRole("link")).not.toHaveTextContent("boe.es)");
   });
 
   it("no pinta como enlace un esquema peligroso, solo el texto, ni imágenes remotas", () => {

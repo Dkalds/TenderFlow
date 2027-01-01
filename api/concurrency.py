@@ -27,7 +27,14 @@ from fastapi import HTTPException, status
 # Los presupuestos viven en ``shared`` para que ``shared.cache`` pueda usarlos
 # sin importar ``api`` (inversión de capas) y para que ambos caminos compartan
 # el mismo limiter.
-from shared.concurrency import cpu_limiter, kdf_limiter, llm_limiter, ml_limiter, pdf_limiter
+from shared.concurrency import (
+    cpu_limiter,
+    kdf_limiter,
+    llm_limiter,
+    ml_limiter,
+    pdf_limiter,
+    publico_limiter,
+)
 
 # Los bulkheads de ML y CPU viven en ``shared.concurrency`` porque los comparte
 # ``shared.cache``. El de sondeos se queda aquí: solo lo usa ``/health``, su
@@ -123,6 +130,11 @@ async def run_ml[**P, T](fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) 
 #: retiene la conexión.
 _KDF_ESPERA_S = 5.0
 
+#: Lo mismo para una lectura anónima. Es lo que ya esperaba por una conexión del
+#: pool (``DB_POOL_TIMEOUT``): el build de la web pide los doce tramos del sitemap
+#: a la vez y los últimos hacen cola.
+_PUBLICO_ESPERA_S = 10.0
+
 
 async def run_kdf[**P, T](fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     """Ejecuta ``fn`` (que hashea o verifica una contraseña) tras un bulkhead de 3.
@@ -130,13 +142,35 @@ async def run_kdf[**P, T](fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs)
     Sin él, el login corría en el pool general (24 hilos) y cada hilo reservaba
     los 64 MiB de argon2: una ráfaga de logins con correos inexistentes bastaba
     para saturar CPU y memoria de un proceso de 2 GB y dejar a toda la API sin
-    hilos. Las peticiones de más esperan **como corrutinas** (no retienen hilo)
-    hasta :data:`_KDF_ESPERA_S`; pasado ese plazo, 503 con ``Retry-After``.
-    ``fn`` se ejecuta exactamente una vez.
+    hilos.
     """
-    limiter = kdf_limiter()
+    return await _tras_cupo(kdf_limiter(), _KDF_ESPERA_S, fn, *args, **kwargs)
+
+
+async def run_publico[**P, T](fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+    """Como ``run_db``, para lo que se sirve sin sesión: tras un bulkhead de 4.
+
+    Lo anónimo comparte las conexiones de lectura con las organizaciones y usa como
+    mucho una parte (:data:`shared.concurrency.PUBLICO_TOKENS`).
+    """
+    return await _tras_cupo(publico_limiter(), _PUBLICO_ESPERA_S, fn, *args, **kwargs)
+
+
+async def _tras_cupo[**P, T](
+    limiter: CapacityLimiter,
+    espera_s: float,
+    fn: Callable[P, T],
+    *args: P.args,
+    **kwargs: P.kwargs,
+) -> T:
+    """Ejecuta ``fn`` en un hilo cuando hay hueco en ``limiter``.
+
+    Las peticiones de más esperan **como corrutinas** (no retienen hilo) hasta
+    ``espera_s``; pasado ese plazo, 503 con ``Retry-After``. ``fn`` se ejecuta
+    exactamente una vez.
+    """
     try:
-        with fail_after(_KDF_ESPERA_S):
+        with fail_after(espera_s):
             await limiter.acquire()
     except TimeoutError:
         raise HTTPException(
