@@ -48,7 +48,8 @@ class LicitacionEnPlazo(LicitacionSummary):
     duracion_meses: float | None = None
     fecha_inicio: str | None = None
     fecha_fin: str | None = None
-    n_lotes: int = 0
+    #: ``None`` en los portales que no los dan: no es lo mismo que no tenerlos.
+    n_lotes: int | None = None
     #: Con prórrogas y modificaciones, sin IVA.
     valor_estimado: float | None = None
     importe_con_iva: float | None = None
@@ -61,7 +62,7 @@ class LicitacionEnPlazo(LicitacionSummary):
     sector: str | None = None
     #: El portal del que sale el anuncio (``placsp``, ``ted``, ``pscp``…).
     origen: str
-    #: ``None`` si no se pudo mirar cuáles están leídos.
+    #: ``None`` si el portal no los da, o si no se pudo mirar cuáles están leídos.
     pliegos: Pliegos | None = None
     #: Las que el pliego pide a la empresa (ENS, ISO…). ``None`` si no se ha leído.
     certificaciones: list[str] | None = None

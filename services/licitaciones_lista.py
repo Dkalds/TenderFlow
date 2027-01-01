@@ -31,6 +31,10 @@ log = get_logger(__name__)
 
 Pliegos = Literal["leidos", "publicados", "sin_publicar"]
 
+#: Los portales que dan los lotes y los pliegos. En los demás (TED, los RSS autonómicos), que no
+#: estén aquí no dice que no los haya.
+_CON_DETALLE: Final = ("placsp", "pscp")
+
 OTRAS_CERTIFICACIONES: Final = "Otras"
 #: Las fuentes rellenan «sin fecha de fin» con 2999-12-31 y parecidos.
 _ULTIMO_ANIO: Final = 2099
@@ -54,6 +58,7 @@ class ColumnasDeLista(TypedDict):
     admite_prorroga: bool | None
     pliegos: Pliegos | None
     certificaciones: list[str] | None
+    n_lotes: int | None
     duracion_meses: float | None
     baja_esperada_pct: float | None
     fecha_inicio: str | None
@@ -76,17 +81,21 @@ def _origen(fuente: str) -> str:
     return "placsp" if es_fuente_placsp(fuente) or fuente.startswith("placsp") else fuente
 
 
-def _pliegos(leidos: bool, con_documentos: bool) -> Pliegos:
+def _pliegos(leidos: bool, con_pliegos: bool, origen: str) -> Pliegos | None:
     if leidos:
         return "leidos"
-    return "publicados" if con_documentos else "sin_publicar"
+    if con_pliegos:
+        return "publicados"
+    return "sin_publicar" if origen in _CON_DETALLE else None
 
 
 def columnas_de_lista(
     fila: LicitacionEnPlazoRow, certificaciones: Mapping[str, list[str]] | None
 ) -> ColumnasDeLista:
     """``certificaciones``: las de :func:`certificaciones_pedidas`; ``None`` si fallaron."""
-    leidas = None if certificaciones is None else certificaciones.get(fila["id_externo"])
+    origen = _origen(fila["fuente"])
+    # Sin un pliego propio, lo leído es el anuncio, que no dice qué certificados se piden.
+    leidas = (certificaciones or {}).get(fila["id_externo"]) if fila["con_pliegos"] else None
     meses = meses_de(fila["duracion_valor"], fila["duracion_unidad"])
     cpv = (fila["cpv"] or "").strip()
     baja = fila["baja_p50"]
@@ -100,14 +109,16 @@ def columnas_de_lista(
         "provincia": provincia_de(fila["nuts_code"], fila["provincia"]),
         "tipo_contrato": codigo_tipo_contrato(fila["tipo_contrato"]),
         "grupo_cpv": cpv[:3] if cpv[:3].isdigit() else None,
-        "origen": _origen(fila["fuente"]),
+        "origen": origen,
         "admite_prorroga": admite_prorroga(fila["prorroga_descripcion"]),
         # Sin las fichas no se sabe cuáles están leídos, y «sin leer» sería inventárselo.
         "pliegos": None
         if certificaciones is None
-        else _pliegos(leidas is not None, fila["con_documentos"]),
+        else _pliegos(leidas is not None, fila["con_pliegos"], origen),
         "certificaciones": leidas,
-        "duracion_meses": (round(meses, 2) or None) if meses else None,
+        "n_lotes": fila["n_lotes"] or (0 if origen in _CON_DETALLE else None),
+        # Con un decimal, 365 días son 12 meses; con dos serían 11,99 y «12 o más» los dejaría fuera.
+        "duracion_meses": max(round(meses, 1), 0.1) if meses else None,
         "baja_esperada_pct": None if baja is None else round(baja * 100, 1),
         "fecha_inicio": _dia(fila["fecha_inicio"]),
         "fecha_fin": _dia(fila["fecha_fin"]),

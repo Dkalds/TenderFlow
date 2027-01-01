@@ -14721,11 +14721,8 @@ export interface components {
             ml_tech_principal?: string | null;
             /** Ml Tecnologias */
             ml_tecnologias?: string | null;
-            /**
-             * N Lotes
-             * @default 0
-             */
-            n_lotes: number;
+            /** N Lotes */
+            n_lotes?: number | null;
             /** Organo Contratacion */
             organo_contratacion?: string | null;
             /** Origen */

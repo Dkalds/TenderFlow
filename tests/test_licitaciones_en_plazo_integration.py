@@ -270,6 +270,32 @@ def test_un_pliego_anunciado_que_placsp_aun_no_sirve_no_esta_publicado(sesion: S
     assert (pliegos["ANUNCIADO"], pliegos["SERVIDO"]) == ("sin_publicar", "publicados")
 
 
+def test_de_un_portal_que_no_da_lotes_ni_pliegos_no_se_dice_que_no_los_haya(sesion: Sesion) -> None:
+    for id_externo, fuente in (("GAL", "galicia_rss"), ("ted:1-2026", "ted"), ("TED-CON", "ted")):
+        sembrar_licitacion(id_externo, "Soporte SAP", fecha_limite=_dia(60), fuente=fuente)
+    # El de TED es su propio anuncio: leerlo no es haber leído el pliego.
+    anuncio = {"tipo": "additional", "uri": "https://ted.europa.eu/es/notice/1-2026/pdf"}
+    insertar("documentos", licitacion_id="ted:1-2026", source_hash="ted-1-2026", **anuncio)
+    sembrar_ficha("ted:1-2026", certifications=[])
+    insertar("documentos", licitacion_id="TED-CON", tipo="legal", uri="https://ejemplo.test/p.pdf")
+    items = {i["id_externo"]: i for i in _items(sesion)}
+    assert {
+        id_externo: (items[id_externo]["n_lotes"], items[id_externo]["pliegos"])
+        for id_externo in ("GAL", "ted:1-2026", "TED-CON")
+    } == {"GAL": (None, None), "ted:1-2026": (None, None), "TED-CON": (None, "publicados")}
+    assert items["ted:1-2026"]["certificaciones"] is None
+
+
+@pytest.mark.parametrize(("dias", "meses"), [(365, 12.0), (30, 1.0), (1, 0.1), (45, 1.5)])
+def test_una_duracion_en_dias_cae_en_los_mismos_meses_que_dicha_en_meses(
+    sesion: Sesion, dias: int, meses: float
+) -> None:
+    sembrar_licitacion(
+        "DIAS", "Soporte SAP", fecha_limite=_dia(60), duracion_valor=dias, duracion_unidad="DAY"
+    )
+    assert _items(sesion)[-1]["duracion_meses"] == meses
+
+
 def test_sin_las_fichas_la_lista_se_sirve_igual_y_no_dice_que_falten_por_leer(
     sesion: Sesion, monkeypatch: pytest.MonkeyPatch
 ) -> None:

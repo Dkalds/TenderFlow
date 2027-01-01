@@ -59,7 +59,8 @@ class LicitacionEnPlazoRow(LicitacionResumenRow):
     garantia_definitiva_pct: float | None
     #: Mediana de la baja que se espera, en tanto por uno.
     baja_p50: float | None
-    con_documentos: bool
+    #: Hay algún documento de la licitación que bajar. El anuncio de TED no cuenta: es el anuncio.
+    con_pliegos: bool
 
 
 class LicitacionBusquedaRow(LicitacionResumenRow):

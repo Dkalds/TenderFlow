@@ -11,7 +11,11 @@ from sqlalchemy import ColumnElement, and_, func, literal_column, or_, select, t
 from db.database import connect_read
 from db.models import compile_query, licitaciones
 from db.repositories.base import rows_to_dicts, typed_rows
-from db.repositories.documentos import TIPO_ACTA, _sin_publicar_sql
+from db.repositories.documentos import (
+    PREFIJO_HASH_ANUNCIO_TED,
+    TIPO_ACTA,
+    _sin_publicar_sql,
+)
 from db.repositories.licitaciones.filas import LicitacionEnPlazoRow, LicitacionResumenRow
 from db.repositories.licitaciones.filtros import (
     Clausula,
@@ -65,10 +69,12 @@ _DE_OTRAS_TABLAS: Final = (
         "WHERE p.licitacion_id = licitaciones.id_externo AND p.lote_numero IS NULL",
     ),
     (
-        "con_documentos",
+        "con_pliegos",
         "SELECT EXISTS (SELECT 1 FROM documentos d "
         "WHERE d.licitacion_id = licitaciones.id_externo AND d.retirado_at IS NULL "
-        f"AND d.tipo <> '{TIPO_ACTA}' AND NOT {_sin_publicar_sql('d', 'licitaciones')})",
+        f"AND d.tipo <> '{TIPO_ACTA}' "
+        f"AND NOT starts_with(COALESCE(d.source_hash, ''), '{PREFIJO_HASH_ANUNCIO_TED}') "
+        f"AND NOT {_sin_publicar_sql('d', 'licitaciones')})",
     ),
 )
 
