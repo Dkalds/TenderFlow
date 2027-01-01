@@ -58,7 +58,7 @@ Capa                           Qué guarda                           Quién la i
                                                                      :func:`invalidate_organization_scoped`.
 ``services/_data_cache``       Agregados de solo lectura de la       La **señal de ingesta**: el scraper
 (``SignalAwareCache``)         capa de servicios (señales de          escribe la marca al terminar y la
-                               scoring)                              siguiente lectura recarga. La marca se
+                               scoring, lo que no está en plazo)     siguiente lectura recarga. La marca se
                                                                      repite al acabar los precálculos.
 ``services/analytics/``        La lista de órganos de los últimos    La **señal de ingesta** y el día van en
 ``organos_lista``              ocho ámbitos, por proceso             la clave; TTL de 10 min.

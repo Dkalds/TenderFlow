@@ -60,6 +60,8 @@
 /licitaciones
 /licitaciones/bulk-get
 /licitaciones/cursor
+/licitaciones/fuera-de-plazo
+/licitaciones/ids
 /licitaciones/search
 /licitaciones/stream
 /licitaciones/{id_externo}

@@ -486,6 +486,32 @@ async def list_licitaciones_cursor(
     )
 
 
+# ── /licitaciones/ids ─────────────────────────────────────────────────────
+
+
+class IdsDelListado(BaseModel):
+    ids: list[str]
+
+
+@router.get(
+    "/licitaciones/ids",
+    dependencies=[Depends(con_cupo_de_busqueda)],
+    response_model=IdsDelListado,
+    summary="El id de todas las licitaciones que casan, sin paginar",
+    responses={401: {"description": "API key inválida"}},
+)
+async def list_ids(
+    filtros: FiltrosLicitacion = Depends(_filtros_cursor),
+    _ctx: Principal = Depends(require_any_auth),
+) -> IdsDelListado:
+    """Los mismos filtros y el mismo universo que `/licitaciones/cursor`, sin orden.
+
+    Para quien ya tiene las licitaciones y solo pregunta cuáles casan con un texto o una
+    etiqueta.
+    """
+    return IdsDelListado(ids=await run_db(_lic_repo.ids_del_listado, filtros))
+
+
 # ── /licitaciones/search (POST — búsqueda avanzada) ──────────────────────
 
 

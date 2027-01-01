@@ -113,8 +113,28 @@ aquí da todas las filas, y contar las que casan es exacto. Vale solo si:
 3. **Lo que la lista no lleva lo busca el servidor**: el texto libre y la etiqueta
    preguntan qué ids casan, y sobre esos se sigue filtrando.
 
-El histórico (más de 100.000 filas) no cumple la primera y sigue paginado, filtrado y
-contado en el servidor.
+El histórico no cumple la primera, y sigue paginado, filtrado y contado en el servidor
+hasta que la pantalla use lo que da la revisión siguiente.
+
+## Revisión 2027-01-01: las cerradas, también enteras
+
+Las cerradas se miran en otra tabla, paginada en el servidor: con otros filtros, sin
+repartos y sin las columnas de las abiertas. Para que sean la misma, el navegador necesita
+también ese conjunto entero.
+
+`GET /licitaciones/fuera-de-plazo` da todo el universo del listado menos lo que está en
+plazo: unas 46.000 licitaciones el 2027-01-01. Cumple las tres condiciones de arriba, y
+además:
+
+1. **Dice lo que no trae.** No lleva los avisos agregados (`AGR`, unos 70.000): juntan
+   contratos ya hechos, nunca fueron una licitación. La pantalla que lo use tiene que decirlo.
+2. **Se rehace con la ingesta**, que lo deja hecho y comprimido: lo que cambia entre medias
+   (un pliego leído, un duplicado resuelto) entra en la siguiente. No lleva nada de quien
+   pregunta: ni Score, ni seguimiento.
+3. **Va por columnas**, con cada texto repetido una sola vez. Fila a fila serían 50 MB; así,
+   unos 5 comprimidos, que se piden solo al ver las cerradas.
+
+Crece unas 13.600 al año. Cuando pase de 10 MB comprimidas, se parte por años.
 
 ## Revisión 2027-01-01: apartar un contrato de una suma
 

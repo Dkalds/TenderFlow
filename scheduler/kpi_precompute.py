@@ -54,6 +54,7 @@ def _filas_de_servicios() -> list[kpi_db.FilaSnapshot]:
     from services.competitive.mercado import HHI, IMPORTE_POR_EMPRESA, SCOPE_GLOBAL
     from services.competitive.renovaciones import CARTERA, RENOVACIONES
     from services.licitaciones import TOTAL_LISTADO
+    from services.licitaciones_fuera_de_plazo import FUERA_DE_PLAZO
     from services.ml.calibration import CALIBRACION_BAJA
     from services.ml.pricing_scenarios import HISTORICO
     from services.precalculo import filas_precalculadas
@@ -87,6 +88,7 @@ def _filas_de_servicios() -> list[kpi_db.FilaSnapshot]:
             CARTERA,
             VENTANA,
             TOTAL_LISTADO,
+            FUERA_DE_PLAZO,
         )
     )
 

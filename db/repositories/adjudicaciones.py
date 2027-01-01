@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, TypedDict
 
@@ -24,6 +25,7 @@ from db.sql_fragments import (
     tecnologia_en_csv_sql,
     universo_competencia_sql,
 )
+from shared.dates import hoy_peninsular
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
@@ -139,6 +141,20 @@ class MejorAdjudicacionRow(TypedDict):
     fecha_adjudicacion: str | None
     #: El presupuesto contra el que se mide su baja; nulo si no se puede comparar.
     importe_licitacion: float | None
+
+
+class AdjudicacionDeExpedienteRow(TypedDict):
+    """Cómo se adjudicó un expediente entero (:meth:`AdjudicacionRepository.de_expedientes`)."""
+
+    licitacion_id: str
+    adjudicatarios: list[str]
+    importe_adjudicado: float | None
+    #: La última, si los lotes se adjudicaron en días distintos.
+    fecha_adjudicacion: str | None
+    #: Las del lote que más recibió: sumar las de todos contaría varias veces a la misma empresa.
+    n_ofertas: int | None
+    #: ``None`` si la fuente no lo dice.
+    pyme: bool | None
 
 
 class LeadTimeOrgano(TypedDict):
@@ -693,6 +709,45 @@ class AdjudicacionRepository:
                 MejorAdjudicacionRow,
                 rows_to_dicts(c.execute(sql, [ids, *params, len(ids)])),
             )
+
+    def de_expedientes(self, ids: Sequence[str]) -> dict[str, AdjudicacionDeExpedienteRow]:
+        """Quién ganó cada expediente y por cuánto, con sus lotes juntos.
+
+        Dentro de un lote, un importe repetido cuenta una vez, como en
+        :func:`~db.sql_fragments.bajas_por_lote_sql`: una UTE sale con una fila por empresa y
+        el mismo importe en todas. Un 0, en el importe o en las ofertas, es que no se publicó, y
+        una adjudicación posterior a hoy, una errata.
+        """
+        if not ids:
+            return {}
+        # S608 no aplica: lo interpolado es una constante de código.
+        sql = f"""
+            WITH a AS (
+                SELECT a.licitacion_id, a.lote_id, NULLIF(a.importe_adjudicado, 0) AS importe,
+                       CASE WHEN substr(a.fecha_adjudicacion, 1, 10) <= %s
+                            THEN a.fecha_adjudicacion END AS fecha_adjudicacion,
+                       a.n_ofertas_recibidas, a.es_pyme,
+                       COALESCE(e.nombre_canonico, a.nombre) AS empresa
+                FROM adjudicaciones a LEFT JOIN empresas e ON e.empresa_id = a.empresa_id
+                WHERE a.licitacion_id = ANY(%s) AND {exclude_duplicados_sql("a.licitacion_id")}
+            ), totales AS (
+                SELECT licitacion_id, sum(importe) AS importe
+                FROM (SELECT licitacion_id, sum(DISTINCT importe) AS importe
+                      FROM a GROUP BY licitacion_id, lote_id) por_lote
+                GROUP BY licitacion_id
+            )
+            SELECT a.licitacion_id, array_agg(DISTINCT a.empresa) AS adjudicatarios,
+                   t.importe AS importe_adjudicado, max(a.fecha_adjudicacion) AS fecha_adjudicacion,
+                   NULLIF(max(a.n_ofertas_recibidas), 0) AS n_ofertas, bool_or(a.es_pyme = 1) AS pyme
+            FROM a JOIN totales t USING (licitacion_id)
+            GROUP BY a.licitacion_id, t.importe
+        """
+        with connect_read() as c:
+            filas = typed_rows(
+                AdjudicacionDeExpedienteRow,
+                rows_to_dicts(c.execute(sql, (hoy_peninsular().isoformat(), list(ids)))),
+            )
+        return {fila["licitacion_id"]: fila for fila in filas}
 
     # ── Etiquetado de retención (Fase 6.2) ───────────────────────────────
 
