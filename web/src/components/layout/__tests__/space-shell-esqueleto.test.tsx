@@ -38,7 +38,7 @@ describe("SpaceShellEsqueleto", () => {
 
   it("mide lo mismo que `SpaceShell`: alto total, cabecera y relleno del cuerpo", () => {
     const { container: shell } = render(
-      <SpaceShell spaceKey="mercado" view="tiempo">
+      <SpaceShell spaceKey="mercado" view="panorama">
         <p>contenido</p>
       </SpaceShell>,
     );

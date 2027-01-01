@@ -7,7 +7,7 @@ import { SERIE_PRINCIPAL } from "@/lib/chart-colors";
 import { chartClickField } from "@/lib/chart-interaction";
 
 /** La cifra escrita junto a su barra: en tinta, no en el color de la serie. */
-export const ROTULO_BARRA = { fill: "hsl(var(--foreground))", fontSize: 12 } as const;
+const ROTULO_BARRA = { fill: "hsl(var(--foreground))", fontSize: 12 } as const;
 
 /** Ancho medio de una letra a 12 px, para saber cuánta columna pide el nombre más largo. */
 const ANCHO_LETRA = 6.5;

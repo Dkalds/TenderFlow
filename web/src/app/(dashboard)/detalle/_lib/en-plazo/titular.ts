@@ -151,7 +151,10 @@ export function trozos(filtros: Filtros, rotulo: RotuloValor, hoy: number): Troz
       const nombres = [...conDato.map((v) => rotulo(de, v)), ...(sinDato ? [NOMBRE_SIN_DATO[de]] : [])];
       frase.push({ de, union: conDato.length ? dentro : "", texto: enumerar(nombres, "o") });
     }
-    if (no.length) {
+    if (no.length === 1 && no[0] === SIN_DATO) {
+      // Quitar lo que no trae el dato es quedarse con lo que sí: «con tecnología identificada».
+      frase.push({ de, fuera: true, union: "", texto: NOMBRE_SIN_DATO[de].replace(/^sin/, "con") });
+    } else if (no.length) {
       const nombres = no.map((v) => (v === SIN_DATO ? `«${NOMBRE_SIN_DATO[de]}»` : rotulo(de, v)));
       frase.push({ de, fuera: true, union: fuera, texto: enumerar(nombres, enlace) });
     }

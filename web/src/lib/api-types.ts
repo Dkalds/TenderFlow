@@ -34,8 +34,6 @@ export type ModificacionesDeLicitacion = Schemas["ModificacionesDeLicitacion"];
 export type ModificacionPublicada = Schemas["ModificacionPublicada"];
 export type CosteDeContrato = Schemas["CosteDeContrato"];
 export type NovedadesDeFicha = Schemas["NovedadesDeFicha"];
-export type TrendPoint = Schemas["TrendPoint"];
-export type HistogramBin = Schemas["HistogramBin"];
 export type CalibracionBajaDTO = Schemas["CalibracionBajaDTO"];
 
 // Renovaciones — primera ola del tipado del contrato (ADR/backlog H2).

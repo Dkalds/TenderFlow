@@ -13,10 +13,8 @@ type Overview = ApiGetResult<"/api/v1/analytics/overview">;
  * Clave propia (`analyticsKeys.overview`), no la de los `useFilteredQuery` de
  * las pantallas: la barra vive en el layout y, con la misma clave, le quitaría
  * a la pantalla el dato prefetcheado en el render de servidor (el porqué, en
- * `lib/query-keys.ts`). Sí la comparte con /mercado › órganos, que no
- * prefetchea. No usa
- * `useFilteredQuery` porque siempre fusiona `useFilterParams()` completo, que
- * es justo lo que la barra recorta.
+ * `lib/query-keys.ts`). No usa `useFilteredQuery` porque siempre fusiona
+ * `useFilterParams()` completo, que es justo lo que la barra recorta.
  */
 export function useRecuentoAmbito(params: Record<string, string>, enabled: boolean) {
   return useQuery<Overview>({

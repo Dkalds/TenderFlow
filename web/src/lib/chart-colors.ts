@@ -7,8 +7,6 @@
  * resolves the variable, so series colors follow the active theme automatically.
  */
 
-import { estadoLabel } from "@/lib/estados";
-
 /** Ordered categorical palette for multi-series charts (10 distinct hues). */
 export const CHART_SERIES = [
   "hsl(var(--chart-1))",
@@ -42,12 +40,6 @@ export function getSerieSobria(i: number): string {
   return SERIES_SOBRIAS[1 + ((i - 1) % 2)];
 }
 
-/** Color for series index `i`, wrapping around the palette. */
-export function getSeriesColor(i: number): string {
-  const n = CHART_SERIES.length;
-  return CHART_SERIES[((i % n) + n) % n];
-}
-
 /**
  * La misma paleta como clase de color de texto, para pintar sin `style={{}}`
  * (`scripts/check_inline_styles.py`): un SVG con `fill="currentColor"` o un
@@ -66,39 +58,10 @@ const CHART_SERIES_TEXTO = [
   "text-[hsl(var(--chart-10))]",
 ] as const;
 
-/** Clase de color de texto de la serie `i`, con la misma vuelta que `getSeriesColor`. */
+/** Clase de color de texto de la serie `i`; pasada la última, vuelve a la primera. */
 export function getSeriesTextClass(i: number): string {
   const n = CHART_SERIES_TEXTO.length;
   return CHART_SERIES_TEXTO[((i % n) + n) % n];
-}
-
-/**
- * Tender state -> chart fill color (token-based). Use `getEstadoChartColor`
- * for a safe lookup that falls back to the first series color.
- *
- * Indexada por la etiqueta legible, no por el código PLACSP: `estadoLabel`
- * normaliza antes de buscar (ver `lib/estados.ts` para por qué hacía falta).
- */
-export const ESTADO_CHART_COLOR: Record<string, string> = {
-  Publicada: "hsl(var(--chart-1))",
-  "En plazo": "hsl(var(--chart-7))",
-  Evaluación: "hsl(var(--chart-5))",
-  Adjudicada: "hsl(var(--chart-3))",
-  Resuelta: "hsl(var(--chart-9))",
-  Desierta: "hsl(var(--chart-2))",
-  Anulada: "hsl(var(--chart-10))",
-  "Anuncio previo": "hsl(var(--chart-4))",
-  Creada: "hsl(var(--chart-6))",
-  // Estados PSCP canonizados por la migración v91. «Publicación agregada» es
-  // el 93% del corpus: va en el gris de «el resto» para que se vean los demás.
-  "Publicación agregada": "hsl(var(--chart-8))",
-  "En ejecución": "hsl(var(--chart-9))",
-  "Consulta preliminar": "hsl(var(--chart-4))",
-};
-
-export function getEstadoChartColor(estado: string | null | undefined): string {
-  const label = estadoLabel(estado);
-  return (label ? ESTADO_CHART_COLOR[label] : undefined) ?? CHART_SERIES[0];
 }
 
 /** Urgency semaphore (red -> green ramp) — deadline proximity, gantt bars, alerts. */

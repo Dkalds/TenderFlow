@@ -1049,6 +1049,19 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Si los contratos no se pueden guardar, lo dice y se reintenta sin crear la
   organización otra vez.
 
+### CU-54 — Ver cómo está el mercado de tu tecnología
+
+- **Quién:** comercial, preventa o dirección. **Dónde:** Mercado.
+- Elige una tecnología, o todas, y lee cuántas licitaciones salieron en los últimos
+  doce meses enteros y cuántas en los doce de antes, de qué tamaño son, qué órganos
+  compran, con cuántas empresas se compite y cuánto baja el precio.
+- En Tecnologías las compara por volumen, cambio y presupuesto. En Territorio ve qué
+  comunidades licitan, en qué destaca cada una y dónde falta una plataforma.
+- El cambio solo cuenta las plataformas que están completas en los dos años. Lo demás
+  se da aparte, y con pocos casos lo dice en vez de sacar una media.
+- De cada cifra de lo que está en plazo sale a Licitaciones con esos mismos filtros, y
+  de un órgano, a su ficha.
+
 ## Trazabilidad
 
 <!-- trazabilidad: generado por scripts/check_casos_uso.py — no editar a mano -->
@@ -1108,7 +1121,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-51** Ver al entrar qué cierra y qué es mío | — | [recorrido-primeros-pasos.spec.ts](../web/e2e/recorrido-primeros-pasos.spec.ts) | — |
 | **CU-52** Saber a cuántos concursos llega tu empresa | [test_escenario_alcance_empresa.py](../tests/test_escenario_alcance_empresa.py) | — | [empresa-view.test.tsx](../web/src/app/(dashboard)/equipo/_components/empresa/__tests__/empresa-view.test.tsx)<br>[alcance.test.ts](../web/src/app/(dashboard)/equipo/_lib/__tests__/alcance.test.ts) |
 | **CU-53** Dar de alta tu empresa con su NIF | — | [recorrido-primer-dia.spec.ts](../web/e2e/recorrido-primer-dia.spec.ts) | [primer-dia.test.tsx](../web/src/app/(dashboard)/equipo/_components/primer-dia/__tests__/primer-dia.test.tsx) |
+| **CU-54** Ver cómo está el mercado de tu tecnología | [test_escenario_mercado.py](../tests/test_escenario_mercado.py) | — | — |
 
-**53 casos**, 53 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**54 casos**, 54 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

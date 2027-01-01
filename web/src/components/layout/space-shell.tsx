@@ -123,7 +123,7 @@ export function SpaceShell({
   const { ref: refPestanas, onKeyDown } = useTeclasPestanas(claves, activa ?? "", onViewChange ?? sinCambio);
 
   // En móvil las pestañas no caben y la cabecera se desplaza: la activa se trae
-  // a la vista, o al entrar por `?vista=geografia` quedaba fuera, a la derecha.
+  // a la vista, o al entrar por el `?vista=` de la última quedaba fuera, a la derecha.
   React.useEffect(() => {
     refPestanas.current
       ?.querySelector<HTMLElement>('[aria-selected="true"]')

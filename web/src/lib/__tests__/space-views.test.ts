@@ -20,7 +20,7 @@ describe("SPACE_VIEWS", () => {
   it("cubre los espacios multivista, con sus vistas en orden", () => {
     // El contrato de qué vistas tiene cada espacio es este test.
     expect(Object.fromEntries(espacios.map(([slug]) => [slug, clavesDe(slug)]))).toEqual({
-      mercado: ["tiempo", "cpv", "calendario", "geografia", "tecnologias"],
+      mercado: ["panorama", "tecnologias", "territorio"],
       organos: ["seguidos", "todos", "reparto"],
       competencia: ["competidores", "utes", "empresas", "revision"],
       oportunidades: ["tablero", "cartera", "rendimiento"],

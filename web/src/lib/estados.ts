@@ -4,14 +4,10 @@
  * Espejo de `ESTADO_LABELS` en `services/classification.py`. La API devuelve el
  * **código crudo** de `licitaciones.estado` (`PUB`, `EV`, `ADJ`…) y ninguna
  * respuesta lo traduce: `estado_label()` sólo se usa dentro del backend. El
- * frontend, en cambio, tenía dos tablas indexadas por la etiqueta castellana
- * —`ESTADO_CHART_COLOR` en `lib/chart-colors.ts` y `ESTADO_STYLES` en
- * `components/ui/status-badge.tsx`—, así que **todas sus búsquedas fallaban en
- * silencio** y caían al valor por defecto:
- *
- * - el scatter del Resumen pintaba sus mil puntos del mismo color bajo el
- *   rótulo «color por estado»;
- * - la tabla enseñaba `PUB` con el badge neutro, en vez de «Publicada» en azul.
+ * frontend, en cambio, indexa `ESTADO_STYLES` (`components/ui/status-badge.tsx`)
+ * por la etiqueta castellana, así que **todas sus búsquedas fallaban en
+ * silencio** y caían al valor por defecto: la tabla enseñaba `PUB` con el badge
+ * neutro, en vez de «Publicada» en azul.
  *
  * Normalizar aquí —y no añadir una segunda entrada por código a cada tabla—
  * deja una sola fuente que traducir el día que la fuente publique un código

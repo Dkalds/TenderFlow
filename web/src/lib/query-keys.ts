@@ -709,6 +709,11 @@ export const gobiernoOrgKeys = {
     ["gobierno-organizacion", "auditoria", organizationId, desde, hasta] as const,
 };
 
+/** El mercado de los dos últimos años, con todas sus tecnologías (`GET /analytics/mercado`). */
+export const mercadoKeys = {
+  anual: ["mercado", "anual"] as const,
+};
+
 /** Programación del informe semanal por organización (`GET|PUT /organizations/{id}/report-schedule`, T6). */
 export const reportScheduleKeys = {
   all: ["report-schedule"] as const,

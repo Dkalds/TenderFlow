@@ -1,7 +1,7 @@
 /**
  * Consolidar no elimina nada: la ruta absorbida sigue llevando a su vista por el
- * redirect, y ningún `page.tsx` importa otro. Que el espacio monta cada vista lo
- * comprueba `page.test.tsx`.
+ * redirect, y ningún `page.tsx` importa otro. Qué pestaña abre cada `?vista=`, también
+ * las de antes del rediseño, lo comprueba `page.test.tsx`.
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, it, expect } from "vitest";
 
-import { SPACE_VIEWS, VISTAS_FUSIONADAS, legacyRedirects } from "@/lib/space-views";
+import { legacyRedirects } from "@/lib/space-views";
 
 import { metadata as mercadoMeta } from "../layout";
 
@@ -22,27 +22,18 @@ const redirects = new Map(legacyRedirects().map((r) => [r.source, r.destination]
 
 describe("vistas de Mercado", () => {
   it.each([
+    ["tecnologias", "tecnologias"],
     ["tendencias", "tiempo"],
     ["tendencias-cpv", "cpv"],
     ["calendario", "calendario"],
     ["geografia", "geografia"],
-    ["tecnologias", "tecnologias"],
+    ["clusters", "clusters"],
+    ["proyectos-modulos", "proyectos"],
   ])("el 308 de /%s lleva a ?vista=%s, y nada lo tapa", (ruta, vista) => {
     // El redirect es lo que mantiene vivo un marcador de `/geografia`…
     expect(redirects.get(`/${ruta}`)).toBe(`/mercado?vista=${vista}`);
     // …y gana siempre: un `page.tsx` a su sombra se compilaría sin ejecutarse nunca.
     expect(existsSync(path.join(DASHBOARD_DIR, ruta, "page.tsx"))).toBe(false);
-  });
-
-  it("cada vista del espacio declara la ruta que absorbe", () => {
-    expect(SPACE_VIEWS.mercado.filter((view) => view.from === undefined)).toEqual([]);
-  });
-
-  it("las rutas de las vistas retiradas siguen entrando, y su ancla existe", () => {
-    expect(redirects.get("/clusters")).toBe("/mercado?vista=clusters");
-    expect(redirects.get("/proyectos-modulos")).toBe("/mercado?vista=proyectos");
-    const { ancla } = VISTAS_FUSIONADAS.mercado.find((vista) => vista.key === "proyectos")!;
-    expect(read(MERCADO_DIR, "_components", "tecnologias-modulos-sap.tsx")).toContain(`id="${ancla}"`);
   });
 
   it("el espacio tiene título de documento propio (WCAG 2.2 §2.4.2)", () => {

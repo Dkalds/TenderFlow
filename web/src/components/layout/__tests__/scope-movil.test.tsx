@@ -67,12 +67,10 @@ describe("BarraAmbitoMovil", () => {
   });
 
   it.each([
-    [1, false, "Sin filtros · 1 no aplica"],
-    [2, false, "Sin filtros · 2 no aplican"],
-    [1, true, "Sin filtros · 1 se resalta"],
-    [2, true, "Sin filtros · 1 se resalta · 1 no aplica"],
-  ])("sin filtros lo dice, y avisa de los %i que no recortan (resalta la comunidad: %s)", (cuantos, resalta, texto) => {
-    const fueraDeAmbito = describirFueraDeAmbito(cuantos, resalta);
+    [1, "Sin filtros · 1 no aplica"],
+    [2, "Sin filtros · 2 no aplican"],
+  ])("sin filtros lo dice, y avisa de los %i que no recortan", (cuantos, texto) => {
+    const fueraDeAmbito = describirFueraDeAmbito(cuantos);
     expect(montar({ chips: [], fueraDeAmbito }).fila).toHaveTextContent(texto);
   });
 

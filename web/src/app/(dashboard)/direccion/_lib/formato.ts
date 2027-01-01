@@ -14,8 +14,8 @@ export function formatoIntervalo(bajo: number, alto: number): string {
 
 /**
  * Adónde lleva una fila de un corte: los registros que la sostienen. El órgano
- * abre su ficha; la tecnología, Mercado › Tecnologías con el ámbito puesto. El
- * tramo y el procedimiento no tienen destino propio.
+ * abre su ficha; la tecnología, su panorama en Mercado. El tramo y el
+ * procedimiento no tienen destino propio.
  */
 export function enlaceDeCorte(clave: Corte["clave"], valor: string): string | null {
   if (valor === "sin clasificar") return null;
@@ -23,7 +23,7 @@ export function enlaceDeCorte(clave: Corte["clave"], valor: string): string | nu
     case "organo":
       return hrefFichaOrgano(valor);
     case "tecnologia":
-      return `/mercado?vista=tecnologias&tecnologia=${encodeURIComponent(valor)}`;
+      return `/mercado?tecnologia=${encodeURIComponent(valor)}`;
     default:
       return null;
   }

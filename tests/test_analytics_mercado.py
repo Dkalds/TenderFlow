@@ -214,6 +214,22 @@ def test_quien_compra_y_en_que_destaca_cada_comunidad(tmp_db: Any) -> None:
     assert madrid.especialidad.pct_media == 47.6
 
 
+def test_con_menos_de_veinte_no_se_dice_en_que_destaca_una_comunidad(tmp_db: Any) -> None:
+    for i in range(19):
+        _lic(f"M{i}", "SAP")
+        _lic(f"G{i}", "GIS", ccaa="Galicia")
+
+    assert _comunidad("TODO", "Madrid").especialidad is None
+
+
+def test_la_copia_de_un_anuncio_que_no_cuenta_si_cuenta(tmp_db: Any) -> None:
+    _lic("PREVIO", estado="PRE")
+    _lic("LICITACION")
+    _duplica("LICITACION", "PREVIO")
+
+    assert _ambito("SAP").actual == 1
+
+
 def test_lo_que_esta_en_plazo_se_cuenta_al_pedirlo(tmp_db: Any) -> None:
     abierta = {"estado": "PUB", "fecha_publicacion": "2026-12-20"}
     _lic("PRONTO", fecha_limite="2099-01-10", **abierta)

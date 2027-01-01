@@ -26,7 +26,6 @@ import {
   FILTROS_OPT_IN,
   pageGlobalFilterKeys,
   pageOptInFilterKeys,
-  pageResaltaCcaa,
   pageSingleValueFilterKeys,
   pathUsesGlobalFilters,
   type GlobalFilterKey,
@@ -172,10 +171,7 @@ export function ScopeBar() {
   // Filtros activos que esta pantalla NO aplica. Cero cuando la página consume
   // el ámbito entero.
   const outOfScopeCount = activeCount - Object.keys(scopedParams).length;
-  const fueraDeAmbito = describirFueraDeAmbito(
-    outOfScopeCount,
-    filterParams.ccaa !== undefined && pageResaltaCcaa(pathname, vista),
-  );
+  const fueraDeAmbito = describirFueraDeAmbito(outOfScopeCount);
   // Los filtros que el editor no ofrece aquí. Los opt-in no cuentan: faltan en casi todas.
   const noOfrecidos = TODAS_LAS_CLAVES.filter((key) => !FILTROS_OPT_IN.includes(key) && !shows(key));
 
