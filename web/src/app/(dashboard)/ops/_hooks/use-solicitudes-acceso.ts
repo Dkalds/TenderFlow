@@ -219,7 +219,7 @@ export function useSolicitudesAcceso({ limite = LIMITE }: OpcionesSolicitudesAcc
     mutationFn: (grantId: number) => apiMutate("DELETE", `/api/v1/admin/solicitudes-acceso/grants/${grantId}`),
     onSuccess: () => {
       refrescarAccesos(queryClient);
-      toast.success("Acceso revocado para nuevos inicios de sesión");
+      toast.success("Acceso revocado");
     },
     meta: { errorTitle: "No se pudo revocar el acceso" },
   });

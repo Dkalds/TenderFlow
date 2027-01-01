@@ -4,17 +4,17 @@ title: "El asistente del cliente: un segundo perfil del MCP, atado a una persona
 issue: "(sin issue: CU-50, encargado el 2026-12-26)"
 author: agent:claude-code
 date: 2026-12-26
-status: review
-evidence: "Código en el árbol y apagado (MCP_CLIENTES_ENABLED); falta la aprobación del propietario. mcp_server/perfiles.py, mcp_server/tools/organizacion.py, mcp_server/auth/proveedor.py, tests/test_mcp_perfil_cliente.py, tests/test_escenario_asistente_propio.py"
+status: approved
+evidence: "Aprobado el 2027-01-01. Código en el árbol y apagado (MCP_CLIENTES_ENABLED) hasta confirmar el encargo de tratamiento. mcp_server/perfiles.py, mcp_server/tools/organizacion.py, mcp_server/auth/proveedor.py, tests/test_mcp_perfil_cliente.py, tests/test_escenario_asistente_propio.py"
 related:
   - "[[ADR-036-acceso-interno-por-mcp]]"
   - "[[ADR-034-rls-por-tenant]]"
   - "[[2026-12-26-rfc-claves-de-organizacion]]"
 ---
 
-> **Propuesto.** Es una decisión de seguridad y la aprueba el propietario. El
-> código está escrito para que se pueda juzgar entero, y no hace nada mientras
-> `MCP_CLIENTES_ENABLED` no valga `true`: sin él no existe ni la ruta.
+> **Aprobado por el propietario el 2027-01-01**, con la revisión de ADR-036. Sigue
+> apagado: no hace nada mientras `MCP_CLIENTES_ENABLED` no valga `true`, y encenderlo
+> espera a la cuestión 2.
 
 ## Contexto
 
@@ -113,7 +113,7 @@ ese asistente. Con varias organizaciones no hay ninguna marcada de antemano.
 
 ## Despliegue y vuelta atrás
 
-1. Aprobar este RFC y la revisión de ADR-036.
+1. Confirmar el encargo de tratamiento (cuestión 2).
 2. Poner `MCP_CLIENTES_ENABLED=true` en el servicio MCP y comprobar la conexión
    con una cuenta propia que no sea de administración.
 3. Poner `MCP_CLIENTES_ENABLED=true` y `MCP_PUBLIC_URL` en la API: aparece en
@@ -125,10 +125,10 @@ administración no se tocan. No hay migración que deshacer.
 
 ## Cuestiones para el propietario
 
-1. **¿Decide cada miembro o la organización?** Hoy decide cada persona y quien
-   administra lo ve en el rastro. Un permiso «mi equipo puede conectar asistentes»
-   sería un ajuste de la organización, con su columna.
-2. **Encargo de tratamiento**: quien conecta un asistente manda datos de su
+1. **¿Decide cada miembro o la organización?** Se aprueba como está: decide cada
+   persona y quien administra lo ve en el rastro. Un permiso «mi equipo puede
+   conectar asistentes» sería un ajuste de la organización, con su columna.
+2. **Encargo de tratamiento** (pendiente): quien conecta un asistente manda datos de su
    organización a un proveedor que elige él, no a un subencargado nuestro.
    Conviene que lo confirme quien lleva lo legal antes de encenderlo.
 

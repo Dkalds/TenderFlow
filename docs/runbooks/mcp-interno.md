@@ -178,8 +178,8 @@ Los callbacks de Claude (`claude.ai`, `claude.com`) y el loopback (`localhost`,
 
 ### Paso 5 (opcional) — Abrirlo a clientes
 
-> **Apagado, pendiente de aprobar**: [RFC](../rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md)
-> y la revisión de ADR-036. Sin `MCP_CLIENTES_ENABLED` la ruta `/equipo/mcp` no
+> **Aprobado el 2027-01-01 y apagado**: falta confirmar el encargo de tratamiento
+> ([RFC](../rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md), cuestión 2). Sin `MCP_CLIENTES_ENABLED` la ruta `/equipo/mcp` no
 > existe (404).
 
 El mismo servicio atiende un segundo servidor MCP para clientes en

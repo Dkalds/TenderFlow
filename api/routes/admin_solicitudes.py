@@ -1,7 +1,7 @@
 """Admin endpoints — cola de solicitudes de acceso llegadas desde la landing.
 
 Requiere autenticación dual (sesión o API key) + is_admin, como el resto de
-``/admin``. Aquí llega lo que no concedió sola la regla del correo corporativo
+``/admin``; dar acceso, además, una sesión reciente. Aquí llega lo que no concedió sola la regla del correo corporativo
 (``services/concesion_automatica.py``), y desde aquí se revoca también lo que sí
 concedió. El recorrido entero se hace desde aquí (RFC 242): ver la cola,
 **conceder** el acceso —``conceder`` en el PATCH escribe una concesión en
@@ -37,7 +37,7 @@ from pydantic import BaseModel, Field
 
 from api.concurrency import run_db, run_io
 from api.routes.auth.comun import _oauth_access_allowed
-from api.routes.dual_auth import id_del_actor, require_admin
+from api.routes.dual_auth import id_del_actor, require_admin, require_recent_session
 from db.access_grants import (
     AccessGrantKind,
     ConcesionInvalida,
@@ -176,6 +176,17 @@ class InvitadoSinEntrarOut(BaseModel):
     decision_previa: DecisionPrevia | None = None
 
 
+async def _admin_que_da_acceso(admin: Principal = Depends(require_admin)) -> Principal:
+    """Dar acceso pide haber entrado hace poco: no basta una sesión olvidada ni una clave."""
+    return await require_recent_session()(admin)
+
+
+async def _admin_del_cambio(
+    body: EstadoBody, admin: Principal = Depends(require_admin)
+) -> Principal:
+    return await _admin_que_da_acceso(admin) if body.conceder is not None else admin
+
+
 @router.get("", response_model=list[SolicitudAccesoOut])
 async def listar(
     estado: str | None = Query(None, description="Filtra por estado de la cola"),
@@ -192,7 +203,7 @@ async def listar(
 async def cambiar_estado(
     solicitud_id: int,
     body: EstadoBody,
-    admin: Principal = Depends(require_admin),
+    admin: Principal = Depends(_admin_del_cambio),
 ) -> CambioEstadoOut:
     if body.estado not in ESTADOS:
         raise HTTPException(status_code=422, detail=f"estado no válido: {body.estado}")
@@ -294,7 +305,7 @@ async def listar_grants(
 @router.post("/grants", response_model=CambioEstadoOut, status_code=201)
 async def conceder_sin_solicitud(
     body: ConcesionBody,
-    admin: Principal = Depends(require_admin),
+    admin: Principal = Depends(_admin_que_da_acceso),
 ) -> CambioEstadoOut:
     """Da acceso a un correo o a un dominio sin que haya una solicitud.
 

@@ -37,7 +37,7 @@ tags: [adr]
   «solo los ve tu organización», y el de un currículo identifica a una persona; con él se
   oculta `index_error`, que cita los ficheros de dentro de un ZIP. El resto de cada fila
   sigue visible.
-- **Revisión propuesta (2026-12-26, sin aprobar):** un segundo perfil para
+- **Revisión (2026-12-26, aprobada el 2027-01-01):** un segundo perfil para
   clientes, atado a una organización y apagado por defecto. Ver el final del
   documento y [su RFC](../rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md).
 - **Diseño completo:** [`docs/superpowers/specs/2026-10-15-mcp-interno-design.md`](../superpowers/specs/2026-10-15-mcp-interno-design.md).
@@ -281,14 +281,14 @@ estas tres personas, esta decisión se revisa antes.
   (enums) descubiertos en `pg_type`; y `scripts/mcp_revocar.py` añade `--listar`
   y `--familia`.
 
-## Revisión 2026-12-26 — un segundo perfil para clientes (propuesta)
+## Revisión 2026-12-26 — un segundo perfil para clientes
 
-**Sin aprobar.** Este ADR decidió que solo entran administradores y pidió
+**Aprobada por el propietario el 2027-01-01.** Este ADR decidió que solo entran administradores y pidió
 revisarse antes de que el ámbito creciera. Esta es esa revisión; el diseño, el
 modelo de amenazas y las alternativas están en
 [su RFC](../rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md).
 
-Si se aprueba, cambia esto:
+Cambia esto:
 
 - El mismo servicio atiende un segundo servidor MCP en `/equipo/mcp`, para
   miembros de una organización: seis herramientas de lectura sobre esa
@@ -301,7 +301,7 @@ tokens emitidos siguen igual. `audit_log` **no** se oculta: solo la lee el SQL
 libre, que sigue siendo de administradores, y de las llamadas de clientes no se
 guarda el texto libre que escribieron.
 
-Está apagado (`MCP_CLIENTES_ENABLED`) y así se queda hasta que se apruebe.
+Está apagado (`MCP_CLIENTES_ENABLED`) hasta que se confirme el encargo de tratamiento.
 
 ## Revisión 2026-12-30 — mercado y clientes por separado
 

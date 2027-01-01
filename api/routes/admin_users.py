@@ -253,8 +253,8 @@ def admin_set_admin(
 async def _admin_de_la_accion(
     body: DeactivateBody, admin: Principal = Depends(require_admin)
 ) -> Principal:
-    """Quitar un segundo factor pide además haber entrado hace poco, como quitarse el propio."""
-    if body.action == "remove_totp":
+    """Lo que ayuda a entrar en una cuenta ajena pide además haber entrado hace poco."""
+    if body.action in ("remove_totp", "send_password_link", "unlock_login"):
         return await require_recent_session()(admin)
     return admin
 

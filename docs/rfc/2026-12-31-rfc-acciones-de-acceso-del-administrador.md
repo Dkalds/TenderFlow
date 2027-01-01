@@ -12,6 +12,10 @@ related:
   - "[[ADR-039-auditoria-como-condicion-del-control-de-acceso]]"
 ---
 
+> **Aprobado por el propietario el 2027-01-01**, con un cambio: todas piden la sesión
+> reciente del administrador, y ninguna se puede hacer con una clave de API. Alcanza también a
+> quitar un bloqueo de inicio de sesión (`unlock_login`), que este RFC no nombraba.
+
 ## Contexto
 
 Quien perdía el móvil y los códigos de recuperación no volvía a entrar: la única
@@ -24,12 +28,14 @@ hacerse con la sesión de un administrador.
 
 ## Decisión
 
-Las tres exigen ser administrador (`require_admin`). Las dos primeras, que van
+Las tres exigen ser administrador (`require_admin`) y haber entrado hace poco, con el
+segundo factor si lo tiene (`require_recent_session`). Dar acceso atendiendo una solicitud
+pide lo mismo. Las dos primeras, que van
 sobre una cuenta, nadie se las aplica a la suya.
 
 | Acción | Amenaza | Salvaguardas |
 |---|---|---|
-| **Quitar la verificación en dos pasos** | Alguien se hace pasar por el titular ante soporte. Una sesión de administrador olvidada abierta. | Sesión reciente, y con el segundo factor del administrador si lo tiene (`require_recent_session`); una clave de API no vale. Se cierran las sesiones y las conexiones del MCP del titular. Se le avisa por correo, sin ningún enlace con token, aunque se quejara de otro correo; si no sale, la consola lo dice. La contraseña no cambia: quitar el segundo factor no basta para entrar. |
+| **Quitar la verificación en dos pasos** | Alguien se hace pasar por el titular ante soporte. Una sesión de administrador olvidada abierta. | Se cierran las sesiones y las conexiones del MCP del titular. Se le avisa por correo, sin ningún enlace con token, aunque se quejara de otro correo; si no sale, la consola lo dice. La contraseña no cambia: quitar el segundo factor no basta para entrar. |
 | **Mandar el enlace de contraseña** | Que el administrador, o quien lea sus logs, use el enlace. Que sirva para dar entrada a quien no la tiene. | El enlace solo va al correo de la cuenta. No sale en la respuesta, en los logs ni en la auditoría. Es el token de siempre: 30 minutos, de un uso, y pedir otro invalida el anterior. Solo se manda a una cuenta activa que sea de administrador o tenga acceso concedido, con la función que decide el login. El correo dice que lo manda el administrador. No quita el segundo factor. |
 | **Dar acceso sin solicitud** | Una dirección mal escrita, o un dominio público, deja entrar a cualquiera. Que devuelva sin querer un acceso que se retiró. | Las reglas de una concesión normal: ningún dominio de correo público ni desechable, y entrar sigue exigiendo controlar ese buzón (ADR-037). Un acceso retirado solo se devuelve pidiéndolo a propósito, y con la cuenta desactivada no se da. La auditoría va en la misma transacción y es condición de la concesión (ADR-039). Se revoca como cualquier otra. |
 

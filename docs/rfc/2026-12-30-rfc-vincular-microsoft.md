@@ -185,7 +185,8 @@ PR propio, antes.
 - Si la empresa da de baja una de las dos cuentas, la persona sigue entrando con la otra
   mientras el correo de su cuenta tenga el acceso concedido. Una contraseña ya permite hoy
   lo mismo: para cortar a alguien se revoca el acceso o se desactiva la cuenta.
-- Revocar el acceso corta la entrada siguiente, no las sesiones abiertas, como hoy.
+- Revocar el acceso cierra las sesiones de la cuenta de ese correo (desde el 2027-01-01). Si
+  entra con una dirección que cambió en el proveedor, hay que cortarla desde su ficha.
 - Una cuenta de trabajo sin `email` en su tenant no puede vincularse, igual que hoy no
   puede entrar.
 - El MCP sigue mirando solo la principal: una cuenta de Google que añade Microsoft no nota

@@ -13,6 +13,7 @@
  * servidor no respondió" frente a "el servidor respondió que no".
  */
 import { MutationCache } from "@tanstack/react-query";
+import { pideReautenticacion, volverAEntrar } from "@/lib/reautenticacion";
 import { toast } from "@/lib/toast";
 import { ApiError, esAborto, MENSAJE_SIN_CONEXION, mensajePorEstado } from "@/lib/api-client";
 
@@ -300,7 +301,17 @@ export function notifyQueryError(error: unknown, meta?: QueryFeedbackMeta): void
  */
 export function notifyMutationError(error: unknown, meta?: QueryFeedbackMeta): void {
   if (meta?.silent || isAuthError(error)) return;
-  toast.error(meta?.errorTitle ?? "La acción no se pudo completar", {
+  const titulo = meta?.errorTitle ?? "La acción no se pudo completar";
+  if (pideReautenticacion(error)) {
+    // Se arregla volviendo a entrar; el `detail` de la API es técnico y en inglés.
+    toast.error(titulo, {
+      description: "Por seguridad, solo se acepta poco después de iniciar sesión. Vuelve a entrar y repítelo.",
+      action: { label: "Volver a entrar", onClick: () => void volverAEntrar() },
+      duration: 30_000,
+    });
+    return;
+  }
+  toast.error(titulo, {
     description: meta?.errorDescription?.(error) ?? getErrorMessage(error, "accion"),
     ...(meta?.accion && { action: meta.accion, duration: 30_000 }),
   });

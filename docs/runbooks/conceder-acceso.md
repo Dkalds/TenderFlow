@@ -124,23 +124,16 @@ transacción ([ADR-039](../adr/ADR-039-auditoria-como-condicion-del-control-de-a
 si algo falla no queda nada a medias. El correo viene después y es best-effort:
 si no sale, la respuesta lo dice (`notificado: false`).
 
-`conceder` avisa siempre a la persona, se pase o no `notificar`.
+**Dar acceso se hace en Ops › Accesos y claves, con una sesión reciente.** Una clave de
+API responde 403, aunque sea de un administrador. Si la sesión es antigua, el aviso
+ofrece «Volver a entrar».
 
-Concesión a una sola dirección (opción normal):
+- «Conceder email y avisar»: una sola dirección, la opción normal (`"conceder":"email"`).
+- «Conceder dominio»: todas sus cuentas, solo tras aprobar al cliente completo
+  (`"conceder":"domain"`).
 
-```bash
-curl -s -X PATCH -H "X-API-Key: $ADMIN_API_KEY" -H "Content-Type: application/json" \
-  -d '{"estado":"atendida","conceder":"email","notificar":true}' \
-  "$API/api/v1/admin/solicitudes-acceso/<id>" | jq
-```
-
-Concesión a todo el dominio (sólo tras aprobar al cliente completo):
-
-```bash
-curl -s -X PATCH -H "X-API-Key: $ADMIN_API_KEY" -H "Content-Type: application/json" \
-  -d '{"estado":"atendida","conceder":"domain","notificar":true}' \
-  "$API/api/v1/admin/solicitudes-acceso/<id>" | jq
-```
+Las dos avisan siempre a la persona, se pase o no `notificar`. Las hace
+`PATCH /api/v1/admin/solicitudes-acceso/<id>`.
 
 La respuesta incluye `grant_id`, que identifica la concesión revocable. Las
 variables `OAUTH_ALLOWED_EMAILS`/`OAUTH_ALLOWED_DOMAINS` se conservan como
@@ -178,15 +171,10 @@ dos veces a la misma persona.
 
 ### 2.1. Sin solicitud: a quien llega por otro lado y a los invitados
 
-En Ops › Accesos y claves, «Dar acceso sin solicitud», o:
+En Ops › Accesos y claves, «Dar acceso sin solicitud»
+(`POST /api/v1/admin/solicitudes-acceso/grants`).
 
-```bash
-curl -s -X POST -H "X-API-Key: $ADMIN_API_KEY" -H "Content-Type: application/json" \
-  -d '{"kind":"email","value":"persona@empresa.com"}' \
-  "$API/api/v1/admin/solicitudes-acceso/grants" | jq
-```
-
-Vale lo de arriba: misma validación, misma auditoría y el mismo `notificado`. Si
+Vale lo de arriba: misma sesión reciente, misma validación, misma auditoría y el mismo `notificado`. Si
 esa dirección tenía una solicitud pendiente, queda atendida. Con `"kind":"domain"`
 no se escribe a nadie (`null`) y las solicitudes de ese dominio siguen en la cola,
 porque a quien las envió todavía no se le ha dicho nada.
@@ -224,12 +212,20 @@ curl -s -X DELETE -H "X-API-Key: $ADMIN_API_KEY" \
   "$API/api/v1/admin/solicitudes-acceso/grants/<grant_id>" | jq
 ```
 
-Revocar impide nuevos logins y deja sin efecto las claves de API personales de
-quien entraba solo por esa concesión (401 desde la petición siguiente; vuelven a
-valer si se concede de nuevo). Las claves de una organización siguen vivas: no
-son de la persona. Las sesiones ya abiertas mantienen su política de caducidad;
-para cortar una cuenta existente, desactívala desde Ops › Accesos y claves.
-Una entrada estática de entorno no puede revocarse desde este endpoint.
+A quien entraba solo por esa concesión, revocarla le cierra las sesiones y las
+conexiones del MCP en el momento, le impide volver a entrar y deja sin efecto sus
+claves de API personales (401 desde la petición siguiente; las claves vuelven a valer
+si se concede de nuevo, las sesiones no). No toca a quien conserva otra vía: un
+administrador, la lista estática u otra concesión viva. Las claves de una
+organización siguen vivas: no son de la persona. La auditoría dice a cuántas cuentas
+se cerró (`cuentas_cerradas`).
+
+Dos casos se cortan a mano, con «Cerrar sus sesiones» en la ficha de la persona: a
+quien se le quita después el rol de administrador, y a quien entra por Google o
+Microsoft con una dirección que cambió allí después de darse de alta.
+
+Quitar una dirección de las variables de entorno no cierra nada: para cortar esa
+cuenta, desactívala desde Ops › Accesos y claves. Una entrada estática de entorno no puede revocarse desde este endpoint.
 
 ---
 

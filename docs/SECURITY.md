@@ -435,8 +435,14 @@ corporativo. Las dos dejan auditoría, sin el email ni el dominio.
 - **Claves de API personales**: en cada petición se comprueba que su titular sigue teniendo
   acceso (`services/access_grants.py::titular_con_acceso`); si no, 401. La clave de una
   organización no depende de quien la creó
-  ([ADR-030](adr/ADR-030-identidad-user-id-y-oidc.md) §D). Las sesiones abiertas no se
-  vuelven a comprobar: siguen hasta caducar o hasta que se desactive la cuenta.
+  ([ADR-030](adr/ADR-030-identidad-user-id-y-oidc.md) §D).
+- **Revocar echa en el momento**: a quien entraba solo por esa concesión se le cierran las
+  sesiones y las conexiones del MCP en la misma transacción (`db/access_grants.py`). Quitar
+  una dirección de la lista estática no: las sesiones no se vuelven a comprobar, y siguen
+  hasta caducar o hasta que se desactive la cuenta.
+- **Conceder un acceso pide la sesión reciente del administrador**: una clave de API no basta.
+  Tampoco para mandar un enlace de contraseña ni para quitar un bloqueo de inicio de sesión
+  ([RFC 2026-12-31](rfc/2026-12-31-rfc-acciones-de-acceso-del-administrador.md)).
 - **Direcciones**: un único `@` con algo a cada lado (`oauth_email_parts`); lo demás se
   deniega. El dominio de un proveedor de correo público o desechable (`dominio_abierto`, en
   `shared/concesiones_acceso.py`) no se puede conceder: dejaría entrar a cualquiera de sus
