@@ -805,6 +805,35 @@ describe("RadarPage — foco y teclado", () => {
     expect(createPursuit).not.toHaveBeenCalled();
   });
 
+  it("CU-10: J y K llevan el foco a la fila, e Intro abre esa y no la que se pulsó antes", () => {
+    conAnchoDePantalla(1024);
+    renderTresFilas();
+    const fila = (nombre: string) => screen.getByRole("button", { name: `Seleccionar Fila ${nombre}` });
+    const teclear = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+    act(() => fila("uno").focus());
+    teclear("j");
+    teclear("j");
+    expect(fila("tres")).toHaveFocus();
+    // En el borde se queda en la última.
+    teclear("j");
+    expect(fila("tres")).toHaveFocus();
+    teclear("k");
+    teclear("Enter");
+
+    expect(fila("dos")).toHaveFocus();
+    expect(fichaEnUrl()).toBe("LIC-2");
+  });
+
+  it("al descartar con X la fila que tenía el foco, pasa a la que ocupa su sitio", async () => {
+    conAnchoDePantalla(1024);
+    renderTresFilas();
+    fireEvent.keyDown(document.body, { key: "j" });
+    fireEvent.keyDown(document.activeElement!, { key: "x" });
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Seleccionar Fila tres" })).toHaveFocus());
+    expect(screen.queryByRole("button", { name: "Seleccionar Fila dos" })).not.toBeInTheDocument();
+  });
+
   it("en ficha móvil los atajos no actúan: no se ve sobre qué fila lo harían", () => {
     renderTresFilas();
 
