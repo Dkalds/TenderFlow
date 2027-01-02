@@ -401,6 +401,9 @@ _ESTE_ANIO = {"adjudicada_desde": "2026-01-01", "adjudicada_hasta": "2026-12-30"
         ("cuánto se ha licitado en 2026", {"salida": "suma_presupuesto", "por_anio": True}),
         ("contratos de SAP con más de un 40 % de baja", {"baja_min": 40, "salida": "recuento"}),
         ("qué ha ganado Accenture", {"empresas": ["Accenture"], "salida": "suma_adjudicado"}),
+        ("contratos de SAP en defensa", {"tecnologias": ["SAP"], "salida": "media_adjudicado"}),
+        # El importe medio no es la tarifa media.
+        ("tarifa media en SAP", {"tecnologias": ["SAP"], "salida": "media_adjudicado"}),
     ],
 )
 def test_se_quita_lo_que_la_ia_pone_sin_que_se_pida(
@@ -439,11 +442,29 @@ def test_se_quita_lo_que_la_ia_pone_sin_que_se_pida(
         ("gasto de Renfe en SAP", {"salida": "suma_adjudicado"}),
         ("importe licitado de SAP", {"salida": "suma_presupuesto"}),
         ("¿cuántos contratos de SAP hay?", {"salida": "recuento"}),
+        ("importe medio de los contratos de SAP", {"salida": "media_adjudicado"}),
+        ("cuántas ofertas hay de media en SAP", {"salida": "media_ofertas"}),
+        ("licitaciones del CPV 72000000", {"cpv": ["72000000"]}),
+        ("licitaciones del 72212000", {"cpv": ["72212000"]}),
+        ("contratos del código 7221", {"cpv": ["7221"]}),
     ],
 )
 def test_lo_que_se_pide_se_queda(ia: _Ia, frase: str, dicho: dict[str, object]) -> None:
     ia.eligira = Eleccion("buscar", dicho)
     assert _traducir(frase).ficha == Ficha.model_validate(dicho)
+
+
+def test_un_cpv_que_nadie_ha_escrito_se_quita(ia: _Ia) -> None:
+    """La IA lo deduce de la tecnología, y quien no escribe el código no lo ha pedido."""
+    ia.eligira = Eleccion("buscar", {"tecnologias": ["SAP"], "cpv": ["48000000"]})
+    assert _traducir("licitaciones de SAP").ficha == Ficha(tecnologias=("SAP",))
+
+
+@pytest.mark.parametrize("frase", ["quítalo y enséñame todos", "ahora sin lo del 72"])
+def test_quitar_el_cpv_lo_quita_aunque_no_se_nombre(ia: _Ia, frase: str) -> None:
+    ia.eligira = Eleccion("buscar", {"tecnologias": ["SAP"]})
+    vigente = Ficha(tecnologias=("SAP",), cpv=("72",))
+    assert _traducir(frase, ficha=vigente).ficha == Ficha(tecnologias=("SAP",))
 
 
 def test_lo_que_ya_estaba_en_pantalla_o_en_las_frases_se_queda(ia: _Ia) -> None:
@@ -776,6 +797,23 @@ def test_nombre_que_no_casa_se_dice_y_no_se_quita(bd: _Bd) -> None:
     assert r.ficha.empresas == ("Acmé",)
 
 
+def test_lo_que_no_se_ha_tenido_en_cuenta_se_dice(ia: _Ia, bd: _Bd) -> None:
+    def sin_cubrir(**pregunta: Any) -> list[str]:
+        p = PreguntaIn(**pregunta)
+        return preguntas.responder(p, preguntas.traducir(p, hoy=HOY), hoy=HOY).sin_cubrir
+
+    frase = "contratos de SAP para pymes"
+    assert sin_cubrir(frase=frase) == ["pymes"]
+    # De la caché también, y al quitar un filtro la frase sigue en la caja.
+    assert sin_cubrir(frase=frase) == ["pymes"]
+    en_pantalla = Ficha(tecnologias=("SAP",))
+    assert sin_cubrir(ficha=en_pantalla, anteriores=[frase]) == ["pymes"]
+    # Otra pregunta no arrastra lo que pedía la de antes.
+    ia.eligira = Eleccion("buscar", {"tecnologias": ["ORACLE"]})
+    nueva = {"frase": "licitaciones de Oracle", "anteriores": [frase], "ficha": en_pantalla}
+    assert sin_cubrir(**nueva) == []
+
+
 @pytest.mark.parametrize("salida", ["ranking_empresas", "ranking_organos"])
 def test_ranking(bd: _Bd, salida: str) -> None:
     r = _responder(salida=salida)
@@ -784,9 +822,7 @@ def test_ranking(bd: _Bd, salida: str) -> None:
     assert (r.cifras, r.contratos, len(r.avisos)) == ([], [], 1)
 
 
-@pytest.mark.parametrize(
-    "salida", ["recuento", "suma_adjudicado", "suma_presupuesto", "baja_media"]
-)
+@pytest.mark.parametrize("salida", preguntas._CIFRAS)
 def test_cifra(bd: _Bd, salida: str) -> None:
     r = _responder(salida=salida)
     assert [c.valor for c in r.cifras] == [7.0]
@@ -802,6 +838,7 @@ def test_cifra(bd: _Bd, salida: str) -> None:
         ({"salida": "suma_adjudicado"}, "sumandos"),
         ({"salida": "ranking_empresas", "vence_hasta": HOY}, None),
         ({"salida": "baja_media"}, None),
+        ({"salida": "media_adjudicado"}, None),
     ],
 )
 def test_cada_respuesta_tiene_su_dibujo(

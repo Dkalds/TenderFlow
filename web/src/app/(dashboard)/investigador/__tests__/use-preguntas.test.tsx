@@ -256,7 +256,8 @@ describe("corregir", () => {
     expect(result.current.preguntas.ficha).toEqual(sinDefensa);
     expect(result.current.preguntas.contratos.map((c) => c.id_externo)).toEqual(["A"]);
     await waitFor(() => expect(result.current.preguntas.contratos.map((c) => c.id_externo)).toEqual(["B"]));
-    expect(mandado(PREGUNTAR)[1]).toEqual({ ficha: sinDefensa, limite: 20 });
+    // La frase va como anterior: la API no la vuelve a leer, pero sigue avisando de lo que no filtra.
+    expect(mandado(PREGUNTAR)[1]).toEqual({ ficha: sinDefensa, anteriores: ["SAP en defensa"], limite: 20 });
 
     await preguntar(result, "¿y solo en Madrid?");
     await waitFor(() => expect(mandado(PREGUNTAR)).toHaveLength(3));
@@ -268,7 +269,7 @@ describe("corregir", () => {
     await preguntar(result, "SAP");
     act(() => result.current.preguntas.corregir({}));
     await waitFor(() => expect(mandado(PREGUNTAR)).toHaveLength(2));
-    expect(mandado(PREGUNTAR)[1]).toEqual({ ficha: {}, limite: 20 });
+    expect(mandado(PREGUNTAR)[1]).toEqual({ ficha: {}, anteriores: ["SAP"], limite: 20 });
   });
 
   it("«Mostrar más» pide la tanda siguiente de la misma ficha, sin IA", async () => {
@@ -295,12 +296,39 @@ describe("corregir", () => {
   });
 });
 
+describe("el asistente", () => {
+  it("responde de los contratos en pantalla: con sus filtros, también los corregidos, y no con el ámbito", async () => {
+    const { result } = montar();
+    await preguntar(result, "SAP en defensa");
+    act(() => result.current.abrirAsistente());
+    expect(useAsistente.getState().opciones.extras).toEqual({ ficha: DEFENSA });
+    expect(result.current.corpus).toEqual({ ficha: DEFENSA });
+
+    // Abierto, sigue a la pantalla sin volver a abrirlo.
+    act(() => result.current.preguntas.corregir({ tecnologias: ["SAP"] }));
+    await waitFor(() => expect(useAsistente.getState().opciones.extras).toEqual({ ficha: { tecnologias: ["SAP"] } }));
+  });
+
+  it("sin filtros, o con la lista de palabras, responde de todas", async () => {
+    const { result } = montar();
+    await preguntar(result, "SAP en defensa");
+    act(() => result.current.preguntas.corregir({}));
+    await waitFor(() => expect(result.current.corpus).not.toHaveProperty("ficha"));
+
+    act(() => result.current.preguntas.comoPalabras());
+    await waitFor(() => expect(result.current.preguntas.modo).toBe("palabras"));
+    expect(result.current.corpus).not.toHaveProperty("ficha");
+  });
+});
+
 describe("la dirección", () => {
   it("al recargar una ficha corregida no pasa por la IA", async () => {
     const ficha = encodeURIComponent(JSON.stringify({ tecnologias: ["SAP"] }));
     const { result } = montar(`?consulta=SAP%20en%20defensa&ficha=${ficha}&corregida=1`);
     await waitFor(() => expect(result.current.preguntas.respuesta).not.toBeNull());
-    expect(mandado(PREGUNTAR)).toEqual([{ ficha: { tecnologias: ["SAP"] }, limite: 20 }]);
+    expect(mandado(PREGUNTAR)).toEqual([
+      { ficha: { tecnologias: ["SAP"] }, anteriores: ["SAP en defensa"], limite: 20 },
+    ]);
   });
 });
 

@@ -30,13 +30,15 @@ import { FUENTE_CON_SIGNIFICADO } from "../_lib/source-label";
 import type { Filtro, Interpretacion, InvestigadorConfig, Orden, SearchResult } from "../_lib/types";
 import { useAjustes } from "./use-ajustes";
 import { useAmbitoBusqueda } from "./use-ambito-busqueda";
-import { useAsistenteInvestigador, type ExpedienteMarcado, type LecturaDeFrase, type Marcable } from "./use-asistente";
+import { useAsistenteInvestigador, type AsistenteInvestigador, type LecturaDeFrase } from "./use-asistente";
 import { useBusqueda } from "./use-busqueda";
 import { useConversacion, type PreguntasInvestigador } from "./use-conversacion";
 
 export { MAX_EXPEDIENTES_ASISTENTE, type ExpedienteMarcado } from "./use-asistente";
 
-export interface UseInvestigadorResult {
+type DelAsistente = "corpus" | "preguntar" | "seleccion" | "alternarSeleccion" | "quitarSeleccion" | "seleccionLlena";
+
+export interface UseInvestigadorResult extends Pick<AsistenteInvestigador, DelAsistente> {
   preguntas: PreguntasInvestigador;
 
   /** Lo que hay escrito en la caja. */
@@ -98,16 +100,8 @@ export interface UseInvestigadorResult {
   /** El ámbito que acota la búsqueda, tal como viaja; vacío si no se aplica. Lo usa «Crear alerta» para llevárselo. */
   filtros: FiltrosCorpus;
 
-  /** Pregunta al asistente sobre lo marcado. Con `nueva`, en una conversación nueva. */
-  preguntar: (pregunta: string, opciones?: { nueva?: boolean }) => void;
-  /** Abre el asistente sobre lo marcado (o sobre todo), sin preguntar todavía. */
+  /** Abre el asistente sobre lo marcado (o sobre `corpus`), sin preguntar todavía. */
   abrirAsistente: () => void;
-  /** Los resultados marcados: sobre ellos responde el asistente. Vacío: sobre todas las licitaciones. */
-  seleccion: ExpedienteMarcado[];
-  alternarSeleccion: (resultado: Marcable) => void;
-  quitarSeleccion: (id: string) => void;
-  /** Ya hay tres marcados: no cabe otro. */
-  seleccionLlena: boolean;
 
   /**
    * `true` cuando no hay consulta que mostrar. La conversación no cuenta: vive
@@ -198,7 +192,7 @@ export function useInvestigador(): UseInvestigadorResult {
   // lo mueve tiene que poder seguir viéndolo aunque la siguiente no combine.
   if (!fusionDisponible && searchSource === FUENTE_CON_SIGNIFICADO) setFusionDisponible(true);
 
-  const asistente = useAsistenteInvestigador({ config, filtros, lectura });
+  const asistente = useAsistenteInvestigador({ config, filtros, lectura, ficha: porPalabras ? null : preguntas.ficha });
   const { preguntarSobreTodo, soltarSeleccion } = asistente;
 
   // Una consulta nueva es otra investigación: los resultados marcados eran de
@@ -289,6 +283,7 @@ export function useInvestigador(): UseInvestigadorResult {
     fusionDisponible,
     ambito,
     filtros,
+    corpus: asistente.corpus,
     preguntar: asistente.preguntar,
     abrirAsistente: asistente.abrir,
     seleccion: asistente.seleccion,

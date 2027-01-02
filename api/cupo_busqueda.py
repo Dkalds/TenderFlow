@@ -10,7 +10,8 @@ Lo llevan el listado, la paleta, el Investigador, la exportación, la vista prev
 detalle de una regla, el buscador de órganos de las cuentas y las rutas de ``/analytics``,
 ``/organos`` y ``/competitive`` que admiten ``q``. Las que responden desde la caché no
 gastan hueco. Tampoco las que recorren de una vez todas las reglas de la persona (su lista,
-sus vencimientos, el feed y la agenda) ni el asistente, que tiene su propio límite.
+sus vencimientos, el feed y la agenda) ni el asistente, que tiene su propio límite, salvo
+si responde de los contratos de una pregunta: hace entonces las consultas de su lista.
 
 Las peticiones de más esperan como corrutinas, sin retener hilo ni conexión de la
 base. Reciben un 429 si la espera se agota, o al instante si la cuenta ya tiene
@@ -34,6 +35,7 @@ from fastapi import Depends, HTTPException, Request, status
 from api.cache_http import reservar_antes_de_calcular
 from api.routes.dual_auth import require_any_auth
 from db.connection import fijar_techo_de_sentencia
+from shared.dto import Ficha
 from shared.identity import Principal
 
 #: Búsquedas a la vez de una cuenta: la cuarta parte del pool de lectura de
@@ -120,6 +122,11 @@ async def cupo_de_busqueda(
             cupo.release()
     finally:
         cupo.vivas -= 1
+
+
+def textos_de_ficha(ficha: Ficha | None) -> tuple[str, ...]:
+    """Lo que una ficha del Investigador busca por texto."""
+    return (*ficha.texto, *ficha.organos, *ficha.empresas) if ficha else ()
 
 
 async def con_cupo_de_busqueda(

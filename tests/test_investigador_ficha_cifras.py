@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from db.repositories.investigador_ficha import cifras, ranking
+from db.repositories.investigador_ficha import cifras, contar, ranking
 from shared.dto import AvisoInvestigador, Ficha
 from tests.semilla_ficha import FIRMES, HOY, contrato, duplicado, empresa, organismo, sap
 
@@ -130,6 +130,49 @@ def test_baja_media_solo_confirmadas() -> None:
     assert _cifras(salida="baja_media") == [(None, 20.0, 2)]
     assert _avisos_de(salida="baja_media") == {"baja_dudosa": 1, "baja_no_calculable": 1}
     assert _cifras(salida="baja_media", empresas=["B"]) == [(None, 30.0, 1)]
+
+
+def _con_lotes(id_: str, *adjudicaciones: dict[str, Any]) -> None:
+    contrato(
+        id_,
+        lotes=[{"numero": n} for n in sorted({a["lote"] for a in adjudicaciones})],
+        adjudicaciones=list(adjudicaciones),
+    )
+
+
+def test_el_importe_medio_es_por_contrato_con_todos_sus_lotes() -> None:
+    _con_lotes("dos", _ganado("A", 100.0, lote="1"), _ganado("B", 200.0, lote="2"))
+    contrato("uno", adjudicaciones=[_ganado("A", 100.0)])
+    contrato("ute", adjudicaciones=[_ganado("A", 500.0), _ganado("B", 500.0)])
+    contrato("sin-importe", adjudicaciones=[_ganado("A", None)])
+    assert _cifras(salida="media_adjudicado") == [(None, 300.0, 3)]
+    assert _cifras(salida="media_adjudicado", empresas=["Nadie"]) == [(None, None, 0)]
+    assert contar(Ficha(salida="media_adjudicado"), FIRMES, hoy=HOY, plazo_ms=5_000) == 3
+
+
+def test_el_importe_medio_por_anio_no_parte_un_contrato() -> None:
+    """Con lotes de dos años cuenta entero en el primero; su suma sí va por años."""
+    _con_lotes(
+        "dos",
+        _ganado("A", 100.0, lote="1", fecha_adjudicacion="2025-07-01"),
+        _ganado("B", 300.0, lote="2", fecha_adjudicacion="2026-07-01"),
+    )
+    assert _cifras(salida="media_adjudicado", por_anio=True) == [(2025, 400.0, 1)]
+    por_anio = [(2025, 100.0, 1), (2026, 300.0, 1)]
+    assert _cifras(salida="suma_adjudicado", por_anio=True) == por_anio
+
+
+def test_las_ofertas_de_media_son_por_lote() -> None:
+    _con_lotes(
+        "dos",
+        _ganado("A", 1.0, lote="1", n_ofertas_recibidas=2),
+        _ganado("B", 1.0, lote="2", n_ofertas_recibidas=6),
+    )
+    # Los socios de una UTE traen cada uno las ofertas de su lote.
+    contrato("ute", adjudicaciones=[_ganado(n, 1.0, n_ofertas_recibidas=1) for n in "AB"])
+    contrato("cero", adjudicaciones=[_ganado("A", 1.0, n_ofertas_recibidas=0)])
+    contrato("no-lo-dice", adjudicaciones=[_ganado("A", 1.0)])
+    assert _cifras(salida="media_ofertas") == [(None, 3.0, 2)]
 
 
 def test_con_baja_solo_cuentan_los_lotes_que_entran() -> None:

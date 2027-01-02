@@ -907,12 +907,17 @@ class TecnologiaPliegoRepository:
         Lo que puso el pliego lleva su mínimo como umbral. Un modelo puede usar el mismo,
         y por eso solo cuentan las filas anteriores a la última lectura del pliego: rehacer
         una la saca de aquí, la deje como estaba o no.
+
+        ``MATERIALIZED`` porque Postgres espera muchas menos filas con ese umbral de las
+        que hay y, para no ordenarlas, recorría por índice los millones de la tabla.
         """
         with connect_read() as c:
             filas = c.execute(
-                "SELECT DISTINCT s.licitacion_id FROM licitacion_tecnologia_score s "
-                "WHERE s.threshold_aplicado = %s::real AND s.probabilidad >= s.threshold_aplicado "
-                "AND EXISTS (SELECT 1 FROM licitacion_tecnologia_pliego k "
+                "WITH s AS MATERIALIZED ("
+                "  SELECT licitacion_id, tecnologia, computed_at FROM licitacion_tecnologia_score "
+                "  WHERE threshold_aplicado = %s::real AND probabilidad >= threshold_aplicado) "
+                "SELECT DISTINCT s.licitacion_id FROM s "
+                "WHERE EXISTS (SELECT 1 FROM licitacion_tecnologia_pliego k "
                 "  WHERE k.licitacion_id = s.licitacion_id AND k.method IN ('keywords', 'llm') "
                 "  AND k.computed_at > s.computed_at) "
                 "AND NOT EXISTS (SELECT 1 FROM licitacion_tecnologia_pliego p "

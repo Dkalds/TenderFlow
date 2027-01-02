@@ -438,6 +438,20 @@ def test_el_cierre_por_cola_no_reintenta_un_paso_roto(tmp_db) -> None:
     assert _jobs_por_estado()["failed"] == 1
 
 
+def test_el_cierre_por_cola_mide_cada_paso_desde_que_lo_reclamo(tmp_db) -> None:
+    """Desde el último latido, un paso de 399 s quedaba en 98."""
+    with (
+        _pasos("kpi_precompute"),
+        patch("scheduler.pipeline_cierre._notify_step_failure"),
+        patch("services.jobs._medir_cierre", return_value={}) as medir,
+    ):
+        _cierre_por_cola(lane="daily")
+
+    assert [c.args[1] for c in medir.call_args_list].count("failed") == 1
+    assert len(medir.call_args_list) == len(CANONICAL_STEPS)
+    assert all(c.args[2] == c.args[0]["locked_at"] for c in medir.call_args_list)
+
+
 def test_el_cierre_por_cola_salta_lo_que_depende_de_un_paso_roto(tmp_db) -> None:
     """Sin las reglas evaluadas no sale el digest, y avisa solo el paso que falló."""
     with (

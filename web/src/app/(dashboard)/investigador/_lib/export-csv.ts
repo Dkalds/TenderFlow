@@ -9,7 +9,8 @@
  */
 
 import { csvBlob, descargarBlob } from "@/lib/export";
-import { DUDA, type Contrato } from "./ficha";
+import { DUDA } from "./avisos";
+import type { Contrato } from "./ficha";
 import type { SearchResult } from "./types";
 
 /** Los contratos de una pregunta. `dudas` vacía: comprobado. */

@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";
 import { cn, formatNumber } from "@/lib/utils";
 import type { ExpedienteMarcado } from "../_hooks/use-asistente";
-import { acotaBaja, DUDA, type Contrato, type Ficha } from "../_lib/ficha";
+import { DUDA } from "../_lib/avisos";
+import { acotaBaja, type Contrato, type Ficha } from "../_lib/ficha";
 import { ContratoEncontrado, type Grupo } from "./contrato-encontrado";
 
 export interface Marcado {
@@ -35,12 +36,15 @@ export function Herramientas({
   corregir,
   ordenable,
   contratos,
+  alerta,
 }: {
   ficha: Ficha;
   corregir: (ficha: Ficha) => void;
   /** Hay más de uno que ordenar. */
   ordenable: boolean;
   contratos: Contrato[];
+  /** «Crear alerta», si la pregunta da para una. */
+  alerta?: ReactNode;
 }) {
   const id = useId();
   const orden = ficha.orden ?? "recientes";
@@ -68,6 +72,7 @@ export function Herramientas({
           </select>
         </>
       )}
+      {alerta}
       {contratos.length > 0 && (
         <Button type="button" variant="outline" className="px-3 max-md:h-11" onClick={() => void exportar(contratos)}>
           <Download aria-hidden="true" />

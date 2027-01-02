@@ -16,6 +16,7 @@ from shared.dates import (
     a_fecha,
     es_fecha_plausible,
     fecha_de_plazo,
+    hace_meses,
     hora_local_de_plazo,
     hoy_peninsular,
     instante_de_plazo,
@@ -36,6 +37,29 @@ def test_el_plazo_vence_al_instante_solo_si_la_hora_es_fiable():
         sin_hora = plazo_presentacion(valor, hoy=hoy, ahora=ahora)
         assert (sin_hora.fecha, sin_hora.hora, sin_hora.vencido) == (hoy, None, False)
     assert plazo_presentacion("2026-07-14", hoy=hoy, ahora=ahora).vencido
+
+
+def test_el_dia_del_plazo_es_el_peninsular_aunque_en_utc_fuera_el_anterior():
+    assert fecha_de_plazo("2026-07-14T22:15:00Z") == date(2026, 7, 15)
+
+
+@pytest.mark.parametrize(
+    ("meses", "ahora", "esperado"),
+    [
+        # Dos años exactos, no 720 días.
+        (24, datetime(2026, 8, 12, 10, 30, tzinfo=UTC), datetime(2024, 8, 12, 10, 30, tzinfo=UTC)),
+        # El último día de febrero, no un 31 inexistente.
+        (1, datetime(2026, 3, 31, tzinfo=UTC), datetime(2026, 2, 28, tzinfo=UTC)),
+        (1, datetime(2026, 5, 31, tzinfo=UTC), datetime(2026, 4, 30, tzinfo=UTC)),
+    ],
+)
+def test_hace_meses_cuenta_meses_de_calendario(meses, ahora, esperado):
+    assert hace_meses(meses, ahora=ahora) == esperado
+
+
+def test_hace_meses_sin_argumento_lee_el_reloj():
+    antes = datetime.now(UTC)
+    assert antes <= hace_meses(0) <= datetime.now(UTC)
 
 
 @pytest.mark.parametrize(

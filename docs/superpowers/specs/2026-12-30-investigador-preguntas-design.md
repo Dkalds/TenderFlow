@@ -2,7 +2,7 @@
 
 - **Fecha:** 2026-12-30
 - **Estado:** aprobado por el propietario el 2026-12-30. Construidas las
-  entregas 1, 2 y 3 del §9; la 2 y la 3, tras la flag `investigador_preguntas`, apagada
+  cuatro entregas del §9; la 2, la 3 y la 4, tras la flag `investigador_preguntas`, apagada
 - **Relacionado:** CU-23 (preguntar al Investigador), ADR-026 (precedencia de la
   señal tecnológica), ADR-032 (importes y maestro de órganos), ADR-022 (SQL en
   `db/`), [RFC del asistente por MCP](../../rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md)
@@ -106,15 +106,15 @@ de una lista cerrada, para contar qué se pide sin guardar la frase.
 
 | Grupo | Campos |
 |---|---|
-| Qué | `tecnologias` (lista cerrada del diccionario), `texto` |
+| Qué | `tecnologias` (lista cerrada del diccionario), `texto`, `cpv` |
 | Quién compra | `ministerio`, `sector` (listas cerradas), `organos`, `organos_excluir` |
 | Quién gana | `empresas` |
 | Dónde | `ccaa`, `provincia` |
 | Situación | admite ofertas, en evaluación, adjudicada, anulada |
 | Dinero | presupuesto, adjudicado, baja %, tarifa €/hora y perfil (mín. y máx.) |
-| Fechas | publicación, adjudicación, fin de plazo de ofertas, vencimiento del contrato |
+| Fechas | publicación, adjudicación, fin de plazo de ofertas, vencimiento y duración del contrato |
 | Competencia | ofertas recibidas, peso del precio, procedimiento |
-| Qué devuelve | listado, ranking de empresas o de órganos (por contratos o importe), recuento, suma adjudicada, suma de presupuesto, baja media; por año opcional |
+| Qué devuelve | listado, ranking de empresas o de órganos (por contratos o importe), recuento, suma adjudicada, suma de presupuesto; baja, importe adjudicado y ofertas recibidas, de media; por año opcional |
 | Orden | recientes, importe, baja, plazo, vencimiento |
 
 Reglas fijas:
@@ -128,6 +128,11 @@ Reglas fijas:
   de organismo («Andalucía»), y lo que nadie ha pedido (fechas, desglose por años, un
   recuento o una suma en vez del listado, solo las abiertas). Lo que ya estaba en pantalla
   se respeta. Va por palabras: ante la duda se deja lo que dijo la IA.
+- **Lo que la ficha no mira se dice.** Una lista sin la condición que se pidió parece
+  buena y está mal. El código busca en la frase una lista cerrada de condiciones sin
+  filtro (requisitos del pliego, UTE, pymes, lotes, cuota…) y la respuesta avisa de las
+  que trae. También por palabras: lo que no esté en la lista no se avisa. De las frases
+  anteriores solo se recuerda lo que no tiene ningún filtro; lo demás se ha podido quitar.
 - **Una pregunta completa empieza de cero.** «Proyectos SAP de prestaciones
   sociales» tras «SAP en defensa» no es SAP en defensa: a la IA le llega sola, sin
   ficha ni frases anteriores. Lo decide el código por cómo empieza y qué nombra la
@@ -180,7 +185,8 @@ es la búsqueda por palabras.
 - **Ministerio** = todo lo que cuelga de él en esa cadena, incluidas sus
   sociedades. Una tabla de alias une los nombres que ha tenido («Hacienda y
   Función Pública»). La pantalla enseña qué organismos entraron.
-- **Sector:** manda el nombre del organismo; luego el código de actividad, si
+- **Sector:** manda el nombre del organismo, también cuando solo dice el servicio que
+  presta (Metro, una autoridad portuaria, las aguas de una ciudad); luego el código de actividad, si
   declara uno solo concreto; y después la cadena («Consejería de Sanidad»). La
   cadena no va antes porque en los 401 anuncios medidos se equivocaba en los tres
   en que discrepa (el servicio de empleo de Extremadura cuelga de Educación). Hay
@@ -278,10 +284,14 @@ Con la pregunta real del propietario y los datos de hoy:
   palabras».
 - **Se conserva** lo de CU-23. La alerta se ofrece si la regla guarda todos los
   filtros; si no, dice cuáles no. El asistente (`/ask`) y sus cifras reciben la
-  misma ficha, para que no contradigan la lista. Las dos cosas llegan con la
-  entrega 4: hasta entonces, una pregunta no ofrece alerta ni la repite el
-  asistente, que sigue disponible sobre lo marcado o sobre todo.
+  misma ficha, para que no contradigan la lista.
 - **Decidido al construirla:**
+  - La alerta se ofrece siempre que la regla guarde al menos un filtro, y dice cuáles
+    no guarda. Avisa de lo nuevo que se publique: no de lo ya adjudicado. Del organismo
+    casa el nombre, no los que dependen de él; del CPV, el principal; y de la tecnología,
+    solo la etiqueta del texto.
+  - El asistente lee los primeros contratos de la lista, no los que más se parezcan a
+    su pregunta; las cuentas son de todos. Con expedientes marcados, responde de esos.
   - La conversación entera (frase, frases anteriores y ficha) va en la dirección:
     «atrás», recargar y compartir el enlace dan la misma pantalla.
   - El ámbito de la barra no se aplica a las preguntas, y la caja lo dice.

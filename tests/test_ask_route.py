@@ -21,6 +21,7 @@ from llm.client import stream_llm_response
 from services.rag.citas import SIN_RESPALDO
 from shared.cache import LLM_NAMESPACE, get_cache, reset_cache
 from tests.claves import clave_de_prueba
+from tests.semilla_ficha import sap
 
 _ASK = "/api/v1/ask"
 _RESUMEN = "/api/v1/licitaciones/EXP-1/resumen"
@@ -295,6 +296,39 @@ class TestAskStreaming:
         recibidas = [ll["datos_calculados"] for ll in llm.llamadas]
         assert recibidas == ["total: 7", "total: 8"], "la segunda sale de la caché"
         assert cifras.call_args.kwargs["ccaa"] == ["Madrid"]
+
+    def test_con_ficha_responde_de_sus_contratos_sin_buscar_la_pregunta(self, ask_client):
+        sap("de-la-ficha", descripcion="Soporte")
+        ficha = {"tecnologias": ["SAP"]}
+        llm = _LLM("Uno.")
+        # Lo que devolvería la búsqueda por palabras es otro expediente, `_DOC`.
+        resp = _preguntar(ask_client, llm, ficha=ficha)
+
+        (llamada,) = llm.llamadas
+        assert [d["id_externo"] for d in llamada["docs"]] == ["de-la-ficha"]
+        assert "Contratos que lo cumplen: 1" in llamada["datos_calculados"]
+        meta = _evento(resp, "ask_meta")["ask_meta"]
+        assert (meta["contexto"], meta["ids_contexto"]) == ("general", ["de-la-ficha"])
+
+    def test_con_un_expediente_marcado_la_ficha_no_cuenta(self, ask_client):
+        llm = _LLM("ok")
+        with patch("services.rag.context.build_licitacion_context", return_value=_fake_ctx()):
+            resp = _preguntar(
+                ask_client, llm, ids_externos=["EXP-1"], ficha={"tecnologias": ["SAP"]}
+            )
+
+        assert _evento(resp, "ask_meta")["ask_meta"]["contexto"] == "licitacion"
+        assert llm.llamadas[0]["datos_calculados"] == ""
+
+    def test_si_la_consulta_de_la_ficha_falla_se_declara(self, ask_client):
+        llm = _LLM("ok")
+        with patch(
+            "services.investigador.contexto_ficha.contexto_de_ficha", side_effect=RuntimeError
+        ):
+            resp = _preguntar(ask_client, llm, ficha={"tecnologias": ["SAP"]})
+
+        assert _evento(resp, "ask_meta")["ask_meta"]["recuperacion_fallida"] is True
+        assert llm.llamadas[0]["docs"] == []
 
     def test_fuentes_documentos_solo_lleva_los_docs_con_chunks(self, ask_client):
         chunks = [{"chunk_id": 1, "chunk_index": 0, "texto": "cláusula técnica"}]
