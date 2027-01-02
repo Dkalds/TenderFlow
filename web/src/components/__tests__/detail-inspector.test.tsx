@@ -338,10 +338,10 @@ describe("DetailInspector", () => {
     expect(screen.getByText(/^Sin IVA · 1\.510\.080\s€ con IVA · ejecución de 3 años$/)).toBeInTheDocument();
   });
 
-  it("«Preguntar a la IA» abre el asistente con este expediente", async () => {
+  it("«Preguntar al asistente» lo abre con este expediente", async () => {
     useAsistente.getState().reiniciar();
     pintar();
-    fireEvent.click(screen.getByRole("button", { name: "Preguntar a la IA" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preguntar al asistente" }));
     await waitFor(() => expect(useAsistente.getState().abierto).toBe(true));
     expect(useAsistente.getState().contexto).toEqual({
       expedientes: [{ id: "PLACSP-1", titulo: "Mantenimiento de la plataforma de tramitación" }],

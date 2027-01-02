@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "./base";
 import AxeBuilder from "@axe-core/playwright";
 import { PRESUPUESTO_RECORRIDO_MS, test as testConCuentaNueva } from "./cuenta-desechable";
 import { SEED_LICITACION } from "./fixtures";
@@ -224,6 +224,9 @@ test.describe("Accesibilidad básica con sesión", () => {
     test(`${route} conserva landmarks y nombres accesibles`, async ({ page }) => {
       await page.goto(route);
       await expect(page.locator("main#main-content")).toBeVisible({ timeout: 20_000 });
+      // `main` ya se ve con la pantalla a medio cargar: se miraría un esqueleto, y en
+      // Equipo la pestaña marcada aún cambia al saberse el rol.
+      await expect(page.locator("main .tf-shimmer")).toHaveCount(0, { timeout: 20_000 });
       await expectBasicAccessibility(page);
     });
   }

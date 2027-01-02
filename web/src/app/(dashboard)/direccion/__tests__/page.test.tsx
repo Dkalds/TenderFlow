@@ -204,10 +204,18 @@ describe("Dirección › Resultado", () => {
   });
 
   it("un contrato demasiado fino para pulsarlo se dice igual, sin ser un enlace", async () => {
-    const fino = { pursuit_id: 7, titulo: "Licencias", cliente: "Aemet", importe_eur: 2000, fecha: "2026-04-01" };
+    const fino = {
+      pursuit_id: 7,
+      titulo: "Licencias",
+      cliente: "Aemet",
+      tecnologia: "SAP",
+      importe_eur: 2000,
+      fecha: "2026-04-01",
+    };
     pintarCuadro({ cumbre: { ...CUMBRE, ganadas: [...CUMBRE.ganadas, fino] }, objetivo: OBJETIVO });
     expect(await screen.findByRole("link", { name: /^Renfe, 300\.000/ })).toHaveAttribute("href", "/oportunidades/1");
-    expect(screen.getByText(/^Aemet, 2\.?000\s€, ganada el 1 abr$/)).toBeInTheDocument();
+    // Nombre e importe, lo que se ve, van primero (WCAG 2.5.3).
+    expect(screen.getByText(/^Aemet, 2\.?000\s€, SAP, ganada el 1 abr$/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Aemet/ })).toBeNull();
   });
 

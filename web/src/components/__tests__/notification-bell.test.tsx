@@ -75,19 +75,23 @@ function renderBell(
   return client;
 }
 
-/** Radix abre con `pointerdown`, no con un `click` sintético, y solo entonces monta el contenido. */
-function abrirMenu(name = /Notificaciones/) {
-  fireEvent.pointerDown(screen.getByRole("button", { name }), { button: 0, pointerId: 1, pointerType: "mouse" });
+const ventana = () => within(screen.getByRole("dialog", { name: "Notificaciones" }));
+
+function abrirCampana() {
+  fireEvent.click(screen.getByRole("button", { name: /Notificaciones/ }));
+  // Título y texto: en un `role="menu"` el lector de pantalla no los leería.
+  expect(ventana().getByRole("heading", { name: "Notificaciones" })).toBeInTheDocument();
 }
 
 async function abrirConAvisos(...datos: Parameters<typeof renderBell>) {
   const client = renderBell(...datos);
   await screen.findByRole("button", { name: /sin leer/ });
-  abrirMenu();
+  abrirCampana();
   return client;
 }
 
-const pulsar = (name: string | RegExp) => fireEvent.click(screen.getByRole("menuitem", { name }));
+const pulsar = (name: string | RegExp) => fireEvent.click(ventana().getByRole("button", { name }));
+const cerrada = () => expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
 const eventSource = vi.fn();
 beforeEach(() => vi.stubGlobal("EventSource", eventSource));
@@ -103,10 +107,10 @@ describe("NotificationBell — solo lo tuyo", () => {
       }),
     );
 
-    abrirMenu();
-    expect(screen.getByRole("menuitem", { name: /^SAP en Madrid/ })).toBeInTheDocument();
+    abrirCampana();
+    expect(screen.getByRole("link", { name: /^SAP en Madrid/ })).toBeInTheDocument();
     // La mención, al hilo donde se escribió.
-    expect(screen.getByRole("menuitem", { name: MENCION.title })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: MENCION.title })).toHaveAttribute(
       "href",
       "/oportunidades/12?tab=conversacion",
     );
@@ -119,11 +123,18 @@ describe("NotificationBell — solo lo tuyo", () => {
   });
 
   it.each([
-    ["abrir un aviso lo marca como leído a él solo", /^SAP en Madrid/, { ids: [5] }],
-    ["«Marcar todo como leído» es una acción explícita", "Marcar todo como leído", { all: true }],
-  ])("%s", async (_caso, opcion, cuerpo) => {
+    ["abrir un aviso lo marca como leído a él solo, y cierra", "link", /^SAP en Madrid/, { ids: [5] }],
+    [
+      "«Marcar todo como leído» es una acción explícita, y la ventana sigue abierta",
+      "button",
+      "Marcar todo como leído",
+      { all: true },
+    ],
+  ])("%s", async (_caso, rol, opcion, cuerpo) => {
     await abrirConAvisos();
-    pulsar(opcion);
+    fireEvent.click(ventana().getByRole(rol, { name: opcion }));
+    if (rol === "link") await waitFor(cerrada);
+    else expect(ventana().getByRole("link", { name: MENCION.title })).toBeInTheDocument();
     await waitFor(() =>
       expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/notifications/alerts/read", {
         ...cuerpo,
@@ -138,12 +149,12 @@ describe("NotificationBell — solo lo tuyo", () => {
     const client = await abrirConAvisos([{ ...REGLA_ALERTA, title, body: "Mantenimiento SAP", ids: [5, 4, 3] }]);
     client.setQueryData(radarKeys.scoring, { opportunities: [] });
 
-    const aviso = screen.getByRole("menuitem", { name: /^3 licitaciones nuevas para «SAP»/ });
+    const aviso = screen.getByRole("link", { name: /^3 licitaciones nuevas para «SAP»/ });
     expect(aviso).toHaveAttribute("href", "/radar?alertas=1");
     expect(within(aviso).getByText("Mantenimiento SAP · y 2 más")).toBeInTheDocument();
     // Aplazar es de una licitación; de varias, silenciaría solo la primera.
-    expect(screen.queryByRole("menuitem", { name: /Silenciar 30 días/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: /Silenciar esta regla/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Silenciar 30 días/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Silenciar esta regla/ })).toBeInTheDocument();
 
     fireEvent.click(aviso);
     await waitFor(() =>
@@ -159,11 +170,10 @@ describe("NotificationBell — solo lo tuyo", () => {
   it("sin nada pendiente no ofrece marcar y lo dice en lenguaje de usuario", async () => {
     renderBell([]);
     await waitFor(() => expect(apiGet).toHaveBeenCalled());
-    abrirMenu();
+    abrirCampana();
 
     expect(await screen.findByText(/Nada por ahora/)).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Marcar todo como leído" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: /Ver todas/ })).not.toBeInTheDocument();
+    expect(ventana().queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("F5.6: una alerta sobre un expediente se puede ocultar o posponer desde la campana", async () => {
@@ -173,8 +183,9 @@ describe("NotificationBell — solo lo tuyo", () => {
     ]);
 
     // Sin expediente no hay nada que aplazar: solo una pareja de acciones.
-    expect(screen.getAllByRole("menuitem", { name: /Silenciar 30 días/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /Silenciar 30 días/ })).toHaveLength(1);
     pulsar("Silenciar 30 días: SAP en Madrid");
+    await waitFor(cerrada);
     await waitFor(() =>
       expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/radar/dismissals", {
         id_externo: "LIC-9",
@@ -202,8 +213,8 @@ describe("NotificationBell — solo lo tuyo", () => {
     await abrirConAvisos([REGLA_ALERTA, MENCION], 30);
     pulsar("Ver todas (30)");
 
-    const panel = await screen.findByRole("dialog", { name: "Notificaciones" });
-    await within(panel).findByText("1–20 de 30");
+    await screen.findByText("1–20 de 30");
+    const panel = screen.getByRole("dialog", { name: "Notificaciones" });
     fireEvent.click(within(panel).getByRole("button", { name: /Sin leer/ }));
     await waitFor(() =>
       expect(apiGet).toHaveBeenCalledWith(

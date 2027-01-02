@@ -10,13 +10,15 @@ import { SEED_LICITACION } from "./fixtures";
  */
 
 const NIF = "B12345674"; // pragma: allowlist secret
+/** El alta se llama como su titular, que cambia en cada paso y otra vez al saberse cuántos concursos encajan. */
+const TITULARES = /empresa\?|¿Con quién trabajas\?|Tu equipo/;
 
 test("del NIF en el Resumen a la empresa creada y a las licitaciones que encajan", async ({ page }) => {
   // CU-53
   test.setTimeout(PRESUPUESTO_RECORRIDO_MS);
   const visitadas: string[] = [];
   page.on("framenavigated", (marco) => visitadas.push(marco.url()));
-  const alta = page.getByRole("group", { name: /empresa\?|Tu equipo/ });
+  const alta = page.getByRole("group", { name: TITULARES });
 
   // ── El Resumen lo pregunta, y Equipo llega con la búsqueda hecha ─────────
   await page.goto("/resumen");
@@ -45,7 +47,7 @@ test("del NIF en el Resumen a la empresa creada y a las licitaciones que encajan
 test("al acabar, lo primero es ver lo que encaja, y lo suyo ya no se le vuelve a preguntar", async ({ page }) => {
   // CU-53
   test.setTimeout(PRESUPUESTO_RECORRIDO_MS);
-  const alta = page.getByRole("group", { name: /empresa\?|Tu equipo/ });
+  const alta = page.getByRole("group", { name: TITULARES });
 
   await page.goto("/equipo?tab=organizacion");
   await alta.getByRole("button", { name: "Seguir solo con el nombre" }).click();

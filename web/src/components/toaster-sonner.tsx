@@ -24,10 +24,10 @@ const ICONOS: ToasterProps["icons"] = {
 /**
  * Márgenes de abajo: en móvil, encima de la barra de navegación (ver la nota de `Toaster`).
  * El izquierdo es para los avisos con `position: "bottom-left"` (los del Radar): salen junto
- * al menú lateral (92 px), no encima.
+ * al menú lateral, no encima; en rem, porque él crece con la letra del navegador.
  */
 const ABAJO = {
-  offset: { bottom: "calc(24px + var(--alto-barra-inferior))", left: 92 + 24 },
+  offset: { bottom: "calc(24px + var(--alto-barra-inferior))", left: "calc(5.75rem + 24px)" },
   mobileOffset: { bottom: "calc(16px + var(--alto-barra-inferior))" },
 } as const;
 

@@ -68,17 +68,17 @@ test("la campana enseña solo lo tuyo, lo marca al abrirlo y pausa la regla sin 
   await page.goto("/resumen");
   await expect(campana(page, 2)).toBeVisible({ timeout: 20_000 });
   await campana(page, 2).click();
-  const menu = page.getByRole("menu");
+  const ventana = page.getByRole("dialog", { name: "Notificaciones" });
   // El nombre sigue con el detalle del aviso: qué licitación, qué comentario.
-  const alerta = menu.getByRole("menuitem", { name: `${TITULO_ALERTA} (sin leer)` });
-  const mencion = menu.getByRole("menuitem", { name: `${MENCION} (sin leer)` });
+  const alerta = ventana.getByRole("link", { name: `${TITULO_ALERTA} (sin leer)` });
+  const mencion = ventana.getByRole("link", { name: `${MENCION} (sin leer)` });
   await expect(alerta).toBeVisible();
   await expect(mencion).toBeVisible();
   // Las dos llevan a la oportunidad (el expediente de la regla ya es una del equipo); la mención, a su hilo.
   await expect(mencion).toHaveAttribute("href", `/oportunidades/${pid}?tab=conversacion`);
   await expect(alerta).toHaveAttribute("href", `/oportunidades/${pid}`);
   // Solo lo suyo: los expedientes publicados estos días son de Licitaciones, no de aquí.
-  await expect(menu.getByRole("menuitem", { name: /\(sin leer\)/ })).toHaveCount(2);
+  await expect(ventana.getByRole("link", { name: /\(sin leer\)/ })).toHaveCount(2);
   await page.keyboard.press("Escape");
   await page.reload();
   await expect(campana(page, 2)).toBeVisible({ timeout: 20_000 });
@@ -97,7 +97,7 @@ test("la campana enseña solo lo tuyo, lo marca al abrirlo y pausa la regla sin 
 
   // ── «Ver todas»: leídos y sin leer por separado ──────────────────────────
   await campana(page, 1).click();
-  await page.getByRole("menuitem", { name: "Ver todas", exact: true }).click();
+  await ventana.getByRole("button", { name: "Ver todas", exact: true }).click();
   const bandeja = page.getByRole("dialog", { name: "Notificaciones" });
   await expect(bandeja.getByText("1–2 de 2")).toBeVisible();
   const filtro = bandeja.getByRole("group", { name: "Filtrar por lectura" });

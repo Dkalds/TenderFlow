@@ -1,5 +1,5 @@
 // Recorre CU-21 de docs/casos-de-uso.md.
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./base";
 import { CONTENIDO } from "../src/app/(publico)/_content/landing";
 
 /**

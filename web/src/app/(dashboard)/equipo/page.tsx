@@ -103,7 +103,7 @@ export default function EquipoPage() {
       view={pestana}
       onViewChange={(clave) => (clave === pestana ? undefined : salir(() => abrirPestana(clave)))}
       actions={
-        <div className="w-40 md:w-64">
+        <div className="w-40 md:w-72">
           <SelectorOrganizacion alCambiar={salir} />
         </div>
       }
