@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SeguirBoton } from "@/components/seguir-boton";
 import { fuenteDe } from "@/hooks/use-seguimiento";
 import { conProveedores } from "@/test/proveedores";
-import { org, partida, pedidas, servir } from "./entorno";
+import { org, partida, pedidas, servir, SIN_RESPUESTA } from "./entorno";
 
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
@@ -68,6 +68,18 @@ describe("SeguirBoton sobre un expediente", () => {
 });
 
 describe("SeguirBoton sobre una empresa", () => {
+  it("se enciende al pulsar, y mientras vuela otro clic no encola la baja", async () => {
+    const fetchMock = servir((_url, metodo) => (metodo === "GET" ? { items: [] } : SIN_RESPUESTA), [org(21)]);
+    pintar({ targetType: "empresa", targetId: "7", nombreAccesible: "visible" });
+    await waitFor(() => expect(boton()).toBeEnabled());
+
+    fireEvent.click(boton());
+    await waitFor(() => expect(boton()).toHaveAttribute("aria-pressed", "true"));
+    expect(boton()).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(boton());
+    expect(rutas(fetchMock).filter((ruta) => !ruta.startsWith("GET"))).toEqual(["POST /api/v1/competitive/watchlist"]);
+  });
+
   it("alterna el grupo de identidades equivalentes por la vigilancia de empresas", async () => {
     const fetchMock = servir(() => ({ items: [] }), [org(21)]);
     pintar({

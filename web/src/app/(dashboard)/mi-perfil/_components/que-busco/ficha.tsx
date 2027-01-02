@@ -19,11 +19,14 @@ import { importeYPlazo, rotuloDeArreglo, veredicto, type Arreglo, type Encaje } 
 
 export function Ficha({
   licitacionId,
+  importe,
   cuerpo,
   onArreglar,
   onCerrar,
 }: {
   licitacionId: string;
+  /** El de su punto, si está en el mar: decide el lado antes de que llegue la ficha. */
+  importe: number | null;
   cuerpo: string | null;
   onArreglar: (arreglo: Arreglo) => void;
   onCerrar: () => void;
@@ -52,7 +55,7 @@ export function Ficha({
         SUPERFICIE_PANEL,
         "anim-duration-200 animate-in fade-in-0 relative p-4 shadow-md outline-none md:absolute md:bottom-2.5 md:z-10 md:w-108",
         // Al lado contrario del punto, para no taparlo.
-        data && xDeImporte(data.importe) > 560 ? "md:left-7" : "md:right-7",
+        xDeImporte(importe) > 560 ? "md:left-7" : "md:right-7",
       )}
     >
       <Button

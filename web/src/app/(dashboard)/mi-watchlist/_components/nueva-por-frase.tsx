@@ -15,6 +15,7 @@ import { PanelEmpty, PanelTitle, Segmented, SUPERFICIE_PANEL } from "@/component
 import { MARCO } from "@/components/layout/marco";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { MemoriaDibujo } from "@/hooks/use-valores-animados";
 import { ApiError } from "@/lib/api-client";
 import { cn, formatDate, formatNumber } from "@/lib/utils";
 import { usePreviaDeFrase } from "../_hooks/use-previa-de-frase";
@@ -46,6 +47,7 @@ export function NuevaPorFrase({
   onMasCriterios,
   onCancelar,
   enfocada = false,
+  faro,
   children,
 }: {
   catalogos: CatalogosCodificados;
@@ -56,6 +58,8 @@ export function NuevaPorFrase({
   onCancelar?: () => void;
   /** Se ha llegado con un botón que ya no está: el foco pasa al campo. */
   enfocada?: boolean;
+  /** La forma del faro que se estaba viendo. */
+  faro?: MemoriaDibujo;
   /** Lo que se ve debajo mientras no hay nada escrito. */
   children?: React.ReactNode;
 }) {
@@ -97,6 +101,7 @@ export function NuevaPorFrase({
       <div className={cn(MARCO, "relative flex-none overflow-hidden xl:min-h-[25.25rem]")}>
         <FaroDibujo
           abertura={ABERTURA_SOLO}
+          memoria={faro}
           haces={[{ id: "nueva", luz: regla ? "encendido" : "apagado", puntos: muestra.map((fila) => puntoDe(fila)) }]}
         />
         <form

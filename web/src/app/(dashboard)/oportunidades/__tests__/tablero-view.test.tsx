@@ -368,12 +368,39 @@ describe("TableroView · mover", () => {
     await waitFor(() => expect(screen.getByRole("link", { name: /Abierta/ })).toHaveFocus());
   });
 
+  it("al pulsar el botón, la tarjeta viaja a su columna", async () => {
+    const animar = vi.fn();
+    Element.prototype.animate = function (this: Element) {
+      animar(this.id);
+      return {} as Animation;
+    };
+    const abierta = fila(1, "Abierta");
+    servir([abierta], 1, () => ({ ...abierta, status: "qualifying", version: 5 }));
+    montar();
+    const boton = await screen.findByRole("button", { name: "Pasar a En cualificación: Abierta" });
+    await act(async () => void (await import("@/lib/movimiento")));
+    fireEvent.pointerDown(boton);
+    fireEvent.click(boton);
+    await waitFor(() => expect(animar).toHaveBeenCalledWith("oportunidad-1"));
+    Reflect.deleteProperty(Element.prototype, "animate");
+  });
+
   it("soltarla en la fase siguiente hace lo mismo", async () => {
     const abierta = fila(1, "Abierta");
     const api = servir([abierta], 1, () => ({ ...abierta, status: "qualifying", version: 5 }));
     montar();
     expect(await arrastrar("Abierta", "En cualificación")).toBe(true);
     await waitFor(() => expect(movimientos(api)).toHaveLength(1));
+  });
+
+  it("al cerrarla, el aviso dice cómo acabó y no solo que está cerrada", async () => {
+    servir([fila(1, "Abierta")], 1, () => fila(1, "Abierta", { status: "withdrawn", version: 5 }));
+    montar();
+    await arrastrar("Abierta", "Cerradas");
+    const dialogo = within(await screen.findByRole("dialog"));
+    fireEvent.click(dialogo.getAllByRole("button", { pressed: false })[0]);
+    fireEvent.click(dialogo.getByRole("button", { name: "Retirar" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("«Abierta» pasa a Retirada"));
   });
 
   it("soltar una tarjeta en «Cerradas» pregunta el resultado, y al cerrarla el foco va a las cerradas", async () => {

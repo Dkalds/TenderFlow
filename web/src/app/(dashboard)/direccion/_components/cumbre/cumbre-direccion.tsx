@@ -13,6 +13,7 @@ import * as React from "react";
 import { ArrowDown } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useValoresAnimados } from "@/hooks/use-valores-animados";
 import type { Schemas } from "@/lib/api-types";
 import { medidas } from "@/lib/medidas";
 import { cn, formatNumber } from "@/lib/utils";
@@ -25,6 +26,7 @@ import {
   levantarMontana,
   siGanas,
   type Cumbre,
+  type Montana,
   type Oferta,
 } from "../../_lib/cumbre";
 import { BotonObjetivo } from "./boton-objetivo";
@@ -144,22 +146,60 @@ export function CumbreDireccion({
             ) : null}
           </div>
         </div>
-        <MontanaDelAnio montana={montana} hoy={cumbre.hoy} cerrado={cerrado} objetivo={meta} llega={falta === 0}>
-          <BloquesOfertas montana={montana} elegidas={elegidas} />
-        </MontanaDelAnio>
-        {cerrado ? null : (
-          <OfertasPendientes
-            montana={montana}
-            elegidas={elegidas}
-            ganado={objetivo.ganado_eur}
-            objetivo={meta}
-            anio={objetivo.anio}
-            despues={cumbre.presentadas_despues}
-            sinImporte={cumbre.presentadas_sin_importe}
-            onAlternar={alternar}
-          />
-        )}
+        {/* Otro año es otra montaña: se cambia de golpe. */}
+        <Creciendo key={`${organizationId}-${objetivo.anio}`} montana={montana}>
+          {(pintada, creciendo) => (
+            <>
+              <MontanaDelAnio montana={pintada} hoy={cumbre.hoy} cerrado={cerrado} objetivo={meta} llega={falta === 0}>
+                <BloquesOfertas montana={pintada} creciendo={creciendo} elegidas={elegidas} />
+              </MontanaDelAnio>
+              {cerrado ? null : (
+                <OfertasPendientes
+                  montana={pintada}
+                  creciendo={creciendo}
+                  elegidas={elegidas}
+                  ganado={objetivo.ganado_eur}
+                  objetivo={meta}
+                  anio={objetivo.anio}
+                  despues={cumbre.presentadas_despues}
+                  sinImporte={cumbre.presentadas_sin_importe}
+                  onAlternar={alternar}
+                />
+              )}
+            </>
+          )}
+        </Creciendo>
       </div>
     </section>
+  );
+}
+
+/** Al ganar un contrato o cambiar el objetivo, la montaña sube hasta su medida nueva. */
+function Creciendo({
+  montana,
+  children,
+}: {
+  montana: Montana;
+  children: (pintada: Montana, creciendo: boolean) => React.ReactNode;
+}): React.ReactNode {
+  const [altoGanado, altoObjetivo, escala] = useValoresAnimados([
+    montana.altoGanado,
+    montana.altoObjetivo ?? 0,
+    montana.escala,
+  ]);
+  return children(
+    {
+      ...montana,
+      estratos: montana.estratos.map((estrato) => {
+        const suelo = (estrato.suelo / montana.escala) * escala;
+        // El recién ganado asoma por la cima a la vez que la montaña sube.
+        const alto = Math.min((estrato.alto / montana.escala) * escala, Math.max(0, altoGanado - suelo));
+        return { ...estrato, suelo, alto };
+      }),
+      altoGanado,
+      altoObjetivo: montana.altoObjetivo && altoObjetivo,
+      escala,
+    },
+    altoGanado !== montana.altoGanado || escala !== montana.escala,
   );
 }

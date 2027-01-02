@@ -24,12 +24,12 @@ import { useModoInspector } from "@/app/(dashboard)/radar/_hooks/use-media-query
 import { DetailInspector } from "@/components/detail-inspector";
 import { PanelError } from "@/components/console/panel";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useHidratado } from "@/hooks/use-hidratado";
 import { useLicitacion, usePuntuacion } from "@/hooks/use-licitacion";
 import { useFilters } from "@/lib/filters";
 import { conPuntuacion, type LicitacionDetail } from "@/lib/licitacion-detail";
 import { useFichaFlotante } from "./enlace-ficha";
+import { EsqueletoFicha } from "./esqueleto-ficha";
 import { rutaFichaCompleta } from "./origen-ficha";
 
 export function FichaFlotante() {
@@ -97,13 +97,7 @@ export function FichaFlotante() {
     ) : error ? (
       <PanelError title="No se pudo abrir la ficha" error={error} onRetry={() => void refetch()} className="m-4" />
     ) : (
-      <div className="flex flex-col gap-3 p-4" aria-busy="true">
-        <Skeleton className="h-5 w-24" />
-        <Skeleton className="h-7 w-full" />
-        <Skeleton className="h-4 w-2/3" />
-        <Skeleton className="mt-2 h-24 w-full" />
-        <Skeleton className="h-64 w-full" />
-      </div>
+      <EsqueletoFicha />
     );
 
   if (anclada) {

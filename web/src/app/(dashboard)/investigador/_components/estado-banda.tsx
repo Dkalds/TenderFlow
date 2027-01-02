@@ -37,9 +37,7 @@ function Dibujo({ estado }: { estado: Estado }) {
       ) : (
         <Granos granos={MONTON} grosor={5.6} className={espera ? "stroke-orilla/60" : "stroke-rio-1"} />
       )}
-      {estado === "buscando" && (
-        <Granos granos={CAEN} grosor={5.6} className="stroke-orilla animate-pulse motion-reduce:animate-none" />
-      )}
+      {estado === "buscando" && <Granos granos={CAEN} grosor={5.6} className="stroke-orilla" />}
       {estado === "sin_filtro" ? (
         <path d={`M0 ${Y}H560`} className="stroke-orilla" strokeWidth="7" />
       ) : (

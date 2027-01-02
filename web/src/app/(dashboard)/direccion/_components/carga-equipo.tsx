@@ -129,6 +129,9 @@ function Desplegable({
   onAlternar: (abierto: boolean) => void;
   children: React.ReactNode;
 }) {
+  // Llega al abrirlo y se queda al cerrarlo: sin contenido no habría alto que animar.
+  const [puesto, setPuesto] = React.useState(abierto);
+  if (abierto && !puesto) setPuesto(true);
   return (
     <details
       open={abierto}
@@ -139,7 +142,7 @@ function Desplegable({
         {titulo}
         <ChevronDown aria-hidden="true" className="size-5 flex-none transition-transform group-open:rotate-180" />
       </summary>
-      {abierto ? <div className="space-y-4 pb-6">{children}</div> : null}
+      {puesto ? <div className="space-y-4 pb-6">{children}</div> : null}
     </details>
   );
 }

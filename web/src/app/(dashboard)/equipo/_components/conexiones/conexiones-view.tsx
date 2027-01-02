@@ -82,7 +82,6 @@ export function ConexionesView({ organizacion }: { organizacion: Organization })
                 conexiones={conexiones}
                 abierta={abierta?.id ?? null}
                 nueva={!abierta}
-                probando={probando}
                 onAbrir={ver}
                 onNueva={() => ver("nueva")}
               />

@@ -61,6 +61,7 @@ export function PursuitCard({
   arrastrando = false,
   onArrastrar,
   onSoltar,
+  ref,
 }: {
   pursuit: Pursuit;
   /** F1.6 — etiquetas de la organización sobre esta oportunidad, si las hay. */
@@ -75,11 +76,14 @@ export function PursuitCard({
   arrastrando?: boolean;
   onArrastrar?: (pursuit: Pursuit) => void;
   onSoltar?: () => void;
+  ref?: React.Ref<HTMLElement>;
 }) {
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- los manejadores son los del arrastre, un atajo de puntero: el teclado mueve la tarjeta por el menú que llega en `menu`, y el enlace la abre
     <article
       id={`oportunidad-${pursuit.id}`}
+      data-estado={pursuit.status}
+      ref={ref}
       draggable={Boolean(onArrastrar)}
       onDragStart={(event) => {
         // El id viaja en el propio evento además del estado de React: sin
