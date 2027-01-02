@@ -29,7 +29,7 @@ export const LETRAS = Object.keys(EN_LETRA).join("|");
 export const NUMERO = `((?<![\\d.,])\\d{1,3}(?:[.,]\\d{1,2})?|${LETRAS})`;
 /** «Mayores de 65 años» no: son personas. Los que dejan fuera su propia cifra van en `limiteDe`. */
 export const SUELO =
-  "mas del?|desde|minim[oa](?: de)?|al menos|a partir del?|por encima del?|superior(?:es)? al?|mayor (?:del?|que)|" +
+  "mas del?|desde|minim[oa](?: de)?|(?:al|por lo) menos|a partir del?|por encima del?|superior(?:es)? al?|mayor (?:del?|que)|" +
   // «Que no superen los 2 años» y «sin pasar de 2 años» son un tope.
   "(?:super(?:[ae]n?|ar)|(?:excede|exceda)[nr]?(?: del?)?|pas(?:[ae]n?|ar) del?|lleg(?:an?|uen?|ar) al?)(?: el| l[ao]s)?";
 export const TOPE =
@@ -40,7 +40,7 @@ export const COLA = "( o mas| o menos)?";
 /** Si un límite pone el suelo o el tope, y si se salta su propia cifra: «más de 3» no es «desde 3». */
 export const limiteDe = (limite: string) => ({
   suelo: new RegExp(`^(?:${SUELO})`).test(limite),
-  salta: /^(?:mas|menos|por|super|exce|pas|inferior|mayor|menor)/.test(limite),
+  salta: /^(?:mas|menos|por (?:en|de)|super|exce|pas|inferior|mayor|menor)/.test(limite),
 });
 
 export const numero = (dicho: string): number => EN_LETRA[dicho] ?? Number(dicho.replace(",", "."));

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { haFalladoLaApi } from "@/lib/query-feedback";
 
 /**
  * Forma mínima que necesita `hayReintentosEnVuelo` de una query de React Query.
@@ -9,7 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
  * un `QueryClient` real ni pelearse con temporizadores.
  */
 export interface QueryObservable {
-  state: { fetchStatus: string; fetchFailureCount: number };
+  state: { fetchStatus: string; fetchFailureCount: number; fetchFailureReason?: unknown };
 }
 
 /**
@@ -21,10 +22,13 @@ export interface QueryObservable {
  * por el intento 2" de "es la primera carga normal". No se cuenta `"paused"`
  * —el estado de React Query cuando el navegador está offline—: eso no es
  * reconectar con un servidor que despierta, es no tener red, y merecería otro
- * mensaje distinto del que da esta banda.
+ * mensaje distinto del que da esta banda. Tampoco un 500 de la API: está en pie.
  */
 export function hayReintentosEnVuelo(queries: readonly QueryObservable[]): boolean {
-  return queries.some((q) => q.state.fetchStatus === "fetching" && q.state.fetchFailureCount > 0);
+  return queries.some(
+    ({ state }) =>
+      state.fetchStatus === "fetching" && state.fetchFailureCount > 0 && !haFalladoLaApi(state.fetchFailureReason),
+  );
 }
 
 /**

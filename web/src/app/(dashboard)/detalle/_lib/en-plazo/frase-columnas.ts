@@ -140,9 +140,13 @@ export function leerColumnas(comer: Comer, filtros: Filtros, plazo: Plazo): Filt
     );
   }
 
-  comer(`${ADMITE}(?:${SUYOS} de )?prorrog(?:as?|ables?)(?: (?:(?:de|por|hasta) )*${SUYOS})?`, (niega) => {
-    leidos = conDicho(leidos, "prorroga", niega ? "no" : "si", false);
-  });
+  // Los 2 años de «sin prórroga 2 años» no son de la prórroga, que no la hay.
+  for (const suyos of ["", `(?: (?:(?:de|por|hasta) )*${SUYOS})?`]) {
+    comer(`${ADMITE}(?:${SUYOS} de )?prorrog(?:as?|ables?)${suyos}`, (niega) => {
+      if (!suyos && !niega) return false;
+      leidos = conDicho(leidos, "prorroga", niega ? "no" : "si", false);
+    });
+  }
   for (const [nombre, valor] of [
     ["acuerdos? marco", "marco"],
     ["(?:sistemas? dinamicos?(?: de (?:adquisicion|contratacion)|(?! de ))|sda)", "sda"],

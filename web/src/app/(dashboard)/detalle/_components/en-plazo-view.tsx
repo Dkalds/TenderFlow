@@ -119,7 +119,7 @@ export function EnPlazoView() {
     closeComparator: pantalla.dejarDeComparar,
     closeDetail: ficha.activa ? pantalla.volver : pantalla.closeDetail,
     openDetail,
-    toggleFavorite: favoritos.toggleFavorite,
+    toggleFavorite: (id) => favoritos.toggleFavorite(id, todas.find((fila) => fila.id === id)?.lic.titulo),
     fichaCompleta: ficha.activa,
     vista,
   });
