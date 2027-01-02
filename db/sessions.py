@@ -399,16 +399,17 @@ def revoke_session_by_public_id(user_id: int, public_id: str) -> bool:
     if not public_id or len(public_id) < SESSION_PUBLIC_ID_LEN:
         return False
     with connect() as c:
-        c.execute(
+        # Se lee ya: la conexión reutiliza el cursor. Una caducada solo pierde el dispositivo.
+        dispositivos = c.execute(
             "DELETE FROM push_subscriptions WHERE user_id = %s AND left(session_hash, %s) = %s",
             (user_id, SESSION_PUBLIC_ID_LEN, public_id),
-        )
+        ).rowcount
         cur = c.execute(
             "UPDATE sessions SET revoked = 1, revoked_at = %s "
             "WHERE user_id = %s AND revoked = 0 AND left(token_hash, %s) = %s",
             (now_utc_iso(), user_id, SESSION_PUBLIC_ID_LEN, public_id),
         )
-        return bool(getattr(cur, "rowcount", 0))
+        return bool(cur.rowcount or dispositivos)
 
 
 def ips_de_sesiones(user_id: int | None) -> set[str]:
@@ -439,14 +440,16 @@ def list_active_sessions(user_id: int) -> list[dict[str, Any]]:
     """Lista sesiones activas y no expiradas de un usuario.
 
     ``expires_at`` es el plazo de inactividad vigente (se renueva con el uso),
-    no la vida máxima: esa es ``created_at`` + ``SESSION_ABSOLUTE_DAYS``.
+    no la vida máxima: esa es ``created_at`` + ``SESSION_ABSOLUTE_DAYS``. Ya pasado, sale
+    igual si su dispositivo sigue recibiendo avisos: aquí es donde se le quitan.
     """
     now = datetime.now(UTC).isoformat()
     with connect_read() as c:
         cur = c.execute(
             "SELECT token_hash, created_at, last_seen_at, expires_at, ip, user_agent "
-            "FROM sessions "
-            "WHERE user_id = %s AND revoked = 0 AND expires_at > %s "
+            "FROM sessions s "
+            "WHERE user_id = %s AND ((revoked = 0 AND expires_at > %s) OR EXISTS ("
+            "  SELECT 1 FROM push_subscriptions p WHERE p.session_hash = s.token_hash)) "
             "ORDER BY created_at DESC",
             (user_id, now),
         )

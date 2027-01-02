@@ -7,10 +7,9 @@ import { formatDia, formatNumber } from "@/lib/utils";
 
 type Pago = Schemas["PagoAdministracion"];
 
+/** Con un decimal: 30,4 no es «30» al lado del máximo legal de 30. */
 function plazo(dias: number): string {
-  if (dias < 1) return "Paga en menos de un día";
-  const enteros = Math.round(dias);
-  return `Paga a ${formatNumber(enteros)} ${enteros === 1 ? "día" : "días"}`;
+  return dias < 1 ? "Menos de un día de media" : `${formatNumber(dias, "es-ES", { decimales: 1 })} días de media`;
 }
 
 /** A cuántos días paga una administración, según Hacienda, con de quién y de cuándo es. */
@@ -35,7 +34,8 @@ export function PagoAdministracion({ pago }: { pago: Pago }) {
         ) : (
           "Ministerio de Hacienda"
         )}
-        . La referencia legal son 30 días. Es la media de toda la entidad, no de este órgano ni de un contrato.
+        . Por lo general se cuenta desde que aprueba lo entregado, no desde la factura, e incluye lo que aún debe. La
+        ley le da 30 días desde esa aprobación. Es la media de toda la entidad, no de este órgano ni de un contrato.
       </span>
     </>
   );

@@ -1172,8 +1172,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 - **Quién:** comercial o dirección, antes de decidir si ir. **Dónde:** la ficha del
   expediente y la del órgano.
-- Lee a cuántos días paga, de qué administración es el dato y de qué mes, con el enlace
-  a Hacienda y los 30 días de referencia.
+- Lee su periodo medio de pago, de qué administración es el dato y de qué mes, con el
+  enlace a Hacienda, el máximo legal de 30 días y desde cuándo se cuentan: por lo general,
+  desde que aprueba lo entregado, no desde la factura.
 - El dato es de la entidad entera (el ayuntamiento, la comunidad), no de ese órgano ni
   de ese contrato, y lo dice.
 - Un órgano que no se puede atribuir con seguridad a una administración no lleva dato:
@@ -1203,7 +1204,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Cada cosa suena una vez. Lo que coincide llega en un solo aviso y de noche espera a la
   mañana.
 - El aviso no dice de qué expediente ni de qué organización es. Al pulsarlo se abre.
-- Lo desactiva ahí, o cerrando la sesión en ese dispositivo.
+- Lo desactiva ahí, o cerrando la sesión de ese dispositivo, desde él o desde Mi cuenta. Si
+  la sesión caduca, sigue recibiendo hasta 30 días, y Mi cuenta lo dice.
 
 ### CU-63 — Ver quién se presentó y quién perdió
 

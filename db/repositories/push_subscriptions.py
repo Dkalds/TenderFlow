@@ -9,7 +9,6 @@ de aquí más que hacia el servicio push: ni a los logs, ni al export, ni al MCP
 
 from __future__ import annotations
 
-from collections.abc import Collection
 from typing import TypedDict
 
 from db.connection import _PgConnAdapter
@@ -52,7 +51,8 @@ def guardar(user_id: int, session_hash: str, *, endpoint: str, p256dh: str, auth
         c.execute(
             "DELETE FROM push_subscriptions WHERE id IN ("
             " SELECT p.id FROM push_subscriptions p JOIN sessions s ON s.token_hash = p.session_hash"
-            " WHERE p.user_id = %s ORDER BY s.created_at DESC OFFSET %s)",
+            " WHERE p.user_id = %s"
+            " ORDER BY COALESCE(s.last_seen_at, s.created_at) DESC OFFSET %s)",
             (user_id, MAX_DISPOSITIVOS),
         )
 
@@ -65,15 +65,10 @@ def de_sesion(user_id: int, session_hash: str) -> Dispositivo | None:
     return next(iter(typed_rows(Dispositivo, filas)), None)
 
 
-def de_personas(user_ids: Collection[int]) -> dict[int, list[Dispositivo]]:
+def de_persona(user_id: int) -> list[Dispositivo]:
     with connect_read() as c:
-        filas = rows_to_dicts(
-            c.execute(_COLS + "WHERE user_id = ANY(%s) ORDER BY id", (list(user_ids),))
-        )
-    por_persona: dict[int, list[Dispositivo]] = {}
-    for fila in typed_rows(Dispositivo, filas):
-        por_persona.setdefault(fila["user_id"], []).append(fila)
-    return por_persona
+        filas = rows_to_dicts(c.execute(_COLS + "WHERE user_id = %s ORDER BY id", (user_id,)))
+    return typed_rows(Dispositivo, filas)
 
 
 def anotar_envio(dispositivo_id: int) -> None:

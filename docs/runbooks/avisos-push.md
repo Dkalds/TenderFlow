@@ -12,7 +12,8 @@ mirar cuando no llegan.
 1. El despachador escribe la campana y, con ella, el texto que dirán los dispositivos
    (`user_notifications.push_titulo`; qué eventos lo llevan, en el campo `push` de
    `shared/events.py`). Solo si la persona tiene algún dispositivo.
-2. Después encola `avisos_push`. De noche, para las 6:00.
+2. Después encola `avisos_push`. De noche, para las 6:00; si la cola llega tarde y ya es de
+   noche, también espera.
 3. La API lo ejecuta (`services/avisos_push.py`): junta lo pendiente de cada persona en
    un solo aviso, lo cifra para cada navegador (RFC 8291) y lo manda a su servicio push
    (Google, Mozilla, Apple o Microsoft), que no puede leerlo.
@@ -53,7 +54,8 @@ Para apagar los avisos de todos, vacía la variable: los dispositivos se quedan 
 | `avisos_push_rechazado` con `estado` 401 o 403 | La clave no es la que usó ese navegador. Se arregla al abrir la web |
 | `avisos_push_rechazado` con 429 o 5xx | El servicio push va mal. La cola lo repite, hasta un día |
 | `avisos_push_dispositivo_caducado` | El navegador ya no existe o su dueño quitó el permiso. Se borra solo |
-| `avisos_push_sin_respuesta` | No contestó. No se repite, porque pudo llegar; sigue en la campana |
+| `avisos_push_sin_respuesta` con `error` `ResolucionRechazada` | No se resolvió el nombre del servicio, así que no salió nada. La cola lo repite, hasta un día |
+| `avisos_push_sin_respuesta` con otro `error` | No contestó. No se repite, porque pudo llegar; sigue en la campana |
 | `avisos_push_sin_encolar` | La cola no respondió. Lo recoge la pasada siguiente |
 | Nada | Mira si la persona tiene dispositivos y si el trabajo `avisos_push` está en `jobs` |
 
@@ -64,5 +66,8 @@ o iPad, que la web esté añadida a la pantalla de inicio (iOS 16.4 o posterior)
 
 - Un dispositivo es una sesión. Cerrarla, aquí o desde Mi cuenta, lo da de baja. Hay
   diez por persona.
+- Que la sesión caduque no lo da de baja: recibe hasta 30 días más, para que no deje de
+  avisar justo a quien entra poco. Mientras tanto sale en Mi cuenta, donde se cierra.
+  Cambiar la contraseña los quita todos menos el de quien la cambia.
 - Un servicio push que no esté en `HOSTS` (`shared/web_push.py`) se rechaza: la API
   llama a la dirección que le da el navegador.

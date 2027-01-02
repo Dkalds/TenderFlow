@@ -33,6 +33,21 @@ def _is_postgres() -> bool:
     return op.get_bind().dialect.name == "postgresql"
 
 
+def _descartar_si_invalido(nombre: str) -> None:
+    """Tira ``nombre`` si existe como ``INVALID`` (un ``CONCURRENTLY`` fallido)."""
+    fila = (
+        op.get_bind()
+        .exec_driver_sql(
+            "SELECT i.indisvalid FROM pg_index i "
+            "JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = %s",
+            (nombre,),
+        )
+        .fetchone()
+    )
+    if fila is not None and not fila[0]:
+        op.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {nombre}")
+
+
 def upgrade() -> None:
     if not _is_postgres():
         return
@@ -77,6 +92,7 @@ def upgrade() -> None:
     )
     with op.get_context().autocommit_block():
         op.execute("SET lock_timeout = '30s'")
+        _descartar_si_invalido("ix_user_notifications_push_pendiente")
         op.execute(
             "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_user_notifications_push_pendiente "
             "ON user_notifications (user_id) WHERE push_titulo IS NOT NULL AND push_at IS NULL"

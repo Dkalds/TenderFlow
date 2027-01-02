@@ -736,6 +736,14 @@
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
+    "LLM_DOCUMENTOS_PROPIOS": {
+      "alias": "None",
+      "default": "False",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'bool'>",
+      "validation_alias": "None"
+    },
     "LLM_GUION_MAX_TOKENS": {
       "alias": "None",
       "default": "2500",

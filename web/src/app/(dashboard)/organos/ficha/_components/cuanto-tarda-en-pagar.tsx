@@ -11,7 +11,7 @@ export function CuantoTardaEnPagar({ pagos }: { pagos: FichaOrgano["pagos"] }) {
         <PanelTitle as="h2" id="cuanto-tarda-en-pagar" title="Cuánto tarda en pagar" />
         <ul className="space-y-3">
           {pagos.map((pago) => (
-            <li key={pago.administracion}>
+            <li key={`${pago.administracion} ${pago.dias}`}>
               <PagoAdministracion pago={pago} />
             </li>
           ))}

@@ -197,14 +197,21 @@ async def put_dispositivo_push(
 ) -> None:
     """Da de alta el navegador de esta sesión. Idempotente; cerrar la sesión lo da de baja."""
     user_id, sesion = _sesion(ctx)
-    if avisos_push.clave_publica() is None:
-        raise HTTPException(status_code=404, detail="Los avisos push no están disponibles.")
+
+    def _work() -> bool:
+        if avisos_push.clave_publica() is None:
+            return False
+        avisos_push.activar(user_id, sesion, **body.model_dump())
+        return True
+
     try:
-        await run_io(lambda: avisos_push.activar(user_id, sesion, **body.model_dump()))
+        disponibles = await run_io(_work)
     except ValueError as exc:
         raise HTTPException(
             status_code=422, detail="No podemos mandar avisos a este navegador."
         ) from exc
+    if not disponibles:
+        raise HTTPException(status_code=404, detail="Los avisos push no están disponibles.")
 
 
 @router.delete(

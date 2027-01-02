@@ -208,10 +208,20 @@ def ejecutar_resumen_a_su_hora(job: Job) -> dict[str, object]:
 
 
 def ejecutar_avisos_push(job: Job) -> dict[str, object]:
-    """Lo pendiente de mandar a los dispositivos. Repetirlo no manda otro."""
+    """Lo pendiente de mandar a los dispositivos. Repetirlo no manda otro.
+
+    Si la cola se retrasó o lo repite ya de noche, lo deja para la mañana.
+    """
+    from scheduler.jobs.event_dispatch import pedir_envio_push
+    from scheduler.pipeline_pasos_impl import _es_ventana_de_entrega
     from services.avisos_push import enviar_pendientes
 
-    return {"turno": job.payload.get("turno"), "avisadas": enviar_pendientes()}
+    if _es_ventana_de_entrega():
+        avisadas = enviar_pendientes()
+    else:
+        avisadas = 0
+        pedir_envio_push()
+    return {"turno": job.payload.get("turno"), "avisadas": avisadas}
 
 
 def ejecutar_puntuaciones_acta(job: Job) -> dict[str, str]:

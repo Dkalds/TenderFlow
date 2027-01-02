@@ -76,6 +76,7 @@
 /licitaciones/{id_externo}/ficha-pliego/estado
 /licitaciones/{id_externo}/guion.pdf
 /licitaciones/{id_externo}/historial-propio
+/licitaciones/{id_externo}/licitadores
 /licitaciones/{id_externo}/marco
 /licitaciones/{id_externo}/memoria.docx
 /licitaciones/{id_externo}/resumen
@@ -117,6 +118,7 @@
 /pursuits/adjuntos/{attachment_id}/descargar
 /pursuits/adjuntos/{attachment_id}/enlace
 /pursuits/adjuntos/{attachment_id}/indexable
+/pursuits/adjuntos/{attachment_id}/revision
 /pursuits/agenda
 /pursuits/cartera
 /pursuits/cartera/resumen

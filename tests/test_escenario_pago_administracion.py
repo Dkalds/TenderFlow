@@ -94,6 +94,30 @@ def test_cu60_a_cuantos_dias_paga_la_administracion(client, api_db, monkeypatch)
     assert ficha["pagos"] == []
 
 
+@pytest.mark.parametrize("sin_cifra", ["Madrid", "Extremadura", None])
+def test_dos_ayuntamientos_con_el_mismo_nombre_no_ensenan_la_cifra_de_uno(
+    client, api_db, sin_cifra
+):
+    """Hay un Arroyomolinos en Madrid y otro en Cáceres, y el órgano se llama igual en los dos."""
+    alcaldia = "Alcaldía del Ayuntamiento de Arroyomolinos"
+    cargador.repo.guardar(
+        cargador.leer_libro((_FIXTURES / "pmp-2026-09.xlsx").read_bytes(), _mes(4))
+    )
+    for n, (provincia, ccaa) in enumerate((("Madrid", "Madrid"), ("Cáceres", "Extremadura"))):
+        cadena = ("Arroyomolinos", "Ayuntamientos", provincia, ccaa, "ENTIDADES LOCALES")
+        _expediente(f"EXP-{provincia}", alcaldia, f"300001{n}", *cadena)
+    if sin_cifra:
+        with connect() as c:
+            c.execute(
+                "UPDATE pago_administraciones SET dias = NULL WHERE nombre LIKE %s "
+                "AND comunidad = %s",
+                ("%Arroyomolinos", sin_cifra.lower()),
+            )
+    sesion = abrir_sesion("homonimos@example.com", client)
+    ficha = exigir(sesion.get("/organos/ficha", params={"organo": alcaldia}))
+    assert ficha["pagos"] == []
+
+
 def test_la_jerarquia_de_otro_organismo_con_el_mismo_identificador_no_vale(client, api_db):
     """Dos plataformas repiten identificadores cortos: no se le pone la de quien no es."""
     cargador.repo.guardar(

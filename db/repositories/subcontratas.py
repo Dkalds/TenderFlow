@@ -64,31 +64,39 @@ def adjudicaciones_grandes(
     """De la más reciente a la más antigua, sin lo de la empresa que mira.
 
     Un acuerdo marco o un SDA no entra: su importe es un techo que nadie ha encargado
-    todavía; sus contratos basados, sí. Un importe repetido entre lotes se cuenta una vez, y
-    el que supera en la mitad el presupuesto es un error de la fuente.
+    todavía; sus contratos basados, sí. Un importe repetido dentro de un lote se cuenta una
+    vez, como en ``AdjudicacionesRepository.de_expedientes``, y el que supera en la mitad el
+    presupuesto es un error de la fuente.
     """
-    importe = "sum(DISTINCT a.importe_adjudicado)"
     sql = f"""
+        WITH por_lote AS (
+            SELECT a.licitacion_id, {empresa_key_sql("a")} AS ganadora,
+                   max(a.empresa_id) AS empresa_id, max(a.nombre) AS nombre,
+                   sum(DISTINCT a.importe_adjudicado) AS importe,
+                   max(left(a.fecha_adjudicacion, 10)) AS fecha_adjudicacion
+            FROM adjudicaciones a
+            JOIN licitaciones l ON l.id_externo = a.licitacion_id
+            WHERE a.fecha_adjudicacion >= %(desde)s
+              AND left(a.fecha_adjudicacion, 10) <= %(hasta)s
+              AND {universo_competencia_sql()}
+              AND {exclude_duplicados_presentacion_sql("l.id_externo")}
+              AND COALESCE(l.sistema_contratacion, '') <> ALL(%(marcos)s)
+              AND NOT {_ES_TUYA_SQL}
+            GROUP BY a.licitacion_id, ganadora, a.lote_id
+        ), g AS (
+            SELECT licitacion_id, max(empresa_id) AS empresa_id, max(nombre) AS nombre,
+                   sum(importe) AS importe, max(fecha_adjudicacion) AS fecha_adjudicacion
+            FROM por_lote GROUP BY licitacion_id, ganadora HAVING sum(importe) >= %(minimo)s
+        )
         SELECT l.id_externo, l.titulo, l.descripcion, l.organo_contratacion, l.cpv, l.ccaa,
-               l.duracion_valor, l.duracion_unidad, l.subcontratacion,
-               max(a.empresa_id) AS empresa_id,
-               COALESCE(max(e.nombre_canonico), max(a.nombre)) AS empresa,
-               COALESCE(bool_or({es_ute_sql("e")}), FALSE) AS es_ute,
-               {importe} AS importe,
-               max(left(a.fecha_adjudicacion, 10)) AS fecha_adjudicacion
-        FROM adjudicaciones a
-        JOIN licitaciones l ON l.id_externo = a.licitacion_id
-        LEFT JOIN empresas e ON e.empresa_id = a.empresa_id
-        WHERE a.fecha_adjudicacion >= %(desde)s AND left(a.fecha_adjudicacion, 10) <= %(hasta)s
-          AND {universo_competencia_sql()}
-          AND {exclude_duplicados_presentacion_sql("l.id_externo")}
-          AND COALESCE(l.sistema_contratacion, '') <> ALL(%(marcos)s)
-          AND NOT {_ES_TUYA_SQL}
-        GROUP BY l.id_externo, {empresa_key_sql("a")}
-        HAVING {importe} >= %(minimo)s
-           AND (COALESCE(l.importe, 0) <= 0
-                OR {importe} <= l.importe * {TOLERANCIA_SOBRECOSTE})
-        ORDER BY fecha_adjudicacion DESC, importe DESC, l.id_externo
+               l.duracion_valor, l.duracion_unidad, l.subcontratacion, g.empresa_id,
+               COALESCE(e.nombre_canonico, g.nombre) AS empresa,
+               COALESCE({es_ute_sql("e")}, FALSE) AS es_ute, g.importe, g.fecha_adjudicacion
+        FROM g
+        JOIN licitaciones l ON l.id_externo = g.licitacion_id
+        LEFT JOIN empresas e ON e.empresa_id = g.empresa_id
+        WHERE COALESCE(l.importe, 0) <= 0 OR g.importe <= l.importe * {TOLERANCIA_SOBRECOSTE}
+        ORDER BY g.fecha_adjudicacion DESC, g.importe DESC, l.id_externo
     """
     params = {
         "desde": desde.isoformat(),

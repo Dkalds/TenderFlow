@@ -11,7 +11,15 @@ from db.database import Adjudicacion, Licitacion, upsert_licitaciones
 from db.upsert import replace_adjudicaciones_batch
 from services.entity_resolution import resolve_unlinked_adjudicaciones
 from tests.escenarios import abrir_sesion, sembrar_licitacion
-from tests.recorridos import declarar_nif, exigir, hecho, sembrar_documento, sembrar_ficha
+from tests.recorridos import (
+    declarar_nif,
+    exigir,
+    hecho,
+    sembrar_adjudicacion,
+    sembrar_documento,
+    sembrar_ficha,
+    sembrar_lote,
+)
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
@@ -61,6 +69,17 @@ def test_cu61_a_quien_ofrecerte_como_subcontrata(client, api_db):
     texto = "Se puede subcontratar hasta el 40 % con aviso previo"
     sembrar_ficha("PLIEGO", subcontracting=[hecho(sembrar_documento("PLIEGO"), texto)])
     _adjudicado("BASADO", rival, hace=30, sistema_contratacion="basado_marco")
+    # Tres lotes del mismo importe son tres contratos.
+    sembrar_licitacion("IGUALES", "Soporte SAP", importe=1_000_000.0, ccaa="Madrid")
+    for numero in "123":
+        sembrar_adjudicacion(
+            "IGUALES",
+            rival[0],
+            nif=_RIVAL,
+            lote_id=sembrar_lote("IGUALES", numero),
+            importe_adjudicado=150_000.0,
+            fecha_adjudicacion=_hace(40),
+        )
 
     # Lo que no es una oportunidad de subcontratar.
     _adjudicado("MIO", ("Mi Empresa SL", _PROPIO))
@@ -91,13 +110,14 @@ def test_cu61_a_quien_ofrecerte_como_subcontrata(client, api_db):
     declarar_nif(sesion, _PROPIO)
     pagina = exigir(sesion.get("/radar/subcontratas"))
     assert pagina["identidad_conocida"] is True
-    assert (pagina["importe_minimo"], pagina["dias"], pagina["total"]) == (300_000, 90, 3)
-    lotes, pliego, basado = pagina["items"]
+    assert (pagina["importe_minimo"], pagina["dias"], pagina["total"]) == (300_000, 90, 4)
+    lotes, pliego, basado, iguales = pagina["items"]
     assert [lotes["id_externo"], pliego["id_externo"], basado["id_externo"]] == [
         "LOTES",
         "PLIEGO",
         "BASADO",
     ]
+    assert (iguales["id_externo"], iguales["importe"]) == ("IGUALES", 450_000)
     assert (lotes["empresa"], lotes["importe"]) == ("Rival Grande SA", 350_000)
     assert lotes["empresa_id"] and not lotes["es_ute"]
     assert (lotes["fecha_adjudicacion"], lotes["duracion_valor"]) == (_hace(5), 24)
@@ -107,7 +127,7 @@ def test_cu61_a_quien_ofrecerte_como_subcontrata(client, api_db):
 
     corta = exigir(sesion.get("/radar/subcontratas", params={"limit": 1}))
     assert [item["id_externo"] for item in corta["items"]] == ["LOTES"]
-    assert corta["total"] == 3
+    assert corta["total"] == 4
 
 
 def test_releer_un_expediente_sin_el_dato_no_lo_borra(api_db):

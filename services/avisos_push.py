@@ -14,14 +14,14 @@ from urllib.parse import quote, urlsplit
 import requests
 
 from config import settings
-from db.notifications import PushPendiente, devolver_push, reclamar_push
+from db.notifications import PushPendiente, devolver_push, personas_con_push, reclamar_push
 from db.repositories import push_subscriptions
 from db.repositories.push_subscriptions import Dispositivo
 from observability.logging import get_logger
 from services.app_urls import frontend_base_url
 from shared import web_push
 from shared.outbound_http import pinned_https_request
-from shared.ssrf import validate_outbound_url
+from shared.ssrf import ResolucionRechazada, validate_outbound_url
 
 log = get_logger(__name__)
 
@@ -70,27 +70,26 @@ def enviar_pendientes() -> int:
     """
     if clave_publica() is None:
         return 0
-    por_persona: dict[int, list[PushPendiente]] = {}
-    for aviso in reclamar_push():
-        por_persona.setdefault(aviso["user_id"], []).append(aviso)
-    dispositivos = push_subscriptions.de_personas(por_persona)
-    avisadas = 0
-    repetir: list[int] = []
-    for user_id, avisos in por_persona.items():
-        mensaje = _resumir(avisos)
+    avisadas = repetir = 0
+    # shortcut: los envíos van de uno en uno, en paralelo cuando una pasada tarde minutos.
+    for user_id in personas_con_push():
         try:
-            estados = [_enviar(d, mensaje) for d in dispositivos.get(user_id, [])]
+            dispositivos = push_subscriptions.de_persona(user_id)
+            avisos = reclamar_push(user_id) if dispositivos else []
+            if not avisos:
+                continue
+            mensaje = _resumir(avisos)
+            estados = [_enviar(dispositivo, mensaje) for dispositivo in dispositivos]
+            if any(200 <= estado < 300 for estado in estados):
+                avisadas += 1
+            elif all(estado == 429 or estado >= 500 for estado in estados):
+                devolver_push(user_id, [aviso["id"] for aviso in avisos])
+                repetir += len(avisos)
         except Exception:
             # Lo de una persona no puede dejar sin aviso a las demás.
             log.warning("avisos_push_persona_fallida", user_id=user_id, exc_info=True)
-            continue
-        if any(200 <= estado < 300 for estado in estados):
-            avisadas += 1
-        elif estados and all(estado == 429 or estado >= 500 for estado in estados):
-            repetir += [aviso["id"] for aviso in avisos]
     if repetir:
-        devolver_push(repetir)
-        raise RuntimeError(f"El servicio push rechazó {len(repetir)} avisos")
+        raise RuntimeError(f"El servicio push rechazó {repetir} avisos")
     return avisadas
 
 
@@ -131,7 +130,8 @@ def _en_su_organizacion(ruta: str, aviso: PushPendiente) -> str:
 def _enviar(dispositivo: Dispositivo, mensaje: bytes) -> int:
     """Lo que contestó el servicio push; 0 si no contestó. Da de baja al que ya no está.
 
-    Sin respuesta no se repite: pudo haber llegado, y el aviso sigue en la campana.
+    Sin respuesta no se repite: pudo haber llegado, y el aviso sigue en la campana. Si ni
+    siquiera se resolvió su nombre no salió nada, y cuenta como el servicio caído (503).
     """
     endpoint = dispositivo["endpoint"]
     contacto = frontend_base_url() or ""
@@ -158,7 +158,7 @@ def _enviar(dispositivo: Dispositivo, mensaje: bytes) -> int:
         )
     except (requests.RequestException, ValueError) as exc:
         log.warning("avisos_push_sin_respuesta", error=type(exc).__name__, **datos)
-        return 0
+        return 503 if isinstance(exc, ResolucionRechazada) else 0
     respuesta.close()
     estado = respuesta.status_code
     if 200 <= estado < 300:

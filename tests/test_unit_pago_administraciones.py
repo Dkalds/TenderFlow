@@ -5,6 +5,7 @@ Los dos libros son los publicados en septiembre y octubre de 2026, recortados a 
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -135,9 +136,67 @@ def test_ningun_mes_publicado_es_un_fallo(monkeypatch: pytest.MonkeyPatch) -> No
             "Servicio Andaluz de Salud (SAS)",
             id="las siglas que añade Hacienda no impiden reconocerlo",
         ),
+        *(
+            pytest.param(nombre, (), "", id=f"lo que va entre paréntesis es otro: {nombre}")
+            for nombre in (
+                "Junta de Andalucía (Servicio Andaluz de Salud)",
+                "Generalitat de Catalunya (Institut Català de la Salut)",
+                "Ayuntamiento de Getafe (Empresa Municipal de la Vivienda)",
+                "Ayuntamiento de Getafe (ALEF)",
+            )
+        ),
+        *(
+            pytest.param(nombre, cadena, "", id=f"el cargo es de una sociedad: {nombre}")
+            for nombre, cadena in (
+                (
+                    "Director Gerente de LYMA Getafe",
+                    ("Getafe", "Ayuntamientos", "Madrid", "Comunidad de Madrid", *_LOCAL),
+                ),
+                (
+                    "Presidencia del Consejo de Administración de Renfe",
+                    ("Ministerio de Transportes", *_ESTADO),
+                ),
+            )
+        ),
     ],
 )
 def test_elige_la_administracion_o_nada(
     septiembre: list[EntidadPago], organo: str, cadena: tuple[str, ...], esperada: str
 ) -> None:
     assert _elegida(septiembre, organo, *cadena)[0] == esperada
+
+
+def test_sin_jerarquia_un_organismo_local_que_se_llama_igual_lo_deja_en_nada() -> None:
+    estatal = EntidadPago(
+        clave="estado|instituto juventud",
+        padre="estado",
+        alcance="entidad",
+        comunidad="",
+        nombres=("instituto juventud",),
+        nombre="Instituto de la Juventud",
+        periodo="2026-09",
+        dias=5.0,
+    )
+    local = replace(estatal, clave="local|madrid|madrid|ayuntamiento getafe|x", padre="local|x")
+    assert _elegida([estatal], "Instituto de la Juventud") == ("Instituto de la Juventud", 5.0)
+    assert _elegida([estatal, local], "Instituto de la Juventud") == ("", None)
+
+
+def test_dos_municipios_iguales_de_la_misma_comunidad_se_guardan_los_dos() -> None:
+    """Descartar los dos dejaba como único a un tercero de otra comunidad."""
+    import io
+
+    import openpyxl
+
+    libro = openpyxl.load_workbook(_FIXTURES / "pmp-2026-09.xlsx")
+    hoja = libro["Tabla 5.2"]
+    hoja.append((None, "Andalucía", "Jaén", "Ayuntamiento", "Ejido (El)", *[None] * 2, 1, 1, 70.0))
+    salida = io.BytesIO()
+    libro.save(salida)
+    filas = cargador.leer_libro(salida.getvalue(), "2026-09")
+    assert sorted(
+        f.dias or 0
+        for f in filas
+        if f.alcance == "conjunto" and "ayuntamiento el ejido" in f.nombres
+    ) == [11.43, 70.0]
+    assert _elegida(filas, "Ayuntamiento de El Ejido") == ("", None)

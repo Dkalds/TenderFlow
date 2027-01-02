@@ -52,6 +52,9 @@ CLASIFICADAS: dict[str, str] = {
     "access_grants.value": "db.access_grants.olvidar_correo, desde db.users.anonymize_user",
     "feature_flags.user_emails": "ninguna ruta la rellena: la escribe a mano quien opera",
     "solicitudes_acceso.email": "retención de solicitudes_acceso (plazo publicado)",
+    # No es de una cuenta: es el contacto que el órgano publica en su anuncio.
+    "licitacion_contacto.email": "se va con su expediente (ON DELETE CASCADE)",
+    "licitacion_contacto.telefono": "se va con su expediente (ON DELETE CASCADE)",
 }
 
 

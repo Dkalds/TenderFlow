@@ -18243,7 +18243,10 @@ export interface components {
          * PagoAdministracion
          * @description Periodo medio de pago a proveedores que Hacienda publica de una administración.
          *
-         *     Es de toda la entidad que nombra, no de un órgano suyo ni de un contrato.
+         *     Es de toda la entidad que nombra, no de un órgano suyo ni de un contrato. Los días
+         *     corren desde que aprueba la certificación o la conformidad con lo entregado y, solo si no
+         *     hay ese trámite, desde que registra la factura (RD 635/2014, art. 5). Pondera también lo
+         *     que aún no ha pagado.
          */
         PagoAdministracion: {
             /** Administracion */

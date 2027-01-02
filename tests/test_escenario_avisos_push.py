@@ -11,6 +11,7 @@ import json
 import os
 import socket
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -22,16 +23,20 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from pydantic import SecretStr
 
 from config import settings
+from db.access_grants import revoke_access
 from db.database import connect
 from db.events import append_domain_event
 from db.repositories.push_subscriptions import MAX_DISPOSITIVOS
+from scheduler import pipeline_pasos_impl, worker
 from scheduler.jobs import event_dispatch
 from scheduler.watchlist_rules_alerts import check_rules_and_notify
 from services import jobs
 from services.avisos_push import enviar_pendientes
 from shared.dates import hoy_peninsular
+from shared.outbound_http import pinned_https_request
 from shared.web_push import b64url
-from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
+from tests.concesiones import conceder
+from tests.escenarios import PASSWORD, Sesion, abrir_sesion, sembrar_licitacion
 from tests.recorridos import abrir_oportunidad, crear_equipo, exigir
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
@@ -219,7 +224,6 @@ def abrir_sesion_de_nuevo(sesion: Sesion) -> Sesion:
     from fastapi.testclient import TestClient
 
     from api.app import app
-    from tests.escenarios import PASSWORD
 
     cliente = TestClient(app, raise_server_exceptions=True)
     exigir(cliente.post("/api/v1/auth/login", json={"email": sesion.email, "password": PASSWORD}))
@@ -286,18 +290,30 @@ def test_el_dispositivo_que_ya_no_esta_se_borra(client, api_db, servicio):
     assert _dispositivos(ana) == 0
 
 
-def test_con_el_servicio_caido_la_cola_lo_repite(client, api_db, servicio):
+def _sin_dns(*_args: Any, **_kwargs: Any) -> Any:
+    raise socket.gaierror("sin respuesta")
+
+
+@pytest.mark.parametrize("fallo", ["503", "dns"])
+def test_con_el_servicio_caido_la_cola_lo_repite(client, api_db, servicio, monkeypatch, fallo):
+    """Sin DNS no ha salido nada de aquí: repetirlo no puede avisar dos veces."""
     ana = abrir_sesion("push-caido@example.com", client)
     navegador = servicio.navegador("caido")
     _activar(ana, navegador)
     _regla(ana, "SAP")
     _llega("EXP-CAIDO", "Soporte SAP")
     _casar()
-    navegador.estado = 503
-    with pytest.raises(RuntimeError, match="1 avisos"):
-        _repartir()
+    with monkeypatch.context() as caido:
+        if fallo == "503":
+            caido.setattr(navegador, "estado", 503)
+        else:
+            caido.setattr("services.avisos_push.pinned_https_request", pinned_https_request)
+            caido.setattr("shared.ssrf.socket.getaddrinfo", _sin_dns)
+            caido.setattr("time.sleep", lambda _s: None)
+        event_dispatch.dispatch_pending()
+        with pytest.raises(RuntimeError, match="1 avisos"):
+            enviar_pendientes()
 
-    navegador.estado = 201
     assert enviar_pendientes() == 1
     assert navegador.recibidos == [
         {
@@ -436,6 +452,85 @@ def test_de_noche_espera_a_la_manana(client, api_db, servicio, monkeypatch, ahor
     assert [f[0].astimezone(UTC).isoformat() for f in filas] == [sale]
 
 
+@pytest.mark.parametrize("de_dia", [True, False])
+def test_si_la_cola_llega_de_noche_lo_deja_para_la_manana(
+    client, api_db, servicio, monkeypatch, de_dia
+):
+    """El trabajo se encoló a tiempo, pero la cola iba con retraso o lo está repitiendo."""
+    ana = abrir_sesion("push-tarde@example.com", client)
+    navegador = servicio.navegador("tarde")
+    _activar(ana, navegador)
+    _regla(ana, "SAP")
+    _llega("TARDE", "Soporte SAP")
+    _casar()
+    event_dispatch.dispatch_pending()
+    monkeypatch.setattr(pipeline_pasos_impl, "_es_ventana_de_entrega", lambda *_: de_dia)
+
+    trabajo = SimpleNamespace(payload={"turno": "con retraso"})
+    assert worker.ejecutar_avisos_push(trabajo)["avisadas"] == int(de_dia)
+
+    assert len(navegador.recibidos) == int(de_dia)
+    with connect() as c:
+        (encolados,) = c.execute(
+            "SELECT count(*) FROM jobs WHERE tipo = %s", (jobs.TIPO_AVISOS_PUSH,)
+        ).fetchone()
+    assert encolados == int(not de_dia)
+
+
+_OTRA_CLAVE = "Otra-Clave-2027-Segura"
+
+
+@pytest.mark.parametrize(
+    "cerrar",
+    [
+        pytest.param(lambda s, _id: s.post("/auth/logout-all"), id="cerrar todas"),
+        pytest.param(lambda s, _id: s.delete("/me/sessions"), id="cerrar las demás"),
+        pytest.param(lambda s, id_: s.delete(f"/me/sessions/{id_}"), id="cerrar esa"),
+        pytest.param(
+            lambda s, _id: s.post(
+                "/auth/password/change",
+                json={"current_password": PASSWORD, "new_password": _OTRA_CLAVE},
+            ),
+            id="cambiar la contraseña",
+        ),
+    ],
+)
+@pytest.mark.parametrize("caducada", [False, True])
+def test_cerrar_a_distancia_el_movil_perdido_le_quita_los_avisos(
+    client, api_db, servicio, cerrar, caducada
+):
+    """También si su sesión ya caducó: sigue recibiendo, y por eso sigue en la lista."""
+    ana = abrir_sesion("push-perdido@example.com", client)
+    movil = abrir_sesion_de_nuevo(ana)
+    _activar(movil, servicio.navegador("perdido"))
+    if caducada:
+        with connect() as c:
+            c.execute(
+                "UPDATE sessions SET expires_at = '2026-01-01T00:00:00+00:00' WHERE token_hash IN "
+                "(SELECT session_hash FROM push_subscriptions WHERE user_id = %s)",
+                (ana.user_id,),
+            )
+        # Al usarla se cierra sola, y ni así pierde los avisos.
+        assert movil.get("/me/account").status_code == 401
+    perdida = next(s for s in exigir(ana.get("/me/sessions"))["items"] if not s["actual"])
+    assert perdida["expires_at"].startswith("2026-01-01") is caducada
+
+    assert cerrar(ana, perdida["id"]).status_code < 300
+
+    assert _dispositivos(ana) == 0
+
+
+def test_retirar_el_acceso_a_una_cuenta_le_quita_los_avisos(client, api_db, servicio, monkeypatch):
+    monkeypatch.setattr("db.access_grants.oauth_email_allowed", lambda _email: False)
+    concesion = conceder("email", "push-concedida@cliente.es")
+    ana = abrir_sesion("push-concedida@cliente.es", client)
+    _activar(ana, servicio.navegador("concedida"))
+
+    revoke_access(concesion["id"])
+
+    assert _dispositivos(ana) == 0
+
+
 def test_exportar_y_borrar_la_cuenta_se_lleva_los_dispositivos(client, api_db, servicio):
     from services.gdpr import anonymize_user_data, export_account_data
     from shared.identity import user_key_from_email
@@ -460,6 +555,20 @@ def test_un_navegador_es_de_quien_lo_activo_el_ultimo_y_hay_un_tope(client, api_
     _activar(bea, compartido)
     assert (_dispositivos(ana), _dispositivos(bea)) == (0, 1)
 
-    for numero in range(MAX_DISPOSITIVOS + 1):
+    # Sobra el que lleva más sin abrirse, aunque haya otro con la sesión más antigua.
+    for numero in range(MAX_DISPOSITIVOS):
         _activar(abrir_sesion_de_nuevo(ana), servicio.navegador(f"n{numero}"))
-    assert _dispositivos(ana) == MAX_DISPOSITIVOS
+    with connect() as c:
+        c.execute(
+            "UPDATE sessions SET last_seen_at = '2999-01-01T00:00:00+00:00' WHERE token_hash = "
+            "(SELECT session_hash FROM push_subscriptions WHERE endpoint LIKE '%%/n0')"
+        )
+    _activar(abrir_sesion_de_nuevo(ana), servicio.navegador("de-mas"))
+    with connect() as c:
+        quedan = {
+            str(fila[0]).rsplit("/", 1)[1]
+            for fila in c.execute(
+                "SELECT endpoint FROM push_subscriptions WHERE user_id = %s", (ana.user_id,)
+            ).fetchall()
+        }
+    assert quedan == {"de-mas", *(f"n{n}" for n in range(MAX_DISPOSITIVOS) if n != 1)}

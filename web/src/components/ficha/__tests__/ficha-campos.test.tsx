@@ -70,12 +70,14 @@ describe("FichaCampos", () => {
     expect(screen.queryByText("Pago a proveedores")).toBeNull();
     sinDato.unmount();
 
-    const conDato = pintar({ pago: pago(32.53) });
-    expect(screen.getByText("Paga a 33 días")).toBeInTheDocument();
+    // Redondeado a 30 escondería que pasa del máximo legal, que va al lado.
+    const conDato = pintar({ pago: pago(30.44) });
+    expect(screen.getByText("30,4 días de media")).toBeInTheDocument();
+    expect(campo("Pago a proveedores")).toHaveTextContent("desde que aprueba lo entregado, no desde la factura");
     conDato.unmount();
 
     // 0,35 días es una cifra de verdad: redondeada sería un cero.
     pintar({ pago: pago(0.35) });
-    expect(screen.getByText("Paga en menos de un día")).toBeInTheDocument();
+    expect(screen.getByText("Menos de un día de media")).toBeInTheDocument();
   });
 });

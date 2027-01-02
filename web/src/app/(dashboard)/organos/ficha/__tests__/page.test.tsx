@@ -334,7 +334,7 @@ describe("cuánto tarda en pagar", () => {
     pintar(deCuenta);
     await titulo("Aena");
     const pago = screen.getByRole("region", { name: "Cuánto tarda en pagar" });
-    expect(pago).toHaveTextContent("Paga a 33 días");
+    expect(pago).toHaveTextContent("32,5 días de media");
     expect(pago).toHaveTextContent("Ayuntamiento de Getafe, octubre de 2026, Ministerio de Hacienda");
     expect(pago).toHaveTextContent("media de toda la entidad, no de este órgano ni de un contrato");
     expect(within(pago).getByRole("link")).toHaveAttribute("href", ficha.pagos[0].fuente_url);
@@ -344,7 +344,7 @@ describe("cuánto tarda en pagar", () => {
     ficha.pagos = [];
     pintar(deCuenta);
     await titulo("Aena");
-    expect(screen.queryByText(/en pagar|Paga /)).toBeNull();
+    expect(screen.queryByText(/en pagar|días de media/)).toBeNull();
   });
 });
 

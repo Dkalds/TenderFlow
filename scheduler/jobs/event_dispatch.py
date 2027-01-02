@@ -1573,12 +1573,12 @@ def pedir_envio_push() -> None:
     la franja en que salen los resúmenes por correo. Si no se puede encolar, lo recoge la
     pasada siguiente: la campana ya está escrita.
     """
-    from db.notifications import hay_push_pendiente
+    from db.notifications import personas_con_push
     from scheduler.pipeline_pasos_impl import _es_ventana_de_entrega, _segundos_hasta_la_entrega
     from services.jobs import TIPO_AVISOS_PUSH, enqueue
 
     try:
-        if not hay_push_pendiente():
+        if not personas_con_push():
             return
         turno = now_utc()
         if not _es_ventana_de_entrega(turno):

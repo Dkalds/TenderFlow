@@ -190,10 +190,13 @@ _RAICES = (
     _RAIZ_APARTE,
 )
 
-#: Una fuente sin jerarquía la escribe en el nombre: «Osakidetza - Organización Central».
-_TRAMO_DEL_NOMBRE_RE = re.compile(r"\s+[-\u2013\u2014]\s*|\.\s+")
+#: Una fuente sin jerarquía la escribe en el nombre: «Osakidetza - Organización Central»,
+#: «Junta de Andalucía (Servicio Andaluz de Salud)».
+_TRAMO_DEL_NOMBRE_RE = re.compile(r"\s+[-\u2013\u2014]\s*|\.\s+|\s*\(")
 
 #: Cómo empieza una unidad sin personalidad propia: la paga su administración.
+#: shortcut: «Presidencia de <siglas>» pasa por unidad aunque las siglas sean de una
+#: sociedad, hasta que la jerarquía de la fuente la traiga como nodo aparte.
 _UNIDAD_RE = re.compile(
     r"^(?:(?:el|la|de|del|excmo|excma) )*(?:ministerio|(?:vice|sub)?secretari[ao]|s g |d g "
     r"|(?:sub)?direccion|(?:sub)?director|diputad[ao] foral|junta (?:de )?(?:gobierno|govern"
@@ -213,7 +216,8 @@ _ORGANISMO_RE = re.compile(
     r"|trafico|servi(?:cio|zo|cios) (?:\w+ )?(?:publico|de (?:salud|saude|empleo))"
     r"|servicio de emergencias|tributari[ao]s?|hospital|area (?:de salud|sanitaria)|radio"
     r"|television|consejo (?:superior|general|de seguridad)|comision nacional|defensor"
-    r"|(?<!direccion economica )gerencia|xerencia)\b"
+    r"|(?<!direccion economica )gerencia|xerencia|gerente|gerent"
+    r"|consejo de administracion|consell d administracio)\b"
 )
 #: Con personalidad jurídica propia: ni siquiera la cifra del organismo que tiene encima.
 _APARTE_RE = re.compile(
@@ -222,6 +226,10 @@ _APARTE_RE = re.compile(
     r"|fundacio|consorcio|consorci|universidad|universitat|mancomunidad|mancomunitat|mutua"
     r"|ente|ens|entidad|entitat|a i e|aie|camara)\b"
 )
+
+
+def _es_local(entidad: EntidadPago) -> bool:
+    return (entidad.padre or "").startswith("local")
 
 
 def _una(filas: Iterable[EntidadPago]) -> EntidadPago | None:
@@ -314,20 +322,15 @@ def elegir(organo: OrganoPublicado, filas: Sequence[EntidadPago]) -> EntidadPago
 
     textos = [_propio(nodos, i) for i in range(min(debajo, len(nodos)))]
     for i, (nodo, texto) in enumerate(zip(nodos, textos, strict=False)):
-        suyas = [
-            f
-            for f in filas
-            if f.alcance == "entidad"
-            and buscable(nodo) in f.nombres
-            and (
-                f.padre == administracion.clave
-                if administracion
-                # Sin administración a la vista solo vale un nombre único en España, y los
-                # organismos locales se llaman igual en muchos sitios.
-                else not (f.padre or "").startswith("local")
-                or (raiz == _RAIZ_APARTE and f.comunidad == donde)
-            )
-        ]
+        suyas = [f for f in filas if f.alcance == "entidad" and buscable(nodo) in f.nombres]
+        if administracion:
+            suyas = [f for f in suyas if f.padre == administracion.clave]
+        elif raiz == _RAIZ_APARTE:
+            suyas = [f for f in suyas if not _es_local(f) or f.comunidad == donde]
+        elif any(map(_es_local, suyas)):
+            # Sin administración a la vista solo vale un nombre único en España, y los
+            # organismos locales se llaman igual en muchos sitios.
+            return None
         if suyas:
             return _una(suyas)
         # «Gerencia de Mutua Navarra, Mutua de Accidentes» es un cargo de la que tiene encima.
@@ -353,8 +356,7 @@ def _mes_mas_viejo(hoy: datetime) -> str:
     return f"{total // 12}-{total % 12 + 1:02d}"
 
 
-def _pago(organo: OrganoPublicado, filas: Sequence[EntidadPago]) -> PagoAdministracion | None:
-    entidad = elegir(organo, filas)
+def _pago(entidad: EntidadPago | None) -> PagoAdministracion | None:
     if (
         entidad is None
         or entidad.dias is None
@@ -372,7 +374,9 @@ def _pago(organo: OrganoPublicado, filas: Sequence[EntidadPago]) -> PagoAdminist
 def pago_de_licitacion(id_externo: str) -> PagoAdministracion | None:
     """A cuántos días paga la administración que licita este expediente."""
     organo = repo.organo_de_licitacion(id_externo)
-    return _pago(organo, repo.con_nombre(nombres_que_busca(organo))) if organo else None
+    if organo is None:
+        return None
+    return _pago(elegir(organo, repo.con_nombre(nombres_que_busca(organo))))
 
 
 def pagos_de_organos(organo_norms: Sequence[str]) -> list[PagoAdministracion]:
@@ -381,10 +385,10 @@ def pagos_de_organos(organo_norms: Sequence[str]) -> list[PagoAdministracion]:
     filas = repo.con_nombre(
         sorted({n for suyos in publicados.values() for o in suyos for n in nombres_que_busca(o)})
     )
-    pagos: dict[str, PagoAdministracion] = {}
+    entidades: dict[str, EntidadPago] = {}
     for suyos in publicados.values():
-        de_este = {p.administracion: p for o in suyos if (p := _pago(o, filas))}
-        # Un mismo nombre en dos administraciones («Consejería de Sanidad») no es ninguna.
-        if len(de_este) == 1:
-            pagos.update(de_este)
-    return list(pagos.values())
+        # Un mismo nombre en dos administraciones («Consejería de Sanidad») no es ninguna,
+        # tampoco si solo una de las dos tiene cifra.
+        if de_este := _una(e for o in suyos if (e := elegir(o, filas))):
+            entidades[de_este.clave] = de_este
+    return [p for e in entidades.values() if (p := _pago(e))]

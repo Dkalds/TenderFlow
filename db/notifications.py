@@ -517,16 +517,18 @@ _PUSH_ENVIABLE = (
 )
 
 
-def hay_push_pendiente() -> bool:
+def personas_con_push() -> list[int]:
+    """Quién tiene algo por mandar a sus dispositivos."""
     with connect_read() as c:
-        fila = c.execute(
-            f"SELECT EXISTS (SELECT 1 FROM user_notifications n WHERE {_PUSH_ENVIABLE})"
-        ).fetchone()
-    return bool(fila and fila[0])
+        filas = c.execute(
+            "SELECT DISTINCT n.user_id FROM user_notifications n "
+            f"WHERE {_PUSH_ENVIABLE} ORDER BY n.user_id"
+        ).fetchall()
+    return [int(user_id) for (user_id,) in filas]
 
 
-def reclamar_push() -> list[PushPendiente]:
-    """Da por enviado lo pendiente y lo devuelve, para que nadie más lo mande.
+def reclamar_push(user_id: int) -> list[PushPendiente]:
+    """Da por enviado lo pendiente de esa persona y lo devuelve, para que nadie más lo mande.
 
     Se reclama antes de enviar: si el proceso muere en medio, ese aviso se queda en la
     campana y no sale dos veces.
@@ -535,18 +537,22 @@ def reclamar_push() -> list[PushPendiente]:
         filas = rows_to_dicts(
             c.execute(
                 "WITH enviadas AS (UPDATE user_notifications n SET push_at = now() "
-                f"WHERE {_PUSH_ENVIABLE} RETURNING n.*) "
+                f"WHERE {_IDENT_ID} AND {_PUSH_ENVIABLE} RETURNING n.*) "
                 "SELECT n.id, n.user_id, n.type, n.push_titulo, n.licitacion_id, "
-                f"n.organization_id, {_PURSUIT_DE_LA_ALERTA} FROM enviadas n ORDER BY n.id"
+                f"n.organization_id, {_PURSUIT_DE_LA_ALERTA} FROM enviadas n ORDER BY n.id",
+                (user_id, user_id),
             )
         )
     return typed_rows(PushPendiente, filas)
 
 
-def devolver_push(ids: list[int]) -> None:
+def devolver_push(user_id: int, ids: list[int]) -> None:
     """Lo que ningún dispositivo llegó a aceptar vuelve a estar pendiente."""
     with connect() as c:
-        c.execute("UPDATE user_notifications SET push_at = NULL WHERE id = ANY(%s)", (ids,))
+        c.execute(
+            f"UPDATE user_notifications SET push_at = NULL WHERE {_IDENT_ID} AND id = ANY(%s)",
+            (user_id, user_id, ids),
+        )
 
 
 class AvisoDeRegla(TypedDict):

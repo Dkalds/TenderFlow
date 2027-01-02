@@ -179,10 +179,11 @@ def _nombre_local(tipo: str, nombre: str) -> str:
 
 
 def _locales(hoja: ReadOnlyWorksheet, periodo: str) -> Iterator[EntidadPago]:
-    for donde, uno, otro, tipo_dependiente, dependiente, dias in _tabla(
+    for donde, provincia, uno, otro, tipo_dependiente, dependiente, dias in _tabla(
         hoja,
         (
             "comunidad autónoma",
+            "provincia",
             "tipo de entidad principal",
             "entidad principal",
             "tipo de entidad dependiente",
@@ -205,7 +206,8 @@ def _locales(hoja: ReadOnlyWorksheet, periodo: str) -> Iterator[EntidadPago]:
             dict.fromkeys(buscable(_nombre_local(tipo, _texto(f))) for f in formas if _texto(f))
         )
         conjunto = EntidadPago(
-            clave=f"local|{de}|{nombres[0]}",
+            # Hay municipios que se llaman igual en dos provincias de la misma comunidad.
+            clave=f"local|{de}|{_texto(provincia).lower()}|{nombres[0]}",
             padre=None,
             alcance="conjunto",
             comunidad=de,

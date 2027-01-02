@@ -198,6 +198,8 @@ _RUTAS_PERSONALES: tuple[str, ...] = (
     # Incluye lo que cada uno vigila en privado, con su correo.
     "/api/v1/competitive/watchlist",
     "/api/v1/radar/dismissals",
+    # Filtra por el perfil de una persona, como el scoring.
+    "/api/v1/radar/subcontratas",
 )
 
 

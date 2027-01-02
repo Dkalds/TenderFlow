@@ -36,10 +36,10 @@ datos había que deducirlas leyendo el esquema.
 | **Finalidad** | Prestar el servicio: identificar a la persona usuaria, mantener su sesión y su organización. |
 | **Base jurídica** | Ejecución de contrato (art. 6.1.b RGPD). |
 | **Categorías de interesados** | Personas usuarias registradas. |
-| **Categorías de datos** | Email, nombre, hash de contraseña (argon2/bcrypt), proveedor OAuth, secreto TOTP cifrado, marcas temporales, dirección IP y navegador de cada sesión, y las diez últimas consultas del Investigador (`consultas_recientes`, desde v176; no van a logs ni a telemetría). |
-| **Destinatarios** | Proveedor de base de datos (Supabase) y de cómputo (Render), ambos como encargados. Proveedores OIDC (Google; Microsoft cuando exista) como responsables independientes del lado de su identidad. |
+| **Categorías de datos** | Email, nombre, hash de contraseña (argon2/bcrypt), proveedor OAuth, secreto TOTP cifrado, marcas temporales, dirección IP y navegador de cada sesión, y las diez últimas consultas del Investigador (`consultas_recientes`, desde v176; no van a logs ni a telemetría). De quien activa los avisos en un dispositivo, la dirección que le da el servicio push de su navegador y las claves con que se cifra lo que se le manda (`push_subscriptions`, desde v255; no van a logs ni al export, que solo dice qué servicio es). |
+| **Destinatarios** | Proveedor de base de datos (Supabase) y de cómputo (Render), ambos como encargados. Proveedores OIDC (Google; Microsoft cuando exista) como responsables independientes del lado de su identidad. Con los avisos en el dispositivo, el servicio push de su navegador (Google, Mozilla, Apple o Microsoft; ver [subencargados](subencargados.md)). |
 | **Transferencias internacionales** | Sí, según la región del proveedor. Ver §4. |
-| **Plazo** | Mientras la cuenta exista. El borrado autoservicio (`DELETE /me`) anonimiza y borra las consultas recientes y la biblioteca de documentos personal; `access_log` se purga a los 180 días y una sesión, a los 30 de terminar. |
+| **Plazo** | Mientras la cuenta exista. El borrado autoservicio (`DELETE /me`) anonimiza y borra las consultas recientes y la biblioteca de documentos personal; `access_log` se purga a los 180 días y una sesión, a los 30 de terminar. El dispositivo de los avisos se borra al desactivarlos, al cerrar su sesión, cuando su servicio push dice que ya no existe o con la sesión caducada. |
 | **Medidas de seguridad** | Cifrado en tránsito y en reposo, CSRF firmado con HMAC, scopes por API key, rate limiting, auditoría encadenada por SHA-256. |
 
 ### 2.2 Solicitudes de acceso desde la superficie pública
