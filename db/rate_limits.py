@@ -77,6 +77,28 @@ def check_rate_limit_db(
         return abierto_si_falla
 
 
+def segundos_hasta_hueco(key: str, *, max_calls: int, window_seconds: float) -> float | None:
+    """Cuánto falta para que quepa otra llamada en la ventana deslizante de ``key``.
+
+    Cabe cuando caduca la ``max_calls``-ésima más reciente. ``0.0`` si ya cabe y
+    ``None`` si no se pudo mirar.
+    """
+    now = time.time()
+    try:
+        from db.database import connect_read
+
+        with connect_read() as conn:
+            fila = conn.execute(
+                "SELECT ts FROM rate_limits WHERE key = %s AND ts >= %s "
+                "ORDER BY ts DESC OFFSET %s LIMIT 1",
+                [key, now - window_seconds, max_calls - 1],
+            ).fetchone()
+    except Exception:
+        log.warning("segundos_hasta_hueco_db_error", key=key, exc_info=True)
+        return None
+    return 0.0 if fila is None else max(0.0, float(fila[0]) + window_seconds - now)
+
+
 def record_failed_login(
     client_key: str,
     *,

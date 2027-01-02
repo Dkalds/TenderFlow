@@ -157,6 +157,21 @@ def _entrar_en_enfriamiento(cliente: redis.Redis | None) -> None:
             log.debug("ratelimit_redis_close_failed", exc_info=True)
 
 
+def segundos_hasta_hueco_redis(key: str, *, max_calls: int, window_seconds: float) -> float | None:
+    """Versión Redis de :func:`db.rate_limits.segundos_hasta_hueco`; ``None`` si no contesta."""
+    client = _get_client()
+    if client is None:
+        return None
+    puesto = max_calls - 1
+    try:
+        fila = client.zrevrange(f"{PREFIJO_CLAVE}{key}", puesto, puesto, withscores=True)
+    except Exception as exc:
+        log.warning("ratelimit_redis_op_failed", error=str(exc), reintento_en_s=ENFRIAMIENTO_S)
+        _entrar_en_enfriamiento(client)
+        return None
+    return max(0.0, float(fila[0][1]) + window_seconds - time.time()) if fila else 0.0
+
+
 def check_rate_limit_redis(
     key: str,
     *,

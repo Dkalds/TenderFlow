@@ -19,11 +19,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from db.repositories.documentos import DocumentosRepository
+from db.repositories.investigador import Ambito
 from db.repositories.licitaciones import LicitacionRepository
 from services.rag.context import rank_by_question
 from shared.palabras_clave import extract_keywords
 
-__all__ = ["MAX_CHARS_FRAGMENTO", "Fragmento", "fragmentos_de_pliego"]
+__all__ = ["MAX_CHARS_FRAGMENTO", "Fragmento", "FragmentosDePliego", "fragmentos_de_pliego"]
 
 #: Tope del texto de cada fragmento devuelto.
 MAX_CHARS_FRAGMENTO = 1_500
@@ -42,6 +43,15 @@ class Fragmento:
     tipo: str | None
     pagina: int | None
     texto: str
+
+
+@dataclass(frozen=True)
+class FragmentosDePliego:
+    """Los fragmentos encontrados y si hubo que dejar coincidencias sin puntuar."""
+
+    fragmentos: list[Fragmento]
+    #: Casaban más de los que se puntúan: alguno de fuera podría ser más relevante.
+    recortado: bool = False
 
 
 def _repo_documentos() -> DocumentosRepository:
@@ -69,22 +79,28 @@ def _clave_chunk(chunk: dict[str, Any]) -> tuple[object, object]:
     return (chunk.get("documento_id"), chunk.get("chunk_index"))
 
 
-def _buscar_chunks_fts(pregunta: str, *, id_externo: str | None, limite: int) -> list[Fragmento]:
+def _buscar_chunks_fts(
+    pregunta: str, *, id_externo: str | None, limite: int, ambito: Ambito | None
+) -> FragmentosDePliego:
     """FTS directo sobre ``documento_chunks`` (con relajación OR si faltan resultados)."""
     buscar = _repo_documentos().search_chunks_fts
-    filas = buscar(pregunta, licitacion_id=id_externo, limit=limite)
+    filas = buscar(pregunta, licitacion_id=id_externo, limit=limite, ambito=ambito)
     claves = extract_keywords(pregunta)
     if len(filas) < limite and len(claves) > 1:
         # Si la consulta con todos los términos devolvió menos del límite (o nada),
         # completamos con cualquiera de las palabras clave sin repetir chunks.
         vistos = {_clave_chunk(f) for f in filas}
-        extra = buscar(" or ".join(claves), licitacion_id=id_externo, limit=limite)
+        extra = buscar(" or ".join(claves), licitacion_id=id_externo, limit=limite, ambito=ambito)
         filas = filas + [f for f in extra if _clave_chunk(f) not in vistos]
-    return [
-        _a_fragmento(str(f.get("licitacion_id") or id_externo or ""), f)
-        for f in filas[:limite]
-        if str(f.get("texto") or "").strip()
-    ]
+    filas = filas[:limite]
+    return FragmentosDePliego(
+        [
+            _a_fragmento(str(f.get("licitacion_id") or id_externo or ""), f)
+            for f in filas
+            if str(f.get("texto") or "").strip()
+        ],
+        recortado=any(f.get("recortado") for f in filas),
+    )
 
 
 def _ordenados(pregunta: str, id_externo: str) -> list[Fragmento]:
@@ -99,9 +115,15 @@ def _ordenados(pregunta: str, id_externo: str) -> list[Fragmento]:
 
 
 def fragmentos_de_pliego(
-    pregunta: str, *, id_externo: str | None = None, limite: int = 10
-) -> list[Fragmento]:
+    pregunta: str,
+    *,
+    id_externo: str | None = None,
+    limite: int = 10,
+    ambito: Ambito | None = None,
+) -> FragmentosDePliego:
     """Los ``limite`` fragmentos de pliego más relevantes para ``pregunta``.
+
+    ``ambito`` acota en qué expedientes se busca; con ``id_externo`` no se aplica.
 
     1. Busca primero en el índice FTS de ``documento_chunks`` (en el expediente
        si ``id_externo`` está fijado, o en todo el corpus de pliegos si no).
@@ -111,21 +133,25 @@ def fragmentos_de_pliego(
        mezcla sus chunks por rango.
     """
     if limite < 1:
-        return []
-    por_fts = _buscar_chunks_fts(pregunta, id_externo=id_externo, limite=limite)
-    if por_fts:
+        return FragmentosDePliego([])
+    por_fts = _buscar_chunks_fts(pregunta, id_externo=id_externo, limite=limite, ambito=ambito)
+    if por_fts.fragmentos:
         return por_fts
     if id_externo is not None:
-        return _ordenados(pregunta, id_externo)[:limite]
+        return FragmentosDePliego(_ordenados(pregunta, id_externo)[:limite])
+    return FragmentosDePliego(_por_el_anuncio(pregunta, limite, ambito))
 
+
+def _por_el_anuncio(pregunta: str, limite: int, ambito: Ambito | None) -> list[Fragmento]:
+    """Los fragmentos de los expedientes cuyo anuncio casa con ``pregunta``, mezclados."""
     repo = _repo_licitaciones()
-    filas = repo.search_fts_docs(pregunta, limit=_MAX_EXPEDIENTES)
+    filas = repo.search_fts_docs(pregunta, limit=_MAX_EXPEDIENTES, ambito=ambito)
     claves = extract_keywords(pregunta)
     if not filas and len(claves) > 1:
         # La búsqueda exige todos los términos; una pregunta en lenguaje natural
         # rara vez los reúne. Segunda pasada con cualquiera de ellos (``or`` de
         # ``websearch_to_tsquery``): el rango premia a quien casa con más.
-        filas = repo.search_fts_docs(" or ".join(claves), limit=_MAX_EXPEDIENTES)
+        filas = repo.search_fts_docs(" or ".join(claves), limit=_MAX_EXPEDIENTES, ambito=ambito)
     por_expediente = [_ordenados(pregunta, str(f["id_externo"])) for f in filas]
     mezclados: list[Fragmento] = []
     for rango in range(max((len(lista) for lista in por_expediente), default=0)):

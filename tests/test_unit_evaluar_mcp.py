@@ -161,6 +161,89 @@ def ev_modelo() -> str:
     return DEFAULT_MODEL
 
 
+# -- los modelos con los que se conectan los clientes --------------------------
+
+
+async def test_a_openai_no_se_le_mandan_los_parametros_de_nvidia() -> None:
+    llm = LlmGuionizado(_dice("RESPUESTA: 4"))
+    async with Client(_servidor([])) as mcp:
+        (fila,) = await ev.evaluar(llm, "gpt-6-luna", mcp, [("¿Cuántas?", "4")])
+    assert fila["acierto"]
+    # Los suyos que razonan rechazan `max_tokens` y la temperatura (`openai_provider`).
+    assert not {"max_tokens", "temperature", "extra_body"} & llm.peticiones[0].keys()
+    assert llm.peticiones[0]["max_completion_tokens"] > ev.MAX_TOKENS
+
+
+class ClaudeGuionizado:
+    """Doble del cliente ``anthropic``: cada paso es ``(stop_reason, bloques)``."""
+
+    def __init__(self, *pasos: tuple[str, list[SimpleNamespace]]) -> None:
+        self._pasos = list(pasos)
+        self.peticiones: list[dict[str, Any]] = []
+        self.messages = self
+
+    async def create(self, **peticion: Any) -> Any:
+        self.peticiones.append({**peticion, "messages": list(peticion["messages"])})
+        motivo, bloques = self._pasos.pop(0)
+        return SimpleNamespace(stop_reason=motivo, content=bloques)
+
+
+def _usa(id_: str, nombre: str, **argumentos: str) -> SimpleNamespace:
+    return SimpleNamespace(type="tool_use", id=id_, name=nombre, input=argumentos)
+
+
+async def test_claude_responde_usando_las_tools_del_servidor() -> None:
+    llamadas: list[str] = []
+    pide = [
+        SimpleNamespace(type="thinking", thinking="", signature="f"),
+        _usa("t1", "ofertas", expediente="20/2026"),
+        _usa("t2", "consultar_sql_clientes", sql="SELECT 1"),
+    ]
+    llm = ClaudeGuionizado(
+        ("tool_use", pide),
+        ("end_turn", [SimpleNamespace(type="text", text="Son cuatro.\nRESPUESTA: 4")]),
+    )
+    async with Client(_servidor(llamadas)) as mcp:
+        (fila,) = await ev.evaluar(llm, "claude-haiku-5-5", mcp, [("¿Cuántas?", "4")])
+    assert fila["acierto"] and llamadas == ["20/2026"]
+
+    primera, segunda = llm.peticiones
+    assert [t["name"] for t in primera["tools"]] == ["ofertas"]
+    assert primera["tools"][0]["input_schema"]["required"] == ["expediente"]
+    # Lo que dijo vuelve entero: la API rechaza un razonamiento quitado o cambiado.
+    assert segunda["messages"][1] == {"role": "assistant", "content": pide}
+    # Los resultados de una vuelta van juntos, en un solo mensaje.
+    (ofertas, clientes) = segunda["messages"][2]["content"]
+    assert (ofertas["tool_use_id"], clientes["tool_use_id"]) == ("t1", "t2")
+    assert ofertas["content"].startswith("4 ofertas") and "no existe" in clientes["content"]
+
+
+async def test_si_claude_se_niega_no_cuenta_como_que_el_servidor_empeoro() -> None:
+    async with Client(_servidor([])) as mcp:
+        (fila,) = await ev.evaluar(
+            ClaudeGuionizado(("refusal", [])), "claude-haiku-5-5", mcp, [("a", "4")]
+        )
+    assert "se negó" in fila["error"]
+
+
+def test_cada_modelo_va_a_su_proveedor(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "o")
+    monkeypatch.setenv("NVIDIA_API_KEY", "n")
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    openai, nvidia = ev.cliente_llm("gpt-6-luna"), ev.cliente_llm(ev_modelo())
+    assert (openai.api_key, openai.base_url.host) == ("o", "api.openai.com")
+    assert (nvidia.api_key, nvidia.base_url.host) == ("n", "integrate.api.nvidia.com")
+
+
+def test_un_modelo_de_nadie_se_dice_antes_de_empezar(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("MCP_TOKEN", "t")
+    with pytest.raises(SystemExit):
+        ev.main(["--model", "gemini"])
+    assert "gemini" in capsys.readouterr().err
+
+
 # -- la línea de comandos ----------------------------------------------------
 
 

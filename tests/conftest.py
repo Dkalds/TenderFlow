@@ -361,6 +361,7 @@ def _clear_service_data_caches():
 
     El vector de cada consulta también se recuerda, y cada test pone el suyo.
     """
+    from mcp_server.tools.frescura import olvidar as olvidar_frescura
     from services.analytics.organos_lista import olvidar_listas
     from services.analytics.scoring_signals import clear_scoring_signals_cache
     from services.investigador.search_engine import codificar_consulta
@@ -378,6 +379,7 @@ def _clear_service_data_caches():
     olvidar_listas()
     olvidar_certificaciones()
     olvidar_fuera_de_plazo()
+    olvidar_frescura()
     yield
     clear_scoring_signals_cache()
     clear_historico_cache()

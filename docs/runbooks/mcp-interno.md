@@ -183,8 +183,8 @@ Los callbacks de Claude (`claude.ai`, `claude.com`) y el loopback (`localhost`,
 > existe (404).
 
 El mismo servicio atiende un segundo servidor MCP para clientes en
-`https://<host>/equipo/mcp`: seis herramientas de lectura sobre **una**
-organización, sin SQL ni esquema. Caso de uso: CU-50.
+`https://<host>/equipo/mcp`: herramientas de lectura sobre **una** organización y
+sobre el mercado, sin SQL ni esquema. Caso de uso: CU-50.
 
 0. **El paso 6, hecho** (lo está desde el 2026-12-30). En prod, con un rol que se salta la RLS, el servicio no
    arranca con `MCP_CLIENTES_ENABLED` encendido.
@@ -193,7 +193,8 @@ organización, sin SQL ni esquema. Caso de uso: CU-50.
    `/.well-known/oauth-protected-resource/equipo/mcp`.
 2. Conectar una cuenta propia **que no sea admin** y ver que el asistente lista
    `mi_agenda`, `mis_oportunidades`, `vencimientos_cartera`, `buscar_licitaciones`,
-   `buscar_en_pliegos` y `ficha_licitacion`, y ninguna más.
+   `buscar_en_pliegos`, `ficha_licitacion`, `similares`, `ficha_empresa`,
+   `ficha_organo` y `vencimientos_mercado`, y ninguna más.
 3. Solo entonces, en `tenderflow-api`: `MCP_CLIENTES_ENABLED=true` y
    `MCP_PUBLIC_URL` (la misma del MCP). Desde ese momento sale en Mi perfil › Mi
    cuenta, Conexiones.
@@ -336,7 +337,7 @@ de uvicorn está apagado a propósito (sección 7). Las alertas `McpDown`,
 | Una tool de dominio responde «La consulta tardó más de 15 s y se cortó» | El mismo techo en el pool de la app (`TECHO_SENTENCIA_MS` en `mcp_server/envoltura.py`): tiene 2 conexiones y dos llamadas lentas lo agotarían | Acotar con filtros o con el `id_externo`; si se repite, es un índice o un cambio en su repositorio |
 | `25006` (read-only) | Se intentó escribir; está bloqueado a propósito | — |
 | Error de conexión / agotado el pool (`couldn't get a connection`) | El pool llega a 3 conexiones por instancia y el rol tiene `CONNECTION LIMIT 8`, para que quepan las dos instancias de un deploy. `too many connections for role` en el log: algo más está usando el rol, o el pooler tarda en soltar las de una instancia que ya cerró | Esperar; si es continuo, mirar `pg_stat_activity` por `usename = 'tenderflow_mcp'` |
-| Llamadas con error de cuota | 60/min y 1 000/día por usuario. En `/equipo/mcp`: 30/min y 300/día por persona y organización, y 1 000/día por organización | El mensaje dice cuánto esperar |
+| Llamadas con error de cuota | Ventanas deslizantes, no días naturales. Por usuario: 60/min y, en 24 h, 1 000 con cada asistente conectado (`client_id`) y 3 000 entre todos. En `/equipo/mcp`: 30/min y 300 en 24 h por persona y organización, y 1 000 en 24 h por organización | El mensaje dice qué cupo se llenó y cuándo cabe la siguiente consulta. Las cuotas están en `mcp_server/envoltura.py::_cuotas` |
 | `/equipo/mcp` responde 404 | `MCP_CLIENTES_ENABLED` no está en el servicio MCP | Paso 5 |
 | Un cliente recibe 401 en `/equipo/mcp` con el token recién emitido | Ya no es miembro activo de esa organización, su cuenta está desactivada o perdió el acceso con Google; o usa un token de `/mcp`, que no es intercambiable | Mirar su membresía; `mcp.login_denegado` trae `clientes_apagado`, `sin_organizacion` u `organizacion_ajena` si falló al conectar |
 | Una tool responde «Error interno» y `mcp_audit_log` trae `error = "interno: SalidaFueraDeEsquema"` | Lo que devolvió no casa con su `outputSchema` (el `TypedDict` `Salida*` de `mcp_server/tools/`); el log `mcp_tool_error_interno` lista los campos | Ajustar el `TypedDict` a la forma real; lo cubre `tests/test_mcp_servidor_integration.py` |
@@ -447,6 +448,9 @@ lo que está sin marcar sigue pendiente:
 - [ ] Desde que hay una séptima, `consultar_sql_clientes`: el conector la lista, y
       `SELECT count(*) FROM users` da `42501` por `consultar_sql` y un número por ella.
       No marcar «permitir siempre» en esa: el permiso por llamada es su función.
+- [ ] Desde el 2027-01-02 lista también `similares`, `ficha_empresa`, `ficha_organo` y
+      `vencimientos_mercado`, y las respuestas de mercado traen `datos_hasta`. Mirar en
+      «Medir el uso» el P95 de `buscar_licitaciones` antes y después: el criterio cambió.
 - [x] Un `consultar_sql` real devuelve filas y corre como `tenderflow_mcp` con
       `transaction_read_only = on`; uno muy lento corta a los 15 s con `57014`.
 - [ ] Su fila `mcp.consultar_sql` aparece en `mcp_audit_log` con el SQL.
@@ -465,12 +469,26 @@ lo que está sin marcar sigue pendiente:
 - [ ] Probar `mcp_revocar.py` con la cuenta de prueba: el siguiente refresh del
       cliente falla y vuelve a pedir login.
 
-### Pasar la evaluación (`mcp_server/evaluacion.xml`)
+### Pasar la evaluación
 
-Diez preguntas con respuesta verificada sobre datos de producción. Se pasan
-tras cambiar el glosario, la descripción de una tool o lo que devuelve, y se
-comparan con la pasada anterior. Es un informe, no un gate, y cuesta llamadas al
-modelo.
+Tras cambiar el glosario, la descripción de una tool o lo que devuelve. Son dos, las
+dos a mano: informan, no bloquean, y cuestan llamadas al modelo.
+
+**Las herramientas de cliente**, sobre una organización inventada en el Postgres de
+pruebas. No hace falta token ni despliegue:
+
+```bash
+make eval-mcp-cliente                            # el modelo del producto
+make eval-mcp-cliente MODELO=claude-haiku-5-5    # u otro de Claude u OpenAI
+```
+
+Un cliente conecta Claude o ChatGPT, no el modelo del producto: antes de abrirlo, se
+pasa con uno de cada. Piden `ANTHROPIC_API_KEY` (y `pip install "anthropic<2"`) u
+`OPENAI_API_KEY`, y se pagan. CI comprueba sin modelo que las respuestas siguen saliendo
+de las herramientas (`tests/eval/test_eval_mcp_cliente.py`).
+
+**Las de administración** (`mcp_server/evaluacion.xml`): diez preguntas con respuesta
+verificada sobre datos de producción, que se comparan con la pasada anterior.
 
 1. Sacar un access token (vale una hora) con el MCP Inspector, como en la lista de
    arriba, con un admin: aparece en el panel de autenticación.
@@ -481,7 +499,8 @@ modelo.
    ```
 
    Tras desplegar el cambio, con `--contra antes.json`: sale con 1 si falla una
-   pregunta que antes acertaba. Usa el modelo del producto (NVIDIA NIM) y no le da
+   pregunta que antes acertaba. Usa el modelo del producto (NVIDIA NIM), o el de
+   `--model`, y no le da
    `consultar_sql_clientes`: al proveedor solo le llegan datos de mercado. El modelo
    no contesta siempre igual: una pregunta que cambia se repite antes de tocar nada.
 

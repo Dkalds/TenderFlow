@@ -187,8 +187,13 @@ eval-clasificacion:  ## Eval manual del prompt «¿es TI?» con el LLM real: est
 	python scripts/eval_clasificacion_llm.py $(ARGS)
 
 .PHONY: eval-mcp
-eval-mcp:  ## Eval del MCP desplegado con el LLM real (requiere MCP_TOKEN y NVIDIA_API_KEY; ARGS="--contra antes.json")
+eval-mcp:  ## Eval del MCP desplegado con el LLM real (requiere MCP_TOKEN y la clave del modelo; ARGS="--contra antes.json")
 	python scripts/evaluar_mcp.py $(ARGS)
+
+# Sin MODELO, el del producto. Los datos son inventados: no sale nada de ningún cliente.
+.PHONY: eval-mcp-cliente
+eval-mcp-cliente:  ## Examen de las tools de cliente del MCP con un LLM real (requiere TEST_DATABASE_URL y la clave del modelo; MODELO=...)
+	EVAL_MCP_MODELO="$(MODELO)" python -m pytest tests/eval/test_eval_mcp_cliente.py -k de_verdad -s -q --show-capture=no
 
 .PHONY: eval-investigador
 eval-investigador:  ## Examen del Investigador con el LLM real (requiere DATABASE_URL y NVIDIA_API_KEY; ARGS="--pasadas 3")

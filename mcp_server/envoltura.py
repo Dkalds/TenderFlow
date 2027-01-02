@@ -6,10 +6,11 @@ y ``services/``; :func:`herramienta` les pone lo que exige el servidor:
 1. **Identidad**: ``user_id`` sale del ``subject`` del access token que validó
    el middleware del SDK (``get_access_token``). Sin token no se ejecuta nada.
 2. **Rate limit** por usuario (``services.rate_limiting``): 60 llamadas por
-   minuto (``mcp:min:<id>``) y 1 000 por día (``mcp:dia:<id>``). Lo aplica
-   :func:`limitar_llamada`, que el servidor llama al entrar en ``call_tool``
-   para que cuente **cada intento**, también los que el SDK rechaza antes de
-   llegar a la tool (argumentos fuera de esquema, tool inexistente).
+   minuto y, en 24 h, 1 000 con cada asistente conectado y 3 000 entre todos
+   (:func:`_cuotas`). Lo aplica :func:`limitar_llamada`, que el servidor llama
+   al entrar en ``call_tool`` para que cuente **cada intento**, también los que
+   el SDK rechaza antes de llegar a la tool (argumentos fuera de esquema, tool
+   inexistente). Quien se pasa lee qué cupo llenó y cuándo cabe otra llamada.
 3. **Ejecución** en el threadpool (``anyio.to_thread``): las tools hacen E/S
    bloqueante (psycopg) y no pueden ocupar el bucle de eventos. Sus lecturas
    por el pool de la app llevan un techo de 15 s (``techo_de_sentencia``), el
@@ -38,7 +39,7 @@ y ``services/``; :func:`herramienta` les pone lo que exige el servidor:
 
 En el **perfil de cliente** (:mod:`mcp_server.perfiles`) cambian tres cosas: la
 tool corre bajo ``tenant_scope`` de la organización del token y con la credencial
-atada a ella; las cuotas son otras (:data:`LIMITES_CLIENTE`), por persona y
+atada a ella; las cuotas son otras (:func:`_cuotas`), por persona y
 organización y además por organización; y la auditoría lleva la organización y no
 guarda el texto libre que escribió el cliente (:data:`_ARGS_AUDITABLES_CLIENTE`),
 porque ``mcp_audit_log`` se lee con el SQL libre de administración.
@@ -53,9 +54,10 @@ from __future__ import annotations
 import functools
 import inspect
 import json
+import math
 import time
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Annotated, ParamSpec
+from typing import Annotated, NamedTuple, ParamSpec
 
 import anyio
 import anyio.to_thread
@@ -80,25 +82,27 @@ log = get_logger(__name__)
 
 P = ParamSpec("P")
 
-#: ``(ventana, máximo de llamadas, segundos, pista)`` por usuario (Global Constraints).
-LIMITES: tuple[tuple[str, int, int, str], ...] = (
-    ("min", 60, 60, "espera 60 s"),
-    ("dia", 1_000, 86_400, "inténtalo mañana"),
-)
-#: Los mismos campos para un token de cliente, por persona **y** organización.
-LIMITES_CLIENTE: tuple[tuple[str, int, int, str], ...] = (
-    ("min", 30, 60, "espera 60 s"),
-    ("dia", 300, 86_400, "inténtalo mañana"),
-)
-#: ``(máximo, segundos, pista)`` de toda la organización junta. Se cuenta después
-#: que la de la persona: quien agota la suya no gasta la de sus compañeros.
-LIMITE_ORGANIZACION = (1_000, 86_400, "tu organización ha agotado las consultas de hoy")
+_MINUTO_S = 60
+_DIA_S = 86_400
+
+
+class Cuota(NamedTuple):
+    """Un cupo de llamadas en una ventana deslizante."""
+
+    clave: str
+    maximo: int
+    segundos: int
+    #: Sigue al número en el mensaje: «1.000 <ambito>».
+    ambito: str
+
+
 #: Argumentos de cliente que se auditan tal cual. Lo que no está aquí es texto libre
 #: (o una tool nueva): se guarda solo cuánto ocupaba.
 _ARGS_AUDITABLES_CLIENTE = frozenset(
     {
         "id_externo",
         "oportunidad_id",
+        "empresa_id",
         "estado",
         "ccaa",
         "tecnologia",
@@ -227,28 +231,70 @@ def _identidad_cliente() -> IdentidadCliente | None:
     return IdentidadCliente(_usuario(), acceso.concesion.organization_id)
 
 
-def _cuotas(user_id: int) -> list[tuple[str, int, int, str]]:
-    """``(clave, máximo, segundos, pista)`` que gastan las llamadas de este token, en orden."""
+def _cuotas(user_id: int) -> list[Cuota]:
+    """Los cupos que gasta cada llamada de este token, en orden: el compartido va el último.
+
+    Así, quien agota el suyo no gasta el de los demás.
+    """
     cliente = _identidad_cliente()
     if cliente is None:
-        return [(f"mcp:{v}:{user_id}", maximo, s, pista) for v, maximo, s, pista in LIMITES]
+        acceso = get_access_token()
+        asistente = acceso.client_id if acceso is not None else ""
+        return [
+            Cuota(f"mcp:min:{user_id}", 60, _MINUTO_S, "por minuto"),
+            Cuota(f"mcp:dia:{user_id}:{asistente}", 1_000, _DIA_S, "cada 24 h con este asistente"),
+            # Volver a conectar puede dar otro `client_id`: sin este tope, también otro cupo.
+            Cuota(f"mcp:dia:{user_id}", 3_000, _DIA_S, "cada 24 h entre todos tus asistentes"),
+        ]
     org = cliente.organization_id
     return [
-        *((f"mcp:cliente:{v}:{org}:{user_id}", m, s, pista) for v, m, s, pista in LIMITES_CLIENTE),
-        (f"mcp:organizacion:dia:{org}", *LIMITE_ORGANIZACION),
+        Cuota(f"mcp:cliente:min:{org}:{user_id}", 30, _MINUTO_S, "por minuto"),
+        Cuota(f"mcp:cliente:dia:{org}:{user_id}", 300, _DIA_S, "cada 24 h"),
+        Cuota(f"mcp:organizacion:dia:{org}", 1_000, _DIA_S, "cada 24 h para toda tu organización"),
     ]
 
 
+def _pista_de_cuota(cuota: Cuota, espera: float | None) -> str:
+    """Qué cupo se llenó y cuándo cabe otra llamada."""
+    limite = f"el límite es de {cuota.maximo:,} ".replace(",", ".") + cuota.ambito
+    if espera is None:
+        return f"{limite}. Espera un minuto y reintenta."
+    segundos = math.ceil(espera)
+    if segundos <= 0:
+        return f"{limite}. La siguiente ya cabe: reintenta."
+    if segundos < 60:
+        cuanto = f"{segundos} s"
+    else:
+        horas, minutos = divmod(math.ceil(segundos / 60), 60)
+        cuanto = " ".join(f"{n} {u}" for n, u in ((horas, "h"), (minutos, "min")) if n)
+    return f"{limite}. La siguiente cabe dentro de {cuanto}."
+
+
 async def _limitar(user_id: int) -> tuple[str, ErrorHerramienta] | None:
-    """La primera cuota que se supera y su error, o ``None`` si la llamada cabe."""
+    """El primer cupo que se supera y su error, o ``None`` si la llamada cabe."""
     limiter = get_rate_limiter()
-    for clave, maximo, segundos, pista in _cuotas(user_id):
-        # `check` hace E/S (Redis o Postgres): al threadpool, como el resto.
+    for cuota in _cuotas(user_id):
+        # `check` y `espera` hacen E/S (Redis o Postgres): al threadpool, como el resto.
         permitido = await anyio.to_thread.run_sync(
-            functools.partial(limiter.check, clave, max_calls=maximo, window_seconds=segundos)
+            functools.partial(
+                limiter.check,
+                cuota.clave,
+                max_calls=cuota.maximo,
+                window_seconds=cuota.segundos,
+            )
         )
         if not permitido:
-            return clave, ErrorHerramienta("Límite de uso alcanzado", pista)
+            espera = await anyio.to_thread.run_sync(
+                functools.partial(
+                    limiter.espera,
+                    cuota.clave,
+                    max_calls=cuota.maximo,
+                    window_seconds=cuota.segundos,
+                )
+            )
+            return cuota.clave, ErrorHerramienta(
+                "Límite de uso alcanzado", _pista_de_cuota(cuota, espera)
+            )
     return None
 
 
@@ -300,7 +346,7 @@ def _contar_filas(resultado: Mapping[str, JSONValue]) -> int | None:
     n = resultado.get("n_filas")
     if isinstance(n, int) and not isinstance(n, bool):
         return n
-    for clave in ("resultados", "fragmentos"):
+    for clave in ("resultados", "fragmentos", "similares"):
         lista = resultado.get(clave)
         if isinstance(lista, list):
             return len(lista)

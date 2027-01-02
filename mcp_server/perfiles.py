@@ -38,30 +38,24 @@ RUTA_MCP = "/mcp"
 #: ``MCP_PUBLIC_URL`` en desarrollo si no está configurada (en prod aborta el arranque).
 _URL_LOCAL = "http://localhost:8080"
 
-#: Qué herramientas puede registrar, listar y ejecutar cada servidor. Las tres de
-#: licitaciones están en los dos, con implementaciones distintas.
+#: Las que solo leen datos públicos del mercado, en los dos servidores. Las tres de
+#: ``dominio.py`` cambian de descripción en el de clientes; las de ``mercado.py``, no.
+DE_MERCADO = frozenset(
+    {
+        "buscar_licitaciones",
+        "buscar_en_pliegos",
+        "ficha_licitacion",
+        "similares",
+        "ficha_empresa",
+        "ficha_organo",
+        "vencimientos_mercado",
+    }
+)
+#: Qué herramientas puede registrar, listar y ejecutar cada servidor.
 HERRAMIENTAS_POR_PERFIL: Mapping[Perfil, frozenset[str]] = {
-    "admin": frozenset(
-        {
-            "describir_esquema",
-            "describir_tabla",
-            "consultar_sql",
-            "consultar_sql_clientes",
-            "buscar_licitaciones",
-            "buscar_en_pliegos",
-            "ficha_licitacion",
-        }
-    ),
-    "cliente": frozenset(
-        {
-            "buscar_licitaciones",
-            "buscar_en_pliegos",
-            "ficha_licitacion",
-            "mis_oportunidades",
-            "mi_agenda",
-            "vencimientos_cartera",
-        }
-    ),
+    "admin": DE_MERCADO
+    | {"describir_esquema", "describir_tabla", "consultar_sql", "consultar_sql_clientes"},
+    "cliente": DE_MERCADO | {"mis_oportunidades", "mi_agenda", "vencimientos_cartera"},
 }
 
 

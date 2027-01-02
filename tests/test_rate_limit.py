@@ -225,6 +225,32 @@ def test_si_falla_la_retirada_de_la_denegada_sigue_denegada(redis_falso) -> None
     assert redis_falso.call_count == 1
 
 
+@pytest.mark.parametrize(
+    ("enesima", "espera"),
+    [([(b"m", 1_000.0)], 40.0), ([], 0.0)],
+    ids=["ventana-llena", "ya-hay-hueco"],
+)
+def test_redis_dice_cuando_vuelve_a_haber_hueco(
+    monkeypatch, redis_falso, enesima: list[tuple[bytes, float]], espera: float
+) -> None:
+    """Cabe otra cuando caduca la enésima más reciente, no cuando se vacía la ventana."""
+    reloj = MagicMock()
+    reloj.time.return_value, reloj.monotonic.return_value = 1_020.0, 1.0
+    monkeypatch.setattr(rl_redis, "time", reloj)
+    cliente = redis_falso.return_value
+    cliente.zrevrange.return_value = enesima
+
+    assert RedisRateLimiter().espera("k", max_calls=3, window_seconds=60) == espera
+    cliente.zrevrange.assert_called_once_with("rl:k", 2, 2, withscores=True)
+
+
+def test_la_espera_sale_de_la_bd_si_redis_no_contesta(redis_falso) -> None:
+    redis_falso.return_value.zrevrange.side_effect = RedisTimeoutError("timeout")
+    with patch("db.rate_limits.segundos_hasta_hueco", return_value=7.0) as en_bd:
+        assert RedisRateLimiter().espera("k", max_calls=3, window_seconds=60) == 7.0
+    en_bd.assert_called_once_with("k", max_calls=3, window_seconds=60)
+
+
 def test_mientras_otro_hilo_conecta_no_se_espera(redis_falso) -> None:
     """Va a la BD en vez de esperar el timeout del otro hilo."""
     with rl_redis._lock:
@@ -239,6 +265,24 @@ def test_los_fallos_de_login_se_cuentan(tmp_db) -> None:
     assert [record_failed_login("cliente") for _ in range(2)] == [1, 2]
     # Por debajo del máximo no hay bloqueo ni segundos de espera que anunciar.
     assert is_login_locked_out("cliente", max_attempts=5) == (False, 0.0)
+
+
+def test_la_bd_dice_cuando_vuelve_a_haber_hueco(tmp_db) -> None:
+    limiter = DbRateLimiter()
+    assert limiter.espera("k", max_calls=2, window_seconds=600) == 0.0
+    ahora = time.time()
+    with connect() as c:
+        # La de hace 500 s ya no es la que estorba: había una de más (tope rebajado).
+        for hace in (500, 300, 100):
+            c.execute("INSERT INTO rate_limits (key, ts) VALUES (%s, %s)", ("k", ahora - hace))
+
+    assert limiter.check("k", max_calls=2, window_seconds=600) is False
+    assert limiter.espera("k", max_calls=2, window_seconds=600) == pytest.approx(300, abs=5)
+
+
+def test_sin_bd_la_espera_no_se_sabe() -> None:
+    with patch("db.database.connect_read", side_effect=RuntimeError("pool agotado")):
+        assert DbRateLimiter().espera("k", max_calls=2, window_seconds=600) is None
 
 
 def test_la_limpieza_borra_lo_caducado_y_respeta_lo_vigente(tmp_db) -> None:

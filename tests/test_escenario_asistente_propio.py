@@ -10,20 +10,27 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from db.upsert import Adjudicacion, replace_adjudicaciones_batch
+from services.entity_resolution import resolve_unlinked_adjudicaciones
 from tests.asistente import URL_MCP, Asistente, servidor_mcp
 from tests.concesiones import conceder
+from tests.empresas_comun import SL
 from tests.escenarios import abrir_sesion, sembrar_licitacion
 from tests.recorridos import abrir_oportunidad, crear_equipo, mover, presentar
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
-SEIS = {
+HERRAMIENTAS = {
     "mi_agenda",
     "mis_oportunidades",
     "vencimientos_cartera",
     "buscar_licitaciones",
     "buscar_en_pliegos",
     "ficha_licitacion",
+    "similares",
+    "ficha_empresa",
+    "ficha_organo",
+    "vencimientos_mercado",
 }
 
 
@@ -41,6 +48,16 @@ def test_cu50_conectar_preguntar_y_desconectar(
         fecha_inicio=_en_dias(-300)[:10],
         fecha_fin=_en_dias(90)[:10],
     )
+    sembrar_licitacion("EXP-CU50-AJENA", "Programa de nóminas", fecha_fin=_en_dias(60)[:10])
+    alfa = Adjudicacion(
+        licitacion_id="EXP-CU50-AJENA",
+        nombre="ALFA CONSULTORIA SL",
+        nif=SL,
+        importe_adjudicado=40_000.0,
+        fecha_adjudicacion=_en_dias(-300)[:10],
+    )
+    replace_adjudicaciones_batch({"EXP-CU50-AJENA": [alfa]})
+    resolve_unlinked_adjudicaciones()
     persona = abrir_sesion("cu50-persona@example.com", client)
     conceder("email", persona.email)
     oid = crear_equipo(persona, "Preventa SAP")
@@ -61,7 +78,7 @@ def test_cu50_conectar_preguntar_y_desconectar(
         claude.conectar(persona.email, oid)
         # Antes de aprobar, la pantalla dijo qué organización, qué sale y hacia dónde.
         assert "Preventa SAP" in claude.pantalla and "claude.ai" in claude.pantalla
-        assert claude.herramientas() == SEIS
+        assert claude.herramientas() == HERRAMIENTAS
 
         # «¿Qué me vence esta semana?»
         semana = claude.preguntar("mi_agenda", dias=7)
@@ -77,6 +94,12 @@ def test_cu50_conectar_preguntar_y_desconectar(
         # «¿Qué contratos se nos acaban?»
         (contrato,) = claude.preguntar("vencimientos_cartera", meses=6)["resultados"]
         assert contrato["id_externo"] == "EXP-CU50-GANADA"
+
+        # «¿Qué contratos de otros vencen, y quién los tiene? ¿Qué más gana ese?»
+        (ajeno,) = claude.preguntar("vencimientos_mercado", texto="nóminas")["resultados"]
+        assert (ajeno["id_externo"], ajeno["empresa"]) == ("EXP-CU50-AJENA", "ALFA CONSULTORIA SL")
+        rival = claude.preguntar("ficha_empresa", empresa=str(ajeno["empresa_id"]))["ficha"]
+        assert rival["totales"]["contratos"] == 1
 
         todo = str(claude.preguntar("mis_oportunidades")) + str(semana)
         assert "EXP-CU50" in todo

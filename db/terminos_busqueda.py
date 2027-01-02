@@ -493,6 +493,23 @@ def texto_libre_sql(alias: str, frase: str) -> tuple[str, list[object]]:
     return "(" + " OR ".join(opciones) + ")", params
 
 
+def alguno_de(terminos: Terminos) -> str:
+    """La expresión de ``websearch_to_tsquery`` con que puntuar lo que ya casa.
+
+    Basta **cualquiera** de los términos o de sus variantes: con todos a la vez, lo
+    que :func:`casa_con_todos_sql` admite por el órgano o por un sinónimo no puntuaría.
+    """
+    if terminos.con_operadores:
+        return terminos.texto
+    formas = [
+        forma
+        for termino in terminos.palabras
+        for forma in (termino, forma_acentuada(termino), *variantes_de(termino))
+        if forma
+    ]
+    return " or ".join(f'"{forma}"' for forma in formas)
+
+
 def a_core(condicion: str, params: Sequence[object]) -> TextClause:
     """La misma condición como cláusula de SQLAlchemy Core.
 

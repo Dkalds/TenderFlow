@@ -14,7 +14,7 @@ de las tools.
 
 from __future__ import annotations
 
-from typing import Annotated, NotRequired, TypedDict
+from typing import Annotated
 
 from pydantic import Field, JsonValue
 
@@ -26,12 +26,13 @@ from db.consulta_libre import (
     explicar_select,
 )
 from mcp_server.tools import ErrorHerramienta
+from mcp_server.tools.frescura import SalidaDeMercado
 
 #: Lo más largo que se admite, y se audita, como ``motivo``.
 MAX_CHARS_MOTIVO = 300
 
 
-class SalidaConsulta(TypedDict):
+class SalidaConsulta(SalidaDeMercado):
     """Lo que devuelve ``consultar_sql`` (y el ``ejemplo`` de ``describir_tabla``)."""
 
     columnas: list[str]
@@ -39,7 +40,6 @@ class SalidaConsulta(TypedDict):
     n_filas: int
     truncado: bool
     duracion_ms: int
-    contenido_no_confiable: NotRequired[bool]
 
 
 def error_de_consulta(exc: ErrorConsulta) -> ErrorHerramienta:

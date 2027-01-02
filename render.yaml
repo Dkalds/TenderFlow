@@ -396,8 +396,8 @@ services:
         value: /healthz
       # La de `tenderflow_mcp_app`, no la de la API (docs/runbooks/mcp-interno.md,
       # paso 6): tablas OAuth (`mcp_oauth_*`), usuarios, auditoría
-      # **y las tres tools de dominio** (`buscar_licitaciones`,
-      # `buscar_en_pliegos`, `ficha_licitacion`), que leen datos de negocio con
+      # **y las tools de dominio y de mercado** (`mcp_server/tools/dominio.py` y
+      # `mercado.py`), que leen datos de negocio con
       # los repositorios de la app: SQL fijo, sin texto del LLM. El SQL libre
       # (`consultar_sql`) y las tools de esquema van solo por `MCP_DATABASE_URL`.
       - key: DATABASE_URL
@@ -436,8 +436,8 @@ services:
         sync: false
       - key: SIGNING_KEY
         sync: false
-      # Cuota por usuario (60/min, 1 000/día) y nonce del estado OAuth. Sin
-      # Redis cada reinicio los olvida.
+      # Cuotas por usuario y por asistente (`mcp_server/envoltura.py`) y nonce del
+      # estado OAuth. Sin Redis cada reinicio los olvida.
       - key: REDIS_URL
         sync: false
       - key: REDIS_PASSWORD

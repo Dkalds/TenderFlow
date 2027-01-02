@@ -1119,7 +1119,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Pega la URL en el asistente, entra con Google con el mismo correo y elige **una**
   organización. Antes de aprobar ve qué datos salen y hacia dónde.
 - Después pregunta con sus palabras: qué vence esta semana, en qué fase están sus
-  oportunidades, qué contratos se acaban, qué pide un pliego. Todo es consulta.
+  oportunidades, qué contratos se acaban, qué pide un pliego. También por el mercado:
+  quién tiene hoy un contrato, qué gana un competidor, a quién le compra un órgano y
+  qué contratos de otros vencen. Todo es consulta.
 - No salen los precios de las ofertas, los motivos de las decisiones, los
   comentarios, los documentos ni quién lleva cada cosa.
 - La conexión se ve en Mi cuenta, con su fecha, y se desconecta ahí. También se corta
