@@ -13,8 +13,9 @@ import {
   type Columna,
   type Filtros,
 } from "../filtros";
+import { escalaDe } from "../escalas";
 import { escribirFiltros, leerFiltros, PARAMETROS_FILTROS } from "../filtros-url";
-import { casillasDe, escalaDe, repartoDe, tramoEntre, tramoMovido, valoresALaVista, valoresDe } from "../repartos";
+import { casillasDe, repartoDe, tramoEntre, tramoMovido, valoresALaVista, valoresDe } from "../repartos";
 import { FILAS, HOY, ids, LUGARES } from "./fixtures";
 
 const quedan = (filtros: Filtros, salvo?: Columna) => ids(FILAS.filter((f) => pasa(f, filtros, salvo)));

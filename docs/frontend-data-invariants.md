@@ -79,8 +79,8 @@ donde aplique); los charts siguen siendo "top-N".
 
 **Lo que no es este anti-patrón:** contar y repartir en el navegador un conjunto que
 la API entregó **entero**. Es lo que hace Licitaciones con lo que está en plazo
-(`GET /licitaciones/en-plazo`; para lo demás está `/licitaciones/fuera-de-plazo`), con las condiciones de la
-[revisión del ADR-014](adr/ADR-014-integridad-analitica-frontend.md#revisión-2026-12-31-filtrar-en-el-navegador-un-conjunto-entero).
+(`GET /licitaciones/en-plazo`) y con lo demás (`GET /licitaciones/fuera-de-plazo`), con las
+condiciones de la [revisión del ADR-014](adr/ADR-014-integridad-analitica-frontend.md#revisión-2026-12-31-filtrar-en-el-navegador-un-conjunto-entero).
 
 ### 3 — Estado de usuario en `localStorage` cuando necesita servidor
 

@@ -1,12 +1,25 @@
 import { describe, expect, it } from "vitest";
+import { PLAZOS } from "@/lib/plazo-licitaciones";
 import { atajosDe } from "../atajos";
-import { COLUMNAS, DIMENSION, DIMENSIONES, MAGNITUD, MAGNITUDES, porFamilias } from "../catalogo";
+import { aplica, COLUMNAS, DIMENSION, DIMENSIONES, MAGNITUD, MAGNITUDES, porFamilias } from "../catalogo";
 import { csvDeLista } from "../csv";
 import { estadoDeConsulta } from "../estado";
-import { aFila, conSinDato, conTramo, conValor, pasa, SIN_DATO, SIN_FILTROS, type Filtros } from "../filtros";
+import {
+  aFila,
+  conSinDato,
+  conTramo,
+  conValor,
+  diaDeNumero,
+  diaNumero,
+  pasa,
+  SIN_DATO,
+  SIN_FILTROS,
+  type Filtros,
+} from "../filtros";
+import { escalaDe } from "../escalas";
 import { escribirFiltros, leerFiltros, PARAMETROS_FILTROS } from "../filtros-url";
 import type { RotuloValor } from "../orden";
-import { casillasDe, escalaDe, repartoDe, tramoEntre } from "../repartos";
+import { casillasDe, repartoDe, tramoEntre } from "../repartos";
 import { enCorto, enSingular, trozos } from "../titular";
 import { COMPLETA, fila, HOY } from "./fixtures";
 
@@ -32,19 +45,22 @@ describe("cada columna", () => {
     expect(quedan(conValor(SIN_FILTROS, d, SIN_DATO, "solo"))).toEqual(["v"]);
   });
 
-  it.each(MAGNITUDES)("«%s» se acota, y su reparto dice lo mismo que el filtro que deja", (m) => {
-    const escala = escalaDe(m, HOY, [TODA], String);
-    const { total, sinDato } = repartoDe([TODA, VACIA], SIN_FILTROS, m, escala);
-    expect(total.reduce((a, b) => a + b) + sinDato).toBe(2);
-    total.forEach((n, i) => {
-      const tramo = tramoEntre(escala, i, i);
-      expect([i, casillasDe(escala, tramo)]).toEqual([i, [i, i]]);
-      const suyas = [TODA, VACIA].filter((f) => pasa(f, conTramo(SIN_FILTROS, m, tramo)));
-      expect([i, suyas.length]).toEqual([i, n]);
+  describe.each(PLAZOS)("con las %s a la vista", (plazo) => {
+    it.each(MAGNITUDES)("«%s» se acota, y su reparto dice lo mismo que el filtro que deja", (m) => {
+      const escala = escalaDe(m, HOY, [TODA], String, plazo);
+      const { total, sinDato } = repartoDe([TODA, VACIA], SIN_FILTROS, m, escala);
+      expect(total.reduce((a, b) => a + b) + sinDato).toBe(2);
+      total.forEach((n, i) => {
+        const tramo = tramoEntre(escala, i, i);
+        expect([i, casillasDe(escala, tramo)]).toEqual([i, [i, i]]);
+        const suyas = [TODA, VACIA].filter((f) => pasa(f, conTramo(SIN_FILTROS, m, tramo)));
+        expect([i, suyas.length]).toEqual([i, n]);
+      });
+      for (const [nombre, tramo] of atajosDe(m, HOY, plazo)) {
+        const dicho = trozos(conTramo(SIN_FILTROS, m, tramo), rotulo, HOY, undefined, plazo);
+        expect([nombre, dicho]).toEqual([nombre, [expect.anything()]]);
+      }
     });
-    for (const [nombre, tramo] of atajosDe(m, HOY)) {
-      expect([nombre, trozos(conTramo(SIN_FILTROS, m, tramo), rotulo, HOY)]).toEqual([nombre, [expect.anything()]]);
-    }
   });
 
   it("todas viajan en la URL y vuelven iguales, sin repetir parámetro", () => {
@@ -76,6 +92,33 @@ describe("cada columna", () => {
     expect(celda("Certificaciones")).toBe("ENS · ISO 27001 · ISO 9001");
     expect(celda("Inicio del contrato")).toBe("2027-03-01");
     expect(celda("Prórroga")).toBe("Prorrogable");
+    expect(celda("Adjudicatario")).toBe("Uno, S.L. · Dos, S.A.");
+    expect(celda("Importe adjudicado (€)")).toBe("80000");
+    expect(celda("Ofertas")).toBe("4");
+  });
+
+  it("el Score y la baja esperada son de las abiertas; cómo acabó, de las cerradas; con todas, todo", () => {
+    const solo = (plazo: "abiertas" | "cerradas") => COLUMNAS.filter((c) => !aplica(c, plazo));
+    expect(solo("cerradas")).toEqual(["baja", "score"]);
+    expect(solo("abiertas")).toEqual(["adjudicatario", "adjudicado", "baja_real", "ofertas", "pyme", "adjudicacion"]);
+    expect(COLUMNAS.every((c) => aplica(c, "todas"))).toBe(true);
+  });
+
+  it("con las cerradas, las fechas se reparten por trimestres iguales hasta hoy", () => {
+    const { cortes, ejes, resto } = escalaDe("cierre", HOY, [], String, "cerradas");
+    expect(resto).toBe(false);
+    expect(cortes.slice(1, 4).map((dia) => diaDeNumero(dia))).toEqual(["2021-01-01", "2021-04-01", "2021-07-01"]);
+    expect(diaDeNumero(cortes.at(-2)!)).toBe("2026-10-01");
+    expect(ejes.map(({ rotulo: eje }) => eje)).toEqual(["2021", "2024", "hoy"]);
+    // Con todas, lo que queda por cerrar va detrás de hoy.
+    expect(escalaDe("cierre", HOY, [], String, "todas").cortes.slice(-3)).toEqual([HOY, HOY + 15, Infinity]);
+  });
+
+  it("el primer día de un trimestre, hoy no abre dos tramos", () => {
+    const primero = diaNumero("2027-01-01")!;
+    const { cortes, xs, ejes } = escalaDe("cierre", primero, [], String, "todas");
+    expect(new Set(cortes).size).toBe(cortes.length);
+    expect(ejes.at(-1)).toEqual({ x: xs[cortes.indexOf(primero)], rotulo: "hoy" });
   });
 });
 
@@ -138,13 +181,34 @@ describe("dicha en el titular", () => {
     ["fin_hasta=2027-12-31", "que terminan hasta el 31 dic 2027"],
     ["prorroga=si", "de contrato prorrogable"],
     ["sin_prorroga=si", "sin contar las de contrato prorrogable"],
+    ["adjudicatario=Uno, S.L.|Dos, S.A.", "adjudicadas a Uno, S.L. o Dos, S.A."],
+    ["sin_adjudicatario=-", "con adjudicatario"],
+    ["adjudicado_min=100000", "adjudicadas por 100 mil € o más"],
+    ["baja_real_min=20", "con baja real de 20% o más"],
+    ["ofertas_min=1&ofertas_max=1", "con 1 oferta"],
+    ["ofertas_max=3", "con hasta 3 ofertas"],
+    ["pyme=si", "que ganó una empresa pyme"],
+    ["sin_pyme=si", "sin contar las que ganó una empresa pyme"],
+    ["adjudicacion_desde=2026-12-01", "adjudicadas desde el 1 dic"],
   ])("«%s» → «%s»", (consulta, frase) => {
     expect(dice(consulta)).toBe(frase);
+  });
+
+  it("entre las cerradas se habla en pasado, y antes de hoy sí hay cierres", () => {
+    const cierre = (consulta: string, plazo: "cerradas" | "todas") =>
+      trozos(filtrosDe(consulta), rotulo, HOY, undefined, plazo).map(({ union, texto }) => `${union} ${texto}`);
+    expect(cierre("cierre_desde=2025-01-01&cierre_hasta=2025-12-31", "cerradas")).toEqual([
+      "con cierre del 1 ene 2025 al 31 dic 2025",
+    ]);
+    expect(cierre("cierre_hasta=2026-12-31", "todas")).toEqual(["con cierre hasta el 31 dic"]);
   });
 
   it("con una sola, la frase va en singular", () => {
     const uniones = [...DIMENSIONES.flatMap((d) => DIMENSION[d].union), ...MAGNITUDES.map((m) => MAGNITUD[m].union)];
     expect([...new Set(uniones.filter((union) => enSingular(union) !== union).map(enSingular))].sort()).toEqual([
+      "adjudicada",
+      "adjudicada a",
+      "adjudicada por",
       "llegada a Outvey",
       "publicada",
       "que cierra",

@@ -1,8 +1,7 @@
 /*
- * Módulo propio y sin dependencias: lo importa el modelo de la tabla de
- * Detalle, que también corre en el prefetch de servidor (`detalle/_lib/prefetch.ts`).
- * Desde `lib/export.ts` arrastraba `lib/toast` y, con él, Sonner como referencia
- * de cliente en el First Load de /detalle.
+ * Módulo propio y sin dependencias: lo importa el CSV de Licitaciones
+ * (`detalle/_lib/csv.ts`). Desde `lib/export.ts` arrastraba `lib/toast` y, con él,
+ * Sonner como referencia de cliente en el First Load de /detalle.
  */
 
 /** Lo que quita `quitar_no_xml` de `shared/export_safety.py`, el CSV de servidor. */

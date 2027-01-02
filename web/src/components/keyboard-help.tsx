@@ -1,11 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { EJEMPLOS } from "@/app/(dashboard)/detalle/_lib/en-plazo/ejemplos";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { NUMBER_SHORTCUTS } from "@/hooks/use-keyboard-shortcuts";
-import { pideHistorico } from "@/lib/modo-licitaciones";
 import { useUiStore } from "@/lib/ui-store";
 import { Kbd } from "@/components/ui/kbd";
 
@@ -26,9 +25,6 @@ const LICITACIONES_SHORTCUTS: ShortcutRow[] = [
   { keys: ["K"], description: "Subir a la anterior" },
   { keys: ["⏎"], description: "Abrir la ficha" },
   { keys: ["S"], description: "Seguir; queda en Mi Watchlist" },
-];
-/** El histórico ordena por una columna y no deshace. */
-const SOLO_EN_PLAZO: ShortcutRow[] = [
   { keys: ["Mayús", "clic"], description: "Ordenar también por esa columna" },
   { keys: ["Ctrl", "Z"], description: "Deshacer el último cambio de la lista" },
 ];
@@ -73,9 +69,7 @@ function Group({ title, rows }: { title: string; rows: ShortcutRow[] }) {
 export function KeyboardHelp() {
   const open = useUiStore((s) => s.shortcutsHelpOpen);
   const setOpen = useUiStore((s) => s.setShortcutsHelpOpen);
-  const search = useSearchParams();
   const enLicitaciones = usePathname() === "/detalle";
-  const enPlazo = enLicitaciones && !pideHistorico((param) => search.get(param));
 
   const navigation: ShortcutRow[] = NUMBER_SHORTCUTS.map((shortcut) => ({
     keys: [shortcut.key],
@@ -90,13 +84,8 @@ export function KeyboardHelp() {
           Los atajos de una sola tecla no actúan mientras escribes en un campo o navegas dentro de un menú.
         </DialogDescription>
         <div className="mt-5 space-y-5">
+          {enLicitaciones && <Group title="En Licitaciones" rows={LICITACIONES_SHORTCUTS} />}
           {enLicitaciones && (
-            <Group
-              title="En Licitaciones"
-              rows={enPlazo ? [...LICITACIONES_SHORTCUTS, ...SOLO_EN_PLAZO] : LICITACIONES_SHORTCUTS}
-            />
-          )}
-          {enPlazo && (
             <section className="space-y-2">
               <h3 className="text-tf-meta text-muted-foreground font-semibold">Frases para filtrar</h3>
               <ul className="text-tf-body text-muted-foreground space-y-1">

@@ -1,16 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { parseAsString, useQueryStates } from "nuqs";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
+import type { Plazo } from "@/lib/plazo-licitaciones";
 import { diaISO } from "@/lib/utils";
-import { DIMENSION } from "../_lib/en-plazo/catalogo";
+import { aplica, COLUMNAS, DIMENSION } from "../_lib/en-plazo/catalogo";
 import { SIN_CIFRA } from "../_lib/en-plazo/columna";
-import { escribirEstado, leerEstado, PARAMETROS, type Estado, type Params } from "../_lib/en-plazo/estado";
+import {
+  conPlazo,
+  escribirEstado,
+  leerEstado,
+  loQueAplica,
+  PARAMETROS,
+  type Estado,
+  type Params,
+} from "../_lib/en-plazo/estado";
 import {
   diaNumero,
+  filtrada,
   SIN_DATO,
-  sinLasQueFaltan,
+  sinColumnas,
   type Columna,
   type Dimension,
   type Filtros,
@@ -34,17 +44,26 @@ export interface Emergente {
   contenido: Contenido;
 }
 
-/** Todo lo que comparten la banda, la cabecera, las filas y los menús de la lista en plazo. */
+/** Todo lo que comparten la banda, la cabecera, las filas y los menús de la lista. */
 export interface Mesa extends EnPlazo {
   /** Hoy, en días desde 1970. */
   hoy: number;
   rotulo: RotuloValor;
+  /** La vista, sin el orden, el grupo ni las columnas que no valen para este plazo. Sus filtros, todos los de la URL. */
   estado: Estado;
-  /** Los que se ven aplicados: los de la URL o, al arrastrar, los que quedarían. Sin los de las columnas que `faltan`. */
+  /**
+   * Los que se ven aplicados: los de la URL o, al arrastrar, los que quedarían. Sin los de
+   * las columnas que `faltan` ni los `sobrantes`.
+   */
   filtros: Filtros;
+  /** Las columnas con un filtro que no vale para este plazo: el Score, en las cerradas. */
+  sobrantes: readonly Columna[];
   /** Cambia algo de la vista. Se puede deshacer, y si es un filtro, también con «Atrás». */
   cambiar: (parcial: Partial<Estado>) => void;
-  filtrar: (filtros: Filtros) => void;
+  /** Pone estos filtros y, si se dice, enseña otro plazo. */
+  filtrar: (filtros: Filtros, plazo?: Plazo) => void;
+  /** Sustituye los filtros que se acaban de poner, sin contar como otro cambio: ni «Atrás» ni «Deshacer» paran entre medias. */
+  rectificar: (filtros: Filtros) => void;
   /** Enseña unos filtros sin aplicarlos todavía; `null` vuelve a los de la URL. */
   probar: (filtros: Filtros | null) => void;
   /** Sin nada que deshacer (o rehacer), `null`. */
@@ -82,7 +101,7 @@ function useRotulo({ gruposCpv, faltan }: EnPlazo): RotuloValor {
 }
 
 const mismos = (a: Params, b: Params) => JSON.stringify(a) === JSON.stringify(b);
-const otrosFiltros = (a: Params, b: Params) => PARAMETROS_FILTROS.some((p) => a[p] !== b[p]);
+const otrosFiltros = (a: Params, b: Params) => [...PARAMETROS_FILTROS, "plazo"].some((p) => a[p] !== b[p]);
 
 /** Ctrl+Z y Ctrl+Mayús+Z, salvo mientras se escribe: ahí son del campo. */
 function useTeclasDeshacer(deshacer: (() => void) | null, rehacer: (() => void) | null) {
@@ -102,7 +121,8 @@ function useTeclasDeshacer(deshacer: (() => void) | null, rehacer: (() => void) 
 export function useMesa(): Mesa {
   const [hoy] = useState(() => diaNumero(diaISO())!);
   const [params, setParams] = useQueryStates(PARSERS, { history: "replace", shallow: true });
-  const estado = useMemo(() => leerEstado((p) => params[p]), [params]);
+  const deLaUrl = useMemo(() => leerEstado((p) => params[p]), [params]);
+  const estado = useMemo(() => loQueAplica(deLaUrl), [deLaUrl]);
   const [prueba, probar] = useState<Filtros | null>(null);
   const [{ antes, despues }, setPasos] = useState<{ antes: readonly Params[]; despues: readonly Params[] }>({
     antes: [],
@@ -112,10 +132,11 @@ export function useMesa(): Mesa {
   const [retomado, setRetomado] = useState({ texto: "", vez: 0 });
 
   // Quien guarda `cambiar` para después (el «Deshacer» de un aviso) parte de lo que haya entonces.
-  const alDia = useRef(estado);
-  useEffect(() => {
-    alDia.current = estado;
-  }, [estado]);
+  const alDia = useRef(deLaUrl);
+  // Antes que los efectos de los componentes de dentro, que también cambian filtros.
+  useLayoutEffect(() => {
+    alDia.current = deLaUrl;
+  }, [deLaUrl]);
 
   /** Cuándo se apuntó en el historial del navegador el último cambio de filtro. */
   const apuntado = useRef(-Infinity);
@@ -142,7 +163,11 @@ export function useMesa(): Mesa {
     },
     [ir],
   );
-  const filtrar = useCallback((filtros: Filtros) => cambiar({ filtros }), [cambiar]);
+  const filtrar = useCallback(
+    (filtros: Filtros, plazo?: Plazo) => cambiar(plazo ? conPlazo(alDia.current, plazo, hoy, filtros) : { filtros }),
+    [cambiar, hoy],
+  );
+  const rectificar = useCallback((filtros: Filtros) => ir(escribirEstado({ ...alDia.current, filtros }), false), [ir]);
 
   // La hoja de filtros del móvil: «Atrás» la cierra, y lo que se filtra dentro es un solo paso del historial.
   const alAbrirHoja = useRef<Params>({});
@@ -172,7 +197,7 @@ export function useMesa(): Mesa {
   }, []);
 
   // «Atrás» ya ha podido volver a un paso: ese no cuenta como algo que deshacer.
-  const actual = escribirEstado(estado);
+  const actual = escribirEstado(deLaUrl);
   const ultimo = antes.findLastIndex((paso) => !mismos(paso, actual));
   const proximo = despues.findIndex((paso) => !mismos(paso, actual));
   const volverA = (paso: Params) => {
@@ -202,19 +227,29 @@ export function useMesa(): Mesa {
   }, []);
   const cerrar = useCallback(() => setEmergente(null), []);
 
-  const enPlazo = useEnPlazo(estado.filtros);
+  const { plazo } = estado;
+  const enPlazo = useEnPlazo(estado.filtros, plazo, hoy);
   const rotulo = useRotulo(enPlazo);
   const { faltan } = enPlazo;
-  const filtros = useMemo(() => sinLasQueFaltan(prueba ?? estado.filtros, faltan), [prueba, estado.filtros, faltan]);
+  const sobrantes = useMemo(
+    () => COLUMNAS.filter((c) => !aplica(c, plazo) && filtrada(estado.filtros, c)),
+    [plazo, estado.filtros],
+  );
+  const filtros = useMemo(
+    () => sinColumnas(prueba ?? estado.filtros, [...faltan, ...sobrantes]),
+    [prueba, estado.filtros, faltan, sobrantes],
+  );
 
   return {
     ...enPlazo,
     hoy,
+    sobrantes,
     rotulo,
     estado,
     filtros,
     cambiar,
     filtrar,
+    rectificar,
     probar,
     deshacer,
     rehacer,

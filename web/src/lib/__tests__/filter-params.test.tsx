@@ -11,7 +11,6 @@ import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
 
-import { contarFiltros } from "@/app/(dashboard)/detalle/_hooks/use-busqueda-listado";
 import { useFilterParams } from "@/lib/filters";
 import { filterParamsFromSearch, filtersToParams } from "@/lib/filter-params";
 
@@ -53,9 +52,4 @@ it("filtersToParams omite los filtros vacíos y los del listado que la pantalla 
   const rango = { desde: null, hasta: null };
   const vacio = { q: "", rango, estados: [], ccaas: [], tecnologias: [], importeMin: null, soloAbiertas: false };
   expect(filtersToParams(vacio)).toEqual({});
-});
-
-it("contarFiltros cuenta el periodo una vez aunque viaje en dos parámetros", () => {
-  expect(contarFiltros({ fecha_desde: "2026-01-01", fecha_hasta: "2026-06-30", provincia: "Sevilla" })).toBe(2);
-  expect(contarFiltros({})).toBe(0);
 });

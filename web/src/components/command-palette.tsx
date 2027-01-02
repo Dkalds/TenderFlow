@@ -16,7 +16,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { Command } from "cmdk";
 import { toast } from "@/lib/toast";
@@ -36,7 +36,7 @@ import { useUiStore } from "@/lib/ui-store";
 import { useAccesoEspacios } from "@/hooks/use-acceso-espacios";
 import { useDensity } from "@/lib/density";
 import { useFilterParams, useWithFilters } from "@/lib/filters";
-import { hrefHistorico } from "@/lib/enlaces-licitaciones";
+import { hrefTodas } from "@/lib/plazo-licitaciones";
 import { buildExportUrl, triggerDownload } from "@/lib/export";
 import { registrarEvento } from "@/lib/analytics";
 import {
@@ -168,6 +168,8 @@ function CommandPaletteInner() {
   const acceso = useAccesoEspacios();
   const withFilters = useWithFilters();
   const filterParams = useFilterParams();
+  // Licitaciones filtra por más cosas de las que sabe exportar la API: su CSV se baja desde la propia pantalla.
+  const conExportar = usePathname() !== "/detalle";
   const [search, setSearch] = React.useState("");
   const dialogRef = React.useRef<HTMLDivElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -372,7 +374,7 @@ function CommandPaletteInner() {
                     if (sinCoincidencias) {
                       registrarEvento("busqueda_realizada", { superficie: "paleta", con_resultados: "no" });
                     }
-                    run(() => router.push(hrefHistorico({ q: idQuery })));
+                    run(() => router.push(hrefTodas({ q: idQuery })));
                   }}
                   className={FILA}
                 >
@@ -486,28 +488,26 @@ function CommandPaletteInner() {
                 <IconoSeguir className={ICONO_FILA} aria-hidden="true" />
                 Crear regla de watchlist con estos filtros
               </Command.Item>
-              <Command.Item
-                value="exportar csv vista actual"
-                onSelect={() =>
-                  run(() => void triggerDownload(buildExportUrl("/api/v1/exports/download", "csv", filterParams)))
-                }
-                className={FILA}
-              >
-                <IconoExportar className={ICONO_FILA} aria-hidden="true" />
-                Exportar CSV (vista actual)
-              </Command.Item>
-              <Command.Item
-                value="exportar excel xlsx vista actual"
-                onSelect={() =>
-                  // `excel` es el valor que declara la API; `xlsx` es sólo la
-                  // extensión del fichero y devolvía un 422.
-                  run(() => void triggerDownload(buildExportUrl("/api/v1/exports/download", "excel", filterParams)))
-                }
-                className={FILA}
-              >
-                <IconoExportar className={ICONO_FILA} aria-hidden="true" />
-                Exportar Excel (vista actual)
-              </Command.Item>
+              {/* `excel` es el valor que declara la API; `xlsx` es sólo la extensión del fichero y devolvía un 422. */}
+              {conExportar &&
+                (
+                  [
+                    { formato: "csv", nombre: "CSV", value: "exportar csv vista actual" },
+                    { formato: "excel", nombre: "Excel", value: "exportar excel xlsx vista actual" },
+                  ] as const
+                ).map(({ formato, nombre, value }) => (
+                  <Command.Item
+                    key={formato}
+                    value={value}
+                    onSelect={() =>
+                      run(() => void triggerDownload(buildExportUrl("/api/v1/exports/download", formato, filterParams)))
+                    }
+                    className={FILA}
+                  >
+                    <IconoExportar className={ICONO_FILA} aria-hidden="true" />
+                    Exportar {nombre} (vista actual)
+                  </Command.Item>
+                ))}
               <Command.Item
                 value="copiar enlace con filtros link"
                 onSelect={() =>

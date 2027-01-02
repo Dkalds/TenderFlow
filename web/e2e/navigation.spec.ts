@@ -57,9 +57,9 @@ test.describe("Con sesión", () => {
   });
 
   test("la barra de ámbito cuenta las licitaciones sembradas", async ({ page }) => {
-    // En el histórico: lo que está en plazo no lleva barra y, desde `md`, el Resumen
-    // no pinta el recuento.
-    await page.goto("/detalle?historico=1");
+    // En Competencia: Licitaciones no lleva barra y, desde `md`, el Resumen no pinta
+    // el recuento.
+    await page.goto("/competencia");
     // `visible`: el recuento va también en la fila de la barra de móvil, que a
     // este ancho está oculta.
     const barra = page.locator('[data-slot="barra-ambito"]');

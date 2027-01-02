@@ -12,7 +12,7 @@ const { apiGet, registrarEvento, acceso, push, setTheme, writeText, filtros } = 
   push: vi.fn(),
   setTheme: vi.fn(),
   writeText: vi.fn(),
-  filtros: { activos: {} as Record<string, string> },
+  filtros: { activos: {} as Record<string, string>, ruta: "/mercado" },
 }));
 vi.mock("@/lib/api-client", () => ({ apiGet }));
 vi.mock("@/lib/analytics", async (importOriginal) => ({
@@ -28,7 +28,7 @@ vi.mock("@/hooks/use-organization", () => ({
     data: [{ id: 7, name: "Acme", role: acceso.rol, is_personal: false }],
   }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => filtros.ruta }));
 vi.mock("next-themes", () => ({ useTheme: () => ({ theme: "light", setTheme }) }));
 vi.mock("@/hooks/use-admin", () => ({ useAdmin: () => acceso.admin }));
 vi.mock("@/lib/filters", () => ({ useWithFilters: () => (p: string) => p, useFilterParams: () => filtros.activos }));
@@ -41,7 +41,7 @@ import { formatCompactCurrency } from "@/lib/utils";
 beforeEach(() => {
   vi.resetAllMocks();
   useUiStore.setState({ commandOpen: false, savedViewsOpen: false });
-  filtros.activos = {};
+  Object.assign(filtros, { activos: {}, ruta: "/mercado" });
   Object.assign(acceso, { admin: true, rol: "member" });
   Object.assign(navigator, { clipboard: { writeText } });
 });
@@ -194,6 +194,13 @@ describe("CommandPalette — Acciones con filtros", () => {
     expect(searchParams.get("q")).toBe("obras");
   });
 
+  it("en Licitaciones no ofrece exportar: bajaría otras que las que se ven", () => {
+    filtros.ruta = "/detalle";
+    abrir({ ccaa: "Madrid" });
+    expect(screen.getByText("Guardar vista actual")).toBeInTheDocument();
+    expect(screen.queryByText(/^Exportar/)).not.toBeInTheDocument();
+  });
+
   it("«Copiar enlace con filtros» copia la URL y lo dice", async () => {
     writeText.mockResolvedValueOnce(undefined);
     abrir({ q: "obras" });
@@ -320,7 +327,7 @@ describe("CommandPalette — búsqueda global", () => {
     expect(aviso).toHaveTextContent("Sin organización activa no se buscan oportunidades.");
 
     pulsar(/en licitaciones/);
-    expect(push).toHaveBeenCalledWith("/detalle?q=zzzz&historico=1");
+    expect(push).toHaveBeenCalledWith("/detalle?q=zzzz&plazo=todas");
     expect(registrarEvento).toHaveBeenCalledWith("busqueda_realizada", { superficie: "paleta", con_resultados: "no" });
   });
 

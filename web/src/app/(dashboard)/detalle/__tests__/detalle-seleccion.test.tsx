@@ -1,6 +1,6 @@
 /**
  * La barra flotante de selección. En móvil la cabecera de la tabla no se pinta,
- * así que «seleccionar todas las filas de la página» vive aquí, solo por debajo
+ * así que «seleccionar todas las que se ven» vive aquí, solo por debajo
  * de `md`: en escritorio ya lo da la casilla de la cabecera.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -8,13 +8,13 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { DetalleSeleccion } from "../_components/detalle-seleccion";
 
-function pintar(seleccionadas: number, todasLaPagina = false) {
-  const onAlternarPagina = vi.fn();
+function pintar(seleccionadas: number, todasMarcadas = false) {
+  const onAlternarTodas = vi.fn();
   render(
     <DetalleSeleccion
       seleccionadas={seleccionadas}
-      todasLaPagina={todasLaPagina}
-      onAlternarPagina={onAlternarPagina}
+      todasMarcadas={todasMarcadas}
+      onAlternarTodas={onAlternarTodas}
       onComparar={vi.fn()}
       onExportar={vi.fn()}
       onSeguir={vi.fn()}
@@ -22,10 +22,10 @@ function pintar(seleccionadas: number, todasLaPagina = false) {
     />,
     { wrapper: TooltipProvider },
   );
-  return onAlternarPagina;
+  return onAlternarTodas;
 }
 
-const casilla = () => screen.getByRole("checkbox", { name: "Seleccionar todas las filas de la página" });
+const casilla = () => screen.getByRole("checkbox", { name: "Seleccionar todas las que se ven" });
 
 describe("DetalleSeleccion", () => {
   it("no se pinta sin filas marcadas", () => {
@@ -33,13 +33,13 @@ describe("DetalleSeleccion", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
-  it("ofrece seleccionar toda la página, solo por debajo de md", () => {
-    const onAlternarPagina = pintar(2);
+  it("ofrece seleccionarlas todas, solo por debajo de md", () => {
+    const onAlternarTodas = pintar(2);
     expect(casilla()).toHaveAttribute("aria-checked", "false");
     // Diana de 44 px con el dedo (DESIGN.md, «Dianas táctiles»).
     expect(casilla()).toHaveClass("md:hidden", "diana-tactil");
     fireEvent.click(casilla());
-    expect(onAlternarPagina).toHaveBeenCalledOnce();
+    expect(onAlternarTodas).toHaveBeenCalledOnce();
   });
 
   it("sigue hasta 50 de una vez, y con más el botón dice el máximo", () => {
@@ -50,7 +50,7 @@ describe("DetalleSeleccion", () => {
     expect(screen.getByRole("button", { name: "Seguir (máximo 50)" })).toBeDisabled();
   });
 
-  it("al desmarcar la página, limpiar o seguir, lleva el foco a la fila del cursor antes de desaparecer", () => {
+  it("al desmarcarlas todas, limpiar o seguir, lleva el foco a la fila del cursor antes de desaparecer", () => {
     const fila = document.createElement("div");
     fila.dataset.detalleRow = "cursor";
     fila.tabIndex = 0;

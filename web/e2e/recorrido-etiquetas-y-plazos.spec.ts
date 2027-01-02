@@ -71,7 +71,7 @@ test("Detalle y el tablero se acotan por etiqueta, responsable, plazo y texto, c
   await expect(titular).toHaveText(/^12 licitaciones abiertas/, { timeout: 20_000 });
 
   // Quién lleva la etiqueta lo dice el servidor: la lista no lo trae.
-  await alServidor(page, "/api/v1/licitaciones/cursor", { etiqueta: String(q4) }, async () => {
+  await alServidor(page, "/api/v1/licitaciones/ids", { etiqueta: String(q4) }, async () => {
     await page.getByRole("button", { name: "Añadir filtro" }).click();
     await page.getByRole("button", { name: "Etiqueta" }).click();
     await page.getByRole("button", { name: "Q4" }).click();

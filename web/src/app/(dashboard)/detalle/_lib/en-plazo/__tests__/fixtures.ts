@@ -1,11 +1,12 @@
-/** Datos de los tests de «en plazo». Solo datos: sin mocks. */
-import { aFila, diaNumero, type Fila, type LicitacionEnPlazo } from "../filtros";
+/** Datos de los tests de Licitaciones. Solo datos: sin mocks. */
+import type { Schemas } from "@/lib/api-types";
+import { aFila, diaNumero, type Fila, type Licitacion } from "../filtros";
 import type { RotuloValor } from "../orden";
 
 /** Un jueves. */
 export const HOY = diaNumero("2026-12-31")!;
 
-export function licitacion(datos: Partial<LicitacionEnPlazo> & { id_externo: string }): LicitacionEnPlazo {
+export function licitacion(datos: Partial<Licitacion> & { id_externo: string }): Licitacion {
   return {
     titulo: `Licitación ${datos.id_externo}`,
     estado: "PUB",
@@ -13,6 +14,61 @@ export function licitacion(datos: Partial<LicitacionEnPlazo> & { id_externo: str
     origen: "placsp",
     pliegos: "publicados",
     ...datos,
+  };
+}
+
+/** Como las da la API cuando ya no están en plazo: por columnas, y cada texto una vez. */
+export function fueraDePlazo(items: readonly Licitacion[]): Schemas["FueraDePlazo"] {
+  const columna = <T>(lee: (lic: Licitacion) => T | null | undefined) => items.map((lic) => lee(lic) ?? null);
+  const textos = (lee: (lic: Licitacion) => string | null | undefined) => {
+    const valores = [...new Set(items.flatMap((lic) => lee(lic) ?? []))];
+    return { valores, filas: columna(lee).map((texto) => (texto == null ? null : valores.indexOf(texto))) };
+  };
+  const listas = (lee: (lic: Licitacion) => readonly string[] | null | undefined) => {
+    const valores = [...new Set(items.flatMap((lic) => lee(lic) ?? []))];
+    return { valores, filas: columna(lee).map((lista) => lista && lista.map((texto) => valores.indexOf(texto))) };
+  };
+  return {
+    id_externo: items.map((lic) => lic.id_externo),
+    titulo: items.map((lic) => lic.titulo),
+    expediente: columna((lic) => lic.expediente),
+    organo_contratacion: textos((lic) => lic.organo_contratacion),
+    estado: textos((lic) => lic.estado),
+    fecha_publicacion: textos((lic) => lic.fecha_publicacion),
+    fecha_limite: textos((lic) => lic.fecha_limite),
+    fecha_inicio: textos((lic) => lic.fecha_inicio),
+    fecha_fin: textos((lic) => lic.fecha_fin),
+    fecha_actualizacion_fuente: textos((lic) => lic.fecha_actualizacion_fuente),
+    primera_extraccion: textos((lic) => lic.primera_extraccion),
+    fecha_adjudicacion: textos((lic) => lic.fecha_adjudicacion),
+    ccaa: textos((lic) => lic.ccaa),
+    provincia: textos((lic) => lic.provincia),
+    tecnologia: textos((lic) => lic.tecnologia),
+    ml_tech_principal: textos((lic) => lic.ml_tech_principal),
+    procedimiento: textos((lic) => lic.procedimiento),
+    tramitacion: textos((lic) => lic.tramitacion),
+    tipo_contrato: textos((lic) => lic.tipo_contrato),
+    grupo_cpv: textos((lic) => lic.grupo_cpv),
+    sistema_contratacion: textos((lic) => lic.sistema_contratacion),
+    ministerio: textos((lic) => lic.ministerio),
+    sector: textos((lic) => lic.sector),
+    origen: textos((lic) => lic.origen),
+    pliegos: textos((lic) => lic.pliegos),
+    certificaciones: listas((lic) => lic.certificaciones),
+    adjudicatarios: listas((lic) => lic.adjudicatarios),
+    importe: columna((lic) => lic.importe),
+    importe_con_iva: columna((lic) => lic.importe_con_iva),
+    valor_estimado: columna((lic) => lic.valor_estimado),
+    peso_precio_pct: columna((lic) => lic.peso_precio_pct),
+    garantia_definitiva_pct: columna((lic) => lic.garantia_definitiva_pct),
+    duracion_meses: columna((lic) => lic.duracion_meses),
+    n_lotes: columna((lic) => lic.n_lotes),
+    importe_adjudicado: columna((lic) => lic.importe_adjudicado),
+    baja_real_pct: columna((lic) => lic.baja_real_pct),
+    n_ofertas: columna((lic) => lic.n_ofertas),
+    admite_prorroga: columna((lic) => lic.admite_prorroga),
+    pyme: columna((lic) => lic.pyme),
+    grupos_cpv: {},
   };
 }
 
@@ -50,9 +106,15 @@ export const COMPLETA = licitacion({
   admite_prorroga: true,
   score: 80,
   band: "Caliente",
+  adjudicatarios: ["Uno, S.L.", "Dos, S.A."],
+  importe_adjudicado: 80_000,
+  baja_real_pct: 20,
+  n_ofertas: 4,
+  pyme: true,
+  fecha_adjudicacion: "2026-11-15",
 });
 
-export const fila = (id: string, datos: Partial<LicitacionEnPlazo> = {}): Fila =>
+export const fila = (id: string, datos: Partial<Licitacion> = {}): Fila =>
   aFila(licitacion({ id_externo: id, ...datos }));
 
 export const FILAS: readonly Fila[] = [

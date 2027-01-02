@@ -1,30 +1,21 @@
 /**
- * Todo lo que define una vista de la lista: filtros, orden, grupo y columnas. Es lo que
- * va en la URL, lo que se deshace y lo que se guarda con nombre. Funciones puras.
+ * Todo lo que define una vista de la lista: si son las abiertas o las cerradas, filtros,
+ * orden, grupo y columnas. Es lo que va en la URL, lo que se deshace y lo que se guarda con
+ * nombre. Funciones puras.
  */
 import { FILTER_KEY_PARAMS, filtersToParams, type FilterValues } from "@/lib/filter-params";
-import { COLUMNAS, DIMENSIONES, esColumna, MAGNITUDES, type Columna } from "./catalogo";
-import type { Filtros } from "./filtros";
-import { escribirFiltros, leerFiltros, PARAMETROS_FILTROS, paramsTramo } from "./filtros-url";
-import {
-  escribirOrden,
-  leerGrupo,
-  leerOrden,
-  mismoOrden,
-  ORDEN_INICIAL,
-  type AgruparPor,
-  type ColumnaTabla,
-  type Orden,
-} from "./orden";
-import { enFrase } from "./titular";
-
-export const COLUMNAS_INICIALES: readonly Columna[] = ["tecnologia", "ccaa", "importe", "cierre", "score"];
-/** Con la ficha al lado no caben más. */
-export const COLUMNAS_CON_FICHA: readonly Columna[] = ["importe", "cierre", "score"];
+import { plazoDe, type Plazo } from "@/lib/plazo-licitaciones";
+import { aplica, COLUMNAS, esColumna, type Columna } from "./catalogo";
+import { DE_ENTRADA } from "./entrada";
+import { conTramo, type Filtros } from "./filtros";
+import { escribirFiltros, leerFiltros, PARAMETROS_FILTROS } from "./filtros-url";
+import { leerGrupo, type AgruparPor } from "./grupos";
+import { escribirOrden, leerOrden, mismoOrden, type ColumnaTabla, type Orden } from "./orden";
 
 const ORDENABLES: readonly ColumnaTabla[] = ["titulo", ...COLUMNAS];
 
 export interface Estado {
+  plazo: Plazo;
   filtros: Filtros;
   orden: readonly Orden[];
   grupo: AgruparPor | null;
@@ -33,32 +24,77 @@ export interface Estado {
 
 export type Params = Readonly<Record<string, string | null>>;
 
-/** Los parámetros de la URL que son de esta pantalla. Los demás (`lic`, `ficha`…) no se tocan. */
-export const PARAMETROS: readonly string[] = [...PARAMETROS_FILTROS, "orden", "grupo", "cols"];
+/** Los parámetros de la URL que lee esta pantalla. Los demás (`lic`, `ficha`…) no se tocan; `solo_abiertas`, tampoco. */
+export const PARAMETROS: readonly string[] = [
+  ...PARAMETROS_FILTROS,
+  "plazo",
+  "historico",
+  "solo_abiertas",
+  "orden",
+  "grupo",
+  "cols",
+];
 
-function leerColumnas(texto: string | null | undefined): readonly Columna[] {
-  if (!texto) return COLUMNAS_INICIALES;
-  // `cols=titulo` es «solo el título»: una lista vacía no se distingue de no decir nada.
-  return [...new Set(texto.split(","))].filter(esColumna);
-}
+const deEntrada = <T>(lista: readonly T[], deSiempre: readonly T[]) => (lista.length ? lista : deSiempre);
 
 export function leerEstado(leer: (param: string) => string | null | undefined): Estado {
+  const plazo = plazoDe(leer);
+  const cols = leer("cols");
   return {
+    plazo,
     filtros: leerFiltros(leer),
-    orden: leerOrden(leer("orden"), ORDENABLES),
+    orden: deEntrada(leerOrden(leer("orden"), ORDENABLES), DE_ENTRADA[plazo].orden),
     grupo: leerGrupo(leer("grupo")),
-    columnas: leerColumnas(leer("cols")),
+    // `cols=titulo` es «solo el título»: una lista vacía no se distingue de no decir nada.
+    columnas: cols ? [...new Set(cols.split(","))].filter(esColumna) : DE_ENTRADA[plazo].columnas,
   };
 }
 
 /** Lo que coincide con lo de entrada no viaja: la URL de la pantalla sin tocar está limpia. */
-export function escribirEstado({ filtros, orden, grupo, columnas }: Estado): Record<string, string | null> {
+export function escribirEstado({ plazo, filtros, orden, grupo, columnas }: Estado): Record<string, string | null> {
   const cols = columnas.join(",");
+  const params = escribirFiltros(filtros);
   return {
-    ...escribirFiltros(filtros),
-    orden: mismoOrden(orden, ORDEN_INICIAL) ? null : escribirOrden(orden),
+    ...params,
+    plazo: plazo === plazoDe((param) => params[param]) ? null : plazo,
+    historico: null,
+    orden: mismoOrden(orden, DE_ENTRADA[plazo].orden) ? null : escribirOrden(orden),
     grupo,
-    cols: cols === COLUMNAS_INICIALES.join(",") ? null : cols || "titulo",
+    cols: cols === DE_ENTRADA[plazo].columnas.join(",") ? null : cols || "titulo",
+  };
+}
+
+/**
+ * La misma vista con otro plazo y, si se dan, otros filtros. El orden y las columnas que no se
+ * hubieran tocado, los de entrada del nuevo. «Que cierren desde hoy», con lo que enlazan otras
+ * pantallas, no acota nada entre las abiertas, y entre las cerradas las dejaría casi sin ninguna.
+ */
+export function conPlazo(estado: Estado, plazo: Plazo, hoy: number, filtros = estado.filtros): Estado {
+  const [desde, tope] = estado.filtros.tramos.cierre;
+  const [nuevo, hasta] = filtros.tramos.cierre;
+  // El heredado, no el que se acaba de pedir: «cerradas hoy».
+  const elMismo = nuevo === desde && hasta === tope;
+  const sobra = estado.plazo === "abiertas" && desde != null && desde <= hoy && elMismo;
+  const suyos = sobra ? conTramo(filtros, "cierre", [null, hasta]) : filtros;
+  const params: Params = { ...escribirEstado({ ...estado, filtros: suyos }), plazo };
+  return leerEstado((param) => params[param]);
+}
+
+/**
+ * La vista sin lo que no trae ninguna de las que enseña: ordenar las cerradas por Score no
+ * las ordena. La URL lo guarda, y al volver a las abiertas sigue ahí. Los filtros se quitan
+ * aparte (`useMesa`), que se avisa de cuáles.
+ */
+export function loQueAplica(estado: Estado): Estado {
+  const { plazo, grupo } = estado;
+  const orden = estado.orden.filter(({ por }) => por === "titulo" || aplica(por, plazo));
+  const columnas = estado.columnas.filter((columna) => aplica(columna, plazo));
+  return {
+    ...estado,
+    orden: deEntrada(orden, DE_ENTRADA[plazo].orden),
+    grupo: grupo && aplica(grupo, plazo) ? grupo : null,
+    // Sin ninguna porque se quitaron todas, es «solo el título».
+    columnas: estado.columnas.length ? deEntrada(columnas, DE_ENTRADA[plazo].columnas) : columnas,
   };
 }
 
@@ -69,7 +105,8 @@ const conValor = (params: Params) =>
 export const consultaDe = (estado: Estado): string => new URLSearchParams(conValor(escribirEstado(estado))).toString();
 
 /** Qué filas hay y en qué orden. Las columnas no cuentan: poner o quitar una no devuelve la lista arriba. */
-export const filasDe = (estado: Estado): string => consultaDe({ ...estado, columnas: COLUMNAS_INICIALES });
+export const filasDe = (estado: Estado): string =>
+  consultaDe({ ...estado, columnas: DE_ENTRADA[estado.plazo].columnas });
 
 export const estadoDeConsulta = (consulta: string): Estado => {
   const params = new URLSearchParams(consulta);
@@ -98,31 +135,6 @@ export function paramsComunes(filtros: Filtros, comunidadDe: ComunidadDe): Recor
   return suyas.size > elegidas.length ? { ...resto, provincia } : comunes;
 }
 
-/** Cómo se dice cada parámetro que las cerradas no entienden. */
-const SOLO_EN_PLAZO: Readonly<Record<string, string>> = {
-  // El histórico tiene su filtro de etiqueta, pero no lo lee de la URL.
-  etiqueta: "etiqueta",
-  ...Object.fromEntries(DIMENSIONES.map((d) => [d, enFrase(d)])),
-  ...Object.fromEntries(MAGNITUDES.flatMap((m) => paramsTramo(m).map((param) => [param, enFrase(m)]))),
-  ...Object.fromEntries(MAGNITUDES.map((m) => [`sin_${m}`, `«sin ${enFrase(m)}»`])),
-  vacios: "«sin dato»",
-};
-
-/** Lo que `paramsComunes` deja atrás, dicho junto al enlace a las cerradas. `null` si no deja nada. */
-export function avisoDeCerradas(filtros: Filtros, comunidadDe: ComunidadDe): string | null {
-  const comunes = paramsComunes(filtros, comunidadDe);
-  const perdidos = conValor(escribirFiltros(filtros))
-    // La comunidad solo falta cuando ya la dicen sus provincias.
-    .filter(([param]) => !(param in comunes) && param !== "ccaa")
-    // Los demás son los `sin_…` de cada columna.
-    .map(([param]) => SOLO_EN_PLAZO[param] ?? "exclusiones");
-  const nombres = [...new Set(perdidos)];
-  const ultimo = nombres.pop();
-  return ultimo == null
-    ? null
-    : `En las cerradas no se aplica el filtro de ${nombres.length ? `${nombres.join(", ")} ni ` : ""}${ultimo}.`;
-}
-
 // ── Vistas guardadas ─────────────────────────────────────────────────────
 
 /** Lo que guarda una vista: el ámbito de siempre, que abre cualquier pantalla, y la consulta de esta. */
@@ -142,7 +154,7 @@ export function vistaDeEstado(estado: Estado, comunidadDe: ComunidadDe): string 
     importeMax: tramos.importe[1],
     procedimientos: lista("procedimiento"),
     provincias: lista("provincia"),
-    soloAbiertas: true,
+    soloAbiertas: estado.plazo === "abiertas",
     consulta: consultaDe(estado),
   };
   return JSON.stringify(vista);

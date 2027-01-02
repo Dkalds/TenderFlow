@@ -1,23 +1,21 @@
 "use client";
 
 import { Suspense } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { ConsoleRail } from "@/components/layout/console-rail";
 import { BarraInferior } from "@/components/layout/barra-inferior";
 import { ScopeBar } from "@/components/layout/scope-bar";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { ScrollEdgeProvider } from "@/components/layout/scroll-edge";
-import { pideHistorico } from "@/lib/modo-licitaciones";
 
 /**
  * La barra de ámbito, menos en las dos pantallas que se filtran en su propia banda, donde
- * van también el buscador y la campana: lo que está en plazo de Licitaciones y Mercado.
+ * van también el buscador y la campana: Licitaciones y Mercado.
  */
+const EN_SU_BANDA: readonly string[] = ["/detalle", "/mercado"];
+
 function BarraDeAmbito() {
-  const ruta = usePathname();
-  const search = useSearchParams();
-  const enSuBanda = ruta === "/mercado" || (ruta === "/detalle" && !pideHistorico((param) => search.get(param)));
-  return enSuBanda ? null : <ScopeBar />;
+  return EN_SU_BANDA.includes(usePathname()) ? null : <ScopeBar />;
 }
 
 /**

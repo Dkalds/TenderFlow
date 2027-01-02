@@ -9,30 +9,37 @@ vi.mock("@/lib/analytics", async (importOriginal) => ({
 }));
 
 import { useBusquedaListado } from "../_hooks/use-busqueda-listado";
+import { estadoDeConsulta } from "../_lib/en-plazo/estado";
 
-const evento = (filtros: string) => ["busqueda_realizada", { superficie: "listado", con_resultados: "si", filtros }];
+const evento = (filtros: string, con_resultados = "si") => [
+  "busqueda_realizada",
+  { superficie: "listado", con_resultados, filtros },
+];
+const montar = (consulta: string, cuantas: number | null) =>
+  renderHook((props) => useBusquedaListado(estadoDeConsulta(props.consulta), props.cuantas), {
+    initialProps: { consulta, cuantas },
+  });
 
 it("mide la búsqueda al llegar la respuesta, con el tramo de filtros y sin repetir", () => {
-  const filtros = { provincia: "Sevilla", procedimiento: "1", importe_max: "5" };
-  const { rerender } = renderHook(({ cargando, total }) => useBusquedaListado(filtros, { total }, cargando), {
-    initialProps: { cargando: true, total: 0 },
-  });
+  const consulta = "provincia=Sevilla&procedimiento=1&importe_max=5";
+  const { rerender } = montar(consulta, null);
   expect(registrarEvento).not.toHaveBeenCalled();
 
-  rerender({ cargando: false, total: 12 });
+  rerender({ consulta, cuantas: 12 });
   expect(registrarEvento.mock.calls).toEqual([evento("3+")]);
-  // Paginar o reordenar es la misma búsqueda.
-  rerender({ cargando: false, total: 12 });
+  // Ordenar, agrupar o cambiar de columnas es la misma búsqueda; buscar lo mismo entre las cerradas, otra.
+  rerender({ consulta: `${consulta}&orden=cierre&cols=importe`, cuantas: 12 });
   expect(registrarEvento).toHaveBeenCalledTimes(1);
+  rerender({ consulta: `${consulta}&plazo=cerradas`, cuantas: 0 });
+  expect(registrarEvento.mock.calls[1]).toEqual(evento("3+", "no"));
 });
 
-it("la organización que acompaña a la etiqueta no cuenta como otro filtro", () => {
-  const filtros = { etiqueta: "4", organization_id: "7", provincia: "Sevilla" };
-  renderHook(() => useBusquedaListado(filtros, { total: 3 }, false));
+it("los dos extremos de un tramo son un filtro", () => {
+  montar("fecha_desde=2026-01-01&fecha_hasta=2026-06-30&provincia=Sevilla", 3);
   expect(registrarEvento.mock.calls).toEqual([evento("1-2")]);
 });
 
 it("abrir la tabla sin filtros no es buscar", () => {
-  renderHook(() => useBusquedaListado({}, { total: 900 }, false));
+  montar("", 900);
   expect(registrarEvento).not.toHaveBeenCalled();
 });

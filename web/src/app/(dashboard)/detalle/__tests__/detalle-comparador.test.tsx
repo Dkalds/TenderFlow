@@ -4,7 +4,7 @@ import { render, screen, within } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
 import { respuesta, servir } from "@/test/respuesta-api";
 import { DetalleComparador } from "../_components/detalle-comparador";
-import { row } from "./detalle-fixtures";
+import { licitacion } from "../_lib/en-plazo/__tests__/fixtures";
 
 const FICHA = {
   organo_contratacion: "Ayuntamiento de Getafe",
@@ -37,7 +37,9 @@ function montar(respuestaDeB: unknown) {
     if (url === "/api/v1/licitaciones/EXP-B") return respuestaDeB;
     throw new Error(`petición inesperada: ${url}`);
   });
-  render(<DetalleComparador filas={[row(A), row(B)]} onClose={() => {}} />, { wrapper: conProveedores() });
+  render(<DetalleComparador filas={[licitacion(A), licitacion(B)]} onClose={() => {}} />, {
+    wrapper: conProveedores(),
+  });
 }
 
 const fila = (rotulo: string) => within(screen.getByRole("rowheader", { name: rotulo }).closest("tr")!);

@@ -3,9 +3,19 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { useEtiquetas } from "@/hooks/use-etiquetas";
-import { cn, formatNumber } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { sinPuesto } from "../../_lib/en-plazo/filtros";
-import { enCorto, enSingular, quitarEnPalabras, trozos, type Trozo } from "../../_lib/en-plazo/titular";
+import { cuantas as contar } from "../../_lib/en-plazo/orden";
+import {
+  enCorto,
+  enSingular,
+  minuscula,
+  NOMBRE_PLAZO,
+  quitarEnPalabras,
+  TITULO_PLAZO,
+  trozos,
+  type Trozo,
+} from "../../_lib/en-plazo/titular";
 import type { Contenido, Mesa } from "../../_hooks/use-mesa";
 
 /** Lo que se abre al pulsar un trozo: el filtro del que sale. */
@@ -20,9 +30,9 @@ const ID_TITULAR = "titular-en-plazo";
 export const enfocarTitular = () => document.getElementById(ID_TITULAR)?.focus({ preventScroll: true });
 
 /** Los filtros puestos, en palabras y con el nombre de la etiqueta en vez de su número. */
-export function useTrozos({ filtros, rotulo, hoy, comunidadDe }: Mesa): Trozo[] {
+export function useTrozos({ filtros, rotulo, hoy, comunidadDe, estado: { plazo } }: Mesa): Trozo[] {
   const etiquetas = useEtiquetas().data;
-  return trozos(filtros, rotulo, hoy, comunidadDe).map((trozo) =>
+  return trozos(filtros, rotulo, hoy, comunidadDe, plazo).map((trozo) =>
     trozo.de === "etiqueta"
       ? { ...trozo, texto: etiquetas?.find(({ id }) => String(id) === filtros.etiqueta)?.nombre ?? "…" }
       : trozo,
@@ -86,6 +96,7 @@ function Editar({
  */
 export function Titular({ mesa, cuantas, conFicha }: { mesa: Mesa; cuantas: number; conFicha: boolean }) {
   const lista = useTrozos(mesa);
+  const { plazo } = mesa.estado;
   const [entero, setEntero] = useState(false);
   const caben = losQueCaben(lista, conFicha ? 70 : 150);
   const quedan = lista.length - caben;
@@ -101,13 +112,11 @@ export function Titular({ mesa, cuantas, conFicha }: { mesa: Mesa; cuantas: numb
       )}
     >
       {mesa.cargando || mesa.error != null || mesa.volverABuscar ? (
-        "Licitaciones abiertas"
+        TITULO_PLAZO[plazo]
       ) : mesa.buscando ? (
-        "Buscando licitaciones abiertas"
+        `Buscando ${minuscula(TITULO_PLAZO[plazo])}`
       ) : (
-        <span className="tf-tnum">
-          {formatNumber(cuantas)} {cuantas === 1 ? "licitación abierta" : "licitaciones abiertas"}
-        </span>
+        <span className="tf-tnum">{contar(cuantas, ...NOMBRE_PLAZO[plazo])}</span>
       )}
       {(entero ? lista : lista.slice(0, caben)).map((trozo) => (
         <span key={claveDe(trozo)} className="max-md:hidden">

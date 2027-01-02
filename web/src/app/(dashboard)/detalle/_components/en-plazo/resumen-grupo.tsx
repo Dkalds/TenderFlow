@@ -7,7 +7,7 @@ import { cn, formatCompactCurrency } from "@/lib/utils";
 import { consultaDe } from "../../_lib/en-plazo/estado";
 import { cuantas } from "../../_lib/en-plazo/orden";
 import { rotuloDia } from "../../_lib/en-plazo/titular";
-import type { ListaEnPlazo } from "../../_hooks/use-lista-en-plazo";
+import { PAGINA, type ListaEnPlazo } from "../../_hooks/use-lista-en-plazo";
 import type { Mesa } from "../../_hooks/use-mesa";
 
 /**
@@ -82,20 +82,30 @@ export function ResumenGrupo({
   );
 }
 
-/** «Ver 50 más» de la lista o «Ver las 34» de un grupo. */
+/** «Ver 50 más» de la lista o de un grupo, o «Ver las 34» si con eso se ve entero. */
 export function VerMas({
   tramo: { grupo, plegado, quedan, filas },
-  paso,
   onVerMas,
 }: {
   tramo: ListaEnPlazo["tramos"][number];
-  paso: number;
   onVerMas: ListaEnPlazo["verMas"];
 }) {
   if (plegado || quedan === 0) return null;
   return (
     <Button variant="outline" size="sm" className="max-md:h-11" onClick={() => onVerMas(grupo?.clave)}>
-      {grupo ? `Ver las ${quedan + filas.length}` : `Ver ${Math.min(paso, quedan)} más`}
+      {grupo && quedan <= PAGINA ? `Ver las ${quedan + filas.length}` : `Ver ${Math.min(PAGINA, quedan)} más`}
     </Button>
+  );
+}
+
+/** Por empresa puede haber miles de grupos: también se enseñan por páginas. */
+export function VerMasGrupos({ lista: { masGrupos, verMas } }: { lista: ListaEnPlazo }) {
+  if (masGrupos === 0) return null;
+  return (
+    <div className="sticky left-0 p-4 text-center">
+      <Button variant="outline" size="sm" className="max-md:h-11" onClick={() => verMas()}>
+        {masGrupos === 1 ? "Ver un grupo más" : `Ver ${Math.min(PAGINA, masGrupos)} grupos más`}
+      </Button>
+    </div>
   );
 }

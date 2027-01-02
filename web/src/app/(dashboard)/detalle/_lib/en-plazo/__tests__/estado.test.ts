@@ -1,22 +1,25 @@
 import { describe, expect, it } from "vitest";
+import { PLAZOS } from "@/lib/plazo-licitaciones";
+import { DE_ENTRADA } from "../entrada";
 import {
-  avisoDeCerradas,
-  COLUMNAS_INICIALES,
+  conPlazo,
   consultaDe,
   escribirEstado,
   estadoDeConsulta,
   estadoDeVista,
   leerEstado,
+  loQueAplica,
   paramsComunes,
   vistaDeEstado,
 } from "../estado";
-import { puestos } from "../filtros";
-import { ORDEN_INICIAL } from "../orden";
+import { pasa, puestos } from "../filtros";
 import { vistasDe, vistaSobre } from "../vistas";
 import { fila, FILAS, HOY } from "./fixtures";
 
 const LLENA =
   "tecnologia=SAP%2CORACLE&sin_ccaa=Catalu%C3%B1a&importe_min=100000&score_min=75&orden=importe.desc%2Ccierre&grupo=cierre&cols=organo%2Cimporte";
+
+const DE_CERRADAS = { orden: DE_ENTRADA.cerradas.orden, columnas: DE_ENTRADA.cerradas.columnas };
 
 const COMUNIDAD_DE = new Map([
   ["Barcelona", "Cataluña"],
@@ -26,8 +29,67 @@ const COMUNIDAD_DE = new Map([
 describe("la vista en la URL", () => {
   it("la pantalla sin tocar no escribe nada", () => {
     const inicial = leerEstado(() => null);
-    expect(inicial).toMatchObject({ orden: ORDEN_INICIAL, grupo: null, columnas: COLUMNAS_INICIALES });
+    const { orden, columnas } = DE_ENTRADA.abiertas;
+    expect(inicial).toMatchObject({ plazo: "abiertas", orden, grupo: null, columnas });
     expect(consultaDe(inicial)).toBe("");
+  });
+
+  it.each(PLAZOS.slice(1))("con las %s, lo único que dice es eso", (plazo) => {
+    const { orden, columnas } = DE_ENTRADA[plazo];
+    const estado = estadoDeConsulta(`plazo=${plazo}`);
+    expect(estado).toMatchObject({ plazo, orden, columnas });
+    expect(consultaDe(estado)).toBe(`plazo=${plazo}`);
+  });
+
+  it("los enlaces de antes y los filtros que no cumple ninguna abierta enseñan también las cerradas", () => {
+    expect(consultaDe(estadoDeConsulta("historico=1&q=erp"))).toBe("q=erp&plazo=todas");
+    // Lo que ya se deduce de los filtros no se escribe; lo que los contradice, sí.
+    expect(consultaDe(estadoDeConsulta("estado=ADJ"))).toBe("estado=ADJ");
+    expect(estadoDeConsulta("estado=ADJ").plazo).toBe("todas");
+    expect(consultaDe(conPlazo(estadoDeConsulta("estado=ADJ"), "abiertas", HOY))).toBe("estado=ADJ&plazo=abiertas");
+  });
+
+  it("al cambiar de plazo, lo que se ha tocado se queda y lo demás es lo de entrada del nuevo", () => {
+    const tocada = estadoDeConsulta("ccaa=Madrid&orden=importe.desc");
+    const cerradas = conPlazo(tocada, "cerradas", HOY);
+    expect(consultaDe(cerradas)).toBe("ccaa=Madrid&plazo=cerradas&orden=importe.desc");
+    expect(cerradas.columnas).toEqual(DE_ENTRADA.cerradas.columnas);
+    expect(consultaDe(conPlazo(cerradas, "abiertas", HOY))).toBe(consultaDe(tocada));
+  });
+
+  it("«que cierren desde hoy», con lo que enlazan otras pantallas, no se lleva a las cerradas", () => {
+    const delResumen = estadoDeConsulta("ccaa=Madrid&cierre_desde=2026-12-31");
+    expect(consultaDe(conPlazo(delResumen, "cerradas", HOY))).toBe("ccaa=Madrid&plazo=cerradas");
+    expect(consultaDe(conPlazo(delResumen, "todas", HOY))).toBe("ccaa=Madrid&plazo=todas");
+    // Lo que sí acota se queda: un día por venir, y el que se acaba de pedir.
+    const porVenir = estadoDeConsulta("cierre_desde=2027-01-08");
+    expect(consultaDe(conPlazo(porVenir, "todas", HOY))).toBe("cierre_desde=2027-01-08&plazo=todas");
+    const { filtros } = estadoDeConsulta("cierre_desde=2025-01-01");
+    expect(consultaDe(conPlazo(delResumen, "cerradas", HOY, filtros))).toBe("cierre_desde=2025-01-01&plazo=cerradas");
+    // «Cerradas hoy» empieza el mismo día que lo heredado, y no es lo heredado.
+    const hoyMismo = estadoDeConsulta("cierre_desde=2026-12-31&cierre_hasta=2026-12-31").filtros;
+    expect(consultaDe(conPlazo(delResumen, "cerradas", HOY, hoyMismo))).toBe(
+      "cierre_desde=2026-12-31&cierre_hasta=2026-12-31&plazo=cerradas",
+    );
+    // Entre las cerradas, «desde marzo» es un filtro como otro.
+    expect(consultaDe(conPlazo(estadoDeConsulta("cierre_desde=2026-03-01&plazo=cerradas"), "todas", HOY))).toBe(
+      "cierre_desde=2026-03-01&plazo=todas",
+    );
+  });
+
+  it("lo que no traen las que se enseñan no cuenta, pero sigue en la URL para al volver", () => {
+    const conScore = estadoDeConsulta("plazo=cerradas&orden=score.desc,importe&grupo=score&cols=score,organo");
+    expect(loQueAplica(conScore)).toMatchObject({
+      orden: [{ por: "importe", desc: false }],
+      grupo: null,
+      columnas: ["organo"],
+    });
+    expect(consultaDe(conPlazo(conScore, "abiertas", HOY))).toBe(
+      new URLSearchParams("orden=score.desc,importe&grupo=score&cols=score,organo").toString(),
+    );
+    // Si no queda ninguna, las de entrada; si se quitaron todas, solo el título.
+    expect(loQueAplica(estadoDeConsulta("plazo=cerradas&orden=score&cols=score"))).toMatchObject(DE_CERRADAS);
+    expect(loQueAplica(estadoDeConsulta("plazo=cerradas&cols=titulo")).columnas).toEqual([]);
   });
 
   it("ida y vuelta: filtros, exclusiones, orden, grupo y columnas", () => {
@@ -55,39 +117,15 @@ describe("la vista en la URL", () => {
   });
 
   it.each([
-    ["ccaa=Cataluña", { ccaa: "Cataluña" }, null],
-    ["provincia=Barcelona", { provincia: "Barcelona" }, null],
-    ["ccaa=Cataluña&provincia=Barcelona", { ccaa: "Cataluña", provincia: "Barcelona" }, null],
+    ["ccaa=Cataluña", { ccaa: "Cataluña" }],
+    ["provincia=Barcelona", { provincia: "Barcelona" }],
+    ["ccaa=Cataluña&provincia=Barcelona", { ccaa: "Cataluña", provincia: "Barcelona" }],
     // El resto de la API exige las dos cosas a la vez: con las provincias basta…
-    ["ccaa=Cataluña&provincia=Barcelona,Huesca", { provincia: "Barcelona,Huesca" }, null],
-    // …y si no se puede decir lo mismo, de más y avisando, nunca de menos.
-    ["ccaa=Madrid&provincia=Barcelona", { ccaa: "Madrid,Cataluña" }, "provincia"],
-  ])("el lugar que viaja deja dentro todo lo que se veía: «%s»", (consulta, comunes, perdido) => {
-    const { filtros } = estadoDeConsulta(consulta);
-    expect(paramsComunes(filtros, COMUNIDAD_DE)).toEqual(comunes);
-    expect(avisoDeCerradas(filtros, COMUNIDAD_DE)).toBe(
-      perdido && `En las cerradas no se aplica el filtro de ${perdido}.`,
-    );
-  });
-
-  it.each([
-    [LLENA, "exclusiones ni Score"],
-    ["organo=Mutua&score_min=60&score_max=75", "órgano ni Score"],
-    ["q=erp&etiqueta=7", "etiqueta"],
-    // Ninguno se abrevia: el aviso está para decir cuáles son.
-    [
-      "tipo=2&organo=Mutua&vacios=ccaa&importe_min=5000&sin_importe=1&cierre_hasta=2027-01-20",
-      "tipo de contrato, órgano, «sin importe», cierre ni «sin dato»",
-    ],
-  ])("y al pasar a las cerradas se dice lo que no: «%s»", (consulta, perdido) => {
-    expect(avisoDeCerradas(estadoDeConsulta(consulta).filtros, COMUNIDAD_DE)).toBe(
-      `En las cerradas no se aplica el filtro de ${perdido}.`,
-    );
-  });
-
-  it("si no se pierde nada, no avisa", () => {
-    const { filtros } = estadoDeConsulta("tecnologia=SAP&importe_min=5000&q=erp&orden=cierre");
-    expect(avisoDeCerradas(filtros, COMUNIDAD_DE)).toBeNull();
+    ["ccaa=Cataluña&provincia=Barcelona,Huesca", { provincia: "Barcelona,Huesca" }],
+    // …y si no se puede decir lo mismo, de más, nunca de menos.
+    ["ccaa=Madrid&provincia=Barcelona", { ccaa: "Madrid,Cataluña" }],
+  ])("el lugar que viaja deja dentro todo lo que se veía: «%s»", (consulta, comunes) => {
+    expect(paramsComunes(estadoDeConsulta(consulta).filtros, COMUNIDAD_DE)).toEqual(comunes);
   });
 });
 
@@ -96,6 +134,12 @@ describe("vistas guardadas", () => {
     const json = vistaDeEstado(estadoDeConsulta(LLENA), COMUNIDAD_DE);
     expect(JSON.parse(json)).toMatchObject({ tecnologias: ["SAP", "ORACLE"], ccaas: [], importeMin: 100_000 });
     expect(consultaDe(estadoDeVista(json)!)).toBe(consultaDe(estadoDeConsulta(LLENA)));
+  });
+
+  it("la de las cerradas vuelve a las cerradas, y a las demás pantallas les dice que no son solo las abiertas", () => {
+    const json = vistaDeEstado(estadoDeConsulta("plazo=cerradas&adjudicatario=Uno"), COMUNIDAD_DE);
+    expect(JSON.parse(json)).toMatchObject({ soloAbiertas: false });
+    expect(estadoDeVista(json)).toMatchObject({ plazo: "cerradas" });
   });
 
   it("abre las de antes, que solo traían el ámbito, y descarta lo que no se entiende", () => {
@@ -137,6 +181,20 @@ describe("vistas fijas", () => {
       "Score de 50 o más",
       undefined,
       undefined,
+    ]);
+  });
+
+  it("las cerradas tienen las suyas, que miran cómo acabaron", () => {
+    const [recientes, , solas] = vistasDe([], HOY, "cerradas");
+    const con = (vista: typeof recientes) => vistaSobre(vista, inicial.filtros).deja;
+    const ganada = fila("g", { fecha_adjudicacion: "2026-12-10", n_ofertas: 1 });
+    const antigua = fila("h", { fecha_adjudicacion: "2026-10-10", n_ofertas: 3 });
+    for (const vista of [recientes, solas]) {
+      expect([ganada, antigua].map((f) => pasa(f, con(vista)))).toEqual([true, false]);
+    }
+    expect(vistasDe(FILAS, HOY, "todas").map(({ nombre }) => nombre)).toEqual([
+      "Publicadas en 7 días",
+      "De 1 M € o más",
     ]);
   });
 

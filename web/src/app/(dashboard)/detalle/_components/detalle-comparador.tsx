@@ -6,26 +6,24 @@ import { useFichasLicitacion } from "@/hooks/use-licitacion";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import type { LicitacionDetail as FichaApi } from "@/lib/api-types";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
-import type { MergedRow } from "../_hooks/detalle-table-model";
+import type { Licitacion } from "../_lib/en-plazo/filtros";
 
 /**
  * El comparador de las filas seleccionadas, con la **ficha** de cada una.
  *
- * El listado no trae fuente, tipo de contrato, provincia, fechas de ejecución
- * ni descripción, y el comparador los enseñaba vacíos: comparaba seis campos
- * reales y seis rayas. Ahora pide `GET /licitaciones/{id}` por expediente con
- * la misma clave que el inspector —lo ya abierto no se vuelve a pedir— y,
- * mientras llega o si falla, la columna se queda con lo del listado y la línea
- * de arriba lo dice. La puntuación sigue saliendo de la fila: la ficha no la
- * trae.
+ * La lista no trae la descripción ni el enlace al anuncio, así que pide
+ * `GET /licitaciones/{id}` por expediente con la misma clave que el inspector —lo ya
+ * abierto no se vuelve a pedir— y, mientras llega o si falla, la columna se queda con
+ * lo de la lista y la línea de arriba lo dice. La puntuación sigue saliendo de la fila:
+ * la ficha no la trae.
  */
-export function DetalleComparador({ filas, onClose }: { filas: MergedRow[]; onClose: () => void }) {
+export function DetalleComparador({ filas, onClose }: { filas: readonly Licitacion[]; onClose: () => void }) {
   const catalogo = useMetaFilters().data;
   const fichas = useFichasLicitacion(filas.map((row) => row.id_externo));
 
   const items: LicitacionDetail[] = filas.map((row, indice) => {
     const ficha = fichas[indice]?.data;
-    return ficha ? { ...desdeFicha(ficha), score: row.score, band: row.band } : desdeListado(row);
+    return { ...(ficha ? desdeFicha(ficha) : desdeListado(row)), score: row.score ?? undefined, band: row.band };
   });
   const pendientes = fichas.filter((consulta) => consulta.isPending).length;
   const fallidas = filas
@@ -74,8 +72,8 @@ function desdeFicha(f: FichaApi): LicitacionDetail {
   };
 }
 
-/** Mientras llega la ficha, o si falla: lo que el listado sí trae, y `null` lo demás. */
-function desdeListado(row: MergedRow): LicitacionDetail {
+/** Mientras llega la ficha, o si falla: lo que la lista sí trae, y `null` lo demás. */
+function desdeListado(row: Licitacion): LicitacionDetail {
   return {
     id_externo: row.id_externo,
     expediente: row.expediente ?? null,
@@ -85,18 +83,15 @@ function desdeListado(row: MergedRow): LicitacionDetail {
     estado: row.estado ?? null,
     fecha_publicacion: row.fecha_publicacion ?? null,
     ccaa: row.ccaa ?? null,
-    cpv: row.cpv ?? null,
-    url: row.url ?? null,
+    cpv: null,
+    url: null,
     fuente: null,
     tecnologia: row.tecnologia ?? null,
-    tipo_contrato: null,
-    provincia: null,
-    // El listado sí trae la fecha límite: no hace falta esperar a la ficha.
+    tipo_contrato: row.tipo_contrato ?? null,
+    provincia: row.provincia ?? null,
     fecha_limite: row.fecha_limite ?? null,
-    fecha_inicio: null,
-    fecha_fin: null,
+    fecha_inicio: row.fecha_inicio ?? null,
+    fecha_fin: row.fecha_fin ?? null,
     descripcion: null,
-    score: row.score,
-    band: row.band,
   };
 }

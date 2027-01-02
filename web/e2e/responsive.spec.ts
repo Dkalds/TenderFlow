@@ -266,50 +266,18 @@ test.describe("Móvil (375×812)", () => {
     expect(tapada).toEqual([]);
   });
 
-  test("el histórico se lee en tarjetas, sin scroll horizontal", async ({ page }) => {
-    // Era una tabla de 860 px: a 375 el importe, el plazo y el score quedaban a
-    // dos pantallazos de scroll del título.
-    await page.goto("/detalle?historico=1");
-    const fila = page.locator("tbody tr").first();
-    await expect(fila).toBeVisible({ timeout: 20_000 });
-    const desborde = await page
-      .locator("#main-content table")
-      .evaluate(
-        (tabla) =>
-          (tabla.parentElement?.parentElement?.scrollWidth ?? 0) -
-          (tabla.parentElement?.parentElement?.clientWidth ?? 0),
-      );
-    expect(desborde).toBeLessThanOrEqual(1);
-    const caja = await fila.boundingBox();
-    expect(caja!.x + caja!.width).toBeLessThanOrEqual(MOVIL.width + 1);
-  });
-
-  test("el histórico tampoco se desborda con una tecnología estimada de nombre largo", async ({ page }) => {
-    // El «(estimada)» para lectores de pantalla se salía de su chip recortado y
-    // ensanchaba la lista 30 px. El seed no trae ninguna: se pone en la
-    // respuesta, y se reordena porque la primera página llega del servidor.
-    await page.route("**/api/v1/licitaciones/cursor?*", async (route) => {
-      const respuesta = await route.fetch();
-      const pagina = await respuesta.json();
-      for (const item of pagina.items) Object.assign(item, { tecnologia: null, ml_tech_principal: "CLOUD_INFRA" });
-      await route.fulfill({ response: respuesta, json: pagina });
-    });
-    await page.goto("/detalle?historico=1");
-    const estimada = page.getByRole("row").getByText("(estimada)").first();
-    // Antes de hidratar, el cambio de orden se pierde: se repite hasta que cuenta.
+  test("de las abiertas a las cerradas se pasa con el dedo, y también caben a lo ancho", async ({ page }) => {
+    await page.goto("/detalle");
+    const cerradas = page.getByRole("region", { name: "Licitaciones cerradas" });
     await expect(async () => {
-      await page.getByLabel("Ordenar por").selectOption("Importe");
-      await expect(estimada).toBeAttached({ timeout: 2_000 });
+      await page.getByRole("button", { name: "Cerradas", exact: true }).click();
+      await expect(cerradas).toBeVisible({ timeout: 2_000 });
     }).toPass({ timeout: 20_000 });
-    const desborde = await estimada.evaluate((el) => {
-      let caja: HTMLElement = el.parentElement!;
-      while (!/auto|scroll/.test(getComputedStyle(caja).overflowY)) caja = caja.parentElement!;
-      return caja.scrollWidth - caja.clientWidth;
-    });
-    expect(desborde).toBeLessThanOrEqual(1);
-    // Ir hasta el texto oculto no corre el nombre dentro del chip.
-    await estimada.scrollIntoViewIfNeeded();
-    expect(await estimada.evaluate((el) => el.parentElement!.scrollLeft)).toBe(0);
+    await expect(page.getByRole("heading", { level: 1, name: /^\d+ licitaciones cerradas/ })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: /^Seleccionar / }).first()).toBeVisible();
+    expect(await cerradas.evaluate((lista) => lista.scrollWidth - lista.clientWidth)).toBe(0);
+    await expectDocumentFits(page);
+    await expectDocumentFitsVertically(page);
   });
 
   test("el Radar cabe a lo ancho: ni la lista ni la página desbordan", async ({ page }) => {
@@ -773,17 +741,16 @@ test.describe("Escritorio (1440×900)", () => {
     // También en escritorio: con cinco chips el contenedor encogía y los chips
     // tapaban el recuento, «Vistas» y parte de «Buscar». Van seis, y salen de la
     // URL, no del seed: sobra margen para que la barra no quepa aunque el
-    // recuento y el «sync» midan distinto con otros datos. En el histórico de
-    // Licitaciones, que los aplica todos y lleva la barra entera: la del Resumen va
-    // sin recuento ni «Exportar».
+    // recuento y el «sync» midan distinto con otros datos. En Competencia, que los
+    // aplica todos y lleva la barra entera: la del Resumen va sin recuento ni
+    // «Exportar».
     const ambito = new URLSearchParams({
-      historico: "1",
       q: "mantenimiento evolutivo del ERP",
       ccaa: "Madrid,Galicia,Cantabria",
       tecnologia: "SAP",
       importe_min: "100000",
     });
-    await page.goto(`/detalle?${ambito}`);
+    await page.goto(`/competencia?${ambito}`);
     await expectChipsDelAmbitoSinSolape(page);
     await expectDocumentFits(page);
   });
@@ -812,7 +779,7 @@ test.describe("Escritorio (1440×900)", () => {
   }
 
   // La franja de primer uso del ámbito sale en toda pantalla con ámbito, menos en
-  // el Resumen y en lo que está en plazo, hasta que se cierra, y el E2E no la cierra. Mientras las pantallas
+  // el Resumen, hasta que se cierra, y el E2E no la cierra. Mientras las pantallas
   // medían `100vh` menos el cromo que conocían, la franja no entraba en la cuenta
   // y alargaba el documento su alto (84px a 1366×768 en el Radar): la rueda sobre
   // la cabecera o el rail bajaba la página entera en la primera visita. Por eso
@@ -828,7 +795,7 @@ test.describe("Escritorio (1440×900)", () => {
     await expectPantallaLlenaElAlto(page);
   });
 
-  test("lo que está en plazo llena el alto entero y no lleva la franja: no tiene barra de ámbito", async ({ page }) => {
+  test("Licitaciones llena el alto entero y no lleva la franja: no tiene barra de ámbito", async ({ page }) => {
     await page.goto(`/detalle?lic=${SEED_LICITACION.id}`);
     await expect(page.getByText(SEED_LICITACION.titulo).first()).toBeVisible({ timeout: 20_000 });
     await expect(franjaDePrimerUso(page)).toHaveCount(0);
@@ -836,8 +803,34 @@ test.describe("Escritorio (1440×900)", () => {
     await expectPantallaLlenaElAlto(page);
   });
 
+  test("una tecnología estimada de nombre largo no ensancha la tabla de Licitaciones", async ({ page }) => {
+    // El «(estimada)» para lectores de pantalla se salía de su valor recortado y
+    // ensanchaba la lista 30 px. El seed no trae ninguna: se pone en la respuesta de las
+    // cerradas, que pide el navegador; la de las abiertas llega del servidor.
+    await page.route("**/api/v1/licitaciones/fuera-de-plazo*", async (route) => {
+      const respuesta = await route.fetch();
+      const datos = await respuesta.json();
+      const todas = (valor: number | null) => datos.id_externo.map(() => valor);
+      datos.tecnologia = { valores: [], filas: todas(null) };
+      datos.ml_tech_principal = { valores: ["CLOUD_INFRA"], filas: todas(0) };
+      await route.fulfill({ response: respuesta, json: datos });
+    });
+    await page.goto("/detalle?plazo=cerradas&cols=tecnologia,importe,cierre");
+    const estimada = page.getByRole("row").getByText("(estimada)").first();
+    await expect(estimada).toBeAttached({ timeout: 20_000 });
+    const desborde = await estimada.evaluate((el) => {
+      let caja: HTMLElement = el.parentElement!;
+      while (!/auto|scroll/.test(getComputedStyle(caja).overflowY)) caja = caja.parentElement!;
+      return caja.scrollWidth - caja.clientWidth;
+    });
+    expect(desborde).toBeLessThanOrEqual(1);
+    // Ir hasta el texto oculto no corre el nombre dentro de su recorte.
+    await estimada.scrollIntoViewIfNeeded();
+    expect(await estimada.evaluate((el) => el.parentElement!.scrollLeft)).toBe(0);
+  });
+
   for (const width of [1440, 1100]) {
-    test(`a ${width} px, las filas compactas de lo que está en plazo son de una línea`, async ({ page }) => {
+    test(`a ${width} px, las filas compactas de Licitaciones son de una línea`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/detalle");
       // Las de licitaciones: la de «Ver más» es más alta a propósito.
@@ -851,14 +844,6 @@ test.describe("Escritorio (1440×900)", () => {
       expect(await filas.evaluateAll((todas) => Math.max(...todas.map((fila) => fila.clientHeight)))).toBe(36);
     });
   }
-
-  test("el histórico llena el alto que le deja la franja de primer uso", async ({ page }) => {
-    await page.goto(`/detalle?lic=${SEED_LICITACION.id}&historico=1`);
-    await expect(page.getByText(SEED_LICITACION.titulo).first()).toBeVisible({ timeout: 20_000 });
-    await expect(franjaDePrimerUso(page)).toBeVisible();
-
-    await expectPantallaLlenaElAlto(page);
-  });
 
   test("el Radar llena el alto que le deja la franja de primer uso", async ({ page }) => {
     await page.goto("/radar");

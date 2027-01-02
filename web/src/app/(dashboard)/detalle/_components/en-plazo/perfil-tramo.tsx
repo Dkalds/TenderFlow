@@ -3,15 +3,8 @@
 import * as React from "react";
 import { cn, formatNumber } from "@/lib/utils";
 import { conTramo, type Magnitud, type Tramo } from "../../_lib/en-plazo/filtros";
-import {
-  casillaDe,
-  casillasDe,
-  escalaDe,
-  repartoDe,
-  tramoEntre,
-  tramoMovido,
-  type Escala,
-} from "../../_lib/en-plazo/repartos";
+import { escalaDe, type Escala } from "../../_lib/en-plazo/escalas";
+import { casillaDe, casillasDe, repartoDe, tramoEntre, tramoMovido } from "../../_lib/en-plazo/repartos";
 import { NOMBRE_COLUMNA, rotuloDia, tramoEnPalabras } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { ALTO, pct, Tirador } from "./tirador";
@@ -65,7 +58,11 @@ export function PerfilTramo({
 }) {
   const { todas, casan, filtros, estado, hoy, probar, filtrar } = mesa;
   const recorte = React.useId();
-  const escala = React.useMemo(() => escalaDe(m, hoy, todas, (dia) => rotuloDia(dia, hoy)), [m, hoy, todas]);
+  const { plazo } = estado;
+  const escala = React.useMemo(
+    () => escalaDe(m, hoy, todas, (dia) => rotuloDia(dia, hoy), plazo),
+    [m, hoy, todas, plazo],
+  );
   const { total, ahora } = React.useMemo(
     () => repartoDe(todas, filtros, m, escala, casan),
     [todas, filtros, m, escala, casan],
@@ -93,7 +90,7 @@ export function PerfilTramo({
   const color = m === "score" ? "fill-[hsl(var(--score-warm))]" : "fill-primary";
   /** Hasta dónde se coge un extremo a cada lado: más para el dedo que para el ratón. */
   const zona = holgado ? 22 : 12;
-  const palabras = (cual: Tramo) => tramoEnPalabras(m, cual, hoy);
+  const palabras = (cual: Tramo) => tramoEnPalabras(m, cual, hoy, plazo);
   const con = (cual: Tramo) => conTramo(estado.filtros, m, cual);
 
   const baja = (event: React.PointerEvent<SVGSVGElement>) => {

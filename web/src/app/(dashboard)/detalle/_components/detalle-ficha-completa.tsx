@@ -52,7 +52,7 @@ function BotonPaso({
  * Se abre desde el inspector («Abrir la ficha completa», `?ficha=completa`) y
  * es la ficha de /detalle por debajo de `md`, donde no cabe el inspector. Conserva el
  * permalink (`?lic=`), y J/K pasan a la licitación anterior o siguiente de la
- * página de la tabla; si no está en ella, no hay flechas.
+ * lista; si no está en ella, no hay flechas.
  *
  * La pantalla mide `h-full` y lo que se desplaza es su cuerpo (`relative`,
  * para que los absolutos de dentro no alarguen el documento): la barra de
@@ -64,7 +64,6 @@ export function DetalleFichaCompleta({
   error,
   onReintentar,
   pasos,
-  enPagina = true,
   onIr,
   rotuloVolver = "Volver a la tabla",
   onVolver,
@@ -73,10 +72,8 @@ export function DetalleFichaCompleta({
   licitacion: LicitacionDetail | null;
   error: unknown;
   onReintentar: () => void;
-  /** La posición en la página de la tabla y sus vecinas, para J/K y las flechas. */
+  /** La posición en la lista y sus vecinas, para J/K y las flechas. */
   pasos: PasosDeFicha;
-  /** La posición es en una página de la tabla, no en la lista entera. */
-  enPagina?: boolean;
   onIr: (paso: PasoDeFicha) => void;
   /** Con un origen en la URL, el nombre de la pantalla a la que se vuelve. */
   rotuloVolver?: string;
@@ -99,8 +96,6 @@ export function DetalleFichaCompleta({
         {posicion && (
           <span className="tf-tnum text-tf-meta text-muted-foreground">
             {formatNumber(posicion.indice + 1)} de {formatNumber(posicion.total)}
-            {/* En móvil no cabe en la línea de «Volver a la tabla». */}
-            {enPagina && <span className="max-md:sr-only"> en esta página</span>}
           </span>
         )}
         {(anterior || siguiente) && (

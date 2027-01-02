@@ -51,10 +51,10 @@ describe("ConsoleFrame", () => {
   it.each([
     ["/detalle", false],
     ["/detalle?ccaa=Madrid&lic=ES-1", false],
-    ["/detalle?historico=1", true],
-    ["/detalle?estado=ADJ", true],
+    ["/detalle?plazo=cerradas", false],
+    ["/mercado", false],
     ["/radar", true],
-  ])("en %s, ¿barra de ámbito? %s: lo que está en plazo trae sus propios filtros", (ruta, conBarra) => {
+  ])("en %s, ¿barra de ámbito? %s: Licitaciones y Mercado traen sus propios filtros", (ruta, conBarra) => {
     irA(ruta);
     montar();
     expect(screen.queryByTestId("scope-bar") !== null).toBe(conBarra);

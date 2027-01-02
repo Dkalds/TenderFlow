@@ -3,11 +3,13 @@
  * parámetros de la URL, los menús, el titular, las celdas y el fichero que se exporta: una
  * columna nueva es una entrada más. El orden es el de los menús y el de la frase del titular.
  */
+import type { Plazo } from "@/lib/plazo-licitaciones";
+import { ADJUDICACION } from "./catalogo-adjudicacion";
 import { COMPRA } from "./catalogo-compra";
 import { TRAMITE } from "./catalogo-tramite";
 import { FAMILIAS, type EntradaColumna, type EntradaDimension, type EntradaMagnitud, type Familia } from "./columna";
 
-const CATALOGO = { ...COMPRA, ...TRAMITE };
+const CATALOGO = { ...COMPRA, ...TRAMITE, ...ADJUDICACION };
 
 export type Columna = keyof typeof CATALOGO;
 /** Las que se filtran eligiendo valores, dentro o fuera. */
@@ -27,6 +29,16 @@ export const MAGNITUDES = COLUMNAS.filter((c): c is Magnitud => ENTRADA[c].clase
 
 export const esColumna = (texto: string): texto is Columna => (COLUMNAS as readonly string[]).includes(texto);
 export const esDimension = (texto: string): texto is Dimension => (DIMENSIONES as readonly string[]).includes(texto);
+
+/** ¿La trae alguna de las que se enseñan? El Score, las abiertas; quién ganó, las cerradas. */
+export const aplica = (columna: Columna, plazo: Plazo): boolean =>
+  plazo === "todas" || (ENTRADA[columna].solo ?? plazo) === plazo;
+
+/** El lado de hoy en el que una fecha no tiene ninguna, con lo que se enseña. */
+export function ladoVacio(m: Magnitud, plazo: Plazo): EntradaMagnitud["nada"] {
+  const { nada } = MAGNITUD[m];
+  return nada === "antes de hoy" && plazo !== "abiertas" ? undefined : nada;
+}
 
 /** Lo que se ofrece en los menús: las columnas y, donde también filtra, la etiqueta. */
 export type Opcion = Columna | "etiqueta";

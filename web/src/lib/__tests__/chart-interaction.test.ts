@@ -1,16 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { toggleValue, chartClickField } from "@/lib/chart-interaction";
-
-describe("toggleValue", () => {
-  it.each([
-    ["Madrid", ["Barcelona"], ["Barcelona", "Madrid"]],
-    ["foo", [], ["foo"]],
-    ["foo", ["foo"], []],
-    ["b", ["a", "b", "c"], ["a", "c"]],
-  ])("alterna %s en %j → %j", (valor, actuales, esperado) => {
-    expect(toggleValue(valor, actuales)).toEqual(esperado);
-  });
-});
+import { chartClickField } from "@/lib/chart-interaction";
 
 describe("chartClickField", () => {
   it.each([
