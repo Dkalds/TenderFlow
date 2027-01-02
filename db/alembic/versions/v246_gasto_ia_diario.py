@@ -1,7 +1,7 @@
-"""v251: cuánto ha gastado la IA cada día, también desde GitHub Actions.
+"""v246: cuánto ha gastado la IA cada día, también desde GitHub Actions.
 
-Revision ID: v251_gasto_ia_diario
-Revises: v243_perfil_y_entrega
+Revision ID: v246_gasto_ia_diario
+Revises: v245_ofertas_esperadas
 Create Date: 2027-01-02
 
 El tope de gasto se contaba solo en Redis, que los trabajos de Actions no alcanzan:
@@ -14,8 +14,8 @@ from __future__ import annotations
 
 from alembic import op
 
-revision = "v251_gasto_ia_diario"
-down_revision = "v246_ofertas_esperadas"
+revision = "v246_gasto_ia_diario"
+down_revision = "v245_ofertas_esperadas"
 branch_labels = None
 depends_on = None
 
