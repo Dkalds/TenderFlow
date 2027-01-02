@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
@@ -63,6 +63,7 @@ from services.competitive.mercado import (
 from services.competitive.movimientos import MovimientosVigiladasResult, construir_movimientos
 from services.competitive.renovaciones import (
     FiltrosRenovaciones,
+    Orden,
     RenovacionesResult,
     RenovacionesResumenResult,
     cartera_en_juego,
@@ -171,13 +172,21 @@ async def get_renovaciones(
         description="Todas las identidades de una misma empresa, separadas por comas",
     ),
     segmento: Segmento = Depends(_segmento),
-    order_by: Literal["fecha", "score", "importe"] = Query(
+    en_prorroga: bool = Query(
+        False,
+        description=(
+            "Añade los contratos que ya acabaron y cuya prórroga puede seguir viva, según "
+            "el valor estimado del anuncio. Llegan con `dias_restantes` negativo."
+        ),
+    ),
+    order_by: Orden = Query(
         "fecha",
         description=(
             "Orden del listado: 'fecha' (vencimiento más próximo primero), "
-            "'score' (oportunidad = riesgo x importe x urgencia, descendente) o "
-            "'importe' (los contratos más grandes primero). "
-            "Con 'score' e 'importe' el `limit` recorta el top-N real del dataset."
+            "'score' (oportunidad = riesgo x importe x urgencia, descendente), "
+            "'importe' (los contratos más grandes primero) o 'concurso' (lo que antes se "
+            "espera que vuelva a licitarse, con los concursos ya abiertos delante). "
+            "Salvo con 'fecha', el `limit` recorta el top-N real del dataset."
         ),
     ),
     # C8.5: el tope pasa de 1000 a MAX_PAGE_LIMIT (500). Es un estrechamiento
@@ -190,12 +199,14 @@ async def get_renovaciones(
     _ctx: Principal = Depends(require_any_auth),
 ) -> RenovacionesResult:
     """Pipeline de renovaciones: cada fila es un contrato-adjudicatario con
-    fecha de fin efectiva (explícita o calculada con la duración CODICE)."""
+    fecha de fin efectiva (explícita o calculada con la duración CODICE) y, si hay
+    muestra, entre qué fechas se espera su concurso siguiente o cuál es si ya salió."""
     filtros = FiltrosRenovaciones(
         **asdict(segmento),
         months=months,
         empresa_id=empresa_id,
         empresa_ids=tuple(_split_int_filter(empresa_ids) or ()),
+        en_prorroga=en_prorroga,
         order_by=order_by,
         limit=limit,
         offset=offset,

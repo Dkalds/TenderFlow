@@ -2,12 +2,13 @@
  * El eje de tiempo de «Contratos»: qué meses se ven, dónde cae cada contrato y
  * qué dice la cabecera del que acaba antes.
  *
- * La ventana del nuevo concurso (`relicitacion_*`) la estima la API, de 6 a 3
- * meses antes del fin; aquí solo se coloca.
+ * El margen en el que se espera el nuevo concurso (`relicitacion_*`) lo estima la
+ * API con lo que pasó en contratos parecidos; aquí solo se coloca. Con prórrogas
+ * cae después del fin.
  */
 import { fechaCorta } from "@/lib/adjudicacion-prevista";
 import type { ContratoCartera } from "@/lib/cartera";
-import { formatMonth } from "@/lib/utils";
+import { haciaCuando, mesYAnio, relicitacionDe, seEspera } from "@/lib/relicitacion";
 
 const MESES_ANTES = 6;
 const MESES_EJE = 24;
@@ -15,9 +16,6 @@ const GROSOR_MAX = 36;
 const GROSOR_MIN = 8;
 
 const instante = (dia: string) => Date.parse(`${dia.slice(0, 10)}T00:00:00Z`);
-
-/** `2027-04-01` → «abr 2027». */
-export const mesYAnio = (dia: string) => formatMonth(dia.slice(0, 7), true);
 
 export interface Eje {
   /** Dónde cae un día, en % del carril. Lo que se sale se queda en el borde. */
@@ -44,29 +42,35 @@ export function ejeDeMeses(hoy: string): Eje {
   };
 }
 
-export type Relicitacion = "ya" | "luego" | "pasada";
-
-/** En qué punto está la ventana en la que se espera el nuevo concurso. */
-export function relicitacionDe(
-  { relicitacion_desde: desde, relicitacion_hasta: hasta }: ContratoCartera,
+/**
+ * La regla de la API (`esta_vivo`): pasada su fecha de fin, un contrato sigue vivo
+ * mientras su nuevo concurso pueda salir o siga en plazo. Puede estar en prórroga.
+ */
+export const haTerminado = (
+  { fecha_fin_efectiva: fin, relicitacion_hasta: hasta, relicitacion_limite: limite }: ContratoCartera,
   hoy: string,
-): Relicitacion | null {
-  if (!desde || !hasta) return null;
-  if (hoy < desde) return "luego";
-  return hoy <= hasta ? "ya" : "pasada";
+) => fin != null && [fin, hasta, limite].every((dia) => !dia || dia < hoy);
+
+/** Hay que moverse: toca preparar el nuevo concurso, o ya se puede presentar, y nadie lo ha hecho. */
+export function pideRenovacion(contrato: ContratoCartera, hoy: string): boolean {
+  if (contrato.renovacion_pursuit_id != null || haTerminado(contrato, hoy)) return false;
+  const { relicitacion_licitacion_id, relicitacion_limite, relicitacion_preparar } = contrato;
+  // Sin plazo publicado no se sabe si aún se puede ir: la Agenda tampoco lo pide.
+  if (relicitacion_licitacion_id) return relicitacion_limite != null && relicitacion_limite >= hoy;
+  return relicitacion_preparar != null && relicitacion_preparar <= hoy;
 }
 
-export const haTerminado = ({ fecha_fin_efectiva: fin }: ContratoCartera, hoy: string) => fin != null && fin < hoy;
-
-/**
- * Hay que moverse: el nuevo concurso se espera ya, o debería haber salido, y
- * nadie lo ha preparado. Sigue pidiéndose hasta que el contrato termina: son
- * los mismos que la API cuenta como «sin renovación preparada».
- */
-export const pideRenovacion = (contrato: ContratoCartera, hoy: string) =>
-  ["ya", "pasada"].includes(relicitacionDe(contrato, hoy) ?? "") &&
-  !haTerminado(contrato, hoy) &&
-  contrato.renovacion_pursuit_id == null;
+/** Lo del nuevo concurso en la fila del contrato, al lado de su fecha de fin. */
+export function concursoEnCorto(contrato: ContratoCartera, hoy: string): string | null {
+  if (contrato.renovacion_pursuit_id != null) return "Renovación en marcha";
+  if (haTerminado(contrato, hoy)) return null;
+  const punto = relicitacionDe(contrato, hoy);
+  if (punto === "luego") return `Concurso ${haciaCuando(contrato)}`;
+  return (
+    punto &&
+    { publicada: "Concurso ya publicado", ya: "Concurso: se espera ya", pasada: "Concurso: no consta todavía" }[punto]
+  );
+}
 
 /** Los vivos por fecha de fin, los que no la tienen y, al final, los ya terminados. */
 export function ordenarContratos(contratos: readonly ContratoCartera[], hoy: string): ContratoCartera[] {
@@ -130,19 +134,15 @@ export function cabeceraContratos(
   const uno = vivos === 1;
   // El día y no los meses que quedan: la API los resta por calendario, y del 31
   // de diciembre al 1 de enero le sale «1 mes».
-  const fin = fechaCorta(antes.fecha_fin_efectiva!);
+  const acaba = `${antes.fecha_fin_efectiva! < hoy ? "debía acabar" : "acaba"} el ${fechaCorta(antes.fecha_fin_efectiva!)}.`;
+  const espera = antes.relicitacion_licitacion_id ? "ya ha salido" : seEspera(antes, hoy);
   const concurso = antes.renovacion_pursuit_id
     ? "Su renovación ya está en marcha."
-    : {
-        ya: "Su nuevo concurso se espera ya.",
-        luego: `Su nuevo concurso se espera desde ${mesYAnio(antes.relicitacion_desde ?? hoy)}.`,
-        pasada: "Su nuevo concurso ya debería haber salido.",
-        ninguna: null,
-      }[relicitacionDe(antes, hoy) ?? "ninguna"];
+    : espera && `Su nuevo concurso ${espera}.`;
   const organo = antes.organo_contratacion ? `${uno ? "Es de" : "Es el de"} ${antes.organo_contratacion}.` : null;
   return {
     primera,
-    segunda: uno ? `Acaba el ${fin}.` : `El primero acaba el ${fin}.`,
+    segunda: uno ? acaba[0].toUpperCase() + acaba.slice(1) : `El primero ${acaba}`,
     espera: pideRenovacion(antes, hoy),
     detalle: [organo, concurso].filter(Boolean).join(" ") || null,
   };

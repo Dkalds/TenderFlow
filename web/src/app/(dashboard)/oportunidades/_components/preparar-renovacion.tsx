@@ -26,14 +26,17 @@ export function PrepararRenovacion({
   carteraId,
   licitacionVigente,
   titulo,
+  publicado,
   ...boton
 }: {
   carteraId: number;
   licitacionVigente: string;
   titulo: string;
+  /** El nuevo concurso, si la API ya lo ha encontrado: va escrito y se puede cambiar. */
+  publicado?: string | null;
 } & Pick<React.ComponentProps<typeof Button>, "variant" | "size" | "className">) {
   const [abierto, setAbierto] = React.useState(false);
-  const [expediente, setExpediente] = React.useState("");
+  const [expediente, setExpediente] = React.useState(publicado ?? "");
   const preparar = usePrepararRenovacion();
   const inputId = React.useId();
   if (useRolActivo() === "viewer") return null;
@@ -79,7 +82,10 @@ export function PrepararRenovacion({
           <DialogTitle>Preparar la renovación</DialogTitle>
           <DialogDescription>
             Crea la oportunidad de la relicitación de «{titulo}» en «identificada», con una nota que enlaza este
-            contrato. Indica el expediente de la relicitación publicada.
+            contrato.{" "}
+            {publicado
+              ? "Este es el expediente que parece ser la relicitación: compruébalo."
+              : "Indica el expediente de la relicitación publicada."}
           </DialogDescription>
           <form onSubmit={enviar} className="space-y-3">
             <Field

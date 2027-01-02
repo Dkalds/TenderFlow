@@ -351,6 +351,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "Control de entrega y costes de preventa internos de la organización.",
     ),
     (
+        "previstos_mensuales",
+        _O,
+        _ORG,
+        "Lo que cada organización preveía ganar en el año, mes a mes (v259): previsión interna.",
+    ),
+    (
         "pursuit_share_links",
         _O,
         _ORG,

@@ -243,18 +243,22 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - **Quién:** responsable de cuenta. **Dónde:** Oportunidades › Contratos y Agenda ›
   Pendiente.
 - La oportunidad ganada pasa sola a la cartera con su importe, y se ve cuándo
-  acaba y desde cuándo se espera su nuevo concurso.
+  acaba y cuándo se espera su nuevo concurso: una estimación con su margen y con
+  los contratos parecidos en los que se apoya. Con prórrogas cae después del fin,
+  y el contrato sigue vivo hasta entonces.
+- Si el nuevo concurso ya ha salido, se dice, con su último día y el enlace.
 - Pone a mano la fecha de fin que la fuente no publicó, y queda dicho que es
   manual.
 - Prepara la oportunidad de la relicitación, una sola vez y sobre otro
-  expediente.
-- En la Agenda solo sale el contrato que ya pide algo: con la ventana de
-  relicitación abierta o a 30 días de abrirse, a 30 días de acabar si la
-  renovación está preparada, o sin fecha de fin. Los demás se cuentan al pie,
-  con un enlace a la cartera entera.
-- Esos contratos van al lado de los días, en «Contratos por renovar», el que antes
-  acaba primero y con «Preparar renovación» a mano. Los que no tienen fecha de fin
-  van los últimos, y ahí se les pone.
+  expediente: el del nuevo concurso ya viene puesto si se ha encontrado.
+- En la Agenda solo sale el contrato que ya pide algo: con su nuevo concurso en
+  plazo, a tres meses de que se espere o a 30 días de llegar a ese punto, a 30
+  días de acabar si la renovación está preparada, o sin fecha de fin. Los demás
+  se cuentan al pie, con un enlace a la cartera entera.
+- Esos contratos van al lado de los días, en «Contratos por renovar», con
+  «Preparar renovación» a mano: primero los que ya tienen el concurso publicado y
+  después los que antes toca preparar. Los que no tienen fecha de fin van los
+  últimos, y ahí se les pone.
 
 ### CU-09 — Guardar una vista del ámbito
 
@@ -548,7 +552,10 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   lo previsto. Marca una oferta presentada y ve cuánto le faltaría si la gana. Si
   ganando como hasta ahora no llega, ve cuánto más tiene que presentar.
 - Pasa al año anterior y lo ve cerrado: lo ganado, y si cumplió el objetivo que
-  tenía entonces. Cambiar el objetivo de un año no toca el de los anteriores.
+  tenía entonces. Lo corrige, o lo pone si nunca lo fijó. Cambiar el objetivo de
+  un año no toca el de los demás.
+- Al final ve cuántos contratos se le acaban antes de seis meses, por cuánto, y
+  cuántos no tienen la renovación preparada, y pasa a ellos.
 - Debajo, cuánto, dónde y por qué no gana en el periodo, sin contar como pérdida
   lo que no ganó nadie. Cada fila abre su pregunta en **Detalle**.
 - El primer día elige el objetivo a partir de lo que su NIF ganó el año pasado,
@@ -558,8 +565,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - **Detalle** responde seis preguntas, una abierta cada vez y con su enlace: si
   el previsto es fiable, dónde gana, por qué no salen, si acierta el Radar, cuánto
   cuesta ofertar y qué pasó con cada cierre. Decide si el previsto usa las
-  probabilidades de su histórico, y puede deshacerlo. De un motivo de pérdida pasa
-  a los cierres que lo sostienen, y de cada cierre a su oportunidad.
+  probabilidades de su histórico, y puede deshacerlo. Ve también lo que decía el
+  previsto cada mes, frente a cómo acabó el año. De un motivo de pérdida pasa a
+  los cierres que lo sostienen, y de cada cierre a su oportunidad.
 - El gasto en preventa se reparte según cómo acabó cada oferta y dice a cuántas
   les falta el coste. El margen solo cuenta los contratos con importe y coste de
   ejecución conocidos.
@@ -573,6 +581,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   nadie ha puesto sus horas.
 - Se lleva el cuadro en CSV, con el margen y el saldo ponderados y los cierres uno
   a uno. Distingue datos ausentes de ceros registrados.
+- Si programa el informe semanal en Equipo, el correo dice también cómo va el año
+  frente al objetivo y cuántas presentadas siguen sin resultado.
 - La actividad reciente está en Equipo › Actividad.
 
 ### CU-25 — Proteger mi cuenta con la verificación en dos pasos
@@ -943,12 +953,21 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Llega un aviso por regla, como mucho uno por semana, con cuántos son y los
   primeros: título, órgano, quién lo tiene, su importe sin IVA y cuándo acaba,
   diciendo si la fecha se publicó o se calculó.
-- El aviso abre Renovaciones con ese segmento ya filtrado.
+- El aviso abre Renovaciones con ese segmento ya filtrado y solo con los contratos
+  que van a acabar.
+- Renovaciones dice de cada contrato entre qué meses se espera el nuevo concurso, con
+  cuántos casos parecidos lo respaldan, o que ya ha salido y cuándo cierra. Lo que no
+  tiene muestra sale «Sin estimar».
+- Enseña también, marcados «en prórroga», los que ya acabaron y pueden seguir
+  prorrogados según su valor estimado. Una casilla los quita. Las cifras de
+  arriba y los avisos no los cuentan.
+- La lista se ordena por oportunidad o por cuándo sale el nuevo concurso: primero los
+  que siguen en plazo y luego los que se esperan antes.
 - Al revés: desde Renovaciones, con filtros puestos, «Avisarme de este segmento»
   abre la regla rellena y dice lo que no cabe en ella.
 - Al anticipar uno, su oportunidad sale en Agenda › Pendiente con la fecha en que
-  se espera la relicitación y quién lo tiene. Que el contrato vigente esté
-  adjudicado no la da por perdida: ni va a «Vencidas» o «Por cerrar» ni se
+  se espera la relicitación y quién lo tiene, también si ya estaba en prórroga.
+  Que el contrato vigente esté adjudicado no la da por perdida: ni va a «Vencidas» o «Por cerrar» ni se
   retira en bloque. Si el contrato termina sin relicitarse, sigue en «Contratos
   por renovar», detrás de los que aún no han acabado; en la lista, en «Sin fecha».
   La ficha dice quién lo tiene y no propone retirarla.
@@ -1345,7 +1364,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-21** Descubrir el producto en la web pública | — | [seo.spec.ts](../web/e2e/seo.spec.ts) | — |
 | **CU-22** Leer el pliego con la cita delante | [test_escenario_pliego_rectificado.py](../tests/test_escenario_pliego_rectificado.py) | [pagina-cita.spec.ts](../web/e2e/pagina-cita.spec.ts) | — |
 | **CU-23** Preguntar al Investigador en lenguaje natural | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x2) | [recorrido-investigador.spec.ts](../web/e2e/recorrido-investigador.spec.ts) (x3) | [dibujos.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/dibujos.test.tsx)<br>[pasos.test.ts](../web/src/app/(dashboard)/investigador/__tests__/pasos.test.ts)<br>[preguntas-componentes.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/preguntas-componentes.test.tsx)<br>[use-preguntas.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/use-preguntas.test.tsx) |
-| **CU-24** Ver el trabajo del equipo desde Dirección | [test_escenario_capacidad.py](../tests/test_escenario_capacidad.py)<br>[test_escenario_documentos_oferta.py](../tests/test_escenario_documentos_oferta.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) (x2) | [recorrido-direccion.spec.ts](../web/e2e/recorrido-direccion.spec.ts) | [test_pursuits_filtros_tablero.py](../tests/test_pursuits_filtros_tablero.py) (x2)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[use-cuadro-direccion.test.tsx](../web/src/app/(dashboard)/direccion/_hooks/__tests__/use-cuadro-direccion.test.tsx) |
+| **CU-24** Ver el trabajo del equipo desde Dirección | [test_escenario_capacidad.py](../tests/test_escenario_capacidad.py)<br>[test_escenario_documentos_oferta.py](../tests/test_escenario_documentos_oferta.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) (x3) | [recorrido-direccion.spec.ts](../web/e2e/recorrido-direccion.spec.ts) | [test_informes_programados.py](../tests/test_informes_programados.py)<br>[test_pursuits_filtros_tablero.py](../tests/test_pursuits_filtros_tablero.py) (x2)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[use-cuadro-direccion.test.tsx](../web/src/app/(dashboard)/direccion/_hooks/__tests__/use-cuadro-direccion.test.tsx) |
 | **CU-25** Proteger mi cuenta con la verificación en dos pasos | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | [recorrido-segundo-paso.spec.ts](../web/e2e/recorrido-segundo-paso.spec.ts) | [segundo-paso.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/segundo-paso.test.tsx) |
 | **CU-26** Salir, traspasar o borrar una organización | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | [recorrido-organizacion.spec.ts](../web/e2e/recorrido-organizacion.spec.ts) | [ciclo-organizacion.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/ciclo-organizacion.test.tsx) |
 | **CU-27** Guardar la propuesta del equipo en la oportunidad | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py) (x2) | [recorrido-adjuntos.spec.ts](../web/e2e/recorrido-adjuntos.spec.ts) | [adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx) |
@@ -1364,7 +1383,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-40** Presentar una oportunidad en el comité | — | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [test_unit_pursuit_share_links.py](../tests/test_unit_pursuit_share_links.py)<br>[compartir-comite.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/compartir-comite.test.tsx)<br>[presentacion-comite.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/presentacion-comite.test.tsx) |
 | **CU-41** Integrar los sistemas del equipo con una clave que no es de nadie | [test_escenario_claves_de_organizacion.py](../tests/test_escenario_claves_de_organizacion.py) | — | [llaves.test.tsx](../web/src/app/(dashboard)/equipo/_components/conexiones/__tests__/llaves.test.tsx) |
 | **CU-42** No perder los demás plazos que fija el pliego | [test_escenario_plazos_del_pliego.py](../tests/test_escenario_plazos_del_pliego.py) | — | — |
-| **CU-43** Enterarse con meses de lo que vence en tu segmento y de quién lo tiene | [test_escenario_renovaciones_segmento.py](../tests/test_escenario_renovaciones_segmento.py) | [navigation.spec.ts](../web/e2e/navigation.spec.ts) | [agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[renovaciones-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/_components/__tests__/renovaciones-view.test.tsx)<br>[page.test.tsx](../web/src/app/(dashboard)/mi-watchlist/__tests__/page.test.tsx)<br>[adjudicacion-detectada.test.tsx](../web/src/components/pursuits/__tests__/adjudicacion-detectada.test.tsx) |
+| **CU-43** Enterarse con meses de lo que vence en tu segmento y de quién lo tiene | [test_escenario_renovaciones_segmento.py](../tests/test_escenario_renovaciones_segmento.py) | [navigation.spec.ts](../web/e2e/navigation.spec.ts) | [agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[renovaciones-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/_components/__tests__/renovaciones-view.test.tsx) (x2)<br>[page.test.tsx](../web/src/app/(dashboard)/mi-watchlist/__tests__/page.test.tsx)<br>[adjudicacion-detectada.test.tsx](../web/src/components/pursuits/__tests__/adjudicacion-detectada.test.tsx) |
 | **CU-44** Saber si a ese precio se gana dinero | [test_escenario_coste_oferta.py](../tests/test_escenario_coste_oferta.py) | — | [test_unit_coste_oferta.py](../tests/test_unit_coste_oferta.py)<br>[test_unit_pursuit_share_links.py](../tests/test_unit_pursuit_share_links.py)<br>[precio-lib.test.ts](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/precio-lib.test.ts) |
 | **CU-45** Guardar una vez los documentos que se repiten en cada oferta | [test_escenario_alcance_empresa.py](../tests/test_escenario_alcance_empresa.py)<br>[test_escenario_biblioteca.py](../tests/test_escenario_biblioteca.py) (x7) | — | [biblioteca.test.tsx](../web/src/app/(dashboard)/equipo/_components/empresa/__tests__/biblioteca.test.tsx)<br>[oferta.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/oferta.test.tsx)<br>[adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx)<br>[kit-presentacion.test.tsx](../web/src/components/pursuits/__tests__/kit-presentacion.test.tsx) |
 | **CU-46** Preparar el DEUC y los anexos sin volver a teclear la empresa | [test_escenario_documentos_oferta.py](../tests/test_escenario_documentos_oferta.py) | — | [test_unit_documentos_kit.py](../tests/test_unit_documentos_kit.py)<br>[editor-datos.test.tsx](../web/src/app/(dashboard)/equipo/_components/empresa/__tests__/editor-datos.test.tsx)<br>[oferta.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/oferta.test.tsx) |

@@ -4,7 +4,7 @@
  * Datos, corte y acciones de la pestaña Renovaciones de la Agenda.
  *
  * Los KPIs son totales del dataset completo servidos por el backend y la tabla
- * es el top-N que el SQL ya devuelve ordenado por oportunidad (ADR-014). En el
+ * es el top-N que el servidor ya devuelve ordenado (ADR-014). En el
  * navegador sólo se pinta `_score` (misma fórmula que
  * `tests/test_renovaciones_score.py`), el filtro local y el cruce `_propio`.
  */
@@ -37,6 +37,22 @@ export const HORIZONTES = [
 const MESES_POR_DEFECTO = "6";
 const PARAM_MESES = "meses";
 const PARAM_BUSQUEDA = "renovacion_q";
+/** `0` quita los que ya acabaron y pueden estar en prórroga. Lo escribe también `Segmento.ruta`, en la API. */
+const PARAM_PRORROGA = "en_prorroga";
+const PARAM_ORDEN = "orden";
+
+/** Por lo que se ordena la lista, en el servidor y sobre toda la ventana. */
+export type OrdenRenovaciones = "score" | "concurso";
+
+/** Lo que no es el valor por defecto va en la URL, que es de donde se lee. */
+function escribirEnLaUrl(param: string, valor: string | null) {
+  const actuales = queryActual();
+  if (valor == null) actuales.delete(param);
+  else actuales.set(param, valor);
+  reemplazarQuery(actuales);
+}
+const setOrden = (orden: OrdenRenovaciones) => escribirEnLaUrl(PARAM_ORDEN, orden === "score" ? null : orden);
+const setEnProrroga = (incluir: boolean) => escribirEnLaUrl(PARAM_PRORROGA, incluir ? null : "0");
 
 /** Cuántas oportunidades pide la tabla (top-N ordenado por score en SQL). */
 export const TOP_OPORTUNIDADES = 200;
@@ -61,6 +77,8 @@ export function useRenovaciones() {
 
   const urlMeses = horizonteDeLaUrl(searchParams?.get(PARAM_MESES));
   const urlBusqueda = searchParams?.get(PARAM_BUSQUEDA) ?? "";
+  const enProrroga = searchParams?.get(PARAM_PRORROGA) !== "0";
+  const orden: OrdenRenovaciones = searchParams?.get(PARAM_ORDEN) === "concurso" ? "concurso" : "score";
 
   // El horizonte recuerda lo último escrito en la URL para ignorar el eco
   // asíncrono de `reemplazarQuery` en `useSearchParams` sin pisar cambios nuevos.
@@ -121,6 +139,7 @@ export function useRenovaciones() {
   // conjunto que el de la tabla sería una cifra que no es de lo que se mira.
   const segmento = useSegmentoRenovaciones();
   const segmentoQs = new URLSearchParams({ months: meses, ...segmento.params }).toString();
+  const lista = { ...segmento.params, order_by: orden, ...(enProrroga && { en_prorroga: "true" }) };
 
   const {
     data,
@@ -128,15 +147,19 @@ export function useRenovaciones() {
     error,
     refetch: recargarLista,
   } = useQuery<RenovacionesResult>({
-    queryKey: renovacionesKeys.lista(Number(meses), segmento.params),
+    queryKey: renovacionesKeys.lista(Number(meses), lista),
     queryFn: () =>
       fetchWithAuth(
         // Esta lista alimenta **solo la tabla virtualizada**; los KPIs de
-        // arriba son totales del servidor sobre el dataset completo. El orden
-        // por oportunidad lo hace el SQL (`order_by=score`), así que estas
-        // filas son el top-N real de la ventana y no hace falta traerse un
-        // sample grande para reordenarlo aquí.
-        `/api/v1/competitive/renovaciones?${segmentoQs}&order_by=score&limit=${TOP_OPORTUNIDADES}`,
+        // arriba son totales del servidor sobre el dataset completo, y no
+        // cuentan los que están en prórroga. El orden lo hace el servidor, así
+        // que estas filas son el top-N real de la ventana y no hace falta
+        // traerse un sample grande para reordenarlo aquí.
+        `/api/v1/competitive/renovaciones?${new URLSearchParams({
+          months: meses,
+          ...lista,
+          limit: String(TOP_OPORTUNIDADES),
+        })}`,
       ),
     staleTime: 5 * 60 * 1000,
     // El error lo pinta la vista en línea (PanelError): sin toast además.
@@ -187,8 +210,8 @@ export function useRenovaciones() {
     const marcas = new Map<string, MarcaPropia>();
     for (const licitacionId of conPursuit.data?.keys() ?? []) marcas.set(licitacionId, "anticipada");
     // La cartera pisa a la oportunidad a propósito: si el contrato es tuyo, su
-    // renovación se prepara desde `Oportunidades → Contratos` (con la ventana de
-    // relicitación delante), no con el «Anticipar» de esta tabla.
+    // renovación se prepara desde `Oportunidades → Contratos`, no con el
+    // «Anticipar» de esta tabla.
     for (const contrato of cartera.data ?? []) marcas.set(contrato.licitacion_id, "cartera");
     return marcas;
   }, [cartera.data, conPursuit.data]);
@@ -244,6 +267,10 @@ export function useRenovaciones() {
     segmento,
     meses,
     setMeses,
+    orden,
+    setOrden,
+    enProrroga,
+    setEnProrroga,
     empresaSearch,
     setEmpresaSearch,
     isLoading,

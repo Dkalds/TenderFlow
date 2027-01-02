@@ -35,6 +35,8 @@ PASOS_ADVISORY = {
     "organos_revision",
     "reportes_dato",
     "informes_programados",
+    # La organización que no se guarde hoy sigue pendiente mañana.
+    "previsto_mensual",
     "event_dispatch",
     "llm_models_canary",
     # Si falta el artefacto del clasificador SAP, quien se pone en rojo es `ml_scoring`.

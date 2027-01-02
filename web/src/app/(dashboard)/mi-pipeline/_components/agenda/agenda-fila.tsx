@@ -5,7 +5,7 @@
  *
  * La fila declara **qué clase de fecha** es la del chip (`metaLinea`): un «3 d»
  * suelto no distingue el plazo de presentación de una licitación, la tarea que
- * alguien se apuntó y la ventana en la que se espera la relicitación de un
+ * alguien se apuntó y el día de empezar a preparar el nuevo concurso de un
  * contrato ya ganado. Tres relojes distintos, y hasta ahora los tres se pintaban
  * igual.
  *

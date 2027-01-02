@@ -104,7 +104,7 @@ const tarea = (dias: number | null, texto: string, datos: Partial<PipelineAgenda
 const porCerrar = () => oferta(-12, { banda: "plazo_pasado", cuenta_en: ["plazo_pasado"] });
 const presentada = (datos: Partial<PipelineAgendaItem> = {}) =>
   oferta(null, { banda: "en_resolucion", status: "submitted", organo: "Ayuntamiento de Madrid", ...datos });
-/** Un contrato propio con la ventana de relicitación abierta; acaba en `fin`. */
+/** Un contrato propio cuyo nuevo concurso ya toca preparar; acaba en `fin`. */
 const contrato = (organo: string, fin: string, datos: Partial<PipelineAgendaItem> = {}) =>
   oferta(-10, {
     kind: "contrato",
@@ -442,12 +442,13 @@ describe("Por días — los filtros", () => {
 });
 
 describe("Por días — lo que no es de un día", () => {
-  it("los contratos, primero el que antes acaba; tres y el resto tras un botón", () => {
+  it("los contratos, primero el que antes toca preparar; tres y el resto tras un botón", () => {
+    // El que antes acaba es el que más tarda en volver a salir: admite prórrogas.
     pintar([
-      contrato("Mayo", "2027-05-01"),
-      contrato("Febrero", "2027-02-12"),
-      contrato("Marzo", "2027-03-01"),
-      contrato("Abril", "2027-04-01"),
+      contrato("Mayo", "2027-02-01", { due_date: "2027-05-01" }),
+      contrato("Febrero", "2027-08-12", { due_date: "2027-02-12" }),
+      contrato("Marzo", "2027-08-01", { due_date: "2027-03-01" }),
+      contrato("Abril", "2027-08-01", { due_date: "2027-04-01" }),
     ]);
     const grupo = within(bloque("Contratos por renovar 4"));
     expect(grupo.getAllByRole("link").map((a) => a.textContent)).toEqual(["Febrero", "Marzo", "Abril"]);

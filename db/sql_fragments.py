@@ -319,6 +319,44 @@ round(COALESCE(
 """
 
 
+#: Lo que publica el expediente ``l`` y dice cuánto puede alargarse el contrato: el valor
+#: estimado cuenta las prórrogas y la base no. Lo lee ``services/relicitacion.py``.
+DATOS_PRORROGA_SQL = (
+    "l.sistema_contratacion, l.importe_base_sin_iva, l.valor_estimado, "
+    f"{DURACION_MESES_SQL} AS duracion_meses"
+)
+
+
+def en_prorroga_sql(dia: str = "CURRENT_DATE") -> str:
+    """Si el contrato ya había acabado en ``dia`` y su prórroga podía seguir viva.
+
+    Lo que puede alargarse se cuenta desde el inicio, así que lo ya prorrogado se
+    descuenta solo. Los topes son los de ``services.relicitacion.grupo_de``, y un test
+    fija que dicen lo mismo. Ni un acuerdo marco ni sus basados entran: su valor estimado
+    es el de todas las compras que salgan de él.
+
+    La primera condición evita calcular lo demás en la mayoría de las filas: sin valor
+    estimado por encima de la base no hay prórroga publicada. El ``OFFSET 0`` hace que
+    Postgres calcule la fecha de fin una vez, no donde se nombra.
+    """
+    return f"""
+(l.valor_estimado > l.importe_base_sin_iva AND EXISTS (
+    SELECT 1
+    FROM (SELECT ({FECHA_FIN_SQL})::date AS fin, {fecha_sql("l.fecha_inicio")} AS inicio,
+                 {DURACION_MESES_SQL} AS meses, l.titulo,
+                 COALESCE(l.sistema_contratacion, 'ninguno') AS sistema,
+                 l.valor_estimado / NULLIF(l.importe_base_sin_iva, 0) AS cociente OFFSET 0) vida,
+         LATERAL (SELECT vida.meses * vida.cociente
+                         - COALESCE((vida.fin - vida.inicio) / 30.4375, vida.meses) AS meses) queda
+    WHERE vida.fin < {dia} AND vida.meses BETWEEN 6 AND 60 AND vida.cociente <= 6
+      AND round((queda.meses / vida.meses)::numeric, 2) >= 0.15
+      AND queda.meses * 30.4375 >= {dia} - vida.fin AND vida.sistema = 'ninguno'
+      AND {fold_expr("vida.titulo")}
+          !~ '\\m(sda|cbam)\\M|sistema dinamico|acuerdo marco|\\mcontratos? (basado|derivado)'
+))
+"""
+
+
 def fecha_fin_sql() -> str:
     """Fragmento SQL de fecha de fin efectiva.
 

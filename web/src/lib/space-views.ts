@@ -42,7 +42,7 @@ export const SPACE_VIEWS: Record<string, SpaceView[]> = {
   // Reestructura 2026-09-20: Oportunidades es el espacio de ejecución y reúne
   // las tres preguntas sobre las oportunidades propias. `tablero` es la
   // entrada (por fases, con arrastre); `cartera` (F4.3) es la continuación del
-  // contrato ganado —fecha de fin, prórrogas y ventana de relicitación— y
+  // contrato ganado —fecha de fin, prórrogas y nuevo concurso— y
   // `rendimiento` es el embudo de `GET /pursuits/metrics` (win rate, valor
   // ponderado, pérdidas por motivo). Las dos últimas venían de Mi Pipeline;
   // sus `?vista=` viejos (`cartera`, `embudo`) los reenvía aquella página.

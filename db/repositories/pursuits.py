@@ -12,8 +12,10 @@ from db.connection import _PgConnAdapter
 from db.database import connect, connect_read, now_utc_iso
 from db.events import append_domain_event
 from db.repositories.base import ambito_agenda_sql, rows_to_dicts, typed_rows
+from db.repositories.relicitacion import DatosProrroga
 from db.sql_fragments import (
     BASE_DECLARADA_SQL,
+    DATOS_PRORROGA_SQL,
     FECHA_FIN_ORIGEN_SQL,
     FECHA_FIN_SQL,
     FOLD_TABLE,
@@ -22,7 +24,9 @@ from db.sql_fragments import (
     admite_empresas_sql,
     dia_plazo_sql,
     empresa_key_sql,
+    en_prorroga_sql,
     escape_like,
+    fecha_sql,
     fold_expr,
     instante_plazo_sql,
     instante_sql,
@@ -137,9 +141,10 @@ _ADJUDICACION_DEL_PURSUIT_SQL = (
 )
 
 # El contrato que anticipa la oportunidad ``p``: una adjudicación suya que ya
-# constaba cuando se abrió, de un contrato que entonces seguía vivo. Nadie llegó
-# tarde a esa licitación; se espera la siguiente. La comparten la agenda, la
-# ficha y el aviso de cierre por lo mismo que la de arriba. Los instantes son
+# constaba cuando se abrió, de un contrato que entonces seguía vivo o podía estar
+# en prórroga. Nadie llegó tarde a esa licitación; se espera la siguiente. La
+# comparten la agenda, la ficha y el aviso de cierre por lo mismo que la de
+# arriba. Los instantes son
 # texto ISO en UTC, y uno sin dato no afirma nada. Basta una de las dos fechas:
 # enlazar la adjudicación con su empresa reescribe ``primera_extraccion``
 # (``db.empresas._ENLAZAR_SET``), y a veces no se publica la de adjudicación.
@@ -147,7 +152,8 @@ _CONTRATO_ANTICIPADO_SQL = (
     "FROM adjudicaciones a WHERE " + _ADJUDICACION_DEL_PURSUIT_SQL + " "
     "AND (a.primera_extraccion <= p.identified_at "
     "     OR LEFT(a.fecha_adjudicacion, 10) < LEFT(p.identified_at, 10)) "
-    f"AND COALESCE({FECHA_FIN_SQL} >= LEFT(p.identified_at, 10), TRUE)"
+    f"AND (COALESCE({FECHA_FIN_SQL} >= LEFT(p.identified_at, 10), TRUE) "
+    f"     OR {en_prorroga_sql(fecha_sql('p.identified_at'))})"
 )
 
 _AGENDA_COLUMNAS = (
@@ -170,7 +176,8 @@ _AGENDA_COLUMNAS = (
     " WHERE " + _ADJUDICACION_DEL_PURSUIT_SQL + ") AS adjudicatarios, "
     f"{admite_empresas_sql()} AS admite_empresas, "
     "anticipado.origen IS NOT NULL AS anticipada, "
-    "anticipado.fin AS contrato_fin, anticipado.origen AS contrato_fin_origen "
+    "anticipado.fin AS contrato_fin, anticipado.origen AS contrato_fin_origen, "
+    f"l.cpv, l.fecha_inicio, {DATOS_PRORROGA_SQL} "
 )
 _AGENDA_FROM = (
     "FROM pursuits p "
@@ -275,12 +282,10 @@ class LoteRow(TypedDict):
     titulo: str | None
 
 
-class AgendaPursuitRow(TypedDict):
+class AgendaPursuitRow(DatosProrroga):
     """Una fila de ``_AGENDA_SELECT``."""
 
     pursuit_id: int
-    licitacion_id: str
-    titulo: str
     tender_deadline: str | None
     importe_eur: float | None
     importe_publicado: float | None

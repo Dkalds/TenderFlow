@@ -1983,7 +1983,8 @@ export interface paths {
         /**
          * Contratos que vencen próximamente
          * @description Pipeline de renovaciones: cada fila es un contrato-adjudicatario con
-         *     fecha de fin efectiva (explícita o calculada con la duración CODICE).
+         *     fecha de fin efectiva (explícita o calculada con la duración CODICE) y, si hay
+         *     muestra, entre qué fechas se espera su concurso siguiente o cuál es si ya salió.
          */
         get: operations["get_renovaciones_api_v1_competitive_renovaciones_get"];
         put?: never;
@@ -5309,7 +5310,8 @@ export interface paths {
          * Cambiar la configuración de la organización (owner/admin)
          * @description Cambia solo las claves que vienen en el cuerpo; las demás se quedan como están.
          *
-         *     Para vaciar una se manda vacía (`[]`, `{}` o `null`).
+         *     Para vaciar una se manda vacía (`[]`, `{}` o `null`). Corregir el objetivo del año
+         *     pasado (`objetivo_anio`) no cambia el vigente, que es el que devuelve la respuesta.
          */
         put: operations["put_organization_settings_api_v1_organizations__organization_id__settings_put"];
         post?: never;
@@ -5853,8 +5855,8 @@ export interface paths {
          *
          *     Cada fila lleva una sola fecha y dice de qué clase es (`due_kind`): plazo
          *     de presentación (`pursuit`, `senal`), vencimiento de una tarea (`tarea`),
-         *     inicio de la ventana de relicitación o fin efectivo de un contrato propio
-         *     (`contrato`). Una oportunidad abierta con el contrato ya adjudicado es una
+         *     y para un contrato propio (`contrato`) cuándo prepararse para el concurso
+         *     siguiente, su plazo si ya ha salido, o el fin efectivo. Una oportunidad abierta con el contrato ya adjudicado es una
          *     renovación anticipada: su `due_kind` es `relicitacion`. Las renovaciones del
          *     mercado sólo entran con `incluir_mercado=true`.
          *
@@ -5884,7 +5886,7 @@ export interface paths {
         };
         /**
          * Contratos ganados que siguen en ejecución (F4.3)
-         * @description La cartera, con la ventana de relicitación de cada contrato.
+         * @description La cartera, con cuándo se espera el concurso siguiente de cada contrato.
          *
          *     Se declara siempre de dónde sale la fecha de fin (`fecha_fin_origen`): una
          *     publicada por la fuente y una derivada de la duración no valen lo mismo en
@@ -5911,10 +5913,10 @@ export interface paths {
          * @description Los totales de la cartera, calculados en backend (ADR-014).
          *
          *     Mismo ámbito y permisos que `GET /pursuits/cartera`: quien puede leer la
-         *     cartera puede leer sus totales. Un contrato cuenta como vivo si no tiene
-         *     fecha de fin o si ésta no ha pasado; `sin_renovacion_preparada` es, de los
-         *     que vencen en seis meses, cuántos no tienen todavía oportunidad de
-         *     renovación.
+         *     cartera puede leer sus totales. Un contrato cuenta como vivo si no consta que
+         *     acabara, o si acabó pero su concurso siguiente aún puede salir o sigue en
+         *     plazo; `sin_renovacion_preparada` es, de los que vencen en seis meses, cuántos
+         *     no tienen todavía oportunidad de renovación.
          */
         get: operations["get_cartera_resumen_api_v1_pursuits_cartera_resumen_get"];
         put?: never;
@@ -5942,8 +5944,8 @@ export interface paths {
          * Poner a mano la fecha de fin de un contrato en cartera
          * @description Fija la fecha de fin que la fuente no publicó, con origen `manual`.
          *
-         *     Devuelve el contrato como queda, con su ventana de relicitación ya
-         *     calculada sobre la fecha nueva. La resincronización diaria no pisa una
+         *     Devuelve el contrato como queda, con su concurso siguiente ya estimado
+         *     sobre la fecha nueva. La resincronización diaria no pisa una
          *     fecha puesta por aquí: quien la corrige a mano sabe algo que la fuente no
          *     dijo.
          */
@@ -9381,9 +9383,9 @@ export interface components {
          * @description Los agregados de la cartera (``GET /pursuits/cartera/resumen``).
          *
          *     Se calculan aquí y no en el cliente (ADR-014): el frontend pinta cifras,
-         *     no las fabrica. Un contrato está **vivo** si no tiene fecha de fin o si
-         *     ésta no ha pasado; uno cuyo fin ya quedó atrás sigue en la tabla —nadie lo
-         *     borra— pero no está en ejecución y no cuenta como importe en ejecución.
+         *     no las fabrica. Qué contrato está **vivo** lo dice
+         *     :func:`services.relicitacion.esta_vivo`; los demás siguen en la tabla
+         *     —nadie los borra— pero no cuentan como importe en ejecución.
          */
         CarteraResumen: {
             /** Contratos Vivos */
@@ -10739,10 +10741,22 @@ export interface components {
             prorrogas_aplicadas: number;
             /** Pursuit Id */
             pursuit_id: number;
+            /** Relicitacion Central */
+            relicitacion_central?: string | null;
             /** Relicitacion Desde */
             relicitacion_desde?: string | null;
+            /** Relicitacion Grupo */
+            relicitacion_grupo?: ("ninguna" | "parcial" | "una" | "varias" | "sin_dato") | null;
             /** Relicitacion Hasta */
             relicitacion_hasta?: string | null;
+            /** Relicitacion Licitacion Id */
+            relicitacion_licitacion_id?: string | null;
+            /** Relicitacion Limite */
+            relicitacion_limite?: string | null;
+            /** Relicitacion N */
+            relicitacion_n?: number | null;
+            /** Relicitacion Preparar */
+            relicitacion_preparar?: string | null;
             /** Renovacion Pursuit Id */
             renovacion_pursuit_id?: number | null;
             /** Tecnologia */
@@ -11401,6 +11415,8 @@ export interface components {
             prevision_trimestral?: {
                 [key: string]: number;
             };
+            /** Previstos */
+            previstos?: components["schemas"]["PrevistoMes"][];
             /** Probabilidades Etapa */
             probabilidades_etapa?: components["schemas"]["ProbabilidadEtapa"][];
             /** Probabilidades Etapa Usadas */
@@ -17671,30 +17687,10 @@ export interface components {
             tarea_ids?: number[] | null;
         };
         /**
-         * OrganizationSettings
-         * @description Configuración de producto de una organización (``organizations.settings_json``).
-         *
-         *     ``tecnologias`` son las familias del diccionario (``SAP``, ``MICROSOFT``…)
-         *     que vende la organización. Vacío significa «todas»: el Radar puntúa el
-         *     universo entero, como hasta 2026-09. Con familias declaradas, el Radar
-         *     acota su universo a ellas cuando el usuario no filtra por tecnología a
-         *     mano, y la ingesta no cambia —el filtro es una vista sobre el corpus, no
-         *     una pérdida de datos.
-         *
-         *     **Ámbito de mercado (F6.1).** El resto de campos de ámbito —CPVs, CCAAs,
-         *     rango de importe, tipos de órgano y procedimientos excluidos— vivían sólo
-         *     en el perfil **personal** (``api/routes/me.py``), así que cada miembro
-         *     tenía que reconfigurar a mano lo que la organización entera comparte, y
-         *     quien no lo hacía veía el mercado sin acotar. Aquí son de la organización,
-         *     y la precedencia es explícita: **perfil personal → organización → global**.
-         *     En todos, la lista vacía significa «sin restricción», nunca «ninguno»: un
-         *     ámbito que se interpretara al revés vaciaría el Radar en silencio el día
-         *     que alguien guardara la configuración sin tocar un campo.
-         *
-         *     No hay migración: ``organizations.settings_json`` es JSON y admite claves
-         *     nuevas. La que D39 pre-autorizaba no hace falta.
+         * OrganizationSettingsIn
+         * @description Lo que se cambia, y de qué año es el objetivo.
          */
-        OrganizationSettings: {
+        OrganizationSettingsIn: {
             /** Ccaas */
             ccaas?: string[];
             /** Cpvs */
@@ -17704,6 +17700,8 @@ export interface components {
             importe_max?: number | null;
             /** Importe Min */
             importe_min?: number | null;
+            /** Objetivo Anio */
+            objetivo_anio?: number | null;
             /** Objetivo Anual Eur */
             objetivo_anual_eur?: number | null;
             /** Probabilidades Etapa */
@@ -18910,10 +18908,11 @@ export interface components {
          *       ``expediente_cerrado`` y, si ya hay adjudicación publicada, sus
          *       adjudicatarios en ``adjudicatario``. Si se abrió con el contrato ya
          *       adjudicado es una **renovación anticipada**: ``due_kind`` es
-         *       ``relicitacion``, ``due_date`` el inicio de esa ventana (NULL si no
-         *       consta cuándo acaba el contrato o si ya acabó) y ``adjudicatario`` quien
-         *       lo tiene, y lleva ``fecha_fin_efectiva``, ``fecha_fin_origen`` y la
-         *       ventana. Con la ventana ya abierta va en ``mes``, nunca en ``vencida``.
+         *       ``relicitacion``, ``due_date`` cuándo prepararse para el concurso nuevo
+         *       —o su plazo de presentación, si ya ha salido— y NULL si no se estima o
+         *       ya no se espera, y ``adjudicatario`` quien tiene el contrato. Lleva
+         *       ``fecha_fin_efectiva``, ``fecha_fin_origen`` y la estimación. Pasada la
+         *       fecha de prepararse va en ``mes``, nunca en ``vencida``.
          *     - ``hito``: los campos del pursuit al que pertenece, más ``hito``. Sin
          *       fecha, su ``banda`` es la de la oportunidad: se lee debajo de ella.
          *     - ``tarea``: los mismos campos del pursuit al que pertenece, más
@@ -18921,9 +18920,9 @@ export interface components {
          *       ``next_action`` manual de un pursuit sin tareas abiertas (se edita con
          *       ``PATCH /pursuits/{id}``, no con las rutas de tareas).
          *     - ``contrato``: ``cartera_id``, ``fecha_fin_efectiva``, ``fecha_fin_origen``,
-         *       ``relicitacion_desde``/``relicitacion_hasta``, ``renovacion_pursuit_id``
-         *       y ``prorrogas_aplicadas``; ``pursuit_id`` es la oportunidad ganada de
-         *       origen.
+         *       la estimación (``relicitacion_*``), ``renovacion_pursuit_id`` y
+         *       ``prorrogas_aplicadas``; ``pursuit_id`` es la oportunidad ganada de
+         *       origen. Con ``due_kind="relicitacion"``, la banda como en la anticipada.
          *     - ``senal``: ``rule_id``/``rule_nombre``.
          *     - ``renovacion`` (mercado, solo con ``incluir_mercado``): ``adjudicatario``,
          *       ``riesgo_cambio`` y ``fecha_fin_origen``.
@@ -18985,10 +18984,22 @@ export interface components {
             prorrogas_aplicadas?: number | null;
             /** Pursuit Id */
             pursuit_id: number | null;
+            /** Relicitacion Central */
+            relicitacion_central?: string | null;
             /** Relicitacion Desde */
             relicitacion_desde?: string | null;
+            /** Relicitacion Grupo */
+            relicitacion_grupo?: ("ninguna" | "parcial" | "una" | "varias" | "sin_dato") | null;
             /** Relicitacion Hasta */
             relicitacion_hasta?: string | null;
+            /** Relicitacion Licitacion Id */
+            relicitacion_licitacion_id?: string | null;
+            /** Relicitacion Limite */
+            relicitacion_limite?: string | null;
+            /** Relicitacion N */
+            relicitacion_n?: number | null;
+            /** Relicitacion Preparar */
+            relicitacion_preparar?: string | null;
             /** Renovacion Pursuit Id */
             renovacion_pursuit_id?: number | null;
             /** Responsible Name */
@@ -19029,8 +19040,8 @@ export interface components {
          *
          *     ``vence_semana`` mide **plazos de presentación** (pursuits, vencidos
          *     incluidos); ``acciones_hoy`` mide tareas; ``relicitaciones_abiertas``,
-         *     contratos propios cuya ventana de relicitación ya empezó sin renovación
-         *     preparada. Tres relojes distintos, tres contadores: sumarlos daría un
+         *     contratos propios a los que ya toca preparar la relicitación y no tienen
+         *     renovación preparada. Tres relojes distintos, tres contadores: sumarlos daría un
          *     número que no dice a quién le toca hacer qué.
          *
          *     La consola dejó de leer ``vence_semana``, ``go_no_go_pendientes`` y
@@ -19644,6 +19655,19 @@ export interface components {
              * @default 50
              */
             umbral_semanal: number;
+        };
+        /**
+         * PrevistoMes
+         * @description En cuánto acabaría el año, según lo que había ese mes.
+         */
+        PrevistoMes: {
+            /** Fin Previsto Eur */
+            fin_previsto_eur: number;
+            /**
+             * Mes
+             * Format: date
+             */
+            mes: string;
         };
         /**
          * PriceFormulaFact
@@ -21384,7 +21408,7 @@ export interface components {
         };
         /**
          * Renovacion
-         * @description Un contrato-adjudicatario con fecha de fin dentro de la ventana.
+         * @description Un contrato-adjudicatario que acaba dentro de la ventana, o que puede estar en prórroga.
          *
          *     Los campos **no llevan default**: la query siempre devuelve todas las
          *     columnas, así que la clave está siempre presente aunque el valor sea
@@ -21425,6 +21449,22 @@ export interface components {
             organo_contratacion: string | null;
             /** Prorroga Meses */
             prorroga_meses: number | null;
+            /** Relicitacion Central */
+            relicitacion_central?: string | null;
+            /** Relicitacion Desde */
+            relicitacion_desde?: string | null;
+            /** Relicitacion Grupo */
+            relicitacion_grupo?: ("ninguna" | "parcial" | "una" | "varias" | "sin_dato") | null;
+            /** Relicitacion Hasta */
+            relicitacion_hasta?: string | null;
+            /** Relicitacion Licitacion Id */
+            relicitacion_licitacion_id?: string | null;
+            /** Relicitacion Limite */
+            relicitacion_limite?: string | null;
+            /** Relicitacion N */
+            relicitacion_n?: number | null;
+            /** Relicitacion Preparar */
+            relicitacion_preparar?: string | null;
             /** Retencion Model Version */
             retencion_model_version: number | null;
             /** Riesgo Cambio */
@@ -24883,20 +24923,32 @@ export interface components {
         VistaInformeOut: {
             /** Abiertas */
             abiertas: number;
+            /** Anio */
+            anio: number;
             /** Desiertas */
             desiertas: number;
             /** Dias Vencimiento */
             dias_vencimiento: number;
+            /** Fin Previsto Eur */
+            fin_previsto_eur?: number | null;
             /** Ganadas */
             ganadas: number;
+            /** Ganadas Sin Importe */
+            ganadas_sin_importe: number;
+            /** Ganado Anio Eur */
+            ganado_anio_eur: number;
             /** Importe Ganado */
             importe_ganado: number;
             /** Nuevas */
             nuevas: number;
+            /** Objetivo Eur */
+            objetivo_eur?: number | null;
             /** Organization Id */
             organization_id: number;
             /** Perdidas */
             perdidas: number;
+            /** Presentadas Sin Resultado */
+            presentadas_sin_resultado: number;
             /** Vacio */
             vacio: boolean;
             /** Vencen */
@@ -30375,8 +30427,10 @@ export interface operations {
                 empresa_id?: number | null;
                 /** @description Todas las identidades de una misma empresa, separadas por comas */
                 empresa_ids?: string | null;
-                /** @description Orden del listado: 'fecha' (vencimiento más próximo primero), 'score' (oportunidad = riesgo x importe x urgencia, descendente) o 'importe' (los contratos más grandes primero). Con 'score' e 'importe' el `limit` recorta el top-N real del dataset. */
-                order_by?: "fecha" | "score" | "importe";
+                /** @description Añade los contratos que ya acabaron y cuya prórroga puede seguir viva, según el valor estimado del anuncio. Llegan con `dias_restantes` negativo. */
+                en_prorroga?: boolean;
+                /** @description Orden del listado: 'fecha' (vencimiento más próximo primero), 'score' (oportunidad = riesgo x importe x urgencia, descendente), 'importe' (los contratos más grandes primero) o 'concurso' (lo que antes se espera que vuelva a licitarse, con los concursos ya abiertos delante). Salvo con 'fecha', el `limit` recorta el top-N real del dataset. */
+                order_by?: "fecha" | "score" | "importe" | "concurso";
                 limit?: number;
                 offset?: number;
                 /** @description Palabras del anuncio o del órgano; casan todas */
@@ -39454,7 +39508,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OrganizationSettings"];
+                "application/json": components["schemas"]["OrganizationSettingsIn"];
             };
         };
         responses: {

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { fechaCorta } from "@/lib/adjudicacion-prevista";
 import { type ContratoCartera, plazoRestante } from "@/lib/cartera";
 import { cn, formatCompactCurrency } from "@/lib/utils";
-import { barraDe, type Eje, haTerminado, pideRenovacion } from "../../_lib/contratos";
+import { barraDe, concursoEnCorto, type Eje, haTerminado, pideRenovacion } from "../../_lib/contratos";
 import type { DatosContratos } from "../cartera-view";
 import { BarraContrato, LeyendaContratos, RayaHoy } from "./barra-contrato";
 import { Compromisos } from "./compromisos";
@@ -17,8 +17,8 @@ import { ContratosTitular } from "./contratos-titular";
 
 /** Los que caben sin que la ficha se vaya de la pantalla; el resto, a petición. */
 const DE_ENTRADA = 8;
-/** La columna de los nombres y, a la derecha del carril, el sitio de la última fecha. */
-const REJILLA = "grid grid-cols-[15.5rem_minmax(0,1fr)_6.5rem] gap-3";
+/** La columna de los nombres y, a la derecha del carril, el sitio de las últimas fechas. */
+const REJILLA = "grid grid-cols-[15.5rem_minmax(0,1fr)_10rem] gap-3";
 
 /** Desde `xl`: un renglón por contrato sobre el eje de tiempo y, debajo, la ficha del elegido. */
 export function ContratosAncho({ datos }: { datos: DatosContratos }) {
@@ -118,6 +118,7 @@ function Renglon({
   const espera = pideRenovacion(contrato, hoy);
   const terminado = haTerminado(contrato, hoy);
   const importe = contrato.importe_adjudicado;
+  const concurso = concursoEnCorto(contrato, hoy);
   return (
     <li>
       <button
@@ -141,21 +142,23 @@ function Renglon({
         </span>
         <span className="relative block h-full">
           {barra ? <BarraContrato barra={barra} eje={eje} espera={espera} terminado={terminado} /> : null}
-          <Sitio x={`${barra?.hasta ?? eje.hoy}%`}>
+          {/* Detrás de todo lo dibujado: con prórrogas, el concurso cae después del fin. */}
+          <Sitio x={`${barra ? Math.max(barra.hasta, barra.concurso?.hasta ?? 0) : eje.hoy}%`}>
             <span
               className={cn(
-                "tf-tnum text-tf-meta relative self-center px-2.5 font-medium whitespace-nowrap",
+                "tf-tnum text-tf-meta relative self-center px-2.5 leading-tight font-medium whitespace-nowrap",
                 espera ? "text-sol" : terminado && "text-muted-foreground",
               )}
             >
               {contrato.fecha_fin_efectiva ? (
                 <>
                   <span className="sr-only">{plazoRestante(contrato)}, </span>
-                  {fechaCorta(contrato.fecha_fin_efectiva)}
+                  Fin {fechaCorta(contrato.fecha_fin_efectiva)}
                 </>
               ) : (
                 "Sin fecha de fin"
               )}
+              {concurso ? <span className="block font-normal">{concurso}</span> : null}
             </span>
           </Sitio>
         </span>

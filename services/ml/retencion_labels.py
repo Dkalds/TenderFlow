@@ -113,6 +113,12 @@ _BASADO = re.compile(
     r"\bsda\b|sistema dinamico|acuerdo marco|\bcontratos? (?:basado|derivado)|\bcbam\b"
 )
 
+
+def es_de_marco(titulo: str | None) -> bool:
+    """Si el título dice que es un acuerdo marco, un SDA o un contrato basado en ellos."""
+    return _BASADO.search(fold_text(titulo or "")) is not None
+
+
 # Margen, en días, que la ventana de scoring suma por encima del horizonte
 # (:func:`ventana_vencimientos`). La vista de Renovaciones recalcula su ventana
 # en cada petición (``CURRENT_DATE``), pero el batch la fija una vez al día y el
@@ -515,7 +521,7 @@ def _emparejar(
             for distancia, i in candidatas
             if (parecido := titulos.parecido(titulo, segmento[i].get("titulo"))) >= UMBRAL_TITULO
         ]
-        if not claras or _BASADO.search(fold_text(titulo or "")):
+        if not claras or es_de_marco(titulo):
             continue
         adj_dt = _fecha_dt(fecha_adj)
         a_la_vez = orden[
@@ -784,7 +790,8 @@ def _vencimientos(
 ) -> list[_Vencimiento]:
     """Contratos con empresa cuyo fin cae en ``[desde, hasta]``, uno por expediente y empresa.
 
-    Fin efectivo (como texto) dentro de la ventana, ``empresa_id``, órgano
+    Fin efectivo (como texto) dentro de la ventana, o pasado y en prórroga, que
+    Renovaciones también los enseña; ``empresa_id``, órgano
     normalizado y CPV-4 válido; de cada ``(expediente, empresa)`` la **primera
     fila que pasa** en el orden cronológico de la carga. Hasta 2026-11 era uno
     por expediente: Renovaciones pinta una fila por adjudicatario y las
@@ -799,7 +806,9 @@ def _vencimientos(
     for adj in adjudicaciones:
         fin = adj.get("fecha_fin_efectiva")
         empresa_id = adj.get("empresa_id")
-        if not fin or empresa_id is None or not (desde <= str(fin)[:10] <= hasta):
+        if not fin or empresa_id is None:
+            continue
+        if not (desde <= str(fin)[:10] <= hasta or adj.get("en_prorroga")):
             continue
         lic_id = str(adj["licitacion_id"])
         clave = (lic_id, int(empresa_id))
@@ -957,7 +966,7 @@ def vencimientos_con_features(
     """La población de :func:`vencimientos_proximos` con las features del modelo.
 
     Mismas features que el entrenamiento, con el histórico anterior a hoy (al
-    servir no hay fuga: la sucesora aún no existe), desde un índice que recorre
+    servir no hay fuga: lo anterior a hoy ya se sabe), desde un índice que recorre
     el histórico una sola vez (:class:`_IndiceServing`). ``eventos``
     se carga aquí si no se pasa, y solo si hay algún vencimiento que puntuar.
     """

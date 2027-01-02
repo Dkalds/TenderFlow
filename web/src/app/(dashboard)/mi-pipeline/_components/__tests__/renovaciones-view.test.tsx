@@ -117,6 +117,14 @@ const fila = (licitacionId: string, titulo: string) => ({
   retencion_model_version: 3 as number | null,
   url: null,
   ccaa: "Madrid",
+  relicitacion_preparar: null as string | null,
+  relicitacion_desde: null as string | null,
+  relicitacion_central: null as string | null,
+  relicitacion_hasta: null as string | null,
+  relicitacion_grupo: null as string | null,
+  relicitacion_n: null as number | null,
+  relicitacion_licitacion_id: null as string | null,
+  relicitacion_limite: null as string | null,
 });
 
 const FILAS = [
@@ -144,6 +152,13 @@ function servir({ items = FILAS, totales = TOTALES as typeof TOTALES | null } = 
 const pintar = () => render(<RenovacionesView />, { wrapper: conProveedores() });
 const query = () => new URLSearchParams(window.location.search);
 const anticipar = () => screen.getAllByRole("button", { name: /^Anticipar la renovación de / });
+
+/** La query de la última petición a cada una de las dos rutas. */
+function pedidas() {
+  const urls = fetchWithAuth.mock.calls.map(([url]) => new URL(String(url), "http://api"));
+  const de = (path: string) => urls.filter((u) => u.pathname.endsWith(path)).at(-1)?.searchParams;
+  return { lista: de("/renovaciones"), resumen: de("/resumen") };
+}
 
 beforeEach(() => {
   irA("/mi-pipeline?vista=renovaciones");
@@ -303,6 +318,104 @@ describe("Renovaciones — lo que ya es tuyo", () => {
   });
 });
 
+describe("Renovaciones — el nuevo concurso (CU-43)", () => {
+  const celdas = (titulo: string) => screen.getByText(titulo).closest("tr")!.textContent;
+  const MARGEN = { relicitacion_grupo: "una", relicitacion_n: 91 };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-30T11:00:00Z") });
+  });
+
+  it("cada fila dice cuándo se espera, que ya ha salido o que no se estima", async () => {
+    servir({
+      items: [
+        {
+          ...fila("A", "Por llegar"),
+          ...MARGEN,
+          relicitacion_desde: "2027-11-05",
+          relicitacion_central: "2028-05-02",
+          relicitacion_hasta: "2028-10-01",
+        },
+        {
+          ...fila("B", "Dentro del margen"),
+          ...MARGEN,
+          relicitacion_desde: "2026-10-05",
+          relicitacion_central: "2026-11-02",
+          relicitacion_hasta: "2027-03-01",
+        },
+        { ...fila("C", "Abierto"), relicitacion_licitacion_id: "C-2", relicitacion_limite: "2027-01-20" },
+        { ...fila("D", "Cerrado"), relicitacion_licitacion_id: "D-2", relicitacion_limite: "2026-12-01" },
+        fila("E", "Sin muestra"),
+      ],
+    });
+    pintar();
+
+    await screen.findByText("Por llegar");
+    expect(celdas("Por llegar")).toMatch(/hacia may 2028entre nov 2027 y oct 2028/);
+    // El mes central ya pasó: «hacia nov 2026» sería una fecha que ya no se cumple.
+    expect(celdas("Dentro del margen")).toMatch(/se espera yaentre oct 2026 y mar 2027/);
+    expect(celdas("Abierto")).toMatch(/ya ha salidoCierra el 20 ene 2027/);
+    expect(celdas("Cerrado")).toMatch(/ya ha salidoCerró el 1 dic 2026/);
+    expect(celdas("Sin muestra")).toContain("Sin estimar");
+
+    // El que ya ha salido no se anticipa: se abre, y sin arrastrar la fila debajo.
+    expect(anticipar()).toHaveLength(3);
+    fireEvent.click(screen.getByRole("link", { name: "Ver el nuevo concurso de Abierto" }));
+    expect(query().get("ver")).toBe("C-2");
+
+    fireEvent.pointerMove(screen.getByText("hacia may 2028"), { pointerType: "mouse" });
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/De 91 contratos parecidos/);
+  });
+
+  it("Intro sobre el botón de una fila no abre además su ficha", async () => {
+    pintar();
+    await screen.findByText("Evolutivo SAP de la diputación");
+    fireEvent.keyDown(anticipar()[0], { key: "Enter" });
+    expect(query().has("ver")).toBe(false);
+    fireEvent.keyDown(anticipar()[0].closest("tr")!, { key: "Enter" });
+    expect(query().get("ver")).toBe("EXP-PROPIO");
+  });
+
+  it("los que están en prórroga entran marcados, sin el rojo de lo vencido, y se pueden quitar", async () => {
+    servir({ items: [{ ...fila("P", "Alojamiento"), dias_restantes: -60, fecha_fin_efectiva: "2026-10-31" }] });
+    pintar();
+
+    expect(await screen.findByText("en prórroga")).toBeInTheDocument();
+    expect(screen.getByText("hace 60 días")).toHaveClass("text-muted-foreground");
+    expect(pedidas().lista?.get("en_prorroga")).toBe("true");
+    // Las cifras de arriba cuentan lo que va a vencer, y no lo saben.
+    expect(pedidas().resumen?.has("en_prorroga")).toBe(false);
+
+    const casilla = screen.getByRole("checkbox", { name: "Incluir los que están en prórroga" });
+    expect(casilla).toBeChecked();
+    fireEvent.click(casilla);
+
+    await waitFor(() => expect(pedidas().lista?.has("en_prorroga")).toBe(false));
+    expect(query().get("en_prorroga")).toBe("0");
+    expect(casilla).not.toBeChecked();
+    fireEvent.click(casilla);
+    expect(query().has("en_prorroga")).toBe(false);
+  });
+
+  it("quitados y sin nada que venza, la lista vacía los ofrece", async () => {
+    servir({ items: [] });
+    irA("/mi-pipeline?vista=renovaciones&en_prorroga=0");
+    pintar();
+    fireEvent.click(await screen.findByRole("button", { name: "Ver los que están en prórroga" }));
+    expect(query().has("en_prorroga")).toBe(false);
+  });
+
+  it("se ordena por el nuevo concurso en el servidor, y el orden es enlazable", async () => {
+    pintar();
+    await screen.findByText(/ordenados por riesgo × importe × urgencia/);
+    fireEvent.click(screen.getByRole("button", { name: "Por nuevo concurso" }));
+
+    await waitFor(() => expect(pedidas().lista?.get("order_by")).toBe("concurso"));
+    expect(query().get("orden")).toBe("concurso");
+    expect(await screen.findByText(/primero los concursos ya abiertos/)).toBeInTheDocument();
+  });
+});
+
 describe("Renovaciones — el segmento de una regla (CU-43)", () => {
   /** Los criterios que la vista y la regla llaman igual. */
   const COMUNES = {
@@ -317,15 +430,8 @@ describe("Renovaciones — el segmento de una regla (CU-43)", () => {
   };
   /** Lo que escribe `Segmento.ruta` para una regla con todos sus criterios. */
   const ENLACE_DEL_AVISO =
-    "/mi-pipeline?vista=renovaciones&meses=12&q=mantenimiento&tecnologia=SAP&ccaa=Andaluc%C3%ADa&provincia=Sevilla" +
-    "&procedimiento=1&importe_min=100000&importe_max=500000&cpv=722&organo=Junta+de+Andaluc%C3%ADa%2C+Hacienda&tipo_contrato=2";
-
-  /** La query de la última petición a cada una de las dos rutas. */
-  function pedidas() {
-    const urls = fetchWithAuth.mock.calls.map(([url]) => new URL(String(url), "http://api"));
-    const de = (path: string) => urls.filter((u) => u.pathname.endsWith(path)).at(-1)?.searchParams;
-    return { lista: de("/renovaciones"), resumen: de("/resumen") };
-  }
+    "/mi-pipeline?vista=renovaciones&meses=12&en_prorroga=0&q=mantenimiento&tecnologia=SAP&ccaa=Andaluc%C3%ADa" +
+    "&provincia=Sevilla&procedimiento=1&importe_min=100000&importe_max=500000&cpv=722&organo=Junta+de+Andaluc%C3%ADa%2C+Hacienda&tipo_contrato=2";
 
   const enlace = () => screen.queryByRole("link", { name: "Avisarme de este segmento" });
   function prefillDelEnlace(): unknown {

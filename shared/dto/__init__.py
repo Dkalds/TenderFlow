@@ -53,6 +53,7 @@ parche para eso; el paquete las sustituye:
 - ``marcos``: acuerdos marco y SDA en la ficha.
 - ``modificaciones``: modificaciones de contrato publicadas, en la ficha.
 - ``obligaciones``: obligaciones de un contrato ganado y sus revisiones.
+- ``relicitacion``: cuándo se espera el concurso siguiente de un contrato.
 - ``historico``: importar las ofertas de años anteriores desde una hoja.
 - ``subcontratas``: contratos grandes de otra empresa, para ofrecerse en ellos.
 
@@ -89,6 +90,7 @@ from shared.dto.paginacion import *  # noqa: F403
 from shared.dto.primitivas import *  # noqa: F403
 from shared.dto.publico import *  # noqa: F403
 from shared.dto.pursuits import *  # noqa: F403
+from shared.dto.relicitacion import *  # noqa: F403
 from shared.dto.revision_documento import *  # noqa: F403
 from shared.dto.subcontratas import *  # noqa: F403
 from shared.dto.watchlist import *  # noqa: F403

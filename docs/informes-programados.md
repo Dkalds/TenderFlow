@@ -5,9 +5,11 @@ tags: [producto, correo, operacion]
 # Informe semanal programado (T6)
 
 Qué es: el cuadro de Dirección de una organización —embudo abierto, plazos a
-catorce días, ganadas y perdidas de la semana— entregado por correo el día y a
-la hora que decida quien dirige ese equipo, con el mismo contenido en un PDF
-adjunto que se lleva a un comité.
+catorce días, ganadas y perdidas de la semana, cómo va el año frente a su
+objetivo y cuántas presentadas siguen sin resultado— entregado por correo el día
+y a la hora que decida quien dirige ese equipo, con el mismo contenido en un PDF
+adjunto que se lleva a un comité. Lo lee toda la lista de destinatarios, también
+el objetivo.
 
 ## Cómo se activa
 

@@ -7,10 +7,12 @@ import { Button } from "@/components/ui/button";
 import { TableCell } from "@/components/ui/table";
 import { Pista } from "@/components/ui/pista";
 import { cuandoToca, plazoVisual, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
+import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { SERIE_PRINCIPAL } from "@/lib/chart-colors";
+import { entreCuando, haciaCuando, porQueEseMargen, relicitacionDe, seEspera } from "@/lib/relicitacion";
 import { esMarco } from "@/lib/sistema-contratacion";
 import { urlHttp } from "@/lib/url-http";
-import { cn, formatCurrency, formatDate, formatPercent, truncate } from "@/lib/utils";
+import { cn, diaISO, formatCurrency, formatDate, formatPercent, truncate } from "@/lib/utils";
 import type { MarcaPropia, RenovacionRow } from "../../_hooks/use-renovaciones";
 
 /**
@@ -23,8 +25,7 @@ import type { MarcaPropia, RenovacionRow } from "../../_hooks/use-renovaciones";
 const MARCA_PROPIA: Record<MarcaPropia, { texto: string; explicacion: string }> = {
   cartera: {
     texto: "En tu cartera",
-    explicacion:
-      "Lo tiene adjudicado tu organización. Su renovación se prepara en Oportunidades › Contratos, con la ventana de relicitación delante.",
+    explicacion: "Lo tiene adjudicado tu organización. Su renovación se prepara en Oportunidades › Contratos.",
   },
   anticipada: {
     texto: "Anticipada",
@@ -34,8 +35,29 @@ const MARCA_PROPIA: Record<MarcaPropia, { texto: string; explicacion: string }> 
   },
 };
 
+/** Cuándo se espera que vuelva a licitarse, o que ya ha salido. De dónde sale la estimación va en la pista. */
+function NuevoConcurso({ fila }: { fila: RenovacionRow }) {
+  const hoy = diaISO();
+  const punto = relicitacionDe(fila, hoy);
+  if (!punto) return <span className="text-tf-meta text-muted-foreground">Sin estimar</span>;
+  const limite = fila.relicitacion_limite;
+  const cierre = limite && `${limite < hoy ? "Cerró" : "Cierra"} el ${formatDate(limite)}`;
+  return (
+    <Pista contenido={porQueEseMargen(fila)}>
+      <span className="flex flex-col gap-1">
+        <span className="first-letter:uppercase">
+          {punto === "publicada" ? "ya ha salido" : punto === "luego" ? haciaCuando(fila) : seEspera(fila, hoy)}
+        </span>
+        <span className="text-tf-meta tf-tnum text-muted-foreground">
+          {punto === "publicada" ? cierre : entreCuando(fila)}
+        </span>
+      </span>
+    </Pista>
+  );
+}
+
 /**
- * Las ocho celdas de un contrato que vence.
+ * Las nueve celdas de un contrato que vence.
  *
  * Es el `itemContent` de la tabla virtualizada, así que se pinta y se descarta
  * al vuelo mientras se hace scroll: nada de estado propio aquí dentro.
@@ -63,6 +85,8 @@ export function CeldasRenovacion({
   const propio = fila._propio ? MARCA_PROPIA[fila._propio] : null;
   const anuncio = urlHttp(fila.url);
   const plazo = plazoVisual(fila.fecha_fin_efectiva);
+  const enProrroga = (fila.dias_restantes ?? 0) < 0;
+  const concurso = fila.relicitacion_licitacion_id;
 
   return (
     <>
@@ -73,9 +97,22 @@ export function CeldasRenovacion({
             {/* Sólo el ~6% de estas fechas las publica la fuente: se marca esa,
                 y que las demás son estimadas lo dice la cabecera de la lista. */}
             {fila.fecha_fin_origen === "real" && <Badge size="sm">publicada</Badge>}
+            {enProrroga && (
+              <Pista contenido="Ya debía haber acabado, pero su valor estimado deja margen para una prórroga que seguiría en marcha">
+                <Badge variant="outline" size="sm">
+                  en prórroga
+                </Badge>
+              </Pista>
+            )}
           </span>
           {plazo && (
-            <span className={cn("text-tf-meta tf-tnum", tonoPlazo(plazo, "text-muted-foreground"))}>
+            // En prórroga no ha vencido nada: el rojo del plazo pasado diría que llegas tarde.
+            <span
+              className={cn(
+                "text-tf-meta tf-tnum",
+                enProrroga ? "text-muted-foreground" : tonoPlazo(plazo, "text-muted-foreground"),
+              )}
+            >
               {cuandoToca(plazo.dias)}
             </span>
           )}
@@ -109,6 +146,9 @@ export function CeldasRenovacion({
             </a>
           )}
         </div>
+      </TableCell>
+      <TableCell className="whitespace-nowrap">
+        <NuevoConcurso fila={fila} />
       </TableCell>
       <TableCell className="max-w-[220px]">
         <div className="flex items-center gap-1.5">
@@ -146,7 +186,7 @@ export function CeldasRenovacion({
       </TableCell>
       <TableCell className="text-right whitespace-nowrap">
         {fila._score > 0 ? (
-          <Pista contenido="Riesgo × importe × urgencia, sobre 100 respecto al primero de la lista">
+          <Pista contenido="Riesgo × importe × urgencia, sobre 100 respecto al más alto de la lista">
             <span className="inline-flex items-center justify-end gap-2">
               <svg aria-hidden="true" className="h-1.5 w-12" viewBox="0 0 100 6" preserveAspectRatio="none">
                 <rect width="100" height="6" className="fill-muted" />
@@ -171,6 +211,17 @@ export function CeldasRenovacion({
               {propio.texto}
             </span>
           </Pista>
+        ) : concurso ? (
+          // Ya no hay nada que anticipar: lo que toca es mirar el que ha salido.
+          <Button asChild size="xs" variant="outline">
+            <EnlaceFicha
+              idExterno={concurso}
+              aria-label={`Ver el nuevo concurso de ${truncate(fila.titulo ?? fila.licitacion_id, 60)}`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              Ver concurso
+            </EnlaceFicha>
+          </Button>
         ) : onAnticipar ? (
           <Button
             type="button"

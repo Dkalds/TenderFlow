@@ -3,17 +3,19 @@
 /** El contrato elegido: cuándo empieza y acaba, cuándo se espera el siguiente concurso y qué le ha pasado. */
 import Link from "next/link";
 import { Check, ExternalLink } from "lucide-react";
+import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { diaYMes, Loseta } from "@/components/pursuits/pursuit-piezas";
 import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 import { buttonVariants } from "@/components/ui/button";
 import { fechaCorta } from "@/lib/adjudicacion-prevista";
 import { type ContratoCartera, plazoRestante, urgenciaCartera } from "@/lib/cartera";
+import { entreCuando, haciaCuando, mesYAnio, porQueEseMargen, relicitacionDe } from "@/lib/relicitacion";
 import { urlHttp } from "@/lib/url-http";
 import { cn, formatCompactCurrency } from "@/lib/utils";
-import { haTerminado, mesYAnio, pideRenovacion, relicitacionDe } from "../../_lib/contratos";
+import { haTerminado, pideRenovacion } from "../../_lib/contratos";
 import { PrepararRenovacion } from "../preparar-renovacion";
 import { CarteraEventos } from "./cartera-eventos";
-import { Matiz, OrigenFin } from "./origen-fin";
+import { OrigenFin } from "./origen-fin";
 import { PreavisoProrroga } from "./preaviso-prorroga";
 
 export function ContratoFicha({
@@ -40,7 +42,7 @@ export function ContratoFicha({
           arriba={fecha?.dia ?? "\u2014"}
           abajo={fecha?.mes ?? "fin"}
           frase={plazoRestante(contrato)}
-          tono={esAhora ? "hoy" : urgencia === "vencido" ? "pasado" : urgencia === "pronto" ? "cerca" : "neutro"}
+          tono={esAhora ? "hoy" : haTerminado(contrato, hoy) ? "pasado" : urgencia === "pronto" ? "cerca" : "neutro"}
         />
         <div className="min-w-0 flex-1 basis-48">
           {conOrgano ? (
@@ -77,6 +79,7 @@ export function ContratoFicha({
             carteraId={contrato.id}
             licitacionVigente={contrato.licitacion_id}
             titulo={nombre}
+            publicado={contrato.relicitacion_licitacion_id}
             // Con el nuevo concurso a la vista, es la acción de la ficha.
             variant={esAhora ? "default" : "outline"}
             size="default"
@@ -146,50 +149,74 @@ const PUNTO = {
 } as const;
 
 function VidaDelContrato({ contrato, hoy }: { contrato: ContratoCartera; hoy: string }) {
-  const {
-    fecha_inicio: inicio,
-    fecha_fin_efectiva: fin,
-    relicitacion_desde: desde,
-    relicitacion_hasta: hasta,
-  } = contrato;
-  const terminado = haTerminado(contrato, hoy);
-  const concurso = relicitacionDe(contrato, hoy);
+  const { fecha_inicio: inicio, fecha_fin_efectiva: fin, relicitacion_limite: limite } = contrato;
+  const pasoSuFin = fin != null && fin < hoy;
   const enMarcha = contrato.renovacion_pursuit_id != null;
-  // Sin fecha de inicio solo consta que empezó si ya ha terminado; si no, no se sabe.
-  const empezado = inicio ? inicio <= hoy : terminado;
+  // Sin fecha de inicio solo consta que empezó si ya ha pasado su fin; si no, no se sabe.
+  const empezado = inicio ? inicio <= hoy : pasoSuFin;
+  const porQue = enMarcha ? null : porQueEseMargen(contrato);
+  // Con prórrogas, el nuevo concurso sale después del fin: los pasos van en el orden en que pasan.
+  const despuesDelFin = fin != null && (contrato.relicitacion_central ?? limite ?? fin) > fin;
+  const nuevoConcurso = (
+    <Paso
+      titulo="Nuevo concurso"
+      // «Hecho» solo si se ha preparado: que haya pasado su margen, que es estimado, no dice que saliera.
+      estado={enMarcha ? "hecho" : pideRenovacion(contrato, hoy) ? "ahora" : "luego"}
+      sigue={!despuesDelFin}
+    >
+      {enMarcha ? "En marcha" : <CuandoSale contrato={contrato} hoy={hoy} />}
+    </Paso>
+  );
   return (
-    <ol aria-label="Vida del contrato" className="mt-6 grid grid-cols-3">
-      <Paso titulo={empezado ? "Empezó" : inicio ? "Empieza" : "Inicio"} estado={empezado ? "hecho" : "luego"} sigue>
-        {inicio ? fechaCorta(inicio) : "Sin fecha"}
-      </Paso>
-      <Paso
-        titulo="Nuevo concurso"
-        // «Hecho» solo si se ha preparado: que haya pasado su ventana, que es estimada, no dice que saliera.
-        estado={enMarcha ? "hecho" : pideRenovacion(contrato, hoy) ? "ahora" : "luego"}
-        sigue
-      >
-        {enMarcha
-          ? "En marcha"
-          : !desde || !hasta
-            ? "Sin estimar"
-            : concurso === "ya"
-              ? `Se espera ya, hasta ${mesYAnio(hasta)}`
-              : concurso === "pasada"
-                ? `Se esperaba hasta ${mesYAnio(hasta)}`
-                : `Desde ${mesYAnio(desde)} hasta ${mesYAnio(hasta)}`}
-        {desde && hasta && !enMarcha ? (
-          <Matiz
-            que="Nuevo concurso,"
-            texto="estimación"
-            explicacion={`Entre el ${fechaCorta(desde)} y el ${fechaCorta(hasta)}: de 6 a 3 meses antes del fin.`}
-          />
-        ) : null}
-      </Paso>
-      <Paso titulo={terminado ? "Terminó" : "Termina"} estado={terminado ? "hecho" : "luego"}>
-        {fin ? fechaCorta(fin) : "Sin fecha de fin"}
-        <OrigenFin origen={contrato.fecha_fin_origen} />
-      </Paso>
-    </ol>
+    <>
+      <ol aria-label="Vida del contrato" className="mt-6 grid grid-cols-3">
+        <Paso titulo={empezado ? "Empezó" : inicio ? "Empieza" : "Inicio"} estado={empezado ? "hecho" : "luego"} sigue>
+          {inicio ? fechaCorta(inicio) : "Sin fecha"}
+        </Paso>
+        {despuesDelFin ? null : nuevoConcurso}
+        <Paso
+          titulo={haTerminado(contrato, hoy) ? "Terminó" : pasoSuFin ? "Debía terminar" : "Termina"}
+          estado={pasoSuFin ? "hecho" : "luego"}
+          sigue={despuesDelFin}
+        >
+          {fin ? fechaCorta(fin) : "Sin fecha de fin"}
+          <OrigenFin origen={contrato.fecha_fin_origen} />
+        </Paso>
+        {despuesDelFin ? nuevoConcurso : null}
+      </ol>
+      {porQue ? (
+        <p className="text-tf-meta text-muted-foreground mt-3 text-pretty">
+          El nuevo concurso es una estimación. {porQue}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function CuandoSale({ contrato, hoy }: { contrato: ContratoCartera; hoy: string }) {
+  const { relicitacion_licitacion_id: publicada, relicitacion_limite: limite, relicitacion_hasta: hasta } = contrato;
+  if (publicada) {
+    return (
+      <>
+        <EnlaceFicha
+          idExterno={publicada}
+          className="text-primary font-medium underline underline-offset-4 max-md:py-1"
+        >
+          Ya ha salido: ver el concurso
+        </EnlaceFicha>
+        {limite ? `${limite < hoy ? "Cerró" : "Cierra"} el ${fechaCorta(limite)}` : null}
+      </>
+    );
+  }
+  if (!hasta) return "Sin estimar";
+  const punto = relicitacionDe(contrato, hoy);
+  if (punto === "ya") return `Se espera ya, hasta ${mesYAnio(hasta)}`;
+  if (punto === "pasada") return `Se esperaba hasta ${mesYAnio(hasta)}`;
+  return (
+    <>
+      <span className="text-foreground font-medium first-letter:uppercase">{haciaCuando(contrato)}</span>
+      <span>{entreCuando(contrato)}</span>
+    </>
   );
 }
 

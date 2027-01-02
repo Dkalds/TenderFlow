@@ -7,7 +7,7 @@ import { DIAS, type GuardarProgramacion, useVistaPreviaInforme } from "@/hooks/u
 import { cn, formatCurrency, formatDateTime, formatHoraMinuto, formatNumber, formatPartesDia } from "@/lib/utils";
 import type { Metodo } from "../../_hooks/use-metodo";
 import { aHorarioLocal, aHorarioUtc, horarioLocalDisponible, proximaEntrega } from "../../_lib/horario-informe";
-import { contarInforme, explicarEstado } from "../../_lib/metodo";
+import { contarAnio, contarInforme, explicarEstado } from "../../_lib/metodo";
 import { MasMenos } from "./mas-menos";
 import { ParaQuien } from "./para-quien";
 
@@ -97,6 +97,7 @@ function Previa({ metodo, programacion }: { metodo: Metodo; programacion: Guarda
   const { id, programado } = metodo;
   const vista = useVistaPreviaInforme(id, true);
   const { data } = vista;
+  const anio = data ? contarAnio(data, formatCurrency) : null;
   const { activo, dia_semana, hora_utc } = programacion;
   const proxima = proximaEntrega(dia_semana, hora_utc);
   const cuando = formatPartesDia(proxima, { weekday: "long", day: "numeric" });
@@ -116,21 +117,24 @@ function Previa({ metodo, programacion }: { metodo: Metodo; programacion: Guarda
                 Ahora mismo no hay nada que contar. Una semana así no se envía.
               </p>
             ) : (
-              <ul className="mt-2">
-                {contarInforme(data, formatCurrency).map(({ cifra, texto, urge }) => (
-                  <li key={texto} className="text-tf-body flex items-baseline gap-3 border-t py-2.5 first:border-t-0">
-                    <strong
-                      className={cn(
-                        "font-display text-tf-title tf-tnum w-9 flex-none font-semibold",
-                        urge ? "text-warning" : null,
-                      )}
-                    >
-                      {formatNumber(cifra)}
-                    </strong>
-                    {texto}
-                  </li>
-                ))}
-              </ul>
+              <>
+                {anio ? <p className="text-tf-body mt-2 text-pretty">{anio}</p> : null}
+                <ul className="mt-2">
+                  {contarInforme(data, formatCurrency).map(({ cifra, texto, urge }) => (
+                    <li key={texto} className="text-tf-body flex items-baseline gap-3 border-t py-2.5 first:border-t-0">
+                      <strong
+                        className={cn(
+                          "font-display text-tf-title tf-tnum w-9 flex-none font-semibold",
+                          urge ? "text-warning" : null,
+                        )}
+                      >
+                        {formatNumber(cifra)}
+                      </strong>
+                      {texto}
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
           </div>
         ) : vista.isError ? (

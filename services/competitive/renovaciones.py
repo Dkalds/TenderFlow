@@ -19,8 +19,9 @@ módulo el 2026-10-25: aquí queda la definición de «contrato caliente»
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from pydantic import BaseModel, Field, TypeAdapter
 
@@ -31,6 +32,7 @@ from db.repositories.licitaciones.filtros import Clausula
 # repositorio): un clamp propio aquí dejaría el resumen y el listado midiendo
 # ventanas distintas el día que alguien cambie uno.
 from db.repositories.renovaciones import (
+    FilaRenovacion,
     OrderBy,
     TotalesVentanaFila,
     resumen_por_empresa,
@@ -44,8 +46,13 @@ from db.repositories.renovaciones import (
 from db.repositories.renovaciones import (
     proximas_renovaciones as proximas_renovaciones,
 )
+from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
 from services.precalculo import Precalculo
+from services.relicitacion import TablaRelicitacion, estimar, tabla_vigente, turno
+from services.renovaciones_prorroga import meses_de_prorroga, sumar_meses
 from services.segmento_renovaciones import Segmento
+from shared.dates import hoy_peninsular
+from shared.dto import EstimacionRelicitacion
 from shared.sistema_contratacion import SistemaContratacion
 
 SIN_SEGMENTO = Segmento()
@@ -71,8 +78,8 @@ DIAS_CALIENTE = 30
 # Ver scripts/check_openapi_contract.py.
 
 
-class Renovacion(BaseModel):
-    """Un contrato-adjudicatario con fecha de fin dentro de la ventana.
+class Renovacion(EstimacionRelicitacion):
+    """Un contrato-adjudicatario que acaba dentro de la ventana, o que puede estar en prórroga.
 
     Los campos **no llevan default**: la query siempre devuelve todas las
     columnas, así que la clave está siempre presente aunque el valor sea
@@ -99,6 +106,7 @@ class Renovacion(BaseModel):
     duracion_valor: float | None
     duracion_unidad: str | None
     fecha_fin_efectiva: str | None
+    #: Negativo si ya acabó y sigue aquí porque su prórroga puede estar viva.
     dias_restantes: int | None
     riesgo_cambio: float | None
     retencion_model_version: int | None
@@ -114,27 +122,38 @@ class Renovacion(BaseModel):
     fecha_fin_con_prorroga: str | None
 
 
-def enriquecer_renovaciones(rows: Sequence[Mapping[str, object]]) -> list[dict[str, object]]:
-    """Añade a cada fila la prórroga leída de la ficha y la fecha fin máxima.
+class FilaListado(FilaRenovacion):
+    """Una fila con la prórroga del pliego ya leída. Es lo que guarda la ingesta.
+
+    La estimación del concurso siguiente no está: se hace al servirla, con la tabla de
+    la última pasada, que en la propia pasada todavía es la anterior.
+    """
+
+    prorroga_meses: int | None
+    fecha_fin_con_prorroga: str | None
+
+
+def _con_prorroga(filas: Sequence[FilaRenovacion]) -> list[FilaListado]:
+    """Añade a cada fila la prórroga que dice la ficha del pliego y la fecha fin máxima.
 
     Se hace aquí y no en SQL porque la cláusula de prórroga es texto con
-    evidencia, no un número: interpretarla es dominio, y ``db/`` no debe
-    conocer el formato de la ficha. Quita ``ficha_json`` de la fila: es un
-    documento entero y no forma parte del contrato de respuesta.
+    evidencia, no un número: interpretarla es dominio.
     """
-    from services.renovaciones_prorroga import meses_de_prorroga, sumar_meses
-
-    enriquecidas: list[dict[str, object]] = []
-    for row in rows:
-        fila = dict(row)
-        ficha = fila.pop("ficha_json", None)
-        meses = meses_de_prorroga(ficha if isinstance(ficha, str | dict) else None)
-        fin = fila.get("fecha_fin_efectiva")
-        fila["prorroga_meses"] = meses
-        fila["fecha_fin_con_prorroga"] = sumar_meses(fin if isinstance(fin, str) else None, meses)
-        fila.setdefault("fecha_fin_origen", None)
-        enriquecidas.append(fila)
-    return enriquecidas
+    clausulas = TenderFactSheetsRepository().hechos_de_plazo(
+        sorted({f["licitacion_id"] for f in filas}), lista="extensions"
+    )
+    salida: list[FilaListado] = []
+    for fila in filas:
+        hechos, _ = clausulas.get(fila["licitacion_id"], ([], None))
+        meses = meses_de_prorroga({"extensions": hechos})
+        salida.append(
+            {
+                **fila,
+                "prorroga_meses": meses,
+                "fecha_fin_con_prorroga": sumar_meses(fila["fecha_fin_efectiva"], meses),
+            }
+        )
+    return salida
 
 
 class RenovacionesResult(BaseModel):
@@ -218,6 +237,9 @@ def totales_renovaciones(
 
 # ── Lo que sirven las dos rutas ───────────────────────────────────────────
 
+#: Los órdenes del SQL y el que se hace aquí: por cuándo se espera el concurso siguiente.
+Orden = Literal[OrderBy, "concurso"]
+
 
 @dataclass(frozen=True)
 class FiltrosRenovaciones(Segmento):
@@ -232,18 +254,36 @@ class FiltrosRenovaciones(Segmento):
     months: int = 6
     empresa_id: int | None = None
     empresa_ids: tuple[int, ...] = ()
-    order_by: OrderBy = "score"
+    #: También los que ya acabaron y cuya prórroga puede seguir viva.
+    en_prorroga: bool = True
+    order_by: Orden = "score"
     limit: int = 200
     offset: int = 0
 
 
 def listado_renovaciones(filtros: FiltrosRenovaciones) -> RenovacionesResult:
-    """El listado de vencimientos con la prórroga leída de cada ficha."""
-    guardado = RENOVACIONES.leer_de_hoy() if filtros == FiltrosRenovaciones() else None
-    return _calcular_listado(filtros) if guardado is None else guardado
+    """El listado de vencimientos, con la prórroga del pliego y el concurso siguiente."""
+    guardadas = RENOVACIONES.leer_de_hoy() if filtros == FiltrosRenovaciones() else None
+    filas = _calcular_filas(filtros) if guardadas is None else guardadas
+    tabla = tabla_vigente()
+    return RenovacionesResult.model_validate(
+        {
+            "items": [{**fila, **_estimar(tabla, fila).model_dump()} for fila in filas],
+            "months_ahead": filtros.months,
+        }
+    )
 
 
-def _calcular_listado(filtros: FiltrosRenovaciones) -> RenovacionesResult:
+def _estimar(tabla: TablaRelicitacion | None, fila: FilaRenovacion) -> EstimacionRelicitacion:
+    return estimar(tabla, fila, fila["fecha_fin_efectiva"], fila["fecha_fin_origen"])
+
+
+def _calcular_filas(filtros: FiltrosRenovaciones) -> list[FilaListado]:
+    # La estimación no está en SQL: para ordenar por ella se trae la ventana entera y se
+    # corta después. Cortar antes ordenaría las que acaban antes, no las que salen antes.
+    # shortcut: a 5 años son miles de filas por petición sin caché; guardar la fecha
+    # estimada en una columna si ese orden llega a tardar.
+    por_concurso = filtros.order_by == "concurso"
     filas = proximas_renovaciones(
         months_ahead=filtros.months,
         empresa_id=filtros.empresa_id,
@@ -252,15 +292,16 @@ def _calcular_listado(filtros: FiltrosRenovaciones) -> RenovacionesResult:
         min_importe=filtros.min_importe,
         max_importe=filtros.max_importe,
         segmento=filtros.sin_tecnologias.clausulas(),
-        order_by=filtros.order_by,
-        limit=filtros.limit,
+        en_prorroga=filtros.en_prorroga,
+        order_by="fecha" if filtros.order_by == "concurso" else filtros.order_by,
+        limit=None if por_concurso else filtros.limit,
         offset=filtros.offset,
-        # Este listado sí pinta la prórroga, así que pide la ficha.
-        con_ficha=True,
     )
-    return RenovacionesResult.model_validate(
-        {"items": enriquecer_renovaciones(filas), "months_ahead": filtros.months}
-    )
+    if por_concurso:
+        tabla, hoy = tabla_vigente(), hoy_peninsular()
+        filas.sort(key=lambda fila: turno(_estimar(tabla, fila), hoy))
+        filas = filas[filtros.offset : filtros.offset + filtros.limit]
+    return _con_prorroga(filas)
 
 
 def cartera_en_juego(
@@ -300,9 +341,9 @@ def _calcular_cartera(months: int, segmento: Segmento = SIN_SEGMENTO) -> Renovac
 
 
 RENOVACIONES = Precalculo(
-    "cm_renovaciones_v2",
-    TypeAdapter(RenovacionesResult),
-    lambda: _calcular_listado(FiltrosRenovaciones()),
+    "cm_renovaciones_v3",
+    TypeAdapter(list[FilaListado]),
+    lambda: _calcular_filas(FiltrosRenovaciones()),
 )
 CARTERA = Precalculo(
     "cm_renovaciones_cartera_v2",

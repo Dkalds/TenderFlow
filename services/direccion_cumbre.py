@@ -177,7 +177,7 @@ def cumbre_anual(
         if _es_de_este_anio(a.trimestre, hoy)
     )
     ganado = objetivo.ganado_eur
-    fin_previsto = round(ganado + objetivo.previsto_eur, 2)
+    fin_previsto = objetivo.fin_previsto_eur
     fin_historico = (
         round(ganado + con_historico, 2)
         if any(p.observada is not None for p in probabilidades)

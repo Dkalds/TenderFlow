@@ -73,7 +73,7 @@ const porCierre = (a: Cierre, b: Cierre) => a.dias - b.dias || (a.hora ?? "24:00
 const despachada = ({ banda, decision }: PipelineAgendaItem) =>
   banda === "plazo_pasado" || banda === "en_resolucion" || decision === "no_go";
 
-/** Cuándo cierra una oportunidad. La que espera una relicitación lleva la fecha de su ventana, que no es un cierre. */
+/** Cuándo cierra una oportunidad. La que espera un nuevo concurso lleva la fecha de prepararlo, que no es un cierre. */
 const cierreDe = ({ kind, due_kind, due_date }: PipelineAgendaItem, hoy: string) =>
   kind === "pursuit" && due_kind !== "relicitacion" ? plazo(due_date?.slice(0, 10), hoy) : null;
 

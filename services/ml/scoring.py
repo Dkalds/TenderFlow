@@ -522,7 +522,8 @@ def score_predicciones_retencion(
 
     Población: contratos con empresa del maestro cuyo fin efectivo cae en los
     próximos ``months_ahead`` meses, con la misma ventana que la vista de
-    Renovaciones (``retencion_labels.ventana_vencimientos``). El default es
+    Renovaciones (``retencion_labels.ventana_vencimientos``), más los que ya
+    acabaron y pueden estar en prórroga, que esa vista también enseña. El default es
     ``HORIZONTE_RENOVACIONES_MAX_MESES``, el tope que admite ``GET
     /renovaciones``: hasta 2026-09 el batch puntuaba 12 meses y la ruta servía
     hasta 60, así que más allá del año todo salía con ``riesgo_cambio`` NULL y

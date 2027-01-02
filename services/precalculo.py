@@ -30,6 +30,7 @@ from typing import Protocol
 from pydantic import BaseModel, TypeAdapter
 
 from db.repositories.kpi_snapshots import (
+    DEFAULT_MAX_AGE_S,
     FilaOverview,
     fila_json,
     leer_con_fecha,
@@ -53,10 +54,12 @@ class Precalculo[T]:
     metrica: str
     forma: TypeAdapter[T]
     calcular: Callable[[], T]
+    #: Segundos que vale lo guardado.
+    caduca_s: int = DEFAULT_MAX_AGE_S
 
     def leer(self) -> tuple[str, T] | None:
         """``(cuándo se calculó, valor)`` del último ciclo, o ``None`` si no sirve."""
-        return leer_con_fecha(self.metrica, self.forma)
+        return leer_con_fecha(self.metrica, self.forma, max_age_seconds=self.caduca_s)
 
     def leer_de_hoy(self) -> T | None:
         """Lo precalculado, si es de este día UTC.

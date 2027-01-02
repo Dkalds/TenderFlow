@@ -89,7 +89,7 @@ export function useCarteraEventos(carteraId: number | null) {
 /**
  * Poner a mano la fecha de fin de un contrato (`PATCH /pursuits/cartera/{id}`).
  *
- * Es lo que le da ventana de relicitación al contrato cuya fuente no publicó
+ * Es lo que deja estimar el nuevo concurso del contrato cuya fuente no publicó
  * ni fecha de fin ni duración. El backend la guarda con origen `manual` y la
  * resincronización no la pisa.
  *

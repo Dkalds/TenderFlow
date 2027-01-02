@@ -9,7 +9,7 @@ Lo que hace este módulo
 -----------------------
 Convierte cada oportunidad ganada en un contrato de cartera con su **fecha de
 fin efectiva** —la publicada, la derivada de la duración, o la que dejaron las
-prórrogas— y la ventana en la que se espera la relicitación. Y añade la acción
+prórrogas— y cuándo se espera el concurso siguiente. Y añade la acción
 que faltaba: «preparar renovación», que crea la oportunidad del siguiente
 ciclo ya enlazada al contrato que la origina.
 
@@ -36,7 +36,9 @@ from db.contrato_eventos import eventos_de_licitacion
 from db.repositories.cartera import CarteraRepository, FilaCartera, FuenteGanadaRow
 from observability.logging import get_logger
 from services.preaviso_prorroga import PreavisoProrroga, clausulas_de_prorroga, preaviso_de
+from services.relicitacion import esta_vivo, estimar, tabla_vigente
 from shared.dates import a_fecha, hoy_peninsular, to_iso_date
+from shared.dto import EstimacionRelicitacion
 from shared.duracion import meses_de
 
 log = get_logger(__name__)
@@ -49,14 +51,8 @@ _repo = CarteraRepository()
 #: que se acaba. Menos avisos dejan pasar el primero; más, se ignoran todos.
 VENTANAS_AVISO_MESES: tuple[int, ...] = (6, 3, 1)
 
-#: Cuánto antes del fin suele publicarse la relicitación. Es una regla del
-#: dominio, no una medida: los órganos publican el nuevo contrato entre tres y
-#: seis meses antes de que expire el vigente. Se declara como estimación y no
-#: se presenta como fecha.
-MESES_ANTES_RELICITACION = (6, 3)
 
-
-class ContratoCartera(BaseModel):
+class ContratoCartera(EstimacionRelicitacion):
     """Un contrato ganado que sigue vivo."""
 
     model_config = ConfigDict(extra="forbid")
@@ -85,10 +81,6 @@ class ContratoCartera(BaseModel):
     renovacion_pursuit_id: int | None = None
     #: Meses que faltan para el fin. `None` sin fecha de fin.
     meses_restantes: int | None = None
-    #: Ventana en la que se espera la relicitación, como par de fechas ISO.
-    #: `None` sin fecha de fin: **no se inventa**.
-    relicitacion_desde: str | None = None
-    relicitacion_hasta: str | None = None
     #: Hasta cuándo el aviso de prórroga obliga a la empresa. `None` si no
     #: consta que haya prórroga, si no hay fecha de fin o si ya acabó.
     preaviso_prorroga: PreavisoProrroga | None = None
@@ -100,11 +92,6 @@ def _desplazar_meses(fecha: date, meses: int) -> date:
     Aritmética por meses y no por 30 días: «tres meses antes del 31 de marzo»
     es el 31 de diciembre, no el 31 de diciembre menos un día de deriva. El
     día se recorta al último del mes destino cuando no existe (31 → 28/29).
-
-    Uno con signo y no un par sumar/restar: eran la misma función salvo por un
-    ``+``, y la parte delicada —el recorte a fin de mes y los bisiestos— es
-    justo la que había que arreglar en dos sitios a la vez para que la ventana
-    de relicitación y la fecha de fin siguieran hablando del mismo día.
     """
     total = fecha.year * 12 + (fecha.month - 1) + meses
     ano, mes = divmod(total, 12)
@@ -169,31 +156,12 @@ def _meses_de_duracion(valor: object, unidad: str | None) -> int:
     sin fecha de fin derivada — en silencio, porque 0 es también la respuesta
     legítima a «no se sabe».
 
-    Se trunca hacia abajo a propósito: media docena de días no mueve una
-    ventana de relicitación, y redondear hacia arriba adelantaría un aviso sin
-    que nadie pudiera rastrear por qué.
+    Se trunca hacia abajo a propósito: media docena de días no cambia cuándo
+    se espera el concurso siguiente, y redondear hacia arriba movería un aviso
+    sin que nadie pudiera rastrear por qué.
     """
     meses = meses_de(valor, unidad)
     return 0 if meses is None else int(meses)
-
-
-def ventana_relicitacion(fecha_fin: object) -> tuple[str | None, str | None]:
-    """Cuándo se espera que salga el contrato siguiente.
-
-    Es una **estimación declarada**, no una fecha: los órganos publican la
-    relicitación entre seis y tres meses antes de que expire el vigente. Se
-    devuelve como intervalo justamente para que no se lea como un compromiso.
-    """
-    fin = a_fecha(fecha_fin)
-    if fin is None:
-        return None, None
-    try:
-        desde = _desplazar_meses(fin, -MESES_ANTES_RELICITACION[0])
-        hasta = _desplazar_meses(fin, -MESES_ANTES_RELICITACION[1])
-    except ValueError:
-        # Un fin en los primeros meses del año 1 no tiene seis meses antes.
-        return None, None
-    return desde.isoformat(), hasta.isoformat()
 
 
 def _meses_hasta(fecha_fin: object) -> int | None:
@@ -205,39 +173,38 @@ def _meses_hasta(fecha_fin: object) -> int | None:
 
 
 def listar_cartera(organization_id: int) -> list[ContratoCartera]:
-    """La cartera de una organización, con ventana, meses restantes y preaviso de prórroga."""
-    contratos: list[ContratoCartera] = []
+    """La cartera de una organización: meses que quedan, preaviso de prórroga y concurso esperado."""
     filas = _repo.list_for_organization(organization_id)
+    tabla = tabla_vigente() if filas else None
     hoy = hoy_peninsular()
     clausulas = clausulas_de_prorroga(
         {
             fila["licitacion_id"]: fila.get("prorroga_descripcion")
             for fila in filas
-            if (a_fecha(fila.get("fecha_fin_efectiva")) or date.min) >= hoy
+            if (a_fecha(fila["fecha_fin_efectiva"]) or date.min) >= hoy
         }
     )
-    for fila in filas:
-        desde, hasta = ventana_relicitacion(fila.get("fecha_fin_efectiva"))
-        contratos.append(
-            ContratoCartera.model_validate(
-                {
-                    **{k: v for k, v in fila.items() if k in ContratoCartera.model_fields},
-                    "meses_restantes": _meses_hasta(fila.get("fecha_fin_efectiva")),
-                    "relicitacion_desde": desde,
-                    "relicitacion_hasta": hasta,
-                    "preaviso_prorroga": preaviso_de(
-                        clausulas.get(fila["licitacion_id"]),
-                        fecha_inicio=fila.get("fecha_inicio"),
-                        fecha_fin=fila.get("fecha_fin_efectiva"),
-                        fecha_fin_origen=fila.get("fecha_fin_origen"),
-                        prorrogas_aplicadas=fila.get("prorrogas_aplicadas") or 0,
-                        ccaa=fila.get("ccaa"),
-                        hoy=hoy,
-                    ),
-                }
-            )
+    return [
+        ContratoCartera.model_validate(
+            {
+                **{k: v for k, v in fila.items() if k in ContratoCartera.model_fields},
+                "meses_restantes": _meses_hasta(fila["fecha_fin_efectiva"]),
+                "preaviso_prorroga": preaviso_de(
+                    clausulas.get(fila["licitacion_id"]),
+                    fecha_inicio=fila["fecha_inicio"],
+                    fecha_fin=fila["fecha_fin_efectiva"],
+                    fecha_fin_origen=fila["fecha_fin_origen"],
+                    prorrogas_aplicadas=fila["prorrogas_aplicadas"] or 0,
+                    ccaa=fila.get("ccaa"),
+                    hoy=hoy,
+                ),
+                **estimar(
+                    tabla, fila, fila["fecha_fin_efectiva"], fila["fecha_fin_origen"]
+                ).model_dump(),
+            }
         )
-    return contratos
+        for fila in filas
+    ]
 
 
 def cartera_de_usuario(
@@ -263,9 +230,9 @@ class CarteraResumen(BaseModel):
     """Los agregados de la cartera (``GET /pursuits/cartera/resumen``).
 
     Se calculan aquí y no en el cliente (ADR-014): el frontend pinta cifras,
-    no las fabrica. Un contrato está **vivo** si no tiene fecha de fin o si
-    ésta no ha pasado; uno cuyo fin ya quedó atrás sigue en la tabla —nadie lo
-    borra— pero no está en ejecución y no cuenta como importe en ejecución.
+    no las fabrica. Qué contrato está **vivo** lo dice
+    :func:`services.relicitacion.esta_vivo`; los demás siguen en la tabla
+    —nadie los borra— pero no cuentan como importe en ejecución.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -292,13 +259,11 @@ def resumen_cartera(
     tendría que repetir la misma regla de «vivo» en SQL.
     """
     horizonte = _desplazar_meses(hoy, max(VENTANAS_AVISO_MESES))
-    vivos: list[ContratoCartera] = []
-    for contrato in contratos:
-        fin = a_fecha(contrato.fecha_fin_efectiva)
-        if fin is None or fin >= hoy:
-            vivos.append(contrato)
+    vivos = [c for c in contratos if esta_vivo(a_fecha(c.fecha_fin_efectiva), c, hoy)]
     vencen = [
-        c for c in vivos if (fin := a_fecha(c.fecha_fin_efectiva)) is not None and fin <= horizonte
+        c
+        for c in vivos
+        if (fin := a_fecha(c.fecha_fin_efectiva)) is not None and hoy <= fin <= horizonte
     ]
     return CarteraResumen(
         organization_id=organization_id,
@@ -740,7 +705,7 @@ class FechaFinManualIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     #: Fin efectivo del contrato, prórrogas incluidas. Es la fecha de la que
-    #: sale la ventana de relicitación.
+    #: se cuenta cuándo se espera el concurso siguiente.
     fecha_fin: date
 
 
@@ -755,12 +720,12 @@ def fijar_fecha_fin(
 
     Es el escritor que le faltaba al origen ``manual``: la resincronización ya
     lo respetaba, pero nada lo producía, y un contrato cuya fuente no publicó
-    ni fecha de fin ni duración se quedaba **sin ventana de relicitación para
-    siempre** — que es justo el aviso por el que la cartera existe.
+    ni fecha de fin ni duración se quedaba **sin aviso del concurso siguiente
+    para siempre** — que es justo por lo que la cartera existe.
 
     La fecha puede ser pasada (un contrato que ya terminó también se corrige),
-    pero no anterior al inicio: eso es una errata, y guardada movería la
-    ventana de relicitación a antes de que el contrato empezara.
+    pero no anterior al inicio: eso es una errata, y guardada movería el
+    concurso siguiente a antes de que el contrato empezara.
     """
     from services.organizations import alcance_resuelto
 
