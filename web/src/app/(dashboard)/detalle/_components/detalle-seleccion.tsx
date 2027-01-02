@@ -4,6 +4,7 @@ import { Download, GitCompareArrows, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { descargarBlob } from "@/lib/export";
+import { enfocarCursor } from "../_lib/foco";
 
 /** Descarga un CSV ya escrito, con la fecha del día en el nombre. */
 export function descargarCsv(csv: string, nombre: string) {
@@ -20,6 +21,23 @@ export function descargarCsv(csv: string, nombre: string) {
  */
 const MAXIMO_A_SEGUIR = 50;
 
+/** En móvil, el icono con su nombre debajo: así caben las tres en una línea. */
+const ACCION =
+  "max-md:text-tf-micro max-md:h-12 max-md:min-w-0 max-md:flex-1 max-md:flex-col max-md:gap-0.5 max-md:border-transparent max-md:bg-transparent max-md:px-0.5 max-md:[&_svg]:size-4";
+
+/** Lo que dice un botón y, si no cabe en móvil, lo que se ve allí. */
+function Rotulo({ texto, enMovil }: { texto: string; enMovil?: string }) {
+  if (!enMovil) return texto;
+  return (
+    <>
+      <span className="max-md:sr-only">{texto}</span>
+      <span aria-hidden="true" className="md:hidden">
+        {enMovil}
+      </span>
+    </>
+  );
+}
+
 /**
  * Barra flotante de selección.
  *
@@ -27,12 +45,8 @@ const MAXIMO_A_SEGUIR = 50;
  * (2 o 3, que es lo que el comparador sabe pintar), exportar la selección y
  * seguirla entera.
  *
- * En móvil la cabecera de la tabla no se pinta, y con ella su casilla de
- * «seleccionar todas»: aquí la sustituye una casilla junto al recuento, solo
- * por debajo de `md`. Y la barra pasa a dos líneas (recuento y cerrar arriba,
- * acciones debajo): en una sola medía 556 px y a 375 se salía por los lados.
- * La X va en el DOM donde se ve, una por tamaño: con `order` el tabulador la
- * alcanzaría la última estando arriba (WCAG 2.4.3).
+ * En móvil es una línea pegada a la barra inferior, para no tapar la lista. Como allí la
+ * cabecera de la tabla no se pinta, lleva su casilla de «seleccionar todas».
  */
 export function DetalleSeleccion({
   seleccionadas,
@@ -54,29 +68,21 @@ export function DetalleSeleccion({
   if (seleccionadas === 0) return null;
 
   // La barra desaparece al vaciarse la selección: con el foco dentro, caería a
-  // `body` y el lector perdería el sitio. Se lleva antes a la fila del cursor.
-  const devolverFoco = () =>
-    document.querySelector<HTMLElement>('[data-detalle-row="cursor"]')?.focus({ preventScroll: true });
-  const limpiar = (className: string) => (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label="Limpiar selección"
-      className={className}
-      onClick={() => {
-        devolverFoco();
-        onLimpiar();
-      }}
-    >
-      <X aria-hidden="true" />
-    </Button>
-  );
+  // `body` y el lector perdería el sitio. Se lleva antes a la licitación del cursor.
+  const devolverFoco = () => enfocarCursor({ preventScroll: true });
+  const demasiadas = seleccionadas > MAXIMO_A_SEGUIR;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(68px+var(--alto-barra-inferior))] z-40 flex justify-center max-md:px-3">
-      <div className="tf-glass-strong border-divider animate-in fade-in-0 slide-in-from-bottom-2 pointer-events-auto flex items-center gap-2 rounded-xl border px-3.5 py-2.5 shadow-md max-md:w-full max-md:flex-wrap">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(68px+var(--alto-barra-inferior))] z-40 flex justify-center max-md:bottom-(--alto-barra-inferior)">
+      <div
+        role="group"
+        aria-label="Selección"
+        data-seleccion=""
+        tabIndex={-1}
+        className="tf-glass-strong border-divider animate-in fade-in-0 slide-in-from-bottom-2 pointer-events-auto flex items-center gap-2 rounded-xl border px-3.5 py-2.5 shadow-md max-md:w-full max-md:gap-1 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:py-1 max-md:pr-1"
+      >
         <Checkbox
-          className="diana-tactil relative h-3.5 w-3.5 md:hidden pointer-fine:after:absolute pointer-fine:after:-inset-1.5 pointer-fine:after:content-['']" // la diana de la casilla de cada fila
+          className="diana-tactil relative h-3.5 w-3.5 max-md:mr-2 max-md:h-4 max-md:w-4 md:hidden pointer-fine:after:absolute pointer-fine:after:-inset-1.5 pointer-fine:after:content-['']" // la diana de la casilla de cada fila
           aria-label="Seleccionar todas las que se ven"
           checked={todasMarcadas}
           onCheckedChange={() => {
@@ -84,39 +90,60 @@ export function DetalleSeleccion({
             onAlternarTodas();
           }}
         />
-        <span className="tf-tnum text-tf-body font-semibold max-md:mr-auto">
+        <span className="tf-tnum text-tf-body max-md:text-tf-micro font-semibold max-md:w-min max-md:text-center">
           {seleccionadas} {seleccionadas === 1 ? "seleccionada" : "seleccionadas"}
         </span>
-        {limpiar("md:hidden")}
         <span className="bg-divider h-4.5 w-px max-md:hidden" aria-hidden="true" />
-        <div className="flex items-center gap-2 max-md:w-full max-md:flex-wrap max-md:[&>*]:flex-auto">
-          <Button variant="outline" size="sm" onClick={onComparar} disabled={seleccionadas < 2 || seleccionadas > 3}>
-            <GitCompareArrows aria-hidden="true" />
-            {/* El motivo, en el botón: deshabilitado no recibe el foco, y una pista no llegaría con el teclado. */}
-            Comparar ({seleccionadas > 3 ? "máximo 3" : seleccionadas < 2 ? "elige 2 o 3" : seleccionadas})
-          </Button>
-          <Button variant="outline" size="sm" onClick={onExportar}>
-            <Download aria-hidden="true" />
-            {/* En la barra de selección, «Exportar» basta a la vista; el nombre
-                accesible sigue siendo el mismo en los dos tamaños. */}
-            <span>
-              Exportar<span className="max-md:sr-only"> selección</span>
-            </span>
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              devolverFoco();
-              onSeguir();
-            }}
-            disabled={seleccionadas > MAXIMO_A_SEGUIR}
-          >
-            <Star aria-hidden="true" />
-            Seguir{seleccionadas > MAXIMO_A_SEGUIR && ` (máximo ${MAXIMO_A_SEGUIR})`}
-          </Button>
-        </div>
-        {limpiar("max-md:hidden")}
+        <Button
+          variant="outline"
+          size="sm"
+          className={ACCION}
+          onClick={onComparar}
+          disabled={seleccionadas < 2 || seleccionadas > 3}
+        >
+          <GitCompareArrows aria-hidden="true" />
+          {/* El motivo, en el botón: deshabilitado no recibe el foco, y una pista no llegaría con el teclado. */}
+          {seleccionadas > 3 ? (
+            <Rotulo texto="Comparar (máximo 3)" enMovil="Máximo 3" />
+          ) : seleccionadas < 2 ? (
+            <Rotulo texto="Comparar (elige 2 o 3)" enMovil="Elige 2 o 3" />
+          ) : (
+            <Rotulo texto={`Comparar (${seleccionadas})`} enMovil="Comparar" />
+          )}
+        </Button>
+        <Button variant="outline" size="sm" className={ACCION} onClick={onExportar}>
+          <Download aria-hidden="true" />
+          <Rotulo texto="Exportar selección" enMovil="Exportar" />
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className={ACCION}
+          onClick={() => {
+            devolverFoco();
+            onSeguir();
+          }}
+          disabled={demasiadas}
+        >
+          <Star aria-hidden="true" />
+          {demasiadas ? (
+            <Rotulo texto={`Seguir (máximo ${MAXIMO_A_SEGUIR})`} enMovil={`Máximo ${MAXIMO_A_SEGUIR}`} />
+          ) : (
+            <Rotulo texto="Seguir" />
+          )}
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Limpiar selección"
+          className="max-md:size-11 max-md:flex-none"
+          onClick={() => {
+            devolverFoco();
+            onLimpiar();
+          }}
+        >
+          <X aria-hidden="true" />
+        </Button>
       </div>
     </div>
   );

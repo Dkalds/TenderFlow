@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { esDelNavegador, rutaFicha } from "@/components/ficha/enlace-ficha";
 import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn, formatCompactCurrency } from "@/lib/utils";
@@ -77,13 +79,18 @@ function Tarjeta({
         <div className="flex items-start gap-3">
           <Titulo className="text-tf-body min-w-0 flex-1 leading-snug font-medium">
             {/* La tarjeta entera abre la ficha; los valores y las casillas quedan por encima. */}
-            <button
-              type="button"
-              onClick={() => onAbrir(indice, id)}
-              className="line-clamp-2 text-left after:absolute after:inset-0 after:content-['']"
+            <Link
+              href={rutaFicha(id)}
+              prefetch={false}
+              onClick={(event) => {
+                if (esDelNavegador(event)) return;
+                event.preventDefault();
+                onAbrir(indice, id);
+              }}
+              className="line-clamp-2 after:absolute after:inset-0 after:content-['']"
             >
               <TituloLicitacion titulo={lic.titulo} />
-            </button>
+            </Link>
           </Titulo>
           {nueva && <Nueva />}
           {conEstado ? <Estado fila={fila} /> : <Puntuacion fila={fila} />}
@@ -139,7 +146,8 @@ export function TarjetasEnPlazo({
 }: PropsLista) {
   return (
     // `isolate`: la casilla y la estrella van por encima de su tarjeta, no de la barra que se queda arriba al bajar.
-    <div className={cn("bg-card isolate", mesa.buscando && "opacity-60")}>
+    // `scroll-mt-20`: lo que recibe el foco al retroceder no se queda debajo de ella.
+    <div className={cn("bg-card isolate [&_:is(button,a)]:scroll-mt-20", mesa.buscando && "opacity-60")}>
       {lista.tramos.map((tramo) => (
         <section key={tramo.grupo?.clave ?? ""}>
           {tramo.grupo && (

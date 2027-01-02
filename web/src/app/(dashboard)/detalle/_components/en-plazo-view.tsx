@@ -14,6 +14,7 @@ import { filasDe } from "../_lib/en-plazo/estado";
 import type { Fila } from "../_lib/en-plazo/filtros";
 import { cuantas as contar } from "../_lib/en-plazo/orden";
 import { NOMBRE_PLAZO, TITULO_PLAZO } from "../_lib/en-plazo/titular";
+import { enfocarCursor } from "../_lib/foco";
 import { useBusquedaListado } from "../_hooks/use-busqueda-listado";
 import { useDetalleFavoritos } from "../_hooks/use-detalle-favoritos";
 import { useDetalleTeclado } from "../_hooks/use-detalle-teclado";
@@ -55,15 +56,7 @@ function TarjetasPorVenir() {
 /** Con el tabulador, los repartos y los filtros son decenas de paradas antes de la primera fila. */
 function SaltarALaLista() {
   return (
-    <button
-      type="button"
-      className="skip-link"
-      onClick={() => {
-        const fila = document.querySelector<HTMLElement>("[data-detalle-row]");
-        // La tarjeta del móvil no recibe el foco: lo recibe el título que la abre.
-        (fila?.matches("[tabindex]") ? fila : fila?.querySelector<HTMLElement>("h2 button, h3 button"))?.focus();
-      }}
-    >
+    <button type="button" className="skip-link" onClick={() => enfocarCursor()}>
       Saltar a la lista
     </button>
   );
@@ -88,7 +81,7 @@ export function EnPlazoView() {
   const { compact, repartos } = useDensity();
   const favoritos = useDetalleFavoritos();
   const { fuentesParadas } = useDataFreshness();
-  const abierta = useFichaAbierta(detailId, { errorEnLinea: ficha.activa });
+  const abierta = useFichaAbierta(detailId);
   // En móvil baja la pantalla entera; en escritorio, la tabla.
   const pantallaRef = useScrollGuardado(vista);
   const tablaRef = useScrollGuardado(vista);
@@ -145,6 +138,7 @@ export function EnPlazoView() {
 
   const sinCuenta = mesa.cargando || mesa.buscando || mesa.error != null || mesa.volverABuscar != null;
   useAnnounceOnChange(sinCuenta ? null : contar(filtradas.length));
+  useAnnounceOnChange(contar(filasMarcadas.length, "seleccionada", "seleccionadas"));
   useBusquedaListado(estado, sinCuenta ? null : filtradas.length);
   // Si la lista de antes estaba vacía, mientras se busca no se puede decir que ninguna casa.
   const esperando = mesa.cargando || (mesa.buscando && filtradas.length === 0);
@@ -155,7 +149,7 @@ export function EnPlazoView() {
     );
   const exportarLista = () => exportar(filtradas, `licitaciones_${plazo}`);
   const nombres = NOMBRE_PLAZO[plazo][1];
-  const conFicha = modo === "anclado" && detailId != null && (abierta.licitacion != null || !abierta.error);
+  const conFicha = modo === "anclado" && detailId != null;
   const propsLista = {
     mesa,
     lista,
@@ -171,6 +165,7 @@ export function EnPlazoView() {
   return (
     <DetalleEspacio
       pantalla={pantalla}
+      fila={detailId ? todas.find(({ id }) => id === detailId)?.lic : undefined}
       licitacion={abierta.licitacion}
       error={abierta.error}
       onReintentar={abierta.reintentar}
@@ -192,7 +187,7 @@ export function EnPlazoView() {
         className={cn(
           "md:border-divider flex min-w-0 flex-1 flex-col max-md:overflow-y-auto md:border-r",
           // El alto de la barra de selección, que flota sobre el final de la lista.
-          filasMarcadas.length > 0 && "max-md:pb-32",
+          filasMarcadas.length > 0 && "max-md:pb-16",
         )}
       >
         <SaltarALaLista />

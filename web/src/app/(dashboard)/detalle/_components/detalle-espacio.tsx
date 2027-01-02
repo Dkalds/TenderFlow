@@ -34,6 +34,7 @@ const TriajeResumen = dynamic(() => import("./triaje-resumen").then((modulo) => 
  */
 export function DetalleEspacio({
   pantalla,
+  fila,
   licitacion,
   error,
   onReintentar,
@@ -48,8 +49,10 @@ export function DetalleEspacio({
   children,
 }: {
   pantalla: FichaEnPantalla;
+  /** La abierta tal como está en la lista: lo que se enseña mientras llega su ficha. */
+  fila: Licitacion | undefined;
   licitacion: LicitacionDetail | null;
-  /** Fallo de la ficha abierta: la completa lo dice y ofrece reintentar. */
+  /** Fallo de la ficha abierta: lo dice ella misma y ofrece reintentar. */
   error: unknown;
   onReintentar: () => void;
   /** Las de la lista, en su orden: de ellas salen la anterior y la siguiente. */
@@ -92,7 +95,11 @@ export function DetalleEspacio({
             {children}
             <DetalleInspectorPanel
               modo={pantalla.modo}
+              idExterno={detailId}
+              fila={fila}
               licitacion={licitacion}
+              error={error}
+              onReintentar={onReintentar}
               onClose={pantalla.closeDetail}
               onExpandir={ficha.abrir}
             />

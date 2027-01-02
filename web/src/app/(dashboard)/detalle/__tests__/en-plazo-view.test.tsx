@@ -6,6 +6,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LiveRegion } from "@/components/live-region";
 import { useDensity } from "@/lib/density";
 import { licitacionKeys, watchlistKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
@@ -56,7 +57,7 @@ vi.mock("../_components/detalle-inspector-panel", () => ({
 }));
 vi.mock("../_components/detalle-ficha-completa", () => ({
   DetalleFichaCompleta: (props: { idExterno: string; rotuloVolver?: string; onVolver: () => void }) => (
-    <article aria-label="Ficha completa">
+    <article aria-label="Ficha completa" data-ficha-completa="" tabIndex={-1}>
       {props.idExterno}
       <button onClick={props.onVolver}>{props.rotuloVolver ?? "volver"}</button>
     </article>
@@ -948,6 +949,20 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
     expect(titulos()).toHaveLength(5);
     await pulsar("Ver las 9");
     expect(titulos()).toHaveLength(9);
+    // El botón ya no está: el foco, a la primera de las nuevas.
+    expect(screen.getAllByRole("row").filter((fila) => fila.tabIndex === 0)[5]).toHaveFocus();
+  });
+
+  it("pedir más lo dice, y lleva el foco al primer grupo nuevo", async () => {
+    items = Array.from({ length: 52 }, (_, i) =>
+      licitacion({ id_externo: `l${i}`, organo_contratacion: `Órgano ${String(i).padStart(2, "0")}` }),
+    );
+    render(<LiveRegion />);
+    pintar("?grupo=organo");
+    await titular(/^52 /);
+    await pulsar("Ver 2 grupos más");
+    expect(screen.getAllByRole("button", { expanded: false, name: /^Órgano \d\d/ }).at(-2)).toHaveFocus();
+    expect(screen.getByText("2 grupos más en la lista")).toBeInTheDocument();
   });
 
   it("de cincuenta en cincuenta, y otra vista empieza por la primera página", async () => {
@@ -990,6 +1005,52 @@ describe("EnPlazoView: fichas, selección y exportar", () => {
     await pulsar("volver");
     await titular(/^3 /);
     expect(caja().scrollTop).toBe(640);
+    // El botón que tenía el foco ya no está: a la fila de la que se salió, y otra vez al cerrarla.
+    expect(filaDe("Redes")).toHaveFocus();
+    (await boton("cerrar inspector")).focus();
+    await pulsar("cerrar inspector");
+    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Inspector" })).not.toBeInTheDocument());
+    expect(filaDe("Redes")).toHaveFocus();
+  });
+
+  it("el título es un enlace a su ficha: con Ctrl o el botón central, el navegador la abre aparte", async () => {
+    const abrirAparte = vi.spyOn(window, "open").mockReturnValue(null);
+    pintar();
+    await titular(/^3 /);
+    const enlace = screen.getByRole("link", { name: REDES });
+    expect(enlace).toHaveAttribute("href", "/detalle?lic=b");
+    // jsdom no navega: lo que se mira es si la pantalla se lo ha quedado.
+    const delNavegador = vi.fn((event: Event) => event.preventDefault());
+    enlace.closest("tr")!.parentElement!.addEventListener("click", delNavegador);
+    fireEvent.click(enlace, { ctrlKey: true });
+    expect(delNavegador.mock.results).toHaveLength(1);
+    expect(screen.queryByRole("complementary", { name: "Inspector" })).not.toBeInTheDocument();
+    expect(abrirAparte).not.toHaveBeenCalled();
+
+    // En el resto de la fila no hay enlace que abrir: se hace lo mismo.
+    fireEvent.click(filaDe("Redes"), { metaKey: true });
+    fireEvent.keyDown(filaDe("Redes"), { key: "Enter", ctrlKey: true });
+    expect(abrirAparte.mock.calls).toEqual(Array(2).fill(["/detalle?lic=b", "_blank", "noopener"]));
+    expect(screen.queryByRole("complementary", { name: "Inspector" })).not.toBeInTheDocument();
+
+    fireEvent.click(enlace);
+    expect(await screen.findByRole("complementary", { name: "Inspector" })).toHaveTextContent(REDES);
+  });
+
+  it("marcar se anuncia, y desde la fila marcada se salta a la barra con lo que se puede hacer", async () => {
+    render(<LiveRegion />);
+    pintar();
+    await titular(/^3 /);
+    const casilla = screen.getByRole("checkbox", { name: `Seleccionar ${REDES}` });
+    casilla.focus();
+    fireEvent.click(casilla);
+    expect(await screen.findAllByText("1 seleccionada")).toHaveLength(2);
+    fireEvent.click(within(filaDe("Redes")).getByRole("button", { name: "Ir a la selección" }));
+    const barra = screen.getByRole("group", { name: "Selección" });
+    expect(barra).toHaveFocus();
+    expect(screen.queryByRole("complementary", { name: "Inspector" })).not.toBeInTheDocument();
+    fireEvent.click(within(barra).getByRole("button", { name: "Limpiar selección" }));
+    expect(filaDe("Redes")).toHaveFocus();
   });
 
   it("lo marcado se conserva al filtrar, y se sigue en bloque", async () => {
@@ -1666,12 +1727,26 @@ describe("EnPlazoView: en el móvil", () => {
     pintar();
     await titular(/^3 /);
     const pantalla = () => screen.findByRole("region", { name: "Licitaciones abiertas" });
+    const enlace = () => screen.findByRole("link", { name: REDES });
     fireEvent.scroll(await pantalla(), { target: { scrollTop: 900 } });
-    await pulsar(REDES);
-    // Sin sitio para ponerla al lado, la ficha es la completa.
+    (await enlace()).focus();
+    fireEvent.click(await enlace());
+    // Sin sitio para ponerla al lado, la ficha es la completa. El foco entra con ella y vuelve a su tarjeta.
     expect(await screen.findByRole("article", { name: "Ficha completa" })).toHaveTextContent("b");
+    expect(screen.getByRole("article", { name: "Ficha completa" })).toHaveFocus();
     await pulsar("volver");
     expect((await pantalla()).scrollTop).toBe(900);
+    expect(await enlace()).toHaveFocus();
+  });
+
+  it("pedir más lleva el foco a la primera tarjeta nueva", async () => {
+    items = Array.from({ length: 60 }, (_, i) =>
+      licitacion({ id_externo: `l${i}`, titulo: `Lote ${i}`, score: 99 - i }),
+    );
+    pintar();
+    await titular(/^60 /);
+    await pulsar("Ver 10 más");
+    expect(screen.getByRole("link", { name: "Lote 50" })).toHaveFocus();
   });
 
   it("la tarjeta dice la comunidad además del órgano", async () => {

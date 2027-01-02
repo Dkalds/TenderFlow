@@ -1,6 +1,8 @@
 "use client";
 
 import { memo } from "react";
+import Link from "next/link";
+import { esDelNavegador, rutaFicha } from "@/components/ficha/enlace-ficha";
 import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Pista } from "@/components/ui/pista";
@@ -61,6 +63,11 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
   onEnfocar: (indice: number) => void;
 }) {
   const { lic, id } = fila;
+  /** Con Ctrl o ⌘, en otra pestaña, como el enlace del título. */
+  const abrirFicha = (event: { ctrlKey: boolean; metaKey: boolean }) => {
+    if (event.ctrlKey || event.metaKey) window.open(rutaFicha(id), "_blank", "noopener");
+    else onAbrir(indice, id);
+  };
   // Lo que ya tiene su columna no se repite bajo el título.
   const debajo = (compacta ? AL_LADO : DEBAJO).filter((d) => !columnas.includes(d) && fila.valores[d][0] !== SIN_DATO);
   return (
@@ -70,13 +77,13 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
       aria-selected={marcada}
       // El cursor de J/K y el foco son la misma fila: se llegue con el ratón o con el tabulador.
       onFocus={() => onEnfocar(indice)}
-      onClick={() => onAbrir(indice, id)}
+      onClick={abrirFicha}
       onKeyDown={(event) => {
         // Intro o Espacio en un control de la fila son de ese control.
         if (event.target !== event.currentTarget) return;
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          onAbrir(indice, id);
+          abrirFicha(event);
         }
       }}
       className={cn(
@@ -105,9 +112,30 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
         </div>
       </td>
       <td className={cn("left-22 min-w-0 px-2", FIJA, FIJA_ULTIMA)}>
-        <div className={cn("min-w-0", compacta && "flex items-baseline gap-3")}>
+        <div className={cn("relative min-w-0", compacta && "flex items-baseline gap-3")}>
+          {marcada && cursor && (
+            // La barra de la selección va detrás de toda la lista: con el tabulador, a cientos de paradas.
+            <button
+              type="button"
+              className="bg-background border-ring absolute top-0 left-0 z-10 rounded-md border px-2 py-0.5 font-medium not-focus:sr-only"
+              onClick={(event) => {
+                event.stopPropagation();
+                document.querySelector<HTMLElement>("[data-seleccion]")?.focus();
+              }}
+            >
+              Ir a la selección
+            </button>
+          )}
           <Pista contenido={lic.titulo}>
-            <span
+            <Link
+              href={rutaFicha(id)}
+              prefetch={false}
+              // La parada del tabulador es la fila.
+              tabIndex={-1}
+              onClick={(event) => {
+                if (esDelNavegador(event)) event.stopPropagation();
+                else event.preventDefault();
+              }}
               className={cn(
                 "leading-snug",
                 // `text-pretty` deshace el `nowrap` de `truncate`: en una sola línea, sin él.
@@ -116,7 +144,7 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
               )}
             >
               <TituloLicitacion titulo={lic.titulo} unaLinea={compacta ? "siempre" : undefined} />
-            </span>
+            </Link>
           </Pista>
           {debajo.length > 0 && (
             <div

@@ -4,6 +4,8 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { DetailInspector } from "@/components/detail-inspector";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import type { ModoInspector } from "../../radar/_hooks/use-media-query";
+import type { Licitacion } from "../_lib/en-plazo/filtros";
+import { DetalleFichaEnCamino } from "./detalle-ficha-en-camino";
 
 /**
  * Dónde vive la ficha de la licitación, según el ancho.
@@ -26,16 +28,38 @@ import type { ModoInspector } from "../../radar/_hooks/use-media-query";
  */
 export function DetalleInspectorPanel({
   modo,
+  idExterno,
+  fila,
   licitacion,
+  error,
+  onReintentar,
   onClose,
   onExpandir,
 }: {
   modo: ModoInspector;
+  /** La abierta, haya llegado o no su ficha. */
+  idExterno: string | null;
+  fila: Licitacion | undefined;
   licitacion: LicitacionDetail | null;
+  error: unknown;
+  onReintentar: () => void;
   onClose: () => void;
   onExpandir: () => void;
 }) {
-  if (!licitacion) return null;
+  if (!idExterno) return null;
+  const cuerpo = licitacion ? (
+    // Como en el Radar, una ficha por expediente: así el scroll y el «Preguntar» pendiente no
+    // pasan a la siguiente.
+    <DetailInspector key={licitacion.id_externo} licitacion={licitacion} onClose={onClose} onExpandir={onExpandir} />
+  ) : (
+    <DetalleFichaEnCamino
+      idExterno={idExterno}
+      fila={fila}
+      error={error}
+      onReintentar={onReintentar}
+      onClose={onClose}
+    />
+  );
 
   if (modo === "sheet") {
     return (
@@ -55,22 +79,11 @@ export function DetalleInspectorPanel({
           }}
         >
           <SheetTitle className="sr-only">Ficha de la licitación</SheetTitle>
-          {/* Como en el Radar, una ficha por expediente: así el scroll y el
-              «Preguntar» pendiente no pasan a la siguiente. */}
-          <DetailInspector
-            key={licitacion.id_externo}
-            licitacion={licitacion}
-            onClose={onClose}
-            onExpandir={onExpandir}
-          />
+          {cuerpo}
         </SheetContent>
       </Sheet>
     );
   }
 
-  return (
-    <div className="hidden w-[clamp(30rem,40vw,46rem)] flex-none xl:flex">
-      <DetailInspector key={licitacion.id_externo} licitacion={licitacion} onClose={onClose} onExpandir={onExpandir} />
-    </div>
-  );
+  return <div className="hidden w-[clamp(30rem,40vw,46rem)] flex-none xl:flex">{cuerpo}</div>;
 }

@@ -28,7 +28,7 @@ it("la ficha que abre la URL, con la clave y la ruta que pide la pantalla", asyn
   const [ficha, ...mas] = consultasDetalle({ plazo: "todas", lic: "2026/0410", ficha: "completa" });
   expect(mas).toEqual([]);
 
-  renderHook(() => useFichaAbierta("2026/0410", { errorEnLinea: true }), { wrapper: conAmbito("", client) });
+  renderHook(() => useFichaAbierta("2026/0410"), { wrapper: conAmbito("", client) });
   await waitFor(() => expect(client.getQueryState(ficha.queryKey)?.status).toBe("success"));
   expect(fetchMock.mock.calls.map((call) => callUrl(call))).toContain(ficha.path);
 });

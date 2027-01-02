@@ -74,13 +74,23 @@ describe("DetalleSeleccion", () => {
     }
   });
 
-  it("en móvil la X va en el DOM donde se ve: tras el recuento, antes de las acciones", () => {
+  it("la X va en el DOM donde se ve: la última, tras las acciones", () => {
     pintar(2);
-    const [movil, escritorio] = screen.getAllByRole("button", { name: "Limpiar selección" });
-    expect(movil).toHaveClass("md:hidden");
-    expect(escritorio).toHaveClass("max-md:hidden");
-    const comparar = screen.getByRole("button", { name: "Comparar (2)" });
-    expect(movil.compareDocumentPosition(comparar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(escritorio.compareDocumentPosition(comparar) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(screen.getAllByRole("button").map((boton) => boton.getAttribute("aria-label"))).toEqual([
+      null,
+      null,
+      null,
+      "Limpiar selección",
+    ]);
+  });
+
+  it.each([
+    [1, "elige 2 o 3"],
+    [4, "máximo 3"],
+  ])("con %i, comparar dice por qué no se puede: a la vista también en móvil", (cuantas, motivo) => {
+    pintar(cuantas);
+    const comparar = screen.getByRole("button", { name: `Comparar (${motivo})` });
+    expect(comparar).toBeDisabled();
+    expect(comparar.querySelector(".md\\:hidden")).toHaveTextContent(new RegExp(`^${motivo}$`, "i"));
   });
 });

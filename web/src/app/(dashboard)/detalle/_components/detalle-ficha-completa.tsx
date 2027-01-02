@@ -82,7 +82,14 @@ export function DetalleFichaCompleta({
   const { posicion, anterior, siguiente } = pasos;
   const anuncio = urlHttp(licitacion?.url);
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div
+      role="region"
+      aria-label="Ficha completa de la licitación"
+      // Recibe el foco al abrirse: la fila que lo tenía ya no está.
+      data-ficha-completa=""
+      tabIndex={-1}
+      className="flex min-h-0 min-w-0 flex-1 flex-col focus-visible:-outline-offset-2!"
+    >
       <div className="border-divider flex min-h-11 flex-none flex-wrap items-center gap-2 border-b px-4 py-1.5 md:px-6">
         <Button type="button" variant="ghost" size="sm" onClick={onVolver} className="-ml-2.5">
           <ArrowLeft aria-hidden="true" />

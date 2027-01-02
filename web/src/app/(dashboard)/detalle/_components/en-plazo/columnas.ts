@@ -14,6 +14,10 @@ export const FIJA =
 export const FIJA_ULTIMA =
   "group-data-desplazada/caja:after:bg-divider group-data-desplazada/caja:after:absolute group-data-desplazada/caja:after:inset-y-0 group-data-desplazada/caja:after:right-0 group-data-desplazada/caja:after:w-px group-data-desplazada/caja:after:content-['']";
 
+/** Al llegar con el tabulador a un control de una columna que se desplaza, no se queda debajo de las fijas. */
+export const A_LA_DERECHA_DE_LAS_FIJAS =
+  "[&_:is(td+td+td,th+th+th,thead_td+td)_:is(button,a)]:scroll-ml-78 max-xl:[&_:is(td+td+td,th+th+th,thead_td+td)_:is(button,a)]:scroll-ml-70 max-lg:[&_:is(td+td+td,th+th+th,thead_td+td)_:is(button,a)]:scroll-ml-61";
+
 /** Un campo de los menús y de la hoja del móvil: su fondo es el del panel, así que lo que lo dibuja es el borde. */
 export const CAMPO_DE_MENU = "border-muted-foreground/70 h-8 px-2 max-md:h-11";
 
