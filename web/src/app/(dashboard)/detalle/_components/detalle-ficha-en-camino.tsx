@@ -48,7 +48,8 @@ export function DetalleFichaEnCamino({
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
         <div className="flex flex-col gap-1.5">
           <h2 className="font-display text-tf-title font-semibold text-pretty">{fila?.titulo ?? idExterno}</h2>
-          {fila && <FichaOrgano licitacion={fila} />}
+          {/* Sin la provincia: la lista la saca del código y la ficha dice la publicada, y podría cambiar al llegar. */}
+          {fila && <FichaOrgano licitacion={{ organo_contratacion: fila.organo_contratacion, ccaa: fila.ccaa }} />}
         </div>
         {fila && (
           <StatStrip columns={2}>
