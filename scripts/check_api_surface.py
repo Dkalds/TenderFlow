@@ -525,6 +525,12 @@ NUEVAS: dict[str, str] = {
         "a su historial y no se edita. Marcar hecha la tarea (PATCH /pursuits/{id}/tasks/{id}) "
         "no dice si se cumplió ni cuánto se penalizó."
     ),
+    "POST /api/v1/pursuits/adjuntos/{attachment_id}/revision": (
+        "Se miró PUT /pursuits/{id}/kit/control, que registra lo que una persona comprobó de la "
+        "oferta entera y crea una versión en su historial. Revisar un documento es un trabajo de "
+        "la cola sobre un solo adjunto y no cambia esa revisión. Leer el resultado no estrena "
+        "ruta: sale en GET /pursuits/{id}/kit/control."
+    ),
     # ── Órganos, se sigan o no (diseño 2026-12-31) ──────────────────────────
     "GET /api/v1/organos": (
         "Se miró GET /analytics/organos, que da un ranking por número de licitaciones sin "

@@ -24,7 +24,8 @@ from api.routes._pursuits_schemas import (
     TipoAdjuntoOut,
 )
 from api.routes.dual_auth import require_any_auth
-from shared.identity import Principal
+from shared.dto import RevisarDocumentoIn, RevisionDocumento
+from shared.identity import Principal, sujeto_del_principal
 
 #: Rutas bajo ``/pursuits/adjuntos/*`` (deben declararse antes de ``/pursuits/{pursuit_id}``).
 static_router = APIRouter()
@@ -180,6 +181,46 @@ async def put_adjunto_indexable(
     if fila is None:
         raise HTTPException(status_code=404, detail="Adjunto no encontrado.")
     return PursuitAttachmentOut.model_validate(fila)
+
+
+@static_router.post(
+    "/pursuits/adjuntos/{attachment_id}/revision",
+    response_model=RevisionDocumento,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        403: {"description": "Sin acceso a la organización, o rol de solo lectura"},
+        404: {"description": "No existe, o no es de tu organización"},
+        429: {"description": "La organización ya tiene demasiado trabajo en cola"},
+        503: {"description": "La cola no está disponible; no se pidió nada"},
+    },
+)
+async def post_adjunto_revision(
+    attachment_id: int,
+    body: RevisarDocumentoIn,
+    organization_id: int | None = Query(default=None, ge=1),
+    ctx: Principal = Depends(require_any_auth),
+) -> RevisionDocumento:
+    """Pide revisar el documento contra su pliego antes de presentarlo.
+
+    Responde `estado: "pendiente"`: lo lee el worker. El resultado queda en el
+    adjunto y sale en `GET /pursuits/{id}/kit/control`.
+    """
+    from services.revision_oferta import RevisionNoDisponible, pedir
+
+    try:
+        revision = await run_db(
+            pedir,
+            int(ctx["user_id"]),
+            attachment_id,
+            body,
+            organization_id=organization_id,
+            budget_subject=sujeto_del_principal(ctx),
+        )
+    except RevisionNoDisponible as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if revision is None:
+        raise HTTPException(status_code=404, detail="Adjunto no encontrado.")
+    return revision
 
 
 @static_router.delete(

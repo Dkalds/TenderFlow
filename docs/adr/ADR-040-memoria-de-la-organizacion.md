@@ -141,3 +141,23 @@ sonda prueban la política aparte.
 embeddings. Que las citas propias salgan en el PDF y el Markdown del guion se
 resolvió después: salen, buscadas al exportar con la misma organización que
 el `POST` (`organizacion_para_citas`), y nunca se guardan con el guion.
+
+## Revisión 2027-01-02: revisar un documento antes de presentarlo
+
+«Revisar documento» (CU-56) lee un adjunto cuando alguien lo pide, aunque no tenga el
+permiso de cita. No contradice §D: no indexa nada ni lo deja buscable. El texto vive en
+la memoria del job y en la fila del adjunto (`pursuit_attachments.revision_json`, `v251`)
+solo quedan las frases que cita cada hallazgo. Las lee quien puede abrir el adjunto y se
+borran al retirarlo. El MCP interno no ve la columna.
+
+Las reglas no usan ningún modelo. Hay un paso opcional que sí: buscar los criterios que
+las reglas no encontraron. Ese paso manda el texto del documento al proveedor del LLM, y
+§C lo excluye. Queda escrito y **apagado** (`LLM_DOCUMENTOS_PROPIOS=False`). Encenderlo
+es del propietario, después de actualizar lo que publican
+[subencargados.md](../legal/subencargados.md) y
+[registro-tratamientos.md](../legal/registro-tratamientos.md). Encendido:
+
+- solo se manda el documento que la persona marca, en cada petición;
+- el texto va delimitado como dato, no como instrucciones;
+- una respuesta vale si su cita está, literal, en la página que dice;
+- no pasa por ninguna caché compartida.

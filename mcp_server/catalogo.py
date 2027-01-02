@@ -726,8 +726,9 @@ _COLUMNAS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ),
         # La pantalla promete «solo los ve tu organización». El de un documento
         # copiado de la biblioteca identifica a personas, como en `organization_documents`.
-        # `index_error` cita el nombre de los ficheros que van dentro de un ZIP.
-        ("filename", "index_error"),
+        # `index_error` cita el nombre de los ficheros que van dentro de un ZIP, y
+        # `revision_json`, frases literales de la propuesta.
+        ("filename", "index_error", "revision_json"),
     ),
     "radar_dismissals": (
         (

@@ -39,7 +39,7 @@ import time
 from collections.abc import Mapping
 from datetime import datetime
 from types import FrameType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from observability.logging import get_logger
 from services.jobs import (
@@ -52,6 +52,9 @@ from services.jobs import (
     ruta_descarga_export,
 )
 from shared.tender_facts import TenderFactSheetRecord
+
+if TYPE_CHECKING:
+    from scraper._document_extractors import PaginaExtraida
 
 log = get_logger(__name__)
 
@@ -264,8 +267,8 @@ def ejecutar_acceso_invitado(job: Job) -> dict[str, object]:
     }
 
 
-def _paginas_de_adjunto(contenido: bytes, content_type: str) -> list[str]:
-    """Texto por página de un adjunto, con los fallos de extracción traducidos.
+def _paginas_leidas(contenido: bytes, content_type: str) -> list[PaginaExtraida]:
+    """Las páginas de un adjunto, con los fallos de extracción traducidos.
 
     ``services/`` no puede importar el extractor (``scraper/`` está por encima),
     así que este handler se lo pasa hecho: lo que el extractor llama «formato
@@ -281,7 +284,7 @@ def _paginas_de_adjunto(contenido: bytes, content_type: str) -> list[str]:
     from services.memoria_organizacion import TextoNoExtraible
 
     try:
-        return [pagina.texto for pagina in extraer_paginas(contenido, content_type)]
+        return extraer_paginas(contenido, content_type)
     except PdfSinTextoError as exc:
         raise TextoNoExtraible(
             "sin_texto", "El PDF no tiene texto que leer: parece un documento escaneado."
@@ -292,6 +295,28 @@ def _paginas_de_adjunto(contenido: bytes, content_type: str) -> list[str]:
         ) from exc
     except DocumentFetchError as exc:
         raise TextoNoExtraible("error", f"No se pudo leer el documento: {exc}") from exc
+
+
+def _paginas_de_adjunto(contenido: bytes, content_type: str) -> list[str]:
+    """El texto por página, que es lo que guarda el indexado."""
+    return [pagina.texto for pagina in _paginas_leidas(contenido, content_type)]
+
+
+def ejecutar_revision_documento(job: Job) -> dict[str, object]:
+    """Revisa UN documento de la oferta contra su pliego (CU-56)."""
+    from config.settings import jobs_max_intentos
+    from services.jobs import JobSinReintento
+    from services.revision_oferta import revisar
+
+    if job.organization_id is None:
+        raise JobSinReintento("revision_documento sin organización")
+    return revisar(
+        int(job.payload["attachment_id"]),
+        job.organization_id,
+        extraer=_paginas_leidas,
+        budget_subject=job.payload.get("budget_subject"),
+        ultimo_intento=job.intentos >= jobs_max_intentos(),
+    )
 
 
 def ejecutar_indexado_adjunto(job: Job) -> dict[str, object]:

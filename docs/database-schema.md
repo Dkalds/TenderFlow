@@ -6,9 +6,9 @@ tags: [database, schema, generado]
 
 <!-- generado por scripts/gen_schema_doc.py — no editar a mano -->
 
-Generado: 2026-12-31
+Generado: 2027-01-02
 
-Revisión Alembic aplicada: `v243_perfil_y_entrega`.
+Revisión Alembic aplicada: `v251_revision_documento`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -27,13 +27,13 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Licitaciones y fuente | 15 | 210 | 69 |
 | Documentos y pliegos | 7 | 78 | 12 |
 | Empresas y mercado | 5 | 31 | 10 |
-| Organizaciones y oportunidades | 21 | 212 | 38 |
+| Organizaciones y oportunidades | 21 | 213 | 38 |
 | Identidad, acceso y auditoría | 17 | 122 | 22 |
 | Seguimiento y notificaciones | 14 | 173 | 44 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 36 | 309 | 49 |
-| **Total** | **129** | **1247** | **268** |
+| **Total** | **129** | **1248** | **268** |
 
 ## Licitaciones y fuente
 
@@ -800,6 +800,7 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (attachment_id, chunk_index)`
 | `index_status` | `text` | sí |
 | `index_error` | `text` | sí |
 | `index_embedding_version` | `text` | sí |
+| `revision_json` | `jsonb` | sí |
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (blob_key)`
 
