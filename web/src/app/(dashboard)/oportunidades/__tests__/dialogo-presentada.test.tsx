@@ -133,9 +133,10 @@ async function arrastrarAPresentada() {
 
 const enFase = (nombre: string) => within(screen.getByRole("region", { name: nombre, hidden: true }));
 
-// Entra por `next/dynamic`: su import en frío, fuera del plazo de cada test.
+// Llegan después de pintar: su import en frío, fuera del plazo de cada test.
 beforeAll(async () => {
   await import("../_components/dialogo-presentada");
+  await import("../_components/mover-menu-opciones");
 }, 120_000);
 
 beforeEach(() => conPantalla(1440));
