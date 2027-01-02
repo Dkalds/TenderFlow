@@ -3,6 +3,7 @@
 /** La calle de El primer día: solares que se levantan con lo que ha ganado la empresa y, al lado, su gente. */
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { Schemas } from "@/lib/api-types";
+import { curva, puedeMoverse } from "@/lib/movimiento";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn } from "@/lib/utils";
 import type { PrimerDiaEnCurso } from "../../_hooks/use-primer-dia";
@@ -17,6 +18,35 @@ const CABEN = 4;
 /** Las torres que caben junto al equipo: las de más contratos. */
 const TORRES = 5;
 
+const torresDe = (calle: HTMLElement) =>
+  [...calle.querySelectorAll<HTMLElement>("[data-torre]")].map(
+    (torre) => [torre.dataset.torre, torre.querySelector("svg")!] as const,
+  );
+let anterior: { calle: HTMLElement; alturas: ReadonlyMap<string | undefined, number> } | null = null;
+
+/** `ref` de lo ganado y de la ciudad que lo sustituye: cada torre pasa de la altura que tenía a la suya. */
+function alturaDeTorres(calle: HTMLElement | null) {
+  if (!calle) return;
+  // En desarrollo, React suelta y vuelve a enganchar la recién montada: de sí misma no viene.
+  const alturas = anterior && anterior.calle !== calle && puedeMoverse(calle) ? anterior.alturas : null;
+  for (const [tecnologia, torre] of alturas ? torresDe(calle) : []) {
+    const antes = (alturas?.get(tecnologia) ?? 0) / torre.getBoundingClientRect().height;
+    torre.animate([{ scale: `1 ${antes}` }, { scale: "1 1" }], { duration: 500, easing: curva("--ease-in-out") });
+  }
+  return () => {
+    anterior = {
+      calle,
+      alturas: new Map(
+        torresDe(calle).map(([tecnologia, torre]) => [tecnologia, torre.getBoundingClientRect().height]),
+      ),
+    };
+    // Solo cuenta la que se monta en el mismo commit.
+    queueMicrotask(() => {
+      anterior = null;
+    });
+  };
+}
+
 export function Calle({ dia, yo }: { dia: PrimerDiaEnCurso; yo: string }) {
   const { alcance, creada, propuesta, invitadas } = dia;
   const correos = invitadas ? [...invitadas.entran, ...invitadas.invitados] : [];
@@ -24,9 +54,13 @@ export function Calle({ dia, yo }: { dia: PrimerDiaEnCurso; yo: string }) {
     <div className="flex min-w-max items-end gap-6 md:gap-10">
       {/* Sin concursos abiertos hoy, los edificios saldrían apagados: se queda lo ganado. */}
       {creada !== null && alcance.data?.total ? (
-        <Ciudad alcance={alcance.data} />
+        <div key="ciudad" ref={alturaDeTorres}>
+          <Ciudad alcance={alcance.data} />
+        </div>
       ) : (
-        <Ganadas tecnologias={propuesta?.tecnologias ?? []} />
+        <div key="ganadas" ref={alturaDeTorres}>
+          <Ganadas tecnologias={propuesta?.tecnologias ?? []} />
+        </div>
       )}
       <div className="flex-none">
         <ul className="flex max-w-64 flex-wrap gap-2 pb-3">
@@ -59,7 +93,11 @@ function Ganadas({ tecnologias }: { tecnologias: Schemas["TecnologiaDeContratos"
   return (
     <ul className="tf-stagger pointer-events-none flex items-end gap-3 overflow-hidden md:gap-6">
       {torres.map(({ tecnologia, contratos: ganados, fachada }, i) => (
-        <li key={tecnologia} className="animate-in slide-in-from-bottom anim-duration-500 flex-none">
+        <li
+          key={tecnologia}
+          data-torre={tecnologia}
+          className="animate-in slide-in-from-bottom anim-duration-500 flex-none"
+        >
           <Edificio
             fachada={fachada}
             escala={escala}

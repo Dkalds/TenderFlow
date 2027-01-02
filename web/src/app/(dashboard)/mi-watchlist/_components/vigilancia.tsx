@@ -17,6 +17,7 @@ import { PanelError } from "@/components/console/panel";
 import { MARCO } from "@/components/layout/marco";
 import { VistaMarcoEsqueleto } from "@/components/layout/marco-esqueleto";
 import { Button } from "@/components/ui/button";
+import { memoriaDeDibujo } from "@/hooks/use-valores-animados";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
 import { cn, formatNumber } from "@/lib/utils";
 import type { MiWatchlistState } from "../_hooks/use-mi-watchlist";
@@ -51,6 +52,8 @@ export function Vigilancia({ w }: { w: MiWatchlistState }) {
   const v = useVigilancia(w);
   const [alta, setAlta] = useState<"sin-abrir" | "abierta" | "cerrada">("sin-abrir");
   const [encendiendo, setEncendiendo] = useState(false);
+  // Entre la regla que se escribe y todas: el abanico se abre al encenderla.
+  const [faro] = useState(memoriaDeDibujo);
   const repaso = useRef<HTMLElement>(null);
 
   if (w.rulesError && !rules)
@@ -83,6 +86,7 @@ export function Vigilancia({ w }: { w: MiWatchlistState }) {
         }}
         onCancelar={alta === "abierta" ? () => setAlta("cerrada") : undefined}
         enfocada={alta !== "sin-abrir"}
+        faro={faro}
       >
         {primerDia && (
           <div className="space-y-6">
@@ -137,6 +141,7 @@ export function Vigilancia({ w }: { w: MiWatchlistState }) {
         frase={fraseDeVigilancia(rules, esperan)}
         texto={textoDeVigilancia(rules)}
         haces={v.haces}
+        memoria={faro}
         onElegir={mirar}
         acciones={
           <>

@@ -4,9 +4,10 @@ import * as React from "react";
 import { toast } from "@/lib/toast";
 import { ApiError } from "@/lib/api-client";
 import { useRolActivo } from "@/hooks/use-organization";
-import { useMoverPursuit } from "@/hooks/use-pursuits";
+import { esTerminal, useMoverPursuit } from "@/hooks/use-pursuits";
 import type { Pursuit, PursuitStatus, UpdatePursuitInput } from "@/hooks/use-pursuits";
 import { cambioDeDecision, type Decision } from "@/components/pursuits/decidir-go-no-go";
+import { statusLabel } from "@/components/pursuits/pursuit-presenters";
 import { FASES, faseDe, type FaseKey } from "../_lib/fases";
 import { bloqueoDeFase } from "../_lib/flujo";
 import { seguirConElFoco } from "../_lib/foco";
@@ -77,7 +78,9 @@ export function useTablero() {
     setElegidaId(pursuit.id);
     try {
       await mover.mutateAsync({ id: pursuit.id, ...cambios });
-      toast.success(`«${tituloDe(pursuit)}» pasa a ${nombreFase(faseDe(cambios.status))}`);
+      // Cerrada, su estado y no la columna: «Cerradas» no dice si se ganó.
+      const hasta = esTerminal(cambios.status) ? statusLabel(cambios.status) : nombreFase(faseDe(cambios.status));
+      toast.success(`«${tituloDe(pursuit)}» pasa a ${hasta}`);
     } catch {
       // El aviso es el global de mutaciones.
     } finally {

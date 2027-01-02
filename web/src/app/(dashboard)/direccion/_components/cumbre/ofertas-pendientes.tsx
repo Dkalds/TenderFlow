@@ -19,11 +19,13 @@ import { nombreDe, px } from "./montana";
 
 interface Supuesto {
   montana: Montana;
+  /** La montaña aún se mueve: van pegadas a su cima, sin la transición de cuando se marca una. */
+  creciendo: boolean;
   elegidas: ReadonlySet<number>;
 }
 
 /** Las marcadas primero, y dentro de cada grupo la mayor debajo: su altura desde el suelo. */
-function apilar({ montana, elegidas }: Supuesto) {
+function apilar({ montana, elegidas }: Pick<Supuesto, "montana" | "elegidas">) {
   const orden = [...montana.ofertas].sort(
     (a, b) => Number(elegidas.has(b.pursuit_id)) - Number(elegidas.has(a.pursuit_id)),
   );
@@ -47,7 +49,8 @@ export function BloquesOfertas(supuesto: Supuesto) {
         <span
           key={oferta.pursuit_id}
           className={cn(
-            "absolute right-0 bottom-0 left-(--hoy) translate-y-(--subida) transition-[translate,background-color] duration-200",
+            "absolute right-0 bottom-0 left-(--hoy) translate-y-(--subida)",
+            !supuesto.creciendo && "transition-[translate,background-color] duration-200",
             supuesto.elegidas.has(oferta.pursuit_id) ? MARCADA : SIN_MARCAR,
           )}
           ref={medidas({
@@ -108,6 +111,7 @@ interface Pendientes extends Supuesto {
 
 export function OfertasPendientes({
   montana,
+  creciendo,
   elegidas,
   ganado,
   objetivo,
@@ -141,7 +145,10 @@ export function OfertasPendientes({
           return (
             <li
               key={oferta.pursuit_id}
-              className="transition-transform duration-200 lg:pointer-events-auto lg:absolute lg:inset-x-0 lg:bottom-0 lg:h-(--alto) lg:translate-y-(--subida)"
+              className={cn(
+                "lg:pointer-events-auto lg:absolute lg:inset-x-0 lg:bottom-0 lg:h-(--alto) lg:translate-y-(--subida)",
+                !creciendo && "transition-transform duration-200",
+              )}
               ref={medidas({
                 "--subida": `${-(suelos.get(oferta.pursuit_id) ?? 0)}px`,
                 "--alto": `${oferta.importe_eur * montana.escala - 2}px`,
