@@ -637,6 +637,25 @@ const config = {
         "no-restricted-imports": ["error", { paths: importacionesRetiradas }],
       },
     },
+    // `capturas-landing` es una herramienta, no un test.
+    {
+      files: ["e2e/**/*.spec.ts"],
+      excludeFiles: ["e2e/capturas-landing.spec.ts"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              {
+                name: "@playwright/test",
+                importNames: ["test"],
+                message: "Importa `test` de `./base`: falla también con un error de JavaScript o un 5xx.",
+              },
+            ],
+          },
+        ],
+      },
+    },
     // ── Tamaño de fichero en `src/app/**` (S7.1 del plan 2026-09 v2) ──────────
     //
     // El §1 de ese plan contó doce ficheros de `src/app` por encima de 300

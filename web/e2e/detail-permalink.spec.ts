@@ -1,5 +1,5 @@
 // Recorre CU-02 de docs/casos-de-uso.md.
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./base";
 import { ID_INEXISTENTE, SEED_LICITACION } from "./fixtures";
 
 /**
@@ -26,9 +26,6 @@ test("un permalink válido abre el detalle con los datos de esa licitación", as
 });
 
 test("un permalink inexistente no rompe la página", async ({ page }) => {
-  const erroresJs: string[] = [];
-  page.on("pageerror", (err) => erroresJs.push(err.message));
-
   const fichaPedida = page.waitForResponse((r) => r.url().endsWith(`/api/v1/licitaciones/${ID_INEXISTENTE}`));
   await page.goto(`/detalle?lic=${ID_INEXISTENTE}`);
 
@@ -37,9 +34,9 @@ test("un permalink inexistente no rompe la página", async ({ page }) => {
   // la ausencia del panel se cumpliría sola.
   await expect(page.getByRole("row").filter({ hasText: SEED_LICITACION.titulo })).toBeVisible({ timeout: 20000 });
   expect((await fichaPedida).status()).toBe(404);
+  // Deja acabar lo que salga tras ese 404: un error suyo también cuenta (`base.ts`).
   await page.waitForLoadState("networkidle");
   // Un panel abierto sería señal de que ignora el parámetro y muestra la
   // primera fila que encuentre.
   await expect(page.getByRole("complementary", { name: "Ficha de la licitación" })).toHaveCount(0);
-  expect(erroresJs).toEqual([]);
 });
