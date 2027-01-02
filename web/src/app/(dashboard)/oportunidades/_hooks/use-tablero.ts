@@ -3,6 +3,7 @@
 import * as React from "react";
 import { toast } from "@/lib/toast";
 import { ApiError } from "@/lib/api-client";
+import { useRolActivo } from "@/hooks/use-organization";
 import { useMoverPursuit } from "@/hooks/use-pursuits";
 import type { Pursuit, PursuitStatus, UpdatePursuitInput } from "@/hooks/use-pursuits";
 import { cambioDeDecision, type Decision } from "@/components/pursuits/decidir-go-no-go";
@@ -42,6 +43,7 @@ function nombreFase(key: FaseKey): string {
  *   mintiendo hasta el siguiente refetch.
  */
 export function useTablero() {
+  const editable = useRolActivo() !== "viewer";
   // El aviso de error es el global de mutaciones con este `meta` (D6): un 409
   // aquí es que otra persona movió la tarjeta mientras se arrastraba.
   const mover = useMoverPursuit({
@@ -155,6 +157,7 @@ export function useTablero() {
   );
 
   return {
+    editable,
     estadoDe,
     arrastrandoId,
     columnaActiva,

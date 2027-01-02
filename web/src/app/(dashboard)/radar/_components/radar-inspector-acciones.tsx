@@ -6,6 +6,7 @@ import Link from "next/link";
 import { SeguirBoton } from "@/components/seguir-boton";
 import { CompararBoton } from "@/components/pliego/comparar-boton";
 import { Button } from "@/components/ui/button";
+import { useRolActivo } from "@/hooks/use-organization";
 import type { AccionAplazar, RadarTender } from "@/hooks/use-radar";
 import { DescarteConMotivoBoton, type Descarte } from "./radar-descarte-motivo";
 
@@ -54,6 +55,8 @@ export function InspectorAcciones({
 }) {
   const [plazo, setPlazo] = React.useState<number>(7);
   const selectId = React.useId();
+  // Con el rol de solo lectura quedan seguir, comparar y la oportunidad que el equipo ya tenga.
+  const soloLee = useRolActivo() === "viewer";
 
   return (
     <div
@@ -65,7 +68,7 @@ export function InspectorAcciones({
           <Button asChild variant="outline" className="text-tf-body h-9 flex-1 px-3 font-semibold">
             <Link href={`/oportunidades/${tender.pursuit_id}`}>Ver oportunidad</Link>
           </Button>
-        ) : (
+        ) : soloLee ? null : (
           <Button
             type="button"
             onClick={onOpenPursuit}
@@ -90,17 +93,19 @@ export function InspectorAcciones({
           }}
           onAlternar={onFollowed}
         />
-        <div className="flex flex-none">
-          <button
-            type="button"
-            onClick={onDismiss}
-            className="tf-pressable border-border text-tf-body text-foreground hover:border-destructive/50 hover:text-destructive h-9 flex-none rounded-md border px-3 font-medium not-last:rounded-r-none"
-          >
-            Descartar
-          </button>
-          {/* La `key` cierra el formulario al cambiar de señal: lo escrito era de la otra. */}
-          <DescarteConMotivoBoton key={tender.id_externo} tender={tender} descarte={descarte} />
-        </div>
+        {!soloLee && (
+          <div className="flex flex-none">
+            <button
+              type="button"
+              onClick={onDismiss}
+              className="tf-pressable border-border text-tf-body text-foreground hover:border-destructive/50 hover:text-destructive h-9 flex-none rounded-md border px-3 font-medium not-last:rounded-r-none"
+            >
+              Descartar
+            </button>
+            {/* La `key` cierra el formulario al cambiar de señal: lo escrito era de la otra. */}
+            <DescarteConMotivoBoton key={tender.id_externo} tender={tender} descarte={descarte} />
+          </div>
+        )}
       </div>
       {/* `-mx-2`: el texto de los botones sin caja se alinea con las cajas de arriba. */}
       <div className="-mx-2 flex items-center justify-between">
@@ -111,30 +116,32 @@ export function InspectorAcciones({
           titulo={tender.titulo}
           className={`${SECUNDARIA} aria-pressed:text-primary`}
         />
-        <div role="group" aria-label="Más tarde" className="flex flex-none items-center">
-          <button type="button" onClick={() => onAplazar("silenciar", DIAS_SILENCIO)} className={SECUNDARIA}>
-            Silenciar {DIAS_SILENCIO} días
-          </button>
-          <button type="button" onClick={() => onAplazar("posponer", plazo)} className={SECUNDARIA}>
-            Posponer
-          </button>
-          <label htmlFor={selectId} className="sr-only">
-            Recordar en
-          </label>
-          <select
-            id={selectId}
-            value={plazo}
-            onChange={(event) => setPlazo(Number(event.target.value))}
-            // `text-campo` en móvil: a 12 px iOS hace zoom al enfocarlo.
-            className="border-input bg-card text-campo md:text-tf-micro mr-2 h-7 rounded-md border px-1"
-          >
-            {PLAZOS_RECORDATORIO.map((dias) => (
-              <option key={dias} value={dias}>
-                {dias} días
-              </option>
-            ))}
-          </select>
-        </div>
+        {!soloLee && (
+          <div role="group" aria-label="Más tarde" className="flex flex-none items-center">
+            <button type="button" onClick={() => onAplazar("silenciar", DIAS_SILENCIO)} className={SECUNDARIA}>
+              Silenciar {DIAS_SILENCIO} días
+            </button>
+            <button type="button" onClick={() => onAplazar("posponer", plazo)} className={SECUNDARIA}>
+              Posponer
+            </button>
+            <label htmlFor={selectId} className="sr-only">
+              Recordar en
+            </label>
+            <select
+              id={selectId}
+              value={plazo}
+              onChange={(event) => setPlazo(Number(event.target.value))}
+              // `text-campo` en móvil: a 12 px iOS hace zoom al enfocarlo.
+              className="border-input bg-card text-campo md:text-tf-micro mr-2 h-7 rounded-md border px-1"
+            >
+              {PLAZOS_RECORDATORIO.map((dias) => (
+                <option key={dias} value={dias}>
+                  {dias} días
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
     </div>
   );

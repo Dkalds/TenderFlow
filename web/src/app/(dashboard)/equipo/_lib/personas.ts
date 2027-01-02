@@ -18,7 +18,7 @@ export const ROLES = ["viewer", "member", "admin", "owner"] as const satisfies r
 
 /** Lo que gana cada altura, en una línea. Es lo que aplica el backend, contado; no lo decide. */
 export const PUEDE: Record<OrganizationRole, string> = {
-  viewer: "Mira Radar, Mercado y Competencia",
+  viewer: "Ve el trabajo del equipo, también precios, sin cambiarlo",
   member: "Abre y lleva ofertas, y crea sus reglas",
   admin: "Invita, declara la empresa, lleva las claves y ve Dirección",
   owner: "Nombra administradores, traspasa y borra",

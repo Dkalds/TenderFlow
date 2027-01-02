@@ -15,6 +15,7 @@ import {
   useDeletePursuitComment,
   usePursuitComments,
 } from "@/hooks/use-pursuit-comments";
+import { usePuedeEscribir } from "@/hooks/use-organization";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { useSession } from "@/lib/auth";
 import { nuevaClaveIdempotencia } from "@/lib/clave-idempotencia";
@@ -81,6 +82,8 @@ function CommentItem({
   // Borrado en dos pasos y dentro del propio mensaje: sin diálogo modal, pero
   // sin que un clic perdido se lleve un comentario de un compañero.
   const [confirming, setConfirming] = React.useState(false);
+  // `can_delete` solo mira de quién es: quien pasó a solo lectura lo conserva y la API lo rechaza.
+  const puedeBorrar = usePuedeEscribir() && comment.can_delete;
   const name = authorLabel(comment);
 
   return (
@@ -103,7 +106,7 @@ function CommentItem({
             <TooltipContent>{formatDateTime(comment.created_at)}</TooltipContent>
           </Tooltip>
           <div className="flex-1" />
-          {comment.can_delete && !confirming && (
+          {puedeBorrar && !confirming && (
             <button
               type="button"
               onClick={() => setConfirming(true)}
@@ -215,6 +218,7 @@ function CommentComposer({ pursuitId, onSent }: { pursuitId: number; onSent?: ()
 
 /** Hilo completo: mensajes en orden cronológico y el cuadro para escribir. */
 export function PursuitCommentsThread({ pursuitId, className }: { pursuitId: number; className?: string }) {
+  const puedeEscribir = usePuedeEscribir();
   const thread = usePursuitComments(pursuitId);
   const remove = useDeletePursuitComment(pursuitId);
   const { user } = useSession();
@@ -269,7 +273,11 @@ export function PursuitCommentsThread({ pursuitId, className }: { pursuitId: num
         ) : items.length === 0 ? (
           <PanelEmpty
             title="Todavía no hay comentarios"
-            hint="Deja aquí lo que el equipo tiene que saber de esta oportunidad."
+            hint={
+              puedeEscribir
+                ? "Deja aquí lo que el equipo tiene que saber de esta oportunidad."
+                : "Aquí verás lo que el equipo escriba sobre esta oportunidad."
+            }
           />
         ) : (
           <>
@@ -292,7 +300,7 @@ export function PursuitCommentsThread({ pursuitId, className }: { pursuitId: num
           </>
         )}
       </div>
-      <CommentComposer pursuitId={pursuitId} onSent={scrollToEnd} />
+      {puedeEscribir && <CommentComposer pursuitId={pursuitId} onSent={scrollToEnd} />}
     </div>
   );
 }

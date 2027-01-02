@@ -1,6 +1,6 @@
 /**
  * Las acciones de un compromiso, atadas a él: las mismas en la fila de la lista
- * y en la ficha del abanico. Lo único que cambia de una a otra es dónde se edita
+ * y en la vista por días. Lo único que cambia de una a otra es dónde se edita
  * la próxima acción escrita a mano, y eso lo dice quien llama.
  */
 
@@ -10,6 +10,7 @@ import type { AccionesFila } from "./agenda-accion";
 
 export function accionesDe(agenda: Agenda, item: PipelineAgendaItem, onEditarAccion: () => void): AccionesFila {
   return {
+    editable: agenda.editable,
     onAbrir: () => agenda.abrir(item),
     onSeguir: () => void agenda.seguir(item),
     onDescartar: () => agenda.descartar(item),

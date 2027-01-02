@@ -46,6 +46,8 @@ import { type AccionApuntada, ApuntarAccion } from "./apuntar-accion";
 import { FechaFinContrato } from "./fecha-fin-contrato";
 
 export interface AccionesFila {
+  /** Falso con el rol de solo lectura: a la fila le queda abrirse. */
+  editable: boolean;
   onAbrir: () => void;
   onSeguir: () => void;
   onDescartar: () => void;
@@ -77,7 +79,7 @@ export function AgendaAccion({
   activa?: boolean;
   /** El contador que filtra la lista: dice qué ha venido a hacer quien mira. */
   filtro?: AgendaContador | null;
-  /** En una ficha del abanico: el aspecto lo elige ella, y su título ya enlaza a la oportunidad. */
+  /** En la vista por días: el aspecto lo elige ella, y su título ya enlaza a la oportunidad. */
   enFicha?: ButtonProps["variant"];
 }) {
   const banda = bandaDe(item);
@@ -113,6 +115,14 @@ export function AgendaAccion({
         <ArrowRight aria-hidden="true" />
       </Button>
     );
+
+  // Los plazos del pliego y las renovaciones ya preparadas no escriben nada: siguen abajo.
+  if (!acciones.editable && item.kind !== "hito" && item.renovacion_pursuit_id == null) {
+    return paso(
+      item.kind === "contrato" || esRevisionDeContrato(item) ? "Ver contrato" : "Abrir ficha",
+      acciones.onAbrir,
+    );
+  }
 
   if (item.kind === "pursuit") {
     const abrirFicha = abrirConIcono("Abrir ficha");

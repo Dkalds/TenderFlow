@@ -103,7 +103,8 @@ export function RenovacionesLista({
   onQuitarFiltros?: () => void;
   /** El siguiente horizonte; ausente en el más largo. */
   ampliar?: { rotulo: string; onAmpliar: () => void };
-  onAnticipar: (licitacionId: string) => void;
+  /** Ausente con el rol de solo lectura. */
+  onAnticipar?: (licitacionId: string) => void;
   onAbrirDetalle: (licitacionId: string) => void;
 }) {
   // Sin contratos no hay tabla que buscar ni que ordenar: solo el siguiente paso.

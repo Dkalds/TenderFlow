@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
-const { alternar } = vi.hoisted(() => ({ alternar: vi.fn(() => true) }));
+const { alternar, rol } = vi.hoisted(() => ({ alternar: vi.fn(() => true), rol: { activo: "member" } }));
+vi.mock("@/hooks/use-organization", () => ({ useRolActivo: () => rol.activo }));
 vi.mock("@/hooks/use-seguimiento", () => ({
   useSeguimiento: () => ({
     ids: new Set<string>(),
@@ -36,6 +37,18 @@ function pulsar(name: string | RegExp, recordarEn?: string) {
 
 // Silenciar y posponer caducan: ninguno se confunde con «Descartar».
 describe("InspectorAcciones", () => {
+  beforeEach(() => {
+    rol.activo = "member";
+  });
+
+  it("con el rol de solo lectura quedan seguir, comparar y la oportunidad que el equipo ya tenga", () => {
+    rol.activo = "viewer";
+    pintar(undefined, { ...TENDER, pursuit_id: 12, pursuit_status: "preparing" });
+    expect(screen.getAllByRole("button").map((boton) => boton.textContent)).toEqual(["Seguir", "Comparar"]);
+    expect(screen.getByRole("link", { name: "Ver oportunidad" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
   it("CU-10: si el equipo ya tiene la oportunidad, lleva a ella en vez de volver a abrirla", () => {
     pintar(undefined, { ...TENDER, pursuit_id: 12, pursuit_status: "preparing" });
     expect(screen.getByRole("link", { name: "Ver oportunidad" })).toHaveAttribute("href", "/oportunidades/12");

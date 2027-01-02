@@ -1,8 +1,10 @@
 # Una sola Agenda, dibujada como un abanico: diseño
 
 - **Fecha:** 2026-12-31
-- **Estado:** aprobado por el propietario el 2026-12-31. Entregas 1 y 2, hechas;
-  falta la 3, el abanico de meses en Renovaciones
+- **Estado:** aprobado por el propietario el 2026-12-31. Entregas 1 y 2, hechas; la
+  vista de la 2 la sustituye desde el 2027-01-01
+  [la agenda día a día](2027-01-01-agenda-dia-a-dia-design.md). Falta la 3, los meses en
+  Renovaciones, que habrá que replantear sin el abanico
 - **Maqueta:** canvas de Claude Design
   [«Agenda y Renovaciones · propuesta»](https://claude.ai/artifact/HzSrwdQLTBmrBNnfstW3zt)
   (privado, del propietario). Manda en lo visual; donde discrepe de este documento

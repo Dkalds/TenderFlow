@@ -1,47 +1,32 @@
 "use client";
 
 /**
- * Encima del abanico y de la lista: hasta cinco contadores que **además
- * filtran** (solo los que tienen algo), y el aviso de recorte.
+ * Encima de la lista: hasta cinco contadores que **además filtran** (solo los
+ * que tienen algo), y el aviso de recorte.
  *
  * Son botones que se leen como una frase («2 por decidir») y contestan a la
- * pregunta siguiente, «¿cuáles?»: el abanico las enciende y la lista deja solo
- * esas.
+ * pregunta siguiente, «¿cuáles?»: la lista deja solo esas.
  *
  * El número de cada uno lo calcula la API sobre el ámbito pedido y **es el
  * recuento de filas que lo llevan** en `cuenta_en`. Cada contador mide un reloj distinto
  * —el plazo externo, la acción interna, la decisión sin tomar, la oportunidad
  * sin siguiente paso y la que hay que cerrar—, así que van separados y no en un
  * total (ver `PipelineAgendaContadores`).
- *
- * El aviso existe porque unos contadores que describen una lista recortada no
- * son totales, y decirlo es la mitad del invariante (ADR-014).
  */
 
 import { cn, formatCompactCurrency, formatNumber } from "@/lib/utils";
-import { Aviso } from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { PipelineAgenda } from "@/hooks/use-pursuits";
 import type { Agenda } from "../../_hooks/use-agenda";
 import { CONTADORES } from "./agenda-meta";
+import { AvisoParcial } from "./aviso-parcial";
 
 const TONO = { destructive: "text-destructive", warning: "text-warning" } as const;
-
-/** Qué se quedó fuera de la lista, en el orden en que la API la recorta. */
-function recortes(data: PipelineAgenda): string[] {
-  const partes: string[] = [];
-  if (data.pursuits_truncados) partes.push("hay más oportunidades que las listadas");
-  if (data.tareas_truncadas) partes.push("hay más tareas que las listadas");
-  if (data.senales_truncadas) partes.push("hay más señales que las listadas");
-  return partes;
-}
 
 const FRANJA = "flex flex-none flex-wrap gap-2 empty:hidden";
 
 export function AgendaContadores({ agenda }: { agenda: Agenda }) {
   const { data, isLoading, filtro } = agenda;
   const contadores = data?.contadores;
-  const recortada = data ? recortes(data) : [];
 
   return (
     <>
@@ -99,11 +84,7 @@ export function AgendaContadores({ agenda }: { agenda: Agenda }) {
         </div>
       ) : null}
 
-      {recortada.length > 0 && (
-        <Aviso tone="warning" className="flex-none">
-          Agenda parcial: {recortada.join(", ")}. Los contadores cuentan solo lo listado.
-        </Aviso>
-      )}
+      <AvisoParcial data={data} />
     </>
   );
 }

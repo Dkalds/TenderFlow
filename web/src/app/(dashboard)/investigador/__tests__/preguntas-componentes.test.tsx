@@ -10,6 +10,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 vi.mock("@/hooks/use-meta-filters", () => ({
   useMetaFilters: () => ({ data: { procedimiento: [{ codigo: "1", etiqueta: "Abierto", descripcion: null }] } }),
 }));
+vi.mock("@/hooks/use-organization", () => ({ useRolActivo: () => "member" }));
 vi.mock("@/hooks/use-pursuits", () => ({ useLicitacionesConPursuit: () => ({ data: new Map() }) }));
 vi.mock("@/hooks/use-abrir-oportunidad", () => ({ useAbrirOportunidad: () => ({ abrir: vi.fn(), abriendo: false }) }));
 vi.mock("@/components/seguir-boton", () => ({ SeguirBoton: () => <button type="button">Seguir</button> }));

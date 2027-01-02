@@ -24,7 +24,7 @@ import { abrirFicha } from "@/components/ficha/enlace-ficha";
 import { cambioDeDecision, type Decision } from "@/components/pursuits/decidir-go-no-go";
 import { decisionLabel } from "@/components/pursuits/pursuit-presenters";
 import { useFijarFechaFin } from "@/hooks/use-cartera";
-import { useOrganizationStore } from "@/hooks/use-organization";
+import { useOrganizationStore, useRolActivo } from "@/hooks/use-organization";
 import { useDismissRadarTender, useRestoreRadarTender } from "@/hooks/use-radar";
 import { useActualizarTarea, useCrearTarea } from "@/hooks/use-pursuit-tasks";
 import { type PipelineAgendaItem, useCreatePursuit, useMoverPursuit } from "@/hooks/use-pursuits";
@@ -35,6 +35,8 @@ import { useAgendaRetirada } from "./use-agenda-retirada";
 
 export function useAgendaAcciones() {
   const router = useRouter();
+  // No `usePuedeEscribir`: mientras el rol carga diría que no, y el botón de la fila cambiaría bajo el cursor.
+  const editable = useRolActivo() !== "viewer";
   // Cada escritura lleva su título en `meta`: el aviso de error es el global
   // de mutaciones y aquí no se añade otro (D6).
   const createPursuit = useCreatePursuit({ errorTitle: "No se pudo abrir la oportunidad" });
@@ -195,8 +197,25 @@ export function useAgendaAcciones() {
     [fechaFin],
   );
 
+  /**
+   * Pulsar la fila donde no hay inspector al lado: va a donde vive el compromiso
+   * y nunca crea nada (`abrir` anticipa la renovación que aún no lo está).
+   */
+  const leer = React.useCallback(
+    (item: PipelineAgendaItem) => {
+      if (item.kind === "senal" || item.kind === "renovacion") abrirFicha(item.licitacion_id);
+      else router.push(destinoDe(item));
+    },
+    [router],
+  );
+
   const abrir = React.useCallback(
     (item: PipelineAgendaItem) => {
+      // Con el rol de solo lectura no se anticipa nada: se lee.
+      if (!editable) {
+        leer(item);
+        return;
+      }
       // Abrir una señal es leerla, como en el Radar: comprometerse tiene su botón.
       if (item.kind === "senal") {
         abrirFicha(item.licitacion_id);
@@ -213,25 +232,14 @@ export function useAgendaAcciones() {
       }
       void seguir(item);
     },
-    [router, seguir],
-  );
-
-  /**
-   * Pulsar la fila donde no hay inspector al lado: va a donde vive el compromiso
-   * y nunca crea nada (`abrir` anticipa la renovación que aún no lo está).
-   */
-  const leer = React.useCallback(
-    (item: PipelineAgendaItem) => {
-      if (item.kind === "senal" || item.kind === "renovacion") abrirFicha(item.licitacion_id);
-      else router.push(destinoDe(item));
-    },
-    [router],
+    [editable, leer, router, seguir],
   );
 
   // El plazo del pliego cuya página se está leyendo.
   const [citaAbierta, setCitaAbierta] = React.useState<PipelineAgendaItem["hito"]>(null);
 
   return {
+    editable,
     citaAbierta,
     verCita: (item: PipelineAgendaItem) => setCitaAbierta(item.hito ?? null),
     cerrarCita: () => setCitaAbierta(null),
@@ -239,6 +247,8 @@ export function useAgendaAcciones() {
     descartar,
     posponer,
     completarTarea,
+    /** La tarea que se está cerrando: su casilla sale ya marcada mientras la API confirma. */
+    completando: actualizarTarea.isPending ? actualizarTarea.variables?.taskId : null,
     apuntarAccion,
     apuntando: crearTarea.isPending,
     decidir,

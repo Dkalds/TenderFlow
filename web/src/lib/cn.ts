@@ -37,8 +37,6 @@ const twMerge = /* #__PURE__ */ extendTailwindMerge({
         "tf-titular",
         "tf-cifra",
         "tf-portada",
-        "tf-dia",
-        "tf-dia-corto",
         "campo",
       ],
     },

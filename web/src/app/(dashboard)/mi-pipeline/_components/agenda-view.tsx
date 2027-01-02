@@ -3,14 +3,13 @@
 /**
  * Pendiente — la vista de entrada de la Agenda.
  *
- * Los mismos compromisos de dos maneras: el **abanico** de días
- * (`_components/abanico/`), que es con lo que se entra, y la **lista** con su
- * inspector (`_components/agenda/`), detrás de «Ver en lista» (`?lista=1`). La
- * lista tiene además el carril **Por triar**, las señales de tus reglas, que no
- * tienen un día en el que caer. Los tramos y el orden vienen de la API
- * (`GET /pursuits/agenda`): el frontend no fusiona ni clasifica (ADR-014).
- *
- * Encima, los contadores, que filtran al pulsarlos en las dos.
+ * Los mismos compromisos de dos maneras: **día a día** (`_components/dias/`), que
+ * es con lo que se entra, y la **lista** con su inspector
+ * (`_components/agenda/`), detrás de «Ver en lista» (`?lista=1`), con los
+ * contadores encima. La lista tiene además el carril **Por triar**, las señales
+ * de tus reglas, que no tienen un día en el que caer. Los tramos y el orden
+ * vienen de la API (`GET /pursuits/agenda`): el frontend no fusiona ni clasifica
+ * (ADR-014).
  *
  * Gestos de la lista: J/K recorren, S sigue, X descarta, C completa la tarea
  * activa, ⏎ abre. El modo, el carril, el filtro y `solo_mios` viven en la URL
@@ -23,12 +22,14 @@
 import * as React from "react";
 import { PanelError } from "@/components/console/panel";
 import { PaginaPliegoDialog } from "@/components/pliego/pagina-pliego-dialog";
+import { CUERPO_ESPACIO } from "@/components/layout/space-shell-esqueleto";
+import { cn } from "@/lib/utils";
 import { useAgenda } from "../_hooks/use-agenda";
-import { Abanico } from "./abanico/abanico";
 import { AgendaContadores } from "./agenda/agenda-contadores";
 import { AgendaInspector } from "./agenda/agenda-inspector";
 import { AgendaLista } from "./agenda/agenda-lista";
 import { RetirarNoPresentada } from "./agenda/retirar-no-presentada";
+import { Dias } from "./dias/dias";
 
 export default function AgendaView() {
   const agenda = useAgenda();
@@ -36,12 +37,11 @@ export default function AgendaView() {
 
   /** Dónde empieza la vista: a donde va el foco cuando desaparece el botón que lo tenía. */
   const raiz = React.useRef<HTMLDivElement>(null);
-  const inicio = () =>
-    raiz.current?.querySelector<HTMLElement>('[data-ver-por-dias], [data-tira][aria-expanded="true"]');
+  const inicio = () => raiz.current?.querySelector<HTMLElement>('[data-ver-por-dias], [data-dia][tabindex="0"]');
 
   // Pasar de una vista a otra desmonta el botón que se acaba de pulsar. Al
   // entrar no se ha pulsado ninguno: `?carril=triaje` sin reglas se pinta como
-  // lista mientras carga y acaba en el abanico, y ese cambio no mueve el foco.
+  // lista mientras carga y acaba por días, y ese cambio no mueve el foco.
   const antes = React.useRef<boolean | null>(null);
   React.useEffect(() => {
     if (isLoading || antes.current === enLista) return;
@@ -52,30 +52,33 @@ export default function AgendaView() {
 
   if (agenda.error) {
     return (
-      <PanelError
-        title="No se pudo cargar la agenda"
-        error={agenda.error}
-        onRetry={() => void agenda.refetch()}
-        height={320}
-      />
+      <div className={CUERPO_ESPACIO}>
+        <PanelError
+          title="No se pudo cargar la agenda"
+          error={agenda.error}
+          onRetry={() => void agenda.refetch()}
+          height={320}
+        />
+      </div>
     );
   }
 
   return (
-    // Desde `md` la vista mide lo que mide el cuerpo de la página y la lista
-    // se queda con el alto que sobra; en móvil va en flujo y se desplaza la
-    // página. Sin esto la lista necesitaba un `calc(100vh - N)` que había que
-    // reajustar cada vez que cambiaba lo que tenía encima.
-    <div ref={raiz} className="flex flex-col gap-3 md:h-full md:min-h-0">
-      <AgendaContadores agenda={agenda} />
-
+    <div ref={raiz} className="h-full">
       {enLista ? (
-        <div className="grid grid-cols-1 gap-4 md:min-h-0 md:flex-1 md:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_320px]">
-          <AgendaLista agenda={agenda} />
-          <AgendaInspector agenda={agenda} />
+        // Desde `md` la vista mide lo que mide el cuerpo de la página y la lista
+        // se queda con el alto que sobra; en móvil va en flujo y se desplaza
+        // entera. Sin esto la lista necesitaba un `calc(100vh - N)` que había
+        // que reajustar cada vez que cambiaba lo que tenía encima.
+        <div className={cn(CUERPO_ESPACIO, "flex h-full flex-col gap-3 overflow-y-auto")}>
+          <AgendaContadores agenda={agenda} />
+          <div className="grid grid-cols-1 gap-4 md:min-h-0 md:flex-1 md:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_320px]">
+            <AgendaLista agenda={agenda} />
+            <AgendaInspector agenda={agenda} />
+          </div>
         </div>
       ) : (
-        <Abanico agenda={agenda} />
+        <Dias agenda={agenda} />
       )}
 
       <RetirarNoPresentada

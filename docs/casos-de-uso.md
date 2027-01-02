@@ -220,12 +220,12 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   persiste.
 - La próxima acción de la oportunidad es su primera tarea abierta: se edita en la
   ficha, y al completarla se puede deshacer y pasa a serlo la siguiente.
-- En Agenda › Pendiente todo eso es un abanico de días: una tira por cada uno de
-  los quince que vienen, otra hasta los treinta, y aparte lo atrasado, lo de más
-  adelante y lo que no tiene fecha. Se entra por el primer día con algo, abierto
-  con sus fichas; «Ver en lista» enseña lo mismo en filas, con el detalle al lado.
-- Un contador —«2 por decidir»— enciende en los días lo que cuenta y apaga el
-  resto.
+- En Agenda › Pendiente todo eso va por días. Arriba, una frase dice qué urge y
+  una tira enseña cuánto tiene cada uno de los próximos catorce; debajo, la lista
+  dice qué hay que hacer cada día, empezando por lo atrasado. Una tarea se completa
+  desde su casilla. «Ver en lista» enseña lo mismo con el detalle al lado.
+- Pulsar un día de la tira lleva a él en la lista; los filtros («Por decidir 2»)
+  dejan solo lo que cuentan.
 
 ### CU-08 — Vigilar la cartera y preparar la renovación
 
@@ -241,9 +241,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   relicitación abierta o a 30 días de abrirse, a 30 días de acabar si la
   renovación está preparada, o sin fecha de fin. Los demás se cuentan al pie,
   con un enlace a la cartera entera.
-- Esos contratos van en una cinta bajo los días, el que antes acaba primero, y
-  al abrir uno salen su ficha y «Preparar renovación». Los que no tienen fecha de
-  fin van en «Sin fecha», donde se les pone.
+- Esos contratos van al lado de los días, en «Contratos por renovar», el que antes
+  acaba primero y con «Preparar renovación» a mano. Los que no tienen fecha de fin
+  van los últimos, y ahí se les pone.
 
 ### CU-09 — Guardar una vista del ámbito
 
@@ -896,7 +896,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Al anticipar uno, su oportunidad sale en Agenda › Pendiente con la fecha en que
   se espera la relicitación y quién lo tiene. Que el contrato vigente esté
   adjudicado no la da por perdida: ni va a «Vencidas» o «Por cerrar» ni se
-  retira en bloque. Si el contrato termina sin relicitarse, pasa a «Sin fecha».
+  retira en bloque. Si el contrato termina sin relicitarse, sigue en «Contratos
+  por renovar», detrás de los que aún no han acabado; en la lista, en «Sin fecha».
   La ficha dice quién lo tiene y no propone retirarla.
 - Un contrato no se repite, salvo que entre en una ventana más urgente o una
   prórroga larga le ponga otro final. Guardarlo en favoritos o preparar su
