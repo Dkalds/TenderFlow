@@ -32,6 +32,7 @@ vi.mock("@/hooks/use-organization", () => ({
   useOrganizations: () => ({ data: organizaciones.actual }),
   useOrganizationMembers: () => ({ data: [] }),
   useRolActivo: () => rol.actual,
+  usePuedeEscribir: () => true,
 }));
 vi.mock("@/components/layout/space-shell", () => ({
   useSpaceView: () => ({ view: vista.actual, setView: vi.fn() }),
@@ -240,6 +241,7 @@ describe("Dirección › Resultado", () => {
       expect(screen.getByRole("heading", { name: "Con cinco cierres sabrás cuánto ganas" })).toBeInTheDocument();
       expect(await screen.findByRole("heading", { name: "Abre tu primera oportunidad" })).toBeInTheDocument();
       expect(destino("Ir al Radar")).toBe("/radar");
+      expect(boton("Importar histórico")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Histórico" })).toBeNull();
 
       expect(screen.getByRole("link", { name: "Declarar el NIF" })).toBeInTheDocument();
@@ -317,6 +319,7 @@ describe("Dirección › Resultado", () => {
       await screen.findByRole("heading", { name: "Te faltan tres cierres para saber cuánto ganas" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/^Llevas 1 ganada y 1 perdida\./)).toBeInTheDocument();
+    expect(boton("Importar histórico")).toBeInTheDocument();
     expect(destino("Soporte SAP")).toBe("/oportunidades/7");
     expect(screen.getByText("presentada hace 160 días")).toBeInTheDocument();
     // Ni tasas, ni en qué acabaría el año, ni un periodo que cambiar.

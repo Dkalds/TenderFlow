@@ -26,6 +26,7 @@ vi.mock("@/hooks/use-organization", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/use-organization")>()),
   useActiveOrganizationId: () => 7,
   useRolActivo: () => rol.activo,
+  usePuedeEscribir: () => rol.activo !== "viewer",
 }));
 
 /** Una fila del listado, con plazo y responsable. */
@@ -183,6 +184,7 @@ describe("TableroView · qué se pide y de qué se habla", () => {
 
     await screen.findByText("Todavía no hay oportunidades");
     expect(screen.getByRole("link", { name: "Ir al Radar" })).toHaveAttribute("href", "/radar");
+    expect(screen.getByRole("button", { name: "Importar histórico" })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Fase" })).not.toBeInTheDocument();
   });
 
@@ -493,6 +495,7 @@ describe("TableroAcciones", () => {
   ])("%s, los controles están", async (_caso, n, filtros, nombre) => {
     await cabecera(n, filtros);
     expect(screen.getByRole("button", { name: "Exportar a CRM" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Importar histórico" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: nombre })).toBeInTheDocument();
   });
 

@@ -663,8 +663,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   Equipo › Actividad, «Lo que ha cambiado en el equipo».
 - Ve, del más reciente al más antiguo, quién entró y salió del equipo, los
   cambios de rol, de configuración, de capacidad y de pesos del go/no-go,
-  quién exportó el tablero de oportunidades y qué adjuntos se permitió citar o
-  se dejó de permitir (CU-37), con quién lo hizo (por su identidad, nunca por
+  quién exportó el tablero de oportunidades, quién importó ofertas pasadas (CU-59) y
+  qué adjuntos se permitió citar o se dejó de permitir (CU-37), con quién lo hizo (por su identidad, nunca por
   su correo).
 - Acota por fechas, recorre el rastro página a página sin repetir ni saltarse
   nada y se lo lleva en CSV.
@@ -1101,6 +1101,22 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - De cada cifra de lo que está en plazo sale a Licitaciones con esos mismos filtros, y
   de un órgano, a su ficha.
 
+### CU-59 — Importar las ofertas pasadas desde su Excel
+
+- **Quién:** quien puede crear oportunidades. **Dónde:** Oportunidades, «Importar
+  histórico»; Dirección lo ofrece cuando todavía no hay cierres.
+- Sube un .xlsx o un .csv, o baja la plantilla. Las columnas se reconocen por su nombre
+  y las que no, las elige; también dice qué significa una palabra del resultado que
+  Outvey no entiende.
+- Antes de guardar nada ve fila por fila cuáles se crearán, cuáles ya están, cuáles no
+  están en Outvey y a cuáles les falta un dato. Si un número de expediente es de varios
+  órganos, elige él; nunca se casa a ciegas.
+- Al confirmar entran con la fecha en que se presentaron y se resolvieron, y Dirección las
+  cuenta ahí. No sale ningún aviso, correo ni webhook, y queda en el registro de cambios
+  (CU-32). Lo que no entró se baja en un CSV para corregirlo.
+- Repetir la misma hoja no duplica ni cambia lo que el equipo ya tenga escrito.
+- Los pesos propuestos del Radar no se mueven: no se sabe qué puntuaba aquel día.
+
 ## Trazabilidad
 
 <!-- trazabilidad: generado por scripts/check_casos_uso.py — no editar a mano -->
@@ -1161,7 +1177,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-52** Saber a cuántos concursos llega tu empresa | [test_escenario_alcance_empresa.py](../tests/test_escenario_alcance_empresa.py) | — | [empresa-view.test.tsx](../web/src/app/(dashboard)/equipo/_components/empresa/__tests__/empresa-view.test.tsx)<br>[alcance.test.ts](../web/src/app/(dashboard)/equipo/_lib/__tests__/alcance.test.ts) |
 | **CU-53** Dar de alta tu empresa con su NIF | — | [recorrido-primer-dia.spec.ts](../web/e2e/recorrido-primer-dia.spec.ts) | [primer-dia.test.tsx](../web/src/app/(dashboard)/equipo/_components/primer-dia/__tests__/primer-dia.test.tsx) |
 | **CU-54** Ver cómo está el mercado de tu tecnología | [test_escenario_mercado.py](../tests/test_escenario_mercado.py) | — | — |
+| **CU-59** Importar las ofertas pasadas desde su Excel | [test_escenario_importar_historico.py](../tests/test_escenario_importar_historico.py) | — | [test_unit_historico_reglas.py](../tests/test_unit_historico_reglas.py)<br>[importar-historico.test.tsx](../web/src/components/pursuits/__tests__/importar-historico.test.tsx) |
 
-**54 casos**, 54 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**55 casos**, 55 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

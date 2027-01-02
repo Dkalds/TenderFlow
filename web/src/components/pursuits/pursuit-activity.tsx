@@ -46,6 +46,7 @@ interface Cambio {
 
 const TIPO_LEGIBLE: Record<string, string> = {
   "pursuit.created": "Oportunidad abierta",
+  "pursuit.imported": "Importada del histórico de ofertas",
   "pursuit.updated": "Actualización",
   // Lo sella `services/go_no_go.py` una vez por versión de ficha del pliego.
   checklist_evaluated: "Pliego contrastado con la capacidad",
