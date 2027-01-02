@@ -35,8 +35,8 @@ class LicitacionResumenRow(TypedDict):
     tramitacion: str | None
 
 
-class LicitacionEnPlazoRow(LicitacionResumenRow):
-    """Una fila de ``list_en_plazo``: el resumen y las demás columnas por las que se filtra."""
+class LicitacionDeListaRow(LicitacionResumenRow):
+    """Una fila de ``list_en_plazo``: el resumen y las demás columnas de ``licitaciones``."""
 
     provincia: str | None
     nuts_code: str | None
@@ -54,6 +54,11 @@ class LicitacionEnPlazoRow(LicitacionResumenRow):
     fecha_fin: str | None
     fecha_actualizacion_fuente: str | None
     primera_extraccion: str | None
+
+
+class DeOtrasTablasRow(TypedDict):
+    """Lo que la lista enseña y sale de otras tablas (``de_otras_tablas``)."""
+
     ministerio: str | None
     sector: str | None
     n_lotes: int
@@ -67,6 +72,10 @@ class LicitacionEnPlazoRow(LicitacionResumenRow):
     ofertas_esperadas: int | None
     #: Hay algún documento de la licitación que bajar. El anuncio de TED no cuenta: es el anuncio.
     con_pliegos: bool
+
+
+class LicitacionEnPlazoRow(LicitacionDeListaRow, DeOtrasTablasRow):
+    """Una fila de la lista entera: las dos mitades."""
 
 
 class LicitacionBusquedaRow(LicitacionResumenRow):

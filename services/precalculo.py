@@ -35,6 +35,7 @@ from db.repositories.kpi_snapshots import (
     fila_json,
     leer_con_fecha,
     olvidar,
+    reescribir,
 )
 from observability.logging import get_logger
 
@@ -79,6 +80,15 @@ class Precalculo[T]:
     def olvidar(self) -> None:
         """Tira lo guardado, que dejó de ser cierto sin que hubiera ingesta."""
         olvidar(self.metrica)
+
+    def rehacer(self) -> None:
+        """Pone al día lo guardado, para el job que cambia lo que se calculó entre dos pasadas."""
+        # shortcut: si coincide con una pasada que calculó antes y guarda después, gana la
+        # suya hasta la siguiente; subirlo si los dos jobs se solapan a menudo.
+        leido = self.leer()
+        if leido is not None:
+            [fila] = self.filas()
+            reescribir(fila, computed_at=leido[0])
 
     def filas(self) -> list[FilaOverview]:
         """La fila de ``kpi_snapshots`` con el valor calculado ahora."""

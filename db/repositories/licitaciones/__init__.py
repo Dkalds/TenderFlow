@@ -25,6 +25,7 @@ from db.repositories.base import loose_distinct_strings, rows_to_dicts, typed_ro
 from db.repositories.licitaciones.busqueda import BusquedaMixin
 from db.repositories.licitaciones.export import ExportMixin
 from db.repositories.licitaciones.filas import (
+    DeOtrasTablasRow,
     DriftRow,
     ExportPdfRow,
     HistorialRow,
@@ -49,6 +50,7 @@ from shared.estados import abierta_core
 
 __all__ = [
     "PREFIJO_REPORTE",
+    "DeOtrasTablasRow",
     "DriftRow",
     "ExportPdfRow",
     "FilaContacto",
