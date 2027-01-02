@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aLicitaciones, delPlazo } from "../cerradas";
+import { aLicitaciones, delPlazo, filasDe } from "../cerradas";
 import { aFila } from "../filtros";
 import { fila, fueraDePlazo, HOY, licitacion } from "./fixtures";
 
@@ -22,6 +22,18 @@ describe("las que llegan por columnas", () => {
     expect(una).toMatchObject({ ...datos[0], provincia: null });
     // Sin expediente, lo que lo identifica: es lo que se enseña y lo que se exporta.
     expect(otra).toMatchObject({ ...datos[1], expediente: "2", importe: null, pyme: null, certificaciones: null });
+  });
+
+  it("montadas de trozo en trozo son las mismas, en su orden y sin dejar parada la página", async () => {
+    const datos = fueraDePlazo(Array.from({ length: 5_001 }, (_, i) => licitacion({ id_externo: `${i}`, importe: i })));
+    let montando = true;
+    let turnos = 0;
+    const mirar = () => montando && (turnos++, setTimeout(mirar));
+    setTimeout(mirar);
+    const filas = await filasDe(datos);
+    montando = false;
+    expect(filas).toEqual(aLicitaciones(datos).map((lic) => aFila(lic)));
+    expect(turnos).toBeGreaterThan(1);
   });
 });
 

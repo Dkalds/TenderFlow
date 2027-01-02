@@ -50,10 +50,17 @@ export function BarraMovil({ mesa, cuantas, onExportar }: { mesa: Mesa; cuantas:
   const actual = escribirOrden(estado.orden);
   const ordenes = ORDENES[estado.plazo];
   return (
-    <div className={cn(MARCO, "sticky top-0 z-10 flex flex-none items-center gap-2 px-4 pt-1 pb-2.5 md:hidden")}>
+    // A 320 px o con la letra al doble, el orden baja a su línea antes que quedarse sin texto. Los altos van en
+    // píxeles: la diana no tiene que crecer con la letra, y la barra se queda arriba tapando la lista.
+    <div
+      className={cn(
+        MARCO,
+        "@container/barra sticky top-0 z-10 flex flex-none flex-wrap items-center gap-2 px-4 pt-1 pb-2.5 md:hidden",
+      )}
+    >
       <Button
         variant="ghost"
-        className="bg-rail-hover h-11 px-3"
+        className="bg-rail-hover h-[44px] px-3 @max-xs/barra:mr-auto"
         aria-haspopup="dialog"
         disabled={mesa.cargando}
         onClick={hoja.abrir}
@@ -61,12 +68,12 @@ export function BarraMovil({ mesa, cuantas, onExportar }: { mesa: Mesa; cuantas:
         <SlidersHorizontal aria-hidden="true" />
         Filtros{n > 0 && ` (${n})`}
       </Button>
-      <label className="min-w-0 flex-1">
+      <label className="min-w-0 flex-1 @max-xs/barra:order-last @max-xs/barra:basis-full">
         <span className="sr-only">Ordenar por</span>
         <select
           value={actual}
           onChange={(event) => cambiar({ orden: leerOrden(event.target.value, COLUMNAS) })}
-          className="text-campo border-input bg-rail-hover h-11 w-full rounded-md border px-2.5"
+          className="text-campo border-input bg-rail-hover h-[44px] w-full rounded-md border px-2.5"
         >
           {ordenes.map(([valor, nombre]) => (
             <option key={valor} value={valor}>
@@ -79,7 +86,7 @@ export function BarraMovil({ mesa, cuantas, onExportar }: { mesa: Mesa; cuantas:
       {/* El desplegable del móvil, con un icono por cara: otro más escrito no cabe en la línea. */}
       <label
         className={cn(
-          "has-focus-visible:outline-ring relative grid h-11 w-11 flex-none place-items-center rounded-md has-focus-visible:outline-2",
+          "has-focus-visible:outline-ring relative grid size-[44px] flex-none place-items-center rounded-md has-focus-visible:outline-2",
           estado.grupo && "bg-rail-hover text-orilla",
         )}
       >
@@ -105,7 +112,7 @@ export function BarraMovil({ mesa, cuantas, onExportar }: { mesa: Mesa; cuantas:
       <Button
         variant="ghost"
         size="icon"
-        className="h-11 w-11 flex-none"
+        className="size-[44px] flex-none"
         aria-label="Exportar la lista"
         disabled={!cuantas || mesa.buscando || mesa.volverABuscar != null}
         onClick={onExportar}

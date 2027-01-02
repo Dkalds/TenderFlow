@@ -362,6 +362,17 @@ describe("EnPlazoView: filtrar", () => {
     await enUrl("score_min=75");
   });
 
+  it("las vistas fijas están también en «Mis vistas», para cuando no caben sueltas", async () => {
+    const enUrl = pintar("?score_min=75");
+    await titular(/^1 /);
+    await pulsar("Mis vistas");
+    const menu = await screen.findByRole("dialog");
+    expect(await boton(/^Score de 75 o más/, menu)).toHaveAttribute("aria-pressed", "true");
+    await pulsar(/^Cierran en 7 días/, menu);
+    await enUrl("score_min=75&cierre_hasta=2027-01-07");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("el campo completa los nombres, dice cuántas quedarían y se recorre con las flechas", async () => {
     const enUrl = pintar();
     await titular(/^3 /);
@@ -1399,13 +1410,13 @@ describe("EnPlazoView: abiertas, cerradas o todas", () => {
     escribir("adjudicadas a Uno");
     expect(screen.getByText(/^Busco entre las cerradas/).parentElement).toHaveTextContent("«Uno»");
     fireEvent.submit(campoDeFiltro());
-    await enUrl("q=erp&adjudicatario=Uno,+S.L.&plazo=cerradas");
+    await enUrl("q=erp&plazo=cerradas&adjudicatario=Uno,+S.L.");
 
     // El que no es de ninguna se queda como texto.
     await elegir("Abiertas");
     escribir("adjudicadas a Nadie");
     fireEvent.submit(campoDeFiltro());
-    await enUrl("q=Nadie&adjudicatario=Uno,+S.L.&plazo=cerradas");
+    await enUrl("q=Nadie&plazo=cerradas&adjudicatario=Uno,+S.L.");
   });
 
   it("lo que no se entiende al llegar las cerradas vuelve al campo, y lo dice", async () => {

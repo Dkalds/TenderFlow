@@ -5,8 +5,10 @@ import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDeleteView, useSavedViews, useSaveView } from "@/lib/saved-views";
+import { formatNumber } from "@/lib/utils";
 import { consultaDe, estadoDeVista, vistaDeEstado } from "../../_lib/en-plazo/estado";
 import type { Mesa } from "../../_hooks/use-mesa";
+import { useVistasRapidas } from "../../_hooks/use-vistas-rapidas";
 import { FileteMenu, OpcionMenu } from "./menu-columna";
 
 /**
@@ -15,7 +17,8 @@ import { FileteMenu, OpcionMenu } from "./menu-columna";
  * las de antes, que solo traían el ámbito, se abren igual.
  */
 export function MenuVistas({ mesa }: { mesa: Mesa }) {
-  const { estado, comunidadDe, cambiar, cerrar } = mesa;
+  const { estado, comunidadDe, cambiar, filtrar, cerrar } = mesa;
+  const rapidas = useVistasRapidas(mesa);
   const { data: guardadas = [], isLoading } = useSavedViews();
   const guardar = useSaveView();
   const eliminar = useDeleteView();
@@ -31,6 +34,21 @@ export function MenuVistas({ mesa }: { mesa: Mesa }) {
 
   return (
     <div>
+      <h2 className="text-tf-body px-2 pb-1 font-semibold">Vistas rápidas</h2>
+      {rapidas.map(({ nombre: rapida, puesta, deja, n }) => (
+        <OpcionMenu
+          key={rapida}
+          puesta={puesta}
+          detalle={n != null && <span className="tf-tnum text-tf-meta text-muted-foreground">{formatNumber(n)}</span>}
+          onClick={() => {
+            cerrar();
+            filtrar(deja);
+          }}
+        >
+          {rapida}
+        </OpcionMenu>
+      ))}
+      <FileteMenu />
       <h2 className="text-tf-body px-2 pb-2 font-semibold">Vistas guardadas</h2>
       <form
         className="flex items-center gap-1.5 px-1"

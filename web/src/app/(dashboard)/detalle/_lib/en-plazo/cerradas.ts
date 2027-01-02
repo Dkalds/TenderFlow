@@ -3,24 +3,24 @@ import type { Schemas } from "@/lib/api-types";
 import { estaCerrada } from "@/lib/estados";
 import type { Plazo } from "@/lib/plazo-licitaciones";
 import type { Licitacion } from "./columna";
-import type { Fila } from "./filtros";
+import { aFila, type Fila } from "./filtros";
 
 type FueraDePlazo = Schemas["FueraDePlazo"];
 
 /**
  * Llegan por columnas, y cada texto una sola vez: son decenas de miles, y fila a fila
- * pesarían diez veces más. Aquí se vuelven a montar.
+ * pesarían diez veces más. Aquí se vuelven a montar, todas o de `desde` a `hasta`.
  */
-export function aLicitaciones(datos: FueraDePlazo): Licitacion[] {
+export function aLicitaciones(datos: FueraDePlazo, desde = 0, hasta = datos.id_externo.length): Licitacion[] {
   const texto = ({ valores, filas }: Schemas["ColumnaDeTextos"], i: number) => {
     const cual = filas[i];
     return cual == null ? null : valores[cual];
   };
   const lista = ({ valores, filas }: Schemas["ColumnaDeListas"], i: number) =>
     filas[i]?.map((cual) => valores[cual]) ?? null;
-  return datos.id_externo.map((id, i) => ({
-    id_externo: id,
-    expediente: datos.expediente[i] ?? id,
+  const montar = (i: number): Licitacion => ({
+    id_externo: datos.id_externo[i],
+    expediente: datos.expediente[i] ?? datos.id_externo[i],
     titulo: datos.titulo[i],
     organo_contratacion: texto(datos.organo_contratacion, i),
     estado: texto(datos.estado, i),
@@ -58,7 +58,21 @@ export function aLicitaciones(datos: FueraDePlazo): Licitacion[] {
     n_ofertas: datos.n_ofertas[i],
     pyme: datos.pyme[i],
     fecha_adjudicacion: texto(datos.fecha_adjudicacion, i),
-  }));
+  });
+  return datos.id_externo.slice(desde, hasta).map((_, k) => montar(desde + k));
+}
+
+const POR_TROZO = 2_500;
+
+/** Sus filas, de trozo en trozo y soltando el hilo entre medias: montadas de una vez dejan la página parada medio segundo. */
+export async function filasDe(datos: FueraDePlazo): Promise<Fila[]> {
+  const filas: Fila[] = [];
+  for (let desde = 0; desde < datos.id_externo.length; desde += POR_TROZO) {
+    // También antes del primero: leer la respuesta ya ha ocupado el hilo.
+    await new Promise((seguir) => setTimeout(seguir));
+    for (const lic of aLicitaciones(datos, desde, desde + POR_TROZO)) filas.push(aFila(lic));
+  }
+  return filas;
 }
 
 /** ¿Es de las cerradas? Ya no se le puede presentar oferta: su estado lo dice o se le ha pasado el día. */

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { useEtiquetas } from "@/hooks/use-etiquetas";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import { sinPuesto } from "../../_lib/en-plazo/filtros";
 import { cuantas as contar } from "../../_lib/en-plazo/orden";
@@ -41,10 +42,14 @@ export function useTrozos({ filtros, rotulo, hoy, comunidadDe, estado: { plazo }
 
 const claveDe = ({ de, fuera }: Trozo) => `${de}-${fuera ?? false}`;
 
+const letrasDe = ({ union, texto }: Trozo) => union.length + texto.length;
+/** Con más, el titular pasa a letra de dos líneas: «de SAP» y «en Cataluña» caben en grande. */
+const LETRAS_EN_GRANDE = 14;
+
 /** Los que caben en dos líneas, que es lo que el titular puede ocupar sin comerse la tabla. Uno, siempre. */
 function losQueCaben(lista: readonly Trozo[], letras: number): number {
   let suma = 0;
-  const sobra = lista.findIndex(({ union, texto }, i) => (suma += union.length + texto.length + 4) > letras && i > 0);
+  const sobra = lista.findIndex((trozo, i) => (suma += letrasDe(trozo) + 4) > letras && i > 0);
   return sobra < 0 ? lista.length : sobra;
 }
 
@@ -96,9 +101,13 @@ function Editar({
  */
 export function Titular({ mesa, cuantas, conFicha }: { mesa: Mesa; cuantas: number; conFicha: boolean }) {
   const lista = useTrozos(mesa);
-  const { plazo } = mesa.estado;
+  const { plazo, filtros } = mesa.estado;
+  // Por los aplicados y no por los que se prueban: al arrastrar, la letra no puede cambiar de tamaño.
+  const grande = useTrozos({ ...mesa, filtros }).reduce((n, trozo) => n + letrasDe(trozo), 0) <= LETRAS_EN_GRANDE;
   const [entero, setEntero] = useState(false);
-  const caben = losQueCaben(lista, conFicha ? 70 : 150);
+  const ancho = useMediaQuery(`(min-width: ${conFicha ? 90 : 85}rem)`);
+  const medio = useMediaQuery("(min-width: 80rem)") && !conFicha;
+  const caben = losQueCaben(lista, ancho ? 80 : medio ? 60 : 50);
   const quedan = lista.length - caben;
   return (
     <h1
@@ -106,9 +115,8 @@ export function Titular({ mesa, cuantas, conFicha }: { mesa: Mesa; cuantas: numb
       tabIndex={-1}
       aria-busy={mesa.cargando || mesa.buscando}
       className={cn(
-        "font-display text-tf-title min-w-0 flex-1 basis-96 leading-tight font-semibold outline-none max-md:truncate",
-        // Con muchos filtros, más pequeño: el titular no puede comerse la tabla que titula.
-        lista.length < 3 && !conFicha && "md:text-tf-display",
+        "font-display text-tf-title min-w-0 flex-1 basis-96 leading-tight font-semibold outline-none",
+        grande && !conFicha && "md:text-tf-display",
       )}
     >
       {mesa.cargando || mesa.error != null || mesa.volverABuscar ? (
