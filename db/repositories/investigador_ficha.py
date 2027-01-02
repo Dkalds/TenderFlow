@@ -19,6 +19,7 @@ from db.database import connect_read
 from db.repositories.base import ambito_busqueda_sql, rows_to_dicts
 from db.repositories.investigador import provincia_sql
 from db.sql_fragments import (
+    DURACION_MESES_SQL,
     FECHA_FIN_SQL,
     FOLD_TABLE,
     TARIFAS_SQL,
@@ -285,6 +286,9 @@ def _del_contrato(ficha: Ficha, hoy: date) -> _Filtros:
         f.y("(" + " OR ".join([una] * len(ficha.texto)) + ")")
         for texto in ficha.texto:
             f.params += [texto, *[_patron_texto(texto)] * 2]
+    if ficha.cpv:
+        # Un contrato puede llevar varios: «30200000-1||30125110-5».
+        f.y("l.cpv ~ %s", f"(^|[^0-9])({'|'.join(ficha.cpv)})")
     if ficha.organos:
         ids, params = _alguno(ficha.organos, _patrones_organo, _en_organo_o_cadena, " UNION ALL ")
         f.y(f"l.id_externo IN {ids}", *params)
@@ -309,6 +313,7 @@ def _del_contrato(ficha: Ficha, hoy: date) -> _Filtros:
         f.y("l.estado = ANY(%s)", list(_ESTADOS[ficha.situacion]))
     f.euros(f"({_PRESUPUESTO_SQL})", ficha.presupuesto_min, ficha.presupuesto_max)
     f.rango("l.peso_precio_pct", ficha.peso_precio_min, ficha.peso_precio_max)
+    f.rango(DURACION_MESES_SQL, ficha.duracion_min, ficha.duracion_max)
     if _pide_tarifa(ficha):
         perfil, params = _del_perfil(ficha)
         f.y(
@@ -624,6 +629,23 @@ def cercanos(ficha: Ficha, firmes: Firmes, *, hoy: date) -> list[ContratoEncontr
     return _detalle([_Fila(*fila) for fila in filas], sin, tarifa_de=ficha)
 
 
+def sin_duracion(ficha: Ficha, firmes: Firmes, *, hoy: date) -> list[AvisoInvestigador]:
+    """Cuántos cumplen lo demás y no publican cuánto duran, si se pide una duración."""
+    if ficha.duracion_min is None and ficha.duracion_max is None:
+        return []
+    quitada = {"duracion_min": None, "duracion_max": None, "orden": "recientes"}
+    base = _base(ficha.model_copy(update=quitada), firmes, hoy, _Expresion("NULL"))
+    with connect_read() as c:
+        fila = c.execute(
+            f"{base.sql} SELECT count(*) FROM base b JOIN candidatos l ON l.id_externo = b.id "
+            "WHERE b.clasificado AND b.con_baja AND NOT b.posible AND NOT b.pendiente "
+            f"AND {DURACION_MESES_SQL} IS NULL",
+            base.params,
+        ).fetchone()
+    n = int(fila[0]) if fila else 0
+    return [AvisoInvestigador(tipo="duracion_desconocida", n=n)] if n else []
+
+
 # ── Rankings y cifras ────────────────────────────────────────────────────
 
 
@@ -658,7 +680,7 @@ def _contables(ficha: Ficha, firmes: Firmes, hoy: date) -> _Expresion:
         "contados AS MATERIALIZED (SELECT c.*, b.pendiente AS repetido FROM candidatos c "
         f"JOIN base b ON b.id = c.id_externo WHERE {_CUENTA_SQL}), "
         "ganadas AS MATERIALIZED (SELECT a.licitacion_id AS id, a.lote_id, "
-        "NULLIF(a.importe_adjudicado, 0) AS importe, "
+        "NULLIF(a.importe_adjudicado, 0) AS importe, a.n_ofertas_recibidas AS ofertas, "
         f"{_anio_sql('a.fecha_adjudicacion')} AS anio, {empresa_key_sql('a')} AS empresa, "
         "COALESCE(e.nombre_canonico, a.nombre) AS nombre "
         "FROM contados l JOIN adjudicaciones a ON a.licitacion_id = l.id_externo "
@@ -765,10 +787,16 @@ def _hechos(ficha: Ficha) -> str:
     """Lo que suma cada contrato, ``id, anio, valor``, sobre :func:`_contables`. Uno con
     adjudicaciones de varios años cuenta en el primero."""
     anio = _ANIO_DEL_CONTRATO[bool(ficha.adjudicada_desde or ficha.adjudicada_hasta)]
-    if ficha.salida == "suma_adjudicado":
+    if ficha.salida in ("suma_adjudicado", "media_adjudicado"):
         return (
             "SELECT id, min(anio) AS anio, importe AS valor FROM ganadas "
             "WHERE importe IS NOT NULL GROUP BY id, lote_id, importe"
+        )
+    if ficha.salida == "media_ofertas":
+        # Una por lote. Adjudicado con cero ofertas es un dato mal puesto.
+        return (
+            "SELECT id, min(anio) AS anio, max(ofertas) AS valor FROM ganadas "
+            "WHERE ofertas > 0 GROUP BY id, lote_id"
         )
     if ficha.salida == "baja_media":
         return (
@@ -790,9 +818,13 @@ def cifras(
     """Una cifra o, con ``por_anio``, una por año."""
     base = _contables(ficha, firmes, hoy)
     hechos = _hechos(ficha)
-    valor = {"baja_media": "avg(h.valor)", "recuento": "count(DISTINCT h.id)::float8"}.get(
-        ficha.salida, "sum(h.valor)"
-    )
+    valor = {
+        "baja_media": "avg(h.valor)",
+        "media_ofertas": "avg(h.valor)::float8",
+        # Por contrato, con todos sus lotes.
+        "media_adjudicado": "sum(h.valor) / NULLIF(count(DISTINCT h.id), 0)",
+        "recuento": "count(DISTINCT h.id)::float8",
+    }.get(ficha.salida, "sum(h.valor)")
     grupo = "h.anio" if ficha.por_anio else "NULL::int"
     # Sin ``GROUP BY`` hay una fila aunque no haya contratos: un recuento de 0.
     por_anio = "WHERE h.anio IS NOT NULL GROUP BY h.anio" if ficha.por_anio else ""
@@ -845,7 +877,7 @@ def contar(ficha: Ficha, firmes: Firmes, *, hoy: date, plazo_ms: int | None = No
     else:
         base = _contables(ficha, firmes, hoy)
         cuantos = "count(*) FROM contados"
-        if ficha.salida in ("suma_presupuesto", "suma_adjudicado"):
+        if ficha.salida not in ("ranking_empresas", "ranking_organos", "recuento", "baja_media"):
             cuantos = f"count(DISTINCT h.id) FROM ({_hechos(ficha)}) h"
     try:
         with connect_read(statement_timeout_ms=plazo_ms) as c:

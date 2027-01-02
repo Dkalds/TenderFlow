@@ -8434,7 +8434,7 @@ export interface components {
              * Tipo
              * @enum {string}
              */
-            tipo: "organismos_sin_clasificar" | "tecnologia_posible" | "baja_no_calculable" | "baja_dudosa" | "avisos_agregados" | "pliegos_leidos" | "posibles_repetidos" | "sin_fecha" | "presupuesto_no_declarado";
+            tipo: "organismos_sin_clasificar" | "tecnologia_posible" | "baja_no_calculable" | "baja_dudosa" | "avisos_agregados" | "pliegos_leidos" | "posibles_repetidos" | "sin_fecha" | "presupuesto_no_declarado" | "duracion_desconocida";
         };
         /**
          * AvisoRepasado
@@ -13144,6 +13144,22 @@ export interface components {
              */
             cierra_hasta?: string | null;
             /**
+             * Cpv
+             * @description Código CPV, solo si la persona escribe el número. El de un grupo incluye lo que cuelga de él.
+             * @default []
+             */
+            cpv: string[];
+            /**
+             * Duracion Max
+             * @description Lo que dura el contrato, en meses: máximo, incluido. Hasta un año es 12; menos de un año, 11.
+             */
+            duracion_max?: number | null;
+            /**
+             * Duracion Min
+             * @description Lo que dura el contrato, en meses, sin prórrogas: mínimo, incluido. Tres años o más es 36; más de tres años, 37, porque los de tres no entran.
+             */
+            duracion_min?: number | null;
+            /**
              * Empresas
              * @description Empresa adjudicataria, por la parte de su nombre que la distingue.
              * @default []
@@ -13246,11 +13262,11 @@ export interface components {
             publicada_hasta?: string | null;
             /**
              * Salida
-             * @description Qué se pide: contratos (listado), quién gana más (ranking_empresas), quién compra más (ranking_organos) o una cifra: cuántos (recuento), cuánto se adjudicó o gastó (suma_adjudicado), cuánto se licitó (suma_presupuesto) o la baja media (baja_media, con fechas de adjudicación).
+             * @description Qué se pide: contratos (listado), quién gana más (ranking_empresas), quién compra más (ranking_organos) o una cifra: cuántos (recuento), cuánto se adjudicó o gastó (suma_adjudicado), cuánto se licitó (suma_presupuesto), la baja media (baja_media, con fechas de adjudicación), el importe medio de un contrato (media_adjudicado) o cuántas ofertas recibe de media (media_ofertas).
              * @default listado
              * @enum {string}
              */
-            salida: "listado" | "ranking_empresas" | "ranking_organos" | "recuento" | "suma_adjudicado" | "suma_presupuesto" | "baja_media";
+            salida: "listado" | "ranking_empresas" | "ranking_organos" | "recuento" | "suma_adjudicado" | "suma_presupuesto" | "baja_media" | "media_adjudicado" | "media_ofertas";
             /**
              * Sector
              * @description A qué se dedica el comprador (sanidad = hospitales, salud…).
@@ -18604,6 +18620,9 @@ export interface components {
         /**
          * PreguntaIn
          * @description Una frase, o una ficha ya corregida. Con frase, la ficha es la que está en pantalla.
+         *
+         *     Con la ficha sola, las frases anteriores no se vuelven a leer: solo dicen qué condiciones
+         *     siguen sin tenerse en cuenta.
          */
         PreguntaIn: {
             /** Anteriores */
@@ -20977,6 +20996,8 @@ export interface components {
              * @enum {string}
              */
             salida: "resultado" | "sin_datos" | "no_cubierto" | "palabras";
+            /** Sin Cubrir */
+            sin_cubrir?: ("requisitos" | "ute" | "pymes" | "lotes" | "competidores" | "cuota" | "mi_empresa" | "poblacion" | "prorrogas" | "modificados" | "fondos_europeos" | "subcontratacion" | "desiertas" | "duracion" | "media" | "cpv")[];
             /** Sin Resolver */
             sin_resolver?: string[];
             /**

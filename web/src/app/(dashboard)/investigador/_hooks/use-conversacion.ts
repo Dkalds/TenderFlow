@@ -73,8 +73,9 @@ export function useConversacion(texto: string, setTexto: (texto: string) => void
   const sePregunta = activas && parametros.palabras !== "1" && consulta.length >= MIN_FRASE;
   let peticion: PeticionPregunta | null = null;
   if (sePregunta) {
+    // Con la ficha corregida las frases no las lee la IA: dicen qué condiciones siguen sin filtrar.
     peticion = corregida
-      ? { ficha: fichaUrl }
+      ? { ficha: fichaUrl, anteriores: [...antes, consulta].slice(-MAX_ANTERIORES) }
       : { frase: consulta, ...(antes.length > 0 && { anteriores: antes }), ...(fichaUrl && { ficha: fichaUrl }) };
   }
   const pregunta = usePregunta(peticion);

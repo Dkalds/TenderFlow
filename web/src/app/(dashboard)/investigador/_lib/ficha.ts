@@ -22,6 +22,7 @@ export type Contrato = Schemas["ContratoEncontrado"];
 const TIPO: Record<Campo, "lista" | "number" | "string" | "boolean"> = {
   tecnologias: "lista",
   texto: "lista",
+  cpv: "lista",
   organos: "lista",
   organos_excluir: "lista",
   empresas: "lista",
@@ -44,6 +45,8 @@ const TIPO: Record<Campo, "lista" | "number" | "string" | "boolean"> = {
   ofertas_max: "number",
   peso_precio_min: "number",
   peso_precio_max: "number",
+  duracion_min: "number",
+  duracion_max: "number",
   publicada_desde: "string",
   publicada_hasta: "string",
   adjudicada_desde: "string",
@@ -100,6 +103,13 @@ export const eurosHora = (n: number) =>
   `${formatNumber(n, "es-ES", { decimales: Number.isInteger(n) ? 0 : 2 })} €/hora`;
 /** El límite que se escribió: «20%», no «20,0%». */
 const porcentaje = (n: number) => formatPercent(n, Number.isInteger(n) ? 0 : 1);
+/** «3 años», no «36 meses»; los que no son años justos, en meses. */
+function duracion(meses: number): string {
+  const [n, uno, varios] = meses > 0 && meses % 12 === 0 ? [meses / 12, "año", "años"] : [meses, "mes", "meses"];
+  return `${formatNumber(n)} ${n === 1 ? uno : varios}`;
+}
+/** La API guarda el grupo sin los ceros del final: «72» es «72000000». */
+const codigoCpv = (codigo: string) => codigo.padEnd(8, "0");
 
 function rango(
   rotulo: string,
@@ -138,6 +148,7 @@ export function chipsDeFicha(f: Ficha, etiquetaProcedimiento: (codigo: string) =
   const candidatos: [string | null | undefined, ...Campo[]][] = [
     [o(f.tecnologias?.map((t) => nombreTecnologia(t))), "tecnologias"],
     [o(f.texto?.map((t) => `«${t}»`)), "texto"],
+    [conRotulo("CPV", o(f.cpv?.map(codigoCpv))), "cpv"],
     [f.ministerio && `${f.ministerio} y sus organismos`, "ministerio"],
     [f.sector && conRotulo("Sector", enPalabras(SECTOR, f.sector)), "sector"],
     [conRotulo("Organismo", o(f.organos)), "organos"],
@@ -166,6 +177,7 @@ export function chipsDeFicha(f: Ficha, etiquetaProcedimiento: (codigo: string) =
     [conRotulo("Perfil", o(f.perfiles)), "perfiles"],
     [rango("Ofertas recibidas", f.ofertas_min, f.ofertas_max, (n) => formatNumber(n)), "ofertas_min", "ofertas_max"],
     [rango("Peso del precio", f.peso_precio_min, f.peso_precio_max, porcentaje), "peso_precio_min", "peso_precio_max"],
+    [rango("Duración", f.duracion_min, f.duracion_max, duracion), "duracion_min", "duracion_max"],
     [fechas("Publicados", f.publicada_desde, f.publicada_hasta), "publicada_desde", "publicada_hasta"],
     [fechas("Adjudicados", f.adjudicada_desde, f.adjudicada_hasta), "adjudicada_desde", "adjudicada_hasta"],
     [fechas("Cierran", f.cierra_desde, f.cierra_hasta), "cierra_desde", "cierra_hasta"],
@@ -201,14 +213,19 @@ export function contratosDetras(
   if (empresa) detras.empresas = [recortar(empresa)];
   if (organo) detras.organos = [recortar(organo)];
   if (ficha.salida === "baja_media" && !acotaBaja(ficha)) detras.baja_min = CUALQUIER_BAJA;
-  if (ficha.salida === "suma_adjudicado" && ficha.adjudicado_min == null && ficha.adjudicado_max == null) {
+  const deImporte = ficha.salida === "suma_adjudicado" || ficha.salida === "media_adjudicado";
+  if (deImporte && ficha.adjudicado_min == null && ficha.adjudicado_max == null) {
     detras.adjudicado_min = CUALQUIER_IMPORTE;
+  }
+  if (ficha.salida === "media_ofertas" && ficha.ofertas_min == null && ficha.ofertas_max == null) {
+    detras.ofertas_min = 1;
   }
   if (anio != null) {
     // El mismo año con el que cuenta `cifras` (db/repositories/investigador_ficha.py).
     const deLaAdjudicacion =
-      ficha.salida === "suma_adjudicado" ||
+      deImporte ||
       ficha.salida === "baja_media" ||
+      ficha.salida === "media_ofertas" ||
       Boolean(ficha.adjudicada_desde || ficha.adjudicada_hasta);
     const [desde, hasta] = deLaAdjudicacion
       ? (["adjudicada_desde", "adjudicada_hasta"] as const)
@@ -245,7 +262,39 @@ export const CIFRA: Record<
   suma_adjudicado: { titulo: "Importe adjudicado", dice: euros },
   suma_presupuesto: { titulo: "Presupuesto de licitación, sin IVA", dice: euros },
   baja_media: { titulo: "Baja media", dice: (n) => formatPercent(n) },
+  media_adjudicado: { titulo: "Importe adjudicado medio por contrato", dice: euros },
+  media_ofertas: { titulo: "Ofertas recibidas de media en cada lote", dice: (n) => formatNumber(n, "es-ES", { decimales: 1 }) },
 };
+
+/** Lo que se pidió y no filtra, para detrás de «No se ha tenido en cuenta». */
+const SIN_CUBRIR: Record<NonNullable<Schemas["RespuestaInvestigador"]["sin_cubrir"]>[number], string> = {
+  requisitos: "lo que exige el pliego",
+  ute: "si la ganadora es una UTE",
+  pymes: "si son pymes",
+  lotes: "cómo se divide en lotes",
+  competidores: "quién compite con quién",
+  cuota: "la cuota de mercado",
+  mi_empresa: "qué encaja con tu empresa",
+  poblacion: "el tamaño del municipio",
+  prorrogas: "las prórrogas",
+  modificados: "las modificaciones del contrato",
+  fondos_europeos: "de dónde sale el dinero",
+  subcontratacion: "la subcontratación",
+  desiertas: "si quedó desierta",
+  duracion: "cuánto dura el contrato",
+  media: "la media que pides",
+  cpv: "el código CPV",
+};
+
+/** Lo que la respuesta no mira de lo que se preguntó, o nada si lo mira todo. */
+export function textoSinCubrir({ sin_cubrir = [] }: Schemas["RespuestaInvestigador"], { texto }: Ficha): string | null {
+  if (sin_cubrir.length === 0) return null;
+  const dichas = sin_cubrir.map((condicion) => SIN_CUBRIR[condicion]);
+  const ultima = dichas.pop();
+  const aviso = `No se ha tenido en cuenta ${dichas.length > 0 ? `${dichas.join(", ")} ni ` : ""}${ultima}.`;
+  const porPalabras = texto?.length && (sin_cubrir.includes("requisitos") || sin_cubrir.includes("fondos_europeos"));
+  return porPalabras ? `${aviso} Las palabras se buscan en el título y la descripción, no en los pliegos.` : aviso;
+}
 
 /** Lo que la respuesta no cubre, siempre con su número. */
 export function textoAviso({ tipo, n, de }: Aviso, salida: SalidaFicha): string {
@@ -271,6 +320,8 @@ export function textoAviso({ tipo, n, de }: Aviso, salida: SalidaFicha): string 
       return `${contratos(n)} sin fecha no ${uno ? "sale" : "salen"} en ningún año.`;
     case "presupuesto_no_declarado":
       return `${contratos(n)} no ${uno ? "declara" : "declaran"} su presupuesto sin IVA y no ${uno ? "suma" : "suman"}.`;
+    case "duracion_desconocida":
+      return `${contratos(n)} ${uno ? "cumple" : "cumplen"} lo demás, pero no ${uno ? "publica" : "publican"} cuánto ${uno ? "dura" : "duran"}.`;
   }
 }
 

@@ -39,6 +39,7 @@ from llm.herramientas import Eleccion, Herramienta, SinEleccion, elegir_herramie
 from llm.prompts import ChatMessage
 from observability.logging import get_logger
 from services import tecnologias_diccionario
+from services.investigador.sin_cubrir import OTRA_MEDIA, sin_cubrir
 from shared.dto import Asunto, Criba, CribaIn, Ficha, PreguntaIn, RespuestaInvestigador
 from shared.geo import NUTS3_TO_CCAA, PROVINCIAS
 from shared.texto import sin_tildes
@@ -143,7 +144,17 @@ _CUANTOS = re.compile(
     r"cost\w+|cuest\w+|pag(?:o|os|an|ar|ado|aron)|millones|monto|num|no de|"
     r"lo (?:adjudicado|licitado))\b"
 )
-_CIFRAS = ("recuento", "suma_adjudicado", "suma_presupuesto", "baja_media")
+_CIFRAS = (
+    "recuento",
+    "suma_adjudicado",
+    "suma_presupuesto",
+    "baja_media",
+    "media_adjudicado",
+    "media_ofertas",
+)
+_MEDIA = re.compile(r"\b(?:medi[ao]s?|promedi\w+)\b")
+_OTRA_MEDIA = re.compile(rf"\b{OTRA_MEDIA}\b")
+_CPV = re.compile(r"\bcpvs?\b|\b\d{8}\b")
 _FECHAS = [c for c in Ficha.model_fields if c.endswith(("_desde", "_hasta"))]
 #: Por su nombre plegado: el campo donde va y cómo se escribe ahí.
 _LUGARES = {alias: ("provincia", p) for p, datos in PROVINCIAS.items() for alias in datos.alias} | {
@@ -484,6 +495,14 @@ def _sin_inventos(ficha: Ficha, pregunta: PreguntaIn) -> Ficha:
         and not se_dice(_POR_ANIOS)
     ):
         cambios["salida"] = vigente.salida
+    if (
+        ficha.salida in ("media_adjudicado", "media_ofertas")
+        and vigente.salida != ficha.salida
+        and (not se_dice(_MEDIA) or se_dice(_OTRA_MEDIA))
+    ):
+        cambios["salida"] = vigente.salida
+    if ficha.cpv != vigente.cpv and not se_dice(_CPV):
+        cambios["cpv"] = vigente.cpv
     ficha = ficha.model_copy(update=cambios)
     if ficha.situacion == "anulada" and not (ficha.publicada_desde or ficha.publicada_hasta):
         # Una anulada no tiene fecha de adjudicación: con ese filtro no saldría ninguna.
@@ -558,6 +577,8 @@ def responder(pregunta: PreguntaIn, traduccion: Traduccion, *, hoy: date) -> Res
         otra_pregunta=traduccion.otra_pregunta,
     )
     if ficha is not None:
+        anteriores = () if traduccion.otra_pregunta else pregunta.anteriores
+        respuesta.sin_cubrir = sin_cubrir(pregunta.frase, anteriores, ficha)
         _ejecutar(respuesta, ficha, pregunta, hoy)
     log.info(
         "investigador.pregunta",
@@ -566,6 +587,7 @@ def responder(pregunta: PreguntaIn, traduccion: Traduccion, *, hoy: date) -> Res
         motivo=respuesta.motivo if respuesta.salida == "palabras" else None,
         asunto=respuesta.asunto,
         campos=sorted(ficha.model_dump(exclude_defaults=True)) if ficha else [],
+        sin_cubrir=respuesta.sin_cubrir,
         ms_ia=traduccion.ms_ia,
         ms_bd=int((time.monotonic() - inicio) * 1000),
         total=respuesta.total,
@@ -595,6 +617,7 @@ def _ejecutar(
         )
     else:
         respuesta.cifras, respuesta.avisos = repo.cifras(ficha, firmes, hoy=hoy)
+    respuesta.avisos += repo.sin_duracion(ficha, firmes, hoy=hoy)
 
 
 def dibujar(peticion: CribaIn, *, hoy: date) -> Criba:

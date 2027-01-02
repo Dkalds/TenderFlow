@@ -282,6 +282,21 @@ to_char(COALESCE(
 """
 
 
+#: Cuánto dura el contrato ``l``, en meses y sin prórrogas: lo que declara o, si no, lo que
+#: hay entre sus fechas. Redondeado, para que 1.095 días sean 36 meses y no 35,98.
+DURACION_MESES_SQL = f"""
+round(COALESCE(
+    CASE WHEN l.duracion_valor > 0 AND {_DURACION_LEGIBLE_SQL} THEN
+        l.duracion_valor::numeric * CASE l.duracion_unidad
+            WHEN 'ANN' THEN 12 WHEN 'MON' THEN 1 WHEN 'DAY' THEN 12 / 365.25
+        END
+    END,
+    NULLIF(GREATEST({fecha_sql("l.fecha_fin")} - {fecha_sql("l.fecha_inicio")}, 0), 0)
+        * 12 / 365.25
+), 1)
+"""
+
+
 def fecha_fin_sql() -> str:
     """Fragmento SQL de fecha de fin efectiva.
 
