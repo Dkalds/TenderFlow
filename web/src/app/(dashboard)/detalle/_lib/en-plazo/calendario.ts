@@ -1,5 +1,6 @@
 /** Los días que se nombran al escribir: «el 15 de enero», «el viernes». Van en días desde 1970. Funciones puras. */
 import { diaDeNumero } from "./filtros";
+import { NUMERO } from "./frase-cifras";
 
 const MESES = "enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre";
 /** Patrones para una expresión regular, sobre texto ya sin tildes ni mayúsculas. */
@@ -18,6 +19,14 @@ const EN_DIAS: readonly (readonly [string, number])[] = [
 ];
 /** En lo que se cuenta un plazo. */
 export const UNIDAD = "(dias?|semanas?|quincenas?|mes(?:es)?|trimestres?|semestres?|anos?)";
+/** «Del mes», «de enero», «de 2026»: de cuándo es «la última semana». */
+export const DE_CUANDO = `(?: del? (?:mes|trimestre|semestre|ano|${MES}|(?:19|20)\\d\\d))`;
+/** «A finales de mes», «el último trimestre de 2026», «en unos días»: un plazo que no se sabe leer. */
+export const TIEMPO =
+  `(?:(?:a |en |de )?(?:(?:principios|comienzos|mediados|final(?:es)?) del? (?:${UNIDAD}|${MES})|fin(?:es)? del? (?!semana)(?:${UNIDAD}|${MES}))` +
+  `|(?:(?:en|de) )?(?:el |l[ao]s? )?(?:primer[oa]?|segund[oa]|tercer[oa]?|cuarto|proxim[oa]s?|ultim[oa]s?) (?:${NUMERO} )?${UNIDAD}` +
+  `|(?:en |dentro de |hace )(?:un par de|unos|unas|pocos|pocas|varios|varias) ${UNIDAD}` +
+  `|(?:un[oa]? |\\d+ )?${UNIDAD} y medi[oa])${DE_CUANDO}*`;
 export const diasDe = (n: number, unidad: string) =>
   Math.round(n * EN_DIAS.find(([nombre]) => unidad.startsWith(nombre))![1]);
 
@@ -55,6 +64,7 @@ export function periodos(hoy: number): (readonly [cuando: string, desde: number,
     ["pasado manana", hoy + 2, hoy + 2],
     ["manana", hoy + 1, hoy + 1],
     ["(?:fin de semana que viene|proximo fin de semana)", domingo + 6, domingo + 7],
+    ["(?:fin de semana pasado|pasado fin de semana)", domingo - 8, domingo - 7],
     ["(?:(?:este|el) |(?<=del ))fin de semana", domingo - 1, domingo],
     ["esta semana", domingo - 6, domingo],
     ["(?:semana que viene|proxima semana)", domingo + 1, domingo + 7],

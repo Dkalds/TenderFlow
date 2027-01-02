@@ -29,8 +29,10 @@ export function InputImporte({
   const [previo, setPrevio] = React.useState(valor);
   if (valor !== previo) {
     setPrevio(valor);
-    // Lo que se está tecleando no se reescribe; lo que cambia desde fuera, sí.
-    if (valor !== undefined && leer(texto) !== valor) setTexto(textoDeImporte(valor));
+    // Lo que se está tecleando no se reescribe; lo que cambia desde fuera, sí, y vaciarlo es una de esas
+    // cosas cuando lo escrito no se entendía: tecleando, ya estaría vacío.
+    const vaciado = valor === null && previo === undefined;
+    if (valor !== undefined && (vaciado || leer(texto) !== valor)) setTexto(textoDeImporte(valor));
   }
   return (
     <Input

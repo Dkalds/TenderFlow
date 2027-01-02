@@ -28,16 +28,22 @@ const LIMITES = [`(${SUELO}) `, `(${TOPE}) `, "()"];
 /** «De 2 a 5», «entre 2 y 5», «2-5». */
 const HASTA = "(?: [ayo] | ?- ?)";
 const OFERTAS = "(?:ofertas?|ofertantes?|licitador(?:es)?|competidor(?:es)?)";
-/** «Garantía de 3 años», «menores de 3 años», «de 0 a 3 años» y «3 años de edad» no son lo que dura el contrato. */
+/** «Garantía mínima de 3 años», «personas de más de 65 años», «cada 2 años»: no es lo que dura el contrato. */
+const DE_OTRA_COSA =
+  "(?:garantias?|experiencia|antiguedad|vida util|edad|mayores|menores|(?:ninos|ninas)|jovenes|alumn[oa]s|personas|cada)" +
+  `(?: (?:de|a|entre|mas|menos|por encima|por debajo|a partir|adicional|total|${SUELO}|${TOPE}))* `;
+/** Tampoco «de 0 a 3 años» ni «3 años de edad». */
 const DURA =
-  "(?<!(?:garantia|experiencia|antiguedad|vida util|edad|mayores|menores) (?:de )?|\\d(?: [ay] | ?- ?))" +
+  `(?<!(?<![a-z])${DE_OTRA_COSA}|\\d(?: [ay] | ?- ?))` +
   "(?:(?:con |de )?(?:una? |la |el )?(?:duracion|(?:plazo de )?ejecucion) (?:de )?|(?:que )?dur[ae]n? |durante |de )?";
 const MESES = "(mes(?:es)?|anos?)(?! (?:y medio|de (?:edad|garantia|experiencia))(?![a-z]))";
 const enMeses = (n: string, unidad: string) => numero(n) * (unidad.startsWith("a") ? 12 : 1);
-const ADMITE = "(?:(?:con|que|sean?|son|tengan?|tienen?|admit[ae]n?|una?|opcion(?: de| a)?|posibilidad de) )*";
+const ADMITE =
+  "(?:(?:con|que|sean?|son|tengan?|tienen?|admit[ae]n?|permit[ae]n?|preve(?:an?|n)?|contempl[ae]n?|llev[ae]n?|una?|" +
+  "opcion(?: de| a)?|posibilidad de) )*";
 
 /** Lo que puede ir detrás de una columna sin dato: «sin procedimiento abierto» habla de los abiertos. */
-const Y_YA = "(?= *(?:$|[,;]|(?:y|e|o|u|ni|en|con|que|pero) ))";
+const Y_YA = "(?= *(?:$|[,;¬]|(?:y|e|o|u|ni|en|con|que|pero) ))";
 /** De qué otra manera se dice que falta. */
 const SIN_ELLA: Partial<Record<Columna, string>> = {
   importe: "presupuesto",
@@ -80,8 +86,13 @@ export function leerColumnas(comer: Comer, filtros: Filtros, plazo: Plazo): Filt
       cuenta(!niega && [Math.min(numero(a), numero(b)), Math.max(numero(a), numero(b))]),
     );
     for (const conLimite of LIMITES) {
-      comer(`(?:con |de |en )?${conLimite}${NUMERO}(?: sol[oa]| unic[oa])? ${cosa}${COLA}`, (niega, limite, n, cola) =>
-        cuenta(tramoDe(numero(n), { niega, limite, cola }, 1)),
+      comer(
+        `(con |de |en )?${conLimite}${NUMERO}( sol[oa]| unic[oa])? ${cosa}${COLA}`,
+        // «Suministro de un lote de mobiliario» no cuenta lotes: «un solo lote» y «con un lote», sí.
+        (niega, con, limite, n, solo, cola) => {
+          const articulo = /^un/.test(n) && !limite && !solo && con !== "con ";
+          return cuenta(!articulo && tramoDe(numero(n), { niega, limite, cola }, 1));
+        },
       );
     }
     comer(`(?:con |en |de )?(?:unic[oa] ${cosa}|${cosa} unic[oa])`, (niega) => cuenta(!niega && [1, 1]));
@@ -91,7 +102,7 @@ export function leerColumnas(comer: Comer, filtros: Filtros, plazo: Plazo): Filt
   for (const d of DIMENSIONES) falta(d, foldText(DIMENSION[d].sinDato).replace(/^sin /, ""));
 
   contar("lotes", "lotes?");
-  comer("(?:divid(?:ir|id[oa]s?) )?((?:con|en|por|ten(?:er|gan?)|tienen?|varios) )*lotes", (niega, lleva) =>
+  comer("(?:divi(?:d[a-z]+|sion|sibles?) )?((?:con|en|por|ten(?:er|gan?)|tienen?|varios) )*lotes", (niega, lleva) =>
     acotar("lotes", niega ? [null, 0] : lleva ? [1, null] : false),
   );
 

@@ -99,8 +99,14 @@ export function CampoFrase({ mesa }: { mesa: Mesa }) {
       // Con los nombres de antes también: un órgano sin ninguna cerrada sigue siendo ese órgano.
       const lectura = leerFrase(frase.texto, juntarTerminos(frase.ya, terminos), hoy, plazo);
       rectificar(sumarLectura(frase.sobre, lectura));
+      if (!lectura.noEntiendo) return;
       // Salvo que ya se esté escribiendo otra cosa.
-      if (lectura.noEntiendo) setFrase((escrita) => escrita || lectura.noEntiendo);
+      setFrase((escrita) => escrita || lectura.noEntiendo);
+      // Mientras llegaban, el campo estaba desactivado y ha perdido el foco. Si ya está en otra parte, ahí se queda.
+      const foco = document.activeElement;
+      if (foco !== campo.current && !foco?.matches("body, h1")) return;
+      setAbierto(true);
+      campo.current?.focus();
     }
   }, [plazo, mesa.cargando, mesa.error, estado.filtros, terminos, hoy, rectificar]);
 
@@ -221,7 +227,8 @@ export function CampoFrase({ mesa }: { mesa: Mesa }) {
                 )}
                 {noEntiendo && (
                   <p>
-                    <span className="font-medium">No entiendo: </span>«{noEntiendo}». Quítalo o dilo de otra manera.
+                    <span className="font-medium">No entiendo: </span>«{noEntiendo}». Quítalo, dilo de otra manera o
+                    ponlo entre comillas para buscarlo tal cual.
                   </p>
                 )}
               </div>

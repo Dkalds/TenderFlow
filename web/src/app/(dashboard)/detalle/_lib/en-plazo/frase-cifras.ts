@@ -29,9 +29,12 @@ export const LETRAS = Object.keys(EN_LETRA).join("|");
 export const NUMERO = `((?<![\\d.,])\\d{1,3}(?:[.,]\\d{1,2})?|${LETRAS})`;
 /** «Mayores de 65 años» no: son personas. Los que dejan fuera su propia cifra van en `SIN_INCLUIR`. */
 export const SUELO =
-  "mas del?|desde|minimo(?: de)?|al menos|a partir del?|por encima del?|superior(?:es)? al?|mayor (?:del?|que)";
-export const TOPE = "menos del?|hasta|maximo(?: de)?|como mucho|por debajo del?|inferior(?:es)? al?|menor (?:del?|que)";
-const SIN_INCLUIR = /^(?:mas|menos|por|superior|inferior|mayor|menor)/;
+  "mas del?|desde|minim[oa](?: de)?|al menos|a partir del?|por encima del?|superior(?:es)? al?|mayor (?:del?|que)|" +
+  // «Que no superen los 2 años» es un tope.
+  "(?:super[ae]n?|(?:excede|exceda)n?(?: del?)?|pas[ae]n? del?|llegu?[ae]n? al?)(?: el| l[ao]s)?";
+export const TOPE =
+  "menos del?|hasta|maxim[oa](?: de)?|como mucho|por debajo del?|inferior(?:es)? al?|menor (?:del?|que)";
+const SIN_INCLUIR = /^(?:mas|menos|por|super|exce|pas|inferior|mayor|menor)/;
 export const COLA = "( o mas| o menos)?";
 
 export const numero = (dicho: string): number => EN_LETRA[dicho] ?? Number(dicho.replace(",", "."));

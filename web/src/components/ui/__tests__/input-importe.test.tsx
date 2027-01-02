@@ -59,6 +59,10 @@ describe("InputImporte", () => {
     rerender(<InputImporte aria-label="Importe" valor={undefined} leer={leer} onCambiar={alCambiar} />);
     expect(campo()).toHaveValue("mucho");
     expect(campo()).toHaveAttribute("aria-invalid", "true");
+    // Quitar el filtro desde fuera se lleva también lo que no se entendía.
+    rerender(<InputImporte aria-label="Importe" valor={null} leer={leer} onCambiar={alCambiar} />);
+    expect(campo()).toHaveValue("");
+    expect(campo()).not.toHaveAttribute("aria-invalid");
   });
 
   it("si el valor cambia desde fuera, el campo lo enseña", () => {
