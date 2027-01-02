@@ -70,9 +70,17 @@ export function Diferido<P extends object>({
   // soltar, el navegador no emite el clic y la pulsación se pierde.
   const [apretado, setApretado] = React.useState(false);
   const traer = React.useCallback(() => setPedido(true), []);
+  const noAbrir = React.useCallback(() => setMontaje((previo) => ({ ...previo, abrirAlMontar: undefined })), []);
   const descargar = pedido || montarYa;
+  const esperandoAbrir = montaje.abrirAlMontar !== undefined && !Real;
 
   React.useEffect(() => alQuedarOcioso(traer), [traer]);
+  React.useEffect(() => {
+    if (!esperandoAbrir) return;
+    // Pulsar otra cosa mientras llega la anula: con un menú por tarjeta se abrirían dos a la vez.
+    document.addEventListener("pointerdown", noAbrir, true);
+    return () => document.removeEventListener("pointerdown", noAbrir, true);
+  }, [esperandoAbrir, noAbrir]);
   React.useEffect(() => {
     if (!descargar || Real) return;
     let vigente = true;
@@ -81,14 +89,16 @@ export function Diferido<P extends object>({
         if (vigente) setReal(() => componente);
       },
       () => {
-        // Sin red: el provisional sigue ahí y el próximo gesto lo reintenta.
-        if (vigente) setPedido(false);
+        // Sin red: el provisional sigue ahí y el próximo gesto lo reintenta, sin abrirse solo.
+        if (!vigente) return;
+        setPedido(false);
+        noAbrir();
       },
     );
     return () => {
       vigente = false;
     };
-  }, [descargar, Real, cargar]);
+  }, [descargar, Real, cargar, noAbrir]);
 
   if (Real && !apretado) return <Real {...props} {...montaje} />;
 
@@ -111,7 +121,7 @@ export function Diferido<P extends object>({
     },
     onBlur: () => {
       setApretado(false);
-      setMontaje((previo) => ({ ...previo, enfocarAlMontar: false }));
+      setMontaje({});
     },
     // Un clic sin puntero (`detail` 0) es Intro o Espacio sobre el botón, o el
     // clic virtual de un lector de pantalla.
