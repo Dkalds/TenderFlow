@@ -65,75 +65,6 @@ export function PasoNif({ dia }: { dia: PrimerDiaEnCurso }) {
   );
 }
 
-export function PasoEmpresa({ dia }: { dia: PrimerDiaEnCurso }) {
-  const { propuesta } = dia;
-  if (!propuesta) return null;
-  return (
-    <div className="space-y-4">
-      <div>
-        <h3 className="font-display text-tf-title font-semibold text-balance">{propuesta.empresa}</h3>
-        <p className="text-tf-body text-muted-foreground tf-tnum">{propuesta.nif}</p>
-      </div>
-      <Nombrar
-        dia={dia}
-        nombre={propuesta.empresa}
-        etiqueta="Así se llamará tu equipo"
-        si="Sí, es mi empresa"
-        no="No es"
-      />
-    </div>
-  );
-}
-
-export function PasoNombre({ dia }: { dia: PrimerDiaEnCurso }) {
-  return <Nombrar dia={dia} nombre="" etiqueta="Nombre de tu empresa" si="Crear mi equipo" no="Volver" />;
-}
-
-/** El nombre se decide aquí: después no se cambia. */
-function Nombrar({
-  dia,
-  nombre: deEntrada,
-  etiqueta,
-  si,
-  no,
-}: {
-  dia: PrimerDiaEnCurso;
-  nombre: string;
-  etiqueta: string;
-  si: string;
-  no: string;
-}) {
-  const [nombre, setNombre] = React.useState(deEntrada);
-  return (
-    <form
-      className="space-y-4"
-      onSubmit={(evento) => {
-        evento.preventDefault();
-        void dia.empezar(nombre.trim());
-      }}
-    >
-      <Field label={etiqueta} htmlFor="primer-nombre">
-        <Input
-          id="primer-nombre"
-          value={nombre}
-          maxLength={200}
-          autoComplete="organization"
-          className="h-11"
-          onChange={(evento) => setNombre(evento.target.value)}
-        />
-      </Field>
-      <div className="flex gap-2">
-        <Button type="submit" className="h-11 flex-1" disabled={!nombre.trim() || dia.ocupada}>
-          {dia.ocupada ? "Creando tu equipo…" : si}
-        </Button>
-        <Button type="button" variant="outline" className="h-11" disabled={dia.ocupada} onClick={dia.volver}>
-          {no}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
 export function PasoEquipo({ dia, organizationId }: { dia: PrimerDiaEnCurso; organizationId: number }) {
   const { user } = useSession();
   const form = useFormCorreos(organizationId, user ? [user] : []);
@@ -151,7 +82,7 @@ export function PasoEquipo({ dia, organizationId }: { dia: PrimerDiaEnCurso; org
     <div className="space-y-4">
       {dia.faltaTraer ? (
         <div role="alert" className="bg-sol/25 text-tf-body space-y-1 rounded-md p-3">
-          <p>Tu equipo está creado, pero no se pudo guardar lo que ha ganado tu empresa.</p>
+          <p>Tu equipo está creado, pero no se pudo guardar todo lo de tu empresa.</p>
           <button
             type="button"
             className={cn(ENLACE, "diana-tactil cursor-pointer")}

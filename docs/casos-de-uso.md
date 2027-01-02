@@ -1078,12 +1078,14 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 - **Quién:** quien solo tiene su espacio personal, o quiere otra organización.
   **Dónde:** Equipo › Empresa.
-- Escribe el NIF y ve el nombre de la empresa y lo que ha ganado. Hasta que la
-  confirma no se crea nada; el nombre se puede cambiar antes, no después.
-- Al confirmarla, la organización nace con ese NIF y, de sus contratos, con sus
-  tecnologías y sus referencias. Sus comunidades y sus CPV no se guardan: dejarían
-  fuera licitaciones que podría ganar.
-- Si con ese NIF no hay contratos ganados, o no quiere darlo, basta el nombre.
+- Escribe el NIF y ve el nombre de la empresa y lo que ha ganado en tecnología.
+  Hasta que la confirma no se crea nada; el nombre se puede cambiar antes, no después.
+- Ve qué vende, qué puede limitar, qué acredita y si es pyme, cada cosa con su
+  casilla y de dónde sale. Se guarda solo lo marcado. Las comunidades y el importe
+  llegan sin marcar: dejarían fuera licitaciones que podría ganar.
+- Antes de confirmar lee qué correos le van a llegar.
+- Si con ese NIF no hay contratos ganados, o no quiere darlo, basta el nombre. Lo
+  que vende lo elige de una lista, o lo deja para luego.
 - Invita ahí mismo a su equipo pegando los correos, o lo deja para luego. Si uno
   falla, dice por qué y se queda para corregirlo.
 - Si los contratos no se pueden guardar, lo dice y se reintenta sin crear la
@@ -1160,7 +1162,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-50** Preguntar por tu trabajo desde tu propio asistente | [test_escenario_asistente_propio.py](../tests/test_escenario_asistente_propio.py) | — | [test_mcp_perfil_cliente.py](../tests/test_mcp_perfil_cliente.py)<br>[test_mcp_perfil_cliente_integration.py](../tests/test_mcp_perfil_cliente_integration.py)<br>[conexiones.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/conexiones.test.tsx) |
 | **CU-51** Ver al entrar qué cierra y qué es mío | — | [recorrido-primeros-pasos.spec.ts](../web/e2e/recorrido-primeros-pasos.spec.ts) | — |
 | **CU-52** Saber a cuántos concursos llega tu empresa | [test_escenario_alcance_empresa.py](../tests/test_escenario_alcance_empresa.py) | — | [empresa-view.test.tsx](../web/src/app/(dashboard)/equipo/_components/empresa/__tests__/empresa-view.test.tsx)<br>[alcance.test.ts](../web/src/app/(dashboard)/equipo/_lib/__tests__/alcance.test.ts) |
-| **CU-53** Dar de alta tu empresa con su NIF | — | [recorrido-primer-dia.spec.ts](../web/e2e/recorrido-primer-dia.spec.ts) | [primer-dia.test.tsx](../web/src/app/(dashboard)/equipo/_components/primer-dia/__tests__/primer-dia.test.tsx) |
+| **CU-53** Dar de alta tu empresa con su NIF | — | [recorrido-primer-dia.spec.ts](../web/e2e/recorrido-primer-dia.spec.ts) | [test_propuesta_de_perfil.py](../tests/test_propuesta_de_perfil.py)<br>[primer-dia.test.tsx](../web/src/app/(dashboard)/equipo/_components/primer-dia/__tests__/primer-dia.test.tsx) |
 | **CU-54** Ver cómo está el mercado de tu tecnología | [test_escenario_mercado.py](../tests/test_escenario_mercado.py) | — | — |
 
 **54 casos**, 54 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).

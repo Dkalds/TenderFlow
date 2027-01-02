@@ -4,10 +4,11 @@
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { Schemas } from "@/lib/api-types";
 import { nombreTecnologia } from "@/lib/tecnologias";
-import { cn, formatNumber } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import type { PrimerDiaEnCurso } from "../../_hooks/use-primer-dia";
 import { fachadaDe } from "../../_lib/alcance";
 import { deCorreo, inicial } from "../../_lib/personas";
+import { contratosEnTexto } from "../../_lib/primer-dia";
 import { Ciudad, Edificio, escalaDe } from "../empresa/ciudad";
 
 const PIE = "text-tf-body flex h-14 flex-col justify-center pr-2";
@@ -67,9 +68,7 @@ function Ganadas({ tecnologias }: { tecnologias: Schemas["TecnologiaDeContratos"
           />
           <span className={PIE}>
             <span className="font-semibold">{nombreTecnologia(tecnologia)}</span>{" "}
-            <span className="text-rail-muted tf-tnum">
-              {ganados === 1 ? "1 contrato" : `${formatNumber(ganados)} contratos`}
-            </span>
+            <span className="text-rail-muted tf-tnum">{contratosEnTexto(ganados)}</span>
           </span>
         </li>
       ))}

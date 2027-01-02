@@ -12,11 +12,13 @@ export function nifLimpio(texto: string): string | null {
   return esNifValido(nif) ? nif : null;
 }
 
+export const contratosEnTexto = (n: number): string => (n === 1 ? "1 contrato" : `${formatNumber(n)} contratos`);
+
 /** Lo que se dice de la empresa que se ha encontrado. De las demás cosas que gane, aquí no se sabe. */
 export function loGanado(contratos: number, importe: number): string {
   if (!contratos) return "No vemos contratos tuyos de tecnología.";
-  const cuantos = contratos === 1 ? "1 contrato" : `${formatNumber(contratos)} contratos`;
-  return `Has ganado ${cuantos} de tecnología${importe ? `: ${formatCompactCurrency(importe)}` : ""}.`;
+  const cuanto = importe ? `: ${formatCompactCurrency(importe)}` : "";
+  return `Has ganado ${contratosEnTexto(contratos)} de tecnología${cuanto}.`;
 }
 
 /** Cómo queda el equipo al acabar: a quién se espera o cuántas personas sois ya. */

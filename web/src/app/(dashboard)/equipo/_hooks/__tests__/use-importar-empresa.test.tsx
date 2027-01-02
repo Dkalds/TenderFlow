@@ -64,6 +64,11 @@ describe("useImportarEmpresa", () => {
     expect(vi.mocked(toast.success).mock.lastCall?.[1]?.description).toBe("2 tecnologías y alerta diaria lista.");
   });
 
+  it("lo demás que se marcó va en el mismo PUT, también sin ninguna tecnología", async () => {
+    const marcado = { ccaas: ["Aragón"], importe_min: 40_000, datos_licitador: { pyme: false } };
+    expect(await importar(marcado)).toEqual([["PUT", "/api/v1/organizations/7/settings", marcado]]);
+  });
+
   it("sin tecnologías no dice que haya una alerta", async () => {
     await importar({ nif: "B87654321" }); // pragma: allowlist secret
     expect(vi.mocked(toast.success).mock.lastCall?.[1]?.description).toBe("NIF B87654321.");

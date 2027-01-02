@@ -16,7 +16,6 @@
 import * as React from "react";
 import { PanelEmpty, PanelError } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Field } from "@/components/ui/field";
 import { InputImporte } from "@/components/ui/input-importe";
 import { MultiSelect } from "@/components/ui/multi-select";
@@ -25,8 +24,8 @@ import { ambitoEnTexto } from "@/hooks/use-ambito-equipo";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { useOrganizationSettings, useUpdateOrganizationSettings } from "@/hooks/use-organization-settings";
 import type { OrganizationSettingsOut } from "@/lib/api-types";
-import { nombreTecnologia } from "@/lib/tecnologias";
 import { toast } from "@/lib/toast";
+import { CasillasTecnologia } from "../casillas-tecnologia";
 
 interface Props {
   organizationId: number;
@@ -107,21 +106,12 @@ function Formulario({ organizationId, canManage, onGuardado, ajustes }: Props & 
             hint="El Radar puntúa todas las licitaciones mientras no haya familias entre las que elegir."
           />
         ) : (
-          <div className="grid gap-x-4 sm:grid-cols-2">
-            {disponibles.map((familia) => (
-              <label key={familia} className="text-tf-body flex min-h-9 cursor-pointer items-center gap-2">
-                <Checkbox
-                  checked={tecnologias.includes(familia)}
-                  disabled={!canManage}
-                  onCheckedChange={(marcada) =>
-                    setTecnologias(marcada ? [...tecnologias, familia] : tecnologias.filter((f) => f !== familia))
-                  }
-                  aria-label={nombreTecnologia(familia)}
-                />
-                {nombreTecnologia(familia)}
-              </label>
-            ))}
-          </div>
+          <CasillasTecnologia
+            familias={disponibles.map((tecnologia) => ({ tecnologia }))}
+            elegidas={tecnologias}
+            onElegir={setTecnologias}
+            disabled={!canManage}
+          />
         )}
       </fieldset>
       <Field label="Dónde" htmlFor={`${id}-ccaa`} hint="Sin ninguna elegida, en toda España.">

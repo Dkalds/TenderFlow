@@ -11,8 +11,11 @@ import { claveReferencia } from "../_lib/borrador";
 export interface PropuestaImportacion {
   nif: string | null;
   razon_social?: string | null;
-  /** Lo único que acota lo que se ve: comunidades y CPV dejarían fuera licitaciones que podría ganar. */
   tecnologias: string[];
+  /** Estos dos, solo si los marca: dejarían fuera licitaciones que podría ganar. Los CPV no se ofrecen. */
+  ccaas?: string[];
+  importe_min?: number;
+  datos_licitador?: { pyme: boolean };
   referencias: Schemas["OrganizationReferencia"][];
 }
 
@@ -56,13 +59,20 @@ export function useImportarEmpresa() {
         throw new Error("No hay organización activa para guardar el perfil.");
       }
 
-      if (propuesta.tecnologias.length > 0) {
-        const { tecnologias = [] } = await fetchWithAuth<Schemas["OrganizationSettingsOut"]>(
-          `/api/v1/organizations/${organizationId}/settings`,
-        );
+      const { ccaas, importe_min, datos_licitador } = propuesta;
+      const conTecnologias = propuesta.tecnologias.length > 0;
+      if (conTecnologias || ccaas || importe_min || datos_licitador) {
+        const { tecnologias = [] } = conTecnologias
+          ? await fetchWithAuth<Schemas["OrganizationSettingsOut"]>(`/api/v1/organizations/${organizationId}/settings`)
+          : {};
         // El PUT solo cambia las claves que lleva: el resto del ámbito se queda como estaba.
         await apiMutate("PUT", `/api/v1/organizations/${organizationId}/settings`, {
-          tecnologias: [...new Set([...tecnologias, ...propuesta.tecnologias])].slice(0, TOPE_TECNOLOGIAS),
+          ...(conTecnologias && {
+            tecnologias: [...new Set([...tecnologias, ...propuesta.tecnologias])].slice(0, TOPE_TECNOLOGIAS),
+          }),
+          ccaas,
+          importe_min,
+          datos_licitador,
         });
       }
 

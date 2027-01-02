@@ -22,7 +22,8 @@ import { nombreCorto } from "../../_lib/personas";
 import { comoQueda, loGanado } from "../../_lib/primer-dia";
 import { ENLACE } from "../personas/ficha-persona";
 import { Calle } from "./calle";
-import { PasoEmpresa, PasoEquipo, PasoHecho, PasoNif, PasoNombre } from "./pasos";
+import { PasoEmpresa } from "./paso-empresa";
+import { PasoEquipo, PasoHecho, PasoNif } from "./pasos";
 
 const TITULO = "primer-dia-titulo";
 const VA_POR: Record<Paso, number> = { nif: 0, empresa: 1, nombre: 1, equipo: 2, hecho: 3 };
@@ -83,10 +84,8 @@ export function PrimerDia({
           <Avance hechos={VA_POR[paso]} />
           {paso === "nif" ? (
             <PasoNif dia={dia} />
-          ) : paso === "empresa" ? (
+          ) : paso === "empresa" || paso === "nombre" ? (
             <PasoEmpresa key={dia.nif} dia={dia} />
-          ) : paso === "nombre" ? (
-            <PasoNombre dia={dia} />
           ) : paso === "equipo" && creada !== null ? (
             <PasoEquipo dia={dia} organizationId={creada} />
           ) : (

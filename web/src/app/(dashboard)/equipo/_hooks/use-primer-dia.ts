@@ -2,10 +2,12 @@
 
 import * as React from "react";
 import { type Organization, useCreateOrganization } from "@/hooks/use-organization";
+import { useOrganizationSettings } from "@/hooks/use-organization-settings";
 import { usePropuestaPorNif } from "../../mi-perfil/_hooks/use-propuesta";
 import { ponerAncla } from "../_lib/ancla";
+import { loConfirmado, type Marcas } from "../_lib/confirmar";
 import type { Invitadas } from "./use-invitations";
-import { deLaPropuesta, type PropuestaImportacion, useImportarEmpresa } from "./use-importar-empresa";
+import { type PropuestaImportacion, useImportarEmpresa } from "./use-importar-empresa";
 import { useAlcance } from "./use-organization-capacidad";
 
 export type Paso = "nif" | "empresa" | "nombre" | "equipo" | "hecho";
@@ -46,6 +48,9 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
 
   const busqueda = usePropuestaPorNif(nif);
   const propuesta = busqueda.data ?? null;
+  // La lista de tecnologías es la misma en todas: con la de entrada no se vacía al crear la nueva.
+  const [deEntrada] = React.useState(organizacion.id);
+  const disponibles = useOrganizationSettings(deEntrada);
   const alcance = useAlcance(ocupada ? null : creada);
   const crear = useCreateOrganization();
   const importar = useImportarEmpresa();
@@ -77,7 +82,8 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
       () => false,
     );
 
-  const empezar = async (nombre: string) => {
+  /** Guarda lo que quedó marcado, y nada más. */
+  const empezar = async (nombre: string, marcas: Marcas) => {
     onMarcha("creando");
     cambiar({ ocupada: true });
     let id: number;
@@ -93,8 +99,9 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
     cambiar({ creada: id });
     // Ya existe: recargar aquí no puede volver a ofrecer crearla.
     ponerAncla("");
-    const suyo = propuesta ? deLaPropuesta(propuesta) : { nif, razon_social: nombre, tecnologias: [], referencias: [] };
-    const entro = suyo.nif === null || (await traer(id, suyo));
+    const suyo = loConfirmado(nif, nombre, propuesta, marcas);
+    const hayAlgo = suyo.nif !== null || suyo.tecnologias.length > 0;
+    const entro = !hayAlgo || (await traer(id, suyo));
     setEstado((antes) => (antes.creada === id ? { ...antes, ocupada: false, porTraer: entro ? null : suyo } : antes));
   };
 
@@ -102,6 +109,7 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
     paso,
     nif,
     propuesta,
+    disponibles,
     alcance,
     buscando: nif !== null && busqueda.isPending,
     noSePudoBuscar: busqueda.isError,
