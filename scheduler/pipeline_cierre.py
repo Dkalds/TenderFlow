@@ -290,11 +290,17 @@ def _cierre_por_cola(*, lane: str) -> dict[str, str]:
         except Exception as exc:
             log.exception("pipeline_step_failed", step=nombre, tier=STEP_TIER.get(nombre))
             results[nombre] = estado_del_fallo(exc)
-            fail(job.id, f"{type(exc).__name__}: {exc}", intentos=job.intentos, terminal=True)
+            fail(
+                job.id,
+                f"{type(exc).__name__}: {exc}",
+                intentos=job.intentos,
+                terminal=True,
+                reclamado=job.locked_at,
+            )
             _notify_step_failure(nombre, exc)
             continue
         results[nombre] = str((resultado or {}).get("estado") or STEP_OK)
-        ack(job.id, resultado)
+        ack(job.id, resultado, reclamado=job.locked_at)
 
     # No debería pasar —esta cola solo la consume este proceso; el worker filtra
     # por tipo—, pero un paso sin resultado desaparecería del resumen sin que

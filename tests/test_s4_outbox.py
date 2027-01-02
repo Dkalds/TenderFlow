@@ -291,12 +291,23 @@ def test_el_aviso_de_un_plazo_caduca_a_las_48_horas_si_su_fecha_esta_encima(
 
 def test_el_despachador_saca_de_la_cola_los_eventos_sin_canal(tmp_db):
     """``cache.invalidated`` y compañía se escriben con ``append_event``, que no
-    valida; sin esta rama la cola crecería con filas que nadie va a repartir."""
+    valida; sin sellarlos la cola crecería con filas que nadie va a repartir."""
     append_event("cache.invalidated", "global", "cache", {})
     assert count_pending_events() == 1
     resultado = event_dispatch.dispatch_pending()
     assert (resultado.ignorados, resultado.procesados) == (1, 0)
     assert count_pending_events() == 0
+
+
+def test_los_eventos_sin_canal_no_gastan_el_lote_de_los_avisos(repartidos):
+    for _ in range(5):
+        append_event("cache.invalidated", "global", "cache", {})
+    _encolar_oportunidades(None, 1)
+
+    resultado = event_dispatch.dispatch_pending(1)
+
+    assert repartidos == [None]
+    assert (resultado.ignorados, resultado.procesados, count_pending_events()) == (5, 1, 0)
 
 
 # ── Ciclo de vida de una oportunidad: `pursuit.created/state_changed/decided` ──
