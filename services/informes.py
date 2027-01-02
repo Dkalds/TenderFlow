@@ -116,8 +116,8 @@ class InformeSemanal:
     vencimientos: list[Vencimiento] = field(default_factory=list)
     #: El año natural frente a su objetivo, con la cuenta de Dirección.
     anio: ObjetivoAnual | None = None
-    #: En cuánto acabaría el año. ``None`` cuando Dirección tampoco lo dice: sin
-    #: cierres suficientes, con el objetivo cumplido o sin nada previsto que sumar.
+    #: En cuánto acabaría el año. ``None`` cuando el Resultado de Dirección tampoco lo dice:
+    #: sin cierres suficientes, con el objetivo cumplido o sin nada previsto que sumar.
     fin_previsto_eur: float | None = None
     #: Presentadas que nadie ha cerrado todavía. Foto de hoy, sin ventana.
     presentadas_sin_resultado: int = 0

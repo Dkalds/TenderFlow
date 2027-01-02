@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from html import escape
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -23,7 +24,13 @@ from observability.mailer import (
     texto_desde_html,
 )
 from scheduler.jobs.informes_programados import TIPO_AVISO, _destinatarios, ejecutar
-from services.informes import DIAS_VENCIMIENTO, construir, render_html, render_pdf
+from services.informes import (
+    DIAS_VENCIMIENTO,
+    construir,
+    render_html,
+    render_pdf,
+    vista_previa,
+)
 from shared.dates import hoy_peninsular
 from shared.dto import ReportScheduleOut
 from tests.escenarios import sembrar_licitacion
@@ -147,6 +154,7 @@ def test_un_cierre_fechado_en_el_pasado_sale_la_semana_en_que_se_registra(
 
 
 def test_el_informe_dice_como_va_el_anio_y_que_espera_resultado(equipo: tuple[int, int]) -> None:
+    """CU-24: el correo y su vista previa, con las cifras de Dirección."""
     ganada = {"status": "won", "outcome": "won", "closed_at": "2026-03-02T00:00:00+00:00"}
     _pursuit(equipo, "ANI-1", **ganada, awarded_amount_eur=250_000)
     _pursuit(equipo, "ANI-2", **ganada)
@@ -167,6 +175,10 @@ def test_el_informe_dice_como_va_el_anio_y_que_espera_resultado(equipo: tuple[in
     assert "Acabarías en 250.050 €" in texto_desde_html(
         render_html(construir(equipo[1], ahora=AHORA))
     )
+    with patch("services.informes.construir", partial(construir, ahora=AHORA)):
+        vista = vista_previa(*equipo)
+    assert (vista.anio, vista.objetivo_eur, vista.ganado_anio_eur) == (2026, 1_000_000, 250_000)
+    assert (vista.ganadas_sin_importe, vista.fin_previsto_eur) == (1, 250_050)
 
 
 @pytest.mark.parametrize(

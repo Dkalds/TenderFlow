@@ -165,6 +165,24 @@ def test_corregir_el_objetivo_del_anio_pasado_no_toca_ningun_otro(equipo, anteri
     assert cuantas == 3  # una por corrección, con su año
 
 
+def test_dos_personas_cambiando_dos_anios_no_se_pisan(equipo, monkeypatch) -> None:
+    """Otra guarda el de este año justo antes de que se escriba el del pasado."""
+    este = hoy_peninsular().year
+    equipo.guardar(objetivo_anual_eur=1_000_000)
+    escribir = OrganizationRepository.update_settings
+
+    def con_otra_por_medio(repo, org, patch, **kwargs) -> Any:
+        otra = {"objetivo_anual_eur": 3e6, "objetivos_por_anio": {str(este): 3e6}}
+        escribir(repo, org, otra)
+        return escribir(repo, org, patch, **kwargs)
+
+    monkeypatch.setattr(OrganizationRepository, "update_settings", con_otra_por_medio)
+    vigente = equipo.guardar(objetivo_anual_eur=900_000, objetivo_anio=este - 1)
+    assert vigente["objetivo_anual_eur"] == 3e6
+    guardado = OrganizationRepository().get_settings(equipo.org)
+    assert [objetivo_del_anio(guardado, a) for a in (este - 1, este)] == [900_000, 3e6]
+
+
 def test_un_extremo_del_rango_se_compara_con_el_otro_guardado(equipo) -> None:
     """Un rango al revés guardado haría ilegible la configuración entera."""
     equipo.guardar(importe_max=100_000, cpvs=["72"])
