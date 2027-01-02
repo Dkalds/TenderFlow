@@ -58,9 +58,12 @@ export const PALABRAS_VACIAS: ReadonlySet<string> = new Set(
     "cerradas cerrados cerraron se adjudicadas adjudicados adjudicaron publicadas publicados publicaron " +
     "euros eur € cierran cierren cierra cierre plazo antes hasta desde sobre entre tambien sea sean este esten " +
     "nada busco quiero dame ver contar me interesa interesan incluya incluyan incluyendo incluidas " +
-    "presupuesto importe valor superior inferior procedimiento"
+    "presupuesto importe valor superior inferior procedimiento tenga tengan tiene tienen si " +
+    "excepcion aparte distinta distintas distinto distintos descarta descartar evita evitar nunca ningun ninguna ninguno"
   ).split(" "),
 );
+/** Si una palabra dice algo por sí sola. */
+export const dice = (palabra: string): boolean => !PALABRAS_VACIAS.has(palabra) && /[a-z\d]/.test(palabra);
 
 /** Un valor que completa el final de la frase, y desde dónde lo sustituye: «SAP en Mad» → Madrid. */
 export interface Propuesta {
