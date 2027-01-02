@@ -48,6 +48,9 @@ const RECURSOS_PUBLICOS = [
   "/robots.txt",
   "/sitemap",
   "/manifest.webmanifest",
+  // El navegador lo vuelve a pedir por su cuenta, también con la sesión caducada: con un
+  // 307 a `/login` dejaría de actualizarse.
+  "/sw.js",
   "/opengraph-image",
   "/twitter-image",
   "/icon",
@@ -116,6 +119,9 @@ function buildCsp(nonce: string | null): string {
     "img-src 'self' data: https://lh3.googleusercontent.com",
     "font-src 'self' data:",
     `connect-src 'self'${liveDev}`,
+    // El service worker de los avisos (`public/sw.js`). Sin ella rige `script-src`, y que
+    // 'strict-dynamic' lo deje pasar dependería de cada navegador (Chrome sí).
+    "worker-src 'self'",
     "frame-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",

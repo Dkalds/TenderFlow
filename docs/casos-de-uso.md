@@ -1101,6 +1101,22 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - De cada cifra de lo que está en plazo sale a Licitaciones con esos mismos filtros, y
   de un órgano, a su ficha.
 
+### CU-62 — Recibir los avisos en el móvil y el ordenador
+
+- **Quién:** cualquier usuario. **Dónde:** Mi perfil › Avisos › «En este dispositivo».
+- Lo activa en cada móvil u ordenador donde lo quiere. El navegador solo pide permiso al
+  pulsar. Si lo tiene bloqueado, o en un iPhone sin la web en la pantalla de inicio, lee
+  ahí mismo cómo arreglarlo.
+- Se manda uno de prueba y ve cómo llega.
+- Le suena lo que entra en su campana y pide hacer algo: un plazo suyo que se acerca,
+  licitaciones nuevas de sus alertas, una mención, una oportunidad que le asignan y la
+  adjudicación de una suya. Lo que apaga en la campana no suena, y en pausa solo los
+  plazos que nadie releva.
+- Cada cosa suena una vez. Lo que coincide llega en un solo aviso y de noche espera a la
+  mañana.
+- El aviso no dice de qué expediente ni de qué organización es. Al pulsarlo se abre.
+- Lo desactiva ahí, o cerrando la sesión en ese dispositivo.
+
 ## Trazabilidad
 
 <!-- trazabilidad: generado por scripts/check_casos_uso.py — no editar a mano -->
@@ -1161,7 +1177,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-52** Saber a cuántos concursos llega tu empresa | [test_escenario_alcance_empresa.py](../tests/test_escenario_alcance_empresa.py) | — | [empresa-view.test.tsx](../web/src/app/(dashboard)/equipo/_components/empresa/__tests__/empresa-view.test.tsx)<br>[alcance.test.ts](../web/src/app/(dashboard)/equipo/_lib/__tests__/alcance.test.ts) |
 | **CU-53** Dar de alta tu empresa con su NIF | — | [recorrido-primer-dia.spec.ts](../web/e2e/recorrido-primer-dia.spec.ts) | [primer-dia.test.tsx](../web/src/app/(dashboard)/equipo/_components/primer-dia/__tests__/primer-dia.test.tsx) |
 | **CU-54** Ver cómo está el mercado de tu tecnología | [test_escenario_mercado.py](../tests/test_escenario_mercado.py) | — | — |
+| **CU-62** Recibir los avisos en el móvil y el ordenador | [test_escenario_avisos_push.py](../tests/test_escenario_avisos_push.py) | — | [sw.test.ts](../web/src/__tests__/sw.test.ts)<br>[este-dispositivo.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/avisos/__tests__/este-dispositivo.test.tsx) |
 
-**54 casos**, 54 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**55 casos**, 55 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

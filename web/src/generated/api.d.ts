@@ -4163,6 +4163,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/notification-preferences/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Recibir los avisos en este dispositivo
+         * @description Da de alta el navegador de esta sesión. Idempotente; cerrar la sesión lo da de baja.
+         */
+        put: operations["put_dispositivo_push_api_v1_me_notification_preferences_push_put"];
+        post?: never;
+        /**
+         * Dejar de recibir los avisos en este dispositivo
+         * @description Da de baja el navegador de esta sesión; los demás siguen igual.
+         */
+        delete: operations["delete_dispositivo_push_api_v1_me_notification_preferences_push_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/notification-preferences/push/prueba": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enviarme un aviso de prueba a este dispositivo
+         * @description Manda un aviso a este dispositivo, sin nada de la cuenta ni del mercado.
+         */
+        post: operations["post_push_de_prueba_api_v1_me_notification_preferences_push_prueba_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/notification-preferences/repaso": {
         parameters: {
             query?: never;
@@ -11555,6 +11599,27 @@ export interface components {
             user_id: number;
         };
         /**
+         * DispositivoPush
+         * @description Lo que da ``PushManager.subscribe`` en el navegador.
+         */
+        DispositivoPush: {
+            /**
+             * Auth
+             * @description Secreto del navegador, en base64url
+             */
+            auth: string;
+            /**
+             * Endpoint
+             * @description Dirección de su servicio push
+             */
+            endpoint: string;
+            /**
+             * P256Dh
+             * @description Clave pública del navegador, en base64url
+             */
+            p256dh: string;
+        };
+        /**
          * DlqDescarte
          * @description Resultado de cerrar una entrada sin reintentarla.
          */
@@ -15999,6 +16064,11 @@ export interface components {
             entrega?: components["schemas"]["EntregaDeAvisos"];
             /** Items */
             items?: components["schemas"]["NotificationPreference"][];
+            /**
+             * Push Clave Publica
+             * @description Clave VAPID para activar los avisos en un navegador; `null` si no los hay
+             */
+            push_clave_publica?: string | null;
             /** Tipos */
             tipos?: components["schemas"]["NotificationTypeOut"][];
         };
@@ -19171,6 +19241,17 @@ export interface components {
             importe: number;
             /** Provincia */
             provincia: string;
+        };
+        /**
+         * PruebaDePush
+         * @description Si el aviso de prueba salió.
+         */
+        PruebaDePush: {
+            /**
+             * Enviado
+             * @description `false` si el servicio push del navegador no lo aceptó
+             */
+            enviado: boolean;
         };
         /**
          * PruebaDeResumen
@@ -35190,6 +35271,159 @@ export interface operations {
                 };
             };
             /** @description En dos semanas no le habría llegado ningún aviso */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Demasiadas pruebas en la última hora */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    put_dispositivo_push_api_v1_me_notification_preferences_push_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DispositivoPush"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Esta instalación no tiene avisos push */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description El servicio push del navegador no es de los admitidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    delete_dispositivo_push_api_v1_me_notification_preferences_push_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    post_push_de_prueba_api_v1_me_notification_preferences_push_prueba_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PruebaDePush"];
+                };
+            };
+            /** @description Este dispositivo no tiene los avisos activados, o han caducado */
             409: {
                 headers: {
                     [name: string]: unknown;
