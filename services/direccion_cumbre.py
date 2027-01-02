@@ -67,8 +67,9 @@ class CumbreAnual(BaseModel):
     #: ninguna etapa tiene base para medirla.
     fin_historico_eur: float | None = Field(default=None, ge=0)
     #: Importe que habría que presentar además, y que se resolviera este año, para
-    #: llegar al objetivo ganando la parte que se viene ganando. ``None`` sin
-    #: objetivo, si ya se llega o si no hay base para saber qué parte se gana.
+    #: llegar al objetivo ganando la parte que se viene ganando: se cuenta desde
+    #: ``fin_historico_eur``. ``None`` sin objetivo, si así ya se llega o si no hay
+    #: base para saber qué parte se gana.
     por_presentar_eur: float | None = Field(default=None, gt=0)
 
 
@@ -201,15 +202,12 @@ def cumbre_anual(
         ),
         fin_previsto_eur=fin_previsto,
         fin_historico_eur=fin_historico,
-        por_presentar_eur=_por_presentar(
-            objetivo.objetivo_eur, fin_previsto, fin_historico, probabilidades
-        ),
+        por_presentar_eur=_por_presentar(objetivo.objetivo_eur, fin_historico, probabilidades),
     )
 
 
 def _por_presentar(
     objetivo: float | None,
-    fin_previsto: float,
     fin_historico: float | None,
     probabilidades: Sequence[ProbabilidadEtapa],
 ) -> float | None:
@@ -219,9 +217,7 @@ def _por_presentar(
     nuevo al ritmo real y dar lo ya presentado por ganado a otro se quedaría corto.
     """
     observada = next((p.observada for p in probabilidades if p.etapa == "submitted"), None)
-    if objetivo is None or fin_historico is None or not observada:
-        return None
-    if max(fin_previsto, fin_historico) >= objetivo:
+    if objetivo is None or fin_historico is None or not observada or fin_historico >= objetivo:
         return None
     return round((objetivo - fin_historico) * 100 / observada, 2)
 

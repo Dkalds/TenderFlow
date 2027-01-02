@@ -528,7 +528,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - **Resultado** empieza por el año: cuánto lleva ganado, contrato a contrato,
   frente a su objetivo y al año pasado a estas fechas, y en cuánto acabaría con
   lo previsto. Marca una oferta presentada y ve cuánto le faltaría si la gana. Si
-  con lo presentado no llega, ve cuánto más tiene que presentar.
+  ganando como hasta ahora no llega, ve cuánto más tiene que presentar.
 - Pasa al año anterior y lo ve cerrado: lo ganado, y si cumplió el objetivo que
   tenía entonces. Cambiar el objetivo de un año no toca el de los anteriores.
 - Debajo, cuánto, dónde y por qué no gana en el periodo, sin contar como pérdida

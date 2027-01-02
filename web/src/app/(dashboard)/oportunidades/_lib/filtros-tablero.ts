@@ -35,7 +35,7 @@ export interface FiltrosTablero {
   responsable: string;
   plazo: PursuitPlazo | "todos";
   accion: PursuitAccion | "todas";
-  importe: "todos" | "sin_importe";
+  importe: "todos" | "sin_importe" | "presentadas_sin_importe";
 }
 
 /** Los que se escriben en la URL. El texto no: es lo que se está tecleando. */
@@ -70,10 +70,11 @@ export const ACCIONES: { value: FiltrosTablero["accion"]; label: string }[] = [
   { value: "vencida", label: "Acción vencida" },
 ];
 
-/** Las que Dirección no puede sumar: cuenta las mismas que «N abiertas sin importe». */
+/** Las que Dirección no puede sumar: las mismas que sus dos cifras, la de abiertas y la de presentadas. */
 export const IMPORTES: { value: FiltrosTablero["importe"]; label: string }[] = [
   { value: "todos", label: "Cualquier importe" },
   { value: "sin_importe", label: "Sin importe comparable" },
+  { value: "presentadas_sin_importe", label: "Presentadas sin importe" },
 ];
 
 /** Cuántos filtros están puestos. */
@@ -99,6 +100,7 @@ export function consultaDelTablero(filtros: FiltrosTablero): PursuitFilters {
   if (filtros.plazo !== "todos") consulta.plazo = filtros.plazo;
   if (filtros.accion !== "todas") consulta.accion = filtros.accion;
   if (filtros.importe !== "todos") consulta.sin_importe = true;
+  if (filtros.importe === "presentadas_sin_importe") consulta.status = "submitted";
   return consulta;
 }
 

@@ -710,7 +710,9 @@ class TestCumbre:
         ("objetivo", "por_presentar"),
         [
             pytest.param(1_200_000, 2_000_000, id="faltan-600k-ganando-el-30"),
-            pytest.param(900_000, None, id="lo-previsto-ya-llega"),
+            # Lo previsto (al 60 %) deja el año en 900.000 €, pero ganando como siempre no.
+            pytest.param(900_000, 1_000_000, id="lo-previsto-llega-y-el-historico-no"),
+            pytest.param(600_000, None, id="ganando-como-siempre-ya-llega"),
             pytest.param(None, None, id="sin-objetivo"),
         ],
     )

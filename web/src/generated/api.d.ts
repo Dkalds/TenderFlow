@@ -16316,6 +16316,8 @@ export interface components {
             tareas: number[];
             /** Titulo */
             titulo: string;
+            /** Version */
+            version: number;
         };
         /**
          * OfertaPulso

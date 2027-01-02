@@ -142,23 +142,23 @@ describe("Dirección › Resultado", () => {
     pintarCuadro({ cumbre: { ...CUMBRE, presentadas_sin_importe: 2 }, objetivo: OBJETIVO });
     expect(await screen.findByRole("link", { name: "A 2 más les falta el importe" })).toHaveAttribute(
       "href",
-      "/oportunidades?importe=sin_importe",
+      "/oportunidades?importe=presentadas_sin_importe",
     );
     cleanup();
     pintarCuadro({ cumbre: { ...CUMBRE, presentadas: [], presentadas_sin_importe: 1 }, objetivo: OBJETIVO });
     expect(await screen.findByText("Una oferta espera resultado y no tiene importe.")).toBeInTheDocument();
-    expect(destino("Ponle el importe")).toBe("/oportunidades?importe=sin_importe");
+    expect(destino("Ponle el importe")).toBe("/oportunidades?importe=presentadas_sin_importe");
   });
 
   it("dice cuánto hay que presentar para llegar, salvo sin cierres con los que saberlo", async () => {
     const extra = {
-      cumbre: { ...CUMBRE, por_presentar_eur: 2000000 },
+      cumbre: { ...CUMBRE, fin_historico_eur: 400000, por_presentar_eur: 2000000 },
       objetivo: { ...OBJETIVO, objetivo_eur: 1000000 },
     };
     pintarCuadro(extra);
     expect(
-      await screen.findByText(/^Si ganas como siempre, para llegar tienes que presentar otros 2 M\s?€/),
-    ).toHaveTextContent(/que se decidan en 2026\.$/);
+      await screen.findByText(/^Si ganas como siempre, te quedas en 400\.000\s€: para llegar tienes que presentar/),
+    ).toHaveTextContent(/presentar otros 2\sM\s€ que se decidan en 2026\.$/);
     // Ni ganando la que queda se llega: no decide el año.
     expect(screen.getByText("Una oferta espera resultado. ¿La ganas?")).toBeInTheDocument();
     cleanup();
@@ -746,6 +746,7 @@ describe("Dirección › Equipo", () => {
     ) => ({
       pursuit_id,
       responsable_user_id,
+      version: 4,
       cliente,
       titulo: `Servicio para ${cliente}`,
       horas,
@@ -797,7 +798,7 @@ describe("Dirección › Equipo", () => {
 
     it("dice a quién le sobra, propone lo que cabe en otra persona y pasa la oferta con sus tareas, con vuelta atrás", async () => {
       apiGet.mockResolvedValue(conReparto([ana, marta, irene]));
-      apiMutate.mockResolvedValue({});
+      apiMutate.mockResolvedValue({ version: 5 });
       renderPage();
 
       expect(
@@ -816,7 +817,7 @@ describe("Dirección › Equipo", () => {
         "PATCH /api/v1/pursuits/5/tasks/51",
         "PATCH /api/v1/pursuits/5/tasks/52",
       ]);
-      expect(apiMutate.mock.calls[0][2]).toEqual({ responsible_user_id: 3 });
+      expect(apiMutate.mock.calls[0][2]).toEqual({ responsible_user_id: 3, expected_version: 4 });
       expect(apiMutate.mock.calls[1][2]).toMatchObject({ responsable_user_id: 3 });
       expect(await screen.findByRole("button", { name: /^Renfe.*La lleva Irene$/ })).toHaveAttribute(
         "aria-pressed",
@@ -826,7 +827,8 @@ describe("Dirección › Equipo", () => {
       apiMutate.mockClear();
       exito.mock.calls[0][1].action.onClick();
       await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(3));
-      expect(apiMutate.mock.calls[0][2]).toEqual({ responsible_user_id: 1 });
+      // Con la versión que dejó el cambio: si alguien la ha movido después, no se pisa.
+      expect(apiMutate.mock.calls[0][2]).toEqual({ responsible_user_id: 1, expected_version: 5 });
       expect(apiMutate.mock.calls[2][2]).toMatchObject({ responsable_user_id: 1 });
     });
 
@@ -863,6 +865,22 @@ describe("Dirección › Equipo", () => {
       expect(exito).not.toHaveBeenCalled();
     });
 
+    it("si falla a medias, deja la oferta como estaba", async () => {
+      apiGet.mockResolvedValue(conReparto([ana, irene]));
+      // Pasan el responsable y la primera tarea; la segunda la ha borrado alguien.
+      apiMutate.mockResolvedValueOnce({ version: 5 }).mockResolvedValueOnce({});
+      apiMutate.mockRejectedValueOnce(new ApiError(404, "Not Found")).mockResolvedValue({ version: 6 });
+      renderPage();
+
+      fireEvent.click(within(await screen.findByRole("group", { name: "Pasar esta oferta a" })).getByText("Irene"));
+      await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(5));
+      expect(apiMutate.mock.calls.slice(3).map(([, ruta, cuerpo]) => [ruta.split("?")[0], cuerpo])).toEqual([
+        ["/api/v1/pursuits/5", { responsible_user_id: 1, expected_version: 5 }],
+        ["/api/v1/pursuits/5/tasks/51", expect.objectContaining({ responsable_user_id: 1 })],
+      ]);
+      expect(exito).not.toHaveBeenCalled();
+    });
+
     it("lo que no lleva nadie va primero, y deshacer lo deja sin nadie otra vez", async () => {
       apiGet.mockResolvedValue(conReparto([irene], [{ ...renfe, responsable_user_id: null }]));
       apiMutate.mockResolvedValue({});
@@ -880,7 +898,7 @@ describe("Dirección › Equipo", () => {
       apiMutate.mockClear();
       exito.mock.calls[0][1].action.onClick();
       await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(3));
-      expect(apiMutate.mock.calls[0][2]).toEqual({ responsible_user_id: null });
+      expect(apiMutate.mock.calls[0][2]).toMatchObject({ responsible_user_id: null });
       expect(apiMutate.mock.calls[1][2]).toMatchObject({ limpiar_responsable: true });
     });
 

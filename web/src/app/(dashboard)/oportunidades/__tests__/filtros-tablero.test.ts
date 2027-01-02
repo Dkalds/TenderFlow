@@ -41,6 +41,11 @@ describe("filtros del tablero", () => {
       accion: "sin_accion",
       sin_importe: true,
     });
+    expect(consultaDelTablero({ ...FILTROS_VACIOS, importe: "presentadas_sin_importe" })).toEqual({
+      limit: TOPE_TABLERO,
+      sin_importe: true,
+      status: "submitted",
+    });
   });
 });
 

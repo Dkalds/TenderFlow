@@ -205,7 +205,7 @@ def test_la_carga_proxima_suma_por_persona_y_oferta_lo_que_hay_que_terminar():
     )
     responsables = {5: 2, 7: 99}  # Luis, y alguien que ya no está en el equipo
     carga = carga_proxima(
-        plan, lunes, {i: (f"Oferta {i}", "Adif", responsables.get(i)) for i in range(5, 10)}
+        plan, lunes, {i: (f"Oferta {i}", "Adif", responsables.get(i), i) for i in range(5, 10)}
     )
     ana, luis = carga.personas
     assert carga.hasta == date(2026, 11, 8)
@@ -218,7 +218,11 @@ def test_la_carga_proxima_suma_por_persona_y_oferta_lo_que_hay_que_terminar():
         (7, 6, 28, [4]),
     ]
     assert [o.faltarian for o in ana.ofertas] == [11, 0, 9]
-    assert [o.responsable_user_id for o in ana.ofertas] == [None, 2, None]
+    assert [(o.responsable_user_id, o.version) for o in ana.ofertas] == [
+        (None, 6),
+        (2, 5),
+        (None, 7),
+    ]
     # Sin horas declaradas no se sabe si está libre.
     assert (luis.disponibles, luis.libres, luis.ofertas) == (None, None, [])
     assert [(o.pursuit_id, o.horas, sorted(o.tareas)) for o in carga.sin_asignar] == [
@@ -238,7 +242,7 @@ def _proxima(horas_semanales: dict[int, int], tareas, cierres, hoy=date(2026, 10
         tareas,
         cierres,
     )
-    return carga_proxima(plan, hoy, dict.fromkeys(cierres, ("Oferta", None, None)))
+    return carga_proxima(plan, hoy, dict.fromkeys(cierres, ("Oferta", None, None, 1)))
 
 
 def test_no_esta_libre_quien_ya_reserva_estas_semanas_para_una_oferta_posterior():

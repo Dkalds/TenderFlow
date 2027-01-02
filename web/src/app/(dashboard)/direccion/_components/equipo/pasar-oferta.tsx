@@ -15,6 +15,23 @@ import { toast } from "@/lib/toast";
 import { cn, formatNumber } from "@/lib/utils";
 import { cabe, cierra, horas, nombreOferta, type Bloque, type Columna, type Persona } from "../../_lib/equipo";
 
+/** Un cambio. Sin `destino`, vuelve a quien lo tenía; a quien ya no está en el equipo no se puede. */
+type Paso = (destino?: number) => Promise<unknown>;
+
+/** Da los pasos en orden hasta que uno falle y dice cuántos dio. El fallo lo avisa el global de mutaciones. */
+async function dar(pasos: Paso[], destino?: number): Promise<number> {
+  let hechos = 0;
+  try {
+    for (const paso of pasos) {
+      await paso(destino);
+      hechos += 1;
+    }
+  } catch {
+    return hechos;
+  }
+  return hechos;
+}
+
 export function PasarOferta({
   bloque,
   columna,
@@ -38,38 +55,50 @@ export function PasarOferta({
   const deOtra = ({ responsable_user_id: lleva }: Bloque["ofertas"][number]) =>
     lleva != null && lleva !== columna.user_id;
   const lleva = unica && deOtra(unica) ? personas.find((p) => p.user_id === unica.responsable_user_id) : undefined;
+  const ajenas = ofertas.filter(deOtra).length;
+  const deQuien = columna.user_id == null ? "no son de nadie" : `son de ${columna.nombre}`;
 
-  /** Sin `destino`, cada cosa vuelve a quien la tenía. */
-  const asignar = async (destino?: number): Promise<boolean> => {
-    const deTareas = destino ?? columna.user_id;
+  /** Lo que hay que cambiar en una oferta, petición a petición. */
+  const pasosDe = (oferta: Bloque["ofertas"][number]): Paso[] => {
+    const { pursuit_id: pursuitId, responsable_user_id: antes = null, tareas } = oferta;
+    let { version } = oferta;
+    const responsable: Paso = async (destino) => {
+      // Con la versión no se pisa a quien la haya movido mientras tanto, tampoco al deshacer.
+      const cambio = { responsible_user_id: destino ?? antes, expected_version: version };
+      ({ version } = await mover.mutateAsync({ id: pursuitId, ...cambio }));
+    };
     // shortcut: una petición por tarea, hasta que haya ofertas con decenas; entonces, un endpoint que las pase de una vez.
-    for (const oferta of ofertas) {
-      const { pursuit_id: pursuitId, responsable_user_id: antes = null, tareas } = oferta;
-      try {
-        if (!deOtra(oferta)) await mover.mutateAsync({ id: pursuitId, responsible_user_id: destino ?? antes });
-        for (const taskId of tareas) {
-          await actualizar.mutateAsync({
+    const deTareas = tareas.map<Paso>(
+      (taskId) =>
+        (destino = columna.user_id ?? undefined) =>
+          actualizar.mutateAsync({
             pursuitId,
             taskId,
-            ...(deTareas == null ? { limpiar_responsable: true } : { responsable_user_id: deTareas }),
-          });
-        }
-      } catch {
-        // El fallo lo avisa el global de mutaciones; lo que ya pasó se ve en el dibujo.
-        return false;
-      }
-    }
-    return true;
+            ...(destino == null ? { limpiar_responsable: true } : { responsable_user_id: destino }),
+          }),
+    );
+    return deOtra(oferta) ? deTareas : [responsable, ...deTareas];
   };
   const pasarA = (persona: Persona) =>
     pasar(async () => {
-      if (!(await asignar(persona.user_id))) return;
+      const pasos = ofertas.flatMap(pasosDe);
+      const hechos = await dar(pasos, persona.user_id);
+      if (hechos < pasos.length) {
+        // O pasa entera o se queda como estaba.
+        await dar(pasos.slice(0, hechos));
+        return;
+      }
       onPasada(persona.user_id);
       // El botón pulsado desaparece: ya la lleva esa persona.
       titular.current?.focus({ preventScroll: true });
-      const hecho = ofertas.some(deOtra) ? "sus tareas pasan a" : `ahora ${unica ? "la" : "las"} lleva`;
+      const hecho =
+        ajenas === 0
+          ? `ahora ${unica ? "la" : "las"} lleva`
+          : ajenas === ofertas.length
+            ? "sus tareas pasan a"
+            : "pasan a";
       toast.success(`${nombre}: ${hecho} ${persona.nombre}`, {
-        action: { label: "Deshacer", onClick: () => void asignar() },
+        action: { label: "Deshacer", onClick: () => void dar(pasos) },
       });
     });
 
@@ -85,10 +114,12 @@ export function PasarOferta({
         </h3>
         <p className="text-tf-body">
           {lleva
-            ? `La lleva ${lleva.nombre}; estas tareas ${columna.user_id == null ? "no son de nadie" : `son de ${columna.nombre}`}.`
-            : columna.user_id == null
-              ? "No la lleva nadie."
-              : `La lleva ${columna.nombre}.`}{" "}
+            ? `La lleva ${lleva.nombre}; estas tareas ${deQuien}.`
+            : ajenas > 0
+              ? `Sus tareas ${deQuien}.`
+              : columna.user_id == null
+                ? `No ${unica ? "la" : "las"} lleva nadie.`
+                : `${unica ? "La" : "Las"} lleva ${columna.nombre}.`}{" "}
           Cierra {cierra(bloque.dias)}.
         </p>
         <p className="text-tf-body flex flex-wrap gap-x-4">

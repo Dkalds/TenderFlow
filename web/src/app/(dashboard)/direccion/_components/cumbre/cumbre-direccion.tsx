@@ -104,8 +104,8 @@ export function CumbreDireccion({
           </h2>
           {cumbre.por_presentar_eur && !sinBase ? (
             <p className="text-tf-lede mt-2 text-pretty">
-              Si ganas como siempre, para llegar tienes que presentar otros {dinero(cumbre.por_presentar_eur)} que se
-              decidan en {objetivo.anio}.
+              Si ganas como siempre, te quedas en {dinero(cumbre.fin_historico_eur ?? 0)}: para llegar tienes que
+              presentar otros {dinero(cumbre.por_presentar_eur)} que se decidan en {objetivo.anio}.
             </p>
           ) : null}
           {sinImporte > 0 ? (

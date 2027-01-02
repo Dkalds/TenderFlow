@@ -218,7 +218,12 @@ def carga_del_equipo(
                 carga.plan,
                 carga.hoy,
                 {
-                    f["pursuit_id"]: (f["titulo"], f["organo"], f["responsible_user_id"])
+                    f["pursuit_id"]: (
+                        f["titulo"],
+                        f["organo"],
+                        f["responsible_user_id"],
+                        f["version"],
+                    )
                     for f in filas
                 },
             )

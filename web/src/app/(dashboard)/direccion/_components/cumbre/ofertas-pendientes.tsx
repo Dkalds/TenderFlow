@@ -87,7 +87,7 @@ function Resto({
             n + montana.ofertas.length > 0
               ? `A ${formatNumber(sinImporte)} más ${les} falta el importe`
               : `Pon${les} el importe`,
-            { importe: "sin_importe" },
+            { importe: "presentadas_sin_importe" },
           )
         : null}
       {despues > 0 ? `${formatNumber(despues)} se ${despues === 1 ? "sabrá" : "sabrán"} en ${anio + 1}.` : null}
