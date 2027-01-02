@@ -1,8 +1,7 @@
 /** Las vistas fijas: las preguntas con las que se entra a la lista cada mañana. */
 import type { Plazo } from "@/lib/plazo-licitaciones";
 import type { Columna } from "./catalogo";
-import { DE_ENTRADA } from "./entrada";
-import type { Estado } from "./estado";
+import { leerEstado, type ColumnasRecordadas, type Estado } from "./estado";
 import { conCorte, conTramo, type Fila, type Filtros, type Magnitud, type Tramo } from "./filtros";
 import { escribirFiltros } from "./filtros-url";
 import { mismoOrden } from "./orden";
@@ -96,15 +95,16 @@ export function vistaSobre(vista: VistaFija, filtros: Filtros): { puesta: boolea
 }
 
 /**
- * Lo que cambia pulsarla. Al quitarla, el orden y las columnas que puso vuelven a los de entrada:
- * los que hubiera antes se pierden, y «Deshacer» los recupera. Si se han tocado, se quedan.
+ * Lo que cambia pulsarla. Al quitarla, el orden que puso vuelve al de entrada, y las columnas, a las
+ * recordadas o a las de entrada: lo que hubiera antes se pierde, y «Deshacer» lo recupera. Si se han
+ * tocado, se quedan.
  */
-export function alPulsarVista(vista: VistaFija, estado: Estado): Partial<Estado> {
+export function alPulsarVista(vista: VistaFija, estado: Estado, recordadas: ColumnasRecordadas = {}): Partial<Estado> {
   const { puesta, deja: filtros } = vistaSobre(vista, estado.filtros);
   if (!("mirada" in vista)) return { filtros };
   const { orden, columnas } = vista.mirada;
   if (!puesta) return { filtros, orden, columnas };
-  const deEntrada = DE_ENTRADA[estado.plazo];
+  const deEntrada = leerEstado((param) => (param === "plazo" ? estado.plazo : null), recordadas);
   return {
     filtros,
     orden: mismoOrden(estado.orden, orden) ? deEntrada.orden : estado.orden,

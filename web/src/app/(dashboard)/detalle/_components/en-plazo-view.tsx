@@ -1,19 +1,20 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { PanelError } from "@/components/console/panel";
 import { FranjaFuentesParadas } from "@/components/layout/franja-fuentes-paradas";
-import { useAnnounceOnChange } from "@/components/live-region";
+import { useAnnounce, useAnnounceOnChange } from "@/components/live-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDataFreshness } from "@/hooks/use-data-freshness";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useDensity } from "@/lib/density";
 import { cn } from "@/lib/utils";
-import { DE_ENTRADA } from "../_lib/en-plazo/entrada";
 import { filasDe } from "../_lib/en-plazo/estado";
 import type { Fila } from "../_lib/en-plazo/filtros";
 import { cuantas as contar } from "../_lib/en-plazo/orden";
 import { NOMBRE_PLAZO, TITULO_PLAZO } from "../_lib/en-plazo/titular";
+import { enfocarCursor } from "../_lib/foco";
 import { useBusquedaListado } from "../_hooks/use-busqueda-listado";
 import { useDetalleFavoritos } from "../_hooks/use-detalle-favoritos";
 import { useDetalleTeclado } from "../_hooks/use-detalle-teclado";
@@ -26,6 +27,7 @@ import { DetalleEspacio } from "./detalle-espacio";
 import { AvisosEnPlazo } from "./en-plazo/avisos";
 import { Banda } from "./en-plazo/banda";
 import { BarraMovil } from "./en-plazo/barra-movil";
+import { conLaFicha, MQ_AMPLIA } from "./en-plazo/columnas";
 import { PieEnPlazo, VacioEnPlazo } from "./en-plazo/pie";
 import { VerMasGrupos } from "./en-plazo/resumen-grupo";
 import { TablaEnPlazo } from "./en-plazo/tabla";
@@ -55,18 +57,22 @@ function TarjetasPorVenir() {
 /** Con el tabulador, los repartos y los filtros son decenas de paradas antes de la primera fila. */
 function SaltarALaLista() {
   return (
-    <button
-      type="button"
-      className="skip-link"
-      onClick={() => {
-        const fila = document.querySelector<HTMLElement>("[data-detalle-row]");
-        // La tarjeta del móvil no recibe el foco: lo recibe el título que la abre.
-        (fila?.matches("[tabindex]") ? fila : fila?.querySelector<HTMLElement>("h2 button, h3 button"))?.focus();
-      }}
-    >
+    <button type="button" className="skip-link" onClick={() => enfocarCursor()}>
       Saltar a la lista
     </button>
   );
+}
+
+/** Solo al marcar o desmarcar: si cambia porque se pasa a las cerradas, taparía cuántas hay. */
+function useAnunciarSeleccion(marcadas: ReadonlySet<string>, cuantas: number) {
+  const anunciar = useAnnounce();
+  const decirlo = useEffectEvent(() => anunciar(contar(cuantas, "seleccionada", "seleccionadas")));
+  const dichas = useRef(marcadas);
+  useEffect(() => {
+    if (dichas.current === marcadas) return;
+    dichas.current = marcadas;
+    decirlo();
+  }, [marcadas]);
 }
 
 /**
@@ -88,7 +94,7 @@ export function EnPlazoView() {
   const { compact, repartos } = useDensity();
   const favoritos = useDetalleFavoritos();
   const { fuentesParadas } = useDataFreshness();
-  const abierta = useFichaAbierta(detailId, { errorEnLinea: ficha.activa });
+  const abierta = useFichaAbierta(detailId);
   // En móvil baja la pantalla entera; en escritorio, la tabla.
   const pantallaRef = useScrollGuardado(vista);
   const tablaRef = useScrollGuardado(vista);
@@ -145,6 +151,7 @@ export function EnPlazoView() {
 
   const sinCuenta = mesa.cargando || mesa.buscando || mesa.error != null || mesa.volverABuscar != null;
   useAnnounceOnChange(sinCuenta ? null : contar(filtradas.length));
+  useAnunciarSeleccion(marcadas, filasMarcadas.length);
   useBusquedaListado(estado, sinCuenta ? null : filtradas.length);
   // Si la lista de antes estaba vacía, mientras se busca no se puede decir que ninguna casa.
   const esperando = mesa.cargando || (mesa.buscando && filtradas.length === 0);
@@ -155,7 +162,10 @@ export function EnPlazoView() {
     );
   const exportarLista = () => exportar(filtradas, `licitaciones_${plazo}`);
   const nombres = NOMBRE_PLAZO[plazo][1];
-  const conFicha = modo === "anclado" && detailId != null && (abierta.licitacion != null || !abierta.error);
+  const conFicha = modo === "anclado" && detailId != null;
+  const amplia = useMediaQuery(MQ_AMPLIA);
+  // La misma lista mientras no cambie la vista: las filas están memorizadas.
+  const columnas = useMemo(() => (conFicha ? conLaFicha(estado, amplia) : estado.columnas), [conFicha, estado, amplia]);
   const propsLista = {
     mesa,
     lista,
@@ -171,6 +181,7 @@ export function EnPlazoView() {
   return (
     <DetalleEspacio
       pantalla={pantalla}
+      fila={detailId ? todas.find(({ id }) => id === detailId)?.lic : undefined}
       licitacion={abierta.licitacion}
       error={abierta.error}
       onReintentar={abierta.reintentar}
@@ -192,7 +203,7 @@ export function EnPlazoView() {
         className={cn(
           "md:border-divider flex min-w-0 flex-1 flex-col max-md:overflow-y-auto md:border-r",
           // El alto de la barra de selección, que flota sobre el final de la lista.
-          filasMarcadas.length > 0 && "max-md:pb-32",
+          filasMarcadas.length > 0 && "max-md:pb-16",
         )}
       >
         <SaltarALaLista />
@@ -223,7 +234,7 @@ export function EnPlazoView() {
               <TablaEnPlazo
                 {...propsLista}
                 onEnfocar={alEnfocar}
-                columnas={conFicha ? DE_ENTRADA[plazo].conFicha : estado.columnas}
+                columnas={columnas}
                 conFicha={conFicha}
                 compacta={compact}
                 perfiles={repartos}
@@ -238,7 +249,7 @@ export function EnPlazoView() {
           <PieEnPlazo mesa={mesa} visibles={visibles.length} cuantas={filtradas.length} />
         )}
       </section>
-      {mesa.emergente && <EmergenteEnPlazo mesa={mesa} lista={lista} conFicha={conFicha} />}
+      {mesa.emergente && <EmergenteEnPlazo mesa={mesa} lista={lista} enTabla={columnas} />}
     </DetalleEspacio>
   );
 }

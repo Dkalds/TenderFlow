@@ -1,6 +1,8 @@
 "use client";
 
+import { flushSync } from "react-dom";
 import { ChevronDown } from "lucide-react";
+import { useAnnounce } from "@/components/live-region";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn, formatCompactCurrency } from "@/lib/utils";
@@ -51,6 +53,7 @@ export function ResumenGrupo({
       <Nombre className="min-w-0">
         <button
           type="button"
+          data-grupo=""
           aria-expanded={!plegado}
           onClick={() => lista.plegar(grupo.clave, !plegado)}
           className="text-tf-body flex min-h-11 min-w-0 items-center gap-2 px-1.5 py-1.5 text-left"
@@ -90,20 +93,42 @@ export function VerMas({
   tramo: ListaEnPlazo["tramos"][number];
   onVerMas: ListaEnPlazo["verMas"];
 }) {
+  const announce = useAnnounce();
   if (plegado || quedan === 0) return null;
   return (
-    <Button variant="outline" size="sm" className="max-md:h-11" onClick={() => onVerMas(grupo?.clave)}>
+    <Button
+      variant="outline"
+      size="sm"
+      className="max-md:h-11"
+      onClick={(event) => {
+        const lista = event.currentTarget.closest("tbody, section");
+        // Ya pintadas, el foco va a la primera nueva: el botón baja con ellas o desaparece.
+        flushSync(() => onVerMas(grupo?.clave));
+        lista?.querySelectorAll<HTMLElement>("tr[tabindex], li :is(h2, h3) a")[filas.length]?.focus();
+        announce(`${cuantas(Math.min(PAGINA, quedan))} más en la lista`);
+      }}
+    >
       {grupo && quedan <= PAGINA ? `Ver las ${quedan + filas.length}` : `Ver ${Math.min(PAGINA, quedan)} más`}
     </Button>
   );
 }
 
 /** Por empresa puede haber miles de grupos: también se enseñan por páginas. */
-export function VerMasGrupos({ lista: { masGrupos, verMas } }: { lista: ListaEnPlazo }) {
+export function VerMasGrupos({ lista: { masGrupos, verMas, tramos } }: { lista: ListaEnPlazo }) {
+  const announce = useAnnounce();
   if (masGrupos === 0) return null;
   return (
     <div className="sticky left-0 p-4 text-center">
-      <Button variant="outline" size="sm" className="max-md:h-11" onClick={() => verMas()}>
+      <Button
+        variant="outline"
+        size="sm"
+        className="max-md:h-11"
+        onClick={() => {
+          flushSync(() => verMas());
+          document.querySelectorAll<HTMLElement>("[data-grupo]")[tramos.length]?.focus();
+          announce(`${cuantas(Math.min(PAGINA, masGrupos), "grupo", "grupos")} más en la lista`);
+        }}
+      >
         {masGrupos === 1 ? "Ver un grupo más" : `Ver ${Math.min(PAGINA, masGrupos)} grupos más`}
       </Button>
     </div>

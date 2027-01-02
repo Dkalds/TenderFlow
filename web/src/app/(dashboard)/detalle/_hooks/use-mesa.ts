@@ -13,6 +13,8 @@ import {
   leerEstado,
   loQueAplica,
   PARAMETROS,
+  sinRecordadas,
+  type ColumnasRecordadas,
   type Estado,
   type Params,
 } from "../_lib/en-plazo/estado";
@@ -27,6 +29,7 @@ import {
 } from "../_lib/en-plazo/filtros";
 import { PARAMETROS_FILTROS } from "../_lib/en-plazo/filtros-url";
 import type { RotuloValor } from "../_lib/en-plazo/orden";
+import { cargarColumnas, recordarColumnas, restaurarColumnas, useColumnasRecordadas } from "./use-columnas-recordadas";
 import { useEnPlazo, type EnPlazo } from "./use-en-plazo";
 
 /** Lo que se abre junto a un control: uno a la vez en toda la pantalla. */
@@ -81,6 +84,11 @@ export interface Mesa extends EnPlazo {
 }
 
 const PARSERS = Object.fromEntries(PARAMETROS.map((p) => [p, parseAsString]));
+/** Lo que se deshace: la vista y las columnas que se recordaban entonces. */
+interface Paso {
+  vista: Params;
+  suyas: ColumnasRecordadas;
+}
 const PASOS = 40;
 /** Varios filtros seguidos son un solo paso del historial: «Atrás» no los desanda de uno en uno. */
 const SEGUIDOS_MS = 800;
@@ -121,10 +129,12 @@ function useTeclasDeshacer(deshacer: (() => void) | null, rehacer: (() => void) 
 export function useMesa(): Mesa {
   const [hoy] = useState(() => diaNumero(diaISO())!);
   const [params, setParams] = useQueryStates(PARSERS, { history: "replace", shallow: true });
-  const deLaUrl = useMemo(() => leerEstado((p) => params[p]), [params]);
+  const recordadas = useColumnasRecordadas();
+  useLayoutEffect(cargarColumnas, []);
+  const deLaUrl = useMemo(() => leerEstado((p) => params[p], recordadas), [params, recordadas]);
   const estado = useMemo(() => loQueAplica(deLaUrl), [deLaUrl]);
   const [prueba, probar] = useState<Filtros | null>(null);
-  const [{ antes, despues }, setPasos] = useState<{ antes: readonly Params[]; despues: readonly Params[] }>({
+  const [{ antes, despues }, setPasos] = useState<{ antes: readonly Paso[]; despues: readonly Paso[] }>({
     antes: [],
     despues: [],
   });
@@ -144,28 +154,52 @@ export function useMesa(): Mesa {
   /** Lo último que se ha puesto: al volver con «Atrás», la URL puede haberse vaciado ya. */
   const puesto = useRef<Params>({});
   const ir = useCallback(
-    (destino: Params, conFiltros: boolean) => {
-      puesto.current = destino;
+    (vista: Params, conFiltros: boolean) => {
+      const destino = (puesto.current = sinRecordadas(vista, useColumnasRecordadas.getState()));
       const seguido = hoja || performance.now() - apuntado.current < SEGUIDOS_MS;
       if (conFiltros) apuntado.current = performance.now();
       void setParams(destino, { history: conFiltros && !seguido ? "push" : "replace" });
     },
     [setParams, hoja],
   );
+  /** Las que han sido las propias en esta visita: «Atrás» trae las de antes, que no son las últimas. */
+  const propias = useRef(new Set<string>());
+  const sonPropias = useCallback((plazo: Plazo, cols: string | null) => {
+    propias.current.add(`${plazo} ${useColumnasRecordadas.getState()[plazo] ?? null}`);
+    return propias.current.has(`${plazo} ${cols}`);
+  }, []);
   const cambiar = useCallback(
     (parcial: Partial<Estado>) => {
       probar(null);
+      const nuevo = { ...alDia.current, ...parcial };
       const previo = escribirEstado(alDia.current);
-      const siguiente = escribirEstado({ ...alDia.current, ...parcial });
+      const siguiente = escribirEstado(nuevo);
       if (mismos(previo, siguiente)) return;
-      setPasos((pasos) => ({ antes: [...pasos.antes, previo].slice(-PASOS), despues: [] }));
+      const { plazo } = alDia.current;
+      const suyas = useColumnasRecordadas.getState();
+      setPasos(({ antes }) => ({ antes: [...antes, { vista: previo, suyas }].slice(-PASOS), despues: [] }));
+      // Solo las que se eligen partiendo de las propias: las de una vista guardada o un enlace son de ellos,
+      // y retocarlas no borra las de uno.
+      const partenDeLasPropias = sonPropias(plazo, previo.cols);
+      if (parcial.columnas && siguiente.cols !== previo.cols) {
+        // Con filtros es una vista, y las columnas que trae son de ella aunque antes fueran las propias.
+        if (parcial.filtros) propias.current.delete(`${nuevo.plazo} ${siguiente.cols}`);
+        else if (partenDeLasPropias) recordarColumnas(plazo, siguiente.cols);
+      }
       ir(siguiente, parcial.filtros != null);
     },
-    [ir],
+    [ir, sonPropias],
   );
   const filtrar = useCallback(
-    (filtros: Filtros, plazo?: Plazo) => cambiar(plazo ? conPlazo(alDia.current, plazo, hoy, filtros) : { filtros }),
-    [cambiar, hoy],
+    (filtros: Filtros, plazo?: Plazo) => {
+      if (!plazo) return cambiar({ filtros });
+      const { plazo: este } = alDia.current;
+      const { cols } = escribirEstado(alDia.current);
+      const suyas = useColumnasRecordadas.getState();
+      const deEste = sonPropias(este, cols) ? { [este]: cols ?? undefined } : {};
+      cambiar(conPlazo(alDia.current, plazo, hoy, filtros, { ...suyas, ...deEste }));
+    },
+    [cambiar, hoy, sonPropias],
   );
   const rectificar = useCallback((filtros: Filtros) => ir(escribirEstado({ ...alDia.current, filtros }), false), [ir]);
 
@@ -197,13 +231,14 @@ export function useMesa(): Mesa {
   }, []);
 
   // «Atrás» ya ha podido volver a un paso: ese no cuenta como algo que deshacer.
-  const actual = escribirEstado(deLaUrl);
-  const ultimo = antes.findLastIndex((paso) => !mismos(paso, actual));
-  const proximo = despues.findIndex((paso) => !mismos(paso, actual));
-  const volverA = (paso: Params) => {
+  const actual = { vista: escribirEstado(deLaUrl), suyas: recordadas };
+  const ultimo = antes.findLastIndex((paso) => !mismos(paso.vista, actual.vista));
+  const proximo = despues.findIndex((paso) => !mismos(paso.vista, actual.vista));
+  const volverA = ({ vista, suyas }: Paso) => {
     // Deshacer no se junta con lo que deshace: dejaría dos entradas iguales en el historial.
     apuntado.current = -Infinity;
-    ir(paso, otrosFiltros(paso, actual));
+    restaurarColumnas(suyas);
+    ir(vista, otrosFiltros(vista, actual.vista));
   };
   const deshacer =
     ultimo < 0

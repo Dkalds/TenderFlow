@@ -15,14 +15,54 @@ export const FIJA =
 export const FIJA_ULTIMA =
   "group-data-desplazada/caja:after:bg-divider group-data-desplazada/caja:after:absolute group-data-desplazada/caja:after:inset-y-0 group-data-desplazada/caja:after:right-0 group-data-desplazada/caja:after:w-px group-data-desplazada/caja:after:content-['']";
 
+/** Al llegar con el tabulador a un control de una columna que se desplaza, no se queda debajo de las fijas. */
+export const A_LA_DERECHA_DE_LAS_FIJAS =
+  "[&_:is(td+td+td,th+th+th,thead_td+td)_:is(button,a)]:scroll-ml-78 max-xl:[&_:is(td+td+td,th+th+th,thead_td+td)_:is(button,a)]:scroll-ml-70 max-lg:[&_:is(td+td+td,th+th+th,thead_td+td)_:is(button,a)]:scroll-ml-61";
+
 /** Un campo de los menús y de la hoja del móvil: su fondo es el del panel, así que lo que lo dibuja es el borde. */
 export const CAMPO_DE_MENU = "border-muted-foreground/70 h-8 px-2 max-md:h-11";
 
-/** El ancho de las tres que quedan con la ficha al lado. */
-const ANCHO_CON_FICHA: Partial<Record<Columna, string>> = { importe: "w-32", cierre: "w-32", score: "w-30" };
+/** Con la ficha al lado, las de entrada que se quedan van más estrechas. */
+const ANCHO_CON_FICHA: Partial<Record<Columna, string>> = {
+  importe: "w-32",
+  cierre: "w-32",
+  publicacion: "w-32",
+  score: "w-30",
+  estado: "w-32",
+};
 /** El ancho de una columna; lo que sobra es para «Licitación». */
 export const anchoDe = (columna: Columna, conFicha: boolean): string =>
   (conFicha && ANCHO_CON_FICHA[columna]) || ENTRADA[columna].ancho;
+
+/** Desde aquí, con la ficha al lado cabe una columna más. */
+export const MQ_AMPLIA = "(min-width: 110rem)";
+
+/** Las columnas `fijas` de las que se parte, las del atajo «Marcos y SDA» o las de entrada, y a cuáles se les guarda sitio antes. */
+function porPrioridad({ plazo, columnas, orden }: Estado) {
+  const ordenan = orden.flatMap(({ por }) => columnas.filter((c) => c === por));
+  const deMarcos = DE_MARCOS.columnas.find((fijas) => fijas.join() === columnas.join());
+  if (deMarcos) return { fijas: deMarcos, ordenan: ordenan.slice(0, 1), primero: DE_MARCOS.enTableta };
+  return { fijas: DE_ENTRADA[plazo].columnas, ordenan, primero: DE_ENTRADA[plazo].conFicha };
+}
+
+/**
+ * Las que caben con la ficha al lado, en su orden: primero se guarda sitio a las que ordenan y
+ * a las que se han puesto a mano; después, a las de entrada. El sitio es lo que queda en 1280 px
+ * (o en `MQ_AMPLIA`) sin el título, en unidades de 4 px.
+ */
+export function conLaFicha(estado: Estado, amplia: boolean): readonly Columna[] {
+  const { columnas } = estado;
+  const { fijas, ordenan, primero } = porPrioridad(estado);
+  const propias = columnas.filter((c) => !fijas.includes(c));
+  let sitio = amplia ? 160 : 96;
+  const caben = [...new Set([...ordenan, ...propias, ...primero, ...columnas])].filter((columna) => {
+    const ancho = Number(/\d+/.exec(anchoDe(columna, true))![0]);
+    if (!columnas.includes(columna) || ancho > sitio) return false;
+    sitio -= ancho;
+    return true;
+  });
+  return columnas.filter((c) => caben.includes(c));
+}
 
 /**
  * Con más columnas de las que caben, la tabla se desplaza. Los valores de reserva son los de
@@ -37,13 +77,11 @@ export const ANCHO_MINIMO =
  * las de la ficha. Con las del atajo «Marcos y SDA», más anchas, la primera que ordena y las
  * suyas: con las dos de basados, el cierre se cortaba. Elegidas a mano salen todas.
  */
-export function noCaben({ plazo, columnas, orden }: Estado): readonly Columna[] {
-  const puestas = (fijas: readonly Columna[]) => fijas.join() === columnas.join();
-  const deMarcos = DE_MARCOS.columnas.some(puestas);
-  if (!deMarcos && !puestas(DE_ENTRADA[plazo].columnas)) return [];
-  const primero = deMarcos ? DE_MARCOS.enTableta : DE_ENTRADA[plazo].conFicha;
-  const ordenan = orden.flatMap(({ por }) => columnas.filter((c) => c === por));
-  const caben = [...new Set([...(deMarcos ? ordenan.slice(0, 1) : ordenan), ...primero])].slice(0, primero.length);
+export function noCaben(estado: Estado): readonly Columna[] {
+  const { columnas } = estado;
+  const { fijas, ordenan, primero } = porPrioridad(estado);
+  if (columnas.join() !== fijas.join()) return [];
+  const caben = [...new Set([...ordenan, ...primero])].slice(0, primero.length);
   return columnas.filter((c) => !caben.includes(c));
 }
 

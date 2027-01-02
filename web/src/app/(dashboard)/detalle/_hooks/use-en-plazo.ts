@@ -10,8 +10,8 @@ import type { Plazo } from "@/lib/plazo-licitaciones";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { licitacionesKeys, radarKeys } from "@/lib/query-keys";
 import { conOrganizacion } from "@/lib/utils";
-import { aLicitaciones, delPlazo } from "../_lib/en-plazo/cerradas";
-import { aFila, type Columna, type Fila, type Licitacion } from "../_lib/en-plazo/filtros";
+import { delPlazo, filasDe } from "../_lib/en-plazo/cerradas";
+import { aFila, type Columna, type Fila } from "../_lib/en-plazo/filtros";
 import type { Casan } from "../_lib/en-plazo/repartos";
 
 export interface EnPlazo {
@@ -38,7 +38,7 @@ export interface EnPlazo {
   volverABuscar: (() => void) | null;
 }
 
-const SIN_LICITACIONES: readonly Licitacion[] = [];
+const SIN_FILAS: readonly Fila[] = [];
 /** El plazo más largo que admite `setTimeout`. */
 const ESPERA_MAXIMA = 2 ** 31 - 1;
 
@@ -67,7 +67,7 @@ function useFueraDePlazo(enabled: boolean) {
     queryKey: licitacionesKeys.fueraDePlazo,
     queryFn: async ({ signal }) => {
       const datos = await fetchWithAuth<Schemas["FueraDePlazo"]>("/api/v1/licitaciones/fuera-de-plazo", { signal });
-      return { items: aLicitaciones(datos), gruposCpv: datos.grupos_cpv };
+      return { filas: await filasDe(datos), gruposCpv: datos.grupos_cpv };
     },
     enabled,
     // Cambian con la ingesta, que es diaria.
@@ -78,19 +78,25 @@ function useFueraDePlazo(enabled: boolean) {
   });
 }
 
-/** Las licitaciones listas para filtrar, con las provincias de su comunidad: las del catálogo y, por las que no nombra, las suyas. */
-function useFilas(items: readonly Licitacion[]) {
+/** Las filas con las provincias de su comunidad: las del catálogo y, por las que no nombra, las suyas. */
+function useConProvincias(sueltas: readonly Fila[]) {
   const catalogo = useMetaFilters().data?.provincia;
   return useMemo(() => {
     const comunidadDe = new Map<string, string>();
-    for (const { provincia, ccaa } of items) if (provincia && ccaa) comunidadDe.set(provincia, ccaa);
+    for (const { provincia, ccaa } of sueltas.map(({ lic }) => lic)) {
+      if (provincia && ccaa) comunidadDe.set(provincia, ccaa);
+    }
     for (const { nombre, ccaa } of catalogo ?? []) comunidadDe.set(nombre, ccaa);
     const provincias = new Map<string, Set<string>>();
     for (const [provincia, ccaa] of comunidadDe) {
       provincias.set(ccaa, (provincias.get(ccaa) ?? new Set()).add(provincia));
     }
-    return { comunidadDe, filas: items.map((lic) => aFila(lic, lic.ccaa ? provincias.get(lic.ccaa) : undefined)) };
-  }, [items, catalogo]);
+    const filas = sueltas.map((fila) => ({
+      ...fila,
+      provincias: provincias.get(fila.lic.ccaa ?? "") ?? fila.provincias,
+    }));
+    return { comunidadDe, filas };
+  }, [sueltas, catalogo]);
 }
 
 /** Las que siguen en plazo a esta hora: la que cierra hoy a las 13:00 deja la lista a las 13:00. */
@@ -135,8 +141,9 @@ export function useEnPlazo({ q, etiqueta }: { q: string; etiqueta: string }, pla
     await refetch();
   };
 
-  const enPlazo = useFilas(lista.data?.items ?? SIN_LICITACIONES);
-  const fueraDePlazo = useFilas(fuera.data?.items ?? SIN_LICITACIONES);
+  const items = lista.data?.items;
+  const enPlazo = useConProvincias(useMemo(() => items?.map((lic) => aFila(lic)) ?? SIN_FILAS, [items]));
+  const fueraDePlazo = useConProvincias(fuera.data?.filas ?? SIN_FILAS);
   const abiertas = useSinCerrar(enPlazo.filas);
   const todas = useMemo(
     () => delPlazo(plazo, { filas: enPlazo.filas, abiertas }, fueraDePlazo.filas, hoy),

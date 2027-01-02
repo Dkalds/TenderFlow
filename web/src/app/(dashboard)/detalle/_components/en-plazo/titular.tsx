@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useEtiquetas } from "@/hooks/use-etiquetas";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,7 @@ import {
   quitarEnPalabras,
   TITULO_PLAZO,
   trozos,
+  trozosQueCaben,
   type Trozo,
 } from "../../_lib/en-plazo/titular";
 import type { Contenido, Mesa } from "../../_hooks/use-mesa";
@@ -41,11 +42,22 @@ export function useTrozos({ filtros, rotulo, hoy, comunidadDe, estado: { plazo }
 
 const claveDe = ({ de, fuera }: Trozo) => `${de}-${fuera ?? false}`;
 
-/** Los que caben en dos líneas, que es lo que el titular puede ocupar sin comerse la tabla. Uno, siempre. */
-function losQueCaben(lista: readonly Trozo[], letras: number): number {
-  let suma = 0;
-  const sobra = lista.findIndex(({ union, texto }, i) => (suma += union.length + texto.length + 4) > letras && i > 0);
-  return sobra < 0 ? lista.length : sobra;
+/** El ancho del titular, en píxeles con la letra a su tamaño: con ella al doble cabe la mitad. */
+function useAnchoDelTitular() {
+  const h1 = useRef<HTMLHeadingElement>(null);
+  const [ancho, setAncho] = useState(440);
+  const medir = useCallback(() => {
+    const letra = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+    if (h1.current?.clientWidth) setAncho(h1.current.clientWidth / letra);
+  }, []);
+  // En cada pintado: el observador avisa después, y la tabla bajaría un instante al salir las vistas al lado.
+  useLayoutEffect(medir);
+  useLayoutEffect(() => {
+    const observador = new ResizeObserver(medir);
+    observador.observe(h1.current!);
+    return () => observador.disconnect();
+  }, [medir]);
+  return { h1, ancho };
 }
 
 function Quitar({ mesa, trozo, className }: { mesa: Mesa; trozo: Trozo; className?: string }) {
@@ -98,31 +110,40 @@ export function Titular({ mesa, cuantas, conFicha }: { mesa: Mesa; cuantas: numb
   const lista = useTrozos(mesa);
   const { plazo } = mesa.estado;
   const [entero, setEntero] = useState(false);
-  const caben = losQueCaben(lista, conFicha ? 70 : 150);
+  const { h1, ancho } = useAnchoDelTitular();
+  const inicio =
+    mesa.cargando || mesa.error != null || mesa.volverABuscar
+      ? TITULO_PLAZO[plazo]
+      : mesa.buscando
+        ? `Buscando ${minuscula(TITULO_PLAZO[plazo])}`
+        : contar(cuantas, ...NOMBRE_PLAZO[plazo]);
+  // Más de dos líneas empujarían la tabla.
+  const caben = trozosQueCaben(lista, inicio, ancho);
   const quedan = lista.length - caben;
   return (
     <h1
+      ref={h1}
       id={ID_TITULAR}
       tabIndex={-1}
       aria-busy={mesa.cargando || mesa.buscando}
       className={cn(
-        "font-display text-tf-title min-w-0 flex-1 basis-96 leading-tight font-semibold outline-none max-md:truncate",
-        // Con muchos filtros, más pequeño: el titular no puede comerse la tabla que titula.
-        lista.length < 3 && !conFicha && "md:text-tf-display",
+        "font-display text-tf-title min-w-0 flex-1 basis-96 leading-tight font-semibold outline-none",
+        // Con filtros, en grande no cabrían dos líneas. Sin ellos, las vistas sueltas le dejan sitio desde 79rem.
+        !lista.length && !conFicha && "md:@max-6xl/banda:text-tf-display @min-[79rem]/banda:text-tf-display",
       )}
     >
-      {mesa.cargando || mesa.error != null || mesa.volverABuscar ? (
-        TITULO_PLAZO[plazo]
-      ) : mesa.buscando ? (
-        `Buscando ${minuscula(TITULO_PLAZO[plazo])}`
-      ) : (
-        <span className="tf-tnum">{contar(cuantas, ...NOMBRE_PLAZO[plazo])}</span>
-      )}
+      <span className="tf-tnum">{inicio}</span>
       {(entero ? lista : lista.slice(0, caben)).map((trozo) => (
         <span key={claveDe(trozo)} className="max-md:hidden">
           {" "}
           {/* Cada trozo salta de línea entero, y si no cabe en una se recorta: el menú que abre lo dice completo. */}
-          <span className="inline-flex max-w-full items-baseline gap-x-2 whitespace-nowrap">
+          <span
+            className={cn(
+              "inline-flex items-baseline gap-x-2 whitespace-nowrap",
+              // Con más detrás, el sitio de «y 2 más».
+              quedan > 0 ? "max-w-[calc(100%-4.5rem)]" : "max-w-full",
+            )}
+          >
             {trozo.union && (
               <span className="text-rail-muted font-medium">
                 {cuantas === 1 ? enSingular(trozo.union) : trozo.union}{" "}

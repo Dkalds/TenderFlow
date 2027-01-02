@@ -193,7 +193,7 @@ export function CampoFrase({ mesa }: { mesa: Mesa }) {
       />
       {abierto && (
         // La misma superficie que el campo del que sale, no otro trozo de banda.
-        <div className="bg-rail-foreground text-rail text-tf-body absolute inset-x-0 top-full z-30 mt-1 rounded-xl p-2 shadow-md [--ring:var(--rail)]">
+        <div className="bg-rail-foreground text-rail text-tf-body absolute top-full left-0 z-30 mt-1 w-full rounded-xl p-2 shadow-md [--ring:var(--rail)] md:min-w-80">
           {escrito ? (
             <>
               {propuestas.map((propuesta) => (

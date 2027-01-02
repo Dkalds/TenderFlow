@@ -9,7 +9,7 @@ import type { Columna, Fila } from "../../_lib/en-plazo/filtros";
 import type { ListaEnPlazo } from "../../_hooks/use-lista-en-plazo";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { Cabecera } from "./cabecera";
-import { ANCHO_MINIMO, anchoDe, minimosDe, noCaben } from "./columnas";
+import { A_LA_DERECHA_DE_LAS_FIJAS, ANCHO_MINIMO, anchoDe, minimosDe, noCaben } from "./columnas";
 import { FilaEnPlazo } from "./fila";
 import { ResumenGrupo, VerMas } from "./resumen-grupo";
 
@@ -95,6 +95,7 @@ export function TablaEnPlazo({
       className={cn(
         "w-full table-fixed border-collapse",
         !conFicha && ANCHO_MINIMO,
+        A_LA_DERECHA_DE_LAS_FIJAS,
         mesa.buscando && "[&>tbody]:opacity-60",
       )}
     >
@@ -120,8 +121,16 @@ export function TablaEnPlazo({
       />
       {esperando && <FilasPorVenir columnas={columnas} fuera={fuera} compacta={compacta} />}
       {lista.tramos.map((tramo) => (
-        // El tabulador deja la fila enfocada fuera de lo que va pegado arriba: los nombres de columna y el del grupo.
-        <tbody key={tramo.grupo?.clave ?? ""} className={tramo.grupo ? "[&>tr]:scroll-mt-20" : "[&>tr]:scroll-mt-9"}>
+        // El tabulador deja la fila enfocada, y lo que lleva dentro, fuera de lo que va pegado arriba: los nombres de
+        // columna y el del grupo.
+        <tbody
+          key={tramo.grupo?.clave ?? ""}
+          className={
+            tramo.grupo
+              ? "[&>tr]:scroll-mt-20 [&>tr>td_:is(button,a)]:scroll-mt-23"
+              : "[&>tr]:scroll-mt-9 [&>tr>td_:is(button,a)]:scroll-mt-12"
+          }
+        >
           {tramo.grupo && (
             <tr>
               <th

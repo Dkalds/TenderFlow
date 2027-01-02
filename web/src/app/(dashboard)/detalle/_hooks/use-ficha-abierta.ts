@@ -23,24 +23,19 @@ export function tituloDePestana(ficha: LicitacionDetail): string {
 
 export interface FichaAbierta {
   licitacion: LicitacionDetail | null;
-  /** Fallo de la ficha: la completa lo dice en vez de quedarse cargando. */
+  /** Fallo de la ficha: lo dice ella misma, en vez de quedarse cargando. */
   error: unknown;
   reintentar: () => void;
 }
 
-/**
- * La ficha abierta con su puntuación, que no la espera, y su nombre en la pestaña del navegador.
- * `errorEnLinea`: la ficha completa está en pantalla y dice ella misma si falla.
- */
-export function useFichaAbierta(detailId: string | null, { errorEnLinea }: { errorEnLinea: boolean }): FichaAbierta {
+/** La ficha abierta con su puntuación, que no la espera, y su nombre en la pestaña del navegador. */
+export function useFichaAbierta(detailId: string | null): FichaAbierta {
   const { data, error, refetch } = useQuery({
     queryKey: licitacionKeys.detail(detailId ?? ""),
     queryFn: ({ signal }) =>
       fetchWithAuth<LicitacionDetail>(`/api/v1/licitaciones/${encodeURIComponent(detailId!)}`, { signal }),
     enabled: !!detailId,
-    // La ficha completa pinta el fallo en línea, y entonces sin toast encima.
-    // El inspector no tiene dónde pintarlo: ahí se queda el toast.
-    meta: errorEnLinea ? META_ERROR_EN_LINEA : undefined,
+    meta: META_ERROR_EN_LINEA,
   });
   const puntuacion = usePuntuacion(detailId).data;
   useTituloPestana(data && tituloDePestana(data));
