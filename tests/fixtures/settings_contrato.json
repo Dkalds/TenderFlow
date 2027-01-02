@@ -1256,6 +1256,30 @@
       "tipo": "<class 'str'>",
       "validation_alias": "None"
     },
+    "PLIEGO_ACTAS_BATCH": {
+      "alias": "None",
+      "default": "25",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "PLIEGO_ACTAS_EXTRA": {
+      "alias": "None",
+      "default": "75",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "PLIEGO_ACTAS_MAX_SECONDS": {
+      "alias": "None",
+      "default": "1200",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
     "PLIEGO_CHUNK_BATCH": {
       "alias": "None",
       "default": "5000",

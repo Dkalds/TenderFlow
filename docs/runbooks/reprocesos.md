@@ -39,6 +39,7 @@ tiene que contestar: si cambia lo que se escribe, sube también `version`.
 | `eventos-plazo` | cambia qué evento de plazo es un dato que faltaba y no una prórroga |
 | `pscp-huerfanas` | cambia qué ficha de PSCP se da por retirada |
 | `avisos-modificacion` | cambia qué fila de TED es un aviso de modificación y no una licitación |
+| `buscar-actas` | nunca por versión: pide la ficha de cada expediente adjudicado en la PSCP, Euskadi o Andalucía de la que aún no se sabe quién se presentó (`scraper/actas_plataforma.py`). Releer las ya leídas es subir `EXTRACTION_VERSION` en `services/puntuaciones_acta.py` |
 | `relectura-placsp`, `relectura-ted`, `relectura-pscp` | el lector guarda un campo nuevo que hay que traer al histórico; no llevan huella, lo decide quien cambia el lector. Las de PLACSP y PSCP además se repiten una vez cuando la auditoría de verdad del dato da por malo lo que arreglan ([ADR-049](../adr/ADR-049-cada-umbral-tiene-consecuencia.md)) |
 
 Los nombres de los que arreglan un dato mal guardado están en `shared/reparaciones.py`,

@@ -45,6 +45,7 @@ on:
           - pscp-huerfanas
           - relectura-ted
           - avisos-modificacion
+          - buscar-actas
           - relectura-placsp
           - relectura-pscp
       deshacer:

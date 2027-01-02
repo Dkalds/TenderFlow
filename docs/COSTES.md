@@ -209,6 +209,12 @@ GitHub lleva a `localhost`, el acumulado empezaba de cero cada noche y ningún t
 frenaba. Mientras siga así se leen las 25, de una en una, no hay relectura y sale un aviso
 por semana. Cómo arreglarlo: [SECURITY.md](SECURITY.md#redis-redis_password-y-redis_url).
 
+**Actas de la mesa.** Cada noche se leen además hasta `PLIEGO_ACTAS_BATCH` (25) actas de
+contratos adjudicados, y `PLIEGO_ACTAS_EXTRA` (75) más con la misma condición que el extra de
+las fichas. Es una llamada por acta, frente a las tres o cuatro de una ficha; lo que gasta
+cada una está sin medir en producción. Los licitadores que la PSCP y Euskadi publican como
+datos no gastan modelo.
+
 **Decisión del propietario (2026-10-30):** se acepta que la cota de
 `tender-facts-v7` supere `LLM_BUDGET_USD_MONTHLY`, sin subir ese presupuesto ni
 bajar `PLIEGO_FACTS_BATCH`. Motivo: con NVIDIA el facturado es 0. Riesgo

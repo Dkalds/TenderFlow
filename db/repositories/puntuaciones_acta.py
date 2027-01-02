@@ -24,15 +24,21 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Literal, TypedDict
+from typing import Final, Literal, TypedDict, get_args
 
 from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.documentos import TIPO_ACTA, _sin_publicar_sql
 from db.repositories.organization_nifs import fichas_de_organizacion
+from db.sql_fragments import exclude_duplicados_sql
 from shared.normalization import normalize_company
 
 ActaStatus = Literal["ok", "sin_tabla", "sin_acta", "error"]
+
+#: Los portales cuya ficha lee ``scraper.actas_plataforma`` sin modelo. Su nombre es
+#: el ``acta_extracciones.model`` de esas lecturas.
+Portal = Literal["pscp", "euskadi", "andalucia"]
+PORTALES: Final[tuple[Portal, ...]] = get_args(Portal)
 
 
 class ActaExtraccionRow(TypedDict):
@@ -76,6 +82,21 @@ class ExpedienteActaPendiente(TypedDict):
 
     licitacion_id: str
     tiene_acta: bool
+
+
+class ExpedienteDePortal(TypedDict):
+    """Un expediente cuya ficha en el portal del comprador toca leer."""
+
+    licitacion_id: str
+    url: str
+
+
+class LoteDelExpediente(TypedDict):
+    """Un lote con lo que se adjudicó sin IVA; todo el contrato va con ``numero`` ``None``."""
+
+    numero: str | None
+    titulo: str | None
+    adjudicado: float | None
 
 
 class PuntuacionDeLicitador(TypedDict):
@@ -155,9 +176,11 @@ _INSERT_PUNTUACION_SQL = (
 # carril de ZIP mensuales ``bulk_YYYYMM`` y ``placsp_agregadas`` (misma
 # comprobación del prefijo que ``db.sql_fragments.rango_de_fuente_sql``: ``left``
 # y no ``LIKE``, que aquí exigiría duplicar el ``%``). Con cualquier otra
-# (``pscp``, ``ted``, los RSS autonómicos, ``placsp_menores``…) no se ingiere
+# (``pscp``, ``ted``, los RSS autonómicos, ``placsp_menores``…) la ingesta no trae
 # ningún acta: marcar ``sin_acta`` allí diría «PLACSP no publicó acta» de un
-# expediente que PLACSP ni siquiera lleva. Alias ``li``, el de ``_PENDIENTES_SQL``.
+# expediente que PLACSP ni siquiera lleva. Las de la PSCP las trae después
+# ``scraper/actas_plataforma.py`` y las leen ``_PENDIENTES_PORTAL_SQL`` y
+# ``_PENDIENTES_MERCADO_SQL``. Alias ``li``, el de ``_PENDIENTES_SQL``.
 _FUENTES_CON_ACTAS_SQL = (
     "(li.fuente IN ('placsp', 'placsp_agregadas') OR left(li.fuente, 5) = 'bulk_')"
 )
@@ -195,6 +218,8 @@ _PENDIENTES_SQL = (
     "         WHERE leida.status = 'ok' AND leida.extraction_version <> %(version)s) l "
     "  LEFT JOIN acta_extracciones x ON x.licitacion_id = l.licitacion_id "
     " WHERE EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id = l.licitacion_id) "
+    # Lo que se leyó de la ficha del portal lo relee ``_PENDIENTES_PORTAL_SQL``, sin modelo.
+    "   AND (x.status = 'ok' AND x.model = ANY(%(portales)s)) IS NOT TRUE "
     "   AND (x.licitacion_id IS NULL "
     "        OR (x.attempts >= %(max_intentos)s "
     "            AND EXISTS (SELECT 1 FROM documentos d "
@@ -214,6 +239,70 @@ _PENDIENTES_SQL = (
     "                                    AND d.tipo = %(tipo)s AND d.status = 'pending' "
     f"                                   AND NOT {_sin_publicar_sql('d', 'lic')}))))) "
     " ORDER BY x.updated_at NULLS FIRST, l.licitacion_id "
+    " LIMIT %(limite)s"
+)
+
+# Con una sola oferta no hay quien pierda: ni se pide la ficha ni se gasta modelo.
+_CON_COMPETENCIA_SQL = (
+    "EXISTS (SELECT 1 FROM adjudicaciones a "
+    "         WHERE a.licitacion_id = l.id_externo AND a.n_ofertas_recibidas > 1)"
+)
+_SEGUIDA_SQL = "EXISTS (SELECT 1 FROM pursuits p WHERE p.licitacion_id = l.id_externo)"
+# Un fallo se reintenta otro día, no en la pasada siguiente.
+_TOCA_REINTENTAR_SQL = (
+    "(x.attempts = 0 "
+    " OR (x.attempts < %(max_intentos)s AND x.updated_at < now() - interval '20 hours'))"
+)
+
+# Las fichas de un portal por leer: la que no se ha leído (un ``sin_acta`` sin
+# ``model`` lo escribió ``encolar_pendientes`` sin mirar el portal), la que falló y la
+# leída con otra versión. Un acta sin ``origen`` la registró ya esta misma lectura:
+# el feed de PLACSP firma las suyas.
+_PENDIENTES_PORTAL_SQL = (
+    "SELECT l.id_externo AS licitacion_id, l.url "
+    "  FROM licitaciones l "
+    "  LEFT JOIN acta_extracciones x ON x.licitacion_id = l.id_externo "
+    " WHERE l.fuente IN ('pscp', 'placsp_agregadas') AND starts_with(l.url, %(prefijo)s) "
+    f"  AND {_CON_COMPETENCIA_SQL} "
+    f"  AND ({_SEGUIDA_SQL} OR {exclude_duplicados_sql('l.id_externo')}) "
+    "   AND (((x.licitacion_id IS NULL OR (x.status = 'sin_acta' AND x.model IS NULL)) "
+    "         AND NOT EXISTS (SELECT 1 FROM documentos d "
+    "                          WHERE d.licitacion_id = l.id_externo AND d.tipo = %(tipo)s "
+    "                            AND d.origen IS NULL)) "
+    "        OR (x.model = %(portal)s "
+    "            AND (x.status = 'error' OR x.extraction_version <> %(version)s) "
+    f"           AND {_TOCA_REINTENTAR_SQL})) "
+    f"ORDER BY {_SEGUIDA_SQL} DESC, l.fecha_pub_d DESC NULLS LAST, l.id_externo "
+    " LIMIT %(limite)s"
+)
+
+# Las actas en PDF del mercado que lee el modelo de noche, las siga alguien o no: las
+# que nadie ha leído y las de un expediente cuyo portal dio los nombres y ningún dato
+# más (``documentos_leidos = 1``: solo su ficha). Un ``sin_tabla`` vuelve si le queda
+# un acta por descargar, como en ``_PENDIENTES_SQL``. Las fallidas, detrás. Fuera las
+# que PLACSP no deja descargar (``/wps/wcm/``, ``prioridad_de_acta``).
+_PENDIENTES_MERCADO_SQL = (
+    "SELECT l.id_externo "
+    "  FROM licitaciones l "
+    "  LEFT JOIN acta_extracciones x ON x.licitacion_id = l.id_externo "
+    " WHERE EXISTS (SELECT 1 FROM documentos d "
+    "                WHERE d.licitacion_id = l.id_externo AND d.tipo = %(tipo)s "
+    "                  AND (d.status = 'pending' OR (d.status = 'extracted' "
+    "                       AND COALESCE(x.status, 'error') IN ('error', 'sin_acta'))) "
+    "                  AND d.retirado_at IS NULL "
+    "                  AND strpos(d.uri, 'contrataciondelestado.es/wps/wcm/') = 0) "
+    f"  AND {_CON_COMPETENCIA_SQL} "
+    f"  AND ({_SEGUIDA_SQL} OR {exclude_duplicados_sql('l.id_externo')}) "
+    "   AND (x.licitacion_id IS NULL "
+    "        OR x.status = 'sin_acta' "
+    f"       OR (x.status IN ('error', 'sin_tabla') AND {_TOCA_REINTENTAR_SQL}) "
+    "        OR (x.status = 'ok' AND x.model = ANY(%(portales)s) AND x.documentos_leidos = 1 "
+    f"           AND {_TOCA_REINTENTAR_SQL} "
+    "            AND NOT EXISTS (SELECT 1 FROM acta_puntuaciones p "
+    "                             WHERE p.licitacion_id = l.id_externo "
+    "                               AND (p.puntos IS NOT NULL OR p.oferta IS NOT NULL)))) "
+    f"ORDER BY (x.error_detail IS NOT NULL), {_SEGUIDA_SQL} DESC, "
+    "          l.fecha_pub_d DESC NULLS LAST, l.id_externo "
     " LIMIT %(limite)s"
 )
 
@@ -396,11 +485,71 @@ class PuntuacionesActaRepository:
                 {
                     "tipo": TIPO_ACTA,
                     "version": extraction_version,
+                    "portales": list(PORTALES),
                     "limite": limit,
                     "max_intentos": max(1, max_intentos),
                 },
             )
             return typed_rows(ExpedienteActaPendiente, rows_to_dicts(cur))
+
+    def fichas_por_leer(
+        self,
+        portal: Portal,
+        *,
+        prefijo: str,
+        extraction_version: str,
+        limit: int,
+        max_intentos: int = 3,
+    ) -> list[ExpedienteDePortal]:
+        """Los adjudicados con competencia cuya ficha está en *prefijo* y no se ha leído.
+
+        Primero los que alguien sigue y después los más recientes. Como
+        :meth:`expedientes_pendientes`, se llama sin contexto de tenant.
+        """
+        with connect_read() as conn:
+            cur = conn.execute(
+                _PENDIENTES_PORTAL_SQL,
+                {
+                    "portal": portal,
+                    "prefijo": prefijo,
+                    "tipo": TIPO_ACTA,
+                    "version": extraction_version,
+                    "limite": limit,
+                    "max_intentos": max_intentos,
+                },
+            )
+            return typed_rows(ExpedienteDePortal, rows_to_dicts(cur))
+
+    def actas_de_mercado(self, *, limit: int, max_intentos: int = 3) -> list[str]:
+        """Los expedientes con un acta en PDF que solo puede leer el modelo, los siga alguien o no.
+
+        Se llama sin contexto de tenant, como :meth:`expedientes_pendientes`.
+        """
+        with connect_read() as conn:
+            filas = conn.execute(
+                _PENDIENTES_MERCADO_SQL,
+                {
+                    "tipo": TIPO_ACTA,
+                    "portales": list(PORTALES),
+                    "limite": limit,
+                    "max_intentos": max_intentos,
+                },
+            ).fetchall()
+        return [str(fila[0]) for fila in filas]
+
+    def lotes_del_expediente(self, licitacion_id: str) -> list[LoteDelExpediente]:
+        """Los lotes, una fila por adjudicación, y lo adjudicado sin lote con ``numero`` ``None``."""
+        with connect_read() as conn:
+            cur = conn.execute(
+                "SELECT l.numero, l.titulo, a.importe_adjudicado AS adjudicado "
+                "FROM lotes l LEFT JOIN adjudicaciones a ON a.lote_id = l.id "
+                "WHERE l.licitacion_id = %(lic)s "
+                "UNION ALL "
+                "SELECT NULL, NULL, importe_adjudicado FROM adjudicaciones "
+                "WHERE licitacion_id = %(lic)s AND lote_id IS NULL",
+                {"lic": licitacion_id},
+            )
+            return typed_rows(LoteDelExpediente, rows_to_dicts(cur))
 
     def adjudicatarios_por_lote(self, licitacion_id: str) -> list[AdjudicatarioLote]:
         """A quién se adjudicó cada lote del expediente (``lote_numero`` ``None`` si no hay lote)."""

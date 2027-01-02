@@ -1,6 +1,6 @@
-"""Lee las puntuaciones por licitador del acta de la mesa y las guarda (v170).
+"""Lee del acta de la mesa quién se presentó, con sus puntos y su precio, y lo guarda (v170).
 
-Tres entradas. Las dos primeras, sin contexto de tenant (el acta es dato de mercado):
+Las entradas. Las de escritura, sin contexto de tenant (el acta es dato de mercado):
 
 * :func:`encolar_pendientes` la llama el cierre de la pasada
   (``scheduler/pipeline_runs.py``) tras el aviso de adjudicaciones. Recorre los
@@ -8,13 +8,18 @@ Tres entradas. Las dos primeras, sin contexto de tenant (el acta es dato de merc
   falta, es de otra versión o falló (y los ya leídos con otra versión, aunque nadie
   los siga): si PLACSP no publicó ningún documento
   ``acta`` deja escrito ``sin_acta`` (así no se vuelve a mirar hasta que llegue
-  uno) y, si lo hay, encola un job ``puntuaciones_acta`` por expediente. Los de
-  otras fuentes (PSCP, TED…) no entran: no ingieren actas y no tienen fila.
+  uno) y, si lo hay, encola un job ``puntuaciones_acta`` por expediente. El resto
+  del mercado, lo siga alguien o no, lo leen ``scraper/actas_plataforma.py`` de la
+  ficha del portal del comprador y, de noche, la fase de actas de
+  ``scheduler/jobs/documentos_embeddings.py`` con el modelo. Un aviso TED no tiene
+  acta: la tiene su gemelo de otra fuente.
 * :func:`extraer_puntuaciones` es el cuerpo de ese job
-  (``scheduler/worker.py::ejecutar_puntuaciones_acta``): descarga las actas,
+  (``scheduler/worker.py::ejecutar_puntuaciones_acta``) y de esa fase: descarga las actas,
   elige las páginas que parecen traer la tabla, hace **una** llamada al modelo y
   guarda solo las filas cuya cita está literalmente en el acta (ADR-014; las
-  reglas viven en ``services/puntuaciones_acta_reglas``).
+  reglas viven en ``services/puntuaciones_acta_reglas``). Si la ficha del portal ya
+  dio los nombres, el modelo solo los sustituye cuando añade puntos o precios.
+* :func:`puntuaciones_de_licitacion` es la lectura de la ficha del expediente.
 * :func:`puntuaciones_de_pursuit` y :func:`validar_fila_acta` son la lectura de la
   ficha de la oportunidad (``services/pursuits.py``): arman la tabla por lote con
   su fila ganadora, la propia y la diferencia, y comprueban la fila que una
@@ -52,7 +57,7 @@ import json
 import re
 import threading
 from collections import defaultdict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence, Set
 from dataclasses import dataclass, field
 from statistics import fmean
 from typing import TYPE_CHECKING, Final
@@ -61,6 +66,7 @@ from config.settings import settings
 from db.repositories.condiciones_oficiales import CondicionesOficialesRepository
 from db.repositories.documentos import TIPO_ACTA, DocumentosRepository, PaginaConCita
 from db.repositories.puntuaciones_acta import (
+    PORTALES,
     ActaStatus,
     PuntuacionDeLicitador,
     PuntuacionesActaRepository,
@@ -229,7 +235,16 @@ def extraer_puntuaciones(
     model = modelo_para("fichas", model)
     repo = PuntuacionesActaRepository()
     try:
-        lectura = _leer_acta(licitacion_id, model)
+        previa = repo.get_extraccion(licitacion_id)
+        # Lo que ya dio la ficha del portal del comprador (``scraper.actas_plataforma``).
+        del_portal = (
+            repo.list_puntuaciones(licitacion_id)
+            if previa and previa["status"] == "ok" and previa["model"] in PORTALES
+            else []
+        )
+        lectura = _leer_acta(licitacion_id, model, {f["documento_id"] for f in del_portal})
+        if previa and del_portal:
+            lectura = _sobre_lo_publicado(lectura, del_portal, previa["model"])
         repo.guardar(
             licitacion_id,
             status=lectura.status,
@@ -263,8 +278,36 @@ def extraer_puntuaciones(
     return lectura.status
 
 
-def _leer_acta(licitacion_id: str, model: str) -> _Lectura:
-    """Del expediente a las filas validadas; lanza si no se pudo leer el acta."""
+def _sobre_lo_publicado(
+    lectura: _Lectura, del_portal: Sequence[PuntuacionRow], portal: str | None
+) -> _Lectura:
+    """La lectura del modelo, si añade puntos o precios sin perder a nadie; si no, lo del portal.
+
+    Los nombres que el portal publica como dato valen más que los que salen de un PDF. Su
+    etiqueta de lote abre cada cita («LOTE 1 · Nombre»), y es la que usa el acta: con ella
+    se vuelve al número con que la base guarda el lote.
+    """
+    from services.puntuaciones_acta_reglas import normalizar_lote
+
+    lotes = {normalizar_lote(f["cita"].split(" · ")[0]): f["lote_numero"] for f in del_portal}
+    filas: list[PuntuacionNueva] = [
+        {**f, "lote_numero": lotes.get(f["lote_numero"], f["lote_numero"])} for f in lectura.filas
+    ]
+    completa = sum(f["criterio"] is None for f in filas) >= sum(
+        f["criterio"] is None for f in del_portal
+    )
+    con_cifras = any(f["puntos"] is not None or f["oferta"] is not None for f in filas)
+    leidos = lectura.documentos_leidos + 1
+    if completa and con_cifras:
+        return _Lectura("ok", leidos, lectura.model, filas=filas)
+    return _Lectura("ok", leidos, portal, filas=list(del_portal))
+
+
+def _leer_acta(licitacion_id: str, model: str, excluidos: Set[int] = frozenset()) -> _Lectura:
+    """Del expediente a las filas validadas; lanza si no se pudo leer el acta.
+
+    *excluidos* son documentos que ya están leídos y no van al modelo.
+    """
     # Diferidos (ver la nota del módulo): las reglas importan ``fact_sheet`` y este
     # el cliente del modelo. Los tests parchean ``services.rag.fact_sheet.<nombre>``.
     from llm.json_utils import extract_json_object
@@ -280,12 +323,20 @@ def _leer_acta(licitacion_id: str, model: str) -> _Lectura:
     descarga = ensure_documents_ready(
         licitacion_id, tipos=solo_actas, max_documentos=_MAX_ACTAS, orden=prioridad_de_acta
     )
-    paginas = DocumentosRepository().list_pages_by_licitacion(licitacion_id, tipos=solo_actas)
+    paginas = [
+        pagina
+        for pagina in DocumentosRepository().list_pages_by_licitacion(
+            licitacion_id, tipos=solo_actas
+        )
+        if pagina["documento_id"] not in excluidos
+    ]
     if not paginas:
         actas = [
             fila
             for fila in DocumentosRepository().list_by_licitacion(licitacion_id)
-            if fila.get("tipo") == TIPO_ACTA and not fila.get("sin_publicar")
+            if fila.get("tipo") == TIPO_ACTA
+            and not fila.get("sin_publicar")
+            and fila.get("id") not in excluidos
         ]
         motivo = _motivo_sin_texto(actas)
         if motivo:

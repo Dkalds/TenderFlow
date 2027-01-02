@@ -362,6 +362,41 @@ def test_el_presupuesto_sin_redis_avisa_sin_poner_en_rojo(compartido: bool) -> N
     )
 
 
+# ── Las actas ───────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("fallo", "compartido", "pide", "counts"),
+    [
+        # Sin gasto en Redis, solo el lote; un acta que falla no frena a las demás.
+        (RuntimeError("PDF roto"), False, 2, {"error": 1, "ok": 2, "aplazados": 0}),
+        (RuntimeError("PDF roto"), True, 5, {"error": 1, "ok": 2, "aplazados": 0}),
+        # Esto les pasaría igual a todas.
+        (LLMAuthError(model="m", status_code=401), False, 2, {"error": 1, "aplazados": 2}),
+        (LLMBudgetExceeded("day", 1.0, 1.0), False, 2, {"sin_presupuesto": 1, "aplazados": 2}),
+    ],
+    ids=["suelto", "con-margen", "credencial", "presupuesto"],
+)
+def test_la_fase_de_actas_solo_se_corta_por_lo_que_afecta_a_todas(
+    fichas: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    fallo: Exception,
+    compartido: bool,
+    pide: int,
+    counts: dict[str, int],
+) -> None:
+    fichas.guardia.compartido.return_value = compartido
+    monkeypatch.setattr(settings, "PLIEGO_ACTAS_EXTRA", 3)
+    repo = MagicMock()
+    repo.actas_de_mercado.return_value = ["A", "B", "C"]
+    monkeypatch.setattr(
+        "db.repositories.puntuaciones_acta.PuntuacionesActaRepository", lambda: repo
+    )
+    with patch("services.puntuaciones_acta.extraer_puntuaciones", side_effect=[fallo, "ok", "ok"]):
+        assert documentos_embeddings._run_actas_phase(limit=2) == counts
+    repo.actas_de_mercado.assert_called_once_with(limit=pide)
+
+
 # ── Ramas degradadas del informe y del mapa de páginas ──────────────────────
 
 

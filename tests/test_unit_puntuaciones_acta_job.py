@@ -274,6 +274,64 @@ def test_extraer_relectura_con_algo_nuevo_vuelve_a_llamar_al_llm(
     assert entorno.guardado()["model"] == _MODELO
 
 
+# ── Con los nombres ya publicados por el portal ──────────────────────────────
+
+_FICHA_DEL_PORTAL = 99
+
+
+def _del_portal(*nombres: str) -> list[dict[str, Any]]:
+    """Lo que ``scraper.actas_plataforma`` guarda de una ficha vasca: nombre y lote, sin cifras."""
+    return [
+        {
+            "lote_numero": "652036",
+            "licitador_nombre": nombre,
+            "criterio": None,
+            "puntos": None,
+            "oferta": None,
+            "documento_id": _FICHA_DEL_PORTAL,
+            "cita": f"LOTE 1 · {nombre}",
+        }
+        for nombre in nombres
+    ]
+
+
+_DOS = ("ADELANTE SERVICIOS INFORMATICOS SL", "ASAP GLOBAL SOLUTION SL")
+
+
+@pytest.mark.parametrize(
+    ("publicados", "modelo", "guarda_el"),
+    [
+        (_DOS, _MODELO, "modelo"),
+        # El acta se deja a uno que el portal publicó: lo del portal no se pierde.
+        ((*_DOS, "TERCERA SL"), "euskadi", "portal"),
+    ],
+)
+def test_lo_que_publica_el_portal_solo_se_cambia_por_algo_mejor(
+    entorno: _Entorno, publicados: tuple[str, ...], modelo: str, guarda_el: str
+) -> None:
+    filas = _del_portal(*publicados)
+    entorno.repo.get_extraccion.return_value = _previa(status="ok", model="euskadi")
+    entorno.repo.list_puntuaciones.return_value = filas
+    # La ficha del portal es también un documento ``acta``, y no se le pregunta al modelo.
+    ficha = {**paginas()[0], "documento_id": _FICHA_DEL_PORTAL, "texto": "FICHA DEL PORTAL"}
+    entorno.docs.list_pages_by_licitacion.return_value = [ficha, *paginas()]
+
+    assert _extraer() == "ok"
+
+    enviadas = entorno.llamar.call_args.args[1]
+    assert _FICHA_DEL_PORTAL not in {pagina["documento_id"] for pagina in enviadas}
+    guardado = entorno.guardado()
+    assert (guardado["status"], guardado["model"]) == ("ok", modelo)
+    # La ficha más el acta: ya no vuelve a la cola de noche.
+    assert guardado["documentos_leidos"] == 2
+    if guarda_el == "portal":
+        assert guardado["filas"] == filas
+    else:
+        # El «LOTE 1» del acta es el 652036 de la base.
+        assert {f["lote_numero"] for f in guardado["filas"]} == {"652036"}
+        assert any(f["puntos"] == 100.0 for f in guardado["filas"])
+
+
 def _acta(status: str, *, sin_publicar: bool = False, tipo: str = "acta") -> dict[str, Any]:
     """Un documento tal como lo devuelve ``DocumentosRepository.list_by_licitacion``."""
     return {"id": 1, "tipo": tipo, "status": status, "sin_publicar": sin_publicar}

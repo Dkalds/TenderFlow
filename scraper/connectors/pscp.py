@@ -955,12 +955,15 @@ class PscpConnector:
         pública del anuncio de cada expediente sí
         (``scraper.documentos_plataforma.completar_documentos_pscp``).
         No depende del lote del run sino de la BD: así cubre también lo que se
-        ingirió antes de que existiera este paso.
+        ingirió antes de que existiera este paso. Al final, quién se presentó a
+        los ya adjudicados (``scraper.actas_plataforma``).
         """
+        from scraper.actas_plataforma import completar_actas
         from scraper.documentos_plataforma import completar_documentos_pscp
 
         resumen = completar_documentos_pscp(presupuesto_s=PRESUPUESTO_DOCUMENTOS_S)
         log.info("pscp_documentos_completados", **resumen.as_dict())
+        completar_actas("pscp")
 
     # ── cursor ───────────────────────────────────────────────────────────
 

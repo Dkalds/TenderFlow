@@ -1658,14 +1658,21 @@ def test_pscp_y_agregadas_piden_el_paso_de_documentos_antes_del_cierre():
 @pytest.mark.parametrize(
     ("crear", "llamadas"),
     [
-        (lambda: PlacspAgregadasConnector(URL_SINDICACION_1044), ["andalucia"]),
+        (
+            lambda: PlacspAgregadasConnector(URL_SINDICACION_1044),
+            ["andalucia", "actas-euskadi", "actas-andalucia"],
+        ),
         # El histórico no relee las fichas en cada mes.
         (lambda: PlacspAgregadasHistorico(2026, 9), []),
     ],
     ids=["agregadas", "historico"],
 )
-def test_solo_la_pasada_de_agregadas_lee_los_pliegos_de_andalucia(monkeypatch, crear, llamadas):
+def test_solo_la_pasada_de_agregadas_lee_las_fichas_de_sus_portales(monkeypatch, crear, llamadas):
     hechas: list[str] = []
+    monkeypatch.setattr(
+        "scraper.actas_plataforma.completar_actas",
+        lambda portal, **_: hechas.append(f"actas-{portal}"),
+    )
 
     def completar() -> dp.ResumenDocumentos:
         hechas.append("andalucia")
@@ -1686,9 +1693,12 @@ def test_el_conector_pscp_acota_el_paso_con_su_presupuesto(monkeypatch):
         return dp.ResumenDocumentos()
 
     monkeypatch.setattr(dp, "completar_documentos_pscp", completar)
+    actas: list[str] = []
+    monkeypatch.setattr("scraper.actas_plataforma.completar_actas", actas.append)
 
     pscp.PscpConnector().completar_documentos()
 
+    assert actas == ["pscp"]
     assert recibido["presupuesto_s"] == pscp.PRESUPUESTO_DOCUMENTOS_S
     # Holgura para la resolución de empresas y los dedupes que vienen detrás,
     # dentro de los 10 minutos del step.

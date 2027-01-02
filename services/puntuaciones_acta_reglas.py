@@ -425,13 +425,18 @@ def _nombra_a_trozos(cita: str, normalizado: str) -> bool:
 _VENTANA_EXCLUSION = 250
 
 
+def dice_exclusion(texto: str) -> bool:
+    """¿Dice *texto* que alguien quedó fuera?"""
+    return bool(_EXCLUSION_RE.search(" ".join(fold_text(texto).split())))
+
+
 def _consta_excluida(cita: str, normalizado: str, paginas: Iterable[PaginaConCita]) -> bool:
     """¿Dice el acta que quedó fuera? En su cita o, nombrándolo cerca, en cualquier página.
 
     La tabla de puntos y el acuerdo que excluye suelen ir en páginas distintas. Una cifra
     entre «excluir» y el nombre dice que son dos filas de una tabla, no una frase.
     """
-    if _EXCLUSION_RE.search(" ".join(fold_text(cita).split())):
+    if dice_exclusion(cita):
         return True
     for pagina in paginas:
         texto = _texto_plegado(pagina)

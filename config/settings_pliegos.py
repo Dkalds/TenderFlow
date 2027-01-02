@@ -119,6 +119,12 @@ class PliegosSettings(BaseSettings):
     PLIEGO_RELECTURA_BATCH: int = 20
     # Con el segundo lector cada ficha son hasta tres llamadas (~1,5-2,5 min).
     PLIEGO_RELECTURA_MAX_SECONDS: int = 1800
+    # Actas de la mesa que lee el modelo por noche, de todo el mercado: quién se presentó,
+    # con qué puntos y a qué precio. Una llamada por acta. Las de más (`EXTRA`), con la
+    # misma condición que las fichas: que el gasto cuente en Redis y quede medio mes.
+    PLIEGO_ACTAS_BATCH: int = 25
+    PLIEGO_ACTAS_EXTRA: int = 75
+    PLIEGO_ACTAS_MAX_SECONDS: int = 1200
     # La ficha elige páginas por cercanía de sus chunks (pgvector) a consultas
     # fijas por familia, en vez de por los términos de `_TOPIC_TERMS`. Apagado
     # hasta medirlo contra el golden de fichas: cambia qué ve el LLM.

@@ -170,11 +170,18 @@ class PlacspAgregadasConnector(FeedSindicacionPlacsp):
     completar_documentos_primero = True
 
     def completar_documentos(self) -> None:
-        """Pliegos de las convocatorias vigentes de Andalucía, que su CODICE no referencia."""
+        """Lo que su CODICE no referencia y la ficha del portal sí.
+
+        Los pliegos de las convocatorias vigentes de Andalucía y quién se presentó a las
+        adjudicadas de Andalucía y Euskadi (``scraper.actas_plataforma``).
+        """
+        from scraper.actas_plataforma import completar_actas
         from scraper.documentos_plataforma import completar_documentos_andalucia
 
         resumen = completar_documentos_andalucia()
         log.info("placsp_agregadas_documentos_andalucia", **resumen.as_dict())
+        completar_actas("euskadi", presupuesto_s=30)
+        completar_actas("andalucia", presupuesto_s=30)
 
 
 #: ZIP mensual de la misma sindicación, con el nombre del feed y ``_AAAAMM``,

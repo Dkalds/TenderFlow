@@ -299,6 +299,14 @@ def _relectura_pscp(cursor: str) -> Avance:
     return releer_pscp(cursor)
 
 
+def _buscar_actas(cursor: str) -> Avance:
+    """Las fichas pendientes salen de la base, así que no necesita cursor."""
+    from scraper.actas_plataforma import buscar_actas_atrasadas
+
+    terminado, cortadas, leidas = buscar_actas_atrasadas()
+    return Avance(cursor, terminado, leidas, pausa=cortadas)
+
+
 def _etiquetas_galicia(cursor: str) -> Avance:
     from db.etiquetas_galicia import corregir
 
@@ -614,6 +622,15 @@ REPROCESOS: tuple[Reproceso, ...] = (
         huella="41e0b9c23eb46094",  # pragma: allowlist secret
         # Qué filas son avisos de modificación lo dice la tabla que llena esa relectura.
         despues_de="relectura-ted",
+    ),
+    # Va el último de la noche: son horas de portales, a una petición por segundo.
+    Reproceso(
+        nombre="buscar-actas",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_buscar_actas,
+        regla=(),
+        huella=_SIN_REGLA,
     ),
     Reproceso(
         nombre="relectura-placsp",
