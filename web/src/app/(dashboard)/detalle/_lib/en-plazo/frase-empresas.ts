@@ -11,9 +11,11 @@ const ARTICULO = /^(?:el|la|los|las)\s+/;
 const ANTEPUESTO = /^(?:(?:el|la|los|las|empresas?)\s+)*/;
 /** «Indra Sistemas SA», cuando el nombre lleva «, S.A.». */
 const FORMA_JURIDICA = /^[\s,]*s\.? ?[al]\.?(?: ?u\.?)?(?![a-z\d])/;
-/** Entre «adjudicadas» y la «a» cabe lo que ya se ha leído («adjudicadas en Madrid a Indra») y un «pero no». */
-const A_QUIEN = /^(?:adjudic[a-z]+)?(?:\s+(?:en|de|del|por|el|la|los|las|y|pero|no|ni))*\s+al?\s+/;
-const Y_A_QUIEN = /^(?:\s*(,)|\s+(?:o|u|y|e|ni))(?:\s+al?)?\s+/;
+/** «Adjudicadas a», «adjudicadas, pero no a», «adjudicadas solo a». */
+const A_QUIEN = /^(?:adjudic[a-z]+)?(?:[\s,]+(?:en|de|del|por|el|la|los|las|y|pero|no|ni|solo|solamente))*[\s,]+al?\s+/;
+/** Cualquier «a» de más allá, cuando ya se ha leído lo demás: «adjudicadas de mantenimiento en Madrid, a Indra». */
+const A_ALGO = /(?<=[\s,])al?\s+/g;
+const Y_A_QUIEN = /^(?:\s*(,)|\s+(?:o|u|y|e|ni))(\s+al?)?\s+/;
 
 const noNombra = (palabra: string) => PALABRAS_VACIAS.has(palabra) || /^empresas?$/.test(palabra);
 
@@ -55,20 +57,42 @@ function empresasEn(texto: string, donde: number, empresas: readonly Termino[]):
   return [];
 }
 
-/** Las empresas que se nombran detrás de «adjudicadas», que está en `donde` aunque ya se haya tapado con su fecha. */
-export function empresasDichas(texto: string, donde: number, terminos: readonly Termino[]): Visto[] {
-  const empresas = terminos.filter(({ d }) => d === "adjudicatario");
-  const vistas: Visto[] = [];
-  for (let paso = A_QUIEN.exec(texto.slice(donde)); paso; paso = Y_A_QUIEN.exec(texto.slice(donde))) {
-    donde += paso[0].length;
+/** Las de una lista que empieza ahí: «Indra, Ayesa y NTT Data». */
+function lista(texto: string, donde: number, terminos: readonly Termino[], empresas: readonly Termino[]): Visto[] {
+  const vistas = empresasEn(texto, donde, empresas);
+  if (!vistas.length) return [];
+  /** «A Indra, informática»: una palabra tras una coma puede ser otra cosa, si la lista no sigue con «y». */
+  let dudosas: Visto[] = [];
+  donde = vistas[0].fin;
+  for (let paso = Y_A_QUIEN.exec(texto.slice(donde)); paso; paso = Y_A_QUIEN.exec(texto.slice(donde))) {
+    const [todo, coma, a] = paso;
+    donde += todo.length;
     // «A Indra, SAP»: tras una coma, lo que ya es otra cosa no es una empresa.
     const otraCosa = ({ d, nombre }: Termino) =>
       d !== "adjudicatario" && texto.startsWith(nombre, donde) && !/[a-z\d]/.test(texto[donde + nombre.length]);
-    if (paso[1] && terminos.some(otraCosa)) break;
+    if (coma && terminos.some(otraCosa)) break;
     const suyas = empresasEn(texto, donde, empresas);
     if (!suyas.length) break;
-    vistas.push(...suyas);
     donde = suyas[0].fin;
+    dudosas.push(...suyas);
+    if (coma && !a && /^[a-z\d]+$/.test(texto.slice(suyas[0].inicio, donde))) continue;
+    vistas.push(...dudosas);
+    dudosas = [];
   }
   return vistas;
+}
+
+/**
+ * Las empresas que se nombran detrás de «adjudicadas», que está en `donde` aunque ya se haya
+ * tapado con su fecha. Con `lejos`, aunque haya otras cosas entre medias.
+ */
+export function empresasDichas(texto: string, donde: number, terminos: readonly Termino[], lejos: boolean): Visto[] {
+  const empresas = terminos.filter(({ d }) => d === "adjudicatario");
+  const detras = texto.slice(donde);
+  const empiezan = lejos ? [...detras.matchAll(A_ALGO)] : [A_QUIEN.exec(detras)];
+  for (const a of empiezan) {
+    const suyas = a ? lista(texto, donde + a.index + a[0].length, terminos, empresas) : [];
+    if (suyas.length) return suyas;
+  }
+  return [];
 }

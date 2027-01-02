@@ -44,14 +44,19 @@ export function terminosDe(d: Dimension, valores: readonly { valor: string; nomb
   );
 }
 
+/** Los de dos listas, sin repetir ninguno. */
+export const juntarTerminos = (unos: readonly Termino[], otros: readonly Termino[]): Termino[] => [
+  ...new Map([...unos, ...otros].map((termino) => [Object.values(termino).join("|"), termino])).values(),
+];
+
 /** Lo que se escribe alrededor de un filtro y no se busca como texto. */
 export const PALABRAS_VACIAS: ReadonlySet<string> = new Set(
   (
-    "de del la el los las en y e o u ni con que para por a al un una unos unas mas menos sin no pero solo solamente " +
+    "de del la el los las en y e o u ni con que para por a al un una unos unas mas menos sin no pero solo solamente ademas " +
     "excepto salvo fuera quitando quita licitaciones licitacion concursos concurso contratos contrato abiertas abiertos " +
     "cerradas cerrados cerraron se adjudicadas adjudicados adjudicaron publicadas publicados publicaron " +
     "euros eur € cierran cierren cierra cierre plazo antes hasta desde sobre entre tambien sea sean este esten " +
-    "nada busco quiero dame ver contar me interesa interesan incluya incluyan " +
+    "nada busco quiero dame ver contar me interesa interesan incluya incluyan incluyendo incluidas " +
     "presupuesto importe valor superior inferior procedimiento"
   ).split(" "),
 );

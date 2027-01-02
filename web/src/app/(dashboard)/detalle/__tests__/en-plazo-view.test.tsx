@@ -1163,6 +1163,17 @@ describe("EnPlazoView: abiertas, cerradas o todas", () => {
     await enUrl("q=Nadie&adjudicatario=Uno,+S.L.&plazo=cerradas");
   });
 
+  it("un órgano que solo tiene abiertas sigue siendo ese órgano al llegar las cerradas", async () => {
+    enPlazo = () => ({ items: [{ ...ITEMS[0], organo_contratacion: "Ayuntamiento de Madrid" }], total: 1 });
+    fuera = () => fueraDePlazo(CERRADAS.map((item) => ({ ...item, organo_contratacion: "Otro" })));
+    const enUrl = pintar();
+    await titular(/^1 /);
+    fireEvent.change(campoDeFiltro(), { target: { value: "del Ayuntamiento de Madrid adjudicadas a Uno" } });
+    fireEvent.submit(campoDeFiltro());
+    // La empresa solo se reconoce cuando ya han llegado.
+    await enUrl("organo=Ayuntamiento+de+Madrid&plazo=cerradas&adjudicatario=Uno,+S.L.");
+  });
+
   it("si se pide otra cosa antes de que lleguen, manda lo último", async () => {
     let llegan = () => {};
     fuera = () => new Promise((resolve) => (llegan = () => resolve(fueraDePlazo(CERRADAS))));

@@ -12,7 +12,7 @@ import { DIMENSIONES, pasa, SIN_DATO, sinColumnas, type Dimension, type Filtros 
 import { escribirFiltros, MAX_TEXTO } from "../../_lib/en-plazo/filtros-url";
 import { leerFrase, sumarLectura } from "../../_lib/en-plazo/frase";
 import { cuantas } from "../../_lib/en-plazo/orden";
-import { completar, terminosDe, type Propuesta, type Termino } from "../../_lib/en-plazo/terminos";
+import { completar, juntarTerminos, terminosDe, type Propuesta, type Termino } from "../../_lib/en-plazo/terminos";
 import { NOMBRE_COLUMNA, trozos } from "../../_lib/en-plazo/titular";
 import { useCasan } from "../../_hooks/use-en-plazo";
 import type { Mesa } from "../../_hooks/use-mesa";
@@ -136,7 +136,7 @@ export function CampoFrase({ mesa }: { mesa: Mesa }) {
   }, [retomado.vez]);
 
   /** Una frase que pide las de otro plazo, a la espera de sus nombres: entre las abiertas nadie ha ganado nada. */
-  const aMedias = useRef<{ texto: string; plazo: Plazo; sobre: Filtros; puestos?: string } | null>(null);
+  const aMedias = useRef<{ texto: string; plazo: Plazo; sobre: Filtros; ya: Termino[]; puestos?: string } | null>(null);
   useEffect(() => {
     const frase = aMedias.current;
     if (frase?.plazo !== plazo) return;
@@ -146,7 +146,9 @@ export function CampoFrase({ mesa }: { mesa: Mesa }) {
     if (frase.puestos !== puestos) aMedias.current = null;
     else if (!mesa.cargando && mesa.error == null) {
       aMedias.current = null;
-      rectificar(sumarLectura(frase.sobre, leerFrase(frase.texto, terminos, hoy, plazo)));
+      // Con los nombres de antes también: un órgano sin ninguna cerrada sigue siendo ese órgano.
+      const lectura = leerFrase(frase.texto, juntarTerminos(frase.ya, terminos), hoy, plazo);
+      rectificar(sumarLectura(frase.sobre, lectura));
     }
   }, [plazo, mesa.cargando, mesa.error, estado.filtros, terminos, hoy, rectificar]);
 
@@ -154,10 +156,8 @@ export function CampoFrase({ mesa }: { mesa: Mesa }) {
     // Lo que se ha pulsado desaparece con el desplegable.
     if (document.activeElement !== campo.current) enfocarTitular();
     const leida = leerFrase(texto, terminos, hoy, plazo);
-    aMedias.current =
-      leida.plazo && leida.plazo !== plazo
-        ? { texto, plazo: leida.plazo, sobre: conPlazo({ ...estado, filtros: base }, leida.plazo, hoy).filtros }
-        : null;
+    const sobre = conPlazo({ ...estado, filtros: base }, leida.plazo ?? plazo, hoy).filtros;
+    aMedias.current = leida.plazo && leida.plazo !== plazo ? { texto, plazo: leida.plazo, sobre, ya: terminos } : null;
     filtrar(sumarLectura(base, leida), leida.plazo ?? undefined);
     setFrase("");
     setCorrige(false);
