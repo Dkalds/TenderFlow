@@ -1,6 +1,6 @@
 // Recorre CU-02 de docs/casos-de-uso.md: filtrar la lista y volver con «Atrás».
 // El historial del navegador no existe en jsdom, y `nuqs` lee y escribe en él.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 
 test("«Atrás» quita el filtro que se acaba de escribir, sin salir de la lista", async ({ page }) => {
   await page.goto("/detalle");

@@ -152,7 +152,8 @@ export function PersonasView({
                 }}
               />
               {canManage && equipo.length > 1 ? (
-                <p className="text-tf-body text-rail-muted relative px-4 pt-3 md:px-7">
+                // 12 px, y más con la letra del navegador agrandada: los nombres de la isla crecen y su alto no.
+                <p className="text-tf-body text-rail-muted relative px-4 pt-[calc(4rem-52px)] md:px-7">
                   Arrastra a alguien a otra altura para cambiar lo que puede hacer. Al agua, para quitar.
                 </p>
               ) : null}

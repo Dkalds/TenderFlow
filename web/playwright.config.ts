@@ -8,7 +8,8 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 1,
   // Un solo worker en CI: los specs comparten la BD sembrada.
   workers: process.env.CI ? 1 : 2,
-  reporter: "html",
+  // `github` anota en el PR también lo que solo pasó al reintentar, que deja el check en verde.
+  reporter: process.env.CI ? [["github"], ["html"]] : "html",
   use: {
     baseURL: "http://localhost:3000",
     trace: "on-first-retry",

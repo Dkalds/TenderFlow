@@ -78,7 +78,7 @@ const RETRASO_BUSQUEDA_MS = 300;
  * cabe siempre y solo lo lleva el aviso de filtros que no aplican.
  */
 const CAJA_AMBITO =
-  "flex h-full min-w-0 flex-auto [scrollbar-width:none] items-center gap-2 overflow-x-auto pl-3.5 max-md:px-3 md:desvanecer-derecha md:pr-8 [&::-webkit-scrollbar]:hidden";
+  "sin-barra flex h-full min-w-0 flex-auto items-center gap-2 overflow-x-auto pl-3.5 max-md:px-3 md:desvanecer-derecha md:pr-8";
 
 export function ScopeBar() {
   const pathname = usePathname();

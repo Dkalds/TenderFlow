@@ -15,13 +15,15 @@ const PopoverAnchor = PopoverPrimitive.Anchor;
  * focus + typeahead search across items), which fights typing in an
  * `<input>`. `Popover` is a plain dismissible, focus-trapped layer with
  * none of that, so it composes cleanly with forms (see SavedViewsMenu).
+ *
+ * El nombre lo exige el tipo: es un `role="dialog"` y Radix no le pone ninguno.
  */
 function PopoverContent({
   className,
   align = "end",
   sideOffset = 4,
   ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+}: React.ComponentProps<typeof PopoverPrimitive.Content> & ({ "aria-label": string } | { "aria-labelledby": string })) {
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content

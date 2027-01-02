@@ -1,4 +1,4 @@
-import { test, expect, type BrowserContext, type Page } from "@playwright/test";
+import { test, expect, type BrowserContext, type Page } from "./base";
 import { SEED_LICITACION } from "./fixtures";
 import { seleccionarFilaDelRadar } from "./radar-fila";
 

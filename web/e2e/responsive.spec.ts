@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 import { SEED_LICITACION } from "./fixtures";
 
 /**
@@ -189,7 +189,10 @@ test.describe("Móvil (375×812)", () => {
     await page.goto("/radar");
     const superior = page.locator('[data-slot="barra-superior-movil"]');
     for (const nombre of [/^Notificaciones/, /^Buscar$/]) {
-      const caja = await superior.getByRole("button", { name: nombre }).boundingBox();
+      const boton = superior.getByRole("button", { name: nombre });
+      // `boundingBox()` no espera: mientras la página se revela, el botón está y no mide.
+      await expect(boton).toBeVisible();
+      const caja = await boton.boundingBox();
       expect(caja).not.toBeNull();
       expect(caja!.x + caja!.width).toBeLessThanOrEqual(MOVIL.width);
     }
@@ -674,6 +677,18 @@ test.describe("Tableta horizontal (1024×768)", () => {
  */
 test.describe("Portátil (1366×768)", () => {
   test.use({ viewport: { width: 1366, height: 768 } });
+
+  test("el rail enseña todos los destinos sin desplazarlo", async ({ page }) => {
+    // Lo que le queda a la página en un portátil de 768 con las barras del navegador.
+    await page.setViewportSize({ width: 1366, height: 660 });
+    await page.goto("/mi-watchlist");
+    const destinos = page.getByRole("navigation", { name: "Espacios" }).getByRole("link");
+    await expect(destinos.filter({ hasText: "Equipo" })).toBeVisible();
+    for (const destino of await destinos.all()) {
+      await expect(destino).toBeInViewport({ ratio: 1 });
+      expect((await destino.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+    }
+  });
 
   test("las acciones del inspector del Radar caben en su columna y no alargan el documento", async ({ page }) => {
     await page.goto("/radar");

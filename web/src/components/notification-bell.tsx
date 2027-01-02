@@ -17,33 +17,20 @@
 
 import * as React from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { type MontajeDiferido, useMontajeDiferido } from "@/components/ui/carga-diferida";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useActiveOrganizationId } from "@/hooks/use-organization";
-import { registrarEvento } from "@/lib/analytics";
 import { reportError } from "@/lib/report-error";
+import { cn } from "@/lib/utils";
 import {
-  aplazarExpediente,
   type Aviso,
   AVISOS_EN_VISTA_PREVIA,
   cambiarActivaRegla,
-  deshacerAplazamiento,
-  destinoDeAviso,
-  detalleDeAviso,
-  esDeVarias,
   idsDeAviso,
   refrescarRadarDeAviso,
   refrescarReglas,
-  refrescarTriaje,
   useAvisos,
   useMarcarLeidos,
 } from "@/hooks/use-avisos";
@@ -53,18 +40,18 @@ import {
   etiquetaCampana,
   REFRESCO_CAMPANA_MS,
 } from "./campana/disparador";
+import { CLASE_FILA, FilaAviso, Secundaria } from "./campana/fila-aviso";
 
 // «Ver todas» solo se descarga cuando alguien la abre: la campana viaja en el
 // First Load de todas las pantallas.
 const VerTodasSheet = dynamic(() => import("./campana/ver-todas-sheet").then((m) => m.VerTodasSheet));
-
-const CLASE_SECUNDARIA = "h-6 px-1.5 py-0 text-tf-micro text-muted-foreground max-md:h-8";
 
 export function NotificationBell(montaje: MontajeDiferido = {}) {
   const queryClient = useQueryClient();
   // El marco la monta diferida (`components/layout/menus-diferidos.tsx`).
   const { disparador, abiertoAlMontar } = useMontajeDiferido(montaje);
   const organizationId = useActiveOrganizationId();
+  const [abierta, setAbierta] = React.useState(abiertoAlMontar);
   const [verTodas, setVerTodas] = React.useState(false);
   const vistaPrevia = useAvisos(organizationId, { refetchInterval: REFRESCO_CAMPANA_MS });
   const marcar = useMarcarLeidos(organizationId);
@@ -82,30 +69,18 @@ export function NotificationBell(montaje: MontajeDiferido = {}) {
 
   return (
     <>
-      <DropdownMenu defaultOpen={abiertoAlMontar}>
+      {/* Una ventana y no un menú: lleva un título y texto, que en un `role="menu"` no se leen.
+          `modal`: «Marcar todo como leído» se va al pulsarlo, y el foco se queda dentro. */}
+      <Popover modal open={abierta} onOpenChange={setAbierta}>
         {/* El botón y su recuento viven en `campana/disparador.tsx`. */}
-        <DropdownMenuTrigger
-          ref={disparador}
-          className={CLASE_DISPARADOR_CAMPANA}
-          aria-label={etiquetaCampana(sinLeer)}
-        >
+        <PopoverTrigger ref={disparador} className={CLASE_DISPARADOR_CAMPANA} aria-label={etiquetaCampana(sinLeer)}>
           <ContenidoDisparadorCampana sinLeer={sinLeer} />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-96 max-w-[calc(100vw-1rem)] p-2">
+        </PopoverTrigger>
+        <PopoverContent aria-label="Notificaciones" collisionPadding={8} className="w-96 max-w-[calc(100vw-1rem)]">
           <div className="mb-1 flex min-h-8 items-center justify-between gap-2 px-2">
-            <h4 className="font-display text-tf-lede font-semibold">Notificaciones</h4>
-            {sinLeer > 0 && (
-              <DropdownMenuItem
-                className={CLASE_SECUNDARIA}
-                // Sin cerrar el menú: lo natural tras marcar es seguir mirando.
-                onSelect={(event) => {
-                  event.preventDefault();
-                  marcar.mutate("todos");
-                }}
-              >
-                Marcar todo como leído
-              </DropdownMenuItem>
-            )}
+            <h2 className="font-display text-tf-lede font-semibold">Notificaciones</h2>
+            {/* Sin cerrar la ventana: lo natural tras marcar es seguir mirando. */}
+            {sinLeer > 0 && <Secundaria onClick={() => marcar.mutate("todos")}>Marcar todo como leído</Secundaria>}
           </div>
 
           {avisos.length === 0 ? (
@@ -123,21 +98,28 @@ export function NotificationBell(montaje: MontajeDiferido = {}) {
                   organizationId={organizationId}
                   onAbrir={abrir}
                   onSilenciarRegla={silenciarRegla}
+                  onCerrar={() => setAbierta(false)}
                 />
               ))}
             </ul>
           )}
 
           {total > 0 && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className="text-tf-body justify-center" onSelect={() => setVerTodas(true)}>
+            <div className="border-divider mt-1 border-t pt-1">
+              <button
+                type="button"
+                className={cn(CLASE_FILA, "justify-center")}
+                onClick={() => {
+                  setAbierta(false);
+                  setVerTodas(true);
+                }}
+              >
                 {total > AVISOS_EN_VISTA_PREVIA ? `Ver todas (${total})` : "Ver todas"}
-              </DropdownMenuItem>
-            </>
+              </button>
+            </div>
           )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+        </PopoverContent>
+      </Popover>
       {verTodas && (
         <VerTodasSheet
           organizationId={organizationId}
@@ -190,111 +172,4 @@ async function pausarRegla(
           .catch((err: unknown) => reportError("NotificationBell.reactivarRegla", err)),
     },
   });
-}
-
-function FilaAviso({
-  aviso,
-  organizationId,
-  onAbrir,
-  onSilenciarRegla,
-}: {
-  aviso: Aviso;
-  organizationId: ReturnType<typeof useActiveOrganizationId>;
-  onAbrir: (aviso: Aviso) => void;
-  onSilenciarRegla: (ruleId: number) => void;
-}) {
-  const queryClient = useQueryClient();
-  const destino = destinoDeAviso(aviso);
-  const titulo = aviso.title ?? aviso.type;
-  const detalle = detalleDeAviso(aviso);
-  // Aplazar es de una licitación: un aviso de varias se decide en el Radar.
-  const expediente = esDeVarias(aviso) ? null : aviso.licitacion_id;
-
-  // F5.6 — silenciar y posponer el expediente (`aplazarExpediente`).
-  const aplazar = async (idExterno: string, accion: "silenciar" | "posponer", dias: number) => {
-    try {
-      await aplazarExpediente(idExterno, accion, dias, organizationId);
-    } catch (err) {
-      reportError("NotificationBell.aplazar", err);
-      toast.error("No se pudo aplazar el expediente");
-      return;
-    }
-    registrarEvento("radar_triaje", { accion });
-    void refrescarTriaje(queryClient);
-    toast(accion === "silenciar" ? `Silenciada ${dias} días` : `Te lo recordamos en ${dias} días`, {
-      action: {
-        label: "Deshacer",
-        onClick: () =>
-          void deshacerAplazamiento(idExterno, organizationId)
-            .then(() => refrescarTriaje(queryClient))
-            .catch((err: unknown) => reportError("NotificationBell.deshacer", err)),
-      },
-    });
-  };
-
-  const contenido = (
-    <span className="group/aviso flex min-w-0 items-start gap-2" data-leido={aviso.read || undefined}>
-      {/* Leído también guarda el hueco: los títulos quedan en la misma vertical. */}
-      <span className="bg-primary mt-1.5 size-1.5 shrink-0 rounded-full group-data-leido/aviso:invisible" aria-hidden />
-      <span className="min-w-0">
-        <span className="block truncate font-medium group-data-leido/aviso:font-normal">{titulo}</span>
-        {!aviso.read && <span className="sr-only">{" (sin leer)"}</span>}
-        {detalle && <span className="text-tf-micro text-muted-foreground block truncate">{detalle}</span>}
-      </span>
-    </span>
-  );
-
-  return (
-    <li className="flex flex-col">
-      {destino ? (
-        // `menuitem` y no un enlace suelto: dentro del menú el teclado se mueve
-        // con las flechas. Abrirlo lo marca como leído, a él solo.
-        <DropdownMenuItem asChild className="text-tf-body" onSelect={() => onAbrir(aviso)}>
-          <Link href={destino}>{contenido}</Link>
-        </DropdownMenuItem>
-      ) : (
-        <DropdownMenuItem
-          className="text-tf-body"
-          aria-label={aviso.read ? titulo : `Marcar como leído: ${titulo}`}
-          onSelect={(event) => {
-            event.preventDefault();
-            onAbrir(aviso);
-          }}
-        >
-          {contenido}
-        </DropdownMenuItem>
-      )}
-      {(expediente || aviso.rule_id != null) && (
-        <div className="flex flex-wrap gap-1 pl-5">
-          {expediente && (
-            <>
-              <DropdownMenuItem
-                className={CLASE_SECUNDARIA}
-                aria-label={`Silenciar 30 días: ${titulo}`}
-                onSelect={() => void aplazar(expediente, "silenciar", 30)}
-              >
-                Silenciar 30 días
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                className={CLASE_SECUNDARIA}
-                aria-label={`Posponer 7 días: ${titulo}`}
-                onSelect={() => void aplazar(expediente, "posponer", 7)}
-              >
-                Posponer 7 días
-              </DropdownMenuItem>
-            </>
-          )}
-          {aviso.rule_id != null && (
-            <DropdownMenuItem
-              className={CLASE_SECUNDARIA}
-              aria-label={`Silenciar esta regla: ${titulo}`}
-              onSelect={() => onSilenciarRegla(aviso.rule_id!)}
-            >
-              Silenciar esta regla
-            </DropdownMenuItem>
-          )}
-        </div>
-      )}
-    </li>
-  );
 }

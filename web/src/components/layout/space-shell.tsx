@@ -139,7 +139,7 @@ export function SpaceShell({
       role="tablist"
       aria-label={`Vistas de ${space?.label}`}
       className={cn(
-        "flex [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden",
+        "sin-barra flex overflow-x-auto",
         marco ? PESTANAS_MARCO : "max-md:desvanecer-derecha -mb-px gap-1 px-1 max-md:pr-8 md:px-3",
       )}
     >
