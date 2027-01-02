@@ -333,6 +333,13 @@ def test_medir_cierre_calcula_espera_y_duracion_con_el_reloj_del_servidor() -> N
         "espera_s": 40.0,
         "duracion_s": 60.0,
     }
+    # Un latido a los 90 s adelantó el lock: se mide desde la reclamación.
+    latido_reciente = {**cierre, "locked_at": run_after + timedelta(seconds=90)}
+    assert _medir_cierre(latido_reciente, "done", cierre["locked_at"]) == {
+        "tipo": "ficha_pliego",
+        "espera_s": 40.0,
+        "duracion_s": 60.0,
+    }
     # Un job cerrado sin haberlo reclamado nadie solo se cuenta.
     assert _medir_cierre({**cierre, "locked_at": None}, "done") == {"tipo": "ficha_pliego"}
     assert _medir_cierre(None, "done") == {}

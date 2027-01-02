@@ -504,7 +504,9 @@ def claim(worker_id: str, *, tipos: tuple[str, ...] | None = None) -> Job | None
     return _a_job(fila) if fila else None
 
 
-def _medir_cierre(cierre: CierreJob | None, estado: str) -> dict[str, object]:
+def _medir_cierre(
+    cierre: CierreJob | None, estado: str, reclamado: datetime | None = None
+) -> dict[str, object]:
     """Anota el cierre de un intento en las métricas y devuelve sus campos de log.
 
     ``cierre`` es lo que devuelve el repositorio: el tipo, el ``run_after`` y
@@ -512,13 +514,16 @@ def _medir_cierre(cierre: CierreJob | None, estado: str) -> dict[str, object]:
     del servidor. Espera: de ``run_after`` a la reclamación; duración: de la
     reclamación al cierre. Sin ``locked_at`` (cerrar un job que nadie reclamó) solo se
     cuenta.
+
+    ``reclamado`` es el ``locked_at`` que traía el job al reclamarlo. El de la fila lo
+    adelanta cada :func:`latido`: con él, un job largo solo mediría desde el último.
     """
     if cierre is None:
         return {}
     tipo = str(cierre["tipo"])
     campos: dict[str, object] = {"tipo": tipo}
     jobs_terminados_total.labels(tipo=tipo, estado=estado).inc()
-    locked_at = cierre["locked_at"]
+    locked_at = reclamado or cierre["locked_at"]
     if locked_at is not None:
         espera = max(0.0, (locked_at - cierre["run_after"]).total_seconds())
         duracion = max(0.0, (cierre["ahora"] - locked_at).total_seconds())
@@ -537,12 +542,17 @@ def _cierre_perdido(job_id: int, worker_id: str | None) -> bool:
 
 
 def ack(
-    job_id: int, resultado: dict[str, Any] | None = None, *, worker_id: str | None = None
+    job_id: int,
+    resultado: dict[str, Any] | None = None,
+    *,
+    worker_id: str | None = None,
+    reclamado: datetime | None = None,
 ) -> None:
     """Cierra el job como ``done`` con su resultado.
 
     Con ``worker_id`` el cierre solo se aplica si el job sigue reclamado por
-    ese consumidor (ver la valla en ``db/repositories/jobs.py``).
+    ese consumidor (ver la valla en ``db/repositories/jobs.py``). Quien lo ejecutó
+    bajo :func:`latido` pasa su ``job.locked_at`` en ``reclamado`` (:func:`_medir_cierre`).
     """
     cierre = _repo.marcar_terminado(
         job_id,
@@ -553,7 +563,7 @@ def ack(
     )
     if cierre is None and _cierre_perdido(job_id, worker_id):
         return
-    log.info("job_terminado", job_id=job_id, **_medir_cierre(cierre, "done"))
+    log.info("job_terminado", job_id=job_id, **_medir_cierre(cierre, "done", reclamado))
 
 
 def fail(
@@ -563,6 +573,7 @@ def fail(
     intentos: int,
     terminal: bool = False,
     worker_id: str | None = None,
+    reclamado: datetime | None = None,
 ) -> JobEstado:
     """Registra el fallo: reintento con backoff, o ``failed`` definitivo.
 
@@ -579,7 +590,7 @@ def fail(
 
     ``worker_id`` es la misma valla que en :func:`ack`: si el lock ya no es de
     quien falla, la fila no se toca y el estado devuelto es el que tenía que
-    quedar, no el que quedó.
+    quedar, no el que quedó. ``reclamado``, también como allí.
 
     Returns:
         El estado en el que queda el job: ``"pending"`` o ``"failed"``.
@@ -593,7 +604,7 @@ def fail(
             job_id=job_id,
             intentos=intentos,
             error=error[:200],
-            **_medir_cierre(cierre, "failed"),
+            **_medir_cierre(cierre, "failed", reclamado),
         )
         return "failed"
 
@@ -607,7 +618,7 @@ def fail(
         job_id=job_id,
         intentos=intentos,
         espera_segundos=espera,
-        **_medir_cierre(cierre, "reintento"),
+        **_medir_cierre(cierre, "reintento", reclamado),
     )
     return "pending"
 
@@ -765,8 +776,9 @@ def procesar_uno(worker_id: str, *, tipos: tuple[str, ...] | None = None) -> Job
             intentos=job.intentos,
             terminal=isinstance(exc, JobSinReintento),
             worker_id=worker_id,
+            reclamado=job.locked_at,
         )
         log.warning("job_handler_fallo", job_id=job.id, tipo=job.tipo, error=str(exc))
         return job
-    ack(job.id, resultado, worker_id=worker_id)
+    ack(job.id, resultado, worker_id=worker_id, reclamado=job.locked_at)
     return job

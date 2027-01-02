@@ -118,7 +118,9 @@ def test_un_paso_bloqueante_sin_consumir_de_la_cola_degrada_el_cierre(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # La cola entrega el primer paso y se corta antes de `kpi_precompute`.
-    primero = SimpleNamespace(id=1, payload={"paso": "ml_scoring"}, intentos=1)
+    primero = SimpleNamespace(
+        id=1, payload={"paso": "ml_scoring"}, intentos=1, locked_at=datetime.now(UTC)
+    )
     for nombre, doble in {
         "enqueue": MagicMock(side_effect=[1, 2]),
         "claim": MagicMock(side_effect=[primero, None]),

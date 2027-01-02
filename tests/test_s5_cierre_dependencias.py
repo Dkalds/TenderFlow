@@ -140,6 +140,33 @@ def test_sin_ia_para_hoy_no_se_gasta_la_ventana_del_dia(
     periodico.assert_not_called()
 
 
+def test_un_paso_diario_no_cambia_de_turno_porque_la_pasada_se_adelante(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Seis turnos al día, cada día 15 minutos antes: corre una vez en cada uno, en el mismo."""
+    ahora = vence = 0
+    hora = 60 * 60
+
+    def _renovar(_name: str, *, holder: str, ttl_seconds: int) -> bool:
+        nonlocal vence
+        vence = ahora + ttl_seconds
+        return True
+
+    monkeypatch.setattr("db.job_locks.acquire", lambda *_a, **_k: ahora >= vence)
+    monkeypatch.setattr("db.job_locks.renew", _renovar)
+    corrio = []
+    for dia in range(4):
+        for turno in range(6):
+            ahora = (24 * dia + 4 * turno) * hora - 15 * 60 * dia
+            estado = pipeline_pasos_impl._run_periodic(
+                "diario", pipeline_pasos_impl._VENTANA_DIARIA_SEGUNDOS, lambda: None
+            )
+            if estado == STEP_OK:
+                corrio.append((dia, turno))
+
+    assert corrio == [(dia, 0) for dia in range(4)]
+
+
 @pytest.mark.parametrize(
     ("rotos", "estado", "advisory", "saltados"),
     [

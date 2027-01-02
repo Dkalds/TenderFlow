@@ -83,6 +83,7 @@ def outbox(monkeypatch: pytest.MonkeyPatch) -> _Outbox:
     ):
         monkeypatch.setattr(event_dispatch, nombre, getattr(doble, nombre))
     monkeypatch.setattr(event_dispatch, "caducar_viejos", lambda _horas=None: 0)
+    monkeypatch.setattr(event_dispatch, "sellar_sin_canal", lambda _tipos: 0)
     return doble
 
 
@@ -161,6 +162,7 @@ def test_dos_pasadas_a_la_vez_no_pierden_el_canal_que_falla(
 def test_un_evento_fuera_del_catalogo_sale_de_la_cola_sin_canales(
     outbox: _Outbox, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """El que se escribe cuando la pasada ya ha sellado los demás."""
     outbox.eventos[42] = {"id": 42, "event_type": "cache.invalidated", "payload": {}}
     entregas = _grabar_entregas(monkeypatch)
 
