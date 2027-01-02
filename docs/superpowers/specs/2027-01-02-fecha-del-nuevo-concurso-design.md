@@ -170,3 +170,18 @@ El propietario puede cambiarlas:
 2. Que la Agenda avise tres meses antes del margen.
 3. Que la regla fija no quede de respaldo cuando no hay muestra.
 4. Dos entregas, en dos PR. La primera vale sola.
+
+Precisadas al construirlo:
+
+5. **Qué cuenta como el concurso siguiente:** uno publicado, como pronto, 12 meses antes
+   del fin; no un anuncio previo, una consulta preliminar ni uno anulado. Con más de 50
+   candidatos entre medias no se decide.
+6. **Lo que queda sin dato:** la prórroga que la fuente ya sumó a la duración publicada, y
+   la fecha puesta a mano en un contrato sin inicio.
+7. **Cuando el concurso ya ha salido**, la Agenda guarda el contrato con el último día de
+   presentación del nuevo, y «Preparar renovación» viene rellena con él.
+8. La API envía también desde cuándo hay que prepararse (`relicitacion_preparar`), para
+   que la web no repita la cuenta.
+9. **En Renovaciones, «en prórroga» sale del valor estimado**, no de una prórroga
+   publicada, que casi nunca consta. Esos contratos llevan también su riesgo de cambio y
+   puntúan con la urgencia al máximo. Los enlaces de los avisos abren la lista sin ellos.

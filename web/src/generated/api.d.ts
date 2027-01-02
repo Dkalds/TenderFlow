@@ -1983,7 +1983,8 @@ export interface paths {
         /**
          * Contratos que vencen próximamente
          * @description Pipeline de renovaciones: cada fila es un contrato-adjudicatario con
-         *     fecha de fin efectiva (explícita o calculada con la duración CODICE).
+         *     fecha de fin efectiva (explícita o calculada con la duración CODICE) y, si hay
+         *     muestra, entre qué fechas se espera su concurso siguiente o cuál es si ya salió.
          */
         get: operations["get_renovaciones_api_v1_competitive_renovaciones_get"];
         put?: never;
@@ -21350,7 +21351,7 @@ export interface components {
         };
         /**
          * Renovacion
-         * @description Un contrato-adjudicatario con fecha de fin dentro de la ventana.
+         * @description Un contrato-adjudicatario que acaba dentro de la ventana, o que puede estar en prórroga.
          *
          *     Los campos **no llevan default**: la query siempre devuelve todas las
          *     columnas, así que la clave está siempre presente aunque el valor sea
@@ -21391,6 +21392,22 @@ export interface components {
             organo_contratacion: string | null;
             /** Prorroga Meses */
             prorroga_meses: number | null;
+            /** Relicitacion Central */
+            relicitacion_central?: string | null;
+            /** Relicitacion Desde */
+            relicitacion_desde?: string | null;
+            /** Relicitacion Grupo */
+            relicitacion_grupo?: ("ninguna" | "parcial" | "una" | "varias" | "sin_dato") | null;
+            /** Relicitacion Hasta */
+            relicitacion_hasta?: string | null;
+            /** Relicitacion Licitacion Id */
+            relicitacion_licitacion_id?: string | null;
+            /** Relicitacion Limite */
+            relicitacion_limite?: string | null;
+            /** Relicitacion N */
+            relicitacion_n?: number | null;
+            /** Relicitacion Preparar */
+            relicitacion_preparar?: string | null;
             /** Retencion Model Version */
             retencion_model_version: number | null;
             /** Riesgo Cambio */
@@ -30323,8 +30340,10 @@ export interface operations {
                 empresa_id?: number | null;
                 /** @description Todas las identidades de una misma empresa, separadas por comas */
                 empresa_ids?: string | null;
-                /** @description Orden del listado: 'fecha' (vencimiento más próximo primero), 'score' (oportunidad = riesgo x importe x urgencia, descendente) o 'importe' (los contratos más grandes primero). Con 'score' e 'importe' el `limit` recorta el top-N real del dataset. */
-                order_by?: "fecha" | "score" | "importe";
+                /** @description Añade los contratos que ya acabaron y cuya prórroga puede seguir viva, según el valor estimado del anuncio. Llegan con `dias_restantes` negativo. */
+                en_prorroga?: boolean;
+                /** @description Orden del listado: 'fecha' (vencimiento más próximo primero), 'score' (oportunidad = riesgo x importe x urgencia, descendente), 'importe' (los contratos más grandes primero) o 'concurso' (lo que antes se espera que vuelva a licitarse, con los concursos ya abiertos delante). Salvo con 'fecha', el `limit` recorta el top-N real del dataset. */
+                order_by?: "fecha" | "score" | "importe" | "concurso";
                 limit?: number;
                 offset?: number;
                 /** @description Palabras del anuncio o del órgano; casan todas */

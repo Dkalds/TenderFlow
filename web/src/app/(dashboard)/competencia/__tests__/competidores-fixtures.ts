@@ -127,6 +127,14 @@ export function vencimiento(over: Partial<Vencimiento> & { licitacion_id: string
     riesgo_cambio: null,
     retencion_model_version: null,
     url: null,
+    relicitacion_preparar: null,
+    relicitacion_desde: null,
+    relicitacion_central: null,
+    relicitacion_hasta: null,
+    relicitacion_grupo: null,
+    relicitacion_n: null,
+    relicitacion_licitacion_id: null,
+    relicitacion_limite: null,
     ...over,
   };
 }

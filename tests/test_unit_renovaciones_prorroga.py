@@ -6,7 +6,6 @@ import json
 
 import pytest
 
-from services.competitive.renovaciones import enriquecer_renovaciones
 from services.renovaciones_prorroga import (
     admite_prorroga,
     meses_de_prorroga,
@@ -181,25 +180,3 @@ def test_meses_de_prorroga_lee_la_ficha_y_tolera_las_corruptas(ficha, meses: int
 )
 def test_sumar_meses(fecha: str | None, meses: int | None, esperado: str | None) -> None:
     assert sumar_meses(fecha, meses) == esperado
-
-
-def test_enriquecer_calcula_el_fin_con_prorroga_y_no_saca_la_ficha_al_contrato() -> None:
-    ficha = json.dumps({"extensions": [{"description": "Prórroga de hasta 12 meses adicionales"}]})
-    original = {"licitacion_id": "L1", "fecha_fin_efectiva": "2026-12-31", "ficha_json": ficha}
-
-    (fila,) = enriquecer_renovaciones([original])
-
-    assert fila["prorroga_meses"] == 12
-    assert fila["fecha_fin_con_prorroga"] == "2027-12-31"
-    assert fila["fecha_fin_origen"] is None  # la fila no lo traía: se declara
-    assert "ficha_json" not in fila
-    assert "ficha_json" in original  # no muta la entrada
-
-
-def test_enriquecer_sin_ficha_no_inventa_meses() -> None:
-    (fila,) = enriquecer_renovaciones(
-        [{"licitacion_id": "L2", "fecha_fin_efectiva": "2026-12-31", "fecha_fin_origen": "real"}]
-    )
-    assert fila["prorroga_meses"] is None
-    assert fila["fecha_fin_con_prorroga"] is None
-    assert fila["fecha_fin_origen"] == "real"

@@ -156,9 +156,9 @@ def _meses_de_duracion(valor: object, unidad: str | None) -> int:
     sin fecha de fin derivada — en silencio, porque 0 es también la respuesta
     legítima a «no se sabe».
 
-    Se trunca hacia abajo a propósito: media docena de días no mueve una
-    ventana de relicitación, y redondear hacia arriba adelantaría un aviso sin
-    que nadie pudiera rastrear por qué.
+    Se trunca hacia abajo a propósito: media docena de días no cambia cuándo
+    se espera el concurso siguiente, y redondear hacia arriba movería un aviso
+    sin que nadie pudiera rastrear por qué.
     """
     meses = meses_de(valor, unidad)
     return 0 if meses is None else int(meses)
@@ -705,7 +705,7 @@ class FechaFinManualIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     #: Fin efectivo del contrato, prórrogas incluidas. Es la fecha de la que
-    #: sale la ventana de relicitación.
+    #: se cuenta cuándo se espera el concurso siguiente.
     fecha_fin: date
 
 
@@ -720,12 +720,12 @@ def fijar_fecha_fin(
 
     Es el escritor que le faltaba al origen ``manual``: la resincronización ya
     lo respetaba, pero nada lo producía, y un contrato cuya fuente no publicó
-    ni fecha de fin ni duración se quedaba **sin ventana de relicitación para
-    siempre** — que es justo el aviso por el que la cartera existe.
+    ni fecha de fin ni duración se quedaba **sin aviso del concurso siguiente
+    para siempre** — que es justo por lo que la cartera existe.
 
     La fecha puede ser pasada (un contrato que ya terminó también se corrige),
-    pero no anterior al inicio: eso es una errata, y guardada movería la
-    ventana de relicitación a antes de que el contrato empezara.
+    pero no anterior al inicio: eso es una errata, y guardada movería el
+    concurso siguiente a antes de que el contrato empezara.
     """
     from services.organizations import alcance_resuelto
 

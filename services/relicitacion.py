@@ -209,6 +209,22 @@ def cuando_prepararse(estimado: EstimacionRelicitacion, hoy: date) -> date | Non
     return limite if limite is not None and limite >= hoy else estimado.relicitacion_preparar
 
 
+def turno(estimado: EstimacionRelicitacion, hoy: date) -> tuple[int, date]:
+    """El puesto de un contrato al ordenar por su concurso siguiente.
+
+    Primero a los que todavía se puede ir, por plazo; luego los que se esperan, desde hoy
+    si su fecha central ya pasó y el margen sigue abierto. Detrás, lo que no da fecha: sin
+    estimar, con el margen ya pasado o con el plazo del concurso cerrado.
+    """
+    limite, central = estimado.relicitacion_limite, estimado.relicitacion_central
+    if limite is not None and limite >= hoy:
+        return 0, limite
+    hasta = estimado.relicitacion_hasta
+    if central is not None and hasta is not None and hasta >= hoy:
+        return 1, max(central, hoy)
+    return 2, date.max
+
+
 # ── La tabla ───────────────────────────────────────────────────────────────
 
 

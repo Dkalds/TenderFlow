@@ -13,6 +13,7 @@ from db.repositories.base import count_where, csv_values, rows_to_dicts, typed_r
 from db.sql_fragments import (
     PRESUPUESTO_DE_LA_BAJA_SQL,
     dias_hasta_adjudicar_sql,
+    en_prorroga_sql,
     escape_like,
     exclude_duplicados_sql,
     exclude_ted_pendiente_sql,
@@ -57,6 +58,8 @@ class AdjudicacionRetencionRow(TypedDict):
     importe: float | None
     titulo: str | None
     fecha_fin_efectiva: str | None
+    #: Ya acabó, pero su prórroga puede seguir viva hoy.
+    en_prorroga: bool
 
 
 class AdjudicacionFichaRow(TypedDict):
@@ -774,7 +777,8 @@ class AdjudicacionRepository:
             SELECT a.licitacion_id, a.empresa_id, a.nombre, a.fecha_adjudicacion,
                    a.importe_adjudicado, l.organo_contratacion AS organo, l.cpv,
                    l.ccaa, l.importe, l.titulo,
-                   {fecha_fin_sql()} AS fecha_fin_efectiva
+                   {fecha_fin_sql()} AS fecha_fin_efectiva,
+                   COALESCE({en_prorroga_sql()}, FALSE) AS en_prorroga
             FROM adjudicaciones a
             JOIN licitaciones l ON l.id_externo = a.licitacion_id
             WHERE a.fecha_adjudicacion IS NOT NULL AND {exclude_duplicados_sql()}

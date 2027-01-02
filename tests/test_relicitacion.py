@@ -17,6 +17,7 @@ from services.relicitacion import (
     esta_vivo,
     estimar,
     grupo_de,
+    turno,
 )
 from shared.dto import EstimacionRelicitacion
 from tests.relicitacion_comun import tabla_de_ejemplo as _tabla
@@ -177,6 +178,33 @@ def test_hasta_cuando_esta_vivo_un_contrato(
 )
 def test_cuando_hay_que_prepararse(estimado: dict[str, Any], dia: date | None) -> None:
     assert cuando_prepararse(EstimacionRelicitacion(**estimado), HOY) == dia
+
+
+@pytest.mark.parametrize(
+    ("estimado", "puesto"),
+    [
+        pytest.param({"relicitacion_limite": HOY}, (0, HOY), id="aun_se_llega"),
+        pytest.param({"relicitacion_limite": AYER}, (2, date.max), id="plazo_pasado"),
+        pytest.param(
+            {"relicitacion_central": MANANA, "relicitacion_hasta": MANANA},
+            (1, MANANA),
+            id="se_espera",
+        ),
+        pytest.param(
+            {"relicitacion_central": AYER, "relicitacion_hasta": HOY}, (1, HOY), id="se_espera_ya"
+        ),
+        pytest.param(
+            {"relicitacion_central": AYER, "relicitacion_hasta": AYER},
+            (2, date.max),
+            id="margen_pasado",
+        ),
+        pytest.param({}, (2, date.max), id="sin_estimar"),
+    ],
+)
+def test_en_que_orden_salen_los_concursos(
+    estimado: dict[str, Any], puesto: tuple[int, date]
+) -> None:
+    assert turno(EstimacionRelicitacion(**estimado), HOY) == puesto
 
 
 # ── La tabla ───────────────────────────────────────────────────────────────

@@ -155,11 +155,7 @@ export function origenFechaFin(origen: string | null | undefined): string | null
   return origen ? (ORIGEN_FECHA_FIN[origen] ?? null) : null;
 }
 
-/**
- * Cuándo se espera el nuevo concurso de un contrato y cuándo acaba o, si no se
- * sabe, por qué. El fin va sin verbo: pasado el día puede seguir en prórroga, y
- * «venció» diría que no.
- */
+/** El fin va sin verbo: pasado el día puede seguir en prórroga, y «venció» diría que no. */
 function delNuevoConcurso(item: PipelineAgendaItem): string {
   const fin = item.fecha_fin_efectiva
     ? `fin del contrato, ${formatDate(item.fecha_fin_efectiva)}`

@@ -159,8 +159,13 @@ class Segmento:
         Los nombres son los que lee el cliente: los del ámbito
         (``web/src/lib/filter-params.ts``) y, para lo que el ámbito no tiene,
         los propios de la vista (``mi-pipeline/_hooks/use-renovaciones.ts``).
+        Sin los que están en prórroga: el aviso habla de los que van a acabar.
         """
-        consulta: dict[str, str] = {"vista": "renovaciones", "meses": str(meses)}
+        consulta: dict[str, str] = {
+            "vista": "renovaciones",
+            "meses": str(meses),
+            "en_prorroga": "0",
+        }
         valores: dict[str, str | None] = {
             "q": self.q,
             "tecnologia": ",".join(self.tecnologias),
