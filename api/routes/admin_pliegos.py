@@ -142,7 +142,7 @@ def componer_resumen(
     response_model=PliegosResumen,
     summary="Pliegos de lo que está en plazo: documentos, texto, fichas y por qué fallan",
 )
-@cache_response(ttl=_CACHE_TTL_S, namespace="admin", user_scoped=False)
+@cache_response(ttl=_CACHE_TTL_S, namespace="admin", user_scoped=False, servir_caducada=False)
 async def resumen_pliegos(_admin: Principal = Depends(require_admin)) -> PliegosResumen:
     def _leer() -> tuple[list[PliegoEnPlazo], list[FichasDelDia]]:
         repo = TenderFactSheetsRepository()

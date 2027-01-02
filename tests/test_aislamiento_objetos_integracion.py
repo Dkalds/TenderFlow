@@ -122,6 +122,7 @@ _PARECE_ID = re.compile(r"(_id|_ids|^ids|_externos?|^clave|etiqueta|evidencias|d
 _MEZCLAN_LO_PROPIO = {
     "GET /api/v1/competitive/empresas/{empresa_key}/contra-mi",
     "GET /api/v1/licitaciones/{id_externo}/checklist",
+    "GET /api/v1/licitaciones/{id_externo}/competencia-esperada",
     "GET /api/v1/licitaciones/{id_externo}/dossier.pdf",
     "GET /api/v1/licitaciones/{id_externo}/historial-propio",
     "GET /api/v1/licitaciones/{id_externo}/marco",

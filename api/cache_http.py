@@ -9,21 +9,25 @@ construcción de claves por petición HTTP pertenecen a la capa API.
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import hashlib
 import inspect
 import json
 import threading
+import time
 import typing
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, nullcontext
 from contextvars import ContextVar
+from dataclasses import replace
 from typing import ParamSpec, cast
 
 import anyio.to_thread
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from starlette.responses import Response
 
+from config.settings_entorno import commit_desplegado
 from db.cache_signal import get_signal_timestamp
 from observability.logging import get_logger
 from shared.cache import (
@@ -33,7 +37,9 @@ from shared.cache import (
     indice_funcion,
     indice_organizacion,
     indice_usuario,
+    invalidaciones,
 )
+from shared.dates import hoy_peninsular
 from shared.etag import etag_debil
 from shared.identity import sujeto_del_principal
 
@@ -51,6 +57,14 @@ _PARAM_RESPUESTA = "_cache_response_temporal"
 
 #: Nombres habituales de dependencias de autenticación cuando no llevan ``_``.
 _NOMBRES_PRINCIPAL = frozenset({"user", "principal", "ctx", "admin", "current_user"})
+
+#: Cuánto más, como mucho, se guarda una respuesta caducada para servirla mientras
+#: se recalcula.
+_MARGEN_CADUCADA_S = 3600
+
+#: Recálculos en vuelo, por clave: uno a la vez, y la referencia que impide que el
+#: recolector se lleve la tarea a medias.
+_refrescos: dict[str, asyncio.Task[None]] = {}
 
 _Reserva = Callable[[], AbstractAsyncContextManager[None]]
 
@@ -329,18 +343,27 @@ def cache_response(
     user_scoped: bool = True,
     hasta_ingesta: bool = False,
     guardar_si: Callable[[object], bool] | None = None,
+    servir_caducada: bool = True,
 ) -> Callable[[Callable[P, object]], Callable[P, Awaitable[object]]]:
     """Decorador que cachea respuestas de endpoints FastAPI.
 
     ``guardar_si`` decide con el resultado si se guarda: una respuesta a la que
     le falta algo por un fallo de un momento se sirve, pero no se repite.
 
-    ``hasta_ingesta`` mete la señal de ingesta (``db.cache_signal``) en la
-    clave: en cuanto entran datos nuevos la entrada anterior deja de servirse,
-    y el ``ttl`` pasa a ser solo el tope de lo que cambia sin señal (una
-    corrección a mano en la BD, la fecha de hoy en una ventana de 12 meses).
-    Es para respuestas que dependen de lo ingerido y no de la hora. Si dependen
-    también del usuario, ``user_scoped`` y una invalidación en cada escritura.
+    ``hasta_ingesta`` guarda la señal de ingesta (``db.cache_signal``) con la
+    respuesta: en cuanto entran datos nuevos la entrada anterior caduca, y el
+    ``ttl`` pasa a ser solo el tope de lo que cambia sin señal (una corrección
+    a mano en la BD). Es para respuestas que dependen de lo ingerido y no de la
+    hora. Si dependen también del usuario, ``user_scoped`` y una invalidación
+    en cada escritura.
+
+    Una entrada **caducada** se guarda un margen más (diez ``ttl``, una hora como
+    mucho) y por HTTP se sirve mientras se recalcula en segundo plano: nadie
+    espera por un resultado que ya había. Si el recálculo falla no se sirve más, y
+    la petición siguiente ve el error; tampoco la sirve otro commit, o el control
+    que decide la vuelta atrás no vería que el nuevo está roto. Lo que se
+    **invalida** se borra, y la petición siguiente espera a lo nuevo.
+    ``servir_caducada=False``, para lo que se mira por ver si acaba de cambiar.
 
     Características:
       - **Anti-estampida**: ``asyncio.Lock`` por ``(namespace, clave)``.
@@ -358,6 +381,8 @@ def cache_response(
         serializador = _Serializador(func)
         firma_publica = _firma_con_respuesta(func)
         modulo = getattr(func, "__module__", None)
+        margen = min(10 * ttl, _MARGEN_CADUCADA_S) if servir_caducada else 0
+        commit = commit_desplegado()
 
         @functools.wraps(func)
         async def wrapper(*args: object, **kwargs: object) -> object:
@@ -370,31 +395,17 @@ def cache_response(
                 huella=await serializador.ahuella(),
                 modulo=modulo,
             )
-            if hasta_ingesta:
-                # Se lee antes de calcular: si la ingesta acaba a mitad, lo
-                # calculado queda en la clave vieja y no se vuelve a servir.
-                # En un hilo, porque puede consultar Postgres (ADR-035).
-                senal = await anyio.to_thread.run_sync(get_signal_timestamp)
-                cache_key = f"{cache_key}|{senal}"
+            # El día va en la clave: lo de ayer no se sirve ni mientras se recalcula.
+            cache_key = f"{cache_key}|{hoy_peninsular().isoformat()}"
+            # La señal se lee antes de calcular: si la ingesta acaba a mitad, lo
+            # calculado nace caducado. En un hilo, porque puede consultar
+            # Postgres (ADR-035).
+            senal = await anyio.to_thread.run_sync(get_signal_timestamp) if hasta_ingesta else 0.0
 
-            # --- Fast path (no lock) ---
-            entrada = await cache.aget_respuesta(cache_key)
-            if entrada is not None:
-                log.debug("cache_hit", key=cache_key, func=func.__name__)
-                return await _entregar(entrada, temporal)
+            def al_dia(entrada: _RespuestaCacheada) -> bool:
+                return entrada.senal == senal and time.time() < entrada.fresca_hasta
 
-            # --- Stampede-protected slow path ---
-            lock = _get_cache_lock(f"{namespace}:{cache_key}")
-            # La reserva va antes que el lock: quien espera hueco no retiene a las
-            # demás cuentas que piden esta misma respuesta.
-            async with _reserva.get()(), lock:
-                # Double-check inside lock
-                entrada = await cache.aget_respuesta(cache_key)
-                if entrada is not None:
-                    log.debug("cache_hit_after_lock", key=cache_key, func=func.__name__)
-                    return await _entregar(entrada, temporal)
-
-                log.debug("cache_miss", key=cache_key, func=func.__name__)
+            async def calcular() -> tuple[object, _RespuestaCacheada]:
                 nueva: _RespuestaCacheada
                 if is_sync:
                     limiter = None
@@ -410,10 +421,71 @@ def cache_response(
                     asincrona = cast(Callable[..., Awaitable[object]], func)
                     result = await asincrona(*args, **kwargs)
                     nueva = await anyio.to_thread.run_sync(serializador, result)
+                nueva = replace(nueva, fresca_hasta=time.time() + ttl, senal=senal, commit=commit)
+                return result, nueva
 
+            async def guardar(
+                result: object, nueva: _RespuestaCacheada, margen: int = margen
+            ) -> None:
                 if guardar_si is None or guardar_si(result):
                     indices = _indices_de_peticion(func.__name__, kwargs, user_scoped=user_scoped)
-                    await cache.aset_respuesta(cache_key, nueva, ttl, indices)
+                    await cache.aset_respuesta(cache_key, nueva, ttl + margen, indices)
+
+            async def refrescar(caducada: _RespuestaCacheada) -> None:
+                """Recalcula en segundo plano lo que se acaba de servir caducado."""
+                async with lock:
+                    if await cache.aget_respuesta(cache_key) != caducada:
+                        return
+                    try:
+                        result, nueva = await calcular()
+                    except Exception:
+                        log.warning("cache_refresco_error", func=func.__name__, exc_info=True)
+                        # Sin commit no la sirve nadie: la petición siguiente calcula.
+                        await cache.aset_respuesta(cache_key, replace(caducada, commit=""), 1, ())
+                        return
+                    # Si alguien invalidó la entrada a mitad, lo calculado puede
+                    # ser de antes de su cambio: no se guarda.
+                    if await cache.aget_respuesta(cache_key) == caducada:
+                        await guardar(result, nueva)
+
+            # --- Fast path (no lock) ---
+            clave_lock = f"{namespace}:{cache_key}"
+            lock = _get_cache_lock(clave_lock)
+            entrada = await cache.aget_respuesta(cache_key)
+            if entrada is not None and al_dia(entrada):
+                log.debug("cache_hit", key=cache_key, func=func.__name__)
+                return await _entregar(entrada, temporal)
+            if (
+                margen
+                and entrada is not None
+                and entrada.commit == commit
+                and temporal is not None
+                # Con reserva no: su cupo va ligado a la conexión de quien pregunta.
+                and _reserva.get() is nullcontext
+            ):
+                log.debug("cache_caducada", key=cache_key, func=func.__name__)
+                if clave_lock not in _refrescos:
+                    tarea = asyncio.create_task(refrescar(entrada))
+                    _refrescos[clave_lock] = tarea
+                    tarea.add_done_callback(lambda _: _refrescos.pop(clave_lock, None))
+                return await _entregar(entrada, temporal)
+
+            # --- Stampede-protected slow path ---
+            # La reserva va antes que el lock: quien espera hueco no retiene a las
+            # demás cuentas que piden esta misma respuesta.
+            async with _reserva.get()(), lock:
+                # Double-check inside lock
+                entrada = await cache.aget_respuesta(cache_key)
+                if entrada is not None and al_dia(entrada):
+                    log.debug("cache_hit_after_lock", key=cache_key, func=func.__name__)
+                    return await _entregar(entrada, temporal)
+
+                log.debug("cache_miss", key=cache_key, func=func.__name__)
+                antes = invalidaciones()
+                result, nueva = await calcular()
+                # Si alguien invalidó a mitad, lo calculado puede ser de antes de su
+                # cambio: vale hasta que caduca y no más.
+                await guardar(result, nueva, margen if invalidaciones() == antes else 0)
 
             if temporal is None:
                 return result
