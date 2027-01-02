@@ -11,6 +11,8 @@ Una vez al día (``.github/workflows/modelos-ia.yml``):
 4. Si hay una pregunta nueva para las fichas, la examina con los mismos casos: solo
    entra si no acierta menos que la vigente (ADR-046).
 
+Si una tarea acaba con otro modelo, manda un correo a ``ALERT_EMAIL_TO``.
+
 Sale con error, y deja una issue, solo si la clave no vale, si faltan casos de
 prueba o si una tarea sigue sin ningún modelo apto y hoy no se estrenó ninguno. Lo
 demás sigue al día siguiente::
@@ -37,6 +39,7 @@ from llm.catalogo import candidatos, es_candidato
 from llm.client import AVAILABLE_MODELS, provider_for, provider_key_available
 from llm.disponibilidad import sondear
 from llm.providers import LLMAuthError
+from observability.alerts import AlertLevel, notify
 from observability.logging import configure_logging, get_logger
 from observability.ops_events import flush_events, record_event
 from scheduler.jobs.llm_models_canary import leer_catalogo
@@ -69,6 +72,12 @@ _TAREAS: Final[tuple[tuple[Tarea, str], ...]] = (
     ("etiquetado", "LLM_TECH_LABELING_MODEL"),
     ("fichas", "PLIEGO_FACTS_MODEL"),
 )
+
+#: Cómo se llama cada tarea en el correo.
+_NOMBRES: Final[dict[Tarea, str]] = {
+    "etiquetado": "etiquetado de tecnología",
+    "fichas": "fichas de los pliegos",
+}
 
 
 class Resumen(TypedDict):
@@ -267,12 +276,48 @@ def run(*, max_segundos: float = 4200.0) -> Resumen:
     return resumen
 
 
+def _en_uso() -> dict[Tarea, str]:
+    """El modelo de cada tarea: su titular apto o, si no tiene, el configurado."""
+    titulares = {f.tarea: f.modelo for f in repo.listar() if f.titular_desde and f.estado == "apto"}
+    return {t: titulares.get(t) or getattr(settings, ajuste) for t, ajuste in _TAREAS}
+
+
+def _avisar_de_cambios(antes: dict[Tarea, str]) -> None:
+    """Un correo al operador si alguna tarea ya no la hace el modelo de ``antes``."""
+    ahora = _en_uso()
+    filas = {(f.tarea, f.modelo): f for f in repo.listar()}
+
+    def _con_nota(tarea: Tarea, modelo: str) -> str:
+        f = filas.get((tarea, modelo))
+        if f is None:
+            return f"{modelo} (sin examinar)"
+        return f"{modelo} ({f.motivo or f'{f.estado}, nota del {f.medida or 0:.0%}'})"
+
+    cambian = [t for t, _ in _TAREAS if ahora[t] != antes[t]]
+    if cambian:
+        notify(
+            AlertLevel.WARN,  # Por debajo, el umbral de las alertas no lo deja salir.
+            f"Cambia el modelo de IA: {' y '.join(_NOMBRES[t] for t in cambian)}",
+            "\n".join(
+                f"{_NOMBRES[t].capitalize()}: antes, {_con_nota(t, antes[t])}; "
+                f"ahora, {_con_nota(t, ahora[t])}."
+                for t in cambian
+            )
+            + "\nYa está en uso: no hay que hacer nada.",
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--max-minutos", type=float, default=70.0)
     args = parser.parse_args(argv)
     configure_logging()
-    return int(run(max_segundos=args.max_minutos * 60)["avisar"])
+    antes = _en_uso()
+    try:
+        return int(run(max_segundos=args.max_minutos * 60)["avisar"])
+    finally:
+        # También si la pasada se rompe a medias: mañana el cambio ya no se vería.
+        _avisar_de_cambios(antes)
 
 
 if __name__ == "__main__":

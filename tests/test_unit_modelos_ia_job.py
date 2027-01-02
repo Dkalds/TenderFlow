@@ -15,6 +15,7 @@ from db import registros_mantenimiento as registros
 from db.repositories.modelos_llm import Evaluacion, ModeloEvaluado
 from llm.budget import IAApagada, LLMBudgetExceeded
 from llm.providers import LLMAuthError
+from observability import alerts
 from scheduler.jobs import modelos_ia
 from services import bateria_modelos, modelos_llm
 from services.bateria_modelos import ModeloMudoError
@@ -376,6 +377,53 @@ def test_el_paso_sale_mal_solo_si_una_tarea_se_queda_sin_modelo(mundo: _Mundo) -
     mundo.filas.clear()
     mundo.medidas = {_A: 0.1, _B: 0.1, _C: 0.1}
     assert modelos_ia.main([]) == 1
+
+
+def test_si_cambia_el_modelo_de_una_tarea_llega_un_correo_y_si_no_ninguno(
+    mundo: _Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    correos: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        alerts, "_entregar_email", lambda **correo: bool(correos.append(correo)) or True
+    )
+    monkeypatch.setattr(modelos_ia.settings, "ALERT_EMAIL_TO", "operador@example.com")
+    monkeypatch.setattr(modelos_ia.settings, "ALERT_MIN_LEVEL", "warn")
+    for tarea in ("etiquetado", "fichas"):
+        mundo.evaluado(_A, tarea, medida=0.9, titular_desde=_AHORA, referencia=0.9)
+        mundo.evaluado(_C, tarea, medida=0.92)
+    mundo.catalogo = [_A, _C]
+    modelos_ia.main([])
+    assert correos == [], "dos puntos más no quitan al titular"
+
+    mundo.evaluado(_C, "fichas", medida=0.98)
+    modelos_ia.main([])
+    modelos_ia.main([])
+    (correo,) = correos
+    assert correo["recipient"] == "operador@example.com"
+    assert "fichas de los pliegos" in correo["subject"]
+    assert "etiquetado" not in correo["subject"]
+    assert f"antes, {_A} (apto, nota del 90%); ahora, {_C} (apto, nota del 98%)" in correo["texto"]
+
+
+def test_el_correo_sale_aunque_la_pasada_se_rompa_despues_del_relevo(
+    mundo: _Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    avisos: list[str] = []
+    monkeypatch.setattr(modelos_ia, "notify", lambda _n, _t, cuerpo: avisos.append(cuerpo))
+    monkeypatch.setattr(modelos_ia.settings, "PLIEGO_FACTS_MODEL", _B)
+    mundo.evaluado(_A, titular_desde=_AHORA)
+    mundo.evaluado(_B)
+    mundo.retirados = {_A}
+
+    def _rota() -> None:
+        raise RuntimeError("la base se cayó")
+
+    monkeypatch.setattr(modelos_ia, "leer_catalogo", _rota)
+    with pytest.raises(RuntimeError):
+        modelos_ia.main([])
+    (aviso,) = avisos
+    assert f"antes, {_A} (" in aviso and f"ahora, {_B} (" in aviso
+    assert "Fichas" not in aviso, "siguen con el configurado, que nadie ha examinado"
 
 
 @pytest.mark.parametrize(("acierto", "entra"), [(0.7, False), (0.9, True), (0.95, True)])
