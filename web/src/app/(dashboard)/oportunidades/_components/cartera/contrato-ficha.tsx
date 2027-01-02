@@ -152,6 +152,8 @@ function VidaDelContrato({ contrato, hoy }: { contrato: ContratoCartera; hoy: st
   const { fecha_inicio: inicio, fecha_fin_efectiva: fin, relicitacion_limite: limite } = contrato;
   const pasoSuFin = fin != null && fin < hoy;
   const enMarcha = contrato.renovacion_pursuit_id != null;
+  // Sin fecha de inicio solo consta que empezó si ya ha pasado su fin; si no, no se sabe.
+  const empezado = inicio ? inicio <= hoy : pasoSuFin;
   const porQue = enMarcha ? null : porQueEseMargen(contrato);
   // Con prórrogas, el nuevo concurso sale después del fin: los pasos van en el orden en que pasan.
   const despuesDelFin = fin != null && (contrato.relicitacion_central ?? limite ?? fin) > fin;
@@ -168,11 +170,7 @@ function VidaDelContrato({ contrato, hoy }: { contrato: ContratoCartera; hoy: st
   return (
     <>
       <ol aria-label="Vida del contrato" className="mt-6 grid grid-cols-3">
-        <Paso
-          titulo={inicio && inicio > hoy ? "Empieza" : "Empezó"}
-          estado={inicio && inicio > hoy ? "luego" : "hecho"}
-          sigue
-        >
+        <Paso titulo={empezado ? "Empezó" : inicio ? "Empieza" : "Inicio"} estado={empezado ? "hecho" : "luego"} sigue>
           {inicio ? fechaCorta(inicio) : "Sin fecha"}
         </Paso>
         {despuesDelFin ? null : nuevoConcurso}

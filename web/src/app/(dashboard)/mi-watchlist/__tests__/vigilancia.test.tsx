@@ -353,11 +353,15 @@ describe("Con reglas", () => {
         { id: 7, name: "Equipo", role: "owner", is_personal: false, created_at: "2026-01-01T00:00:00Z" },
       ],
     });
+    // Puede no ser nada que sigas: se dice de quién es, aquí y en Favoritos.
+    expect(await screen.findByText("1 cambio de tu equipo desde el 28 dic.")).toBeInTheDocument();
     await pulsar("Ver el cambio");
+    expect(await screen.findByRole("heading", { name: /1 cambio de tu equipo desde el 28 dic\./ })).toBeInTheDocument();
     const visto = await screen.findByRole("button", { name: "Marcar todo visto" });
+    expect(screen.getByRole("region", { name: "Cambios" })).toContainElement(visto);
     act(() => visto.focus());
     fireEvent.click(visto);
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Cambios en lo que sigues" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Cambios" })).toBeNull());
     expect(pedidas(api, "/desde-mi-ultima-visita")).toEqual([
       "GET /api/v1/analytics/resumen/desde-mi-ultima-visita?organization_id=7",
       "POST /api/v1/analytics/resumen/desde-mi-ultima-visita/visto",

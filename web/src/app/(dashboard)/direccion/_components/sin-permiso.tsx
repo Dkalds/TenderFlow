@@ -3,7 +3,9 @@
  * backend (403 en `/pursuits/direccion` y `/pursuits/direccion/carga`); esto
  * sólo lo dice, en todas las vistas del espacio con la misma frase.
  */
+import Link from "next/link";
 import { Panel, PanelEmpty } from "@/components/console/panel";
+import { Button } from "@/components/ui/button";
 import { ICONO_ADMIN } from "@/lib/iconos";
 
 export function SinPermisoDireccion() {
@@ -12,7 +14,12 @@ export function SinPermisoDireccion() {
       <PanelEmpty
         icon={ICONO_ADMIN}
         title="Dirección es solo para propietarios y administradores"
-        hint="Tu rol en esta organización no permite ver este espacio."
+        hint="Tu rol en esta organización no permite ver este espacio. Si lo necesitas, pide a un propietario que te haga administrador."
+        action={
+          <Button asChild variant="outline">
+            <Link href="/equipo">Ver quién es propietario</Link>
+          </Button>
+        }
       />
     </Panel>
   );

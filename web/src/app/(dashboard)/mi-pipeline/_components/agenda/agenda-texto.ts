@@ -70,7 +70,7 @@ export function estadoDeFila(
   const status: PursuitStatus | null | undefined = item.status;
   if (!status) return null;
   const pendiente = sinDecidir(item) && !sinColetilla;
-  if (status === "go_no_go") return pendiente ? "Pendiente de Go/No-Go" : "En decisión";
+  if (status === "go_no_go") return pendiente ? "Decisión pendiente" : "En decisión";
   return pendiente ? `${statusLabel(status)}, sin decidir` : statusLabel(status);
 }
 

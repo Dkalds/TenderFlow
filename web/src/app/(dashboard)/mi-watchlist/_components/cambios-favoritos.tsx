@@ -61,7 +61,7 @@ export function CambiosFavoritos({
   const { puede, abrir, abriendo } = useAccionesResultado();
   const [todos, setTodos] = useState(false);
   return (
-    <section ref={ref} tabIndex={-1} aria-label="Cambios en lo que sigues" className="scroll-mt-4 rounded-xl">
+    <section ref={ref} tabIndex={-1} aria-label="Cambios" className="scroll-mt-4 rounded-xl">
       <PanelTitle
         as="h2"
         title={cambios.length === 1 ? "1 cambio" : `${formatNumber(cambios.length)} cambios`}

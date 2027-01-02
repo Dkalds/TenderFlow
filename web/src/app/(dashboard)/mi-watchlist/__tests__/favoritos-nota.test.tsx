@@ -119,13 +119,13 @@ describe("La banda y los cambios", () => {
     items,
     ventana_recortada,
   });
-  const cambios = () => within(screen.getByRole("region", { name: "Cambios en lo que sigues" }));
+  const cambios = () => within(screen.getByRole("region", { name: "Cambios" }));
 
   it("sin cambios lo dice con su fecha, y no pinta un apartado vacío", () => {
     novedades.data = desde([]);
     pintar(queVence("A", 5));
     expect(screen.getByRole("heading", { name: /Sin cambios desde el 28 dic\./ })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Cambios en lo que sigues" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Cambios" })).toBeNull();
     expect(registrarEvento).toHaveBeenCalledExactlyOnceWith("espacio_abierto", {
       espacio: "mi-watchlist",
       origen: "pantalla",
@@ -143,7 +143,7 @@ describe("La banda y los cambios", () => {
 
     expect(screen.getByRole("heading", { name: /3 cambios desde el 28 dic\./ })).toBeInTheDocument();
     pulsar("Ver los 3 cambios");
-    expect(screen.getByRole("region", { name: "Cambios en lo que sigues" })).toHaveFocus();
+    expect(screen.getByRole("region", { name: "Cambios" })).toHaveFocus();
     const [plazo, equipo, suelta] = cambios().getAllByRole("listitem");
     expect(plazo).toHaveTextContent("Plazo ampliado al 16/01/2027");
     expect(within(plazo).getByRole("link", { name: "A" })).toBeInTheDocument();
@@ -175,7 +175,9 @@ describe("La banda y los cambios", () => {
   it("sin favoritos, lo que movió el equipo se sigue viendo", () => {
     novedades.data = desde([novedad("OTRA", "Mantenimiento SAP", "pursuit")]);
     pintar();
-    expect(screen.getByRole("heading", { name: /Aún no sigues ninguna\. 1 cambio desde/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /Aún no sigues ninguna\. 1 cambio de tu equipo desde/ }),
+    ).toBeInTheDocument();
     expect(cambios().getAllByRole("listitem")).toHaveLength(1);
   });
 

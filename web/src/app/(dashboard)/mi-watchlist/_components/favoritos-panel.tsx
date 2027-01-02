@@ -20,7 +20,7 @@ import { estaCerrada } from "@/lib/estados";
 import { daysLeft, formatNumber } from "@/lib/utils";
 import { useDesdeUltimaVisita } from "../_hooks/use-desde-ultima-visita";
 import { porPlazo } from "../_hooks/watchlist-matches";
-import { cuantosCambios, puntoDe } from "../_lib/vigilancia";
+import { cuantosCambios, deQuienSon, puntoDe } from "../_lib/vigilancia";
 import { type Cambio, CambiosFavoritos } from "./cambios-favoritos";
 import { BandaFaro } from "./faro/banda-faro";
 import { ListaFavoritos } from "./lista-favoritos";
@@ -109,7 +109,7 @@ export function FavoritosPanel() {
             : items.length > 0
               ? `Sigues ${formatNumber(items.length)}.`
               : "Aún no sigues ninguna.",
-          segunda: novedades && cuantosCambios(cambios.length, novedades.desde),
+          segunda: novedades && cuantosCambios(cambios.length, novedades.desde, deQuienSon(cambios)),
           espera: cambios.length > 0,
         }}
         texto="Te avisamos si cambia el plazo, el importe o el estado, y 30 días, 7 días y un día antes del cierre."

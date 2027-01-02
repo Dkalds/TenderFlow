@@ -25,6 +25,8 @@ import { toast } from "@/lib/toast";
 
 /** El `Failed to fetch` que lanza el navegador cuando ni se conecta. */
 const errorDeRed = () => new TypeError("Failed to fetch");
+/** El de la API, con su `type`. */
+const error500 = () => new ApiError(500, "Internal", "https://licitaciones-sap/errors/internal-server-error");
 const abortado = Object.assign(new Error("The operation was aborted"), { name: "AbortError" });
 
 describe("esErrorTransitorio", () => {
@@ -67,6 +69,14 @@ describe("debeReintentar", () => {
       expect(debeReintentar(fallos, errorDeRed())).toBe(true);
     }
     expect(debeReintentar(MAX_REINTENTOS_TRANSITORIOS, errorDeRed())).toBe(false);
+  });
+
+  it("un 500 lo contesta la API: un reintento, y el error se ve en un segundo y no en quince", () => {
+    expect(debeReintentar(0, error500())).toBe(true);
+    expect(debeReintentar(1, error500())).toBe(false);
+    // El 502 del proxy, o el 500 sin `type` del de Next, sí pueden ser una API que está arrancando.
+    expect(debeReintentar(1, new ApiError(502, "bad gateway"))).toBe(true);
+    expect(debeReintentar(1, new ApiError(500, "Internal Server Error"))).toBe(true);
   });
 
   it("NO reintenta un 400: la respuesta sería idéntica", () => {
@@ -112,6 +122,14 @@ describe("agrupación de avisos", () => {
     notifyQueryError(new ApiError(404, "No encontrado"));
     notifyQueryError(new ApiError(403, "Sin permiso"));
     expect(opcionesDelToast(0).id).not.toBe(opcionesDelToast(1).id);
+  });
+
+  it("un 500 sí ha tenido respuesta: no se dice que el servidor no responde", () => {
+    notifyQueryError(error500());
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "Error al cargar datos",
+      expect.objectContaining({ description: "Error del servidor. Vuelve a intentarlo en unos segundos." }),
+    );
   });
 
   it("el aviso de 'no responde' cuenta lo ya ocurrido, no promete que vaya a funcionar", () => {

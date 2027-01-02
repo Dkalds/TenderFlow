@@ -120,7 +120,7 @@ export function PasarOferta({
               : columna.user_id == null
                 ? `No ${unica ? "la" : "las"} lleva nadie.`
                 : `${unica ? "La" : "Las"} lleva ${columna.nombre}.`}{" "}
-          Cierra {cierra(bloque.dias)}.
+          {unica ? "Cierra" : "La primera cierra"} {cierra(bloque.dias)}.
         </p>
         <p className="text-tf-body flex flex-wrap gap-x-4">
           {ofertas.map((oferta) => (

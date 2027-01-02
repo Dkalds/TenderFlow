@@ -49,6 +49,13 @@ export function origenDe(reglas: readonly ApiRule[]): (fila: ResultadoCombinado)
   return (fila) => fila.reglas.flatMap((id) => nombres.get(id) ?? []).join(", ");
 }
 
+/** Lo que mueve el equipo (`pursuit`) puede no ser nada que sigas: `donde` es lo que se dice si no es todo suyo. */
+export function deQuienSon(cambios: readonly { subtipo: string }[], donde = ""): string {
+  const delEquipo = cambios.filter(({ subtipo }) => subtipo === "pursuit").length;
+  if (delEquipo > 0 && delEquipo === cambios.length) return " de tu equipo";
+  return donde && delEquipo > 0 ? `${donde} y en tu equipo` : donde;
+}
+
 /** Siempre con su fecha: no se mira más atrás de dos semanas, y «sin cambios» a secas no sería cierto. */
 export function cuantosCambios(n: number, desde: string, donde = ""): string {
   const { dia, mes } = diaYMes(desde);

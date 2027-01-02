@@ -692,7 +692,7 @@ describe("AgendaView — una fila por clase de compromiso", () => {
     [
       "el estado de decisión se dice entero",
       { status: "go_no_go", decision: "pending" },
-      "Plazo de presentación · Pendiente de Go/No-Go · Adri Speck · Junta de Andalucía",
+      "Plazo de presentación · Decisión pendiente · Adri Speck · Junta de Andalucía",
     ],
   ])("%s", (_caso, overrides, texto) => {
     pintar({ items: [item(overrides)] });

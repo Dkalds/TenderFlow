@@ -240,10 +240,10 @@ describe("Resultados", () => {
     ["Una resuelta, y ganada.", { pursuits_won: 1 }],
     ["Una resuelta, y perdida.", { pursuits_lost: 1 }],
     ["Ninguna ganada de 3.", { pursuits_lost: 3 }],
-    ["Ganas las 4 resueltas.", { pursuits_won: 4 }],
-    ["Ganas 3 de cada 8.", { pursuits_won: 3, pursuits_lost: 5 }],
+    ["Has ganado las 4 resueltas.", { pursuits_won: 4 }],
+    ["Has ganado 3 de 8.", { pursuits_won: 3, pursuits_lost: 5 }],
     // Las desiertas no las ganó nadie: ni cuentan ni se pierden.
-    ["Ganas 3 de cada 6.", { pursuits_won: 3, pursuits_lost: 5, pursuits_desiertas: 2 }],
+    ["Has ganado 3 de 6.", { pursuits_won: 3, pursuits_lost: 5, pursuits_desiertas: 2 }],
   ])("%s", (primera, cambios) => {
     expect(cabeceraResultados(metricas(cambios)).primera).toBe(primera);
   });
