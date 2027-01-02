@@ -220,7 +220,7 @@ function Disco({ inicial: letra, elegida }: { inicial: string; elegida: boolean 
       aria-hidden="true"
       data-inicial={letra}
       className={cn(
-        "bg-rail-foreground text-rail font-display text-tf-lede md:text-tf-title grid size-11.5 flex-none place-items-center rounded-full font-semibold transition-[scale] group-hover:scale-105 before:content-[attr(data-inicial)] md:size-14.5",
+        "bg-rail-foreground text-rail font-display text-tf-lede md:text-tf-title grid size-11.5 flex-none place-items-center rounded-full font-semibold transition-opacity group-hover:opacity-90 before:content-[attr(data-inicial)] md:size-14.5",
         elegida && "ring-rail-foreground inset-ring-rail ring-4 inset-ring-3",
       )}
     />
