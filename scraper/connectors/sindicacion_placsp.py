@@ -148,10 +148,18 @@ def comprobar(conector: FeedSindicacionPlacsp, *, dump: str | None = None) -> in
     entradas = raiz.findall(f"{{{ATOM_NS}}}entry") if raiz is not None else []
     from scraper.connectors.base import RawNotice
 
-    admitidas = 0
+    admitidas = errores = 0
     for entry in entradas:
         updated = entry.findtext(f"{{{ATOM_NS}}}updated") or ""
-        if conector.parse(RawNotice(natural_id=updated, payload=(entry, updated))) is not None:
+        try:
+            parsed = conector.parse(RawNotice(natural_id=updated, payload=(entry, updated)))
+        except Exception as e:
+            # Como el runner. Sin base de datos pasa con los de otro sector: no se puede
+            # mirar si alguien los sigue.
+            errores += 1
+            log.warning("sindicacion_check_entry", updated=updated, error=str(e))
+            continue
+        if parsed is not None:
             admitidas += 1
     contadores = getattr(conector, "contadores_de_descarte", None)
     log.info(
@@ -159,6 +167,7 @@ def comprobar(conector: FeedSindicacionPlacsp, *, dump: str | None = None) -> in
         source=conector.source_id,
         entradas=len(entradas),
         admitidas=admitidas,
+        errores=errores,
         descartes=dict(contadores()) if callable(contadores) else {},
     )
     return 0 if entradas else 1

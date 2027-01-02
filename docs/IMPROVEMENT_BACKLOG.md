@@ -555,6 +555,16 @@ _Sin ítems abiertos._
 - **Acceptance criteria:** la decisión sobre Galicia escrita aquí, y las dos medidas de Euskadi anotadas con fecha.
 - **Riesgo:** bajo — volumen mínimo y fail-open por licitación.
 
+### [P3] Sacar del radar las celdas «GIS» y lo que entra solo porque lo enlaza TED
+- **Estado actual (2027-01-02):** `código` — Sin empezar; medido ese día.
+- **Área:** config/keywords, scraper/puerta_tecnologica.py, scraper/connectors/placsp.py
+- **Problema:** la regla del CPV principal de otro sector ([ADR-026](adr/ADR-026-caminos-de-lectura-y-precedencia-tecnologica.md)) deja fuera a propósito las divisiones mixtas, y por ahí siguen entrando dos ruidos. Uno: `gis` casa con las celdas blindadas de una subestación (dos contratos con CPV 31682540, 10,4 M€). Otro: las filas con `inclusion_reason = 'referencia_ted'`, que no nombran tecnología y entraron porque su aviso TED lleva un CPV de informática en cualquier posición: 221 filas y 476 M€, 180 de ellas con un CPV que no es de tecnología. Hay alumbrado de València (21 M€) y gestión energética (27 M€) al lado de un centro de atención a usuarios (13 M€), así que cortar por división pierde de las buenas.
+- **Acceptance criteria:**
+  - `gis` no casa con un CPV de material eléctrico (31), con los dos títulos reales de test.
+  - Leídas las 180 filas, una regla escrita que separe las dos clases y cuántas buenas pierde; si no la hay, decirlo en el ADR y cerrar.
+- **Files de partida:** [scraper/puerta_tecnologica.py](../scraper/puerta_tecnologica.py), [scraper/connectors/placsp.py](../scraper/connectors/placsp.py)
+- **Riesgo:** medio — lo que se corta de más no se ve en ningún sitio.
+
 ### [P3] Contar el día de cierre en hora peninsular en el calendario y en Licitaciones
 - **Estado actual (2026-12-31):** `código` — Sin empezar.
 - **Área:** db/repositories/aggregates/geografia_tendencias.py, db/repositories/licitaciones/{filtros,busqueda}.py, db/repositories/base.py

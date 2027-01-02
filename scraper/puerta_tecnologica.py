@@ -18,6 +18,7 @@ import re
 from dataclasses import dataclass
 
 from config import CPV_PREFIXES_TI, CPV_PREFIXES_UNIVERSO
+from config.constants import CPV_PREFIXES_OTRO_SECTOR, CPV_PREFIXES_OTRO_SECTOR_SALVO
 from config.keywords import KEYWORDS_AMBIGUAS as KEYWORDS_AMBIGUAS
 from config.keywords import etiquetas_con_senal_firme
 from scraper.filters import matches_technology
@@ -61,6 +62,94 @@ _CPV_CORROBORA_AMBIGUA: tuple[str, ...] = (*CPV_PREFIXES_TI, "302", "50312", "50
 #: «CODI SAP». Concur es software como servicio: no lo corrobora un equipo.
 _AMBIGUAS_ESTRICTAS: frozenset[str] = frozenset({"sap", "concur", "lightning"})
 
+#: No son keywords porque sueltas casan en cualquier aviso, pero con un CPV de otro sector
+#: dicen que se compra informática. En euskera se declina: «softwarearen».
+_NOMBRA_INFORMATICA = re.compile(
+    r"software|programari|\bsw\b|(?:almacenamiento|emmagatzematge) nas\b", re.IGNORECASE
+)
+
+#: «SAP» a secas también es la referencia de almacén: «Cod SAP 17301001».
+_TRABAJO_EN_SAP = re.compile(
+    r"\b(?:implanta|implementa|migra|actuali|licen|llic|consultor|soporte|suport|mante|manti)\w*"
+    r"\s+(?:\w+\s+){0,3}sap\b(?!\W*\d)",
+    re.IGNORECASE,
+)
+
+#: Keywords que con esos CPV nombran a menudo otra cosa. Las demás deciden: ante la duda,
+#: entra. Salen de leer las 835 filas de otro sector guardadas el 2027-01-02, con
+#: sus formas en las otras lenguas del diccionario.
+_NOMBRAN_OTRA_COSA: tuple[tuple[tuple[str, ...], frozenset[str]], ...] = (
+    (
+        CPV_PREFIXES_OTRO_SECTOR,
+        frozenset(
+            {
+                # El de un avión o un helicóptero, y los servicios sociales «de desarrollo».
+                *("desarrollo evolutivo", "desenvolupament evolutiu"),
+                *("desenvolvemento evolutivo", "garapen ebolutiboa"),
+                *("servicios de desarrollo", "serveis de desenvolupament"),
+                *("servizos de desenvolvemento", "garapen zerbitzuak"),
+                # De combustible, de energía o de arena.
+                *("sistema de almacenamiento", "sistema d'emmagatzematge"),
+                *("sistema de almacenamento", "biltegiratze sistema"),
+                # Se climatiza, se limpia o se construye.
+                *("centro de datos", "centro de proceso de datos", "data center"),
+                "datu zentroa",
+                # «Dacia Docker», el Instituto Andaluz de la Mujer, una ayuda LEADER y los
+                # contenedores de basura.
+                *("docker", "iam", "dlp", "plataforma de contenedores"),
+                "plataforma de contenidors",
+                # Cómo se tramita el expediente, que algunos órganos ponen en el título.
+                *("tramitación electrónica", "tramitació electrònica"),
+                *("licitación electrónica", "licitació electrònica", "lizitazio elektronikoa"),
+                *("contratación electrónica", "contractació electrònica"),
+                *("kontratazio elektronikoa", "izapidetze elektronikoa"),
+                *("expediente electrónico", "expedient electrònic", "espediente elektronikoa"),
+                # El nombre de un órgano: la Agencia para la Administración Digital.
+                *("administración digital", "administració digital"),
+                *("administrazio digitala", "administración dixital"),
+            }
+        ),
+    ),
+    (
+        # En una obra, el edificio o la subestación; en un seguro, lo asegurado.
+        ("45", "66"),
+        frozenset(
+            {
+                *("ciberseguridad", "ciberseguretat", "ciberseguridade"),
+                *("zibersegurtasuna", "zibersegurtasun"),
+                *("centro de operaciones de seguridad", "centre d'operacions de seguretat"),
+                "centro de operacións de seguridade",
+                *("inteligencia artificial", "intel·ligència artificial"),
+                *("intelixencia artificial", "adimen artifiziala", "adimen artifizial"),
+                "gis",
+            }
+        ),
+    ),
+    (
+        # El de un equipo militar, un tren o una carretera.
+        ("34", "42", "43", "45", "50"),
+        frozenset(
+            {
+                *("mantenimiento evolutivo", "manteniment evolutiu", "mantemento evolutivo"),
+                *("mantenimiento adaptativo", "manteniment adaptatiu", "mantemento adaptativo"),
+                *("auditoría de seguridad", "auditoria de seguretat"),
+                *("auditoría de seguridade", "segurtasun auditoretza"),
+                *("interoperabilidad", "interoperabilitat", "interoperabilidade"),
+            }
+        ),
+    ),
+    (
+        # Lo que se muda, se reparte o se recicla.
+        ("60", "63", "90"),
+        frozenset(
+            {
+                *("equipos informáticos", "equips informàtics", "ekipamendu informatikoa"),
+                *("material informático", "material informàtic"),
+            }
+        ),
+    ),
+)
+
 #: Motivos del veredicto. Los dos de descarte son también los contadores del
 #: resumen del run (ver `PscpConnector.contadores_de_descarte`).
 MOTIVO_ADMITIDA = "keyword"
@@ -71,6 +160,10 @@ MOTIVO_ADMITIDA = "keyword"
 #: «Programari Factorial» no casan con el diccionario y son TI. Entran sin
 #: `tecnologia`, es decir, fuera del universo que enseñan el Radar y la analítica.
 MOTIVO_CPV_TI = "cpv_ti"
+#: El CPV principal es de otro sector, pero entre los demás del proyecto hay uno 48/72. Va a
+#: ``inclusion_reason`` porque la fila solo guarda el principal: sin el motivo, el reproceso
+#: ``otro-sector`` retiraría lo que la ingesta vuelve a traer.
+MOTIVO_OTRO_CPV_TI = "otro_cpv_ti"
 MOTIVO_SIN_SENAL = "sin_senal_tecnologica"
 MOTIVO_AMBIGUA_SIN_CPV_TI = "keyword_ambigua_sin_cpv_ti"
 
@@ -100,6 +193,40 @@ def _algun_cpv_con(cpv: str | None, prefijos: tuple[str, ...]) -> bool:
 def tiene_cpv_ti(cpv: str | None) -> bool:
     """¿Algún código del campo es de software o servicios TI (48/72)?"""
     return _algun_cpv_con(cpv, tuple(CPV_PREFIXES_TI))
+
+
+def es_de_otro_sector(
+    cpv_principal: str | None, titulo: str | None, descripcion: str | None = None
+) -> bool:
+    """El CPV principal es de otro sector y el texto no dice que se pida informática.
+
+    Lo dicen la palabra «software», un trabajo en SAP y cualquier keyword que no sea
+    ambigua ni nombre otra cosa con ese CPV.
+
+    Lo preguntan PLACSP y TED antes de admitir un aviso, y el reproceso ``otro-sector``
+    sobre lo guardado: por eso mira solo el CPV principal, que es el que se guarda. Quien
+    tenga los demás mira antes si alguno es de software o servicios TI, salvo TED: su
+    consulta ya los pide, así que lo lleva casi cualquier aviso. No lo preguntan PSCP ni
+    los contratos menores, donde el CPV se rellena a menudo con cualquier cosa (317
+    menores de alojamiento web llevan el de obra de edificios).
+    """
+    cpv = (cpv_principal or "").strip()
+    if not cpv.startswith(CPV_PREFIXES_OTRO_SECTOR) or cpv.startswith(
+        CPV_PREFIXES_OTRO_SECTOR_SALVO
+    ):
+        return False
+    texto = f"{titulo or ''}\n{descripcion or ''}".translate(_APOSTROFOS)
+    if _NOMBRA_INFORMATICA.search(texto) or _TRABAJO_EN_SAP.search(texto):
+        return False
+    no_deciden = KEYWORDS_AMBIGUAS.union(
+        *(keywords for en, keywords in _NOMBRAN_OTRA_COSA if cpv.startswith(en))
+    )
+    _, coincidencias = matches_technology(texto)
+    return all(
+        kw.casefold() in no_deciden
+        for keywords in sin_automaticos(coincidencias).values()
+        for kw in keywords
+    )
 
 
 def _cpv_contradice(cpv: str | None, keywords: tuple[str, ...]) -> bool:

@@ -26,6 +26,7 @@ tiene que contestar: si cambia lo que se escribe, sube también `version`.
 | `reencolar-documentos` | se aprende a leer un formato, o cambia el lector de PDF |
 | `importe-tipo-pscp` | cambia la base que se deduce de un importe adjudicado |
 | `separar-empresas` | cambia cómo se reparte una ficha que mezcla empresas |
+| `otro-sector` | cambia qué CPV principal deja un aviso fuera del radar, o qué lo salva |
 | `etiquetas-galicia` | cambia cómo se separan el estado y el órgano en el RSS de Galicia |
 | `nucleo-tipado` | cambia cómo se traduce una fecha o un importe a su columna nueva; además se repite solo, como mucho cada semana, si la medición diaria encuentra filas que no coinciden |
 | `empresas` | cambia cómo se normaliza o se empareja una empresa y eso daría ficha a adjudicaciones que siguen sin empresa; no revisa las ya enlazadas |
@@ -64,6 +65,7 @@ Las que cambian de sitio o quitan datos ya guardados van por
 | `eventos-plazo` | borra las «prórrogas» que solo eran un plazo que faltaba | cada evento borrado no tenía valor anterior |
 | `pscp-huerfanas` | saca del radar las fichas que PSCP ya no publica | siguen en la base, y ya no se enseñan |
 | `avisos-modificacion` | saca del radar los avisos de modificación de TED guardados como licitación | lo mismo |
+| `otro-sector` | saca del radar los avisos de PLACSP y TED cuyo CPV principal es de otro sector, salvo que el título (en TED, también la descripción) diga que se compra informática, hayan entrado por otro CPV 48 o 72, alguien los siga, los revisara como tecnología o recibiera un aviso de ellos, o tengan detrás o delante, como duplicada, una fila que se queda | lo mismo |
 
 - La primera noche ensaya con el 1 %. Si falla más de una de cada diez, lo deshace
   y lo repite la noche siguiente; al segundo ensayo malo queda descartada y llega el
@@ -80,6 +82,9 @@ Las que cambian de sitio o quitan datos ya guardados van por
   con `reparacion_caducada` es que parte del diario se purgó antes de empezar a deshacer:
   no ha tocado nada, porque lo dejaría a medias. Con `reparacion_nada_que_deshacer`, que
   no quedaba nada.
+- **Deshacer `otro-sector` no basta.** Las filas vuelven al radar, pero la ingesta sigue
+  descartando sus anuncios, así que se quedarían sin cambios de plazo ni adjudicación. Hay
+  que revertir también la regla (`es_de_otro_sector`, en `scraper/puerta_tecnologica.py`).
 
 **Si llega «Reparación de datos descartada»**, los datos están como antes. Los
 eventos `reparacion_lote_fallido` del log dicen qué comprobación falló; necesita

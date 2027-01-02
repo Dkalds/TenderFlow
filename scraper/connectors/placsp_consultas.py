@@ -101,6 +101,7 @@ class PlacspConsultasConnector(FeedSindicacionPlacsp):
         super().__init__(url)
         self._sin_senal = 0
         self._ambigua_sin_cpv_ti = 0
+        self._otro_sector = 0
         self._sin_organo = 0
         self._sin_bloque = 0
 
@@ -116,9 +117,13 @@ class PlacspConsultasConnector(FeedSindicacionPlacsp):
         from scraper.lineage import current_filter_version
         from scraper.puerta_tecnologica import (
             MOTIVO_AMBIGUA_SIN_CPV_TI,
+            MOTIVO_OTRO_CPV_TI,
             MOTIVO_SIN_SENAL,
+            es_de_otro_sector,
             senal_tecnologica,
+            tiene_cpv_ti,
         )
+        from scraper.reglas_guardadas import se_queda
         from shared.dates import to_iso_date
 
         entry, updated = raw.payload
@@ -140,11 +145,18 @@ class PlacspConsultasConnector(FeedSindicacionPlacsp):
             elif senal.motivo == MOTIVO_SIN_SENAL:
                 self._sin_senal += 1
             return None
-
         organo = identificador_organo(entry, _CPM)
         if organo is None:
             self._sin_organo += 1
             return None
+        id_externo = f"{SOURCE_ID}:{organo}:{consulta_id}"
+        motivo = senal.motivo
+        if es_de_otro_sector(cpvs[0] if cpvs else None, titulo):
+            if tiene_cpv_ti(" ".join(cpvs)):
+                motivo = MOTIVO_OTRO_CPV_TI
+            elif not se_queda(id_externo):
+                self._otro_sector += 1
+                return None
 
         estado = _text(entry, f"{_CPM}/cbcext:PreliminaryMarketConsultationStatusCode")
         limite = to_iso_date(_text(entry, f"{_CPM}/cbc:LimitDate"))
@@ -159,7 +171,7 @@ class PlacspConsultasConnector(FeedSindicacionPlacsp):
         ) or _text(entry, f"{_CPM}/cbc:PlannedDate")
 
         lic = Licitacion(
-            id_externo=f"{SOURCE_ID}:{organo}:{consulta_id}",
+            id_externo=id_externo,
             titulo=titulo,
             descripcion=descripcion or None,
             organo_contratacion=_text(
@@ -175,7 +187,7 @@ class PlacspConsultasConnector(FeedSindicacionPlacsp):
             raw_keywords=",".join(senal.keywords) or None,
             tecnologia=",".join(senal.tecnologias) or None,
             filter_version=current_filter_version(),
-            inclusion_reason=senal.motivo,
+            inclusion_reason=motivo,
             analysis_universe="technology_observed",
             fecha_actualizacion_fuente=updated or None,
             tipos_anuncio=_tipos_anuncio(entry, _CPM),
@@ -189,6 +201,7 @@ class PlacspConsultasConnector(FeedSindicacionPlacsp):
         return {
             "placsp_consultas_sin_senal_tecnologica": self._sin_senal,
             "placsp_consultas_keyword_ambigua_sin_cpv_ti": self._ambigua_sin_cpv_ti,
+            "placsp_consultas_cpv_de_otro_sector": self._otro_sector,
             "placsp_consultas_sin_identificador_de_organo": self._sin_organo,
             "placsp_consultas_sin_bloque_de_consulta": self._sin_bloque,
         }

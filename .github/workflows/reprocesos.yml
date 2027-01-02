@@ -31,6 +31,7 @@ on:
           - reencolar-documentos
           - importe-tipo-pscp
           - separar-empresas
+          - otro-sector
           - etiquetas-galicia
           - nucleo-tipado
           - empresas
@@ -56,6 +57,7 @@ on:
         options:
           - ""
           - separar-empresas
+          - otro-sector
           - historial-importe
           - eventos-plazo
           - pscp-huerfanas

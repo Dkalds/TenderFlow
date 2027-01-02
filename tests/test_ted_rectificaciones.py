@@ -17,6 +17,7 @@ from db.repositories.dedupe import (
     retirar_marcas_por_valor,
 )
 from services.dedupe import emparejar_rectificaciones_ted
+from tests.conectores_comun import parsear_ted
 
 _GIGAFACTORY = ("ted:529135-2026", "ted:674672-2026", "ted:775149-2026", "ted:821175-2026")
 
@@ -245,6 +246,32 @@ def test_las_versiones_de_cada_procedimiento_se_piden_a_la_api(monkeypatch) -> N
         "p-2": ["ted:33-2026"],
         "p-3": ["ted:44-2026", "ted:55-2026"],
     }
+
+
+def test_la_rectificacion_de_una_convocatoria_seguida_entra_aunque_sea_de_otro_sector(
+    bd, monkeypatch
+) -> None:
+    """Llega con otro número: quien sigue la primera se quedaría con el plazo viejo."""
+    from scraper.connectors import ted
+
+    monkeypatch.setattr(ted, "_PAGE_PAUSE_S", 0)
+    api = _Api({"p": ["111111-2026", "222222-2026"]})
+    rectificacion = {
+        "publication-number": "222222-2026",
+        "procedure-identifier": "P",
+        "classification-cpv": ["60112000", "72267000"],
+        "description-proc": None,
+    }
+    _guardar("ted:111111-2026", "2026-07-01")
+
+    assert parsear_ted(rectificacion, ted.TedConnector(session=api)) is None
+    with connect() as c:
+        c.execute(
+            "INSERT INTO follows (user_key, target_type, target_id, kind) "
+            "VALUES ('uk', 'licitacion', 'ted:111111-2026', 'seguir')"
+        )
+    parsed = parsear_ted(rectificacion, ted.TedConnector(session=api))
+    assert parsed.licitacion.id_externo == "ted:222222-2026"
 
 
 def test_el_reproceso_empareja_lo_que_ya_estaba_guardado(bd, monkeypatch) -> None:

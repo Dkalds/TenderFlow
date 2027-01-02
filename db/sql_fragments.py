@@ -139,12 +139,18 @@ UNIVERSOS_TECNOLOGICOS: tuple[str, ...] = (
 UNIVERSO_NEGATIVOS_SEMBRADOS = "sap_training_negatives"
 
 #: Filas que ``db.reparaciones_datos.retirar`` sacó del radar sin borrarlas: avisos de
-#: modificación de TED guardados como licitación, y fichas que PSCP ya no publica.
+#: modificación de TED guardados como licitación, fichas que PSCP ya no publica y avisos
+#: cuyo CPV principal es de otro sector (``scraper.puerta_tecnologica.es_de_otro_sector``).
 UNIVERSO_AVISO_MODIFICACION = "ted_contract_modification"
 UNIVERSO_FICHA_RETIRADA = "pscp_ficha_retirada"
+UNIVERSO_OTRO_SECTOR = "cpv_otro_sector"
 #: Ningún paso que etiqueta tecnología las puntúa: una etiqueta las devolvería al
 #: radar por :func:`universo_tecnologico_sql`.
-UNIVERSOS_RETIRADOS: tuple[str, ...] = (UNIVERSO_AVISO_MODIFICACION, UNIVERSO_FICHA_RETIRADA)
+UNIVERSOS_RETIRADOS: tuple[str, ...] = (
+    UNIVERSO_AVISO_MODIFICACION,
+    UNIVERSO_FICHA_RETIRADA,
+    UNIVERSO_OTRO_SECTOR,
+)
 
 
 def universo_tecnologico_sql(alias: str = "l") -> str:

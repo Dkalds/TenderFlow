@@ -7,8 +7,9 @@ lote y diario para deshacer):
   era ``real`` (``db/historial_ruido.py``), con sus eventos de «modificación».
 - **Eventos de plazo**: los que nacieron porque un plazo llegó por primera vez. Se
   borran: ningún tipo de evento los describe y el código actual ya no los crea.
-- **Filas fuera del radar**: avisos de modificación de TED guardados como licitación
-  y fichas que PSCP dejó de publicar. Se conservan con su universo, no se borran.
+- **Filas fuera del radar**: avisos de modificación de TED guardados como licitación,
+  fichas que PSCP dejó de publicar y avisos cuyo CPV principal es de otro sector. Se
+  conservan con su universo, no se borran.
 """
 
 from __future__ import annotations

@@ -52,7 +52,7 @@ from observability.errores import ContadorDeErrores
 from observability.runtime_metrics import scraper_conector_errores_total
 from shared.estados import ESTADOS_CERRADOS
 from shared.fuentes import ESTADO_FUENTE_APAGADA
-from shared.identidad_placsp import FUENTE_AGREGADAS, FUENTE_EUSKADI
+from shared.identidad_placsp import FUENTE_AGREGADAS, FUENTE_EUSKADI, es_fuente_placsp
 from shared.numeric import values_equal
 
 if TYPE_CHECKING:
@@ -715,10 +715,15 @@ def _post_ingestion(
             from services.dedupe import detect_duplicados_euskadi
 
             detect_duplicados_euskadi()
+    if es_fuente_placsp(source_id):
+        with _paso_fail_open(source_id, "dedupe_varios_perfiles"):
+            from services.dedupe import detect_contratos_en_varios_perfiles
+
+            detect_contratos_en_varios_perfiles()
     with _paso_fail_open(source_id, "dedupe_marcas_que_tapan"):
         from services.dedupe import retirar_marcas_que_tapan
 
-        # Después de los tres detectores: una licitación no puede quedar marcada
+        # Después de los detectores: una licitación no puede quedar marcada
         # detrás de su anuncio previo, tampoco por una marca de antes.
         retirar_marcas_que_tapan()
     with _paso_fail_open(source_id, "dedupe_marcas_reciprocas"):

@@ -508,6 +508,7 @@ def pasos(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         "detect_republicaciones",
         "detect_duplicados_por_referencia",
         "detect_duplicados_euskadi",
+        "detect_contratos_en_varios_perfiles",
         "retirar_marcas_que_tapan",
         "retirar_marcas_reciprocas",
     ):
@@ -530,6 +531,14 @@ def test_el_cierre_lanza_el_dedupe_de_euskadi_solo_en_sus_fuentes(
 ) -> None:
     _post_ingestion(fuente)
     assert pasos.detect_duplicados_euskadi.call_count == veces
+
+
+@pytest.mark.parametrize(("fuente", "veces"), [("placsp", 1), ("bulk_202611", 1), ("ted", 0)])
+def test_el_cierre_busca_contratos_en_varios_perfiles_solo_tras_placsp(
+    pasos: MagicMock, fuente: str, veces: int
+) -> None:
+    _post_ingestion(fuente)
+    assert pasos.detect_contratos_en_varios_perfiles.call_count == veces
 
 
 def test_el_cierre_pasa_las_referencias_al_detector_solo_si_las_hay(pasos: MagicMock) -> None:

@@ -11,6 +11,7 @@ del feed (``tests/fixtures/placsp_sindicaciones/README.md``).
 
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Any
 
 import pytest
@@ -19,7 +20,7 @@ from db.repositories.aggregates import AggregateRepository
 from db.repositories.licitaciones import LicitacionRepository
 from scraper.connectors import placsp_consultas as consultas
 from scraper.connectors.base import RawNotice, run_connector
-from scraper.puerta_tecnologica import MOTIVO_CPV_TI
+from scraper.puerta_tecnologica import MOTIVO_CPV_TI, MOTIVO_OTRO_CPV_TI
 from services.classification import ESTADOS_PRE_LICITACION
 from shared.estados import ESTADOS_CERRADOS
 from tests.conectores_comun import entradas_atom, servir_feed
@@ -92,6 +93,23 @@ def test_entra_por_cpv_del_universo_con_el_organo_del_bloque_de_la_consulta():
     assert lic.cpv == "72263000"
     assert lic.inclusion_reason == MOTIVO_CPV_TI
     assert lic.tecnologia is None
+
+
+@pytest.mark.parametrize(("otro", "motivo"), [("72000000", MOTIVO_OTRO_CPV_TI), ("60000000", None)])
+def test_de_otro_sector_entra_si_otro_cpv_es_de_informatica(
+    otro: str, motivo: str | None, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr("scraper.reglas_guardadas._se_quedan", lambda ids: set())
+    raw = entradas_atom(_FICHERO)[_ATRM]
+    raw.payload[0].find(".//{*}ProcurementProject/{*}Name").text = "Desarrollo evolutivo"
+    primero = raw.payload[0].find(".//{*}RequiredCommodityClassification")
+    segundo = deepcopy(primero)
+    primero.addnext(segundo)
+    primero.find("{*}ItemClassificationCode").text = "60112000"
+    segundo.find("{*}ItemClassificationCode").text = otro
+    parsed = _conector().parse(raw)
+
+    assert (parsed and parsed.licitacion.inclusion_reason) == motivo
 
 
 @pytest.mark.parametrize("posicion", [_MICROSCOPIO, _PLANTAS_DE_AGUA])

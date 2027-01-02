@@ -63,7 +63,8 @@ from db.upsert import Adjudicacion, ContactoOrgano, Licitacion
 from observability import get_logger
 from scraper.connectors.base import ParsedTender, RawNotice
 from scraper.filters import matches_technology
-from scraper.puerta_tecnologica import tiene_cpv_ti
+from scraper.puerta_tecnologica import es_de_otro_sector, tiene_cpv_ti
+from scraper.reglas_guardadas import se_queda
 from scraper.resilience import pedir_con_reintentos
 from services.dedupe import DedupeResult, ReferenciaCruzada, id_evl_de_url
 from services.tecnologias_diccionario import sin_automaticos
@@ -977,6 +978,7 @@ class TedConnector:
         self._max_pub_date: str | None = None
         self._referencias: dict[str, ReferenciaCruzada] = {}
         self._modificaciones: list[ModificacionContrato] = []
+        self._otro_sector = 0
         #: Filas a las que esta pasada escribió pliegos del portal del comprador.
         self._con_pliegos: list[str] = []
         # UUID del aviso de un marco → su número de publicación. Ver _resolver_marcos.
@@ -1108,6 +1110,23 @@ class TedConnector:
         if not referencia.vacia:
             self._referencias[licitacion_id] = referencia
 
+    def _alguien_sigue_alguna_version(
+        self, id_externo: str, notice: Mapping[str, object], estado: str
+    ) -> bool:
+        """``se_queda`` del aviso o, si es una convocatoria, de otra versión suya.
+
+        Una rectificación llega con otro número: descartarla dejaría a quien sigue la
+        anterior con el plazo viejo. Las versiones se piden a la API, una petición por aviso
+        que se iba a descartar; si falla, lanza, como ``se_queda``.
+        """
+        if se_queda(id_externo):
+            return True
+        procedimiento = _procedimiento(notice) if estado == "PUB" else None
+        if procedimiento is None:
+            return False
+        versiones = self._convocatorias_de([procedimiento]).get(procedimiento, [])
+        return se_queda(*versiones)
+
     def _parse_licitacion(
         self,
         notice: dict[str, object],
@@ -1115,7 +1134,7 @@ class TedConnector:
         *,
         estado: str,
         notice_type: str,
-    ) -> ParsedTender:
+    ) -> ParsedTender | None:
         lic, nuts = _licitacion_de_aviso(
             notice,
             natural_id,
@@ -1123,6 +1142,14 @@ class TedConnector:
             notice_type=notice_type,
             numeros_marco=self._numeros_marco,
         )
+        # La consulta a TED casa cualquier CPV del aviso: un servicio de autobuses entraba
+        # por llevar, además del suyo, el de mantenimiento de software. Así que aquí, al
+        # revés que en PLACSP, otro CPV de informática no lo salva.
+        if es_de_otro_sector(
+            lic.cpv, lic.titulo, lic.descripcion
+        ) and not self._alguien_sigue_alguna_version(lic.id_externo, notice, estado):
+            self._otro_sector += 1
+            return None
         self._registrar_referencia(lic.id_externo, notice)
         if estado == "RES" and _gana_el_comprador(notice):
             return ParsedTender(licitacion=lic, borrar_adjudicaciones=True)
@@ -1166,6 +1193,9 @@ class TedConnector:
             if n.get("publication-number")
         )
         return [p for p in parseados if p is not None]
+
+    def contadores_de_descarte(self) -> dict[str, int]:
+        return {"ted_cpv_de_otro_sector": self._otro_sector}
 
     # ── dedupe ───────────────────────────────────────────────────────────
 
@@ -1291,12 +1321,18 @@ class TedConnector:
     def emparejar_rectificaciones(self, procedimientos: Iterable[str]) -> DedupeResult:
         """Deja vigente la última versión de las convocatorias de esos procedimientos (BT-04).
 
-        BT-04 no se guarda y las versiones viejas ya salieron de la ventana de la
-        pasada, así que se le piden a la API: una petición por ``_PAGE_SIZE``. Un fallo
-        se propaga; la pasada siguiente lo repite.
+        Un fallo de la API se propaga; la pasada siguiente lo repite.
         """
         from services.dedupe import emparejar_rectificaciones_ted
 
+        return emparejar_rectificaciones_ted(self._convocatorias_de(procedimientos))
+
+    def _convocatorias_de(self, procedimientos: Iterable[str]) -> dict[str, list[str]]:
+        """``{BT-04: id_externo de sus convocatorias}``.
+
+        BT-04 no se guarda y las versiones viejas ya salieron de la ventana de la
+        pasada, así que se le piden a la API: una petición por ``_PAGE_SIZE``.
+        """
         pendientes = sorted(set(procedimientos))
         grupos: dict[str, list[str]] = {}
         for inicio in range(0, len(pendientes), _PAGE_SIZE):
@@ -1318,7 +1354,7 @@ class TedConnector:
                 if procedimiento and (numero := notice.get("publication-number")):
                     grupos.setdefault(procedimiento, []).append(f"{SOURCE_ID}:{numero}")
             time.sleep(_PAGE_PAUSE_S)
-        return emparejar_rectificaciones_ted(grupos)
+        return grupos
 
     def emparejar_rectificaciones_de(self, ids_externos: Sequence[str]) -> DedupeResult:
         """Lo mismo para convocatorias ya guardadas, releyendo su BT-04."""

@@ -20,6 +20,7 @@ REPARACIONES: Final[Mapping[str, str]] = {
     "eventos-plazo": "prórrogas y modificaciones que solo eran un plazo que faltaba",
     "avisos-modificacion": "avisos de modificación de TED guardados como licitación",
     "pscp-huerfanas": "fichas que PSCP ya no publica",
+    "otro-sector": "avisos cuyo CPV principal es de otro sector",
     "relectura-placsp": "campos de PLACSP que el lector no guardaba",
     "relectura-ted": "campos de TED que el lector no guardaba",
     "relectura-pscp": "campos y fases de PSCP que el lector no guardaba",
