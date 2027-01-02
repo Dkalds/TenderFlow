@@ -289,6 +289,7 @@ describe("leer una frase", () => {
       ["Madrid no pero Cataluña sí", ["Cataluña"], [MADRID]],
       ["obras no y servicios sí", ["2"], ["3"]],
       ["SAP (Oracle no)", ["SAP"], ["ORACLE"]],
+      ["SAP tampoco (Oracle sí)", ["ORACLE"], ["SAP"]],
       ["Madrid no la quiero ver", [], [MADRID]],
       // Lo que no se ha leído arrastra al nombre del que cuelga.
       ["servicios de limpieza no", [], [], "servicios de limpieza no"],
@@ -345,6 +346,9 @@ describe("leer una frase", () => {
       ["no quiero obras en Madrid ni en Cataluña", [], ["3"], "Madrid ni en Cataluña"],
       ["Cataluña (sin Barcelona) y Madrid", ["Cataluña", MADRID], ["Barcelona"]],
       ["-Oracle SAP", ["SAP"], ["ORACLE"]],
+      ["sin obras, servicios y SAP", [], ["3"], "ni servicios y SAP"],
+      ["sin obras, servicios ni SAP", [], ["2", "3", "SAP"]],
+      ["sin Madrid, SAP y Oracle", ["ORACLE", "SAP"], [MADRID]],
       ["SAP ni en Madrid, ni en Cataluña, en Aragón", ["SAP"], [MADRID], "ni en Cataluña, en Aragón"],
     ])("hasta dónde llega: «%s»", (frase, si, no, noEntiendo = "") => {
       expect(reparto(frase)).toEqual([si, no, noEntiendo, ""]);

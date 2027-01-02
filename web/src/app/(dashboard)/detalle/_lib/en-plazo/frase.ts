@@ -25,7 +25,7 @@ import { apartarCitas } from "./frase-citas";
 import { conDicho, leerColumnas } from "./frase-columnas";
 import { empresasDichas, type Visto } from "./frase-empresas";
 import { leerFechas } from "./frase-fechas";
-import { DE_LUGAR, delMismoTipo, desdeDonde, finDeLista, noAmbiguo, sigueElNo, sinLeerDetras } from "./frase-listas";
+import { DE_LUGAR, desdeDonde, finDeLista, noAmbiguo, sigueElNo, sinLeerDetras } from "./frase-listas";
 import {
   apartarNo,
   apellidoDe,
@@ -199,15 +199,15 @@ export function leerFrase(
   vistos.sort((a, b) => a.inicio - b.inicio);
   /** Lo leído que puede ser lo contrario. */
   const alReves: Trozo[] = [];
-  let previo = null as { d: Dimension; inicio: number; fin: number; fuera: boolean } | null;
+  let previo = null as { d: Dimension; inicio: number; fin: number; fuera: boolean; enLista: boolean } | null;
   for (const [i, { d, valor, inicio, fin }] of vistos.entries()) {
     const delante = resto.slice(previo?.fin ?? 0, inicio);
     const suya = NIEGA.exec(delante)?.[0] ?? "";
-    const misma = i > 0 && delMismoTipo(vistos[i - 1], vistos[i]);
     const hay = DIMENSIONES.some(
       (otra) => (otra === d || (esLugar(otra) && esLugar(d))) && leidos.cortes[otra].si.length,
     );
-    const siguen = misma && previo!.fuera && sigueElNo(plegada, vistos, i, { negada: suya !== "", hay });
+    const conEl = { negada: suya !== "", hay, enLista: previo?.enLista === true };
+    const siguen = previo?.fuera && sigueElNo(plegada, vistos, i, conEl);
     if (siguen === null) alReves.push([previo!.inicio, finDeLista(plegada, vistos, i)]);
     const suNo = { desde: inicio - suya.length, pedido: !previo?.fuera, detras };
     const ambiguo = suya && !siguen && noAmbiguo(plegada, vistos, i, suNo);
@@ -224,7 +224,7 @@ export function leerFrase(
     // «Fuera de Madrid mantenimiento» son dos cosas.
     if (negacion && !esLugar(d)) negado.push([inicio - negacion.length, fin]);
     if (!fuera && !acaba) afirmado.push({ trozo: [inicio, fin], d, aparte: DE_QUIEN.has(d) });
-    previo = { d, inicio: inicio - negacion.length, fin, fuera };
+    previo = { d, inicio: inicio - negacion.length, fin, fuera, enLista: siguen === true };
   }
   // «Adjudicadas», sin decir a quién: las que tienen adjudicatario. «No adjudicadas», las que no.
   const { si, no } = leidos.cortes.adjudicatario;
@@ -252,7 +252,9 @@ export function leerFrase(
   }
   conNoDetras.forEach(apartar);
   for (const { 0: palabra, index } of resto.matchAll(PALABRA)) {
-    if (dice(palabra)) textos.push({ index, texto: fuente.slice(index, index + palabra.length) });
+    // El paréntesis de «SAP (Oracle sí)» no hace de «sí)» una palabra que buscar.
+    if (dice(palabra.replace(/[^a-z\d]+$|^[^a-z\d]+/g, "")))
+      textos.push({ index, texto: fuente.slice(index, index + palabra.length) });
   }
   const q = textos.sort((a, b) => a.index - b.index).map(({ texto }) => texto);
   // «En diciembre de 2024»: de las abiertas no cerró ninguna.

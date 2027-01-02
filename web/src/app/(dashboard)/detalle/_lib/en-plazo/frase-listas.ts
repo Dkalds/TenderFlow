@@ -17,7 +17,7 @@ export const DE_LUGAR = /(?<![a-z])(?:provincias?|comunidad(?: autonoma)?|ciudad
 
 const entreDos = (texto: string, antes: Nombre, despues: Nombre) =>
   texto.slice(antes.fin, despues.inicio).replace(DE_LUGAR, "");
-export const delMismoTipo = (a: Nombre, b: Nombre) => a.d === b.d || (esLugar(a.d) && esLugar(b.d));
+const delMismoTipo = (a: Nombre, b: Nombre) => a.d === b.d || (esLugar(a.d) && esLugar(b.d));
 
 const conSi = (texto: string, { fin }: Nombre) => CON_SI.test(texto.slice(fin));
 
@@ -51,13 +51,14 @@ export function noAmbiguo(
 
 /**
  * Si el «no» de un nombre llega al siguiente, que es `vistos[i]`, o `null` si no se sabe. `negada`, si entre
- * los dos se repite el «no», y `hay`, si antes ya se pedía otro del mismo tipo.
+ * los dos se repite el «no»; `hay`, si antes ya se pedía otro del mismo tipo, y `enLista`, si al de antes ya le
+ * llegaba del suyo.
  */
 export function sigueElNo(
   texto: string,
   vistos: readonly Nombre[],
   i: number,
-  { negada, hay }: { negada: boolean; hay: boolean },
+  { negada, hay, enLista }: { negada: boolean; hay: boolean; enLista: boolean },
 ): boolean | null {
   const entre = (k: number) => entreDos(texto, vistos[k - 1], vistos[k]);
   const [previo, enlace] = [vistos[i - 1], entre(i)];
@@ -65,6 +66,8 @@ export function sigueElNo(
   if (!ENLACE.test(enlace) || texto[previo.inicio - 1] === "-") return false;
   // «No obras, servicios sí» pide servicios; «no obras, servicios y SAP sí» puede pedir los dos.
   if (conSi(texto, vistos[i])) return false;
+  // «Sin obras, servicios y SAP»: SAP puede ir con la lista o pedirse.
+  if (!delMismoTipo(previo, vistos[i])) return enLista && !negada && Y_OTRO.test(enlace) ? null : false;
   for (let k = i + 1; k < vistos.length && ENLACE.test(entre(k)); k += 1) if (conSi(texto, vistos[k])) return null;
   if (!enlace || /(?<![a-z])ni /.test(enlace) || (negada && !/ [yeou] /.test(enlace))) return true;
   // «Fuera de Barcelona, en Cataluña» pide Cataluña; «no en Barcelona, en Cataluña» puede ser una lista.

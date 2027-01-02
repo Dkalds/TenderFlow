@@ -23,7 +23,7 @@ const DE_NOMBRE = "publicad[ao]s?|publicaron|procedimientos?|tecnologias?|tipos?
 /** También el guion de «SAP -Madrid». */
 export const NIEGA = new RegExp(`(?:${AL_PRINCIPIO}(?:${NO}) +(?:(?:${ENTRE_MEDIAS}|${DE_NOMBRE}) +)*|(?<=\\s)-)$`);
 /** Detrás de un «no» o un «sí» que cierran lo que se ha dicho. */
-export const AHI_ACABA = "(?= *(?:$|[,;.)!?]|(?:y|e|pero) ))";
+export const AHI_ACABA = "(?= *(?:$|[,;.()!?]|(?:y|e|pero) ))";
 /** El «no» puede ir detrás: «Madrid no, Cataluña sí», «las obras no me interesan», «de Madrid, ninguna». */
 const DETRAS = new RegExp(
   "(?:(?<=[^\\s,;],? )(?:no|nunca|nada|tampoco|ningun[ao]s?)|(?<=[^\\s,;] )(?:aparte|fuera|excluid[ao]s?))" +
