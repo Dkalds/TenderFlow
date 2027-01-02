@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { regla, reglaSoloPalabra } from "../../__tests__/regla";
+import { nombreDeRegla } from "../../_hooks/use-watchlist-rules";
 import type { ResultadoCombinado } from "../../_hooks/watchlist-matches";
 import type { ApiRule } from "../../_hooks/watchlist-rule-types";
 import {
@@ -157,5 +158,13 @@ describe("los criterios de una regla", () => {
     });
     expect(prefillDeRegla(regla({ ccaas: ["Cataluna", "Madrid"] }))).toBeNull();
     expect(prefillDeRegla({})).toBeNull();
+  });
+
+  it("la poca competencia da nombre a una regla que solo lleva eso, y si no va como criterio", () => {
+    const sola = { max_ofertas_esperadas: 1 };
+    expect(nombreDeRegla(sola)).toBe("Hasta 1 oferta esperada");
+    expect(criteriosExtra(sola)).toBe("");
+    expect(criteriosExtra(reglaSoloPalabra({ max_ofertas_esperadas: 2 }))).toBe("Hasta 2 ofertas esperadas");
+    expect(JSON.parse(prefillDeRegla(sola)!)).toEqual({ ofertas_max: "1" });
   });
 });

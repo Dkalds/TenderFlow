@@ -152,6 +152,10 @@ PROCEDIMIENTOS: Final[Mapping[str, CodigoCatalogado]] = _mapa(
     ("999", "Otros", "La fuente lo clasifica como «otros» sin más detalle."),
 )
 
+#: El órgano invita a quien quiere, y el 93 % recibe una sola oferta (2027-01-02): es otro
+#: mercado, y cuántos se presentan no se mezcla con lo que se anuncia.
+NEGOCIADO_SIN_PUBLICIDAD: Final = "3"
+
 
 # ── Tramitación (cbc:UrgencyCode) ────────────────────────────────────────
 #

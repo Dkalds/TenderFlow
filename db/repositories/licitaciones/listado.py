@@ -69,6 +69,11 @@ _DE_OTRAS_TABLAS: Final = (
         "WHERE p.licitacion_id = licitaciones.id_externo AND p.lote_numero IS NULL",
     ),
     (
+        "ofertas_esperadas",
+        "SELECT e.estimacion FROM ofertas_esperadas e "
+        "WHERE e.licitacion_id = licitaciones.id_externo",
+    ),
+    (
         "con_pliegos",
         "SELECT EXISTS (SELECT 1 FROM documentos d "
         "WHERE d.licitacion_id = licitaciones.id_externo AND d.retirado_at IS NULL "

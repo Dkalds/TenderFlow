@@ -21,6 +21,7 @@ from db.terminos_busqueda import plegar, terminos_de
 from services.investigador.consulta import interpretar
 from services.watchlist_rules import WatchlistRule
 from shared.geo import PROVINCIAS
+from shared.procedimientos import NEGOCIADO_SIN_PUBLICIDAD
 
 
 class ReglaDeFrase(BaseModel):
@@ -53,6 +54,43 @@ _EXCLUSION_RE = re.compile(
     r"(?<![a-z0-9])(?:sin(?!\s+(?:adjudicar|publicidad)\b)|excepto|salvo)\s+"
     rf"{_UNO}(?:\s+ni\s+{_UNO})*"
 )
+#: «Poca competencia» dicho sin cifra: una o dos ofertas esperadas.
+POCAS_OFERTAS = 2
+_NUMEROS = {"un": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5}
+_OFERTAS = r"(?:ofertas?|ofertantes?|licitador(?:es)?|competidor(?:es)?)"
+#: «Con poca competencia», «una sola oferta», «menos de 3 licitadores».
+_COMPETENCIA_RE = re.compile(
+    r"\b(?:(?:con|de)\s+)?(?:"
+    rf"(?P<pocas>(?:muy\s+)?poc[oa]s?\s+(?:competencia|{_OFERTAS}))"
+    rf"|(?P<una>sin\s+competencia|una?\s+(?:sol[oa]|[uú]nic[oa])\s+{_OFERTAS})"
+    r"|(?:como\s+mucho|m[aá]ximo(?:\s+de)?|hasta|una?\s+o|(?P<menos>menos\s+de))\s+"
+    rf"(?P<n>20|1?\d|{'|'.join(_NUMEROS)})\s+{_OFERTAS}"
+    r")(?:\s+esperad[oa]s?)?\b",
+    re.IGNORECASE,
+)
+#: Lo que la niega, justo delante: «salvo las de poca competencia», «no quiero ver nada con …».
+#: Las mismas palabras que ``NO`` y ``ENTRE_MEDIAS`` de ``en-plazo/frase-fechas.ts``, más los
+#: verbos de una oferta. «O menos» y «al menos» ponen un tope, no niegan.
+_NIEGA_RE = re.compile(
+    r"\b(?:sin|(?<!\bo\s)(?<!\b(?:al|lo)\s)menos|excepto|exceptuando|salvo|fuera"
+    r"|quita(?:r|ndo)?|exclu(?:ye|yendo|ir)|tampoco|ni|no|nada)"
+    r"(?:\s+(?:de|en|del|al?|l[ao]s?|el|una?s?|unos|con|por|para|ni|tampoco|nada|que|se|me"
+    r"|tambi[eé]n|quiero|busco|ver|contar|interesan?|inclu(?:ir|y[ae][ns]?)|sean?|son|est[aáeé]n?"
+    r"|han?|hayan?|sido|fue|fueron|licitaci[oó]n(?:es)?|concursos?|contratos?"
+    r"|tengan?|tienen?|recib[ae]n?))*\s+$",
+    re.IGNORECASE,
+)
+
+
+def _ofertas_esperadas(m: re.Match[str]) -> int:
+    if m["pocas"]:
+        return POCAS_OFERTAS
+    if m["una"]:
+        return 1
+    n = _NUMEROS.get(m["n"].lower()) or int(m["n"])
+    return max(1, n - bool(m["menos"]))
+
+
 #: Lo que hace de dos tecnologías una alternativa.
 _O = r"\s*(?:(?:,|/|\b[yeou]\b)\s*)+(?:de\s+)?"
 
@@ -96,7 +134,20 @@ def regla_de_frase(frase: str, *, hoy: date | None = None) -> ReglaDeFrase:
     codigos: list[str] = []
     terminos: list[str] = []
     sin_guardar: list[str] = []
+    max_ofertas: int | None = None
     if not q.con_operadores:
+        # Antes que las exclusiones: «sin competencia» no descarta la palabra.
+        if m := _COMPETENCIA_RE.search(frase):
+            antes = frase[: m.start()]
+            # «Sin competencia ni Oracle»: Oracle se sigue descartando.
+            despues = re.sub(r"^\s+ni\b", " sin", frase[m.end() :], flags=re.IGNORECASE)
+            if niega := _NIEGA_RE.search(antes):
+                # Pide lo contrario, y una regla no sabe guardar un mínimo.
+                sin_guardar.append(plegar(frase[niega.start() : m.end()]))
+                antes = antes[: niega.start()]
+            else:
+                max_ofertas = _ofertas_esperadas(m)
+            frase = f"{antes} {despues}"
         # Antes de leerla: «salvo en Sevilla» sería una regla de Sevilla.
         sin_guardar += _EXCLUSION_RE.findall(plegar(frase))
         pedida = _EXCLUSION_RE.sub(" ", plegar(frase)) if sin_guardar else frase
@@ -118,6 +169,10 @@ def regla_de_frase(frase: str, *, hoy: date | None = None) -> ReglaDeFrase:
         sin_guardar.append(" o ".join(q.organo))
     if len(q.procedimiento) > 1:
         sin_guardar.append("varios procedimientos")
+    if max_ofertas and q.procedimiento == (NEGOCIADO_SIN_PUBLICIDAD,):
+        # De uno sin anuncio no se estima cuántos irán: las dos a la vez no avisarían nunca.
+        sin_guardar.append("la poca competencia")
+        max_ofertas = None
 
     def uno(valores: tuple[str, ...]) -> str | None:
         return valores[0] if len(valores) == 1 else None
@@ -135,6 +190,7 @@ def regla_de_frase(frase: str, *, hoy: date | None = None) -> ReglaDeFrase:
         "max_importe": q.importe_max,
         "procedimiento": uno(q.procedimiento),
         "organo": uno(q.organo),
+        "max_ofertas_esperadas": max_ofertas,
     }
     hay = any(v not in (None, []) for v in criterios.values())
     if q.en_plazo:

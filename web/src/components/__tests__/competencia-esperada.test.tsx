@@ -263,22 +263,12 @@ describe("CompetenciaEsperadaBlock", () => {
     expect(urlsPedidas().some((url) => url.includes("/competitive/watchlist"))).toBe(false);
   });
 
-  it("sin muestra en el CPV dice que la estimación es la media de todo el mercado", async () => {
-    responder({
-      ...COMPLETA,
-      ofertas: {
-        ventana_meses: 24,
-        estimacion: 3,
-        estimacion_nivel: "global",
-        organo_cpv4: null,
-        cpv4: null,
-        media_global: 3.4,
-      },
-    });
+  it("sin muestra en el CPV no estima: la media de todo el mercado va como referencia", async () => {
+    const motivo = "En los últimos 24 meses, menos de 3 contratos de este CPV dicen cuántas ofertas recibieron.";
+    responder({ ...COMPLETA, ofertas: { ventana_meses: 24, sin_datos: motivo, media_global: 3.4 } });
     renderBloque();
-    expect(await screen.findByText(/Media de todo el mercado: 3,4\./)).toHaveTextContent(
-      "El CPV 7226 no tiene muestra propia en los últimos 24 meses.",
-    );
+    expect(await screen.findByText(`${motivo} Media de todo el mercado: 3,4.`)).toBeInTheDocument();
+    expect(screen.queryByText("ofertas esperadas")).not.toBeInTheDocument();
   });
 
   it("un fallo se dice y se puede reintentar, no se lee como «sin rivales»", async () => {

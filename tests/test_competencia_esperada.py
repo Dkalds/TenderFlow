@@ -60,10 +60,12 @@ def test_el_organo_sin_muestra_suficiente_no_se_publica() -> None:
     assert (ofertas.estimacion_nivel, ofertas.estimacion) == ("cpv4", 4)
 
 
-def test_sin_muestra_en_el_cpv_cae_a_la_media_global_y_lo_dice() -> None:
+def test_sin_muestra_en_el_cpv_no_estima_con_la_media_global() -> None:
     ofertas = _ofertas(cpv4=(3, 2, 7.0, 0, 1, 1), media_global=3.4)
     assert ofertas.cpv4 is None, "dos expedientes no son la media del CPV"
-    assert (ofertas.estimacion_nivel, ofertas.estimacion) == ("global", 3)
+    assert (ofertas.estimacion_nivel, ofertas.estimacion) == (None, None)
+    assert "menos de 3 contratos" in (ofertas.sin_datos or "")
+    # Viene como referencia, sin hacerse pasar por lo que se espera aquí.
     assert ofertas.media_global == 3.4
 
 

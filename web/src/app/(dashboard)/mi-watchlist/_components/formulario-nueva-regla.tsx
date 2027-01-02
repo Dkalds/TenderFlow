@@ -27,7 +27,7 @@ import type { NuevaReglaForm, NuevaReglaValores } from "../_hooks/use-mi-watchli
 import type { CatalogosCodificados, OpcionCodificada } from "../_hooks/watchlist-rule-types";
 import { type CriteriosDelPrefill, hayCriteriosDelPrefill, reglaDelAlta } from "../_hooks/use-preview-regla";
 import { tieneCriterio } from "../_hooks/use-watchlist-rules";
-import { textoCierre } from "../_hooks/watchlist-rule-options";
+import { textoCierre, textoOfertas } from "../_hooks/watchlist-rule-options";
 import {
   CampoCcaa,
   CampoCpv,
@@ -92,6 +92,11 @@ function CriteriosDelPrefillNota({
       {margen && (
         <Badge size="sm" variant="outline">
           {margen === "0" ? "En plazo" : `Plazo mínimo: ${margen} días`}
+        </Badge>
+      )}
+      {criterios.max_ofertas_esperadas && (
+        <Badge size="sm" variant="outline">
+          {textoOfertas(criterios.max_ofertas_esperadas)}
         </Badge>
       )}
       <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={onQuitar}>

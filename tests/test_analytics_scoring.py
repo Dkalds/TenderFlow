@@ -36,6 +36,7 @@ _COLUMNAS = (
     "ccaa",
     "tecnologia",
     "fecha_publicacion",
+    "procedimiento",
 )
 
 
@@ -213,6 +214,17 @@ def test_sin_dato_propio_se_usa_el_del_grupo(dimension, flag, senales):
     (opp,) = _puntuar([_fila("L1")], **senales).opportunities
     assert opp.desglose[dimension] > 0
     assert flag not in opp.risk_flags
+
+
+def test_de_un_negociado_sin_publicidad_no_se_espera_competencia():
+    """La ficha no da estimación: el Score no puede decir «2 ofertas de media en este CPV»."""
+    stats = CompetenciaStats(media_por_cpv4={"7200": 2.0}, media_global=3.0)
+    filas = [_fila("ABIERTO", procedimiento="1"), _fila("NEGOCIADO", procedimiento="3")]
+    res = _puntuar(filas, comp=stats)
+    con_flag = {
+        o.id_externo for o in res.opportunities if "sin_historico_competencia" in o.risk_flags
+    }
+    assert con_flag == {"NEGOCIADO"}
 
 
 def test_sin_ningun_dato_la_senal_es_neutral_y_deja_su_flag():
