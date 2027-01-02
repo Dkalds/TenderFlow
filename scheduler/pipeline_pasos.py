@@ -48,6 +48,7 @@ CANONICAL_STEPS: list[str] = [
     "event_dispatch",
     "digests",
     "informes_programados",
+    "previsto_mensual",
     "dlq_retry",
     "dlq_agotadas",
     "webhook_reintentos",
@@ -144,6 +145,9 @@ STEP_TIER: dict[str, StepTier] = {
     # pasada de ingesta — y la ventana de envío es de un día entero, así que
     # la pasada siguiente lo recupera sola.
     "informes_programados": "advisory",
+    # advisory: guarda el previsto del mes de cada organización. La que no se
+    # guarde hoy sigue pendiente y la recoge la pasada de mañana.
+    "previsto_mensual": "advisory",
     "dlq_retry": "bloqueante",
     # advisory: cierra o reencola registros de fallos, no ingiere nada. Lo que
     # no decida hoy lo decide la pasada siguiente con los mismos datos.

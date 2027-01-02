@@ -86,6 +86,11 @@ describe("filasDelCuadro", () => {
     ]);
   });
 
+  it("lleva el previsto de cada mes guardado, con su año", () => {
+    const conPrevistos = filasDelCuadro({ ...CUADRO, previstos: [{ mes: "2026-03-01", fin_previsto_eur: 1200 }] });
+    expect(conPrevistos).toContainEqual(expect.arrayContaining(["Previsto a fin de 2026", "2026-03", 1200, "€"]));
+  });
+
   it("todas las filas tienen las columnas de la cabecera", () => {
     expect(new Set(filas.map((candidata) => candidata.length))).toEqual(new Set([10]));
   });

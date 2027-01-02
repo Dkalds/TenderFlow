@@ -181,9 +181,11 @@ export function contarInforme(vista: Schemas["VistaInformeOut"], importe: (euros
     importe_ganado: ganado,
     perdidas,
     desiertas,
+    presentadas_sin_resultado: sinResultado,
   } = vista;
   const renglones: Renglon[] = [
     { cifra: vencen, texto: vencen === 1 ? `cierra en ${dias} días` : `cierran en ${dias} días`, urge: true },
+    { cifra: sinResultado, texto: `${sinResultado === 1 ? "presentada" : "presentadas"} sin resultado` },
     { cifra: abiertas, texto: abiertas === 1 ? "oferta abierta" : "ofertas abiertas" },
     { cifra: nuevas, texto: nuevas === 1 ? "nueva esta semana" : "nuevas esta semana" },
     { cifra: ganadas, texto: `${ganadas === 1 ? "ganada" : "ganadas"}${ganado ? `, por ${importe(ganado)}` : ""}` },
@@ -191,6 +193,13 @@ export function contarInforme(vista: Schemas["VistaInformeOut"], importe: (euros
     { cifra: desiertas, texto: desiertas === 1 ? "desierta" : "desiertas" },
   ];
   return renglones.filter(({ cifra }) => cifra > 0);
+}
+
+/** Cómo va el año, que el correo cuenta antes que la semana. `null` si no hay nada que decir. */
+export function contarAnio(vista: Schemas["VistaInformeOut"], importe: (euros: number) => string): string | null {
+  const { anio, objetivo_eur: objetivo, ganado_anio_eur: ganado, fin_previsto_eur: previsto } = vista;
+  if (!objetivo && !previsto) return null;
+  return `En ${anio} llevas ${importe(ganado)}${objetivo ? ` de ${importe(objetivo)}` : ""} y acabarías en ${importe(previsto)}.`;
 }
 
 /**

@@ -12,8 +12,10 @@ export interface PopoverObjetivoProps {
   organizationId: number;
   anio: number;
   actual: number | null;
-  /** Otro rótulo cuando el botón acompaña a cifras ya propuestas. */
+  /** Otro rótulo: acompaña a cifras ya propuestas, o el año ya acabó. */
   texto?: string;
+  /** El año ya acabó: se corrige el que tenía. */
+  cerrado?: boolean;
 }
 
 export function PopoverObjetivo({
@@ -21,6 +23,7 @@ export function PopoverObjetivo({
   anio,
   actual,
   texto,
+  cerrado,
   ...montaje
 }: PopoverObjetivoProps & MontajeDiferido) {
   const { disparador, abiertoAlMontar } = useMontajeDiferido(montaje);
@@ -35,6 +38,7 @@ export function PopoverObjetivo({
           organizationId={organizationId}
           anio={anio}
           actual={actual}
+          cerrado={cerrado}
           onCerrar={() => setAbierto(false)}
         />
       </PopoverContent>

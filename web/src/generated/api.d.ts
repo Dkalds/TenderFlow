@@ -5309,7 +5309,8 @@ export interface paths {
          * Cambiar la configuración de la organización (owner/admin)
          * @description Cambia solo las claves que vienen en el cuerpo; las demás se quedan como están.
          *
-         *     Para vaciar una se manda vacía (`[]`, `{}` o `null`).
+         *     Para vaciar una se manda vacía (`[]`, `{}` o `null`). Corregir el objetivo del año
+         *     pasado (`objetivo_anio`) no cambia el vigente, que es el que devuelve la respuesta.
          */
         put: operations["put_organization_settings_api_v1_organizations__organization_id__settings_put"];
         post?: never;
@@ -11387,6 +11388,8 @@ export interface components {
             prevision_trimestral?: {
                 [key: string]: number;
             };
+            /** Previstos */
+            previstos?: components["schemas"]["PrevistoMes"][];
             /** Probabilidades Etapa */
             probabilidades_etapa?: components["schemas"]["ProbabilidadEtapa"][];
             /** Probabilidades Etapa Usadas */
@@ -19597,6 +19600,19 @@ export interface components {
             umbral_semanal: number;
         };
         /**
+         * PrevistoMes
+         * @description En cuánto acabaría el año, según lo que había ese mes.
+         */
+        PrevistoMes: {
+            /** Fin Previsto Eur */
+            fin_previsto_eur: number;
+            /**
+             * Mes
+             * Format: date
+             */
+            mes: string;
+        };
+        /**
          * PriceFormulaFact
          * @description F2.2 — la fórmula de valoración del precio, con sus parámetros.
          *
@@ -24812,20 +24828,30 @@ export interface components {
         VistaInformeOut: {
             /** Abiertas */
             abiertas: number;
+            /** Anio */
+            anio: number;
             /** Desiertas */
             desiertas: number;
             /** Dias Vencimiento */
             dias_vencimiento: number;
+            /** Fin Previsto Eur */
+            fin_previsto_eur: number;
             /** Ganadas */
             ganadas: number;
+            /** Ganado Anio Eur */
+            ganado_anio_eur: number;
             /** Importe Ganado */
             importe_ganado: number;
             /** Nuevas */
             nuevas: number;
+            /** Objetivo Eur */
+            objetivo_eur?: number | null;
             /** Organization Id */
             organization_id: number;
             /** Perdidas */
             perdidas: number;
+            /** Presentadas Sin Resultado */
+            presentadas_sin_resultado: number;
             /** Vacio */
             vacio: boolean;
             /** Vencen */
@@ -39362,7 +39388,10 @@ export interface operations {
     };
     put_organization_settings_api_v1_organizations__organization_id__settings_put: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description De qué año es el `objetivo_anual_eur` del cuerpo: este o el pasado. Sin él, el año en curso. */
+                objetivo_anio?: number | null;
+            };
             header?: {
                 "X-CSRF-Token"?: string | null;
             };

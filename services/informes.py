@@ -65,6 +65,7 @@ from shared.numeric import formatear_euros
 if TYPE_CHECKING:
     # Solo para las anotaciones: el módulo importa `db/` dentro de cada función.
     from db.repositories.report_schedules import ProgramacionInforme, ProgramacionRow
+    from services.direccion_prevision import ObjetivoAnual
 
 #: Ventana del informe. Siete días: es un informe **semanal**, y una ventana
 #: más larga escondería que una semana fue mala detrás de la anterior.
@@ -113,6 +114,15 @@ class InformeSemanal:
     desiertas: int = 0
     importe_ganado: float = 0.0
     vencimientos: list[Vencimiento] = field(default_factory=list)
+    #: El año natural frente a su objetivo, con la cuenta de Dirección.
+    anio: ObjetivoAnual | None = None
+    #: Presentadas que nadie ha cerrado todavía. Foto de hoy, sin ventana.
+    presentadas_sin_resultado: int = 0
+
+    @property
+    def fin_previsto_eur(self) -> float:
+        """Lo ganado en el año más lo previsto hasta diciembre."""
+        return round(self.anio.ganado_eur + self.anio.previsto_eur, 2) if self.anio else 0.0
 
     @property
     def abiertas(self) -> int:
@@ -158,6 +168,8 @@ def construir(
 ) -> InformeSemanal:
     """Arma el informe leyendo las mismas consultas que la pantalla."""
     from db.repositories.pursuits import PursuitRepository
+    from services.direccion import _pendientes_de_resultado
+    from services.previsto_mensual import anio_de
     from services.pursuits_metricas import sin_adjudicatario
 
     instante = (ahora or datetime.now(UTC)).astimezone(UTC)
@@ -214,7 +226,10 @@ def construir(
         elif resultado == "lost":
             informe.perdidas += 1
 
+    hoy = hoy_peninsular(instante)
     informe.vencimientos = _vencimientos(repo, organization_id, instante)
+    informe.anio = anio_de(organization_id, filas, hoy)
+    informe.presentadas_sin_resultado = _pendientes_de_resultado(filas, hoy)[0]
     return informe
 
 
@@ -269,6 +284,29 @@ def _filas_estado(informe: InformeSemanal) -> list[dict[str, Any]]:
     ]
 
 
+def _datos_del_anio(informe: InformeSemanal) -> list[tuple[str, int | str, str]]:
+    """``(rótulo, cifra, nota)`` de cómo va el año; vacío si no hay nada que decir."""
+    datos: list[tuple[str, int | str, str]] = []
+    anio = informe.anio
+    if anio and (anio.objetivo_eur or informe.fin_previsto_eur or anio.ganadas_sin_importe):
+        notas = []
+        if anio.objetivo_eur and anio.pct is not None:
+            notas.append(f"{anio.pct * 100:.0f} % de {formatear_euros(anio.objetivo_eur)}")
+        if anio.ganadas_sin_importe:
+            notas.append(f"{contar(anio.ganadas_sin_importe, 'ganada', 'ganadas')} sin importe")
+        datos = [
+            ("Ganado", formatear_euros(anio.ganado_eur), " · ".join(notas)),
+            ("Acabarías en", formatear_euros(informe.fin_previsto_eur), "con lo que hay abierto"),
+        ]
+    if informe.presentadas_sin_resultado:
+        datos.append(("Presentadas sin resultado", informe.presentadas_sin_resultado, ""))
+    return datos
+
+
+def _titulo_del_anio(informe: InformeSemanal) -> str:
+    return f"Así va {hoy_peninsular(informe.generado_en).year}"
+
+
 def _filas_vencimiento(informe: InformeSemanal) -> list[dict[str, Any]]:
     return [
         {
@@ -314,7 +352,7 @@ def _barra_html(fase: str, n: int, maximo: int) -> str:
     )
 
 
-def _dato_html(rotulo: str, n: int, nota: str = "") -> str:
+def _dato_html(rotulo: str, n: int | str, nota: str = "") -> str:
     celda = f"border-top:1px solid {LINEA};padding:7px 0"
     detalle = f' <span style="color:{SECUNDARIO}">· {escape(nota)}</span>' if nota else ""
     return (
@@ -339,7 +377,7 @@ def render_html(
     base_url: str | None = None,
     con_pdf: bool = True,
 ) -> str:
-    """El cuerpo del correo: lo que vence, el embudo abierto y la semana.
+    """El cuerpo del correo: lo que vence, cómo va el año, el embudo abierto y la semana.
 
     Lo que vence va primero porque es lo único que pide hacer algo. Con ``base_url``
     cada plazo enlaza su ficha. Sin imágenes, y por tanto sin píxel de seguimiento
@@ -362,9 +400,16 @@ def render_html(
         + _dato_html("Perdidas", informe.perdidas)
         + (_dato_html("Desiertas o anuladas", informe.desiertas) if informe.desiertas else "")
     )
+    anio = "".join(_dato_html(*dato) for dato in _datos_del_anio(informe))
     cuerpo = (
         seccion(f"Vence en los próximos {DIAS_VENCIMIENTO} días", len(informe.vencimientos))
         + (f'{TABLA} width="100%">{vencen}</table>' if vencen else parrafo("Ningún plazo."))
+        + (
+            seccion(_titulo_del_anio(informe))
+            + f'{TABLA} width="100%" style="margin-top:8px">{anio}</table>'
+            if anio
+            else ""
+        )
         + seccion("Pipeline abierto", informe.abiertas)
         + (f'{TABLA} width="100%" style="margin-top:6px">{barras}</table>' if barras else "")
         + seccion("Esta semana")
@@ -386,12 +431,17 @@ def render_html(
 
 
 def render_pdf(informe: InformeSemanal) -> bytes:
-    """El adjunto: lo mismo que el correo en dos tablas, con el universo en la cabecera."""
+    """El adjunto: lo mismo que el correo en tablas, con el universo en la cabecera."""
     from services.pdf_tabular import construir_pdf_secciones
 
+    anio = [
+        {"Dato": rotulo, "Valor": f"{n} · {nota}" if nota else str(n)}
+        for rotulo, n, nota in _datos_del_anio(informe)
+    ]
     return construir_pdf_secciones(
         informe.asunto,
         [
+            *([(_titulo_del_anio(informe), anio)] if anio else []),
             ("Pipeline abierto por estado", _filas_estado(informe)),
             (f"Vence en los próximos {DIAS_VENCIMIENTO} días", _filas_vencimiento(informe)),
         ],
@@ -447,6 +497,7 @@ def vista_previa(user_id: int, organization_id: int | None) -> VistaInformeOut:
 
     with direccion_resuelta(user_id, organization_id) as resuelta, lecturas_agrupadas():
         informe = construir(resuelta)
+    anio = informe.anio
     return VistaInformeOut(
         organization_id=resuelta,
         abiertas=informe.abiertas,
@@ -457,6 +508,11 @@ def vista_previa(user_id: int, organization_id: int | None) -> VistaInformeOut:
         importe_ganado=informe.importe_ganado,
         perdidas=informe.perdidas,
         desiertas=informe.desiertas,
+        presentadas_sin_resultado=informe.presentadas_sin_resultado,
+        anio=hoy_peninsular(informe.generado_en).year,
+        objetivo_eur=anio.objetivo_eur if anio else None,
+        ganado_anio_eur=anio.ganado_eur if anio else 0,
+        fin_previsto_eur=informe.fin_previsto_eur,
         vacio=informe.vacio,
     )
 

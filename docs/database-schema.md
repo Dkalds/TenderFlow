@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2027-01-02
 
-Revisión Alembic aplicada: `v257_lic_abiertas_sin_plazo`.
+Revisión Alembic aplicada: `v258_previstos_mensuales`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -32,8 +32,8 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Seguimiento y notificaciones | 15 | 184 | 47 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
-| Otras | 40 | 334 | 51 |
-| **Total** | **135** | **1293** | **275** |
+| Otras | 41 | 338 | 51 |
+| **Total** | **136** | **1297** | **275** |
 
 ## Licitaciones y fuente
 
@@ -2418,6 +2418,17 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (organization_id, user_id)`
 Claves: `PRIMARY KEY (id)`
 
 Índices: `idx_plantillas_org`
+
+### `previstos_mensuales`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `organization_id` | `integer` | no |
+| `mes` | `date` | no |
+| `fin_previsto_eur` | `numeric` | no |
+| `created_at` | `timestamp with time zone` | no |
+
+Claves: `PRIMARY KEY (organization_id, mes)`
 
 ### `registros_mantenimiento`
 

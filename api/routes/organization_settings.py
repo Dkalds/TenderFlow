@@ -20,7 +20,7 @@ Dos cosas, con dos almacenes distintos y a propósito:
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from api.concurrency import run_db
 from api.routes.dual_auth import require_any_auth
@@ -77,11 +77,18 @@ async def get_organization_settings(
 async def put_organization_settings(
     organization_id: int,
     body: OrganizationSettings,
+    objetivo_anio: int | None = Query(
+        default=None,
+        ge=1,
+        description="De qué año es el `objetivo_anual_eur` del cuerpo: este o el pasado. "
+        "Sin él, el año en curso.",
+    ),
     ctx: Principal = Depends(require_any_auth),
 ) -> OrganizationSettingsOut:
     """Cambia solo las claves que vienen en el cuerpo; las demás se quedan como están.
 
-    Para vaciar una se manda vacía (`[]`, `{}` o `null`).
+    Para vaciar una se manda vacía (`[]`, `{}` o `null`). Corregir el objetivo del año
+    pasado (`objetivo_anio`) no cambia el vigente, que es el que devuelve la respuesta.
     """
     if ctx["auth_method"] != "session":
         # Una clave lo lee vacío: si devuelve lo que leyó, no puede borrarlo.
@@ -89,7 +96,13 @@ async def put_organization_settings(
             body.model_dump(exclude={"datos_licitador"}, exclude_unset=True)
         )
     try:
-        guardados = await run_db(update_settings, int(ctx["user_id"]), organization_id, body)
+        guardados = await run_db(
+            update_settings,
+            int(ctx["user_id"]),
+            organization_id,
+            body,
+            objetivo_anio=objetivo_anio,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     await invalidar_ranking(organization_id)
@@ -100,7 +113,12 @@ async def put_organization_settings(
         event_type=ORG_SETTINGS_UPDATED,
         user_id=int(ctx["user_id"]),
         resource=f"org:{organization_id}",
-        detail={"organization_id": organization_id, "campos": sorted(body.model_fields_set)},
+        detail={
+            "organization_id": organization_id,
+            "campos": sorted(body.model_fields_set),
+            # Corregir un año cerrado no es cambiar el objetivo vigente.
+            **({"objetivo_anio": objetivo_anio} if objetivo_anio else {}),
+        },
     )
     return _para(ctx, guardados)
 

@@ -680,6 +680,20 @@ def _run_informes_programados() -> str:
     return STEP_OK if resumen.programadas else STEP_SKIPPED
 
 
+def _run_previsto_mensual() -> str:
+    """Guarda en cuánto prevé acabar el año cada organización, una vez al mes.
+
+    Se mira a diario y no el día 1: una pasada perdida no deja el mes sin guardar, y
+    una organización que empieza el día 15 tiene el suyo. Una por mes la da la clave.
+    """
+    from services.previsto_mensual import guardar_previstos_del_mes
+
+    def _run() -> None:
+        log.info("previsto_mensual_done", guardados=guardar_previstos_del_mes())
+
+    return _run_periodic("previsto_mensual", _VENTANA_DIARIA_SEGUNDOS, _run)
+
+
 def _run_retention_cleanup() -> str:
     """Purga histórico según la política de retención (una vez al día)."""
     from scheduler.jobs.retention_cleanup import run as run_retention_cleanup

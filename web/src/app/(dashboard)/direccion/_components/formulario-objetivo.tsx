@@ -18,16 +18,19 @@ export function FormularioObjetivo({
   organizationId,
   anio,
   actual,
+  cerrado = false,
   onCerrar,
 }: {
   organizationId: number;
   anio: number;
   actual: number | null;
+  /** El año ya acabó: guardar corrige el que tenía y no toca el vigente. */
+  cerrado?: boolean;
   onCerrar: () => void;
 }) {
   const id = React.useId();
   const [texto, setTexto] = React.useState(textoDeImporte(actual));
-  const guardar = useUpdateOrganizationSettings(organizationId);
+  const guardar = useUpdateOrganizationSettings(organizationId, anio);
   // Lo ha abierto un botón: el foco sigue a donde se escribe.
   const campo = React.useRef<HTMLInputElement>(null);
   React.useEffect(() => campo.current?.focus(), []);
@@ -55,10 +58,16 @@ export function FormularioObjetivo({
       }}
     >
       <Field
-        label="Importe adjudicado que quieres ganar al año (€)"
+        label={cerrado ? `Lo que querías ganar en ${anio} (€)` : "Importe adjudicado que quieres ganar al año (€)"}
         htmlFor={id}
         // El importe leído, a la vista: «1.500» y «1.500.000» no pueden confundirse.
-        hint={valido ? `${formatCurrency(importe)} al año, desde ${anio}` : "Por ejemplo, 1.500.000"}
+        hint={
+          !valido
+            ? "Por ejemplo, 1.500.000"
+            : cerrado
+              ? `${formatCurrency(importe)} en ${anio}. El de este año no cambia.`
+              : `${formatCurrency(importe)} al año, desde ${anio}`
+        }
         error={!vacio && !valido ? "Escribe un importe en euros mayor que cero." : null}
       >
         <Input
