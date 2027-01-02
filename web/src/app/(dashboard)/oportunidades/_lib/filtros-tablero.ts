@@ -35,6 +35,7 @@ export interface FiltrosTablero {
   responsable: string;
   plazo: PursuitPlazo | "todos";
   accion: PursuitAccion | "todas";
+  importe: "todos" | "sin_importe";
 }
 
 /** Los que se escriben en la URL. El texto no: es lo que se está tecleando. */
@@ -46,6 +47,7 @@ export const FILTROS_VACIOS: FiltrosTablero = {
   responsable: TODOS_LOS_RESPONSABLES,
   plazo: "todos",
   accion: "todas",
+  importe: "todos",
 };
 
 /**
@@ -66,6 +68,12 @@ export const ACCIONES: { value: FiltrosTablero["accion"]; label: string }[] = [
   { value: "todas", label: "Cualquier acción" },
   { value: "sin_accion", label: "Sin próxima acción" },
   { value: "vencida", label: "Acción vencida" },
+];
+
+/** Las que Dirección no puede sumar: cuenta las mismas que «N abiertas sin importe». */
+export const IMPORTES: { value: FiltrosTablero["importe"]; label: string }[] = [
+  { value: "todos", label: "Cualquier importe" },
+  { value: "sin_importe", label: "Sin importe comparable" },
 ];
 
 /** Cuántos filtros están puestos. */
@@ -90,6 +98,7 @@ export function consultaDelTablero(filtros: FiltrosTablero): PursuitFilters {
   }
   if (filtros.plazo !== "todos") consulta.plazo = filtros.plazo;
   if (filtros.accion !== "todas") consulta.accion = filtros.accion;
+  if (filtros.importe !== "todos") consulta.sin_importe = true;
   return consulta;
 }
 
@@ -104,6 +113,7 @@ export function filtrosDeUrl(params: Pick<URLSearchParams, "get">): FiltrosEnUrl
     responsable: responsable === SIN_RESPONSABLE || ES_ID.test(responsable) ? responsable : FILTROS_VACIOS.responsable,
     plazo: PLAZOS.find((opcion) => opcion.value === params.get("plazo"))?.value ?? FILTROS_VACIOS.plazo,
     accion: ACCIONES.find((opcion) => opcion.value === params.get("accion"))?.value ?? FILTROS_VACIOS.accion,
+    importe: IMPORTES.find((opcion) => opcion.value === params.get("importe"))?.value ?? FILTROS_VACIOS.importe,
   };
 }
 

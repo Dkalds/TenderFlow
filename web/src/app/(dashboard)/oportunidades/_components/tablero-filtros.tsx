@@ -11,6 +11,7 @@ import {
   ACCIONES,
   FILTROS_VACIOS,
   hayFiltros,
+  IMPORTES,
   PLAZOS,
   SIN_RESPONSABLE,
   TODOS_LOS_RESPONSABLES,
@@ -23,7 +24,7 @@ const TALLA = "h-11 w-full md:h-9";
  * Todos los filtros de «En juego», dentro de la capa que abre «Filtros».
  *
  * Todos filtran **en servidor** (`_lib/filtros-tablero.ts`): texto, etiqueta,
- * responsable, plazo de presentación y próxima acción. El de etiqueta es el
+ * responsable, plazo de presentación, próxima acción e importe. El de etiqueta es el
  * compartido con el Radar y Detalle (`components/etiquetas/filtro-etiqueta.tsx`),
  * que desaparece cuando la organización no tiene ninguna; el de responsable,
  * cuando no hay a quién elegir.
@@ -84,6 +85,21 @@ export function TableroFiltros({
           {ACCIONES.map((accion) => (
             <SelectItem key={accion.value} value={accion.value}>
               {accion.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Select
+        value={filtros.importe}
+        onValueChange={(importe) => onCambiar({ importe: importe as FiltrosTablero["importe"] })}
+      >
+        <SelectTrigger className={TALLA} aria-label="Filtrar por importe">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {IMPORTES.map((importe) => (
+            <SelectItem key={importe.value} value={importe.value}>
+              {importe.label}
             </SelectItem>
           ))}
         </SelectContent>

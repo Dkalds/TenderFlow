@@ -83,12 +83,15 @@ class OfertaEnCarga(BaseModel):
     pursuit_id: int
     titulo: str
     cliente: str | None = None
+    #: El responsable de la oportunidad, que puede no ser quien tiene estas tareas.
+    #: ``None`` si no hay, o si ya no está en el equipo.
+    responsable_user_id: int | None = None
     #: Las que hay que hacer en estas semanas para llegar al cierre, quepan o no.
     horas: float
     #: Cierre de la oferta o, si no lo tiene, el último día de esas tareas.
     cierre: date
     dias: int = Field(ge=0)
-    #: Las tareas que suman esas horas: pasar la oferta a otra persona es pasarlas.
+    #: Las tareas que suman esas horas: pasan con la oferta a quien se la quede.
     tareas: list[int]
     #: A quién le caben esas tareas enteras antes de su plazo. Nadie que ya vaya pasado.
     caben_en: list[int]
@@ -125,9 +128,11 @@ class CargaProxima(BaseModel):
 
 
 def carga_proxima(
-    plan: PlanCapacidad, hoy: date, ofertas: Mapping[int, tuple[str, str | None]]
+    plan: PlanCapacidad, hoy: date, ofertas: Mapping[int, tuple[str, str | None, int | None]]
 ) -> CargaProxima:
-    """El plan resumido por persona y oferta. ``ofertas`` da título y cliente de cada una.
+    """El plan resumido por persona y oferta.
+
+    ``ofertas`` da título, cliente y responsable de cada una.
 
     Con horas declaradas cuenta lo que el plan ya reservó en estas semanas, aunque
     la oferta cierre después, y lo que no cupo antes del plazo. Sin ellas, o sin
@@ -166,7 +171,7 @@ def carga_proxima(
         if not horas:
             continue
         contadas[uid].append(tarea)
-        titulo, cliente = ofertas[tarea.pursuit_id]
+        titulo, cliente, responsable = ofertas[tarea.pursuit_id]
         cierre = tarea.cierre or max(tarea.limite, hoy)
         oferta = cargas[uid].setdefault(
             tarea.pursuit_id,
@@ -174,6 +179,7 @@ def carga_proxima(
                 pursuit_id=tarea.pursuit_id,
                 titulo=titulo,
                 cliente=cliente,
+                responsable_user_id=responsable if responsable in activos else None,
                 horas=0,
                 cierre=cierre,
                 dias=(cierre - hoy).days,

@@ -142,12 +142,65 @@ describe("Dirección › Resultado", () => {
     pintarCuadro({ cumbre: { ...CUMBRE, presentadas_sin_importe: 2 }, objetivo: OBJETIVO });
     expect(await screen.findByRole("link", { name: "A 2 más les falta el importe" })).toHaveAttribute(
       "href",
-      "/oportunidades",
+      "/oportunidades?importe=sin_importe",
     );
     cleanup();
     pintarCuadro({ cumbre: { ...CUMBRE, presentadas: [], presentadas_sin_importe: 1 }, objetivo: OBJETIVO });
     expect(await screen.findByText("Una oferta espera resultado y no tiene importe.")).toBeInTheDocument();
-    expect(destino("Ponle el importe")).toBe("/oportunidades");
+    expect(destino("Ponle el importe")).toBe("/oportunidades?importe=sin_importe");
+  });
+
+  it("dice cuánto hay que presentar para llegar, salvo sin cierres con los que saberlo", async () => {
+    const extra = {
+      cumbre: { ...CUMBRE, por_presentar_eur: 2000000 },
+      objetivo: { ...OBJETIVO, objetivo_eur: 1000000 },
+    };
+    pintarCuadro(extra);
+    expect(
+      await screen.findByText(/^Si ganas como siempre, para llegar tienes que presentar otros 2 M\s?€/),
+    ).toHaveTextContent(/que se decidan en 2026\.$/);
+    // Ni ganando la que queda se llega: no decide el año.
+    expect(screen.getByText("Una oferta espera resultado. ¿La ganas?")).toBeInTheDocument();
+    cleanup();
+
+    pintarCuadro({ ...extra, cierres: 2, cierres_historico: 2 });
+    await screen.findByRole("heading", { name: /cierres para saber cuánto ganas/ });
+    expect(screen.queryByText(/Si ganas como siempre/)).toBeNull();
+  });
+
+  it("el año pasado se ve entero, con su objetivo y sin nada por decidir, y se vuelve a este", async () => {
+    const pasado = {
+      objetivo: { ...OBJETIVO, anio: 2025, objetivo_eur: 800000, ganado_eur: 900000, falta_eur: 0 },
+      cumbre: {
+        ...CUMBRE,
+        hoy: "2025-12-31",
+        ganadas: [{ pursuit_id: 9, titulo: "Nóminas", cliente: "Adif", importe_eur: 900000, fecha: "2025-11-20" }],
+        presentadas: [],
+        delta_eur: 200000,
+      },
+    };
+    pintarCuadro({ cumbre: CUMBRE, objetivo: OBJETIVO, anio_anterior: pasado });
+
+    fireEvent.click(await screen.findByRole("button", { name: /^Ver 2025 \(900\.000\s€\)$/ }));
+    await waitFor(() => expect(window.location.search).toBe("?periodo=anio_pasado"));
+    expect(screen.getByRole("heading", { name: /^900\.000\s€ ganados de 800\.000\s€ en 2025/ })).toHaveTextContent(
+      /: objetivo cumplido\. Ganaste 200\.000\s€ más que en 2024\.$/,
+    );
+    expect(screen.getByRole("list", { name: "Contratos ganados en 2025, del primero al último" })).toHaveTextContent(
+      "Adif",
+    );
+    expect(screen.queryByRole("region", { name: "Ofertas sin resultado" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /objetivo/ })).toBeNull();
+    // La ventana es la misma para lo de abajo, y acaba con el año.
+    await waitFor(() => {
+      const { period_from: desde, period_to: hasta } = llamadasA("/api/v1/pursuits/direccion").at(-1)![1].params.query;
+      expect([desde, hasta].map((dia) => dia.slice(4))).toEqual(Array(2).fill("-01-01T00:00:00.000Z"));
+      expect(Number(hasta.slice(0, 4)) - Number(desde.slice(0, 4))).toBe(1);
+    });
+
+    fireEvent.click(boton("Ver 2026"));
+    await waitFor(() => expect(window.location.search).toBe(""));
+    expect(screen.getByRole("region", { name: "Ofertas sin resultado" })).toBeInTheDocument();
   });
 
   it("un contrato demasiado fino para pulsarlo se dice igual, sin ser un enlace", async () => {
@@ -689,8 +742,10 @@ describe("Dirección › Equipo", () => {
       dias: number,
       tareas: number[],
       caben_en: number[],
+      responsable_user_id: number | null = null,
     ) => ({
       pursuit_id,
+      responsable_user_id,
       cliente,
       titulo: `Servicio para ${cliente}`,
       horas,
@@ -730,7 +785,7 @@ describe("Dirección › Equipo", () => {
       },
       proxima: { semanas: 4, hasta: "2026-11-08", personas, sin_asignar, sin_horas: 2, sin_fecha: 0 },
     });
-    const renfe = oferta(5, "Renfe", 48, 12, [51, 52], [3]);
+    const renfe = oferta(5, "Renfe", 48, 12, [51, 52], [3], 1);
     const adif = oferta(6, "Adif", 100, 5, [61], []);
     const ana = persona(1, "Ana", 100, [adif, renfe]);
     const marta = persona(2, "Marta", 60, [oferta(8, "Aena", 40, 20, [81], [3])]);
@@ -740,7 +795,7 @@ describe("Dirección › Equipo", () => {
       vista.actual = "carga";
     });
 
-    it("dice a quién le sobra, propone lo que cabe en otra persona y pasa todas sus tareas, con vuelta atrás", async () => {
+    it("dice a quién le sobra, propone lo que cabe en otra persona y pasa la oferta con sus tareas, con vuelta atrás", async () => {
       apiGet.mockResolvedValue(conReparto([ana, marta, irene]));
       apiMutate.mockResolvedValue({});
       renderPage();
@@ -757,10 +812,12 @@ describe("Dirección › Equipo", () => {
       fireEvent.click(within(screen.getByRole("group", { name: "Pasar esta oferta a" })).getByText("Irene"));
       await waitFor(() => expect(exito).toHaveBeenCalledWith("Renfe: ahora la lleva Irene", expect.anything()));
       expect(apiMutate.mock.calls.map(([metodo, ruta]) => `${metodo} ${ruta.split("?")[0]}`)).toEqual([
+        "PATCH /api/v1/pursuits/5",
         "PATCH /api/v1/pursuits/5/tasks/51",
         "PATCH /api/v1/pursuits/5/tasks/52",
       ]);
-      expect(apiMutate.mock.calls[0][2]).toMatchObject({ responsable_user_id: 3 });
+      expect(apiMutate.mock.calls[0][2]).toEqual({ responsible_user_id: 3 });
+      expect(apiMutate.mock.calls[1][2]).toMatchObject({ responsable_user_id: 3 });
       expect(await screen.findByRole("button", { name: /^Renfe.*La lleva Irene$/ })).toHaveAttribute(
         "aria-pressed",
         "true",
@@ -768,11 +825,27 @@ describe("Dirección › Equipo", () => {
 
       apiMutate.mockClear();
       exito.mock.calls[0][1].action.onClick();
-      await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(2));
-      expect(apiMutate.mock.calls[1][2]).toMatchObject({ responsable_user_id: 1 });
+      await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(3));
+      expect(apiMutate.mock.calls[0][2]).toEqual({ responsible_user_id: 1 });
+      expect(apiMutate.mock.calls[2][2]).toMatchObject({ responsable_user_id: 1 });
     });
 
-    it("si una tarea no pasa, para ahí y no lo da por hecho", async () => {
+    it("si la oferta la lleva otra persona, lo dice y solo pasan las tareas", async () => {
+      const ajena = { ...renfe, responsable_user_id: 2 };
+      apiGet.mockResolvedValue(conReparto([persona(1, "Ana", 100, [adif, ajena]), marta, irene]));
+      apiMutate.mockResolvedValue({});
+      renderPage();
+
+      expect(await screen.findByText(/^La lleva Marta; estas tareas son de Ana\./)).toBeInTheDocument();
+      fireEvent.click(within(screen.getByRole("group", { name: "Pasar esta oferta a" })).getByText("Irene"));
+      await waitFor(() => expect(exito).toHaveBeenCalledWith("Renfe: sus tareas pasan a Irene", expect.anything()));
+      expect(apiMutate.mock.calls.map(([, ruta]) => ruta.split("?")[0])).toEqual([
+        "/api/v1/pursuits/5/tasks/51",
+        "/api/v1/pursuits/5/tasks/52",
+      ]);
+    });
+
+    it("si algo no pasa, para ahí y no lo da por hecho", async () => {
       apiGet.mockResolvedValue(conReparto([ana, irene]));
       apiMutate.mockRejectedValue(new ApiError(409, "Conflict"));
       renderPage();
@@ -791,7 +864,7 @@ describe("Dirección › Equipo", () => {
     });
 
     it("lo que no lleva nadie va primero, y deshacer lo deja sin nadie otra vez", async () => {
-      apiGet.mockResolvedValue(conReparto([irene], [renfe]));
+      apiGet.mockResolvedValue(conReparto([irene], [{ ...renfe, responsable_user_id: null }]));
       apiMutate.mockResolvedValue({});
       renderPage();
 
@@ -806,8 +879,9 @@ describe("Dirección › Equipo", () => {
       await waitFor(() => expect(exito).toHaveBeenCalled());
       apiMutate.mockClear();
       exito.mock.calls[0][1].action.onClick();
-      await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(2));
-      expect(apiMutate.mock.calls[0][2]).toMatchObject({ limpiar_responsable: true });
+      await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(3));
+      expect(apiMutate.mock.calls[0][2]).toEqual({ responsible_user_id: null });
+      expect(apiMutate.mock.calls[1][2]).toMatchObject({ limpiar_responsable: true });
     });
 
     it("a quien no ha puesto sus horas se le abren sin buscarlas, y dice qué tareas no suman", async () => {
@@ -820,11 +894,14 @@ describe("Dirección › Equipo", () => {
       expect(await screen.findByRole("combobox", { name: "Persona" })).toHaveTextContent("Pablo");
     });
 
-    it("sin horas de nadie ni trabajo no dibuja cubos vacíos: dice por dónde empezar", async () => {
+    it("sin horas de nadie ni trabajo no dibuja cubos vacíos: dice por dónde empezar y abre los avisos", async () => {
       apiGet.mockResolvedValue(conReparto([persona(1, "Ana", null, [])]));
       renderPage();
 
       expect(await screen.findByText("Aún no hay horas que repartir.")).toBeInTheDocument();
+      expect(screen.getByText(/oportunidades abiertas hoy, persona a persona$/).closest("details")).toHaveAttribute(
+        "open",
+      );
       expect(screen.queryByRole("list", { name: "Reparto por persona" })).toBeNull();
       fireEvent.click(boton("Poner las horas"));
       expect(await screen.findByRole("combobox", { name: "Persona" })).toBeInTheDocument();

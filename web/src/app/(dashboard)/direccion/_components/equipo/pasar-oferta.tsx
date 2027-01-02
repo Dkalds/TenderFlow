@@ -1,15 +1,16 @@
 "use client";
 
 /**
- * La oferta elegida y a quién pasársela. Pasar una oferta es cambiar el
- * responsable de las tareas que le quedan a esa persona en estas semanas: el
- * responsable de la oportunidad sigue siendo el que era.
+ * La oferta elegida y a quién pasársela. Pasar una oferta es cambiar su
+ * responsable y el de las tareas que le quedan a esa persona en estas semanas. Si
+ * la lleva otra, solo pasan las tareas: nadie se la ha quitado.
  */
 import * as React from "react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { useActualizarTarea } from "@/hooks/use-pursuit-tasks";
+import { useMoverPursuit } from "@/hooks/use-pursuits";
 import { toast } from "@/lib/toast";
 import { cn, formatNumber } from "@/lib/utils";
 import { cabe, cierra, horas, nombreOferta, type Bloque, type Columna, type Persona } from "../../_lib/equipo";
@@ -26,27 +27,36 @@ export function PasarOferta({
   onPasada: (userId: number) => void;
 }) {
   const actualizar = useActualizarTarea();
+  const mover = useMoverPursuit({ errorTitle: "No se pudo pasar la oferta" });
   const [pasando, pasar] = React.useTransition();
   const titular = React.useRef<HTMLHeadingElement>(null);
   const otras = personas.filter(({ user_id }) => user_id !== columna.user_id);
   const { ofertas } = bloque;
   const unica = ofertas.length === 1 ? ofertas[0] : null;
   const nombre = unica ? nombreOferta(unica) : `${formatNumber(ofertas.length)} ofertas pequeñas`;
+  // A quien la lleva sin tener estas tareas no se le quita.
+  const deOtra = ({ responsable_user_id: lleva }: Bloque["ofertas"][number]) =>
+    lleva != null && lleva !== columna.user_id;
+  const lleva = unica && deOtra(unica) ? personas.find((p) => p.user_id === unica.responsable_user_id) : undefined;
 
-  const asignar = async (userId: number | null): Promise<boolean> => {
+  /** Sin `destino`, cada cosa vuelve a quien la tenía. */
+  const asignar = async (destino?: number): Promise<boolean> => {
+    const deTareas = destino ?? columna.user_id;
     // shortcut: una petición por tarea, hasta que haya ofertas con decenas; entonces, un endpoint que las pase de una vez.
-    for (const { pursuit_id: pursuitId, tareas } of ofertas) {
-      for (const taskId of tareas) {
-        try {
+    for (const oferta of ofertas) {
+      const { pursuit_id: pursuitId, responsable_user_id: antes = null, tareas } = oferta;
+      try {
+        if (!deOtra(oferta)) await mover.mutateAsync({ id: pursuitId, responsible_user_id: destino ?? antes });
+        for (const taskId of tareas) {
           await actualizar.mutateAsync({
             pursuitId,
             taskId,
-            ...(userId == null ? { limpiar_responsable: true } : { responsable_user_id: userId }),
+            ...(deTareas == null ? { limpiar_responsable: true } : { responsable_user_id: deTareas }),
           });
-        } catch {
-          // El fallo lo avisa el global de mutaciones; las que ya pasaron se ven en el dibujo.
-          return false;
         }
+      } catch {
+        // El fallo lo avisa el global de mutaciones; lo que ya pasó se ve en el dibujo.
+        return false;
       }
     }
     return true;
@@ -57,8 +67,9 @@ export function PasarOferta({
       onPasada(persona.user_id);
       // El botón pulsado desaparece: ya la lleva esa persona.
       titular.current?.focus({ preventScroll: true });
-      toast.success(`${nombre}: ahora ${unica ? "la" : "las"} lleva ${persona.nombre}`, {
-        action: { label: "Deshacer", onClick: () => void asignar(columna.user_id) },
+      const hecho = ofertas.some(deOtra) ? "sus tareas pasan a" : `ahora ${unica ? "la" : "las"} lleva`;
+      toast.success(`${nombre}: ${hecho} ${persona.nombre}`, {
+        action: { label: "Deshacer", onClick: () => void asignar() },
       });
     });
 
@@ -73,7 +84,12 @@ export function PasarOferta({
           {nombre}, {horas(bloque.horas)}
         </h3>
         <p className="text-tf-body">
-          {columna.user_id == null ? "No la lleva nadie." : `La lleva ${columna.nombre}.`} Cierra {cierra(bloque.dias)}.
+          {lleva
+            ? `La lleva ${lleva.nombre}; estas tareas ${columna.user_id == null ? "no son de nadie" : `son de ${columna.nombre}`}.`
+            : columna.user_id == null
+              ? "No la lleva nadie."
+              : `La lleva ${columna.nombre}.`}{" "}
+          Cierra {cierra(bloque.dias)}.
         </p>
         <p className="text-tf-body flex flex-wrap gap-x-4">
           {ofertas.map((oferta) => (

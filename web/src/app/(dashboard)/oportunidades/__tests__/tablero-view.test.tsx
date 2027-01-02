@@ -129,6 +129,14 @@ describe("TableroView · qué se pide y de qué se habla", () => {
     expect(params.has("responsible_user_id")).toBe(false);
   });
 
+  it("«sin importe» se pide al servidor y dice qué cuenta", async () => {
+    const fetchMock = servir([fila(1, "Soporte SAP")]);
+    montar({ importe: "sin_importe" });
+
+    expect((await peticionDelListado(fetchMock)).get("sin_importe")).toBe("true");
+    expect(await screen.findByText(/sin precio ofertado ni presupuesto sin IVA/)).toBeInTheDocument();
+  });
+
   it("con filtros dice cuántas casan, que el río es de toda la organización y qué cuenta el plazo", async () => {
     servir([fila(1, "Soporte SAP de nóminas")]);
     montar({ plazo: "vencido" });

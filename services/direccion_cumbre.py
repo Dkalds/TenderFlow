@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from db.repositories.base import csv_values
 from db.repositories.pursuit_reviews import Esfuerzo
 from db.repositories.pursuits import MetricRow
-from services.direccion_prevision import ObjetivoAnual, ProbabilidadEtapa
+from services.direccion_prevision import ObjetivoAnual, ProbabilidadEtapa, objetivo_anual
 from services.pursuits_metricas import AbiertaPonderada, es_perdida
 from shared.dates import a_fecha, hoy_peninsular, instante_utc
 
@@ -66,6 +66,19 @@ class CumbreAnual(BaseModel):
     #: Lo mismo con las que salen de los cierres de la organización. ``None`` si
     #: ninguna etapa tiene base para medirla.
     fin_historico_eur: float | None = Field(default=None, ge=0)
+    #: Importe que habría que presentar además, y que se resolviera este año, para
+    #: llegar al objetivo ganando la parte que se viene ganando. ``None`` sin
+    #: objetivo, si ya se llega o si no hay base para saber qué parte se gana.
+    por_presentar_eur: float | None = Field(default=None, gt=0)
+
+
+class AnioCerrado(BaseModel):
+    """Un año natural que ya acabó: cuánto se ganó, de qué, y si se cumplió."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    objetivo: ObjetivoAnual
+    cumbre: CumbreAnual
 
 
 class GastoPreventa(BaseModel):
@@ -163,6 +176,12 @@ def cumbre_anual(
         if _es_de_este_anio(a.trimestre, hoy)
     )
     ganado = objetivo.ganado_eur
+    fin_previsto = round(ganado + objetivo.previsto_eur, 2)
+    fin_historico = (
+        round(ganado + con_historico, 2)
+        if any(p.observada is not None for p in probabilidades)
+        else None
+    )
     return CumbreAnual(
         hoy=hoy,
         ganadas=ganadas,
@@ -180,12 +199,48 @@ def cumbre_anual(
             if consta_el_anterior and hoy.year not in incompletos
             else None
         ),
-        fin_previsto_eur=round(ganado + objetivo.previsto_eur, 2),
-        fin_historico_eur=(
-            round(ganado + con_historico, 2)
-            if any(p.observada is not None for p in probabilidades)
-            else None
+        fin_previsto_eur=fin_previsto,
+        fin_historico_eur=fin_historico,
+        por_presentar_eur=_por_presentar(
+            objetivo.objetivo_eur, fin_previsto, fin_historico, probabilidades
         ),
+    )
+
+
+def _por_presentar(
+    objetivo: float | None,
+    fin_previsto: float,
+    fin_historico: float | None,
+    probabilidades: Sequence[ProbabilidadEtapa],
+) -> float | None:
+    """Lo que falta por presentar para llegar. Ver ``CumbreAnual.por_presentar_eur``.
+
+    Se cuenta desde el final con la tasa propia y no desde el previsto: pedir lo
+    nuevo al ritmo real y dar lo ya presentado por ganado a otro se quedaría corto.
+    """
+    observada = next((p.observada for p in probabilidades if p.etapa == "submitted"), None)
+    if objetivo is None or fin_historico is None or not observada:
+        return None
+    if max(fin_previsto, fin_historico) >= objetivo:
+        return None
+    return round((objetivo - fin_historico) * 100 / observada, 2)
+
+
+def anio_cerrado(
+    filas: Sequence[MetricRow],
+    objetivo_eur: float | None,
+    anio: int,
+    cliente: NombreCliente,
+) -> AnioCerrado | None:
+    """``anio`` visto desde su 31 de diciembre; ``None`` si no se cerró nada en él."""
+    fin = date(anio, 12, 31)
+    # Sin lo abierto: un año acabado no tiene nada por decidir.
+    cerradas = [fila for fila in filas if fila.get("outcome") in ("won", "lost")]
+    if not any((dia := _dia_de_cierre(fila)) and dia.year == anio for fila in cerradas):
+        return None
+    objetivo = objetivo_anual(cerradas, objetivo_eur, {}, fin)
+    return AnioCerrado(
+        objetivo=objetivo, cumbre=cumbre_anual(cerradas, objetivo, [], [], fin, cliente)
     )
 
 

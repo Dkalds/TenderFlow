@@ -8115,6 +8115,14 @@ export interface components {
             n: number;
         };
         /**
+         * AnioCerrado
+         * @description Un año natural que ya acabó: cuánto se ganó, de qué, y si se cumplió.
+         */
+        AnioCerrado: {
+            cumbre: components["schemas"]["CumbreAnual"];
+            objetivo: components["schemas"]["ObjetivoAnual"];
+        };
+        /**
          * AnioPublico
          * @description El último año natural completo según lo publicado, contrato a contrato.
          */
@@ -10954,6 +10962,7 @@ export interface components {
          * @description Lo que ve owner o admin en Dirección.
          */
         CuadroDireccion: {
+            anio_anterior?: components["schemas"]["AnioCerrado"] | null;
             /** Anterior Desde */
             anterior_desde?: string | null;
             /** Anterior Hasta */
@@ -11243,6 +11252,8 @@ export interface components {
              * Format: date
              */
             hoy: string;
+            /** Por Presentar Eur */
+            por_presentar_eur?: number | null;
             /** Presentadas */
             presentadas?: components["schemas"]["ContratoCumbre"][];
             /**
@@ -16299,6 +16310,8 @@ export interface components {
             horas: number;
             /** Pursuit Id */
             pursuit_id: number;
+            /** Responsable User Id */
+            responsable_user_id?: number | null;
             /** Tareas */
             tareas: number[];
             /** Titulo */
@@ -38841,6 +38854,8 @@ export interface operations {
                 plazo?: ("vencido" | "7d" | "14d" | "30d") | null;
                 /** @description Próxima acción, sobre oportunidades abiertas y sin presentar: `sin_accion` (nadie la ha puesto) o `vencida` (su fecha ya pasó). */
                 accion?: ("sin_accion" | "vencida") | null;
+                /** @description Sólo las abiertas que Dirección no puede sumar: sin precio ofertado ni presupuesto sin IVA. No cuenta las que están sin presentar con el plazo pasado. */
+                sin_importe?: boolean;
                 /** @description Sólo oportunidades sin responsable asignado. */
                 sin_responsable?: boolean;
                 /** @description Sólo las oportunidades de este expediente (igualdad exacta del `id_externo`). */

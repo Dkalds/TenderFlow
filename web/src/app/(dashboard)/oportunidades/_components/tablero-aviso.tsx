@@ -49,6 +49,9 @@ export function TableroAviso({
           : filtros.accion !== "todas"
             ? " La próxima acción solo cuenta las abiertas sin presentar."
             : null}
+      {filtros.importe === "todos"
+        ? null
+        : " «Sin importe comparable» son las abiertas sin precio ofertado ni presupuesto sin IVA; no cuenta las que no se presentaron a tiempo."}
       {parcial &&
         ` Se ven las ${formatNumber(cargadas)} con actividad más reciente y puede faltar alguna que venza pronto: acota con los filtros para ver el resto.`}
     </Aviso>

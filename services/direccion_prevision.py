@@ -128,11 +128,11 @@ class HistorialPublico(BaseModel):
 
 def objetivo_anual(
     filas: Sequence[MetricRow],
-    ajustes: OrganizationSettings,
+    objetivo: float | None,
     prevision: Mapping[str, float],
     hoy: date,
 ) -> ObjetivoAnual:
-    """Ganado, previsto y lo que falta en el año natural en curso.
+    """Ganado, previsto y lo que falta en el año natural de ``hoy``.
 
     El año no depende del periodo de la pantalla: un objetivo anual contado
     sobre «últimos 90 días» no se podría leer.
@@ -146,7 +146,6 @@ def objetivo_anual(
     ]
     importes = [float(v) for fila in ganadas if (v := fila.get("awarded_amount_eur")) is not None]
     ganado = round(sum(importes), 2)
-    objetivo = ajustes.objetivo_anual_eur
     return ObjetivoAnual(
         anio=hoy.year,
         objetivo_eur=objetivo,

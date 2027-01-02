@@ -61,7 +61,7 @@ function CuantoGanas({ cuadro, tasa, periodo }: { cuadro: Cuadro; tasa: number; 
       <p className="text-tf-body text-muted-foreground tf-tnum mt-3">
         {formatNumber(ganadas)} de {formatNumber(cierres)} cerradas {enElPeriodo(periodo)}.
         {cuadro.cierres_anterior
-          ? ` Hace un año, ${formatNumber(cuadro.ganadas_anterior ?? 0)} de ${formatNumber(cuadro.cierres_anterior)}.`
+          ? ` ${periodo === "anio_pasado" ? "El año anterior" : "Hace un año"}, ${formatNumber(cuadro.ganadas_anterior ?? 0)} de ${formatNumber(cuadro.cierres_anterior)}.`
           : null}
       </p>
     </Bloque>

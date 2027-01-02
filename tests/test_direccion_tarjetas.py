@@ -596,7 +596,7 @@ class TestObjetivo:
         """Sigue abierto: si se gana, como pronto se gana ahora."""
         objetivo = objetivo_anual(
             [],
-            OrganizationSettings(objetivo_anual_eur=400_000),
+            400_000,
             {"2025-Q4": 10_000.0, "2026-Q4": 20_000.0, "2027-Q1": 40_000.0},
             date(2026, 10, 9),
         )
@@ -705,6 +705,65 @@ class TestCumbre:
         assert cumbre.fin_historico_eur == 600_000
         pocas = _cuadro([_cierre("won", adjudicado=100_000)]).cumbre
         assert pocas is not None and pocas.fin_historico_eur is None
+
+    @pytest.mark.parametrize(
+        ("objetivo", "por_presentar"),
+        [
+            pytest.param(1_200_000, 2_000_000, id="faltan-600k-ganando-el-30"),
+            pytest.param(900_000, None, id="lo-previsto-ya-llega"),
+            pytest.param(None, None, id="sin-objetivo"),
+        ],
+    )
+    def test_cuanto_hay_que_presentar_para_llegar(
+        self, objetivo: float | None, por_presentar: float | None
+    ) -> None:
+        """Ganando el 30 %, lo presentado (1 M €) deja el año en 600.000 €."""
+        filas = _cierres(3, "won", adjudicado=100_000) + _cierres(7, "lost")
+        filas.append(
+            {**_abierta("submitted", 1_000_000), "pursuit_id": 9_001, "licitacion_id": "EXP-9"}
+        )
+        ajustes = OrganizationSettings(objetivo_anual_eur=objetivo)
+        cumbre = _cuadro(filas, ajustes).cumbre
+        assert cumbre is not None and cumbre.por_presentar_eur == por_presentar
+
+    def test_sin_base_o_sin_ganar_nunca_no_se_dice_cuanto_presentar(self) -> None:
+        ajustes = OrganizationSettings(objetivo_anual_eur=1_000_000)
+        for filas in (_cierres(3, "won", adjudicado=10_000), _cierres(10, "lost")):
+            cumbre = _cuadro(filas, ajustes).cumbre
+            assert cumbre is not None and cumbre.por_presentar_eur is None
+
+    def test_el_anio_pasado_entero_con_el_objetivo_que_tenia(self) -> None:
+        def ganada(importe: float, cierre: str) -> dict[str, Any]:
+            return _cierre("won", adjudicado=importe, closed_at=f"{cierre}T10:00:00+00:00")
+
+        filas = [
+            ganada(500_000, "2025-03-01"),
+            ganada(300_000, "2025-12-30"),
+            ganada(200_000, "2024-12-31"),
+            ganada(900_000, "2026-02-01"),
+            _abierta("submitted", None),
+        ]
+        cuadro = construir_cuadro(
+            7,
+            filas,  # type: ignore[arg-type]  # filas de mentira
+            OrganizationSettings(objetivo_anual_eur=5_000_000),
+            ahora=AHORA,
+            objetivo_anio_pasado=700_000,
+        )
+        pasado = cuadro.anio_anterior
+        assert pasado is not None
+        objetivo, cumbre = pasado.objetivo, pasado.cumbre
+        assert (objetivo.anio, objetivo.objetivo_eur, objetivo.ganado_eur) == (
+            2025,
+            700_000,
+            800_000,
+        )
+        assert (cumbre.hoy, len(cumbre.ganadas)) == (date(2025, 12, 31), 2)
+        # Contra 2024 entero, y sin nada por decidir aunque haya ofertas abiertas.
+        assert (cumbre.delta_eur, cumbre.fin_previsto_eur) == (600_000, 800_000)
+        assert (cumbre.presentadas, cumbre.presentadas_sin_importe) == ([], 0)
+
+        assert _cuadro([ganada(900_000, "2026-02-01")]).anio_anterior is None
 
 
 class TestGastoDePreventa:

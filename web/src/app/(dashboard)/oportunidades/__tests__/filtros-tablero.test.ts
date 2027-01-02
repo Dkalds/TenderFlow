@@ -28,9 +28,10 @@ describe("filtros del tablero", () => {
       responsable: "9",
       plazo: "7d" as const,
       accion: "sin_accion" as const,
+      importe: "sin_importe" as const,
     };
     expect(hayFiltros(filtros)).toBe(true);
-    expect(cuantosFiltros(filtros)).toBe(5);
+    expect(cuantosFiltros(filtros)).toBe(6);
     expect(consultaDelTablero(filtros)).toEqual({
       limit: TOPE_TABLERO,
       q: "nóminas",
@@ -38,15 +39,21 @@ describe("filtros del tablero", () => {
       responsible_user_id: 9,
       plazo: "7d",
       accion: "sin_accion",
+      sin_importe: true,
     });
   });
 });
 
 describe("filtros del tablero en la URL", () => {
   it("un enlace y su lectura dicen lo mismo", () => {
-    const filtros = { responsable: SIN_RESPONSABLE, plazo: "14d", accion: "vencida" } as const;
+    const filtros = {
+      responsable: SIN_RESPONSABLE,
+      plazo: "14d",
+      accion: "vencida",
+      importe: "sin_importe",
+    } as const;
     const enlace = enlaceTablero(filtros);
-    expect(enlace).toBe("/oportunidades?responsable=ninguno&plazo=14d&accion=vencida");
+    expect(enlace).toBe("/oportunidades?responsable=ninguno&plazo=14d&accion=vencida&importe=sin_importe");
     expect(filtrosDeUrl(new URLSearchParams(enlace.split("?")[1]))).toEqual({
       ...filtros,
       etiqueta: TODAS_LAS_ETIQUETAS,
@@ -56,7 +63,9 @@ describe("filtros del tablero en la URL", () => {
 
   it("un valor que no existe no filtra, en vez de mandarse a la API", () => {
     const { q: _q, ...vacios } = FILTROS_VACIOS;
-    expect(filtrosDeUrl(new URLSearchParams("responsable=ana&etiqueta=-1&plazo=99d&accion=x"))).toEqual(vacios);
+    expect(filtrosDeUrl(new URLSearchParams("responsable=ana&etiqueta=-1&plazo=99d&accion=x&importe=0"))).toEqual(
+      vacios,
+    );
   });
 
   it("quitar un filtro lo saca de la URL y respeta el resto", () => {

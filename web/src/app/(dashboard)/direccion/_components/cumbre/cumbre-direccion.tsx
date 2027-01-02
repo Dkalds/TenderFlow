@@ -4,20 +4,24 @@
  * La cabecera de Resultado: cuánto se ha ganado este año, cómo va frente al
  * objetivo y qué falta por saber.
  *
- * Es del año natural y no del periodo elegido: un objetivo anual contado sobre
- * «90 días» no se podría leer. Las cifras vienen del backend
+ * Es de un año natural y no del periodo elegido: un objetivo anual contado sobre
+ * «90 días» no se podría leer. El año es este o, con `cerrado`, el pasado: entero,
+ * sin nada por decidir. Las cifras vienen del backend
  * (`services/direccion_cumbre.py` y `direccion_prevision.py`).
  */
 import * as React from "react";
 import { ArrowDown } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import type { Schemas } from "@/lib/api-types";
 import { medidas } from "@/lib/medidas";
 import { cn, formatNumber } from "@/lib/utils";
 import {
+  ANCHO_CERRADO,
   desdeCuando,
   dinero,
   fraseDelAnio,
+  fraseDelAnioCerrado,
   levantarMontana,
   siGanas,
   type Cumbre,
@@ -50,6 +54,8 @@ export function CumbreDireccion({
   organizationId,
   pendientes,
   sinBase = false,
+  cerrado = false,
+  otroAnio,
   onApuntar,
 }: {
   cumbre: Cumbre;
@@ -59,11 +65,18 @@ export function CumbreDireccion({
   pendientes: { total: number; desde?: string | null };
   /** Con menos de cinco cierres no se dice en qué acabaría el año. */
   sinBase?: boolean;
+  /** Un año que ya acabó: ni ofertas por decidir, ni hoy, ni objetivo que cambiar. */
+  cerrado?: boolean;
+  /** El otro año que se puede ver desde aquí. */
+  otroAnio?: { texto: string; onVer: () => void } | null;
   /** Abre la lista de las que esperan resultado. Sin ella, ya está a la vista. */
   onApuntar?: () => void;
 }) {
   const meta = objetivo.objetivo_eur ?? null;
-  const montana = React.useMemo(() => levantarMontana(cumbre, meta), [cumbre, meta]);
+  const montana = React.useMemo(
+    () => levantarMontana(cumbre, meta, cerrado ? ANCHO_CERRADO : undefined),
+    [cumbre, meta, cerrado],
+  );
   const [elegidas, setElegidas] = React.useState<ReadonlySet<number>>(new Set());
   const marcadas = montana.ofertas.filter((oferta) => elegidas.has(oferta.pursuit_id));
   const { falta } = siGanas(objetivo.ganado_eur, meta, marcadas);
@@ -77,15 +90,24 @@ export function CumbreDireccion({
     });
 
   return (
-    <section aria-label={`Lo ganado en ${objetivo.anio}`} className={MARCO_CUMBRE}>
+    <section
+      aria-label={`Lo ganado en ${objetivo.anio}`}
+      className={cn(MARCO_CUMBRE, cerrado && "[--hoy:100%] lg:[--hoy:100%]")}
+    >
       <div className="relative lg:h-[560px]">
         <div className={cn(SITIO_CIFRA, "lg:pointer-events-none lg:w-[min(34rem,48%)]")}>
           <h2>
             <CifraCumbre>{dinero(objetivo.ganado_eur)}</CifraCumbre>{" "}
             <span className="font-display text-tf-title lg:text-tf-display mt-3 block font-medium text-balance">
-              {fraseDelAnio(objetivo, cumbre, sinBase)}
+              {cerrado ? fraseDelAnioCerrado(objetivo, cumbre) : fraseDelAnio(objetivo, cumbre, sinBase)}
             </span>
           </h2>
+          {cumbre.por_presentar_eur && !sinBase ? (
+            <p className="text-tf-lede mt-2 text-pretty">
+              Si ganas como siempre, para llegar tienes que presentar otros {dinero(cumbre.por_presentar_eur)} que se
+              decidan en {objetivo.anio}.
+            </p>
+          ) : null}
           {sinImporte > 0 ? (
             <p className="text-tf-body text-muted-foreground mt-2">
               {formatNumber(sinImporte)} {sinImporte === 1 ? "ganada no tiene" : "ganadas no tienen"} importe y no{" "}
@@ -93,7 +115,7 @@ export function CumbreDireccion({
             </p>
           ) : null}
           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 lg:pointer-events-auto lg:w-fit">
-            {onApuntar && pendientes.total > 0 ? (
+            {!cerrado && onApuntar && pendientes.total > 0 ? (
               <button
                 type="button"
                 onClick={onApuntar}
@@ -109,22 +131,34 @@ export function CumbreDireccion({
                 <ArrowDown aria-hidden="true" className="size-4 flex-none" />
               </button>
             ) : null}
-            <BotonObjetivo organizationId={organizationId} anio={objetivo.anio} actual={meta} />
+            {cerrado ? null : <BotonObjetivo organizationId={organizationId} anio={objetivo.anio} actual={meta} />}
+            {otroAnio ? (
+              <Button
+                type="button"
+                variant="link"
+                className="text-foreground h-11 px-1 underline"
+                onClick={otroAnio.onVer}
+              >
+                {otroAnio.texto}
+              </Button>
+            ) : null}
           </div>
         </div>
-        <MontanaDelAnio montana={montana} hoy={cumbre.hoy} objetivo={meta} llega={falta === 0}>
+        <MontanaDelAnio montana={montana} hoy={cumbre.hoy} cerrado={cerrado} objetivo={meta} llega={falta === 0}>
           <BloquesOfertas montana={montana} elegidas={elegidas} />
         </MontanaDelAnio>
-        <OfertasPendientes
-          montana={montana}
-          elegidas={elegidas}
-          ganado={objetivo.ganado_eur}
-          objetivo={meta}
-          anio={objetivo.anio}
-          despues={cumbre.presentadas_despues}
-          sinImporte={cumbre.presentadas_sin_importe}
-          onAlternar={alternar}
-        />
+        {cerrado ? null : (
+          <OfertasPendientes
+            montana={montana}
+            elegidas={elegidas}
+            ganado={objetivo.ganado_eur}
+            objetivo={meta}
+            anio={objetivo.anio}
+            despues={cumbre.presentadas_despues}
+            sinImporte={cumbre.presentadas_sin_importe}
+            onAlternar={alternar}
+          />
+        )}
       </div>
     </section>
   );
