@@ -63,6 +63,9 @@ class LicitacionEnPlazo(LicitacionSummary):
     #: La baja con la que se espera que se adjudique: del modelo de precios, o la media de lo
     #: ya adjudicado donde el modelo no llega.
     baja_esperada_pct: float | None = None
+    #: La misma que ``/competencia-esperada``. ``None`` sin muestra, o si es un negociado sin
+    #: publicidad.
+    ofertas_esperadas: int | None = None
     ministerio: str | None = None
     sector: str | None = None
     #: El portal del que sale el anuncio (``placsp``, ``ted``, ``pscp``…).

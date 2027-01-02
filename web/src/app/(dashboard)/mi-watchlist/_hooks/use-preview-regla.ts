@@ -53,6 +53,7 @@ export const SIN_CRITERIOS_DEL_PREFILL = {
   provincia: "",
   cierre_desde: "",
   cierre_hasta: "",
+  max_ofertas_esperadas: "",
 };
 
 /**

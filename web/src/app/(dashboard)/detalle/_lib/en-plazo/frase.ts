@@ -120,6 +120,10 @@ export function leerFrase(
   comer("(?:las )?calientes?", (niega) => {
     filtros.tramos.score = niega ? [null, 74] : [75, null];
   });
+  // La misma cifra que en una alerta (`services/regla_de_frase.py`), que negada no la sabe guardar.
+  comer("(?:con |de )?(?:muy )?poca competencia", (niega) => {
+    filtros.tramos.esperadas = niega ? [3, null] : [null, 2];
+  });
   // «De 100 a 300 mil euros», sin el «entre».
   comer(`${DE_IMPORTE}(?:de )?${CIFRA}(?: a | ?[-–] ?)${CIFRA}`, rango(false));
   /** «No más de 100 mil» es «hasta 100 mil», y «no menos de», «desde». */

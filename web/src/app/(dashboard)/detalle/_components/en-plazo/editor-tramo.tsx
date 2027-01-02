@@ -23,6 +23,7 @@ const NUMEROS: Partial<Record<Unidad, { tope?: number; medida?: string }>> = {
   meses: { medida: "meses" },
   lotes: {},
   ofertas: {},
+  esperadas: {},
 };
 
 /** Un año a medio escribir («0002» camino de 2027) es una fecha válida para el navegador. */

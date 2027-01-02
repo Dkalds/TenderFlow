@@ -30,6 +30,7 @@ from shared.dates import hoy_peninsular
 from shared.estados import ESTADOS_CERRADOS, ESTADOS_PRE_LICITACION, abierta_sql
 from shared.geo import NUTS_POR_PROVINCIA, provincia_de
 from shared.identidad_placsp import FUENTE_CONSULTAS
+from shared.procedimientos import NEGOCIADO_SIN_PUBLICIDAD
 
 #: Días que algo sigue siendo noticia aunque la base lo vea por primera vez hoy. Más
 #: allá es una carga de histórico, y avisar de ello sería avisar de contratos de hace
@@ -98,6 +99,14 @@ def technology_observed_sql(alias: str = "l") -> str:
     sus disyuntos.
     """
     return f"COALESCE({alias}.analysis_universe, 'technology_observed') = 'technology_observed'"
+
+
+def con_concurrencia_sql(alias: str = "l") -> str:
+    """Lo que cuenta para «cuántos se presentan»: todo menos los negociados sin publicidad.
+
+    Un expediente sin procedimiento publicado cuenta: no se sabe que no lo sea.
+    """
+    return f"{alias}.procedimiento IS DISTINCT FROM '{NEGOCIADO_SIN_PUBLICIDAD}'"
 
 
 #: Universo de las adjudicaciones observadas por NIF de empresas vigiladas. Es

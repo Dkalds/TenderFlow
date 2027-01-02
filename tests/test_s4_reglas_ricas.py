@@ -187,6 +187,8 @@ def test_llegada_tardia(llegada: str | None, cierre: str | None, tardia: bool | 
         ({"tecnologias": ["ORACLE", "SAP"]}, []),
         ({"provincias": ["Lugo", "Ourense"]}, ["Provincia: Lugo, Ourense"]),
         ({"excluir_cpvs": ["72"]}, ["CPV excluidos: 72"]),
+        # Sin estimación no casa: no se sabe cuántas ofertas tendrá.
+        ({"max_ofertas_esperadas": 20}, ["Ofertas esperadas, como mucho: 20"]),
         (
             {"excluir_organos": ["Ayuntamiento de Alcañiz"]},
             ["Órganos excluidos: Ayuntamiento de Alcañiz"],

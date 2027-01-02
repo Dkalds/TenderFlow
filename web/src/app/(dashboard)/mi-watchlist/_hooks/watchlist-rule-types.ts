@@ -46,6 +46,8 @@ export interface RuleCriteriosS4 {
   /** Días `AAAA-MM-DD`, los dos incluidos. */
   cierre_desde: string | null;
   cierre_hasta: string | null;
+  /** «Poca competencia»: las de la ficha, como mucho. Sin estimación no casa. */
+  max_ofertas_esperadas: number | null;
 }
 
 export type ApiRule = WatchlistRuleOut & Partial<RuleCriteriosS4>;

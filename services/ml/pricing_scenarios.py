@@ -31,6 +31,7 @@ from services._data_cache import SignalAwareCache
 from services.precalculo import Precalculo
 from shared.cpv import cpv4
 from shared.dates import hace_meses
+from shared.procedimientos import NEGOCIADO_SIN_PUBLICIDAD
 from shared.tender_facts import RateCardFact
 
 _MIN_INDICATIVE_N = 8
@@ -44,9 +45,8 @@ VENTANA_MESES = 24
 _PESO_NIVEL_SUPERIOR = 20
 _MIN_UNIVERSO_PROBABILIDAD = 100
 
-#: ``shared.procedimientos``: el órgano invita a quien quiere. El 96 % recibe una sola
-#: oferta, así que es otro mercado y no se mezcla con los que se anuncian.
-_NEGOCIADO_SIN_PUBLICIDAD = "3"
+#: Por qué no se estima cuántos se presentarán, aquí y en la competencia esperada.
+SIN_PUBLICIDAD = "Es un negociado sin publicidad: el órgano decide a cuántos invita."
 
 Banda = Literal["1", "2-4", "5+"]
 _BANDAS: tuple[Banda, ...] = ("1", "2-4", "5+")
@@ -258,7 +258,7 @@ def _normalise_history(rows: list[dict[str, Any]]) -> list[_HistoryRow]:
                 tender_amount=tender,
                 competition_band=_competition_band(row.get("n_ofertas_recibidas")),
                 discount=discount,
-                negociado=row.get("procedimiento") == _NEGOCIADO_SIN_PUBLICIDAD,
+                negociado=row.get("procedimiento") == NEGOCIADO_SIN_PUBLICIDAD,
             )
         )
     return result
@@ -411,8 +411,8 @@ def _sin_probabilidad(target: Mapping[str, object], *, por_lotes: bool) -> str |
     """La calibración solo se comprobó en concursos con anuncio y de un solo lote."""
     if target.get("adjudicado"):
         return "El expediente ya está adjudicado."
-    if target.get("procedimiento") == _NEGOCIADO_SIN_PUBLICIDAD:
-        return "Es un negociado sin publicidad: el órgano decide a cuántos invita."
+    if target.get("procedimiento") == NEGOCIADO_SIN_PUBLICIDAD:
+        return SIN_PUBLICIDAD
     if por_lotes:
         return "Va por lotes, y la probabilidad solo está comprobada en contratos sin lotes."
     return None
@@ -434,7 +434,7 @@ def _ambito_expediente(target: dict[str, Any]) -> _Ambito:
         lote_id=None,
         lote_numero=None,
         methodology=_METHODOLOGY_EXPEDIENTE,
-        negociado=target.get("procedimiento") == _NEGOCIADO_SIN_PUBLICIDAD,
+        negociado=target.get("procedimiento") == NEGOCIADO_SIN_PUBLICIDAD,
         sin_probabilidad=_sin_probabilidad(target, por_lotes=(target.get("n_lotes") or 0) > 1),
     )
 
@@ -472,7 +472,7 @@ def _ambito_lote(lote: dict[str, Any]) -> _Ambito:
         lote_id=identificador,
         lote_numero=lote_numero,
         methodology="".join(partes),
-        negociado=lote.get("procedimiento") == _NEGOCIADO_SIN_PUBLICIDAD,
+        negociado=lote.get("procedimiento") == NEGOCIADO_SIN_PUBLICIDAD,
         sin_probabilidad=_sin_probabilidad(lote, por_lotes=(lote.get("n_lotes") or 0) > 1),
     )
 

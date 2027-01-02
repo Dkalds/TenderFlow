@@ -32,9 +32,9 @@ from shared.numeric import formatear_euros
 
 #: Criterios de una regla que no significan nada en un contrato ya adjudicado y
 #: se ignoran al buscar vencimientos: el plazo mínimo y el cierre son de la
-#: presentación de ofertas, que ya acabó, y la banda es del Radar, que solo
-#: puntúa lo que sigue abierto. Una regla que **solo** tenga estos no vigila
-#: ningún segmento.
+#: presentación de ofertas, que ya acabó, la banda es del Radar, que solo
+#: puntúa lo que sigue abierto, y las ofertas esperadas son las de antes de saber
+#: cuántas llegaron. Una regla que **solo** tenga estos no vigila ningún segmento.
 # shortcut: `excluir_organos` y `excluir_cpvs` no filtran avisos de renovaciones
 # hasta añadir parámetros de exclusión a la pestaña Renovaciones de la Agenda.
 CRITERIOS_SIN_SEGMENTO: frozenset[str] = frozenset(
@@ -43,6 +43,7 @@ CRITERIOS_SIN_SEGMENTO: frozenset[str] = frozenset(
         "cierre_desde",
         "cierre_hasta",
         "banda_min",
+        "max_ofertas_esperadas",
         "excluir_organos",
         "excluir_cpvs",
     }

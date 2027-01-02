@@ -89,6 +89,7 @@ describe("cada columna", () => {
     expect(celda("Baja esperada (%)")).toBe("12,5");
     expect(celda("Duración (meses)")).toBe("24");
     expect(celda("Lotes")).toBe("3");
+    expect(celda("Ofertas esperadas")).toBe("2");
     expect(celda("Certificaciones")).toBe("ENS · ISO 27001 · ISO 9001");
     expect(celda("Inicio del contrato")).toBe("2027-03-01");
     expect(celda("Prórroga")).toBe("Prorrogable");
@@ -99,7 +100,7 @@ describe("cada columna", () => {
 
   it("el Score y la baja esperada son de las abiertas; cómo acabó, de las cerradas; con todas, todo", () => {
     const solo = (plazo: "abiertas" | "cerradas") => COLUMNAS.filter((c) => !aplica(c, plazo));
-    expect(solo("cerradas")).toEqual(["baja", "score"]);
+    expect(solo("cerradas")).toEqual(["baja", "esperadas", "score"]);
     expect(solo("abiertas")).toEqual(["adjudicatario", "adjudicado", "baja_real", "ofertas", "pyme", "adjudicacion"]);
     expect(COLUMNAS.every((c) => aplica(c, "todas"))).toBe(true);
   });
@@ -158,6 +159,9 @@ describe("dicha en el titular", () => {
     ["lotes_max=0", "sin lotes"],
     ["lotes_min=1&lotes_max=1", "con 1 lote"],
     ["lotes_min=2", "con 2 lotes o más"],
+    ["esperadas_max=1", "con hasta 1 oferta esperada"],
+    ["esperadas_min=2&esperadas_max=4", "con entre 2 y 4 ofertas esperadas"],
+    ["esperadas_max=2&sin_esperadas=1", "con hasta 2 ofertas esperadas, o sin estimación"],
     ["precio_min=100", "con peso del precio de 100%"],
     ["precio_max=49.99", "con peso del precio de menos de 50%"],
     ["garantia=5", "con garantía definitiva del 5%"],

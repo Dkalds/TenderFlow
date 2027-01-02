@@ -204,6 +204,23 @@ export function RuleFormFields({
         />
       </Field>
 
+      <Field
+        label="Ofertas esperadas, como mucho"
+        htmlFor={`${idPrefix}-ofertas`}
+        error={errores.max_ofertas_esperadas}
+        hint="Las que se esperan por contratos parecidos. Sin contratos con que comparar, o si es un negociado sin publicidad, no avisa."
+      >
+        <Input
+          id={`${idPrefix}-ofertas`}
+          type="number"
+          min={1}
+          max={20}
+          placeholder="p. ej. 2"
+          value={value.max_ofertas_esperadas}
+          onChange={(e) => onChange({ max_ofertas_esperadas: e.target.value })}
+        />
+      </Field>
+
       <CampoFrecuencia
         id={`${idPrefix}-frequency`}
         value={value.frequency}
