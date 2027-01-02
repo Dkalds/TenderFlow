@@ -5,7 +5,7 @@ import { Aviso } from "@/components/console/aviso";
 import { idsVista } from "@/components/layout/space-shell";
 import { Button } from "@/components/ui/button";
 import { useDesdeUltimaVisita } from "../_hooks/use-desde-ultima-visita";
-import { cuantosCambios } from "../_lib/vigilancia";
+import { cuantosCambios, deQuienSon } from "../_lib/vigilancia";
 
 /** En Vigilancia, que hay cambios en Favoritos. Sin ninguno no sale: allí se dice desde cuándo. */
 export function LoQueSigues({ onVer }: { onVer: () => void }) {
@@ -28,7 +28,7 @@ export function LoQueSigues({ onVer }: { onVer: () => void }) {
         </Button>
       }
     >
-      {cuantosCambios(data.items.length, data.desde, " en lo que sigues")}
+      {cuantosCambios(data.items.length, data.desde, deQuienSon(data.items, " en lo que sigues"))}
     </Aviso>
   );
 }

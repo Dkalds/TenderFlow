@@ -184,6 +184,17 @@ describe("Contratos · elegido", () => {
     }
   });
 
+  it.each([
+    ["en vigor no se sabe si ha empezado", null, null, "InicioSin fecha"],
+    ["ya terminado, empezó", null, "2025-12-31", "EmpezóSin fecha"],
+    ["con su fecha por llegar", "2099-01-01", null, "Empieza1 ene 2099"],
+  ])("el inicio del contrato: %s", (_caso, fecha_inicio, fecha_fin_efectiva, dicho) => {
+    servidor.cartera = { ...servidor.cartera, data: [{ ...contratos[1], fecha_inicio, fecha_fin_efectiva }] };
+    pintar();
+    const vida = within(ficha().getByRole("list", { name: "Vida del contrato" }));
+    expect(vida.getAllByRole("listitem")[0]).toHaveTextContent(dicho);
+  });
+
   it("al elegir otro cambia la ficha, y lo que no se sabe se dice", () => {
     pintar();
     fireEvent.click(fila("Diputación"));

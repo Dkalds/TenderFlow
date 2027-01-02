@@ -63,9 +63,10 @@ function cuantasGanas(ganadas: number, resueltas: number): string {
   if (ganadas === 0)
     return resueltas === 1 ? "Una resuelta, y perdida." : `Ninguna ganada de ${formatNumber(resueltas)}.`;
   if (ganadas === resueltas) {
-    return resueltas === 1 ? "Una resuelta, y ganada." : `Ganas las ${formatNumber(resueltas)} resueltas.`;
+    return resueltas === 1 ? "Una resuelta, y ganada." : `Has ganado las ${formatNumber(resueltas)} resueltas.`;
   }
-  return `Ganas ${formatNumber(ganadas)} de cada ${formatNumber(resueltas)}.`;
+  // La cuenta y no una tasa: con dos resueltas, «una de cada dos» promete lo que no se sabe.
+  return `Has ganado ${formatNumber(ganadas)} de ${formatNumber(resueltas)}.`;
 }
 
 /** La frase de la banda. Las desiertas no cuentan: no las ganó nadie, tampoco otro. */

@@ -138,7 +138,10 @@ describe("lo que mueve la oportunidad", TEST_LENTO, () => {
   it("Go pide el motivo y la lleva a preparar la oferta", async () => {
     const { fetchMock } = montarFicha({ pursuit: { status: "go_no_go" } });
     await activo("Go");
+    // Con el botón apagado, qué falta.
+    expect(screen.getByText(/^Escribe el motivo para guardar\./)).toBeInTheDocument();
     escribir("Motivo de la decisión", "Encaja");
+    expect(screen.getByText("Pasa a «Preparando oferta».")).toBeInTheDocument();
     await pulsar("Guardar decisión");
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Decisión guardada"));
     // «Go» y «No-Go» se van con la decisión: el foco se queda en las acciones de la ficha.

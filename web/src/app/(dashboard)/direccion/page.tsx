@@ -44,6 +44,7 @@ const DetalleView = dynamic(() => import("./_components/detalle-view").then((mod
 });
 
 const SPACE = CONSOLE_SPACES.find((space) => space.key === "direccion")!;
+const SIN_PESTANAS: [] = [];
 
 export default function DireccionPage() {
   const { view: vista, setView: setVista } = useSpaceView(SPACE);
@@ -92,6 +93,8 @@ export default function DireccionPage() {
   return (
     <SpaceShell
       spaceKey="direccion"
+      // Sin permiso las tres vistas dicen lo mismo: no se ofrecen.
+      pestanas={sinPermiso || prohibido ? SIN_PESTANAS : undefined}
       view={vista}
       onViewChange={setVista}
       // A ras de la montaña: sin ella (error, permisos) la cabecera es la de siempre.

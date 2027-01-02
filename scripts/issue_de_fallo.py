@@ -9,8 +9,10 @@ correo. Una issue abierta la ve la sesión siguiente al arrancar
 Hay **una** issue por workflow, no una por pasada: si sigue fallando se reescribe
 su cuerpo, que conserva el primer rojo de la racha. Un verde la cierra solo si
 corrió bien el paso que falló: en un workflow con varios modos (``migrate.yml``),
-el verde de otro modo no dice nada. Solo biblioteca estándar y ``gh``: corre sin
-instalar nada, también cuando lo roto son las dependencias.
+el verde de otro modo no dice nada. También la cierra un workflow que lo corre
+dentro: ``entrega.yml`` llama a ``migrate.yml`` y a ``deploy.yml``, y GitHub no avisa de
+ellos por separado. Solo biblioteca estándar y ``gh``: corre sin instalar nada, también
+cuando lo roto son las dependencias.
 
 shortcut: si dos modos de un workflow fallan seguidos, la issue solo guarda el último;
 una issue por modo cuando pase.
@@ -33,8 +35,11 @@ from typing import Any
 
 ETIQUETA = "fallo-automatico"
 ROJOS = frozenset({"failure", "timed_out", "startup_failure"})
+#: Con lo que empieza el aviso de `esperar_plano_de_datos.py` y de `entregas.py`.
+RETIRADA = "Entrega retirada"
 _SIN_PASO = "sin paso"
 _PRIMERO = re.compile(r"^- Primer rojo: (.+)$", re.M)
+_ULTIMO = re.compile(r"^- Último rojo: (\S+)", re.M)
 _FALLO = re.compile(r"^- `([^`\n]+)` → `([^`\n]+)`", re.M)
 
 #: ``(método, ruta, cuerpo)`` → JSON de la API. Any: respuesta de la API de GitHub.
@@ -52,21 +57,38 @@ def _jobs(api: Api, run_id: int) -> list[dict[str, Any]]:  # Any: respuesta de G
     return jobs
 
 
+def _sin_quien_llama(job: Mapping[str, Any]) -> str:  # Any: respuesta de GitHub
+    """El job ``migrate`` se llama ``Migrar / migrate`` cuando lo corre ``entrega.yml``."""
+    nombre: str = job["name"]
+    return nombre.partition(" / ")[2] or nombre
+
+
 def paso_en_verde(api: Api, run_id: int, cuerpo: str) -> bool:
     """Si algún paso de los que cita la issue corrió bien en ``run_id``.
 
     Basta uno: un job que solo corre cuando otro falla (avisar, volver atrás) no
-    vuelve a correr con todo en verde.
+    vuelve a correr con todo en verde. No cuentan un job anterior al último rojo, uno
+    que en la misma pasada también falló (la vuelta atrás repite ``deploy.yml``) ni el
+    de una entrega que se retiró: acaba bien porque dejó de esperar, sin haber migrado.
     """
+    jobs = _jobs(api, run_id)
+    rojos = {_sin_quien_llama(job) for job in jobs if job["conclusion"] in ROJOS}
+    if ultimo := _ULTIMO.search(cuerpo):
+        jobs = [job for job in jobs if job["started_at"] >= ultimo[1]]
     fallos = _FALLO.findall(cuerpo)
     if not fallos:
-        return True  # el run ni arrancó: no hay paso con el que comparar
-    bien = set()
-    for job in _jobs(api, run_id):
-        if job["conclusion"] == "success":
-            bien.add((job["name"], _SIN_PASO))
-            bien |= {(job["name"], p["name"]) for p in job["steps"] if p["conclusion"] == "success"}
-    return not bien.isdisjoint(fallos)
+        return bool(jobs)  # aquel run ni arrancó: no hay paso con el que comparar
+    for job in jobs:
+        if job["conclusion"] != "success" or _sin_quien_llama(job) in rojos:
+            continue
+        pasos = [_SIN_PASO, *(p["name"] for p in job["steps"] if p["conclusion"] == "success")]
+        nombres = (job["name"], _sin_quien_llama(job))
+        if {(nombre, paso) for nombre in nombres for paso in pasos}.isdisjoint(fallos):
+            continue
+        notas = api("GET", f"check-runs/{job['id']}/annotations", None)
+        if not any((n.get("title") or "").startswith(RETIRADA) for n in notas):
+            return True
+    return False
 
 
 def causa_del_fallo(api: Api, run_id: int) -> str:
@@ -89,7 +111,8 @@ def causa_del_fallo(api: Api, run_id: int) -> str:
 
 def cuerpo_de(run: Mapping[str, Any], causa: str, anterior: str) -> str:
     primero = _PRIMERO.search(anterior)
-    este = f"{run['created_at']} · {run['html_url']}"
+    # `created_at` no cambia al repetir un run, y con esta fecha se descartan verdes viejos.
+    este = f"{run['run_started_at']} · {run['html_url']}"
     return (
         f"`{run['path']}` falló en `master`.\n\n"
         f"- Primer rojo: {primero[1] if primero else este}\n"
@@ -109,25 +132,39 @@ def sincronizar(api: Api, workflow: str, run: Mapping[str, Any]) -> str:
         return "nada: ni rojo ni verde"  # una pasada cancelada o saltada no dice nada
     titulo = titulo_de(workflow)
     abiertas = api("GET", f"issues?state=open&labels={ETIQUETA}&per_page=100", None)
-    issue = next((i for i in abiertas if i["title"] == titulo), None)
 
-    if run["conclusion"] == "success":
-        if issue is None:
-            return "nada: verde y sin issue"
+    propia = next((i for i in abiertas if i["title"] == titulo), None)
+
+    # `dueño/repo/.github/workflows/x.yml@sha` → como empieza el cuerpo de su issue.
+    llamados = tuple(
+        f"`{w['path'].partition('@')[0].split('/', 2)[2]}`"
+        for w in run.get("referenced_workflows") or ()
+    )
+    # Las de los llamados, también en rojo: una entrega puede migrar y fallar después.
+    candidatas = [i for i in abiertas if i is not propia and (i["body"] or "").startswith(llamados)]
+    if propia and run["conclusion"] == "success":
+        candidatas.append(propia)
+    hecho = []
+    for issue in candidatas:
         if not paso_en_verde(api, run["id"], issue["body"] or ""):
-            return f"nada: #{issue['number']} es de un paso que esta pasada no corrió"
+            hecho.append(f"nada: #{issue['number']} es de un paso que esta pasada no corrió bien")
+            continue
         verde = {"body": f"En verde otra vez: {run['html_url']}"}
         api("POST", f"issues/{issue['number']}/comments", verde)
         api("PATCH", f"issues/{issue['number']}", {"state": "closed"})
-        return f"cerrada #{issue['number']}"
+        hecho.append(f"cerrada #{issue['number']}")
+    if run["conclusion"] == "success":
+        return "; ".join(hecho) or "nada: verde y sin issue"
 
     causa = causa_del_fallo(api, run["id"])
-    if issue is None:
+    if propia is None:
         nueva = {"title": titulo, "body": cuerpo_de(run, causa, ""), "labels": [ETIQUETA]}
-        return f"abierta #{api('POST', 'issues', nueva)['number']}"
-    cuerpo = {"body": cuerpo_de(run, causa, issue["body"] or "")}
-    api("PATCH", f"issues/{issue['number']}", cuerpo)
-    return f"actualizada #{issue['number']}"
+        hecho.append(f"abierta #{api('POST', 'issues', nueva)['number']}")
+    else:
+        cuerpo = {"body": cuerpo_de(run, causa, propia["body"] or "")}
+        api("PATCH", f"issues/{propia['number']}", cuerpo)
+        hecho.append(f"actualizada #{propia['number']}")
+    return "; ".join(hecho)
 
 
 def _gh(metodo: str, ruta: str, cuerpo: Mapping[str, object] | None) -> Any:
