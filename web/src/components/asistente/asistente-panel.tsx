@@ -9,8 +9,10 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useChat } from "@/hooks/use-ask";
-import { alcanceDelCorpus, useAsistente, type ContextoAsistente } from "@/lib/asistente-store";
+import { useAsistente } from "@/lib/asistente-store";
 import { cn } from "@/lib/utils";
+import { alcanceDelCorpus } from "./alcance";
+import { descripcion, marcador, sugerencias } from "./textos";
 
 // El hilo es lo único pesado del asistente: pinta Markdown con react-markdown y
 // remark-gfm. Entra bajo demanda para que no lo lleve el First Load de ninguna
@@ -36,42 +38,6 @@ const ChatThread = dynamic(() => import("@/components/chat-thread").then((modulo
  */
 export function precargarHilo(): void {
   import("@/components/chat-thread").catch(() => undefined);
-}
-
-const PREGUNTAS_GENERALES = [
-  "¿Cuáles son las licitaciones más recientes?",
-  "¿Qué es un PCAP y qué contiene?",
-  "¿Cómo funciona el procedimiento abierto simplificado?",
-  "Licitaciones de S/4HANA con importe mayor a 500K",
-];
-
-const PREGUNTAS_EXPEDIENTE = [
-  "¿Qué solvencia técnica y económica exige?",
-  "¿Cuáles son los criterios de adjudicación?",
-  "¿Qué plazo de ejecución tiene?",
-];
-
-const PREGUNTAS_COMPARACION = [
-  "¿Cuál exige más solvencia técnica?",
-  "¿Qué plazo de ejecución tiene cada uno?",
-  "¿En qué se diferencian sus criterios de adjudicación?",
-];
-
-/** Qué hace el asistente con el contexto que tiene: la frase de la cabecera. */
-function descripcion({ expedientes }: ContextoAsistente): string {
-  if (expedientes.length === 0) {
-    return "Pregunta lo que quieras. Si hay licitaciones que vengan al caso, responde con ellas y las cita; si no, con conocimiento general.";
-  }
-  if (expedientes.length === 1) {
-    return "Pregunta sobre esta licitación o pide su resumen. Si los pliegos están procesados, responde con su contenido y cita los fragmentos.";
-  }
-  return `Pregunta sobre los ${expedientes.length} expedientes a la vez: la respuesta cita cada dato con su expediente y la página del pliego de la que sale.`;
-}
-
-function marcador({ expedientes }: ContextoAsistente): string {
-  if (expedientes.length === 0) return "Escribe una pregunta…";
-  if (expedientes.length === 1) return "Pregunta sobre esta licitación y sus pliegos…";
-  return `Pregunta sobre los ${expedientes.length} expedientes…`;
 }
 
 /** Un botón de sugerencia: de verdad (teclado y foco de serie), no una insignia. */
@@ -181,8 +147,7 @@ export function AsistentePanel() {
   };
 
   const hayConversacion = messages.length > 0 || loading || Boolean(error);
-  const sugerencias =
-    expedientes.length === 0 ? PREGUNTAS_GENERALES : unExpediente ? PREGUNTAS_EXPEDIENTE : PREGUNTAS_COMPARACION;
+  const deUnaLista = Boolean(opciones.extras?.ficha);
 
   return (
     <Sheet open={abierto} onOpenChange={setAbierto} modal={false}>
@@ -198,7 +163,7 @@ export function AsistentePanel() {
       >
         <SheetHeader className="text-left">
           <SheetTitle>Asistente</SheetTitle>
-          <SheetDescription>{descripcion(contexto)}</SheetDescription>
+          <SheetDescription>{descripcion(contexto, deUnaLista)}</SheetDescription>
         </SheetHeader>
 
         <div className="mt-4 flex-1 overflow-y-auto pr-1">
@@ -220,7 +185,7 @@ export function AsistentePanel() {
               )}
               <p className="text-tf-meta text-muted-foreground font-medium">Preguntas de ejemplo</p>
               <div className="flex flex-wrap gap-2">
-                {sugerencias.map((q) => (
+                {sugerencias(contexto, deUnaLista).map((q) => (
                   <Sugerencia key={q} onClick={() => preguntar(q)}>
                     {q}
                   </Sugerencia>

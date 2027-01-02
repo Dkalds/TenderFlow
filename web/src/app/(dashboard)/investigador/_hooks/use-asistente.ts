@@ -5,8 +5,9 @@
  *
  * Hasta 2026-10 el Investigador tenía su propio chat al lado de la lista, con
  * su conversación. Hoy abre el asistente de toda la consola
- * (`lib/asistente-store.ts`) con su contexto: todas las licitaciones, o hasta
- * tres resultados marcados en la lista (el asistente lee entonces sus pliegos
+ * (`lib/asistente-store.ts`) con su contexto: todas las licitaciones, los
+ * contratos de la pregunta en pantalla o hasta tres resultados marcados en la
+ * lista (el asistente lee entonces sus pliegos
  * y cita de dónde saca cada dato), y sus ajustes —modelo, contexto, ámbito,
  * «tal cual» y los filtros quitados—. El alcance es de cada pregunta, así que marcar o desmarcar no
  * reinicia la conversación; y como el panel no es modal, se marca con él
@@ -21,6 +22,7 @@ import {
   type ExpedienteContexto,
   type OpcionesAsistente,
 } from "@/lib/asistente-store";
+import type { Ficha } from "../_lib/ficha";
 import type { InvestigadorConfig, SearchResult } from "../_lib/types";
 
 export { MAX_EXPEDIENTES_ASISTENTE };
@@ -44,6 +46,8 @@ export type LecturaDeFrase = Pick<OpcionesCorpus, "interpretar" | "omitir">;
 const LEER_ENTERA: LecturaDeFrase = {};
 
 export interface AsistenteInvestigador {
+  /** Lo que acota la respuesta si no hay nada marcado. */
+  corpus: OpcionesCorpus;
   /** Pregunta sobre lo marcado (o sobre todo, si no hay nada). Con `nueva`, en una conversación nueva. */
   preguntar: (pregunta: string, opciones?: { nueva?: boolean }) => void;
   /** Pregunta sobre todas las licitaciones, en una conversación nueva. */
@@ -62,11 +66,14 @@ export function useAsistenteInvestigador({
   config,
   filtros,
   lectura,
+  ficha,
 }: {
   config: InvestigadorConfig;
   filtros: FiltrosCorpus;
   /** Cómo se lee la frase de la consulta actual: «tal cual» y lo que se quitó. Estable. */
   lectura: LecturaDeFrase;
+  /** Los filtros de la pregunta en pantalla: responde de sus contratos, no del ámbito. Estable. */
+  ficha: Ficha | null;
 }): AsistenteInvestigador {
   const contexto = useAsistente((s) => s.contexto);
   const abrirAsistente = useAsistente((s) => s.abrir);
@@ -79,13 +86,19 @@ export function useAsistenteInvestigador({
   // expediente de una ficha abierta antes no aparece marcado en la lista.
   const seleccion = contexto.origen === "investigador" ? contexto.expedientes : SIN_MARCAR;
 
+  const corpusCon = useCallback(
+    // Una ficha a la que se le quitó todo no acota nada.
+    (como: LecturaDeFrase): OpcionesCorpus =>
+      ficha && Object.keys(ficha).length > 0 ? { ficha } : { ...filtros, ...como },
+    [filtros, ficha],
+  );
   const opcionesCon = useCallback(
     (como: LecturaDeFrase): OpcionesAsistente => ({
       model: config.model || undefined,
       topK: Math.min(config.topK, MAX_CONTEXTO_ASISTENTE),
-      extras: { ...filtros, ...como },
+      extras: corpusCon(como),
     }),
-    [config.model, config.topK, filtros],
+    [config.model, config.topK, corpusCon],
   );
 
   // Los ajustes siguen a la pantalla mientras el contexto del asistente sea del
@@ -154,6 +167,7 @@ export function useAsistenteInvestigador({
 
   return useMemo(
     () => ({
+      corpus: corpusCon(lectura),
       preguntar,
       preguntarSobreTodo,
       abrir,
@@ -163,6 +177,16 @@ export function useAsistenteInvestigador({
       soltarSeleccion,
       seleccionLlena: seleccion.length >= MAX_EXPEDIENTES_ASISTENTE,
     }),
-    [preguntar, preguntarSobreTodo, abrir, seleccion, alternarSeleccion, quitarSeleccion, soltarSeleccion],
+    [
+      corpusCon,
+      lectura,
+      preguntar,
+      preguntarSobreTodo,
+      abrir,
+      seleccion,
+      alternarSeleccion,
+      quitarSeleccion,
+      soltarSeleccion,
+    ],
   );
 }

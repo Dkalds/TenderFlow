@@ -23,14 +23,16 @@ from typing import Any
 # Unos tres puntos por debajo de lo medido en CI: caben los vaivenes de una
 # refactorización, no que un módulo se quede sin tests. Solo suben.
 MODULE_THRESHOLDS: dict[str, int] = {
-    "scraper/": 89,
-    "db/": 93,
-    "shared/": 93,
-    "config/": 94,
-    "services/": 93,
-    "scheduler/": 90,
-    "api/": 91,
-    "observability/": 93,
+    "scraper/": 92,
+    "db/": 94,
+    "shared/": 94,
+    "config/": 95,
+    "services/": 94,
+    "scheduler/": 92,
+    "api/": 93,
+    "observability/": 94,
+    "llm/": 93,
+    "mcp_server/": 94,
 }
 
 # Módulos excluidos del chequeo (utilidades generadas, migrations, etc.)

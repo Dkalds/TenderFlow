@@ -328,6 +328,11 @@ _OPTIONAL_DOC_FIELDS = (
     ("cpv", "CPV"),
     ("ccaa", "CCAA"),
     ("url", "URL"),
+    # Solo los traen los contratos de una ficha del Investigador.
+    ("adjudicatarias", "Adjudicatarias"),
+    ("adjudicado", "Importe adjudicado"),
+    ("baja_pct", "Baja (%)"),
+    ("vence", "Fin del contrato"),
 )
 
 
@@ -447,7 +452,7 @@ def _doc_block(
             lines.append(f"{label}: {_ajeno(doc[key])}")
     for key, label in _OPTIONAL_DOC_FIELDS:
         if doc.get(key):
-            lines.append(f"{label}: {doc[key]}")
+            lines.append(f"{label}: {_ajeno(doc[key])}")
     descripcion = cast(str | None, doc.get("descripcion"))
     lines.append(f"Descripción: {_ajeno(_excerpt(descripcion, keywords, excerpt_chars))}")
     total_len = sum(len(line) for line in lines) + len(lines) - 1
@@ -576,13 +581,14 @@ def build_messages(
 ) -> tuple[str, list[ChatMessage]]:
     """Monta ``(system, messages)`` listos para cualquier provider.
 
-    El último mensaje ``user`` lleva el bloque de CONTEXTO (si hay docs) y la
+    El último mensaje ``user`` lleva el bloque de CONTEXTO (si lo hay) y la
     pregunta actual; el historial saneado va delante. ``datos_calculados`` son
-    las cifras de ``services.investigador.cifras``: van delante de los
+    las cifras contadas en la base (``services.investigador``): van delante de los
     expedientes, dentro del mismo recinto —llevan nombres de órganos, que son
     texto de terceros— y fuera de su presupuesto, para que no los recorten.
     """
-    has_context = bool(docs)
+    # «Ningún contrato lo cumple» también es contexto: sin él respondería de lo que sabe.
+    has_context = bool(docs or datos_calculados)
     system = build_system_prompt(mode, has_corpus_context=has_context)
     if has_context:
         block = build_context_block(
@@ -593,7 +599,8 @@ def build_messages(
         )
         if datos_calculados:
             cifras = _neutralize_sandbox_delimiters(_ajeno(datos_calculados))
-            block = f"DATOS CALCULADOS\n{cifras}\n\nMUESTRA DE EXPEDIENTES\n\n{block}"
+            muestra = block or "(ninguno)"
+            block = f"DATOS CALCULADOS\n{cifras}\n\nMUESTRA DE EXPEDIENTES\n\n{muestra}"
         final = (
             "<fuentes_no_confiables>\n"
             f"{block}\n"

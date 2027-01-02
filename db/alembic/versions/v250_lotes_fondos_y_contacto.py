@@ -1,7 +1,7 @@
 """v250: límite de lotes, fondos europeos y contacto del órgano.
 
 Revision ID: v250_lotes_fondos_y_contacto
-Revises: v247_certificados_ens
+Revises: v248_lic_ml_tecnologias_tokens_gin
 Create Date: 2027-01-02
 
 Tres datos que las fuentes publican y no se leían.
@@ -29,7 +29,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "v250_lotes_fondos_y_contacto"
-down_revision: str | None = "v247_certificados_ens"
+down_revision: str | None = "v248_lic_ml_tecnologias_tokens_gin"
 branch_labels: str | tuple[str, ...] | None = None
 depends_on: str | tuple[str, ...] | None = None
 

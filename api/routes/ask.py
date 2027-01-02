@@ -38,14 +38,17 @@ from __future__ import annotations
 import threading
 from collections.abc import AsyncGenerator, Callable, Generator, Iterator
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Protocol
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 
 from api.concurrency import run_db, run_io, run_ml
+from api.cupo_busqueda import cupo_de_busqueda, textos_de_ficha
 from api.identidad import id_vigente, resolver_id_externo
 from api.routes._ask_contexto import (
+    _contexto_de_la_ficha,
+    _EventoAsk,
     _fuentes_documentos,
     _fuentes_organizacion,
     _huella_contexto,
@@ -56,6 +59,8 @@ from api.routes._ask_sse import _EventoSse, _stream_sse
 from api.routes.dual_auth import require_any_auth
 from api.scopes import organizacion_para_citas, scopes_del_principal
 from api.tenancy import require_organization
+from config.settings import settings
+from db.connection import fijar_techo_de_sentencia
 from llm.prompts import ChatMessage, PromptMode
 from observability.logging import get_logger
 from shared.identity import Principal, sujeto_del_principal
@@ -136,9 +141,6 @@ def _validate_model(model: str) -> None:
         )
 
 
-type _EventoAsk = dict[str, Any]
-
-
 class _CacheLLM(Protocol):
     async def aget(self, key: str) -> object: ...
     def set(self, key: str, value: object, ttl: float = ...) -> None: ...
@@ -174,35 +176,42 @@ async def _preparar_contexto_y_eventos_ask(
     organizacion_citas: int | None,
 ) -> _ContextoPreparadoAsk:
     """Fase 1 de ``_stream_ask``: recuperación del contexto y pre-eventos SSE."""
-    # Con la búsqueda por significado, codificar la pregunta es lo único que va
-    # al pool de modelos (dos huecos); las consultas, al de la BD, como en
-    # ``/search/semantic``.
-    if semantica and not request.expedientes():
-        from services.investigador.busqueda import codificar_pregunta
-
-        await run_ml(
-            codificar_pregunta,
-            request.question,
-            interpretar_filtros=request.interpretar,
-            omitir=request.omitir,
-        )
-    docs, mode, declarados, recuperacion_fallida = await run_db(
-        _prepare_ask_context, request, semantica
-    )
     datos_calculados = ""
-    if mode == "general" and docs:
-        from services.investigador.cifras import cifras_para_ask
-
-        datos_calculados = await run_db(
-            cifras_para_ask,
-            request.question,
-            ccaa=request.ccaa,
-            tecnologia=request.tecnologia,
-            fecha_desde=request.fecha_desde,
-            fecha_hasta=request.fecha_hasta,
-            interpretar=request.interpretar,
-            omitir=request.omitir,
+    if request.ficha is not None and not request.expedientes():
+        mode: PromptMode = "general"
+        declarados: list[_EventoAsk] = []
+        docs, datos_calculados, recuperacion_fallida = await run_db(
+            _contexto_de_la_ficha, request.ficha, request.question, request.top_k
         )
+    else:
+        # Con la búsqueda por significado, codificar la pregunta es lo único que va
+        # al pool de modelos (dos huecos); las consultas, al de la BD, como en
+        # ``/search/semantic``.
+        if semantica and not request.expedientes():
+            from services.investigador.busqueda import codificar_pregunta
+
+            await run_ml(
+                codificar_pregunta,
+                request.question,
+                interpretar_filtros=request.interpretar,
+                omitir=request.omitir,
+            )
+        docs, mode, declarados, recuperacion_fallida = await run_db(
+            _prepare_ask_context, request, semantica
+        )
+        if mode == "general" and docs:
+            from services.investigador.cifras import cifras_para_ask
+
+            datos_calculados = await run_db(
+                cifras_para_ask,
+                request.question,
+                ccaa=request.ccaa,
+                tecnologia=request.tecnologia,
+                fecha_desde=request.fecha_desde,
+                fecha_hasta=request.fecha_hasta,
+                interpretar=request.interpretar,
+                omitir=request.omitir,
+            )
 
     history: list[ChatMessage] = [
         {"role": m.role, "content": m.content} for m in request.messages or []
@@ -285,7 +294,9 @@ async def _consultar_cache_ask(
     clave = llm_cache_key(
         modo=contexto.mode,
         modelo=request.model,
-        prompt_version=prompt_version(contexto.mode, has_corpus_context=bool(contexto.docs)),
+        prompt_version=prompt_version(
+            contexto.mode, has_corpus_context=bool(contexto.docs or contexto.datos_calculados)
+        ),
         contexto=_huella_contexto(
             request.question, contexto.history, contexto.docs, contexto.datos_calculados
         ),
@@ -458,10 +469,14 @@ async def _stream_ask(
         200: {"description": "Stream SSE con la respuesta del LLM"},
         400: {"description": "Modelo no disponible o parámetros inválidos"},
         401: {"description": "API key inválida o sin scope ask:read"},
-        429: {"description": "Presupuesto LLM agotado (LLM_BUDGET_MODE=enforce)"},
+        429: {
+            "description": "Presupuesto LLM agotado (LLM_BUDGET_MODE=enforce) o, con `ficha`, "
+            "varias búsquedas de la cuenta a la vez"
+        },
     },
 )
 async def ask_question(
+    request: Request,
     body: AskRequest,
     user: Principal = Depends(require_organization()),
 ) -> StreamingResponse:
@@ -469,9 +484,10 @@ async def ask_question(
 
     Sin ``id_externo``: el contexto son los expedientes de la búsqueda del
     Investigador, con un fragmento de pliego cada uno; si el corpus no cubre la
-    pregunta, el modelo responde con conocimiento general indicándolo. Con ``id_externo``: el contexto es esa
-    licitación (anuncio + fragmentos de pliegos). ``messages`` habilita la
-    conversación multi-turno.
+    pregunta, el modelo responde con conocimiento general indicándolo. Con ``ficha``: los
+    contratos que cumplen esos filtros y sus cifras, sin buscar la pregunta. Con
+    ``id_externo``: el contexto es esa licitación (anuncio + fragmentos de pliegos).
+    ``messages`` habilita la conversación multi-turno.
 
     Requiere scope ``ask:read`` (API key) o sesión activa (cookie).
     """
@@ -514,13 +530,18 @@ async def ask_question(
 
         semantica = await run_db(semantica_activa, user.get("email"))
 
-    generator = await _stream_ask(
-        body,
-        sujeto_del_principal(user),
-        _budget_org(user),
-        semantica=semantica,
-        organizacion_citas=organizacion_para_citas(user),
-    )
+    ficha = None if body.expedientes() else body.ficha
+    if ficha is not None:
+        # Son las consultas de la lista del Investigador: con su techo y su cupo.
+        fijar_techo_de_sentencia(settings.API_ANALYTICS_STATEMENT_TIMEOUT_MS or 15_000)
+    async with cupo_de_busqueda(request, user, *textos_de_ficha(ficha)):
+        generator = await _stream_ask(
+            body,
+            sujeto_del_principal(user),
+            _budget_org(user),
+            semantica=semantica,
+            organizacion_citas=organizacion_para_citas(user),
+        )
 
     return StreamingResponse(
         generator,
