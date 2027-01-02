@@ -608,7 +608,7 @@ def test_perfil_por_criterio(
     assert (perfil.tecnica.actas, perfil.tecnica.pct_medio) == tecnica
 
 
-def _presentacion(adjudicaciones: list[tuple[str | None, str]]) -> PresentacionRow:
+def _presentacion(adjudicaciones: list[tuple[str | None, str]], *tambien: str) -> PresentacionRow:
     return cast(
         "PresentacionRow",
         {
@@ -618,7 +618,7 @@ def _presentacion(adjudicaciones: list[tuple[str | None, str]]) -> PresentacionR
             "lote_numero": "1",
             "oferta": 900.0,
             "excluida": False,
-            "presentados": [_ADELANTE_N, _ASAP_N],
+            "presentados": [_ADELANTE_N, _ASAP_N, *tambien],
             "adjudicaciones": [
                 {"lote_numero": lote, "nombre": nombre, "importe": 800.0, "fecha": "2026-11-20"}
                 for lote, nombre in adjudicaciones
@@ -640,6 +640,9 @@ def _presentacion(adjudicaciones: list[tuple[str | None, str]]) -> PresentacionR
         ),
         # Puede ser la misma empresa con otro nombre, o una UTE en la que va.
         pytest.param([("1", "UTE ASAP-ADELANTE")], None, id="la_ganadora_no_esta_en_el_acta"),
+        pytest.param(
+            [("1", _ADELANTE), ("1", "UTE ASAP-BETA")], None, id="una_de_las_dos_no_esta_en_el_acta"
+        ),
         pytest.param([], None, id="sin_adjudicatario_publicado"),
     ],
 )
@@ -654,7 +657,7 @@ def test_solo_se_da_por_perdida_la_que_gano_otra_del_acta(
 
 def test_con_varias_ganadoras_no_se_suma_ni_se_elige_un_importe() -> None:
     (perdida,) = perdidas(
-        [_presentacion([("1", _ADELANTE), ("1", "Tercera SL")])],
+        [_presentacion([("1", _ADELANTE), ("1", "Tercera SL")], "TERCERA")],
         {_ASAP_N},
     )
 

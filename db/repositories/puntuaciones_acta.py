@@ -39,6 +39,12 @@ ActaStatus = Literal["ok", "sin_tabla", "sin_acta", "error"]
 #: el ``acta_extracciones.model`` de esas lecturas.
 Portal = Literal["pscp", "euskadi", "andalucia"]
 PORTALES: Final[tuple[Portal, ...]] = get_args(Portal)
+#: Por dónde empieza ``licitaciones.url`` en cada uno.
+PREFIJOS: Final[dict[Portal, str]] = {
+    "pscp": "https://contractaciopublica.cat/",
+    "euskadi": "https://www.contratacion.euskadi.eus/",
+    "andalucia": "https://www.juntadeandalucia.es/",
+}
 
 
 class ActaExtraccionRow(TypedDict):
@@ -213,12 +219,12 @@ _FUENTES_CON_ACTAS_SQL = (
 # acta falta, es de otra versión, falló, dijo «sin acta» y desde entonces llegó
 # una, o dijo «sin tabla» y todavía le queda un acta publicable por descargar
 # (``_MAX_ACTAS`` por lectura: las de más esperan en ``pending``; mismo
-# «publicable» que ``DocumentosRepository.list_pendientes``). También sin nadie que
-# lo siga si ya se leyó con otra versión: esas filas no se sirven hasta releerlas y
-# el perfil de sus licitadores las perdería. ``UNION`` (sin repetidos) en la
-# subconsulta y no en la consulta: así el ``ORDER BY`` puede usar ``x.updated_at``
-# (lo no leído nunca primero, después lo que lleva más tiempo sin intentarse) y
-# el ``LIMIT`` no deja a los nuevos detrás de los ``error`` que se reencolan.
+# «publicable» que ``DocumentosRepository.list_pendientes``). Lo que nadie sigue, aunque
+# ya se leyera con otra versión, es de ``_PENDIENTES_MERCADO_SQL``, que tiene tope: la
+# cola no, y al cambiar de versión se llevaría el mercado entero de una vez.
+# ``DISTINCT`` en la subconsulta y no en la consulta: así el ``ORDER BY`` puede usar
+# ``x.updated_at`` (lo no leído nunca primero, después lo que lleva más tiempo sin
+# intentarse) y el ``LIMIT`` no deja a los nuevos detrás de los ``error`` que se reencolan.
 #
 # Tope (``attempts``, v193, como ``tender_fact_sheets``): con ``max_intentos``
 # lecturas seguidas en ``error`` o ``sin_tabla`` ya no vuelve ni por esos dos
@@ -233,12 +239,9 @@ _PENDIENTES_SQL = (
     "SELECT l.licitacion_id, "
     "       EXISTS (SELECT 1 FROM documentos d "
     "                WHERE d.licitacion_id = l.licitacion_id AND d.tipo = %(tipo)s) AS tiene_acta "
-    "  FROM (SELECT p.licitacion_id FROM pursuits p "
+    "  FROM (SELECT DISTINCT p.licitacion_id FROM pursuits p "
     "          JOIN licitaciones li ON li.id_externo = p.licitacion_id "
-    f"        WHERE {_FUENTES_CON_ACTAS_SQL} "
-    "         UNION "
-    "        SELECT leida.licitacion_id FROM acta_extracciones leida "
-    "         WHERE leida.status = 'ok' AND leida.extraction_version <> %(version)s) l "
+    f"        WHERE {_FUENTES_CON_ACTAS_SQL}) l "
     "  LEFT JOIN acta_extracciones x ON x.licitacion_id = l.licitacion_id "
     " WHERE EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id = l.licitacion_id) "
     # Lo que se leyó de la ficha del portal lo relee ``_PENDIENTES_PORTAL_SQL``, sin modelo.
@@ -279,8 +282,10 @@ _TOCA_REINTENTAR_SQL = (
     " OR (x.attempts < %(max_intentos)s AND x.updated_at < now() - interval '20 hours'))"
 )
 
-# Las fichas de un portal por leer: la que no se ha leído (un ``sin_acta`` sin
-# ``model`` lo escribió ``encolar_pendientes`` sin mirar el portal), la que falló y la
+# Un ``sin_acta`` sin ``model`` lo escribió ``encolar_pendientes`` sin mirar el portal.
+_FICHA_SIN_LEER_SQL = "(x.licitacion_id IS NULL OR (x.status = 'sin_acta' AND x.model IS NULL))"
+
+# Las fichas de un portal por leer: la que no se ha leído, la que falló y la
 # leída con otra versión. Un acta sin ``origen`` la registró ya esta misma lectura:
 # el feed de PLACSP firma las suyas.
 _PENDIENTES_PORTAL_SQL = (
@@ -290,7 +295,7 @@ _PENDIENTES_PORTAL_SQL = (
     " WHERE l.fuente IN ('pscp', 'placsp_agregadas') AND starts_with(l.url, %(prefijo)s) "
     f"  AND {_CON_COMPETENCIA_SQL} "
     f"  AND ({_SEGUIDA_SQL} OR {exclude_duplicados_sql('l.id_externo')}) "
-    "   AND (((x.licitacion_id IS NULL OR (x.status = 'sin_acta' AND x.model IS NULL)) "
+    f"  AND (({_FICHA_SIN_LEER_SQL} "
     "         AND NOT EXISTS (SELECT 1 FROM documentos d "
     "                          WHERE d.licitacion_id = l.id_externo AND d.tipo = %(tipo)s "
     "                            AND d.origen IS NULL)) "
@@ -301,25 +306,40 @@ _PENDIENTES_PORTAL_SQL = (
     " LIMIT %(limite)s"
 )
 
+# Lo que leyó el modelo: lo del portal lo relee ``_PENDIENTES_PORTAL_SQL``.
+_LEIDA_CON_OTRA_VERSION_SQL = (
+    "(x.status = 'ok' AND x.model <> ALL(%(portales)s) AND x.extraction_version <> %(version)s)"
+)
+
 # Las actas en PDF del mercado que lee el modelo de noche, las siga alguien o no: las
 # que nadie ha leído y las de un expediente cuyo portal dio los nombres y ningún dato
 # más (``documentos_leidos = 1``: solo su ficha). Un ``sin_tabla`` vuelve si le queda
-# un acta por descargar, como en ``_PENDIENTES_SQL``. Las fallidas, detrás.
+# un acta por descargar, como en ``_PENDIENTES_SQL``. Y las que el modelo leyó con otra
+# versión: sus filas no se sirven hasta releerlas, y el perfil de sus licitadores las
+# perdería. Las fallidas, detrás. ``sin_prefijo`` aparta los expedientes con un acta por
+# bajar de un portal que a esta hora no se puede pedir.
 _PENDIENTES_MERCADO_SQL = (
     "SELECT l.id_externo "
     "  FROM licitaciones l "
     "  LEFT JOIN acta_extracciones x ON x.licitacion_id = l.id_externo "
     " WHERE EXISTS (SELECT 1 FROM documentos d "
     "                WHERE d.licitacion_id = l.id_externo AND d.tipo = %(tipo)s "
-    "                  AND (d.status = 'pending' OR (d.status = 'extracted' "
-    "                       AND COALESCE(x.status, 'error') IN ('error', 'sin_acta'))) "
-    "                  AND d.retirado_at IS NULL "
-    f"                 AND {_DESCARGABLE_SQL}) "
-    f"  AND {_CON_COMPETENCIA_SQL} "
+    f"                 AND ((d.status = 'pending' AND {_DESCARGABLE_SQL}) "
+    "                       OR (d.status = 'extracted' "
+    "                           AND (COALESCE(x.status, 'error') IN ('error', 'sin_acta') "
+    f"                               OR {_LEIDA_CON_OTRA_VERSION_SQL}))) "
+    "                  AND d.retirado_at IS NULL) "
+    "   AND (%(sin_prefijo)s::text IS NULL "
+    "        OR NOT EXISTS (SELECT 1 FROM documentos d "
+    "                        WHERE d.licitacion_id = l.id_externo AND d.tipo = %(tipo)s "
+    "                          AND d.status IN ('pending', 'error') AND d.retirado_at IS NULL "
+    "                          AND starts_with(d.uri, %(sin_prefijo)s))) "
+    f"  AND (x.status = 'ok' OR {_CON_COMPETENCIA_SQL}) "
     f"  AND ({_SEGUIDA_SQL} OR {exclude_duplicados_sql('l.id_externo')}) "
     "   AND (x.licitacion_id IS NULL "
     "        OR x.status = 'sin_acta' "
     f"       OR (x.status IN ('error', 'sin_tabla') AND {_TOCA_REINTENTAR_SQL}) "
+    f"       OR ({_LEIDA_CON_OTRA_VERSION_SQL} AND {_TOCA_REINTENTAR_SQL}) "
     "        OR (x.status = 'ok' AND x.model = ANY(%(portales)s) AND x.documentos_leidos = 1 "
     f"           AND {_TOCA_REINTENTAR_SQL} "
     "            AND NOT EXISTS (SELECT 1 FROM acta_puntuaciones p "
@@ -391,6 +411,20 @@ class PuntuacionesActaRepository:
                 "SELECT EXISTS (SELECT 1 FROM documentos d WHERE d.licitacion_id = %s "
                 f"AND d.tipo = %s{f' AND {_DESCARGABLE_SQL}' if descargables else ''})",
                 (licitacion_id, TIPO_ACTA),
+            ).fetchone()
+        return bool(fila[0]) if fila else False
+
+    def falta_leer_su_ficha(self, licitacion_id: str) -> bool:
+        """Si su ficha en el portal del comprador es de las que se leen y no se ha pedido aún."""
+        with connect_read() as conn:
+            fila = conn.execute(
+                "SELECT EXISTS (SELECT 1 FROM licitaciones l "
+                "  LEFT JOIN acta_extracciones x ON x.licitacion_id = l.id_externo "
+                "  JOIN unnest(%s::text[]) AS prefijo ON starts_with(l.url, prefijo) "
+                " WHERE l.id_externo = %s AND l.fuente IN ('pscp', 'placsp_agregadas') "
+                f"  AND {_FICHA_SIN_LEER_SQL} AND {_CON_COMPETENCIA_SQL} "
+                f"  AND ({_SEGUIDA_SQL} OR {exclude_duplicados_sql('l.id_externo')}))",
+                (list(PREFIJOS.values()), licitacion_id),
             ).fetchone()
         return bool(fila[0]) if fila else False
 
@@ -474,14 +508,20 @@ class PuntuacionesActaRepository:
                     ],
                 )
 
+    def olvidar(self, licitacion_id: str) -> None:
+        """Deja el expediente como si su ficha o su acta no se hubieran leído nunca."""
+        with connect() as conn:
+            conn.execute("DELETE FROM acta_puntuaciones WHERE licitacion_id = %s", (licitacion_id,))
+            conn.execute("DELETE FROM acta_extracciones WHERE licitacion_id = %s", (licitacion_id,))
+
     def expedientes_pendientes(
         self, *, extraction_version: str, limit: int = 200, max_intentos: int = 3
     ) -> list[ExpedienteActaPendiente]:
         """Expedientes que alguien sigue, ya adjudicados, cuya lectura del acta toca hacer.
 
-        Y los que ya se leyeron con otra versión, los siga alguien o no: sus filas
-        no se sirven hasta releerlas. Un expediente con pursuits de dos organizaciones sale una vez: lo que se
-        lee es el acta, que es de mercado.
+        Un expediente con pursuits de dos organizaciones sale una vez: lo que se
+        lee es el acta, que es de mercado. Los que nadie sigue son de
+        :meth:`actas_de_mercado`.
 
         Solo de las fuentes que ingieren actas (:data:`_FUENTES_CON_ACTAS_SQL`):
         un expediente de ``pscp`` o de ``ted`` no sale, no tiene fila en
@@ -548,16 +588,27 @@ class PuntuacionesActaRepository:
             )
             return typed_rows(ExpedienteDePortal, rows_to_dicts(cur))
 
-    def actas_de_mercado(self, *, limit: int, max_intentos: int = 3) -> list[str]:
+    def actas_de_mercado(
+        self,
+        *,
+        extraction_version: str,
+        limit: int,
+        max_intentos: int = 3,
+        sin_prefijo: str | None = None,
+    ) -> list[str]:
         """Los expedientes con un acta en PDF que solo puede leer el modelo, los siga alguien o no.
 
-        Se llama sin contexto de tenant, como :meth:`expedientes_pendientes`.
+        Y los que ya leyó con otra versión. Con ``sin_prefijo`` no salen los que obligarían
+        a descargar algo de esa dirección. Se llama sin contexto de tenant, como
+        :meth:`expedientes_pendientes`.
         """
         with connect_read() as conn:
             filas = conn.execute(
                 _PENDIENTES_MERCADO_SQL,
                 {
                     "tipo": TIPO_ACTA,
+                    "version": extraction_version,
+                    "sin_prefijo": sin_prefijo,
                     "portales": list(PORTALES),
                     "limite": limit,
                     "max_intentos": max_intentos,

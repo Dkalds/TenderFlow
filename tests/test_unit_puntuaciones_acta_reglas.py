@@ -420,10 +420,16 @@ def test_una_exclusion_escrita_en_otra_parte_del_acta_vale() -> None:
     assert [(f["puntos"], f["excluida"]) for f in filas] == [(77.45, True)]
 
 
-def test_la_cita_no_guarda_el_dni_de_un_licitador() -> None:
-    texto = "MARÍA EJEMPLO PÉREZ 12345678Z 70,00"
-    (fila,) = _acta(texto, licitador="María Ejemplo Pérez", cita=texto, total=70)
+@pytest.mark.parametrize("dni", ["12345678Z", "12.345.678-Z", "X1234567L", "X-1.234.567-L"])
+def test_no_se_guarda_el_dni_de_un_licitador(dni: str) -> None:
+    """Ni en la cita ni en el nombre, aunque el modelo los devuelva con él."""
+    texto = f"MARÍA EJEMPLO PÉREZ {dni} 70,00"
+    (fila,) = _acta(texto, licitador=f"María Ejemplo Pérez {dni}", cita=texto, total=70)
     assert fila["cita"] == "MARÍA EJEMPLO PÉREZ *** 70,00"
+    assert (fila["licitador_nombre"], fila["licitador_normalizado"]) == (
+        "María Ejemplo Pérez",
+        "MARIA EJEMPLO PEREZ",
+    )
 
 
 def test_unos_puntos_que_la_cita_no_trae_quedan_vacios(respuesta: RespuestaActa) -> None:

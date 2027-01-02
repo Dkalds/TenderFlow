@@ -109,7 +109,8 @@ PursuitWithdrawalReasonCode = Literal[
 # vea en qué (precio o técnica) y no solo a quién. Cada cifra lleva la página
 # del acta de la que sale (ADR-014: sin cita verificable no hay dato).
 
-#: ``pendiente`` es «hay acta y aún no se ha leído»; los otros cuatro son lo que
+#: ``pendiente`` es «aún no se ha leído», el acta o la ficha del portal del comprador que
+#: diría si la hay; ``sin_acta``, «se ha buscado y no está». Los otros cuatro son lo que
 #: dejó la lectura (``acta_extracciones.status``). Solo ``ok`` trae lotes.
 PuntuacionesEstado = Literal["pendiente", "ok", "sin_tabla", "sin_acta", "error"]
 

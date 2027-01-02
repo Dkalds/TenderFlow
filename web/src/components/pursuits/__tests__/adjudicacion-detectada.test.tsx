@@ -341,7 +341,7 @@ describe("puntuaciones del acta", () => {
   });
 
   it.each([
-    ["pendiente", "El acta de la mesa está publicada y pendiente de leer"],
+    ["pendiente", "Todavía no hemos leído el acta de la mesa de este expediente"],
     ["sin_acta", "No hemos encontrado el acta de la mesa de este expediente"],
     ["sin_tabla", "El acta de la mesa no dice quién se presentó"],
     ["error", "No se pudo leer el acta de la mesa; puedes consultarla en el portal del organismo"],

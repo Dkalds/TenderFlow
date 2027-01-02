@@ -5,8 +5,7 @@ Las entradas. Las de escritura, sin contexto de tenant (el acta es dato de merca
 * :func:`encolar_pendientes` la llama el cierre de la pasada
   (``scheduler/pipeline_runs.py``) tras el aviso de adjudicaciones. Recorre los
   expedientes de PLACSP que alguien sigue, ya adjudicados, cuya lectura del acta
-  falta, es de otra versión o falló (y los ya leídos con otra versión, aunque nadie
-  los siga): si PLACSP no publicó ningún documento
+  falta, es de otra versión o falló: si PLACSP no publicó ningún documento
   ``acta`` deja escrito ``sin_acta`` (así no se vuelve a mirar hasta que llegue
   uno) y, si lo hay, encola un job ``puntuaciones_acta`` por expediente. El resto
   del mercado, lo siga alguien o no, lo leen ``scraper/actas_plataforma.py`` de la
@@ -68,6 +67,7 @@ from db.repositories.documentos import TIPO_ACTA, DocumentosRepository, PaginaCo
 from db.repositories.puntuaciones_acta import (
     PORTALES,
     ActaStatus,
+    LoteDelExpediente,
     PresentacionRow,
     PuntuacionDeLicitador,
     PuntuacionesActaRepository,
@@ -97,8 +97,8 @@ if TYPE_CHECKING:
 log = get_logger(__name__)
 
 #: Se sube al cambiar la pregunta o las reglas de validación: los expedientes
-#: leídos con otra versión vuelven a la cola (``expedientes_pendientes``) y,
-#: hasta que se releen, sus filas no se sirven.
+#: leídos con otra versión se releen (por la cola los que alguien sigue, y los demás de
+#: noche con tope, ``actas_de_mercado``) y, hasta entonces, sus filas no se sirven.
 EXTRACTION_VERSION: Final = "acta-puntuaciones-v3"
 #: Actas que se descargan por lectura (la mesa suele levantar una o dos). Las
 #: demás de un expediente con más siguen ``pending``: si esta lectura no
@@ -245,6 +245,9 @@ def extraer_puntuaciones(
             else []
         )
         lectura = _leer_acta(licitacion_id, model, {f["documento_id"] for f in del_portal})
+        lectura.filas = _con_lo_adjudicado(
+            lectura.filas, del_portal, repo.lotes_del_expediente(licitacion_id)
+        )
         if previa and del_portal:
             lectura = _sobre_lo_publicado(lectura, del_portal, previa["model"])
         repo.guardar(
@@ -280,29 +283,46 @@ def extraer_puntuaciones(
     return lectura.status
 
 
+def _con_lo_adjudicado(
+    filas: Sequence[PuntuacionNueva],
+    del_portal: Sequence[PuntuacionRow],
+    lotes: Sequence[LoteDelExpediente],
+) -> list[PuntuacionNueva]:
+    """Las filas del modelo con el número de lote de la base y solo las ofertas sin IVA.
+
+    La etiqueta de lote del portal abre cada una de sus citas («LOTE 1 · Nombre»), y es la
+    que usa el acta: con ella se vuelve al número con que la base guarda el lote.
+    """
+    from services.puntuaciones_acta_reglas import normalizar_lote, ofertas_sin_iva
+
+    numeros = {normalizar_lote(f["cita"].split(" · ")[0]): f["lote_numero"] for f in del_portal}
+    por_lote: dict[str | None, list[PuntuacionNueva]] = {}
+    for fila in filas:
+        numero = numeros.get(fila["lote_numero"], fila["lote_numero"])
+        por_lote.setdefault(numero, []).append({**fila, "lote_numero": numero})
+    for numero, del_lote in por_lote.items():
+        if not ofertas_sin_iva((f["oferta"] for f in del_lote), numero, lotes):
+            for fila in del_lote:
+                fila["oferta"] = None
+    return [fila for del_lote in por_lote.values() for fila in del_lote]
+
+
 def _sobre_lo_publicado(
     lectura: _Lectura, del_portal: Sequence[PuntuacionRow], portal: str | None
 ) -> _Lectura:
     """La lectura del modelo, si añade puntos o precios sin perder a nadie; si no, lo del portal.
 
-    Los nombres que el portal publica como dato valen más que los que salen de un PDF. Su
-    etiqueta de lote abre cada cita («LOTE 1 · Nombre»), y es la que usa el acta: con ella
-    se vuelve al número con que la base guarda el lote.
+    Los nombres que el portal publica como dato valen más que los que salen de un PDF.
     """
-    from services.puntuaciones_acta_reglas import normalizar_lote
-
-    lotes = {normalizar_lote(f["cita"].split(" · ")[0]): f["lote_numero"] for f in del_portal}
-    filas: list[PuntuacionNueva] = [
-        {**f, "lote_numero": lotes.get(f["lote_numero"], f["lote_numero"])} for f in lectura.filas
-    ]
-    completa = sum(f["criterio"] is None for f in filas) >= sum(
-        f["criterio"] is None for f in del_portal
+    leidos, publicados = (
+        {(f["lote_numero"], f["licitador_normalizado"]) for f in filas}
+        for filas in (lectura.filas, del_portal)
     )
-    con_cifras = any(f["puntos"] is not None or f["oferta"] is not None for f in filas)
-    leidos = lectura.documentos_leidos + 1
-    if completa and con_cifras:
-        return _Lectura("ok", leidos, lectura.model, filas=filas)
-    return _Lectura("ok", leidos, portal, filas=list(del_portal))
+    con_cifras = any(f["puntos"] is not None or f["oferta"] is not None for f in lectura.filas)
+    documentos = lectura.documentos_leidos + 1
+    if publicados <= leidos and con_cifras:
+        return _Lectura("ok", documentos, lectura.model, filas=lectura.filas)
+    return _Lectura("ok", documentos, portal, filas=list(del_portal))
 
 
 def _leer_acta(licitacion_id: str, model: str, excluidos: Set[int] = frozenset()) -> _Lectura:
@@ -507,9 +527,15 @@ def puntuaciones_de_licitacion(licitacion_id: str) -> PuntuacionesActa | None:
     """Quién se presentó al expediente, lo siga alguien o no: es dato de mercado.
 
     Como :func:`puntuaciones_de_pursuit`, con todos los lotes y sin fila propia. Un acta
-    que PLACSP no deja descargar y nadie sigue no está «pendiente»: no se va a leer.
+    que PLACSP no deja descargar y nadie sigue no está «pendiente»: no se va a leer. Sí lo
+    está el expediente cuya ficha en el portal del comprador no se ha mirado todavía: no
+    consta que no tenga acta.
     """
     tablas = _tablas(licitacion_id, lote_pursuit=None, propia=lambda: (set(), {}))
+    if (
+        tablas is None or tablas.estado == "sin_acta"
+    ) and PuntuacionesActaRepository().falta_leer_su_ficha(licitacion_id):
+        return PuntuacionesActa(estado="pendiente", lotes=[])
     if (
         tablas is not None
         and tablas.estado == "pendiente"
@@ -805,8 +831,8 @@ def perdidas(
 ) -> list[CompetitiveCompanyPerdidaDTO]:
     """Las presentaciones que ganó otra de las del acta. Pura.
 
-    Si la adjudicataria no figura en el acta con ese nombre no se da por perdida: puede ser
-    la misma empresa escrita de otra forma, o una UTE en la que va.
+    Si alguna adjudicataria no figura en el acta con ese nombre no se da por perdida: puede
+    ser la misma empresa escrita de otra forma, o una UTE en la que va.
     """
     from services.puntuaciones_acta_reglas import normalizar_lote
 
@@ -821,7 +847,8 @@ def perdidas(
             and _vale_para_el_lote(normalizar_lote(a["lote_numero"]), fila["lote_numero"])
         ]
         normalizadas = {normalize_company(a["nombre"]) for a in del_lote}
-        if clave in vistas or normalizadas & propios or not normalizadas & {*fila["presentados"]}:
+        de_otras = normalizadas and normalizadas <= {*fila["presentados"]} - propios
+        if clave in vistas or not de_otras:
             continue
         vistas.add(clave)
         resultado.append(

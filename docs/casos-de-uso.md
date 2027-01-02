@@ -1213,11 +1213,11 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   presentaron, cuál ganó y cuál quedó excluida, con sus puntos y lo que ofertaron sin
   IVA si el acta lo dice.
 - Debajo de cada lote, un enlace abre la página del acta de la que sale.
-- Si no hay acta publicada, o la plataforma no deja descargarla, lo dice: nunca sale una
-  lista a medias como si estuviera entera.
+- Si el acta todavía no se ha leído, no se ha encontrado o la plataforma no deja
+  descargarla, lo dice: nunca sale una lista a medias como si estuviera entera.
 - En Competencia ve las últimas que esa empresa perdió: con quién, por cuánto se
-  adjudicó y qué ofertó ella. Si la ganadora no figura en el acta con el mismo nombre,
-  no se da por perdida.
+  adjudicó y qué ofertó ella. Si alguna ganadora no figura en el acta con el mismo
+  nombre, no se da por perdida.
 
 ### CU-64 — Revisar un documento de la oferta antes de presentarlo
 

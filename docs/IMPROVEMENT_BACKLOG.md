@@ -490,6 +490,7 @@ _Sin ítems abiertos._
 - **Alcance pendiente, a decidir con esa medida:**
   - **Portales que no se leen:** Madrid (su `robots.txt` prohíbe `/medias/`, donde cuelga las actas), Galicia (prohíbe todo) y Navarra (sin estudiar). Se respeta: harían falta acuerdos o datos abiertos.
   - **Actas publicadas tarde:** la ficha de un portal se pide una vez; la que aún no traía licitadores no se vuelve a mirar hasta que se suba `EXTRACTION_VERSION`.
+  - **Actas en PDF de la PSCP:** su `robots.txt` pide no descargar de 07:00 a 18:00 UTC y `pliegos.yml` corre a las 09:37, así que no se leen; sus licitadores salen de la ficha. Para leerlas hay que bajarlas en la pasada de tarde, o mover la fase.
   - **Leer a demanda:** no hay botón para pedir ya el acta de un expediente concreto.
   - **Las que perdió una UTE** no cuentan para sus miembros.
   - **Actas con nombre opaco:** la lectura baja 3 actas por expediente y el orden (`prioridad_de_acta`) sale del nombre del fichero, porque el parser no guarda el código CODICE (12 = acta de la mesa).

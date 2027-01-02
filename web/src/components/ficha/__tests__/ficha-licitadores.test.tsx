@@ -35,9 +35,12 @@ describe("FichaLicitadores", () => {
     expect(tabla.getByText("ALFA SISTEMES, S.L.")).toBeInTheDocument();
   });
 
-  it("sin acta publicada lo dice", async () => {
-    montar(4, { estado: "sin_acta", lotes: [] });
-    expect(await screen.findByText(/No hemos encontrado el acta/)).toBeInTheDocument();
+  it.each([
+    ["sin_acta", /No hemos encontrado el acta/],
+    ["pendiente", /Todavía no hemos leído el acta/],
+  ])("no confunde buscada y no encontrada con aún sin leer: %s", async (estado, texto) => {
+    montar(4, { estado, lotes: [] });
+    expect(await screen.findByText(texto)).toBeInTheDocument();
   });
 
   it("con una sola oferta no pregunta ni pinta nada", () => {

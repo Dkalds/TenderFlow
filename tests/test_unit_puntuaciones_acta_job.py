@@ -21,6 +21,7 @@ from llm.budget import IAApagada
 from llm.client import MAX_INTERNAL_QUESTION_LEN, _validate_request
 from scheduler.worker import ejecutar_puntuaciones_acta
 from services.jobs import TIPO_PUNTUACIONES_ACTA, TIPOS_A_DEMANDA, Job, JobSinReintento
+from services.normalization import normalize_company
 from services.puntuaciones_acta import (
     _MAX_ACTAS,
     _PREGUNTA_ACTA,
@@ -285,6 +286,7 @@ def _del_portal(*nombres: str) -> list[dict[str, Any]]:
         {
             "lote_numero": "652036",
             "licitador_nombre": nombre,
+            "licitador_normalizado": normalize_company(nombre),
             "criterio": None,
             "puntos": None,
             "oferta": None,
@@ -304,6 +306,8 @@ _DOS = ("ADELANTE SERVICIOS INFORMATICOS SL", "ASAP GLOBAL SOLUTION SL")
         (_DOS, _MODELO, "modelo"),
         # El acta se deja a uno que el portal publicó: lo del portal no se pierde.
         ((*_DOS, "TERCERA SL"), "euskadi", "portal"),
+        # El acta trae tantos como el portal, pero no son los mismos.
+        ((_DOS[0], "TERCERA SL"), "euskadi", "portal"),
     ],
 )
 def test_lo_que_publica_el_portal_solo_se_cambia_por_algo_mejor(
@@ -330,6 +334,57 @@ def test_lo_que_publica_el_portal_solo_se_cambia_por_algo_mejor(
         # El «LOTE 1» del acta es el 652036 de la base.
         assert {f["lote_numero"] for f in guardado["filas"]} == {"652036"}
         assert any(f["puntos"] == 100.0 for f in guardado["filas"])
+
+
+@pytest.mark.parametrize("numero", ["1", "652036"], ids=["sin_portal", "con_el_lote_del_portal"])
+@pytest.mark.parametrize(
+    ("ofertas", "adjudicado", "esperadas"),
+    [
+        ((100_000, 110_000), 100_000.0, [100_000.0, 110_000.0]),
+        # Está en la cita, pero es la columna con IVA.
+        ((121_000, 133_100), 100_000.0, [None, None]),
+        ((100_000, 110_000), None, [None, None]),
+    ],
+    ids=["cuadra", "con_iva", "sin_importe_adjudicado"],
+)
+def test_la_oferta_que_lee_el_modelo_se_contrasta_con_lo_adjudicado(
+    entorno: _Entorno,
+    numero: str,
+    ofertas: tuple[int, int],
+    adjudicado: float | None,
+    esperadas: list[float | None],
+) -> None:
+    citas = (
+        "ALFA SISTEMAS S.L. 100.000,00 € 121.000,00 € 90,00 puntos",
+        "BETA DATOS S.L. 110.000,00 € 133.100,00 € 80,00 puntos",
+    )
+    texto = "LOTE 1 Puntuación total sobre 100 puntos\n" + "\n".join(citas)
+    entorno.docs.list_pages_by_licitacion.return_value = [{**paginas()[0], "texto": texto}]
+    filas = [
+        {
+            "licitador": cita.split(" S.L.")[0],
+            "total": total,
+            "oferta": oferta,
+            "cita": cita,
+            "pagina": paginas()[0]["page_number"],
+            "documento_id": 1,
+        }
+        for cita, total, oferta in zip(citas, (90, 80), ofertas, strict=True)
+    ]
+    entorno.llamar.return_value = json.dumps({"lotes": [{"lote": "LOTE 1", "filas": filas}]})
+    entorno.repo.lotes_del_expediente.return_value = [
+        {"numero": numero, "titulo": None, "adjudicado": adjudicado}
+    ]
+    if numero != "1":
+        entorno.repo.get_extraccion.return_value = _previa(status="ok", model="euskadi")
+        entorno.repo.list_puntuaciones.return_value = _del_portal("ALFA SISTEMAS", "BETA DATOS")
+
+    assert _extraer() == "ok"
+
+    guardadas = entorno.guardado()["filas"]
+    assert [(f["lote_numero"], f["puntos"], f["oferta"]) for f in guardadas] == [
+        (numero, total, oferta) for total, oferta in zip((90.0, 80.0), esperadas, strict=True)
+    ]
 
 
 def _acta(status: str, *, sin_publicar: bool = False, tipo: str = "acta") -> dict[str, Any]:
