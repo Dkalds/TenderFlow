@@ -1619,9 +1619,8 @@ class PursuitRepository:
                 "JOIN organizations o ON o.id = p.organization_id "
                 "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
                 f"{_LOTE_DEL_PURSUIT_JOIN}"
+                # También sin ninguna fecha: el calendario no la repite como favorito.
                 "WHERE p.status NOT IN " + _ESTADOS_TERMINALES_SQL + " "
-                "AND (plazo.limite IS NOT NULL OR l.fecha_fin IS NOT NULL "
-                "     OR p.next_action_due IS NOT NULL) "
                 "ORDER BY p.id",
                 (user_id,),
             )

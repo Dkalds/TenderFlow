@@ -45,6 +45,7 @@ def _emitir(
             {"organization_id": org, "user_id": user_id, "privado": False}
             for org, user_id in seguidores
         ],
+        admite_empresas=False,
     )
     return emitido, escritos
 

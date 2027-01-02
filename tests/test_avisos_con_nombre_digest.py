@@ -57,6 +57,7 @@ def _emitir_cambio(
             despues=despues,
             changed=changed,
             seguidores=[{"organization_id": 1, "user_id": 5, "privado": False}],
+            admite_empresas=False,
         )
     assert emitido is append.called
     return append.call_args.args[3] if emitido else None

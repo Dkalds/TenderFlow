@@ -112,7 +112,7 @@ def _comprobar(
     if not fila["submitted_at"]:
         if plazo.vencido:
             bloqueos.append("El plazo de presentación ha vencido.")
-        elif not plazo.hora and (plazo.fecha or not fila["admite_empresas"]):
+        elif not plazo.hora and not fila["admite_empresas"]:
             avisos.append("Confirma el vencimiento exacto en el anuncio.")
     if not fila["offer_price_eur"]:
         bloqueos.append("Falta el precio de la oferta.")

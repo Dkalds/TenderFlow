@@ -17,6 +17,7 @@ from tests.recorridos import (
     abrir_oportunidad,
     exigir,
     hecho,
+    insertar,
     mover,
     presentar,
     sembrar_adjudicacion,
@@ -219,6 +220,16 @@ def test_cu42_ganada_la_garantia_se_cuenta_desde_la_adjudicacion(sesion):
     assert _hitos(sesion) == {}
 
 
+@pytest.mark.parametrize(("sistema", "avisa"), [("sda", False), ("marco", True)])
+def test_el_plazo_sin_hora_de_un_sda_no_pide_confirmar_el_vencimiento(sesion, sistema, avisa):
+    """Pasada la primera fase se sigue entrando, y el aviso al irse caducaría la revisión hecha."""
+    dia = (hoy_peninsular() + timedelta(days=5)).isoformat()
+    sembrar_licitacion("EXP-SDA", "SDA", sistema_contratacion=sistema, fecha_limite=dia)
+    pursuit_id = abrir_oportunidad(sesion, "EXP-SDA")["id"]
+    avisos = exigir(sesion.get(f"/pursuits/{pursuit_id}/kit/control"))["avisos"]
+    assert ("Confirma el vencimiento exacto en el anuncio." in avisos) is avisa
+
+
 def test_cu36_en_un_sda_vivo_la_oportunidad_sigue_abierta(sesion):
     """CU-36 — con la primera fase pasada y empresas ya admitidas, aún se puede entrar."""
     hoy = hoy_peninsular()
@@ -229,7 +240,17 @@ def test_cu36_en_un_sda_vivo_la_oportunidad_sigue_abierta(sesion):
         sistema_contratacion="sda",
         estado="ADJ",
         fecha_limite=(hoy - timedelta(days=90)).isoformat(),
-        fecha_fin=(hoy + timedelta(days=900)).isoformat(),
+        fecha_inicio=(hoy - timedelta(days=90)).isoformat(),
+        duracion_valor=48,
+        duracion_unidad="MON",
+    )
+    insertar(
+        "watchlist_items",
+        user_key="sda",
+        user_id=sesion.user_id,
+        id_externo="EXP-SDA",
+        created_at="2026-09-01",
+        organization_id=sesion.organization_id,
     )
     doc = sembrar_documento("EXP-SDA")
     # El de la primera fase se cuenta desde su plazo, que ya pasó: no queda pendiente.
