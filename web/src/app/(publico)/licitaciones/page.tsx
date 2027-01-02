@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { FUENTES_OFICIALES } from "@/lib/fuentes";
 import { hubsOrganoAnunciables, obtenerHubs } from "@/lib/publico-api";
 import { OG_IMAGE_COMPARTIDA, TWITTER_COMPARTIDO } from "@/lib/site";
 import { listaJsonLd, migasJsonLd } from "@/lib/jsonld";
@@ -78,8 +79,7 @@ export default async function IndiceLicitaciones() {
       <BandaPagina titulo="Licitaciones públicas de tecnología en España" lado={<MapaBanda ccaa={ccaa} junto />}>
         <EntradaBanda>
           Concursos con componente de tecnología enterprise publicados por la administración española, agrupados por
-          comunidad autónoma, contando los ya cerrados. Los datos proceden de la Plataforma de Contratación del Sector
-          Público, de la de Cataluña, de TED y de los canales de Galicia y Euskadi, y cada ficha enlaza al anuncio
+          comunidad autónoma, contando los ya cerrados. Los publican {FUENTES_OFICIALES}, y cada ficha enlaza al anuncio
           original.
         </EntradaBanda>
       </BandaPagina>

@@ -106,6 +106,11 @@ def _rfc3339(valor: object, por_defecto: str) -> str:
     return fecha.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _reciente(lic: dict[str, Any]) -> str:
+    """Lo último entre publicarse y llegar: el orden con que cada regla elige las suyas."""
+    return max(str(lic.get("fecha_publicacion") or ""), str(lic.get("primera_extraccion") or ""))
+
+
 def generate_atom_feed(
     user_id: int,
     limit: int = 50,
@@ -150,10 +155,10 @@ def generate_atom_feed(
                 vistas.add(fid)
                 lics.append(lic)
 
-    lics.sort(key=lambda lic: str(lic.get("fecha_publicacion") or ""), reverse=True)
+    lics.sort(key=_reciente, reverse=True)
     lics = lics[:limit]
 
-    actualizado = _rfc3339(lics[0].get("fecha_publicacion"), ahora) if lics else ahora
+    actualizado = _rfc3339(_reciente(lics[0]), ahora) if lics else ahora
     titulo = "Alertas de Outvey" if reglas else "Alertas de Outvey — sin alertas activas"
     parts: list[str] = [
         '<?xml version="1.0" encoding="UTF-8"?>',

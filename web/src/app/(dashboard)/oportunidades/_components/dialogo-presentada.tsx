@@ -15,6 +15,7 @@ import { pursuitKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import { cn, diaISO } from "@/lib/utils";
 import { useSalidaFase } from "../_hooks/use-salida-fase";
+import { dondeSigue } from "../_lib/foco";
 import type { PasoSalida } from "../_lib/salida-fase";
 
 const enTexto = (paso: PasoSalida) => (paso.detalle ? `${paso.texto} · ${paso.detalle}` : paso.texto);
@@ -121,6 +122,7 @@ export function DialogoPresentada({
         // El foco entra en la fecha: sin esto, un lector de pantalla se saltaría
         // la lista de lo que falta.
         aria-describedby={descripcionId}
+        sinOrigen={() => dondeSigue(id)}
         className="max-h-[calc(100dvh-2rem)] w-[min(27.5rem,calc(100vw-2rem))] overflow-y-auto p-5"
       >
         <DialogTitle>¿Marcar como presentada?</DialogTitle>

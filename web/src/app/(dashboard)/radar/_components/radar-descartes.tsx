@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { usePuedeEscribir } from "@/hooks/use-organization";
 import { formatFechaExpediente } from "@/lib/utils";
 import type { RadarConsola } from "../_hooks/use-radar-consola";
-import { CONDICIONES } from "./radar-descarte-motivo";
+import { CONDICIONES, hastaCuando } from "./radar-descarte-motivo";
 
 /**
  * Historial de descartes. Vive en la bandeja «Descartadas», que es donde se
@@ -38,9 +38,7 @@ export function RadarDescartes({ consola }: { consola: RadarConsola }) {
                 {d.equipo ? "Equipo" : "Personal"} · {formatFechaExpediente(d.creado)}
                 {d.restaurado_at
                   ? ` · Restaurada el ${formatFechaExpediente(d.restaurado_at)}`
-                  : d.hasta
-                    ? ` · ${d.accion === "posponer" ? "Pospuesta" : "Silenciada"} hasta ${formatFechaExpediente(d.hasta)}`
-                    : " · Definitiva"}
+                  : ` · ${hastaCuando(d) ?? "Definitiva"}`}
                 {d.motivo && <p className="text-foreground">{d.motivo}</p>}
                 {d.revisar_si && d.vigente && (
                   <p className={d.cambio ? "text-warning font-medium" : undefined}>

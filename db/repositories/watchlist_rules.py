@@ -1251,11 +1251,18 @@ def contar_matches(clauses: Sequence[Clausula]) -> int:
 def listar_matches(
     clauses: Sequence[Clausula], columns: Sequence[Columna], *, limit: int
 ) -> list[dict[str, Any]]:
-    """Las ``limit`` licitaciones más recientes que cumplen ``clauses``."""
+    """Las ``limit`` licitaciones más recientes que cumplen ``clauses``.
+
+    Cuenta también cuándo llegó: por publicación, lo que la fuente trae tarde
+    quedaba detrás del corte el mismo día en que se avisa de ello.
+    """
     stmt = select(*columns).select_from(licitaciones)
     if clauses:
         stmt = stmt.where(and_(*clauses))
-    stmt = stmt.order_by(licitaciones.c.fecha_publicacion.desc()).limit(limit)
+    reciente = func.greatest(
+        licitaciones.c.fecha_publicacion, literal_column("licitaciones.primera_extraccion")
+    )
+    stmt = stmt.order_by(reciente.desc()).limit(limit)
     sql, params = compile_query(stmt)
     with connect_read() as c:
         return rows_to_dicts(c.execute(sql, params))

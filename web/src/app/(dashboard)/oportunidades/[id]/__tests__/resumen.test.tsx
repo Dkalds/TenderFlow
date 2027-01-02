@@ -141,6 +141,8 @@ describe("lo que mueve la oportunidad", TEST_LENTO, () => {
     escribir("Motivo de la decisión", "Encaja");
     await pulsar("Guardar decisión");
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Decisión guardada"));
+    // «Go» y «No-Go» se van con la decisión: el foco se queda en las acciones de la ficha.
+    await waitFor(() => expect(document.activeElement?.closest("#ficha-acciones")).not.toBeNull());
     expect(escrituras(fetchMock)).toContainEqual([
       "PATCH",
       PATCH,
@@ -172,6 +174,43 @@ describe("lo que mueve la oportunidad", TEST_LENTO, () => {
     await pulsar("Empezar a cualificar");
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Pasa a En cualificación"));
     expect(escrituras(fetchMock)).toContainEqual(["PATCH", PATCH, { status: "qualifying", expected_version: 4 }]);
+  });
+
+  it("mientras avanza, el botón no se repite ni suelta el foco, y sigue con el paso siguiente", async () => {
+    let contestar: (pursuit: Pursuit) => void = () => {};
+    const { fetchMock, servidor } = montarFicha({
+      api: { [`PATCH ${FICHA}`]: () => new Promise<Pursuit>((resolve) => (contestar = resolve)) },
+    });
+    const boton = await screen.findByRole("button", { name: "Empezar a cualificar" }, DESCARGA);
+    boton.focus();
+    fireEvent.click(boton);
+    // `aria-disabled` y no `disabled`: con él un navegador suelta el foco, y este DOM no lo enseña.
+    await waitFor(() => expect(boton).toHaveAttribute("aria-disabled", "true"));
+    expect(boton).toBeEnabled();
+    fireEvent.click(boton);
+    expect(escrituras(fetchMock).filter(([metodo]) => metodo === "PATCH")).toHaveLength(1);
+
+    servidor.pursuit = { ...servidor.pursuit, status: "qualifying", version: 5 };
+    contestar(servidor.pursuit);
+    await waitFor(() => expect(boton).not.toHaveAttribute("aria-disabled"));
+    expect(screen.getByRole("button", { name: "Llevar a decisión" })).toHaveFocus();
+  });
+
+  it("llevada a decisión, el botón pulsado ya no está y el foco sigue en las acciones", async () => {
+    montarFicha({ pursuit: { status: "qualifying" } });
+    await pulsar("Llevar a decisión");
+    expect(await screen.findByRole("button", { name: "No-Go" })).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement?.closest("#ficha-acciones")).not.toBeNull());
+  });
+
+  it("registrado el resultado, el foco pasa a lo que toca después", async () => {
+    montarFicha({ pursuit: { status: "submitted", decision: "go" } });
+    await pulsar("Registrar resultado");
+    const dialogo = within(await screen.findByRole("dialog", {}, DESCARGA));
+    fireEvent.click(dialogo.getByRole("button", { name: "Ganada" }));
+    fireEvent.change(dialogo.getByLabelText("Importe adjudicado (€)"), { target: { value: "170000" } });
+    fireEvent.click(dialogo.getByRole("button", { name: "Confirmar cierre" }));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Ver el contrato" })).toHaveFocus());
   });
 
   it("marcar presentada pregunta antes de mandar nada, y manda la fecha con la fase", async () => {

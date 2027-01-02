@@ -6,10 +6,33 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useRolActivo } from "@/hooks/use-organization";
 import type { OpcionesDescarte, RadarTender } from "@/hooks/use-radar";
+import { formatFechaExpediente } from "@/lib/utils";
 import type { RadarConsola } from "../_hooks/use-radar-consola";
 
 /** Lo que hace falta para descartar con motivo una señal cualquiera. */
-export type Descarte = Pick<RadarConsola, "decisiones" | "dismiss">;
+export type Descarte = Pick<RadarConsola, "decisiones" | "dismiss" | "restaurar">;
+
+type Decision = NonNullable<NonNullable<RadarConsola["decisiones"]>["historial"]>[number];
+
+/** Hasta cuándo está fuera lo que se aplazó; lo descartado no tiene fecha. */
+export const hastaCuando = ({ accion, hasta }: Decision) =>
+  hasta ? `${accion === "posponer" ? "Pospuesta" : "Silenciada"} hasta ${formatFechaExpediente(hasta)}` : null;
+
+/**
+ * Lo que tiene fuera de la bandeja a una señal ya descartada, o `null` si no lo está. Con dos
+ * decisiones cuenta la de quien mira: es la que puede deshacer siempre.
+ */
+export function yaDescartada(id: string, { decisiones, restaurar }: Descarte) {
+  const vigentes = decisiones?.historial?.filter((d) => d.vigente && d.id_externo === id) ?? [];
+  const decision = vigentes.find((d) => !d.equipo) ?? vigentes[0];
+  if (!decision) return null;
+  const { equipo } = decision;
+  return {
+    texto: hastaCuando(decision) ?? (equipo ? "Descartada para el equipo" : "Descartada"),
+    boton: equipo ? "Restaurar para el equipo" : "Restaurar",
+    restaurar: !equipo || decisiones?.puede_decidir_equipo ? () => restaurar(id, equipo) : null,
+  };
+}
 
 type Condicion = NonNullable<OpcionesDescarte["revisar_si"]>;
 export const CONDICIONES: Record<Condicion, string> = {

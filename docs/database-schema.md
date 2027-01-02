@@ -32,8 +32,8 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Seguimiento y notificaciones | 15 | 184 | 47 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
-| Otras | 38 | 322 | 50 |
-| **Total** | **133** | **1281** | **272** |
+| Otras | 39 | 324 | 50 |
+| **Total** | **134** | **1283** | **272** |
 
 ## Licitaciones y fuente
 
@@ -2132,6 +2132,15 @@ Claves: `PRIMARY KEY (id)`
 Claves: `PRIMARY KEY (id)`
 
 Índices: `idx_follows_hasta`, `idx_follows_organization`, `idx_follows_target`, `idx_follows_user`, `idx_follows_user_id`, `uq_follows_descarte` (único), `uq_follows_user_id` (único), `uq_follows_user_key` (único)
+
+### `gasto_ia_diario`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `dia` | `date` | no |
+| `usd` | `numeric` | no |
+
+Claves: `PRIMARY KEY (dia)`
 
 ### `go_no_go_scores`
 

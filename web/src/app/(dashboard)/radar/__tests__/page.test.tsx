@@ -613,6 +613,26 @@ describe("RadarPage", () => {
     expect(screen.getAllByText("Mantenimiento SAP").length).toBeGreaterThan(0);
   });
 
+  it("lo pospuesto lo dice en su fila y se restaura ahí, sin que X lo descarte para siempre", () => {
+    setDismissed(["LIC-1"]);
+    const decision = { id_externo: "LIC-1", creado: "2026-12-01", equipo: false, vigente: true };
+    decisiones = {
+      ids: ["LIC-1"],
+      puede_decidir_equipo: false,
+      historial: [{ ...decision, accion: "posponer", hasta: "2027-01-20T10:00:00Z" }],
+    };
+    renderRadar();
+    pulsar(/^Descartadas\s*1$/);
+    expect(screen.getAllByText(/^Pospuesta hasta 20/).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Descartar Mantenimiento SAP" })).not.toBeInTheDocument();
+
+    fireEvent.keyDown(document.body, { key: "x" });
+    expect(dismissMutate).not.toHaveBeenCalled();
+
+    pulsar("Restaurar: Mantenimiento SAP");
+    expect(restoreMutate).toHaveBeenCalledWith("LIC-1");
+  });
+
   it("cuenta todas las descartadas del usuario, no solo las del top-24", () => {
     setDismissed(["FUERA-1", "FUERA-2", "FUERA-3"]);
     renderRadar();

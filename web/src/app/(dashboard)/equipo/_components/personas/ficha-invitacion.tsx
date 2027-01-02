@@ -14,8 +14,8 @@ export function FichaInvitacion({
 }: {
   invitacion: OrganizationInvitation;
   puedeReenviar: boolean;
-  /** `nueva` es la invitación que sustituye a esta. */
-  onHecho: (texto: string, nueva?: number) => void;
+  /** `aviso`, si algo no salió; `nueva` es la invitación que sustituye a esta. */
+  onHecho: (texto: string, aviso: boolean, nueva?: number) => void;
 }) {
   const reenviar = useResendInvitation(invitacion.organization_id);
   const retirar = useRevokeInvitation(invitacion.organization_id);
@@ -50,6 +50,7 @@ export function FichaInvitacion({
                     email_sent === false
                       ? `El correo a ${invitacion.email} no salió, y el enlace que tenía ya no vale. Comprueba la dirección: si está bien, prueba más tarde; si sigue sin salir, invita a esa persona con otro correo.`
                       : `Enviada otra vez a ${invitacion.email}. El enlace vale 7 días.`,
+                    email_sent === false,
                     id,
                   ),
                 () => {},
@@ -65,7 +66,7 @@ export function FichaInvitacion({
           disabled={ocupada}
           onClick={() =>
             void retirar.mutateAsync(invitacion.id).then(
-              () => onHecho(`El enlace de ${invitacion.email} ya no vale.`),
+              () => onHecho(`El enlace de ${invitacion.email} ya no vale.`, false),
               () => {},
             )
           }

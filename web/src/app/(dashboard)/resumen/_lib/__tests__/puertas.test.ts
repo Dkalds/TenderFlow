@@ -126,16 +126,63 @@ describe("Oportunidades", () => {
 });
 
 describe("Licitaciones", () => {
+  const HOY = "2026-12-31";
+  const TODAS = "/detalle?solo_abiertas=true&cierre_desde=2026-12-31";
+  const el18 = (count: number) => ({ count, desde: "2026-12-18T09:30:00+00:00" });
+
   it.each([
-    [12_345, 27, "12.345", "en plazo, 27 nuevas desde tu última visita"],
-    [12_345, 1, "12.345", "en plazo, 1 nueva desde tu última visita"],
-    [12_345, 0, "12.345", "licitaciones en plazo"],
-    [1, undefined, "1", "licitación en plazo"],
-    [0, 3, null, "Ninguna en plazo"],
-  ])("con %j en plazo y %j nuevas", (enPlazo, nuevas, numero, texto) => {
-    expect(puertaLicitaciones(enPlazo, nuevas, "2026-12-31")).toEqual({
+    ["sin nuevas", 12_345, el18(0), "12.345", "licitaciones en plazo"],
+    ["sin saber cuántas son nuevas", 1, undefined, "1", "licitación en plazo"],
+    ["sin saber desde cuándo", 12_345, { count: 3, desde: null }, "12.345", "licitaciones en plazo"],
+    ["sin ninguna en plazo", 0, el18(3), null, "Ninguna en plazo"],
+  ])("%s lleva a todas las que están en plazo", (_caso, enPlazo, novedades, numero, texto) => {
+    expect(puertaLicitaciones(enPlazo, HOY, novedades, null)).toEqual({
       destino: "Licitaciones",
-      href: "/detalle?solo_abiertas=true&cierre_desde=2026-12-31",
+      href: TODAS,
+      numero,
+      texto,
+    });
+  });
+
+  it("si todas las que están en plazo son nuevas no repite la cifra", () => {
+    expect(puertaLicitaciones(27, HOY, el18(27), "2026-12-19")).toMatchObject({
+      numero: "27",
+      texto: "nuevas desde el 19 de diciembre",
+    });
+  });
+
+  // La fecha de publicación no trae hora: lo publicado el mismo día de la marca no cuenta.
+  it.each([
+    ["varias", el18(27), null, "27", "nuevas desde el 19 de diciembre, de 12.345 en plazo", "2026-12-19"],
+    ["una", el18(1), null, "1", "nueva desde el 19 de diciembre, de 12.345 en plazo", "2026-12-19"],
+    [
+      "las de hoy",
+      { count: 4, desde: "2026-12-30T23:30:00+00:00" },
+      null,
+      "4",
+      "nuevas hoy, de 12.345 en plazo",
+      "2026-12-31",
+    ],
+    [
+      "un ámbito que empieza después",
+      el18(9),
+      "2026-12-28",
+      "9",
+      "nuevas desde el 28 de diciembre, de 12.345 en plazo",
+      "2026-12-28",
+    ],
+    [
+      "un ámbito que empieza antes",
+      el18(9),
+      "2026-12-01",
+      "9",
+      "nuevas desde el 19 de diciembre, de 12.345 en plazo",
+      "2026-12-19",
+    ],
+  ])("con %s dice desde cuándo, y el enlace abre esas mismas", (_caso, novedades, ambito, numero, texto, desde) => {
+    expect(puertaLicitaciones(12_345, HOY, novedades, ambito)).toEqual({
+      destino: "Licitaciones",
+      href: `${TODAS}&fecha_desde=${desde}`,
       numero,
       texto,
     });

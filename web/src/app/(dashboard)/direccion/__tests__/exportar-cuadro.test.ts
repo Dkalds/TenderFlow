@@ -63,6 +63,29 @@ describe("filasDelCuadro", () => {
     ]);
   });
 
+  it("el año pasado acaba el 31 de diciembre, y cada año lleva su objetivo", () => {
+    const objetivo = { anio: 2027, objetivo_eur: 400, ganado_eur: 0, previsto_eur: 90, falta_eur: 310 };
+    const delAnio = filasDelCuadro({
+      ...CUADRO,
+      periodo_desde: "2026-01-01T00:00:00Z",
+      periodo_hasta: "2027-01-01T00:00:00Z",
+      objetivo,
+      anio_anterior: { objetivo: { ...objetivo, anio: 2026, objetivo_eur: 300, ganado_eur: 350 } },
+    } as unknown as Schemas["CuadroDireccion"]);
+    const periodo = delAnio.filter(([seccion]) => seccion === "Periodo");
+    expect(periodo.map((candidata) => candidata[2])).toEqual(["2026-01-01", "2026-12-31"]);
+    const objetivos = delAnio.filter(([seccion]) => String(seccion).startsWith("Objetivo de"));
+    expect(objetivos.map(([seccion, concepto, valor]) => `${seccion}: ${concepto} ${valor}`)).toEqual([
+      "Objetivo de 2027: Objetivo 400",
+      "Objetivo de 2027: Ganado 0",
+      "Objetivo de 2027: Previsto con el pipeline abierto, ponderado 90",
+      "Objetivo de 2027: Falta 310",
+      "Objetivo de 2026: Objetivo 300",
+      "Objetivo de 2026: Ganado 350",
+      "Objetivo de 2026: Falta 310",
+    ]);
+  });
+
   it("todas las filas tienen las columnas de la cabecera", () => {
     expect(new Set(filas.map((candidata) => candidata.length))).toEqual(new Set([10]));
   });

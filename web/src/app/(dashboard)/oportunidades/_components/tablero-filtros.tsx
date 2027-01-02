@@ -11,6 +11,7 @@ import {
   ACCIONES,
   FILTROS_VACIOS,
   hayFiltros,
+  IMPORTES,
   PLAZOS,
   SIN_RESPONSABLE,
   TODOS_LOS_RESPONSABLES,
@@ -19,11 +20,29 @@ import {
 
 const TALLA = "h-11 w-full md:h-9";
 
+const ROTULOS_PLAZO: Record<FiltrosTablero["plazo"], string> = {
+  todos: "Cualquier plazo",
+  vencido: "Plazo vencido",
+  "7d": "Vence en 7 días",
+  "14d": "Vence en 14 días",
+  "30d": "Vence en 30 días",
+};
+const ROTULOS_ACCION: Record<FiltrosTablero["accion"], string> = {
+  todas: "Cualquier acción",
+  sin_accion: "Sin próxima acción",
+  vencida: "Acción vencida",
+};
+const ROTULOS_IMPORTE: Record<FiltrosTablero["importe"], string> = {
+  todos: "Cualquier importe",
+  sin_importe: "Sin importe comparable",
+  presentadas_sin_importe: "Presentadas sin importe",
+};
+
 /**
  * Todos los filtros de «En juego», dentro de la capa que abre «Filtros».
  *
  * Todos filtran **en servidor** (`_lib/filtros-tablero.ts`): texto, etiqueta,
- * responsable, plazo de presentación y próxima acción. El de etiqueta es el
+ * responsable, plazo de presentación, próxima acción e importe. El de etiqueta es el
  * compartido con el Radar y Detalle (`components/etiquetas/filtro-etiqueta.tsx`),
  * que desaparece cuando la organización no tiene ninguna; el de responsable,
  * cuando no hay a quién elegir.
@@ -61,33 +80,27 @@ export function TableroFiltros({
         />
       </label>
       <FiltroResponsable value={filtros.responsable} onChange={(responsable) => onCambiar({ responsable })} />
-      <Select value={filtros.plazo} onValueChange={(plazo) => onCambiar({ plazo: plazo as FiltrosTablero["plazo"] })}>
-        <SelectTrigger className={TALLA} aria-label="Filtrar por plazo de presentación">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {PLAZOS.map((plazo) => (
-            <SelectItem key={plazo.value} value={plazo.value}>
-              {plazo.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Select
-        value={filtros.accion}
-        onValueChange={(accion) => onCambiar({ accion: accion as FiltrosTablero["accion"] })}
-      >
-        <SelectTrigger className={TALLA} aria-label="Filtrar por próxima acción">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {ACCIONES.map((accion) => (
-            <SelectItem key={accion.value} value={accion.value}>
-              {accion.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <Opciones
+        nombre="Filtrar por plazo de presentación"
+        valor={filtros.plazo}
+        valores={PLAZOS}
+        rotulos={ROTULOS_PLAZO}
+        onElegir={(plazo) => onCambiar({ plazo })}
+      />
+      <Opciones
+        nombre="Filtrar por próxima acción"
+        valor={filtros.accion}
+        valores={ACCIONES}
+        rotulos={ROTULOS_ACCION}
+        onElegir={(accion) => onCambiar({ accion })}
+      />
+      <Opciones
+        nombre="Filtrar por importe"
+        valor={filtros.importe}
+        valores={IMPORTES}
+        rotulos={ROTULOS_IMPORTE}
+        onElegir={(importe) => onCambiar({ importe })}
+      />
       <FiltroEtiquetaSelect
         value={filtros.etiqueta}
         onChange={(etiqueta) => onCambiar({ etiqueta })}
@@ -106,6 +119,35 @@ export function TableroFiltros({
         </Button>
       ) : null}
     </div>
+  );
+}
+
+function Opciones<T extends string>({
+  nombre,
+  valor,
+  valores,
+  rotulos,
+  onElegir,
+}: {
+  nombre: string;
+  valor: T;
+  valores: T[];
+  rotulos: Record<T, string>;
+  onElegir: (valor: T) => void;
+}) {
+  return (
+    <Select value={valor} onValueChange={(elegido) => onElegir(elegido as T)}>
+      <SelectTrigger className={TALLA} aria-label={nombre}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {valores.map((opcion) => (
+          <SelectItem key={opcion} value={opcion}>
+            {rotulos[opcion]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 

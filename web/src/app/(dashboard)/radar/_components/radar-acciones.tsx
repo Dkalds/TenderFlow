@@ -1,6 +1,6 @@
 "use client";
 
-import { PanelRight, X } from "lucide-react";
+import { PanelRight, Undo2, X } from "lucide-react";
 import Link from "next/link";
 import type * as React from "react";
 import { SeguirBoton } from "@/components/seguir-boton";
@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { useRolActivo } from "@/hooks/use-organization";
 import type { RadarTender } from "@/hooks/use-radar";
 import type { ModoInspector } from "../_hooks/use-media-query";
+import type { yaDescartada } from "./radar-descarte-motivo";
 
 /**
  * El botón con texto. En móvil ocupa el resto de la línea: es la acción que se
@@ -50,6 +51,7 @@ export function RadarAcciones({
   isActive,
   inerte,
   modo,
+  fuera,
   onDismiss,
   onFollowed,
   onOpenPursuit,
@@ -60,6 +62,8 @@ export function RadarAcciones({
   /** Verdadero solo donde el bloque está oculto (`lg:opacity-0`) y no es activo. */
   inerte: boolean;
   modo: ModoInspector;
+  /** Ya descartada: en vez de «Descartar», «Restaurar». */
+  fuera: ReturnType<typeof yaDescartada>;
   onDismiss: () => void;
   /** Tras alternar «Seguir», con el estado nuevo (el toast con deshacer). */
   onFollowed: (ahoraSigue: boolean) => void;
@@ -93,7 +97,7 @@ export function RadarAcciones({
         !isActive && "lg:pointer-events-none lg:opacity-0",
       )}
     >
-      {!soloLee && (
+      {soloLee ? null : !fuera ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <button
@@ -113,7 +117,24 @@ export function RadarAcciones({
           </TooltipTrigger>
           <TooltipContent>Descartar · X</TooltipContent>
         </Tooltip>
-      )}
+      ) : fuera.restaurar ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={`${fuera.boton}: ${titulo}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                fuera.restaurar?.();
+              }}
+              className="tf-pressable border-border bg-card text-muted-foreground hover:text-foreground grid h-9 w-9 flex-none place-items-center rounded-md border lg:h-6.5 lg:w-6.5"
+            >
+              <Undo2 className="h-4 w-4 lg:h-3 lg:w-3" aria-hidden="true" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>{fuera.boton}</TooltipContent>
+        </Tooltip>
+      ) : null}
       <Tooltip>
         <TooltipTrigger asChild>
           {/* El control único de ADR-031 §C, con la piel de la fila: los
@@ -181,9 +202,9 @@ export function RadarAcciones({
               }}
               className={PRINCIPAL}
             >
-              {/* En táctil no hay pista que lo aclare, y «Abrir» a secas se leía
-                  como «ver»: ahí el botón dice entero lo que crea. */}
-              Abrir<span className="md:hidden"> oportunidad</span>
+              {/* «Abrir» a secas se lee como «ver» y crea una oportunidad para todo el
+                  equipo: salvo en la columna estrecha de la tabla, lo dice entero. */}
+              Abrir<span className="lg:hidden"> oportunidad</span>
             </button>
           </TooltipTrigger>
           <TooltipContent>Abrir oportunidad para el equipo</TooltipContent>

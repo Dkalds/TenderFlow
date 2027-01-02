@@ -50,7 +50,7 @@ test("la propietaria ve el resultado, la carga por persona y la actividad del eq
   const carga = await conRespuesta(page, "/api/v1/pursuits/direccion/carga", () => page.goto("/direccion?vista=carga"));
   expect(carga.status(), "GET /pursuits/direccion/carga").toBe(200);
   await expect(page.getByText("Aún no hay horas que repartir.")).toBeVisible();
-  await page.getByText(/abiertas hoy, persona a persona$/).click();
+  // Los avisos ya están abiertos: es lo único que mirar.
   const avisos = page.getByRole("table", { name: "Avisos por persona" });
   await expect(avisos.getByRole("row").filter({ hasText: cuenta.nombre })).toBeVisible();
 

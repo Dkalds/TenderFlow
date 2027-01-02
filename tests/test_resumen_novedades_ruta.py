@@ -8,7 +8,7 @@ pantalla decía «Todo al día» siempre.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -140,6 +140,18 @@ def test_cuenta_dentro_del_ambito(visitante, novedades):
 
     assert novedades(cabeceras)[0] == {"NOV-MADRID", "NOV-CATALUNA"}
     assert novedades(cabeceras, ccaa="Madrid")[0] == {"NOV-MADRID"}
+
+
+def test_sin_hora_cuenta_desde_el_dia_siguiente_al_corte(visitante, novedades):
+    """Así llega la fecha de publicación, y desde ese día enlaza la web las nuevas
+    (``puertaLicitaciones``): si aquí contara el del corte, abriría menos de las que dice."""
+    visita = iso(-3)
+    corte = date.fromisoformat(visita[:10])
+    for dias in (-1, 0, 1, 2):
+        publicada = (corte + timedelta(days=dias)).isoformat()
+        _publicada(f"NOV-{dias}", 0, fecha_publicacion=publicada)
+
+    assert novedades(visitante("nov-dia", visita))[0] == {"NOV-1", "NOV-2"}
 
 
 def test_en_plazo_son_parte_de_las_que_cuenta_el_calendario(client, visitante, novedades):

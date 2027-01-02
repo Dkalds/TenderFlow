@@ -195,17 +195,10 @@ function Resumen({ competencia, empresa }: { competencia: Competencia; empresa: 
             Ver análisis completo
           </Link>
         ) : (
-          <>
-            <p className="text-tf-body text-muted-foreground col-span-2">
-              Esta adjudicataria aún no está resuelta a una empresa del maestro, así que no tiene análisis.
-            </p>
-            <Link
-              href={`/competencia?vista=empresas&q=${encodeURIComponent(empresa.nombre)}`}
-              className={cn(buttonVariants({ variant: "outline" }), "col-span-2 h-11")}
-            >
-              Buscarla en Empresas
-            </Link>
-          </>
+          // Ni enlace a Empresas: ahí solo están las del maestro, y esta no saldría.
+          <p className="text-tf-body text-muted-foreground col-span-2">
+            Esta adjudicataria aún no está resuelta a una empresa del maestro, así que no tiene análisis.
+          </p>
         )}
         {ids.length ? (
           <SeguirBoton

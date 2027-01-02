@@ -37,7 +37,7 @@ resto del scraper):
 7. **Actas**: quién se presentó a cada contrato adjudicado y a qué precio, leído del
    acta de la mesa (``services.puntuaciones_acta``).
 8. **Relectura**: las fichas «a revisar» y las fallidas, si hay un segundo lector
-   examinado y queda medio presupuesto LLM del mes.
+   examinado y queda medio presupuesto LLM del día y del mes.
 
 Si el extra ``[ml]`` no está instalado, la fase de embeddings se salta con un
 warning (no rompe las de fetch y chunk, que no lo necesitan).
@@ -565,11 +565,11 @@ def _run_facts_phase(
 
     Con ``relectura`` el lote son las fichas «a revisar» y las fallidas que nadie
     más repite, por fecha de cierre (``list_relecturas``), y para al gastar medio
-    presupuesto del mes.
+    presupuesto del día o del mes.
 
-    Mientras el gasto conste en Redis y no llegue a ese medio mes
-    (``queda_medio_mes``), se leen ``PLIEGO_FACTS_HILOS`` a la vez y el lote suma
-    ``PLIEGO_FACTS_EXTRA`` abiertas. Si no consta, solo ``limit``, de una en una,
+    Mientras el gasto conste en Postgres o en Redis y no llegue a esa mitad
+    (``queda_medio_presupuesto``), se leen ``PLIEGO_FACTS_HILOS`` a la vez y el lote
+    suma ``PLIEGO_FACTS_EXTRA`` abiertas. Si no consta, solo ``limit``, de una en una,
     y ninguna relectura: el tope mensual no frenaría nada.
 
     ``max_seconds`` acota la fase por reloj (``_presupuesto_agotado``): las
@@ -589,10 +589,11 @@ def _run_facts_phase(
         return counts
 
     from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
-    from llm.budget import LLMBudgetExceeded, get_budget_guard, queda_medio_mes
+    from llm.budget import LLMBudgetExceeded, get_budget_guard, queda_medio_presupuesto
     from llm.providers import LLMAuthError, LLMModelUnavailableError
     from services.modelos_llm import modelo_para
     from services.rag.fact_sheet import (
+        TERMINOS_DE_CRITERIOS,
         RespuestaVaciaError,
         SinSegundoLectorError,
         extract_fact_sheet,
@@ -600,7 +601,7 @@ def _run_facts_phase(
     )
     from services.tech_signal import ingest_llm_technologies
 
-    con_margen = queda_medio_mes()
+    con_margen = queda_medio_presupuesto()
     counts["presupuesto_compartido"] = get_budget_guard().compartido()
     repo = TenderFactSheetsRepository()
     if relectura:
@@ -617,9 +618,10 @@ def _run_facts_phase(
             casan_regla=casan_regla,
             reintento_dias=settings.PLIEGO_FACTS_REINTENTO_DIAS,
             max_cerradas=limit,
+            terminos_de_criterios=TERMINOS_DE_CRITERIOS,
         )
     cola = deque(pendientes)
-    # Solo se leen con medio presupuesto del mes por delante.
+    # Solo se leen con medio presupuesto del día y del mes por delante.
     condicionadas = set(pendientes if relectura else pendientes[limit:])
     de_partida = modelo_para("fichas", settings.PLIEGO_FACTS_MODEL) if pendientes else None
     sin_respuesta: list[str] = []
@@ -634,8 +636,8 @@ def _run_facts_phase(
                 licitacion_id = cola.popleft()
             except IndexError:  # otro hilo se llevó la última
                 return
-            if licitacion_id in condicionadas and not queda_medio_mes():
-                # shortcut: un corte puntual de Redis retira este hilo, reintentar si pasa a menudo
+            if licitacion_id in condicionadas and not queda_medio_presupuesto():
+                # shortcut: 5 min sin Postgres ni Redis retiran este hilo, reintentar si pasa a menudo
                 cola.appendleft(licitacion_id)
                 return
             try:
@@ -743,19 +745,19 @@ def _run_actas_phase(limit: int, max_seconds: float | None = None) -> dict[str, 
 
     Es todo el mercado: las de los expedientes que alguien sigue van antes, por la cola
     (``services.puntuaciones_acta.encolar_pendientes``). Como las fichas, sin que conste el
-    gasto del mes se leen ``limit``, de una en una; con margen se suman
+    gasto se leen ``limit``, de una en una; con margen se suman
     ``PLIEGO_ACTAS_EXTRA`` y van ``PLIEGO_FETCH_HILOS`` a la vez, que es lo que se le
     descarga a la vez a una misma plataforma.
     """
     from config import settings
     from db.repositories.puntuaciones_acta import PuntuacionesActaRepository
-    from llm.budget import LLMBudgetExceeded, queda_medio_mes
+    from llm.budget import LLMBudgetExceeded, queda_medio_presupuesto
     from llm.providers import LLMAuthError, LLMModelUnavailableError
     from scheduler.worker import registrar_colaboradores_extraccion
     from services.puntuaciones_acta import extraer_puntuaciones
 
     registrar_colaboradores_extraccion()
-    con_margen = queda_medio_mes()
+    con_margen = queda_medio_presupuesto()
     extra = settings.PLIEGO_ACTAS_EXTRA if con_margen else 0
     cola = deque(PuntuacionesActaRepository().actas_de_mercado(limit=limit + extra))
     counts: Counter[str] = Counter()
@@ -1161,21 +1163,21 @@ def _alertar_fichas_fallidas(facts: Mapping[str, object]) -> None:
     )
 
 
-def _alertar_presupuesto_sin_redis() -> None:
-    """Avisa, una vez por semana, de que el tope de gasto de IA no acumula entre noches.
+def _alertar_gasto_sin_constancia() -> None:
+    """Avisa, una vez por semana, de que no se sabe cuánto lleva gastado la IA este mes.
 
-    Del 22 al 29 de diciembre de 2026, al menos, el secret ``REDIS_URL`` llevaba a
-    ``localhost`` y solo lo decía un warning del log, con el run en verde.
+    Del 22 de diciembre de 2026 al 2 de enero de 2027 solo constaba en Redis, que los
+    runners no alcanzaban, y el lote se quedó en el mínimo todas las noches.
     """
     from observability.alerts import notify
 
     notify(
         "warn",
-        "Pliegos: el gasto de IA no llega a Redis",
-        "El presupuesto del mes empieza de cero en cada pasada, así que hoy solo se ha "
-        "leído el lote mínimo de fichas y ninguna relectura. Revisa los secrets REDIS_URL "
-        "y REDIS_PASSWORD de GitHub Actions: tienen que ser los mismos que usa la API.",
-        dedup_key="pliegos:presupuesto_sin_redis",
+        "Pliegos: no consta el gasto de IA del mes",
+        "No se ha podido leer ni en la base (tabla gasto_ia_diario) ni en Redis, así que hoy "
+        "solo se ha leído el lote mínimo de fichas y ninguna relectura. El motivo está en el "
+        "log del run, en `llm_budget_libro_error`.",
+        dedup_key="pliegos:gasto_sin_constancia",
         cooldown_s=7 * 86400,
     )
 
@@ -1235,7 +1237,7 @@ def run_cli() -> int:
         _alertar_fichas_fallidas(facts)
         fallo = True
     if facts.get("presupuesto_compartido") is False:
-        _alertar_presupuesto_sin_redis()
+        _alertar_gasto_sin_constancia()
 
     return 1 if fallo else 0
 

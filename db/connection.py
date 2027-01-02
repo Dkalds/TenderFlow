@@ -25,18 +25,18 @@ import atexit
 import os
 import threading
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, TypedDict, cast
 
 import psycopg
 from pydantic import SecretStr
 
 from config import settings
-from llm.budget import register_lector_ia_apagada
+from llm.budget import register_lector_ia_apagada, register_libro_de_gasto
 from observability.errores import ContadorDeErrores
 from observability.logging import get_logger
 from observability.ops_events import PgConnectKwargs, register_pg_config
@@ -1237,5 +1237,12 @@ def _ia_apagada() -> bool:
     return is_enabled(FLAG_IA_APAGADA)
 
 
+def _libro_de_gasto(gastos: Mapping[date, float], hoy: date) -> tuple[float, float]:
+    from db.repositories.gasto_ia import apuntar_y_sumar
+
+    return apuntar_y_sumar(gastos, hoy)
+
+
 # Aquí, y no en cada arranque: la API, el worker y los jobs de Actions abren la BD.
 register_lector_ia_apagada(_ia_apagada)
+register_libro_de_gasto(_libro_de_gasto)

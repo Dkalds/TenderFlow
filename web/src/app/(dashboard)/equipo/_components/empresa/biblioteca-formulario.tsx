@@ -6,6 +6,7 @@
  */
 
 import * as React from "react";
+import { AvisoCambiosSinGuardar, type Guardia } from "@/components/aviso-cambios-sin-guardar";
 import { Button } from "@/components/ui/button";
 import { Field, ariaDeField } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -34,6 +35,7 @@ export function FormularioDocumento({
   politica,
   documento,
   guardando,
+  guardia,
   onGuardar,
   onCancelar,
 }: {
@@ -43,6 +45,8 @@ export function FormularioDocumento({
   /** El que se corrige; sin él, es un alta. */
   documento?: DocumentoBiblioteca;
   guardando: boolean;
+  /** En un alta: pregunta antes de cerrar la hoja con algo ya puesto. */
+  guardia?: Guardia;
   onGuardar: (envio: EnvioDocumento) => void;
   onCancelar: () => void;
 }) {
@@ -96,6 +100,9 @@ export function FormularioDocumento({
       aria-label={esAlta ? "Subir un documento" : `Corregir ${documento.titulo}`}
       className="border-divider space-y-3 rounded-md border p-3"
     >
+      {guardia && (
+        <AvisoCambiosSinGuardar activo={fichero != null || titulo !== "" || vigencia !== ""} guardia={guardia} />
+      )}
       {esAlta && politica && (
         <Field
           label="Fichero"

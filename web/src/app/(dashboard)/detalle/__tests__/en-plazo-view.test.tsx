@@ -654,6 +654,27 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
     expect(screen.queryByRole("columnheader", { name: /Comunidad/ })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["las de entrada que no caben no salen, y el menú lo dice", "", ["Tecnología", "Comunidad"]],
+    ["la que ordena se queda y suelta otra", "?orden=ccaa", ["Tecnología", "Score"]],
+    ["con todas no hay más columnas que en plazo", "?plazo=todas", ["Tecnología", "Estado"]],
+    [
+      "si no caben todas las que ordenan, se queda la primera",
+      "?plazo=cerradas&orden=adjudicado.desc,cierre.desc,importe.desc",
+      ["Tecnología", "Importe", "Adjudicatario"],
+    ],
+    ["elegidas a mano salen todas", "?cols=score,ccaa,importe,cierre,tecnologia", []],
+  ])("en una tableta, %s", async (_caso, url, fuera) => {
+    pintar(url);
+    await titular(/^\d /);
+    const ocultas = screen
+      .getAllByRole("columnheader")
+      .filter((cabecera) => cabecera.classList.contains("max-lg:hidden"));
+    expect(ocultas.map((cabecera) => cabecera.textContent)).toEqual(fuera.map((n) => expect.stringContaining(n)));
+    await pulsar("Columnas");
+    expect(screen.queryAllByText("No cabe aquí")).toHaveLength(fuera.length);
+  });
+
   it("todas las columnas se pueden enseñar, y dicen su dato o qué falta", async () => {
     items = [COMPLETA, ITEMS[2]];
     enPlazo = () => ({ items, grupos_cpv: [{ codigo: "722", nombre: "Servicios de programación" }] });

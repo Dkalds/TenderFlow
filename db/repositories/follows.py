@@ -453,6 +453,7 @@ class FavoritoListado(TypedDict):
     visibility: str | None
     nota: str | None
     titulo: str | None
+    organo_contratacion: str | None
     importe: float | None
     estado: str | None
     fecha_publicacion: str | None
@@ -480,7 +481,8 @@ def favoritos_desde_follows(
         # cambio de correo puede traer la nota de quien tuvo antes esa clave.
         "       CASE WHEN wi.user_id = %s OR (wi.user_id IS NULL "
         "       AND wi.user_key = clave_legada_de_usuario(%s)) THEN wi.nota END AS nota, "
-        "       l.titulo, l.importe, l.estado, l.fecha_publicacion, l.fecha_limite "
+        "       l.titulo, l.organo_contratacion, l.importe, l.estado, l.fecha_publicacion, "
+        "       l.fecha_limite "
         "FROM follows f "
         "LEFT JOIN watchlist_items wi "
         "  ON wi.id_externo = f.target_id AND wi.user_key = f.user_key "

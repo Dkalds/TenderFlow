@@ -28,6 +28,7 @@
  * Al verificar una afirmación, la fuente es el código, no el README.
  */
 
+import { FUENTES_OFICIALES } from "@/lib/fuentes";
 import type { ContenidoLanding } from "./landing-tipos";
 
 export const CONTENIDO: ContenidoLanding = {
@@ -65,9 +66,7 @@ export const CONTENIDO: ContenidoLanding = {
   // «A diario» y no «cada cuatro horas»: es el cron pedido, pero GitHub lo
   // retrasa y se salta pasadas (de una a cinco al día en diciembre de 2026).
   // Las cinco entran en cada pasada de `scrape-daily.yml`.
-  notaFuentes:
-    "Fuentes oficiales, a diario: la Plataforma de Contratación del Sector Público, la de " +
-    "Cataluña, TED y los canales de Galicia y Euskadi.",
+  notaFuentes: `Fuentes oficiales, a diario: ${FUENTES_OFICIALES}.`,
 
   mapaEnPlazo: "Concursos en plazo",
 

@@ -193,6 +193,13 @@ async def get_pursuits(
             "`sin_accion` (nadie la ha puesto) o `vencida` (su fecha ya pasó)."
         ),
     ),
+    sin_importe: bool = Query(
+        default=False,
+        description=(
+            "Sólo las abiertas que Dirección no puede sumar: sin precio ofertado ni "
+            "presupuesto sin IVA. No cuenta las que están sin presentar con el plazo pasado."
+        ),
+    ),
     sin_responsable: bool = Query(
         default=False, description="Sólo oportunidades sin responsable asignado."
     ),
@@ -220,6 +227,7 @@ async def get_pursuits(
         etiqueta_id=etiqueta,
         plazo=plazo,
         accion=accion,
+        sin_importe=sin_importe,
         sin_responsable=sin_responsable,
         licitacion_id=licitacion_id,
         limit=page.limit,

@@ -299,9 +299,13 @@ botón de encender.
 - **Una regla se escribe con una frase**, y mientras se ve qué se ha entendido y qué
   entraría hoy. Lo lee el mismo intérprete que el Investigador. El formulario por campos
   sigue ahí para quien lo prefiera o necesite un CPV, y es donde llegan los `?prefill=`.
-- **Lo que toca va de una en una**: lo publicado esta semana que no se ha guardado,
-  descartado ni abierto como oportunidad. Se deduce de lo que ya sabe el servidor, así
-  que es lo mismo en cualquier equipo y no hay otra marca de leído que mantener.
+- **Lo que toca va de una en una**: lo publicado o llegado esta semana, y lo que ha vuelto
+  (cumplió su plazo de pospuesto, o se recuperó tras un día apartado), si no se ha
+  guardado, descartado ni abierto como oportunidad. Se deduce
+  de lo que ya sabe el servidor, así que es lo mismo en cualquier equipo y no hay otra
+  marca de leído que mantener. Cuenta la llegada porque el 16 % de lo que entra de tecnología
+  lo hace una semana o más después de publicarse (producción, 2027-01-02): el aviso salía y
+  aquí no aparecía como nueva.
 - **Pulsar una regla deja la pantalla en lo suyo**, con su ficha: todos sus criterios,
   cada cuánto avisa, editar y eliminar.
 - **Favoritos abre con lo que ha cambiado** en lo que sigues y en las oportunidades del

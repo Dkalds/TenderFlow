@@ -195,7 +195,11 @@ export function Escena({
             {pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`}
           </h1>
           {sub ? <div className="text-tf-body mt-1">{sub}</div> : null}
-          {acciones ? <div className="mt-3 flex flex-wrap items-center gap-2">{acciones}</div> : null}
+          {acciones ? (
+            <div id="ficha-acciones" tabIndex={-1} className="mt-3 flex flex-wrap items-center gap-2 outline-none">
+              {acciones}
+            </div>
+          ) : null}
         </div>
         <CifrasFicha pursuit={pursuit} />
       </div>

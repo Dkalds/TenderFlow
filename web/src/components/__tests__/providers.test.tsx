@@ -50,6 +50,7 @@ describe("crearQueryClient — la política común de consultas", () => {
     [true, "la lista de oportunidades", [...pursuitKeys.list({}), 7]],
     [true, "una oportunidad", [...pursuitKeys.detail("10"), 7]],
     [true, "sus tareas", [...pursuitKeys.tasks("10"), 7]],
+    [true, "el reparto del equipo", pursuitKeys.direccionCarga(7)],
   ])("refrescar al volver a la pestaña: %s para %s", (refresca, _que, queryKey) => {
     expect(crearQueryClient().defaultQueryOptions({ queryKey }).refetchOnWindowFocus).toBe(refresca);
   });

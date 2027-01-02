@@ -68,7 +68,7 @@ export function FilaLicitacion({
           )}
           {estado}
         </div>
-        <div className="flex flex-none items-center gap-1 lg:-my-1">{acciones}</div>
+        <div className="flex flex-wrap items-center gap-1 lg:-my-1 lg:flex-none lg:flex-nowrap">{acciones}</div>
       </div>
     </li>
   );

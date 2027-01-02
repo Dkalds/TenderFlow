@@ -25,8 +25,8 @@ import { usePulsoEquipo } from "./use-pulso";
 interface Modo {
   invitar?: boolean;
   quitar?: number;
-  /** Lo último que se hizo, sobre la ficha, con su vuelta atrás si la tiene. */
-  dicho?: { texto: string; deshacer?: () => void };
+  /** Lo último que se hizo, sobre la ficha, con su vuelta atrás si la tiene. `aviso`: algo no salió. */
+  dicho?: { texto: string; deshacer?: () => void; aviso?: boolean };
   /** Lo que se pierde con un cambio, antes de hacerlo. */
   pregunta?: { texto: string; si: () => void };
 }
@@ -132,11 +132,13 @@ export function usePersonas(organizacion: Organization, canManage: boolean) {
     modo,
     setModo,
     /** Contar cómo acabó algo sin cerrar lo que se haya abierto entre medias, ni quitar su «Deshacer». */
-    decir: (texto: string, invitar?: boolean) =>
+    decir: (texto: string, aviso: boolean, invitar?: boolean) =>
       setModo((ahora) => ({
         ...ahora,
         invitar: invitar ?? ahora.invitar,
-        dicho: ahora.dicho?.deshacer ? { ...ahora.dicho, texto: `${texto} ${ahora.dicho.texto}` } : { texto },
+        dicho: ahora.dicho?.deshacer
+          ? { ...ahora.dicho, texto: `${texto} ${ahora.dicho.texto}`, aviso }
+          : { texto, aviso },
       })),
     /** Seguir mirando la misma invitación, que al reenviarla cambia de id. */
     renovar: (vieja: number, nueva: number) =>

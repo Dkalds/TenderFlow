@@ -126,6 +126,36 @@ describe("los puntos", () => {
     expect(cuantos(puntos)).toEqual(sinNombre(MARCAS).map((n) => Math.ceil(n / porPunto)));
   });
 
+  // Las que recomienda el Radar además de las tres primeras, como mucho, repartidas por el mes.
+  const SUELTAS = Array.from({ length: 21 }, (_, i) => ({ id: `s${i}`, dias: [13, 14, 8, 4, 9, 20, 27][i % 7] }));
+
+  it.each([
+    ["un portátil", { ...PORTATIL, ocupado: PORTATIL_TAPADO }, 21],
+    ["un teléfono", { ...TELEFONO, ocupado: TELEFONO_TAPADO }, 11],
+  ])("en %s las marcas sin nombre no hacen que cada uno valga por más", (_nombre, pantalla, alMenos) => {
+    const solas = colocar({ ...pantalla, marcas: MARCAS, cierres, contar: "b" });
+    const juntas = colocar({ ...pantalla, marcas: MARCAS, sueltas: SUELTAS, cierres, contar: "b" });
+    expect(juntas.porPunto).toBe(solas.porPunto);
+    expect(juntas.marcas.slice(0, MARCAS.length)).toEqual(solas.marcas);
+
+    const sueltas = juntas.marcas.slice(MARCAS.length);
+    expect(sueltas.length).toBeGreaterThanOrEqual(alMenos);
+    // La que no cabe se queda contada en los puntos de su día.
+    const sinMarca = [...MARCAS, ...SUELTAS.filter(({ id }) => sueltas.some((m) => m.id === id))];
+    expect(cuantos(juntas.puntos)).toEqual(
+      DENSIDAD.map((n, dia) => Math.ceil((n - sinMarca.filter(({ dias }) => dias === dia).length) / solas.porPunto)),
+    );
+    // Con lo demás y entre ellas, lo que pide el dedo; con los puntos, que no se monten.
+    const conNombre = solas.marcas.flatMap((m) => [alrededor(m.x, m.y, 17), ...cajaDelNombre(m, MARCAS)]);
+    const dedos = sueltas.map(({ x, y }) => alrededor(x, y, 12));
+    expect(dedos.filter((caja, i) => chocan(caja, [...pantalla.ocupado, ...conNombre, ...dedos.slice(0, i)]))).toEqual(
+      [],
+    );
+    const figuras = sueltas.map(({ x, y }) => alrededor(x, y, 7));
+    const puntos = [...juntas.puntos.values()].flatMap(enPares).map(([x, y]) => alrededor(x, y, 4));
+    expect(puntos.filter((punto) => chocan(punto, figuras))).toEqual([]);
+  });
+
   it("la que se queda sin sitio para su marca vuelve a contar en los puntos", () => {
     const cinco = new Map([[14, 5]]);
     const libre = { ...PORTATIL, cierres: cinco, ocupado: [] };

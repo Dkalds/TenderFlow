@@ -28,8 +28,8 @@ import { useOrganizationStore, useRolActivo } from "@/hooks/use-organization";
 import { useDismissRadarTender, useRestoreRadarTender } from "@/hooks/use-radar";
 import { useActualizarTarea, useCrearTarea } from "@/hooks/use-pursuit-tasks";
 import { type PipelineAgendaItem, useCreatePursuit, useMoverPursuit } from "@/hooks/use-pursuits";
-import { RUTA_RADAR_ALERTAS } from "@/lib/radar-alertas";
-import { type Carril, destinoDe, DIAS_POSPONER, esRevisionDeContrato } from "../_components/agenda/agenda-meta";
+import { DIAS_POSPONER, RUTA_RADAR_ALERTAS } from "@/lib/radar-alertas";
+import { type Carril, destinoDe, esRevisionDeContrato } from "../_components/agenda/agenda-meta";
 import { tituloDe } from "../_components/agenda/agenda-texto";
 import { useAgendaRetirada } from "./use-agenda-retirada";
 

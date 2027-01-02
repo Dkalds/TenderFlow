@@ -4,13 +4,14 @@ import { useRef } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PanelError } from "@/components/console/panel";
+import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useScopedHref } from "@/lib/filters";
 import { nombreCortoOrgano } from "@/lib/organo";
 import { cn, EMPTY, formatCompactCurrency, formatDia, formatNumber } from "@/lib/utils";
 import { useCierres } from "../_hooks/use-cierres";
-import type { DiaDeCierres } from "../_lib/cierres";
+import { SIN_ORGANO, type DiaDeCierres } from "../_lib/cierres";
 import type { Tramo } from "../_lib/plano";
 import { tramoEnPalabras } from "../_lib/rotulos";
 import { EnlaceFicha } from "./ficha";
@@ -18,6 +19,8 @@ import { EnlaceFicha } from "./ficha";
 /** Las de más importe de un día, que caben sin desplazar la ficha. */
 const FILAS = 3;
 const FILA = "border-divider hover:text-primary flex min-h-9 w-full items-center gap-3 border-t text-left @4xl:min-h-8";
+/** Qué se compra y, debajo, quién y por cuánto. */
+const FILA_MAYOR = "border-divider hover:text-primary flex min-h-13 w-full flex-col justify-center border-t";
 const mayuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
 export const cuantas = (n: number) =>
   n === 0 ? "Ninguna cierra" : n === 1 ? "1 cierra" : `${formatNumber(n)} cierran`;
@@ -96,20 +99,24 @@ function Mayores({ fecha, cierran, onReintentar }: { fecha: string; cierran: num
       {data
         ? data.items.map((item) => (
             <li key={item.id_externo}>
-              <Link href={scopedHref(`/detalle?lic=${encodeURIComponent(item.id_externo)}`)} className={FILA}>
-                <span className="min-w-0 flex-1 truncate">
-                  {item.organo_contratacion ? nombreCortoOrgano(item.organo_contratacion) : item.titulo}
+              <Link href={scopedHref(`/detalle?lic=${encodeURIComponent(item.id_externo)}`)} className={FILA_MAYOR}>
+                <span className="truncate">
+                  <TituloLicitacion titulo={item.titulo} unaLinea="siempre" />
                 </span>{" "}
-                {item.organo_contratacion && <span className="sr-only">{item.titulo}</span>}{" "}
-                <span className="tf-tnum flex-none font-semibold">
-                  {/* Un cero es que la fuente no lo dio. */}
-                  {item.importe ? formatCompactCurrency(item.importe) : EMPTY}
+                <span className="flex items-baseline gap-3">
+                  <span className="text-muted-foreground min-w-0 flex-1 truncate">
+                    {item.organo_contratacion ? nombreCortoOrgano(item.organo_contratacion) : SIN_ORGANO}
+                  </span>{" "}
+                  <span className="tf-tnum flex-none font-semibold">
+                    {/* Un cero es que la fuente no lo dio. */}
+                    {item.importe ? formatCompactCurrency(item.importe) : EMPTY}
+                  </span>
                 </span>
               </Link>
             </li>
           ))
         : Array.from({ length: Math.min(cierran, FILAS) }, (_, i) => (
-            <li key={i} className={FILA}>
+            <li key={i} className={FILA_MAYOR}>
               <Skeleton className="h-4 w-full rounded-sm" />
             </li>
           ))}

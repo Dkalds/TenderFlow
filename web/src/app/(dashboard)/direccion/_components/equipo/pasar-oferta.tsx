@@ -1,18 +1,22 @@
 "use client";
 
 /**
- * La oferta elegida y a quién pasársela. Pasar una oferta es cambiar el
- * responsable de las tareas que le quedan a esa persona en estas semanas: el
- * responsable de la oportunidad sigue siendo el que era.
+ * La oferta elegida y a quién pasársela. Pasar una oferta es cambiar su
+ * responsable y el de las tareas que le quedan a esa persona en estas semanas. Si
+ * la lleva otra, solo pasan las tareas: nadie se la ha quitado.
  */
 import * as React from "react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { useActualizarTarea } from "@/hooks/use-pursuit-tasks";
+import { useMoverPursuit } from "@/hooks/use-pursuits";
 import { toast } from "@/lib/toast";
 import { cn, formatNumber } from "@/lib/utils";
 import { cabe, cierra, horas, nombreOferta, type Bloque, type Columna, type Persona } from "../../_lib/equipo";
+
+/** Un cambio. Sin `destino`, vuelve a quien lo tenía; a quien ya no está en el equipo no se puede. */
+type Paso = (destino?: number) => Promise<unknown>;
 
 export function PasarOferta({
   bloque,
@@ -26,39 +30,75 @@ export function PasarOferta({
   onPasada: (userId: number) => void;
 }) {
   const actualizar = useActualizarTarea();
+  const mover = useMoverPursuit({ errorTitle: "No se pudo pasar la oferta" });
   const [pasando, pasar] = React.useTransition();
   const titular = React.useRef<HTMLHeadingElement>(null);
   const otras = personas.filter(({ user_id }) => user_id !== columna.user_id);
   const { ofertas } = bloque;
   const unica = ofertas.length === 1 ? ofertas[0] : null;
   const nombre = unica ? nombreOferta(unica) : `${formatNumber(ofertas.length)} ofertas pequeñas`;
+  // A quien la lleva sin tener estas tareas no se le quita.
+  const deOtra = ({ responsable_user_id: lleva }: Bloque["ofertas"][number]) =>
+    lleva != null && lleva !== columna.user_id;
+  const lleva = unica && deOtra(unica) ? personas.find((p) => p.user_id === unica.responsable_user_id) : undefined;
+  const ajenas = ofertas.filter(deOtra).length;
+  const deQuien = columna.user_id == null ? "no son de nadie" : `son de ${columna.nombre}`;
 
-  const asignar = async (userId: number | null): Promise<boolean> => {
-    // shortcut: una petición por tarea, hasta que haya ofertas con decenas; entonces, un endpoint que las pase de una vez.
-    for (const { pursuit_id: pursuitId, tareas } of ofertas) {
-      for (const taskId of tareas) {
-        try {
-          await actualizar.mutateAsync({
+  const pasosDeTareas = ({ pursuit_id: pursuitId, tareas }: Bloque["ofertas"][number]) =>
+    tareas.map<Paso>(
+      (taskId) =>
+        (destino = columna.user_id ?? undefined) =>
+          actualizar.mutateAsync({
             pursuitId,
             taskId,
-            ...(userId == null ? { limpiar_responsable: true } : { responsable_user_id: userId }),
-          });
-        } catch {
-          // El fallo lo avisa el global de mutaciones; las que ya pasaron se ven en el dibujo.
-          return false;
-        }
-      }
-    }
-    return true;
+            ...(destino == null ? { limpiar_responsable: true } : { responsable_user_id: destino }),
+          }),
+    );
+  const pasoDeResponsable = ({
+    pursuit_id: id,
+    responsable_user_id: antes = null,
+    version,
+  }: Bloque["ofertas"][number]): Paso => {
+    let actual = version;
+    return async (destino) => {
+      // Con la versión no se pisa a quien la haya movido mientras tanto, tampoco al deshacer.
+      const cambio = { responsible_user_id: destino ?? antes, expected_version: actual };
+      ({ version: actual } = await mover.mutateAsync({ id, ...cambio }));
+    };
+  };
+  /** Si una cosa no se puede devolver, sigue con las demás. */
+  const devolver = async (pasos: Paso[]) => {
+    for (const paso of pasos) await paso().catch(() => undefined);
+    // Un fallo no vuelve a pedir el reparto, y con la versión vieja fallaría siempre.
+    await mover.invalidar();
   };
   const pasarA = (persona: Persona) =>
     pasar(async () => {
-      if (!(await asignar(persona.user_id))) return;
+      // shortcut: una petición por cambio, y un corte de red a mitad puede dejarla repartida; si llega a pasar, un
+      // endpoint que la pase de una vez. El responsable va al final: cambiarlo avisa a esa persona, y devolverlo, a la otra.
+      const pasos = [...ofertas.flatMap(pasosDeTareas), ...ofertas.filter((o) => !deOtra(o)).map(pasoDeResponsable)];
+      let hechos = 0;
+      try {
+        for (const paso of pasos) {
+          await paso(persona.user_id);
+          hechos += 1;
+        }
+      } catch {
+        // El fallo lo avisa el global de mutaciones. O pasa entera o se queda como estaba.
+        await devolver(pasos.slice(0, hechos));
+        return;
+      }
       onPasada(persona.user_id);
       // El botón pulsado desaparece: ya la lleva esa persona.
       titular.current?.focus({ preventScroll: true });
-      toast.success(`${nombre}: ahora ${unica ? "la" : "las"} lleva ${persona.nombre}`, {
-        action: { label: "Deshacer", onClick: () => void asignar(columna.user_id) },
+      const hecho =
+        ajenas === 0
+          ? `ahora ${unica ? "la" : "las"} lleva`
+          : ajenas === ofertas.length
+            ? "sus tareas pasan a"
+            : "pasan a";
+      toast.success(`${nombre}: ${hecho} ${persona.nombre}`, {
+        action: { label: "Deshacer", onClick: () => void devolver(pasos) },
       });
     });
 
@@ -73,7 +113,14 @@ export function PasarOferta({
           {nombre}, {horas(bloque.horas)}
         </h3>
         <p className="text-tf-body">
-          {columna.user_id == null ? "No la lleva nadie." : `La lleva ${columna.nombre}.`} Cierra {cierra(bloque.dias)}.
+          {lleva
+            ? `La lleva ${lleva.nombre}; estas tareas ${deQuien}.`
+            : ajenas > 0
+              ? `Sus tareas ${deQuien}.`
+              : columna.user_id == null
+                ? `No ${unica ? "la" : "las"} lleva nadie.`
+                : `${unica ? "La" : "Las"} lleva ${columna.nombre}.`}{" "}
+          Cierra {cierra(bloque.dias)}.
         </p>
         <p className="text-tf-body flex flex-wrap gap-x-4">
           {ofertas.map((oferta) => (

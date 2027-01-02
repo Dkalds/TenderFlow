@@ -34,7 +34,7 @@ _MAX_CUENTAS = 5
 class GastoDeVentana(BaseModel):
     """Lo gastado en un día o un mes (UTC), en USD."""
 
-    #: ``None`` = sin dato: no hay Redis o no contesta. Nunca un cero.
+    #: ``None`` = sin dato: no contestan ni Redis ni la base. Nunca un cero.
     gastado_usd: float | None = None
     #: ``None`` = sin tope.
     tope_usd: float | None = None
@@ -72,8 +72,8 @@ class EstadoIA(BaseModel):
     modo: Literal["corta", "avisa"]
     hoy: GastoDeVentana
     mes: GastoDeVentana
-    #: Quién ha gastado más hoy. ``None`` = sin dato; vacía = ninguna. Lo de una
-    #: organización personal solo sale en ``usuarios``.
+    #: Quién ha gastado más hoy. ``None`` = sin dato, que solo lo lleva Redis; vacía =
+    #: ninguna. Lo de una organización personal solo sale en ``usuarios``.
     organizaciones: list[GastoDeCuenta] | None = None
     usuarios: list[GastoDeCuenta] | None = None
     #: Lo de hoy que no gastó ninguna persona, ni por tanto su organización.
@@ -125,16 +125,22 @@ async def estado_ia(_admin: Principal = Depends(require_admin)) -> EstadoIA:
     apagada, (organizaciones, usuarios), filas = await run_db(_leer)
     guard = get_budget_guard()
     gasto = await run_io(guard.gasto_compartido, organizaciones, usuarios)
+    por_organizacion = gasto.organizaciones if gasto else None
+    por_usuario = gasto.usuarios if gasto else None
     return EstadoIA(
         apagada=apagada,
         modo="corta" if guard.mode == "enforce" else "avisa",
         hoy=_ventana(gasto.hoy if gasto else None, guard.daily_limit_usd),
         mes=_ventana(gasto.mes if gasto else None, guard.monthly_limit_usd),
-        organizaciones=_quien_mas(gasto.organizaciones, organizaciones) if gasto else None,
-        usuarios=_quien_mas(gasto.usuarios, usuarios) if gasto else None,
+        organizaciones=(
+            None if por_organizacion is None else _quien_mas(por_organizacion, organizaciones)
+        ),
+        usuarios=None if por_usuario is None else _quien_mas(por_usuario, usuarios),
         # Solo se restan las personas: lo de una organización ya va en quien la usó.
         trabajos_automaticos_hoy_usd=(
-            max(0.0, gasto.hoy - sum(gasto.usuarios.values())) if gasto else None
+            max(0.0, gasto.hoy - sum(por_usuario.values()))
+            if gasto and por_usuario is not None
+            else None
         ),
         modelos=[
             _modelo_de("etiquetado", settings.LLM_TECH_LABELING_MODEL, filas),

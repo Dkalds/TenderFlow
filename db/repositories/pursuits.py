@@ -26,6 +26,7 @@ from db.sql_fragments import (
     instante_plazo_sql,
     instante_sql,
     iso_guard,
+    plazo_vivo_sql,
 )
 from shared.events import (
     eventos_de_cambio_pursuit,
@@ -795,6 +796,7 @@ class PursuitRepository:
         sin_responsable: bool = False,
         sin_proxima_accion: bool = False,
         accion_vencida_antes_de: str | None = None,
+        sin_importe: bool = False,
         licitacion_id: str | None = None,
         limit: int = 50,
         offset: int = 0,
@@ -816,6 +818,9 @@ class PursuitRepository:
           ``excluir_estados``: aquí no hay regla de negocio.
         - ``accion_vencida_antes_de`` (exclusivo): fecha ``YYYY-MM-DD`` contra
           ``p.next_action_due``.
+        - ``sin_importe``: sin precio ofertado ni base sin IVA acreditada. Una sin
+          presentar con el plazo pasado no cuenta, como en el valor ponderado
+          (``services.pursuits_metricas._valor_ponderado``).
 
         El conteo lleva los mismos ``JOIN`` que la página porque los filtros de
         texto y plazo miran el expediente y el responsable; con el ``COUNT`` de
@@ -865,6 +870,11 @@ class PursuitRepository:
             clauses.append(iso_guard("p.next_action_due"))
             clauses.append("p.next_action_due < %s")
             params.append(accion_vencida_antes_de)
+        if sin_importe:
+            clauses.append(
+                f"p.offer_price_eur IS NULL AND ({_PRESUPUESTO_DEL_PURSUIT_SQL}) IS NULL "
+                f"AND (p.status = 'submitted' OR COALESCE({plazo_vivo_sql(PLAZO_EFECTIVO_SQL)}, TRUE))"
+            )
         if excluir_estados:
             clauses.append("p.status NOT IN (" + ", ".join(["%s"] * len(excluir_estados)) + ")")
             params.extend(excluir_estados)

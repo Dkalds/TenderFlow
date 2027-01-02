@@ -110,11 +110,14 @@ export function PursuitCard({
       <AccionVencida pursuit={pursuit} />
       <ResultadoCierre pursuit={pursuit} />
 
-      <div className="flex min-h-8 items-center gap-1.5">
-        <ImporteOportunidad pursuit={pursuit} className="min-w-0 flex-1 truncate" />
-        {pursuit.comments_count ? <PursuitCommentsButton pursuit={pursuit} /> : null}
-        <AvatarResponsable nombre={pursuit.responsible_name} />
-        {avanzar ? <div className="-mr-1 flex-none">{avanzar}</div> : null}
+      {/* El importe sale entero: lo que no cabe a su lado baja de línea. */}
+      <div className="flex flex-wrap items-center">
+        <ImporteOportunidad pursuit={pursuit} />
+        <div className="ml-auto flex h-8 items-center gap-1.5 pl-1.5">
+          {pursuit.comments_count ? <PursuitCommentsButton pursuit={pursuit} /> : null}
+          <AvatarResponsable nombre={pursuit.responsible_name} />
+          {avanzar ? <div className="-mr-1 flex-none">{avanzar}</div> : null}
+        </div>
       </div>
 
       <EtiquetaChips etiquetas={etiquetas} />

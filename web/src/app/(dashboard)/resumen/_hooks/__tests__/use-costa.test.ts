@@ -67,8 +67,8 @@ const radar = (...opportunities: Schemas["ScoredOpportunity"][]) => ({
   opportunities,
   total_scored: opportunities.length,
 });
-const JAEN = recomendada("JAEN", "Andalucía", 250_000);
-const CANAL = recomendada("CANAL", "Madrid", 90_000);
+const JAEN = { ...recomendada("JAEN", "Andalucía", 250_000), fecha_publicacion: "2026-12-20" };
+const CANAL = { ...recomendada("CANAL", "Madrid", 90_000), fecha_publicacion: "2026-12-10" };
 
 /** Con `won` a cero la organización no ha abierto nunca una oportunidad. */
 const metricas = (won: number) => ({
@@ -125,8 +125,6 @@ describe("«Para ti» no sale del ámbito", () => {
     "provincia=Jaén",
     "procedimiento=1",
     "estado=PUB",
-    "fecha_desde=2026-12-01",
-    "fecha_hasta=2026-12-31",
     // Se pide solo con la primera.
     "tecnologia=SAP,Oracle",
   ])("con ?%s no recomienda nada: el Radar no filtra por eso", async (filtro) => {
@@ -145,6 +143,8 @@ describe("«Para ti» no sale del ámbito", () => {
     ["?importe_min=100000", ["JAEN"]],
     ["?importe_max=100000", ["CANAL"]],
     ["?ccaa=Andalucía&importe_max=100000", []],
+    ["?fecha_desde=2026-12-20", ["JAEN"]],
+    ["?fecha_hasta=2026-12-19", ["CANAL"]],
   ])("con «%s» recomienda las que cumplen: %j", async (ambito, esperadas) => {
     const { result } = montar({}, ambito);
     await listo(result);
@@ -369,6 +369,21 @@ describe("cada puerta va por su cuenta", () => {
     expect(result.current.mapaListo).toBe(destino !== "Licitaciones");
   });
 
+  it("las nuevas de Licitaciones empiezan en la fecha del ámbito si es posterior a tu última visita", async () => {
+    const { result, client } = montar({}, "?fecha_desde=2026-12-31");
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(result.current.puertas[3].puerta).toMatchObject({
+      numero: "8",
+      texto: "nuevas hoy, de 183 en plazo",
+      href: expect.stringMatching(/&fecha_desde=2026-12-31$/),
+    });
+  });
+
+  it("Licitaciones espera a saber cuántas son nuevas: su cifra no cambia ya pintada", async () => {
+    const { result } = montar({ [NOVEDADES]: SIN_RESPUESTA });
+    await waitFor(() => expect(comoVan(result.current)).toEqual({ ...ABIERTAS, Licitaciones: "pendiente" }));
+  });
+
   it("sin las novedades, Licitaciones dice su cifra sin las nuevas", async () => {
     const { result, client, peticiones } = montar({ [NOVEDADES]: FALLO });
     await listo(result);
@@ -457,5 +472,19 @@ describe("al cambiar de ámbito", () => {
 
     await nueva.soltar();
     await waitFor(() => expect(result.current.anterior).toBe(false));
+  });
+
+  it("Licitaciones no junta las nuevas del ámbito de ahora con el total del de antes", async () => {
+    const { result, api, client } = montar({}, "?tecnologia=SAP");
+    await listo(result);
+
+    const nueva = retenida(cierres(400));
+    api[CIERRES] = nueva.promesa;
+    await act(async () => result.current.quitarFiltros());
+    await waitFor(() => expect(client.isFetching()).toBe(1));
+    expect(comoVan(result.current).Licitaciones).toBe("pendiente");
+
+    await nueva.soltar();
+    await waitFor(() => expect(result.current.puertas[3].puerta?.texto).toContain("de 400 en plazo"));
   });
 });

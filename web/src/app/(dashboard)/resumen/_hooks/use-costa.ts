@@ -22,7 +22,7 @@ import { useNovedades } from "./use-novedades";
 const POCAS = 12;
 
 /** Filtros del ámbito que el Radar no aplica y aquí no se comprueban en su fila: con uno puesto no recomienda nada. */
-const INCOMPROBABLES = ["q", "provincia", "procedimiento", "estado", "fecha_desde", "fecha_hasta"];
+const INCOMPROBABLES = ["q", "provincia", "procedimiento", "estado"];
 
 /**
  * Todo lo que enseña el Resumen, ya leído: qué cierra en los próximos 30 días,
@@ -38,7 +38,7 @@ export function useCosta() {
   const hidratado = useHidratado();
   const filtros = useFilters();
   const ambito = useFilterParams();
-  const { ccaas, tecnologias, importeMin, importeMax } = filtros;
+  const { ccaas, tecnologias, importeMin, importeMax, rango } = filtros;
 
   const cierres = useFilteredQuery(
     [...CIERRES.baseKey],
@@ -82,6 +82,7 @@ export function useCosta() {
       ccaas,
       importeMin,
       importeMax,
+      publicadas: rango,
       incomprobable,
     });
     return {
@@ -90,7 +91,20 @@ export function useCosta() {
       paraTi: recomendadas,
       otras: sonPocas ? otrasDe(lista.data?.items ?? [], equipo.ids, recomendadas, hoy) : [],
     };
-  }, [equipo, dentro, puntuadas, seguidas, lista.data, sonPocas, hoy, ccaas, importeMin, importeMax, incomprobable]);
+  }, [
+    equipo,
+    dentro,
+    puntuadas,
+    seguidas,
+    lista.data,
+    sonPocas,
+    hoy,
+    ccaas,
+    importeMin,
+    importeMax,
+    rango,
+    incomprobable,
+  ]);
 
   const pico = sonPocas ? null : cierres.data?.tramo_pico;
   const tramo = useMemo(
@@ -98,7 +112,7 @@ export function useCosta() {
     [pico, hoy],
   );
   const dias = useMemo(() => diasDeCierres(cierres.data?.dias ?? [], hoy), [cierres.data, hoy]);
-  const marcas = useMemo(() => marcasDe(tuyas, paraTi, otras), [tuyas, paraTi, otras]);
+  const marcas = useMemo(() => marcasDe(tuyas, paraTi, otras, sonPocas), [tuyas, paraTi, otras, sonPocas]);
 
   // Con algo tuyo el titular ya se sabe; sin nada depende de si la cuenta
   // empieza ahora y de lo que recomiende el Radar.
@@ -176,9 +190,12 @@ export function useCosta() {
       {
         destino: "Licitaciones",
         href: "/detalle",
-        puerta: mercado
-          ? puertaLicitaciones(mercado.kpis.en_plazo, hidratado ? novedades.data?.count : undefined, hoy)
-          : null,
+        // Las nuevas son su cifra: se espera a saberlas, con el total del mismo
+        // ámbito, y solo si fallan dice el total.
+        puerta:
+          hidratado && mercado && !cierres.isPlaceholderData && !novedades.isPending
+            ? puertaLicitaciones(mercado.kpis.en_plazo, hoy, novedades.data, rango.desde)
+            : null,
         falla: cierres.isError,
       },
     ],

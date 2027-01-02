@@ -47,6 +47,8 @@ const CLAVES_FRESCAS_AL_VOLVER: readonly (readonly unknown[])[] = [
   [...PURSUITS_RAIZ, "licitaciones"],
   [...PURSUITS_RAIZ, "detail"],
   [...PURSUITS_RAIZ, "tasks"],
+  // Dirección › Equipo: «Pasar a» manda la versión de la oferta que tiene en pantalla.
+  [...PURSUITS_RAIZ, "direccion-carga"],
 ];
 
 /**

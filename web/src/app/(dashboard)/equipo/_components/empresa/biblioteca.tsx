@@ -10,6 +10,7 @@
  */
 
 import * as React from "react";
+import type { Guardia } from "@/components/aviso-cambios-sin-guardar";
 import { Aviso, PanelEmpty, PanelError, PanelLoading } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -28,7 +29,7 @@ import { FormularioDocumento, type EnvioDocumento } from "./biblioteca-formulari
 
 const TODOS = "todos";
 
-export function Biblioteca({ organizationId }: { organizationId: number }) {
+export function Biblioteca({ organizationId, guardia }: { organizationId: number; guardia?: Guardia }) {
   const politica = usePoliticaAdjuntos();
   const biblioteca = useBiblioteca(organizationId);
   const subir = useSubirDocumento(organizationId);
@@ -72,6 +73,8 @@ export function Biblioteca({ organizationId }: { organizationId: number }) {
           organizationId={organizationId}
           politica={politica.data}
           guardando={subir.isPending}
+          // shortcut: las correcciones no preguntan al cerrar; cuando la guardia admita más de un formulario abierto.
+          guardia={guardia}
           onCancelar={() => setSubiendo(false)}
           onGuardar={guardar}
         />

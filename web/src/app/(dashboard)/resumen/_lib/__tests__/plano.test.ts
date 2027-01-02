@@ -52,6 +52,30 @@ describe("el nombre de una licitación", () => {
   });
 });
 
+describe("la que va sin nombre", () => {
+  const sinNombre = (id: string) => cierre({ id, clase: "parati", sinNombre: true });
+
+  it("va en la curva de su día, sin rótulo y sin el importe, y resta su punto", () => {
+    const { marcas, puntos, curvas, ex, ey } = planear({ marcas: [sinNombre("A"), sinNombre("B")], conImporte: false });
+    expect(marcas.map(({ cierre: { id }, nombre, pie, sitio }) => [id, nombre, pie, sitio.lado])).toEqual([
+      ["A", [], undefined, null],
+      ["B", [], undefined, null],
+    ]);
+    const enPantalla = new Map(curvas.map((xy, dia) => [dia, xy.map((c, i) => c * (i % 2 ? ey : ex))]));
+    for (const { sitio } of marcas) expect(diaCercano(enPantalla, sitio.x, sitio.y, Infinity)).toBe(8);
+    expect(puntos.get(8)!.length / 2).toBe(10);
+  });
+
+  it("deja elegir sitio antes a las que lo llevan y al rótulo de los días con más cierres", () => {
+    const tramo: Tramo = { desde: "2027-01-04", hasta: "2027-01-08", count: 12, de: 4, a: 8 };
+    const solas = planear({ tramo });
+    const juntas = planear({ tramo, marcas: [...Array.from({ length: 6 }, (_, i) => sinNombre(`S${i}`)), cierre()] });
+    expect(juntas.rotuloTramo).toEqual(solas.rotuloTramo);
+    expect(juntas.marcas.find((m) => m.cierre.id === "EXP-1")).toEqual(solas.marcas[0]);
+    expect(juntas.marcas).toHaveLength(7);
+  });
+});
+
 it("la licitación con nombre resta un punto a su día; el rótulo de los días con más cierres, no", () => {
   const puntos = (cambios: Parameters<typeof planear>[0]) => planear(cambios).puntos.get(8)!.length / 2;
   expect(puntos({ marcas: [] })).toBe(12);

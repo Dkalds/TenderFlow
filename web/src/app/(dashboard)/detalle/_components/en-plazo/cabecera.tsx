@@ -14,7 +14,17 @@ import type { Mesa } from "../../_hooks/use-mesa";
 import { PerfilTramo } from "./perfil-tramo";
 import { PerfilValores } from "./perfil-valores";
 
-function Titulo({ mesa, columna, ultima }: { mesa: Mesa; columna: ColumnaTabla; ultima: boolean }) {
+function Titulo({
+  mesa,
+  columna,
+  ultima,
+  fuera,
+}: {
+  mesa: Mesa;
+  columna: ColumnaTabla;
+  ultima: boolean;
+  fuera: boolean;
+}) {
   const { estado, cambiar, abrir, emergente } = mesa;
   const { orden, plazo } = estado;
   const puesto = orden.findIndex((o) => o.por === columna);
@@ -33,6 +43,7 @@ function Titulo({ mesa, columna, ultima }: { mesa: Mesa; columna: ColumnaTabla; 
         "bg-rail sticky top-0 z-10 h-9 px-2 text-left font-normal",
         columna === "titulo" && "group-data-desplazada/caja:left-22 group-data-desplazada/caja:z-20",
         ultima && "pr-6",
+        fuera && "max-lg:hidden",
       )}
     >
       <div className={cn("flex items-center gap-0.5", esCifra(columna) && "flex-row-reverse")}>
@@ -79,6 +90,7 @@ function Titulo({ mesa, columna, ultima }: { mesa: Mesa; columna: ColumnaTabla; 
 export function Cabecera({
   mesa,
   columnas,
+  fuera,
   perfiles,
   abierta,
   marcadas,
@@ -86,6 +98,8 @@ export function Cabecera({
 }: {
   mesa: Mesa;
   columnas: readonly Columna[];
+  /** Las que no caben en una tableta; ahí tampoco hay repartos. */
+  fuera: readonly Columna[];
   perfiles: boolean;
   /** La licitación de la ficha: su sitio en cada reparto. */
   abierta: Fila | undefined;
@@ -108,7 +122,13 @@ export function Cabecera({
           />
         </th>
         {todas.map((columna, i) => (
-          <Titulo key={columna} mesa={mesa} columna={columna} ultima={i === todas.length - 1} />
+          <Titulo
+            key={columna}
+            mesa={mesa}
+            columna={columna}
+            ultima={i === todas.length - 1}
+            fuera={columna !== "titulo" && fuera.includes(columna)}
+          />
         ))}
       </tr>
       {perfiles && (

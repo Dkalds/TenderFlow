@@ -118,11 +118,13 @@ Cambiar la contraseña en el panel del proveedor y actualizar la variable en Ren
 y en GitHub Secrets. No admite dos a la vez: hasta el redespliegue, la API usa sus
 alternativas en memoria.
 
-Los dos valores de GitHub Secrets son los mismos que los de Render (servicio de la API →
-Environment). Un `REDIS_URL` de desarrollo (`localhost`) en GitHub no rompe nada a la vista:
-el gasto de IA de `pliegos.yml` deja de acumular y sus topes no frenan. Para corregirlo, con
-los valores copiados de Render (cada orden pide el suyo sin mostrarlo; la dirección tiene que
-ser la pública, `rediss://`, porque GitHub no ve la red interna de Render):
+En GitHub son opcionales. El tope del gasto de IA no depende de ellos: consta también en
+Postgres (`gasto_ia_diario`, [COSTES §5](COSTES.md#5-llm)). Sin ellos, o con un `REDIS_URL` de
+desarrollo (`localhost`), `pliegos.yml` no deja hechos los resúmenes de las licitaciones: cada
+uno se hace cuando alguien lo pide. Para tenerlos hace falta además
+`RESUMEN_PREGEN_ENABLED`, apagado por defecto. Los dos valores son los de Render (servicio
+de la API → Environment); cada orden pide el suyo sin mostrarlo, y la dirección tiene que ser
+la pública, `rediss://`, porque GitHub no ve la red interna de Render:
 
 ```bash
 gh secret set REDIS_URL --repo dkalds/tenderflow
@@ -130,8 +132,7 @@ gh secret set REDIS_PASSWORD --repo dkalds/tenderflow
 ```
 
 Se comprueba en la pasada siguiente de `pliegos.yml`: el log no trae
-`llm_budget_redis_error_fallback_memory` y `documentos_embeddings_job_done` dice
-`presupuesto_compartido: True`.
+`llm_budget_redis_error_fallback_memory`.
 
 ### Proveedores de LLM
 
