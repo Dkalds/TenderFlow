@@ -11,6 +11,7 @@ type Control = Schemas["ControlOferta"];
 export const ETIQUETA = "text-tf-meta block min-w-0 space-y-1 font-medium";
 // Casillas nativas y no el `Checkbox` de la casa: el formulario se lee con `FormData`.
 export const CASILLA = "accent-primary h-4 w-4 flex-none";
+export const SELECTOR = "border-input bg-card text-tf-body h-9 w-full rounded-md border px-2 font-normal max-md:h-11";
 
 export function ListaRevision({ titulo, items, bloquea }: { titulo: string; items: string[]; bloquea?: boolean }) {
   if (items.length === 0) return null;
@@ -47,11 +48,7 @@ export function Documento({
   return (
     <label className={ETIQUETA}>
       {titulo}
-      <select
-        className="border-input bg-card text-tf-body h-9 w-full rounded-md border px-2 font-normal max-md:h-11"
-        name={nombre ?? `evidencia:${clave}`}
-        defaultValue={elegido ?? ""}
-      >
+      <select className={SELECTOR} name={nombre ?? `evidencia:${clave}`} defaultValue={elegido ?? ""}>
         <option value="">Sin vincular</option>
         {control.adjuntos.map((a) => (
           <option key={a.id} value={a.id}>

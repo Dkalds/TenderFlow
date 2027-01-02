@@ -5749,6 +5749,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pursuits/adjuntos/{attachment_id}/revision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Adjunto Revision
+         * @description Pide revisar el documento contra su pliego antes de presentarlo.
+         *
+         *     Responde `estado: "pendiente"`: lo lee el worker. El resultado queda en el
+         *     adjunto y sale en `GET /pursuits/{id}/kit/control`.
+         */
+        post: operations["post_adjunto_revision_api_v1_pursuits_adjuntos__attachment_id__revision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pursuits/agenda": {
         parameters: {
             query?: never;
@@ -7630,6 +7653,7 @@ export interface components {
              * @default false
              */
             caducado: boolean;
+            documento?: components["schemas"]["RevisionDocumento"] | null;
             /** Id */
             id: number;
             /** Nombre */
@@ -9349,6 +9373,16 @@ export interface components {
             valor: number | null;
         };
         /**
+         * CitaDocumento
+         * @description Una frase literal del documento propio.
+         */
+        CitaDocumento: {
+            /** Cita */
+            cita: string;
+            /** Pagina */
+            pagina?: number | null;
+        };
+        /**
          * CitaDuda
          * @description Una de las partes de la contradicción.
          */
@@ -10573,6 +10607,11 @@ export interface components {
             /** Huella */
             huella: string;
             /**
+             * Ia Documentos
+             * @default false
+             */
+            ia_documentos: boolean;
+            /**
              * Pendiente Segunda
              * @default false
              */
@@ -10852,6 +10891,26 @@ export interface components {
             ficha?: components["schemas"]["Ficha"] | null;
             /** Pasos */
             pasos?: components["schemas"]["Ficha"][];
+        };
+        /**
+         * CriterioDocumento
+         * @description Un criterio de juicio de valor y dónde lo trata el documento.
+         */
+        CriterioDocumento: {
+            cita?: components["schemas"]["CitaDocumento"] | null;
+            /**
+             * Con Ia
+             * @default false
+             */
+            con_ia: boolean;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "tratado" | "dudoso" | "no_encontrado";
+            /** Nombre */
+            nombre: string;
+            pliego?: components["schemas"]["EvidenceRef"] | null;
         };
         /**
          * CriterioOficial
@@ -14059,6 +14118,35 @@ export interface components {
             subir_a?: number | null;
             /** Termino */
             termino: string;
+        };
+        /**
+         * HallazgoDocumento
+         * @description Algo que mirar antes de firmar, con dónde está.
+         */
+        HallazgoDocumento: {
+            /** Citas */
+            citas?: components["schemas"]["CitaDocumento"][];
+            /**
+             * Comprobacion
+             * @enum {string}
+             */
+            comprobacion: "sobre" | "extension" | "formato" | "criterios" | "restos" | "lectura";
+            /** Detalle */
+            detalle: string;
+            /**
+             * Gravedad
+             * @enum {string}
+             */
+            gravedad: "exclusion" | "puntos" | "revisar" | "dato";
+            /**
+             * Mas
+             * @default 0
+             */
+            mas: number;
+            /** Pliego */
+            pliego?: components["schemas"]["EvidenceRef"][];
+            /** Titulo */
+            titulo: string;
         };
         /** HealthResponse */
         HealthResponse: {
@@ -21290,6 +21378,23 @@ export interface components {
             /** Resueltas */
             resueltas: number[];
         };
+        /**
+         * RevisarDocumentoIn
+         * @description Cómo revisar el documento.
+         */
+        RevisarDocumentoIn: {
+            /**
+             * Con Ia
+             * @default false
+             */
+            con_ia: boolean;
+            /**
+             * Sobre
+             * @default juicio_valor
+             * @enum {string}
+             */
+            sobre: "juicio_valor" | "formulas";
+        };
         /** RevisionAnterior */
         RevisionAnterior: {
             /** Actor User Id */
@@ -21334,6 +21439,54 @@ export interface components {
              * @description Duplicados: true confirma el par (la fila se esconde de listados y métricas), false lo rechaza (vuelve a contar). Órganos: true fusiona la grafía con el candidato, false crea un órgano propio. Reportes: true da la razón a quien reportó (el dato estaba mal y ya está corregido), false dice que el dato coincide con la fuente.
              */
             aceptar: boolean;
+        };
+        /**
+         * RevisionDocumento
+         * @description La última revisión de un adjunto. Va atada a su fichero: otra versión es otro adjunto.
+         */
+        RevisionDocumento: {
+            /**
+             * Base
+             * @default
+             */
+            base: string;
+            /**
+             * Con Ia
+             * @default false
+             */
+            con_ia: boolean;
+            /**
+             * Creada At
+             * Format: date-time
+             */
+            creada_at: string;
+            /** Criterios */
+            criterios?: components["schemas"]["CriterioDocumento"][];
+            /** Error */
+            error?: string | null;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "pendiente" | "hecha" | "error";
+            /** Hallazgos */
+            hallazgos?: components["schemas"]["HallazgoDocumento"][];
+            /** Paginas */
+            paginas?: number | null;
+            /**
+             * Revisar
+             * @default false
+             */
+            revisar: boolean;
+            /** Sha256 */
+            sha256: string;
+            /** Sin Mirar */
+            sin_mirar?: string[];
+            /**
+             * Sobre
+             * @enum {string}
+             */
+            sobre: "juicio_valor" | "formulas";
         };
         /**
          * RevisionNueva
@@ -39252,6 +39405,92 @@ export interface operations {
                 };
             };
             /** @description La cola de indexado no está disponible; el permiso no cambió */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    post_adjunto_revision_api_v1_pursuits_adjuntos__attachment_id__revision_post: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                attachment_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisarDocumentoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionDocumento"];
+                };
+            };
+            /** @description Sin acceso a la organización, o rol de solo lectura */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description No existe, o no es de tu organización */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La organización ya tiene demasiado trabajo en cola */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La cola no está disponible; no se pidió nada */
             503: {
                 headers: {
                     [name: string]: unknown;

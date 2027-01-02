@@ -695,6 +695,13 @@
       "status": "201"
     },
     {
+      "fixture": "pursuit-adjunto-revision.json",
+      "method": "POST",
+      "path": "/api/v1/pursuits/adjuntos/{attachment_id}/revision",
+      "kind": "response",
+      "status": "202"
+    },
+    {
       "fixture": "pursuit-adjuntos-politica.json",
       "method": "GET",
       "path": "/api/v1/pursuits/adjuntos/politica",
