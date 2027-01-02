@@ -101,6 +101,20 @@ def test_pyme_sale_del_contrato_mas_reciente_que_lo_diga(gana, propuesta):
     assert propuesta(nif=NIF)["es_pyme"] is False
 
 
+def test_pyme_con_lotes_de_varios_anios_manda_el_ultimo_que_lo_diga(gana, empresa_id, propuesta):
+    """Un acuerdo marco de hace años puede ser también lo último que ha ganado."""
+    gana("P-MARCO", "SAP", anio=ANIO - 5, es_pyme=1)
+    gana("P-ENTRE", "SAP", anio=ANIO - 3, es_pyme=1)
+    sembrar_adjudicacion(
+        "P-MARCO",
+        "ACME LOTE 2",
+        empresa_id=empresa_id,
+        fecha_adjudicacion=f"{ANIO - 1}-06-01",
+        es_pyme=0,
+    )
+    assert propuesta(nif=NIF)["es_pyme"] is False
+
+
 def test_si_ninguno_dice_si_es_pyme_no_se_sabe(gana, propuesta):
     gana("P-1", "SAP")
     assert propuesta(nif=NIF)["es_pyme"] is None

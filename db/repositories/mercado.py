@@ -138,8 +138,9 @@ class ContratoDeEmpresa(TypedDict):
     presupuesto: float | None
     adjudicado: float
     fecha: str | None
-    #: 0 o 1, de su adjudicación más reciente que lo diga.
+    #: 0 o 1, de su adjudicación más reciente que lo diga, y la fecha de esa.
     es_pyme: int | None
+    fecha_pyme: str | None
 
 
 class Alcance(NamedTuple):
@@ -783,7 +784,8 @@ def contratos_de_empresa(alcance: Alcance) -> list[ContratoDeEmpresa]:
                    COALESCE(SUM(a.importe_adjudicado), 0) AS adjudicado,
                    MIN(a.fecha_adjudicacion) FILTER (WHERE a.fecha_adjudicacion >= %s) AS fecha,
                    (ARRAY_AGG(a.es_pyme ORDER BY a.fecha_adjudicacion DESC NULLS LAST)
-                        FILTER (WHERE a.es_pyme IS NOT NULL))[1] AS es_pyme
+                        FILTER (WHERE a.es_pyme IS NOT NULL))[1] AS es_pyme,
+                   MAX(a.fecha_adjudicacion) FILTER (WHERE a.es_pyme IS NOT NULL) AS fecha_pyme
             FROM adjudicaciones a
             {_LICITACION_DE_CADA_ADJUDICACION}
             WHERE {where}

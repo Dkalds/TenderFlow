@@ -139,7 +139,7 @@ def _es_pyme(contratos: list[ContratoDeEmpresa]) -> bool | None:
     lo_dicen = [c for c in contratos if c["es_pyme"] is not None]
     if not lo_dicen:
         return None
-    return bool(max(lo_dicen, key=lambda c: c["fecha"] or "")["es_pyme"])
+    return bool(max(lo_dicen, key=lambda c: c["fecha_pyme"] or "")["es_pyme"])
 
 
 def _referencias(contratos: list[ContratoDeEmpresa]) -> list[OrganizationReferencia]:
