@@ -329,7 +329,8 @@ test.describe("Licitaciones: «seleccionar todas»", () => {
       await expect(todas).toBeVisible();
       await expect(todas).toBeInViewport({ ratio: 1 });
       await todas.click();
-      await expect(page.getByText(`${await casillas(page).count()} seleccionadas`)).toBeVisible();
+      const barra = page.getByRole("group", { name: "Selección" });
+      await expect(barra.getByText(`${await casillas(page).count()} seleccionadas`)).toBeVisible();
       await expect(todas).toHaveAttribute("aria-checked", "true");
       await expectBasicAccessibility(page);
     });

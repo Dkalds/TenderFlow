@@ -132,7 +132,14 @@ export function AvisosEnPlazo({ mesa }: { mesa: Mesa }) {
           {mesa.faltan.some((columna) => filtrada(mesa.estado.filtros, columna))
             ? "La lista está sin ese filtro."
             : "Están todas las licitaciones, sin ese dato."}{" "}
-          <Accion onClick={mesa.reintentar}>Reintentar</Accion>
+          <Accion
+            onClick={() => {
+              enfocarTitular();
+              mesa.reintentar();
+            }}
+          >
+            Reintentar
+          </Accion>
         </FranjaAviso>
       )}
       {mesa.volverABuscar && (

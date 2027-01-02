@@ -1,12 +1,30 @@
 "use client";
 
-import { startTransition, useCallback, useState } from "react";
+import { startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
 import { useModoInspector } from "../../radar/_hooks/use-media-query";
+import { enfocarCursor } from "../_lib/foco";
 import { PARAMETRO_FICHA } from "../_lib/prefetch";
 import { useFichaCompleta } from "./use-ficha-completa";
 import { useTriajeResumen } from "./use-triaje-resumen";
+
+/** Al entrar en la ficha o salir de ella se quita lo que tenía el foco: sin esto se queda en `body`. */
+function useFocoDeLaFicha(ahora: { modo: string; detailId: string | null; completa: boolean }) {
+  const { modo, detailId, completa } = ahora;
+  const antes = useRef(ahora);
+  useEffect(() => {
+    const previo = antes.current;
+    antes.current = { modo, detailId, completa };
+    // Al cargar la página el modo pasa del que supone el servidor al de verdad: ahí no se ha salido de nada.
+    if (previo.modo !== modo || document.activeElement !== document.body) return;
+    if (completa && !previo.completa) {
+      document.querySelector<HTMLElement>("[data-ficha-completa]")?.focus({ preventScroll: true });
+    } else if ((previo.detailId && !detailId) || (previo.completa && !completa)) {
+      enfocarCursor({ preventScroll: true });
+    }
+  }, [modo, detailId, completa]);
+}
 
 /** La licitación abierta y cómo se entra y se sale de ella. Lo pinta `DetalleEspacio`. */
 export function useFichaEnPantalla() {
@@ -21,6 +39,7 @@ export function useFichaEnPantalla() {
   const dejarDeComparar = useCallback(() => startTransition(() => setComparando(false)), []);
   const modo = useModoInspector();
   const ficha = useFichaCompleta({ modo, detailId });
+  useFocoDeLaFicha({ modo, detailId, completa: ficha.activa });
 
   // La intención del correo es de la ficha con la que se llegó: otra no la hereda.
   const openDetail = useCallback(

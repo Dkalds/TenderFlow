@@ -35,13 +35,14 @@ function OpcionesLectura() {
 
 /**
  * Qué columnas se ven y en qué orden, y cómo se leen. «Licitación» va siempre la primera;
- * con la ficha al lado las columnas son fijas y solo queda lo segundo.
+ * con la ficha al lado puede que no estén todas `enTabla`.
  */
-export function MenuColumnas({ mesa, fijas }: { mesa: Mesa; fijas: boolean }) {
+export function MenuColumnas({ mesa, enTabla }: { mesa: Mesa; enTabla: readonly Columna[] }) {
   const { estado, cambiar } = mesa;
   const { columnas, plazo } = estado;
   const deEntrada = DE_ENTRADA[plazo].columnas;
-  const fuera = noCaben(estado);
+  const porLaFicha = columnas.filter((c) => !enTabla.includes(c));
+  const enTableta = noCaben(estado);
   const mover = (columna: Columna, hacia: -1 | 1) => {
     const i = columnas.indexOf(columna);
     const nuevas = [...columnas];
@@ -61,7 +62,6 @@ export function MenuColumnas({ mesa, fijas }: { mesa: Mesa; fijas: boolean }) {
       {NOMBRE_COLUMNA[columna]}
     </label>
   );
-  if (fijas) return <OpcionesLectura />;
   return (
     <div>
       <OpcionesLectura />
@@ -74,12 +74,24 @@ export function MenuColumnas({ mesa, fijas }: { mesa: Mesa; fijas: boolean }) {
           </Button>
         )}
       </div>
+      {porLaFicha.length > 0 && (
+        <p className="text-tf-meta text-muted-foreground px-2 pb-2">
+          Con la ficha al lado no caben todas. Al cerrarla vuelven.
+        </p>
+      )}
       <ul>
         {columnas.map((columna, i) => (
           <li key={columna} className="hover:bg-accent flex items-center gap-1 rounded-md pr-1 pl-2">
             {casilla(columna, true)}
-            {fuera.includes(columna) && (
-              <span className="text-tf-meta text-muted-foreground flex-none lg:hidden">No cabe aquí</span>
+            {(porLaFicha.includes(columna) || enTableta.includes(columna)) && (
+              <span
+                className={cn(
+                  "text-tf-meta text-muted-foreground flex-none",
+                  !porLaFicha.includes(columna) && "lg:hidden",
+                )}
+              >
+                No cabe aquí
+              </span>
             )}
             <Button
               variant="ghost"

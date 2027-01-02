@@ -30,13 +30,13 @@ test("un permalink inexistente no rompe la página", async ({ page }) => {
   await page.goto(`/detalle?lic=${ID_INEXISTENTE}`);
 
   await expect(page).toHaveURL(new RegExp(`lic=${ID_INEXISTENTE}`));
-  // La lista ya está pintada y el 404 de la ficha ya ha llegado: antes de eso,
-  // la ausencia del panel se cumpliría sola.
   await expect(page.getByRole("row").filter({ hasText: SEED_LICITACION.titulo })).toBeVisible({ timeout: 20000 });
   expect((await fichaPedida).status()).toBe(404);
   // Deja acabar lo que salga tras ese 404: un error suyo también cuenta (`base.ts`).
   await page.waitForLoadState("networkidle");
-  // Un panel abierto sería señal de que ignora el parámetro y muestra la
-  // primera fila que encuentre.
-  await expect(page.getByRole("complementary", { name: "Ficha de la licitación" })).toHaveCount(0);
+  // El panel habla de la pedida: otro título sería señal de que ignora el parámetro y
+  // muestra la primera fila que encuentre.
+  const ficha = page.getByRole("complementary", { name: "Ficha de la licitación" });
+  await expect(ficha.getByRole("alert")).toContainText("No se pudo cargar la licitación");
+  await expect(ficha.getByRole("heading")).toHaveText([ID_INEXISTENTE]);
 });

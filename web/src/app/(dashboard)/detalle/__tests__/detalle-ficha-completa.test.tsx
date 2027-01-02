@@ -166,5 +166,7 @@ describe("DetalleFichaCompleta", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("No se pudo cargar la licitación");
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(onReintentar).toHaveBeenCalledOnce();
+    // El botón se va al reintentar: el foco, a la ficha, que sigue ahí cuando llega.
+    expect(screen.getByRole("region", { name: "Ficha completa de la licitación" })).toHaveFocus();
   });
 });

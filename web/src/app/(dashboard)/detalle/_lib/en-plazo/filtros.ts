@@ -116,12 +116,19 @@ function medidaEn(lic: Licitacion, m: Magnitud): number | null {
 
 const NINGUNA: ReadonlySet<string> = new Set();
 
+/** `Object.fromEntries` sin una pareja por valor: son cuarenta por fila, y las cerradas, decenas de miles. */
+function porColumna<C extends Columna, T>(columnas: readonly C[], lee: (columna: C) => T): Record<C, T> {
+  const todo = {} as Record<C, T>;
+  for (const columna of columnas) todo[columna] = lee(columna);
+  return todo;
+}
+
 export function aFila(lic: Licitacion, provincias = NINGUNA): Fila {
   return {
     id: lic.id_externo,
     lic,
-    valores: Object.fromEntries(DIMENSIONES.map((d) => [d, valoresEn(lic, d)])) as Fila["valores"],
-    medidas: Object.fromEntries(MAGNITUDES.map((m) => [m, medidaEn(lic, m)])) as Fila["medidas"],
+    valores: porColumna(DIMENSIONES, (d) => valoresEn(lic, d)),
+    medidas: porColumna(MAGNITUDES, (m) => medidaEn(lic, m)),
     cierra: lic.fecha_limite && tieneHora(lic.fecha_limite) ? Date.parse(lic.fecha_limite) : null,
     provincias,
   };

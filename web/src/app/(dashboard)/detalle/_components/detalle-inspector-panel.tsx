@@ -2,9 +2,10 @@
 
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { DetailInspector } from "@/components/detail-inspector";
-import { EsqueletoFicha } from "@/components/ficha/esqueleto-ficha";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import type { ModoInspector } from "../../radar/_hooks/use-media-query";
+import type { Licitacion } from "../_lib/en-plazo/filtros";
+import { DetalleFichaEnCamino } from "./detalle-ficha-en-camino";
 
 /**
  * Dónde vive la ficha de la licitación, según el ancho.
@@ -27,26 +28,39 @@ import type { ModoInspector } from "../../radar/_hooks/use-media-query";
  */
 export function DetalleInspectorPanel({
   modo,
+  idExterno,
+  fila,
   licitacion,
-  cargando,
+  error,
+  onReintentar,
   onClose,
   onExpandir,
 }: {
   modo: ModoInspector;
+  /** La abierta, haya llegado o no su ficha. */
+  idExterno: string | null;
+  fila: Licitacion | undefined;
   licitacion: LicitacionDetail | null;
-  /** Hay una ficha abierta que aún no ha llegado: el panel se queda y la espera. */
-  cargando: boolean;
+  error: unknown;
+  onReintentar: () => void;
   onClose: () => void;
   onExpandir: () => void;
 }) {
-  if (!licitacion && !cargando) return null;
-
-  // Como en el Radar, una ficha por expediente: así el scroll y el «Preguntar»
-  // pendiente no pasan a la siguiente.
-  const ficha = licitacion ? (
+  if (!idExterno) return null;
+  const cuerpo = licitacion ? (
+    // Como en el Radar, una ficha por expediente: así el scroll y el «Preguntar» pendiente no
+    // pasan a la siguiente.
     <DetailInspector key={licitacion.id_externo} licitacion={licitacion} onClose={onClose} onExpandir={onExpandir} />
   ) : (
-    <EsqueletoFicha />
+    <DetalleFichaEnCamino
+      // Otra al fallar y al reintentar: así recoge el foco del botón que se quita.
+      key={error ? "caida" : "en-camino"}
+      idExterno={idExterno}
+      fila={fila}
+      error={error}
+      onReintentar={onReintentar}
+      onClose={onClose}
+    />
   );
 
   if (modo === "sheet") {
@@ -67,11 +81,11 @@ export function DetalleInspectorPanel({
           }}
         >
           <SheetTitle className="sr-only">Ficha de la licitación</SheetTitle>
-          {ficha}
+          {cuerpo}
         </SheetContent>
       </Sheet>
     );
   }
 
-  return <div className="hidden w-[clamp(30rem,40vw,46rem)] flex-none xl:flex">{ficha}</div>;
+  return <div className="hidden w-[clamp(30rem,40vw,46rem)] flex-none xl:flex">{cuerpo}</div>;
 }

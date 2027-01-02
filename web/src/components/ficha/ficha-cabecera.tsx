@@ -66,7 +66,13 @@ export function FichaEstado({ licitacion: l, className }: { licitacion: Licitaci
 }
 
 /** Quién licita y dónde, justo bajo el título. */
-export function FichaOrgano({ licitacion: l, className }: { licitacion: LicitacionDetail; className?: string }) {
+export function FichaOrgano({
+  licitacion: l,
+  className,
+}: {
+  licitacion: Partial<Pick<LicitacionDetail, "organo_contratacion" | "provincia" | "ccaa">>;
+  className?: string;
+}) {
   const lugar = [l.provincia, l.ccaa].filter(Boolean).join(", ");
   if (!l.organo_contratacion && !lugar) return null;
   return (

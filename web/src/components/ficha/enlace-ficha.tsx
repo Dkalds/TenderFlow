@@ -47,6 +47,11 @@ export function useFichaFlotante() {
   return useQueryState(PARAMETRO_FICHA_FLOTANTE, parseAsString.withOptions({ history: "push", shallow: true }));
 }
 
+/** Un clic en un enlace que es del navegador: otra pestaña, otra ventana o descargar. */
+export function esDelNavegador(evento: React.MouseEvent): boolean {
+  return evento.button !== 0 || evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey;
+}
+
 /**
  * El `onClick` de un enlace a `rutaFicha(id)`: el clic normal abre el panel; el
  * que lleva modificador o botón central sigue al `href`, y en `/detalle` el
@@ -54,8 +59,7 @@ export function useFichaFlotante() {
  * (`EnlaceIr`); los demás usan `EnlaceFicha`.
  */
 export function alPulsarFicha(evento: React.MouseEvent, idExterno: string) {
-  const conModificador = evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey;
-  if (evento.defaultPrevented || evento.button !== 0 || conModificador) return;
+  if (evento.defaultPrevented || esDelNavegador(evento)) return;
   if (window.location.pathname === "/detalle") return;
   evento.preventDefault();
   abrirFicha(idExterno);
