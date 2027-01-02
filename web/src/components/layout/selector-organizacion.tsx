@@ -5,13 +5,9 @@ import { useActiveOrganizationId, useOrganizations, useOrganizationStore } from 
 import { ROLE_LABELS } from "@/app/(dashboard)/equipo/_lib/etiquetas";
 
 /**
- * Selector de la organización activa: el del menú de cuenta (`console-rail.tsx`) y el
- * de la cabecera de Equipo, que con `alCambiar` puede preguntar antes.
- *
- * Módulo propio para cargarlo al abrir el menú: es el único `Select` del marco
- * del dashboard, y con él Radix Select (19 KB sin comprimir) viajaba en el
- * First Load de todas las pantallas para un control que vive dentro de un menú
- * cerrado.
+ * Selector de la organización activa en la cabecera de Equipo, que con
+ * `alCambiar` puede preguntar antes. En el menú de cuenta se elige con las
+ * opciones del propio menú (`menu-cuenta.tsx`).
  */
 export function SelectorOrganizacion({
   alCambiar = (cambiar) => cambiar(),

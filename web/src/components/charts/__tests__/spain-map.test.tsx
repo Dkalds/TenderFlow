@@ -48,6 +48,19 @@ describe("SpainMap", () => {
     expect(fuera.getAttribute("class")).not.toMatch(/(^|\s)opacity-35/);
   });
 
+  it("rodea las elegidas y la enfocada, también las ciudades autónomas, que son círculos", () => {
+    const { container } = render(
+      <SpainMap data={DATA} activas={new Set(["Galicia", "Ceuta"])} onCcaaClick={vi.fn()} />,
+    );
+    const grosores = () =>
+      [...container.querySelectorAll("g.stroke-foreground > *")].map(
+        (c) => `${c.tagName} ${c.getAttribute("stroke-width")}`,
+      );
+    expect(grosores()).toEqual(["path 3", "circle 3"]);
+    fireEvent.focus(screen.getByRole("button", { name: /^Melilla/ }));
+    expect(grosores()).toEqual(["path 3", "circle 3", "circle 5"]);
+  });
+
   it("al enfocar una comunidad enseña su cifra entera", () => {
     render(<SpainMap data={DATA} metric="Importe" onCcaaClick={vi.fn()} />);
     fireEvent.focus(screen.getByRole("button", { name: /^Galicia/ }));

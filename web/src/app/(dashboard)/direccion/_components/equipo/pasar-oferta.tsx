@@ -127,7 +127,7 @@ export function PasarOferta({
             <Link
               key={oferta.pursuit_id}
               href={`/oportunidades/${oferta.pursuit_id}#tareas-oferta`}
-              className="diana-tactil max-w-full truncate underline underline-offset-2 hover:decoration-2"
+              className="max-w-full truncate underline underline-offset-2 hover:decoration-2 pointer-coarse:py-2.5"
             >
               {unica ? oferta.titulo : `${nombreOferta(oferta)}, ${formatNumber(oferta.horas)} h`}
             </Link>

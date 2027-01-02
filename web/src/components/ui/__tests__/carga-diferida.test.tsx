@@ -44,6 +44,24 @@ describe("Diferido", () => {
     expect(await real()).toHaveAttribute("data-con", "puntero");
   });
 
+  it("si llega con el botón apretado, espera al clic en vez de perderlo", async () => {
+    const provisional = montar("clic");
+    fireEvent.pointerEnter(provisional);
+    fireEvent.pointerDown(provisional, { button: 0 });
+    await act(async () => void (await cargar()));
+    expect(provisional).toBeInTheDocument();
+    fireEvent.click(provisional, { detail: 1 });
+    expect(await real()).toHaveAttribute("data-con", "puntero");
+  });
+
+  it("si se suelta fuera, no abre", async () => {
+    const provisional = montar("clic");
+    fireEvent.pointerDown(provisional, { button: 0 });
+    fireEvent.pointerEnter(provisional);
+    fireEvent.pointerLeave(provisional);
+    expect(await real()).toHaveAttribute("data-abierto", "false");
+  });
+
   it("si el provisional tenía el foco, lo recoge el real", async () => {
     const provisional = montar();
     act(() => provisional.focus());

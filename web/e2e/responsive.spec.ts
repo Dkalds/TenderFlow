@@ -675,6 +675,18 @@ test.describe("Tableta horizontal (1024×768)", () => {
 test.describe("Portátil (1366×768)", () => {
   test.use({ viewport: { width: 1366, height: 768 } });
 
+  test("el rail enseña todos los destinos sin desplazarlo", async ({ page }) => {
+    // Lo que le queda a la página en un portátil de 768 con las barras del navegador.
+    await page.setViewportSize({ width: 1366, height: 660 });
+    await page.goto("/mi-watchlist");
+    const destinos = page.getByRole("navigation", { name: "Espacios" }).getByRole("link");
+    await expect(destinos.filter({ hasText: "Equipo" })).toBeVisible();
+    for (const destino of await destinos.all()) {
+      await expect(destino).toBeInViewport({ ratio: 1 });
+      expect((await destino.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+    }
+  });
+
   test("las acciones del inspector del Radar caben en su columna y no alargan el documento", async ({ page }) => {
     await page.goto("/radar");
     // La franja de primer uso del ámbito (`ambito-intro.tsx`) suma su propio

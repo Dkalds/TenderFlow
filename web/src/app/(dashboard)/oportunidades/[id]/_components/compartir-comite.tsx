@@ -125,7 +125,7 @@ export function CompartirComite({ pursuitId }: { pursuitId: number }) {
           Compartir dossier
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[340px] space-y-3">
+      <PopoverContent aria-label="Compartir dossier" align="end" className="w-[340px] space-y-3">
         {abierto && <CompartirComiteContenido pursuitId={pursuitId} />}
       </PopoverContent>
     </Popover>

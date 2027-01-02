@@ -89,15 +89,19 @@ export function MapaEspana({
   valores,
   region,
   resaltada,
+  elegidas,
 }: {
   /** Valor por comunidad, con el nombre del mapa (`nombreEnMapa`). */
   valores: ReadonlyMap<string, number>;
   /** Envuelve cada comunidad: un botón que filtra, un enlace o solo un `<g>`. */
   region: (nombre: string, valor: number | undefined, dibujo: ReactNode) => ReactNode;
+  /** La del puntero o el foco. */
   resaltada?: string | null;
+  /** Las del filtro: su borde las distingue, que el tono de relleno ya dice la cifra. */
+  elegidas?: ReadonlySet<string>;
 }) {
   const clase = clasesPorCuantil(valores.values());
-  const contornoResaltado = CONTORNOS_CCAA.find((c) => c.nombre === resaltada);
+  const grosor = (nombre: string) => (nombre === resaltada ? 5 : elegidas?.has(nombre) ? 3 : 0);
 
   return (
     <svg viewBox={VIEWBOX_ESPANA} className="block h-auto w-full">
@@ -147,14 +151,15 @@ export function MapaEspana({
         );
       })}
       {/* Encima de todas: el borde de una comunidad lo taparían sus vecinas. */}
-      {contornoResaltado && (
-        <path
-          d={contornoResaltado.d}
-          className="stroke-foreground pointer-events-none fill-none"
-          strokeWidth={3}
-          strokeLinejoin="round"
-        />
-      )}
+      <g className="stroke-foreground pointer-events-none fill-none" strokeLinejoin="round">
+        {CONTORNOS_CCAA.map(
+          ({ nombre, d }) => grosor(nombre) > 0 && <path key={nombre} d={d} strokeWidth={grosor(nombre)} />,
+        )}
+        {CIUDADES_AUTONOMAS.map(
+          ({ nombre, x, y }) =>
+            grosor(nombre) > 0 && <circle key={nombre} cx={x} cy={y} r={10} strokeWidth={grosor(nombre)} />,
+        )}
+      </g>
     </svg>
   );
 }

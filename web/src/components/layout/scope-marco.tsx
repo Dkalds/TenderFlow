@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
  * hermano de la barra, y nunca pasa por debajo de ella. El corte con lo que se
  * desplaza lo dibuja el borde de scroll (`scroll-edge.tsx`).
  */
-const CABECERA = "@container/barra flex h-[52px] flex-none items-center gap-2 bg-background max-md:h-12";
+const CABECERA = "@container/barra flex h-13 flex-none items-center gap-2 bg-background max-md:h-12";
 
 /** La caja de la barra de ámbito: su fila, lo que cuelga de ella y el borde con lo que se desplaza. */
 export function MarcoAmbito({
