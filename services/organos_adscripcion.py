@@ -75,8 +75,6 @@ _VARIOS_TEMAS_RE = re.compile(
     r"|departamento?|ministerio|concejal(?:ia)?|area de gobierno|ayuntamiento|ajuntament|concello"
     r"|alcaldia|junta de gobierno|diputacion|cabildo|medio ?ambiente|medi ambient|residuos|residus"
     r"|serveis|recerca|investigacion(?:es)?|universitari[ao])\b"
-    # Una enumeración: «Dirección General de Industria, Energía y Minas».
-    r"|,(?: \w+){1,2} [yie] "
 )
 #: Departamentos que juntan investigación y universidades: de ellos cuelgan centros
 #: que no son educación (el CSIC, los institutos de «Recerca i Universitats»).
