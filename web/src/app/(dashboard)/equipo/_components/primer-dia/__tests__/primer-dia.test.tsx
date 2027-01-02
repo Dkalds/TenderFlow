@@ -1,6 +1,8 @@
 /** El primer día: de un NIF a una empresa creada, con lo que ha ganado y con su gente (CU-53). */
+import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { dejarNif } from "@/components/onboarding/nif-de-entrada";
 import { type Organization, useActiveOrganizationId, useOrganizations } from "@/hooks/use-organization";
 import { useOrganizationStore } from "@/lib/organization-store";
 import { conProveedores } from "@/test/proveedores";
@@ -378,6 +380,35 @@ describe("con quién trabajas", () => {
     await titular("Tu equipo ya está en marcha. Invita a alguien cuando quieras.");
     await pulsar(/^Completa lo que falta/);
     await waitFor(() => expect(document.getElementById("nueva-organizacion")).not.toBeInTheDocument());
+  });
+});
+
+describe("con el NIF que se dejó en Resumen", () => {
+  it("busca sola, una vez, y cuenta que empezó allí", async () => {
+    dejarNif(NIF);
+    render(
+      <React.StrictMode>
+        <Pantalla />
+      </React.StrictMode>,
+      { wrapper: conProveedores() },
+    );
+    await titular(/^¿Es esta tu empresa\?/);
+    expect(pedidas(fetchMock, "propuesta")).toEqual([`${PROPUESTA}?nif=${NIF}`]);
+    await pulsar("Sí, es mi empresa");
+    await titular(/¿Con quién trabajas\?/);
+    expect(registrarEvento).toHaveBeenCalledExactlyOnceWith(
+      "perfil_configurado",
+      expect.objectContaining({ alta_desde: "resumen" }),
+    );
+  });
+
+  it("volver a entrar empieza de cero", async () => {
+    dejarNif(NIF);
+    const { unmount } = pintar();
+    await titular(/^¿Es esta tu empresa\?/);
+    unmount();
+    pintar();
+    expect(await screen.findByLabelText("NIF")).toHaveValue("");
   });
 });
 

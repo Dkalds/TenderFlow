@@ -1,16 +1,6 @@
 /** El primer día: de un NIF a una empresa con su nombre, sus papeles y su gente. */
-import { esNifValido } from "@/lib/legal-placeholder";
 import { formatCompactCurrency, formatNumber } from "@/lib/utils";
 import type { ResultadoInvitar } from "../_hooks/use-invitations";
-
-/** El NIF como lo guarda el servidor, o `null` si no puede ser uno. */
-export function nifLimpio(texto: string): string | null {
-  const nif = texto
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "")
-    .replace(/^ES(?=.{9}$)/, "");
-  return esNifValido(nif) ? nif : null;
-}
 
 export const contratosEnTexto = (n: number): string => (n === 1 ? "1 contrato" : `${formatNumber(n)} contratos`);
 

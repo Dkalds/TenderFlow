@@ -3,6 +3,7 @@
 /** Lo que pide la ficha blanca de El primer día en cada paso. */
 import * as React from "react";
 import Link from "next/link";
+import { NIF_NO_CUADRA, nifLimpio } from "@/components/onboarding/nif-de-entrada";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -12,7 +13,6 @@ import { useFormCorreos } from "../../_hooks/use-form-correos";
 import type { Invitadas } from "../../_hooks/use-invitations";
 import type { PrimerDiaEnCurso } from "../../_hooks/use-primer-dia";
 import { sumarInvitadas } from "../../_lib/correos";
-import { nifLimpio } from "../../_lib/primer-dia";
 import { CampoCorreos } from "../personas/campo-correos";
 import { ENLACE } from "../personas/ficha-persona";
 
@@ -24,7 +24,7 @@ export function PasoNif({ dia }: { dia: PrimerDiaEnCurso }) {
   const buscar = (evento: React.FormEvent) => {
     evento.preventDefault();
     const nif = nifLimpio(texto);
-    setError(nif ? null : "Ese NIF no cuadra. Revisa que esté entero.");
+    setError(nif ? null : NIF_NO_CUADRA);
     if (nif) dia.buscar(nif);
   };
   const fallo = error ?? (dia.noSePudoBuscar ? "No se pudo buscar. Inténtalo otra vez." : null);

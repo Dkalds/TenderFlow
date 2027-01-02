@@ -1,15 +1,5 @@
 import { expect, it } from "vitest";
-import { comoQueda, loGanado, nifLimpio } from "../primer-dia";
-
-it.each([
-  [" b-12.345.674 ", "B12345674"],
-  ["ESB12345674", "B12345674"],
-  ["B12345675", null],
-  ["B1234567", null],
-  ["", null],
-])("el NIF «%s» se busca como %s", (escrito, limpio) => {
-  expect(nifLimpio(escrito)).toBe(limpio);
-});
+import { comoQueda, loGanado } from "../primer-dia";
 
 it.each([
   // También si ha ganado otros: que no los veamos de tecnología no es que no haya ganado nada.

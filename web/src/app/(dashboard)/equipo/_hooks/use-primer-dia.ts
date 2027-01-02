@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
+import { nifDejado, olvidarNif } from "@/components/onboarding/nif-de-entrada";
 import { type Organization, useCreateOrganization } from "@/hooks/use-organization";
 import { useOrganizationSettings } from "@/hooks/use-organization-settings";
-import { registrarEvento } from "@/lib/analytics";
+import { type EventosProducto, registrarEvento } from "@/lib/analytics";
 import { usePropuestaPorNif } from "../../mi-perfil/_hooks/use-propuesta";
 import { ponerAncla } from "../_lib/ancla";
 import { loConfirmado, type Marcas, reconocidaPor } from "../_lib/confirmar";
@@ -28,9 +29,12 @@ interface Estado {
   /** Dejó marcada alguna tecnología. */
   vende: boolean;
   invitadas: Invitadas | null;
+  /** Dónde se le preguntó el NIF. */
+  desde: EventosProducto["perfil_configurado"]["alta_desde"];
 }
 
 const INICIO: Estado = {
+  desde: "equipo",
   nif: null,
   escrito: "",
   sinContratos: false,
@@ -46,7 +50,12 @@ const INICIO: Estado = {
  * lleva hecho sobrevive a que cambie la organización activa: crearla la cambia.
  */
 export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMarcha) => void) {
-  const [estado, setEstado] = React.useState(INICIO);
+  const [estado, setEstado] = React.useState((): Estado => {
+    const nif = nifDejado();
+    return nif ? { ...INICIO, nif, escrito: nif, desde: "resumen" } : INICIO;
+  });
+  // En un efecto y no al leerlo: StrictMode llama dos veces al inicializador.
+  React.useEffect(olvidarNif, []);
   const cambiar = (nuevo: Partial<Estado>) => setEstado((antes) => ({ ...antes, ...nuevo }));
   const { nif, sinContratos, ocupada, creada, porTraer, invitadas } = estado;
 
@@ -102,7 +111,7 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
       primera_vez: "si",
       nivel: "organizacion",
       alta: reconocidaPor(nif, propuesta),
-      alta_desde: "equipo",
+      alta_desde: estado.desde,
     });
     onMarcha(id);
     // Desde ya: elegir otra mientras se guarda lo suyo también es empezar de cero.
