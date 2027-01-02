@@ -14,8 +14,8 @@ import {
   UNIDAD,
 } from "./calendario";
 import { diaDeNumero, type Tramo } from "./filtros";
-import { NUMERO, numero } from "./frase-cifras";
-import { NEGADO, NIEGA } from "./frase-negacion";
+import { LIMITE_DE, limiteDe, NUMERO, numero } from "./frase-cifras";
+import { NEGADO, NIEGA, noDetras, type Trozo } from "./frase-negacion";
 
 type Fecha = "publicacion" | "cierre" | "adjudicacion";
 
@@ -40,12 +40,13 @@ const laFecha = (trozo: string) => /^.*adjudic[a-z]+ +/.exec(trozo)?.[0].length 
 /**
  * Las fechas del texto, ya sin tildes ni mayúsculas, y lo que queda de él. `hoy`, en días desde
  * 1970. Los cierres miran adelante, y entre las cerradas, atrás: «en enero» es el último que
- * hubo. Lo publicado y lo adjudicado, siempre atrás.
+ * hubo. Lo publicado y lo adjudicado, siempre atrás. `detras`, los «no» de «esta semana no».
  */
 export function leerFechas(
   texto: string,
   hoy: number,
   plazo: Plazo,
+  detras: readonly Trozo[],
 ): {
   resto: string;
   tramos: Partial<Record<Fecha, Tramo>>;
@@ -108,7 +109,8 @@ export function leerFechas(
     for (let visto = trozo.exec(resto); visto; visto = trozo.exec(resto)) {
       const [todo, no, ...grupos] = visto;
       const fin = visto.index + todo.length;
-      [aqui, niega, yaFue, imposible] = [visto.index, Boolean(no), false, false];
+      [aqui, niega] = [visto.index, Boolean(no) || noDetras(texto, fin, detras) > 0];
+      [yaFue, imposible] = [false, false];
       // «Menos las adjudicadas este año a Indra»: el «menos» es de las dos cosas a la vez.
       const deAlguien = niega && /adjudic/.test(todo) && A_ALGUIEN.test(resto.slice(fin));
       const leida = !deAlguien && leer(...grupos);
@@ -173,11 +175,11 @@ export function leerFechas(
   });
   comer(
     `${VERBO}(en |hace |dentro de |de aqui a |antes de )?(no (?=mas|menos))?` +
-      "(?:(mas de|menos de|al menos|minimo|desde|a partir de) )?" +
-      `(?:los |las )?(proxim[oa]s )?${NUMERO} ${UNIDAD}( y medi[oa])?( o mas| o menos)?`,
+      `(?:(${LIMITE_DE}) )?(?:los |las )?(proxim[oa]s )?${NUMERO} ${UNIDAD}( y medi[oa])?( o mas| o menos)?`,
     (verbo, cuando, no, limite, proximos, n, unidad, yMedio, o) => {
       // «De más de 2 años» es lo que dura, «una semana cultural», de lo que trata, y «ejecución de 15 días», otro plazo.
-      const esCierto = (!/^una?$/.test(n) || limite) && !/(?<!plazo )de $/.test(resto.slice(0, aqui));
+      const deOtro = /(?:(?<!plazo )de|ejecucion|duracion|entrega|garantia) $/.test(resto.slice(0, aqui));
+      const esCierto = (!/^una?$/.test(n) || limite) && !deOtro;
       if (!verbo && !cuando && !proximos && !(esCierto && /^(?:dia|semana)/.test(unidad))) return null;
       const fecha = fechaDicha(verbo, cuando === "hace " && plazo !== "cerradas" ? "publicacion" : "cierre");
       // «Publicadas antes de un mes» no dice si hace más o menos.
@@ -185,9 +187,11 @@ export function leerFechas(
       const dia = hoy + diasDe(numero(n) + (yMedio ? 0.5 : 0), unidad);
       // Por dónde se corta y si se queda lo de después; un «no» se queda con el otro lado.
       let [corte, despues] = [dia + 1, false];
-      if (limite === "mas de") despues = true;
-      else if (limite === "menos de" || cuando === "antes de ") corte = dia;
-      else if (limite || o === " o mas") [corte, despues] = [dia, true];
+      if (limite) {
+        const { suelo, salta } = limiteDe(limite);
+        [corte, despues] = [suelo === salta ? dia + 1 : dia, suelo];
+      } else if (cuando === "antes de ") corte = dia;
+      else if (o === " o mas") [corte, despues] = [dia, true];
       if (no) despues = !despues;
       if (miraAtras(fecha)) {
         // «En 30 días» de lo que ya cerró son los últimos 30.

@@ -30,14 +30,16 @@ const HASTA = "(?: [ayo] | ?- ?)";
 const OFERTAS = "(?:ofertas?|ofertantes?|licitador(?:es)?|competidor(?:es)?)";
 /** «Garantía mínima de 3 años», «personas de más de 65 años», «cada 2 años»: no es lo que dura el contrato. */
 const DE_OTRA_COSA =
-  "(?:garantias?|experiencia|antiguedad|vida util|edad|mayores|menores|(?:ninos|ninas)|jovenes|alumn[oa]s|personas|cada)" +
+  "(?:garantias?|prorrog(?:as?|ables?)|experiencia|antiguedad|vida util|edad|mayores|menores|(?:ninos|ninas)|jovenes|alumn[oa]s|personas|cada)" +
   // Con tope: «mínima de» se puede leer de dos maneras, y repetido se dobla cada vez.
   `(?: (?:de|a|entre|mas|menos|por encima|por debajo|a partir|adicional|total|${SUELO}|${TOPE})){0,4} `;
 /** Tampoco «de 0 a 3 años» ni «3 años de edad». */
 const DURA =
   `(?<!(?<![a-z])${DE_OTRA_COSA}|\\d(?: [ay] | ?- ?))` +
   "(?:(?:con |de )?(?:una? |la |el )?(?:duracion|(?:plazo de )?ejecucion) (?:de )?|(?:que )?dur[ae]n? |durante |de )?";
-const MESES = "(mes(?:es)?|anos?)(?! (?:y medio|de (?:edad|garantia|experiencia))(?![a-z]))";
+const MESES = "(mes(?:es)?|anos?)(?! (?:y medio|de (?:edad|garantia|experiencia|prorrogas?))(?![a-z]))";
+/** Lo que dura cada prórroga, que no se filtra: «con prórroga de 1 año», «prorrogable otros 2 años». */
+const SUYOS = `(?:otros? )?(?:${NUMERO} )?(?:mes(?:es)?|anos?)`;
 const enMeses = (n: string, unidad: string) => numero(n) * (unidad.startsWith("a") ? 12 : 1);
 const ADMITE =
   "(?:(?:con|que|sean?|son|tengan?|tienen?|admit[ae]n?|permit[ae]n?|preve(?:an?|n)?|contempl[ae]n?|llev[ae]n?|una?|" +
@@ -138,7 +140,7 @@ export function leerColumnas(comer: Comer, filtros: Filtros, plazo: Plazo): Filt
     );
   }
 
-  comer(`${ADMITE}prorrog(?:as?|ables?)`, (niega) => {
+  comer(`${ADMITE}(?:${SUYOS} de )?prorrog(?:as?|ables?)(?: (?:(?:de|por|hasta) )*${SUYOS})?`, (niega) => {
     leidos = conDicho(leidos, "prorroga", niega ? "no" : "si", false);
   });
   for (const [nombre, valor] of [
