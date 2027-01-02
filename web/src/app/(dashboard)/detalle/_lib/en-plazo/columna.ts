@@ -72,7 +72,7 @@ export interface EntradaDimension extends EntradaComun {
   seEscribe?: true;
 }
 
-export type Unidad = "euros" | "dia" | "puntos" | "meses" | "pct" | "lotes" | "ofertas";
+export type Unidad = "euros" | "dia" | "puntos" | "meses" | "pct" | "lotes" | "ofertas" | "esperadas";
 
 export interface EntradaMagnitud extends EntradaComun {
   clase: "tramo";

@@ -23,7 +23,7 @@ Más lecturas, todas sin tocar el esquema:
 
 - **El desglose del overview y las señales del scoring** (2026-12). Los repartos
   sin filtros van en ``ov_desglose``; las medias de ofertas y de baja por CPV-4,
-  que son las mismas para cualquiera que abra el Radar, en ``sc_competencia`` y
+  que son las mismas para cualquiera que abra el Radar, en ``sc_competencia_v2`` y
   ``sc_bajas``. Son prescindibles: si falta la fila, quien la lee calcula en vivo.
 
 - **El plazo por órgano de las oportunidades** (``lt_organos``, 2026-12). Un
@@ -102,7 +102,7 @@ OV_DESGLOSE: Final = "ov_desglose"
 OV_VIVOS: Final = "ov_plazos_vivos"
 OV_PUBLICADAS: Final = "ov_publicadas_60d"
 META_CPV_VALUES: Final = "meta_cpv_values"
-SC_COMPETENCIA: Final = "sc_competencia"
+SC_COMPETENCIA: Final = "sc_competencia_v2"
 SC_BAJAS: Final = "sc_bajas"
 LT_ORGANOS: Final = "lt_organos"
 

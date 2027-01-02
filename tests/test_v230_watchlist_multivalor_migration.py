@@ -46,6 +46,9 @@ def test_comprobar_criterios_multivalor() -> None:
     with pytest.raises(ValueError, match="comunidad elegida"):
         comprobar_criterios(WatchlistRule(ccaas=["Madrid"], provincias=["Sevilla"]))
 
+    with pytest.raises(ValueError, match="sin publicidad"):
+        comprobar_criterios(WatchlistRule(procedimiento="03", max_ofertas_esperadas=2))
+
 
 def test_v230_baja_y_sube(tmp_db: object) -> None:
     modulo = importlib.import_module("db.alembic.versions.v230_watchlist_multivalor_y_webhook")

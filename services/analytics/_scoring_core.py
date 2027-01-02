@@ -20,6 +20,7 @@ from services.analytics.scoring_signals import (
     MargenStats,
 )
 from shared.cpv import cpv4 as _cpv4
+from shared.procedimientos import NEGOCIADO_SIN_PUBLICIDAD
 
 # ── F1.4: riesgo de anulación o desierto ────────────────────────────────────
 #: Clave del peso de la penalización en `SCORING_WEIGHTS` / perfil, y nombre
@@ -346,10 +347,18 @@ def _opcionales(valores: Sequence[float | None]) -> tuple[_Floats, _Bools]:
     return numeros, presentes
 
 
-def _media_ofertas(cpv4s: list[str | None], stats: CompetenciaStats) -> list[float | None]:
-    """Media de ofertas del CPV-4 de cada fila, o la global si el CPV no tiene."""
+def _media_ofertas(
+    cpv4s: list[str | None], procedimientos: list[object], stats: CompetenciaStats
+) -> list[float | None]:
+    """Media de ofertas del CPV-4 de cada fila, o la global si el CPV no tiene.
+
+    De un negociado sin publicidad, ninguna: el órgano decide a cuántos invita.
+    """
     medias: list[float | None] = []
-    for cpv4 in cpv4s:
+    for cpv4, procedimiento in zip(cpv4s, procedimientos, strict=True):
+        if procedimiento == NEGOCIADO_SIN_PUBLICIDAD:
+            medias.append(None)
+            continue
         media = stats.media_por_cpv4.get(cpv4) if cpv4 is not None else None
         medias.append(stats.media_global if media is None else media)
     return medias
@@ -574,8 +583,9 @@ def _puntuar(df: pd.DataFrame, ctx: _ScoringContext) -> _Puntuaciones:
     """Puntúa todas las filas de ``df`` a la vez.
 
     Lee las columnas ``id_externo``, ``importe``, ``titulo``, ``cpv``,
-    ``fecha_limite_dt`` y ``organo_contratacion``; la que falte cuenta como
-    vacía en todas las filas, igual que ``row.get`` en el bucle por filas.
+    ``fecha_limite_dt``, ``organo_contratacion`` y ``procedimiento``; la que
+    falte cuenta como vacía en todas las filas, igual que ``row.get`` en el
+    bucle por filas.
     """
     n = len(df)
     w = ctx.weights
@@ -601,7 +611,7 @@ def _puntuar(df: pd.DataFrame, ctx: _ScoringContext) -> _Puntuaciones:
     flags["sin_plazo"] = ~hay_fecha
 
     # 3. Competencia
-    medias = _media_ofertas(cpv4s, ctx.competencia_stats)
+    medias = _media_ofertas(cpv4s, _valores(df, "procedimiento"), ctx.competencia_stats)
     desglose["competencia"], fraccion["competencia"], flags["sin_historico_competencia"] = (
         _dim_competencia(medias, w.get("competencia", 0))
     )
