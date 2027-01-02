@@ -1475,7 +1475,11 @@ describe("EnPlazoView: cuando no hay lista", () => {
       vi.setSystemTime(new Date("2026-12-31T10:00:00+01:00"));
     });
     // jsdom lleva `requestAnimationFrame` con este reloj: con uno a medias, no volvería a correr en los tests de después.
-    afterEach(() => act(() => vi.runOnlyPendingTimersAsync()).then(() => undefined));
+    // Se desmonta antes de vaciarlo: quitar el elemento con el foco pide otro fotograma.
+    afterEach(async () => {
+      cleanup();
+      await act(() => vi.runOnlyPendingTimersAsync());
+    });
 
     it("si tarda en cargar, a los cinco segundos ofrece no esperar más", async () => {
       enPlazo = () => new Promise(() => {});
