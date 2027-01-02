@@ -1,13 +1,13 @@
-"""v244: cuántas ofertas se esperan en cada licitación, y la regla que filtra por ello.
+"""v245: cuántas ofertas se esperan en cada licitación, y la regla que filtra por ello.
 
-Revision ID: v244_ofertas_esperadas
-Revises: v243_perfil_y_entrega
+Revision ID: v245_ofertas_esperadas
+Revises: v244_derivar_ml_por_lote
 Create Date: 2027-01-02
 
 - ``ofertas_esperadas``: la estimación que enseña la ficha, guardada para poder filtrar
   por ella en SQL. ``detalle`` es la muestra de la que sale (media y contratos del órgano
   y del CPV). La rehace cada ingesta (``kpi_precompute``) para lo que está en plazo o se
-  publicó en los últimos 90 días; sin muestra suficiente no hay fila. Sin dato personal y
+  publicó en el último año; sin muestra suficiente no hay fila. Sin dato personal y
   sin FK a ``licitaciones``, como ``v241``.
 - ``watchlist_rules.max_ofertas_esperadas``: «hasta N ofertas esperadas». ``NULL`` es «este
   criterio no filtra», así que las reglas que ya existen no cambian de resultado.
@@ -24,8 +24,8 @@ from __future__ import annotations
 
 from alembic import op
 
-revision: str = "v244_ofertas_esperadas"
-down_revision: str | None = "v243_perfil_y_entrega"
+revision: str = "v245_ofertas_esperadas"
+down_revision: str | None = "v244_derivar_ml_por_lote"
 branch_labels: str | tuple[str, ...] | None = None
 depends_on: str | tuple[str, ...] | None = None
 

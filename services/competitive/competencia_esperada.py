@@ -69,6 +69,7 @@ from services.precalculo import PrecalculoPorDimension
 from services.pursuit_awards import IdentidadFiscal, identidad_fiscal_o_vacia
 from services.renovaciones_prorroga import sumar_meses
 from services.similares import Candidato, Metodo, predecesor_de
+from services.watchlist_rules import DIAS_VIGENCIA_SIN_PLAZO
 from shared.cpv import cpv4 as _cpv4
 from shared.numeric import formatear_euros
 from shared.procedimientos import NEGOCIADO_SIN_PUBLICIDAD
@@ -108,10 +109,6 @@ MIN_ADJUDICACIONES_SEGMENTO_GRANDE = 50
 
 #: Observaciones mínimas para publicar una mediana de bajas del segmento.
 MIN_BAJAS = 3
-
-#: Días atrás de lo publicado que se deja calculado: lo que mira la vista previa de una
-#: regla (``services.watchlist_rules``) para decir cuántos avisos daría.
-DIAS_RECIENTES = 90
 
 NivelOfertas = Literal["organo_cpv4", "cpv4"]
 NombreBanda = Literal["1", "2-4", "5+"]
@@ -369,17 +366,19 @@ def construir_ofertas(
 
 
 def recalcular_ofertas_esperadas(*, ahora: datetime | None = None) -> int:
-    """Deja calculada la estimación de lo que está en plazo o se publicó hace poco.
+    """Deja calculada la estimación de todo lo que una regla puede enseñar.
 
-    La lista y las reglas filtran por ella en SQL, y la ficha la lee de ahí: los tres dan
-    el mismo número. Devuelve cuántas quedan; lo que no tiene estimación no se guarda.
+    Es lo que está en plazo y lo publicado en :data:`DIAS_VIGENCIA_SIN_PLAZO` días, que es
+    lo que sigue contando sin fecha límite. La lista y las reglas filtran por ella en SQL, y
+    la ficha la lee de ahí: los tres dan el mismo número. Devuelve cuántas quedan; lo que no
+    tiene estimación no se guarda.
     """
     ahora = ahora or datetime.now(UTC)
     filas: list[repo.OfertasDeUna] = []
     for id_externo, detalle in repo.ofertas_de_las_vigentes(
         desde_iso=corte_ventana_competencia_iso(ahora=ahora),
         hoy=ahora.date().isoformat(),
-        publicadas_desde=(ahora.date() - timedelta(days=DIAS_RECIENTES)).isoformat(),
+        publicadas_desde=(ahora.date() - timedelta(days=DIAS_VIGENCIA_SIN_PLAZO)).isoformat(),
     ):
         estimacion = construir_ofertas(detalle, media_global=None, tiene_cpv=True).estimacion
         if estimacion is not None:

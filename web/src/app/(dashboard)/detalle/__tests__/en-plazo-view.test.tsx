@@ -1380,7 +1380,7 @@ describe("EnPlazoView: cuando no hay lista", () => {
     );
   });
 
-  it.each(["sin_tecnologia=SAP", "fecha_desde=2026-12-31&tecnologia=ORACLE"])(
+  it.each(["sin_tecnologia=SAP", "fecha_desde=2026-12-31&tecnologia=ORACLE", "procedimiento=3&esperadas_max=1"])(
     "no ofrece un aviso que no sabría guardar «%s»",
     async (filtro) => {
       pintar(`?ccaa=Cataluña&${filtro}`);

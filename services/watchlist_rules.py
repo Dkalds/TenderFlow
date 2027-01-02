@@ -61,6 +61,7 @@ from db.sql_fragments import (
     exclude_duplicados_presentacion_sql,
     fold_expr,
     iso_guard,
+    normaliza_codigo,
     palabras_de_organo,
 )
 from db.terminos_busqueda import a_core, casa_con_todos_sql, es_literal, plegar, terminos_de
@@ -71,7 +72,11 @@ from shared.dates import fecha_de_plazo, hoy_peninsular, instante_de_plazo, inst
 from shared.dto import OrganizationSettings, RadarBanda
 from shared.estados import abierta_core
 from shared.geo import PROVINCIAS
-from shared.procedimientos import codigo_tipo_contrato, textos_de_tipo_contrato
+from shared.procedimientos import (
+    NEGOCIADO_SIN_PUBLICIDAD,
+    codigo_tipo_contrato,
+    textos_de_tipo_contrato,
+)
 from shared.types import JsonDict
 
 log = get_logger(__name__)
@@ -165,7 +170,7 @@ class WatchlistRule(BaseModel):
     excluir_organos: list[str] = Field(default_factory=list)
     excluir_cpvs: list[str] = Field(default_factory=list)
     webhook_id: int | None = None
-    #: «Poca competencia»: cuántas ofertas se esperan como mucho, según la ficha (v244).
+    #: «Poca competencia»: cuántas ofertas se esperan como mucho, según la ficha (v245).
     max_ofertas_esperadas: int | None = None
 
     @field_validator(
@@ -252,6 +257,11 @@ def comprobar_criterios(rule: WatchlistRule) -> None:
         raise ValueError("El importe máximo no puede ser menor que el mínimo.")
     if rule.cierre_desde and rule.cierre_hasta and rule.cierre_desde > rule.cierre_hasta:
         raise ValueError("El cierre no puede acabar antes de empezar.")
+    if (
+        rule.max_ofertas_esperadas is not None
+        and normaliza_codigo(rule.procedimiento or "") == NEGOCIADO_SIN_PUBLICIDAD
+    ):
+        raise ValueError("De un negociado sin publicidad no se sabe cuántas ofertas esperar.")
 
 
 def _valores(rule: WatchlistRule) -> ValoresRegla:

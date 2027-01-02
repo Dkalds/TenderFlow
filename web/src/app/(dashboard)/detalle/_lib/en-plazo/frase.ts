@@ -120,7 +120,7 @@ export function leerFrase(
   comer("(?:las )?calientes?", (niega) => {
     filtros.tramos.score = niega ? [null, 74] : [75, null];
   });
-  // Lo mismo que entiende una alerta (`services/regla_de_frase.py`).
+  // La misma cifra que en una alerta (`services/regla_de_frase.py`), que negada no la sabe guardar.
   comer("(?:con |de )?(?:muy )?poca competencia", (niega) => {
     filtros.tramos.esperadas = niega ? [3, null] : [null, 2];
   });

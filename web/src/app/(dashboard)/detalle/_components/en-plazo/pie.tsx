@@ -100,6 +100,8 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
   const vigilable = !comunes.provincia || meta?.provincia?.some(({ nombre }) => nombre === comunes.provincia);
   const avisable =
     vigilable &&
+    // De un negociado sin publicidad no se estiman ofertas: el aviso de los dos no llegaría nunca.
+    !(esperadas_max && comunes.procedimiento === "3") &&
     escritos.length === Object.keys(delAviso).length &&
     Object.entries(delAviso).every(([param, valor]) => DE_UN_AVISO.has(param) && !valor.includes(","));
   if (puestos(filtros).length === 0) {

@@ -79,6 +79,14 @@ def test_una_frase_sin_criterios_no_es_una_regla_de_todo(frase: str) -> None:
         ("SAP sin gestión documental", ["sin gestion documental"]),
         # Guardada, la fecha caduca y la regla no avisaría nunca más.
         ("SAP que cierran esta semana", ["la fecha de cierre"]),
+        # Negada, «poca competencia» pide lo contrario, y una regla no guarda un mínimo.
+        ("SAP sin poca competencia", ["sin poca competencia"]),
+        ("SAP no con poca competencia", ["no con poca competencia"]),
+        ("SAP salvo poca competencia", ["salvo poca competencia"]),
+        ("SAP excepto las de poca competencia", ["excepto las de poca competencia"]),
+        ("SAP menos los de una sola oferta", ["menos los de una sola oferta"]),
+        ("SAP que no tengan menos de 3 licitadores", ["no tengan menos de 3 licitadores"]),
+        ("SAP sin Oracle ni poca competencia", ["ni poca competencia", "sin oracle"]),
     ],
 )
 def test_dice_lo_que_no_sabe_guardar(frase: str, sin_guardar: list[str]) -> None:
@@ -86,6 +94,31 @@ def test_dice_lo_que_no_sabe_guardar(frase: str, sin_guardar: list[str]) -> None
     assert leida.sin_guardar == sin_guardar
     assert leida.regla is not None
     assert leida.regla.model_dump(exclude_defaults=True) == {"tecnologia": "SAP"}
+
+
+@pytest.mark.parametrize(
+    ("frase", "criterios", "sin_guardar"),
+    [
+        (
+            "SAP sin competencia ni Oracle",
+            {"tecnologia": "SAP", "max_ofertas_esperadas": 1},
+            ["sin oracle"],
+        ),
+        # De un negociado sin publicidad no hay estimación: con los dos no avisaría nunca.
+        (
+            "negociados sin publicidad con poca competencia",
+            {"procedimiento": "3"},
+            ["la poca competencia"],
+        ),
+    ],
+)
+def test_guarda_lo_que_puede_y_dice_el_resto(
+    frase: str, criterios: dict[str, object], sin_guardar: list[str]
+) -> None:
+    leida = regla_de_frase(frase)
+    assert leida.sin_guardar == sin_guardar
+    assert leida.regla is not None
+    assert leida.regla.model_dump(exclude_defaults=True) == criterios
 
 
 def test_toda_tecnologia_del_catalogo_tiene_un_nombre_que_escribir() -> None:

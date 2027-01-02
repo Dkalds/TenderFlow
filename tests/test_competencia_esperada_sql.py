@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Any
 
@@ -24,7 +24,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from db.database import connect, now_utc_iso
-from db.kpi_precompute import compute_and_persist_snapshots
+from db.kpi_precompute import compute_and_persist_snapshots, get_all_latest
 from db.repositories.aggregates import AggregateRepository
 from db.repositories.competencia_esperada import (
     Segmento,
@@ -42,6 +42,7 @@ from db.upsert import (
     replace_adjudicaciones_batch,
     upsert_licitaciones,
 )
+from scheduler.kpi_precompute import run_kpi_precompute
 from services.analytics.scoring_signals import corte_ventana_competencia_iso
 from services.competitive import competencia_esperada as ce
 from services.ml import pricing_scenarios
@@ -523,6 +524,33 @@ def test_recalcular_no_reescribe_lo_igual_y_quita_lo_que_ya_no_toca(
     ce.recalcular_ofertas_esperadas(ahora=AHORA)
     # La adjudicada se queda: es lo que se esperaba antes de saber cuántas llegaron.
     assert _guardadas().keys() == {"OBJ2", "AB-CCAA"}
+
+
+def test_sin_fecha_limite_la_regla_la_sigue_ensenando_pasados_los_90_dias(
+    precalcular: Callable[[], None],
+) -> None:
+    """Una consulta preliminar cuenta un año para las reglas: la estimación, también."""
+    hace_200 = (AHORA.date() - timedelta(days=200)).isoformat()
+    with connect() as c:
+        c.execute(
+            "UPDATE licitaciones SET fecha_limite = NULL, fecha_publicacion = %s "
+            "WHERE id_externo = 'OBJ2'",
+            (hace_200,),
+        )
+    ce.recalcular_ofertas_esperadas(ahora=AHORA)
+    assert ofertas_guardadas("OBJ2") is not None
+
+
+def test_si_falla_la_estimacion_el_paso_falla_con_las_metricas_guardadas(
+    precalcular: Callable[[], None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _cae() -> int:
+        raise RuntimeError("canceling statement due to statement timeout")
+
+    monkeypatch.setattr(ce, "recalcular_ofertas_esperadas", _cae)
+    with pytest.raises(RuntimeError, match="statement timeout"):
+        run_kpi_precompute()
+    assert get_all_latest()
 
 
 @pytest.fixture
