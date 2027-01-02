@@ -19,12 +19,17 @@ import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
 import { EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { usePuedeEscribir } from "@/hooks/use-organization";
-import { useRemoveWatchlistItem, type WatchlistItem } from "@/hooks/use-watchlist-items";
-import { cn, formatNumber, truncate } from "@/lib/utils";
+import { useLicitacionesConPursuit } from "@/hooks/use-pursuits";
+import { useAddWatchlistItem, useRemoveWatchlistItem, type WatchlistItem } from "@/hooks/use-watchlist-items";
+import { estaCerrada } from "@/lib/estados";
+import { toast } from "@/lib/toast";
+import { cn, daysLeft, formatNumber, truncate } from "@/lib/utils";
+import { useAccionesResultado } from "../_hooks/use-acciones-resultado";
 import { porPlazo } from "../_hooks/watchlist-matches";
 import { CabeceraLista, type OrdenLista } from "./cabecera-lista";
 import { enfocarVecina, FilaLicitacion } from "./fila-licitacion";
 import { NotaFavorito } from "./nota-favorito";
+import { OportunidadDeFila } from "./oportunidad-de-fila";
 
 export function ListaFavoritos({
   ref,
@@ -35,7 +40,20 @@ export function ListaFavoritos({
   items: WatchlistItem[];
 }) {
   const lista = React.useRef<HTMLUListElement>(null);
-  const removeItem = useRemoveWatchlistItem();
+  const baja = useRemoveWatchlistItem();
+  const alta = useAddWatchlistItem();
+  const { puede, abrir, abriendo } = useAccionesResultado();
+  const enJuego = useLicitacionesConPursuit();
+  // Con la promesa: quitar la última se lleva esta lista, y el aviso con ella.
+  const quitar = ({ id_externo, titulo }: WatchlistItem) =>
+    void baja.mutateAsync(id_externo).then(
+      () =>
+        toast("Quitada de favoritos", {
+          description: titulo ?? undefined,
+          action: { label: "Deshacer", onClick: () => alta.mutate(id_externo) },
+        }),
+      () => undefined,
+    );
   // Seguir y anotar son de cada uno; las etiquetas, del equipo.
   const puedeEtiquetar = usePuedeEscribir();
   const [orden, setOrden] = React.useState<OrdenLista>("plazo");
@@ -116,7 +134,7 @@ export function ListaFavoritos({
                         aria-label={`Quitar de favoritos: ${titulo}`}
                         data-quitar-favorito
                         onClick={() => {
-                          removeItem.mutate(item.id_externo);
+                          quitar(item);
                           enfocarVecina(lista.current, "[data-quitar-favorito]", indice);
                         }}
                       >
@@ -125,9 +143,27 @@ export function ListaFavoritos({
                     </TooltipTrigger>
                     <TooltipContent>Quitar de favoritos</TooltipContent>
                   </Tooltip>
+                  <OportunidadDeFila
+                    licitacion={item}
+                    pursuit={enJuego.data?.get(item.id_externo)}
+                    sePuedeAbrir={
+                      puede &&
+                      // Hasta saber cuáles están en juego no se ofrece abrirlas.
+                      !enJuego.isLoading &&
+                      !estaCerrada(item.estado) &&
+                      (daysLeft(item.fecha_limite) ?? 0) >= 0
+                    }
+                    abriendo={abriendo}
+                    onAbrir={abrir}
+                  />
                 </>
               }
             >
+              {item.organo_contratacion && (
+                <p className="text-tf-meta text-muted-foreground mt-1 line-clamp-2 sm:line-clamp-1">
+                  {item.organo_contratacion}
+                </p>
+              )}
               <EtiquetaChips etiquetas={etiquetas[item.id_externo]} className="mt-1" />
               <NotaFavorito
                 idExterno={item.id_externo}

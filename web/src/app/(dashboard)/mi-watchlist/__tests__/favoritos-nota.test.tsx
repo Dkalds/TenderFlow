@@ -7,21 +7,38 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { cleanup, render, screen, fireEvent, within } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
 
-const { mutate, marcarVisto, registrarEvento, consulta, novedades, rol } = vi.hoisted(() => ({
-  rol: { puedeEscribir: true },
-  mutate: vi.fn(),
-  marcarVisto: vi.fn((_: undefined, { onSuccess }: { onSuccess: () => void }) => onSuccess()),
-  registrarEvento: vi.fn(),
-  consulta: { data: undefined as unknown, error: null as unknown, isLoading: false, refetch: vi.fn() },
-  novedades: { data: undefined as unknown },
-}));
+const { abrir, enJuego, quitar, seguir, toast, mutate, marcarVisto, registrarEvento, consulta, novedades, rol } =
+  vi.hoisted(() => ({
+    rol: { puedeEscribir: true },
+    abrir: vi.fn(),
+    enJuego: { data: undefined as Map<string, number> | undefined, isLoading: false },
+    quitar: vi.fn(),
+    seguir: vi.fn(),
+    toast: vi.fn(),
+    mutate: vi.fn(),
+    marcarVisto: vi.fn((_: undefined, { onSuccess }: { onSuccess: () => void }) => onSuccess()),
+    registrarEvento: vi.fn(),
+    consulta: {
+      data: undefined as unknown,
+      error: null as unknown,
+      isLoading: false,
+      refetch: vi.fn(),
+    },
+    novedades: { data: undefined as unknown },
+  }));
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 vi.mock("@/hooks/use-watchlist-items", () => ({
   MAX_NOTA_FAVORITO: 2000,
   useWatchlistItems: () => consulta,
-  useRemoveWatchlistItem: () => ({ mutate: vi.fn() }),
+  useAddWatchlistItem: () => ({ mutate: seguir }),
+  useRemoveWatchlistItem: () => ({ mutateAsync: quitar }),
   useSetWatchlistNota: () => ({ mutate, isPending: false }),
+}));
+vi.mock("@/lib/toast", () => ({ toast }));
+vi.mock("@/hooks/use-pursuits", () => ({ useLicitacionesConPursuit: () => enJuego }));
+vi.mock("../_hooks/use-acciones-resultado", () => ({
+  useAccionesResultado: () => ({ puede: rol.puedeEscribir, abrir, abriendo: false }),
 }));
 vi.mock("@/lib/analytics", () => ({ registrarEvento }));
 vi.mock("../_hooks/use-desde-ultima-visita", () => ({
@@ -79,6 +96,7 @@ beforeEach(() => {
   rol.puedeEscribir = true;
   consulta.error = null;
   novedades.data = undefined;
+  Object.assign(enJuego, { data: undefined, isLoading: false });
 });
 
 describe("La banda y los cambios", () => {
@@ -224,6 +242,50 @@ describe("Lista de favoritos", () => {
     expect(etiquetar()).toHaveLength(0);
     for (const nombre of ["Añadir una nota", /^Quitar de favoritos/])
       expect(lista().getByRole("button", { name: nombre })).toBeInTheDocument();
+    expect(lista().queryByRole("button", { name: /^Abrir oportunidad/ })).toBeNull();
+  });
+
+  it("quitar se puede deshacer, aunque al quitar la última se vaya la lista", async () => {
+    quitar.mockResolvedValue(undefined);
+    pintar(favorito({ nota: "Lote 2" }));
+    pulsar("Quitar de favoritos: Implantación SAP");
+    expect(quitar).toHaveBeenCalledWith("EXP-1");
+    cleanup();
+
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+    const { description, action } = toast.mock.calls[0][1];
+    expect([description, action.label]).toEqual(["Implantación SAP", "Deshacer"]);
+    action.onClick();
+    expect(seguir).toHaveBeenCalledWith("EXP-1");
+  });
+
+  it("si no se pudo quitar no dice que se quitó", async () => {
+    quitar.mockRejectedValue(new Error("503"));
+    pintar(favorito());
+    pulsar("Quitar de favoritos: Implantación SAP");
+    await vi.waitFor(() => expect(quitar.mock.settledResults[0]?.type).toBe("rejected"));
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it("dice quién convoca y se abre como oportunidad, salvo lo que ya no admite oferta o ya lo es", () => {
+    enJuego.data = new Map([["Adjudicada en juego", 7]]);
+    const viva = { ...queVence("Viva", 5), organo_contratacion: "Diputación de Cádiz" };
+    pintar(viva, queVence("Vencida", -3), queVence("Anulada", 5, "ANUL"), queVence("Adjudicada en juego", -9, "ADJ"));
+
+    expect(lista().getByText("Diputación de Cádiz")).toBeInTheDocument();
+    expect(lista().getAllByRole("button", { name: /^Abrir oportunidad/ })).toHaveLength(1);
+    pulsar("Abrir oportunidad: Viva");
+    expect(abrir).toHaveBeenCalledWith(viva);
+    expect(lista().getByRole("link", { name: "En juego: Adjudicada en juego" })).toHaveAttribute(
+      "href",
+      "/oportunidades/7",
+    );
+  });
+
+  it("hasta saber cuáles están en juego no ofrece abrirlas otra vez", () => {
+    enJuego.isLoading = true;
+    pintar(queVence("Viva", 5));
+    expect(lista().queryByRole("button", { name: /^Abrir oportunidad/ })).toBeNull();
   });
 });
 

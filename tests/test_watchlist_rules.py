@@ -101,6 +101,8 @@ def test_con_que_casa_una_regla(corpus, criterios, esperadas):
     casan = list_matches(regla)
     assert sorted(r["id_externo"] for r in casan) == esperadas
     assert {"titulo", "importe"} <= set(casan[0])
+    # Con ella la pantalla marca como nuevo lo mismo que avisa el job.
+    assert casan[0]["primera_extraccion"] == "2026-06-01T00:00:00+00:00"
     assert count_matches(regla) == len(esperadas)
     assert count_matches_bounded([regla]) == [len(esperadas)]
     # El job de alertas usa `matches_since`: se comprueba aparte, no por delegación.

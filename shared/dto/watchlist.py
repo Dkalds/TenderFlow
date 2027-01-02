@@ -22,6 +22,8 @@ class WatchlistRuleMatch(BaseModel):
     ccaa: str | None
     estado: str | None
     fecha_publicacion: str | None
+    #: Cuándo entró en la base: puede ser días después de publicarse, y es lo que mira el aviso.
+    primera_extraccion: str | None
     fecha_limite: str | None
     url: str | None
     motivo: str | None = None
@@ -47,6 +49,7 @@ class WatchlistFavoriteItem(BaseModel):
     # que aquí solo llega la de quien pregunta.
     nota: str | None = None
     titulo: str | None
+    organo_contratacion: str | None
     importe: float | None
     estado: str | None
     fecha_publicacion: str | None

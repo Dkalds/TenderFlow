@@ -15,7 +15,15 @@ import {
 } from "@/hooks/use-watchlist-items";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
-import { apiResponde, callCredentials, cuerpoEnviado, pedidas, respuesta, servir } from "@/test/respuesta-api";
+import {
+  apiResponde,
+  callCredentials,
+  cuerpoEnviado,
+  escrituras,
+  pedidas,
+  respuesta,
+  servir,
+} from "@/test/respuesta-api";
 
 const item = (id: number): WatchlistItem => ({
   id,
@@ -24,6 +32,7 @@ const item = (id: number): WatchlistItem => ({
   organization_id: null,
   visibility: null,
   titulo: `Licitación ${id}`,
+  organo_contratacion: null,
   importe: id * 1000,
   estado: "PUB",
   fecha_publicacion: `2024-01-0${id}`,
@@ -89,6 +98,35 @@ describe("alta y baja optimistas", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(enCache()).toEqual([ITEMS[1]]);
   });
+
+  it.each([200, 500])(
+    "volver a seguir lo que se acaba de quitar repone su nota (la API contesta %i)",
+    async (status) => {
+      const fetchMock = servir((_url, metodo) => {
+        if (metodo === "DELETE") return respuesta(204);
+        return metodo === "POST" ? respuesta(201, { id: 9, id_externo: "A/1" }) : respuesta(status, { nota: "Lote 2" });
+      });
+      const { result, enCache } = montar(
+        () => ({ alta: useAddWatchlistItem(), baja: useRemoveWatchlistItem() }),
+        [{ ...item(1), id_externo: "A/1", nota: "Lote 2" }],
+      );
+      await act(() => result.current.baja.mutateAsync("A/1"));
+      expect(enCache()).toEqual([]);
+
+      await act(() => result.current.alta.mutateAsync("A/1"));
+      expect(enCache()).toEqual([expect.objectContaining({ id: 9, titulo: "Licitación 1", nota: "Lote 2" })]);
+      expect(escrituras(fetchMock).slice(1)).toEqual([
+        ["POST", "/api/v1/watchlist/items", { id_externo: "A/1" }],
+        ["PUT", "/api/v1/watchlist/items/A%2F1/nota", { nota: "Lote 2" }],
+      ]);
+      // Se sigue igualmente, y lo escrito vuelve a la vista en vez de perderse sin decirlo.
+      if (status === 500)
+        expect(toast.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
+          description: "Lote 2",
+        });
+      else expect(toast.error).not.toHaveBeenCalled();
+    },
+  );
 
   it("varias altas a la vez piden la lista una sola vez, con la última", async () => {
     const fetchMock = servir((_url, metodo) => (metodo === "POST" ? respuesta(201, item(9)) : { items: ITEMS }));

@@ -19,6 +19,7 @@ import {
   dedupeMatches,
   esNueva,
   formatMatchCount,
+  llegoTarde,
   porPlazo,
   porPublicacion,
 } from "../_hooks/watchlist-matches";
@@ -300,9 +301,15 @@ describe("orden y novedad de los resultados", () => {
     expect(orden.sort(porPublicacion).map((x) => x.fecha_publicacion)).toEqual(["2026-01-09", "2026-01-01", null]);
   });
 
-  it("es nueva durante una semana; sin fecha de publicación no se sabe", () => {
-    expect(esNueva("2026-01-28", AHORA)).toBe(true);
-    expect(esNueva("2026-01-20", AHORA)).toBe(false);
-    expect(esNueva(null, AHORA)).toBe(false);
+  it.each([
+    { publicada: "2026-01-28", llegada: "2026-01-28T09:00:00Z", nueva: true, tarde: false },
+    { publicada: "2026-01-20", llegada: "2026-01-20T09:00:00Z", nueva: false, tarde: false },
+    // Publicada hace semanas y recogida ayer: el aviso sale ayer, y aquí también es nueva.
+    { publicada: "2026-01-05", llegada: "2026-01-31T09:00:00Z", nueva: true, tarde: true },
+    { publicada: null, llegada: "2026-01-31T09:00:00Z", nueva: true, tarde: true },
+    { publicada: null, llegada: null, nueva: false, tarde: false },
+  ])("publicada $publicada y llegada $llegada, ¿es nueva? $nueva", ({ publicada, llegada, nueva, tarde }) => {
+    const fechas = { fecha_publicacion: publicada, primera_extraccion: llegada };
+    expect([esNueva(fechas, AHORA), llegoTarde(fechas, AHORA)]).toEqual([nueva, tarde]);
   });
 });

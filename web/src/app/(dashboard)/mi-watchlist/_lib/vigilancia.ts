@@ -5,7 +5,7 @@ import { nombreTecnologia } from "@/lib/tecnologias";
 import { daysLeft, formatCompactCurrency, formatNumber } from "@/lib/utils";
 import type { Haz, PuntoDeLuz } from "../_components/faro/faro-dibujo";
 import { nombreDeRegla } from "../_hooks/use-watchlist-rules";
-import { esNueva, porPlazo, type ResultadoCombinado } from "../_hooks/watchlist-matches";
+import { esNueva, esReciente, porPlazo, type ResultadoCombinado } from "../_hooks/watchlist-matches";
 import { ccaaLabel } from "../_hooks/watchlist-rule-options";
 import type { ApiRule, MatchItem } from "../_hooks/watchlist-rule-types";
 
@@ -13,9 +13,10 @@ import type { ApiRule, MatchItem } from "../_hooks/watchlist-rule-types";
 export const TOPE_HACES = 6;
 
 /**
- * Lo que espera por ti: lo de esta semana que no has guardado ni abierto como
- * oportunidad (lo descartado ya no llega aquí), lo que antes cierra primero. Sale
- * de lo que se sabe en el servidor, así que es lo mismo en cualquier equipo.
+ * Lo que espera por ti: lo de esta semana, y lo pospuesto que ha vuelto esta semana,
+ * que no has guardado ni abierto como oportunidad (lo descartado ya no llega aquí), lo
+ * que antes cierra primero. Sale de lo que se sabe en el servidor, así que es lo mismo
+ * en cualquier equipo.
  */
 export function porMirar(
   resultados: readonly ResultadoCombinado[],
@@ -23,7 +24,8 @@ export function porMirar(
   favoritos: { has: (id: string) => boolean },
 ): ResultadoCombinado[] {
   return resultados
-    .filter((r) => esNueva(r.fecha_publicacion) && !enJuego.has(r.id_externo) && !favoritos.has(r.id_externo))
+    .filter((r) => esNueva(r) || esReciente(r.pospuestaHasta))
+    .filter((r) => !enJuego.has(r.id_externo) && !favoritos.has(r.id_externo))
     .sort((a, b) => porPlazo(a, b));
 }
 
@@ -95,7 +97,12 @@ export function hazDeRegla(
     nuevas,
     foco,
     elegida,
-  }: { resultados: readonly ResultadoCombinado[]; nuevas: ReadonlySet<string>; foco: number | null; elegida?: string },
+  }: {
+    resultados: readonly ResultadoCombinado[];
+    nuevas: ReadonlySet<string>;
+    foco: number | null;
+    elegida?: string;
+  },
 ): Haz {
   return {
     id: String(regla.id),
@@ -114,14 +121,8 @@ export function fraseDeVigilancia(reglas: readonly ApiRule[], esperan: number | 
     return { primera: "Nadie vigila ahora.", segunda: "Enciende una regla.", espera: true };
   return {
     primera: reglas.some(teAvisa) ? "Vigilamos por ti." : "Vigila tu equipo.",
-    segunda:
-      esperan === null
-        ? null
-        : esperan === 0
-          ? "Nada nuevo por mirar."
-          : esperan === 1
-            ? "1 nueva por mirar."
-            : `${formatNumber(esperan)} nuevas por mirar.`,
+    // Sin decir «nuevas»: lo pospuesto que vuelve también espera, y no lo es.
+    segunda: esperan === null ? null : esperan === 0 ? "Nada nuevo por mirar." : `${formatNumber(esperan)} por mirar.`,
     espera: Boolean(esperan),
   };
 }

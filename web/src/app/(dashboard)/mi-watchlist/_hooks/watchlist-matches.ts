@@ -25,7 +25,11 @@ export function formatMatchCount(count: number): string {
 }
 
 /** Una coincidencia y los ids de las reglas activas que la trajeron. */
-export type ResultadoCombinado = MatchItem & { reglas: number[] };
+export type ResultadoCombinado = MatchItem & {
+  reglas: number[];
+  /** Se pospuso hasta este día, que ya ha llegado. */
+  pospuestaHasta?: string | null;
+};
 
 /**
  * Une las coincidencias de todas las reglas activas sin repetir licitaciones.
@@ -52,12 +56,24 @@ export function dedupeMatches(perRule: MatchItem[][], reglaIds: readonly number[
   return Array.from(seen.values());
 }
 
-/** Días que una licitación se marca como nueva desde que se publicó. */
 const DIAS_NUEVA = 7;
 
-export function esNueva(fechaPublicacion: string | null | undefined, ahora: number = Date.now()): boolean {
-  const dias = daysLeft(fechaPublicacion, ahora);
+/** ¿Es de esta semana? */
+export function esReciente(fecha: string | null | undefined, ahora: number = Date.now()): boolean {
+  const dias = daysLeft(fecha, ahora);
   return dias !== null && dias > -DIAS_NUEVA;
+}
+
+type Fechas = Pick<MatchItem, "fecha_publicacion" | "primera_extraccion">;
+
+/** Se publicó antes, pero la tenemos desde esta semana: una de cada seis llega así, y el aviso sale al llegar. */
+export function llegoTarde(r: Fechas, ahora?: number): boolean {
+  return !esReciente(r.fecha_publicacion, ahora) && esReciente(r.primera_extraccion, ahora);
+}
+
+/** Nueva para quien vigila: publicada esta semana, o llegada esta semana. */
+export function esNueva(r: Fechas, ahora?: number): boolean {
+  return esReciente(r.fecha_publicacion, ahora) || llegoTarde(r, ahora);
 }
 
 /**

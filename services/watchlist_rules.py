@@ -523,6 +523,7 @@ _MATCH_COLS = (
     licitaciones.c.ccaa,
     licitaciones.c.estado,
     licitaciones.c.fecha_publicacion,
+    licitaciones.c.primera_extraccion,
     licitaciones.c.fecha_limite,
     licitaciones.c.url,
 )

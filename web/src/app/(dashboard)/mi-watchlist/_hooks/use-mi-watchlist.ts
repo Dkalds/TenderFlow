@@ -102,9 +102,9 @@ export interface MiWatchlistState {
   updateRule: (id: number, cambio: Partial<RuleBody>) => void;
   /** `onBorrada`, cuando la lista ya no la trae. */
   deleteRule: (id: number, onBorrada?: () => void) => void;
-  /** Lo que traen las reglas activas, sin lo descartado. */
+  /** Lo que traen las reglas activas, sin lo descartado ni lo pospuesto. */
   combined: ResultadoCombinado[] | undefined;
-  /** Los resultados que no se enseñan porque ya se descartaron. */
+  /** Los resultados que no se enseñan porque ya se descartaron o se pospusieron. */
   descartadas: ResultadoCombinado[];
   matchesLoading: boolean;
   /** Fallaron todas las reglas: no hay nada que enseñar, y no es un vacío. */
@@ -143,7 +143,10 @@ export function useMiWatchlist(): MiWatchlistState {
   const { organizationId, reglas, items: rules, sugeridas } = deLaOrganizacion;
   // La edición recuerda en qué organización se abrió: cambiar de organización la
   // cierra, en vez de guardar la regla de un equipo en otro (404).
-  const [edicion, setEdicion] = useState<{ rule: ApiRule; organizationId: typeof organizationId } | null>(null);
+  const [edicion, setEdicion] = useState<{
+    rule: ApiRule;
+    organizationId: typeof organizationId;
+  } | null>(null);
   const editingRule = edicion && edicion.organizationId === organizationId ? edicion.rule : null;
   const setEditingRule = (rule: ApiRule | null) => setEdicion(rule ? { rule, organizationId } : null);
   // `isPending` y no `isLoading`: en el servidor la organización no se sabe y la
@@ -219,14 +222,23 @@ export function useMiWatchlist(): MiWatchlistState {
   const resultados = consulta.data;
   // Lo descartado —aquí, en el Radar o en la Agenda: es el mismo triaje— no
   // vuelve a salir. Si no se sabe qué hay descartado, se enseña todo.
-  const { data: idsDescartados, isLoading: buscandoDescartes } = useRadarDismissals();
+  const { data: idsDescartados, decisiones, isLoading: buscandoDescartes } = useRadarDismissals();
   const [combined, descartadas] = useMemo(() => {
     const fuera = new Set(idsDescartados);
+    // Del revés: viene con lo último delante, y de lo tuyo y lo del equipo manda lo último.
+    const vueltas = new Map(
+      decisiones?.historial
+        ?.filter((d) => d.accion === "posponer" && !d.vigente && !d.restaurado_at)
+        .map((d) => [d.id_externo, d.hasta] as const)
+        .reverse(),
+    );
     return [
-      resultados?.items.filter((item) => !fuera.has(item.id_externo)),
+      resultados?.items
+        .filter((item) => !fuera.has(item.id_externo))
+        .map((item) => ({ ...item, pospuestaHasta: vueltas.get(item.id_externo) })),
       resultados?.items.filter((item) => fuera.has(item.id_externo)) ?? [],
     ];
-  }, [resultados, idsDescartados]);
+  }, [resultados, idsDescartados, decisiones]);
 
   return {
     tab,

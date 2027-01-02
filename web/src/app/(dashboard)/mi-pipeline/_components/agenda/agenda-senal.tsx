@@ -12,12 +12,12 @@
  * así que la señal vuelve sola en vez de desaparecer para siempre.
  */
 
+import { DIAS_POSPONER } from "@/lib/radar-alertas";
 import { EMPTY, truncate } from "@/lib/utils";
 import { SectionTitle } from "@/components/console/panel";
 import { abrirFicha } from "@/components/ficha/enlace-ficha";
 import { Button } from "@/components/ui/button";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
-import { DIAS_POSPONER } from "./agenda-meta";
 
 export function AgendaSenal({
   item,

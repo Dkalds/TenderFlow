@@ -67,9 +67,23 @@ test("una regla escrita con palabras enseña lo que casa, sobrevive a la recarga
   await page.getByRole("tab", { name: "Favoritos" }).click();
   await expect(page).toHaveURL(/[?&]tab=favoritos/);
   await page.reload();
-  await expect(
-    page.getByRole("region", { name: "Favoritos" }).getByRole("link", { name: SEED_LICITACION.tituloRadar }),
-  ).toBeVisible();
+  const favoritos = page.getByRole("region", { name: "Favoritos" });
+  const guardada = favoritos.getByRole("link", { name: SEED_LICITACION.tituloRadar, exact: true });
+  await expect(guardada).toBeVisible();
+
+  // CU-03: quitarla y deshacerlo la devuelve con su nota, también tras recargar.
+  await favoritos.getByRole("button", { name: "Añadir una nota" }).click();
+  await favoritos.getByRole("textbox").fill("Pedir aclaración del lote 2");
+  await favoritos.getByRole("button", { name: "Guardar nota" }).click();
+  await favoritos.getByRole("button", { name: `Quitar de favoritos: ${SEED_LICITACION.tituloRadar}` }).click();
+  await expect(guardada).toHaveCount(0);
+  const [nota] = await Promise.all([
+    page.waitForResponse((candidata) => /\/watchlist\/items\/.+\/nota$/.test(candidata.url())),
+    page.getByRole("button", { name: "Deshacer", exact: true }).click(),
+  ]);
+  expect(nota.ok(), `PUT de la nota devolvió ${nota.status()}`).toBe(true);
+  await page.reload();
+  await expect(favoritos.getByText("Pedir aclaración del lote 2")).toBeVisible();
   await page.getByRole("tab", { name: /^Vigilancia/ }).click();
 
   await resultados.getByRole("button", { name: `Descartar: ${SEED_LICITACION.tituloRadar}` }).click();

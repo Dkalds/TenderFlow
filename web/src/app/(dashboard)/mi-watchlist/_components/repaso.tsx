@@ -2,13 +2,13 @@
 
 /**
  * Lo que toca: una licitación cada vez, con lo justo para decidir, y las que
- * vienen detrás. Abrirla, guardarla o descartarla pasa sola a la siguiente.
+ * vienen detrás. Abrirla, guardarla, posponerla o descartarla pasa sola a la siguiente.
  */
 
 import Link from "next/link";
 import { useState } from "react";
 import type * as React from "react";
-import { X } from "lucide-react";
+import { Clock, X } from "lucide-react";
 import { PanelTitle, ROTULO_DATO, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { diaYMes, LosetaFecha } from "@/components/pursuits/pursuit-piezas";
@@ -18,9 +18,10 @@ import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { ICONO_ENTIDAD } from "@/lib/iconos";
+import { DIAS_POSPONER } from "@/lib/radar-alertas";
 import { cn, daysLeft, formatCompactCurrency, formatCurrency, formatNumber } from "@/lib/utils";
 import { useAccionesResultado } from "../_hooks/use-acciones-resultado";
-import type { ResultadoCombinado } from "../_hooks/watchlist-matches";
+import { esReciente, llegoTarde, type ResultadoCombinado } from "../_hooks/watchlist-matches";
 import { ccaaLabel } from "../_hooks/watchlist-rule-options";
 
 const EN_COLA = 5;
@@ -59,7 +60,10 @@ export function Repaso({
       ref={ref}
       tabIndex={-1}
       aria-label="Por mirar"
-      className={cn("scroll-mt-4 rounded-xl", despues.length > 0 && "grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]")}
+      className={cn(
+        "scroll-mt-4 rounded-xl",
+        despues.length > 0 && "grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]",
+      )}
     >
       {elegida ? (
         <Ficha
@@ -126,10 +130,12 @@ function Ficha({
   pursuit: Pursuit["id"] | undefined;
   onHecho: () => void;
 }) {
-  const { puede, abrir, abriendo, descartar } = useAccionesResultado();
+  const { puede, abrir, abriendo, descartar, posponer } = useAccionesResultado();
   const titulo = fila.titulo ?? fila.id_externo;
   const dias = daysLeft(fila.fecha_limite);
   const publicada = daysLeft(fila.fecha_publicacion);
+  const llegada = llegoTarde(fila) ? daysLeft(fila.primera_extraccion) : null;
+  const pospuesta = esReciente(fila.pospuestaHasta) ? daysLeft(fila.pospuestaHasta) : null;
   return (
     <article className={cn(SUPERFICIE_PANEL, "flex flex-col p-4 md:p-5")}>
       {/* Al pasar a la siguiente, el lector de pantalla oye cuál es. */}
@@ -159,6 +165,8 @@ function Ficha({
         {fila.ccaa && <Dato rotulo="Dónde">{ccaaLabel(fila.ccaa)}</Dato>}
         {origen && <Dato rotulo={fila.reglas.length > 1 ? "Reglas" : "Regla"}>{origen}</Dato>}
         {publicada !== null && <Dato rotulo="Publicada">{cuandoToca(publicada)}</Dato>}
+        {llegada !== null && <Dato rotulo="Llegada a Outvey">{cuandoToca(llegada)}</Dato>}
+        {pospuesta !== null && <Dato rotulo="Pospuesta hasta">{cuandoToca(pospuesta)}</Dato>}
       </dl>
       <div className="mt-auto flex flex-wrap gap-2">
         {pursuit === undefined ? (
@@ -183,6 +191,19 @@ function Ficha({
           clases={{ base: buttonVariants({ variant: "outline" }), activo: "text-primary", inactivo: "" }}
           onAlternar={(guardada) => guardada && onHecho()}
         />
+        {/* Si cierra antes, volvería cuando ya no hay nada que hacer. */}
+        {puede && (dias === null || dias > DIAS_POSPONER) && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              void posponer(fila);
+              onHecho();
+            }}
+          >
+            <Clock aria-hidden="true" />
+            Posponer {DIAS_POSPONER} días
+          </Button>
+        )}
         {puede && (
           <Button
             variant="outline"

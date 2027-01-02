@@ -46,6 +46,16 @@ describe("lo que espera por ti", () => {
     expect(ids(porMirar(lista, new Set(["en-juego"]), new Set(["guardada"])))).toEqual(["cerca", "lejos"]);
   });
 
+  it("lo que llegó tarde y lo pospuesto que ha vuelto también esperan, una semana", () => {
+    const deAntes = { fecha_publicacion: "2026-01-10", primera_extraccion: "2026-01-10T09:00:00Z" };
+    const lista = [
+      resultado("tarde", { ...deAntes, primera_extraccion: "2026-01-31T09:00:00Z" }),
+      resultado("vuelve", { ...deAntes, pospuestaHasta: "2026-01-30T09:00:00Z" }),
+      resultado("volvio-hace-tiempo", { ...deAntes, pospuestaHasta: "2026-01-20T09:00:00Z" }),
+    ];
+    expect(ids(porMirar(lista, new Set(), new Set()))).toEqual(["tarde", "vuelve"]);
+  });
+
   it("va primero en su haz, marcado, y lo demás detrás por plazo", () => {
     const haz = hazDeRegla(regla({ id: 1 }), {
       resultados: [
@@ -117,10 +127,9 @@ describe("lo que dice la banda", () => {
     [[], null, "Dinos qué vigilar. Nosotros avisamos."],
     [[regla({ active: false })], null, "Nadie vigila ahora. Enciende una regla."],
     [[regla()], 0, "Vigilamos por ti. Nada nuevo por mirar."],
-    [[delEquipo()], 1, "Vigila tu equipo. 1 nueva por mirar."],
+    [[delEquipo()], 1, "Vigila tu equipo. 1 por mirar."],
     [[delEquipo({ suscrita: true })], null, "Vigilamos por ti."],
-    [[regla()], 1, "Vigilamos por ti. 1 nueva por mirar."],
-    [[regla()], 3, "Vigilamos por ti. 3 nuevas por mirar."],
+    [[regla()], 3, "Vigilamos por ti. 3 por mirar."],
     // Sin saberlo todavía no se dice ni que hay ni que no hay.
     [[regla()], null, "Vigilamos por ti."],
   ])("%#", (reglas, esperan, frase) => {
