@@ -20,7 +20,7 @@ import { RUTA_RADAR_ALERTAS } from "@/lib/radar-alertas";
 import { cn, formatDate, formatNumber } from "@/lib/utils";
 import { useAccionesResultado } from "../_hooks/use-acciones-resultado";
 import { MAX_POR_REGLA } from "../_hooks/use-resultados-combinados";
-import { esNueva, llegoTarde, porPlazo, porPublicacion, type ResultadoCombinado } from "../_hooks/watchlist-matches";
+import { esNueva, llegoTarde, porPlazo, porReciente, type ResultadoCombinado } from "../_hooks/watchlist-matches";
 import type { ApiRule } from "../_hooks/watchlist-rule-types";
 import { origenDe } from "../_lib/vigilancia";
 import { CabeceraLista, type OrdenLista } from "./cabecera-lista";
@@ -75,7 +75,7 @@ export function ResultadosCombinados({
 }) {
   const [orden, setOrden] = useState<OrdenLista>("plazo");
   const filas = useMemo(
-    () => [...(combined ?? [])].sort(orden === "plazo" ? (a, b) => porPlazo(a, b) : porPublicacion),
+    () => [...(combined ?? [])].sort((a, b) => (orden === "plazo" ? porPlazo(a, b) : porReciente(a, b))),
     [combined, orden],
   );
   const origen = origenDe(reglas);

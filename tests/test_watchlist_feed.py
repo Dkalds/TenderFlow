@@ -59,6 +59,31 @@ def test_el_feed_es_xml_valido_con_cualquier_titulo(client):
     assert titulos == ["Alertas de Outvey", "Software <y> soporte\nde gestión"]
 
 
+def test_lo_que_llega_hoy_no_cae_del_feed_por_haberse_publicado_antes(client):
+    """Cada regla elige las suyas por llegada: cortar luego por publicación las tiraba."""
+    for lic_id, cpv, publicada, llegada in (
+        ("TARDE", "72200000", "2026-04-01", "2026-06-02T08:00:00+00:00"),
+        ("ANTES", "45000000", "2026-05-01", "2026-05-01T08:00:00+00:00"),
+    ):
+        sembrar_licitacion(
+            lic_id,
+            f"Expediente {lic_id}",
+            cpv=cpv,
+            fecha_publicacion=publicada,
+            primera_extraccion=llegada,
+            fecha_limite="2999-12-31",
+        )
+    ana = abrir_sesion("feed-tarde@example.com", client)
+    for cpv in ("72", "45"):
+        exigir(ana.post("/watchlist/rules", json={"nombre": cpv, "cpv": cpv}), 201)
+    clave = clave_de_prueba("Feed", scopes="watchlist:read", user_id=ana.user_id)
+
+    feed = _feed(clave, 200, limit=1)
+    assert "urn:licitacion:TARDE" in feed
+    assert "urn:licitacion:ANTES" not in feed
+    assert "<updated>2026-06-02T08:00:00Z</updated>" in feed
+
+
 def test_sin_el_scope_o_sin_clave_valida_no_abre(client):
     """La clave que nace por defecto (``data:read``) lee el mercado, no lo personal."""
     ana = abrir_sesion("feed-sin-scope@example.com", client)

@@ -21,7 +21,7 @@ import {
   formatMatchCount,
   llegoTarde,
   porPlazo,
-  porPublicacion,
+  porReciente,
 } from "../_hooks/watchlist-matches";
 import { CCAA_FALLBACK, ccaaOptions, ccaaLabel } from "../_hooks/watchlist-rule-options";
 import type { ApiRule, MatchItem, RuleFormState } from "../_hooks/watchlist-rule-types";
@@ -300,9 +300,18 @@ describe("orden y novedad de los resultados", () => {
     expect(orden.map((x) => x.fecha_limite)).toEqual(["2026-02-03", "2026-03-01", null, "2026-01-30", "2026-01-01"]);
   });
 
-  it("por publicación: lo último primero y sin fecha al final", () => {
-    const orden = [null, "2026-01-01", "2026-01-09"].map((fecha_publicacion) => ({ fecha_publicacion }));
-    expect(orden.sort(porPublicacion).map((x) => x.fecha_publicacion)).toEqual(["2026-01-09", "2026-01-01", null]);
+  it("más recientes: lo último primero, lo que llegó tarde por su llegada y sin fecha al final", () => {
+    const TARDE = { fecha_publicacion: "2025-12-01", primera_extraccion: "2026-01-31T09:00:00Z" };
+    const orden = [null, "2026-01-01", "2026-01-30"].map((fecha_publicacion) => ({
+      fecha_publicacion,
+      primera_extraccion: null,
+    }));
+    expect([...orden, TARDE].sort((x, y) => porReciente(x, y, AHORA)).map((x) => x.fecha_publicacion)).toEqual([
+      "2025-12-01",
+      "2026-01-30",
+      "2026-01-01",
+      null,
+    ]);
   });
 
   it.each([

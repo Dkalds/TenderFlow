@@ -92,16 +92,27 @@ export function useWatchlistItems({ enabled = true }: { enabled?: boolean } = {}
   });
 }
 
-/** Seguida ya está: si solo falla la nota, el aviso la guarda a la vista hasta que se reponga o se cierre. */
+const avisoDeNota = (idExterno: string) => `nota-${idExterno}`;
+
+/**
+ * Seguida ya está: si solo falla la nota, el aviso la guarda a la vista. Se va al reponerla, al
+ * escribir otra, al dejar de seguirla o al cerrarlo.
+ */
 const reponerNota = (qc: QueryClient, idExterno: string, nota: string): Promise<unknown> =>
   guardarNota(idExterno, nota).catch(() =>
     toast.error("La sigues, pero no se pudo recuperar tu nota", {
+      id: avisoDeNota(idExterno),
       description: nota,
+      descriptionClassName: "max-h-40 overflow-y-auto",
       duration: Infinity,
       closeButton: true,
       action: {
         label: "Reintentar",
-        onClick: () => void reponerNota(qc, idExterno, nota).then(() => refrescarConLaUltima(qc)),
+        onClick: (evento) => {
+          // Sonner lo cerraría al pulsar, con la nota dentro y sin saber si se guardó.
+          evento.preventDefault();
+          void reponerNota(qc, idExterno, nota).then(() => refrescarConLaUltima(qc));
+        },
       },
     }),
   );
@@ -179,7 +190,8 @@ export function useRemoveWatchlistItem() {
     },
     // La otra mitad del par: sin ella, "500 seguimientos" no dice si la lista
     // crece o si la gente entra y sale de las mismas licitaciones.
-    onSuccess: () => {
+    onSuccess: (_data, idExterno) => {
+      toast.dismiss(avisoDeNota(idExterno));
       registrarEvento("licitacion_seguida", { accion: "dejar_de_seguir" });
     },
     onSettled: () => refrescarConLaUltima(qc),
@@ -203,7 +215,10 @@ const guardarNota = (idExterno: string, nota: string | null) =>
     // Mismo escape que el DELETE: los `id_externo` de PLACSP llevan barras.
     `/api/v1/watchlist/items/${encodeURIComponent(idExterno)}/nota`,
     { nota },
-  );
+  ).then((guardada) => {
+    toast.dismiss(avisoDeNota(idExterno));
+    return guardada;
+  });
 
 /**
  * Escribe o borra la nota **personal** de un favorito (CU-03, C6.6).

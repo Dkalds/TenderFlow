@@ -96,12 +96,10 @@ export function porPlazo(
   return da >= 0 ? da - db : db - da;
 }
 
-/** Lo publicado más tarde, primero; sin fecha de publicación, al final. */
-export function porPublicacion(
-  a: { fecha_publicacion?: string | null },
-  b: { fecha_publicacion?: string | null },
-): number {
-  return (b.fecha_publicacion ?? "").localeCompare(a.fecha_publicacion ?? "");
+/** Lo último delante, por la fecha que manda en su fila: la de llegada si llegó tarde. Sin ninguna, al final. */
+export function porReciente(a: Fechas, b: Fechas, ahora?: number): number {
+  const fecha = (r: Fechas) => (llegoTarde(r, ahora) ? r.primera_extraccion : r.fecha_publicacion) ?? "";
+  return fecha(b).localeCompare(fecha(a));
 }
 
 /** Reglas activas — las únicas cuyas coincidencias se piden al servidor. */

@@ -131,7 +131,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   queda, con la regla que trajo cada uno.
 - Desde los dos sitios los guarda en favoritos, los descarta (también del Radar,
   con «Deshacer») o los abre como oportunidad; lo que ya lo es lleva a ella. La que
-  espera también se pospone siete días, si no cierra antes, y vuelve a esperarle.
+  espera también se pospone siete días, si no cierra antes, y vuelve a esperarle; lo
+  que recupera tras un día descartado o pospuesto, también.
 - Ve además los contratos adjudicados que encajan en sus reglas y vencen en doce
   meses, con quién los tiene. Una fecha de fin calculada se dice que lo es.
 - La afina, y un expediente nuevo que cumple aparece sin tocar la regla.
