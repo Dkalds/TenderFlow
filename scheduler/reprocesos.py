@@ -574,7 +574,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
         hecha_al_estrenar=0,
         trozo=_pago_administraciones,
         regla=("scraper.pago_administraciones:leer_libro",),
-        huella="398095ffcf092f10",  # pragma: allowlist secret
+        huella="c6d60cbdbcc398d6",  # pragma: allowlist secret
         # No arregla lo guardado: trae lo que Hacienda publica o corrige cada mes.
         repetir_si=lambda: True,
     ),

@@ -6,6 +6,10 @@ y no da nada por correcto: lo que no encuentra lo dice.
 
 Se busca sobre una copia plegada **carácter a carácter** (:func:`plano`), así que las
 posiciones valen en el texto original y la cita sale de él.
+
+El documento lo sube cualquiera y estas expresiones corren en el proceso de la API: dos
+repeticiones seguidas que puedan repartirse el mismo texto van con cuantificador posesivo
+(``*+``) o con tope, para que buscar cueste lo que mide la página.
 """
 
 from __future__ import annotations
@@ -13,11 +17,14 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
+from bisect import bisect_left
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
+from functools import cache
+from itertools import islice
 from typing import Final, NamedTuple
 
 from db.repositories.documentos import PaginaConCita
@@ -31,7 +38,7 @@ from shared.dto import (
     SobreDocumento,
 )
 from shared.normalization import normalize_company
-from shared.numeric import formatear_numero, importes_con_posicion
+from shared.numeric import formatear_numero, importes_con_posicion, importes_en_texto
 from shared.tender_facts import EvidenceRef
 
 _MAX_CITAS: Final = 4
@@ -67,6 +74,8 @@ class Material:
     #: Importes del anuncio (presupuesto, valor estimado): citarlos no delata nada.
     importes_oficiales: Sequence[float] = ()
     organo: str | None = None
+    #: El número del anuncio: hay pliegos que no lo escriben.
+    expediente: str | None = None
     organizacion: str | None = None
     hoy: date = field(default_factory=date.today)
     sobre: SobreDocumento = "juicio_valor"
@@ -363,8 +372,21 @@ def formato(m: Material) -> Regla:
 
 # ── 2. Lo que va en el sobre de fórmulas ─────────────────────────────────────
 
-_EURO_DETRAS: Final = re.compile(r"\s{0,3}(?:€|&euro;|eur(?:os)?\b)")
-_EURO_DELANTE: Final = re.compile(r"(?:€|\beur)\s{0,2}$")
+#: Con la barra que separa las celdas de una tabla.
+_EURO_DETRAS: Final = re.compile(r"[\s|]{0,5}(?:€|&euro;|eur(?:os)?\b)")
+#: En «500 € 300 usuarios» el símbolo es de la cifra anterior.
+_SIMBOLO_DELANTE: Final = r"(?<!\d)(?<!\d\s)(?:€|\beur(?:os)?\b)"
+_EURO_DELANTE: Final = re.compile(rf"{_SIMBOLO_DELANTE}[\s|]{{0,5}}$")
+_CON_CENTIMOS: Final = re.compile(rf"[.,'{_APOSTROFOS}](?:00?|-)$")
+_IMPORTE_DELANTE: Final = re.compile(
+    rf"{_SIMBOLO_DELANTE}[ \t|]{{0,5}}"
+    r"(?P<cifra>\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?![.,]?\d)"
+)
+#: «Importe (€)»: la tabla dice la moneda una vez, y las cifras de debajo van sin ella.
+_COLUMNA_EN_EUROS: Final = re.compile(r"\(\s{0,3}(?:€|eur(?:os)?)\s{0,3}\)|\ben\s+euros\b")
+_CON_DOS_DECIMALES: Final = re.compile(
+    r"(?<![\d.,])(?P<cifra>\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})(?![.,]?\d|\s{0,2}%)"
+)
 #: Desde mil, con o sin separador: «12.345,67», «12 345», «12345.67».
 _CIFRA_GRANDE: Final = re.compile(
     rf"(?<![\d.,])(?P<entero>\d{{1,3}}(?:[.,'{_APOSTROFOS}\s]\d{{3}})+|\d{{4,}})"
@@ -374,6 +396,9 @@ _DE_PRECIO: Final = re.compile(
     r"\bprecios?\b|\boferta\s+economica|\bproposicion\s+economica|\btarifas?\b|\bhonorarios?\b"
     r"|\bimporte\s+(?:total|ofertado|de\s+la\s+oferta)|\bofert(?:amos|ado|a\s+de)\b|\biva\b"
     r"|\bcoste\s+(?:total|hora|por\s+hora|del\s+(?:servicio|proyecto|contrato))"
+)
+_DE_DINERO: Final = re.compile(
+    rf"{_DE_PRECIO.pattern}|€|&euro;|\beur(?:os)?\b|\bimportes?\b|\bpresupuestos?\b"
 )
 _POR_UNIDAD: Final = re.compile(
     r"\s*(?:/|por|la|al|a\s+la)\s*(?:hora|h\b|jornada|dia|mes|ano|usuario|licencia|perfil|puesto)"
@@ -395,6 +420,10 @@ _REBAJA: Final = (
 _BAJA: Final = re.compile(rf"{_REBAJA}[^.;%]{{0,60}}?{_PCT}|{_PCT}[^.;%]{{0,25}}?{_REBAJA}")
 
 _SECRETO: Final = "Adelantarlo en este sobre puede ser causa de exclusión (art. 139 de la LCSP)."
+_SOLO_EN_CIFRAS: Final = (
+    "Buscamos el precio total en cifras. Escrito en letras, dentro de una imagen o repartido por "
+    "lotes o por años no lo vemos."
+)
 
 
 def _patron_del_importe(valor: Decimal) -> re.Pattern[str]:
@@ -413,10 +442,14 @@ def _patron_del_importe(valor: Decimal) -> re.Pattern[str]:
 
 def _del_precio(
     m: Material, planos: Sequence[str], gravedad: GravedadHallazgo
-) -> tuple[list[HallazgoDocumento], list[_Marca]]:
-    """Las apariciones del precio de la oportunidad, con o sin IVA y redondeado."""
+) -> tuple[list[HallazgoDocumento], list[_Marca], list[str]]:
+    """Las apariciones del precio de la oportunidad, con o sin IVA y redondeado.
+
+    Una cifra redonda puede ser cualquier cosa. Con céntimos o con el símbolo al lado es
+    el precio; cerca de palabras de dinero, hay que mirarla; suelta, no acusa pero se dice.
+    """
     if m.precio is None:
-        return [], []
+        return [], [], []
     exacto = m.precio.quantize(Decimal("0.01"), ROUND_HALF_UP)
     redondo = exacto.quantize(Decimal("1"), ROUND_HALF_UP)
     formas: dict[Decimal, str] = {exacto: "el precio de tu oferta"}
@@ -427,25 +460,43 @@ def _del_precio(
 
     hallazgos: list[HallazgoDocumento] = []
     vistas: list[_Marca] = []
+    sin_mirar: list[str] = []
     for valor, que in formas.items():
         patron = _patron_del_importe(valor)
-        # Sin el símbolo del euro, una cifra redonda puede ser cualquier cosa.
-        reconocible = valor != valor.to_integral() or len(f"{valor:.0f}".rstrip("0")) >= 4
-        marcas = [
-            _Marca(i, *casa.span())
-            for i, casa in _hallar(patron, planos)
-            if reconocible
-            or _EURO_DETRAS.match(planos[i], casa.end())
-            or _EURO_DELANTE.search(planos[i], 0, casa.start())
-        ]
+        redonda = valor == valor.to_integral() and len(f"{valor:.0f}".rstrip("0")) < 4
+        claras: list[_Marca] = []
+        dudosas: list[_Marca] = []
+        sueltas: list[_Marca] = []
+        for i, casa in _hallar(patron, planos):
+            ini, fin = casa.span()
+            if (
+                not redonda
+                or _CON_CENTIMOS.search(casa.group())
+                or _EURO_DETRAS.match(planos[i], fin)
+                or _EURO_DELANTE.search(planos[i], max(0, ini - 10), ini)
+            ):
+                claras.append(_Marca(i, ini, fin))
+            elif _DE_DINERO.search(planos[i], max(0, ini - 300), fin + 60):
+                dudosas.append(_Marca(i, ini, fin))
+            else:
+                sueltas.append(_Marca(i, ini, fin))
+        marcas = sorted(claras + dudosas)
+        if sueltas and not marcas:
+            paginas = list(dict.fromkeys(suelta.pagina + 1 for suelta in sueltas))
+            donde = f" en la página {paginas[0]}" if m.paginado else ""
+            resto = f" y en {len(paginas) - 1} más" if m.paginado and len(paginas) > 1 else ""
+            sin_mirar.append(
+                f"La cifra {formatear_numero(float(valor), decimales=0)}, que es {que}, aparece"
+                f"{donde}{resto} sin nada que diga que es dinero. Compruébala."
+            )
         if not marcas:
             continue
         vistas += marcas
         en_pliego = next(
             (
-                _del_pliego(pagina, *casa.span())
+                _del_pliego(pagina, *publicada.span())
                 for pagina in m.pliego
-                if (casa := patron.search(plano(pagina["texto"])))
+                if (publicada := patron.search(plano(pagina["texto"])))
             ),
             None,
         )
@@ -456,20 +507,36 @@ def _del_precio(
         hallazgos.append(
             HallazgoDocumento(
                 comprobacion="sobre",
-                gravedad="revisar" if publico else gravedad,
-                titulo=f"Aparece {que}: {formatear_numero(float(valor), decimales=2)} €",
+                gravedad="revisar" if publico or not claras else gravedad,
+                titulo=f"{'Aparece' if claras else 'Puede que aparezca'} {que}: "
+                f"{formatear_numero(float(valor), decimales=2)} €",
                 detalle=(
                     "Esa cifra también es del anuncio o del pliego. Comprueba que se lee como el "
                     "presupuesto del contrato y no como tu oferta."
                     if publico
                     else f"{_SECRETO} Quítalo antes de presentar."
+                    if claras
+                    else f"{_SECRETO} Va sin el símbolo del euro: comprueba si es tu oferta."
                 ),
                 citas=citas,
                 mas=mas,
                 pliego=[en_pliego] if en_pliego else [],
             )
         )
-    return hallazgos, vistas
+    return hallazgos, vistas, sin_mirar
+
+
+def _importes_de(texto: str) -> list[tuple[float, int, int]]:
+    """Los importes en euros, también con el símbolo delante o solo en la cabecera de la tabla."""
+    leidos = {ini: (valor, ini, fin) for valor, ini, fin in importes_con_posicion(texto)}
+    sin_simbolo_detras = list(_IMPORTE_DELANTE.finditer(texto))
+    if cabecera := _COLUMNA_EN_EUROS.search(texto):
+        sin_simbolo_detras += _CON_DOS_DECIMALES.finditer(texto, cabecera.end())
+    for casa in sin_simbolo_detras:
+        ini, fin = casa.span("cifra")
+        for valor in importes_en_texto(f"{casa['cifra']} €"):
+            leidos.setdefault(ini, (valor, ini, fin))
+    return [leidos[ini] for ini in sorted(leidos)]
 
 
 def _importes(
@@ -479,20 +546,29 @@ def _importes(
     publicos = {round(v, 2) for v in m.importes_oficiales}
     for pagina in m.pliego:
         texto = plano(pagina["texto"])
-        publicos |= {round(v, 2) for v, _, _ in importes_con_posicion(texto)}
+        publicos |= {round(v, 2) for v, _, _ in _importes_de(texto)}
         # En sus cuadros el símbolo va en la cabecera: desde mil cuentan también sin él.
         for casa in _CIFRA_GRANDE.finditer(texto):
             entero = re.sub(r"\D", "", casa["entero"])
             publicos.add(float(f"{entero}.{casa['decimales'] or 0}"))
+    ya_dichas = sorted(del_precio)
+
+    def es_del_precio(marca: _Marca) -> bool:
+        # La última que empieza antes de que este importe acabe: no se pisan entre ellas.
+        n = bisect_left(ya_dichas, _Marca(marca.pagina, marca.hasta, 0))
+        return (
+            n > 0
+            and ya_dichas[n - 1].pagina == marca.pagina
+            and marca.desde < ya_dichas[n - 1].hasta
+        )
+
     precios: list[_Marca] = []
     otros: list[_Marca] = []
     for i, texto in enumerate(planos):
-        for valor, ini, fin in importes_con_posicion(texto):
-            if round(valor, 2) in publicos or any(
-                p.pagina == i and p.desde < fin and ini < p.hasta for p in del_precio
-            ):
-                continue
+        for valor, ini, fin in _importes_de(texto):
             marca = _Marca(i, ini, fin)
+            if round(valor, 2) in publicos or es_del_precio(marca):
+                continue
             de_otro = _DE_REFERENCIAS.search(texto, max(0, ini - 250), fin + 60)
             de_precio = _DE_PRECIO.search(texto, max(0, ini - 90), fin + 40)
             if _POR_UNIDAD.match(texto, fin) or (de_precio and not de_otro):
@@ -553,7 +629,7 @@ class _Tema(NamedTuple):
     compromiso: tuple[re.Pattern[str], ...]
 
 
-_N: Final = rf"\b(?P<n>\d{{1,4}}|{_LETRAS})(?:\s*\(\s*(?:\d+|[a-z\s]+)\s*\))?\s*"
+_N: Final = rf"\b(?P<n>\d{{1,4}}|{_LETRAS})(?:\s*+\([a-z\d\s]{{1,40}}\))?\s*+"
 
 
 def _tema(que: str, criterio: str, palabras: str, unidades: str, hueco: int = 70) -> _Tema:
@@ -672,16 +748,18 @@ def sobre_de_formulas(m: Material) -> Regla:
             "No nos consta ningún criterio de juicio de valor: si todo va en el mismo sobre, el "
             "precio puede aparecer. Compruébalo en el pliego."
         )
-    if m.precio is None:
-        sin_mirar.append(
-            "La oportunidad no tiene precio de oferta: no pudimos buscarlo en el documento."
-        )
+    sin_mirar.append(
+        "La oportunidad no tiene precio de oferta: no pudimos buscarlo en el documento."
+        if m.precio is None
+        else _SOLO_EN_CIFRAS
+    )
     if not m.criterios_formula:
         sin_mirar.append(
             "No nos constan los criterios con fórmula: no buscamos garantías, bolsas de horas ni "
             "plazos que no deban ir en este sobre."
         )
-    hallazgos, del_precio = _del_precio(m, planos, gravedad)
+    hallazgos, del_precio, avisos = _del_precio(m, planos, gravedad)
+    sin_mirar += avisos
     hallazgos += _importes(m, planos, gravedad, del_precio)
     rebajas = [
         _Marca(i, *casa.span())
@@ -744,14 +822,90 @@ def _renglones(texto: str) -> Iterator[tuple[int, int]]:
         inicio += len(renglon) + 1
 
 
-def _es_indice(texto: str) -> bool:
-    return sum(1 for r in texto.split("\n") if _ENTRADA_DE_INDICE.search(r)) >= 3
+_ENTRADAS_DE_UN_INDICE: Final = 3
+#: Renglones entre el rótulo «Índice» y el número de su primera entrada.
+_CABECERA_DE_INDICE: Final = 4
+#: Puntos, un tabulador o un hueco ancho delante del número de página.
+_GUIA: Final = re.compile(r"(?:[.…_\t] ?| {3})\d{1,4}$")
+_ROTULO_DE_INDICE: Final = re.compile(
+    r"(?:\d{1,2}\.?\s)?(?:indice|index|sumario|sumari|continguts"
+    r"|(?:(?:tabla|taula|taboa)\sde\s)?(?:contenidos?|contidos))(?:\s\w{1,20}){0,4}:?"
+)
 
 
-def _titulos(m: Material) -> Iterator[_Marca]:
+def _pagina_citada(renglon: str) -> int | None:
+    """El número con que acaba un renglón que además lleva texto, como en un índice."""
+    titulo, _, numero = renglon.strip().replace("\t", " ").rpartition(" ")
+    if numero.isascii() and numero.isdigit() and len(numero) <= 3 and re.search(r"\w", titulo):
+        return int(numero)
+    if entrada := _ENTRADA_DE_INDICE.search(renglon):
+        return int(re.sub(r"\D", "", entrada.group()))
+    return None
+
+
+def _sin_indice(texto: str) -> tuple[str, bool]:
+    """El texto con las entradas del índice en blanco, sin mover ninguna posición.
+
+    Son tres renglones que acaban en un número de página que no baja. Si algo más dice que
+    es un índice (se titula así, o lleva puntos guía o tabuladores), entre dos entradas cabe
+    un renglón, porque un título largo ocupa dos, y el de delante de la primera también es
+    suyo. Si no, van seguidos: pueden ser una tabla con su título encima.
+
+    El segundo valor dice si hay un índice cuyas entradas no se han podido separar.
+
+    shortcut: el título de dos renglones de un índice sin rótulo ni guías cuenta como
+    apartado; mirar si se repite más adelante, si sale en documentos reales.
+    """
+    renglones = [(ini, fin) for ini, fin in _renglones(texto) if texto[ini:fin].strip()]
+    rotulo = next(
+        (
+            n
+            for n, (ini, fin) in enumerate(renglones)
+            if fin - ini <= 80 and _ROTULO_DE_INDICE.fullmatch(_junto(texto[ini:fin]))
+        ),
+        None,
+    )
+    paginas = [_pagina_citada(texto[ini:fin]) for ini, fin in renglones]
+    con_guia = sum(
+        1
+        for pagina, (ini, fin) in zip(paginas, renglones, strict=True)
+        if pagina is not None and _GUIA.search(texto[ini:fin].rstrip())
+    )
+    seguro = rotulo is not None or con_guia >= _ENTRADAS_DE_UN_INDICE
+    salto = 2 if seguro else 1
+    cadenas: list[list[int]] = [[]]
+    for n, pagina in enumerate(paginas):
+        if pagina is None:
+            continue
+        if cadenas[-1]:
+            anterior = cadenas[-1][-1]
+            if n - anterior > salto or pagina < (paginas[anterior] or 0):
+                cadenas.append([])
+        cadenas[-1].append(n)
+
+    tapados: set[int] = set()
+    for cadena in cadenas:
+        if len(cadena) < _ENTRADAS_DE_UN_INDICE:
+            continue
+        desde = cadena[0]
+        if rotulo is not None and rotulo < desde <= rotulo + _CABECERA_DE_INDICE:
+            desde = rotulo
+        elif seguro:
+            desde = max(0, desde - 1)
+        tapados.update(range(desde, cadena[-1] + 1))
+    salida: list[str] = []
+    hasta = 0
+    for n in sorted(tapados):
+        ini, fin = renglones[n]
+        salida += [texto[hasta:ini], " " * (fin - ini)]
+        hasta = fin
+    return "".join([*salida, texto[hasta:]]), rotulo is not None and not tapados
+
+
+def _titulos(paginas: Sequence[tuple[str, bool]]) -> Iterator[_Marca]:
     """Los renglones del documento que parecen el título de un apartado."""
-    for i, texto in enumerate(m.paginas):
-        if _es_indice(texto):
+    for i, (texto, con_indice) in enumerate(paginas):
+        if con_indice:
             continue
         for ini, fin in _renglones(texto):
             renglon = texto[ini:fin].strip()
@@ -774,8 +928,11 @@ def criterios(m: Material) -> tuple[list[CriterioDocumento], list[str]]:
             "No nos constan los criterios de juicio de valor de este pliego: no comprobamos si "
             "el documento los responde todos."
         ]
-    planos = [plano(p) for p in m.paginas]
-    titulos = [(marca, planos[marca.pagina][marca.desde : marca.hasta]) for marca in _titulos(m)]
+    paginas = [_sin_indice(p) for p in m.paginas]
+    planos = [plano(texto) for texto, _ in paginas]
+    titulos = [
+        (marca, planos[marca.pagina][marca.desde : marca.hasta]) for marca in _titulos(paginas)
+    ]
     revisados: list[CriterioDocumento] = []
     genericos: list[str] = []
     for criterio in m.criterios_valor:
@@ -800,7 +957,7 @@ def criterios(m: Material) -> tuple[list[CriterioDocumento], list[str]]:
             (
                 _Marca(i, *casa.span())
                 for i, texto in enumerate(planos)
-                if not _es_indice(m.paginas[i]) and _aciertos(raices, texto) >= en_pagina
+                if _aciertos(raices, texto) >= en_pagina
                 for casa in [re.search("|".join(rf"\b{r}\w*" for r in raices), texto)]
                 if casa
             ),
@@ -851,17 +1008,43 @@ def sin_responder(revisados: Sequence[CriterioDocumento]) -> list[HallazgoDocume
 # ── 4. Restos de otra oferta ─────────────────────────────────────────────────
 
 _EXPEDIENTE: Final = re.compile(
-    r"\b(?:expedientes?|expte|expdte|exp)\b\.?\s*(?:n\s?[.ºo°]{1,2}|num(?:ero)?\b\.?)?\s*:?\s*"
+    r"\b(?:expedientes?|expte|expdte|exp)\b\.?\s*+(?:n\s?[.ºo°]{1,2}|num(?:ero)?\b\.?)?\s*+:?\s*+"
     r"(?P<codigo>[a-z0-9][a-z0-9./_-]{3,}[a-z0-9])"
 )
 _MAYUSCULA: Final = "A-ZÁÉÍÓÚÜÑÇÀÈÒ"
+
+
+def _o_en_mayusculas(nombres: str) -> str:
+    """Esas palabras, o las mismas enteras en mayúsculas, como van en una portada."""
+    return f"(?:{nombres}|{nombres.upper()})".replace(" ", r"\s+")
+
+
+#: Los que se reconocen por cómo empiezan: «Ayuntamiento de…».
+_TIPO_DE_ORGANO: Final = _o_en_mayusculas(
+    "Ayuntamiento|Ajuntament|Concello|Diputaci[oó]n?|Universidad|Universitat|Consejer[ií]a"
+    "|Conselleria|Conseller[ií]a|Cabildo|Hospital|Mancomunidad|Consorcio|Ministerio"
+)
+#: Los que solo valen enteros: «Gobierno del Servicio» y «Junta de Gobierno» no son otro órgano.
+_ORGANO_CON_NOMBRE: Final = _o_en_mayusculas(
+    "Junta de Andaluc[ií]a|Junta de Castilla y Le[oó]n|Junta de Extremadura"
+    "|Junta de Comunidades de Castilla|Xunta de Galicia"
+    "|Generalitat de Catalunya|Generalitat de Catalu[nñ]a|Generalitat Valenciana"
+    "|Gobierno de Arag[oó]n|Gobierno de Canarias|Gobierno de Cantabria|Gobierno de La Rioja"
+    "|Gobierno de Navarra|Gobierno Vasco|Govern de les Illes Balears"
+    "|Servicio (?:Andaluz|Aragon[eé]s|Canario|C[aá]ntabro|Extreme[nñ]o|Gallego|Madrile[nñ]o"
+    "|Murciano|Navarro|Riojano) de Salud"
+)
 _ORGANO: Final = re.compile(
-    r"\b(?:Ayuntamiento|Ajuntament|Concello|Diputaci[oó]n?|Universidad|Universitat"
-    r"|Consejer[ií]a|Conselleria|Conseller[ií]a|Cabildo|Hospital|Mancomunidad|Consorcio)\s+"
-    r"(?:(?:Provincial|Foral|General|Universitario)\s+)?(?:(?:d[eo]l?|d[eo]\s+l[ao]s?)\s+"
-    rf"|d['{_APOSTROFOS}])?[{_MAYUSCULA}][\w'{_APOSTROFOS}·-]+"
-    rf"(?:[ \t]+(?:(?:de|del|la|las|los|el|i|y)\s+){{0,2}}[{_MAYUSCULA}]"
-    rf"[\w'{_APOSTROFOS}·-]+){{0,3}}"
+    rf"\b(?:{_ORGANO_CON_NOMBRE}\b|{_TIPO_DE_ORGANO}\s+"
+    rf"(?:{_o_en_mayusculas('Provincial|Foral|General|Universitario')}\s+)?"
+    rf"(?:{_o_en_mayusculas('d[eo]l?|d[eo] l[ao]s?')}\s+|[dD]['{_APOSTROFOS}])?"
+    rf"[{_MAYUSCULA}][\w'{_APOSTROFOS}·-]+"
+    rf"(?:[ \t]+(?:{_o_en_mayusculas('de|del|la|las|los|el|i|y')}\s+){{0,2}}[{_MAYUSCULA}]"
+    rf"[\w'{_APOSTROFOS}·-]+){{0,3}})"
+)
+_OTROS_ORGANISMOS: Final = (
+    "Reconocemos otro organismo por cómo empieza su nombre («Ayuntamiento de…», «Ministerio "
+    "de…»). Si el documento lo nombra solo por sus siglas, o es una empresa pública, no lo vemos."
 )
 #: El mismo organismo, nombrado en otra lengua oficial que el pliego.
 _EN_CASTELLANO: Final = (
@@ -870,10 +1053,12 @@ _EN_CASTELLANO: Final = (
     ("universitat", "universidad"),
     ("conselleria", "consejeria"),
     ("diputacio ", "diputacion "),
+    ("xunta", "junta"),
+    ("catalunya", "cataluna"),
 )
 _EMPRESA: Final = re.compile(
-    rf"(?<!\w)(?P<nombre>[{_MAYUSCULA}][\w&'{_APOSTROFOS}·.-]*"
-    rf"(?:\s+(?:[{_MAYUSCULA}&][\w&'{_APOSTROFOS}·.-]*|de|del|la|y|e)){{0,5}}?)"
+    rf"(?<!\w)(?P<nombre>[{_MAYUSCULA}][\w&'{_APOSTROFOS}·.-]{{0,40}}+"
+    rf"(?:\s+(?:[{_MAYUSCULA}&][\w&'{_APOSTROFOS}·.-]{{0,40}}+|de|del|la|y|e)){{0,5}}?)"
     r",?\s+S\.?\s?[LA]\.?(?:\s?[LU]\.?)?(?!\w)"
 )
 _VIGENCIA: Final = re.compile(
@@ -886,12 +1071,29 @@ _SIN_RELLENAR: Final = re.compile(
     r"|reference\s+source)|\blorem\s+ipsum|\bx{4,}\b"
     r"|[\[<](?:completar|rellenar|insertar|indicar|pendiente|nombre|fecha|empresa)[^\]>\n]{0,40}[\]>]"
 )
+#: Cada nombre se busca en el pliego entero: con tantos ajenos, el aviso ya está dado.
+_MAX_AJENOS: Final = 1_000
 #: Una oferta se firma dentro de su plazo de presentación, que no llega a medio año.
 _DIAS_DE_FIRMA: Final = 180
 
 
 def _codigo(texto: str) -> str:
     return re.sub(r"[^a-z0-9]", "", plano(texto))
+
+
+def _escrito_entero(codigo: str) -> re.Pattern[str]:
+    """Ese expediente con cualquier separador, y no un trozo de otro número.
+
+    Un «12/2024» tampoco vale dentro de una fecha, «10/12/2024».
+    """
+    grupos = re.findall(r"\d+|[a-z]+", codigo)
+    parece_mes = len(grupos) == 2 and re.fullmatch(r"(?:0?\d|1[0-2])[^a-z\d]+\d{4}", codigo)
+    return re.compile(
+        (r"(?<!\d[/.-])" if parece_mes else "")
+        + r"(?<!\d)"
+        + r"[^a-z0-9]{0,3}".join(grupos)
+        + r"(?!\d)"
+    )
 
 
 def _organismo(texto: str) -> str:
@@ -916,6 +1118,8 @@ def _nombres_ajenos(
 ) -> dict[str, list[_Marca]]:
     """Los nombres que casan fuera de un apartado de referencias y no son *propio*."""
     vistos: dict[str, list[_Marca]] = {}
+    # Buscar un nombre en el pliego lo recorre entero, y el mismo sale en cada página.
+    propio = cache(propio)
     for i, texto in enumerate(m.paginas):
         seguido = plano(texto)
         for casa in patron.finditer(texto):
@@ -924,6 +1128,8 @@ def _nombres_ajenos(
             if _DE_REFERENCIAS.search(seguido, max(0, casa.start() - 250), casa.end() + 100):
                 continue
             vistos.setdefault(" ".join(casa.group().split()), []).append(_Marca(i, *casa.span()))
+            if len(vistos) >= _MAX_AJENOS:
+                return vistos
     return vistos
 
 
@@ -952,21 +1158,31 @@ def restos(m: Material) -> Regla:
     sin_mirar: list[str] = []
     if m.pliego:
         pliego = " ".join(_junto(p["texto"]) for p in m.pliego)
-        codigos_pliego = _codigo(pliego)
-        ajenos = [
-            (casa["codigo"], _Marca(i, *casa.span()))
+        con_el_del_anuncio = f"{_junto(m.expediente or '')} | {pliego}"
+        pegado = _codigo(con_el_del_anuncio)
+
+        @cache
+        def es_de_aqui(codigo: str) -> bool:
+            # Pegado descarta casi todos sin recorrer el pliego con una expresión.
+            return _codigo(codigo) in pegado and bool(
+                _escrito_entero(codigo).search(con_el_del_anuncio)
+            )
+
+        de_otro_expediente = (
+            _Marca(i, *casa.span())
             for i, casa in _hallar(_EXPEDIENTE, planos)
             if re.search(r"\d", casa["codigo"])
-            and _codigo(casa["codigo"]) not in codigos_pliego
+            and not es_de_aqui(casa["codigo"])
             and not _DE_REFERENCIAS.search(planos[i], max(0, casa.start() - 250), casa.end() + 100)
-        ]
+        )
+        ajenos = list(islice(de_otro_expediente, _MAX_AJENOS))
         if ajenos:
             hallazgos.append(
                 _resto(
                     m,
                     "Citas un expediente que no es el de este pliego",
                     "El número no aparece en el pliego: puede venir de una oferta anterior.",
-                    [marca for _, marca in ajenos],
+                    ajenos,
                     "puntos",
                 )
             )
@@ -991,6 +1207,7 @@ def restos(m: Material) -> Regla:
                     [marca for marcas in empresas.values() for marca in marcas],
                 )
             )
+        sin_mirar.append(_OTROS_ORGANISMOS)
     else:
         sin_mirar.append(
             "Sin el texto del pliego no podemos saber si el documento nombra otro expediente, "

@@ -18,7 +18,7 @@ import hashlib
 import json
 import unicodedata
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Final, Protocol, cast
 
 from db.connection import lecturas_agrupadas
@@ -40,6 +40,7 @@ from shared.dto import (
     RevisarDocumentoIn,
     RevisionDocumento,
 )
+from shared.identidad_placsp import expediente_natural
 from shared.tenant_context import tenant_scope
 from shared.tender_facts import TenderFactSheet
 from shared.texto import sin_controles
@@ -48,8 +49,13 @@ log = get_logger(__name__)
 
 #: Una página con menos no dice nada: está en blanco, o es una imagen.
 _MIN_CHARS_PAGINA: Final = 30
-#: Lo que cabe del documento en la llamada al modelo.
-_MAX_CHARS_IA: Final = 50_000
+#: Lo que cabe en la llamada al modelo, por debajo de donde ``build_context_block`` corta
+#: sin avisar a quien llama: los criterios, las páginas y la cabecera que lleva cada una.
+_MAX_CHARS_IA: Final = 58_000
+_CABECERA_DE_PAGINA_IA: Final = 100
+#: Entre guardar «pendiente» y encolar pasa un instante. Más tarde, sin trabajo en la
+#: cola, nadie la va a hacer.
+_MARGEN_DE_ENCOLADO: Final = timedelta(minutes=2)
 _ERROR_AGOTADO: Final = "No se pudo revisar el documento. Inténtalo otra vez."
 
 
@@ -62,7 +68,10 @@ class PaginaLeida(Protocol):
     def ocr(self) -> bool: ...
 
 
-Extractor = Callable[[bytes, str], Sequence[PaginaLeida]]
+#: Deja en la lista lo que no ha podido leer de un fichero que se lee en parte.
+Extractor = Callable[[bytes, str, list[str]], Sequence[PaginaLeida]]
+#: Los de juicio de valor y los de fórmula.
+Criterios = tuple[Sequence[Criterio], Sequence[Criterio]]
 
 
 class RevisionNoDisponible(RuntimeError):
@@ -76,25 +85,48 @@ def ia_disponible() -> bool:
     return settings.LLM_DOCUMENTOS_PROPIOS
 
 
-def base_de(fila: PursuitRow, vigentes: Sequence[VersionPliego]) -> str:
-    """Huella de aquello con lo que se compara: si cambia, hay que revisar de nuevo."""
+def base_de(fila: PursuitRow, vigentes: Sequence[VersionPliego], criterios: Criterios) -> str:
+    """Huella de aquello con lo que se compara: si cambia, hay que revisar de nuevo.
+
+    Los criterios cuentan: la ficha del pliego puede llegar después que la revisión.
+    """
     base = (
         fila["licitacion_id"],
         fila["lote_numero"],
         fila["offer_price_eur"],
         sorted((d["id"], d["sha256"], d["status"]) for d in vigentes),
+        [[(c.nombre, c.texto) for c in de_un_tipo] for de_un_tipo in criterios],
     )
     return hashlib.sha256(json.dumps(base, default=str).encode()).hexdigest()
 
 
-def leer(cruda: dict[str, object] | None, base: str) -> RevisionDocumento | None:
-    """La revisión guardada, marcada si lo que comparó ha cambiado."""
+def leer(
+    attachment_id: int, cruda: dict[str, object] | None, base: str
+) -> RevisionDocumento | None:
+    """La revisión guardada, marcada si lo que comparó ha cambiado.
+
+    Una pendiente sin trabajo vivo sale como fallida, sea cual sea el motivo: un proceso
+    que muere antes de encolarla, o un fallo que nadie llegó a anotar. Así se puede volver
+    a pedir.
+    """
+    from services.jobs import TIPO_REVISION_DOCUMENTO, job_activo
+
     if cruda is None:
         return None
     revision = RevisionDocumento.model_validate(cruda)
+    if revision.estado == "pendiente":
+        if datetime.now(UTC) - revision.creada_at < _MARGEN_DE_ENCOLADO or job_activo(
+            TIPO_REVISION_DOCUMENTO, campo="attachment_id", valor=str(attachment_id)
+        ):
+            return revision
+        return _fallida(revision)
     if revision.estado != "hecha" or revision.base == base:
         return revision
     return revision.model_copy(update={"revisar": True})
+
+
+def _fallida(pedida: RevisionDocumento) -> RevisionDocumento:
+    return pedida.model_copy(update={"estado": "error", "error": _ERROR_AGOTADO})
 
 
 # ── Pedirla ──────────────────────────────────────────────────────────────────
@@ -215,11 +247,10 @@ def _cerrar_con_error(
     organization_id: int,
     pedida: RevisionDocumento,
 ) -> None:
-    fallida = pedida.model_copy(update={"estado": "error", "error": _ERROR_AGOTADO})
     repo.guardar_revision(
         attachment_id,
         organization_id=organization_id,
-        revision=fallida.model_dump(mode="json"),
+        revision=_fallida(pedida).model_dump(mode="json"),
         solo_si_pendiente=True,
     )
 
@@ -273,7 +304,8 @@ def _revisar(
     contenido = get_object_store().get(adjunto["blob_key"])
     if contenido is None:
         raise TextoNoExtraible("error", "El fichero ya no está en el almacén de documentos.")
-    leidas = extraer(contenido, adjunto["content_type"])
+    sin_leer: list[str] = []
+    leidas = extraer(contenido, adjunto["content_type"], sin_leer)
     # Sin controles: un NUL de un PDF mal codificado haría fallar el guardado de su cita.
     paginas = [unicodedata.normalize("NFC", sin_controles(p.texto)) for p in leidas]
 
@@ -302,11 +334,13 @@ def _revisar(
             float(v) for v in (fila["tender_importe"], fila["presupuesto_sin_iva"]) if v
         ],
         organo=fila["tender_organo"],
+        expediente=expediente_natural(fila["licitacion_id"]),
         organizacion=organizacion["name"] if organizacion else None,
         hoy=hoy_peninsular(),
         sobre=pedida.sobre,
     )
     hallazgos, sin_mirar = _lectura(material, leidas, vigentes)
+    sin_mirar += _sin_leer(contenido, adjunto["content_type"], sin_leer, len(leidas))
     for regla in (reglas.sobre_de_formulas, reglas.extension, reglas.formato, reglas.restos):
         # Sin pliego no hay con qué comparar, y `_lectura` ya lo ha dicho.
         if not pliego and regla in (reglas.extension, reglas.formato):
@@ -330,13 +364,40 @@ def _revisar(
     return pedida.model_copy(
         update={
             "estado": "hecha",
-            "base": base_de(fila, vigentes),
+            "base": base_de(fila, vigentes, (de_valor, de_formula)),
             "paginas": len(paginas) if material.paginado else None,
             "hallazgos": hallazgos,
             "criterios": criterios,
             "sin_mirar": sin_mirar,
         }
     )
+
+
+def _sin_leer(
+    contenido: bytes, content_type: str, sin_leer: Sequence[str], bloques: int
+) -> list[str]:
+    """Lo que el extractor se deja en los formatos que no son PDF: el precio puede estar ahí."""
+    from config.settings import settings
+
+    if not contenido.startswith(b"PK"):
+        # De un PDF, las páginas sin texto ya se dicen por su número.
+        return []
+    avisos = [f"No hemos podido leer {ruta[:200]}." for ruta in sin_leer[:10]]
+    if len(sin_leer) > 10:
+        avisos.append(f"Tampoco hemos podido leer otros {len(sin_leer) - 10} ficheros del ZIP.")
+    if content_type == "application/zip":
+        avisos.append(
+            "De un ZIP solo leemos los PDF, Word, Excel y OpenDocument que lleva dentro. Sube y "
+            "revisa cada documento suelto."
+        )
+    else:
+        avisos.append(
+            "De este formato no leemos las cabeceras, los pies, las notas, las hojas ocultas ni "
+            "las imágenes. Expórtalo a PDF y revisa ese fichero."
+        )
+        if bloques >= settings.MAX_DOCUMENT_PAGES:
+            avisos.append("El documento es muy largo y no lo hemos leído hasta el final.")
+    return avisos
 
 
 def _numeros(paginas: Sequence[int]) -> str:
@@ -441,16 +502,15 @@ _PREGUNTA: Final = (
 )
 
 
-def _paginas_para_el_modelo(m: Material) -> tuple[list[int], bool]:
+def _paginas_para_el_modelo(m: Material, usados: int) -> tuple[list[int], bool]:
     """Las páginas con texto que caben, en orden, y si se quedó alguna fuera."""
     elegidas: list[int] = []
-    usados = 0
     for i, texto in enumerate(m.paginas):
         if len(texto.strip()) < _MIN_CHARS_PAGINA:
             continue
-        if usados + len(texto) > _MAX_CHARS_IA:
+        usados += len(texto) + _CABECERA_DE_PAGINA_IA
+        if usados > _MAX_CHARS_IA:
             return elegidas, True
-        usados += len(texto)
         elegidas.append(i)
     return elegidas, False
 
@@ -480,8 +540,10 @@ def _con_modelo(
         return criterios, []
     if not ia_disponible():
         return criterios, ["No se ha usado IA: está desactivada para tus documentos."]
-    elegidas, cortado = _paginas_para_el_modelo(material)
     lista = "\n".join(f"{n}. {criterios[i].nombre}" for n, i in enumerate(por_buscar, start=1))
+    elegidas, cortado = _paginas_para_el_modelo(material, len(lista))
+    if not elegidas:
+        return criterios, ["La IA no ha podido leer el documento: no cabe en una consulta."]
     chunks: list[dict[str, object]] = [
         {"tipo": "criterios por buscar", "texto": lista},
         *(
@@ -550,8 +612,7 @@ def _con_modelo(
                 ),
             }
         )
-    return revisados, (
-        [f"La IA solo ha leído hasta la página {elegidas[-1] + 1}: el documento no cabía entero."]
-        if cortado and elegidas
-        else []
-    )
+    if not cortado:
+        return revisados, []
+    hasta = f"hasta la página {elegidas[-1] + 1}" if material.paginado else "el principio"
+    return revisados, [f"La IA solo ha leído {hasta}: el documento no cabía entero."]

@@ -285,7 +285,9 @@ def ejecutar_acceso_invitado(job: Job) -> dict[str, object]:
     }
 
 
-def _paginas_leidas(contenido: bytes, content_type: str) -> list[PaginaExtraida]:
+def _paginas_leidas(
+    contenido: bytes, content_type: str, sin_leer: list[str] | None = None
+) -> list[PaginaExtraida]:
     """Las páginas de un adjunto, con los fallos de extracción traducidos.
 
     ``services/`` no puede importar el extractor (``scraper/`` está por encima),
@@ -302,7 +304,7 @@ def _paginas_leidas(contenido: bytes, content_type: str) -> list[PaginaExtraida]
     from services.memoria_organizacion import TextoNoExtraible
 
     try:
-        return extraer_paginas(contenido, content_type)
+        return extraer_paginas(contenido, content_type, sin_leer)
     except PdfSinTextoError as exc:
         raise TextoNoExtraible(
             "sin_texto", "El PDF no tiene texto que leer: parece un documento escaneado."
