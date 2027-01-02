@@ -51,7 +51,7 @@ const enPares = (xy: readonly number[]) =>
 
 /** Lo que pinta `marca.tsx`: la figura y, a su lado o debajo, el rótulo. */
 function cajaDelNombre({ id, x, y, lado }: MarcaColocada, marcas: readonly MarcaPorColocar[]): Caja[] {
-  const { ancho, alto } = marcas.find((m) => m.id === id)!.rotulo;
+  const { ancho, alto } = marcas.find((m) => m.id === id)!.rotulo!;
   if (!lado) return [];
   if (lado === "abajo") return [{ x0: x - ancho / 2, y0: y + 19, x1: x + ancho / 2, y1: y + 19 + alto }];
   const x0 = lado === "der" ? x + SEPARACION_ROTULO : x - SEPARACION_ROTULO - ancho;

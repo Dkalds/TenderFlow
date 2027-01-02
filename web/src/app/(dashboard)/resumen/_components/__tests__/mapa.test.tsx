@@ -1,5 +1,5 @@
 /** Las piezas del mapa que en la pantalla montada no salen de todas sus formas (`resumen-view.test.tsx`). */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { cierre } from "../../_lib/__tests__/cierre";
 import { CuentaAtras } from "../mapa-rotulos";
@@ -15,6 +15,28 @@ it.each([
     </svg>,
   );
   expect(screen.getByText(dice)).toBeInTheDocument();
+});
+
+it("la que va sin nombre no escribe nada en el mapa, y quien no ve sabe de quién es", () => {
+  const onElegir = vi.fn();
+  render(
+    <svg>
+      <Marca
+        cierre={cierre({ clase: "parati", score: 79.4, banda: "Caliente", sinNombre: true })}
+        sitio={{ id: "EXP-1", x: 400, y: 200, lado: null }}
+        nombre={[]}
+        elegida={false}
+        apagada={false}
+        onElegir={onElegir}
+      />
+    </svg>,
+  );
+  const marca = screen.getByRole("button", {
+    name: /^Ayuntamiento de Vigo\. Para ti, Score 79\. Soporte de sistemas, .*Cierra el 8 ene$/,
+  });
+  expect(marca).toHaveTextContent("");
+  fireEvent.keyDown(marca, { key: "Enter" });
+  expect(onElegir).toHaveBeenCalledOnce();
 });
 
 it.each([

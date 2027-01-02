@@ -107,7 +107,13 @@ describe("lo tuyo", () => {
 });
 
 describe("lo recomendado", () => {
-  const LIBRE: AmbitoRadar = { ccaas: [], importeMin: null, importeMax: null, incomprobable: false };
+  const LIBRE: AmbitoRadar = {
+    ccaas: [],
+    importeMin: null,
+    importeMax: null,
+    publicadas: { desde: null, hasta: null },
+    incomprobable: false,
+  };
   const NADA = new Set<string>();
   const enRadar = (id_externo: string, cambios: Partial<ScoredOpportunity> = {}): ScoredOpportunity => ({
     id_externo,
@@ -121,7 +127,7 @@ describe("lo recomendado", () => {
     ...cambios,
   });
 
-  it("son las tres primeras del Radar en su orden, sin lo tuyo, lo que ya sigues ni lo que no está en plazo", () => {
+  it("son las calientes del Radar en su orden, sin lo tuyo, lo que ya sigues ni lo que no está en plazo", () => {
     const radar = [
       enRadar("MÍA"),
       enRadar("SEGUIDA"),
@@ -133,7 +139,12 @@ describe("lo recomendado", () => {
       enRadar("E", { score: 60 }),
     ];
     const recomendadas = paraTiDe(radar, new Set(["MÍA"]), new Set(["SEGUIDA"]), HOY, LIBRE, AHORA);
-    expect(ids(recomendadas)).toEqual(["B", "C", "D"]);
+    expect(ids(recomendadas)).toEqual(["B", "C", "D", "E"]);
+  });
+
+  it("si no hay tres calientes, las tres primeras aunque no lo sean", () => {
+    const radar = ["A", "B", "C", "D"].map((id, i) => enRadar(id, { band: i === 0 ? "Caliente" : "Atractiva" }));
+    expect(ids(paraTiDe(radar, NADA, NADA, HOY, LIBRE, AHORA))).toEqual(["A", "B", "C"]);
   });
 
   it("la de hoy se recomienda hasta su hora, y sin hora todo el día", () => {
@@ -179,11 +190,13 @@ describe("lo recomendado", () => {
     ["el importe mínimo", { importeMin: 50_000 }, ["CARA", "OTRA"]],
     ["el importe máximo", { importeMax: 50_000 }, ["BARATA", "OTRA"]],
     ["los dos importes", { importeMin: 20_000, importeMax: 60_000 }, ["OTRA"]],
+    ["desde qué día se publicó", { publicadas: { desde: "2026-12-20", hasta: null } }, ["CARA", "OTRA"]],
+    ["hasta qué día se publicó", { publicadas: { desde: null, hasta: "2026-12-20" } }, ["BARATA", "CARA"]],
   ])("comprueba %s del ámbito, y lo que no trae el dato se queda fuera", (_filtro, ambito, esperadas) => {
     const radar = [
-      enRadar("BARATA", { ccaa: "Madrid", importe: 10_000 }),
-      enRadar("CARA", { ccaa: "Galicia", importe: 900_000 }),
-      enRadar("OTRA"),
+      enRadar("BARATA", { ccaa: "Madrid", importe: 10_000, fecha_publicacion: "2026-12-01" }),
+      enRadar("CARA", { ccaa: "Galicia", importe: 900_000, fecha_publicacion: "2026-12-20T09:00:00+00:00" }),
+      enRadar("OTRA", { fecha_publicacion: "2026-12-30" }),
       enRadar("SIN-DATOS", { ccaa: null, importe: null }),
     ];
     // Lo que no trae el dato entra si nadie filtra por él.
@@ -238,6 +251,13 @@ describe("las marcas y los días", () => {
     const tuyas = Array.from({ length: 11 }, (_, i) => cierre({ id: `T${i}` }));
     const marcas = marcasDe(tuyas, [cierre({ id: "P" })], [cierre({ id: "O" })]);
     expect(ids(marcas)).toEqual(["T0", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "P", "O"]);
+  });
+
+  it("de lo recomendado llevan nombre las tres primeras, y todas si hay pocas en plazo", () => {
+    const paraTi = ["A", "B", "C", "D", "E"].map((id) => cierre({ id, clase: "parati" }));
+    const sinNombre = (pocas: boolean) => ids(marcasDe([], paraTi, [], pocas).filter((m) => m.sinNombre));
+    expect(sinNombre(false)).toEqual(["D", "E"]);
+    expect(sinNombre(true)).toEqual([]);
   });
 
   it("los días van en cuenta desde hoy, sin los que no tienen cierres", () => {

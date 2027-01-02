@@ -23,8 +23,8 @@ export interface MarcaPorColocar {
   id: string;
   /** Días hasta el cierre; más allá del horizonte va en la curva de lo lejano. */
   dias: number;
-  /** Caja del rótulo en píxeles. */
-  rotulo: { ancho: number; alto: number };
+  /** Caja del rótulo en píxeles. Sin él no se le busca sitio a ninguno. */
+  rotulo?: { ancho: number; alto: number };
   /** A qué altura de la curva se busca sitio, de 0 a 1. Sin él, la de una licitación con nombre. */
   altura?: number;
   /** Es uno de los cierres de su día: si encuentra sitio, sobra su punto. */
@@ -35,7 +35,7 @@ export interface MarcaColocada {
   id: string;
   x: number;
   y: number;
-  /** `null`: no cabe el nombre en ningún lado, se queda el punto. */
+  /** `null`: no lleva nombre o no cabe en ningún lado, se queda el punto. */
   lado: Lado | null;
 }
 
@@ -60,6 +60,8 @@ interface Colocacion {
 
 /** Medio lado de una marca con nombre, con su aire. */
 const MEDIA_MARCA = 19;
+/** Medio lado de una sin nombre: lo que hace falta para pulsarla (WCAG 2.5.8). */
+export const MEDIA_SIN_NOMBRE = 12;
 /** De la marca al rótulo, con el filete que los une. */
 export const SEPARACION_ROTULO = 32;
 const PASO = 4;
@@ -92,7 +94,7 @@ function recorrer(plana: readonly number[], ex: number, ey: number): [number, nu
   return puntos;
 }
 
-function cajaRotulo(x: number, y: number, lado: Lado, { ancho, alto }: MarcaPorColocar["rotulo"]): Caja {
+function cajaRotulo(x: number, y: number, lado: Lado, { ancho, alto }: { ancho: number; alto: number }): Caja {
   if (lado === "abajo")
     return { x0: x - ancho / 2, y0: y + MEDIA_MARCA, x1: x + ancho / 2, y1: y + MEDIA_MARCA + alto };
   const x0 = lado === "der" ? x + SEPARACION_ROTULO : x - SEPARACION_ROTULO - ancho;
@@ -202,10 +204,15 @@ export function colocar({
     // Cerca de hoy el mar es ancho en la bahía; lejos, las marcas van en la
     // cabecera de la curva y dejan el centro a los puntos.
     const ideal = largo * (altura ?? (dias <= 4 ? (tumbada ? 0.77 : 0.67) : tumbada ? 0.12 : 0.26));
+    const media = rotulo ? MEDIA_MARCA : MEDIA_SIN_NOMBRE;
     let mejor: { coste: number; x: number; y: number; lado: Lado | null; rotulo?: Caja } | null = null;
     for (const [x, y] of curva(dias)) {
       const base = Math.abs((eje ? y : x) - ideal);
-      if ((mejor && base >= mejor.coste) || !cabe(alrededor(x, y, MEDIA_MARCA))) continue;
+      if ((mejor && base >= mejor.coste) || !cabe(alrededor(x, y, media))) continue;
+      if (!rotulo) {
+        mejor = { coste: base, x, y, lado: null };
+        continue;
+      }
       const lados: [Lado, number][] = [
         ["der", 0],
         ["izq", 24],
@@ -222,7 +229,7 @@ export function colocar({
       if (base + largo < (mejor?.coste ?? Infinity)) mejor = { coste: base + largo, x, y, lado: null };
     }
     if (!mejor) return [];
-    cajas.push(alrededor(mejor.x, mejor.y, MEDIA_MARCA));
+    cajas.push(alrededor(mejor.x, mejor.y, media));
     if (mejor.rotulo) cajas.push(mejor.rotulo);
     return [{ id, x: mejor.x, y: mejor.y, lado: mejor.lado }];
   });

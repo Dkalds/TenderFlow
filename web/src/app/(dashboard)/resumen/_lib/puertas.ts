@@ -2,8 +2,9 @@ import { faltaPerfil } from "@/components/aviso-sin-perfil";
 import { esTerminal, type PipelineAgenda, type PursuitMetrics } from "@/hooks/use-pursuits";
 import type { ScoringSignals } from "@/hooks/use-radar";
 import type { ScoredOpportunity } from "@/lib/api-types";
-import { formatCompactCurrency, formatNumber } from "@/lib/utils";
+import { formatCompactCurrency, formatDia, formatNumber } from "@/lib/utils";
 import { ponderadoDe } from "../../oportunidades/_lib/en-juego";
+import { diaTras } from "./cierres";
 
 export interface Puerta {
   destino: string;
@@ -100,16 +101,32 @@ export function puertaOportunidades(metricas: PursuitMetrics): Puerta {
   };
 }
 
-export function puertaLicitaciones(enPlazo: number, nuevas: number | undefined, hoy: string): Puerta {
+/** Las nuevas, si las hay, y el enlace que abre esas mismas; si no, todas las que están en plazo. */
+export function puertaLicitaciones(
+  enPlazo: number,
+  hoy: string,
+  novedades: { count?: number; desde?: string | null } | undefined,
+  /** Desde cuándo se publicaron las del ámbito, si lo acota. */
+  desdeDelAmbito: string | null,
+): Puerta {
+  const todas = `/detalle?solo_abiertas=true&cierre_desde=${hoy}`;
+  const nuevas = novedades?.count ?? 0;
+  if (enPlazo === 0 || nuevas === 0 || !novedades?.desde) {
+    return {
+      destino: "Licitaciones",
+      href: todas,
+      numero: enPlazo > 0 ? formatNumber(enPlazo) : null,
+      texto: enPlazo === 0 ? "Ninguna en plazo" : palabra(enPlazo, "licitación en plazo", "licitaciones en plazo"),
+    };
+  }
+  // El corte trae hora y la fecha de publicación no: la API cuenta desde el día siguiente.
+  const corte = diaTras(novedades.desde.slice(0, 10), 1);
+  const desde = desdeDelAmbito && desdeDelAmbito > corte ? desdeDelAmbito : corte;
+  const cuando = desde === hoy ? "hoy" : `desde el ${formatDia(desde, { day: "numeric", month: "long" })}`;
   return {
     destino: "Licitaciones",
-    href: `/detalle?solo_abiertas=true&cierre_desde=${hoy}`,
-    numero: enPlazo > 0 ? formatNumber(enPlazo) : null,
-    texto:
-      enPlazo === 0
-        ? "Ninguna en plazo"
-        : nuevas
-          ? `en plazo, ${formatNumber(nuevas)} ${palabra(nuevas, "nueva", "nuevas")} desde tu última visita`
-          : palabra(enPlazo, "licitación en plazo", "licitaciones en plazo"),
+    href: `${todas}&fecha_desde=${desde}`,
+    numero: formatNumber(nuevas),
+    texto: `${palabra(nuevas, "nueva", "nuevas")} ${cuando}, de ${formatNumber(enPlazo)} en plazo`,
   };
 }

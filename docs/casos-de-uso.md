@@ -1052,12 +1052,15 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 - **Quién:** cualquier usuario. **Dónde:** Resumen.
 - El titular dice qué le espera, y el mapa coloca lo que está en plazo por los días
-  que le quedan: lo suyo y lo que el Radar le recomienda, con nombre.
+  que le quedan: lo suyo y lo mejor del Radar, con nombre; las demás calientes, sin él.
 - Elige una licitación o un día, lee lo justo para situarla y sale desde ahí a donde
-  se trabaja: Oportunidades, el Radar o Licitaciones.
+  se trabaja: Oportunidades, el Radar o Licitaciones. De un día lee qué se compra,
+  quién y por cuánto en las de más importe.
 - Los filtros del ámbito acotan el mapa. Lo suyo sigue siendo suyo con ellos puestos.
 - Debajo, cuatro puertas con su cifra: Agenda, Radar, Oportunidades y Licitaciones. A
   una cuenta nueva, en su lugar, los primeros pasos (CU-34).
+- La de Licitaciones dice cuántas hay nuevas y desde qué día, y abre esas mismas; si no
+  hay ninguna, todas las que están en plazo.
 
 ### CU-52 — Saber a cuántos concursos llega tu empresa
 

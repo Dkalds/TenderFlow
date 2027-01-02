@@ -95,15 +95,17 @@ export function planificar({
   const nombradas = marcas.map((cierre) => ({
     cierre,
     // El órgano más repetido, en una línea; entero va en la ficha y en el nombre accesible.
-    nombre: partirRotulo(cierre.corto.replace(/^Ayuntamiento\b/, "Ayto.")),
+    nombre: cierre.sinNombre ? [] : partirRotulo(cierre.corto.replace(/^Ayuntamiento\b/, "Ayto.")),
     pie: conImporte && cierre.importe != null ? formatCompactCurrency(cierre.importe) : undefined,
   }));
-  const porColocar: MarcaPorColocar[] = nombradas.map(({ cierre: { id, dias }, nombre, pie }) => ({
-    id,
-    dias,
-    rotulo: cajaDeLineas(pie ? [...nombre, pie] : nombre),
-    esCierre: true,
-  }));
+  const porColocar: MarcaPorColocar[] = nombradas
+    .filter(({ cierre }) => !cierre.sinNombre)
+    .map(({ cierre: { id, dias }, nombre, pie }) => ({
+      id,
+      dias,
+      rotulo: cajaDeLineas(pie ? [...nombre, pie] : nombre),
+      esCierre: true,
+    }));
   const lineasTramo = tramo ? partirRotulo(`del ${tramoEnPalabras(tramo.desde, tramo.hasta)}`) : [];
   if (tramo) {
     const { ancho: a, alto: h } = cajaDeLineas(lineasTramo);
@@ -113,6 +115,10 @@ export function planificar({
       rotulo: { ancho: Math.max(a, 100), alto: h + 22 },
       altura: ancha ? 0.82 : 0.86,
     });
+  }
+  // Las que van sin nombre, al final y entre los puntos de su día: no le quitan el sitio a ningún rótulo.
+  for (const { id, dias, sinNombre } of marcas) {
+    if (sinNombre) porColocar.push({ id, dias, altura: ancha ? 0.56 : 0.45, esCierre: true });
   }
 
   const cierres = new Map(dias.map(({ dia, count }) => [dia, count]));
