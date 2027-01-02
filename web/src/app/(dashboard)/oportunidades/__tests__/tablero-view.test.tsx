@@ -368,11 +368,15 @@ describe("TableroView · mover", () => {
     await waitFor(() => expect(movimientos(api)).toHaveLength(1));
   });
 
-  it("soltar una tarjeta en «Cerradas» pregunta el resultado", async () => {
-    servir([fila(1, "Abierta")]);
+  it("soltar una tarjeta en «Cerradas» pregunta el resultado, y al cerrarla el foco va a las cerradas", async () => {
+    const items = [fila(1, "Abierta"), fila(2, "Otra")];
+    servir(items, 2, () => (items[0] = { ...items[0], status: "withdrawn", version: 5 }));
     montar();
     await arrastrar("Abierta", "Cerradas");
-    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    const dialogo = within(await screen.findByRole("dialog"));
+    fireEvent.click(dialogo.getAllByRole("button", { pressed: false })[0]);
+    fireEvent.click(dialogo.getByRole("button", { name: "Retirar" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Ver cerradas" })).toHaveFocus());
   });
 
   it("si otra persona la movió antes, la tarjeta vuelve a su fase y se dice por qué", async () => {

@@ -163,6 +163,23 @@ describe("lo que mueve la oportunidad", TEST_LENTO, () => {
     expect(escrituras(fetchMock)).toContainEqual(["PATCH", PATCH, { status: "qualifying", expected_version: 4 }]);
   });
 
+  it("llevada a decisión, el botón pulsado ya no está y el foco sigue en las acciones", async () => {
+    montarFicha({ pursuit: { status: "qualifying" } });
+    await pulsar("Llevar a decisión");
+    expect(await screen.findByRole("button", { name: "No-Go" })).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement?.closest("#ficha-acciones")).not.toBeNull());
+  });
+
+  it("registrado el resultado, el foco pasa a lo que toca después", async () => {
+    montarFicha({ pursuit: { status: "submitted", decision: "go" } });
+    await pulsar("Registrar resultado");
+    const dialogo = within(await screen.findByRole("dialog", {}, DESCARGA));
+    fireEvent.click(dialogo.getByRole("button", { name: "Ganada" }));
+    fireEvent.change(dialogo.getByLabelText("Importe adjudicado (€)"), { target: { value: "170000" } });
+    fireEvent.click(dialogo.getByRole("button", { name: "Confirmar cierre" }));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Ver el contrato" })).toHaveFocus());
+  });
+
   it("marcar presentada pregunta antes de mandar nada, y manda la fecha con la fase", async () => {
     const { fetchMock } = montarFicha({
       pursuit: PREPARANDO,

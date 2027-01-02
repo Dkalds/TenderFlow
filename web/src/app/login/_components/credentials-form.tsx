@@ -25,7 +25,7 @@
  * leyendo que rellenando.
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import Link from "next/link";
 import { LogIn, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -39,7 +39,7 @@ import { CampoContrasena } from "./campo-contrasena";
 const REVELADO = "animate-in fade-in-0 slide-in-from-bottom-2";
 
 export function CredentialsForm({ login }: { login: LoginForm }) {
-  const { error, loading, isRegister, showPassword } = login;
+  const { error, errorCampo, loading, isRegister, showPassword } = login;
   const { register } = login.form;
   const errores = login.form.formState.errors;
   /** Lo que cada control añade al suyo propio: el error general del formulario. */
@@ -49,12 +49,10 @@ export function CredentialsForm({ login }: { login: LoginForm }) {
   } as const;
 
   // Los campos se apagan al enviar y sueltan el foco: si falla, va al que hay que corregir.
-  // No con el error que ya trae la URL al llegar.
-  const montado = useRef(false);
+  // No con el de Google o Microsoft, ni con el que ya trae la URL al llegar.
   useEffect(() => {
-    if (montado.current && error && !loading) document.getElementById(isRegister ? "email" : "password")?.focus();
-    montado.current = true;
-  }, [error, loading, isRegister]);
+    if (errorCampo && !loading) document.getElementById(errorCampo)?.focus();
+  }, [errorCampo, loading]);
 
   return (
     <form onSubmit={isRegister ? login.handleRegister : login.handleLogin} noValidate className="space-y-4">

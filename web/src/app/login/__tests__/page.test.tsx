@@ -180,6 +180,16 @@ describe("acceso con contraseña", () => {
     await waitFor(() => expect(campo("mfa-code")).toHaveFocus());
   });
 
+  it("si lo que falla es Google, el foco no salta a la contraseña", async () => {
+    apiResponde(503, { detail: "caída" });
+    pintar();
+    enviar("Continuar con Google");
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await waitFor(() => expect(campo("password")).toBeEnabled());
+    expect(campo("password")).not.toHaveFocus();
+  });
+
   it("cualquier otro fallo de la API enseña su detalle, no un genérico", async () => {
     apiResponde(400, { detail: "Ese correo no se puede usar" });
     pintar();

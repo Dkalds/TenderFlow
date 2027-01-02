@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Organization } from "@/hooks/use-organization";
+import politicaApi from "@/test/fixtures/pursuit-adjuntos-politica.json";
 import { respuestaDeContrato } from "@/test/contrato";
 import { conProveedores } from "@/test/proveedores";
 import { cuerpos, pedidas, respuesta, servir } from "@/test/respuesta-api";
@@ -129,6 +130,20 @@ describe("qué concursos miras", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Salir sin guardar" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(cuerpos(fetchMock, "PUT")).toEqual([]);
+  });
+
+  it("la biblioteca también, con un documento a medio subir", async () => {
+    api["GET /api/v1/pursuits/adjuntos/politica"] = { ...politicaApi, almacen_disponible: true };
+    api[`GET ${API}/documentos`] = [];
+    pintar("biblioteca");
+    const biblioteca = await hoja("Biblioteca de documentos");
+    fireEvent.click(await biblioteca.findByRole("button", { name: "Subir documento" }));
+    const titulo = biblioteca.getByLabelText("Título");
+    fireEvent.change(titulo, { target: { value: "ISO 27001" } });
+    fireEvent.keyDown(titulo, { key: "Escape" });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Seguir editando" }, DESCARGA));
+    expect(titulo).toHaveValue("ISO 27001");
   });
 
   it("lo que se deja a medias en una organización no aparece en otra", async () => {

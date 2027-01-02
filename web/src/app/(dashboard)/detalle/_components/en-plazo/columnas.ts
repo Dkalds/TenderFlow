@@ -32,17 +32,20 @@ export const ANCHO_MINIMO =
 
 /**
  * Las que en una tableta (`max-lg`) no caben: con las cinco de entrada, la que ordena quedaba
- * fuera. Se quedan las que se ven con la ficha al lado. Elegidas a mano salen todas.
+ * fuera. Se quedan tantas como con la ficha al lado: la que ordena y, detrás, las de la ficha.
+ * Elegidas a mano salen todas.
  */
 export function noCaben({ plazo, columnas, orden }: Estado): readonly Columna[] {
   const { columnas: deEntrada, conFicha } = DE_ENTRADA[plazo];
   if (columnas.join() !== deEntrada.join()) return [];
-  return columnas.filter((c) => !conFicha.includes(c) && !orden.some(({ por }) => por === c));
+  const ordenan = columnas.filter((c) => orden.some(({ por }) => por === c));
+  const caben = [...new Set([...ordenan, ...conFicha])].slice(0, conFicha.length);
+  return columnas.filter((c) => !caben.includes(c));
 }
 
 /**
  * Cuánto mide como poco la tabla con estas columnas: lo que suman, las casillas y unos 220 px
- * de título. En una tableta, sin las que no caben.
+ * de título (170 en una tableta, y sin las que no caben).
  */
 export function minimosDe(columnas: readonly Columna[], fuera: readonly Columna[]): Readonly<Record<string, string>> {
   const suma = (de: readonly Columna[], cual: 0 | -1, base: number) => {
@@ -56,7 +59,7 @@ export function minimosDe(columnas: readonly Columna[], fuera: readonly Columna[
     "--minimo-tableta": suma(
       columnas.filter((c) => !fuera.includes(c)),
       -1,
-      70,
+      64,
     ),
   };
 }

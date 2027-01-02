@@ -600,6 +600,20 @@ test.describe("Tableta vertical (768×1024)", () => {
     await fila.getByRole("button", { name: /^Ver ficha de / }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
   });
+
+  for (const [plazo, ordena] of [
+    ["abiertas", "Score"],
+    ["cerradas", "Cierre"],
+    ["todas", "Publicación"],
+  ]) {
+    test(`Licitaciones, «${plazo}»: la tabla cabe y la columna que ordena se ve`, async ({ page }) => {
+      await page.goto(`/detalle?plazo=${plazo}`);
+      const columna = page.getByRole("columnheader", { name: new RegExp(ordena) });
+      await expect(columna).toBeVisible({ timeout: 20_000 });
+      const derecha = await page.getByRole("table").evaluate((el) => el.getBoundingClientRect().right);
+      expect(derecha).toBeLessThanOrEqual(768);
+    });
+  }
 });
 
 /**

@@ -133,7 +133,8 @@ export function useChat(): UseChatResult {
   const [error, setError] = useState<Error | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const messagesRef = useRef<ChatTurn[]>([]);
-  const ultimoEnvio = useRef<{ pregunta: string; opts?: SendOptions } | ResumirOptions | null>(null);
+  const ultimaPregunta = useRef<{ pregunta: string; opts?: SendOptions } | null>(null);
+  const ultimoEnvio = useRef<typeof ultimaPregunta.current | ResumirOptions>(null);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -154,7 +155,7 @@ export function useChat(): UseChatResult {
     async (question: string, sendOpts?: SendOptions) => {
       const q = question.trim();
       if (!q) return;
-      ultimoEnvio.current = { pregunta: q, opts: sendOpts };
+      ultimoEnvio.current = ultimaPregunta.current = { pregunta: q, opts: sendOpts };
 
       abortRef.current?.abort();
       const abort = new AbortController();
@@ -306,7 +307,9 @@ export function useChat(): UseChatResult {
   );
 
   const reintentar = useCallback(async () => {
-    const envio = ultimoEnvio.current;
+    // Con un fallo a la vista se repite lo que falló; sin él, la pregunta que quedó sin respuesta,
+    // aunque después se haya regenerado un resumen de más arriba.
+    const envio = error ? ultimoEnvio.current : ultimaPregunta.current;
     if (!envio) return;
     // Un resumen que se regenera ya va en su sitio; lo demás vuelve a escribir su pregunta.
     if (!("indice" in envio) || envio.indice == null) {
@@ -315,7 +318,7 @@ export function useChat(): UseChatResult {
       setMessages(messagesRef.current);
     }
     await ("pregunta" in envio ? send(envio.pregunta, envio.opts) : resumir(envio));
-  }, [send, resumir]);
+  }, [error, send, resumir]);
 
   const stop = useCallback(() => {
     abortRef.current?.abort();

@@ -561,7 +561,8 @@ export function ChatThread({ messages, streaming, loading, error, onRegenerarRes
             pregunta={messages[i - 1]?.content}
             fase={i === messages.length - 1 ? faseUltimo : "terminado"}
             onRegenerarResumen={onRegenerarResumen}
-            onReintentar={i === messages.length - 1 ? onReintentar : undefined}
+            // Con un fallo debajo, el «Reintentar» es el suyo.
+            onReintentar={i === messages.length - 1 && !error ? onReintentar : undefined}
           />
         );
       })}

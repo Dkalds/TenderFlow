@@ -81,7 +81,7 @@ export function Hoja({
         ) : editor === "ambito" ? (
           <EditorAmbito {...comunes} />
         ) : editor === "biblioteca" ? (
-          <Biblioteca organizationId={organizationId} />
+          <Biblioteca organizationId={organizationId} guardia={guardia} />
         ) : (
           <EditorCapacidad organizationId={organizationId} familia={editor} onGuardado={onCerrar} guardia={guardia} />
         )}

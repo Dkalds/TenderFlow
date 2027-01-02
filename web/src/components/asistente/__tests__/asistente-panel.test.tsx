@@ -246,6 +246,13 @@ describe("AsistentePanel", { timeout: 30_000 }, () => {
     expect(screen.getByRole("textbox", { name: "Pregunta al asistente" })).toHaveFocus();
   });
 
+  it("con un fallo debajo de una respuesta que no salió, solo hay un «Reintentar»: el del fallo", async () => {
+    conTurno({ degraded: { reason: "provider_error", docs: [] } }, { error: new ApiError(503, "caída") });
+    render(<AsistentePanel />);
+    await screen.findByRole("alert", {}, ESPERA_HILO);
+    expect(screen.getAllByRole("button", { name: "Reintentar" })).toHaveLength(1);
+  });
+
   it("«Regenerar» de un resumen rehace ese turno", async () => {
     abrirFicha();
     conTurno({ content: "Objeto: soporte.", modo: "resumen", expedientesPedidos: ["EXP-1"] });

@@ -8,6 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { usePuedeEscribir } from "@/hooks/use-organization";
 import { useUpdatePursuit, type UpdatePursuitInput } from "@/hooks/use-pursuits";
 import { toast } from "@/lib/toast";
+import { seguirConElFoco } from "../../_lib/foco";
 import { useFicha } from "./ficha-contexto";
 
 // Su popover no viaja con la ficha: mientras llega, los botones están pero no abren.
@@ -59,11 +60,7 @@ export function BotonesFase() {
       decidir.mutate(cambio, {
         onSuccess: () => {
           alGuardar();
-          // Decidida, estos botones se cambian por los de su fase nueva: el foco pasa al primero.
-          setTimeout(() => {
-            const acciones = document.getElementById("ficha-acciones");
-            (acciones?.querySelector<HTMLElement>("button:enabled") ?? acciones)?.focus();
-          });
+          seguirConElFoco(pursuit.id);
         },
       }),
   };
@@ -86,7 +83,12 @@ export function BotonesFase() {
       const { destino } = accion;
       mover.mutate(
         { status: destino, expected_version: pursuit.version },
-        { onSuccess: () => toast.success(`Pasa a ${statusLabel(destino)}`) },
+        {
+          onSuccess: () => {
+            toast.success(`Pasa a ${statusLabel(destino)}`);
+            seguirConElFoco(pursuit.id);
+          },
+        },
       );
     }
   };

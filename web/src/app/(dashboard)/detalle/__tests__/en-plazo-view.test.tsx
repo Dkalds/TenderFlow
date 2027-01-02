@@ -656,11 +656,12 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
 
   it.each([
     ["las de entrada que no caben no salen, y el menú lo dice", "", ["Tecnología", "Comunidad"]],
-    ["la que ordena se queda", "?orden=ccaa", ["Tecnología"]],
+    ["la que ordena se queda y suelta otra", "?orden=ccaa", ["Tecnología", "Score"]],
+    ["con todas no hay más columnas que en plazo", "?plazo=todas", ["Tecnología", "Estado"]],
     ["elegidas a mano salen todas", "?cols=score,ccaa,importe,cierre,tecnologia", []],
   ])("en una tableta, %s", async (_caso, url, fuera) => {
     pintar(url);
-    await titular(/^3 /);
+    await titular(/^\d /);
     const ocultas = screen
       .getAllByRole("columnheader")
       .filter((cabecera) => cabecera.classList.contains("max-lg:hidden"));

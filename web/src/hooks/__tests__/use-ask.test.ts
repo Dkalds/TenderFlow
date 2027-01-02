@@ -161,6 +161,27 @@ describe("useChat", () => {
     ]);
   });
 
+  it("con un resumen regenerado después, reintentar repite la pregunta sin respuesta y no el resumen", async () => {
+    resumirApi.mockResolvedValue(respuesta("Objeto: soporte."));
+    preguntar
+      .mockResolvedValueOnce(respuesta("", { degraded: { reason: "x", docs: [] } }))
+      .mockResolvedValue(respuesta("Tres meses."));
+    const { result, resumir, send } = montarChat();
+    await resumir({ idExterno: "EXP-1", titulo: "Soporte" });
+    await send("¿Qué plazo tiene?");
+    await act(() => result.current.regenerarResumen(1));
+
+    await act(() => result.current.reintentar());
+
+    expect(resumirApi).toHaveBeenCalledTimes(2);
+    expect(result.current.messages.map((m) => m.content)).toEqual([
+      "Resume el expediente «Soporte»",
+      "Objeto: soporte.",
+      "¿Qué plazo tiene?",
+      "Tres meses.",
+    ]);
+  });
+
   it("reintentar un resumen no repite su pregunta en el hilo", async () => {
     resumirApi.mockRejectedValueOnce(new ApiError(503, "caída")).mockResolvedValue(respuesta("Objeto: soporte."));
     const { result, resumir } = montarChat();
