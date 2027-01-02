@@ -40,7 +40,7 @@ _URL_LOCAL = "http://localhost:8080"
 
 #: Las que solo leen datos públicos del mercado, en los dos servidores. Las tres de
 #: ``dominio.py`` cambian de descripción en el de clientes; las de ``mercado.py``, no.
-_DE_MERCADO = frozenset(
+DE_MERCADO = frozenset(
     {
         "buscar_licitaciones",
         "buscar_en_pliegos",
@@ -53,9 +53,9 @@ _DE_MERCADO = frozenset(
 )
 #: Qué herramientas puede registrar, listar y ejecutar cada servidor.
 HERRAMIENTAS_POR_PERFIL: Mapping[Perfil, frozenset[str]] = {
-    "admin": _DE_MERCADO
+    "admin": DE_MERCADO
     | {"describir_esquema", "describir_tabla", "consultar_sql", "consultar_sql_clientes"},
-    "cliente": _DE_MERCADO | {"mis_oportunidades", "mi_agenda", "vencimientos_cartera"},
+    "cliente": DE_MERCADO | {"mis_oportunidades", "mi_agenda", "vencimientos_cartera"},
 }
 
 

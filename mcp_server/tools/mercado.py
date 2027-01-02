@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict
 from datetime import date
-from typing import Annotated, Literal, NotRequired, Self, TypedDict
+from typing import Annotated, Literal, NotRequired, Self
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -41,6 +41,7 @@ from mcp_server.tools.dominio import (
     _PrefijoCpv,
     _Tecnologia,
 )
+from mcp_server.tools.frescura import SalidaDeMercado
 from services.competitive.mercado import perfil_empresa
 from services.competitive.renovaciones import (
     FiltrosRenovaciones,
@@ -65,33 +66,29 @@ _MAX_DESGLOSE = 10
 _MESES_ORGANO = 12
 
 
-class SalidaFichaEmpresa(TypedDict):
+class SalidaFichaEmpresa(SalidaDeMercado):
     ficha: _Fila | None
     candidatas: list[_Fila]
     aviso: NotRequired[str]
-    contenido_no_confiable: NotRequired[bool]
 
 
-class SalidaFichaOrgano(TypedDict):
+class SalidaFichaOrgano(SalidaDeMercado):
     ficha: _Fila | None
     candidatos: list[str]
     aviso: NotRequired[str]
-    contenido_no_confiable: NotRequired[bool]
 
 
-class SalidaSimilares(TypedDict):
+class SalidaSimilares(SalidaDeMercado):
     contrato_anterior: _Fila | None
     similares: list[_Fila]
     comparados: int
-    contenido_no_confiable: NotRequired[bool]
 
 
-class SalidaVencimientos(TypedDict):
+class SalidaVencimientos(SalidaDeMercado):
     resultados: list[_Fila]
     total: NotRequired[int]
     importe_en_juego: NotRequired[float]
     por_empresa: NotRequired[list[_Fila]]
-    contenido_no_confiable: NotRequired[bool]
 
 
 class _EntradaFichaEmpresa(_EntradaAcotada):

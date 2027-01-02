@@ -26,7 +26,9 @@ from db import mcp_oauth
 from db.connection import connect_read
 from db.upsert import Licitacion, upsert_licitaciones
 from db.users import set_admin
+from mcp_server.perfiles import DE_MERCADO
 from mcp_server.servidor import crear_app
+from mcp_server.tools import frescura
 from mcp_server.tools.esquema import glosario
 from services.entity_resolution import resolve_unlinked_adjudicaciones
 from tests.concesiones import conceder
@@ -226,6 +228,7 @@ def test_lista_las_once_tools_de_solo_lectura(admin: Admin) -> None:
 
 def test_las_salidas_reales_casan_con_su_output_schema(admin: Admin) -> None:
     """El SDK valida cada ``structuredContent`` contra el ``outputSchema``: un desajuste es error."""
+    frescura.olvidar()
     upsert_licitaciones(
         [
             Licitacion(
@@ -254,7 +257,11 @@ def test_las_salidas_reales_casan_con_su_output_schema(admin: Admin) -> None:
     esquemas = {t["name"]: t["outputSchema"] for t in admin.rpc("tools/list")["tools"]}
     assert llamadas.keys() == esquemas.keys()
     for nombre, args in llamadas.items():
-        assert set(esquemas[nombre]["required"]) <= set(admin.salida(nombre, **args)), nombre
+        salida = admin.salida(nombre, **args)
+        assert set(esquemas[nombre]["required"]) <= set(salida), nombre
+        # Lo que habla del mercado dice hasta cuándo llegan los datos.
+        fechada = nombre in DE_MERCADO | {"consultar_sql"}
+        assert ("datos_hasta" in salida) is fechada, nombre
 
 
 def test_consultar_sql_devuelve_filas_y_audita(admin: Admin) -> None:

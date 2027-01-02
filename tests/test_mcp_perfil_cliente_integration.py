@@ -25,7 +25,8 @@ from db.mcp_rol import rol_salta_rls
 from db.repositories.empresas import refrescar_agregados_empresas
 from db.users import deactivate_user, set_admin
 from mcp_server.catalogo import sentencias_grants_servicio, sentencias_rol_servicio
-from mcp_server.perfiles import HERRAMIENTAS_POR_PERFIL
+from mcp_server.perfiles import DE_MERCADO, HERRAMIENTAS_POR_PERFIL
+from mcp_server.tools import frescura
 from services.auth import validar_api_key_metricas
 from services.entity_resolution import resolve_unlinked_adjudicaciones
 from shared.tenant_context import tenant_scope
@@ -392,8 +393,11 @@ def test_el_servicio_entero_funciona_con_su_rol_y_la_rls_le_afecta(
             "vencimientos_mercado": {},
         }
         assert llamadas.keys() == HERRAMIENTAS_POR_PERFIL["cliente"]
+        frescura.olvidar()
         for tool, argumentos in llamadas.items():
-            a.preguntar(tool, **argumentos)
+            salida = a.preguntar(tool, **argumentos)
+            # Con el rol del servicio: sin permiso para leerlo, la respuesta saldría sin ello.
+            assert ("datos_hasta" in salida) is (tool in DE_MERCADO), tool
         r = a.pedir_token(grant_type="refresh_token", refresh_token=a.refresh)
         assert r.status_code == 200, r.text
         assert totp.use_recovery_code(mundo.miembro.user_id, codigos[0])

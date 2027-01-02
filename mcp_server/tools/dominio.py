@@ -35,6 +35,7 @@ from db.repositories.identidad import resolver_id_licitacion
 from db.repositories.investigador import Ambito
 from db.terminos_busqueda import plegar
 from mcp_server.tools import ErrorHerramienta
+from mcp_server.tools.frescura import SalidaDeMercado
 from services.classification import ESTADO_LABELS
 from services.expediente import expediente_completo
 from services.investigador.consulta import ALIAS_CCAA
@@ -45,11 +46,10 @@ from services.rag.fragmentos import Fragmento, fragmentos_de_pliego
 _Fila = dict[str, JsonValue]
 
 
-class SalidaBuscarLicitaciones(TypedDict):
+class SalidaBuscarLicitaciones(SalidaDeMercado):
     total: int
     resultados: list[_Fila]
     aviso: str
-    contenido_no_confiable: NotRequired[bool]
 
 
 class _Fragmento(TypedDict):
@@ -60,13 +60,12 @@ class _Fragmento(TypedDict):
     texto: str
 
 
-class SalidaBuscarEnPliegos(TypedDict):
+class SalidaBuscarEnPliegos(SalidaDeMercado):
     fragmentos: list[_Fragmento]
     aviso: NotRequired[str]
-    contenido_no_confiable: NotRequired[bool]
 
 
-class SalidaFicha(TypedDict):
+class SalidaFicha(SalidaDeMercado):
     licitacion: _Fila
     canonica: str | None
     lotes: list[_Fila]
@@ -76,7 +75,6 @@ class SalidaFicha(TypedDict):
     garantias: list[_Fila]
     condiciones_de: str
     ficha_pliego: _Fila | None
-    contenido_no_confiable: NotRequired[bool]
 
 
 #: Tope del identificador que se repite en un mensaje de error.
