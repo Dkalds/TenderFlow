@@ -8,8 +8,8 @@ motivo proponer. Spec: ``docs/superpowers/specs/2026-11-01-puntuaciones-acta-des
 §5 (``es_precio``) y §6.2-§6.4.
 
 Sin cita verificable no hay dato (ADR-014): una fila cuya cita no está
-literalmente en el texto del acta, o no trae al licitador y su total, se tira, no
-se corrige. Que la cita exista lo comprueba la validación de la ficha del pliego
+literalmente en el texto del acta, o no nombra al licitador, se tira, y una cifra que
+la cita no trae queda vacía. Que la cita exista lo comprueba la validación de la ficha del pliego
 (``_validated_evidence``); aquí no se copia.
 """
 
@@ -17,17 +17,23 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Annotated
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
 
 from db.repositories.documentos import PaginaConCita
-from db.repositories.puntuaciones_acta import PuntuacionNueva
+from db.repositories.puntuaciones_acta import LoteDelExpediente, PuntuacionNueva
 from services.normalization import fold_text, normalize_company
-from services.rag.fact_sheet import _validated_evidence
+from services.rag._fact_sheet_parsing import (
+    _ELIPSIS_RE,
+    _normalize_quote,
+    _validated_evidence,
+    cita_literal_en_texto,
+)
 from shared.dto.pursuits import PursuitOutcomeReasonCode
+from shared.normalization import NIF_PERSONAL_RE, sin_nif
 from shared.numeric import sin_apostrofos
 from shared.tender_facts import EvidenceRef
 
@@ -48,6 +54,14 @@ def _a_numero(valor: object) -> float | None:
     else:
         return None
     return numero if math.isfinite(numero) else None
+
+
+def _a_importe(valor: object) -> float | None:
+    """«71.500,00 €» -> 71500.0. En un importe, «71.500» son miles y no 71,5."""
+    if not isinstance(valor, str):
+        return _a_numero(valor)
+    importes = _importes_de(valor)
+    return importes.pop() if len(importes) == 1 else None
 
 
 def _a_texto(valor: object) -> object:
@@ -83,6 +97,8 @@ class FilaActa(BaseModel):
     licitador: str
     criterios: list[CriterioActa] = Field(default_factory=list)
     total: Puntos = None
+    #: Importe ofertado, sin IVA; ``None`` si el acta no lo da así.
+    oferta: Annotated[float | None, BeforeValidator(_a_importe)] = None
     excluida: Annotated[bool, BeforeValidator(_a_bool)] = False
     cita: str
     pagina: int
@@ -180,8 +196,15 @@ def es_precio_de(
 _NOMBRE_CON_PUNTUACIONES_RE = re.compile(r"(?<![a-z])acta|valoraci|criterios autom")
 
 
+#: PLACSP sirve así la ficha del anuncio, y su cortafuegos no la deja descargar: no puede
+#: quitarle el turno a un acta que sí se sirve.
+_RUTA_QUE_NO_SE_SIRVE = "contrataciondelestado.es/wps/wcm/"
+
+
 def prioridad_de_acta(documento: Mapping[str, object]) -> int:
     """``0`` si el documento parece traer las puntuaciones, ``1`` si es otra resolución.
+
+    ``2``, lo último, si PLACSP no lo deja descargar (:data:`_RUTA_QUE_NO_SE_SIRVE`).
 
     Orden para :func:`services.rag.fact_sheet.ensure_documents_ready`, que descarga
     como mucho ``_MAX_ACTAS`` por lectura: un expediente puede referenciar seis
@@ -191,6 +214,8 @@ def prioridad_de_acta(documento: Mapping[str, object]) -> int:
     los «otros» (ZZZ), pero el parser no guarda el código: solo queda el nombre del
     fichero, así que un acta con un nombre opaco ni sube ni baja.
     """
+    if _RUTA_QUE_NO_SE_SIRVE in str(documento.get("uri") or ""):
+        return 2
     nombre = fold_text(str(documento.get("filename") or ""))
     return 0 if _NOMBRE_CON_PUNTUACIONES_RE.search(nombre) else 1
 
@@ -201,6 +226,12 @@ _MAX_PAGINAS = 12
 _MAX_CHARS = 40_000
 #: «(sobre 30 puntos)», la cabecera de las columnas de una tabla de puntuaciones.
 _SOBRE_PUNTOS_RE = re.compile(r"sobre \d+(?:[.,]\d+)? puntos")
+#: La forma jurídica con que acaba el nombre de una empresa, sobre texto plegado. Dos en
+#: una página son una lista de licitadores, aunque no haya puntos.
+_FORMA_JURIDICA_RE = re.compile(
+    r"(?<![a-z.])(?:s\. ?(?:l|a)\.?(?: ?(?:u|l|p|n|e)\b)?|s(?:l|a|ll|lu|au|lp|coop)\b|ute\b"
+    r"|sociedad (?:limitada|anonima)|societat (?:limitada|anonima))"
+)
 
 
 def _clave_de_pagina(pagina: Mapping[str, object]) -> tuple[int, int]:
@@ -225,10 +256,10 @@ def seleccionar_paginas(
     paginas: Sequence[PaginaConCita],
     nombres_criterio: Sequence[str],
 ) -> list[PaginaConCita]:
-    """Las páginas del acta que parecen traer una tabla de puntuaciones.
+    """Las páginas del acta que parecen decir quién se presentó o con cuántos puntos.
 
     Puntúa cada página: +2 por «puntuaci», +1 por «total», +2 por una cabecera
-    «sobre N puntos» y +1 por cada nombre de criterio (≥ 6 caracteres) que
+    «sobre N puntos», +2 si nombra dos empresas y +1 por cada nombre de criterio (≥ 6 caracteres) que
     aparezca. Se queda con las de más de 1 punto, las mejores primero hasta
     ``_MAX_PAGINAS`` páginas y ``_MAX_CHARS`` caracteres, y las devuelve en
     orden de documento y página.
@@ -245,6 +276,7 @@ def seleccionar_paginas(
             (2 if "puntuaci" in texto else 0)
             + (1 if "total" in texto else 0)
             + (2 if _SOBRE_PUNTOS_RE.search(texto) else 0)
+            + (2 if len(_FORMA_JURIDICA_RE.findall(texto)) > 1 else 0)
             + sum(1 for n in nombres if n in texto)
         )
         if puntuacion > 1:
@@ -314,6 +346,17 @@ def _cifras_de(cita: str) -> set[float]:
     return cifras
 
 
+def _importes_de(texto: str) -> set[float]:
+    """Como :func:`_cifras_de`, pero «71.500» solo puede ser 71.500 €."""
+    importes: set[float] = set()
+    for cifra in _CIFRA_RE.findall(sin_apostrofos(texto)):
+        if _CON_MILLARES_RE.fullmatch(cifra):
+            importes.add(float(re.sub(r"[.,]", "", cifra)))
+        else:
+            importes |= _cifras_de(cifra)
+    return importes
+
+
 def _nombra(cita: str, normalizado: str) -> bool:
     """¿Está el licitador en la cita? El PDF parte los nombres, así que cuenta sin blancos."""
     en_cita = normalize_company(cita) or ""
@@ -323,6 +366,90 @@ def _nombra(cita: str, normalizado: str) -> bool:
     return len(junto) >= _MIN_NOMBRE_PARTIDO and junto in en_cita.replace(" ", "")
 
 
+def _cita_por_trozos(
+    ref: EvidenceRef, indice: Mapping[tuple[int, int], PaginaConCita], normalizado: str
+) -> EvidenceRef | None:
+    """La cita con solo los trozos («a ... b») que están en la página, en cualquier orden.
+
+    El extractor no lee una tabla en el orden en que se ve: los trozos son literales, pero
+    salen cambiados de sitio. Lo que no está en la página se quita, y con ello sus cifras.
+    """
+    for clave in _paginas_cercanas(ref, indice):
+        texto = _normalize_quote(str(indice[clave].get("texto") or ""))
+        trozos = [t for t in _ELIPSIS_RE.split(ref.quote) if cita_literal_en_texto(t, texto)]
+        quote = " ... ".join(trozos)[:600]
+        if quote and (_nombra(quote, normalizado) or _nombra_a_trozos(quote, normalizado)):
+            return EvidenceRef(documento_id=clave[0], page_number=clave[1], quote=quote)
+    return None
+
+
+def _cita_del_nombre(
+    ref: EvidenceRef, indice: Mapping[tuple[int, int], PaginaConCita], normalizado: str
+) -> EvidenceRef | None:
+    """La línea del documento que nombra al licitador (o dos o tres, si el nombre se parte).
+
+    Para quien se presentó y cuya cita no se sostiene: consta que está en el acta, y los
+    puntos que esas líneas no traigan quedan en ``None``.
+    """
+    for clave in _paginas_cercanas(ref, indice):
+        lineas = [
+            limpia
+            for linea in str(indice[clave].get("texto") or "").splitlines()
+            if (limpia := " ".join(linea.split()))
+        ]
+        for largo in (1, 2, 3):
+            for i in range(len(lineas) - largo + 1):
+                quote = " ".join(lineas[i : i + largo])
+                if len(quote) <= 600 and _nombra(quote, normalizado):
+                    return EvidenceRef(documento_id=clave[0], page_number=clave[1], quote=quote)
+    return None
+
+
+def _paginas_cercanas(
+    ref: EvidenceRef, indice: Mapping[tuple[int, int], PaginaConCita]
+) -> list[tuple[int, int]]:
+    """Las páginas del documento citado, primero la citada."""
+    del_documento = (c for c in indice if c[0] == ref.documento_id)
+    return sorted(del_documento, key=lambda c: abs(c[1] - ref.page_number))
+
+
+def _nombra_a_trozos(cita: str, normalizado: str) -> bool:
+    """¿Están todas las palabras del nombre, en su orden? Una celda estrecha lo parte."""
+    en_cita = iter((normalize_company(cita) or "").split())
+    palabras = normalizado.split()
+    return len(palabras) > 1 and all(p in en_cita for p in palabras)
+
+
+#: A qué distancia del nombre tiene que estar «excluir» para hablar de ese licitador.
+_VENTANA_EXCLUSION = 250
+
+
+def dice_exclusion(texto: str) -> bool:
+    """¿Dice *texto* que alguien quedó fuera?"""
+    return bool(_EXCLUSION_RE.search(" ".join(fold_text(texto).split())))
+
+
+def _consta_excluida(cita: str, normalizado: str, paginas: Iterable[PaginaConCita]) -> bool:
+    """¿Dice el acta que quedó fuera? En su cita o, nombrándolo cerca, en cualquier página.
+
+    La tabla de puntos y el acuerdo que excluye suelen ir en páginas distintas. Una cifra
+    entre «excluir» y el nombre dice que son dos filas de una tabla, no una frase.
+    """
+    if dice_exclusion(cita):
+        return True
+    for pagina in paginas:
+        texto = _texto_plegado(pagina)
+        for m in _EXCLUSION_RE.finditer(texto):
+            antes = texto[max(0, m.start() - _VENTANA_EXCLUSION) : m.start()]
+            despues = texto[m.end() : m.end() + _VENTANA_EXCLUSION]
+            if any(
+                _nombra(trozo, normalizado)
+                for trozo in (re.split(r"\d", antes)[-1], re.split(r"\d", despues)[0])
+            ):
+                return True
+    return False
+
+
 def _filas_de(
     fila: FilaActa,
     lote_numero: str | None,
@@ -330,7 +457,7 @@ def _filas_de(
     criterios_pliego: Sequence[Mapping[str, object]],
 ) -> list[PuntuacionNueva]:
     """Las filas que salen de una fila del acta; ninguna si su cita no se sostiene."""
-    licitador = " ".join(fila.licitador.split())
+    licitador = sin_nif(" ".join(fila.licitador.split()))
     normalizado = normalize_company(licitador)
     if not normalizado:
         return []
@@ -342,12 +469,16 @@ def _filas_de(
         return []  # documento o página no positivos, o cita vacía
     cita = _validated_evidence(ref, indice)
     if cita is None or not _nombra(cita.quote, normalizado):
+        cita = _cita_por_trozos(ref, indice, normalizado) or _cita_del_nombre(
+            ref, indice, normalizado
+        )
+    if cita is None:
         return []
     cifras = _cifras_de(cita.quote)
-    if fila.total is not None and fila.total not in cifras:
-        return []
-    if fila.excluida and _EXCLUSION_RE.search(" ".join(fold_text(cita.quote).split())) is None:
+    total = fila.total if fila.total in cifras else None
+    if fila.excluida and not _consta_excluida(cita.quote, normalizado, indice.values()):
         return []  # sin confirmar no consta excluida, pero tampoco puede salir ganadora
+    oferta = fila.oferta if fila.oferta and fila.oferta in _importes_de(cita.quote) else None
 
     def nueva(
         criterio: str | None, puntos: float | None, maximo: float | None, es_precio: bool | None
@@ -360,10 +491,13 @@ def _filas_de(
             "puntos": puntos if puntos in cifras else None,
             "puntos_max": maximo,
             "es_precio": es_precio,
+            # Solo en la fila del total: es del licitador, no de un criterio.
+            "oferta": oferta if criterio is None else None,
             "excluida": fila.excluida,
             "documento_id": cita.documento_id,
             "pagina": cita.page_number,
-            "cita": cita.quote,
+            # Se valida contra el acta entera, pero el DNI de una persona no se guarda.
+            "cita": NIF_PERSONAL_RE.sub("***", cita.quote),
         }
 
     por_criterio = [
@@ -371,7 +505,7 @@ def _filas_de(
         for c in fila.criterios
         if (nombre := " ".join(c.nombre.split()))
     ]
-    return [*por_criterio, nueva(None, fila.total, None, None)]
+    return [*por_criterio, nueva(None, total, None, None)]
 
 
 def filas_validadas(
@@ -382,11 +516,11 @@ def filas_validadas(
     """Las filas de la respuesta cuya cita está literalmente en el acta.
 
     Por licitador sale una fila por criterio y una de total (``criterio`` y
-    ``puntos_max`` ``None``). Se tira el licitador entero si su cita no está en
-    la página citada ni en otra del mismo documento (``_validated_evidence``,
-    que corrige la página si hace falta), si no lo nombra o no trae su total, si
-    el modelo lo da por excluido y la cita no lo dice, o si su nombre no se puede
-    normalizar. Unos puntos que la cita no trae quedan en ``None``.
+    ``puntos_max`` ``None``). Se tira el licitador entero si el documento citado no lo
+    nombra, si el modelo lo da por excluido y el acta no lo dice, o si su nombre no se
+    puede normalizar. Si su cita no es literal se queda con los trozos que sí lo son
+    (``_cita_por_trozos``) o con la línea que lo nombra (``_cita_del_nombre``): consta que
+    se presentó. El total, los puntos y la oferta que la cita no trae quedan en ``None``.
 
     Sin duplicados por ``(lote, licitador normalizado, criterio)``: la
     escritura es una transacción contra un índice único y un solo duplicado la
@@ -413,6 +547,35 @@ def filas_validadas(
                     vistas.add(clave)
                     filas.append(nueva)
     return filas
+
+
+#: Lo que se admite entre la oferta publicada y lo adjudicado sin IVA: redondeos.
+_MARGEN_OFERTA = 0.005
+
+
+def ofertas_sin_iva(
+    ofertas: Iterable[float | None], lote_numero: str | None, lotes: Sequence[LoteDelExpediente]
+) -> bool:
+    """¿Es alguna oferta del lote lo que se adjudicó en él, sin IVA?
+
+    El portal y el acta dan a veces el importe con IVA, o los puntos, sin decirlo. Si
+    ninguna cuadra con lo adjudicado, o no se sabe cuánto fue, no vale la de nadie.
+    """
+    adjudicado: dict[str | None, list[float]] = {}
+    for lote in lotes:
+        if lote["adjudicado"]:
+            adjudicado.setdefault(normalizar_lote(lote["numero"]), []).append(lote["adjudicado"])
+    importes = (
+        adjudicado.get(lote_numero) or adjudicado.get(None) or []
+        if lote_numero
+        else [importe for todos in adjudicado.values() for importe in todos]
+    )
+    return any(
+        abs(oferta - importe) <= importe * _MARGEN_OFERTA
+        for oferta in ofertas
+        if oferta
+        for importe in importes
+    )
 
 
 # --- Fila ganadora, fila propia, diferencia y motivo ---------------------------
@@ -463,7 +626,8 @@ def fila_ganadora(
 
     La que casa con el adjudicatario publicado. Si ninguna casa, la de mayor
     total entre las no excluidas, y la interfaz la rotula «mayor puntuación» y
-    no «ganadora» (``True``). Sin totales que comparar, ``(None, False)``.
+    no «ganadora» (``True``). Si a alguna no excluida le falta el total no se sabe cuál
+    es la mayor: ``(None, False)``.
     """
     casan = [
         i for i, f in enumerate(filas) if f.licitador_normalizado in adjudicatarios_normalizados
@@ -473,8 +637,10 @@ def fila_ganadora(
         return max(casan, key=lambda i: _total_o_menos_inf(filas[i])), False
     mejor: tuple[int, float] | None = None
     for i, fila in enumerate(filas):
-        if fila.excluida or fila.total is None:
+        if fila.excluida:
             continue
+        if fila.total is None:
+            return None, False
         if mejor is None or fila.total > mejor[1]:
             mejor = (i, fila.total)
     return (mejor[0], True) if mejor else (None, False)

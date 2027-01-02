@@ -115,10 +115,8 @@ function CompartirComiteContenido({ pursuitId }: { pursuitId: number }) {
 }
 
 export function CompartirComite({ pursuitId }: { pursuitId: number }) {
-  const [abierto, setAbierto] = React.useState(false);
-
   return (
-    <Popover open={abierto} onOpenChange={setAbierto}>
+    <Popover>
       <PopoverTrigger asChild>
         <Button type="button" size="sm" variant="outline">
           <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -126,7 +124,7 @@ export function CompartirComite({ pursuitId }: { pursuitId: number }) {
         </Button>
       </PopoverTrigger>
       <PopoverContent aria-label="Compartir dossier" align="end" className="w-[340px] space-y-3">
-        {abierto && <CompartirComiteContenido pursuitId={pursuitId} />}
+        <CompartirComiteContenido pursuitId={pursuitId} />
       </PopoverContent>
     </Popover>
   );

@@ -72,6 +72,9 @@ class SimulacionPrecio(BaseModel):
     puntos_precio_origen: Literal["pliego", "peso_precio", "desconocido"] = "desconocido"
     peso_de_ted: bool = False
     escenarios: list[EscenarioPuntos] = Field(default_factory=list)
+    #: ADITIVO. La baja de la mejor oferta con la que se reparten los puntos: la del rival o la
+    #: mayor de las simuladas. ``None`` si la fórmula no depende de ella (por tramos).
+    baja_mejor_oferta: float | None = None
     #: Puntos que le sacaría (o que le faltarían) a la baja de referencia. El
     #: signo es lo informativo: negativo = hay que compensar en juicio de valor.
     hueco_vs_referencia: float | None = None
@@ -89,6 +92,8 @@ class SimulacionPrecio(BaseModel):
     corte_tecnico_pct: float | None = None
     #: Lote cuya fórmula se usó, cuando la simulación se acota a un lote.
     lote_numero: str | None = None
+    #: ADITIVO. Las demás fórmulas de precio del pliego; con un lote pedido, las de ese lote.
+    otras_formulas: int = 0
     #: `None` = se calculó. Con valor, `escenarios` va vacío.
     sin_calculo: MotivoSinCalculo | None = None
 
@@ -164,8 +169,7 @@ def simular(
     conoce y ninguna baja se marca, en vez de marcarla contra un número fijo
     que el pliego no publica.
 
-    ``baja_mayor_esperada`` es la baja de la mejor oferta rival que se prevé
-    (p90 de ``prediccion-baja``, o la de referencia del CPV). Sin ella se usa
+    ``baja_mayor_esperada`` es la baja de la mejor oferta rival que se prevé. Sin ella se usa
     la mayor de las bajas simuladas y la del rival (``baja_referencia``), que
     es el supuesto conservador: presupone que alguien va a bajar tanto como el
     escenario más agresivo que se está considerando. El rival entra porque es
@@ -250,6 +254,7 @@ def simular(
         puntos_precio=maximo,
         puntos_precio_origen=origen,  # type: ignore[arg-type]  # los tres literales, uno por rama
         escenarios=escenarios,
+        baja_mejor_oferta=None if formula.formula_type == "lineal_por_tramos" else mayor,
         hueco_vs_referencia=hueco,
         baja_referencia=baja_referencia,
         umbral_temeridad=umbral,
@@ -267,8 +272,19 @@ BAJAS_POR_DEFECTO: tuple[float, ...] = (0.05, 0.10, 0.15, 0.20, 0.25)
 def _normalizar_lote(valor: str | None) -> str | None:
     if not valor:
         return None
-    limpio = re.sub(r"^(?:lote|lot)\s*", "", valor.strip(), flags=re.IGNORECASE).strip()
-    return limpio.casefold() or None
+    limpio = re.sub(r"^(?:lotes?|lots?)\s*", "", valor.strip(), flags=re.IGNORECASE).strip()
+    return re.sub(r"\b0+(?=\d)", "", limpio).casefold() or None
+
+
+def _es_del_lote(rotulo: str | None, objetivo: str) -> bool:
+    """¿Alcanza a ese lote? «Lote 1: Soporte», «2, 3 y 4», «1 a 5» y «Todos» nombran varios."""
+    lotes = (_normalizar_lote(rotulo) or "").split(":")[0].strip()
+    if objetivo == lotes or {objetivo, "todos"} & set(re.split(r"[\s,;/]+", lotes)):
+        return True
+    return objetivo.isdecimal() and any(
+        int(desde) <= int(objetivo) <= int(hasta)
+        for desde, hasta in re.findall(r"(\d+)\s*(?:al?|[-–])\s*(\d+)", lotes)  # noqa: RUF001
+    )
 
 
 def _elegir_formulas(
@@ -281,11 +297,11 @@ def _elegir_formulas(
     objetivo = _normalizar_lote(lote_numero)
     if objetivo is None:
         return formulas
-    del_lote = [f for f in formulas if _normalizar_lote(f.lot_number) == objetivo]
+    del_lote = [f for f in formulas if _es_del_lote(f.lot_number, objetivo)]
     if del_lote:
         return del_lote
-    generales = [f for f in formulas if f.lot_number is None]
-    return generales or formulas
+    # La de otro lote no es la de este: antes que usarla, se dice que no consta.
+    return [f for f in formulas if f.lot_number is None]
 
 
 def _lo_citado(formula: PriceFormulaFact) -> PriceFormulaFact:
@@ -368,6 +384,7 @@ def simular_precio_de(
         return SimulacionPrecio(
             licitacion_id=licitacion_id,
             lote_numero=lote_numero,
+            otras_formulas=len(formulas) - 1,
             corte_tecnico_puntos=corte_pts,
             corte_tecnico_pct=corte_pct,
             sin_calculo="formula_no_calculable",
@@ -396,6 +413,7 @@ def simular_precio_de(
     )
     resultado.peso_de_ted = de_ted
     resultado.lote_numero = lote_numero or (formulas[0].lot_number if formulas else None)
+    resultado.otras_formulas = max(len(formulas) - 1, 0)
     resultado.corte_tecnico_puntos = corte_pts
     resultado.corte_tecnico_pct = corte_pct
     return resultado

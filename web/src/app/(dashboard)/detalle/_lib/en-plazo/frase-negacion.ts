@@ -1,7 +1,7 @@
 /** Lo que niega en una frase: «sin», «que no sean de», «excepto las». Sobre texto ya sin tildes ni mayúsculas. */
 import { esLugar, type Dimension } from "./filtros";
 import { LETRAS, SUELO, TOPE } from "./frase-cifras";
-import type { Termino } from "./terminos";
+import { dice, type Termino } from "./terminos";
 
 /** «Menos las», pero no «o menos», «al menos» ni «menos de dos», que ponen un tope. */
 const MENOS = `(?<!(?:^|\\s)(?:o|al|lo)\\s+)menos(?! de (?:\\d|(?:${LETRAS})(?![a-z])))`;
@@ -10,8 +10,8 @@ const OTRO_NO = "¬";
 /** No a mitad de una palabra. El de una coma va pegado a la de antes. */
 const AL_PRINCIPIO = `(?:(?<![a-z\\d])|(?=${OTRO_NO}))`;
 const NO =
-  `sin|${MENOS}|excepto|exceptuando|excepcion|salvo|fuera|(?:aparte|distintas?|distintos?)(?= del? )|quita(?:r|ndo)?|` +
-  `exclu(?:ye|yendo|ir)|descarta(?:r|ndo)?|evita(?:r|ndo)?|tampoco|ni|no|nada|nunca|ningun[ao]?|${OTRO_NO}`;
+  `sin|${MENOS}|excepto|exceptuando|excepcion|salvo|fuera|(?:aparte|distintas?|distintos?)(?= (?:del?|al?) )|quita(?:r|ndo)?|` +
+  `exclu(?:ye|yendo|ir|id[ao]s?)|descarta(?:r|ndo)?|evita(?:r|ndo)?|tampoco|ni|no|nada|nunca|ningun[ao]?|${OTRO_NO}`;
 /** Lo que cabe entre el «no» y lo que niega: «no quiero ver nada de», «que no hayan sido». */
 const ENTRE_MEDIAS =
   "de|en|del|al?|l[ao]s?|el|una?s?|unos|ningun[ao]?|con|por|para|ni|tampoco|nada|que|se|me|tambien|quiero|busco|ver|contar|interesan?|" +
@@ -22,8 +22,14 @@ export const NO_A = `${AL_PRINCIPIO}(?:${NO}) +(?:(?:${ENTRE_MEDIAS}) +)*`;
 const DE_NOMBRE = "publicad[ao]s?|publicaron|procedimientos?|tecnologias?|tipos?|organos?";
 /** También el guion de «SAP -Madrid». */
 export const NIEGA = new RegExp(`(?:${AL_PRINCIPIO}(?:${NO}) +(?:(?:${ENTRE_MEDIAS}|${DE_NOMBRE}) +)*|(?<=\\s)-)$`);
-/** El «no» puede ir detrás: «Madrid no, Cataluña sí». */
-export const NO_DETRAS = /^[a-z]* no *(?:$|[,;.])/;
+/** El «no» puede ir detrás: «Madrid no, Cataluña sí», «las obras no me interesan», «de Madrid, ninguna». */
+const DETRAS = new RegExp(
+  "(?:(?<=[^\\s,;],? )(?:no|nunca|nada|tampoco|ningun[ao]s?)|(?<=[^\\s,;] )(?:aparte|fuera|excluid[ao]s?))" +
+    "(?: (?:me|nos|l[aoe]s?|interesan?|quiero|queremos|valen?|sirven?))*" +
+    // «Madrid no Cataluña sí»: el «sí» dice de cuál es el «no».
+    "(?= *(?:$|[,;.]|(?:y|e|pero) |(?:[^\\s,;]+ ){1,5}si *(?:$|[,;.]| (?:y|e|pero) )))",
+  "g",
+);
 /** Lo mismo delante de una fecha o una cifra. */
 export const NEGADO = `(?:que )?(?:(${NO}) (?:(?:${ENTRE_MEDIAS}) +)*)?`;
 /** Un «no» que no niega nada de lo leído. «No más de 3» es un tope, y «nada más que», «solo». */
@@ -32,7 +38,7 @@ const NO_SUELTO = new RegExp(`(?<!-)${AL_PRINCIPIO}(?:${NO})(?= )(?! (?:(?:mas|m
 const ENLACES = "y/o|[yeou]|ni";
 /** Con lo que empieza otra cosa, y no lo siguiente de la lista: «sin lotes y con prórroga». */
 const OTRA_COSA =
-  `(?:${ENLACES}|con|en|del?|para|por|que|pero|sin|no|solo|tambien|ademas|desde|hasta|antes|despues|entre|mas|menos|al|` +
+  `(?:${ENLACES}|con|en|del?|para|por|que|pero|sin|no|si|solo|tambien|ademas|desde|hasta|antes|despues|entre|mas|menos|al|` +
   `calientes?|score|iva|presupuesto|importe|duracion|plazo|cierr[ae]n?|(?:abiert|cerrad|adjudicad|publicad)[ao]s?|` +
   // «Sin SAP y superior a 100 mil», «que no sea de Madrid y sea de SAP», «no quiero obras y busco servicios».
   `${SUELO}|${TOPE}|quiero|busco|necesito|prefiero|me|dame|sean?|son|est[ae]n?|ten(?:er|gan?)|tienen?|hay|hayan?|` +
@@ -91,29 +97,47 @@ const APELLIDO = new RegExp(`^ (?!(?:${ENLACES}|con|en|para|por|que|pero|sin|no|
 export const apellidoDe = (texto: string, fin: number): string =>
   (APELLIDO.exec(texto.slice(fin))?.[0] ?? "").replace(ENLACE_FINAL, "");
 
-/** De lo que se nombra, en su orden, lo que niega un «no» de detrás: «Madrid y Barcelona no». */
-export function negadosDetras<T extends { d: Dimension; inicio: number; fin: number }>(
-  texto: string,
-  vistos: readonly T[],
-): ReadonlySet<T> {
-  const negados = new Set<T>();
-  let ultimo: T | undefined;
-  for (const visto of vistos.toReversed()) {
-    const sigue =
-      ultimo &&
-      (ultimo.d === visto.d || (esLugar(ultimo.d) && esLugar(visto.d))) &&
-      (ultimo.inicio === visto.inicio || Y_OTRO.test(texto.slice(visto.fin, ultimo.inicio)));
-    if (!sigue && !NO_DETRAS.test(texto.slice(visto.fin))) ultimo = undefined;
-    else negados.add((ultimo = visto));
-  }
-  return negados;
-}
-
 /** Un trozo de la frase: dónde empieza y dónde acaba. */
 export type Trozo = readonly [inicio: number, fin: number];
 /** El texto con un trozo tapado: lo demás no cambia de sitio. */
 export const enBlanco = (texto: string, [inicio, fin]: Trozo) =>
   texto.slice(0, inicio) + " ".repeat(fin - inicio) + texto.slice(fin);
+
+/** La frase sin los «no» que van detrás de lo que niegan, y dónde están. */
+export function apartarNo(texto: string): { texto: string; detras: readonly Trozo[] } {
+  const detras = [...texto.matchAll(DETRAS)].map(({ 0: no, index }): Trozo => [index, index + no.length]);
+  return { texto: detras.reduce(enBlanco, texto), detras };
+}
+/** Dónde acaba el «no» que va pegado detrás de la palabra que hay en `donde`, o 0. */
+export const noDetras = (texto: string, donde: number, detras: readonly Trozo[]): number =>
+  detras.find(([inicio]) => inicio > donde && /^[a-z]*[\s,]*$/.test(texto.slice(donde, inicio)))?.[1] ?? 0;
+
+/**
+ * Lo que niega un «no» de detrás y no se ha leído: «mantenimiento no». `resto`, el texto con lo leído en
+ * blanco, y `sinEntender`, lo que ya no se entendía: «más de 3 lotes no».
+ */
+export const sinLeerDetras = (
+  texto: string,
+  resto: string,
+  detras: readonly Trozo[],
+  sinEntender: readonly Trozo[],
+): Trozo[] =>
+  detras.flatMap(([inicio, fin]): Trozo[] => {
+    const suyo = /(?:[^\s,;]+ )*[^\s,;]+,? $/.exec(resto.slice(0, inicio));
+    if (suyo?.[0].split(/[\s,]/).some(dice)) return [[suyo.index, fin]];
+    const pegado = sinEntender.some(([, acaba]) => acaba < inicio && !/[^\s,]/.test(texto.slice(acaba, inicio)));
+    return pegado ? [[inicio, fin]] : [];
+  });
+
+/** Desde dónde puede negar un «no» de detrás: en «SAP y Oracle no» no se sabe si es de los dos. */
+export function desdeDonde(texto: string, vistos: readonly { inicio: number; fin: number }[], inicio: number): number {
+  let [desde, enlace] = [inicio, Y_OTRO];
+  for (;;) {
+    const otro = vistos.findLast(({ fin }) => fin <= desde);
+    if (!otro || !enlace.test(texto.slice(otro.fin, desde))) return desde;
+    [desde, enlace] = [otro.inicio, ENLACE];
+  }
+}
 
 /** Lo que se ha leído sin negar. `aparte`, si no va con el «sin» de delante: «sin mantenimiento de 2 años». */
 export interface Afirmado {
@@ -133,6 +157,39 @@ const ENLACE_FINAL = /(?: (?:y|e|o|u|ni|de|del|al?|la|el|los|las|en|con|para|que
 export const ENLACE = /^[\s,;/&+]*(?:(?:y|e|o|u|ni|de|del|al?|la|el|los|las|en)[\s,;]+)*$/;
 const Y_OTRO = /^ (?:y|e|o|u|ni) (?:(?:en|de|del|la|el|los|las) )*$/;
 
+/** «La provincia de Sevilla», «en la comunidad de Aragón»: lo que va delante de un lugar. */
+export const DE_LUGAR = /(?<![a-z])(?:provincias?|comunidad(?: autonoma)?|ciudad|region)(?: de(?: la| las| los|l)?)? $/;
+
+/**
+ * Si el «no» de un nombre llega al siguiente, que es `vistos[i]`, o `null` si no se sabe. `negada`, si entre
+ * los dos se repite el «no», y `hay`, si antes ya se pedía otro del mismo tipo.
+ */
+export function sigueElNo(
+  texto: string,
+  vistos: readonly { d: Dimension; inicio: number; fin: number }[],
+  i: number,
+  { negada, hay }: { negada: boolean; hay: boolean },
+): boolean | null {
+  const entre = (k: number) => texto.slice(vistos[k - 1].fin, vistos[k].inicio).replace(DE_LUGAR, "");
+  const [previo, enlace] = [vistos[i - 1], entre(i)];
+  if (!ENLACE.test(enlace)) return false;
+  if (!enlace || /(?<![a-z])ni /.test(enlace) || (negada && !/ [yeou] /.test(enlace))) return true;
+  // «Fuera de Barcelona, en Cataluña» pide Cataluña; «no en Barcelona, en Cataluña» puede ser una lista.
+  if (/, *en /.test(enlace))
+    return /(?<![a-z])en (?:el |l[ao]s? )?$/.test(texto.slice(0, previo.inicio)) ? null : false;
+  const conY = Y_OTRO.test(enlace);
+  // «Cataluña menos Barcelona y Aragón», «Cataluña, no Madrid, Aragón»: Aragón puede ir con la primera.
+  if (hay) return (conY && previo.d === vistos[i].d) || null;
+  if (conY || previo.d === vistos[i].d) return true;
+  // «Sin Barcelona, Cataluña» son dos cosas, y «fuera de Madrid, Barcelona y Sevilla», una lista.
+  let k = i + 1;
+  while (k < vistos.length && ENLACE.test(entre(k)) && !Y_OTRO.test(entre(k))) k += 1;
+  return (k < vistos.length && Y_OTRO.test(entre(k))) || null;
+}
+
+/** Los que niegan lo que venga, aunque entre medias haya algo que no se entiende: «que no se ejecute en Madrid». */
+const DEL_TODO = /^(?:no|nunca|tampoco|ningun[ao]?)$/;
+
 /**
  * Lo que se niega sin que se sepa qué es: «sin mantenimiento». Con `leido`, si acaba justo en algo que se
  * había leído como si se pidiera: «sin licencias de SAP u Oracle».
@@ -143,7 +200,7 @@ export function negadoSinLeer(texto: string, afirmado: readonly Afirmado[]): { t
     if (index < hasta) return [];
     hasta = index + SUELTO.exec(texto.slice(index))![0].length;
     // «Que no paguen más de 100 mil» niega el importe; «sin mantenimiento de más de 100 mil», no.
-    let suyo = afirmado.find(({ trozo, aparte }) => trozo[0] === hasta + 1 && !(aparte && no !== "no"));
+    let suyo = afirmado.find(({ trozo, aparte }) => trozo[0] === hasta + 1 && !(aparte && !DEL_TODO.test(no)));
     const leido = suyo != null;
     while (suyo) {
       const { d, trozo } = suyo;

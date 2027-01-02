@@ -21,7 +21,7 @@
  *   resolvería la personal, que no es la de la oportunidad que se mira.
  */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { apiGet, apiMutate, fetchBlobWithAuth, fetchWithAuth } from "@/lib/api-client";
 import { organizacionResuelta, useActiveOrganizationId, type OrganizacionActiva } from "@/hooks/use-organization";
 import { nombreParaCabecera, type Adjunto } from "@/lib/adjuntos";
@@ -35,6 +35,12 @@ type EnlaceAdjunto = Schemas["PursuitAttachmentLink"];
 
 function rutaAdjuntos(pursuitId: number, organizationId: OrganizacionActiva): string {
   return conOrganizacion(`/api/v1/pursuits/${pursuitId}/adjuntos`, organizationId);
+}
+
+/** La lista, y el control de la oferta: ahí se elige entre estos ficheros cuál se entrega o se revisa. */
+export function refrescarAdjuntos(cliente: QueryClient, pursuitId: number, organizationId: OrganizacionActiva) {
+  void cliente.invalidateQueries({ queryKey: pursuitKeys.controlOferta(pursuitId, organizationId) });
+  return cliente.invalidateQueries({ queryKey: pursuitKeys.adjuntos(pursuitId) });
 }
 
 /** Si el entorno acepta adjuntos, el tope por fichero y los tipos admitidos. */
@@ -79,7 +85,7 @@ export function useSubirAdjunto(pursuitId: number) {
         body: fichero,
         headers: { "Content-Type": contentType, "X-Filename": nombreParaCabecera(fichero.name) },
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: pursuitKeys.adjuntos(pursuitId) }),
+    onSuccess: () => refrescarAdjuntos(queryClient, pursuitId, organizationId),
   });
 }
 
@@ -91,7 +97,7 @@ export function useRetirarAdjunto(pursuitId: number) {
     meta: { errorTitle: "No se pudo retirar el adjunto" },
     mutationFn: (attachmentId: number) =>
       apiMutate<void>("DELETE", conOrganizacion(`/api/v1/pursuits/adjuntos/${attachmentId}`, organizationId)),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: pursuitKeys.adjuntos(pursuitId) }),
+    onSuccess: () => refrescarAdjuntos(queryClient, pursuitId, organizationId),
   });
 }
 

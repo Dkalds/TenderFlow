@@ -30,7 +30,10 @@ function detalle(sesion: Sesion): string {
   if (sesion.last_seen_at && !sesion.actual) partes.push(`Usada ${formatRelativeTime(sesion.last_seen_at)}`);
   if (sesion.ip) partes.push(`Desde ${sesion.ip}`);
   if (sesion.created_at) partes.push(`Iniciada ${formatDateTime(new Date(sesion.created_at))}`);
-  if (sesion.expires_at) partes.push(`Caduca ${formatDateTime(new Date(sesion.expires_at))}`);
+  if (sesion.expires_at) {
+    const caduca = new Date(sesion.expires_at);
+    partes.push(caduca < new Date() ? "Caducada, pero aún recibe tus avisos" : `Caduca ${formatDateTime(caduca)}`);
+  }
   return partes.join(" · ");
 }
 

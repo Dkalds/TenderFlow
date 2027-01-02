@@ -122,8 +122,10 @@ export function useLoginForm() {
     setTimeout(() => form.setFocus("confirm_password"), 0);
   }
 
+  // Ningún envío borra el error anterior al empezar: `AvisoError` lo esconde y guarda su sitio
+  // mientras `loading`. Lo sustituye el siguiente, o se quita si esta pantalla sigue con otra cosa;
+  // si se entra, `loading` se queda puesto hasta que llega la página nueva.
   async function login({ email, password }: CredencialesValores) {
-    setError(null);
     setLoading(true);
 
     try {
@@ -136,6 +138,8 @@ export function useLoginForm() {
       // /auth/logout y /auth/totp/verify. Redirigir aquí llevaría al usuario a
       // un dashboard que no puede cargar nada.
       if (user?.mfa_required) {
+        setError(null);
+        setLoading(false);
         setMfaPending(true);
         return;
       }
@@ -151,14 +155,12 @@ export function useLoginForm() {
       window.location.href = destino();
     } catch (err) {
       setFallo({ ...fallos.falloDelAcceso(err), campo: "password" });
-    } finally {
       setLoading(false);
     }
   }
 
   async function handleVerifyMfa(e: FormEvent) {
     e.preventDefault();
-    setError(null);
     setLoading(true);
 
     try {
@@ -187,7 +189,6 @@ export function useLoginForm() {
   // La coincidencia de contraseñas y la política de la contraseña ya las ha
   // comprobado el esquema del alta antes de llegar aquí.
   async function register({ email, password, display_name }: CredencialesValores) {
-    setError(null);
     setLoading(true);
     try {
       const respuesta = await apiMutate<RespuestaAlta>("POST", "/api/v1/auth/register", {
@@ -199,6 +200,8 @@ export function useLoginForm() {
       // correo. Se distingue por el cuerpo porque `apiMutate` no expone el
       // estado: el 201 trae el usuario (`user_id`) y el 202 solo un `detail`.
       if (!("user_id" in respuesta)) {
+        setError(null);
+        setLoading(false);
         setPendiente((previo) => ({
           correo: email,
           envios: previo?.correo === email ? previo.envios + 1 : 1,
@@ -213,7 +216,6 @@ export function useLoginForm() {
       window.location.href = "/resumen";
     } catch (err) {
       setFallo({ ...fallos.falloDelAlta(err), campo: "email" });
-    } finally {
       setLoading(false);
     }
   }
@@ -226,7 +228,6 @@ export function useLoginForm() {
    * garantizaría que uno de los dos se quedara atrás en el próximo cambio.
    */
   async function handleOAuthLogin(provider: "google" | "microsoft", nombre: string) {
-    setError(null);
     setLoading(true);
     try {
       const { authorization_url } = await fetchWithAuth<{ authorization_url: string }>(
@@ -241,7 +242,6 @@ export function useLoginForm() {
 
   /** Atajo de desarrollo: entra como el usuario #1 sin credenciales. */
   async function handleDevLogin() {
-    setError(null);
     setLoading(true);
     try {
       // `apiMutate` adjunta `X-CSRF-Token` y normaliza el error a `ApiError`.
@@ -249,7 +249,6 @@ export function useLoginForm() {
       window.location.href = "/resumen";
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo entrar con el acceso de desarrollo.");
-    } finally {
       setLoading(false);
     }
   }

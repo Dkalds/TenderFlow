@@ -15,6 +15,7 @@ import {
 } from "@/components/ficha/ficha-cabecera";
 import { FichaCifras } from "@/components/ficha/ficha-cifras";
 import { FichaAdjudicatarios } from "@/components/ficha/ficha-adjudicatarios";
+import { FichaLicitadores } from "@/components/ficha/ficha-licitadores";
 import { FichaCumplo } from "@/components/ficha/ficha-cumplo";
 import { FichaHistorialPropio } from "@/components/ficha/ficha-historial-propio";
 import { FichaMarco } from "@/components/ficha/ficha-marco";
@@ -34,8 +35,7 @@ import {
 } from "@/components/ficha/ficha-secciones";
 import { CambiosPliego } from "@/components/pliego/cambios-pliego";
 import { GuionOfertaPanel } from "@/components/pliego/guion-oferta";
-import { SimuladorPuntuacion } from "@/components/pliego/simulador-puntuacion";
-import { PrediccionBajaBlock } from "@/components/prediccion-baja";
+import { FichaPrecio } from "@/components/prediccion-baja";
 import { TecnologiasBlock } from "@/components/tecnologias-block";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { cn } from "@/lib/utils";
@@ -122,6 +122,9 @@ export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDe
               <FichaAdjudicatarios licitacion={l} />
             </Panel>
             <Panel className="empty:hidden">
+              <FichaLicitadores licitacion={l} />
+            </Panel>
+            <Panel className="empty:hidden">
               <FichaPuntuacion licitacion={l} />
             </Panel>
           </div>
@@ -180,11 +183,8 @@ export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDe
             <Panel>
               <FichaHistorialPropio licitacionId={l.id_externo} />
             </Panel>
-            <Panel className={SIN_MARGEN_PROPIO}>
-              <PrediccionBajaBlock licitacionId={l.id_externo} />
-              <div className="mt-5">
-                <SimuladorPuntuacion licitacionId={l.id_externo} />
-              </div>
+            <Panel>
+              <FichaPrecio licitacionId={l.id_externo} />
             </Panel>
             <Panel>
               <FichaSimilares licitacionId={l.id_externo} importe={l.importe} />

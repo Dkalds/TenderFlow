@@ -134,6 +134,7 @@ _BARRIDOS = {
     "db/repositories/watched_companies.py::WatchedCompanyRepository.list_canonical_nifs",
     "db/repositories/watchlist_rules.py::filas_de_reglas_a_evaluar",
     "db/repositories/watchlist_rules.py::marcar_regla_notificada",
+    "db/notifications.py::personas_con_push",
     # El healthcheck cuenta alertas atascadas de toda la instancia: un número, sin identidades.
     "db/repositories/watchlist_rules.py::reglas_sin_evaluar",
     "db/repositories/watchlist.py::WatchlistRepository.digests_sin_enviar",

@@ -48,6 +48,7 @@ const CONTROL = {
     "SOBRE A · DEUC: pendiente (sin asignar).",
   ],
   avisos: [],
+  adjuntos: [],
   requisitos: [{ clave: "0:deuc", nombre: "DEUC", sobre: "sobre_a", listo: false }],
 };
 const KIT = { items: [{ clave: "0:deuc", nombre: "DEUC", sobre: "sobre_a", listo: false }] };
@@ -266,7 +267,7 @@ describe("DialogoPresentada en el tablero", () => {
     montar({
       control: () => Promise.resolve(jsonResponse({ detail: "no" }, 404)),
       sembrar: (cliente) =>
-        cliente.setQueryData(pursuitKeys.controlOferta(1, 7), { bloqueos: [], avisos: [], requisitos: [] }),
+        cliente.setQueryData(pursuitKeys.controlOferta(1, 7), { ...CONTROL, bloqueos: [], requisitos: [] }),
     });
     const dialogo = await arrastrarAPresentada();
     expect(await dialogo.findByText("No se pudo comprobar todo: puede faltar algo más.")).toBeInTheDocument();
@@ -285,7 +286,7 @@ describe("DialogoPresentada en el tablero", () => {
       sembrar: (cliente) => {
         cliente.setQueryData(pursuitKeys.kit(1, 7), KIT_LISTO);
         cliente.setQueryData([...pursuitKeys.checklist(1), 7], { requisitos_extraidos: 0, desconocido_extraidos: 0 });
-        cliente.setQueryData(pursuitKeys.controlOferta(1, 7), { bloqueos: [], avisos: [], requisitos: [] });
+        cliente.setQueryData(pursuitKeys.controlOferta(1, 7), { ...CONTROL, bloqueos: [], requisitos: [] });
       },
     });
     await screen.findByText("Soporte SAP");

@@ -87,6 +87,13 @@ NUEVAS: dict[str, str] = {
         "/security/csp-report, que solo escribe. csp_violations no tenía ninguna ruta de "
         "lectura (backlog P3 «Las violaciones de CSP se guardan y nadie las lee»)."
     ),
+    "GET /api/v1/licitaciones/{id_externo:path}/licitadores": (
+        "Se miró GET /pursuits/{id}, que trae la misma tabla del acta pero exige haber abierto "
+        "una oportunidad sobre ese contrato; GET /licitaciones/{id}, cuyos adjudicatarios son "
+        "solo quien ganó y cuántas ofertas hubo, y que se pide en cada ficha; y "
+        "/competencia-esperada, que estima rivales por segmento. Ninguna dice quién se presentó "
+        "a un contrato cualquiera ya adjudicado y quedó fuera (CU-63)."
+    ),
     "GET /api/v1/licitaciones/{id_externo:path}/marco": (
         "Se miró GET /licitaciones/{id}, que ya trae los adjudicatarios y la duración de "
         "un acuerdo marco, pero fila a fila por lote y sin organización: no puede decir "
@@ -126,6 +133,21 @@ NUEVAS: dict[str, str] = {
         "Se miró POST /notifications/webhooks/{id}/ping, que prueba un webhook de la "
         "organización: ninguna ruta manda un correo de avisos a petición de quien lo va a "
         "recibir, y sin él no se sabe cómo llega el resumen hasta que llega (CU-19)."
+    ),
+    "PUT /api/v1/me/notification-preferences/push": (
+        "Se miró PUT /me/notification-preferences, que guarda tipo, canal y frecuencia de la "
+        "persona: un dispositivo es de una sesión, trae la dirección y las claves de su "
+        "navegador, y se da de baja al cerrarla. La clave pública va en el GET que ya había "
+        "(CU-62)."
+    ),
+    "DELETE /api/v1/me/notification-preferences/push": (
+        "Se miró PUT /me/notification-preferences, que apaga un tipo de aviso en todas partes: "
+        "esto deja de avisar en este dispositivo y en los demás sigue igual (CU-62)."
+    ),
+    "POST /api/v1/me/notification-preferences/push/prueba": (
+        "Se miró POST /me/notification-preferences/prueba, que compone y manda un resumen por "
+        "correo de la organización: un push va a un solo dispositivo, no lleva nada del mercado "
+        "y su fallo se arregla volviendo a activarlo (CU-62)."
     ),
     "GET /api/v1/me/consultas-recientes": (
         "Se miró GET /saved-filters, que guarda instantáneas del ámbito (comunidades, "
@@ -449,6 +471,16 @@ NUEVAS: dict[str, str] = {
         "organización es lo que toca justo cuando quien la creó ya no está."
     ),
     # ── Equipo: personas, alcance y método (CU-06, CU-12, CU-41) ────────────
+    "POST /api/v1/pursuits/historico": (
+        "Se miró POST /pursuits, que abre una oferta viva: nace sin decidir, avisa al equipo y "
+        "crea las tareas de la plantilla. Pasarle dos mil ofertas cerradas mandaría dos mil "
+        "avisos, y no sabe enseñar antes qué fila casa con qué expediente (CU-59)."
+    ),
+    "POST /api/v1/pursuits/historico/lectura": (
+        "Se miró POST /organizations/{id}/documentos/lectura, que lee un certificado en PDF y "
+        "devuelve su tipo y su caducidad. Aquí el fichero es una hoja de cálculo y lo que "
+        "vuelve son sus filas, para decir qué columna es cada dato antes de revisarlas."
+    ),
     "GET /api/v1/pursuits/pulso": (
         "Se miró GET /pursuits/direccion/carga, que es de owner y admin y no dice qué "
         "tareas, y GET /pursuits/actividad, que es una lista por fecha cortada por página: no "
@@ -524,6 +556,12 @@ NUEVAS: dict[str, str] = {
         "Se miró PATCH sobre la propia obligación, pero una revisión no la cambia: se añade "
         "a su historial y no se edita. Marcar hecha la tarea (PATCH /pursuits/{id}/tasks/{id}) "
         "no dice si se cumplió ni cuánto se penalizó."
+    ),
+    "POST /api/v1/pursuits/adjuntos/{attachment_id}/revision": (
+        "Se miró PUT /pursuits/{id}/kit/control, que registra lo que una persona comprobó de la "
+        "oferta entera y crea una versión en su historial. Revisar un documento es un trabajo de "
+        "la cola sobre un solo adjunto y no cambia esa revisión. Leer el resultado no estrena "
+        "ruta: sale en GET /pursuits/{id}/kit/control."
     ),
     # ── Órganos, se sigan o no (diseño 2026-12-31) ──────────────────────────
     "GET /api/v1/organos": (
@@ -658,6 +696,13 @@ NUEVAS: dict[str, str] = {
         "ninguna da el presupuesto típico, las ofertas por contrato ni los órganos de una "
         "tecnología. Esta las sustituye con una sola petición, que además es lo que deja "
         "comparar una tecnología con otra sin mezclar universos (CU-54)."
+    ),
+    "GET /api/v1/radar/subcontratas": (
+        "Se miró GET /renovaciones, que lista contratos adjudicados pero por cuándo vencen y con "
+        "los filtros de las reglas de seguimiento; GET /analytics/scoring, que solo puntúa lo "
+        "abierto; y GET /empresas/{id}/adjudicaciones, que pide saber ya de qué empresa. Ninguna "
+        "cruza lo recién adjudicado con el perfil ni aparta lo que ha ganado la propia "
+        "organización, y hacerlo en la pantalla sería calcular analítica en el cliente (CU-61)."
     ),
 }
 

@@ -110,6 +110,7 @@ class PricingRepository:
             "SELECT a.licitacion_id, SUM(a.importe_adjudicado) AS importe_adjudicado, "
             "       MAX(a.n_ofertas_recibidas) AS n_ofertas_recibidas, "
             "       MAX(a.fecha_adjudicacion) AS fecha_adjudicacion, "
+            "       lo.numero AS lote_numero, "
             f"      l.organo_contratacion, l.cpv, l.procedimiento, {base} AS importe_licitacion "
             "FROM adjudicaciones a "
             "JOIN licitaciones l ON l.id_externo = a.licitacion_id "
@@ -119,7 +120,8 @@ class PricingRepository:
             f"  AND {TECHNOLOGY_OBSERVED_SQL} "
             f"  AND {PUJA_CON_PRESUPUESTO_SQL} "
             f"  AND {exclude_duplicados_sql('a.licitacion_id')} "
-            "GROUP BY a.licitacion_id, a.lote_id, l.organo_contratacion, l.cpv, l.procedimiento, "
+            "GROUP BY a.licitacion_id, a.lote_id, lo.numero, "
+            "         l.organo_contratacion, l.cpv, l.procedimiento, "
             "         l.fecha_limite, lo.fecha_limite, lo.importe, lo.importe_tipo, l.importe_tipo, "
             "         l.importe_base_sin_iva, l.importe "
             "HAVING bool_and(COALESCE(a.importe_adjudicado, 0) > 0) "
@@ -133,3 +135,13 @@ class PricingRepository:
         )
         with connect_read() as connection:
             return rows_to_dicts(connection.execute(sql, (desde or "", limit)))
+
+    def nombres(self, ids: list[str]) -> dict[str, tuple[str | None, str | None]]:
+        """``id → (título, órgano)``: lo que el histórico no guarda por lo que pesa."""
+        with connect_read() as connection:
+            filas = connection.execute(
+                "SELECT id_externo, titulo, organo_contratacion FROM licitaciones "
+                "WHERE id_externo = ANY(%s)",
+                (ids,),
+            ).fetchall()
+        return {fila[0]: (fila[1], fila[2]) for fila in filas}

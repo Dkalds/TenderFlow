@@ -624,7 +624,7 @@ def step_comparables(user_id: int) -> None:
     from db.repositories.user_profiles import upsert_user_profile
     from db.semillas import upsert_predicciones_demo
     from services.rag.fact_sheet import EXTRACTION_VERSION
-    from shared.tender_facts import PriceFormulaFact, TenderFactSheet
+    from shared.tender_facts import EvidenceRef, PriceFormulaFact, TenderFactSheet
 
     licitaciones: list[Licitacion] = []
     adjudicaciones: dict[str, list[Adjudicacion]] = {}
@@ -690,6 +690,9 @@ def step_comparables(user_id: int) -> None:
         for d in _SAMPLE_LICITACIONES
         if d["estado"] == "ADM"
     ]
+    # Las bajas solo se comparan entre presupuestos que dicen ser sin IVA.
+    for lic in licitaciones:
+        lic.importe_tipo, lic.importe_base_sin_iva = "sin_iva", lic.importe
     upsert_licitaciones_with_history(licitaciones, "seed")
     replace_adjudicaciones_batch(adjudicaciones)
     guardar_scores_tecnologia(
@@ -710,6 +713,14 @@ def step_comparables(user_id: int) -> None:
         max_points=40,
         umbral_temeridad=0.25,
         umbral_temeridad_sobre="presupuesto",
+        # Sin una cita que escriba sus cifras, el simulador no las usa.
+        evidence=[
+            EvidenceRef(
+                documento_id=1,
+                page_number=1,
+                quote="Precio: hasta 40 puntos. Temeraria: baja superior al 25 %.",
+            )
+        ],
     )
     TenderFactSheetsRepository().upsert(
         licitacion_id=_CAPTURA,

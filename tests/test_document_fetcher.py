@@ -420,6 +420,24 @@ def test_revalidar_navarra_no_sobrescribe_el_binario_anterior() -> None:
         repo.mark_error.assert_not_called()
 
 
+def test_dos_expedientes_con_la_misma_resolucion_de_nombre_no_comparten_binario() -> None:
+    """«Resolución.pdf» identifica el hueco, no los bytes: la clave es la del contenido."""
+    contenido = binario("pliego_con_texto.pdf")
+    doc = {
+        "id": 7,
+        "uri": _URI,
+        "source_hash": "adjudicacion-Resolución.pdf#1",
+        "blob_key": None,
+    }
+    with (
+        patch("db.repositories.documentos.DocumentosRepository"),
+        patch.object(document_fetcher, "_guardar_binario", return_value="clave") as guardar,
+        descarga(contenido),
+    ):
+        assert fetch_and_extract(doc) == "extracted"
+    assert guardar.call_args.args[0] == hashlib.sha256(contenido).hexdigest()
+
+
 @pytest.mark.parametrize(
     ("respuesta", "uri", "causa", "de_la_fuente"),
     [

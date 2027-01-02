@@ -11,7 +11,14 @@ import {
   ListaDeRequisitos,
   Seccion,
 } from "@/components/ficha/requisitos-apartados";
-import { APARTADOS, CRITERIOS, lotesDe, sinLoContrastado, type ClaveGrupo } from "@/components/ficha/requisitos-datos";
+import {
+  APARTADOS,
+  CRITERIOS,
+  limiteDeLotes,
+  lotesDe,
+  sinLoContrastado,
+  type ClaveGrupo,
+} from "@/components/ficha/requisitos-datos";
 import { FuentesDeRequisitos } from "@/components/ficha/requisitos-fuentes";
 import { Indicios } from "@/components/ficha/requisitos-indicios";
 import { EnlaceAlPliego } from "@/components/pliego/enlace-al-pliego";
@@ -95,6 +102,7 @@ export function FichaRequisitos({
   const ambitos = data ? (data.ambitos ?? []) : null;
   const leidos = lotesLeidos(l, data);
   const { publicados, delPliego } = lotesDe(l.lotes ?? [], ambitos ?? [], hechos, leidos);
+  const limite = limiteDeLotes(l, publicados.length);
   const citables = { documentos: docs, verCita: setCita };
   const comun = { ambitos, pliego, licitacionId: id, ...citables };
   const familias = checklist.data?.familias ?? [];
@@ -174,6 +182,7 @@ export function FichaRequisitos({
             >
               {publicados.length > 0 ? (
                 <>
+                  {limite && <p className="text-tf-body mb-1 font-medium">{limite}</p>}
                   <ListaDeFilas items={publicados} familias={[]} {...citables} />
                   {delPliego.length > 0 && (
                     <DetalleDelPliego n={delPliego.length}>

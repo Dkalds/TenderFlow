@@ -100,6 +100,7 @@ _NO_IDENTIFICAN: dict[str, str] = {
     "POST /api/v1/me/profile/preview weights": "pesos",
     "POST /api/v1/notifications/baja u": "persona del enlace, con firma",
     "POST /api/v1/notifications/read ids": "licitaciones",
+    "POST /api/v1/pursuits/historico n": "número de fila de la hoja",
     "POST /api/v1/pursuits/{pursuit_id}/enlaces-compartidos etiqueta": "texto del enlace",
     "POST /api/v1/pursuits/{pursuit_id}/kit clave": "papel del kit de la oportunidad de la ruta",
     "POST /api/v1/pursuits/{pursuit_id}/kit/responsable clave": (

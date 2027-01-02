@@ -114,7 +114,13 @@ export function QueBuscoView({ perfil, previa }: { perfil: Perfil; previa: Vista
         </div>
         {elegida && (
           <div className="max-md:bg-rail max-md:p-4">
-            <Ficha licitacionId={elegida} cuerpo={previa.cuerpo} onArreglar={arreglar} onCerrar={cerrar} />
+            <Ficha
+              licitacionId={elegida}
+              importe={cifras?.puntos?.find((punto) => punto.id_externo === elegida)?.importe ?? null}
+              cuerpo={previa.cuerpo}
+              onArreglar={arreglar}
+              onCerrar={cerrar}
+            />
           </div>
         )}
       </div>

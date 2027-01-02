@@ -27,6 +27,7 @@ from db.audit import log_event
 from db.repositories.watchlist import WatchlistRepository
 from observability.logging import get_logger
 from services.access_grants import acceso_oauth_permitido
+from services.plazos_pliego import PLAZOS_LEGALES
 from services.plazos_pursuits import hitos_pendientes
 from shared.audit_events import EXPORT_CALENDAR_LINK_CREATED
 from shared.dates import a_fecha, hoy_peninsular, instante_de_plazo
@@ -227,6 +228,7 @@ def _eventos_calendario(
             calculado = " (fecha calculada)" if hito.origen_fecha == "calculada" else ""
             pagina = f", página {hito.cita.page_number}" if hito.cita else ""
             origen = hito.explicacion or "Fecha escrita en el pliego."
+            fuente = "Plazo legal" if hito.tipo in PLAZOS_LEGALES else f"Pliego{pagina}"
             events.append(
                 {
                     "uid": f"pursuit-{fila['pursuit_id']}-hito-{hito.clave}@tenderflow",
@@ -234,7 +236,7 @@ def _eventos_calendario(
                     "summary": f"{hito.nombre[:120]}{calculado}: {titulo}",
                     "description": f"Oportunidad #{fila['pursuit_id']} · "
                     f"{fila['organization_name']} · Licitacion: {fila['licitacion_id']}\n"
-                    f"Pliego{pagina}: {hito.texto[:500]}\n{origen}",
+                    f"{fuente}: {hito.texto[:500]}\n{origen}",
                     "url": fila["url"] or "",
                 }
             )

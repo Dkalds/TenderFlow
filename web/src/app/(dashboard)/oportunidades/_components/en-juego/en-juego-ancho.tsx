@@ -19,6 +19,14 @@ import { Cifras, Titular } from "./titular";
 /** Desde `xl`: el río en la banda de arriba y las tarjetas debajo, cada una en la columna de su fase. */
 export function EnJuegoAncho({ datos, children }: { datos: DatosEnJuego; children?: React.ReactNode }) {
   const { enJuego, metrics, plazo, porFase, filtrando, foco, irAFase, tablero, etiquetasPorId } = datos;
+  // Lo que lleva cada tarjeta a su columna nueva llega aparte: hasta que se pulsa no hace falta.
+  const [viaje, setViaje] = React.useState<React.RefCallback<HTMLElement>>();
+  React.useEffect(() => {
+    import("@/lib/movimiento").then(
+      (modulo) => setViaje(() => modulo.tarjetaQueViaja),
+      () => undefined,
+    );
+  }, []);
 
   return (
     <div className="flex min-h-full flex-col">
@@ -80,6 +88,7 @@ export function EnJuegoAncho({ datos, children }: { datos: DatosEnJuego; childre
                   const tarjetas = grupo.items.map((pursuit) => (
                     <TarjetaOportunidad
                       key={pursuit.id}
+                      ref={viaje}
                       pursuit={pursuit}
                       etiquetas={etiquetasPorId[String(pursuit.id)]}
                       tablero={tablero}

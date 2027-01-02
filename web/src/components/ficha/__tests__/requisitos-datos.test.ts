@@ -6,6 +6,7 @@ import {
   contrasteDe,
   CRITERIOS,
   filasContrastables,
+  limiteDeLotes,
   porAmbito,
   porPeso,
   sinLoContrastado,
@@ -25,6 +26,22 @@ const garantias = (ambito: CondicionesAmbito): Requisito[] =>
     citas: [],
     contraste: { familia: "economic_solvency", texto: `Lote ${ambito.lote_numero} · ${g.porcentaje}%` },
   }));
+
+describe("limiteDeLotes", () => {
+  it.each([
+    [2, null, "Puedes presentarte a 2 de los 5 lotes."],
+    [2, 1, "Puedes presentarte a 2 de los 5 lotes y ganar 1 como mucho."],
+    [2, 2, "Puedes presentarte a 2 de los 5 lotes."],
+    [null, 2, "Puedes ganar 2 de los 5 lotes como mucho."],
+    [5, 2, "Puedes ganar 2 de los 5 lotes como mucho."],
+    // Publicar el total no limita nada, y sin dato no se dice nada.
+    [5, 5, null],
+    [99, null, null],
+    [null, null, null],
+  ])("con %s para ofertar y %s para ganar", (max_lotes_oferta, max_lotes_adjudicacion, dicho) => {
+    expect(limiteDeLotes({ max_lotes_oferta, max_lotes_adjudicacion }, 5)).toBe(dicho);
+  });
+});
 
 describe("porAmbito", () => {
   it("junta los lotes que piden lo mismo aunque el contraste los nombre distinto, y separa el que no", () => {

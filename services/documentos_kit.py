@@ -9,6 +9,9 @@ perfil de capacidad y el precio de la oportunidad. El texto fijo está en
 su página. Se busca por el encabezado del anexo, sin modelo de lenguaje: lo que
 no tenga forma de encabezado no se propone.
 
+Por el mismo camino sale la solicitud de acceso al expediente, que no es del kit:
+se pide después de perder, antes de decidir si se recurre.
+
 El ``.docx`` se compone en cada descarga y no se guarda.
 """
 
@@ -31,12 +34,14 @@ from services.docx_minimo import componer_docx
 from services.kit_presentacion import TipoPlantilla, nombra_plantilla
 from services.organizations import ajustes_guardados, alcance_resuelto
 from services.plantillas_kit import (
+    NOMBRE_DOCUMENTO,
     NOMBRE_PLANTILLA,
     DatosDocumento,
     HuecoDocumento,
+    TipoDocumento,
     redactar,
 )
-from services.pursuits import PursuitNotFoundError
+from services.pursuits import PursuitNotFoundError, recurso_de
 from shared.dates import hoy_peninsular
 from shared.dto import DatosLicitador
 from shared.tender_facts import EvidenceRef, FactItem
@@ -62,7 +67,7 @@ class DocumentoKit(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    plantilla: TipoPlantilla
+    plantilla: TipoDocumento
     nombre: str
     #: Todo lo que sale marcado en el fichero, en su orden.
     faltan: list[HuecoDocumento] = Field(default_factory=list)
@@ -226,7 +231,7 @@ def _reunir(
     pursuit_id: int,
     *,
     ve_identidad: bool,
-    plantilla: TipoPlantilla,
+    plantilla: TipoDocumento,
     iva_pct: Decimal | None,
 ) -> DatosDocumento:
     from services.rag.fact_sheet import get_fact_sheet
@@ -258,6 +263,9 @@ def _reunir(
         licitador=ajustes.datos_licitador or DatosLicitador(),
         capacidad=OrganizationCapabilitiesRepository().get(organization_id),
         hoy=hoy_peninsular(),
+        recurso=recurso_de(row, PursuitRepository().list_events(organization_id, pursuit_id), None)
+        if plantilla == "acceso_expediente"
+        else None,
     )
     ficha = get_fact_sheet(licitacion_id) if plantilla == "deuc" else None
     if ficha is not None and ficha.facts is not None:
@@ -271,7 +279,7 @@ def _reunir(
 def documento_kit(
     user_id: int,
     pursuit_id: int,
-    plantilla: TipoPlantilla,
+    plantilla: TipoDocumento,
     *,
     iva_pct: Decimal | None = None,
     organization_id: int | None = None,
@@ -284,6 +292,14 @@ def documento_kit(
         datos = _reunir(
             resuelta, pursuit_id, ve_identidad=ve_identidad, plantilla=plantilla, iva_pct=iva_pct
         )
+        if plantilla == "acceso_expediente":
+            # Ningún pliego trae modelo de esto: no hay nada que mirar en él.
+            return DocumentoKit(
+                plantilla=plantilla,
+                nombre=NOMBRE_DOCUMENTO[plantilla],
+                faltan=redactar(plantilla, datos).huecos,
+                identidad_restringida=not ve_identidad,
+            )
         documentos = DocumentosRepository()
         expediente = expediente_del_pliego(datos.licitacion_id)
         paginas = documentos.paginas_con_anexo(expediente)
@@ -303,7 +319,7 @@ def documento_kit(
 def documento_docx(
     user_id: int,
     pursuit_id: int,
-    plantilla: TipoPlantilla,
+    plantilla: TipoDocumento,
     *,
     iva_pct: Decimal | None = None,
     organization_id: int | None = None,
@@ -319,5 +335,5 @@ def documento_docx(
         )
     return componer_docx(
         redactar(plantilla, datos).cuerpo,
-        titulo=f"{NOMBRE_PLANTILLA[plantilla]} — {datos.licitacion_id}",
+        titulo=f"{NOMBRE_DOCUMENTO[plantilla]} — {datos.licitacion_id}",
     )

@@ -65,6 +65,7 @@ declara `SCHEDULER_PLANE=docker`).
 - **Etiquetado humano de «¿es TI?»** (opcional: muestra estratificada, instrucciones, volcado al golden) — [etiquetado-ti.md](etiquetado-ti.md)
 - **MCP interno** (alta, revocación, rotación del rol, diagnóstico, auditoría; ADR-036) — [mcp-interno.md](mcp-interno.md)
 - **Correo transaccional** (ESP, dominio, rotación de clave) — [correo-transaccional.md](correo-transaccional.md)
+- **Avisos en el móvil y el escritorio** (clave VAPID, qué mirar si no llegan) — [avisos-push.md](avisos-push.md)
 - **IP del cliente tras Vercel y Render** (secreto de origen: alta, verificación con dos redes, rotación) — [ip-del-cliente.md](ip-del-cliente.md)
 - **Alertas y receptor de guardia** — [observability-alerts.md](observability-alerts.md)
 - **Despachador de eventos** (outbox, ADR-027) — [despachador-eventos.md](despachador-eventos.md)

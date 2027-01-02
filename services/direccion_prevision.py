@@ -67,7 +67,8 @@ class ProbabilidadEtapa(BaseModel):
     #: `None` por debajo de `n_minimo`.
     observada: int | None = Field(default=None, ge=0, le=100)
     #: Cerradas que pasaron por la etapa: ganadas, perdidas, desiertas y
-    #: retiradas. Todas cuentan, porque ninguna salvo la ganada factura.
+    #: retiradas. Todas cuentan, porque ninguna salvo la ganada factura. Lo importado de una
+    #: hoja, solo en la de presentada.
     n: int = Field(default=0, ge=0)
     ganadas: int = Field(default=0, ge=0)
     n_minimo: int = MINIMO_PROBABILIDAD
@@ -172,28 +173,35 @@ def probabilidades_observadas(
     presentada. Una retirada llegó hasta la etapa desde la que se retiró, que
     está en el ledger (``etapas_de_retirada``); sin ese dato se cuenta sólo en
     la primera, que es lo único seguro.
+
+    Lo importado de una hoja (CU-59) cuenta sólo entre lo presentado. Una hoja de ofertas
+    trae las que se presentaron, no las que se dejaron antes: en las etapas anteriores
+    subiría la probabilidad sin que el equipo gane más.
     """
     n = dict.fromkeys(_ETAPAS, 0)
-    ganadas = 0
+    ganadas = dict.fromkeys(_ETAPAS, 0)
     for fila in filas:
         resultado = fila.get("outcome")
         if resultado in ("won", "lost"):
             alcanzada = _ETAPAS[-1]
-            ganadas += resultado == "won"
         elif resultado == "cancelled":
             alcanzada = etapas_de_retirada.get(int(fila["pursuit_id"]), _ETAPAS[0])
         else:
             continue
         tope = _ETAPAS.index(alcanzada) if alcanzada in _ETAPAS else 0
-        for etapa in _ETAPAS[: tope + 1]:
+        primera = len(_ETAPAS) - 1 if fila.get("importada") else 0
+        for etapa in _ETAPAS[primera : tope + 1]:
             n[etapa] += 1
+            ganadas[etapa] += resultado == "won"
     return [
         ProbabilidadEtapa(
             etapa=etapa,
             usada=ajustes.probabilidad_de(etapa),
-            observada=round(100 * ganadas / n[etapa]) if n[etapa] >= MINIMO_PROBABILIDAD else None,
+            observada=(
+                round(100 * ganadas[etapa] / n[etapa]) if n[etapa] >= MINIMO_PROBABILIDAD else None
+            ),
             n=n[etapa],
-            ganadas=ganadas,
+            ganadas=ganadas[etapa],
         )
         for etapa in _ETAPAS
     ]

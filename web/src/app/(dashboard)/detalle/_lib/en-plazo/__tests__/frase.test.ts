@@ -266,14 +266,96 @@ describe("leer una frase", () => {
     expect(lee("fuera de Madrid mantenimiento").filtros.q).toBe("mantenimiento");
   });
 
-  it("el «no» puede ir detrás", () => {
-    const cortes = (frase: string) => lee(frase).filtros.cortes;
-    expect(cortes("SAP, Oracle no").tecnologia).toEqual({ si: ["SAP"], no: ["ORACLE"] });
-    expect(cortes("SAP y Oracle no").tecnologia).toEqual({ si: [], no: ["SAP", "ORACLE"] });
-    expect(cortes("Madrid no, Cataluña sí").ccaa).toEqual({ si: ["Cataluña"], no: ["Comunidad de Madrid"] });
-    expect(lee("Madrid no, Cataluña sí").filtros.q).toBe("");
-    expect(leerFrase("cerradas no", TERMINOS, HOY, "todas").plazo).toBe("abiertas");
-    expect(lee("acuerdos marco no")).toMatchObject({ filtros: SIN_FILTROS, noEntiendo: "acuerdos marco no" });
+  describe("a cuál de los nombres le toca el «no»", () => {
+    const CON_MAS = [
+      ...TERMINOS,
+      ...terminosDe("provincia", [uno("Barcelona"), uno("Sevilla")]),
+      ...terminosDe("tipo", [uno("3", "Obras")]),
+    ];
+    /** Lo que pide, lo que deja fuera y lo que no entiende. */
+    const reparto = (frase: string) => {
+      const { filtros, noEntiendo } = leerFrase(frase, CON_MAS, HOY);
+      const cortes = Object.values(filtros.cortes);
+      return [cortes.flatMap(({ si }) => si).sort(), cortes.flatMap(({ no }) => no).sort(), noEntiendo, filtros.q];
+    };
+    const MADRID = "Comunidad de Madrid";
+
+    it.each([
+      ["SAP, Oracle no", ["SAP"], ["ORACLE"]],
+      ["Madrid no, Cataluña sí", ["Cataluña"], [MADRID]],
+      ["Madrid no y Cataluña sí", ["Cataluña"], [MADRID]],
+      ["Madrid no pero Cataluña sí", ["Cataluña"], [MADRID]],
+      ["Madrid no Cataluña sí", ["Cataluña"], [MADRID]],
+      ["obras no y servicios sí", ["2"], ["3"]],
+      ["Madrid no, Barcelona tampoco", [], ["Barcelona", MADRID]],
+      ["SAP en Madrid, obras no.", [MADRID, "SAP"], ["3"]],
+      ["Madrid nunca", [], [MADRID]],
+      ["de Madrid, ninguna", [], [MADRID]],
+      ["obras aparte", [], ["3"]],
+      ["obras excluidas", [], ["3"]],
+      ["Madrid no me interesa", [], [MADRID]],
+      ["SAP, las obras no me interesan", ["SAP"], ["3"]],
+      ["Oracle no lo quiero", [], ["ORACLE"]],
+      ["acuerdos marco no", [], [], "acuerdos marco no"],
+      ["más de 3 lotes no", [], [], "más de 3 lotes no"],
+      ["SAP, mantenimiento no", ["SAP"], [], "mantenimiento no"],
+      // Puede ser «SAP, y Oracle no», o ninguna de las dos.
+      ["SAP y Oracle no", [], [], "SAP y Oracle no"],
+      ["SAP, Oracle y Microsoft no", [], [], "SAP, Oracle y Microsoft no"],
+      ["SAP sí y Oracle no", ["SAP"], ["ORACLE"]],
+    ])("detrás: «%s»", (frase, si, no, noEntiendo = "") => {
+      expect(reparto(frase)).toEqual([si, no, noEntiendo, ""]);
+    });
+
+    it.each([
+      ["SAP no Oracle", ["SAP"], ["ORACLE"]],
+      ["servicios no obras", ["2"], ["3"]],
+      ["en Cataluña no Barcelona", ["Cataluña"], ["Barcelona"]],
+      ["no quiero obras y sí servicios", ["2"], ["3"]],
+      ["distinto a SAP", [], ["SAP"]],
+      ["excluidas las obras", [], ["3"]],
+    ])("entre medias o delante: «%s»", (frase, si, no) => {
+      expect(reparto(frase)).toEqual([si, no, "", ""]);
+    });
+
+    it.each([
+      ["excepto Barcelona, en Cataluña", ["Cataluña"], ["Barcelona"]],
+      ["fuera de Madrid, en Cataluña", ["Cataluña"], [MADRID]],
+      ["fuera de Madrid de más de 100 mil en Sevilla", ["Sevilla"], [MADRID]],
+      ["sin Oracle, con prórroga, SAP", ["SAP", "si"], ["ORACLE"]],
+      ["fuera de Madrid y Sevilla", [], [MADRID, "Sevilla"]],
+      ["fuera de Madrid, Barcelona y Sevilla", [], ["Barcelona", MADRID, "Sevilla"]],
+      ["SAP sin Oracle y Microsoft", ["SAP"], ["MICROSOFT", "ORACLE"]],
+      ["Cataluña sin Barcelona, Sevilla ni Madrid", ["Cataluña"], ["Barcelona", MADRID, "Sevilla"]],
+      // Lo de detrás puede ir con lo que se niega o con lo que se pide.
+      ["SAP sin Barcelona, Cataluña", ["SAP"], [], "sin Barcelona, Cataluña"],
+      ["Cataluña menos Barcelona, Aragón", ["Cataluña"], [], "menos Barcelona, Aragón"],
+      ["Cataluña, excepto Barcelona, y Aragón", ["Cataluña"], [], "excepto Barcelona, y Aragón"],
+      ["SAP, no Oracle, Microsoft", ["SAP"], [], "no Oracle, Microsoft"],
+      ["no en Madrid, en Cataluña", [], [], "no en Madrid, en Cataluña"],
+    ])("hasta dónde llega: «%s»", (frase, si, no, noEntiendo = "") => {
+      expect(reparto(frase)).toEqual([si, no, noEntiendo, ""]);
+    });
+
+    it.each([
+      ["SAP que no se ejecute en Madrid", "no se ejecute en Madrid"],
+      ["SAP, no me muestres Madrid", "no me muestres Madrid"],
+      ["SAP, en ningún caso Madrid", "ningún caso Madrid"],
+      ["SAP no convocadas por el Ayuntamiento de Madrid", "no convocadas por el Ayuntamiento de Madrid"],
+    ])("con algo en medio que no se entiende no se pide lo que se niega: «%s»", (frase, noEntiendo) => {
+      expect(reparto(frase)).toEqual([["SAP"], [], noEntiendo, ""]);
+    });
+
+    it("el de un plazo o una fecha", () => {
+      expect(leerFrase("cerradas no", TERMINOS, HOY, "todas").plazo).toBe("abiertas");
+      expect(lee("esta semana no").filtros.tramos.cierre).toEqual(
+        lee("que no cierren esta semana").filtros.tramos.cierre,
+      );
+      expect(lee("que cierren el viernes no")).toMatchObject({
+        filtros: SIN_FILTROS,
+        noEntiendo: "que cierren el viernes no",
+      });
+    });
   });
 
   it.each([
@@ -324,8 +406,10 @@ describe("leer una frase", () => {
     ["un solo lote", "con hasta 1 lote"],
     ["que no superen los 2 años", "que duran hasta 24 meses"],
     ["que no excedan de 2 años", "que duran hasta 24 meses"],
+    ["sin pasar de 2 años", "que duran hasta 24 meses"],
+    ["sin pasar de 3 lotes", "con hasta 3 lotes"],
     ["duración mínima de 2 años", "que duran 24 meses o más"],
-    ["que no superen el 20% de baja", "con baja esperada de hasta 20%"],
+    ["que no superen el 20% de baja", "con baja estimada central de hasta 20%"],
     ["que no superen los 100 mil euros", "de hasta 100 mil €"],
     ["que superen los 100 mil euros", "de 100 mil € o más"],
     ["lote único", "con hasta 1 lote"],
@@ -339,7 +423,8 @@ describe("leer una frase", () => {
     ["de 12 a 24 meses", "que duran entre 12 y 24 meses"],
     ["una sola oferta", "con hasta 1 oferta esperada"],
     ["único licitador", "con hasta 1 oferta esperada"],
-    ["baja esperada de más del 15%", "con baja esperada de 15% o más"],
+    ["baja esperada de más del 15%", "con baja estimada central de 15% o más"],
+    ["con baja estimada central de 15% o más", "con baja estimada central de 15% o más"],
     ["sin importe", "sin dato de importe"],
     ["sin presupuesto", "sin dato de importe"],
     ["más de 100.000 € sin IVA", "de 100 mil € o más"],
@@ -348,6 +433,14 @@ describe("leer una frase", () => {
     expect(dicho(frase)).toBe(esperado);
     expect(lee(frase)).toMatchObject({ noEntiendo: "", filtros: { q: "" } });
   });
+
+  it.each(["2 años con prórroga de 1 año", "2 años prorrogables por otro año", "2 años más 1 año de prórroga"])(
+    "lo que dura la prórroga no es lo que dura el contrato: «%s»",
+    (frase) => {
+      const { cortes, tramos, q } = lee(frase).filtros;
+      expect([tramos.duracion, cortes.prorroga.si, q]).toEqual([[24, 24], ["si"], ""]);
+    },
+  );
 
   it("las columnas de opciones y las de las cerradas", () => {
     const cortes = (frase: string) => leerFrase(frase, TERMINOS, HOY, "cerradas").filtros.cortes;
@@ -396,6 +489,7 @@ describe("leer una frase", () => {
     "plazo de entrega de dos semanas",
     "servicio de dos semanas",
     "plazo de ejecución de 15 días",
+    "plazo de ejecución superior a 15 días",
     "soporte 24/7",
   ])("«%s» no es una columna ni un plazo", (frase) => {
     const { filtros, noEntiendo } = lee(frase);
@@ -462,6 +556,9 @@ describe("leer una frase", () => {
     ["cierran en más de 15 días", ["2027-01-16", null]],
     ["en menos de 15 días", [null, "2027-01-14"]],
     ["al menos 2 semanas", ["2027-01-14", null]],
+    ["plazo superior a 15 días", ["2027-01-16", null]],
+    ["plazo superior a dos semanas", ["2027-01-15", null]],
+    ["plazo inferior a 15 días", [null, "2027-01-14"]],
     ["en 10 días o más", ["2027-01-10", null]],
     ["en 10 días o menos", [null, "2027-01-10"]],
     ["a partir de 10 días", ["2027-01-10", null]],

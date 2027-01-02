@@ -10,6 +10,8 @@ export const SEGMENTS = [
   // Radar —lo que todavía no se puede ofertar— y esconderla tras «Todas» la
   // convertiría en una pestaña que nadie encuentra.
   { key: "proximas", label: "Próximas" },
+  // Con ella, las dos que no salen del ranking: lo que aún no se puede ofertar y lo que ya ganó otro.
+  { key: "subcontratas", label: "Subcontratas" },
   { key: "siguiendo", label: "Siguiendo" },
   { key: "descartadas", label: "Descartadas" },
   { key: "todas", label: "Todas" },

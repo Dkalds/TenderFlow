@@ -37,6 +37,7 @@ const ficha = () => within(screen.getByRole("complementary", { name: "Ficha de l
 
 it.each(["anclado", "sheet"] as const)("mientras llega, %s, enseña lo que sabe la lista y se puede cerrar", (modo) => {
   const { onClose } = pintar({ modo });
+  expect(screen.getByRole("complementary", { name: "Ficha de la licitación" })).toHaveAttribute("aria-busy", "true");
   expect(ficha().getByRole("heading", { name: "Soporte SAP" })).toBeInTheDocument();
   expect(ficha().getByText("Ayuntamiento de Huesca")).toBeInTheDocument();
   expect(ficha().getByText(/100\.000/)).toBeInTheDocument();

@@ -11,11 +11,11 @@
 
 import { useEffect } from "react";
 import { ShieldCheck } from "lucide-react";
-import { Aviso } from "@/components/console/aviso";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import type { LoginForm } from "../_hooks/use-login-form";
+import { AvisoError } from "./aviso-error";
 
 export function MfaForm({ login }: { login: LoginForm }) {
   const { error, loading, mfaCode } = login;
@@ -27,11 +27,7 @@ export function MfaForm({ login }: { login: LoginForm }) {
 
   return (
     <form onSubmit={login.handleVerifyMfa} className="space-y-4">
-      {error && (
-        <div id="mfa-error" className="animate-in fade-in-0 slide-in-from-bottom-2">
-          <Aviso tone="danger">{error}</Aviso>
-        </div>
-      )}
+      {error && <AvisoError id="mfa-error" texto={error} accion={null} enVuelo={loading} />}
 
       <Field
         label="Código de verificación"

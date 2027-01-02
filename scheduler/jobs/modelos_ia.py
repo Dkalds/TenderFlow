@@ -119,6 +119,8 @@ def _tocan(tarea: Tarea, configurado: str, catalogo: set[str], callados: set[str
         legibles = {f.modelo for f in filas if f.tarea == "etiquetado" and f.estado != "descartado"}
         modelos &= legibles | aptos
     limite = datetime.now(UTC) - (_VALIDEZ if aptos - callados else _VALIDEZ_SIN_APTOS)
+    # Lo puntuado de otra manera se repite, aunque sea de ayer.
+    limite = max(limite, modelos_llm.PUNTUA_DESDE[tarea])
     nunca = datetime.min.replace(tzinfo=UTC)
     vistos = {m: propias[m].evaluado_at if m in propias else nunca for m in modelos}
     return sorted(

@@ -161,9 +161,10 @@ describe("kit de presentación y tareas", () => {
       pursuitKeys.kit(3, 7),
       pursuitKeys.checklist(3),
       [...licitacionKeys.checklist("L1"), 7],
-      simuladorKeys.detail("L1", [], null),
+      simuladorKeys.detail("L1", null),
+      simuladorKeys.detail("L1", "2"),
     ];
-    const claves = [...afectadas, simuladorKeys.detail("L2", [], null)];
+    const claves = [...afectadas, simuladorKeys.detail("L2", null)];
     const empezar = () => {
       montar(() => useTenderFactSheetExtraction("L1"), { client });
       return waitFor(() => expect(client.getQueryData(estado)).toEqual({ running: true }));

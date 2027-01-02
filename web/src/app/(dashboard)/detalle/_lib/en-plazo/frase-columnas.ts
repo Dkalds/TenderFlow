@@ -30,14 +30,16 @@ const HASTA = "(?: [ayo] | ?- ?)";
 const OFERTAS = "(?:ofertas?|ofertantes?|licitador(?:es)?|competidor(?:es)?)";
 /** «Garantía mínima de 3 años», «personas de más de 65 años», «cada 2 años»: no es lo que dura el contrato. */
 const DE_OTRA_COSA =
-  "(?:garantias?|experiencia|antiguedad|vida util|edad|mayores|menores|(?:ninos|ninas)|jovenes|alumn[oa]s|personas|cada)" +
+  "(?:garantias?|prorrog(?:as?|ables?)|experiencia|antiguedad|vida util|edad|mayores|menores|(?:ninos|ninas)|jovenes|alumn[oa]s|personas|cada)" +
   // Con tope: «mínima de» se puede leer de dos maneras, y repetido se dobla cada vez.
   `(?: (?:de|a|entre|mas|menos|por encima|por debajo|a partir|adicional|total|${SUELO}|${TOPE})){0,4} `;
 /** Tampoco «de 0 a 3 años» ni «3 años de edad». */
 const DURA =
   `(?<!(?<![a-z])${DE_OTRA_COSA}|\\d(?: [ay] | ?- ?))` +
   "(?:(?:con |de )?(?:una? |la |el )?(?:duracion|(?:plazo de )?ejecucion) (?:de )?|(?:que )?dur[ae]n? |durante |de )?";
-const MESES = "(mes(?:es)?|anos?)(?! (?:y medio|de (?:edad|garantia|experiencia))(?![a-z]))";
+const MESES = "(mes(?:es)?|anos?)(?! (?:y medio|de (?:edad|garantia|experiencia|prorrogas?))(?![a-z]))";
+/** Lo que dura cada prórroga, que no se filtra: «con prórroga de 1 año», «prorrogable otros 2 años». */
+const SUYOS = `(?:otros? )?(?:${NUMERO} )?(?:mes(?:es)?|anos?)`;
 const enMeses = (n: string, unidad: string) => numero(n) * (unidad.startsWith("a") ? 12 : 1);
 const ADMITE =
   "(?:(?:con|que|sean?|son|tengan?|tienen?|admit[ae]n?|permit[ae]n?|preve(?:an?|n)?|contempl[ae]n?|llev[ae]n?|una?|" +
@@ -122,23 +124,23 @@ export function leerColumnas(comer: Comer, filtros: Filtros, plazo: Plazo): Filt
     acotar("duracion", !niega && numero(a) > 0 && [enMeses(a, unidad), enMeses(b, unidad)]),
   );
   const PCT = `(?:un |el )?${NUMERO} ?(?:%|por ciento)`;
-  const baja = (cual = plazo === "abiertas" ? " esperada" : " real"): Magnitud =>
+  const CUAL = "(?:( esperada| estimada| real)(?: central)?)?";
+  const baja = (cual = plazo === "abiertas" ? " estimada" : " real"): Magnitud =>
     cual === " real" ? "baja_real" : "baja";
   for (const conLimite of LIMITES) {
     comer(`${DURA}${conLimite}${NUMERO} ${MESES}${COLA}(?: de duracion)?`, (niega, limite, n, unidad, cola) =>
       // Las hay de 24,5 meses: «más de 2 años» empieza justo después de los 24.
       acotar("duracion", tramoDe(enMeses(n, unidad), { niega, limite, cola }, 0.01)),
     );
-    comer(
-      `(?:con |de )?(?:una )?bajas?( esperada| real)?(?: del?)? ${conLimite}${PCT}${COLA}`,
-      (niega, cual, limite, n, cola) => acotar(baja(cual), tramoDe(numero(n), { niega, limite, cola })),
+    comer(`(?:con |de )?(?:una )?bajas?${CUAL}(?: del?)? ${conLimite}${PCT}${COLA}`, (niega, cual, limite, n, cola) =>
+      acotar(baja(cual), tramoDe(numero(n), { niega, limite, cola })),
     );
-    comer(`(?:con )?${conLimite}${PCT}${COLA} de baja( esperada| real)?`, (niega, limite, n, cola, cual) =>
+    comer(`(?:con )?${conLimite}${PCT}${COLA} de baja${CUAL}`, (niega, limite, n, cola, cual) =>
       acotar(baja(cual), tramoDe(numero(n), { niega, limite, cola })),
     );
   }
 
-  comer(`${ADMITE}prorrog(?:as?|ables?)`, (niega) => {
+  comer(`${ADMITE}(?:${SUYOS} de )?prorrog(?:as?|ables?)(?: (?:(?:de|por|hasta) )*${SUYOS})?`, (niega) => {
     leidos = conDicho(leidos, "prorroga", niega ? "no" : "si", false);
   });
   for (const [nombre, valor] of [

@@ -20,17 +20,21 @@ export type { SimulacionPrecio };
  *
  * `bajaMedia` solo cuenta si el pliego mide la temeridad sobre la media de las
  * ofertas (`temeridad_sobre_media`): sin ella ese umbral no se conoce.
+ *
+ * `lote`, el de la oportunidad: cada lote puede tener su fórmula.
  */
 export function useSimuladorPrecio(
   licitacionId: string | null,
+  lote: string | null,
   bajas: readonly number[] = [],
   bajaReferencia: number | null = null,
   bajaMedia: number | null = null,
 ) {
   return useQuery({
-    queryKey: simuladorKeys.detail(licitacionId ?? "", bajas, bajaReferencia, bajaMedia),
+    queryKey: simuladorKeys.detail(licitacionId ?? "", lote, bajas, bajaReferencia, bajaMedia),
     queryFn: () => {
       const query = new URLSearchParams();
+      if (lote) query.set("lote_numero", lote);
       for (const baja of bajas) query.append("baja", String(baja));
       if (bajaReferencia != null) query.set("baja_referencia", String(bajaReferencia));
       if (bajaMedia != null) query.set("baja_media", String(bajaMedia));

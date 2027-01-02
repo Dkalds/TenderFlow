@@ -656,15 +656,16 @@ emojis ni Sparkles (D5).
   `--ease-in-out`, `--ease-drawer`).
 - **Do** mueve solo con `transform` y `opacity`, y respeta
   `prefers-reduced-motion` conservando los fundidos de opacidad y color. La
-  excepción es lo que se despliega en su sitio (un acordeón).
+  excepción es lo que se abre o se cierra en su sitio (un acordeón, el hueco de una
+  fila descartada).
 - **Do** pinta las cifras, las barras de puntuación y las de progreso en su
   valor.
 
 ### Don't:
 
 - **Don't** animes lo que se usa cien veces al día (teclado, navegación, cambio
-  de pestaña) ni los datos que el usuario vino a leer. El ancho del río de
-  Oportunidades es la excepción, escrita en
+  de pestaña) ni los datos que el usuario vino a leer. Las excepciones son
+  unos pocos dibujos (el río de Oportunidades, el faro, la montaña), escritas en
   [docs/frontend-motion.md](docs/frontend-motion.md); sus cifras cambian de golpe.
 - **Don't** uses `translate` en hover, pulsos infinitos decorativos ni Framer
   Motion: los enter/exit son los primitivos CSS de `globals.css`.

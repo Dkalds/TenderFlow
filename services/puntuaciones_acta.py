@@ -1,20 +1,24 @@
-"""Lee las puntuaciones por licitador del acta de la mesa y las guarda (v170).
+"""Lee del acta de la mesa quién se presentó, con sus puntos y su precio, y lo guarda (v170).
 
-Tres entradas. Las dos primeras, sin contexto de tenant (el acta es dato de mercado):
+Las entradas. Las de escritura, sin contexto de tenant (el acta es dato de mercado):
 
 * :func:`encolar_pendientes` la llama el cierre de la pasada
   (``scheduler/pipeline_runs.py``) tras el aviso de adjudicaciones. Recorre los
   expedientes de PLACSP que alguien sigue, ya adjudicados, cuya lectura del acta
-  falta, es de otra versión o falló (y los ya leídos con otra versión, aunque nadie
-  los siga): si PLACSP no publicó ningún documento
+  falta, es de otra versión o falló: si PLACSP no publicó ningún documento
   ``acta`` deja escrito ``sin_acta`` (así no se vuelve a mirar hasta que llegue
-  uno) y, si lo hay, encola un job ``puntuaciones_acta`` por expediente. Los de
-  otras fuentes (PSCP, TED…) no entran: no ingieren actas y no tienen fila.
+  uno) y, si lo hay, encola un job ``puntuaciones_acta`` por expediente. El resto
+  del mercado, lo siga alguien o no, lo leen ``scraper/actas_plataforma.py`` de la
+  ficha del portal del comprador y, de noche, la fase de actas de
+  ``scheduler/jobs/documentos_embeddings.py`` con el modelo. Un aviso TED no tiene
+  acta: la tiene su gemelo de otra fuente.
 * :func:`extraer_puntuaciones` es el cuerpo de ese job
-  (``scheduler/worker.py::ejecutar_puntuaciones_acta``): descarga las actas,
+  (``scheduler/worker.py::ejecutar_puntuaciones_acta``) y de esa fase: descarga las actas,
   elige las páginas que parecen traer la tabla, hace **una** llamada al modelo y
   guarda solo las filas cuya cita está literalmente en el acta (ADR-014; las
-  reglas viven en ``services/puntuaciones_acta_reglas``).
+  reglas viven en ``services/puntuaciones_acta_reglas``). Si la ficha del portal ya
+  dio los nombres, el modelo solo los sustituye cuando añade puntos o precios.
+* :func:`puntuaciones_de_licitacion` es la lectura de la ficha del expediente.
 * :func:`puntuaciones_de_pursuit` y :func:`validar_fila_acta` son la lectura de la
   ficha de la oportunidad (``services/pursuits.py``): arman la tabla por lote con
   su fila ganadora, la propia y la diferencia, y comprueban la fila que una
@@ -49,9 +53,10 @@ importa este módulo y no debe arrastrar el cliente del modelo al arrancar la AP
 from __future__ import annotations
 
 import json
+import re
 import threading
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence, Set
 from dataclasses import dataclass, field
 from statistics import fmean
 from typing import TYPE_CHECKING, Final
@@ -60,7 +65,10 @@ from config.settings import settings
 from db.repositories.condiciones_oficiales import CondicionesOficialesRepository
 from db.repositories.documentos import TIPO_ACTA, DocumentosRepository, PaginaConCita
 from db.repositories.puntuaciones_acta import (
+    PORTALES,
     ActaStatus,
+    LoteDelExpediente,
+    PresentacionRow,
     PuntuacionDeLicitador,
     PuntuacionesActaRepository,
     PuntuacionNueva,
@@ -73,6 +81,7 @@ from services.normalization import fold_text, normalize_company
 from shared.dto import (
     CompetitiveCompanyActaCriterioDTO,
     CompetitiveCompanyActaScoresDTO,
+    CompetitiveCompanyPerdidaDTO,
     CriterioPuntuado,
     DiferenciaCriterio,
     FilaActaRef,
@@ -88,9 +97,9 @@ if TYPE_CHECKING:
 log = get_logger(__name__)
 
 #: Se sube al cambiar la pregunta o las reglas de validación: los expedientes
-#: leídos con otra versión vuelven a la cola (``expedientes_pendientes``) y,
-#: hasta que se releen, sus filas no se sirven.
-EXTRACTION_VERSION: Final = "acta-puntuaciones-v2"
+#: leídos con otra versión se releen (por la cola los que alguien sigue, y los demás de
+#: noche con tope, ``actas_de_mercado``) y, hasta entonces, sus filas no se sirven.
+EXTRACTION_VERSION: Final = "acta-puntuaciones-v3"
 #: Actas que se descargan por lectura (la mesa suele levantar una o dos). Las
 #: demás de un expediente con más siguen ``pending``: si esta lectura no
 #: encontró la tabla (``sin_tabla``) el expediente vuelve a la cola mientras
@@ -100,7 +109,8 @@ _MAX_ACTAS: Final = 3
 #: Tope propio de la llamada al modelo. Un job que lo supera falla por tiempo en
 #: vez de dejar el lock del worker caducar con la llamada colgada.
 _TOPE_LLM_SEGUNDOS: Final = 300
-_MAX_TOKENS: Final = 4000
+#: Una mesa con veinte licitadores y cinco criterios no cabe en 4.000.
+_MAX_TOKENS: Final = 8000
 
 _SIN_TEXTO: Final = "El acta no tiene texto extraíble (escaneada); falta OCR"
 _NO_SOPORTADO: Final = "El acta está en un formato no soportado; no se puede leer"
@@ -108,34 +118,48 @@ _NO_SOPORTADO: Final = "El acta está en un formato no soportado; no se puede le
 #: demás (``pending``, ``downloaded``, ``error``) sí se reintentan.
 _ESTADOS_SIN_TEXTO: Final = frozenset({"sin_texto", "unsupported"})
 _SIN_SENALES: Final = (
-    "Ninguna página del acta tiene las señales de una tabla de puntuaciones "
-    "(«puntuación», «total», «sobre N puntos»)"
+    "Ninguna página del acta tiene las señales de una lista de licitadores o una tabla de "
+    "puntuaciones (dos empresas, «puntuación», «total», «sobre N puntos»)"
 )
+
+#: En un objeto JSON, tras «"clave": 64,» solo puede venir otra clave entre comillas.
+_COMA_DECIMAL_RE: Final = re.compile(r'("\s*:\s*-?\d+),(\d+)(?=\s*[,}])')
 
 #: Viaja como ``question`` en modo ``extraction`` (tope ``MAX_INTERNAL_QUESTION_LEN``).
 #: El JSON que pide es el de ``RespuestaActa``; lo que el modelo no puede
 #: sostener con una cita se tira después, no se corrige.
 _PREGUNTA_ACTA: Final = """
-Las páginas son de un acta de la mesa de contratación que puntúa a los licitadores.
-Devuelve un único objeto JSON con esta forma exacta:
+Las páginas son de actas de la mesa de contratación, informes de valoración o resoluciones de
+adjudicación de un contrato público. Di qué empresas presentaron oferta, con cuántos puntos y a
+qué precio. Devuelve un único objeto JSON con esta forma exacta:
 {"lotes": [{"lote": "LOTE 1", "filas": [{"licitador": "...", "criterios": [{"nombre": "...",
-"puntos": 0, "maximo": 0}], "total": 0, "excluida": false, "cita": "...", "pagina": 0,
-"documento_id": 0}]}]}
-lotes: un elemento por lote del acta, con lote tal como aparece ("LOTE 1"); si el acta no
-distingue lotes, uno solo con lote null.
-filas: una fila por licitador y lote, incluidos los excluidos, que llevan excluida: true y
-las cifras que el acta les dé (o null). No inventes licitadores que el acta no puntúe.
-criterios: uno por criterio de la tabla, con nombre tal como lo titula el acta, los puntos
+"puntos": 0, "maximo": 0}], "total": 0, "oferta": 0, "excluida": false, "cita": "...",
+"pagina": 0, "documento_id": 0}]}]}
+lotes: un elemento por lote, con lote tal como aparece ("LOTE 1"); si no se distinguen lotes,
+uno solo con lote null. Si una empresa se presenta a varios lotes, sale en cada uno.
+filas: una sola por licitador y lote, aunque salga en varias páginas, de todos los que
+presentaron oferta: la adjudicataria, las que no ganaron y las excluidas, que llevan
+excluida: true. También los que el texto nombra sin puntos ni precio (total y oferta null,
+criterios []). No son licitadores las empresas invitadas que no ofertaron, las subcontratistas
+ni las que el texto cita por otro motivo.
+licitador: el nombre de la empresa escrito igual que en la cita, sin su NIF.
+criterios: uno por criterio de la tabla, con nombre tal como lo titula el documento, los puntos
 que obtiene ese licitador y maximo, el máximo del criterio ("sobre 30 puntos" es maximo 30).
 total: la puntuación total del licitador.
-Copia las cifras tal como se leen en el acta, sin calcularlas, sumarlas ni corregirlas; null
-si una cifra no se lee.
-cita: copiada literalmente de la página, de hasta 300 caracteres, con el nombre del licitador,
-sus puntos y su total, y si está excluido, donde lo dice: la fila de la tabla, no el párrafo
-entero. No la reescribas ni la resumas.
+oferta: el importe total que ofertó, SIN IVA. null si el texto solo da el importe con IVA, un
+porcentaje de baja o precios unitarios. No es el presupuesto de licitación ni los puntos.
+Copia las cifras tal como se leen, sin calcularlas, sumarlas ni corregirlas; null si no se leen.
+En las claves numéricas del JSON, punto decimal y sin separador de miles: 64,175 es 64.175 y
+1.234,50 € es 1234.50. En la cita, como estén en la página.
+cita: copiada literalmente de la página, de hasta 400 caracteres, con el nombre del licitador y
+las cifras que das de él, y si está excluido, donde lo dice: su fila de la tabla, no el párrafo
+entero. Si el nombre y las cifras no van seguidos, copia cada trozo y sepáralos con " ... ",
+todos de la misma página: si sus datos están en varias, la que dé los puntos. En una tabla con
+una columna por licitador, el nombre y la fila del total entera, con las cifras de todos. No la
+reescribas ni la resumas.
 pagina y documento_id: los números M y N de la cabecera [doc:N p.M] de la página de la que
 sale la cita.
-Si el acta no trae una tabla de puntuaciones por licitador, devuelve {"lotes": []}.
+Si no se dice qué empresas presentaron oferta, devuelve {"lotes": []}.
 """.strip()
 
 
@@ -213,7 +237,19 @@ def extraer_puntuaciones(
     model = modelo_para("fichas", model)
     repo = PuntuacionesActaRepository()
     try:
-        lectura = _leer_acta(licitacion_id, model)
+        previa = repo.get_extraccion(licitacion_id)
+        # Lo que ya dio la ficha del portal del comprador (``scraper.actas_plataforma``).
+        del_portal = (
+            repo.list_puntuaciones(licitacion_id)
+            if previa and previa["status"] == "ok" and previa["model"] in PORTALES
+            else []
+        )
+        lectura = _leer_acta(licitacion_id, model, {f["documento_id"] for f in del_portal})
+        lectura.filas = _con_lo_adjudicado(
+            lectura.filas, del_portal, repo.lotes_del_expediente(licitacion_id)
+        )
+        if previa and del_portal:
+            lectura = _sobre_lo_publicado(lectura, del_portal, previa["model"])
         repo.guardar(
             licitacion_id,
             status=lectura.status,
@@ -247,8 +283,53 @@ def extraer_puntuaciones(
     return lectura.status
 
 
-def _leer_acta(licitacion_id: str, model: str) -> _Lectura:
-    """Del expediente a las filas validadas; lanza si no se pudo leer el acta."""
+def _con_lo_adjudicado(
+    filas: Sequence[PuntuacionNueva],
+    del_portal: Sequence[PuntuacionRow],
+    lotes: Sequence[LoteDelExpediente],
+) -> list[PuntuacionNueva]:
+    """Las filas del modelo con el número de lote de la base y solo las ofertas sin IVA.
+
+    La etiqueta de lote del portal abre cada una de sus citas («LOTE 1 · Nombre»), y es la
+    que usa el acta: con ella se vuelve al número con que la base guarda el lote.
+    """
+    from services.puntuaciones_acta_reglas import normalizar_lote, ofertas_sin_iva
+
+    numeros = {normalizar_lote(f["cita"].split(" · ")[0]): f["lote_numero"] for f in del_portal}
+    por_lote: dict[str | None, list[PuntuacionNueva]] = {}
+    for fila in filas:
+        numero = numeros.get(fila["lote_numero"], fila["lote_numero"])
+        por_lote.setdefault(numero, []).append({**fila, "lote_numero": numero})
+    for numero, del_lote in por_lote.items():
+        if not ofertas_sin_iva((f["oferta"] for f in del_lote), numero, lotes):
+            for fila in del_lote:
+                fila["oferta"] = None
+    return [fila for del_lote in por_lote.values() for fila in del_lote]
+
+
+def _sobre_lo_publicado(
+    lectura: _Lectura, del_portal: Sequence[PuntuacionRow], portal: str | None
+) -> _Lectura:
+    """La lectura del modelo, si añade puntos o precios sin perder a nadie; si no, lo del portal.
+
+    Los nombres que el portal publica como dato valen más que los que salen de un PDF.
+    """
+    leidos, publicados = (
+        {(f["lote_numero"], f["licitador_normalizado"]) for f in filas}
+        for filas in (lectura.filas, del_portal)
+    )
+    con_cifras = any(f["puntos"] is not None or f["oferta"] is not None for f in lectura.filas)
+    documentos = lectura.documentos_leidos + 1
+    if publicados <= leidos and con_cifras:
+        return _Lectura("ok", documentos, lectura.model, filas=lectura.filas)
+    return _Lectura("ok", documentos, portal, filas=list(del_portal))
+
+
+def _leer_acta(licitacion_id: str, model: str, excluidos: Set[int] = frozenset()) -> _Lectura:
+    """Del expediente a las filas validadas; lanza si no se pudo leer el acta.
+
+    *excluidos* son documentos que ya están leídos y no van al modelo.
+    """
     # Diferidos (ver la nota del módulo): las reglas importan ``fact_sheet`` y este
     # el cliente del modelo. Los tests parchean ``services.rag.fact_sheet.<nombre>``.
     from llm.json_utils import extract_json_object
@@ -264,12 +345,20 @@ def _leer_acta(licitacion_id: str, model: str) -> _Lectura:
     descarga = ensure_documents_ready(
         licitacion_id, tipos=solo_actas, max_documentos=_MAX_ACTAS, orden=prioridad_de_acta
     )
-    paginas = DocumentosRepository().list_pages_by_licitacion(licitacion_id, tipos=solo_actas)
+    paginas = [
+        pagina
+        for pagina in DocumentosRepository().list_pages_by_licitacion(
+            licitacion_id, tipos=solo_actas
+        )
+        if pagina["documento_id"] not in excluidos
+    ]
     if not paginas:
         actas = [
             fila
             for fila in DocumentosRepository().list_by_licitacion(licitacion_id)
-            if fila.get("tipo") == TIPO_ACTA and not fila.get("sin_publicar")
+            if fila.get("tipo") == TIPO_ACTA
+            and not fila.get("sin_publicar")
+            and fila.get("id") not in excluidos
         ]
         motivo = _motivo_sin_texto(actas)
         if motivo:
@@ -304,6 +393,8 @@ def _leer_acta(licitacion_id: str, model: str) -> _Lectura:
         return _Lectura("sin_tabla", documentos, previa["model"], previa["error_detail"])
 
     raw = _preguntar_al_modelo(licitacion_id, seleccionadas, model)
+    # «"puntos": 64,175»: el modelo copia a veces la coma decimal del acta fuera de comillas.
+    raw = _COMA_DECIMAL_RE.sub(r"\1.\2", raw)
     respuesta = RespuestaActa.model_validate(extract_json_object(raw))
     # Contra todas las páginas del acta y no solo las enviadas: una cita que el modelo
     # atribuye a la página contigua se corrige si el texto está allí (como en la ficha).
@@ -323,10 +414,10 @@ def _leer_acta(licitacion_id: str, model: str) -> _Lectura:
     if propuestas:
         detalle = (
             f"El modelo devolvió {propuestas} fila(s) y ninguna pasó la validación contra "
-            "el acta (cita literal con su nombre y su total, lote)"
+            "el acta (cita literal con su nombre, lote)"
         )
     else:
-        detalle = "El modelo no encontró una tabla de puntuaciones por licitador en el acta"
+        detalle = "El modelo no encontró quién se presentó en el acta"
     return _Lectura("sin_tabla", documentos, model, detalle)
 
 
@@ -389,6 +480,7 @@ class _Licitador:
     normalizado: str
     excluida: bool = False
     total: float | None = None
+    oferta: float | None = None
     #: ``(documento_id, pagina)`` de la fila del total.
     cita_total: tuple[int, int] | None = None
     criterios: list[CriterioCalculo] = field(default_factory=list)
@@ -420,6 +512,46 @@ def puntuaciones_de_pursuit(
 
     Lee la organización y la oportunidad: se llama con el ámbito ya resuelto.
     """
+
+    def propia() -> tuple[set[str], dict[str | None, str]]:
+        nombres = PuntuacionesActaRepository().nombres_de_organizacion(organization_id)
+        return (
+            {nombre for crudo in nombres if (nombre := normalize_company(crudo))},
+            _confirmaciones(PursuitRepository().fila_acta_events(organization_id, pursuit_id)),
+        )
+
+    return _tablas(licitacion_id, lote_pursuit=lote_pursuit, propia=propia)
+
+
+def puntuaciones_de_licitacion(licitacion_id: str) -> PuntuacionesActa | None:
+    """Quién se presentó al expediente, lo siga alguien o no: es dato de mercado.
+
+    Como :func:`puntuaciones_de_pursuit`, con todos los lotes y sin fila propia. Un acta
+    que PLACSP no deja descargar y nadie sigue no está «pendiente»: no se va a leer. Sí lo
+    está el expediente cuya ficha en el portal del comprador no se ha mirado todavía: no
+    consta que no tenga acta.
+    """
+    tablas = _tablas(licitacion_id, lote_pursuit=None, propia=lambda: (set(), {}))
+    if (
+        tablas is None or tablas.estado == "sin_acta"
+    ) and PuntuacionesActaRepository().falta_leer_su_ficha(licitacion_id):
+        return PuntuacionesActa(estado="pendiente", lotes=[])
+    if (
+        tablas is not None
+        and tablas.estado == "pendiente"
+        and not PuntuacionesActaRepository().tiene_actas(licitacion_id, descargables=True)
+    ):
+        return PuntuacionesActa(estado="error", lotes=[])
+    return tablas
+
+
+def _tablas(
+    licitacion_id: str,
+    *,
+    lote_pursuit: str | None,
+    propia: Callable[[], tuple[set[str], dict[str | None, str]]],
+) -> PuntuacionesActa | None:
+    """El estado de la lectura y sus lotes; ``propia`` solo se pide si hay tabla que armar."""
     repo = PuntuacionesActaRepository()
     extraccion = repo.get_extraccion(licitacion_id)
     if extraccion is None:
@@ -446,12 +578,7 @@ def puntuaciones_de_pursuit(
         for a in repo.adjudicatarios_por_lote(licitacion_id)
         if (nombre := normalize_company(a["nombre"]))
     ]
-    nombres_organizacion = {
-        nombre
-        for crudo in repo.nombres_de_organizacion(organization_id)
-        if (nombre := normalize_company(crudo))
-    }
-    confirmadas = _confirmaciones(PursuitRepository().fila_acta_events(organization_id, pursuit_id))
+    nombres_organizacion, confirmadas = propia()
     return PuntuacionesActa(
         estado="ok",
         lotes=[
@@ -499,6 +626,7 @@ def _agrupar(filas: Sequence[PuntuacionRow]) -> dict[str | None, dict[str, _Lici
         licitador.excluida = licitador.excluida or fila["excluida"]
         if fila["criterio"] is None:
             licitador.total = fila["puntos"]
+            licitador.oferta = fila["oferta"]
             licitador.cita_total = (fila["documento_id"], fila["pagina"])
         else:
             licitador.criterios.append(
@@ -548,6 +676,11 @@ def _ordenadas(licitadores: list[_Licitador]) -> list[_Licitador]:
     return [*activas, *(lic for lic in licitadores if lic.excluida)]
 
 
+def _vale_para_el_lote(adjudicado: str | None, lote: str | None) -> bool:
+    """Un adjudicatario sin lote vale para todos; un acta sin lotes, también para cualquiera."""
+    return adjudicado is None or lote is None or adjudicado == lote
+
+
 def _lote(
     lote: str | None,
     licitadores: list[_Licitador],
@@ -575,11 +708,10 @@ def _lote(
         )
         for lic in filas
     ]
-    # Un adjudicatario sin lote vale para todos; un acta sin lotes, también para cualquiera.
     de_este_lote = {
         nombre
         for lote_adjudicado, nombre in adjudicatarios
-        if lote_adjudicado is None or lote is None or lote_adjudicado == lote
+        if _vale_para_el_lote(lote_adjudicado, lote)
     }
     ganadora, es_mayor_puntuacion = fila_ganadora(calculos, de_este_lote)
 
@@ -613,11 +745,15 @@ def _lote(
 
 
 def _fila_dto(licitador: _Licitador) -> FilaPuntuacion:
+    documento_id, pagina = licitador.cita_total or (None, None)
     return FilaPuntuacion(
         licitador=licitador.nombre,
         licitador_normalizado=licitador.normalizado,
         total=licitador.total,
+        oferta=licitador.oferta,
         excluida=licitador.excluida,
+        documento_id=documento_id,
+        pagina=pagina,
         criterios=[
             CriterioPuntuado(
                 nombre=c.nombre,
@@ -664,6 +800,10 @@ def _diferencia_dto(calculo: DiferenciaCalculo, ganadora: _Licitador) -> Diferen
 #: dos, la cifra describe un concurso, no a la empresa (ADR-014).
 MIN_ACTAS_PERFIL: Final = 3
 
+#: Las perdidas que enseña el dossier, y las presentaciones entre las que se buscan.
+_MAX_PERDIDAS: Final = 10
+_PRESENTACIONES_A_MIRAR: Final = 200
+
 
 def perfil_por_criterio(empresa_ids: Sequence[int]) -> CompetitiveCompanyActaScoresDTO | None:
     """Dónde puntúa una empresa del maestro en las actas leídas; ``None`` si no figura."""
@@ -671,9 +811,60 @@ def perfil_por_criterio(empresa_ids: Sequence[int]) -> CompetitiveCompanyActaSco
     normalizados = sorted(
         {n for nombre in repo.nombres_de_empresas(empresa_ids) if (n := normalize_company(nombre))}
     )
-    return resumir_por_criterio(
+    resumen = resumir_por_criterio(
         repo.puntuaciones_de_licitadores(normalizados, extraction_version=EXTRACTION_VERSION)
     )
+    if resumen is not None:
+        resumen.ultimas_perdidas = perdidas(
+            repo.presentaciones_de_licitadores(
+                normalizados,
+                extraction_version=EXTRACTION_VERSION,
+                limit=_PRESENTACIONES_A_MIRAR,
+            ),
+            set(normalizados),
+        )[:_MAX_PERDIDAS]
+    return resumen
+
+
+def perdidas(
+    presentaciones: Sequence[PresentacionRow], propios: Set[str]
+) -> list[CompetitiveCompanyPerdidaDTO]:
+    """Las presentaciones que ganó otra de las del acta. Pura.
+
+    Si alguna adjudicataria no figura en el acta con ese nombre no se da por perdida: puede
+    ser la misma empresa escrita de otra forma, o una UTE en la que va.
+    """
+    from services.puntuaciones_acta_reglas import normalizar_lote
+
+    resultado = []
+    vistas = set()
+    for fila in presentaciones:
+        clave = (fila["licitacion_id"], fila["lote_numero"])
+        del_lote = [
+            a
+            for a in fila["adjudicaciones"]
+            if a["nombre"]
+            and _vale_para_el_lote(normalizar_lote(a["lote_numero"]), fila["lote_numero"])
+        ]
+        normalizadas = {normalize_company(a["nombre"]) for a in del_lote}
+        de_otras = normalizadas and normalizadas <= {*fila["presentados"]} - propios
+        if clave in vistas or not de_otras:
+            continue
+        vistas.add(clave)
+        resultado.append(
+            CompetitiveCompanyPerdidaDTO(
+                licitacion_id=fila["licitacion_id"],
+                titulo=fila["titulo"],
+                organo=fila["organo"],
+                lote_numero=fila["lote_numero"],
+                fecha_adjudicacion=max((a["fecha"] for a in del_lote if a["fecha"]), default=None),
+                ganadoras=list(dict.fromkeys(a["nombre"] for a in del_lote if a["nombre"])),
+                oferta=fila["oferta"],
+                importe_adjudicado=del_lote[0]["importe"] if len(del_lote) == 1 else None,
+                excluida=fila["excluida"],
+            )
+        )
+    return resultado
 
 
 def resumir_por_criterio(

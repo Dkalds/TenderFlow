@@ -17,11 +17,14 @@ from db.sql_fragments import normaliza_codigo
 from observability.logging import get_logger
 from services._data_cache import SignalAwareCache
 from services.classification import cpv_nombre
+from services.ml.baja_model import MODEL_NAME
+from services.ml.vigilancia import merece_cifra
 from services.normas import ENS, normas_de
 from services.rag.valor_en_cita import sin_lo_contradicho
 from services.renovaciones_prorroga import admite_prorroga
 from shared.dates import es_fecha_plausible, fecha_de_plazo
 from shared.duracion import meses_de
+from shared.fondos_ue import hay_fondos_ue
 from shared.geo import provincia_de
 from shared.identidad_placsp import es_fuente_placsp
 from shared.procedimientos import codigo_tipo_contrato
@@ -56,17 +59,24 @@ class ColumnasDeLista(TypedDict):
     grupo_cpv: str | None
     origen: str
     admite_prorroga: bool | None
+    fondos_ue: bool | None
     pliegos: Pliegos | None
     certificaciones: list[str] | None
     n_lotes: int | None
     duracion_meses: float | None
     baja_esperada_pct: float | None
+    baja_desde_pct: int | None
+    baja_hasta_pct: int | None
     fecha_inicio: str | None
     fecha_fin: str | None
 
 
 def _codigo(valor: str | None) -> str | None:
     return normaliza_codigo(valor) if valor else None
+
+
+def _en_enteros(fraccion: float | None) -> int | None:
+    return None if fraccion is None else round(fraccion * 100)
 
 
 def dia_publicado(valor: str | None) -> str | None:
@@ -99,7 +109,9 @@ def columnas_de_lista(
     leidas = (certificaciones or {}).get(fila["id_externo"]) if fila["con_pliegos"] else None
     meses = meses_de(fila["duracion_valor"], fila["duracion_unidad"])
     cpv = (fila["cpv"] or "").strip()
-    baja = fila["baja_p50"]
+    baja, version = fila["baja_p50"], fila["baja_model_version"]
+    # Como en la ficha: si la mediana no vale como cifra, lo que se lee es el intervalo.
+    suelta = version is not None and merece_cifra(MODEL_NAME, version)
     return {
         # Un 0 es que no se publicó, como en el ranking y en los filtros.
         "importe": fila["importe"] or None,
@@ -112,6 +124,7 @@ def columnas_de_lista(
         "grupo_cpv": cpv[:3] if cpv[:3].isdigit() else None,
         "origen": origen,
         "admite_prorroga": admite_prorroga(fila["prorroga_descripcion"]),
+        "fondos_ue": hay_fondos_ue(fila["fondos_codigos"]),
         # Sin las fichas no se sabe cuáles están leídos, y «sin leer» sería inventárselo.
         "pliegos": None
         if certificaciones is None
@@ -121,6 +134,8 @@ def columnas_de_lista(
         # Con un decimal, 365 días son 12 meses; con dos serían 11,99 y «12 o más» los dejaría fuera.
         "duracion_meses": max(round(meses, 1), 0.1) if meses else None,
         "baja_esperada_pct": None if baja is None else round(baja * 100, 1),
+        "baja_desde_pct": None if suelta else _en_enteros(fila["baja_p10"]),
+        "baja_hasta_pct": None if suelta else _en_enteros(fila["baja_p90"]),
         "fecha_inicio": dia_publicado(fila["fecha_inicio"]),
         "fecha_fin": dia_publicado(fila["fecha_fin"]),
     }

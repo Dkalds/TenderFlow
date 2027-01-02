@@ -52,6 +52,7 @@ export function aLicitaciones(datos: FueraDePlazo, desde = 0, hasta = datos.id_e
     duracion_meses: datos.duracion_meses[i],
     n_lotes: datos.n_lotes[i],
     admite_prorroga: datos.admite_prorroga[i],
+    fondos_ue: datos.fondos_ue[i],
     adjudicatarios: lista(datos.adjudicatarios, i),
     importe_adjudicado: datos.importe_adjudicado[i],
     baja_real_pct: datos.baja_real_pct[i],

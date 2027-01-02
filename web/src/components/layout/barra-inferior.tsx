@@ -33,7 +33,7 @@ export const ESPACIOS_BARRA_INFERIOR: Readonly<Record<string, string>> = {
 };
 
 const DESTINO =
-  "destino-barra min-w-0 flex-1 rounded-md text-tf-micro font-medium transition-colors focus-visible:-outline-offset-2";
+  "destino-barra min-w-0 flex-1 rounded-md text-tf-micro font-medium transition-colors active:bg-rail-hover active:duration-0 focus-visible:-outline-offset-2";
 
 function Pastilla({ activo, children }: { activo: boolean; children: React.ReactNode }) {
   return (

@@ -24,7 +24,7 @@ import { Cifras, Titular } from "./titular";
 
 /** El texto y los controles sobre el marco, sin su fondo: debajo va el río o el mar. */
 const SOBRE_MARCO = cn(MARCO, "bg-transparent");
-const FILA_FASE = "flex min-h-22 w-full cursor-pointer items-center gap-3 rounded-md text-left";
+const FILA_FASE = "flex min-h-22 w-full cursor-pointer items-center gap-3 rounded-md text-left active:opacity-60";
 
 /** Por debajo de `xl` el río baja: cada fase es un tramo que se abre y enseña sus tarjetas. */
 export function EnJuegoEstrecho({ datos, children }: { datos: DatosEnJuego; children?: React.ReactNode }) {
@@ -227,7 +227,10 @@ function Mar({
       <div aria-hidden="true" className="bg-rio-2 absolute inset-x-0 top-45 bottom-0" />
       <div className="relative px-4 pt-16 pb-4 md:px-6">
         <div className={SOBRE_MARCO}>
-          <Link href="/oportunidades?vista=cartera" className="flex min-h-13 items-center gap-3 rounded-md">
+          <Link
+            href="/oportunidades?vista=cartera"
+            className="flex min-h-13 items-center gap-3 rounded-md active:opacity-60"
+          >
             {enJuego ? (
               <span className="tf-tnum font-display text-tf-hero font-semibold">{formatNumber(enJuego.ganadas)}</span>
             ) : null}{" "}
@@ -244,7 +247,7 @@ function Mar({
               type="button"
               aria-expanded={abierta}
               onClick={() => irAFase(abierta ? null : "cerrada")}
-              className="text-tf-body flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md text-left"
+              className="text-tf-body flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md text-left active:opacity-60"
             >
               {/* La lista trae todas las cerradas, también las ganadas de arriba. */}
               <span className="flex-1">

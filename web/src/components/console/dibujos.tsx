@@ -35,8 +35,8 @@ export function BarraPct({
 }
 
 /**
- * Un intervalo sobre su carril, con la mediana marcada. Todo en puntos de 0 a
- * `tope`: lo que pase del tope se queda en el borde.
+ * Un intervalo sobre su carril, con la mediana marcada si merece enseñarse. Todo
+ * en puntos de 0 a `tope`: lo que pase del tope se queda en el borde.
  */
 export function BarraIntervalo({
   desde,
@@ -46,7 +46,7 @@ export function BarraIntervalo({
 }: {
   desde: number;
   hasta: number;
-  mediana: number;
+  mediana?: number;
   tope: number;
 }) {
   const escala = (valor: number) => acotar((valor / tope) * 100);
@@ -55,7 +55,7 @@ export function BarraIntervalo({
     <svg aria-hidden="true" className="block h-3 w-full" viewBox="0 0 100 12" preserveAspectRatio="none">
       <rect y="2" width="100" height="8" className="fill-muted" />
       <rect x={inicio} y="2" width={Math.max(escala(hasta) - inicio, 1.5)} height="8" className="fill-primary-ramp-2" />
-      <rect x={Math.min(escala(mediana), 99)} width="1" height="12" className="fill-primary" />
+      {mediana != null && <rect x={Math.min(escala(mediana), 99)} width="1" height="12" className="fill-primary" />}
     </svg>
   );
 }

@@ -54,6 +54,7 @@ Se cambian si se filtran o si cambia lo que nombran, no por fecha. No avisan.
 | `RENDER_MCP_DEPLOY_HOOK_URL` | Quien la conoce solo puede redesplegar `master` |
 | `VERCEL_DEPLOY_HOOK_URL` | Quien la conoce solo puede construir la web de `master`; repetirlo gasta el cupo diario de Vercel |
 | `EMAIL_WEBHOOK_SECRET` | Autentica los avisos de rebote y queja del ESP (`whsec_…` en Resend, `usuario:contraseña` en Postmark): solo sirve para fingir un rebote. Se cambia al cambiar de ESP; Resend firma con las dos claves mientras tanto |
+| `VAPID_PRIVATE_KEY` | Identifica a Outvey ante los servicios push: cambiarla corta los avisos de cada dispositivo hasta que su dueño vuelve a abrir la web ([avisos-push.md](runbooks/avisos-push.md)) |
 | `VIGIA_TURNOS_APP_ID` | Identificador de la GitHub App del vigía; lo que rota es su `VIGIA_TURNOS_APP_PRIVATE_KEY` |
 | `VIGIA_TURNOS_GITHUB_TOKEN` | Solo en Render, y solo mientras no esté la GitHub App que lo sustituye. Token fino de este repositorio con Actions: Read and write ([observability-alerts.md §3.2](runbooks/observability-alerts.md)); caduca solo, en un año como mucho, y GitHub avisa |
 | `SUPABASE_ACCESS_TOKEN` | Opcional, solo en GitHub Secrets: lee las copias del proveedor en `mantenimiento-mensual.yml`; caduca solo |
@@ -593,7 +594,7 @@ busca con `git grep` de su constante. Un tipo fuera del catálogo se registra ig
 | `webhook.*` | `created`, `updated`, `deleted`, `secret_rotated`, `redelivered` |
 | configuración | `feature_flag.set`, `tecnologias_keyword.{added,removed,seeded}`, `empresa.review_resolved`, `dedupe.review_resolved`, `organo.review_resolved`, `reporte_dato.review_resolved`, `model.activated` |
 | operación | `dlq.requeued`, `dlq.discarded`, `audit_chain.acknowledged`, `task.launched` (qué tarea automática lanzó a mano un administrador, con `resource=workflow:<fichero>`) |
-| producto | `feedback.submitted`, `pursuit.weights_proposal_applied`, `go_no_go.weights_updated`, `pursuit_attachment.indexing_changed` (quién permitió o no que un adjunto se cite; [ADR-040](adr/ADR-040-memoria-de-la-organizacion.md)) |
+| producto | `feedback.submitted`, `pursuit.weights_proposal_applied`, `pursuit.imported` (cuántas ofertas pasadas se importaron de una hoja, con `resource=org:<id>`; nunca lo que decía), `go_no_go.weights_updated`, `pursuit_attachment.indexing_changed` (quién permitió o no que un adjunto se cite; [ADR-040](adr/ADR-040-memoria-de-la-organizacion.md)) |
 | `watchlist_rule.*` | `created`, `updated`, `deleted`, `paused_all` (la baja del enlace del correo, sin recurso) |
 
 Reglas del rastro:

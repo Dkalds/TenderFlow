@@ -146,6 +146,19 @@ export function useHistorialPropio(id: string | null) {
   });
 }
 
+/** Quién se presentó, con sus puntos y su oferta. Es dato de mercado: igual para todos. */
+export function useLicitadores(id: string) {
+  return useQuery({
+    queryKey: licitacionKeys.licitadores(id),
+    queryFn: ({ signal }) =>
+      fetchWithAuth<Schemas["PuntuacionesActa"]>(`/api/v1/licitaciones/${encodeURIComponent(id)}/licitadores`, {
+        signal,
+      }),
+    staleTime: 5 * 60 * 1000,
+    meta: META_ERROR_EN_LINEA,
+  });
+}
+
 /** Admitidos y vigencia del acuerdo marco o el SDA, y si tu organización está entre ellos. */
 export function useMarco(id: string | null) {
   const organizationId = useActiveOrganizationId();

@@ -112,6 +112,7 @@ def test_los_tipos_a_demanda_son_los_declarados() -> None:
         jobs.TIPO_DESPACHO_EVENTOS,
         jobs.TIPO_PUNTUACIONES_ACTA,
         jobs.TIPO_INDEXADO_ADJUNTO,
+        jobs.TIPO_REVISION_DOCUMENTO,
         jobs.TIPO_SOLICITUD_ACCESO,
         jobs.TIPO_ACCESO_INVITADO,
         # Necesitan los secretos de Render (scheduler/custodia.py).
@@ -120,6 +121,7 @@ def test_los_tipos_a_demanda_son_los_declarados() -> None:
         jobs.TIPO_CERRAR_ROTACION_SMOKE,
         jobs.TIPO_AUDITAR_AUTOMATICAS,
         jobs.TIPO_RESUMEN_A_SU_HORA,
+        jobs.TIPO_AVISOS_PUSH,
     }
 
 

@@ -837,8 +837,10 @@
  * `tailwindcss-animate` plugin, so this replicates its composable
  * custom-property pattern directly instead of adding a new dependency —
  * `@utility` makes each name a real Tailwind utility, so variants like
- * `data-[state=open]:animate-in` and `data-[side=bottom]:slide-in-from-top-2`
- * compose correctly. They run on the house curve (`--ease-out`, above).
+ * `data-[state=open]:animate-in` and `data-[state=open]:zoom-in-95` compose
+ * correctly. The modifiers carry the same variant as their `animate-in/out`:
+ * with any other (`data-[side=bottom]:…`) its `initial` resets win and the
+ * modifier does nothing. They run on the house curve (`--ease-out`, above).
  */
 @keyframes tf-enter {
   from {
@@ -915,17 +917,8 @@
   --tf-exit-scale: 0.95;
 }
 
-@utility slide-in-from-top-2 {
-  --tf-enter-translate-y: -0.5rem;
-}
 @utility slide-in-from-bottom-2 {
   --tf-enter-translate-y: 0.5rem;
-}
-@utility slide-in-from-left-2 {
-  --tf-enter-translate-x: -0.5rem;
-}
-@utility slide-in-from-right-2 {
-  --tf-enter-translate-x: 0.5rem;
 }
 
 /* Full-range slide, for edge-anchored panels (Sheet) — symmetric enter/exit
@@ -941,6 +934,36 @@
 }
 @utility slide-out-to-right {
   --tf-exit-translate-x: 100%;
+}
+
+/* Un overlay que sale después de desmontarse (`ui/salida-al-desmontar.ts`) vuelve al
+ * documento, y lo que llevara dentro con animación empezaría otra vez. */
+[data-saliendo] * {
+  animation: none !important;
+}
+
+/* Los `<details>` se abren y se cierran a su alto. Donde `interpolate-size` no
+ * existe (Firefox y Safari), de golpe. Recortan solo mientras se mueven: abiertos
+ * del todo, el anillo de foco de su contenido puede sobresalir. */
+@supports (interpolate-size: allow-keywords) {
+  @media (prefers-reduced-motion: no-preference) {
+    details::details-content {
+      interpolate-size: allow-keywords;
+      height: 0;
+      overflow-y: clip;
+      transition:
+        height 150ms var(--ease-out),
+        content-visibility 150ms allow-discrete;
+    }
+    details[open]::details-content {
+      height: auto;
+      overflow-y: visible;
+      transition:
+        height 150ms var(--ease-out),
+        content-visibility 150ms allow-discrete,
+        overflow-y 0s 150ms allow-discrete;
+    }
+  }
 }
 
 /*

@@ -87,7 +87,7 @@ function Tarjeta({
                 event.preventDefault();
                 onAbrir(indice, id);
               }}
-              className="line-clamp-2 after:absolute after:inset-0 after:content-['']"
+              className="active:after:bg-primary-selected line-clamp-2 after:absolute after:inset-0 after:content-['']"
             >
               <TituloLicitacion titulo={lic.titulo} />
             </Link>

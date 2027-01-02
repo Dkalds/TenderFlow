@@ -27,15 +27,21 @@ const EN_LETRA: Readonly<Record<string, number>> = {
 /** Patrones para una expresión regular. */
 export const LETRAS = Object.keys(EN_LETRA).join("|");
 export const NUMERO = `((?<![\\d.,])\\d{1,3}(?:[.,]\\d{1,2})?|${LETRAS})`;
-/** «Mayores de 65 años» no: son personas. Los que dejan fuera su propia cifra van en `SIN_INCLUIR`. */
+/** «Mayores de 65 años» no: son personas. Los que dejan fuera su propia cifra van en `limiteDe`. */
 export const SUELO =
   "mas del?|desde|minim[oa](?: de)?|al menos|a partir del?|por encima del?|superior(?:es)? al?|mayor (?:del?|que)|" +
-  // «Que no superen los 2 años» es un tope.
-  "(?:super[ae]n?|(?:excede|exceda)n?(?: del?)?|pas[ae]n? del?|llegu?[ae]n? al?)(?: el| l[ao]s)?";
+  // «Que no superen los 2 años» y «sin pasar de 2 años» son un tope.
+  "(?:super(?:[ae]n?|ar)|(?:excede|exceda)[nr]?(?: del?)?|pas(?:[ae]n?|ar) del?|lleg(?:an?|uen?|ar) al?)(?: el| l[ao]s)?";
 export const TOPE =
   "menos del?|hasta|maxim[oa](?: de)?|como mucho|por debajo del?|inferior(?:es)? al?|menor (?:del?|que)";
-const SIN_INCLUIR = /^(?:mas|menos|por|super|exce|pas|inferior|mayor|menor)/;
+export const LIMITE_DE = `${SUELO}|${TOPE}`;
 export const COLA = "( o mas| o menos)?";
+
+/** Si un límite pone el suelo o el tope, y si se salta su propia cifra: «más de 3» no es «desde 3». */
+export const limiteDe = (limite: string) => ({
+  suelo: new RegExp(`^(?:${SUELO})`).test(limite),
+  salta: /^(?:mas|menos|por|super|exce|pas|inferior|mayor|menor)/.test(limite),
+});
 
 export const numero = (dicho: string): number => EN_LETRA[dicho] ?? Number(dicho.replace(",", "."));
 
@@ -61,9 +67,9 @@ export function tramoDe(
   { niega, limite, cola }: { niega: boolean; limite?: string; cola?: string },
   paso = 0,
 ): Tramo | false {
-  const suelo = limite ? new RegExp(`^(?:${SUELO})`).test(limite) : cola === " o mas";
+  const { suelo, salta } = limite ? limiteDe(limite) : { suelo: cola === " o mas", salta: false };
   if (!suelo && !limite && !cola) return niega ? false : [n, n];
-  const salto = limite && SIN_INCLUIR.test(limite) ? paso : 0;
+  const salto = salta ? paso : 0;
   if (suelo) return niega ? [null, n + salto - paso] : [n + salto, null];
   return niega ? [n - salto + paso, null] : [null, n - salto];
 }
