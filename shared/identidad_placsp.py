@@ -234,6 +234,15 @@ def tramos_expediente(texto: str) -> tuple[str, ...]:
     return tuple(tramo.lstrip("0") or "0" for tramo in re.findall(r"[0-9A-Z]+", texto.upper()))
 
 
+def tramos_expediente_sql(expresion: str) -> str:
+    """Los tramos de :func:`tramos_expediente` unidos con puntos, en SQL (Postgres).
+
+    *expresion* se interpola tal cual: solo expresiones escritas en el código.
+    """
+    con_puntos = f"regexp_replace('.' || upper({expresion}), '[^0-9A-Z]+', '.', 'g')"
+    return f"btrim(regexp_replace({con_puntos}, '\\.0+(?=[0-9A-Z])', '.', 'g'), '.')"
+
+
 #: La sindicación de plataformas agregadas (1044), la única fuente con ese código.
 FUENTE_AGREGADAS: Final[str] = "placsp_agregadas"
 

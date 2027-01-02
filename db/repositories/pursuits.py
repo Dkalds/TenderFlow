@@ -1333,6 +1333,10 @@ class PursuitRepository:
                 "                WHERE e.aggregate_type = 'pursuit' "
                 "                  AND e.aggregate_id = p.id::text "
                 "                  AND e.event_type = 'adjudicacion.detectada') "
+                # La importada de una hoja cuando ya estaba adjudicada: se dijo entonces.
+                "AND NOT EXISTS (SELECT 1 FROM pursuit_events i "
+                "                WHERE i.pursuit_id = p.id AND i.event_type = 'pursuit.imported' "
+                "                  AND i.payload_json::jsonb @> '{\"adjudicacion_publicada\": true}') "
                 "ORDER BY p.id LIMIT %s",
                 (max(1, min(int(limit), 5000)),),
             )

@@ -99,6 +99,8 @@ class VencimientoCarteraRow(TypedDict):
     organo_contratacion: str | None
     #: ``LEFT JOIN`` a ``pursuits``.
     responsible_user_id: int | None
+    #: Cuándo se importó de una hoja, si vino de ahí (``pursuit.imported``).
+    importada_el: str | None
 
 
 class CarteraRepository:
@@ -293,7 +295,9 @@ class CarteraRepository:
             cur = conn.execute(
                 "SELECT c.id, c.organization_id, c.pursuit_id, c.licitacion_id, "
                 "       c.fecha_fin_efectiva, c.renovacion_pursuit_id, "
-                "       l.titulo, l.organo_contratacion, p.responsible_user_id "
+                "       l.titulo, l.organo_contratacion, p.responsible_user_id, "
+                "       (SELECT e.created_at FROM pursuit_events e WHERE e.pursuit_id = p.id "
+                "         AND e.event_type = 'pursuit.imported' LIMIT 1) AS importada_el "
                 "FROM contratos_cartera c "
                 "JOIN licitaciones l ON l.id_externo = c.licitacion_id "
                 "LEFT JOIN pursuits p ON p.id = c.pursuit_id "

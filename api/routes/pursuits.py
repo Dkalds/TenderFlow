@@ -19,6 +19,7 @@ from api.routes import (
     _pursuits_costes,
     _pursuits_direccion,
     _pursuits_documentos,
+    _pursuits_historico,
     _pursuits_preguntas,
     _pursuits_tasks,
 )
@@ -357,6 +358,7 @@ async def post_pursuits_weights_proposal_apply(
 # dice nada. `tests/test_c6_captura.py` fija el orden para que un añadido
 # futuro no lo rompa en silencio.
 router.include_router(_pursuits_direccion.router)
+router.include_router(_pursuits_historico.router)
 router.include_router(_pursuits_tasks.static_router)
 router.include_router(_pursuits_adjuntos.static_router)
 router.include_router(_pursuits_compartido.static_router)

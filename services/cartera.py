@@ -555,6 +555,11 @@ def emitir_avisos_de_fin(hoy: date | None = None) -> int:
         meses = ventana_cruzada(fin, dia)
         if meses is None:
             continue
+        importada = a_fecha(contrato.get("importada_el"))
+        if importada and ventana_cruzada(fin, importada) == meses:
+            # Esa ventana ya había pasado al importarla de una hoja: el primer día
+            # saldría un aviso por cada contrato. La siguiente sí avisa.
+            continue
         cartera_id = int(contrato["id"])
         previos = get_events(_AGREGADO_CARTERA, cartera_id, event_type=EVENTO_CARTERA_VENCE)
         if any(
