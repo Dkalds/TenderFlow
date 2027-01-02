@@ -22,6 +22,7 @@ from services.rag.valor_en_cita import sin_lo_contradicho
 from services.renovaciones_prorroga import admite_prorroga
 from shared.dates import es_fecha_plausible, fecha_de_plazo
 from shared.duracion import meses_de
+from shared.fondos_ue import hay_fondos_ue
 from shared.geo import provincia_de
 from shared.identidad_placsp import es_fuente_placsp
 from shared.procedimientos import codigo_tipo_contrato
@@ -56,6 +57,7 @@ class ColumnasDeLista(TypedDict):
     grupo_cpv: str | None
     origen: str
     admite_prorroga: bool | None
+    fondos_ue: bool | None
     pliegos: Pliegos | None
     certificaciones: list[str] | None
     n_lotes: int | None
@@ -112,6 +114,7 @@ def columnas_de_lista(
         "grupo_cpv": cpv[:3] if cpv[:3].isdigit() else None,
         "origen": origen,
         "admite_prorroga": admite_prorroga(fila["prorroga_descripcion"]),
+        "fondos_ue": hay_fondos_ue(fila["fondos_codigos"]),
         # Sin las fichas no se sabe cuáles están leídos, y «sin leer» sería inventárselo.
         "pliegos": None
         if certificaciones is None

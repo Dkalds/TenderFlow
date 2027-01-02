@@ -67,6 +67,7 @@ export function fueraDePlazo(items: readonly Licitacion[]): Schemas["FueraDePlaz
     baja_real_pct: columna((lic) => lic.baja_real_pct),
     n_ofertas: columna((lic) => lic.n_ofertas),
     admite_prorroga: columna((lic) => lic.admite_prorroga),
+    fondos_ue: columna((lic) => lic.fondos_ue),
     pyme: columna((lic) => lic.pyme),
     grupos_cpv: {},
   };
@@ -105,6 +106,7 @@ export const COMPLETA = licitacion({
   fecha_inicio: "2027-03-01",
   fecha_fin: "2029-02-28",
   admite_prorroga: true,
+  fondos_ue: true,
   score: 80,
   band: "Caliente",
   adjudicatarios: ["Uno, S.L.", "Dos, S.A."],

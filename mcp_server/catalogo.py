@@ -189,6 +189,13 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _LIC,
         "Modificaciones publicadas de cada contrato: motivo, importe y fecha.",
     ),
+    (
+        "licitacion_contacto",
+        _O,
+        _LIC,
+        "Correo y teléfono de contacto del anuncio: pueden ser de una persona y solo los "
+        "enseña la ficha, con sesión.",
+    ),
     ("resoluciones_recurso", _V, _LIC, "Resoluciones de tribunales de recursos contractuales."),
     (
         "source_ingestion_health",

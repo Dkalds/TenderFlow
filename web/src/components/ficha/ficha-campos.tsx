@@ -73,7 +73,59 @@ export function FichaCampos({
         value={l.prorroga_descripcion}
         className={variante === "completa" ? "lg:col-span-3" : "col-span-2"}
       />
+      <Fact label="Fondos europeos" value={<Fondos fondos={l.fondos} />} className="col-span-2" />
+      <Fact label="Contacto del órgano" value={<Contacto contacto={l.contacto} />} className="col-span-2" />
     </div>
+  );
+}
+
+const NO_CONSTA = <span className="text-muted-foreground">No consta</span>;
+
+/** Que el anuncio no lo diga no es que no los haya: se dice con palabras, y no con la raya de vacío. */
+function Fondos({ fondos }: Pick<LicitacionDetail, "fondos">) {
+  if (!fondos) return NO_CONSTA;
+  const programas = (fondos.programas ?? []).join(", ");
+  // Con un programa nacional, que haya fondos europeos sigue sin constar.
+  const detalle = [fondos.europeos ? null : programas, fondos.descripcion].filter(Boolean).join(". ");
+  return (
+    <>
+      {fondos.europeos == null ? NO_CONSTA : fondos.europeos ? programas || "Sí" : "No"}
+      {detalle ? (
+        <span className="text-tf-meta text-muted-foreground mt-0.5 block font-normal text-pretty wrap-anywhere">
+          {detalle}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/** El número como lo marca un teléfono, o `null` si lo publicado no lo es entero («Ext. 1203»). */
+function marcable(telefono: string): string | null {
+  const cifras = telefono.replace(/[\s().-]/g, "");
+  return /^(\d{9}|(\+|00)\d{8,15})$/.test(cifras) ? cifras : null;
+}
+
+const ENLACE_CONTACTO = "diana-tactil text-primary hover:underline";
+
+function Contacto({ contacto }: Pick<LicitacionDetail, "contacto">) {
+  const { email, telefono } = contacto ?? {};
+  if (!email && !telefono) return NO_CONSTA;
+  const numero = telefono ? marcable(telefono) : null;
+  return (
+    <span className="flex flex-wrap gap-x-4 gap-y-1">
+      {email ? (
+        <a href={`mailto:${email}`} className={cn(ENLACE_CONTACTO, "wrap-anywhere")}>
+          {email}
+        </a>
+      ) : null}
+      {telefono && numero ? (
+        <a href={`tel:${numero}`} className={cn(ENLACE_CONTACTO, "tf-tnum")}>
+          {telefono}
+        </a>
+      ) : telefono ? (
+        <span className="tf-tnum">{telefono}</span>
+      ) : null}
+    </span>
   );
 }
 

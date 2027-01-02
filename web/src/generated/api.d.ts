@@ -10449,6 +10449,16 @@ export interface components {
             consultas?: string[];
         };
         /**
+         * ContactoPublicado
+         * @description A quién preguntar por el contrato, según el anuncio. Puede ser el de una persona.
+         */
+        ContactoPublicado: {
+            /** Email */
+            email?: string | null;
+            /** Telefono */
+            telefono?: string | null;
+        };
+        /**
          * ContratoBasado
          * @description Un contrato basado que cita al marco.
          */
@@ -13595,6 +13605,18 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * FondosPublicados
+         * @description Lo que el anuncio dice de con qué se financia el contrato (v250).
+         */
+        FondosPublicados: {
+            /** Descripcion */
+            descripcion?: string | null;
+            /** Europeos */
+            europeos?: boolean | null;
+            /** Programas */
+            programas?: string[];
+        };
         /** ForecastEntry */
         ForecastEntry: {
             /** Adjudicatarios */
@@ -13713,6 +13735,8 @@ export interface components {
             fecha_inicio: components["schemas"]["ColumnaDeTextos"];
             fecha_limite: components["schemas"]["ColumnaDeTextos"];
             fecha_publicacion: components["schemas"]["ColumnaDeTextos"];
+            /** Fondos Ue */
+            fondos_ue: (boolean | null)[];
             /** Garantia Definitiva Pct */
             garantia_definitiva_pct: (number | null)[];
             grupo_cpv: components["schemas"]["ColumnaDeTextos"];
@@ -14823,6 +14847,8 @@ export interface components {
             adjudicatarios?: components["schemas"]["AdjudicatarioOut"][];
             /** Ccaa */
             ccaa?: string | null;
+            /** @description Solo con sesión: con una clave de API va siempre a `null`, lo haya o no. */
+            contacto?: components["schemas"]["ContactoPublicado"] | null;
             /** Cpv */
             cpv?: string | null;
             /** Descripcion */
@@ -14847,6 +14873,8 @@ export interface components {
             fecha_limite?: string | null;
             /** Fecha Publicacion */
             fecha_publicacion?: string | null;
+            /** @description `null`: el anuncio no lo dice, que no es «sin fondos». */
+            fondos?: components["schemas"]["FondosPublicados"] | null;
             /** Fuente */
             fuente?: string | null;
             /** Id Externo */
@@ -14859,6 +14887,10 @@ export interface components {
             importe_tipo?: string | null;
             /** Lotes */
             lotes?: components["schemas"]["LoteOut"][];
+            /** Max Lotes Adjudicacion */
+            max_lotes_adjudicacion?: number | null;
+            /** Max Lotes Oferta */
+            max_lotes_oferta?: number | null;
             /** Ml Proba Max */
             ml_proba_max?: number | null;
             /** Ml Tech Principal */
@@ -14930,6 +14962,8 @@ export interface components {
             fecha_limite?: string | null;
             /** Fecha Publicacion */
             fecha_publicacion?: string | null;
+            /** Fondos Ue */
+            fondos_ue?: boolean | null;
             /** Garantia Definitiva Pct */
             garantia_definitiva_pct?: number | null;
             /** Grupo Cpv */
@@ -15131,6 +15165,18 @@ export interface components {
             importe_total: number;
             /** N Contratos */
             n_contratos: number;
+        };
+        /**
+         * LimiteLotesSuperado
+         * @description La organización va a más lotes del expediente de los que deja el anuncio.
+         */
+        LimiteLotesSuperado: {
+            /** Abiertas */
+            abiertas: number;
+            /** Max Adjudicacion */
+            max_adjudicacion?: number | null;
+            /** Max Oferta */
+            max_oferta?: number | null;
         };
         /**
          * LineaCosteIn
@@ -19730,6 +19776,7 @@ export interface components {
             identified_at: string;
             /** Licitacion Id */
             licitacion_id: string;
+            limite_lotes?: components["schemas"]["LimiteLotesSuperado"] | null;
             /** Lote Id */
             lote_id?: number | null;
             /** Lote Numero */

@@ -470,6 +470,12 @@ class CruceCompetidorRow(TypedDict):
     adjudicatario_key: str | None
 
 
+class LimiteLotesRow(TypedDict):
+    abiertas: int
+    max_oferta: int | None
+    max_adjudicacion: int | None
+
+
 class PursuitConcurrencyError(RuntimeError):
     """Lo leído ya no vale: cambió la versión, o la próxima acción sale de una tarea."""
 
@@ -551,6 +557,27 @@ class PursuitRepository:
                 ).fetchone()
                 is not None
             )
+
+    def limite_de_lotes_superado(
+        self, organization_id: int, licitacion_id: str
+    ) -> LimiteLotesRow | None:
+        """Los lotes abiertos del expediente, si son más de los que deja el anuncio.
+
+        ``LEAST`` se salta los ``NULL``: sin ningún límite publicado no sale fila.
+        """
+        with connect_read() as conn:
+            cur = conn.execute(
+                "SELECT count(*) AS abiertas, l.max_lotes_oferta AS max_oferta, "
+                "l.max_lotes_adjudicacion AS max_adjudicacion "
+                "FROM pursuits p JOIN licitaciones l ON l.id_externo = p.licitacion_id "
+                "WHERE p.organization_id = %s AND p.licitacion_id = %s "
+                "AND p.lote_numero IS NOT NULL AND p.status NOT IN "
+                + _ESTADOS_TERMINALES_SQL
+                + " GROUP BY l.max_lotes_oferta, l.max_lotes_adjudicacion "
+                "HAVING count(*) > LEAST(l.max_lotes_oferta, l.max_lotes_adjudicacion)",
+                (organization_id, licitacion_id),
+            )
+            return next(iter(typed_rows(LimiteLotesRow, rows_to_dicts(cur))), None)
 
     def abierta(self, organization_id: int, licitacion_id: str, lote_numero: str | None) -> bool:
         """Si la organización ya tiene oportunidad de ese expediente y lote."""

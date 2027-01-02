@@ -440,12 +440,24 @@ class PursuitAdjudicacionDetectada(BaseModel):
     puntuaciones: PuntuacionesActa | None = None
 
 
+class LimiteLotesSuperado(BaseModel):
+    """La organización va a más lotes del expediente de los que deja el anuncio."""
+
+    #: Oportunidades abiertas por lote, contando esta.
+    abiertas: int
+    #: A cuántos puede presentarse una empresa y cuántos puede llevarse. ``None``: no consta.
+    max_oferta: int | None = None
+    max_adjudicacion: int | None = None
+
+
 class PursuitDetail(PursuitSummary):
     """Detalle de una oportunidad con su ledger append-only."""
 
     events: list[PursuitEventOut] = Field(default_factory=list)
     #: Sólo viaja cuando la ingesta conoce una adjudicación del expediente.
     adjudicacion: PursuitAdjudicacionDetectada | None = None
+    #: Solo en la de un lote, abierta, y si se pasa alguno de los dos límites.
+    limite_lotes: LimiteLotesSuperado | None = None
 
 
 class PursuitListResponse(BaseModel):

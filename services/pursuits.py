@@ -276,6 +276,9 @@ def _detalle(row: PursuitRow, organization_id: int, pursuit_id: int) -> PursuitD
             **row,
             "events": _repo.list_events(organization_id, pursuit_id),
             "adjudicacion": _adjudicacion_detectada(row, organization_id=organization_id),
+            "limite_lotes": _repo.limite_de_lotes_superado(organization_id, row["licitacion_id"])
+            if row.get("lote_numero") and row["status"] not in _ESTADOS_TERMINALES
+            else None,
         }
     )
     # La fecha prevista (F4.4) también en el detalle: la fila del repositorio no

@@ -57,7 +57,7 @@ import requests
 from config import CPV_PREFIXES_UNIVERSO
 from config.keywords import etiquetas_con_senal_firme
 from db.repositories.modificaciones import ModificacionContrato
-from db.upsert import Adjudicacion, Licitacion
+from db.upsert import Adjudicacion, ContactoOrgano, Licitacion
 from observability import get_logger
 from scraper.connectors.base import ParsedTender, RawNotice
 from scraper.filters import matches_technology
@@ -66,8 +66,9 @@ from scraper.resilience import pedir_con_reintentos
 from services.dedupe import DedupeResult, ReferenciaCruzada, id_evl_de_url
 from services.tecnologias_diccionario import sin_automaticos
 from shared.dates import to_iso_date
+from shared.fondos_ue import CON_FONDOS_UE, SIN_FONDOS_UE, en_csv
 from shared.geo import nuts_to_ccaa
-from shared.numeric import numero_publicado
+from shared.numeric import entero_publicado, numero_publicado
 from shared.sistema_contratacion import SistemaContratacion
 from shared.texto import sin_controles
 
@@ -151,8 +152,16 @@ _FIELDS = [
     "buyer-identifier",
     "buyer-email",
     "winner-email",
+    "organisation-tel-buyer",
     "place-of-performance",
     "contract-nature",
+    # BT-31 y BT-33: a cuántos lotes puede presentarse una empresa y cuántos llevarse.
+    "lots-max-allowed-proc",
+    "lots-max-awarded-proc",
+    # BT-60, BT-7220 y BT-6140: si hay fondos europeos, de qué programa y qué ayuda.
+    "eu-fund-lot",
+    "eu-funds-programme-lot",
+    "eu-funds-details-lot",
     # BT-765 / BT-766: acuerdo marco y sistema dinámico; BT-768 y OPT-100: el
     # contrato se adjudica dentro de un marco, y cuál. Ver _sistema_y_marco.
     "framework-agreement-lot",
@@ -475,6 +484,49 @@ def _vigencia(notice: Mapping[str, object]) -> _Vigencia:
     }
 
 
+#: ``eu-fund-lot`` (BT-60) → código de ``FundingProgramCode``.
+_FONDOS_UE = {"eu-funds": CON_FONDOS_UE, "no-eu-funds": SIN_FONDOS_UE}
+#: Los programas de la lista ``eu-programme`` de eForms que CODICE también nombra.
+_PROGRAMA_UE = {
+    "erdf": "FEDER",
+    "erdf_2021": "FEDER",
+    "esf": "FSE",
+    "esf_plus": "FSE+",
+    "eafrd": "FEADER",
+    "eafrd2020": "FEADER",
+    "eafrd_2021": "FEADER",
+    "emff2020": "FEMP",
+    "emff_2021": "FEMP",
+    "emfaf": "FEMP",
+    "rrf": "PRTR",
+    "react_eu": "REU",
+}
+
+
+def _fondos(notice: Mapping[str, object]) -> tuple[str | None, str | None]:
+    """``(códigos CODICE, texto)`` de los fondos europeos de todos los lotes.
+
+    Un programa que CODICE no nombra (``SPACE``) se queda como texto, con su código.
+    """
+    programas = _valores(notice.get("eu-funds-programme-lot"))
+    codigos = [_FONDOS_UE[v] for v in _valores(notice.get("eu-fund-lot")) if v in _FONDOS_UE]
+    codigos += [_PROGRAMA_UE[p] for p in programas if p in _PROGRAMA_UE]
+    demas = sorted({p.upper() for p in programas if p not in _PROGRAMA_UE})
+    texto = _first_lang(notice.get("eu-funds-details-lot")) or ", ".join(demas)
+    return en_csv(codigos), texto or None
+
+
+def _contacto(notice: Mapping[str, object]) -> ContactoOrgano:
+    """El correo y el teléfono del comprador; con varios, los del primero."""
+    correos = _valores(notice.get("buyer-email"))
+    telefonos = _valores(notice.get("organisation-tel-buyer"))
+    return ContactoOrgano(
+        email=correos[0] if correos else None,
+        # Las dos listas no dicen de quién es cada uno: solo casan si son igual de largas.
+        telefono=telefonos[0] if telefonos and len(telefonos) == len(correos) else None,
+    )
+
+
 def _adjudicatarios(notice: Mapping[str, object]) -> list[tuple[str, str | None]]:
     """``(nombre, identificador)`` de cada adjudicatario del aviso, sin repetir.
 
@@ -781,6 +833,7 @@ def _licitacion_de_aviso(
     vigencia = _vigencia(notice)
     todos_los_cpv = " ".join(str(c) for c in cpvs) if isinstance(cpvs, list) else str(cpvs)
     raw_keywords, tecnologia = _etiquetas_tecnologia(titulo, descripcion, todos_los_cpv)
+    fondos_codigos, fondos_programa = _fondos(notice)
 
     lic = Licitacion(
         id_externo=f"{SOURCE_ID}:{natural_id}",
@@ -804,6 +857,13 @@ def _licitacion_de_aviso(
         analysis_universe="technology_observed",
         sistema_contratacion=sistema,
         marco_ref=marco_ref,
+        max_lotes_oferta=entero_publicado(_to_float(notice.get("lots-max-allowed-proc"))) or None,
+        max_lotes_adjudicacion=(
+            entero_publicado(_to_float(notice.get("lots-max-awarded-proc"))) or None
+        ),
+        fondos_codigos=fondos_codigos,
+        fondos_programa=fondos_programa,
+        contacto=_contacto(notice),
         fuente=SOURCE_ID,
         **vigencia,
     )

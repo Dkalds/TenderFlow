@@ -93,6 +93,12 @@ licitaciones = Table(
     Column("sistema_contratacion", String),
     # v178: `id_externo` del marco del que cuelga un basado, si la fuente lo publica.
     Column("marco_ref", Text),
+    # v250_lotes_fondos_y_contacto: NULL = el anuncio no lo dice. Los fondos, con
+    # los códigos de CODICE en CSV (`shared/fondos_ue.py`).
+    Column("max_lotes_oferta", Integer),
+    Column("max_lotes_adjudicacion", Integer),
+    Column("fondos_codigos", Text),
+    Column("fondos_programa", Text),
     # v133_nucleo_tipado_sombra (T2): sombras tipadas. Nadie proyecta la tabla
     # entera con `select(licitaciones)`; están aquí para que el listado y el
     # cursor filtren y ordenen por ellas vía `db.sql_fragments.columna_nucleo`

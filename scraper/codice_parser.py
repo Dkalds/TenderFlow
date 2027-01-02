@@ -26,6 +26,7 @@ from db.database import (
     Adjudicacion,
     ClaseSolvencia,
     CondicionesCodice,
+    ContactoOrgano,
     CriterioAdjudicacion,
     DocumentoReferencia,
     GarantiaExigida,
@@ -41,6 +42,7 @@ from scraper.puerta_tecnologica import MOTIVO_ADMITIDA, senal_tecnologica
 from services.normalization import fold_text
 from services.organos_adscripcion import ministerio_de, sector_de
 from shared.dates import es_fecha_plausible, to_iso_date, to_iso_datetime
+from shared.fondos_ue import en_csv
 from shared.geo import es_nuts_de_pais, es_nuts_supraprovincial, nuts_to_ccaa
 from shared.identidad_placsp import clave_placsp
 from shared.numeric import entero_publicado, numero_publicado
@@ -919,6 +921,34 @@ def _sistema_contratacion(
     return desde_codice(_text(root, f"{tendering_process_prefix}/cbc:ContractingSystemCode"))
 
 
+#: ``PartPresentationCode`` de «a un solo lote» (``TenderPresentationCode-1.04.gc``).
+_A_UN_SOLO_LOTE = "1"
+
+
+def _limite_de_lotes(
+    entry: etree._Element, tendering_process_prefix: str
+) -> tuple[int | None, int | None]:
+    """A cuántos lotes se puede presentar una empresa y cuántos puede llevarse.
+
+    El anuncio que solo deja presentarse a uno lo dice con el código, sin dar la cifra.
+    """
+    oferta, adjudicacion = (
+        entero_publicado(_float(entry, f"{tendering_process_prefix}/cbc:{campo}")) or None
+        for campo in ("MaximumLotPresentationQuantity", "MaximumTendererAwardedLotsQuantity")
+    )
+    modo = _text(entry, f"{tendering_process_prefix}/cbc:PartPresentationCode")
+    return oferta or (1 if modo == _A_UN_SOLO_LOTE else None), adjudicacion
+
+
+def _contacto(entry: etree._Element, cfs: str) -> ContactoOrgano:
+    """El correo y el teléfono del órgano. Su nombre se deja fuera: puede ser el de una persona."""
+    contacto = f"{cfs}/cacext:LocatedContractingParty/cac:Party/cac:Contact"
+    return ContactoOrgano(
+        email=_text(entry, f"{contacto}/cbc:ElectronicMail"),
+        telefono=_text(entry, f"{contacto}/cbc:Telephone"),
+    )
+
+
 # Un criterio de adjudicación se reconoce por su tipo cuando la fuente lo
 # codifica en texto (UBL 2.1 / eForms usan `PRICE` y `COST`).
 _TIPOS_CRITERIO_PRECIO = frozenset({"price", "cost"})
@@ -1641,6 +1671,9 @@ def _parse_entry_base(entry: etree._Element, *, aplicar_filtro: bool) -> Licitac
     fecha_limite = _tender_deadline(entry, f"{cfs}/cac:TenderingProcess")
     procedimiento, tramitacion = _tendering_process_codes(entry, f"{cfs}/cac:TenderingProcess")
     sistema_contratacion = _sistema_contratacion(entry, f"{cfs}/cac:TenderingProcess")
+    max_lotes_oferta, max_lotes_adjudicacion = _limite_de_lotes(
+        entry, f"{cfs}/cac:TenderingProcess"
+    )
     peso_precio_pct = parse_peso_precio(entry)
     prorroga = _text(
         entry,
@@ -1684,7 +1717,14 @@ def _parse_entry_base(entry: etree._Element, *, aplicar_filtro: bool) -> Licitac
         peso_precio_pct=peso_precio_pct,
         tipos_anuncio=_tipos_anuncio(entry, cfs),
         sistema_contratacion=sistema_contratacion,
+        max_lotes_oferta=max_lotes_oferta,
+        max_lotes_adjudicacion=max_lotes_adjudicacion,
+        fondos_codigos=en_csv(
+            entry.xpath(f"{cfs}/cac:TenderingTerms/cbc:FundingProgramCode/text()", namespaces=NS)
+        ),
+        fondos_programa=_text(entry, f"{cfs}/cac:TenderingTerms/cbc:FundingProgram"),
         condiciones=_condiciones_o_none(entry),
+        contacto=_contacto(entry, cfs),
     )
 
 

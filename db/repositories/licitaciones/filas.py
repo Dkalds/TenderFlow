@@ -43,6 +43,7 @@ class LicitacionEnPlazoRow(LicitacionResumenRow):
     tipo_contrato: str | None
     fuente: str
     sistema_contratacion: str | None
+    fondos_codigos: str | None
     valor_estimado: float | None
     importe_con_iva: float | None
     peso_precio_pct: float | None
