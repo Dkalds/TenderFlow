@@ -21,9 +21,11 @@ vi.mock("@/components/ficha/ficha-oportunidad", () => ({
   useDossier: () => ({ generando: false, descargar: vi.fn() }),
   useExtraerPliego: () => ({ extrayendo: false, disponible: true, extraer: vi.fn() }),
 }));
+const rol = vi.hoisted(() => ({ activo: "member" }));
 vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 7,
   organizacionResuelta: () => true,
+  useRolActivo: () => rol.activo,
 }));
 vi.mock("@/components/seguir-boton", () => ({ SeguirBoton: () => null }));
 
@@ -73,6 +75,7 @@ function pintar(props: Partial<React.ComponentProps<typeof DetalleFichaCompleta>
 }
 
 beforeEach(() => {
+  rol.activo = "member";
   // Los bloques de la ficha y la visita (`POST /visita`) se quedan cargando: aquí se mira el marco.
   fetchWithAuth.mockReset().mockImplementation(pendiente);
   apiMutate.mockImplementation(pendiente);
@@ -140,6 +143,14 @@ describe("DetalleFichaCompleta", () => {
     const aviso = screen.getByRole("note");
     expect(aviso).toHaveTextContent("No nos consta a qué se dedica tu empresa");
     expect(within(aviso).getByRole("link", { name: "Completar mi perfil" })).toHaveAttribute("href", "/mi-perfil");
+  });
+
+  it("con «Solo lectura» ese aviso dice a quién pedirlo, sin un enlace que no le deja guardar", () => {
+    rol.activo = "viewer";
+    pintar({ licitacion: { ...LICITACION, score_signals: SIN_PERFIL } });
+    const aviso = screen.getByRole("note");
+    expect(aviso).toHaveTextContent("Pide a quien administra tu equipo que lo elija en Equipo.");
+    expect(within(aviso).queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("deja a la vista el dossier y el enlace al portal, con abrir la oportunidad por delante", () => {

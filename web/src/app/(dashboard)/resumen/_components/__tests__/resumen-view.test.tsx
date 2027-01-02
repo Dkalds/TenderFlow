@@ -129,14 +129,19 @@ function BarraDeAmbito() {
   ));
 }
 
-/** Con `agendaTras`, la agenda espera a esa promesa y lo demás llega antes. */
-function montar(cambios: Record<string, [number, unknown?]> = {}, ambito = "", agendaTras?: Promise<void>) {
+/** Con `tras`, la ruta `tarda` (la agenda) espera a esa promesa y lo demás llega antes. */
+function montar(
+  cambios: Record<string, [number, unknown?]> = {},
+  ambito = "",
+  tras?: Promise<void>,
+  tarda = "/api/v1/pursuits/agenda",
+) {
   irA(`/resumen${ambito}`);
   const api = apiDoble({ ...RESPUESTAS(), ...cambios });
-  if (agendaTras) {
+  if (tras) {
     const { fetch } = globalThis;
     servir(async (url, _metodo, init) => {
-      if (url.startsWith("/api/v1/pursuits/agenda")) await agendaTras;
+      if (url.startsWith(tarda)) await tras;
       return fetch(url, init);
     });
   }
@@ -634,16 +639,73 @@ it("con filtros y nada en plazo, «Quitar los filtros» los quita", async () => 
   focoEnLaPantalla();
 });
 
+/** Nada hecho todavía, y la banda de los primeros pasos sin ocultar. */
+const CUENTA_NUEVA: Record<string, [number, unknown]> = {
+  [AGENDA]: [200, agenda()],
+  [METRICAS]: [200, { oportunidades_por_estado: [{ estado: "identified", n: 0 }], pipeline_value_eur: 0 }],
+  "GET /api/v1/organizations/1/capabilities": [200, { organization_id: 1, campos_incompletos: ["facturacion"] }],
+  "GET /api/v1/organizations/1/nifs": [200, { organization_id: 1, nifs: [] }],
+  "GET /api/v1/watchlist/rules": [200, { items: [] }],
+  "GET /api/v1/pursuits": [200, { items: [], total: 0 }],
+};
+
+describe("mientras la puntuación no sepa qué vende la empresa", () => {
+  const AJUSTES = "/api/v1/organizations/1/settings";
+  const puntuado = (afinidad_origen: string): [number, unknown] => [
+    200,
+    { opportunities: [JAEN, CANAL], total_scored: 400, signals: { afinidad_origen, perfil: "ok" } },
+  ];
+  const NOTA = /^No nos consta a qué se dedica tu empresa/;
+
+  it("lo pregunta ahí mismo, y al guardarlo se va sin recargar y sin perder el foco", async () => {
+    const api = montar({
+      [RADAR]: puntuado("ninguno"),
+      [`GET ${AJUSTES}`]: [200, { organization_id: 1, tecnologias_disponibles: ["ORACLE", "SAP"] }],
+      [`PUT ${AJUSTES}`]: [200, { organization_id: 1 }],
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Elegir qué vendes" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "SAP" }));
+    api.respuestas[RADAR] = puntuado("organizacion");
+    pulsar(boton("Guardar"));
+    await waitFor(() => expect(screen.queryByText(NOTA)).not.toBeInTheDocument());
+    focoEnLaPantalla();
+    expect(api.llamadas(`PUT ${AJUSTES}`).map(({ cuerpo }) => cuerpo)).toEqual([{ tecnologias: ["SAP"] }]);
+    expect(api.llamadas(RADAR)).toHaveLength(2);
+  });
+
+  it("no se suma a la pregunta por el NIF, que ya acaba en eso", async () => {
+    window.localStorage.clear();
+    const personal = { id: 1, name: "Noa Ruiz", role: "owner", is_personal: true };
+    montar({ ...CUENTA_NUEVA, [RADAR]: puntuado("ninguno"), "GET /api/v1/organizations": [200, [personal]] });
+    const ahoraNo = await screen.findByRole("button", { name: "Ahora no" });
+    await marca(/^91 Diputación de Jaén/);
+    expect(screen.queryByText(NOTA)).not.toBeInTheDocument();
+    fireEvent.click(ahoraNo);
+    expect(await screen.findByText(NOTA)).toBeInTheDocument();
+  });
+
+  it("espera a saber si toca preguntar antes el NIF: no sale para quitarse", async () => {
+    window.localStorage.clear();
+    const personal = { id: 1, name: "Noa Ruiz", role: "owner", is_personal: true };
+    let llegan = () => {};
+    const reglas = new Promise<void>((resuelve) => (llegan = resuelve));
+    montar(
+      { ...CUENTA_NUEVA, [RADAR]: puntuado("ninguno"), "GET /api/v1/organizations": [200, [personal]] },
+      "",
+      reglas,
+      "/api/v1/watchlist/rules",
+    );
+    await marca(/^91 Diputación de Jaén/);
+    expect(screen.queryByText(NOTA)).not.toBeInTheDocument();
+    llegan();
+    await screen.findByRole("button", { name: "Ahora no" });
+    expect(screen.queryByText(NOTA)).not.toBeInTheDocument();
+  });
+});
+
 it("en una cuenta nueva salen los primeros pasos en lugar de las puertas, y al ocultarlos vuelven", async () => {
   window.localStorage.clear();
-  montar({
-    [AGENDA]: [200, agenda()],
-    [METRICAS]: [200, { oportunidades_por_estado: [{ estado: "identified", n: 0 }], pipeline_value_eur: 0 }],
-    "GET /api/v1/organizations/1/capabilities": [200, { organization_id: 1, campos_incompletos: ["facturacion"] }],
-    "GET /api/v1/organizations/1/nifs": [200, { organization_id: 1, nifs: [] }],
-    "GET /api/v1/watchlist/rules": [200, { items: [] }],
-    "GET /api/v1/pursuits": [200, { items: [], total: 0 }],
-  });
+  montar(CUENTA_NUEVA);
   expect(await titular("183 en plazo. Elige una.")).toBeInTheDocument();
   expect(enlace("Elegir en el Radar")).toHaveAttribute("href", "/radar");
   const pasos = await screen.findByRole("region", { name: "Primeros pasos" });

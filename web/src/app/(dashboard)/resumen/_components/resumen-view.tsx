@@ -1,9 +1,11 @@
 "use client";
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Segmented } from "@/components/console/panel";
 import { useAnnounce } from "@/components/live-region";
+import { useActiveOrganizationId } from "@/hooks/use-organization";
 import { useScopedHref } from "@/lib/filters";
 import { cn, formatDia, formatNumber } from "@/lib/utils";
 import { useCosta, type Costa } from "../_hooks/use-costa";
@@ -19,6 +21,12 @@ import { cuandoCierra } from "./marca";
 import { Portada } from "./portada";
 import { PreguntaNif, PrimerosPasos, usePrimerosPasos } from "./primeros-pasos";
 import { Puertas } from "./puertas";
+
+/** Solo lo descarga quien lo ve. Sin `ssr: false`, al cargarse volvería el esqueleto de la pantalla entera. */
+const PedirTecnologias = dynamic(
+  () => import("../../equipo/_components/pedir-tecnologias").then((m) => m.PedirTecnologias),
+  { ssr: false },
+);
 
 const CLASE = { tuyas: "tuya", parati: "parati" } as const;
 
@@ -75,6 +83,7 @@ function enPalabras(seleccion: Seleccion, costa: Costa): string {
 export function ResumenView() {
   const costa = useCosta();
   const pasos = usePrimerosPasos();
+  const organizacion = useActiveOrganizationId();
   const scopedHref = useScopedHref();
   const anunciar = useAnnounce();
   const raiz = useRef<HTMLDivElement>(null);
@@ -237,6 +246,13 @@ export function ResumenView() {
           </section>
         )}
       </div>
+      {costa.sinPerfil && !preguntar && !pasos.comprobando && (
+        <PedirTecnologias
+          key={organizacion}
+          onGuardado={alPrincipio}
+          className="dark bg-rail text-foreground md:[&_form]:px-7 md:[&>[role=note]]:px-7"
+        />
+      )}
       {!pasos.enLugarDePuertas && (
         <Puertas puertas={costa.puertas} esperar={pasos.comprobando} onReintentar={() => actuar("reintentar")} />
       )}

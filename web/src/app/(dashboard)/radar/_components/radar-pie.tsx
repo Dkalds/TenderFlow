@@ -5,6 +5,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { useWithFilters } from "@/lib/filters";
 import { cn, formatNumber } from "@/lib/utils";
 import { RadarCalidad } from "./radar-calidad";
+import type { RadarConsola } from "../_hooks/use-radar-consola";
 
 const SHORTCUTS = [
   { key: "J K", label: "navegar" },
@@ -13,14 +14,32 @@ const SHORTCUTS = [
   { key: "⏎", label: "ver ficha" },
 ];
 
+function lineaDeEstado({ segment, proximas, subcontratas, isLoading, error, rows }: RadarConsola): string {
+  if (segment === "proximas") {
+    if (proximas.error) return "No se pudo cargar";
+    return proximas.total == null
+      ? "Cargando próximas…"
+      : `${formatNumber(proximas.total)} anunciadas · ${proximas.conFechaPrevista ?? 0} con fecha prevista`;
+  }
+  if (segment === "subcontratas") {
+    if (subcontratas.error) return "No se pudo cargar";
+    const total = subcontratas.data?.total;
+    return total == null
+      ? "Cargando subcontratas…"
+      : `${formatNumber(total)} ${total === 1 ? "contrato" : "contratos"}`;
+  }
+  if (isLoading) return "Cargando ámbito…";
+  return error ? "No se pudo cargar" : `${formatNumber(rows.length)} ${rows.length === 1 ? "fila" : "filas"}`;
+}
+
 /** Pie de la consola: qué se está viendo y con qué teclas se recorre. */
 export function RadarPie({
-  statusLine,
+  consola,
   ranking = true,
   soloLee = false,
   alcance,
 }: {
-  statusLine: string;
+  consola: RadarConsola;
   ranking?: boolean;
   /** Con el rol de solo lectura no se descarta. */
   soloLee?: boolean;
@@ -30,7 +49,7 @@ export function RadarPie({
   const withFilters = useWithFilters();
   return (
     <div className="border-divider bg-card text-tf-micro text-muted-foreground flex h-[34px] min-w-0 flex-none items-center gap-3 border-t px-3 md:px-3.5">
-      <span className={cn("tf-tnum", ranking ? "flex-none" : "truncate")}>{statusLine}</span>
+      <span className={cn("tf-tnum", ranking ? "flex-none" : "truncate")}>{lineaDeEstado(consola)}</span>
       {/* Qué lista es: el principio del ranking o todo él. «Siguiendo» y
           «Descartadas» se cargan por id y Próximas no tiene score: ahí no aplica. */}
       {ranking && (

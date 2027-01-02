@@ -11,15 +11,17 @@ export function CasillasTecnologia({
   elegidas,
   onElegir,
   disabled,
+  className,
 }: {
   familias: readonly { tecnologia: string; contratos?: number }[];
   elegidas: string[];
   onElegir: (tecnologias: string[]) => void;
   disabled?: boolean;
+  className?: string;
 }) {
   return (
     // Con su cuenta, una por línea: en dos columnas los nombres largos se parten en tres.
-    <div className={cn("grid gap-x-4", !familias.some(({ contratos }) => contratos) && "sm:grid-cols-2")}>
+    <div className={cn("grid gap-x-4", !familias.some(({ contratos }) => contratos) && "sm:grid-cols-2", className)}>
       {familias.map(({ tecnologia, contratos }) => {
         const nombre = [nombreTecnologia(tecnologia), contratos && contratosEnTexto(contratos)]
           .filter(Boolean)

@@ -22,6 +22,7 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
 vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 7,
   organizacionResuelta: () => true,
+  useRolActivo: () => "member",
 }));
 // Las acciones tienen su propio test (`seguir-boton`, `ficha-oportunidad`).
 vi.mock("@/components/seguir-boton", () => ({ SeguirBoton: () => <button type="button">Seguir</button> }));

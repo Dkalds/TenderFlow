@@ -167,6 +167,14 @@ vi.mock("@/hooks/use-ambito-equipo", async (importOriginal) => ({
   useAmbitoEquipo: () => ambito.equipo,
 }));
 
+vi.mock("../../equipo/_components/pedir-tecnologias", () => ({
+  PedirTecnologias: ({ onGuardado }: { onGuardado: () => void }) => (
+    <button type="button" onClick={onGuardado}>
+      guardar lo que vende
+    </button>
+  ),
+}));
+
 // `page.tsx` solo envuelve esta vista en servidor con el prefetch.
 import { RadarView } from "../_components/radar-view";
 
@@ -713,26 +721,18 @@ describe("RadarPage", () => {
     expect(screen.getByRole("status")).toHaveTextContent(aviso);
   });
 
-  it("junta todo lo que matiza la puntuación en una sola banda, con el detalle a un clic", () => {
-    const signals = {
-      ...SIGNALS_SANAS,
-      competencia: "error" as const,
-      margen: "error" as const,
-      afinidad_origen: "ninguno" as const,
-    };
+  it("junta todo lo que falló al puntuar en una sola banda, con el detalle a un clic", () => {
+    const signals = { ...SIGNALS_SANAS, competencia: "error" as const, margen: "error" as const };
     radarState.data = { items: [tender()], signals };
     renderRadar();
 
     const banda = screen.getByRole("status");
-    expect(banda).toHaveTextContent(
-      /Score incompleto: no mide tu encaje · sin histórico de competencia · sin predicción de baja\./,
-    );
-    expect(screen.queryByRole("note")).not.toBeInTheDocument();
-    expect(within(banda).getByRole("link", { name: "Completar mi perfil" })).toHaveAttribute("href", "/mi-perfil");
-    expect(screen.getByText(/no mide si el trabajo encaja/)).not.toBeVisible();
+    expect(banda).toHaveTextContent(/Score incompleto: sin histórico de competencia · sin predicción de baja\./);
+    const detalle = screen.getByText(/sin histórico de competencia: esa dimensión puntúa neutra/);
+    expect(detalle).not.toBeVisible();
 
     pulsar("Ver detalle");
-    expect(screen.getByText(/no mide si el trabajo encaja/)).toBeVisible();
+    expect(detalle).toBeVisible();
     expect(within(banda).getByRole("button", { name: "Ocultar detalle" })).toHaveAttribute("aria-expanded", "true");
   });
 
@@ -759,20 +759,30 @@ describe("RadarPage", () => {
     expect(screen.queryByRole("button", { name: "Acierto del Radar" })).not.toBeInTheDocument();
   });
 
-  it("sin perfil dice que la puntuación no mide encaje y lleva a completarlo", () => {
+  // Qué pregunta y a quién, en `pedir-tecnologias.test.tsx`.
+  it("sin perfil pide qué vende la empresa, y al guardarlo deja el foco en el Radar", async () => {
     radarState.data = { items: [tender()], signals: { ...SIGNALS_SANAS, afinidad_origen: "ninguno" } };
     renderRadar();
-
-    expect(screen.getByRole("note")).toHaveTextContent(/no mide si el trabajo encaja con lo que haces/);
-    expect(screen.getByRole("link", { name: "Completar mi perfil" })).toHaveAttribute("href", "/mi-perfil");
+    fireEvent.click(await screen.findByRole("button", { name: "guardar lo que vende" }));
+    expect(screen.getByRole("region", { name: "Radar" })).toHaveFocus();
   });
 
-  it("con el perfil caído no afirma que falte", () => {
-    const signals = { ...SIGNALS_SANAS, afinidad_origen: "ninguno" as const, perfil: "error" as const };
-    radarState.data = { items: [tender()], signals };
+  it("en «Próximas», que no puntúa, no lo pide", async () => {
+    radarState.data = { items: [tender()], signals: { ...SIGNALS_SANAS, afinidad_origen: "ninguno" } };
     renderRadar();
+    const pedir = await screen.findByRole("button", { name: "guardar lo que vende" });
+    pulsar(/^Próximas/);
+    expect(pedir).not.toBeInTheDocument();
+  });
 
-    expect(screen.queryByRole("link", { name: "Completar mi perfil" })).not.toBeInTheDocument();
+  it("con el perfil caído no afirma que falte", async () => {
+    const signals = { ...SIGNALS_SANAS, afinidad_origen: "ninguno" as const };
+    radarState.data = { items: [tender()], signals };
+    const { rerender } = renderRadar();
+    const pedir = await screen.findByRole("button", { name: "guardar lo que vende" });
+    radarState.data = { items: [tender()], signals: { ...signals, perfil: "error" } };
+    rerender(<RadarView />);
+    expect(pedir).not.toBeInTheDocument();
   });
 
   it("ofrece en el pie si la banda acierta", () => {

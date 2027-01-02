@@ -1,11 +1,10 @@
 "use client";
 
 import { useMemo } from "react";
-import { faltaPerfil } from "@/components/aviso-sin-perfil";
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
 import { useHidratado } from "@/hooks/use-hidratado";
 import { usePipelineAgenda, usePursuitMetrics } from "@/hooks/use-pursuits";
-import { useRadar } from "@/hooks/use-radar";
+import { faltaPerfil, useRadar } from "@/hooks/use-radar";
 import { useSeguimiento } from "@/hooks/use-seguimiento";
 import { useFilterParams, useFilters } from "@/lib/filters";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
@@ -125,6 +124,7 @@ export function useCosta() {
     (tuyas.length === 0 && (metricas.isPending || cargandoRadar || (sonPocas && lista.isPending)));
   const reparto = metricas.data?.oportunidades_por_estado ?? [];
   const mercado = cierres.data;
+  const sinPerfil = hidratado && faltaPerfil(radar.data?.signals);
 
   const titular =
     faltaTitular || !mercado
@@ -139,7 +139,7 @@ export function useCosta() {
           acciones: agenda.data ? accionesDeHoy(agenda.data) : 0,
           despachadaHoy: despachadas.some(({ dias }) => dias === 0),
           otras: [...paraTi, ...otras],
-          sinPerfil: faltaPerfil(radar.data?.signals),
+          sinPerfil,
           cuentaNueva: reparto.length > 0 && reparto.every(({ n }) => n === 0),
           sinAgenda: !agenda.data || enAmbito.error != null,
           conFiltros: Object.keys(ambito).length > 0,
@@ -149,6 +149,7 @@ export function useCosta() {
     hoy,
     mercado,
     titular,
+    sinPerfil,
     dias,
     /**
      * A cuántos días cierra cada una del equipo, por su id: también las ya presentadas y las

@@ -1,6 +1,5 @@
-import { faltaPerfil } from "@/components/aviso-sin-perfil";
 import { esTerminal, type PipelineAgenda, type PursuitMetrics } from "@/hooks/use-pursuits";
-import type { ScoringSignals } from "@/hooks/use-radar";
+import { faltaPerfil, type ScoringSignals } from "@/hooks/use-radar";
 import type { ScoredOpportunity } from "@/lib/api-types";
 import { formatCompactCurrency, formatDia, formatNumber } from "@/lib/utils";
 import { ponderadoDe } from "../../oportunidades/_lib/en-juego";
