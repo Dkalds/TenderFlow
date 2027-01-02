@@ -1158,14 +1158,19 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   histórico»; Dirección lo ofrece cuando todavía no hay cierres.
 - Sube un .xlsx o un .csv, o baja la plantilla. Las columnas se reconocen por su nombre
   y las que no, las elige; también dice qué significa una palabra del resultado que
-  Outvey no entiende.
+  Outvey no entiende. Con una pestaña por año se leen juntas las que tienen las mismas
+  cabeceras, y la pantalla nombra las que no se han leído.
 - Antes de guardar nada ve fila por fila cuáles se crearán, cuáles ya están, cuáles no
-  están en Outvey y a cuáles les falta un dato. Si un número de expediente es de varios
-  órganos, elige él; nunca se casa a ciegas.
+  están en Outvey, a cuáles les falta un dato y qué datos de la hoja no se guardan. Si un
+  número de expediente es de varios órganos, o el órgano no es claramente el mismo, elige
+  él; nunca se casa a ciegas.
 - Al confirmar entran con la fecha en que se presentaron y se resolvieron, y Dirección las
-  cuenta ahí. No sale ningún aviso, correo ni webhook, y queda en el registro de cambios
-  (CU-32). Lo que no entró se baja en un CSV para corregirlo.
-- Repetir la misma hoja no duplica ni cambia lo que el equipo ya tenga escrito.
+  cuenta ahí; para la probabilidad de cada etapa, solo en la de presentada. No sale ningún
+  aviso, correo ni webhook, y queda en el registro de cambios (CU-32). Las ganadas con el
+  contrato en vigor quedan a su nombre, y el aviso de que se acaba (CU-08) le llega a él.
+  Lo que no entró se baja en un CSV para corregirlo.
+- Repetir la misma hoja no duplica ni cambia lo que el equipo ya tenga escrito, tampoco si
+  la abrió desde el anuncio duplicado de otra fuente.
 - Los pesos propuestos del Radar no se mueven: no se sabe qué puntuaba aquel día.
 
 ### CU-60 — Saber cuánto tarda en pagar la administración

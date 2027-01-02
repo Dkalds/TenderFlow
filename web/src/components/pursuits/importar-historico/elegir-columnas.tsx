@@ -2,7 +2,18 @@
 
 import * as React from "react";
 import { Field } from "@/components/ui/field";
-import { CAMPOS, CLASE_SELECT, type Campo, type Columnas, type Hoja } from "./historico";
+import { CAMPOS, CLASE_SELECT, nombrarPestanas, type Campo, type Columnas, type Hoja } from "./historico";
+
+/** Las pestañas del libro que se han quedado fuera: sin decirlo, sus ofertas parecerían leídas. */
+export function PestanasSinLeer({ pestanas }: { pestanas: readonly string[] }) {
+  if (pestanas.length === 0) return null;
+  return (
+    <p className="text-tf-body max-w-prose break-words">
+      No hemos leído {nombrarPestanas(pestanas)}. Solo se juntan las que tienen las mismas columnas, hasta diez: si{" "}
+      {pestanas.length === 1 ? "esta tiene ofertas, súbela" : "alguna de estas tiene ofertas, súbela"} en otro fichero.
+    </p>
+  );
+}
 
 /** Qué columna de la hoja es cada dato. Las que se reconocen por su nombre ya vienen puestas. */
 export function ElegirColumnas({

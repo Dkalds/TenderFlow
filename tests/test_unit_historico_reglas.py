@@ -20,7 +20,7 @@ from services.historico_reglas import (
     pistas_de_enlace,
     resultado_de,
 )
-from shared.hoja_calculo import FilaDeHoja, leer_hojas
+from shared.hoja_calculo import FilaDeHoja, Pestana, leer_hojas
 from shared.public_ref import codificar_ref
 
 _HOY = date(2027, 1, 2)
@@ -28,7 +28,7 @@ _PLANTILLA = Path(__file__).parents[1] / "web/public/plantilla-historico-ofertas
 
 
 def test_la_plantilla_que_se_descarga_se_reconoce_entera() -> None:
-    [[cabecera]] = leer_hojas(_PLANTILLA.read_bytes())
+    [(_, [cabecera])] = leer_hojas(_PLANTILLA.read_bytes())
     assert list(columnas_de(cabecera.celdas).values()) == list(range(len(cabecera.celdas)))
     assert len(cabecera.celdas) == 10
 
@@ -40,11 +40,12 @@ def test_la_cabecera_se_busca_bajo_los_titulos_y_en_la_hoja_que_la_tiene() -> No
         FilaDeHoja(3, ["EXPTE.", "", "Importe con IVA", "ESTADO"]),
         FilaDeHoja(4, ["1/25", "x", "10", "Ganada", "suelta"]),
     ]
-    cabeceras, columnas, filas = cabecera_y_filas([portada, datos])
-    assert cabeceras == ["EXPTE.", "Columna 2", "Importe con IVA", "ESTADO", "Columna 5"]
+    tabla = cabecera_y_filas([Pestana("Portada", portada), Pestana("Datos", datos)])
+    assert tabla.cabeceras == ["EXPTE.", "Columna 2", "Importe con IVA", "ESTADO", "Columna 5"]
     # El importe con IVA no se toma solo: la base de Outvey es sin impuestos.
-    assert columnas == {"expediente": 0, "resultado": 3}
-    assert [fila.n for fila in filas] == [4]
+    assert tabla.columnas == {"expediente": 0, "resultado": 3}
+    assert [fila.n for _, fila in tabla.filas] == [4]
+    assert (tabla.leidas, tabla.sin_leer) == (["Datos"], ["Portada"])
 
 
 @pytest.mark.parametrize(
@@ -135,3 +136,58 @@ def test_el_organo_tolera_abreviaturas_pero_no_una_palabra_generica() -> None:
     assert not es_el_mismo_organo("Ayuntamiento", "Ayuntamiento de Getafe")
     assert not es_el_mismo_organo("Ayuntamiento de Parla", "Ayuntamiento de Getafe")
     assert not es_el_mismo_organo("Ayuntamiento de Parla", None)
+    assert es_el_mismo_organo("Ayuntamiento de Parla (Madrid)", "Ajuntament de Parla - Madrid")
+    assert es_el_mismo_organo(
+        "Diputación de Cádiz", "Presidencia de la Diputación Provincial de Cádiz"
+    )
+    assert es_el_mismo_organo("Canal de Isabel II", "CANAL DE ISABEL II, S.A.")
+    assert es_el_mismo_organo(
+        "Hospital Universitario La Paz",
+        "Servicio Madrileño de Salud - Hospital Universitario La Paz",
+    )
+
+
+@pytest.mark.parametrize(
+    ("hoja", "publicado"),
+    [
+        ("Ayuntamiento de Santiago", "Ayuntamiento de Santiago del Teide"),
+        ("Ayuntamiento de San Juan", "Ayuntamiento de San Juan de Alicante"),
+        ("Universidad de Madrid", "Universidad Politécnica de Madrid"),
+        # Sin decir qué es, lo de delante puede ser parte del topónimo.
+        ("San Juan", "Ayuntamiento de Torres de San Juan"),
+        (
+            "Ayuntamiento de Parla - Concejalía de Obras",
+            "Ayuntamiento de Getafe - Concejalía de Obras",
+        ),
+        ("Junta de Gobierno Local", "Secretaría de la Junta de Gobierno Local"),
+    ],
+)
+def test_un_organo_con_parte_del_nombre_de_otro_lo_decide_la_persona(
+    hoja: str, publicado: str
+) -> None:
+    assert not es_el_mismo_organo(hoja, publicado)
+    assert not es_el_mismo_organo(publicado, hoja)
+
+
+def test_las_pestanas_con_las_mismas_cabeceras_se_leen_juntas() -> None:
+    """Una pestaña por año: se leía la más antigua y las demás se perdían sin decirlo."""
+    titulos = ["Expte.", "Estado"]
+    tabla = cabecera_y_filas(
+        [
+            Pestana("Resumen", [FilaDeHoja(1, ["Total", "12"])]),
+            Pestana("2024", [FilaDeHoja(1, titulos), FilaDeHoja(2, ["1/24", "Ganada"])]),
+            Pestana(
+                "2025",
+                [
+                    FilaDeHoja(1, ["Ofertas de 2025"]),
+                    FilaDeHoja(2, [" EXPTE. ", "estado"]),
+                    FilaDeHoja(3, ["1/25", "Perdida", "nota suelta"]),
+                ],
+            ),
+            Pestana("Clientes", [FilaDeHoja(1, ["Expte.", "Teléfono"]), FilaDeHoja(2, ["1", "2"])]),
+            Pestana("2013", []),
+        ]
+    )
+    assert tabla.cabeceras == ["Expte.", "Estado", "Columna 3"]
+    assert [(pestana, fila.n) for pestana, fila in tabla.filas] == [("2024", 2), ("2025", 3)]
+    assert (tabla.leidas, tabla.sin_leer) == (["2024", "2025"], ["Resumen", "Clientes", "2013"])

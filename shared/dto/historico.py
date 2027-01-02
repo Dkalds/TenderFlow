@@ -48,7 +48,10 @@ class FilaHoja(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    #: Identifica la fila. Con varias pestañas juntas va corrido, y su sitio lo dice ``donde``.
     n: int
+    #: «fila 3 de «2024»», solo si se han juntado varias pestañas.
+    donde: str | None = None
     celdas: list[str]
 
 
@@ -57,6 +60,10 @@ class HojaHistorico(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    #: Las pestañas de las que salen las filas: las que tienen las mismas cabeceras. Vacía en un CSV.
+    pestanas: list[str]
+    #: Las visibles con algo escrito que se han quedado fuera.
+    pestanas_sin_leer: list[str]
     cabeceras: list[str]
     filas: list[FilaHoja]
     #: Posición de la columna de cada dato reconocido. Lo que falta lo elige la persona.
@@ -69,6 +76,8 @@ class FilaHistorico(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     n: int = Field(ge=1)
+    #: El de ``FilaHoja``: los avisos nombran la fila como la ve la persona en su libro.
+    donde: _Celda | None = None
     enlace: _Celda = ""
     expediente: _Celda = ""
     organo: _Celda = ""
@@ -114,6 +123,7 @@ class FilaRevisada(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     n: int
+    donde: str | None = None
     situacion: SituacionHistorico
     #: Por qué no se importa, o qué dato se ha completado con lo publicado.
     nota: str | None = None

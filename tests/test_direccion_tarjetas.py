@@ -803,6 +803,16 @@ class TestProbabilidadesObservadas:
         assert (etapas["submitted"].n, etapas["submitted"].observada) == (10, 40)
         assert etapas["submitted"].usada == 70
 
+    def test_lo_importado_de_una_hoja_cuenta_solo_entre_lo_presentado(self) -> None:
+        """De la hoja no consta cuántas se dejaron antes: en las demás etapas subiría la cifra."""
+        del_equipo = _cierres(2, "won") + _cierres(3, "lost") + _cierres(5, "cancelled")
+        de_la_hoja = _cierres(8, "won", importada=True) + _cierres(2, "lost", importada=True)
+        de_la_hoja += _cierres(4, "cancelled", importada=True)
+        etapas = {p.etapa: p for p in _cuadro(del_equipo + de_la_hoja).probabilidades_etapa}
+        identificada, presentada = etapas["identified"], etapas["submitted"]
+        assert (identificada.ganadas, identificada.n, identificada.observada) == (2, 10, 20)
+        assert (presentada.ganadas, presentada.n, presentada.observada) == (10, 15, 67)
+
     def test_por_debajo_del_minimo_no_se_publica(self) -> None:
         cuadro = _cuadro(_cierres(MINIMO_PROBABILIDAD - 1, "won"))
         assert all(p.observada is None for p in cuadro.probabilidades_etapa)

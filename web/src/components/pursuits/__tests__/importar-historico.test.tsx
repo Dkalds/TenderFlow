@@ -125,6 +125,7 @@ describe("importar el histórico de ofertas (CU-59)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Importar 2 ofertas" }));
     expect(await screen.findByText("Se han importado 2 ofertas")).toBeVisible();
     expect(screen.getByText("Las ganadas aparecerán en Contratos en un día.")).toBeInTheDocument();
+    expect(screen.getByText(/con el contrato en vigor quedan a tu nombre/)).toBeInTheDocument();
     expect(screen.queryByText(/siguen en curso/)).not.toBeInTheDocument();
     const ultima = enviado().at(-1)!;
     expect(ultima).toMatchObject({ confirmar: true, resultados: { Descartada: "perdida" } });
@@ -141,6 +142,36 @@ describe("importar el histórico de ofertas (CU-59)", () => {
     expect(csv[1]).toBe(
       `"4";"'=99/2020";"Cabildo";"01/01/2020";"Perdida";"En Outvey no hay ningún expediente «99/2020»."`,
     );
+  });
+
+  it("con varias pestañas dice cuáles se han leído, cuáles no y de cuál es cada fila", async () => {
+    const libro: Schemas["HojaHistorico"] = {
+      ...HOJA,
+      pestanas: ["2023", "2024"],
+      pestanas_sin_leer: ["Resumen"],
+      filas: HOJA.filas.map((fila, i) => ({ ...fila, donde: `fila 2 de «${2022 + i}»` })),
+    };
+    const enviado = abrir((body) => {
+      const revision = revisar(body);
+      return { ...revision, filas: revision.filas.map((fila, i) => ({ ...fila, donde: body.filas[i].donde })) };
+    }, libro);
+    await subir();
+    expect(await screen.findByText(/^Hemos leído 3 filas de las pestañas «2023» y «2024»\./)).toBeVisible();
+    expect(screen.getByText(/^No hemos leído la pestaña «Resumen»\./)).toBeVisible();
+
+    pulsar("Comprobar las ofertas");
+    expect(await screen.findByText("fila 2 de «2022»")).toBeVisible();
+    expect(enviado()[0].filas.map((fila) => fila.donde)).toEqual(libro.filas.map((fila) => fila.donde));
+    pulsar("Descargar las 2 que no entran");
+    await waitFor(() => expect(guardarFichero).toHaveBeenCalledOnce());
+    expect(await (guardarFichero.mock.calls[0][1] as Blob).text()).toContain('"fila 2 de «2024»";"');
+  });
+
+  it("de un CSV no nombra pestañas que no tiene", async () => {
+    abrir();
+    await subir();
+    expect(await screen.findByText(/^Hemos leído 3 filas\./)).toBeVisible();
+    expect(screen.queryByText(/pestaña/)).not.toBeInTheDocument();
   });
 
   it("sin expediente ni enlace no deja seguir y dice por qué", async () => {

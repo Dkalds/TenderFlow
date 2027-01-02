@@ -12,7 +12,7 @@ from datetime import date
 from typing import Final, NamedTuple, get_args
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-from services.dedupe import _organos_emparejables, id_evl_de_url, uuid_ficha_de_url
+from services.dedupe import id_evl_de_url, normalize_organo, uuid_ficha_de_url
 from shared.dates import es_fecha_plausible
 from shared.dto import (
     CampoHistorico,
@@ -21,7 +21,7 @@ from shared.dto import (
     PursuitWithdrawalReasonCode,
     ResultadoHistorico,
 )
-from shared.hoja_calculo import MARGEN_TITULOS, FilaDeHoja
+from shared.hoja_calculo import MARGEN_TITULOS, FilaDeHoja, Pestana
 from shared.identidad_placsp import tramos_expediente
 from shared.normalization import fold_text
 from shared.public_ref import decodificar_ref
@@ -93,26 +93,49 @@ def columnas_de(cabeceras: Sequence[str]) -> dict[CampoHistorico, int]:
     return columnas
 
 
-def cabecera_y_filas(
-    hojas: Sequence[Sequence[FilaDeHoja]],
-) -> tuple[list[str], dict[CampoHistorico, int], list[FilaDeHoja]]:
+class Tabla(NamedTuple):
+    """Las ofertas del libro, juntas aunque haya una pestaña por año."""
+
+    cabeceras: list[str]
+    columnas: dict[CampoHistorico, int]
+    #: Cada fila, con el nombre de su pestaña.
+    filas: list[tuple[str, FilaDeHoja]]
+    leidas: list[str]
+    sin_leer: list[str]
+
+
+def _titulos(celdas: Sequence[str]) -> list[str]:
+    """Para comparar cabeceras: «  EXPTE.» y «Expte.» son la misma."""
+    return [" ".join(fold_text(celda).split()) for celda in celdas]
+
+
+def cabecera_y_filas(hojas: Sequence[Pestana]) -> Tabla:
     """La fila de títulos, sus columnas reconocidas y lo que hay debajo.
 
     Es la que más columnas reconoce entre las primeras de cada hoja: encima suele ir un
     título, y el libro puede empezar por una portada. Sin ninguna, la primera fila escrita.
+    Las demás hojas se suman si tienen esos mismos títulos; las que no, en ``sin_leer``.
     """
     posibles = [
         (len(columnas_de(fila.celdas)), -h, -i)
         for h, hoja in enumerate(hojas)
-        for i, fila in enumerate(hoja[: MARGEN_TITULOS + 1])
+        for i, fila in enumerate(hoja.filas[: MARGEN_TITULOS + 1])
     ]
     _, h, i = max(posibles)
-    hoja = hojas[-h]
-    filas = list(hoja[-i + 1 :])
-    ancho = max(len(fila.celdas) for fila in hoja[-i:])
-    nombres = hoja[-i].celdas + [""] * (ancho - len(hoja[-i].celdas))
+    titulos = hojas[-h].filas[-i].celdas
+    filas: list[tuple[str, FilaDeHoja]] = []
+    leidas, sin_leer = [], []
+    for nombre, suyas in hojas:
+        primeras = [_titulos(fila.celdas) for fila in suyas[: MARGEN_TITULOS + 1]]
+        if _titulos(titulos) not in primeras:
+            sin_leer.append(nombre)
+            continue
+        leidas.append(nombre)
+        filas += [(nombre, fila) for fila in suyas[primeras.index(_titulos(titulos)) + 1 :]]
+    ancho = max([len(titulos), *(len(fila.celdas) for _, fila in filas)])
+    nombres = titulos + [""] * (ancho - len(titulos))
     cabeceras = [nombre or f"Columna {n}" for n, nombre in enumerate(nombres, start=1)]
-    return cabeceras, columnas_de(nombres), filas
+    return Tabla(cabeceras, columnas_de(nombres), filas, leidas, sin_leer)
 
 
 # ── Celdas ──────────────────────────────────────────────────────────────────
@@ -122,13 +145,13 @@ _FECHA_RE = re.compile(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?:[ T,].*)?")
 _FECHA_ISO_RE = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T].*)?")
 
 
-def _vacia(texto: str) -> bool:
+def vacia(texto: str) -> bool:
     return texto.strip().lower() in _VACIAS
 
 
 def leer_fecha(texto: str, que: str, hoy: date) -> date | None:
     """``dd/mm/aaaa`` o ISO. Una fecha que no ha llegado no es de una oferta pasada."""
-    if _vacia(texto):
+    if vacia(texto):
         return None
     if suelta := _FECHA_RE.fullmatch(texto.strip()):
         dia, mes, anio = (int(parte) for parte in suelta.groups())
@@ -150,7 +173,7 @@ def leer_fecha(texto: str, que: str, hoy: date) -> date | None:
 
 def leer_euros(texto: str, que: str) -> float | None:
     """Un importe escrito a la española, con o sin puntos de millar; también ``12345.67``."""
-    if _vacia(texto):
+    if vacia(texto):
         return None
     cifra = re.sub(r"\s|€|euros?|eur\b", "", texto, flags=re.IGNORECASE)
     if re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d+)?|\d+,\d+", cifra):
@@ -169,7 +192,7 @@ def leer_euros(texto: str, que: str) -> float | None:
 
 def leer_lote(texto: str) -> str | None:
     """El número del lote, sin ceros delante; ``None`` si la oferta era al expediente entero."""
-    if _vacia(texto) or re.search(r"sin lotes?|unico|no hay", fold_text(texto)):
+    if vacia(texto) or re.search(r"sin lotes?|unico|no hay", fold_text(texto)):
         return None
     numeros = re.findall(r"\d+", texto)
     if len(numeros) != 1:
@@ -233,7 +256,7 @@ def codigo_de_motivo(
     Sin texto, ``None``: que falte el motivo es un dato, e inventarlo ensuciaría por qué
     se pierde.
     """
-    if _vacia(texto):
+    if vacia(texto):
         return None
     codigos: tuple[PursuitOutcomeReasonCode | PursuitWithdrawalReasonCode, ...] = (
         get_args(PursuitOutcomeReasonCode)
@@ -258,7 +281,7 @@ class Pistas(NamedTuple):
 
 def pistas_de_enlace(texto: str) -> Pistas:
     """De un enlace de Outvey, de PLACSP, de la plataforma catalana o de TED, o de un id."""
-    if _vacia(texto):
+    if vacia(texto):
         return Pistas()
     ids = {texto}
     try:
@@ -283,7 +306,7 @@ _PREFIJO_EXPEDIENTE_RE = re.compile(
 
 def claves_de_expediente(texto: str) -> set[str]:
     """El número tal cual y sin el «Exp.» de delante, con sus tramos unidos con puntos."""
-    if _vacia(texto):
+    if vacia(texto):
         return set()
     variantes = {texto, _PREFIJO_EXPEDIENTE_RE.sub("", texto)}
     return {".".join(tramos) for v in variantes if (tramos := tramos_expediente(v))}
@@ -305,24 +328,34 @@ _VACIAS_ORGANO = frozenset(
 )
 
 
-def _palabras(organo: str) -> set[str]:
-    palabras = re.findall(r"[a-z0-9]+", fold_text(organo))
-    return {_ABREVIATURAS.get(p, p) for p in palabras} - _VACIAS_ORGANO - {""}
+#: Las que llevan detrás el nombre que las distingue. «Junta» no: hay una de gobierno en cada sitio.
+_ENTIDADES = frozenset(
+    {"ayuntamiento", "diputacion", "universidad", "comunidad", "gobierno", "generalitat"}
+    | {"ministerio", "cabildo", "consorcio", "mancomunidad", "hospital"}
+)
+
+
+def _palabras(organo: str | None) -> list[str]:
+    nombre = (normalize_organo(organo) or "").replace("diputacion provincial", "diputacion")
+    palabras = [_ABREVIATURAS.get(p, p) for p in re.findall(r"[a-z0-9]+", nombre)]
+    return [p for p in palabras if p and p not in _VACIAS_ORGANO]
 
 
 def parecido_de_organo(hoja: str, publicado: str | None) -> float:
     """De 0 a 1, cuánto se parecen los dos nombres: para ordenar, no para decidir."""
-    unas, otras = _palabras(hoja), _palabras(publicado or "")
+    unas, otras = set(_palabras(hoja)), set(_palabras(publicado))
     return len(unas & otras) / len(unas | otras) if unas and otras else 0.0
 
 
 def es_el_mismo_organo(hoja: str, publicado: str | None) -> bool:
-    """El mismo nombre, o uno entero dentro del otro («Junta de Gobierno del Ayto. de X»).
+    """El mismo nombre, o con una unidad suya delante («Junta de Gobierno del Ayto. de X»).
 
-    Con el número de expediente ya igual. Una sola palabra en común no basta: «Ayuntamiento»
-    está dentro de miles.
+    Con el número de expediente ya igual. Lo que sobra detrás o en medio es otro órgano:
+    Santiago no es Santiago del Teide, ni la Universidad de Madrid la Politécnica.
     """
-    if _organos_emparejables(hoja) & _organos_emparejables(publicado):
-        return True
-    unas, otras = _palabras(hoja), _palabras(publicado or "")
-    return min(len(unas), len(otras)) >= 2 and (unas <= otras or otras <= unas)
+    corta, larga = sorted((_palabras(hoja), _palabras(publicado)), key=len)
+    if not corta:
+        return False
+    return set(corta) == set(larga) or (
+        len(corta) >= 2 and corta[0] in _ENTIDADES and larga[-len(corta) :] == corta
+    )

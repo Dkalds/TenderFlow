@@ -29,6 +29,11 @@ MARGEN_TITULOS: Final = 20
 MAX_COLUMNAS: Final = 60
 MAX_CELDA: Final = 1_000
 _MAX_HOJAS = 10
+#: El tope de Excel para el nombre de una pestaña.
+_MAX_NOMBRE = 31
+#: Letras entre todas las celdas, las que caben en un CSV. Excel guarda un texto una vez y lo
+#: cita en cada celda: sin este tope, un fichero de 99 KB salía como más de un giga.
+_MAX_TEXTO = MAX_BYTES
 _MAX_DESCOMPRIMIDO = 40 * 1024 * 1024
 _MAX_MEMORIA_BYTES = 512 * 1024 * 1024
 _ESPERA_SEGUNDOS = 20
@@ -54,8 +59,15 @@ class FilaDeHoja(NamedTuple):
     celdas: list[str]
 
 
-def leer_hojas(datos: bytes) -> list[list[FilaDeHoja]]:
-    """Las hojas visibles, cada una con sus filas no vacías. Un CSV es una sola hoja."""
+class Pestana(NamedTuple):
+    """Una hoja visible con algo escrito. Sin filas, es una que no se llegó a abrir."""
+
+    nombre: str
+    filas: list[FilaDeHoja]
+
+
+def leer_hojas(datos: bytes) -> list[Pestana]:
+    """Las hojas visibles, cada una con sus filas no vacías. Un CSV es una sola, sin nombre."""
     if len(datos) > MAX_BYTES:
         raise HojaDemasiadoGrandeError(
             f"El fichero pasa de {MAX_BYTES // 1024 // 1024} MB. Quita las imágenes y las hojas que sobren."
@@ -64,8 +76,8 @@ def leer_hojas(datos: bytes) -> list[list[FilaDeHoja]]:
         raise HojaIlegibleError(
             "Es un Excel antiguo (.xls) o con contraseña. Guárdalo como .xlsx sin contraseña o como CSV."
         )
-    hojas = _hojas_de_xlsx(datos) if datos.startswith(_ZIP) else [_filas_de_csv(datos)]
-    if not any(hojas):
+    hojas = _hojas_de_xlsx(datos) if datos.startswith(_ZIP) else [Pestana("", _filas_de_csv(datos))]
+    if not any(hoja.filas for hoja in hojas):
         raise HojaIlegibleError("El fichero no tiene ninguna fila escrita.")
     return hojas
 
@@ -120,7 +132,7 @@ def _filas_de_csv(datos: bytes) -> list[FilaDeHoja]:
 # ── XLSX ────────────────────────────────────────────────────────────────────
 
 
-def _hojas_de_xlsx(datos: bytes) -> list[list[FilaDeHoja]]:
+def _hojas_de_xlsx(datos: bytes) -> list[Pestana]:
     try:
         proceso = subprocess.run(
             [sys.executable, "-m", "shared.hoja_calculo"],
@@ -139,7 +151,10 @@ def _hojas_de_xlsx(datos: bytes) -> list[list[FilaDeHoja]]:
         raise (HojaDemasiadoGrandeError if respuesta["grande"] else HojaIlegibleError)(
             respuesta["error"]
         )
-    return [[FilaDeHoja(int(n), celdas) for n, celdas in hoja] for hoja in respuesta["hojas"]]
+    return [
+        Pestana(nombre, [FilaDeHoja(int(n), celdas) for n, celdas in filas])
+        for nombre, filas in respuesta["hojas"]
+    ]
 
 
 def _texto_de_celda(valor: object) -> str:
@@ -153,7 +168,7 @@ def _texto_de_celda(valor: object) -> str:
     return str(valor)
 
 
-def _leer_xlsx(datos: bytes) -> list[list[FilaDeHoja]]:
+def _leer_xlsx(datos: bytes) -> list[Pestana]:
     import zipfile
 
     # ``openpyxl`` solo lo usa si está, y reserva memoria por hilo al importarse.
@@ -174,15 +189,25 @@ def _leer_xlsx(datos: bytes) -> list[list[FilaDeHoja]]:
         openpyxl.load_workbook(io.BytesIO(datos), read_only=True, data_only=True)
     ) as libro:
         visibles = [hoja for hoja in libro.worksheets if hoja.sheet_state == "visible"]
-        return [
-            list(
-                _con_algo(
-                    [_texto_de_celda(valor) for valor in fila]
-                    for fila in hoja.iter_rows(max_col=MAX_COLUMNAS, values_only=True)
-                )
-            )
-            for hoja in visibles[:_MAX_HOJAS]
-        ]
+        escrito = sum(len(hoja.title) for hoja in visibles)
+        pestanas: list[Pestana] = []
+        for hoja in visibles[:_MAX_HOJAS]:
+            # El tamaño que declara la hoja puede ser falso, y ``openpyxl`` corta ahí.
+            hoja.reset_dimensions()
+            filas: list[FilaDeHoja] = []
+            for fila in _con_algo(
+                [_texto_de_celda(valor) for valor in fila]
+                for fila in hoja.iter_rows(max_col=MAX_COLUMNAS, values_only=True)
+            ):
+                escrito += sum(len(celda) for celda in fila.celdas)
+                if escrito > _MAX_TEXTO:
+                    raise HojaDemasiadoGrandeError(
+                        "El Excel tiene demasiado texto. Deja solo las columnas de las ofertas."
+                    )
+                filas.append(fila)
+            if filas:
+                pestanas.append(Pestana(hoja.title[:_MAX_NOMBRE], filas))
+        return pestanas + [Pestana(hoja.title[:_MAX_NOMBRE], []) for hoja in visibles[_MAX_HOJAS:]]
 
 
 if __name__ == "__main__":

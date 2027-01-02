@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -41,7 +42,7 @@ def _con_sus_columnas(hoja: dict[str, Any], **extra: int) -> list[dict[str, Any]
     """Lo que hace la pantalla: cada celda, al dato de su columna."""
     columnas = hoja["columnas"] | extra
     return [
-        {"n": fila["n"]}
+        {"n": fila["n"], "donde": fila["donde"]}
         | {campo: fila["celdas"][i] for campo, i in columnas.items() if i < len(fila["celdas"])}
         for fila in hoja["filas"]
     ]
@@ -193,6 +194,11 @@ def test_cu59_importar_no_avisa_de_lo_que_ya_habia_pasado(client, api_db):
     hoy = datetime.now(UTC).date()
     vence = hoy + timedelta(days=150)
     sembrar_licitacion("GANADA-1", "Mantenimiento", estado="ADJ", fecha_fin=vence.isoformat())
+    # Sin fecha de fin publicada: sale de la adjudicación y la duración.
+    dura = {"duracion_valor": 24, "duracion_unidad": "MON"}
+    sembrar_licitacion("GANADA-2", "Soporte", estado="ADJ", **dura)
+    _adjudicar("GANADA-2", hoy.isoformat(), 50_000)
+    sembrar_licitacion("ACABADA-1", "Soporte", estado="ADJ", fecha_fin="2026-12-01")
     for expediente in ("PRESENTADA-1", "PROPIA-1"):
         sembrar_licitacion(expediente, "Soporte", estado="ADJ")
         _adjudicar(expediente, "2026-10-01", 50_000)
@@ -205,11 +211,20 @@ def test_cu59_importar_no_avisa_de_lo_que_ya_habia_pasado(client, api_db):
         | organo,
         {"n": 3, "expediente": "PRESENTADA-1", "resultado": "presentada"} | organo,
         {"n": 4, "expediente": "PROPIA-1", "resultado": "perdida"} | organo,
+        {"n": 5, "expediente": "GANADA-2", "resultado": "ganada"} | organo,
+        {"n": 6, "expediente": "ACABADA-1", "resultado": "ganada", "fecha_resultado": "2/10/2026"}
+        | organo,
     ]
 
     hecha = _revisar(ana, oid, filas, confirmar=True)
 
-    assert _situaciones(hecha) == {2: "creada", 3: "creada", 4: "ya_existe"}
+    assert _situaciones(hecha) == {
+        2: "creada",
+        3: "creada",
+        4: "ya_existe",
+        5: "creada",
+        6: "creada",
+    }
     assert "Ya hay adjudicación publicada" in hecha["filas"][1]["nota"]
     # La que el equipo abrió a mano sigue avisando; la importada, no.
     avisan = {fila["licitacion_id"] for fila in PursuitRepository().open_with_award_rows()}
@@ -218,6 +233,158 @@ def test_cu59_importar_no_avisa_de_lo_que_ya_habia_pasado(client, api_db):
     sincronizar_cartera(dry_run=False)
     assert emitir_avisos_de_fin(hoy) == 0
     assert emitir_avisos_de_fin(vence - timedelta(days=60)) == 1
+    with connect_read() as c:
+        [(aviso,)] = c.execute(
+            "SELECT payload_json FROM domain_events WHERE event_type = 'pursuit.cartera_vence'"
+        ).fetchall()
+        responsables = c.execute(
+            "SELECT licitacion_id, responsible_user_id FROM pursuits WHERE status = 'won'"
+        ).fetchall()
+    assert json.loads(aviso)["destinatarios"] == [ana.user_id]
+    # De lo que ya acabó no se sabe quién lo llevó, y nadie tiene que enterarse de nada.
+    assert {tuple(fila) for fila in responsables} == {
+        ("GANADA-1", ana.user_id),
+        ("GANADA-2", ana.user_id),
+        ("ACABADA-1", None),
+    }
+
+
+def test_cu59_lo_importado_no_cambia_la_probabilidad_de_las_etapas_que_no_consta(client, api_db):
+    """CU-59 — de la hoja se sabe en qué acabó lo presentado, no cuántas se descartaron antes."""
+    for n in range(1, 11):
+        sembrar_licitacion(f"HIST-{n}", "Soporte")
+    sembrar_licitacion("HIST-NO", "No presentada")
+    ana = abrir_sesion("historico-probabilidad@example.com", client)
+    fechas = {"fecha_presentacion": "01/09/2026", "fecha_resultado": "02/10/2026"}
+    filas = [
+        {"n": n, "enlace": f"HIST-{n}", "resultado": "ganada" if n < 9 else "perdida"} | fechas
+        for n in range(1, 11)
+    ]
+    filas.append({"n": 11, "enlace": "HIST-NO", "resultado": "no presentada"} | fechas)
+    hecha = _revisar(ana, ana.organization_id, filas, confirmar=True)
+    assert set(_situaciones(hecha).values()) == {"creada"}
+
+    cuadro = exigir(ana.get("/pursuits/direccion", params={"organization_id": ana.organization_id}))
+
+    *antes, presentada = cuadro["probabilidades_etapa"]
+    assert presentada["etapa"] == "submitted"
+    assert (presentada["n"], presentada["ganadas"], presentada["observada"]) == (10, 8, 80)
+    assert {(p["n"], p["ganadas"], p["observada"]) for p in antes} == {(0, 0, None)}
+
+
+def test_cu59_la_que_se_abrio_desde_un_duplicado_ya_esta(client, api_db):
+    """CU-59 — el anuncio de TED y el expediente son la misma oferta, y no entra dos veces."""
+    sembrar_licitacion("EXP-1", "Soporte")
+    sembrar_licitacion("ted:1-2026", "Soporte", fuente="ted")
+    ana = abrir_sesion("historico-duplicado@example.com", client)
+    pid = abrir_oportunidad(ana, "ted:1-2026")["id"]
+    with connect() as c:
+        c.execute(
+            "INSERT INTO licitaciones_duplicados "
+            "(licitacion_id, canonical_id, clave_match, confianza, status) "
+            "VALUES ('ted:1-2026', 'EXP-1', 'expediente', 1.0, 'confirmed')"
+        )
+    fila = {"n": 2, "enlace": "EXP-1", "resultado": "perdida", "fecha_resultado": "2/10/2026"}
+    fila["fecha_presentacion"] = "1/9/2026"
+
+    [revisada] = _revisar(ana, ana.organization_id, [fila], confirmar=True)["filas"]
+
+    assert (revisada["situacion"], revisada["pursuit_id"]) == ("ya_existe", pid)
+    assert _cuantos("pursuits") == 1
+
+
+def test_cu59_varios_lotes_de_un_expediente_que_no_los_publica(client, api_db):
+    """CU-59 — solo cabe una oferta por el expediente entero: cuál, lo dice la persona."""
+    sembrar_licitacion("SIN-LOTES", "No constan sus lotes")
+    ana = abrir_sesion("historico-sin-lotes@example.com", client)
+    perdida = {"enlace": "SIN-LOTES", "resultado": "perdida"}
+    perdida |= {"fecha_presentacion": "1/9/2026", "fecha_resultado": "2/10/2026"}
+    filas: list[dict[str, Any]] = [
+        {"n": 2, "lote": "1", "precio_ofertado": "100"} | perdida,
+        {"n": 3, "lote": "2", "precio_ofertado": "200"} | perdida,
+    ]
+
+    hecha = _revisar(ana, ana.organization_id, filas, confirmar=True)
+    assert [(f["situacion"], f["nota"]) for f in hecha["filas"]] == [
+        (
+            "dato",
+            "No constan los lotes de este expediente y solo cabe una oferta por él entero. "
+            "Deja en la hoja una sola fila suya.",
+        )
+    ] * 2
+    assert _cuantos("pursuits") == 0
+
+    # Con una sola no hay nada que decidir, y la misma dos veces sigue siendo una repetida.
+    hecha = _revisar(ana, ana.organization_id, [filas[1], filas[1] | {"n": 4}], confirmar=True)
+    assert _situaciones(hecha) == {3: "creada", 4: "repetida"}
+    assert hecha["filas"][0]["precio_ofertado_eur"] == 200
+    assert "No constan sus lotes" in hecha["filas"][0]["nota"]
+
+
+def test_cu59_lo_que_trae_la_hoja_y_no_se_guarda_se_dice_en_su_fila(client, api_db):
+    """CU-59 — cada fase guarda unos datos: los que sobran no se pierden callando."""
+    for expediente in ("PERDIDA", "VIVA", "GANADA", "EN-CURSO"):
+        sembrar_licitacion(expediente, "Soporte")
+    ana = abrir_sesion("historico-sobra@example.com", client)
+    todo = {"fecha_presentacion": "1/9/2026", "fecha_resultado": "2/10/2026"}
+    todo |= {"importe_adjudicado": "1.000,00", "motivo": "Precio"}
+    resultados = {
+        "PERDIDA": "perdida",
+        "VIVA": "presentada",
+        "GANADA": "ganada",
+        "EN-CURSO": "en preparación",
+    }
+    filas: list[dict[str, Any]] = [
+        {"n": n, "enlace": enlace, "resultado": resultado} | todo
+        for n, (enlace, resultado) in enumerate(resultados.items(), start=2)
+    ]
+
+    previa = _revisar(ana, ana.organization_id, filas)
+
+    assert [fila["nota"] for fila in previa["filas"]] == [
+        "Con ese resultado no se guarda el importe adjudicado.",
+        "Con ese resultado no se guarda la fecha del resultado, el importe adjudicado ni el motivo.",
+        None,
+        "Con ese resultado no se guarda la fecha de presentación, la fecha del resultado, "
+        "el importe adjudicado ni el motivo.",
+    ]
+    # Un guion no es un dato que se pierda.
+    vacia = _revisar(ana, ana.organization_id, [filas[0] | {"importe_adjudicado": "-"}])
+    assert vacia["filas"][0]["nota"] is None
+
+
+def test_cu59_un_libro_con_una_pestana_por_ano_entra_entero(client, api_db):
+    """CU-59 — se juntan las que tienen las mismas cabeceras, y las demás se nombran."""
+    sembrar_licitacion("UNO", "Soporte")
+    sembrar_licitacion("DOS", "Nube")
+    libro = openpyxl.Workbook()
+    libro.active.title = "Resumen"
+    libro.active.append(["Ofertas de Ejemplo SL"])
+    cabeceras = ["Enlace", "Fecha presentación", "Fecha resultado", "Resultado"]
+    fechas = ("01/09/2026", "02/10/2026")
+    for anio, enlaces in {"2025": ["UNO"], "2026": ["DOS", "UNO"]}.items():
+        hoja = libro.create_sheet(anio)
+        hoja.append(cabeceras)
+        for enlace in enlaces:
+            hoja.append([enlace, *fechas, "Perdida"])
+    contenido = io.BytesIO()
+    libro.save(contenido)
+    ana = abrir_sesion("historico-pestanas@example.com", client)
+
+    leida = _leer(ana, contenido.getvalue(), ana.organization_id)
+    assert (leida["pestanas"], leida["pestanas_sin_leer"]) == (["2025", "2026"], ["Resumen"])
+    # El número de fila se repite en cada pestaña: la identifica uno corrido.
+    assert [(fila["n"], fila["donde"]) for fila in leida["filas"]] == [
+        (1, "fila 2 de «2025»"),
+        (2, "fila 2 de «2026»"),
+        (3, "fila 3 de «2026»"),
+    ]
+    filas = _con_sus_columnas(leida)
+    hecha = _revisar(ana, ana.organization_id, filas, confirmar=True)
+    assert _situaciones(hecha) == {1: "creada", 2: "creada", 3: "repetida"}
+    repetida = hecha["filas"][2]
+    assert repetida["donde"] == "fila 3 de «2026»"
+    assert repetida["nota"].startswith("Es la misma que la fila 2 de «2025».")
 
 
 def test_cu59_cada_lote_es_una_oferta_y_lo_dudoso_lo_decide_la_persona(client, api_db):

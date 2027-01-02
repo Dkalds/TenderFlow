@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date
 from typing import Final
@@ -27,6 +28,7 @@ from db.audit import log_event
 from db.database import now_utc_iso
 from db.repositories import historico_ofertas as repo
 from db.repositories.historico_ofertas import ExpedienteRow, OfertaPasada
+from services.cartera import fin_efectivo
 from services.dedupe import id_evl_de_url, uuid_ficha_de_url
 from services.historico_reglas import (
     DatoIlegibleError,
@@ -41,6 +43,7 @@ from services.historico_reglas import (
     parecido_de_organo,
     pistas_de_enlace,
     resultado_de,
+    vacia,
 )
 from services.organizations import alcance_resuelto
 from shared.audit_events import PURSUIT_IMPORTED
@@ -91,18 +94,28 @@ _ORIGEN: Final = "Importada del histórico de ofertas."
 
 
 def leer_historico(datos: bytes) -> HojaHistorico:
-    """La hoja que se acaba de subir, con las columnas que se reconocen por su nombre."""
-    cabeceras, columnas, filas = cabecera_y_filas(leer_hojas(datos))
-    if not filas:
+    """El libro que se acaba de subir, con las columnas que se reconocen por su nombre."""
+    tabla = cabecera_y_filas(leer_hojas(datos))
+    if not tabla.filas:
         raise HojaIlegibleError("La hoja solo tiene una fila: falta la cabecera o las ofertas.")
-    if len(filas) > MAX_FILAS:
+    if len(tabla.filas) > MAX_FILAS:
         raise HojaDemasiadoGrandeError(
-            f"La hoja pasa de {MAX_FILAS} filas. Pártela en varias y súbelas una a una."
+            f"Hay más de {MAX_FILAS} filas. Pártelas en varios ficheros y súbelos uno a uno."
         )
+    varias = len(tabla.leidas) > 1
     return HojaHistorico(
-        cabeceras=cabeceras,
-        columnas=columnas,
-        filas=[FilaHoja(n=fila.n, celdas=fila.celdas) for fila in filas],
+        pestanas=[nombre for nombre in tabla.leidas if nombre],
+        pestanas_sin_leer=tabla.sin_leer,
+        cabeceras=tabla.cabeceras,
+        columnas=tabla.columnas,
+        filas=[
+            FilaHoja(
+                n=corrido if varias else fila.n,
+                donde=f"fila {fila.n} de «{pestana}»" if varias else None,
+                celdas=fila.celdas,
+            )
+            for corrido, (pestana, fila) in enumerate(tabla.filas, start=1)
+        ],
     )
 
 
@@ -111,9 +124,9 @@ def importar_historico(user_id: int, body: HistoricoIn) -> RevisionHistorico:
     with alcance_resuelto(user_id, body.organization_id, write=True) as (organization_id, _):
         casadas = _casar(body.filas)
         ids = sorted({c.expediente["id_externo"] for c in casadas if c.expediente})
-        publicado = _Publicado(ids)
+        publicado = _Publicado(ids, zip(body.filas, casadas, strict=True))
         ya = repo.existentes(organization_id, ids)
-        vistas: dict[tuple[str, str | None], int] = {}
+        vistas: dict[tuple[str, str | None], str] = {}
         revisadas: list[FilaRevisada] = []
         ofertas: list[OfertaPasada] = []
         for fila, casada in zip(body.filas, casadas, strict=True):
@@ -287,8 +300,13 @@ def _dto(fila: ExpedienteRow) -> ExpedienteHistorico:
 class _Publicado:
     """Los lotes y las adjudicaciones que constan de los expedientes encontrados."""
 
-    def __init__(self, ids: Sequence[str]) -> None:
+    def __init__(self, ids: Sequence[str], filas: Iterable[tuple[FilaHistorico, _Casada]]) -> None:
         self._lotes = repo.lotes_de(ids)
+        self._pedidos: dict[str, set[str | None]] = defaultdict(set)
+        for pedida, casada in filas:
+            if casada.expediente:
+                with suppress(DatoIlegibleError):
+                    self._pedidos[casada.expediente["id_externo"]].add(leer_lote(pedida.lote))
         self._adjudicado: dict[str, dict[str | None, tuple[date | None, float | None]]] = {}
         for fila in repo.adjudicaciones_de(ids):
             self._adjudicado.setdefault(fila["licitacion_id"], {})[fila["lote_numero"]] = (
@@ -307,6 +325,10 @@ class _Publicado:
         if numero is None:
             raise DatoIlegibleError(f"Ese expediente no tiene lote {pedido}.")
         return numero, None
+
+    def varias_por_entero(self, licitacion_id: str) -> bool:
+        """La hoja trae varios lotes de un expediente que no los publica: solo cabe una oferta."""
+        return not self._lotes.get(licitacion_id) and len(self._pedidos[licitacion_id]) > 1
 
     def adjudicacion(
         self, licitacion_id: str, lote: str | None
@@ -327,13 +349,14 @@ def _revisar(
     palabras: Mapping[str, ResultadoHistorico],
     publicado: _Publicado,
     ya: Mapping[tuple[str, str | None], int],
-    vistas: dict[tuple[str, str | None], int],
+    vistas: dict[tuple[str, str | None], str],
     user_id: int,
 ) -> tuple[FilaRevisada, OfertaPasada | None]:
     """Qué se hará con la fila y, si se va a dar de alta, sus columnas."""
     encontrado = casada.expediente
     revisada = FilaRevisada(
         n=fila.n,
+        donde=fila.donde,
         situacion="crear",
         expediente=_dto(encontrado) if encontrado else None,
         candidatos=[_dto(candidato) for candidato in casada.candidatos],
@@ -356,6 +379,11 @@ def _revisar(
                 lote_numero=lote,
                 pursuit_id=ya[unidad],
             )
+        if publicado.varias_por_entero(licitacion_id):
+            raise DatoIlegibleError(
+                "No constan los lotes de este expediente y solo cabe una oferta por él entero. "
+                "Deja en la hoja una sola fila suya."
+            )
         oferta, notas = _oferta(fila, licitacion_id, lote, encontrado, palabras, publicado, user_id)
     except DatoIlegibleError as exc:
         return no("dato", str(exc))
@@ -364,10 +392,11 @@ def _revisar(
     if unidad in vistas:
         return no(
             "repetida",
-            f"Es la misma que la fila {vistas[unidad]}. Si son lotes distintos, pon cuál es cada uno.",
+            f"Es la misma que la {vistas[unidad]}."
+            + ("" if leer_lote(fila.lote) else " Si son lotes distintos, pon cuál es cada uno."),
             lote_numero=lote,
         )
-    vistas[unidad] = fila.n
+    vistas[unidad] = fila.donde or f"fila {fila.n}"
     notas = [aviso_lote, *notas] if aviso_lote else notas
     return (
         revisada.model_copy(
@@ -389,6 +418,18 @@ def _revisar(
 def _instante(fecha: date, hoy: date) -> str:
     """Como ``services.pursuits_reglas``: mediodía UTC, y hoy es «ahora»."""
     return now_utc_iso() if fecha == hoy else f"{fecha.isoformat()}T12:00:00+00:00"
+
+
+def _fin_del_contrato(encontrado: ExpedienteRow, publicado: _Publicado) -> date:
+    """La fecha que tendrá en Contratos (``contrato_de_fuente``); sin ninguna, una ya pasada."""
+    adjudicacion = publicado.adjudicacion(encontrado["id_externo"], None)
+    fin, _ = fin_efectivo(
+        fecha_fin_publicada=encontrado["fecha_fin"],
+        fecha_inicio=a_fecha(encontrado["fecha_inicio"]) or (adjudicacion and adjudicacion[0]),
+        duracion_valor=encontrado["duracion_valor"],
+        duracion_unidad=encontrado["duracion_unidad"],
+    )
+    return a_fecha(fin) or date.min
 
 
 def _oferta(
@@ -436,7 +477,9 @@ def _oferta(
 
     motivo = fila.motivo or None
     adjudicado = None
+    en_vigor = False
     if resultado == "ganada":
+        en_vigor = encontrado is not None and _fin_del_contrato(encontrado, publicado) >= hoy
         adjudicado = leer_euros(fila.importe_adjudicado, "Importe adjudicado")
         if adjudicado is None and adjudicacion and adjudicacion[1] is not None:
             adjudicado = adjudicacion[1]
@@ -446,14 +489,29 @@ def _oferta(
             motivo = motivo or "Importada del histórico, sin importe adjudicado."
     if resultado == "presentada" and adjudicacion:
         notas.append("Ya hay adjudicación publicada: ciérrala con su resultado.")
+    sobran = [
+        nombre
+        for nombre, texto, se_guarda in (
+            ("la fecha de presentación", fila.fecha_presentacion, status != "preparing"),
+            ("la fecha del resultado", fila.fecha_resultado, cerrada),
+            ("el importe adjudicado", fila.importe_adjudicado, resultado == "ganada"),
+            ("el motivo", fila.motivo, cerrada),
+        )
+        if not se_guarda and not vacia(texto)
+    ]
+    if sobran:
+        *otros, ultimo = sobran
+        lista = f"{', '.join(otros)} ni {ultimo}" if otros else ultimo
+        notas.append(f"Con ese resultado no se guarda {lista}.")
     va = presentada is not None or status == "preparing"
     conocida = presentada or cierre
     return {
         "licitacion_id": licitacion_id,
         "lote_numero": lote,
         # De lo cerrado no se sabe quién lo llevó, y contárselo a quien sube la hoja
-        # falsearía sus cifras. Lo que sigue vivo sí necesita a alguien.
-        "responsible_user_id": None if cerrada else user_id,
+        # falsearía sus cifras. Lo que sigue vivo sí necesita a alguien, también un
+        # contrato ganado: el aviso de que se acaba va a su responsable.
+        "responsible_user_id": user_id if not cerrada or en_vigor else None,
         "status": status,
         "decision": "go" if va else "no_go",
         "decision_reason": _ORIGEN,
