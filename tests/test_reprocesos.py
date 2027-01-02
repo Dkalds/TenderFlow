@@ -258,7 +258,8 @@ def test_cada_reproceso_registrado_corre_hasta_terminar(db, reproceso: Reproceso
     """El trozo real, contra el esquema real, sin nada que corregir.
 
     Los dos mensuales descargan un ZIP por trozo: con la BD vacía salen por
-    ``objetivo == 0`` antes de descargar nada. El de Hacienda lee siempre su libro.
+    ``objetivo == 0`` antes de descargar nada. El de Hacienda lee siempre su libro. El de
+    las actas espera a la noche para leer la PSCP: aquí siempre es su hora.
     """
     # Con el que tiene que ir antes, si lo hay.
     registro = tuple(r for r in REPROCESOS if r.nombre in (reproceso.despues_de, reproceso.nombre))
@@ -266,6 +267,7 @@ def test_cada_reproceso_registrado_corre_hasta_terminar(db, reproceso: Reproceso
     with (
         patch("scheduler.reprocesos.notify"),
         patch("scraper.pago_administraciones.descargar", return_value=libro.read_bytes()),
+        patch("scraper.actas_plataforma._en_horario", return_value=True),
     ):
         assert _correr(registro, rehacer=reproceso.nombre, carril=reproceso.carril)
     fila = db.get_cursor(f"reproceso_{reproceso.nombre}")
