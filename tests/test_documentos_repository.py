@@ -491,6 +491,9 @@ class TestListExtractedWithoutChunks:
         assert repo.abiertos_sin_trocear("2026-10-03T00:00:00+00:00") == 1
         assert repo.abiertos_sin_trocear("2026-10-01T00:00:00+00:00") == 0
         repo.replace_chunks(abierto, ["texto"])
+        # Uno en blanco no tendrá chunks nunca: no es un pendiente.
+        blanco = _extraido(repo, "EXP-BLANCO", " \n\t", plazo_en_dias=5)
+        _set(blanco, updated_at="2026-10-01T00:00:00+00:00")
         assert repo.abiertos_sin_trocear("2026-10-03T00:00:00+00:00") == 0
 
     def test_ni_los_troceados_ni_los_que_fallaron(self, repo):
