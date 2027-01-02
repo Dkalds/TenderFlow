@@ -10,6 +10,8 @@ import type { Schemas } from "@/lib/api-types";
 import { pursuitKeys } from "@/lib/query-keys";
 import { conProveedores } from "@/test/proveedores";
 import { callUrl, respuesta, servir } from "@/test/respuesta-api";
+// Una respuesta real de la API: `make check-api-contract` la valida contra su esquema.
+import HOJA from "@/test/fixtures/historico-lectura.json";
 
 const guardarFichero = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/export", async (importOriginal) => ({
@@ -26,15 +28,6 @@ vi.mock("@/hooks/use-organization", async (importOriginal) => ({
 type Entrada = Schemas["HistoricoIn"];
 type Revisada = Schemas["FilaRevisada"];
 
-const HOJA: Schemas["HojaHistorico"] = {
-  cabeceras: ["Nº Exp.", "Organismo", "Cuándo", "Estado"],
-  columnas: { expediente: 0, organo: 1, resultado: 3 },
-  filas: [
-    { n: 2, celdas: ["23/2024", "Ayto. de Getafe", "12/03/2024", "Ganada"] },
-    { n: 3, celdas: ["7/2024", "Diputación", "02/05/2024", "Descartada"] },
-    { n: 4, celdas: ["=99/2020", "Cabildo", "01/01/2020", "Perdida"] },
-  ],
-};
 const expediente = (id: string, organo: string) => ({
   licitacion_id: id,
   expediente: id,

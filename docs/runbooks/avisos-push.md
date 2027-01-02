@@ -31,7 +31,7 @@ Sin la clave, Mi perfil › Avisos no ofrece nada y la API no intenta enviar.
 openssl rand -base64 32 | tr '+/' '-_' | tr -d '='
 ```
 
-Son 43 caracteres. Ponlos en Render, servicio `tenderflow-api` → *Environment*, como
+Son 43 caracteres. Ponlos en Render, servicio `TenderFlow` (la API) → *Environment*, como
 `VAPID_PRIVATE_KEY`, y guarda una copia en el gestor de contraseñas. No van en GitHub
 Actions ni en Vercel: la pública se calcula de ella y la web la pide a la API. Con una
 clave a medio copiar la API no arranca y lo dice.

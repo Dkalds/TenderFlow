@@ -729,6 +729,13 @@
       "status": "200"
     },
     {
+      "fixture": "historico-lectura.json",
+      "method": "POST",
+      "path": "/api/v1/pursuits/historico/lectura",
+      "kind": "response",
+      "status": "200"
+    },
+    {
       "fixture": "licitacion-licitadores.json",
       "method": "GET",
       "path": "/api/v1/licitaciones/{id_externo}/licitadores",
