@@ -1464,6 +1464,7 @@ def entrenar(
         nombre_modelo,
         valid_final,
         por_fold[-1]["mae_p50"],
+        por_fold[-1]["mae_baseline"],
         filas=prep.filas,
         fechas_label=fechas_label,
         cat_mask=cat_mask,
@@ -1510,6 +1511,7 @@ def _comparar_con_activa(
     nombre_modelo: str,
     valid: list[FilaDataset],
     mae_candidato: float,
+    mae_baseline: float,
     *,
     filas: list[FilaDataset],
     fechas_label: Mapping[str, str],
@@ -1517,7 +1519,7 @@ def _comparar_con_activa(
     hiper: _Hiper,
     halflife: float,
 ) -> dict[str, float | int | str | None]:
-    """MAE de la versión activa y del candidato sobre los **mismos** expedientes.
+    """MAE de la activa, del candidato y del baseline sobre los **mismos** expedientes.
 
     El gate comparaba cada versión contra el baseline, y cada una con sus
     propios folds: un candidato podía pasar siendo peor que lo que ya se sirve.
@@ -1572,6 +1574,8 @@ def _comparar_con_activa(
                 0.50, fold.X_train, fold.y_train, fold.pesos_train, fold.cat_mask, hiper
             )
             mae_candidato = _mae_p50(est.predict(fold.X_valid).tolist(), valid)
+            media = float(fold.y_train.mean())
+            mae_baseline = _mae_p50([_baseline(f, media) for f in valid], valid)
         mae_activa = _mae_p50([p.p50 for p in modelo.predict(valid)], valid)
     except FeatureSchemaMismatch:
         return {"comparacion_activa": "otro_layout_de_features"}
@@ -1586,6 +1590,8 @@ def _comparar_con_activa(
         "n_comparacion_activa": len(valid),
         "mae_p50_activa": round(mae_activa, 5),
         "mae_p50_candidato": round(mae_candidato, 5),
+        # No es el ``mae_baseline`` del entrenamiento, que es la media de los folds.
+        "mae_baseline_activa": round(mae_baseline, 5),
         "mejora_sobre_activa": round(1.0 - mae_candidato / mae_activa, 5) if mae_activa else None,
     }
 

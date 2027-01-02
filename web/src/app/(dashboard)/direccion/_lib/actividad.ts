@@ -35,6 +35,7 @@ const VERBO: Record<string, string> = {
   "pursuit.costs_updated": "actualizó el coste de la oferta de",
   obligacion_contrato: "actualizó las obligaciones del contrato de",
   pregunta_organo: "actualizó las preguntas al órgano de",
+  recurso_adjudicacion: "actualizó el recurso contra la adjudicación de",
 };
 
 const VERBO_RESULTADO: Record<string, string> = {

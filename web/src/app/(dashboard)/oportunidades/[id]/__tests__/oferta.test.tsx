@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { conPantalla } from "@/test/pantalla";
+import PENDIENTE from "@/test/fixtures/pursuit-adjunto-revision.json";
 import { respuesta } from "@/test/respuesta-api";
 
 vi.mock("next/navigation", async (importOriginal) => ({
@@ -169,6 +170,143 @@ describe("Oferta", TEST_LENTO, () => {
     montar();
     await pulsar("Abrir el control de entrega");
     expect(await screen.findByLabelText("Horas de preventa", {}, DESCARGA)).toBeInTheDocument();
+  });
+
+  describe("Revisar documento (CU-64)", () => {
+    const CITA = { documento_id: 3, page_number: 14, quote: "no excederá de 20 páginas", ocr: false };
+    const revision = (cambios: object = {}) => ({ ...PENDIENTE, estado: "hecha", paginas: 24, ...cambios });
+    const hallazgo = (gravedad: string, titulo: string, cambios: object = {}) => ({
+      comprobacion: "sobre",
+      gravedad,
+      titulo,
+      detalle: "Revísalo antes de firmar.",
+      citas: [],
+      mas: 0,
+      pliego: [],
+      ...cambios,
+    });
+    const control = (documento: object | null, cambios: object = {}) => ({
+      ...CONTROL,
+      ia_documentos: false,
+      adjuntos: [
+        { id: 8, nombre: "sobre-c.pdf", documento: null },
+        { id: 9, nombre: "memoria.pdf", documento },
+      ],
+      ...cambios,
+    });
+    const abrir = async () => {
+      await pulsar(/^Revisar documento/);
+      return screen.getByRole("region", { name: "Revisar documento" });
+    };
+    const REVISION = "/api/v1/pursuits/adjuntos/9/revision";
+
+    it("pide la revisión del documento elegido y avisa mientras se hace", async () => {
+      const { servidor, fetchMock } = montar({
+        api: {
+          [`GET ${FICHA}/kit/control`]: control(null),
+          [`POST ${REVISION}`]: () => {
+            servidor.api[`GET ${FICHA}/kit/control`] = control(PENDIENTE);
+            return PENDIENTE;
+          },
+        },
+      });
+      const panel = await abrir();
+      fireEvent.change(await within(panel).findByLabelText("Documento", {}, DESCARGA), { target: { value: "9" } });
+      expect(within(panel).queryByRole("checkbox")).not.toBeInTheDocument();
+      fireEvent.click(within(panel).getByRole("button", { name: "Revisar documento" }));
+      expect(await within(panel).findByText("Revisando el documento…")).toBeInTheDocument();
+      expect(cuerpos(fetchMock, "POST", REVISION)).toEqual([{ sobre: "juicio_valor", con_ia: false }]);
+      expect(within(panel).getByRole("button", { name: "Revisar documento" })).toBeDisabled();
+    });
+
+    it("enseña lo encontrado de más a menos grave, con su página, y lo que no se miró", async () => {
+      montar({
+        api: {
+          [`GET ${FICHA}/kit/control`]: control(
+            revision({
+              revisar: true,
+              hallazgos: [
+                hallazgo("exclusion", "Aparece tu precio: 85.800,00 €", {
+                  citas: [{ pagina: 12, cita: "por 85.800 euros" }],
+                  mas: 2,
+                }),
+                hallazgo("puntos", "El documento pasa de 20 páginas", { comprobacion: "extension", pliego: [CITA] }),
+              ],
+              criterios: [
+                {
+                  nombre: "Plan de trabajo",
+                  estado: "tratado",
+                  cita: { pagina: 5, cita: "El plan" },
+                  con_ia: false,
+                  pliego: CITA,
+                },
+                { nombre: "Gestión de riesgos", estado: "no_encontrado", cita: null, con_ia: false, pliego: null },
+              ],
+              sin_mirar: ["La letra y el interlineado."],
+            }),
+          ),
+        },
+      });
+      const panel = await abrir();
+      // Sin elegir, el que ya se revisó, aunque no sea el primero.
+      expect(await within(panel).findByLabelText("Documento", {}, DESCARGA)).toHaveValue("9");
+      expect(within(panel).getByText("Revísalo otra vez")).toBeInTheDocument();
+      expect(
+        within(panel)
+          .getAllByRole("heading")
+          .map((titulo) => titulo.textContent),
+      ).toEqual([
+        "Puede dejarte fuera",
+        "Puede costarte puntos",
+        "Criterios de juicio de valor",
+        "Lo que no hemos podido mirar",
+      ]);
+      expect(panel).toHaveTextContent("Tu documento · página 12: «por 85.800 euros»Y en otras 2 páginas.");
+      expect(panel).toHaveTextContent("Lo tratas en la página 5");
+      expect(panel).toHaveTextContent("No lo encontramos");
+      expect(
+        within(panel).getByRole("button", { name: "Ver la cita de Plan de trabajo en el pliego, página 14" }),
+      ).toBeInTheDocument();
+    });
+
+    it("sin hallazgos no dice que la oferta esté bien", async () => {
+      montar({ api: { [`GET ${FICHA}/kit/control`]: control(revision()) } });
+      const panel = await abrir();
+      expect(
+        await within(panel).findByText(/Eso no significa que la oferta esté bien\./, {}, DESCARGA),
+      ).toBeInTheDocument();
+    });
+
+    it("solo manda el texto a la IA si se marca, y nunca el sobre de precio", async () => {
+      const { fetchMock } = montar({
+        api: {
+          [`GET ${FICHA}/kit/control`]: control(revision(), { ia_documentos: true }),
+          [`POST ${REVISION}`]: PENDIENTE,
+        },
+      });
+      const panel = await abrir();
+      fireEvent.click(await within(panel).findByRole("checkbox", { name: /proveedor de IA/ }, DESCARGA));
+      fireEvent.change(within(panel).getByLabelText("Sobre en el que va"), { target: { value: "formulas" } });
+      expect(within(panel).queryByRole("checkbox")).not.toBeInTheDocument();
+      fireEvent.click(within(panel).getByRole("button", { name: "Revisar otra vez" }));
+      await waitFor(() => expect(cuerpos(fetchMock, "POST", REVISION)).toEqual([{ sobre: "formulas", con_ia: false }]));
+    });
+
+    it("si falla lo dice; con rol de lectura se ve el resultado, sin poder pedir otro", async () => {
+      montar({
+        rol: "viewer",
+        api: { [`GET ${FICHA}/kit/control`]: control(revision({ estado: "error", error: "El PDF está cifrado." })) },
+      });
+      const panel = await abrir();
+      expect(await within(panel).findByText("El PDF está cifrado.", {}, DESCARGA)).toBeInTheDocument();
+      expect(within(panel).queryByRole("button", { name: /^Revisar (documento|otra vez)$/ })).not.toBeInTheDocument();
+    });
+
+    it("sin adjuntos dice qué subir", async () => {
+      montar();
+      const panel = await abrir();
+      expect(await within(panel).findByText("No hay documentos que revisar.", {}, DESCARGA)).toBeInTheDocument();
+    });
   });
 
   it("presentada, ya no cuenta días y enseña con qué se presentó", async () => {

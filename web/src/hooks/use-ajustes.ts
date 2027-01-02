@@ -38,6 +38,8 @@ export const ajustesKeys = {
   claves: ["ajustes", "claves"] as const,
   clavesDeOrganizacion: (organizationId: number) => ["ajustes", "claves", "organizacion", organizationId] as const,
   notificaciones: ["ajustes", "notificaciones"] as const,
+  dispositivo: ["ajustes", "dispositivo"] as const,
+  pushAlDia: ["ajustes", "push-al-dia"] as const,
 };
 
 // ── Cuenta ──────────────────────────────────────────────────────────────────

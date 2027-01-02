@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arcoDe, cola, costa, distancia, franjas, LAMPARA, repartir, sitio, tierra } from "../faro";
+import { ABERTURA, arcoDe, cola, costa, distancia, entornar, franjas, LAMPARA, repartir, sitio, tierra } from "../faro";
 
 describe("la geometría del faro", () => {
   it("cuanto más falta para el cierre, más lejos queda, y a partir de seis semanas ya no se aleja", () => {
@@ -22,6 +22,14 @@ describe("la geometría del faro", () => {
     const [arriba, abajo] = arcoDe(0, 1);
     expect(arriba).toBeCloseTo(-abajo);
     expect(sitio(0, 100)).toEqual({ x: LAMPARA.x + 100, y: LAMPARA.y });
+  });
+
+  it("al abrirse el abanico, un punto sigue en el mismo sitio de su haz y a la misma distancia", () => {
+    const [, filo] = arcoDe(0, 1);
+    const [, entornado] = arcoDe(0, 1, 0.216);
+    const { x, y } = entornar(sitio(filo, 300), Math.sin(0.216) / Math.sin(ABERTURA));
+    expect(x).toBeCloseTo(sitio(entornado, 300).x);
+    expect(y).toBeCloseTo(sitio(entornado, 300).y);
   });
 
   it("los puntos con el mismo plazo se separan y ninguno se sale de su haz", () => {

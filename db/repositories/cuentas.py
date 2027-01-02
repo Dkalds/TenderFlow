@@ -1611,7 +1611,9 @@ class ActividadRepository:
         append-only, así que el id ya es el orden temporal, y con la fecha dos
         eventos del mismo segundo podrían repetirse o perderse entre páginas.
         """
-        clauses = ["e.organization_id = %s"]
+        # Importar una hoja deja un evento por oferta: cientos de líneas iguales que
+        # taparían lo demás. La importación consta una vez en el registro de cambios.
+        clauses = ["e.organization_id = %s", "e.event_type <> 'pursuit.imported'"]
         params: list[object] = [organization_id]
         if antes_de_id is not None:
             clauses.append("e.id < %s")

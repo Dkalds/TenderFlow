@@ -5,15 +5,16 @@
  * qué endpoint va. Lo usan `SeguirBoton` (expedientes, empresas, CPV) y
  * `BotonSeguirOrgano`, para que en las dos sea el mismo control (ADR-031 §C).
  *
- * - **Deshabilitado mientras vuela**, para que un doble clic no encole un alta y una
- *   baja cuya carrera decide el orden de llegada.
+ * - **No responde mientras vuela**, para que un doble clic no encole un alta y una baja
+ *   cuya carrera decide el orden de llegada. Con `aria-disabled` y sin nada que se vea:
+ *   el estado nuevo ya está pintado, y atenuarlo o girar un icono sería un parpadeo.
  * - **El estado se dice con texto o con `aria-pressed`, no sólo con color.**
  * - **No propaga el clic.** Vive dentro de filas que abren algo al pulsarlas; seguir no
  *   puede abrir además la ficha.
  */
 
 import * as React from "react";
-import { Bell, BellRing, Check, Eye, EyeOff, Loader2, Plus, Star } from "lucide-react";
+import { Bell, BellRing, Check, Eye, EyeOff, Plus, Star } from "lucide-react";
 
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -56,20 +57,7 @@ interface ControlSeguirProps extends BotonNativo, AspectoSeguir {
   onAlternar: () => void;
 }
 
-function Icono({
-  icono,
-  sigue,
-  enVuelo,
-  className,
-}: {
-  icono: IconoSeguir;
-  sigue: boolean;
-  enVuelo: boolean;
-  className?: string;
-}) {
-  if (enVuelo) {
-    return <Loader2 className={cn("h-3.5 w-3.5 animate-spin", className)} aria-hidden="true" />;
-  }
+function Icono({ icono, sigue, className }: { icono: IconoSeguir; sigue: boolean; className?: string }) {
   if (icono === "estrella") {
     return <Star className={cn("h-3.5 w-3.5", sigue && "fill-current", className)} aria-hidden="true" />;
   }
@@ -122,11 +110,12 @@ export function ControlSeguir({
       // con teclado ni en táctil. El `aria-label` de arriba sí llega a todo el
       // mundo, y en la variante de texto la etiqueta ya está a la vista.
       aria-label={nombreAccesible}
-      disabled={cargando || enVuelo}
+      disabled={cargando}
+      aria-disabled={enVuelo || undefined}
       data-slot="seguir-boton"
       className={cn(piel, className)}
     >
-      <Icono icono={icono} sigue={sigue} enVuelo={enVuelo} className={clases?.icono} />
+      <Icono icono={icono} sigue={sigue} className={clases?.icono} />
       {variante === "texto" ? texto : null}
     </button>
   );

@@ -20,7 +20,11 @@ const EDITOR_AMBITO = "@/components/layout/scope-editor";
 const COMPARADOR = "@/components/comparator";
 const CIERRE_ASISTIDO = "@/components/pursuits/adjudicacion-detectada";
 const EDITOR_ETIQUETAS = "@/components/etiquetas/etiquetas-objeto";
-const BANDEJAS = ["@/components/pliego/comparacion-bandeja", "@/app/(dashboard)/radar/_components/radar-proximas"];
+const BANDEJAS = [
+  "@/components/pliego/comparacion-bandeja",
+  "@/app/(dashboard)/radar/_components/radar-proximas",
+  "@/app/(dashboard)/radar/_components/radar-subcontratas",
+];
 const PRIMEROS_PASOS = "@/app/(dashboard)/resumen/_components/primeros-pasos-banda";
 
 const PREGUNTA_NIF = "@/app/(dashboard)/resumen/_components/pregunta-nif";

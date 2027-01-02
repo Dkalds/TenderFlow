@@ -21,6 +21,7 @@ from llm.budget import IAApagada
 from llm.client import MAX_INTERNAL_QUESTION_LEN, _validate_request
 from scheduler.worker import ejecutar_puntuaciones_acta
 from services.jobs import TIPO_PUNTUACIONES_ACTA, TIPOS_A_DEMANDA, Job, JobSinReintento
+from services.normalization import normalize_company
 from services.puntuaciones_acta import (
     _MAX_ACTAS,
     _PREGUNTA_ACTA,
@@ -167,12 +168,12 @@ def test_extraer_descarga_solo_las_actas_y_pide_al_modelo_las_paginas_con_tabla(
         "licitacion_id": _LIC,
         "model": _MODELO,
         "keywords": ("puntuación", "total"),
-        "max_tokens": 4000,
+        "max_tokens": 8000,
     }
 
 
-def test_extraer_una_cita_inventada_tira_solo_su_fila(entorno: _Entorno) -> None:
-    entorno.llamar.return_value = _respuesta(ASAP="ASAP GLOBAL SOLUTION S.L. 30 5 70 105")
+def test_extraer_un_licitador_que_no_consta_tira_solo_su_fila(entorno: _Entorno) -> None:
+    entorno.llamar.return_value = _respuesta().replace("ASAP GLOBAL SOLUTION", "XXXX SOLUCIONES")
 
     assert _extraer() == "ok"
     assert {f["licitador_normalizado"] for f in entorno.guardado()["filas"]} == {
@@ -180,14 +181,22 @@ def test_extraer_una_cita_inventada_tira_solo_su_fila(entorno: _Entorno) -> None
     }
 
 
-_INVENTADA = "XXXX SOLUCIONES S.L. 99 99 99 99"
+def test_extraer_entiende_una_coma_decimal_sin_comillas(entorno: _Entorno) -> None:
+    """«"total": 77,54» no es JSON, y el modelo lo escribe así al copiar la cifra del acta."""
+    entorno.llamar.return_value = _respuesta().replace('"77,54"', "77,54")
+
+    assert _extraer() == "ok"
+    assert 77.54 in {f["puntos"] for f in entorno.guardado()["filas"]}
+
+
+_NADIE_CONSTA = _respuesta().replace("ASAP", "XXXX").replace("ADELANTE", "YYYY")
 
 
 @pytest.mark.parametrize(
     ("respuesta", "detalle"),
     [
-        pytest.param(_respuesta(ASAP=_INVENTADA, ADELANTE=_INVENTADA), "cita", id="sin_citas"),
-        pytest.param('```json\n{"lotes": []}\n```', "no encontró una tabla", id="sin_lotes"),
+        pytest.param(_NADIE_CONSTA, "cita", id="sin_citas"),
+        pytest.param('```json\n{"lotes": []}\n```', "no encontró quién", id="sin_lotes"),
     ],
 )
 def test_extraer_sin_ninguna_fila_que_valga_es_sin_tabla(
@@ -264,6 +273,118 @@ def test_extraer_relectura_con_algo_nuevo_vuelve_a_llamar_al_llm(
 
     entorno.llamar.assert_called_once()
     assert entorno.guardado()["model"] == _MODELO
+
+
+# ── Con los nombres ya publicados por el portal ──────────────────────────────
+
+_FICHA_DEL_PORTAL = 99
+
+
+def _del_portal(*nombres: str) -> list[dict[str, Any]]:
+    """Lo que ``scraper.actas_plataforma`` guarda de una ficha vasca: nombre y lote, sin cifras."""
+    return [
+        {
+            "lote_numero": "652036",
+            "licitador_nombre": nombre,
+            "licitador_normalizado": normalize_company(nombre),
+            "criterio": None,
+            "puntos": None,
+            "oferta": None,
+            "documento_id": _FICHA_DEL_PORTAL,
+            "cita": f"LOTE 1 · {nombre}",
+        }
+        for nombre in nombres
+    ]
+
+
+_DOS = ("ADELANTE SERVICIOS INFORMATICOS SL", "ASAP GLOBAL SOLUTION SL")
+
+
+@pytest.mark.parametrize(
+    ("publicados", "modelo", "guarda_el"),
+    [
+        (_DOS, _MODELO, "modelo"),
+        # El acta se deja a uno que el portal publicó: lo del portal no se pierde.
+        ((*_DOS, "TERCERA SL"), "euskadi", "portal"),
+        # El acta trae tantos como el portal, pero no son los mismos.
+        ((_DOS[0], "TERCERA SL"), "euskadi", "portal"),
+    ],
+)
+def test_lo_que_publica_el_portal_solo_se_cambia_por_algo_mejor(
+    entorno: _Entorno, publicados: tuple[str, ...], modelo: str, guarda_el: str
+) -> None:
+    filas = _del_portal(*publicados)
+    entorno.repo.get_extraccion.return_value = _previa(status="ok", model="euskadi")
+    entorno.repo.list_puntuaciones.return_value = filas
+    # La ficha del portal es también un documento ``acta``, y no se le pregunta al modelo.
+    ficha = {**paginas()[0], "documento_id": _FICHA_DEL_PORTAL, "texto": "FICHA DEL PORTAL"}
+    entorno.docs.list_pages_by_licitacion.return_value = [ficha, *paginas()]
+
+    assert _extraer() == "ok"
+
+    enviadas = entorno.llamar.call_args.args[1]
+    assert _FICHA_DEL_PORTAL not in {pagina["documento_id"] for pagina in enviadas}
+    guardado = entorno.guardado()
+    assert (guardado["status"], guardado["model"]) == ("ok", modelo)
+    # La ficha más el acta: ya no vuelve a la cola de noche.
+    assert guardado["documentos_leidos"] == 2
+    if guarda_el == "portal":
+        assert guardado["filas"] == filas
+    else:
+        # El «LOTE 1» del acta es el 652036 de la base.
+        assert {f["lote_numero"] for f in guardado["filas"]} == {"652036"}
+        assert any(f["puntos"] == 100.0 for f in guardado["filas"])
+
+
+@pytest.mark.parametrize("numero", ["1", "652036"], ids=["sin_portal", "con_el_lote_del_portal"])
+@pytest.mark.parametrize(
+    ("ofertas", "adjudicado", "esperadas"),
+    [
+        ((100_000, 110_000), 100_000.0, [100_000.0, 110_000.0]),
+        # Está en la cita, pero es la columna con IVA.
+        ((121_000, 133_100), 100_000.0, [None, None]),
+        ((100_000, 110_000), None, [None, None]),
+    ],
+    ids=["cuadra", "con_iva", "sin_importe_adjudicado"],
+)
+def test_la_oferta_que_lee_el_modelo_se_contrasta_con_lo_adjudicado(
+    entorno: _Entorno,
+    numero: str,
+    ofertas: tuple[int, int],
+    adjudicado: float | None,
+    esperadas: list[float | None],
+) -> None:
+    citas = (
+        "ALFA SISTEMAS S.L. 100.000,00 € 121.000,00 € 90,00 puntos",
+        "BETA DATOS S.L. 110.000,00 € 133.100,00 € 80,00 puntos",
+    )
+    texto = "LOTE 1 Puntuación total sobre 100 puntos\n" + "\n".join(citas)
+    entorno.docs.list_pages_by_licitacion.return_value = [{**paginas()[0], "texto": texto}]
+    filas = [
+        {
+            "licitador": cita.split(" S.L.")[0],
+            "total": total,
+            "oferta": oferta,
+            "cita": cita,
+            "pagina": paginas()[0]["page_number"],
+            "documento_id": 1,
+        }
+        for cita, total, oferta in zip(citas, (90, 80), ofertas, strict=True)
+    ]
+    entorno.llamar.return_value = json.dumps({"lotes": [{"lote": "LOTE 1", "filas": filas}]})
+    entorno.repo.lotes_del_expediente.return_value = [
+        {"numero": numero, "titulo": None, "adjudicado": adjudicado}
+    ]
+    if numero != "1":
+        entorno.repo.get_extraccion.return_value = _previa(status="ok", model="euskadi")
+        entorno.repo.list_puntuaciones.return_value = _del_portal("ALFA SISTEMAS", "BETA DATOS")
+
+    assert _extraer() == "ok"
+
+    guardadas = entorno.guardado()["filas"]
+    assert [(f["lote_numero"], f["puntos"], f["oferta"]) for f in guardadas] == [
+        (numero, total, oferta) for total, oferta in zip((90.0, 80.0), esperadas, strict=True)
+    ]
 
 
 def _acta(status: str, *, sin_publicar: bool = False, tipo: str = "acta") -> dict[str, Any]:
@@ -430,7 +551,7 @@ def test_el_temporizador_del_tope_se_cancela_siempre(
 def test_la_pregunta_cabe_en_el_cliente_y_pide_lo_acordado() -> None:
     assert len(_PREGUNTA_ACTA) <= MAX_INTERNAL_QUESTION_LEN
     _validate_request(_PREGUNTA_ACTA, [], settings.PLIEGO_FACTS_MODEL, mode="extraction")
-    pedido = ["excluida", "cita", "literal", "300", "pagina", "documento_id", '{"lotes": []}']
+    pedido = ["excluida", "cita", "literal", "400", "SIN IVA", "pagina", "documento_id"]
     assert [p for p in pedido if p not in _PREGUNTA_ACTA] == []
 
 

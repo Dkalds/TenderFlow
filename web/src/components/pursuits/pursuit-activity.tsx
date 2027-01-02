@@ -46,6 +46,7 @@ interface Cambio {
 
 const TIPO_LEGIBLE: Record<string, string> = {
   "pursuit.created": "Oportunidad abierta",
+  "pursuit.imported": "Importada del histórico de ofertas",
   "pursuit.updated": "Actualización",
   // Lo sella `services/go_no_go.py` una vez por versión de ficha del pliego.
   checklist_evaluated: "Pliego contrastado con la capacidad",
@@ -54,6 +55,7 @@ const TIPO_LEGIBLE: Record<string, string> = {
   fila_acta_confirmada: "Empresa confirmada en el acta de la mesa",
   // `db/repositories/pursuit_costs.py`. Sin importes a propósito: el historial se exporta.
   "pursuit.costs_updated": "Coste de la oferta actualizado",
+  recurso_adjudicacion: "Recurso contra la adjudicación",
 };
 
 /** Lo escribe `db/repositories/pursuits.py::KIT_EVENT_TYPE` al marcar o asignar. */

@@ -34,13 +34,15 @@ resto del scraper):
    del presupuesto LLM.
 6. **Calidad**: una vez por semana mide las fichas guardadas contra el anuncio
    oficial (``services.calidad_fichas``).
-7. **Relectura**: las fichas «a revisar» y las fallidas, si hay un segundo lector
+7. **Actas**: quién se presentó a cada contrato adjudicado y a qué precio, leído del
+   acta de la mesa (``services.puntuaciones_acta``).
+8. **Relectura**: las fichas «a revisar» y las fallidas, si hay un segundo lector
    examinado y queda medio presupuesto LLM del día y del mes.
 
 Si el extra ``[ml]`` no está instalado, la fase de embeddings se salta con un
 warning (no rompe las de fetch y chunk, que no lo necesitan).
 
-Las fases 1-4 y la 7 tienen además un tope de reloj (``PLIEGO_*_MAX_SECONDS``): lo
+Las fases 1-4, la 7 y la 8 tienen además un tope de reloj (``PLIEGO_*_MAX_SECONDS``): lo
 que no cabe se cuenta como ``aplazados`` y queda para el lote siguiente, de
 modo que una fase lenta no deja sin turno a las que van detrás.
 """
@@ -738,6 +740,77 @@ def facts_failed_systemically(counts: Mapping[str, object]) -> bool:
     return bool(counts.get("error")) and not counts.get("procesadas")
 
 
+def _run_actas_phase(limit: int, max_seconds: float | None = None) -> dict[str, int]:
+    """Lee las actas en PDF que nadie ha leído y guarda quién se presentó (fail-open por acta).
+
+    Es todo el mercado: las de los expedientes que alguien sigue van antes, por la cola
+    (``services.puntuaciones_acta.encolar_pendientes``). Como las fichas, sin que conste el
+    gasto se leen ``limit``, de una en una; con margen se suman ``PLIEGO_ACTAS_EXTRA``,
+    que se dejan para otro día al llegar a medio presupuesto, y van
+    ``PLIEGO_FETCH_HILOS`` a la vez, que es lo que se le descarga a la vez a una misma
+    plataforma.
+
+    shortcut: las actas en PDF de la PSCP solo se leen si la fase cae en su horario de
+    robots (18:00-07:00 UTC), y ``pliegos.yml`` corre de día; bajarlas en la pasada de
+    ``scraper.actas_plataforma`` si se quieren esas actas.
+    """
+    from config import settings
+    from db.repositories.puntuaciones_acta import PuntuacionesActaRepository
+    from llm.budget import LLMBudgetExceeded, queda_medio_presupuesto
+    from llm.providers import LLMAuthError, LLMModelUnavailableError
+    from scheduler.worker import registrar_colaboradores_extraccion
+    from scraper.actas_plataforma import prefijo_en_pausa
+    from services.puntuaciones_acta import EXTRACTION_VERSION, extraer_puntuaciones
+
+    registrar_colaboradores_extraccion()
+    con_margen = queda_medio_presupuesto()
+    pendientes = PuntuacionesActaRepository().actas_de_mercado(
+        extraction_version=EXTRACTION_VERSION,
+        limit=limit + (settings.PLIEGO_ACTAS_EXTRA if con_margen else 0),
+        sin_prefijo=prefijo_en_pausa(),
+    )
+    cola = deque(pendientes)
+    condicionadas = set(pendientes[limit:])
+    counts: Counter[str] = Counter()
+    cortado = threading.Event()
+    inicio = time.monotonic()
+
+    def _leer(licitacion_id: str) -> str:
+        try:
+            return extraer_puntuaciones(licitacion_id, model=settings.PLIEGO_FACTS_MODEL)
+        except LLMBudgetExceeded:
+            cortado.set()
+            return "sin_presupuesto"
+        except (LLMAuthError, LLMModelUnavailableError):
+            cortado.set()  # a las demás les pasaría lo mismo
+            return "error"
+        except Exception as exc:
+            _contar_error("actas")
+            log.warning("documentos_acta_fallida", licitacion_id=licitacion_id, error=str(exc))
+            return "error"
+
+    def _leer_cola() -> list[str]:
+        resultados = []
+        while cola and not cortado.is_set() and not _presupuesto_agotado(inicio, max_seconds):
+            try:
+                licitacion_id = cola.popleft()
+            except IndexError:  # otro hilo se llevó la última
+                break
+            if licitacion_id in condicionadas and not queda_medio_presupuesto():
+                cola.appendleft(licitacion_id)
+                break
+            resultados.append(_leer(licitacion_id))
+        return resultados
+
+    hilos = max(1, settings.PLIEGO_FETCH_HILOS) if con_margen else 1
+    with ThreadPoolExecutor(max_workers=hilos, thread_name_prefix="actas") as pool:
+        tandas = [pool.submit(contextvars.copy_context().run, _leer_cola) for _ in range(hilos)]
+        for tanda in tandas:
+            counts.update(tanda.result())
+    counts["aplazados"] = len(cola)
+    return dict(counts)
+
+
 def _run_tech_signal_phase(
     limit: int = _TECH_SIGNAL_BATCH_SIZE,
     *,
@@ -950,7 +1023,7 @@ def run() -> dict[str, Any]:
     reloj de todas menos la del resumen (PLIEGO_FETCH_MAX_SECONDS /
     PLIEGO_CHUNK_MAX_SECONDS / PLIEGO_EMBED_MAX_SECONDS /
     PLIEGO_FACTS_MAX_SECONDS / PLIEGO_TECH_SIGNAL_MAX_SECONDS /
-    PLIEGO_RELECTURA_MAX_SECONDS); las
+    PLIEGO_ACTAS_MAX_SECONDS / PLIEGO_RELECTURA_MAX_SECONDS); las
     constantes de módulo ``_FETCH_BATCH_SIZE`` etc. quedan como default de
     cada función para quien las invoque directamente (tests, backfills
     manuales) sin pasar por aquí, y sin tope de reloj.
@@ -983,6 +1056,12 @@ def run() -> dict[str, Any]:
     resumen_result = _run_resumen_pregen_phase(limit=settings.RESUMEN_PREGEN_BATCH)
     memoria_result = _run_memoria_organizacion_phase()
     calidad_result = _run_calidad_phase()
+    # Si las fichas se cortaron porque el proveedor no sirve, las actas fallarían igual.
+    actas_result = {"omitida": 1}
+    if not (facts_result.get("disabled") or facts_failed_systemically(facts_result)):
+        actas_result = _run_actas_phase(
+            limit=settings.PLIEGO_ACTAS_BATCH, max_seconds=settings.PLIEGO_ACTAS_MAX_SECONDS
+        )
     # La última: una ficha puede tardar 14 min más que el tope, y así no le quita el
     # turno a nadie.
     relectura_result = _run_relectura_phase(facts_result)
@@ -992,6 +1071,7 @@ def run() -> dict[str, Any]:
         chunk=chunk_result,
         embed=embed_result,
         facts=facts_result,
+        actas=actas_result,
         relectura=relectura_result,
         tech_signal=tech_signal_result,
         resumen_pregen=resumen_result,
@@ -1003,6 +1083,7 @@ def run() -> dict[str, Any]:
         "chunk": chunk_result,
         "embed": embed_result,
         "facts": facts_result,
+        "actas": actas_result,
         "relectura": relectura_result,
         "tech_signal": tech_signal_result,
         "resumen_pregen": resumen_result,

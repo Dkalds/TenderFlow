@@ -25,6 +25,7 @@ import {
   MessageCircleQuestion,
   MoveRight,
   PencilLine,
+  Scale,
   ScrollText,
   UserRound,
   type LucideIcon,
@@ -54,6 +55,7 @@ const ICONO: Record<string, LucideIcon> = {
   "pursuit.costs_updated": Euro,
   obligacion_contrato: ScrollText,
   pregunta_organo: MessageCircleQuestion,
+  recurso_adjudicacion: Scale,
 };
 
 /** Solo la hora: el día lo dice el encabezado del grupo. */

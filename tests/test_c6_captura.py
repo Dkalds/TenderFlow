@@ -643,6 +643,7 @@ def rutas() -> list[str]:
         "adjuntos/{attachment_id}/enlace",
         "adjuntos/{attachment_id}/descargar",
         "adjuntos/{attachment_id}/indexable",
+        "adjuntos/{attachment_id}/revision",
     ],
 )
 def test_la_estatica_va_antes_que_la_parametrica(rutas: list[str], estatica: str) -> None:

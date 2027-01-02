@@ -132,6 +132,18 @@ describe("las sesiones", () => {
     expect(within(lista).getAllByRole("listitem")).toHaveLength(8);
   });
 
+  it("de una caducada dice que aún recibe los avisos, y deja cerrarla", async () => {
+    const items = SESIONES.items?.map((una) => ({
+      ...una,
+      expires_at: una.actual ? "2999-01-01T00:00:00+00:00" : "2026-01-01T00:00:00+00:00",
+    }));
+    api.respuestas["GET /api/v1/me/sessions"] = [200, { items }];
+    montar();
+    const boton = await screen.findByRole("button", { name: "Cerrar la sesión de Safari en macOS" });
+    expect(boton.closest("li")).toHaveTextContent("Caducada, pero aún recibe tus avisos");
+    expect(screen.getByText("Esta sesión").closest("li")).not.toHaveTextContent("Caducada");
+  });
+
   it("si solo está la tuya no ofrece cerrar otras", async () => {
     api.respuestas["GET /api/v1/me/sessions"] = [200, { items: SESIONES.items?.filter((una) => una.actual) }];
     montar();

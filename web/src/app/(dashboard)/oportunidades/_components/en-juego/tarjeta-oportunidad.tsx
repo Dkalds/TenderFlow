@@ -102,16 +102,19 @@ export function TarjetaOportunidad({
   etiquetas,
   tablero,
   arrastrable = false,
+  ref,
 }: {
   pursuit: Pursuit;
   etiquetas?: readonly EtiquetaAplicada[];
   tablero: Tablero;
   arrastrable?: boolean;
+  ref?: React.Ref<HTMLElement>;
 }) {
   // Arrastrar es otra forma de moverla: se puede cuando el menú también la mueve.
   const acciones = accionesDe(pursuit, tablero);
   return (
     <PursuitCard
+      ref={ref}
       pursuit={{ ...pursuit, status: tablero.estadoDe(pursuit) }}
       etiquetas={etiquetas}
       elegida={tablero.elegidaId === pursuit.id}

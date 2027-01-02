@@ -1,7 +1,9 @@
 /**
  * Cuánto falta para poder decir cuánto ganas: un círculo por cierre, lleno si se
- * ganó, hueco si se perdió y de puntos si aún no ha llegado.
+ * ganó, hueco si se perdió y de puntos si aún no ha llegado. Y cómo traer de una
+ * vez los que la empresa ya tenía antes de llegar aquí.
  */
+import { BotonImportarHistorico } from "@/components/pursuits/importar-historico/boton";
 import { cn, formatNumber } from "@/lib/utils";
 import { enPalabras } from "../_lib/cumbre";
 import { Bloque } from "./hoja-resultado";
@@ -33,8 +35,10 @@ export function CincoCierres({ ganadas, perdidas, minimo }: { ganadas: number; p
           ? "Cada resultado que apuntes añade una capa a tu montaña."
           : `Llevas ${formatNumber(ganadas)} ${ganadas === 1 ? "ganada" : "ganadas"} y ${formatNumber(perdidas)} ${
               perdidas === 1 ? "perdida" : "perdidas"
-            }. Con menos de ${enPalabras(minimo)}, un porcentaje te engañaría.`}
+            }. Con menos de ${enPalabras(minimo)}, un porcentaje te engañaría.`}{" "}
+        Si llevas tus ofertas pasadas en una hoja de cálculo, súbelas de una vez.
       </p>
+      <BotonImportarHistorico size="sm" className="mt-3" />
     </Bloque>
   );
 }

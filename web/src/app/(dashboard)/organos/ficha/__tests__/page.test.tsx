@@ -329,6 +329,25 @@ it("al cambiar de organización no queda a la vista lo que apuntó la anterior",
   await waitFor(() => expect(screen.queryByRole("region", { name: "Tu equipo" })).toBeNull());
 });
 
+describe("cuánto tarda en pagar", () => {
+  it("dice de qué administración es la cifra, de cuándo y de dónde sale", async () => {
+    pintar(deCuenta);
+    await titulo("Aena");
+    const pago = screen.getByRole("region", { name: "Cuánto tarda en pagar" });
+    expect(pago).toHaveTextContent("32,5 días de media");
+    expect(pago).toHaveTextContent("Ayuntamiento de Getafe, octubre de 2026, Ministerio de Hacienda");
+    expect(pago).toHaveTextContent("media de toda la entidad, no de este órgano ni de un contrato");
+    expect(within(pago).getByRole("link")).toHaveAttribute("href", ficha.pagos[0].fuente_url);
+  });
+
+  it("sin dato no hay panel, ni un cero", async () => {
+    ficha.pagos = [];
+    pintar(deCuenta);
+    await titulo("Aena");
+    expect(screen.queryByText(/en pagar|días de media/)).toBeNull();
+  });
+});
+
 describe("cómo contrata", () => {
   it("dice quién gana por importe y en qué meses publica", async () => {
     pintar(deCuenta);

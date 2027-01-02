@@ -746,7 +746,7 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
     expect(leido).toMatchObject({
       cpv: "722 Servicios de programación",
       con_iva: "121.000 €",
-      baja: "12,5%",
+      baja: "2 a 18%",
       ministerio: "Hacienda",
       sector: "Sanidad",
       sistema: "Sistema dinámico de adquisición",
@@ -757,6 +757,7 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
       pliegos: "Leídos",
       duracion: "24 meses",
       prorroga: "Prorrogable",
+      fondos: "Con fondos europeos",
     });
     const falta = Object.fromEntries(COLUMNAS.map((columna, i) => [columna, celdas(OFIMATICA)[i]]));
     expect(falta).toMatchObject({
@@ -765,8 +766,29 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
       inicio: "Sin fecha",
       duracion: "Sin dato",
       prorroga: "Sin dato de prórroga",
+      fondos: "Sin dato de fondos europeos",
       certificaciones: "Sin pliego leído",
     });
+  });
+
+  it("la baja estimada se lee en intervalo, se ordena y se filtra por su valor central, y su menú lo dice", async () => {
+    items = [
+      licitacion({ id_externo: "a", titulo: "Ancha", baja_esperada_pct: 8.4, baja_desde_pct: 0, baja_hasta_pct: 40 }),
+      licitacion({ id_externo: "b", titulo: "Corta", baja_esperada_pct: 12.3, baja_desde_pct: 4, baja_hasta_pct: 20 }),
+      // La versión del modelo que la escribió sí vale para una cifra.
+      licitacion({ id_externo: "c", titulo: "Suelta", baja_esperada_pct: 9.1 }),
+    ];
+    pintar("?cols=baja&orden=baja&baja_min=8.5");
+    await titular(/^2 licitaciones abiertas con baja estimada central de 8,5% o más/);
+    expect(titulos()).toEqual(["Suelta", "Corta"]);
+    expect(filaDe("Corta")).toHaveTextContent("4 a 20%");
+    expect(filaDe("Corta")).not.toHaveTextContent("12,3");
+    expect(filaDe("Suelta")).toHaveTextContent("9,1%");
+
+    await pulsar(/^Menú de Baja estimada/);
+    expect(await screen.findByRole("dialog", { name: "Columna Baja estimada" })).toHaveTextContent(
+      "Se ordena y se filtra por su valor central.",
+    );
   });
 
   it("«Añadir filtro» encuentra por su nombre o su familia lo que no está en la tabla", async () => {
@@ -781,7 +803,7 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
       within(menu)
         .getAllByRole("button")
         .map((opcion) => opcion.textContent),
-    ).toEqual(["Importe", "Importe con IVA", "Valor estimado", "Baja esperada"]);
+    ).toEqual(["Importe", "Importe con IVA", "Valor estimado", "Baja estimada"]);
     fireEvent.change(buscar, { target: { value: "duracion" } });
     await pulsar("Duración", menu);
     await pulsar("2 años o más", menu);

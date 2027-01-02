@@ -8,6 +8,7 @@
  */
 import type { OrganizationMember, OrganizationRole } from "@/hooks/use-organization";
 import type { Schemas } from "@/lib/api-types";
+import { formatNumber } from "@/lib/utils";
 import { ROLE_LABELS } from "./etiquetas";
 import { decimal } from "./metodo";
 import { nombreCorto } from "./personas";
@@ -67,6 +68,12 @@ const FRASES: Record<string, readonly [que: string | ((contexto: Contexto) => st
         ? `cambió los pesos y dejó el corte en ${decimal(d.umbral)} de 5`
         : "cambió los pesos de la decisión",
     ["metodo", "#pesos"],
+  ],
+  "pursuit.imported": [
+    ({ d }) =>
+      typeof d.importadas === "number"
+        ? `importó ${formatNumber(d.importadas)} ${d.importadas === 1 ? "oferta pasada" : "ofertas pasadas"} desde una hoja`
+        : "importó ofertas pasadas desde una hoja",
   ],
   // Los del Radar, que no son los de la decisión: esos se cambian en Método.
   "pursuit.weights_proposal_applied": ["aplicó al Radar los pesos que proponía tu historial"],

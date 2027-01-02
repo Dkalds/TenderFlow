@@ -117,6 +117,9 @@ class EspecificacionEvento:
         es_plazo: Una fecha que se pasa: no espera a que su destinatario vuelva de
             una pausa y, si ha dejado relevo, le llega a quien releva
             (``services/entrega_avisos.py``).
+        push: Qué dicen de este aviso los dispositivos de quien lo recibe en la
+            campana; ``None`` si no salen de ella. Es texto fijo, sin nada del
+            evento, porque se lee con la pantalla bloqueada.
     """
 
     tipo: str
@@ -131,6 +134,7 @@ class EspecificacionEvento:
     email_por_defecto: FrecuenciaEmail = "daily"
     webhook_en_ajustes: bool = False
     es_plazo: bool = False
+    push: str | None = None
 
 
 # Epígrafes de la pestaña Avisos de Mi perfil, en el orden en que se pintan.
@@ -181,6 +185,7 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             # espera al resumen. Un correo al instante por cada comentario es
             # lo que hace que la gente apague todos los avisos.
             email_por_defecto="immediate",
+            push="Te han asignado una oportunidad",
         ),
         EspecificacionEvento(
             "pursuit.commented",
@@ -207,6 +212,7 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             etiqueta_ajustes="Vence una tarea tuya",
             es_plazo=True,
             webhook_en_ajustes=True,
+            push="Vence una tarea",
         ),
         # C6.2. Lo emite `services/pursuit_comments.add_comment` con los ids
         # que resolvió contra los miembros activos de la organización: nadie de
@@ -223,6 +229,7 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             grupo_ajustes=_OPORTUNIDADES,
             etiqueta_ajustes="Te mencionan en un comentario",
             webhook_en_ajustes=True,
+            push="Te han mencionado en un comentario",
         ),
         # F5.3: el productor (`services/contract_events`) añade al payload el
         # `subtipo` y el texto del aviso (`aviso_titulo`, `aviso_detalle`) que
@@ -277,6 +284,7 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             clave_ajustes="adjudicacion.detectada",
             grupo_ajustes=_OPORTUNIDADES,
             etiqueta_ajustes="Se publica la adjudicación de una oportunidad abierta",
+            push="Adjudicación publicada en una oportunidad tuya",
         ),
         # Los emite `services/deadline_reminders` a 30, 7 y 1 día del fin de un
         # contrato en favoritos. `aviso` es el `type` de la campana
@@ -323,6 +331,7 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             grupo_ajustes=_OPORTUNIDADES,
             etiqueta_ajustes="Recordatorios de plazos y próximas acciones",
             es_plazo=True,
+            push="Se acerca un plazo",
         ),
         EspecificacionEvento(
             "ficha.extraida",
@@ -343,6 +352,7 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             ("rule_id", "user_key", "total_matches", "licitaciones"),
             ("in_app", "digest", "webhook"),
             tipo_notificacion="rule_match",
+            push="Licitación nueva de tus alertas",
         ),
         EspecificacionEvento(
             "watchlist_rule.sin_revision",

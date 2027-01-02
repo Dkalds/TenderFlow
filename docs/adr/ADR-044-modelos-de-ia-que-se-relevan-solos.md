@@ -81,3 +81,34 @@ paso manual que se quería quitar.
 - La marca de degradado se ve en el registro y en el informe mensual. Mientras dura, un
   dato de la ficha solo se enseña si lo confirman los dos lectores
   ([ADR-046](ADR-046-ficha-del-pliego-sin-a-revisar.md)).
+
+## Revisión 2027-01-02: inventar resta, y por poco no se cambia
+
+El examen de fichas del 2027-01-01 dio 0,74 a un modelo y 0,72 a otro: un peso de 39. Con la
+regla del punto 3 se turnarían cada semana por azar. Además solo contaba lo encontrado: un
+peso de más no costaba nada.
+
+- **Un peso inventado resta uno encontrado**, sin que un pliego baje de cero. Cambia el punto 2
+  para las fichas. No basta con que falte en el anuncio: la pregunta pide cada criterio, y el
+  40 del anuncio puede estar en el pliego como 25 y 15. Es inventado el que no está escrito en
+  las páginas que cita y, de los demás, los que hay que quitar para no repartir más de 100
+  puntos. Por eso el examen deja fuera los expedientes divididos en lotes, que reparten 100
+  en cada uno. Leer un bloque y además todas sus partes no es inventar. Si falta alguna, las
+  leídas sí restan: el reparto no cuadra, y en producción tampoco vale.
+- **Al titular en pie solo lo quita uno que le saque más de 5 puntos**, en las dos tareas.
+  Cambia el punto 3. Es el mismo margen de la marca de degradado: dos casos de 40 en el
+  etiquetado y un peso sin leer en las fichas. Un peso mal leído cuesta dos, el que falta y el
+  inventado, y con 39 pesos ya pasa del margen: quita parte del azar, no todo.
+- **Las notas de antes no se comparan con las nuevas.** `PUNTUA_DESDE`, en
+  `services/modelos_llm.py`, dice desde cuándo se puntúa así cada tarea. Lo anterior se
+  repite desde la pasada siguiente, en varios días si no cabe en uno. Mientras tanto nadie
+  quita al titular en pie, y su referencia vuelve a empezar cuando se repite: cuenta como
+  elegido ese día. Sin eso saldría degradado por una nota que solo ha cambiado de escala.
+- **Se sigue aprobando con la mitad.** La nota es más dura, así que un modelo que aprobaba
+  por poco puede suspender. Se acepta: la ficha no debe leerla uno que se inventa pesos.
+- **La medida semanal de la ficha no cambia** (punto 9 de
+  [ADR-046](ADR-046-ficha-del-pliego-sin-a-revisar.md)): sigue contando lo encontrado, para
+  poder compararla con las semanas anteriores.
+
+**Restar todo lo que no esté en el anuncio.** Descartado: castiga al que desglosa, que es lo
+que se le pide.

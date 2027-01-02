@@ -15,6 +15,7 @@ from db.repositories.cuentas import CuentasRepository
 from db.sql_fragments import plegar_organo
 from services.cuentas import MESES_VENCIMIENTO, bloque_oportunidades, bloque_vencimientos
 from services.organizations import alcance_resuelto
+from services.pago_administraciones import pagos_de_organos
 from shared.dto import CuentaObjetivo, FichaOrgano, OrganoCifras, PlazoOrgano
 
 _agregados = AggregateRepository()
@@ -78,6 +79,7 @@ def ficha_organo(
             nombre=cuenta["nombre"] if cuenta else organos[0].organo,
             cuenta=CuentaObjetivo.model_validate(cuenta) if cuenta else None,
             organos=organos,
+            pagos=pagos_de_organos(norms),
             plazos=[
                 PlazoOrgano.model_validate(p)
                 for p in _agregados.organos_plazos(norms, meses=MESES_VENCIMIENTO)

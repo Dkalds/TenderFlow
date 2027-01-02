@@ -45,6 +45,7 @@ from services.ml.baja_model import (
     predecir_baseline,
 )
 from services.ml.features import FilaDataset, features_licitaciones_abiertas
+from services.ml.vigilancia import merece_cifra
 from shared.model_integrity import ArtefactoIncompatible
 
 if TYPE_CHECKING:
@@ -697,8 +698,14 @@ def _baja_sobre(presupuesto: float | None, adjudicado: float | None) -> tuple[fl
     return (float(presupuesto) - float(adjudicado)) / float(presupuesto), float(adjudicado)
 
 
-def _campos_prediccion(fila: Mapping[str, Any]) -> dict[str, Any]:  # Any: fila de la BD
-    """Lo común a la predicción del expediente, a la de un lote y a cada una del desglose."""
+def _campos_prediccion(
+    fila: Mapping[str, Any],  # Any: fila de la BD
+    modelo: str = MODEL_NAME,
+) -> dict[str, Any]:  # Any: lo valida el DTO de la ruta
+    """Lo común a la predicción del expediente, a la de un lote y a cada una del desglose.
+
+    ``modelo`` es el que pudo escribir la fila: los lotes tienen el suyo.
+    """
     campos = {
         **{clave: fila[clave] for clave in ("p10", "p50", "p90", "model_version", "computed_at")},
         "serving": "modelo" if fila["model_version"] else "baseline",
@@ -707,6 +714,9 @@ def _campos_prediccion(fila: Mapping[str, Any]) -> dict[str, Any]:  # Any: fila 
     # ella siga siendo la de siempre (la ruta serializa con exclude_unset).
     if fila.get("prob_sin_baja") is not None:
         campos["prob_sin_baja"] = fila["prob_sin_baja"]
+    # Aditivo también: ausente es «enseña el intervalo, no la mediana».
+    if fila["model_version"] and merece_cifra(modelo, fila["model_version"]):
+        campos["p50_fiable"] = True
     return campos
 
 
@@ -765,7 +775,7 @@ def prediccion_baja(licitacion_id: str, lote_id: int | None = None) -> dict[str,
             {
                 "lote_id": fila["lote_id"],
                 "lote_numero": str(fila["lote_numero"]),
-                **_campos_prediccion(fila),
+                **_campos_prediccion(fila, MODEL_NAME_LOTE),
             }
             for fila in desglose
         ]
@@ -825,7 +835,8 @@ def _prediccion_baja_lote(licitacion_id: str, lote_id: int) -> dict[str, Any] | 
         "lote_numero": None if numero is None else str(numero),
     }
     if pred is not None:
-        data.update(_campos_prediccion(pred), prediccion_ambito=ambito)
+        modelo = MODEL_NAME_LOTE if ambito == "lote" else MODEL_NAME
+        data.update(_campos_prediccion(pred, modelo), prediccion_ambito=ambito)
     if real is not None:
         data["baja_real"], data["importe_adjudicado"] = real
     return data

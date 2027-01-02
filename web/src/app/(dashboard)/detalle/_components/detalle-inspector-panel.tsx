@@ -2,6 +2,7 @@
 
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { DetailInspector } from "@/components/detail-inspector";
+import { EsqueletoFicha } from "@/components/ficha/esqueleto-ficha";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import type { ModoInspector } from "../../radar/_hooks/use-media-query";
 
@@ -27,15 +28,26 @@ import type { ModoInspector } from "../../radar/_hooks/use-media-query";
 export function DetalleInspectorPanel({
   modo,
   licitacion,
+  cargando,
   onClose,
   onExpandir,
 }: {
   modo: ModoInspector;
   licitacion: LicitacionDetail | null;
+  /** Hay una ficha abierta que aún no ha llegado: el panel se queda y la espera. */
+  cargando: boolean;
   onClose: () => void;
   onExpandir: () => void;
 }) {
-  if (!licitacion) return null;
+  if (!licitacion && !cargando) return null;
+
+  // Como en el Radar, una ficha por expediente: así el scroll y el «Preguntar»
+  // pendiente no pasan a la siguiente.
+  const ficha = licitacion ? (
+    <DetailInspector key={licitacion.id_externo} licitacion={licitacion} onClose={onClose} onExpandir={onExpandir} />
+  ) : (
+    <EsqueletoFicha />
+  );
 
   if (modo === "sheet") {
     return (
@@ -55,22 +67,11 @@ export function DetalleInspectorPanel({
           }}
         >
           <SheetTitle className="sr-only">Ficha de la licitación</SheetTitle>
-          {/* Como en el Radar, una ficha por expediente: así el scroll y el
-              «Preguntar» pendiente no pasan a la siguiente. */}
-          <DetailInspector
-            key={licitacion.id_externo}
-            licitacion={licitacion}
-            onClose={onClose}
-            onExpandir={onExpandir}
-          />
+          {ficha}
         </SheetContent>
       </Sheet>
     );
   }
 
-  return (
-    <div className="hidden w-[clamp(30rem,40vw,46rem)] flex-none xl:flex">
-      <DetailInspector key={licitacion.id_externo} licitacion={licitacion} onClose={onClose} onExpandir={onExpandir} />
-    </div>
-  );
+  return <div className="hidden w-[clamp(30rem,40vw,46rem)] flex-none xl:flex">{ficha}</div>;
 }

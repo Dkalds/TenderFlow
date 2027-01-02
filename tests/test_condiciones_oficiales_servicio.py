@@ -368,6 +368,21 @@ def test_servicios_por_encima_de_100_000_tienen_plazo_aunque_el_tipo_venga_en_ca
 
 
 @pytest.mark.parametrize(
+    ("codigos", "avisa"), [("EU,PRTR", True), ("EU", True), ("NO-EU", False), (None, False)]
+)
+def test_con_fondos_europeos_dice_la_fecha_segura_para_recurrir_los_pliegos(
+    codigos: str | None, avisa: bool
+) -> None:
+    """Los 10 naturales son contra la adjudicación, pero no todos lo leen así."""
+    plazo = plazo_recurso_especial("2", 120_000.0, "2026-03-27", "ES30", _ANUNCIOS, codigos)
+
+    assert plazo is not None
+    assert plazo.vence == "2026-04-20"
+    assert ("art. 58 del RDL 36/2020" in plazo.base_legal) is avisa
+    assert ("06/04/2026" in plazo.base_legal) is avisa
+
+
+@pytest.mark.parametrize(
     ("tipo", "valor", "fecha", "nuts", "anuncios"),
     [
         pytest.param("3", 2_000_000.0, "2026-03-27", "ES30", _ANUNCIOS, id="obras-bajo-3M"),

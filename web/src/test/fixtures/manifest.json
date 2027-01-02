@@ -303,6 +303,12 @@
       "status": "200"
     },
     {
+      "fixture": "me-notification-preferences-push.json",
+      "method": "PUT",
+      "path": "/api/v1/me/notification-preferences/push",
+      "kind": "request"
+    },
+    {
       "fixture": "pursuits-weights-proposal.json",
       "method": "GET",
       "path": "/api/v1/pursuits/weights-proposal",
@@ -695,6 +701,13 @@
       "status": "201"
     },
     {
+      "fixture": "pursuit-adjunto-revision.json",
+      "method": "POST",
+      "path": "/api/v1/pursuits/adjuntos/{attachment_id}/revision",
+      "kind": "response",
+      "status": "202"
+    },
+    {
       "fixture": "pursuit-adjuntos-politica.json",
       "method": "GET",
       "path": "/api/v1/pursuits/adjuntos/politica",
@@ -712,6 +725,20 @@
       "fixture": "pursuit-documento-kit.json",
       "method": "GET",
       "path": "/api/v1/pursuits/{pursuit_id}/kit/documentos/{plantilla}",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "historico-lectura.json",
+      "method": "POST",
+      "path": "/api/v1/pursuits/historico/lectura",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "licitacion-licitadores.json",
+      "method": "GET",
+      "path": "/api/v1/licitaciones/{id_externo}/licitadores",
       "kind": "response",
       "status": "200"
     },

@@ -9,6 +9,7 @@ import pytest
 
 from db.database import connect
 from tests.escenarios import abrir_sesion, sembrar_licitacion
+from tests.ml_comun import sembrar_prediccion
 from tests.recorridos import (
     abrir_oportunidad,
     declarar_nif,
@@ -53,6 +54,34 @@ def _ampliar_plazo(licitacion_id: str, *, antes: str, despues: str) -> None:
         changed_fields=json.dumps(["fecha_limite"]),
         snapshot_json=json.dumps({"fecha_limite": antes}),
     )
+
+
+def test_cu35_el_precio_empieza_por_lo_ya_adjudicado(client, api_db):
+    """CU-35 — contratos parecidos que se pueden abrir, y la estimación sin cifra única."""
+    sin_iva = {"cpv": "72267100", "importe_tipo": "sin_iva", "importe_base_sin_iva": 100_000.0}
+    sembrar_licitacion("EXP-PRECIO", "Soporte SAP 2026", **sin_iva)
+    for i in range(8):
+        parecido = f"EXP-PARECIDO-{i}"
+        plazo = (datetime.now().astimezone() - timedelta(days=60)).isoformat()
+        sembrar_licitacion(
+            parecido, f"Soporte SAP {i}", estado="RES", fecha_limite=plazo, **sin_iva
+        )
+        _ganado(parecido, 90_000.0 - 1_000 * i, timedelta(days=10 + i))
+    with connect() as conn:
+        sembrar_prediccion(conn, "EXP-PRECIO", 0.02, 0.1, 0.37, version=1)
+    sesion = abrir_sesion("precio@example.com", client)
+
+    precio = exigir(sesion.get("/licitaciones/EXP-PRECIO/escenarios-precio"))
+    assert precio["distribution"]["n"] == len(precio["comparables"]) == 8
+    ultimo = precio["comparables"][0]
+    assert (ultimo["licitacion_id"], ultimo["titulo"]) == ("EXP-PARECIDO-0", "Soporte SAP 0")
+    assert ultimo["discount"] == pytest.approx(0.1)
+    exigir(sesion.get(f"/licitaciones/{ultimo['licitacion_id']}"))
+
+    # Sin una versión que mejore a la mediana, la API no da la suya por buena.
+    estimacion = exigir(sesion.get("/licitaciones/EXP-PRECIO/prediccion-baja"))
+    assert (estimacion["p10"], estimacion["p90"]) == (0.02, 0.37)
+    assert not estimacion.get("p50_fiable")
 
 
 def test_cu35_decidir_desde_la_ficha(client, api_db):

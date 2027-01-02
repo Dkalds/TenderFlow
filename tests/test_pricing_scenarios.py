@@ -40,6 +40,7 @@ def _escenarios(expediente: dict[str, Any] | None) -> PriceScenariosResult | Non
     repo = Mock()
     repo.get_target.return_value = expediente
     repo.load_history.return_value = historico
+    repo.nombres.return_value = {}
     return get_price_scenarios("TARGET", expected_competition=3, repository=repo)
 
 
@@ -190,6 +191,28 @@ def test_un_negociado_solo_se_compara_con_negociados() -> None:
     assert resultado.distribution is not None
     assert (resultado.distribution.n, resultado.distribution.p50_discount) == (50, 0.0)
     assert [e.distribution is None for e in resultado.por_competencia] == [False, True, True]
+
+
+@pytest.mark.parametrize("esperadas", [None, 3])
+def test_los_contratos_que_se_cuentan_se_pueden_abrir(esperadas: int | None) -> None:
+    """Son los de la cohorte que dio la horquilla, los últimos primero, y nunca él mismo."""
+    repo = Mock()
+    repo.get_target.return_value = _EXPEDIENTE
+    repo.load_history.return_value = [
+        _fila(0.2, 3, cpv="72000000", licitacion_id=lic, fecha_adjudicacion=f"2026-{mes:02}-01")
+        for mes, lic in enumerate(["TARGET", *(f"H-{i:02}" for i in range(11))], start=1)
+    ] * 3
+    repo.nombres.side_effect = lambda ids: {i: (f"Contrato {i}", "Otro órgano") for i in ids}
+
+    resultado = get_price_scenarios("TARGET", expected_competition=esperadas, repository=repo)
+
+    assert resultado is not None and resultado.distribution is not None
+    assert resultado.distribution.n == 33
+    assert len(resultado.comparables) == 20
+    primero = resultado.comparables[0]
+    assert (primero.licitacion_id, primero.titulo) == ("H-10", "Contrato H-10")
+    assert (primero.discount, primero.fecha_adjudicacion) == (0.2, "2026-12-01")
+    assert "TARGET" not in {c.licitacion_id for c in resultado.comparables}
 
 
 def test_sin_base_sin_iva_no_hay_precios_pero_si_probabilidad() -> None:

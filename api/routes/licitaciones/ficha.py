@@ -31,6 +31,7 @@ from api.routes.licitaciones._base import (
 )
 from api.routes.licitaciones.modelos import (
     AdjudicatarioOut,
+    FondosPublicados,
     LicitacionDetail,
     LoteOut,
 )
@@ -38,7 +39,7 @@ from api.scopes import lee_el_tablero
 from api.tenancy import require_organization
 from db.repositories import dedupe as _dedupe_repo
 from db.repositories.adjudicaciones import AdjudicacionFichaRow
-from db.repositories.licitaciones import FilaLoteFicha, lotes_de
+from db.repositories.licitaciones import FilaContacto, FilaLoteFicha, contacto_de, lotes_de
 from observability.logging import get_logger
 from services.comparador_fichas import (
     MAX_EXPEDIENTES as MAX_EXPEDIENTES_COMPARAR,
@@ -57,11 +58,14 @@ from services.go_no_go import GoNoGoChecklist, checklist_de_licitacion
 from services.marcos import marco_de_licitacion
 from services.modificaciones import modificaciones_de_licitacion
 from services.novedades import NovedadesDeFicha, visita_a_ficha
+from services.pago_administraciones import pago_de_licitacion
 from shared.dto import (
     MarcoDeLicitacion,
     ModificacionesDeLicitacion,
+    PagoAdministracion,
     SafeStr,
 )
+from shared.fondos_ue import hay_fondos_ue, nombres_de_programas
 from shared.identity import Principal
 from shared.tender_facts import TenderFactSheet
 
@@ -136,6 +140,8 @@ async def get_licitacion(
         list[FilaLoteFicha],
         list[AdjudicacionFichaRow],
         ModificacionesDeLicitacion,
+        FilaContacto | None,
+        PagoAdministracion | None,
     ]:
         # Las lecturas que cuelgan del expediente, en un solo salto al
         # threadpool: son independientes y cada `run_db` es una espera más.
@@ -144,10 +150,21 @@ async def get_licitacion(
             lotes_de(id_externo),
             _adj_repo.list_for_licitacion(id_externo),
             modificaciones_de_licitacion(id_externo),
+            # El correo puede ser de una persona: se enseña a quien prepara la oferta,
+            # no se reparte a una integración.
+            contacto_de(id_externo) if _ctx.get("auth_method") == "session" else None,
+            pago_de_licitacion(id_externo),
         )
 
-    canonica, lotes, adjudicaciones, modificaciones = await run_db(_relacionados)
+    canonica, lotes, adjudicaciones, modificaciones, contacto, pago = await run_db(_relacionados)
     campos = {k: data.get(k) for k in LicitacionDetail.model_fields}
+    campos["contacto"] = contacto
+    if data["fondos_codigos"] or data["fondos_programa"]:
+        campos["fondos"] = FondosPublicados(
+            europeos=hay_fondos_ue(data["fondos_codigos"]),
+            programas=nombres_de_programas(data["fondos_codigos"]),
+            descripcion=data["fondos_programa"],
+        )
     campos["republicacion_de"] = canonica
     campos["lotes"] = [LoteOut(**lote) for lote in lotes]
     campos["adjudicatarios"] = [
@@ -166,6 +183,7 @@ async def get_licitacion(
         for fila in adjudicaciones
     ]
     campos["modificaciones"] = modificaciones
+    campos["pago"] = pago
     # `model_validate` y no `**campos`: cada valor sale de `dict.get` como
     # opcional, y es pydantic quien decide si un `None` cabe en el campo.
     return LicitacionDetail.model_validate(campos)

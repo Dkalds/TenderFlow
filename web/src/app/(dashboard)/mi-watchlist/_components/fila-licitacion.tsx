@@ -17,6 +17,7 @@ import { LosetaFecha } from "@/components/pursuits/pursuit-piezas";
 import { plazoEnFrase, plazoVisual } from "@/components/pursuits/pursuit-presenters";
 import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { estaCerrada } from "@/lib/estados";
+import { filaQueSeCierra } from "@/lib/movimiento";
 import { formatCurrency } from "@/lib/utils";
 
 export interface LicitacionDeFila {
@@ -43,7 +44,10 @@ export function FilaLicitacion({
   const plazo = plazoVisual(licitacion.fecha_limite);
   const vencida = plazo !== null && plazo.dias < 0;
   return (
-    <li className="group/fila flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3 lg:flex-nowrap">
+    <li
+      ref={filaQueSeCierra}
+      className="group/fila flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3 lg:flex-nowrap"
+    >
       <LosetaFecha fecha={licitacion.fecha_limite} cerrada={vencida || estaCerrada(licitacion.estado)} />
       <div className="min-w-0 flex-1">
         <EnlaceFicha

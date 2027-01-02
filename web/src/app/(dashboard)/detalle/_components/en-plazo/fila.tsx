@@ -88,6 +88,8 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
           : marcada || cursor
             ? "from-primary-hover to-primary-hover"
             : "hover:from-primary-hover hover:to-primary-hover",
+        // Pulsar un control de la fila no es pulsar la fila.
+        "[&:active:not(:has(button:active))]:from-primary-selected [&:active:not(:has(button:active))]:to-primary-selected",
         cursor && "contorno-fila",
       )}
     >

@@ -11,7 +11,7 @@ from api.concurrency import run_db
 from api.routes.dual_auth import require_any_auth
 from services.documentos_kit import DocumentoKit, documento_docx, documento_kit
 from services.docx_minimo import CONTENT_TYPE_DOCX
-from services.kit_presentacion import TipoPlantilla
+from services.plantillas_kit import TipoDocumento
 from shared.identity import Principal
 
 router = APIRouter()
@@ -35,7 +35,7 @@ _IvaPct = Annotated[
 )
 async def get_pursuit_documento_docx(
     pursuit_id: int,
-    plantilla: TipoPlantilla,
+    plantilla: TipoDocumento,
     iva_pct: _IvaPct = None,
     organization_id: int | None = Query(default=None, ge=1),
     ctx: Principal = Depends(require_any_auth),
@@ -67,7 +67,7 @@ async def get_pursuit_documento_docx(
 )
 async def get_pursuit_documento(
     pursuit_id: int,
-    plantilla: TipoPlantilla,
+    plantilla: TipoDocumento,
     iva_pct: _IvaPct = None,
     organization_id: int | None = Query(default=None, ge=1),
     ctx: Principal = Depends(require_any_auth),

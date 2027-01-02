@@ -173,6 +173,38 @@ describe("acceso con contraseña", () => {
     await waitFor(() => expect(campo("password")).toHaveFocus());
   });
 
+  it("al reintentar, el error guarda su sitio y el formulario no salta; vuelve si falla otra vez", async () => {
+    let contestar: (respuesta: Response) => void = () => {};
+    const rechazo = () => new Response(JSON.stringify({ detail: "Unauthorized" }), { status: 401 });
+    let intentos = 0;
+    servir(() => (intentos++ ? new Promise<Response>((resolve) => (contestar = resolve)) : rechazo()));
+    pintar();
+    entrar();
+    await screen.findByRole("alert");
+
+    enviar("Iniciar sesión");
+    await waitFor(() => expect(intentos).toBe(2));
+    expect(document.querySelector("#login-error")).toHaveClass("invisible");
+
+    contestar(rechazo());
+    await waitFor(() => expect(document.querySelector("#login-error")).not.toHaveClass("invisible"));
+  });
+
+  it("si el reintento entra, nada se mueve ni se reactiva hasta que llega la página", async () => {
+    let intentos = 0;
+    servir(() =>
+      intentos++ ? { mfa_required: false } : new Response(JSON.stringify({ detail: "Unauthorized" }), { status: 401 }),
+    );
+    pintar();
+    entrar();
+    await screen.findByRole("alert");
+
+    enviar("Iniciar sesión");
+    await waitFor(() => expect(registrarEvento).toHaveBeenCalledWith("sesion_iniciada", { metodo: "password" }));
+    expect(screen.getByRole("button", { name: "Entrando…" })).toBeDisabled();
+    expect(document.querySelector("#login-error")).toHaveClass("invisible");
+  });
+
   it("si la cuenta tiene segundo factor, el foco va al código", async () => {
     apiResponde(200, { mfa_required: true });
     pintar();
@@ -366,16 +398,16 @@ describe("lo que trae la URL", () => {
 });
 
 it.each([
-  ["con «?invitacion=» manda ese token a aceptar", "invitacion=tok3n", [{ token: "tok3n" }]],
+  ["con «?invitacion=» manda ese token a aceptar", "&invitacion=tok3n", [{ token: "tok3n" }]],
   ["sin invitación no canjea nada", "", []],
 ])("al entrar, %s", async (_caso, conQuery, canjes) => {
   const fetchMock = apiResponde(200, { user_id: 1 });
-  pintar(conQuery);
+  // jsdom no cambia de página, pero sí de ancla: es como se ve que ha navegado.
+  pintar(`redirect=${encodeURIComponent("/login#dentro")}${conQuery}`);
   entrar();
 
-  // El destino se fija después del canje: cuando el botón vuelve a estar activo, ya ha terminado.
-  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-  await waitFor(() => expect(screen.getByRole("button", { name: "Iniciar sesión" })).toBeEnabled());
+  // El destino se fija después del canje: cuando se navega, ya ha terminado.
+  await waitFor(() => expect(window.location.hash).toBe("#dentro"));
   expect(escrituras(fetchMock).filter(([, url]) => url.endsWith("/invitations/accept"))).toEqual(
     canjes.map((cuerpo) => ["POST", "/api/v1/organizations/invitations/accept", cuerpo]),
   );

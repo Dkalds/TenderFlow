@@ -116,11 +116,16 @@ def test_los_casos_de_lectura_salen_del_cpv_y_exigen_pliego_tecnico(bd: ModuleTy
 
 
 def test_los_casos_de_ficha_tienen_pesos_oficiales_que_suman_cien(bd: ModuleType) -> None:
-    pesos = {"bueno": [60.0, 40.0], "cojo": [60.0], "corto": [30.0, 20.0]}
+    pesos = {"bueno": [60.0, 40.0], "cojo": [60.0], "corto": [30.0, 20.0], "lotes": [60.0, 40.0]}
     for id_externo, lista in pesos.items():
         _expediente(bd, id_externo, cpv="72000000")
         _pliego(bd, id_externo, "legal")
         _criterios(bd, id_externo, lista)
+    with bd.connect() as c:
+        c.execute(
+            "INSERT INTO lotes (licitacion_id, numero, titulo, fecha_extraccion) "
+            "VALUES ('lotes', '1', 'Norte', '2026-12-30')"
+        )
     assert repo.casos_fichas(limite=10) == [("bueno", [60.0, 40.0])]
 
 
@@ -151,7 +156,15 @@ def test_examen_de_etiquetado(bd: ModuleType, monkeypatch: pytest.MonkeyPatch) -
     assert not any("30213100" in p or "45233140" in p for p in preguntas), "lleva la respuesta"
 
 
-def test_examen_de_fichas(bd: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("leido", "resultado"), [(None, ("apto", 0.5, 6)), (10, ("descartado", 0.0, 4))]
+)
+def test_examen_de_fichas(
+    bd: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    leido: int | None,
+    resultado: tuple[str, float, int],
+) -> None:
     precio, calidad = "El precio se valora con 60 puntos", "la calidad técnica con 40 puntos"
     documentos: dict[str, int] = {}
     for i in range(6):
@@ -166,7 +179,7 @@ def test_examen_de_fichas(bd: ModuleType, monkeypatch: pytest.MonkeyPatch) -> No
     _criterios(bd, "no-los-escribe", [70.0, 30.0])
 
     def _extrae(**kwargs: object) -> Iterator[str]:
-        """Acierta el peso del precio y se equivoca con el otro."""
+        """Acierta el peso del precio; el otro, de 40, lo calla o se lo inventa."""
         documento = next(d for e, d in documentos.items() if e in str(kwargs["docs"]))
         yield json.dumps(
             {
@@ -178,7 +191,7 @@ def test_examen_de_fichas(bd: ModuleType, monkeypatch: pytest.MonkeyPatch) -> No
                         "confidence": 0.9,
                         "evidence": [{"documento_id": documento, "page_number": 1, "quote": cita}],
                     }
-                    for nombre, peso, cita in [("Precio", 60, precio), ("Calidad", 10, calidad)]
+                    for nombre, peso, cita in [("Precio", 60, precio), ("Calidad", leido, calidad)]
                 ]
             }
         )
@@ -186,4 +199,4 @@ def test_examen_de_fichas(bd: ModuleType, monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr("services.rag.fact_sheet.stream_llm_response", _extrae)
     e = evaluar(_A, "fichas", casos_de("fichas"), seguir=lambda: True)
     assert e is not None
-    assert (e.estado, e.medida, e.casos) == ("apto", 0.5, 6)
+    assert (e.estado, e.medida, e.casos) == resultado

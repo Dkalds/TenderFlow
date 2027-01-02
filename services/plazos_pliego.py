@@ -139,6 +139,9 @@ _DEL_ADJUDICATARIO: frozenset[TipoHitoPliego] = frozenset(
     {"documentacion", "garantia", "formalizacion"}
 )
 _TRAS_OFERTAR = _DEL_ADJUDICATARIO | {"apertura", "subsanacion"}
+#: Los que no fija el pliego sino la ley (``services/recurso_adjudicacion.py`` y
+#: ``services/preaviso_prorroga.py``): van con los demás, pero no se citan como suyos.
+PLAZOS_LEGALES: frozenset[TipoHitoPliego] = frozenset({"recurso", "preaviso_prorroga"})
 
 
 def _plegar(texto: str) -> str:

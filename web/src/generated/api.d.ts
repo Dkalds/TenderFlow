@@ -3576,6 +3576,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/licitaciones/{id_externo}/licitadores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Quién se presentó a una licitación, con sus puntos y su oferta
+         * @description CU-63: los licitadores de cada lote, según el acta de la mesa o la ficha del portal.
+         *
+         *     Sin acta publicada, ``estado`` es ``sin_acta`` y no hay lotes. Un anuncio TED del mismo
+         *     contrato enseña el acta de su canónica, como sus pliegos.
+         */
+        get: operations["get_licitadores_api_v1_licitaciones__id_externo__licitadores_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/licitaciones/{id_externo}/marco": {
         parameters: {
             query?: never;
@@ -3836,7 +3859,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Intervalo de baja esperada (p10/p50/p90) */
+        /** Intervalo estimado de baja (p10-p90) */
         get: operations["get_prediccion_baja_api_v1_licitaciones__licitacion_id__prediccion_baja_get"];
         put?: never;
         post?: never;
@@ -4158,6 +4181,50 @@ export interface paths {
          * @description Manda al correo de la cuenta un resumen con lo último que era para ella.
          */
         post: operations["post_resumen_de_prueba_api_v1_me_notification_preferences_prueba_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/notification-preferences/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Recibir los avisos en este dispositivo
+         * @description Da de alta el navegador de esta sesión. Idempotente; cerrar la sesión lo da de baja.
+         */
+        put: operations["put_dispositivo_push_api_v1_me_notification_preferences_push_put"];
+        post?: never;
+        /**
+         * Dejar de recibir los avisos en este dispositivo
+         * @description Da de baja el navegador de esta sesión; los demás siguen igual.
+         */
+        delete: operations["delete_dispositivo_push_api_v1_me_notification_preferences_push_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/notification-preferences/push/prueba": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enviarme un aviso de prueba a este dispositivo
+         * @description Manda un aviso a este dispositivo, sin nada de la cuenta ni del mercado.
+         */
+        post: operations["post_push_de_prueba_api_v1_me_notification_preferences_push_prueba_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5750,6 +5817,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pursuits/adjuntos/{attachment_id}/revision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Adjunto Revision
+         * @description Pide revisar el documento contra su pliego antes de presentarlo.
+         *
+         *     Responde `estado: "pendiente"`: lo lee el worker. El resultado queda en el
+         *     adjunto y sale en `GET /pursuits/{id}/kit/control`.
+         */
+        post: operations["post_adjunto_revision_api_v1_pursuits_adjuntos__attachment_id__revision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pursuits/agenda": {
         parameters: {
             query?: never;
@@ -6047,6 +6137,58 @@ export interface paths {
         /** Disponibilidad semanal y días de ausencia de un miembro */
         put: operations["put_direccion_carga_api_v1_pursuits_direccion_carga_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pursuits/historico": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Historico
+         * @description Dice qué pasaría con cada oferta y, con `confirmar`, la importa.
+         *
+         *     Cada fila se empareja con un expediente publicado, por su enlace o por su número
+         *     junto con el órgano. Si casan varios vuelven en `candidatos`, y el elegido se manda
+         *     en `licitacion_id`. Lo que no casa con ninguno no se importa.
+         *
+         *     Repetirla no duplica ni cambia lo que el equipo ya tenga. No manda avisos, correos
+         *     ni webhooks, y queda en el registro de cambios de la organización.
+         */
+        post: operations["post_historico_api_v1_pursuits_historico_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pursuits/historico/lectura": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Historico Lectura
+         * @description Lee un .xlsx o un .csv y dice qué columna parece ser cada dato. **No guarda nada.**
+         *
+         *     El fichero viaja como cuerpo de la petición. Las filas vuelven tal como están
+         *     escritas: qué significan se decide en `POST /pursuits/historico`. De un Excel con varias
+         *     pestañas se juntan las que tienen las mismas cabeceras, hasta diez; `pestanas_sin_leer`
+         *     nombra las demás.
+         */
+        post: operations["post_historico_lectura_api_v1_pursuits_historico_lectura_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6702,6 +6844,26 @@ export interface paths {
          *     órgano: una respuesta con cero elementos no es un fallo del endpoint.
          */
         get: operations["get_proximas_api_v1_radar_proximas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/radar/subcontratas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bandeja «Subcontratas»: lo grande de tu perfil que acaba de ganar otra empresa
+         * @description Sin lo que ha ganado tu organización, sola o en UTE, ni los acuerdos marco.
+         */
+        get: operations["get_subcontratas_api_v1_radar_subcontratas_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7549,6 +7711,41 @@ export interface components {
             /** Titulo */
             titulo?: string | null;
         };
+        /**
+         * AdjudicacionSubcontrata
+         * @description Lo que una empresa ha ganado en un expediente de los tuyos.
+         */
+        AdjudicacionSubcontrata: {
+            /** Ccaa */
+            ccaa?: string | null;
+            /** Duracion Unidad */
+            duracion_unidad?: string | null;
+            /** Duracion Valor */
+            duracion_valor?: number | null;
+            /** Empresa */
+            empresa: string;
+            /** Empresa Id */
+            empresa_id?: number | null;
+            /**
+             * Es Ute
+             * @default false
+             */
+            es_ute: boolean;
+            /** Fecha Adjudicacion */
+            fecha_adjudicacion: string;
+            /** Id Externo */
+            id_externo: string;
+            /** Importe */
+            importe: number;
+            /** Organo Contratacion */
+            organo_contratacion?: string | null;
+            /** Segun Anuncio */
+            segun_anuncio?: string | null;
+            /** Segun Pliego */
+            segun_pliego?: string | null;
+            /** Titulo */
+            titulo?: string | null;
+        };
         /** AdjudicacionSummary */
         AdjudicacionSummary: {
             /** Ccaa */
@@ -7631,6 +7828,7 @@ export interface components {
              * @default false
              */
             caducado: boolean;
+            documento?: components["schemas"]["RevisionDocumento"] | null;
             /** Id */
             id: number;
             /** Nombre */
@@ -7814,7 +8012,7 @@ export interface components {
         };
         /**
          * AgendaHito
-         * @description Un plazo que fija el pliego, con su cita y de dónde sale su fecha.
+         * @description Un plazo que fija el pliego o la ley, con su cita y de dónde sale su fecha.
          *
          *     ``origen_fecha`` separa lo que el pliego dice de lo que calcula Outvey:
          *     ``leida`` (la fecha está escrita en el pliego), ``calculada`` (el pliego da
@@ -7839,7 +8037,7 @@ export interface components {
              * Tipo
              * @enum {string}
              */
-            tipo: "consultas" | "visita" | "muestras" | "presentacion" | "apertura" | "subsanacion" | "documentacion" | "garantia" | "formalizacion" | "ejecucion" | "otro";
+            tipo: "consultas" | "visita" | "muestras" | "presentacion" | "apertura" | "subsanacion" | "documentacion" | "garantia" | "formalizacion" | "ejecucion" | "otro" | "recurso" | "preaviso_prorroga";
         };
         /** AlcanceEmpresa */
         AlcanceEmpresa: {
@@ -8593,6 +8791,24 @@ export interface components {
              * @default 0
              */
             tibia: number;
+        };
+        /**
+         * BandejaSubcontratas
+         * @description Los más recientes y con qué se han filtrado.
+         */
+        BandejaSubcontratas: {
+            /** Dias */
+            dias: number;
+            /** Identidad Conocida */
+            identidad_conocida: boolean;
+            /** Importe Minimo */
+            importe_minimo: number;
+            /** Items */
+            items: components["schemas"]["AdjudicacionSubcontrata"][];
+            /** Terminos Perfil */
+            terminos_perfil: number;
+            /** Total */
+            total: number;
         };
         /** BaseDatos */
         BaseDatos: {
@@ -9360,6 +9576,16 @@ export interface components {
             valor: number | null;
         };
         /**
+         * CitaDocumento
+         * @description Una frase literal del documento propio.
+         */
+        CitaDocumento: {
+            /** Cita */
+            cita: string;
+            /** Pagina */
+            pagina?: number | null;
+        };
+        /**
          * CitaDuda
          * @description Una de las partes de la contradicción.
          */
@@ -9646,10 +9872,10 @@ export interface components {
         };
         /**
          * CompetitiveCompanyActaScoresDTO
-         * @description Dónde puntúa la empresa según las actas de la mesa leídas (v170).
+         * @description Dónde puntúa la empresa y qué pierde según las actas de la mesa leídas (v170).
          *
-         *     Sobre todas las actas leídas en que figura, sin los filtros del dossier: hoy
-         *     solo se leen las de expedientes adjudicados que alguna organización sigue.
+         *     Sobre todas las actas leídas en que figura, sin los filtros del dossier. No son
+         *     todas las que hay: unas plataformas no las publican o no dejan descargarlas.
          */
         CompetitiveCompanyActaScoresDTO: {
             /**
@@ -9669,6 +9895,11 @@ export interface components {
             min_actas: number;
             precio: components["schemas"]["CompetitiveCompanyActaCriterioDTO"];
             tecnica: components["schemas"]["CompetitiveCompanyActaCriterioDTO"];
+            /**
+             * Ultimas Perdidas
+             * @description Las últimas a las que se presentó y no ganó.
+             */
+            ultimas_perdidas?: components["schemas"]["CompetitiveCompanyPerdidaDTO"][];
         };
         /**
          * CompetitiveCompanyAwardDTO
@@ -9883,6 +10114,42 @@ export interface components {
             nif?: string | null;
             /** Nombre */
             nombre: string;
+        };
+        /**
+         * CompetitiveCompanyPerdidaDTO
+         * @description Un lote al que la empresa se presentó y que se adjudicó a otra.
+         */
+        CompetitiveCompanyPerdidaDTO: {
+            /**
+             * Excluida
+             * @default false
+             */
+            excluida: boolean;
+            /** Fecha Adjudicacion */
+            fecha_adjudicacion?: string | null;
+            /**
+             * Ganadoras
+             * @description A quién se adjudicó, como se publicó.
+             */
+            ganadoras: string[];
+            /**
+             * Importe Adjudicado
+             * @description Por cuánto se adjudicó; nulo si hay varias ganadoras.
+             */
+            importe_adjudicado?: number | null;
+            /** Licitacion Id */
+            licitacion_id: string;
+            /** Lote Numero */
+            lote_numero?: string | null;
+            /**
+             * Oferta
+             * @description Lo que ofertó, sin IVA; nulo si el acta no lo dice.
+             */
+            oferta?: number | null;
+            /** Organo */
+            organo?: string | null;
+            /** Titulo */
+            titulo?: string | null;
         };
         /**
          * CompetitiveCompanyPositionDTO
@@ -10396,6 +10663,16 @@ export interface components {
             consultas?: string[];
         };
         /**
+         * ContactoPublicado
+         * @description A quién preguntar por el contrato, según el anuncio. Puede ser el de una persona.
+         */
+        ContactoPublicado: {
+            /** Email */
+            email?: string | null;
+            /** Telefono */
+            telefono?: string | null;
+        };
+        /**
          * ContratoBasado
          * @description Un contrato basado que cita al marco.
          */
@@ -10440,6 +10717,7 @@ export interface components {
             organization_id: number;
             /** Organo Contratacion */
             organo_contratacion?: string | null;
+            preaviso_prorroga?: components["schemas"]["PreavisoProrroga"] | null;
             /**
              * Prorrogas Aplicadas
              * @default 0
@@ -10459,6 +10737,26 @@ export interface components {
             titulo?: string | null;
             /** Url */
             url?: string | null;
+        };
+        /**
+         * ContratoComparable
+         * @description Uno de los contratos de la cohorte: lo que se cuenta se puede abrir.
+         */
+        ContratoComparable: {
+            /** Discount */
+            discount: number;
+            /** Fecha Adjudicacion */
+            fecha_adjudicacion?: string | null;
+            /** Licitacion Id */
+            licitacion_id: string;
+            /** Lote Numero */
+            lote_numero?: string | null;
+            /** Organo Contratacion */
+            organo_contratacion?: string | null;
+            /** Presupuesto Eur */
+            presupuesto_eur: number;
+            /** Titulo */
+            titulo?: string | null;
         };
         /**
          * ContratoCumbre
@@ -10583,6 +10881,11 @@ export interface components {
             horas: number | null;
             /** Huella */
             huella: string;
+            /**
+             * Ia Documentos
+             * @default false
+             */
+            ia_documentos: boolean;
             /**
              * Pendiente Segunda
              * @default false
@@ -10863,6 +11166,26 @@ export interface components {
             ficha?: components["schemas"]["Ficha"] | null;
             /** Pasos */
             pasos?: components["schemas"]["Ficha"][];
+        };
+        /**
+         * CriterioDocumento
+         * @description Un criterio de juicio de valor y dónde lo trata el documento.
+         */
+        CriterioDocumento: {
+            cita?: components["schemas"]["CitaDocumento"] | null;
+            /**
+             * Con Ia
+             * @default false
+             */
+            con_ia: boolean;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "tratado" | "dudoso" | "no_encontrado";
+            /** Nombre */
+            nombre: string;
+            pliego?: components["schemas"]["EvidenceRef"] | null;
         };
         /**
          * CriterioOficial
@@ -11569,6 +11892,27 @@ export interface components {
             user_id: number;
         };
         /**
+         * DispositivoPush
+         * @description Lo que da ``PushManager.subscribe`` en el navegador.
+         */
+        DispositivoPush: {
+            /**
+             * Auth
+             * @description Secreto del navegador, en base64url
+             */
+            auth: string;
+            /**
+             * Endpoint
+             * @description Dirección de su servicio push
+             */
+            endpoint: string;
+            /**
+             * P256Dh
+             * @description Clave pública del navegador, en base64url
+             */
+            p256dh: string;
+        };
+        /**
          * DlqDescarte
          * @description Resultado de cerrar una entrada sin reintentarla.
          */
@@ -11836,7 +12180,7 @@ export interface components {
              * Plantilla
              * @enum {string}
              */
-            plantilla: "deuc" | "declaracion_responsable" | "oferta_economica";
+            plantilla: "deuc" | "declaracion_responsable" | "oferta_economica" | "acceso_expediente";
         };
         /**
          * DocumentoSinSustituto
@@ -12916,6 +13260,22 @@ export interface components {
             p75: string;
         };
         /**
+         * ExpedienteHistorico
+         * @description Un expediente de Outvey con el que casa una fila.
+         */
+        ExpedienteHistorico: {
+            /** Expediente */
+            expediente: string;
+            /** Fecha Publicacion */
+            fecha_publicacion?: string | null;
+            /** Licitacion Id */
+            licitacion_id: string;
+            /** Organo */
+            organo?: string | null;
+            /** Titulo */
+            titulo?: string | null;
+        };
+        /**
          * FactItem
          * @description Hecho textual con confianza y una o más citas.
          */
@@ -13360,6 +13720,8 @@ export interface components {
             oportunidades: components["schemas"]["BloqueOportunidadesCuenta"];
             /** Organos */
             organos: components["schemas"]["OrganoCifras"][];
+            /** Pagos */
+            pagos: components["schemas"]["PagoAdministracion"][];
             /** Plazos */
             plazos: components["schemas"]["PlazoOrgano"][];
             vencimientos: components["schemas"]["BloqueVencimientosCuenta"];
@@ -13427,18 +13789,98 @@ export interface components {
             vacia_en_todos: boolean;
         };
         /**
+         * FilaHistorico
+         * @description Una fila de la hoja con cada columna en su sitio, tal como está escrita.
+         */
+        FilaHistorico: {
+            /** Donde */
+            donde?: string | null;
+            /**
+             * Enlace
+             * @default
+             */
+            enlace: string;
+            /**
+             * Expediente
+             * @default
+             */
+            expediente: string;
+            /**
+             * Fecha Presentacion
+             * @default
+             */
+            fecha_presentacion: string;
+            /**
+             * Fecha Resultado
+             * @default
+             */
+            fecha_resultado: string;
+            /**
+             * Importe Adjudicado
+             * @default
+             */
+            importe_adjudicado: string;
+            /** Licitacion Id */
+            licitacion_id?: string | null;
+            /**
+             * Lote
+             * @default
+             */
+            lote: string;
+            /**
+             * Motivo
+             * @default
+             */
+            motivo: string;
+            /** N */
+            n: number;
+            /**
+             * Organo
+             * @default
+             */
+            organo: string;
+            /**
+             * Precio Ofertado
+             * @default
+             */
+            precio_ofertado: string;
+            /**
+             * Resultado
+             * @default
+             */
+            resultado: string;
+        };
+        /**
+         * FilaHoja
+         * @description Una fila de la hoja, con el número que tiene en ella.
+         */
+        FilaHoja: {
+            /** Celdas */
+            celdas: string[];
+            /** Donde */
+            donde?: string | null;
+            /** N */
+            n: number;
+        };
+        /**
          * FilaPuntuacion
          * @description Un licitador de un lote, con sus criterios y su total.
          */
         FilaPuntuacion: {
             /** Criterios */
             criterios: components["schemas"]["CriterioPuntuado"][];
+            /** Documento Id */
+            documento_id: number | null;
             /** Excluida */
             excluida: boolean;
             /** Licitador */
             licitador: string;
             /** Licitador Normalizado */
             licitador_normalizado: string;
+            /** Oferta */
+            oferta: number | null;
+            /** Pagina */
+            pagina: number | null;
             /** Total */
             total: number | null;
         };
@@ -13452,6 +13894,42 @@ export interface components {
             importe: number | null;
             /** Nombre */
             nombre: string;
+        };
+        /**
+         * FilaRevisada
+         * @description Qué se hará (o se ha hecho) con una fila, y por qué.
+         */
+        FilaRevisada: {
+            /** Candidatos */
+            candidatos?: components["schemas"]["ExpedienteHistorico"][];
+            /** Donde */
+            donde?: string | null;
+            expediente?: components["schemas"]["ExpedienteHistorico"] | null;
+            /** Fecha Cierre */
+            fecha_cierre?: string | null;
+            /** Fecha Presentacion */
+            fecha_presentacion?: string | null;
+            /** Importe Adjudicado Eur */
+            importe_adjudicado_eur?: number | null;
+            /** Lote Numero */
+            lote_numero?: string | null;
+            /** N */
+            n: number;
+            /** Nota */
+            nota?: string | null;
+            /** Outcome Reason Code */
+            outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | ("no_encaja" | "sin_capacidad" | "sin_rentabilidad" | "sin_socio" | "rival_instalado" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
+            /** Precio Ofertado Eur */
+            precio_ofertado_eur?: number | null;
+            /** Pursuit Id */
+            pursuit_id?: number | null;
+            /**
+             * Situacion
+             * @enum {string}
+             */
+            situacion: "crear" | "creada" | "ya_existe" | "repetida" | "elegir" | "sin_expediente" | "dato";
+            /** Status */
+            status?: ("identified" | "qualifying" | "go_no_go" | "preparing" | "submitted" | "won" | "lost" | "withdrawn") | null;
         };
         /** FlagIn */
         FlagIn: {
@@ -13554,6 +14032,18 @@ export interface components {
             items: components["schemas"]["FollowItem"][];
             /** Total */
             total: number;
+        };
+        /**
+         * FondosPublicados
+         * @description Lo que el anuncio dice de con qué se financia el contrato (v250).
+         */
+        FondosPublicados: {
+            /** Descripcion */
+            descripcion?: string | null;
+            /** Europeos */
+            europeos?: boolean | null;
+            /** Programas */
+            programas?: string[];
         };
         /** ForecastEntry */
         ForecastEntry: {
@@ -13673,6 +14163,8 @@ export interface components {
             fecha_inicio: components["schemas"]["ColumnaDeTextos"];
             fecha_limite: components["schemas"]["ColumnaDeTextos"];
             fecha_publicacion: components["schemas"]["ColumnaDeTextos"];
+            /** Fondos Ue */
+            fondos_ue: (boolean | null)[];
             /** Garantia Definitiva Pct */
             garantia_definitiva_pct: (number | null)[];
             grupo_cpv: components["schemas"]["ColumnaDeTextos"];
@@ -14090,6 +14582,35 @@ export interface components {
             /** Termino */
             termino: string;
         };
+        /**
+         * HallazgoDocumento
+         * @description Algo que mirar antes de firmar, con dónde está.
+         */
+        HallazgoDocumento: {
+            /** Citas */
+            citas?: components["schemas"]["CitaDocumento"][];
+            /**
+             * Comprobacion
+             * @enum {string}
+             */
+            comprobacion: "sobre" | "extension" | "formato" | "criterios" | "restos" | "lectura";
+            /** Detalle */
+            detalle: string;
+            /**
+             * Gravedad
+             * @enum {string}
+             */
+            gravedad: "exclusion" | "puntos" | "revisar" | "dato";
+            /**
+             * Mas
+             * @default 0
+             */
+            mas: number;
+            /** Pliego */
+            pliego?: components["schemas"]["EvidenceRef"][];
+            /** Titulo */
+            titulo: string;
+        };
         /** HealthResponse */
         HealthResponse: {
             /**
@@ -14240,6 +14761,43 @@ export interface components {
             p75_discount: number;
             /** P90 Discount */
             p90_discount: number;
+        };
+        /**
+         * HistoricoIn
+         * @description Las filas que revisar o, con ``confirmar``, importar.
+         */
+        HistoricoIn: {
+            /**
+             * Confirmar
+             * @default false
+             */
+            confirmar: boolean;
+            /** Filas */
+            filas: components["schemas"]["FilaHistorico"][];
+            /** Organization Id */
+            organization_id?: number | null;
+            /** Resultados */
+            resultados?: {
+                [key: string]: "ganada" | "perdida" | "desierta" | "presentada" | "no_presentada" | "en_preparacion";
+            };
+        };
+        /**
+         * HojaHistorico
+         * @description La hoja leída y qué columna parece ser cada dato. Nada se ha guardado.
+         */
+        HojaHistorico: {
+            /** Cabeceras */
+            cabeceras: string[];
+            /** Columnas */
+            columnas: {
+                [key: string]: number;
+            };
+            /** Filas */
+            filas: components["schemas"]["FilaHoja"][];
+            /** Pestanas */
+            pestanas: string[];
+            /** Pestanas Sin Leer */
+            pestanas_sin_leer: string[];
         };
         /** HoyCounters */
         HoyCounters: {
@@ -14783,6 +15341,8 @@ export interface components {
             adjudicatarios?: components["schemas"]["AdjudicatarioOut"][];
             /** Ccaa */
             ccaa?: string | null;
+            /** @description Solo con sesión: con una clave de API va siempre a `null`, lo haya o no. */
+            contacto?: components["schemas"]["ContactoPublicado"] | null;
             /** Cpv */
             cpv?: string | null;
             /** Descripcion */
@@ -14807,6 +15367,8 @@ export interface components {
             fecha_limite?: string | null;
             /** Fecha Publicacion */
             fecha_publicacion?: string | null;
+            /** @description `null`: el anuncio no lo dice, que no es «sin fondos». */
+            fondos?: components["schemas"]["FondosPublicados"] | null;
             /** Fuente */
             fuente?: string | null;
             /** Id Externo */
@@ -14819,6 +15381,10 @@ export interface components {
             importe_tipo?: string | null;
             /** Lotes */
             lotes?: components["schemas"]["LoteOut"][];
+            /** Max Lotes Adjudicacion */
+            max_lotes_adjudicacion?: number | null;
+            /** Max Lotes Oferta */
+            max_lotes_oferta?: number | null;
             /** Ml Proba Max */
             ml_proba_max?: number | null;
             /** Ml Tech Principal */
@@ -14832,6 +15398,7 @@ export interface components {
             nuts_code?: string | null;
             /** Organo Contratacion */
             organo_contratacion?: string | null;
+            pago?: components["schemas"]["PagoAdministracion"] | null;
             /** Procedimiento */
             procedimiento?: string | null;
             /** Prorroga Descripcion */
@@ -14864,8 +15431,15 @@ export interface components {
         LicitacionEnPlazo: {
             /** Admite Prorroga */
             admite_prorroga?: boolean | null;
-            /** Baja Esperada Pct */
+            /** Baja Desde Pct */
+            baja_desde_pct?: number | null;
+            /**
+             * Baja Esperada Pct
+             * @description Baja estimada, para ordenar y acotar: la mediana del modelo, o la media de lo ya adjudicado donde el modelo no llega. Si vienen baja_desde_pct y baja_hasta_pct, enseña ese intervalo y no esta cifra suelta.
+             */
             baja_esperada_pct?: number | null;
+            /** Baja Hasta Pct */
+            baja_hasta_pct?: number | null;
             /** Band */
             band?: string | null;
             /** Ccaa */
@@ -14890,6 +15464,8 @@ export interface components {
             fecha_limite?: string | null;
             /** Fecha Publicacion */
             fecha_publicacion?: string | null;
+            /** Fondos Ue */
+            fondos_ue?: boolean | null;
             /** Garantia Definitiva Pct */
             garantia_definitiva_pct?: number | null;
             /** Grupo Cpv */
@@ -15091,6 +15667,18 @@ export interface components {
             importe_total: number;
             /** N Contratos */
             n_contratos: number;
+        };
+        /**
+         * LimiteLotesSuperado
+         * @description La organización va a más lotes del expediente de los que deja el anuncio.
+         */
+        LimiteLotesSuperado: {
+            /** Abiertas */
+            abiertas: number;
+            /** Max Adjudicacion */
+            max_adjudicacion?: number | null;
+            /** Max Oferta */
+            max_oferta?: number | null;
         };
         /**
          * LineaCosteIn
@@ -16031,6 +16619,11 @@ export interface components {
             entrega?: components["schemas"]["EntregaDeAvisos"];
             /** Items */
             items?: components["schemas"]["NotificationPreference"][];
+            /**
+             * Push Clave Publica
+             * @description Clave VAPID para activar los avisos en un navegador; `null` si no los hay
+             */
+            push_clave_publica?: string | null;
             /** Tipos */
             tipos?: components["schemas"]["NotificationTypeOut"][];
         };
@@ -17719,6 +18312,25 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * PagoAdministracion
+         * @description Periodo medio de pago a proveedores que Hacienda publica de una administración.
+         *
+         *     Es de toda la entidad que nombra, no de un órgano suyo ni de un contrato. Los días
+         *     corren desde que aprueba la certificación o la conformidad con lo entregado y, solo si no
+         *     hay ese trámite, desde que registra la factura (RD 635/2014, art. 5). Pondera también lo
+         *     que aún no ha pagado.
+         */
+        PagoAdministracion: {
+            /** Administracion */
+            administracion: string;
+            /** Dias */
+            dias: number;
+            /** Fuente Url */
+            fuente_url: string;
+            /** Periodo */
+            periodo: string;
+        };
         /** PalabraConCuenta */
         PalabraConCuenta: {
             /** Licitaciones */
@@ -17757,6 +18369,16 @@ export interface components {
             solo: number;
             /** Termino */
             termino: string;
+        };
+        /**
+         * PalabraSinReconocer
+         * @description Una palabra de la columna del resultado que no dice en qué quedó la oferta.
+         */
+        PalabraSinReconocer: {
+            /** Filas */
+            filas: number;
+            /** Texto */
+            texto: string;
         };
         /** PanelClientes */
         PanelClientes: {
@@ -18280,7 +18902,7 @@ export interface components {
             /** Due Hora */
             due_hora?: string | null;
             /** Due Kind */
-            due_kind?: ("plazo" | "hito_pliego" | "accion" | "fin_contrato" | "relicitacion") | null;
+            due_kind?: ("plazo" | "hito_pliego" | "plazo_legal" | "accion" | "fin_contrato" | "relicitacion") | null;
             /**
              * Expediente Cerrado
              * @default false
@@ -18571,6 +19193,42 @@ export interface components {
             sin_ficha_total: number;
         };
         /**
+         * PreavisoProrroga
+         * @description El último día en que el aviso de prórroga obliga a la empresa.
+         */
+        PreavisoProrroga: {
+            /**
+             * Base Legal
+             * @default art. 29.2 LCSP
+             */
+            base_legal: string;
+            cita?: components["schemas"]["EvidenceRef"] | null;
+            /** Expediente Pliego */
+            expediente_pliego: string;
+            /** Explicacion */
+            explicacion: string;
+            /**
+             * Fecha Limite
+             * Format: date
+             */
+            fecha_limite: string;
+            /** Meses */
+            meses: number;
+            /** Meses Prorroga */
+            meses_prorroga?: number | null;
+            /**
+             * Origen
+             * @enum {string}
+             */
+            origen: "ley" | "pliego";
+            /** Pasado */
+            pasado: boolean;
+            /** Prorroga */
+            prorroga: string;
+            /** Salvedades */
+            salvedades?: string[];
+        };
+        /**
          * PrediccionBajaLote
          * @description Predicción **propia** de un lote, materializada por el batch por lote (v140).
          *
@@ -18591,6 +19249,11 @@ export interface components {
             p10: number;
             /** P50 */
             p50: number;
+            /**
+             * P50 Fiable
+             * @default false
+             */
+            p50_fiable: boolean;
             /** P90 */
             p90: number;
             /** Prob Sin Baja */
@@ -18628,6 +19291,12 @@ export interface components {
             p10?: number | null;
             /** P50 */
             p50?: number | null;
+            /**
+             * P50 Fiable
+             * @description true si la mediana de esta versión falla al menos un 10 % menos que la de su segmento. Si falta o es false, usa el intervalo p10-p90 y no p50 como cifra suelta.
+             * @default false
+             */
+            p50_fiable: boolean;
             /** P90 */
             p90?: number | null;
             /** Prediccion Ambito */
@@ -18988,6 +19657,8 @@ export interface components {
             base: string;
             /** Cohort */
             cohort?: string[];
+            /** Comparables */
+            comparables?: components["schemas"]["ContratoComparable"][];
             /**
              * Disclaimer
              * @default Estos escenarios NO son una P(ganar) causal ni garantizan adjudicación. Son referencias descriptivas del histórico observado; no incluyen ofertas perdedoras.
@@ -19242,6 +19913,17 @@ export interface components {
             importe: number;
             /** Provincia */
             provincia: string;
+        };
+        /**
+         * PruebaDePush
+         * @description Si el aviso de prueba salió.
+         */
+        PruebaDePush: {
+            /**
+             * Enviado
+             * @description `false` si el servicio push del navegador no lo aceptó
+             */
+            enviado: boolean;
         };
         /**
          * PruebaDeResumen
@@ -19724,6 +20406,7 @@ export interface components {
             identified_at: string;
             /** Licitacion Id */
             licitacion_id: string;
+            limite_lotes?: components["schemas"]["LimiteLotesSuperado"] | null;
             /** Lote Id */
             lote_id?: number | null;
             /** Lote Numero */
@@ -19749,6 +20432,7 @@ export interface components {
             outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | ("no_encaja" | "sin_capacidad" | "sin_rentabilidad" | "sin_socio" | "rival_instalado" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
             /** Presupuesto Sin Iva */
             presupuesto_sin_iva?: number | null;
+            recurso_adjudicacion?: components["schemas"]["RecursoAdjudicacion"] | null;
             /** Responsible Name */
             responsible_name?: string | null;
             /** Responsible User Id */
@@ -20106,6 +20790,7 @@ export interface components {
             outcome_reason?: string | null;
             /** Outcome Reason Code */
             outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | ("no_encaja" | "sin_capacidad" | "sin_rentabilidad" | "sin_socio" | "rival_instalado" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
+            recurso?: components["schemas"]["RecursoCambio"] | null;
             /** Responsible User Id */
             responsible_user_id?: number | null;
             /** Status */
@@ -20467,6 +21152,67 @@ export interface components {
             max_rate_eur_hour?: number | null;
             /** Role */
             role: string;
+        };
+        /**
+         * RecursoAdjudicacion
+         * @description Qué recurso cabe contra la adjudicación y hasta qué día.
+         *
+         *     Lo calcula ``services/recurso_adjudicacion.py``. ``estimado`` es que se
+         *     cuenta desde la fecha de adjudicación publicada porque la empresa no ha
+         *     dicho cuándo se la notificaron, que es lo que abre el plazo.
+         */
+        RecursoAdjudicacion: {
+            /** Acceso */
+            acceso: string;
+            /** Base Legal */
+            base_legal: string;
+            /**
+             * Clase
+             * @enum {string}
+             */
+            clase: "especial" | "ordinario" | "sin_determinar" | "foral";
+            /**
+             * Descartado
+             * @default false
+             */
+            descartado: boolean;
+            /** Desde */
+            desde?: string | null;
+            /**
+             * Estimado
+             * @default false
+             */
+            estimado: boolean;
+            /** Explicacion */
+            explicacion: string;
+            /** Fecha Adjudicacion */
+            fecha_adjudicacion?: string | null;
+            /** Nombre */
+            nombre: string;
+            /** Notificada El */
+            notificada_el?: string | null;
+            /** Plazo */
+            plazo?: string | null;
+            /** Vence */
+            vence?: string | null;
+            /**
+             * Vencido
+             * @default false
+             */
+            vencido: boolean;
+        };
+        /**
+         * RecursoCambio
+         * @description Lo que la empresa decide sobre recurrir. Sustituye entero a lo anterior.
+         */
+        RecursoCambio: {
+            /**
+             * Descartado
+             * @default false
+             */
+            descartado: boolean;
+            /** Notificada El */
+            notificada_el?: string | null;
         };
         /**
          * RegisterRequest
@@ -21365,6 +22111,23 @@ export interface components {
             /** Resueltas */
             resueltas: number[];
         };
+        /**
+         * RevisarDocumentoIn
+         * @description Cómo revisar el documento.
+         */
+        RevisarDocumentoIn: {
+            /**
+             * Con Ia
+             * @default false
+             */
+            con_ia: boolean;
+            /**
+             * Sobre
+             * @default juicio_valor
+             * @enum {string}
+             */
+            sobre: "juicio_valor" | "formulas";
+        };
         /** RevisionAnterior */
         RevisionAnterior: {
             /** Actor User Id */
@@ -21409,6 +22172,68 @@ export interface components {
              * @description Duplicados: true confirma el par (la fila se esconde de listados y métricas), false lo rechaza (vuelve a contar). Órganos: true fusiona la grafía con el candidato, false crea un órgano propio. Reportes: true da la razón a quien reportó (el dato estaba mal y ya está corregido), false dice que el dato coincide con la fuente.
              */
             aceptar: boolean;
+        };
+        /**
+         * RevisionDocumento
+         * @description La última revisión de un adjunto. Va atada a su fichero: otra versión es otro adjunto.
+         */
+        RevisionDocumento: {
+            /**
+             * Base
+             * @default
+             */
+            base: string;
+            /**
+             * Con Ia
+             * @default false
+             */
+            con_ia: boolean;
+            /**
+             * Creada At
+             * Format: date-time
+             */
+            creada_at: string;
+            /** Criterios */
+            criterios?: components["schemas"]["CriterioDocumento"][];
+            /** Error */
+            error?: string | null;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "pendiente" | "hecha" | "error";
+            /** Hallazgos */
+            hallazgos?: components["schemas"]["HallazgoDocumento"][];
+            /** Paginas */
+            paginas?: number | null;
+            /**
+             * Revisar
+             * @default false
+             */
+            revisar: boolean;
+            /** Sha256 */
+            sha256: string;
+            /** Sin Mirar */
+            sin_mirar?: string[];
+            /**
+             * Sobre
+             * @enum {string}
+             */
+            sobre: "juicio_valor" | "formulas";
+        };
+        /**
+         * RevisionHistorico
+         * @description La vista previa o el resultado de la importación.
+         */
+        RevisionHistorico: {
+            /** Confirmada */
+            confirmada: boolean;
+            /** Filas */
+            filas: components["schemas"]["FilaRevisada"][];
+            /** Organization Id */
+            organization_id: number;
+            /** Sin Reconocer */
+            sin_reconocer: components["schemas"]["PalabraSinReconocer"][];
         };
         /**
          * RevisionNueva
@@ -22350,6 +23175,8 @@ export interface components {
         SimulacionPrecio: {
             /** Baja Media */
             baja_media?: number | null;
+            /** Baja Mejor Oferta */
+            baja_mejor_oferta?: number | null;
             /** Baja Referencia */
             baja_referencia?: number | null;
             /** Corte Tecnico Pct */
@@ -22366,6 +23193,11 @@ export interface components {
             licitacion_id: string;
             /** Lote Numero */
             lote_numero?: string | null;
+            /**
+             * Otras Formulas
+             * @default 0
+             */
+            otras_formulas: number;
             /**
              * Peso De Ted
              * @default false
@@ -33812,6 +34644,59 @@ export interface operations {
             };
         };
     };
+    get_licitadores_api_v1_licitaciones__id_externo__licitadores_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                id_externo: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PuntuacionesActa"];
+                };
+            };
+            /** @description Autenticación inválida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     get_marco_api_v1_licitaciones__id_externo__marco_get: {
         parameters: {
             query?: {
@@ -34145,7 +35030,7 @@ export interface operations {
             query?: {
                 /** @description Bajas a simular, en tanto por uno (0.12 = 12 %). Repetible. Sin ninguna se usan los escenarios de referencia 5/10/15/20/25 %. */
                 baja?: number[];
-                /** @description Baja del rival contra el que medirse (p. ej. el p90 de la predicción) */
+                /** @description Baja del rival contra el que medirse (p. ej. la del incumbente) */
                 baja_referencia?: number | null;
                 /** @description Baja media esperada de las ofertas. Solo cuenta si el pliego mide la temeridad sobre la media (art. 85 RGLCAP); sin ella ese umbral no se marca. */
                 baja_media?: number | null;
@@ -35285,6 +36170,159 @@ export interface operations {
                 };
             };
             /** @description En dos semanas no le habría llegado ningún aviso */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Demasiadas pruebas en la última hora */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    put_dispositivo_push_api_v1_me_notification_preferences_push_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DispositivoPush"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Esta instalación no tiene avisos push */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description El servicio push del navegador no es de los admitidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    delete_dispositivo_push_api_v1_me_notification_preferences_push_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    post_push_de_prueba_api_v1_me_notification_preferences_push_prueba_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PruebaDePush"];
+                };
+            };
+            /** @description Este dispositivo no tiene los avisos activados, o han caducado */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -39370,6 +40408,92 @@ export interface operations {
             };
         };
     };
+    post_adjunto_revision_api_v1_pursuits_adjuntos__attachment_id__revision_post: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                attachment_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisarDocumentoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionDocumento"];
+                };
+            };
+            /** @description Sin acceso a la organización, o rol de solo lectura */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description No existe, o no es de tu organización */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La organización ya tiene demasiado trabajo en cola */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La cola no está disponible; no se pidió nada */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     get_pursuits_agenda_api_v1_pursuits_agenda_get: {
         parameters: {
             query?: {
@@ -40198,6 +41322,123 @@ export interface operations {
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    post_historico_api_v1_pursuits_historico_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoricoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionHistorico"];
+                };
+            };
+            /** @description No perteneces a esa organización o eres viewer */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    post_historico_lectura_api_v1_pursuits_historico_lectura_post: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HojaHistorico"];
+                };
+            };
+            /** @description No perteneces a esa organización o eres viewer */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description El fichero pasa de 5 MB o la hoja, de 2.000 filas */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description No es una hoja de cálculo que se pueda leer */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -41673,7 +42914,7 @@ export interface operations {
             };
             path: {
                 pursuit_id: number;
-                plantilla: "deuc" | "declaracion_responsable" | "oferta_economica";
+                plantilla: "deuc" | "declaracion_responsable" | "oferta_economica" | "acceso_expediente";
             };
             cookie?: {
                 session?: string | null;
@@ -41740,7 +42981,7 @@ export interface operations {
             };
             path: {
                 pursuit_id: number;
-                plantilla: "deuc" | "declaracion_responsable" | "oferta_economica";
+                plantilla: "deuc" | "declaracion_responsable" | "oferta_economica" | "acceso_expediente";
             };
             cookie?: {
                 session?: string | null;
@@ -42384,6 +43625,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RadarProximasResult"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_subcontratas_api_v1_radar_subcontratas_get: {
+        parameters: {
+            query?: {
+                /** @description Cuántas, de las más recientes */
+                limit?: number;
+                /** @description Organización activa; por defecto la personal del usuario. */
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Adjudicaciones recientes, de la más nueva a la más antigua */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BandejaSubcontratas"];
                 };
             };
             /** @description No autenticado */

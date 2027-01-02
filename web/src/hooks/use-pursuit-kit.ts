@@ -15,6 +15,7 @@ import { organizacionResuelta, useActiveOrganizationId, type OrganizacionActiva 
 import { pursuitKeys } from "@/lib/query-keys";
 import { registrarEvento, tramoDeItems } from "@/lib/analytics";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
+import { conOrganizacion } from "@/lib/utils";
 
 export type KitPresentacion = Schemas["KitPresentacion"];
 export type ItemKit = Schemas["ItemKit"];
@@ -63,6 +64,9 @@ export function useControlOferta(pursuitId: number, activa = true) {
     queryKey,
     queryFn: () => fetchWithAuth<Schemas["ControlOferta"]>(url),
     enabled: activa && organizacionResuelta(organizationId),
+    // Mientras se revisa un documento, el resultado llega sin que nadie toque la pantalla.
+    refetchInterval: (query) =>
+      query.state.data?.adjuntos.some((adjunto) => adjunto.documento?.estado === "pendiente") ? 4_000 : false,
     meta: META_ERROR_EN_LINEA,
   });
   const guardar = useMutation({
@@ -74,6 +78,22 @@ export function useControlOferta(pursuitId: number, activa = true) {
     },
   });
   return { consulta, guardar };
+}
+
+/** Pide revisar un adjunto contra su pliego; el resultado sale en el control de la oferta. */
+export function useRevisarDocumento(pursuitId: number) {
+  const organizationId = useActiveOrganizationId();
+  const cliente = useQueryClient();
+  return useMutation({
+    meta: { errorTitle: "No se pudo pedir la revisión" },
+    mutationFn: ({ attachmentId, ...datos }: Schemas["RevisarDocumentoIn"] & { attachmentId: number }) =>
+      apiMutate<Schemas["RevisionDocumento"]>(
+        "POST",
+        conOrganizacion(`/api/v1/pursuits/adjuntos/${attachmentId}/revision`, organizationId),
+        datos,
+      ),
+    onSuccess: () => cliente.invalidateQueries({ queryKey: pursuitKeys.controlOferta(pursuitId, organizationId) }),
+  });
 }
 
 export function useMarcarKitItem(pursuitId: number) {

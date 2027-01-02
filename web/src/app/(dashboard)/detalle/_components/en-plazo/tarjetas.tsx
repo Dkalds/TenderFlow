@@ -80,7 +80,7 @@ function Tarjeta({
             <button
               type="button"
               onClick={() => onAbrir(indice, id)}
-              className="line-clamp-2 text-left after:absolute after:inset-0 after:content-['']"
+              className="active:after:bg-primary-selected line-clamp-2 text-left after:absolute after:inset-0 after:content-['']"
             >
               <TituloLicitacion titulo={lic.titulo} />
             </button>

@@ -1,0 +1,105 @@
+{
+  "estado": "ok",
+  "lotes": [
+    {
+      "lote_numero": "1",
+      "filas": [
+        {
+          "licitador": "ALFA SISTEMES, S.L.",
+          "licitador_normalizado": "ALFA SISTEMES",
+          "total": 93.33,
+          "oferta": 52406.0,
+          "excluida": false,
+          "documento_id": 2,
+          "pagina": 1,
+          "criterios": [
+            {
+              "nombre": "Oferta económica",
+              "puntos": 88.33,
+              "maximo": null,
+              "es_precio": true,
+              "documento_id": 2,
+              "pagina": 1,
+              "cita": "Lote 1 · ALFA SISTEMES, S.L. · Oferta económica: 88,33 puntos · Juicio de valor: 5 puntos · Total: 93,33 puntos · Oferta: 52.406 €"
+            },
+            {
+              "nombre": "Juicio de valor",
+              "puntos": 5.0,
+              "maximo": null,
+              "es_precio": false,
+              "documento_id": 2,
+              "pagina": 1,
+              "cita": "Lote 1 · ALFA SISTEMES, S.L. · Oferta económica: 88,33 puntos · Juicio de valor: 5 puntos · Total: 93,33 puntos · Oferta: 52.406 €"
+            }
+          ]
+        },
+        {
+          "licitador": "BETA DADES, S.A.",
+          "licitador_normalizado": "BETA DADES",
+          "total": 80.0,
+          "oferta": 61000.5,
+          "excluida": false,
+          "documento_id": 2,
+          "pagina": 1,
+          "criterios": [
+            {
+              "nombre": "Oferta económica",
+              "puntos": 70.0,
+              "maximo": null,
+              "es_precio": true,
+              "documento_id": 2,
+              "pagina": 1,
+              "cita": "Lote 1 · BETA DADES, S.A. · Oferta económica: 70 puntos · Juicio de valor: 10 puntos · Total: 80 puntos · Oferta: 61.000,50 €"
+            },
+            {
+              "nombre": "Juicio de valor",
+              "puntos": 10.0,
+              "maximo": null,
+              "es_precio": false,
+              "documento_id": 2,
+              "pagina": 1,
+              "cita": "Lote 1 · BETA DADES, S.A. · Oferta económica: 70 puntos · Juicio de valor: 10 puntos · Total: 80 puntos · Oferta: 61.000,50 €"
+            }
+          ]
+        },
+        {
+          "licitador": "GAMMA NUVOL, S.L.",
+          "licitador_normalizado": "GAMMA NUVOL",
+          "total": null,
+          "oferta": null,
+          "excluida": true,
+          "documento_id": 2,
+          "pagina": 1,
+          "criterios": []
+        }
+      ],
+      "fila_ganadora": 0,
+      "ganadora_es_mayor_puntuacion": false,
+      "fila_propia": null,
+      "fila_propia_confirmada": false,
+      "diferencia": [],
+      "motivo_sugerido": null
+    },
+    {
+      "lote_numero": "2",
+      "filas": [
+        {
+          "licitador": "ALFA SISTEMES, S.L.",
+          "licitador_normalizado": "ALFA SISTEMES",
+          "total": null,
+          "oferta": null,
+          "excluida": false,
+          "documento_id": 2,
+          "pagina": 1,
+          "criterios": []
+        }
+      ],
+      "fila_ganadora": 0,
+      "ganadora_es_mayor_puntuacion": false,
+      "fila_propia": null,
+      "fila_propia_confirmada": false,
+      "diferencia": [],
+      "motivo_sugerido": null
+    }
+  ]
+}

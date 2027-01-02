@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { CalendarClock, SlidersHorizontal } from "lucide-react";
+import { BotonImportarHistorico } from "@/components/pursuits/importar-historico/boton";
 import { iniciales } from "@/components/pursuits/pursuit-presenters";
 import { Button } from "@/components/ui/button";
 import { Pista } from "@/components/ui/pista";
@@ -116,6 +117,7 @@ export function TableroAcciones({
           <TableroFiltros filtros={filtros} onCambiar={onCambiar} />
         </PopoverContent>
       </Popover>
+      <BotonImportarHistorico soloIcono className="diana-tactil flex-none" />
       {/* F6.3 — el tablero entero como CSV para el CRM. */}
       <ExportarCrm />
     </>

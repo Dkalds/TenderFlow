@@ -29,6 +29,7 @@ import { useFilaActiva } from "./use-fila-activa";
 import { type RadarFiltros, useRadarFiltros } from "./use-radar-filtros";
 import { type RadarProximasConsola, useRadarProximas } from "./use-radar-proximas";
 import { useRadarRanking } from "./use-radar-ranking";
+import { type RadarSubcontratasConsola, useRadarSubcontratas } from "./use-radar-subcontratas";
 import { avisar, type ConfirmacionRestaurar, useRadarDescartadas } from "./use-radar-descartadas";
 
 /** Estado y acciones de la consola del Radar, fuera del árbol de render. */
@@ -47,6 +48,7 @@ export interface RadarConsola extends RadarFiltros {
   counts: Record<SegmentKey, number | null>;
   /** Datos de la bandeja «Próximas» (T5), que no comparte forma con las demás. */
   proximas: RadarProximasConsola;
+  subcontratas: RadarSubcontratasConsola;
   signals: ScoringSignals | null | undefined;
   isLoading: boolean;
   error: unknown;
@@ -130,6 +132,7 @@ export function useRadarConsola(): RadarConsola {
 
   // «Próximas» no tiene score ni plazo y trae su propio total.
   const proximas = useRadarProximas();
+  const subcontratas = useRadarSubcontratas(segment === "subcontratas");
   // F1.6 — las etiquetas de un expediente son las de su favorito (`id_externo`).
   const idsVisibles = [...all, ...descartadas.items, ...seguidas.items].map((t) => t.id_externo);
   const etiqueta = useFiltroEtiqueta("favorito", idsVisibles);
@@ -139,16 +142,15 @@ export function useRadarConsola(): RadarConsola {
   const counts = {
     bandeja: bandeja.data?.items.filter(porRevisar).length ?? null,
     proximas: proximas.total,
+    subcontratas: subcontratas.data?.total ?? null,
     siguiendo: !hidratado || seguimiento.isLoading ? null : followedIds.size,
     descartadas: descartes.data ? descartadas.vigentes.length : null,
     todas: totalTodas,
   };
 
   const rows = React.useMemo(() => {
-    // La bandeja «Próximas» la pinta `RadarProximas` con sus propias filas: no
-    // hay `RadarTender` que devolver aquí, y fabricar uno vacío dejaría al
-    // inspector enseñando la ficha de la señal anterior.
-    if (segment === "proximas") return [];
+    // Se pintan con sus propias filas, que no son un `RadarTender`.
+    if (segment === "proximas" || segment === "subcontratas") return [];
     // El backend ya excluyó las descartadas; el filtro cliente cubre la ventana
     // entre la mutación optimista y el refetch del ranking.
     const base = segment === "descartadas" ? descartadas.items : segment === "siguiendo" ? seguidas.items : all;
@@ -225,10 +227,7 @@ export function useRadarConsola(): RadarConsola {
 
   const { seguir, dejar, alternar } = seguimiento;
 
-  /**
-   * Aviso con «Deshacer» tras seguir o dejar de seguir (`SeguirBoton` y atajo
-   * «S»). Deshacer es `seguir`/`dejar` explícito: alternar desde el toast
-   * leería un estado ya cambiado. */
+  // Deshacer es `seguir`/`dejar` explícito: alternar desde el toast leería un estado ya cambiado.
   const avisarSeguimiento = React.useCallback(
     (tender: RadarTender, ahoraSigue: boolean) => {
       const deshacer = ahoraSigue ? dejar : seguir;
@@ -272,6 +271,7 @@ export function useRadarConsola(): RadarConsola {
     activeIndex,
     counts,
     proximas,
+    subcontratas,
     ...filtros,
     ranking: vista.data,
     recortadas,

@@ -10,8 +10,8 @@ import type { Vista } from "../_lib/vistas";
 /** Lo que se abre encima de la ficha, desde cualquier vista. */
 export type Dialogo = "oferta" | "responsable" | "campos" | "cerrar" | "presentar" | "comite";
 
-/** Lo que va plegado y se abre también desde un paso pendiente. */
-export type Fila = "tareas" | "entrega";
+/** Lo que va plegado y sigue abierto al volver de otra vista. */
+export type Fila = "tareas" | "entrega" | "documento";
 
 export interface Ficha {
   pursuit: Pursuit;

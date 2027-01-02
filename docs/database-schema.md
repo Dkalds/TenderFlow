@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2027-01-02
 
-Revisión Alembic aplicada: `v248_lic_ml_tecnologias_tokens_gin`.
+Revisión Alembic aplicada: `v256_acta_oferta`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -24,16 +24,16 @@ migración que los declara— y, por supuesto, cualquier dato.
 
 | Familia | Tablas | Columnas | Índices |
 |---|---:|---:|---:|
-| Licitaciones y fuente | 15 | 210 | 70 |
-| Documentos y pliegos | 7 | 78 | 12 |
+| Licitaciones y fuente | 16 | 218 | 70 |
+| Documentos y pliegos | 7 | 79 | 12 |
 | Empresas y mercado | 5 | 31 | 10 |
-| Organizaciones y oportunidades | 21 | 212 | 38 |
+| Organizaciones y oportunidades | 21 | 213 | 38 |
 | Identidad, acceso y auditoría | 17 | 122 | 22 |
-| Seguimiento y notificaciones | 14 | 174 | 44 |
+| Seguimiento y notificaciones | 15 | 184 | 47 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
-| Otras | 39 | 325 | 50 |
-| **Total** | **132** | **1264** | **270** |
+| Otras | 40 | 334 | 51 |
+| **Total** | **135** | **1293** | **274** |
 
 ## Licitaciones y fuente
 
@@ -145,6 +145,16 @@ Claves: `PRIMARY KEY (id)`
 | `updated_at` | `text` | no |
 
 Claves: `PRIMARY KEY (source)`
+
+### `licitacion_contacto`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `licitacion_id` | `text` | no |
+| `email` | `text` | sí |
+| `telefono` | `text` | sí |
+
+Claves: `PRIMARY KEY (licitacion_id)`
 
 ### `licitacion_criterios_adjudicacion`
 
@@ -268,6 +278,11 @@ Claves: `PRIMARY KEY (id)`
 | `sistema_contratacion` | `text` | sí |
 | `marco_ref` | `text` | sí |
 | `documentos_comprobado_at` | `timestamp with time zone` | sí |
+| `max_lotes_oferta` | `integer` | sí |
+| `max_lotes_adjudicacion` | `integer` | sí |
+| `fondos_codigos` | `text` | sí |
+| `fondos_programa` | `text` | sí |
+| `subcontratacion` | `text` | sí |
 
 Claves: `PRIMARY KEY (id_externo)`
 
@@ -411,6 +426,7 @@ Claves: `PRIMARY KEY (licitacion_id)`
 | `documento_id` | `integer` | no |
 | `pagina` | `integer` | no |
 | `cita` | `text` | no |
+| `oferta` | `double precision` | sí |
 
 Claves: `PRIMARY KEY (id)`
 
@@ -800,6 +816,7 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (attachment_id, chunk_index)`
 | `index_status` | `text` | sí |
 | `index_error` | `text` | sí |
 | `index_embedding_version` | `text` | sí |
+| `revision_json` | `jsonb` | sí |
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (blob_key)`
 
@@ -1287,6 +1304,23 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (entry_id, licitacion_id)`
 
 Índices: `idx_pending_digests_recipient`, `idx_pending_digests_user_id`
 
+### `push_subscriptions`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `id` | `integer` | no |
+| `user_id` | `integer` | no |
+| `session_hash` | `text` | no |
+| `endpoint` | `text` | no |
+| `p256dh` | `text` | no |
+| `auth` | `text` | no |
+| `created_at` | `timestamp with time zone` | no |
+| `ultimo_envio_at` | `timestamp with time zone` | sí |
+
+Claves: `PRIMARY KEY (id)` · `UNIQUE (endpoint)`
+
+Índices: `ix_push_subscriptions_session`, `ix_push_subscriptions_user`
+
 ### `radar_dismissals`
 
 | Columna | Tipo | Nulo |
@@ -1364,10 +1398,12 @@ Claves: `PRIMARY KEY (user_id)`
 | `user_id` | `integer` | sí |
 | `created_at_ts` | `timestamp with time zone` | sí |
 | `read_at_ts` | `timestamp with time zone` | sí |
+| `push_titulo` | `text` | sí |
+| `push_at` | `timestamp with time zone` | sí |
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (user_key, licitacion_id, type)`
 
-Índices: `idx_user_notif_user_read`, `idx_user_notifications_organization`, `idx_user_notifications_user_id`, `uq_user_notifications_user_id` (único)
+Índices: `idx_user_notif_user_read`, `idx_user_notifications_organization`, `idx_user_notifications_user_id`, `ix_user_notifications_push_pendiente`, `uq_user_notifications_user_id` (único)
 
 ### `user_profiles`
 
@@ -2336,6 +2372,24 @@ Claves: `PRIMARY KEY (id)`
 Claves: `PRIMARY KEY (organo_id)`
 
 Índices: `idx_organos_ccaa`, `idx_organos_dir3` (único), `idx_organos_nombre_norm` (único)
+
+### `pago_administraciones`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `clave` | `text` | no |
+| `padre` | `text` | sí |
+| `alcance` | `text` | no |
+| `comunidad` | `text` | no |
+| `nombres` | `ARRAY` | no |
+| `nombre` | `text` | no |
+| `periodo` | `text` | no |
+| `dias` | `numeric` | sí |
+| `updated_at` | `text` | no |
+
+Claves: `PRIMARY KEY (clave)`
+
+Índices: `idx_pago_administraciones_nombres`
 
 ### `plantillas_aplicadas`
 

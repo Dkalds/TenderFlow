@@ -376,6 +376,16 @@ describe("¿echas en falta alguna?", () => {
     expect(fila).toHaveFocus();
   });
 
+  it("se abre ya en su lado, sin esperar a que llegue para saberlo", async () => {
+    montar();
+    await cargado();
+    fireEvent.click(boton(/Ayuntamiento de Vigo/));
+    const ficha = await screen.findByRole("dialog", { name: "Por qué es para ti o no" });
+    const lado = ficha.className;
+    await within(ficha).findByText("Encaja por sap, pero pasa de tu máximo.");
+    expect(ficha.className).toBe(lado);
+  });
+
   it("dice por qué no te llega y el cambio que la trae", async () => {
     const ficha = await buscarEnaire();
     expect(await within(ficha).findByText("Encaja por sap, pero pasa de tu máximo.")).toBeInTheDocument();

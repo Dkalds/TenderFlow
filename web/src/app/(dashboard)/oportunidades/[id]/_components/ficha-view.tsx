@@ -55,6 +55,7 @@ function Ficha({ pursuit, tab, onTab }: { pursuit: Pursuit; tab: string | null; 
   const [abiertas, setAbiertas] = React.useState<Record<Fila, boolean>>(() => ({
     tareas: window.location.hash === `#${ANCLA_TAREAS}`,
     entrega: false,
+    documento: false,
   }));
   const [rio] = React.useState(memoriaDeDibujo);
   const { vista } = lugar;

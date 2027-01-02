@@ -12,6 +12,7 @@
 
 import { Aviso } from "@/components/console/aviso";
 import { solicitarAccesoHref } from "@/lib/contacto";
+import { cn } from "@/lib/utils";
 import type { AccionError } from "../_hooks/use-login-form";
 
 const ENLACE =
@@ -22,17 +23,20 @@ export function AvisoError({
   texto,
   accion,
   onPedirOtroEnlace,
-  disabled,
+  enVuelo,
 }: {
   id: string;
   texto: string;
   accion: AccionError | null;
   /** Lo que hace «Recibir otro enlace» (`accion === "reenviar_enlace"`). */
   onPedirOtroEnlace?: () => void;
-  disabled?: boolean;
+  /** Hay otro intento en marcha. */
+  enVuelo: boolean;
 }) {
   return (
-    <div id={id} className="animate-in fade-in-0 slide-in-from-bottom-2">
+    // Mientras va el siguiente intento guarda su sitio: si se quitara, el formulario subiría y volvería a bajar.
+    // Al volver a verse, `role="alert"` se anuncia otra vez.
+    <div id={id} className={cn("animate-in fade-in-0 slide-in-from-bottom-2", enVuelo && "invisible")}>
       <Aviso tone="danger">
         {texto}
         {accion === "solicitar_acceso" && (
@@ -46,7 +50,7 @@ export function AvisoError({
         {accion === "reenviar_enlace" && onPedirOtroEnlace && (
           <>
             {" "}
-            <button type="button" className={ENLACE} onClick={onPedirOtroEnlace} disabled={disabled}>
+            <button type="button" className={ENLACE} onClick={onPedirOtroEnlace}>
               Recibir otro enlace
             </button>
           </>
