@@ -7,6 +7,7 @@ calculada, con el snapshot no se vuelve a calcular, y sin él —o caducado— s
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from unittest.mock import MagicMock
 
 import pytest
 from pydantic import TypeAdapter
@@ -151,10 +152,16 @@ def test_la_tendencia_no_usa_la_ventana_de_otro_mes(monkeypatch) -> None:
     assert pedidas == ["2025-10-01"]
 
 
-def test_una_pieza_que_falla_no_impide_las_demas() -> None:
+def test_una_pieza_que_falla_no_impide_las_demas(monkeypatch: pytest.MonkeyPatch) -> None:
+    registro = MagicMock()
+    monkeypatch.setattr("services.precalculo.log", registro)
     numero = TypeAdapter(int)
     filas = filas_precalculadas(
         (Precalculo("mala", numero, _explota), Precalculo("buena", numero, lambda: 3))
     )
 
     assert [(f["metrica"], f["valor_text"]) for f in filas] == [("buena", "3")]
+    # De las dos queda cuánto tardaron: el log es lo único que dice dónde se va el paso.
+    medidas = [c.kwargs for c in registro.info.call_args_list if c.args == ("precalculo_medido",)]
+    assert [m["metrica"] for m in medidas] == ["mala", "buena"]
+    assert all(m["elapsed_ms"] >= 0 for m in medidas)
