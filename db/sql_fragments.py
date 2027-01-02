@@ -333,9 +333,11 @@ def en_prorroga_sql(dia: str = "CURRENT_DATE") -> str:
     Lo que puede alargarse se cuenta desde el inicio, así que lo ya prorrogado se
     descuenta solo. Los topes son los de ``services.relicitacion.grupo_de``, y un test
     fija que dicen lo mismo. Ni un acuerdo marco ni sus basados entran: su valor estimado
-    es el de todas las compras que salgan de él. La primera condición evita calcular lo demás en la mayoría
-    de las filas: sin valor estimado por encima de la base no hay prórroga publicada. El
-    ``OFFSET 0`` hace que Postgres calcule la fecha de fin una vez, no donde se nombra.
+    es el de todas las compras que salgan de él.
+
+    La primera condición evita calcular lo demás en la mayoría de las filas: sin valor
+    estimado por encima de la base no hay prórroga publicada. El ``OFFSET 0`` hace que
+    Postgres calcule la fecha de fin una vez, no donde se nombra.
     """
     return f"""
 (l.valor_estimado > l.importe_base_sin_iva AND EXISTS (

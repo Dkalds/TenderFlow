@@ -2,11 +2,11 @@
 
 El valor estimado de un contrato cuenta sus prórrogas y el presupuesto base no, así que
 el cociente dice cuánto puede alargarse. Cuenta también las modificaciones previstas, que
-por ley no pasan del 20 %: un cociente pequeño puede ser solo eso. Con ese dato se hacen grupos, y de cada uno se
-mira a cuántos meses del fin se publicó el concurso siguiente en los contratos que ya
-volvieron a salir. Medido en producción el 2027-01-02 en 345 contratos de servicios
-informáticos, el error medio pasa de 12,2 meses con la regla de «entre 6 y 3 meses antes
-del fin» a 7,7. El detalle y sus límites están en
+por ley no pasan del 20 %: un cociente pequeño puede ser solo eso. Con ese dato se hacen
+grupos, y de cada uno se mira a cuántos meses del fin se publicó el concurso siguiente en
+los contratos que ya volvieron a salir. Medido en producción el 2027-01-02 en 345
+contratos de servicios informáticos, el error medio pasa de 12,2 meses con la regla de
+«entre 6 y 3 meses antes del fin» a 7,7. El detalle y sus límites están en
 ``docs/superpowers/specs/2027-01-02-fecha-del-nuevo-concurso-design.md``.
 
 La tabla se calcula al acabar cada ingesta y **solo se lee de ahí**: sin ella, o con
