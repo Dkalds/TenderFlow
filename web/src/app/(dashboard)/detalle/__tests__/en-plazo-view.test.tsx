@@ -7,10 +7,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LiveRegion } from "@/components/live-region";
-import { useDensity } from "@/lib/density";
+import { initDensity, useDensity } from "@/lib/density";
 import { licitacionKeys, watchlistKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import { router } from "@/test/navegacion-superficial";
+import { conPantalla } from "@/test/pantalla";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
 import { pedidas, respuesta, servir } from "@/test/respuesta-api";
@@ -186,6 +187,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-31T10:00:00+01:00"));
   h.modo = "anclado";
+  conPantalla(1280);
   h.seguir.mockReset();
   h.dejar.mockClear();
   h.seguidas = new Set();
@@ -890,6 +892,74 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
     expect(localStorage.getItem("lsap:v1:repartos")).toBe("false");
   });
 
+  describe("las columnas elegidas", () => {
+    const columnas = () =>
+      screen
+        .getAllByRole("columnheader")
+        .slice(2)
+        .map((cabecera) =>
+          within(cabecera)
+            .getByRole("button", { name: /^Menú de / })
+            .getAttribute("aria-label"),
+        );
+    const ocultar = async (columna: string) => {
+      await pulsar(`Menú de ${columna}`);
+      await pulsar("Ocultar la columna");
+      await waitFor(() => expect(columnas()).not.toContain(`Menú de ${columna}`));
+    };
+    /** Salir y volver a entrar, con el navegador de siempre. */
+    const volverAEntrar = (url = "") => {
+      cleanup();
+      useDensity.setState(useDensity.getInitialState());
+      initDensity();
+      return pintar(url);
+    };
+    const SIN_TECNOLOGIA = ["Comunidad", "Importe", "Cierre", "Score"].map((nombre) => `Menú de ${nombre}`);
+
+    it("siguen ahí al volver a entrar, sin tocar la dirección, y se olvidan con «Volver a las de siempre»", async () => {
+      pintar();
+      await titular(/^3 /);
+      await ocultar("Tecnología");
+      const enUrl = volverAEntrar();
+      await titular(/^3 /);
+      expect(columnas()).toEqual(SIN_TECNOLOGIA);
+      expect(enUrl.pasos()).toEqual([]);
+      await pulsar("Columnas");
+      await pulsar("Volver a las de siempre");
+      await waitFor(() => expect(columnas()).toHaveLength(5));
+      volverAEntrar();
+      await titular(/^3 /);
+      expect(columnas()).toHaveLength(5);
+    });
+
+    it("no pasan de las abiertas a las cerradas, ni mandan sobre las de un enlace", async () => {
+      pintar();
+      await titular(/^3 /);
+      await ocultar("Tecnología");
+      const plazos = screen.getAllByRole("group", { name: "Qué licitaciones se ven" })[0];
+      await pulsar("Cerradas", plazos);
+      await titular(/^2 licitaciones cerradas/);
+      expect(columnas()).toContain("Menú de Tecnología");
+      await pulsar("Abiertas", plazos);
+      await titular(/^3 /);
+      expect(columnas()).toEqual(SIN_TECNOLOGIA);
+      volverAEntrar("?cols=organo");
+      await titular(/^3 /);
+      expect(columnas()).toEqual(["Menú de Órgano"]);
+    });
+
+    it("deshacer que se quitó una también lo olvida", async () => {
+      pintar();
+      await titular(/^3 /);
+      await ocultar("Tecnología");
+      await pulsar("Deshacer");
+      await waitFor(() => expect(columnas()).toHaveLength(5));
+      volverAEntrar();
+      await titular(/^3 /);
+      expect(columnas()).toHaveLength(5);
+    });
+  });
+
   it("la fila con el foco es la del cursor, y otro orden empieza arriba y por la primera", async () => {
     pintar();
     await titular(/^3 /);
@@ -986,13 +1056,49 @@ describe("EnPlazoView: fichas, selección y exportar", () => {
     fireEvent.click(screen.getByRole("row", { name: /Redes del campus/ }));
     expect(await screen.findByRole("complementary", { name: "Inspector" })).toHaveTextContent(REDES);
     expect(screen.queryByRole("columnheader", { name: /Tecnología/ })).not.toBeInTheDocument();
-    // Las columnas son fijas: ocultar una no haría nada a la vista. Cómo se leen las filas sí se elige.
     await pulsar("Columnas");
-    expect(await screen.findByRole("switch", { name: "Filas compactas" })).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox", { name: "Tecnología" })).not.toBeInTheDocument();
+    const menu = await screen.findByRole("dialog", { name: "Columnas" });
+    expect(menu).toHaveTextContent("Con la ficha al lado no caben todas. Al cerrarla vuelven.");
+    expect(within(menu).getAllByText("No cabe aquí")).toHaveLength(2);
+    await pulsar("cerrar inspector");
+    expect(await screen.findByRole("columnheader", { name: /Tecnología/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["las de entrada, tres", "", 1280, ["Importe", "Cierre", "Score"]],
+    ["la que ordena se queda", "?orden=ccaa", 1280, ["Comunidad", "Importe"]],
+    [
+      "las puestas a mano, antes que las de siempre",
+      "?cols=lotes,tecnologia,importe,cierre,score",
+      1280,
+      ["Lotes", "Importe", "Score"],
+    ],
+    ["en una pantalla ancha, una más", "", 1920, ["Tecnología", "Importe", "Cierre", "Score"]],
+    ["sin ninguna elegida, ninguna", "?cols=titulo", 1280, []],
+  ])("con la ficha al lado, %s", async (_caso, url, ancho, nombres) => {
+    conPantalla(ancho);
+    pintar(url);
+    await titular(/^3 /);
+    fireEvent.click(filaDe("Redes"));
+    await screen.findByRole("complementary", { name: "Inspector" });
+    const cabeceras = screen.getAllByRole("columnheader").slice(2);
+    expect(cabeceras.map((cabecera) => cabecera.textContent)).toEqual(
+      nombres.map((nombre) => expect.stringContaining(nombre)),
+    );
+  });
+
+  it("con la ficha al lado también se quitan y se ponen columnas", async () => {
+    const enUrl = pintar();
+    await titular(/^3 /);
+    fireEvent.click(filaDe("Redes"));
+    await screen.findByRole("complementary", { name: "Inspector" });
     await pulsar("Menú de Importe");
-    const menu = await screen.findByRole("dialog", { name: "Columna Importe" });
-    expect(within(menu).queryByRole("button", { name: "Ocultar la columna" })).not.toBeInTheDocument();
+    await pulsar("Ocultar la columna");
+    await enUrl("lic=b&cols=tecnologia,ccaa,cierre,score");
+    expect(screen.queryByRole("columnheader", { name: /Importe/ })).not.toBeInTheDocument();
+    await pulsar("Columnas");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Lotes" }));
+    expect(await screen.findByRole("columnheader", { name: /Lotes/ })).toBeInTheDocument();
   });
 
   it("volver de la ficha completa deja la tabla a la altura en que estaba", async () => {

@@ -7,9 +7,9 @@ import { FranjaFuentesParadas } from "@/components/layout/franja-fuentes-paradas
 import { useAnnounceOnChange } from "@/components/live-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDataFreshness } from "@/hooks/use-data-freshness";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useDensity } from "@/lib/density";
 import { cn } from "@/lib/utils";
-import { DE_ENTRADA } from "../_lib/en-plazo/entrada";
 import { filasDe } from "../_lib/en-plazo/estado";
 import type { Fila } from "../_lib/en-plazo/filtros";
 import { cuantas as contar } from "../_lib/en-plazo/orden";
@@ -27,6 +27,7 @@ import { DetalleEspacio } from "./detalle-espacio";
 import { AvisosEnPlazo } from "./en-plazo/avisos";
 import { Banda } from "./en-plazo/banda";
 import { BarraMovil } from "./en-plazo/barra-movil";
+import { conLaFicha, MQ_AMPLIA } from "./en-plazo/columnas";
 import { PieEnPlazo, VacioEnPlazo } from "./en-plazo/pie";
 import { VerMasGrupos } from "./en-plazo/resumen-grupo";
 import { TablaEnPlazo } from "./en-plazo/tabla";
@@ -150,6 +151,9 @@ export function EnPlazoView() {
   const exportarLista = () => exportar(filtradas, `licitaciones_${plazo}`);
   const nombres = NOMBRE_PLAZO[plazo][1];
   const conFicha = modo === "anclado" && detailId != null;
+  const amplia = useMediaQuery(MQ_AMPLIA);
+  // La misma lista mientras no cambie la vista: las filas están memorizadas.
+  const columnas = useMemo(() => (conFicha ? conLaFicha(estado, amplia) : estado.columnas), [conFicha, estado, amplia]);
   const propsLista = {
     mesa,
     lista,
@@ -218,7 +222,7 @@ export function EnPlazoView() {
               <TablaEnPlazo
                 {...propsLista}
                 onEnfocar={alEnfocar}
-                columnas={conFicha ? DE_ENTRADA[plazo].conFicha : estado.columnas}
+                columnas={columnas}
                 conFicha={conFicha}
                 compacta={compact}
                 perfiles={repartos}
@@ -233,7 +237,7 @@ export function EnPlazoView() {
           <PieEnPlazo mesa={mesa} visibles={visibles.length} cuantas={filtradas.length} />
         )}
       </section>
-      {mesa.emergente && <EmergenteEnPlazo mesa={mesa} lista={lista} conFicha={conFicha} />}
+      {mesa.emergente && <EmergenteEnPlazo mesa={mesa} lista={lista} enTabla={columnas} />}
     </DetalleEspacio>
   );
 }

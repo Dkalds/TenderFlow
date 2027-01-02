@@ -3,6 +3,7 @@
  * orden, grupo y columnas. Es lo que va en la URL, lo que se deshace y lo que se guarda con
  * nombre. Funciones puras.
  */
+import type { ColumnasRecordadas } from "@/lib/density";
 import { FILTER_KEY_PARAMS, filtersToParams, type FilterValues } from "@/lib/filter-params";
 import { plazoDe, type Plazo } from "@/lib/plazo-licitaciones";
 import { aplica, COLUMNAS, esColumna, type Columna } from "./catalogo";
@@ -37,9 +38,13 @@ export const PARAMETROS: readonly string[] = [
 
 const deEntrada = <T>(lista: readonly T[], deSiempre: readonly T[]) => (lista.length ? lista : deSiempre);
 
-export function leerEstado(leer: (param: string) => string | null | undefined): Estado {
+/** Si no se dice qué columnas, las `recordadas` y, sin ellas, las de entrada. */
+export function leerEstado(
+  leer: (param: string) => string | null | undefined,
+  recordadas: ColumnasRecordadas = {},
+): Estado {
   const plazo = plazoDe(leer);
-  const cols = leer("cols");
+  const cols = leer("cols") ?? recordadas[plazo];
   return {
     plazo,
     filtros: leerFiltros(leer),
@@ -64,20 +69,35 @@ export function escribirEstado({ plazo, filtros, orden, grupo, columnas }: Estad
   };
 }
 
+/** Con otras recordadas, las de entrada hay que decirlas: sin `cols` saldrían esas. */
+export function sinRecordadas(params: Params, recordadas: ColumnasRecordadas): Params {
+  const plazo = plazoDe((param) => params[param]);
+  return params.cols == null && recordadas[plazo] ? { ...params, cols: DE_ENTRADA[plazo].columnas.join() } : params;
+}
+
 /**
- * La misma vista con otro plazo y, si se dan, otros filtros. El orden y las columnas que no se
- * hubieran tocado, los de entrada del nuevo. «Que cierren desde hoy», con lo que enlazan otras
- * pantallas, no acota nada entre las abiertas, y entre las cerradas las dejaría casi sin ninguna.
+ * La misma vista con otro plazo y, si se dan, otros filtros. El orden que no se hubiera tocado, el
+ * de entrada del nuevo; las columnas, también, o las que se recuerden de él. «Que cierren desde
+ * hoy», con lo que enlazan otras pantallas, no acota nada entre las abiertas, y entre las cerradas
+ * las dejaría casi sin ninguna.
  */
-export function conPlazo(estado: Estado, plazo: Plazo, hoy: number, filtros = estado.filtros): Estado {
+export function conPlazo(
+  estado: Estado,
+  plazo: Plazo,
+  hoy: number,
+  filtros = estado.filtros,
+  recordadas: ColumnasRecordadas = {},
+): Estado {
   const [desde, tope] = estado.filtros.tramos.cierre;
   const [nuevo, hasta] = filtros.tramos.cierre;
   // El heredado, no el que se acaba de pedir: «cerradas hoy».
   const elMismo = nuevo === desde && hasta === tope;
   const sobra = estado.plazo === "abiertas" && desde != null && desde <= hoy && elMismo;
   const suyos = sobra ? conTramo(filtros, "cierre", [null, hasta]) : filtros;
-  const params: Params = { ...escribirEstado({ ...estado, filtros: suyos }), plazo };
-  return leerEstado((param) => params[param]);
+  const { cols, ...resto } = escribirEstado({ ...estado, filtros: suyos });
+  // Las que se recuerdan de un plazo son suyas: no se van al otro.
+  const params: Params = { ...resto, plazo, cols: cols === recordadas[estado.plazo] ? null : cols };
+  return leerEstado((param) => params[param], recordadas);
 }
 
 /**

@@ -21,11 +21,41 @@ export const A_LA_DERECHA_DE_LAS_FIJAS =
 /** Un campo de los menús y de la hoja del móvil: su fondo es el del panel, así que lo que lo dibuja es el borde. */
 export const CAMPO_DE_MENU = "border-muted-foreground/70 h-8 px-2 max-md:h-11";
 
-/** El ancho de las tres que quedan con la ficha al lado. */
-const ANCHO_CON_FICHA: Partial<Record<Columna, string>> = { importe: "w-32", cierre: "w-32", score: "w-30" };
+/** Con la ficha al lado, las de entrada que se quedan van más estrechas. */
+const ANCHO_CON_FICHA: Partial<Record<Columna, string>> = {
+  importe: "w-32",
+  cierre: "w-32",
+  publicacion: "w-32",
+  score: "w-30",
+};
 /** El ancho de una columna; lo que sobra es para «Licitación». */
 export const anchoDe = (columna: Columna, conFicha: boolean): string =>
   (conFicha && ANCHO_CON_FICHA[columna]) || ENTRADA[columna].ancho;
+
+/** Desde aquí, con la ficha al lado cabe una columna más. */
+export const MQ_AMPLIA = "(min-width: 110rem)";
+
+const queOrdenan = ({ columnas, orden }: Estado): readonly Columna[] =>
+  orden.flatMap(({ por }) => columnas.filter((c) => c === por));
+
+/**
+ * Las que caben con la ficha al lado, en su orden: primero se guarda sitio a las que ordenan y
+ * a las que se han puesto a mano; después, a las de entrada. El sitio es lo que queda en 1280 px
+ * (o en `MQ_AMPLIA`) sin el título, en unidades de 4 px.
+ */
+export function conLaFicha(estado: Estado, amplia: boolean): readonly Columna[] {
+  const { columnas } = estado;
+  const { columnas: deEntrada, conFicha } = DE_ENTRADA[estado.plazo];
+  const propias = columnas.filter((c) => !deEntrada.includes(c));
+  let sitio = amplia ? 160 : 96;
+  const caben = [...new Set([...queOrdenan(estado), ...propias, ...conFicha, ...columnas])].filter((columna) => {
+    const ancho = Number(/\d+/.exec(anchoDe(columna, true))![0]);
+    if (!columnas.includes(columna) || ancho > sitio) return false;
+    sitio -= ancho;
+    return true;
+  });
+  return columnas.filter((c) => caben.includes(c));
+}
 
 /**
  * Con más columnas de las que caben, la tabla se desplaza. Los valores de reserva son los de
@@ -39,11 +69,11 @@ export const ANCHO_MINIMO =
  * fuera. Se quedan tantas como con la ficha al lado: las que ordenan, por su prioridad, y detrás
  * las de la ficha. Elegidas a mano salen todas.
  */
-export function noCaben({ plazo, columnas, orden }: Estado): readonly Columna[] {
-  const { columnas: deEntrada, conFicha } = DE_ENTRADA[plazo];
+export function noCaben(estado: Estado): readonly Columna[] {
+  const { columnas } = estado;
+  const { columnas: deEntrada, conFicha } = DE_ENTRADA[estado.plazo];
   if (columnas.join() !== deEntrada.join()) return [];
-  const ordenan = orden.flatMap(({ por }) => columnas.filter((c) => c === por));
-  const caben = [...new Set([...ordenan, ...conFicha])].slice(0, conFicha.length);
+  const caben = [...new Set([...queOrdenan(estado), ...conFicha])].slice(0, conFicha.length);
   return columnas.filter((c) => !caben.includes(c));
 }
 
