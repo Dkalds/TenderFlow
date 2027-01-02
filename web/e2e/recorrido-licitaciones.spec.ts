@@ -50,6 +50,11 @@ test("tras «Atrás», las columnas que se eligen se siguen recordando", async (
   await ocultar("Importe");
   await page.goBack();
   await expect(columna("Importe")).toBeVisible();
+  // Las de las abiertas no se van con las cerradas.
+  await page.getByRole("button", { name: "Cerradas", exact: true }).click();
+  await expect(columna("Adjudicatario")).toBeVisible();
+  await page.goBack();
+  await expect(columna("Comunidad")).toBeVisible();
   await ocultar("Comunidad");
 
   await page.goto("/detalle");

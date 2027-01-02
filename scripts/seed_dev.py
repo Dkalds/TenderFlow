@@ -240,6 +240,8 @@ _SAMPLE_LICITACIONES = [
         "provincia": "Badajoz",
         "tecnologia": "impresion",
         "ml_proba": 0.61,
+        # Uno abierto: sin ninguno, Licitaciones no ofrece «Marcos y SDA».
+        "sistema_contratacion": "marco",
     },
     {
         "id_externo": "SEED-2026-012",
@@ -416,6 +418,7 @@ def _build_licitacion(d: dict[str, Any]) -> Licitacion:
         importe=d.get("importe"),
         cpv=d.get("cpv"),
         tipo_contrato=d.get("tipo_contrato"),
+        sistema_contratacion=d.get("sistema_contratacion"),
         estado=d.get("estado"),
         fecha_publicacion=d.get("fecha_publicacion"),
         fecha_limite=d.get("fecha_limite"),

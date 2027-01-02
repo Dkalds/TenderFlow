@@ -164,28 +164,42 @@ export function useMesa(): Mesa {
   );
   /** Las que han sido las propias en esta visita: «Atrás» trae las de antes, que no son las últimas. */
   const propias = useRef(new Set<string>());
+  const sonPropias = useCallback((plazo: Plazo, cols: string | null) => {
+    propias.current.add(`${plazo} ${useColumnasRecordadas.getState()[plazo] ?? null}`);
+    return propias.current.has(`${plazo} ${cols}`);
+  }, []);
   const cambiar = useCallback(
     (parcial: Partial<Estado>) => {
       probar(null);
+      const nuevo = { ...alDia.current, ...parcial };
       const previo = escribirEstado(alDia.current);
-      const siguiente = escribirEstado({ ...alDia.current, ...parcial });
+      const siguiente = escribirEstado(nuevo);
       if (mismos(previo, siguiente)) return;
       const { plazo } = alDia.current;
       const suyas = useColumnasRecordadas.getState();
       setPasos(({ antes }) => ({ antes: [...antes, { vista: previo, suyas }].slice(-PASOS), despues: [] }));
       // Solo las que se eligen partiendo de las propias: las de una vista guardada o un enlace son de ellos,
       // y retocarlas no borra las de uno.
-      propias.current.add(`${plazo} ${suyas[plazo] ?? null}`);
-      if (parcial.columnas && !parcial.filtros && propias.current.has(`${plazo} ${previo.cols}`))
-        recordarColumnas(plazo, siguiente.cols);
+      const partenDeLasPropias = sonPropias(plazo, previo.cols);
+      if (parcial.columnas && siguiente.cols !== previo.cols) {
+        // Con filtros es una vista, y las columnas que trae son de ella aunque antes fueran las propias.
+        if (parcial.filtros) propias.current.delete(`${nuevo.plazo} ${siguiente.cols}`);
+        else if (partenDeLasPropias) recordarColumnas(plazo, siguiente.cols);
+      }
       ir(siguiente, parcial.filtros != null);
     },
-    [ir],
+    [ir, sonPropias],
   );
   const filtrar = useCallback(
-    (filtros: Filtros, plazo?: Plazo) =>
-      cambiar(plazo ? conPlazo(alDia.current, plazo, hoy, filtros, useColumnasRecordadas.getState()) : { filtros }),
-    [cambiar, hoy],
+    (filtros: Filtros, plazo?: Plazo) => {
+      if (!plazo) return cambiar({ filtros });
+      const { plazo: este } = alDia.current;
+      const { cols } = escribirEstado(alDia.current);
+      const suyas = useColumnasRecordadas.getState();
+      const deEste = sonPropias(este, cols) ? { [este]: cols ?? undefined } : {};
+      cambiar(conPlazo(alDia.current, plazo, hoy, filtros, { ...suyas, ...deEste }));
+    },
+    [cambiar, hoy, sonPropias],
   );
   const rectificar = useCallback((filtros: Filtros) => ir(escribirEstado({ ...alDia.current, filtros }), false), [ir]);
 

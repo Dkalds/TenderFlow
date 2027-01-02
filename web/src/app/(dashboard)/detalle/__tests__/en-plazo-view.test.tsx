@@ -144,6 +144,7 @@ let items = ITEMS;
 let enPlazo: () => unknown;
 let fuera: () => unknown;
 let buscar: () => unknown;
+let guardadas: unknown[] = [];
 let api: ReturnType<typeof servir>;
 
 function pintar(searchParams = "", qc = crearQueryClientDePrueba()) {
@@ -201,8 +202,10 @@ beforeEach(() => {
   enPlazo = () => ({ items, total: items.length });
   fuera = () => fueraDePlazo(CERRADAS);
   buscar = () => ({ ids: ["b", "c", "s"] });
+  guardadas = [];
   api = servir((ruta) => {
     const { pathname, searchParams } = new URL(ruta, "http://x");
+    if (pathname.endsWith("/saved-filters")) return { items: guardadas };
     if (pathname.endsWith("/licitaciones/en-plazo")) return enPlazo();
     if (pathname.endsWith("/licitaciones/fuera-de-plazo")) return fuera();
     if (pathname.endsWith("/licitaciones/ids")) return buscar();
@@ -1054,6 +1057,21 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
       expect(columnas()).toEqual(SIN_TECNOLOGIA);
     });
 
+    it("retocar las de una vista guardada tampoco, aunque traiga unas que fueron las propias", async () => {
+      guardadas = [{ id: 1, name: "De SAP", filters_json: JSON.stringify({ consulta: "tecnologia=SAP" }) }];
+      pintar();
+      await titular(/^3 /);
+      await ocultar("Tecnología");
+      await pulsar("Mis vistas");
+      await pulsar("De SAP");
+      await titular(/^2 /);
+      await waitFor(() => expect(columnas()).toHaveLength(5));
+      await ocultar("Comunidad");
+      volverAEntrar();
+      await titular(/^3 /);
+      expect(columnas()).toEqual(SIN_TECNOLOGIA);
+    });
+
     it("deshacer no deja recordadas las de un enlace", async () => {
       pintar("?cols=organo");
       await titular(/^3 /);
@@ -1880,6 +1898,8 @@ describe("EnPlazoView: cuando no hay lista", () => {
     await pulsar("Reintentar");
     await waitFor(() => expect(aviso).not.toBeInTheDocument());
     expect(titulos()).toHaveLength(3);
+    // El aviso se va con su botón: el foco, al titular.
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
   });
 
   it("sin Score, su filtro espera sin vaciar la lista, y vuelve con él", async () => {
