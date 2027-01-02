@@ -408,6 +408,13 @@ def _adscripcion(cursor: str) -> Avance:
     )
 
 
+def _pago_administraciones(cursor: str) -> Avance:
+    from scraper.pago_administraciones import MESES_A_LEER, cargar
+
+    meses = [mes_mas(mes_actual(), -n) for n in range(1, MESES_A_LEER + 1)]
+    return Avance(cursor, True, {"entidades": cargar(meses)})
+
+
 def _hay_ted_sin_expediente() -> bool:
     """El aviso del healthcheck: convocatorias TED vigentes cuyo expediente no llegó."""
     from db.repositories.dedupe import ted_esperando_placsp
@@ -550,6 +557,16 @@ REPROCESOS: tuple[Reproceso, ...] = (
             "services.organos_adscripcion:sector_de",
         ),
         huella="e3e25111e92e71ce",  # pragma: allowlist secret
+    ),
+    Reproceso(
+        nombre="pago-administraciones",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_pago_administraciones,
+        regla=("scraper.pago_administraciones:leer_libro",),
+        huella="398095ffcf092f10",  # pragma: allowlist secret
+        # No arregla lo guardado: trae lo que Hacienda publica o corrige cada mes.
+        repetir_si=lambda: True,
     ),
     Reproceso(
         nombre="fechas-ts",

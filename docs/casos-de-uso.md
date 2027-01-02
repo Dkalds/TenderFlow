@@ -1101,6 +1101,27 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - De cada cifra de lo que está en plazo sale a Licitaciones con esos mismos filtros, y
   de un órgano, a su ficha.
 
+### CU-60 — Saber cuánto tarda en pagar la administración
+
+- **Quién:** comercial o dirección, antes de decidir si ir. **Dónde:** la ficha del
+  expediente y la del órgano.
+- Lee a cuántos días paga, de qué administración es el dato y de qué mes, con el enlace
+  a Hacienda y los 30 días de referencia.
+- El dato es de la entidad entera (el ayuntamiento, la comunidad), no de ese órgano ni
+  de ese contrato, y lo dice.
+- Un órgano que no se puede atribuir con seguridad a una administración no lleva dato:
+  ni un cero ni el de otra que se le parezca.
+
+### CU-61 — Encontrar a quién ofrecerte como subcontrata
+
+- **Quién:** comercial o desarrollo de negocio. **Dónde:** Radar › Subcontratas.
+- Ve los contratos grandes de su perfil que acaba de ganar otra empresa: quién, por
+  cuánto, para qué órgano, cuándo y por cuánto tiempo.
+- Lee qué dicen el anuncio y el pliego de subcontratar o, si no dicen nada, «No consta».
+- No salen los suyos, los de una UTE en la que va, ni los acuerdos marco. Sin el NIF de
+  su empresa declarado, avisa de que no puede apartar lo propio.
+- Del ganador pasa a su ficha.
+
 ## Trazabilidad
 
 <!-- trazabilidad: generado por scripts/check_casos_uso.py — no editar a mano -->
@@ -1161,7 +1182,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-52** Saber a cuántos concursos llega tu empresa | [test_escenario_alcance_empresa.py](../tests/test_escenario_alcance_empresa.py) | — | [empresa-view.test.tsx](../web/src/app/(dashboard)/equipo/_components/empresa/__tests__/empresa-view.test.tsx)<br>[alcance.test.ts](../web/src/app/(dashboard)/equipo/_lib/__tests__/alcance.test.ts) |
 | **CU-53** Dar de alta tu empresa con su NIF | — | [recorrido-primer-dia.spec.ts](../web/e2e/recorrido-primer-dia.spec.ts) | [primer-dia.test.tsx](../web/src/app/(dashboard)/equipo/_components/primer-dia/__tests__/primer-dia.test.tsx) |
 | **CU-54** Ver cómo está el mercado de tu tecnología | [test_escenario_mercado.py](../tests/test_escenario_mercado.py) | — | — |
+| **CU-60** Saber cuánto tarda en pagar la administración | [test_escenario_pago_administracion.py](../tests/test_escenario_pago_administracion.py) | — | — |
+| **CU-61** Encontrar a quién ofrecerte como subcontrata | [test_escenario_subcontratas.py](../tests/test_escenario_subcontratas.py) | — | [page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx)<br>[radar-subcontratas.test.tsx](../web/src/app/(dashboard)/radar/__tests__/radar-subcontratas.test.tsx) |
 
-**54 casos**, 54 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**56 casos**, 56 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

@@ -6709,6 +6709,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/radar/subcontratas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bandeja «Subcontratas»: lo grande de tu perfil que acaba de ganar otra empresa
+         * @description Sin lo que ha ganado tu organización, sola o en UTE, ni los acuerdos marco.
+         */
+        get: operations["get_subcontratas_api_v1_radar_subcontratas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/resoluciones": {
         parameters: {
             query?: never;
@@ -7545,6 +7565,41 @@ export interface components {
             mismo_organo: boolean;
             /** Organo Contratacion */
             organo_contratacion?: string | null;
+            /** Titulo */
+            titulo?: string | null;
+        };
+        /**
+         * AdjudicacionSubcontrata
+         * @description Lo que una empresa ha ganado en un expediente de los tuyos.
+         */
+        AdjudicacionSubcontrata: {
+            /** Ccaa */
+            ccaa?: string | null;
+            /** Duracion Unidad */
+            duracion_unidad?: string | null;
+            /** Duracion Valor */
+            duracion_valor?: number | null;
+            /** Empresa */
+            empresa: string;
+            /** Empresa Id */
+            empresa_id?: number | null;
+            /**
+             * Es Ute
+             * @default false
+             */
+            es_ute: boolean;
+            /** Fecha Adjudicacion */
+            fecha_adjudicacion: string;
+            /** Id Externo */
+            id_externo: string;
+            /** Importe */
+            importe: number;
+            /** Organo Contratacion */
+            organo_contratacion?: string | null;
+            /** Segun Anuncio */
+            segun_anuncio?: string | null;
+            /** Segun Pliego */
+            segun_pliego?: string | null;
             /** Titulo */
             titulo?: string | null;
         };
@@ -8582,6 +8637,24 @@ export interface components {
              * @default 0
              */
             tibia: number;
+        };
+        /**
+         * BandejaSubcontratas
+         * @description Los más recientes y con qué se han filtrado.
+         */
+        BandejaSubcontratas: {
+            /** Dias */
+            dias: number;
+            /** Identidad Conocida */
+            identidad_conocida: boolean;
+            /** Importe Minimo */
+            importe_minimo: number;
+            /** Items */
+            items: components["schemas"]["AdjudicacionSubcontrata"][];
+            /** Terminos Perfil */
+            terminos_perfil: number;
+            /** Total */
+            total: number;
         };
         /** BaseDatos */
         BaseDatos: {
@@ -13330,6 +13403,8 @@ export interface components {
             oportunidades: components["schemas"]["BloqueOportunidadesCuenta"];
             /** Organos */
             organos: components["schemas"]["OrganoCifras"][];
+            /** Pagos */
+            pagos: components["schemas"]["PagoAdministracion"][];
             /** Plazos */
             plazos: components["schemas"]["PlazoOrgano"][];
             vencimientos: components["schemas"]["BloqueVencimientosCuenta"];
@@ -14802,6 +14877,7 @@ export interface components {
             nuts_code?: string | null;
             /** Organo Contratacion */
             organo_contratacion?: string | null;
+            pago?: components["schemas"]["PagoAdministracion"] | null;
             /** Procedimiento */
             procedimiento?: string | null;
             /** Prorroga Descripcion */
@@ -17682,6 +17758,22 @@ export interface components {
             offset: number;
             /** Total */
             total: number;
+        };
+        /**
+         * PagoAdministracion
+         * @description Periodo medio de pago a proveedores que Hacienda publica de una administración.
+         *
+         *     Es de toda la entidad que nombra, no de un órgano suyo ni de un contrato.
+         */
+        PagoAdministracion: {
+            /** Administracion */
+            administracion: string;
+            /** Dias */
+            dias: number;
+            /** Fuente Url */
+            fuente_url: string;
+            /** Periodo */
+            periodo: string;
         };
         /** PalabraConCuenta */
         PalabraConCuenta: {
@@ -42285,6 +42377,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RadarProximasResult"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_subcontratas_api_v1_radar_subcontratas_get: {
+        parameters: {
+            query?: {
+                /** @description Cuántas, de las más recientes */
+                limit?: number;
+                /** @description Organización activa; por defecto la personal del usuario. */
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Adjudicaciones recientes, de la más nueva a la más antigua */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BandejaSubcontratas"];
                 };
             };
             /** @description No autenticado */

@@ -350,6 +350,9 @@ class Licitacion:
     #: fuente que lo publica como dato; PLACSP no lo hace. Puede no existir en
     #: ``licitaciones``: el marco no es de TI, o es anterior a lo ingerido.
     marco_ref: str | None = None
+    #: Lo que el anuncio dice sobre subcontratar (v254): el porcentaje, si lo trae,
+    #: y su texto. Solo lo lee el parser CODICE.
+    subcontratacion: str | None = None
     # Fuente de ingesta (ADR-009): 'placsp', 'ted', 'pscp'… Las fuentes
     # nuevas namespacean ademas su id_externo como "{fuente}:{id_natural}".
     fuente: str = "placsp"
@@ -472,6 +475,8 @@ _LIC_COALESCE_UPDATE_FIELDS = frozenset(
         # dejó de ser un marco.
         "sistema_contratacion",
         "marco_ref",
+        # `subcontratacion` (v254): cuelga de `cac:TenderingTerms`, como el peso del precio.
+        "subcontratacion",
         # ── Linaje de inclusión ──
         "filter_version",
         "classifier_model_version",

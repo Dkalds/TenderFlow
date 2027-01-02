@@ -2,6 +2,7 @@
 
 import { Fact, REJILLA_DATOS, ROTULO_DATO } from "@/components/console/panel";
 import { CodigoLegible } from "@/components/codigo-legible";
+import { PagoAdministracion } from "@/components/pago-administracion";
 import { tonoPlazo } from "@/components/pursuits/pursuit-presenters";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { nombreTecnologia } from "@/lib/tecnologias";
@@ -73,6 +74,9 @@ export function FichaCampos({
         value={l.prorroga_descripcion}
         className={variante === "completa" ? "lg:col-span-3" : "col-span-2"}
       />
+      {l.pago && (
+        <Fact label="Pago a proveedores" value={<PagoAdministracion pago={l.pago} />} className="col-span-full" />
+      )}
     </div>
   );
 }

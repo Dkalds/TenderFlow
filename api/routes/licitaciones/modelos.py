@@ -25,7 +25,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from shared.dto import ModificacionesDeLicitacion
+from shared.dto import ModificacionesDeLicitacion, PagoAdministracion
 from shared.identidad_placsp import expediente_natural
 from shared.sistema_contratacion import SistemaContratacion
 
@@ -168,3 +168,6 @@ class LicitacionDetail(LicitacionSummary):
     # `None` = no se calculó (el detalle siempre lo calcula; los fixtures de
     # contrato anteriores a v180 no lo traen).
     modificaciones: ModificacionesDeLicitacion | None = None
+    #: A cuántos días paga la administración del órgano, según Hacienda. ``None`` si no
+    #: consta de cuál es o no publica la cifra.
+    pago: PagoAdministracion | None = None

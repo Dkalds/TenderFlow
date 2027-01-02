@@ -261,6 +261,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _EMP,
         "De quién depende cada organismo comprador: cadena jerárquica, ministerio y sector.",
     ),
+    (
+        "pago_administraciones",
+        _V,
+        _EMP,
+        "Periodo medio de pago a proveedores de cada administración (Ministerio de Hacienda).",
+    ),
     ("organo_review_queue", _C, _EMP, "Cola de revisión de coincidencias dudosas de órganos."),
     # ── Organizaciones y oportunidades ─────────────────────────────────────
     ("organizations", _V, _ORG, "Organizaciones cliente (cuentas multiusuario) y sus ajustes."),
@@ -781,6 +787,8 @@ COLUMNAS_REVISADAS: frozenset[tuple[str, str]] = frozenset(
         ("tecnologias_keywords", "keyword"),
         # Identificador público del organismo en su fuente.
         ("organo_adscripcion", "clave"),
+        # Identificador de la entidad en los ficheros de Hacienda.
+        ("pago_administraciones", "clave"),
         # Clave de deduplicación entre fuentes (texto normalizado del expediente).
         ("licitaciones_duplicados", "clave_match"),
         # Identificador de la modificación en su fuente (árbitro del ON CONFLICT).

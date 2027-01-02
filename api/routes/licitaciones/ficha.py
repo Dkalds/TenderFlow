@@ -57,9 +57,11 @@ from services.go_no_go import GoNoGoChecklist, checklist_de_licitacion
 from services.marcos import marco_de_licitacion
 from services.modificaciones import modificaciones_de_licitacion
 from services.novedades import NovedadesDeFicha, visita_a_ficha
+from services.pago_administraciones import pago_de_licitacion
 from shared.dto import (
     MarcoDeLicitacion,
     ModificacionesDeLicitacion,
+    PagoAdministracion,
     SafeStr,
 )
 from shared.identity import Principal
@@ -136,6 +138,7 @@ async def get_licitacion(
         list[FilaLoteFicha],
         list[AdjudicacionFichaRow],
         ModificacionesDeLicitacion,
+        PagoAdministracion | None,
     ]:
         # Las lecturas que cuelgan del expediente, en un solo salto al
         # threadpool: son independientes y cada `run_db` es una espera más.
@@ -144,9 +147,10 @@ async def get_licitacion(
             lotes_de(id_externo),
             _adj_repo.list_for_licitacion(id_externo),
             modificaciones_de_licitacion(id_externo),
+            pago_de_licitacion(id_externo),
         )
 
-    canonica, lotes, adjudicaciones, modificaciones = await run_db(_relacionados)
+    canonica, lotes, adjudicaciones, modificaciones, pago = await run_db(_relacionados)
     campos = {k: data.get(k) for k in LicitacionDetail.model_fields}
     campos["republicacion_de"] = canonica
     campos["lotes"] = [LoteOut(**lote) for lote in lotes]
@@ -166,6 +170,7 @@ async def get_licitacion(
         for fila in adjudicaciones
     ]
     campos["modificaciones"] = modificaciones
+    campos["pago"] = pago
     # `model_validate` y no `**campos`: cada valor sale de `dict.get` como
     # opcional, y es pydantic quien decide si un `None` cabe en el campo.
     return LicitacionDetail.model_validate(campos)
