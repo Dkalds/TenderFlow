@@ -16,7 +16,6 @@ import { RadarEsqueleto } from "./radar-esqueleto";
 import { RadarInspectorPanel } from "./radar-inspector-panel";
 import { RadarCabecera, RadarLista } from "./radar-lista";
 import { RadarPie } from "./radar-pie";
-import { RestaurarDescartadas } from "./restaurar-descartadas";
 import { useFichaDeLaFila } from "../_hooks/use-ficha-de-la-fila";
 import { useAnchoDeTabla, useModoInspector } from "../_hooks/use-media-query";
 import { useRadarConsola } from "../_hooks/use-radar-consola";
@@ -36,6 +35,11 @@ const RadarSubcontratas = dynamic(() => import("./radar-subcontratas").then((m) 
       <RadarEsqueleto barras={5} />
     </div>
   ),
+});
+
+// `ssr: false` por lo mismo que la hoja del inspector: sin frontera propia, al llegar se lleva la pantalla.
+const RestaurarDescartadas = dynamic(() => import("./restaurar-descartadas").then((m) => m.RestaurarDescartadas), {
+  ssr: false,
 });
 
 /**
@@ -275,12 +279,15 @@ export function RadarView() {
         />
       )}
 
-      <RestaurarDescartadas
-        abierto={consola.confirmarRestaurar.abierto}
-        total={consola.confirmarRestaurar.total}
-        onCancelar={consola.confirmarRestaurar.cancelar}
-        onConfirmar={consola.confirmarRestaurar.confirmar}
-      />
+      {/* Se monta con su bandeja, antes de que se pida: al pulsar «Restaurar» ya ha llegado. */}
+      {enDescartadas && (
+        <RestaurarDescartadas
+          abierto={consola.confirmarRestaurar.abierto}
+          total={consola.confirmarRestaurar.total}
+          onCancelar={consola.confirmarRestaurar.cancelar}
+          onConfirmar={consola.confirmarRestaurar.confirmar}
+        />
+      )}
     </div>
   );
 }
