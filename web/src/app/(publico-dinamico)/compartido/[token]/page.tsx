@@ -93,7 +93,7 @@ export default async function DossierCompartidoPage({ params }: { params: Promis
         <div className="divide-divider divide-y px-2 sm:px-0">
           {dossier.decision_reason && (
             <Seccion titulo="Motivo de la decisión">
-              <p className="max-w-[68ch] text-base leading-relaxed whitespace-pre-line">{dossier.decision_reason}</p>
+              <p className="max-w-[52ch] text-base leading-relaxed whitespace-pre-line">{dossier.decision_reason}</p>
             </Seccion>
           )}
 

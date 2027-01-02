@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { proxy, config } from "@/proxy";
@@ -91,12 +93,17 @@ describe("CSP", () => {
     },
   );
 
-  it("en producción style-src no lleva 'unsafe-inline': nonce con sesión, solo 'self' en lo prerenderizado (C2.8)", () => {
+  it("en producción style-src no lleva 'unsafe-inline': nonce y sonner con sesión, solo 'self' en lo prerenderizado (C2.8)", () => {
     vi.stubEnv("NODE_ENV", "production");
+    // La huella de lo que inyecta la versión instalada: si sonner cambia su hoja, hay que copiar la nueva a `proxy.ts`.
+    const sonner = readFileSync("node_modules/sonner/dist/index.mjs", "utf8");
+    const hoja: string = JSON.parse(/^__insertCSS\((".*")\);?$/m.exec(sonner)![1]);
+    const huella = (texto: string) => `'sha256-${createHash("sha256").update(texto).digest("base64")}'`;
+
     const conNonce = csp(pedir("/resumen", { conSesion: true }));
     const nonce = /'nonce-([^']+)'/.exec(conNonce)?.[1];
     expect(nonce).toBeTruthy();
-    expect(conNonce).toContain(`style-src 'self' 'nonce-${nonce}';`);
+    expect(conNonce).toContain(`style-src 'self' 'nonce-${nonce}' ${huella(hoja)} ${huella("")};`);
 
     expect(csp(pedir("/"))).toContain("style-src 'self';");
   });

@@ -54,6 +54,10 @@ export function titularPanorama(ambito: Ambito, todo: Ambito, meses: readonly st
         `${cuota < 1 ? "No llegan a 1" : `Son ${Math.round(cuota)}`} de cada 100 licitaciones de tecnología.`,
       );
     }
+  } else if (ambito.en_plazo > actual + fuera) {
+    // El botón de al lado ofrece más de las que se acaban de contar: hay que decir por qué. Las dos causas,
+    // porque `recientes_fuera` solo llega en fabricantes y proyectos, y en el resto no se sabe cuál es.
+    frases.push(`El año llega hasta ${mesLargo(meses[23])} y solo cuenta las plataformas con los dos años completos.`);
   } else if (fuera === 0) {
     frases.push("Muy pocas para buscar una tendencia.");
   } else {

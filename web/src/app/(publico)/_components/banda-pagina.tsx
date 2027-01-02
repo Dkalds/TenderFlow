@@ -58,10 +58,13 @@ export function BandaPagina({
 /* La hoja que monta sobre la banda y lleva el contenido de la página. */
 export const HOJA_BANDA = "border-divider bg-card relative -mt-12 rounded-xl border px-5 py-3 sm:px-8 sm:py-5";
 
-/** Párrafo de entrada, bajo el titular de la banda. */
+/**
+ * Párrafo de entrada, bajo el titular de la banda. `52ch` son unas 75 letras por línea: el `ch` mide el
+ * cero, más ancho que la letra media. Es la medida de todo el texto corrido de la superficie pública.
+ */
 export function EntradaBanda({ children }: { children: ReactNode }) {
   return (
-    <p className="text-foreground/85 mt-6 max-w-[58ch] text-base leading-relaxed text-pretty md:text-lg">{children}</p>
+    <p className="text-foreground/85 mt-6 max-w-[52ch] text-base leading-relaxed text-pretty md:text-lg">{children}</p>
   );
 }
 

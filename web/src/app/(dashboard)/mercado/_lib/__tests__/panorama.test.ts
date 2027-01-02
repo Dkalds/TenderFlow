@@ -23,6 +23,13 @@ describe("titularPanorama", () => {
       "Muy pocas para buscar una tendencia.",
     );
   });
+
+  it.each([0, 1])("con más en plazo que contadas (%i fuera), dice qué cuenta el año", (recientes_fuera) => {
+    const ahora = { ...IBM, recientes_fuera, actual: 0, en_plazo: 52 };
+    expect(titularPanorama(ahora, TODA, MERCADO.meses).detalle).toBe(
+      "El año llega hasta diciembre y solo cuenta las plataformas con los dos años completos.",
+    );
+  });
 });
 
 describe("prisa", () => {

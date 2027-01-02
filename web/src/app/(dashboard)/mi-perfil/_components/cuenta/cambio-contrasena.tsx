@@ -8,8 +8,8 @@
  * notan fuera de esta pantalla (una integración que deja de funcionar).
  *
  * Validado con el esquema de `PasswordChangeRequest`: la política de la nueva
- * es la del alta. Si la actual es buena lo dice solo la API, y su respuesta va
- * en el aviso del formulario.
+ * es la del alta. Si la actual es buena lo dice solo la API: su respuesta va en
+ * ese campo, y cualquier otro fallo, en el aviso del formulario.
  */
 
 import * as React from "react";
@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { cambioContrasenaFormulario } from "@/lib/forms/esquemas";
 import { getErrorMessage } from "@/lib/query-feedback";
-import { useCambiarContrasena } from "../../_hooks/use-cambio-contrasena";
+import { fallaLaActual, useCambiarContrasena } from "../../_hooks/use-cambio-contrasena";
 
 const VACIO = { current_password: "", new_password: "", confirmacion: "" };
 
@@ -39,7 +39,16 @@ export function CambioContrasena({ onCambiada }: { onCambiada: () => void }) {
   const errores = form.formState.errors;
 
   const enviar = form.handleSubmit(({ current_password, new_password }) => {
-    cambiar.mutate({ current_password, new_password }, { onSuccess: onCambiada });
+    cambiar.mutate(
+      { current_password, new_password },
+      {
+        onSuccess: onCambiada,
+        onError: (error) => {
+          if (fallaLaActual(error))
+            form.setError("current_password", { message: error.message }, { shouldFocus: true });
+        },
+      },
+    );
   });
 
   return (
@@ -62,7 +71,9 @@ export function CambioContrasena({ onCambiada }: { onCambiada: () => void }) {
       <Button type="submit" disabled={cambiar.isPending}>
         {cambiar.isPending ? "Cambiando…" : "Cambiar contraseña"}
       </Button>
-      {cambiar.error && <Aviso tone="danger">{getErrorMessage(cambiar.error, "accion")}</Aviso>}
+      {cambiar.error && !fallaLaActual(cambiar.error) && (
+        <Aviso tone="danger">{getErrorMessage(cambiar.error, "accion")}</Aviso>
+      )}
     </form>
   );
 }

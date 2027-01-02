@@ -1,6 +1,6 @@
 import { cloneElement, type ReactElement } from "react";
 import { it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { CalidadCompletenessChart } from "@/components/charts/calidad-datos-charts";
 import { OrganosMapaChart, type PuntoMapaOrgano } from "@/components/charts/organos-charts";
 import { SERIE_PRINCIPAL, SERIE_RESTO } from "@/lib/chart-colors";
@@ -46,4 +46,19 @@ it("en el mapa de órganos, los seguidos tapan al resto y el elegido a todos", (
   const { container } = render(mapaOrganos([90, 61_400_000]));
   const colores = [...container.querySelectorAll(".recharts-scatter-symbol path")].map((p) => p.getAttribute("fill"));
   expect(colores).toEqual([SERIE_RESTO, SERIE_PRINCIPAL, "hsl(var(--foreground))"]);
+});
+
+it("en el mapa de órganos, el punto dice cuántos tiene debajo con las mismas cifras", () => {
+  const iguales = ["RTVE", "Renfe", "Adif"].map((nombre) => organo(nombre, 1));
+  const { container } = render(
+    <OrganosMapaChart
+      puntos={[ORGANOS[0], ...iguales]}
+      medianaCount={null}
+      medianaImporte={null}
+      onOrganoClick={nada}
+    />,
+  );
+  fireEvent.mouseEnter(container.querySelector(".recharts-scatter-symbol")!);
+  expect(screen.getByText(/^1 licitación, 61\.400\.000/)).toBeInTheDocument();
+  expect(screen.getByText("y 2 más con las mismas cifras")).toBeInTheDocument();
 });

@@ -72,12 +72,12 @@ describe("las cinco vistas", TEST_LENTO, () => {
 describe("la conversación", TEST_LENTO, () => {
   it("se abre encima de la vista que haya y, al cerrarla, se vuelve a ella", async () => {
     montarFicha({ url: "?tab=precio", pursuit: { comments_count: 2 } });
-    await pulsar("Conversación, 2 mensajes");
+    await pulsar("Conversación 2 mensajes");
     const panel = await screen.findByRole("dialog", { name: "Conversación e historial" }, DESCARGA);
     fireEvent.click(within(panel).getByRole("button", { name: "Cerrar" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(await pestana(/^Precio/)).toHaveAttribute("aria-selected", "true");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Conversación, 2 mensajes" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Conversación 2 mensajes" })).toHaveFocus());
   });
 
   it("el enlace de un aviso la abre sobre Resumen, y al cerrarla no vuelve a salir", async () => {

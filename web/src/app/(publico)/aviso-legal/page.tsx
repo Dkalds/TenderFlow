@@ -50,7 +50,7 @@ export default function AvisoLegal() {
   const pendientes = [...(CONTACT_EMAIL ? [] : ["dirección de contacto"]), ...lagunasLegales()];
 
   return (
-    <article className="mx-auto w-full max-w-3xl px-6 py-14">
+    <article className="mx-auto w-full max-w-xl px-6 py-14">
       <h1 className={TITULO_PAGINA}>Aviso legal</h1>
 
       <h2 className={cn(TITULO_BLOQUE, "mt-10")}>Origen de los datos</h2>

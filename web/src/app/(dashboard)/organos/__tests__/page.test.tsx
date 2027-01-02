@@ -362,4 +362,14 @@ describe("Reparto del mercado", () => {
     expect(await screen.findByText("1 órgano sin importe publicado no sale en el mapa")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ayuntamiento de Soria" })).toBeNull();
   });
+
+  it("dice cuántos quedan debajo de otro con las mismas cifras", async () => {
+    const iguales = ["RTVE", "Renfe", "Adif"].map((nombre) =>
+      organo({ organo: nombre, organo_norm: nombre.toLowerCase(), licitaciones: 1, importe: 7e6 }),
+    );
+    lista.items = [organo({}), ...iguales];
+    pintar("/organos?vista=reparto", { ancha: true });
+    expect(await screen.findByText(/^2 órganos quedan debajo de otros con las mismas cifras/)).toBeInTheDocument();
+    expect(screen.getByText(/la mediana de los que se ven, 1 licitación y/)).toBeInTheDocument();
+  });
 });
