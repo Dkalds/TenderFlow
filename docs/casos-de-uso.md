@@ -1101,6 +1101,32 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - De cada cifra de lo que está en plazo sale a Licitaciones con esos mismos filtros, y
   de un órgano, a su ficha.
 
+### CU-57 — Saber qué hacer al perder
+
+- **Quién:** quien lleva la oportunidad; con lectura, solo se consulta. **Dónde:**
+  «Recurrir la adjudicación», en el Resumen de la oportunidad.
+- Sale al cerrarla como perdida ante otra empresa, o en cuanto la adjudicación
+  publicada es de otra. Si quedó desierta o no se presentó, no.
+- Dice qué recurso cabe contra la adjudicación, por qué, hasta qué día y con qué
+  artículos. Si con lo publicado no se sabe, lo dice y cuenta el plazo más corto.
+- El plazo cuenta desde la notificación, y esa fecha la pone la empresa. Hasta
+  entonces es una estimación desde la adjudicación publicada, y así se ve.
+- Descarga en Word la solicitud de acceso al expediente, rellena con los datos de la
+  empresa, del órgano y del expediente. Outvey no la envía.
+- El plazo sale en la agenda, avisa como los del pliego (CU-42) y entra en el
+  calendario. Con «No vamos a recurrir» deja de salir, y se puede volver atrás.
+
+### CU-58 — Saber hasta cuándo te pueden imponer una prórroga
+
+- **Quién:** quien ejecuta el contrato. **Dónde:** Oportunidades › Contratos, en la
+  ficha del contrato, y Agenda.
+- Ve el último día en que el órgano puede avisar de la prórroga para que obligue, y
+  qué pasa si avisa antes y si no: dos meses antes del fin, o lo que pida el pliego si
+  es más.
+- Ve de dónde sale la prórroga, con su página del pliego, y cuándo no vale la regla.
+- Esa fecha sale en la agenda, avisa y entra en el calendario, hasta que pasa.
+- Si no consta que haya prórroga o cuándo acaba el contrato, no se dice nada.
+
 ## Trazabilidad
 
 <!-- trazabilidad: generado por scripts/check_casos_uso.py — no editar a mano -->
@@ -1161,7 +1187,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-52** Saber a cuántos concursos llega tu empresa | [test_escenario_alcance_empresa.py](../tests/test_escenario_alcance_empresa.py) | — | [empresa-view.test.tsx](../web/src/app/(dashboard)/equipo/_components/empresa/__tests__/empresa-view.test.tsx)<br>[alcance.test.ts](../web/src/app/(dashboard)/equipo/_lib/__tests__/alcance.test.ts) |
 | **CU-53** Dar de alta tu empresa con su NIF | — | [recorrido-primer-dia.spec.ts](../web/e2e/recorrido-primer-dia.spec.ts) | [primer-dia.test.tsx](../web/src/app/(dashboard)/equipo/_components/primer-dia/__tests__/primer-dia.test.tsx) |
 | **CU-54** Ver cómo está el mercado de tu tecnología | [test_escenario_mercado.py](../tests/test_escenario_mercado.py) | — | — |
+| **CU-57** Saber qué hacer al perder | [test_escenario_recurso_y_prorroga.py](../tests/test_escenario_recurso_y_prorroga.py) (x2) | — | [test_unit_documentos_kit.py](../tests/test_unit_documentos_kit.py)<br>[test_unit_recurso_adjudicacion.py](../tests/test_unit_recurso_adjudicacion.py)<br>[agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[recurso-adjudicacion.test.tsx](../web/src/components/pursuits/__tests__/recurso-adjudicacion.test.tsx) |
+| **CU-58** Saber hasta cuándo te pueden imponer una prórroga | [test_escenario_recurso_y_prorroga.py](../tests/test_escenario_recurso_y_prorroga.py) | — | [test_unit_preaviso_prorroga.py](../tests/test_unit_preaviso_prorroga.py)<br>[cartera-view.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/cartera-view.test.tsx) |
 
-**54 casos**, 54 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**56 casos**, 56 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

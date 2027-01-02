@@ -7813,7 +7813,7 @@ export interface components {
         };
         /**
          * AgendaHito
-         * @description Un plazo que fija el pliego, con su cita y de dónde sale su fecha.
+         * @description Un plazo que fija el pliego o la ley, con su cita y de dónde sale su fecha.
          *
          *     ``origen_fecha`` separa lo que el pliego dice de lo que calcula Outvey:
          *     ``leida`` (la fecha está escrita en el pliego), ``calculada`` (el pliego da
@@ -7838,7 +7838,7 @@ export interface components {
              * Tipo
              * @enum {string}
              */
-            tipo: "consultas" | "visita" | "muestras" | "presentacion" | "apertura" | "subsanacion" | "documentacion" | "garantia" | "formalizacion" | "ejecucion" | "otro";
+            tipo: "consultas" | "visita" | "muestras" | "presentacion" | "apertura" | "subsanacion" | "documentacion" | "garantia" | "formalizacion" | "ejecucion" | "otro" | "recurso" | "preaviso_prorroga";
         };
         /** AlcanceEmpresa */
         AlcanceEmpresa: {
@@ -10429,6 +10429,7 @@ export interface components {
             organization_id: number;
             /** Organo Contratacion */
             organo_contratacion?: string | null;
+            preaviso_prorroga?: components["schemas"]["PreavisoProrroga"] | null;
             /**
              * Prorrogas Aplicadas
              * @default 0
@@ -11822,7 +11823,7 @@ export interface components {
              * Plantilla
              * @enum {string}
              */
-            plantilla: "deuc" | "declaracion_responsable" | "oferta_economica";
+            plantilla: "deuc" | "declaracion_responsable" | "oferta_economica" | "acceso_expediente";
         };
         /**
          * DocumentoSinSustituto
@@ -18244,7 +18245,7 @@ export interface components {
             /** Due Hora */
             due_hora?: string | null;
             /** Due Kind */
-            due_kind?: ("plazo" | "hito_pliego" | "accion" | "fin_contrato" | "relicitacion") | null;
+            due_kind?: ("plazo" | "hito_pliego" | "plazo_legal" | "accion" | "fin_contrato" | "relicitacion") | null;
             /**
              * Expediente Cerrado
              * @default false
@@ -18533,6 +18534,42 @@ export interface components {
             sin_ficha: components["schemas"]["PliegoSinFicha"][];
             /** Sin Ficha Total */
             sin_ficha_total: number;
+        };
+        /**
+         * PreavisoProrroga
+         * @description El último día en que el aviso de prórroga obliga a la empresa.
+         */
+        PreavisoProrroga: {
+            /**
+             * Base Legal
+             * @default art. 29.2 LCSP
+             */
+            base_legal: string;
+            cita?: components["schemas"]["EvidenceRef"] | null;
+            /** Expediente Pliego */
+            expediente_pliego: string;
+            /** Explicacion */
+            explicacion: string;
+            /**
+             * Fecha Limite
+             * Format: date
+             */
+            fecha_limite: string;
+            /** Meses */
+            meses: number;
+            /** Meses Prorroga */
+            meses_prorroga?: number | null;
+            /**
+             * Origen
+             * @enum {string}
+             */
+            origen: "ley" | "pliego";
+            /** Pasado */
+            pasado: boolean;
+            /** Prorroga */
+            prorroga: string;
+            /** Salvedades */
+            salvedades?: string[];
         };
         /**
          * PrediccionBajaLote
@@ -19678,6 +19715,7 @@ export interface components {
             outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | ("no_encaja" | "sin_capacidad" | "sin_rentabilidad" | "sin_socio" | "rival_instalado" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
             /** Presupuesto Sin Iva */
             presupuesto_sin_iva?: number | null;
+            recurso_adjudicacion?: components["schemas"]["RecursoAdjudicacion"] | null;
             /** Responsible Name */
             responsible_name?: string | null;
             /** Responsible User Id */
@@ -20035,6 +20073,7 @@ export interface components {
             outcome_reason?: string | null;
             /** Outcome Reason Code */
             outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | ("no_encaja" | "sin_capacidad" | "sin_rentabilidad" | "sin_socio" | "rival_instalado" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
+            recurso?: components["schemas"]["RecursoCambio"] | null;
             /** Responsible User Id */
             responsible_user_id?: number | null;
             /** Status */
@@ -20396,6 +20435,67 @@ export interface components {
             max_rate_eur_hour?: number | null;
             /** Role */
             role: string;
+        };
+        /**
+         * RecursoAdjudicacion
+         * @description Qué recurso cabe contra la adjudicación y hasta qué día.
+         *
+         *     Lo calcula ``services/recurso_adjudicacion.py``. ``estimado`` es que se
+         *     cuenta desde la fecha de adjudicación publicada porque la empresa no ha
+         *     dicho cuándo se la notificaron, que es lo que abre el plazo.
+         */
+        RecursoAdjudicacion: {
+            /** Acceso */
+            acceso: string;
+            /** Base Legal */
+            base_legal: string;
+            /**
+             * Clase
+             * @enum {string}
+             */
+            clase: "especial" | "ordinario" | "sin_determinar" | "foral";
+            /**
+             * Descartado
+             * @default false
+             */
+            descartado: boolean;
+            /** Desde */
+            desde?: string | null;
+            /**
+             * Estimado
+             * @default false
+             */
+            estimado: boolean;
+            /** Explicacion */
+            explicacion: string;
+            /** Fecha Adjudicacion */
+            fecha_adjudicacion?: string | null;
+            /** Nombre */
+            nombre: string;
+            /** Notificada El */
+            notificada_el?: string | null;
+            /** Plazo */
+            plazo?: string | null;
+            /** Vence */
+            vence?: string | null;
+            /**
+             * Vencido
+             * @default false
+             */
+            vencido: boolean;
+        };
+        /**
+         * RecursoCambio
+         * @description Lo que la empresa decide sobre recurrir. Sustituye entero a lo anterior.
+         */
+        RecursoCambio: {
+            /**
+             * Descartado
+             * @default false
+             */
+            descartado: boolean;
+            /** Notificada El */
+            notificada_el?: string | null;
         };
         /**
          * RegisterRequest
@@ -41574,7 +41674,7 @@ export interface operations {
             };
             path: {
                 pursuit_id: number;
-                plantilla: "deuc" | "declaracion_responsable" | "oferta_economica";
+                plantilla: "deuc" | "declaracion_responsable" | "oferta_economica" | "acceso_expediente";
             };
             cookie?: {
                 session?: string | null;
@@ -41641,7 +41741,7 @@ export interface operations {
             };
             path: {
                 pursuit_id: number;
-                plantilla: "deuc" | "declaracion_responsable" | "oferta_economica";
+                plantilla: "deuc" | "declaracion_responsable" | "oferta_economica" | "acceso_expediente";
             };
             cookie?: {
                 session?: string | null;

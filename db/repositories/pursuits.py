@@ -176,6 +176,43 @@ _AGENDA_FROM = (
 )
 _AGENDA_SELECT = _AGENDA_COLUMNAS + _AGENDA_FROM
 
+# Los plazos de una oportunidad (pliego y ley), para la agenda, los recordatorios
+# y el calendario: lo de la agenda más a quién avisar y desde qué fechas contar.
+_HITO_COLUMNAS = (
+    _AGENDA_COLUMNAS + ", p.lote_numero, p.organization_id, o.name AS organization_name, "
+    "u.email AS responsible_email, l.fecha_publicacion, l.tipos_anuncio, "
+    "(SELECT MIN(a.fecha_adjudicacion) FROM adjudicaciones a "
+    " WHERE " + _ADJUDICACION_DEL_PURSUIT_SQL + ") AS fecha_adjudicacion "
+)
+_HITO_FROM = _AGENDA_FROM + "JOIN organizations o ON o.id = p.organization_id "
+
+
+def _ambito_de_hitos_sql(
+    organization_id: int | None,
+    miembro_user_id: int | None,
+    responsible_user_id: int | None,
+    tecnologias: Sequence[str] | None,
+    ccaas: Sequence[str] | None,
+) -> tuple[list[str], list[object]]:
+    """Las cláusulas de :meth:`PursuitRepository.hito_rows` que dicen de quién."""
+    clauses: list[str] = []
+    params: list[object] = []
+    if organization_id is not None:
+        clauses.append("p.organization_id = %s")
+        params.append(organization_id)
+    if miembro_user_id is not None:
+        clauses.append(
+            "EXISTS (SELECT 1 FROM organization_memberships m "
+            "        WHERE m.organization_id = p.organization_id "
+            "          AND m.user_id = %s AND m.status = 'active')"
+        )
+        params.append(miembro_user_id)
+    if responsible_user_id is not None:
+        clauses.append("p.responsible_user_id = %s")
+        params.append(responsible_user_id)
+    clausula, valores = ambito_agenda_sql("l", tecnologias=tecnologias, ccaas=ccaas)
+    return [*clauses, *clausula], [*params, *valores]
+
 
 # ── Formas de fila ────────────────────────────────────────────────────────
 # Una por SELECT, con las claves de sus alias y los tipos que psycopg devuelve
@@ -269,6 +306,28 @@ class HitosPursuitRow(AgendaPursuitRow):
     fecha_publicacion: str | None
     tipos_anuncio: str | None
     fecha_adjudicacion: str | None
+
+
+class PlazoLegalPursuitRow(HitosPursuitRow):
+    """Una fila de :meth:`PursuitRepository.plazo_legal_rows`."""
+
+    outcome_reason_code: str | None
+    tipo_contrato: str | None
+    valor_estimado: float | None
+    nuts_code: str | None
+    tramitacion: str | None
+    sistema_contratacion: str | None
+    prorroga_descripcion: str | None
+    #: La última fecha de adjudicación publicada que no es futura.
+    adjudicada_el: str | None
+    adjudicatarios_nif: list[str | None]
+    #: Lo último que dijo la empresa sobre recurrir (``RECURSO_EVENT_TYPE``).
+    recurso_json: str | None
+    #: ``LEFT JOIN`` a ``contratos_cartera``: solo en las ganadas.
+    cartera_inicio: str | None
+    cartera_fin: str | None
+    cartera_fin_origen: str | None
+    prorrogas_aplicadas: int | None
 
 
 class _PursuitEventRaw(TypedDict):
@@ -873,37 +932,19 @@ class PursuitRepository:
             " OR (p.status = 'won' AND LEFT(p.closed_at, 10) >= %s))",
         ]
         params: list[object] = [despues_de, ganadas_desde]
-        if organization_id is not None:
-            clauses.append("p.organization_id = %s")
-            params.append(organization_id)
-        if miembro_user_id is not None:
-            clauses.append(
-                "EXISTS (SELECT 1 FROM organization_memberships m "
-                "        WHERE m.organization_id = p.organization_id "
-                "          AND m.user_id = %s AND m.status = 'active')"
-            )
-            params.append(miembro_user_id)
-        if responsible_user_id is not None:
-            clauses.append("p.responsible_user_id = %s")
-            params.append(responsible_user_id)
-        clausula, valores = ambito_agenda_sql("l", tecnologias=tecnologias, ccaas=ccaas)
+        clausula, valores = _ambito_de_hitos_sql(
+            organization_id, miembro_user_id, responsible_user_id, tecnologias, ccaas
+        )
         clauses.extend(clausula)
         params.extend(valores)
         with connect_read() as conn:
             cur = conn.execute(
-                _AGENDA_COLUMNAS
-                + ", p.lote_numero, p.organization_id, o.name AS organization_name, "
-                "u.email AS responsible_email, l.fecha_publicacion, l.tipos_anuncio, "
-                "(SELECT MIN(a.fecha_adjudicacion) FROM adjudicaciones a "
-                " WHERE "
-                + _ADJUDICACION_DEL_PURSUIT_SQL
-                + ") AS fecha_adjudicacion "
-                + _AGENDA_FROM
-                + "JOIN organizations o ON o.id = p.organization_id "
+                _HITO_COLUMNAS
+                + _HITO_FROM
                 # Solo las que tienen algún pliego leído, propio o del
                 # expediente del que son republicación: las páginas no se gastan
                 # en oportunidades sin plazos que enseñar.
-                "WHERE EXISTS (SELECT 1 FROM tender_fact_sheets tf "
+                + "WHERE EXISTS (SELECT 1 FROM tender_fact_sheets tf "
                 "  WHERE tf.licitacion_id = p.licitacion_id OR tf.licitacion_id IN "
                 "    (SELECT d.canonical_id FROM licitaciones_duplicados d "
                 "      WHERE d.licitacion_id = p.licitacion_id AND d.status = 'confirmed')) "
@@ -911,6 +952,66 @@ class PursuitRepository:
                 tuple([*params, limit + 1]),
             )
             rows = typed_rows(HitosPursuitRow, rows_to_dicts(cur))
+        return rows[:limit], len(rows) > limit
+
+    def plazo_legal_rows(
+        self,
+        *,
+        hoy: str,
+        perdidas_desde: str,
+        organization_id: int | None = None,
+        miembro_user_id: int | None = None,
+        responsible_user_id: int | None = None,
+        tecnologias: Sequence[str] | None = None,
+        ccaas: Sequence[str] | None = None,
+        despues_de: int = 0,
+        limit: int = 1000,
+    ) -> tuple[list[PlazoLegalPursuitRow], bool]:
+        """Una página de oportunidades a las que puede correrles un plazo de la ley.
+
+        Las perdidas cerradas desde ``perdidas_desde`` y las presentadas con
+        adjudicación publicada (recurso), y las ganadas cuyo contrato no ha
+        acabado a ``hoy`` (preaviso de la prórroga). Mismo ámbito y misma
+        paginación que :meth:`hito_rows`.
+        """
+        clausula, valores = _ambito_de_hitos_sql(
+            organization_id, miembro_user_id, responsible_user_id, tecnologias, ccaas
+        )
+        fecha = "LEFT(a.fecha_adjudicacion, 10)"
+        de_adjudicaciones = f"FROM adjudicaciones a WHERE {_ADJUDICACION_DEL_PURSUIT_SQL} "
+        with connect_read() as conn:
+            cur = conn.execute(
+                _HITO_COLUMNAS
+                + ", p.outcome_reason_code, l.tipo_contrato, l.valor_estimado, l.nuts_code, l.tramitacion, "
+                "l.sistema_contratacion, l.prorroga_descripcion, "
+                # La misma fecha que enseña la ficha: la última que no es futura.
+                f"(SELECT MAX({fecha}) {de_adjudicaciones} "
+                f"   AND {iso_guard('a.fecha_adjudicacion')} AND {fecha} <= %s) AS adjudicada_el, "
+                f"ARRAY(SELECT a.nif {de_adjudicaciones}) AS adjudicatarios_nif, "
+                "(SELECT e.payload_json FROM pursuit_events e "
+                "  WHERE e.organization_id = p.organization_id AND e.pursuit_id = p.id "
+                "    AND e.event_type = %s ORDER BY e.id DESC LIMIT 1) AS recurso_json, "
+                "cc.fecha_inicio AS cartera_inicio, cc.fecha_fin_efectiva AS cartera_fin, "
+                "cc.fecha_fin_origen AS cartera_fin_origen, cc.prorrogas_aplicadas "
+                + _HITO_FROM
+                + "LEFT JOIN contratos_cartera cc ON cc.pursuit_id = p.id "
+                "WHERE p.id > %s AND ("
+                "  (p.status = 'lost' AND LEFT(p.closed_at, 10) >= %s) "
+                "  OR (p.status = 'submitted' AND EXISTS (SELECT 1 " + de_adjudicaciones + ")) "
+                "  OR (p.status = 'won' AND LEFT(cc.fecha_fin_efectiva, 10) >= %s)) "
+                + "".join(f"AND {c} " for c in clausula)
+                + "ORDER BY p.id LIMIT %s",
+                (
+                    hoy,
+                    self.RECURSO_EVENT_TYPE,
+                    despues_de,
+                    perdidas_desde,
+                    hoy,
+                    *valores,
+                    limit + 1,
+                ),
+            )
+            rows = typed_rows(PlazoLegalPursuitRow, rows_to_dicts(cur))
         return rows[:limit], len(rows) > limit
 
     def licitacion_ids(self, organization_id: int) -> set[str]:
@@ -1728,6 +1829,35 @@ class PursuitRepository:
                 pursuit_id=pursuit_id,
                 organization_id=organization_id,
                 event_type=self.FILA_ACTA_EVENT_TYPE,
+                actor_user_id=actor_user_id,
+                payload=payload,
+                idempotency_key=idempotency_key,
+                created_at=now_utc_iso(),
+            )
+
+    # ── Recurrir la adjudicación ─────────────────────────────────────────
+    #
+    # Cuándo la notificaron y si se descarta recurrir. Cada evento lleva el
+    # estado entero, así que el vigente es el último.
+
+    RECURSO_EVENT_TYPE = "recurso_adjudicacion"
+
+    def append_recurso_event(
+        self,
+        *,
+        organization_id: int,
+        pursuit_id: int,
+        actor_user_id: int,
+        payload: Mapping[str, object],
+        idempotency_key: str | None = None,
+    ) -> None:
+        """Anota lo que la empresa dice de recurrir. El ledger es append-only."""
+        with connect() as conn:
+            self._append_event(
+                conn,
+                pursuit_id=pursuit_id,
+                organization_id=organization_id,
+                event_type=self.RECURSO_EVENT_TYPE,
                 actor_user_id=actor_user_id,
                 payload=payload,
                 idempotency_key=idempotency_key,
