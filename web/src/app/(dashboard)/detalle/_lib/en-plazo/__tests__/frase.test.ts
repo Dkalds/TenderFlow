@@ -145,6 +145,8 @@ describe("leer una frase", () => {
     ["desde 40.000 hasta 90.000", "de entre 40 mil € y 90 mil €"],
     ["con score de más de 70", "con Score de 70 o más"],
     ["las calientes", "con Score de 75 o más"],
+    ["con poca competencia", "con hasta 2 ofertas esperadas"],
+    ["sin poca competencia", "con 3 ofertas esperadas o más"],
     ["publicadas en los últimos 7 días", "publicadas desde el 24 dic"],
     ["servicios de nómina", "de Servicios de RRHH_NOMINA"],
     ["con un presupuesto de más de 100 mil euros", "de 100 mil € o más"],

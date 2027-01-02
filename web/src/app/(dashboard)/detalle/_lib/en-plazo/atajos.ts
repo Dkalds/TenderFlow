@@ -49,6 +49,11 @@ const ATAJOS: Readonly<Record<Magnitud, Atajos | ((hoy: number, plazo: Plazo) =>
     ["Sin lotes", [null, 0]],
     ["Con lotes", [1, null]],
   ],
+  esperadas: [
+    ["Solo 1", [null, 1]],
+    ["Hasta 2", [null, 2]],
+    ["5 o más", [5, null]],
+  ],
   precio: [
     ["Menos de la mitad", [null, 49.99]],
     ["Solo precio", [100, null]],

@@ -63,6 +63,10 @@ export function textoCierre(desde: string | null | undefined, hasta: string | nu
   return ventana && hasta && hasta < diaISO() ? `${ventana} (ya pasó)` : ventana;
 }
 
+/** El criterio de poca competencia: «Hasta 2 ofertas esperadas». */
+export const textoOfertas = (maximo: number | string): string =>
+  `Hasta ${maximo} ${Number(maximo) === 1 ? "oferta esperada" : "ofertas esperadas"}`;
+
 /**
  * Etiquetas del selector de frecuencia.
  *

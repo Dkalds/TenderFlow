@@ -71,6 +71,15 @@ const CIFRAS: Partial<Record<Magnitud, Cortes>> = {
     ],
     paso: 1,
   },
+  esperadas: {
+    cortes: [1, 2, 3, 4, 5, 6, 8, 10, Infinity],
+    ejes: [
+      [1, "2"],
+      [4, "5"],
+      [7, "10"],
+    ],
+    paso: 1,
+  },
   precio: {
     // Las que solo miran el precio, aparte.
     cortes: [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, Infinity],

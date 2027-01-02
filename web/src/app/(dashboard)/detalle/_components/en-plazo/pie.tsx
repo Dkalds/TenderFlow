@@ -54,7 +54,16 @@ export function PieEnPlazo({ mesa, visibles, cuantas }: { mesa: Mesa; visibles: 
 }
 
 /** De estos filtros, los que sabe guardar un aviso (el formulario de Mi Watchlist). */
-const DE_UN_AVISO = new Set(["q", "tecnologia", "ccaa", "provincia", "procedimiento", "importe_min", "importe_max"]);
+const DE_UN_AVISO = new Set([
+  "q",
+  "tecnologia",
+  "ccaa",
+  "provincia",
+  "procedimiento",
+  "importe_min",
+  "importe_max",
+  "ofertas_max",
+]);
 
 const ALTO_MOVIL = "max-md:h-11";
 
@@ -82,13 +91,17 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
     .filter(({ n }) => n !== 0);
   const comunes = paramsComunes(mesa.estado.filtros, mesa.comunidadDe);
   // Un aviso admite un valor por criterio, y no lo excluido ni el Score: si algo se quedara fuera, avisaría de otra cosa.
-  const escritos = Object.values(escribirFiltros(mesa.estado.filtros)).filter(Boolean);
+  const puestosEnUrl = escribirFiltros(mesa.estado.filtros);
+  const escritos = Object.values(puestosEnUrl).filter(Boolean);
+  // Las ofertas esperadas no van con los comunes: en el formulario se llaman de otra manera.
+  const { esperadas_max } = puestosEnUrl;
+  const delAviso: Record<string, string> = esperadas_max ? { ...comunes, ofertas_max: esperadas_max } : comunes;
   // Las provincias que sabe vigilar son las del catálogo: «Madrid» o «Valencia» las pide por su comunidad.
   const vigilable = !comunes.provincia || meta?.provincia?.some(({ nombre }) => nombre === comunes.provincia);
   const avisable =
     vigilable &&
-    escritos.length === Object.keys(comunes).length &&
-    Object.entries(comunes).every(([param, valor]) => DE_UN_AVISO.has(param) && !valor.includes(","));
+    escritos.length === Object.keys(delAviso).length &&
+    Object.entries(delAviso).every(([param, valor]) => DE_UN_AVISO.has(param) && !valor.includes(","));
   if (puestos(filtros).length === 0) {
     return (
       <PanelEmpty
@@ -134,7 +147,7 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
           </Button>
           {avisable && (
             <Link
-              href={`/mi-watchlist?prefill=${encodeURIComponent(JSON.stringify(comunes))}`}
+              href={`/mi-watchlist?prefill=${encodeURIComponent(JSON.stringify(delAviso))}`}
               className={buttonVariants({ variant: "outline", size: "sm", className: ALTO_MOVIL })}
             >
               Avísame cuando salga una
