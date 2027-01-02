@@ -80,45 +80,45 @@ export function PasoEquipo({ dia, organizationId }: { dia: PrimerDiaEnCurso; org
     else dia.terminar(total);
   };
   return (
-    <div className="space-y-4">
-      {dia.faltaTraer ? (
-        <div role="alert" className="bg-sol/25 text-tf-body space-y-1 rounded-md p-3">
-          <p>Tu equipo está creado, pero no se pudo guardar todo lo de tu empresa.</p>
-          <button
-            type="button"
-            className={cn(ENLACE, "diana-tactil cursor-pointer")}
-            disabled={dia.trayendo}
-            onClick={() => void dia.reintentar()}
-          >
-            {dia.trayendo ? "Guardando…" : "Intentarlo otra vez"}
-          </button>
-        </div>
-      ) : null}
-      <form onSubmit={(evento) => void enviar(evento)} noValidate className="space-y-4">
-        <CampoCorreos
-          {...form.campo}
-          id="primer-correos"
-          etiqueta="Correos de tu equipo"
-          ayuda="Verán las mismas ofertas que tú. Luego puedes cambiar lo que puede hacer cada persona."
-        />
-        <div className="flex gap-2">
-          <Button type="submit" className="h-11 flex-1" disabled={form.enviando || form.vacio}>
-            {form.enviando ? "Enviando…" : form.cuantos > 1 ? `Invitar a ${form.cuantos}` : "Invitar"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11"
-            disabled={form.enviando}
-            onClick={() => dia.terminar(hechas)}
-          >
-            Ahora no
-          </Button>
-        </div>
-      </form>
-    </div>
+    <form onSubmit={(evento) => void enviar(evento)} noValidate className="space-y-4">
+      <CampoCorreos
+        {...form.campo}
+        id="primer-correos"
+        etiqueta="Correos de tu equipo"
+        ayuda="Verán las mismas ofertas que tú. Luego puedes cambiar lo que puede hacer cada persona."
+      />
+      <div className="flex gap-2">
+        <Button type="submit" className="h-11 flex-1" disabled={form.enviando || form.vacio}>
+          {form.enviando ? "Enviando…" : form.cuantos > 1 ? `Invitar a ${form.cuantos}` : "Invitar"}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11"
+          disabled={form.enviando}
+          onClick={() => dia.terminar(hechas)}
+        >
+          Ahora no
+        </Button>
+      </div>
+    </form>
   );
 }
+
+/** Con el equipo ya creado, lo que no entró se dice hasta que entre: también en el último paso. */
+export const SinGuardar = ({ dia }: { dia: PrimerDiaEnCurso }) => (
+  <div role="alert" className="bg-sol/25 text-tf-body space-y-1 rounded-md p-3">
+    <p>Tu equipo está creado, pero no se pudo guardar todo lo de tu empresa.</p>
+    <button
+      type="button"
+      className={cn(ENLACE, "diana-tactil cursor-pointer")}
+      disabled={dia.trayendo}
+      onClick={() => void dia.reintentar()}
+    >
+      {dia.trayendo ? "Guardando…" : "Intentarlo otra vez"}
+    </button>
+  </div>
+);
 
 const SALIDA =
   "bg-muted hover:bg-accent text-tf-body block w-full cursor-pointer rounded-md px-4 py-3 text-left transition-colors";

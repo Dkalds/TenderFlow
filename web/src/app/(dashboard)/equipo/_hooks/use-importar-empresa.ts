@@ -15,8 +15,9 @@ export interface PropuestaImportacion {
   /** Estos dos, solo si los marca: dejarían fuera licitaciones que podría ganar. Los CPV no se ofrecen. */
   ccaas?: string[];
   importe_min?: number;
-  datos_licitador?: { pyme: boolean };
+  datos_licitador?: { domicilio?: string; pyme?: boolean };
   referencias: Schemas["OrganizationReferencia"][];
+  certificaciones?: Schemas["OrganizationCertification"][];
 }
 
 /** Las que admite el ámbito de una organización (`OrganizationSettings`). */
@@ -91,16 +92,21 @@ export function useImportarEmpresa() {
         }
       }
 
-      if (propuesta.referencias.length > 0) {
+      const { certificaciones = [] } = propuesta;
+      if (propuesta.referencias.length > 0 || certificaciones.length > 0) {
         const capActual = await fetchWithAuth<Schemas["OrganizationCapabilitiesOut"]>(
           `/api/v1/organizations/${organizationId}/capabilities`,
         );
         const previas = capActual.referencias ?? [];
         const clavesPrevias = new Set(previas.map(claveReferencia));
         const nuevas = propuesta.referencias.filter((r) => !clavesPrevias.has(claveReferencia(r)));
-        if (nuevas.length > 0) {
+        const acreditadas = capActual.certificaciones ?? [];
+        const porAcreditar = certificaciones.filter(
+          (una) => !acreditadas.some((otra) => otra.nombre === una.nombre && otra.vigente_hasta === una.vigente_hasta),
+        );
+        if (nuevas.length > 0 || porAcreditar.length > 0) {
           await apiMutate("PUT", `/api/v1/organizations/${organizationId}/capabilities`, {
-            certificaciones: capActual.certificaciones ?? [],
+            certificaciones: [...acreditadas, ...porAcreditar],
             facturacion: capActual.facturacion ?? [],
             referencias: [...previas, ...nuevas],
             perfiles_equipo: capActual.perfiles_equipo ?? [],
@@ -127,6 +133,7 @@ export function useImportarEmpresa() {
         propuesta.tecnologias.length > 0 ? `${propuesta.tecnologias.length} tecnologías` : null,
         propuesta.nif ? `NIF ${propuesta.nif}` : null,
         propuesta.referencias.length > 0 ? `${propuesta.referencias.length} referencias` : null,
+        ...(propuesta.certificaciones ?? []).map(({ nombre }) => nombre),
       ].filter(Boolean);
       // La alerta sale de las tecnologías: sin ellas no hay ninguna que anunciar.
       const alerta = propuesta.tecnologias.length > 0 ? " y alerta diaria lista" : "";

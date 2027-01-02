@@ -3,22 +3,25 @@
 /** La confirmación: todo lo que se va a guardar, de dónde sale, y una casilla en cada cosa. */
 import * as React from "react";
 import { PanelError } from "@/components/console/panel";
+import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Schemas } from "@/lib/api-types";
-import { formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import type { PrimerDiaEnCurso } from "../../_hooks/use-primer-dia";
 import { comunidadesDe, type Marcas, marcasDe, textoAlerta } from "../../_lib/confirmar";
 import { contratosEnTexto } from "../../_lib/primer-dia";
 import { CasillasTecnologia } from "../casillas-tecnologia";
+import { ENLACE } from "../personas/ficha-persona";
 
 const LISTA = new Intl.ListFormat("es");
 /** Las que propone el servidor, como mucho (`services/referencias_sugeridas.py`). */
 const TOPE_REFERENCIAS = 10;
 const DE_CONTRATOS = "De tus contratos";
+const REGISTRO_CCN = "https://gobernanza.ccn-cert.cni.es/certificados";
 
 /** El nombre se decide aquí: después no se cambia. Sin `propuesta` no sabemos nada de ella y se escribe. */
 export function PasoEmpresa({ dia }: { dia: PrimerDiaEnCurso }) {
@@ -104,7 +107,7 @@ function QueVendes({ dia: { propuesta, disponibles }, marcas, marcar }: ConMarca
 }
 
 function LoQueSabemos({ propuesta, marcas, marcar }: ConMarcas & { propuesta: Schemas["PropuestaDePerfil"] }) {
-  const { importe_min, referencias, es_pyme } = propuesta;
+  const { importe_min, referencias, certificaciones, domicilio, es_pyme } = propuesta;
   const comunidades = comunidadesDe(propuesta);
   return (
     <>
@@ -126,46 +129,82 @@ function LoQueSabemos({ propuesta, marcas, marcar }: ConMarcas & { propuesta: Sc
           ) : null}
         </Apartado>
       ) : null}
-      {referencias.length ? (
+      {certificaciones.length || referencias.length ? (
         <Apartado titulo="Qué acreditas">
-          <Casilla
-            texto={`${contratosEnTexto(referencias.length)} como ${referencias.length === 1 ? "referencia" : "referencias"}`}
-            de={
-              referencias.length === TOPE_REFERENCIAS
-                ? "Las diez mayores de los últimos tres años"
-                : "Últimos tres años"
-            }
-            marcada={marcas.referencias}
-            onMarcar={(referencias) => marcar({ referencias })}
-          />
-          <details className="text-tf-body pl-6">
-            <summary className="text-primary cursor-pointer">Ver cuáles</summary>
-            <ul className="space-y-1 pt-1">
-              {referencias.map(({ expediente_id, organo, anio, importe_eur }) => (
-                <li key={expediente_id} className="flex justify-between gap-3">
-                  <span className="min-w-0">{[organo, anio].filter(Boolean).join(", ")}</span>{" "}
-                  <span className="tf-tnum flex-none">
-                    {importe_eur == null ? "sin importe" : formatCurrency(importe_eur)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </details>
+          {certificaciones.map(({ nombre, vigente_hasta }) => (
+            <Casilla
+              key={nombre}
+              texto={`${nombre}, hasta el ${formatDate(vigente_hasta)}`}
+              de={<RegistroDelCcn />}
+              marcada={marcas.certificaciones.includes(nombre)}
+              onMarcar={(marcada) =>
+                marcar({
+                  certificaciones: marcada
+                    ? [...marcas.certificaciones, nombre]
+                    : marcas.certificaciones.filter((otra) => otra !== nombre),
+                })
+              }
+            />
+          ))}
+          {referencias.length ? (
+            <>
+              <Casilla
+                texto={`${contratosEnTexto(referencias.length)} como ${referencias.length === 1 ? "referencia" : "referencias"}`}
+                de={
+                  referencias.length === TOPE_REFERENCIAS
+                    ? "Las diez mayores de los últimos tres años"
+                    : "Últimos tres años"
+                }
+                marcada={marcas.referencias}
+                onMarcar={(referencias) => marcar({ referencias })}
+              />
+              <details className="text-tf-body pl-6">
+                <summary className="text-primary cursor-pointer">Ver cuáles</summary>
+                <ul className="space-y-1 pt-1">
+                  {referencias.map(({ expediente_id, organo, anio, importe_eur }) => (
+                    <li key={expediente_id} className="flex justify-between gap-3">
+                      <span className="min-w-0">{[organo, anio].filter(Boolean).join(", ")}</span>{" "}
+                      <span className="tf-tnum flex-none">
+                        {importe_eur == null ? "sin importe" : formatCurrency(importe_eur)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </>
+          ) : null}
         </Apartado>
       ) : null}
-      {typeof es_pyme === "boolean" ? (
+      {domicilio || typeof es_pyme === "boolean" ? (
         <Apartado titulo="Tus datos">
-          <Casilla
-            texto={es_pyme ? "Pyme" : "No es pyme"}
-            de={DE_CONTRATOS}
-            marcada={marcas.pyme}
-            onMarcar={(pyme) => marcar({ pyme })}
-          />
+          {domicilio ? (
+            <Casilla
+              texto={domicilio}
+              de={<RegistroDelCcn />}
+              marcada={marcas.domicilio}
+              onMarcar={(domicilio) => marcar({ domicilio })}
+            />
+          ) : null}
+          {typeof es_pyme === "boolean" ? (
+            <Casilla
+              texto={es_pyme ? "Pyme" : "No es pyme"}
+              de={DE_CONTRATOS}
+              marcada={marcas.pyme}
+              onMarcar={(pyme) => marcar({ pyme })}
+            />
+          ) : null}
         </Apartado>
       ) : null}
     </>
   );
 }
+
+const RegistroDelCcn = () => (
+  <a href={REGISTRO_CCN} target="_blank" rel="noopener noreferrer" className={cn(ENLACE, "diana-tactil")}>
+    Registro del CCN
+    <AvisoPestanaNueva />
+  </a>
+);
 
 function Apartado({ titulo, de, children }: { titulo: string; de?: string; children: React.ReactNode }) {
   return (
@@ -186,7 +225,7 @@ function Casilla({
   onMarcar,
 }: {
   texto: string;
-  de?: string;
+  de?: React.ReactNode;
   marcada: boolean;
   onMarcar: (marcada: boolean) => void;
 }) {

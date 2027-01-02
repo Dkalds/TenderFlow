@@ -21,7 +21,7 @@ vi.mock("@/lib/auth", async (original) => ({
 
 import { registrarEvento } from "@/lib/analytics";
 import { irA } from "@/test/navegacion-superficial";
-import { propuesta } from "../../../__tests__/propuesta";
+import { DEL_CCN, propuesta } from "../../../__tests__/propuesta";
 import { EmpresaView } from "../../empresa/empresa-view";
 
 const NIF = "B12345674"; // pragma: allowlist secret
@@ -198,6 +198,57 @@ describe("con el NIF", () => {
     expect(apartados).toEqual(["Qué vendes"]);
   });
 
+  it("ofrece el ENS y el domicilio, dice que salen del CCN y enlaza al registro", async () => {
+    api[PROPUESTA] = propuesta(DEL_CCN);
+    pintar();
+    await buscar();
+    expect(await casilla("ENS, categoría media, hasta el 17 dic 2028")).toBeChecked();
+    expect(await casilla("CALLE SOL, 1, GRANADA")).toBeChecked();
+    const enlaces = screen.getAllByRole("link", { name: /^Registro del CCN/ });
+    expect(enlaces).toHaveLength(2);
+    expect(enlaces[0]).toHaveAttribute("href", "https://gobernanza.ccn-cert.cni.es/certificados");
+
+    await pulsar("Sí, es mi empresa");
+    await titular(/^Tu equipo está creado/);
+    const escrito = new Map(escrituras(fetchMock).map(([, url, cuerpo]) => [url, cuerpo]));
+    expect(escrito.get(`${NUEVA}/settings`)).toMatchObject({
+      datos_licitador: { pyme: true, domicilio: DEL_CCN.domicilio },
+    });
+    expect(escrito.get(`${NUEVA}/capabilities`)).toMatchObject({
+      certificaciones: DEL_CCN.certificaciones,
+      referencias: propuesta().referencias,
+    });
+  });
+
+  it("con ENS y sin contratos, la misma pantalla con lo que haya", async () => {
+    api[PROPUESTA] = propuesta({
+      ...DEL_CCN,
+      contratos: 0,
+      importe_adjudicado: 0,
+      tecnologias: [],
+      comunidades: [],
+      importe_min: null,
+      es_pyme: null,
+      referencias: [],
+    });
+    pintar();
+    await buscar();
+    await titular("¿Es esta tu empresa? Está en el registro del CCN.");
+    await casilla("SAP");
+    const apartados = [...document.querySelectorAll("legend")].map(({ textContent }) => textContent);
+    expect(apartados).toEqual(["Qué vendes", "Qué acreditas", "Tus datos"]);
+
+    fireEvent.click(await casilla("CALLE SOL, 1, GRANADA"));
+    await pulsar("Sí, es mi empresa");
+    await titular(/^Tu equipo está creado/);
+    expect(escrituras(fetchMock).map(([, url]) => url)).toEqual([
+      "/api/v1/organizations",
+      `${NUEVA}/nifs`,
+      `${NUEVA}/capabilities`,
+    ]);
+    expect(registrarEvento).toHaveBeenCalledWith("perfil_configurado", expect.objectContaining({ alta: "ccn" }));
+  });
+
   it("uno que no cuadra no se busca", async () => {
     pintar();
     await buscar("B12345675");
@@ -213,6 +264,20 @@ describe("con el NIF", () => {
     api[PROPUESTA] = propuesta();
     await pulsar("Buscar");
     await titular(/^¿Es esta tu empresa\?/);
+  });
+
+  it("si la búsqueda falla y se sigue, ni dice que no hay contratos ni lo cuenta como tal", async () => {
+    api[PROPUESTA] = respuesta(500, { detail: "fallo" });
+    pintar();
+    await buscar();
+    await screen.findByText("No se pudo buscar. Inténtalo otra vez.");
+    await pulsar("Aún no hemos ganado ninguno");
+    await titular("¿Cómo se llama tu empresa? El primer contrato está por llegar.");
+    await escribir("Nombre de tu empresa", "Acme");
+    await pulsar("Crear mi equipo");
+    await titular(/^Tu equipo está creado/);
+    const [[, contada]] = vi.mocked(registrarEvento).mock.calls;
+    expect(contada).toEqual({ primera_vez: "si", nivel: "organizacion", alta_desde: "equipo" });
   });
 
   it("«No es» vuelve al NIF escrito, para corregirlo", async () => {
@@ -445,6 +510,21 @@ describe("por dónde se sigue", () => {
     await pulsar("Sí, es mi empresa");
     await pulsar("Ahora no");
     expect(await screen.findByRole("button", { name: /^Elige qué vendes/ })).toBeInTheDocument();
+  });
+
+  it("lo que quedó sin guardar se puede reintentar también al final", async () => {
+    api[`PUT ${NUEVA}/nifs`] = respuesta(500, { detail: "fallo" });
+    pintar();
+    await buscar();
+    await pulsar("Sí, es mi empresa");
+    await pulsar("Ahora no");
+    await screen.findByRole("button", { name: /^Elige qué vendes/ });
+    expect(screen.getByRole("alert")).toHaveTextContent("no se pudo guardar todo lo de tu empresa");
+
+    api[`PUT ${NUEVA}/nifs`] = {};
+    await pulsar("Intentarlo otra vez");
+    expect(await screen.findByRole("link", { name: /^Mira las licitaciones/ })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
 

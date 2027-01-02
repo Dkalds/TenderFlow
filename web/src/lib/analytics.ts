@@ -217,7 +217,8 @@ export interface EventosProducto {
     /**
      * ¿Basta el NIF para empezar? Solo al crear una empresa, una vez, y dice de
      * dónde se supo algo de ella: de sus contratos de tecnología, del registro
-     * del CCN o de ningún sitio. Ni el NIF ni el nombre viajan.
+     * del CCN o de ningún sitio. Falta si no se pudo buscar. Ni el NIF ni el nombre
+     * viajan, y `primera_vez` va siempre a «si»: es la primera vez de esa empresa.
      */
     alta?: "contratos" | "ccn" | "nada" | "sin_nif";
     /** Si esa alta empezó en la pregunta del Resumen o entrando en Equipo. */

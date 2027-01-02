@@ -13,6 +13,9 @@ export interface Marcas {
   comunidades: boolean;
   importe: boolean;
   referencias: boolean;
+  /** Por nombre: trae uno por categoría. */
+  certificaciones: string[];
+  domicilio: boolean;
   /** Que se declare, sea lo que sea: «No es pyme» también es un dato. */
   pyme: boolean;
 }
@@ -27,6 +30,8 @@ export const marcasDe = (propuesta: Propuesta | null): Marcas => ({
   comunidades: false,
   importe: false,
   referencias: Boolean(propuesta?.referencias.length),
+  certificaciones: propuesta?.certificaciones.map(({ nombre }) => nombre) ?? [],
+  domicilio: Boolean(propuesta?.domicilio),
   pyme: typeof propuesta?.es_pyme === "boolean",
 });
 
@@ -36,6 +41,11 @@ export function loConfirmado(
   propuesta: Propuesta | null,
   marcas: Marcas,
 ): PropuestaImportacion {
+  const certificaciones = propuesta?.certificaciones.filter(({ nombre }) => marcas.certificaciones.includes(nombre));
+  const datos_licitador = {
+    ...(propuesta?.domicilio && marcas.domicilio && { domicilio: propuesta.domicilio }),
+    ...(typeof propuesta?.es_pyme === "boolean" && marcas.pyme && { pyme: propuesta.es_pyme }),
+  };
   return {
     nif,
     razon_social: propuesta?.empresa ?? nombre,
@@ -43,7 +53,8 @@ export function loConfirmado(
     referencias: marcas.referencias ? (propuesta?.referencias ?? []) : [],
     ...(propuesta && marcas.comunidades && { ccaas: comunidadesDe(propuesta) }),
     ...(propuesta?.importe_min && marcas.importe && { importe_min: propuesta.importe_min }),
-    ...(typeof propuesta?.es_pyme === "boolean" && marcas.pyme && { datos_licitador: { pyme: propuesta.es_pyme } }),
+    ...(certificaciones?.length && { certificaciones }),
+    ...(Object.keys(datos_licitador).length && { datos_licitador }),
   };
 }
 
@@ -53,7 +64,8 @@ export function reconocidaPor(
   propuesta: Propuesta | null,
 ): EventosProducto["perfil_configurado"]["alta"] {
   if (nif === null) return "sin_nif";
-  return propuesta?.contratos ? "contratos" : "nada";
+  if (propuesta?.contratos) return "contratos";
+  return propuesta?.certificaciones.length ? "ccn" : "nada";
 }
 
 /** Lo que va a llegar por correo, dicho antes de confirmar. */

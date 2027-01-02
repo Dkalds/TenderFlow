@@ -31,3 +31,16 @@ export const propuesta = (cambios: Partial<Propuesta> = {}): Propuesta => ({
   domicilio: null,
   ...cambios,
 });
+
+/** Lo que añade a la propuesta estar en el registro del CCN. */
+export const DEL_CCN = {
+  certificaciones: [
+    {
+      nombre: "ENS, categoría media",
+      tipo: "certificacion_tecnica",
+      ambito: "company",
+      vigente_hasta: "2028-12-17",
+    },
+  ],
+  domicilio: "CALLE SOL, 1, GRANADA",
+} satisfies Partial<Propuesta>;

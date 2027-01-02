@@ -10,7 +10,7 @@ import { toast } from "@/lib/toast";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
 import { escrituras, servir } from "@/test/respuesta-api";
-import { propuesta } from "../../__tests__/propuesta";
+import { DEL_CCN, propuesta } from "../../__tests__/propuesta";
 import { deLaPropuesta, useImportarEmpresa, type PropuestaImportacion } from "../use-importar-empresa";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -111,6 +111,38 @@ describe("useImportarEmpresa", () => {
 
   it("si todas las referencias estaban ya, no reescribe el perfil", async () => {
     expect(await importar({ referencias: [PREVIA] })).toEqual([]);
+  });
+
+  it("los certificados van con las referencias en un solo PUT, y lo dice", async () => {
+    const { certificaciones } = DEL_CCN;
+    const escrito = await importar({ certificaciones, referencias: [NUEVA] });
+    expect(escrito).toEqual([
+      [
+        "PUT",
+        "/api/v1/organizations/7/capabilities",
+        {
+          certificaciones: [...CAPACIDAD.certificaciones, ...certificaciones],
+          facturacion: CAPACIDAD.facturacion,
+          perfiles_equipo: CAPACIDAD.perfiles_equipo,
+          referencias: [PREVIA, NUEVA],
+        },
+      ],
+    ]);
+    expect(vi.mocked(toast.success).mock.lastCall?.[1]?.description).toBe("1 referencias · ENS, categoría media.");
+  });
+
+  it("un ENS que ya estaba declarado no se repite", async () => {
+    const { certificaciones } = DEL_CCN;
+    RESPUESTAS.capabilities = { ...CAPACIDAD, certificaciones };
+    try {
+      expect(await importar({ certificaciones })).toEqual([]);
+      // Renovado: otra caducidad es otro certificado.
+      const renovado = { ...certificaciones[0], vigente_hasta: "2030-12-17" };
+      const [[, , cuerpo]] = await importar({ certificaciones: [renovado] });
+      expect(cuerpo).toMatchObject({ certificaciones: [...certificaciones, renovado] });
+    } finally {
+      RESPUESTAS.capabilities = CAPACIDAD;
+    }
   });
 
   it("da por viejo lo que muestran los paneles de la pestaña: guardarlo borraría lo importado", async () => {

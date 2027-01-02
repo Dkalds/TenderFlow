@@ -110,7 +110,8 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
     registrarEvento("perfil_configurado", {
       primera_vez: "si",
       nivel: "organizacion",
-      alta: reconocidaPor(nif, propuesta),
+      // Si no se pudo buscar no se sabe: contarla como «nada» hincharía lo que no vemos.
+      ...(!busqueda.isError && { alta: reconocidaPor(nif, propuesta) }),
       alta_desde: estado.desde,
     });
     onMarcha(id);

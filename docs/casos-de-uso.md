@@ -1085,12 +1085,15 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   **Dónde:** Equipo › Empresa.
 - Escribe el NIF y ve el nombre de la empresa y lo que ha ganado en tecnología.
   Hasta que la confirma no se crea nada; el nombre se puede cambiar antes, no después.
-- Ve qué vende, qué puede limitar, qué acredita y si es pyme, cada cosa con su
+- Ve qué vende, qué puede limitar, qué acredita y sus datos, cada cosa con su
   casilla y de dónde sale. Se guarda solo lo marcado. Las comunidades y el importe
   llegan sin marcar: dejarían fuera licitaciones que podría ganar.
+- Si tiene el ENS en vigor, ve su categoría, su caducidad y su domicilio, con un
+  enlace al registro del CCN, de donde salen. Con eso basta para reconocerla aunque
+  no haya ganado nada.
 - Antes de confirmar lee qué correos le van a llegar.
-- Si con ese NIF no hay contratos ganados, o no quiere darlo, basta el nombre. Lo
-  que vende lo elige de una lista, o lo deja para luego.
+- Si con ese NIF no hay contratos ganados ni ENS, o no quiere darlo, basta el nombre.
+  Lo que vende lo elige de una lista, o lo deja para luego.
 - Invita ahí mismo a su equipo pegando los correos, o lo deja para luego. Si uno
   falla, dice por qué y se queda para corregirlo.
 - Si algo de lo suyo no se puede guardar, lo dice y se reintenta sin crear la

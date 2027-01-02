@@ -16,6 +16,7 @@ import { llevarA } from "@/lib/llevar-a";
 import { cn } from "@/lib/utils";
 import { type EnMarcha, type Paso, type PrimerDiaEnCurso, usePrimerDia } from "../../_hooks/use-primer-dia";
 import { titularDeAlcance } from "../../_lib/alcance";
+import { reconocidaPor } from "../../_lib/confirmar";
 import { contarInvitadas } from "../../_lib/correos";
 import { ponerAncla } from "../../_lib/ancla";
 import { ANCLA_NUEVA, anclaDe } from "../../_lib/editores";
@@ -24,7 +25,7 @@ import { comoQueda, loGanado } from "../../_lib/primer-dia";
 import { ENLACE } from "../personas/ficha-persona";
 import { Calle } from "./calle";
 import { PasoEmpresa } from "./paso-empresa";
-import { PasoEquipo, PasoHecho, PasoNif } from "./pasos";
+import { PasoEquipo, PasoHecho, PasoNif, SinGuardar } from "./pasos";
 
 const TITULO = "primer-dia-titulo";
 const VA_POR: Record<Paso, number> = { nif: 0, empresa: 1, nombre: 1, equipo: 2, hecho: 3 };
@@ -83,6 +84,7 @@ export function PrimerDia({
       <div className="z-10 px-3 pt-4 pb-4 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:pt-3 xl:pr-6 xl:pl-0">
         <div className={cn(SUPERFICIE_PANEL, "space-y-4 p-5.5")}>
           <Avance hechos={VA_POR[paso]} />
+          {dia.faltaTraer ? <SinGuardar dia={dia} /> : null}
           {paso === "nif" ? (
             <PasoNif dia={dia} />
           ) : paso === "empresa" || paso === "nombre" ? (
@@ -124,13 +126,17 @@ function titularDe(dia: PrimerDiaEnCurso): React.ComponentProps<typeof FraseBand
   if (paso === "empresa" && propuesta)
     return {
       primera: "¿Es esta tu empresa?",
-      segunda: loGanado(propuesta.contratos, propuesta.importe_adjudicado),
+      segunda:
+        reconocidaPor(nif, propuesta) === "ccn"
+          ? "Está en el registro del CCN."
+          : loGanado(propuesta.contratos, propuesta.importe_adjudicado),
       espera: true,
     };
   if (paso === "nombre")
     return {
       primera: "¿Cómo se llama tu empresa?",
-      segunda: nif ? "Con ese NIF no vemos contratos ganados." : "El primer contrato está por llegar.",
+      segunda:
+        nif && !dia.noSePudoBuscar ? "Con ese NIF no vemos contratos ganados." : "El primer contrato está por llegar.",
       espera: true,
     };
   if (paso === "equipo")
