@@ -87,6 +87,8 @@ describe("respuestas", () => {
     expect(de("SAP")?.titular).toEqual(["Cinco empresas se llevan", "más de la mitad de los contratos de SAP."]);
     expect(de(null)?.titular[1]).toBe("más de la mitad de los contratos.");
     expect(de("SAP")?.corta[1]).toBe("Por importe, muy concentrado");
+    // Con un puñado de contratos el índice sale altísimo por casualidad.
+    expect(de("SAP", { ...concentrado, total_adjudicaciones: 9 })?.corta[1]).toBe("Por importe, pocos datos");
     // Sin importes publicados el índice llega a cero, que no es un mercado repartido.
     expect(de("SAP", { ...concentrado, importe_total: 0, hhi: 0 })?.corta[1]).toBe("Sin importes publicados");
   });

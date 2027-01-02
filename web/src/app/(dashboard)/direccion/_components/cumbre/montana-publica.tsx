@@ -6,7 +6,6 @@
 import Link from "next/link";
 
 import { medidas } from "@/lib/medidas";
-import { formatCurrency } from "@/lib/utils";
 import { diaYMes, dinero, fraccionDelAnio, rotulosDeMeses } from "../../_lib/cumbre";
 import type { MontanaPublica as Montana } from "../../_lib/primer-dia";
 import { Calendario, LineaObjetivo, px } from "./montana";
@@ -72,13 +71,13 @@ export function MontanaPublica({
             >
               <Link
                 href={`/detalle?lic=${encodeURIComponent(contrato.licitacion_id)}`}
-                aria-label={`${contrato.organo}, ${formatCurrency(importe)}, ${diaYMes(contrato.fecha)}`}
+                aria-label={`${contrato.organo} ${dinero(importe)}, ${diaYMes(contrato.fecha)}`}
                 className="text-foreground block h-full rounded-tl-sm hover:brightness-125 focus-visible:relative focus-visible:z-10 max-lg:pointer-events-none"
                 ref={medidas({ background: tono(estratos.length > 1 ? i / (estratos.length - 1) : 0) })}
               >
                 {alto >= CON_NOMBRE ? (
                   <span className="text-tf-body hidden h-full items-center gap-2 px-3 lg:flex">
-                    <span className="min-w-0 truncate font-semibold">{contrato.organo}</span>
+                    <span className="min-w-0 truncate font-semibold">{contrato.organo}</span>{" "}
                     <span className="tf-tnum flex-none">{dinero(importe)}</span>
                   </span>
                 ) : null}

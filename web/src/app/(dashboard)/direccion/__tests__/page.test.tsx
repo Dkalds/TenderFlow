@@ -132,7 +132,7 @@ describe("Dirección › Resultado", () => {
     expect(await screen.findByRole("heading", { name: /^300\.000\s€ ganados de 400\.000\s€/ })).toHaveTextContent(
       /Vas 50\.000\s€ por delante de 2025, pero lo previsto te deja en 380\.000\s€\.$/,
     );
-    const oferta = boton(/¿Y si ganas Aena\? 150\.000\s€/);
+    const oferta = boton(/^Aena 150\.000\s€: ¿y si la ganas\?$/);
     expect(screen.getByText("Una oferta decide el año. ¿La ganas?")).toBeInTheDocument();
     fireEvent.click(oferta);
     expect(oferta).toHaveAttribute("aria-pressed", "true");
@@ -592,7 +592,7 @@ describe("Dirección › Detalle", () => {
       radar_quality: { minimo_por_banda: 8, pursuits_con_banda: 0, pursuits_total: 0, bandas: [] },
     });
     expect(await screen.findByText(/^Con menos de 5 cierres no hay porcentaje/)).toHaveTextContent(
-      "Hacen falta más donde la cifra sirve para cambiar un ajuste: en cada etapa del previsto, 10; en cada banda del Radar, 8.",
+      "En cada etapa del previsto hacen falta 10, porque esa cifra se puede llevar a tus ajustes. En cada banda del Radar hacen falta 8.",
     );
   });
 

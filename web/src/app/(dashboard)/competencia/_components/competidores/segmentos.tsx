@@ -13,9 +13,9 @@ import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn, EMPTY, formatCompactCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
 import type { HeatmapEntry } from "../../_hooks/competidores-types";
-import { zonaHhi } from "../../_hooks/mercado-segmentos";
+import { MINIMO_PARA_DOMINAR, zonaHhi } from "../../_hooks/mercado-segmentos";
 import type { Competencia } from "../../_hooks/use-competencia";
-import { MINIMO_PARA_DOMINAR, type Segmento, tituloSegmentos } from "../../_lib/mercado";
+import { type Segmento, tituloSegmentos } from "../../_lib/mercado";
 import { nombreEmpresa } from "../../_lib/nombre-empresa";
 import { type Empresa, MINIMO_COMPARABLES, nombreReparto } from "../../_lib/preguntas";
 import { sumaPublicada } from "../../_lib/resumen-empresa";
@@ -136,7 +136,7 @@ function Dominio({
                 </Pista>
                 <span className="text-tf-meta text-muted-foreground block font-normal lg:hidden">
                   {s.count === 1 ? "1 contrato" : `${formatNumber(s.count)} contratos`},{" "}
-                  {hhi ? `${nombreReparto(hhi).toLowerCase()}, ` : null}
+                  {hhi ? `${nombreReparto(hhi, s.count).toLowerCase()}, ` : null}
                   {baja ? `baja ${baja}` : "baja con pocos datos"}
                 </span>
               </th>

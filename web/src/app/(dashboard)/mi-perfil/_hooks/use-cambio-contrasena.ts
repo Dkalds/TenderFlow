@@ -2,7 +2,8 @@
  * Cambiar la contraseña desde Mi perfil › Mi cuenta (`POST /auth/password/change`).
  *
  * El fallo va en línea (`META_ERROR_EN_LINEA`): «la contraseña actual no es
- * correcta» se lee junto al formulario, y un toast encima lo diría dos veces.
+ * correcta» se lee en su campo y el resto junto al formulario, y un toast encima
+ * lo diría dos veces.
  *
  * El cambio cierra las demás sesiones y desactiva las claves de API de la
  * cuenta, así que sus dos listas se refrescan: si no, la pantalla seguiría

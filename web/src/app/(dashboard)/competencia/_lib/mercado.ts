@@ -11,7 +11,7 @@ import { EMPTY, formatCompactCurrency, formatNumber, formatPercent, MESES_LARGOS
 
 import type { CompetitorsData } from "../_hooks/competidores-types";
 import type { Vencimiento } from "../_hooks/use-vencimientos";
-import { zonaHhi } from "../_hooks/mercado-segmentos";
+import { MINIMO_PARA_DOMINAR, zonaHhi } from "../_hooks/mercado-segmentos";
 import { conBaja, type Empresa, nombreReparto } from "./preguntas";
 import { bajaDe, esSuyo } from "./resumen-empresa";
 
@@ -90,7 +90,8 @@ export function filasMercado(data: CompetitorsData): FilaMercado[] {
     fila("Concentración", data.hhi || null, previo?.hhi || null, enteros, resta, "hhi"),
     fila("Baja media", bajaDe(data), previo && bajaDe(previo), formatPercent, puntos, "baja"),
   ];
-  if (data.hhi) filas[3].ahora = `${filas[3].ahora}, ${nombreReparto(data.hhi).toLowerCase()}`;
+  if (data.hhi)
+    filas[3].ahora = `${filas[3].ahora}, ${nombreReparto(data.hhi, data.total_adjudicaciones).toLowerCase()}`;
   if (sola != null)
     filas.push(fila("Con una sola oferta", sola, previo && ofertaUnica(previo), formatPercent, puntos, "oferta_unica"));
   return filas;
@@ -197,8 +198,6 @@ export function escalonar(
 
 export type Segmento = Schemas["SegmentoCompetencia"];
 
-/** Con menos contratos, que una empresa lo gane casi todo es casualidad. */
-export const MINIMO_PARA_DOMINAR = 10;
 const DOMINA = 40;
 
 export const conArticulo = (ccaa: string) =>

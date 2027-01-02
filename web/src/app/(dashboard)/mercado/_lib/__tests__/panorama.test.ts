@@ -24,10 +24,10 @@ describe("titularPanorama", () => {
     );
   });
 
-  it("con más en plazo que en todo el año, dice hasta cuándo llega el año", () => {
-    const ahora = { ...IBM, recientes_fuera: 0, actual: 0, en_plazo: 52 };
+  it.each([0, 1])("con más en plazo que contadas (%i fuera), dice qué cuenta el año", (recientes_fuera) => {
+    const ahora = { ...IBM, recientes_fuera, actual: 0, en_plazo: 52 };
     expect(titularPanorama(ahora, TODA, MERCADO.meses).detalle).toBe(
-      "El año llega hasta diciembre: las publicadas después aún no cuentan.",
+      "El año llega hasta diciembre y solo cuenta las plataformas con los dos años completos.",
     );
   });
 });

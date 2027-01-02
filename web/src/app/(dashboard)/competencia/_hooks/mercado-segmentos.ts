@@ -9,6 +9,9 @@
 const HHI_MODERADO = 1500;
 const HHI_CONCENTRADO = 2500;
 
+/** Con menos contratos, que una empresa lo gane casi todo es casualidad: ni domina ni hay reparto que nombrar. */
+export const MINIMO_PARA_DOMINAR = 10;
+
 export type ZonaHhi = "competitivo" | "moderado" | "concentrado";
 
 export function zonaHhi(hhi: number): ZonaHhi {

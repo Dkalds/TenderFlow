@@ -43,9 +43,11 @@ const NINGUNA = "ninguna";
 function ComoSeCalculan({ cuadro }: { cuadro: Cuadro }) {
   const etapa = cuadro.probabilidades_etapa?.[0];
   const conMas = [
-    etapa && `en cada etapa del previsto, ${formatNumber(etapa.n_minimo)}`,
-    cuadro.radar_quality && `en cada banda del Radar, ${formatNumber(cuadro.radar_quality.minimo_por_banda)}`,
-  ].filter(Boolean);
+    etapa &&
+      ` En cada etapa del previsto hacen falta ${formatNumber(etapa.n_minimo)}, porque esa cifra se puede llevar a tus ajustes.`,
+    cuadro.radar_quality &&
+      ` En cada banda del Radar hacen falta ${formatNumber(cuadro.radar_quality.minimo_por_banda)}.`,
+  ];
   return (
     <details className="text-tf-body w-full">
       <summary className={cn(ENLACE_CAPA, "cursor-pointer")}>Cómo se calculan estos números</summary>
@@ -53,7 +55,7 @@ function ComoSeCalculan({ cuadro }: { cuadro: Cuadro }) {
         <li>Ganas sobre lo que se resolvió: ganadas entre ganadas y perdidas. Retiradas y desiertas van aparte.</li>
         <li>
           Con menos de {formatNumber(cuadro.n_minimo)} cierres no hay porcentaje: diría más del azar que de ti.
-          {conMas.length > 0 && ` Hacen falta más donde la cifra sirve para cambiar un ajuste: ${conMas.join("; ")}.`}
+          {conMas}
         </li>
         <li>
           Solo se dice que algo está por encima o por debajo de tu media cuando su margen de error, al 95 %, queda
