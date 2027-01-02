@@ -372,6 +372,9 @@ class BudgetGuard:
         Un solo hilo por proceso: lo que llega mientras escribe va junto en la
         escritura siguiente. No es ``daemon`` para que un trabajo que termina no se
         lleve el último gasto sin apuntar.
+
+        shortcut: si Postgres falla justo en la última escritura, ese gasto no consta;
+        reintentar al salir si el correo de tope llega tarde alguna vez.
         """
         if _libro_de_gasto is None:
             return
@@ -381,7 +384,12 @@ class BudgetGuard:
             if self._apuntador_en_marcha:
                 return
             self._apuntador_en_marcha = True
-        threading.Thread(target=self._vaciar_por_apuntar, name="llm-libro-de-gasto").start()
+        try:
+            threading.Thread(target=self._vaciar_por_apuntar, name="llm-libro-de-gasto").start()
+        except RuntimeError as exc:  # sin hilos libres: lo apunta el siguiente gasto o lectura
+            log.warning("llm_budget_libro_error", error=str(exc)[:200])
+            with self._lock:
+                self._apuntador_en_marcha = False
 
     def _vaciar_por_apuntar(self) -> None:
         sigue = True
@@ -745,13 +753,18 @@ def medio_mes_gastado() -> bool:
     return tope > 0 and get_budget_guard().spent("monthly") >= tope
 
 
-def queda_medio_mes() -> bool:
-    """¿Consta que no se ha gastado la mitad del mes? Sin contador compartido o sin tope, no."""
+def queda_medio_presupuesto() -> bool:
+    """¿Consta que no se ha gastado la mitad del día ni del mes?
+
+    Sin contador compartido, o sin tope del mes, no.
+    """
     from config import settings
 
+    medio_dia = settings.LLM_BUDGET_USD_DAILY / 2
     return (
         settings.LLM_BUDGET_USD_MONTHLY > 0
         and not medio_mes_gastado()
+        and not (medio_dia > 0 and get_budget_guard().spent("daily") >= medio_dia)
         and get_budget_guard().compartido()
     )
 

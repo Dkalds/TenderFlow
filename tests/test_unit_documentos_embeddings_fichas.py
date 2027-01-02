@@ -276,15 +276,18 @@ def test_si_el_gasto_no_consta_el_lote_no_crece(fichas: MagicMock) -> None:
     assert fichas.list_pending_licitaciones.call_args.kwargs["limit"] == 3
 
 
-@pytest.mark.parametrize(("del_mes", "extra"), [(24.9, 75), (25.0, 0)])
+@pytest.mark.parametrize(
+    ("del_dia", "del_mes", "extra"), [(0.0, 24.9, 75), (0.0, 25.0, 0), (2.5, 2.5, 0)]
+)
 def test_sin_redis_el_lote_crece_si_el_gasto_consta_en_postgres(
-    fichas: MagicMock, monkeypatch: pytest.MonkeyPatch, del_mes: float, extra: int
+    fichas: MagicMock, monkeypatch: pytest.MonkeyPatch, del_dia: float, del_mes: float, extra: int
 ) -> None:
     """El caso de GitHub Actions: no alcanza el Redis de la API, pero sí la base."""
     monkeypatch.setattr(settings, "REDIS_URL", "")
+    monkeypatch.setattr(settings, "LLM_BUDGET_USD_DAILY", 5.0)
     monkeypatch.setattr(settings, "LLM_BUDGET_USD_MONTHLY", 50.0)
     monkeypatch.setattr(settings, "PLIEGO_FACTS_EXTRA", 75)
-    monkeypatch.setattr("llm.budget._libro_de_gasto", lambda _gastos, _hoy: (0.0, del_mes))
+    monkeypatch.setattr("llm.budget._libro_de_gasto", lambda _gastos, _hoy: (del_dia, del_mes))
     guardia = BudgetGuard(daily_limit_usd=5.0, monthly_limit_usd=50.0)
     monkeypatch.setattr("llm.budget.get_budget_guard", lambda: guardia)
     fichas.list_pending_licitaciones.return_value = []

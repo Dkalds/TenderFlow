@@ -209,7 +209,7 @@ def lote(bd: ModuleType, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr("services.tech_signal.ingest_llm_technologies", lambda *_a, **_k: None)
     guardia = SimpleNamespace(
         check=lambda: None,
-        spent=lambda _ventana: estado.gastado,
+        spent=lambda ventana: estado.gastado if ventana == "monthly" else 0.0,
         compartido=lambda: estado.redis,
     )
     monkeypatch.setattr("llm.budget.get_budget_guard", lambda: guardia)

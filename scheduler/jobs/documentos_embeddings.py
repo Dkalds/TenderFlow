@@ -35,7 +35,7 @@ resto del scraper):
 6. **Calidad**: una vez por semana mide las fichas guardadas contra el anuncio
    oficial (``services.calidad_fichas``).
 7. **Relectura**: las fichas «a revisar» y las fallidas, si hay un segundo lector
-   examinado y queda medio presupuesto LLM del mes.
+   examinado y queda medio presupuesto LLM del día y del mes.
 
 Si el extra ``[ml]`` no está instalado, la fase de embeddings se salta con un
 warning (no rompe las de fetch y chunk, que no lo necesitan).
@@ -563,11 +563,11 @@ def _run_facts_phase(
 
     Con ``relectura`` el lote son las fichas «a revisar» y las fallidas que nadie
     más repite, por fecha de cierre (``list_relecturas``), y para al gastar medio
-    presupuesto del mes.
+    presupuesto del día o del mes.
 
-    Mientras el gasto conste en Postgres o en Redis y no llegue a ese medio mes
-    (``queda_medio_mes``), se leen ``PLIEGO_FACTS_HILOS`` a la vez y el lote suma
-    ``PLIEGO_FACTS_EXTRA`` abiertas. Si no consta, solo ``limit``, de una en una,
+    Mientras el gasto conste en Postgres o en Redis y no llegue a esa mitad
+    (``queda_medio_presupuesto``), se leen ``PLIEGO_FACTS_HILOS`` a la vez y el lote
+    suma ``PLIEGO_FACTS_EXTRA`` abiertas. Si no consta, solo ``limit``, de una en una,
     y ninguna relectura: el tope mensual no frenaría nada.
 
     ``max_seconds`` acota la fase por reloj (``_presupuesto_agotado``): las
@@ -587,7 +587,7 @@ def _run_facts_phase(
         return counts
 
     from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
-    from llm.budget import LLMBudgetExceeded, get_budget_guard, queda_medio_mes
+    from llm.budget import LLMBudgetExceeded, get_budget_guard, queda_medio_presupuesto
     from llm.providers import LLMAuthError, LLMModelUnavailableError
     from services.modelos_llm import modelo_para
     from services.rag.fact_sheet import (
@@ -599,7 +599,7 @@ def _run_facts_phase(
     )
     from services.tech_signal import ingest_llm_technologies
 
-    con_margen = queda_medio_mes()
+    con_margen = queda_medio_presupuesto()
     counts["presupuesto_compartido"] = get_budget_guard().compartido()
     repo = TenderFactSheetsRepository()
     if relectura:
@@ -619,7 +619,7 @@ def _run_facts_phase(
             terminos_de_criterios=TERMINOS_DE_CRITERIOS,
         )
     cola = deque(pendientes)
-    # Solo se leen con medio presupuesto del mes por delante.
+    # Solo se leen con medio presupuesto del día y del mes por delante.
     condicionadas = set(pendientes if relectura else pendientes[limit:])
     de_partida = modelo_para("fichas", settings.PLIEGO_FACTS_MODEL) if pendientes else None
     sin_respuesta: list[str] = []
@@ -634,7 +634,7 @@ def _run_facts_phase(
                 licitacion_id = cola.popleft()
             except IndexError:  # otro hilo se llevó la última
                 return
-            if licitacion_id in condicionadas and not queda_medio_mes():
+            if licitacion_id in condicionadas and not queda_medio_presupuesto():
                 # shortcut: 5 min sin Postgres ni Redis retiran este hilo, reintentar si pasa a menudo
                 cola.appendleft(licitacion_id)
                 return

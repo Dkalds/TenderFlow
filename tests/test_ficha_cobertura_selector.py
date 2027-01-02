@@ -431,6 +431,18 @@ class TestAnexoLeidoDespues:
 
         assert self._ids() == (["ANEXO"] if vuelve else [])
 
+    def test_una_copia_que_nadie_pudo_leer_no_cuenta_como_leida(self):
+        """El mismo pliego escaneado: primero sin texto, y luego leído como otro documento."""
+        _sembrar("ANEXO")
+        self._llega("ANEXO", "technical", "", sha256="escaneado")
+        with connect() as c:
+            c.execute("UPDATE documentos SET status = 'sin_texto' WHERE sha256 = 'escaneado'")
+        _extraida("ANEXO")
+
+        self._llega("ANEXO", "legal", "Solvencia exigida", sha256="escaneado")
+
+        assert self._ids() == ["ANEXO"]
+
     def test_se_rehace_una_vez(self):
         _sembrar("ANEXO")
         _extraida("ANEXO")

@@ -25,7 +25,7 @@ from llm.budget import (
     IAApagada,
     LLMBudgetExceeded,
     get_budget_guard,
-    queda_medio_mes,
+    queda_medio_presupuesto,
     reset_budget_guard,
 )
 from llm.client import _record_usage, stream_llm_response
@@ -408,11 +408,25 @@ def test_sin_redis_cae_a_memoria_y_sigue_contando(monkeypatch, cliente):
 )
 def test_solo_queda_medio_mes_si_consta_en_redis(monkeypatch, cliente, gasto, tope, queda):
     monkeypatch.setattr(settings, "REDIS_URL", "", raising=False)
+    monkeypatch.setattr(settings, "LLM_BUDGET_USD_DAILY", 0.0)
     monkeypatch.setattr(settings, "LLM_BUDGET_USD_MONTHLY", tope)
     guardia = _guard(redis_client=cliente)
     guardia.record(gasto)
     monkeypatch.setattr("llm.budget.get_budget_guard", lambda: guardia)
-    assert queda_medio_mes() is queda
+    assert queda_medio_presupuesto() is queda
+
+
+@pytest.mark.parametrize(("hoy", "queda"), [(2.4, True), (2.5, False)])
+def test_con_medio_dia_gastado_el_resto_es_del_asistente(monkeypatch, hoy, queda):
+    monkeypatch.setattr(settings, "LLM_BUDGET_USD_DAILY", 5.0)
+    monkeypatch.setattr(settings, "LLM_BUDGET_USD_MONTHLY", 50.0)
+    clock = FrozenClock()
+    guardia = _guard(clock=clock)
+    guardia.record(hoy)
+    monkeypatch.setattr("llm.budget.get_budget_guard", lambda: guardia)
+    assert queda_medio_presupuesto() is queda
+    clock.t += _DAY
+    assert queda_medio_presupuesto()
 
 
 # ── El gasto que consta en Postgres ───────────────────────────────────────────
@@ -442,11 +456,12 @@ def test_un_trabajo_sin_redis_ve_lo_que_gastan_los_demas_y_el_tope_lo_para(libro
 
 @pytest.mark.parametrize(("gasto", "queda"), [(4.9, True), (5.0, False)])
 def test_sin_redis_queda_medio_mes_si_consta_en_postgres(monkeypatch, libro, gasto, queda):
+    monkeypatch.setattr(settings, "LLM_BUDGET_USD_DAILY", 0.0)
     monkeypatch.setattr(settings, "LLM_BUDGET_USD_MONTHLY", 10.0)
     _gastar(_guard(), gasto)
     trabajo = _guard(redis_client=None)
     monkeypatch.setattr("llm.budget.get_budget_guard", lambda: trabajo)
-    assert queda_medio_mes() is queda
+    assert queda_medio_presupuesto() is queda
 
 
 def test_sin_redis_la_consola_ensena_el_total_y_no_inventa_el_reparto(libro):
@@ -466,9 +481,19 @@ def test_apuntar_no_hace_esperar_y_lo_que_llega_mientras_va_junto(libro):
     libro.sin_atasco.set()
     _esperar("llm-libro-de-gasto")
 
-    assert len(libro.llamadas) == 2
+    # Una si el hilo no llegó a recoger el primero antes que los demás.
+    assert len(libro.llamadas) <= 2
     assert sum(libro.filas.values()) == pytest.approx(0.5)
     assert guardia.spent("daily") == pytest.approx(0.5)
+
+
+def test_sin_hilos_libres_el_gasto_espera_al_siguiente(libro, monkeypatch):
+    guardia = _guard(redis_client=None)
+    with monkeypatch.context() as m:
+        m.setattr(threading.Thread, "start", MagicMock(side_effect=RuntimeError("no threads")))
+        guardia.record(0.2)
+    _gastar(guardia, 0.1)
+    assert sum(libro.filas.values()) == pytest.approx(0.3)
 
 
 def test_si_postgres_cae_no_se_pierde_ni_se_duplica_y_deja_de_constar(libro):

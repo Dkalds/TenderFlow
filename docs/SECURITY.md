@@ -120,7 +120,8 @@ alternativas en memoria.
 En GitHub son opcionales. El tope del gasto de IA no depende de ellos: consta también en
 Postgres (`gasto_ia_diario`, [COSTES §5](COSTES.md#5-llm)). Sin ellos, o con un `REDIS_URL` de
 desarrollo (`localhost`), `pliegos.yml` no deja hechos los resúmenes de las licitaciones: cada
-uno se hace cuando alguien lo pide. Para tenerlos, los dos valores son los de Render (servicio
+uno se hace cuando alguien lo pide. Para tenerlos hace falta además
+`RESUMEN_PREGEN_ENABLED`, apagado por defecto. Los dos valores son los de Render (servicio
 de la API → Environment); cada orden pide el suyo sin mostrarlo, y la dirección tiene que ser
 la pública, `rediss://`, porque GitHub no ve la red interna de Render:
 

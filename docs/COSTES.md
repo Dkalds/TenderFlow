@@ -156,14 +156,14 @@ y cada factor sale de algo que el código ya mide o declara:
 
 | Factor | De dónde sale | Cómo leerlo |
 |---|---|---|
-| Fichas por noche | Tope: `PLIEGO_FACTS_BATCH` (25), más `PLIEGO_FACTS_EXTRA` (75) si consta el gasto del mes y no llega a la mitad, y `PLIEGO_FACTS_MAX_SECONDS` (1800 s), una corrida al día (`cron: "37 9 * * *"`). Real: `counts["procesadas"]` del log del job, o la tabla | `SELECT left(updated_at::text, 10) AS dia, count(*) FROM tender_fact_sheets WHERE updated_at::text >= to_char(now() - interval '30 days', 'YYYY-MM-DD') GROUP BY 1 ORDER BY 1` |
+| Fichas por noche | Tope: `PLIEGO_FACTS_BATCH` (25), más `PLIEGO_FACTS_EXTRA` (75) si consta el gasto y no llega a la mitad del día ni del mes, y `PLIEGO_FACTS_MAX_SECONDS` (1800 s), una corrida al día (`cron: "37 9 * * *"`). Real: `counts["procesadas"]` del log del job, o la tabla | `SELECT left(updated_at::text, 10) AS dia, count(*) FROM tender_fact_sheets WHERE updated_at::text >= to_char(now() - interval '30 days', 'YYYY-MM-DD') GROUP BY 1 ORDER BY 1` |
 | Coste por ficha | `llm/client.py::_record_usage`: tokens de entrada y salida × `_PRICE_PER_MTOK[modelo]`. Lo mismo alimenta `llm_cost_usd_total` y el acumulador del `BudgetGuard` | `SELECT dia, usd FROM gasto_ia_diario ORDER BY dia`: lo que sube durante la corrida, dividido entre `procesadas`. Es de toda la plataforma: a esa hora también pueden gastar la API y el etiquetado |
 | Cota superior por ficha | `services/rag/fact_sheet.py`: `_MAX_CONTEXT_CHARS` (56 000) + la plantilla de extracción (≤ `MAX_INTERNAL_QUESTION_LEN`, 12 000) de entrada, ≤ `_MAX_OUTPUT_TOKENS` (8 000) de salida; más la pasada de documentos, `_DOC_MAX_CONTEXT_CHARS` (32 000), y la de criterios, `_CRITERIA_MAX_CONTEXT_CHARS` (24 000), cada una con ≤ `_DEDICADA_MAX_OUTPUT_TOKENS` (4 000) de salida | Con `nvidia/nemotron-3.5-super-vl-120b-a12b` a su precio **nocional** (0,20 / 0,80 USD por millón): ~20 000 tokens de entrada y 8 000 de salida dan ≤ 0,011 USD; las pasadas de documentos (~9 000 y 4 000) y de criterios (~8 000 y 4 000) suman ≤ 0,005 cada una: **≤ 0,021 USD por ficha** |
 
 Medido el 2026-10-26 (MCP de solo lectura): del 2026-09-26 al 2026-10-19 salieron
 25 fichas por noche, casi siempre el lote entero; del 20 al 26 de octubre, entre 1
-y 17. Con el tope actual son ≤ 750 fichas al mes y, con la cota de arriba,
-**≤ 16 USD nocionales al mes** (750 × 0,021). Con el modelo anterior, retirado por
+y 17. Las 25 de siempre son ≤ 750 fichas al mes y, con la cota de arriba,
+**≤ 16 USD nocionales al mes** (750 × 0,021); el extra va aparte, más abajo. Con el modelo anterior, retirado por
 NVIDIA el 2026-12-20, la cota era de 56 USD y superaba los 50 de
 `LLM_BUDGET_USD_MONTHLY`. NVIDIA no factura el free tier, así que el
 **facturado es 0 mientras se use ese modelo**; el nocional cuenta igual contra
@@ -203,12 +203,14 @@ según lo que tarde el modelo esa noche), frente a 25. Sin probar aún en produc
 |---|---|---|---|
 | Fichas por noche | 17-25 | hasta 100 | 31 |
 | USD nocionales por noche | 0,23 | 1,17 | 0,36 |
-| USD nocionales en 30 noches | 7 | 35 | 11 |
+| USD nocionales en 30 noches | 7 | 28 | 11 |
 
-Con el segundo lector a la cota de arriba (0,032 por ficha), la noche llena son 3,20 USD. El
-extra y la relectura paran cuando el mes lleva gastada la mitad de `LLM_BUDGET_USD_MONTHLY`
-(25 USD); las 25 de siempre siguen, como se decidió el 2026-10-30. **Solo se activan si
-consta el gasto del mes** (§5). Hasta enero de 2027 solo constaba en Redis, y el secret
+Las 30 noches llenas son 28 y no 35 porque el extra y la relectura paran cuando el mes lleva
+gastada la mitad de `LLM_BUDGET_USD_MONTHLY` (25 USD, a las 22 noches); las 25 de siempre
+siguen, como se decidió el 2026-10-30. Paran también con la mitad de `LLM_BUDGET_USD_DAILY`
+(2,50 USD), para no dejar ese día sin asistente: con el segundo lector a la cota de arriba
+(0,032 por ficha), una noche se queda en unas 78 fichas. **Solo se activan si consta el gasto
+del mes** (§5). Hasta enero de 2027 solo constaba en Redis, y el secret
 `REDIS_URL` de GitHub lleva a `localhost`: se leían las 25, de una en una y sin relectura.
 Si un día no consta ni en Postgres ni en Redis vuelve a pasar eso, y sale un aviso por semana.
 

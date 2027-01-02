@@ -64,9 +64,10 @@ class PliegosSettings(BaseSettings):
     PLIEGO_EMBED_BATCH: int = 5000
     PLIEGO_FACTS_BATCH: int = 25
     # Fichas de más por noche, solo de licitaciones abiertas (o con oportunidad o
-    # favorito) y solo mientras conste el gasto del mes (en Postgres o en Redis) y no
-    # llegue a medio `LLM_BUDGET_USD_MONTHLY`. El 2026-12-31 entraban unas 31 abiertas de informática
-    # al día y había 185 con texto sin leer. 0 = solo el lote de arriba.
+    # favorito) y solo mientras conste el gasto (en Postgres o en Redis) y no llegue a
+    # medio `LLM_BUDGET_USD_DAILY` ni a medio `LLM_BUDGET_USD_MONTHLY`. El 2026-12-31 entraban
+    # unas 31 abiertas de informática al día y había 185 con texto sin leer. 0 = solo el
+    # lote de arriba.
     PLIEGO_FACTS_EXTRA: int = 75
     # Fichas que se leen a la vez con esa misma condición; sin ella, de una en una.
     # Casi todo el tiempo es esperar al modelo. NVIDIA atendió 8 a la vez sin rechazar
@@ -109,7 +110,7 @@ class PliegosSettings(BaseSettings):
     # Fichas «a revisar» o fallidas que se vuelven a leer por noche, aparte de las
     # nuevas y por fecha de cierre (ADR-046). El 2026-12-30 había en plazo 166 «a
     # revisar» y 48 fallidas: unas dos semanas. Solo corre si el examen de modelos
-    # ha dado un segundo lector y no se ha gastado medio `LLM_BUDGET_USD_MONTHLY`.
+    # ha dado un segundo lector y no se ha gastado medio presupuesto del día ni del mes.
     # 0 segundos es sin tope; 0 fichas no existe: para apagarla,
     # `PLIEGO_FACTS_ENABLED`.
     PLIEGO_RELECTURA_BATCH: int = 20

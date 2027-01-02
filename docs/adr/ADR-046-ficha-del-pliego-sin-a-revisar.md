@@ -182,7 +182,11 @@ trae los criterios— no se rehacía: el 2027-01-02, en 44 expedientes en plazo.
   se puntúa. No cuenta uno con el mismo contenido que otro ya leído, ni un acta. De esos 44
   quedan 30, dos de ellos repetidos de otro anuncio.
 - **Solo en lo que admite ofertas,** en el lote nocturno, con sus topes y detrás de lo que
-  nadie ha leído todavía.
+  nadie ha leído todavía. La excepción es lo abierto que nadie sigue: ahí rehacer una de
+  tecnología va antes que leer una que no lleva ninguna. Con el lote corto de la segunda mitad
+  del mes, esas últimas pueden cerrar sin que nadie las lea.
+- **El extra y la relectura paran también con la mitad del día gastada,** y no solo con la del
+  mes: el gasto de los trabajos nocturnos consta ahora donde lo ve el asistente.
 - **Una vez por documento.** Rehecha, su fecha pasa a ser posterior. Si falla, espera y se
   deja al tercer fallo, como cualquier otra. Lo ya confirmado no se pierde: rige el punto 4.
 - **La condición del punto 8 no cambia, lo que cambia es dónde se lee:** el gasto del mes

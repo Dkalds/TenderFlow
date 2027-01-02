@@ -319,7 +319,7 @@ class TenderFactSheetsRepository:
                 "  GREATEST(nucleo_iso_a_timestamptz(tf.updated_at), tf.relectura_intentada_at) "
                 "    AS intentada_at, "
                 f"  {abierta} AS abierta, "
-                # La ficha de una repetida la da su canónica: la suya no se enseña.
+                # Lo que cierra hoy ya no da tiempo, y una repetida sale con otro anuncio.
                 "  (left(l.fecha_limite, 10) <= %s "
                 f"   OR NOT {exclude_duplicados_presentacion_sql('c.licitacion_id')}) AS aporta_poco "
                 "  FROM candidatos c "
@@ -334,6 +334,8 @@ class TenderFactSheetsRepository:
                 "        AND d.retirado_at > nucleo_iso_a_timestamptz(tf.updated_at)) "
                 # Se leyó después un documento que puede darle algo. Los criterios van
                 # muchas veces en un anexo que llega días más tarde que el pliego.
+                # shortcut: la fecha es la de guardar la ficha, así que lo leído mientras se
+                # hacía no cuenta. Guardar cuándo se leyeron las páginas si pasa a menudo.
                 f"     OR ({abierta} AND EXISTS (SELECT 1 FROM documentos d "
                 "        WHERE d.licitacion_id = c.licitacion_id AND d.status = 'extracted' "
                 "        AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
@@ -341,7 +343,9 @@ class TenderFactSheetsRepository:
                 "          > nucleo_iso_a_timestamptz(tf.updated_at) "
                 "        AND NOT EXISTS (SELECT 1 FROM documentos o "
                 "          WHERE o.licitacion_id = d.licitacion_id AND o.id <> d.id "
-                "          AND o.sha256 = d.sha256 AND nucleo_iso_a_timestamptz(o.fetched_at) "
+                "          AND o.sha256 = d.sha256 AND o.status = 'extracted' "
+                "          AND o.tipo <> 'acta' AND o.retirado_at IS NULL "
+                "          AND nucleo_iso_a_timestamptz(o.fetched_at) "
                 "            <= nucleo_iso_a_timestamptz(tf.updated_at)) "
                 "        AND (d.tipo IN ('legal', 'technical') OR EXISTS ("
                 "          SELECT 1 FROM documento_pages p WHERE p.documento_id = d.id "
@@ -395,8 +399,9 @@ class TenderFactSheetsRepository:
                 # abierta importa más que una nunca intentada que nadie mira.
                 "SELECT licitacion_id, demanda, row_number() OVER (ORDER BY demanda, "
                 "  demanda = 4 AND aporta_poco, "
-                # En el Radar, rehacer una de tecnología va antes que leer una que no
-                # lleva ninguna: es de las que se abren.
+                # Salvo en lo abierto que nadie sigue: ahí rehacer una de tecnología va antes
+                # que leer una sin ninguna, porque es de las que se abren. Con el lote corto
+                # de la segunda mitad del mes, las que no llevan ninguna pueden cerrar sin leerse.
                 "  CASE WHEN sin_leer AND (demanda <> 4 OR tech_priority < 2) THEN 0 "
                 "       WHEN tier = 1 AND tech_priority < 2 THEN 1 "
                 "       WHEN sin_leer THEN 2 WHEN tier = 1 THEN 3 ELSE 4 END, "

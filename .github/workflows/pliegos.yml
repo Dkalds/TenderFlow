@@ -23,7 +23,7 @@ on:
         description: "Licitaciones a procesar en la fase de fichas LLM (facts); vacío, como el programado"
         required: false
       facts_extra:
-        description: "Fichas de más, solo de abiertas y sin pasar de medio presupuesto de IA del mes (0 = ninguna; vacío, como el programado)"
+        description: "Fichas de más, solo de abiertas y sin pasar de medio presupuesto de IA del día ni del mes (0 = ninguna; vacío, como el programado)"
         required: false
       tech_signal_batch:
         description: "Licitaciones a puntuar en la fase de señal de tecnología (tech_signal); vacío, como el programado"
