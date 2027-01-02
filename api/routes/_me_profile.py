@@ -17,7 +17,7 @@ from services.analytics.affinity import MAX_KEYWORDS_AFINIDAD, MAX_LONGITUD_KEYW
 from services.analytics.scoring import ScoringProfile
 from services.perfil.encaje import encaje_de
 from services.perfil.modelos import EncajeLicitacion, PropuestaDePerfil, ScoringPreview
-from services.perfil.propuesta import proponer
+from services.perfil.propuesta import proponer, proponer_por_nif
 from services.perfil.vista_previa import previsualizar
 from shared.cache import ainvalidate_organization_scoped, ainvalidate_user_scoped
 from shared.dto import StatusOk
@@ -258,11 +258,17 @@ async def encaje_de_licitacion(
     dependencies=[Depends(techo_sentencia_analitica)],
 )
 async def propuesta_de_perfil(
-    empresa_id: int = Query(ge=1, le=2**31 - 1),
+    empresa_id: int | None = Query(None, ge=1, le=2**31 - 1),
+    nif: str | None = Query(None, max_length=20, description="En lugar de `empresa_id`."),
     _ctx: Principal = Depends(require_any_auth),
 ) -> PropuestaDePerfil:
-    """Palabras, CPV, comunidades e importes de sus contratos públicos de tecnología."""
-    propuesta = await run_cpu(lambda: proponer(empresa_id))
+    """Lo que dicen de ella sus contratos públicos de tecnología."""
+    if empresa_id is not None and nif is None:
+        propuesta = await run_cpu(lambda: proponer(empresa_id))
+    elif nif is not None and empresa_id is None:
+        propuesta = await run_cpu(lambda: proponer_por_nif(nif))
+    else:
+        raise HTTPException(status_code=422, detail="Indica la empresa o su NIF, y solo uno.")
     if propuesta is None:
         raise HTTPException(status_code=404, detail="Empresa no encontrada")
     return propuesta

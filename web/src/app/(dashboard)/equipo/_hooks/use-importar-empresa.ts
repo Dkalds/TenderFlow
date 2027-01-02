@@ -1,82 +1,46 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { prefijoCpv } from "@/components/competitors/socios-ute";
 import { useActiveOrganizationId } from "@/hooks/use-organization";
 import { apiMutate, fetchWithAuth } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { organizationKeys, perfilKeys, pursuitKeys, radarKeys, watchlistKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
-import type { EmpresaRow } from "../../competencia/_hooks/use-maestro";
 import { claveReferencia } from "../_lib/borrador";
-import { torresDe } from "../_lib/primer-dia";
-
-type Adjudicacion = Schemas["CompetitiveCompanyAwardDTO"];
 
 export interface PropuestaImportacion {
   nif: string | null;
   razon_social?: string | null;
   tecnologias: string[];
-  cpvs: string[];
-  ccaas: string[];
-  referencias: Array<{
-    organo: string;
-    importe_eur: number | null;
-    anio: number;
-    tecnologia: string | null;
-    expediente_id: string | null;
-  }>;
+  /** Estos dos, solo si los marca: dejarían fuera licitaciones que podría ganar. Los CPV no se ofrecen. */
+  ccaas?: string[];
+  importe_min?: number;
+  datos_licitador?: { domicilio?: string; pyme?: boolean };
+  referencias: Schemas["OrganizationReferencia"][];
+  certificaciones?: Schemas["OrganizationCertification"][];
 }
 
-function unicos(valores: (string | null | undefined)[], tope: number): string[] {
-  return [...new Set(valores.map((v) => v?.trim() ?? "").filter((v) => v.length > 0))].slice(0, tope);
-}
+/** Las que admite el ámbito de una organización (`OrganizationSettings`). */
+const TOPE_TECNOLOGIAS = 30;
 
-/** Construye la propuesta de perfil desde el histórico real de adjudicaciones. Pura. */
-export function construirPropuestaEmpresa(empresa: EmpresaRow, historial: Adjudicacion[]): PropuestaImportacion {
-  const anioActual = new Date().getUTCFullYear();
-  const tecnologias = torresDe(historial).map(({ tecnologia }) => tecnologia);
-  const cpvs = unicos(
-    historial.map((f) => prefijoCpv(f.cpv)),
-    5,
-  );
-  const ccaas = unicos(
-    historial.map((f) => f.ccaa),
-    5,
-  );
-  const vistos = new Set<string>();
-  const referencias: PropuestaImportacion["referencias"] = [];
-  for (const fila of historial) {
-    const anio = fila.fecha_adjudicacion ? Number.parseInt(fila.fecha_adjudicacion.slice(0, 4), 10) : Number.NaN;
-    if (!Number.isFinite(anio) || anio < anioActual - 3 || anio > anioActual) continue;
-    const organo = fila.organo_contratacion?.trim();
-    if (!organo) continue;
-    const clave = fila.licitacion_id || `${organo}:${anio}`;
-    if (vistos.has(clave)) continue;
-    vistos.add(clave);
-    referencias.push({
-      organo,
-      importe_eur: fila.importe_adjudicado ?? null,
-      anio,
-      tecnologia: fila.tecnologia?.split(",")[0]?.trim() || null,
-      expediente_id: fila.licitacion_id ?? null,
-    });
-  }
-  return {
-    nif: empresa.nif_canonico?.trim() || null,
-    razon_social: empresa.nombre_canonico,
-    tecnologias,
-    cpvs,
-    ccaas,
-    referencias: referencias.slice(0, 20),
-  };
-}
+/** De lo que propone el servidor, lo que se guarda en la organización. */
+export const deLaPropuesta = ({
+  nif,
+  empresa,
+  tecnologias,
+  referencias,
+}: Schemas["PropuestaDePerfil"]): PropuestaImportacion => ({
+  nif,
+  razon_social: empresa,
+  tecnologias: tecnologias.map(({ tecnologia }) => tecnologia),
+  referencias,
+});
 
 /**
  * Importación en un clic confirmado desde el histórico de una empresa del maestro.
  *
  * Usa los endpoints existentes de ajustes, NIFs y capacidad: al guardar
- * `tecnologias`/`cpvs` en `/settings`, el backend dispara además
+ * `tecnologias` en `/settings`, el backend dispara además
  * `asegurar_alerta_por_defecto` (B1) si la organización aún no tiene reglas.
  *
  * Va a la organización activa. `organizationId` nombra otra: la recién creada, que
@@ -96,19 +60,20 @@ export function useImportarEmpresa() {
         throw new Error("No hay organización activa para guardar el perfil.");
       }
 
-      if (propuesta.tecnologias.length > 0 || propuesta.cpvs.length > 0 || propuesta.ccaas.length > 0) {
-        const s = await fetchWithAuth<Schemas["OrganizationSettingsOut"]>(
-          `/api/v1/organizations/${organizationId}/settings`,
-        );
+      const { ccaas, importe_min, datos_licitador } = propuesta;
+      const conTecnologias = propuesta.tecnologias.length > 0;
+      if (conTecnologias || ccaas || importe_min || datos_licitador) {
+        const { tecnologias = [] } = conTecnologias
+          ? await fetchWithAuth<Schemas["OrganizationSettingsOut"]>(`/api/v1/organizations/${organizationId}/settings`)
+          : {};
+        // El PUT solo cambia las claves que lleva: el resto del ámbito se queda como estaba.
         await apiMutate("PUT", `/api/v1/organizations/${organizationId}/settings`, {
-          tecnologias: unicos([...(s.tecnologias ?? []), ...propuesta.tecnologias], 30),
-          cpvs: unicos([...(s.cpvs ?? []), ...propuesta.cpvs], 30),
-          ccaas: unicos([...(s.ccaas ?? []), ...propuesta.ccaas], 19),
-          importe_min: s.importe_min ?? null,
-          importe_max: s.importe_max ?? null,
-          procedimientos_excluidos: s.procedimientos_excluidos ?? [],
-          tipos_organo: s.tipos_organo ?? [],
-          datos_licitador: s.datos_licitador ?? null,
+          ...(conTecnologias && {
+            tecnologias: [...new Set([...tecnologias, ...propuesta.tecnologias])].slice(0, TOPE_TECNOLOGIAS),
+          }),
+          ccaas,
+          importe_min,
+          datos_licitador,
         });
       }
 
@@ -127,16 +92,21 @@ export function useImportarEmpresa() {
         }
       }
 
-      if (propuesta.referencias.length > 0) {
+      const { certificaciones = [] } = propuesta;
+      if (propuesta.referencias.length > 0 || certificaciones.length > 0) {
         const capActual = await fetchWithAuth<Schemas["OrganizationCapabilitiesOut"]>(
           `/api/v1/organizations/${organizationId}/capabilities`,
         );
         const previas = capActual.referencias ?? [];
         const clavesPrevias = new Set(previas.map(claveReferencia));
         const nuevas = propuesta.referencias.filter((r) => !clavesPrevias.has(claveReferencia(r)));
-        if (nuevas.length > 0) {
+        const acreditadas = capActual.certificaciones ?? [];
+        const porAcreditar = certificaciones.filter(
+          (una) => !acreditadas.some((otra) => otra.nombre === una.nombre && otra.vigente_hasta === una.vigente_hasta),
+        );
+        if (nuevas.length > 0 || porAcreditar.length > 0) {
           await apiMutate("PUT", `/api/v1/organizations/${organizationId}/capabilities`, {
-            certificaciones: capActual.certificaciones ?? [],
+            certificaciones: [...acreditadas, ...porAcreditar],
             facturacion: capActual.facturacion ?? [],
             referencias: [...previas, ...nuevas],
             perfiles_equipo: capActual.perfiles_equipo ?? [],
@@ -161,12 +131,14 @@ export function useImportarEmpresa() {
     onSuccess: (propuesta) => {
       const partes = [
         propuesta.tecnologias.length > 0 ? `${propuesta.tecnologias.length} tecnologías` : null,
-        propuesta.cpvs.length > 0 ? `${propuesta.cpvs.length} CPV` : null,
         propuesta.nif ? `NIF ${propuesta.nif}` : null,
         propuesta.referencias.length > 0 ? `${propuesta.referencias.length} referencias` : null,
+        ...(propuesta.certificaciones ?? []).map(({ nombre }) => nombre),
       ].filter(Boolean);
+      // La alerta sale de las tecnologías: sin ellas no hay ninguna que anunciar.
+      const alerta = propuesta.tecnologias.length > 0 ? " y alerta diaria lista" : "";
       toast.success("Perfil importado a tu organización", {
-        description: partes.length ? `${partes.join(" · ")} y alerta diaria lista.` : undefined,
+        description: partes.length ? `${partes.join(" · ")}${alerta}.` : undefined,
       });
     },
   });

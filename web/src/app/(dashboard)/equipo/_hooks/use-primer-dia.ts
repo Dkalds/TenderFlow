@@ -1,13 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { useAdjudicacionesEmpresa } from "@/hooks/use-empresa-competencia";
+import { nifDejado, olvidarNif } from "@/components/onboarding/nif-de-entrada";
 import { type Organization, useCreateOrganization } from "@/hooks/use-organization";
-import { useEmpresasList } from "../../competencia/_hooks/use-maestro";
+import { useOrganizationSettings } from "@/hooks/use-organization-settings";
+import { type EventosProducto, registrarEvento } from "@/lib/analytics";
+import { usePropuestaPorNif } from "../../mi-perfil/_hooks/use-propuesta";
 import { ponerAncla } from "../_lib/ancla";
-import { nifLimpio, TOPE_CONTRATOS } from "../_lib/primer-dia";
+import { loConfirmado, type Marcas, reconocidaPor } from "../_lib/confirmar";
 import type { Invitadas } from "./use-invitations";
-import { construirPropuestaEmpresa, type PropuestaImportacion, useImportarEmpresa } from "./use-importar-empresa";
+import { type PropuestaImportacion, useImportarEmpresa } from "./use-importar-empresa";
 import { useAlcance } from "./use-organization-capacidad";
 
 export type Paso = "nif" | "empresa" | "nombre" | "equipo" | "hecho";
@@ -19,21 +21,28 @@ interface Estado {
   nif: string | null;
   /** El último buscado: al volver atrás se corrige, no se escribe entero otra vez. */
   escrito: string;
-  sinContratos: boolean;
+  /** Sigue solo con el nombre: no quiso dar el NIF o, si lo hay, no se pudo buscar. */
+  sinBuscar: boolean;
   ocupada: boolean;
   creada: number | null;
   /** Lo suyo que no se pudo guardar al crearla. */
   porTraer: PropuestaImportacion | null;
+  /** Dejó marcada alguna tecnología. */
+  vende: boolean;
   invitadas: Invitadas | null;
+  /** Dónde se le preguntó el NIF. */
+  desde: EventosProducto["perfil_configurado"]["alta_desde"];
 }
 
 const INICIO: Estado = {
+  desde: "equipo",
   nif: null,
   escrito: "",
-  sinContratos: false,
+  sinBuscar: false,
   ocupada: false,
   creada: null,
   porTraer: null,
+  vende: false,
   invitadas: null,
 };
 
@@ -42,26 +51,21 @@ const INICIO: Estado = {
  * lleva hecho sobrevive a que cambie la organización activa: crearla la cambia.
  */
 export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMarcha) => void) {
-  const [estado, setEstado] = React.useState(INICIO);
+  const [estado, setEstado] = React.useState((): Estado => {
+    const nif = nifDejado();
+    return nif ? { ...INICIO, nif, escrito: nif, desde: "resumen" } : INICIO;
+  });
+  // En un efecto y no al leerlo: StrictMode llama dos veces al inicializador.
+  React.useEffect(olvidarNif, []);
   const cambiar = (nuevo: Partial<Estado>) => setEstado((antes) => ({ ...antes, ...nuevo }));
-  const { nif, sinContratos, ocupada, creada, porTraer, invitadas } = estado;
+  const { nif, sinBuscar, ocupada, creada, porTraer, invitadas } = estado;
 
-  const busqueda = useEmpresasList({
-    search: nif ?? "",
-    page: 0,
-    sort: "contratos",
-    order: "desc",
-    enabled: nif !== null,
-  });
-  const buscando = nif !== null && (busqueda.isPending || busqueda.isPlaceholderData);
-  const empresa =
-    nif && !buscando
-      ? busqueda.data?.items.find(({ nif_canonico }) => nifLimpio(nif_canonico ?? "") === nif)
-      : undefined;
-  const historial = useAdjudicacionesEmpresa(empresa?.empresa_id ?? 0, `limit=${TOPE_CONTRATOS}&sort=fecha_desc`, {
-    enabled: empresa !== undefined,
-  });
-  const contratos = empresa && !historial.isPlaceholderData ? historial.data : undefined;
+  // Ya con el nombre, una búsqueda que se repite sola al volver la red no le cambia el paso.
+  const busqueda = usePropuestaPorNif(sinBuscar ? null : nif);
+  const propuesta = busqueda.data ?? null;
+  // La lista de tecnologías es la misma en todas: con la de entrada no se vacía al crear la nueva.
+  const [deEntrada] = React.useState(organizacion.id);
+  const disponibles = useOrganizationSettings(deEntrada);
   const alcance = useAlcance(ocupada ? null : creada);
   const crear = useCreateOrganization();
   const importar = useImportarEmpresa();
@@ -71,11 +75,11 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
       ? invitadas
         ? "hecho"
         : "equipo"
-      : sinContratos
+      : sinBuscar
         ? "nombre"
-        : empresa
+        : propuesta
           ? "empresa"
-          : nif && !buscando && !busqueda.isLoadingError
+          : busqueda.data === null
             ? "nombre"
             : "nif";
 
@@ -93,7 +97,8 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
       () => false,
     );
 
-  const empezar = async (nombre: string) => {
+  /** Guarda lo que quedó marcado, y nada más. */
+  const empezar = async (nombre: string, marcas: Marcas) => {
     onMarcha("creando");
     cambiar({ ocupada: true });
     let id: number;
@@ -104,39 +109,50 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
       cambiar({ ocupada: false });
       return;
     }
+    registrarEvento("perfil_configurado", {
+      primera_vez: "si",
+      nivel: "organizacion",
+      // Si no se pudo buscar no se sabe: contarla como «nada» hincharía lo que no vemos.
+      ...(!(sinBuscar && nif) && { alta: reconocidaPor(nif, propuesta) }),
+      alta_desde: estado.desde,
+    });
     onMarcha(id);
     // Desde ya: elegir otra mientras se guarda lo suyo también es empezar de cero.
     cambiar({ creada: id });
     // Ya existe: recargar aquí no puede volver a ofrecer crearla.
     ponerAncla("");
-    const suyo = empresa
-      ? construirPropuestaEmpresa(empresa, contratos?.items ?? [])
-      : { nif, razon_social: nombre, tecnologias: [], cpvs: [], ccaas: [], referencias: [] };
-    const entro = suyo.nif === null || (await traer(id, suyo));
-    setEstado((antes) => (antes.creada === id ? { ...antes, ocupada: false, porTraer: entro ? null : suyo } : antes));
+    const suyo = loConfirmado(nif, nombre, propuesta, marcas);
+    const hayAlgo = suyo.nif !== null || suyo.tecnologias.length > 0;
+    const entro = !hayAlgo || (await traer(id, suyo));
+    setEstado((antes) =>
+      antes.creada === id
+        ? { ...antes, ocupada: false, porTraer: entro ? null : suyo, vende: suyo.tecnologias.length > 0 }
+        : antes,
+    );
   };
 
   return {
     paso,
     nif,
-    empresa,
-    contratos,
-    historial,
+    propuesta,
+    disponibles,
     alcance,
-    buscando,
-    noSePudoBuscar: nif !== null && busqueda.isLoadingError,
+    buscando: nif !== null && busqueda.isPending,
+    noSePudoBuscar: busqueda.isError,
     ocupada,
     creada,
     invitadas,
     faltaTraer: porTraer !== null,
+    vende: estado.vende,
     trayendo: importar.isPending,
     buscar: (otro: string) => {
       if (otro === nif) void busqueda.refetch();
       else cambiar({ nif: otro, escrito: otro });
     },
     escrito: estado.escrito,
-    sinContratos: () => cambiar({ sinContratos: true }),
-    volver: () => cambiar({ nif: null, sinContratos: false }),
+    sinBuscar,
+    seguirSinBuscar: () => cambiar({ sinBuscar: true }),
+    volver: () => cambiar({ nif: null, sinBuscar: false }),
     empezar,
     reintentar: async () => {
       if (creada !== null && porTraer && (await traer(creada, porTraer))) cambiar({ porTraer: null });

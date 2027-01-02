@@ -26,6 +26,11 @@ _ANIOS = 3
 _LIMITE = 10
 
 
+def inicio_del_plazo(hoy: date) -> str:
+    """El primer día de los tres años. Se compara como texto ISO: un 29 de febrero vale igual."""
+    return f"{hoy.year - _ANIOS:04d}{hoy.isoformat()[4:]}"
+
+
 def proponer(
     filas: list[dict[str, object]], declaradas: list[OrganizationReferencia]
 ) -> list[OrganizationReferencia]:
@@ -68,8 +73,7 @@ def referencias_sugeridas(
     filas = adjudicaciones_propias_desde(
         empresa_ids=_nif_repo.empresa_ids(organization_id),
         nifs=nifs,
-        # Se compara como texto ISO, así que un 29 de febrero sin año bisiesto vale igual.
-        desde=f"{hoy.year - _ANIOS:04d}{hoy.isoformat()[4:]}",
+        desde=inicio_del_plazo(hoy),
         # Se piden de más: las ya declaradas se descartan después.
         limite=_LIMITE + len(declaradas),
     )

@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useDebounce } from "@/hooks/use-debounce";
-import { apiGet } from "@/lib/api-client";
+import { ApiError, apiGet } from "@/lib/api-client";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { perfilKeys } from "@/lib/query-keys";
 
@@ -25,6 +25,25 @@ export function usePropuesta(empresaId: number | null) {
     queryKey: perfilKeys.propuesta(empresaId ?? 0),
     queryFn: () => apiGet("/api/v1/me/profile/propuesta", { params: { query: { empresa_id: empresaId ?? 0 } } }),
     enabled: empresaId !== null,
+    staleTime: Infinity,
+    retry: false,
+    meta: META_ERROR_EN_LINEA,
+  });
+}
+
+/** El de la empresa con ese NIF. Que no la conozcamos es una respuesta, `null`, y no un fallo. */
+export function usePropuestaPorNif(nif: string | null) {
+  return useQuery({
+    queryKey: perfilKeys.propuestaPorNif(nif ?? ""),
+    queryFn: async () => {
+      try {
+        return await apiGet("/api/v1/me/profile/propuesta", { params: { query: { nif: nif ?? "" } } });
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+    enabled: nif !== null,
     staleTime: Infinity,
     retry: false,
     meta: META_ERROR_EN_LINEA,

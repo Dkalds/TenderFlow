@@ -23,7 +23,13 @@ const EDITOR_ETIQUETAS = "@/components/etiquetas/etiquetas-objeto";
 const BANDEJAS = ["@/components/pliego/comparacion-bandeja", "@/app/(dashboard)/radar/_components/radar-proximas"];
 const PRIMEROS_PASOS = "@/app/(dashboard)/resumen/_components/primeros-pasos-banda";
 
-const SUELTOS = [SELECT, SHEET, DIALOG, EDITOR_AMBITO, COMPARADOR, CIERRE_ASISTIDO, EDITOR_ETIQUETAS, PRIMEROS_PASOS];
+const PREGUNTA_NIF = "@/app/(dashboard)/resumen/_components/pregunta-nif";
+
+const PERIODO = "@/components/console/periodo-selector";
+
+const CUENTA_NUEVA = [PRIMEROS_PASOS, PREGUNTA_NIF];
+const DE_UNA_VISTA = [CIERRE_ASISTIDO, EDITOR_ETIQUETAS, PERIODO];
+const SUELTOS = [SELECT, SHEET, DIALOG, EDITOR_AMBITO, COMPARADOR, ...DE_UNA_VISTA, ...CUENTA_NUEVA];
 const LIBRERIAS = ["recharts", "react-markdown", "cmdk", "sonner"];
 const VIGILADOS = [TABLA, FORMULARIOS, MENUS, BANDEJAS, SUELTOS, LIBRERIAS].flat();
 
@@ -62,7 +68,7 @@ describe("First Load del dashboard: lo que se carga al usarse", { timeout: 60_00
       "/resumen",
       () => import("@/app/(dashboard)/resumen/_components/resumen-view"),
       // Ni tabla ni gráfico: el mapa es SVG a mano.
-      [...TABLA, "recharts", PRIMEROS_PASOS],
+      [...TABLA, "recharts", ...CUENTA_NUEVA],
     ],
     ["/competencia", () => import("@/app/(dashboard)/competencia/_components/competidores-view"), ["recharts"]],
     ["/organos (reparto)", () => import("@/app/(dashboard)/organos/_components/reparto"), ["recharts"]],
@@ -72,7 +78,11 @@ describe("First Load del dashboard: lo que se carga al usarse", { timeout: 60_00
       () => import("@/app/(dashboard)/oportunidades/[id]/_components/ficha-view"),
       ["zod/mini", "react-hook-form", "recharts", SELECT, CIERRE_ASISTIDO, DIALOG],
     ],
-    ["/oportunidades", () => import("@/app/(dashboard)/oportunidades/page"), [SELECT, DIALOG, EDITOR_ETIQUETAS]],
+    [
+      "/oportunidades",
+      () => import("@/app/(dashboard)/oportunidades/page"),
+      [SELECT, DIALOG, EDITOR_ETIQUETAS, PERIODO],
+    ],
     ["/radar", () => import("@/app/(dashboard)/radar/_components/radar-view"), BANDEJAS],
     ["/mi-watchlist", () => import("@/app/(dashboard)/mi-watchlist/page"), [EDITOR_ETIQUETAS, SHEET, DIALOG]],
     // El diálogo de «cambios sin guardar» llega con el primer cambio.
