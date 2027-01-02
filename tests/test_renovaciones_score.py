@@ -207,7 +207,8 @@ def test_order_by_score_ordena_descendente_en_sql(monkeypatch) -> None:
 def test_order_by_fecha_es_el_orden_por_defecto(monkeypatch) -> None:
     sql, params = _sentencia(monkeypatch, months_ahead=6)
 
-    assert sql.rstrip().endswith("ORDER BY fecha_fin_efectiva ASC LIMIT %s OFFSET %s")
+    # Con desempate: sin él, una fila podía salir en dos páginas o en ninguna.
+    assert sql.rstrip().endswith("ORDER BY fecha_fin_efectiva ASC, a.id ASC LIMIT %s OFFSET %s")
     assert "riesgo_cambio * a.importe_adjudicado" not in sql
     assert params == [6, 200, 0]
 
