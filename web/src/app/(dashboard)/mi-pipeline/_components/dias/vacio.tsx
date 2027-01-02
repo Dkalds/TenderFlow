@@ -28,7 +28,9 @@ function vacioDe(agenda: Agenda): { titulo: string; texto: string; radar?: boole
   }
   return {
     titulo: "Aquí verás qué toca cada día",
-    texto: "Plazos de presentación, decisiones y tareas de las licitaciones que sigas, ordenados por día.",
+    texto: agenda.editable
+      ? "Plazos de presentación, decisiones y tareas de las licitaciones que sigas, ordenados por día."
+      : "Cuando tu equipo abra oportunidades, sus plazos y tareas aparecerán aquí.",
     radar: true,
   };
 }

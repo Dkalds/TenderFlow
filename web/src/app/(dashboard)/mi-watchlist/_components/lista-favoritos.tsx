@@ -18,6 +18,7 @@ import { CompararBoton } from "@/components/pliego/comparacion-bandeja";
 import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
 import { EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
+import { usePuedeEscribir } from "@/hooks/use-organization";
 import { useRemoveWatchlistItem, type WatchlistItem } from "@/hooks/use-watchlist-items";
 import { cn, formatNumber, truncate } from "@/lib/utils";
 import { porPlazo } from "../_hooks/watchlist-matches";
@@ -35,6 +36,8 @@ export function ListaFavoritos({
 }) {
   const lista = React.useRef<HTMLUListElement>(null);
   const removeItem = useRemoveWatchlistItem();
+  // Seguir y anotar son de cada uno; las etiquetas, del equipo.
+  const puedeEtiquetar = usePuedeEscribir();
   const [orden, setOrden] = React.useState<OrdenLista>("plazo");
   // La API los da por fecha de marcado, los últimos primero.
   const filas = React.useMemo(
@@ -74,12 +77,14 @@ export function ListaFavoritos({
               estado={item.estado && <StatusBadge value={item.estado} kind="estado" />}
               acciones={
                 <>
-                  <EtiquetasEditor
-                    objetoTipo="favorito"
-                    objetoId={item.id_externo}
-                    aplicadas={etiquetas[item.id_externo]}
-                    descripcion={truncate(titulo, 60)}
-                  />
+                  {puedeEtiquetar && (
+                    <EtiquetasEditor
+                      objetoTipo="favorito"
+                      objetoId={item.id_externo}
+                      aplicadas={etiquetas[item.id_externo]}
+                      descripcion={truncate(titulo, 60)}
+                    />
+                  )}
                   <CompararBoton id={item.id_externo} titulo={item.titulo} />
                   <Tooltip>
                     <TooltipTrigger asChild>

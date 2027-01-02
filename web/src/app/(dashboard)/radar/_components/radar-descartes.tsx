@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { usePuedeEscribir } from "@/hooks/use-organization";
 import { formatFechaExpediente } from "@/lib/utils";
 import type { RadarConsola } from "../_hooks/use-radar-consola";
 import { CONDICIONES } from "./radar-descarte-motivo";
@@ -12,6 +13,7 @@ import { CONDICIONES } from "./radar-descarte-motivo";
  */
 export function RadarDescartes({ consola }: { consola: RadarConsola }) {
   const { decisiones, restaurar } = consola;
+  const puedeEscribir = usePuedeEscribir();
   const historial = decisiones?.historial ?? [];
   const hayCambios = historial.some((d) => d.cambio);
   if (!decisiones || historial.length === 0) return null;
@@ -47,7 +49,7 @@ export function RadarDescartes({ consola }: { consola: RadarConsola }) {
                   </p>
                 )}
               </div>
-              {d.vigente && (!d.equipo || decisiones.puede_decidir_equipo) && (
+              {puedeEscribir && d.vigente && (!d.equipo || decisiones.puede_decidir_equipo) && (
                 <Button type="button" variant="outline" size="sm" onClick={() => restaurar(d.id_externo, d.equipo)}>
                   {d.equipo ? "Restaurar para el equipo" : "Restaurar para mí"}
                 </Button>

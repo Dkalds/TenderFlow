@@ -6,6 +6,7 @@ import { ROTULO_DATO } from "@/components/console/panel";
 import { duracionLegible } from "@/components/ficha/ficha-fechas";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useLicitacion } from "@/hooks/use-licitacion";
+import { usePuedeEscribir } from "@/hooks/use-organization";
 import { useUpdatePursuit, type Pursuit } from "@/hooks/use-pursuits";
 import { toast } from "@/lib/toast";
 import { cn, formatCompactCurrency, formatDate } from "@/lib/utils";
@@ -27,6 +28,7 @@ const SE_PUEDE_DECIDIR: readonly Pursuit["status"][] = ["identified", "qualifyin
  * El PDF de la cabecera es lo que se deja en la mesa; esto, lo que se mira.
  */
 export function PresentacionComite({ pursuit, onCerrar }: { pursuit: Pursuit; onCerrar: () => void }) {
+  const puedeEscribir = usePuedeEscribir();
   const { data: licitacion, isPending, isError } = useLicitacion(pursuit.licitacion_id);
   // Cargar o fallar no es «sin publicar».
   const sinDato = isPending ? "Cargando…" : isError ? "No se pudo cargar" : "Sin publicar";
@@ -42,7 +44,7 @@ export function PresentacionComite({ pursuit, onCerrar }: { pursuit: Pursuit; on
             <DialogDescription className="text-tf-lede font-normal">
               {[pursuit.tender_organo, pursuit.licitacion_id, alcance].filter(Boolean).join(" · ")}
             </DialogDescription>
-            <CompartirComite pursuitId={pursuit.id} />
+            {puedeEscribir && <CompartirComite pursuitId={pursuit.id} />}
           </div>
           <DialogTitle className="font-display text-tf-title lg:text-tf-hero mt-2 max-w-[40ch] text-balance">
             {pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`}
@@ -111,6 +113,7 @@ function Cifra({
 }
 
 function PieDecision({ pursuit }: { pursuit: Pursuit }) {
+  const puedeEscribir = usePuedeEscribir();
   const actualizar = useUpdatePursuit(pursuit.id, { errorTitle: "No se pudo guardar la decisión" });
   const sinDecidir = pursuit.decision === "pending";
   const decidir = (tomada: Decision, alGuardar: () => void) =>
@@ -128,7 +131,7 @@ function PieDecision({ pursuit }: { pursuit: Pursuit }) {
         {pursuit.decision_at ? ` el ${formatDate(pursuit.decision_at)}` : ""}
         {pursuit.decision_reason ? <span className="text-muted-foreground">. {pursuit.decision_reason}</span> : null}
       </p>
-      {sinDecidir && SE_PUEDE_DECIDIR.includes(pursuit.status) ? (
+      {puedeEscribir && sinDecidir && SE_PUEDE_DECIDIR.includes(pursuit.status) ? (
         <DecidirGoNoGo etiqueta="Decidir ahora" guardando={actualizar.isPending} onGuardar={decidir} />
       ) : null}
     </footer>

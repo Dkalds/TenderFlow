@@ -18,7 +18,7 @@ const SHORTCUTS: { key: string; label: string; aplica?: (item: PipelineAgendaIte
   { key: "⏎", label: "abrir" },
 ];
 
-/** Los atajos que hacen algo con las filas que se están viendo. */
-export function atajosPara(items: readonly PipelineAgendaItem[]): { key: string; label: string }[] {
-  return SHORTCUTS.filter((atajo) => !atajo.aplica || items.some(atajo.aplica));
+/** Los atajos que hacen algo con las filas que se están viendo; los que escriben, solo si `editable`. */
+export function atajosPara(items: readonly PipelineAgendaItem[], editable: boolean): { key: string; label: string }[] {
+  return SHORTCUTS.filter((atajo) => !atajo.aplica || (editable && items.some(atajo.aplica)));
 }

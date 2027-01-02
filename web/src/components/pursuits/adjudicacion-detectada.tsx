@@ -33,6 +33,7 @@ import { toast } from "@/lib/toast";
 import { SUPERFICIE_PANEL, TONO_PANEL } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { AYUDA_CAMPO, ETIQUETA_CAMPO } from "@/components/ui/field";
+import { useRolActivo } from "@/hooks/use-organization";
 import { useUpdatePursuit, type Pursuit } from "@/hooks/use-pursuits";
 import { MOTIVOS_PERDIDA, type MotivoPerdida } from "@/lib/motivos-perdida";
 import { CamposFechasCierre } from "@/components/pursuits/campos-fechas-cierre";
@@ -66,6 +67,7 @@ const MOTIVOS = MOTIVOS_PERDIDA.filter((motivo) => motivo.codigo !== "otro");
 
 export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
   const adjudicacion = pursuit.adjudicacion;
+  const puedeEscribir = useRolActivo() !== "viewer";
   const update = useUpdatePursuit(pursuit.id, { errorTitle: "No se pudo cerrar la oportunidad" });
   const confirmacion = useUpdatePursuit(pursuit.id, {
     errorTitle: "No se pudo confirmar tu empresa en el acta",
@@ -94,7 +96,7 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
   if (!adjudicacion) return null;
 
   const adjudicatarios = adjudicacion.adjudicatarios ?? [];
-  const puedeCerrar = adjudicacion.cierre_pendiente && pursuit.status === "submitted";
+  const puedeCerrar = puedeEscribir && adjudicacion.cierre_pendiente && pursuit.status === "submitted";
   const motivo = `Adjudicación publicada por la fuente: ${nombresDe(adjudicatarios) || "sin adjudicatario publicado"}`;
   const seleccion: Resultado = (eleccion?.id === pursuit.id ? eleccion.valor : null) ?? sugerido ?? "lost";
   const motivoSugerido = motivoSugeridoDe(pursuit);
@@ -242,7 +244,7 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
             key={pursuit.id}
             pursuit={pursuit}
             puntuaciones={adjudicacion.puntuaciones}
-            onConfirmarFila={(fila) => void confirmarFila(fila)}
+            onConfirmarFila={puedeEscribir ? (fila) => void confirmarFila(fila) : undefined}
             confirmando={confirmacion.isPending}
           />
         </div>
@@ -331,6 +333,8 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
         <p className="text-tf-meta text-muted-foreground">
           Es una renovación anticipada: toca prepararse para cuando se vuelva a licitar.
         </p>
+      ) : adjudicacion.cierre_pendiente && !puedeEscribir ? (
+        <p className="text-tf-meta text-muted-foreground">Falta que tu equipo cierre la oportunidad.</p>
       ) : adjudicacion.cierre_pendiente ? (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">

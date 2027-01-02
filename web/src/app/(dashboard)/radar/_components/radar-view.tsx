@@ -5,6 +5,7 @@ import * as React from "react";
 import { TODAS_LAS_ETIQUETAS } from "@/components/etiquetas/filtro-etiqueta";
 import { abrirFicha } from "@/components/ficha/enlace-ficha";
 import { useAmbitoEquipo } from "@/hooks/use-ambito-equipo";
+import { useRolActivo } from "@/hooks/use-organization";
 import { useDensity } from "@/lib/density";
 import { useFilters } from "@/lib/filters";
 import { cn, formatNumber } from "@/lib/utils";
@@ -73,6 +74,7 @@ export function RadarView() {
   const compact = useDensity((s) => s.compact);
   const enTabla = useAnchoDeTabla();
   const modo = useModoInspector();
+  const soloLee = useRolActivo() === "viewer";
   const [fichaAbierta, setFichaAbierta] = React.useState(false);
 
   const listRef = useRadarTeclado({
@@ -82,6 +84,7 @@ export function RadarView() {
     filas: modo === "tarjeta" ? 0 : consola.rows.length,
     activeIndex: consola.activeIndex,
     setSelected: consola.setSelected,
+    soloLee,
     dismiss: consola.dismiss,
     toggleFollow: consola.toggleFollow,
   });
@@ -138,7 +141,7 @@ export function RadarView() {
           sort={consola.sort}
           onSort={consola.setSort}
           // «Restaurar» solo se ofrece donde se ven las descartadas.
-          dismissedCount={enDescartadas ? consola.dismissedCount : 0}
+          dismissedCount={enDescartadas && !soloLee ? consola.dismissedCount : 0}
           hayCambios={consola.decisiones?.historial?.some((d) => d.cambio)}
           onRestoreAll={consola.restoreAll}
           etiqueta={consola.etiqueta.filtro}
@@ -212,6 +215,7 @@ export function RadarView() {
         <RadarPie
           statusLine={statusLine}
           ranking={!enProximas}
+          soloLee={soloLee}
           alcance={
             delRanking && consola.ranking
               ? {

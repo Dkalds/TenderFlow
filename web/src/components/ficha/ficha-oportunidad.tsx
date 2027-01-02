@@ -18,7 +18,7 @@ import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAbrirOportunidad } from "@/hooks/use-abrir-oportunidad";
-import { useActiveOrganizationId } from "@/hooks/use-organization";
+import { useActiveOrganizationId, useRolActivo } from "@/hooks/use-organization";
 import { usePursuits } from "@/hooks/use-pursuits";
 import { useTenderFactSheet, useTenderFactSheetExtraction } from "@/hooks/use-tender-fact-sheet";
 import { triggerDownload } from "@/lib/export";
@@ -31,6 +31,7 @@ const IconoPliego = ICONO_CONCEPTO.investigar;
 export function OportunidadBoton({ licitacionId }: { licitacionId: string }) {
   const existentes = usePursuits({ licitacion_id: licitacionId, limit: 1 });
   const { abrir, abriendo } = useAbrirOportunidad(licitacionId);
+  const soloLee = useRolActivo() === "viewer";
   const existente = existentes.data?.items?.[0];
 
   if (existente) {
@@ -43,6 +44,7 @@ export function OportunidadBoton({ licitacionId }: { licitacionId: string }) {
       </Button>
     );
   }
+  if (soloLee) return null;
 
   return (
     <Button

@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const { push, mutateAsync, usePursuitsMock, setActiveOrganizationId, pliego } = vi.hoisted(() => ({
+const { push, mutateAsync, usePursuitsMock, setActiveOrganizationId, pliego, rol } = vi.hoisted(() => ({
+  rol: { activo: "member" },
   push: vi.fn(),
   mutateAsync: vi.fn(),
   usePursuitsMock: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock("@/hooks/use-tender-fact-sheet", () => ({
 }));
 vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 7,
+  useRolActivo: () => rol.activo,
   useOrganizationStore: (selector: (state: { setActiveOrganizationId: typeof setActiveOrganizationId }) => unknown) =>
     selector({ setActiveOrganizationId }),
 }));
@@ -27,6 +29,21 @@ vi.mock("@/hooks/use-pursuits", () => ({
 
 import { ExtraerPliegoBoton, OportunidadBoton } from "@/components/ficha/ficha-oportunidad";
 import { conProveedores } from "@/test/proveedores";
+
+beforeEach(() => {
+  rol.activo = "member";
+});
+
+it("con el rol de solo lectura no ofrece abrirla, pero sí ver la que haya", () => {
+  rol.activo = "viewer";
+  usePursuitsMock.mockReturnValue({ data: { items: [] }, isPending: false });
+  render(<OportunidadBoton licitacionId="EXP-1" />);
+  expect(screen.queryByRole("button")).toBeNull();
+
+  usePursuitsMock.mockReturnValue({ data: { items: [{ id: 5 }] }, isPending: false });
+  render(<OportunidadBoton licitacionId="EXP-1" />);
+  expect(screen.getByRole("link", { name: "Ver oportunidad" })).toBeInTheDocument();
+});
 
 describe("OportunidadBoton", () => {
   it("si el expediente ya tiene oportunidad, lleva a ella", () => {

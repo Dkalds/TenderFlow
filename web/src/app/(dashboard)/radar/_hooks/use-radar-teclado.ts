@@ -46,6 +46,7 @@ export function useRadarTeclado({
   filas,
   activeIndex,
   setSelected,
+  soloLee,
   dismiss,
   toggleFollow,
 }: {
@@ -53,6 +54,8 @@ export function useRadarTeclado({
   filas: number;
   activeIndex: number;
   setSelected: React.Dispatch<React.SetStateAction<number>>;
+  /** Con el rol de solo lectura, X no hace nada. */
+  soloLee: boolean;
   dismiss: (tender: RadarTender) => void;
   toggleFollow: (tender: RadarTender) => void;
 }): React.RefObject<HTMLDivElement | null> {
@@ -76,7 +79,7 @@ export function useRadarTeclado({
         event.preventDefault();
         if (active) toggleFollow(active);
         quitando.current = true;
-      } else if (key === "x") {
+      } else if (key === "x" && !soloLee) {
         event.preventDefault();
         if (active) dismiss(active);
         quitando.current = true;
@@ -88,7 +91,7 @@ export function useRadarTeclado({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, activeIndex, dismiss, filas, setSelected, toggleFollow]);
+  }, [active, activeIndex, dismiss, filas, setSelected, soloLee, toggleFollow]);
 
   React.useEffect(() => {
     const node = listRef.current?.querySelector<HTMLElement>('[data-active="true"]');

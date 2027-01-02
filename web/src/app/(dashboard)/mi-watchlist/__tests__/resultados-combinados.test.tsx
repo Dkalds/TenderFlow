@@ -4,13 +4,14 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ResultadoCombinado } from "../_hooks/watchlist-matches";
 import type { ApiRule } from "../_hooks/watchlist-rule-types";
 
-const { abrir, descartar, descargarBlob } = vi.hoisted(() => ({
+const { abrir, descartar, descargarBlob, rol } = vi.hoisted(() => ({
   abrir: vi.fn(),
   descartar: vi.fn(),
   descargarBlob: vi.fn(),
+  rol: { puede: true },
 }));
 vi.mock("../_hooks/use-acciones-resultado", () => ({
-  useAccionesResultado: () => ({ abrir, abriendo: false, descartar }),
+  useAccionesResultado: () => ({ puede: rol.puede, abrir, abriendo: false, descartar }),
 }));
 // El control «Seguir» tiene sus tests; aquí importa que la fila lo lleva.
 vi.mock("@/components/seguir-boton", () => ({
@@ -54,6 +55,7 @@ function pintar(props: Partial<Parameters<typeof ResultadosCombinados>[0]>) {
 const titulos = () => screen.getAllByRole("link", { name: /^Expediente/ }).map((enlace) => enlace.textContent);
 
 beforeEach(() => {
+  rol.puede = true;
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-02-01T10:00:00Z") });
 });
 
@@ -167,6 +169,13 @@ describe("ResultadosCombinados", () => {
     expect(descartar).toHaveBeenCalledWith(fila);
     fireEvent.click(screen.getByRole("button", { name: "Abrir oportunidad: Expediente a" }));
     expect(abrir).toHaveBeenCalledWith(fila);
+  });
+
+  it("con el rol de solo lectura no se descarta ni se abre, y lo que ya está en juego se ve", () => {
+    rol.puede = false;
+    pintar({ combined: [resultado("a"), resultado("b")], enJuego: new Map([["a", 7]]) });
+    expect(screen.queryByRole("button", { name: /^(Descartar|Abrir oportunidad)/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "En juego: Expediente a" })).toBeInTheDocument();
   });
 
   it("enseña ocho y despliega el resto", () => {

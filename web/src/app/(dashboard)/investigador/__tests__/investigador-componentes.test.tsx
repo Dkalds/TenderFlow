@@ -15,7 +15,8 @@ const descargarBlob = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/export", async (original) => ({ ...(await original<typeof import("@/lib/export")>()), descargarBlob }));
 // Seguir y abrir oportunidad tienen sus propios tests: aquí, que la tarjeta los
 // ofrece y sobre qué expediente.
-const { conOportunidad, abrirOportunidad } = vi.hoisted(() => ({
+const { conOportunidad, abrirOportunidad, rol } = vi.hoisted(() => ({
+  rol: { activo: "member" },
   conOportunidad: new Map<string, number>(),
   abrirOportunidad: vi.fn(),
 }));
@@ -26,6 +27,7 @@ vi.mock("@/components/pliego/pagina-pliego-dialog", () => ({
     </div>
   ),
 }));
+vi.mock("@/hooks/use-organization", () => ({ useRolActivo: () => rol.activo }));
 vi.mock("@/hooks/use-pursuits", () => ({ useLicitacionesConPursuit: () => ({ data: conOportunidad }) }));
 vi.mock("@/hooks/use-abrir-oportunidad", () => ({
   useAbrirOportunidad: (id: string) => ({ abrir: () => abrirOportunidad(id), abriendo: false }),
@@ -202,12 +204,18 @@ describe("InvestigadorResultCard", () => {
     expect(onAlternar).not.toHaveBeenCalled();
   });
 
-  it("se sigue y se abre su oportunidad sin salir de la lista; si ya la tiene, lleva a ella", () => {
+  it("se sigue y se abre su oportunidad sin salir de la lista, si puede; si ya la tiene, lleva a ella", () => {
     const { unmount } = tarjeta();
     expect(boton("Seguir")).toHaveAttribute("data-objetivo", "licitacion:EXP 1/2026");
     pulsar("Abrir oportunidad");
     expect(abrirOportunidad).toHaveBeenCalledWith("EXP 1/2026");
     unmount();
+
+    rol.activo = "viewer";
+    const deQuienLee = tarjeta();
+    rol.activo = "member";
+    expect(screen.queryByRole("button", { name: "Abrir oportunidad" })).toBeNull();
+    deQuienLee.unmount();
 
     conOportunidad.set("EXP 1/2026", 12);
     tarjeta();

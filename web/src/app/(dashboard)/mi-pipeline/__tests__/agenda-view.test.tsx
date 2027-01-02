@@ -39,7 +39,9 @@ const {
   agendaState,
   tasksState,
   filtersState,
+  rol,
 } = vi.hoisted(() => ({
+  rol: { activo: "member" as string | undefined },
   fijarFechaFin: vi.fn(),
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
   dismissMutate: vi.fn((_vars?: unknown, opts?: { onSuccess?: () => void }) => opts?.onSuccess?.()),
@@ -63,7 +65,8 @@ vi.mock("@/hooks/use-cartera", () => ({
 }));
 vi.mock("@/lib/toast", () => ({ toast }));
 vi.mock("@/hooks/use-organization", () => ({
-  usePuedeEscribir: () => true,
+  useRolActivo: () => rol.activo,
+  usePuedeEscribir: () => rol.activo !== undefined && rol.activo !== "viewer",
   useActiveOrganizationId: () => 7,
   useOrganizationMembers: () => ({ data: [{ user_id: 5, display_name: "Ana", status: "active" }] }),
   useOrganizationStore: (selector: (s: unknown) => unknown) => selector({ setActiveOrganizationId: vi.fn() }),
@@ -387,6 +390,7 @@ function conPantalla(ancho: "escritorio" | "movil") {
 }
 
 beforeEach(() => {
+  rol.activo = "member";
   conPantalla("escritorio");
   moverAsync.mockReset().mockResolvedValue({});
   updatePursuit.isPending = false;
@@ -1282,6 +1286,56 @@ describe("AgendaView — la renovación anticipada no es un plazo perdido (CU-43
   it("«Retirar las N» no se la lleva por delante", () => {
     pintar({ items: [ANTICIPADA, PASADO, PASADO_2] });
     expect(screen.getByRole("button", { name: "Retirar las 2" })).toBeInTheDocument();
+  });
+});
+
+describe("AgendaView — con el rol de solo lectura", () => {
+  const nombres = (zona: ReturnType<typeof filas>) =>
+    zona.getAllByRole("button").map((boton) => boton.getAttribute("aria-label") ?? boton.textContent);
+
+  beforeEach(() => {
+    rol.activo = "viewer";
+  });
+
+  it("mientras no se sabe el rol, la fila ya ofrece lo suyo: el botón no cambia bajo el cursor", () => {
+    rol.activo = undefined;
+    pintar({ items: [TAREA] });
+    expect(filas().getByRole("button", { name: /Completar/ })).toBeInTheDocument();
+  });
+
+  it("en los compromisos cada fila se abre, y nada escribe ni se anuncia", () => {
+    pintar({ items: [TAREA, SIN_DECIDIR, SIN_PASO, PASADO, PASADO_2, CONTRATO_VENTANA, CONTRATO_SIN_FIN] });
+
+    expect(filas().getAllByRole("button", { name: "Ver contrato" })).toHaveLength(2);
+    expect(filas().getAllByRole("button", { name: "Abrir ficha" })).toHaveLength(5);
+    const escribe = /Completar|Decidir|Apuntar|No nos presentamos|Preparar renovación|Poner fecha|Retirar/;
+    for (const nombre of [...nombres(filas()), ...nombres(inspector())]) expect(nombre).not.toMatch(escribe);
+    expect(screen.queryByRole("button", { name: /Retirar las/ })).toBeNull();
+    expect(screen.queryByText("completar tarea")).toBeNull();
+
+    fireEvent.keyDown(window, { key: "c" });
+    expect(actualizarTarea).not.toHaveBeenCalled();
+  });
+
+  it("sin reglas no le pide crear una", () => {
+    pintar({ items: [TAREA], reglas_activas: 0 });
+    expect(screen.getByText("Aún no llega nada por triar.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Crea tu primera regla/ })).toBeNull();
+  });
+
+  it("una señal se lee: ni con sus botones ni con S o X se abre o se descarta", () => {
+    irA("/mi-pipeline?carril=triaje");
+    pintar();
+    for (const nombre of ["Abrir oportunidad", "Descartar señal", /Posponer/])
+      expect(screen.queryByRole("button", { name: nombre })).toBeNull();
+
+    fireEvent.keyDown(window, { key: "s" });
+    fireEvent.keyDown(window, { key: "x" });
+    expect(createPursuit).not.toHaveBeenCalled();
+    expect(dismissMutate).not.toHaveBeenCalled();
+
+    pulsar("Abrir ficha", filas());
+    expect(new URLSearchParams(window.location.search).get("ver")).toBe("SEN-1");
   });
 });
 

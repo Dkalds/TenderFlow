@@ -1,9 +1,8 @@
 "use client";
 
 /**
- * Todo lo que traen las reglas activas (o la que se mira a solas), ya sin
- * duplicados. Solo llega lo que sigue a tiempo (lo decide la API); aquí se ordena,
- * se dice qué regla trajo cada cosa y se hace algo con ella.
+ * Todo lo que traen las reglas activas (o la que se mira a solas), ya sin duplicados. Solo llega lo que sigue a
+ * tiempo (lo decide la API); aquí se ordena, se dice qué regla trajo cada cosa y se hace algo con ella.
  */
 
 import Link from "next/link";
@@ -178,7 +177,7 @@ function ListaResultados({
 }) {
   const [todas, setTodas] = useState(false);
   const lista = useRef<HTMLUListElement>(null);
-  const { abrir, abriendo, descartar } = useAccionesResultado();
+  const { puede, abrir, abriendo, descartar } = useAccionesResultado();
   const visibles = todas ? filas : filas.slice(0, VISIBLES);
 
   return (
@@ -190,8 +189,7 @@ function ListaResultados({
             <FilaLicitacion
               key={fila.id_externo}
               licitacion={fila}
-              // Todo lo que llega está abierto: solo se dice el estado que se
-              // sale de «Publicada» (un anuncio previo, una evaluación).
+              // Todo lo que llega está abierto: solo se dice el estado que no es «Publicada» (un anuncio previo…).
               estado={
                 fila.estado &&
                 estadoLabel(fila.estado) !== "Publicada" && <StatusBadge value={fila.estado} kind="estado" />
@@ -208,24 +206,26 @@ function ListaResultados({
                       dejar: `Quitar de favoritos: ${titulo}`,
                     }}
                   />
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        className="text-muted-foreground"
-                        aria-label={`Descartar: ${titulo}`}
-                        data-descartar
-                        onClick={() => {
-                          void descartar(fila);
-                          enfocarVecina(lista.current, "[data-descartar]", i);
-                        }}
-                      >
-                        <X aria-hidden="true" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Descartar, también en el Radar</TooltipContent>
-                  </Tooltip>
+                  {puede && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="text-muted-foreground"
+                          aria-label={`Descartar: ${titulo}`}
+                          data-descartar
+                          onClick={() => {
+                            void descartar(fila);
+                            enfocarVecina(lista.current, "[data-descartar]", i);
+                          }}
+                        >
+                          <X aria-hidden="true" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Descartar, también en el Radar</TooltipContent>
+                    </Tooltip>
+                  )}
                   {enJuego.has(fila.id_externo) ? (
                     <Link
                       href={`/oportunidades/${enJuego.get(fila.id_externo)}`}
@@ -234,7 +234,7 @@ function ListaResultados({
                     >
                       En juego
                     </Link>
-                  ) : (
+                  ) : puede ? (
                     <Button
                       variant="quiet"
                       size="sm"
@@ -246,7 +246,7 @@ function ListaResultados({
                     >
                       Abrir oportunidad
                     </Button>
-                  )}
+                  ) : null}
                 </>
               }
             >

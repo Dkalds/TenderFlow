@@ -1,14 +1,16 @@
 /** CU-40 — la oportunidad proyectada en el comité. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Pursuit } from "@/hooks/use-pursuits";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const listo = (data: unknown) => ({ data, isPending: false, error: null, refetch: vi.fn() });
 
-const h = vi.hoisted(() => ({ mutate: vi.fn(), checklist: {}, competencia: {}, precio: {} }));
+const h = vi.hoisted(() => ({ mutate: vi.fn(), checklist: {}, competencia: {}, precio: {}, puedeEscribir: true }));
+
+vi.mock("@/hooks/use-organization", () => ({ usePuedeEscribir: () => h.puedeEscribir }));
 
 vi.mock("@/hooks/use-pursuits", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/use-pursuits")>()),
@@ -55,6 +57,7 @@ const PRECIO = {
 };
 
 beforeEach(() => {
+  h.puedeEscribir = true;
   h.checklist = listo(CHECKLIST);
   h.competencia = listo(COMPETENCIA);
   h.precio = listo(PRECIO);
@@ -183,6 +186,17 @@ describe("PresentacionComite", () => {
 
     rerender(<Montada cambios={{ decision: "go", decision_reason: "Encaja", status: "preparing" }} />);
     expect(screen.queryByRole("button", { name: "Decidir ahora" })).not.toBeInTheDocument();
+  });
+
+  it("con el rol de solo lectura se proyecta, sin decidir ni compartir", () => {
+    render(<Montada />);
+    expect(screen.getByRole("button", { name: "Compartir dossier" })).toBeInTheDocument();
+    cleanup();
+
+    h.puedeEscribir = false;
+    render(<Montada />);
+    expect(titulares()).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: /Decidir ahora|Compartir/ })).toBeNull();
   });
 
   it("al cerrar, el foco vuelve al botón que la abrió", async () => {

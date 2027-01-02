@@ -5,6 +5,7 @@ import { PanelLoading } from "@/components/console/panel";
 import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
 import { EtiquetasEditorDiferido } from "@/components/etiquetas/etiquetas-diferidas";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
+import { usePuedeEscribir } from "@/hooks/use-organization";
 import { usePursuitChecklist } from "@/hooks/use-pursuit-checklist";
 import { resumenKit, usePursuitKit } from "@/hooks/use-pursuit-kit";
 import type { Pursuit } from "@/hooks/use-pursuits";
@@ -29,20 +30,23 @@ const CAMINO = perfilDe(() => 36);
 
 function Etiquetas({ pursuit }: { pursuit: Pursuit }) {
   const objetoId = String(pursuit.id);
+  const puedeEscribir = usePuedeEscribir();
   const aplicadas = useEtiquetasDe("oportunidad", [objetoId]).data?.[objetoId];
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="text-tf-meta text-rail-muted font-mono break-all">{pursuit.licitacion_id}</span>
       <EtiquetaChips etiquetas={aplicadas} />
-      {/* El margen descuenta el relleno del botón: si baja de línea, queda a ras. */}
-      <span className="-mx-2.5">
-        <EtiquetasEditorDiferido
-          objetoTipo="oportunidad"
-          objetoId={objetoId}
-          aplicadas={aplicadas}
-          descripcion="esta oportunidad"
-        />
-      </span>
+      {puedeEscribir && (
+        // El margen descuenta el relleno del botón: si baja de línea, queda a ras.
+        <span className="-mx-2.5">
+          <EtiquetasEditorDiferido
+            objetoTipo="oportunidad"
+            objetoId={objetoId}
+            aplicadas={aplicadas}
+            descripcion="esta oportunidad"
+          />
+        </span>
+      )}
     </div>
   );
 }

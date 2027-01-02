@@ -11,7 +11,8 @@ import type { PipelineAgenda, PipelineAgendaItem } from "@/hooks/use-pursuits";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 
-const { agendaState, tareaState, actualizarTarea, moverMutate, createPursuit } = vi.hoisted(() => ({
+const { agendaState, tareaState, actualizarTarea, moverMutate, createPursuit, rol } = vi.hoisted(() => ({
+  rol: { activo: "member" as string | undefined },
   agendaState: {
     data: undefined as unknown,
     dataUpdatedAt: 0,
@@ -30,7 +31,8 @@ vi.mock("@/hooks/use-cartera", () => ({
   useFijarFechaFin: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("@/hooks/use-organization", () => ({
-  usePuedeEscribir: () => true,
+  useRolActivo: () => rol.activo,
+  usePuedeEscribir: () => rol.activo !== undefined && rol.activo !== "viewer",
   useActiveOrganizationId: () => 7,
   useOrganizationMembers: () => ({ data: [] }),
   useOrganizationStore: (selector: (s: unknown) => unknown) => selector({ setActiveOrganizationId: vi.fn() }),
@@ -159,6 +161,7 @@ beforeEach(() => {
   agendaState.error = null;
   Object.assign(tareaState, { isPending: false, variables: undefined });
   ambito.tecnologias = [];
+  rol.activo = "member";
   irA("/mi-pipeline");
 });
 afterEach(() => {
@@ -276,6 +279,35 @@ describe("Por días — la lista", () => {
       `/oportunidades/${urge.pursuit_id}`,
     );
     expect(screen.getByText("Junta de Andalucía cierra el domingo 3 y aún está sin decidir.")).toBeInTheDocument();
+  });
+
+  it("con «Solo lectura» cada fila se abre, y nada decide, completa ni retira", () => {
+    rol.activo = "viewer";
+    const urge = sinDecidir(3, { cuenta_en: ["plazo_semana", "go_no_go"] });
+    pintar([urge, tarea(0, "Llamar"), porCerrar(), porCerrar(), contrato("Renfe", "2027-03-01")]);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^(Decidir|Retirar|No nos presentamos|Preparar)/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^(Decidir si te presentas|Sí, presentada)$/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Abrir ficha" })).toHaveAttribute(
+      "href",
+      `/oportunidades/${urge.pursuit_id}`,
+    );
+    expect(screen.getAllByRole("button", { name: "Abrir ficha" })).toHaveLength(4);
+    expect(screen.getByRole("button", { name: "Ver contrato" })).toBeInTheDocument();
+  });
+
+  it("mientras el rol carga se ofrece lo de siempre", () => {
+    rol.activo = undefined;
+    pintar([tarea(0, "Llamar"), contrato("Renfe", "2027-03-01")]);
+    expect(screen.getByRole("checkbox", { name: "Completar: Llamar" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Preparar renovación" })).toBeInTheDocument();
+  });
+
+  it("vacía y con «Solo lectura» no le pide lo que no puede hacer", () => {
+    rol.activo = "viewer";
+    pintar([], { reglas_activas: 0 });
+    expect(screen.getByText(/^Cuando tu equipo abra oportunidades/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Crea tu primera regla" })).toBeNull();
   });
 
   it("completar una tarea la cierra, y el foco pasa a la fila que ocupa su sitio", () => {
