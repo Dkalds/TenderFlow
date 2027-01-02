@@ -102,6 +102,7 @@ _ARGS_AUDITABLES_CLIENTE = frozenset(
     {
         "id_externo",
         "oportunidad_id",
+        "empresa_id",
         "estado",
         "ccaa",
         "tecnologia",

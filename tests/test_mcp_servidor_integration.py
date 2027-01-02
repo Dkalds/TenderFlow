@@ -28,7 +28,9 @@ from db.upsert import Licitacion, upsert_licitaciones
 from db.users import set_admin
 from mcp_server.servidor import crear_app
 from mcp_server.tools.esquema import glosario
+from services.entity_resolution import resolve_unlinked_adjudicaciones
 from tests.concesiones import conceder
+from tests.empresas_comun import SL, adjudicar
 from tests.recorridos import exigir
 from tests.usuarios import crear_usuario
 
@@ -190,7 +192,7 @@ def test_initialize_trae_instrucciones_sin_el_glosario(admin: Admin) -> None:
     assert r.status_code == 202
 
 
-def test_lista_las_siete_tools_de_solo_lectura(admin: Admin) -> None:
+def test_lista_las_once_tools_de_solo_lectura(admin: Admin) -> None:
     tools = {t["name"]: t for t in admin.rpc("tools/list")["tools"]}
     assert set(tools) == {
         "describir_esquema",
@@ -200,6 +202,10 @@ def test_lista_las_siete_tools_de_solo_lectura(admin: Admin) -> None:
         "buscar_licitaciones",
         "buscar_en_pliegos",
         "ficha_licitacion",
+        "similares",
+        "ficha_empresa",
+        "ficha_organo",
+        "vencimientos_mercado",
     }
     for nombre, t in tools.items():
         assert t["annotations"]["readOnlyHint"] is True
@@ -221,8 +227,17 @@ def test_lista_las_siete_tools_de_solo_lectura(admin: Admin) -> None:
 def test_las_salidas_reales_casan_con_su_output_schema(admin: Admin) -> None:
     """El SDK valida cada ``structuredContent`` contra el ``outputSchema``: un desajuste es error."""
     upsert_licitaciones(
-        [Licitacion(id_externo="EXP-SAL-1", titulo="Soporte SAP", tecnologia="SAP")]
+        [
+            Licitacion(
+                id_externo="EXP-SAL-1",
+                titulo="Soporte SAP",
+                tecnologia="SAP",
+                organo_contratacion="Ayuntamiento de Lugo",
+            )
+        ]
     )
+    adjudicar("EXP-SAL-2", ("ALFA CONSULTORIA SL", SL))
+    resolve_unlinked_adjudicaciones()
     llamadas: dict[str, dict[str, Any]] = {
         "describir_esquema": {},
         "describir_tabla": {"tabla": "licitaciones"},
@@ -231,6 +246,10 @@ def test_las_salidas_reales_casan_con_su_output_schema(admin: Admin) -> None:
         "buscar_licitaciones": {"texto": "SAP"},
         "buscar_en_pliegos": {"pregunta": "penalidades"},
         "ficha_licitacion": {"id_externo": "EXP-SAL-1"},
+        "similares": {"id_externo": "EXP-SAL-1"},
+        "ficha_empresa": {"empresa": SL},
+        "ficha_organo": {"organo": "ayuntamiento de lugo"},
+        "vencimientos_mercado": {"tecnologia": ["SAP"]},
     }
     esquemas = {t["name"]: t["outputSchema"] for t in admin.rpc("tools/list")["tools"]}
     assert llamadas.keys() == esquemas.keys()

@@ -1,9 +1,10 @@
 """Tools del perfil de cliente: lo que una persona puede preguntar desde su asistente.
 
-Seis lecturas sobre **la organización del token** (CU-50). Tres son las de dominio
-(``mcp_server/tools/dominio.py``), que solo tocan datos públicos, con su texto
-adaptado: las de administración mandan al SQL libre, que aquí no existe. Las otras
-tres leen el trabajo del equipo por los mismos servicios que la API.
+Lecturas para **la organización del token** (CU-50). Las de dominio
+(``mcp_server/tools/dominio.py``) y las de mercado (``mcp_server/tools/mercado.py``) solo
+tocan datos públicos; las primeras, con su texto adaptado: las de administración mandan
+al SQL libre, que aquí no existe. Las tres que se definen en este fichero leen el trabajo
+del equipo por los mismos servicios que la API.
 
 Reglas de este fichero:
 
@@ -22,9 +23,9 @@ import functools
 from collections.abc import Callable, Mapping, Sequence
 from typing import Annotated, Literal, NotRequired, ParamSpec, TypedDict
 
-from pydantic import BaseModel, Field, JsonValue
+from pydantic import Field, JsonValue
 
-from db.consulta_libre import JSONValue, serializar_valor
+from db.consulta_libre import JSONValue
 from mcp_server.perfiles import identidad_actual
 from mcp_server.tools import ErrorHerramienta
 from mcp_server.tools.dominio import (
@@ -35,6 +36,7 @@ from mcp_server.tools.dominio import (
     buscar_licitaciones,
     ficha_licitacion,
 )
+from mcp_server.tools.mercado import TOOLS_MERCADO, _solo
 from services.cartera import cartera_de_usuario
 from services.pursuits import PursuitNotFoundError, get_pursuit, list_pursuits
 from services.pursuits_agenda_montaje import get_agenda
@@ -52,13 +54,6 @@ class SalidaLista(TypedDict):
     resultados: list[_Fila]
     aviso: NotRequired[str]
     contenido_no_confiable: NotRequired[bool]
-
-
-def _solo(modelo: BaseModel, campos: Mapping[str, str]) -> dict[str, JSONValue]:
-    """Los campos de ``modelo`` que están en ``campos``, con el nombre que ve el asistente."""
-    fila = serializar_valor(modelo.model_dump(mode="json", include=set(campos)))
-    assert isinstance(fila, dict)  # de un dict siempre sale un dict; se lo demuestra a mypy
-    return {nombre: fila[campo] for campo, nombre in campos.items()}
 
 
 def _adaptada(
@@ -355,4 +350,5 @@ TOOLS_CLIENTE: Sequence[tuple[str, str, Callable[..., Mapping[str, JSONValue]], 
     ("buscar_licitaciones", "Buscar licitaciones", _buscar_licitaciones, SalidaBuscarLicitaciones),
     ("buscar_en_pliegos", "Buscar en los pliegos", _buscar_en_pliegos, SalidaBuscarEnPliegos),
     ("ficha_licitacion", "Ficha de una licitación", _ficha_licitacion, SalidaFicha),
+    *TOOLS_MERCADO,
 )

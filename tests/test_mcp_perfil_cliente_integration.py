@@ -22,14 +22,17 @@ from starlette.testclient import TestClient
 from db import mcp_oauth, rate_limits, totp
 from db.connection import connect, connect_read
 from db.mcp_rol import rol_salta_rls
+from db.repositories.empresas import refrescar_agregados_empresas
 from db.users import deactivate_user, set_admin
 from mcp_server.catalogo import sentencias_grants_servicio, sentencias_rol_servicio
 from mcp_server.perfiles import HERRAMIENTAS_POR_PERFIL
 from services.auth import validar_api_key_metricas
+from services.entity_resolution import resolve_unlinked_adjudicaciones
 from shared.tenant_context import tenant_scope
 from tests.asistente import REDIRECT, URL_MCP, Asistente, servidor_mcp
 from tests.claves import clave_de_prueba, dueno_de_prueba
 from tests.concesiones import conceder
+from tests.empresas_comun import SL, adjudicar
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 from tests.recorridos import abrir_oportunidad, crear_equipo, exigir, sembrar_ficha
 from tests.rol_sonda import pools_como_rol
@@ -360,7 +363,11 @@ def rol_servicio(mundo: Mundo) -> Iterator[str]:
 def test_el_servicio_entero_funciona_con_su_rol_y_la_rls_le_afecta(
     mundo: Mundo, rol_servicio: str
 ) -> None:
-    """Conectar, usar las seis herramientas, refrescar, el 2FA y la purga, sin ``BYPASSRLS``."""
+    """Conectar, usar las diez herramientas, refrescar, el 2FA y la purga, sin ``BYPASSRLS``."""
+    adjudicar("EXP-RIVAL", ("ALFA CONSULTORIA SL", SL))
+    resolve_unlinked_adjudicaciones()
+    # Como en producción, donde está poblada y el rol no la lee.
+    refrescar_agregados_empresas()
     codigos = totp.generate_recovery_codes(mundo.miembro.user_id)
     totp.save_totp_secret(mundo.miembro.user_id, "JBSWY3DPEHPK3PXP")  # pragma: allowlist secret
     totp.confirm_totp(mundo.miembro.user_id)
@@ -372,14 +379,20 @@ def test_el_servicio_entero_funciona_con_su_rol_y_la_rls_le_afecta(
     with pools_como_rol(rol_servicio):
         assert rol_salta_rls() is None
         a = mundo.conectar(mundo.duena, mundo.equipo)
-        for tool, argumentos in {
+        llamadas: dict[str, dict[str, object]] = {
             "mis_oportunidades": {},
             "mi_agenda": {},
             "vencimientos_cartera": {},
             "buscar_licitaciones": {"texto": "soporte"},
             "buscar_en_pliegos": {"pregunta": "soporte"},
             "ficha_licitacion": {"id_externo": "EXP-NUESTRA"},
-        }.items():
+            "similares": {"id_externo": "EXP-NUESTRA"},
+            "ficha_empresa": {"empresa": "alfa"},
+            "ficha_organo": {"organo": "Ayuntamiento de Pruebas"},
+            "vencimientos_mercado": {},
+        }
+        assert llamadas.keys() == HERRAMIENTAS_POR_PERFIL["cliente"]
+        for tool, argumentos in llamadas.items():
             a.preguntar(tool, **argumentos)
         r = a.pedir_token(grant_type="refresh_token", refresh_token=a.refresh)
         assert r.status_code == 200, r.text
