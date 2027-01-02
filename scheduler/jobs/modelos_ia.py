@@ -11,6 +11,8 @@ Una vez al día (``.github/workflows/modelos-ia.yml``):
 4. Si hay una pregunta nueva para las fichas, la examina con los mismos casos: solo
    entra si no acierta menos que la vigente (ADR-046).
 
+Si una tarea acaba con otro modelo, manda un correo a ``ALERT_EMAIL_TO``.
+
 Sale con error, y deja una issue, solo si la clave no vale, si faltan casos de
 prueba o si una tarea sigue sin ningún modelo apto y hoy no se estrenó ninguno. Lo
 demás sigue al día siguiente::
@@ -37,6 +39,7 @@ from llm.catalogo import candidatos, es_candidato
 from llm.client import AVAILABLE_MODELS, provider_for, provider_key_available
 from llm.disponibilidad import sondear
 from llm.providers import LLMAuthError
+from observability.alerts import AlertLevel, notify
 from observability.logging import configure_logging, get_logger
 from observability.ops_events import flush_events, record_event
 from scheduler.jobs.llm_models_canary import leer_catalogo
@@ -69,6 +72,12 @@ _TAREAS: Final[tuple[tuple[Tarea, str], ...]] = (
     ("etiquetado", "LLM_TECH_LABELING_MODEL"),
     ("fichas", "PLIEGO_FACTS_MODEL"),
 )
+
+#: Cómo se llama cada tarea en el correo.
+_NOMBRES: Final[dict[Tarea, str]] = {
+    "etiquetado": "etiquetado de tecnología",
+    "fichas": "fichas de los pliegos",
+}
 
 
 class Resumen(TypedDict):
@@ -267,12 +276,66 @@ def run(*, max_segundos: float = 4200.0) -> Resumen:
     return resumen
 
 
+def _en_uso() -> dict[Tarea, str | None]:
+    """El modelo aprobado que hace cada tarea; ``None`` si no hay ninguno."""
+    filas = repo.listar()
+    mejores = {t: modelos_llm.aprobados(f for f in filas if f.tarea == t) for t, _ in _TAREAS}
+    return {t: aptos[0].modelo if aptos else None for t, aptos in mejores.items()}
+
+
+def _guardar_avisado(modelos: dict[Tarea, str | None]) -> None:
+    datos: dict[str, object] = {tarea: modelo for tarea, modelo in modelos.items()}
+    registros.registrar(registros.MODELOS_AVISADOS, registros.ULTIMA, ok=True, datos=datos)
+
+
+def _avisar_de_cambios() -> None:
+    """Un correo al operador si una tarea ya no la hace el modelo del último aviso.
+
+    Se compara con lo avisado y no con cómo empezó la pasada: lo que hoy no llegue a
+    salir, porque falla el correo o la pasada se rompe, sale en la siguiente.
+    """
+    ahora = _en_uso()
+    avisado = registros.leer(registros.MODELOS_AVISADOS, registros.ULTIMA)
+    if avisado is None:
+        # La primera vez no hay con qué comparar: se cuenta desde lo que hay.
+        _guardar_avisado(ahora)
+        return
+    cambian = [t for t in ahora if ahora[t] != avisado.datos.get(t)]
+    if not cambian:
+        return
+    filas = {(f.tarea, f.modelo): f for f in repo.listar()}
+
+    def _linea(tarea: Tarea) -> str:
+        antes, nuevo = (
+            f"{modelo} ({f.motivo or f'{f.estado}, nota del {f.medida or 0:.0%}'})"
+            if (f := filas.get((tarea, modelo or "")))
+            else modelo
+            for modelo in (avisado.datos.get(tarea), ahora[tarea])
+        )
+        return (
+            f"{_NOMBRES[tarea].capitalize()}: antes, {antes or 'ninguno aprobado'}; ahora, "
+            f"{nuevo or 'ninguno aprueba y sigue el configurado o el siguiente que conteste'}."
+        )
+
+    resultado = notify(
+        AlertLevel.WARN,  # Por debajo, el umbral de las alertas no lo deja salir.
+        f"Cambia el modelo de IA: {' y '.join(_NOMBRES[t] for t in cambian)}",
+        "\n".join(map(_linea, cambian)),
+    )
+    if resultado == "enviada":
+        _guardar_avisado(ahora)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--max-minutos", type=float, default=70.0)
     args = parser.parse_args(argv)
     configure_logging()
-    return int(run(max_segundos=args.max_minutos * 60)["avisar"])
+    # Fija desde dónde contar la primera vez; después, avisa de lo que ayer no salió.
+    _avisar_de_cambios()
+    avisar = run(max_segundos=args.max_minutos * 60)["avisar"]
+    _avisar_de_cambios()
+    return int(avisar)
 
 
 if __name__ == "__main__":
