@@ -7,12 +7,17 @@ import { conProveedores } from "@/test/proveedores";
 import { escrituras, pedidas, respuesta, servir } from "@/test/respuesta-api";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/analytics", async (original) => ({
+  ...(await original<typeof import("@/lib/analytics")>()),
+  registrarEvento: vi.fn(),
+}));
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 vi.mock("@/lib/auth", async (original) => ({
   ...(await original<typeof import("@/lib/auth")>()),
   useSession: () => ({ user: { user_id: 1, display_name: "Noa Ruiz", email: "noa@acme.es" } }),
 }));
 
+import { registrarEvento } from "@/lib/analytics";
 import { irA } from "@/test/navegacion-superficial";
 import { propuesta } from "../../../__tests__/propuesta";
 import { EmpresaView } from "../../empresa/empresa-view";
@@ -71,6 +76,7 @@ const creadas = () => escrituras(fetchMock).filter(([, url]) => url === "/api/v1
 beforeEach(() => {
   irA("/equipo?tab=organizacion");
   onPersonas.mockClear();
+  vi.mocked(registrarEvento).mockClear();
   organizaciones = [PERSONAL];
   useOrganizationStore.setState({ activeOrganizationId: 1, ultimaPorDefecto: undefined });
   api = {
@@ -370,8 +376,71 @@ describe("con quién trabajas", () => {
     await crear();
     await pulsar("Ahora no");
     await titular("Tu equipo ya está en marcha. Invita a alguien cuando quieras.");
-    await pulsar(/^Suma tus papeles/);
+    await pulsar(/^Completa lo que falta/);
     await waitFor(() => expect(document.getElementById("nueva-organizacion")).not.toBeInTheDocument());
+  });
+});
+
+describe("por dónde se sigue", () => {
+  it("lo primero es ver lo que encaja, en el Radar", async () => {
+    pintar();
+    await buscar();
+    await pulsar("Sí, es mi empresa");
+    await pulsar("Ahora no");
+    expect(await screen.findByRole("link", { name: /^Mira las licitaciones que encajan/ })).toHaveAttribute(
+      "href",
+      "/radar",
+    );
+    expect(screen.queryByRole("button", { name: /^Elige qué vendes/ })).not.toBeInTheDocument();
+  });
+
+  it("sin tecnologías no promete nada: lo primero es elegirlas", async () => {
+    pintar();
+    await buscar();
+    fireEvent.click(await casilla("SAP · 2 contratos"));
+    fireEvent.click(await casilla("Oracle · 1 contrato"));
+    await pulsar("Sí, es mi empresa");
+    await pulsar("Ahora no");
+    await pulsar(/^Elige qué vendes/);
+    expect(window.location.hash).toBe("#tecnologias");
+    await waitFor(() => expect(document.getElementById("nueva-organizacion")).not.toBeInTheDocument());
+    expect(screen.queryByRole("link", { name: /^Mira las licitaciones/ })).not.toBeInTheDocument();
+  });
+
+  it("si lo suyo no se llegó a guardar, tampoco lo promete", async () => {
+    api[`PUT ${NUEVA}/settings`] = respuesta(500, { detail: "fallo" });
+    pintar();
+    await buscar();
+    await pulsar("Sí, es mi empresa");
+    await pulsar("Ahora no");
+    expect(await screen.findByRole("button", { name: /^Elige qué vendes/ })).toBeInTheDocument();
+  });
+});
+
+describe("cada alta se cuenta", () => {
+  const contadas = () => vi.mocked(registrarEvento).mock.calls;
+
+  it("una vez, sin el NIF, aunque haya que reintentar el guardado", async () => {
+    api[`PUT ${NUEVA}/nifs`] = respuesta(500, { detail: "fallo" });
+    pintar();
+    await buscar();
+    await pulsar("Sí, es mi empresa");
+    await screen.findByRole("alert");
+    api[`PUT ${NUEVA}/nifs`] = {};
+    await pulsar("Intentarlo otra vez");
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(contadas()).toEqual([
+      ["perfil_configurado", { primera_vez: "si", nivel: "organizacion", alta: "contratos", alta_desde: "equipo" }],
+    ]);
+  });
+
+  it("no, si no llegó a crearse", async () => {
+    api["POST /api/v1/organizations"] = respuesta(500, { detail: "fallo" });
+    pintar();
+    await buscar();
+    await pulsar("Sí, es mi empresa");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sí, es mi empresa" })).toBeEnabled());
+    expect(contadas()).toEqual([]);
   });
 });
 

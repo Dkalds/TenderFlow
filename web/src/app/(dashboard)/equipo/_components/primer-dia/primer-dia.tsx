@@ -17,7 +17,8 @@ import { cn } from "@/lib/utils";
 import { type EnMarcha, type Paso, type PrimerDiaEnCurso, usePrimerDia } from "../../_hooks/use-primer-dia";
 import { titularDeAlcance } from "../../_lib/alcance";
 import { contarInvitadas } from "../../_lib/correos";
-import { ANCLA_NUEVA } from "../../_lib/editores";
+import { ponerAncla } from "../../_lib/ancla";
+import { ANCLA_NUEVA, anclaDe } from "../../_lib/editores";
 import { nombreCorto } from "../../_lib/personas";
 import { comoQueda, loGanado } from "../../_lib/primer-dia";
 import { ENLACE } from "../personas/ficha-persona";
@@ -91,6 +92,11 @@ export function PrimerDia({
           ) : (
             <PasoHecho
               resultado={dia.invitadas ? contarInvitadas(dia.invitadas) : ""}
+              vende={dia.vende}
+              onTecnologias={() => {
+                onSalir();
+                ponerAncla(anclaDe("ambito"));
+              }}
               onEmpresa={onSalir}
               onPersonas={onPersonas}
             />

@@ -214,6 +214,14 @@ export interface EventosProducto {
      * esto, «el ámbito de organización, ¿lo toca alguien?» no tiene respuesta.
      */
     nivel?: "personal" | "organizacion";
+    /**
+     * ¿Basta el NIF para empezar? Solo al crear una empresa, una vez, y dice de
+     * dónde se supo algo de ella: de sus contratos de tecnología, del registro
+     * del CCN o de ningún sitio. Ni el NIF ni el nombre viajan.
+     */
+    alta?: "contratos" | "ccn" | "nada" | "sin_nif";
+    /** Si esa alta empezó en la pregunta del Resumen o entrando en Equipo. */
+    alta_desde?: "resumen" | "equipo";
   };
   /**
    * El otro final del embudo: el rechazo explícito del onboarding.
@@ -416,7 +424,7 @@ export const PROPIEDADES_PERMITIDAS = {
   licitacion_seguida: ["accion"],
   pursuit_creado: ["primera_vez", "origen"],
   pursuit_estado_cambiado: ["estado", "motivo"],
-  perfil_configurado: ["primera_vez", "nivel"],
+  perfil_configurado: ["primera_vez", "nivel", "alta", "alta_desde"],
   onboarding_ocultado: ["progreso"],
   regla_creada: ["primera_vez", "ruido_avisado"],
   asistente_usado: ["modo", "ambito", "resultado", "n_expedientes"],

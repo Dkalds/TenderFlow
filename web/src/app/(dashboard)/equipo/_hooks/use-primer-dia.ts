@@ -3,9 +3,10 @@
 import * as React from "react";
 import { type Organization, useCreateOrganization } from "@/hooks/use-organization";
 import { useOrganizationSettings } from "@/hooks/use-organization-settings";
+import { registrarEvento } from "@/lib/analytics";
 import { usePropuestaPorNif } from "../../mi-perfil/_hooks/use-propuesta";
 import { ponerAncla } from "../_lib/ancla";
-import { loConfirmado, type Marcas } from "../_lib/confirmar";
+import { loConfirmado, type Marcas, reconocidaPor } from "../_lib/confirmar";
 import type { Invitadas } from "./use-invitations";
 import { type PropuestaImportacion, useImportarEmpresa } from "./use-importar-empresa";
 import { useAlcance } from "./use-organization-capacidad";
@@ -24,6 +25,8 @@ interface Estado {
   creada: number | null;
   /** Lo suyo que no se pudo guardar al crearla. */
   porTraer: PropuestaImportacion | null;
+  /** Dejó marcada alguna tecnología. */
+  vende: boolean;
   invitadas: Invitadas | null;
 }
 
@@ -34,6 +37,7 @@ const INICIO: Estado = {
   ocupada: false,
   creada: null,
   porTraer: null,
+  vende: false,
   invitadas: null,
 };
 
@@ -94,6 +98,12 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
       cambiar({ ocupada: false });
       return;
     }
+    registrarEvento("perfil_configurado", {
+      primera_vez: "si",
+      nivel: "organizacion",
+      alta: reconocidaPor(nif, propuesta),
+      alta_desde: "equipo",
+    });
     onMarcha(id);
     // Desde ya: elegir otra mientras se guarda lo suyo también es empezar de cero.
     cambiar({ creada: id });
@@ -102,7 +112,11 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
     const suyo = loConfirmado(nif, nombre, propuesta, marcas);
     const hayAlgo = suyo.nif !== null || suyo.tecnologias.length > 0;
     const entro = !hayAlgo || (await traer(id, suyo));
-    setEstado((antes) => (antes.creada === id ? { ...antes, ocupada: false, porTraer: entro ? null : suyo } : antes));
+    setEstado((antes) =>
+      antes.creada === id
+        ? { ...antes, ocupada: false, porTraer: entro ? null : suyo, vende: suyo.tecnologias.length > 0 }
+        : antes,
+    );
   };
 
   return {
@@ -117,6 +131,8 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
     creada,
     invitadas,
     faltaTraer: porTraer !== null,
+    /** Con sus tecnologías ya guardadas: sin ellas, el Radar no sabría qué le encaja. */
+    vende: estado.vende && porTraer === null,
     trayendo: importar.isPending,
     buscar: (otro: string) => {
       if (otro === nif) void busqueda.refetch();

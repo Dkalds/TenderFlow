@@ -2,6 +2,7 @@
 
 /** Lo que pide la ficha blanca de El primer día en cada paso. */
 import * as React from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -119,12 +120,20 @@ export function PasoEquipo({ dia, organizationId }: { dia: PrimerDiaEnCurso; org
   );
 }
 
+const SALIDA =
+  "bg-muted hover:bg-accent text-tf-body block w-full cursor-pointer rounded-md px-4 py-3 text-left transition-colors";
+
 export function PasoHecho({
   resultado,
+  vende,
+  onTecnologias,
   onEmpresa,
   onPersonas,
 }: {
   resultado: string;
+  /** Sin tecnologías nada puede encajar: lo primero es elegirlas. */
+  vende: boolean;
+  onTecnologias: () => void;
   onEmpresa: () => void;
   onPersonas: () => void;
 }) {
@@ -132,20 +141,27 @@ export function PasoHecho({
     <div className="space-y-3">
       {resultado ? <p className="text-tf-body wrap-anywhere">{resultado}</p> : null}
       <h3 className="font-display text-tf-title font-semibold">¿Por dónde sigues?</h3>
-      {[
-        { titulo: "Suma tus papeles", detalle: "Puede que llegues a más concursos", ir: onEmpresa },
-        { titulo: "Mira a tu equipo", detalle: "Quién está y qué puede hacer", ir: onPersonas },
-      ].map(({ titulo, detalle, ir }) => (
-        <button
-          key={titulo}
-          type="button"
-          onClick={ir}
-          className="bg-muted hover:bg-accent text-tf-body block w-full cursor-pointer rounded-md px-4 py-3 text-left transition-colors"
-        >
-          <span className="block font-semibold">{titulo}</span>{" "}
-          <span className="text-muted-foreground block">{detalle}</span>
+      {vende ? (
+        <Link href="/radar" className={SALIDA}>
+          <Salida titulo="Mira las licitaciones que encajan" detalle="Las abiertas de lo que vendes, en el Radar" />
+        </Link>
+      ) : (
+        <button type="button" onClick={onTecnologias} className={SALIDA}>
+          <Salida titulo="Elige qué vendes" detalle="Con eso sabemos qué licitaciones te encajan" />
         </button>
-      ))}
+      )}
+      <button type="button" onClick={onEmpresa} className={SALIDA}>
+        <Salida titulo="Completa lo que falta" detalle="Facturación y otros certificados. Los puedes soltar en PDF" />
+      </button>
+      <button type="button" onClick={onPersonas} className={SALIDA}>
+        <Salida titulo="Mira a tu equipo" detalle="Quién está y qué puede hacer" />
+      </button>
     </div>
   );
 }
+
+const Salida = ({ titulo, detalle }: { titulo: string; detalle: string }) => (
+  <>
+    <span className="block font-semibold">{titulo}</span> <span className="text-muted-foreground block">{detalle}</span>
+  </>
+);

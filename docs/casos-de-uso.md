@@ -1088,8 +1088,10 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   que vende lo elige de una lista, o lo deja para luego.
 - Invita ahí mismo a su equipo pegando los correos, o lo deja para luego. Si uno
   falla, dice por qué y se queda para corregirlo.
-- Si los contratos no se pueden guardar, lo dice y se reintenta sin crear la
+- Si algo de lo suyo no se puede guardar, lo dice y se reintenta sin crear la
   organización otra vez.
+- Al acabar, lo primero que se le ofrece es ver las licitaciones que encajan; si no
+  eligió ninguna tecnología, elegirla.
 
 ### CU-54 — Ver cómo está el mercado de tu tecnología
 

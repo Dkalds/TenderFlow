@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { propuesta } from "../../__tests__/propuesta";
-import { loConfirmado, marcasDe, textoAlerta } from "../confirmar";
+import { loConfirmado, marcasDe, reconocidaPor, textoAlerta } from "../confirmar";
 
 const NIF = "B12345674"; // pragma: allowlist secret
 const NADA = { tecnologias: [], comunidades: false, importe: false, referencias: false, pyme: false };
@@ -58,6 +58,16 @@ describe("lo que se guarda", () => {
       referencias: [],
     });
   });
+});
+
+it.each([
+  ["contratos", NIF, propuesta()],
+  // Del maestro solo sale el nombre: no se ha recuperado nada más.
+  ["nada", NIF, propuesta({ contratos: 0 })],
+  ["nada", NIF, null],
+  ["sin_nif", null, null],
+] as const)("se cuenta como reconocida por «%s»", (reconocida, nif, de) => {
+  expect(reconocidaPor(nif, de)).toBe(reconocida);
 });
 
 it.each([

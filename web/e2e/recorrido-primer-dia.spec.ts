@@ -28,7 +28,7 @@ test("con el NIF y el nombre queda creada la empresa, y sigue activa al recargar
   await expect(alta.getByRole("heading", { name: /¿Con quién trabajas\?/ })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Organización activa" })).toContainText("Empresa del Primer Día");
   await alta.getByRole("button", { name: "Ahora no" }).click();
-  await alta.getByRole("button", { name: /Suma tus papeles/ }).click();
+  await alta.getByRole("button", { name: /Completa lo que falta/ }).click();
 
   // ── Ya en Empresa, y también al volver ───────────────────────────────────
   // Exacto: el aviso de que ya está creada también lo nombra.
