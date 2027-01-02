@@ -14,6 +14,9 @@ function CompartirComiteContenido({ pursuitId }: { pursuitId: number }) {
   const [etiqueta, setEtiqueta] = React.useState("");
   const [recienCreado, setRecienCreado] = React.useState<string | null>(null);
   const { lista, crear, revocar } = useEnlacesCompartidos(pursuitId, true);
+  // El enlace solo se ve ahora, y «Crear» pierde el foco al desactivarse: va a copiarlo.
+  const copiarRef = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => copiarRef.current?.focus(), [recienCreado]);
 
   const copiar = async (url: string) => {
     try {
@@ -72,6 +75,7 @@ function CompartirComiteContenido({ pursuitId }: { pursuitId: number }) {
           <div className="flex items-center gap-1.5">
             <code className="text-tf-micro min-w-0 flex-1 truncate">{recienCreado}</code>
             <Button
+              ref={copiarRef}
               type="button"
               size="xs"
               variant="outline"

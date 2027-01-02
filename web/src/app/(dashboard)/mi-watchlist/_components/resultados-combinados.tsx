@@ -5,14 +5,13 @@
  * tiempo (lo decide la API); aquí se ordena, se dice qué regla trajo cada cosa y se hace algo con ella.
  */
 
-import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Aviso } from "@/components/console/aviso";
 import { EnlaceIr, PanelEmpty, PanelError, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { SeguirBoton } from "@/components/seguir-boton";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { Pursuit } from "@/hooks/use-pursuits";
@@ -21,12 +20,13 @@ import { RUTA_RADAR_ALERTAS } from "@/lib/radar-alertas";
 import { cn, formatDate, formatNumber } from "@/lib/utils";
 import { useAccionesResultado } from "../_hooks/use-acciones-resultado";
 import { MAX_POR_REGLA } from "../_hooks/use-resultados-combinados";
-import { esNueva, porPlazo, porPublicacion, type ResultadoCombinado } from "../_hooks/watchlist-matches";
+import { esNueva, llegoTarde, porPlazo, porReciente, type ResultadoCombinado } from "../_hooks/watchlist-matches";
 import type { ApiRule } from "../_hooks/watchlist-rule-types";
 import { origenDe } from "../_lib/vigilancia";
 import { CabeceraLista, type OrdenLista } from "./cabecera-lista";
 import { enfocarVecina, FilaLicitacion } from "./fila-licitacion";
 import { ListaCargando } from "./lista-cargando";
+import { OportunidadDeFila } from "./oportunidad-de-fila";
 
 /** Filas antes de «Ver todas»: lo que toca está encima, y con más lo que vence quedaba varias pantallas abajo. */
 const VISIBLES = 8;
@@ -34,10 +34,11 @@ const VISIBLES = 8;
 const SIN_OPORTUNIDADES: ReadonlyMap<string, Pursuit["id"]> = new Map();
 
 function resumen(resultados: ResultadoCombinado[], descartadas: number): string {
-  const nuevas = resultados.filter((r) => esNueva(r.fecha_publicacion)).length;
+  const nuevas = resultados.filter((r) => esNueva(r)).length;
   return [
     nuevas > 0 && (nuevas === 1 ? "1 nueva" : `${formatNumber(nuevas)} nuevas`),
-    descartadas > 0 && (descartadas === 1 ? "1 descartada" : `${formatNumber(descartadas)} descartadas`),
+    descartadas > 0 &&
+      (descartadas === 1 ? "1 descartada o pospuesta" : `${formatNumber(descartadas)} descartadas o pospuestas`),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -62,7 +63,7 @@ export function ResultadosCombinados({
   soloDe?: string;
   /** Las que ya son oportunidad, con la suya: en vez de abrirla otra vez, se va a ella. */
   enJuego?: ReadonlyMap<string, Pursuit["id"]>;
-  /** Resultados que no se enseñan porque ya se descartaron. */
+  /** Resultados que no se enseñan porque ya se descartaron o se pospusieron. */
   descartadas?: number;
   loading: boolean;
   error?: unknown;
@@ -74,7 +75,7 @@ export function ResultadosCombinados({
 }) {
   const [orden, setOrden] = useState<OrdenLista>("plazo");
   const filas = useMemo(
-    () => [...(combined ?? [])].sort(orden === "plazo" ? (a, b) => porPlazo(a, b) : porPublicacion),
+    () => [...(combined ?? [])].sort((a, b) => (orden === "plazo" ? porPlazo(a, b) : porReciente(a, b))),
     [combined, orden],
   );
   const origen = origenDe(reglas);
@@ -141,7 +142,7 @@ export function ResultadosCombinados({
       ) : descartadas > 0 ? (
         <PanelEmpty
           title="No queda nada por revisar"
-          hint={`Ya descartaste todo lo que ${soloDe ? "trae esta regla" : "traen tus reglas"}. Lo que se publique a partir de ahora aparecerá aquí.`}
+          hint={`Ya descartaste o pospusiste todo lo que ${soloDe ? "trae esta regla" : "traen tus reglas"}. Lo que se publique a partir de ahora aparecerá aquí.`}
         />
       ) : soloDe ? (
         <PanelEmpty
@@ -226,32 +227,18 @@ function ListaResultados({
                       <TooltipContent>Descartar, también en el Radar</TooltipContent>
                     </Tooltip>
                   )}
-                  {enJuego.has(fila.id_externo) ? (
-                    <Link
-                      href={`/oportunidades/${enJuego.get(fila.id_externo)}`}
-                      aria-label={`En juego: ${titulo}`}
-                      className={buttonVariants({ variant: "tinted", size: "sm", className: "ml-1" })}
-                    >
-                      En juego
-                    </Link>
-                  ) : puede ? (
-                    <Button
-                      variant="quiet"
-                      size="sm"
-                      // Se enciende con su fila: ocho iguales hacían una columna.
-                      className="group-focus-within/fila:border-primary-line group-focus-within/fila:text-primary group-hover/fila:border-primary-line group-hover/fila:text-primary ml-1"
-                      aria-label={`Abrir oportunidad: ${titulo}`}
-                      disabled={abriendo}
-                      onClick={() => abrir(fila)}
-                    >
-                      Abrir oportunidad
-                    </Button>
-                  ) : null}
+                  <OportunidadDeFila
+                    licitacion={fila}
+                    pursuit={enJuego.get(fila.id_externo)}
+                    sePuedeAbrir={puede}
+                    abriendo={abriendo}
+                    onAbrir={abrir}
+                  />
                 </>
               }
             >
               <p className="text-tf-meta text-muted-foreground mt-1 flex min-w-0 items-center gap-1.5">
-                {esNueva(fila.fecha_publicacion) && (
+                {esNueva(fila) && (
                   <Badge variant="success" size="sm" className="flex-none">
                     Nueva
                   </Badge>
@@ -259,6 +246,8 @@ function ListaResultados({
                 <span className="line-clamp-2 sm:line-clamp-1">
                   {[
                     fila.organo_contratacion,
+                    // Sin esto, «Nueva» junto a una publicación vieja parece un error; delante, no lo come el recorte.
+                    llegoTarde(fila) && `Llegada a Outvey ${formatDate(fila.primera_extraccion)}`,
                     fila.fecha_publicacion && `Publicada ${formatDate(fila.fecha_publicacion)}`,
                   ]
                     .filter(Boolean)

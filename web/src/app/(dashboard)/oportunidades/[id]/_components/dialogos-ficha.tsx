@@ -5,6 +5,7 @@ import { statusLabel } from "@/components/pursuits/pursuit-presenters";
 import { useUpdatePursuit } from "@/hooks/use-pursuits";
 import { toast } from "@/lib/toast";
 import { resultadosPermitidos } from "../../_lib/flujo";
+import { seguirConElFoco } from "../../_lib/foco";
 import { useFicha, type Dialogo } from "./ficha-contexto";
 
 // Traen Radix, y el editor completo además zod: solo pesan si se abren.
@@ -36,7 +37,10 @@ export function DialogosFicha({ dialogo, onCerrar }: { dialogo: Dialogo | null; 
           onConfirmar={(cambios) => {
             onCerrar();
             actualizar.mutate(cambios, {
-              onSuccess: () => toast.success(`Pasa a ${statusLabel(cambios.status)}`),
+              onSuccess: () => {
+                toast.success(`Pasa a ${statusLabel(cambios.status)}`);
+                seguirConElFoco(pursuit.id);
+              },
             });
           }}
         />

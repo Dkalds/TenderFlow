@@ -19,8 +19,9 @@ import {
   dedupeMatches,
   esNueva,
   formatMatchCount,
+  llegoTarde,
   porPlazo,
-  porPublicacion,
+  porReciente,
 } from "../_hooks/watchlist-matches";
 import { CCAA_FALLBACK, ccaaOptions, ccaaLabel } from "../_hooks/watchlist-rule-options";
 import type { ApiRule, MatchItem, RuleFormState } from "../_hooks/watchlist-rule-types";
@@ -299,14 +300,29 @@ describe("orden y novedad de los resultados", () => {
     expect(orden.map((x) => x.fecha_limite)).toEqual(["2026-02-03", "2026-03-01", null, "2026-01-30", "2026-01-01"]);
   });
 
-  it("por publicación: lo último primero y sin fecha al final", () => {
-    const orden = [null, "2026-01-01", "2026-01-09"].map((fecha_publicacion) => ({ fecha_publicacion }));
-    expect(orden.sort(porPublicacion).map((x) => x.fecha_publicacion)).toEqual(["2026-01-09", "2026-01-01", null]);
+  it("más recientes: lo último primero, lo que llegó tarde por su llegada y sin fecha al final", () => {
+    const TARDE = { fecha_publicacion: "2025-12-01", primera_extraccion: "2026-01-31T09:00:00Z" };
+    const orden = [null, "2026-01-01", "2026-01-30"].map((fecha_publicacion) => ({
+      fecha_publicacion,
+      primera_extraccion: null,
+    }));
+    expect([...orden, TARDE].sort((x, y) => porReciente(x, y, AHORA)).map((x) => x.fecha_publicacion)).toEqual([
+      "2025-12-01",
+      "2026-01-30",
+      "2026-01-01",
+      null,
+    ]);
   });
 
-  it("es nueva durante una semana; sin fecha de publicación no se sabe", () => {
-    expect(esNueva("2026-01-28", AHORA)).toBe(true);
-    expect(esNueva("2026-01-20", AHORA)).toBe(false);
-    expect(esNueva(null, AHORA)).toBe(false);
+  it.each([
+    { publicada: "2026-01-28", llegada: "2026-01-28T09:00:00Z", nueva: true, tarde: false },
+    { publicada: "2026-01-20", llegada: "2026-01-20T09:00:00Z", nueva: false, tarde: false },
+    // Publicada hace semanas y recogida ayer: el aviso sale ayer, y aquí también es nueva.
+    { publicada: "2026-01-05", llegada: "2026-01-31T09:00:00Z", nueva: true, tarde: true },
+    { publicada: null, llegada: "2026-01-31T09:00:00Z", nueva: true, tarde: true },
+    { publicada: null, llegada: null, nueva: false, tarde: false },
+  ])("publicada $publicada y llegada $llegada, ¿es nueva? $nueva", ({ publicada, llegada, nueva, tarde }) => {
+    const fechas = { fecha_publicacion: publicada, primera_extraccion: llegada };
+    expect([esNueva(fechas, AHORA), llegoTarde(fechas, AHORA)]).toEqual([nueva, tarde]);
   });
 });

@@ -25,7 +25,11 @@ export function formatMatchCount(count: number): string {
 }
 
 /** Una coincidencia y los ids de las reglas activas que la trajeron. */
-export type ResultadoCombinado = MatchItem & { reglas: number[] };
+export type ResultadoCombinado = MatchItem & {
+  reglas: number[];
+  /** Estuvo apartada hasta este día. */
+  deVueltaDesde?: string | null;
+};
 
 /**
  * Une las coincidencias de todas las reglas activas sin repetir licitaciones.
@@ -52,12 +56,24 @@ export function dedupeMatches(perRule: MatchItem[][], reglaIds: readonly number[
   return Array.from(seen.values());
 }
 
-/** Días que una licitación se marca como nueva desde que se publicó. */
 const DIAS_NUEVA = 7;
 
-export function esNueva(fechaPublicacion: string | null | undefined, ahora: number = Date.now()): boolean {
-  const dias = daysLeft(fechaPublicacion, ahora);
+/** ¿Es de esta semana? */
+export function esReciente(fecha: string | null | undefined, ahora: number = Date.now()): boolean {
+  const dias = daysLeft(fecha, ahora);
   return dias !== null && dias > -DIAS_NUEVA;
+}
+
+type Fechas = Pick<MatchItem, "fecha_publicacion" | "primera_extraccion">;
+
+/** Se publicó antes, pero la tenemos desde esta semana, que es cuando sale su aviso. */
+export function llegoTarde(r: Fechas, ahora?: number): boolean {
+  return !esReciente(r.fecha_publicacion, ahora) && esReciente(r.primera_extraccion, ahora);
+}
+
+/** Nueva para quien vigila: publicada esta semana, o llegada esta semana. */
+export function esNueva(r: Fechas, ahora?: number): boolean {
+  return esReciente(r.fecha_publicacion, ahora) || llegoTarde(r, ahora);
 }
 
 /**
@@ -80,12 +96,10 @@ export function porPlazo(
   return da >= 0 ? da - db : db - da;
 }
 
-/** Lo publicado más tarde, primero; sin fecha de publicación, al final. */
-export function porPublicacion(
-  a: { fecha_publicacion?: string | null },
-  b: { fecha_publicacion?: string | null },
-): number {
-  return (b.fecha_publicacion ?? "").localeCompare(a.fecha_publicacion ?? "");
+/** Lo último delante, por la fecha que manda en su fila: la de llegada si llegó tarde. Sin ninguna, al final. */
+export function porReciente(a: Fechas, b: Fechas, ahora?: number): number {
+  const fecha = (r: Fechas) => (llegoTarde(r, ahora) ? r.primera_extraccion : r.fecha_publicacion) ?? "";
+  return fecha(b).localeCompare(fecha(a));
 }
 
 /** Reglas activas — las únicas cuyas coincidencias se piden al servidor. */

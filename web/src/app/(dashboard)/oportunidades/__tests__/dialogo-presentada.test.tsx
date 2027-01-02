@@ -171,7 +171,8 @@ describe("DialogoPresentada en el tablero", () => {
   });
 
   it("«Mover a» abre el mismo diálogo, y la fecha viaja con el cambio de fase", async () => {
-    const patches = montar();
+    let fase = "preparing";
+    const patches = montar({ estado: () => fase });
     const mover = await screen.findByRole("button", { name: "Mover «Soporte SAP» de fase" });
     const abrir = async () => {
       fireEvent.keyDown(mover, { key: "Enter" });
@@ -199,11 +200,14 @@ describe("DialogoPresentada en el tablero", () => {
 
     const ayer = diaISOEnDias(-1);
     fireEvent.change(fecha, { target: { value: ayer } });
+    fase = "submitted";
     fireEvent.click(confirmar);
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(patches()).toEqual([{ status: "submitted", fecha_presentacion: ayer, expected_version: 3 }]);
     expect(toast.success).toHaveBeenCalledWith("«Soporte SAP» pasa a Presentada");
+    // Presentada, la tarjeta es otra y su botón del menú también: el foco la sigue.
+    await waitFor(() => expect(screen.getByRole("link", { name: /Soporte SAP/ })).toHaveFocus());
   });
 
   it("el precio que falta se anota ahí mismo y va en el mismo cambio", async () => {

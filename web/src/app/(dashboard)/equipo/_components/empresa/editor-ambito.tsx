@@ -14,6 +14,7 @@
  */
 
 import * as React from "react";
+import { AvisoCambiosSinGuardar, type Guardia } from "@/components/aviso-cambios-sin-guardar";
 import { PanelEmpty, PanelError } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -31,6 +32,7 @@ interface Props {
   organizationId: number;
   canManage: boolean;
   onGuardado: () => void;
+  guardia?: Guardia;
 }
 
 const SIN_LO_DEMAS = { cpvs: [], importe_max: null, tipos_organo: [], procedimientos_excluidos: [] };
@@ -65,13 +67,23 @@ export function EditorAmbito(props: Props) {
   );
 }
 
-function Formulario({ organizationId, canManage, onGuardado, ajustes }: Props & { ajustes: OrganizationSettingsOut }) {
+function Formulario({
+  organizationId,
+  canManage,
+  onGuardado,
+  guardia,
+  ajustes,
+}: Props & { ajustes: OrganizationSettingsOut }) {
   const guardar = useUpdateOrganizationSettings(organizationId);
   const catalogo = useMetaFilters();
   const [tecnologias, setTecnologias] = React.useState(ajustes.tecnologias ?? []);
   const [ccaas, setCcaas] = React.useState(ajustes.ccaas ?? []);
   const [importeMin, setImporteMin] = React.useState(ajustes.importe_min ?? null);
   const [quitarLoDemas, setQuitarLoDemas] = React.useState(false);
+  const sucio =
+    quitarLoDemas ||
+    JSON.stringify([tecnologias, ccaas, importeMin]) !==
+      JSON.stringify([ajustes.tecnologias ?? [], ajustes.ccaas ?? [], ajustes.importe_min ?? null]);
   const demas = ambitoEnTexto(loDemas(ajustes));
   const id = React.useId();
   const disponibles = ajustes.tecnologias_disponibles ?? [];
@@ -97,6 +109,7 @@ function Formulario({ organizationId, canManage, onGuardado, ajustes }: Props & 
 
   return (
     <form className="space-y-6" noValidate onSubmit={enviar}>
+      <AvisoCambiosSinGuardar activo={sucio} guardia={guardia} />
       <fieldset className="space-y-3" disabled={!canManage}>
         <legend className="text-tf-body font-semibold">Tus tecnologías</legend>
         {disponibles.length === 0 ? (

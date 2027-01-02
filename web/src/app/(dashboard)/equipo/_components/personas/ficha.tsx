@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import dynamic from "next/dynamic";
+import { TriangleAlert } from "lucide-react";
 import { SUPERFICIE_PANEL } from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Organization } from "@/hooks/use-organization";
@@ -46,7 +47,15 @@ export function Ficha({
     >
       <div role="status">
         {dicho ? (
-          <p className="bg-accent text-accent-foreground text-tf-body mb-5 flex items-center gap-4 rounded-md px-3.5 py-3 font-medium">
+          <p
+            className={cn(
+              "text-tf-body mb-5 flex items-center gap-4 rounded-md px-3.5 py-3 font-medium",
+              dicho.aviso ? "border-warning/30 bg-warning/5 border" : "bg-accent text-accent-foreground",
+            )}
+          >
+            {dicho.aviso ? (
+              <TriangleAlert className="text-warning size-4 flex-none self-start" aria-hidden="true" />
+            ) : null}
             <span className="min-w-0 flex-1 text-pretty">{dicho.texto}</span>
             {dicho.deshacer ? (
               <button
@@ -99,9 +108,9 @@ export function Ficha({
           invitacion={invitacion}
           // A un administrador solo lo invita, también otra vez, quien tiene la propiedad.
           puedeReenviar={organizacion.role === "owner" || invitacion.role !== "admin"}
-          onHecho={(texto, nueva) => {
+          onHecho={(texto, aviso, nueva) => {
             if (nueva) personas.renovar(invitacion.id, nueva);
-            personas.decir(texto);
+            personas.decir(texto, aviso);
           }}
         />
       ) : persona ? (

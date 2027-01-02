@@ -34,6 +34,7 @@ function resultado(id: string, over: Partial<ResultadoCombinado> = {}): Resultad
     cpv: null,
     estado: "PUB",
     fecha_publicacion: "2026-01-02",
+    primera_extraccion: "2026-01-02T09:00:00Z",
     fecha_limite: null,
     importe: 1000,
     organo_contratacion: "Ayuntamiento",
@@ -125,7 +126,17 @@ describe("ResultadosCombinados", () => {
     expect(within(nueva).getByText("Reglas: SAP en Madrid, Infraestructura, cloud y redes")).toBeInTheDocument();
     expect(within(vieja).queryByText("Nueva")).toBeNull();
     expect(screen.getByRole("heading", { name: "2 abiertas en tus reglas" })).toBeInTheDocument();
-    expect(screen.getByText("1 nueva · 1 descartada")).toBeInTheDocument();
+    expect(screen.getByText("1 nueva · 1 descartada o pospuesta")).toBeInTheDocument();
+  });
+
+  it("lo que llega tarde también es nuevo, y dice cuándo llegó", () => {
+    pintar({
+      combined: [resultado("tarde", { primera_extraccion: "2026-01-31T09:00:00Z" }), resultado("vieja")],
+    });
+    const [tarde, vieja] = screen.getAllByRole("listitem");
+    expect(within(tarde).getByText("Nueva")).toBeInTheDocument();
+    expect(tarde).toHaveTextContent(/Llegada a Outvey .*· Publicada/);
+    expect(vieja).not.toHaveTextContent("Llegada a Outvey");
   });
 
   it("con una regla a solas lleva su nombre, y no lo repite en cada fila", () => {

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { TriangleAlert } from "lucide-react";
 import { SITE_NAME } from "@/lib/site";
 import { CONTACT_EMAIL } from "@/lib/contacto";
+import { FUENTES_OFICIALES } from "@/lib/fuentes";
 import {
   LEGAL_DOMICILIO,
   LEGAL_MESES_RETENCION_SOLICITUDES,
@@ -54,9 +55,8 @@ export default function AvisoLegal() {
 
       <h2 className={cn(TITULO_BLOQUE, "mt-10")}>Origen de los datos</h2>
       <p className="text-muted-foreground mt-3 text-base leading-relaxed">
-        Las licitaciones que se publican en este sitio proceden de fuentes oficiales: la Plataforma de Contratación del
-        Sector Público del Ministerio de Hacienda y la base de datos TED de la Unión Europea. Cada ficha indica su
-        fuente, la fecha de la última actualización del dato y un enlace al anuncio original.
+        Las licitaciones que se publican en este sitio proceden de fuentes oficiales: {FUENTES_OFICIALES}. Cada ficha
+        indica su fuente, la fecha de la última actualización del dato y un enlace al anuncio original.
       </p>
 
       <h2 className={cn(TITULO_BLOQUE, "mt-10")}>Marco de reutilización</h2>
