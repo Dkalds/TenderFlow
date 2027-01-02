@@ -101,7 +101,7 @@ no existe). Los detalles de cada contrato siguen en los tests de su ruta.
 
 El mismo caso en el navegador es un E2E de Playwright (`web/e2e/`). Los specs
 que escriben usan una cuenta desechable (`web/e2e/cuenta-desechable.ts`), no la
-del seed: comparten base con las capturas de `visual.spec.ts`.
+del seed: comparten base con los specs que leen sus pantallas.
 
 ## Máquinas de estado (Hypothesis)
 
