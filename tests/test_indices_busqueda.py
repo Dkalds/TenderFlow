@@ -1,4 +1,4 @@
-"""Los índices de ``v142``/``v143``/``v172`` y las expresiones que consulta la API son las mismas.
+"""Los índices de ``v142``/``v143``/``v172``/``v244`` y las expresiones que consulta la API son las mismas.
 
 Si divergen no falla nada visible: el planificador ignora el índice y la búsqueda
 vuelve al escaneo de ~1,64 M filas. Las revisiones congelan su copia en vez de
@@ -23,11 +23,15 @@ from db.terminos_busqueda import COLUMNAS_LITERALES
 _V142: Any = importlib.import_module("db.alembic.versions.v142_lic_tecnologia_tokens_gin")
 _V143: Any = importlib.import_module("db.alembic.versions.v143_lic_busqueda_plegada_trgm")
 _V172: Any = importlib.import_module("db.alembic.versions.v172_empresas_busqueda_trgm")
-_LAS_TRES = pytest.mark.parametrize("modulo", [_V142, _V143, _V172], ids=["v142", "v143", "v172"])
+_V244: Any = importlib.import_module("db.alembic.versions.v244_lic_ml_tecnologias_tokens_gin")
+_TODAS = pytest.mark.parametrize(
+    "modulo", [_V142, _V143, _V172, _V244], ids=["v142", "v143", "v172", "v244"]
+)
 
 
 def test_el_indice_de_tecnologia_indexa_la_expresion_del_filtro() -> None:
     assert tecnologia_tokens_sql("tecnologia") == _V142._TOKENS_TECNOLOGIA_SQL
+    assert tecnologia_tokens_sql("ml_tecnologias") == _V244._TOKENS_ML_SQL
 
 
 def test_hay_un_trigram_por_cada_columna_de_la_busqueda_con_su_expresion_plegada() -> None:
@@ -110,8 +114,19 @@ def _crear(nombre: str, tabla: str, indexado: str) -> str:
                 "ANALYZE empresa_aliases",
             ],
         ),
+        (
+            _V244,
+            [
+                _crear(
+                    "idx_lic_ml_tecnologias_tokens",
+                    "licitaciones",
+                    f"({tecnologia_tokens_sql('ml_tecnologias')})",
+                ),
+                "ANALYZE licitaciones",
+            ],
+        ),
     ],
-    ids=["v142", "v143", "v172"],
+    ids=["v142", "v143", "v172", "v244"],
 )
 def test_crea_los_indices_sin_bloquear_y_sin_morir_por_timeout(
     modulo: Any, esperado: list[str]
@@ -123,7 +138,7 @@ def test_crea_los_indices_sin_bloquear_y_sin_morir_por_timeout(
     op_falso.get_context.return_value.autocommit_block.assert_called_once()
 
 
-@_LAS_TRES
+@_TODAS
 def test_un_indice_invalido_de_un_intento_fallido_se_tira_antes_de_crear(modulo: Any) -> None:
     """El ``IF NOT EXISTS`` de un reintento daría por bueno un índice ``INVALID``."""
     emitido, _ = _sql_emitido(modulo, "upgrade", indisvalid=False)
@@ -137,7 +152,7 @@ def test_un_indice_invalido_de_un_intento_fallido_se_tira_antes_de_crear(modulo:
         assert siguiente.startswith(f"CREATE INDEX CONCURRENTLY IF NOT EXISTS {nombre} ")
 
 
-@_LAS_TRES
+@_TODAS
 def test_un_indice_valido_no_se_toca(modulo: Any) -> None:
     emitido, _ = _sql_emitido(modulo, "upgrade", indisvalid=True)
     assert not [s for s in emitido if s.startswith("DROP INDEX")]
@@ -145,8 +160,12 @@ def test_un_indice_valido_no_se_toca(modulo: Any) -> None:
 
 @pytest.mark.parametrize(
     ("modulo", "indices"),
-    [(_V142, ["idx_lic_tecnologia_tokens"]), (_V143, [*reversed(_V143._INDICES_PLEGADOS)])],
-    ids=["v142", "v143"],
+    [
+        (_V142, ["idx_lic_tecnologia_tokens"]),
+        (_V143, [*reversed(_V143._INDICES_PLEGADOS)]),
+        (_V244, ["idx_lic_ml_tecnologias_tokens"]),
+    ],
+    ids=["v142", "v143", "v244"],
 )
 def test_los_downgrades_tiran_sus_indices_sin_bloquear(modulo: Any, indices: list[str]) -> None:
     emitido, _ = _sql_emitido(modulo, "downgrade")
@@ -154,7 +173,7 @@ def test_los_downgrades_tiran_sus_indices_sin_bloquear(modulo: Any, indices: lis
     assert emitido == ["SET lock_timeout = '30s'", *tiradas]
 
 
-@_LAS_TRES
+@_TODAS
 @pytest.mark.parametrize("funcion", ["upgrade", "downgrade"])
 def test_fuera_de_postgres_no_emite_nada(modulo: Any, funcion: str) -> None:
     assert _sql_emitido(modulo, funcion, dialecto="sqlite")[0] == []
