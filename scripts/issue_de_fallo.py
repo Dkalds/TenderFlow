@@ -39,6 +39,7 @@ ROJOS = frozenset({"failure", "timed_out", "startup_failure"})
 RETIRADA = "Entrega retirada"
 _SIN_PASO = "sin paso"
 _PRIMERO = re.compile(r"^- Primer rojo: (.+)$", re.M)
+_ULTIMO = re.compile(r"^- Último rojo: (\S+)", re.M)
 _FALLO = re.compile(r"^- `([^`\n]+)` → `([^`\n]+)`", re.M)
 
 #: ``(método, ruta, cuerpo)`` → JSON de la API. Any: respuesta de la API de GitHub.
@@ -56,22 +57,33 @@ def _jobs(api: Api, run_id: int) -> list[dict[str, Any]]:  # Any: respuesta de G
     return jobs
 
 
+def _sin_quien_llama(job: Mapping[str, Any]) -> str:  # Any: respuesta de GitHub
+    """El job ``migrate`` se llama ``Migrar / migrate`` cuando lo corre ``entrega.yml``."""
+    nombre: str = job["name"]
+    return nombre.partition(" / ")[2] or nombre
+
+
 def paso_en_verde(api: Api, run_id: int, cuerpo: str) -> bool:
     """Si algún paso de los que cita la issue corrió bien en ``run_id``.
 
     Basta uno: un job que solo corre cuando otro falla (avisar, volver atrás) no
-    vuelve a correr con todo en verde. El de una entrega que se retiró no cuenta: su
-    paso acaba bien porque dejó de esperar, sin haber migrado ni desplegado.
+    vuelve a correr con todo en verde. No cuentan un job anterior al último rojo, uno
+    que en la misma pasada también falló (la vuelta atrás repite ``deploy.yml``) ni el
+    de una entrega que se retiró: acaba bien porque dejó de esperar, sin haber migrado.
     """
+    jobs = _jobs(api, run_id)
     fallos = _FALLO.findall(cuerpo)
     if not fallos:
-        return True  # el run ni arrancó: no hay paso con el que comparar
-    for job in _jobs(api, run_id):
-        if job["conclusion"] != "success":
+        return bool(jobs)  # aquel run ni arrancó: no hay paso con el que comparar
+    ultimo = _ULTIMO.search(cuerpo)
+    rojos = {_sin_quien_llama(job) for job in jobs if job["conclusion"] in ROJOS}
+    for job in jobs:
+        if job["conclusion"] != "success" or _sin_quien_llama(job) in rojos:
+            continue
+        if ultimo and job["started_at"] < ultimo[1]:
             continue
         pasos = [_SIN_PASO, *(p["name"] for p in job["steps"] if p["conclusion"] == "success")]
-        # Dentro de otro workflow, el job `migrate` se llama `Migrar / migrate`.
-        nombres = (job["name"], job["name"].partition(" / ")[2])
+        nombres = (job["name"], _sin_quien_llama(job))
         if {(nombre, paso) for nombre in nombres for paso in pasos}.isdisjoint(fallos):
             continue
         notas = api("GET", f"check-runs/{job['id']}/annotations", None)
@@ -121,34 +133,38 @@ def sincronizar(api: Api, workflow: str, run: Mapping[str, Any]) -> str:
     titulo = titulo_de(workflow)
     abiertas = api("GET", f"issues?state=open&labels={ETIQUETA}&per_page=100", None)
 
+    propia = next((i for i in abiertas if i["title"] == titulo), None)
+
+    # `dueño/repo/.github/workflows/x.yml@sha` → como empieza el cuerpo de su issue.
+    llamados = tuple(
+        f"`{w['path'].partition('@')[0].split('/', 2)[2]}`"
+        for w in run.get("referenced_workflows") or ()
+    )
+    # Las de los llamados, también en rojo: una entrega puede migrar y fallar después.
+    candidatas = [i for i in abiertas if i is not propia and (i["body"] or "").startswith(llamados)]
+    if propia and run["conclusion"] == "success":
+        candidatas.append(propia)
+    hecho = []
+    for issue in candidatas:
+        if not paso_en_verde(api, run["id"], issue["body"] or ""):
+            hecho.append(f"nada: #{issue['number']} es de un paso que esta pasada no corrió bien")
+            continue
+        verde = {"body": f"En verde otra vez: {run['html_url']}"}
+        api("POST", f"issues/{issue['number']}/comments", verde)
+        api("PATCH", f"issues/{issue['number']}", {"state": "closed"})
+        hecho.append(f"cerrada #{issue['number']}")
     if run["conclusion"] == "success":
-        # `dueño/repo/.github/workflows/x.yml@sha` → como empieza el cuerpo de su issue.
-        llamados = tuple(
-            f"`{w['path'].partition('@')[0].split('/', 2)[2]}`"
-            for w in run.get("referenced_workflows") or ()
-        )
-        hecho = []
-        for issue in abiertas:
-            cuerpo = issue["body"] or ""
-            if issue["title"] != titulo and not cuerpo.startswith(llamados):
-                continue
-            if not paso_en_verde(api, run["id"], cuerpo):
-                hecho.append(f"nada: #{issue['number']} es de un paso que esta pasada no corrió")
-                continue
-            verde = {"body": f"En verde otra vez: {run['html_url']}"}
-            api("POST", f"issues/{issue['number']}/comments", verde)
-            api("PATCH", f"issues/{issue['number']}", {"state": "closed"})
-            hecho.append(f"cerrada #{issue['number']}")
         return "; ".join(hecho) or "nada: verde y sin issue"
 
-    issue = next((i for i in abiertas if i["title"] == titulo), None)
     causa = causa_del_fallo(api, run["id"])
-    if issue is None:
+    if propia is None:
         nueva = {"title": titulo, "body": cuerpo_de(run, causa, ""), "labels": [ETIQUETA]}
-        return f"abierta #{api('POST', 'issues', nueva)['number']}"
-    cuerpo = {"body": cuerpo_de(run, causa, issue["body"] or "")}
-    api("PATCH", f"issues/{issue['number']}", cuerpo)
-    return f"actualizada #{issue['number']}"
+        hecho.append(f"abierta #{api('POST', 'issues', nueva)['number']}")
+    else:
+        cuerpo = {"body": cuerpo_de(run, causa, propia["body"] or "")}
+        api("PATCH", f"issues/{propia['number']}", cuerpo)
+        hecho.append(f"actualizada #{propia['number']}")
+    return "; ".join(hecho)
 
 
 def _gh(metodo: str, ruta: str, cuerpo: Mapping[str, object] | None) -> Any:

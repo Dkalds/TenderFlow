@@ -27,12 +27,24 @@ class _GitHub:
         self.job = "bd"
         #: Título del aviso que dejó ese job.
         self.aviso = ""
+        #: Jobs de más en esa pasada: nombre y cómo acabaron, ellos y su paso `Migrar`.
+        self.otros: dict[str, str] = {}
 
     def __call__(self, metodo: str, ruta: str, cuerpo: Mapping[str, object] | None) -> Any:
         if ruta.startswith("actions/runs/"):
-            pasos = [{"name": "Migrar", "conclusion": self.migrar}]
-            job = "failure" if self.migrar == "failure" else "success"
-            return {"jobs": [{"id": 7, "name": self.job, "conclusion": job, "steps": pasos}]}
+            jobs = {self.job: self.migrar, **self.otros}
+            return {
+                "jobs": [
+                    {
+                        "id": 7,
+                        "name": nombre,
+                        "conclusion": "failure" if fin == "failure" else "success",
+                        "started_at": f"2026-12-0{ruta.split('/')[2]}",
+                        "steps": [{"name": "Migrar", "conclusion": fin}],
+                    }
+                    for nombre, fin in jobs.items()
+                ]
+            }
         if ruta.startswith("check-runs/7/"):
             return [
                 {"annotation_level": "failure", "title": "", "message": "exit code 1"},
@@ -130,6 +142,43 @@ def test_la_entrega_no_cierra_lo_que_no_corrio() -> None:
     gate.sincronizar(api, "Entrega", _entrega(api, "healthcheck.yml"))
     api.migrar = "success"  # el paso se llama igual, pero es de otro workflow
     gate.sincronizar(api, "Entrega", _entrega(api, "deploy.yml"))
+
+    assert [i["state"] for i in api.issues] == ["open"]
+
+
+def test_una_entrega_en_rojo_por_otra_cosa_cierra_lo_que_si_migro() -> None:
+    """La siguiente ya no tiene nada que migrar: si no la cierra esta, no la cierra nadie."""
+    api = _GitHub()
+    gate.sincronizar(api, "Migrar", _run(1, "failure"))
+
+    api.migrar = "success"
+    api.otros = {"Pedir la web": "failure"}
+    run = {**_entrega(api, "healthcheck.yml"), "conclusion": "failure"}
+    gate.sincronizar(api, "Entrega", run)
+
+    estados = {i["title"]: i["state"] for i in api.issues}
+    assert estados == {"En rojo: Migrar": "closed", "En rojo: Entrega": "open"}
+
+
+def test_la_vuelta_atras_en_verde_no_cierra_el_despliegue_que_fallo() -> None:
+    """`volver` corre el mismo `deploy.yml` que acaba de fallar, con el commit anterior."""
+    api = _GitHub()
+    gate.sincronizar(api, "Migrar", _run(1, "failure"))
+
+    api.otros = {"Volver / bd": "success"}
+    run = {**_entrega(api, "healthcheck.yml"), "conclusion": "failure"}
+    gate.sincronizar(api, "Entrega", run)
+
+    assert [i["state"] for i in api.issues] == ["open", "open"]
+
+
+def test_un_verde_anterior_al_ultimo_rojo_no_cierra() -> None:
+    """La entrega migró, sigue desplegando y mientras tanto alguien falla a mano."""
+    api = _GitHub()
+    gate.sincronizar(api, "Migrar", _run(3, "failure"))
+
+    api.migrar = "success"
+    gate.sincronizar(api, "Entrega", _entrega(api, "healthcheck.yml"))
 
     assert [i["state"] for i in api.issues] == ["open"]
 
