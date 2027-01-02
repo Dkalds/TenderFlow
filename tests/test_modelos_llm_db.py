@@ -116,11 +116,16 @@ def test_los_casos_de_lectura_salen_del_cpv_y_exigen_pliego_tecnico(bd: ModuleTy
 
 
 def test_los_casos_de_ficha_tienen_pesos_oficiales_que_suman_cien(bd: ModuleType) -> None:
-    pesos = {"bueno": [60.0, 40.0], "cojo": [60.0], "corto": [30.0, 20.0]}
+    pesos = {"bueno": [60.0, 40.0], "cojo": [60.0], "corto": [30.0, 20.0], "lotes": [60.0, 40.0]}
     for id_externo, lista in pesos.items():
         _expediente(bd, id_externo, cpv="72000000")
         _pliego(bd, id_externo, "legal")
         _criterios(bd, id_externo, lista)
+    with bd.connect() as c:
+        c.execute(
+            "INSERT INTO lotes (licitacion_id, numero, titulo, fecha_extraccion) "
+            "VALUES ('lotes', '1', 'Norte', '2026-12-30')"
+        )
     assert repo.casos_fichas(limite=10) == [("bueno", [60.0, 40.0])]
 
 

@@ -150,6 +150,43 @@ def test_al_cambiar_la_forma_de_puntuar_se_repite_todo_y_nadie_sale_degradado(
     assert mundo.probados == []
 
 
+@pytest.mark.parametrize("primero", [_A, _B])
+@pytest.mark.parametrize(
+    ("nota", "retirado", "queda"), [(0.88, False, _A), (0.4, False, _B), (0.88, True, _B)]
+)
+def test_un_corte_a_medio_repetir_no_mezcla_las_dos_maneras_de_puntuar(
+    mundo: _Mundo,
+    monkeypatch: pytest.MonkeyPatch,
+    primero: str,
+    nota: float,
+    retirado: bool,
+    queda: str,
+) -> None:
+    """Uno con la nota de ahora y otro con la de antes: el segundo ganaría sin ser mejor."""
+    ayer = _AHORA - timedelta(days=1)
+    monkeypatch.setitem(modelos_llm.PUNTUA_DESDE, "fichas", _AHORA - timedelta(hours=1))
+    for m in (_A, _B):
+        mundo.evaluado(m, evaluado_at=ayer, titular_desde=ayer if m == _A else None)
+        mundo.evaluado(m, "fichas", medida=0.98, evaluado_at=ayer - timedelta(hours=m == primero))
+    mundo.filas[_A, "fichas"] = replace(
+        mundo.filas[_A, "fichas"], titular_desde=ayer, referencia=0.98
+    )
+    mundo.catalogo = [_A, _B]
+    mundo.medidas = {_A: nota, _B: 0.86}
+    mundo.retirados = {_A} if retirado else set()
+
+    def _corta_al_segundo(_modelo: str) -> None:
+        if len(mundo.probados) == 2:
+            raise LLMBudgetExceeded("daily", 5.0, 5.0)
+
+    mundo.fallo = _corta_al_segundo
+    modelos_ia.run()
+    mundo.fallo = lambda _modelo: None
+    r = modelos_ia.run()
+    assert (mundo.titular("fichas"), r["degradadas"]) == (queda, [])
+    assert mundo.filas[queda, "fichas"].referencia == mundo.medidas[queda]
+
+
 def test_un_titular_retirado_se_releva_sin_esperar_a_probar(mundo: _Mundo) -> None:
     """El relevo sale de lo ya medido: sirve aunque hoy no quede presupuesto."""
     for tarea in ("etiquetado", "fichas"):

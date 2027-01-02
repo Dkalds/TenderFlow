@@ -18,6 +18,7 @@ from services import lectura_pliego
 from services.bateria_modelos import BATERIAS, Caso, ModeloMudoError, evaluar
 from services.llm_tech_labeling import RespuestaVaciaError
 from services.rag import fact_sheet
+from shared.tender_facts import EvidenceRef, WeightedCriterion
 
 _MODELO = "qwen/qwen4-35b-a3b"
 
@@ -269,23 +270,38 @@ def test_los_pesos_se_cuentan_una_vez_cada_uno() -> None:
     assert bateria.pesos_encontrados([50.0, 50.0], [SimpleNamespace(weight_pct=50.0)]) == 1
 
 
-_PLIEGO = "Precio 60 puntos. Calidad 40 puntos: memoria 25 y equipo 15. Plazo de 30 días."
+_PLIEGO = (
+    "Precio 60 puntos. Calidad 40 puntos: memoria 25 y equipo 15. Plazo de 30 días. "
+    "Mejoras: veinte puntos."
+)
 
 
 @pytest.mark.parametrize(
     ("leidos", "aciertos"),
     [
-        ([60.0, 40.0], 2),
-        ([60.0, 25.0, 15.0], 1),  # el 40, por partes: está en el pliego y suma 100
-        ([60.0, 33.0], 0),  # el pliego no escribe ningún 33
-        ([60.0, 40.0, 30.0], 1),  # el 30 son días: reparte 130
-        ([60.0, 40.0, 60.0, 40.0], 0),
-        ([33.0, 7.0], 0),  # fallar más de lo que vale un pliego no resta a los demás
+        ("60 40", 2),
+        ("60 25 15", 1),  # el 40, por partes: está en el pliego y suma 100
+        ("60 40 25 15", 2),  # el bloque y sus partes
+        ("60 20", 1),  # «veinte puntos», en letra
+        ("60 33", 0),  # el pliego no escribe ningún 33
+        ("60 40 30", 1),  # el 30 son días: reparte 130
+        ("60 40 60 40", 0),
+        ("33 7", 0),  # fallar más de lo que vale un pliego no resta a los demás
     ],
 )
-def test_un_peso_inventado_resta_y_un_desglose_no(monkeypatch, leidos, aciertos) -> None:
-    cita = [SimpleNamespace(documento_id=1, page_number=1)]
-    criterios = [SimpleNamespace(weight_pct=p, evidence=cita) for p in leidos]
+def test_un_peso_inventado_resta_y_un_desglose_no(monkeypatch, leidos: str, aciertos: int) -> None:
+    cita = EvidenceRef(documento_id=1, page_number=1, quote=_PLIEGO)
+    criterios = [
+        WeightedCriterion(
+            name=p,
+            description=p,
+            confidence=1,
+            weight_pct=float(p),
+            criterion_type="price" if p == "60" else "judgement",
+            evidence=[cita],
+        )
+        for p in leidos.split()
+    ]
     monkeypatch.setattr(fact_sheet, "extraer_criterios", lambda *_a, **_k: criterios)
     # En otra página sí hay un 33 y un 7: lo que cuenta es la que cita.
     paginas = [_pagina(_PLIEGO), _pagina("Cláusula 33. Lote 7.", 2)]

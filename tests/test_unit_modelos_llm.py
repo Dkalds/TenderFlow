@@ -77,10 +77,30 @@ def test_la_nota_a_medias_de_un_suspenso_no_es_la_referencia() -> None:
     assert elegir(filas, sirve=_todos) == (_B, 0.9)
 
 
-def test_una_referencia_de_cuando_se_puntuaba_distinto_no_degrada_a_nadie() -> None:
-    antes = modelos_llm.PUNTUA_DESDE["fichas"] - timedelta(days=1)
-    viejo = _titular(_A, 0.6, tarea="fichas", titular_desde=antes, referencia=0.74)
-    assert elegir([viejo, _fila(_B, 0.68, tarea="fichas")], sirve=_todos) == (_B, 0.68)
+_DE_ANTES = {"evaluado_at": modelos_llm.PUNTUA_DESDE["etiquetado"] - timedelta(days=1)}
+
+
+@pytest.mark.parametrize(
+    ("titular", "rival", "eleccion"),
+    [
+        ({}, {}, (_B, 0.7)),
+        (_DE_ANTES, {}, None),
+        ({}, _DE_ANTES, None),
+        ({"estado": "descartado"}, {}, (_B, 0.7)),
+        # No queda otro: entra, pero lo que sacó antes no le sirve de referencia.
+        ({"estado": "descartado"}, _DE_ANTES, (_B, 0.0)),
+    ],
+    ids=["los dos repetidos", "falta el titular", "falta el rival", "suspende", "sin repetir"],
+)
+def test_una_nota_de_cuando_se_puntuaba_distinto_no_se_compara(titular, rival, eleccion) -> None:
+    antes = _DE_ANTES["evaluado_at"]
+    viejo = _titular(_A, 0.6, titular_desde=antes, referencia=0.74, **titular)
+    assert elegir([viejo, _fila(_B, 0.7, **rival)], sirve=_todos) == eleccion
+
+
+def test_sin_titular_en_pie_va_antes_el_ya_repetido() -> None:
+    filas = [_titular(_A, 0.9), _fila(_B, 0.95, **_DE_ANTES), _fila(_C, 0.86)]
+    assert elegir(filas, sirve=_menos(_A)) == (_C, 0.9)
 
 
 @pytest.mark.parametrize("estado", ["lento", "descartado"])

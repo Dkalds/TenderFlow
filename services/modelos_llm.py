@@ -24,8 +24,8 @@ from observability.logging import get_logger
 log = get_logger(__name__)
 
 _TTL_SEGUNDOS: Final = 600.0
-#: Dos casos de los cuarenta del etiquetado, o un peso de los cerca de cuarenta de las
-#: fichas: hasta ahí, la diferencia es ruido.
+#: Dos casos de los cuarenta del etiquetado, o un peso sin leer de los cerca de cuarenta de
+#: las fichas (mal leído cuesta dos): hasta ahí, la diferencia es ruido.
 _MARGEN: Final = 0.05
 
 #: Desde cuándo se puntúa así cada tarea. Una nota o una referencia de antes no se compara
@@ -74,9 +74,15 @@ def _claramente_menos(medida: float | None, otra: float | None) -> bool:
     return round((otra or 0.0) - (medida or 0.0), 4) > _MARGEN
 
 
-def _referencia_de_antes(f: ModeloEvaluado) -> bool:
-    """¿Se hizo titular cuando su tarea se puntuaba de otra manera?"""
-    return f.titular_desde is not None and f.titular_desde < PUNTUA_DESDE[f.tarea]
+def _nota_de_ahora(f: ModeloEvaluado) -> bool:
+    return f.evaluado_at >= PUNTUA_DESDE[f.tarea]
+
+
+def _referencia_de_ahora(titular: ModeloEvaluado) -> float:
+    """La de ``titular``; 0 si no tiene o es de cuando se puntuaba de otra manera."""
+    desde = titular.titular_desde
+    vale = desde is not None and desde >= PUNTUA_DESDE[titular.tarea]
+    return (titular.referencia or 0.0) if vale else 0.0
 
 
 def elegir(
@@ -84,21 +90,31 @@ def elegir(
 ) -> tuple[str, float] | None:
     """El titular nuevo de una tarea y su referencia, o ``None`` si no hay cambio. Pura.
 
-    Con el titular en pie solo lo quita uno que acierta claramente más. Si ya no contesta
-    o ya no aprueba, entra el mejor que quede, aunque acierte menos.
+    Con el titular en pie solo lo quita uno que acierta claramente más, los dos puntuados
+    como ahora. Si ya no contesta o ya no aprueba, entra el mejor que quede, aunque acierte
+    menos. La referencia es 0 hasta que haya una nota de ahora.
     """
     filas = list(filas)
     titular = next((f for f in filas if f.titular_desde), None)
     en_pie = titular is not None and titular.estado == "apto" and sirve(titular.modelo)
-    for f in _mejores(filas, "apto"):
-        if titular is not None and en_pie and not _claramente_menos(titular.medida, f.medida):
+    # Las notas de antes, detrás: no dicen quién acierta más que uno ya repetido.
+    for f in sorted(_mejores(filas, "apto"), key=lambda f: not _nota_de_ahora(f)):
+        if (
+            titular is not None
+            and en_pie
+            and not (
+                _nota_de_ahora(titular)
+                and _nota_de_ahora(f)
+                and _claramente_menos(titular.medida, f.medida)
+            )
+        ):
             return None
         if f is titular or not sirve(f.modelo):
             continue
         # La nota de un suspenso puede ser de tres preguntas: no sirve de referencia.
-        vigente = titular.medida if titular and titular.estado == "apto" else None
-        anterior = titular.referencia if titular and not _referencia_de_antes(titular) else None
-        return f.modelo, max(m or 0.0 for m in (f.medida, vigente, anterior))
+        aprobadas = [g for g in (f, titular) if g and g.estado == "apto" and _nota_de_ahora(g)]
+        anterior = _referencia_de_ahora(titular) if titular else 0.0
+        return f.modelo, max(anterior, *(g.medida or 0.0 for g in aprobadas), 0.0)
     return None
 
 
@@ -108,15 +124,11 @@ def relevar(tarea: Tarea, *, sirve: Callable[[str], bool]) -> str | None:
     filas = _filas(tarea)
     eleccion = elegir(filas, sirve=sirve)
     if eleccion is None:
-        for f in filas:
+        titular = next((f for f in filas if f.titular_desde and f.estado == "apto"), None)
+        if titular and _nota_de_ahora(titular) and not _referencia_de_ahora(titular):
             # Sigue el mismo, ya puntuado como ahora: su referencia vuelve a empezar.
-            if (
-                f.estado == "apto"
-                and _referencia_de_antes(f)
-                and f.evaluado_at >= PUNTUA_DESDE[tarea]
-            ):
-                repo.poner_titular(tarea, f.modelo, referencia=f.medida or 0.0)
-                olvidar()
+            repo.poner_titular(tarea, titular.modelo, referencia=titular.medida or 0.0)
+            olvidar()
         return None
     modelo, referencia = eleccion
     repo.poner_titular(tarea, modelo, referencia=referencia)

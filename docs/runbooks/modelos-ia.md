@@ -82,8 +82,11 @@ UPDATE llm_modelos SET evaluado_at = now() - interval '8 days' WHERE modelo = '<
 ## Cambiar cómo se puntúa
 
 En el mismo cambio se mueve la fecha de la tarea en `PUNTUA_DESDE` (`services/modelos_llm.py`)
-al día en que se despliega. La pasada siguiente repite el examen de todos sus modelos, y la
-referencia con la que se marca al titular como degradado empieza de cero.
+a un momento posterior al último examen hecho con el código viejo. Con una fecha anterior, sus
+notas pasarían por nuevas; con una futura, se repetiría todo cada día hasta que llegue. Desde la
+pasada siguiente se repite el examen de todos sus modelos, en varios días si no cabe en uno. El
+titular sigue hasta que se repite el suyo, y entonces empieza de cero la referencia con la que
+se le marca como degradado.
 
 Un modelo mejor que el titular no entra si le saca 5 puntos o menos: no es un fallo.
 
