@@ -36,7 +36,7 @@ export interface Filtros {
   etiqueta: string;
   cortes: Readonly<Record<Dimension, Corte>>;
   tramos: Readonly<Record<Magnitud, Tramo>>;
-  /** Las columnas que, al acotarlas, conservan también lo que no trae el dato. */
+  /** Las columnas que, al acotarlas, conservan también lo que no trae el dato. Sin acotar, es lo único que dejan. */
   conSinDato: readonly Magnitud[];
 }
 
@@ -178,6 +178,7 @@ export function pasa(fila: Fila, filtros: Filtros, salvo?: Columna): boolean {
       if (filtros.conSinDato.includes(m)) continue;
       return false;
     }
+    if (soloSinDato(filtros, m)) return false;
     if ((desde != null && v < desde) || (hasta != null && v > hasta)) return false;
   }
   return true;
@@ -204,9 +205,18 @@ export function conCorte(filtros: Filtros, d: Dimension, corte: Corte): Filtros 
 
 export function conTramo(filtros: Filtros, m: Magnitud, tramo: Tramo): Filtros {
   const con = { ...filtros, tramos: { ...filtros.tramos, [m]: tramo } };
-  // Sin acotar ya salen todas: no hay nada que conservar.
-  return tramo[0] == null && tramo[1] == null ? conSinDato(con, m, false) : con;
+  // Sin acotar ya salen todas: no hay nada que conservar. Y acotar deja de pedir solo las que no traen el dato.
+  return sinAcotar(tramo) || soloSinDato(filtros, m) ? conSinDato(con, m, false) : con;
 }
+
+const sinAcotar = ([desde, hasta]: Tramo) => desde == null && hasta == null;
+
+/** ¿Se piden solo las que no traen el dato? */
+export const soloSinDato = ({ tramos, conSinDato }: Filtros, m: Magnitud): boolean =>
+  conSinDato.includes(m) && sinAcotar(tramos[m]);
+
+export const conSoloSinDato = (filtros: Filtros, m: Magnitud): Filtros =>
+  conSinDato(conTramo(filtros, m, SIN_TRAMO), m, true);
 
 /** Al acotar una columna, conservar o no lo que no trae el dato. */
 export function conSinDato(filtros: Filtros, m: Magnitud, conservar: boolean): Filtros {
@@ -265,7 +275,7 @@ export function filtrada(filtros: Filtros, columna: Columna): boolean {
     const { si, no } = filtros.cortes[columna];
     return si.length + no.length > 0;
   }
-  return filtros.tramos[columna].some((v) => v != null);
+  return !sinAcotar(filtros.tramos[columna]) || filtros.conSinDato.includes(columna);
 }
 
 export function puestos(filtros: Filtros): Puesto[] {

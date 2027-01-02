@@ -91,10 +91,10 @@ export function ConsoleFrame({ children, lateral }: { children: React.ReactNode;
           </Suspense>
 
           {/* La pantalla gobierna su propio espacio, sin contenedor centrado ni
-              relleno — la tabla llega hasta el borde. */}
-          <DashboardShell>
-            <Suspense fallback={null}>{children}</Suspense>
-          </DashboardShell>
+              relleno — la tabla llega hasta el borde. Sin `Suspense` propio: el de
+              cada `loading.tsx` lo pone Next por pantalla, y uno aquí hidrataba la
+              pantalla nueva sobre el HTML de la anterior (error #418). */}
+          <DashboardShell>{children}</DashboardShell>
         </div>
 
         {lateral}
