@@ -126,6 +126,20 @@ def confirmada_sql(licitacion_id: str, tecnologia: str) -> str:
     )
 
 
+def bloquear_licitaciones(conn: _PgConnAdapter, ids: Iterable[str]) -> None:
+    """Reserva las licitaciones de un lote antes de leer o escribir sus scores.
+
+    Sin esto, dos escritores a la vez derivan cada uno el resumen sin ver las filas
+    del otro, y el segundo borra las etiquetas del primero. En orden, para que dos
+    lotes que se solapan se esperen y no se bloqueen entre sí.
+    """
+    conn.execute(
+        "SELECT 1 FROM licitaciones WHERE id_externo = ANY(%s) "
+        "ORDER BY id_externo FOR NO KEY UPDATE",
+        (list(ids),),
+    )
+
+
 def guardar_scores(
     conn: _PgConnAdapter,
     filas: Iterable[tuple[str, str, float, float]],
@@ -137,7 +151,8 @@ def guardar_scores(
     ``app.lts_en_lote`` (``v244``) calla el trigger de ``v136`` en lo que queda de
     transacción, y el resumen de todo el lote se deriva aquí de una vez: fila a fila
     recalculaba veintiuna veces el de cada licitación. ``vaciadas`` son las que
-    perdieron filas antes en esta transacción. No escribe las que ya no existen ni
+    perdieron filas antes en esta transacción. Quien llama ya las tiene todas
+    reservadas con :func:`bloquear_licitaciones`. No escribe las que ya no existen ni
     las retiradas del radar: la etiqueta las devolvería.
     """
     # ON CONFLICT no admite dos veces la misma clave en una sentencia: gana la última.
@@ -1163,6 +1178,7 @@ class TecnologiaPliegoRepository:
         errors: dict[str, str] = {}
         with connect() as c:
             c.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (_MERGE_LOCK_KEY,))
+            bloquear_licitaciones(c, chunk)
             lic_rows = c.execute(
                 "SELECT id_externo, ml_tecnologias, analysis_universe FROM licitaciones "
                 "WHERE id_externo = ANY(%s)",

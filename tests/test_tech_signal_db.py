@@ -7,6 +7,8 @@ que las usa.
 
 from __future__ import annotations
 
+import threading
+from contextvars import copy_context
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -26,6 +28,8 @@ from db.repositories.tecnologia_pliego import (
     TecnologiaPliegoRepository,
     _filas_a_escribir,
     _respuesta_desde_filas_vigentes,
+    bloquear_licitaciones,
+    guardar_scores,
 )
 from scheduler.jobs.documentos_embeddings import _run_tech_signal_phase
 from services.ml.classifier_training import precompute_ml_tecnologias
@@ -333,6 +337,25 @@ def test_un_lote_de_scores_deriva_el_resumen_una_sola_vez(repo: Any) -> None:
         ("L2", "META4"),
         ("VACIADA", None),
     ]
+
+
+def test_dos_escritores_a_la_vez_no_se_pisan_el_resumen(repo: Any) -> None:
+    """El segundo espera al primero: sin ver su SAP, dejaba el resumen solo con GIS."""
+    _licitacion()
+    segundo = threading.Thread(
+        target=copy_context().run,
+        args=(guardar_scores_tecnologia,),
+        kwargs={"scores": [("L1", "GIS", 0.8, 0.5)], "sin_score": []},
+    )
+    with connect() as c:
+        bloquear_licitaciones(c, ["L1"])
+        guardar_scores(c, [("L1", "SAP", 0.9, 0.5)])
+        segundo.start()
+        segundo.join(0.5)
+        assert segundo.is_alive()
+    segundo.join(10)
+
+    assert _resumen()[0] == "SAP,GIS"
 
 
 @pytest.mark.parametrize(
@@ -812,6 +835,12 @@ class TestVetoDelLlmAlClasificador:
         assert repo.licitaciones_con_etiquetas_vetadas(min_score=0.5) == []
         self._puntuar()
         assert _resumen()[0] == "SAP,GIS"
+
+        # El modelo ya no ve nada: queda lo confirmado, con su probabilidad.
+        guardar_scores_tecnologia(scores=[], sin_score=[(0.0, "L1")], reemplazar=["L1"])
+        csv, _principal, proba_max = _resumen()
+        assert "GIS" in csv.split(",")
+        assert proba_max > 0
 
     def test_lo_que_sostiene_el_pliego_no_se_rehace(self, repo):
         """Las palabras clave del pliego ven un texto que el LLM no leyó."""

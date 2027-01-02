@@ -1326,9 +1326,16 @@ def guardar_scores_tecnologia(
     2026-10-31 un ``force=True`` sobre ~12.000 filas cayó en mitad por una sola.
     También la que se retiró del radar en ese rato: la etiqueta la devolvería.
     """
-    from db.repositories.tecnologia_pliego import confirmada_sql, guardar_scores
+    from db.repositories.tecnologia_pliego import (
+        bloquear_licitaciones,
+        confirmada_sql,
+        guardar_scores,
+    )
 
     with connect() as c:
+        bloquear_licitaciones(
+            c, {*(reemplazar or ()), *(f[0] for f in scores), *(f[1] for f in sin_score)}
+        )
         if reemplazar:
             confirmadas = c.execute(
                 "SELECT s.licitacion_id, s.tecnologia, s.probabilidad, s.threshold_aplicado "
@@ -1343,13 +1350,14 @@ def guardar_scores_tecnologia(
                 "DELETE FROM licitacion_tecnologia_score WHERE licitacion_id = ANY(%s)",
                 (reemplazar,),
             )
-        if scores or reemplazar:
-            guardar_scores(c, scores, vaciadas=reemplazar or ())
+        # Antes de derivar: una etiqueta confirmada manda sobre el «puntuada, nada».
         if sin_score:
             c.executemany(
                 "UPDATE licitaciones SET ml_proba_max = %s WHERE id_externo = %s",
                 sin_score,
             )
+        if scores or reemplazar:
+            guardar_scores(c, scores, vaciadas=reemplazar or ())
 
 
 #: Filas por pasada de :func:`limpiar_ml_proba_fuera_de_poblacion`. La primera
