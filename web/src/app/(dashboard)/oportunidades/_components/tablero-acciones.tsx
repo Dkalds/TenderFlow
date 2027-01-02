@@ -2,7 +2,6 @@
 
 import dynamic from "next/dynamic";
 import { CalendarClock, SlidersHorizontal } from "lucide-react";
-import { BotonImportarHistorico } from "@/components/pursuits/importar-historico/boton";
 import { iniciales } from "@/components/pursuits/pursuit-presenters";
 import { Button } from "@/components/ui/button";
 import { Pista } from "@/components/ui/pista";
@@ -28,6 +27,12 @@ const TableroFiltros = dynamic(() => cargarFiltros().then((modulo) => modulo.Tab
   ssr: false,
   loading: () => <p className="text-muted-foreground text-tf-meta px-2 py-3 text-center">Cargando…</p>,
 });
+
+// Ya esperaba a saber el rol para aparecer, así que puede llegar aparte.
+const BotonImportarHistorico = dynamic(
+  () => import("@/components/pursuits/importar-historico/boton").then((modulo) => modulo.BotonImportarHistorico),
+  { ssr: false },
+);
 
 /** Con más personas, la fila de iniciales deja de reconocerse: el resto se elige en «Filtros». */
 const TOPE_AVATARES = 4;
