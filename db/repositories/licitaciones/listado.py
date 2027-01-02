@@ -36,6 +36,7 @@ _SOLO_EN_PLAZO: Final = (
     "tipo_contrato",
     "fuente",
     "sistema_contratacion",
+    "fondos_codigos",
     "valor_estimado",
     "importe_con_iva",
     "peso_precio_pct",

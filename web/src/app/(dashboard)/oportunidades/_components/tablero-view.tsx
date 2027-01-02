@@ -26,14 +26,18 @@ const DialogoCierre = dynamic(() => import("./dialogo-cierre").then((modulo) => 
 const DialogoPresentada = dynamic(() => import("./dialogo-presentada").then((modulo) => modulo.DialogoPresentada), {
   ssr: false,
 });
+// Igual: el vacío solo lo ve quien no tiene ninguna, y el aviso, quien filtra o pasa del tope.
+const TableroVacio = dynamic(() => import("./tablero-vacio").then((modulo) => modulo.TableroVacio), {
+  ssr: false,
+  loading: TableroEsqueleto,
+});
+const TableroAviso = dynamic(() => import("./tablero-aviso").then((modulo) => modulo.TableroAviso), { ssr: false });
 import { Recuadro } from "@/components/layout/banda";
 import { EnJuegoAncho } from "./en-juego/en-juego-ancho";
 import { EnJuegoEstrecho } from "./en-juego/en-juego-estrecho";
 import type { Boya } from "./en-juego/rio-dibujo";
 import { cierraHoy } from "./en-juego/tarjeta-oportunidad";
-import { TableroAviso } from "./tablero-aviso";
 import { TableroEsqueleto } from "./tablero-esqueleto";
-import { TableroVacio } from "./tablero-vacio";
 import { useTablero } from "../_hooks/use-tablero";
 import { fraseDePlazo, resumenEnJuego } from "../_lib/en-juego";
 import { FASES, FASES_ABIERTAS, faseDe, ordenarPorPlazo, type Fase, type FaseKey } from "../_lib/fases";
@@ -162,9 +166,10 @@ export default function TableroView({ filtros, onLimpiar }: { filtros: FiltrosTa
     arrastrada: items.find((item) => item.id === tablero.arrastrandoId) ?? null,
     etiquetasPorId,
     tablero,
-    aviso: pursuits.error ? null : (
-      <TableroAviso filtros={filtros} total={total} cargadas={items.length} onLimpiar={onLimpiar} />
-    ),
+    aviso:
+      !pursuits.error && (conFiltros || parcial) ? (
+        <TableroAviso filtros={filtros} total={total} cargadas={items.length} onLimpiar={onLimpiar} />
+      ) : null,
   };
 
   const Disposicion = enColumnas ? EnJuegoAncho : EnJuegoEstrecho;

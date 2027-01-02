@@ -48,8 +48,9 @@ hueco sobre datos abiertos:
   que pinta su web: categoría (PCAP, PPT, documento adicional…), ``sha256`` del
   fichero y descarga directa. Se pide como lo pide esa web, por el
   ``idExpediente``; su ``robots.txt`` no restringe esas rutas. Solo los
-  expedientes vigentes: en uno adjudicado la ficha ya solo trae la resolución
-  de adjudicación. Un aviso TED emparejado con la agregada lee estos pliegos.
+  expedientes vigentes: lo que interesa de uno adjudicado son sus actas, y las
+  trae ``scraper/actas_plataforma.py``. Un aviso TED emparejado con la agregada
+  lee estos pliegos.
 - **El portal del comprador, desde la propia pasada de TED**
   (:func:`completar_pliegos_ted_en_origen`). Todo lo anterior depende de que
   otra fuente traiga el expediente y de que una pasada posterior lo empareje;
@@ -84,7 +85,7 @@ import json
 import re
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from itertools import chain, groupby
 from typing import TYPE_CHECKING, Any
@@ -102,12 +103,13 @@ from db.repositories.documentos import (
 from db.upsert import (
     CondicionesCodice,
     CondicionesDeAviso,
+    ContactoOrgano,
     DocumentoReferencia,
     escribir_aislando,
     guardar_condiciones_de_avisos,
 )
 from observability import get_logger
-from scraper.pscp_anuncio import leer_anuncio, marco_referenciado
+from scraper.pscp_anuncio import contacto_del_organo, leer_anuncio, marco_referenciado
 from shared.identidad_placsp import tramos_expediente
 from shared.outbound_http import pinned_https_request
 
@@ -168,6 +170,8 @@ _DOMINIOS_ANDALUCIA = ("juntadeandalucia.es", "junta-andalucia.es")
 #: 0000185738``), única para todos sus órganos. Cada órgano lleva además la
 #: suya (``3/2026``, ``1038_2026``), que se repite de un órgano a otro.
 _TRAMO_CORPORATIVO_ANDALUCIA = "CONTR"
+
+HOST_EUSKADI = "www.contratacion.euskadi.eus"
 
 _HOST_NAVARRA = "hacienda.navarra.es"
 _SICP_NAVARRA = f"https://{_HOST_NAVARRA}/sicpportal"
@@ -263,6 +267,7 @@ class DetallePscp:
     anuncio: dict[str, object] = field(default_factory=dict)
     #: ``id_externo`` del marco del que cuelga, si es un contrato basado que lo cita.
     marco_ref: str | None = None
+    contacto: ContactoOrgano | None = None
 
 
 def url_api_pscp(url_ficha: str | None) -> str | None:
@@ -299,35 +304,38 @@ def parse_detalle_pscp(datos: Any) -> DetallePscp:
     la ficha como si fueran pliego, y pueden citar avisos que no son del contrato.
     """
     dades = datos.get("dades") if isinstance(datos, dict) else None
-    publicacion = dades.get("publicacio") if isinstance(dades, dict) else None
+    dades = dades if isinstance(dades, dict) else {}
+    publicacion = dades.get("publicacio")
     if not isinstance(publicacion, dict) or not _es_anunci_pscp(datos):
         return DetallePscp(documentos=[], anuncios_ted=[])
 
-    documentos: list[DocumentoReferencia] = []
-    vistos: set[str] = set()
-
-    def recorrer(valor: Any, apartado: str) -> None:
-        if isinstance(valor, dict):
-            docs = valor.get("docs")
-            if isinstance(docs, list):
-                for doc in docs:
-                    referencia = _referencia_pscp(doc, apartado)
-                    if referencia is not None and referencia.uri not in vistos:
-                        vistos.add(referencia.uri)
-                        documentos.append(referencia)
-            for clave, hijo in valor.items():
-                if clave != "docs":
-                    recorrer(hijo, clave)
-        elif isinstance(valor, list):
-            for hijo in valor:
-                recorrer(hijo, apartado)
-
-    recorrer(publicacion, "")
+    documentos: dict[str, DocumentoReferencia] = {}
+    for _, referencia in referencias_por_apartado_pscp(publicacion):
+        documentos.setdefault(referencia.uri, referencia)
     return DetallePscp(
-        documentos=documentos,
+        documentos=list(documentos.values()),
         anuncios_ted=numeros_ted_citados(publicacion),
         anuncio=publicacion,
+        contacto=contacto_del_organo(dades.get("organ")),
     )
+
+
+def referencias_por_apartado_pscp(
+    valor: object, apartado: str = ""
+) -> Iterator[tuple[str, DocumentoReferencia]]:
+    """Cada documento que cuelga de *valor*, con el apartado del JSON en que está."""
+    if isinstance(valor, dict):
+        docs = valor.get("docs")
+        for doc in docs if isinstance(docs, list) else []:
+            referencia = _referencia_pscp(doc, apartado)
+            if referencia is not None:
+                yield apartado, referencia
+        for clave, hijo in valor.items():
+            if clave != "docs":
+                yield from referencias_por_apartado_pscp(hijo, clave)
+    elif isinstance(valor, list):
+        for hijo in valor:
+            yield from referencias_por_apartado_pscp(hijo, apartado)
 
 
 def _es_anunci_pscp(datos: object) -> bool:
@@ -343,17 +351,23 @@ def _es_anunci_pscp(datos: object) -> bool:
 def _urls_del_anunci_pscp(api: str, datos: object) -> list[str]:
     """El JSON de la publicación del anuncio, si *datos* es de otra fase del expediente.
 
-    Lo da ``navegacioFases`` (``[{fase, publicacioId, …}]``), que lista la
-    última versión de cada fase. Sin anuncio (un negociado sin publicidad, un
-    contrato basado en un acuerdo marco) no hay nada que pedir.
+    Sin anuncio (un negociado sin publicidad, un contrato basado en un acuerdo
+    marco) no hay nada que pedir.
     """
-    if _es_anunci_pscp(datos):
-        return []
+    return [] if _es_anunci_pscp(datos) else urls_de_fase_pscp(api, datos, _FASE_ANUNCI_PSCP)
+
+
+def urls_de_fase_pscp(api: str, datos: object, codigo: str) -> list[str]:
+    """El JSON de la publicación de esa fase, según la ficha de otra del mismo expediente.
+
+    Lo da ``navegacioFases`` (``[{fase, publicacioId, …}]``), que lista la
+    última versión de cada fase.
+    """
     fases = datos.get("navegacioFases") if isinstance(datos, dict) else None
     expediente = api.rsplit("/", 1)[0]
     urls: list[str] = []
     for fase in fases if isinstance(fases, list) else []:
-        if not isinstance(fase, dict) or str(fase.get("fase")) != _FASE_ANUNCI_PSCP:
+        if not isinstance(fase, dict) or str(fase.get("fase")) != codigo:
             continue
         publicacion = str(fase.get("publicacioId") or "")
         url = f"{expediente}/{publicacion}"
@@ -439,7 +453,9 @@ def _obtener_con_tope(restante_s: Callable[[], float]) -> Callable[..., bytes]:
     """
 
     def obtener(url: str, cuerpo: bytes | None = None) -> bytes:
-        propios = (h for h in (_HOST_PSCP, _HOST_NAVARRA) if url.startswith(f"https://{h}/"))
+        propios = (
+            h for h in (_HOST_PSCP, _HOST_NAVARRA, HOST_EUSKADI) if url.startswith(f"https://{h}/")
+        )
         tope = max(_TOPE_MINIMO_S, min(float(settings.REQUEST_TIMEOUT), restante_s()))
         return _obtener(url, host=next(propios, _HOST_ANDALUCIA), timeout_s=tope, cuerpo=cuerpo)
 
@@ -474,6 +490,7 @@ def documentos_de_pscp(
             documentos=detalle.documentos + del_anunci.documentos,
             anuncios_ted=list(dict.fromkeys(detalle.anuncios_ted + del_anunci.anuncios_ted)),
             anuncio=del_anunci.anuncio,
+            contacto=del_anunci.contacto,
         )
     return replace(detalle, marco_ref=marco_ref)
 
@@ -532,6 +549,12 @@ def _pliegos_del_expediente_andalucia(fuente: dict[str, object]) -> list[Documen
 
 
 def _referencia_andalucia(doc: Any) -> DocumentoReferencia | None:
+    categoria, referencia = documento_andalucia(doc) or ("", None)
+    return None if _NO_PLIEGO_ANDALUCIA.search(categoria) else referencia
+
+
+def documento_andalucia(doc: object) -> tuple[str, DocumentoReferencia] | None:
+    """La categoría y la referencia de un documento del expediente, sea o no pliego."""
     if not isinstance(doc, dict) or doc.get("estado") != "Activo":
         return None
     categoria = str(doc.get("categoria") or "")
@@ -539,11 +562,7 @@ def _referencia_andalucia(doc: Any) -> DocumentoReferencia | None:
     huella = str(doc.get("sha256") or "").lower()
     # El id va a la ruta de la descarga y el hash a la identidad del documento:
     # solo con la forma que sirve la Junta, para que un valor raro no componga otra.
-    if (
-        _NO_PLIEGO_ANDALUCIA.search(categoria)
-        or not _ID_ANDALUCIA.fullmatch(identificador)
-        or not _SHA256.fullmatch(huella)
-    ):
+    if not _ID_ANDALUCIA.fullmatch(identificador) or not _SHA256.fullmatch(huella):
         return None
     tipo = next(
         (
@@ -554,7 +573,7 @@ def _referencia_andalucia(doc: Any) -> DocumentoReferencia | None:
         "additional",
     )
     nombre = doc.get("nombre")
-    return DocumentoReferencia(
+    return categoria, DocumentoReferencia(
         tipo=tipo,
         uri=_DESCARGA_ANDALUCIA.format(id=identificador),
         filename=(nombre.strip() or None) if isinstance(nombre, str) else None,
@@ -797,7 +816,8 @@ class ResumenDocumentos:
     con_documentos: int = 0
     referencias: int = 0
     emparejadas: int = 0
-    #: Expedientes con criterios, solvencia, garantía o lotes escritos (solo la PSCP).
+    #: Expedientes con criterios, solvencia, garantía, lotes, acuerdo marco, fondos o
+    #: contacto escritos (solo la PSCP).
     con_condiciones: int = 0
     fallidas: int = 0
     sin_presupuesto: bool = False
@@ -1095,7 +1115,8 @@ def completar_documentos_pscp(
     Los criterios, la solvencia, la garantía y los lotes van en el mismo JSON
     (``scraper.pscp_anuncio``). Solo se escriben si faltan o si el expediente
     cambió en origen desde que se leyeron: su fecha de extracción identifica qué
-    versión contrastó un checklist (``services.go_no_go``).
+    versión contrastó un checklist (``services.go_no_go``). El contacto del órgano
+    y los fondos europeos se guardan aunque no haya nada de eso que escribir.
 
     El presupuesto acota también **cada petición**: sin eso solo se miraba
     antes de pedir la ficha, y la que estaba en vuelo tenía el
@@ -1140,20 +1161,25 @@ def completar_documentos_pscp(
         fallos_seguidos = 0
         if detalle is None:
             continue
-        aviso: CondicionesDeAviso | None = None
+        aviso = CondicionesDeAviso(id_externo, CondicionesCodice())
         if detalle.anuncio and not fila.get("condiciones_al_dia"):
             try:
-                leido = leer_anuncio(id_externo, detalle.anuncio)
+                aviso = leer_anuncio(id_externo, detalle.anuncio)
             except Exception as e:
                 resumen.errores.append(f"{id_externo}: {e}")
-            else:
-                familias = leido.condiciones
-                if familias.criterios or familias.garantias or familias.solvencia or leido.lotes:
-                    aviso = leido
+        aviso.contacto = detalle.contacto
         if detalle.marco_ref and fila.get("falta_marco"):
-            aviso = aviso or CondicionesDeAviso(id_externo, CondicionesCodice())
             aviso.marco_ref = detalle.marco_ref
-        if aviso:
+        familias, contacto = aviso.condiciones, aviso.contacto
+        if (
+            familias.criterios
+            or familias.garantias
+            or familias.solvencia
+            or aviso.lotes
+            or aviso.marco_ref
+            or aviso.fondos_codigos
+            or (contacto and (contacto.email or contacto.telefono))
+        ):
             leidas.append(aviso)
         if len(leidas) >= _LOTE_UPSERT_DOCS:
             _volcar_condiciones(leidas, resumen)

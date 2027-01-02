@@ -23,9 +23,9 @@ const ESPACIO = CONSOLE_SPACES.find((espacio) => espacio.key === "radar");
  * Bandejas con `aria-pressed` y no pestañas de WAI-ARIA: no hay un panel por
  * opción, cambia la lista que ya está debajo.
  *
- * El orden **sólo aplica a las bandejas puntuadas**. «Próximas» no tiene score ni
- * plazo —son expedientes sin pliego— y la ordena el servidor por fecha prevista:
- * ofrecer ahí un criterio que no cambia nada es peor que no ofrecerlo.
+ * El orden **sólo aplica a las bandejas puntuadas**. «Próximas» y «Subcontratas» no
+ * tienen score ni plazo y las ordena el servidor por fecha: ofrecer ahí un criterio
+ * que no cambia nada es peor que no ofrecerlo.
  */
 export function RadarControles({
   segment,
@@ -72,7 +72,7 @@ export function RadarControles({
   /** A qué acota la organización la lista que se ve: ocupa el sitio de la descripción. */
   ambitoEquipo?: string | null;
 }) {
-  const conOrden = segment !== "proximas";
+  const conOrden = segment !== "proximas" && segment !== "subcontratas";
   // «Siguiendo» y «Descartadas» se cargan por id: ahí el filtro no recortaría nada.
   const delRanking = segment === "bandeja" || segment === "todas";
   const filaBandejas = React.useRef<HTMLDivElement>(null);
@@ -208,7 +208,9 @@ export function RadarControles({
             />
           </label>
         ) : (
-          <span className={cn(ROTULO_DATO, "flex-none")}>Orden: fecha prevista</span>
+          <span className={cn(ROTULO_DATO, "flex-none")}>
+            Orden: {segment === "proximas" ? "fecha prevista" : "más recientes"}
+          </span>
         )}
       </div>
     </header>

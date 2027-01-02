@@ -736,6 +736,14 @@
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
+    "LLM_DOCUMENTOS_PROPIOS": {
+      "alias": "None",
+      "default": "False",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'bool'>",
+      "validation_alias": "None"
+    },
     "LLM_GUION_MAX_TOKENS": {
       "alias": "None",
       "default": "2500",
@@ -1256,6 +1264,30 @@
       "tipo": "<class 'str'>",
       "validation_alias": "None"
     },
+    "PLIEGO_ACTAS_BATCH": {
+      "alias": "None",
+      "default": "25",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "PLIEGO_ACTAS_EXTRA": {
+      "alias": "None",
+      "default": "75",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "PLIEGO_ACTAS_MAX_SECONDS": {
+      "alias": "None",
+      "default": "1200",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
     "PLIEGO_CHUNK_BATCH": {
       "alias": "None",
       "default": "5000",
@@ -1752,6 +1784,14 @@
       "tipo": "<class 'pydantic.types.SecretStr'>",
       "validation_alias": "None"
     },
+    "VAPID_PRIVATE_KEY": {
+      "alias": "None",
+      "default": "SecretStr('')",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'pydantic.types.SecretStr'>",
+      "validation_alias": "None"
+    },
     "VERCEL_TEAM_ID": {
       "alias": "None",
       "default": "''",
@@ -1839,6 +1879,12 @@
         "DATABASE_URL"
       ],
       "mode": "before"
+    },
+    "_validate_vapid": {
+      "campos": [
+        "VAPID_PRIVATE_KEY"
+      ],
+      "mode": "after"
     }
   },
   "model_config": {

@@ -471,8 +471,10 @@ def test_la_nota_fallida_no_deshace_la_renovacion(repo: MagicMock, oportunidad: 
 
 
 def test_guarda_la_fecha_de_fin_manual_y_devuelve_el_contrato_con_su_ventana(
-    repo: MagicMock, escrituras: list[bool]
+    repo: MagicMock, escrituras: list[bool], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # La cláusula de prórroga sale del pliego, en la base.
+    monkeypatch.setattr("services.cartera.clausulas_de_prorroga", lambda _descripciones: {})
     repo.get.return_value = _contrato(fecha_fin_efectiva=None, fecha_fin_origen=None)
     repo.fijar_fecha_fin.return_value = True
     repo.list_for_organization.return_value = [

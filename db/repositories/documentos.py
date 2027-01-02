@@ -68,6 +68,18 @@ TIPOS_PLIEGO: Final[frozenset[str]] = frozenset({"legal", "technical", "addition
 #: detrás.
 PREFIJO_HASH_ANUNCIO_TED: Final = "ted-"
 
+#: ``source_hash`` de la resolución de adjudicación que el CODICE cuelga del anuncio,
+#: que PLACSP publica sin hash del contenido.
+PREFIJO_HASH_ADJUDICACION: Final = "adjudicacion-"
+
+#: Identidades que nombran el sitio del documento y no sus bytes: dos expedientes
+#: pueden compartirlas, así que el binario se guarda por su SHA-256.
+PREFIJOS_HASH_SIN_CONTENIDO: Final = (
+    "navarra-",
+    "euskadi-",
+    PREFIJO_HASH_ADJUDICACION,
+)
+
 #: Servlet con el que PLACSP sirve los adjuntos de sus expedientes. Un adjunto
 #: alojado en otra plataforma no depende de lo que PLACSP haya publicado.
 _SERVLET_PLACSP = "/FileSystem/servlet/GetDocumentByIdServlet"
@@ -1594,8 +1606,9 @@ class DocumentosRepository:
                 f"  {_toca_comprobar_sql('l.documentos_comprobado_at')} AS toca, "
                 f"  {vigente} AS vigente, "
                 f"  {reciente} AS reciente, "
+                # Un acta (``scraper.actas_plataforma``) no es un pliego: no lo da por leído.
                 "  NOT EXISTS (SELECT 1 FROM documentos d "
-                "      WHERE d.licitacion_id = l.id_externo) AS sin_documentos, "
+                "      WHERE d.licitacion_id = l.id_externo AND d.tipo <> 'acta') AS sin_documentos, "
                 f"  ({al_dia}) AS condiciones_al_dia, "
                 "  COALESCE(l.sistema_contratacion = ANY(%s) AND l.marco_ref IS NULL, FALSE) "
                 "    AS falta_marco "
@@ -1645,7 +1658,7 @@ class DocumentosRepository:
                 "  SELECT l.id_externo, l.url, l.fecha_pub_d, "
                 f"  {_plazo_cerca_sql(8)} AS cerca, "
                 "  NOT EXISTS (SELECT 1 FROM documentos d "
-                "      WHERE d.licitacion_id = l.id_externo) AS sin_documentos "
+                "      WHERE d.licitacion_id = l.id_externo AND d.tipo <> 'acta') AS sin_documentos "
                 "  FROM licitaciones l "
                 "  WHERE l.fuente = 'placsp_agregadas' AND l.estado = 'PUB' "
                 f"  AND {_toca_comprobar_sql('l.documentos_comprobado_at')} "

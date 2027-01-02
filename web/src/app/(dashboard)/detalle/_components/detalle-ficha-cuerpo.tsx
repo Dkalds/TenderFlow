@@ -15,6 +15,7 @@ import {
 } from "@/components/ficha/ficha-cabecera";
 import { FichaCifras } from "@/components/ficha/ficha-cifras";
 import { FichaAdjudicatarios } from "@/components/ficha/ficha-adjudicatarios";
+import { FichaLicitadores } from "@/components/ficha/ficha-licitadores";
 import { FichaCumplo } from "@/components/ficha/ficha-cumplo";
 import { FichaHistorialPropio } from "@/components/ficha/ficha-historial-propio";
 import { FichaMarco } from "@/components/ficha/ficha-marco";
@@ -119,6 +120,9 @@ export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDe
           <div className={cn(PRINCIPAL, "not-has-[>*>*]:hidden [&>*:last-child]:grow")}>
             <Panel className="empty:hidden">
               <FichaAdjudicatarios licitacion={l} />
+            </Panel>
+            <Panel className="empty:hidden">
+              <FichaLicitadores licitacion={l} />
             </Panel>
             <Panel className="empty:hidden">
               <FichaPuntuacion licitacion={l} />

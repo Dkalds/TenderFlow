@@ -50,6 +50,8 @@ class LicitacionEnPlazo(LicitacionSummary):
     sistema_contratacion: SistemaContratacion | None = None
     #: ``None`` si el anuncio no lo dice claro o manda a leerlo en el pliego.
     admite_prorroga: bool | None = None
+    #: ``None`` si el anuncio no lo dice: no es «sin fondos».
+    fondos_ue: bool | None = None
     duracion_meses: float | None = None
     fecha_inicio: str | None = None
     fecha_fin: str | None = None

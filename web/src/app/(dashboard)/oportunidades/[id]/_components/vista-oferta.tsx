@@ -18,6 +18,7 @@ import { AntesDePresentar } from "./antes-de-presentar";
 import { DiasEnVertical, DibujoDias, Puerto, type Dias } from "./dibujo-dias";
 import { DOS_COLUMNAS, Detalle, Escena, FranjaRio } from "./escena";
 import { useFicha } from "./ficha-contexto";
+import { RevisarDocumento } from "./revisar-documento";
 import { RevisionOferta } from "./revision-oferta";
 
 /** Entregada, ya no hay días que contar: el agua sigue su curso. */
@@ -86,6 +87,13 @@ export function VistaOferta() {
             <AdjuntosPanel pursuitId={pursuit.id} />
           </div>
           <div className="flex min-w-0 flex-col gap-4">
+            <div className={SUPERFICIE_PANEL}>
+              <RevisarDocumento
+                pursuit={pursuit}
+                abierta={abiertas.documento}
+                onAlternar={(abierta) => alternar("documento", abierta)}
+              />
+            </div>
             <div id="ficha-entrega" tabIndex={-1} className={cn(SUPERFICIE_PANEL, "outline-none")}>
               <RevisionOferta
                 pursuit={pursuit}

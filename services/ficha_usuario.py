@@ -242,7 +242,9 @@ def componer_ficha(
         )
     reglas = reglas_que_recibe(user_id)
     activas = sum(1 for regla in reglas if regla["active"])
-    sesiones = list_active_sessions(user_id)
+    # Las caducadas salen si su dispositivo aún recibe avisos, pero no están abiertas.
+    ahora = datetime.now(UTC).isoformat()
+    sesiones = [s for s in list_active_sessions(user_id) if str(s["expires_at"]) > ahora]
     dos_pasos = has_confirmed_totp(user_id)
     desde = (datetime.now(UTC) - timedelta(days=_DIAS_DE_RESUMENES)).isoformat()
     resumenes = [

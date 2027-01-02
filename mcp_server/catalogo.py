@@ -189,6 +189,13 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _LIC,
         "Modificaciones publicadas de cada contrato: motivo, importe y fecha.",
     ),
+    (
+        "licitacion_contacto",
+        _O,
+        _LIC,
+        "Correo y teléfono de contacto del anuncio: pueden ser de una persona y solo los "
+        "enseña la ficha, con sesión.",
+    ),
     ("resoluciones_recurso", _V, _LIC, "Resoluciones de tribunales de recursos contractuales."),
     (
         "source_ingestion_health",
@@ -234,13 +241,15 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "acta_extracciones",
         _V,
         _DOC,
-        "Estado de la lectura del acta de la mesa de cada expediente con oportunidad.",
+        "Estado de la lectura del acta de la mesa de cada expediente adjudicado. Sin fila no se "
+        "ha leído: no quiere decir que no haya acta.",
     ),
     (
         "acta_puntuaciones",
         _V,
         _DOC,
-        "Puntos por licitador, criterio y lote leídos del acta de la mesa, con su cita.",
+        "Quién se presentó a cada lote y con qué puntos, leído del acta de la mesa, con su cita. "
+        "criterio NULL es el total del licitador; esa fila trae lo que ofertó, sin IVA.",
     ),
     # ── Empresas y mercado ─────────────────────────────────────────────────
     ("empresas", _V, _EMP, "Empresas canónicas (NIF y nombre normalizado), con marca UTE y pyme."),
@@ -267,6 +276,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _V,
         _EMP,
         "De quién depende cada organismo comprador: cadena jerárquica, ministerio y sector.",
+    ),
+    (
+        "pago_administraciones",
+        _V,
+        _EMP,
+        "Periodo medio de pago a proveedores de cada administración (Ministerio de Hacienda).",
     ),
     ("organo_review_queue", _C, _EMP, "Cola de revisión de coincidencias dudosas de órganos."),
     # ── Organizaciones y oportunidades ─────────────────────────────────────
@@ -438,6 +453,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
     ("email_eventos", _O, _IDE, "Envíos, rebotes y quejas del correo, para idempotencia y tasa."),
     ("rate_limits", _O, _IDE, "Contadores del limitador de tasa (claves de cliente)."),
     ("sessions", _O, _IDE, "Sesiones de usuario (hash del token): credencial."),
+    (
+        "push_subscriptions",
+        _O,
+        _IDE,
+        "Dispositivos con avisos push (dirección y claves del navegador): credencial.",
+    ),
     ("totp_recovery_codes", _O, _IDE, "Códigos de recuperación TOTP: credencial."),
     ("totp_secrets", _O, _IDE, "Secretos TOTP: credencial."),
     (
@@ -746,8 +767,9 @@ _COLUMNAS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ),
         # La pantalla promete «solo los ve tu organización». El de un documento
         # copiado de la biblioteca identifica a personas, como en `organization_documents`.
-        # `index_error` cita el nombre de los ficheros que van dentro de un ZIP.
-        ("filename", "index_error"),
+        # `index_error` cita el nombre de los ficheros que van dentro de un ZIP, y
+        # `revision_json`, frases literales de la propuesta.
+        ("filename", "index_error", "revision_json"),
     ),
     "radar_dismissals": (
         (
@@ -801,6 +823,8 @@ COLUMNAS_REVISADAS: frozenset[tuple[str, str]] = frozenset(
         ("tecnologias_keywords", "keyword"),
         # Identificador público del organismo en su fuente.
         ("organo_adscripcion", "clave"),
+        # Identificador de la entidad en los ficheros de Hacienda.
+        ("pago_administraciones", "clave"),
         # Clave de deduplicación entre fuentes (texto normalizado del expediente).
         ("licitaciones_duplicados", "clave_match"),
         # Identificador de la modificación en su fuente (árbitro del ON CONFLICT).

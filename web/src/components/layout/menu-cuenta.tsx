@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { AlignJustify, Check, LayoutGrid, LogOut, Moon, Sun } from "lucide-react";
@@ -14,9 +15,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { DisparadorCuenta } from "@/components/layout/menus-diferidos";
 import { useActiveOrganizationId, useOrganizations, useOrganizationStore } from "@/hooks/use-organization";
+import { quienActivoPush, quitarPush } from "@/lib/avisos-push";
 import { useDensity } from "@/lib/density";
 import { ICONO_ESPACIO } from "@/lib/iconos";
 import { cerrarSesion } from "@/lib/reautenticacion";
+
+const PushAlDia = dynamic(() => import("@/components/push-al-dia").then((modulo) => modulo.PushAlDia), { ssr: false });
 
 const IconoEquipo = ICONO_ESPACIO.equipo;
 
@@ -36,6 +40,8 @@ export function MenuCuenta(montaje: MontajeDiferido) {
   const activar = useOrganizationStore((state) => state.setActiveOrganizationId);
 
   const handleLogout = async () => {
+    // La API da de baja el dispositivo con la sesión; aquí también, por si esa petición falla.
+    quitarPush().catch(() => undefined);
     await cerrarSesion("ConsoleRail.logout");
     // Recarga completa a propósito: tira la caché de React Query de la sesión
     // que se cierra y el `SessionProvider` arranca sin cookie.
@@ -112,6 +118,8 @@ export function MenuCuenta(montaje: MontajeDiferido) {
           Cerrar sesión
         </DropdownMenuItem>
       </DropdownMenuContent>
+      {/* Aquí porque llega a todas las pantallas sin contar en su First Load. */}
+      {quienActivoPush() && <PushAlDia />}
     </DropdownMenu>
   );
 }

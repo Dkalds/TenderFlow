@@ -17,6 +17,7 @@ from db.repositories.adjudicaciones import AdjudicacionRepository
 from db.repositories.licitaciones import LicitacionRepository
 from db.repositories.pursuits import (
     PursuitConcurrencyError,
+    PursuitEventRow,
     PursuitRepository,
     PursuitRow,
 )
@@ -39,6 +40,11 @@ from services.pursuits_reglas import PursuitConflictError as PursuitConflictErro
 from services.pursuits_reglas import PursuitNotFoundError as PursuitNotFoundError
 from services.pursuits_reglas import PursuitTransitionError as PursuitTransitionError
 from services.pursuits_reglas import PursuitValidationError as PursuitValidationError
+from services.recurso_adjudicacion import (
+    estado_guardado,
+    perdida_ante_otra,
+    recurso_contra_adjudicacion,
+)
 from shared.dates import a_fecha, hoy_peninsular
 from shared.dto import (
     FilaActaRef,
@@ -53,6 +59,8 @@ from shared.dto import (
     PursuitStatus,
     PursuitSummary,
     PursuitUpdate,
+    RecursoAdjudicacion,
+    RecursoCambio,
 )
 from shared.estados import ESTADOS_CERRADOS
 from shared.events import tipos_de_cambio_pursuit
@@ -270,12 +278,56 @@ def _adjudicacion_detectada(
     )
 
 
+def recurso_de(
+    row: PursuitRow, eventos: Sequence[PursuitEventRow], adjudicada_el: date | None
+) -> RecursoAdjudicacion:
+    """Qué recurso cabe contra la adjudicación de este expediente, con lo que dijo la empresa."""
+    dicho = next(
+        (e["payload"] for e in reversed(eventos) if e["event_type"] == _repo.RECURSO_EVENT_TYPE),
+        None,
+    )
+    licitacion = _lic_repo.get_by_id(str(row["licitacion_id"])) or {}
+    return recurso_contra_adjudicacion(
+        tipo_contrato=licitacion.get("tipo_contrato"),
+        valor_estimado=licitacion.get("valor_estimado"),
+        nuts_code=licitacion.get("nuts_code"),
+        tramitacion=licitacion.get("tramitacion"),
+        sistema_contratacion=licitacion.get("sistema_contratacion"),
+        fondos_codigos=licitacion.get("fondos_codigos"),
+        fuente=licitacion.get("fuente"),
+        adjudicada_el=adjudicada_el,
+        estado=estado_guardado(dicho),
+        hoy=hoy_peninsular(),
+    )
+
+
+def _primera_adjudicacion(adjudicacion: PursuitAdjudicacionDetectada | None) -> date | None:
+    """Desde cuándo pudo empezar a correr el plazo para recurrir; la ficha enseña la última."""
+    adjudicatarios = adjudicacion.adjudicatarios if adjudicacion else []
+    fechas = [a_fecha(a.fecha_adjudicacion) for a in adjudicatarios]
+    hoy = hoy_peninsular()
+    return min((f for f in fechas if f is not None and f <= hoy), default=None)
+
+
 def _detalle(row: PursuitRow, organization_id: int, pursuit_id: int) -> PursuitDetail:
+    eventos = _repo.list_events(organization_id, pursuit_id)
+    adjudicacion = _adjudicacion_detectada(row, organization_id=organization_id)
+    perdida = perdida_ante_otra(
+        str(row["status"]),
+        row.get("outcome_reason_code"),
+        adjudicacion.resultado_sugerido if adjudicacion else None,
+    )
     detalle = PursuitDetail.model_validate(
         {
             **row,
-            "events": _repo.list_events(organization_id, pursuit_id),
-            "adjudicacion": _adjudicacion_detectada(row, organization_id=organization_id),
+            "events": eventos,
+            "adjudicacion": adjudicacion,
+            "limite_lotes": _repo.limite_de_lotes_superado(organization_id, row["licitacion_id"])
+            if row.get("lote_numero") and row["status"] not in _ESTADOS_TERMINALES
+            else None,
+            "recurso_adjudicacion": recurso_de(row, eventos, _primera_adjudicacion(adjudicacion))
+            if perdida
+            else None,
         }
     )
     # La fecha prevista (F4.4) también en el detalle: la fila del repositorio no
@@ -422,22 +474,26 @@ def update_pursuit(
 
         requested = body.model_dump(exclude_unset=True)
         expected_version = int(requested.pop("expected_version", current["version"]))
-        # La fila del acta no es una columna de la oportunidad: va al ledger.
+        # La fila del acta y el recurso no son columnas de la oportunidad: van al ledger.
         requested.pop("fila_acta", None)
-        fila_acta = body.fila_acta
+        requested.pop("recurso", None)
+        fila_acta, recurso = body.fila_acta, body.recurso
         if fila_acta is not None and not validar_fila_acta(
             str(current["licitacion_id"]), fila_acta
         ):
             raise PursuitValidationError("Esa fila no está en el acta leída de este expediente.")
+        if recurso is not None and (recurso.notificada_el or date.min) > hoy_peninsular():
+            raise PursuitValidationError("La fecha de la notificación no puede ser futura.")
         # El sello automático no es un cambio de nadie y no se anota; una fecha
         # corregida a mano mueve un resultado de periodo, y sí.
         sellos = {"decision_at"} | {
             columna for campo, columna in _FECHAS_REALES.items() if requested.get(campo) is None
         }
         changes = _normalize_and_validate_update(current, requested, resolved_id)
-        if fila_acta is not None and not changes:
-            # Solo se confirmó la fila: nada que actualizar, así que la versión no sube.
+        if (fila_acta is not None or recurso is not None) and not changes:
+            # Solo hay algo que anotar: nada que actualizar, así que la versión no sube.
             _anotar_fila_acta(resolved_id, pursuit_id, user_id, fila_acta, idempotency_key)
+            _anotar_recurso(resolved_id, pursuit_id, user_id, recurso, idempotency_key)
             return _detalle(current, resolved_id, pursuit_id)
         event_payload = {
             "changes": {
@@ -462,8 +518,8 @@ def update_pursuit(
             raise PursuitConflictError(str(exc)) from exc
         if updated is None:
             raise PursuitNotFoundError("Oportunidad no encontrada.")
-        if fila_acta is not None:
-            _anotar_fila_acta(resolved_id, pursuit_id, user_id, fila_acta, idempotency_key)
+        _anotar_fila_acta(resolved_id, pursuit_id, user_id, fila_acta, idempotency_key)
+        _anotar_recurso(resolved_id, pursuit_id, user_id, recurso, idempotency_key)
         if tipos_de_cambio_pursuit(current, changes):
             # Una pasada reparte también el `pursuit.assigned` del mismo cambio.
             solicitar_despacho_de_eventos("pursuit.state_changed")
@@ -482,7 +538,7 @@ def _anotar_fila_acta(
     organization_id: int,
     pursuit_id: int,
     user_id: int,
-    fila_acta: FilaActaRef,
+    fila_acta: FilaActaRef | None,
     idempotency_key: str | None,
 ) -> None:
     """Deja en el ledger la fila del acta que la persona confirma como suya.
@@ -493,12 +549,33 @@ def _anotar_fila_acta(
     ``pursuit.updated`` con la clave tal cual, y el índice único es por
     ``(pursuit_id, idempotency_key)``: repetir la petición no anota otra fila.
     """
+    if fila_acta is None:
+        return
     _repo.append_fila_acta_event(
         organization_id=organization_id,
         pursuit_id=pursuit_id,
         actor_user_id=user_id,
         payload=fila_acta.model_dump(),
         idempotency_key=f"{idempotency_key}:fila_acta" if idempotency_key else None,
+    )
+
+
+def _anotar_recurso(
+    organization_id: int,
+    pursuit_id: int,
+    user_id: int,
+    recurso: RecursoCambio | None,
+    idempotency_key: str | None,
+) -> None:
+    """Deja en el ledger cuándo notificaron la adjudicación y si se descarta recurrir."""
+    if recurso is None:
+        return
+    _repo.append_recurso_event(
+        organization_id=organization_id,
+        pursuit_id=pursuit_id,
+        actor_user_id=user_id,
+        payload=recurso.model_dump(mode="json"),
+        idempotency_key=f"{idempotency_key}:recurso" if idempotency_key else None,
     )
 
 

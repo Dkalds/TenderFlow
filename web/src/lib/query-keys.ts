@@ -89,6 +89,8 @@ export const licitacionKeys = {
   historialPropio: (id: string) => ["licitacion", id, "historial-propio"] as const,
   /** `GET /licitaciones/{id}/marco`. */
   marco: (id: string) => ["licitacion", id, "marco"] as const,
+  /** `GET /licitaciones/{id}/licitadores`. */
+  licitadores: (id: string) => ["licitacion", id, "licitadores"] as const,
 };
 
 export const licitacionesKeys = {
@@ -262,6 +264,9 @@ export const radarKeys = {
     visibles: readonly string[],
     tecnologia: string | null = null,
   ) => ["radar", "scoring", organizationId, segmento, visibles, tecnologia] as const,
+  // También de `scoring`: guardar el perfil o el NIF cambia qué contratos entran.
+  subcontratas: (organizationId: OrganizacionDeClave, limite: number) =>
+    ["radar", "scoring", organizationId, "subcontratas", limite] as const,
   dismissals: ["radar", "dismissals"] as const,
   descartes: (organizationId: OrganizacionDeClave) => ["radar", "dismissals", organizationId] as const,
   proximas: (limite: number) => ["radar", "proximas", limite] as const,

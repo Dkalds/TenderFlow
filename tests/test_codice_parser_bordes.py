@@ -366,6 +366,27 @@ def test_lo_que_publica_codice_manda_sobre_el_summary(parse: _Parser) -> None:
     assert (lic.prorroga_descripcion, lic.url) == ("Un año más", "https://example.com/e1")
 
 
+@pytest.mark.parametrize(
+    ("porcentaje", "texto", "esperado"),
+    [
+        ("40", "Ver la cláusula 12\n  del PCAP", "40 %. Ver la cláusula 12 del PCAP"),
+        ("12.5", "", "12,5 %"),
+        ("", "Se admite", "Se admite"),
+        ("", "", None),
+    ],
+)
+def test_lo_que_dice_de_subcontratar(porcentaje: str, texto: str, esperado: str | None) -> None:
+    lic = parse_entry_unfiltered(
+        entry(
+            f"<cac:TenderingTerms><cac:AllowedSubcontractTerms><cbc:Rate>{porcentaje}</cbc:Rate>"
+            f"<cbc:Description>{texto}</cbc:Description>"
+            "</cac:AllowedSubcontractTerms></cac:TenderingTerms>"
+        )
+    )
+
+    assert lic is not None and lic.subcontratacion == esperado
+
+
 @LOS_DOS_PARSERS
 def test_sin_codice_vale_el_summary(parse: _Parser) -> None:
     lic = parse(entry(None, summary=_SUMMARY))

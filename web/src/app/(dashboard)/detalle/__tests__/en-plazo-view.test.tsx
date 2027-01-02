@@ -700,6 +700,7 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
       pliegos: "Leídos",
       duracion: "24 meses",
       prorroga: "Prorrogable",
+      fondos: "Con fondos europeos",
     });
     const falta = Object.fromEntries(COLUMNAS.map((columna, i) => [columna, celdas(OFIMATICA)[i]]));
     expect(falta).toMatchObject({
@@ -708,6 +709,7 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
       inicio: "Sin fecha",
       duracion: "Sin dato",
       prorroga: "Sin dato de prórroga",
+      fondos: "Sin dato de fondos europeos",
       certificaciones: "Sin pliego leído",
     });
   });

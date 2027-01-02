@@ -271,6 +271,15 @@ describe("FichaRequisitos", () => {
 });
 
 describe("FichaRequisitos · lotes", () => {
+  it("dice a cuántos lotes te puedes presentar, junto a ellos", async () => {
+    pintarRequisitos(SIN_FICHA, {
+      lotes: [{ numero: "1" }, { numero: "2" }, { numero: "3" }] as LicitacionDetail["lotes"],
+      max_lotes_oferta: 2,
+    });
+    const lotes = await apartado("Lotes");
+    expect(await within(lotes).findByText("Puedes presentarte a 2 de los 3 lotes.")).toBeInTheDocument();
+  });
+
   it("si el pliego divide en lotes lo que el anuncio no, enseña los del pliego, también sin número", async () => {
     pintarRequisitos(
       ficha("extracted", {

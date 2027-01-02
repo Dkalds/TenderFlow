@@ -16,6 +16,7 @@ import { FichaCifras } from "@/components/ficha/ficha-cifras";
 import { FichaCampos } from "@/components/ficha/ficha-campos";
 import { FichaCumplo } from "@/components/ficha/ficha-cumplo";
 import { FichaAdjudicatarios } from "@/components/ficha/ficha-adjudicatarios";
+import { FichaLicitadores } from "@/components/ficha/ficha-licitadores";
 import { FichaHistorialPropio } from "@/components/ficha/ficha-historial-propio";
 import { FichaMarco } from "@/components/ficha/ficha-marco";
 import { FichaModificaciones } from "@/components/ficha/ficha-modificaciones";
@@ -207,6 +208,7 @@ export function DetailInspector({
           {tab === "resumen" && (
             <Secciones>
               <FichaAdjudicatarios licitacion={l} />
+              <FichaLicitadores licitacion={l} />
               <FichaPuntuacion licitacion={l} />
               <FichaCronologia licitacion={l} />
               {/* Sin modificaciones publicadas ni dato del órgano no pinta nada. */}

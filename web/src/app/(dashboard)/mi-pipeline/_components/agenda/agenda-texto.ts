@@ -109,6 +109,8 @@ export function tipoDeFecha(item: PipelineAgendaItem): string {
       return "Ventana de relicitación";
     case "hito_pliego":
       return "Plazo del pliego";
+    case "plazo_legal":
+      return "Plazo legal";
     default:
       // `due_kind` es opcional en el contrato (los clientes viejos construyen
       // items sin él): se cae al `kind`, que siempre viene.

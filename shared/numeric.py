@@ -132,10 +132,20 @@ def _numero_es(crudo: str) -> float:
     return float(crudo)
 
 
+def importes_con_posicion(texto: str) -> list[tuple[float, int, int]]:
+    """``(importe, desde, hasta)`` de cada importe en euros del texto, en su orden."""
+    # `sin_apostrofos` cambia un signo por otro: las posiciones son las del original.
+    leidos = _IMPORTE_EN_TEXTO_RE.finditer(sin_apostrofos(texto))
+    return [
+        (importe, m.start(), m.end())
+        for m in leidos
+        if (importe := _numero_es(m.group(1))) < TOPE_NUMERO
+    ]
+
+
 def importes_en_texto(texto: str) -> list[float]:
     """Los importes en euros que cita un texto, en el orden en que aparecen."""
-    leidos = _IMPORTE_EN_TEXTO_RE.finditer(sin_apostrofos(texto))
-    return [i for m in leidos if (i := _numero_es(m.group(1))) < TOPE_NUMERO]
+    return [importe for importe, _, _ in importes_con_posicion(texto)]
 
 
 _SEPARADORES_ES = str.maketrans(",.", ".,")
