@@ -148,7 +148,8 @@ function Detalle({
   }
   return (
     <>
-      <ModeloDelPliego documento={data} licitacionId={licitacionId} />
+      {/* El acceso al expediente se pide después de adjudicar: el pliego no trae modelo. */}
+      {plantilla !== "acceso_expediente" && <ModeloDelPliego documento={data} licitacionId={licitacionId} />}
       {plantilla === "oferta_economica" && (
         <Field
           label="Tipo de IVA (%)"

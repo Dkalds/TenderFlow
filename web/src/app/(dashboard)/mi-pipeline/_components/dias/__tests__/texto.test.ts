@@ -49,6 +49,12 @@ describe("titularDe", () => {
     [[tarea(0), tarea(0), tarea(-1)], "Hoy, dos tareas y una atrasada.", "En siete días no cierra ninguna."],
     [[tarea(-1)], "Hoy, una tarea atrasada.", "En siete días no cierra ninguna."],
     [[plazo(0), item(3)], "Hoy, un plazo del pliego.", "En siete días cierra una licitación."],
+    // El de recurrir lo da la ley, no el pliego.
+    [
+      [plazo(0), item(0, { kind: "hito", due_kind: "plazo_legal", cuenta_en: [] })],
+      "Hoy, dos plazos.",
+      "En siete días no cierra ninguna.",
+    ],
     [[item(0), tarea(0)], "Hoy cierra una licitación. Una tarea.", "En siete días no cierra ninguna más."],
     [[item(0), sinDecidir(0), item(2)], "Hoy cierran dos licitaciones.", "En siete días cierra otra."],
     [[item(0), item(2), item(3)], "Hoy cierra una licitación.", "En siete días cierran otras dos."],

@@ -76,6 +76,8 @@ def get_agenda(
       (``hito_pliego``): fin de consultas, visita, garantía definitiva… Su
       fecha es la escrita o la calculada, y ``hito.origen_fecha`` dice cuál;
       sin ninguna, la fila va junto a su oportunidad con el texto del pliego.
+      También los que da la ley (``plazo_legal``): recurrir la adjudicación de
+      una oportunidad perdida y el preaviso de la prórroga de un contrato ganado.
     - ``tarea``: cada tarea abierta de un pursuit abierto, con su vencimiento
       (``accion``). Un pursuit con ``next_action`` manual y sin tareas emite
       también una, con ``tarea_id`` NULL: es la próxima acción que se edita

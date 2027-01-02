@@ -56,6 +56,7 @@ class ContratoCarteraRow(FilaCartera):
     cpv: str | None
     ccaa: str | None
     url: str | None
+    prorroga_descripcion: str | None
 
 
 class FuenteGanadaRow(TypedDict):
@@ -120,7 +121,7 @@ class CarteraRepository:
                 "       c.importe_adjudicado, c.prorrogas_aplicadas, "
                 "       c.renovacion_pursuit_id, c.created_at, c.updated_at, "
                 "       l.titulo, l.organo_contratacion, l.tecnologia, l.cpv, "
-                "       l.ccaa, l.url "
+                "       l.ccaa, l.url, l.prorroga_descripcion "
                 "FROM contratos_cartera c "
                 "JOIN licitaciones l ON l.id_externo = c.licitacion_id "
                 "WHERE c.organization_id = %s "

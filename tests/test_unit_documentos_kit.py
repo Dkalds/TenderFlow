@@ -19,9 +19,9 @@ from scraper._document_extractors import _extract_docx_paginas
 from services import documentos_kit
 from services.documentos_kit import modelos_del_pliego
 from services.docx_minimo import componer_docx
-from services.kit_presentacion import TipoPlantilla, plantilla_de
-from services.plantillas_kit import DatosDocumento, redactar
-from shared.dto import DatosLicitador
+from services.kit_presentacion import plantilla_de
+from services.plantillas_kit import DatosDocumento, TipoDocumento, redactar
+from shared.dto import DatosLicitador, RecursoAdjudicacion
 
 _VACIO = DatosDocumento(
     licitacion_id="EXP-1",
@@ -81,14 +81,14 @@ _COMPLETO = replace(
     },
     solvencia_economica=["«Volumen anual de 300.000 €» [PCAP.pdf p. 12]"],
 )
-_PLANTILLAS = get_args(TipoPlantilla)
+_DOCUMENTOS = get_args(TipoDocumento)
 
 
-def _docx(plantilla: TipoPlantilla, datos: DatosDocumento) -> bytes:
+def _docx(plantilla: TipoDocumento, datos: DatosDocumento) -> bytes:
     return componer_docx(redactar(plantilla, datos).cuerpo, titulo="t")
 
 
-def _texto(plantilla: TipoPlantilla, datos: DatosDocumento) -> str:
+def _texto(plantilla: TipoDocumento, datos: DatosDocumento) -> str:
     return "\n".join(_extract_docx_paginas(_docx(plantilla, datos)))
 
 
@@ -112,10 +112,10 @@ def test_que_plantilla_toca_a_cada_documento(nombre: str, esperada: str | None) 
     assert plantilla_de(nombre) == esperada
 
 
-@pytest.mark.parametrize("plantilla", _PLANTILLAS)
+@pytest.mark.parametrize("plantilla", _DOCUMENTOS)
 @pytest.mark.parametrize("datos", [_VACIO, _COMPLETO], ids=["vacio", "completo"])
 def test_la_lista_de_huecos_es_la_del_documento(
-    plantilla: TipoPlantilla, datos: DatosDocumento
+    plantilla: TipoDocumento, datos: DatosDocumento
 ) -> None:
     """Lo que la pantalla promete que falta es exactamente lo que sale marcado."""
     marcados = set(re.findall(r"\[Completar: ([^\]]*)\]", _texto(plantilla, datos)))
@@ -124,8 +124,8 @@ def test_la_lista_de_huecos_es_la_del_documento(
     assert len(huecos) == len(marcados)
 
 
-@pytest.mark.parametrize("plantilla", _PLANTILLAS)
-def test_es_un_docx_valido_con_los_huecos_resaltados(plantilla: TipoPlantilla) -> None:
+@pytest.mark.parametrize("plantilla", _DOCUMENTOS)
+def test_es_un_docx_valido_con_los_huecos_resaltados(plantilla: TipoDocumento) -> None:
     with zipfile.ZipFile(io.BytesIO(_docx(plantilla, _VACIO))) as archivo:
         for nombre in archivo.namelist():
             ET.fromstring(archivo.read(nombre))  # noqa: S314 -- XML propio
@@ -138,10 +138,47 @@ def test_es_un_docx_valido_con_los_huecos_resaltados(plantilla: TipoPlantilla) -
     assert len(resaltados) == documento.count("[Completar: ")
 
 
-@pytest.mark.parametrize("plantilla", ["declaracion_responsable", "oferta_economica"])
-def test_el_dni_nunca_se_da_por_sabido(plantilla: TipoPlantilla) -> None:
+@pytest.mark.parametrize(
+    "plantilla", ["declaracion_responsable", "oferta_economica", "acceso_expediente"]
+)
+def test_el_dni_nunca_se_da_por_sabido(plantilla: TipoDocumento) -> None:
     pide_dni = [h for h in redactar(plantilla, _COMPLETO).huecos if "DNI" in h.campo]
     assert [h.donde for h in pide_dni] == ["documento"]
+
+
+@pytest.mark.parametrize(
+    ("clase", "lcsp", "interesado"),
+    [
+        ("especial", True, False),
+        ("ordinario", False, True),
+        ("foral", False, True),
+        ("sin_determinar", True, True),
+    ],
+)
+def test_la_solicitud_de_acceso_cita_el_articulo_que_la_ampara(
+    clase: str, lcsp: bool, interesado: bool
+) -> None:
+    """CU-57 — artículos 52 de la LCSP y 53.1.a de la Ley 39/2015, consultados el 2027-01-02."""
+    recurso = RecursoAdjudicacion.model_validate(
+        {
+            "clase": clase,
+            "nombre": "x",
+            "explicacion": "x",
+            "base_legal": "x",
+            "acceso": "x",
+            "notificada_el": date(2026, 9, 28),
+        }
+    )
+    datos = replace(_COMPLETO, licitacion_id="placsp:L01280796:EXP-1", recurso=recurso)
+    texto = _texto("acceso_expediente", datos)
+    assert ("artículo 52 de la Ley 9/2017" in texto) is lcsp
+    # Los cinco días los da el artículo 52: sin él no se piden.
+    assert ("cinco días hábiles" in texto) is lcsp
+    assert ("artículo 53.1.a de la Ley 39/2015" in texto) is interesado
+    assert "Que el 28/09/2026 se le notificó" in texto
+    # El número que entiende el órgano, no la clave interna.
+    assert "expediente EXP-1, Lote 2 — Licencias" in texto
+    assert "placsp" not in texto
 
 
 # Anexo 2 del Reglamento de Ejecución (UE) 2016/7, DO L 3 de 6.1.2016, pp. 22-34,

@@ -26,6 +26,11 @@ const AdjudicacionDetectada = dynamic(
   { loading: () => <PanelLoading height={140} /> },
 );
 
+const RecursoAdjudicacion = dynamic(
+  () => import("@/components/pursuits/recurso-adjudicacion").then((modulo) => modulo.RecursoAdjudicacion),
+  { loading: () => <PanelLoading height={260} /> },
+);
+
 /** Aquí el río no mide nada: es el camino. */
 const CAMINO = perfilDe(() => 36);
 
@@ -98,6 +103,9 @@ export function VistaResumen() {
         {pursuit.limite_lotes ? <LotesDeMas {...pursuit.limite_lotes} /> : null}
         {/* Solo cuando la ingesta ya conoce una adjudicación de este expediente. */}
         {pursuit.adjudicacion ? <AdjudicacionDetectada pursuit={pursuit} /> : null}
+        {pursuit.recurso_adjudicacion ? (
+          <RecursoAdjudicacion pursuit={pursuit} recurso={pursuit.recurso_adjudicacion} />
+        ) : null}
         <div className={DOS_COLUMNAS}>{decidiendo ? bloques.toReversed() : bloques}</div>
       </Detalle>
     </>

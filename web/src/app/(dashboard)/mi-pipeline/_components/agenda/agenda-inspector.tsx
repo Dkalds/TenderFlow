@@ -149,8 +149,17 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
 
           {item.hito && (
             <div>
-              <SectionTitle>Lo que dice el pliego</SectionTitle>
-              <blockquote className="text-tf-body">«{item.hito.texto}»</blockquote>
+              {item.due_kind === "plazo_legal" ? (
+                <>
+                  <SectionTitle>Qué significa</SectionTitle>
+                  <p className="text-tf-body">{item.hito.texto}</p>
+                </>
+              ) : (
+                <>
+                  <SectionTitle>Lo que dice el pliego</SectionTitle>
+                  <blockquote className="text-tf-body">«{item.hito.texto}»</blockquote>
+                </>
+              )}
               <p className="text-tf-micro text-muted-foreground mt-1.5">
                 {item.hito.explicacion ?? (item.hito.origen_fecha === "leida" ? "Fecha escrita en el pliego." : "")}
                 {item.hito.cita ? ` Página ${item.hito.cita.page_number}.` : ""}

@@ -35,6 +35,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from db.contrato_eventos import eventos_de_licitacion
 from db.repositories.cartera import CarteraRepository, FilaCartera, FuenteGanadaRow
 from observability.logging import get_logger
+from services.preaviso_prorroga import PreavisoProrroga, clausulas_de_prorroga, preaviso_de
 from shared.dates import a_fecha, hoy_peninsular, to_iso_date
 from shared.duracion import meses_de
 
@@ -88,6 +89,9 @@ class ContratoCartera(BaseModel):
     #: `None` sin fecha de fin: **no se inventa**.
     relicitacion_desde: str | None = None
     relicitacion_hasta: str | None = None
+    #: Hasta cuándo el aviso de prórroga obliga a la empresa. `None` si no
+    #: consta que haya prórroga, si no hay fecha de fin o si ya acabó.
+    preaviso_prorroga: PreavisoProrroga | None = None
 
 
 def _desplazar_meses(fecha: date, meses: int) -> date:
@@ -201,9 +205,18 @@ def _meses_hasta(fecha_fin: object) -> int | None:
 
 
 def listar_cartera(organization_id: int) -> list[ContratoCartera]:
-    """La cartera de una organización, con ventana y meses restantes."""
+    """La cartera de una organización, con ventana, meses restantes y preaviso de prórroga."""
     contratos: list[ContratoCartera] = []
-    for fila in _repo.list_for_organization(organization_id):
+    filas = _repo.list_for_organization(organization_id)
+    hoy = hoy_peninsular()
+    clausulas = clausulas_de_prorroga(
+        {
+            fila["licitacion_id"]: fila.get("prorroga_descripcion")
+            for fila in filas
+            if (a_fecha(fila.get("fecha_fin_efectiva")) or date.min) >= hoy
+        }
+    )
+    for fila in filas:
         desde, hasta = ventana_relicitacion(fila.get("fecha_fin_efectiva"))
         contratos.append(
             ContratoCartera.model_validate(
@@ -212,6 +225,15 @@ def listar_cartera(organization_id: int) -> list[ContratoCartera]:
                     "meses_restantes": _meses_hasta(fila.get("fecha_fin_efectiva")),
                     "relicitacion_desde": desde,
                     "relicitacion_hasta": hasta,
+                    "preaviso_prorroga": preaviso_de(
+                        clausulas.get(fila["licitacion_id"]),
+                        fecha_inicio=fila.get("fecha_inicio"),
+                        fecha_fin=fila.get("fecha_fin_efectiva"),
+                        fecha_fin_origen=fila.get("fecha_fin_origen"),
+                        prorrogas_aplicadas=fila.get("prorrogas_aplicadas") or 0,
+                        ccaa=fila.get("ccaa"),
+                        hoy=hoy,
+                    ),
                 }
             )
         )

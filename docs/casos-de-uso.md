@@ -1126,6 +1126,32 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Sin contratos parecidos suficientes no hay estimación, y el expediente no casa. Un
   negociado sin publicidad tampoco: ahí el órgano invita a quien elige.
 
+### CU-57 — Saber qué hacer al perder
+
+- **Quién:** quien lleva la oportunidad; con lectura, solo se consulta. **Dónde:**
+  «Recurrir la adjudicación», en el Resumen de la oportunidad.
+- Sale al cerrarla como perdida ante otra empresa, o en cuanto la adjudicación
+  publicada es de otra. Si quedó desierta o no se presentó, no.
+- Dice qué recurso cabe contra la adjudicación, por qué, hasta qué día y con qué
+  artículos. Si con lo publicado no se sabe, lo dice y cuenta el plazo más corto.
+- El plazo cuenta desde la notificación, y esa fecha la pone la empresa. Hasta
+  entonces es una estimación desde la adjudicación publicada, y así se ve.
+- Descarga en Word la solicitud de acceso al expediente, rellena con los datos de la
+  empresa, del órgano y del expediente. Outvey no la envía.
+- El plazo sale en la agenda, avisa como los del pliego (CU-42) y entra en el
+  calendario. Con «No vamos a recurrir» deja de salir, y se puede volver atrás.
+
+### CU-58 — Saber hasta cuándo te pueden imponer una prórroga
+
+- **Quién:** quien ejecuta el contrato. **Dónde:** Oportunidades › Contratos, en la
+  ficha del contrato, y Agenda.
+- Ve el último día en que el órgano puede avisar de la prórroga para que obligue, y
+  qué pasa si avisa antes y si no: dos meses antes del fin, o lo que pida el pliego si
+  es más.
+- Ve de dónde sale la prórroga, con su página del pliego, y cuándo no vale la regla.
+- Esa fecha sale en la agenda, avisa y entra en el calendario, hasta que pasa.
+- Si no consta que haya prórroga o cuándo acaba el contrato, no se dice nada.
+
 ### CU-63 — Ver quién se presentó y quién perdió
 
 - **Quién:** comercial, preventa o dirección. **Dónde:** ficha de cualquier licitación
@@ -1221,9 +1247,11 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-54** Ver cómo está el mercado de tu tecnología | [test_escenario_mercado.py](../tests/test_escenario_mercado.py) | — | — |
 | **CU-55** Saber a cuántos lotes ir, si hay fondos europeos y a quién preguntar | [test_escenario_lotes_y_fondos.py](../tests/test_escenario_lotes_y_fondos.py) | — | — |
 | **CU-56** Encontrar las licitaciones con poca competencia y que te avise | [test_escenario_poca_competencia.py](../tests/test_escenario_poca_competencia.py) | — | — |
+| **CU-57** Saber qué hacer al perder | [test_escenario_recurso_y_prorroga.py](../tests/test_escenario_recurso_y_prorroga.py) (x2) | — | [test_unit_documentos_kit.py](../tests/test_unit_documentos_kit.py)<br>[test_unit_recurso_adjudicacion.py](../tests/test_unit_recurso_adjudicacion.py)<br>[agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[recurso-adjudicacion.test.tsx](../web/src/components/pursuits/__tests__/recurso-adjudicacion.test.tsx) |
+| **CU-58** Saber hasta cuándo te pueden imponer una prórroga | [test_escenario_recurso_y_prorroga.py](../tests/test_escenario_recurso_y_prorroga.py) | — | [test_unit_preaviso_prorroga.py](../tests/test_unit_preaviso_prorroga.py)<br>[cartera-view.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/cartera-view.test.tsx) |
 | **CU-63** Ver quién se presentó y quién perdió | [test_escenario_licitadores.py](../tests/test_escenario_licitadores.py) (x2) | — | [ficha-licitadores.test.tsx](../web/src/components/ficha/__tests__/ficha-licitadores.test.tsx) |
 | **CU-64** Revisar un documento de la oferta antes de presentarlo | [test_escenario_revision_documento.py](../tests/test_escenario_revision_documento.py) | — | [test_unit_revision_oferta.py](../tests/test_unit_revision_oferta.py)<br>[oferta.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/oferta.test.tsx) |
 
-**58 casos**, 58 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**60 casos**, 60 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

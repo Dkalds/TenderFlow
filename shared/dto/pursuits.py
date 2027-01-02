@@ -209,6 +209,51 @@ class FilaActaRef(BaseModel):
     licitador_normalizado: str = Field(min_length=1, max_length=300)
 
 
+class RecursoCambio(BaseModel):
+    """Lo que la empresa decide sobre recurrir. Sustituye entero a lo anterior."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: Cuándo notificó el órgano la adjudicación. ``None``: aún no lo ha dicho.
+    notificada_el: date | None = None
+    #: «No vamos a recurrir»: el plazo deja de salir en la agenda y de avisar.
+    descartado: bool = False
+
+
+#: ``sin_determinar``: falta un dato para saber si cabe el recurso especial.
+#: ``foral``: Navarra tiene su propia reclamación, que no se calcula.
+ClaseRecurso = Literal["especial", "ordinario", "sin_determinar", "foral"]
+
+
+class RecursoAdjudicacion(BaseModel):
+    """Qué recurso cabe contra la adjudicación y hasta qué día.
+
+    Lo calcula ``services/recurso_adjudicacion.py``. ``estimado`` es que se
+    cuenta desde la fecha de adjudicación publicada porque la empresa no ha
+    dicho cuándo se la notificaron, que es lo que abre el plazo.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    clase: ClaseRecurso
+    nombre: str
+    explicacion: str
+    base_legal: str
+    #: Cómo pedir ver el expediente antes de decidir.
+    acceso: str
+    #: «15 días hábiles», «un mes».
+    plazo: str | None = None
+    #: Último día para recurrir. ``None`` sin fecha desde la que contar.
+    vence: date | None = None
+    desde: date | None = None
+    estimado: bool = False
+    vencido: bool = False
+    #: La adjudicación publicada, aunque se cuente desde la notificación.
+    fecha_adjudicacion: date | None = None
+    notificada_el: date | None = None
+    descartado: bool = False
+
+
 class PursuitCreate(BaseModel):
     """Convierte una licitación existente en oportunidad colaborativa.
 
@@ -278,6 +323,9 @@ class PursuitUpdate(BaseModel):
     #: ninguna columna de la oportunidad: se anota en el ledger
     #: (``fila_acta_confirmada``) y un PATCH que solo la lleva no sube la versión.
     fila_acta: FilaActaRef | None = None
+    #: La fecha de la notificación de la adjudicación y si se descarta recurrir.
+    #: Va al ledger (``recurso_adjudicacion``) con la misma regla que la fila.
+    recurso: RecursoCambio | None = None
     expected_version: int | None = Field(default=None, ge=1)
 
 
@@ -458,6 +506,9 @@ class PursuitDetail(PursuitSummary):
     adjudicacion: PursuitAdjudicacionDetectada | None = None
     #: Solo en la de un lote, abierta, y si se pasa alguno de los dos límites.
     limite_lotes: LimiteLotesSuperado | None = None
+    #: Solo si se perdió, o si con la oferta presentada el expediente aparece
+    #: adjudicado a otra empresa.
+    recurso_adjudicacion: RecursoAdjudicacion | None = None
 
 
 class PursuitListResponse(BaseModel):
