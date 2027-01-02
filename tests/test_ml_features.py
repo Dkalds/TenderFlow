@@ -74,6 +74,67 @@ def test_hhi_segmento_es_estrictamente_anterior(db):
     assert por_id["L3"]["hhi_segmento"] == pytest.approx(5_000.0)  # 50/50
 
 
+def test_edicion_anterior_es_la_de_titulo_mas_parecido_y_entre_iguales_la_ultima(db):
+    portal = "Mantenimiento del portal web municipal"
+    with db.connect() as c:
+        for lic_id, fecha, adjudicado, titulo in (
+            ("PORTAL_1", "2024-01-10", 90_000, portal),
+            ("PORTAL_2", "2025-01-10", 80_000, portal.upper()),
+            ("SEDE", "2025-03-10", 70_000, "Mantenimiento del portal web y la sede electrónica"),
+            ("PCS", "2025-06-10", 60_000, "Suministro de ordenadores portátiles"),
+            ("PORTAL_3", "2026-01-10", 50_000, portal),
+        ):
+            sembrar_licitacion(c, lic_id, fecha_publicacion=fecha, titulo=titulo)
+            sembrar_adjudicacion(c, lic_id, adjudicado, fecha=fecha)
+
+    edicion = {lic_id: f["baja_edicion_anterior"] for lic_id, f in _features().items()}
+
+    assert edicion["PORTAL_1"] is None  # nunca su propia baja ni una posterior
+    assert edicion["PORTAL_2"] == pytest.approx(0.10)
+    # Ni SEDE, más reciente pero menos parecida, ni la primera edición.
+    assert edicion["PORTAL_3"] == pytest.approx(0.20)
+    # Mismo órgano y CPV, otro objeto: SEDE comparte medio título con PORTAL y no llega a 0,5.
+    assert edicion["SEDE"] is None and edicion["PCS"] is None
+
+
+def test_otro_lote_del_mismo_expediente_no_es_su_edicion_anterior(db):
+    """Publicado tras adjudicarse por partes, el segundo lote veía la baja del primero."""
+    with db.connect() as c:
+        sembrar_licitacion(c, "EXP", fecha_publicacion="2026-03-01")
+        for numero, fecha in (("1", "2026-01-10"), ("2", "2026-02-10")):
+            lote = sembrar_lote(c, "EXP", numero, 50_000, titulo="Licencias")
+            sembrar_adjudicacion(c, "EXP", 40_000, fecha=fecha, lote_id=lote)
+
+    filas = construir_dataset_baja(por_lote=True)
+
+    assert [f.lote_numero for f in filas] == ["1", "2"]
+    assert [f.features["baja_edicion_anterior"] for f in filas] == [None, None]
+
+
+@pytest.mark.parametrize(
+    ("por_lote", "esperadas"),
+    [(False, {None: 0.20}), (True, {"1": 0.10, "2": 0.30})],
+    ids=["agregado", "por_lote"],
+)
+def test_edicion_anterior_llega_al_scoring_y_distingue_lotes(db, por_lote, esperadas):
+    lotes = (("1", "Licencias de ofimática", 45_000), ("2", "Cableado de red", 35_000))
+    with db.connect() as c:
+        sembrar_licitacion(c, "VIEJA", fecha_publicacion="2025-01-10", titulo="Servicios TIC")
+        sembrar_licitacion(
+            c, "NUEVA", fecha_publicacion="2026-05-01", titulo="Servicios TIC", estado="PUB"
+        )
+        for numero, titulo, adjudicado in lotes:
+            lote = sembrar_lote(c, "VIEJA", numero, 50_000, titulo=titulo)
+            sembrar_adjudicacion(c, "VIEJA", adjudicado, fecha="2025-02-10", lote_id=lote)
+            sembrar_lote(c, "NUEVA", numero, 50_000, titulo=titulo)
+
+    filas = features_licitaciones_abiertas(ahora="2026-05-10", por_lote=por_lote)
+
+    assert {f.lote_numero: f.features["baja_edicion_anterior"] for f in filas} == pytest.approx(
+        esperadas
+    )
+
+
 # Forma del dataset y features estáticas
 
 
