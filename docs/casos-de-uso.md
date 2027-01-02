@@ -1081,7 +1081,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Escribe el NIF y ve el nombre de la empresa y lo que ha ganado. Hasta que la
   confirma no se crea nada; el nombre se puede cambiar antes, no después.
 - Al confirmarla, la organización nace con ese NIF y, de sus contratos, con sus
-  tecnologías, sus comunidades y sus referencias.
+  tecnologías y sus referencias. Sus comunidades y sus CPV no se guardan: dejarían
+  fuera licitaciones que podría ganar.
 - Si con ese NIF no hay contratos ganados, o no quiere darlo, basta el nombre.
 - Invita ahí mismo a su equipo pegando los correos, o lo deja para luego. Si uno
   falla, dice por qué y se queda para corregirlo.

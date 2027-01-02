@@ -25,13 +25,7 @@ const NIF_IMPORTADO = "A87654321"; // pragma: allowlist secret
 
 function Importar() {
   const importar = useImportarEmpresa();
-  const propuesta = {
-    nif: NIF_IMPORTADO,
-    tecnologias: [],
-    cpvs: [],
-    ccaas: [],
-    referencias: [referencia("SESCAM", 2025)],
-  };
+  const propuesta = { nif: NIF_IMPORTADO, tecnologias: [], referencias: [referencia("SESCAM", 2025)] };
   return <button onClick={() => importar.mutate(propuesta)}>Importar</button>;
 }
 

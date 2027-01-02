@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import type { Schemas } from "@/lib/api-types";
 import { organizationKeys } from "@/lib/query-keys";
+import { toast } from "@/lib/toast";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
 import { escrituras, servir } from "@/test/respuesta-api";
@@ -39,7 +40,7 @@ const CAPACIDAD = {
   referencias: [PREVIA],
 };
 
-const VACIA: PropuestaImportacion = { nif: null, tecnologias: [], cpvs: [], ccaas: [], referencias: [] };
+const VACIA: PropuestaImportacion = { nif: null, tecnologias: [], referencias: [] };
 
 const NIF_PREVIO = { nif: "B12345678", razon_social: "Acme SL", principal: true }; // pragma: allowlist secret
 const RESPUESTAS: Record<string, object> = {
@@ -57,25 +58,16 @@ async function importar(propuesta: Partial<PropuestaImportacion>, cliente = crea
 }
 
 describe("useImportarEmpresa", () => {
-  it("suma tecnologías, CPV y comunidades a las que ya había, y conserva el resto del ámbito", async () => {
-    const escrito = await importar({ tecnologias: ["ORACLE", "SAP"], cpvs: ["48"], ccaas: ["Aragón"] });
-
-    expect(escrito).toEqual([
-      [
-        "PUT",
-        "/api/v1/organizations/7/settings",
-        {
-          tecnologias: ["SAP", "ORACLE"],
-          cpvs: ["72", "48"],
-          ccaas: ["Madrid", "Aragón"],
-          importe_min: 30_000,
-          importe_max: 500_000,
-          procedimientos_excluidos: ["6"],
-          tipos_organo: ["universidad"],
-          datos_licitador: AJUSTES.datos_licitador,
-        },
-      ],
+  it("suma las tecnologías a las que había y no toca nada más del ámbito", async () => {
+    expect(await importar({ tecnologias: ["ORACLE", "SAP"] })).toEqual([
+      ["PUT", "/api/v1/organizations/7/settings", { tecnologias: ["SAP", "ORACLE"] }],
     ]);
+    expect(vi.mocked(toast.success).mock.lastCall?.[1]?.description).toBe("2 tecnologías y alerta diaria lista.");
+  });
+
+  it("sin tecnologías no dice que haya una alerta", async () => {
+    await importar({ nif: "B87654321" }); // pragma: allowlist secret
+    expect(vi.mocked(toast.success).mock.lastCall?.[1]?.description).toBe("NIF B87654321.");
   });
 
   it("añade las referencias nuevas sin perder el resto del perfil de capacidad", async () => {
@@ -160,12 +152,16 @@ describe("construirPropuestaEmpresa", () => {
       nif: "B12345678", // pragma: allowlist secret
       razon_social: "ACME SL",
       tecnologias: ["SAP", "ORACLE"],
-      cpvs: ["72"],
-      ccaas: ["Madrid"],
       referencias: [
         { organo: "AEAT", importe_eur: 90_000, anio: 2026, tecnologia: "SAP", expediente_id: "RECIENTE" },
         { organo: "AEAT", importe_eur: 90_000, anio: 2023, tecnologia: "SAP", expediente_id: "JUSTA" },
       ],
     });
+  });
+
+  it("propone todas sus tecnologías, también pasada la quinta", () => {
+    const siete = ["SAP", "ORACLE", "CRM", "ERP", "GIS", "IBM", "SAGE"];
+    const contratos = siete.map((tecnologia) => ({ ...adjudicacion(tecnologia, "2026-02-01"), tecnologia }));
+    expect(construirPropuestaEmpresa({} as EmpresaRow, contratos).tecnologias).toEqual(siete);
   });
 });

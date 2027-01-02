@@ -40,13 +40,8 @@ describe("una torre por tecnología", () => {
     ]);
   });
 
-  it("caben cinco: las que más", () => {
-    expect(de("A", "B", "C", "D", "E", "F", "F").map(({ tecnologia }) => tecnologia)).toEqual([
-      "F",
-      "A",
-      "B",
-      "C",
-      "D",
-    ]);
+  it("van de más a menos, sin dejarse ninguna", () => {
+    const orden = de("A", "B", "C", "D", "E", "F", "F").map(({ tecnologia }) => tecnologia);
+    expect(orden).toEqual(["F", "A", "B", "C", "D", "E"]);
   });
 });

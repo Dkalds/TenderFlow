@@ -13,6 +13,8 @@ import { Ciudad, Edificio, escalaDe } from "../empresa/ciudad";
 const PIE = "text-tf-body flex h-14 flex-col justify-center pr-2";
 /** Los círculos que caben junto a la ciudad; con más, el último dice cuántas faltan. */
 const CABEN = 4;
+/** Las torres que caben junto al equipo: las de más contratos. */
+const TORRES = 5;
 
 export function Calle({ dia, yo }: { dia: PrimerDiaEnCurso; yo: string }) {
   const { alcance, creada, contratos, invitadas } = dia;
@@ -43,7 +45,9 @@ export function Calle({ dia, yo }: { dia: PrimerDiaEnCurso; yo: string }) {
 /** Una torre por tecnología y una ventana por contrato ganado. */
 function Ganadas({ contratos }: { contratos: PrimerDiaEnCurso["contratos"] }) {
   const ancha = useMediaQuery("(min-width: 48rem)");
-  const torres = torresDe(contratos?.items ?? []).map((torre) => ({ ...torre, fachada: fachadaDe(torre.contratos) }));
+  const torres = torresDe(contratos?.items ?? [])
+    .slice(0, TORRES)
+    .map((torre) => ({ ...torre, fachada: fachadaDe(torre.contratos) }));
   if (!contratos || !torres.length) return <Solares />;
   const escala = escalaDe(
     torres.map(({ fachada }) => fachada),

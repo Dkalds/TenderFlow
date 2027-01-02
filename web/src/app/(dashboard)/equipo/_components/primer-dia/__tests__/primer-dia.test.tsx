@@ -141,7 +141,7 @@ describe("con el NIF", () => {
     await titular("Tu equipo está creado. ¿Con quién trabajas?");
     expect(escrituras(fetchMock)).toEqual([
       ["POST", "/api/v1/organizations", { name: "Acme" }],
-      ["PUT", `${NUEVA}/settings`, expect.objectContaining({ tecnologias: ["SAP", "ORACLE"], ccaas: ["Madrid"] })],
+      ["PUT", `${NUEVA}/settings`, { tecnologias: ["SAP", "ORACLE"] }],
       ["PUT", `${NUEVA}/nifs`, { nifs: [{ nif: NIF, razon_social: "ACME SERVICIOS SL", principal: true }] }],
     ]);
     // El paso nuevo se lleva el foco: el botón pulsado ya no está.

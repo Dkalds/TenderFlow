@@ -111,7 +111,7 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
     ponerAncla("");
     const suyo = empresa
       ? construirPropuestaEmpresa(empresa, contratos?.items ?? [])
-      : { nif, razon_social: nombre, tecnologias: [], cpvs: [], ccaas: [], referencias: [] };
+      : { nif, razon_social: nombre, tecnologias: [], referencias: [] };
     const entro = suyo.nif === null || (await traer(id, suyo));
     setEstado((antes) => (antes.creada === id ? { ...antes, ocupada: false, porTraer: entro ? null : suyo } : antes));
   };

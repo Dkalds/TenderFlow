@@ -8,8 +8,6 @@ type Contrato = Schemas["CompetitiveCompanyAwardDTO"];
 
 /** Los contratos que se piden de una empresa, los últimos: con más, contarlos por tecnología sería a medias. */
 export const TOPE_CONTRATOS = 100;
-/** Las mismas que se importan como ámbito de la empresa (`construirPropuestaEmpresa`). */
-const TOPE_TORRES = 5;
 
 /** El NIF como lo guarda el servidor, o `null` si no puede ser uno. */
 export function nifLimpio(texto: string): string | null {
@@ -46,6 +44,5 @@ export function torresDe(contratos: readonly Contrato[]): Torre[] {
       if (una) cuenta.set(una, (cuenta.get(una) ?? 0) + 1);
   return [...cuenta]
     .map(([tecnologia, veces]) => ({ tecnologia, contratos: veces }))
-    .sort((a, b) => b.contratos - a.contratos)
-    .slice(0, TOPE_TORRES);
+    .sort((a, b) => b.contratos - a.contratos);
 }
