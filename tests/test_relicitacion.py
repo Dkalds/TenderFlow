@@ -322,3 +322,32 @@ def test_guarda_los_vigentes_cuyo_concurso_ya_ha_salido(calcular: Any) -> None:
         "1-A": ConcursoPublicado(licitacion_id="1-B", limite=date(2027, 1, 1)),
         "2-A": ConcursoPublicado(licitacion_id="2-B", limite=date(2026, 11, 30)),
     }
+
+
+@pytest.mark.parametrize(
+    ("acabo_hace", "campos", "se_guarda"),
+    [
+        pytest.param(700, {}, True, id="su_prorroga_de_dos_anos_sigue"),
+        pytest.param(760, {}, False, id="su_prorroga_ya_se_agoto"),
+        pytest.param(700, {"valor_estimado": 100_000.0}, False, id="sin_prorroga"),
+        # Empezó dos años antes de lo que dice su duración: la prórroga ya está gastada.
+        pytest.param(
+            700,
+            {"fecha_inicio": (HOY - timedelta(days=700 + 1100)).isoformat()},
+            False,
+            id="parte_ya_gastada",
+        ),
+    ],
+)
+def test_el_concurso_que_salio_hace_mas_de_un_ano_se_guarda_mientras_quepa_la_prorroga(
+    calcular: Any, acabo_hace: int, campos: dict[str, Any], se_guarda: bool
+) -> None:
+    """Renovaciones sigue enseñando ese contrato, y diría que su concurso no consta."""
+    pareja = _pareja(1, 2, fin=HOY - timedelta(days=acabo_hace), **campos)
+    assert ("1-A" in calcular(pareja).publicados) is se_guarda
+
+
+def test_el_plazo_es_el_dia_peninsular_del_cierre(calcular: Any) -> None:
+    contrato, siguiente = _pareja(1, -2, fin=date(2027, 2, 1))
+    siguiente["fecha_limite"] = "2027-02-28T23:00:00+00:00"
+    assert calcular([contrato, siguiente]).publicados["1-A"].limite == date(2027, 3, 1)

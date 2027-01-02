@@ -35,7 +35,8 @@ export function seEspera(contrato: Relicitacion, hoy = diaISO()): string | null 
   const punto = relicitacionDe(contrato, hoy);
   if (punto === "luego") return `se espera ${haciaCuando(contrato)}`;
   if (punto === "ya") return "se espera ya";
-  return punto === "pasada" ? "aún no ha salido" : null;
+  // Y no «no ha salido»: con otro título, el que saliera no se habría reconocido.
+  return punto === "pasada" ? "no consta todavía" : null;
 }
 
 /** «entre nov 2027 y sep 2028». */
@@ -44,7 +45,8 @@ export const entreCuando = ({ relicitacion_desde: desde, relicitacion_hasta: has
 
 const PRORROGA: Record<NonNullable<Relicitacion["relicitacion_grupo"]>, string> = {
   ninguna: "No le queda prórroga prevista.",
-  parcial: "Admite una prórroga corta.",
+  // El valor estimado cuenta también las modificaciones: por debajo del 60 % puede no haber prórroga.
+  parcial: "Su valor estimado deja margen para una prórroga corta.",
   una: "Admite prórroga.",
   varias: "Admite varias prórrogas.",
   sin_dato: "No consta si admite prórroga.",

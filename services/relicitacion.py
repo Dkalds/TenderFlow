@@ -1,7 +1,8 @@
 """Cuándo se espera el concurso siguiente de un contrato, por lo que pasó con los parecidos.
 
 El valor estimado de un contrato cuenta sus prórrogas y el presupuesto base no, así que
-el cociente dice cuánto puede alargarse. Con ese dato se hacen grupos, y de cada uno se
+el cociente dice cuánto puede alargarse. Cuenta también las modificaciones previstas, que
+por ley no pasan del 20 %: un cociente pequeño puede ser solo eso. Con ese dato se hacen grupos, y de cada uno se
 mira a cuántos meses del fin se publicó el concurso siguiente en los contratos que ya
 volvieron a salir. Medido en producción el 2027-01-02 en 345 contratos de servicios
 informáticos, el error medio pasa de 12,2 meses con la regla de «entre 6 y 3 meses antes
@@ -35,7 +36,7 @@ from services.ml.retencion_labels import (
 from services.ml.titulos import Titulos
 from services.precalculo import Precalculo
 from shared.cpv import cpv4
-from shared.dates import a_fecha, es_fecha_plausible, hoy_peninsular
+from shared.dates import a_fecha, es_fecha_plausible, fecha_de_plazo, hoy_peninsular
 from shared.dto import EstimacionRelicitacion, GrupoProrroga
 from shared.duracion import DIAS_POR_MES
 from shared.sistema_contratacion import BASADOS, MARCOS
@@ -242,6 +243,19 @@ class _Pareja:
         """Meses entre el fin y la publicación del siguiente; negativo si salió antes."""
         return (self.siguiente["publicacion"] - self.fin).days / DIAS_POR_MES
 
+    def cabe_en_prorroga(self, hoy: date) -> bool:
+        """Si aún puede estar prorrogado, como en ``en_prorroga_sql``: Renovaciones lo enseña."""
+        datos = self.contrato
+        base, estimado = datos["importe_base_sin_iva"], datos["valor_estimado"]
+        if self.grupo in ("ninguna", "sin_dato") or not (
+            datos["duracion_meses"] and base and estimado
+        ):
+            return False
+        duracion = float(datos["duracion_meses"]) * DIAS_POR_MES
+        inicio = a_fecha(datos["fecha_inicio"])
+        transcurrido = (hoy - inicio).days if inicio else (hoy - self.fin).days + duracion
+        return transcurrido <= duracion * estimado / base
+
 
 def _parejas(expedientes: Sequence[ExpedienteRow]) -> Iterator[_Pareja]:
     """Empareja cada contrato con el primer concurso posterior del mismo órgano, CPV-4 y objeto.
@@ -331,26 +345,22 @@ def calcular_tabla() -> TablaRelicitacion:
     parejas = list(_parejas(load_expedientes()))
     errores = _errores(parejas)
     margenes: _Margenes = {}
-    if errores is not None:
-        if errores[0] < errores[1]:
-            margenes = _margenes(parejas)
-        else:
-            log.warning(
-                "relicitacion_tabla_no_publicada",
-                error_tabla_meses=errores[0],
-                error_regla_meses=errores[1],
-                casos=len(parejas),
-            )
+    if errores is not None and errores[0] < errores[1]:
+        margenes = _margenes(parejas)
+    else:
+        log.warning("relicitacion_tabla_no_publicada", errores=errores, casos=len(parejas))
 
     publicados: dict[str, ConcursoPublicado] = {}
     for pareja in parejas:
         margen = _margen_de(margenes, pareja.contrato["cpv"], pareja.grupo)
         fechas = _fechas(pareja.fin, margen) if margen is not None else None
         sigue_abierto = fechas is not None and fechas[2] >= hoy
-        if sigue_abierto or pareja.siguiente["publicacion"] >= hoy - _ANTICIPACION:
+        reciente = pareja.siguiente["publicacion"] >= hoy - _ANTICIPACION
+        # Mientras alguna pantalla lo enseñe: sin él, diría que su concurso no consta.
+        if sigue_abierto or reciente or pareja.cabe_en_prorroga(hoy):
             publicados[pareja.contrato["licitacion_id"]] = ConcursoPublicado(
                 licitacion_id=pareja.siguiente["licitacion_id"],
-                limite=a_fecha(pareja.siguiente["fecha_limite"]),
+                limite=fecha_de_plazo(pareja.siguiente["fecha_limite"]),
             )
     return TablaRelicitacion(
         margenes=margenes,
@@ -361,8 +371,10 @@ def calcular_tabla() -> TablaRelicitacion:
     )
 
 
+#: Vale una semana: el patrón no cambia de un día a otro y, sin tabla, los contratos en
+#: prórroga saldrían de la Agenda y de las cifras de Cartera al pararse la ingesta.
 RELICITACION: Precalculo[TablaRelicitacion] = Precalculo(
-    "relicitacion_v1", TypeAdapter(TablaRelicitacion), calcular_tabla
+    "relicitacion_v1", TypeAdapter(TablaRelicitacion), calcular_tabla, caduca_s=7 * 86_400
 )
 
 

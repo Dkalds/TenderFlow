@@ -98,7 +98,7 @@ export function CeldasRenovacion({
                 y que las demás son estimadas lo dice la cabecera de la lista. */}
             {fila.fecha_fin_origen === "real" && <Badge size="sm">publicada</Badge>}
             {enProrroga && (
-              <Pista contenido="Ya acabó, pero su valor estimado cuenta una prórroga que puede seguir en marcha">
+              <Pista contenido="Ya debía haber acabado, pero su valor estimado deja margen para una prórroga que seguiría en marcha">
                 <Badge variant="outline" size="sm">
                   en prórroga
                 </Badge>

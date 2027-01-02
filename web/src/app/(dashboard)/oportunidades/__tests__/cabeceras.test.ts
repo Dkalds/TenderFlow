@@ -188,6 +188,8 @@ describe("Contratos", () => {
     expect(pideRenovacion(PUBLICADO, "2027-03-10")).toBe(true);
     expect(pideRenovacion(PUBLICADO, "2027-03-11")).toBe(false);
     expect(pideRenovacion({ ...PUBLICADO, fecha_fin_efectiva: "2028-01-01" }, "2027-03-11")).toBe(false);
+    // Publicado sin plazo: como en la Agenda, no se sabe si aún se puede ir.
+    expect(pideRenovacion({ ...PUBLICADO, relicitacion_limite: null }, DIA)).toBe(false);
     expect(cabeceraContratos(1, [PUBLICADO], DIA).detalle).toBe(
       "Es de Puertos del Estado. Su nuevo concurso ya ha salido.",
     );
@@ -196,7 +198,7 @@ describe("Contratos", () => {
   it.each<[string, ContratoCartera, string, string | null]>([
     ["por venir", CON_PRORROGA, DIA, "Concurso hacia oct 2027"],
     ["en su margen", PRIMERO, DIA, "Concurso: se espera ya"],
-    ["pasado el margen", PRIMERO, "2026-12-01", "Concurso aún sin salir"],
+    ["pasado el margen", PRIMERO, "2026-12-01", "Concurso: no consta todavía"],
     ["publicado", PUBLICADO, DIA, "Concurso ya publicado"],
     ["preparado", { ...PRIMERO, renovacion_pursuit_id: 8 }, DIA, "Renovación en marcha"],
     ["terminado", PRIMERO, "2027-02-02", null],

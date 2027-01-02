@@ -322,7 +322,8 @@ def en_prorroga_sql(dia: str = "CURRENT_DATE") -> str:
 
     Lo que puede alargarse se cuenta desde el inicio, así que lo ya prorrogado se
     descuenta solo. Los topes son los de ``services.relicitacion.grupo_de``, y un test
-    fija que dicen lo mismo. La primera condición evita calcular lo demás en la mayoría
+    fija que dicen lo mismo. Ni un acuerdo marco ni sus basados entran: su valor estimado
+    es el de todas las compras que salgan de él. La primera condición evita calcular lo demás en la mayoría
     de las filas: sin valor estimado por encima de la base no hay prórroga publicada. El
     ``OFFSET 0`` hace que Postgres calcule la fecha de fin una vez, no donde se nombra.
     """
@@ -330,13 +331,15 @@ def en_prorroga_sql(dia: str = "CURRENT_DATE") -> str:
 (l.valor_estimado > l.importe_base_sin_iva AND EXISTS (
     SELECT 1
     FROM (SELECT ({FECHA_FIN_SQL})::date AS fin, {fecha_sql("l.fecha_inicio")} AS inicio,
-                 {DURACION_MESES_SQL} AS meses,
+                 {DURACION_MESES_SQL} AS meses, l.titulo,
+                 COALESCE(l.sistema_contratacion, 'ninguno') AS sistema,
                  l.valor_estimado / NULLIF(l.importe_base_sin_iva, 0) AS cociente OFFSET 0) vida,
          LATERAL (SELECT vida.meses * vida.cociente
                          - COALESCE((vida.fin - vida.inicio) / 30.4375, vida.meses) AS meses) queda
     WHERE vida.fin < {dia} AND vida.meses BETWEEN 6 AND 60 AND vida.cociente <= 6
       AND round((queda.meses / vida.meses)::numeric, 2) >= 0.15
-      AND queda.meses * 30.4375 >= {dia} - vida.fin
+      AND queda.meses * 30.4375 >= {dia} - vida.fin AND vida.sistema = 'ninguno'
+      AND vida.titulo !~* '\\m(sda|cbam)\\M|sistema din[aáÁ]mico|acuerdo marco|\\mcontratos? (basado|derivado)'
 ))
 """
 

@@ -966,7 +966,7 @@ def vencimientos_con_features(
     """La población de :func:`vencimientos_proximos` con las features del modelo.
 
     Mismas features que el entrenamiento, con el histórico anterior a hoy (al
-    servir no hay fuga: la sucesora aún no existe), desde un índice que recorre
+    servir no hay fuga: lo anterior a hoy ya se sabe), desde un índice que recorre
     el histórico una sola vez (:class:`_IndiceServing`). ``eventos``
     se carga aquí si no se pasa, y solo si hay algún vencimiento que puntuar.
     """

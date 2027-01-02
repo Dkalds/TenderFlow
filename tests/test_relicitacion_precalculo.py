@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
+from db.database import connect
 from db.repositories.relicitacion import load_expedientes
 from scheduler.kpi_precompute import run_kpi_precompute
 from services.relicitacion import RELICITACION, tabla_vigente
@@ -27,6 +28,19 @@ def test_de_los_expedientes_a_la_tabla_guardada(tmp_db) -> None:
     assert margen.n == tabla.casos == CASOS
     assert 10 <= margen.p25 < margen.p50 < margen.p75 <= 12.6
     assert tabla.publicados["A-39"].licitacion_id == "B-39"
+
+
+def test_la_tabla_aguanta_una_semana_sin_ingesta(tmp_db) -> None:
+    """Sin ella, los contratos en prórroga saldrían de la Agenda por una ingesta parada."""
+    sembrar_contratos_que_volvieron_a_salir()
+    run_kpi_precompute()
+    for dias, sirve in ((6, True), (8, False)):
+        with connect() as conn:
+            conn.execute(
+                "UPDATE kpi_snapshots SET computed_at = %s WHERE metrica = %s",
+                ((datetime.now(UTC) - timedelta(days=dias)).isoformat(), RELICITACION.metrica),
+            )
+        assert (tabla_vigente() is not None) is sirve
 
 
 def test_que_expedientes_se_leen(tmp_db) -> None:

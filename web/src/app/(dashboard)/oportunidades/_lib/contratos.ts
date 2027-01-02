@@ -55,7 +55,8 @@ export const haTerminado = (
 export function pideRenovacion(contrato: ContratoCartera, hoy: string): boolean {
   if (contrato.renovacion_pursuit_id != null || haTerminado(contrato, hoy)) return false;
   const { relicitacion_licitacion_id, relicitacion_limite, relicitacion_preparar } = contrato;
-  if (relicitacion_licitacion_id) return !relicitacion_limite || relicitacion_limite >= hoy;
+  // Sin plazo publicado no se sabe si aún se puede ir: la Agenda tampoco lo pide.
+  if (relicitacion_licitacion_id) return relicitacion_limite != null && relicitacion_limite >= hoy;
   return relicitacion_preparar != null && relicitacion_preparar <= hoy;
 }
 
@@ -67,7 +68,7 @@ export function concursoEnCorto(contrato: ContratoCartera, hoy: string): string 
   if (punto === "luego") return `Concurso ${haciaCuando(contrato)}`;
   return (
     punto &&
-    { publicada: "Concurso ya publicado", ya: "Concurso: se espera ya", pasada: "Concurso aún sin salir" }[punto]
+    { publicada: "Concurso ya publicado", ya: "Concurso: se espera ya", pasada: "Concurso: no consta todavía" }[punto]
   );
 }
 

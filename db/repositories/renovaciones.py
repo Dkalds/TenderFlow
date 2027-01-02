@@ -349,7 +349,7 @@ def proximas_renovaciones(
     elif order_by == "importe":
         sql += " ORDER BY a.importe_adjudicado DESC NULLS LAST, fecha_fin_efectiva ASC, a.id ASC"
     else:
-        sql += " ORDER BY fecha_fin_efectiva ASC"
+        sql += " ORDER BY fecha_fin_efectiva ASC, a.id ASC"
     if limit is not None:
         sql += " LIMIT %s OFFSET %s"
         params.extend([max(1, min(int(limit), MAX_LIMIT)), max(0, int(offset))])

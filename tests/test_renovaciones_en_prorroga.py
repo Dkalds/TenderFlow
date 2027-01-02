@@ -37,9 +37,10 @@ def _contrato(id_externo: str, *, acabo_hace: int, **campos: Any) -> None:
         "estado": "ADJ",
         "fecha_inicio": (fin - timedelta(days=730)).isoformat(),
         "fecha_fin": fin.isoformat(),
+        "titulo": "Soporte de la sede electrónica",
         **campos,
     }
-    sembrar_licitacion(id_externo, "Soporte de la sede electrónica", **fila)
+    sembrar_licitacion(id_externo, **fila)
     insertar(
         "adjudicaciones",
         licitacion_id=id_externo,
@@ -81,6 +82,12 @@ _PUBLICADO: dict[str, dict[str, Any]] = {
     "ya-prorrogado": {"fecha_inicio": (HOY - timedelta(days=10 + 4 * 365)).isoformat()},
     "sin-inicio": {"fecha_inicio": None},
     "sin-duracion": {"duracion_valor": None, "duracion_unidad": None},
+    "marco": {"sistema_contratacion": "marco"},
+    "basado": {"sistema_contratacion": "basado_sda"},
+    "sin-sistema": {"sistema_contratacion": "ninguno"},
+    "titulo-marco": {"titulo": "ACUERDO MARCO de soporte"},
+    "titulo-sda": {"titulo": "Soporte en el SISTEMA DINÁMICO de adquisición"},
+    "titulo-basado": {"titulo": "Contrato basado en el lote 2"},
 }
 
 
@@ -107,6 +114,7 @@ def test_el_sql_y_la_estimacion_entienden_lo_mismo_por_prorroga(tmp_db) -> None:
         "parcial",
         "sin-inicio",
         "sin-duracion",
+        "sin-sistema",
     }
 
 

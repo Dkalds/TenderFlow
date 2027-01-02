@@ -185,3 +185,11 @@ Precisadas al construirlo:
 9. **En Renovaciones, «en prórroga» sale del valor estimado**, no de una prórroga
    publicada, que casi nunca consta. Esos contratos llevan también su riesgo de cambio y
    puntúan con la urgencia al máximo. Los enlaces de los avisos abren la lista sin ellos.
+   Ni los acuerdos marco ni sus basados se marcan.
+10. **El valor estimado cuenta también las modificaciones previstas** (ADR-032), que por ley
+    no pasan del 20 %. Un contrato con poco margen puede tener solo eso: su texto dice que
+    «deja margen para una prórroga corta», no que la admita.
+11. **Pasado el margen se dice «no consta todavía»**, no que no haya salido: un concurso
+    con otro título no se reconoce.
+12. La tabla vale siete días, no las doce horas de los demás precálculos. Sin ella, los
+    contratos en prórroga saldrían de la Agenda y de las cifras de Cartera.
