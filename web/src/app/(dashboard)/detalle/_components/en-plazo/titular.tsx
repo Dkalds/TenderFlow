@@ -128,8 +128,8 @@ export function Titular({ mesa, cuantas, conFicha }: { mesa: Mesa; cuantas: numb
       aria-busy={mesa.cargando || mesa.buscando}
       className={cn(
         "font-display text-tf-title min-w-0 flex-1 basis-96 leading-tight font-semibold outline-none",
-        // Con filtros, en grande no cabrían dos líneas.
-        !lista.length && !conFicha && "md:text-tf-display",
+        // Con filtros, en grande no cabrían dos líneas. Sin ellos, las vistas sueltas le dejan sitio desde 79rem.
+        !lista.length && !conFicha && "md:@max-6xl/banda:text-tf-display @min-[79rem]/banda:text-tf-display",
       )}
     >
       <span className="tf-tnum">{inicio}</span>
