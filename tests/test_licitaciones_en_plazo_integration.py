@@ -18,7 +18,7 @@ from services.analytics.scoring import SENAL_TECNICA, _load_tech_signal
 from services.classification import cpv_nombre
 from services.licitaciones_lista import DE_OTRAS_TABLAS
 from services.precalculo import filas_precalculadas
-from shared.dates import hoy_peninsular
+from shared.dates import hoy_peninsular, inicio_de_dia_de_plazo
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 from tests.ml_comun import registrar_version_de_baja, sembrar_prediccion
 from tests.recorridos import hecho, insertar, sembrar_ficha
@@ -190,6 +190,27 @@ def test_un_sda_no_cierra_el_dia_que_acaba_su_primera_fase(sesion: Sesion) -> No
         sembrar_licitacion(id_externo, "SDA", sistema_contratacion="sda", **campos)
     cierres = {i["id_externo"]: i["fecha_limite"] for i in _items(sesion)}
     assert {i: cierres[i] for i in casos} == {i: cierre for i, (_, cierre) in casos.items()}
+
+
+def test_el_dia_de_cierre_es_el_peninsular_aunque_en_utc_sea_la_vispera(sesion: Sesion) -> None:
+    hoy = hoy_peninsular().isoformat()
+    a_las_0000 = {n: inicio_de_dia_de_plazo(hoy, mas_dias=n) for n in (0, 1)}
+    sda = {"sistema_contratacion": "sda", "fecha_fin": _dia(900)[:10]}
+    sembrar_licitacion("CIERRA-HOY", "SAP", fecha_limite=a_las_0000[0])
+    sembrar_licitacion("CIERRA-MAÑANA", "SAP", fecha_limite=a_las_0000[1])
+    sembrar_licitacion("SDA-MAÑANA", "SDA", fecha_limite=a_las_0000[1], **sda)
+
+    cierres = {i["id_externo"]: i["fecha_limite"] for i in _items(sesion)}
+    assert "CIERRA-HOY" in cierres
+    # Su primera fase aún no ha cerrado: todavía no lleva el fin del sistema.
+    assert cierres["SDA-MAÑANA"] == a_las_0000[1]
+
+    ventana = {"desde": hoy, "hasta": _dia(30)[:10], "solo_abiertas": "true"}
+    calendario = sesion.get("/analytics/calendario/vencimientos", params=ventana).json()
+    dias = {d["fecha"]: d["count"] for d in calendario["dias"]}
+    assert (dias[hoy], dias[_dia(1)[:10]]) == (2, 2)
+    # Con «HOY», y sin las dos de mañana.
+    assert calendario["kpis"]["vencen_hoy"] == 2
 
 
 def test_sin_el_negocio_de_los_marcos_la_lista_se_sirve_igual_y_lo_dice(

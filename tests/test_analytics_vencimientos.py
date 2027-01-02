@@ -262,7 +262,7 @@ def test_lo_que_cierra_a_las_doce_y_media_cae_en_su_dia(tmp_db, monkeypatch, dia
         LicitacionesFilters(),
         desde_iso="2020-01-01",
         sample_limit=1,
-        cierre_desde_iso=dia.isoformat(),
+        en_plazo_iso=dia.isoformat(),
     )
     assert nuevas == res.kpis.en_plazo
 
