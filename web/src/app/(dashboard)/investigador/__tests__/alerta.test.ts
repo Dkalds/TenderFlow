@@ -10,7 +10,7 @@ const alerta = (ficha: Ficha) => alertaDeFicha(ficha, (codigo) => codigo);
 const regla = (ficha: Ficha) => {
   const prefill = new URL(alerta(ficha)!.href, "https://x").searchParams.get("prefill");
   const { frequency: _, ...campos } = prefillToFormState(parsePrefill(prefill));
-  return Object.fromEntries(Object.entries(campos).filter(([, valor]) => valor !== ""));
+  return Object.fromEntries(Object.entries(campos).filter(([, valor]) => valor !== "" && valor !== false));
 };
 
 describe("alertaDeFicha", () => {

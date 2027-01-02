@@ -235,12 +235,14 @@ function trozosDeValores(
     frase.push({ de, union: conUnion.length ? en : "", texto: nombrar([...conUnion, ...sueltos]) });
   }
   if (no.length) {
-    const resto = queda(entrada, cortes[de]);
+    const conDato = no.every((v) => v === SIN_DATO) ? entrada.conDato : undefined;
+    const resto = conDato ?? queda(entrada, cortes[de]);
     const nombres = no.map((v) => {
       const dicho = suelto(entrada, v);
       return dicho ? `«${dicho}»` : decir(v);
     });
-    frase.push({ de, fuera: true, union: resto ? "" : fuera, texto: resto ?? enumerar(nombres, enlace) });
+    const union = conDato ? en : resto ? "" : fuera;
+    frase.push({ de, fuera: true, union, texto: resto ?? enumerar(nombres, enlace) });
   }
   return frase;
 }

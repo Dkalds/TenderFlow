@@ -168,6 +168,7 @@ export function criteriosExtra(regla: Partial<ApiRule>): string {
     regla.cpv && `CPV ${regla.cpv}`,
     ...(regla.cpvs ?? []).map((cpv) => `CPV ${cpv}`),
     regla.max_ofertas_esperadas != null && textoOfertas(regla.max_ofertas_esperadas),
+    regla.solo_relanzadas && "Parece que vuelven a salir",
   ]
     .filter((criterio): criterio is string => Boolean(criterio) && !nombre.includes(String(criterio)))
     .join(", ");

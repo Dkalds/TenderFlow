@@ -56,6 +56,7 @@ parche para eso; el paquete las sustituye:
 - ``relicitacion``: cuándo se espera el concurso siguiente de un contrato.
 - ``historico``: importar las ofertas de años anteriores desde una hoja.
 - ``subcontratas``: contratos grandes de otra empresa, para ofrecerse en ellos.
+- ``sin_adjudicar``: lo que se cerró sin adjudicar y la convocatoria que lo repite.
 
 Este ``__init__`` re-exporta todo lo público, así que **se importa siempre del
 paquete** (``from shared.dto import X``) y nunca del submódulo: dónde vive un
@@ -92,5 +93,6 @@ from shared.dto.publico import *  # noqa: F403
 from shared.dto.pursuits import *  # noqa: F403
 from shared.dto.relicitacion import *  # noqa: F403
 from shared.dto.revision_documento import *  # noqa: F403
+from shared.dto.sin_adjudicar import *  # noqa: F403
 from shared.dto.subcontratas import *  # noqa: F403
 from shared.dto.watchlist import *  # noqa: F403

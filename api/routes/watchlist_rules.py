@@ -189,6 +189,10 @@ class WatchlistRuleBody(BaseModel):
         description="Ofertas que se esperan como mucho, según `/competencia-esperada`. Sin "
         "estimación —poca muestra o negociado sin publicidad— la licitación no casa.",
     )
+    solo_relanzadas: bool = Field(
+        default=False,
+        description="Solo lo que parece volver a sacar un concurso que quedó desierto o se anuló.",
+    )
 
     @model_validator(mode="after")
     def _criterios_posibles(self) -> Self:
@@ -288,6 +292,7 @@ def _rules_with_counts(user_id: int, organization_id: int) -> list[WatchlistRule
             excluir_cpvs=list(r.get("excluir_cpvs") or []),
             webhook_id=r.get("webhook_id"),
             max_ofertas_esperadas=r.get("max_ofertas_esperadas"),
+            solo_relanzadas=bool(r.get("solo_relanzadas")),
         )
         for r in rows_raw
     ]

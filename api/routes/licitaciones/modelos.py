@@ -25,7 +25,12 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from shared.dto import ModificacionesDeLicitacion, PagoAdministracion
+from shared.dto import (
+    ConvocatoriaAnterior,
+    LoteSinAdjudicar,
+    ModificacionesDeLicitacion,
+    PagoAdministracion,
+)
 from shared.identidad_placsp import expediente_natural
 from shared.sistema_contratacion import SistemaContratacion
 
@@ -190,8 +195,14 @@ class LicitacionDetail(LicitacionSummary):
     )
     # El desenlace del expediente. Lista vacía = la ingesta no conoce ninguna
     # adjudicación, que es lo normal mientras está abierto; no significa que se
-    # declarara desierto (eso lo dice `estado`).
+    # declarara desierto (eso lo dice `sin_adjudicar`).
     adjudicatarios: list[AdjudicatarioOut] = Field(default_factory=list)
+    # Lo que se cerró sin que lo ganara nadie, por lote si la fuente lo dice.
+    # Vacío = no consta.
+    sin_adjudicar: list[LoteSinAdjudicar] = Field(default_factory=list)
+    # La convocatoria sin adjudicar que esta parece repetir. Deducida por
+    # nosotros (`services/relanzamientos.py`): quien la enseñe dice «parece».
+    parece_relanzar_a: ConvocatoriaAnterior | None = None
     # v180 — las modificaciones del contrato que publicó el órgano (art. 207.3
     # LCSP), lo que cuesta tras ellas y cuánto amplía el órgano sus contratos.
     # `items` vacío = no se ha publicado ninguna (o la fuente no las trae).

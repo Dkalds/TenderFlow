@@ -513,6 +513,19 @@ _Sin ítems abiertos._
 - **Files de partida:** [scraper/codice_parser.py](../scraper/codice_parser.py), [scraper/connectors/ted.py](../scraper/connectors/ted.py), [runbooks/reingesta-unica-placsp.md](runbooks/reingesta-unica-placsp.md)
 - **Riesgo:** medio — la reingesta toca todo el histórico.
 
+### [P2] Medir el emparejado de segundas convocatorias cuando acaben las relecturas
+- **Estado actual (2027-01-02):** `medir` — Construido (CU-65), nunca corrido en producción. Solo se pudo ensayar en SQL con lo que ya consta: 330 parejas con las anuladas, 11 de ellas entre fuentes distintas. Los desiertos no se guardaban; los traen `relectura-placsp`, `relectura-ted` y `relectura-pscp` ([runbook](runbooks/reprocesos.md#relecturas-de-la-fuente)). Medir cuando acaben los cinco puntos de abajo.
+- **Área:** db/repositories/relanzamientos.py, services/{relanzamientos,watchlist_rules}.py
+- **Problema:** la pareja se deduce por órgano, título y presupuesto. En el ensayo, «resuelta sin adjudicación» hacía de desierta: 330 parejas con las anuladas más 681 con esas. De 161 leídas una a una (114 y 47), 1 era falsa; con los desiertos de verdad no se sabe.
+- **Acceptance criteria**, anotados aquí con fecha:
+  - Filas de `resultados_sin_adjudicar` por fuente y motivo, y parejas de `relanzamientos` por fuente de cada lado.
+  - 50 parejas leídas a mano, con todas las que cruzan fuentes: más de un 5 % falsas pide apretar `services.relanzamientos.misma_compra`.
+  - Parejas que se pierden porque otra fuente publica la anterior sin decir su resultado (0 en 1.010, anuladas y resueltas juntas, el 2027-01-02) o porque la nueva salió antes de acabar el plazo viejo (1).
+  - Cuántas nuevas entraron más de dos días antes de constar el desierto: a esas la regla «solo las que parece que vuelven a salir» las cuenta y no las avisa.
+  - Lo que tarda `candidatas()` (unos 4 s el ensayo con las anuladas; la aplicación corta a los 30 s).
+- **Files de partida:** [db/repositories/relanzamientos.py](../db/repositories/relanzamientos.py), [services/relanzamientos.py](../services/relanzamientos.py)
+- **Riesgo:** bajo — solo lectura.
+
 ### [P2] Harness de agentes: entorno cloud sin producción y allow-list (acción del propietario)
 - **Estado actual (2026-12-30):** `medir` — El entorno cloud «Tenderflow» ya no lleva `ENV` ni ninguna variable de producción (leído ese día), y los seis comandos de solo lectura están en `permissions.allow`. Falta comprobarlo en una sesión remota nueva, porque una abierta conserva las variables con las que arrancó: el primer criterio de abajo. Si se cumple, el ítem se borra.
 - **Área:** entorno cloud de Claude Code (fuera del repo), .claude/settings.json

@@ -196,6 +196,20 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "Correo y teléfono de contacto del anuncio: pueden ser de una persona y solo los "
         "enseña la ficha, con sesión.",
     ),
+    (
+        "resultados_sin_adjudicar",
+        _V,
+        _LIC,
+        "Lo que se cerró sin ganador (desierto, desistimiento, renuncia), por lote si la fuente "
+        "lo dice; lote_numero vacío es el expediente entero. No está en `adjudicaciones`.",
+    ),
+    (
+        "relanzamientos",
+        _V,
+        _LIC,
+        "Licitación que parece la nueva convocatoria de otra que no se adjudicó (anterior_id). "
+        "Deducido por órgano, título, presupuesto y fechas: ninguna fuente publica el enlace.",
+    ),
     ("resoluciones_recurso", _V, _LIC, "Resoluciones de tribunales de recursos contractuales."),
     (
         "source_ingestion_health",

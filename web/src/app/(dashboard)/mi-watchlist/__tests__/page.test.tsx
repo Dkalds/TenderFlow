@@ -305,6 +305,15 @@ describe("Editar regla", { timeout: 20_000 }, () => {
     });
   });
 
+  it("una regla puede pedir solo las que parece que vuelven a salir", async () => {
+    const { dialogo } = await abrirEdicion();
+    fireEvent.click(dialogo.getByRole("combobox", { name: "Segunda convocatoria" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Solo las que lo parecen" }));
+    guardar(dialogo);
+    await waitFor(() => expect(peticiones).toHaveLength(1));
+    expect(peticiones[0]).toMatchObject({ method: "PUT", body: { solo_relanzadas: true } });
+  });
+
   it("al cerrar, el foco vuelve al botón que abrió la hoja", async () => {
     const { editar, dialogo } = await abrirEdicion();
     expect(editar).not.toHaveFocus();

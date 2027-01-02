@@ -535,7 +535,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
         hecha_al_estrenar=1,
         trozo=_lotes,
         regla=("scraper.reproceso_lotes:asignaciones_de_entry",),
-        huella="20854fd104bb2193",  # pragma: allowlist secret
+        huella="9f25b172a074fab5",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="reproceso-ted",
@@ -624,9 +624,10 @@ REPROCESOS: tuple[Reproceso, ...] = (
     ),
     # Las relecturas no tienen regla que vigilar: qué cambio del lector merece volver a
     # leer años de anuncios lo decide quien lo hace, y entonces sube la versión.
+    # Versión 3: lo que se cerró sin adjudicar, que hasta entonces no se guardaba.
     Reproceso(
         nombre="relectura-ted",
-        version=2,
+        version=3,
         hecha_al_estrenar=0,
         trozo=_relectura_ted,
         regla=(),
@@ -653,7 +654,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
     ),
     Reproceso(
         nombre="relectura-placsp",
-        version=2,
+        version=3,
         hecha_al_estrenar=0,
         trozo=_relectura_placsp,
         regla=(),
@@ -663,7 +664,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
     ),
     Reproceso(
         nombre="relectura-pscp",
-        version=2,
+        version=3,
         hecha_al_estrenar=0,
         trozo=_relectura_pscp,
         regla=(),

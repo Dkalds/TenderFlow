@@ -79,6 +79,10 @@ describe("de qué avisa", () => {
     expect(desplegar(["plazo.recordatorio", "watchlist_match"])).toEqual(["plazo.recordatorio", "watchlist_match"]);
     expect(avisosOfrecidos(["plazo.recordatorio", "solicitud_acceso.creada", "*"])).toEqual(["plazo.recordatorio"]);
   });
+
+  it("la segunda convocatoria se deduce, y se dice como tal", () => {
+    expect(deQueAvisa(["licitacion.relanzada"])).toMatch(/^Parece que /);
+  });
 });
 
 describe("qué ha llegado", () => {

@@ -97,6 +97,7 @@ it("hayRegla: una regla pausada también cuenta, porque ya está creada", () => 
     email: null,
     frequency: "daily",
     match_count: 0,
+    solo_relanzadas: false,
     visibility: "private",
   });
   expect(hayRegla([])).toBe(false);

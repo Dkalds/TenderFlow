@@ -24,6 +24,10 @@ export type LicitacionDetail = Schemas["LicitacionDetail"];
 export type Adjudicatario = Schemas["AdjudicatarioOut"];
 /** Un lote del expediente (C1.4), tal como lo devuelve la ficha. */
 export type Lote = Schemas["LoteOut"];
+/** Un lote, o el expediente entero, que nadie ganó: desierto, desistimiento o renuncia. */
+export type LoteSinAdjudicar = Schemas["LoteSinAdjudicar"];
+/** La convocatoria fallida que esta parece volver a sacar. Deducida: ninguna fuente la enlaza. */
+export type ConvocatoriaAnterior = Schemas["ConvocatoriaAnterior"];
 /** `GET /licitaciones/{id}/similares`: predecesor y parecidos, con método y `n`. */
 export type SimilaresResult = Schemas["SimilaresResult"];
 export type HistorialPropio = Schemas["HistorialPropio"];

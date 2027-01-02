@@ -221,6 +221,16 @@ export function RuleFormFields({
         />
       </Field>
 
+      <CampoSelector
+        label="Segunda convocatoria"
+        id={`${idPrefix}-relanzadas`}
+        hint="Las que parecen repetir un concurso desierto o anulado. Así la regla no avisa de contratos que vencen."
+        value={value.solo_relanzadas ? "si" : ""}
+        onValueChange={(v) => onChange({ solo_relanzadas: v === "si" })}
+        sinFiltro="Da igual"
+        opciones={[{ value: "si", label: "Solo las que lo parecen" }]}
+      />
+
       <CampoFrecuencia
         id={`${idPrefix}-frequency`}
         value={value.frequency}

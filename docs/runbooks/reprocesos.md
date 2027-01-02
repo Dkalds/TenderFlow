@@ -118,9 +118,10 @@ Un campo que el lector no guardaba solo llega volviendo a leer el anuncio. Lo ha
   informe mensual.
 - `rehacer` empieza otra vez desde el primer mes. Con `relectura-pscp` solo la deja
   pendiente: corre el sábado, o al lanzar `relectura-pscp.yml`.
-- **Si PSCP republica el dataset entero**, como el 2026-07-13, lanzá `rehacer` con
-  `relectura-pscp`: la ingesta diaria escribe de 200 en 200 expedientes, y uno con sus
-  lotes repartidos entre dos tandas se queda solo con los de la última.
+- **Un lote que PSCP deja de publicar** lo retira `relectura-pscp`, que lee el expediente
+  entero. La ingesta diaria solo sustituye los lotes que le llegan: puede traer unos un día
+  y otros otro. Del ganador que se guardó sin decir su lote solo quita el del mismo NIF; si
+  no lo tiene, sale dos veces hasta esa relectura.
 - Mientras corre PSCP, la ingesta de las 00:23 espera a que acabe. Se corta antes de las
   4 h para no coincidir con dos pasadas: solo cabe una en cola.
 
