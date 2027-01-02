@@ -301,6 +301,40 @@ class TestMergePorLotes:
         ]
 
 
+@pytest.mark.schema_propio  # cambia la función por otra que cuenta
+def test_un_lote_de_scores_deriva_el_resumen_una_sola_vez(repo: Any) -> None:
+    """Fila a fila, cada tecnología recalculaba el resumen de su licitación entera."""
+    for licitacion_id in ("L1", "L2", "VACIADA"):
+        _licitacion(licitacion_id)
+    _filas_ml(("L1", "GIS", 0.9, 0.5), ("VACIADA", "GIS", 0.8, 0.5))
+    with connect() as c:
+        # Cada derivación deja una fila: se cuentan las llamadas reales.
+        c.execute("CREATE TABLE derivaciones (ids text[])")
+        c.execute("ALTER FUNCTION lts_derivar_ml(text[]) RENAME TO lts_derivar_ml_real")
+        c.execute(
+            "CREATE FUNCTION lts_derivar_ml(p_ids text[]) RETURNS integer LANGUAGE sql AS "
+            "$$ INSERT INTO derivaciones VALUES (p_ids); SELECT lts_derivar_ml_real(p_ids) $$"
+        )
+
+    guardar_scores_tecnologia(
+        scores=[
+            ("L1", "SAP", 0.6, 0.5),
+            ("L1", "ORACLE", 0.7, 0.5),
+            ("L1", "SAP", 0.9, 0.5),  # repetida: gana la última
+            ("L2", "META4", 0.8, 0.5),
+        ],
+        sin_score=[],
+        reemplazar=["L1", "VACIADA"],
+    )
+
+    assert _consulta("SELECT count(*) FROM derivaciones") == [(1,)]
+    assert _consulta("SELECT id_externo, ml_tecnologias FROM licitaciones ORDER BY id_externo") == [
+        ("L1", "SAP,ORACLE"),
+        ("L2", "META4"),
+        ("VACIADA", None),
+    ]
+
+
 @pytest.mark.parametrize(
     ("filas", "csv", "principal", "proba_max"),
     [

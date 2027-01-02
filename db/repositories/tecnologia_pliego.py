@@ -26,6 +26,7 @@ import json
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, NamedTuple, TypedDict
 
+from db.connection import _PgConnAdapter
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.documentos import TIPOS_PLIEGO
@@ -123,6 +124,46 @@ def confirmada_sql(licitacion_id: str, tecnologia: str) -> str:
         f"  WHERE upper(h.tecnologia) = {tecnologia}"
         f"  OR strpos(upper(h.tecnologias_secundarias), '\"' || {tecnologia} || '\"') > 0)"
     )
+
+
+def guardar_scores(
+    conn: _PgConnAdapter,
+    filas: Iterable[tuple[str, str, float, float]],
+    *,
+    vaciadas: Iterable[str] = (),
+) -> None:
+    """Upsert en bloque de ``(licitacion_id, tecnologia, probabilidad, umbral)`` y su resumen.
+
+    ``app.lts_en_lote`` (``v244``) calla el trigger de ``v136`` en lo que queda de
+    transacción, y el resumen de todo el lote se deriva aquí de una vez: fila a fila
+    recalculaba veintiuna veces el de cada licitación. ``vaciadas`` son las que
+    perdieron filas antes en esta transacción. No escribe las que ya no existen ni
+    las retiradas del radar: la etiqueta las devolvería.
+    """
+    # ON CONFLICT no admite dos veces la misma clave en una sentencia: gana la última.
+    unicas = list({fila[:2]: fila for fila in filas}.values())
+    conn.execute("SET LOCAL app.lts_en_lote = 'on'")
+    if unicas:
+        conn.execute(
+            "INSERT INTO licitacion_tecnologia_score "
+            "(licitacion_id, tecnologia, probabilidad, threshold_aplicado, computed_at) "
+            "SELECT f.licitacion_id, f.tecnologia, f.probabilidad, f.umbral, %s "
+            "FROM unnest(%s::text[], %s::text[], %s::real[], %s::real[]) "
+            "AS f(licitacion_id, tecnologia, probabilidad, umbral) "
+            "JOIN licitaciones l ON l.id_externo = f.licitacion_id "
+            "WHERE l.analysis_universe IS NULL OR l.analysis_universe <> ALL(%s) "
+            "ON CONFLICT(licitacion_id, tecnologia) DO UPDATE SET "
+            "probabilidad=excluded.probabilidad, "
+            "threshold_aplicado=excluded.threshold_aplicado, "
+            "computed_at=excluded.computed_at",
+            # `computed_at` es texto ISO (v151): un `NOW()` llevaría espacio en vez de `T`.
+            (
+                now_utc_iso(),
+                *(list(columna) for columna in zip(*unicas, strict=True)),
+                list(UNIVERSOS_RETIRADOS),
+            ),
+        )
+    conn.execute("SELECT lts_derivar_ml(%s)", ([*vaciadas, *(f[0] for f in unicas)],))
 
 
 class TechSignal(NamedTuple):
@@ -1145,8 +1186,7 @@ class TecnologiaPliegoRepository:
                 scores.setdefault(str(row[0]), {})[str(row[1])] = float(row[2])
                 thresholds.setdefault(str(row[0]), {})[str(row[1])] = float(row[3])
 
-            now = now_utc_iso()
-            score_params: list[tuple[Any, ...]] = []
+            score_params: list[tuple[str, str, float, float]] = []
             for licitacion_id in chunk:
                 # Una licitación inexistente se descarta aquí y no en la BD:
                 # ``licitacion_tecnologia_score`` tiene FK contra
@@ -1179,29 +1219,20 @@ class TecnologiaPliegoRepository:
                     continue
                 results[licitacion_id] = result
                 score_params.extend(
-                    (licitacion_id, tech, proba, result["threshold_aplicado"], now)
+                    (licitacion_id, tech, proba, result["threshold_aplicado"])
                     for tech, proba in result["pliego_scores"]
                 )
                 # Adoptadas: predichas en el CSV y no en la tabla. Umbral igual
                 # a su score = «predicha a este score» (ver _build_merge_result).
                 score_params.extend(
-                    (licitacion_id, tech, proba, proba, now)
+                    (licitacion_id, tech, proba, proba)
                     for tech, proba in result.get("adopted_scores", [])
                 )
 
-            # Ningún UPDATE de licitaciones: el resumen ml_* lo deriva el
-            # trigger de v136 a partir de estas filas al cerrar la transacción
-            # (T3, «una sola verdad»). ``result`` sigue trayendo el resumen que
-            # el trigger va a escribir, para el log y los tests de paridad.
+            # Ningún UPDATE de licitaciones: el resumen ml_* lo deriva
+            # ``lts_derivar_ml`` a partir de estas filas (T3, «una sola
+            # verdad»). ``result`` sigue trayendo el resumen que va a escribir,
+            # para el log y los tests de paridad.
             if score_params:
-                c.executemany(
-                    "INSERT INTO licitacion_tecnologia_score "
-                    "(licitacion_id, tecnologia, probabilidad, threshold_aplicado, computed_at) "
-                    "VALUES (%s, %s, %s, %s, %s) "
-                    "ON CONFLICT(licitacion_id, tecnologia) DO UPDATE SET "
-                    "probabilidad=excluded.probabilidad, "
-                    "threshold_aplicado=excluded.threshold_aplicado, "
-                    "computed_at=excluded.computed_at",
-                    score_params,
-                )
+                guardar_scores(c, score_params)
         return results, errors
