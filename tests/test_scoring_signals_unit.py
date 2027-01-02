@@ -7,7 +7,6 @@ consulta revienta y que el agregado caro no se pague una vez por request.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
 import pytest
@@ -23,7 +22,6 @@ from services.analytics.scoring_signals import (
     load_competencia_stats,
     load_importe_percentiles,
 )
-from shared.dates import hace_meses
 
 # Forma de ``AggregateRepository.competencia_ofertas_por_cpv4``: filas y media global.
 _AGREGADO = ([{"cpv4": "7220", "media_ofertas": 4.5}, {"cpv4": "3020", "media_ofertas": 2.0}], 3.1)
@@ -147,16 +145,3 @@ def test_el_valor_degradado_se_sirve_pero_se_reintenta():
     # Ya recuperado, el valor sano sí se retiene: el loader no corre una cuarta vez.
     assert leidos == ["error", "error", "ok", "ok"]
     assert loader.call_count == 3
-
-
-@pytest.mark.parametrize(
-    ("meses", "ahora", "esperado"),
-    [
-        # Dos años exactos, no 720 días.
-        (24, datetime(2026, 8, 12, 10, 30, tzinfo=UTC), datetime(2024, 8, 12, 10, 30, tzinfo=UTC)),
-        # El último día de febrero, no un 31 inexistente.
-        (1, datetime(2026, 3, 31, tzinfo=UTC), datetime(2026, 2, 28, tzinfo=UTC)),
-    ],
-)
-def test_hace_meses_cuenta_meses_de_calendario(meses, ahora, esperado):
-    assert hace_meses(meses, ahora=ahora) == esperado

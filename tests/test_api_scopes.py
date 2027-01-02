@@ -5,10 +5,12 @@ from __future__ import annotations
 import pytest
 
 from api.scopes import (
+    abierta_a_clave_de_organizacion,
     has_scope,
     organizacion_para_citas,
     required_scope_for_request,
     scopes_del_principal,
+    solo_con_sesion,
 )
 
 
@@ -60,6 +62,7 @@ from api.scopes import (
         ("GET", "/api/v1/webhooks/7", "admin"),
         ("GET", "/api/v1/empresas/reviews", "admin"),
         ("GET", "/api/v1/ask", "ask:read"),
+        ("POST", "/api/v1/investigador/preguntar", "ask:read"),
         ("GET", "/api/v1/exports/csv", "exports:read"),
         ("GET", "/api/v1/analytics/overview", "analytics:read"),
         ("GET", "/api/v1/empresas/B12345678", "empresas:read"),
@@ -74,6 +77,9 @@ from api.scopes import (
         ("DELETE", "/api/v1/organizations/5/invitations/3", "organizations:manage"),
         ("POST", "/api/v1/organizations/invitations/accept", "organizations:manage"),
         ("PUT", "/api/v1/organizations/5/settings", "organizations:manage"),
+        # Hasta listar las claves: dice qué integraciones tiene el equipo y qué abre cada una.
+        ("GET", "/api/v1/organizations/5/api-keys", "organizations:manage"),
+        ("GET", "/api/v1/organizations/5/api-keys/9", "organizations:manage"),
     ],
 )
 def test_scope_que_pide_cada_ruta(method: str, path: str, scope: str) -> None:
@@ -91,6 +97,8 @@ def test_scope_que_pide_cada_ruta(method: str, path: str, scope: str) -> None:
         ("/api/v1/cuentas/12", "pursuits:read", "pursuits:write"),
         ("/api/v1/etiquetas", "pursuits:read", "pursuits:write"),
         ("/api/v1/etiquetas/12", "pursuits:read", "pursuits:write"),
+        ("/api/v1/organos/12", "pursuits:read", "pursuits:write"),
+        ("/api/v1/organizations/go-no-go/weights", "pursuits:read", "pursuits:write"),
         ("/api/v1/organizations", "pursuits:read", "organizations:manage"),
         ("/api/v1/organizations/5/members", "pursuits:read", "organizations:manage"),
         ("/api/v1/organizations/5/nifs", "pursuits:read", "organizations:manage"),
@@ -115,6 +123,30 @@ def test_cada_familia_separa_su_scope_de_lectura_del_de_escritura(
         assert required_scope_for_request(method, ruta) == escritura, method
 
 
+@pytest.mark.parametrize(
+    ("method", "path", "exige"),
+    [
+        # Coste, documentos con NIF, currículos y el calendario que abre sin credencial.
+        ("GET", "/api/v1/pursuits/5/costes", True),
+        ("GET", "/api/v1/pursuits/5/kit/documentos", True),
+        ("GET", "/api/v1/pursuits/5/kit/control", True),
+        ("POST", "/api/v1/pursuits/5/adjuntos/desde-biblioteca", True),
+        ("GET", "/api/v1/organizations/5/documentos/3", True),
+        ("GET", "/api/v1/exports/calendario/enlace", True),
+        ("GET", "/api/v1/pursuits/5", False),
+        # El enlace de comité: crearlo pide sesión; listarlo y cerrarlo, no.
+        ("POST", "/api/v1/pursuits/5/enlaces-compartidos", True),
+        ("post", "/api/v1/pursuits/5/enlaces-compartidos/", True),
+        ("GET", "/api/v1/pursuits/5/enlaces-compartidos", False),
+        ("DELETE", "/api/v1/pursuits/5/enlaces-compartidos/3", False),
+    ],
+)
+def test_lo_que_ninguna_clave_abre(method: str, path: str, exige: bool) -> None:
+    assert solo_con_sesion(method, path) is exige
+    # La clave de organización tampoco, aunque su scope lo cubriera.
+    assert abierta_a_clave_de_organizacion(method, path) is not exige
+
+
 def test_ninguna_ruta_corporativa_cae_en_los_scopes_por_defecto() -> None:
     """Lo que devuelve datos de la organización no puede resolverse a ``data:*``."""
     from api.app import app
@@ -125,6 +157,7 @@ def test_ninguna_ruta_corporativa_cae_en_los_scopes_por_defecto() -> None:
         "/api/v1/organizations",
         "/api/v1/cuentas",
         "/api/v1/etiquetas",
+        "/api/v1/organos",
     )
     scopes = {
         (method, ruta.plantilla): required_scope_for_request(method, ruta.plantilla)
