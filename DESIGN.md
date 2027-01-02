@@ -567,8 +567,9 @@ Antes de escribir una receta a mano, usa el primitivo. En la consola no se usan
 - **Background:** `card` opaco, borde `divider` (`SUPERFICIE_PANEL`).
 - **Shadow Strategy:** ninguna (ver Elevation & Depth).
 - **Primitivos:** [console/panel.tsx](web/src/components/console/panel.tsx):
-  `Panel`, `PanelTitle`, `SectionTitle`, `Fact`, `PanelTabs`, `Segmented`,
-  `EnlaceIr`. Lo que no puede ser un `Panel` (un `<section>`, un `<ul>`, un
+  `Panel`, `PanelTitle`, `SectionTitle`, `Fact`, `Segmented`, `EnlaceIr`; las
+  pestañas con panel, `PanelTabs`, en
+  [console/panel-tabs.tsx](web/src/components/console/panel-tabs.tsx). Lo que no puede ser un `Panel` (un `<section>`, un `<ul>`, un
   inspector fijo) usa `SUPERFICIE_PANEL`, más `TONO_PANEL.accent` si es la
   cabecera de un perfil; las rejillas de 1 px de `Fact` y `StatCell`, la
   constante `REJILLA_DATOS`.

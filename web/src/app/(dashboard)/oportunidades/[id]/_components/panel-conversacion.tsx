@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { PanelTabs, panelDePestana } from "@/components/console/panel";
+import { PanelTabs, panelDePestana } from "@/components/console/panel-tabs";
 import { PursuitActivity } from "@/components/pursuits/pursuit-activity";
 import { PursuitCommentsThread } from "@/components/pursuits/pursuit-comments";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";

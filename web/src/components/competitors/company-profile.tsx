@@ -13,7 +13,8 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 
-import { EnlaceIr, PanelError, panelDePestana, PanelTabs } from "@/components/console/panel";
+import { EnlaceIr, PanelError } from "@/components/console/panel";
+import { panelDePestana, PanelTabs } from "@/components/console/panel-tabs";
 import { CABECERA_MARCO, claseVistaMarco, MARCO, PESTANAS_MARCO } from "@/components/layout/marco";
 import { usePerfilCompetidor } from "@/hooks/use-empresa-competencia";
 import { useTituloPestana } from "@/hooks/use-titulo-pestana";
