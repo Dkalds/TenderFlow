@@ -1078,7 +1078,7 @@ def fetch_and_extract(documento: Mapping[str, Any]) -> str:
 def _persistir_descarga(
     documento: Mapping[str, object], content: bytes, content_type: str | None, *, desde_blob: bool
 ) -> str:
-    from db.repositories.documentos import DocumentosRepository
+    from db.repositories.documentos import PREFIJOS_HASH_SIN_CONTENIDO, DocumentosRepository
 
     repo = DocumentosRepository()
     documento_id = int(str(documento["id"]))
@@ -1089,7 +1089,7 @@ def _persistir_descarga(
     size_bytes = len(content)
 
     if not desde_blob:
-        if source_hash and source_hash.startswith("navarra-"):
+        if source_hash and source_hash.startswith(PREFIJOS_HASH_SIN_CONTENIDO):
             source_hash = sha256
         clave = _guardar_binario(source_hash, documento_id, content, content_type, sha256)
         if clave is not None:

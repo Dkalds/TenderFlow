@@ -25,6 +25,7 @@ from services.normalization import normalize_company
 from services.puntuaciones_acta import (
     EXTRACTION_VERSION,
     MIN_ACTAS_PERFIL,
+    puntuaciones_de_licitacion,
     puntuaciones_de_pursuit,
     resumir_por_criterio,
     validar_fila_acta,
@@ -55,6 +56,7 @@ def _filas(
     *,
     excluida: bool = False,
     pagina: int = 2,
+    oferta: float | None = None,
 ) -> list[dict[str, Any]]:
     """Las filas de BD de un licitador: una por criterio y la del total (``criterio`` ``None``)."""
     return [
@@ -69,6 +71,7 @@ def _filas(
             "puntos": puntos,
             "puntos_max": maximo,
             "es_precio": es_precio,
+            "oferta": oferta if nombre is None else None,
             "cita": f"{licitador} {nombre}",
         }
         for nombre, puntos, maximo, es_precio in [*criterios, (None, total, None, None)]
@@ -181,6 +184,29 @@ def test_ok_agrupa_por_lote_ordena_excluidas_al_final(repo: MagicMock) -> None:
         "pagina": 2,
         "cita": f"{_ASAP} {_PRECIO}",
     }
+
+
+def test_sin_oportunidad_se_ve_quien_se_presento_y_a_que_precio(repo: MagicMock) -> None:
+    """La ficha de un expediente que nadie sigue: todos los lotes y ninguna fila propia."""
+    repo.list_puntuaciones.return_value = [
+        *_filas("1", _ADELANTE, [], None, oferta=23_500.0, pagina=4),
+        *_asap("1"),
+        *_asap("2"),
+    ]
+    repo.adjudicatarios_por_lote.return_value = [_adjudicado("1", _ASAP)]
+    repo.nombres_de_organizacion.return_value = [_ADELANTE]
+
+    resultado = puntuaciones_de_licitacion(_LIC)
+
+    assert resultado is not None
+    lote1, lote2 = resultado.lotes
+    assert [(f.licitador, f.oferta, f.pagina) for f in lote1.filas] == [
+        (_ASAP, None, 2),
+        (_ADELANTE, 23_500.0, 4),
+    ]
+    assert (lote1.fila_ganadora, lote1.ganadora_es_mayor_puntuacion) == (0, False)
+    assert lote1.fila_propia is None and lote1.diferencia == []
+    assert lote2.lote_numero == "2"
 
 
 # Por lote, la fila ganadora y si se eligió por ser la de más puntos (la de ASAP).

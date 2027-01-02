@@ -372,6 +372,35 @@ def test_de_los_documentos_generales_solo_entran_las_actas(
     assert [(r.tipo, r.uri, r.filename) for r in refs] == esperado
 
 
+def _publicacion(codigo: str, uri: str, nombre: str) -> str:
+    """Un documento que cuelga del anuncio, como la resolución de adjudicación."""
+    referencia = _documento(
+        "cacext:AdditionalPublicationDocumentReference", uri, codigo=codigo, nombre=nombre
+    )
+    estado = (
+        f"<cacext:AdditionalPublicationStatus>{referencia}</cacext:AdditionalPublicationStatus>"
+    )
+    return f"<cacext:ValidNoticeInfo>{estado}</cacext:ValidNoticeInfo>"
+
+
+def test_la_resolucion_de_adjudicacion_entra_como_acta_y_no_depende_del_token() -> None:
+    """El token de la URI rota: la identidad es el nombre y su repetición dentro del expediente."""
+
+    def leidas(token: str) -> list[tuple[str, str | None]]:
+        xml = (
+            _publicacion("ACTA_ADJ", f"{_PLIEGO}?t={token}1", "DECRETO.pdf")
+            + _publicacion("ACTA_ADJ", f"{_PLIEGO}?t={token}2", "DECRETO.pdf")
+            + _publicacion("ACTA_FORM", f"{_PLIEGO}?t={token}3", "Contrato.pdf")
+        )
+        return [(r.tipo, r.source_hash) for r in parse_document_references(entry(xml))]
+
+    assert leidas("a") == leidas("b")
+    assert leidas("a") == [
+        ("acta", "adjudicacion-DECRETO.pdf#1"),
+        ("acta", "adjudicacion-DECRETO.pdf#2"),
+    ]
+
+
 @pytest.mark.parametrize(
     ("documento", "avisos"),
     [

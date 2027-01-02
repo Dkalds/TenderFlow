@@ -138,7 +138,12 @@ class FilaPuntuacion(BaseModel):
     #: Con lo que se identifica la fila al confirmarla (``FilaActaRef``).
     licitador_normalizado: str
     total: float | None
+    #: Importe ofertado, sin IVA. ``None``: no consta, o no se sabe si lleva IVA.
+    oferta: float | None
     excluida: bool
+    #: Página del acta que dice que se presentó.
+    documento_id: int | None
+    pagina: int | None
     criterios: list[CriterioPuntuado]
 
 

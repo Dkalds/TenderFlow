@@ -167,12 +167,12 @@ def test_extraer_descarga_solo_las_actas_y_pide_al_modelo_las_paginas_con_tabla(
         "licitacion_id": _LIC,
         "model": _MODELO,
         "keywords": ("puntuación", "total"),
-        "max_tokens": 4000,
+        "max_tokens": 8000,
     }
 
 
-def test_extraer_una_cita_inventada_tira_solo_su_fila(entorno: _Entorno) -> None:
-    entorno.llamar.return_value = _respuesta(ASAP="ASAP GLOBAL SOLUTION S.L. 30 5 70 105")
+def test_extraer_un_licitador_que_no_consta_tira_solo_su_fila(entorno: _Entorno) -> None:
+    entorno.llamar.return_value = _respuesta().replace("ASAP GLOBAL SOLUTION", "XXXX SOLUCIONES")
 
     assert _extraer() == "ok"
     assert {f["licitador_normalizado"] for f in entorno.guardado()["filas"]} == {
@@ -180,14 +180,22 @@ def test_extraer_una_cita_inventada_tira_solo_su_fila(entorno: _Entorno) -> None
     }
 
 
-_INVENTADA = "XXXX SOLUCIONES S.L. 99 99 99 99"
+def test_extraer_entiende_una_coma_decimal_sin_comillas(entorno: _Entorno) -> None:
+    """«"total": 77,54» no es JSON, y el modelo lo escribe así al copiar la cifra del acta."""
+    entorno.llamar.return_value = _respuesta().replace('"77,54"', "77,54")
+
+    assert _extraer() == "ok"
+    assert 77.54 in {f["puntos"] for f in entorno.guardado()["filas"]}
+
+
+_NADIE_CONSTA = _respuesta().replace("ASAP", "XXXX").replace("ADELANTE", "YYYY")
 
 
 @pytest.mark.parametrize(
     ("respuesta", "detalle"),
     [
-        pytest.param(_respuesta(ASAP=_INVENTADA, ADELANTE=_INVENTADA), "cita", id="sin_citas"),
-        pytest.param('```json\n{"lotes": []}\n```', "no encontró una tabla", id="sin_lotes"),
+        pytest.param(_NADIE_CONSTA, "cita", id="sin_citas"),
+        pytest.param('```json\n{"lotes": []}\n```', "no encontró quién", id="sin_lotes"),
     ],
 )
 def test_extraer_sin_ninguna_fila_que_valga_es_sin_tabla(
@@ -430,7 +438,7 @@ def test_el_temporizador_del_tope_se_cancela_siempre(
 def test_la_pregunta_cabe_en_el_cliente_y_pide_lo_acordado() -> None:
     assert len(_PREGUNTA_ACTA) <= MAX_INTERNAL_QUESTION_LEN
     _validate_request(_PREGUNTA_ACTA, [], settings.PLIEGO_FACTS_MODEL, mode="extraction")
-    pedido = ["excluida", "cita", "literal", "300", "pagina", "documento_id", '{"lotes": []}']
+    pedido = ["excluida", "cita", "literal", "400", "SIN IVA", "pagina", "documento_id"]
     assert [p for p in pedido if p not in _PREGUNTA_ACTA] == []
 
 

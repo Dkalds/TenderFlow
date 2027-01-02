@@ -59,6 +59,7 @@ def _fila(documento_id: int, **cambios: Any) -> PuntuacionNueva:
         "puntos": 45.0,
         "puntos_max": 60.0,
         "es_precio": True,
+        "oferta": None,
         "excluida": False,
         "documento_id": documento_id,
         "pagina": 3,

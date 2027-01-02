@@ -16,6 +16,7 @@ import re
 import threading
 from collections import Counter
 from collections.abc import Iterable
+from dataclasses import replace
 from typing import NamedTuple, TypedDict
 from urllib.parse import urlsplit
 
@@ -32,6 +33,7 @@ from db.database import (
     Lote,
     RequisitoSolvencia,
 )
+from db.repositories.documentos import PREFIJO_HASH_ADJUDICACION
 from db.repositories.modificaciones import ModificacionContrato
 from db.repositories.organo_adscripcion import FilaAdscripcion
 from observability.logging import get_logger
@@ -407,6 +409,9 @@ _DOC_REF_TAGS = (
 # puntuaciones por licitador, y el nombre de un ZZZ que no casa tampoco.
 _CODIGO_ACTA = "12"
 _CODIGO_OTROS = "ZZZ"
+# La resolución de adjudicación cuelga del anuncio, no de ``GeneralDocument``. Suele
+# decir quién se presentó; la de formalización (``ACTA_FORM``) solo nombra al ganador.
+_CODIGO_ADJUDICACION = "ACTA_ADJ"
 _NOMBRE_ACTA_RE = re.compile(r"valoraci|criterios autom|adjudicaci|propuesta")
 
 
@@ -500,6 +505,11 @@ def parse_document_references(entry: etree._Element) -> list[DocumentoReferencia
     nombre habla de valoración, criterios automáticos, adjudicación o propuesta
     (:func:`_es_acta`). El resto de ``GeneralDocument`` no se guarda: no trae las
     puntuaciones por licitador y cada documento de más cuesta una descarga.
+
+    Y ``ValidNoticeInfo/…/AdditionalPublicationDocumentReference`` con código
+    ``ACTA_ADJ``, la resolución de adjudicación, también como ``acta``. PLACSP la
+    publica sin ``DocumentHash`` y su URI lleva un token que rota: la identidad es el
+    nombre y su repetición (:data:`PREFIJO_HASH_ADJUDICACION`).
     """
     cfs = "./cacext:ContractFolderStatus"
     refs: list[DocumentoReferencia] = []
@@ -517,6 +527,20 @@ def parse_document_references(entry: etree._Element) -> list[DocumentoReferencia
         ref = _referencia(node, "acta")
         if ref is not None:
             refs.append(ref)
+    repetidas: Counter[str] = Counter()
+    adjudicaciones = (
+        f"{cfs}/cacext:ValidNoticeInfo/cacext:AdditionalPublicationStatus"
+        f"/cacext:AdditionalPublicationDocumentReference"
+        f"[cbc:DocumentTypeCode='{_CODIGO_ADJUDICACION}']"
+    )
+    for node in entry.xpath(adjudicaciones, namespaces=NS):
+        ref = _referencia(node, "acta")
+        if ref is None:
+            continue
+        nombre = (ref.filename or "")[:200]
+        repetidas[nombre] += 1
+        identidad = f"{PREFIJO_HASH_ADJUDICACION}{nombre}#{repetidas[nombre]}"
+        refs.append(replace(ref, source_hash=ref.source_hash or identidad))
     return refs
 
 

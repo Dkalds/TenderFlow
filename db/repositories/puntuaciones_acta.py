@@ -57,6 +57,8 @@ class PuntuacionNueva(TypedDict):
     puntos: float | None
     puntos_max: float | None
     es_precio: bool | None
+    #: Importe ofertado sin IVA (v256). Solo en la fila del total.
+    oferta: float | None
     excluida: bool
     documento_id: int
     pagina: int
@@ -101,7 +103,7 @@ _COLUMNAS_EXTRACCION = (
 )
 _COLUMNAS_PUNTUACION = (
     "id, lote_numero, licitador_nombre, licitador_normalizado, criterio, puntos, puntos_max, "
-    "es_precio, excluida, documento_id, pagina, cita"
+    "es_precio, oferta, excluida, documento_id, pagina, cita"
 )
 
 # ``extracted_at`` es el instante de una lectura que llegó a una conclusión
@@ -143,8 +145,8 @@ _RELECTURA_FALLIDA_SQL = (
 _INSERT_PUNTUACION_SQL = (
     "INSERT INTO acta_puntuaciones "
     "(licitacion_id, lote_numero, licitador_nombre, licitador_normalizado, criterio, "
-    " puntos, puntos_max, es_precio, excluida, documento_id, pagina, cita) "
-    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+    " puntos, puntos_max, es_precio, oferta, excluida, documento_id, pagina, cita) "
+    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
 )
 
 # Las fuentes de ``licitaciones.fuente`` cuya ingesta pasa por
@@ -345,6 +347,7 @@ class PuntuacionesActaRepository:
                             fila["puntos"],
                             fila["puntos_max"],
                             fila["es_precio"],
+                            fila["oferta"],
                             fila["excluida"],
                             fila["documento_id"],
                             fila["pagina"],
