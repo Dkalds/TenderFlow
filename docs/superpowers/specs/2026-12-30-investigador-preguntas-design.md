@@ -330,12 +330,14 @@ Con la pregunta real del propietario y los datos de hoy:
   una con su referencia escrita como condición SQL y no como lista de contratos. Se
   lanza a mano contra producción en solo lectura: la referencia y la respuesta se
   calculan en el mismo momento, y así no caduca. CI no llama a la IA: prueba fichas
-  grabadas, el SQL sobre Postgres y las degradaciones.
+  grabadas, el SQL sobre Postgres y las degradaciones. Desde el 2027-01-02 son 38,
+  con las de CPV, duración, medias, UTE, pymes y desiertas, y se lanza desde GitHub:
+  `operaciones-datos.yml` con `operacion: examen-investigador`.
 - **Cómo puntúa:** listados, con la regla del §2 y contando solo lo comprobado;
   cifras, con un 1 % de margen; rankings, los cinco primeros en su orden; preguntas
   sin dato, si lo dice. En las de organismos, la referencia es la lista hecha a
   mano, revisada; la respuesta usa el dato de la fuente.
-- **Para encenderlo a clientes:** al menos 26 de 31 en cada una de las tres
+- **Para encenderlo a clientes:** al menos 26 de 31 (32 de 38) en cada una de las tres
   pasadas, con organismos reales y no con la lista hecha a mano; ninguna pregunta
   sin dato contestada con un listado; mediana de 8 s o menos.
 - Se añaden preguntas del equipo cuando las haya: pesan más que las nuestras.

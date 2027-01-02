@@ -1,4 +1,4 @@
-"""Cómo puntúa el examen del Investigador, y que sus 31 preguntas estén completas."""
+"""Cómo puntúa el examen del Investigador, y que sus 38 preguntas estén completas."""
 
 from __future__ import annotations
 
@@ -51,9 +51,9 @@ def test_puntuar_ranking() -> None:
     assert not puntuar_ranking([], [])
 
 
-def test_las_31_preguntas_tienen_lo_de_su_tipo() -> None:
+def test_las_38_preguntas_tienen_lo_de_su_tipo() -> None:
     preguntas, fragmentos = examen.cargar()
-    assert [p["n"] for p in preguntas] == list(range(1, 32))
+    assert [p["n"] for p in preguntas] == list(range(1, 39))
     campos = {
         "listado": {"debe", "admisible"},
         "ranking": {"referencia"},
@@ -83,12 +83,13 @@ def test_un_listado_no_contesta_a_lo_que_no_se_publica() -> None:
 
 
 def test_el_liston() -> None:
-    bien = examen.Pasada(aciertos=26, sin_dato_fallados=0, segundos=[8.0])
+    assert examen.MIN_ACIERTOS / len(examen.cargar()[0]) >= 26 / 31
+    bien = examen.Pasada(aciertos=32, sin_dato_fallados=0, segundos=[8.0])
     assert examen.aprueba([bien, bien, bien])
     for mal in (
-        examen.Pasada(aciertos=25, sin_dato_fallados=0, segundos=[1.0]),
-        examen.Pasada(aciertos=30, sin_dato_fallados=1, segundos=[1.0]),
-        examen.Pasada(aciertos=31, sin_dato_fallados=0, segundos=[1.0, 9.0, 9.0]),
+        examen.Pasada(aciertos=31, sin_dato_fallados=0, segundos=[1.0]),
+        examen.Pasada(aciertos=37, sin_dato_fallados=1, segundos=[1.0]),
+        examen.Pasada(aciertos=38, sin_dato_fallados=0, segundos=[1.0, 9.0, 9.0]),
     ):
         assert not examen.aprueba([bien, mal, bien])
     assert not examen.aprueba([])

@@ -252,6 +252,60 @@
    "tipo": "listado",
    "debe": "{SAP} AND {DEFENSA} AND l.id_externo IN (SELECT b.licitacion_id FROM {bajas} b WHERE b.pct>20)",
    "admisible": "{SAP} AND (({DEFENSA}) OR l.organo_contratacion ~* '(defensa|ej[eé]rcito|armada|navantia|naval|submarina|guardia real|militar|base a[eé]rea|asuntos econ[oó]micos|econ[oó]mico.administrativa|general de infraestructura$)') AND l.id_externo IN (SELECT b.licitacion_id FROM {bajas} b WHERE b.pct>=20)"
+  },
+  {
+   "n": 32,
+   "pregunta": "licitaciones del CPV 72 de más de 5 millones publicadas en 2026",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "l.fecha_publicacion>='2026-01-01' AND l.fecha_publicacion<'2027-01-01' AND l.cpv LIKE '72%' AND l.importe_base_sin_iva>5000000",
+   "admisible": "l.fecha_publicacion>='2026-01-01' AND l.fecha_publicacion<'2027-01-01' AND l.cpv ~ '(^|[^0-9])72' AND GREATEST(l.importe,l.importe_base_sin_iva,l.importe_con_iva,l.valor_estimado)>=5000000"
+  },
+  {
+   "n": 33,
+   "pregunta": "contratos de ciberseguridad de más de tres años adjudicados en 2026",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "{CIBERSEGURIDAD} AND EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id=l.id_externo AND a.fecha_adjudicacion>='2026-01-01' AND a.fecha_adjudicacion<'2027-01-01') AND ((l.duracion_unidad='ANN' AND l.duracion_valor BETWEEN 3.1 AND 20) OR (l.duracion_unidad='MON' AND l.duracion_valor BETWEEN 37 AND 240) OR (l.duracion_unidad='DAY' AND l.duracion_valor BETWEEN 1130 AND 7300))",
+   "admisible": "{CIBERSEGURIDAD} AND EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id=l.id_externo AND a.fecha_adjudicacion>='2026-01-01' AND a.fecha_adjudicacion<'2027-01-01') AND ((l.duracion_unidad='ANN' AND l.duracion_valor>3) OR (l.duracion_unidad='MON' AND l.duracion_valor>36) OR (l.duracion_unidad='DAY' AND l.duracion_valor>1096) OR (COALESCE(l.duracion_valor,0)<=0 AND substr(l.fecha_fin,1,10)>to_char(substr(l.fecha_inicio,1,10)::date+INTERVAL '3 years','YYYY-MM-DD')))"
+  },
+  {
+   "n": 34,
+   "pregunta": "cuántas ofertas recibe de media un contrato de SAP adjudicado en 2026",
+   "anteriores": [],
+   "tipo": "cifra",
+   "referencia": "SELECT NULL, avg(x.n) FROM (SELECT max(a.n_ofertas_recibidas) n FROM {unicas} l JOIN adjudicaciones a ON a.licitacion_id=l.id_externo WHERE {SAP} AND l.estado IS DISTINCT FROM 'AGR' AND a.n_ofertas_recibidas>0 AND a.fecha_adjudicacion>='2026-01-01' AND a.fecha_adjudicacion<'2027-01-01' GROUP BY a.licitacion_id, a.lote_id) x"
+  },
+  {
+   "n": 35,
+   "pregunta": "cuál es el importe medio de un contrato de ciberseguridad adjudicado en 2026",
+   "anteriores": [],
+   "tipo": "cifra",
+   "referencia": "SELECT NULL, avg(x.importe) FROM (SELECT u.licitacion_id, sum(u.importe) importe FROM (SELECT DISTINCT g.licitacion_id, g.lote_id, g.importe FROM {unicas} l JOIN {ganadas} g ON g.licitacion_id=l.id_externo WHERE {CIBERSEGURIDAD} AND l.estado IS DISTINCT FROM 'AGR' AND g.importe<>0 AND g.fecha>='2026-01-01' AND g.fecha<'2027-01-01') u GROUP BY 1) x"
+  },
+  {
+   "n": 36,
+   "pregunta": "contratos de ciberseguridad que ganó una UTE en 2026",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "{CIBERSEGURIDAD} AND EXISTS (SELECT 1 FROM adjudicaciones a JOIN empresas e ON e.empresa_id=a.empresa_id WHERE a.licitacion_id=l.id_externo AND e.es_ute=1 AND a.fecha_adjudicacion>='2026-01-01' AND a.fecha_adjudicacion<'2027-01-01')",
+   "admisible": "{CIBERSEGURIDAD} AND EXISTS (SELECT 1 FROM adjudicaciones a LEFT JOIN empresas e ON e.empresa_id=a.empresa_id WHERE a.licitacion_id=l.id_externo AND (e.es_ute=1 OR e.nif_canonico ~ '^(ES)?U[0-9]' OR a.nombre ~* '(\\mu\\.?t\\.?e\\M|uni[oó]n temporal)') AND a.fecha_adjudicacion>='2026-01-01' AND a.fecha_adjudicacion<'2027-01-01')"
+  },
+  {
+   "n": 37,
+   "pregunta": "contratos de SAP adjudicados a pymes en 2026",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "{SAP} AND EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id=l.id_externo AND a.es_pyme=1 AND a.fecha_adjudicacion>='2026-01-01' AND a.fecha_adjudicacion<'2027-01-01')",
+   "admisible": "{SAP} AND EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id=l.id_externo AND a.es_pyme=1 AND a.fecha_adjudicacion>='2026-01-01' AND a.fecha_adjudicacion<'2027-01-01')"
+  },
+  {
+   "n": 38,
+   "pregunta": "licitaciones de ciberseguridad que quedaron desiertas en 2026",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "{CIBERSEGURIDAD} AND l.algun_lote_desierto AND NOT EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id=l.id_externo) AND l.fecha_publicacion>='2026-01-01' AND l.fecha_publicacion<'2027-01-01'",
+   "admisible": "{CIBERSEGURIDAD} AND l.algun_lote_desierto AND NOT EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id=l.id_externo) AND (l.fecha_publicacion LIKE '2026%' OR l.fecha_actualizacion_fuente LIKE '2026%')"
   }
  ]
 }

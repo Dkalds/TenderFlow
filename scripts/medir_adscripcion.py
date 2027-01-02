@@ -18,6 +18,7 @@ if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
 from db.repositories import organo_adscripcion as repo  # noqa: E402
+from observability.logging import configure_logging  # noqa: E402
 from shared.texto import sin_tildes  # noqa: E402
 
 #: Dependen de Defensa sin decirlo en su nombre: lo que se busca a mano no los ve.
@@ -54,4 +55,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    configure_logging()
     raise SystemExit(main())

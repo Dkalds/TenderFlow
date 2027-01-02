@@ -31,6 +31,7 @@ name: Operaciones manuales de datos
 # | backfill-criterio-precio | aplicar                                |
 # | reencolar-documentos | aplicar                                    |
 # | releer-fichas        | aplicar, cuantas                           |
+# | examen-investigador  | (ninguna)                                  |
 #
 # El tamaño de lote del backfill no es una entrada: corre con el default de su
 # script (5000). Para otro valor, el script admite `--batch`.
@@ -56,6 +57,7 @@ on:
           - backfill-criterio-precio
           - reencolar-documentos
           - releer-fichas
+          - examen-investigador
       aplicar:
         description: "Escribir en la BD (sin marcar, solo cuenta). Reprocesos, reetiquetar, activar, universo de negativos, criterio de precio, reencolar y releer"
         type: boolean
@@ -103,14 +105,15 @@ permissions:
 # Las que escriben licitaciones comparten el grupo de la ingesta (ADR-012):
 # nunca corren a la vez que un bulk o un tick diario contra la misma BD. El
 # rescore solo se excluye consigo mismo: dos a la vez escribirían las mismas
-# filas dos veces. El reencolado y la relectura de fichas no tocan licitaciones:
-# tampoco esperan a la ingesta.
+# filas dos veces. El reencolado, la relectura de fichas y el examen no tocan
+# licitaciones: tampoco esperan a la ingesta.
 concurrency:
   group: >-
     ${{ inputs.operacion == 'rescore-ml-proba' && 'rescore-ml-proba'
     || inputs.operacion == 'activar-predictivo' && 'activar-predictivo'
     || inputs.operacion == 'reencolar-documentos' && 'reencolar-documentos'
     || inputs.operacion == 'releer-fichas' && 'releer-fichas'
+    || inputs.operacion == 'examen-investigador' && 'examen-investigador'
     || 'scrape' }}
   cancel-in-progress: false
 
@@ -812,5 +815,54 @@ jobs:
           {
             echo '```'
             python -m scripts.releer_fichas "${ARGS[@]}"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # ── examen-investigador ─────────────────────────────────────────────
+  # Las dos medidas que pide encender `investigador_preguntas`, y las que se repiten
+  # al tocar cómo entiende las preguntas (`services/investigador/preguntas.py` o una
+  # descripción de la ficha): de cuántos contratos se sabe el organismo y las tres
+  # pasadas del examen, que gastan IA. Solo lee. En rojo: no llega al listón.
+  examen_investigador:
+    if: inputs.operacion == 'examen-investigador'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+
+    env:
+      ENV: prod
+      APP_PROFILE: scraper
+      LOG_FORMAT: json
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      - name: Preflight de schema
+        timeout-minutes: 3
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+        run: python -m db.schema_revision
+
+      # Los logs van a stderr: al resumen llega solo el resultado.
+      - name: Medir y examinar
+        shell: bash
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+          # El presupuesto de IA es el acumulado que comparten todos los procesos.
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          {
+            echo '```'
+            python -m scripts.medir_adscripcion
+            python -m scripts.evaluar_investigador --pasadas 3
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"

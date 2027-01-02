@@ -1,6 +1,6 @@
 """Examen del Investigador: ¿entiende las preguntas y trae lo que debe?
 
-Hace las 31 preguntas de ``tests/eval/fixtures/eval_investigador_preguntas.json`` con el
+Hace las 38 preguntas de ``tests/eval/fixtures/eval_investigador_preguntas.json`` con el
 modelo real y compara con su referencia, que se calcula en el mismo momento sobre la misma
 base. Cuesta llamadas al modelo y necesita los datos de producción, así que se lanza a
 mano. Solo lee.
@@ -8,12 +8,12 @@ mano. Solo lee.
 Si una pregunta falla se arregla la descripción de un campo de la ficha o una regla de
 ``services/investigador/preguntas.py``, nunca la referencia, y se repiten las tres pasadas.
 
-Uso::
+Uso: desde GitHub, ``operaciones-datos.yml`` con ``operacion: examen-investigador``. En local::
 
     export DATABASE_URL=...  NVIDIA_API_KEY=...
     make eval-investigador ARGS="--pasadas 3"
 
-Sale con 1 si no llega al listón: en cada pasada, 26 aciertos, lo que no se publica
+Sale con 1 si no llega al listón: en cada pasada, 32 aciertos, lo que no se publica
 contestado con «no se publica» y 8 s de mediana.
 """
 
@@ -38,12 +38,15 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from config.settings import settings  # noqa: E402
+from observability.logging import configure_logging  # noqa: E402
 from services.investigador import preguntas as servicio  # noqa: E402
 from shared.dates import hoy_peninsular  # noqa: E402
 from shared.dto import Ficha, PreguntaIn, RespuestaInvestigador  # noqa: E402
 
 EXAMEN = _REPO_ROOT / "tests" / "eval" / "fixtures" / "eval_investigador_preguntas.json"
-MIN_ACIERTOS = 26
+#: La proporción del primer examen, 26 de 31, redondeada hacia arriba.
+MIN_ACIERTOS = 32
 MAX_MEDIANA_S = 8.0
 
 #: Entrada del examen, de JSON: ``n``, ``pregunta``, ``anteriores``, ``tipo`` y sus condiciones.
@@ -235,7 +238,8 @@ def main(argv: list[str] | None = None) -> int:
         preguntas = [p for p in preguntas if p["n"] in args.solo]
     hoy = hoy_peninsular()
     pasadas: list[Pasada] = []
-    with psycopg.connect(url, autocommit=True) as c:
+    ca = settings.DATABASE_SSL_ROOT_CERT.strip() or None
+    with psycopg.connect(url, autocommit=True, sslrootcert=ca) as c:
         if args.referencias:
             for p in preguntas:
                 r = referencia(c, p, fragmentos, hoy)
@@ -252,4 +256,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    configure_logging()
     raise SystemExit(main())

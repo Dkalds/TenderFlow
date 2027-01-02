@@ -1,16 +1,17 @@
-"""Las 29 referencias del examen son SQL válido sobre el esquema real y dicen lo que deben."""
+"""Las 36 referencias del examen son SQL válido sobre el esquema real y dicen lo que deben."""
 
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 import pytest
 
-from db.database import connect_read
+from db.database import connect, connect_read
 from llm.herramientas import Eleccion
 from scripts import evaluar_investigador as examen
 from services.investigador import preguntas as servicio
-from tests.semilla_ficha import HOY, contrato, duplicado, sap
+from tests.semilla_ficha import HOY, contrato, duplicado, empresa, sap
 
 pytestmark = pytest.mark.usefixtures("tmp_db")
 
@@ -22,7 +23,7 @@ def _referencia(n: int, hoy: date = HOY) -> examen.Referencia:
 
 
 def test_todas_se_ejecutan() -> None:
-    for n in range(1, 32):
+    for n in range(1, 39):
         r = _referencia(n)
         assert (r.debe, r.admisible, r.ranking) == (set(), set(), []), n
 
@@ -82,6 +83,64 @@ def test_cifras() -> None:
     )
     assert _referencia(13).cifras == {None: 1.0}
     assert _referencia(26).cifras == {2025: 10.0, 2026: 20.0}
+
+
+def _ciber(id_externo: str, **campos: Any) -> None:
+    base = {"tecnologia": "CIBERSEGURIDAD", "raw_keywords": "ciberseguridad", "cpv": "72000000-5"}
+    contrato(id_externo, **(base | campos))
+
+
+def test_con_la_ficha_bien_leida_los_filtros_nuevos_aciertan(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """CPV, duración, medias, UTE, pymes y desiertas: la referencia y el producto, lo mismo."""
+    de_2025 = {"fecha_adjudicacion": "2025-07-01"}
+    grande = {"importe_base_sin_iva": 6e6, "importe_tipo": "sin_iva"}
+    contrato("cpv", cpv="72000000-5", **grande)
+    contrato("cpv-otro", cpv="48000000-8", **grande)
+    contrato("cpv-pequeño", cpv="72000000-5", **(grande | {"importe_base_sin_iva": 4e6}))
+    _ciber("cuatro", duracion_valor=4, duracion_unidad="ANN", adjudicaciones=[{}])
+    _ciber("tres", duracion_valor=36, duracion_unidad="MON", adjudicaciones=[{}])
+    _ciber("cuatro-2025", duracion_valor=4, duracion_unidad="ANN", adjudicaciones=[de_2025])
+    sap("pyme", adjudicaciones=[{"es_pyme": 1, "n_ofertas_recibidas": 2}])
+    sap("gran", adjudicaciones=[{"es_pyme": 0, "n_ofertas_recibidas": 5}])
+    sap("pyme-2025", adjudicaciones=[de_2025 | {"es_pyme": 1, "n_ofertas_recibidas": 90}])
+    _ciber("ute", adjudicaciones=[{"importe_adjudicado": 100.0}])
+    _ciber("sola", adjudicaciones=[{"importe_adjudicado": 300.0}])
+    empresa("UTE ACME BETA", "ute")
+    with connect() as c:
+        c.execute("UPDATE empresas SET es_ute = 1")
+    _ciber("desierta", estado="RES", algun_lote_desierto=True)
+    _ciber("en-parte", estado="RES", algun_lote_desierto=True, adjudicaciones=[{}])
+
+    en_2026 = {"adjudicada_desde": "2026-01-01", "adjudicada_hasta": "2026-12-31"}
+    publicada = {"publicada_desde": "2026-01-01", "publicada_hasta": "2026-12-31"}
+    ciber = {"tecnologias": ["CIBERSEGURIDAD"]}
+    fichas: list[dict[str, object]] = [
+        {"cpv": ["72"], "presupuesto_min": 5_000_000, **publicada},
+        {**ciber, "duracion_min": 37, **en_2026},
+        {"tecnologias": ["SAP"], "salida": "media_ofertas", **en_2026},
+        {**ciber, "salida": "media_adjudicado", **en_2026},
+        {**ciber, "adjudicataria": "ute", **en_2026},
+        {"tecnologias": ["SAP"], "adjudicataria": "pyme", **en_2026},
+        {**ciber, "situacion": "desierta", **publicada},
+    ]
+    respuestas = iter(fichas)
+    monkeypatch.setattr(
+        servicio, "elegir_herramienta", lambda *_, **__: Eleccion("consultar", next(respuestas))
+    )
+    preguntas, fragmentos = examen.cargar()
+    with connect_read() as c:
+        assert examen.pasar(c._conn, preguntas[31:], fragmentos, HOY).aciertos == len(fichas)
+
+    assert [_referencia(n).debe for n in (32, 33, 36, 37, 38)] == [
+        {"cpv"},
+        {"cuatro"},
+        {"ute"},
+        {"pyme"},
+        {"desierta"},
+    ]
+    assert [_referencia(n).cifras for n in (34, 35)] == [{None: 3.5}, {None: 200.0}]
 
 
 def test_una_pasada_entera(
