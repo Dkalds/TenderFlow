@@ -52,10 +52,10 @@ servidor envuelve la vista cliente en `PrefetchServidor`. Referencias: `resumen`
    y el HTML no casa (error #418). Las fechas de licitación que pinta el servidor
    van con `formatFechaExpediente` y el día de hoy con `diaISO`: su zona es UTC.
    Test: `web/src/__tests__/hidratacion-con-dato-en-cache.test.tsx`.
-7. **Ningún `Suspense` propio alrededor de los `children` de un layout.** El
-   router de Next queda dentro y se hidrata tarde: si antes se pulsa un enlace del
-   marco, la pantalla nueva se hidrata sobre el HTML de la anterior (error #418).
-   El hueco de carga es el `loading.tsx` de cada ruta. Test:
+7. **Ningún `Suspense` propio alrededor de los `children` de un layout.** La pieza
+   de Next que elige la pantalla queda dentro y se hidrata tarde: si antes se pulsa
+   un enlace del marco, la pantalla nueva se hidrata sobre el HTML de la anterior
+   (error #418). El hueco de carga es el `loading.tsx` de cada ruta. Test:
    `web/e2e/navigation.spec.ts`.
 
 Una ruta nueva necesita su módulo `_lib/prefetch`, la página envuelta y su test de
