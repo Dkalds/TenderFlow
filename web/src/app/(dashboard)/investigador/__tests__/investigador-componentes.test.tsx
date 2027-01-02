@@ -603,7 +603,7 @@ describe("InvestigadorConfigPanel", () => {
 describe("InvestigadorAsistente", () => {
   const asistente = (cambios: Partial<ComponentProps<typeof InvestigadorAsistente>> = {}) => {
     const props = { onPreguntar: vi.fn(), onQuitar: vi.fn(), onAbrir: vi.fn() };
-    render(<InvestigadorAsistente consulta="licencias sap" filtros={{}} seleccion={[]} {...props} {...cambios} />);
+    render(<InvestigadorAsistente consulta="licencias sap" corpus={{}} seleccion={[]} {...props} {...cambios} />);
     return props;
   };
 
@@ -618,7 +618,7 @@ describe("InvestigadorAsistente", () => {
   });
 
   it("con el ámbito aplicado dice que responde sobre él, no sobre todas", () => {
-    asistente({ filtros: { tecnologia: ["SAP"] } });
+    asistente({ corpus: { tecnologia: ["SAP"] } });
     expect(screen.getByText("las licitaciones de tu ámbito")).toBeInTheDocument();
   });
 

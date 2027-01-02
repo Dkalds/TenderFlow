@@ -291,6 +291,24 @@ to_char(COALESCE(
 """
 
 
+#: Cuánto dura el contrato ``l``, en meses y sin prórrogas: lo que declara o, si no, lo que
+#: hay entre sus fechas, con el último día dentro: del 1 de enero de 2025 al 31 de diciembre
+#: de 2027 son tres años. Redondeado, para que 1.095 días sean 36 meses y no 35,98.
+DURACION_MESES_SQL = f"""
+round(COALESCE(
+    CASE WHEN l.duracion_valor > 0 AND {_DURACION_LEGIBLE_SQL} THEN
+        l.duracion_valor::numeric * CASE l.duracion_unidad
+            WHEN 'ANN' THEN 12 WHEN 'MON' THEN 1 WHEN 'DAY' THEN 12 / 365.25
+        END
+    END,
+    (SELECT extract(year FROM t) * 12 + extract(month FROM t) + extract(day FROM t) / 30.4375
+     FROM (SELECT {fecha_sql("l.fecha_inicio")} AS inicio, {fecha_sql("l.fecha_fin")} AS fin) f,
+          age((f.fin + 1)::timestamp, f.inicio::timestamp) t
+     WHERE f.fin > f.inicio)
+), 1)
+"""
+
+
 def fecha_fin_sql() -> str:
     """Fragmento SQL de fecha de fin efectiva.
 

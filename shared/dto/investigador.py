@@ -52,6 +52,8 @@ SalidaFicha = Literal[
     "suma_adjudicado",
     "suma_presupuesto",
     "baja_media",
+    "media_adjudicado",
+    "media_ofertas",
 ]
 OrdenFicha = Literal["recientes", "importe", "baja", "plazo", "vencimiento"]
 
@@ -68,6 +70,15 @@ def _de_la_lista(valores: Iterable[str]) -> tuple[AfterValidator, object]:
         return valor
 
     return AfterValidator(comprobar), Field(json_schema_extra={"enum": list(validos)})
+
+
+def _grupo_cpv(valor: object) -> object:
+    """«72000000-5» es todo el grupo 72: los ceros del final no dicen nada, y el dígito de
+    control tampoco."""
+    if not isinstance(valor, str):
+        return valor
+    codigo = valor.strip().split("-")[0]
+    return codigo.rstrip("0").ljust(min(len(codigo), 2), "0")
 
 
 _v_tec, _f_tec = _de_la_lista(TECH_CATEGORIAS)
@@ -93,6 +104,8 @@ _Peso = Annotated[float, Field(ge=0, le=100)]
 #: «Sin tope» se dice dejando el campo vacío, no con el año 9999.
 _Dia = Annotated[date, Field(ge=date(1990, 1, 1), le=date(2100, 12, 31))]
 _Ofertas = Annotated[int, Field(ge=0, le=100_000)]
+_Meses = Annotated[float, Field(ge=0, le=1_200)]
+_Cpv = Annotated[str, StringConstraints(pattern=r"^[0-9]{2,8}$"), BeforeValidator(_grupo_cpv)]
 
 
 class Ficha(BaseModel):
@@ -108,6 +121,13 @@ class Ficha(BaseModel):
         description=(
             "Lo que se compra, cuando ninguna tecnología de la lista lo cubre: palabras o "
             "frases que deben salir en el título o la descripción. Varias son alternativas."
+        ),
+    )
+    cpv: Annotated[tuple[_Cpv, ...], Field(max_length=20)] = Field(
+        default=(),
+        description=(
+            "Código CPV, solo si la persona escribe el número. El de un grupo incluye lo que "
+            "cuelga de él."
         ),
     )
     organos: _Textos = Field(
@@ -185,6 +205,20 @@ class Ficha(BaseModel):
         default=None, description="Peso del precio en la valoración, en puntos sobre 100: mínimo."
     )
     peso_precio_max: _Peso | None = Field(default=None, description="Peso del precio: máximo.")
+    duracion_min: _Meses | None = Field(
+        default=None,
+        description=(
+            "Lo que dura el contrato, en meses, sin prórrogas: mínimo, incluido. Tres años o más "
+            "es 36; más de tres años, 37, porque los de tres no entran."
+        ),
+    )
+    duracion_max: _Meses | None = Field(
+        default=None,
+        description=(
+            "Lo que dura el contrato, en meses: máximo, incluido. Hasta un año es 12; menos de un "
+            "año, 11."
+        ),
+    )
     publicada_desde: _Dia | None = Field(
         default=None, description="Publicada desde este día, incluido."
     )
@@ -206,8 +240,9 @@ class Ficha(BaseModel):
         description=(
             "Qué se pide: contratos (listado), quién gana más (ranking_empresas), quién compra "
             "más (ranking_organos) o una cifra: cuántos (recuento), cuánto se adjudicó o gastó "
-            "(suma_adjudicado), cuánto se licitó (suma_presupuesto) o la baja media "
-            "(baja_media, con fechas de adjudicación)."
+            "(suma_adjudicado), cuánto se licitó (suma_presupuesto), la baja media "
+            "(baja_media, con fechas de adjudicación), el importe medio de un contrato "
+            "(media_adjudicado) o cuántas ofertas recibe de media (media_ofertas)."
         ),
     )
     medida: Literal["contratos", "importe"] = Field(
@@ -252,7 +287,10 @@ _Frase = Annotated[
 
 
 class PreguntaIn(BaseModel):
-    """Una frase, o una ficha ya corregida. Con frase, la ficha es la que está en pantalla."""
+    """Una frase, o una ficha ya corregida. Con frase, la ficha es la que está en pantalla.
+
+    Con la ficha sola, las frases anteriores no se vuelven a leer: solo dicen qué condiciones
+    siguen sin tenerse en cuenta."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -347,6 +385,7 @@ class AvisoInvestigador(BaseModel):
         "posibles_repetidos",
         "sin_fecha",
         "presupuesto_no_declarado",
+        "duracion_desconocida",
     ]
     n: int
     de: int | None = None
@@ -360,6 +399,28 @@ Asunto = Literal[
     "comparar_expedientes",
     "datos_de_mi_organizacion",
     "otro",
+]
+
+
+#: Lo que la frase pide y la ficha no lleva, aunque sí haya qué enseñar. Lista cerrada por lo
+#: mismo que :data:`Asunto`.
+SinCubrir = Literal[
+    "requisitos",
+    "ute",
+    "pymes",
+    "lotes",
+    "competidores",
+    "cuota",
+    "mi_empresa",
+    "poblacion",
+    "prorrogas",
+    "modificados",
+    "fondos_europeos",
+    "subcontratacion",
+    "desiertas",
+    "duracion",
+    "media",
+    "cpv",
 ]
 
 
@@ -385,6 +446,8 @@ class RespuestaInvestigador(BaseModel):
     organismos: list[str] = Field(default_factory=list)
     #: Nombres pedidos que no están en ningún contrato.
     sin_resolver: list[str] = Field(default_factory=list)
+    #: Condiciones de la frase, o de las anteriores, que no se han tenido en cuenta.
+    sin_cubrir: list[SinCubrir] = Field(default_factory=list)
 
 
 class CribaIn(BaseModel):

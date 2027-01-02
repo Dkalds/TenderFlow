@@ -53,6 +53,29 @@ _EDUCACION_RE = re.compile(
     r"\b(?:universidad|universidades|universitat|universitats|unibertsitatea"
     r"|educacion|educacio|ensenanza)\b"
 )
+#: Por el nombre se conoce también a quien presta un servicio: Metro, una autoridad portuaria,
+#: las aguas de una ciudad. Solo sobre el nombre: en la cadena saldría la consejería entera.
+#: Contrastado el 2027-01-02 con los 6.550 organismos guardados. Las mutuas no están: unas
+#: declaran sanidad y otras, protección social.
+_SERVICIO_RE = {
+    "transporte": re.compile(
+        r"\b(?:renfe|adif|aena|metro|euskotren|ferrocarril(?:es|s)?|ferroviari[ao]s?"
+        r"|tranvias?|tramvies|tramvia|aeropuertos?|aeroports?|portuari[ao]s?|puertos del estado"
+        r"|ports de la generalitat|autobus(?:es|os)?|transportes?|transports?)\b"
+    ),
+    "correos": re.compile(r"\bcorreos\b"),
+    "agua": re.compile(r"\b(?:aguas?|aigua|aigues|augas?|canal de isabel ii)\b"),
+    "energia": re.compile(r"\b(?:energia|electricas?)\b"),
+    "seguridad": re.compile(r"\b(?:guardia civil|policia|penitenciari[ao]s?|bombero?s)\b"),
+}
+#: Quien lleva varias cosas a la vez («Consejería de Agua, Agricultura y Pesca») o investiga
+#: sobre una («Institut Català de Recerca de l'Aigua»).
+_VARIOS_TEMAS_RE = re.compile(
+    r"\b(?:(?:vice)?consejeria(?! delegada)|conselleria|consejer[oa](?! delegad[oa])"
+    r"|departamento?|ministerio|concejal(?:ia)?|area de gobierno|ayuntamiento|ajuntament|concello"
+    r"|alcaldia|junta de gobierno|diputacion|cabildo|medio ?ambiente|medi ambient|residuos|residus"
+    r"|serveis|recerca|investigacion(?:es)?|universitari[ao])\b"
+)
 #: Departamentos que juntan investigación y universidades: de ellos cuelgan centros
 #: que no son educación (el CSIC, los institutos de «Recerca i Universitats»).
 _NODO_SIN_SECTOR_RE = re.compile(
@@ -88,6 +111,15 @@ def _sector_por_palabra(textos: Sequence[str]) -> str | None:
     return "educacion" if _EDUCACION_RE.search(texto) else None
 
 
+def _sector_por_servicio(nombre: str) -> str | None:
+    """El del servicio que dice su nombre, si dice uno solo."""
+    plegado = _plegado(nombre)
+    if _VARIOS_TEMAS_RE.search(plegado):
+        return None
+    dichos = [sector for sector, patron in _SERVICIO_RE.items() if patron.search(plegado)]
+    return dichos[0] if len(dichos) == 1 else None
+
+
 def sector_de(nombre: str, cadena: Sequence[str], actividades: Sequence[int]) -> str | None:
     """El sector del organismo, o ``None`` si lo publicado no lo aclara.
 
@@ -97,10 +129,17 @@ def sector_de(nombre: str, cadena: Sequence[str], actividades: Sequence[int]) ->
     if ministerio_de(cadena) == "Ministerio de Defensa":
         return "defensa"
     unica = _SECTOR_POR_ACTIVIDAD.get(actividades[0]) if len(actividades) == 1 else None
+    servicio = _sector_por_servicio(nombre)
     # Un municipio puede llamarse «Hospital de Órbigo» y además hace de todo.
     if _es_local(nombre, cadena):
-        return unica
+        return servicio or unica
     # (1, 9) es como se declara la investigación: una universidad ya sale por su nombre.
     concretas = [] if set(actividades) == {1, 9} else [a for a in actividades if a != 1]
     concreta = _SECTOR_POR_ACTIVIDAD.get(concretas[0]) if len(concretas) == 1 else None
-    return _sector_por_palabra([nombre]) or concreta or _sector_por_palabra(cadena) or unica
+    return (
+        _sector_por_palabra([nombre])
+        or servicio
+        or concreta
+        or _sector_por_palabra(cadena)
+        or unica
+    )

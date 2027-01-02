@@ -193,4 +193,5 @@ def test_un_zip_caido_conserva_el_cursor(bd: ModuleType, zips) -> None:
         assert not _noche()
     assert aviso.called
     fila = bd.get_cursor(_CURSOR)
-    assert (fila["last_entry_id"], fila["etag"], fila["last_modified"]) == (este_mes, "1", "0")
+    version = str(_REGISTRO[0].version)
+    assert (fila["last_entry_id"], fila["etag"], fila["last_modified"]) == (este_mes, version, "0")

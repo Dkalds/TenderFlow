@@ -21,6 +21,18 @@ async function exportar(results: SearchResult[], source: string | null) {
   }
 }
 
+/** La regla se termina en Mi Watchlist, que enseña cuánto avisaría: aquí no se crea nada a ciegas. */
+export function CrearAlerta({ href }: { href: string }) {
+  return (
+    <Button asChild variant="outline" className="px-3 max-md:h-11 max-md:flex-1">
+      <Link href={href}>
+        <Bell aria-hidden="true" />
+        Crear alerta
+      </Link>
+    </Button>
+  );
+}
+
 export function HerramientasResultados({
   results,
   source,
@@ -61,14 +73,7 @@ export function HerramientasResultados({
           </select>
         </span>
       )}
-      {/* La regla se termina de definir en Mi Watchlist, que enseña cuánto
-          avisaría antes de guardarla: aquí no se crea nada a ciegas. */}
-      <Button asChild variant="outline" className="px-3 max-md:h-11 max-md:flex-1">
-        <Link href={hrefAlerta}>
-          <Bell aria-hidden="true" />
-          Crear alerta
-        </Link>
-      </Button>
+      <CrearAlerta href={hrefAlerta} />
       {results.length > 0 && (
         <Button
           variant="outline"

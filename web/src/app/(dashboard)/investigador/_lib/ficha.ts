@@ -10,6 +10,7 @@ import type { Schemas } from "@/lib/api-types";
 import { SECTOR } from "@/lib/sectores";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import { formatCurrency, formatNumber, formatPercent, formatVentana } from "@/lib/utils";
+import { contratos } from "./frases";
 
 /** Con lo que no se pidió ausente: así viaja y así va en la dirección. */
 export type Ficha = Partial<Schemas["Ficha"]>;
@@ -22,6 +23,7 @@ export type Contrato = Schemas["ContratoEncontrado"];
 const TIPO: Record<Campo, "lista" | "number" | "string" | "boolean"> = {
   tecnologias: "lista",
   texto: "lista",
+  cpv: "lista",
   organos: "lista",
   organos_excluir: "lista",
   empresas: "lista",
@@ -44,6 +46,8 @@ const TIPO: Record<Campo, "lista" | "number" | "string" | "boolean"> = {
   ofertas_max: "number",
   peso_precio_min: "number",
   peso_precio_max: "number",
+  duracion_min: "number",
+  duracion_max: "number",
   publicada_desde: "string",
   publicada_hasta: "string",
   adjudicada_desde: "string",
@@ -100,6 +104,13 @@ export const eurosHora = (n: number) =>
   `${formatNumber(n, "es-ES", { decimales: Number.isInteger(n) ? 0 : 2 })} €/hora`;
 /** El límite que se escribió: «20%», no «20,0%». */
 const porcentaje = (n: number) => formatPercent(n, Number.isInteger(n) ? 0 : 1);
+/** «3 años», no «36 meses»; los que no son años justos, en meses. */
+function duracion(meses: number): string {
+  const [n, uno, varios] = meses > 0 && meses % 12 === 0 ? [meses / 12, "año", "años"] : [meses, "mes", "meses"];
+  return `${formatNumber(n)} ${n === 1 ? uno : varios}`;
+}
+/** La API guarda el grupo sin los ceros del final: «72» es «72000000». */
+const codigoCpv = (codigo: string) => codigo.padEnd(8, "0");
 
 function rango(
   rotulo: string,
@@ -138,6 +149,7 @@ export function chipsDeFicha(f: Ficha, etiquetaProcedimiento: (codigo: string) =
   const candidatos: [string | null | undefined, ...Campo[]][] = [
     [o(f.tecnologias?.map((t) => nombreTecnologia(t))), "tecnologias"],
     [o(f.texto?.map((t) => `«${t}»`)), "texto"],
+    [conRotulo("CPV", o(f.cpv?.map(codigoCpv))), "cpv"],
     [f.ministerio && `${f.ministerio} y sus organismos`, "ministerio"],
     [f.sector && conRotulo("Sector", enPalabras(SECTOR, f.sector)), "sector"],
     [conRotulo("Organismo", o(f.organos)), "organos"],
@@ -166,6 +178,7 @@ export function chipsDeFicha(f: Ficha, etiquetaProcedimiento: (codigo: string) =
     [conRotulo("Perfil", o(f.perfiles)), "perfiles"],
     [rango("Ofertas recibidas", f.ofertas_min, f.ofertas_max, (n) => formatNumber(n)), "ofertas_min", "ofertas_max"],
     [rango("Peso del precio", f.peso_precio_min, f.peso_precio_max, porcentaje), "peso_precio_min", "peso_precio_max"],
+    [rango("Duración", f.duracion_min, f.duracion_max, duracion), "duracion_min", "duracion_max"],
     [fechas("Publicados", f.publicada_desde, f.publicada_hasta), "publicada_desde", "publicada_hasta"],
     [fechas("Adjudicados", f.adjudicada_desde, f.adjudicada_hasta), "adjudicada_desde", "adjudicada_hasta"],
     [fechas("Cierran", f.cierra_desde, f.cierra_hasta), "cierra_desde", "cierra_hasta"],
@@ -201,14 +214,19 @@ export function contratosDetras(
   if (empresa) detras.empresas = [recortar(empresa)];
   if (organo) detras.organos = [recortar(organo)];
   if (ficha.salida === "baja_media" && !acotaBaja(ficha)) detras.baja_min = CUALQUIER_BAJA;
-  if (ficha.salida === "suma_adjudicado" && ficha.adjudicado_min == null && ficha.adjudicado_max == null) {
+  const deImporte = ficha.salida === "suma_adjudicado" || ficha.salida === "media_adjudicado";
+  if (deImporte && ficha.adjudicado_min == null && ficha.adjudicado_max == null) {
     detras.adjudicado_min = CUALQUIER_IMPORTE;
+  }
+  if (ficha.salida === "media_ofertas" && ficha.ofertas_min == null && ficha.ofertas_max == null) {
+    detras.ofertas_min = 1;
   }
   if (anio != null) {
     // El mismo año con el que cuenta `cifras` (db/repositories/investigador_ficha.py).
     const deLaAdjudicacion =
-      ficha.salida === "suma_adjudicado" ||
+      deImporte ||
       ficha.salida === "baja_media" ||
+      ficha.salida === "media_ofertas" ||
       Boolean(ficha.adjudicada_desde || ficha.adjudicada_hasta);
     const [desde, hasta] = deLaAdjudicacion
       ? (["adjudicada_desde", "adjudicada_hasta"] as const)
@@ -220,8 +238,6 @@ export function contratosDetras(
   }
   return compactar(detras);
 }
-
-const contratos = (n: number) => `${formatNumber(n)} ${n === 1 ? "contrato" : "contratos"}`;
 
 /** «12 contratos», o qué pasa si ninguno es seguro. */
 export function tituloListado(total: number, dudosos: number): string {
@@ -245,38 +261,9 @@ export const CIFRA: Record<
   suma_adjudicado: { titulo: "Importe adjudicado", dice: euros },
   suma_presupuesto: { titulo: "Presupuesto de licitación, sin IVA", dice: euros },
   baja_media: { titulo: "Baja media", dice: (n) => formatPercent(n) },
-};
-
-/** Lo que la respuesta no cubre, siempre con su número. */
-export function textoAviso({ tipo, n, de }: Aviso, salida: SalidaFicha): string {
-  const uno = n === 1;
-  switch (tipo) {
-    case "organismos_sin_clasificar":
-      return `${contratos(n)} ${uno ? "cumple" : "cumplen"} lo demás, pero su organismo está sin clasificar.`;
-    case "tecnologia_posible":
-      return `No se ${uno ? "cuenta" : "cuentan"} ${contratos(n)} que quizá no ${uno ? "es" : "son"} de esa tecnología.`;
-    case "baja_no_calculable":
-      return `${contratos(n)} no ${uno ? "publica" : "publican"} lo necesario para calcular su baja.`;
-    case "baja_dudosa":
-      return `No se ${uno ? "cuenta" : "cuentan"} ${contratos(n)} con una baja dudosa.`;
-    case "avisos_agregados":
-      return `No se ${uno ? "cuenta 1 aviso que agrupa" : `cuentan ${formatNumber(n)} avisos que agrupan`} contratos ya formalizados.`;
-    case "pliegos_leidos":
-      return `Hemos leído ${formatNumber(de)} pliegos; ${formatNumber(n)} ${uno ? "trae" : "traen"} precio por hora.`;
-    case "posibles_repetidos":
-      return salida === "listado"
-        ? `No se ${uno ? "enseña" : "enseñan"} ${contratos(n)} que ${uno ? "puede" : "pueden"} estar ${uno ? "repetido" : "repetidos"}.`
-        : `${contratos(n)} ${uno ? "puede" : "pueden"} estar ${uno ? "contado" : "contados"} dos veces.`;
-    case "sin_fecha":
-      return `${contratos(n)} sin fecha no ${uno ? "sale" : "salen"} en ningún año.`;
-    case "presupuesto_no_declarado":
-      return `${contratos(n)} no ${uno ? "declara" : "declaran"} su presupuesto sin IVA y no ${uno ? "suma" : "suman"}.`;
-  }
-}
-
-/** Por qué un contrato va entre los dudosos. */
-export const DUDA: Record<NonNullable<Contrato["dudas"]>[number], string> = {
-  tecnologia_posible: "Puede que no sea de esa tecnología",
-  iva_desconocido: "No consta si el presupuesto lleva IVA",
-  varias_adjudicaciones: "Hay varias adjudicaciones y se compara su suma",
+  media_adjudicado: { titulo: "Importe adjudicado medio por contrato", dice: euros },
+  media_ofertas: {
+    titulo: "Ofertas recibidas de media en cada lote",
+    dice: (n) => formatNumber(n, "es-ES", { decimales: 1 }),
+  },
 };
