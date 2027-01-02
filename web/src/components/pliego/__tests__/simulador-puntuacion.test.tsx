@@ -18,6 +18,7 @@ import {
   SimuladorPuntuacion,
 } from "@/components/pliego/simulador-puntuacion";
 import type { TenderFactSheetRecord } from "@/hooks/use-tender-fact-sheet";
+import type { PriceScenariosResult } from "@/lib/api-types";
 import { apiResponde, callUrl, servir } from "@/test/respuesta-api";
 import { fetchPorRuta, renderConQuery } from "./pliego-render";
 
@@ -42,19 +43,19 @@ const PROPIA = {
   baja_referencia: 0.18,
 };
 
-/** Monta el simulador; `propia` responde a simular el 12 % y sin `prediccion` no hay p90. */
+/** Monta el simulador; `propia` responde a simular el 12 % y sin `parecidos` no hay p90. */
 function montar({
   referencia = REFERENCIA,
   propia = PROPIA,
-  prediccion,
-}: { referencia?: object; propia?: object; prediccion?: object } = {}) {
-  const fetch = fetchPorRuta(
-    [/simulador\?baja=0\.12/, propia],
-    [/simulador/, referencia],
-    [/prediccion-baja/, prediccion ?? {}, prediccion ? 200 : 404],
+  parecidos,
+  lote,
+}: { referencia?: object; propia?: object; parecidos?: object; lote?: string } = {}) {
+  const fetch = fetchPorRuta([/simulador\?.*baja=0\.12/, propia], [/simulador/, referencia]);
+  renderConQuery(
+    <SimuladorPuntuacion licitacionId="LIC-1" lote={lote} parecidos={parecidos as PriceScenariosResult | undefined} />,
   );
-  renderConQuery(<SimuladorPuntuacion licitacionId="LIC-1" />);
-  return { simulada: () => fetch.mock.calls.map((c) => callUrl(c)).find((u) => u.includes("baja=0.12")) };
+  const pedidas = () => fetch.mock.calls.map((c) => callUrl(c)).filter((u) => u.includes("/simulador"));
+  return { pedidas, simulada: () => pedidas().find((u) => u.includes("baja=0.12")) };
 }
 const tabla = () => screen.findByRole("table");
 const campo = (nombre: string) => screen.getByLabelText(`${nombre} (%)`);
@@ -122,18 +123,78 @@ describe("SimuladorPuntuacion", () => {
     expect(screen.queryByLabelText("Baja media esperada (%)")).not.toBeInTheDocument();
   });
 
+  it("dice con qué mejor oferta salen esos puntos, en la tabla y al simular sin rival", async () => {
+    montar({
+      referencia: { ...REFERENCIA, baja_mejor_oferta: 0.25 },
+      propia: { ...PROPIA, baja_mejor_oferta: 0.12, baja_referencia: null, hueco_vs_referencia: null },
+    });
+    expect(await tabla()).toHaveAccessibleName("Lo que da cada baja si la mejor oferta baja un 25,0%.");
+    escribir("Tu baja", "12");
+    pulsar("Simular");
+    expect((await screen.findByText(/Con una baja del 12,0% obtienes/)).closest("p")).toHaveTextContent(
+      "obtienes 38 de 45 puntos de precio si nadie baja más que tú.",
+    );
+  });
+
+  it("por tramos no hay supuesto que decir, y con rival el resultado ya lo nombra", async () => {
+    montar({ propia: { ...PROPIA, baja_mejor_oferta: 0.18 } });
+    expect(await tabla()).toHaveAccessibleName("Puntos de precio por baja de referencia");
+    escribir("Tu baja", "12");
+    pulsar("Simular");
+    await screen.findByText(/Te faltan/);
+    expect(screen.queryByText(/si nadie baja/)).not.toBeInTheDocument();
+  });
+
+  it("en una oportunidad de un lote pide la fórmula de ese lote, también al simular", async () => {
+    const { pedidas } = montar({ lote: "2", referencia: { ...REFERENCIA, lote_numero: "2" } });
+    await tabla();
+    escribir("Tu baja", "12");
+    pulsar("Simular");
+    await screen.findByText(/Te faltan/);
+    expect(pedidas()).toEqual([
+      "/api/v1/licitaciones/LIC-1/simulador?lote_numero=2",
+      "/api/v1/licitaciones/LIC-1/simulador?lote_numero=2&baja=0.12",
+    ]);
+    expect(screen.queryByText(/fórmula del lote|fórmulas de precio/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [undefined, { lote_numero: "1", otras_formulas: 2 }, "El pliego da 3 fórmulas de precio: usamos la del lote 1."],
+    [undefined, { otras_formulas: 1 }, "El pliego da 2 fórmulas de precio: usamos la primera."],
+    [undefined, { lote_numero: "6" }, "Es la fórmula del lote 6."],
+    // El pliego puede rotularlo con la palabra.
+    [undefined, { lote_numero: "Lote 2" }, "Es la fórmula del lote 2."],
+    [
+      "2",
+      { lote_numero: "2", otras_formulas: 1 },
+      "El pliego da 2 fórmulas de precio para este lote: usamos la primera.",
+    ],
+  ])("con lote %s y %o dice de cuál es la fórmula", async (lote, cual, texto) => {
+    montar({ lote, referencia: { ...REFERENCIA, ...cual } });
+    await tabla();
+    expect(screen.getByText(texto)).toBeInTheDocument();
+  });
+
+  it("si falta la fórmula de ese lote no dice que el pliego no traiga ninguna", async () => {
+    montar({ lote: "5", referencia: { ...REFERENCIA, escenarios: [], sin_calculo: "sin_formula" } });
+    expect(await screen.findByText(/la fórmula de precio del lote 5/)).toBeInTheDocument();
+    expect(screen.queryByText(/Fórmula no encontrada/)).not.toBeInTheDocument();
+  });
+
   it("nombra la inversa al precio aparte de la proporcional a la baja", async () => {
     montar({ referencia: { ...REFERENCIA, formula_tipo: "inversa_precio" } });
     expect(await screen.findByText("Proporcionalidad inversa al precio")).toBeInTheDocument();
   });
 
   it("simula la baja propia contra la del rival y cuenta el uso una sola vez", async () => {
-    const { simulada } = montar({ prediccion: { licitacion_id: "LIC-1", p10: 0.08, p50: 0.12, p90: 0.18 } });
+    const { simulada } = montar({
+      parecidos: { sample_quality: "robusta", distribution: { n: 40, p90_discount: 0.18 } },
+    });
     await tabla();
 
     escribir("Tu baja", "12");
-    // La baja del rival sale del p90 de la predicción con un clic.
-    fireEvent.click(await screen.findByRole("button", { name: /p90 de la baja esperada/ }));
+    // La baja del rival sale de los contratos parecidos con un clic.
+    fireEvent.click(await screen.findByRole("button", { name: /solo superó 1 de cada 10 \(18,0%\)/ }));
     expect(campo("Baja del rival")).toHaveValue("18");
     pulsar("Simular");
 

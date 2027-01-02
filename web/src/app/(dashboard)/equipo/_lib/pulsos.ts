@@ -59,6 +59,7 @@ export const quienFue = ({ actor }: Momento) => actor?.split(" ")[0] ?? "Alguien
 
 const PASO: Record<string, (detalle: string | null | undefined) => string> = {
   "pursuit.created": () => "Abrió la oferta",
+  "pursuit.imported": () => "Importó la oferta del histórico",
   "pursuit.updated": () => "Cambió los datos de la oferta",
   comentario: () => "Escribió en la conversación",
   tarea_creada: (tarea) => (tarea ? `Añadió la tarea «${tarea}»` : "Añadió una tarea"),

@@ -618,8 +618,66 @@
   }
 
   :root:has([data-slot="barra-inferior"]) {
+    --alto-destino: 3.5rem;
     @variant max-md {
-      --alto-barra-inferior: calc(3.5rem + 1px + env(safe-area-inset-bottom));
+      --alto-barra-inferior: calc(var(--alto-destino) + 1px + env(safe-area-inset-bottom));
+    }
+    @media (max-height: 24rem) {
+      --alto-destino: 2.25rem;
+    }
+  }
+}
+/*
+ * Cada destino de esa barra. Con muy poco alto (zoom al 400 %, móvil apaisado)
+ * se queda en su icono: el nombre sigue ahí para el lector de pantalla, pero
+ * cae fuera del recorte.
+ */
+@utility destino-barra {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: var(--alto-destino);
+  row-gap: 0.125rem;
+  @media (max-height: 24rem) {
+    justify-content: flex-start;
+    row-gap: 0.5rem;
+    padding-top: 0.25rem;
+    overflow: hidden;
+    & > * {
+      flex-shrink: 0;
+    }
+  }
+}
+
+/*
+ * El rail en un portátil: con 640 px de alto caben los trece destinos de una
+ * cuenta de empresa, y con 680 los catorce de quien administra. A 48 px cada uno
+ * pedían 792 y 840 (52,5 rem), y los últimos quedaban por debajo sin nada que lo
+ * dijera.
+ */
+@utility rail-bajo {
+  @media (max-height: 52.5rem) {
+    & > a {
+      margin-bottom: 0.25rem;
+    }
+    & div {
+      & > .h-px {
+        margin-block: 0.1875rem;
+      }
+      & > a {
+        gap: 0;
+        padding-block: 1px;
+        & > :first-child {
+          height: 1.375rem;
+        }
+        & > :last-child {
+          line-height: 1.2;
+        }
+      }
+      & svg {
+        height: 1.125rem;
+      }
     }
   }
 }
@@ -638,6 +696,13 @@
 /* Lo mismo en vertical, para el rail: quien la usa deja 1 rem abajo (`pb-4`). */
 @utility desvanecer-abajo {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 1rem), transparent);
+}
+/* La caja que se desplaza sin enseñar su barra: el rail, el ámbito y las pestañas. */
+@utility sin-barra {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 /*
@@ -772,8 +837,10 @@
  * `tailwindcss-animate` plugin, so this replicates its composable
  * custom-property pattern directly instead of adding a new dependency —
  * `@utility` makes each name a real Tailwind utility, so variants like
- * `data-[state=open]:animate-in` and `data-[side=bottom]:slide-in-from-top-2`
- * compose correctly. They run on the house curve (`--ease-out`, above).
+ * `data-[state=open]:animate-in` and `data-[state=open]:zoom-in-95` compose
+ * correctly. The modifiers carry the same variant as their `animate-in/out`:
+ * with any other (`data-[side=bottom]:…`) its `initial` resets win and the
+ * modifier does nothing. They run on the house curve (`--ease-out`, above).
  */
 @keyframes tf-enter {
   from {
@@ -850,17 +917,8 @@
   --tf-exit-scale: 0.95;
 }
 
-@utility slide-in-from-top-2 {
-  --tf-enter-translate-y: -0.5rem;
-}
 @utility slide-in-from-bottom-2 {
   --tf-enter-translate-y: 0.5rem;
-}
-@utility slide-in-from-left-2 {
-  --tf-enter-translate-x: -0.5rem;
-}
-@utility slide-in-from-right-2 {
-  --tf-enter-translate-x: 0.5rem;
 }
 
 /* Full-range slide, for edge-anchored panels (Sheet) — symmetric enter/exit
@@ -876,6 +934,36 @@
 }
 @utility slide-out-to-right {
   --tf-exit-translate-x: 100%;
+}
+
+/* Un overlay que sale después de desmontarse (`ui/salida-al-desmontar.ts`) vuelve al
+ * documento, y lo que llevara dentro con animación empezaría otra vez. */
+[data-saliendo] * {
+  animation: none !important;
+}
+
+/* Los `<details>` se abren y se cierran a su alto. Donde `interpolate-size` no
+ * existe (Firefox y Safari), de golpe. Recortan solo mientras se mueven: abiertos
+ * del todo, el anillo de foco de su contenido puede sobresalir. */
+@supports (interpolate-size: allow-keywords) {
+  @media (prefers-reduced-motion: no-preference) {
+    details::details-content {
+      interpolate-size: allow-keywords;
+      height: 0;
+      overflow-y: clip;
+      transition:
+        height 150ms var(--ease-out),
+        content-visibility 150ms allow-discrete;
+    }
+    details[open]::details-content {
+      height: auto;
+      overflow-y: visible;
+      transition:
+        height 150ms var(--ease-out),
+        content-visibility 150ms allow-discrete,
+        overflow-y 0s 150ms allow-discrete;
+    }
+  }
 }
 
 /*
@@ -982,6 +1070,50 @@
 :focus-visible {
   outline: 2px solid hsl(var(--ring));
   outline-offset: 2px;
+}
+
+/*
+ * Alto contraste de Windows: el sistema quita fondos y sombras, y con ellos se
+ * iba qué pestaña o filtro está puesto, si un interruptor está encendido y el
+ * borde de los botones macizos. Se dicen con los colores del propio sistema.
+ * Sin capa: gana a las utilidades. Los dibujos (SVG) conservan los suyos.
+ */
+@media (forced-colors: active) {
+  :is(
+    [role="tab"][aria-selected="true"],
+    [role="switch"][aria-checked="true"],
+    [aria-pressed="true"],
+    [aria-current="page"],
+    [aria-current="true"],
+    label:has(> input.sr-only:checked)
+  ):not(svg *) {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+    /* Menos el pulgar del interruptor, que tiene su color abajo. */
+    & :not([role="switch"] > span) {
+      background: transparent;
+      color: inherit;
+    }
+  }
+  [role="switch"] > span {
+    background: ButtonText;
+  }
+  [role="switch"][aria-checked="true"] > span {
+    background: HighlightText;
+  }
+  /* El color de una etiqueta: el elegido lleva anillo. Un borde transparente aquí se pinta. */
+  [role="radio"][aria-checked="false"] {
+    border-color: Canvas;
+  }
+  :is(a, button):is(.bg-primary, .bg-destructive, .bg-secondary) {
+    border: 1px solid ButtonText;
+  }
+  /* El logo del rail, claro sobre un verde que aquí no está. */
+  svg.text-rail-foreground {
+    color: CanvasText;
+  }
 }
 
 /* Skip link */

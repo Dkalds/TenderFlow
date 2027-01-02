@@ -11,6 +11,7 @@ más sensible que guarda el producto.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
@@ -314,7 +315,9 @@ class PursuitAttachmentsRepository:
             # mismo fichero vuelve a subirse, la fila resucita sin él.
             c.execute(
                 "UPDATE pursuit_attachments SET deleted_at = now(), indexable = false, "
-                "index_status = NULL, index_error = NULL, index_embedding_version = NULL "
+                "index_status = NULL, index_error = NULL, index_embedding_version = NULL, "
+                # Cita frases del documento: se va con él (v251).
+                "revision_json = NULL "
                 "WHERE id = %s AND organization_id = %s AND deleted_at IS NULL",
                 (attachment_id, organization_id),
             )
@@ -411,6 +414,47 @@ class PursuitAttachmentsRepository:
                     motivo=motivo,
                 )
         return self.get(attachment_id, organization_id=organization_id)
+
+    # ── Revisión antes de presentar (v251) ──────────────────────────────────
+
+    def revisiones(
+        self, attachment_ids: Sequence[int], *, organization_id: int
+    ) -> dict[int, dict[str, object]]:
+        """La última revisión de cada adjunto, por id; los que no tienen no salen.
+
+        Aparte de ``_SELECT``: cita frases del documento y solo la lee quien la enseña.
+        """
+        if not attachment_ids:
+            return {}
+        with connect_read() as c:
+            filas = c.execute(
+                "SELECT id, revision_json FROM pursuit_attachments "
+                "WHERE id = ANY(%s) AND organization_id = %s AND deleted_at IS NULL "
+                "AND revision_json IS NOT NULL",
+                (list(attachment_ids), organization_id),
+            ).fetchall()
+        return {int(fila[0]): fila[1] for fila in filas}
+
+    def guardar_revision(
+        self,
+        attachment_id: int,
+        *,
+        organization_id: int,
+        revision: dict[str, object] | None,
+        solo_si_pendiente: bool = False,
+    ) -> bool:
+        """Sustituye la revisión del adjunto. ``False`` si ya no está, o no estaba pendiente."""
+        valor = None if revision is None else json.dumps(revision, ensure_ascii=False)
+        with connect() as c:
+            return (
+                c.execute(
+                    "UPDATE pursuit_attachments SET revision_json = %s::jsonb "
+                    "WHERE id = %s AND organization_id = %s AND deleted_at IS NULL "
+                    "AND (NOT %s OR revision_json ->> 'estado' = 'pendiente') RETURNING id",
+                    (valor, attachment_id, organization_id, solo_si_pendiente),
+                ).fetchone()
+                is not None
+            )
 
     # ── Texto indexado (v179, ADR-040) ──────────────────────────────────────
 

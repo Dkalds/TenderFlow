@@ -43,6 +43,7 @@ class LicitacionEnPlazoRow(LicitacionResumenRow):
     tipo_contrato: str | None
     fuente: str
     sistema_contratacion: str | None
+    fondos_codigos: str | None
     valor_estimado: float | None
     importe_con_iva: float | None
     peso_precio_pct: float | None
@@ -57,8 +58,11 @@ class LicitacionEnPlazoRow(LicitacionResumenRow):
     sector: str | None
     n_lotes: int
     garantia_definitiva_pct: float | None
-    #: Mediana de la baja que se espera, en tanto por uno.
+    #: La baja que se espera, en tanto por uno, y el modelo que la escribió (sin él, el baseline).
+    baja_p10: float | None
     baja_p50: float | None
+    baja_p90: float | None
+    baja_model_version: int | None
     #: Cuántas empresas se presentarán, la misma estimación que da la ficha.
     ofertas_esperadas: int | None
     #: Hay algún documento de la licitación que bajar. El anuncio de TED no cuenta: es el anuncio.

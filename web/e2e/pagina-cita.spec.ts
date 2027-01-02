@@ -1,5 +1,5 @@
 // Recorre CU-22 de docs/casos-de-uso.md.
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./base";
 import { SEED_LICITACION } from "./fixtures";
 
 /**

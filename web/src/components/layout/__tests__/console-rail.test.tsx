@@ -4,13 +4,14 @@
  * absorbió.
  */
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { CONSOLE_SPACES } from "@/lib/console-spaces";
 import { conProveedores } from "@/test/proveedores";
 
-const { estado, initDensity } = vi.hoisted(() => ({
+const { estado, initDensity, setActiveOrganizationId } = vi.hoisted(() => ({
   estado: { ruta: "/resumen", admin: true, organizacion: { id: 1, name: "Acme", role: "admin", is_personal: false } },
   initDensity: vi.fn(),
+  setActiveOrganizationId: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ usePathname: () => estado.ruta }));
@@ -22,11 +23,15 @@ vi.mock("@/lib/density", () => ({
   initDensity,
 }));
 vi.mock("@/hooks/use-organization", () => ({
-  useOrganizations: () => ({ isLoading: false, data: [estado.organizacion] }),
+  useOrganizations: () => ({
+    isLoading: false,
+    data: [estado.organizacion, { id: 7, name: "Beta", role: "viewer", is_personal: false }],
+  }),
   useActiveOrganizationId: () => estado.organizacion.id,
-  useOrganizationStore: (selector: (s: unknown) => unknown) => selector({ setActiveOrganizationId: vi.fn() }),
+  useOrganizationStore: (selector: (s: unknown) => unknown) => selector({ setActiveOrganizationId }),
 }));
 vi.mock("@/lib/api-client", () => ({ apiMutate: vi.fn() }));
+vi.mock("@/components/push-al-dia", () => ({ PushAlDia: () => <p>avisos push al día</p> }));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
 vi.mock("@/hooks/use-avisos", () => ({
   useAvisos: () => ({ data: { sin_leer: 0 } }),
@@ -34,6 +39,8 @@ vi.mock("@/hooks/use-avisos", () => ({
 }));
 
 import { ConsoleRail, RAIL_WIDTH } from "@/components/layout/console-rail";
+import { apiMutate } from "@/lib/api-client";
+import { quienActivoPush, recordarPush } from "@/lib/avisos-push";
 
 const ACME = estado.organizacion;
 
@@ -125,7 +132,8 @@ describe("ConsoleRail", () => {
 
   it("el rail es una superficie sólida, mide RAIL_WIDTH sin atributo style (C2.8) y su monograma vuelve al resumen", () => {
     const { rail } = montar({ ruta: "/detalle" });
-    expect(rail).toHaveClass("bg-rail", `w-[${RAIL_WIDTH}px]`);
+    // En rem: con la letra del navegador agrandada, «Oportunidades» no se corta.
+    expect(rail).toHaveClass("bg-rail", `w-[${RAIL_WIDTH / 16}rem]`);
     expect(rail.className).not.toMatch(/gradient/);
     expect(rail).not.toHaveAttribute("style");
     const marca = within(rail).getByRole("link", { name: "Outvey · ir al resumen" });
@@ -153,10 +161,26 @@ describe("ConsoleRail", () => {
     const menus = screen.getAllByRole("button", { name: "Menú de cuenta" });
     expect(menus).toHaveLength(2);
 
-    fireEvent.pointerDown(menus[0]);
-    // El selector llega con `next/dynamic` al abrirse el menú.
-    const selector = await screen.findByRole("combobox", { name: "Organización activa" }, { timeout: 15_000 });
-    expect(selector.tagName).toBe("BUTTON");
-    expect(selector).toHaveTextContent("Acme · Administrador");
+    fireEvent.keyDown(menus[0], { key: "Enter" });
+    // Opciones del propio menú: a un `Select` metido en él no llegaban las flechas.
+    const grupo = within(await screen.findByRole("group", { name: "Organización activa" }, { timeout: 15_000 }));
+    const acme = grupo.getByRole("menuitemradio", { name: "Acme Administrador" });
+    expect(acme).toBeChecked();
+    await waitFor(() => expect(acme).toHaveFocus());
+    fireEvent.click(grupo.getByRole("menuitemradio", { name: "Beta Solo lectura" }));
+    expect(setActiveOrganizationId).toHaveBeenCalledExactlyOnceWith(7);
+    // Nadie ha activado los avisos push en este navegador.
+    expect(screen.queryByText("avisos push al día")).not.toBeInTheDocument();
   });
+
+  it("pone al día los avisos push de quien los activó, y los quita al cerrar la sesión", async () => {
+    recordarPush("1");
+    montar();
+    fireEvent.pointerDown(screen.getAllByRole("button", { name: "Menú de cuenta" })[0]);
+    expect((await screen.findAllByText("avisos push al día", {}, { timeout: 15_000 })).length).toBeGreaterThan(0);
+
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Cerrar sesión" }));
+    await waitFor(() => expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/auth/logout"));
+    expect(quienActivoPush()).toBeNull();
+  }, 30_000);
 });

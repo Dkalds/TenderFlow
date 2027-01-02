@@ -483,19 +483,19 @@ def test_cada_fila_cita_de_donde_salio_su_baja():
 
     with patch(
         "services.analytics.scoring_signals._repo_predicciones.baja_p50_por_ids",
-        return_value={"MODELO": 0.1},
+        return_value={"MODELO": 0.3},
     ):
         res = _puntuar(filas, marg=marg)
 
     frases = {
-        o.id_externo: next(f for f in o.explicacion if f.startswith("Baja "))
+        o.id_externo: [f for f in o.explicacion if "baja" in f.lower() or "margen" in f]
         for o in res.opportunities
     }
-    # «Esperada» solo la que se estimó para esa licitación: lo demás es la media de otras.
+    # La estimada para esa licitación se calla; lo demás es la media de otras, y se dice.
     assert frases == {
-        "MODELO": "Baja esperada del 10 % según el modelo de baja.",
-        "CPV": "Baja media del 20 % según el histórico del CPV.",
-        "GLOBAL": "Baja media del 5 % según el histórico.",
+        "MODELO": [],
+        "CPV": ["Baja media del 20 % según el histórico del CPV."],
+        "GLOBAL": ["Baja media del 5 % según el histórico."],
     }
     assert res.signals is not None
     assert res.signals.margen_origen == "modelo"

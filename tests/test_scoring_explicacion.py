@@ -71,14 +71,14 @@ def test_siempre_empieza_por_la_puntuacion(score: int) -> None:
         # Sin redondeos de conveniencia, y sin arrastrar «,0» en los enteros.
         ({"media_ofertas": 2.4}, " 2,4 ofertas"),
         ({"media_ofertas": 2.0}, " 2 ofertas"),
-        ({"baja_esperada": 0.12, "margen_origen": "modelo"}, "12 % según el modelo de baja"),
         (
             {"baja_esperada": 0.12, "margen_origen": "baseline"},
             "Baja media del 12 % según el histórico del CPV.",
         ),
-        # Sin origen conocido no se inventa la procedencia.
-        ({"baja_esperada": 0.1234, "margen_origen": "desconocido"}, "Baja esperada del 12 %."),
-        ({"baja_esperada": 0.30, "margen_origen": "modelo"}, "margen apretado"),
+        (
+            {"baja_esperada": 0.30, "margen_origen": "baseline"},
+            "Baja media del 30 % según el histórico del CPV: margen apretado.",
+        ),
         ({"fraccion": {"afinidad": 0.9}, **_SEMANTICA}, "similitud semántica"),
         (
             {"fraccion": {"afinidad": 0.9}, "afinidad_metodo": "keyword_cpv_fallback"},
@@ -98,6 +98,9 @@ def test_cada_dimension_se_dice_con_sus_palabras(hechos: dict[str, Any], esperad
     [
         pytest.param({"fraccion": {"importe": 0.45}}, id="ni_alto_ni_bajo"),
         pytest.param({"media_ofertas": None}, id="competencia_sin_dato"),
+        # La mediana del modelo no basta para decir que bajará mucho ni poco.
+        pytest.param({"baja_esperada": 0.02, "margen_origen": "modelo"}, id="baja_escasa_estimada"),
+        pytest.param({"baja_esperada": 0.30, "margen_origen": "modelo"}, id="baja_alta_estimada"),
         # «No se pudo medir» no es «no encaja».
         pytest.param(
             {"fraccion": {"afinidad": 0.9}, "afinidad_metodo": "unavailable"},
@@ -140,8 +143,9 @@ def test_ningun_numero_sin_origen_declarado(margen_origen: str, afinidad_metodo:
     hechos = HechosDeFila(
         **_TODO_A_FAVOR, margen_origen=margen_origen, afinidad_metodo=afinidad_metodo
     )
-    # El score, el 100 de la escala, la media de ofertas y la baja esperada de la señal.
-    assert _numeros(explicar(hechos)) <= {"73", "100", "2,4", "12"}
+    # El score, el 100 de la escala, la media de ofertas y, si es del histórico, la baja.
+    historico = margen_origen in ("baseline", "sin_predicciones")
+    assert _numeros(explicar(hechos)) == {"73", "100", "2,4"} | ({"12"} if historico else set())
 
 
 def test_forma_de_las_frases() -> None:

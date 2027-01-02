@@ -75,6 +75,7 @@ export function BarrasRanking<T extends object>({
           />
           <Bar
             dataKey={valor as string}
+            isAnimationActive={false}
             maxBarSize={20}
             radius={[0, 4, 4, 0]}
             onClick={(fila) => {

@@ -9,10 +9,10 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Th } from "@/components/ui/table";
 import { useCompetenciaEsperada } from "@/hooks/use-competencia-esperada";
-import { usePrediccionBaja } from "@/hooks/use-prediccion-baja";
 import { type SimulacionPrecio, useSimuladorPrecio } from "@/hooks/use-simulador-precio";
 import { type TenderFactSheetRecord, useTenderFactSheet } from "@/hooks/use-tender-fact-sheet";
 import { registrarEvento } from "@/lib/analytics";
+import type { PriceScenariosResult } from "@/lib/api-types";
 import { cn, formatNumber, formatPercent } from "@/lib/utils";
 
 /**
@@ -29,7 +29,7 @@ import { cn, formatNumber, formatPercent } from "@/lib/utils";
  * fórmula extraída la pantalla dice por qué y no enseña cifras (ADR-014).
  *
  * La baja del rival se puede tomar de tres referencias publicadas, no
- * inventadas: el p90 de la baja esperada, la baja con la que el incumbente
+ * inventadas: el p90 de los contratos parecidos, la baja con la que el incumbente
  * ganó el contrato anterior y la baja típica del ganador en el segmento (las
  * dos últimas, de la competencia esperada de la ficha).
  */
@@ -52,6 +52,12 @@ export const MOTIVOS_SIN_CALCULO: Record<NonNullable<SimulacionPrecio["sin_calcu
   sin_puntos_de_precio:
     "El pliego no dice cuántos puntos reparte el precio y no consta su peso: sin ese máximo no hay puntos que simular.",
 };
+
+/** Con un lote, el pliego puede traer la fórmula de otros: no es que no la haya. */
+const porQueNoCalcula = (motivo: NonNullable<SimulacionPrecio["sin_calculo"]>, lote: string | null) =>
+  motivo === "sin_formula" && lote
+    ? `No hemos encontrado en el pliego la fórmula de precio del lote ${lote}. Sin ella el simulador no calcula: revisa el criterio de precio en el pliego.`
+    : MOTIVOS_SIN_CALCULO[motivo];
 
 type FormulaTelemetria =
   "proporcional_inversa" | "inversa_precio" | "lineal_por_tramos" | "con_umbral_temeridad" | "otra" | "sin_formula";
@@ -99,9 +105,27 @@ function Hueco({ hueco }: { hueco: number }) {
   );
 }
 
-export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) {
-  const referencia = useSimuladorPrecio(licitacionId);
-  const { data: prediccion } = usePrediccionBaja(licitacionId);
+/** De qué fórmula salen los puntos, si el pliego trae varias o la que trae es de un lote. */
+function queFormula({ lote_numero, otras_formulas = 0 }: SimulacionPrecio, pedido: string | null): string | null {
+  // El rótulo es el del pliego, que puede traer la palabra: «Lote 2».
+  const suyo = pedido ? null : lote_numero?.replace(/^lotes?\s+/i, "");
+  const cual = suyo ? `la del lote ${suyo}` : "la primera";
+  if (otras_formulas === 0) return suyo ? `Es la fórmula del lote ${suyo}.` : null;
+  return `El pliego da ${otras_formulas + 1} fórmulas de precio${pedido ? " para este lote" : ""}: usamos ${cual}.`;
+}
+
+/** `parecidos` son los comparables que enseña la pantalla: con `lote`, los del lote. */
+export function SimuladorPuntuacion({
+  licitacionId,
+  lote = null,
+  parecidos,
+}: {
+  licitacionId: string;
+  /** El de la oportunidad. En la ficha, que es del expediente entero, no hay. */
+  lote?: string | null;
+  parecidos: PriceScenariosResult | undefined;
+}) {
+  const referencia = useSimuladorPrecio(licitacionId, lote);
   // F2.4 — sólo para `con_tarifas`: la misma clave que la ficha del pliego del
   // inspector, así que casi siempre ya está en caché.
   const { data: ficha } = useTenderFactSheet(licitacionId);
@@ -132,6 +156,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
 
   const propio = useSimuladorPrecio(
     enviada ? licitacionId : null,
+    lote,
     enviada ? [enviada.propia] : [],
     enviada?.rival ?? null,
     enviada?.media ?? null,
@@ -151,7 +176,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
     });
   }, [enviada, propio.data, propio.isPlaceholderData, ficha]);
 
-  const p90 = prediccion?.baja_real == null ? (prediccion?.p90 ?? null) : null;
+  const p90 = parecidos?.sample_quality === "insuficiente" ? null : (parecidos?.distribution?.p90_discount ?? null);
   // Misma clave que el bloque «Competencia esperada» de la ficha: casi siempre
   // ya está en caché. Un fallo aquí solo quita los atajos.
   const { data: competencia } = useCompetenciaEsperada(licitacionId);
@@ -161,6 +186,9 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
   const bajaIncumbente = incumbente && !incumbente.es_propia ? (incumbente.baja_pct ?? null) : null;
   const bajaGanador = competencia?.puja?.baja_ganadora_mediana_pct ?? null;
   const data = referencia.data;
+  const formula = data && queFormula(data, lote);
+  // Sin rival, la API reparte los puntos como si la mejor oferta fuese la tuya.
+  const sinRival = propio.data?.baja_mejor_oferta != null && propio.data.baja_referencia == null;
 
   const simular = (event: React.FormEvent) => {
     event.preventDefault();
@@ -190,7 +218,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
           onRetry={() => void referencia.refetch()}
         />
       ) : !data ? null : data.sin_calculo ? (
-        <PanelEmpty size="linea" title="Sin puntos que simular" hint={MOTIVOS_SIN_CALCULO[data.sin_calculo]} />
+        <PanelEmpty size="linea" title="Sin puntos que simular" hint={porQueNoCalcula(data.sin_calculo, lote)} />
       ) : (
         <>
           <div className="text-tf-meta text-muted-foreground flex flex-wrap items-center gap-1.5">
@@ -212,6 +240,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                 .
               </span>
             )}
+            {formula && <span>{formula}</span>}
           </div>
 
           {data.temeridad_sobre_media && (
@@ -222,7 +251,13 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
           )}
 
           <table className="text-tf-body w-full">
-            <caption className="sr-only">Puntos de precio por baja de referencia</caption>
+            {data.baja_mejor_oferta == null ? (
+              <caption className="sr-only">Puntos de precio por baja de referencia</caption>
+            ) : (
+              <caption className="text-tf-meta text-muted-foreground pb-1 text-left">
+                Lo que da cada baja si la mejor oferta baja un {pctDe(data.baja_mejor_oferta)}.
+              </caption>
+            )}
             <thead>
               <tr className="border-divider border-b text-left">
                 <Th className="py-1.5">Baja</Th>
@@ -307,9 +342,9 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                   <button
                     type="button"
                     className="text-tf-meta text-primary min-h-6 text-left font-medium hover:underline"
-                    onClick={() => setRivalTexto(String(Math.round(p90 * 1000) / 10).replace(".", ","))}
+                    onClick={() => setRivalTexto(textoDePorcentaje(p90 * 100))}
                   >
-                    Usar como rival el p90 de la baja esperada ({pctDe(p90)})
+                    Usar como rival la baja que solo superó 1 de cada 10 ({pctDe(p90)})
                   </button>
                 )}
                 {bajaIncumbente != null && (
@@ -372,7 +407,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                     <PanelEmpty
                       size="linea"
                       title="Sin puntos que simular"
-                      hint={MOTIVOS_SIN_CALCULO[propio.data.sin_calculo]}
+                      hint={porQueNoCalcula(propio.data.sin_calculo, lote)}
                     />
                   </div>
                 ) : (
@@ -385,7 +420,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                       <span key={e.baja}>
                         Con una baja del {pctDe(e.baja)} obtienes <strong>{puntos(e.puntos)}</strong>
                         {propio.data.puntos_precio != null && ` de ${puntos(propio.data.puntos_precio)}`} puntos de
-                        precio.
+                        precio{sinRival && " si nadie baja más que tú"}.
                         {e.temeraria && " Cae en temeridad: habría que justificarla."}{" "}
                       </span>
                     ))}

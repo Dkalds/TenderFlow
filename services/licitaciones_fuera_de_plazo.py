@@ -97,6 +97,7 @@ class FueraDePlazo(BaseModel):
     duracion_meses: list[float | None]
     n_lotes: list[int | None]
     admite_prorroga: list[bool | None]
+    fondos_ue: list[bool | None]
     adjudicatarios: ColumnaDeListas
     fecha_adjudicacion: ColumnaDeTextos = Field(
         description="La última, si los lotes se adjudicaron en días distintos."
@@ -185,7 +186,7 @@ def _comprimido() -> str:
 #: shortcut: todo en una respuesta, partir por año de publicación si pasa de 10 MB
 #: comprimida (crece unas 13.600 licitaciones al año).
 #: Se guarda como texto opaco: si cambian las columnas, el nombre de la métrica también.
-FUERA_DE_PLAZO = Precalculo("ls_fuera_de_plazo", TypeAdapter(str), _comprimido)
+FUERA_DE_PLAZO = Precalculo("ls_fuera_de_plazo_v2", TypeAdapter(str), _comprimido)
 
 #: Cada lectura baja varios MB de la base; lo que la renueva es la señal de la ingesta.
 _EN_MEMORIA: SignalAwareCache[tuple[bytes, str]] = SignalAwareCache(ttl=3600)

@@ -112,6 +112,9 @@ vi.mock("@/hooks/use-etiquetas", () => ({
 vi.mock("../use-radar-proximas", () => ({
   useRadarProximas: () => ({ items: [], total: estado.proximasTotal }),
 }));
+vi.mock("../use-radar-subcontratas", () => ({
+  useRadarSubcontratas: (abierta: boolean) => ({ data: abierta ? { items: [], total: 12 } : undefined }),
+}));
 
 import { useRadarConsola } from "../use-radar-consola";
 
@@ -163,7 +166,14 @@ describe("useRadarConsola", () => {
 
   it("cuenta cada bandeja: la bandeja excluye descartadas y seguidas", () => {
     const { result, filas } = montar();
-    expect(result.current.counts).toEqual({ bandeja: 2, proximas: 3, siguiendo: 1, descartadas: 1, todas: null });
+    expect(result.current.counts).toEqual({
+      bandeja: 2,
+      proximas: 3,
+      subcontratas: null,
+      siguiendo: 1,
+      descartadas: 1,
+      todas: null,
+    });
     expect(filas()).toEqual(["B", "A"]);
   });
 
@@ -309,6 +319,16 @@ describe("useRadarConsola", () => {
     expect(result.current.counts.proximas).toBeNull();
 
     act(() => result.current.setSegment("proximas"));
+    expect(filas()).toEqual([]);
+    expect(result.current.active).toBeUndefined();
+  });
+
+  it("«Subcontratas» se pide al abrirla y tampoco devuelve filas de ranking", () => {
+    const { result, filas } = montar();
+    expect(result.current.subcontratas.data).toBeUndefined();
+
+    act(() => result.current.setSegment("subcontratas"));
+    expect(result.current.counts.subcontratas).toBe(12);
     expect(filas()).toEqual([]);
     expect(result.current.active).toBeUndefined();
   });

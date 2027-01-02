@@ -236,6 +236,7 @@ const ETIQUETA_POR_KIND: Record<AgendaKind, string> = {
 export function etiquetaKind(item: PipelineAgendaItem): string {
   if (esAnticipada(item)) return "Renovación anticipada";
   if (claseDeIcono(item) === "relicitacion") return "Nuevo concurso";
+  if (item.due_kind === "plazo_legal") return "Plazo legal";
   return ETIQUETA_POR_KIND[item.kind];
 }
 

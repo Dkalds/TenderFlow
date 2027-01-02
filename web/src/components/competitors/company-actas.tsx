@@ -1,7 +1,9 @@
 "use client";
 
-import { PanelEmpty, StatCell, StatStrip } from "@/components/console/panel";
-import { cn, EMPTY, formatNumber, formatPercent } from "@/lib/utils";
+import * as React from "react";
+import { PanelEmpty, SectionTitle, StatCell, StatStrip } from "@/components/console/panel";
+import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
+import { cn, EMPTY, formatCurrency, formatFechaExpediente, formatNumber, formatPercent } from "@/lib/utils";
 
 import { PAPEL, Seccion } from "@/app/(dashboard)/competencia/_components/competidores/piezas";
 
@@ -20,11 +22,52 @@ function MediaActa({ label, criterio }: { label: string; criterio: CompanyActaSc
   );
 }
 
+type Perdida = NonNullable<CompanyActaScores["ultimas_perdidas"]>[number];
+
+/** «Ganó Alfa SL por 52.406 € · ofertó 61.000 €», sin inventar lo que el acta no dice. */
+function comoPerdio(p: Perdida): string {
+  const importe = p.importe_adjudicado != null ? ` por ${formatCurrency(p.importe_adjudicado)}` : "";
+  const partes = [`${p.ganadoras.length > 1 ? "Ganaron" : "Ganó"} ${p.ganadoras.join(", ")}${importe}`];
+  if (p.excluida) partes.push("quedó excluida");
+  else if (p.oferta != null) partes.push(`ofertó ${formatCurrency(p.oferta)}`);
+  return partes.join(" · ");
+}
+
+function UltimasPerdidas({ perdidas }: { perdidas: Perdida[] }) {
+  const id = React.useId();
+  return (
+    <section aria-labelledby={id} className="mt-5">
+      <SectionTitle as="h4" id={id}>
+        Últimas que perdió
+      </SectionTitle>
+      <ul className="divide-divider divide-y">
+        {perdidas.map((p) => (
+          <li key={`${p.licitacion_id}-${p.lote_numero ?? ""}`} className="py-2 first:pt-0 last:pb-0">
+            <EnlaceFicha
+              idExterno={p.licitacion_id}
+              className="text-tf-body decoration-muted-foreground/60 hover:decoration-foreground font-medium underline underline-offset-4"
+            >
+              {p.titulo ?? p.licitacion_id}
+              {p.lote_numero ? ` · Lote ${p.lote_numero}` : ""}
+            </EnlaceFicha>
+            <p className="text-tf-meta">{comoPerdio(p)}</p>
+            <p className="text-tf-meta text-muted-foreground">
+              {[p.organo, p.fecha_adjudicacion && formatFechaExpediente(p.fecha_adjudicacion)]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /**
- * Dónde puntúa según las actas de la mesa. Va aparte de los cortes porque no
- * sigue el periodo ni los filtros: las actas leídas son pocas (solo las de los
- * expedientes que alguna organización sigue) y partirlas más dejaría cada
- * media por debajo del mínimo.
+ * Dónde puntúa según las actas de la mesa, y qué ha perdido. Va aparte de los
+ * cortes porque no sigue el periodo ni los filtros: no todas las plataformas
+ * publican sus actas, y partir las leídas dejaría cada media por debajo del
+ * mínimo.
  */
 export function CompanyActas({ acta }: { acta: CompanyActaScores | null | undefined }) {
   const lectura = acta ? lecturaActas(acta) : null;
@@ -47,6 +90,7 @@ export function CompanyActas({ acta }: { acta: CompanyActaScores | null | undefi
               Parte de los puntos posibles que saca, de media por acta, en las actas de la mesa ya leídas. No sigue los
               filtros del periodo, y con menos de {acta.min_actas} actas no hay media.
             </p>
+            {acta.ultimas_perdidas?.length ? <UltimasPerdidas perdidas={acta.ultimas_perdidas} /> : null}
           </>
         ) : (
           <PanelEmpty

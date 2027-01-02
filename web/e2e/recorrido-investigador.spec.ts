@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 
 /**
  * El Investigador de punta a punta: una frase escrita como se habla, lo que se
@@ -64,12 +64,16 @@ test("una frase con órgano filtra, se puede buscar tal cual y se convierte en a
   expect(talCual.status()).toBe(200);
   await expect(page.getByRole("link", { name: DE_OTRO_ORGANO })).toBeVisible();
   await expect(page.getByRole("link", { name: DEL_ORGANO })).toBeVisible();
+  await expect(page).toHaveURL(/tal_cual/);
 
   // ── La alerta lleva lo entendido ─────────────────────────────────────────
   // La búsqueda interpretada ya está en caché: volver a ella no pide nada.
   await page.getByRole("button", { name: "Volver a leerlos" }).click();
   await expect(page.getByText(`Órgano: ${ORGANO}`)).toBeVisible();
   await expect(page.getByRole("link", { name: DE_OTRO_ORGANO })).toHaveCount(0);
+  // nuqs agrupa los cambios de URL muy seguidos: si escribe el último con la
+  // navegación del enlace ya en curso, Next la descarta. Nadie pulsa tan deprisa.
+  await expect(page).not.toHaveURL(/tal_cual/);
   await page.getByRole("link", { name: "Crear alerta" }).click();
   await expect(page).toHaveURL(/\/mi-watchlist\?prefill=/);
   await expect(page.getByRole("textbox", { name: "Palabra clave" })).toHaveValue("plataforma gestion");

@@ -66,6 +66,7 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 | `despacho_eventos` | cola | tenderflow-api (ADR-028 §G) |
 | `puntuaciones_acta` | cola | tenderflow-api (ADR-028 §G) |
 | `indexado_adjunto` | cola | tenderflow-api (ADR-028 §G) |
+| `revision_documento` | cola | tenderflow-api (ADR-028 §G) |
 | `solicitud_acceso` | cola | tenderflow-api (ADR-028 §G) |
 | `acceso_invitado` | cola | tenderflow-api (ADR-028 §G) |
 | `custodia` | cola | tenderflow-api (ADR-028 §G) |
@@ -73,9 +74,10 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 | `cerrar_rotacion_smoke` | cola | tenderflow-api (ADR-028 §G) |
 | `auditar_automaticas` | cola | tenderflow-api (ADR-028 §G) |
 | `resumen_a_su_hora` | cola | tenderflow-api (ADR-028 §G) |
+| `avisos_push` | cola | tenderflow-api (ADR-028 §G) |
 | `paso_pipeline` | pipeline | cierre de la pasada (Actions) |
 
-**28 jobs, todos con plano verificado.**
+**30 jobs, todos con plano verificado.**
 
 ## Ratchet TID251 — acceso directo a BD fuera de repositories
 
@@ -107,9 +109,9 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 
 ## Superficie de la API
 
-**381 endpoints** expuestos.
+**389 endpoints** expuestos.
 
-Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada uno con su motivo: **103** (`scripts/check_api_surface.py`).
+Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada uno con su motivo: **111** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -287,6 +289,7 @@ Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada u
 | POST | `/api/v1/licitaciones/{id_externo:path}/guion` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/guion.pdf` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/historial-propio` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/licitadores` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/marco` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/memoria.docx` |
 | POST | `/api/v1/licitaciones/{id_externo:path}/reportes` |
@@ -314,6 +317,9 @@ Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada u
 | PUT | `/api/v1/me/notification-preferences` |
 | PUT | `/api/v1/me/notification-preferences/entrega` |
 | POST | `/api/v1/me/notification-preferences/prueba` |
+| DELETE | `/api/v1/me/notification-preferences/push` |
+| PUT | `/api/v1/me/notification-preferences/push` |
+| POST | `/api/v1/me/notification-preferences/push/prueba` |
 | GET | `/api/v1/me/notification-preferences/repaso` |
 | DELETE | `/api/v1/me/profile` |
 | GET | `/api/v1/me/profile` |
@@ -394,6 +400,7 @@ Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/pursuits/adjuntos/{attachment_id}/descargar` |
 | GET | `/api/v1/pursuits/adjuntos/{attachment_id}/enlace` |
 | PUT | `/api/v1/pursuits/adjuntos/{attachment_id}/indexable` |
+| POST | `/api/v1/pursuits/adjuntos/{attachment_id}/revision` |
 | GET | `/api/v1/pursuits/agenda` |
 | GET | `/api/v1/pursuits/cartera` |
 | GET | `/api/v1/pursuits/cartera/resumen` |
@@ -408,6 +415,8 @@ Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/pursuits/direccion` |
 | GET | `/api/v1/pursuits/direccion/carga` |
 | PUT | `/api/v1/pursuits/direccion/carga` |
+| POST | `/api/v1/pursuits/historico` |
+| POST | `/api/v1/pursuits/historico/lectura` |
 | GET | `/api/v1/pursuits/metrics` |
 | GET | `/api/v1/pursuits/mi-baja` |
 | GET | `/api/v1/pursuits/pulso` |
@@ -449,6 +458,7 @@ Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada u
 | POST | `/api/v1/radar/dismissals` |
 | DELETE | `/api/v1/radar/dismissals/{id_externo:path}` |
 | GET | `/api/v1/radar/proximas` |
+| GET | `/api/v1/radar/subcontratas` |
 | GET | `/api/v1/resoluciones` |
 | GET | `/api/v1/saved-filters` |
 | POST | `/api/v1/saved-filters` |

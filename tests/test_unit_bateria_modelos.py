@@ -18,6 +18,7 @@ from services import lectura_pliego
 from services.bateria_modelos import BATERIAS, Caso, ModeloMudoError, evaluar
 from services.llm_tech_labeling import RespuestaVaciaError
 from services.rag import fact_sheet
+from shared.tender_facts import EvidenceRef, WeightedCriterion
 
 _MODELO = "qwen/qwen4-35b-a3b"
 
@@ -269,6 +270,45 @@ def test_los_pesos_se_cuentan_una_vez_cada_uno() -> None:
     assert bateria.pesos_encontrados([50.0, 50.0], [SimpleNamespace(weight_pct=50.0)]) == 1
 
 
+_PLIEGO = (
+    "Precio 60 puntos. Calidad 40 puntos: memoria 25 y equipo 15. Plazo de 30 días. "
+    "Mejoras: veinte puntos."
+)
+
+
+@pytest.mark.parametrize(
+    ("leidos", "aciertos"),
+    [
+        ("60 40", 2),
+        ("60 25 15", 1),  # el 40, por partes: está en el pliego y suma 100
+        ("60 40 25 15", 2),  # el bloque y sus partes
+        ("60 45 25 15", 0),  # las partes, con un total que no está en el pliego
+        ("60 20", 1),  # «veinte puntos», en letra
+        ("60 33", 0),  # el pliego no escribe ningún 33
+        ("60 40 30", 1),  # el 30 son días: reparte 130
+        ("60 40 60 40", 0),
+        ("33 7", 0),  # fallar más de lo que vale un pliego no resta a los demás
+    ],
+)
+def test_un_peso_inventado_resta_y_un_desglose_no(monkeypatch, leidos: str, aciertos: int) -> None:
+    cita = EvidenceRef(documento_id=1, page_number=1, quote=_PLIEGO)
+    criterios = [
+        WeightedCriterion(
+            name=p,
+            description=p,
+            confidence=1,
+            weight_pct=float(p),
+            criterion_type="price" if p == "60" else "judgement",
+            evidence=[cita],
+        )
+        for p in leidos.split()
+    ]
+    monkeypatch.setattr(fact_sheet, "extraer_criterios", lambda *_a, **_k: criterios)
+    # En otra página sí hay un 33 y un 7: lo que cuenta es la que cita.
+    paginas = [_pagina(_PLIEGO), _pagina("Cláusula 33. Lote 7.", 2)]
+    assert bateria._probar_ficha("x", paginas, [60.0, 40.0], None, _MODELO) == aciertos  # type: ignore[arg-type]  # solo lo que se lee
+
+
 def test_solo_sirve_el_pliego_que_escribe_sus_pesos() -> None:
     """Un peso que el pliego no dice no lo puede encontrar ningún modelo."""
     pesos = [60.0, 12.5]
@@ -284,7 +324,7 @@ def test_un_pliego_que_una_de_las_dos_preguntas_no_contesto_no_cuenta(monkeypatc
         if licitacion_id == "0" and pregunta == "Texto":
             raise fact_sheet.RespuestaVaciaError("vacía")
         bien = licitacion_id != ("1" if pregunta == "Texto" else "0")
-        return [SimpleNamespace(weight_pct=60.0 if bien else 1.0)]
+        return [SimpleNamespace(weight_pct=60.0 if bien else 1.0, evidence=[])]
 
     guardado: dict[str, object] = {}
     monkeypatch.setattr(

@@ -2,6 +2,7 @@ import type {
   Adjudicatario,
   Lote,
   ModificacionesDeLicitacion,
+  Schemas,
   ScoredOpportunity,
   ScoringSignalsHealth,
 } from "@/lib/api-types";
@@ -51,6 +52,12 @@ export interface LicitacionDetail {
   sistema_contratacion?: SistemaContratacion | null;
   /** Lista vacía = lote único implícito, no «sin medir». */
   lotes?: Lote[];
+  /** A cuántos lotes puede ir una empresa y cuántos puede llevarse; `null` si el anuncio no lo dice. */
+  max_lotes_oferta?: number | null;
+  max_lotes_adjudicacion?: number | null;
+  /** `null` = no consta, que no es «sin fondos». */
+  fondos?: Schemas["FondosPublicados"] | null;
+  contacto?: Schemas["ContactoPublicado"] | null;
   /**
    * Quién lo ganó, por lote cuando lo hay. Opcional porque el comparador
    * también construye fichas desde el listado, que no lo trae; la ficha de
@@ -59,6 +66,8 @@ export interface LicitacionDetail {
   adjudicatarios?: Adjudicatario[];
   /** Modificaciones publicadas (art. 207.3 LCSP); solo la manda `GET /licitaciones/{id}`. */
   modificaciones?: ModificacionesDeLicitacion;
+  /** A cuántos días paga la administración; sin dato de Hacienda, `null`. */
+  pago?: Schemas["PagoAdministracion"] | null;
   score?: number;
   /** Banda del scoring (`Caliente|Atractiva|Tibia|Descarte`), si ya llegó. */
   band?: string | null;

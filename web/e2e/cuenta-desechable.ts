@@ -32,7 +32,7 @@ import {
   type APIRequestContext,
   type PlaywrightWorkerArgs,
   type TestInfo,
-} from "@playwright/test";
+} from "./base";
 
 type EstadoDeSesion = Awaited<ReturnType<APIRequestContext["storageState"]>>;
 

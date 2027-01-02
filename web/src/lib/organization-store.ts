@@ -41,6 +41,13 @@ export const useOrganizationStore = create<OrganizationState>()(
   ),
 );
 
+// Un aviso push abre lo de una organización concreta (`?org=`): con otra elegida, esa
+// ficha no existe. Aquí y no en un efecto: las primeras peticiones ya salen con ella.
+if (typeof window !== "undefined") {
+  const delAviso = Number(new URLSearchParams(window.location.search).get("org"));
+  if (Number.isInteger(delAviso) && delAviso > 0) useOrganizationStore.setState({ activeOrganizationId: delAviso });
+}
+
 /**
  * Olvida la organización por defecto recordada (`ultimaPorDefecto`).
  *

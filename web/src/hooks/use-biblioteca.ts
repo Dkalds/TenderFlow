@@ -13,13 +13,14 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { organizacionResuelta, useActiveOrganizationId, type OrganizacionActiva } from "@/hooks/use-organization";
+import { refrescarAdjuntos } from "@/hooks/use-pursuit-adjuntos";
 import { nombreParaCabecera, type Adjunto } from "@/lib/adjuntos";
 import { apiMutate, fetchBlobWithAuth, fetchWithAuth } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import type { DocumentoBiblioteca } from "@/lib/biblioteca";
 import { guardarFichero } from "@/lib/export";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
-import { bibliotecaKeys, pursuitKeys } from "@/lib/query-keys";
+import { bibliotecaKeys } from "@/lib/query-keys";
 import { conOrganizacion } from "@/lib/utils";
 
 export type DatosDocumento = Schemas["DocumentoBibliotecaIn"];
@@ -109,6 +110,6 @@ export function useAdjuntarDeBiblioteca(pursuitId: number) {
         { documento_id: documentoId },
       );
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: pursuitKeys.adjuntos(pursuitId) }),
+    onSuccess: () => refrescarAdjuntos(queryClient, pursuitId, organizationId),
   });
 }

@@ -48,7 +48,7 @@ async def get_simulador_precio(
         default=None,
         ge=0,
         le=1,
-        description="Baja del rival contra el que medirse (p. ej. el p90 de la predicción)",
+        description="Baja del rival contra el que medirse (p. ej. la del incumbente)",
     ),
     baja_media: float | None = Query(
         default=None,

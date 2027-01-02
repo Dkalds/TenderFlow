@@ -40,7 +40,7 @@ export function ContratosEstrecho({ datos }: { datos: DatosContratos }) {
                   type="button"
                   aria-expanded={abierto}
                   onClick={() => elegir(abierto ? null : contrato.id)}
-                  className={cn(SOBRE_MARCO, "block w-full cursor-pointer rounded-md py-2 text-left")}
+                  className={cn(SOBRE_MARCO, "block w-full cursor-pointer rounded-md py-2 text-left active:opacity-60")}
                 >
                   <span className="bg-rail relative flex w-fit max-w-full items-baseline gap-2 pr-2">
                     <span className="text-tf-lede truncate font-semibold">

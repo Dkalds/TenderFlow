@@ -88,7 +88,7 @@ Los scopes los resuelve `api/scopes.py::required_scope_for_request` a partir del
 | `audit:read` | GET | `/organizations` |
 | `competitive:read` | GET | `/competitive/bajas`, `/competitive/cuota`, `/competitive/empresas`, `/competitive/hhi`, `/competitive/partners`, `/competitive/renovaciones`, `/competitive/watchlist` |
 | `competitive:write` | POST/DELETE | `/competitive/watchlist` |
-| `data:read` | GET | `/adjudicaciones`, `/auth/me`, `/auth/oauth`, `/health`, `/health/live`, `/health/ready`, `/jobs`, `/meta/filters`, `/meta/last-extraction`, `/predicciones/calibracion`, `/publico/cobertura`, `/publico/hubs`, `/publico/licitaciones`, `/publico/sitemap`, `/radar/dismissals`, `/radar/proximas`, `/resoluciones`, `/tecnologias/keywords` |
+| `data:read` | GET | `/adjudicaciones`, `/auth/me`, `/auth/oauth`, `/health`, `/health/live`, `/health/ready`, `/jobs`, `/meta/filters`, `/meta/last-extraction`, `/predicciones/calibracion`, `/publico/cobertura`, `/publico/hubs`, `/publico/licitaciones`, `/publico/sitemap`, `/radar/dismissals`, `/radar/proximas`, `/radar/subcontratas`, `/resoluciones`, `/tecnologias/keywords` |
 | `data:write` | POST/PUT/DELETE | `/auth/dev-login`, `/auth/login`, `/auth/logout`, `/auth/password`, `/auth/password-reset`, `/auth/register`, `/auth/totp`, `/auth/verify-email`, `/publico/solicitudes-acceso`, `/radar/dismissals`, `/search/semantic`, `/tecnologias/keywords`, `/telemetria/eventos` |
 | `empresas:read` | GET | `/empresas`, `/empresas/stats` |
 | `exports:read` | GET | `/exports/calendario`, `/exports/calendario.ics`, `/exports/crm`, `/exports/descargas`, `/exports/download` |
@@ -99,12 +99,12 @@ Los scopes los resuelve `api/scopes.py::required_scope_for_request` a partir del
 | `licitaciones:write` | POST | `/licitaciones`, `/licitaciones/comparar` |
 | `models:read` | GET/POST | `/models` |
 | `notifications:read` | GET | `/me/notification-preferences`, `/notifications`, `/notifications/alerts`, `/notifications/baja` |
-| `notifications:write` | POST/PUT | `/me/notification-preferences`, `/notifications/alerts`, `/notifications/baja`, `/notifications/read` |
+| `notifications:write` | POST/PUT/DELETE | `/me/notification-preferences`, `/notifications/alerts`, `/notifications/baja`, `/notifications/read` |
 | `organizations:manage` | todos | `/organizations`, `/organizations/invitations` |
 | `profile:read` | GET | `/me/profile` |
 | `profile:write` | POST/PUT/DELETE | `/me/profile` |
 | `pursuits:read` | GET | `/competitive/empresas`, `/cuentas`, `/cuentas/buscar-organos`, `/cuentas/resumen`, `/etiquetas`, `/licitaciones`, `/organizations`, `/organizations/go-no-go`, `/organos`, `/organos/ficha`, `/organos/reparto`, `/pursuits`, `/pursuits/actividad`, `/pursuits/adjuntos`, `/pursuits/agenda`, `/pursuits/cartera`, `/pursuits/compartido`, `/pursuits/direccion`, `/pursuits/metrics`, `/pursuits/mi-baja`, `/pursuits/pulso`, `/pursuits/tasks`, `/pursuits/weights-proposal`, `/search/global` |
-| `pursuits:write` | POST/PATCH/PUT/DELETE | `/cuentas`, `/cuentas/por-organo`, `/etiquetas`, `/etiquetas/aplicar`, `/etiquetas/por-objeto`, `/etiquetas/quitar`, `/organizations/go-no-go`, `/pursuits`, `/pursuits/adjuntos`, `/pursuits/cartera`, `/pursuits/direccion`, `/pursuits/weights-proposal` |
+| `pursuits:write` | POST/PATCH/PUT/DELETE | `/cuentas`, `/cuentas/por-organo`, `/etiquetas`, `/etiquetas/aplicar`, `/etiquetas/por-objeto`, `/etiquetas/quitar`, `/organizations/go-no-go`, `/pursuits`, `/pursuits/adjuntos`, `/pursuits/cartera`, `/pursuits/direccion`, `/pursuits/historico`, `/pursuits/weights-proposal` |
 | `saved_filters:read` | GET | `/saved-filters` |
 | `saved_filters:write` | POST/DELETE | `/saved-filters` |
 | `watchlist:read` | GET | `/follows`, `/watchlist/feed.xml`, `/watchlist/items`, `/watchlist/rules` |
@@ -258,7 +258,7 @@ nombre del componente o la forma de la respuesta que el frontend consume
 | `competitive`      | `/competitive`              | Bajas anómalas, cuota de mercado, renovaciones   |
 | `empresas`         | `/empresas`                 | Perfil y ficha de empresas licitadoras           |
 | `eventos`          | `/licitaciones/{id}/eventos` | Eventos/hitos de contratos              |
-| `predicciones`     | `/licitaciones/{id}/prediccion-baja`, `/predicciones/calibracion` | Predicción de baja anómala y calibración |
+| `predicciones`     | `/licitaciones/{id}/prediccion-baja`, `/predicciones/calibracion` | Intervalo estimado de baja y su calibración |
 | `resoluciones`     | `/resoluciones`             | Resoluciones del TACRC ya guardadas (deprecada)  |
 | `auth`             | `/auth`                     | Login password/OAuth, sesión, logout             |
 | `admin_users`      | `/admin/users`              | Administración de usuarios (scope `admin`)       |

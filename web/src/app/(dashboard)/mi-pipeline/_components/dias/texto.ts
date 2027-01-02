@@ -109,14 +109,17 @@ function deQuien(item: PipelineAgendaItem): string {
 
 /** Lo que dice la banda: qué hay hoy y qué cierra en siete días, con la cuenta que hace la API (`cuenta_en`). */
 export function titularDe(filas: readonly PipelineAgendaItem[], importe: number | undefined, ahora: Date): Titular {
-  const hoy = contar(delDia(filas, 0));
+  const deHoy = delDia(filas, 0);
+  const hoy = contar(deHoy);
+  // Recurrir o el preaviso de una prórroga no salen del pliego, sino de la ley.
+  const delPliego = deHoy.some((item) => item.due_kind === "plazo_legal") ? "" : " del pliego";
   const atrasadas = filas.filter(
     (item) => claseDeFila(item) === "tarea" && item.dias_restantes != null && item.dias_restantes < 0,
   ).length;
   const cierranHoy = hoy.decidir + hoy.presentar;
 
   const trabajo = [
-    hoy.plazo > 0 && `${hoy.plazo === 1 ? "un" : cifra(hoy.plazo)} ${plural(hoy.plazo, "plazo", "plazos")} del pliego`,
+    hoy.plazo > 0 && `${hoy.plazo === 1 ? "un" : cifra(hoy.plazo)} ${plural(hoy.plazo, "plazo", "plazos")}${delPliego}`,
     hoy.tarea > 0 && `${cifra(hoy.tarea)} ${plural(hoy.tarea, "tarea", "tareas")}`,
     // «Dos tareas y una atrasada»: con tareas delante, la palabra no se repite.
     atrasadas > 0 &&

@@ -73,7 +73,6 @@ export function useToggleEmpresaWatch() {
     // avisos del mismo fallo en esa pantalla y ninguno específico en las demás.
     meta: { errorTitle: "No se pudo cambiar la vigilancia" },
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: watchlistKeys.empresas });
       // «Tus vigilados» y las marcas del mapa y del ranking de Competencia
       // salen de los movimientos, no de la lista: sin esto, seguir o dejar de
       // seguir no se veía allí hasta que caducaban (5 min).
@@ -81,6 +80,8 @@ export function useToggleEmpresaWatch() {
         queryKey: competitiveKeys.all,
         predicate: (q) => q.queryKey[1] === competitiveKeys.watchlistMovimientos(0)[1],
       });
+      // En vuelo hasta tener la lista nueva: con la de antes, el botón volvería atrás un momento.
+      return queryClient.invalidateQueries({ queryKey: watchlistKeys.empresas });
     },
   });
 }

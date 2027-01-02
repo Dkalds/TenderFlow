@@ -33,7 +33,7 @@ export const ESPACIOS_BARRA_INFERIOR: Readonly<Record<string, string>> = {
 };
 
 const DESTINO =
-  "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-tf-micro font-medium transition-colors focus-visible:-outline-offset-2";
+  "destino-barra min-w-0 flex-1 rounded-md text-tf-micro font-medium transition-colors active:bg-rail-hover active:duration-0 focus-visible:-outline-offset-2";
 
 function Pastilla({ activo, children }: { activo: boolean; children: React.ReactNode }) {
   return (
@@ -96,7 +96,7 @@ export function BarraInferior() {
               onClick={() => registrarEvento("espacio_abierto", { espacio: space.key, origen: "barra_inferior" })}
               aria-label={space.label}
               aria-current={esteActivo ? "page" : undefined}
-              className={cn(DESTINO, "h-14", esteActivo ? "text-rail-foreground" : "text-rail-muted")}
+              className={cn(DESTINO, esteActivo ? "text-rail-foreground" : "text-rail-muted")}
             >
               <Pastilla activo={esteActivo}>
                 <Icon className="h-5 w-5" />
@@ -113,7 +113,7 @@ export function BarraInferior() {
           }}
           aria-haspopup="dialog"
           aria-expanded={masAbierto}
-          className={cn(DESTINO, "h-14 cursor-pointer", enMas ? "text-rail-foreground" : "text-rail-muted")}
+          className={cn(DESTINO, "cursor-pointer", enMas ? "text-rail-foreground" : "text-rail-muted")}
         >
           <Pastilla activo={enMas}>
             <Ellipsis className="h-5 w-5" />

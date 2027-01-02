@@ -18,6 +18,7 @@ _POSTERIORES_A_V164 = {
     "predicciones_baja_sombra.licitacion_id",
     "contrato_modificaciones.licitacion_id",
     "predicciones_retencion_historico.licitacion_id",
+    "licitacion_contacto.licitacion_id",
 }
 
 

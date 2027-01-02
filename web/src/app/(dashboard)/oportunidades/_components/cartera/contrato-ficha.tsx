@@ -16,6 +16,7 @@ import { haTerminado, pideRenovacion } from "../../_lib/contratos";
 import { PrepararRenovacion } from "../preparar-renovacion";
 import { CarteraEventos } from "./cartera-eventos";
 import { OrigenFin } from "./origen-fin";
+import { PreavisoProrroga } from "./preaviso-prorroga";
 
 export function ContratoFicha({
   contrato,
@@ -88,6 +89,8 @@ export function ContratoFicha({
       </div>
 
       <VidaDelContrato contrato={contrato} hoy={hoy} />
+
+      {contrato.preaviso_prorroga ? <PreavisoProrroga key={contrato.id} preaviso={contrato.preaviso_prorroga} /> : null}
 
       <p className="text-tf-body text-muted-foreground mt-5 flex flex-wrap gap-x-5 gap-y-1">
         <span>

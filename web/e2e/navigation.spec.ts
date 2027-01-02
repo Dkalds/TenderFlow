@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./base";
 import { ALL_PAGES } from "../src/lib/navigation";
 import { legacyRedirects, redirectsDeEspaciosAbsorbidos, VISTAS_MUDADAS } from "../src/lib/space-views";
 import { SEED_LICITACION } from "./fixtures";

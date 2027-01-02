@@ -14,7 +14,7 @@ import Link from "next/link";
 import { Flag } from "lucide-react";
 
 import { medidas } from "@/lib/medidas";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import {
   ANCHO_CERRADO,
   DIANA_MINIMA,
@@ -41,10 +41,11 @@ export const nombreDe = (contrato: Contrato) => contrato.cliente ?? contrato.tit
  */
 function EstratoGanado({ estrato }: { estrato: Estrato }) {
   const { contrato, tono } = estrato;
+  // Empieza por lo que se ve, nombre e importe: es lo que dice quien maneja la página por voz.
   const texto = [
     nombreDe(contrato),
+    dinero(contrato.importe_eur),
     contrato.tecnologia,
-    formatCurrency(contrato.importe_eur),
     contrato.fecha ? `ganada el ${diaYMes(contrato.fecha)}` : null,
   ]
     .filter(Boolean)

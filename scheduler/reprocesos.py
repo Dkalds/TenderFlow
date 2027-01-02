@@ -299,6 +299,16 @@ def _relectura_pscp(cursor: str) -> Avance:
     return releer_pscp(cursor)
 
 
+def _buscar_actas(cursor: str) -> Avance:
+    """Las fichas pendientes salen de la base: el cursor solo apunta qué portales no van hoy."""
+    from scraper.actas_plataforma import buscar_actas_atrasadas
+
+    hoy = datetime.now(UTC).date().isoformat()
+    dia, *caidos = cursor.split() or [""]
+    terminado, pausa, leidas, caidos = buscar_actas_atrasadas(caidos=caidos if dia == hoy else [])
+    return Avance(" ".join([hoy, *caidos]), terminado, leidas, pausa=pausa)
+
+
 def _etiquetas_galicia(cursor: str) -> Avance:
     from db.etiquetas_galicia import corregir
 
@@ -406,6 +416,13 @@ def _adscripcion(cursor: str) -> Avance:
         resumen.pendientes == 0 or mes <= _PRIMER_MES_ADSCRIPCION,
         {"organismos": resumen.escritas},
     )
+
+
+def _pago_administraciones(cursor: str) -> Avance:
+    from scraper.pago_administraciones import MESES_A_LEER, cargar
+
+    meses = [mes_mas(mes_actual(), -n) for n in range(1, MESES_A_LEER + 1)]
+    return Avance(cursor, True, {"entidades": cargar(meses)})
 
 
 def _hay_ted_sin_expediente() -> bool:
@@ -552,6 +569,16 @@ REPROCESOS: tuple[Reproceso, ...] = (
         huella="69ad00e7e30d7f73",  # pragma: allowlist secret
     ),
     Reproceso(
+        nombre="pago-administraciones",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_pago_administraciones,
+        regla=("scraper.pago_administraciones:leer_libro",),
+        huella="c6d60cbdbcc398d6",  # pragma: allowlist secret
+        # No arregla lo guardado: trae lo que Hacienda publica o corrige cada mes.
+        repetir_si=lambda: True,
+    ),
+    Reproceso(
         nombre="fechas-ts",
         version=1,
         hecha_al_estrenar=0,
@@ -599,7 +626,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
     # leer años de anuncios lo decide quien lo hace, y entonces sube la versión.
     Reproceso(
         nombre="relectura-ted",
-        version=1,
+        version=2,
         hecha_al_estrenar=0,
         trozo=_relectura_ted,
         regla=(),
@@ -615,9 +642,18 @@ REPROCESOS: tuple[Reproceso, ...] = (
         # Qué filas son avisos de modificación lo dice la tabla que llena esa relectura.
         despues_de="relectura-ted",
     ),
+    # Va el último de la noche: son horas de portales, a una petición por segundo.
+    Reproceso(
+        nombre="buscar-actas",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_buscar_actas,
+        regla=(),
+        huella=_SIN_REGLA,
+    ),
     Reproceso(
         nombre="relectura-placsp",
-        version=1,
+        version=2,
         hecha_al_estrenar=0,
         trozo=_relectura_placsp,
         regla=(),
@@ -627,7 +663,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
     ),
     Reproceso(
         nombre="relectura-pscp",
-        version=1,
+        version=2,
         hecha_al_estrenar=0,
         trozo=_relectura_pscp,
         regla=(),

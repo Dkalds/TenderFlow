@@ -25,13 +25,17 @@ from shared.tender_facts import EvidenceRef
 AgendaItemKind = Literal["pursuit", "hito", "tarea", "contrato", "senal", "renovacion"]
 #: Qué clase de fecha es ``due_date``: ``plazo`` (presentación de la licitación,
 #: en pursuits y señales, y la del concurso nuevo de un contrato propio cuando
-#: ya ha salido), ``hito_pliego`` (otro plazo que fija el pliego), ``accion``
-#: (vencimiento de una tarea), ``fin_contrato`` (fin efectivo de un contrato,
-#: propio o del mercado) o ``relicitacion`` (cuándo prepararse para el concurso
-#: que se espera, tres meses antes de ``relicitacion_desde``: de un contrato
-#: propio sin renovación preparada, o del contrato que anticipa un pursuit).
-AgendaDueKind = Literal["plazo", "hito_pliego", "accion", "fin_contrato", "relicitacion"]
-#: Qué pide un hito del pliego (``services/plazos_pliego.py`` lo clasifica).
+#: ya ha salido), ``hito_pliego`` (otro plazo que fija el pliego),
+#: ``plazo_legal`` (el que da la ley para recurrir o para preavisar la prórroga),
+#: ``accion`` (vencimiento de una tarea), ``fin_contrato`` (fin efectivo de un
+#: contrato, propio o del mercado) o ``relicitacion`` (cuándo prepararse para el
+#: concurso que se espera, tres meses antes de ``relicitacion_desde``: de un
+#: contrato propio sin renovación preparada, o del que anticipa un pursuit).
+AgendaDueKind = Literal[
+    "plazo", "hito_pliego", "plazo_legal", "accion", "fin_contrato", "relicitacion"
+]
+#: Qué pide un hito del pliego (``services/plazos_pliego.py`` lo clasifica). Los
+#: dos últimos no los fija el pliego sino la ley, con ``due_kind`` ``plazo_legal``.
 TipoHitoPliego = Literal[
     "consultas",
     "visita",
@@ -44,6 +48,8 @@ TipoHitoPliego = Literal[
     "formalizacion",
     "ejecucion",
     "otro",
+    "recurso",
+    "preaviso_prorroga",
 ]
 AgendaUrgencia = Literal["vencida", "hoy", "semana", "mes", "despues", "sin_fecha"]
 #: En qué tramo de la agenda va la fila. Es ``urgencia`` salvo en los dos casos
@@ -70,7 +76,7 @@ AgendaContador = Literal["plazo_semana", "accion_vencida", "go_no_go", "sin_paso
 
 
 class AgendaHito(BaseModel):
-    """Un plazo que fija el pliego, con su cita y de dónde sale su fecha.
+    """Un plazo que fija el pliego o la ley, con su cita y de dónde sale su fecha.
 
     ``origen_fecha`` separa lo que el pliego dice de lo que calcula Outvey:
     ``leida`` (la fecha está escrita en el pliego), ``calculada`` (el pliego da

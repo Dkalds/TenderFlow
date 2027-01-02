@@ -244,9 +244,10 @@ def mi_agenda(
     """Lo que vence: plazos de presentación y del pliego, tareas, contratos propios y alertas.
 
     Es la herramienta para «¿qué me vence esta semana?» (``dias=7``). ``tipo`` dice
-    qué es cada fila (``pursuit`` oportunidad, ``hito`` otro plazo de su pliego,
+    qué es cada fila (``pursuit`` oportunidad, ``hito`` otro plazo suyo,
     ``tarea``, ``contrato`` ganado, ``senal`` licitación que casa con una alerta) y
     ``que_vence`` de qué es la fecha: ``plazo`` de presentación, ``hito_pliego``,
+    ``plazo_legal`` (recurrir lo perdido, preaviso de prórroga de lo ganado),
     ``accion``, ``fin_contrato`` o ``relicitacion``. ``dias_restantes`` negativo es
     que ya pasó; en ``relicitacion``, tres meses antes de cuando se espera el nuevo
     concurso, que ya toca prepararse. Un ``pursuit`` con ``relicitacion`` anticipa un

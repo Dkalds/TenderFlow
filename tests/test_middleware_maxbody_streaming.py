@@ -126,7 +126,15 @@ def test_el_content_length_se_rechaza_sin_leer_el_cuerpo(
     assert len(leidos) == lecturas
 
 
-@pytest.mark.parametrize("ruta", [_RUTA_ADJUNTOS, "/api/v1/organizations/7/documentos"])
+@pytest.mark.parametrize(
+    "ruta",
+    [
+        _RUTA_ADJUNTOS,
+        "/api/v1/organizations/7/documentos",
+        "/api/v1/pursuits/historico",
+        "/api/v1/pursuits/historico/lectura",
+    ],
+)
 def test_un_adjunto_de_mas_de_1_mib_llega_a_la_ruta(ruta: str) -> None:
     """La subida de un fichero propio admite su tope, no el de un JSON."""
     app = _AppQueLeeTodo()
@@ -145,6 +153,16 @@ def test_un_adjunto_por_encima_de_su_tope_da_413_con_su_cifra() -> None:
     assert _ejecutar(app, trozos, enviados, path=_RUTA_ADJUNTOS) == [413]
     assert b"25 MB" in enviados[-1]["body"]
     assert app.leyo_el_cuerpo_entero is False
+
+
+def test_la_hoja_del_historico_tiene_un_tope_menor_que_el_adjunto() -> None:
+    enviados: list[Message] = []
+    trozos = [b"x" * (3 * 1024 * 1024)] * 2
+
+    assert _ejecutar(
+        _AppQueLeeTodo(), trozos, enviados, path="/api/v1/pursuits/historico/lectura"
+    ) == [413]
+    assert b"5 MB" in enviados[-1]["body"]
 
 
 @pytest.mark.parametrize("metodo", ["PUT", "PATCH", "DELETE"])

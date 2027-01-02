@@ -7,6 +7,7 @@ import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Badge } from "@/components/ui/badge";
 import { Pista } from "@/components/ui/pista";
 import { abrirFicha } from "@/components/ficha/enlace-ficha";
+import { filaQueSeCierra } from "@/lib/movimiento";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn, formatCompactCurrency } from "@/lib/utils";
 import type { RadarTender } from "@/hooks/use-radar";
@@ -87,6 +88,7 @@ export function RadarFila({
 
   return (
     <div
+      ref={filaQueSeCierra}
       data-active={isActive}
       aria-current={isActive && !enMovil ? "true" : undefined}
       // El alto fijo de fila es de la tabla: en la ficha el título

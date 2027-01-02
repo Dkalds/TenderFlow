@@ -6,6 +6,8 @@ from typing import Any
 
 import pytest
 
+from db.repositories.documentos import PaginaConCita
+from db.repositories.puntuaciones_acta import PuntuacionNueva
 from scraper.codice_parser import parse_document_references
 from services.normalization import normalize_company
 from services.puntuaciones_acta_reglas import (
@@ -175,6 +177,13 @@ def test_seleccionar_paginas_respeta_el_tope_y_el_orden() -> None:
         ({"filename": ""}, 1),
         ({"filename": None}, 1),
         ({}, 1),
+        (
+            {
+                "filename": "Acta de la mesa",
+                "uri": "https://contrataciondelestado.es/wps/wcm/connect/PLACE_es/x/acta.pdf",
+            },
+            2,
+        ),
     ],
 )
 def test_prioridad_de_acta_por_nombre_de_fichero(
@@ -303,13 +312,13 @@ def test_filas_validadas_acta_real(respuesta: RespuestaActa) -> None:
 @pytest.mark.parametrize(
     "cambio",
     [
-        {"cita": "ASAP GLOBAL SOLUTION S.L. 30 5 70 105"},  # no está en el acta
         {"cita": ""},
-        {"cita": "   "},
-        {"cita": "x" * 700},
         {"licitador": "S.L."},  # no deja nombre al normalizar
+        {"licitador": "EMPRESA QUE NO CONSTA S.L."},
+        # Un nombre corto está dentro de otras palabras («SOLUTION»).
+        {"licitador": "LUT S.L."},
     ],
-    ids=["inventada", "vacia", "blancos", "larguisima", "sin_nombre"],
+    ids=["sin_cita", "sin_nombre", "no_consta", "corto"],
 )
 def test_filas_validadas_descarta_solo_al_licitador_que_no_se_sostiene(
     respuesta: RespuestaActa, cambio: dict[str, str]
@@ -319,35 +328,108 @@ def test_filas_validadas_descarta_solo_al_licitador_que_no_se_sostiene(
 
     filas = _validar(respuesta)
 
-    assert not [f for f in filas if f["licitador_nombre"] in ("ASAP GLOBAL SOLUTION S.L.", "S.L.")]
+    nombre = cambio.get("licitador", asap.licitador)
+    assert nombre not in {f["licitador_nombre"] for f in filas}
     assert len(filas) == _FILAS_1 + _FILAS_2 - 4
-
-
-_ASAP = "ASAP GLOBAL SOLUTION S.L."
 
 
 @pytest.mark.parametrize(
-    ("licitador", "total"),
+    "cita",
+    ["ASAP GLOBAL SOLUTION S.L. 30 5 70 105", "   ", "x" * 700],
+    ids=["inventada", "blancos", "larguisima"],
+)
+def test_quien_consta_en_el_acta_se_queda_con_la_linea_que_lo_nombra(
+    respuesta: RespuestaActa, cita: str
+) -> None:
+    """Una cita que no es literal no borra a quien se presentó: se cita su línea del acta."""
+    respuesta.lotes[0].filas[1].cita = cita
+    respuesta.lotes[0].filas[1].total = 105
+    asap = _de(_validar(respuesta), "ASAP GLOBAL SOLUTION")
+    assert asap[None]["cita"] == CITA_ASAP
+    assert (asap[None]["puntos"], asap["Informe técnico"]["puntos"]) == (None, 30.0)
+
+
+@pytest.mark.parametrize("total", [45, 565], ids=["otro", "dos_cifras_juntas"])
+def test_un_total_que_la_cita_no_trae_queda_vacio(respuesta: RespuestaActa, total: float) -> None:
+    """«5 65» de la fila no es un 565."""
+    respuesta.lotes[0].filas[1].total = total
+    assert _de(_validar(respuesta), "ASAP GLOBAL SOLUTION")[None]["puntos"] is None
+
+
+def test_la_cita_de_otro_licitador_no_le_da_sus_puntos(respuesta: RespuestaActa) -> None:
+    adelante = respuesta.lotes[0].filas[0]
+    adelante.cita, adelante.total = CITA_ASAP, 100
+    del respuesta.lotes[0].filas[1]
+    fila = _de(_validar(respuesta), "ADELANTE SERVICIOS INFORMATICOS")[None]
+    assert fila["puntos"] is None
+    assert fila["cita"].startswith("ADELANTE SERVICIOS INFORMÁTICOS S.L.")
+
+
+def _acta(texto: str, **fila: object) -> list[PuntuacionNueva]:
+    """Las filas de un acta de una página con un solo licitador propuesto."""
+    respuesta = {"lotes": [{"lote": None, "filas": [{"pagina": 1, "documento_id": 7, **fila}]}]}
+    pagina: PaginaConCita = {"documento_id": 7, "page_number": 1, "texto": texto}
+    return filas_validadas(RespuestaActa.model_validate(respuesta), [pagina], [])
+
+
+@pytest.mark.parametrize(
+    ("dice", "oferta", "esperada"),
     [
-        ("EMPRESA QUE NO CONSTA S.L.", "100"),
-        ("ADELANTE SERVICIOS INFORMÁTICOS S.L.", "100"),
-        # Un nombre corto está dentro de otras palabras («SOLUTION»).
-        ("LUT S.L.", "100"),
-        (_ASAP, "45"),
-        # «5 65» de la fila no es un 565.
-        (_ASAP, "565"),
+        ("33.743,34 €", "33743.34", 33743.34),
+        ("33.743,34 €", "33.743,34 €", 33743.34),
+        # En un importe, tres cifras tras el punto son miles.
+        ("71.500 €", "71.500", 71500.0),
+        ("71.500 €", 71.5, None),
+        ("33.743,34 €", 40829.44, None),  # la ha calculado con IVA
+        ("33.743,34 €", 0, None),
     ],
 )
-def test_una_fila_sin_su_nombre_y_su_total_en_la_cita_no_se_guarda(
-    respuesta: RespuestaActa, licitador: str, total: str
+def test_la_oferta_solo_vale_si_esta_en_la_cita(
+    dice: str, oferta: object, esperada: float | None
 ) -> None:
-    fila = fila_del_modelo(licitador, CITA_ASAP, ["30", "5", "65"], total)
-    respuesta.lotes[0].filas[1] = FilaActa.model_validate(fila)
+    texto = f"NORTE SISTEMAS, S.A. {dice} 82,20"
+    filas = _acta(texto, licitador="Norte Sistemas SA", cita=texto, total=82.2, oferta=oferta)
+    assert [(f["puntos"], f["oferta"]) for f in filas] == [(82.2, esperada)]
 
-    filas = _validar(respuesta)
 
-    assert len(filas) == _FILAS_1 + _FILAS_2 - 4
-    assert CITA_ASAP not in {f["cita"] for f in filas}
+def test_una_cita_a_trozos_conserva_solo_los_que_estan_en_la_pagina() -> None:
+    """El nombre partido en la celda y el total en otra fila, leídos en otro orden."""
+    filas = _acta(
+        "TOTAL PUNTUACIÓN 95,79 PUNTOS 99,74 PUNTOS\nAURORA VIDA SOCIEDAD\nDE SEGUROS",
+        licitador="Aurora Vida Sociedad de Seguros",
+        cita="AURORA VIDA SOCIEDAD ... DE SEGUROS ... TOTAL PUNTUACIÓN 95,79 PUNTOS 99,74 PUNTOS"
+        " ... Precio ofertado 12.000,00 €",
+        total=99.74,
+        oferta=12000,
+    )
+    assert [(f["puntos"], f["oferta"]) for f in filas] == [(99.74, None)]
+    assert "Precio ofertado" not in filas[0]["cita"]
+
+
+def test_una_exclusion_escrita_en_otra_parte_del_acta_vale() -> None:
+    texto = (
+        "2. UTE NORTE/SUR 67,62 77,45\nSe acuerda excluir a la UTE NORTE/SUR por retirar su oferta"
+    )
+    filas = _acta(
+        texto,
+        licitador="UTE Norte/Sur",
+        cita="2. UTE NORTE/SUR 67,62 77,45",
+        total=77.45,
+        excluida=True,
+    )
+    assert [(f["puntos"], f["excluida"]) for f in filas] == [(77.45, True)]
+
+
+@pytest.mark.parametrize("dni", ["12345678Z", "12.345.678-Z", "X1234567L", "X-1.234.567-L"])
+def test_no_se_guarda_el_dni_de_un_licitador(dni: str) -> None:
+    """Ni en la cita ni en el nombre, aunque el modelo los devuelva con él."""
+    texto = f"MARÍA EJEMPLO PÉREZ {dni} 70,00"
+    (fila,) = _acta(texto, licitador=f"María Ejemplo Pérez {dni}", cita=texto, total=70)
+    assert fila["cita"] == "MARÍA EJEMPLO PÉREZ *** 70,00"
+    assert (fila["licitador_nombre"], fila["licitador_normalizado"]) == (
+        "María Ejemplo Pérez",
+        "MARIA EJEMPLO PEREZ",
+    )
 
 
 def test_unos_puntos_que_la_cita_no_trae_quedan_vacios(respuesta: RespuestaActa) -> None:
@@ -591,7 +673,6 @@ _CON_EXCLUIDA = [
     _fila("EXCLUIDA S.L.", 100, excluida=True),
     _fila("UNA S.L.", 70),
     _fila("OTRA S.L.", 85),
-    _fila("SIN TOTAL S.L.", None),
 ]
 _SIN_TOTALES = [_fila("ADJ S.L.", None), _fila("ADJ NORTE S.L.", None)]
 
@@ -620,6 +701,8 @@ _SIN_TOTALES = [_fila("ADJ S.L.", None), _fila("ADJ NORTE S.L.", None)]
         # Ninguna casa: la de mayor total que no esté excluida, si hay totales.
         (_CON_EXCLUIDA, {"NADIE QUE CASE"}, (2, True)),
         (_CON_EXCLUIDA, set(), (2, True)),
+        # Con una admitida sin total no se sabe cuál es la mayor.
+        ([*_CON_EXCLUIDA, _fila("SIN TOTAL S.L.", None)], set(), (None, False)),
         ([], {"X"}, (None, False)),
         (_SIN_TOTALES, set(), (None, False)),
         ([_fila("UNA S.L.", 90, excluida=True)], set(), (None, False)),

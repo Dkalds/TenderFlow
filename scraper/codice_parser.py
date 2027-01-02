@@ -16,6 +16,7 @@ import re
 import threading
 from collections import Counter
 from collections.abc import Iterable
+from dataclasses import replace
 from typing import NamedTuple, TypedDict
 from urllib.parse import urlsplit
 
@@ -25,6 +26,7 @@ from db.database import (
     Adjudicacion,
     ClaseSolvencia,
     CondicionesCodice,
+    ContactoOrgano,
     CriterioAdjudicacion,
     DocumentoReferencia,
     GarantiaExigida,
@@ -32,6 +34,7 @@ from db.database import (
     Lote,
     RequisitoSolvencia,
 )
+from db.repositories.documentos import PREFIJO_HASH_ADJUDICACION
 from db.repositories.modificaciones import ModificacionContrato
 from db.repositories.organo_adscripcion import FilaAdscripcion
 from observability.logging import get_logger
@@ -39,6 +42,7 @@ from scraper.puerta_tecnologica import MOTIVO_ADMITIDA, senal_tecnologica
 from services.normalization import fold_text
 from services.organos_adscripcion import ministerio_de, sector_de
 from shared.dates import es_fecha_plausible, to_iso_date, to_iso_datetime
+from shared.fondos_ue import en_csv
 from shared.geo import es_nuts_de_pais, es_nuts_supraprovincial, nuts_to_ccaa
 from shared.identidad_placsp import clave_placsp
 from shared.numeric import entero_publicado, numero_publicado
@@ -407,6 +411,9 @@ _DOC_REF_TAGS = (
 # puntuaciones por licitador, y el nombre de un ZZZ que no casa tampoco.
 _CODIGO_ACTA = "12"
 _CODIGO_OTROS = "ZZZ"
+# La resolución de adjudicación cuelga del anuncio, no de ``GeneralDocument``. Suele
+# decir quién se presentó; la de formalización (``ACTA_FORM``) solo nombra al ganador.
+_CODIGO_ADJUDICACION = "ACTA_ADJ"
 _NOMBRE_ACTA_RE = re.compile(r"valoraci|criterios autom|adjudicaci|propuesta")
 
 
@@ -500,6 +507,11 @@ def parse_document_references(entry: etree._Element) -> list[DocumentoReferencia
     nombre habla de valoración, criterios automáticos, adjudicación o propuesta
     (:func:`_es_acta`). El resto de ``GeneralDocument`` no se guarda: no trae las
     puntuaciones por licitador y cada documento de más cuesta una descarga.
+
+    Y ``ValidNoticeInfo/…/AdditionalPublicationDocumentReference`` con código
+    ``ACTA_ADJ``, la resolución de adjudicación, también como ``acta``. PLACSP la
+    publica sin ``DocumentHash`` y su URI lleva un token que rota: la identidad es el
+    nombre y su repetición (:data:`PREFIJO_HASH_ADJUDICACION`).
     """
     cfs = "./cacext:ContractFolderStatus"
     refs: list[DocumentoReferencia] = []
@@ -517,6 +529,20 @@ def parse_document_references(entry: etree._Element) -> list[DocumentoReferencia
         ref = _referencia(node, "acta")
         if ref is not None:
             refs.append(ref)
+    repetidas: Counter[str] = Counter()
+    adjudicaciones = (
+        f"{cfs}/cacext:ValidNoticeInfo/cacext:AdditionalPublicationStatus"
+        f"/cacext:AdditionalPublicationDocumentReference"
+        f"[cbc:DocumentTypeCode='{_CODIGO_ADJUDICACION}']"
+    )
+    for node in entry.xpath(adjudicaciones, namespaces=NS):
+        ref = _referencia(node, "acta")
+        if ref is None:
+            continue
+        nombre = (ref.filename or "")[:200]
+        repetidas[nombre] += 1
+        identidad = f"{PREFIJO_HASH_ADJUDICACION}{nombre}#{repetidas[nombre]}"
+        refs.append(replace(ref, source_hash=ref.source_hash or identidad))
     return refs
 
 
@@ -893,6 +919,45 @@ def _sistema_contratacion(
     el título («Am02 Lote 4», «SDA-TIC 3-23 CC»), y de ahí no se deduce.
     """
     return desde_codice(_text(root, f"{tendering_process_prefix}/cbc:ContractingSystemCode"))
+
+
+#: ``PartPresentationCode`` de «a un solo lote» (``TenderPresentationCode-1.04.gc``).
+_A_UN_SOLO_LOTE = "1"
+
+
+def _limite_de_lotes(
+    entry: etree._Element, tendering_process_prefix: str
+) -> tuple[int | None, int | None]:
+    """A cuántos lotes se puede presentar una empresa y cuántos puede llevarse.
+
+    El anuncio que solo deja presentarse a uno lo dice con el código, sin dar la cifra.
+    """
+    oferta, adjudicacion = (
+        entero_publicado(_float(entry, f"{tendering_process_prefix}/cbc:{campo}")) or None
+        for campo in ("MaximumLotPresentationQuantity", "MaximumTendererAwardedLotsQuantity")
+    )
+    modo = _text(entry, f"{tendering_process_prefix}/cbc:PartPresentationCode")
+    return oferta or (1 if modo == _A_UN_SOLO_LOTE else None), adjudicacion
+
+
+def _contacto(entry: etree._Element, cfs: str) -> ContactoOrgano:
+    """El correo y el teléfono del órgano. Su nombre se deja fuera: puede ser el de una persona."""
+    contacto = f"{cfs}/cacext:LocatedContractingParty/cac:Party/cac:Contact"
+    return ContactoOrgano(
+        email=_text(entry, f"{contacto}/cbc:ElectronicMail"),
+        telefono=_text(entry, f"{contacto}/cbc:Telephone"),
+    )
+
+
+def _subcontratacion(entry: etree._Element, cfs: str) -> str | None:
+    """Lo que el anuncio dice sobre subcontratar: «30 %. Según el apartado 12 del PCAP»."""
+    terminos = f"{cfs}/cac:TenderingTerms/cac:AllowedSubcontractTerms"
+    porcentaje = _float(entry, f"{terminos}/cbc:Rate")
+    partes = (
+        f"{porcentaje:g} %".replace(".", ",") if porcentaje else None,
+        " ".join((_text(entry, f"{terminos}/cbc:Description") or "").split()),
+    )
+    return ". ".join(parte for parte in partes if parte) or None
 
 
 # Un criterio de adjudicación se reconoce por su tipo cuando la fuente lo
@@ -1617,6 +1682,9 @@ def _parse_entry_base(entry: etree._Element, *, aplicar_filtro: bool) -> Licitac
     fecha_limite = _tender_deadline(entry, f"{cfs}/cac:TenderingProcess")
     procedimiento, tramitacion = _tendering_process_codes(entry, f"{cfs}/cac:TenderingProcess")
     sistema_contratacion = _sistema_contratacion(entry, f"{cfs}/cac:TenderingProcess")
+    max_lotes_oferta, max_lotes_adjudicacion = _limite_de_lotes(
+        entry, f"{cfs}/cac:TenderingProcess"
+    )
     peso_precio_pct = parse_peso_precio(entry)
     prorroga = _text(
         entry,
@@ -1660,7 +1728,15 @@ def _parse_entry_base(entry: etree._Element, *, aplicar_filtro: bool) -> Licitac
         peso_precio_pct=peso_precio_pct,
         tipos_anuncio=_tipos_anuncio(entry, cfs),
         sistema_contratacion=sistema_contratacion,
+        max_lotes_oferta=max_lotes_oferta,
+        max_lotes_adjudicacion=max_lotes_adjudicacion,
+        fondos_codigos=en_csv(
+            entry.xpath(f"{cfs}/cac:TenderingTerms/cbc:FundingProgramCode/text()", namespaces=NS)
+        ),
+        fondos_programa=_text(entry, f"{cfs}/cac:TenderingTerms/cbc:FundingProgram"),
+        subcontratacion=_subcontratacion(entry, cfs),
         condiciones=_condiciones_o_none(entry),
+        contacto=_contacto(entry, cfs),
     )
 
 

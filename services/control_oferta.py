@@ -17,6 +17,7 @@ from db.repositories.pursuit_attachments import PursuitAttachmentsRepository
 from db.repositories.pursuit_costs import PursuitCostsRepository
 from db.repositories.pursuit_tasks import PursuitTasksRepository
 from db.repositories.pursuits import PursuitRepository, PursuitRow
+from services import revision_oferta
 from services.coste_oferta import importes_de
 from services.dedupe import expediente_del_pliego
 from services.go_no_go import GoNoGoChecklist, build_checklist
@@ -31,6 +32,7 @@ from services.pursuits_reglas import (
 )
 from services.simulador_precio import EscenarioComite, SupuestoComite, escenario_comite
 from shared.dates import hoy_peninsular, plazo_presentacion
+from shared.dto import RevisionDocumento
 
 
 class GuardarRevision(BaseModel):
@@ -57,6 +59,8 @@ class AdjuntoRevision(BaseModel):
     nombre: str
     vigente_hasta: date | None = None
     caducado: bool = False
+    #: Lo que encontró «Revisar documento» en este fichero (CU-64).
+    documento: RevisionDocumento | None = None
 
 
 class RevisionAnterior(BaseModel):
@@ -85,6 +89,8 @@ class ControlOferta(BaseModel):
     bloqueos: list[str]
     avisos: list[str]
     adjuntos: list[AdjuntoRevision]
+    #: Si se puede pedir que el modelo de lenguaje lea un documento propio.
+    ia_documentos: bool = False
     historial: list[RevisionAnterior]
     horas: float | None
     coste_eur: float | None
@@ -155,7 +161,17 @@ def _control(fila: PursuitRow, contraste: GoNoGoChecklist) -> ControlOferta:
     elif precio is not None and precio < directo + indirectos:
         bloqueos.append("El precio no cubre los costes de ejecución.")
 
-    adjuntos = PursuitAttachmentsRepository().list_for_pursuit(pid, organization_id=org)
+    repo_adjuntos = PursuitAttachmentsRepository()
+    adjuntos = repo_adjuntos.list_for_pursuit(pid, organization_id=org)
+    revisiones = repo_adjuntos.revisiones([a["id"] for a in adjuntos], organization_id=org)
+    # Leer los criterios cuesta: solo si hay una revisión hecha con la que compararlos.
+    comparado = (
+        revision_oferta.base_de(
+            fila, vigentes, revision_oferta.criterios_de(lic, fila["lote_numero"])
+        )
+        if any(r.get("estado") == "hecha" for r in revisiones.values())
+        else ""
+    )
     vigencias = (
         {
             d["sha256"]: d["vigente_hasta"]
@@ -174,6 +190,7 @@ def _control(fila: PursuitRow, contraste: GoNoGoChecklist) -> ControlOferta:
                 nombre=a["filename"],
                 vigente_hasta=hasta,
                 caducado=hasta is not None and hasta < hoy,
+                documento=revision_oferta.leer(a["id"], revisiones.get(a["id"]), comparado),
             )
         )
     base = (
@@ -244,6 +261,7 @@ def _control(fila: PursuitRow, contraste: GoNoGoChecklist) -> ControlOferta:
         bloqueos=bloqueos,
         avisos=avisos,
         adjuntos=archivos,
+        ia_documentos=revision_oferta.ia_disponible(),
         historial=[RevisionAnterior.model_validate(r) for r in historial],
         horas=float(ultima["horas"]) if ultima and ultima["horas"] is not None else None,
         coste_eur=float(ultima["coste_eur"])

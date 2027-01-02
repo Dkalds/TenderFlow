@@ -97,7 +97,8 @@ export function BarraFicha({ onConversacion }: { onConversacion: () => void }) {
     <header
       className={cn(
         MARCO,
-        "sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1.5 md:px-4 md:py-2 lg:flex-nowrap",
+        // Con muy poco alto (zoom al 400 %) se va al desplazar: pegada, dejaba 36 px para leer.
+        "sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1.5 md:px-4 md:py-2 lg:flex-nowrap [@media(max-height:24rem)]:static",
       )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-1">
@@ -154,7 +155,7 @@ export function BarraFicha({ onConversacion }: { onConversacion: () => void }) {
           type="button"
           variant="ghost"
           className="text-foreground h-11 gap-1.5 px-3 md:h-9"
-          aria-label="Preguntar a la IA"
+          aria-label="Preguntar al asistente"
           onClick={() =>
             preguntar({
               contexto: {

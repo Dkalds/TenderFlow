@@ -163,6 +163,9 @@ TASK_LAUNCHED: Final = "task.launched"
 # ── producto — acciones de negocio que dejan rastro ────────────────────────
 FEEDBACK_SUBMITTED: Final = "feedback.submitted"
 PURSUIT_WEIGHTS_PROPOSAL_APPLIED: Final = "pursuit.weights_proposal_applied"
+#: Alguien importó de una hoja las ofertas pasadas de la organización (CU-59).
+#: ``resource="org:<id>"``; el detalle lleva cuántas, nunca lo que decía la hoja.
+PURSUIT_IMPORTED: Final = "pursuit.imported"
 GO_NO_GO_WEIGHTS_UPDATED: Final = "go_no_go.weights_updated"
 #: Alguien permitió, o dejó de permitir, que un adjunto de la organización se
 #: indexe para citarlo (ADR-040). ``resource="org:<id>"``; el detalle lleva el
@@ -278,6 +281,7 @@ FAMILIAS: Final[Mapping[str, frozenset[str]]] = {
         {
             FEEDBACK_SUBMITTED,
             PURSUIT_WEIGHTS_PROPOSAL_APPLIED,
+            PURSUIT_IMPORTED,
             GO_NO_GO_WEIGHTS_UPDATED,
             PURSUIT_ATTACHMENT_INDEXING_CHANGED,
         }

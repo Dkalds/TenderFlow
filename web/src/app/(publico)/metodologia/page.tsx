@@ -28,7 +28,7 @@ const SECCIONES: SeccionEvidencia[] = [
     titulo: "Referencia de precio",
     texto: [
       "Los escenarios describen adjudicaciones comparables por empresa, órgano, CPV y comunidad autónoma. No calculan una probabilidad de ganar y no sustituyen el criterio comercial del equipo.",
-      "Cuando existe una predicción por licitación, el producto sirve un intervalo p10/p50/p90 con la versión del modelo. La cobertura empírica se contrasta contra bajas ya resueltas.",
+      "Lo primero que se enseña es a cuánto bajaron contratos parecidos ya adjudicados, que se pueden abrir uno a uno. La estimación propia va después y como intervalo: entre qué bajas deberían caer ocho de cada diez contratos como ese, algo que se contrasta con las ya resueltas. Solo se da una cifra única cuando el modelo mejora con claridad a la mediana del segmento, y un intervalo demasiado ancho para orientar se dice así.",
     ],
     puntos: [
       "La calibración responde «insuficiente» con menos de 30 pares comparables.",

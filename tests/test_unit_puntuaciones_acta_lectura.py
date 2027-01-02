@@ -13,18 +13,20 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 import services.pursuits as pursuits_mod
-from db.repositories.puntuaciones_acta import PuntuacionDeLicitador
+from db.repositories.puntuaciones_acta import PresentacionRow, PuntuacionDeLicitador
 from db.repositories.pursuits import PursuitConcurrencyError
 from services.normalization import normalize_company
 from services.puntuaciones_acta import (
     EXTRACTION_VERSION,
     MIN_ACTAS_PERFIL,
+    perdidas,
+    puntuaciones_de_licitacion,
     puntuaciones_de_pursuit,
     resumir_por_criterio,
     validar_fila_acta,
@@ -55,6 +57,7 @@ def _filas(
     *,
     excluida: bool = False,
     pagina: int = 2,
+    oferta: float | None = None,
 ) -> list[dict[str, Any]]:
     """Las filas de BD de un licitador: una por criterio y la del total (``criterio`` ``None``)."""
     return [
@@ -69,6 +72,7 @@ def _filas(
             "puntos": puntos,
             "puntos_max": maximo,
             "es_precio": es_precio,
+            "oferta": oferta if nombre is None else None,
             "cita": f"{licitador} {nombre}",
         }
         for nombre, puntos, maximo, es_precio in [*criterios, (None, total, None, None)]
@@ -181,6 +185,29 @@ def test_ok_agrupa_por_lote_ordena_excluidas_al_final(repo: MagicMock) -> None:
         "pagina": 2,
         "cita": f"{_ASAP} {_PRECIO}",
     }
+
+
+def test_sin_oportunidad_se_ve_quien_se_presento_y_a_que_precio(repo: MagicMock) -> None:
+    """La ficha de un expediente que nadie sigue: todos los lotes y ninguna fila propia."""
+    repo.list_puntuaciones.return_value = [
+        *_filas("1", _ADELANTE, [], None, oferta=23_500.0, pagina=4),
+        *_asap("1"),
+        *_asap("2"),
+    ]
+    repo.adjudicatarios_por_lote.return_value = [_adjudicado("1", _ASAP)]
+    repo.nombres_de_organizacion.return_value = [_ADELANTE]
+
+    resultado = puntuaciones_de_licitacion(_LIC)
+
+    assert resultado is not None
+    lote1, lote2 = resultado.lotes
+    assert [(f.licitador, f.oferta, f.pagina) for f in lote1.filas] == [
+        (_ASAP, None, 2),
+        (_ADELANTE, 23_500.0, 4),
+    ]
+    assert (lote1.fila_ganadora, lote1.ganadora_es_mayor_puntuacion) == (0, False)
+    assert lote1.fila_propia is None and lote1.diferencia == []
+    assert lote2.lote_numero == "2"
 
 
 # Por lote, la fila ganadora y si se eligió por ser la de más puntos (la de ASAP).
@@ -579,3 +606,60 @@ def test_perfil_por_criterio(
     assert (perfil.actas, perfil.excluida, perfil.min_actas) == (actas, excluida, MIN_ACTAS_PERFIL)
     assert (perfil.precio.actas, perfil.precio.pct_medio) == precio
     assert (perfil.tecnica.actas, perfil.tecnica.pct_medio) == tecnica
+
+
+def _presentacion(adjudicaciones: list[tuple[str | None, str]], *tambien: str) -> PresentacionRow:
+    return cast(
+        "PresentacionRow",
+        {
+            "licitacion_id": _LIC,
+            "titulo": "Soporte",
+            "organo": "Ayuntamiento",
+            "lote_numero": "1",
+            "oferta": 900.0,
+            "excluida": False,
+            "presentados": [_ADELANTE_N, _ASAP_N, *tambien],
+            "adjudicaciones": [
+                {"lote_numero": lote, "nombre": nombre, "importe": 800.0, "fecha": "2026-11-20"}
+                for lote, nombre in adjudicaciones
+            ],
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    ("adjudicaciones", "ganadoras"),
+    [
+        pytest.param([("1", _ADELANTE)], [_ADELANTE], id="gana_otra_del_acta"),
+        pytest.param([("LOTE 01", _ADELANTE)], [_ADELANTE], id="el_lote_escrito_de_otra_forma"),
+        pytest.param([(None, _ADELANTE)], [_ADELANTE], id="adjudicacion_sin_lote"),
+        pytest.param([("2", _ADELANTE)], None, id="gano_otro_lote"),
+        pytest.param([("1", _ASAP)], None, id="la_gano_ella"),
+        pytest.param(
+            [("1", _ADELANTE), ("1", _ASAP)], None, id="adjudicada_a_las_dos_no_es_perdida"
+        ),
+        # Puede ser la misma empresa con otro nombre, o una UTE en la que va.
+        pytest.param([("1", "UTE ASAP-ADELANTE")], None, id="la_ganadora_no_esta_en_el_acta"),
+        pytest.param(
+            [("1", _ADELANTE), ("1", "UTE ASAP-BETA")], None, id="una_de_las_dos_no_esta_en_el_acta"
+        ),
+        pytest.param([], None, id="sin_adjudicatario_publicado"),
+    ],
+)
+def test_solo_se_da_por_perdida_la_que_gano_otra_del_acta(
+    adjudicaciones: list[tuple[str | None, str]],
+    ganadoras: list[str] | None,
+) -> None:
+    resultado = perdidas([_presentacion(adjudicaciones)] * 2, {_ASAP_N})
+
+    assert [p.ganadoras for p in resultado] == ([ganadoras] if ganadoras else [])
+
+
+def test_con_varias_ganadoras_no_se_suma_ni_se_elige_un_importe() -> None:
+    (perdida,) = perdidas(
+        [_presentacion([("1", _ADELANTE), ("1", "Tercera SL")], "TERCERA")],
+        {_ASAP_N},
+    )
+
+    assert perdida.ganadoras == [_ADELANTE, "Tercera SL"]
+    assert (perdida.importe_adjudicado, perdida.oferta) == (None, 900.0)

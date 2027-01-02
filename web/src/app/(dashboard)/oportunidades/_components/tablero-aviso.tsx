@@ -7,7 +7,7 @@ import { hayFiltros, type FiltrosTablero } from "../_lib/filtros-tablero";
 /**
  * Lo que la pantalla tiene que decir de su universo (ADR-014): cuántas casan con
  * los filtros, que el río sigue siendo de toda la organización, qué cuenta el
- * plazo y si lo que se ve es parcial. Sin filtros y sin recorte, nada.
+ * plazo y si lo que se ve es parcial. Sin filtros y sin recorte no se monta.
  */
 export function TableroAviso({
   filtros,
@@ -24,7 +24,6 @@ export function TableroAviso({
   const filtrado = hayFiltros(filtros);
   const porPlazo = filtros.plazo !== "todos";
   const porAccion = filtros.accion !== "todas";
-  if (!filtrado && !parcial) return null;
   return (
     <Aviso
       tone={parcial ? "warning" : "info"}

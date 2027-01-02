@@ -58,7 +58,7 @@ class ModeloDeTarea(BaseModel):
     aprobado: bool
     #: Cuántos modelos se han examinado para la tarea; 0 = el examen no ha corrido.
     examinados: int
-    #: Aciertos, de 0 a 1.
+    #: La nota del examen, de 0 a 1: aciertos y, en las fichas, menos los pesos inventados.
     medida: float | None = None
     evaluado_at: datetime | None = None
     titular_desde: datetime | None = None

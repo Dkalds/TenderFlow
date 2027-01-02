@@ -21,6 +21,7 @@ que escribió el código anterior, y se serviría hasta la siguiente ingesta.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -115,12 +116,19 @@ def filas_precalculadas(precalculos: Iterable[_Pieza]) -> list[FilaOverview]:
     """Calcula cada pieza y devuelve sus filas, listas para ``kpi_snapshots``.
 
     La que falla se registra y se omite: quien la lee sabe calcularla en vivo, y
-    un extra no puede dejar la pasada sin sus métricas globales.
+    un extra no puede dejar la pasada sin sus métricas globales. De todas se registra
+    cuánto tardan, también de la que falla.
     """
     filas: list[FilaOverview] = []
     for precalculo in precalculos:
+        inicio = time.monotonic()
         try:
             filas.extend(precalculo.filas())
         except Exception:
             log.warning("precalculo_fallido", metrica=precalculo.metrica, exc_info=True)
+        log.info(
+            "precalculo_medido",
+            metrica=precalculo.metrica,
+            elapsed_ms=int((time.monotonic() - inicio) * 1000),
+        )
     return filas

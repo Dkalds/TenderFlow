@@ -44,6 +44,7 @@ parche para eso; el paquete las sustituye:
 - ``cuentas``: cuentas objetivo, etiquetas y calendario.
 - ``organos``: todos los órganos de contratación y su reparto.
 - ``pursuits``: oportunidades, comentarios, métricas y calidad del Radar.
+- ``revision_documento``: lo que encuentra el revisor en un documento de la oferta.
 - ``agenda``: la agenda de Mi Pipeline.
 - ``investigador``: la ficha de filtros de una pregunta y su respuesta.
 - ``jobs``: estado de la cola de trabajo.
@@ -53,6 +54,8 @@ parche para eso; el paquete las sustituye:
 - ``modificaciones``: modificaciones de contrato publicadas, en la ficha.
 - ``obligaciones``: obligaciones de un contrato ganado y sus revisiones.
 - ``relicitacion``: cuándo se espera el concurso siguiente de un contrato.
+- ``historico``: importar las ofertas de años anteriores desde una hoja.
+- ``subcontratas``: contratos grandes de otra empresa, para ofrecerse en ellos.
 
 Este ``__init__`` re-exporta todo lo público, así que **se importa siempre del
 paquete** (``from shared.dto import X``) y nunca del submódulo: dónde vive un
@@ -75,6 +78,7 @@ from shared.dto.cuentas import *  # noqa: F403
 from shared.dto.errores import *  # noqa: F403
 from shared.dto.filtros import *  # noqa: F403
 from shared.dto.genericos import *  # noqa: F403
+from shared.dto.historico import *  # noqa: F403
 from shared.dto.investigador import *  # noqa: F403
 from shared.dto.jobs import *  # noqa: F403
 from shared.dto.marcos import *  # noqa: F403
@@ -87,4 +91,6 @@ from shared.dto.primitivas import *  # noqa: F403
 from shared.dto.publico import *  # noqa: F403
 from shared.dto.pursuits import *  # noqa: F403
 from shared.dto.relicitacion import *  # noqa: F403
+from shared.dto.revision_documento import *  # noqa: F403
+from shared.dto.subcontratas import *  # noqa: F403
 from shared.dto.watchlist import *  # noqa: F403

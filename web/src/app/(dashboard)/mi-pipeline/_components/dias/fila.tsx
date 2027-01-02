@@ -11,6 +11,7 @@ import { CircleHelp, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
+import { filaQueSeCierra } from "@/lib/movimiento";
 import { cn, formatCompactCurrency } from "@/lib/utils";
 import type { Agenda } from "../../_hooks/use-agenda";
 import { accionesDe } from "../agenda/acciones-fila";
@@ -67,6 +68,7 @@ export function Fila({
   return (
     <li
       data-fila
+      ref={filaQueSeCierra}
       aria-label={titulo}
       className="border-divider-subtle grid grid-cols-[1.75rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2 border-t px-4 py-3 first:border-t-0 @3xl:grid-cols-[1.75rem_minmax(0,1fr)_auto] @3xl:items-center @3xl:pr-5 @3xl:pl-0"
     >

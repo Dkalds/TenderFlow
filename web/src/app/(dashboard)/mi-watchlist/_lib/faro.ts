@@ -54,6 +54,12 @@ export function arcoDe(k: number, n: number, abertura = ABERTURA): Arco {
   return [Math.asin(alto * (-1 + (2 * k) / n) + rendija), Math.asin(alto * (-1 + (2 * (k + 1)) / n) - rendija)];
 }
 
+/** El mismo sitio con el abanico a otra abertura: a la misma distancia, `factor` veces su altura sobre la lámpara. */
+export function entornar({ x, y }: Coordenada, factor: number): Coordenada {
+  const lejos = Math.hypot(x - LAMPARA.x, y - LAMPARA.y);
+  return sitio(Math.asin(((y - LAMPARA.y) / lejos) * factor), lejos);
+}
+
 const num = (valor: number) => Math.round(valor * 10) / 10;
 const par = ({ x, y }: Coordenada) => `${num(x)} ${num(y)}`;
 

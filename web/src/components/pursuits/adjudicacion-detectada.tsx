@@ -46,7 +46,8 @@ import {
 } from "@/lib/fechas-cierre";
 import { cn, diaISO, EMPTY, formatCurrency } from "@/lib/utils";
 import { formatDate } from "@/components/pursuits/pursuit-presenters";
-import { motivoSugeridoDe, PuntuacionesActa, type FilaActaRef } from "@/components/pursuits/puntuaciones-acta";
+import { PuntuacionesActa, type FilaActaRef } from "@/components/pursuits/puntuaciones-acta";
+import { motivoSugeridoDe } from "@/components/pursuits/puntuaciones-acta-datos";
 import { CamposRetirada } from "@/components/pursuits/campos-retirada";
 import { cambioDeRetirada, type CausaRetirada } from "@/components/pursuits/selector-causa";
 
@@ -242,7 +243,7 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
         <div className="mb-3">
           <PuntuacionesActa
             key={pursuit.id}
-            pursuit={pursuit}
+            licitacionId={pursuit.licitacion_id}
             puntuaciones={adjudicacion.puntuaciones}
             onConfirmarFila={puedeEscribir ? (fila) => void confirmarFila(fila) : undefined}
             confirmando={confirmacion.isPending}

@@ -10,6 +10,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from services.pursuit_attachments import MAX_BYTES as _ADJUNTO_MAX_BYTES
+from shared.hoja_calculo import MAX_BYTES as _HOJA_MAX_BYTES
 
 
 class SecurityHeadersMiddleware:
@@ -141,9 +142,9 @@ class _MaxBodyMiddleware:
     (slow path) sin buffering completo del body.
 
     Las subidas de un adjunto y de un documento de la biblioteca son las únicas
-    rutas cuyo cuerpo es un fichero: su tope es el del adjunto. Con el de 1 MB,
-    el 413 salía de aquí antes de llegar a la ruta y ningún fichero mayor podía
-    subirse.
+    rutas cuyo cuerpo es un fichero que se guarda: su tope es el del adjunto. Con
+    el de 1 MB, el 413 salía de aquí antes de llegar a la ruta y ningún fichero
+    mayor podía subirse. La hoja del histórico de ofertas tiene el suyo.
 
     **Plazo.** Se espera al cliente ``_ESPERA_CUERPO_S`` en total, más un segundo por
     cada ``_RITMO_MINIMO`` bytes que haya mandado: un adjunto por una conexión mala
@@ -157,6 +158,8 @@ class _MaxBodyMiddleware:
     _RUTA_FICHEROS = re.compile(
         r"^/api/v1/(?:pursuits/\d+/adjuntos|organizations/\d+/documentos)/?$"
     )
+    #: La hoja de ofertas pasadas y sus filas, que son hasta dos mil.
+    _RUTA_HISTORICO = re.compile(r"^/api/v1/pursuits/historico(?:/lectura)?/?$")
     # RFC 7807 como el resto de la API. El 413 se emite en ASGI crudo (el body
     # se corta antes de llegar al router, así que no hay exception handler que
     # lo formatee), pero el contrato que ve el cliente es el mismo: un
@@ -184,6 +187,8 @@ class _MaxBodyMiddleware:
         max_bytes = self._MAX_BYTES
         if method == "POST" and self._RUTA_FICHEROS.match(scope.get("path", "")):
             max_bytes = _ADJUNTO_MAX_BYTES
+        elif method == "POST" and self._RUTA_HISTORICO.match(scope.get("path", "")):
+            max_bytes = _HOJA_MAX_BYTES
 
         # Fast path: rechazar inmediatamente si Content-Length lo delata
         headers = dict(scope.get("headers") or [])

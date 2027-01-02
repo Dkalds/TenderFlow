@@ -32,6 +32,7 @@ vi.mock("@/hooks/use-organization", () => ({
   useOrganizations: () => ({ data: organizaciones.actual }),
   useOrganizationMembers: () => ({ data: [] }),
   useRolActivo: () => rol.actual,
+  usePuedeEscribir: () => true,
 }));
 vi.mock("@/components/layout/space-shell", () => ({
   useSpaceView: () => ({ view: vista.actual, setView: vi.fn() }),
@@ -204,10 +205,18 @@ describe("Dirección › Resultado", () => {
   });
 
   it("un contrato demasiado fino para pulsarlo se dice igual, sin ser un enlace", async () => {
-    const fino = { pursuit_id: 7, titulo: "Licencias", cliente: "Aemet", importe_eur: 2000, fecha: "2026-04-01" };
+    const fino = {
+      pursuit_id: 7,
+      titulo: "Licencias",
+      cliente: "Aemet",
+      tecnologia: "SAP",
+      importe_eur: 2000,
+      fecha: "2026-04-01",
+    };
     pintarCuadro({ cumbre: { ...CUMBRE, ganadas: [...CUMBRE.ganadas, fino] }, objetivo: OBJETIVO });
     expect(await screen.findByRole("link", { name: /^Renfe, 300\.000/ })).toHaveAttribute("href", "/oportunidades/1");
-    expect(screen.getByText(/^Aemet, 2\.?000\s€, ganada el 1 abr$/)).toBeInTheDocument();
+    // Nombre e importe, lo que se ve, van primero (WCAG 2.5.3).
+    expect(screen.getByText(/^Aemet, 2\.?000\s€, SAP, ganada el 1 abr$/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Aemet/ })).toBeNull();
   });
 
@@ -293,6 +302,7 @@ describe("Dirección › Resultado", () => {
       expect(screen.getByRole("heading", { name: "Con cinco cierres sabrás cuánto ganas" })).toBeInTheDocument();
       expect(await screen.findByRole("heading", { name: "Abre tu primera oportunidad" })).toBeInTheDocument();
       expect(destino("Ir al Radar")).toBe("/radar");
+      expect(boton("Importar histórico")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Histórico" })).toBeNull();
 
       expect(screen.getByRole("link", { name: "Declarar el NIF" })).toBeInTheDocument();
@@ -370,6 +380,7 @@ describe("Dirección › Resultado", () => {
       await screen.findByRole("heading", { name: "Te faltan tres cierres para saber cuánto ganas" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/^Llevas 1 ganada y 1 perdida\./)).toBeInTheDocument();
+    expect(boton("Importar histórico")).toBeInTheDocument();
     expect(destino("Soporte SAP")).toBe("/oportunidades/7");
     expect(screen.getByText("presentada hace 160 días")).toBeInTheDocument();
     // Ni tasas, ni en qué acabaría el año, ni un periodo que cambiar.

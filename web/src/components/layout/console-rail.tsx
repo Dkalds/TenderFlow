@@ -139,10 +139,11 @@ export function ConsoleRail() {
     <>
       <nav
         aria-label="Espacios"
-        // `w-[92px]` y no `style`: el rail se pinta en el HTML del servidor y una
-        // CSP sin `'unsafe-inline'` bloquea ese atributo (C2.8). El test lo ata
-        // a `RAIL_WIDTH`.
-        className="bg-rail sticky top-0 hidden h-dvh w-[92px] shrink-0 flex-col items-center gap-1 py-3 [--ring:var(--sol)] md:flex"
+        // Una clase y no `style`: el rail se pinta en el HTML del servidor y una
+        // CSP sin `'unsafe-inline'` bloquea ese atributo (C2.8). El test la ata
+        // a `RAIL_WIDTH`. En rem: con la letra del navegador agrandada, los
+        // nombres crecen y el rail con ellos.
+        className="bg-rail rail-bajo sticky top-0 hidden h-dvh w-[5.75rem] shrink-0 flex-col items-center gap-1 py-3 [--ring:var(--sol)] md:flex"
       >
         <Link href={withFilters("/resumen")} aria-label="Outvey · ir al resumen" className="mb-3 shrink-0 rounded-md">
           <OutveyLogo showText={false} boxSize={32} sobreMarco />
@@ -151,11 +152,11 @@ export function ConsoleRail() {
         {/* `relative`, como toda caja con scroll del dashboard: un absoluto de
             dentro (el `sr-only` que llevó cada destino) colgaba del `<nav>` y no
             de este scroll, y con poco alto (1280×600) alargaba el documento.
-            `desvanecer-abajo` y no una barra de scroll: con quince destinos y
-            menos de ~850 px de alto, el último se corta y eso dice que hay más. */}
+            `desvanecer-abajo` y no una barra de scroll: donde no caben todos
+            (`rail-bajo`), el último se corta y eso dice que hay más. */}
         <div
           ref={cajaRef}
-          className="desvanecer-abajo relative flex min-h-0 w-full flex-1 [scrollbar-width:none] flex-col items-center overflow-y-auto pb-4 [&::-webkit-scrollbar]:hidden"
+          className="desvanecer-abajo sin-barra relative flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto pb-4"
         >
           {groups.map((entry, index) => (
             <React.Fragment key={entry.group}>

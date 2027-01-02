@@ -96,7 +96,23 @@ const CONDICIONES = {
 };
 
 const RESPUESTAS: [string, unknown][] = [
-  ["/prediccion-baja", { p10: 0.061, p50: 0.124, p90: 0.198, serving: "modelo", model_version: "3" }],
+  ["/prediccion-baja", { p10: 0.061, p50: 0.124, p90: 0.198, serving: "modelo", model_version: 3 }],
+  [
+    "/escenarios-precio",
+    {
+      licitacion_id: "PLACSP-1",
+      sample_quality: "robusta",
+      cohort: ["cpv4", "importe"],
+      distribution: {
+        n: 39,
+        p10_discount: 0,
+        p25_discount: 0.04,
+        p50_discount: 0.11,
+        p75_discount: 0.25,
+        p90_discount: 0.31,
+      },
+    },
+  ],
   [
     "/competencia-esperada",
     {
@@ -121,9 +137,9 @@ const RESPUESTAS: [string, unknown][] = [
 ];
 
 /** Lo que no está en `RESPUESTAS` se queda cargando: no es lo que se mira aquí. */
-function responder(condiciones: unknown = CONDICIONES) {
+function responder(condiciones: unknown = CONDICIONES, otras: [string, unknown][] = []) {
   fetchWithAuth.mockReset().mockImplementation((url: string) => {
-    const respuesta = [...RESPUESTAS, ["/condiciones-oficiales", condiciones] as const].find(([ruta]) =>
+    const respuesta = [...otras, ...RESPUESTAS, ["/condiciones-oficiales", condiciones] as const].find(([ruta]) =>
       url.includes(ruta),
     )?.[1];
     if (respuesta instanceof Error) return Promise.reject(respuesta);
@@ -179,7 +195,7 @@ describe("DetailInspector", () => {
     expect(screen.getByRole("button", { name: "Generando dossier…" })).toBeDisabled();
   });
 
-  it("pone en la cabecera el órgano, el lugar, la fecha límite y la baja esperada como estimación", async () => {
+  it("pone en la cabecera el órgano, el lugar, la fecha límite y a cuánto bajaron los parecidos", async () => {
     pintar();
     const ficha = within(screen.getByRole("complementary", { name: "Ficha de la licitación" }));
     expect(ficha.getByRole("heading", { name: /Mantenimiento de la plataforma/ })).toBeInTheDocument();
@@ -194,9 +210,32 @@ describe("DetailInspector", () => {
     ]) {
       expect(ficha.getByText(texto)).toBeInTheDocument();
     }
-    expect(await screen.findByText("12,4%")).toBeInTheDocument();
-    expect(screen.getByText("Intervalo 80%: 6,1% – 19,8%")).toBeInTheDocument();
-    expect(screen.getAllByText("Estimación").length).toBeGreaterThan(0);
+    expect(await ficha.findByText("4% – 25%")).toBeInTheDocument();
+    expect(ficha.getByText(/La mitad de 39 adjudicaciones parecidas/)).toBeInTheDocument();
+    // La mediana del modelo no mejora a la del segmento: no es una cifra.
+    expect(ficha.queryByText("Baja esperada")).not.toBeInTheDocument();
+
+    fireEvent.click(ficha.getByRole("button", { name: "Ver cuáles" }));
+    const bloque = screen.getByRole("region", { name: "Bajas en contratos parecidos" });
+    await waitFor(() => expect(bloque).toHaveFocus());
+  });
+
+  it("si el modelo mejora de verdad, la baja esperada vuelve a la cabecera con su intervalo", async () => {
+    responder(CONDICIONES, [["/prediccion-baja", { p10: 0.06, p50: 0.12, p90: 0.2, p50_fiable: true }]]);
+    pintar();
+    expect(await screen.findByText("Baja esperada")).toBeInTheDocument();
+    expect(screen.getByText("12%")).toBeInTheDocument();
+    expect(screen.getByText("Lo normal aquí: entre el 6% y el 20%")).toBeInTheDocument();
+  });
+
+  it.each([
+    [{ baja_real: 0.2, importe_adjudicado: 998_400 }, "Baja real", "20,0%"],
+    [{ baja_real: null }, "Baja en lo ya adjudicado", "4% – 25%"],
+  ])("lo ya adjudicado enseña su baja real (%o)", async (prediccion, rotulo, cifra) => {
+    responder(CONDICIONES, [["/prediccion-baja", prediccion]]);
+    pintar();
+    expect(await screen.findByText(cifra)).toBeInTheDocument();
+    expect(screen.getByText(rotulo)).toBeInTheDocument();
   });
 
   it("la cuarta cifra son las ofertas esperadas, y sin puntuación no hay cota", async () => {
@@ -338,10 +377,10 @@ describe("DetailInspector", () => {
     expect(screen.getByText(/^Sin IVA · 1\.510\.080\s€ con IVA · ejecución de 3 años$/)).toBeInTheDocument();
   });
 
-  it("«Preguntar a la IA» abre el asistente con este expediente", async () => {
+  it("«Preguntar al asistente» lo abre con este expediente", async () => {
     useAsistente.getState().reiniciar();
     pintar();
-    fireEvent.click(screen.getByRole("button", { name: "Preguntar a la IA" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preguntar al asistente" }));
     await waitFor(() => expect(useAsistente.getState().abierto).toBe(true));
     expect(useAsistente.getState().contexto).toEqual({
       expedientes: [{ id: "PLACSP-1", titulo: "Mantenimiento de la plataforma de tramitación" }],

@@ -84,14 +84,17 @@ export const COMPRA = {
   },
   baja: {
     clase: "tramo",
-    nombre: "Baja esperada",
+    nombre: "Baja estimada",
     familia: "dinero",
     solo: "abiertas",
     ancho: "w-42",
-    ayuda: "La baja con la que Outvey espera que se adjudique.",
+    ayuda:
+      "Entre qué bajas esperamos que se adjudique: sirve para ordenar y acotar, no para fijar un precio. Se ordena y se filtra por su valor central.",
     lee: (lic) => lic.baja_esperada_pct,
+    intervalo: ({ baja_desde_pct: desde, baja_hasta_pct: hasta }) =>
+      desde == null || hasta == null ? null : desde === hasta ? `${desde}` : `${desde} a ${hasta}`,
     unidad: "pct",
-    union: "con baja esperada de",
+    union: "con baja estimada central de",
     vacio: SIN_CIFRA,
   },
   ccaa: {

@@ -35,6 +35,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from db.contrato_eventos import eventos_de_licitacion
 from db.repositories.cartera import CarteraRepository, FilaCartera, FuenteGanadaRow
 from observability.logging import get_logger
+from services.preaviso_prorroga import PreavisoProrroga, clausulas_de_prorroga, preaviso_de
 from services.relicitacion import esta_vivo, estimar, tabla_vigente
 from shared.dates import a_fecha, hoy_peninsular, to_iso_date
 from shared.dto import EstimacionRelicitacion
@@ -80,6 +81,9 @@ class ContratoCartera(EstimacionRelicitacion):
     renovacion_pursuit_id: int | None = None
     #: Meses que faltan para el fin. `None` sin fecha de fin.
     meses_restantes: int | None = None
+    #: Hasta cuándo el aviso de prórroga obliga a la empresa. `None` si no
+    #: consta que haya prórroga, si no hay fecha de fin o si ya acabó.
+    preaviso_prorroga: PreavisoProrroga | None = None
 
 
 def _desplazar_meses(fecha: date, meses: int) -> date:
@@ -169,14 +173,31 @@ def _meses_hasta(fecha_fin: object) -> int | None:
 
 
 def listar_cartera(organization_id: int) -> list[ContratoCartera]:
-    """La cartera de una organización, con los meses que quedan y el concurso que se espera."""
+    """La cartera de una organización: meses que quedan, preaviso de prórroga y concurso esperado."""
     filas = _repo.list_for_organization(organization_id)
     tabla = tabla_vigente() if filas else None
+    hoy = hoy_peninsular()
+    clausulas = clausulas_de_prorroga(
+        {
+            fila["licitacion_id"]: fila.get("prorroga_descripcion")
+            for fila in filas
+            if (a_fecha(fila["fecha_fin_efectiva"]) or date.min) >= hoy
+        }
+    )
     return [
         ContratoCartera.model_validate(
             {
                 **{k: v for k, v in fila.items() if k in ContratoCartera.model_fields},
                 "meses_restantes": _meses_hasta(fila["fecha_fin_efectiva"]),
+                "preaviso_prorroga": preaviso_de(
+                    clausulas.get(fila["licitacion_id"]),
+                    fecha_inicio=fila["fecha_inicio"],
+                    fecha_fin=fila["fecha_fin_efectiva"],
+                    fecha_fin_origen=fila["fecha_fin_origen"],
+                    prorrogas_aplicadas=fila["prorrogas_aplicadas"] or 0,
+                    ccaa=fila.get("ccaa"),
+                    hoy=hoy,
+                ),
                 **estimar(
                     tabla, fila, fila["fecha_fin_efectiva"], fila["fecha_fin_origen"]
                 ).model_dump(),
@@ -520,6 +541,11 @@ def emitir_avisos_de_fin(hoy: date | None = None) -> int:
         fin = str(contrato.get("fecha_fin_efectiva") or "")[:10]
         meses = ventana_cruzada(fin, dia)
         if meses is None:
+            continue
+        importada = a_fecha(contrato.get("importada_el"))
+        if importada and ventana_cruzada(fin, importada) == meses:
+            # Esa ventana ya había pasado al importarla de una hoja: el primer día
+            # saldría un aviso por cada contrato. La siguiente sí avisa, a quien la importó.
             continue
         cartera_id = int(contrato["id"])
         previos = get_events(_AGREGADO_CARTERA, cartera_id, event_type=EVENTO_CARTERA_VENCE)

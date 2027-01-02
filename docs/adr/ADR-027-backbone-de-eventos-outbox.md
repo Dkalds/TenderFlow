@@ -87,6 +87,13 @@ mitad reintenta el canal que faltaba sin duplicar el que ya salió.
 El despachador corre en el plano `pipeline` (ADR-012) y, a demanda, dentro del
 worker de ADR-028. No corre dentro de la request.
 
+**Ampliación (2027-01), avisos a los dispositivos (Web Push).** No son un canal con su
+propio reclamo: salen de la fila de `user_notifications` que escribió el despachador, con
+el texto que le da el catálogo (`push`). Su identidad única ya impide dos avisos del mismo
+hecho, y las preferencias y la pausa se aplican una vez. El envío lo hace la cola de
+ADR-028 (`avisos_push`), porque solo la API tiene la clave
+([avisos-push.md](../runbooks/avisos-push.md)).
+
 ### D. La escritura directa a canales queda congelada por ratchet
 
 Los call-sites que hoy insertan en `user_notifications` y `pending_digests` sin

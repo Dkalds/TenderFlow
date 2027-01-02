@@ -475,6 +475,8 @@ def test_guarda_la_fecha_de_fin_manual_y_devuelve_el_contrato_con_su_ventana(
     repo: MagicMock, escrituras: list[bool], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(cartera, "tabla_vigente", tabla_de_ejemplo)
+    # La cláusula de prórroga sale del pliego, en la base.
+    monkeypatch.setattr(cartera, "clausulas_de_prorroga", lambda _descripciones: {})
     repo.get.return_value = _contrato(fecha_fin_efectiva=None, fecha_fin_origen=None)
     repo.fijar_fecha_fin.return_value = True
     repo.list_for_organization.return_value = [

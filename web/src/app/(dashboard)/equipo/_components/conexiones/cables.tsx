@@ -23,7 +23,6 @@ export function Cables({
   conexiones,
   abierta,
   nueva,
-  probando,
   onAbrir,
   onNueva,
 }: {
@@ -31,8 +30,6 @@ export function Cables({
   abierta: number | null;
   /** Se está dando de alta otra. */
   nueva: boolean;
-  /** La que tiene una prueba en camino. */
-  probando: number | null;
   onAbrir: (id: number) => void;
   onNueva: () => void;
 }) {
@@ -49,7 +46,6 @@ export function Cables({
             // Salen juntos del borde de la marca y se abren hasta su enchufe.
             sale={centro + (i - (n - 1) / 2) * separacion}
             llega={i * PASO + ALTO / 2}
-            probando={probando === conexion.id}
           />
         ))}
         <svg
@@ -137,7 +133,7 @@ function Enchufe({
  * Un cable, de la marca (izquierda) al enchufe (derecha). El trazo se estira con la
  * pantalla sin deformarse; las puntas, que sí se deformarían, son dibujos sueltos.
  */
-function Cable({ estado, sale, llega, probando }: { estado: Estado; sale: number; llega: number; probando: boolean }) {
+function Cable({ estado, sale, llega }: { estado: Estado; sale: number; llega: number }) {
   const enchufado = estado === "bien" || estado === "sinProbar";
   const roto = estado === "rota";
   const color = enchufado ? "text-cumbre-cima" : roto ? "text-sol" : "text-rail-muted";
@@ -152,7 +148,7 @@ function Cable({ estado, sale, llega, probando }: { estado: Estado; sale: number
       : [`M0 ${sale}C32 ${sale} 42 ${llega - 6} 64 ${llega + 2}S82 ${llega + 14} 86 ${llega + 24}`];
   return (
     // Nace bajo la mitad derecha de la marca, que se dibuja encima, y acaba donde empieza el enchufe.
-    <div className={cn("absolute inset-y-0 right-6 left-36", color, probando && "motion-safe:animate-pulse")}>
+    <div className={cn("absolute inset-y-0 right-6 left-36", color)}>
       <svg
         viewBox="0 0 100 100"
         preserveAspectRatio="none"

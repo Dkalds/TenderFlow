@@ -65,6 +65,7 @@ from db.sessions import (
     revoke_all_sessions as revoke_all_sessions,
 )
 from observability.logging import get_logger
+from services import avisos_push
 from services.gdpr import (
     anonymize_user_data as anonymize_user_data,
 )
@@ -380,6 +381,10 @@ class NotificationPreferencesResult(BaseModel):
     entrega: EntregaDeAvisos = Field(
         default_factory=EntregaDeAvisos, description="Pausa, relevo y cuándo sale el resumen"
     )
+    push_clave_publica: str | None = Field(
+        default=None,
+        description="Clave VAPID para activar los avisos en un navegador; `null` si no los hay",
+    )
 
 
 def _tipos_configurables() -> list[NotificationTypeOut]:
@@ -421,7 +426,11 @@ async def get_notification_preferences(
             tipos=_tipos_configurables(),
         )
 
+    def _work() -> tuple[EntregaDeAvisos, str | None]:
+        return leer_entrega(user_id), avisos_push.clave_publica()
+
     filas = await run_db(prefs.listar, user_id, organization_id=organization_id)
+    entrega, push_clave_publica = await run_db(_work)
     items: list[NotificationPreference] = []
     for f in filas:
         vocabulario = _CanalYFrecuencia.model_validate(f)
@@ -437,7 +446,8 @@ async def get_notification_preferences(
         items=items,
         defaults=dict(prefs.DEFECTOS),
         tipos=_tipos_configurables(),
-        entrega=await run_db(leer_entrega, user_id),
+        entrega=entrega,
+        push_clave_publica=push_clave_publica,
     )
 
 

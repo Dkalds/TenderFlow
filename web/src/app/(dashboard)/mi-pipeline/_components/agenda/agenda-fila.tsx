@@ -27,6 +27,7 @@
  * va. Es lo único de la línea que no puede perderse al recortarla.
  */
 
+import { filaQueSeCierra } from "@/lib/movimiento";
 import { cn, EMPTY, formatCompactCurrency } from "@/lib/utils";
 import { TituloLicitacion } from "@/components/titulo-licitacion";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
@@ -72,6 +73,7 @@ export function AgendaFila({
 
   return (
     <div
+      ref={filaQueSeCierra}
       data-active={activa || undefined}
       className={cn(
         "border-divider-subtle relative flex flex-col gap-2 border-b px-3 py-3 transition-colors",

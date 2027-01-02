@@ -36,6 +36,7 @@ export interface MontajeDiferido {
 export interface EventosDisparador {
   onPointerEnter: () => void;
   onPointerDown: (event: React.PointerEvent) => void;
+  onPointerLeave: () => void;
   onFocus: () => void;
   onBlur: () => void;
   onClick: (event: React.MouseEvent) => void;
@@ -65,6 +66,9 @@ export function Diferido<P extends object>({
   const [Real, setReal] = React.useState<React.ComponentType<P & MontajeDiferido> | null>(null);
   const [montaje, setMontaje] = React.useState<MontajeDiferido>({});
   const [pedido, setPedido] = React.useState(false);
+  // Con el ratón o el Espacio apretados no se cambia: si el nodo desaparece entre apretar y
+  // soltar, el navegador no emite el clic y la pulsación se pierde.
+  const [apretado, setApretado] = React.useState(false);
   const traer = React.useCallback(() => setPedido(true), []);
   const descargar = pedido || montarYa;
 
@@ -86,9 +90,10 @@ export function Diferido<P extends object>({
     };
   }, [descargar, Real, cargar]);
 
-  if (Real) return <Real {...props} {...montaje} />;
+  if (Real && !apretado) return <Real {...props} {...montaje} />;
 
   const abrir = (con: "puntero" | "teclado") => {
+    setApretado(false);
     setMontaje((previo) => (previo.abrirAlMontar ? previo : { ...previo, abrirAlMontar: con }));
     traer();
   };
@@ -96,18 +101,25 @@ export function Diferido<P extends object>({
   return disparador({
     onPointerEnter: traer,
     onPointerDown: (event) => {
-      if (abreCon === "pulsar" && event.button === 0 && !event.ctrlKey) abrir("puntero");
+      if (abreCon === "clic") setApretado(true);
+      else if (event.button === 0 && !event.ctrlKey) abrir("puntero");
     },
+    onPointerLeave: () => setApretado(false),
     onFocus: () => {
       setMontaje((previo) => ({ ...previo, enfocarAlMontar: true }));
       traer();
     },
-    onBlur: () => setMontaje((previo) => ({ ...previo, enfocarAlMontar: false })),
+    onBlur: () => {
+      setApretado(false);
+      setMontaje((previo) => ({ ...previo, enfocarAlMontar: false }));
+    },
     // Un clic sin puntero (`detail` 0) es Intro o Espacio sobre el botón, o el
     // clic virtual de un lector de pantalla.
     onClick: (event) => abrir(event.detail === 0 ? "teclado" : "puntero"),
     onKeyDown: (event) => {
-      if (abreCon === "pulsar" && ["Enter", " ", "ArrowDown"].includes(event.key)) {
+      // El Espacio hace clic al soltarlo, como el ratón; el Intro, al apretarlo.
+      if (abreCon === "clic") setApretado(event.key === " ");
+      else if (["Enter", " ", "ArrowDown"].includes(event.key)) {
         event.preventDefault();
         abrir("teclado");
       }
@@ -131,7 +143,7 @@ export function useMontajeDiferido({ abrirAlMontar, enfocarAlMontar }: MontajeDi
       // popover no tiene opciones de menú: ahí el foco ya lo pone Radix.
       const marco = requestAnimationFrame(() => {
         const contenido = document.getElementById(disparador.current?.getAttribute("aria-controls") ?? "");
-        contenido?.querySelector<HTMLElement>('[role="menuitem"]:not([data-disabled])')?.focus();
+        contenido?.querySelector<HTMLElement>('[role^="menuitem"]:not([data-disabled])')?.focus();
       });
       return () => cancelAnimationFrame(marco);
     }

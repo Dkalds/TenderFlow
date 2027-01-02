@@ -83,7 +83,7 @@ export function EtiquetasEditor({
       <PopoverTrigger asChild>
         <BotonEtiquetas ref={disparador} descripcion={descripcion} soloIcono={soloIcono} />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 p-3">
+      <PopoverContent aria-label="Etiquetas" align="end" className="w-72 p-3">
         <fieldset>
           <legend className="text-tf-meta mb-2 font-semibold">Etiquetas del equipo</legend>
           {etiquetas.isPending ? (

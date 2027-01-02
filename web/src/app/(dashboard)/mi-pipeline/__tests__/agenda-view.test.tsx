@@ -796,6 +796,27 @@ describe("AgendaView — plazos del pliego", () => {
     pulsar("Abrir ficha", filas());
     expect(push).toHaveBeenCalledWith("/oportunidades/11");
   });
+
+  it("el de recurrir (CU-57) es un plazo legal: no cita el pliego y lleva a la oportunidad", () => {
+    const explicacion = "15 días hábiles desde la adjudicación publicada (07/01/2027). Es una estimación.";
+    const recurso = {
+      clave: "recurso_adjudicacion",
+      tipo: "recurso",
+      nombre: "Fin del plazo para recurrir",
+      texto: "Recurso especial en materia de contratación",
+      origen_fecha: "calculada",
+      explicacion,
+      cita: null,
+    } as const;
+    pintar({ items: [hito(recurso, { due_kind: "plazo_legal" })] });
+
+    expect(filas().getByRole("button", { name: /^Plazo legal: Fin del plazo para recurrir/ })).toBeInTheDocument();
+    expect(inspector().getByText("Recurso especial en materia de contratación")).toBeInTheDocument();
+    expect(inspector().getByText(explicacion)).toBeInTheDocument();
+    expect(inspector().queryByText("Lo que dice el pliego")).not.toBeInTheDocument();
+    pulsar("Abrir ficha", filas());
+    expect(push).toHaveBeenCalledWith("/oportunidades/11");
+  });
 });
 
 it("AgendaView — la revisión de un contrato ganado (CU-49) se registra: completarla aquí la perdería", () => {

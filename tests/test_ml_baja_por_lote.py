@@ -124,6 +124,8 @@ def _prediccion_expediente(desglose: list[dict[str, Any]]) -> dict[str, Any]:
     with (
         patch.object(scoring, "PrediccionesRepository", return_value=repo),
         patch.object(scoring, "_baja_real", return_value=None),
+        # De las dos, solo la mediana del modelo por lote merece cifra.
+        patch.object(scoring, "merece_cifra", lambda modelo, _v: modelo == scoring.MODEL_NAME_LOTE),
     ):
         data = scoring.prediccion_baja("E1")
     # El expediente pide la fila agregada, sin lote.
@@ -148,11 +150,14 @@ def test_el_desglose_por_lote_viaja_junto_a_la_cifra_agregada():
 
     assert servido.lotes is not None
     assert [
-        (x.lote_id, x.lote_numero, x.p50, x.model_version, x.serving) for x in servido.lotes
+        (x.lote_id, x.lote_numero, x.p50, x.model_version, x.serving, x.p50_fiable)
+        for x in servido.lotes
     ] == [
-        (11, "1", 0.15, None, "baseline"),
-        (11, "2", 0.15, 2, "modelo"),
+        # El baseline es la media del segmento: nunca la mejora.
+        (11, "1", 0.15, None, "baseline", False),
+        (11, "2", 0.15, 2, "modelo", True),
     ]
+    assert servido.p50_fiable is False
 
 
 # Comparación por lote vs agregado: ``_metricas`` recibe (real, agregado, lote)

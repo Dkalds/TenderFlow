@@ -3,8 +3,8 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useTheme } from "next-themes";
-import { AlignJustify, LayoutGrid, LogOut, Moon, Sun } from "lucide-react";
-import { Skeleton } from "@/components/ui/skeleton";
+import { AlignJustify, Check, LayoutGrid, LogOut, Moon, Sun } from "lucide-react";
+import { ROLE_LABELS } from "@/app/(dashboard)/equipo/_lib/etiquetas";
 import { type MontajeDiferido, useMontajeDiferido } from "@/components/ui/carga-diferida";
 import {
   DropdownMenu,
@@ -14,16 +14,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { DisparadorCuenta } from "@/components/layout/menus-diferidos";
+import { useActiveOrganizationId, useOrganizations, useOrganizationStore } from "@/hooks/use-organization";
+import { quienActivoPush, quitarPush } from "@/lib/avisos-push";
 import { useDensity } from "@/lib/density";
 import { ICONO_ESPACIO } from "@/lib/iconos";
 import { cerrarSesion } from "@/lib/reautenticacion";
 
-// El selector de organización solo existe con el menú abierto: llega al
-// abrirlo. Su hueco mide lo mismo que su disparador para que el menú no salte.
-const SelectorOrganizacion = dynamic(
-  () => import("@/components/layout/selector-organizacion").then((modulo) => modulo.SelectorOrganizacion),
-  { ssr: false, loading: () => <Skeleton className="h-8 w-full" /> },
-);
+const PushAlDia = dynamic(() => import("@/components/push-al-dia").then((modulo) => modulo.PushAlDia), { ssr: false });
 
 const IconoEquipo = ICONO_ESPACIO.equipo;
 
@@ -38,8 +35,13 @@ export function MenuCuenta(montaje: MontajeDiferido) {
   const { resolvedTheme, setTheme } = useTheme();
   const { compact, toggleCompact } = useDensity();
   const { disparador, abiertoAlMontar } = useMontajeDiferido(montaje);
+  const organizaciones = useOrganizations().data;
+  const activa = useActiveOrganizationId();
+  const activar = useOrganizationStore((state) => state.setActiveOrganizationId);
 
   const handleLogout = async () => {
+    // La API da de baja el dispositivo con la sesión; aquí también, por si esa petición falla.
+    quitarPush().catch(() => undefined);
     await cerrarSesion("ConsoleRail.logout");
     // Recarga completa a propósito: tira la caché de React Query de la sesión
     // que se cierra y el `SessionProvider` arranca sin cookie.
@@ -52,11 +54,32 @@ export function MenuCuenta(montaje: MontajeDiferido) {
         <DisparadorCuenta ref={disparador} />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="right" align="end" className="w-60">
-        <p className="text-tf-micro text-muted-foreground px-2 pt-1 pb-1.5 font-medium">Organización activa</p>
-        <div className="px-2 pb-2">
-          <SelectorOrganizacion />
-        </div>
-        <DropdownMenuSeparator />
+        {organizaciones?.length ? (
+          <>
+            <p aria-hidden="true" className="text-tf-micro text-muted-foreground px-2 pt-1 pb-1.5 font-medium">
+              Organización activa
+            </p>
+            {/* Opciones del menú y no un `Select`, que aquí dentro no llega al teclado ni al lector de pantalla. */}
+            <div role="group" aria-label="Organización activa">
+              {organizaciones.map(({ id, name, role }) => (
+                <DropdownMenuItem
+                  key={id}
+                  role="menuitemradio"
+                  aria-checked={id === activa}
+                  className="justify-between"
+                  onSelect={() => activar(id)}
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{name}</span>{" "}
+                    <span className="text-tf-micro text-muted-foreground block">{ROLE_LABELS[role]}</span>
+                  </span>
+                  {id === activa && <Check aria-hidden="true" />}
+                </DropdownMenuItem>
+              ))}
+            </div>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         <DropdownMenuItem asChild>
           <Link href="/equipo">
             <IconoEquipo className="h-4 w-4" aria-hidden="true" />
@@ -95,6 +118,8 @@ export function MenuCuenta(montaje: MontajeDiferido) {
           Cerrar sesión
         </DropdownMenuItem>
       </DropdownMenuContent>
+      {/* Aquí porque llega a todas las pantallas sin contar en su First Load. */}
+      {quienActivoPush() && <PushAlDia />}
     </DropdownMenu>
   );
 }

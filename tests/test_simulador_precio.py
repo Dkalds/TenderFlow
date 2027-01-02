@@ -206,6 +206,7 @@ def test_sin_formula_la_respuesta_no_trae_ningun_dato_inventado() -> None:
         "puntos_precio_origen": "desconocido",
         "peso_de_ted": False,
         "escenarios": [],
+        "baja_mejor_oferta": None,
         "hueco_vs_referencia": None,
         "baja_referencia": None,
         "umbral_temeridad": None,
@@ -214,6 +215,7 @@ def test_sin_formula_la_respuesta_no_trae_ningun_dato_inventado() -> None:
         "corte_tecnico_puntos": None,
         "corte_tecnico_pct": None,
         "lote_numero": None,
+        "otras_formulas": 0,
         "sin_calculo": "sin_formula",
     }
 
@@ -398,6 +400,81 @@ def test_el_corte_tecnico_solo_sale_de_cifras_que_estan_en_su_cita(
     _preparar(monkeypatch, _PROPORCIONAL, None, (memoria,))
     sim = simular_precio_de("EXP", bajas=[0.10])
     assert (sim.corte_tecnico_puntos, sim.corte_tecnico_pct) == corte
+
+
+@pytest.mark.parametrize(
+    ("bajas", "rival", "mejor"),
+    [([], None, 0.25), ([0.12], None, 0.12), ([0.12], 0.18, 0.18), ([0.12], 0.08, 0.12)],
+)
+def test_dice_con_que_mejor_oferta_ha_repartido_los_puntos(
+    monkeypatch: pytest.MonkeyPatch, bajas: list[float], rival: float | None, mejor: float
+) -> None:
+    _preparar(monkeypatch, _PROPORCIONAL, None)
+    sim = simular_precio_de("EXP", bajas=bajas, baja_referencia=rival)
+    assert sim.baja_mejor_oferta == mejor
+
+
+def test_por_tramos_los_puntos_no_dependen_de_la_mejor_oferta() -> None:
+    assert _simular(_TRAMOS, 0.12).baja_mejor_oferta is None
+
+
+@pytest.mark.parametrize(
+    ("lote", "puntos", "otras"),
+    [
+        # Sin lote se usa la primera, y se dice de cuál es y cuántas más hay.
+        pytest.param(None, 40.0, 2, id="sin_lote"),
+        pytest.param("1", 40.0, 0, id="la_suya"),
+        pytest.param("Lote 3", 60.0, 0, id="la_de_varios_lotes"),
+        # La del lote 1 no vale para el 5.
+        pytest.param("5", None, 0, id="sin_la_suya_no_usa_la_de_otro"),
+    ],
+)
+def test_la_formula_es_la_del_lote_y_no_la_de_otro(
+    monkeypatch: pytest.MonkeyPatch, lote: str | None, puntos: float | None, otras: int
+) -> None:
+    formulas = [
+        _formula("proporcional_inversa", 40, lot_number="1"),
+        _formula("inversa_precio", 60, lot_number="2, 3 y 4"),
+        _formula("inversa_precio", 50, lot_number="6"),
+    ]
+    _preparar(monkeypatch, formulas, None)
+    sim = simular_precio_de("EXP", lote_numero=lote)
+    assert (sim.puntos_precio, sim.otras_formulas) == (puntos, otras)
+    assert sim.lote_numero == (lote or "1")
+    assert (sim.sin_calculo == "sin_formula") is (puntos is None)
+
+
+@pytest.mark.parametrize(
+    ("rotulo", "lote", "es_la_suya"),
+    [
+        ("1 a 5", "3", True),
+        ("Lotes 1-5", "5", True),
+        ("1 a 5", "6", False),
+        ("2; 3", "2", True),
+        ("1/2", "2", True),
+        ("Lote 1: Soporte", "1", True),
+        ("Lote 1: 24 a 48 horas", "30", False),
+        ("Lote 01", "1", True),
+        ("Todos los lotes", "7", True),
+        ("Lote III", "lote iii", True),
+        ("Lote 12", "1", False),
+    ],
+)
+def test_el_rotulo_del_pliego_puede_nombrar_varios_lotes(
+    monkeypatch: pytest.MonkeyPatch, rotulo: str, lote: str, es_la_suya: bool
+) -> None:
+    _preparar(monkeypatch, [_formula("inversa_precio", 60, lot_number=rotulo)], None)
+    sim = simular_precio_de("EXP", lote_numero=lote)
+    assert (sim.sin_calculo is None) is es_la_suya
+
+
+def test_el_comite_dice_cuantas_formulas_le_impiden_calcular(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    formulas = [_formula("proporcional_inversa", 40), _formula("inversa_precio", 60)]
+    _preparar(monkeypatch, formulas, None)
+    sim = simular_precio_de("EXP", exigir_formula_unica=True)
+    assert (sim.sin_calculo, sim.otras_formulas) == ("formula_no_calculable", 1)
 
 
 def test_por_lote_elige_su_formula_y_el_comite_respeta_el_corte_tecnico(
