@@ -23,7 +23,6 @@ from services.cartera import (
     fin_efectivo,
     resumen_cartera,
     resumen_de_usuario,
-    ventana_relicitacion,
 )
 from tests.dobles_tenencia import alcance_fijo
 
@@ -107,26 +106,6 @@ def test_fin_efectivo(
     )
 
 
-@pytest.mark.parametrize(
-    ("fin", "esperada"),
-    [
-        ("2027-06-30", ("2026-12-30", "2027-03-30")),
-        # Se resta por meses, no por días, y se recorta al último día del mes destino.
-        ("2027-03-31", ("2026-09-30", "2026-12-31")),
-        ("2027-05-31", ("2026-11-30", "2027-02-28")),
-        (None, (None, None)),
-        ("", (None, None)),
-        # Antes del año 1 no hay ventana que enseñar.
-        ("0001-01-01", (None, None)),
-        ("9999-12-31", ("9999-06-30", "9999-09-30")),
-    ],
-)
-def test_la_ventana_de_relicitacion_es_un_intervalo(
-    fin: str | None, esperada: tuple[str | None, str | None]
-) -> None:
-    assert ventana_relicitacion(fin) == esperada
-
-
 _HOY = date(2026, 9, 21)
 
 
@@ -160,6 +139,16 @@ def _contrato(fin: str | None = None, **campos: Any) -> ContratoCartera:
             0.0,
             0,
             id="el-de-ayer-no-suma",
+        ),
+        # Sigue en ejecución mientras su concurso pueda salir, pero ya no vence.
+        pytest.param(
+            [_contrato("2026-09-20", relicitacion_hasta="2027-01-31")],
+            1,
+            100_000.0,
+            0,
+            0.0,
+            0,
+            id="acabado-con-el-margen-abierto",
         ),
         # El corte es la ventana de aviso más larga: seis meses justos entran.
         pytest.param(

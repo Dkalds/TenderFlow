@@ -14,8 +14,14 @@ import pytest
 
 from db.database import connect
 from db.empresas import create_empresa, link_adjudicaciones
+from scheduler.kpi_precompute import run_kpi_precompute
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 from tests.recorridos import abrir_oportunidad, exigir
+from tests.relicitacion_comun import (
+    CASOS,
+    UNA_PRORROGA,
+    sembrar_contratos_que_volvieron_a_salir,
+)
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
@@ -80,11 +86,20 @@ def correos(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
 
 def test_cu43_lo_que_anticipo_me_espera_en_la_agenda_y_no_cuenta_como_perdido(client, api_db):
     """CU-43 — de Renovaciones a la agenda y a la ficha, aunque la ingesta siga trabajando."""
-    _adjudicado("REN-ANTICIPA", "Soporte SAP", dias=150, importe=120_000, tecnologia="SAP")
+    sembrar_contratos_que_volvieron_a_salir()
+    run_kpi_precompute()
+    _adjudicado(
+        "REN-ANTICIPA", "Soporte SAP", dias=150, importe=1_000, tecnologia="SAP", **UNA_PRORROGA
+    )
     with connect() as c:
-        c.execute("UPDATE adjudicaciones SET fecha_adjudicacion = '2024-05-01'")
+        c.execute(
+            "UPDATE adjudicaciones SET fecha_adjudicacion = '2024-05-01' "
+            "WHERE licitacion_id = 'REN-ANTICIPA'"
+        )
         empresa_id = create_empresa(c, nombre_canonico="Incumbente SA")
-        (adjudicacion_id,) = c.execute("SELECT id FROM adjudicaciones").fetchone()
+        (adjudicacion_id,) = c.execute(
+            "SELECT id FROM adjudicaciones WHERE licitacion_id = 'REN-ANTICIPA'"
+        ).fetchone()
     ana = abrir_sesion("anticipa-ana@example.com", client, nombre="Ana")
     pid = abrir_oportunidad(ana, "REN-ANTICIPA")["id"]
 
@@ -94,9 +109,11 @@ def test_cu43_lo_que_anticipo_me_espera_en_la_agenda_y_no_cuenta_como_perdido(cl
 
     [fila] = exigir(ana.get("/pursuits/agenda"))["items"]
     assert (fila["pursuit_id"], fila["due_kind"]) == (pid, "relicitacion")
-    # Su ventana ya está abierta: se está a tiempo, no hay nada vencido.
-    assert (fila["banda"], fila["urgencia"], fila["cuenta_en"]) == ("mes", "mes", ["sin_paso"])
-    assert (fila["dias_restantes"] < 0, fila["adjudicatario"]) == (True, "Incumbente SA")
+    # Nada vencido: con una prórroga por delante, el concurso se espera tras el fin.
+    assert (fila["banda"], fila["cuenta_en"]) == ("despues", ["sin_paso"])
+    assert fila["relicitacion_desde"] > fila["fecha_fin_efectiva"]
+    assert (fila["relicitacion_grupo"], fila["relicitacion_n"]) == ("una", CASOS)
+    assert fila["adjudicatario"] == "Incumbente SA"
 
     adjudicacion = exigir(ana.get(f"/pursuits/{pid}"))["adjudicacion"]
     assert adjudicacion["renovacion_anticipada"] is True

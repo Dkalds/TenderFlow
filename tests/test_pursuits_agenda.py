@@ -24,8 +24,10 @@ import services.pursuits_reglas as reglas
 import shared.dates
 from db.repositories.base import ambito_agenda_sql
 from services.cartera import ContratoCartera
+from services.relicitacion import ConcursoPublicado, TablaRelicitacion
 from services.watchlist_rules import WatchlistRule
 from tests.dobles_tenencia import alcance_fijo
+from tests.relicitacion_comun import tabla_de_ejemplo
 
 HOY = date(2026, 8, 13)
 
@@ -80,15 +82,29 @@ def _contrato(**overrides: Any) -> ContratoCartera:
         "fecha_fin_efectiva": "2027-03-31",
         "fecha_fin_origen": "publicada",
         "prorrogas_aplicadas": 1,
-        "relicitacion_desde": "2026-09-30",
-        "relicitacion_hasta": "2026-12-31",
+        "relicitacion_desde": "2026-12-30",
+        "relicitacion_hasta": "2027-06-30",
+        "relicitacion_preparar": "2026-09-30",
         **overrides,
     }
     return ContratoCartera(**campos)
 
 
-_SIN_VENTANA = {"relicitacion_desde": None, "relicitacion_hasta": None}
+_SIN_VENTANA = dict.fromkeys(("relicitacion_desde", "relicitacion_hasta", "relicitacion_preparar"))
+_YA_SALIO = {"relicitacion_licitacion_id": "EXP-NUEVO"}
 _SIN_FECHAS = {"fecha_fin_efectiva": None, "fecha_fin_origen": None, **_SIN_VENTANA}
+
+
+#: Una oportunidad abierta con el contrato ya adjudicado, al que le cabe una prórroga.
+_CON_UNA_PRORROGA = {
+    "anticipada": True,
+    "cpv": "72250000",
+    "sistema_contratacion": None,
+    "fecha_inicio": None,
+    "duracion_meses": 24.0,
+    "importe_base_sin_iva": 100_000.0,
+    "valor_estimado": 200_000.0,
+}
 
 
 def _item_pursuit(plazo: str | None = None, **fila: Any) -> Any:
@@ -255,7 +271,19 @@ class TestItemContrato:
     @pytest.mark.parametrize(
         ("campos", "due_date", "due_kind"),
         [
-            pytest.param({}, date(2026, 9, 30), "relicitacion", id="inicio_de_la_ventana"),
+            pytest.param({}, date(2026, 9, 30), "relicitacion", id="cuando_toca_prepararse"),
+            pytest.param(
+                {**_SIN_VENTANA, **_YA_SALIO, "relicitacion_limite": "2026-10-01"},
+                date(2026, 10, 1),
+                "plazo",
+                id="ya_ha_salido",
+            ),
+            pytest.param(
+                {**_SIN_VENTANA, **_YA_SALIO, "relicitacion_limite": "2026-08-12"},
+                date(2027, 3, 31),
+                "fin_contrato",
+                id="ya_ha_salido_y_cerrado",
+            ),
             # Ya hay oportunidad abierta: lo que queda por vigilar es el fin.
             pytest.param(
                 {"renovacion_pursuit_id": 99}, date(2027, 3, 31), "fin_contrato", id="preparada"
@@ -278,8 +306,8 @@ class TestItemContrato:
         assert item.kind == "contrato"
         assert (item.cartera_id, item.pursuit_id) == (77, 11)
         assert item.fecha_fin_efectiva == date(2027, 3, 31)
-        assert item.relicitacion_desde == date(2026, 9, 30)
-        assert item.relicitacion_hasta == date(2026, 12, 31)
+        assert item.relicitacion_desde == date(2026, 12, 30)
+        assert item.relicitacion_hasta == date(2027, 6, 30)
         assert (item.prorrogas_aplicadas, item.fecha_fin_origen) == (1, "publicada")
         # Importe adjudicado, no presupuesto de licitación.
         assert item.importe_eur == 480_000.0
@@ -332,21 +360,26 @@ class TestAmbitoDeLosContratos:
         assert [int(item.licitacion_id) for item in items] == entran
 
     def test_un_contrato_que_ya_termino_no_es_un_compromiso(self) -> None:
-        """Vivo aquí es lo mismo que en ``resumen_cartera``: fin sin pasar.
-
-        ``listar_cartera`` no filtra por fecha: uno que acabó hace años entraría
-        con la ventana abierta desde entonces, el primero de la agenda y contando
-        en ``relicitaciones_abiertas``.
-        """
+        """``listar_cartera`` no filtra por fecha: entraría uno que acabó hace años."""
         terminado = _contrato(
             licitacion_id="CTR-VIEJO",
             fecha_fin_efectiva="2019-12-31",
-            relicitacion_desde="2019-06-30",
-            relicitacion_hasta="2019-09-30",
+            relicitacion_desde="2020-06-30",
+            relicitacion_hasta="2020-09-30",
         )
         items = spa._agenda_contratos([_contrato(), terminado], HOY, tecnologias=[], ccaas=[])
         assert [item.licitacion_id for item in items] == ["CTR-1"]
         assert spa._agenda_kpis(items).relicitaciones_abiertas == 0
+
+    def test_uno_acabado_sigue_mientras_su_concurso_pueda_salir(self) -> None:
+        """Puede estar prorrogado sin que se haya publicado: es cuando más falta hace verlo."""
+        campos = {"fecha_fin_efectiva": "2026-06-30", "relicitacion_preparar": "2026-05-01"}
+        acabado = _contrato(**campos)
+        preparado = _contrato(**campos, licitacion_id="CTR-2", renovacion_pursuit_id=99)
+        [item] = spa._agenda_contratos([acabado, preparado], HOY, tecnologias=[], ccaas=[])
+        # No encabeza la agenda con cien días de retraso: el concurso aún no ha salido.
+        assert (item.licitacion_id, item.banda, item.urgencia) == ("CTR-1", "mes", "mes")
+        assert (item.due_date, item.due_kind) == (date(2026, 5, 1), "relicitacion")
 
     @pytest.mark.parametrize(
         ("fechas", "urgencia", "dias"),
@@ -422,13 +455,12 @@ class TestKpis:
         assert kpis.go_no_go_pendientes == 1
         assert kpis.senales_nuevas == 1
 
-    def test_relicitaciones_abiertas_son_las_ventanas_ya_empezadas(self) -> None:
-        """La que empieza dentro de un mes no está abierta; la de ayer sí."""
-        abierta = _item_contrato(relicitacion_desde="2026-08-12")
-        futura = _item_contrato(relicitacion_desde="2026-09-30", licitacion_id="CTR-2")
-        # Ventana abierta pero renovación ya preparada: deja de ser pendiente.
+    def test_relicitaciones_abiertas_son_las_que_ya_toca_preparar(self) -> None:
+        abierta = _item_contrato(relicitacion_preparar="2026-08-12")
+        futura = _item_contrato(relicitacion_preparar="2026-09-12", licitacion_id="CTR-2")
+        # Con la renovación ya preparada deja de ser pendiente.
         preparada = _item_contrato(
-            relicitacion_desde="2026-08-12", licitacion_id="CTR-3", renovacion_pursuit_id=5
+            relicitacion_preparar="2026-08-12", licitacion_id="CTR-3", renovacion_pursuit_id=5
         )
 
         assert spa._agenda_kpis([abierta, futura, preparada]).relicitaciones_abiertas == 1
@@ -510,47 +542,54 @@ class TestBanda:
 class TestAnticipada:
     """La oportunidad se abrió con el contrato ya adjudicado: se espera su relicitación."""
 
-    def _anticipada(self, fin: str | None, **fila: Any) -> Any:
+    def _anticipada(
+        self, fin: str | None, tabla: TablaRelicitacion | None = None, **fila: Any
+    ) -> Any:
         row = {
             "decision": "pending",
             "status": "identified",
             "tender_estado": "ADJ",
             "adjudicatarios": "Indra",
-            "anticipada": True,
+            **_CON_UNA_PRORROGA,
             "contrato_fin": fin,
             "contrato_fin_origen": "estimada_inicio" if fin else "desconocida",
         }
-        [item] = spa._marcar([_item_pursuit("2024-03-01", **{**row, **fila})])
+        fila = _pursuit_row(tender_deadline="2024-03-01", **{**row, **fila})
+        [item] = spa._marcar([spa._pursuit_item(fila, HOY, tabla or tabla_de_ejemplo())])
         return item
 
     @pytest.mark.parametrize(
         ("fin", "banda", "due_date"),
         [
-            pytest.param("2027-05-31", "despues", date(2026, 11, 30), id="ventana_por_abrir"),
-            # Se está a tiempo: no va en «Vencidas».
-            pytest.param("2026-12-31", "mes", date(2026, 6, 30), id="ventana_abierta"),
+            pytest.param("2026-12-31", "despues", date(2027, 3, 2), id="aun_no_toca"),
+            # Se está a tiempo, aunque el contrato haya acabado: no va en «Vencidas».
+            pytest.param("2026-05-31", "mes", date(2026, 7, 31), id="ya_toca"),
+            # El concurso ya no se espera. Sin día que esperar va abajo; en «Por
+            # cerrar» se retiraría en bloque.
+            pytest.param("2025-01-31", "sin_fecha", None, id="margen_pasado"),
             pytest.param(None, "sin_fecha", None, id="sin_fecha_de_fin"),
         ],
     )
-    def test_su_fecha_es_la_ventana_de_relicitacion(
+    def test_su_fecha_es_cuando_prepararse(
         self, fin: str | None, banda: str, due_date: date | None
     ) -> None:
         item = self._anticipada(fin)
         assert (item.banda, item.due_kind, item.due_date) == (banda, "relicitacion", due_date)
-        assert (item.relicitacion_desde, item.due_hora) == (due_date, None)
-        assert item.urgencia == banda
+        assert (item.urgencia, item.due_hora) == (banda, None)
         assert item.fecha_fin_efectiva == (date.fromisoformat(fin) if fin else None)
+        assert item.relicitacion_n == (91 if fin else None)
         assert (item.expediente_cerrado, item.adjudicatario) == (True, "Indra")
 
-    def test_con_el_contrato_terminado_no_hay_ventana_ni_se_da_por_perdida(self) -> None:
-        """Sin día que esperar va abajo; en «Por cerrar» se retiraría en bloque."""
-        item = self._anticipada("2026-07-31")
-        assert (item.banda, item.due_kind, item.due_date) == ("sin_fecha", "relicitacion", None)
-        assert (item.fecha_fin_efectiva, item.relicitacion_desde) == (date(2026, 7, 31), None)
+    def test_si_el_concurso_ya_ha_salido_su_fecha_es_el_plazo(self) -> None:
+        """Sigue siendo una relicitación: la oferta se presenta al expediente nuevo."""
+        nuevo = ConcursoPublicado(licitacion_id="EXP-NUEVO", limite=date(2026, 8, 20))
+        item = self._anticipada("2026-05-31", tabla_de_ejemplo(publicados={"EXP-1": nuevo}))
+        assert (item.banda, item.due_kind) == ("semana", "relicitacion")
+        assert (item.due_date, item.relicitacion_licitacion_id) == (nuevo.limite, "EXP-NUEVO")
         assert item.cuenta_en == ["sin_paso"]
 
-    # La segunda abre su ventana dentro de esta semana: tampoco es una oferta que presentar.
-    @pytest.mark.parametrize("fin", ["2027-05-31", "2027-02-15", "2026-12-31", None])
+    # La segunda toca esta semana: tampoco es una oferta que presentar.
+    @pytest.mark.parametrize("fin", ["2026-12-31", "2026-06-15", "2026-05-31", None])
     def test_solo_cuenta_en_sin_proxima_accion(self, fin: str | None) -> None:
         """No hay pliego publicado: ni oferta que presentar ni Go/No-Go que decidir."""
         item = self._anticipada(fin)
@@ -839,7 +878,8 @@ class _Dependencias:
         self.carteras_pedidas.append(organization_id)
         return [
             _contrato(
-                relicitacion_desde=_en(10), relicitacion_hasta=_en(100), fecha_fin_efectiva=_en(190)
+                relicitacion_preparar=_en(10),
+                fecha_fin_efectiva=_en(100),
             )
         ]
 
@@ -894,7 +934,7 @@ def test_get_agenda_fusiona_los_cuatro_compromisos_propios(deps: _Dependencias) 
 
     assert respuesta.organization_id == 7
     # Señal (1d); la oportunidad (3d) con su tarea (2d) detrás, colocadas por
-    # la tarea, que es la fila más próxima del grupo; contrato (ventana a 10d).
+    # la tarea, que es la fila más próxima del grupo; contrato (toca a 10d).
     # Toda fila sale con su banda puesta: la consola no la deduce.
     assert [(item.kind, item.due_kind, item.banda) for item in respuesta.items] == [
         ("senal", "plazo", "semana"),
@@ -915,6 +955,18 @@ def test_get_agenda_fusiona_los_cuatro_compromisos_propios(deps: _Dependencias) 
     assert deps.renovaciones_kwargs == []
     assert deps.pursuits.kwargs["responsible_user_id"] is None
     assert deps.tareas.kwargs["responsible_user_id"] is None
+
+
+def test_get_agenda_estima_la_relicitacion_de_las_anticipadas(
+    deps: _Dependencias, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sp, "tabla_vigente", tabla_de_ejemplo)
+    fila = _pursuit_row(**_CON_UNA_PRORROGA, contrato_fin=_en(30), contrato_fin_origen="real")
+    monkeypatch.setattr(sp, "_repo", _RepoStub([fila]))
+
+    [item] = [i for i in sp.get_agenda(1, organization_id=7).items if i.kind == "pursuit"]
+
+    assert (item.due_kind, item.relicitacion_n, item.dias_restantes) == ("relicitacion", 91, 91)
 
 
 def test_get_agenda_con_mercado_anade_las_renovaciones_sin_pursuit(deps: _Dependencias) -> None:

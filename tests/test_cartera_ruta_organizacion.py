@@ -23,6 +23,7 @@ from db.repositories.cartera import CarteraRepository
 from db.repositories.organizations import OrganizationRepository
 from shared.dto import PursuitCreate
 from tests.escenarios import sembrar_licitacion
+from tests.relicitacion_comun import tabla_de_ejemplo
 from tests.usuarios import autenticado_como, crear_usuario, principal_de_sesion
 
 _SIN_FECHA = "LIC-CART-SIN-FECHA"
@@ -61,7 +62,7 @@ def _contrato(
     importe: float,
     origen: str | None = "publicada",
     prorrogas: int = 0,
-    **licitacion: str,
+    **licitacion: str | float,
 ) -> None:
     """Licitación, oportunidad real en la organización y su entrada de cartera."""
     from services.pursuits import create_pursuit
@@ -99,6 +100,7 @@ def escenario(sesion: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> _Esce
     si el filtro de organización se perdiera, aparecería el primero.
     """
     monkeypatch.setattr("services.cartera.hoy_peninsular", lambda: _HOY)
+    monkeypatch.setattr("services.cartera.tabla_vigente", tabla_de_ejemplo)
     owner = crear_usuario("owner-cartera@example.test")
     owner_ajeno = crear_usuario("owner-cartera-ajena@example.test")
     repo = OrganizationRepository()
@@ -117,6 +119,10 @@ def escenario(sesion: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> _Esce
         organo_contratacion="Xunta de Galicia",
         tecnologia="Oracle",
         cpv="72260000",
+        duracion_valor=18,
+        duracion_unidad="MON",
+        importe_base_sin_iva=100_000.0,
+        valor_estimado=200_000.0,
     )
     _contrato(
         owner,
@@ -181,9 +187,12 @@ def test_la_lista_va_por_fecha_de_fin_con_su_licitacion_y_su_ventana(
             "fecha_fin_efectiva": _primero_de_mes(4).isoformat(),
             "fecha_fin_origen": "duracion",
             "meses_restantes": 4,
-            # Seis y tres meses antes del fin: la relicitación se espera en ese tramo.
-            "relicitacion_desde": _primero_de_mes(-2).isoformat(),
-            "relicitacion_hasta": _primero_de_mes(1).isoformat(),
+            # Le queda una prórroga: la relicitación se espera meses después del fin.
+            "relicitacion_grupo": "una",
+            "relicitacion_desde": "2025-11-30",
+            "relicitacion_central": "2026-05-20",
+            "relicitacion_hasta": "2026-09-03",
+            "relicitacion_n": 91,
         }.items()
     )
     assert (empate["fecha_fin_origen"], empate["prorrogas_aplicadas"]) == ("prorroga", 1)

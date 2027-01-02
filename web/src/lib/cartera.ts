@@ -14,7 +14,8 @@ export type ContratoCartera = Schemas["ContratoCartera"];
 export function plazoRestante(contrato: ContratoCartera): string {
   const meses = contrato.meses_restantes;
   if (meses == null) return "Sin fecha de fin";
-  if (meses < 0) return "Vencido";
+  // No «vencido»: puede seguir en prórroga sin que se haya publicado.
+  if (meses < 0) return "Ya pasó su fecha de fin";
   if (meses === 0) return "Vence este mes";
   if (meses === 1) return "Vence en 1 mes";
   return `Vence en ${meses} meses`;

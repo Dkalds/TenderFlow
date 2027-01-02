@@ -2,7 +2,15 @@
 import { describe, expect, it } from "vitest";
 import type { PursuitMetrics } from "@/hooks/use-pursuits";
 import type { ContratoCartera } from "@/lib/cartera";
-import { barraDe, cabeceraContratos, ejeDeMeses, ordenarContratos, pideRenovacion } from "../_lib/contratos";
+import {
+  barraDe,
+  cabeceraContratos,
+  concursoEnCorto,
+  ejeDeMeses,
+  haTerminado,
+  ordenarContratos,
+  pideRenovacion,
+} from "../_lib/contratos";
 import { cabeceraResultados, duracion } from "../_lib/embudo";
 import { fraseDeDecision, fraseDePlazo, ponderadoDe, resumenEnJuego } from "../_lib/en-juego";
 import { oportunidad } from "./oportunidad";
@@ -100,8 +108,27 @@ const PRIMERO = contrato({
   fecha_inicio: "2025-01-01",
   fecha_fin_efectiva: "2027-02-01",
   meses_restantes: 3,
+  relicitacion_preparar: "2026-05-01",
   relicitacion_desde: "2026-08-01",
+  relicitacion_central: "2026-09-15",
   relicitacion_hasta: "2026-11-01",
+});
+/** Con prórroga: el concurso se espera después de la fecha de fin. */
+const CON_PRORROGA = contrato({
+  ...PRIMERO,
+  relicitacion_preparar: "2027-02-01",
+  relicitacion_desde: "2027-05-01",
+  relicitacion_central: "2027-10-15",
+  relicitacion_hasta: "2028-03-01",
+});
+const PUBLICADO = contrato({
+  ...PRIMERO,
+  relicitacion_preparar: null,
+  relicitacion_desde: null,
+  relicitacion_central: null,
+  relicitacion_hasta: null,
+  relicitacion_licitacion_id: "L1-BIS",
+  relicitacion_limite: "2027-03-10",
 });
 
 describe("Contratos", () => {
@@ -137,10 +164,47 @@ describe("Contratos", () => {
     });
   });
 
-  it("pasada la ventana del concurso la sigue pidiendo, hasta que el contrato termina", () => {
-    expect(pideRenovacion(PRIMERO, "2026-07-31")).toBe(false);
+  it("pide la renovación desde que toca prepararse hasta que el contrato termina", () => {
+    expect(pideRenovacion(PRIMERO, "2026-04-30")).toBe(false);
+    expect(pideRenovacion(PRIMERO, "2026-05-01")).toBe(true);
     expect(pideRenovacion(PRIMERO, "2026-12-01")).toBe(true);
     expect(pideRenovacion(PRIMERO, "2027-02-02")).toBe(false);
+  });
+
+  it("pasada su fecha de fin sigue vivo mientras su nuevo concurso pueda salir", () => {
+    const hoy = "2027-06-01";
+    expect(haTerminado(PRIMERO, hoy)).toBe(true);
+    expect(haTerminado(CON_PRORROGA, hoy)).toBe(false);
+    expect(haTerminado(CON_PRORROGA, "2028-03-02")).toBe(true);
+    expect(pideRenovacion(CON_PRORROGA, hoy)).toBe(true);
+    expect(cabeceraContratos(1, [CON_PRORROGA], hoy)).toMatchObject({
+      segunda: "Debía acabar el 1 feb 2027.",
+      detalle: "Es de Puertos del Estado. Su nuevo concurso se espera ya.",
+    });
+  });
+
+  it("con el nuevo concurso publicado la pide hasta que acaba su plazo", () => {
+    expect(pideRenovacion(PUBLICADO, DIA)).toBe(true);
+    expect(pideRenovacion(PUBLICADO, "2027-03-10")).toBe(true);
+    expect(pideRenovacion(PUBLICADO, "2027-03-11")).toBe(false);
+    expect(pideRenovacion({ ...PUBLICADO, fecha_fin_efectiva: "2028-01-01" }, "2027-03-11")).toBe(false);
+    // Publicado sin plazo: como en la Agenda, no se sabe si aún se puede ir.
+    expect(pideRenovacion({ ...PUBLICADO, relicitacion_limite: null }, DIA)).toBe(false);
+    expect(cabeceraContratos(1, [PUBLICADO], DIA).detalle).toBe(
+      "Es de Puertos del Estado. Su nuevo concurso ya ha salido.",
+    );
+  });
+
+  it.each<[string, ContratoCartera, string, string | null]>([
+    ["por venir", CON_PRORROGA, DIA, "Concurso hacia oct 2027"],
+    ["en su margen", PRIMERO, DIA, "Concurso: se espera ya"],
+    ["pasado el margen", PRIMERO, "2026-12-01", "Concurso: no consta todavía"],
+    ["publicado", PUBLICADO, DIA, "Concurso ya publicado"],
+    ["preparado", { ...PRIMERO, renovacion_pursuit_id: 8 }, DIA, "Renovación en marcha"],
+    ["terminado", PRIMERO, "2027-02-02", null],
+    ["sin estimar", contrato({ fecha_fin_efectiva: "2027-02-01" }), DIA, null],
+  ])("la fila dice en corto su nuevo concurso: %s", (_caso, uno, hoy, dice) => {
+    expect(concursoEnCorto(uno, hoy)).toBe(dice);
   });
 
   it("la barra va de su inicio a su fin dentro del eje; sin fecha de fin no hay barra", () => {

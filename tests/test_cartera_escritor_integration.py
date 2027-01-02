@@ -26,6 +26,7 @@ from shared.dates import hoy_peninsular
 from shared.dto import PursuitCreate
 from tests.escenarios import sembrar_licitacion
 from tests.recorridos import insertar
+from tests.relicitacion_comun import tabla_de_ejemplo
 from tests.usuarios import autenticado_como, crear_usuario, principal_de_sesion
 
 _GANADA = "LIC-ESCR-GANADA"
@@ -253,9 +254,10 @@ def test_un_fin_publicado_en_el_borde_del_calendario_no_rompe_la_cartera(equipo:
 
 
 def test_la_fecha_puesta_a_mano_da_ventana_y_sobrevive_a_la_resincronizacion(
-    equipo: _Equipo,
+    equipo: _Equipo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Si la fuente publica otra después, la resincronización diaria no la pisa."""
+    monkeypatch.setattr("services.cartera.tabla_vigente", tabla_de_ejemplo)
     fila = equipo.ganar()  # ni fecha de fin ni duración: entra sin ventana
     assert fila["fecha_fin_efectiva"] is None
 
@@ -264,9 +266,11 @@ def test_la_fecha_puesta_a_mano_da_ventana_y_sobrevive_a_la_resincronizacion(
     assert respuesta.status_code == 200, respuesta.text
     cuerpo = respuesta.json()
     assert _fin(cuerpo) == ("2027-06-30", "manual")
+    # Sin duración publicada no se sabe qué prórroga le queda, y se dice.
+    assert cuerpo["relicitacion_grupo"] == "sin_dato"
     assert (cuerpo["relicitacion_desde"], cuerpo["relicitacion_hasta"]) == (
-        "2026-12-30",
-        "2027-03-30",
+        "2027-03-31",
+        "2027-12-30",
     )
     # La respuesta es el contrato de la lista, con su licitación: no un eco.
     assert cuerpo["titulo"] == f"Contrato {_GANADA}"

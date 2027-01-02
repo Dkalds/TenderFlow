@@ -3,10 +3,10 @@
 /**
  * **Una** acción primaria por clase de compromiso.
  *
- * La agenda anterior ofrecía «Abrir» o «Seguir» y ya está: para un contrato que
- * entra en su ventana de relicitación, abrir la oportunidad ganada no es lo que
- * toca hacer — lo que toca es preparar la renovación. Cada `kind` tiene un
- * siguiente paso distinto y aquí es donde se decide cuál.
+ * La agenda anterior ofrecía «Abrir» o «Seguir» y ya está: para un contrato cuyo
+ * nuevo concurso se acerca, abrir la oportunidad ganada no es lo que toca hacer
+ * — lo que toca es preparar la renovación. Cada `kind` tiene un siguiente paso
+ * distinto y aquí es donde se decide cuál.
  *
  * La oportunidad ofrece **lo primero que le falta**, en el orden en que el
  * trabajo lo pide: **cerrarla** si ya no admite oferta (y ahí sí van dos
@@ -22,8 +22,8 @@
  * es el filtro «Sin próxima acción»: quien lo ha pulsado ha dicho qué viene a
  * hacer, y ahí la fila ofrece apuntarla.
  *
- * El contrato sin fecha de fin ofrece **ponerla**: sin ella no tiene ventana de
- * relicitación, y «Ver contrato» no la arregla.
+ * El contrato sin fecha de fin ofrece **ponerla**: sin ella no se estima su nuevo
+ * concurso, y «Ver contrato» no lo arregla.
  *
  * El tinte dice **cuál toca**, no que el botón exista: solo lo llevan la fila
  * seleccionada, lo vencido y lo de hoy. Con uno por fila, ninguno destacaba.
@@ -40,7 +40,7 @@ import { Button, type ButtonProps } from "@/components/ui/button";
 import { PrepararRenovacion } from "@/app/(dashboard)/oportunidades/_components/preparar-renovacion";
 import { type Decision, DecidirGoNoGo } from "@/components/pursuits/decidir-go-no-go";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
-import { type AgendaContador, bandaDe, esRevisionDeContrato } from "./agenda-meta";
+import { type AgendaContador, bandaDe, claseDeIcono, esRevisionDeContrato } from "./agenda-meta";
 import { tituloDe } from "./agenda-texto";
 import { type AccionApuntada, ApuntarAccion } from "./apuntar-accion";
 import { FechaFinContrato } from "./fecha-fin-contrato";
@@ -190,9 +190,9 @@ export function AgendaAccion({
       const destino = item.renovacion_pursuit_id;
       return paso("Ver renovación", () => acciones.onVerRenovacion(destino));
     }
-    // `due_kind="relicitacion"` es exactamente «hay ventana y nadie ha
-    // preparado la renovación todavía» (ver `_contrato_item`).
-    if (item.due_kind === "relicitacion" && item.cartera_id != null) {
+    // La fecha es la del nuevo concurso justo mientras nadie ha preparado la
+    // renovación: se espera o ya se puede presentar (ver `_contrato_item`).
+    if (claseDeIcono(item) === "relicitacion" && item.cartera_id != null) {
       return (
         // El diálogo trae su propio disparador (el mismo `Button` `sm`). No se
         // detiene la propagación: que pulsarlo seleccione además la fila es lo
@@ -201,6 +201,7 @@ export function AgendaAccion({
           carteraId={item.cartera_id}
           licitacionVigente={item.licitacion_id}
           titulo={tituloDe(item)}
+          publicado={item.relicitacion_licitacion_id}
           variant={enFicha ?? "outline"}
         />
       );
