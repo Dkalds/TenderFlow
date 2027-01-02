@@ -191,7 +191,17 @@ describe("Dirección › Resultado", () => {
       "Adif",
     );
     expect(screen.queryByRole("region", { name: "Ofertas sin resultado" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /objetivo/ })).toBeNull();
+    // Su objetivo se corrige como el de 2025: el de este año no cambia.
+    apiMutate.mockResolvedValue({ organization_id: 21 });
+    fireEvent.click(boton("Corregir el objetivo"));
+    fireEvent.change(await screen.findByLabelText("Lo que querías ganar en 2025 (€)"), { target: { value: "950000" } });
+    expect(screen.getByText(/^950\.000\s€ en 2025\. El de este año no cambia\.$/)).toBeInTheDocument();
+    fireEvent.click(boton("Guardar objetivo"));
+    await waitFor(() =>
+      expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/organizations/21/settings?objetivo_anio=2025", {
+        objetivo_anual_eur: 950000,
+      }),
+    );
     // La ventana es la misma para lo de abajo, y acaba con el año.
     await waitFor(() => {
       const { period_from: desde, period_to: hasta } = llamadasA("/api/v1/pursuits/direccion").at(-1)![1].params.query;
@@ -202,6 +212,40 @@ describe("Dirección › Resultado", () => {
     fireEvent.click(boton("Ver 2026"));
     await waitFor(() => expect(window.location.search).toBe(""));
     expect(screen.getByRole("region", { name: "Ofertas sin resultado" })).toBeInTheDocument();
+  });
+
+  it("dice qué contratos se acaban y cuántos no tienen renovación; sin ninguno, o en un año cerrado, nada", async () => {
+    const contratos = (vencen: number, sin: number, cuadro: Record<string, unknown> = {}) => {
+      const resumen = {
+        vencen_6_meses: vencen,
+        vencen_6_meses_importe_eur: 450000,
+        sin_renovacion_preparada: sin,
+      };
+      apiGet.mockImplementation((ruta: string) => {
+        if (ruta === "/api/v1/pursuits/cartera/resumen") return Promise.resolve(resumen);
+        return Promise.resolve(
+          ruta === "/api/v1/pursuits/direccion" ? { ...CUADRO, ...cuadro } : { opportunities: [], items: [] },
+        );
+      });
+      renderPage();
+    };
+    contratos(3, 2);
+    expect(
+      await screen.findByRole("heading", { name: /^Se te acaban 3 contratos antes de seis meses, por 450\.000\s€$/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("2 no tienen la renovación preparada.")).toBeInTheDocument();
+    expect(destino("Ver los contratos")).toBe("/oportunidades?vista=cartera");
+    cleanup();
+
+    contratos(1, 1);
+    expect(await screen.findByRole("heading", { name: /^Se te acaba un contrato antes/ })).toBeInTheDocument();
+    expect(screen.getByText("No tiene la renovación preparada.")).toBeInTheDocument();
+    cleanup();
+
+    contratos(0, 0);
+    await screen.findByRole("navigation", { name: "Más preguntas, en Detalle" });
+    await waitFor(() => expect(llamadasA("/api/v1/pursuits/cartera/resumen")).not.toHaveLength(0));
+    expect(screen.queryByText(/Se te acaba/)).toBeNull();
   });
 
   it("un contrato demasiado fino para pulsarlo se dice igual, sin ser un enlace", async () => {
@@ -425,7 +469,7 @@ describe("Dirección › Resultado", () => {
     fireEvent.click(boton("Guardar objetivo"));
 
     await waitFor(() =>
-      expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/organizations/21/settings", {
+      expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/organizations/21/settings?objetivo_anio=2026", {
         objetivo_anual_eur: 1500000,
       }),
     );
@@ -507,6 +551,40 @@ describe("Dirección › Detalle", () => {
     );
     // Cambia el previsto de todo el equipo: se puede volver atrás.
     expect(await screen.findByRole("button", { name: "Deshacer" })).toBeInTheDocument();
+  });
+
+  it("enseña lo que se preveía cada mes, frente a cómo acabó el año y a lo que se cuenta hoy", async () => {
+    const mes = (fecha: string, fin_previsto_eur: number) => ({ mes: fecha, fin_previsto_eur });
+    const anio_anterior = { objetivo: { ...OBJETIVO, anio: 2025, ganado_eur: 900000 }, cumbre: CUMBRE };
+    const extra = { cumbre: CUMBRE, objetivo: OBJETIVO, probabilidades_etapa: [] };
+    pintarCapa("previsto", {
+      ...extra,
+      anio_anterior,
+      previstos: [mes("2025-03-01", 1200000), mes("2025-12-01", 950000), mes("2026-09-01", 500000)],
+    });
+    expect(
+      await screen.findByRole("heading", { name: /^En marzo de 2025 decías 1,2\sM\s?€ y acabaste en 900\.000\s€$/ }),
+    ).toBeInTheDocument();
+    const pasado = screen.getByRole("list", { name: "Previsto de cada mes de 2025" });
+    expect(within(pasado).getAllByRole("listitem")).toHaveLength(2);
+    expect(
+      screen.getByRole("heading", { name: /^En septiembre decías 500\.000\s€ y hoy cuentas 380\.000\s€$/ }),
+    ).toBeInTheDocument();
+    cleanup();
+
+    // Con solo el de este mes no hay con qué comparar: se dice desde cuándo lo habrá.
+    pintarCapa("previsto", { ...extra, previstos: [mes("2026-10-01", 380000)] });
+    expect(await screen.findByText(/^A partir de noviembre verás aquí/)).toBeInTheDocument();
+    cleanup();
+
+    // Sin cierres apuntados no se sabe en cuánto acabó, y sin fotos no se promete nada.
+    pintarCapa("previsto", { ...extra, previstos: [mes("2025-03-01", 1200000), mes("2026-10-01", 380000)] });
+    expect(await screen.findByText(/^A partir de noviembre verás aquí/)).toBeInTheDocument();
+    expect(screen.queryByText(/acabaste en/)).toBeNull();
+    cleanup();
+    pintarCapa("previsto", extra);
+    await screen.findByText("Cómo acabaría 2026");
+    expect(screen.queryByText(/verás aquí/)).toBeNull();
   });
 
   it("los cortes llevan su posición frente a la media, su margen y aparte lo que no tiene base", async () => {

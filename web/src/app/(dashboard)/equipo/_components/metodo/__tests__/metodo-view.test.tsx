@@ -301,6 +301,8 @@ describe("¿Quién se entera?", () => {
     await waitFor(() => expect(titular()).toHaveTextContent("2 personas reciben el resumen."));
     // Lo que contaría, con las cifras de la API.
     expect(await screen.findByText("cierran en 14 días")).toBeInTheDocument();
+    expect(screen.getByText("presentadas sin resultado")).toBeInTheDocument();
+    expect(screen.getByText(/^En 2027 llevas 210\.000\s€ de 900\.000\s€ y acabarías en 640\.000\s€\.$/)).toBeVisible();
     guardar();
     await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
     expect(guardado(api)).toEqual([

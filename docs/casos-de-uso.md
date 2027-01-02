@@ -544,7 +544,10 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   lo previsto. Marca una oferta presentada y ve cuánto le faltaría si la gana. Si
   ganando como hasta ahora no llega, ve cuánto más tiene que presentar.
 - Pasa al año anterior y lo ve cerrado: lo ganado, y si cumplió el objetivo que
-  tenía entonces. Cambiar el objetivo de un año no toca el de los anteriores.
+  tenía entonces. Lo corrige, o lo pone si nunca lo fijó. Cambiar el objetivo de
+  un año no toca el de los demás.
+- Al final ve cuántos contratos se le acaban antes de seis meses, por cuánto, y
+  cuántos no tienen la renovación preparada, y pasa a ellos.
 - Debajo, cuánto, dónde y por qué no gana en el periodo, sin contar como pérdida
   lo que no ganó nadie. Cada fila abre su pregunta en **Detalle**.
 - El primer día elige el objetivo a partir de lo que su NIF ganó el año pasado,
@@ -554,8 +557,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - **Detalle** responde seis preguntas, una abierta cada vez y con su enlace: si
   el previsto es fiable, dónde gana, por qué no salen, si acierta el Radar, cuánto
   cuesta ofertar y qué pasó con cada cierre. Decide si el previsto usa las
-  probabilidades de su histórico, y puede deshacerlo. De un motivo de pérdida pasa
-  a los cierres que lo sostienen, y de cada cierre a su oportunidad.
+  probabilidades de su histórico, y puede deshacerlo. Ve también lo que decía el
+  previsto cada mes, frente a cómo acabó el año. De un motivo de pérdida pasa a
+  los cierres que lo sostienen, y de cada cierre a su oportunidad.
 - El gasto en preventa se reparte según cómo acabó cada oferta y dice a cuántas
   les falta el coste. El margen solo cuenta los contratos con importe y coste de
   ejecución conocidos.

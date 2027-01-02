@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { OfertaPulso } from "../personas";
 import {
   caeEn,
+  contarAnio,
   contarInforme,
   explicarEstado,
   fasesParaGuardar,
@@ -139,13 +140,26 @@ describe("¿quién se entera?", () => {
       importe_ganado: 210_000,
       perdidas: 0,
       desiertas: 0,
+      presentadas_sin_resultado: 2,
+      anio: 2026,
+      objetivo_eur: null,
+      ganado_anio_eur: 0,
+      fin_previsto_eur: 0,
       vacio: false,
     };
-    expect(contarInforme(vista, (euros) => `${euros} €`).map(({ cifra, texto }) => `${cifra} ${texto}`)).toEqual([
+    const euros = (n: number) => `${n} €`;
+    expect(contarInforme(vista, euros).map(({ cifra, texto }) => `${cifra} ${texto}`)).toEqual([
       "1 cierra en 14 días",
+      "2 presentadas sin resultado",
       "9 ofertas abiertas",
       "1 ganada, por 210000 €",
     ]);
+
+    expect(contarAnio(vista, euros)).toBeNull();
+    expect(contarAnio({ ...vista, ganado_anio_eur: 100, fin_previsto_eur: 250 }, euros)).toBe(
+      "En 2026 llevas 100 € y acabarías en 250 €.",
+    );
+    expect(contarAnio({ ...vista, objetivo_eur: 900 }, euros)).toBe("En 2026 llevas 0 € de 900 € y acabarías en 0 €.");
   });
 
   it.each([

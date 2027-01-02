@@ -96,6 +96,7 @@ from services.organizations import (
     alcance_resuelto,
     objetivo_del_anio,
 )
+from services.previsto_mensual import PrevistoMes, previstos_desde
 from services.pursuits_metricas import (
     MINIMO_PERDIDAS_POR_MOTIVO,
     SIN_CODIFICAR,
@@ -504,6 +505,9 @@ class CuadroDireccion(BaseModel):
     #: Lo que la organización ganó según las adjudicaciones publicadas. Sólo
     #: mientras el histórico no llega a `n_minimo` cierres.
     historial_publico: HistorialPublico | None = None
+    #: En cuánto preveía acabar el año, mes a mes: este y el pasado, del más
+    #: antiguo al último. Solo los meses en que se guardó.
+    previstos: list[PrevistoMes] = Field(default_factory=list)
 
 
 @contextmanager
@@ -1209,6 +1213,7 @@ def construir_cuadro(
     costes: Mapping[int, Decimal] | None = None,
     descartes: Mapping[str, int] | None = None,
     objetivo_anio_pasado: float | None = None,
+    previstos: Sequence[PrevistoMes] = (),
 ) -> CuadroDireccion:
     """El cuadro entero a partir de las filas y la configuración."""
     momento = ahora or datetime.now(UTC)
@@ -1296,6 +1301,7 @@ def construir_cuadro(
         gasto_preventa=gasto_preventa(en_ventana, esfuerzos or {}, minimo=MINIMO_POR_CORTE),
         probabilidades_etapa=probabilidades,
         historial_publico=historial,
+        previstos=list(previstos),
     )
 
 
@@ -1380,6 +1386,7 @@ def cuadro_de_direccion(
             # con base, lo publicado no aporta nada.
             sin_base = len(_cerradas(filas, Ventana())) < MINIMO_POR_CORTE
             historial = _historial_publico(resuelta, hoy_peninsular()) if sin_base else None
+            previstos = previstos_desde(resuelta, date(hoy_peninsular().year - 1, 1, 1))
         return construir_cuadro(
             resuelta,
             filas,
@@ -1391,6 +1398,7 @@ def cuadro_de_direccion(
             costes=costes,
             descartes=radar_dismissals.descartes_por_banda(resuelta),
             objetivo_anio_pasado=objetivo_anio_pasado,
+            previstos=previstos,
         )
 
 

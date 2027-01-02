@@ -309,6 +309,14 @@ class VistaInformeOut(BaseModel):
     importe_ganado: float = Field(ge=0)
     perdidas: int = Field(ge=0)
     desiertas: int = Field(ge=0)
+    #: Presentadas que nadie ha cerrado todavía, de cualquier fecha.
+    presentadas_sin_resultado: int = Field(ge=0)
+    #: El año natural en curso, frente al objetivo de la organización si lo tiene.
+    anio: int
+    objetivo_eur: float | None = Field(default=None, gt=0)
+    ganado_anio_eur: float = Field(ge=0)
+    #: Lo ganado más lo previsto hasta diciembre.
+    fin_previsto_eur: float = Field(ge=0)
     #: Sin nada que contar: esa semana no se envía.
     vacio: bool
 

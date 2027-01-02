@@ -98,6 +98,9 @@ export function filasDelCuadro(cuadro: Cuadro): Celda[][] {
     }
     fila(seccion, "Falta", objetivo.falta_eur, "€");
   }
+  for (const { mes, fin_previsto_eur: previsto } of cuadro.previstos ?? []) {
+    fila(`Previsto a fin de ${mes.slice(0, 4)}`, mes.slice(0, 7), previsto, "€");
+  }
 
   for (const corte of cuadro.cortes ?? []) {
     for (const linea of [...(corte.filas ?? []), ...(corte.filas_sin_base ?? [])]) {

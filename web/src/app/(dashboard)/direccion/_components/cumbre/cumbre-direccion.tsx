@@ -67,7 +67,7 @@ export function CumbreDireccion({
   pendientes: { total: number; desde?: string | null };
   /** Con menos de cinco cierres no se dice en qué acabaría el año. */
   sinBase?: boolean;
-  /** Un año que ya acabó: ni ofertas por decidir, ni hoy, ni objetivo que cambiar. */
+  /** Un año que ya acabó: ni ofertas por decidir ni hoy. Su objetivo se corrige sin tocar el vigente. */
   cerrado?: boolean;
   /** El otro año que se puede ver desde aquí. */
   otroAnio?: { texto: string; onVer: () => void } | null;
@@ -133,7 +133,13 @@ export function CumbreDireccion({
                 <ArrowDown aria-hidden="true" className="size-4 flex-none" />
               </button>
             ) : null}
-            {cerrado ? null : <BotonObjetivo organizationId={organizationId} anio={objetivo.anio} actual={meta} />}
+            <BotonObjetivo
+              organizationId={organizationId}
+              anio={objetivo.anio}
+              actual={meta}
+              cerrado={cerrado}
+              texto={cerrado ? (meta ? "Corregir el objetivo" : `Poner el objetivo de ${objetivo.anio}`) : undefined}
+            />
             {otroAnio ? (
               <Button
                 type="button"

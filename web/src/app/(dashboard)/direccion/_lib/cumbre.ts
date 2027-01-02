@@ -13,7 +13,7 @@ export type Cumbre = Schemas["CumbreAnual"];
 export type Contrato = Schemas["ContratoCumbre"];
 type Objetivo = Schemas["ObjetivoAnual"];
 
-const MESES = [
+export const MESES = [
   "enero",
   "febrero",
   "marzo",

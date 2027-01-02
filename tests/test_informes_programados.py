@@ -146,6 +146,28 @@ def test_un_cierre_fechado_en_el_pasado_sale_la_semana_en_que_se_registra(
     assert (semana.perdidas, siguiente.perdidas) == (1, 0)
 
 
+def test_el_informe_dice_como_va_el_anio_y_que_espera_resultado(equipo: tuple[int, int]) -> None:
+    ganada = {"status": "won", "outcome": "won", "closed_at": "2026-03-02T00:00:00+00:00"}
+    _pursuit(equipo, "ANI-1", **ganada, awarded_amount_eur=250_000)
+    _pursuit(equipo, "ANI-2", **ganada)
+    _pursuit(equipo, "ANI-3", status="submitted", fecha_limite="2026-08-01", offer_price_eur=100)
+    OrganizationRepository().update_settings(
+        equipo[1], {"objetivo_anual_eur": 1_000_000, "probabilidades_etapa": {"submitted": 50}}
+    )
+
+    texto = texto_desde_html(render_html(construir(equipo[1], ahora=AHORA)))
+
+    assert "Así va 2026" in texto
+    assert "Ganado 250.000 € · 25 % de 1.000.000 € · 1 ganada sin importe" in texto
+    assert "Acabarías en 250.050 €" in texto
+    assert "Presentadas sin resultado 1" in texto
+
+
+def test_sin_nada_que_decir_del_anio_el_apartado_no_sale(equipo: tuple[int, int]) -> None:
+    _pursuit(equipo)
+    assert "Así va" not in render_html(construir(equipo[1], ahora=AHORA))
+
+
 def test_el_informe_declara_universo_ventana_y_fecha_del_dato(equipo: tuple[int, int]) -> None:
     """ADR-014: cifras sin universo son cifras que alguien leerá mal."""
     _pursuit(equipo)
