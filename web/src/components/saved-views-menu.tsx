@@ -72,7 +72,7 @@ export function SavedViewsMenu(montaje: MontajeDiferido = {}) {
           Vistas
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end">
+      <PopoverContent aria-label="Vistas" align="end">
         <form onSubmit={save} className="flex items-center gap-1.5 p-1">
           <Input
             value={name}

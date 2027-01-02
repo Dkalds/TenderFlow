@@ -65,6 +65,7 @@ export function ApuntarAccion({
         </button>
       </PopoverTrigger>
       <PopoverContent
+        aria-label="Próxima acción"
         align="end"
         className="w-[300px] max-w-[calc(100vw-2rem)] p-3"
         // La capa se pinta fuera de la fila pero sus eventos burbujean por el

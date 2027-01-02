@@ -64,6 +64,7 @@ export function FechaFinContrato({
         </button>
       </PopoverTrigger>
       <PopoverContent
+        aria-label="Fin del contrato"
         align="end"
         className="w-[300px] max-w-[calc(100vw-2rem)] p-3"
         onClick={(event) => event.stopPropagation()}

@@ -158,6 +158,8 @@ export function leerFechas(
   comer(
     `${VERBO}(?:en |de |durante )?(?:el |la |los |las )?ultim[oa]s? (?:${NUMERO} )?${UNIDAD}(?!${DE_CUANDO})`,
     (verbo, n, unidad) => {
+      // «Experiencia en los últimos 3 años».
+      if (/(?<![a-z])(?:experiencia|antiguedad)(?: [a-z]+){0,3} $/.test(resto.slice(0, aqui))) return null;
       const fecha = fechaDicha(verbo, "publicacion");
       return poner(fecha, hoy - diasDe(n ? numero(n) : 1, unidad), hastaHoy(fecha));
     },
@@ -174,8 +176,8 @@ export function leerFechas(
       "(?:(mas de|menos de|al menos|minimo|desde|a partir de) )?" +
       `(?:los |las )?(proxim[oa]s )?${NUMERO} ${UNIDAD}( y medi[oa])?( o mas| o menos)?`,
     (verbo, cuando, no, limite, proximos, n, unidad, yMedio, o) => {
-      // «De más de 2 años» es lo que dura, y «una semana cultural», de lo que trata.
-      const esCierto = !/^una?$/.test(n) || limite;
+      // «De más de 2 años» es lo que dura, «una semana cultural», de lo que trata, y «ejecución de 15 días», otro plazo.
+      const esCierto = (!/^una?$/.test(n) || limite) && !/(?<!plazo )de $/.test(resto.slice(0, aqui));
       if (!verbo && !cuando && !proximos && !(esCierto && /^(?:dia|semana)/.test(unidad))) return null;
       const fecha = fechaDicha(verbo, cuando === "hace " && plazo !== "cerradas" ? "publicacion" : "cierre");
       // «Publicadas antes de un mes» no dice si hace más o menos.
@@ -283,8 +285,10 @@ export function leerFechas(
     const enAnio = cual ? Number(cual) : suAnio;
     return poner(fecha, primerDiaDeMes(enAnio, m), primerDiaDeMes(enAnio, m + 1) - 1);
   });
-  // Un día sin mes, «antes del 15», tampoco se sabe de cuándo es.
+  // Un día sin mes, «antes del 15», tampoco se sabe de cuándo es. Ni se lee «20/01».
   const TOPE = "(?:antes|despues|hasta|desde|a partir)";
-  comer(`${VERBO}(?:${TOPE} )?(?:(?:del?|el) )*${TIEMPO}|${VERBO}${TOPE} (?:del|el) \\d{1,2}(?! ?[%€])`, () => false);
+  const CON_BARRAS = "\\d{1,2}(?:/\\d{1,2}(?:/\\d{2,4})?|[.-]\\d{1,2}[.-]\\d{2,4})";
+  const DIA_SUELTO = `(?:${TOPE} |entre )?(?:del?|el) ${CON_BARRAS}|${TOPE} ${CON_BARRAS}|${TOPE} (?:del|el) \\d{1,2}(?! ?[%€]|[/.-]\\d)`;
+  comer(`${VERBO}(?:${TOPE} )?(?:(?:del?|el) )*${TIEMPO}|${VERBO}(?:${DIA_SUELTO})`, () => false);
   return { resto, tramos, noCaben, conFecha: (donde) => resto[donde] !== texto[donde] };
 }

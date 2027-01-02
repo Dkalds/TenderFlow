@@ -80,8 +80,8 @@ function IndiceDeSecciones() {
  * - **Requisitos** y **Guion** en la columna principal: qué piden y qué cubrir.
  * - **Competencia** y **Documentos** en la lateral: contra quién, y los ficheros.
  *
- * El asistente no tiene panel aquí desde 2026-10: «Preguntar a la IA» de la
- * cabecera abre el asistente único con este expediente, con su resumen.
+ * El asistente no tiene panel aquí desde 2026-10: «Preguntar al asistente», en
+ * la cabecera, abre el único con este expediente, con su resumen.
  */
 export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDetail }) {
   const idTitulo = React.useId();

@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { test } from "./base";
 import { enElBackend } from "./backend";
 import { PRESUPUESTO_RECORRIDO_MS, expect } from "./cuenta-desechable";
 

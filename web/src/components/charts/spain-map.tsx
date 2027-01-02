@@ -72,6 +72,7 @@ export const SpainMap = React.memo(function SpainMap({
         <MapaEspana
           valores={valores}
           resaltada={senalada}
+          elegidas={enAmbito}
           region={(nombre, valor, dibujo) => {
             const comun = {
               onPointerEnter: () => setSenalada(nombre),

@@ -101,6 +101,7 @@ export function MultiSelect({
       {/* Con el dedo, el buscador no se enfoca solo: abriría el teclado, que
           tapa media lista, cuando casi siempre se viene a tocar una opción. */}
       <PopoverContent
+        aria-label={props["aria-label"]}
         align="start"
         className="w-64 p-0"
         onOpenAutoFocus={(event) => {

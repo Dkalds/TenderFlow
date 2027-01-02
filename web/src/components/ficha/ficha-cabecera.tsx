@@ -141,7 +141,7 @@ export function FichaCota({ licitacion: l, className }: { licitacion: Licitacion
 /**
  * Lo que se hace con la licitación, en cuatro pesos: abrir la oportunidad es LA
  * acción; el guion de la oferta va a su lado, teñido, porque es lo que ayuda a
- * prepararla y vive más abajo; seguirla y preguntar a la IA, después; lo menos
+ * prepararla y vive más abajo; seguirla y preguntar al asistente, después; lo menos
  * frecuente (comparar, extraer el pliego, compartir, el dossier y reportar un
  * dato) espera en «Más acciones». Lo que está en marcha o ya marcado sale del
  * menú: ahí dentro no se vería. Con `conFuente` (la ficha completa), el dossier
@@ -150,7 +150,7 @@ export function FichaCota({ licitacion: l, className }: { licitacion: Licitacion
  * El guion no se genera desde aquí, que gasta presupuesto de IA: el botón lleva
  * a su sitio, en la ficha completa con un ancla y en el inspector con `onGuion`.
  *
- * «Preguntar a la IA» abre el asistente único con este expediente como
+ * «Preguntar al asistente» abre el único con este expediente como
  * contexto, desde el inspector y desde la ficha completa por igual.
  */
 export function FichaAcciones({
@@ -223,7 +223,7 @@ export function FichaAcciones({
       />
       <Button type="button" variant="outline" size="sm" onClick={preguntar}>
         <MessageSquareText aria-hidden="true" />
-        Preguntar a la IA
+        Preguntar al asistente
       </Button>
       {conFuente && <DossierBoton licitacionId={l.id_externo} />}
       {conFuente && fuente && (

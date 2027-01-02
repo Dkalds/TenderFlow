@@ -57,7 +57,7 @@ export function periodos(hoy: number): (readonly [cuando: string, desde: number,
   const MESES_QUE_DURA = { mes: 1, trimestre: 3, semestre: 6, ano: 12 };
   return [
     // Primero lo largo: «pasado mañana» antes que «mañana».
-    ["ayer (?:y|u|a) hoy", hoy - 1, hoy],
+    ["(?:ayer (?:y|u|a) hoy|hoy (?:y|o) ayer)", hoy - 1, hoy],
     ["hoy (?:y|o|a) manana", hoy, hoy + 1],
     ["ayer", hoy - 1, hoy - 1],
     ["hoy", hoy, hoy],

@@ -20,24 +20,28 @@ import {
   type Dimension,
   type Filtros,
 } from "./filtros";
-import { importeDicho, SUELO, TOPE } from "./frase-cifras";
+import { importeDicho, LETRAS, SUELO, TOPE } from "./frase-cifras";
+import { apartarCitas } from "./frase-citas";
 import { conDicho, leerColumnas } from "./frase-columnas";
 import { empresasDichas, type Visto } from "./frase-empresas";
 import { leerFechas } from "./frase-fechas";
 import {
+  apellidoDe,
   enBlanco,
   ENLACE,
   juntarTrozos,
   NEGADO,
+  negadosDetras,
   negadoSinLeer,
   NIEGA,
   NO_A,
+  NO_DETRAS,
   repartirNo,
   tapar,
   type Afirmado,
   type Trozo,
 } from "./frase-negacion";
-import { PALABRAS_VACIAS, type Termino } from "./terminos";
+import { dice, type Termino } from "./terminos";
 
 export interface Lectura {
   filtros: Filtros;
@@ -67,7 +71,7 @@ function plazoDicho(texto: string, hoy: number, actual: Plazo): Plazo | null {
   const dichos = [...vistos].map(({ 0: dicho, index }): Plazo | null => {
     if (dicho.startsWith("adjudic")) return actual === "todas" ? null : "cerradas";
     const antes = texto.slice(0, index);
-    const niega = NIEGA.test(antes);
+    const niega = NIEGA.test(antes) || NO_DETRAS.test(texto.slice(index));
     // «Menos las cerradas este año» niega la fecha, no que hayan cerrado.
     if (niega && leerFechas(texto, hoy, actual).conFecha(index)) return null;
     if (!niega && ADEMAS.test(antes)) return "todas";
@@ -84,8 +88,7 @@ const importe = (cifra: string, unidad = ""): number => importeDicho(`${cifra.re
 const esImporte = (v: number, unidad: string | undefined) => Number.isFinite(v) && (!!unidad || v >= 1000);
 
 const PALABRA = /[^\s,;]+/g;
-/** Entre comillas se busca tal cual, diga lo que diga: «"personas sin hogar"». */
-const CITA = /["“«]([^"“”«»]*[^"“”«»\s][^"“”«»]*)["”»]/g;
+const UNA_CIFRA = new RegExp(`\\d|(?<![a-z])(?:${LETRAS})(?![a-z])`);
 const ADJUDICADAS = /(?<![a-z])adjudic(?:ad[ao]s|aron)(?![a-z])/;
 const NO_AL_PLAZO = new RegExp(`${NO_A}(?=(?:abiertas|cerrad[ao]s|cerraron|adjudicad[ao]s|adjudicaron)(?![a-z]))`, "g");
 /** «Fuera de plazo», «que no sean abiertos»: solas no dicen nada, pero negadas sí. */
@@ -118,24 +121,13 @@ export function leerFrase(
   aparte: readonly Trozo[] = [],
 ): Lectura {
   const original = ` ${frase.normalize("NFC").replace(/\s+/g, " ")} `;
-  /** Lo que se busca, y dónde está. */
-  const textos: { index: number; texto: string }[] = [];
-  /** De dónde a dónde va lo que no se entiende. */
-  const sinEntender: Trozo[] = [];
-  let plegada = foldText(original);
-  for (const { 0: todo, 1: dicho, index } of plegada.matchAll(CITA)) {
-    // «Sin "SAP"» no lo busca.
-    const no = NIEGA.exec(plegada.slice(0, index))?.[0].length;
-    if (no) sinEntender.push([index - no, index + todo.length]);
-    else textos.push({ index, texto: `"${original.slice(index + 1, index + 1 + dicho.length).trim()}"` });
-    plegada = enBlanco(plegada, [index - (no ?? 0), index + todo.length]);
-  }
+  const { plegada, textos, sinEntender } = apartarCitas(original, foldText(original));
   const pedido = plazoDicho(plegada, hoy, actual);
   const adjudicadas = plegada.search(ADJUDICADAS);
   const fechas = leerFechas(plegada, hoy, pedido ?? actual);
   // El «no» de «no cerradas» y «no adjudicadas» ya se ha tenido en cuenta.
   const sinPlazo = fechas.resto.replace(NO_AL_PLAZO, (todo) => " ".repeat(todo.length));
-  let resto = repartirNo(sinPlazo, terminos);
+  let resto = repartirNo(sinPlazo, terminos, sinEntender);
   const blanquear = (...trozo: Trozo) => {
     resto = enBlanco(resto, trozo);
   };
@@ -146,11 +138,16 @@ export function leerFrase(
   };
   aparte.forEach(apartar);
   const afirmado: Afirmado[] = [];
+  const negado: Trozo[] = [];
   const comer = (patron: string, leer: (niega: boolean, ...grupos: string[]) => boolean | void) => {
     resto = tapar(resto, `${NEGADO}(?:${patron})`, (trozo, no, ...grupos) => {
+      const dicho = plegada.slice(...trozo);
+      if (!no && NO_DETRAS.test(resto.slice(trozo[1]))) return void sinEntender.push([trozo[0], trozo[1] + 3]);
       const leido = leer(Boolean(no), ...grupos);
-      if (!no && leido !== false) afirmado.push({ trozo, aparte: APARTE.test(plegada.slice(...trozo)) });
-      return leido;
+      if (leido === false) return false;
+      if (!no) afirmado.push({ trozo, aparte: APARTE.test(dicho) });
+      // «No más de 3 lotes de mobiliario» es un tope.
+      else if (!UNA_CIFRA.test(dicho)) negado.push(trozo);
     });
   };
 
@@ -218,18 +215,24 @@ export function leerFrase(
   }
   // Y después, por si iban entre medias: «adjudicadas en Madrid a Indra».
   leerEmpresas(true);
-  const sinAdjudicar = adjudicadas >= 0 && NIEGA.test(fechas.resto.slice(0, adjudicadas));
+  const [antes, desdeAhi] = [fechas.resto.slice(0, adjudicadas), fechas.resto.slice(adjudicadas)];
+  const sinAdjudicar = adjudicadas >= 0 && (NIEGA.test(antes) || NO_DETRAS.test(desdeAhi));
+  vistos.sort((a, b) => a.inicio - b.inicio);
+  const deDetras = negadosDetras(resto, vistos);
   let previo = null as { d: Dimension; fin: number; fuera: boolean } | null;
-  for (const { d, valor, inicio, fin } of vistos.sort((a, b) => a.inicio - b.inicio)) {
+  for (const visto of vistos) {
+    const { d, valor, inicio, fin } = visto;
     const delante = resto.slice(previo?.fin ?? 0, inicio);
     const misma = previo?.d === d || (previo != null && esLugar(previo.d) && esLugar(d));
     const siguen: boolean = misma && previo!.fuera && ENLACE.test(delante);
     // «No adjudicadas a Indra» niega a Indra; «no adjudicadas en Madrid», no a Madrid.
     const negada = d === "adjudicatario" && previo?.d !== d && sinAdjudicar;
     const negacion = siguen ? delante : (NIEGA.exec(delante)?.[0] ?? "");
-    const fuera: boolean = siguen || negada || negacion !== "";
+    const fuera: boolean = siguen || negada || negacion !== "" || deDetras.has(visto);
     blanquear(inicio - negacion.length, inicio);
     leidos = conDicho(leidos, d, valor, fuera);
+    // «Fuera de Madrid mantenimiento» son dos cosas.
+    if (negacion && fuera && !esLugar(d)) negado.push([inicio - negacion.length, fin]);
     if (!fuera && !DE_QUIEN.has(d)) afirmado.push({ trozo: [inicio, fin], d });
     previo = { d, fin, fuera };
   }
@@ -241,14 +244,15 @@ export function leerFrase(
   }
 
   const pendiente = negadoSinLeer(resto, afirmado);
-  const alReves = pendiente.filter(({ leido }) => leido);
-  // «Sin licencias de SAP» no pide SAP: se vuelve a leer sin ese trozo.
-  if (alReves.length) {
-    return leerFrase(frase, terminos, hoy, actual, [...aparte, ...alReves.map(({ trozo }) => trozo)]);
+  const alReves = pendiente.filter(({ leido }) => leido).map(({ trozo }) => trozo);
+  for (const [inicio, fin] of negado) {
+    const apellido = apellidoDe(resto, fin);
+    if (apellido.split(" ").some(dice)) alReves.push([inicio, fin + apellido.length]);
   }
+  // «Sin licencias de SAP» no pide SAP, ni «sin SAP Business One» lo quita: se vuelve a leer sin ese trozo.
+  if (alReves.length) return leerFrase(frase, terminos, hoy, actual, [...aparte, ...alReves]);
   // Una letra rara puede cambiar de largo al plegarla: entonces no se puede volver a la original.
   const fuente = original.length === resto.length ? original : plegada;
-  const dice = (palabra: string) => !PALABRAS_VACIAS.has(palabra) && /[a-z\d]/.test(palabra);
   for (const { trozo } of pendiente) {
     const dicho = resto.slice(...trozo);
     // «SAP sin»: aún no ha dicho qué.

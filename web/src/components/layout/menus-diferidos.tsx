@@ -106,12 +106,12 @@ export function CampanaDiferida() {
     <Diferido
       cargar={cargarCampana}
       props={{}}
-      abreCon="pulsar"
+      abreCon="clic"
       disparador={(eventos) => (
         <button
           type="button"
           aria-label={etiquetaCampana(sinLeer)}
-          aria-haspopup="menu"
+          aria-haspopup="dialog"
           aria-expanded={false}
           data-state="closed"
           className={CLASE_DISPARADOR_CAMPANA}

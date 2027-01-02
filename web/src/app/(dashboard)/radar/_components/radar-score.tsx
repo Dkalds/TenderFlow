@@ -64,7 +64,12 @@ export function RadarScore({
           </span>
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[min(22rem,92vw)] p-4" onClick={(e) => e.stopPropagation()}>
+      <PopoverContent
+        aria-label="Puntuación"
+        align="start"
+        className="w-[min(22rem,92vw)] p-4"
+        onClick={(e) => e.stopPropagation()}
+      >
         {sinInspector && (
           <div className="border-divider mb-3 border-b pb-2">
             <RadarDecision tender={tender} />
