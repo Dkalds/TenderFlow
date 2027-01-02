@@ -102,7 +102,7 @@ export function Ciudad({
         const mas = seEncienden(concursos, marcadas);
         const esta = mirada?.tecnologia === tecnologia;
         return (
-          <li key={tecnologia} className="flex-none">
+          <li key={tecnologia} data-torre={tecnologia} className="flex-none">
             <Marco
               pulsado={esta}
               onPulsar={
@@ -193,7 +193,7 @@ export function Edificio({
       aria-hidden="true"
       viewBox={`-2 ${-TEJADO} ${ancho + 4} ${alto + TEJADO}`}
       ref={medidas({ width: `${(ancho + 4) * escala}px` })}
-      className="block h-auto"
+      className="block h-auto origin-bottom"
     >
       <g className="fill-cumbre-oferta">
         {tejado === 0 ? <rect x={ancho * 0.22} y={-26} width={3} height={30} /> : null}

@@ -1,0 +1,11 @@
+{
+  "pestanas": [],
+  "pestanas_sin_leer": [],
+  "cabeceras": ["Nº Exp.", "Organismo", "Cuándo", "Estado"],
+  "filas": [
+    { "n": 2, "donde": null, "celdas": ["23/2024", "Ayto. de Getafe", "12/03/2024", "Ganada"] },
+    { "n": 3, "donde": null, "celdas": ["7/2024", "Diputación", "02/05/2024", "Descartada"] },
+    { "n": 4, "donde": null, "celdas": ["=99/2020", "Cabildo", "01/01/2020", "Perdida"] }
+  ],
+  "columnas": { "expediente": 0, "organo": 1, "resultado": 3 }
+}

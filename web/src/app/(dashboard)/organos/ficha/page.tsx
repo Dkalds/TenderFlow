@@ -25,6 +25,7 @@ import { cn, formatNumber } from "@/lib/utils";
 import { FECHAS_ESTIMADAS } from "../_lib/meses";
 import { Cifras } from "./_components/cifras";
 import { ComoContrata } from "./_components/como-contrata";
+import { CuantoTardaEnPagar } from "./_components/cuanto-tarda-en-pagar";
 import { CABECERA, COLUMNAS, CuerpoEsqueleto } from "./_components/esqueleto";
 import { OrganosCliente } from "./_components/organos-cliente";
 import { ProximosMeses } from "./_components/proximos-meses";
@@ -156,6 +157,7 @@ export default function FichaOrganoPage() {
             </div>
             <div className="min-w-0 space-y-4">
               <TuEquipo ficha={ficha} />
+              <CuantoTardaEnPagar pagos={ficha.pagos} />
               {conCifras.length > 0 && <ComoContrata cliente={ficha.nombre} organos={conCifras} />}
             </div>
           </div>

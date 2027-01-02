@@ -56,6 +56,7 @@ def _fila(documento_id: int, licitador: str, criterio: str | None, puntos: float
         "puntos": puntos,
         "puntos_max": criterio and _PUNTOS_MAX[criterio],
         "es_precio": criterio and criterio == "Oferta económica",
+        "oferta": None,
         "excluida": False,
         "documento_id": documento_id,
         "pagina": 2,

@@ -3,6 +3,7 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { CerrarX, DialogOverlay, type SinOrigen, useVueltaDelFoco } from "@/components/ui/dialog";
+import { salidaAlDesmontar } from "@/components/ui/salida-al-desmontar";
 import { cn } from "@/lib/utils";
 
 /** Cada hoja sale por el borde por el que entró (apple-design §7).
@@ -35,6 +36,7 @@ function SheetContent({
     <DialogPrimitive.Portal>
       <DialogOverlay />
       <DialogPrimitive.Content
+        ref={salidaAlDesmontar}
         className={cn(
           "bg-popover text-popover-foreground data-[state=open]:anim-duration-300 data-[state=closed]:anim-duration-200 fixed z-50 gap-4 p-6 shadow-lg focus:outline-none",
           // Curva de cajón en la entrada y en la salida: arranca rápido y se

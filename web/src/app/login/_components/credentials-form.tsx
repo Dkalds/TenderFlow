@@ -62,7 +62,7 @@ export function CredentialsForm({ login }: { login: LoginForm }) {
           texto={error}
           accion={login.errorAccion}
           onPedirOtroEnlace={login.pedirOtroEnlace}
-          disabled={loading}
+          enVuelo={loading}
         />
       )}
 

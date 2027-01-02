@@ -22,7 +22,7 @@ export function CalidadCompletenessChart({ data }: { data: Schemas["ColumnComple
         <XAxis type="number" domain={[0, 100]} unit="%" />
         <YAxis type="category" dataKey="columna" width={75} tick={{ fontSize: 12 }} />
         <Tooltip formatter={(value) => [formatPercent(Number(value)), "Completitud"]} />
-        <Bar dataKey="pct" radius={[0, 4, 4, 0]} barSize={20}>
+        <Bar dataKey="pct" isAnimationActive={false} radius={[0, 4, 4, 0]} barSize={20}>
           {data.map((entry, idx) => (
             <Cell key={idx} fill={barColor(entry.pct)} />
           ))}
@@ -64,6 +64,7 @@ export function CalidadTendenciaChart({ data }: { data: CompletitudMesEntry[] })
             stroke={CHART_SERIES[i % CHART_SERIES.length]}
             strokeWidth={2}
             dot={{ r: 2 }}
+            isAnimationActive={false}
           />
         ))}
       </LineChart>

@@ -391,7 +391,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - En el análisis de una empresa ve cómo puntúa en las actas de la mesa ya
   leídas: qué parte de los puntos de precio y de los técnicos saca de media,
   en cuántas actas figura y en cuántas quedó excluida. Con menos de tres actas
-  no hay media, y lo dice.
+  no hay media, y lo dice. Debajo, las últimas que perdió (CU-63).
 - Vigila una empresa y le llega un correo cuando gana algo o cuando uno de sus
   contratos entra en los 90 días antes de vencer: como mucho una vez al día por
   empresa, y cada vencimiento una sola vez. El correo trae un enlace que lo
@@ -680,8 +680,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   Equipo › Actividad, «Lo que ha cambiado en el equipo».
 - Ve, del más reciente al más antiguo, quién entró y salió del equipo, los
   cambios de rol, de configuración, de capacidad y de pesos del go/no-go,
-  quién exportó el tablero de oportunidades y qué adjuntos se permitió citar o
-  se dejó de permitir (CU-37), con quién lo hizo (por su identidad, nunca por
+  quién exportó el tablero de oportunidades, quién importó ofertas pasadas (CU-59) y
+  qué adjuntos se permitió citar o se dejó de permitir (CU-37), con quién lo hizo (por su identidad, nunca por
   su correo).
 - Acota por fechas, recorre el rastro página a página sin repetir ni saltarse
   nada y se lo lleva en CSV.
@@ -764,6 +764,12 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   CPV, y cómo acabaron sus oportunidades con el órgano; sin NIF declarado se
   le pide declararlo en vez de enseñar ceros. El órgano enlaza a su perfil en
   Mercado.
+- Para el precio ve primero lo que consta: a cuánto bajaron los contratos parecidos
+  ya adjudicados, cuántos son y cuáles, y los puntos que da cada baja con la fórmula
+  del pliego, diciendo cuánto baja la mejor oferta que supone y, si hay varias
+  fórmulas, de qué lote es la que usa. La estimación propia va al final, como intervalo; si es tan ancho que no
+  orienta, lo dice. La cifra única de «baja esperada» solo sale cuando el modelo mejora
+  con claridad a la mediana de su segmento. Lo ya adjudicado enseña su baja real.
 - Desde la cabecera abre la oportunidad (o va a la que ya existe, sin
   duplicarla) y descarga el dossier de decisión en PDF.
 
@@ -1134,6 +1140,20 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - De cada cifra de lo que está en plazo sale a Licitaciones con esos mismos filtros, y
   de un órgano, a su ficha.
 
+### CU-55 — Saber a cuántos lotes ir, si hay fondos europeos y a quién preguntar
+
+- **Quién:** comercial o preventa. **Dónde:** Licitaciones, la ficha del expediente y
+  Oportunidades.
+- En Licitaciones se queda con lo que lleva fondos europeos, o con lo que dice que no
+  los lleva. Lo que no publica el dato no entra en ninguno de los dos.
+- En la ficha lee a cuántos lotes puede presentarse y cuántos puede ganar, si el
+  anuncio lo limita; qué fondos lo pagan; y el correo y el teléfono del órgano, con su
+  enlace. Lo que falta se dice: «No consta».
+- El contacto solo se ve con la sesión iniciada: no sale en la web pública, ni en las
+  descargas, ni por una clave de API.
+- Si su organización tiene abiertas más oportunidades por lote de las que deja el
+  anuncio, cada una lo avisa hasta que cierra las que sobran.
+
 ### CU-56 — Encontrar las licitaciones con poca competencia y que te avise
 
 - **Quién:** comercial o preventa. **Dónde:** Licitaciones y Mi Watchlist.
@@ -1144,6 +1164,131 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   llega por donde los demás: la campana y el correo.
 - Sin contratos parecidos suficientes no hay estimación, y el expediente no casa. Un
   negociado sin publicidad tampoco: ahí el órgano invita a quien elige.
+
+### CU-57 — Saber qué hacer al perder
+
+- **Quién:** quien lleva la oportunidad; con lectura, solo se consulta. **Dónde:**
+  «Recurrir la adjudicación», en el Resumen de la oportunidad.
+- Sale al cerrarla como perdida ante otra empresa, o en cuanto la adjudicación
+  publicada es de otra. Si quedó desierta o no se presentó, no.
+- Dice qué recurso cabe contra la adjudicación, por qué, hasta qué día y con qué
+  artículos. Si con lo publicado no se sabe, lo dice y cuenta el plazo más corto.
+- El plazo cuenta desde la notificación, y esa fecha la pone la empresa. Hasta
+  entonces es una estimación desde la primera adjudicación publicada, y así se ve. Si
+  el expediente solo está en TED no se estima: su fecha es posterior a la notificación.
+- Con fondos europeos cuenta 10 días naturales en vez de 15 hábiles. Si no consta si
+  los lleva, avisa de que el plazo podría ser ese.
+- Descarga en Word la solicitud de acceso al expediente, rellena con los datos de la
+  empresa, del órgano y del expediente. Outvey no la envía.
+- El plazo sale en la agenda, avisa como los del pliego (CU-42) y entra en el
+  calendario. Con «No vamos a recurrir» deja de salir, y se puede volver atrás.
+
+### CU-58 — Saber hasta cuándo te pueden imponer una prórroga
+
+- **Quién:** quien ejecuta el contrato. **Dónde:** Oportunidades › Contratos, en la
+  ficha del contrato, y Agenda.
+- Ve el último día en que el órgano puede avisar de la prórroga para que obligue, y
+  qué pasa si avisa antes y si no: dos meses antes del fin, o lo que pida el pliego si
+  es más. Si no se ha encontrado ese plazo en el pliego, lo dice para que lo compruebe.
+- Ve de dónde sale la prórroga, con su página del pliego, y cuándo no vale la regla.
+- Esa fecha sale en la agenda, avisa y entra en el calendario, hasta que pasa.
+- Si no consta que haya prórroga o cuándo acaba el contrato, no se dice nada.
+
+### CU-59 — Importar las ofertas pasadas desde su Excel
+
+- **Quién:** quien puede crear oportunidades. **Dónde:** Oportunidades, «Importar
+  histórico»; Dirección lo ofrece cuando todavía no hay cierres.
+- Sube un .xlsx o un .csv, o baja la plantilla. Las columnas se reconocen por su nombre
+  y las que no, las elige; también dice qué significa una palabra del resultado que
+  Outvey no entiende. Con una pestaña por año se leen juntas las que tienen las mismas
+  cabeceras, y la pantalla nombra las que no se han leído.
+- Antes de guardar nada ve fila por fila cuáles se crearán, cuáles ya están, cuáles no
+  están en Outvey, a cuáles les falta un dato y qué datos de la hoja no se guardan. Si un
+  número de expediente es de varios órganos, o el órgano no es claramente el mismo, elige
+  él; nunca se casa a ciegas.
+- Al confirmar entran con la fecha en que se presentaron y se resolvieron, y Dirección las
+  cuenta ahí; para la probabilidad de cada etapa, solo en la de presentada. No sale ningún
+  aviso, correo ni webhook, y queda en el registro de cambios (CU-32). Las ganadas con el
+  contrato en vigor quedan a su nombre, y el aviso de que se acaba (CU-08) le llega a él.
+  Lo que no entró se baja en un CSV para corregirlo.
+- Repetir la misma hoja no duplica ni cambia lo que el equipo ya tenga escrito, tampoco si
+  la abrió desde el anuncio duplicado de otra fuente.
+- Los pesos propuestos del Radar no se mueven: no se sabe qué puntuaba aquel día.
+
+### CU-60 — Saber cuánto tarda en pagar la administración
+
+- **Quién:** comercial o dirección, antes de decidir si ir. **Dónde:** la ficha del
+  expediente y la del órgano.
+- Lee su periodo medio de pago, de qué administración es el dato y de qué mes, con el
+  enlace a Hacienda, el máximo legal de 30 días y desde cuándo se cuentan: por lo general,
+  desde que aprueba lo entregado, no desde la factura.
+- El dato es de la entidad entera (el ayuntamiento, la comunidad), no de ese órgano ni
+  de ese contrato, y lo dice.
+- Un órgano que no se puede atribuir con seguridad a una administración no lleva dato:
+  ni un cero ni el de otra que se le parezca.
+
+### CU-61 — Encontrar a quién ofrecerte como subcontrata
+
+- **Quién:** comercial o desarrollo de negocio. **Dónde:** Radar › Subcontratas.
+- Ve los contratos grandes de su perfil que acaba de ganar otra empresa: quién, por
+  cuánto, para qué órgano, cuándo y por cuánto tiempo.
+- Lee qué dicen el anuncio y el pliego de subcontratar o, si no dicen nada, «No consta».
+- No salen los suyos, los de una UTE en la que va, ni los acuerdos marco. Sin el NIF de
+  su empresa declarado, avisa de que no puede apartar lo propio.
+- Del ganador pasa a su ficha.
+
+### CU-62 — Recibir los avisos en el móvil y el ordenador
+
+- **Quién:** cualquier usuario. **Dónde:** Mi perfil › Avisos › «En este dispositivo».
+- Lo activa en cada móvil u ordenador donde lo quiere. El navegador solo pide permiso al
+  pulsar. Si lo tiene bloqueado, o en un iPhone sin la web en la pantalla de inicio, lee
+  ahí mismo cómo arreglarlo.
+- Se manda uno de prueba y ve cómo llega.
+- Le suena lo que entra en su campana y pide hacer algo: un plazo suyo que se acerca,
+  licitaciones nuevas de sus alertas, una mención, una oportunidad que le asignan y la
+  adjudicación de una suya. Lo que apaga en la campana no suena, y en pausa solo los
+  plazos que nadie releva.
+- Cada cosa suena una vez. Lo que coincide llega en un solo aviso y de noche espera a la
+  mañana.
+- El aviso no dice de qué expediente ni de qué organización es. Al pulsarlo se abre.
+- Lo desactiva ahí, o cerrando la sesión de ese dispositivo, desde él o desde Mi cuenta. Si
+  la sesión caduca, sigue recibiendo hasta 30 días, y Mi cuenta lo dice.
+
+### CU-63 — Ver quién se presentó y quién perdió
+
+- **Quién:** comercial, preventa o dirección. **Dónde:** ficha de cualquier licitación
+  adjudicada, la siga alguien o no, y el análisis de una empresa en Competencia.
+- En la ficha, debajo de a quién se adjudicó, ve por lote todas las empresas que se
+  presentaron, cuál ganó y cuál quedó excluida, con sus puntos y lo que ofertaron sin
+  IVA si el acta lo dice.
+- Debajo de cada lote, un enlace abre la página del acta de la que sale.
+- Si el acta todavía no se ha leído, no se ha encontrado o la plataforma no deja
+  descargarla, lo dice: nunca sale una lista a medias como si estuviera entera.
+- En Competencia ve las últimas que esa empresa perdió: con quién, por cuánto se
+  adjudicó y qué ofertó ella. Si alguna ganadora no figura en el acta con el mismo
+  nombre, no se da por perdida.
+
+### CU-64 — Revisar un documento de la oferta antes de presentarlo
+
+- **Quién:** quien prepara la oferta; el rol de lectura ve el resultado. **Dónde:**
+  «Revisar documento», en la vista Oferta de la oportunidad.
+- Elige un adjunto y dice en qué sobre va. Le sale lo que puede dejarle fuera, lo que
+  puede costarle puntos y lo que tiene que comprobar, en ese orden, cada cosa con la
+  página de su documento y la del pliego.
+- En el sobre de juicio de valor busca el precio de la oferta, otros importes y tarifas
+  que no salen del pliego, porcentajes de baja y compromisos que el pliego puntúa con
+  fórmula. Compara las páginas con el máximo que fija el pliego, mira si cada criterio
+  tiene respuesta y avisa de otro expediente, otro organismo o una vigencia vencida.
+- Lo que no se pudo mirar se dice: un documento escaneado, un pliego sin leer, un límite
+  que no se encontró, el fichero de un ZIP que no se abre o las cabeceras de un Word. La
+  letra y el interlineado se citan, pero no se miden. Sin hallazgos no dice que la oferta
+  esté bien.
+- Una cifra redonda igual al precio, sin el símbolo del euro, sale para comprobarla.
+- Si cambian el precio, el lote, el pliego o sus criterios, pide revisarlo otra vez. Otra
+  versión del fichero es otro adjunto y empieza sin revisar.
+- Si la revisión se queda a medias, sale como fallida y se puede volver a pedir.
+- Donde está permitido, puede marcar que la IA busque los criterios que no aparecen;
+  solo vale una respuesta cuya cita esté, literal, en el documento.
 
 ## Trazabilidad
 
@@ -1163,7 +1308,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-10** Priorizar con el Radar | [test_escenario_alcance_empresa.py](../tests/test_escenario_alcance_empresa.py)<br>[test_escenario_campana.py](../tests/test_escenario_campana.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x2) | [recorrido-radar.spec.ts](../web/e2e/recorrido-radar.spec.ts) (x3) | [test_fichas_del_radar_integracion.py](../tests/test_fichas_del_radar_integracion.py)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx) (x4)<br>[radar-inspector-acciones.test.tsx](../web/src/app/(dashboard)/radar/__tests__/radar-inspector-acciones.test.tsx)<br>[use-radar-consola.test.tsx](../web/src/app/(dashboard)/radar/_hooks/__tests__/use-radar-consola.test.tsx) (x2)<br>[use-radar.test.tsx](../web/src/hooks/__tests__/use-radar.test.tsx) |
 | **CU-11** Seguir a un órgano | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-organos.spec.ts](../web/e2e/recorrido-organos.spec.ts) | — |
 | **CU-12** Trabajar en equipo con roles | [test_escenario_acceso_automatico.py](../tests/test_escenario_acceso_automatico.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) (x3) | [recorrido-equipo.spec.ts](../web/e2e/recorrido-equipo.spec.ts)<br>[recorrido-solo-lectura.spec.ts](../web/e2e/recorrido-solo-lectura.spec.ts) | [personas-view.test.tsx](../web/src/app/(dashboard)/equipo/_components/personas/__tests__/personas-view.test.tsx) |
-| **CU-13** Mantener separados los datos de cada organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | — |
+| **CU-13** Mantener separados los datos de cada organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py)<br>[test_escenario_revision_documento.py](../tests/test_escenario_revision_documento.py) | — | — |
 | **CU-14** Integrar por API con una clave propia | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | [conexiones.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/conexiones.test.tsx) |
 | **CU-15** Exportar mis datos y borrar mi cuenta | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | — |
 | **CU-16** Exportar el ámbito a CSV | — | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | — |
@@ -1205,8 +1350,17 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-52** Saber a cuántos concursos llega tu empresa | [test_escenario_alcance_empresa.py](../tests/test_escenario_alcance_empresa.py) | — | [empresa-view.test.tsx](../web/src/app/(dashboard)/equipo/_components/empresa/__tests__/empresa-view.test.tsx)<br>[alcance.test.ts](../web/src/app/(dashboard)/equipo/_lib/__tests__/alcance.test.ts) |
 | **CU-53** Dar de alta tu empresa con su NIF | [test_escenario_alcance_empresa.py](../tests/test_escenario_alcance_empresa.py) | [recorrido-primer-dia.spec.ts](../web/e2e/recorrido-primer-dia.spec.ts) (x2) | [test_propuesta_de_perfil.py](../tests/test_propuesta_de_perfil.py)<br>[primer-dia.test.tsx](../web/src/app/(dashboard)/equipo/_components/primer-dia/__tests__/primer-dia.test.tsx) |
 | **CU-54** Ver cómo está el mercado de tu tecnología | [test_escenario_mercado.py](../tests/test_escenario_mercado.py) | — | — |
+| **CU-55** Saber a cuántos lotes ir, si hay fondos europeos y a quién preguntar | [test_escenario_lotes_y_fondos.py](../tests/test_escenario_lotes_y_fondos.py) | — | — |
 | **CU-56** Encontrar las licitaciones con poca competencia y que te avise | [test_escenario_poca_competencia.py](../tests/test_escenario_poca_competencia.py) | — | — |
+| **CU-57** Saber qué hacer al perder | [test_escenario_recurso_y_prorroga.py](../tests/test_escenario_recurso_y_prorroga.py) (x3) | — | [test_unit_documentos_kit.py](../tests/test_unit_documentos_kit.py)<br>[test_unit_recurso_adjudicacion.py](../tests/test_unit_recurso_adjudicacion.py)<br>[agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[recurso-adjudicacion.test.tsx](../web/src/components/pursuits/__tests__/recurso-adjudicacion.test.tsx) |
+| **CU-58** Saber hasta cuándo te pueden imponer una prórroga | [test_escenario_recurso_y_prorroga.py](../tests/test_escenario_recurso_y_prorroga.py) | — | [test_unit_preaviso_prorroga.py](../tests/test_unit_preaviso_prorroga.py)<br>[cartera-view.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/cartera-view.test.tsx) |
+| **CU-59** Importar las ofertas pasadas desde su Excel | [test_escenario_importar_historico.py](../tests/test_escenario_importar_historico.py) | — | [test_unit_historico_reglas.py](../tests/test_unit_historico_reglas.py)<br>[importar-historico.test.tsx](../web/src/components/pursuits/__tests__/importar-historico.test.tsx) |
+| **CU-60** Saber cuánto tarda en pagar la administración | [test_escenario_pago_administracion.py](../tests/test_escenario_pago_administracion.py) | — | — |
+| **CU-61** Encontrar a quién ofrecerte como subcontrata | [test_escenario_subcontratas.py](../tests/test_escenario_subcontratas.py) | — | [page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx)<br>[radar-subcontratas.test.tsx](../web/src/app/(dashboard)/radar/__tests__/radar-subcontratas.test.tsx) |
+| **CU-62** Recibir los avisos en el móvil y el ordenador | [test_escenario_avisos_push.py](../tests/test_escenario_avisos_push.py) | — | [sw.test.ts](../web/src/__tests__/sw.test.ts)<br>[este-dispositivo.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/avisos/__tests__/este-dispositivo.test.tsx) |
+| **CU-63** Ver quién se presentó y quién perdió | [test_escenario_licitadores.py](../tests/test_escenario_licitadores.py) (x2) | — | [ficha-licitadores.test.tsx](../web/src/components/ficha/__tests__/ficha-licitadores.test.tsx) |
+| **CU-64** Revisar un documento de la oferta antes de presentarlo | [test_escenario_revision_documento.py](../tests/test_escenario_revision_documento.py) | — | [test_unit_revision_oferta.py](../tests/test_unit_revision_oferta.py)<br>[oferta.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/oferta.test.tsx) |
 
-**55 casos**, 55 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**64 casos**, 64 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

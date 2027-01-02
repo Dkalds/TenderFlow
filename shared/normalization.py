@@ -10,6 +10,7 @@ Las funciones públicas son:
     normalize_company(name)  →  str | None
     normalize_nif(nif)       →  str | None
     clasificar_nif(nif)      →  "dni" | "nie" | "cif" | "extranjero" | "invalido"
+    sin_nif(nombre)          →  str
     parse_ute_members(name)  →  list[str]
     fold_text(text)          →  str
 """
@@ -308,6 +309,34 @@ def nif_identificador(nif: str | None) -> str | None:
     if s is None or nif_de_relleno(s) or nif_espanol_malformado(s):
         return None
     return sin_prefijo_pais(s)
+
+
+#: DNI o NIE dentro de un texto, con o sin puntos. La letra de control no se comprueba:
+#: uno mal tecleado sigue siendo de una persona.
+_NIF_PERSONAL = (
+    r"\d{2}\.?\d{3}\.?\d{3}(?:(?: ?- ?|[. ])?[A-Z]|-?[a-z])"
+    r"|\d\.?\d{3}\.?\d{3}-?[A-Za-z]"
+    r"|[XYZKLM][-. ]?\d\.?\d{3}\.?\d{3}[-. ]?[A-Z]|[xyzklm]\d{7}[a-z]"
+)
+NIF_PERSONAL_RE = re.compile(rf"\b(?:{_NIF_PERSONAL})\b")
+_NIF_SUELTO = (
+    r"(?:\b(?:con )?(?:[NC]\.?I\.?F|D\.?N\.?I|N\.?I\.?E)\b\.?(?: ?n(?:[úu]m)?[.ºo°]{1,2})?[\s:.-]*)?"
+    rf"\b(?:ES-?)?(?:{_NIF_PERSONAL}"
+    r"|[A-HJNP-SUVWa-hjnp-suvw][-. ]?\d{2}\.?\d{3}\.?\d{2}-?[\dA-Ja-j])\b"
+)
+#: Lo que separa el NIF del nombre: no el punto («S.L.») ni un paréntesis ajeno.
+_SEPARADORES = " ,;:/·|\u2013\u2014-"
+_NIF_EN_NOMBRE_RE = re.compile(rf"[{_SEPARADORES}]*(?:\(\s*{_NIF_SUELTO}\s*\)|{_NIF_SUELTO})")
+
+
+def sin_nif(nombre: str) -> str:
+    """El nombre sin el NIF que algunas fuentes le pegan; vacío si no había más.
+
+    El de una persona física es dato personal, y con él dentro el nombre no casa con el
+    de su adjudicación.
+    """
+    limpio, quitados = _NIF_EN_NOMBRE_RE.subn("", nombre)
+    return limpio.strip(_SEPARADORES) if quitados else nombre
 
 
 def nif_completo(nif: str) -> bool:

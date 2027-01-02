@@ -113,11 +113,21 @@ def run_kpi_precompute() -> dict[str, Any]:
 
     empezada = datetime.now(UTC).isoformat()
     try:
+        inicio = time.monotonic()
         # Antes que las piezas, que la enseñan en la lista. Su fallo pone el paso en rojo, con
         # las métricas guardadas: sin ella las reglas por competencia callarían.
-        log.info("ofertas_esperadas.done", n=recalcular_ofertas_esperadas())
+        esperadas = recalcular_ofertas_esperadas()
+        log.info(
+            "ofertas_esperadas.done",
+            n=esperadas,
+            elapsed_ms=int((time.monotonic() - inicio) * 1000),
+        )
     finally:
-        n = kpi_db.compute_and_persist_snapshots(_filas_de_servicios(), computed_at=empezada)
+        filas = _filas_de_servicios()
+        inicio = time.monotonic()
+        n = kpi_db.compute_and_persist_snapshots(filas, computed_at=empezada)
+        # Las piezas de servicios se miden una a una en `filas_precalculadas`.
+        log.info("kpi_snapshots.done", elapsed_ms=int((time.monotonic() - inicio) * 1000))
         # Los conectores ya avisaron al cerrar, pero entonces lo precalculado aún era
         # lo de la pasada anterior: sin este aviso la API lo serviría hasta el TTL.
         signal_cache_invalidation()

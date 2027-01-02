@@ -296,6 +296,7 @@ def test_run_toma_de_settings_el_lote_y_el_tope_de_cada_fase(monkeypatch):
             ("facts", "PLIEGO_FACTS", True),
             ("tech_signal", "PLIEGO_TECH_SIGNAL", True),
             ("resumen_pregen", "RESUMEN_PREGEN", False),
+            ("actas", "PLIEGO_ACTAS", True),
             ("relectura", "PLIEGO_RELECTURA", True),
         ),
         start=2,

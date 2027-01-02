@@ -5,8 +5,9 @@ Una batería por tarea, contra datos que no salieron de ninguna IA:
 - ``etiquetado``: leer del pliego técnico si el contrato es de informática, con el
   CPV borrado y una cita literal. La respuesta buena la da el CPV.
 - ``fichas``: encontrar en el pliego los pesos de los criterios de adjudicación.
-  La respuesta buena es la del anuncio oficial.
+  La respuesta buena es la del anuncio oficial, y un peso inventado resta.
 
+Cambiar cómo se puntúa obliga a mover ``services.modelos_llm.PUNTUA_DESDE``.
 Todos los modelos contestan los mismos casos.
 """
 
@@ -30,6 +31,8 @@ from observability.logging import get_logger
 from services import lectura_pliego
 from services.rag import fact_sheet
 from services.rag.contraste_oficial import TOLERANCIA_PESO
+from services.rag.valor_en_cita import escrito
+from shared.tender_facts import WeightedCriterion
 
 log = get_logger(__name__)
 
@@ -204,16 +207,57 @@ def escribe_los_pesos(paginas: Iterable[PaginaConCita], pesos: Iterable[float]) 
     return True
 
 
-def pesos_encontrados(oficiales: Iterable[float], criterios: Iterable[_Criterio]) -> int:
-    """Cuántos pesos oficiales están entre los leídos; cada uno leído vale una vez."""
-    leidos = [c.weight_pct for c in criterios if c.weight_pct is not None]
-    encontrados = 0
+def _cruzar[C: _Criterio](
+    oficiales: Iterable[float], criterios: Iterable[C]
+) -> tuple[list[float], list[tuple[float, C]]]:
+    """Los pesos leídos que son del anuncio y los que sobran; cada uno vale una vez."""
+    sobran = [(c.weight_pct, c) for c in criterios if c.weight_pct is not None]
+    encontrados: list[float] = []
     for peso in oficiales:
-        cercano = min(leidos, key=lambda p: abs(p - peso), default=None)
-        if cercano is not None and abs(cercano - peso) <= TOLERANCIA_PESO:
-            leidos.remove(cercano)
-            encontrados += 1
-    return encontrados
+        cercano = min(sobran, key=lambda s: abs(s[0] - peso), default=None)
+        if cercano is not None and abs(cercano[0] - peso) <= TOLERANCIA_PESO:
+            sobran.remove(cercano)
+            encontrados.append(cercano[0])
+    return encontrados, sobran
+
+
+def pesos_encontrados(oficiales: Iterable[float], criterios: Iterable[_Criterio]) -> int:
+    """Cuántos pesos oficiales están entre los leídos."""
+    return len(_cruzar(oficiales, criterios)[0])
+
+
+def _esta_escrito(peso: float, criterio: WeightedCriterion, paginas: list[PaginaConCita]) -> bool:
+    citadas = {(e.documento_id, e.page_number) for e in criterio.evidence}
+    suyas = [p for p in paginas if (p["documento_id"], p["page_number"]) in citadas]
+    # En letra o con apóstrofo solo se reconoce en la cita.
+    return escribe_los_pesos(suyas, [peso]) or escrito("weight_pct", peso, criterio.evidence)
+
+
+def _pesos_inventados(
+    oficiales: list[float], criterios: list[WeightedCriterion], paginas: list[PaginaConCita]
+) -> int:
+    """Cuántos de los pesos leídos no son de ningún criterio del pliego.
+
+    Faltar en el anuncio no basta: la pregunta pide cada criterio, y el 40 del anuncio
+    puede estar en el pliego como 25 y 15. Lo es el que no está en las páginas que cita y,
+    de los demás, los que haya que quitar para no repartir más de 100 puntos.
+    """
+    _, sobran = _cruzar(oficiales, criterios)
+    falsos = {id(c) for peso, c in sobran if not _esta_escrito(peso, c, paginas)}
+    inventados = len(falsos)
+    # Leer un bloque y además todas sus partes tampoco es inventar.
+    # shortcut: si falta alguna, las leídas restan; afinarlo si baja la nota de un buen lector.
+    encontrados, sobran = _cruzar(
+        oficiales, fact_sheet.sin_totales([c for c in criterios if id(c) not in falsos])
+    )
+    escritos = [peso for peso, _ in sobran]
+    puntos = sum(encontrados) + sum(escritos)
+    for peso in sorted(escritos, reverse=True):
+        if puntos <= 100 + TOLERANCIA_PESO:
+            break
+        puntos -= peso
+        inventados += 1
+    return inventados
 
 
 def _probar_ficha(
@@ -226,7 +270,8 @@ def _probar_ficha(
     criterios = fact_sheet.extraer_criterios(
         paginas, licitacion_id=id_externo, model=modelo, pregunta=pregunta
     )
-    return pesos_encontrados(pesos, criterios)
+    inventados = _pesos_inventados(pesos, criterios, paginas)
+    return max(0, pesos_encontrados(pesos, criterios) - inventados)
 
 
 #: Un expediente del examen: su id, sus páginas y los pesos del anuncio.

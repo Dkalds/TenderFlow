@@ -110,8 +110,8 @@ export const CONTENIDO: ContenidoLanding = {
       captura: "precio",
       capturaEtiqueta: "Ficha del expediente: precio",
       capturaAlt:
-        "Baja esperada de un expediente, con su mediana y su intervalo, y la tabla de " +
-        "puntos de precio que corresponden a bajas del 5 % al 25 %.",
+        "Cuánto bajó la mitad de los contratos parecidos ya adjudicados, con el enlace a verlos, " +
+        "y la tabla de puntos de precio que corresponden a bajas del 5 % al 25 %.",
     },
     {
       titulo: "Contra quién",

@@ -73,17 +73,14 @@ function Fila({ corte, fila }: { corte: Corte; fila: FilaCorte }) {
       </span>
       <span aria-hidden="true" className="relative col-span-2 block h-9 md:col-span-1 md:h-full">
         <span
-          className={cn(
-            "absolute top-1/2 h-7 -translate-y-1/2 rounded-full transition-[left,width] md:h-8.5",
-            estilo.banda,
-          )}
+          className={cn("absolute top-1/2 h-7 -translate-y-1/2 rounded-full md:h-8.5", estilo.banda)}
           ref={medidas({ left: `${bajo * 100}%`, width: `${(alto - bajo) * 100}%` })}
         />
         {corte.media != null ? (
           <span className="bg-foreground absolute inset-y-0 w-0.5" ref={medidas({ left: `${corte.media * 100}%` })} />
         ) : null}
         <span
-          className={cn("absolute top-1/2 size-5 -translate-1/2 rounded-full transition-[left]", estilo.punto)}
+          className={cn("absolute top-1/2 size-5 -translate-1/2 rounded-full", estilo.punto)}
           ref={medidas({ left: `${(fila.valor ?? 0) * 100}%` })}
         />
       </span>

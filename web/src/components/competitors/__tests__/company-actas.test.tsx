@@ -30,6 +30,32 @@ describe("CompanyActas", () => {
     expect(screen.getByText(/oferta económica/)).toBeInTheDocument();
   });
 
+  it("dice a quién perdió, por cuánto, y qué ofertó solo si el acta lo dice", () => {
+    const perdida = { organo: "Ayuntamiento X", lote_numero: null, fecha_adjudicacion: null, excluida: false };
+    const ultimas_perdidas = [
+      {
+        ...perdida,
+        licitacion_id: "A",
+        titulo: "Soporte",
+        ganadoras: ["Alfa SL"],
+        oferta: 61000,
+        importe_adjudicado: 52406,
+      },
+      {
+        ...perdida,
+        licitacion_id: "B",
+        titulo: null,
+        ganadoras: ["Alfa SL", "Beta SA"],
+        oferta: null,
+        importe_adjudicado: null,
+      },
+    ];
+    render(<CompanyActas acta={{ ...acta(95, 50), ultimas_perdidas }} />);
+    expect(screen.getByRole("link", { name: "Soporte" })).toHaveAttribute("href", "/detalle?lic=A");
+    expect(screen.getByText(/^Ganó Alfa SL por 52\.406\s€ · ofertó 61\.000\s€$/)).toBeInTheDocument();
+    expect(screen.getByText("Ganaron Alfa SL, Beta SA")).toBeInTheDocument();
+  });
+
   it("bajo el mínimo no inventa la media", () => {
     render(<CompanyActas acta={acta(null, null)} />);
     expect(screen.getAllByText("Solo 2 actas")).toHaveLength(2);

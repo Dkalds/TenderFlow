@@ -367,10 +367,12 @@ def _clear_service_data_caches():
     from services.licitaciones_fuera_de_plazo import olvidar_fuera_de_plazo
     from services.licitaciones_lista import olvidar_certificaciones
     from services.ml.pricing_scenarios import clear_historico_cache
+    from services.ml.vigilancia import olvidar_cifras
     from services.modelos_llm import olvidar
 
     clear_scoring_signals_cache()
     clear_historico_cache()
+    olvidar_cifras()
     codificar_consulta.cache_clear()
     olvidar()
     olvidar_listas()
@@ -379,6 +381,7 @@ def _clear_service_data_caches():
     yield
     clear_scoring_signals_cache()
     clear_historico_cache()
+    olvidar_cifras()
     codificar_consulta.cache_clear()
     olvidar()
     olvidar_listas()

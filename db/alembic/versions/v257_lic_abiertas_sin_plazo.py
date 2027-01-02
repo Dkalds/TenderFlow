@@ -1,7 +1,7 @@
-"""v249: índice de las licitaciones abiertas que no publican plazo.
+"""v257: índice de las licitaciones abiertas que no publican plazo.
 
-Revision ID: v249_lic_abiertas_sin_plazo
-Revises: v248_lic_ml_tecnologias_tokens_gin
+Revision ID: v257_lic_abiertas_sin_plazo
+Revises: v256_acta_oferta
 Create Date: 2027-01-02
 
 Las reglas de alerta también casan con lo abierto sin fecha límite publicado en el
@@ -14,8 +14,8 @@ el índice si la condición de la consulta es la misma lista.
 
 from alembic import op
 
-revision = "v249_lic_abiertas_sin_plazo"
-down_revision = "v248_lic_ml_tecnologias_tokens_gin"
+revision = "v257_lic_abiertas_sin_plazo"
+down_revision = "v256_acta_oferta"
 branch_labels = None
 depends_on = None
 

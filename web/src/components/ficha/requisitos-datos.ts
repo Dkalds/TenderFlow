@@ -3,6 +3,7 @@ import { importe, porcentaje, sinVacios, type Criterio, type Requisito } from "@
 import type { CondicionesAmbito, CriterioOficial, RequisitoSolvenciaOficial } from "@/hooks/use-condiciones-oficiales";
 import type { ChecklistFamiliaResultado } from "@/hooks/use-pursuit-checklist";
 import type { TenderFactSheet } from "@/lib/api-types";
+import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { formatFechaExpediente, formatNumber } from "@/lib/utils";
 
 /**
@@ -145,6 +146,22 @@ export function lotesDe(
   const esElContrato = publicados.length === 0 && leidos && delPliego.length === 1;
   return { publicados, delPliego: esElContrato ? [] : delPliego };
 }
+
+/**
+ * A cuántos de sus `n` lotes puede ir una empresa, o `null` si no hay tope: el anuncio
+ * no lo dice, o publica el total de lotes, que no limita nada.
+ */
+export function limiteDeLotes(
+  { max_lotes_oferta: oferta, max_lotes_adjudicacion: adjudicacion }: LimitesPublicados,
+  n: number,
+): string | null {
+  const aOfertar = oferta != null && oferta < n ? oferta : null;
+  const aGanar = adjudicacion != null && adjudicacion < (aOfertar ?? n) ? adjudicacion : null;
+  if (aOfertar == null) return aGanar == null ? null : `Puedes ganar ${aGanar} de los ${n} lotes como mucho.`;
+  return `Puedes presentarte a ${aOfertar} de los ${n} lotes${aGanar == null ? "" : ` y ganar ${aGanar} como mucho`}.`;
+}
+
+type LimitesPublicados = Pick<LicitacionDetail, "max_lotes_oferta" | "max_lotes_adjudicacion">;
 
 /* ── Los apartados ────────────────────────────────────────────────────── */
 

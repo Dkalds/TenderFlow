@@ -160,7 +160,8 @@ def export_account_data(user_id: int) -> dict[str, list[dict[str, object]]]:
     restauró, sin su contenido), los votos del asistente, las tareas asignadas,
     las empresas que vigila (con su correo de aviso), los avisos por correo
     encolados o enviados, las consultas recientes del Investigador, sus llamadas
-    al MCP, la concesión de acceso a su correo, los ajustes, los NIF y el informe
+    al MCP, los dispositivos en los que recibe avisos (sin la dirección ni las claves,
+    que dejarían escribir en ellos), la concesión de acceso a su correo, los ajustes, los NIF y el informe
     programado de su organización personal y las fichas de la biblioteca de esta
     (sin los ficheros, que se descargan desde ella): todo lo que el borrado alcanza.
     Las claves son nombres de fichero del ZIP.
@@ -171,6 +172,7 @@ def export_account_data(user_id: int) -> dict[str, list[dict[str, object]]]:
         consultas_recientes,
         notification_preferences,
         notification_settings,
+        push_subscriptions,
     )
     from services import biblioteca
 
@@ -189,6 +191,7 @@ def export_account_data(user_id: int) -> dict[str, list[dict[str, object]]]:
         ],
         "preferencias_notificacion": notification_preferences.listar(user_id),
         "entrega_avisos": notification_settings.exportar_de_usuario(user_id),
+        "dispositivos_con_avisos": push_subscriptions.exportar_de_usuario(user_id),
         "descartes_radar": radar_dismissals.exportar_de_usuario(
             user_id, limit=EXPORT_TOPES["descartes_radar"]
         ),
@@ -252,6 +255,7 @@ def anonymize_user_data(
         follows,
         notification_preferences,
         notification_settings,
+        push_subscriptions,
         report_schedules,
     )
     from db.saved_filters import delete_all_for_user as delete_all_saved_filters
@@ -277,6 +281,7 @@ def anonymize_user_data(
         consultas_recientes.borrar_de_usuario(user_id)
         notification_preferences.borrar_de_usuario(user_id)
         notification_settings.borrar_de_usuario(user_id)
+        push_subscriptions.borrar_de_usuario(user_id)
         _pursuit_repo.anonymize_user_references(user_id)
         _pursuit_comment_repo.anonymize_author(user_id)
         _pursuit_task_repo.anonymize_user_references(user_id)

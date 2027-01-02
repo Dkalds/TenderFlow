@@ -10,6 +10,7 @@
  * `GET /pursuits/direccion/carga` (ADR-014).
  */
 import * as React from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 
@@ -129,6 +130,9 @@ function Desplegable({
   onAlternar: (abierto: boolean) => void;
   children: React.ReactNode;
 }) {
+  // Llega al abrirlo y se queda al cerrarlo: sin contenido no habría alto que animar.
+  const [puesto, setPuesto] = React.useState(abierto);
+  if (abierto && !puesto) setPuesto(true);
   return (
     <details
       open={abierto}
@@ -139,7 +143,7 @@ function Desplegable({
         {titulo}
         <ChevronDown aria-hidden="true" className="size-5 flex-none transition-transform group-open:rotate-180" />
       </summary>
-      {abierto ? <div className="space-y-4 pb-6">{children}</div> : null}
+      {puesto ? <div className="space-y-4 pb-6">{children}</div> : null}
     </details>
   );
 }
@@ -150,7 +154,8 @@ export function CargaEquipoView({ organizationId }: { organizationId: Organizaci
   // llegó. Los avisos, también si nadie ha puesto sus horas: el reparto aún no dice nada.
   const [avisos, setAvisos] = React.useState<boolean | null>(null);
   const [plan, setPlan] = React.useState<boolean | null>(null);
-  const [persona, setPersona] = React.useState<number>();
+  /** De quién se abren las horas; `vez` lo vuelve a elegir aunque en el plan se haya cambiado de persona. */
+  const [persona, setPersona] = React.useState<{ id?: number; vez: number }>({ vez: 0 });
   const finDelReparto = React.useRef<HTMLDivElement>(null);
 
   if (isError) {
@@ -165,10 +170,14 @@ export function CargaEquipoView({ organizationId }: { organizationId: Organizaci
   const sinReparto = !data.proxima;
   const abiertas = data.total_abiertas ?? 0;
   const abrirPlan = (userId?: number) => {
-    setPersona(userId);
-    setPlan(true);
-    finDelReparto.current?.scrollIntoView?.({ block: "start" });
-    finDelReparto.current?.querySelector("summary")?.focus({ preventScroll: true });
+    flushSync(() => {
+      if (userId != null) setPersona(({ vez }) => ({ id: userId, vez: vez + 1 }));
+      setPlan(true);
+    });
+    // De quien faltan las horas, al campo donde se ponen: queda debajo de la tabla y no se veía.
+    const campo = userId == null ? null : finDelReparto.current?.querySelector<HTMLElement>("#horas-semanales");
+    (campo ?? finDelReparto.current)?.scrollIntoView?.({ block: campo ? "center" : "start" });
+    (campo ?? finDelReparto.current?.querySelector("summary"))?.focus({ preventScroll: true });
   };
 
   return (
@@ -187,11 +196,11 @@ export function CargaEquipoView({ organizationId }: { organizationId: Organizaci
             onAlternar={setPlan}
           >
             <PlanEquipo
-              key={`${data.organization_id}:${persona}`}
+              key={`${data.organization_id}:${persona.vez}`}
               plan={data.plan}
               organizationId={data.organization_id}
               hoy={data.hoy}
-              personaInicial={persona}
+              personaInicial={persona.id}
               enPaneles
             />
           </Desplegable>

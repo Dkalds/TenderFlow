@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 from sqlalchemy import and_, func, select
 
@@ -53,6 +53,7 @@ __all__ = [
     "DeOtrasTablasRow",
     "DriftRow",
     "ExportPdfRow",
+    "FilaContacto",
     "FilaLoteFicha",
     "HistorialRow",
     "LicitacionBusquedaRow",
@@ -63,6 +64,7 @@ __all__ = [
     "ProximaRow",
     "RecienteRow",
     "TechScoreRow",
+    "contacto_de",
     "etiqueta_humana",
     "licitaciones_por_lote",
     "lotes_de",
@@ -112,6 +114,10 @@ _COLS_DETALLE = (
     "fecha_inicio",
     "fecha_fin",
     "sistema_contratacion",
+    "max_lotes_oferta",
+    "max_lotes_adjudicacion",
+    "fondos_codigos",
+    "fondos_programa",
     "importe_tipo",
     "importe_con_iva",
     "valor_estimado",
@@ -385,6 +391,22 @@ def lotes_de(id_externo: str) -> list[FilaLoteFicha]:
     )
     with connect_read() as c:
         return typed_rows(FilaLoteFicha, rows_to_dicts(c.execute(sql, (id_externo,))))
+
+
+class FilaContacto(TypedDict):
+    email: str | None
+    telefono: str | None
+
+
+def contacto_de(id_externo: str) -> FilaContacto | None:
+    """El correo y el teléfono del anuncio. Solo para la ficha y con sesión: pueden ser de
+    una persona, y no van a claves de API, al MCP, a exportaciones ni a la web pública."""
+    with connect_read() as c:
+        cur = c.execute(
+            "SELECT email, telefono FROM licitacion_contacto WHERE licitacion_id = %s",
+            (id_externo,),
+        )
+        return next(iter(typed_rows(FilaContacto, rows_to_dicts(cur))), None)
 
 
 def licitaciones_por_lote(ids: list[str]) -> list[LicitacionLoteRow]:

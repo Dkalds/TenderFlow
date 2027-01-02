@@ -59,6 +59,7 @@ def _fila(documento_id: int, **cambios: Any) -> PuntuacionNueva:
         "puntos": 45.0,
         "puntos_max": 60.0,
         "es_precio": True,
+        "oferta": None,
         "excluida": False,
         "documento_id": documento_id,
         "pagina": 3,
@@ -288,17 +289,24 @@ def test_expedientes_pendientes_excluye_la_version_vigente_salvo_error(equipo: E
     assert set(_pendientes()) == {("OK-V0", False), ("ERROR", False), ("SIN-ACTA-Y-LLEGO", True)}
 
 
-def test_expedientes_pendientes_relee_lo_leido_con_otra_version_aunque_nadie_lo_siga() -> None:
-    """Alimenta el perfil de las empresas: sin releerlo quedaría vacío para siempre."""
-    for licitacion_id in ("OK-V0", "OK", "SIN-TABLA-V0"):
+@pytest.mark.parametrize("descarga", ["pending", "extracted"])
+def test_lo_leido_con_otra_version_se_relee_aunque_nadie_lo_siga(descarga: str) -> None:
+    """Alimenta el perfil de las empresas: sin releerlo quedaría vacío para siempre.
+
+    Lo relee la fase nocturna, que tiene tope, y no la cola, que encolaría el mercado entero.
+    """
+    for licitacion_id in ("OK-V0", "OK", "SIN-TABLA-V0", "OK-V0-FALLIDA"):
         _licitacion(licitacion_id)
         sembrar_adjudicacion(licitacion_id, "ACME SERVICIOS S.L.", nif=NIF_PROPIO)
-        _acta(licitacion_id)
+        _acta(licitacion_id, status=descarga)
     _guardar("OK-V0", version=_ANTERIOR)
     _guardar("OK")
     _guardar("SIN-TABLA-V0", status="sin_tabla", version=_ANTERIOR)
+    _guardar("OK-V0-FALLIDA", version=_ANTERIOR)
+    _guardar("OK-V0-FALLIDA", status="error", error_detail="proveedor caído")
 
-    assert _pendientes() == [("OK-V0", True)]
+    assert _pendientes() == []
+    assert _REPO.actas_de_mercado(extraction_version=_VERSION, limit=10) == ["OK-V0"]
 
 
 def test_expedientes_pendientes_reencola_sin_tabla_con_un_acta_publicable_pendiente(

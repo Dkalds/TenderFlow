@@ -32,6 +32,7 @@ vi.mock("@/hooks/use-organization", () => ({
   useOrganizations: () => ({ data: organizaciones.actual }),
   useOrganizationMembers: () => ({ data: [] }),
   useRolActivo: () => rol.actual,
+  usePuedeEscribir: () => true,
 }));
 vi.mock("@/components/layout/space-shell", () => ({
   useSpaceView: () => ({ view: vista.actual, setView: vi.fn() }),
@@ -301,6 +302,7 @@ describe("Dirección › Resultado", () => {
       expect(screen.getByRole("heading", { name: "Con cinco cierres sabrás cuánto ganas" })).toBeInTheDocument();
       expect(await screen.findByRole("heading", { name: "Abre tu primera oportunidad" })).toBeInTheDocument();
       expect(destino("Ir al Radar")).toBe("/radar");
+      expect(boton("Importar histórico")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Histórico" })).toBeNull();
 
       expect(screen.getByRole("link", { name: "Declarar el NIF" })).toBeInTheDocument();
@@ -378,6 +380,7 @@ describe("Dirección › Resultado", () => {
       await screen.findByRole("heading", { name: "Te faltan tres cierres para saber cuánto ganas" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/^Llevas 1 ganada y 1 perdida\./)).toBeInTheDocument();
+    expect(boton("Importar histórico")).toBeInTheDocument();
     expect(destino("Soporte SAP")).toBe("/oportunidades/7");
     expect(screen.getByText("presentada hace 160 días")).toBeInTheDocument();
     // Ni tasas, ni en qué acabaría el año, ni un periodo que cambiar.
@@ -441,6 +444,7 @@ describe("Dirección › Resultado", () => {
     apiGet.mockRejectedValue(new ApiError(403, "Forbidden"));
     renderPage();
     expect(await screen.findByText(aviso)).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).toBeNull();
     cleanup();
 
     apiGet.mockClear();
@@ -448,6 +452,11 @@ describe("Dirección › Resultado", () => {
     renderPage();
     expect(await screen.findByText(aviso)).toBeInTheDocument();
     expect(apiGet).not.toHaveBeenCalled();
+    // Tres pestañas con el mismo aviso no llevan a nada; a quién pedírselo, sí.
+    expect(screen.queryByRole("tab")).toBeNull();
+    // A un propietario: quien administra no puede nombrar administradores.
+    expect(screen.getByText(/pide a un propietario que te haga administrador\.$/)).toBeInTheDocument();
+    expect(destino("Ver quién es propietario")).toBe("/equipo");
   });
 });
 
@@ -681,6 +690,40 @@ describe("Dirección › Equipo", () => {
     expect(screen.queryByText(/Sin asignación activa/)).toBeNull();
   });
 
+  it("las tareas van por lo que les pasa: el conflicto se dice una vez, y las planificadas al final", async () => {
+    vista.actual = "carga";
+    const sinHoras = "Sin disponibilidad declarada o miembro inactivo";
+    const tarea = (tarea_id: number, titulo: string, extra: object = {}) => ({
+      ...{ tarea_id, pursuit_id: 6, titulo, user_id: 1 },
+      ...extra,
+    });
+    apiGet.mockResolvedValue({
+      organization_id: 21,
+      hoy: "2026-10-09",
+      horizonte_dias: 14,
+      total_abiertas: 1,
+      responsables: [],
+      plan: {
+        hasta: "2026-12-27",
+        personas: [{ user_id: 1, nombre: "Ana", horas_semanales: 30, ausencias: [], semanas: [] }],
+        tareas: [
+          tarea(1, "Memoria", { inicio: "2026-10-12", fin: "2026-10-14" }),
+          tarea(2, "Precio", { conflicto: sinHoras }),
+          tarea(3, "Anexos", { conflicto: "Faltan horas antes del plazo", sin_cabida: 7 }),
+          tarea(4, "Solvencia", { conflicto: sinHoras }),
+        ],
+        simulacion: null,
+      },
+    });
+    renderPage();
+
+    const rotulos = (await screen.findAllByRole("heading", { level: 3 })).map((h) => h.textContent);
+    expect(rotulos.slice(-3)).toEqual([`${sinHoras} (2)`, "Faltan horas antes del plazo (1)", "Planificadas (1)"]);
+    const grupo = screen.getByRole("heading", { name: `${sinHoras} (2)` }).parentElement!;
+    expect(within(grupo).getAllByRole("link")).toHaveLength(2);
+    expect(screen.getByText("7 h sin encajar")).toBeInTheDocument();
+  });
+
   it("los avisos llevan una fila por persona, y cada uno abre en el tablero lo que cuenta", async () => {
     vista.actual = "carga";
     const libre = {
@@ -846,9 +889,10 @@ describe("Dirección › Equipo", () => {
       apiMutate.mockResolvedValue({ version: 5 });
       renderPage();
 
-      fireEvent.click(await screen.findByRole("button", { name: /^Otras 2,/ }));
+      // El plazo es el de la primera, no el de las dos.
+      fireEvent.click(await screen.findByRole("button", { name: /^Otras 2, 4 horas, la primera cierra en 9 días/ }));
       // Una la lleva Ana y la otra Marta: no se dice que las lleve Ana.
-      expect(screen.getByText(/^Sus tareas son de Ana\./)).toBeInTheDocument();
+      expect(screen.getByText("Sus tareas son de Ana. La primera cierra en 9 días.")).toBeInTheDocument();
       fireEvent.click(within(screen.getByRole("group", { name: "Pasar esta oferta a" })).getByText("Irene"));
       await waitFor(() => expect(exito).toHaveBeenCalledWith("2 ofertas pequeñas: pasan a Irene", expect.anything()));
       const rutas = ["/api/v1/pursuits/11/tasks/111", "/api/v1/pursuits/12/tasks/121", "/api/v1/pursuits/11"];
@@ -954,13 +998,25 @@ describe("Dirección › Equipo", () => {
     });
 
     it("a quien no ha puesto sus horas se le abren sin buscarlas, y dice qué tareas no suman", async () => {
-      apiGet.mockResolvedValue(conReparto([irene, persona(4, "Pablo", null, [renfe])]));
+      const reparto = conReparto([irene, persona(4, "Pablo", null, [renfe])]);
+      const personas = reparto.plan.personas.map((p) => (p.user_id === 4 ? { ...p, horas_semanales: null } : p));
+      apiGet.mockResolvedValue({ ...reparto, plan: { ...reparto.plan, personas } });
       renderPage();
 
       expect(await screen.findByText("Hay tareas que no suman: 2 sin horas")).toBeInTheDocument();
       expect(screen.queryByLabelText("Persona")).toBeNull();
       fireEvent.click(boton("Faltan sus horas"));
       expect(await screen.findByRole("combobox", { name: "Persona" })).toHaveTextContent("Pablo");
+      // En el campo, y no en el rótulo del apartado: queda debajo de la tabla y no se veía.
+      expect(screen.getByLabelText("Horas semanales")).toHaveFocus();
+
+      // Mirando a otra persona, volver a pulsar lleva a Pablo: si no, sus horas se guardarían en la otra.
+      fireEvent.keyDown(screen.getByRole("combobox", { name: "Persona" }), { key: "ArrowDown" });
+      fireEvent.click(await screen.findByRole("option", { name: "Irene" }));
+      expect(screen.getByRole("combobox", { name: "Persona" })).toHaveTextContent("Irene");
+      fireEvent.click(boton("Faltan sus horas"));
+      expect(screen.getByRole("combobox", { name: "Persona" })).toHaveTextContent("Pablo");
+      expect(screen.getByLabelText("Horas semanales")).toHaveFocus();
     });
 
     it("sin horas de nadie ni trabajo no dibuja cubos vacíos: dice por dónde empezar y abre los avisos", async () => {

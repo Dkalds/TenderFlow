@@ -38,6 +38,8 @@ describe("sesión", () => {
     "/opengraph-image",
     "/manifest.webmanifest",
     "/favicon.svg",
+    "/icono-192.png",
+    "/sw.js",
     // Telemetría de plataforma: sin ella se pierden las visitas anónimas.
     "/_vercel/insights/script.js",
     "/_vercel/insights/event",
@@ -112,6 +114,8 @@ describe("CSP", () => {
   it("cada respuesta lleva la política y las cabeceras de seguridad", () => {
     const res = pedir("/resumen");
     expect(csp(res)).toContain("frame-ancestors 'none'");
+    // El service worker de los avisos push.
+    expect(csp(res)).toContain("worker-src 'self'");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
   });

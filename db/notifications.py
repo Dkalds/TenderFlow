@@ -174,6 +174,17 @@ def marcar_visita(*, user_id: int) -> str:
     return _mover_marca(user_id, MARCA_VISITA)
 
 
+#: Solo para quien tiene algún dispositivo: sin él, la fila nace sin nada que enviar.
+_PUSH_TITULO = (
+    "CASE WHEN f.licitacion_id = ANY(%s::text[]) IS NOT FALSE AND EXISTS ("
+    "SELECT 1 FROM push_subscriptions d WHERE d.user_id = {persona}) THEN %s::text END"
+)
+
+
+def _push_params(titulo: str | None, solo: Sequence[str] | None, *persona: object) -> list[object]:
+    return [None if solo is None else list(solo), *persona, titulo]
+
+
 def insert_user_notification(
     *,
     type_: str,
@@ -185,6 +196,7 @@ def insert_user_notification(
     user_key: str | None = None,
     rule_id: int | None = None,
     created_at: str | None = None,
+    push_titulo: str | None = None,
 ) -> bool:
     """Escribe una alerta in-app en ``user_notifications``; idempotente.
 
@@ -221,6 +233,7 @@ def insert_user_notification(
             user_key=user_key,
             rule_id=rule_id,
             created_at=created_at,
+            push_titulo=push_titulo,
         )
     )
 
@@ -235,6 +248,8 @@ def insert_user_notifications(
     user_key: str | None = None,
     rule_id: int | None = None,
     created_at: str | None = None,
+    push_titulo: str | None = None,
+    push_solo: Sequence[str] | None = None,
 ) -> int:
     """Varias alertas del mismo destinatario en una sola conexión; idempotente.
 
@@ -243,6 +258,9 @@ def insert_user_notifications(
     de alertas de una vez y un viaje a la base por fila agotaría la pasada. Un
     fallo no deja la mitad escrita; las que falten las vuelve a encontrar la
     siguiente pasada. Devuelve cuántas insertó.
+
+    ``push_titulo`` es lo que dirán sus dispositivos (:func:`reclamar_push`); con
+    ``push_solo``, solo de esas licitaciones.
     """
     if user_id is None and not user_key:
         raise ValueError("insert_user_notifications: hace falta user_id o user_key")
@@ -259,9 +277,10 @@ def insert_user_notifications(
         cur = c.execute(
             "INSERT INTO user_notifications "
             "(user_key, user_id, created_at, type, title, body, licitacion_id, rule_id, "
-            " organization_id) "
+            " organization_id, push_titulo) "
             "SELECT %s::text, %s::integer, %s::text, %s::text, %s::text, f.body, "
-            "       f.licitacion_id, %s::integer, %s::integer "
+            "       f.licitacion_id, %s::integer, %s::integer, "
+            f"      {_PUSH_TITULO.format(persona='%s::integer')} "
             "FROM unnest(%s::text[], %s::text[]) AS f(licitacion_id, body) "
             f"ON CONFLICT {conflicto} DO NOTHING",
             (
@@ -272,6 +291,7 @@ def insert_user_notifications(
                 title,
                 rule_id,
                 organization_id,
+                *_push_params(push_titulo, push_solo, user_id),
                 [licitacion_id for licitacion_id, _ in filas],
                 [body for _, body in filas],
             ),
@@ -289,6 +309,8 @@ def insertar_avisos_equipo(
     titulo: str,
     filas: Sequence[tuple[str, str]],
     urgentes: list[str],
+    push_titulo: str | None = None,
+    push_solo: Sequence[str] | None = None,
 ) -> int:
     """Una pasada para todos los suscriptores; la baja bloquea la misma regla.
 
@@ -308,16 +330,18 @@ def insertar_avisos_equipo(
         # Sin hora publicada el margen se cuenta desde el inicio del día peninsular.
         fila = c.execute(
             "WITH nuevas AS (INSERT INTO user_notifications "
-            "(user_id, created_at, type, title, body, licitacion_id, rule_id, organization_id) "
+            "(user_id, created_at, type, title, body, licitacion_id, rule_id, organization_id, "
+            " push_titulo) "
             "SELECT s.user_id, %s, 'rule_match', "
-            "CASE WHEN f.id = ANY(%s::text[]) THEN 'Cierre próximo · ' ELSE '' END || %s, "
-            "f.body, f.id, s.rule_id, s.organization_id "
+            "CASE WHEN f.licitacion_id = ANY(%s::text[]) THEN 'Cierre próximo · ' ELSE '' END "
+            "|| %s, f.body, f.licitacion_id, s.rule_id, s.organization_id, "
+            f"{_PUSH_TITULO.format(persona='s.user_id')} "
             "FROM watchlist_rule_members s JOIN organization_memberships m "
             "ON m.organization_id = s.organization_id AND m.user_id = s.user_id "
-            "CROSS JOIN unnest(%s::text[], %s::text[]) AS f(id, body) "
+            "CROSS JOIN unnest(%s::text[], %s::text[]) AS f(licitacion_id, body) "
             "WHERE s.rule_id = %s AND s.organization_id = %s AND s.user_id <> %s "
             "AND s.suscrita_desde <= %s::timestamptz AND m.status = 'active' "
-            "AND (NOT s.solo_urgentes OR f.id = ANY(%s::text[])) "
+            "AND (NOT s.solo_urgentes OR f.licitacion_id = ANY(%s::text[])) "
             "ON CONFLICT (user_id, licitacion_id, type) WHERE user_id IS NOT NULL DO NOTHING "
             "RETURNING id, user_id, licitacion_id), cierres AS ("
             "SELECT n.id, n.user_id, COALESCE("
@@ -340,6 +364,7 @@ def insertar_avisos_equipo(
                 created_at,
                 urgentes,
                 titulo,
+                *_push_params(push_titulo, push_solo),
                 [i for i, _ in filas],
                 [body for _, body in filas],
                 rule_id,
@@ -456,6 +481,78 @@ def _ambito(user_id: int, organization_id: int | None) -> tuple[str, tuple[int, 
     if organization_id is None:
         return "", (user_id, user_id)
     return " AND n.organization_id = %s", (user_id, user_id, organization_id)
+
+
+class PushPendiente(TypedDict):
+    """Lo que hace falta de un aviso de la campana para mandarlo a los dispositivos."""
+
+    id: int
+    user_id: int
+    type: str
+    push_titulo: str
+    licitacion_id: str | None
+    organization_id: int | None
+    pursuit_id: int | None
+
+
+_REGLA_AL_MOMENTO = (
+    "EXISTS (SELECT 1 FROM watchlist_rules r "
+    "WHERE r.id = {alias}.rule_id AND r.frequency = 'immediate')"
+)
+
+#: Qué sale ahora. Lo leído o de hace más de un día ya no avisa de nada. Las alertas de
+#: reglas siguen el ritmo de su correo: esperan a quien está en pausa, y si la regla no
+#: es inmediata salen juntas una vez al día.
+_PUSH_ENVIABLE = (
+    "n.push_titulo IS NOT NULL AND n.push_at IS NULL AND n.read_at IS NULL "
+    "AND nucleo_iso_a_timestamptz(n.created_at) > now() - interval '24 hours' "
+    "AND EXISTS (SELECT 1 FROM push_subscriptions d WHERE d.user_id = n.user_id) "
+    "AND (n.type <> 'rule_match' OR (NOT EXISTS ("
+    "  SELECT 1 FROM user_notification_settings a WHERE a.user_id = n.user_id "
+    "  AND a.pausa_hasta > (now() AT TIME ZONE 'Europe/Madrid')::date) "
+    f"AND ({_REGLA_AL_MOMENTO.format(alias='n')} OR NOT EXISTS ("
+    "  SELECT 1 FROM user_notifications h WHERE h.user_id = n.user_id "
+    "  AND h.type = 'rule_match' AND h.push_at >= date_trunc('day', now(), 'Europe/Madrid') "
+    f" AND NOT {_REGLA_AL_MOMENTO.format(alias='h')}))))"
+)
+
+
+def personas_con_push() -> list[int]:
+    """Quién tiene algo por mandar a sus dispositivos."""
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT DISTINCT n.user_id FROM user_notifications n "
+            f"WHERE {_PUSH_ENVIABLE} ORDER BY n.user_id"
+        ).fetchall()
+    return [int(user_id) for (user_id,) in filas]
+
+
+def reclamar_push(user_id: int) -> list[PushPendiente]:
+    """Da por enviado lo pendiente de esa persona y lo devuelve, para que nadie más lo mande.
+
+    Se reclama antes de enviar: si el proceso muere en medio, ese aviso se queda en la
+    campana y no sale dos veces.
+    """
+    with connect() as c:
+        filas = rows_to_dicts(
+            c.execute(
+                "WITH enviadas AS (UPDATE user_notifications n SET push_at = now() "
+                f"WHERE {_IDENT_ID} AND {_PUSH_ENVIABLE} RETURNING n.*) "
+                "SELECT n.id, n.user_id, n.type, n.push_titulo, n.licitacion_id, "
+                f"n.organization_id, {_PURSUIT_DE_LA_ALERTA} FROM enviadas n ORDER BY n.id",
+                (user_id, user_id),
+            )
+        )
+    return typed_rows(PushPendiente, filas)
+
+
+def devolver_push(user_id: int, ids: list[int]) -> None:
+    """Lo que ningún dispositivo llegó a aceptar vuelve a estar pendiente."""
+    with connect() as c:
+        c.execute(
+            f"UPDATE user_notifications SET push_at = NULL WHERE {_IDENT_ID} AND id = ANY(%s)",
+            (user_id, user_id, ids),
+        )
 
 
 class AvisoDeRegla(TypedDict):

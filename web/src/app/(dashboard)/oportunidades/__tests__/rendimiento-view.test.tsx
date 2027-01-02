@@ -173,7 +173,7 @@ describe("Resultados · periodo", () => {
   it("mientras llega el periodo nuevo sigue el anterior y se dice que está cargando", () => {
     backend.estado = { isPlaceholderData: true };
     const { container } = pintar();
-    expect(container.querySelector('[aria-busy="true"]')).toHaveTextContent("Ganas 2 de cada 4.");
+    expect(container.querySelector('[aria-busy="true"]')).toHaveTextContent("Has ganado 2 de 4.");
   });
 
   it("de un periodo vacío al histórico no anuncia que no hay ninguna mientras llega", () => {

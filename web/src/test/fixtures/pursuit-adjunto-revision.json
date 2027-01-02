@@ -1,0 +1,14 @@
+{
+  "estado": "pendiente",
+  "sobre": "juicio_valor",
+  "con_ia": false,
+  "creada_at": "2026-10-01T09:00:00Z",
+  "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "base": "",
+  "revisar": false,
+  "error": null,
+  "paginas": null,
+  "hallazgos": [],
+  "criterios": [],
+  "sin_mirar": []
+}

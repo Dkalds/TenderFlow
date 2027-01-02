@@ -1,13 +1,16 @@
 "use client";
 
 import { Sitio } from "@/components/console/sitio";
+import { type MemoriaDibujo, useValoresAnimados } from "@/hooks/use-valores-animados";
 import { cn } from "@/lib/utils";
 import {
+  ABERTURA,
   arcoDe,
   cola,
   type Coordenada,
   costa,
   distancia,
+  entornar,
   franjas,
   LIENZO,
   MARCAS,
@@ -64,15 +67,19 @@ const enY = (y: number) => `${(y / LIENZO.alto) * 100}%`;
  */
 export function FaroDibujo({
   haces,
-  abertura,
+  abertura = ABERTURA,
+  memoria,
   onElegir,
 }: {
   haces: readonly Haz[];
   /** Medio ángulo del conjunto; sin él, todo lo que ilumina el faro. */
   abertura?: number;
+  /** La de la pantalla: el dibujo que sustituye a otro se abre o se cierra desde donde estaba. */
+  memoria?: MemoriaDibujo;
   onElegir?: (id: string) => void;
 }) {
-  const arcos = haces.map((_, k) => arcoDe(k, haces.length, abertura));
+  const [abierto] = useValoresAnimados([abertura], memoria);
+  const arcos = haces.map((_, k) => arcoDe(k, haces.length, abierto));
   return (
     <div aria-hidden="true" className="absolute inset-0 max-xl:hidden">
       <svg viewBox={`0 0 ${LIENZO.ancho} ${LIENZO.alto}`} preserveAspectRatio="none" className="absolute size-full">
@@ -88,8 +95,8 @@ export function FaroDibujo({
         ))}
         {haces.map(({ id, luz }, k) => (
           <g key={id}>
-            {[...franjas(arcos[k]), cola(arcos[k])].map((d) => (
-              <path key={d} d={d} className="fill-rio-5" fillOpacity="0.4" />
+            {[...franjas(arcos[k]), cola(arcos[k])].map((d, i) => (
+              <path key={i} d={d} className="fill-rio-5" fillOpacity="0.4" />
             ))}
             <g
               className={cn(
@@ -98,7 +105,7 @@ export function FaroDibujo({
               )}
             >
               {franjas(arcos[k]).map((d, i) => (
-                <path key={d} d={d} className={RELLENOS[i]} />
+                <path key={i} d={d} className={RELLENOS[i]} />
               ))}
               <path d={cola(arcos[k])} className="fill-rio-5" />
             </g>
@@ -125,11 +132,12 @@ export function FaroDibujo({
       })}
       {haces.map(({ id, luz, puntos }, k) => {
         const visibles = puntos.slice(0, TOPE_PUNTOS);
+        // Se reparten una vez, con el abanico ya abierto: repartidos a medio abrir, saltarían.
         const sitios = repartir(
           visibles.map(({ dias }) => dias),
-          arcos[k],
+          arcoDe(k, haces.length, abertura),
           visibles.some(({ rotulado }) => rotulado),
-        );
+        ).map((donde) => ({ ...donde, ...entornar(donde, Math.sin(abierto) / Math.sin(abertura)) }));
         return visibles.map((punto, i) => (
           <Punto
             key={`${id}-${punto.id}`}

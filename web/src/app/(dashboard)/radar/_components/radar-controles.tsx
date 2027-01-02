@@ -23,9 +23,9 @@ const ESPACIO = CONSOLE_SPACES.find((espacio) => espacio.key === "radar");
  * Bandejas con `aria-pressed` y no pestañas de WAI-ARIA: no hay un panel por
  * opción, cambia la lista que ya está debajo.
  *
- * El orden **sólo aplica a las bandejas puntuadas**. «Próximas» no tiene score ni
- * plazo —son expedientes sin pliego— y la ordena el servidor por fecha prevista:
- * ofrecer ahí un criterio que no cambia nada es peor que no ofrecerlo.
+ * El orden **sólo aplica a las bandejas puntuadas**. «Próximas» y «Subcontratas» no
+ * tienen score ni plazo y las ordena el servidor por fecha: ofrecer ahí un criterio
+ * que no cambia nada es peor que no ofrecerlo.
  */
 export function RadarControles({
   segment,
@@ -72,7 +72,7 @@ export function RadarControles({
   /** A qué acota la organización la lista que se ve: ocupa el sitio de la descripción. */
   ambitoEquipo?: string | null;
 }) {
-  const conOrden = segment !== "proximas";
+  const conOrden = segment !== "proximas" && segment !== "subcontratas";
   // «Siguiendo» y «Descartadas» se cargan por id: ahí el filtro no recortaría nada.
   const delRanking = segment === "bandeja" || segment === "todas";
   const filaBandejas = React.useRef<HTMLDivElement>(null);
@@ -187,14 +187,15 @@ export function RadarControles({
 
         {conOrden ? (
           // `select` nativo: el de Radix no viaja en la primera carga de esta ruta.
-          <label className="relative flex flex-none items-center gap-1.5">
-            <ArrowDownWideNarrow className="text-muted-foreground h-4 w-4 md:hidden" aria-hidden="true" />
+          // En móvil se queda en el icono, con el `select` transparente encima: su texto le quitaba el sitio a las bandejas.
+          <label className="max-md:border-input max-md:bg-card max-md:has-focus-visible:ring-ring relative flex flex-none items-center gap-1.5 max-md:size-9 max-md:justify-center max-md:rounded-md max-md:border max-md:has-focus-visible:ring-2">
+            <ArrowDownWideNarrow className="h-4 w-4 md:hidden" aria-hidden="true" />
             <span className={cn(ROTULO_DATO, "max-md:sr-only")}>Orden</span>
             <select
               value={sort}
               onChange={(event) => onSort(event.target.value as SortKey)}
               // `text-campo` en móvil: por debajo de 16 px iOS hace zoom al enfocarlo.
-              className="border-input bg-card text-campo md:text-tf-meta h-8 cursor-pointer appearance-none rounded-md border pr-6 pl-2 font-medium md:h-7"
+              className="border-input bg-card text-campo md:text-tf-meta cursor-pointer appearance-none rounded-md border font-medium max-md:absolute max-md:inset-0 max-md:opacity-0 md:h-7 md:pr-6 md:pl-2"
             >
               {SORTS.map((item) => (
                 <option key={item.key} value={item.key}>
@@ -203,12 +204,14 @@ export function RadarControles({
               ))}
             </select>
             <ChevronDown
-              className="text-muted-foreground pointer-events-none absolute right-1.5 h-3.5 w-3.5"
+              className="text-muted-foreground pointer-events-none absolute right-1.5 h-3.5 w-3.5 max-md:hidden"
               aria-hidden="true"
             />
           </label>
         ) : (
-          <span className={cn(ROTULO_DATO, "flex-none")}>Orden: fecha prevista</span>
+          <span className={cn(ROTULO_DATO, "flex-none")}>
+            Orden: {segment === "proximas" ? "fecha prevista" : "más recientes"}
+          </span>
         )}
       </div>
     </header>

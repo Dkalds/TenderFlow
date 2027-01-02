@@ -23,6 +23,7 @@ import { cn, daysLeft } from "@/lib/utils";
 import { useRepaso } from "../../_hooks/use-avisos-perfil";
 import { type Entrega, fraseDeAvisos, type Repaso } from "../../_lib/avisos";
 import { DosSemanas } from "./dos-semanas";
+import { EsteDispositivo } from "./este-dispositivo";
 import { EnviosDelEquipo, LoDemas } from "./lo-demas";
 import { LoNuevo, Resumen } from "./lo-nuevo";
 import { Pausar, TusAlertas, useCompaneros } from "./pausar";
@@ -134,6 +135,7 @@ export default function AvisosView() {
             />
           </Panel>
         )}
+        {prefs.data?.push_clave_publica && <EsteDispositivo clavePublica={prefs.data.push_clave_publica} />}
         {prefs.data ? (
           <Tarjetas prefs={prefs.data} repaso={repaso.data} />
         ) : prefs.error ? (

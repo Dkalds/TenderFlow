@@ -164,10 +164,14 @@ export function VistaPrecio() {
             {/* El mismo GET que tipa /detalle: ver `ficha-flotante.tsx`. */}
             {licitacion ? <FichaRequisitos licitacion={licitacion} variante="completa" bloques={["ganar"]} /> : null}
             <Panel>
-              <CompetenciaEsperadaBlock licitacionId={licitacionId} className="pb-0" />
+              <SimuladorPuntuacion
+                licitacionId={licitacionId}
+                lote={pursuit.lote_numero}
+                parecidos={precio.escenarios.data}
+              />
             </Panel>
             <Panel>
-              <SimuladorPuntuacion licitacionId={licitacionId} />
+              <CompetenciaEsperadaBlock licitacionId={licitacionId} className="pb-0" />
             </Panel>
           </div>
         </div>

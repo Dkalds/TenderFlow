@@ -50,6 +50,7 @@ from scraper.resilience import http_retry
 from services.classification import normalizar_estado
 from services.organos_adscripcion import ministerio_de, sector_de
 from shared.dates import ANIO_MINIMO_PLAUSIBLE, es_fecha_plausible, to_iso_date
+from shared.fondos_ue import CON_FONDOS_UE, en_csv
 from shared.geo import nuts_to_ccaa
 from shared.numeric import entero_publicado, numero_publicado
 from shared.sistema_contratacion import SistemaContratacion
@@ -140,6 +141,22 @@ _FIELD_CANDIDATES: dict[str, tuple[str, ...]] = {
     "tramitacion": ("tipus_tramitacio",),
     "duracion": ("durada_contracte",),
     "lote": ("numero_lot",),
+    "fondos": ("tipus_financament",),
+}
+
+#: ``tipus_financament``, varios separados por ``||``, → ``FundingProgramCode``. Son los
+#: nueve valores del dataset (2027-01-02), por su sigla: lo que va entre paréntesis sobra.
+#: Vacío no es «sin fondos»: eso lo dice el JSON del anuncio (``scraper.pscp_anuncio``).
+_FONDOS_UE: dict[str, tuple[str, ...]] = {
+    "mrr": ("PRTR",),
+    "feder": ("FEDER",),
+    "feder-react": ("FEDER", "REU"),
+    "fse": ("FSE",),
+    "fse+": ("FSE+",),
+    "fse-react": ("FSE", "REU"),
+    "feader": ("FEADER",),
+    "femp": ("FEMP",),
+    "altres fons europeus": ("OFE",),
 }
 
 #: ``tipus_tramitacio`` → código CODICE (``shared.procedimientos.TRAMITACIONES``).
@@ -237,6 +254,16 @@ def _date(record: dict[str, object], concept: str) -> str | None:
 
 def _number(record: dict[str, object], concept: str) -> float | None:
     return _a_numero(_text(record, concept))
+
+
+def _fondos(record: dict[str, object]) -> str | None:
+    """Los fondos europeos de la fila, en códigos CODICE; ``None`` si no dice ninguno."""
+    siglas = [
+        valor.partition("(")[0].strip().casefold()
+        for valor in (_text(record, "fondos") or "").split("||")
+    ]
+    programas = [codigo for sigla in siglas for codigo in _FONDOS_UE.get(sigla, ())]
+    return en_csv([CON_FONDOS_UE, *programas]) if programas else None
 
 
 def _a_numero(value: str | None) -> float | None:
@@ -837,6 +864,7 @@ class PscpConnector:
             ),
             procedimiento=codigo_procedimiento(_text(record, "procedimiento")),
             tramitacion=_TRAMITACION.get((_text(record, "tramitacion") or "").casefold()),
+            fondos_codigos=_fondos(record),
             **_vigencia(record),
             fuente=SOURCE_ID,
         )
@@ -955,12 +983,15 @@ class PscpConnector:
         pública del anuncio de cada expediente sí
         (``scraper.documentos_plataforma.completar_documentos_pscp``).
         No depende del lote del run sino de la BD: así cubre también lo que se
-        ingirió antes de que existiera este paso.
+        ingirió antes de que existiera este paso. Al final, quién se presentó a
+        los ya adjudicados (``scraper.actas_plataforma``).
         """
+        from scraper.actas_plataforma import completar_actas
         from scraper.documentos_plataforma import completar_documentos_pscp
 
         resumen = completar_documentos_pscp(presupuesto_s=PRESUPUESTO_DOCUMENTOS_S)
         log.info("pscp_documentos_completados", **resumen.as_dict())
+        completar_actas("pscp")
 
     # ── cursor ───────────────────────────────────────────────────────────
 

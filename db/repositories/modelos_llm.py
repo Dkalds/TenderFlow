@@ -33,7 +33,8 @@ class Evaluacion:
 class ModeloEvaluado(Evaluacion):
     evaluado_at: datetime
     titular_desde: datetime | None = None
-    #: La mejor medida que ha tenido un titular de esta tarea.
+    #: La mejor medida que ha tenido un titular de esta tarea, desde que se puntúa así; 0 si
+    #: aún no hay ninguna.
     referencia: float | None = None
 
 
@@ -133,7 +134,9 @@ def casos_fichas(*, limite: int) -> list[tuple[str, list[float]]]:
             "WHERE EXISTS ("
             "  SELECT 1 FROM documentos d WHERE d.licitacion_id = k.licitacion_id "
             "  AND d.tipo = 'legal' AND d.status = 'extracted' AND d.retirado_at IS NULL"
-            ") GROUP BY k.licitacion_id "
+            # Uno dividido puede publicar sus criterios sin decir de qué lote son.
+            ") AND NOT EXISTS (SELECT 1 FROM lotes l WHERE l.licitacion_id = k.licitacion_id) "
+            "GROUP BY k.licitacion_id "
             "HAVING count(*) >= 2 AND count(k.peso_pct) = count(*) "
             "AND count(k.lote_numero) = 0 AND count(k.padre_orden) = 0 "
             "AND sum(k.peso_pct) BETWEEN 99 AND 101 "

@@ -1,7 +1,8 @@
 """El texto fijo de los documentos administrativos del kit (CU-46).
 
-Aquí está **todo** lo que dicen el DEUC, la declaración responsable y la oferta
-económica que descarga el licitador, para que se pueda revisar de una lectura.
+Aquí está **todo** lo que dicen el DEUC, la declaración responsable, la oferta
+económica y la solicitud de acceso al expediente que descarga el licitador, para
+que se pueda revisar de una lectura.
 Nada lo redacta un modelo (D33): son estas frases y los datos de la empresa.
 
 Tres reglas:
@@ -24,6 +25,8 @@ Fuentes, consultadas el 2026-12-27:
   71, 75.2, 139.4, 140.1, 141.1 y 159.4.c, texto consolidado con la última
   actualización publicada el 21/11/2026,
   https://www.boe.es/buscar/act.php?id=BOE-A-2017-12902.
+* **Solicitud de acceso al expediente**: LCSP, artículo 52, y Ley 39/2015, artículo
+  53.1.a, textos consolidados consultados el 2027-01-02.
 
 Quien cambie un título o un enunciado lo hace contra esas fuentes y pone la fecha.
 """
@@ -40,13 +43,23 @@ from pydantic import BaseModel, ConfigDict
 from db.repositories.organization_capabilities import Certificacion, PerfilCapacidad
 from services.docx_minimo import hueco, parrafo, tabla
 from services.kit_presentacion import TipoPlantilla
-from shared.dto import DatosLicitador
+from shared.dto import DatosLicitador, RecursoAdjudicacion
+from shared.identidad_placsp import expediente_natural
 from shared.numeric import formatear_euros
 
 NOMBRE_PLANTILLA: dict[TipoPlantilla, str] = {
     "deuc": "Documento Europeo Único de Contratación (DEUC)",
     "declaracion_responsable": "Declaración responsable",
     "oferta_economica": "Oferta económica",
+}
+#: Los del kit y el escrito que se presenta después de perder: no lo pide ningún
+#: pliego, así que no es una plantilla del kit.
+TipoDocumento = Literal[TipoPlantilla, "acceso_expediente"]
+NOMBRE_DOCUMENTO: dict[TipoDocumento, str] = {
+    "deuc": NOMBRE_PLANTILLA["deuc"],
+    "declaracion_responsable": NOMBRE_PLANTILLA["declaracion_responsable"],
+    "oferta_economica": NOMBRE_PLANTILLA["oferta_economica"],
+    "acceso_expediente": "Solicitud de acceso al expediente",
 }
 
 #: Dónde se arregla un hueco: en los datos de la organización, en su perfil de
@@ -84,6 +97,8 @@ class DatosDocumento:
     solvencia_economica: list[str] = field(default_factory=list)
     solvencia_tecnica: list[str] = field(default_factory=list)
     certificaciones_exigidas: list[str] = field(default_factory=list)
+    #: Solo para pedir el expediente: de qué recurso sale el derecho a verlo.
+    recurso: RecursoAdjudicacion | None = None
 
 
 @dataclass
@@ -118,6 +133,11 @@ _SI_NO = "☐ Sí / ☐ No"
 _AVISO = (
     "Lo que va en este formato es guía: bórralo antes de presentar. Lo resaltado en amarillo "
     "falta por completar. Si el pliego trae su propio modelo, usa el del pliego."
+)
+_AVISO_ACCESO = (
+    "Lo que va en este formato es guía: bórralo antes de presentar. Lo resaltado en amarillo "
+    "falta por completar. Preséntalo en el registro o la sede electrónica del órgano: Outvey no lo "
+    "envía."
 )
 _AVISO_DEUC = (
     "Sigue el formulario normalizado del DEUC (anexo 2 del Reglamento de Ejecución (UE) 2016/7), "
@@ -622,10 +642,10 @@ def _firma(doc: Redaccion, datos: DatosDocumento) -> None:
     doc.p(doc.dato(datos.licitador.firmante_cargo, "cargo de quien firma", "organizacion"))
 
 
-def _encabezado(doc: Redaccion, plantilla: TipoPlantilla, datos: DatosDocumento) -> None:
-    doc.p(NOMBRE_PLANTILLA[plantilla], "Title")
+def _encabezado(doc: Redaccion, plantilla: TipoDocumento, datos: DatosDocumento) -> None:
+    doc.p(NOMBRE_DOCUMENTO[plantilla], "Title")
     doc.p(datos.titulo, "Subtitle")
-    doc.guia(_AVISO)
+    doc.guia(_AVISO_ACCESO if plantilla == "acceso_expediente" else _AVISO)
 
 
 # ── DEUC ─────────────────────────────────────────────────────────────────────
@@ -1034,7 +1054,7 @@ def _comparecencia(doc: Redaccion, datos: DatosDocumento) -> str:
     """Quién firma, por quién y para qué contrato."""
     licitador = datos.licitador
     razon_social, nif = _identidad(doc, datos)
-    contrato = f"«{datos.titulo}», expediente {datos.licitacion_id}"
+    contrato = f"«{datos.titulo}», expediente {expediente_natural(datos.licitacion_id)}"
     if datos.lote:
         contrato += f", {datos.lote}"
     return (
@@ -1115,7 +1135,69 @@ def _oferta_economica(doc: Redaccion, datos: DatosDocumento) -> None:
     _firma(doc, datos)
 
 
-def redactar(plantilla: TipoPlantilla, datos: DatosDocumento) -> Redaccion:
+_LCSP_52 = "artículo 52 de la Ley 9/2017, de 8 de noviembre, de Contratos del Sector Público"
+_LPAC_53 = (
+    "artículo 53.1.a de la Ley 39/2015, de 1 de octubre, del Procedimiento Administrativo Común de "
+    "las Administraciones Públicas"
+)
+
+
+def _acceso_expediente(doc: Redaccion, datos: DatosDocumento) -> None:
+    """Pedir ver el expediente antes de decidir si se recurre la adjudicación."""
+    recurso = datos.recurso
+    especial = recurso is not None and recurso.clase == "especial"
+    # Sin saber si cabe el recurso especial, se pide por las dos vías.
+    solo_interesado = recurso is not None and recurso.clase in ("ordinario", "foral")
+    fecha = (
+        _fecha(recurso.notificada_el)
+        if recurso is not None and recurso.notificada_el is not None
+        else doc.falta("fecha de la notificación de la adjudicación", "oportunidad")
+    )
+    doc.p(f"A: {doc.dato(datos.organo, 'órgano de contratación')}")
+    doc.p(_comparecencia(doc, datos))
+    doc.p("EXPONE", "Heading2")
+    doc.p("Que la empresa a la que representa presentó oferta en este procedimiento.")
+    doc.p(f"Que el {fecha} se le notificó la adjudicación del contrato a otra empresa.")
+    doc.p(
+        "Que necesita examinar el expediente para valorar si interpone "
+        + ("el recurso especial en materia de contratación." if especial else "recurso.")
+    )
+    doc.p("SOLICITA", "Heading2")
+    base = _LPAC_53 if solo_interesado else _LCSP_52
+    if not solo_interesado and not especial:
+        base += f", y del {_LPAC_53}"
+    plazo = (
+        "" if solo_interesado else ", en los cinco días hábiles siguientes a recibir esta solicitud"
+    )
+    doc.p(
+        f"Al amparo del {base}, que se le dé acceso al expediente de contratación{plazo}, y copia "
+        "de los documentos que contiene, en particular:"
+    )
+    for documento in _DEL_EXPEDIENTE:
+        doc.p(f"- {documento}")
+    doc.p(
+        "Dirección de correo electrónico para responder a esta solicitud: "
+        f"{doc.dato(datos.licitador.email, 'correo electrónico', 'organizacion')}."
+    )
+    doc.guia(
+        "Borra los documentos que no te interesen. El órgano puede no enseñarte lo que otra empresa "
+        "haya declarado confidencial. Pedir el expediente no para el plazo para recurrir: "
+        "preséntalo cuanto antes."
+    )
+    _firma(doc, datos)
+
+
+#: Lo que hace falta para saber por qué no se ganó.
+_DEL_EXPEDIENTE = (
+    "Las actas de la mesa de contratación.",
+    "Los informes de valoración de las ofertas, con las puntuaciones de cada criterio.",
+    "La oferta de la empresa adjudicataria, salvo lo que haya declarado confidencial.",
+    "La justificación de las ofertas anormalmente bajas y su informe, si los hubo.",
+    "La resolución de adjudicación.",
+)
+
+
+def redactar(plantilla: TipoDocumento, datos: DatosDocumento) -> Redaccion:
     """El documento con sus huecos marcados y la lista de lo que falta."""
     doc = Redaccion()
     _encabezado(doc, plantilla, datos)
@@ -1123,6 +1205,8 @@ def redactar(plantilla: TipoPlantilla, datos: DatosDocumento) -> Redaccion:
         _deuc(doc, datos)
     elif plantilla == "declaracion_responsable":
         _declaracion_responsable(doc, datos)
+    elif plantilla == "acceso_expediente":
+        _acceso_expediente(doc, datos)
     else:
         _oferta_economica(doc, datos)
     return doc

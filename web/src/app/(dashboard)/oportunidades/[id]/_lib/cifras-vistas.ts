@@ -6,7 +6,7 @@
  */
 import { duracionLegible } from "@/components/ficha/ficha-fechas";
 import { statusLabel } from "@/components/pursuits/pursuit-presenters";
-import { faltaPresentar, type Pursuit, type PursuitStatus } from "@/hooks/use-pursuits";
+import { faltaPresentar, type Pursuit } from "@/hooks/use-pursuits";
 import { formatCompactCurrency } from "@/lib/utils";
 import type { Vista } from "./vistas";
 
@@ -18,12 +18,6 @@ export interface CifraVista {
   /** Queda algo por hacer ahí. */
   falta: boolean;
 }
-
-/** El nombre de la fase cabe en una pestaña de móvil. */
-const FASE_CORTA: Partial<Record<PursuitStatus, string>> = {
-  qualifying: "Cualificando",
-  preparing: "Preparando",
-};
 
 export function cifrasDeVistas({
   pursuit,
@@ -37,13 +31,13 @@ export function cifrasDeVistas({
   licitacion?: { duracion_valor?: number | null; duracion_unidad?: string | null };
 }): Record<Vista, CifraVista | null> {
   const abierta = faltaPresentar(pursuit.status);
-  const fase = FASE_CORTA[pursuit.status] ?? statusLabel(pursuit.status);
+  const fase = statusLabel(pursuit.status);
   const duracion = duracionLegible(licitacion?.duracion_valor, licitacion?.duracion_unidad);
   const oferta = pursuit.offer_price_eur;
   return {
     resumen: {
       corta: fase,
-      larga: statusLabel(pursuit.status),
+      larga: fase,
       falta: pursuit.status === "go_no_go" && pursuit.decision === "pending",
     },
     encaje: contraste?.requisitos_extraidos

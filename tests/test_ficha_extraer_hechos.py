@@ -308,7 +308,7 @@ def test_de_una_que_pasa_de_100_se_quita_el_total_de_cada_bloque(leidos: str, qu
         )
         for x in leidos.split()
     ]
-    assert [c.name for c in fs._sin_totales(criterios)] == quedan.split()
+    assert [c.name for c in fs.sin_totales(criterios)] == quedan.split()
 
 
 @pytest.mark.parametrize("lotes", [1, 2])

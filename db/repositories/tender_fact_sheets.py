@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
@@ -709,11 +709,14 @@ class TenderFactSheetsRepository:
         return {str(lic): json.loads(lista) for lic, lista in filas}
 
     def hechos_de_plazo(
-        self, licitacion_ids: Sequence[str]
+        self,
+        licitacion_ids: Sequence[str],
+        *,
+        lista: Literal["critical_deadlines", "extensions"] = "critical_deadlines",
     ) -> dict[str, tuple[list[object], frozenset[int]]]:
-        """``licitacion_id -> (critical_deadlines, documentos retirados)`` en una lectura.
+        """``licitacion_id -> (esa lista de la ficha, documentos retirados)`` en una lectura.
 
-        Solo la lista de plazos y no la ficha entera: la agenda la pide para
+        Solo los plazos, o las prórrogas, y no la ficha entera: la agenda la pide para
         todas las oportunidades abiertas a la vez. Los documentos que la fuente
         retiró (v194) van con ella porque lo que solo se apoya en ellos ya no
         es del pliego vigente, aunque la ficha aún no se haya rehecho.
@@ -722,18 +725,19 @@ class TenderFactSheetsRepository:
             return {}
         with connect_read() as c:
             filas = c.execute(
-                "SELECT tf.licitacion_id, (f.datos -> 'critical_deadlines')::text, "
+                "SELECT tf.licitacion_id, f.hechos::text, "
                 "  ARRAY(SELECT d.id FROM documentos d "
                 "         WHERE d.licitacion_id = tf.licitacion_id AND d.retirado_at IS NOT NULL) "
                 "FROM tender_fact_sheets tf "
-                "CROSS JOIN LATERAL (SELECT NULLIF(tf.data_json, '')::jsonb AS datos) f "
+                "CROSS JOIN LATERAL "
+                "  (SELECT NULLIF(tf.data_json, '')::jsonb -> %s::text AS hechos) f "
                 f"WHERE tf.licitacion_id = ANY(%s) AND tf.status {FICHA_VISIBLE_SQL} "
-                "  AND jsonb_typeof(f.datos -> 'critical_deadlines') = 'array'",
-                (list(licitacion_ids),),
+                "  AND jsonb_typeof(f.hechos) = 'array'",
+                (lista, list(licitacion_ids)),
             ).fetchall()
         return {
-            str(lic): (json.loads(plazos), frozenset(int(i) for i in retirados))
-            for lic, plazos, retirados in filas
+            str(lic): (json.loads(hechos), frozenset(int(i) for i in retirados))
+            for lic, hechos, retirados in filas
         }
 
     def upsert(

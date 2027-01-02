@@ -62,7 +62,7 @@ export function estadoDeFila(
   const status: PursuitStatus | null | undefined = item.status;
   if (!status) return null;
   const pendiente = sinDecidir(item) && !sinColetilla;
-  if (status === "go_no_go") return pendiente ? "Pendiente de Go/No-Go" : "En decisión";
+  if (status === "go_no_go") return pendiente ? "Decisión pendiente" : "En decisión";
   return pendiente ? `${statusLabel(status)}, sin decidir` : statusLabel(status);
 }
 
@@ -109,6 +109,8 @@ export function tipoDeFecha(item: PipelineAgendaItem): string {
       return "Ventana de relicitación";
     case "hito_pliego":
       return "Plazo del pliego";
+    case "plazo_legal":
+      return "Plazo legal";
     default:
       // `due_kind` es opcional en el contrato (los clientes viejos construyen
       // items sin él): se cae al `kind`, que siempre viene.

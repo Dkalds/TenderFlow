@@ -31,7 +31,7 @@ export function RevisaCorreo({ login }: { login: LoginForm }) {
         elegirás la contraseña con la que vas a entrar.
       </Aviso>
 
-      {error && <AvisoError id="login-error" texto={error} accion={login.errorAccion} />}
+      {error && <AvisoError id="login-error" texto={error} accion={login.errorAccion} enVuelo={loading} />}
 
       <p className="text-muted-foreground text-tf-meta leading-relaxed">
         Si no te llega en unos minutos, mira en la carpeta de correo no deseado o pide otro enlace. Solo vale el último

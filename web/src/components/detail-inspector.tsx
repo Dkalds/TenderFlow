@@ -6,9 +6,9 @@ import { AvisoSinPerfil } from "@/components/aviso-sin-perfil";
 import { CompetenciaEsperadaBlock } from "@/components/competencia-esperada";
 import { DocumentosBlock } from "@/components/documentos-block";
 import { TecnologiasBlock } from "@/components/tecnologias-block";
-import { PrediccionBajaBlock } from "@/components/prediccion-baja";
+import { ANCLA_COMPARABLES } from "@/components/bajas-comparables";
+import { FichaPrecio } from "@/components/prediccion-baja";
 import { CambiosPliego } from "@/components/pliego/cambios-pliego";
-import { SimuladorPuntuacion } from "@/components/pliego/simulador-puntuacion";
 import { GuionOfertaPanel } from "@/components/pliego/guion-oferta";
 import { PanelTabs, SectionTitle, panelDePestana } from "@/components/console/panel";
 import { FichaAcciones, FichaAvisos, FichaCota, FichaEstado, FichaOrgano } from "@/components/ficha/ficha-cabecera";
@@ -16,6 +16,7 @@ import { FichaCifras } from "@/components/ficha/ficha-cifras";
 import { FichaCampos } from "@/components/ficha/ficha-campos";
 import { FichaCumplo } from "@/components/ficha/ficha-cumplo";
 import { FichaAdjudicatarios } from "@/components/ficha/ficha-adjudicatarios";
+import { FichaLicitadores } from "@/components/ficha/ficha-licitadores";
 import { FichaHistorialPropio } from "@/components/ficha/ficha-historial-propio";
 import { FichaMarco } from "@/components/ficha/ficha-marco";
 import { FichaModificaciones } from "@/components/ficha/ficha-modificaciones";
@@ -54,7 +55,7 @@ import { cn } from "@/lib/utils";
  *   cuál mirar.
  * - **Guion**: qué cubrir en la oferta técnica, criterio a criterio.
  * - **Competencia**: contra cuántos y contra quién, tu historial con el órgano,
- *   la baja esperada, el simulador y los expedientes parecidos.
+ *   a cuánto bajaron los parecidos, el simulador y los expedientes parecidos.
  * - **Documentos**: los ficheros y qué cambió en ellos.
  *
  * Todo el contenido se desplaza en una sola caja y las pestañas se quedan
@@ -120,6 +121,16 @@ export function DetailInspector({
     });
   };
 
+  // Dentro de Competencia, hasta el bloque: no es lo primero de la pestaña.
+  const verBajas = () => {
+    setTab("competencia");
+    requestAnimationFrame(() => {
+      const bloque = panel.current?.querySelector<HTMLElement>(`#${ANCLA_COMPARABLES}`);
+      bloque?.scrollIntoView({ block: "start" });
+      bloque?.focus({ preventScroll: true });
+    });
+  };
+
   return (
     <aside aria-label="Ficha de la licitación" className="bg-card flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="border-divider flex flex-none items-center gap-2 border-b px-4 py-2">
@@ -171,7 +182,7 @@ export function DetailInspector({
             <FichaCota licitacion={l} />
           </div>
           <FichaAcciones licitacion={l} onGuion={() => irA("guion", true)} />
-          <FichaCifras licitacion={l} columnas={2} />
+          <FichaCifras licitacion={l} columnas={2} onBajas={verBajas} />
           <AvisoSinPerfil signals={l.score_signals} />
           <FichaAvisos flags={l.risk_flags} />
         </div>
@@ -197,6 +208,7 @@ export function DetailInspector({
           {tab === "resumen" && (
             <Secciones>
               <FichaAdjudicatarios licitacion={l} />
+              <FichaLicitadores licitacion={l} />
               <FichaPuntuacion licitacion={l} />
               <FichaCronologia licitacion={l} />
               {/* Sin modificaciones publicadas ni dato del órgano no pinta nada. */}
@@ -232,16 +244,11 @@ export function DetailInspector({
                   admitidos: va antes que la estimación, como en la ficha
                   completa. En un expediente corriente no pinta nada. */}
               <FichaMarco licitacion={l} variante="inspector" />
-              {/* Contra cuántos y contra quién, antes de la baja esperada y del
-                  simulador: es el contexto con el que se leen los dos. */}
+              {/* Contra cuántos y contra quién, antes del precio: es el contexto
+                  con el que se lee. */}
               <CompetenciaEsperadaBlock licitacionId={l.id_externo} />
               <FichaHistorialPropio licitacionId={l.id_externo} />
-              <div className={SIN_MARGEN_PROPIO}>
-                <PrediccionBajaBlock licitacionId={l.id_externo} />
-              </div>
-              {/* F2.2 — junto a la baja esperada: es con esa baja con la que se
-                  mide el rival, y el simulador la ofrece como referencia. */}
-              <SimuladorPuntuacion licitacionId={l.id_externo} />
+              <FichaPrecio licitacionId={l.id_externo} />
               {/* Qué más se compra parecido, de cualquier órgano: el contexto
                   del precio, después de las cifras que lo deciden. */}
               <FichaSimilares licitacionId={l.id_externo} importe={l.importe} />

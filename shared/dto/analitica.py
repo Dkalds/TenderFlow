@@ -265,11 +265,29 @@ class CompetitiveCompanyActaCriterioDTO(BaseModel):
     )
 
 
-class CompetitiveCompanyActaScoresDTO(BaseModel):
-    """Dónde puntúa la empresa según las actas de la mesa leídas (v170).
+class CompetitiveCompanyPerdidaDTO(BaseModel):
+    """Un lote al que la empresa se presentó y que se adjudicó a otra."""
 
-    Sobre todas las actas leídas en que figura, sin los filtros del dossier: hoy
-    solo se leen las de expedientes adjudicados que alguna organización sigue.
+    licitacion_id: str
+    titulo: str | None = None
+    organo: str | None = None
+    lote_numero: str | None = None
+    fecha_adjudicacion: str | None = None
+    ganadoras: list[str] = Field(min_length=1, description="A quién se adjudicó, como se publicó.")
+    oferta: float | None = Field(
+        default=None, description="Lo que ofertó, sin IVA; nulo si el acta no lo dice."
+    )
+    importe_adjudicado: float | None = Field(
+        default=None, description="Por cuánto se adjudicó; nulo si hay varias ganadoras."
+    )
+    excluida: bool = False
+
+
+class CompetitiveCompanyActaScoresDTO(BaseModel):
+    """Dónde puntúa la empresa y qué pierde según las actas de la mesa leídas (v170).
+
+    Sobre todas las actas leídas en que figura, sin los filtros del dossier. No son
+    todas las que hay: unas plataformas no las publican o no dejan descargarlas.
     """
 
     actas: int = Field(ge=0, description="Actas (expediente y lote) en que figura.")
@@ -277,6 +295,9 @@ class CompetitiveCompanyActaScoresDTO(BaseModel):
     precio: CompetitiveCompanyActaCriterioDTO
     tecnica: CompetitiveCompanyActaCriterioDTO
     min_actas: int = Field(ge=1, description="Actas mínimas para publicar una media.")
+    ultimas_perdidas: list[CompetitiveCompanyPerdidaDTO] = Field(
+        default_factory=list, description="Las últimas a las que se presentó y no ganó."
+    )
 
 
 class CompetitiveCompanyProfileDTO(BaseModel):

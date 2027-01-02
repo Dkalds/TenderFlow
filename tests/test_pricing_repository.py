@@ -90,6 +90,21 @@ def test_cada_precio_se_compara_con_su_presupuesto(adjudicados, lote, presupuest
     assert _historia() == [("PRICE", pytest.approx(presupuesto), pytest.approx(adjudicado))]
 
 
+def test_cada_fila_dice_que_contrato_es_y_como_se_llama():
+    _sembrar("PRICE", 18_000.0, lote=20_000.0)
+    _sembrar("SIN-LOTES", 80_000.0)
+
+    filas = PricingRepository().load_history()
+
+    assert {f["licitacion_id"]: f["lote_numero"] for f in filas} == {
+        "PRICE": "1",
+        "SIN-LOTES": None,
+    }
+    assert PricingRepository().nombres(["PRICE", "NO-ESTA"]) == {
+        "PRICE": ("Expediente PRICE", "Ministerio X")
+    }
+
+
 @pytest.mark.parametrize("importe_tipo", ["con_iva", "desconocido", None])
 def test_un_lote_sin_base_sin_iva_acreditada_no_entra(importe_tipo):
     """Ni entra ni cae al presupuesto del expediente (ADR-032)."""

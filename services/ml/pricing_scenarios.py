@@ -36,6 +36,7 @@ from shared.tender_facts import RateCardFact
 
 _MIN_INDICATIVE_N = 8
 _MIN_ROBUST_N = 30
+_MAX_COMPARABLES = 20
 
 #: Cuánto histórico entra: la ventana con la que se comprobaron las probabilidades.
 VENTANA_MESES = 24
@@ -150,6 +151,20 @@ class EscenarioCompetencia(BaseModel):
     scenarios: list[PriceScenario] = Field(default_factory=list)
 
 
+class ContratoComparable(BaseModel):
+    """Uno de los contratos de la cohorte: lo que se cuenta se puede abrir."""
+
+    licitacion_id: str
+    titulo: str | None = None
+    organo_contratacion: str | None = None
+    #: ``lotes.numero`` cuando lo adjudicado fue un lote y no el expediente.
+    lote_numero: str | None = None
+    #: El presupuesto con el que se compara, sin IVA: el del lote o el del expediente.
+    presupuesto_eur: float
+    discount: float
+    fecha_adjudicacion: str | None = None
+
+
 BaseImporte = Literal["sin_iva", "con_iva", "desconocido"]
 
 _METHODOLOGY_EXPEDIENTE = "Distribución empírica de bajas en adjudicaciones comparables observadas."
@@ -197,6 +212,9 @@ class PriceScenariosResult(BaseModel):
     #: ADITIVO. ``None`` donde no está comprobada; ``sin_probabilidad`` dice por qué.
     probabilidad_competencia: ProbabilidadCompetencia | None = None
     sin_probabilidad: str | None = None
+    #: ADITIVO. Los contratos de ``distribution``, del más reciente al más antiguo y 20
+    #: como mucho: con ``distribution.n`` se sabe cuántos faltan.
+    comparables: list[ContratoComparable] = Field(default_factory=list)
 
 
 class PricingDataSource(Protocol):
@@ -205,6 +223,8 @@ class PricingDataSource(Protocol):
     def get_lote_target(self, licitacion_id: str, lote_id: int) -> dict[str, Any] | None: ...
 
     def load_history(self) -> list[dict[str, Any]]: ...
+
+    def nombres(self, ids: list[str]) -> dict[str, tuple[str | None, str | None]]: ...
 
 
 class _HistoryRow(NamedTuple):
@@ -217,6 +237,9 @@ class _HistoryRow(NamedTuple):
     competition_band: Banda | None
     discount: float
     negociado: bool
+    licitacion_id: str
+    lote_numero: str | None
+    fecha: str
 
 
 def _cpv4(value: object) -> str:
@@ -259,13 +282,16 @@ def _normalise_history(rows: list[dict[str, Any]]) -> list[_HistoryRow]:
                 competition_band=_competition_band(row.get("n_ofertas_recibidas")),
                 discount=discount,
                 negociado=row.get("procedimiento") == NEGOCIADO_SIN_PUBLICIDAD,
+                licitacion_id=str(row.get("licitacion_id") or ""),
+                lote_numero=row.get("lote_numero"),
+                fecha=str(row.get("fecha_adjudicacion") or "")[:10],
             )
         )
     return result
 
 
 #: El histórico comparable, igual para cualquier expediente: solo cambia con la
-#: ingesta. Son menos de 20.000 filas (2 MB), así que el proceso las conserva en
+#: ingesta. Son menos de 20.000 filas (5 MB), así que el proceso las conserva en
 #: memoria hasta la señal de la siguiente en vez de releerlas en cada ficha.
 HISTORICO = Precalculo(
     "pr_historico_sin_iva",
@@ -527,6 +553,31 @@ def _precios(cohort: list[_HistoryRow], amount: float, tarifas: list[RateCardFac
     }
 
 
+def _comparables(cohort: list[_HistoryRow], repo: PricingDataSource) -> list[ContratoComparable]:
+    """Los más recientes de la cohorte, con su nombre."""
+    recientes = sorted(
+        (row for row in cohort if row.licitacion_id),
+        key=lambda row: (row.fecha, row.licitacion_id, row.lote_numero or ""),
+        reverse=True,
+    )[:_MAX_COMPARABLES]
+    nombres = repo.nombres(sorted({row.licitacion_id for row in recientes})) if recientes else {}
+    salida: list[ContratoComparable] = []
+    for row in recientes:
+        titulo, organo = nombres.get(row.licitacion_id, (None, None))
+        salida.append(
+            ContratoComparable(
+                licitacion_id=row.licitacion_id,
+                titulo=titulo,
+                organo_contratacion=organo,
+                lote_numero=row.lote_numero,
+                presupuesto_eur=row.tender_amount,
+                discount=round(row.discount, 4),
+                fecha_adjudicacion=row.fecha or None,
+            )
+        )
+    return salida
+
+
 def probabilidad_competencia(
     licitacion_id: str,
 ) -> tuple[ProbabilidadCompetencia | None, str | None]:
@@ -576,7 +627,12 @@ def get_price_scenarios(
             return None
         ambito = _ambito_lote(lote)
 
-    history = _historico(repository, negociado=ambito.negociado)
+    # Un expediente ya adjudicado no es su propio comparable.
+    history = [
+        fila
+        for fila in _historico(repository, negociado=ambito.negociado)
+        if fila.licitacion_id != licitacion_id
+    ]
     probabilidad, sin_probabilidad = _probabilidad_de(ambito, history)
     base: dict[str, Any] = {
         "licitacion_id": licitacion_id,
@@ -603,8 +659,10 @@ def get_price_scenarios(
     # no se leen siquiera: ver el comentario de ``_ambito_lote``.
     tarifas = _tarifas_del_pliego(licitacion_id) if ambito.lote_id is None else []
     por_competencia: list[EscenarioCompetencia] = []
+    de_cada_banda: dict[Banda, list[_HistoryRow]] = {}
     for banda in _BANDAS:
         cohort, dimensions = _cohorte_de_banda(history, cpv4=cpv4, banda=banda)
+        de_cada_banda[banda] = cohort
         precios = _precios(cohort, amount, tarifas)
         por_competencia.append(EscenarioCompetencia(banda=banda, cohort=dimensions, **precios))
 
@@ -613,7 +671,7 @@ def get_price_scenarios(
     esperada = _competition_band(expected_competition)
     elegido = next((e for e in por_competencia if e.banda == esperada and e.scenarios), None)
     if elegido is not None:
-        dimensions = elegido.cohort
+        cohort, dimensions = de_cada_banda[elegido.banda], elegido.cohort
         precios = {
             "sample_quality": elegido.sample_quality,
             "distribution": elegido.distribution,
@@ -632,6 +690,7 @@ def get_price_scenarios(
         tender_amount_eur=amount,
         cohort=dimensions,
         por_competencia=por_competencia,
+        comparables=_comparables(cohort, repo),
         **precios,
         **base,
     )

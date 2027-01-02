@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from itertools import count
+from pathlib import Path
 from typing import ClassVar
 from unittest.mock import patch
 
@@ -257,11 +258,15 @@ def test_cada_reproceso_registrado_corre_hasta_terminar(db, reproceso: Reproceso
     """El trozo real, contra el esquema real, sin nada que corregir.
 
     Los dos mensuales descargan un ZIP por trozo: con la BD vacía salen por
-    ``objetivo == 0`` antes de descargar nada.
+    ``objetivo == 0`` antes de descargar nada. El de Hacienda lee siempre su libro.
     """
     # Con el que tiene que ir antes, si lo hay.
     registro = tuple(r for r in REPROCESOS if r.nombre in (reproceso.despues_de, reproceso.nombre))
-    with patch("scheduler.reprocesos.notify"):
+    libro = Path(__file__).parent / "fixtures" / "hacienda" / "pmp-2026-10.xlsx"
+    with (
+        patch("scheduler.reprocesos.notify"),
+        patch("scraper.pago_administraciones.descargar", return_value=libro.read_bytes()),
+    ):
         assert _correr(registro, rehacer=reproceso.nombre, carril=reproceso.carril)
     fila = db.get_cursor(f"reproceso_{reproceso.nombre}")
     assert (fila["last_modified"], fila["etag"]) == (str(reproceso.version), None)

@@ -7,12 +7,9 @@ import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { prediccionKeys } from "@/lib/query-keys";
 
 /**
- * Intervalo de baja esperada (p10/p50/p90) del batch nocturno.
- *
- * Hook compartido desde que el simulador de puntuación (F2.2) usa el p90 como
- * baja del rival: el bloque de predicción y el simulador piden el mismo dato,
- * y la regla de `query-keys.ts` es que lo que se comparte es el hook, no sólo
- * la clave. El 404 (sin predicción ni adjudicación) no se reintenta.
+ * Intervalo estimado de baja (p10/p50/p90) del batch nocturno, y la baja real de
+ * lo ya adjudicado. `p50_fiable` dice si la mediana merece enseñarse como cifra.
+ * El 404 (sin predicción ni adjudicación) no se reintenta.
  */
 export function usePrediccionBaja(licitacionId: string) {
   return useQuery<PrediccionBajaResult>({

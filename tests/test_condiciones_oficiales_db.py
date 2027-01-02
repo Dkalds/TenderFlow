@@ -216,6 +216,7 @@ def test_el_repositorio_sin_filas_devuelve_listas_vacias(db: Any) -> None:
         "fecha_publicacion": None,
         "nuts_code": None,
         "tipos_anuncio": None,
+        "fondos_codigos": None,
     }
 
 

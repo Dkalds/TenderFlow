@@ -84,13 +84,22 @@ export function useSeguimiento(tipo: TipoSeguible, kind: FollowKind = "seguir"):
 
   const datosFavoritos = favoritos.data;
   const idsEmpresas = empresas.watchedIds;
+  // Las otras dos fuentes se adelantan en su `onMutate`.
+  const empresaEnVuelo = alternarEmpresa.isPending ? alternarEmpresa.variables : undefined;
   const datosFollows = follows.data;
 
   const ids = useMemo(() => {
     if (fuente === "favoritos") return new Set((datosFavoritos ?? []).map((f) => f.id_externo));
-    if (fuente === "empresas") return new Set([...idsEmpresas].map(String));
+    if (fuente === "empresas") {
+      const seguidas = new Set([...idsEmpresas].map(String));
+      for (const id of empresaEnVuelo?.empresaIds ?? []) {
+        if (empresaEnVuelo?.watched) seguidas.delete(String(id));
+        else seguidas.add(String(id));
+      }
+      return seguidas;
+    }
     return new Set((datosFollows ?? []).map((f) => f.target_id));
-  }, [fuente, datosFavoritos, idsEmpresas, datosFollows]);
+  }, [fuente, datosFavoritos, idsEmpresas, empresaEnVuelo, datosFollows]);
 
   const sigue = useCallback((objetivo: string | readonly string[]) => lista(objetivo).some((id) => ids.has(id)), [ids]);
 

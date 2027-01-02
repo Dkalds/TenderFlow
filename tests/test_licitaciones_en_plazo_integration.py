@@ -20,7 +20,7 @@ from services.licitaciones_lista import DE_OTRAS_TABLAS
 from services.precalculo import filas_precalculadas
 from shared.dates import hoy_peninsular
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
-from tests.ml_comun import sembrar_prediccion
+from tests.ml_comun import registrar_version_de_baja, sembrar_prediccion
 from tests.recorridos import hecho, insertar, sembrar_ficha
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
@@ -229,6 +229,23 @@ def test_trae_las_columnas_de_las_otras_tablas(sesion: Sesion) -> None:
     assert len(cuerpo["grupos_cpv"]) == 2
 
 
+@pytest.mark.parametrize("con_cifra", [False, True])
+def test_la_baja_va_en_intervalo_mientras_la_mediana_no_valga_como_cifra(
+    sesion: Sesion, con_cifra: bool
+) -> None:
+    registrar_version_de_baja(con_cifra=con_cifra)
+    with connect() as c:
+        sembrar_prediccion(c, "HOY", p10=0.016, p50=0.1234, p90=0.184, version=1)
+        # La del baseline es la media del segmento: nunca va como cifra de este contrato.
+        sembrar_prediccion(c, "CERCA", p10=0.06, p50=0.1, p90=0.14, version=None)
+
+    hoy, cerca, _ = _items(sesion)
+
+    campos = ("baja_esperada_pct", "baja_desde_pct", "baja_hasta_pct")
+    assert [hoy[c] for c in campos] == ([12.3, None, None] if con_cifra else [12.3, 2, 18])
+    assert [cerca[c] for c in campos] == [10.0, 6, 14]
+
+
 def test_lo_que_no_se_publico_no_se_rellena(sesion: Sesion) -> None:
     insertar("documentos", licitacion_id="HOY", tipo="acta", uri="https://ejemplo.test/acta.pdf")
     insertar("documentos", licitacion_id="CERCA", tipo="legal", uri="https://ejemplo.test/a.pdf")
@@ -243,6 +260,8 @@ def test_lo_que_no_se_publico_no_se_rellena(sesion: Sesion) -> None:
         "peso_precio_pct",
         "garantia_definitiva_pct",
         "baja_esperada_pct",
+        "baja_desde_pct",
+        "baja_hasta_pct",
         "ofertas_esperadas",
         "ministerio",
         "sector",

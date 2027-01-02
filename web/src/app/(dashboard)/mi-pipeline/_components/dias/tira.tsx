@@ -45,7 +45,7 @@ function Hay({ hay, esHoy }: { hay: Recuento; esHoy: boolean }) {
       color: cn(CHIP, "bg-orilla text-sol-foreground"),
     },
     { n: hay.tarea, palabra: hay.tarea === 1 ? "tarea" : "tareas" },
-    { n: hay.plazo, palabra: hay.plazo === 1 ? "plazo" : "plazos", despues: "del pliego" },
+    { n: hay.plazo, palabra: hay.plazo === 1 ? "plazo" : "plazos" },
   ].filter(({ n }) => n > 0);
   if (cifras.length === 0) return <span className="sr-only">nada</span>;
   return (

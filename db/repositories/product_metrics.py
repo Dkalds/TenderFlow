@@ -105,7 +105,8 @@ class ProductMetricsRepository:
         Cuenta lo que alguien hizo con una oportunidad: de lo que el plan del
         piloto (§5) llama acción de valor, es lo que queda escrito. Un descarte
         del Radar no está en esa definición. ``checklist_evaluated`` queda fuera:
-        lo escribe la API al abrir la pestaña Decisión, y eso es una visita.
+        lo escribe la API al abrir la pestaña Decisión, y eso es una visita. Y
+        ``pursuit.imported``: una hoja de mil ofertas pasadas es una sola acción.
         """
         instante = instante_sql("pursuit_events", "created_at", "e", tipada=True)
         with connect_read() as conn:
@@ -114,7 +115,7 @@ class ProductMetricsRepository:
                 f"  SELECT e.organization_id, {instante} AT TIME ZONE 'Europe/Madrid' AS momento, "
                 "         COALESCE(u.is_admin, 0) = 1 AS de_administrador "
                 "    FROM pursuit_events e LEFT JOIN users u ON u.id = e.actor_user_id "
-                "   WHERE e.event_type <> 'checklist_evaluated') "
+                "   WHERE e.event_type NOT IN ('checklist_evaluated', 'pursuit.imported')) "
                 "SELECT organization_id, date_trunc('week', momento)::date AS semana, "
                 "  de_administrador, COUNT(*) AS acciones "
                 "FROM acciones WHERE momento >= %s GROUP BY 1, 2, 3",

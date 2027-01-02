@@ -47,6 +47,10 @@ class LlmSettings(BaseSettings):
     # criterios, y por encima de doce la pantalla deja de leerse (por eso
     # `generar_guion` también corta ahí).
     LLM_GUION_MAX_TOKENS: int = 2500
+    # Deja que «Revisar documento» mande al proveedor el texto de un adjunto propio,
+    # cuando la persona lo marca. Apagado: la política publicada dice que los documentos
+    # propios no van a un modelo, y cambiarla es del propietario (ADR-040 §C).
+    LLM_DOCUMENTOS_PROPIOS: bool = False
     # Vuelca además las etiquetas seguras a ml_feedback (source='llm_batch'),
     # que es lo que saca la licitación de la cola humana de active learning
     # (su query es un anti-join contra esa tabla). Independiente del flag de

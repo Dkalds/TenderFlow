@@ -93,6 +93,7 @@ export function DetalleEspacio({
             <DetalleInspectorPanel
               modo={pantalla.modo}
               licitacion={licitacion}
+              cargando={Boolean(detailId) && !error}
               onClose={pantalla.closeDetail}
               onExpandir={ficha.abrir}
             />

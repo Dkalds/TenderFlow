@@ -40,6 +40,19 @@ const activo = async (name: string) => {
   fireEvent.click(screen.getByRole("button", { name }));
 };
 
+describe("el límite de lotes del anuncio", TEST_LENTO, () => {
+  it.each([
+    [{ max_oferta: 2, max_adjudicacion: 1 }, "el anuncio solo deja presentarse a 2."],
+    [{ max_oferta: 5, max_adjudicacion: 1 }, "el anuncio deja ganar 1 como mucho."],
+    [{ max_adjudicacion: 1 }, "el anuncio deja ganar 1 como mucho."],
+  ])("con %j avisa de que hay abiertos más lotes", async (limites, tope) => {
+    montarFicha({ pursuit: { lote_numero: "1", limite_lotes: { abiertas: 3, ...limites } } });
+    expect(await screen.findByRole("note", undefined, DESCARGA)).toHaveTextContent(
+      `Tienes oportunidades abiertas para 3 lotes de este expediente y ${tope}`,
+    );
+  });
+});
+
 describe("las fases", TEST_LENTO, () => {
   it("marca la actual y dice de cuándo es cada una", async () => {
     montarFicha({ pursuit: { ...PREPARANDO, decision_at: "2026-10-02T10:00:00Z" } });
@@ -125,7 +138,10 @@ describe("lo que mueve la oportunidad", TEST_LENTO, () => {
   it("Go pide el motivo y la lleva a preparar la oferta", async () => {
     const { fetchMock } = montarFicha({ pursuit: { status: "go_no_go" } });
     await activo("Go");
+    // Con el botón apagado, qué falta.
+    expect(screen.getByText(/^Escribe el motivo para guardar\./)).toBeInTheDocument();
     escribir("Motivo de la decisión", "Encaja");
+    expect(screen.getByText("Pasa a «Preparando oferta».")).toBeInTheDocument();
     await pulsar("Guardar decisión");
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Decisión guardada"));
     // «Go» y «No-Go» se van con la decisión: el foco se queda en las acciones de la ficha.

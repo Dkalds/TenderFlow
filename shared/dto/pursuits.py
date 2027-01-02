@@ -109,7 +109,8 @@ PursuitWithdrawalReasonCode = Literal[
 # vea en qué (precio o técnica) y no solo a quién. Cada cifra lleva la página
 # del acta de la que sale (ADR-014: sin cita verificable no hay dato).
 
-#: ``pendiente`` es «hay acta y aún no se ha leído»; los otros cuatro son lo que
+#: ``pendiente`` es «aún no se ha leído», el acta o la ficha del portal del comprador que
+#: diría si la hay; ``sin_acta``, «se ha buscado y no está». Los otros cuatro son lo que
 #: dejó la lectura (``acta_extracciones.status``). Solo ``ok`` trae lotes.
 PuntuacionesEstado = Literal["pendiente", "ok", "sin_tabla", "sin_acta", "error"]
 
@@ -138,7 +139,12 @@ class FilaPuntuacion(BaseModel):
     #: Con lo que se identifica la fila al confirmarla (``FilaActaRef``).
     licitador_normalizado: str
     total: float | None
+    #: Importe ofertado, sin IVA. ``None``: no consta, o no se sabe si lleva IVA.
+    oferta: float | None
     excluida: bool
+    #: Página del acta que dice que se presentó.
+    documento_id: int | None
+    pagina: int | None
     criterios: list[CriterioPuntuado]
 
 
@@ -202,6 +208,51 @@ class FilaActaRef(BaseModel):
 
     lote_numero: str | None = None
     licitador_normalizado: str = Field(min_length=1, max_length=300)
+
+
+class RecursoCambio(BaseModel):
+    """Lo que la empresa decide sobre recurrir. Sustituye entero a lo anterior."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: Cuándo notificó el órgano la adjudicación. ``None``: aún no lo ha dicho.
+    notificada_el: date | None = None
+    #: «No vamos a recurrir»: el plazo deja de salir en la agenda y de avisar.
+    descartado: bool = False
+
+
+#: ``sin_determinar``: falta un dato para saber si cabe el recurso especial.
+#: ``foral``: Navarra tiene su propia reclamación, que no se calcula.
+ClaseRecurso = Literal["especial", "ordinario", "sin_determinar", "foral"]
+
+
+class RecursoAdjudicacion(BaseModel):
+    """Qué recurso cabe contra la adjudicación y hasta qué día.
+
+    Lo calcula ``services/recurso_adjudicacion.py``. ``estimado`` es que se
+    cuenta desde la fecha de adjudicación publicada porque la empresa no ha
+    dicho cuándo se la notificaron, que es lo que abre el plazo.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    clase: ClaseRecurso
+    nombre: str
+    explicacion: str
+    base_legal: str
+    #: Cómo pedir ver el expediente antes de decidir.
+    acceso: str
+    #: «15 días hábiles», «un mes».
+    plazo: str | None = None
+    #: Último día para recurrir. ``None`` sin fecha desde la que contar.
+    vence: date | None = None
+    desde: date | None = None
+    estimado: bool = False
+    vencido: bool = False
+    #: La adjudicación publicada, aunque se cuente desde la notificación.
+    fecha_adjudicacion: date | None = None
+    notificada_el: date | None = None
+    descartado: bool = False
 
 
 class PursuitCreate(BaseModel):
@@ -273,6 +324,9 @@ class PursuitUpdate(BaseModel):
     #: ninguna columna de la oportunidad: se anota en el ledger
     #: (``fila_acta_confirmada``) y un PATCH que solo la lleva no sube la versión.
     fila_acta: FilaActaRef | None = None
+    #: La fecha de la notificación de la adjudicación y si se descarta recurrir.
+    #: Va al ledger (``recurso_adjudicacion``) con la misma regla que la fila.
+    recurso: RecursoCambio | None = None
     expected_version: int | None = Field(default=None, ge=1)
 
 
@@ -435,12 +489,27 @@ class PursuitAdjudicacionDetectada(BaseModel):
     puntuaciones: PuntuacionesActa | None = None
 
 
+class LimiteLotesSuperado(BaseModel):
+    """La organización va a más lotes del expediente de los que deja el anuncio."""
+
+    #: Oportunidades abiertas por lote, contando esta.
+    abiertas: int
+    #: A cuántos puede presentarse una empresa y cuántos puede llevarse. ``None``: no consta.
+    max_oferta: int | None = None
+    max_adjudicacion: int | None = None
+
+
 class PursuitDetail(PursuitSummary):
     """Detalle de una oportunidad con su ledger append-only."""
 
     events: list[PursuitEventOut] = Field(default_factory=list)
     #: Sólo viaja cuando la ingesta conoce una adjudicación del expediente.
     adjudicacion: PursuitAdjudicacionDetectada | None = None
+    #: Solo en la de un lote, abierta, y si se pasa alguno de los dos límites.
+    limite_lotes: LimiteLotesSuperado | None = None
+    #: Solo si se perdió, o si con la oferta presentada el expediente aparece
+    #: adjudicado a otra empresa.
+    recurso_adjudicacion: RecursoAdjudicacion | None = None
 
 
 class PursuitListResponse(BaseModel):

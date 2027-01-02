@@ -10,7 +10,8 @@ al webhook de un equipo.
 
 Ventanas: 30 dias, 7 dias, 1 dia. El plazo para recurrir los pliegos de un
 expediente con indicios (``recurso_<n>``) avisa a 5 y 1 días, y los hitos del
-pliego (``hito_<tipo>-<fecha>_<n>``), a 7 y 1.
+pliego, el plazo para recurrir la adjudicación y el preaviso de la prórroga
+(``hito_<tipo>-<fecha>_<n>``), a 7 y 1.
 Solo se avisa de la ventana más próxima. El ``aviso`` lleva el vencimiento
 efectivo y es el ``type`` de la campana. La idempotencia entre pasadas la da la
 clave del agregado ``recordatorio`` (:func:`_emitir`), y la campana deduplica
@@ -32,6 +33,7 @@ from observability.logging import get_logger
 from observability.runtime_metrics import pipeline_runs_errores_total
 from services.avisos import texto_plazo
 from services.condiciones_oficiales import condiciones_oficiales_de
+from services.plazos_pliego import PLAZOS_LEGALES
 from services.plazos_pursuits import hitos_pendientes
 from shared.dates import a_fecha, hoy_peninsular, instante_de_plazo, plazo_presentacion
 
@@ -524,7 +526,7 @@ def _candidatos_pursuit(row: DeadlineRow, hoy: date, plazos: _PlazosRecurso) -> 
 
 @_fallo_contado()
 def check_hitos_del_pliego() -> int:
-    """Recordatorios de los demás plazos que fija el pliego, a 7 y 1 días.
+    """Recordatorios de los demás plazos que fijan el pliego y la ley, a 7 y 1 días.
 
     Solo los que tienen fecha, leída o calculada, y el detalle dice cuál de las
     dos: un «10 días desde el requerimiento» sin fecha no puede avisar de nada.
@@ -551,6 +553,9 @@ def check_hitos_del_pliego() -> int:
         sufijo = f"_p{fila['pursuit_id']}" if fila.get("lote_numero") is not None else ""
         titulo = fila["titulo"] or fila["licitacion_id"]
         origen = hito.explicacion or "Fecha escrita en el pliego."
+        if hito.tipo in PLAZOS_LEGALES:
+            # El nombre no dice qué recurso es ni a qué obliga el preaviso.
+            origen = f"{hito.texto.rstrip('.')}. {origen}"
         candidatos.append(
             _candidato(
                 aviso=f"hito_{cual}_{ventana}{sufijo}",

@@ -8,6 +8,15 @@ import { render, screen, fireEvent, within } from "@testing-library/react";
  */
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
+// El visor real pide la página a la API; aquí basta con saber cuál abre.
+vi.mock("@/components/pliego/pagina-pliego-dialog", () => ({
+  PaginaPliegoDialog: ({ licitacionId, cita }: { licitacionId: string; cita: { page_number: number } | null }) =>
+    cita ? (
+      <p>
+        {licitacionId} p. {cita.page_number}
+      </p>
+    ) : null,
+}));
 vi.mock("@/lib/analytics", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/analytics")>()),
   registrarEvento: vi.fn(),
@@ -175,6 +184,17 @@ describe("Contratos · elegido", () => {
     }
   });
 
+  it.each([
+    ["en vigor no se sabe si ha empezado", null, null, "InicioSin fecha"],
+    ["ya terminado, empezó", null, "2025-12-31", "EmpezóSin fecha"],
+    ["con su fecha por llegar", "2099-01-01", null, "Empieza1 ene 2099"],
+  ])("el inicio del contrato: %s", (_caso, fecha_inicio, fecha_fin_efectiva, dicho) => {
+    servidor.cartera = { ...servidor.cartera, data: [{ ...contratos[1], fecha_inicio, fecha_fin_efectiva }] };
+    pintar();
+    const vida = within(ficha().getByRole("list", { name: "Vida del contrato" }));
+    expect(vida.getAllByRole("listitem")[0]).toHaveTextContent(dicho);
+  });
+
   it("al elegir otro cambia la ficha, y lo que no se sabe se dice", () => {
     pintar();
     fireEvent.click(fila("Diputación"));
@@ -214,6 +234,52 @@ describe("Contratos · elegido", () => {
     expect(lista().getAllByRole("listitem")).toHaveLength(8);
     fireEvent.click(screen.getByRole("button", { name: "Ver los 10 contratos" }));
     expect(lista().getAllByRole("listitem")).toHaveLength(10);
+  });
+});
+
+describe("Contratos · preaviso de prórroga (CU-58)", () => {
+  const preaviso = {
+    fecha_limite: "2026-11-01",
+    meses: 2,
+    origen: "ley",
+    pasado: false,
+    explicacion: "Si para entonces no te han avisado, no te obliga.",
+    salvedades: ["Tampoco te obliga si el órgano lleva más de seis meses de retraso en pagarte."],
+    base_legal: "art. 29.2 LCSP",
+    prorroga: "Prorrogable por un año más",
+    cita: { documento_id: 4, page_number: 12, quote: "Prorrogable por un año más" },
+    // Una republicación lee el pliego del anuncio original.
+    expediente_pliego: "LIC-PLIEGO",
+  };
+  const conPreaviso = (cambios = {}) => {
+    servidor.cartera.data = contratos.map((contrato) =>
+      contrato.id === 11 ? { ...contrato, preaviso_prorroga: { ...preaviso, ...cambios } } : contrato,
+    );
+    pintar();
+  };
+
+  it("dice hasta cuándo pueden avisarte, qué significa y de dónde sale", () => {
+    conPreaviso();
+    const bloque = within(ficha().getByRole("region", { name: "Preaviso de prórroga: hasta el 1 nov 2026" }));
+    expect(bloque.getByText(preaviso.explicacion)).toBeInTheDocument();
+    expect(bloque.getByText(/los que pide la ley \(art\. 29\.2 LCSP\)/)).toBeInTheDocument();
+    expect(bloque.getByText(/«Prorrogable por un año más»/)).toBeInTheDocument();
+    expect(bloque.getByText(preaviso.salvedades[0]!)).toBeInTheDocument();
+    fireEvent.click(bloque.getByRole("button", { name: /Ver la cita de la prórroga.*página 12/ }));
+    expect(bloque.getByText("LIC-PLIEGO p. 12")).toBeInTheDocument();
+  });
+
+  it("pasada la fecha lo dice; y del anuncio no hay página que abrir", () => {
+    conPreaviso({ pasado: true, cita: null, origen: "pliego", meses: 3 });
+    const bloque = within(ficha().getByRole("region", { name: "Preaviso de prórroga: acabó el 1 nov 2026" }));
+    expect(bloque.getByText(/Son 3 meses antes del fin del contrato, los que pide el pliego/)).toBeInTheDocument();
+    expect(bloque.getByText(/El anuncio prevé la prórroga/)).toBeInTheDocument();
+    expect(bloque.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("si no consta la prórroga o la fecha de fin, no hay bloque", () => {
+    pintar();
+    expect(ficha().queryByText(/avisar/)).not.toBeInTheDocument();
   });
 });
 

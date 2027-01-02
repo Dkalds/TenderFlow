@@ -9,7 +9,7 @@ Reglas que hacen que esto sea seguro de publicar
 ------------------------------------------------
 1. **Cero cifras nuevas.** Cada número que aparece en una frase sale del
    ``desglose`` o de una señal que ya viajaba en la respuesta (media de
-   ofertas, baja esperada). No se calculan porcentajes de conveniencia, no se
+   ofertas, baja media del CPV). No se calculan porcentajes de conveniencia, no se
    redondean magnitudes a «millones» y no se cita el importe: la tarjeta ya lo
    muestra, y repetirlo aquí abriría la puerta a formatearlo distinto en dos
    sitios. ``test_scoring_explicacion.py`` lo comprueba token a token.
@@ -17,10 +17,10 @@ Reglas que hacen que esto sea seguro de publicar
    su propia frase («sin importe publicado: puntúa neutral») en vez de
    desaparecer. Un hueco silencioso se lee como una valoración, que es
    exactamente lo que ADR-014 prohíbe.
-3. **La procedencia viaja con el dato.** La frase del margen dice si la baja
-   la estimó un modelo entrenado o el histórico, y la de afinidad si hubo
-   embeddings o el fallback por palabras. Son estimaciones de calidad distinta
-   y presentarlas iguales las hace indistinguibles.
+3. **La procedencia viaja con el dato.** La frase del margen solo sale con la
+   media del histórico, y lo dice; la de afinidad dice si hubo embeddings o el
+   fallback por palabras. Son estimaciones de calidad distinta y presentarlas
+   iguales las hace indistinguibles.
 4. **Sin adjetivos de venta.** «Poca competencia» es un hecho medido; «gran
    oportunidad» es una opinión que el producto no puede sostener.
 """
@@ -118,29 +118,23 @@ def _frase_competencia(hechos: HechosDeFila) -> str | None:
     return f"Mucha competencia esperada: {_num(media)} ofertas de media en este CPV."
 
 
-_ORIGEN_MARGEN = {
-    "modelo": "según el modelo de baja",
+#: Con estos orígenes la cifra es la media de contratos ya adjudicados: un hecho.
+_ORIGEN_HISTORICO = {
     "baseline": "según el histórico del CPV",
-    "mixto": "según modelo e histórico",
     "sin_predicciones": "según el histórico",
 }
-_ORIGEN_HISTORICO = frozenset({"baseline", "sin_predicciones"})
+_BAJA_ALTA = 0.25
 
 
 def _frase_margen(hechos: HechosDeFila) -> str | None:
     baja = hechos.baja_esperada
-    if baja is None:
+    fuente = _ORIGEN_HISTORICO.get(hechos.margen_origen)
+    # La estimación de este contrato puntúa, pero no se cuenta: aquí solo llega su
+    # mediana, y la ficha puede estar diciendo que el intervalo no orienta.
+    if baja is None or fuente is None:
         return None
-    fuente = _ORIGEN_MARGEN.get(hechos.margen_origen)
-    # Una media de otros contratos no es la baja que se espera de este: la ficha
-    # puede estar diciendo a la vez que de este no hay estimación.
-    que = "media" if hechos.margen_origen in _ORIGEN_HISTORICO else "esperada"
-    # Origen desconocido → se omite la coletilla en vez de inventar una
-    # procedencia. La frase sigue siendo cierta; solo dice menos.
-    cola = f" {fuente}" if fuente else ""
-    if baja >= 0.25:
-        return f"Baja {que} del {_pct(baja)}{cola}: margen apretado."
-    return f"Baja {que} del {_pct(baja)}{cola}."
+    cola = ": margen apretado." if baja >= _BAJA_ALTA else "."
+    return f"Baja media del {_pct(baja)} {fuente}{cola}"
 
 
 _METODO_AFINIDAD = {

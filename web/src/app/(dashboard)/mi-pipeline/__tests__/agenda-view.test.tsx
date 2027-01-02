@@ -661,7 +661,7 @@ describe("AgendaView — una fila por clase de compromiso", () => {
     [
       "el estado de decisión se dice entero",
       { status: "go_no_go", decision: "pending" },
-      "Plazo de presentación · Pendiente de Go/No-Go · Adri Speck · Junta de Andalucía",
+      "Plazo de presentación · Decisión pendiente · Adri Speck · Junta de Andalucía",
     ],
   ])("%s", (_caso, overrides, texto) => {
     pintar({ items: [item(overrides)] });
@@ -753,6 +753,27 @@ describe("AgendaView — plazos del pliego", () => {
     pintar({ items: [hito({ cita: null })] });
 
     expect(screen.queryByRole("button", { name: "Ver en el pliego" })).not.toBeInTheDocument();
+    pulsar("Abrir ficha", filas());
+    expect(push).toHaveBeenCalledWith("/oportunidades/11");
+  });
+
+  it("el de recurrir (CU-57) es un plazo legal: no cita el pliego y lleva a la oportunidad", () => {
+    const explicacion = "15 días hábiles desde la adjudicación publicada (07/01/2027). Es una estimación.";
+    const recurso = {
+      clave: "recurso_adjudicacion",
+      tipo: "recurso",
+      nombre: "Fin del plazo para recurrir",
+      texto: "Recurso especial en materia de contratación",
+      origen_fecha: "calculada",
+      explicacion,
+      cita: null,
+    } as const;
+    pintar({ items: [hito(recurso, { due_kind: "plazo_legal" })] });
+
+    expect(filas().getByRole("button", { name: /^Plazo legal: Fin del plazo para recurrir/ })).toBeInTheDocument();
+    expect(inspector().getByText("Recurso especial en materia de contratación")).toBeInTheDocument();
+    expect(inspector().getByText(explicacion)).toBeInTheDocument();
+    expect(inspector().queryByText("Lo que dice el pliego")).not.toBeInTheDocument();
     pulsar("Abrir ficha", filas());
     expect(push).toHaveBeenCalledWith("/oportunidades/11");
   });
