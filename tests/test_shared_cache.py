@@ -510,16 +510,27 @@ class TestRedisTimeoutsYCortacircuitos:
 class TestRespuestaCacheadaEnRedis:
     """``cache_response`` guarda en Redis el JSON ya serializado, sin reparsearlo."""
 
-    ENTRADA = _RespuestaCacheada(cuerpo='{"a":"ñ"}'.encode(), etag='W/"abc"')
+    # El cuerpo lleva un salto de línea, que también separa los campos del sobre.
+    ENTRADA = _RespuestaCacheada('{"a":\n"ñ"}'.encode(), 'W/"abc"', 1_767_312_000.123, 42.5)
 
     def test_ida_y_vuelta(self, cliente, backend):
         backend.set_respuesta("k", self.ENTRADA, 60, ())
 
-        assert cliente.datos["ns:k"].startswith("tf-respuesta-v1\n")
+        assert cliente.datos["ns:k"].startswith("tf-respuesta-v2\n")
         assert backend.get_respuesta("k") == self.ENTRADA
 
-    def test_una_entrada_del_formato_anterior_es_un_fallo(self, cliente, backend):
-        cliente.datos["ns:k"] = json.dumps({"total": 3})
+    @pytest.mark.parametrize(
+        "crudo",
+        [
+            json.dumps({"total": 3}),
+            'tf-respuesta-v1\nW/"abc"\n{}',
+            'tf-respuesta-v2\nno-es-hora\n0.0\nW/"abc"\n{}',
+            "tf-respuesta-v2\n1.0\n0.0",
+        ],
+        ids=["dict", "v1", "hora-ilegible", "cortada"],
+    )
+    def test_una_entrada_con_otro_formato_es_un_fallo(self, cliente, backend, crudo):
+        cliente.datos["ns:k"] = crudo
         assert backend.get_respuesta("k") is None
 
     def test_con_el_circuito_abierto_la_respuesta_va_a_memoria(self, cliente, backend):
