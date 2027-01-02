@@ -113,7 +113,8 @@ def _certificado(fila: dict[str, str | None]) -> CertificadoEns | None:
 
 
 def _texto(crudo: str | None) -> str | None:
-    return " ".join(html.unescape(crudo or "").split()) or None
+    # Postgres no admite el carácter nulo: uno solo tumbaría la lectura entera.
+    return " ".join(html.unescape(crudo or "").replace("\x00", "").split()) or None
 
 
 def _fecha(crudo: str | None) -> date:

@@ -94,6 +94,7 @@ export function PrimerDia({
           ) : (
             <PasoHecho
               resultado={dia.invitadas ? contarInvitadas(dia.invitadas) : ""}
+              faltaTraer={dia.faltaTraer}
               vende={dia.vende}
               onTecnologias={() => {
                 onSalir();
@@ -135,8 +136,11 @@ function titularDe(dia: PrimerDiaEnCurso): React.ComponentProps<typeof FraseBand
   if (paso === "nombre")
     return {
       primera: "¿Cómo se llama tu empresa?",
-      segunda:
-        nif && !dia.noSePudoBuscar ? "Con ese NIF no vemos contratos ganados." : "El primer contrato está por llegar.",
+      segunda: !nif
+        ? "El NIF lo puedes añadir luego."
+        : dia.sinBuscar
+          ? "No se pudo buscar tu NIF."
+          : "Con ese NIF no vemos contratos ganados.",
       espera: true,
     };
   if (paso === "equipo")

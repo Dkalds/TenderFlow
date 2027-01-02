@@ -48,7 +48,7 @@ test("al acabar, lo primero es ver lo que encaja, y lo suyo ya no se le vuelve a
   const alta = page.getByRole("group", { name: /empresa\?|Tu equipo/ });
 
   await page.goto("/equipo?tab=organizacion");
-  await alta.getByRole("button", { name: "Aún no hemos ganado ninguno" }).click();
+  await alta.getByRole("button", { name: "Seguir solo con el nombre" }).click();
   await alta.getByLabel("Nombre de tu empresa").fill("Empresa Que Empieza");
   await alta.getByRole("checkbox", { name: /^ERP/ }).check();
   await alta.getByRole("button", { name: "Crear mi equipo" }).click();

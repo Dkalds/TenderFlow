@@ -21,7 +21,8 @@ interface Estado {
   nif: string | null;
   /** El último buscado: al volver atrás se corrige, no se escribe entero otra vez. */
   escrito: string;
-  sinContratos: boolean;
+  /** Sigue solo con el nombre: no quiso dar el NIF o, si lo hay, no se pudo buscar. */
+  sinBuscar: boolean;
   ocupada: boolean;
   creada: number | null;
   /** Lo suyo que no se pudo guardar al crearla. */
@@ -37,7 +38,7 @@ const INICIO: Estado = {
   desde: "equipo",
   nif: null,
   escrito: "",
-  sinContratos: false,
+  sinBuscar: false,
   ocupada: false,
   creada: null,
   porTraer: null,
@@ -57,9 +58,10 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
   // En un efecto y no al leerlo: StrictMode llama dos veces al inicializador.
   React.useEffect(olvidarNif, []);
   const cambiar = (nuevo: Partial<Estado>) => setEstado((antes) => ({ ...antes, ...nuevo }));
-  const { nif, sinContratos, ocupada, creada, porTraer, invitadas } = estado;
+  const { nif, sinBuscar, ocupada, creada, porTraer, invitadas } = estado;
 
-  const busqueda = usePropuestaPorNif(nif);
+  // Ya con el nombre, una búsqueda que se repite sola al volver la red no le cambia el paso.
+  const busqueda = usePropuestaPorNif(sinBuscar ? null : nif);
   const propuesta = busqueda.data ?? null;
   // La lista de tecnologías es la misma en todas: con la de entrada no se vacía al crear la nueva.
   const [deEntrada] = React.useState(organizacion.id);
@@ -73,7 +75,7 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
       ? invitadas
         ? "hecho"
         : "equipo"
-      : sinContratos
+      : sinBuscar
         ? "nombre"
         : propuesta
           ? "empresa"
@@ -111,7 +113,7 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
       primera_vez: "si",
       nivel: "organizacion",
       // Si no se pudo buscar no se sabe: contarla como «nada» hincharía lo que no vemos.
-      ...(!busqueda.isError && { alta: reconocidaPor(nif, propuesta) }),
+      ...(!(sinBuscar && nif) && { alta: reconocidaPor(nif, propuesta) }),
       alta_desde: estado.desde,
     });
     onMarcha(id);
@@ -141,16 +143,16 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
     creada,
     invitadas,
     faltaTraer: porTraer !== null,
-    /** Con sus tecnologías ya guardadas: sin ellas, el Radar no sabría qué le encaja. */
-    vende: estado.vende && porTraer === null,
+    vende: estado.vende,
     trayendo: importar.isPending,
     buscar: (otro: string) => {
       if (otro === nif) void busqueda.refetch();
       else cambiar({ nif: otro, escrito: otro });
     },
     escrito: estado.escrito,
-    sinContratos: () => cambiar({ sinContratos: true }),
-    volver: () => cambiar({ nif: null, sinContratos: false }),
+    sinBuscar,
+    seguirSinBuscar: () => cambiar({ sinBuscar: true }),
+    volver: () => cambiar({ nif: null, sinBuscar: false }),
     empezar,
     reintentar: async () => {
       if (creada !== null && porTraer && (await traer(creada, porTraer))) cambiar({ porTraer: null });

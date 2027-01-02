@@ -193,6 +193,8 @@ def test_el_nombre_de_los_contratos_gana_al_del_registro(gana, propuesta):
         ("CALLE SOL, 1", "18014 GRANADA", "CALLE SOL, 1, 18014 GRANADA"),
         ("CALLE SOL, 1, GANDÍA,", "VALENCIA", "CALLE SOL, 1, GANDÍA, VALENCIA"),
         ("PLAZA MAYOR, 2 - 34005 - PALENCIA", "Palencia", "PLAZA MAYOR, 2 - 34005 - PALENCIA"),
+        # Está dentro de otra palabra: la ciudad sigue faltando.
+        ("Cortes Valencianas, 58", "Valencia", "Cortes Valencianas, 58, Valencia"),
         ("CALLE SOL, 1", None, "CALLE SOL, 1"),
         (None, "GRANADA", None),
     ],

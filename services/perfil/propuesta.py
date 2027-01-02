@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 
 import numpy as np
@@ -79,7 +80,7 @@ def _domicilio(certificado: CertificadoEns) -> str | None:
     domicilio, localidad = certificado.domicilio, certificado.localidad
     if domicilio is None:
         return None
-    if localidad and fold_text(localidad) not in fold_text(domicilio):
+    if localidad and not re.search(rf"\b{re.escape(fold_text(localidad))}\b", fold_text(domicilio)):
         domicilio = f"{domicilio.rstrip(' ,.')}, {localidad}"
     return domicilio[:300]
 

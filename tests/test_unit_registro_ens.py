@@ -112,6 +112,12 @@ def test_una_fila_ilegible_no_tumba_las_demas(rara):
     assert len(leer(pagina(fila(**rara), fila()))) == 1
 
 
+def test_un_caracter_que_postgres_no_admite_se_quita():
+    """Con uno solo, el ``INSERT`` rechazaría la lectura entera."""
+    (uno,) = leer(pagina(fila(extraDataCompanyName="AC\x00ME, S.L.")))
+    assert uno.nombre == "ACME, S.L."
+
+
 @pytest.mark.parametrize(
     "html", ["<html>Mantenimiento</html>", "var rowData = [ {", 'var rowData = {"a": 1};']
 )

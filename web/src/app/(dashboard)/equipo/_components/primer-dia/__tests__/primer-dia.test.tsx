@@ -271,8 +271,8 @@ describe("con el NIF", () => {
     pintar();
     await buscar();
     await screen.findByText("No se pudo buscar. Inténtalo otra vez.");
-    await pulsar("Aún no hemos ganado ninguno");
-    await titular("¿Cómo se llama tu empresa? El primer contrato está por llegar.");
+    await pulsar("Seguir solo con el nombre");
+    await titular("¿Cómo se llama tu empresa? No se pudo buscar tu NIF.");
     await escribir("Nombre de tu empresa", "Acme");
     await pulsar("Crear mi equipo");
     await titular(/^Tu equipo está creado/);
@@ -317,9 +317,10 @@ describe("con el NIF", () => {
   });
 });
 
-it("sin contratos ganados basta el nombre", async () => {
+it("sin dar el NIF basta el nombre, y no supone que no haya ganado nada", async () => {
   pintar();
-  await pulsar("Aún no hemos ganado ninguno");
+  await pulsar("Seguir solo con el nombre");
+  await titular("¿Cómo se llama tu empresa? El NIF lo puedes añadir luego.");
   await escribir("Nombre de tu empresa", "Acme");
   await pulsar("Crear mi equipo");
   await titular(/^Tu equipo está creado/);
@@ -330,7 +331,7 @@ describe("si algo falla", () => {
   it("al crearla no se pierde lo escrito", async () => {
     api["POST /api/v1/organizations"] = respuesta(500, { detail: "fallo" });
     pintar();
-    await pulsar("Aún no hemos ganado ninguno");
+    await pulsar("Seguir solo con el nombre");
     await escribir("Nombre de tu empresa", "Acme");
     await pulsar("Crear mi equipo");
     await waitFor(() => expect(screen.getByRole("button", { name: "Crear mi equipo" })).toBeEnabled());
@@ -357,7 +358,7 @@ describe("si algo falla", () => {
 describe("con quién trabajas", () => {
   const crear = async () => {
     pintar();
-    await pulsar("Aún no hemos ganado ninguno");
+    await pulsar("Seguir solo con el nombre");
     await escribir("Nombre de tu empresa", "Acme");
     await pulsar("Crear mi equipo");
   };
@@ -503,25 +504,18 @@ describe("por dónde se sigue", () => {
     expect(screen.queryByRole("link", { name: /^Mira las licitaciones/ })).not.toBeInTheDocument();
   });
 
-  it("si lo suyo no se llegó a guardar, tampoco lo promete", async () => {
-    api[`PUT ${NUEVA}/settings`] = respuesta(500, { detail: "fallo" });
+  it.each(["settings", "nifs"])("si no se guardó todo (%s), ni lo promete ni lo pide: se reintenta", async (falla) => {
+    api[`PUT ${NUEVA}/${falla}`] = respuesta(500, { detail: "fallo" });
     pintar();
     await buscar();
     await pulsar("Sí, es mi empresa");
     await pulsar("Ahora no");
-    expect(await screen.findByRole("button", { name: /^Elige qué vendes/ })).toBeInTheDocument();
-  });
-
-  it("lo que quedó sin guardar se puede reintentar también al final", async () => {
-    api[`PUT ${NUEVA}/nifs`] = respuesta(500, { detail: "fallo" });
-    pintar();
-    await buscar();
-    await pulsar("Sí, es mi empresa");
-    await pulsar("Ahora no");
-    await screen.findByRole("button", { name: /^Elige qué vendes/ });
+    await screen.findByRole("button", { name: /^Completa lo que falta/ });
+    expect(screen.queryByRole("link", { name: /^Mira las licitaciones/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Elige qué vendes/ })).not.toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("no se pudo guardar todo lo de tu empresa");
 
-    api[`PUT ${NUEVA}/nifs`] = {};
+    api[`PUT ${NUEVA}/${falla}`] = {};
     await pulsar("Intentarlo otra vez");
     expect(await screen.findByRole("link", { name: /^Mira las licitaciones/ })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -572,7 +566,7 @@ describe("con otra organización", () => {
 
   it("creada ya, elegir otra en el selector sale del alta", async () => {
     pintar();
-    await pulsar("Aún no hemos ganado ninguno");
+    await pulsar("Seguir solo con el nombre");
     await escribir("Nombre de tu empresa", "Acme");
     await pulsar("Crear mi equipo");
     const grupo = await screen.findByRole("group", { name: /^Tu equipo está creado/ });

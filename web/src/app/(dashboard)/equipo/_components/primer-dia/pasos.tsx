@@ -33,7 +33,7 @@ export function PasoNif({ dia }: { dia: PrimerDiaEnCurso }) {
       <Field
         label="NIF"
         htmlFor="primer-nif"
-        hint="Buscamos en los contratos públicos, donde ya están tu nombre y lo que has ganado."
+        hint="Buscamos en los contratos públicos y en el registro del ENS: lo que has ganado y lo que acreditas."
         error={fallo}
       >
         <Input
@@ -58,9 +58,9 @@ export function PasoNif({ dia }: { dia: PrimerDiaEnCurso }) {
         type="button"
         className={cn(ENLACE, "diana-tactil cursor-pointer")}
         disabled={dia.buscando}
-        onClick={dia.sinContratos}
+        onClick={dia.seguirSinBuscar}
       >
-        Aún no hemos ganado ninguno
+        Seguir solo con el nombre
       </button>
     </form>
   );
@@ -125,12 +125,15 @@ const SALIDA =
 
 export function PasoHecho({
   resultado,
+  faltaTraer,
   vende,
   onTecnologias,
   onEmpresa,
   onPersonas,
 }: {
   resultado: string;
+  /** Con algo sin guardar no se sabe si sus tecnologías entraron: ni se promete ni se pide. */
+  faltaTraer: boolean;
   /** Sin tecnologías nada puede encajar: lo primero es elegirlas. */
   vende: boolean;
   onTecnologias: () => void;
@@ -141,7 +144,7 @@ export function PasoHecho({
     <div className="space-y-3">
       {resultado ? <p className="text-tf-body wrap-anywhere">{resultado}</p> : null}
       <h3 className="font-display text-tf-title font-semibold">¿Por dónde sigues?</h3>
-      {vende ? (
+      {faltaTraer ? null : vende ? (
         <Link href="/radar" className={SALIDA}>
           <Salida titulo="Mira las licitaciones que encajan" detalle="Las abiertas de lo que vendes, en el Radar" />
         </Link>
