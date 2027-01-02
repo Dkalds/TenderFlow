@@ -50,6 +50,7 @@ def test_el_dia_del_plazo_es_el_peninsular_aunque_en_utc_fuera_el_anterior():
         (24, datetime(2026, 8, 12, 10, 30, tzinfo=UTC), datetime(2024, 8, 12, 10, 30, tzinfo=UTC)),
         # El último día de febrero, no un 31 inexistente.
         (1, datetime(2026, 3, 31, tzinfo=UTC), datetime(2026, 2, 28, tzinfo=UTC)),
+        (1, datetime(2026, 5, 31, tzinfo=UTC), datetime(2026, 4, 30, tzinfo=UTC)),
     ],
 )
 def test_hace_meses_cuenta_meses_de_calendario(meses, ahora, esperado):

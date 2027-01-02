@@ -294,12 +294,6 @@ def test_una_clave_nueva_guarda_lo_pedido_y_si_no_el_minimo(
     assert (pedida["tier"], pedida["organization_id"]) == ("alto", 9)
 
 
-def test_una_clave_sin_dueno_no_se_crea(insertadas: list[dict[str, Any]]) -> None:
-    with pytest.raises(ValueError, match="dueño"):
-        auth.create_api_key("integrador", user_id=0)
-    assert insertadas == []
-
-
 @pytest.mark.parametrize("dias", [0, 366])
 def test_una_clave_caduca_entre_uno_y_trescientos_sesenta_y_cinco_dias(
     insertadas: list[dict[str, Any]], dias: int

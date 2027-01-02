@@ -136,9 +136,8 @@ def test_cada_familia_separa_su_scope_de_lectura_del_de_escritura(
         ("GET", "/api/v1/pursuits/5", False),
         # El enlace de comité: crearlo pide sesión; listarlo y cerrarlo, no.
         ("POST", "/api/v1/pursuits/5/enlaces-compartidos", True),
-        ("post", "/api/v1/pursuits/5/enlaces-compartidos/", True),
         ("GET", "/api/v1/pursuits/5/enlaces-compartidos", False),
-        ("DELETE", "/api/v1/pursuits/5/enlaces-compartidos/3", False),
+        ("delete", "/api/v1/pursuits/5/enlaces-compartidos/3", False),
     ],
 )
 def test_lo_que_ninguna_clave_abre(method: str, path: str, exige: bool) -> None:

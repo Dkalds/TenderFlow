@@ -224,8 +224,8 @@ def entorno(principal: pathlib.Path | None) -> list[str]:
             "El entorno de la sesión exporta configuración de la app (`DATABASE_URL` o "
             "`ENV=prod`, y con ellas suele venir el resto: Redis, LLM, plano del scheduler), "
             "que gana sobre `.env`: la suite falla por ella y un script apuntaría a esa base. "
-            'Lanzá tests y scripts con el entorno limpio: `env -i PATH="$PATH" HOME="$HOME" '
-            "ENV=dev <comando>`."
+            "Lanzá tests y scripts con el entorno limpio: "
+            '`env -i PATH="$PWD/.venv/bin:$PATH" HOME="$HOME" ENV=dev <comando>`.'
         )
     if (ROOT / ".pre-commit-config.yaml").is_file() and not hook_de_git_instalado():
         lineas.append(
