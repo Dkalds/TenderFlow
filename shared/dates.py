@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from calendar import monthrange
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
@@ -162,6 +162,21 @@ def fecha_de_plazo(valor: object) -> date | None:
     """Día peninsular del cierre, incluso si en UTC todavía era el día anterior."""
     instante = instante_de_plazo(valor)
     return instante.astimezone(_MADRID_TZ).date() if instante else a_fecha(valor)
+
+
+def inicio_de_dia_de_plazo(dia: str | None, *, mas_dias: int = 0) -> str | None:
+    """La medianoche peninsular de ``YYYY-MM-DD`` en UTC, para acotar ``fecha_limite``.
+
+    ``None`` si no es una fecha que exista. Mover la cota y no la columna deja
+    entrar por su índice, y sirve también para los plazos sin hora: como texto,
+    ``2026-09-20`` va detrás de cualquier hora del 19 y delante de las del 20.
+    """
+    try:
+        inicio = date.fromisoformat(dia or "") + timedelta(days=mas_dias)
+        medianoche = datetime(inicio.year, inicio.month, inicio.day, tzinfo=_MADRID_TZ)
+        return medianoche.astimezone(UTC).isoformat()
+    except (ValueError, OverflowError):
+        return None
 
 
 def plazo_presentacion(

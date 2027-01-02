@@ -13,6 +13,7 @@ from sqlalchemy import and_, select
 from db.models import compile_query, licitaciones
 from db.repositories.licitaciones import LicitacionRepository
 from db.upsert import Licitacion, upsert_licitaciones
+from shared.dates import to_iso_datetime
 from shared.dto import FiltrosLicitacion
 
 
@@ -81,15 +82,15 @@ def test_listado_multivalor_y_multitecnologia(db):
 # ── Ventana de cierre (`cierre_desde` / `cierre_hasta` sobre `fecha_limite`) ──
 #
 # `fecha_limite` es un eje distinto de `fecha_publicacion` y guarda la **hora**
-# de cierre, no sólo el día — de ahí que la cota superior sea "menor que el día
-# siguiente" y no `<= ese día`.
+# de cierre en UTC, no sólo el día — de ahí que la cota superior sea «antes de la
+# medianoche peninsular que sigue» y no `<= ese día`.
 
 
 @pytest.fixture()
 def cierres(db) -> None:
     corpus = (
-        ("C1", "2026-08-01", "2026-08-25T09:00:00"),
-        ("C2", "2026-08-20", "2026-08-27T23:59:00"),
+        ("C1", "2026-08-01", to_iso_datetime("2026-08-25", "11:00")),
+        ("C2", "2026-08-20", to_iso_datetime("2026-08-27", "23:59")),
         ("C3", "2026-08-20", "2026-09-02"),
         ("C4", "2026-08-20", None),
     )
@@ -129,8 +130,8 @@ def test_la_ventana_de_cierre_lleva_guard_iso_una_sola_vez():
     sql, params = _where(cierre_desde="2026-08-26", cierre_hasta="2026-08-27")
     assert sql.count("licitaciones.fecha_limite >= '1900'") == 1
     assert sql.count("licitaciones.fecha_limite < '3000'") == 1
-    # La cota superior viaja como el día siguiente, no como el día pedido.
-    assert params == ["2026-08-26", "2026-08-28"]
+    # De la medianoche peninsular del primer día a la que sigue al último.
+    assert params == ["2026-08-25T22:00:00+00:00", "2026-08-27T22:00:00+00:00"]
 
 
 def test_ruta_licitaciones_filtra_por_ventana_de_cierre(client, auth, cierres):

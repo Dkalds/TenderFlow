@@ -6,7 +6,7 @@ import os
 import subprocess
 import sys
 import time
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -19,6 +19,7 @@ from shared.dates import (
     hace_meses,
     hora_local_de_plazo,
     hoy_peninsular,
+    inicio_de_dia_de_plazo,
     instante_de_plazo,
     instante_utc,
     plazo_presentacion,
@@ -41,6 +42,38 @@ def test_el_plazo_vence_al_instante_solo_si_la_hora_es_fiable():
 
 def test_el_dia_del_plazo_es_el_peninsular_aunque_en_utc_fuera_el_anterior():
     assert fecha_de_plazo("2026-07-14T22:15:00Z") == date(2026, 7, 15)
+
+
+@pytest.mark.parametrize(
+    ("dia", "mas_dias", "cota"),
+    [
+        ("2026-01-15", 0, "2026-01-14T23:00:00+00:00"),
+        ("2026-07-15", 0, "2026-07-14T22:00:00+00:00"),
+        ("2026-12-31", 1, "2026-12-31T23:00:00+00:00"),
+        # El día del cambio de hora dura 25 horas.
+        ("2026-10-25", 0, "2026-10-24T22:00:00+00:00"),
+        ("2026-10-25", 1, "2026-10-25T23:00:00+00:00"),
+        (None, 0, None),
+        ("hoy", 0, None),
+        ("2026-02-31", 1, None),
+        ("9999-12-31", 1, None),
+    ],
+)
+def test_un_dia_de_plazo_empieza_en_la_medianoche_peninsular(dia, mas_dias, cota):
+    assert inicio_de_dia_de_plazo(dia, mas_dias=mas_dias) == cota
+
+
+@pytest.mark.parametrize("dia", ["2026-01-15", "2026-07-15", "2026-10-25"])
+def test_las_cotas_de_un_dia_cogen_todas_sus_horas_y_el_plazo_sin_hora(dia):
+    """Se comparan como texto, que es como está guardado el plazo."""
+    desde, hasta = inicio_de_dia_de_plazo(dia), inicio_de_dia_de_plazo(dia, mas_dias=1)
+    dentro = [dia, *(to_iso_datetime(dia, hora) for hora in ("00:00", "00:30", "14:00", "23:59"))]
+    vispera = (date.fromisoformat(dia) - timedelta(days=1)).isoformat()
+    siguiente = (date.fromisoformat(dia) + timedelta(days=1)).isoformat()
+    fuera = [vispera, to_iso_datetime(vispera, "23:59"), siguiente]
+    fuera.append(to_iso_datetime(siguiente, "00:00"))
+
+    assert [v for v in dentro + fuera if desde <= v < hasta] == dentro
 
 
 @pytest.mark.parametrize(

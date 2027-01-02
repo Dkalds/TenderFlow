@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Annotated, Literal, NotRequired, TypedDict
 
 from pydantic import (
@@ -39,6 +39,7 @@ from services.expediente import expediente_completo
 from services.investigador.consulta import ALIAS_CCAA
 from services.licitaciones import search_advanced
 from services.rag.fragmentos import Fragmento, fragmentos_de_pliego
+from shared.dates import hoy_peninsular
 
 #: Una fila de la base ya pasada por ``serializar_valor``: sus columnas no se fijan aquí.
 _Fila = dict[str, JsonValue]
@@ -379,7 +380,7 @@ def buscar_licitaciones(
     )
     cierre_minimo = e.cierre_desde
     if e.admite_ofertas:
-        cierre_minimo = max(cierre_minimo or "", datetime.now(UTC).date().isoformat())
+        cierre_minimo = max(cierre_minimo or "", hoy_peninsular().isoformat())
     filas, total = search_advanced(
         q=e.texto or None,
         estado=_canonicos(

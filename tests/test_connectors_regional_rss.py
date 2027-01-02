@@ -214,7 +214,8 @@ def test_galicia_real_se_fecha_por_la_descripcion(
     assert parsed.licitacion.ccaa == "Galicia"
     assert parsed.licitacion.tipo_contrato == "Servizos"
     assert parsed.licitacion.importe == 392040.0
-    assert parsed.licitacion.fecha_limite == "2026-12-23T14:00:00+00:00"
+    # El anuncio dice 14:00, que son las de la península: con `+00:00` salía a las 15:00.
+    assert parsed.licitacion.fecha_limite == "2026-12-23T13:00:00+00:00"
     assert parsed.licitacion.estado == "PUB"
     assert (
         parsed.licitacion.organo_contratacion

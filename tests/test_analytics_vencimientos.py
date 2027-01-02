@@ -6,7 +6,7 @@ lo que el listado devuelve al abrir su enlace.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from unittest.mock import MagicMock
 
 import pytest
@@ -23,6 +23,7 @@ from services.analytics.vencimientos import (
     validar_ventana,
     ventanas_kpi,
 )
+from shared.dates import to_iso_datetime
 from shared.dto import FiltrosLicitacion
 from tests.analitica_comun import sembrar
 
@@ -223,6 +224,47 @@ def test_vencimientos_cuentan_lo_mismo_que_el_listado_del_dia(tmp_db):
         FiltrosLicitacion(cierre_desde="2026-09-20", cierre_hasta="2026-09-20"), limit=50
     )
     assert total == 3
+
+
+@pytest.mark.parametrize("tipada", [False, True], ids=["texto", "nucleo_tipado"])
+@pytest.mark.parametrize("dia", [date(2026, 1, 15), date(2026, 7, 15)], ids=["invierno", "verano"])
+def test_lo_que_cierra_a_las_doce_y_media_cae_en_su_dia(tmp_db, monkeypatch, dia, tipada):
+    """A esa hora en UTC aún es la víspera. El día, sus cifras y el listado que
+    abre tienen que decir lo mismo."""
+    from config import settings
+    from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
+    from db.repositories.licitaciones import LicitacionRepository
+
+    monkeypatch.setattr(settings, "NUCLEO_TIPADO_LECTURA", tipada)
+    vispera, siguiente = (dia + timedelta(days=d) for d in (-1, 1))
+    _sembrar(
+        {"id_externo": "VISPERA", "fecha_limite": to_iso_datetime(vispera.isoformat(), "23:59")},
+        {"id_externo": "MADRUGADA", "fecha_limite": to_iso_datetime(dia.isoformat(), "00:30")},
+        {"id_externo": "NOCHE", "fecha_limite": to_iso_datetime(dia.isoformat(), "23:59")},
+        {"id_externo": "SIN-HORA", "fecha_limite": dia.isoformat()},
+        {"id_externo": "MANANA", "fecha_limite": to_iso_datetime(siguiente.isoformat(), "00:30")},
+    )
+
+    res = get_vencimientos(VencimientosFilters(desde=vispera, hasta=siguiente), hoy=dia)
+
+    assert [(d.fecha, d.count) for d in res.dias] == [
+        (vispera.isoformat(), 1),
+        (dia.isoformat(), 3),
+        (siguiente.isoformat(), 1),
+    ]
+    assert (res.kpis.vencen_hoy, res.kpis.en_plazo) == (3, 4)
+    repo = LicitacionRepository()
+    for d in res.dias:
+        un_dia = {"cierre_desde": d.fecha, "cierre_hasta": d.fecha}
+        assert repo.list_paginated(FiltrosLicitacion(**un_dia))[1] == d.count
+        assert repo.search_advanced(**un_dia)[1] == d.count
+    nuevas, _ = AggregateRepository().resumen_novedades(
+        LicitacionesFilters(),
+        desde_iso="2020-01-01",
+        sample_limit=1,
+        cierre_desde_iso=dia.isoformat(),
+    )
+    assert nuevas == res.kpis.en_plazo
 
 
 def test_vencimientos_respetan_el_ambito_global(tmp_db):

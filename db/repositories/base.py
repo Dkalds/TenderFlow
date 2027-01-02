@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeVar, cast
+
+from shared.dates import inicio_de_dia_de_plazo
 
 if TYPE_CHECKING:
     from psycopg import Cursor
@@ -176,11 +177,11 @@ def ambito_busqueda_sql(
       filtra el listado. Una fila sin importe no pasa ninguno de los dos;
       una con 0 no pasa el máximo (:func:`db.sql_fragments.importe_hasta_sql`).
     - ``solo_abiertas``: el juicio de :func:`shared.estados.abierta_sql`.
-    - ``cierre_desde``/``cierre_hasta``: sobre ``fecha_limite`` (fin del plazo
-      de presentación), con la cota superior **exclusiva** del día siguiente:
-      ``fecha_limite`` guarda la hora y ``'2026-09-20T14:00' <= '2026-09-20'``
-      es falso. El mismo par de predicados que ``cierre_*`` del listado. Una
-      fila sin plazo publicado no pasa ninguna de las dos.
+    - ``cierre_desde``/``cierre_hasta``: días peninsulares sobre ``fecha_limite``
+      (fin del plazo de presentación), de la medianoche del primero a la que
+      sigue al último, **excluida** (:func:`shared.dates.inicio_de_dia_de_plazo`).
+      El mismo par de predicados que ``cierre_*`` del listado. Una fila sin plazo
+      publicado no pasa ninguna de las dos.
     - ``procedimiento``: códigos CODICE comparados sin ceros a la izquierda
       (la fuente publica ``01`` y ``1``), como el filtro del listado.
     - ``organo``: OR entre nombres; cada uno casa si el órgano plegado
@@ -237,8 +238,8 @@ def ambito_busqueda_sql(
         # Los estados cerrados van como literales —constantes de `shared`, no
         # entrada de usuario—, así que la cláusula no gasta marcadores.
         clauses.append(abierta_sql(f"{alias}.estado"))
-    desde_ok = cierre_desde if cierre_desde and _FECHA_ISO_RE.match(cierre_desde) else None
-    hasta_exclusivo = dia_siguiente(cierre_hasta) if cierre_hasta else None
+    desde_ok = inicio_de_dia_de_plazo(cierre_desde)
+    hasta_exclusivo = inicio_de_dia_de_plazo(cierre_hasta, mas_dias=1)
     if desde_ok or hasta_exclusivo:
         limite = columna_nucleo_sql("fecha_limite", alias)
         clauses.append(fecha_valida_sql("fecha_limite", alias))
@@ -282,21 +283,6 @@ def _organo_sql(alias: str, nombres: Sequence[str]) -> tuple[str, list[str]]:
             params.extend(f"%{escape_like(v)}%" for v in variantes)
         por_nombre.append("(" + " AND ".join(palabras) + ")")
     return "(" + " OR ".join(por_nombre) + ")", params
-
-
-def dia_siguiente(iso: str) -> str | None:
-    """``YYYY-MM-DD`` + 1 día, o ``None`` si no es una fecha que exista.
-
-    ``fecha_limite`` guarda el instante de cierre (``2026-08-28T14:00:00``), no
-    el día: ``<= '2026-08-28'`` dejaría fuera lo que cierra ese mismo día. La
-    cota exacta es «menor que el día siguiente», que sigue siendo sargable.
-    """
-    if not _FECHA_ISO_RE.match(iso):
-        return None
-    try:
-        return (date.fromisoformat(iso) + timedelta(days=1)).isoformat()
-    except ValueError:
-        return None
 
 
 def pg_vector_literal(vec: Sequence[float]) -> str:

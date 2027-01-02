@@ -20,6 +20,7 @@ from db.sql_fragments import (
     importe_hasta_sql,
     normaliza_codigo,
     organo_normalizado_sql,
+    params_en_plazo,
     plegar_organo,
     tecnologia_en_csv_sql,
     universo_organos_sql,
@@ -240,7 +241,7 @@ def build_licitaciones_where(
                 alias or "licitaciones", solo_abiertas=filters.solo_abiertas, tipada=tipada
             )
         )
-        params.extend([en_plazo, en_plazo])
+        params.extend(params_en_plazo(en_plazo))
     elif filters.solo_abiertas:
         clauses.append(abierta_sql(col("estado")))
     if filters.importe_min is not None:

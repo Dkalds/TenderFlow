@@ -8,7 +8,6 @@ orden los comparten el listado, la búsqueda y la bandeja «Próximas».
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime, timedelta
 from typing import Final, TypeAlias
 
 from sqlalchemy import (
@@ -27,7 +26,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, array
 
 from db.models import etiquetas_aplicadas, licitacion_tecnologia_score, licitaciones
-from db.repositories.base import csv_values, dia_siguiente
+from db.repositories.base import csv_values
 from db.sql_fragments import (
     FOLD_DST_SQL,
     FOLD_SRC_SQL,
@@ -44,6 +43,7 @@ from db.sql_fragments import (
     universo_producto_sql,
 )
 from db.terminos_busqueda import a_core, patron_literal, texto_libre_sql
+from shared.dates import hoy_peninsular, inicio_de_dia_de_plazo
 from shared.dto import FiltrosLicitacion
 from shared.estados import abierta_core
 from shared.procedimientos import codigo_tipo_contrato, textos_de_tipo_contrato
@@ -365,12 +365,11 @@ class FiltrosMixin:
         # Ventana de cierre. El guard ISO va una sola vez aunque haya dos cotas
         # —son rangos sobre la misma columna y Postgres los funde en un único
         # recorrido del índice—, y hace falta aunque el ``>=`` ya ponga suelo:
-        # el techo ``< '3000'`` no lo implica. El recorte es por día y
+        # el techo ``< '3000'`` no lo implica. El recorte es por día peninsular y
         # ``aggregates.overview_para_hoy`` cuenta ``vencen_48h`` por instante
         # cuando hay hora: este listado trae además lo que ya cerró hoy.
-        cierre_desde = _fecha_iso_valida(filtros.cierre_desde)
-        cierre_hasta = _fecha_iso_valida(filtros.cierre_hasta)
-        hasta_exclusivo = dia_siguiente(cierre_hasta) if cierre_hasta else None
+        cierre_desde = inicio_de_dia_de_plazo(filtros.cierre_desde)
+        hasta_exclusivo = inicio_de_dia_de_plazo(filtros.cierre_hasta, mas_dias=1)
         if cierre_desde or hasta_exclusivo:
             clauses.append(con_plazo)
         if cierre_desde:
@@ -433,13 +432,13 @@ class FiltrosMixin:
         # los estados terminales: un expediente adjudicado con fecha límite
         # futura no «vence en 5 días», ya no se puede licitar.
         if filtros.dias_restantes_max is not None:
-            hoy = datetime.now(UTC).date()
+            hoy = hoy_peninsular().isoformat()
             # Cota **exclusiva**: el día siguiente al último que entra.
-            tope = hoy + timedelta(days=int(filtros.dias_restantes_max) + 1)
+            dias = int(filtros.dias_restantes_max) + 1
             clauses += [
                 con_plazo,
-                fecha_lim < tope.isoformat(),
-                fecha_lim >= hoy.isoformat(),
+                fecha_lim < inicio_de_dia_de_plazo(hoy, mas_dias=dias),
+                fecha_lim >= inicio_de_dia_de_plazo(hoy),
                 abierta_core(licitaciones.c.estado),
             ]
 

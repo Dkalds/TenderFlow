@@ -41,7 +41,7 @@ from db.repositories.licitaciones.filtros import (
     _orden,
     _orden_cursor,
 )
-from db.sql_fragments import cierre_sql, clave_adscripcion_sql, en_plazo_sql
+from db.sql_fragments import cierre_sql, clave_adscripcion_sql, en_plazo_sql, params_en_plazo
 from db.terminos_busqueda import a_core
 from shared.dto import FiltrosLicitacion
 
@@ -371,8 +371,8 @@ class ListadoMixin(FiltrosMixin):
         return self._ids(select(licitaciones.c.id_externo).where(*donde))
 
     def _en_plazo(self, hoy: date, filtros: FiltrosLicitacion | None = None) -> list[Clausula]:
-        dia = hoy.isoformat()
-        return [*self._base_filters(filtros), a_core(en_plazo_sql("licitaciones"), [dia, dia])]
+        en_plazo = a_core(en_plazo_sql("licitaciones"), params_en_plazo(hoy.isoformat()))
+        return [*self._base_filters(filtros), en_plazo]
 
     def _ids(self, stmt: Select[tuple[str]]) -> list[str]:
         with connect_read() as c:

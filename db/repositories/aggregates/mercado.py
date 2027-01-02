@@ -25,8 +25,10 @@ from db.sql_fragments import (
     es_placsp_sql,
     exclude_duplicados_presentacion_sql,
     organo_normalizado_sql,
+    params_en_plazo,
     tecnologia_tokens_sql,
 )
+from shared.dates import inicio_de_dia_de_plazo
 from shared.estados import ESTADOS_PRE_LICITACION
 
 #: El ámbito con todas las tecnologías.
@@ -338,8 +340,9 @@ WHERE {_de_tecnologia_sql("l")} AND {en_plazo_sql()}
   AND {exclude_duplicados_presentacion_sql()} AND a.codigo <> ''
 GROUP BY 1, 2"""
         dia = hoy.isoformat()
+        antes_de = inicio_de_dia_de_plazo(pronto.isoformat())
         with connect_read() as c:
-            filas = c.execute(sql, [dia, dia, pronto.isoformat(), dia, dia])
+            filas = c.execute(sql, [dia, dia, antes_de, *params_en_plazo(dia)])
             return typed_rows(EnPlazoFila, rows_to_dicts(filas))
 
     def mercado_recientes(

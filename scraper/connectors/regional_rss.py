@@ -26,7 +26,7 @@ from scraper.filters import matches_technology
 from scraper.resilience import leer_cuerpo_acotado, pedir_con_reintentos
 from services.classification import normalizar_estado
 from services.tecnologias_diccionario import sin_automaticos
-from shared.dates import to_iso_date
+from shared.dates import to_iso_date, to_iso_datetime
 from shared.identidad_placsp import CARPETA_EUSKADI_EN_URL_RE
 from shared.numeric import importes_en_texto
 from shared.procedimientos import codigo_tipo_contrato
@@ -90,6 +90,12 @@ def _date(value: str | None) -> str | None:
     if dia is None or not hour or int(hour) > 23 or int(minute) > 59:
         return dia
     return f"{dia}T{int(hour):02d}:{int(minute):02d}:00+00:00"
+
+
+def _plazo(value: str | None) -> str | None:
+    """El fin de plazo, cuya hora es la peninsular que escribió el órgano, en UTC."""
+    iso = _date(value)
+    return to_iso_datetime(iso, iso[11:16]) if iso else None
 
 
 def _fecha_rfc822(value: str) -> str | None:
@@ -354,7 +360,7 @@ class RegionalRssConnector:
                 if self.pubdate_rfc822
                 else published[:10]
             ),
-            fecha_limite=_date(
+            fecha_limite=_plazo(
                 _label(
                     description,
                     (

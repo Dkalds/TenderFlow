@@ -163,7 +163,7 @@ class TestAmbitoBusquedaSql:
                 {"cierre_desde": "2026-10-09", "cierre_hasta": "2026-10-11"},
                 (
                     [fecha_valida_sql("fecha_limite", "l"), f"{_LIMITE} >= %s", f"{_LIMITE} < %s"],
-                    ["2026-10-09", "2026-10-12"],
+                    ["2026-10-08T22:00:00+00:00", "2026-10-11T22:00:00+00:00"],
                 ),
             ),
             ({"cierre_desde": "hoy", "cierre_hasta": "2026-02-31"}, ([], [])),
@@ -191,5 +191,5 @@ class TestAmbitoBusquedaSql:
             procedimiento=["6"],
         )
 
-        assert params == ["Madrid", "SAP", "2026-01-01", "2026-10-09", "6"]
+        assert params == ["Madrid", "SAP", "2026-01-01", "2026-10-08T22:00:00+00:00", "6"]
         assert sum(c.count("%s") for c in clausulas) == len(params)

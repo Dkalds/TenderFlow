@@ -14,9 +14,11 @@ from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import (
     ORIGEN_DE_FUENTE_SQL,
     cierre_sql,
+    dia_plazo_sql,
     iso_guard,
     universo_producto_sql,
 )
+from shared.dates import inicio_de_dia_de_plazo
 from shared.estados import abierta_sql
 
 
@@ -281,10 +283,10 @@ class GeografiaTendenciasMixin:
     # cláusula el calendario contaría filas que el listado no enseña y el día
     # prometería más de lo que abre (ADR-014).
     #
-    # La cota superior es EXCLUSIVA (el día siguiente al ``hasta``) porque
-    # ``fecha_limite`` puede llevar hora: ``'2026-09-20T14:00' <= '2026-09-20'``
-    # es falso en orden lexicográfico. Es la misma convención que usa
-    # ``_base_filters`` para ``cierre_hasta``.
+    # Los días llegan peninsulares y se comparan por su medianoche
+    # (:func:`shared.dates.inicio_de_dia_de_plazo`), con la cota superior
+    # EXCLUSIVA (el día siguiente al ``hasta``): igual que ``_base_filters`` con
+    # ``cierre_desde``/``cierre_hasta``.
 
     _VENCIMIENTOS_UNIVERSO = universo_producto_sql("licitaciones")
 
@@ -299,17 +301,18 @@ class GeografiaTendenciasMixin:
         where, params = _build_where(filters, presentacion=True)
         guard = iso_guard("fecha_limite")
         sql = (
-            "SELECT substr(fecha_limite, 1, 10) AS dia, "
+            f"SELECT {dia_plazo_sql('fecha_limite')} AS dia, "
             "       COUNT(*) AS count, COALESCE(SUM(importe), 0) AS importe "
             "FROM licitaciones "
             f"WHERE {where} AND {guard} AND {self._VENCIMIENTOS_UNIVERSO} "
             "  AND fecha_limite >= %s AND fecha_limite < %s "
             "GROUP BY dia ORDER BY dia"
         )
+        cotas = map(inicio_de_dia_de_plazo, (desde_iso, hasta_exclusivo_iso))
         with connect_read() as c:
             return typed_rows(
                 DiaImporteFila,
-                rows_to_dicts(c.execute(sql, [*params, desde_iso, hasta_exclusivo_iso])),
+                rows_to_dicts(c.execute(sql, [*params, *cotas])),
             )
 
     def vencimientos_kpis(
@@ -349,13 +352,15 @@ class GeografiaTendenciasMixin:
             "FROM licitaciones "
             f"WHERE {where} AND {self._VENCIMIENTOS_UNIVERSO}"
         )
+        hoy = inicio_de_dia_de_plazo(hoy_iso)
+        tras_ventana = inicio_de_dia_de_plazo(tras_ventana_iso)
         run_params = [
-            *(hoy_iso, manana_iso),
-            *(hoy_iso, fin_7d_exclusivo_iso),
-            *(hoy_iso, fin_mes_exclusivo_iso),
-            *(hoy_iso, tras_ventana_iso),
-            hoy_iso,
-            *(hoy_iso, hoy_iso, tras_ventana_iso),
+            *(hoy, inicio_de_dia_de_plazo(manana_iso)),
+            *(hoy, inicio_de_dia_de_plazo(fin_7d_exclusivo_iso)),
+            *(hoy, inicio_de_dia_de_plazo(fin_mes_exclusivo_iso)),
+            *(hoy, tras_ventana),
+            hoy,
+            *(hoy_iso, hoy_iso, tras_ventana),
             *params,
         ]
         with connect_read() as c:

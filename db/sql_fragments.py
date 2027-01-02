@@ -26,7 +26,7 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 
 from db import lecturas
-from shared.dates import hoy_peninsular
+from shared.dates import hoy_peninsular, inicio_de_dia_de_plazo
 from shared.estados import ESTADOS_CERRADOS, ESTADOS_PRE_LICITACION, abierta_sql
 from shared.geo import NUTS_POR_PROVINCIA, provincia_de
 from shared.identidad_placsp import FUENTE_CONSULTAS
@@ -397,7 +397,7 @@ WHERE l.sistema_contratacion = 'sda' AND l.fuente <> 'ted'
 def en_plazo_sql(
     alias: str = "l", *, solo_abiertas: bool = True, tipada: bool | None = None
 ) -> str:
-    """:func:`abierta_hoy_sql` para filtrar la tabla, con el día en sus dos marcadores.
+    """:func:`abierta_hoy_sql` para filtrar la tabla. Sus marcadores, :func:`params_en_plazo`.
 
     El array lo calcula una initplan y se busca por la clave primaria: con un ``IN`` dentro
     del ``OR``, Postgres leería la tabla entera.
@@ -409,14 +409,19 @@ def en_plazo_sql(
     return f"(({con_plazo}) OR {alias}.id_externo = ANY(ARRAY({SDA_VIVOS_SQL})))"
 
 
+def params_en_plazo(dia: str) -> list[object]:
+    """El día para :func:`en_plazo_sql`: su medianoche peninsular y, para los SDA, él mismo."""
+    return [inicio_de_dia_de_plazo(dia), dia]
+
+
 def cierre_sql(alias: str = "l") -> str:
-    """Hasta cuándo se puede entrar en lo que da :func:`en_plazo_sql`, con los mismos marcadores.
+    """Hasta cuándo se puede entrar en lo que da :func:`en_plazo_sql`. El día, en sus dos marcadores.
 
     Es su fecha límite, salvo en el SDA que sigue vivo el día en que pasa: la suya, si tenía,
     era la de la primera fase. Ese cierra cuando acaba, y sin fin publicado es ``NULL``.
     """
     limite, fin = f"{alias}.fecha_limite", f"substr({alias}.fecha_fin, 1, 10)"
-    dia = f"COALESCE(substr({limite}, 1, 10), '')"
+    dia = f"COALESCE({dia_plazo_sql(limite)}, '')"
     # Muchos órganos ponen de plazo el propio fin, y el plazo trae además la hora.
     return (
         f"(CASE WHEN {alias}.id_externo = ANY(ARRAY({SDA_VIVOS_SQL})) AND {dia} <= %s "
