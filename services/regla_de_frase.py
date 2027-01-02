@@ -68,10 +68,16 @@ _COMPETENCIA_RE = re.compile(
     r")(?:\s+esperad[oa]s?)?\b",
     re.IGNORECASE,
 )
-#: Lo que la niega, justo delante: «salvo las de poca competencia», «sin Oracle ni …».
+#: Lo que la niega, justo delante: «salvo las de poca competencia», «no quiero ver nada con …».
+#: Las mismas palabras que ``NO`` y ``ENTRE_MEDIAS`` de ``en-plazo/frase-fechas.ts``, más los
+#: verbos de una oferta. «O menos» y «al menos» ponen un tope, no niegan.
 _NIEGA_RE = re.compile(
-    r"\b(?:sin|no|ni|nada|salvo|excepto|menos(?=\s+l[ao]s\b))"
-    r"(?:\s+(?:la|l[ao]s|de|con|que|en|sean?|haya|tengan?|tienen?))*\s+$",
+    r"\b(?:sin|(?<!\bo\s)(?<!\b(?:al|lo)\s)menos|excepto|exceptuando|salvo|fuera"
+    r"|quita(?:r|ndo)?|exclu(?:ye|yendo|ir)|tampoco|ni|no|nada)"
+    r"(?:\s+(?:de|en|del|al?|l[ao]s?|el|una?s?|unos|con|por|para|ni|tampoco|nada|que|se|me"
+    r"|tambi[eé]n|quiero|busco|ver|contar|interesan?|inclu(?:ir|y[ae][ns]?)|sean?|son|est[aáeé]n?"
+    r"|han?|hayan?|sido|fue|fueron|licitaci[oó]n(?:es)?|concursos?|contratos?"
+    r"|tengan?|tienen?|recib[ae]n?))*\s+$",
     re.IGNORECASE,
 )
 

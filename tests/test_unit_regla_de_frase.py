@@ -62,6 +62,13 @@ def test_la_frase_se_lee_como_criterios(frase: str, criterios: dict[str, object]
     assert leida.sin_guardar == []
 
 
+def test_o_menos_pone_un_tope_y_no_niega_lo_que_sigue() -> None:
+    leida = regla_de_frase("SAP de 100K o menos con poca competencia")
+    assert leida.regla is not None
+    assert leida.regla.max_ofertas_esperadas == 2
+    assert leida.sin_guardar == []
+
+
 @pytest.mark.parametrize("frase", ["licitaciones de la", "licitaciones en plazo"])
 def test_una_frase_sin_criterios_no_es_una_regla_de_todo(frase: str) -> None:
     assert regla_de_frase(frase).regla is None
@@ -87,6 +94,16 @@ def test_una_frase_sin_criterios_no_es_una_regla_de_todo(frase: str) -> None:
         ("SAP menos los de una sola oferta", ["menos los de una sola oferta"]),
         ("SAP que no tengan menos de 3 licitadores", ["no tengan menos de 3 licitadores"]),
         ("SAP sin Oracle ni poca competencia", ["ni poca competencia", "sin oracle"]),
+        ("SAP no quiero poca competencia", ["no quiero poca competencia"]),
+        (
+            "SAP salvo las licitaciones con poca competencia",
+            ["salvo las licitaciones con poca competencia"],
+        ),
+        ("SAP salvo contratos de poca competencia", ["salvo contratos de poca competencia"]),
+        ("SAP excluyendo las de poca competencia", ["excluyendo las de poca competencia"]),
+        ("SAP fuera las de poca competencia", ["fuera las de poca competencia"]),
+        ("SAP tampoco poca competencia", ["tampoco poca competencia"]),
+        ("SAP que no reciban una sola oferta", ["no reciban una sola oferta"]),
     ],
 )
 def test_dice_lo_que_no_sabe_guardar(frase: str, sin_guardar: list[str]) -> None:

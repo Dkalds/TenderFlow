@@ -65,6 +65,7 @@ class OrganoLicitacionFila(TypedDict):
     ccaa: str | None
     tecnologia: str | None
     url: str | None
+    procedimiento: str | None
 
 
 class CompetenciaCpv4Fila(TypedDict):
@@ -148,13 +149,14 @@ class ScoringMixin:
 
         Más recientes primero porque son las que pueden puntuar: un expediente
         viejo ya no tiene plazo. ``fecha_limite`` está porque el score puntúa el
-        plazo: sin ella todas las filas saldrían ``sin_plazo``.
+        plazo: sin ella todas las filas saldrían ``sin_plazo``. Y ``procedimiento``,
+        porque a un negociado sin publicidad no le puntúa la competencia.
         """
         where, params = where_de_organo(organo, filters)
         sql = (
             "SELECT id_externo, titulo, organo_contratacion, importe, cpv, "
             "       tipo_contrato, estado, fecha_publicacion, fecha_limite, "
-            "       ccaa, tecnologia, url "
+            "       ccaa, tecnologia, url, procedimiento "
             "FROM licitaciones "
             f"WHERE {where} "
             "ORDER BY fecha_publicacion DESC NULLS LAST, id_externo LIMIT %s"

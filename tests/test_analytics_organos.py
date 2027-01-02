@@ -10,7 +10,7 @@ import pytest
 from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
 from services.analytics.organo_detail import OrganoDetailFilters, get_organo_detail
 from services.analytics.organos import OrganosFilters, get_organos
-from tests.analitica_comun import sembrar, sembrar_adjudicaciones
+from tests.analitica_comun import dia, iso, sembrar, sembrar_adjudicaciones
 
 _ORGANO_CON_TILDES = "Gerencia de Informática de la Seguridad Social"
 
@@ -228,6 +228,42 @@ def test_detalle_de_un_organo_desconocido():
     result = get_organo_detail("ORG INEXISTENTE", OrganoDetailFilters())
     assert result.kpis.total_licitaciones == 0
     assert result.top_scored == []
+
+
+def test_la_ficha_no_puntua_la_competencia_de_un_negociado_sin_publicidad(tmp_db):
+    """Como el Radar: de uno sin anuncio no se sabe cuántas ofertas esperar."""
+    historicos = [f"H{i}" for i in range(3)]
+    sembrar(
+        *({"id_externo": h, "organo_contratacion": "ORG B", "estado": "ADJ"} for h in historicos),
+        *(
+            {
+                "id_externo": f"P{procedimiento}",
+                "organo_contratacion": "ORG A",
+                "estado": "PUB",
+                "fecha_limite": iso(20),
+                "procedimiento": procedimiento,
+            }
+            for procedimiento in ("1", "3")
+        ),
+        cpv="72267000",
+        importe=100_000.0,
+        fecha_publicacion=dia(-5),
+    )
+    sembrar_adjudicaciones(
+        *(
+            {
+                "licitacion_id": h,
+                "nombre": "EMPRESA UNO",
+                "fecha_adjudicacion": dia(-5),
+                "n_ofertas_recibidas": 1,
+            }
+            for h in historicos
+        )
+    )
+    detalle = get_organo_detail("ORG A", OrganoDetailFilters())
+    puntos = {s.id_externo: s.score for s in detalle.top_scored}
+
+    assert puntos["P1"] > puntos["P3"]
 
 
 @pytest.fixture()
