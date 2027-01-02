@@ -309,6 +309,14 @@ round(COALESCE(
 """
 
 
+#: Lo que publica el expediente ``l`` y dice cuánto puede alargarse el contrato: el valor
+#: estimado cuenta las prórrogas y la base no. Lo lee ``services/relicitacion.py``.
+DATOS_PRORROGA_SQL = (
+    "l.sistema_contratacion, l.importe_base_sin_iva, l.valor_estimado, "
+    f"{DURACION_MESES_SQL} AS duracion_meses"
+)
+
+
 def fecha_fin_sql() -> str:
     """Fragmento SQL de fecha de fin efectiva.
 

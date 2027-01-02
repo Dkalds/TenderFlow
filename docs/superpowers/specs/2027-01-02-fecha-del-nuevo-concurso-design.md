@@ -1,7 +1,7 @@
 # Cuándo sale de verdad el nuevo concurso de un contrato que vence: diseño
 
 - **Fecha:** 2027-01-02
-- **Estado:** propuesto, pendiente de la aprobación del propietario
+- **Estado:** aprobado por el propietario el 2027-01-02, las dos entregas
 - **Relacionado:** CU-08, CU-43; ADR-014 (cada cifra con su muestra), ADR-022 (SQL en
   `db/`), ADR-049 (cada umbral tiene consecuencia)
 
