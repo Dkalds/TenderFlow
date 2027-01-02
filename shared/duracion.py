@@ -55,7 +55,7 @@ def codigo_de_unidad(unidad: str | None) -> str | None:
 
     ``None`` significa «no se sabe», y quien llama debe declararlo en vez de
     adivinar: una duración mal convertida se propaga a la fecha de fin, y de
-    ahí a la ventana de relicitación, sin que nadie pueda rastrearla.
+    ahí a cuándo se espera el concurso siguiente, sin que nadie pueda rastrearla.
     """
     if not unidad:
         return None

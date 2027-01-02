@@ -3,15 +3,28 @@
 import * as React from "react";
 import { Search } from "lucide-react";
 import { TableVirtuoso, type TableComponents } from "react-virtuoso";
-import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
+import { Panel, PanelEmpty, PanelLoading, PanelTitle, Segmented } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn, formatNumber } from "@/lib/utils";
-import { TOP_OPORTUNIDADES, type RenovacionRow } from "../../_hooks/use-renovaciones";
+import { TOP_OPORTUNIDADES, type OrdenRenovaciones, type RenovacionRow } from "../../_hooks/use-renovaciones";
 import { CeldasRenovacion } from "./renovaciones-fila";
 
 /** Alto de la tabla virtualizada, compartido con el esqueleto. */
 const ALTO = 560;
+
+/** Cómo se dice cada orden, y qué filas se sirven cuando no caben todas. */
+const ORDEN: Record<OrdenRenovaciones, { primeros: string; como: string }> = {
+  score: {
+    primeros: `Los ${formatNumber(TOP_OPORTUNIDADES)} contratos más accionables de la ventana`,
+    como: "ordenados por riesgo × importe × urgencia",
+  },
+  concurso: {
+    primeros: `Los ${formatNumber(TOP_OPORTUNIDADES)} contratos con el nuevo concurso más cerca`,
+    como: "primero los concursos ya abiertos y luego por cuándo se espera cada uno",
+  },
+};
 
 interface RenovacionesRowContext {
   onRowActivate: (licitacionId: string) => void;
@@ -43,6 +56,8 @@ function VirtuosoTableRow({
       className="cursor-pointer"
       onClick={() => context?.onRowActivate(item.licitacion_id)}
       onKeyDown={(e) => {
+        // Intro sobre un control de la fila es del control, no de la fila.
+        if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") context?.onRowActivate(item.licitacion_id);
       }}
     />
@@ -70,8 +85,8 @@ const renovacionesTableComponents: TableComponents<RenovacionRow, RenovacionesRo
 /**
  * Tabla de contratos que vencen, con su caja de búsqueda.
  *
- * La cabecera declara el universo de lo que se está mirando —top N por
- * oportunidad, ordenado en el servidor sobre el dataset completo— porque sin
+ * La cabecera declara el universo de lo que se está mirando —top N
+ * ordenado en el servidor sobre el dataset completo— porque sin
  * eso la tabla se leería como «todos los contratos que vencen», que es otra
  * cosa. Cuando hay filtro escrito, además dice cuántas filas casan.
  *
@@ -82,6 +97,10 @@ export function RenovacionesLista({
   items,
   completa,
   isLoading,
+  orden,
+  onOrden,
+  enProrroga,
+  onEnProrroga,
   empresaSearch,
   onEmpresaSearchChange,
   maxScore,
@@ -95,6 +114,11 @@ export function RenovacionesLista({
   /** El servidor sirvió menos filas que el tope: no queda ninguna fuera. */
   completa: boolean;
   isLoading: boolean;
+  orden: OrdenRenovaciones;
+  onOrden: (orden: OrdenRenovaciones) => void;
+  /** Si entran los que ya acabaron y pueden estar en prórroga. */
+  enProrroga: boolean;
+  onEnProrroga: (incluir: boolean) => void;
   empresaSearch: string;
   onEmpresaSearchChange: (valor: string) => void;
   maxScore: number;
@@ -107,6 +131,7 @@ export function RenovacionesLista({
   onAnticipar?: (licitacionId: string) => void;
   onAbrirDetalle: (licitacionId: string) => void;
 }) {
+  const casillaId = React.useId();
   // Sin contratos no hay tabla que buscar ni que ordenar: solo el siguiente paso.
   if (!isLoading && items.length === 0 && !empresaSearch) {
     return (
@@ -126,6 +151,11 @@ export function RenovacionesLista({
               {ampliar && (
                 <Button type="button" onClick={ampliar.onAmpliar}>
                   Ampliar a {ampliar.rotulo}
+                </Button>
+              )}
+              {!enProrroga && (
+                <Button type="button" variant="outline" onClick={() => onEnProrroga(true)}>
+                  Ver los que están en prórroga
                 </Button>
               )}
               {onQuitarFiltros && (
@@ -169,10 +199,26 @@ export function RenovacionesLista({
       />
       <p className="text-tf-meta text-muted-foreground -mt-1.5 mb-3 max-w-[78ch] text-pretty">
         {completa
-          ? "Todos los que vencen en la ventana, ordenados por riesgo × importe × urgencia."
-          : `Los ${formatNumber(TOP_OPORTUNIDADES)} contratos más accionables de la ventana, ordenados por riesgo × importe × urgencia. No son todos los que vencen: el resto queda fuera de esta lista.`}{" "}
-        La fecha se calcula con la duración del contrato, salvo la marcada como «publicada».
+          ? `Todos los que vencen en la ventana${enProrroga ? " o pueden estar en prórroga" : ""}, ${ORDEN[orden].como}.`
+          : `${ORDEN[orden].primeros}, ${ORDEN[orden].como}. No son todos los que vencen: el resto queda fuera de esta lista.`}{" "}
+        La fecha se calcula con la duración del contrato, salvo la marcada como «publicada»; la del nuevo concurso es
+        una estimación.
       </p>
+      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Segmented
+          aria-label="Ordenar"
+          value={orden}
+          onChange={onOrden}
+          options={[
+            { value: "score", label: "Por oportunidad" },
+            { value: "concurso", label: "Por nuevo concurso" },
+          ]}
+        />
+        <label htmlFor={casillaId} className="text-tf-meta flex min-h-8 cursor-pointer items-center gap-2 md:min-h-7">
+          <Checkbox id={casillaId} checked={enProrroga} onCheckedChange={onEnProrroga} />
+          Incluir los que están en prórroga
+        </label>
+      </div>
       {isLoading ? (
         <PanelLoading height={ALTO} />
       ) : items.length === 0 ? (
@@ -191,6 +237,7 @@ export function RenovacionesLista({
             <TableRow>
               <TableHead>Vence</TableHead>
               <TableHead>Contrato</TableHead>
+              <TableHead>Nuevo concurso</TableHead>
               <TableHead>Adjudicatario</TableHead>
               <TableHead>Órgano</TableHead>
               <TableHead className="text-right">Importe</TableHead>

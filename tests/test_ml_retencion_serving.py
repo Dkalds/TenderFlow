@@ -207,6 +207,17 @@ def test_la_poblacion_es_la_de_antes_y_no_trae_features(semilla):
     assert all((f.features, f.label, f.sucesor_id) == ({}, -1, "") for f in filas)
 
 
+def test_se_puntuan_tambien_los_que_estan_en_prorroga():
+    """Renovaciones los enseña: sin riesgo valdrían cero en el orden por oportunidad."""
+    historico = [
+        adjudicacion("EN-PRORROGA", 1, _dia(-800), _dia(-60), en_prorroga=True),
+        adjudicacion("ACABADO", 2, _dia(-790), _dia(-60), en_prorroga=False),
+        adjudicacion("VENCE", 3, _dia(-700), _dia(60), en_prorroga=False),
+    ]
+    filas = rl.vencimientos_proximos(historico, months_ahead=12, hoy=_HOY)
+    assert {f.licitacion_id for f in filas} == {"EN-PRORROGA", "VENCE"}
+
+
 def test_sin_vencimientos_no_se_cargan_los_eventos():
     with patch.object(rl, "_eventos_por_licitacion", side_effect=AssertionError("no")):
         assert rl.vencimientos_con_features([], months_ahead=12, hoy=_HOY) == []

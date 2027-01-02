@@ -150,6 +150,7 @@ _PARAMETROS: dict[str, dict[str, tuple[Any, Any]]] = {
         "empresa_id": (None, 7),
         "empresa_ids": (None, "7,8"),
         "segmento": (Segmento(), Segmento(tecnologias=("SAP",))),
+        "en_prorroga": (False, True),
         "order_by": ("fecha", "score"),
         "limit": (200, 50),
         "offset": (0, 10),

@@ -183,6 +183,7 @@ def test_el_enlace_filtra_por_el_segmento_de_la_regla(ana):
     assert parse_qs(ruta.query) == {
         "vista": ["renovaciones"],
         "meses": ["12"],
+        "en_prorroga": ["0"],
         "tecnologia": ["SAP"],
         "importe_min": ["50000"],
         "cpv": ["72"],

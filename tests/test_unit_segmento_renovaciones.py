@@ -79,7 +79,7 @@ def test_una_regla_sin_mercado_no_tiene_segmento(criterios):
 
 def test_cada_criterio_del_segmento_viaja_en_el_enlace():
     base = Segmento().ruta(meses=6)
-    assert base == "/mi-pipeline?vista=renovaciones&meses=6"
+    assert base == "/mi-pipeline?vista=renovaciones&meses=6&en_prorroga=0"
     lleno = Segmento.de_regla(WatchlistRule.model_validate(_UN_VALOR))
     for campo in dataclasses.fields(Segmento):
         solo = Segmento(**{campo.name: getattr(lleno, campo.name)})

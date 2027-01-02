@@ -33,8 +33,11 @@ from db.database import connect_read
 from db.models import compile_query, licitaciones
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.licitaciones.filtros import Clausula
+from db.repositories.relicitacion import DatosProrroga
 from db.sql_fragments import (
     CON_FECHA_FIN_SQL,
+    DATOS_PRORROGA_SQL,
+    en_prorroga_sql,
     exclude_duplicados_sql,
     exclude_ted_pendiente_sql,
     fecha_fin_origen_sql,
@@ -68,16 +71,12 @@ HORIZONTE_RENOVACIONES_MAX_MESES = 60
 MAX_LIMIT = 1000
 
 
-class FilaRenovacion(TypedDict):
+class FilaRenovacion(DatosProrroga):
     """Una fila de :func:`proximas_renovaciones`: un contrato-adjudicatario."""
 
-    licitacion_id: str
-    titulo: str | None
     organo_contratacion: str | None
-    cpv: str | None
     ccaa: str | None
     url: str | None
-    sistema_contratacion: str | None
     empresa_id: int | None
     empresa: str | None
     es_ute: int | None
@@ -86,10 +85,9 @@ class FilaRenovacion(TypedDict):
     duracion_valor: float | None
     duracion_unidad: str | None
     fecha_fin_efectiva: str | None
+    #: Negativo solo en los que siguen en la lista porque pueden estar en prórroga.
     dias_restantes: int | None
     fecha_fin_origen: str | None
-    #: El JSON de la ficha como texto, o ``None`` si no se pidió o no hay ficha.
-    ficha_json: str | None
     riesgo_cambio: float | None
     retencion_model_version: int | None
 
@@ -196,15 +194,19 @@ def score_oportunidad_sql(dias_restantes_expr: str) -> str:
     )
 
 
-def _ventana_sql() -> str:
+def _ventana_sql(*, en_prorroga: bool = False) -> str:
     """Qué es un contrato que vence en la ventana. Un ``%s``: los meses.
 
     Lo comparten el listado, sus dos agregados y los avisos por segmento: con
     una copia en cada uno, el correo contaría contratos que la pantalla no
-    enseña.
+    enseña. ``en_prorroga`` suma los que ya acabaron y pueden seguir vivos, que
+    solo enseña el listado: lo que se cuenta y se avisa va por fecha de fin.
     """
+    vence = f"{fecha_fin_sql()} {rango_vencimiento_sql()}"
+    if en_prorroga:
+        vence = f"({vence} OR {en_prorroga_sql()})"
     return (
-        f"{fecha_fin_sql()} {rango_vencimiento_sql()} AND {CON_FECHA_FIN_SQL} "
+        f"{vence} AND {CON_FECHA_FIN_SQL} "
         f"AND {exclude_duplicados_sql()} AND {exclude_ted_pendiente_sql()}"
     )
 
@@ -254,14 +256,16 @@ def proximas_renovaciones(
     max_importe: float | None = None,
     segmento: Sequence[Clausula] = (),
     order_by: OrderBy = "fecha",
-    limit: int = 200,
+    limit: int | None = 200,
     offset: int = 0,
-    con_ficha: bool = False,
+    en_prorroga: bool = False,
 ) -> list[FilaRenovacion]:
     """Contratos cuya fecha de fin efectiva cae en los próximos N meses.
 
     Cada fila es un par contrato-adjudicatario con la empresa canónica del
-    maestro.
+    maestro. Con ``en_prorroga``, también los que ya acabaron y cuya prórroga
+    puede seguir viva (``db.sql_fragments.en_prorroga_sql``). ``limit=None`` los
+    trae todos.
 
     ``order_by``:
 
@@ -285,18 +289,6 @@ def proximas_renovaciones(
     # `fecha_fin_origen` dice de qué rama salió la fecha (real o estimada), y
     # viaja siempre: es una etiqueta corta y la UI deja de presentar el 94% de
     # fechas calculadas como si la fuente las hubiera publicado.
-    #
-    # `ficha_json` es la ficha entera del pliego —de ahí lee el servicio la
-    # prórroga prevista— y por eso va bajo `con_ficha`: sólo el listado la
-    # necesita. La agenda de Mi Pipeline pide 60 filas y descarta ese campo,
-    # así que arrastrarlo siempre sería leer 60 documentos JSON para nada.
-    ficha_col = "tf.data_json AS ficha_json," if con_ficha else "NULL AS ficha_json,"
-    ficha_join = (
-        "LEFT JOIN tender_fact_sheets tf ON tf.licitacion_id = a.licitacion_id "
-        "     AND tf.status IN ('extracted', 'needs_review')"
-        if con_ficha
-        else ""
-    )
     sql = f"""
         SELECT a.licitacion_id,
                l.titulo,
@@ -304,18 +296,18 @@ def proximas_renovaciones(
                l.cpv,
                l.ccaa,
                l.url,
-               l.sistema_contratacion,
+               {DATOS_PRORROGA_SQL},
                a.empresa_id,
                COALESCE(e.nombre_canonico, a.nombre) AS empresa,
                e.es_ute,
                a.importe_adjudicado,
                a.fecha_adjudicacion,
+               l.fecha_inicio,
                l.duracion_valor,
                l.duracion_unidad,
                {fecha_fin} AS fecha_fin_efectiva,
                {dias_restantes_sql(fecha_fin)} AS dias_restantes,
                {fecha_fin_origen_sql()} AS fecha_fin_origen,
-               {ficha_col}
                pr.riesgo_cambio,
                pr.model_version AS retencion_model_version
         FROM adjudicaciones a
@@ -323,8 +315,7 @@ def proximas_renovaciones(
         LEFT JOIN empresas e ON e.empresa_id = a.empresa_id
         LEFT JOIN predicciones_retencion pr ON pr.licitacion_id = a.licitacion_id
                                            AND pr.empresa_id = a.empresa_id
-        {ficha_join}
-        WHERE {_ventana_sql()}
+        WHERE {_ventana_sql(en_prorroga=en_prorroga)}
     """
     params: list[object] = [months_ahead]
     if empresa_id is not None:
@@ -358,9 +349,10 @@ def proximas_renovaciones(
     elif order_by == "importe":
         sql += " ORDER BY a.importe_adjudicado DESC NULLS LAST, fecha_fin_efectiva ASC, a.id ASC"
     else:
-        sql += " ORDER BY fecha_fin_efectiva ASC"
-    sql += " LIMIT %s OFFSET %s"
-    params.extend([max(1, min(int(limit), MAX_LIMIT)), max(0, int(offset))])
+        sql += " ORDER BY fecha_fin_efectiva ASC, a.id ASC"
+    if limit is not None:
+        sql += " LIMIT %s OFFSET %s"
+        params.extend([max(1, min(int(limit), MAX_LIMIT)), max(0, int(offset))])
 
     with connect_read() as c:
         return typed_rows(FilaRenovacion, rows_to_dicts(c.execute(sql, params)))

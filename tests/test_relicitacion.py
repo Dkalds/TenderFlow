@@ -17,6 +17,7 @@ from services.relicitacion import (
     esta_vivo,
     estimar,
     grupo_de,
+    turno,
 )
 from shared.dto import EstimacionRelicitacion
 from tests.relicitacion_comun import tabla_de_ejemplo as _tabla
@@ -184,6 +185,33 @@ def test_cuando_hay_que_prepararse(estimado: dict[str, Any], dia: date | None) -
     assert cuando_prepararse(EstimacionRelicitacion(**estimado), HOY) == dia
 
 
+@pytest.mark.parametrize(
+    ("estimado", "puesto"),
+    [
+        pytest.param({"relicitacion_limite": HOY}, (0, HOY), id="aun_se_llega"),
+        pytest.param({"relicitacion_limite": AYER}, (2, date.max), id="plazo_pasado"),
+        pytest.param(
+            {"relicitacion_central": MANANA, "relicitacion_hasta": MANANA},
+            (1, MANANA),
+            id="se_espera",
+        ),
+        pytest.param(
+            {"relicitacion_central": AYER, "relicitacion_hasta": HOY}, (1, HOY), id="se_espera_ya"
+        ),
+        pytest.param(
+            {"relicitacion_central": AYER, "relicitacion_hasta": AYER},
+            (2, date.max),
+            id="margen_pasado",
+        ),
+        pytest.param({}, (2, date.max), id="sin_estimar"),
+    ],
+)
+def test_en_que_orden_salen_los_concursos(
+    estimado: dict[str, Any], puesto: tuple[int, date]
+) -> None:
+    assert turno(EstimacionRelicitacion(**estimado), HOY) == puesto
+
+
 # ── La tabla ───────────────────────────────────────────────────────────────
 
 
@@ -299,6 +327,29 @@ def test_guarda_los_vigentes_cuyo_concurso_ya_ha_salido(calcular: Any) -> None:
         "1-A": ConcursoPublicado(licitacion_id="1-B", limite=date(2027, 1, 1)),
         "2-A": ConcursoPublicado(licitacion_id="2-B", limite=date(2026, 11, 30)),
     }
+
+
+@pytest.mark.parametrize(
+    ("acabo_hace", "campos", "se_guarda"),
+    [
+        pytest.param(700, {}, True, id="su_prorroga_de_dos_anos_sigue"),
+        pytest.param(760, {}, False, id="su_prorroga_ya_se_agoto"),
+        pytest.param(700, {"valor_estimado": 100_000.0}, False, id="sin_prorroga"),
+        # Empezó dos años antes de lo que dice su duración: la prórroga ya está gastada.
+        pytest.param(
+            700,
+            {"fecha_inicio": (HOY - timedelta(days=700 + 1100)).isoformat()},
+            False,
+            id="parte_ya_gastada",
+        ),
+    ],
+)
+def test_el_concurso_que_salio_hace_mas_de_un_ano_se_guarda_mientras_quepa_la_prorroga(
+    calcular: Any, acabo_hace: int, campos: dict[str, Any], se_guarda: bool
+) -> None:
+    """Renovaciones sigue enseñando ese contrato, y diría que su concurso no consta."""
+    pareja = _pareja(1, 2, fin=HOY - timedelta(days=acabo_hace), **campos)
+    assert ("1-A" in calcular(pareja).publicados) is se_guarda
 
 
 @pytest.mark.parametrize(

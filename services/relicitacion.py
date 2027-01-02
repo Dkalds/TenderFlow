@@ -211,6 +211,22 @@ def cuando_prepararse(estimado: EstimacionRelicitacion, hoy: date) -> date | Non
     return limite if limite is not None and limite >= hoy else estimado.relicitacion_preparar
 
 
+def turno(estimado: EstimacionRelicitacion, hoy: date) -> tuple[int, date]:
+    """El puesto de un contrato al ordenar por su concurso siguiente.
+
+    Primero a los que todavía se puede ir, por plazo; luego los que se esperan, desde hoy
+    si su fecha central ya pasó y el margen sigue abierto. Detrás, lo que no da fecha: sin
+    estimar, con el margen ya pasado o con el plazo del concurso cerrado.
+    """
+    limite, central = estimado.relicitacion_limite, estimado.relicitacion_central
+    if limite is not None and limite >= hoy:
+        return 0, limite
+    hasta = estimado.relicitacion_hasta
+    if central is not None and hasta is not None and hasta >= hoy:
+        return 1, max(central, hoy)
+    return 2, date.max
+
+
 # ── La tabla ───────────────────────────────────────────────────────────────
 
 
@@ -227,6 +243,21 @@ class _Pareja:
     def retraso(self) -> float:
         """Meses entre el fin y la publicación del siguiente; negativo si salió antes."""
         return (self.siguiente["publicacion"] - self.fin).days / DIAS_POR_MES
+
+    def cabe_en_prorroga(self, hoy: date) -> bool:
+        """Si aún puede estar prorrogado, como en ``en_prorroga_sql``: Renovaciones lo enseña."""
+        # shortcut: sin fechas publicadas y con lotes adjudicados en días distintos, cuenta
+        # desde el primero y el SQL desde el de cada uno; mirar lote a lote si se echa en falta.
+        datos = self.contrato
+        base, estimado = datos["importe_base_sin_iva"], datos["valor_estimado"]
+        if self.grupo in ("ninguna", "sin_dato") or not (
+            datos["duracion_meses"] and base and estimado
+        ):
+            return False
+        duracion = float(datos["duracion_meses"]) * DIAS_POR_MES
+        inicio = a_fecha(datos["fecha_inicio"])
+        transcurrido = (hoy - inicio).days if inicio else (hoy - self.fin).days + duracion
+        return transcurrido <= duracion * estimado / base
 
 
 def _parejas(expedientes: Sequence[ExpedienteRow]) -> Iterator[_Pareja]:
@@ -327,11 +358,13 @@ def calcular_tabla() -> TablaRelicitacion:
         margen = _margen_de(margenes, pareja.contrato["cpv"], pareja.grupo)
         fechas = _fechas(pareja.fin, margen) if margen is not None else None
         sigue_abierto = fechas is not None and fechas[2] >= hoy
+        reciente = pareja.siguiente["publicacion"] >= hoy - _ANTICIPACION
         limite = fecha_de_plazo(pareja.siguiente["fecha_limite"])
         # En un SDA se entra mientras dura: su plazo pasado era solo el de la primera fase.
         if pareja.siguiente["sistema_contratacion"] == "sda" and limite and limite < hoy:
             limite = None
-        if sigue_abierto or pareja.siguiente["publicacion"] >= hoy - _ANTICIPACION:
+        # Mientras alguna pantalla lo enseñe: sin él, diría que su concurso no consta.
+        if sigue_abierto or reciente or pareja.cabe_en_prorroga(hoy):
             publicados[pareja.contrato["licitacion_id"]] = ConcursoPublicado(
                 licitacion_id=pareja.siguiente["licitacion_id"], limite=limite
             )

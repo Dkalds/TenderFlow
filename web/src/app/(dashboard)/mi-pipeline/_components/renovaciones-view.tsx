@@ -8,9 +8,8 @@
  * pierda. El dataset no se recorta a tu organización; lo que ya te pide algo a
  * ti está en la otra pestaña, Pendiente.
  *
- * Los contratos que ganaste se trabajan en `Oportunidades → Contratos`, con su
- * ventana de relicitación y el botón de preparar la renovación. Aquí sólo se
- * marcan («En tu cartera», «Anticipada») para saber cuáles ya son tuyos sin
+ * Los contratos que ganaste se trabajan en `Oportunidades → Contratos`, con el
+ * botón de preparar la renovación. Aquí sólo se marcan («En tu cartera», «Anticipada») para saber cuáles ya son tuyos sin
  * abrir otra pantalla.
  *
  * `/renovaciones` y el enlace de cuando vivía en Mercado redirigen aquí con sus
@@ -88,6 +87,10 @@ export default function RenovacionesView() {
         items={renovaciones.items}
         completa={renovaciones.completa}
         isLoading={renovaciones.isLoading}
+        orden={renovaciones.orden}
+        onOrden={renovaciones.setOrden}
+        enProrroga={renovaciones.enProrroga}
+        onEnProrroga={renovaciones.setEnProrroga}
         empresaSearch={renovaciones.empresaSearch}
         onEmpresaSearchChange={renovaciones.setEmpresaSearch}
         maxScore={renovaciones.maxScore}
