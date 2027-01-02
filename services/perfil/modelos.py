@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from services.analytics.para_ti import Estado
 from services.analytics.scoring import MotivoFuera
+from shared.dto import OrganizationReferencia
 
 
 class ScoringPreviewItem(BaseModel):
@@ -212,16 +213,31 @@ class ComunidadDeContratos(_DeContratos):
     ccaa: str
 
 
+class TecnologiaDeContratos(BaseModel):
+    tecnologia: str
+    contratos: int
+
+
 class PropuestaDePerfil(BaseModel):
     """Un perfil sacado de los contratos públicos que una empresa ha ganado."""
 
     empresa: str
+    nif: str | None
     contratos: int = Field(description="0 si no consta ninguno de tecnología.")
     importe_adjudicado: float
     organismos: int
     desde: int | None = Field(description="Año de la primera adjudicación que consta.")
+    tecnologias: list[TecnologiaDeContratos] = Field(
+        description="Todas las que admite el ámbito de una organización, de más a menos contratos."
+    )
     palabras: list[PalabraDeContratos]
     cpvs: list[CpvDeContratos]
     comunidades: list[ComunidadDeContratos]
     importe_min: float | None
     importe_max: float | None
+    es_pyme: bool | None = Field(
+        description="Lo que dice su contrato más reciente que lo diga; null si ninguno."
+    )
+    referencias: list[OrganizationReferencia] = Field(
+        description="Las de más importe de los tres últimos años, diez como mucho."
+    )

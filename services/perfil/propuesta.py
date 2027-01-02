@@ -6,8 +6,11 @@ from collections import Counter
 
 import numpy as np
 
+from config.keywords import TECHNOLOGY_KEYWORDS
+from db.repositories.busqueda import BusquedaRepository
 from db.repositories.empresas import EmpresasReadRepository
 from db.repositories.mercado import ContratoDeEmpresa, alcance_sql, contratos_de_empresa
+from services import referencias_sugeridas
 from services.analytics.para_ti import con_terminos
 from services.classification import cpv_nombre
 from services.perfil.modelos import (
@@ -15,9 +18,13 @@ from services.perfil.modelos import (
     CpvDeContratos,
     PalabraDeContratos,
     PropuestaDePerfil,
+    TecnologiaDeContratos,
 )
 from services.perfil.vocabulario import PRODUCTOS, VOCABULARIO, paso_por_debajo, paso_por_encima
 from shared.cpv import cpv4
+from shared.dates import hoy_peninsular
+from shared.dto import OrganizationReferencia
+from shared.normalization import nif_identificador
 
 _MAX_PALABRAS = 9
 _MAX_CPVS = 4
@@ -29,6 +36,13 @@ _CPVS_MARCADOS = 2
 _PARTE_COMUNIDAD = 0.05
 #: Con menos importes publicados que estos, un rango diría más de lo que se sabe.
 _MIN_IMPORTES = 5
+
+
+def proponer_por_nif(nif: str) -> PropuestaDePerfil | None:
+    """La de la empresa con ese NIF; ``None`` si no es un NIF o no la conocemos."""
+    limpio = nif_identificador(nif)
+    empresa = BusquedaRepository().empresa_por_nif(limpio) if limpio else None
+    return proponer(empresa["id"]) if empresa else None
 
 
 def proponer(empresa_id: int) -> PropuestaDePerfil | None:
@@ -43,15 +57,65 @@ def proponer(empresa_id: int) -> PropuestaDePerfil | None:
     anios = [int(c["fecha"][:4]) for c in contratos if c["fecha"]]
     return PropuestaDePerfil(
         empresa=empresa["nombre_canonico"],
+        nif=empresa["nif_canonico"],
         contratos=len(contratos),
         importe_adjudicado=sum(c["adjudicado"] for c in contratos),
         organismos=len({c["organo_contratacion"] for c in contratos if c["organo_contratacion"]}),
         desde=min(anios, default=None),
+        tecnologias=_tecnologias(contratos),
         palabras=_palabras(contratos),
         cpvs=_cpvs(contratos),
         comunidades=_comunidades(contratos),
         importe_min=minimo,
         importe_max=maximo,
+        es_pyme=_es_pyme(contratos),
+        referencias=_referencias(contratos),
+    )
+
+
+def _tecnologias(contratos: list[ContratoDeEmpresa]) -> list[TecnologiaDeContratos]:
+    """Sin las que ya no están en el diccionario: los ajustes rechazan la lista que lleve una."""
+    cuentas = Counter(
+        codigo
+        for c in contratos
+        for codigo in {t.strip() for t in (c["tecnologia"] or "").split(",")}
+        if codigo in TECHNOLOGY_KEYWORDS
+    )
+    return [
+        TecnologiaDeContratos(tecnologia=codigo, contratos=n)
+        for codigo, n in sorted(cuentas.items(), key=lambda par: (-par[1], par[0]))
+    ]
+
+
+def _es_pyme(contratos: list[ContratoDeEmpresa]) -> bool | None:
+    """Manda el más reciente: entre contratos se contradicen, y una empresa crece."""
+    lo_dicen = [c for c in contratos if c["es_pyme"] is not None]
+    if not lo_dicen:
+        return None
+    return bool(max(lo_dicen, key=lambda c: c["fecha"] or "")["es_pyme"])
+
+
+def _referencias(contratos: list[ContratoDeEmpresa]) -> list[OrganizationReferencia]:
+    hoy = hoy_peninsular()
+    desde, hasta = referencias_sugeridas.inicio_del_plazo(hoy), hoy.isoformat()
+    recientes = [
+        c
+        for c in contratos
+        if c["organo_contratacion"] and c["fecha"] and desde <= c["fecha"][:10] <= hasta
+    ]
+    return referencias_sugeridas.proponer(
+        [
+            {
+                "licitacion_id": c["id_externo"],
+                "organo": c["organo_contratacion"],
+                "fecha_adjudicacion": c["fecha"],
+                # La consulta suma: 0 es que no se publicó ningún importe.
+                "importe_adjudicado": c["adjudicado"] or None,
+                "tecnologia": (c["tecnologia"] or "").split(",")[0],
+            }
+            for c in sorted(recientes, key=lambda c: (-c["adjudicado"], c["id_externo"]))
+        ],
+        [],
     )
 
 
