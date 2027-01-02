@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Collection, Iterable
+from datetime import UTC, datetime
 from typing import Final
 
 from db.repositories import modelos_llm as repo
@@ -23,8 +24,16 @@ from observability.logging import get_logger
 log = get_logger(__name__)
 
 _TTL_SEGUNDOS: Final = 600.0
-#: Dos casos de los cuarenta del etiquetado: por debajo, la diferencia es ruido.
-_MARGEN_DEGRADADO: Final = 0.05
+#: Dos casos de los cuarenta del etiquetado, o un peso de los cerca de cuarenta de las
+#: fichas: hasta ahí, la diferencia es ruido.
+_MARGEN: Final = 0.05
+
+#: Desde cuándo se puntúa así cada tarea. Una nota o una referencia de antes no se compara
+#: con las de ahora. Cambiar la forma de puntuar es cambiar esta fecha.
+PUNTUA_DESDE: Final[dict[Tarea, datetime]] = {
+    "etiquetado": datetime(2026, 12, 30, tzinfo=UTC),
+    "fichas": datetime(2027, 1, 2, tzinfo=UTC),
+}
 
 _cache: tuple[float, list[ModeloEvaluado]] | None = None
 
@@ -60,25 +69,35 @@ def _mejores(filas: Iterable[ModeloEvaluado], *estados: str) -> list[ModeloEvalu
     )
 
 
+def _claramente_menos(medida: float | None, otra: float | None) -> bool:
+    """¿Está ``medida`` por debajo de ``otra`` en más de lo que es ruido?"""
+    return round((otra or 0.0) - (medida or 0.0), 4) > _MARGEN
+
+
+def _referencia_de_antes(f: ModeloEvaluado) -> bool:
+    """¿Se hizo titular cuando su tarea se puntuaba de otra manera?"""
+    return f.titular_desde is not None and f.titular_desde < PUNTUA_DESDE[f.tarea]
+
+
 def elegir(
     filas: Iterable[ModeloEvaluado], *, sirve: Callable[[str], bool]
 ) -> tuple[str, float] | None:
     """El titular nuevo de una tarea y su referencia, o ``None`` si no hay cambio. Pura.
 
-    Con el titular en pie solo lo quita uno que acierta más. Si ya no contesta o ya
-    no aprueba, entra el mejor que quede, aunque acierte menos.
+    Con el titular en pie solo lo quita uno que acierta claramente más. Si ya no contesta
+    o ya no aprueba, entra el mejor que quede, aunque acierte menos.
     """
     filas = list(filas)
     titular = next((f for f in filas if f.titular_desde), None)
     en_pie = titular is not None and titular.estado == "apto" and sirve(titular.modelo)
     for f in _mejores(filas, "apto"):
-        if titular is not None and en_pie and (f.medida or 0.0) <= (titular.medida or 0.0):
+        if titular is not None and en_pie and not _claramente_menos(titular.medida, f.medida):
             return None
         if f is titular or not sirve(f.modelo):
             continue
         # La nota de un suspenso puede ser de tres preguntas: no sirve de referencia.
         vigente = titular.medida if titular and titular.estado == "apto" else None
-        anterior = titular.referencia if titular else None
+        anterior = titular.referencia if titular and not _referencia_de_antes(titular) else None
         return f.modelo, max(m or 0.0 for m in (f.medida, vigente, anterior))
     return None
 
@@ -86,8 +105,18 @@ def elegir(
 def relevar(tarea: Tarea, *, sirve: Callable[[str], bool]) -> str | None:
     """Aplica :func:`elegir` y devuelve el titular nuevo, si lo hay."""
     olvidar()
-    eleccion = elegir(_filas(tarea), sirve=sirve)
+    filas = _filas(tarea)
+    eleccion = elegir(filas, sirve=sirve)
     if eleccion is None:
+        for f in filas:
+            # Sigue el mismo, ya puntuado como ahora: su referencia vuelve a empezar.
+            if (
+                f.estado == "apto"
+                and _referencia_de_antes(f)
+                and f.evaluado_at >= PUNTUA_DESDE[tarea]
+            ):
+                repo.poner_titular(tarea, f.modelo, referencia=f.medida or 0.0)
+                olvidar()
         return None
     modelo, referencia = eleccion
     repo.poner_titular(tarea, modelo, referencia=referencia)
@@ -98,7 +127,7 @@ def relevar(tarea: Tarea, *, sirve: Callable[[str], bool]) -> str | None:
 
 def degradado(titular: ModeloEvaluado) -> bool:
     """¿Acierta claramente menos que el mejor titular que tuvo su tarea?"""
-    return (titular.medida or 0.0) < (titular.referencia or 0.0) - _MARGEN_DEGRADADO
+    return _claramente_menos(titular.medida, titular.referencia)
 
 
 def aprobados(filas: Iterable[ModeloEvaluado]) -> list[ModeloEvaluado]:
@@ -170,9 +199,7 @@ def exige_dos_lectores(tarea: Tarea, modelo: str) -> bool:
     filas = _filas(tarea)
     referencia = max((f.referencia or 0.0 for f in filas), default=0.0)
     return any(
-        f.modelo == modelo
-        and f.estado == "apto"
-        and (f.medida or 0.0) < referencia - _MARGEN_DEGRADADO
+        f.modelo == modelo and f.estado == "apto" and _claramente_menos(f.medida, referencia)
         for f in filas
     )
 

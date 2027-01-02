@@ -151,7 +151,15 @@ def test_examen_de_etiquetado(bd: ModuleType, monkeypatch: pytest.MonkeyPatch) -
     assert not any("30213100" in p or "45233140" in p for p in preguntas), "lleva la respuesta"
 
 
-def test_examen_de_fichas(bd: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("leido", "resultado"), [(None, ("apto", 0.5, 6)), (10, ("descartado", 0.0, 4))]
+)
+def test_examen_de_fichas(
+    bd: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    leido: int | None,
+    resultado: tuple[str, float, int],
+) -> None:
     precio, calidad = "El precio se valora con 60 puntos", "la calidad técnica con 40 puntos"
     documentos: dict[str, int] = {}
     for i in range(6):
@@ -166,7 +174,7 @@ def test_examen_de_fichas(bd: ModuleType, monkeypatch: pytest.MonkeyPatch) -> No
     _criterios(bd, "no-los-escribe", [70.0, 30.0])
 
     def _extrae(**kwargs: object) -> Iterator[str]:
-        """Acierta el peso del precio y se equivoca con el otro."""
+        """Acierta el peso del precio; el otro, de 40, lo calla o se lo inventa."""
         documento = next(d for e, d in documentos.items() if e in str(kwargs["docs"]))
         yield json.dumps(
             {
@@ -178,7 +186,7 @@ def test_examen_de_fichas(bd: ModuleType, monkeypatch: pytest.MonkeyPatch) -> No
                         "confidence": 0.9,
                         "evidence": [{"documento_id": documento, "page_number": 1, "quote": cita}],
                     }
-                    for nombre, peso, cita in [("Precio", 60, precio), ("Calidad", 10, calidad)]
+                    for nombre, peso, cita in [("Precio", 60, precio), ("Calidad", leido, calidad)]
                 ]
             }
         )
@@ -186,4 +194,4 @@ def test_examen_de_fichas(bd: ModuleType, monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr("services.rag.fact_sheet.stream_llm_response", _extrae)
     e = evaluar(_A, "fichas", casos_de("fichas"), seguir=lambda: True)
     assert e is not None
-    assert (e.estado, e.medida, e.casos) == ("apto", 0.5, 6)
+    assert (e.estado, e.medida, e.casos) == resultado

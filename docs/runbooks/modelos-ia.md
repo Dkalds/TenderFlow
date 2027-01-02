@@ -79,6 +79,14 @@ siguiente lo prueba:
 UPDATE llm_modelos SET evaluado_at = now() - interval '8 days' WHERE modelo = '<modelo>';
 ```
 
+## Cambiar cómo se puntúa
+
+En el mismo cambio se mueve la fecha de la tarea en `PUNTUA_DESDE` (`services/modelos_llm.py`)
+al día en que se despliega. La pasada siguiente repite el examen de todos sus modelos, y la
+referencia con la que se marca al titular como degradado empieza de cero.
+
+Un modelo mejor que el titular no entra si le saca 5 puntos o menos: no es un fallo.
+
 ## Admitir una familia nueva
 
 Leer su licencia, comprobar que permite el uso comercial sin exigir mostrar su marca, y añadirla

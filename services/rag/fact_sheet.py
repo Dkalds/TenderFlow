@@ -1281,8 +1281,8 @@ def extraer_criterios(
 
     Una sola de las llamadas de :func:`extraer_hechos`: la batería de modelos
     (``services/bateria_modelos.py``) no mira las pasadas dedicadas, para que la nota
-    de un modelo se pueda comparar con las ya guardadas. Con ``pregunta`` se examina
-    una candidata.
+    de un modelo se pueda comparar con las ya guardadas. El total de un bloque se quita
+    como en producción: no es un peso inventado. Con ``pregunta`` se examina una candidata.
     """
     selected = _select_pages(pages)
     if not selected:
@@ -1290,7 +1290,7 @@ def extraer_criterios(
     facts, *_ = _extraer_pasada_general(
         pages, selected, licitacion_id=licitacion_id, model=model, pregunta=pregunta
     )
-    return facts.award_criteria
+    return _sin_totales(facts.award_criteria)
 
 
 def _rescatar(

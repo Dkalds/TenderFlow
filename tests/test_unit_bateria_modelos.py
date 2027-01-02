@@ -269,6 +269,29 @@ def test_los_pesos_se_cuentan_una_vez_cada_uno() -> None:
     assert bateria.pesos_encontrados([50.0, 50.0], [SimpleNamespace(weight_pct=50.0)]) == 1
 
 
+_PLIEGO = "Precio 60 puntos. Calidad 40 puntos: memoria 25 y equipo 15. Plazo de 30 días."
+
+
+@pytest.mark.parametrize(
+    ("leidos", "aciertos"),
+    [
+        ([60.0, 40.0], 2),
+        ([60.0, 25.0, 15.0], 1),  # el 40, por partes: está en el pliego y suma 100
+        ([60.0, 33.0], 0),  # el pliego no escribe ningún 33
+        ([60.0, 40.0, 30.0], 1),  # el 30 son días: reparte 130
+        ([60.0, 40.0, 60.0, 40.0], 0),
+        ([33.0, 7.0], 0),  # fallar más de lo que vale un pliego no resta a los demás
+    ],
+)
+def test_un_peso_inventado_resta_y_un_desglose_no(monkeypatch, leidos, aciertos) -> None:
+    cita = [SimpleNamespace(documento_id=1, page_number=1)]
+    criterios = [SimpleNamespace(weight_pct=p, evidence=cita) for p in leidos]
+    monkeypatch.setattr(fact_sheet, "extraer_criterios", lambda *_a, **_k: criterios)
+    # En otra página sí hay un 33 y un 7: lo que cuenta es la que cita.
+    paginas = [_pagina(_PLIEGO), _pagina("Cláusula 33. Lote 7.", 2)]
+    assert bateria._probar_ficha("x", paginas, [60.0, 40.0], None, _MODELO) == aciertos  # type: ignore[arg-type]  # solo lo que se lee
+
+
 def test_solo_sirve_el_pliego_que_escribe_sus_pesos() -> None:
     """Un peso que el pliego no dice no lo puede encontrar ningún modelo."""
     pesos = [60.0, 12.5]
@@ -284,7 +307,7 @@ def test_un_pliego_que_una_de_las_dos_preguntas_no_contesto_no_cuenta(monkeypatc
         if licitacion_id == "0" and pregunta == "Texto":
             raise fact_sheet.RespuestaVaciaError("vacía")
         bien = licitacion_id != ("1" if pregunta == "Texto" else "0")
-        return [SimpleNamespace(weight_pct=60.0 if bien else 1.0)]
+        return [SimpleNamespace(weight_pct=60.0 if bien else 1.0, evidence=[])]
 
     guardado: dict[str, object] = {}
     monkeypatch.setattr(

@@ -128,6 +128,28 @@ def test_lo_probado_esta_semana_no_se_repite(mundo: _Mundo) -> None:
     assert {m for m, _ in mundo.probados} == {_C}
 
 
+def test_al_cambiar_la_forma_de_puntuar_se_repite_todo_y_nadie_sale_degradado(
+    mundo: _Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Las notas bajan todas: con la referencia de antes, el mismo modelo saldría peor que él."""
+    ayer = _AHORA - timedelta(days=1)
+    monkeypatch.setitem(modelos_llm.PUNTUA_DESDE, "fichas", _AHORA - timedelta(hours=1))
+    mundo.evaluado(_A, titular_desde=ayer, evaluado_at=ayer)
+    mundo.evaluado(_B, evaluado_at=ayer)
+    mundo.evaluado(_A, "fichas", medida=0.98, titular_desde=ayer, referencia=0.98, evaluado_at=ayer)
+    mundo.evaluado(_B, "fichas", medida=0.95, evaluado_at=ayer)
+    mundo.catalogo = [_A, _B]
+    mundo.medidas = {_A: 0.88, _B: 0.9}
+    r = modelos_ia.run()
+    assert sorted(mundo.probados) == [(_A, "fichas"), (_B, "fichas")]
+    assert (mundo.titular("fichas"), r["relevos"], r["degradadas"]) == (_A, {}, [])
+    assert mundo.filas[_A, "fichas"].referencia == 0.88
+    mundo.probados.clear()
+    mundo.evaluado(_B, "fichas", medida=0.95)
+    assert modelos_ia.run()["relevos"] == {"fichas": _B}, "y desde ahí, como siempre"
+    assert mundo.probados == []
+
+
 def test_un_titular_retirado_se_releva_sin_esperar_a_probar(mundo: _Mundo) -> None:
     """El relevo sale de lo ya medido: sirve aunque hoy no quede presupuesto."""
     for tarea in ("etiquetado", "fichas"):
@@ -336,7 +358,7 @@ def test_una_pregunta_nueva_de_fichas_se_examina_una_vez_y_no_entra_si_acierta_m
         leidos.append((licitacion_id, model, pregunta))
         # De los veinte pliegos, la pregunta vigente acierta dieciocho.
         bien = int(licitacion_id) < 20 * (acierto if pregunta == "Texto" else 0.9)
-        return [SimpleNamespace(weight_pct=60.0 if bien else 1.0)]
+        return [SimpleNamespace(weight_pct=60.0 if bien else 1.0, evidence=[])]
 
     pliegos = [(str(i), [], [60.0]) for i in range(20)]
     monkeypatch.setattr(fact_sheet, "PREGUNTA_CANDIDATA", fact_sheet.Pregunta("v-nueva", "Texto"))

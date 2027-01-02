@@ -236,6 +236,14 @@ def test_una_general_que_pasa_de_100_solo_se_queda_si_hay_lotes(lotes: int, qued
     assert len(resultado.facts.award_criteria) == quedan
 
 
+def test_el_examen_de_modelos_tampoco_cuenta_el_total_de_un_bloque() -> None:
+    precio = {**_CUADRO[0], "criterion_type": "price"}
+    with _llm({"award_criteria": [precio, *_CUADRO[1:], _BLOQUE]}):
+        criterios = fs.extraer_criterios(_PAGINAS_CON_CUADRO, licitacion_id="x", model="m")
+
+    assert [c.weight_pct for c in criterios] == [60, 25, 15]
+
+
 @pytest.mark.parametrize(("leidos", "en_duda"), [(3, 0), (1, 1)])
 def test_lo_dudoso_de_la_general_solo_se_olvida_si_ya_estan_los_100(
     leidos: int, en_duda: int

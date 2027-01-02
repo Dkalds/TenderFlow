@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -47,16 +47,18 @@ def test_sin_titular_empieza_el_que_mas_acierta() -> None:
     assert elegir([_fila(_A, 0.88), _fila(_B, 0.95)], sirve=_todos) == (_B, 0.95)
 
 
-def test_un_empate_no_cambia_al_que_ya_esta() -> None:
-    assert elegir([_fila(_B, 0.9, latencia_s=1.0), _titular(_A, 0.9)], sirve=_todos) is None
+@pytest.mark.parametrize("medida", [0.9, 0.925, 0.95])
+def test_hasta_cinco_puntos_mas_no_cambian_al_que_ya_esta(medida: float) -> None:
+    """Dos modelos parecidos se turnarían cada semana por un caso."""
+    assert elegir([_fila(_B, medida, latencia_s=1.0), _titular(_A, 0.9)], sirve=_todos) is None
 
 
-def test_se_cambia_por_uno_que_acierta_mas() -> None:
-    assert elegir([_titular(_A, 0.9), _fila(_B, 0.95)], sirve=_todos) == (_B, 0.95)
+def test_se_cambia_por_uno_que_acierta_claramente_mas() -> None:
+    assert elegir([_titular(_A, 0.9), _fila(_B, 0.975)], sirve=_todos) == (_B, 0.975)
 
 
 def test_el_mejor_no_sirve_si_no_contesta() -> None:
-    filas = [_titular(_A, 0.9), _fila(_B, 0.95), _fila(_C, 0.93)]
+    filas = [_titular(_A, 0.87), _fila(_B, 0.95), _fila(_C, 0.93)]
     assert elegir(filas, sirve=_menos(_B)) == (_C, 0.93)
 
 
@@ -73,6 +75,12 @@ def test_un_titular_que_ya_no_aprueba_se_cambia() -> None:
 def test_la_nota_a_medias_de_un_suspenso_no_es_la_referencia() -> None:
     filas = [_titular(_A, 1.0, estado="descartado", referencia=0.9), _fila(_B, 0.9)]
     assert elegir(filas, sirve=_todos) == (_B, 0.9)
+
+
+def test_una_referencia_de_cuando_se_puntuaba_distinto_no_degrada_a_nadie() -> None:
+    antes = modelos_llm.PUNTUA_DESDE["fichas"] - timedelta(days=1)
+    viejo = _titular(_A, 0.6, tarea="fichas", titular_desde=antes, referencia=0.74)
+    assert elegir([viejo, _fila(_B, 0.68, tarea="fichas")], sirve=_todos) == (_B, 0.68)
 
 
 @pytest.mark.parametrize("estado", ["lento", "descartado"])
