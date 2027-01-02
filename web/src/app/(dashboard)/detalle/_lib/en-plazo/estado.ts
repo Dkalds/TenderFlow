@@ -3,7 +3,6 @@
  * orden, grupo y columnas. Es lo que va en la URL, lo que se deshace y lo que se guarda con
  * nombre. Funciones puras.
  */
-import type { ColumnasRecordadas } from "@/lib/density";
 import { FILTER_KEY_PARAMS, filtersToParams, type FilterValues } from "@/lib/filter-params";
 import { plazoDe, type Plazo } from "@/lib/plazo-licitaciones";
 import { aplica, COLUMNAS, esColumna, type Columna } from "./catalogo";
@@ -24,6 +23,9 @@ export interface Estado {
 }
 
 export type Params = Readonly<Record<string, string | null>>;
+
+/** Las columnas que se han elegido para las abiertas, las cerradas o todas, como van en la URL. */
+export type ColumnasRecordadas = Readonly<Partial<Record<Plazo, string>>>;
 
 /** Los parámetros de la URL que lee esta pantalla. Los demás (`lic`, `ficha`…) no se tocan; `solo_abiertas`, tampoco. */
 export const PARAMETROS: readonly string[] = [

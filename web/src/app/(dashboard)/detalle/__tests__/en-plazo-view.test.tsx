@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LiveRegion } from "@/components/live-region";
-import { initDensity, useDensity } from "@/lib/density";
+import { useDensity } from "@/lib/density";
 import { licitacionKeys, watchlistKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import { router } from "@/test/navegacion-superficial";
@@ -72,6 +72,7 @@ vi.mock("../_components/detalle-comparador", () => ({
 
 import * as seleccion from "../_components/detalle-seleccion";
 import { EnPlazoView } from "../_components/en-plazo-view";
+import { useColumnasRecordadas } from "../_hooks/use-columnas-recordadas";
 import { COMPLETA, fueraDePlazo, licitacion } from "../_lib/en-plazo/__tests__/fixtures";
 import { aplica, COLUMNAS } from "../_lib/en-plazo/catalogo";
 
@@ -943,8 +944,7 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
     /** Salir y volver a entrar, con el navegador de siempre. */
     const volverAEntrar = (url = "") => {
       cleanup();
-      useDensity.setState(useDensity.getInitialState());
-      initDensity();
+      useColumnasRecordadas.setState({}, true);
       return pintar(url);
     };
     const SIN_TECNOLOGIA = ["Comunidad", "Importe", "Cierre", "Score"].map((nombre) => `Menú de ${nombre}`);

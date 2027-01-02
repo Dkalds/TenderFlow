@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { parseAsString, useQueryStates } from "nuqs";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
-import { useDensity } from "@/lib/density";
 import type { Plazo } from "@/lib/plazo-licitaciones";
 import { diaISO } from "@/lib/utils";
 import { aplica, COLUMNAS, DIMENSION } from "../_lib/en-plazo/catalogo";
@@ -29,6 +28,7 @@ import {
 } from "../_lib/en-plazo/filtros";
 import { PARAMETROS_FILTROS } from "../_lib/en-plazo/filtros-url";
 import type { RotuloValor } from "../_lib/en-plazo/orden";
+import { cargarColumnas, recordarColumnas, useColumnasRecordadas } from "./use-columnas-recordadas";
 import { useEnPlazo, type EnPlazo } from "./use-en-plazo";
 
 /** Lo que se abre junto a un control: uno a la vez en toda la pantalla. */
@@ -123,8 +123,8 @@ function useTeclasDeshacer(deshacer: (() => void) | null, rehacer: (() => void) 
 export function useMesa(): Mesa {
   const [hoy] = useState(() => diaNumero(diaISO())!);
   const [params, setParams] = useQueryStates(PARSERS, { history: "replace", shallow: true });
-  const recordadas = useDensity((s) => s.columnas);
-  const recordarColumnas = useDensity((s) => s.recordarColumnas);
+  const recordadas = useColumnasRecordadas();
+  useLayoutEffect(cargarColumnas, []);
   const deLaUrl = useMemo(() => leerEstado((p) => params[p], recordadas), [params, recordadas]);
   const estado = useMemo(() => loQueAplica(deLaUrl), [deLaUrl]);
   const [prueba, probar] = useState<Filtros | null>(null);
@@ -149,7 +149,7 @@ export function useMesa(): Mesa {
   const puesto = useRef<Params>({});
   const ir = useCallback(
     (vista: Params, conFiltros: boolean) => {
-      const destino = (puesto.current = sinRecordadas(vista, useDensity.getState().columnas));
+      const destino = (puesto.current = sinRecordadas(vista, useColumnasRecordadas.getState()));
       const seguido = hoja || performance.now() - apuntado.current < SEGUIDOS_MS;
       if (conFiltros) apuntado.current = performance.now();
       void setParams(destino, { history: conFiltros && !seguido ? "push" : "replace" });
@@ -167,11 +167,11 @@ export function useMesa(): Mesa {
       if (parcial.columnas && !parcial.filtros) recordarColumnas(alDia.current.plazo, siguiente.cols);
       ir(siguiente, parcial.filtros != null);
     },
-    [ir, recordarColumnas],
+    [ir],
   );
   const filtrar = useCallback(
     (filtros: Filtros, plazo?: Plazo) =>
-      cambiar(plazo ? conPlazo(alDia.current, plazo, hoy, filtros, useDensity.getState().columnas) : { filtros }),
+      cambiar(plazo ? conPlazo(alDia.current, plazo, hoy, filtros, useColumnasRecordadas.getState()) : { filtros }),
     [cambiar, hoy],
   );
   const rectificar = useCallback((filtros: Filtros) => ir(escribirEstado({ ...alDia.current, filtros }), false), [ir]);
