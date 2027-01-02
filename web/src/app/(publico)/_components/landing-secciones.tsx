@@ -23,7 +23,7 @@ function Enlaces({ enlaces }: { enlaces: EnlaceLanding[] }) {
 
 function Parrafos({ parrafos }: { parrafos: string[] }) {
   return parrafos.map((parrafo) => (
-    <p key={parrafo} className="text-muted-foreground max-w-[66ch] text-base leading-relaxed text-pretty">
+    <p key={parrafo} className="text-muted-foreground max-w-[52ch] text-base leading-relaxed text-pretty">
       {parrafo}
     </p>
   ));
@@ -46,7 +46,7 @@ export function FlujoLanding() {
           {funciones.map(({ nombre, texto }) => (
             <div key={nombre} className="grid gap-x-8 gap-y-1 py-5 sm:grid-cols-[11rem_minmax(0,1fr)]">
               <dt className="text-base leading-relaxed font-semibold">{nombre}</dt>
-              <dd className="text-muted-foreground max-w-[60ch] text-base leading-relaxed text-pretty">{texto}</dd>
+              <dd className="text-muted-foreground max-w-[52ch] text-base leading-relaxed text-pretty">{texto}</dd>
             </div>
           ))}
         </dl>

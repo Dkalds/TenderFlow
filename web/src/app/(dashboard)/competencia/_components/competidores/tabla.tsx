@@ -76,6 +76,8 @@ export function Tabla({
         onClick={() => toggleSort(columna)}
         className={cn(
           "group hover:text-foreground inline-flex cursor-pointer items-center gap-1 transition-colors",
+          // Sobre cifras, la flecha va por dentro: por fuera empujaba el rótulo.
+          columna !== "nombre" && "flex-row-reverse",
           sortKey === columna && "text-foreground font-semibold",
         )}
       >

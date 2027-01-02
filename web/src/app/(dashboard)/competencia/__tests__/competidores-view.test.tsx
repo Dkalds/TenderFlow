@@ -401,6 +401,28 @@ describe("la tabla", () => {
   });
 });
 
+it("con pocos contratos no dice que un sitio esté concentrado", async () => {
+  const sitio = {
+    dimension: "ccaa" as const,
+    importe: 1,
+    comparables: 0,
+    baja_media: null,
+    lideres: [],
+    hhi: 9_000,
+  };
+  await abrir({
+    segmentos: [
+      { ...sitio, valor: "Madrid", nombre: "Madrid", count: 10 },
+      { ...sitio, valor: "La Rioja", nombre: "La Rioja", count: 9 },
+    ],
+  });
+  const fila = (nombre: RegExp) => screen.getByRole("rowheader", { name: nombre }).closest("tr")!;
+  expect(within(fila(/^Madrid/)).getByText("Concentrado")).toBeInTheDocument();
+  expect(fila(/^La Rioja/)).not.toHaveTextContent(/concentrado/i);
+  // El reparto y la baja, los dos sin base.
+  expect(within(fila(/^La Rioja/)).getAllByText("pocos datos")).toHaveLength(2);
+});
+
 it("con fechas en el ámbito mandan esas, y el periodo no se elige aquí", async () => {
   fetchWithAuth.mockResolvedValue(mercado(COMPETIDORES));
   render(<CompetidoresView />, { wrapper: conAmbito("fecha_desde=2026-02-01") });

@@ -55,7 +55,12 @@ export function titularPanorama(ambito: Ambito, todo: Ambito, meses: readonly st
       );
     }
   } else if (fuera === 0) {
-    frases.push("Muy pocas para buscar una tendencia.");
+    frases.push(
+      // El botón de al lado ofrece más de las que se acaban de contar: hay que decir por qué.
+      ambito.en_plazo > actual
+        ? `El año llega hasta ${mesLargo(meses[23])}: las publicadas después aún no cuentan.`
+        : "Muy pocas para buscar una tendencia.",
+    );
   } else {
     frases.push(
       fuera === 1

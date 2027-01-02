@@ -184,6 +184,19 @@ class ReautenticacionRequerida(HTTPException):
         super().__init__(status_code=403, detail=detail)
 
 
+class ContrasenaActualErronea(HTTPException):
+    """400 de quien cambia su contraseña y no acierta la actual.
+
+    Con tipo propio para que Mi perfil lo diga en el campo de la actual
+    (``use-cambio-contrasena.ts``): el otro 400 de la ruta es de la nueva.
+    """
+
+    tipo = "https://licitaciones-sap/errors/wrong-current-password"
+
+    def __init__(self) -> None:
+        super().__init__(status_code=400, detail="La contraseña actual no es correcta.")
+
+
 #: Tipo del 429 que da la IA cuando la apagó el administrador. No es un tope de
 #: quien pregunta, así que el cliente enseña el ``detail`` tal cual
 #: (``web/src/lib/query-feedback.ts``). Con un 503 contaría como caída.
@@ -421,9 +434,10 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(HTTPException)
     async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
         status_code = exc.status_code
-        if isinstance(exc, ReautenticacionRequerida):
+        if isinstance(exc, ReautenticacionRequerida | ContrasenaActualErronea):
+            _, title = _TIPOS[status_code]
             problem = ProblemDetail(
-                type=exc.tipo, title="Forbidden", status=403, detail=str(exc.detail)
+                type=exc.tipo, title=title, status=status_code, detail=str(exc.detail)
             )
         elif status_code in _TIPOS:
             instance = _instance(request) if status_code == 400 else None

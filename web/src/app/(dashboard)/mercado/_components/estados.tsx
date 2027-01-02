@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDataFreshness } from "@/hooks/use-data-freshness";
 import { useHidratado } from "@/hooks/use-hidratado";
+import { getErrorMessage } from "@/lib/query-feedback";
 import { useFiltrosSinUso } from "../_hooks/use-mercado";
 
 /** El menú trae los filtros de la pantalla anterior, y sin la barra de ámbito nadie más diría que aquí no cuentan. */
@@ -92,19 +93,27 @@ export function CargandoMercado() {
   );
 }
 
-export function FalloMercado({ onReintentar, reintentando }: { onReintentar: () => void; reintentando: boolean }) {
+export function FalloMercado({
+  error,
+  onReintentar,
+  reintentando,
+}: {
+  error: unknown;
+  onReintentar: () => void;
+  reintentando: boolean;
+}) {
   return (
     <Vista
       banda={
         <div role="alert" className="px-4 pt-5 pb-10 md:px-6 md:pt-8">
           <FraseBanda primera="El mercado no se ha podido cargar." />
           <p className="text-tf-lede text-rail-foreground mt-3 max-w-[65ch] font-normal text-pretty">
-            No es que no haya licitaciones: han fallado los datos. Prueba otra vez y, si sigue igual, entra en
-            Licitaciones, que va aparte.
+            No es que no haya licitaciones. {getErrorMessage(error)} Si sigue igual, entra en Licitaciones, que va
+            aparte.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Button size="lg" className="px-5 max-md:h-12" disabled={reintentando} onClick={onReintentar}>
-              Volver a intentarlo
+              Reintentar
             </Button>
             <Button asChild size="lg" variant="outline" className="px-5 max-md:h-12">
               <Link href="/detalle">Ir a Licitaciones</Link>

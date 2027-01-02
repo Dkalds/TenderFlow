@@ -13,11 +13,18 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import { ajustesKeys } from "@/hooks/use-ajustes";
-import { apiMutate } from "@/lib/api-client";
+import { ApiError, apiMutate } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
 export type CambioContrasena = Schemas["PasswordChangeRequest"];
+
+/** `type` del 400 por la contraseña actual (`ContrasenaActualErronea` en `api/errors.py`). */
+export const TIPO_ACTUAL_ERRONEA = "https://licitaciones-sap/errors/wrong-current-password";
+
+/** ¿Falla la actual, y no la nueva ni el servidor? */
+export const fallaLaActual = (error: unknown): error is ApiError =>
+  error instanceof ApiError && error.tipo === TIPO_ACTUAL_ERRONEA;
 
 /** El enlace para estrenar contraseña de quien solo entra con un proveedor. */
 export function usePedirPrimeraContrasena() {

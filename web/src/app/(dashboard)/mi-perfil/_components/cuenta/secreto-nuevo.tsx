@@ -25,8 +25,9 @@ export function SecretoNuevo({
   onCerrar: () => void;
 }) {
   // El botón que la creó se desactiva o se va, y el foco caería al documento.
+  // `useLayoutEffect`: con el aviso ya en pantalla, el foco no puede ir detrás.
   const copiar = React.useRef<HTMLButtonElement>(null);
-  React.useEffect(() => copiar.current?.focus(), [secreto]);
+  React.useLayoutEffect(() => copiar.current?.focus(), [secreto]);
   return (
     <Aviso tone="warning" role="alert" title="Guarda esta clave ahora">
       <p className="text-muted-foreground">No se puede volver a ver. Si la pierdes, tendrás que crear otra.</p>

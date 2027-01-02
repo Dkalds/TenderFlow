@@ -214,9 +214,9 @@ describe("Dirección › Resultado", () => {
       fecha: "2026-04-01",
     };
     pintarCuadro({ cumbre: { ...CUMBRE, ganadas: [...CUMBRE.ganadas, fino] }, objetivo: OBJETIVO });
-    expect(await screen.findByRole("link", { name: /^Renfe, 300\.000/ })).toHaveAttribute("href", "/oportunidades/1");
+    expect(await screen.findByRole("link", { name: /^Renfe 300\.000/ })).toHaveAttribute("href", "/oportunidades/1");
     // Nombre e importe, lo que se ve, van primero (WCAG 2.5.3).
-    expect(screen.getByText(/^Aemet, 2\.?000\s€, SAP, ganada el 1 abr$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Aemet 2\.?000\s€, SAP, ganada el 1 abr$/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Aemet/ })).toBeNull();
   });
 
@@ -584,6 +584,16 @@ describe("Dirección › Detalle", () => {
     expect(screen.queryByRole("link", { name: "Dos" })).toBeNull();
     fireEvent.click(boton(/^Ganados/));
     expect(screen.getByRole("link", { name: "Tres" })).toHaveAttribute("href", "/oportunidades/3");
+  });
+
+  it("dice cuántos cierres pide cada porcentaje, con los mínimos que manda la API", async () => {
+    pintarCapa("cierres", {
+      probabilidades_etapa: [{ etapa: "submitted", usada: 60, observada: null, n: 0, ganadas: 0, n_minimo: 10 }],
+      radar_quality: { minimo_por_banda: 8, pursuits_con_banda: 0, pursuits_total: 0, bandas: [] },
+    });
+    expect(await screen.findByText(/^Con menos de 5 cierres no hay porcentaje/)).toHaveTextContent(
+      "Hacen falta más donde la cifra sirve para cambiar un ajuste: en cada etapa del previsto, 10; en cada banda del Radar, 8.",
+    );
   });
 
   it("con dos bandas que no se distinguen no dice que falten cierres ni que ordene bien", async () => {

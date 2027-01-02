@@ -7,6 +7,7 @@ import { apiDoble } from "@/test/respuesta-api";
 const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/toast", () => ({ toast }));
 
+import { TIPO_ACTUAL_ERRONEA } from "../../../_hooks/use-cambio-contrasena";
 import { CambioContrasena } from "../cambio-contrasena";
 
 const CAMBIAR = "POST /api/v1/auth/password/change";
@@ -57,13 +58,24 @@ describe("CambioContrasena", () => {
     expect(api.llamadas(CAMBIAR)).toHaveLength(0);
   });
 
-  it("enseña junto al formulario por qué la API lo rechazó", async () => {
-    api.respuestas[CAMBIAR] = [400, { detail: "La contraseña actual no es correcta." }];
+  it("si la actual no es buena lo dice en su campo, con el cursor en él y sin borrar lo demás", async () => {
+    const detail = "La contraseña actual no es correcta.";
+    api.respuestas[CAMBIAR] = [400, { detail, type: TIPO_ACTUAL_ERRONEA }];
     enviar("Equivocada-2026", NUEVA);
-    expect(await screen.findByText("La contraseña actual no es correcta.")).toBeInTheDocument();
+    expect(await screen.findAllByText(detail)).toHaveLength(1);
+    const actual = screen.getByLabelText("Contraseña actual");
+    expect(actual).toHaveAttribute("aria-invalid", "true");
+    expect(actual).toHaveAccessibleDescription(detail);
+    await waitFor(() => expect(actual).toHaveFocus());
     expect(toast.success).not.toHaveBeenCalled();
     expect(cambiada).not.toHaveBeenCalled();
-    // Lo escrito sigue ahí: corregir la actual no obliga a repetir la nueva.
     expect(screen.getByLabelText("Contraseña nueva")).toHaveValue(NUEVA);
+  });
+
+  it("cualquier otro rechazo de la API se lee junto al botón", async () => {
+    api.respuestas[CAMBIAR] = [429, { detail: "Demasiados intentos. Inténtalo más tarde." }];
+    enviar(ACTUAL, NUEVA);
+    expect(await screen.findByText("Demasiados intentos. Inténtalo más tarde.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Contraseña actual")).not.toHaveAttribute("aria-invalid", "true");
   });
 });

@@ -54,7 +54,7 @@ export function SeccionPartida({
         <h2 id={id} className={cn(TITULO_SECCION, "scroll-mt-20")}>
           {titulo}
         </h2>
-        {entrada && <div className="text-muted-foreground mt-5 max-w-[60ch] text-base leading-relaxed">{entrada}</div>}
+        {entrada && <div className="text-muted-foreground mt-5 max-w-[52ch] text-base leading-relaxed">{entrada}</div>}
       </div>
       <div className="min-w-0">{children}</div>
     </section>
@@ -70,7 +70,7 @@ export async function CoberturaDeclarada() {
   if (!cobertura) {
     return (
       <SeccionPartida titulo={FUENTES.titulo}>
-        <p className="max-w-[60ch] text-base leading-relaxed">{SIN_INVENTARIO}</p>
+        <p className="max-w-[52ch] text-base leading-relaxed">{SIN_INVENTARIO}</p>
       </SeccionPartida>
     );
   }
@@ -105,7 +105,7 @@ export async function CoberturaDeclarada() {
                 <h3 className="font-display text-lg leading-snug font-semibold">{fuente.nombre}</h3>
                 <EstadoFuente estado={fuente.estado} />
               </div>
-              <p className="text-muted-foreground mt-2 max-w-[68ch] text-base leading-relaxed">{fuente.alcance}</p>
+              <p className="text-muted-foreground mt-2 max-w-[52ch] text-base leading-relaxed">{fuente.alcance}</p>
               <p className="text-muted-foreground mt-2 flex flex-wrap gap-x-4 text-sm">
                 <span>
                   <span className="sr-only">{FUENTES.identificador}: </span>
@@ -138,7 +138,7 @@ export async function CoberturaDeclarada() {
           {cobertura.fuera_de_alcance.map((excluido) => (
             <li key={excluido.ambito} className="py-6 first:pt-0">
               <h3 className="font-display text-lg leading-snug font-semibold">{excluido.ambito}</h3>
-              <p className="text-muted-foreground mt-2 max-w-[68ch] text-base leading-relaxed">{excluido.motivo}</p>
+              <p className="text-muted-foreground mt-2 max-w-[52ch] text-base leading-relaxed">{excluido.motivo}</p>
               <p className="text-muted-foreground mt-2 flex flex-wrap gap-x-4 text-sm">
                 <span>
                   {EXCLUSIONES.decision} {excluido.decision}

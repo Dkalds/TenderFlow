@@ -15,7 +15,7 @@ import { cn, EMPTY, formatCompactCurrency, formatNumber, formatPercent } from "@
 import type { HeatmapEntry } from "../../_hooks/competidores-types";
 import { zonaHhi } from "../../_hooks/mercado-segmentos";
 import type { Competencia } from "../../_hooks/use-competencia";
-import { type Segmento, tituloSegmentos } from "../../_lib/mercado";
+import { MINIMO_PARA_DOMINAR, type Segmento, tituloSegmentos } from "../../_lib/mercado";
 import { nombreEmpresa } from "../../_lib/nombre-empresa";
 import { type Empresa, MINIMO_COMPARABLES, nombreReparto } from "../../_lib/preguntas";
 import { sumaPublicada } from "../../_lib/resumen-empresa";
@@ -80,6 +80,8 @@ export function Segmentos({
 
 const bajaDelSegmento = (s: Segmento) =>
   s.comparables >= MINIMO_COMPARABLES && s.baja_media != null ? formatPercent(s.baja_media) : null;
+/** El reparto, solo con los contratos que pide el titular para decir que alguien domina. */
+const hhiDelSegmento = (s: Segmento) => (s.count >= MINIMO_PARA_DOMINAR ? s.hhi : null);
 
 function Dominio({
   filas,
@@ -119,6 +121,7 @@ function Dominio({
       <tbody>
         {filas.map((s) => {
           const baja = bajaDelSegmento(s);
+          const hhi = hhiDelSegmento(s);
           const [primera, ...resto] = s.lideres;
           const otras = resto.filter((l) => l.cuota >= 0.5);
           return (
@@ -133,7 +136,7 @@ function Dominio({
                 </Pista>
                 <span className="text-tf-meta text-muted-foreground block font-normal lg:hidden">
                   {s.count === 1 ? "1 contrato" : `${formatNumber(s.count)} contratos`},{" "}
-                  {s.hhi ? `${nombreReparto(s.hhi).toLowerCase()}, ` : null}
+                  {hhi ? `${nombreReparto(hhi).toLowerCase()}, ` : null}
                   {baja ? `baja ${baja}` : "baja con pocos datos"}
                 </span>
               </th>
@@ -162,7 +165,9 @@ function Dominio({
                   <span className="text-muted-foreground">Ningún importe publicado</span>
                 )}
               </td>
-              <td className={cn(CELDA, "max-lg:hidden")}>{s.hhi ? REPARTO[zonaHhi(s.hhi)] : EMPTY}</td>
+              <td className={cn(CELDA, "max-lg:hidden", !hhi && "text-muted-foreground")}>
+                {hhi ? REPARTO[zonaHhi(hhi)] : s.hhi ? "pocos datos" : EMPTY}
+              </td>
               <td className={cn(CELDA, "text-right max-lg:hidden", !baja && "text-muted-foreground")}>
                 {baja ?? "pocos datos"}
               </td>

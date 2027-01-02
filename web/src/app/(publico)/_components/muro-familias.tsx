@@ -17,7 +17,7 @@ export function MuroFamilias() {
           <li key={nombre}>{nombre}</li>
         ))}
       </ul>
-      <p className="text-muted-foreground border-divider mt-8 max-w-[62ch] border-t pt-5 text-sm leading-relaxed">
+      <p className="text-muted-foreground border-divider mt-8 max-w-[52ch] border-t pt-5 text-sm leading-relaxed">
         {CONTENIDO.familiasTitulo}
       </p>
     </div>

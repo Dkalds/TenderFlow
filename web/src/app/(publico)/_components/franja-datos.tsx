@@ -123,7 +123,7 @@ export async function FranjaDatos() {
           </time>
         </p>
       )}
-      <p className="text-muted-foreground mt-2 max-w-[62ch] text-xs leading-relaxed">{CONTENIDO.franjaNota}</p>
+      <p className="text-muted-foreground mt-2 max-w-[52ch] text-xs leading-relaxed">{CONTENIDO.franjaNota}</p>
     </section>
   );
 }

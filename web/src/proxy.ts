@@ -62,6 +62,14 @@ function esRutaPublica(pathname: string): boolean {
 }
 
 /**
+ * El `<style>` que sonner inyecta al importarse. No acepta nonce, así que pasa
+ * por su huella: la del texto y la del vacío, porque lo cuelga antes de
+ * escribirlo. Cambia al actualizar sonner; `proxy.test.ts` la recalcula.
+ */
+const ESTILO_SONNER =
+  "'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='"; // pragma: allowlist secret -- huellas públicas: van en la cabecera
+
+/**
  * CSP de la respuesta. Con `nonce` (dashboard y `/login`) se mantiene la
  * política estricta de siempre; sin él (superficie prerenderizada) `script-src`
  * cae al modo `'unsafe-inline'`. `style-src` no lleva `'unsafe-inline'` en
@@ -103,19 +111,20 @@ function buildCsp(nonce: string | null): string {
     // de producción en todas las rutas, en claro y en oscuro, ya no rompe
     // ninguna pantalla; siguen saliendo, sin efecto visible:
     //
-    // - el `<style>` que sonner inyecta al importarse (no acepta nonce): su
-    //   hoja llega aparte, importada en `toaster-sonner.tsx`;
     // - atributos `style` constantes de Radix (Select, Tabs) y de `next/image`.
     //
     // Cada uno es un informe a `report-uri` por carga (`csp_violations`, 30
-    // días de retención). Un atributo `style` propio nuevo que se pinte en
-    // servidor **rompe la pantalla en producción**: lo vigila
-    // `scripts/check_inline_styles.py`, que lleva el detalle de la medición.
+    // días de retención). El `<style>` de sonner era otro, en cada carga con
+    // sesión: pasa por su huella (`ESTILO_SONNER`). Un atributo `style` propio
+    // nuevo que se pinte en servidor **rompe la pantalla en producción**: lo
+    // vigila `scripts/check_inline_styles.py`, que lleva el detalle de la medición.
     //
     // En desarrollo se queda `'unsafe-inline'`: el HMR y el overlay de errores
     // de Next pueden inyectar estilos sin nonce (no medido; es precaución). Lo
     // que se publica es el build de producción, y ese lo cubre el E2E de CI.
-    isDevelopment ? "style-src 'self' 'unsafe-inline'" : `style-src 'self'${nonce ? ` 'nonce-${nonce}'` : ""}`,
+    isDevelopment
+      ? "style-src 'self' 'unsafe-inline'"
+      : `style-src 'self'${nonce ? ` 'nonce-${nonce}' ${ESTILO_SONNER}` : ""}`,
     "img-src 'self' data: https://lh3.googleusercontent.com",
     "font-src 'self' data:",
     `connect-src 'self'${liveDev}`,

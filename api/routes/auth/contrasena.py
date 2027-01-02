@@ -6,6 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from pydantic import BaseModel, EmailStr, Field
 
 from api.concurrency import run_db, run_kdf
+from api.errors import ContrasenaActualErronea
 from api.routes.auth.comun import (
     _RESET_CONFIRM_BUCKET,
     _RESET_IP_WINDOW_SECONDS,
@@ -164,7 +165,6 @@ def _avisar_contrasena_cambiada(background_tasks: BackgroundTasks, user_id: int)
 _CAMBIO_BUCKET_FALLOS = "password_change_fail"
 _CAMBIO_MAX_FALLOS = 5
 _CAMBIO_VENTANA_SEGUNDOS = 900.0
-_CAMBIO_ACTUAL_ERRONEA = "La contraseña actual no es correcta."
 #: El reset público solo sirve a cuentas con contraseña; quien entra solo con
 #: un proveedor pide la primera con `POST /auth/password/first`.
 _CAMBIO_SIN_CONTRASENA = (
@@ -281,9 +281,7 @@ async def change_password(
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_CAMBIO_SIN_CONTRASENA)
         if not verify_password(body.current_password, actual):
             log.warning("password_change_failed", user_id=user_id, reason="bad_current_password")
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail=_CAMBIO_ACTUAL_ERRONEA
-            )
+            raise ContrasenaActualErronea
         claves = cambiar_contrasena(
             user_id,
             hash_password(body.new_password),

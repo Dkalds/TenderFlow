@@ -20,7 +20,7 @@ export function AtribucionFuente({ lic }: { lic: LicitacionPublica }) {
   const fuente = fuenteOrigen(lic.fuente)?.nombre ?? "la plataforma de contratación de origen";
 
   return (
-    <p className="text-muted-foreground mt-8 max-w-[68ch] text-sm leading-relaxed">
+    <p className="text-muted-foreground mt-8 max-w-[52ch] text-sm leading-relaxed">
       Fuente: <span className="text-foreground font-medium">{fuente}</span>. Datos reutilizados al amparo de la Ley
       37/2007. {actualizado && <>Última actualización: {actualizado}.</>}
     </p>

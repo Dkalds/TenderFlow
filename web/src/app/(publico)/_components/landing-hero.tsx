@@ -42,7 +42,7 @@ export function HeroLanding() {
               {CONTENIDO.ctaSecundario}
             </Link>
           </div>
-          <p className={`${ENTRADA_HERO} text-muted-foreground mt-6 max-w-[56ch] text-xs leading-relaxed`}>
+          <p className={`${ENTRADA_HERO} text-muted-foreground mt-6 max-w-[52ch] text-xs leading-relaxed`}>
             {CONTENIDO.notaFuentes}
           </p>
         </div>

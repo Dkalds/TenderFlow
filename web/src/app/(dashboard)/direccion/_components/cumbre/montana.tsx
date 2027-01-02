@@ -41,10 +41,9 @@ export const nombreDe = (contrato: Contrato) => contrato.cliente ?? contrato.tit
  */
 function EstratoGanado({ estrato }: { estrato: Estrato }) {
   const { contrato, tono } = estrato;
-  // Empieza por lo que se ve, nombre e importe: es lo que dice quien maneja la página por voz.
+  // Empieza por lo que se ve, tal cual y sin coma en medio: es lo que dice quien maneja la página por voz.
   const texto = [
-    nombreDe(contrato),
-    dinero(contrato.importe_eur),
+    `${nombreDe(contrato)} ${dinero(contrato.importe_eur)}`,
     contrato.tecnologia,
     contrato.fecha ? `ganada el ${diaYMes(contrato.fecha)}` : null,
   ]
@@ -75,7 +74,7 @@ function EstratoGanado({ estrato }: { estrato: Estrato }) {
         >
           {estrato.alto >= CON_NOMBRE ? (
             <span className="text-tf-body hidden h-full items-center gap-2 px-3 @min-[6rem]:flex">
-              <span className="min-w-0 truncate font-semibold">{nombreDe(contrato)}</span>
+              <span className="min-w-0 truncate font-semibold">{nombreDe(contrato)}</span>{" "}
               <span className="tf-tnum hidden flex-none @min-[14rem]:inline">{dinero(contrato.importe_eur)}</span>
             </span>
           ) : null}

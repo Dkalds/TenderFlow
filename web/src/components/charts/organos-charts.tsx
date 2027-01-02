@@ -130,12 +130,17 @@ export function OrganosMapaChart({
           content={({ payload }) => {
             if (!payload?.[0]) return null;
             const punto = payload[0].payload as PuntoMapaOrgano;
+            const debajo = puntos.filter((p) => p.count === punto.count && p.importe === punto.importe).length - 1;
             return (
               <div className={CAJA_TOOLTIP}>
                 <p className="max-w-[22rem] font-medium text-pretty">{punto.organo}</p>
                 <p className="tf-tnum text-muted-foreground">
-                  {formatNumber(punto.count)} licitaciones, {formatCurrency(punto.importe)}
+                  {formatNumber(punto.count)} {punto.count === 1 ? "licitación" : "licitaciones"},{" "}
+                  {formatCurrency(punto.importe)}
                 </p>
+                {debajo > 0 && (
+                  <p className="text-muted-foreground">y {formatNumber(debajo)} más con las mismas cifras</p>
+                )}
               </div>
             );
           }}

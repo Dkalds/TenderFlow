@@ -198,7 +198,7 @@ export function escalonar(
 export type Segmento = Schemas["SegmentoCompetencia"];
 
 /** Con menos contratos, que una empresa lo gane casi todo es casualidad. */
-const MINIMO_PARA_DOMINAR = 10;
+export const MINIMO_PARA_DOMINAR = 10;
 const DOMINA = 40;
 
 export const conArticulo = (ccaa: string) =>

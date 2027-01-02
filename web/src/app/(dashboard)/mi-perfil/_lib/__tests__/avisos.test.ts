@@ -30,6 +30,7 @@ const con = (...items: Pick<NotificationPreference, "tipo" | "canal" | "frecuenc
   ({ ...PREFS, items: items.map((i) => ({ ...i, organization_id: null })) }) satisfies NotificationPreferencesResult;
 const repaso = (cifras: Partial<Repaso>): Repaso => ({
   ...REPASO,
+  total: 10,
   al_momento: 0,
   en_resumen: 0,
   solo_en_la_app: 0,
@@ -44,7 +45,9 @@ describe("fraseDeAvisos", () => {
     [{ en_resumen: 10, correos: 9 }, "Nada al momento.", "Los 10, en 9 correos."],
     [{ solo_en_la_app: 1 }, "Nada al momento.", "El único, solo en la app."],
     [{ al_momento: 5 }, "5 avisos al momento.", "Y ningún resumen."],
+    // Salieron, pero lo tienes todo apagado.
     [{}, "Nada al momento.", "Y ningún resumen."],
+    [{ total: 0 }, "Ninguna nueva para ti", "en dos semanas."],
   ])("%o", (cifras, primera, segunda) => {
     expect(fraseDeAvisos(repaso(cifras))).toEqual({ primera, segunda });
   });

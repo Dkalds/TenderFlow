@@ -23,6 +23,13 @@ describe("titularPanorama", () => {
       "Muy pocas para buscar una tendencia.",
     );
   });
+
+  it("con más en plazo que en todo el año, dice hasta cuándo llega el año", () => {
+    const ahora = { ...IBM, recientes_fuera: 0, actual: 0, en_plazo: 52 };
+    expect(titularPanorama(ahora, TODA, MERCADO.meses).detalle).toBe(
+      "El año llega hasta diciembre: las publicadas después aún no cuentan.",
+    );
+  });
 });
 
 describe("prisa", () => {
