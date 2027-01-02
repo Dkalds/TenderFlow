@@ -511,7 +511,7 @@ class TestRespuestaCacheadaEnRedis:
     """``cache_response`` guarda en Redis el JSON ya serializado, sin reparsearlo."""
 
     # El cuerpo lleva un salto de línea, que también separa los campos del sobre.
-    ENTRADA = _RespuestaCacheada('{"a":\n"ñ"}'.encode(), 'W/"abc"', 1_767_312_000.123, 42.5)
+    ENTRADA = _RespuestaCacheada('{"a":\n"ñ"}'.encode(), 'W/"abc"', 1_767_312_000.123, 42.5, "a1b2")
 
     def test_ida_y_vuelta(self, cliente, backend):
         backend.set_respuesta("k", self.ENTRADA, 60, ())
@@ -524,7 +524,7 @@ class TestRespuestaCacheadaEnRedis:
         [
             json.dumps({"total": 3}),
             'tf-respuesta-v1\nW/"abc"\n{}',
-            'tf-respuesta-v2\nno-es-hora\n0.0\nW/"abc"\n{}',
+            'tf-respuesta-v2\nno-es-hora\n0.0\na1b2\nW/"abc"\n{}',
             "tf-respuesta-v2\n1.0\n0.0",
         ],
         ids=["dict", "v1", "hora-ilegible", "cortada"],

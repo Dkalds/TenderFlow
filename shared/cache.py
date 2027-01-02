@@ -53,7 +53,7 @@ Capa                           Qué guarda                           Quién la i
                                y con su ``ETag``                     ``hasta_ingesta`` guarda la señal de
                                                                      ingesta con la que calculó, con un TTL
                                                                      de 1 h. Una respuesta caducada se sirve
-                                                                     una vez más mientras se recalcula.
+                                                                     mientras se recalcula.
                                                                      Las invalidaciones puntuales por acción
                                                                      del usuario (no por ingesta) usan
                                                                      :func:`invalidate_user_scoped` y
@@ -196,13 +196,15 @@ class _RespuestaCacheada:
 
     ``fresca_hasta`` (hora Unix) y ``senal`` (la de ingesta con la que se calculó)
     dicen si sigue al día: el backend la guarda un rato más, para servirla
-    mientras se recalcula (``api.cache_http``).
+    mientras se recalcula (``api.cache_http``). Caducada, solo la sirve el
+    ``commit`` que la calculó.
     """
 
     cuerpo: bytes
     etag: str
     fresca_hasta: float = math.inf
     senal: float = 0.0
+    commit: str = ""
 
 
 #: Prefijo de una respuesta cacheada en Redis. Una entrada con otro formato no lo
@@ -213,9 +215,9 @@ _MARCA_RESPUESTA = "tf-respuesta-v2\n"
 
 
 def _codificar_respuesta(entrada: _RespuestaCacheada) -> str:
-    """Marca, ``fresca_hasta``, ``senal``, etag y cuerpo, uno por línea: se parte sin parsear JSON."""
+    """Marca, cuándo y con qué se calculó, etag y cuerpo, uno por línea: se parte sin parsear JSON."""
     return (
-        f"{_MARCA_RESPUESTA}{entrada.fresca_hasta!r}\n{entrada.senal!r}\n"
+        f"{_MARCA_RESPUESTA}{entrada.fresca_hasta!r}\n{entrada.senal!r}\n{entrada.commit}\n"
         f"{entrada.etag}\n{entrada.cuerpo.decode('utf-8')}"
     )
 
@@ -227,10 +229,12 @@ def _decodificar_respuesta(crudo: object) -> _RespuestaCacheada | None:
     if not isinstance(crudo, str) or not crudo.startswith(_MARCA_RESPUESTA):
         return None
     try:
-        fresca_hasta, senal, etag, cuerpo = crudo[len(_MARCA_RESPUESTA) :].split("\n", 3)
+        fresca_hasta, senal, commit, etag, cuerpo = crudo[len(_MARCA_RESPUESTA) :].split("\n", 4)
         if not etag:
             return None
-        return _RespuestaCacheada(cuerpo.encode("utf-8"), etag, float(fresca_hasta), float(senal))
+        return _RespuestaCacheada(
+            cuerpo.encode("utf-8"), etag, float(fresca_hasta), float(senal), commit
+        )
     except ValueError:  # faltan líneas o un número no lo es
         return None
 
@@ -771,7 +775,17 @@ def indice_organizacion(func_name: str, organization_id: int | str) -> str:
     return f"o:{func_name}:{organization_id}"
 
 
+_invalidaciones = 0
+
+
+def invalidaciones() -> int:
+    """Cuántas ha habido en este proceso: dice si hubo alguna durante un cálculo."""
+    return _invalidaciones
+
+
 def _invalidar(namespace: str, indice: str) -> int:
+    global _invalidaciones
+    _invalidaciones += 1
     borradas = get_cache(namespace).invalidar_por_indice(indice)
     if borradas:
         log.debug("cache_invalidated", indice=indice, borradas=borradas)

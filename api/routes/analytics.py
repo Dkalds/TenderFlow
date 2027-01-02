@@ -418,7 +418,7 @@ def quality(
 # Sin caché, cada sondeo del panel de Ops (cada 5 min por pestaña) traía 50 000
 # muestras de latencia a Python. Un minuto no tapa nada: la ingesta más rápida
 # corre cada cuatro horas.
-@cache_response(ttl=60, cpu_bound=True, user_scoped=False)
+@cache_response(ttl=60, cpu_bound=True, user_scoped=False, servir_caducada=False)
 def source_freshness(
     _user: Principal = Depends(require_analytics_auth),
 ) -> SourceFreshnessResult:
