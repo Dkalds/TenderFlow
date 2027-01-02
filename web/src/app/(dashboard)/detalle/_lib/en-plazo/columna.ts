@@ -52,6 +52,8 @@ export interface EntradaDimension extends EntradaComun {
   lee: (lic: Licitacion) => string | readonly string[] | null | undefined;
   /** Cómo se llama lo que no trae el dato, en minúscula para que quepa en una frase. */
   sinDato: string;
+  /** Lo que sigue a la unión al quitar solo esas, si cambiar «sin» por «con» diría de más. */
+  conDato?: string;
   /** Lo que une sus valores a la frase del titular: `[dentro, fuera, conjunción de lo de fuera]`. */
   union: readonly [string, string, "o" | "y" | "ni"];
   /** El nombre de un valor; sin él, el valor tal cual. */
@@ -102,6 +104,19 @@ export type EntradaColumna = EntradaDimension | EntradaMagnitud;
 export const SIN_IMPORTE = "Sin importe";
 export const SIN_FECHA = "Sin fecha";
 export const SIN_CIFRA = "Sin dato";
+
+/** Cómo acabó la convocatoria que otra parece repetir. */
+export const ETIQUETA_ANTERIOR = {
+  desierto: "Desierta",
+  desistimiento: "Dejada por desistimiento",
+  renuncia: "Dejada por renuncia",
+  sin_adjudicar: "Sin adjudicar",
+  anulada: "Anulada",
+};
+
+/** «Sin importe (2)»: los hay, aunque ninguno publique por cuánto se adjudicó. */
+export const cuantosSinImporte = (negocio: Licitacion["negocio_enlazado"]) =>
+  negocio ? `${SIN_IMPORTE} (${negocio.contratos})` : null;
 
 /** El nombre de un código CODICE, del catálogo que sirve la API. */
 export const deCodice =

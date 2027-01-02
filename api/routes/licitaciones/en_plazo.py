@@ -30,6 +30,7 @@ from services.licitaciones_lista import (
     nombres_de_grupos_cpv,
 )
 from services.marcos import negocio_de
+from shared.dto import MotivoFallida
 from shared.dto.marcos import NegocioPorOrigen
 from shared.identity import Principal
 from shared.sistema_contratacion import MARCOS, SistemaContratacion
@@ -93,6 +94,9 @@ class LicitacionEnPlazo(LicitacionSummary, NegocioPorOrigen):
     fecha_actualizacion_fuente: str | None = None
     #: Cuándo apareció aquí por primera vez.
     primera_extraccion: str | None = None
+    #: Cómo acabó la convocatoria sin adjudicar que esta parece volver a sacar. Cuál es,
+    #: en ``parece_relanzar_a`` de la ficha.
+    convocatoria_anterior: MotivoFallida | None = None
     #: ``None`` si no se pudo puntuar: la lista se sirve igual.
     score: int | None = None
     band: str | None = None

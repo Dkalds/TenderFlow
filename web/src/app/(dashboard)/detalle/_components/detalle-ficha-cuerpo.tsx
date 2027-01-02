@@ -21,6 +21,7 @@ import { FichaHistorialPropio } from "@/components/ficha/ficha-historial-propio"
 import { FichaMarco } from "@/components/ficha/ficha-marco";
 import { FichaModificaciones } from "@/components/ficha/ficha-modificaciones";
 import { FichaNovedades } from "@/components/ficha/ficha-novedades";
+import { FichaRelanzamiento } from "@/components/ficha/ficha-relanzamiento";
 import { FichaRequisitos } from "@/components/ficha/ficha-requisitos";
 import { FichaSimilares } from "@/components/ficha/ficha-similares";
 import { FichaCampos } from "@/components/ficha/ficha-campos";
@@ -105,6 +106,7 @@ export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDe
       </header>
 
       <FichaCifras licitacion={l} columnas={4} />
+      <FichaRelanzamiento anterior={l.parece_relanzar_a} />
       <AvisoSinPerfil signals={l.score_signals} />
       <FichaAvisos flags={l.risk_flags} />
       <FichaNovedades licitacionId={l.id_externo} />

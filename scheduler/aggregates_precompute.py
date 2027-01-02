@@ -2,7 +2,9 @@
 
 Refresca la vista materializada ``licitaciones_canonicas`` (de la que lee toda
 la superficie pública) y ``empresas_agregados`` (el orden de ``/empresas``,
-``v190``), y recalcula ``tasas_anulacion_organo`` (F1.4).
+``v190``), y recalcula ``tasas_anulacion_organo`` (F1.4) y ``relanzamientos``.
+Este último va aquí porque el paso corre antes que las reglas y los avisos, que
+lo leen.
 
 Aquí se calculaba también ``mat_clusters`` (TF-IDF + KMeans sobre hasta 50.000
 filas, y un DELETE + reinserción de la tabla entera en cada pasada). Se quitó el
@@ -60,10 +62,10 @@ def run_aggregates_precompute() -> dict[str, Any]:
 
     Returns:
         Dict con ``status`` (``ok`` · ``partial`` · ``error``), ``n_canonicas``,
-        ``n_empresas_agregados``, ``n_tasas_anulacion`` y los errores de cada
-        pieza si los hubo. ``error`` es que el refresco de canónicas cayó;
-        ``partial``, que cayó otra pieza (agregados de empresas o tasas). Los
-        dos ponen el paso en rojo (``scheduler/pipeline_pasos_impl.py``).
+        ``n_empresas_agregados``, ``n_tasas_anulacion``, ``n_relanzamientos`` y los
+        errores de cada pieza si los hubo. ``error`` es que el refresco de canónicas
+        cayó; ``partial``, que cayó otra pieza. Los dos ponen el paso en rojo
+        (``scheduler/pipeline_pasos_impl.py``).
     """
     resultado: dict[str, Any] = {"n_canonicas": None, "n_tasas_anulacion": None}
     fallos: list[str] = []
@@ -102,6 +104,15 @@ def run_aggregates_precompute() -> dict[str, Any]:
         log.exception("aggregates_precompute.tasas_anulacion_failed", error=str(exc))
         resultado["error_tasas_anulacion"] = str(exc)
         fallos.append("tasas_anulacion")
+
+    try:
+        from services.relanzamientos import recalcular_relanzamientos
+
+        resultado["n_relanzamientos"] = recalcular_relanzamientos()
+    except Exception as exc:
+        log.exception("aggregates_precompute.relanzamientos_failed", error=str(exc))
+        resultado["error_relanzamientos"] = str(exc)
+        fallos.append("relanzamientos")
 
     # Como en `kpi_precompute`: lo que la API guardó desde el cierre de los
     # conectores salió de la vista y las tasas de la pasada anterior.

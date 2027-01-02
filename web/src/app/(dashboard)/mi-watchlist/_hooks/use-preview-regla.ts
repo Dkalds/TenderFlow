@@ -107,7 +107,7 @@ export function hayCriteriosDelPrefill(criterios: CriteriosDelPrefill): boolean 
  * y si hay algún criterio: la previa mide la regla que se guarda.
  */
 export function reglaDelAlta(valores: ValoresNuevaRegla, prefill: CriteriosDelPrefill): RuleFormState {
-  return { ...valores, ...prefill, banda_min: "" };
+  return { ...valores, ...prefill, banda_min: "", solo_relanzadas: false };
 }
 
 /**

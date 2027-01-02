@@ -44,6 +44,7 @@ const EMPTY_FORM: RuleFormState = {
   cierre_desde: "",
   cierre_hasta: "",
   max_ofertas_esperadas: "",
+  solo_relanzadas: false,
 };
 
 const CUERPO_VACIO = {
@@ -65,6 +66,7 @@ const CUERPO_VACIO = {
   cierre_desde: null,
   cierre_hasta: null,
   max_ofertas_esperadas: null,
+  solo_relanzadas: false,
 };
 
 describe("ruleToFormState", () => {
@@ -118,6 +120,7 @@ describe("nombreDeRegla", () => {
     expect(nombreDeRegla({ ccaa: "Aragon" })).toBe("Aragón");
     // La provincia dice más que su comunidad.
     expect(nombreDeRegla({ ccaa: "Aragon", provincia: "Teruel" })).toBe("Teruel");
+    expect(nombreDeRegla({ solo_relanzadas: true })).toBe("Parece que vuelven a salir");
     expect(nombreDeRegla({})).toBeNull();
   });
 });
@@ -136,12 +139,13 @@ describe("ruleToBody", () => {
     expect(ruleToBody(rule(), { active: false })).toEqual({ ...completo, active: false });
   });
 
-  it("ni pausar ni abrir y guardar pierden importe máximo, provincia o ventana", () => {
+  it("ni pausar ni abrir y guardar pierden importe máximo, provincia, ventana o segunda convocatoria", () => {
     const criterios = {
       max_importe: 500000,
       provincia: "Sevilla",
       cierre_desde: "2027-01-01",
       cierre_hasta: "2027-12-31",
+      solo_relanzadas: true,
     };
     expect(ruleToBody(rule(criterios), { active: false })).toMatchObject(criterios);
     expect(formStateToBody(ruleToFormState(rule(criterios)), true)).toMatchObject(criterios);
@@ -175,7 +179,8 @@ describe("tieneCriterio", () => {
     ["cierre_desde", "2027-01-01"],
     ["cierre_hasta", "2027-12-31"],
     ["max_ofertas_esperadas", "2"],
-  ] as [keyof RuleFormState, string][])("basta con %s para que la regla filtre", (campo, valor) => {
+    ["solo_relanzadas", true],
+  ] as [keyof RuleFormState, string | boolean][])("basta con %s para que la regla filtre", (campo, valor) => {
     expect(tieneCriterio({ ...EMPTY_FORM, [campo]: valor })).toBe(true);
   });
 });

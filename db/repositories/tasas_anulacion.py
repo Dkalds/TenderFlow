@@ -6,12 +6,13 @@ La escribe ``scheduler/aggregates_precompute.py`` una vez por pasada y la lee
 Qué cuenta como «fallido»
 -------------------------
 - ``licitaciones.estado = 'ANUL'``: la normalización de ``v91`` ya pliega ahí
-  las anulaciones y los desistimientos.
-- Un resultado de adjudicación que la Plataforma publica como desierto,
-  desistimiento o renuncia (``adjudicaciones.result_code`` de la lista
-  ``TenderResultCode`` de CODICE: ``3`` desierto, ``4`` desistimiento, ``5``
-  renuncia, ``6`` y ``7`` desierto provisional y definitivo). El desierto no
-  tiene código de estado propio en PLACSP y solo llega por ahí.
+  las anulaciones y los desistimientos. Cuenta siempre, también si se llegó a adjudicar
+  o es de un solo lote: mide cuánto deshace el órgano, no si queda algo por relanzar
+  (``motivo_fallida_sql``).
+- El expediente entero acabó desierto, en desistimiento o en renuncia según su
+  fuente (``resultados_sin_adjudicar``). El desierto no tiene código de
+  estado propio en PLACSP y solo llega por ahí. Un lote desierto entre otros
+  adjudicados no cuenta: el órgano sí contrató.
 
 El denominador son los expedientes **resueltos** de la ventana —adjudicados,
 formalizados o fallidos—: uno todavía en plazo no ha tenido ocasión de
@@ -25,10 +26,9 @@ from __future__ import annotations
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts
-from db.sql_fragments import iso_guard
+from db.sql_fragments import iso_guard, motivo_fallida_sql
 
 __all__ = [
-    "CODIGOS_RESULTADO_FALLIDO",
     "TODAS",
     "clave_organo",
     "recalcular",
@@ -37,9 +37,6 @@ __all__ = [
 
 #: `cpv4` de la fila que agrega todo el órgano.
 TODAS = "*"
-
-#: `TenderResultCode` que no terminan en contrato. Ver la cabecera.
-CODIGOS_RESULTADO_FALLIDO: tuple[str, ...] = ("3", "4", "5", "6", "7")
 
 #: Techo de filas de una lectura para el scoring.
 MAX_FILAS_POR_CONSULTA = 20_000
@@ -65,16 +62,13 @@ def recalcular(*, desde_iso: str) -> int:
     pasada anterior o las de esta, nunca una tabla a medias. Devuelve cuántas
     filas quedaron.
     """
-    marcas = ", ".join(["%s"] * len(CODIGOS_RESULTADO_FALLIDO))
     guard = iso_guard("l.fecha_publicacion")
     sql = (
         "WITH base AS ("
         "  SELECT lower(btrim(l.organo_contratacion)) AS organo_key, "
         "         CASE WHEN l.cpv ~ '^[0-9]{4}' THEN substr(l.cpv, 1, 4) END AS cpv4, "
-        "         (COALESCE(l.estado, '') = 'ANUL' OR EXISTS ("
-        "            SELECT 1 FROM adjudicaciones a "
-        f"            WHERE a.licitacion_id = l.id_externo AND a.result_code IN ({marcas})"
-        "         )) AS fallida, "
+        "         (COALESCE(l.estado, '') = 'ANUL' "
+        f"          OR {motivo_fallida_sql('l')} IS NOT NULL) AS fallida, "
         "         l.estado "
         "  FROM licitaciones l "
         "  WHERE l.organo_contratacion IS NOT NULL "
@@ -98,7 +92,7 @@ def recalcular(*, desde_iso: str) -> int:
     ahora = now_utc_iso()
     with connect() as conn:
         conn.execute("DELETE FROM tasas_anulacion_organo")
-        conn.execute(sql, (*CODIGOS_RESULTADO_FALLIDO, desde_iso, desde_iso, ahora))
+        conn.execute(sql, (desde_iso, desde_iso, ahora))
         fila = conn.execute("SELECT COUNT(*) FROM tasas_anulacion_organo").fetchone()
     return int(fila[0]) if fila else 0
 

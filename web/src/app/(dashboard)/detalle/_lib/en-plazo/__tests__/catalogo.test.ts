@@ -215,6 +215,11 @@ describe("dicha en el titular", () => {
     ["pyme=si", "que ganó una empresa pyme"],
     ["sin_pyme=si", "sin contar las que ganó una empresa pyme"],
     ["adjudicacion_desde=2026-12-01", "adjudicadas desde el 1 dic"],
+    // El enlace con la anterior se deduce: no se afirma, tampoco al quitar.
+    ["anterior=desierto,anulada", "que parecen repetir una convocatoria desierta o anulada"],
+    ["sin_anterior=desistimiento", "sin contar las que parecen repetir una convocatoria dejada por desistimiento"],
+    ["sin_anterior=-", "que parecen repetir una convocatoria fallida"],
+    ["anterior=-", "sin convocatoria anterior fallida"],
   ])("«%s» → «%s»", (consulta, frase) => {
     expect(dice(consulta)).toBe(frase);
   });
@@ -248,6 +253,7 @@ describe("dicha en el titular", () => {
       "que no tenga los pliegos",
       "que no vaya por",
       "que parece de",
+      "que parece repetir una convocatoria",
       "que pide",
       "que termina",
     ]);

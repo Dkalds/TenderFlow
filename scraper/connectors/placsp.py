@@ -115,6 +115,7 @@ class _PlacspParseCore:
             parse_entry_unfiltered,
             parse_lotes,
             parse_modificaciones,
+            parse_resultados_sin_adjudicar,
         )
         from scraper.lineage import current_filter_version
         from scraper.pipeline import (
@@ -176,6 +177,7 @@ class _PlacspParseCore:
             return ParsedTender(
                 licitacion=lic,
                 adjudicaciones=adjs,
+                sin_adjudicar=parse_resultados_sin_adjudicar(entry_elem, lic.id_externo),
                 documentos=docs,
                 lotes=lotes,
                 modificaciones=parse_modificaciones(entry_elem, lic.id_externo),

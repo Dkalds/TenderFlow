@@ -60,7 +60,8 @@ def vencimientos_de_reglas(reglas: Sequence[WatchlistRule], *, limit: int) -> Ve
     con_segmento = [
         (segmento, _clausulas(regla, segmento))
         for regla in reglas
-        if not (segmento := Segmento.de_regla(regla)).vacio or regla.cpvs_efectivos
+        if not regla.solo_relanzadas
+        and (not (segmento := Segmento.de_regla(regla)).vacio or regla.cpvs_efectivos)
     ]
     if not con_segmento:
         return VencimientosDeReglas(items=[], total=0)

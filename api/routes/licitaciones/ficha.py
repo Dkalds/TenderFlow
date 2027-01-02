@@ -40,6 +40,7 @@ from api.tenancy import require_organization
 from db.repositories import dedupe as _dedupe_repo
 from db.repositories.adjudicaciones import AdjudicacionFichaRow
 from db.repositories.licitaciones import FilaContacto, FilaLoteFicha, contacto_de, lotes_de
+from db.repositories.resultados import sin_adjudicar_de
 from observability.logging import get_logger
 from services.comparador_fichas import (
     MAX_EXPEDIENTES as MAX_EXPEDIENTES_COMPARAR,
@@ -59,7 +60,10 @@ from services.marcos import marco_de_licitacion
 from services.modificaciones import modificaciones_de_licitacion
 from services.novedades import NovedadesDeFicha, visita_a_ficha
 from services.pago_administraciones import pago_de_licitacion
+from services.relanzamientos import convocatoria_anterior
 from shared.dto import (
+    ConvocatoriaAnterior,
+    LoteSinAdjudicar,
     MarcoDeLicitacion,
     ModificacionesDeLicitacion,
     PagoAdministracion,
@@ -142,6 +146,8 @@ async def get_licitacion(
         ModificacionesDeLicitacion,
         FilaContacto | None,
         PagoAdministracion | None,
+        list[LoteSinAdjudicar],
+        ConvocatoriaAnterior | None,
     ]:
         # Las lecturas que cuelgan del expediente, en un solo salto al
         # threadpool: son independientes y cada `run_db` es una espera más.
@@ -154,9 +160,20 @@ async def get_licitacion(
             # no se reparte a una integración.
             contacto_de(id_externo) if _ctx.get("auth_method") == "session" else None,
             pago_de_licitacion(id_externo),
+            sin_adjudicar_de(id_externo),
+            convocatoria_anterior(id_externo),
         )
 
-    canonica, lotes, adjudicaciones, modificaciones, contacto, pago = await run_db(_relacionados)
+    (
+        canonica,
+        lotes,
+        adjudicaciones,
+        modificaciones,
+        contacto,
+        pago,
+        sin_adjudicar,
+        anterior,
+    ) = await run_db(_relacionados)
     campos = {k: data.get(k) for k in LicitacionDetail.model_fields}
     campos["contacto"] = contacto
     if data["fondos_codigos"] or data["fondos_programa"]:
@@ -184,6 +201,8 @@ async def get_licitacion(
     ]
     campos["modificaciones"] = modificaciones
     campos["pago"] = pago
+    campos["sin_adjudicar"] = sin_adjudicar
+    campos["parece_relanzar_a"] = anterior
     # `model_validate` y no `**campos`: cada valor sale de `dict.get` como
     # opcional, y es pydantic quien decide si un `None` cabe en el campo.
     return LicitacionDetail.model_validate(campos)

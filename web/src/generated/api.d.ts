@@ -10928,6 +10928,36 @@ export interface components {
             /** Vigente */
             vigente: boolean;
         };
+        /**
+         * ConvocatoriaAnterior
+         * @description Ninguna fuente publica el enlace: se deduce del órgano, el título y el presupuesto.
+         */
+        ConvocatoriaAnterior: {
+            /** Dias De Plazo */
+            dias_de_plazo?: number | null;
+            /** Dias De Plazo Actual */
+            dias_de_plazo_actual?: number | null;
+            /** Fecha Publicacion */
+            fecha_publicacion?: string | null;
+            /** Id Externo */
+            id_externo: string;
+            /** Importe */
+            importe?: number | null;
+            /** Importe Actual */
+            importe_actual?: number | null;
+            /**
+             * Importe Tipo
+             * @enum {string}
+             */
+            importe_tipo: "sin_iva" | "con_iva" | "desconocido";
+            /**
+             * Motivo
+             * @enum {string}
+             */
+            motivo: "desierto" | "desistimiento" | "renuncia" | "sin_adjudicar" | "anulada";
+            /** Titulo */
+            titulo: string;
+        };
         /** CorreoEnviado */
         CorreoEnviado: {
             /** Cuando */
@@ -15435,6 +15465,7 @@ export interface components {
             /** Organo Contratacion */
             organo_contratacion?: string | null;
             pago?: components["schemas"]["PagoAdministracion"] | null;
+            parece_relanzar_a?: components["schemas"]["ConvocatoriaAnterior"] | null;
             /** Procedimiento */
             procedimiento?: string | null;
             /** Prorroga Descripcion */
@@ -15445,6 +15476,8 @@ export interface components {
             raw_keywords?: string | null;
             /** Republicacion De */
             republicacion_de?: string | null;
+            /** Sin Adjudicar */
+            sin_adjudicar?: components["schemas"]["LoteSinAdjudicar"][];
             /** Sistema Contratacion */
             sistema_contratacion?: ("ninguno" | "marco" | "sda" | "basado_marco" | "basado_sda") | null;
             /** Tecnologia */
@@ -15485,6 +15518,8 @@ export interface components {
             ccaa?: string | null;
             /** Certificaciones */
             certificaciones?: string[] | null;
+            /** Convocatoria Anterior */
+            convocatoria_anterior?: ("desierto" | "desistimiento" | "renuncia" | "sin_adjudicar" | "anulada") | null;
             /** Cpv */
             cpv?: string | null;
             /** Duracion Meses */
@@ -15851,6 +15886,23 @@ export interface components {
             numero: string;
             /** Titulo */
             titulo?: string | null;
+        };
+        /**
+         * LoteSinAdjudicar
+         * @description Un lote que nadie ganó, o el expediente entero si ``lote_numero`` es ``None``.
+         */
+        LoteSinAdjudicar: {
+            /** Fecha */
+            fecha?: string | null;
+            /** Lote Numero */
+            lote_numero?: string | null;
+            /**
+             * Motivo
+             * @enum {string}
+             */
+            motivo: "desierto" | "desistimiento" | "renuncia" | "sin_adjudicar";
+            /** N Ofertas Recibidas */
+            n_ofertas_recibidas?: number | null;
         };
         /**
          * MarcoDeLicitacion
@@ -19604,6 +19656,12 @@ export interface components {
             provincia?: string | null;
             /** Provincias */
             provincias?: string[];
+            /**
+             * Solo Relanzadas
+             * @description Solo lo que parece volver a sacar un concurso que quedó desierto o se anuló.
+             * @default false
+             */
+            solo_relanzadas: boolean;
             /** Tecnologia */
             tecnologia?: string | null;
             /** Tecnologias */
@@ -21391,6 +21449,11 @@ export interface components {
             provincia?: string | null;
             /** Provincias */
             provincias?: string[];
+            /**
+             * Solo Relanzadas
+             * @default false
+             */
+            solo_relanzadas: boolean;
             /** Tecnologia */
             tecnologia?: string | null;
             /** Tecnologias */
@@ -25167,6 +25230,11 @@ export interface components {
             provincia?: string | null;
             /** Provincias */
             provincias?: string[];
+            /**
+             * Solo Relanzadas
+             * @default false
+             */
+            solo_relanzadas: boolean;
             /** Tecnologia */
             tecnologia?: string | null;
             /** Tecnologias */
@@ -25259,6 +25327,12 @@ export interface components {
             provincia?: string | null;
             /** Provincias */
             provincias?: string[];
+            /**
+             * Solo Relanzadas
+             * @description Solo lo que parece volver a sacar un concurso que quedó desierto o se anuló.
+             * @default false
+             */
+            solo_relanzadas: boolean;
             /** Tecnologia */
             tecnologia?: string | null;
             /** Tecnologias */
@@ -25382,6 +25456,11 @@ export interface components {
             provincia?: string | null;
             /** Provincias */
             provincias?: string[];
+            /**
+             * Solo Relanzadas
+             * @default false
+             */
+            solo_relanzadas: boolean;
             /** Tecnologia */
             tecnologia?: string | null;
             /** Tecnologias */

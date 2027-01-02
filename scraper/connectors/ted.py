@@ -47,6 +47,7 @@ from __future__ import annotations
 import math
 import re
 import time
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from functools import partial
 from typing import IO, TYPE_CHECKING, TypedDict, cast
@@ -57,6 +58,7 @@ import requests
 from config import CPV_PREFIXES_UNIVERSO
 from config.keywords import etiquetas_con_senal_firme
 from db.repositories.modificaciones import ModificacionContrato
+from db.repositories.resultados import ResultadoSinAdjudicar
 from db.upsert import Adjudicacion, ContactoOrgano, Licitacion
 from observability import get_logger
 from scraper.connectors.base import ParsedTender, RawNotice
@@ -66,6 +68,7 @@ from scraper.resilience import pedir_con_reintentos
 from services.dedupe import DedupeResult, ReferenciaCruzada, id_evl_de_url
 from services.tecnologias_diccionario import sin_automaticos
 from shared.dates import to_iso_date
+from shared.dto import MotivoSinAdjudicar
 from shared.fondos_ue import CON_FONDOS_UE, SIN_FONDOS_UE, en_csv
 from shared.geo import nuts_to_ccaa
 from shared.numeric import entero_publicado, numero_publicado
@@ -149,6 +152,11 @@ _FIELDS = [
     # BT-27 del lote: hay avisos que solo lo dan ahí. Ver `parse`.
     "estimated-value-lot",
     "result-value-notice",
+    # BT-142, su lote y BT-144: qué lotes se cierran sin ganador y por qué. Ver
+    # _sin_adjudicar_de_aviso.
+    "winner-selection-status",
+    "BT-13713-LotResult",
+    "non-award-justification",
     "winner-name",
     # BT-501: el identificador fiscal de cada adjudicatario. Ver _adjudicatarios.
     "winner-identifier",
@@ -803,6 +811,63 @@ def _adjudicaciones_de_aviso(
     ]
 
 
+#: ``non-award-justification`` (BT-144) → motivo. Los que no están (recurso, oferta
+#: única, contrato sin firmar, «otros») no dicen cuál de los tres es.
+_MOTIVO_SIN_ADJUDICAR: dict[str, MotivoSinAdjudicar] = {
+    "no-rece": "desierto",
+    "all-rej": "desierto",
+    "tch-pr-error": "desistimiento",
+    "chan-need": "renuncia",
+    "ins-fund": "renuncia",
+}
+
+
+def _sin_adjudicar_de_aviso(
+    notice: Mapping[str, object], lic: Licitacion
+) -> list[ResultadoSinAdjudicar]:
+    """Los lotes que el aviso de resultado cierra sin ganador (BT-142 ``clos-nw``).
+
+    ``open-nw`` es un lote todavía sin decidir. El motivo trae un elemento por lote
+    cerrado, en su orden; si no cuadran, no se sabe de cuál es cada uno. Cuando se
+    cierran todos el resultado es del expediente entero: la fila de TED no guarda lotes.
+
+    Un aviso puede traer solo algunos lotes: si su numeración no va seguida desde el 1, los
+    demás se resolvieron en otro. shortcut: el que solo trae el 1 pasa por entero; mirar los
+    lotes del anuncio de licitación si aparece alguno.
+    """
+    estados = _valores(notice.get("winner-selection-status"))
+    lotes = [
+        lote.removeprefix("lot-").lstrip("0") for lote in _valores(notice.get("BT-13713-LotResult"))
+    ]
+    cerrados = [i for i, estado in enumerate(estados) if estado == "clos-nw"]
+    if not cerrados or len(lotes) != len(estados):
+        return []
+    codigos = _valores(notice.get("non-award-justification"))
+    if len(codigos) != len(cerrados):
+        codigos = [""] * len(cerrados)
+    resultados = [
+        ResultadoSinAdjudicar(
+            licitacion_id=lic.id_externo,
+            motivo=_MOTIVO_SIN_ADJUDICAR.get(codigo, "sin_adjudicar"),
+            lote_numero=lotes[i],
+            descripcion=codigo or None,
+            fecha=lic.fecha_publicacion,
+        )
+        for i, codigo in zip(cerrados, codigos, strict=True)
+    ]
+    todos = set(lotes) in ({""}, {str(n) for n in range(1, len(set(lotes)) + 1)})
+    if len(cerrados) < len(estados) or not todos:
+        return resultados
+    motivos = {r.motivo for r in resultados}
+    return [
+        replace(
+            resultados[0],
+            lote_numero="",
+            motivo=motivos.pop() if len(motivos) == 1 else "sin_adjudicar",
+        )
+    ]
+
+
 def _licitacion_de_aviso(
     notice: dict[str, object],
     natural_id: str,
@@ -1061,8 +1126,13 @@ class TedConnector:
         self._registrar_referencia(lic.id_externo, notice)
         if estado == "RES" and _gana_el_comprador(notice):
             return ParsedTender(licitacion=lic, borrar_adjudicaciones=True)
-        adjudicaciones = _adjudicaciones_de_aviso(notice, lic, nuts) if estado == "RES" else []
-        return ParsedTender(licitacion=lic, adjudicaciones=adjudicaciones)
+        if estado != "RES":
+            return ParsedTender(licitacion=lic)
+        return ParsedTender(
+            licitacion=lic,
+            adjudicaciones=_adjudicaciones_de_aviso(notice, lic, nuts),
+            sin_adjudicar=_sin_adjudicar_de_aviso(notice, lic),
+        )
 
     def parse(self, raw: RawNotice) -> ParsedTender | None:
         n = raw.payload

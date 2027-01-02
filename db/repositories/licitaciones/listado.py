@@ -41,7 +41,12 @@ from db.repositories.licitaciones.filtros import (
     _orden,
     _orden_cursor,
 )
-from db.sql_fragments import cierre_sql, clave_adscripcion_sql, en_plazo_sql
+from db.sql_fragments import (
+    cierre_sql,
+    clave_adscripcion_sql,
+    en_plazo_sql,
+    motivo_de_la_anterior_sql,
+)
 from db.terminos_busqueda import a_core
 from shared.dto import FiltrosLicitacion
 
@@ -101,6 +106,7 @@ _DE_OTRAS_TABLAS: Final = (
         f"AND NOT starts_with(COALESCE(d.source_hash, ''), '{PREFIJO_HASH_ANUNCIO_TED}') "
         f"AND NOT {_sin_publicar_sql('d', 'licitaciones')})",
     ),
+    ("convocatoria_anterior", motivo_de_la_anterior_sql("licitaciones.id_externo")),
 )
 
 

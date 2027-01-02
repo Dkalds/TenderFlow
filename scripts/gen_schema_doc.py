@@ -117,6 +117,8 @@ _FAMILIAS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             "licitacion_solvencia",
             "licitacion_contacto",
             "adjudicaciones",
+            "resultados_sin_adjudicar",
+            "relanzamientos",
             "contrato_eventos",
             "resoluciones_recurso",
             "ingestion_cursors",

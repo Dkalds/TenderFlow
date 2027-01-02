@@ -35,6 +35,8 @@ from shared.numeric import formatear_euros
 #: presentación de ofertas, que ya acabó, la banda es del Radar, que solo
 #: puntúa lo que sigue abierto, y las ofertas esperadas son las de antes de saber
 #: cuántas llegaron. Una regla que **solo** tenga estos no vigila ningún segmento.
+#: Con ``solo_relanzadas`` tampoco, tenga lo que tenga: quien pide solo eso no ha
+#: pedido contratos que vencen.
 # shortcut: `excluir_organos` y `excluir_cpvs` no filtran avisos de renovaciones
 # hasta añadir parámetros de exclusión a la pestaña Renovaciones de la Agenda.
 CRITERIOS_SIN_SEGMENTO: frozenset[str] = frozenset(
@@ -46,6 +48,7 @@ CRITERIOS_SIN_SEGMENTO: frozenset[str] = frozenset(
         "max_ofertas_esperadas",
         "excluir_organos",
         "excluir_cpvs",
+        "solo_relanzadas",
     }
 )
 
@@ -79,6 +82,8 @@ class Segmento:
         def _uno(valor: str | None) -> tuple[str, ...]:
             return (valor,) if valor else ()
 
+        if regla.solo_relanzadas:
+            return cls()
         cpvs = regla.cpvs_efectivos
         return cls(
             q=regla.keyword or None,

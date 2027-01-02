@@ -13,7 +13,9 @@ import pytest
 import structlog
 from structlog.testing import capture_logs
 
+from db.database import connect
 from db.events import count_pending_events, pending_events
+from db.repositories.resultados import ResultadoSinAdjudicar, reemplazar_de_expedientes
 from scheduler.jobs import event_dispatch
 from services import contract_events
 from services.contract_events import derive_new_events
@@ -120,10 +122,15 @@ def test_un_cambio_de_plazo_en_expediente_seguido_avisa_una_vez(ana):
 
 
 @pytest.mark.parametrize(
-    ("sistema", "titulo"),
-    [("sda", "Ya hay empresas admitidas"), ("marco", "Expediente adjudicado")],
+    ("sistema", "desierto", "titulo"),
+    [
+        ("sda", False, "Ya hay empresas admitidas"),
+        ("sda", True, "Ya hay empresas admitidas"),
+        ("marco", False, "Expediente adjudicado"),
+        ("marco", True, "Declarado desierto"),
+    ],
 )
-def test_un_sda_vivo_no_se_avisa_como_adjudicado(ana, sistema, titulo):
+def test_un_sda_vivo_no_se_avisa_como_adjudicado_ni_desierto(ana, sistema, desierto, titulo):
     """Se publica adjudicado al admitir a las primeras empresas, y se sigue pudiendo entrar."""
     sembrar_licitacion(
         "S4-SDA",
@@ -133,6 +140,8 @@ def test_un_sda_vivo_no_se_avisa_como_adjudicado(ana, sistema, titulo):
         fecha_limite="2026-10-01",
         fecha_fin="2099-12-31",
     )
+    if desierto:
+        reemplazar_de_expedientes({"S4-SDA": [ResultadoSinAdjudicar("S4-SDA", "desierto")]})
     ana.seguir("S4-SDA")
     _historial("S4-SDA", estado="PUB")
 
@@ -141,6 +150,61 @@ def test_un_sda_vivo_no_se_avisa_como_adjudicado(ana, sistema, titulo):
     [evento] = _eventos_de_cambio()
     [novedad] = _novedades_de_ficha("S4-SDA", desde_iso="2026-09-01", limit=5)
     assert (evento["payload"]["aviso_titulo"], novedad.titulo) == (titulo, titulo)
+
+
+def test_el_que_queda_desierto_se_avisa_como_desierto_y_no_como_formalizado(ana):
+    """PLACSP lo da por resuelto, igual que a los adjudicados: lo que cambia es el resultado."""
+    desierta = "S4-DESIERTA"
+    sembrar_licitacion(desierta, "Expediente", estado="RES")
+    resultado = ResultadoSinAdjudicar(desierta, "desierto", "", None, "2026-11-20", 0)
+    reemplazar_de_expedientes({desierta: [resultado]})
+    ana.seguir(desierta)
+    _historial(desierta, estado="EV")
+
+    derive_new_events()
+
+    [evento] = _eventos_de_cambio()
+    assert (evento["payload"]["subtipo"], evento["payload"]["aviso_titulo"]) == (
+        "desierto",
+        "Declarado desierto",
+    )
+    with connect() as c:
+        linea = c.execute(
+            "SELECT tipo, detalle FROM contrato_eventos WHERE licitacion_id = %s", (desierta,)
+        ).fetchall()
+    assert [tuple(fila) for fila in linea] == [("cambio_estado", "Declarado desierto")]
+
+
+def test_el_desierto_se_cuenta_una_vez_y_en_el_cambio_que_lo_cierra(ana):
+    """Cuatro cambios en la misma pasada, y el resultado que consta hoy es el del cierre."""
+    desierta = "S4-DESIERTA"
+    sembrar_licitacion(desierta, "Expediente", estado="PUB")
+    reemplazar_de_expedientes({desierta: [ResultadoSinAdjudicar(desierta, "desierto")]})
+    ana.seguir(desierta)
+    for estado in ("PUB", "EV", "ADJ", "RES"):
+        _historial(desierta, estado=estado)
+
+    derive_new_events()
+
+    avisos = [(e["payload"]["valores"]["estado"], e["payload"]) for e in _eventos_de_cambio()]
+    assert [(estado["despues"], p["subtipo"] == "desierto") for estado, p in avisos] == [
+        ("EV", False),
+        ("ADJ", True),
+        ("RES", False),
+        ("PUB", False),
+    ]
+    with connect() as c:
+        linea = c.execute(
+            "SELECT tipo, detalle FROM contrato_eventos WHERE licitacion_id = %s "
+            "ORDER BY history_id",
+            (desierta,),
+        ).fetchall()
+    assert [tuple(f) for f in linea] == [
+        ("cambio_estado", "estado PUB → EV"),
+        ("cambio_estado", "Declarado desierto"),
+        ("cambio_estado", "estado ADJ → RES"),
+        ("cambio_estado", "estado RES → PUB"),
+    ]
 
 
 @pytest.mark.parametrize("borde", ["9999-12-31T23:30:00+00:00", "0001-01-01T00:30:00+02:00"])

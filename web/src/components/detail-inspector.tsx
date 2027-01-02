@@ -21,6 +21,7 @@ import { FichaLicitadores } from "@/components/ficha/ficha-licitadores";
 import { FichaHistorialPropio } from "@/components/ficha/ficha-historial-propio";
 import { FichaMarco } from "@/components/ficha/ficha-marco";
 import { FichaModificaciones } from "@/components/ficha/ficha-modificaciones";
+import { FichaRelanzamiento } from "@/components/ficha/ficha-relanzamiento";
 import { FichaRequisitos } from "@/components/ficha/ficha-requisitos";
 import { FichaSimilares } from "@/components/ficha/ficha-similares";
 import {
@@ -43,7 +44,8 @@ import { cn } from "@/lib/utils";
  * Lo que decide si mirar una licitación va arriba y sin pestañas: estado,
  * título, órgano y lugar con la puntuación al lado, las acciones (con el guion
  * de la oferta junto a la principal), las cifras (importe, fecha límite, baja y
- * ofertas esperadas) y los avisos del score.
+ * ofertas esperadas), de cuál parece la segunda convocatoria, si lo parece, y los
+ * avisos del score.
  *
  * Debajo, cinco pestañas. Cada dato vive en una sola, y con el mismo nombre que
  * su sección de la ficha completa (`APARTADOS_DE_FICHA`):
@@ -184,6 +186,7 @@ export function DetailInspector({
           </div>
           <FichaAcciones licitacion={l} onGuion={() => irA("guion", true)} />
           <FichaCifras licitacion={l} columnas={2} onBajas={verBajas} />
+          <FichaRelanzamiento anterior={l.parece_relanzar_a} />
           <AvisoSinPerfil signals={l.score_signals} />
           <FichaAvisos flags={l.risk_flags} />
         </div>

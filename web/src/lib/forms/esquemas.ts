@@ -60,6 +60,7 @@ export const regla = esquemaDeDto("WatchlistRuleBody")(
     cierre_desde: z.string(),
     cierre_hasta: z.string(),
     max_ofertas_esperadas: enteroOpcional(1, 20),
+    solo_relanzadas: z.boolean(),
   },
   // `nombre` se deriva del primer criterio con texto; `active` lo decide el
   // switch de la tarjeta, no el formulario; organización y visibilidad son las
@@ -121,6 +122,7 @@ export const nuevaRegla = esquemaDeDto("WatchlistRuleBody")(
     "cierre_desde",
     "cierre_hasta",
     "max_ofertas_esperadas",
+    "solo_relanzadas",
     "ccaas",
     "provincias",
     "cpvs",

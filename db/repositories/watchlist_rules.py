@@ -374,7 +374,7 @@ _RULE_COLS = (
     "tecnologia, organo, procedimiento, tipo_contrato, banda_min, plazo_min_dias, "
     "max_importe, provincia, cierre_desde, cierre_hasta, "
     "ccaas, provincias, cpvs, tecnologias, excluir_organos, excluir_cpvs, webhook_id, "
-    "max_ofertas_esperadas"
+    "max_ofertas_esperadas, solo_relanzadas"
 )
 
 #: Mismo SELECT sin las columnas de la revisión v47/v64. Existe para bases sin
@@ -613,6 +613,7 @@ class ValoresRegla(TypedDict):
     excluir_cpvs: list[str] | None
     webhook_id: int | None
     max_ofertas_esperadas: int | None
+    solo_relanzadas: bool
 
 
 #: Proyección de una regla para el modelo de dominio. Una sola constante para
@@ -625,7 +626,7 @@ _COLS_REGLA = (
     "tipo_contrato, banda_min, plazo_min_dias, "
     "max_importe, provincia, cierre_desde, cierre_hasta, "
     "ccaas, provincias, cpvs, tecnologias, excluir_organos, excluir_cpvs, webhook_id, "
-    "max_ofertas_esperadas"
+    "max_ofertas_esperadas, solo_relanzadas"
 )
 
 
@@ -666,6 +667,7 @@ class FilaRegla(TypedDict):
     excluir_cpvs: list[str] | None
     webhook_id: int | None
     max_ofertas_esperadas: int | None
+    solo_relanzadas: bool
 
 
 #: Columnas que reescribe ``actualizar_regla``, en el orden de :func:`_valores_set`.
@@ -696,6 +698,7 @@ _CAMPOS_SET: tuple[str, ...] = (
     "excluir_cpvs",
     "webhook_id",
     "max_ofertas_esperadas",
+    "solo_relanzadas",
 )
 _SETS_REGLA = ", ".join(f"{campo} = %s" for campo in _CAMPOS_SET)
 
@@ -734,6 +737,7 @@ def _valores_set(valores: ValoresRegla) -> tuple[object, ...]:
         valores["excluir_cpvs"],
         valores["webhook_id"],
         valores["max_ofertas_esperadas"],
+        valores["solo_relanzadas"],
     )
 
 
@@ -745,11 +749,11 @@ _INSERT_REGLA = (
     " banda_min, plazo_min_dias, max_importe, provincia, "
     " cierre_desde, cierre_hasta, "
     " ccaas, provincias, cpvs, tecnologias, excluir_organos, excluir_cpvs, webhook_id, "
-    " max_ofertas_esperadas, email) "
+    " max_ofertas_esperadas, solo_relanzadas, email) "
     # La columna ``user_key`` sigue escribiéndose, derivada del ``user_id``
     # (v181): la leen el enlace de baja y el payload de ``watchlist_rule.matched``.
-    "VALUES (clave_legada_de_usuario(%s), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
-    "        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+    "VALUES (clave_legada_de_usuario(%s), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
+    "        %s,%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
     "RETURNING id"
 )
 
@@ -802,6 +806,7 @@ def _insertar_en(
             valores["excluir_cpvs"],
             valores["webhook_id"],
             valores["max_ofertas_esperadas"],
+            valores["solo_relanzadas"],
             email,
         ),
     ).fetchone()

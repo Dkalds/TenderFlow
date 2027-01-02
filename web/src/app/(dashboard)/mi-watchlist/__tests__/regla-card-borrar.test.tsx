@@ -84,6 +84,7 @@ describe("ReglaCard", () => {
         provincia: "Teruel",
         cierre_desde: "2020-01-01",
         cierre_hasta: "2020-12-31",
+        solo_relanzadas: true,
         match_count: 1,
       },
       catalogos: {
@@ -108,6 +109,7 @@ describe("ReglaCard", () => {
       "Teruel",
       // Una ventana pasada no volverá a avisar.
       "del 1 ene 2020 al 31 dic 2020 (ya pasó)",
+      "Solo las que parece que vuelven a salir",
     ]) {
       expect(screen.getByText(valor)).toBeInTheDocument();
     }

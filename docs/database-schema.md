@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2027-01-02
 
-Revisión Alembic aplicada: `v259_previstos_mensuales`.
+Revisión Alembic aplicada: `v260_resultados_sin_adjudicar`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -24,16 +24,16 @@ migración que los declara— y, por supuesto, cualquier dato.
 
 | Familia | Tablas | Columnas | Índices |
 |---|---:|---:|---:|
-| Licitaciones y fuente | 16 | 218 | 73 |
+| Licitaciones y fuente | 18 | 228 | 74 |
 | Documentos y pliegos | 7 | 79 | 12 |
 | Empresas y mercado | 5 | 31 | 10 |
 | Organizaciones y oportunidades | 21 | 213 | 38 |
 | Identidad, acceso y auditoría | 17 | 122 | 22 |
-| Seguimiento y notificaciones | 15 | 184 | 47 |
+| Seguimiento y notificaciones | 15 | 185 | 47 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 41 | 338 | 51 |
-| **Total** | **136** | **1297** | **277** |
+| **Total** | **138** | **1308** | **278** |
 
 ## Licitaciones y fuente
 
@@ -350,6 +350,17 @@ Claves: `PRIMARY KEY (id_anterior)`
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (licitacion_id, numero)`
 
+### `relanzamientos`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `licitacion_id` | `text` | no |
+| `anterior_id` | `text` | no |
+
+Claves: `PRIMARY KEY (licitacion_id)`
+
+Índices: `ix_relanzamientos_anterior`
+
 ### `resoluciones_recurso`
 
 | Columna | Tipo | Nulo |
@@ -372,6 +383,21 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (licitacion_id, numero)`
 Claves: `PRIMARY KEY (id)` · `UNIQUE (tribunal, numero_resolucion)`
 
 Índices: `idx_resoluciones_fecha`, `idx_resoluciones_lic`, `idx_resoluciones_sentido`
+
+### `resultados_sin_adjudicar`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `licitacion_id` | `text` | no |
+| `lote_numero` | `text` | no |
+| `motivo` | `text` | no |
+| `descripcion` | `text` | sí |
+| `fecha` | `date` | sí |
+| `num_ofertas` | `integer` | sí |
+| `faltan_lotes` | `boolean` | no |
+| `fecha_extraccion` | `text` | no |
+
+Claves: `PRIMARY KEY (licitacion_id, lote_numero)`
 
 ### `source_ingestion_health`
 
@@ -1542,6 +1568,7 @@ Claves: `PRIMARY KEY (rule_id, user_id)`
 | `excluir_cpvs` | `ARRAY` | sí |
 | `webhook_id` | `integer` | sí |
 | `max_ofertas_esperadas` | `integer` | sí |
+| `solo_relanzadas` | `boolean` | no |
 
 Claves: `PRIMARY KEY (id)`
 

@@ -27,8 +27,7 @@ export type CatalogosCodificados = Record<"procedimiento" | "tipo_contrato", Opc
 export type Banda = "Descarte" | "Tibia" | "Atractiva" | "Caliente";
 
 /**
- * Criterios que se afinan en el panel de edición: los seis de S4.4 y los cuatro
- * de v204 (importe máximo, provincia y ventana de cierre).
+ * Criterios que se afinan en el panel de edición.
  *
  * Se declaran opcionales encima de `WatchlistRuleOut` en vez de re-teclear el
  * DTO entero: la pantalla compila con el cliente viejo y con el nuevo, y no se
@@ -48,6 +47,8 @@ export interface RuleCriteriosS4 {
   cierre_hasta: string | null;
   /** «Poca competencia»: las de la ficha, como mucho. Sin estimación no casa. */
   max_ofertas_esperadas: number | null;
+  /** Solo las que parecen la segunda convocatoria de otra que no se adjudicó. */
+  solo_relanzadas: boolean;
 }
 
 export type ApiRule = WatchlistRuleOut & Partial<RuleCriteriosS4>;
@@ -73,7 +74,7 @@ export interface RuleBody extends RuleCriteriosS4 {
 
 /**
  * Valores del formulario de una regla: las claves de `WatchlistRuleBody` con
- * el valor que da cada control (cadenas; vacío es «no filtra»). Sale del
+ * el valor que da cada control (casi todo cadenas; vacío es «no filtra»). Sale del
  * esquema de S7.2 en vez de declararse aquí, así que no puede divergir del
  * DTO generado.
  */

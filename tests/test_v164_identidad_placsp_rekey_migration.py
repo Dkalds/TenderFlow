@@ -19,6 +19,9 @@ _POSTERIORES_A_V164 = {
     "contrato_modificaciones.licitacion_id",
     "predicciones_retencion_historico.licitacion_id",
     "licitacion_contacto.licitacion_id",
+    "resultados_sin_adjudicar.licitacion_id",
+    "relanzamientos.licitacion_id",
+    "relanzamientos.anterior_id",
 }
 
 

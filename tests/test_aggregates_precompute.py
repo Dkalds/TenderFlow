@@ -16,15 +16,17 @@ _PRECALCULO = "scheduler.aggregates_precompute.run_aggregates_precompute"
 
 @pytest.fixture()
 def piezas() -> Iterator[MagicMock]:
-    """Las tres piezas del precálculo y el evento, como hijos de un solo doble."""
+    """Las cuatro piezas del precálculo y el evento, como hijos de un solo doble."""
     dobles = MagicMock()
     dobles.canonicas.return_value = 5
     dobles.empresas.return_value = 7
     dobles.tasas.return_value = 40
+    dobles.relanzamientos.return_value = 3
     with (
         patch.object(ap, "refrescar_vista_canonicas", dobles.canonicas),
         patch("db.repositories.empresas.refrescar_agregados_empresas", dobles.empresas),
         patch.object(ap, "_recalcular_tasas_anulacion", dobles.tasas),
+        patch("services.relanzamientos.recalcular_relanzamientos", dobles.relanzamientos),
         patch.object(ap, "record_event", dobles.evento),
     ):
         yield dobles
@@ -63,15 +65,20 @@ def test_un_refresco_caido_es_error_sin_evento_y_las_tasas_corren_igual(piezas):
     piezas.evento.assert_not_called()
     piezas.tasas.assert_called_once()
     assert result["n_tasas_anulacion"] == 40
+    assert result["n_relanzamientos"] == 3
 
 
-def test_los_agregados_de_empresas_caidos_son_partial(piezas):
-    """El orden de /empresas no es crítico: queda el del refresco anterior."""
-    piezas.empresas.side_effect = RuntimeError("lock")
+@pytest.mark.parametrize(
+    ("pieza", "nombre"),
+    [("empresas", "empresas_agregados"), ("relanzamientos", "relanzamientos")],
+)
+def test_una_pieza_secundaria_caida_es_partial(piezas, pieza, nombre):
+    """El orden de /empresas y los relanzamientos quedan como en la pasada anterior."""
+    getattr(piezas, pieza).side_effect = RuntimeError("lock")
 
     result = ap.run_aggregates_precompute()
 
-    assert (result["status"], result["error"]) == ("partial", "empresas_agregados")
+    assert (result["status"], result["error"]) == ("partial", nombre)
     assert result["n_canonicas"] == 5
 
 

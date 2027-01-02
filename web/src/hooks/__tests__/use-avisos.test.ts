@@ -82,6 +82,7 @@ describe("cambiarActivaRegla", () => {
     cierre_desde: null,
     cierre_hasta: "2027-12-31",
     max_ofertas_esperadas: 2,
+    solo_relanzadas: true,
     ccaas: ["Andalucía", "Murcia"],
     provincias: ["Sevilla", "Murcia"],
     cpvs: ["72", "48"],

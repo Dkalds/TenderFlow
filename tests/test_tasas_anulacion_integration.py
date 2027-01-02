@@ -8,11 +8,13 @@ from types import ModuleType
 import pandas as pd
 import pytest
 
+from db.database import connect
+from db.repositories.resultados import ResultadoSinAdjudicar, reemplazar_de_expedientes
 from db.repositories.tasas_anulacion import recalcular, tasas_por_organos
 from services.analytics._scoring_core import tasa_anulacion
 from services.analytics.scoring import _load_tasas_anulacion
 from tests.escenarios import sembrar_licitacion
-from tests.recorridos import sembrar_adjudicacion
+from tests.recorridos import sembrar_adjudicacion, sembrar_lote
 
 _ORGANO = "Ayuntamiento de Anulaciones"
 _CUMPLIDORA = "Diputación Cumplidora"
@@ -32,8 +34,17 @@ def _corpus(tmp_db: tuple[ModuleType, Path]) -> None:
             cpv="72260000",
             fecha_publicacion="2025-06-01",
         )
-    # El desierto llega por el resultado de adjudicación, no por el estado.
-    sembrar_adjudicacion("RES-9", "Empresa", result_code="3")
+    # El desierto llega por el resultado, no por el estado: PLACSP lo deja en RES. Un lote
+    # suelto entre adjudicados (ADJ-0) no hace fallida la convocatoria.
+    sembrar_lote("ADJ-0", "1")
+    sembrar_lote("ADJ-0", "2")
+    sembrar_adjudicacion("ADJ-0", "Empresa")
+    reemplazar_de_expedientes(
+        {
+            "RES-9": [ResultadoSinAdjudicar("RES-9", "desierto")],
+            "ADJ-0": [ResultadoSinAdjudicar("ADJ-0", "desierto", "2")],
+        }
+    )
     assert recalcular(desde_iso="2024-09-01") > 0
 
 
@@ -42,6 +53,25 @@ def test_la_tasa_sale_de_sql_con_sus_conteos() -> None:
     assert tasas[(_ORGANO.lower(), "*")] == (10, 4)
     assert tasas[(_ORGANO.lower(), "7226")] == (10, 4)
     assert tasas[(_CUMPLIDORA.lower(), "*")] == (10, 0)
+
+
+def test_solo_falla_el_que_se_cerro_y_del_que_se_guardan_todos_los_lotes() -> None:
+    """De ADJ-1 falta un lote por guardar, y PUB-10 conserva un desierto pero está en plazo."""
+    sembrar_lote("ADJ-1", "1")
+    desiertos = {
+        "ADJ-1": [ResultadoSinAdjudicar("ADJ-1", "desierto", "1")],
+        "PUB-10": [ResultadoSinAdjudicar("PUB-10", "desierto")],
+    }
+    reemplazar_de_expedientes(desiertos, faltan_lotes={"ADJ-1"})
+    recalcular(desde_iso="2024-09-01")
+    assert tasas_por_organos([_ORGANO.lower()])[(_ORGANO.lower(), "*")] == (10, 4)
+
+    # Con todos sus lotes y cerrado, cada uno cuenta.
+    reemplazar_de_expedientes(desiertos)
+    with connect() as c:
+        c.execute("UPDATE licitaciones SET estado = 'RES' WHERE id_externo = 'PUB-10'")
+    recalcular(desde_iso="2024-09-01")
+    assert tasas_por_organos([_ORGANO.lower()])[(_ORGANO.lower(), "*")] == (11, 6)
 
 
 def test_recalcular_reemplaza_y_respeta_la_ventana() -> None:

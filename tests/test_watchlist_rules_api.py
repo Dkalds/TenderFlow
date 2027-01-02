@@ -216,6 +216,7 @@ def test_importe_maximo_provincia_y_cierre_van_y_vuelven(client, auth):
         "provincia": "Sevilla",
         "cierre_desde": "2027-01-01",
         "cierre_hasta": "2027-12-31",
+        "solo_relanzadas": True,
     }
     alta = exigir(client.post(_RUTA, json={"keyword": "SAP", **ambito}, headers=auth), 201)
 
@@ -228,7 +229,7 @@ def test_importe_maximo_provincia_y_cierre_van_y_vuelven(client, auth):
     client.put(url, json={"keyword": "SAP", **ambito, "active": False}, headers=auth)
     assert leida() == ambito
     client.put(url, json={"keyword": "SAP"}, headers=auth)
-    assert leida() == dict.fromkeys(ambito)
+    assert leida() == dict.fromkeys(ambito) | {"solo_relanzadas": False}
 
 
 @pytest.mark.parametrize("ruta", [_RUTA, f"{_RUTA}/preview"], ids=["crear", "preview"])

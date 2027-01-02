@@ -15,9 +15,10 @@ Tres reglas comunes:
 - **Cursor, no ventana.** Cada productor guarda en ``ingestion_cursors`` hasta
   dónde leyó (id de ``documentos``, ``primera_extraccion`` de
   ``licitaciones``). Una pasada caída no pierde nada y una pasada repetida no
-  duplica. La excepción es :func:`emitir_basados_nuevos`, que relee los últimos
-  :data:`VENTANA_BASADOS` porque el enlace puede llegar después que la fila: no
-  repite porque mira lo que ya avisó, y solo pierde lo que pase de esos días.
+  duplica. Hay dos excepciones, que no repiten porque miran lo que ya avisaron:
+  :func:`emitir_relanzadas` y :func:`emitir_basados_nuevos`, que relee los últimos
+  :data:`VENTANA_BASADOS` porque el enlace puede llegar después que la fila y solo
+  pierde lo que pase de esos días.
 - **La primera pasada no mira atrás.** Sin cursor, se fija en el máximo actual
   y no se emite nada: encender esto no puede convertir el histórico entero en
   avisos (la misma decisión que la antigüedad máxima del despachador). La
@@ -31,20 +32,32 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from db.database import get_cursor, set_cursor
 from db.events import (
     Seguidor,
     append_domain_event,
     eventos_de_agregados,
+    relanzamientos_avisados,
     seguidores_de_licitaciones,
 )
 from db.repositories.cuentas import CuentasRepository
 from db.repositories.novedades import AvisosSeguidosRepository
+from db.repositories.relanzamientos import relanzadas_abiertas
 from observability.logging import get_logger
-from services.avisos import aviso_basado_nuevo, aviso_documento_nuevo, destino_por_organizacion
+from services.avisos import (
+    aviso_basado_nuevo,
+    aviso_documento_nuevo,
+    destino_por_organizacion,
+    texto_plazo,
+)
 from services.avisos_perfil import emitir_nuevas_para_ti
 from services.avisos_renovacion_segmento import emitir_vencimientos_de_segmentos
+from shared.dates import hoy_peninsular, plazo_presentacion
+
+if TYPE_CHECKING:
+    from shared.dto import MotivoFallida
 
 log = get_logger(__name__)
 
@@ -91,6 +104,7 @@ class ResumenAvisos:
     vencimientos: int = 0
     segmentos: int = 0
     perfiles: int = 0
+    relanzadas: int = 0
 
     @property
     def total(self) -> int:
@@ -225,6 +239,76 @@ def emitir_basados_nuevos() -> int:
                 organization_id=organization_id,
             )
             avisados.update((i, organization_id) for i in fila["basado_ids"])
+            emitidos += 1
+    return emitidos
+
+
+# ── Lo que no se adjudicó y vuelve a salir ───────────────────────────────────
+
+
+_COMO_ACABO: dict[MotivoFallida, str] = {
+    "desierto": "El anterior quedó desierto.",
+    "desistimiento": "En el anterior, el órgano desistió.",
+    "renuncia": "En el anterior, el órgano renunció a contratar.",
+    "sin_adjudicar": "El anterior se cerró sin adjudicar.",
+    "anulada": "El anterior se anuló.",
+}
+
+
+def emitir_relanzadas() -> int:
+    """Un ``licitacion.relanzada`` a quien seguía la convocatoria que no se adjudicó.
+
+    Sin cursor: solo mira las que aún admiten ofertas, que son decenas, y quien ya tuvo
+    el aviso de una no lo vuelve a tener. Por eso la primera pasada tampoco trae
+    histórico.
+
+    Uno por concurso y organización: la nueva puede llegar por dos fuentes que nadie ha
+    emparejado, y la anterior pasar a ser la copia de otra fuente.
+
+    shortcut: quien la da por cerrada después de que otro de su organización tuviera el
+    aviso no lo recibe; deduplicar por persona si lo echan en falta.
+    shortcut: quien seguía la copia de la anterior en otra fuente (TED) tampoco; sumar sus
+    duplicadas a los seguidores cuando se mida cuántas hay.
+    """
+    filas = relanzadas_abiertas()
+    seguidores = seguidores_de_licitaciones({f["anterior_id"] for f in filas}, con_fallidas=True)
+    filas = [f for f in filas if f["anterior_id"] in seguidores]
+    previos = relanzamientos_avisados(
+        {f["licitacion_id"] for f in filas} | {f["anterior_id"] for f in filas}
+    )
+    nuevas = {(nueva, organizacion) for nueva, _, organizacion in previos}
+    anteriores = {(anterior, organizacion) for _, anterior, organizacion in previos}
+    hoy = hoy_peninsular()
+    emitidos = 0
+    for fila in filas:
+        id_externo = fila["licitacion_id"]
+        plazo = plazo_presentacion(fila["fecha_limite"], hoy=hoy)
+        if plazo.fecha is None or plazo.vencido:  # cerró hoy, hace unas horas
+            continue
+        limite = texto_plazo(plazo.fecha, plazo.hora, corta=True)
+        for organization_id, destino in destino_por_organizacion(
+            seguidores[fila["anterior_id"]]
+        ).items():
+            concurso = (fila["anterior_id"], organization_id)
+            if concurso in anteriores or (id_externo, organization_id) in nuevas:
+                continue
+            anteriores.add(concurso)
+            append_domain_event(
+                "licitacion.relanzada",
+                id_externo,
+                "licitacion",
+                {
+                    "id_externo": id_externo,
+                    "licitacion_id": id_externo,
+                    "titulo": fila["titulo"],
+                    "anterior_id": fila["anterior_id"],
+                    "motivo": fila["motivo"],
+                    "aviso_titulo": "Parece que vuelve a salir un concurso que seguías",
+                    "aviso_detalle": f"{_COMO_ACABO[fila['motivo']]} Ofertas hasta el {limite}.",
+                    **destino,
+                },
+                organization_id=organization_id,
+            )
             emitidos += 1
     return emitidos
 
@@ -408,6 +492,7 @@ def emitir_avisos() -> ResumenAvisos:
         ("vencimientos", emitir_vencimientos_de_cuentas),
         ("segmentos", emitir_vencimientos_de_segmentos),
         ("perfiles", emitir_nuevas_para_ti),
+        ("relanzadas", emitir_relanzadas),
     ):
         try:
             setattr(resumen, nombre, int(productor()))
