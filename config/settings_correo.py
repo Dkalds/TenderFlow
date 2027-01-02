@@ -1,4 +1,4 @@
-"""Settings del correo: alertas por SMTP y correo transaccional (``observability/mailer.py``).
+"""Settings de los avisos: alertas por SMTP, correo (``observability/mailer.py``) y push.
 
 Módulo hermano de ``config/settings.py`` (P3 «Los dos módulos-dios»): ``Settings``
 hereda de esta clase, así que los nombres de las variables de entorno y el
@@ -9,9 +9,10 @@ Sin ``model_config`` propio, por lo mismo que ``config/settings_resumen.py``.
 
 from __future__ import annotations
 
+import re
 from typing import Literal, Self
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 
 from config.settings_entorno import EntornoSettings
 
@@ -45,6 +46,21 @@ class CorreoSettings(EntornoSettings):
     EMAIL_WEBHOOK_SECRET: SecretStr = SecretStr("")
     # Reply-To opcional para todo el correo (p. ej. un buzón de soporte).
     EMAIL_REPLY_TO: str = ""
+
+    # ── Avisos push (services/avisos_push.py) ─────────────────────────────
+    # Clave VAPID: 32 bytes en base64url. La pública se deriva de ella. Vacía, la web
+    # no ofrece activarlos y no se envía nada. Solo la necesita la API. Cómo se genera:
+    # docs/runbooks/avisos-push.md.
+    VAPID_PRIVATE_KEY: SecretStr = SecretStr("")
+
+    @field_validator("VAPID_PRIVATE_KEY")
+    @classmethod
+    def _validate_vapid(cls, clave: SecretStr) -> SecretStr:
+        """Una clave a medio copiar rompería las preferencias de todos: mejor no arrancar."""
+        valor = clave.get_secret_value()
+        if valor and not re.fullmatch(r"[A-Za-z0-9_-]{43}", valor):
+            raise ValueError("no son 32 bytes en base64url: ver docs/runbooks/avisos-push.md")
+        return clave
 
     @model_validator(mode="after")
     def _validate_prod_smtp_password(self) -> Self:

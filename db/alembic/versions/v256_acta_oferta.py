@@ -1,7 +1,7 @@
 """v256: el importe que ofertó cada licitador, leído del acta.
 
 Revision ID: v256_acta_oferta
-Revises: v251_revision_documento
+Revises: v255_avisos_push
 Create Date: 2027-01-02
 
 ``acta_puntuaciones.oferta``: euros sin IVA, solo en la fila del total de cada
@@ -22,7 +22,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "v256_acta_oferta"
-down_revision: str | None = "v251_revision_documento"
+down_revision: str | None = "v255_avisos_push"
 branch_labels: str | tuple[str, ...] | None = None
 depends_on: str | tuple[str, ...] | None = None
 

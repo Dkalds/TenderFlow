@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { DisparadorCuenta } from "@/components/layout/menus-diferidos";
+import { quienActivoPush, quitarPush } from "@/lib/avisos-push";
 import { useDensity } from "@/lib/density";
 import { ICONO_ESPACIO } from "@/lib/iconos";
 import { cerrarSesion } from "@/lib/reautenticacion";
@@ -24,6 +25,8 @@ const SelectorOrganizacion = dynamic(
   () => import("@/components/layout/selector-organizacion").then((modulo) => modulo.SelectorOrganizacion),
   { ssr: false, loading: () => <Skeleton className="h-8 w-full" /> },
 );
+
+const PushAlDia = dynamic(() => import("@/components/push-al-dia").then((modulo) => modulo.PushAlDia), { ssr: false });
 
 const IconoEquipo = ICONO_ESPACIO.equipo;
 
@@ -40,6 +43,8 @@ export function MenuCuenta(montaje: MontajeDiferido) {
   const { disparador, abiertoAlMontar } = useMontajeDiferido(montaje);
 
   const handleLogout = async () => {
+    // La API da de baja el dispositivo con la sesión; aquí también, por si esa petición falla.
+    quitarPush().catch(() => undefined);
     await cerrarSesion("ConsoleRail.logout");
     // Recarga completa a propósito: tira la caché de React Query de la sesión
     // que se cierra y el `SessionProvider` arranca sin cookie.
@@ -95,6 +100,8 @@ export function MenuCuenta(montaje: MontajeDiferido) {
           Cerrar sesión
         </DropdownMenuItem>
       </DropdownMenuContent>
+      {/* Aquí porque llega a todas las pantallas sin contar en su First Load. */}
+      {quienActivoPush() && <PushAlDia />}
     </DropdownMenu>
   );
 }

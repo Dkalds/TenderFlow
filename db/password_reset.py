@@ -17,6 +17,7 @@ from db.audit import log_event
 from db.database import connect, connect_read, now_utc_iso
 from db.email_supresion import levantar_supresion
 from db.mcp_oauth import revocar_de_usuario_en
+from db.repositories import push_subscriptions
 from db.sessions import _hash_token
 from shared.audit_events import AUTH_EMAIL_VERIFIED
 
@@ -236,6 +237,7 @@ def _revocar_credenciales(
             "WHERE user_id = %s AND revoked = 0 AND token_hash <> %s",
             (ahora, user_id, salvo_sesion),
         )
+    push_subscriptions.dar_de_baja(connection, user_id, salvo_sesion)
     # El rowcount se lee ya: la conexión reutiliza el cursor en cada `execute`.
     claves = int(
         connection.execute(

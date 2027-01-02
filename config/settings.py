@@ -150,6 +150,8 @@ class Settings(
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        # Un secreto mal copiado no se escribe en el log del arranque que lo rechaza.
+        hide_input_in_errors=True,
     )
 
 

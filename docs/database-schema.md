@@ -29,11 +29,11 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Empresas y mercado | 5 | 31 | 10 |
 | Organizaciones y oportunidades | 21 | 213 | 38 |
 | Identidad, acceso y auditoría | 17 | 122 | 22 |
-| Seguimiento y notificaciones | 14 | 174 | 44 |
+| Seguimiento y notificaciones | 15 | 184 | 47 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 37 | 313 | 49 |
-| **Total** | **131** | **1261** | **268** |
+| **Total** | **132** | **1271** | **271** |
 
 ## Licitaciones y fuente
 
@@ -1303,6 +1303,23 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (entry_id, licitacion_id)`
 
 Índices: `idx_pending_digests_recipient`, `idx_pending_digests_user_id`
 
+### `push_subscriptions`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `id` | `integer` | no |
+| `user_id` | `integer` | no |
+| `session_hash` | `text` | no |
+| `endpoint` | `text` | no |
+| `p256dh` | `text` | no |
+| `auth` | `text` | no |
+| `created_at` | `timestamp with time zone` | no |
+| `ultimo_envio_at` | `timestamp with time zone` | sí |
+
+Claves: `PRIMARY KEY (id)` · `UNIQUE (endpoint)`
+
+Índices: `ix_push_subscriptions_session`, `ix_push_subscriptions_user`
+
 ### `radar_dismissals`
 
 | Columna | Tipo | Nulo |
@@ -1380,10 +1397,12 @@ Claves: `PRIMARY KEY (user_id)`
 | `user_id` | `integer` | sí |
 | `created_at_ts` | `timestamp with time zone` | sí |
 | `read_at_ts` | `timestamp with time zone` | sí |
+| `push_titulo` | `text` | sí |
+| `push_at` | `timestamp with time zone` | sí |
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (user_key, licitacion_id, type)`
 
-Índices: `idx_user_notif_user_read`, `idx_user_notifications_organization`, `idx_user_notifications_user_id`, `uq_user_notifications_user_id` (único)
+Índices: `idx_user_notif_user_read`, `idx_user_notifications_organization`, `idx_user_notifications_user_id`, `ix_user_notifications_push_pendiente`, `uq_user_notifications_user_id` (único)
 
 ### `user_profiles`
 

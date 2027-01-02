@@ -4,7 +4,7 @@
  * absorbió.
  */
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { CONSOLE_SPACES } from "@/lib/console-spaces";
 import { conProveedores } from "@/test/proveedores";
 
@@ -27,6 +27,7 @@ vi.mock("@/hooks/use-organization", () => ({
   useOrganizationStore: (selector: (s: unknown) => unknown) => selector({ setActiveOrganizationId: vi.fn() }),
 }));
 vi.mock("@/lib/api-client", () => ({ apiMutate: vi.fn() }));
+vi.mock("@/components/push-al-dia", () => ({ PushAlDia: () => <p>avisos push al día</p> }));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
 vi.mock("@/hooks/use-avisos", () => ({
   useAvisos: () => ({ data: { sin_leer: 0 } }),
@@ -34,6 +35,8 @@ vi.mock("@/hooks/use-avisos", () => ({
 }));
 
 import { ConsoleRail, RAIL_WIDTH } from "@/components/layout/console-rail";
+import { apiMutate } from "@/lib/api-client";
+import { quienActivoPush, recordarPush } from "@/lib/avisos-push";
 
 const ACME = estado.organizacion;
 
@@ -158,5 +161,18 @@ describe("ConsoleRail", () => {
     const selector = await screen.findByRole("combobox", { name: "Organización activa" }, { timeout: 15_000 });
     expect(selector.tagName).toBe("BUTTON");
     expect(selector).toHaveTextContent("Acme · Administrador");
+    // Nadie ha activado los avisos push en este navegador.
+    expect(screen.queryByText("avisos push al día")).not.toBeInTheDocument();
   });
+
+  it("pone al día los avisos push de quien los activó, y los quita al cerrar la sesión", async () => {
+    recordarPush("1");
+    montar();
+    fireEvent.pointerDown(screen.getAllByRole("button", { name: "Menú de cuenta" })[0]);
+    expect((await screen.findAllByText("avisos push al día", {}, { timeout: 15_000 })).length).toBeGreaterThan(0);
+
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Cerrar sesión" }));
+    await waitFor(() => expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/auth/logout"));
+    expect(quienActivoPush()).toBeNull();
+  }, 30_000);
 });

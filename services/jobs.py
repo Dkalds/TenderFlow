@@ -104,6 +104,9 @@ TIPO_AUDITAR_AUTOMATICAS = "auditar_automaticas"
 #: El resumen por correo de quien eligió su hora. Lo encola para esa hora el cierre
 #: de cada pasada, y Ajustes al guardarla (``services/entrega_avisos.py``).
 TIPO_RESUMEN_A_SU_HORA = "resumen_a_su_hora"
+#: Los avisos de la campana a los móviles y navegadores que los pidieron. Lo encola el
+#: despachador del outbox; solo la API tiene la clave para mandarlos.
+TIPO_AVISOS_PUSH = "avisos_push"
 
 
 @dataclass(frozen=True)
@@ -216,6 +219,12 @@ TIPOS_A_DEMANDA: dict[str, TipoJob] = {
         handler="scheduler.worker:ejecutar_resumen_a_su_hora",
         clave_dedupe="turno",
         descripcion="Envía el resumen por correo a la hora que eligió cada persona.",
+    ),
+    TIPO_AVISOS_PUSH: TipoJob(
+        nombre=TIPO_AVISOS_PUSH,
+        handler="scheduler.worker:ejecutar_avisos_push",
+        clave_dedupe="turno",
+        descripcion="Manda a los dispositivos lo que acaba de entrar en la campana.",
     ),
 }
 

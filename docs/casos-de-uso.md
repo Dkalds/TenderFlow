@@ -1168,6 +1168,22 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Repetir la misma hoja no duplica ni cambia lo que el equipo ya tenga escrito.
 - Los pesos propuestos del Radar no se mueven: no se sabe qué puntuaba aquel día.
 
+### CU-62 — Recibir los avisos en el móvil y el ordenador
+
+- **Quién:** cualquier usuario. **Dónde:** Mi perfil › Avisos › «En este dispositivo».
+- Lo activa en cada móvil u ordenador donde lo quiere. El navegador solo pide permiso al
+  pulsar. Si lo tiene bloqueado, o en un iPhone sin la web en la pantalla de inicio, lee
+  ahí mismo cómo arreglarlo.
+- Se manda uno de prueba y ve cómo llega.
+- Le suena lo que entra en su campana y pide hacer algo: un plazo suyo que se acerca,
+  licitaciones nuevas de sus alertas, una mención, una oportunidad que le asignan y la
+  adjudicación de una suya. Lo que apaga en la campana no suena, y en pausa solo los
+  plazos que nadie releva.
+- Cada cosa suena una vez. Lo que coincide llega en un solo aviso y de noche espera a la
+  mañana.
+- El aviso no dice de qué expediente ni de qué organización es. Al pulsarlo se abre.
+- Lo desactiva ahí, o cerrando la sesión en ese dispositivo.
+
 ### CU-63 — Ver quién se presentó y quién perdió
 
 - **Quién:** comercial, preventa o dirección. **Dónde:** ficha de cualquier licitación
@@ -1266,9 +1282,10 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-57** Saber qué hacer al perder | [test_escenario_recurso_y_prorroga.py](../tests/test_escenario_recurso_y_prorroga.py) (x2) | — | [test_unit_documentos_kit.py](../tests/test_unit_documentos_kit.py)<br>[test_unit_recurso_adjudicacion.py](../tests/test_unit_recurso_adjudicacion.py)<br>[agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[recurso-adjudicacion.test.tsx](../web/src/components/pursuits/__tests__/recurso-adjudicacion.test.tsx) |
 | **CU-58** Saber hasta cuándo te pueden imponer una prórroga | [test_escenario_recurso_y_prorroga.py](../tests/test_escenario_recurso_y_prorroga.py) | — | [test_unit_preaviso_prorroga.py](../tests/test_unit_preaviso_prorroga.py)<br>[cartera-view.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/cartera-view.test.tsx) |
 | **CU-59** Importar las ofertas pasadas desde su Excel | [test_escenario_importar_historico.py](../tests/test_escenario_importar_historico.py) | — | [test_unit_historico_reglas.py](../tests/test_unit_historico_reglas.py)<br>[importar-historico.test.tsx](../web/src/components/pursuits/__tests__/importar-historico.test.tsx) |
+| **CU-62** Recibir los avisos en el móvil y el ordenador | [test_escenario_avisos_push.py](../tests/test_escenario_avisos_push.py) | — | [sw.test.ts](../web/src/__tests__/sw.test.ts)<br>[este-dispositivo.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/avisos/__tests__/este-dispositivo.test.tsx) |
 | **CU-63** Ver quién se presentó y quién perdió | [test_escenario_licitadores.py](../tests/test_escenario_licitadores.py) (x2) | — | [ficha-licitadores.test.tsx](../web/src/components/ficha/__tests__/ficha-licitadores.test.tsx) |
 | **CU-64** Revisar un documento de la oferta antes de presentarlo | [test_escenario_revision_documento.py](../tests/test_escenario_revision_documento.py) | — | [test_unit_revision_oferta.py](../tests/test_unit_revision_oferta.py)<br>[oferta.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/oferta.test.tsx) |
 
-**61 casos**, 61 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**62 casos**, 62 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

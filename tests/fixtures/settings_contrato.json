@@ -1776,6 +1776,14 @@
       "tipo": "<class 'pydantic.types.SecretStr'>",
       "validation_alias": "None"
     },
+    "VAPID_PRIVATE_KEY": {
+      "alias": "None",
+      "default": "SecretStr('')",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'pydantic.types.SecretStr'>",
+      "validation_alias": "None"
+    },
     "VERCEL_TEAM_ID": {
       "alias": "None",
       "default": "''",
@@ -1863,6 +1871,12 @@
         "DATABASE_URL"
       ],
       "mode": "before"
+    },
+    "_validate_vapid": {
+      "campos": [
+        "VAPID_PRIVATE_KEY"
+      ],
+      "mode": "after"
     }
   },
   "model_config": {
