@@ -659,6 +659,13 @@ NUEVAS: dict[str, str] = {
         "tecnología. Esta las sustituye con una sola petición, que además es lo que deja "
         "comparar una tecnología con otra sin mezclar universos (CU-54)."
     ),
+    "GET /api/v1/radar/subcontratas": (
+        "Se miró GET /renovaciones, que lista contratos adjudicados pero por cuándo vencen y con "
+        "los filtros de las reglas de seguimiento; GET /analytics/scoring, que solo puntúa lo "
+        "abierto; y GET /empresas/{id}/adjudicaciones, que pide saber ya de qué empresa. Ninguna "
+        "cruza lo recién adjudicado con el perfil ni aparta lo que ha ganado la propia "
+        "organización, y hacerlo en la pantalla sería calcular analítica en el cliente (CU-61)."
+    ),
 }
 
 

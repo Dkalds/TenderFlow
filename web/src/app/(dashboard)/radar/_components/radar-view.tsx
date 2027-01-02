@@ -30,6 +30,14 @@ const RadarProximas = dynamic(() => import("./radar-proximas").then((m) => m.Rad
   ),
 });
 
+const RadarSubcontratas = dynamic(() => import("./radar-subcontratas").then((m) => m.RadarSubcontratas), {
+  loading: () => (
+    <div role="status" aria-label="Cargando subcontratas" className="min-h-0 flex-1 overflow-hidden">
+      <RadarEsqueleto barras={5} />
+    </div>
+  ),
+});
+
 /**
  * Radar — consola de decisión diaria.
  *
@@ -55,6 +63,8 @@ const RadarProximas = dynamic(() => import("./radar-proximas").then((m) => m.Rad
  * que el órgano ya anunció y todavía no ha sacado a licitación—, sin score,
  * sin plazo y sin triaje, porque un expediente sin pliego no tiene ninguna de
  * las tres cosas. Ocupa el ancho entero y la pinta `radar-proximas.tsx`.
+ * «Subcontratas» (`GET /radar/subcontratas`) es igual por el otro extremo: lo que ya
+ * ganó otra empresa.
  *
  * **Por debajo de `lg` esto deja de ser una tabla.** Las columnas fijas piden
  * ~680 px antes del título (`RADAR_GRID`), y el caso de uso móvil real —un
@@ -106,6 +116,8 @@ export function RadarView() {
   // ficha de señal que enseñar de un expediente sin pliego— y por eso ocupa
   // el ancho entero en vez de dejar el panel con su texto de «selecciona una».
   const enProximas = consola.segment === "proximas";
+  const enSubcontratas = consola.segment === "subcontratas";
+  const aTodoElAncho = enProximas || enSubcontratas;
   const enDescartadas = consola.segment === "descartadas";
   const delRanking = consola.segment === "bandeja" || consola.segment === "todas";
   const conAlertas = consola.deMisAlertas && delRanking;
@@ -123,16 +135,22 @@ export function RadarView() {
       : consola.proximas.total == null
         ? "Cargando próximas…"
         : `${formatNumber(consola.proximas.total)} anunciadas · ${consola.proximas.conFechaPrevista ?? 0} con fecha prevista`
-    : consola.isLoading
-      ? "Cargando ámbito…"
-      : consola.error
+    : enSubcontratas
+      ? consola.subcontratas.error
         ? "No se pudo cargar"
-        : `${formatNumber(consola.rows.length)} ${consola.rows.length === 1 ? "fila" : "filas"}`;
+        : consola.subcontratas.data
+          ? `${formatNumber(consola.subcontratas.data.total)} ${consola.subcontratas.data.total === 1 ? "contrato" : "contratos"}`
+          : "Cargando subcontratas…"
+      : consola.isLoading
+        ? "Cargando ámbito…"
+        : consola.error
+          ? "No se pudo cargar"
+          : `${formatNumber(consola.rows.length)} ${consola.rows.length === 1 ? "fila" : "filas"}`;
 
   return (
     <div className="flex h-full min-h-0">
       {/* El borde derecho solo separa de algo cuando el inspector existe. */}
-      <section className={cn("flex min-w-0 flex-1 flex-col", !enProximas && "xl:border-divider xl:border-r")}>
+      <section className={cn("flex min-w-0 flex-1 flex-col", !aTodoElAncho && "xl:border-divider xl:border-r")}>
         <RadarControles
           segment={consola.segment}
           onSegment={consola.setSegment}
@@ -160,6 +178,8 @@ export function RadarView() {
           // El aviso de señales habla del score que ordena la bandeja normal.
           // Aquí no hay score del que hablar.
           <RadarProximas consola={consola.proximas} onVerBandeja={() => consola.setSegment("bandeja")} />
+        ) : enSubcontratas ? (
+          <RadarSubcontratas consola={consola.subcontratas} />
         ) : (
           <>
             {/* Entre los controles y la lista cabe **una** banda, la que matiza la
@@ -214,7 +234,7 @@ export function RadarView() {
 
         <RadarPie
           statusLine={statusLine}
-          ranking={!enProximas}
+          ranking={!aTodoElAncho}
           soloLee={soloLee}
           alcance={
             delRanking && consola.ranking
@@ -232,7 +252,7 @@ export function RadarView() {
 
       {/* Anclada, la ficha ocupa el sitio del inspector: las dos columnas juntas
           dejaban la lista sin título. */}
-      {!enProximas && !(modo === "anclado" && ver) && (
+      {!aTodoElAncho && !(modo === "anclado" && ver) && (
         <RadarInspectorPanel
           modo={modo}
           tender={active}

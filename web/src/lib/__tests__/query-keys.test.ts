@@ -68,6 +68,7 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.radarKeys.enPlazo, [1], [2], [1, "q=erp"], [1, "q=sap"]),
   muestra(k.radarKeys.descartes, [1], [2]),
   muestra(k.radarKeys.proximas, [5], [10]),
+  muestra(k.radarKeys.subcontratas, [1, 100], [2, 100]),
   muestra(k.investigadorKeys.busqueda, [{ q: "sap", top_k: 10 }], [{ q: "sap", top_k: 20 }]),
   muestra(k.investigadorKeys.pregunta, [{ frase: "SAP" }], [{ frase: "SAP", anteriores: ["Oracle"] }]),
   muestra(k.investigadorKeys.criba, [{ ficha: null, pasos: [] }], [{ ficha: null, pasos: [{ sector: "defensa" }] }]),

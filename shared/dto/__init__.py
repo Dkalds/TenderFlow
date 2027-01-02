@@ -52,6 +52,7 @@ parche para eso; el paquete las sustituye:
 - ``marcos``: acuerdos marco y SDA en la ficha.
 - ``modificaciones``: modificaciones de contrato publicadas, en la ficha.
 - ``obligaciones``: obligaciones de un contrato ganado y sus revisiones.
+- ``subcontratas``: contratos grandes de otra empresa, para ofrecerse en ellos.
 
 Este ``__init__`` re-exporta todo lo público, así que **se importa siempre del
 paquete** (``from shared.dto import X``) y nunca del submódulo: dónde vive un
@@ -85,4 +86,5 @@ from shared.dto.paginacion import *  # noqa: F403
 from shared.dto.primitivas import *  # noqa: F403
 from shared.dto.publico import *  # noqa: F403
 from shared.dto.pursuits import *  # noqa: F403
+from shared.dto.subcontratas import *  # noqa: F403
 from shared.dto.watchlist import *  # noqa: F403
