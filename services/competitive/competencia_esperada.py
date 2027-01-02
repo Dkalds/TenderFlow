@@ -45,6 +45,7 @@ from typing import Any, Literal, SupportsFloat
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+from db.connection import lecturas_agrupadas
 from db.repositories import competencia_esperada as repo
 from db.repositories.competencia_esperada import NivelSegmento, Segmento
 from db.sql_fragments import BASE_MIXTA, plegar_organo
@@ -568,42 +569,47 @@ def competencia_esperada(
     ``get_pursuit``): aquí solo se lee su identidad fiscal. ``ahora`` solo se
     inyecta en los tests: las dos ventanas se cuentan desde ese instante.
     """
-    objetivo = repo.objetivo(id_externo)
-    if objetivo is None:
-        return None
-    identidad = identidad_fiscal_o_vacia(
-        organization_id, evento="competencia_esperada_identidad_error"
-    )
     ahora = ahora or datetime.now(UTC)
-
-    cpv4 = _cpv4(objetivo.get("cpv"))
-    organo_id = objetivo.get("organo_id")
-    segmento = (
-        Segmento(
-            cpv4=cpv4,
-            organo_id=int(organo_id) if organo_id is not None else None,
-            organo_norm=plegar_organo(objetivo.get("organo_contratacion")),
-            ccaa=_texto(objetivo.get("ccaa")),
+    # El grupo acaba antes de las cargas globales de abajo, que van con candado:
+    # quien espera uno no puede estar reteniendo una conexión.
+    with lecturas_agrupadas():
+        objetivo = repo.objetivo(id_externo)
+        if objetivo is None:
+            return None
+        identidad = identidad_fiscal_o_vacia(
+            organization_id, evento="competencia_esperada_identidad_error"
         )
-        if cpv4
-        else None
-    )
 
-    # Un expediente ya adjudicado está dentro de lo precalculado, y su propio
-    # resultado no puede contar (ex ante): ese se calcula entero en vivo.
-    guardado = SEGMENTOS.leer(segmento.cpv4) if segmento and not objetivo["adjudicado"] else None
-
-    # ── ¿Cuántos? ──
-    fila_ofertas = (
-        repo.ofertas_del_segmento(
-            segmento,
-            excluir=id_externo,
-            desde_iso=corte_ventana_competencia_iso(ahora=ahora),
-            solo_organo=guardado is not None,
+        cpv4 = _cpv4(objetivo.get("cpv"))
+        organo_id = objetivo.get("organo_id")
+        segmento = (
+            Segmento(
+                cpv4=cpv4,
+                organo_id=int(organo_id) if organo_id is not None else None,
+                organo_norm=plegar_organo(objetivo.get("organo_contratacion")),
+                ccaa=_texto(objetivo.get("ccaa")),
+            )
+            if cpv4
+            else None
         )
-        if segmento
-        else None
-    )
+
+        # Un expediente ya adjudicado está dentro de lo precalculado, y su propio
+        # resultado no puede contar (ex ante): ese se calcula entero en vivo.
+        guardado = (
+            SEGMENTOS.leer(segmento.cpv4) if segmento and not objetivo["adjudicado"] else None
+        )
+
+        # ── ¿Cuántos? ──
+        fila_ofertas = (
+            repo.ofertas_del_segmento(
+                segmento,
+                excluir=id_externo,
+                desde_iso=corte_ventana_competencia_iso(ahora=ahora),
+                solo_organo=guardado is not None,
+            )
+            if segmento
+            else None
+        )
     if fila_ofertas is not None and guardado is not None:
         fila_ofertas |= guardado["ofertas"]
     cpv_con_muestra = int((fila_ofertas or {}).get("cpv4_expedientes") or 0) >= MIN_EXPEDIENTES_CPV

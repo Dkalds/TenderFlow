@@ -445,7 +445,7 @@ _Sin ítems abiertos._
 - **Historial:** `git show 3691ae7:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
 
 ### [P2] Fijar la convención de la API pública antes de más consumidores: idioma, errores y una sola paginación
-- **Estado actual (2026-12-30):** `código` — Parte compatible hecha; el [RFC 2026-11-08](rfc/2026-11-08-rfc-convencion-api-lo-incompatible.md) está aprobado y sin implementar. Código desde el **2027-01-15**: borrar las cuatro operaciones que retira el [RFC 2026-09-06](rfc/2026-09-06-rfc-retirada-endpoints-analitica.md) (`/analytics/compare-periods`, `/analytics/resumen/sankey`, `/analytics/resumen/top` y el listado por offset de `/licitaciones`); antes, `scripts/smoke_prod.py` tiene que dejar de usar la última. Código ya, según el RFC: sobres congelados, catálogo de `type` y tabla de errores generada.
+- **Estado actual (2026-12-30):** `código` — Parte compatible hecha; el [RFC 2026-11-08](rfc/2026-11-08-rfc-convencion-api-lo-incompatible.md) está aprobado y sin implementar. Código desde el **2027-01-15**: borrar las cuatro operaciones que retira el [RFC 2026-09-06](rfc/2026-09-06-rfc-retirada-endpoints-analitica.md) (`/analytics/compare-periods`, `/analytics/resumen/sankey`, `/analytics/resumen/top` y el listado por offset de `/licitaciones`). Código ya, según el RFC: sobres congelados, catálogo de `type` y tabla de errores generada.
 - **Área:** api/routes/*, api/errors.py, scripts/check_api_convencion.py, docs/api-design.md
 - **Problema:** la API tiene claves para terceros (CU-14), así que la superficie es contrato: cada consumidor externo nuevo hace más caro cambiarla. La convención está escrita en [api-design.md](api-design.md) y el ratchet `make check-api-convencion` impide salidas nuevas; lo heredado que la incumple es incompatible y va por el RFC.
 - **Lo que decide el RFC 2026-11-08:**
@@ -454,7 +454,7 @@ _Sin ítems abiertos._
   - Ningún renombre de idioma en `/api/v1`, y el 503 del readiness como excepción aceptada.
 - **Descartado:** un ratchet que cuente `HTTPException(` con cadena literal, porque es la forma sancionada de lanzar un error; solo tendría sentido cuando exista el catálogo de `type`.
 - **Acceptance criteria:**
-  - Retiradas las cuatro operaciones desde el 2027-01-15, con el humo de producción fuera de `GET /licitaciones?limit=1`.
+  - Retiradas las cuatro operaciones desde el 2027-01-15.
   - RFC 2026-11-08 implementado, con `PAGINACION_CONGELADA` (10 entradas) en una. El sitemap va por el [RFC 2026-11-06](rfc/2026-11-06-rfc-offset-publico.md).
   - Tabla de códigos de error de `docs/api-design.md` generada desde `api/errors.py`.
 - **Files de partida:** [api/errors.py](../api/errors.py), [api/routes/licitaciones/listado.py](../api/routes/licitaciones/listado.py), [scripts/smoke_prod.py](../scripts/smoke_prod.py), [scripts/check_api_convencion.py](../scripts/check_api_convencion.py)

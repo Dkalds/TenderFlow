@@ -7,6 +7,8 @@ que las usa.
 
 from __future__ import annotations
 
+import threading
+from contextvars import copy_context
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -26,6 +28,8 @@ from db.repositories.tecnologia_pliego import (
     TecnologiaPliegoRepository,
     _filas_a_escribir,
     _respuesta_desde_filas_vigentes,
+    bloquear_licitaciones,
+    guardar_scores,
 )
 from scheduler.jobs.documentos_embeddings import _run_tech_signal_phase
 from services.ml.classifier_training import precompute_ml_tecnologias
@@ -299,6 +303,59 @@ class TestMergePorLotes:
         assert _consulta("SELECT licitacion_id, tecnologia FROM licitacion_tecnologia_score") == [
             ("L1", "SAP")
         ]
+
+
+@pytest.mark.schema_propio  # cambia la función por otra que cuenta
+def test_un_lote_de_scores_deriva_el_resumen_una_sola_vez(repo: Any) -> None:
+    """Fila a fila, cada tecnología recalculaba el resumen de su licitación entera."""
+    for licitacion_id in ("L1", "L2", "VACIADA"):
+        _licitacion(licitacion_id)
+    _filas_ml(("L1", "GIS", 0.9, 0.5), ("VACIADA", "GIS", 0.8, 0.5))
+    with connect() as c:
+        # Cada derivación deja una fila: se cuentan las llamadas reales.
+        c.execute("CREATE TABLE derivaciones (ids text[])")
+        c.execute("ALTER FUNCTION lts_derivar_ml(text[]) RENAME TO lts_derivar_ml_real")
+        c.execute(
+            "CREATE FUNCTION lts_derivar_ml(p_ids text[]) RETURNS integer LANGUAGE sql AS "
+            "$$ INSERT INTO derivaciones VALUES (p_ids); SELECT lts_derivar_ml_real(p_ids) $$"
+        )
+
+    guardar_scores_tecnologia(
+        scores=[
+            ("L1", "SAP", 0.6, 0.5),
+            ("L1", "ORACLE", 0.7, 0.5),
+            ("L1", "SAP", 0.9, 0.5),  # repetida: gana la última
+            ("L2", "META4", 0.8, 0.5),
+        ],
+        sin_score=[],
+        reemplazar=["L1", "VACIADA"],
+    )
+
+    assert _consulta("SELECT count(*) FROM derivaciones") == [(1,)]
+    assert _consulta("SELECT id_externo, ml_tecnologias FROM licitaciones ORDER BY id_externo") == [
+        ("L1", "SAP,ORACLE"),
+        ("L2", "META4"),
+        ("VACIADA", None),
+    ]
+
+
+def test_dos_escritores_a_la_vez_no_se_pisan_el_resumen(repo: Any) -> None:
+    """El segundo espera al primero: sin ver su SAP, dejaba el resumen solo con GIS."""
+    _licitacion()
+    segundo = threading.Thread(
+        target=copy_context().run,
+        args=(guardar_scores_tecnologia,),
+        kwargs={"scores": [("L1", "GIS", 0.8, 0.5)], "sin_score": []},
+    )
+    with connect() as c:
+        bloquear_licitaciones(c, ["L1"])
+        guardar_scores(c, [("L1", "SAP", 0.9, 0.5)])
+        segundo.start()
+        segundo.join(0.5)
+        assert segundo.is_alive()
+    segundo.join(10)
+
+    assert _resumen()[0] == "SAP,GIS"
 
 
 @pytest.mark.parametrize(
@@ -778,6 +835,12 @@ class TestVetoDelLlmAlClasificador:
         assert repo.licitaciones_con_etiquetas_vetadas(min_score=0.5) == []
         self._puntuar()
         assert _resumen()[0] == "SAP,GIS"
+
+        # El modelo ya no ve nada: queda lo confirmado, con su probabilidad.
+        guardar_scores_tecnologia(scores=[], sin_score=[(0.0, "L1")], reemplazar=["L1"])
+        csv, _principal, proba_max = _resumen()
+        assert "GIS" in csv.split(",")
+        assert proba_max > 0
 
     def test_lo_que_sostiene_el_pliego_no_se_rehace(self, repo):
         """Las palabras clave del pliego ven un texto que el LLM no leyó."""

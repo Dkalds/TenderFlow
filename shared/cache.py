@@ -50,8 +50,10 @@ Capa                           Qué guarda                           Quién la i
                                namespace (``api``, ``analytics``,    decisión, no un olvido — la mayoría de
                                ``llm_resumen``…); las de             los namespaces tienen TTL de 60-300 s.
                                ``cache_response``, ya serializadas   Excepción: ``cache_response`` con
-                               y con su ``ETag``                     ``hasta_ingesta`` lleva la señal de
-                                                                     ingesta en la clave y un TTL de 1 h.
+                               y con su ``ETag``                     ``hasta_ingesta`` guarda la señal de
+                                                                     ingesta con la que calculó, con un TTL
+                                                                     de 1 h. Una respuesta caducada se sirve
+                                                                     mientras se recalcula.
                                                                      Las invalidaciones puntuales por acción
                                                                      del usuario (no por ingesta) usan
                                                                      :func:`invalidate_user_scoped` y
@@ -191,22 +193,33 @@ class _RespuestaCacheada:
     el ``ETagMiddleware`` (:func:`shared.etag.etag_debil`): así el middleware no
     hashea el cuerpo en cada acierto, y un fallo y un acierto del mismo cuerpo
     llevan la misma etiqueta.
+
+    ``fresca_hasta`` (hora Unix) y ``senal`` (la de ingesta con la que se calculó)
+    dicen si sigue al día: el backend la guarda un rato más, para servirla
+    mientras se recalcula (``api.cache_http``). Caducada, solo la sirve el
+    ``commit`` que la calculó.
     """
 
     cuerpo: bytes
     etag: str
+    fresca_hasta: float = math.inf
+    senal: float = 0.0
+    commit: str = ""
 
 
-#: Prefijo de una respuesta cacheada en Redis. Las entradas anteriores a este
-#: formato (un ``dict`` en JSON) no lo llevan y se tratan como fallo: se
-#: recalculan y se sobrescriben, sin mezclar formatos. Mientras convivan dos
-#: versiones en un despliegue, cada una ignora lo que escribe la otra.
-_MARCA_RESPUESTA = "tf-respuesta-v1\n"
+#: Prefijo de una respuesta cacheada en Redis. Una entrada con otro formato no lo
+#: lleva y se trata como fallo: se recalcula y se sobrescribe, sin mezclar
+#: formatos. Mientras convivan dos versiones en un despliegue, cada una ignora lo
+#: que escribe la otra.
+_MARCA_RESPUESTA = "tf-respuesta-v2\n"
 
 
 def _codificar_respuesta(entrada: _RespuestaCacheada) -> str:
-    """``marca + etag + "\\n" + cuerpo``: se parte sin parsear JSON."""
-    return f"{_MARCA_RESPUESTA}{entrada.etag}\n{entrada.cuerpo.decode('utf-8')}"
+    """Marca, cuándo y con qué se calculó, etag y cuerpo, uno por línea: se parte sin parsear JSON."""
+    return (
+        f"{_MARCA_RESPUESTA}{entrada.fresca_hasta!r}\n{entrada.senal!r}\n{entrada.commit}\n"
+        f"{entrada.etag}\n{entrada.cuerpo.decode('utf-8')}"
+    )
 
 
 def _decodificar_respuesta(crudo: object) -> _RespuestaCacheada | None:
@@ -215,10 +228,15 @@ def _decodificar_respuesta(crudo: object) -> _RespuestaCacheada | None:
         crudo = crudo.decode("utf-8", errors="replace")
     if not isinstance(crudo, str) or not crudo.startswith(_MARCA_RESPUESTA):
         return None
-    etag, separador, cuerpo = crudo[len(_MARCA_RESPUESTA) :].partition("\n")
-    if not separador or not etag:
+    try:
+        fresca_hasta, senal, commit, etag, cuerpo = crudo[len(_MARCA_RESPUESTA) :].split("\n", 4)
+        if not etag:
+            return None
+        return _RespuestaCacheada(
+            cuerpo.encode("utf-8"), etag, float(fresca_hasta), float(senal), commit
+        )
+    except ValueError:  # faltan líneas o un número no lo es
         return None
-    return _RespuestaCacheada(cuerpo=cuerpo.encode("utf-8"), etag=etag)
 
 
 def _como_respuesta(valor: object) -> _RespuestaCacheada | None:
@@ -757,7 +775,17 @@ def indice_organizacion(func_name: str, organization_id: int | str) -> str:
     return f"o:{func_name}:{organization_id}"
 
 
+_invalidaciones = 0
+
+
+def invalidaciones() -> int:
+    """Cuántas ha habido en este proceso: dice si hubo alguna durante un cálculo."""
+    return _invalidaciones
+
+
 def _invalidar(namespace: str, indice: str) -> int:
+    global _invalidaciones
+    _invalidaciones += 1
     borradas = get_cache(namespace).invalidar_por_indice(indice)
     if borradas:
         log.debug("cache_invalidated", indice=indice, borradas=borradas)

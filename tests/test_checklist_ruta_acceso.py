@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+import db.connection as conn_mod
 from db.repositories.organization_capabilities import OrganizationCapabilitiesRepository
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuits import PursuitRepository
@@ -30,7 +31,7 @@ from db.upsert import (
     replace_lotes,
     upsert_licitaciones_with_history,
 )
-from services.go_no_go import build_checklist
+from services.go_no_go import build_checklist, checklist_de_licitacion
 from shared.dto import PursuitCreate
 from tests.escenarios import sembrar_licitacion
 from tests.usuarios import autenticado_como, crear_usuario, principal_de_sesion
@@ -233,6 +234,27 @@ def test_la_ficha_y_la_oportunidad_dan_el_mismo_veredicto_a_un_certificado_que_c
 
     assert _certificaciones(ficha)["veredicto"] == "no_cumple"
     assert _certificaciones(ficha) == _certificaciones(oportunidad)
+
+
+def test_la_ficha_lee_el_checklist_con_una_sola_conexion(
+    escenario: _Escenario, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cada lectura suelta con ámbito cuesta tres viajes a la base: van agrupadas."""
+    pedidas: list[bool] = []
+    get_conn = conn_mod._get_conn
+
+    def _contar(*args: Any, **kwargs: Any) -> Any:
+        pedidas.append(bool(kwargs.get("read_only")))
+        return get_conn(*args, **kwargs)
+
+    monkeypatch.setattr(conn_mod, "_get_conn", _contar)
+    checklist = checklist_de_licitacion(
+        escenario.owner, _LICITACION, organization_id=escenario.organizacion
+    )
+
+    assert checklist is not None
+    # La membresía, que va antes de abrir el ámbito, y el grupo.
+    assert pedidas == [True, True]
 
 
 def test_una_oportunidad_inexistente_es_404(client: TestClient, escenario: _Escenario) -> None:

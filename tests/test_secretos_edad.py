@@ -105,12 +105,7 @@ def test_ningun_secreto_de_actions_ni_de_render_queda_sin_clasificar() -> None:
 
 def test_el_rol_con_ddl_solo_lo_ven_los_workflows_que_lo_usan() -> None:
     con_admin = {f for f, secretos in _workflows().items() if "DATABASE_ADMIN_URL" in secretos}
-    assert con_admin == {
-        "migrate.yml",
-        "entrega.yml",
-        "mantenimiento-mensual.yml",
-        "mudar-region.yml",
-    }
+    assert con_admin == {"migrate.yml", "entrega.yml", "mantenimiento-mensual.yml"}
 
 
 def test_el_workflow_mide_todo_lo_vigilado_que_vive_en_actions() -> None:

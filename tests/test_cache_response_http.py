@@ -11,7 +11,8 @@ import asyncio
 import inspect
 import threading
 import typing
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import nullcontext
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -178,6 +179,180 @@ def test_hasta_ingesta_recalcula_al_llegar_datos_y_no_antes(
     senal["ts"] = 200.0
     asyncio.run(_pedir_dos_veces())
     assert llamadas == {"con": 2, "sin": 1}
+
+
+class _Cacheada:
+    """Un handler cacheado que cuenta: su respuesta es el número de llamada."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, **opciones: Any) -> None:
+        self.calculos = 0
+        self.senal = 100.0
+        self.ahora = 1_000.0
+        self.falla = False
+        self.respondido = threading.Event()
+        self.al_calcular: Callable[[], object] = lambda: None
+        monkeypatch.setattr(cache_http, "get_signal_timestamp", lambda: self.senal)
+        monkeypatch.setattr(cache_http, "time", SimpleNamespace(time=lambda: self.ahora))
+
+        @cache_response(ttl=60, namespace="r", hasta_ingesta=True, **opciones)
+        def contada(*, _user: dict[str, Any]) -> int:
+            if self.falla:
+                raise RuntimeError("la base no responde")
+            self.calculos += 1
+            self.al_calcular()
+            return self.calculos
+
+        self._handler = contada
+
+    async def pedir(self, veces: int = 1) -> list[int]:
+        """Lo que ve cada una de ``veces`` peticiones simultáneas; espera al recálculo."""
+        self.respondido.clear()
+        respuestas = await asyncio.gather(
+            *(
+                self._handler(_user={"user_id": 1}, _cache_response_temporal=Response())
+                for _ in range(veces)
+            )
+        )
+        self.respondido.set()
+        await asyncio.gather(*cache_http._refrescos.values())
+        return [int(r.body) for r in respuestas]
+
+
+@pytest.mark.parametrize("motivo", ["ttl", "ingesta"])
+def test_lo_caducado_se_sirve_mientras_se_recalcula_una_sola_vez(
+    monkeypatch: pytest.MonkeyPatch, motivo: str
+) -> None:
+    ruta = _Cacheada(monkeypatch)
+
+    async def _recorrido() -> None:
+        assert await ruta.pedir() == [1]
+        if motivo == "ttl":
+            ruta.ahora += 61
+        else:
+            ruta.senal = 200.0
+        # El recálculo no acaba hasta que las tres tienen respuesta: nadie lo espera.
+        ruta.al_calcular = lambda: ruta.respondido.wait(5)
+        assert await ruta.pedir(veces=3) == [1, 1, 1]
+        assert ruta.calculos == 2
+        assert await ruta.pedir() == [2]
+
+    asyncio.run(_recorrido())
+
+
+def test_si_el_recalculo_falla_la_siguiente_peticion_ve_el_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Lo caducado no tapa una consulta rota: el control de producción tiene que verla."""
+    ruta = _Cacheada(monkeypatch)
+
+    async def _recorrido() -> None:
+        await ruta.pedir()
+        ruta.ahora += 61
+        ruta.falla = True
+        assert await ruta.pedir() == [1]
+        with pytest.raises(RuntimeError):
+            await ruta.pedir()
+        ruta.falla = False
+        assert await ruta.pedir() == [2]
+
+    asyncio.run(_recorrido())
+
+
+def test_lo_caducado_de_otro_commit_no_se_sirve(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Redis sobrevive al despliegue, y el control posterior decide si se vuelve atrás."""
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "a" * 40)
+    vieja = _Cacheada(monkeypatch)
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "b" * 40)
+    nueva = _Cacheada(monkeypatch)
+    nueva.calculos = 10
+
+    async def _recorrido() -> None:
+        assert await vieja.pedir() == [1]
+        assert await nueva.pedir() == [1], "al día, sí"
+        nueva.ahora += 61
+        assert await nueva.pedir() == [11]
+
+    asyncio.run(_recorrido())
+
+
+def test_una_invalidacion_durante_el_primer_calculo_no_alarga_lo_viejo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ruta = _Cacheada(monkeypatch)
+    plazos: list[float] = []
+    original = kv_mod._MemoryBackend.aset_respuesta
+
+    async def _anotar(self: Any, key: str, entrada: Any, ttl: float, indices: Any) -> None:
+        plazos.append(ttl)
+        await original(self, key, entrada, ttl, indices)
+
+    monkeypatch.setattr(kv_mod._MemoryBackend, "aset_respuesta", _anotar)
+
+    async def _recorrido() -> None:
+        ruta.al_calcular = lambda: kv_mod.invalidate_user_scoped("r", "contada", 1)
+        await ruta.pedir()
+        ruta.al_calcular = lambda: None
+        kv_mod.invalidate_user_scoped("r", "contada", 1)
+        await ruta.pedir()
+
+    asyncio.run(_recorrido())
+    assert plazos == [60, 660]
+
+
+def test_sin_servir_caducada_se_espera_a_lo_nuevo(monkeypatch: pytest.MonkeyPatch) -> None:
+    ruta = _Cacheada(monkeypatch, servir_caducada=False)
+
+    async def _recorrido() -> None:
+        await ruta.pedir()
+        ruta.ahora += 61
+        assert await ruta.pedir() == [2]
+
+    asyncio.run(_recorrido())
+
+
+def test_lo_invalidado_no_se_sirve_aunque_se_invalide_durante_el_recalculo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Quien descarta una señal no la vuelve a ver: su siguiente petición espera."""
+    ruta = _Cacheada(monkeypatch)
+
+    async def _recorrido() -> None:
+        await ruta.pedir()
+        kv_mod.invalidate_user_scoped("r", "contada", 1)
+        assert await ruta.pedir() == [2]
+        ruta.ahora += 61
+        ruta.al_calcular = lambda: kv_mod.invalidate_user_scoped("r", "contada", 1)
+        assert await ruta.pedir() == [2]
+        ruta.al_calcular = lambda: None
+        assert await ruta.pedir() == [4], "el 3 se calculó con lo de antes del cambio"
+
+    asyncio.run(_recorrido())
+
+
+def test_con_reserva_lo_caducado_se_recalcula_en_primer_plano(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """El cupo de una búsqueda con texto va ligado a la conexión de quien pregunta."""
+    ruta = _Cacheada(monkeypatch)
+
+    async def _recorrido() -> None:
+        cache_http.reservar_antes_de_calcular(lambda: nullcontext())
+        await ruta.pedir()
+        ruta.ahora += 61
+        assert await ruta.pedir() == [2]
+
+    asyncio.run(_recorrido())
+
+
+def test_lo_de_ayer_no_se_sirve(monkeypatch: pytest.MonkeyPatch) -> None:
+    ruta = _Cacheada(monkeypatch)
+
+    async def _recorrido() -> None:
+        await ruta.pedir()
+        monkeypatch.setattr(cache_http, "hoy_peninsular", lambda: date(2099, 1, 1))
+        assert await ruta.pedir() == [2]
+
+    asyncio.run(_recorrido())
 
 
 def test_llamada_directa_devuelve_el_modelo_y_en_el_acierto_un_dict() -> None:

@@ -1,4 +1,4 @@
-"""v244: GIN sobre las tecnologías que infiere el modelo (``ml_tecnologias``).
+"""v245: GIN sobre las tecnologías que infiere el modelo (``ml_tecnologias``).
 
 Gemelo del de ``v142``. Buscar por tecnología desde una pregunta mira las dos
 columnas, la etiqueta y la del modelo, y un ``OR`` solo usa índices si **todas** sus
@@ -12,8 +12,8 @@ EXISTS`` de un reintento daría por bueno: se tira antes de crear.
 
 DIALECT-GUARDED: solo actúa en Postgres.
 
-Revision ID: v244_lic_ml_tecnologias_tokens_gin
-Revises: v243_perfil_y_entrega
+Revision ID: v245_lic_ml_tecnologias_tokens_gin
+Revises: v244_derivar_ml_por_lote
 Create Date: 2027-01-02
 """
 
@@ -23,8 +23,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "v244_lic_ml_tecnologias_tokens_gin"
-down_revision: str | Sequence[str] | None = "v243_perfil_y_entrega"
+revision: str = "v245_lic_ml_tecnologias_tokens_gin"
+down_revision: str | Sequence[str] | None = "v244_derivar_ml_por_lote"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -31,6 +31,7 @@ from api.routes._cabeceras import IdempotencyKeyConRespuesta
 from api.routes.dual_auth import require_any_auth
 from api.tenancy import require_organization, resolve_organization_ctx
 from db import radar_dismissals
+from db.connection import lecturas_agrupadas
 from db.idempotency import cached_response, store_response
 from db.idempotency import scope as idem_scope
 from db.repositories.licitaciones import LicitacionRepository
@@ -58,6 +59,7 @@ CondicionRadar = Literal[
 ]
 
 
+@lecturas_agrupadas()
 def _resultado(ctx: Principal) -> RadarDismissalsResult:
     org = int(ctx["organization_id"])
     filas = radar_dismissals.list_detalle(user_id=_user_id(ctx), organization_id=org)

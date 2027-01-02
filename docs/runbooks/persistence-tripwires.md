@@ -26,7 +26,7 @@ El cutover partió esa credencial en dos:
 | Variable | Rol | Quién la lleva | Puede |
 |---|---|---|---|
 | `DATABASE_URL` | `tenderflow_app` | API (Render), scheduler, scraper, jobs de Actions | `SELECT/INSERT/UPDATE/DELETE` y secuencias. **Nada de DDL** |
-| `DATABASE_ADMIN_URL` | dueño del schema | `migrate.yml` (también desde `entrega.yml`) y, para leer, el simulacro de `mantenimiento-mensual.yml` y `mudar-region.yml` | todo, incluido `alembic upgrade` |
+| `DATABASE_ADMIN_URL` | dueño del schema | `migrate.yml` (también desde `entrega.yml`) y, para leer, el simulacro de `mantenimiento-mensual.yml` | todo, incluido `alembic upgrade` |
 
 Si la credencial de runtime se filtra, el daño se limita a los datos, no al
 schema.

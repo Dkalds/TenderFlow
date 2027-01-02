@@ -14,6 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from db.connection import lecturas_agrupadas
 from db.repositories import competencia_esperada as repo
 from db.repositories.competencia_esperada import (
     FilaAdjudicacionPropia,
@@ -124,6 +125,7 @@ def _adjudicacion(f: FilaAdjudicacionPropia) -> AdjudicacionPropia:
     )
 
 
+@lecturas_agrupadas()
 def historial_propio(
     id_externo: str, *, organization_id: int, limite: int = 5
 ) -> HistorialPropio | None:

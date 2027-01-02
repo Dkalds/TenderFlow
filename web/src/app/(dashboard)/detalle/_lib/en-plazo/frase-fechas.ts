@@ -13,15 +13,22 @@ const fechaDe = (verbo: string): Fecha =>
   verbo.startsWith("adjudic") ? "adjudicacion" : /^ci?err/.test(verbo) ? "cierre" : "publicacion";
 /** «Menos las», pero no «o menos» ni «al menos», que ponen un tope. */
 const MENOS = String.raw`(?<!(?:^|\s)(?:o|al|lo)\s+)menos`;
-/** Lo que niega al nombre que lleva detrás, con lo que cabe entre medias: «no quiero ver nada de SAP». */
-export const NIEGA = new RegExp(
-  String.raw`(?<![a-z])(?:sin|${MENOS}|excepto|salvo|fuera|quitando|quita|ni|no|nada)\s+` +
-    String.raw`(?:(?:de|en|del|al?|la|el|los|las|nada|que|se|sean?|esten?|quiero|ver|contar|me|interesan?|incluyan?)\s+)*$`,
+const NO = `sin|${MENOS}|excepto|exceptuando|salvo|fuera|quita(?:r|ndo)?|exclu(?:ye|yendo|ir)|tampoco|ni|no|nada`;
+/** Lo que cabe entre el «no» y lo que niega: «no quiero ver nada de», «que no hayan sido». «Menos de 15 días» es un tope. */
+const ENTRE_MEDIAS =
+  "de(?! \\d)|en|del|al?|l[ao]s?|el|una?s?|unos|con|por|para|ni|tampoco|nada|que|se|me|tambien|quiero|busco|ver|contar|interesan?|" +
+  "inclu(?:ir|y[ae][ns]?)|sean?|son|est[ae]n?|han?|hayan?|sido|fue|fueron|licitacion(?:es)?|concursos?|contratos?";
+/** Lo que niega a lo que lleve detrás. */
+export const NO_A = `(?<![a-z])(?:${NO}) +(?:(?:${ENTRE_MEDIAS}) +)*`;
+/** A un nombre también lo niega «que no hayan sido publicadas por». */
+export const NIEGA = new RegExp(`(?<![a-z])(?:${NO}) +(?:(?:${ENTRE_MEDIAS}|publicad[ao]s?|publicaron) +)*$`);
+/** Lo mismo delante de una fecha o una cifra. */
+export const NEGADO = `(?:que )?(?:(${NO}) (?:(?:${ENTRE_MEDIAS}) +)*)?`;
+/** Un «no» que no niega nada de lo leído. «Menos de 3» es un tope, y «nada más que», «solo». */
+export const NO_SUELTO = new RegExp(
+  `(?<![a-z])(?:${NO})(?![a-z])(?! (?:(?:(?:mas|menos) )?de \\d|mas que |mas $))`,
+  "g",
 );
-/** Lo mismo delante de una fecha o una cifra: «que no», «menos las de». Con «de» y un número no: «menos de 15 días» es un tope. */
-export const NEGADO =
-  `(?:que )?(?:(no|sin|${MENOS}|excepto|salvo|quitando|quita|ni|nada) ` +
-  "(?:(?:l[ao]s|que|quiero|ver|contar|me|interesan?|sean) )*(?:de (?=\\D))?)?";
 /** «…adjudicadas a» alguien, detrás del verbo. */
 const A_ALGUIEN = /^\s+(?:solo\s+)?al?\s/;
 /** Un verbo que lleva su propia fecha detrás no se la da a otra: «SAP en 2027 publicadas en diciembre». */
@@ -32,7 +39,9 @@ const SU_FECHA = new RegExp(
 const DE_ANIO = "(?: del? ((?:19|20)\\d\\d))?";
 
 /** En mayúsculas ya no casa nada: del «no entre el 3 y el 9 de enero» no se puede leer «el 9 de enero». */
-const apartar = (trozo: string) => trozo.toUpperCase();
+const apartar = (trozo: string, no = "") =>
+  // El de «no adjudicadas ayer» se queda: niega también que tengan ganadora.
+  (/adjudic/.test(trozo) ? trozo : trozo.replace(no, " ".repeat(no.length))).toUpperCase();
 
 /** Lee el primer trozo que case y lo tapa con espacios, salvo que `leer` diga que no era eso (`false`). */
 export function tapar(texto: string, patron: string, leer: (...grupos: string[]) => boolean | void): string {
@@ -64,8 +73,8 @@ export function leerFechas(
   let yaFue = false;
   /** «Menos las adjudicadas a Indra este año»: ni «no a Indra» ni «no este año». */
   let imposible = false;
-  /** Dónde acaba cada una de las leídas, y de qué es. */
-  const leidas: { fin: number; fecha: Fecha }[] = [];
+  /** Dónde acaba cada una de las leídas, de qué es y si era de las que ya cerraron. */
+  const leidas: { fin: number; fecha: Fecha; cerro: boolean }[] = [];
   let ultima: Fecha = "cierre";
   const miraAtras = (fecha: Fecha) => fecha !== "cierre" || plazo === "cerradas" || yaFue;
   /** Entre las abiertas ninguna cierra antes de hoy: no hace falta decir desde cuándo. */
@@ -84,6 +93,10 @@ export function leerFechas(
       // Entre todas, «menos las cerradas este año» deja también las que aún no han cerrado: son dos tramos.
       else if (soloDesde && desde != null && !(yaFue && plazo === "todas")) nuevo = [null, desde - 1];
       else return false;
+    } else if (yaFue && plazo === "todas") {
+      // «Abiertas y cerradas este mes»: las abiertas cierran después. Con «en 2025» serían dos tramos.
+      if (hasta != null && hasta < hoy) return false;
+      nuevo = [desde, null];
     }
     const [antes, tope] = tramos[fecha] ?? [null, null];
     const primero = Math.max(antes ?? -Infinity, nuevo[0] ?? -Infinity);
@@ -103,9 +116,9 @@ export function leerFechas(
       // «Menos las adjudicadas este año a Indra»: el «menos» es de las dos cosas a la vez.
       const deAlguien = niega && /adjudic/.test(todo) && A_ALGUIEN.test(resto.slice(fin));
       if (!deAlguien && leer(...grupos)) {
-        leidas.push({ fin, fecha: ultima });
+        leidas.push({ fin, fecha: ultima, cerro: yaFue });
         resto = resto.slice(0, aqui) + " ".repeat(todo.length) + resto.slice(fin);
-      } else resto = resto.slice(0, aqui) + apartar(todo) + resto.slice(fin);
+      } else resto = resto.slice(0, aqui) + apartar(todo, no) + resto.slice(fin);
     }
   };
   /** Los verbos sin fecha: dónde están y si se niegan. Uno negado no la da, salvo que diga a quién no. */
@@ -117,22 +130,29 @@ export function leerFechas(
       const ocupado = tramos[fechaDe(verbo)] || (index > aqui && SU_FECHA.test(detras));
       return ocupado || sobra ? [] : [{ verbo, index, negado }];
     });
+  /** «Publicadas desde el lunes, plazo hasta el 20»: el plazo es el cierre. */
+  const esPlazo = () => /(?:plazo|abiertas) $/.test(resto.slice(0, aqui));
   /** La de su verbo; sin él, la del que lleve delante o, si no, detrás: «adjudicadas a Indra en diciembre». */
   const fechaDicha = (verbo: string | undefined, siNo: Fecha = "cierre"): Fecha => {
+    if (!verbo && siNo === "cierre" && esPlazo()) return siNo;
     const libres = verbo ? [] : sueltos();
     const suelto = libres.filter(({ index }) => index < aqui).at(-1) ?? libres[0];
     const suyo = verbo ?? suelto?.verbo;
-    imposible = suelto?.negado ?? false;
+    // Mirando las abiertas, «menos las cerradas este año» no pide las que cerraron antes.
+    imposible = suelto?.negado || (niega && plazo === "abiertas" && /^cerrad/.test(suyo ?? ""));
     yaFue = suyo?.startsWith("cerr") ?? false;
     return suyo ? fechaDe(suyo) : siNo;
   };
   /** La fecha de «desde el 3 de enero», que es también la de «hasta el 9» y la de «antes del 9». */
-  let enlazada: Fecha | undefined;
+  let enlazada: { fecha: Fecha; cerro: boolean } | undefined;
   const fechaDelLimite = (verbo: string | undefined, esTope: boolean, siNo?: Fecha): Fecha => {
-    if (verbo) return fechaDicha(verbo);
+    if (verbo || esPlazo()) return fechaDicha(verbo);
     // «Publicadas este año hasta el 30 de junio»: sigue hablando de lo mismo.
-    const deAntes = leidas.find(({ fin }) => fin <= aqui && !resto.slice(fin, aqui).trim());
-    return (esTope && deAntes?.fecha) || (enlazada ?? fechaDicha(verbo, siNo));
+    const deAntes = esTope && leidas.find(({ fin }) => fin <= aqui && !resto.slice(fin, aqui).trim());
+    const misma = deAntes || enlazada;
+    if (!misma) return fechaDicha(verbo, siNo);
+    yaFue = misma.cerro;
+    return misma.fecha;
   };
 
   // Primero lo largo: «en los últimos 7 días» antes que «7 días».
@@ -202,9 +222,22 @@ export function leerFechas(
   // Lo que se niega «desde» un día «hasta» otro son dos tramos: entero, como texto.
   const FIN = `(?:el |la )?(?:\\d{1,2}(?: de)? ${MES}${DE_ANIO}|[a-z]+(?: que viene)?)`;
   const deHasta = `(?<![a-z\\d])${NEGADO}${VERBO}(?:desde|a partir|est[ea]) (?:[a-z\\d]+ ){1,6}?hasta ${FIN}(?![a-z\\d])`;
-  resto = resto.replace(new RegExp(deHasta, "g"), (todo, no) => (no ? apartar(todo) : todo));
+  resto = resto.replace(new RegExp(deHasta, "g"), (todo, no) => (no ? apartar(todo, no) : todo));
+  const entreDias = (de: string, al: string) =>
+    comer(
+      `${VERBO}${de} +(\\d{1,2})(?: de ${MES}${DE_ANIO})? ${al} +(\\d{1,2})(?: de)? ${MES}${DE_ANIO}`,
+      (verbo, a, mesDeA, anioDeA, b, mesDeB, anioDeB) => {
+        const fecha = fechaDicha(verbo);
+        // «Desde el 1 de enero de 2025 hasta el 30 de junio»: el primero que venga después.
+        const desdeA = anioDeA && !anioDeB ? elDia(a, mesDeA, anioDeA, 0) : undefined;
+        const hasta = elDia(b, mesDeB, anioDeB, desdeA ?? (miraAtras(fecha) ? hoy - 364 : hoy));
+        // «Del 28 de diciembre al 8 de enero»: el anterior a ese, aunque ya haya pasado.
+        return poner(fecha, elDia(a, mesDeA || mesDeB, anioDeA, hasta - 364), hasta);
+      },
+    );
+  entreDias("desde el", "(?:hasta el|al)");
   conDia("(?:desde el|a partir del|despues del)", (fecha, dia) => {
-    enlazada = fecha;
+    enlazada = { fecha, cerro: yaFue };
     return poner(fecha, dia, null);
   });
   const LIMITE = "(?:(desde|a partir del?|despues del?|hasta|como tarde|antes del?) |en |del? )?(?:el |la )?";
@@ -217,7 +250,7 @@ export function leerFechas(
       if (esTope) return poner(fecha, null, hasta);
       if (limite?.startsWith("antes")) return poner(fecha, null, desde - 1);
       if (limite) {
-        enlazada = fecha;
+        enlazada = { fecha, cerro: yaFue };
         return poner(fecha, limite.startsWith("despues") ? hasta + 1 : desde, null);
       }
       const esAhora = desde <= hoy && hasta >= hoy;
@@ -235,15 +268,7 @@ export function leerFechas(
   enEstos("este mes", primeroDe(0), primeroDe(1) - 1);
   enEstos("(?:mes que viene|proximo mes)", primeroDe(1), primeroDe(2) - 1);
   enEstos("este ano", primerDiaDeMes(anio), primerDiaDeMes(anio + 1) - 1);
-  comer(
-    `${VERBO}(?:entre el|del) +(\\d{1,2})(?: de ${MES}${DE_ANIO})? (?:y el|al) +(\\d{1,2})(?: de)? ${MES}${DE_ANIO}`,
-    (verbo, a, mesDeA, anioDeA, b, mesDeB, anioDeB) => {
-      const fecha = fechaDicha(verbo);
-      const hasta = elDia(b, mesDeB, anioDeB, miraAtras(fecha) ? hoy - 364 : hoy);
-      // «Del 28 de diciembre al 8 de enero»: el anterior a ese, aunque ya haya pasado.
-      return poner(fecha, elDia(a, mesDeA || mesDeB, anioDeA, hasta - 364), hasta);
-    },
-  );
+  entreDias("(?:entre el|del)", "(?:y el|al|hasta el)");
   comer(`${VERBO}(?:entre el|del) ${DIA_SEMANA} (?:y el|al) ${DIA_SEMANA}`, (verbo, a, b) => {
     const fecha = fechaDicha(verbo);
     const desde = diaDeLaSemana(a, miraAtras(fecha) ? hoy - 6 : hoy);

@@ -1376,18 +1376,20 @@ def checklist_de_licitacion(
     *,
     organization_id: int | None = None,
     hoy: date | None = None,
-) -> GoNoGoChecklist:
-    """El mismo contraste que el de una oportunidad, antes de abrirla.
+) -> GoNoGoChecklist | None:
+    """El mismo contraste que el de una oportunidad, antes de abrirla; ``None`` si no existe.
 
     La ficha de la licitación lo enseña para decidir si merece la pena
     perseguirla. No se sella: el ledger registra lo que se evaluó sobre una
     oportunidad, y aquí todavía no la hay. Sin lote, así que los requisitos
     propios de un lote llegan con el prefijo «Lote n · » (``_requisitos_oficiales``).
     """
-    with alcance_resuelto(user_id, organization_id) as (resolved_id, _):
+    with alcance_resuelto(user_id, organization_id) as (resolved_id, _), lecturas_agrupadas():
+        licitacion = _lic_repo.get_by_id(licitacion_id)
+        if licitacion is None:
+            return None
         record = ficha_vigente(_fact_sheets_repo.get(licitacion_id))
         capabilities = OrganizationCapabilities.model_validate(_capabilities_repo.get(resolved_id))
-        licitacion = _lic_repo.get_by_id(licitacion_id) or {}
         return evaluate(
             licitacion_id=licitacion_id,
             organization_id=resolved_id,

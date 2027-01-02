@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2027-01-02
 
-Revisión Alembic aplicada: `v244_lic_ml_tecnologias_tokens_gin`.
+Revisión Alembic aplicada: `v245_lic_ml_tecnologias_tokens_gin`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
