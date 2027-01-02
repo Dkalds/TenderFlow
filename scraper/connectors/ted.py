@@ -47,6 +47,7 @@ from __future__ import annotations
 import math
 import re
 import time
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from functools import partial
 from typing import IO, TYPE_CHECKING, TypedDict, cast
@@ -57,15 +58,18 @@ import requests
 from config import CPV_PREFIXES_UNIVERSO
 from config.keywords import etiquetas_con_senal_firme
 from db.repositories.modificaciones import ModificacionContrato
+from db.repositories.resultados import ResultadoSinAdjudicar
 from db.upsert import Adjudicacion, ContactoOrgano, Licitacion
 from observability import get_logger
 from scraper.connectors.base import ParsedTender, RawNotice
 from scraper.filters import matches_technology
-from scraper.puerta_tecnologica import tiene_cpv_ti
+from scraper.puerta_tecnologica import es_de_otro_sector, tiene_cpv_ti
+from scraper.reglas_guardadas import se_queda
 from scraper.resilience import pedir_con_reintentos
 from services.dedupe import DedupeResult, ReferenciaCruzada, id_evl_de_url
 from services.tecnologias_diccionario import sin_automaticos
 from shared.dates import to_iso_date
+from shared.dto import MotivoSinAdjudicar
 from shared.fondos_ue import CON_FONDOS_UE, SIN_FONDOS_UE, en_csv
 from shared.geo import nuts_to_ccaa
 from shared.numeric import entero_publicado, numero_publicado
@@ -149,6 +153,11 @@ _FIELDS = [
     # BT-27 del lote: hay avisos que solo lo dan ahí. Ver `parse`.
     "estimated-value-lot",
     "result-value-notice",
+    # BT-142, su lote y BT-144: qué lotes se cierran sin ganador y por qué. Ver
+    # _sin_adjudicar_de_aviso.
+    "winner-selection-status",
+    "BT-13713-LotResult",
+    "non-award-justification",
     "winner-name",
     # BT-501: el identificador fiscal de cada adjudicatario. Ver _adjudicatarios.
     "winner-identifier",
@@ -803,6 +812,63 @@ def _adjudicaciones_de_aviso(
     ]
 
 
+#: ``non-award-justification`` (BT-144) → motivo. Los que no están (recurso, oferta
+#: única, contrato sin firmar, «otros») no dicen cuál de los tres es.
+_MOTIVO_SIN_ADJUDICAR: dict[str, MotivoSinAdjudicar] = {
+    "no-rece": "desierto",
+    "all-rej": "desierto",
+    "tch-pr-error": "desistimiento",
+    "chan-need": "renuncia",
+    "ins-fund": "renuncia",
+}
+
+
+def _sin_adjudicar_de_aviso(
+    notice: Mapping[str, object], lic: Licitacion
+) -> list[ResultadoSinAdjudicar]:
+    """Los lotes que el aviso de resultado cierra sin ganador (BT-142 ``clos-nw``).
+
+    ``open-nw`` es un lote todavía sin decidir. El motivo trae un elemento por lote
+    cerrado, en su orden; si no cuadran, no se sabe de cuál es cada uno. Cuando se
+    cierran todos el resultado es del expediente entero: la fila de TED no guarda lotes.
+
+    Un aviso puede traer solo algunos lotes: si su numeración no va seguida desde el 1, los
+    demás se resolvieron en otro. shortcut: el que solo trae el 1 pasa por entero; mirar los
+    lotes del anuncio de licitación si aparece alguno.
+    """
+    estados = _valores(notice.get("winner-selection-status"))
+    lotes = [
+        lote.removeprefix("lot-").lstrip("0") for lote in _valores(notice.get("BT-13713-LotResult"))
+    ]
+    cerrados = [i for i, estado in enumerate(estados) if estado == "clos-nw"]
+    if not cerrados or len(lotes) != len(estados):
+        return []
+    codigos = _valores(notice.get("non-award-justification"))
+    if len(codigos) != len(cerrados):
+        codigos = [""] * len(cerrados)
+    resultados = [
+        ResultadoSinAdjudicar(
+            licitacion_id=lic.id_externo,
+            motivo=_MOTIVO_SIN_ADJUDICAR.get(codigo, "sin_adjudicar"),
+            lote_numero=lotes[i],
+            descripcion=codigo or None,
+            fecha=lic.fecha_publicacion,
+        )
+        for i, codigo in zip(cerrados, codigos, strict=True)
+    ]
+    todos = set(lotes) in ({""}, {str(n) for n in range(1, len(set(lotes)) + 1)})
+    if len(cerrados) < len(estados) or not todos:
+        return resultados
+    motivos = {r.motivo for r in resultados}
+    return [
+        replace(
+            resultados[0],
+            lote_numero="",
+            motivo=motivos.pop() if len(motivos) == 1 else "sin_adjudicar",
+        )
+    ]
+
+
 def _licitacion_de_aviso(
     notice: dict[str, object],
     natural_id: str,
@@ -912,6 +978,7 @@ class TedConnector:
         self._max_pub_date: str | None = None
         self._referencias: dict[str, ReferenciaCruzada] = {}
         self._modificaciones: list[ModificacionContrato] = []
+        self._otro_sector = 0
         #: Filas a las que esta pasada escribió pliegos del portal del comprador.
         self._con_pliegos: list[str] = []
         # UUID del aviso de un marco → su número de publicación. Ver _resolver_marcos.
@@ -1043,6 +1110,23 @@ class TedConnector:
         if not referencia.vacia:
             self._referencias[licitacion_id] = referencia
 
+    def _alguien_sigue_alguna_version(
+        self, id_externo: str, notice: Mapping[str, object], estado: str
+    ) -> bool:
+        """``se_queda`` del aviso o, si es una convocatoria, de otra versión suya.
+
+        Una rectificación llega con otro número: descartarla dejaría a quien sigue la
+        anterior con el plazo viejo. Las versiones se piden a la API, una petición por aviso
+        que se iba a descartar; si falla, lanza, como ``se_queda``.
+        """
+        if se_queda(id_externo):
+            return True
+        procedimiento = _procedimiento(notice) if estado == "PUB" else None
+        if procedimiento is None:
+            return False
+        versiones = self._convocatorias_de([procedimiento]).get(procedimiento, [])
+        return se_queda(*versiones)
+
     def _parse_licitacion(
         self,
         notice: dict[str, object],
@@ -1050,7 +1134,7 @@ class TedConnector:
         *,
         estado: str,
         notice_type: str,
-    ) -> ParsedTender:
+    ) -> ParsedTender | None:
         lic, nuts = _licitacion_de_aviso(
             notice,
             natural_id,
@@ -1058,11 +1142,24 @@ class TedConnector:
             notice_type=notice_type,
             numeros_marco=self._numeros_marco,
         )
+        # La consulta a TED casa cualquier CPV del aviso: un servicio de autobuses entraba
+        # por llevar, además del suyo, el de mantenimiento de software. Así que aquí, al
+        # revés que en PLACSP, otro CPV de informática no lo salva.
+        if es_de_otro_sector(
+            lic.cpv, lic.titulo, lic.descripcion
+        ) and not self._alguien_sigue_alguna_version(lic.id_externo, notice, estado):
+            self._otro_sector += 1
+            return None
         self._registrar_referencia(lic.id_externo, notice)
         if estado == "RES" and _gana_el_comprador(notice):
             return ParsedTender(licitacion=lic, borrar_adjudicaciones=True)
-        adjudicaciones = _adjudicaciones_de_aviso(notice, lic, nuts) if estado == "RES" else []
-        return ParsedTender(licitacion=lic, adjudicaciones=adjudicaciones)
+        if estado != "RES":
+            return ParsedTender(licitacion=lic)
+        return ParsedTender(
+            licitacion=lic,
+            adjudicaciones=_adjudicaciones_de_aviso(notice, lic, nuts),
+            sin_adjudicar=_sin_adjudicar_de_aviso(notice, lic),
+        )
 
     def parse(self, raw: RawNotice) -> ParsedTender | None:
         n = raw.payload
@@ -1096,6 +1193,9 @@ class TedConnector:
             if n.get("publication-number")
         )
         return [p for p in parseados if p is not None]
+
+    def contadores_de_descarte(self) -> dict[str, int]:
+        return {"ted_cpv_de_otro_sector": self._otro_sector}
 
     # ── dedupe ───────────────────────────────────────────────────────────
 
@@ -1221,12 +1321,18 @@ class TedConnector:
     def emparejar_rectificaciones(self, procedimientos: Iterable[str]) -> DedupeResult:
         """Deja vigente la última versión de las convocatorias de esos procedimientos (BT-04).
 
-        BT-04 no se guarda y las versiones viejas ya salieron de la ventana de la
-        pasada, así que se le piden a la API: una petición por ``_PAGE_SIZE``. Un fallo
-        se propaga; la pasada siguiente lo repite.
+        Un fallo de la API se propaga; la pasada siguiente lo repite.
         """
         from services.dedupe import emparejar_rectificaciones_ted
 
+        return emparejar_rectificaciones_ted(self._convocatorias_de(procedimientos))
+
+    def _convocatorias_de(self, procedimientos: Iterable[str]) -> dict[str, list[str]]:
+        """``{BT-04: id_externo de sus convocatorias}``.
+
+        BT-04 no se guarda y las versiones viejas ya salieron de la ventana de la
+        pasada, así que se le piden a la API: una petición por ``_PAGE_SIZE``.
+        """
         pendientes = sorted(set(procedimientos))
         grupos: dict[str, list[str]] = {}
         for inicio in range(0, len(pendientes), _PAGE_SIZE):
@@ -1248,7 +1354,7 @@ class TedConnector:
                 if procedimiento and (numero := notice.get("publication-number")):
                     grupos.setdefault(procedimiento, []).append(f"{SOURCE_ID}:{numero}")
             time.sleep(_PAGE_PAUSE_S)
-        return emparejar_rectificaciones_ted(grupos)
+        return grupos
 
     def emparejar_rectificaciones_de(self, ids_externos: Sequence[str]) -> DedupeResult:
         """Lo mismo para convocatorias ya guardadas, releyendo su BT-04."""

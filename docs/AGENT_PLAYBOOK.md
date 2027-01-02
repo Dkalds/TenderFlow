@@ -379,7 +379,7 @@ Los códigos sueltos de los comentarios (`S2.1`, `D16`) están en
 |---|---|
 | **PLACSP** | Plataforma de Contratación del Sector Público (España) — fuente de las licitaciones. |
 | **CODICE / UBL** | Formato XML estándar europeo en que PLACSP publica los anuncios. |
-| **CPV** | Common Procurement Vocabulary — códigos UE para clasificar bienes/servicios licitados. `CPV_PREFIXES_TI` en `config/constants.py` son los prefijos de software y servicios TI (48/72: corroboran keywords ambiguas y son la población del clasificador); `CPV_PREFIXES_UNIVERSO` añade la 32 (telecomunicaciones) y decide qué se ingiere sin keyword (`cpv_ti_universe`) en todas las fuentes con CPV. |
+| **CPV** | Common Procurement Vocabulary — códigos UE para clasificar bienes/servicios licitados. `CPV_PREFIXES_TI` en `config/constants.py` son los prefijos de software y servicios TI (48/72: corroboran keywords ambiguas y son la población del clasificador); `CPV_PREFIXES_UNIVERSO` añade la 32 (telecomunicaciones) y decide qué se ingiere sin keyword (`cpv_ti_universe`) en todas las fuentes con CPV; `CPV_PREFIXES_OTRO_SECTOR` deja fuera lo que es de otro sector por su CPV principal. |
 | **CCAA** | Comunidad Autónoma — mapeada desde NUTS3 vía `shared/geo.py`. |
 | **NUTS3** | Nomenclatura europea de unidades territoriales nivel 3 (provincia ES). |
 | **Licitación** | Anuncio de contratación pública (pre-info, anuncio, adjudicación, formalización). |

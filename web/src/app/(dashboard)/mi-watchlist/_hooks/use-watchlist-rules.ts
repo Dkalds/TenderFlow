@@ -40,6 +40,7 @@ export function ruleToFormState(rule: ApiRule): RuleFormState {
     cierre_desde: rule.cierre_desde ?? "",
     cierre_hasta: rule.cierre_hasta ?? "",
     max_ofertas_esperadas: rule.max_ofertas_esperadas != null ? String(rule.max_ofertas_esperadas) : "",
+    solo_relanzadas: rule.solo_relanzadas ?? false,
   };
 }
 
@@ -66,7 +67,8 @@ export function tieneCriterio(form: RuleFormState): boolean {
     form.provincia ||
     form.cierre_desde ||
     form.cierre_hasta ||
-    form.max_ofertas_esperadas.trim(),
+    form.max_ofertas_esperadas.trim() ||
+    form.solo_relanzadas,
   );
 }
 
@@ -80,7 +82,15 @@ export function nombreDeRegla(
   regla: Partial<
     Pick<
       ApiRule,
-      "nombre" | "keyword" | "organo" | "tecnologia" | "cpv" | "provincia" | "ccaa" | "max_ofertas_esperadas"
+      | "nombre"
+      | "keyword"
+      | "organo"
+      | "tecnologia"
+      | "cpv"
+      | "provincia"
+      | "ccaa"
+      | "max_ofertas_esperadas"
+      | "solo_relanzadas"
     >
   >,
 ): string | null {
@@ -92,7 +102,8 @@ export function nombreDeRegla(
     (regla.cpv ? `CPV ${regla.cpv}` : null) ||
     regla.provincia ||
     (regla.ccaa ? ccaaLabel(regla.ccaa) : null) ||
-    (regla.max_ofertas_esperadas != null ? textoOfertas(regla.max_ofertas_esperadas) : null)
+    (regla.max_ofertas_esperadas != null ? textoOfertas(regla.max_ofertas_esperadas) : null) ||
+    (regla.solo_relanzadas ? "Parece que vuelven a salir" : null)
   );
 }
 
@@ -116,6 +127,7 @@ function criteriosDeFormulario(form: RuleFormState): RuleCriteriosS4 {
     cierre_desde: form.cierre_desde || null,
     cierre_hasta: form.cierre_hasta || null,
     max_ofertas_esperadas: enteroONulo(form.max_ofertas_esperadas),
+    solo_relanzadas: form.solo_relanzadas,
   };
 }
 
@@ -137,6 +149,7 @@ export function formStateToBody(form: RuleFormState, active: boolean): RuleBody 
       provincia: form.provincia,
       ccaa: form.ccaa,
       max_ofertas_esperadas: enteroONulo(form.max_ofertas_esperadas),
+      solo_relanzadas: form.solo_relanzadas,
     }),
     keyword: form.keyword.trim() || null,
     cpv: form.cpv.trim() || null,
@@ -173,6 +186,7 @@ export function ruleToBody(rule: ApiRule, overrides: Partial<RuleBody> = {}): Ru
     cierre_desde: rule.cierre_desde ?? null,
     cierre_hasta: rule.cierre_hasta ?? null,
     max_ofertas_esperadas: rule.max_ofertas_esperadas ?? null,
+    solo_relanzadas: rule.solo_relanzadas ?? false,
     ...(rule.ccaas?.length ? { ccaas: rule.ccaas } : {}),
     ...(rule.provincias?.length ? { provincias: rule.provincias } : {}),
     ...(rule.cpvs?.length ? { cpvs: rule.cpvs } : {}),
@@ -227,5 +241,6 @@ export function prefillToFormState(prefill: Record<string, string> | null): Rule
     cierre_desde: prefill?.cierre_desde ?? "",
     cierre_hasta: prefill?.cierre_hasta ?? "",
     max_ofertas_esperadas: prefill?.ofertas_max ?? "",
+    solo_relanzadas: false,
   };
 }

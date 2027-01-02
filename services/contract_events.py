@@ -57,10 +57,12 @@ from db.contrato_eventos import (
 )
 from db.database import get_cursor, set_cursor
 from db.events import append_domain_event, seguidores_de_licitaciones
+from db.repositories.resultados import motivos_de_expedientes
 from observability.errores import ContadorDeErrores
 from observability.logging import get_logger
 from observability.runtime_metrics import scraper_conector_errores_total
 from services.avisos import (
+    aviso_de_cierre,
     aviso_generico,
     clasificar_cambio,
     destino_por_organizacion,
@@ -280,10 +282,15 @@ def _como_float(valor: object) -> float | None:
         return None
 
 
-def _clasificar_estado(antes: object, despues: object) -> tuple[str, float | None, str]:
-    """Clasifica un cambio del campo ``estado``."""
+def _clasificar_estado(
+    antes: object, despues: object, resultado: object
+) -> tuple[str, float | None, str]:
+    """Clasifica un cambio del campo ``estado``; ``resultado``, el de ``clasificar_cambio``."""
     tipo = _ESTADO_EVENTO.get(str(despues or "").upper(), "cambio_estado")
-    return tipo, None, f"estado {antes or '—'} → {despues or '—'}"
+    if resultado and tipo != "anulacion":
+        tipo = "cambio_estado"
+    aviso = aviso_de_cierre(antes, despues, resultado)
+    return tipo, None, aviso.titulo if aviso else f"estado {antes or '—'} → {despues or '—'}"
 
 
 def _clasificar_importe(antes: object, despues: object) -> tuple[str, float | None, str] | None:
@@ -363,7 +370,7 @@ def _classify(
     if values_equal(antes, despues, rel_tol=FLOAT_REL_TOL_HISTORIAL):
         return None
     if campo == "estado":
-        return _clasificar_estado(antes, despues)
+        return _clasificar_estado(antes, despues, (despues_estado or {}).get("resultado"))
     if campo == "importe":
         return _clasificar_importe(antes, despues)
     if campo in ("fecha_fin", "duracion_valor", "duracion_unidad"):
@@ -499,6 +506,14 @@ def _derivar_siguiente_lote(batch_size: int) -> tuple[int, int | None]:
                 and _cambios_seguidos_reales(antes, despues, campos)
             }
         )
+        # «Resuelta» lo es también la desierta: sin esto se contaba como formalizada.
+        resultados = motivos_de_expedientes(
+            {
+                str(row["id_externo"])
+                for row, campos in zip(rows, campos_por_fila, strict=True)
+                if "estado" in campos
+            }
+        )
         eventos_pendientes: list[EventoContratoPendiente] = []
 
         for i, row in enumerate(rows):
@@ -510,6 +525,8 @@ def _derivar_siguiente_lote(batch_size: int) -> tuple[int, int | None]:
 
             ext_id = str(row["id_externo"])
             changed = campos_por_fila[i]
+            if ext_id in resultados:
+                despues_state = {**despues_state, "resultado": resultados[ext_id]}
             if _emitir_cambio_seguido(
                 c,
                 id_externo=ext_id,

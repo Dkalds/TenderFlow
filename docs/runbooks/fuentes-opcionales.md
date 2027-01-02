@@ -51,7 +51,9 @@ apagada. Qué hace cada una está en el docstring de su módulo; lo operativo:
    alguna admitida. Con 0 entradas, mirá el volcado: o la URL no es la del feed, o
    su contenido no es CODICE como el del feed principal, que es lo que asume el
    parser. (`--check` imprime un traceback de `tecnologias_keywords_lectura_fallida`
-   si no hay `DATABASE_URL`: es un aviso, el filtro cae al diccionario estático.)
+   si no hay `DATABASE_URL`: es un aviso, el filtro cae al diccionario estático. Sin base
+   cuenta además en `errores` los avisos de otro sector, porque no puede mirar si alguien
+   los sigue.)
 3. **Fijar la variable** con la URL validada.
 4. **Comprobar tras la primera pasada:** el resumen de conectores del run
    (`placsp_agregadas` / `placsp_menores` en `success`), el log

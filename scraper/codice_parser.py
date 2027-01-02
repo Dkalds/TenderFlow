@@ -37,11 +37,13 @@ from db.database import (
 from db.repositories.documentos import PREFIJO_HASH_ADJUDICACION
 from db.repositories.modificaciones import ModificacionContrato
 from db.repositories.organo_adscripcion import FilaAdscripcion
+from db.repositories.resultados import ResultadoSinAdjudicar
 from observability.logging import get_logger
 from scraper.puerta_tecnologica import MOTIVO_ADMITIDA, senal_tecnologica
 from services.normalization import fold_text
 from services.organos_adscripcion import ministerio_de, sector_de
 from shared.dates import es_fecha_plausible, to_iso_date, to_iso_datetime
+from shared.dto import MotivoSinAdjudicar
 from shared.fondos_ue import en_csv
 from shared.geo import es_nuts_de_pais, es_nuts_supraprovincial, nuts_to_ccaa
 from shared.identidad_placsp import clave_placsp
@@ -186,6 +188,50 @@ def _lote_del_resultado(tr: etree._Element) -> str | None:
     return None
 
 
+def _fecha_del_resultado(tr: etree._Element, licitacion_id: str) -> str | None:
+    """``AwardDate`` de un ``cac:TenderResult``, o ``None`` si no es plausible.
+
+    Hay órganos que publican el año con dos cifras («0025-07-18»): se guarda como
+    no informada, sin adivinar el siglo.
+    """
+    fecha = to_iso_date(_text(tr, "./cbc:AwardDate"))
+    if fecha and not es_fecha_plausible(fecha):
+        log.warning(
+            "codice_fecha_adjudicacion_implausible", licitacion_id=licitacion_id, fecha=fecha
+        )
+        return None
+    return fecha
+
+
+#: ``TenderResultCode`` de CODICE que no acaban en contrato. ``6`` y ``7`` son el
+#: desierto provisional y el definitivo.
+_MOTIVO_POR_CODIGO: dict[str, MotivoSinAdjudicar] = {
+    "3": "desierto",
+    "4": "desistimiento",
+    "5": "renuncia",
+    "6": "desierto",
+    "7": "desierto",
+}
+
+
+def parse_resultados_sin_adjudicar(
+    entry: etree._Element, licitacion_id: str
+) -> list[ResultadoSinAdjudicar]:
+    """Los ``cac:TenderResult`` sin ganador de una entry, que :func:`parse_adjudicaciones` no ve."""
+    return [
+        ResultadoSinAdjudicar(
+            licitacion_id=licitacion_id,
+            motivo=motivo,
+            lote_numero=_lote_del_resultado(tr) or "",
+            descripcion=_text(tr, "./cbc:Description"),
+            fecha=_fecha_del_resultado(tr, licitacion_id),
+            num_ofertas=_int(tr, "./cbc:ReceivedTenderQuantity"),
+        )
+        for tr in entry.xpath("./cacext:ContractFolderStatus/cac:TenderResult", namespaces=NS)
+        if (motivo := _MOTIVO_POR_CODIGO.get(_text(tr, "./cbc:ResultCode") or ""))
+    ]
+
+
 def parse_adjudicaciones(entry: etree._Element, licitacion_id: str) -> list[Adjudicacion]:
     """Extrae todas las adjudicaciones (TenderResult+WinningParty) de una entry."""
     cfs = "./cacext:ContractFolderStatus"
@@ -198,16 +244,7 @@ def parse_adjudicaciones(entry: etree._Element, licitacion_id: str) -> list[Adju
         # resuelto a lote_id=None (lote único implícito) en el punto de
         # persistencia. Ver `_lote_del_resultado` para las formas que se leen.
         lote_numero = _lote_del_resultado(tr)
-        award_date = to_iso_date(_text(tr, "./cbc:AwardDate"))
-        # Hay órganos que publican el año con dos cifras («0025-07-18»): se
-        # guarda como no informada, sin adivinar el siglo.
-        if award_date and not es_fecha_plausible(award_date):
-            log.warning(
-                "codice_fecha_adjudicacion_implausible",
-                licitacion_id=licitacion_id,
-                fecha=award_date,
-            )
-            award_date = None
+        award_date = _fecha_del_resultado(tr, licitacion_id)
         n_ofertas = _int(tr, "./cbc:ReceivedTenderQuantity")
         # Un 0 en cualquiera de los cuatro importes es «no publicado»: ver
         # `_importe_informado`.

@@ -152,6 +152,7 @@ class PlacspContratosMenoresConnector(FeedSindicacionPlacsp):
             identificador_organo,
             parse_adjudicaciones,
             parse_entry_unfiltered,
+            parse_resultados_sin_adjudicar,
         )
         from scraper.lineage import current_filter_version
         from scraper.puerta_tecnologica import (
@@ -199,7 +200,11 @@ class PlacspContratosMenoresConnector(FeedSindicacionPlacsp):
         todas = parse_adjudicaciones(entry, id_externo)
         adjudicaciones = [a for a in todas if not _nif_enmascarado(a.nif)]
         self._adjudicaciones_enmascaradas += len(todas) - len(adjudicaciones)
-        return ParsedTender(licitacion=lic, adjudicaciones=adjudicaciones)
+        return ParsedTender(
+            licitacion=lic,
+            adjudicaciones=adjudicaciones,
+            sin_adjudicar=parse_resultados_sin_adjudicar(entry, id_externo),
+        )
 
     def contadores_de_descarte(self) -> dict[str, int]:
         """Descartes y correcciones de este run, por motivo (como PSCP, C4.1)."""

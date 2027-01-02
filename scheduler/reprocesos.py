@@ -191,17 +191,24 @@ def _importe_tipo_pscp(cursor: str) -> Avance:
 def protegidas() -> dict[str, Protegida[int] | Protegida[str]]:
     """Las reparaciones con ensayo y diario, con la versión de su reproceso."""
     from db.reparaciones_datos import eventos_de_primer_plazo, por_retirar
-    from db.sql_fragments import UNIVERSO_AVISO_MODIFICACION, UNIVERSO_FICHA_RETIRADA
+    from db.sql_fragments import (
+        UNIVERSO_AVISO_MODIFICACION,
+        UNIVERSO_FICHA_RETIRADA,
+        UNIVERSO_OTRO_SECTOR,
+    )
     from scheduler.reparacion_protegida import Protegida
+    from scraper.reglas_guardadas import de_otro_sector
     from services import empresas_mezcladas, reparaciones_datos
 
     versiones = {r.nombre: r.version for r in REPROCESOS}
 
-    def fuera_del_radar(nombre: str, universo: str) -> Protegida[str]:
+    def fuera_del_radar(
+        nombre: str, universo: str, pendientes: Callable[[], list[str]] | None = None
+    ) -> Protegida[str]:
         return Protegida(
             nombre=nombre,
             version=versiones[nombre],
-            pendientes=partial(por_retirar, universo),
+            pendientes=pendientes or partial(por_retirar, universo),
             aplicar=partial(reparaciones_datos.sacar_del_radar, universo=universo),
             comprobar=reparaciones_datos.comprobar_fuera_del_radar,
         )
@@ -214,6 +221,7 @@ def protegidas() -> dict[str, Protegida[int] | Protegida[str]]:
             aplicar=empresas_mezcladas.separar_lote,
             comprobar=empresas_mezcladas.comprobar_lote,
         ),
+        fuera_del_radar("otro-sector", UNIVERSO_OTRO_SECTOR, de_otro_sector),
         Protegida(
             nombre="historial-importe",
             version=versiones["historial-importe"],
@@ -496,6 +504,21 @@ REPROCESOS: tuple[Reproceso, ...] = (
         regla=("services.empresas_mezcladas:separar_lote",),
         huella="5b9c69e7ae7af652",  # pragma: allowlist secret
     ),
+    # Delante de las de varias noches: mientras no corra, Mercado cuenta aviones como TI.
+    Reproceso(
+        nombre="otro-sector",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_protegida("otro-sector"),
+        regla=(
+            "scraper.reglas_guardadas:de_otro_sector",
+            "db.reparaciones_datos:avisos_con_cpv_principal",
+            "db.repositories.dedupe:tapan_un_aviso_del_radar",
+            "db.repositories.dedupe:tapadas_por_un_aviso_del_radar",
+            "db.events:casaron_con_una_alerta",
+        ),
+        huella="7a4457c80f70aab6",  # pragma: allowlist secret
+    ),
     Reproceso(
         nombre="etiquetas-galicia",
         version=1,
@@ -535,7 +558,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
         hecha_al_estrenar=1,
         trozo=_lotes,
         regla=("scraper.reproceso_lotes:asignaciones_de_entry",),
-        huella="20854fd104bb2193",  # pragma: allowlist secret
+        huella="9f25b172a074fab5",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="reproceso-ted",
@@ -624,9 +647,10 @@ REPROCESOS: tuple[Reproceso, ...] = (
     ),
     # Las relecturas no tienen regla que vigilar: qué cambio del lector merece volver a
     # leer años de anuncios lo decide quien lo hace, y entonces sube la versión.
+    # Versión 3: lo que se cerró sin adjudicar, que hasta entonces no se guardaba.
     Reproceso(
         nombre="relectura-ted",
-        version=2,
+        version=3,
         hecha_al_estrenar=0,
         trozo=_relectura_ted,
         regla=(),
@@ -653,7 +677,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
     ),
     Reproceso(
         nombre="relectura-placsp",
-        version=2,
+        version=3,
         hecha_al_estrenar=0,
         trozo=_relectura_placsp,
         regla=(),
@@ -663,7 +687,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
     ),
     Reproceso(
         nombre="relectura-pscp",
-        version=2,
+        version=3,
         hecha_al_estrenar=0,
         trozo=_relectura_pscp,
         regla=(),

@@ -305,6 +305,34 @@ def eventos_de_agregados(
     return por_agregado
 
 
+def relanzamientos_avisados(licitacion_ids: Collection[str]) -> list[tuple[str, str, int | None]]:
+    """``(la nueva, la anterior, organización)`` de cada ``licitacion.relanzada`` de esas."""
+    if not licitacion_ids:
+        return []
+    with connect() as c:
+        filas = c.execute(
+            "SELECT aggregate_id, payload_json::jsonb ->> 'anterior_id', organization_id "
+            "FROM domain_events WHERE event_type = 'licitacion.relanzada' "
+            "AND (aggregate_id = ANY(%s) OR payload_json::jsonb ->> 'anterior_id' = ANY(%s))",
+            (list(licitacion_ids), list(licitacion_ids)),
+        ).fetchall()
+    return [(str(nueva), str(anterior), organizacion) for nueva, anterior, organizacion in filas]
+
+
+def casaron_con_una_alerta(licitacion_ids: Collection[str]) -> set[str]:
+    """Las que alguna regla de un cliente ya encontró: su aviso enlaza a ellas."""
+    if not licitacion_ids:
+        return set()
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT DISTINCT l FROM domain_events, "
+            "jsonb_array_elements_text(payload_json::jsonb -> 'licitaciones') l "
+            "WHERE event_type = 'watchlist_rule.matched' AND l = ANY(%s)",
+            (list(licitacion_ids),),
+        ).fetchall()
+    return {str(f[0]) for f in filas}
+
+
 def vencimientos_contados_por_cuentas(
     organization_ids: Collection[int], licitacion_ids: Collection[str]
 ) -> set[tuple[int, int, str, str]]:
@@ -776,7 +804,9 @@ def registrar_metrica_pendientes() -> None:
     _metrica_pendientes_registrada = True
 
 
-def seguidores_de_licitaciones(ids_externos: Collection[str]) -> dict[str, list[Seguidor]]:
+def seguidores_de_licitaciones(
+    ids_externos: Collection[str], *, con_fallidas: bool = False
+) -> dict[str, list[Seguidor]]:
     """Quién sigue cada expediente: favoritos y oportunidades abiertas.
 
     Los productores trabajan por lotes, así que se pregunta por todos sus
@@ -801,7 +831,9 @@ def seguidores_de_licitaciones(ids_externos: Collection[str]) -> dict[str, list[
 
     Una oportunidad **terminal** (ganada, perdida o retirada) no cuenta: su
     expediente ya no se sigue, y avisar de que cambió el plazo de algo que se
-    perdió hace un mes es ruido.
+    perdió hace un mes es ruido. ``con_fallidas`` cuenta además las que se
+    cerraron porque quedó desierto o lo anularon: a esas sí les importa que
+    vuelva a salir.
     """
     ids = list(dict.fromkeys(ids_externos))
     if not ids:
@@ -811,7 +843,8 @@ def seguidores_de_licitaciones(ids_externos: Collection[str]) -> dict[str, list[
             "WITH abiertas AS ("
             "  SELECT p.licitacion_id, p.organization_id, p.responsible_user_id FROM pursuits p "
             "   WHERE p.licitacion_id = ANY(%s) "
-            "     AND p.status NOT IN ('won', 'lost', 'withdrawn')) "
+            "     AND (p.status NOT IN ('won', 'lost', 'withdrawn') "
+            "          OR (%s AND p.outcome_reason_code = 'desierto_o_anulado'))) "
             "SELECT s.id_externo, s.organization_id, s.user_id, bool_and(s.privado) FROM ("
             "SELECT f.id_externo, f.organization_id, f.user_id, "
             "       f.visibility <> 'organization' AND NOT EXISTS ("
@@ -829,7 +862,7 @@ def seguidores_de_licitaciones(ids_externos: Collection[str]) -> dict[str, list[
             "SELECT a.licitacion_id, a.organization_id, a.responsible_user_id, FALSE "
             "  FROM abiertas a WHERE a.responsible_user_id IS NOT NULL"
             ") s GROUP BY s.id_externo, s.organization_id, s.user_id",
-            (ids, ids),
+            (ids, con_fallidas, ids),
         ).fetchall()
     seguidores: dict[str, list[Seguidor]] = {}
     for id_externo, organization_id, user_id, privado in filas:

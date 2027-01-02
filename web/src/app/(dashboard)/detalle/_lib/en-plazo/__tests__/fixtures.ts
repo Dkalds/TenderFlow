@@ -111,6 +111,7 @@ export const COMPLETA = licitacion({
   fecha_fin: "2029-02-28",
   admite_prorroga: true,
   fondos_ue: true,
+  convocatoria_anterior: "desierto",
   score: 80,
   band: "Caliente",
   adjudicatarios: ["Uno, S.L.", "Dos, S.A."],

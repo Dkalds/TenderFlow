@@ -191,4 +191,9 @@ describe("los criterios de una regla", () => {
     expect(criteriosExtra(reglaSoloPalabra({ max_ofertas_esperadas: 2 }))).toBe("Hasta 2 ofertas esperadas");
     expect(JSON.parse(prefillDeRegla(sola)!)).toEqual({ ofertas_max: "1" });
   });
+
+  it("la segunda convocatoria, igual: da nombre si va sola, y si no va como criterio", () => {
+    expect(criteriosExtra({ solo_relanzadas: true })).toBe("");
+    expect(criteriosExtra(reglaSoloPalabra({ solo_relanzadas: true }))).toBe("Parece que vuelven a salir");
+  });
 });

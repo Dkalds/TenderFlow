@@ -139,12 +139,18 @@ UNIVERSOS_TECNOLOGICOS: tuple[str, ...] = (
 UNIVERSO_NEGATIVOS_SEMBRADOS = "sap_training_negatives"
 
 #: Filas que ``db.reparaciones_datos.retirar`` sacó del radar sin borrarlas: avisos de
-#: modificación de TED guardados como licitación, y fichas que PSCP ya no publica.
+#: modificación de TED guardados como licitación, fichas que PSCP ya no publica y avisos
+#: cuyo CPV principal es de otro sector (``scraper.puerta_tecnologica.es_de_otro_sector``).
 UNIVERSO_AVISO_MODIFICACION = "ted_contract_modification"
 UNIVERSO_FICHA_RETIRADA = "pscp_ficha_retirada"
+UNIVERSO_OTRO_SECTOR = "cpv_otro_sector"
 #: Ningún paso que etiqueta tecnología las puntúa: una etiqueta las devolvería al
 #: radar por :func:`universo_tecnologico_sql`.
-UNIVERSOS_RETIRADOS: tuple[str, ...] = (UNIVERSO_AVISO_MODIFICACION, UNIVERSO_FICHA_RETIRADA)
+UNIVERSOS_RETIRADOS: tuple[str, ...] = (
+    UNIVERSO_AVISO_MODIFICACION,
+    UNIVERSO_FICHA_RETIRADA,
+    UNIVERSO_OTRO_SECTOR,
+)
 
 
 def universo_tecnologico_sql(alias: str = "l") -> str:
@@ -824,6 +830,60 @@ def excluir_contratos_menores_sql(col: str = "a.licitacion_id") -> str:
     """
     # S608: `col` es una referencia de columna fija escrita por el llamante.
     return f"({col} IS NULL OR split_part({col}, ':', 1) <> 'placsp_menores')"
+
+
+def motivo_sin_adjudicar_sql(alias: str = "l") -> str:
+    """Por qué el expediente **entero** acabó sin adjudicar, según su fuente; ``NULL`` si no consta.
+
+    Cuenta si nadie ganó nada y la fuente lo dice de todo el expediente o de todos
+    sus lotes: con un lote desierto de diez, el concurso no quedó desierto, y si no se
+    guardan todos (``faltan_lotes``) no se sabe. Con motivos distintos por lote,
+    ``sin_adjudicar``.
+    """
+    # S608: `alias` es un alias de tabla fijo escrito por el llamante.
+    return (
+        "(SELECT CASE WHEN COUNT(DISTINCT r.motivo) = 1 THEN MIN(r.motivo) "
+        "ELSE 'sin_adjudicar' END "
+        f"FROM resultados_sin_adjudicar r WHERE r.licitacion_id = {alias}.id_externo "
+        "HAVING NOT bool_or(r.faltan_lotes) "
+        "AND (bool_or(r.lote_numero = '') OR COUNT(*) >= (SELECT NULLIF(COUNT(*), 0) "
+        f"FROM lotes lo WHERE lo.licitacion_id = {alias}.id_externo)) "
+        "AND NOT EXISTS (SELECT 1 FROM adjudicaciones g "
+        f"WHERE g.licitacion_id = {alias}.id_externo))"
+    )
+
+
+def motivo_fallida_sql(alias: str = "l") -> str:
+    """Por qué se cerró sin contrato: :func:`motivo_sin_adjudicar_sql` o ``anulada``; si no, ``NULL``.
+
+    ``anulada`` solo si la fuente no detalla el resultado: PSCP pone en el expediente el
+    estado de una de sus filas, y con un lote desistido de dos no se anuló el concurso.
+    El SDA en el que todavía se entra no se ha cerrado, aunque conste como adjudicado.
+    """
+    # Como :func:`admite_empresas_sql`, pero buscando la fila: con la lista de todos los SDA
+    # en cada subconsulta, el coste estimado llega al de compilar (JIT) y 0,1 s pasan a 3.
+    vivos = SDA_VIVOS_SQL.replace("%s", "to_char(now() AT TIME ZONE 'Europe/Madrid', 'YYYY-MM-DD')")
+    return (
+        f"(CASE WHEN {alias}.estado IN ('RES', 'ADJ', 'ANUL') AND NOT EXISTS (SELECT 1 "
+        f"FROM ({vivos}) sda WHERE sda.id_externo = {alias}.id_externo) THEN COALESCE("
+        f"{motivo_sin_adjudicar_sql(alias)}, "
+        f"CASE WHEN {alias}.estado = 'ANUL' AND NOT EXISTS (SELECT 1 FROM adjudicaciones g "
+        f"WHERE g.licitacion_id = {alias}.id_externo) AND NOT EXISTS (SELECT 1 "
+        f"FROM resultados_sin_adjudicar r WHERE r.licitacion_id = {alias}.id_externo) "
+        "THEN 'anulada' END) END)"
+    )
+
+
+def motivo_de_la_anterior_sql(id_sql: str) -> str:
+    """Cómo acabó la convocatoria que la licitación ``id_sql`` parece repetir; ``NULL`` si ninguna."""
+    return (
+        f"(SELECT {motivo_fallida_sql('ant')} FROM relanzamientos rl "
+        f"JOIN licitaciones ant ON ant.id_externo = rl.anterior_id WHERE rl.licitacion_id = {id_sql})"
+    )
+
+
+#: La fila de ``licitaciones`` parece volver a sacar un concurso que no se adjudicó.
+ES_RELANZADA_SQL = f"({motivo_de_la_anterior_sql('licitaciones.id_externo')} IS NOT NULL)"
 
 
 def universo_competencia_sql() -> str:

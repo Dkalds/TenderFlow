@@ -262,6 +262,20 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             grupo_ajustes=_SEGUIDOS,
             etiqueta_ajustes="Publican un documento nuevo",
         ),
+        # Lo emite `services/avisos_outbox.emitir_relanzadas` a quien seguía el expediente
+        # que no se adjudicó (`anterior_id`); `id_externo` es el nuevo, que es donde se
+        # puede ofertar. El enlace entre los dos lo deducimos: el texto dice «parece».
+        EspecificacionEvento(
+            "licitacion.relanzada",
+            "Parece que vuelve a salir un concurso que seguías",
+            ("id_externo", "anterior_id", "motivo"),
+            ("in_app", "digest", "webhook"),
+            tipo_notificacion="licitacion_relanzada",
+            preferencia_email=True,
+            clave_ajustes="licitacion.relanzada",
+            grupo_ajustes=_SEGUIDOS,
+            etiqueta_ajustes="Parece que vuelve a salir uno que quedó desierto o se anuló",
+        ),
         # Lo emite `services/reportes_dato.cerrar` cuando un «este dato está mal»
         # se cierra. Solo la campana de quien lo envió: ni al equipo ni a sus
         # integraciones les sirve.

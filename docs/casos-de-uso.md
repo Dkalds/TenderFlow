@@ -1335,6 +1335,21 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Donde está permitido, puede marcar que la IA busque los criterios que no aparecen;
   solo vale una respuesta cuya cita esté, literal, en el documento.
 
+### CU-65 — Llegar a la segunda vuelta de un concurso que nadie ganó
+
+- **Quién:** comercial o preventa. **Dónde:** Licitaciones, la ficha, Mi Watchlist y
+  la campana.
+- En la ficha de un concurso cerrado sin adjudicar lee cómo acabó: desierto, el órgano
+  desistió o renunció, lote a lote cuando la fuente lo dice así.
+- Cuando vuelve a salir, la ficha de la nueva dice que parece la segunda convocatoria,
+  cuándo salió la anterior, qué presupuesto y qué plazo tenía y cuáles tiene ahora, y
+  lleva a ella. Ninguna fuente publica ese enlace: se dice «parece» y en qué se basa.
+- En Licitaciones las filtra por cómo acabó la anterior, y una regla de seguimiento
+  puede avisar solo de ellas.
+- Quien seguía la anterior, o llevaba una oportunidad que cerró porque quedó desierta,
+  recibe un aviso con el plazo de la nueva. Uno por concurso, y solo mientras admite
+  ofertas.
+
 ## Trazabilidad
 
 <!-- trazabilidad: generado por scripts/check_casos_uso.py — no editar a mano -->
@@ -1405,7 +1420,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-62** Recibir los avisos en el móvil y el ordenador | [test_escenario_avisos_push.py](../tests/test_escenario_avisos_push.py) | — | [sw.test.ts](../web/src/__tests__/sw.test.ts)<br>[este-dispositivo.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/avisos/__tests__/este-dispositivo.test.tsx) |
 | **CU-63** Ver quién se presentó y quién perdió | [test_escenario_licitadores.py](../tests/test_escenario_licitadores.py) (x2) | — | [ficha-licitadores.test.tsx](../web/src/components/ficha/__tests__/ficha-licitadores.test.tsx) |
 | **CU-64** Revisar un documento de la oferta antes de presentarlo | [test_escenario_revision_documento.py](../tests/test_escenario_revision_documento.py) | — | [test_unit_revision_oferta.py](../tests/test_unit_revision_oferta.py)<br>[oferta.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/oferta.test.tsx) |
+| **CU-65** Llegar a la segunda vuelta de un concurso que nadie ganó | [test_escenario_relanzamientos.py](../tests/test_escenario_relanzamientos.py) | — | [test_resultados_sin_adjudicar.py](../tests/test_resultados_sin_adjudicar.py)<br>[ficha-relanzamiento.test.tsx](../web/src/components/ficha/__tests__/ficha-relanzamiento.test.tsx) |
 
-**64 casos**, 64 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**65 casos**, 65 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

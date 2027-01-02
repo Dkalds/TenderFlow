@@ -32,6 +32,7 @@ import requests
 from config import settings
 from db.database import now_utc_iso
 from db.repositories.organo_adscripcion import FilaAdscripcion
+from db.repositories.resultados import ResultadoSinAdjudicar
 from db.upsert import Adjudicacion, Licitacion, Lote
 from observability import get_logger
 from scraper.connectors.base import ParsedTender, RawNotice
@@ -50,6 +51,7 @@ from scraper.resilience import http_retry
 from services.classification import normalizar_estado
 from services.organos_adscripcion import ministerio_de, sector_de
 from shared.dates import ANIO_MINIMO_PLAUSIBLE, es_fecha_plausible, to_iso_date
+from shared.dto import MotivoSinAdjudicar
 from shared.fondos_ue import CON_FONDOS_UE, en_csv
 from shared.geo import nuts_to_ccaa
 from shared.numeric import entero_publicado, numero_publicado
@@ -142,6 +144,9 @@ _FIELD_CANDIDATES: dict[str, tuple[str, ...]] = {
     "duracion": ("durada_contracte",),
     "lote": ("numero_lot",),
     "fondos": ("tipus_financament",),
+    "resultado": ("resultat",),
+    # La anulación trae su fecha; un lote desierto, la de la adjudicación de los demás.
+    "fecha_sin_adjudicar": ("data_publicacio_anul", "data_adjudicacio_contracte"),
 }
 
 #: ``tipus_financament``, varios separados por ``||``, → ``FundingProgramCode``. Son los
@@ -157,6 +162,14 @@ _FONDOS_UE: dict[str, tuple[str, ...]] = {
     "feader": ("FEADER",),
     "femp": ("FEMP",),
     "altres fons europeus": ("OFE",),
+}
+
+#: ``resultat`` de una fila que nadie ganó. Los otros dos valores del dataset son
+#: «Adjudicació» y «Formalització».
+_MOTIVO_SIN_ADJUDICAR: dict[str, MotivoSinAdjudicar] = {
+    "desert": "desierto",
+    "desistiment": "desistimiento",
+    "renúncia": "renuncia",
 }
 
 #: ``tipus_tramitacio`` → código CODICE (``shared.procedimientos.TRAMITACIONES``).
@@ -579,6 +592,10 @@ class PscpConnector:
         #: Avisos cuya única señal era una keyword ambigua y el CPV la
         #: contradecía (:data:`KEYWORDS_AMBIGUAS`).
         self._ambigua_sin_cpv_ti = 0
+        #: Expedientes con alguna fila de lote descartada por esa puerta, que mira el objeto
+        #: y el CPV, y cada lote trae los suyos; con ``solo_cpv``, todos los que tienen lotes.
+        #: Lo lee ``scraper.connectors.base``.
+        self.con_lotes_descartados: set[str] = set()
         #: Registros sin ficha PSCP de la que sacar una clave estable
         #: (:func:`_natural_id`): no se pueden upsertar sin pisar otros.
         self._sin_identificador = 0
@@ -817,6 +834,9 @@ class PscpConnector:
             else:
                 self._sin_senal_tecnologica += 1
             log.debug("pscp_descartado", motivo=senal.motivo, expediente=raw.natural_id)
+            # Los menores agregados son un millón de filas «con lote», y ninguna desierta.
+            if _text(record, "lote") and _fase_to_estado(_text(record, "fase")) != "AGR":
+                self.con_lotes_descartados.add(f"{SOURCE_ID}:{raw.natural_id}")
             return None
         tecnologias = senal.tecnologias
         keywords = senal.keywords
@@ -886,6 +906,9 @@ class PscpConnector:
                     cpv=cpv,
                 )
             )
+            if self.solo_cpv:
+                # La consulta no trae los lotes con otro CPV: pueden existir y no se sabe.
+                self.con_lotes_descartados.add(lic.id_externo)
 
         adjudicaciones: list[Adjudicacion] = []
         repartidos = adjudicatarios_de_la_fila(
@@ -914,9 +937,24 @@ class PscpConnector:
                 )
                 for nombre, nif, importe in repartidos
             ]
+        sin_adjudicar: list[ResultadoSinAdjudicar] = []
+        resultado = _text(record, "resultado") or ""
+        if motivo := _MOTIVO_SIN_ADJUDICAR.get(resultado.casefold()):
+            fecha = _date(record, "fecha_sin_adjudicar")
+            sin_adjudicar.append(
+                ResultadoSinAdjudicar(
+                    licitacion_id=lic.id_externo,
+                    motivo=motivo,
+                    lote_numero=lote_numero or "",
+                    descripcion=resultado,
+                    fecha=fecha if es_fecha_plausible(fecha) else None,
+                    num_ofertas=entero_publicado(_number(record, "n_ofertas")),
+                )
+            )
         return ParsedTender(
             licitacion=lic,
             adjudicaciones=adjudicaciones,
+            sin_adjudicar=sin_adjudicar,
             lotes=lotes,
             acumular_lotes=lote_numero is not None,
             adscripcion=(

@@ -55,6 +55,7 @@ from db.repositories.watchlist_rules import (
     reglas_que_recibe,
 )
 from db.sql_fragments import (
+    ES_RELANZADA_SQL,
     FOLD_TABLE,
     dia_plazo_sql,
     escape_like,
@@ -114,6 +115,11 @@ DIAS_PRIMERA_EVALUACION = 30
 #: ya corre, y la que se clasifica o se corrige en una pasada posterior y hasta
 #: entonces no casaba con la regla. Volver a mirarlos es gratis: el anti-join
 #: contra ``user_notifications`` descarta lo ya avisado.
+#:
+#: shortcut: con ``solo_relanzadas``, si la anterior consta como desierta más de dos días
+#: después de entrar la nueva, la regla la cuenta y no avisa (a quien la seguía sí le
+#: llega el suyo). Guardar en ``relanzamientos`` cuándo se hizo el par y mirarlo también,
+#: si al medir el emparejado (backlog) son más que unas pocas.
 _VENTANA_GRACIA_DIAS = 2
 
 
@@ -172,6 +178,8 @@ class WatchlistRule(BaseModel):
     webhook_id: int | None = None
     #: «Poca competencia»: cuántas ofertas se esperan como mucho, según la ficha (v245).
     max_ofertas_esperadas: int | None = None
+    #: Solo lo que parece volver a sacar un concurso que quedó desierto o se anuló.
+    solo_relanzadas: bool = False
 
     @field_validator(
         "ccaas",
@@ -293,6 +301,7 @@ def _valores(rule: WatchlistRule) -> ValoresRegla:
         excluir_cpvs=list(rule.excluir_cpvs) or None,
         webhook_id=rule.webhook_id,
         max_ofertas_esperadas=rule.max_ofertas_esperadas,
+        solo_relanzadas=rule.solo_relanzadas,
     )
 
 
@@ -812,6 +821,8 @@ def clausulas_criterios(rule: WatchlistRule, *, hoy_iso: str | None = None) -> l
         clauses.append(dia <= rule.cierre_hasta.isoformat())
     if rule.max_ofertas_esperadas is not None:
         clauses.append(ofertas_esperadas_hasta(rule.max_ofertas_esperadas))
+    if rule.solo_relanzadas:
+        clauses.append(text(ES_RELANZADA_SQL))
     if rule.banda_min:
         clauses.extend(_clausulas_universo_puntuable(hoy_iso))
     return clauses
@@ -961,6 +972,7 @@ def _criterios_con_nombre(rule: WatchlistRule) -> dict[str, str]:
         "max_ofertas_esperadas": "Ofertas esperadas, como mucho",
         "excluir_organos": "Órganos excluidos",
         "excluir_cpvs": "CPV excluidos",
+        "solo_relanzadas": "Solo las que parece que vuelven a salir",
     }
     varios = {
         "cpv": rule.cpvs_efectivos,
@@ -969,6 +981,7 @@ def _criterios_con_nombre(rule: WatchlistRule) -> dict[str, str]:
         "tecnologia": rule.tecnologias_efectivas,
         "excluir_organos": rule.excluir_organos,
         "excluir_cpvs": rule.excluir_cpvs,
+        "solo_relanzadas": ["sí"] if rule.solo_relanzadas else [],
     }
     return {
         campo: f"{nombre}: {valor}"
@@ -1253,6 +1266,7 @@ def clave_predicado_regla(rule: WatchlistRule) -> tuple[object, ...]:
         rule.cierre_desde,
         rule.cierre_hasta,
         rule.max_ofertas_esperadas,
+        rule.solo_relanzadas,
     )
 
 

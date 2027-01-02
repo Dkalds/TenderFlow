@@ -45,6 +45,46 @@ describe("FichaAdjudicatarios", () => {
     expect(screen.getByText(/1 oferta(?!s)/)).toBeInTheDocument();
   });
 
+  it("el lote que no ganó nadie lo dice, junto a los que sí tienen ganador", () => {
+    render(
+      <FichaAdjudicatarios
+        licitacion={
+          {
+            id_externo: "EXP-1",
+            estado: "RES",
+            adjudicatarios: [{ ...SIN_PUBLICAR, lote_numero: "1" }],
+            sin_adjudicar: [
+              { lote_numero: "2", motivo: "desierto", n_ofertas_recibidas: 0, fecha: "2026-10-01" },
+              { lote_numero: "3", motivo: "renuncia" },
+            ],
+          } as LicitacionDetail
+        }
+      />,
+    );
+    expect(screen.getByText("Consultora Norte SA")).toBeInTheDocument();
+    expect(screen.getByText("Desierto")).toBeInTheDocument();
+    expect(screen.getByText("Lote 2 · 0 ofertas · con fecha 1 oct 2026")).toBeInTheDocument();
+    expect(screen.getByText("El órgano renunció a contratar")).toBeInTheDocument();
+    expect(screen.getByText("Lote 3 · ofertas no publicadas")).toBeInTheDocument();
+  });
+
+  it("de un expediente desierto no dice que consta como adjudicado", () => {
+    render(
+      <FichaAdjudicatarios
+        licitacion={
+          {
+            id_externo: "EXP-1",
+            estado: "RES",
+            adjudicatarios: [],
+            sin_adjudicar: [{ motivo: "desierto" }],
+          } as unknown as LicitacionDetail
+        }
+      />,
+    );
+    expect(screen.getByText("Desierto")).toBeInTheDocument();
+    expect(screen.queryByText(/consta como adjudicado/)).toBeNull();
+  });
+
   it("adjudicado sin adjudicatario publicado lo dice; abierto no pinta nada", () => {
     const { container, rerender } = render(ficha([]));
     expect(screen.getByText("La fuente no ha publicado el adjudicatario")).toBeInTheDocument();

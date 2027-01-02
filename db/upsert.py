@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields
 from typing import TYPE_CHECKING, Any, Literal, TypeAlias, TypeVar
 
@@ -619,6 +619,12 @@ _ADJ_BORRADAS_RETURNING = (
     "RETURNING licitacion_id, lote_id, nif, importe_adjudicado, "
     "COALESCE(primera_extraccion, fecha_extraccion), empresa_id"
 )
+# Lo que sustituye una lectura: todo lo del expediente o, si solo trae algunos de sus
+# lotes, lo de esos. De lo guardado sin lote, lo del mismo NIF: es el ganador que ya lo dice.
+_ADJ_SUSTITUIDAS = (
+    "licitacion_id = ANY(%s) AND (licitacion_id <> ALL(%s) OR lote_id = ANY(%s) "
+    "OR (lote_id IS NULL AND (licitacion_id, nif) IN (SELECT * FROM unnest(%s::text[], %s::text[]))))"
+)
 # Una fila de ese RETURNING, y la clave de deduplicado (`_clave_adj`) que sale de ella.
 _AdjBorrada: TypeAlias = tuple[str, int | None, str | None, float | None, str | None, int | None]
 # Lo que se conserva de la fila borrada: ``(primera_extraccion, empresa_id)``.
@@ -965,8 +971,12 @@ def replace_adjudicaciones_batch(
     run_id: str | None = None,
     fuente: str = "unknown",
     a_la_cola: bool = True,
+    lotes_leidos: Mapping[str, Collection[int]] | None = None,
 ) -> tuple[int, int, int]:
     """Reemplaza adjudicaciones para múltiples licitaciones en una sola transacción.
+
+    ``lotes_leidos`` es ``{licitación: ids de sus lotes leídos}`` para las que llegan a
+    trozos (PSCP publica una fila por lote): de esas solo se sustituyen las de esos lotes.
 
     Camino rápido: un ``DELETE`` y **un solo
     ``executemany``** para todas las filas del lote, sin importar cuántas
@@ -990,14 +1000,21 @@ def replace_adjudicaciones_batch(
     dropped = 0
     failed = 0
     failures: list[tuple[BaseException, str]] = []
+    parciales = lotes_leidos or {}
+    a_trozos = [
+        list(parciales),
+        [lote_id for ids in parciales.values() for lote_id in ids],
+        [lic_id for lic_id, adjs in adj_por_lic.items() for _ in adjs],
+        [adj.nif for adjs in adj_por_lic.values() for adj in adjs],
+    ]
     with connect() as c:
         lic_ids = list(adj_por_lic)
         # El camino lento vuelve aquí para que una licitación que falle conserve
         # sus adjudicaciones anteriores.
         c.execute("SAVEPOINT adj_delete")
         borradas: list[_AdjBorrada] = c.execute(
-            f"DELETE FROM adjudicaciones WHERE licitacion_id = ANY(%s) {_ADJ_BORRADAS_RETURNING}",
-            (lic_ids,),
+            f"DELETE FROM adjudicaciones WHERE {_ADJ_SUSTITUIDAS} {_ADJ_BORRADAS_RETURNING}",
+            (lic_ids, *a_trozos),
         ).fetchall()
 
         # El camino lento reutiliza estas filas: su DELETE por licitación vuelve
@@ -1021,7 +1038,10 @@ def replace_adjudicaciones_batch(
                 c.execute("SAVEPOINT adj_lic")
                 n_failures = len(failures)
                 try:
-                    c.execute("DELETE FROM adjudicaciones WHERE licitacion_id = %s", [lic_id])
+                    c.execute(
+                        f"DELETE FROM adjudicaciones WHERE {_ADJ_SUSTITUIDAS}",
+                        ([lic_id], *a_trozos),
+                    )
                     p, d = _insert_adj_rowwise(c, lic_id, rows, failures)
                 except Exception:
                     c.execute("ROLLBACK TO SAVEPOINT adj_lic")
@@ -1087,11 +1107,15 @@ def replace_lotes(licitacion_id: str, items: Iterable[Lote]) -> dict[str, int]:
     return replace_lotes_batch({licitacion_id: list(items)})[licitacion_id]
 
 
-def replace_lotes_batch(lotes_por_lic: dict[str, list[Lote]]) -> dict[str, dict[str, int]]:
+def replace_lotes_batch(
+    lotes_por_lic: dict[str, list[Lote]], *, parciales: Collection[str] = ()
+) -> dict[str, dict[str, int]]:
     """Aplica :func:`replace_lotes` a varias licitaciones en una transacción.
 
     Devuelve ``{licitacion_id: {numero: lote_id}}`` —con una entrada, vacía si
     no tiene lotes, por cada licitación pedida— para resolver adjudicaciones.
+
+    De las ``parciales`` solo se han leído algunos lotes: los demás no se retiran.
 
     Hasta 2026-10 era un bucle de ``replace_lotes``: una transacción por
     licitación con dos ``DELETE`` y un ``INSERT … RETURNING`` por lote, cientos
@@ -1112,7 +1136,8 @@ def replace_lotes_batch(lotes_por_lic: dict[str, list[Lote]]) -> dict[str, dict[
             ultimos[(licitacion_id, lote.numero)] = lote
     claves_lic = [lic for lic, _ in ultimos]
     claves_num = [num for _, num in ultimos]
-    retirados = [list(mapping), claves_lic, claves_num]
+    enteras = [lic for lic in mapping if lic not in parciales]
+    retirados = [enteras, claves_lic, claves_num]
 
     with connect() as c:
         c.execute(

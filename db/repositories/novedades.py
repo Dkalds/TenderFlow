@@ -19,6 +19,7 @@ from db.sql_fragments import (
     cortes_publicacion_noticia,
     fechas_ts_lectura_activa,
     instante_sql,
+    motivo_sin_adjudicar_sql,
     param_instante_sql,
 )
 from shared.dates import instante_utc
@@ -60,7 +61,8 @@ class NovedadesRepository:
             cur = c.execute(
                 "SELECT h.id_externo, h.captured_at, h.changed_fields, h.snapshot_json, "
                 "       l.titulo, l.estado, l.fecha_limite, l.importe, l.organo_contratacion, "
-                f"      {admite_empresas_sql()} AS admite_empresas "
+                f"      {admite_empresas_sql()} AS admite_empresas, "
+                f"      {motivo_sin_adjudicar_sql('l')} AS resultado "
                 "FROM licitaciones_history h "
                 "JOIN watchlist_items w ON w.id_externo = h.id_externo "
                 "JOIN licitaciones l ON l.id_externo = h.id_externo "
@@ -126,7 +128,8 @@ class NovedadesRepository:
             cur = c.execute(
                 "SELECT h.id_externo, h.captured_at, h.changed_fields, h.snapshot_json, "
                 "       l.titulo, l.estado, l.fecha_limite, l.importe, l.organo_contratacion, "
-                f"      {admite_empresas_sql()} AS admite_empresas "
+                f"      {admite_empresas_sql()} AS admite_empresas, "
+                f"      {motivo_sin_adjudicar_sql('l')} AS resultado "
                 "FROM licitaciones_history h "
                 "JOIN licitaciones l ON l.id_externo = h.id_externo "
                 f"WHERE h.id_externo = %s AND {capturado} >= {param_instante_sql()} "

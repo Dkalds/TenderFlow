@@ -54,7 +54,9 @@ class _PlacspParseCore:
     Una entry que la puerta tecnológica descarta se ingiere igual, entera, si
     algún aviso TED enlaza su expediente (``esperadas``; ver
     :class:`EsperadasPorTed`): TED ya la dio por tecnología por su CPV, y sin
-    la fila de PLACSP el contrato solo se veía con lo poco que publica TED.
+    la fila de PLACSP el contrato solo se veía con lo poco que publica TED. Vale
+    también cuando el CPV principal de PLACSP es de otro sector y el de TED no: la
+    fila de TED se esconde detrás de la de PLACSP, y sin ella no quedaría ninguna.
 
     La clave acotada por órgano se pone aquí, antes de copiar el id a las
     hijas (``scraper.codice_parser.acotar_por_organo``). ``prefijo`` y
@@ -77,9 +79,10 @@ class _PlacspParseCore:
         self.contadores: Counter[str] = Counter()
 
     def contadores_de_descarte(self) -> dict[str, int]:
-        """``<prefijo>_sin_identificador_de_organo`` y ``<prefijo>_organo_por_respaldo_<esquema>``."""
+        """Lo descartado, y cuántas claves se hicieron con cada esquema de respaldo."""
         return {
             f"{self.prefijo}_sin_identificador_de_organo": self.contadores["sin_organo"],
+            f"{self.prefijo}_cpv_de_otro_sector": self.contadores["otro_sector"],
             **{
                 f"{self.prefijo}_organo_por_respaldo_{esquema.lower()}": self.contadores[esquema]
                 for esquema in self.esquemas[1:]
@@ -103,18 +106,22 @@ class _PlacspParseCore:
         """Parsea un elemento lxml ``<entry>`` ATOM.
 
         Retorna un ``ParsedTender`` si la entry es relevante, o ``None`` para
-        descartarla: ni la puerta tecnológica ni su CPV la dan por informática.
+        descartarla: ni la puerta tecnológica ni su CPV la dan por informática, o el
+        CPV principal es de otro sector y nada la sostiene: ni otro CPV, ni un aviso TED
+        del radar, ni una persona.
         """
         from scraper.codice_parser import (
             NS,
             acotar_por_organo,
             adscripcion_de_entry,
+            cpvs_del_proyecto,
             parse_adjudicaciones,
             parse_document_references,
             parse_entry,
             parse_entry_unfiltered,
             parse_lotes,
             parse_modificaciones,
+            parse_resultados_sin_adjudicar,
         )
         from scraper.lineage import current_filter_version
         from scraper.pipeline import (
@@ -123,6 +130,8 @@ class _PlacspParseCore:
             INCLUSION_REFERENCIA_TED,
             _ml_classify_entry,
         )
+        from scraper.puerta_tecnologica import MOTIVO_OTRO_CPV_TI, es_de_otro_sector, tiene_cpv_ti
+        from scraper.reglas_guardadas import se_queda
 
         try:
             lic: Licitacion | None = parse_entry(entry_elem)
@@ -133,9 +142,10 @@ class _PlacspParseCore:
                 lic = _ml_classify_entry(entry_elem)
                 if lic is not None:
                     inclusion_reason = lic.inclusion_reason or INCLUSION_ML_RESCUE
+            enlaces = entry_elem.xpath("./atom:link/@href", namespaces=NS)
+            enlace = str(enlaces[0]) if enlaces else None
             if lic is None:
-                enlaces = entry_elem.xpath("./atom:link/@href", namespaces=NS)
-                if not self.esperadas.espera(str(enlaces[0]) if enlaces else None):
+                if not self.esperadas.espera(enlace):
                     return None
                 # Un aviso TED la espera: entera, con lotes, criterios e importes,
                 # para que el emparejamiento por `idEvl` la haga canónica.
@@ -147,6 +157,14 @@ class _PlacspParseCore:
             organo = acotar_por_organo(
                 lic, entry_elem, prefijo=self.prefijo, esquemas=self.esquemas
             )
+            if es_de_otro_sector(lic.cpv, lic.titulo):
+                if inclusion_reason != INCLUSION_REFERENCIA_TED and tiene_cpv_ti(
+                    " ".join(cpvs_del_proyecto(entry_elem))
+                ):
+                    inclusion_reason = MOTIVO_OTRO_CPV_TI
+                elif not (self.esperadas.espera(enlace) or se_queda(lic.id_externo)):
+                    self.contadores["otro_sector"] += 1
+                    return None
             if organo is None:
                 self.contadores["sin_organo"] += 1
                 log.warning(
@@ -176,6 +194,7 @@ class _PlacspParseCore:
             return ParsedTender(
                 licitacion=lic,
                 adjudicaciones=adjs,
+                sin_adjudicar=parse_resultados_sin_adjudicar(entry_elem, lic.id_externo),
                 documentos=docs,
                 lotes=lotes,
                 modificaciones=parse_modificaciones(entry_elem, lic.id_externo),

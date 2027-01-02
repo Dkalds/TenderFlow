@@ -176,7 +176,8 @@ def test_un_fallo_de_las_tasas_es_parcial_y_no_frena_lo_demas() -> None:
         patch.object(ap, "record_event"),
         patch("db.repositories.empresas.refrescar_agregados_empresas", return_value=3),
         patch.object(ap, "_recalcular_tasas_anulacion", side_effect=RuntimeError("x")),
+        patch("services.relanzamientos.recalcular_relanzamientos", return_value=2),
     ):
         resultado = ap.run_aggregates_precompute()
     assert (resultado["status"], resultado["error"]) == ("partial", "tasas_anulacion")
-    assert resultado["n_canonicas"] == 5
+    assert (resultado["n_canonicas"], resultado["n_relanzamientos"]) == (5, 2)

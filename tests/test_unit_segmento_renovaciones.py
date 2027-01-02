@@ -71,7 +71,14 @@ def test_cada_criterio_de_mercado_llega_al_segmento(criterio):
 
 @pytest.mark.parametrize(
     "criterios",
-    [{}, {"plazo_min_dias": 15}, {"banda_min": "Caliente"}, {"cierre_hasta": "2027-01-01"}],
+    [
+        {},
+        {"plazo_min_dias": 15},
+        {"banda_min": "Caliente"},
+        {"cierre_hasta": "2027-01-01"},
+        # Con CPV también: quien pide solo lo que vuelve a salir no pide vencimientos.
+        {"solo_relanzadas": True, "cpv": "72"},
+    ],
 )
 def test_una_regla_sin_mercado_no_tiene_segmento(criterios):
     assert Segmento.de_regla(WatchlistRule.model_validate(criterios)).vacio

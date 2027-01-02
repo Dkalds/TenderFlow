@@ -44,7 +44,7 @@ class RepoEnMemoria:
             "marcar_duplicados": self.marcas.extend,
             "marcar_duplicados_por_referencia": self.marcas.extend,
             "retirar_marcas_por_valor": lambda _ids: 0,
-            "republicaciones_de_anuladas": self._anuladas,
+            "canonicas_de_id_evl_escondidos": self._anuladas,
         }
         for nombre, funcion in parches.items():
             monkeypatch.setattr(dedupe_repo, nombre, funcion)

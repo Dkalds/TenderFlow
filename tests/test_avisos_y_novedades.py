@@ -42,7 +42,22 @@ def test_todo_subtipo_tiene_etiqueta_y_uno_desconocido_degrada_al_generico() -> 
         pytest.param({}, {"estado": "ANUL"}, "anulado", id="anulado"),
         pytest.param({}, {"estado": "ADJ"}, "adjudicado", id="adjudicado"),
         # Nunca se deduce de «adjudicado sin adjudicatario»: también es un hueco de ingesta.
-        pytest.param({}, {"resultado": "Declarado desierto"}, "desierto", id="desierto"),
+        pytest.param({}, {"estado": "RES", "resultado": None}, "cambio", id="resuelta-a-secas"),
+        pytest.param({}, {"estado": "RES", "resultado": "desierto"}, "desierto", id="desierto"),
+        pytest.param({}, {"estado": "RES", "resultado": "renuncia"}, "anulado", id="renuncia"),
+        # El motivo no cambia de un día a otro: sin estado nuevo, el aviso es del plazo.
+        pytest.param(
+            {"estado": "RES"},
+            {"estado": "RES", "resultado": "desierto", "fecha_limite": "2026-10-12"},
+            "plazo_ampliado",
+            id="desierto-que-ya-se-sabia",
+        ),
+        pytest.param(
+            {"estado": "ADJ"}, {"estado": "RES", "resultado": "desierto"}, "cambio", id="ya-cerrado"
+        ),
+        pytest.param(
+            {"estado": "RES"}, {"estado": "PUB", "resultado": "desierto"}, "cambio", id="se-reabre"
+        ),
         pytest.param(
             {"estado": "ANUL"},
             {"estado": "ANUL", "importe": 5.0},

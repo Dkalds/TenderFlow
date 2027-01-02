@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TypedDict
 
+from shared.dto import MotivoFallida
+
 # ── Formas de fila ──────────────────────────────────────────────────────────
 # Un ``TypedDict`` por SELECT de columnas fijas: las claves son sus alias y los
 # tipos, lo que psycopg devuelve para esas columnas (``db/models.py``): TEXT y
@@ -72,6 +74,8 @@ class DeOtrasTablasRow(TypedDict):
     ofertas_esperadas: int | None
     #: Hay algún documento de la licitación que bajar. El anuncio de TED no cuenta: es el anuncio.
     con_pliegos: bool
+    #: Cómo acabó la que parece volver a sacar.
+    convocatoria_anterior: MotivoFallida | None
 
 
 class LicitacionEnPlazoRow(LicitacionDeListaRow, DeOtrasTablasRow):

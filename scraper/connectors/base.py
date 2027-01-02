@@ -45,12 +45,14 @@ from db.database import (
     versiones_guardadas,
 )
 from db.dlq import record_failure
+from db.repositories import modificaciones, resultados
 from db.upsert import ERRORES_DE_VALOR, ERRORES_DEL_DATO, escribir_aislando
 from observability import get_logger
 from observability.errores import ContadorDeErrores
 from observability.runtime_metrics import scraper_conector_errores_total
+from shared.estados import ESTADOS_CERRADOS
 from shared.fuentes import ESTADO_FUENTE_APAGADA
-from shared.identidad_placsp import FUENTE_AGREGADAS, FUENTE_EUSKADI
+from shared.identidad_placsp import FUENTE_AGREGADAS, FUENTE_EUSKADI, es_fuente_placsp
 from shared.numeric import values_equal
 
 if TYPE_CHECKING:
@@ -58,6 +60,7 @@ if TYPE_CHECKING:
 
     from db.repositories.modificaciones import ModificacionContrato
     from db.repositories.organo_adscripcion import FilaAdscripcion
+    from db.repositories.resultados import ResultadoSinAdjudicar
     from db.upsert import Adjudicacion, DocumentoReferencia, Licitacion, Lote
     from services.dedupe import ReferenciaCruzada
 
@@ -251,6 +254,9 @@ class ParsedTender:
     # Una lista vacía conserva las adjudicaciones guardadas: la fuente puede no
     # traerlas. Con esto, el conector dice que las que hubiera eran falsas.
     borrar_adjudicaciones: bool = False
+    # Lotes, o el expediente entero, que la fuente da por cerrados sin ganador.
+    # También borran las adjudicaciones guardadas que la misma lectura ya no trae.
+    sin_adjudicar: list[ResultadoSinAdjudicar] = field(default_factory=list)
     # Plan Pliegos+RAG (F6): referencias a adjuntos (pliegos) del CODICE.
     # Campo aditivo — connectores que no lo pueblan siguen funcionando igual
     # (default vacío, run_connector no persiste nada si la lista está vacía).
@@ -437,40 +443,43 @@ def _persistir_adscripciones(filas: Sequence[FilaAdscripcion], *, source_id: str
         )
 
 
-def _persistir_modificaciones(
-    modificaciones: dict[str, list[ModificacionContrato]], *, source_id: str
-) -> None:
-    """Escribe las modificaciones de contrato (v180). Fail-open, como los documentos.
+def _persistir_por_expediente[T](
+    paso: str,
+    por_expediente: dict[str, list[T]],
+    reemplazar: Callable[[dict[str, list[T]]], int],
+    *,
+    source_id: str,
+) -> int:
+    """Escribe lo que cuelga de cada expediente: modificaciones (v180) y desiertos.
 
-    Las de la entry sustituyen a las que había de esa fuente en el expediente
-    (:func:`db.repositories.modificaciones.reemplazar_de_expedientes`). Las
-    licitaciones y adjudicaciones del lote ya están escritas: un fallo aquí se
-    cuenta y se registra, y la siguiente publicación del expediente lo repite.
+    Lo de la entry sustituye a lo que había de esa fuente en el expediente.
+    Fail-open, como los documentos: las licitaciones y adjudicaciones del lote ya
+    están escritas, así que un fallo aquí se cuenta y se registra, y la siguiente
+    publicación del expediente lo repite. Devuelve cuántos expedientes se quedaron sin lo
+    suyo: a uno cerrado hace un año solo lo repite otra relectura, que tiene que saberlo.
     """
     try:
-        from db.repositories import modificaciones as repo
-
         rechazadas = escribir_aislando(
-            list(modificaciones.items()),
-            lambda expedientes: repo.reemplazar_de_expedientes(dict(expedientes)),
+            list(por_expediente.items()), lambda expedientes: reemplazar(dict(expedientes))
         )
     except Exception:
-        _contar_error("modificaciones")
+        _contar_error(paso)
         log.warning(
-            "connector_modificaciones_persist_failed",
+            f"connector_{paso}_persist_failed",
             source=source_id,
-            n=len(modificaciones),
+            n=len(por_expediente),
             exc_info=True,
         )
-        return
+        return len(por_expediente)
     for (licitacion_id, _), error in rechazadas:
-        _contar_error("modificaciones")
+        _contar_error(paso)
         log.warning(
-            "connector_modificacion_rechazada",
+            f"connector_{paso}_rechazadas",
             source=source_id,
             licitacion_id=licitacion_id,
             error=str(error),
         )
+    return len(rechazadas)
 
 
 def _modificaciones_sin_licitacion(connector: Connector, guardados: int = 0) -> int | None:
@@ -706,10 +715,15 @@ def _post_ingestion(
             from services.dedupe import detect_duplicados_euskadi
 
             detect_duplicados_euskadi()
+    if es_fuente_placsp(source_id):
+        with _paso_fail_open(source_id, "dedupe_varios_perfiles"):
+            from services.dedupe import detect_contratos_en_varios_perfiles
+
+            detect_contratos_en_varios_perfiles()
     with _paso_fail_open(source_id, "dedupe_marcas_que_tapan"):
         from services.dedupe import retirar_marcas_que_tapan
 
-        # Después de los tres detectores: una licitación no puede quedar marcada
+        # Después de los detectores: una licitación no puede quedar marcada
         # detrás de su anuncio previo, tampoco por una marca de antes.
         retirar_marcas_que_tapan()
     with _paso_fail_open(source_id, "dedupe_marcas_reciprocas"):
@@ -771,6 +785,34 @@ def _vaciar_plazo_discrepante(filas: Sequence[Licitacion]) -> None:
                     setattr(lic, campo, None)
 
 
+def _sin_ganador(
+    sin_adjudicar: Iterable[ResultadoSinAdjudicar], adjudicaciones: Iterable[Adjudicacion]
+) -> list[ResultadoSinAdjudicar]:
+    """Un lote con ganador en la misma lectura se adjudicó, diga lo que diga otro resultado suyo.
+
+    PSCP publica filas desiertas, desistidas o renunciadas con adjudicatario (414 de
+    23.135 el 2027-01-02): cuál de los dos vale no se sabe, y quitar un adjudicatario
+    publicado sería peor que no contar el desierto. Con cualquier ganador, el expediente
+    entero tampoco quedó desierto.
+    """
+    ganados = {a.lote_numero_raw or "" for a in adjudicaciones}
+    return [
+        r for r in sin_adjudicar if r.lote_numero not in ganados and (r.lote_numero or not ganados)
+    ]
+
+
+def _sigue_en_marcha(lic: Licitacion) -> bool:
+    """Lo leído dice que aún no ha acabado: si constaba desierto, se reabrió y ya no vale."""
+    return bool(lic.estado) and lic.estado not in ESTADOS_CERRADOS
+
+
+def _marcar_lotes_que_faltan(connector: Connector) -> None:
+    """La fila descartada puede llegar después de escribir lo demás de su expediente."""
+    if ids := getattr(connector, "con_lotes_descartados", None):
+        with _paso_fail_open(connector.source_id, "sin_adjudicar"):
+            resultados.marcar_faltan_lotes(ids)
+
+
 class _LoteDeIngesta:
     """El lote pendiente de escribir de un run, con su dedupe por recencia.
 
@@ -788,6 +830,8 @@ class _LoteDeIngesta:
         "docs_por_lic",
         "lotes_por_lic",
         "modificaciones_por_lic",
+        "sin_adjudicar_por_lic",
+        "reabiertos",
         "segun_lote",
         "filas_de_lote",
         "filas_sin_lote",
@@ -809,6 +853,9 @@ class _LoteDeIngesta:
         self.docs_por_lic: dict[str, list[DocumentoReferencia]] = {}
         self.lotes_por_lic: dict[str, list[Lote]] = {}
         self.modificaciones_por_lic: dict[str, list[ModificacionContrato]] = {}
+        self.sin_adjudicar_por_lic: dict[str, list[ResultadoSinAdjudicar]] = {}
+        # PSCP: los lotes leídos que siguen en marcha y no dicen ningún resultado.
+        self.reabiertos: dict[str, set[str]] = {}
         self.adscripciones: list[FilaAdscripcion] = []
         # PSCP: la licitación según cada una de sus filas de lote, si hay varias.
         self.segun_lote: dict[str, list[Licitacion]] = {}
@@ -852,6 +899,11 @@ class _LoteDeIngesta:
                     self._acumular_lote(lic_id, parsed)
                 else:
                     self.filas_sin_lote[lic_id] += 1
+                    if parsed.adjudicaciones and not self.adj_por_lic.get(lic_id):
+                        # El adjudicatario publicado vale más que la fila que no lo trae.
+                        # shortcut: si cada una cae en una tanda, manda la última. Hoy ningún
+                        # expediente publica las dos; mirar lo guardado si aparece alguno.
+                        self._acumular_lote(lic_id, parsed)
             return
         self.mejor_recencia[lic_id] = recencia
         self.filas_sin_lote[lic_id] = 0 if parsed.acumular_lotes else 1
@@ -861,14 +913,23 @@ class _LoteDeIngesta:
         # (no se acumula) y se limpia con pop si viene vacía, para no mezclar
         # adjudicaciones/lotes/docs de dos versiones ni borrar en BD las
         # existentes con un replace vacío (los ids sin adj no entran al dict,
-        # salvo que el conector pida borrarlas con `borrar_adjudicaciones`).
+        # salvo que el conector pida borrarlas con `borrar_adjudicaciones` o diga
+        # que el expediente se cerró sin adjudicar).
         if parsed.acumular_lotes:
-            self._acumular_lote(lic_id, parsed)
+            self._acumular_lote(lic_id, parsed, mas_nueva=True)
         else:
-            if parsed.adjudicaciones or parsed.borrar_adjudicaciones:
+            if parsed.adjudicaciones or parsed.sin_adjudicar or parsed.borrar_adjudicaciones:
+                # Con un resultado en la entry, la foto es completa: lo que no trae ya no vale.
                 self.adj_por_lic[lic_id] = parsed.adjudicaciones
+                self.sin_adjudicar_por_lic[lic_id] = _sin_ganador(
+                    parsed.sin_adjudicar, parsed.adjudicaciones
+                )
             else:
                 self.adj_por_lic.pop(lic_id, None)
+                if _sigue_en_marcha(parsed.licitacion):
+                    self.sin_adjudicar_por_lic[lic_id] = []
+                else:
+                    self.sin_adjudicar_por_lic.pop(lic_id, None)
             if parsed.lotes:
                 self.lotes_por_lic[lic_id] = parsed.lotes
             else:
@@ -884,14 +945,34 @@ class _LoteDeIngesta:
         if parsed.adscripcion:
             self.adscripciones.append(parsed.adscripcion)
 
-    def _acumular_lote(self, lic_id: str, parsed: ParsedTender) -> None:
-        """Suma los lotes y las adjudicaciones de ``parsed`` a los que ya había."""
-        if parsed.adjudicaciones:
-            lotes_nuevos = {a.lote_numero_raw for a in parsed.adjudicaciones}
-            previas = [
-                a for a in self.adj_por_lic.get(lic_id, []) if a.lote_numero_raw not in lotes_nuevos
+    def _acumular_lote(self, lic_id: str, parsed: ParsedTender, *, mas_nueva: bool = False) -> None:
+        """Suma los lotes y los resultados de ``parsed`` a los que ya había.
+
+        Si es de una versión ``mas_nueva``, de sus lotes manda ella, como en la pasada diaria
+        que solo la recibe a ella: se adjudicó y luego se desistió, o quedó desierto y se reabrió.
+        """
+        if parsed.adjudicaciones or parsed.sin_adjudicar:
+            nuevos = {a.lote_numero_raw for a in parsed.adjudicaciones}
+            if mas_nueva:
+                nuevos |= {r.lote_numero for r in parsed.sin_adjudicar}
+            adjudicaciones = [
+                *(a for a in self.adj_por_lic.get(lic_id, []) if a.lote_numero_raw not in nuevos),
+                *parsed.adjudicaciones,
             ]
-            self.adj_por_lic[lic_id] = [*previas, *parsed.adjudicaciones]
+            self.adj_por_lic[lic_id] = adjudicaciones
+            # Contra lo acumulado: la fila con el ganador puede ser otra, antes o después.
+            self.sin_adjudicar_por_lic[lic_id] = _sin_ganador(
+                [*self.sin_adjudicar_por_lic.get(lic_id, []), *parsed.sin_adjudicar],
+                adjudicaciones,
+            )
+        elif _sigue_en_marcha(parsed.licitacion):
+            reabiertos = {lote.numero for lote in parsed.lotes}
+            self.reabiertos.setdefault(lic_id, set()).update(reabiertos)
+            self.sin_adjudicar_por_lic[lic_id] = [
+                r
+                for r in self.sin_adjudicar_por_lic.get(lic_id, [])
+                if not (mas_nueva and r.lote_numero in reabiertos)
+            ]
         if parsed.lotes:
             por_num = {lote.numero: lote for lote in self.lotes_por_lic.get(lic_id, [])}
             for lote in parsed.lotes:
@@ -949,11 +1030,12 @@ class _LoteDeIngesta:
         """Saca los expedientes con varias filas sin lote de la misma versión, y los cuenta.
 
         Cada una trae su importe y su adjudicatario, y nada dice cuál vale: elegir una
-        cambiaría lo guardado sin que la fuente haya cambiado.
+        cambiaría lo guardado sin que la fuente haya cambiado. Salvo el desierto: con un
+        ganador en alguna de ellas, el que guardara la pasada diaria se borra.
         """
-        self.result.repetidos += self._apartar(
-            "relectura_repetidos", [i for i, n in self.filas_sin_lote.items() if n > 1]
-        )
+        repetidos = [i for i, n in self.filas_sin_lote.items() if n > 1]
+        resultados.reemplazar_de_expedientes({i: [] for i in repetidos if self.adj_por_lic.get(i)})
+        self.result.repetidos += self._apartar("relectura_repetidos", repetidos)
 
     def _quitar_las_ya_superadas(self) -> None:
         """Saca del lote los expedientes cuya fila guardada es de una versión posterior.
@@ -994,12 +1076,29 @@ class _LoteDeIngesta:
         self.insertadas |= dict.fromkeys(upsert_result.inserted)
         self.modificadas |= dict.fromkeys(upsert_result.modified)
         n_adj = n_failed = 0
+        relectura = _es_relectura(self.connector)
+        # De PSCP llega una fila por lote, y no siempre las de todos el mismo día: se
+        # sustituyen los leídos. shortcut: el lote que PSCP deja de publicar se queda hasta
+        # la relectura siguiente, que las trae todas si no va filtrada por CPV; retirarlo
+        # antes si eso se queda corto.
+        parciales = (
+            set()
+            if relectura and not getattr(self.connector, "solo_cpv", ())
+            else self.filas_de_lote.keys() & self.lotes_por_lic.keys()
+        )
+        # De ellos, los que dicen cómo acabaron: el que no dice nada conserva lo suyo.
+        con_resultado = {
+            i: {a.lote_numero_raw or "" for a in self.adj_por_lic.get(i, ())}
+            | {r.lote_numero for r in self.sin_adjudicar_por_lic.get(i, ())}
+            for i in parciales
+        }
+        lote_ids_por_lic: dict[str, dict[str, int]] = {}
         if self.lotes_por_lic:
             # Antes de persistir adjudicaciones: lote_id es un FK real a
             # lotes.id (autoincrement), así que hace falta el id que acaba de
             # asignar replace_lotes_batch para resolver lote_numero_raw en
             # cada Adjudicacion del mismo lote de escritura.
-            lote_ids_por_lic = replace_lotes_batch(self.lotes_por_lic)
+            lote_ids_por_lic = replace_lotes_batch(self.lotes_por_lic, parciales=parciales)
             resueltas, sin_lote = resolver_lotes_adjudicaciones(self.adj_por_lic, lote_ids_por_lic)
             if sin_lote:
                 # Un expediente con varios lotes cuyas adjudicaciones no dicen
@@ -1013,9 +1112,15 @@ class _LoteDeIngesta:
                     resueltas=resueltas,
                 )
         if self.adj_por_lic:
-            relectura = _es_relectura(self.connector)
             n_adj, n_dropped, n_failed = replace_adjudicaciones_batch(
-                self.adj_por_lic, run_id=None, fuente=source_id, a_la_cola=not relectura
+                self.adj_por_lic,
+                run_id=None,
+                fuente=source_id,
+                a_la_cola=not relectura,
+                lotes_leidos={
+                    i: [id_ for lote, id_ in lote_ids_por_lic[i].items() if lote in lotes]
+                    for i, lotes in con_resultado.items()
+                },
             )
             if n_dropped:
                 log.warning("adj_rows_dropped", dropped=n_dropped, persisted=n_adj)
@@ -1023,11 +1128,31 @@ class _LoteDeIngesta:
                 n_failed += n_dropped
         if self.docs_por_lic:
             _persist_documentos(self.docs_por_lic, source_id=source_id)
+        sin_lo_suyo = 0
         if self.modificaciones_por_lic:
-            _persistir_modificaciones(self.modificaciones_por_lic, source_id=source_id)
+            sin_lo_suyo += _persistir_por_expediente(
+                "modificaciones",
+                self.modificaciones_por_lic,
+                modificaciones.reemplazar_de_expedientes,
+                source_id=source_id,
+            )
+        if self.sin_adjudicar_por_lic:
+            sin_lo_suyo += _persistir_por_expediente(
+                "sin_adjudicar",
+                self.sin_adjudicar_por_lic,
+                partial(
+                    resultados.reemplazar_de_expedientes,
+                    lotes_leidos={
+                        i: lotes | self.reabiertos.get(i, set())
+                        for i, lotes in con_resultado.items()
+                    },
+                    faltan_lotes=getattr(self.connector, "con_lotes_descartados", ()),
+                ),
+                source_id=source_id,
+            )
         if self.adscripciones:
             _persistir_adscripciones(self.adscripciones, source_id=source_id)
-        return n_adj, n_failed
+        return n_adj, n_failed + (sin_lo_suyo if relectura else 0)
 
     def _escribir(self) -> tuple[int, int]:
         """:meth:`_flush_once`, repetido ante contención transitoria de Postgres.
@@ -1098,10 +1223,6 @@ class _LoteDeIngesta:
         lote de dos o más del que no entra nada si la pasada tampoco había guardado otros:
         con alguno guardado, la base y la fuente funcionan.
         """
-        # shortcut: los lotes de un expediente de PSCP repartidos entre dos tandas se pisan.
-        # A diario no pasa (0 en 129 días); si PSCP republica todo, como el 2026-07-13, sí:
-        # `rehacer` de `relectura-pscp`. Esperar a que cambie la marca no vale: ese día la
-        # compartieron 1,8 millones de filas, y el `:id` que las ordena es aleatorio.
         if not self.lic_por_id:
             return
         source_id = self.source_id
@@ -1142,6 +1263,7 @@ class _LoteDeIngesta:
         # mitad perdería para siempre las entries viejas aún sin procesar. Esos
         # conectores avanzan el cursor solo al final, tras persistir todo el fetch.
         if self.advances_incrementally:
+            _marcar_lotes_que_faltan(self.connector)
             new_cursor = self.connector.new_cursor()
             if new_cursor:
                 set_cursor(source_id, **new_cursor)
@@ -1244,6 +1366,7 @@ def run_connector(connector: Connector, *, batch_size: int = 200) -> ConnectorRu
     rechazadas = _modificaciones_sin_licitacion(connector, result.guardados)
     result.modificaciones_perdidas = rechazadas is None
     result.errores += rechazadas or 0
+    _marcar_lotes_que_faltan(connector)
 
     final_cursor = connector.new_cursor()
     if final_cursor and not result.modificaciones_perdidas:

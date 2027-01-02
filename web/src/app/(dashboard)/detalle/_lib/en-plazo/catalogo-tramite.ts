@@ -2,11 +2,8 @@
 import { estadoLabel } from "@/lib/estados";
 import { fuenteOrigen } from "@/lib/fuentes";
 import { ETIQUETA_SISTEMA } from "@/lib/sistema-contratacion";
-import { deCodice, deTabla, SIN_CIFRA, SIN_FECHA, SIN_IMPORTE, type EntradaColumna, type Licitacion } from "./columna";
-
-/** «Sin importe (2)»: los hay, aunque ninguno publique por cuánto se adjudicó. */
-const cuantosSinImporte = (negocio: Licitacion["negocio_enlazado"]) =>
-  negocio ? `${SIN_IMPORTE} (${negocio.contratos})` : null;
+import { cuantosSinImporte, deCodice, deTabla, ETIQUETA_ANTERIOR, SIN_CIFRA, SIN_FECHA } from "./columna";
+import type { EntradaColumna } from "./columna";
 
 export const TRAMITE = {
   procedimiento: {
@@ -178,6 +175,19 @@ export const TRAMITE = {
     sinDato: "sin portal",
     union: ["del portal", "que no sean del portal", "ni"],
     rotulo: (fuente) => fuenteOrigen(fuente)?.corta ?? fuente,
+  },
+  anterior: {
+    clase: "valores",
+    nombre: "Convocatoria anterior",
+    familia: "anuncio",
+    ancho: "w-54",
+    ayuda: "Cómo acabó la que parecen repetir. Se deduce del órgano, el título y el presupuesto.",
+    lee: (lic) => lic.convocatoria_anterior,
+    sinDato: "sin convocatoria anterior fallida",
+    conDato: "fallida",
+    union: ["que parecen repetir una convocatoria", "sin contar las que parecen repetir una convocatoria", "o"],
+    rotulo: deTabla(ETIQUETA_ANTERIOR),
+    comunes: true,
   },
   publicacion: {
     clase: "tramo",

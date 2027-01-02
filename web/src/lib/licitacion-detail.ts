@@ -1,6 +1,8 @@
 import type {
   Adjudicatario,
+  ConvocatoriaAnterior,
   Lote,
+  LoteSinAdjudicar,
   ModificacionesDeLicitacion,
   Schemas,
   ScoredOpportunity,
@@ -64,6 +66,10 @@ export interface LicitacionDetail {
    * `GET /licitaciones/{id}` lo manda siempre (lista vacía si no hay).
    */
   adjudicatarios?: Adjudicatario[];
+  /** Lo que se cerró sin ganador. Vacía = la fuente no lo ha publicado. */
+  sin_adjudicar?: LoteSinAdjudicar[];
+  /** La convocatoria fallida que esta parece volver a sacar, si la hay. */
+  parece_relanzar_a?: ConvocatoriaAnterior | null;
   /** Modificaciones publicadas (art. 207.3 LCSP); solo la manda `GET /licitaciones/{id}`. */
   modificaciones?: ModificacionesDeLicitacion;
   /** A cuántos días paga la administración; sin dato de Hacienda, `null`. */

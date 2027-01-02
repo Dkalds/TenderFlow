@@ -175,6 +175,7 @@ def _aviso_de(fila: Mapping[str, object]) -> Aviso | None:
             "fecha_limite": fila.get("fecha_limite"),
             "importe": fila.get("importe"),
             "admite_empresas": fila.get("admite_empresas"),
+            "resultado": fila.get("resultado"),
         },
         campos,
     )

@@ -106,6 +106,11 @@ export function CriteriosDeRegla({
           {textoOfertas(rule.max_ofertas_esperadas)}
         </Criterio>
       )}
+      {rule.solo_relanzadas && (
+        <Criterio obvio label="Segunda convocatoria">
+          Solo las que parece que vuelven a salir
+        </Criterio>
+      )}
     </dl>
   );
 }

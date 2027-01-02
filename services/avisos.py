@@ -26,6 +26,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Any, Final, Literal, TypedDict, get_args
 
 from shared.dates import instante_de_plazo, plazo_presentacion
+from shared.estados import ESTADOS_CERRADOS
 from shared.numeric import FLOAT_REL_TOL_HISTORIAL, formatear_euros, values_equal
 
 if TYPE_CHECKING:
@@ -66,10 +67,8 @@ CATALOGO_AVISOS: Final[dict[str, str]] = {
     "cambio": "Cambio en el expediente",
 }
 
-#: Estados que la fuente usa para «no se adjudicó a nadie». `ANUL` es la
-#: anulación por el órgano; el desierto no tiene código propio en PLACSP y se
-#: detecta por el resultado, así que se acepta también por el campo de
-#: resultado cuando llega.
+#: `ANUL` es la anulación por el órgano. El desierto no tiene código propio en
+#: PLACSP: llega en el resultado, que es lo que mira :data:`SIN_ADJUDICAR`.
 _ESTADO_ANULADO = "ANUL"
 _ESTADO_ADJUDICADO = "ADJ"
 
@@ -83,6 +82,32 @@ class Aviso:
     titulo: str
     #: Segunda línea, cuando aporta. `None` si el titular ya lo dice todo.
     detalle: str | None = None
+
+
+_NADIE = "El órgano no adjudicó a nadie."
+#: El aviso de cada motivo de cierre sin adjudicar (``shared.dto.MotivoSinAdjudicar``).
+SIN_ADJUDICAR: Final[dict[str, Aviso]] = {
+    "desierto": Aviso("desierto", "Declarado desierto", _NADIE),
+    "desistimiento": Aviso("anulado", "El órgano desistió de contratar", _NADIE),
+    "renuncia": Aviso("anulado", "El órgano renunció a contratar", _NADIE),
+    "sin_adjudicar": Aviso("desierto", "Cerrado sin adjudicar", _NADIE),
+}
+
+
+def aviso_de_cierre(anterior: object, actual: object, resultado: object) -> Aviso | None:
+    """El aviso del cambio de estado que cierra un expediente sin adjudicarlo; ``None`` si no lo es.
+
+    Solo ese cambio: ``resultado`` es el de hoy, y lo lleva también el expediente que se
+    reabre después, o el que pasa de adjudicado a resuelto y ya se había contado.
+
+    shortcut: si se adjudicó y la renuncia llegó con el paso a resuelto, sale como un
+    cambio de estado cualquiera; guardar cuándo se supo cada resultado si lo echan en falta.
+    """
+    if str(anterior or "").upper() in ESTADOS_CERRADOS:
+        return None
+    if str(actual or "").upper() not in ESTADOS_CERRADOS:
+        return None
+    return SIN_ADJUDICAR.get(str(resultado or ""))
 
 
 def destino_por_organizacion(seguidores: Sequence[Seguidor]) -> dict[int, dict[str, object]]:
@@ -181,6 +206,9 @@ def clasificar_cambio(
     como pista, pero la decisión se toma comparando los valores, porque un
     campo puede estar listado como cambiado y haber vuelto a su valor anterior.
 
+    ``actual["resultado"]`` es por qué se cerró sin adjudicar (``MotivoSinAdjudicar``),
+    si la fuente lo dice: no es una columna del expediente, lo añade quien llama.
+
     El orden importa: **primero lo terminal** (anulado, desierto, adjudicado),
     porque un expediente que se anula normalmente cambia también de fecha y de
     importe, y avisar de «importe corregido» cuando lo que ha pasado es que se
@@ -191,23 +219,24 @@ def clasificar_cambio(
     estado_viejo = str(anterior.get("estado") or "").strip().upper()
 
     if estado_nuevo != estado_viejo:
+        # Antes que el estado, que en PLACSP es «resuelta» tanto si hubo ganador como si
+        # no. Solo cuando la fuente lo dice (`resultados_sin_adjudicar`), nunca deducido
+        # de «adjudicado sin adjudicatario», que también es un hueco de ingesta.
+        # Un SDA vivo (`db.sql_fragments.admite_empresas_sql`) no acaba aquí, ni desierto.
+        vivo = actual.get("admite_empresas")
+        resultado = None if vivo else actual.get("resultado")
+        if aviso := aviso_de_cierre(estado_viejo, estado_nuevo, resultado):
+            return aviso
         if estado_nuevo == _ESTADO_ANULADO:
             return Aviso("anulado", "Expediente anulado", "Ya no se puede presentar oferta.")
         if estado_nuevo == _ESTADO_ADJUDICADO:
-            if actual.get("admite_empresas"):  # Un SDA vivo (`db.sql_fragments`): no acaba aquí.
+            if vivo:
                 return Aviso(
                     "cambio",
                     "Ya hay empresas admitidas",
                     "Se puede entrar mientras dure el sistema dinámico.",
                 )
             return Aviso("adjudicado", "Expediente adjudicado")
-
-    # Desierto: no tiene código de estado propio en PLACSP. Llega por el
-    # resultado, y sólo se afirma cuando la fuente lo dice — nunca se deduce
-    # de «adjudicado sin adjudicatario», que también es un hueco de ingesta.
-    resultado = str(actual.get("resultado") or "").strip().lower()
-    if "desiert" in resultado and "desiert" not in str(anterior.get("resultado") or "").lower():
-        return Aviso("desierto", "Declarado desierto", "El órgano no adjudicó a nadie.")
 
     if aviso := _cambio_plazo(anterior.get("fecha_limite"), actual.get("fecha_limite")):
         return aviso

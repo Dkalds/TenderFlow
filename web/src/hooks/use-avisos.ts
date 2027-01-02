@@ -204,6 +204,7 @@ function cuerpoDe(regla: Regla, activa: boolean, organizationId: OrganizacionAct
     cierre_desde: regla.cierre_desde ?? null,
     cierre_hasta: regla.cierre_hasta ?? null,
     max_ofertas_esperadas: regla.max_ofertas_esperadas ?? null,
+    solo_relanzadas: regla.solo_relanzadas ?? false,
     ccaas: regla.ccaas ?? [],
     provincias: regla.provincias ?? [],
     cpvs: regla.cpvs ?? [],

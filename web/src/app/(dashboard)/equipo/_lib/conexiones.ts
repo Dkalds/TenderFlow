@@ -135,6 +135,7 @@ const AVISOS: Record<string, string> = {
   "pursuit.task_due": "Vence una tarea",
   "pursuit.cartera_vence": "Se acaba un contrato ganado",
   "licitacion.documento_nuevo": "Sale un documento nuevo",
+  "licitacion.relanzada": "Parece que vuelve a salir uno que quedó desierto o se anuló",
   "adjudicacion.detectada": "Se adjudica un concurso",
   "ficha.extraida": "Se lee un pliego",
   "watchlist_rule.matched": "Una alerta encuentra concursos",

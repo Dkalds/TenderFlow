@@ -156,6 +156,7 @@ class PlacspWatchedCompanyAwardsConnector:
             acotar_por_organo,
             parse_adjudicaciones,
             parse_entry_unfiltered,
+            parse_resultados_sin_adjudicar,
         )
 
         entry_elem, updated_str = raw.payload
@@ -185,7 +186,11 @@ class PlacspWatchedCompanyAwardsConnector:
         persisted_awards = [
             replace(adjudicacion, licitacion_id=persisted_id) for adjudicacion in adjudicaciones
         ]
-        return ParsedTender(licitacion=lic, adjudicaciones=persisted_awards)
+        return ParsedTender(
+            licitacion=lic,
+            adjudicaciones=persisted_awards,
+            sin_adjudicar=parse_resultados_sin_adjudicar(entry_elem, persisted_id),
+        )
 
     def clave_de_aviso(self, raw: RawNotice) -> str | None:
         """``id_externo`` del aviso, para reconocerlo en la DLQ si no parsea."""

@@ -84,6 +84,13 @@ CARPETA_EUSKADI_EN_URL_RE: Final[str] = "/anuncio_contratacion/(exp[^/]+)/"
 FUENTE_EUSKADI: Final[str] = "euskadi_rss"
 
 
+#: La central de contratación del Estado (Dirección General de Racionalización y
+#: Centralización de la Contratación). Cada compra de sus acuerdos marco y sistemas
+#: dinámicos sale en su perfil con un expediente propio (``CEA…``) y otra vez en el del
+#: organismo que la paga.
+ORGANO_CENTRAL_DE_CONTRATACION: Final[str] = "10000380072701"
+
+
 def es_fuente_placsp(fuente: str | None) -> bool:
     """``True`` para los dos carriles del feed principal: ``placsp`` y ``bulk_YYYYMM``."""
     valor = fuente or ""
