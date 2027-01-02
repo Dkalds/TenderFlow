@@ -23,16 +23,21 @@ class _GitHub:
         self.comentarios: list[str] = []
         #: Cómo acabó el paso `Migrar` en la pasada que se consulta.
         self.migrar = "failure"
+        #: Cómo se llama su job; dentro de otro workflow lleva delante el que lo llama.
+        self.job = "bd"
+        #: Título del aviso que dejó ese job.
+        self.aviso = ""
 
     def __call__(self, metodo: str, ruta: str, cuerpo: Mapping[str, object] | None) -> Any:
         if ruta.startswith("actions/runs/"):
             pasos = [{"name": "Migrar", "conclusion": self.migrar}]
             job = "failure" if self.migrar == "failure" else "success"
-            return {"jobs": [{"id": 7, "name": "bd", "conclusion": job, "steps": pasos}]}
+            return {"jobs": [{"id": 7, "name": self.job, "conclusion": job, "steps": pasos}]}
         if ruta.startswith("check-runs/7/"):
             return [
                 {"annotation_level": "failure", "title": "", "message": "exit code 1"},
                 {"annotation_level": "failure", "title": "Schema", "message": "v191 < v195"},
+                {"annotation_level": "warning", "title": self.aviso, "message": "aviso"},
             ]
         if metodo == "GET":
             return [i for i in self.issues if i["state"] == "open"]
@@ -96,6 +101,55 @@ def test_un_verde_que_no_corrio_el_paso_roto_no_cierra() -> None:
     gate.sincronizar(api, "Migrar", _run(2, "success"))
 
     assert [i["state"] for i in api.issues] == ["open"]
+
+
+def _entrega(api: _GitHub, *llamados: str) -> dict[str, Any]:
+    """Una entrega en verde que corre dentro los workflows ``llamados``."""
+    api.job = "Migrar / bd"
+    rutas = [{"path": f"o/r/.github/workflows/{w}@abc", "sha": "abc"} for w in llamados]
+    return {**_run(2, "success"), "referenced_workflows": rutas}
+
+
+def test_la_entrega_cierra_la_del_workflow_que_corre_dentro() -> None:
+    """`entrega.yml` llama a `migrate.yml`: si migra ella, lo que falló a mano ya está."""
+    api = _GitHub()
+    gate.sincronizar(api, "Migrar", _run(1, "failure"))
+
+    api.migrar = "success"
+    gate.sincronizar(api, "Entrega", _entrega(api, "deploy.yml", "healthcheck.yml"))
+
+    assert [i["state"] for i in api.issues] == ["closed"]
+    assert "https://x/2" in api.comentarios[0]
+
+
+def test_la_entrega_no_cierra_lo_que_no_corrio() -> None:
+    api = _GitHub()
+    gate.sincronizar(api, "Migrar", _run(1, "failure"))
+
+    api.migrar = "skipped"  # no había nada que migrar
+    gate.sincronizar(api, "Entrega", _entrega(api, "healthcheck.yml"))
+    api.migrar = "success"  # el paso se llama igual, pero es de otro workflow
+    gate.sincronizar(api, "Entrega", _entrega(api, "deploy.yml"))
+
+    assert [i["state"] for i in api.issues] == ["open"]
+
+
+def test_una_entrega_retirada_no_cierra_aunque_el_paso_acabe_en_verde() -> None:
+    """Deja de esperar porque entró otro commit, no porque hubiera hueco: no migró."""
+    api = _GitHub()
+    gate.sincronizar(api, "Migrar", _run(1, "failure"))
+
+    api.migrar = "success"
+    api.aviso = "Entrega retirada sin migrar"
+    gate.sincronizar(api, "Entrega", _entrega(api, "healthcheck.yml"))
+
+    assert [i["state"] for i in api.issues] == ["open"]
+
+
+def test_el_titulo_de_una_entrega_retirada_es_el_que_escriben_los_scripts() -> None:
+    for nombre in ("esperar_plano_de_datos.py", "entregas.py"):
+        fuente = (_WORKFLOWS.parents[1] / "scripts" / nombre).read_text(encoding="utf-8")
+        assert f'"{gate.RETIRADA} sin ' in fuente, nombre
 
 
 def test_un_rojo_sin_jobs_se_cierra_con_cualquier_verde() -> None:
