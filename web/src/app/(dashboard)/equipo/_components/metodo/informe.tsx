@@ -109,7 +109,7 @@ function Previa({ metodo, programacion }: { metodo: Metodo; programacion: Guarda
             : "Está apagado: no sale ninguno."}
         </p>
         {data ? (
-          <div className={cn("bg-card rounded-xl border p-5.5 transition-opacity", activo ? null : "opacity-60")}>
+          <div className={cn("rounded-xl border p-5.5", activo ? "bg-card" : "border-input border-dashed")}>
             <p className="font-display text-tf-title font-semibold">Tu semana</p>
             {data.vacio ? (
               <p className="text-tf-body text-muted-foreground mt-2 text-pretty">

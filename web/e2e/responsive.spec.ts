@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 import { SEED_LICITACION } from "./fixtures";
 
 /**
@@ -189,7 +189,10 @@ test.describe("Móvil (375×812)", () => {
     await page.goto("/radar");
     const superior = page.locator('[data-slot="barra-superior-movil"]');
     for (const nombre of [/^Notificaciones/, /^Buscar$/]) {
-      const caja = await superior.getByRole("button", { name: nombre }).boundingBox();
+      const boton = superior.getByRole("button", { name: nombre });
+      // `boundingBox()` no espera: mientras la página se revela, el botón está y no mide.
+      await expect(boton).toBeVisible();
+      const caja = await boton.boundingBox();
       expect(caja).not.toBeNull();
       expect(caja!.x + caja!.width).toBeLessThanOrEqual(MOVIL.width);
     }

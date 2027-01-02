@@ -101,7 +101,10 @@ no existe). Los detalles de cada contrato siguen en los tests de su ruta.
 
 El mismo caso en el navegador es un E2E de Playwright (`web/e2e/`). Los specs
 que escriben usan una cuenta desechable (`web/e2e/cuenta-desechable.ts`), no la
-del seed: comparten base con los specs que leen sus pantallas.
+del seed: comparten base con los specs que leen sus pantallas. Los demás importan
+`test` de `web/e2e/base.ts`, no de Playwright (lo vigila el lint). Con cualquiera de
+los dos, un test falla también si el navegador vio un error de JavaScript o un 5xx.
+Un test que solo pasa al reintentar no bloquea, pero CI lo deja anotado en el PR.
 
 ## Máquinas de estado (Hypothesis)
 
