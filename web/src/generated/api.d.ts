@@ -24049,6 +24049,8 @@ export interface components {
             nota?: string | null;
             /** Organization Id */
             organization_id: number | null;
+            /** Organo Contratacion */
+            organo_contratacion: string | null;
             /** Titulo */
             titulo: string | null;
             /** Visibility */
@@ -24278,6 +24280,8 @@ export interface components {
             motivo?: string | null;
             /** Organo Contratacion */
             organo_contratacion: string | null;
+            /** Primera Extraccion */
+            primera_extraccion: string | null;
             /** Titulo */
             titulo: string | null;
             /** Url */

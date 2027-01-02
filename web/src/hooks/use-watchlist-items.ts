@@ -15,25 +15,36 @@ import { ApiError, apiGet, apiMutate } from "@/lib/api-client";
 import { registrarEvento } from "@/lib/analytics";
 import type { Schemas, WatchlistFavoriteCreated, WatchlistFavoriteItem } from "@/lib/api-types";
 import { watchlistKeys } from "@/lib/query-keys";
+import { toast } from "@/lib/toast";
 
 // Del contrato OpenAPI (la ruta ya declara su DTO) — antes duplicado a mano.
 export type WatchlistItem = WatchlistFavoriteItem;
 
 const WATCHLIST_ITEMS_KEY = watchlistKeys.items;
 
+/**
+ * Lo que se ha dejado de seguir en esta visita. La baja borra la fila con su nota, así que
+ * volver a seguirlo —con «Deshacer» o con la estrella, desde cualquier pantalla— la repone.
+ * Cambiar de cuenta recarga la página y lo vacía.
+ */
+const quitados = new Map<string, WatchlistItem>();
+
 /** Build a placeholder item for optimistic inserts (enriched fields unknown yet). */
 function buildOptimisticItem(idExterno: string): WatchlistItem {
   return {
-    id: -Date.now(),
     id_externo: idExterno,
     created_at: new Date().toISOString(),
     organization_id: null,
     visibility: null,
     titulo: null,
+    organo_contratacion: null,
     importe: null,
     estado: null,
     fecha_publicacion: null,
     fecha_limite: null,
+    // Con su nota y sin esperar a la lista, si se acababa de quitar.
+    ...quitados.get(idExterno),
+    id: -Date.now(),
   };
 }
 
@@ -81,14 +92,44 @@ export function useWatchlistItems({ enabled = true }: { enabled?: boolean } = {}
   });
 }
 
+const avisoDeNota = (idExterno: string) => `nota-${idExterno}`;
+
+/**
+ * Seguida ya está: si solo falla la nota, el aviso la guarda a la vista. Se va al reponerla, al
+ * escribir otra, al dejar de seguirla o al cerrarlo.
+ */
+const reponerNota = (qc: QueryClient, idExterno: string, nota: string): Promise<unknown> =>
+  guardarNota(idExterno, nota).catch(() =>
+    toast.error("La sigues, pero no se pudo recuperar tu nota", {
+      id: avisoDeNota(idExterno),
+      description: nota,
+      descriptionClassName: "max-h-40 overflow-y-auto",
+      duration: Infinity,
+      closeButton: true,
+      action: {
+        label: "Reintentar",
+        onClick: (evento) => {
+          // Sonner lo cerraría al pulsar, con la nota dentro y sin saber si se guardó.
+          evento.preventDefault();
+          void reponerNota(qc, idExterno, nota).then(() => refrescarConLaUltima(qc));
+        },
+      },
+    }),
+  );
+
 export function useAddWatchlistItem() {
   const qc = useQueryClient();
   return useMutation<WatchlistFavoriteCreated, unknown, string>({
     mutationKey: WATCHLIST_ITEMS_KEY,
-    mutationFn: (idExterno: string) =>
-      apiMutate<WatchlistFavoriteCreated>("POST", "/api/v1/watchlist/items", {
+    mutationFn: async (idExterno: string) => {
+      const creado = await apiMutate<WatchlistFavoriteCreated>("POST", "/api/v1/watchlist/items", {
         id_externo: idExterno,
-      }),
+      });
+      const nota = quitados.get(idExterno)?.nota;
+      if (nota) await reponerNota(qc, idExterno, nota);
+      quitados.delete(idExterno);
+      return creado;
+    },
     onMutate: async (idExterno: string) => {
       await cancelAndSnapshot(qc);
       qc.setQueryData<WatchlistItem[]>(WATCHLIST_ITEMS_KEY, (old) => [buildOptimisticItem(idExterno), ...(old ?? [])]);
@@ -132,6 +173,10 @@ export function useRemoveWatchlistItem() {
       ),
     onMutate: async (idExterno: string) => {
       const previous = await cancelAndSnapshot(qc);
+      // Puede salir dos veces, la tuya y la que comparte alguien del equipo; con nota, la tuya.
+      const suyas = previous?.filter((item) => item.id_externo === idExterno) ?? [];
+      const quitado = suyas.find((item) => item.nota) ?? suyas[0];
+      if (quitado) quitados.set(idExterno, quitado);
       qc.setQueryData<WatchlistItem[]>(WATCHLIST_ITEMS_KEY, (old) =>
         (old ?? []).filter((item) => item.id_externo !== idExterno),
       );
@@ -145,7 +190,8 @@ export function useRemoveWatchlistItem() {
     },
     // La otra mitad del par: sin ella, "500 seguimientos" no dice si la lista
     // crece o si la gente entra y sale de las mismas licitaciones.
-    onSuccess: () => {
+    onSuccess: (_data, idExterno) => {
+      toast.dismiss(avisoDeNota(idExterno));
       registrarEvento("licitacion_seguida", { accion: "dejar_de_seguir" });
     },
     onSettled: () => refrescarConLaUltima(qc),
@@ -163,6 +209,17 @@ export interface NotaFavoritoInput {
 
 type NotaFavorito = Schemas["WatchlistNotaBody"];
 
+const guardarNota = (idExterno: string, nota: string | null) =>
+  apiMutate<NotaFavorito>(
+    "PUT",
+    // Mismo escape que el DELETE: los `id_externo` de PLACSP llevan barras.
+    `/api/v1/watchlist/items/${encodeURIComponent(idExterno)}/nota`,
+    { nota },
+  ).then((guardada) => {
+    toast.dismiss(avisoDeNota(idExterno));
+    return guardada;
+  });
+
 /**
  * Escribe o borra la nota **personal** de un favorito (CU-03, C6.6).
  *
@@ -174,13 +231,7 @@ type NotaFavorito = Schemas["WatchlistNotaBody"];
 export function useSetWatchlistNota() {
   const qc = useQueryClient();
   return useMutation<NotaFavorito, unknown, NotaFavoritoInput, MutationContext>({
-    mutationFn: ({ idExterno, nota }) =>
-      apiMutate<NotaFavorito>(
-        "PUT",
-        // Mismo escape que el DELETE: los `id_externo` de PLACSP llevan barras.
-        `/api/v1/watchlist/items/${encodeURIComponent(idExterno)}/nota`,
-        { nota: nota.trim() || null },
-      ),
+    mutationFn: ({ idExterno, nota }) => guardarNota(idExterno, nota.trim() || null),
     onMutate: async ({ idExterno, nota }) => {
       const previous = await cancelAndSnapshot(qc);
       qc.setQueryData<WatchlistItem[]>(WATCHLIST_ITEMS_KEY, (old) =>

@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
-import { apiResponde, pedidas, servir } from "@/test/respuesta-api";
+import { apiResponde, cuerpoEnviado, pedidas, servir } from "@/test/respuesta-api";
 
 const { toast, push, rol } = vi.hoisted(() => ({
   rol: { activo: "member" as string | undefined },
@@ -54,6 +54,20 @@ describe("useAccionesResultado", () => {
     action.onClick();
     await waitFor(() =>
       expect(pedidas(fetchMock)).toContain("DELETE /api/v1/radar/dismissals/EXP-1?organization_id=7"),
+    );
+  });
+
+  it("posponer manda el plazo, dice cuándo vuelve y se puede deshacer", async () => {
+    const { result } = montar();
+    await act(async () => void (await result.current.posponer(ITEM)));
+    expect(cuerpoEnviado(fetchMock)).toMatchObject({
+      id_externo: "EXP-1",
+      accion: "posponer",
+      dias: 7,
+    });
+    expect(toast).toHaveBeenCalledWith(
+      "Te lo recordamos en 7 días",
+      expect.objectContaining({ action: expect.objectContaining({ label: "Deshacer" }) }),
     );
   });
 

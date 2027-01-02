@@ -58,6 +58,7 @@ export function Toaster() {
       theme={resolvedTheme === "light" ? "light" : "dark"}
       position="bottom-right"
       icons={ICONOS}
+      toastOptions={{ closeButtonAriaLabel: "Cerrar el aviso" }}
       {...ABAJO}
     />
   );
