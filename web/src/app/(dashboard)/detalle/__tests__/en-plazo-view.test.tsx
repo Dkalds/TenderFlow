@@ -278,6 +278,38 @@ describe("EnPlazoView: filtrar", () => {
     expect(campo).toHaveValue("");
   });
 
+  it("lo que se niega y no entiende lo dice y se queda en el campo; lo demás se aplica", async () => {
+    const enUrl = pintar();
+    await titular(/^3 /);
+    const campo = campoDeFiltro();
+    campo.focus();
+    fireEvent.change(campo, { target: { value: "sin mantenimiento" } });
+    expect(screen.getByText("No entiendo:", { exact: false }).parentElement).toHaveTextContent("«sin mantenimiento»");
+    expect(screen.queryByRole("button", { name: /^Filtrar( ·|$)/ })).not.toBeInTheDocument();
+    fireEvent.submit(campo);
+    expect(campo).toHaveValue("sin mantenimiento");
+
+    fireEvent.change(campo, { target: { value: "Oracle sin mantenimiento" } });
+    fireEvent.submit(campo);
+    await enUrl("tecnologia=ORACLE");
+    await titular(/^1 licitación abierta de Oracle/);
+    expect(campo).toHaveValue("sin mantenimiento");
+    expect(campo).toHaveFocus();
+    expect(screen.getByText("No entiendo:", { exact: false })).toBeInTheDocument();
+    expect(pedidas(api, "/licitaciones/ids")).toEqual([]);
+  });
+
+  it("«sin importe» deja las que no lo publican", async () => {
+    const enUrl = pintar();
+    await titular(/^3 /);
+    const campo = campoDeFiltro();
+    fireEvent.change(campo, { target: { value: "sin importe" } });
+    fireEvent.submit(campo);
+    await titular(/^1 licitación abierta sin dato de importe/);
+    await enUrl("sin_importe=1");
+    expect(titulos()).toEqual([OFIMATICA]);
+  });
+
   it("lo que no reconoce lo busca el servidor, de una vez", async () => {
     pintar("?q=campus");
     await titular(/^2 licitaciones abiertas/);
@@ -613,6 +645,31 @@ describe("EnPlazoView: filtrar", () => {
     fireEvent.keyDown(hasta, { key: "Enter" });
     expect(hasta).toBeValid();
     await enUrl("cierre_hasta=2027-01-05");
+  });
+
+  it("el importe se escribe como se dice, y lo que no se entiende no borra el filtro", async () => {
+    const enUrl = pintar("?importe_min=200000");
+    await titular(/^1 /);
+    await pulsar("Menú de Importe, con filtro");
+    const menu = await screen.findByRole("dialog", { name: "Columna Importe" });
+    const desde = within(menu).getByLabelText("Desde");
+    fireEvent.change(desde, { target: { value: "mucho" } });
+    expect(desde).not.toHaveAccessibleDescription();
+    fireEvent.blur(desde);
+    expect(desde).toBeInvalid();
+    expect(desde).toHaveAccessibleDescription("Escribe 100000 o 100 mil");
+    expect(desde).toHaveValue("mucho");
+    await titular(/^1 /);
+
+    fireEvent.change(desde, { target: { value: "100 mil" } });
+    expect(desde).toBeValid();
+    expect(desde).not.toHaveAccessibleDescription();
+    fireEvent.blur(desde);
+    await enUrl("importe_min=100000");
+
+    fireEvent.change(desde, { target: { value: "" } });
+    fireEvent.blur(desde);
+    await enUrl("");
   });
 
   it("cerrar el menú aplica lo que se acaba de escribir", async () => {
@@ -1204,6 +1261,18 @@ describe("EnPlazoView: abiertas, cerradas o todas", () => {
     escribir("adjudicadas a Nadie");
     fireEvent.submit(campoDeFiltro());
     await enUrl("q=Nadie&adjudicatario=Uno,+S.L.&plazo=cerradas");
+  });
+
+  it("lo que no se entiende al llegar las cerradas vuelve al campo, y lo dice", async () => {
+    const enUrl = pintar();
+    await titular(/^3 /);
+    campoDeFiltro().focus();
+    fireEvent.change(campoDeFiltro(), { target: { value: "SAP cerradas sin mantenimiento" } });
+    fireEvent.submit(campoDeFiltro());
+    await enUrl("tecnologia=SAP&plazo=cerradas");
+    await waitFor(() => expect(campoDeFiltro()).toHaveValue("sin mantenimiento"));
+    expect(screen.getByText("No entiendo:", { exact: false })).toBeInTheDocument();
+    expect(campoDeFiltro()).toHaveFocus();
   });
 
   it("un órgano que solo tiene abiertas sigue siendo ese órgano al llegar las cerradas", async () => {

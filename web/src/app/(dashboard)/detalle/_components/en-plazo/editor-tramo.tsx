@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useId } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { atajosDe } from "../../_lib/en-plazo/atajos";
 import { ladoVacio, MAGNITUD } from "../../_lib/en-plazo/catalogo";
 import type { Unidad } from "../../_lib/en-plazo/columna";
 import { conSinDato, conTramo, diaDeNumero, diaNumero, pasa, type Magnitud } from "../../_lib/en-plazo/filtros";
+import { importeDicho } from "../../_lib/en-plazo/frase-cifras";
 import { minuscula } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { CAMPO_DE_MENU } from "./columnas";
@@ -47,20 +48,35 @@ function Extremo({
   // Ninguna abierta cierra antes de hoy: aplicarlo dejaría la lista vacía.
   const desdeHoy = ladoVacio(m, estado.plazo) === "antes de hoy";
   const primero = desdeHoy ? hoy : unidad === "dia" ? PRIMER_DIA : 0;
+  const [sinEntender, setSinEntender] = useState(false);
   // Al dejar de teclear: por tecla, «100000» eran seis filtros y seis pasos que deshacer.
-  const campo = useValorDiferido(valor, (v) => (v == null || v >= primero ? onCambiar(v) : undefined), 400);
+  const campo = useValorDiferido<number | null | undefined>(
+    valor,
+    (v) => {
+      // Lo que no se entiende no toca el filtro que hubiera: vaciarlo enseñaría más licitaciones, no menos.
+      setSinEntender(v === undefined);
+      if (v === null || (v !== undefined && v >= primero)) onCambiar(v);
+    },
+    400,
+  );
   const aplicar = () => campo.aplicarYa(campo.valor);
   // Cerrar el menú antes de que venza la espera no puede perder lo escrito.
   const alCerrar = useEffectEvent(aplicar);
   useEffect(() => () => alCerrar(), []);
+  const pasado = desdeHoy && campo.valor != null && campo.valor >= PRIMER_DIA && campo.valor < hoy;
+  const error = pasado
+    ? "Ese día ya pasó"
+    : sinEntender && campo.valor === undefined
+      ? "Escribe 100000 o 100 mil"
+      : null;
   const comunes = {
     id,
+    "aria-describedby": error ? `${id}-error` : undefined,
     onBlur: aplicar,
     onKeyDown: (event: React.KeyboardEvent) => {
       if (event.key === "Enter") aplicar();
     },
   };
-  const pasado = desdeHoy && campo.valor != null && campo.valor >= PRIMER_DIA && campo.valor < hoy;
   const numeros = NUMEROS[unidad];
   return (
     <div className="min-w-0 flex-1">
@@ -72,7 +88,8 @@ function Extremo({
         <InputImporte
           {...comunes}
           valor={campo.valor}
-          onCambiar={campo.cambiar}
+          leer={importeDicho}
+          onCambiar={(importe, texto) => campo.cambiar(importe ?? (texto.trim() ? undefined : null))}
           placeholder="€"
           className={CAMPO_DE_MENU}
         />
@@ -98,13 +115,12 @@ function Extremo({
           value={campo.valor == null ? "" : diaDeNumero(campo.valor)}
           onChange={(event) => campo.cambiar(diaNumero(event.target.value))}
           aria-invalid={pasado || undefined}
-          aria-describedby={pasado ? `${id}-pasado` : undefined}
           className={cn("aria-invalid:border-destructive", CAMPO_DE_MENU)}
         />
       )}
-      {pasado && (
-        <p id={`${id}-pasado`} className="text-tf-micro text-destructive mt-1">
-          Ese día ya pasó
+      {error && (
+        <p id={`${id}-error`} className="text-tf-micro text-destructive mt-1">
+          {error}
         </p>
       )}
     </div>
@@ -117,6 +133,7 @@ export function EditorTramo({ mesa, m, className }: { mesa: Mesa; m: Magnitud; c
   const tramo = estado.filtros.tramos[m];
   const [desde, hasta] = tramo;
   const sinDato = filas.filter((fila) => fila.medidas[m] == null && pasa(fila, filtros, m)).length;
+  const conservar = estado.filtros.conSinDato.includes(m);
 
   return (
     <div className={cn("space-y-3 px-1", className)}>
@@ -155,13 +172,11 @@ export function EditorTramo({ mesa, m, className }: { mesa: Mesa; m: Magnitud; c
           onCambiar={(v) => filtrar(conTramo(estado.filtros, m, [desde, v]))}
         />
       </div>
-      {sinDato > 0 && (desde != null || hasta != null) && (
+      {(sinDato > 0 || conservar) && (
         <label className="text-tf-meta flex cursor-pointer items-center gap-2">
-          <Checkbox
-            checked={estado.filtros.conSinDato.includes(m)}
-            onCheckedChange={(si) => filtrar(conSinDato(estado.filtros, m, si))}
-          />
-          Incluir también {formatNumber(sinDato)} {minuscula(MAGNITUD[m].vacio)}
+          <Checkbox checked={conservar} onCheckedChange={(si) => filtrar(conSinDato(estado.filtros, m, si))} />
+          {desde != null || hasta != null ? "Incluir también" : "Ver solo"} {formatNumber(sinDato)}{" "}
+          {minuscula(MAGNITUD[m].vacio)}
         </label>
       )}
     </div>

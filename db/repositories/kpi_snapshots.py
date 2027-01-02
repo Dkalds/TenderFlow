@@ -699,6 +699,21 @@ def olvidar(metrica: str) -> None:
         c.execute("DELETE FROM kpi_snapshots WHERE metrica = %s", (metrica,))
 
 
+def reescribir(fila: FilaOverview, *, computed_at: str) -> None:
+    """Cambia el valor de la métrica que guardó esa pasada, y conserva cuándo caduca.
+
+    Si entre tanto hubo otra, no toca nada: la suya es más nueva.
+    """
+    from db.database import connect
+
+    with connect() as c:
+        c.execute(
+            "UPDATE kpi_snapshots SET valor_text = %s "
+            "WHERE metrica = %s AND dimension = %s AND computed_at = %s",
+            (fila["valor_text"], fila["metrica"], fila["dimension"], computed_at),
+        )
+
+
 def _leer_con_forma[T](metrica: str, forma: TypeAdapter[T]) -> T | None:
     leido: tuple[str, T] | None = leer_con_fecha(metrica, forma)
     return None if leido is None else leido[1]

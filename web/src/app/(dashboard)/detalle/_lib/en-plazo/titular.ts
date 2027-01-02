@@ -17,6 +17,7 @@ import {
   esDimension,
   filtrada,
   SIN_DATO,
+  soloSinDato,
   type Corte,
   type Filtros,
   type Puesto,
@@ -123,8 +124,14 @@ export function tramoEnPalabras(m: Magnitud, tramo: Tramo, hoy: number, plazo: P
     const tope = sinTope ? null : hasta;
     return nada === "después de hoy" && desde === hoy && tope == null ? "hoy" : rango([desde, tope], hoy);
   }
+  // «Más de 2 años» empieza en 24,01.
+  const sinEl = desde != null && Math.round(desde * 100) % 100 === 1;
+  const suelo = sinEl ? Math.floor(desde) : desde;
   // Más del 100% no hay.
-  if (hasta == null) return unidad === "pct" && desde! >= 100 ? "100%" : `${cifra(desde!, unidad)} o más`;
+  if (hasta == null) {
+    if (unidad === "pct" && suelo! >= 100) return "100%";
+    return sinEl ? `más de ${cifra(suelo!, unidad)}` : `${cifra(suelo!, unidad)} o más`;
+  }
   // Lo que deja el reparto al arrastrar acaba en ,99: el siguiente ya no entra.
   const sinIncluir = Math.round(hasta * 100) % 100 === 99;
   const tope = cifra(sinIncluir ? Math.ceil(hasta) : hasta, unidad);
@@ -134,7 +141,8 @@ export function tramoEnPalabras(m: Magnitud, tramo: Tramo, hoy: number, plazo: P
   }
   if (unidad === "puntos") return `${desde} a ${hasta}`;
   if (desde === hasta) return tope;
-  return `entre ${unidad === "euros" ? euros(desde) : formatNumber(desde)} y ${sinIncluir ? "menos de " : ""}${tope}`;
+  const primero = unidad === "euros" ? euros(suelo!) : formatNumber(suelo!);
+  return `entre ${sinEl ? "más de " : ""}${primero} y ${sinIncluir ? "menos de " : ""}${tope}`;
 }
 
 /** La unión cuando solo queda una: «que cierra», «que no es», «publicada». */
@@ -150,7 +158,10 @@ const SE_EXPLICAN: readonly Unidad[] = ["lotes", "ofertas", "esperadas"];
 /** Un trozo suelto, sin la frase que lo explica: «Score 50 o más», «sin Cataluña», «con los pliegos leídos». */
 export const enCorto = ({ de, fuera, union, texto }: Trozo): string => {
   if (de === "q" || de === "etiqueta") return texto;
-  if (!esDimension(de)) return SE_EXPLICAN.includes(MAGNITUD[de].unidad) ? texto : `${NOMBRE_COLUMNA[de]} ${texto}`;
+  // Sin unión se entiende solo: «sin dato de importe».
+  if (!esDimension(de)) {
+    return !union || SE_EXPLICAN.includes(MAGNITUD[de].unidad) ? texto : `${NOMBRE_COLUMNA[de]} ${texto}`;
+  }
   // «Cataluña» ya dice de qué habla; «leídos», no.
   return `${fuera || !DIMENSION[de].seEscribe ? union : ""} ${texto}`.trim();
 };
@@ -243,6 +254,7 @@ export function trozos(
 ): Trozo[] {
   const frase = COLUMNAS.filter((de) => filtrada(filtros, de)).flatMap((de: Columna): Trozo[] => {
     if (esDimension(de)) return trozosDeValores(de, filtros, rotulo, comunidadDe);
+    if (soloSinDato(filtros, de)) return [{ de, union: "", texto: `sin dato de ${enFrase(de)}` }];
     const { vacio, union, unionConCerradas = union } = MAGNITUD[de];
     const tramo = tramoEnPalabras(de, filtros.tramos[de], hoy, plazo);
     const texto = filtros.conSinDato.includes(de) ? `${tramo}, o ${minuscula(vacio)}` : tramo;
