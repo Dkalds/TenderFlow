@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2027-01-02
 
-Revisión Alembic aplicada: `v244_certificados_ens`.
+Revisión Alembic aplicada: `v245_certificados_ens`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas

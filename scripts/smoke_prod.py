@@ -143,7 +143,7 @@ CHECKS: list[Check] = [
     ("health", "/api/v1/health/ready", _status_ok),
     ("overview", "/api/v1/analytics/overview", _positive("total_licitaciones")),
     ("resumen_hoy", "/api/v1/analytics/resumen/hoy", _positive("total_activas")),
-    ("licitaciones", "/api/v1/licitaciones?limit=1", _non_empty_list("items")),
+    ("licitaciones", "/api/v1/licitaciones/cursor?limit=1", _non_empty_list("items")),
     ("trends", "/api/v1/analytics/trends?group_by=month", _non_empty_list("series")),
     ("publico_sitemap", "/api/v1/publico/sitemap/resumen", _positive("total")),
     ("publico_hubs", "/api/v1/publico/hubs", _non_empty_lists("ccaa", "cpv")),

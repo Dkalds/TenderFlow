@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+import structlog
 from structlog.testing import capture_logs
 
 import db.webhooks as salida
@@ -145,6 +146,8 @@ def test_sin_tiempo_para_todas_cada_persona_tiene_su_turno(monkeypatch):
     monkeypatch.setattr(alertas, "matches_since", _lenta)
     monkeypatch.setattr(alertas, "time", reloj, raising=False)
     monkeypatch.setattr(alertas, "PRESUPUESTO_PASADA_S", 2, raising=False)
+    # `capture_logs` no ve un logger que otro test ya dejó cacheado.
+    monkeypatch.setattr(alertas, "log", structlog.get_logger())
 
     with capture_logs() as registro:
         assert alertas.check_rules_and_notify() == 0

@@ -90,9 +90,15 @@ export function empresasDichas(texto: string, donde: number, terminos: readonly 
   const empresas = terminos.filter(({ d }) => d === "adjudicatario");
   const detras = texto.slice(donde);
   const empiezan = lejos ? [...detras.matchAll(A_ALGO)] : [A_QUIEN.exec(detras)];
+  /** «Adjudicadas de apoyo… a»: entre medias queda algo que no se ha entendido. */
+  const deOtraCosa = lejos && !A_QUIEN.test(detras);
   for (const a of empiezan) {
-    const suyas = a ? lista(texto, donde + a.index + a[0].length, terminos, empresas) : [];
-    if (suyas.length) return suyas;
+    if (!a) continue;
+    const inicio = donde + a.index + a[0].length;
+    const suyas = lista(texto, inicio, terminos, empresas);
+    // «De apoyo a la gestión tributaria»: con un artículo que no es del nombre se habla de otra cosa.
+    const articulo = deOtraCosa && /^(?:la|los|las)\s+(?!empresas?\s)/.exec(texto.slice(inicio))?.[0];
+    if (suyas.length && (!articulo || suyas[0].nombre.startsWith(articulo))) return suyas;
   }
   return [];
 }

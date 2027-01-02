@@ -100,7 +100,6 @@ NO_ROTAN: Mapping[str, str] = {
     "SUPABASE_ACCESS_TOKEN": "opcional y de lectura de las copias; caduca solo",
     "VERCEL_TOKEN": "opcional y de lectura de la factura; caduca solo",
     "VERCEL_TEAM_ID": "identificador del equipo",
-    "MUDANZA_DATABASE_URL": "temporal: se borra al acabar la mudanza de región",
     "ALERTMANAGER_WEBHOOK_URL": "URL de destino de los avisos, no da acceso a datos",
     "SENTRY_DSN": "solo permite enviar errores, no leerlos",
     "PSCP_APP_TOKEN": "identifica la cuota en un portal de datos abiertos, no da acceso",

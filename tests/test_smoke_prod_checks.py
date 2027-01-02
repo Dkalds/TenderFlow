@@ -23,7 +23,7 @@ _PAYLOADS: dict[str, Any] = {
     "/api/v1/health/ready": {"status": "ok"},
     "/api/v1/analytics/overview": {"total_licitaciones": 10},
     "/api/v1/analytics/resumen/hoy": {"total_activas": 3},
-    "/api/v1/licitaciones?limit=1": {"items": [{"id": 1}]},
+    "/api/v1/licitaciones/cursor?limit=1": {"items": [{"id": 1}]},
     "/api/v1/analytics/trends?group_by=month": {"series": [{"periodo": "2026-08"}]},
     "/api/v1/publico/sitemap/resumen": {"total": 1200, "actualizado": "2026-08-28"},
     "/api/v1/publico/hubs": {"ccaa": [{"slug": "madrid"}], "cpv": [{"codigo": "72"}]},

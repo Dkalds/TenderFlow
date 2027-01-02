@@ -136,7 +136,8 @@ async def con_cupo_tras_la_cache(
     """El cupo de un router de rutas con ``cache_response``: solo para lo que se calcula.
 
     ``async`` por lo mismo que ``techo_sentencia_analitica``: comparte contexto con la ruta.
+    Sin texto no reserva nada, y así la caché puede recalcular en segundo plano.
     """
-    reservar_antes_de_calcular(
-        partial(cupo_de_busqueda, request, ctx, request.query_params.get("q"))
-    )
+    texto = request.query_params.get("q")
+    if texto and texto.strip():
+        reservar_antes_de_calcular(partial(cupo_de_busqueda, request, ctx, texto))

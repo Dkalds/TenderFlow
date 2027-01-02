@@ -12,6 +12,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
@@ -430,6 +431,28 @@ def test_una_entrega_superada_ni_se_ensaya_ni_se_migra() -> None:
     assert MIGRATE[True]["workflow_call"]["outputs"]["superada"]["value"] == (
         "${{ jobs.ensayo.outputs.superada || jobs.migrate.outputs.superada }}"
     )
+
+
+@pytest.mark.parametrize(
+    "paso",
+    [p for p in MIGRATE["jobs"]["ensayo"]["steps"] if "python scripts/" in p.get("run", "")],
+    ids=lambda p: p["name"],
+)
+def test_los_scripts_del_ensayo_arrancan_con_el_entorno_de_su_paso(
+    paso: dict[str, Any], tmp_path: Path
+) -> None:
+    """Uno que importe la configuración sin `ENV` muere al arrancar, y nada se migra."""
+    (script,) = re.findall(r"python (scripts/\w+\.py)", paso["run"])
+    entorno = {k: v for k, v in paso["env"].items() if "${{" not in v}
+    # Desde otra carpeta: el `.env` de quien lo lanza taparía lo que falta.
+    r = subprocess.run(
+        [sys.executable, str(WORKFLOWS.parents[1] / script), "--help"],
+        env={"PATH": os.environ["PATH"], **entorno},
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode == 0, r.stderr
 
 
 @pytest.mark.parametrize("job", ["ensayo", "migrate"])
