@@ -49,6 +49,7 @@ from db.repositories.watchlist_rules import (
     listar_matches,
     margen_al_publicarse,
     matches_pendientes,
+    ofertas_esperadas_hasta,
     pausar_reglas_de_usuario,
     plazo_vigente,
     reglas_que_recibe,
@@ -60,6 +61,7 @@ from db.sql_fragments import (
     exclude_duplicados_presentacion_sql,
     fold_expr,
     iso_guard,
+    normaliza_codigo,
     palabras_de_organo,
 )
 from db.terminos_busqueda import a_core, casa_con_todos_sql, es_literal, plegar, terminos_de
@@ -70,7 +72,11 @@ from shared.dates import fecha_de_plazo, hoy_peninsular, instante_de_plazo, inst
 from shared.dto import OrganizationSettings, RadarBanda
 from shared.estados import abierta_core
 from shared.geo import PROVINCIAS
-from shared.procedimientos import codigo_tipo_contrato, textos_de_tipo_contrato
+from shared.procedimientos import (
+    NEGOCIADO_SIN_PUBLICIDAD,
+    codigo_tipo_contrato,
+    textos_de_tipo_contrato,
+)
 from shared.types import JsonDict
 
 log = get_logger(__name__)
@@ -164,6 +170,8 @@ class WatchlistRule(BaseModel):
     excluir_organos: list[str] = Field(default_factory=list)
     excluir_cpvs: list[str] = Field(default_factory=list)
     webhook_id: int | None = None
+    #: «Poca competencia»: cuántas ofertas se esperan como mucho, según la ficha (v245).
+    max_ofertas_esperadas: int | None = None
 
     @field_validator(
         "ccaas",
@@ -249,6 +257,11 @@ def comprobar_criterios(rule: WatchlistRule) -> None:
         raise ValueError("El importe máximo no puede ser menor que el mínimo.")
     if rule.cierre_desde and rule.cierre_hasta and rule.cierre_desde > rule.cierre_hasta:
         raise ValueError("El cierre no puede acabar antes de empezar.")
+    if (
+        rule.max_ofertas_esperadas is not None
+        and normaliza_codigo(rule.procedimiento or "") == NEGOCIADO_SIN_PUBLICIDAD
+    ):
+        raise ValueError("De un negociado sin publicidad no se sabe cuántas ofertas esperar.")
 
 
 def _valores(rule: WatchlistRule) -> ValoresRegla:
@@ -279,6 +292,7 @@ def _valores(rule: WatchlistRule) -> ValoresRegla:
         excluir_organos=list(rule.excluir_organos) or None,
         excluir_cpvs=list(rule.excluir_cpvs) or None,
         webhook_id=rule.webhook_id,
+        max_ofertas_esperadas=rule.max_ofertas_esperadas,
     )
 
 
@@ -709,7 +723,8 @@ def clausulas_criterios(rule: WatchlistRule, *, hoy_iso: str | None = None) -> l
     Aplica TODOS los criterios: keyword (todas sus palabras), cpv (prefijo),
     min_importe (>=), ccaa (=), tecnología (código dentro del CSV), órgano (plegado),
     procedimiento, tipo de contrato, plazo mínimo (abierta y con plazo), importe
-    máximo, provincia y ventana de cierre (:func:`_clausula_ambito`) y —vía el
+    máximo, provincia y ventana de cierre (:func:`_clausula_ambito`), ofertas esperadas
+    (:func:`db.repositories.watchlist_rules.ofertas_esperadas_hasta`) y —vía el
     universo puntuable— banda mínima del Radar. El CPV deja de ser un control
     muerto.
 
@@ -794,6 +809,8 @@ def clausulas_criterios(rule: WatchlistRule, *, hoy_iso: str | None = None) -> l
         clauses.append(dia >= rule.cierre_desde.isoformat())
     if rule.cierre_hasta:
         clauses.append(dia <= rule.cierre_hasta.isoformat())
+    if rule.max_ofertas_esperadas is not None:
+        clauses.append(ofertas_esperadas_hasta(rule.max_ofertas_esperadas))
     if rule.banda_min:
         clauses.extend(_clausulas_universo_puntuable(hoy_iso))
     return clauses
@@ -940,6 +957,7 @@ def _criterios_con_nombre(rule: WatchlistRule) -> dict[str, str]:
         "cierre_hasta": "Cierre hasta",
         "plazo_min_dias": "Margen mínimo (días)",
         "banda_min": "Banda mínima del Radar",
+        "max_ofertas_esperadas": "Ofertas esperadas, como mucho",
         "excluir_organos": "Órganos excluidos",
         "excluir_cpvs": "CPV excluidos",
     }
@@ -1233,6 +1251,7 @@ def clave_predicado_regla(rule: WatchlistRule) -> tuple[object, ...]:
         rule.provincias_efectivas,
         rule.cierre_desde,
         rule.cierre_hasta,
+        rule.max_ofertas_esperadas,
     )
 
 

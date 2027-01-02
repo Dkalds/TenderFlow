@@ -71,6 +71,7 @@ _CON_DATOS = frozenset(
         "licitaciones",
         "licitaciones_id_anterior",
         "lotes",
+        "ofertas_esperadas",
         "organo_adscripcion",
         "organo_aliases",
         "organos",

@@ -1372,7 +1372,15 @@ describe("EnPlazoView: cuando no hay lista", () => {
     expect(screen.queryByRole("link", { name: "Avísame cuando salga una" })).not.toBeInTheDocument();
   });
 
-  it.each(["sin_tecnologia=SAP", "fecha_desde=2026-12-31&tecnologia=ORACLE"])(
+  it("el aviso se lleva la poca competencia", async () => {
+    pintar("?tecnologia=ORACLE&esperadas_max=1");
+    expect(await screen.findByRole("link", { name: "Avísame cuando salga una" })).toHaveAttribute(
+      "href",
+      `/mi-watchlist?prefill=${encodeURIComponent(JSON.stringify({ tecnologia: "ORACLE", ofertas_max: "1" }))}`,
+    );
+  });
+
+  it.each(["sin_tecnologia=SAP", "fecha_desde=2026-12-31&tecnologia=ORACLE", "procedimiento=3&esperadas_max=1"])(
     "no ofrece un aviso que no sabría guardar «%s»",
     async (filtro) => {
       pintar(`?ccaa=Cataluña&${filtro}`);

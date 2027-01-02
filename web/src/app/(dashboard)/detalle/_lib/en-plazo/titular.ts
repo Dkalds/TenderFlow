@@ -85,6 +85,7 @@ const UNIDADES: Readonly<Record<Exclude<Unidad, "dia" | "euros">, readonly [stri
   meses: [" mes", " meses"],
   lotes: [" lote", " lotes"],
   ofertas: [" oferta", " ofertas"],
+  esperadas: [" oferta esperada", " ofertas esperadas"],
 };
 
 /** Una cifra con su unidad: «12 meses», «7,5%», «100 mil €». Tal cual: redondear un filtro diría otra cosa. */
@@ -144,7 +145,7 @@ export const enSingular = (union: string): string =>
     .replace(/^(publicada|llegada|adjudicada)s/, "$1");
 
 /** Las cuentas que se dicen con lo que cuentan: «2 lotes o más». */
-const SE_EXPLICAN: readonly Unidad[] = ["lotes", "ofertas"];
+const SE_EXPLICAN: readonly Unidad[] = ["lotes", "ofertas", "esperadas"];
 
 /** Un trozo suelto, sin la frase que lo explica: «Score 50 o más», «sin Cataluña», «con los pliegos leídos». */
 export const enCorto = ({ de, fuera, union, texto }: Trozo): string => {

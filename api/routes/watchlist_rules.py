@@ -182,6 +182,13 @@ class WatchlistRuleBody(BaseModel):
         ge=1,
         description="Webhook concreto de la organización (p.ej. canal de Slack/Teams) al que enrutar esta regla compartida.",
     )
+    max_ofertas_esperadas: int | None = Field(
+        default=None,
+        ge=1,
+        le=20,
+        description="Ofertas que se esperan como mucho, según `/competencia-esperada`. Sin "
+        "estimación —poca muestra o negociado sin publicidad— la licitación no casa.",
+    )
 
     @model_validator(mode="after")
     def _criterios_posibles(self) -> Self:
@@ -280,6 +287,7 @@ def _rules_with_counts(user_id: int, organization_id: int) -> list[WatchlistRule
             excluir_organos=list(r.get("excluir_organos") or []),
             excluir_cpvs=list(r.get("excluir_cpvs") or []),
             webhook_id=r.get("webhook_id"),
+            max_ofertas_esperadas=r.get("max_ofertas_esperadas"),
         )
         for r in rows_raw
     ]

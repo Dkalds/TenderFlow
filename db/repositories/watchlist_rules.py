@@ -55,6 +55,7 @@ from db.sql_fragments import (
     param_instante_sql,
     plazo_vivo_sql,
 )
+from db.terminos_busqueda import a_core
 from observability.logging import get_logger
 from shared.types import JsonDict
 
@@ -95,6 +96,15 @@ def margen_al_publicarse(dias: int) -> Clausula:
         " >= make_interval(days => :wr_dias)"
         f" AND COALESCE(({instante_plazo_sql(limite)}) > ({instante_plazo_sql(publicacion)}), TRUE)"
     ).bindparams(wr_dias=dias)
+
+
+def ofertas_esperadas_hasta(maximo: int) -> Clausula:
+    """Se esperan ``maximo`` ofertas o menos. Sin estimación no casa: no se sabe cuántas."""
+    return a_core(
+        "EXISTS (SELECT 1 FROM ofertas_esperadas e "
+        "WHERE e.licitacion_id = licitaciones.id_externo AND e.estimacion <= %s)",
+        [maximo],
+    )
 
 
 def evaluar_criterios(
@@ -363,7 +373,8 @@ _RULE_COLS = (
     "frequency, active, last_notified_at, email, organization_id, visibility, "
     "tecnologia, organo, procedimiento, tipo_contrato, banda_min, plazo_min_dias, "
     "max_importe, provincia, cierre_desde, cierre_hasta, "
-    "ccaas, provincias, cpvs, tecnologias, excluir_organos, excluir_cpvs, webhook_id"
+    "ccaas, provincias, cpvs, tecnologias, excluir_organos, excluir_cpvs, webhook_id, "
+    "max_ofertas_esperadas"
 )
 
 #: Mismo SELECT sin las columnas de la revisión v47/v64. Existe para bases sin
@@ -601,6 +612,7 @@ class ValoresRegla(TypedDict):
     excluir_organos: list[str] | None
     excluir_cpvs: list[str] | None
     webhook_id: int | None
+    max_ofertas_esperadas: int | None
 
 
 #: Proyección de una regla para el modelo de dominio. Una sola constante para
@@ -612,7 +624,8 @@ _COLS_REGLA = (
     "organization_id, visibility, tecnologia, organo, procedimiento, "
     "tipo_contrato, banda_min, plazo_min_dias, "
     "max_importe, provincia, cierre_desde, cierre_hasta, "
-    "ccaas, provincias, cpvs, tecnologias, excluir_organos, excluir_cpvs, webhook_id"
+    "ccaas, provincias, cpvs, tecnologias, excluir_organos, excluir_cpvs, webhook_id, "
+    "max_ofertas_esperadas"
 )
 
 
@@ -652,6 +665,7 @@ class FilaRegla(TypedDict):
     excluir_organos: list[str] | None
     excluir_cpvs: list[str] | None
     webhook_id: int | None
+    max_ofertas_esperadas: int | None
 
 
 #: Columnas que reescribe ``actualizar_regla``, en el orden de :func:`_valores_set`.
@@ -681,6 +695,7 @@ _CAMPOS_SET: tuple[str, ...] = (
     "excluir_organos",
     "excluir_cpvs",
     "webhook_id",
+    "max_ofertas_esperadas",
 )
 _SETS_REGLA = ", ".join(f"{campo} = %s" for campo in _CAMPOS_SET)
 
@@ -718,6 +733,7 @@ def _valores_set(valores: ValoresRegla) -> tuple[object, ...]:
         valores["excluir_organos"],
         valores["excluir_cpvs"],
         valores["webhook_id"],
+        valores["max_ofertas_esperadas"],
     )
 
 
@@ -728,11 +744,13 @@ _INSERT_REGLA = (
     " tecnologia, organo, organo_norm, procedimiento, tipo_contrato, "
     " banda_min, plazo_min_dias, max_importe, provincia, "
     " cierre_desde, cierre_hasta, "
-    " ccaas, provincias, cpvs, tecnologias, excluir_organos, excluir_cpvs, webhook_id, email) "
+    " ccaas, provincias, cpvs, tecnologias, excluir_organos, excluir_cpvs, webhook_id, "
+    " max_ofertas_esperadas, email) "
     # La columna ``user_key`` sigue escribiéndose, derivada del ``user_id``
     # (v181): la leen el enlace de baja y el payload de ``watchlist_rule.matched``.
     "VALUES (clave_legada_de_usuario(%s), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
-    "        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id"
+    "        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+    "RETURNING id"
 )
 
 
@@ -783,6 +801,7 @@ def _insertar_en(
             valores["excluir_organos"],
             valores["excluir_cpvs"],
             valores["webhook_id"],
+            valores["max_ofertas_esperadas"],
             email,
         ),
     ).fetchone()
