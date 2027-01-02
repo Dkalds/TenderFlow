@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2027-01-02
 
-Revisión Alembic aplicada: `v244_ofertas_esperadas`.
+Revisión Alembic aplicada: `v244_derivar_ml_por_lote`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -29,11 +29,11 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Empresas y mercado | 5 | 31 | 10 |
 | Organizaciones y oportunidades | 21 | 212 | 38 |
 | Identidad, acceso y auditoría | 17 | 122 | 22 |
-| Seguimiento y notificaciones | 14 | 174 | 44 |
+| Seguimiento y notificaciones | 14 | 173 | 44 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
-| Otras | 37 | 313 | 49 |
-| **Total** | **130** | **1252** | **268** |
+| Otras | 36 | 309 | 49 |
+| **Total** | **129** | **1247** | **268** |
 
 ## Licitaciones y fuente
 
@@ -1505,7 +1505,6 @@ Claves: `PRIMARY KEY (rule_id, user_id)`
 | `excluir_organos` | `ARRAY` | sí |
 | `excluir_cpvs` | `ARRAY` | sí |
 | `webhook_id` | `integer` | sí |
-| `max_ofertas_esperadas` | `integer` | sí |
 
 Claves: `PRIMARY KEY (id)`
 
@@ -2225,17 +2224,6 @@ Claves: `PRIMARY KEY (version, licitacion_id)`
 Claves: `PRIMARY KEY (id)`
 
 Índices: `idx_notif_pref_uniq` (único)
-
-### `ofertas_esperadas`
-
-| Columna | Tipo | Nulo |
-|---|---|---|
-| `licitacion_id` | `text` | no |
-| `estimacion` | `integer` | no |
-| `detalle` | `jsonb` | no |
-| `calculado_en` | `timestamp with time zone` | no |
-
-Claves: `PRIMARY KEY (licitacion_id)`
 
 ### `organo_adscripcion`
 
