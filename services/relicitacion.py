@@ -138,7 +138,8 @@ def grupo_de(datos: DatosProrroga, fin: date, origen: str | None = None) -> Grup
             return "sin_dato"
     # Redondeado: en días, 24 meses exactos son 23,98 y un 0,6 justo cambiaría de grupo.
     pendiente = round(cociente - 1 - movido / duracion, 2)
-    if pendiente < 0.15:
+    # Sin nada por encima de la base no hay prórroga, aunque acabe antes de su duración.
+    if cociente <= 1 or pendiente < 0.15:
         return "ninguna"
     if pendiente <= 0.6:
         return "parcial"
@@ -326,10 +327,13 @@ def calcular_tabla() -> TablaRelicitacion:
         margen = _margen_de(margenes, pareja.contrato["cpv"], pareja.grupo)
         fechas = _fechas(pareja.fin, margen) if margen is not None else None
         sigue_abierto = fechas is not None and fechas[2] >= hoy
+        limite = fecha_de_plazo(pareja.siguiente["fecha_limite"])
+        # En un SDA se entra mientras dura: su plazo pasado era solo el de la primera fase.
+        if pareja.siguiente["sistema_contratacion"] == "sda" and limite and limite < hoy:
+            limite = None
         if sigue_abierto or pareja.siguiente["publicacion"] >= hoy - _ANTICIPACION:
             publicados[pareja.contrato["licitacion_id"]] = ConcursoPublicado(
-                licitacion_id=pareja.siguiente["licitacion_id"],
-                limite=fecha_de_plazo(pareja.siguiente["fecha_limite"]),
+                licitacion_id=pareja.siguiente["licitacion_id"], limite=limite
             )
     return TablaRelicitacion(
         margenes=margenes,
@@ -342,6 +346,8 @@ def calcular_tabla() -> TablaRelicitacion:
 
 #: Vale una semana: el patrón no cambia de un día a otro y, sin tabla, los contratos en
 #: prórroga saldrían de la Agenda y de las cifras de Cartera al pararse la ingesta.
+#: shortcut: si en una pasada falla solo esta pieza, lo guardado se borra y no hay tabla
+#: hasta la siguiente; conservar la anterior si ``precalculo_fallido`` la nombra a menudo.
 RELICITACION: Precalculo[TablaRelicitacion] = Precalculo(
     "relicitacion_v1", TypeAdapter(TablaRelicitacion), calcular_tabla, caduca_s=7 * 86_400
 )

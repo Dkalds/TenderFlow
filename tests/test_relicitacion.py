@@ -74,6 +74,11 @@ def test_una_fecha_puesta_a_mano_se_descuenta_igual() -> None:
     assert grupo_de(_datos(), date(2028, 1, 1), "manual") == "parcial"
 
 
+def test_acabar_antes_de_su_duracion_no_es_tener_prorroga() -> None:
+    """El importe no cuenta ninguna, y la ficha diría «Admite prórroga»."""
+    assert grupo_de(_datos(valor_estimado=100_000.0), date(2026, 1, 1)) == "ninguna"
+
+
 def test_si_la_prorroga_esta_dentro_de_la_duracion_publicada_no_se_sabe_lo_que_queda() -> None:
     """La fuente alargó la duración: el fin coincide con ella y el cociente ya no dice nada."""
     assert grupo_de(_datos(), FIN, "prorroga") == "sin_dato"
@@ -294,6 +299,18 @@ def test_guarda_los_vigentes_cuyo_concurso_ya_ha_salido(calcular: Any) -> None:
         "1-A": ConcursoPublicado(licitacion_id="1-B", limite=date(2027, 1, 1)),
         "2-A": ConcursoPublicado(licitacion_id="2-B", limite=date(2026, 11, 30)),
     }
+
+
+@pytest.mark.parametrize(
+    ("sistema", "limite", "se_guarda"),
+    [("sda", AYER, None), ("sda", MANANA, MANANA), ("marco", AYER, AYER)],
+)
+def test_un_sda_no_cierra_con_el_plazo_de_su_primera_fase(
+    calcular: Any, sistema: str, limite: date, se_guarda: date | None
+) -> None:
+    contrato, siguiente = _pareja(1, -2, fin=date(2027, 2, 1))
+    siguiente.update(sistema_contratacion=sistema, fecha_limite=limite.isoformat())
+    assert calcular([contrato, siguiente]).publicados["1-A"].limite == se_guarda
 
 
 def test_el_plazo_es_el_dia_peninsular_del_cierre(calcular: Any) -> None:
