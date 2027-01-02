@@ -92,16 +92,16 @@ function TablaLote({
 }: {
   lote: Lote;
   confirmando: boolean;
-  onConfirmarFila: (fila: FilaActaRef) => void;
+  onConfirmarFila?: (fila: FilaActaRef) => void;
   onVerPagina: (cita: EvidenceRef) => void;
 }) {
   const columnas = columnasDe(lote.filas);
-  const preguntar = !lote.fila_propia_confirmada;
+  const preguntar = onConfirmarFila && !lote.fila_propia_confirmada;
   // Sin adjudicatario publicado que case con una fila, la de más puntos no es
   // «la ganadora»: es lo único que se sabe, y se dice así.
   const ganadora = lote.ganadora_es_mayor_puntuacion ? "la de mayor puntuación" : "la ganadora";
   const confirmar = (fila: Fila) =>
-    onConfirmarFila({ lote_numero: lote.lote_numero, licitador_normalizado: fila.licitador_normalizado });
+    onConfirmarFila?.({ lote_numero: lote.lote_numero, licitador_normalizado: fila.licitador_normalizado });
 
   return (
     <div>
@@ -246,7 +246,7 @@ function TablaLote({
             );
           })}
         </p>
-      ) : lote.fila_propia == null && lote.fila_ganadora != null ? (
+      ) : preguntar && lote.fila_propia == null && lote.fila_ganadora != null ? (
         <p className="text-tf-meta text-muted-foreground mt-1.5">
           Marca tu empresa para ver qué puntos te separan de {ganadora}.
         </p>
@@ -263,7 +263,8 @@ export function PuntuacionesActa({
 }: {
   pursuit: Pursuit;
   puntuaciones: Puntuaciones;
-  onConfirmarFila: (fila: FilaActaRef) => void;
+  /** Sin ella, las puntuaciones solo se leen. */
+  onConfirmarFila?: (fila: FilaActaRef) => void;
   confirmando?: boolean;
 }) {
   const [paginaAbierta, setPaginaAbierta] = useState<EvidenceRef | null>(null);

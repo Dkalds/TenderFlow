@@ -10,6 +10,7 @@ import type { AccionesFila } from "./agenda-accion";
 
 export function accionesDe(agenda: Agenda, item: PipelineAgendaItem, onEditarAccion: () => void): AccionesFila {
   return {
+    editable: agenda.editable,
     onAbrir: () => agenda.abrir(item),
     onSeguir: () => void agenda.seguir(item),
     onDescartar: () => agenda.descartar(item),

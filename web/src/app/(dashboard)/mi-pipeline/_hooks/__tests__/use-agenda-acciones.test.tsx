@@ -31,8 +31,10 @@ const {
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 vi.mock("@/lib/toast", () => ({ toast }));
+const rol = vi.hoisted(() => ({ activo: "member" }));
 vi.mock("@/hooks/use-organization", () => ({
   useOrganizationStore: (selector: (s: unknown) => unknown) => selector({ setActiveOrganizationId }),
+  useRolActivo: () => rol.activo,
 }));
 vi.mock("@/hooks/use-radar", () => ({
   useDismissRadarTender: () => ({ mutate: dismissMutate }),
@@ -120,6 +122,22 @@ describe("useAgendaAcciones", () => {
     act(() => result.current.abrir(fila));
     expect(router.push).toHaveBeenCalledWith(destino);
     expect(createPursuit).not.toHaveBeenCalled();
+  });
+
+  it("abrir una renovación sin oportunidad la anticipa; con el rol de solo lectura enseña su ficha", async () => {
+    createPursuit.mockResolvedValue({ id: 42, organization_id: 3 });
+    const renovacion = item({ kind: "renovacion", pursuit_id: null, licitacion_id: "REN-1" });
+
+    const escribe = montar();
+    await act(async () => escribe.current.abrir(renovacion));
+    expect(createPursuit).toHaveBeenCalledTimes(1);
+
+    rol.activo = "viewer";
+    const lee = montar();
+    rol.activo = "member";
+    await act(async () => lee.current.abrir(renovacion));
+    expect(createPursuit).toHaveBeenCalledTimes(1);
+    expect(new URLSearchParams(window.location.search).get("ver")).toBe("REN-1");
   });
 
   it("completar la tarea la marca hecha, y el aviso la deshace a pendiente", () => {

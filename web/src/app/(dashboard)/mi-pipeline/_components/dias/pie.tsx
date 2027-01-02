@@ -20,7 +20,7 @@ export function Pie({ agenda }: { agenda: Agenda }) {
         </span>
       )}
       <EnlaceIr href="/oportunidades?vista=cartera">Todos tus contratos</EnlaceIr>
-      {agenda.sinReglas && <EnlaceIr href="/mi-watchlist">Crea tu primera regla</EnlaceIr>}
+      {agenda.editable && agenda.sinReglas && <EnlaceIr href="/mi-watchlist">Crea tu primera regla</EnlaceIr>}
       <div className="flex flex-wrap gap-2 md:ml-auto">
         {conteos.triaje > 0 && (
           <Button type="button" variant="outline" size="sm" onClick={() => agenda.setCarril("triaje")}>

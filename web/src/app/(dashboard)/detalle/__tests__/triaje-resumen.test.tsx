@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   recuperar: vi.fn(),
   crear: vi.fn(),
   fetchWithAuth: vi.fn(),
+  puedeEscribir: true,
 }));
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
@@ -25,6 +26,7 @@ vi.mock("@/hooks/use-organization", () => ({
     selector({ setActiveOrganizationId: h.activarOrganizacion }),
   useActiveOrganizationId: () => 7,
   organizacionResuelta: (id: unknown) => id !== undefined,
+  usePuedeEscribir: () => h.puedeEscribir,
 }));
 vi.mock("@/hooks/use-radar", () => ({
   useDismissRadarTender: () => ({ mutate: h.descartar, isPending: false }),
@@ -50,6 +52,7 @@ async function conPuntuacion() {
 const pulsar = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 beforeEach(() => {
+  h.puedeEscribir = true;
   h.crear.mockResolvedValue({ id: 42, organization_id: 3 });
   h.fetchWithAuth.mockResolvedValue({
     opportunities: [{ id_externo: "EXP-1", score: 81, band: "Caliente", desglose: DESGLOSE }],
@@ -74,6 +77,12 @@ it("no escribe nada al montarse: la acción la confirma un botón", async () => 
   expect(String(h.fetchWithAuth.mock.calls[0][0])).toBe("/api/v1/analytics/scoring?ids=EXP-1&organization_id=7");
   expect(h.crear).not.toHaveBeenCalled();
   expect(h.descartar).not.toHaveBeenCalled();
+});
+
+it("con el rol de solo lectura no sale: no hay nada que pueda decidir", () => {
+  h.puedeEscribir = false;
+  montar("interesa");
+  expect(screen.queryByText("Desde tu resumen diario")).toBeNull();
 });
 
 it("«Abrir oportunidad» sella score, banda y desglose, y lleva a la oportunidad", async () => {

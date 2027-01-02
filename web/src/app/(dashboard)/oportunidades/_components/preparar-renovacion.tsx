@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { usePrepararRenovacion } from "@/hooks/use-cartera";
+import { useRolActivo } from "@/hooks/use-organization";
 import { ApiError } from "@/lib/api-client";
 import { getErrorMessage } from "@/lib/query-feedback";
 
@@ -35,6 +36,7 @@ export function PrepararRenovacion({
   const [expediente, setExpediente] = React.useState("");
   const preparar = usePrepararRenovacion();
   const inputId = React.useId();
+  if (useRolActivo() === "viewer") return null;
 
   const destino = expediente.trim();
   const esElVigente = destino !== "" && destino === licitacionVigente;

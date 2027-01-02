@@ -107,13 +107,15 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
               {item.kind !== "senal" && (
                 <Button type="button" size="sm" onClick={() => agenda.abrir(item)} className="flex-1">
                   {esRevision
-                    ? "Registrar revisión"
-                    : item.kind === "renovacion"
+                    ? agenda.editable
+                      ? "Registrar revisión"
+                      : "Ver contrato"
+                    : item.kind === "renovacion" && agenda.editable
                       ? "Anticipar oportunidad"
                       : "Abrir ficha"}
                 </Button>
               )}
-              {porCerrar && (
+              {porCerrar && agenda.editable && (
                 <Button
                   type="button"
                   variant="outline"
@@ -170,6 +172,7 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
           {item.kind === "senal" && (
             <AgendaSenal
               item={item}
+              editable={agenda.editable}
               onSeguir={() => void agenda.seguir(item)}
               onDescartar={() => agenda.descartar(item)}
               onPosponer={() => agenda.posponer(item)}
@@ -208,6 +211,7 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
             <AgendaFechas
               key={`${claveDe(item)}:${item.version ?? 0}`}
               item={item}
+              editable={agenda.editable}
               enfoque={agenda.focoAccion}
               soloPlazo={porCerrar}
               // En la lista entera y no en `items`, que ya viene filtrada.
@@ -220,6 +224,7 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
           {item.kind === "contrato" && (
             <AgendaContrato
               item={item}
+              editable={agenda.editable}
               guardandoFechaFin={agenda.guardandoFechaFin}
               onFijarFechaFin={(fecha, alGuardar) => agenda.fijarFechaFin(item, fecha, alGuardar)}
             />

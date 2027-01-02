@@ -38,10 +38,12 @@ const ENLACE = buttonVariants({ variant: "outline", size: "sm" });
 
 export function AgendaContrato({
   item,
+  editable,
   guardandoFechaFin,
   onFijarFechaFin,
 }: {
   item: PipelineAgendaItem;
+  editable: boolean;
   guardandoFechaFin: boolean;
   onFijarFechaFin: (fecha: string, alGuardar: () => void) => void;
 }) {
@@ -79,7 +81,7 @@ export function AgendaContrato({
       </p>
 
       <div className="mt-2 flex flex-wrap gap-1.5">
-        {item.cartera_id != null && (
+        {editable && item.cartera_id != null && (
           <FechaFinContrato
             etiqueta={item.fecha_fin_efectiva ? "Cambiar la fecha de fin" : "Poner fecha de fin"}
             inicial={item.fecha_fin_efectiva}

@@ -25,6 +25,7 @@ vi.mock("@/lib/api-client", async (original) => ({
 vi.mock("@/hooks/use-organization", () => ({
   organizacionResuelta: (id: unknown) => id !== undefined,
   useActiveOrganizationId: () => 1,
+  useRolActivo: () => (rol.escribe ? "member" : "viewer"),
   usePuedeEscribir: () => rol.escribe,
   useOrganizationMembers: () => ({ data: [{ user_id: 4, display_name: "Ana López", email: null }] }),
 }));

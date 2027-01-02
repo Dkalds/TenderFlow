@@ -47,8 +47,10 @@ vi.mock("@/hooks/use-meta-filters", () => ({
   }),
 }));
 
+const rol = vi.hoisted(() => ({ puedeEscribir: true }));
 vi.mock("@/hooks/use-organization", () => ({
   useOrganizationStore: (selector: (estado: unknown) => unknown) => selector({ setActiveOrganizationId: vi.fn() }),
+  usePuedeEscribir: () => rol.puedeEscribir,
 }));
 
 /** Sin resolver la organización, las dos consultas del cruce no tienen datos. */
@@ -150,6 +152,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  rol.puedeEscribir = true;
   propias.cartera = undefined;
   propias.pursuits = undefined;
 });
@@ -290,6 +293,13 @@ describe("Renovaciones — lo que ya es tuyo", () => {
     pintar();
     await waitFor(() => expect(anticipar()).toHaveLength(FILAS.length));
     expect(screen.queryByText("En tu cartera")).not.toBeInTheDocument();
+  });
+
+  it("con el rol de solo lectura se leen, y ninguna ofrece «Anticipar»", async () => {
+    rol.puedeEscribir = false;
+    pintar();
+    await screen.findByText("Evolutivo SAP de la diputación");
+    expect(screen.queryByRole("button", { name: /^Anticipar la renovación/ })).toBeNull();
   });
 });
 

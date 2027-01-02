@@ -61,7 +61,7 @@ export function Fila({
   const importe = ["presentar", "decidir", "responder"].includes(clase) ? importeDe(item) : null;
   const momento = momentoDeFila(item);
   // La acción escrita a mano no tiene tarea que cerrar, y la obligación de un contrato se revisa.
-  const completable = clase === "tarea" && item.tarea_id != null && !esRevisionDeContrato(item);
+  const completable = agenda.editable && clase === "tarea" && item.tarea_id != null && !esRevisionDeContrato(item);
   const marca = MARCAS[clase];
 
   return (
@@ -113,7 +113,7 @@ export function Fila({
         )}
         {!completable && (
           <span className="ml-auto flex flex-none flex-wrap gap-2 @3xl:min-w-33 @3xl:justify-end">
-            {clase === "responder" && (
+            {agenda.editable && clase === "responder" && (
               // Registrarla pide la fecha y el precio, y eso está en su ficha.
               <Button asChild variant="outline" size="sm">
                 <Link href={destinoDe(item)}>Sí, presentada</Link>

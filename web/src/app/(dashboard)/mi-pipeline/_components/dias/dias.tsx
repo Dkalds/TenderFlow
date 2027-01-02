@@ -185,7 +185,7 @@ export function Dias({ agenda }: { agenda: Agenda }) {
             <div className="flex flex-col items-start gap-2 @5xl:max-w-80 @5xl:flex-none @5xl:items-end @5xl:text-right">
               <Button asChild size="lg" className="px-5 max-md:h-12">
                 <Link href={destinoDe(titular.urge.item)}>
-                  Decidir si te presentas
+                  {agenda.editable ? "Decidir si te presentas" : "Abrir ficha"}
                   <ArrowRight aria-hidden="true" />
                 </Link>
               </Button>

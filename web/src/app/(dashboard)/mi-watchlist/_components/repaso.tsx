@@ -126,7 +126,7 @@ function Ficha({
   pursuit: Pursuit["id"] | undefined;
   onHecho: () => void;
 }) {
-  const { abrir, abriendo, descartar } = useAccionesResultado();
+  const { puede, abrir, abriendo, descartar } = useAccionesResultado();
   const titulo = fila.titulo ?? fila.id_externo;
   const dias = daysLeft(fila.fecha_limite);
   const publicada = daysLeft(fila.fecha_publicacion);
@@ -162,10 +162,12 @@ function Ficha({
       </dl>
       <div className="mt-auto flex flex-wrap gap-2">
         {pursuit === undefined ? (
-          <Button disabled={abriendo} onClick={() => abrir(fila)}>
-            <ICONO_ENTIDAD.oportunidad aria-hidden="true" />
-            Abrir oportunidad
-          </Button>
+          puede && (
+            <Button disabled={abriendo} onClick={() => abrir(fila)}>
+              <ICONO_ENTIDAD.oportunidad aria-hidden="true" />
+              Abrir oportunidad
+            </Button>
+          )
         ) : (
           <Link href={`/oportunidades/${pursuit}`} className={buttonVariants({ variant: "tinted" })}>
             <ICONO_ENTIDAD.oportunidad aria-hidden="true" />
@@ -181,16 +183,18 @@ function Ficha({
           clases={{ base: buttonVariants({ variant: "outline" }), activo: "text-primary", inactivo: "" }}
           onAlternar={(guardada) => guardada && onHecho()}
         />
-        <Button
-          variant="outline"
-          onClick={() => {
-            void descartar(fila);
-            onHecho();
-          }}
-        >
-          <X aria-hidden="true" />
-          Descartar
-        </Button>
+        {puede && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              void descartar(fila);
+              onHecho();
+            }}
+          >
+            <X aria-hidden="true" />
+            Descartar
+          </Button>
+        )}
       </div>
     </article>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useOrganizationStore } from "@/hooks/use-organization";
+import { useOrganizationStore, useRolActivo } from "@/hooks/use-organization";
 import { useCreatePursuit } from "@/hooks/use-pursuits";
 import { useDismissRadarTender, useRestoreRadarTender } from "@/hooks/use-radar";
 import { toast } from "@/lib/toast";
@@ -20,8 +20,11 @@ export function useAccionesResultado() {
   const descarte = useDismissRadarTender();
   const recuperar = useRestoreRadarTender();
   const setActiveOrganizationId = useOrganizationStore((state) => state.setActiveOrganizationId);
+  const puede = useRolActivo() !== "viewer";
 
   return {
+    /** Falso con el rol de solo lectura: la API rechaza las dos. */
+    puede,
     abriendo: crear.isPending,
     abrir: ({ id_externo }: Pick<MatchItem, "id_externo">) =>
       crear.mutate(

@@ -4,10 +4,11 @@
  * `hooks/__tests__/use-watchlist-items.test.ts`.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, within } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
 
-const { mutate, marcarVisto, registrarEvento, consulta, novedades } = vi.hoisted(() => ({
+const { mutate, marcarVisto, registrarEvento, consulta, novedades, rol } = vi.hoisted(() => ({
+  rol: { puedeEscribir: true },
   mutate: vi.fn(),
   marcarVisto: vi.fn((_: undefined, { onSuccess }: { onSuccess: () => void }) => onSuccess()),
   registrarEvento: vi.fn(),
@@ -28,7 +29,13 @@ vi.mock("../_hooks/use-desde-ultima-visita", () => ({
   useMarcarVisto: () => ({ mutate: marcarVisto, isPending: false }),
 }));
 vi.mock("@/hooks/use-etiquetas", () => ({ useEtiquetasDe: () => ({ data: {} }) }));
-vi.mock("@/components/etiquetas/etiquetas-objeto", () => ({ EtiquetasEditor: () => null }));
+vi.mock("@/components/etiquetas/etiquetas-objeto", () => ({
+  EtiquetasEditor: () => <button type="button">Etiquetar</button>,
+}));
+vi.mock("@/hooks/use-organization", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/use-organization")>()),
+  usePuedeEscribir: () => rol.puedeEscribir,
+}));
 vi.mock("@/components/pliego/comparacion-bandeja", () => ({ CompararBoton: () => null }));
 
 import { FavoritosPanel } from "../_components/favoritos-panel";
@@ -69,6 +76,7 @@ const pulsar = (name: string) => fireEvent.click(screen.getByRole("button", { na
 const redactar = (value: string) => fireEvent.change(screen.getByRole("textbox"), { target: { value } });
 
 beforeEach(() => {
+  rol.puedeEscribir = true;
   consulta.error = null;
   novedades.data = undefined;
 });
@@ -203,6 +211,19 @@ describe("Lista de favoritos", () => {
     expect(titulos()).toEqual(["Lejana", "Anulada en plazo"]);
     expect(lista().queryByText(/en 2 días/)).not.toBeInTheDocument();
     expect(screen.queryByText("Sin fecha límite")).not.toBeInTheDocument();
+  });
+
+  it("con el rol de solo lectura se anota y se quita, pero no se etiqueta: las etiquetas son del equipo", () => {
+    const etiquetar = () => lista().queryAllByRole("button", { name: "Etiquetar" });
+    pintar(favorito());
+    expect(etiquetar()).toHaveLength(1);
+    cleanup();
+
+    rol.puedeEscribir = false;
+    pintar(favorito());
+    expect(etiquetar()).toHaveLength(0);
+    for (const nombre of ["Añadir una nota", /^Quitar de favoritos/])
+      expect(lista().getByRole("button", { name: nombre })).toBeInTheDocument();
   });
 });
 

@@ -56,11 +56,13 @@ function Fecha({
 
 export function AgendaFechas({
   item,
+  editable,
   enfoque,
   soloPlazo = false,
   oportunidad,
 }: {
   item: PipelineAgendaItem;
+  editable: boolean;
   enfoque: number;
   /** La oportunidad ya no admite oferta: no hay próxima acción que enseñar. */
   soloPlazo?: boolean;
@@ -105,7 +107,7 @@ export function AgendaFechas({
           (`tarea_id` nulo). En las demás, la próxima acción sale de las tareas
           de abajo: dos formularios seguidos —texto, fecha y botón los dos—
           para lo mismo empujaban el panel fuera de la pantalla. */}
-      {esTarea && item.tarea_id == null && item.pursuit_id != null && item.version != null && (
+      {editable && esTarea && item.tarea_id == null && item.pursuit_id != null && item.version != null && (
         <NextActionEditor item={item} enfoque={enfoque} />
       )}
     </div>

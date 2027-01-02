@@ -21,9 +21,11 @@ import { FILTROS_VACIOS, SIN_RESPONSABLE, TOPE_TABLERO, type FiltrosTablero } fr
 import { oportunidad } from "./oportunidad";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
+const rol = vi.hoisted(() => ({ activo: "member" }));
 vi.mock("@/hooks/use-organization", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/use-organization")>()),
   useActiveOrganizationId: () => 7,
+  useRolActivo: () => rol.activo,
 }));
 
 /** Una fila del listado, con plazo y responsable. */
@@ -97,7 +99,10 @@ async function arrastrar(titulo: string, destino: string) {
   return aceptada;
 }
 
-beforeEach(() => conPantalla(1440));
+beforeEach(() => {
+  rol.activo = "member";
+  conPantalla(1440);
+});
 
 describe("TableroView · qué se pide y de qué se habla", () => {
   it("pide los filtros al servidor en vez de filtrar la página en el navegador", async () => {
@@ -408,6 +413,21 @@ describe("TableroView · mover", () => {
     });
     expect(escrituras(api)).toEqual([]);
   });
+});
+
+it("con el rol de solo lectura el tablero se lee: ni se decide, ni se mueve, ni se arrastra", async () => {
+  rol.activo = "viewer";
+  const api = servir([
+    fila(1, "Abierta"),
+    fila(2, "Por decidir", { status: "go_no_go" }),
+    fila(3, "En marcha", { status: "preparing", decision: "go" }),
+  ]);
+  montar();
+  const tarjeta = (await screen.findByText("Abierta")).closest("article")!;
+  expect(tarjeta).not.toHaveAttribute("draggable", "true");
+  expect(screen.queryByRole("button", { name: /^(Decidir|Go|No-go|Pasar a|Presentar|Mover)/i })).toBeNull();
+  await arrastrar("Abierta", "En cualificación");
+  expect(movimientos(api)).toEqual([]);
 });
 
 describe("TableroView · en estrecho", () => {

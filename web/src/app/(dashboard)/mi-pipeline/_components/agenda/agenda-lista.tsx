@@ -65,7 +65,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
   // El inspector de la agenda aparece en el mismo `xl` que el del Radar.
   const modo = useModoInspector();
   const { items, isLoading, activeIndex, carril, filtro, contratosLejanos } = agenda;
-  const atajos = atajosPara(items);
+  const atajos = atajosPara(items, agenda.editable);
   const filtrado = CONTADORES.find((contador) => contador.key === filtro);
 
   // El scroll de la fila activa vive donde vive la lista: el ref apunta a este
@@ -131,9 +131,11 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
         {agenda.sinReglas && (
           <span className="text-tf-micro text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-1.5">
             Aún no llega nada por triar.
-            <EnlaceIr href="/mi-watchlist" className="text-tf-micro">
-              Crea tu primera regla
-            </EnlaceIr>
+            {agenda.editable && (
+              <EnlaceIr href="/mi-watchlist" className="text-tf-micro">
+                Crea tu primera regla
+              </EnlaceIr>
+            )}
           </span>
         )}
         <div className="flex-1" />
@@ -190,7 +192,11 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
         ) : items.length === 0 ? (
           <PanelEmpty
             title={VACIO[carril].title}
-            hint={VACIO[carril].hint}
+            hint={
+              agenda.editable || carril === "triaje"
+                ? VACIO[carril].hint
+                : "Cuando tu equipo abra oportunidades, sus plazos y tareas aparecerán aquí."
+            }
             action={
               <Button type="button" variant="outline" size="sm" onClick={() => agenda.irAlRadar(carril)}>
                 Abrir el Radar
@@ -224,7 +230,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
                     {banda.hint && <p className="text-tf-micro text-muted-foreground max-w-prose">{banda.hint}</p>}
                   </div>
                   {/* Con una sola, su propia fila ya lo ofrece. */}
-                  {porCerrar.length > 1 && (
+                  {agenda.editable && porCerrar.length > 1 && (
                     <Button
                       type="button"
                       variant="outline"

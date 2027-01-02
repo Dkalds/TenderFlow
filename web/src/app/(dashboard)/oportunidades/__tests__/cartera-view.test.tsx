@@ -76,6 +76,7 @@ vi.mock("@/hooks/use-obligaciones", () => ({
 }));
 vi.mock("@/hooks/use-organization", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/use-organization")>()),
+  useRolActivo: () => "member",
   usePuedeEscribir: () => true,
 }));
 

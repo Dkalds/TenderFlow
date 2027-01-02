@@ -58,7 +58,7 @@ export function CambiosFavoritos({
   onVisto: () => void;
 }) {
   const marcarVisto = useMarcarVisto();
-  const { abrir, abriendo } = useAccionesResultado();
+  const { puede, abrir, abriendo } = useAccionesResultado();
   const [todos, setTodos] = useState(false);
   return (
     <section ref={ref} tabIndex={-1} aria-label="Cambios en lo que sigues" className="scroll-mt-4 rounded-xl">
@@ -120,7 +120,7 @@ export function CambiosFavoritos({
                 </p>
               )}
               {cambio.detalle && <p className="text-tf-body mt-1 text-pretty">{cambio.detalle}</p>}
-              {favorito && !delEquipo && (
+              {puede && favorito && !delEquipo && (
                 <Button
                   variant="outline"
                   size="sm"

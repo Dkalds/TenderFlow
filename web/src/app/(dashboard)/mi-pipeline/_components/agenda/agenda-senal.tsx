@@ -14,17 +14,21 @@
 
 import { EMPTY, truncate } from "@/lib/utils";
 import { SectionTitle } from "@/components/console/panel";
+import { abrirFicha } from "@/components/ficha/enlace-ficha";
 import { Button } from "@/components/ui/button";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
 import { DIAS_POSPONER } from "./agenda-meta";
 
 export function AgendaSenal({
   item,
+  editable,
   onSeguir,
   onDescartar,
   onPosponer,
 }: {
   item: PipelineAgendaItem;
+  /** Falso con el rol de solo lectura: la señal se lee, no se tría. */
+  editable: boolean;
   onSeguir: () => void;
   onDescartar: () => void;
   onPosponer: () => void;
@@ -43,23 +47,29 @@ export function AgendaSenal({
         )}
       </p>
 
-      <div className="mt-2.5 flex flex-wrap gap-1.5">
-        <Button type="button" size="sm" onClick={onSeguir} className="w-full">
-          Abrir oportunidad
+      {editable ? (
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          <Button type="button" size="sm" onClick={onSeguir} className="w-full">
+            Abrir oportunidad
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={onPosponer} className="text-muted-foreground">
+            Posponer {DIAS_POSPONER} días
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onDescartar}
+            className="text-muted-foreground hover:text-destructive"
+          >
+            Descartar
+          </Button>
+        </div>
+      ) : (
+        <Button type="button" size="sm" onClick={() => abrirFicha(item.licitacion_id)} className="mt-2.5 w-full">
+          Abrir ficha
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={onPosponer} className="text-muted-foreground">
-          Posponer {DIAS_POSPONER} días
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onDescartar}
-          className="text-muted-foreground hover:text-destructive"
-        >
-          Descartar
-        </Button>
-      </div>
+      )}
     </div>
   );
 }

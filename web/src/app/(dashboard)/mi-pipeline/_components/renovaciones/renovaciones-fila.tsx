@@ -56,7 +56,8 @@ export function CeldasRenovacion({
   maxScore: number;
   /** El corte con el que el servidor cuenta los KPIs; sin él, ninguna fila va en rojo. */
   riesgoAlto: number | undefined;
-  onAnticipar: (licitacionId: string) => void;
+  /** Ausente con el rol de solo lectura. */
+  onAnticipar?: (licitacionId: string) => void;
 }) {
   const relativo = maxScore > 0 ? Math.round((fila._score / maxScore) * 100) : 0;
   const propio = fila._propio ? MARCA_PROPIA[fila._propio] : null;
@@ -170,7 +171,7 @@ export function CeldasRenovacion({
               {propio.texto}
             </span>
           </Pista>
-        ) : (
+        ) : onAnticipar ? (
           <Button
             type="button"
             size="xs"
@@ -186,6 +187,8 @@ export function CeldasRenovacion({
           >
             Anticipar
           </Button>
+        ) : (
+          <span className="text-tf-meta text-muted-foreground">—</span>
         )}
       </TableCell>
     </>

@@ -120,7 +120,8 @@ def test_la_ventana_del_cuadro_es_de_cierres(equipo: Equipo) -> None:
     assert historico["anterior_desde"] is None
 
     # Identificadas las dos en 2024; sólo una se cerró dentro de la ventana.
-    ventana = equipo.cuadro(period_from="2026-01-01T00:00:00Z")
+    # Con final: abierta, pasa de 366 días el 2027-01-02 y ya no se compara con un año antes.
+    ventana = equipo.cuadro(period_from="2026-01-01T00:00:00Z", period_to="2026-12-31T00:00:00Z")
     assert ventana["cierres"] == 1
     assert ventana["cierres_historico"] == 2
     assert ventana["anterior_desde"].startswith("2025-01-01")

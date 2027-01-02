@@ -4,7 +4,8 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
 import { apiResponde, pedidas, servir } from "@/test/respuesta-api";
 
-const { toast, push } = vi.hoisted(() => ({
+const { toast, push, rol } = vi.hoisted(() => ({
+  rol: { activo: "member" as string | undefined },
   // El fallo lo avisa el global de mutaciones, con `toast.error`.
   toast: Object.assign(vi.fn(), { error: vi.fn() }),
   push: vi.fn(),
@@ -14,6 +15,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/hooks/use-organization", async (original) => ({
   ...(await original<typeof import("@/hooks/use-organization")>()),
   useActiveOrganizationId: () => 7,
+  useRolActivo: () => rol.activo,
 }));
 
 import { useAccionesResultado } from "../use-acciones-resultado";
@@ -30,6 +32,16 @@ beforeEach(() => {
 const montar = () => renderHook(() => useAccionesResultado(), { wrapper: conProveedores() });
 
 describe("useAccionesResultado", () => {
+  it.each([
+    ["member", true],
+    [undefined, true],
+    ["viewer", false],
+  ])("con el rol %s, ¿ofrece las acciones? %s", (activo, puede) => {
+    rol.activo = activo;
+    expect(montar().result.current.puede).toBe(puede);
+    rol.activo = "member";
+  });
+
   it("ofrece «Deshacer» aunque descartar el último resultado desmonte la lista", async () => {
     const { result, unmount } = montar();
     act(() => void result.current.descartar(ITEM));
