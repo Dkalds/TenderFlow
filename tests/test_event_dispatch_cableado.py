@@ -89,11 +89,14 @@ def test_sin_nada_que_caducar_no_se_registra_metrica(monkeypatch: pytest.MonkeyP
     assert registrados == []
 
 
-def test_dispatch_pending_caduca_antes_de_repartir(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_dispatch_pending_caduca_y_sella_antes_de_repartir(monkeypatch: pytest.MonkeyPatch) -> None:
     """El lote de la pasada no se gasta en eventos que no se van a entregar."""
     orden: list[str] = []
     monkeypatch.setattr(
         event_dispatch, "caducar_viejos", lambda _horas=None: orden.append("caducar") or 7
+    )
+    monkeypatch.setattr(
+        event_dispatch, "sellar_sin_canal", lambda _tipos: orden.append("sellar") or 3
     )
     monkeypatch.setattr(
         event_dispatch,
@@ -103,8 +106,8 @@ def test_dispatch_pending_caduca_antes_de_repartir(monkeypatch: pytest.MonkeyPat
 
     resultado = event_dispatch.dispatch_pending()
 
-    assert orden == ["caducar", "pendientes"]
-    assert (resultado.caducados, resultado.procesados) == (7, 0)
+    assert orden == ["caducar", "sellar", "pendientes"]
+    assert (resultado.caducados, resultado.ignorados, resultado.procesados) == (7, 3, 0)
 
 
 def test_run_no_hace_nada_con_el_interruptor_apagado(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -2,10 +2,9 @@
  * Una cuenta recién creada por test, para los recorridos que escriben.
  *
  * Todos los specs comparten la BD sembrada, y varios miran las pantallas de
- * `demo@outvey.dev` tal y como las deja el seed (`visual.spec.ts` las
- * compara con una captura). Un recorrido que abre una oportunidad, crea una
- * regla o descarta una señal con ese usuario le cambia el tablero, la campana
- * y el Radar al resto de la suite. Aquí cada test trabaja con una cuenta que
+ * `demo@outvey.dev` tal y como las deja el seed. Un recorrido que abre una
+ * oportunidad, crea una regla o descarta una señal con ese usuario le cambia el
+ * tablero, la campana y el Radar al resto de la suite. Aquí cada test trabaja con una cuenta que
  * nadie más ve: los expedientes del seed son globales y los lee cualquiera;
  * oportunidades, reglas, cuentas objetivo, perfil y descartes son del usuario
  * o de su organización personal, que nace con el alta.

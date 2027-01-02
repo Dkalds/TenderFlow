@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Cuántos son, cuánto suman o qué baja media tienen, también por año. Cada cifra lleva a sus
+ * Cuántos son, cuánto suman o una media suya, también por año. Cada cifra lleva a sus
  * contratos, y de una suma se puede apartar uno para ver cuánto pesa.
  */
 
@@ -52,10 +52,19 @@ function RecuentoACero({ preguntas: { corregir }, respuesta, vigente, arriba, pi
 function enTitular(salida: Salida, valor: number, laDeAntes = false): string {
   if (salida === "recuento") return contratos(valor);
   if (salida === "baja_media") return `${laDeAntes ? "Del" : "Baja media del"} ${formatPercent(valor)}`;
-  return formatCompactCurrency(valor);
+  const deMedia = laDeAntes ? "" : " de media";
+  if (salida === "media_ofertas") return `${CIFRA.media_ofertas.dice(valor)} ofertas${deMedia}`;
+  return `${formatCompactCurrency(valor)}${salida === "media_adjudicado" ? deMedia : ""}`;
 }
 
-const DE_QUE = { recuento: ".", baja_media: "", suma_adjudicado: " adjudicados", suma_presupuesto: " de presupuesto" };
+const DE_QUE: Record<Salida, string> = {
+  recuento: ".",
+  baja_media: "",
+  suma_adjudicado: " adjudicados",
+  suma_presupuesto: " de presupuesto",
+  media_adjudicado: "",
+  media_ofertas: "",
+};
 
 function titularCifras(salida: Salida, cifras: readonly Cifra[], porAnio: boolean): Titular {
   const [ahora, antes] = cifras.filter((c) => c.valor != null);

@@ -8,6 +8,7 @@
  * recargar o compartir el enlace den la misma pantalla.
  */
 
+import { useMemo } from "react";
 import { compactar, type Contrato, type Ficha } from "../_lib/ficha";
 import { DE_CERO, useParametros } from "../_lib/parametros";
 import {
@@ -73,8 +74,9 @@ export function useConversacion(texto: string, setTexto: (texto: string) => void
   const sePregunta = activas && parametros.palabras !== "1" && consulta.length >= MIN_FRASE;
   let peticion: PeticionPregunta | null = null;
   if (sePregunta) {
+    // Con la ficha corregida las frases no las lee la IA: dicen qué condiciones siguen sin filtrar.
     peticion = corregida
-      ? { ficha: fichaUrl }
+      ? { ficha: fichaUrl, anteriores: [...antes, consulta].slice(-MAX_ANTERIORES) }
       : { frase: consulta, ...(antes.length > 0 && { anteriores: antes }), ...(fichaUrl && { ficha: fichaUrl }) };
   }
   const pregunta = usePregunta(peticion);
@@ -84,8 +86,11 @@ export function useConversacion(texto: string, setTexto: (texto: string) => void
   const cayo = sinLectura && !pregunta.isPlaceholderData;
   // Una frase que se entendía sola empieza otra conversación: no «sigue a» la de antes.
   const hilo = respuesta?.otra_pregunta && !pregunta.isPlaceholderData ? [] : antes;
+  const leida = respuesta?.ficha;
+  // La misma mientras no llegue otra respuesta: el asistente la recibe en cada cambio.
+  const compacta = useMemo(() => (leida ? compactar(leida) : null), [leida]);
   let ficha: Ficha | null = null;
-  if (!corregida && respuesta?.ficha) ficha = compactar(respuesta.ficha);
+  if (!corregida && compacta) ficha = compacta;
   // «Eso no se publica» y un fallo no traen filtros: siguen puestos los de antes.
   else if (corregida || respuesta || pregunta.error) ficha = fichaUrl;
   const reintentar = () => void (pregunta.isFetchNextPageError ? pregunta.fetchNextPage() : pregunta.refetch());

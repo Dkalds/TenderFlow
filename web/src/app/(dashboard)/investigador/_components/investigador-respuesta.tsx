@@ -12,6 +12,7 @@ import { Aviso, PanelError } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import type { PreguntasInvestigador } from "../_hooks/use-conversacion";
 import type { Respuesta } from "../_hooks/use-preguntas";
+import { textoSinCubrir } from "../_lib/avisos";
 import { tituloListado, type Ficha } from "../_lib/ficha";
 import { EstadoBanda } from "./estado-banda";
 import { InvestigadorSkeleton } from "./investigador-feedback";
@@ -32,8 +33,13 @@ function anuncio({ respuesta, ficha, error, leyendo }: PreguntasInvestigador): s
   if (!respuesta) return error != null ? "" : leyendo ? "Leyendo la pregunta" : "Buscando contratos";
   if (respuesta.salida === "sin_datos") return "Respuesta: eso no se publica";
   if (respuesta.salida === "no_cubierto") return "Respuesta: todavía no se puede filtrar por eso";
-  if (((respuesta.ficha ?? ficha)?.salida ?? "listado") !== "listado") return "Respuesta lista";
-  return `Respuesta: ${tituloListado(respuesta.total, respuesta.total_dudosos)}`;
+  const leida: Ficha = respuesta.ficha ?? ficha ?? {};
+  const dice =
+    (leida.salida ?? "listado") === "listado"
+      ? `Respuesta: ${tituloListado(respuesta.total, respuesta.total_dudosos)}`
+      : "Respuesta lista";
+  const sinCubrir = textoSinCubrir(respuesta, leida);
+  return sinCubrir ? `${dice}. ${sinCubrir}` : dice;
 }
 
 export function InvestigadorRespuesta(props: Props) {
@@ -123,9 +129,11 @@ function Resultado({ preguntas, respuesta, ...marcado }: Props & { respuesta: Re
   const ficha: Ficha = respuesta.ficha ?? preguntas.ficha ?? {};
   const { salida = "listado" } = ficha;
   const sinResolver = respuesta.sin_resolver ?? [];
+  const sinCubrir = textoSinCubrir(respuesta, ficha);
 
   const arriba = (
     <>
+      {sinCubrir && <Aviso tone="warning">{sinCubrir}</Aviso>}
       {sinResolver.length > 0 && (
         <Aviso tone="warning">
           {sinResolver.map((n) => `«${n}»`).join(", ")} no {sinResolver.length === 1 ? "aparece" : "aparecen"} en ningún

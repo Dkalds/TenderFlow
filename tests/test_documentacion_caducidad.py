@@ -142,7 +142,7 @@ def test_el_paso_corre_una_vez_al_dia(monkeypatch):
     )
 
     assert pipeline_pasos_impl._run_documentacion_avisos() == "ok"
-    assert ventanas == [("documentacion_avisos", 24 * 60 * 60)]
+    assert ventanas == [("documentacion_avisos", pipeline_pasos_impl._VENTANA_DIARIA_SEGUNDOS)]
     assert llamadas == ["emitir"]
 
 

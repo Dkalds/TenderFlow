@@ -8,6 +8,7 @@ import pytest
 
 from shared.geo import (
     NUTS3_TO_CCAA,
+    NUTS_POR_PROVINCIA,
     PROVINCIAS,
     es_nuts_de_pais,
     es_nuts_supraprovincial,
@@ -37,6 +38,65 @@ _CCAA_POR_NUTS2 = {
     "ES63": "Ceuta",
     "ES64": "Melilla",
     "ES70": "Canarias",
+}
+
+# Las provincias de cada NUTS2 que tiene varias, en el orden del último dígito de su
+# NUTS3; en Baleares y Canarias, las islas. También aparte de la tabla del módulo.
+_PROVINCIAS_POR_NUTS2 = {
+    "ES11": "A Coruña, Lugo, Ourense, Pontevedra",
+    "ES21": "Álava, Gipuzkoa, Bizkaia",
+    "ES24": "Huesca, Teruel, Zaragoza",
+    "ES41": "Ávila, Burgos, León, Palencia, Salamanca, Segovia, Soria, Valladolid, Zamora",
+    "ES42": "Albacete, Ciudad Real, Cuenca, Guadalajara, Toledo",
+    "ES43": "Badajoz, Cáceres",
+    "ES51": "Barcelona, Girona, Lleida, Tarragona",
+    "ES52": "Alicante, Castellón, Valencia",
+    "ES53": "Ibiza y Formentera, Mallorca, Menorca",
+    "ES61": "Almería, Cádiz, Córdoba, Granada, Huelva, Jaén, Málaga, Sevilla",
+    "ES70": "El Hierro, Fuerteventura, Gran Canaria, La Gomera, La Palma, Lanzarote, Tenerife",
+}
+_PROVINCIA_POR_NUTS3 = {
+    f"{nuts2}{digito}": nombre
+    for nuts2, nombres in _PROVINCIAS_POR_NUTS2.items()
+    # Canarias empieza en el 3: el 1 y el 2 fueron sus dos provincias, antes de ir por islas.
+    for digito, nombre in enumerate(nombres.split(", "), start=3 if nuts2 == "ES70" else 1)
+} | {
+    f"{nuts2}0": ccaa
+    for nuts2, ccaa in _CCAA_POR_NUTS2.items()
+    if nuts2 not in _PROVINCIAS_POR_NUTS2
+}
+
+# Cómo se escriben las que llegan de varias maneras; las demás, solo con su nombre.
+_GRAFIAS = {
+    "A Coruña": ("A Coruña", "Coruña, A", "La Coruña", "Coruña"),
+    "Ourense": ("Ourense", "Orense", "Ourense (Orense)"),
+    "Álava": ("Álava", "Araba", "Araba/Álava", "Araba / Álava"),
+    "Bizkaia": ("Bizkaia", "Vizcaya"),
+    "Gipuzkoa": ("Gipuzkoa", "Guipúzcoa"),
+    "Ciudad Real": ("Ciudad Real", "CiudadReal"),
+    "Girona": ("Girona", "Gerona"),
+    "Lleida": ("Lleida", "Lérida"),
+    "Alicante": (
+        "Alicante",
+        "Alacant",
+        "Alicante/Alacant",
+        "Alicante / Alacant",
+        "Alacant/Alicante",
+        "Alicante (Alacant)",
+    ),
+    "Castellón": (
+        "Castellón",
+        "Castelló",
+        "Castellón/Castelló",
+        "Castelló/Castellón",
+        "Castellón / Castellò",
+    ),
+    "Valencia": ("Valencia", "Valencia/València", "Valencia / València", "Valencia (València)"),
+    "Mallorca": ("Mallorca", "Palma de Mallorca", "Palma"),
+    "Ibiza y Formentera": ("Eivissa y Formentera", "Ibiza", "Eivissa", "Formentera"),
+    "Tenerife": ("Tenerife", "Santa Cruz de Tenerife"),
+    "Las Palmas": ("Las Palmas", "Las Palmas de Gran Canaria"),
+    "Gran Canaria": ("Gran Canaria", "Telde- Gran Canaria"),
 }
 
 
@@ -121,14 +181,46 @@ def test_es_nuts_de_pais_son_dos_letras(nuts: str | None, esperado: bool) -> Non
     assert es_nuts_de_pais(nuts) is esperado
 
 
-def test_cada_nuts3_tiene_su_provincia_con_el_nombre_del_catalogo() -> None:
-    nombres = {code: provincia_de(code, None) for code in NUTS3_TO_CCAA}
-    assert len(set(nombres.values())) == len(NUTS3_TO_CCAA)
-    for code, nombre in nombres.items():
-        ccaa = NUTS3_TO_CCAA[code]
-        # Fuera del catálogo solo están las uniprovinciales y «Valencia», que allí nombra la comunidad.
-        del_catalogo = PROVINCIAS[nombre].ccaa if nombre in PROVINCIAS else None
-        assert del_catalogo == ccaa or nombre in {ccaa, "Valencia"}, code
+def test_cada_nuts3_es_su_provincia_y_no_otra_de_la_misma_comunidad() -> None:
+    assert {code: provincia_de(code, None) for code in NUTS3_TO_CCAA} == _PROVINCIA_POR_NUTS3
+
+
+def test_el_catalogo_trae_cada_provincia_en_su_comunidad() -> None:
+    esperado = {
+        nombre: _CCAA_POR_NUTS2[code[:4]]
+        for code, nombre in _PROVINCIA_POR_NUTS3.items()
+        # Las uniprovinciales no están, y «Valencia» se lee como la comunidad.
+        if code[:4] in _PROVINCIAS_POR_NUTS2 and nombre != "Valencia"
+    }
+    # «Las Palmas» no tiene código propio: es la provincia de tres de las islas.
+    esperado["Las Palmas"] = "Canarias"
+    assert {nombre: p.ccaa for nombre, p in PROVINCIAS.items()} == esperado
+
+
+def test_solo_cuenca_y_leon_son_tambien_otra_cosa() -> None:
+    """«La cuenca del Ebro» y «Castilla y León»: en un anuncio no dicen que sea de allí."""
+    assert {nombre for nombre, p in PROVINCIAS.items() if p.ambigua} == {"Cuenca", "León"}
+
+
+@pytest.mark.parametrize("nombre", sorted(PROVINCIAS.keys() | _GRAFIAS.keys()))
+def test_cada_grafia_publicada_lleva_a_su_provincia(nombre: str) -> None:
+    for grafia in _GRAFIAS.get(nombre, (nombre,)):
+        assert provincia_de(None, grafia.upper()) == nombre, grafia
+
+
+def test_quien_filtra_por_las_palmas_recibe_sus_islas() -> None:
+    """Las fuentes escriben la isla, y la provincia las contiene."""
+    islas = {"gran canaria", "telde- gran canaria", "lanzarote", "fuerteventura"}
+    assert set(PROVINCIAS["Las Palmas"].columna) == islas
+    assert NUTS_POR_PROVINCIA["Las Palmas"] == ("ES704", "ES705", "ES708")
+
+
+def test_los_codigos_de_una_provincia_son_los_que_llevan_a_ella() -> None:
+    assert set(NUTS_POR_PROVINCIA) == {*_PROVINCIA_POR_NUTS3.values(), "Las Palmas"}
+    assert NUTS_POR_PROVINCIA["Sevilla"] == ("ES618",)
+    # Una comunidad de una sola provincia se publica también con los códigos más cortos.
+    assert NUTS_POR_PROVINCIA["Madrid"] == ("ES3", "ES30", "ES300")
+    assert NUTS_POR_PROVINCIA["Asturias"] == ("ES12", "ES120")
 
 
 @pytest.mark.parametrize(

@@ -11,6 +11,7 @@ from db.repositories.investigador_ficha import (
     listado,
     nombres_sin_resolver,
     organismos_incluidos,
+    sin_duracion,
 )
 from shared.dto import Ficha
 from tests.semilla_ficha import (
@@ -277,6 +278,55 @@ def test_vencimiento() -> None:
     assert [(c.id_externo, c.vence) for c in r.contratos] == [("vence", "2027-03-01")]
     r = _listar(orden="vencimiento")
     assert [c.id_externo for c in r.contratos] == ["vence", "vencido"]
+
+
+def test_duracion() -> None:
+    def dura(id_: str, valor: float | None, unidad: str | None = None, **resto: Any) -> None:
+        contrato(id_, duracion_valor=valor, duracion_unidad=unidad, **resto)
+
+    dura("3-anios", 3.0, "ANN")
+    dura("36-meses", 36.0, "MON")
+    dura("1095-dias", 1095.0, "DAY")
+    dura("1-anio", 1.0, "ANN")
+    dura("por-fechas", None, fecha_inicio="2026-01-01", fecha_fin="2030-01-01")
+    dura("cero", 0.0, "MON")
+    dura("sin-unidad", 48.0)
+    dura("al-reves", None, fecha_inicio="2026-01-01", fecha_fin="2025-01-01")
+    contrato("nada")
+    largos = {"3-anios", "36-meses", "1095-dias", "por-fechas"}
+    assert _ids(duracion_min=36) == largos
+    assert _ids(duracion_max=36) == largos - {"por-fechas"} | {"1-anio"}
+    ficha = Ficha(duracion_min=36)
+    [aviso] = sin_duracion(ficha, FIRMES, hoy=HOY)
+    assert (aviso.tipo, aviso.n) == ("duracion_desconocida", 4)
+    # Solo los que cumplen lo demás.
+    assert sin_duracion(Ficha(duracion_min=36, texto=("3-anios",)), FIRMES, hoy=HOY) == []
+    assert sin_duracion(Ficha(), FIRMES, hoy=HOY) == []
+
+
+@pytest.mark.parametrize(
+    ("desde", "hasta", "meses"),
+    [
+        ("2025-01-01", "2027-12-31", 36),
+        ("2026-01-01", "2027-06-30", 18),
+        ("2026-01-01", "2026-06-30", 6),
+        ("2026-02-01", "2026-02-28", 1),
+        ("2025-01-01", "2028-01-01", 36),
+    ],
+)
+def test_la_duracion_por_fechas_cuenta_el_ultimo_dia(desde: str, hasta: str, meses: int) -> None:
+    contrato("x", fecha_inicio=desde, fecha_fin=hasta)
+    assert _ids(duracion_min=meses, duracion_max=meses) == {"x"}
+
+
+def test_cpv() -> None:
+    contrato("grupo", cpv="72000000-5")
+    contrato("dentro", cpv="72260000")
+    contrato("segundo", cpv="48000000-8||72212000-4")
+    contrato("otro", cpv="48720000")
+    contrato("sin")
+    assert _ids(cpv=["72000000-5"]) == {"grupo", "dentro", "segundo"}
+    assert _ids(cpv=["72212000", "48720000"]) == {"segundo", "otro"}
 
 
 def test_texto_y_lugar() -> None:

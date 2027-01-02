@@ -82,7 +82,11 @@ OBJETIVOS: dict[str, tuple[str, ...]] = {
         "tests/test_unit_get_stored_hash_timing.py",
         "tests/test_auth.py",
     ),
-    "api/scopes.py": ("tests/test_api_scopes.py",),
+    "api/scopes.py": (
+        "tests/test_api_scopes.py",
+        # Lo que una clave de organización no abre se prueba aquí, ruta a ruta.
+        "tests/test_unit_rutas_clave_de_organizacion.py",
+    ),
     # Los rápidos primero: con `-x`, el primero que falla corta la pasada.
     "services/dedupe.py": (
         "tests/test_unit_dedupe_detectores.py",

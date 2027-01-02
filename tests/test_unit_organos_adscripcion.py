@@ -91,6 +91,33 @@ def test_ministerio(cadena: tuple[str, ...], esperado: str | None) -> None:
         ("Alcaldía de Ronda", LOCAL, (1, 110, 3, 9, 4, 8, 5, 10, 6, 7), None),
         ("Metro", ("Metro", *LOCAL), (109,), "transporte"),
         ("Canal", ("Canal", *LOCAL), (110,), "agua"),
+        # El servicio que presta se lee en su nombre, declare varias actividades o ninguna.
+        ("RENFE-Operadora", ("Ministerio de Transportes",), (108, 4), "transporte"),
+        ("Metro de Madrid, S.A.", (), (), "transporte"),
+        ("Ferrocarrils de la Generalitat de Catalunya", (), (), "transporte"),
+        ("Autoridad Portuaria de Alicante", (), (1,), "transporte"),
+        ("Sociedad Estatal Correos y Telégrafos S.A", (), (106, 4), "correos"),
+        ("Canal de Isabel II, S.A.", ("Consejería de Medio Ambiente",), (), "agua"),
+        ("Aigües de Manresa, SA", ("Entitats de l'administració local",), (), "agua"),
+        ("Empresa Municipal de Aguas de Gijón", LOCAL, (5,), "agua"),
+        ("Jefatura de Asuntos Económicos de la Guardia Civil", (), (3, 4, 5, 2), "seguridad"),
+        # El nombre de quien lleva varias cosas, o de quien las investiga, no lo aclara.
+        ("Consejería de Agua, Agricultura y Pesca", (), (1,), "administracion_general"),
+        # Enumera municipios, no materias.
+        (
+            "Mancomunitat Intermunicipal d'Aigües de Garriguella, Vilajuïga, Pau i Palau-saverdera",
+            (),
+            (),
+            "agua",
+        ),
+        # Lo que declara puede ser otra cosa: así consta la de Almería.
+        ("Presidencia de la Autoridad Portuaria de Almería", (), (4,), "transporte"),
+        ("Ayuntamiento de Aguas Nuevas", LOCAL, (1, 9), None),
+        ("Consorcio de residuos, aguas y servicios", (), (), None),
+        ("Institut Català de Recerca de l'Aigua", (), (), None),
+        ("Mutua Navarra, Mutua de Accidentes de la Seguridad Social", (), (1, 10, 7), None),
+        # Sanidad y educación siguen mandando sobre el servicio.
+        ("Transporte Sanitario de Navarra", (), (), "sanidad"),
         ("X", (), (), None),
         ("X", (), (999,), None),
     ],

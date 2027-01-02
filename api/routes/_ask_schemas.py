@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from services.investigador.consulta import Filtro
+from shared.dto import Ficha
 
 _MAX_Q_LEN = 500
 _DEFAULT_TOP_K = 5
@@ -92,6 +93,15 @@ class AskRequest(BaseModel):
         default_factory=list,
         max_length=8,
         description="Filtros de la pregunta que no se aplican, como en `/search/semantic`.",
+    )
+    ficha: Ficha | None = Field(
+        default=None,
+        description=(
+            "Los filtros de una respuesta de `/investigador/preguntar`: el contexto y las "
+            "cifras salen de esos contratos, los mismos que enseña la lista, y no de buscar "
+            "la pregunta. Manda sobre el resto de filtros. Solo aplica sin "
+            "id_externo/ids_externos."
+        ),
     )
     id_externo: str | None = Field(
         default=None,
