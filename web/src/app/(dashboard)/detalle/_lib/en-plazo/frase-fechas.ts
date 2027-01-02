@@ -174,7 +174,7 @@ export function leerFechas(
     return poner(fecha, primerDiaDeMes(Number(cual)), primerDiaDeMes(Number(cual) + 1) - 1);
   });
   comer(
-    `${VERBO}(en |hace |dentro de |de aqui a |antes de )?(no (?=mas|menos))?` +
+    `${VERBO}(?:hasta (?=dentro ))?(en |hace |dentro de |de aqui a |antes de )?(no (?=mas|menos))?` +
       `(?:(${LIMITE_DE}) )?(?:los |las )?(proxim[oa]s )?${NUMERO} ${UNIDAD}( y medi[oa])?( o mas| o menos)?`,
     (verbo, cuando, no, limite, proximos, n, unidad, yMedio, o) => {
       // «De más de 2 años» es lo que dura, «una semana cultural», de lo que trata, y «ejecución de 15 días», otro plazo.

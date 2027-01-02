@@ -25,11 +25,10 @@ import { apartarCitas } from "./frase-citas";
 import { conDicho, leerColumnas } from "./frase-columnas";
 import { empresasDichas, type Visto } from "./frase-empresas";
 import { leerFechas } from "./frase-fechas";
+import { DE_LUGAR, delMismoTipo, desdeDonde, finDeLista, noAmbiguo, sigueElNo, sinLeerDetras } from "./frase-listas";
 import {
   apartarNo,
   apellidoDe,
-  DE_LUGAR,
-  desdeDonde,
   enBlanco,
   juntarTrozos,
   NEGADO,
@@ -38,8 +37,6 @@ import {
   NO_A,
   noDetras,
   repartirNo,
-  sigueElNo,
-  sinLeerDetras,
   tapar,
   type Afirmado,
   type Trozo,
@@ -206,12 +203,15 @@ export function leerFrase(
   for (const [i, { d, valor, inicio, fin }] of vistos.entries()) {
     const delante = resto.slice(previo?.fin ?? 0, inicio);
     const suya = NIEGA.exec(delante)?.[0] ?? "";
-    const misma = previo?.d === d || (previo != null && esLugar(previo.d) && esLugar(d));
+    const misma = i > 0 && delMismoTipo(vistos[i - 1], vistos[i]);
     const hay = DIMENSIONES.some(
       (otra) => (otra === d || (esLugar(otra) && esLugar(d))) && leidos.cortes[otra].si.length,
     );
     const siguen = misma && previo!.fuera && sigueElNo(plegada, vistos, i, { negada: suya !== "", hay });
-    if (siguen === null) alReves.push([previo!.inicio, fin]);
+    if (siguen === null) alReves.push([previo!.inicio, finDeLista(plegada, vistos, i)]);
+    const suNo = { desde: inicio - suya.length, pedido: !previo?.fuera, detras };
+    const ambiguo = suya && !siguen && noAmbiguo(plegada, vistos, i, suNo);
+    if (ambiguo) alReves.push(ambiguo);
     // «No adjudicadas a Indra» niega a Indra; «no adjudicadas en Madrid», no a Madrid.
     const negada = d === "adjudicatario" && previo?.d !== d && sinAdjudicar;
     const negacion = siguen ? delante : suya;
@@ -239,6 +239,8 @@ export function leerFrase(
     const apellido = apellidoDe(resto, fin);
     if (apellido.split(" ").some(dice)) alReves.push([inicio, fin + apellido.length]);
   }
+  const conNoDetras = sinLeerDetras(plegada, resto, vistos, { detras, sinEntender });
+  alReves.push(...conNoDetras.filter(([desde, hasta]) => vistos.some(({ fin }) => fin > desde && fin < hasta)));
   // «Sin licencias de SAP» no pide SAP, ni «sin SAP Business One» lo quita: se vuelve a leer sin ese trozo.
   if (alReves.length) return leerFrase(frase, terminos, hoy, actual, [...aparte, ...alReves]);
   // Una letra rara puede cambiar de largo al plegarla: entonces no se puede volver a la original.
@@ -248,7 +250,7 @@ export function leerFrase(
     // «SAP sin»: aún no ha dicho qué.
     if (dicho.split(" ").some(dice) || CON_NO.test(dicho)) apartar(trozo);
   }
-  sinLeerDetras(plegada, resto, detras, sinEntender).forEach(apartar);
+  conNoDetras.forEach(apartar);
   for (const { 0: palabra, index } of resto.matchAll(PALABRA)) {
     if (dice(palabra)) textos.push({ index, texto: fuente.slice(index, index + palabra.length) });
   }
