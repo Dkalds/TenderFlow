@@ -83,6 +83,8 @@ export interface PursuitFilters {
   accion?: PursuitAccion;
   /** Las que no tienen a nadie asignado. */
   sin_responsable?: boolean;
+  /** Abiertas que Dirección no suma: sin precio ofertado ni presupuesto sin IVA. */
+  sin_importe?: boolean;
   /** Sólo las de este expediente (igualdad exacta del `id_externo`). */
   licitacion_id?: string;
   /** Tamaño de página; sin él, el de la API (50). */
@@ -102,6 +104,7 @@ function pursuitQuery(filters: PursuitFilters, organizationId: OrganizacionActiv
     plazo: filters.plazo,
     accion: filters.accion,
     sin_responsable: filters.sin_responsable || undefined,
+    sin_importe: filters.sin_importe || undefined,
     licitacion_id: filters.licitacion_id || undefined,
     limit: filters.limit,
     organization_id: organizationId ?? undefined,

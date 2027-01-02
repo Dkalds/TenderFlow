@@ -324,6 +324,8 @@ def _con_fecha_prevista(rows: Sequence[PursuitRow]) -> list[PursuitSummary]:
 #: Dirección (`services/carga_equipo.py`), para que «plazo vencido» cuente lo
 #: mismo en el tablero y en el cuadro de quien dirige.
 ESTADOS_SIN_PLAZO_PENDIENTE: tuple[PursuitStatus, ...] = ("submitted", "won", "lost", "withdrawn")
+#: «Sin importe» sí mira las presentadas: esperan resultado y tampoco suman en Dirección.
+_ESTADOS_CERRADOS: tuple[PursuitStatus, ...] = ("won", "lost", "withdrawn")
 
 
 def ventana_de_plazo(plazo: PursuitPlazo | None, *, hoy: date) -> tuple[str | None, str | None]:
@@ -352,6 +354,7 @@ def list_pursuits(
     etiqueta_id: int | None = None,
     plazo: PursuitPlazo | None = None,
     accion: PursuitFiltroAccion | None = None,
+    sin_importe: bool = False,
     sin_responsable: bool = False,
     licitacion_id: str | None = None,
     limit: int = 50,
@@ -359,6 +362,11 @@ def list_pursuits(
 ) -> PursuitListResponse:
     hoy = hoy_peninsular()
     desde, hasta = ventana_de_plazo(plazo, hoy=hoy)
+    excluidos: tuple[PursuitStatus, ...] = ()
+    if plazo or accion:
+        excluidos = ESTADOS_SIN_PLAZO_PENDIENTE
+    elif sin_importe:
+        excluidos = _ESTADOS_CERRADOS
     with alcance_resuelto(user_id, organization_id) as (resolved_id, _), lecturas_agrupadas():
         rows, total = _repo.list_scoped(
             resolved_id,
@@ -369,7 +377,8 @@ def list_pursuits(
             etiqueta_id=etiqueta_id,
             plazo_desde=desde,
             plazo_hasta=hasta,
-            excluir_estados=ESTADOS_SIN_PLAZO_PENDIENTE if plazo or accion else (),
+            excluir_estados=excluidos,
+            sin_importe=sin_importe,
             sin_responsable=sin_responsable,
             sin_proxima_accion=accion == "sin_accion",
             accion_vencida_antes_de=hoy.isoformat() if accion == "vencida" else None,

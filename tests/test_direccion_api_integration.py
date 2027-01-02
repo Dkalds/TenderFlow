@@ -193,6 +193,30 @@ def test_retiradas_organo_y_objetivo_salen_de_la_base(equipo: Equipo) -> None:
     assert cuadro["objetivo"]["objetivo_eur"] == 2_000_000
 
 
+def test_el_anio_pasado_se_ve_con_el_objetivo_de_entonces(equipo: Equipo) -> None:
+    pasado = hoy_peninsular().year - 1
+    with connect() as c:
+        c.execute(
+            "UPDATE pursuits SET status = 'won', outcome = 'won', awarded_amount_eur = 120000, "
+            "closed_at = %s WHERE licitacion_id = 'DIR-2'",
+            (f"{pasado}-05-04T09:00:00+00:00",),
+        )
+        c.execute(
+            "UPDATE organizations SET settings_json = %s WHERE id = %s",
+            ('{"objetivo_anual_eur": 100000}', equipo.org),
+        )
+    equipo.client.put(
+        f"/api/v1/organizations/{equipo.org}/settings", json={"objetivo_anual_eur": 2_000_000}
+    )
+
+    cuadro = equipo.cuadro()
+    assert cuadro["objetivo"]["objetivo_eur"] == 2_000_000
+    objetivo = cuadro["anio_anterior"]["objetivo"]
+    assert (objetivo["anio"], objetivo["objetivo_eur"]) == (pasado, 100_000)
+    assert objetivo["ganado_eur"] >= 120_000
+    assert cuadro["anio_anterior"]["cumbre"]["hoy"] == f"{pasado}-12-31"
+
+
 def test_sin_cierres_suficientes_ensena_lo_que_publican_las_adjudicaciones(equipo: Equipo) -> None:
     # Sin NIF no hay nada que buscar, y la pantalla lo pide.
     sin_nif = equipo.cuadro()["historial_publico"]

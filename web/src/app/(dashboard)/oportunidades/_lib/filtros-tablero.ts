@@ -35,6 +35,7 @@ export interface FiltrosTablero {
   responsable: string;
   plazo: PursuitPlazo | "todos";
   accion: PursuitAccion | "todas";
+  importe: "todos" | "sin_importe" | "presentadas_sin_importe";
 }
 
 /** Los que se escriben en la URL. El texto no: es lo que se está tecleando. */
@@ -46,27 +47,25 @@ export const FILTROS_VACIOS: FiltrosTablero = {
   responsable: TODOS_LOS_RESPONSABLES,
   plazo: "todos",
   accion: "todas",
+  importe: "todos",
 };
 
-/**
- * Las opciones de plazo, con el rótulo que ve quien filtra. El plazo es el de
- * presentación y el servidor solo lo cuenta en oportunidades abiertas y sin
- * presentar (lo dice la pista del tablero cuando el filtro está puesto).
+/*
+ * Los valores de cada desplegable; el primero no filtra. Sus rótulos viven en `tablero-filtros.tsx`, que
+ * se descarga al abrir la capa: aquí entrarían en la primera carga del tablero.
  */
-export const PLAZOS: { value: FiltrosTablero["plazo"]; label: string }[] = [
-  { value: "todos", label: "Cualquier plazo" },
-  { value: "vencido", label: "Plazo vencido" },
-  { value: "7d", label: "Vence en 7 días" },
-  { value: "14d", label: "Vence en 14 días" },
-  { value: "30d", label: "Vence en 30 días" },
-];
+
+/**
+ * El plazo es el de presentación y el servidor solo lo cuenta en oportunidades
+ * abiertas y sin presentar (lo dice la pista del tablero cuando está puesto).
+ */
+export const PLAZOS: FiltrosTablero["plazo"][] = ["todos", "vencido", "7d", "14d", "30d"];
 
 /** La próxima acción, con la misma regla que el plazo: abiertas y sin presentar. */
-export const ACCIONES: { value: FiltrosTablero["accion"]; label: string }[] = [
-  { value: "todas", label: "Cualquier acción" },
-  { value: "sin_accion", label: "Sin próxima acción" },
-  { value: "vencida", label: "Acción vencida" },
-];
+export const ACCIONES: FiltrosTablero["accion"][] = ["todas", "sin_accion", "vencida"];
+
+/** Las que Dirección no puede sumar: las mismas que sus dos cifras, la de abiertas y la de presentadas. */
+export const IMPORTES: FiltrosTablero["importe"][] = ["todos", "sin_importe", "presentadas_sin_importe"];
 
 /** Cuántos filtros están puestos. */
 export function cuantosFiltros({ q, ...resto }: FiltrosTablero): number {
@@ -90,6 +89,8 @@ export function consultaDelTablero(filtros: FiltrosTablero): PursuitFilters {
   }
   if (filtros.plazo !== "todos") consulta.plazo = filtros.plazo;
   if (filtros.accion !== "todas") consulta.accion = filtros.accion;
+  if (filtros.importe !== "todos") consulta.sin_importe = true;
+  if (filtros.importe === "presentadas_sin_importe") consulta.status = "submitted";
   return consulta;
 }
 
@@ -99,11 +100,14 @@ const ES_ID = /^[1-9]\d*$/;
 export function filtrosDeUrl(params: Pick<URLSearchParams, "get">): FiltrosEnUrl {
   const etiqueta = params.get("etiqueta") ?? "";
   const responsable = params.get("responsable") ?? "";
+  const unoDe = <T extends string>(valores: T[], clave: string): T =>
+    valores.find((valor) => valor === params.get(clave)) ?? valores[0];
   return {
     etiqueta: ES_ID.test(etiqueta) ? etiqueta : FILTROS_VACIOS.etiqueta,
     responsable: responsable === SIN_RESPONSABLE || ES_ID.test(responsable) ? responsable : FILTROS_VACIOS.responsable,
-    plazo: PLAZOS.find((opcion) => opcion.value === params.get("plazo"))?.value ?? FILTROS_VACIOS.plazo,
-    accion: ACCIONES.find((opcion) => opcion.value === params.get("accion"))?.value ?? FILTROS_VACIOS.accion,
+    plazo: unoDe(PLAZOS, "plazo"),
+    accion: unoDe(ACCIONES, "accion"),
+    importe: unoDe(IMPORTES, "importe"),
   };
 }
 

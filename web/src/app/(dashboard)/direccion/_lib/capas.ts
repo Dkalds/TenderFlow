@@ -26,5 +26,10 @@ export function enlaceDetalle(capa: Capa, periodo: PeriodoClave): string {
 
 /** El periodo elegido dentro de una frase: «12 de 29 cerradas en los últimos 12 meses». */
 export function enElPeriodo(periodo: PeriodoClave): string {
-  return { "12m": "en los últimos 12 meses", anio: "este año", historico: "en todo el histórico" }[periodo];
+  return {
+    "12m": "en los últimos 12 meses",
+    anio: "este año",
+    anio_pasado: "el año pasado",
+    historico: "en todo el histórico",
+  }[periodo];
 }

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -20,6 +20,7 @@ from db.users import get_active_user_by_email_ci
 from observability.logging import get_logger
 from services.email_html import documento_de_cuenta, nombre_en_correo
 from services.jobs import TIPO_ACCESO_INVITADO, enqueue, solicitar_despacho_de_eventos
+from shared.dates import hoy_peninsular
 from shared.dto import (
     OrganizationInvitationOut,
     OrganizationMembershipOut,
@@ -666,6 +667,35 @@ def ajustes_guardados(raw: dict[str, Any], organization_id: int) -> Organization
         return OrganizationSettings()
 
 
+#: Dónde vive, dentro de ``settings_json``, el objetivo que regía cada año natural:
+#: ``{"2026": 2500000.0, "2027": None}``. El vigente sigue siendo ``objetivo_anual_eur``.
+_CLAVE_OBJETIVOS = "objetivos_por_anio"
+
+
+def objetivo_del_anio(raw: Mapping[str, object], anio: int) -> float | None:
+    """El objetivo que regía en ``anio``: el último que se fijó hasta entonces.
+
+    Sin historial, nadie lo ha cambiado desde que se guarda por año, y el vigente
+    vale para cualquiera.
+    """
+    historial = raw.get(_CLAVE_OBJETIVOS)
+    if isinstance(historial, dict):
+        hasta_entonces = [a for a in historial if a.isdecimal() and int(a) <= anio]
+        valor = historial[max(hasta_entonces, key=int)] if hasta_entonces else None
+    else:
+        valor = raw.get("objetivo_anual_eur")
+    return float(valor) if isinstance(valor, int | float) and valor > 0 else None
+
+
+def _objetivos_con(raw: Mapping[str, object], anio: int, nuevo: float | None) -> dict[str, object]:
+    """El historial con el objetivo de ``anio``. El primero guarda el que había como del anterior."""
+    historial = raw.get(_CLAVE_OBJETIVOS)
+    if not isinstance(historial, dict):
+        anterior = objetivo_del_anio(raw, anio - 1)
+        historial = {str(anio - 1): anterior} if anterior else {}
+    return {**historial, str(anio): nuevo}
+
+
 def _nifs_declarados(organization_id: int) -> list[dict[str, Any]]:
     # ``resolve_organization`` no fija ámbito, y ``organization_nifs`` sí va con RLS (ADR-034).
     with tenant_scope(organization_id):
@@ -730,6 +760,9 @@ def update_settings(
     estaba y para vaciarla se manda vacía. Si no, un administrador con la
     pantalla abierta desde antes borraba lo que otro acababa de guardar.
 
+    El objetivo es del año en curso: el de los años anteriores se conserva
+    (:func:`objetivo_del_anio`) para poder decir si se cumplió.
+
     Las familias se validan contra el diccionario (``config/keywords.py``): una
     familia que no existe no filtraría nada y dejaría el Radar vacío sin que
     nadie supiera por qué.
@@ -748,11 +781,14 @@ def update_settings(
         raise ValueError(f"Tecnologías desconocidas: {', '.join(desconocidas)}.")
     # Antes de escribir: si fallara después, daría error con los ajustes ya guardados.
     nifs = _nifs_declarados(organization_id)
-    merged = _repo.update_settings(
-        organization_id,
-        body.model_dump(mode="json", exclude_unset=True),
-        validar=_exigir_rango_coherente,
-    )
+    cambios = body.model_dump(mode="json", exclude_unset=True)
+    if "objetivo_anual_eur" in cambios:
+        cambios[_CLAVE_OBJETIVOS] = _objetivos_con(
+            _repo.get_settings(organization_id),
+            hoy_peninsular().year,
+            cambios["objetivo_anual_eur"],
+        )
+    merged = _repo.update_settings(organization_id, cambios, validar=_exigir_rango_coherente)
     guardados = ajustes_guardados(merged, organization_id)
     _alerta_por_defecto(organization_id, user_id, guardados)
     return _ajustes_out(organization_id, guardados, nifs)

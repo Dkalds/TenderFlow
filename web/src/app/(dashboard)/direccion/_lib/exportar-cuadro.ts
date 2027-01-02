@@ -57,7 +57,9 @@ export function filasDelCuadro(cuadro: Cuadro): Celda[][] {
     ]);
 
   fila("Periodo", "Desde", cuadro.periodo_desde ? diaISO(new Date(cuadro.periodo_desde)) : "histórico", "fecha");
-  fila("Periodo", "Hasta", diaISO(cuadro.periodo_hasta ? new Date(cuadro.periodo_hasta) : undefined), "fecha");
+  // El límite no entra en el periodo: el último día es el de justo antes.
+  const hasta = cuadro.periodo_hasta ? diaISO(Date.parse(cuadro.periodo_hasta) - 1, "UTC") : diaISO();
+  fila("Periodo", "Hasta", hasta, "fecha");
 
   for (const tarjeta of cuadro.tarjetas ?? []) {
     const cifra = (valor: number | null | undefined) => (tarjeta.unidad === "pct" ? puntos(valor) : valor);
@@ -85,12 +87,15 @@ export function filasDelCuadro(cuadro: Cuadro): Celda[][] {
     nota: `De ${cuadro.ofertas_abiertas} abiertas, las que tienen costes`,
   });
 
-  const { objetivo } = cuadro;
-  if (objetivo) {
+  for (const objetivo of [cuadro.objetivo, cuadro.anio_anterior?.objetivo]) {
+    if (!objetivo) continue;
     const seccion = `Objetivo de ${objetivo.anio}`;
     fila(seccion, "Objetivo", objetivo.objetivo_eur, "€");
     fila(seccion, "Ganado", objetivo.ganado_eur, "€");
-    fila(seccion, "Previsto con el pipeline abierto, ponderado", objetivo.previsto_eur, "€");
+    // Un año que ya acabó no tiene nada previsto.
+    if (objetivo === cuadro.objetivo) {
+      fila(seccion, "Previsto con el pipeline abierto, ponderado", objetivo.previsto_eur, "€");
+    }
     fila(seccion, "Falta", objetivo.falta_eur, "€");
   }
 

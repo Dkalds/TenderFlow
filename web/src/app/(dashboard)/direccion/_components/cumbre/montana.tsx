@@ -16,6 +16,7 @@ import { Flag } from "lucide-react";
 import { medidas } from "@/lib/medidas";
 import { cn, formatCurrency } from "@/lib/utils";
 import {
+  ANCHO_CERRADO,
   DIANA_MINIMA,
   diaYMes,
   dinero,
@@ -141,13 +142,16 @@ export function Calendario({ meses }: { meses: readonly RotuloMes[] }) {
 export function MontanaDelAnio({
   montana,
   hoy,
+  cerrado = false,
   objetivo,
   llega,
   children,
 }: {
   montana: Montana;
-  /** `2026-10-15`. */
+  /** `2026-10-15`, o el 31 de diciembre de un año cerrado. */
   hoy: string;
+  /** Un año que ya acabó: lo ganado ocupa todo el ancho y no hay línea de hoy. */
+  cerrado?: boolean;
   objetivo: number | null;
   /** Si con lo ganado y lo que se supone se alcanza el objetivo: la bandera se llena. */
   llega: boolean;
@@ -169,7 +173,7 @@ export function MontanaDelAnio({
           ref={medidas({ height: px(montana.altoGanado) })}
         />
         {montana.estratos.length > 0 ? (
-          <ol aria-label="Contratos ganados este año, del primero al último">
+          <ol aria-label={`Contratos ganados en ${hoy.slice(0, 4)}, del primero al último`}>
             {montana.estratos.map((estrato) => (
               <EstratoGanado key={estrato.contrato.pursuit_id} estrato={estrato} />
             ))}
@@ -179,17 +183,19 @@ export function MontanaDelAnio({
         {altoObjetivo != null && objetivo != null ? (
           <LineaObjetivo objetivo={objetivo} alto={altoObjetivo} llega={llega} />
         ) : null}
-        <div
-          aria-hidden="true"
-          className="bg-sol pointer-events-none absolute bottom-0 left-(--hoy) z-20 -ml-px w-[3px]"
-          ref={medidas({ height: `calc(${px(cima)} + ${SOBRE_LA_CIMA}px)` })}
-        >
-          <span className="bg-sol text-sol-foreground text-tf-body absolute top-0 right-full flex h-6.5 items-center rounded-l-sm px-2.5 font-semibold whitespace-nowrap">
-            Hoy<span className="max-lg:hidden">, {diaYMes(hoy)}</span>
-          </span>
-        </div>
+        {cerrado ? null : (
+          <div
+            aria-hidden="true"
+            className="bg-sol pointer-events-none absolute bottom-0 left-(--hoy) z-20 -ml-px w-[3px]"
+            ref={medidas({ height: `calc(${px(cima)} + ${SOBRE_LA_CIMA}px)` })}
+          >
+            <span className="bg-sol text-sol-foreground text-tf-body absolute top-0 right-full flex h-6.5 items-center rounded-l-sm px-2.5 font-semibold whitespace-nowrap">
+              Hoy<span className="max-lg:hidden">, {diaYMes(hoy)}</span>
+            </span>
+          </div>
+        )}
       </div>
-      <Calendario meses={rotulosDeMeses(hoy)} />
+      <Calendario meses={rotulosDeMeses(hoy, cerrado ? ANCHO_CERRADO : undefined)} />
     </div>
   );
 }
