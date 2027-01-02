@@ -5,8 +5,9 @@ aconseja recurrir: dice qué vía hay, desde cuándo cuenta el plazo y de qué
 artículo sale, y cuando un dato no consta lo dice en vez de suponerlo.
 
 El plazo corre desde la notificación, que solo conoce la empresa. Mientras no la
-ponga se cuenta desde la adjudicación publicada, marcado como estimación: nadie
-notifica antes de adjudicar, así que esa fecha nunca se pasa de tarde.
+ponga se cuenta desde la primera adjudicación publicada, marcado como estimación:
+nadie notifica antes de adjudicar, así que no se pasa de tarde. De TED no se
+estima: lo que da es la fecha en que se publicó el anuncio, posterior al aviso.
 
 Fuentes, texto consolidado del BOE consultado el 2027-01-02:
 
@@ -19,6 +20,15 @@ Fuentes, texto consolidado del BOE consultado el 2027-01-02:
   recurso cabe; 53.1.a acceso del interesado; 122 y 124, un mes para la alzada y
   la reposición.
 * **Ley 29/1998** (BOE-A-1998-16718): 46.1, dos meses para el contencioso.
+* **RDL 36/2020** (BOE-A-2020-17340): 58.1.a, 10 días naturales en los contratos del
+  Plan de Recuperación tramitados por vía electrónica; 2.2 extiende su capítulo a
+  FEDER, FSE+, FEADER y FEMP. El Tribunal Central (acuerdo de pleno del 27/01/2022)
+  lo aplica solo al recurso contra la adjudicación.
+* **RDL 3/2020** (BOE-A-2020-1651): 1, 5 y 119, la reclamación de quien contrata en
+  agua, energía, transportes y servicios postales sin ser Administración; 121.1,
+  con las reglas del recurso especial.
+* **Ley 11/2023 de Aragón** (BOE-A-2023-10876): 118, el recurso especial de la
+  legislación básica, sin un umbral más bajo.
 """
 
 from __future__ import annotations
@@ -31,6 +41,7 @@ from pydantic import ValidationError
 
 from services.condiciones_oficiales import (
     _DIAS_RECURSO,
+    _DIAS_RECURSO_FONDOS_UE,
     _NUTS_NAVARRA,
     _UMBRAL_RECURSO,
     sumar_dias_habiles,
@@ -39,6 +50,7 @@ from services.plazos_pliego import HitoPliego
 from services.renovaciones_prorroga import sumar_meses
 from shared.dates import a_fecha
 from shared.dto import RecursoAdjudicacion, RecursoCambio
+from shared.fondos_ue import hay_fondos_ue
 from shared.numeric import formatear_euros
 from shared.procedimientos import codigo_tipo_contrato
 
@@ -60,6 +72,31 @@ _MIRA_LA_NOTIFICACION: Final = (
     "Lo dice tu notificación, al final: qué recurso cabe, ante quién y en qué plazo (art. 40.2 de "
     "la Ley 39/2015)."
 )
+
+#: Los fondos de los arts. 2.2 y 58 del RDL 36/2020 (``REU`` es del mismo
+#: instrumento que el Plan de Recuperación).
+_FONDOS_QUE_ACORTAN: Final = frozenset({"PRTR", "REU", "FEDER", "FSE+", "FEADER", "FEMP"})
+_CON_FONDOS: Final = (
+    "Lleva fondos europeos, y con ellos el plazo baja de 15 días hábiles a 10 naturales (art. 58 "
+    "del RDL 36/2020)."
+)
+_CON_OTROS_FONDOS: Final = (
+    "Lleva fondos europeos, pero no consta que sean de los que acortan el plazo (art. 58 del RDL "
+    "36/2020). Por si lo son, se cuentan 10 días naturales y no 15 hábiles: míralo en tu "
+    "notificación."
+)
+_FONDOS_NO_CONSTAN: Final = (
+    "No consta si lo pagan fondos europeos. Si es así, el plazo baja a 10 días naturales (art. 58 "
+    "del RDL 36/2020): míralo en tu notificación."
+)
+_TED_NO_SIRVE: Final = (
+    "La única fecha publicada es la del anuncio en el Diario Oficial de la UE, que sale después de "
+    "la notificación: con ella no se puede estimar el último día."
+)
+#: Desde qué valor alcanza el RDL 3/2020 a un contrato (art. 1): obras y
+#: concesiones, y lo demás. En servicios sociales es un millón.
+_UMBRAL_SECTORES_OBRAS: Final = 5_404_000.0
+_UMBRAL_SECTORES: Final = 432_000.0
 
 
 #: Se cerró como perdida sin que otra empresa ganara a esta: sin adjudicación o
@@ -96,17 +133,23 @@ def recurso_contra_adjudicacion(
     nuts_code: str | None,
     tramitacion: str | None,
     sistema_contratacion: str | None,
+    fondos_codigos: str | None,
+    fuente: str | None,
     adjudicada_el: date | None,
     estado: RecursoCambio,
     hoy: date,
 ) -> RecursoAdjudicacion:
     """El recurso que cabe y su plazo. Sin base de datos.
 
+    ``adjudicada_el`` es la primera adjudicación publicada, no la última: con la
+    última la estimación podría acabar después que el plazo.
+
     shortcut: se da por hecho que quien contrata es poder adjudicador, que es a
     quien alcanza el art. 44; subirlo si el maestro de órganos llega a decir la
     naturaleza de cada uno.
     """
-    desde = estado.notificada_el or adjudicada_el
+    solo_ted = fuente == "ted" and adjudicada_el is not None and estado.notificada_el is None
+    desde = None if solo_ted else estado.notificada_el or adjudicada_el
 
     def componer(
         *, nombre: str, explicacion: str, base_legal: str, acceso: str, **resto: object
@@ -114,7 +157,9 @@ def recurso_contra_adjudicacion(
         campos = RecursoAdjudicacion.model_validate(
             {
                 "nombre": nombre,
-                "explicacion": explicacion,
+                "explicacion": f"{explicacion} {_TED_NO_SIRVE}"
+                if solo_ted and "plazo" in resto
+                else explicacion,
                 "base_legal": base_legal,
                 "acceso": acceso,
                 "desde": desde,
@@ -141,11 +186,31 @@ def recurso_contra_adjudicacion(
             acceso=_ACCESO_INTERESADO,
         )
 
-    especial = sumar_dias_habiles(desde, _DIAS_RECURSO) if desde else None
-    plazo_especial = f"{_DIAS_RECURSO} días hábiles"
+    con_fondos = hay_fondos_ue(fondos_codigos)
+    if con_fondos:
+        # Si acaba en inhábil no se pasa al siguiente (art. 30.5 de la Ley 39/2015):
+        # mejor un día antes que uno tarde.
+        especial = desde + timedelta(days=_DIAS_RECURSO_FONDOS_UE) if desde else None
+        plazo_especial = f"{_DIAS_RECURSO_FONDOS_UE} días naturales"
+        norma_del_plazo = "50.1.d LCSP y art. 58 del RDL 36/2020"
+        conocidos = _FONDOS_QUE_ACORTAN & set((fondos_codigos or "").split(","))
+        nota_fondos = f" {_CON_FONDOS if conocidos else _CON_OTROS_FONDOS}"
+    else:
+        especial = sumar_dias_habiles(desde, _DIAS_RECURSO) if desde else None
+        plazo_especial = f"{_DIAS_RECURSO} días hábiles"
+        norma_del_plazo = "50.1.d LCSP"
+        nota_fondos = f" {_FONDOS_NO_CONSTAN}" if con_fondos is None else ""
     umbral = _UMBRAL_RECURSO.get(codigo_tipo_contrato(tipo_contrato) or "")
     emergencia = tramitacion == _EMERGENCIA
     if not emergencia and umbral is not None and valor_estimado and valor_estimado > umbral:
+        sectores = _UMBRAL_SECTORES if umbral < _UMBRAL_SECTORES else _UMBRAL_SECTORES_OBRAS
+        nota_sectores = (
+            " Si quien contrata no es una Administración y se dedica al agua, la energía, los "
+            "transportes o los servicios postales, el recurso se llama reclamación y solo cabe desde "
+            f"{formatear_euros(sectores)} (RDL 3/2020)."
+            if valor_estimado < sectores
+            else ""
+        )
         return componer(
             clase="especial",
             nombre="Recurso especial en materia de contratación",
@@ -154,10 +219,10 @@ def recurso_contra_adjudicacion(
                 f"{formatear_euros(umbral)}. Es voluntario y gratuito. Al recurrir la adjudicación, "
                 "el contrato no se firma hasta que se resuelva, salvo si se basa en un acuerdo "
                 "marco o en un sistema dinámico. Contra lo que se resuelva solo queda el "
-                "contencioso-administrativo."
+                f"contencioso-administrativo.{nota_fondos}{nota_sectores}"
             ),
             base_legal=(
-                "Arts. 44, 50.1.d, 53 y 59 LCSP: 15 días hábiles desde el día siguiente a la "
+                f"Arts. 44, 53, 59 y {norma_del_plazo}: {plazo_especial} desde el día siguiente a la "
                 "notificación de la adjudicación."
             ),
             acceso=_ACCESO_ESPECIAL,
@@ -211,11 +276,11 @@ def recurso_contra_adjudicacion(
         nombre="Recurso por confirmar",
         explicacion=(
             f"{motivo} {_MIRA_LA_NOTIFICACION} Mientras tanto se cuenta el plazo más corto, el del "
-            "recurso especial."
+            f"recurso especial.{nota_fondos}"
         ),
         base_legal=(
-            "Arts. 44 y 50.1.d LCSP: 15 días hábiles si cabe el recurso especial; si no, arts. 122 "
-            "y 124 de la Ley 39/2015: un mes."
+            f"Arts. 44 y {norma_del_plazo}: {plazo_especial} si cabe el recurso especial; si no, "
+            "arts. 122 y 124 de la Ley 39/2015: un mes."
         ),
         acceso=_ACCESO_ESPECIAL,
         plazo=plazo_especial,
@@ -250,6 +315,8 @@ def hito_de_recurso(recurso: RecursoAdjudicacion) -> HitoPliego | None:
         explicacion=(
             f"{plazo} desde {desde} Orientativa: no tiene en cuenta los festivos autonómicos ni "
             "locales."
+            # El aviso se lee sin abrir la oportunidad, y esto adelanta la fecha.
+            + (f" {_FONDOS_NO_CONSTAN}" if _FONDOS_NO_CONSTAN in recurso.explicacion else "")
         ),
         cita=None,
     )

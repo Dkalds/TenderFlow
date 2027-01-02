@@ -19,7 +19,7 @@ nueve meses mientras llega el contrato siguiente va aparte y no pide preaviso.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Final, Literal
@@ -52,16 +52,36 @@ _FORAL: Final = "Navarra"
 #: Entre medias, solo relleno: «sin preaviso, hasta 9 meses» no dice el plazo.
 #: shortcut: no lee los preavisos dados en días; subirlo si aparece un pliego que
 #: pida más de 60 (hasta entonces vale el de la ley, que es más corto).
+#: «Preaviso de la prórroga: 3 meses» sí lo dice; «preaviso de la prórroga de 12
+#: meses», lo que dura la prórroga.
 _PREAVISO_RE: Final = re.compile(
     r"\bpre[ -]?avis\w*"
+    r"(?: (?:de|para) (?:(?:la|las|su|una) )?prorrog\w+(?: de \d+ \w+)?"
+    r"(?=\s*:|,? (?:sera|es|debera|minim|de al menos|no)\b))?"
     r"(?:\W+(?:minim\w+|obligatori\w+|de|con|amb|en|a|al|del?|la|el|los|menos|almenys|como|plazo"
     r"|antelacion|anticipacion|1|una|se|produ[cz]\w+|reali[cz]\w+|haga|hara|efectu\w+|por|parte|organo"
-    r"|contratacion|contratista|empres\w+|adjudicatari\w+))*"
+    r"|contratacion|contratista|empres\w+|adjudicatari\w+|sera|es|ser|debera|no|inferior|igual|o))*"
     r"\W+(\d{1,2}) mes"
     r"|\b(\d{1,2}) mes(?:es|os)? de pre[ -]?aviso"
 )
+#: «una antelación mínima de 3 meses», «avisando con 4 meses de antelación». Solo
+#: vale si la frase habla de avisar: también se tramita con antelación.
+_ANTELACION_RE: Final = re.compile(
+    r"\b(?:antelacio|anticipacio)\w*"
+    r"(?:\W+(?:minim\w+|de|a|al|menos|no|inferior|igual|o|sera|es|ser|debera))*"
+    r"\W+(\d{1,2}) mes"
+    r"|\b(\d{1,2}) mes(?:es|os)? (?:de (?:antelacio|anticipacio)|antes\b)"
+)
+_AVISAR_RE: Final = re.compile(r"avis|comuni[cq]|notifi[cq]")
+_EMPRESA: Final = r"(?:contratista|adjudicatari\w+|empresa)"
 #: Lo que avisa la empresa para irse no es lo que le tienen que avisar a ella.
-_DE_LA_EMPRESA_RE: Final = re.compile(r"denunci|renunci|\bopo(?:n|sic)|desist")
+_DE_LA_EMPRESA_RE: Final = re.compile(
+    r"denunci|renunci|\bopo(?:n|sic)|desist"
+    rf"|(?<!\bal )(?<!\ba la )(?<!\bempresa )\b{_EMPRESA}(?: \w+)?"
+    r" (?:debera|podra|tendra|avis(?:a|ara|e)|comuni(?:ca|cara|que)|notifi(?:ca|cara|que)"
+    r"|solicit\w+|manifest\w+)\b"
+    rf"|\b(?:por|parte|solicitud|peticion) (?:el|la|del|de la) {_EMPRESA}"
+)
 #: Manda a mirar en otro sitio si hay prórroga: no consta que la haya.
 _CONDICIONADA_RE: Final = re.compile(
     r"\b(?:si|cuando) asi\b|\bsegun\b|\bconforme\b|\bpueden? prever|\bpodra\w* prever"
@@ -69,6 +89,15 @@ _CONDICIONADA_RE: Final = re.compile(
 )
 #: Una prórroga que pide el acuerdo de la empresa no se le impone avisando.
 _DE_MUTUO_ACUERDO_RE: Final = re.compile(r"\b(?:previo|mutuo|comun) acuerdo\b")
+
+#: Valen para cualquier contrato. Las demás cambian la fecha, y esas van también
+#: en la agenda.
+_SALVEDADES_GENERALES: Final = (
+    "Tampoco te obliga si el órgano lleva más de seis meses de retraso en pagarte "
+    "(art. 198.6 LCSP).",
+    "Aparte de esta prórroga, si el contrato siguiente se retrasa por causas imprevistas, el "
+    "órgano puede alargar este hasta nueve meses (art. 29.4 LCSP).",
+)
 
 
 class PreavisoProrroga(BaseModel):
@@ -106,14 +135,21 @@ class ClausulaProrroga:
     cita: EvidenceRef | None = None
 
 
-def _preaviso_en(texto: str) -> int | None:
-    """Meses de preaviso que fija un texto, si son más que los de la ley."""
-    leidos = [
+def _preavisos_en(texto: str) -> list[int]:
+    """Los meses con que un texto dice que se avisa a la empresa."""
+    return [
         int(m.group(1) or m.group(2))
         for frase in _FRASE_RE.split(_normalizar(texto))
         if not _DE_LA_EMPRESA_RE.search(frase)
-        for m in _PREAVISO_RE.finditer(frase)
+        for patron in (_PREAVISO_RE, _ANTELACION_RE)
+        if patron is _PREAVISO_RE or _AVISAR_RE.search(frase)
+        for m in patron.finditer(frase)
     ]
+
+
+def _preaviso_en(textos: Iterable[str]) -> int | None:
+    """Meses de preaviso que fijan unos textos, si son más que los de la ley."""
+    leidos = (m for texto in textos for m in _preavisos_en(texto))
     return max((m for m in leidos if _MESES_LEY < m <= _MAX_MESES), default=None)
 
 
@@ -122,8 +158,11 @@ def _preve(texto: str) -> bool:
     plano = _normalizar(texto)
     if _DE_MUTUO_ACUERDO_RE.search(plano):
         return False
+    admite = admite_prorroga(texto)
+    # Quien fija con cuánto se avisa de la prórroga la da por prevista.
+    fija_el_aviso = admite is None and "prorrog" in plano and bool(_preavisos_en(texto))
     return meses_de_prorroga_en_texto(texto) is not None or (
-        admite_prorroga(texto) is True and _CONDICIONADA_RE.search(plano) is None
+        (admite is True or fija_el_aviso) and _CONDICIONADA_RE.search(plano) is None
     )
 
 
@@ -136,27 +175,31 @@ def clausula_de_prorroga(
 ) -> ClausulaProrroga | None:
     """La prórroga que consta en la ficha del pliego o, si no, en el anuncio.
 
+    El preaviso es el mayor de los que se lean en cualquiera de los dos: el pliego
+    suele decirlo en otra frase que la prórroga.
+
     shortcut: en un expediente con lotes vale la primera cláusula, sea de qué
     lote sea; subirlo si la ficha llega a separar las prórrogas por lote.
     """
     if admite_prorroga(descripcion) is False:
         return None
     previstas: list[tuple[FactItem, EvidenceRef | None, int | None]] = []
+    leidos = [descripcion] if descripcion else []
     for hecho in hechos:
         vigentes = [r for r in hecho.evidence if r.documento_id not in documentos_retirados]
         if hecho.evidence and not vigentes:
             continue
         textos = [hecho.description, *(r.quote for r in vigentes)]
+        leidos += textos
         if any(_preve(texto) for texto in textos):
-            preaviso = max((m for t in textos if (m := _preaviso_en(t))), default=None)
-            previstas.append((hecho, vigentes[0] if vigentes else None, preaviso))
+            previstas.append((hecho, vigentes[0] if vigentes else None, _preaviso_en(textos)))
     if previstas:
-        hecho, cita, preaviso = max(previstas, key=lambda p: p[2] or 0)
+        hecho, cita, _ = max(previstas, key=lambda p: p[2] or 0)
         return ClausulaProrroga(
             texto=hecho.description,
             expediente_pliego=expediente,
             meses_prorroga=meses_de_prorroga_en_texto(hecho.description),
-            meses_preaviso=preaviso,
+            meses_preaviso=_preaviso_en(leidos),
             cita=cita,
         )
     if descripcion and _preve(descripcion):
@@ -164,7 +207,7 @@ def clausula_de_prorroga(
             texto=descripcion,
             expediente_pliego=expediente,
             meses_prorroga=meses_de_prorroga_en_texto(descripcion),
-            meses_preaviso=_preaviso_en(descripcion),
+            meses_preaviso=_preaviso_en(leidos),
         )
     return None
 
@@ -219,12 +262,13 @@ def preaviso_de(
     limite = _desplazar(fin, -meses)
     dia = f"{limite:%d/%m/%Y}"
     pasado = limite < hoy
-    salvedades = [
-        "Tampoco te obliga si el órgano lleva más de seis meses de retraso en pagarte "
-        "(art. 198.6 LCSP).",
-        "Aparte de esta prórroga, si el contrato siguiente se retrasa por causas imprevistas, el "
-        "órgano puede alargar este hasta nueve meses (art. 29.4 LCSP).",
-    ]
+    salvedades = [*_SALVEDADES_GENERALES]
+    if clausula.meses_preaviso is None:
+        salvedades.insert(
+            0,
+            "Son los dos meses de la ley, salvo que el pliego pida más antelación: no la hemos "
+            "encontrado, pero compruébalo, porque entonces la fecha sería anterior.",
+        )
     if fecha_fin_origen == "duracion":
         salvedades.insert(
             0,
@@ -273,9 +317,12 @@ def hito_de_preaviso(preaviso: PreavisoProrroga, fin: object) -> HitoPliego | No
         texto=preaviso.explicacion,
         fecha=preaviso.fecha_limite,
         origen_fecha="calculada",
-        explicacion=(
-            f"{preaviso.meses} meses antes del fin del contrato ({dia_fin:%d/%m/%Y}), {fuente} "
-            f"({preaviso.base_legal})."
+        explicacion=" ".join(
+            [
+                f"{preaviso.meses} meses antes del fin del contrato ({dia_fin:%d/%m/%Y}), {fuente} "
+                f"({preaviso.base_legal}).",
+                *(s for s in preaviso.salvedades if s not in _SALVEDADES_GENERALES),
+            ]
         ),
         cita=preaviso.cita,
     )

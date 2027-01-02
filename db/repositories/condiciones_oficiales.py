@@ -109,8 +109,9 @@ class CondicionesOficialesRepository:
         reciente de las tres familias, o ``None`` si no hay ninguna fila—,
         ``"existe"`` (si el expediente está en ``licitaciones``), ``"url"``, el
         enlace a su publicación en la Plataforma, ``"valor_estimado"``,
-        ``"tipo_contrato"`` (crudo), ``"fecha_publicacion"``, ``"nuts_code"`` y
-        ``"tipos_anuncio"``, con los que se calcula el plazo del recurso especial.
+        ``"tipo_contrato"`` (crudo), ``"fecha_publicacion"``, ``"nuts_code"``,
+        ``"tipos_anuncio"`` y ``"fondos_codigos"``, con los que se calcula el plazo
+        del recurso especial.
         ``"aviso_ted"`` es el aviso TED del que salen las filas —él mismo o el
         emparejado con un expediente que no tiene propias—, o ``None``.
         """
@@ -134,6 +135,7 @@ class CondicionesOficialesRepository:
             "fecha_publicacion",
             "nuts_code",
             "tipos_anuncio",
+            "fondos_codigos",
         )
         bases: dict[str, dict[str, object]] = {
             lic: {"existe": False, **dict.fromkeys(claves)} for lic in ids

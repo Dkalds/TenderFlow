@@ -293,10 +293,20 @@ def recurso_de(
         nuts_code=licitacion.get("nuts_code"),
         tramitacion=licitacion.get("tramitacion"),
         sistema_contratacion=licitacion.get("sistema_contratacion"),
+        fondos_codigos=licitacion.get("fondos_codigos"),
+        fuente=licitacion.get("fuente"),
         adjudicada_el=adjudicada_el,
         estado=estado_guardado(dicho),
         hoy=hoy_peninsular(),
     )
+
+
+def _primera_adjudicacion(adjudicacion: PursuitAdjudicacionDetectada | None) -> date | None:
+    """Desde cuándo pudo empezar a correr el plazo para recurrir; la ficha enseña la última."""
+    adjudicatarios = adjudicacion.adjudicatarios if adjudicacion else []
+    fechas = [a_fecha(a.fecha_adjudicacion) for a in adjudicatarios]
+    hoy = hoy_peninsular()
+    return min((f for f in fechas if f is not None and f <= hoy), default=None)
 
 
 def _detalle(row: PursuitRow, organization_id: int, pursuit_id: int) -> PursuitDetail:
@@ -315,9 +325,7 @@ def _detalle(row: PursuitRow, organization_id: int, pursuit_id: int) -> PursuitD
             "limite_lotes": _repo.limite_de_lotes_superado(organization_id, row["licitacion_id"])
             if row.get("lote_numero") and row["status"] not in _ESTADOS_TERMINALES
             else None,
-            "recurso_adjudicacion": recurso_de(
-                row, eventos, adjudicacion.fecha_adjudicacion if adjudicacion else None
-            )
+            "recurso_adjudicacion": recurso_de(row, eventos, _primera_adjudicacion(adjudicacion))
             if perdida
             else None,
         }

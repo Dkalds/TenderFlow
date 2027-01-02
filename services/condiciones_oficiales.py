@@ -30,6 +30,7 @@ from shared.dto import (
     PlazoRecursoEspecial,
     RequisitoSolvenciaOficial,
 )
+from shared.fondos_ue import hay_fondos_ue
 from shared.numeric import formatear_euros
 from shared.procedimientos import codigo_tipo_contrato
 
@@ -206,6 +207,9 @@ def indicios_de(
 #: contrata, y eso la publicación no lo dice.
 _UMBRAL_RECURSO = dict.fromkeys(("1", "2"), 100_000.0) | dict.fromkeys(("3", "22", "32"), 3e6)
 _DIAS_RECURSO = 15
+#: Naturales, contra la adjudicación de un contrato con fondos europeos (art. 58
+#: del RDL 36/2020).
+_DIAS_RECURSO_FONDOS_UE = 10
 #: Navarra tiene su propia reclamación (Ley Foral 2/2018), con otro plazo.
 #: shortcut: se mira el NUTS del lugar de ejecución, no quién contrata; subirlo
 #: si un órgano foral contrata fuera de Navarra o la AGE dentro.
@@ -280,6 +284,7 @@ def plazo_recurso_especial(
     fecha_publicacion: str | None,
     nuts_code: str | None,
     tipos_anuncio: str | None,
+    fondos_codigos: str | None = None,
 ) -> PlazoRecursoEspecial | None:
     """Hasta cuándo se pueden recurrir los pliegos, o ``None`` si no se sabe.
 
@@ -287,6 +292,11 @@ def plazo_recurso_especial(
     estimado que lo supera y la fecha del anuncio de licitación
     (:func:`fecha_del_anuncio`). Fuera de Navarra, que tiene su propio régimen.
     Pura: ni lee ni escribe BD.
+
+    Con fondos europeos el plazo sigue siendo de quince días: el Tribunal Central
+    (acuerdo de pleno del 27/01/2022) deja los diez del art. 58 del RDL 36/2020
+    para la adjudicación. Como otro tribunal puede leerlo de otra forma,
+    ``base_legal`` da también la fecha con la que no se llega tarde.
     """
     umbral = _UMBRAL_RECURSO.get(codigo_tipo_contrato(tipo_contrato) or "")
     if umbral is None or not valor_estimado or valor_estimado <= umbral:
@@ -301,6 +311,13 @@ def plazo_recurso_especial(
     except OverflowError:
         # Se lee en lote: una fecha en el borde del calendario no corta el resto.
         return None
+    nota_fondos = (
+        " Lleva fondos europeos: el art. 58 del RDL 36/2020 baja el plazo a 10 días naturales. El "
+        "Tribunal Central solo lo aplica al recurrir la adjudicación, pero para ir sobre seguro "
+        f"recurre los pliegos hasta el {publicada + timedelta(days=_DIAS_RECURSO_FONDOS_UE):%d/%m/%Y}."
+        if hay_fondos_ue(fondos_codigos)
+        else ""
+    )
     return PlazoRecursoEspecial(
         vence=vence.isoformat(),
         desde=publicada.isoformat(),
@@ -308,7 +325,7 @@ def plazo_recurso_especial(
         base_legal=(
             "Art. 50.1.b) LCSP: 15 días hábiles desde el día siguiente a la publicación del "
             "anuncio, si los pliegos estaban accesibles ese día; recurso especial del art. 44, "
-            "para contratos por encima de su umbral."
+            f"para contratos por encima de su umbral.{nota_fondos}"
         ),
     )
 
@@ -371,6 +388,7 @@ def construir_condiciones(licitacion_id: str, datos: Mapping[str, Any]) -> Condi
             datos.get("fecha_publicacion"),
             datos.get("nuts_code"),
             datos.get("tipos_anuncio"),
+            datos.get("fondos_codigos"),
         ),
     )
 

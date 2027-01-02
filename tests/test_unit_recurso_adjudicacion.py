@@ -26,6 +26,8 @@ def _recurso(**cambios: Any) -> RecursoAdjudicacion:
         "nuts_code": "ES300",
         "tramitacion": "1",
         "sistema_contratacion": None,
+        "fondos_codigos": "NO-EU",
+        "fuente": "placsp",
         "adjudicada_el": None,
         "estado": RecursoCambio(notificada_el=date(2026, 12, 1)),
         "hoy": _HOY,
@@ -56,8 +58,20 @@ def _recurso(**cambios: Any) -> RecursoAdjudicacion:
             date(2026, 12, 23),
         ),
         ({"sistema_contratacion": "basado_sda"}, "especial", date(2026, 12, 23)),
+        # Con fondos europeos, 10 naturales (art. 58 del RDL 36/2020). El 11/12 es viernes.
+        ({"fondos_codigos": "EU,PRTR"}, "especial", date(2026, 12, 11)),
+        ({"fondos_codigos": "EU,FEDER"}, "especial", date(2026, 12, 11)),
+        ({"fondos_codigos": "EU"}, "especial", date(2026, 12, 11)),
+        (
+            {"fondos_codigos": "EU,PRTR", "valor_estimado": None},
+            "sin_determinar",
+            date(2026, 12, 11),
+        ),
+        # El ordinario no cambia, lleve los fondos que lleve.
+        ({"fondos_codigos": "EU,PRTR", "valor_estimado": 9e4}, "ordinario", date(2027, 1, 4)),
         # Navarra tiene su ley: se dice y no se calcula.
         ({"nuts_code": "ES220"}, "foral", None),
+        ({"nuts_code": "ES220", "fondos_codigos": "EU,PRTR"}, "foral", None),
     ],
 )
 def test_que_recurso_cabe_y_hasta_cuando(
@@ -65,6 +79,68 @@ def test_que_recurso_cabe_y_hasta_cuando(
 ) -> None:
     recurso = _recurso(**cambios)
     assert (recurso.clase, recurso.vence) == (clase, vence)
+
+
+def test_los_diez_dias_naturales_no_se_alargan_aunque_acaben_en_domingo() -> None:
+    """Contarlo hasta el lunes sería arriesgar un día (art. 30.5 de la Ley 39/2015)."""
+    recurso = _recurso(
+        fondos_codigos="EU,PRTR", estado=RecursoCambio(notificada_el=date(2026, 12, 3))
+    )
+    assert (recurso.plazo, recurso.vence) == ("10 días naturales", date(2026, 12, 13))
+    assert "58 del RDL 36/2020" in recurso.base_legal
+
+
+@pytest.mark.parametrize(
+    ("codigos", "dice"),
+    [
+        ("EU,PRTR", "el plazo baja de 15 días hábiles a 10 naturales"),
+        ("EU,OFE", "no consta que sean de los que acortan el plazo"),
+        ("EU", "no consta que sean de los que acortan el plazo"),
+        (None, "No consta si lo pagan fondos europeos"),
+        ("NO-EU", None),
+    ],
+)
+def test_dice_que_se_sabe_de_los_fondos_y_que_cambia(codigos: str | None, dice: str | None) -> None:
+    recurso = _recurso(fondos_codigos=codigos)
+    hito = hito_de_recurso(recurso)
+    assert hito is not None
+    if dice:
+        assert dice in recurso.explicacion
+    else:
+        assert "fondos europeos" not in recurso.explicacion
+    # La agenda solo avisa de lo que puede adelantar la fecha que enseña.
+    assert ("fondos europeos" in (hito.explicacion or "")) is (codigos is None)
+
+
+@pytest.mark.parametrize(
+    ("cambios", "desde"),
+    [
+        ({}, "432.000"),
+        ({"tipo_contrato": "3", "valor_estimado": 4e6}, "5.404.000"),
+        # Por encima, la reclamación de los sectores especiales cabe igual y en el mismo plazo.
+        ({"valor_estimado": 500_000.0}, None),
+    ],
+)
+def test_avisa_de_que_en_los_sectores_especiales_el_umbral_es_otro(
+    cambios: dict[str, Any], desde: str | None
+) -> None:
+    explicacion = _recurso(**cambios).explicacion
+    assert ("RDL 3/2020" in explicacion) is (desde is not None)
+    if desde:
+        assert desde in explicacion
+
+
+def test_de_ted_no_se_estima_porque_su_fecha_es_la_del_anuncio() -> None:
+    sin_fecha = _recurso(estado=RecursoCambio(), adjudicada_el=date(2026, 12, 1), fuente="ted")
+    assert (sin_fecha.desde, sin_fecha.vence, sin_fecha.estimado) == (None, None, False)
+    assert sin_fecha.plazo == "15 días hábiles"
+    assert "Diario Oficial de la UE" in sin_fecha.explicacion
+    assert hito_de_recurso(sin_fecha) is None
+
+    # Con la fecha de la notificación sí hay plazo, y nada que explicar.
+    cierto = _recurso(adjudicada_el=date(2026, 12, 1), fuente="ted")
+    assert cierto.vence == date(2026, 12, 23)
+    assert "Diario Oficial de la UE" not in cierto.explicacion
 
 
 @pytest.mark.parametrize(

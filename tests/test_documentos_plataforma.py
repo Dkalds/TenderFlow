@@ -1103,6 +1103,35 @@ def test_completar_pscp_guarda_las_condiciones_que_no_estan_al_dia(
     assert (resumen.candidatas, resumen.con_condiciones) == (1, len(escritas))
 
 
+@pytest.mark.parametrize(
+    ("al_dia", "publicacion", "fondos"),
+    [
+        (False, {"dadesPublicacio": {}}, None),
+        # Se relee por los pliegos: el contacto ya leído se guarda, y lo demás no se toca.
+        (True, {"dadesPublicacio": {"contracteRelacionatFinanciatFonsUnioEuropea": True}}, None),
+        (False, {"dadesPublicacio": {"contracteRelacionatFinanciatFonsUnioEuropea": True}}, "EU"),
+    ],
+    ids=["sin-condiciones", "condiciones-al-dia", "solo-fondos-y-contacto"],
+)
+def test_completar_pscp_guarda_el_contacto_aunque_no_haya_condiciones_que_escribir(
+    repo_falso, monkeypatch, al_dia, publicacion, fondos
+):
+    repo_falso({"id_externo": "pscp:A", "url": _FICHA_PSCP, "condiciones_al_dia": al_dia})
+    guardadas: list[Any] = []
+    monkeypatch.setattr(dp, "guardar_condiciones_de_avisos", guardadas.extend)
+    monkeypatch.setattr("db.cache_signal.signal_cache_invalidation", lambda: None)
+    organ = {"email": "contractacio@ajuntament.example", "telefon": "935000000"}
+    ficha = json.loads(_ANUNCI_CON_LOTES)
+    ficha["dades"] = {"organ": organ, "publicacio": publicacion}
+
+    _completar_pscp(obtener=_Portal(json.dumps(ficha).encode()))
+
+    [aviso] = guardadas
+    assert (aviso.contacto.email, aviso.contacto.telefono) == (organ["email"], organ["telefon"])
+    assert (aviso.fondos_codigos, aviso.lotes) == (fondos, [])
+    assert aviso.condiciones == CondicionesCodice()
+
+
 def test_completar_pscp_un_anuncio_que_la_base_rechaza_no_se_lleva_a_los_demas(
     repo_falso, monkeypatch
 ):

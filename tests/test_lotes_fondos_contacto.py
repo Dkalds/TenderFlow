@@ -219,9 +219,21 @@ def test_el_aviso_de_la_pscp_no_pisa_el_programa_que_da_el_dataset(db: Any) -> N
     assert _fondos(db)[1] == "NO-EU"
     assert contacto_de("LFC-1") == {"email": CORREO, "telefono": None}
 
+    # Rectificado: lo que había no nombra ningún programa, así que vale lo de ahora.
+    aviso("EU")
+    assert _fondos(db)[1] == "EU"
+    aviso("NO-EU")
+    assert _fondos(db)[1] == "NO-EU"
+
     _guardar(fondos_codigos="EU,FEDER")
     aviso("EU")
     assert _fondos(db)[1] == "EU,FEDER"
+
+
+def test_el_programa_se_guarda_aunque_no_vengan_los_codigos(db: Any) -> None:
+    _guardar(fondos_codigos="EU,FEDER")
+    _guardar(fondos_programa="PO 2021-2027")
+    assert _fondos(db)[1:] == ("EU,FEDER", "PO 2021-2027")
 
 
 def test_el_contacto_se_borra_con_su_expediente(db: Any) -> None:

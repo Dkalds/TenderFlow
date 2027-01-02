@@ -319,7 +319,9 @@ class PlazoLegalPursuitRow(HitosPursuitRow):
     tramitacion: str | None
     sistema_contratacion: str | None
     prorroga_descripcion: str | None
-    #: La última fecha de adjudicación publicada que no es futura.
+    fondos_codigos: str | None
+    fuente: str | None
+    #: La primera fecha de adjudicación publicada que no es futura.
     adjudicada_el: str | None
     adjudicatarios_nif: list[str | None]
     #: Lo último que dijo la empresa sobre recurrir (``RECURSO_EVENT_TYPE``).
@@ -1022,9 +1024,10 @@ class PursuitRepository:
             cur = conn.execute(
                 _HITO_COLUMNAS
                 + ", p.outcome_reason_code, l.tipo_contrato, l.valor_estimado, l.nuts_code, l.tramitacion, "
-                "l.sistema_contratacion, l.prorroga_descripcion, "
-                # La misma fecha que enseña la ficha: la última que no es futura.
-                f"(SELECT MAX({fecha}) {de_adjudicaciones} "
+                "l.sistema_contratacion, l.prorroga_descripcion, l.fondos_codigos, l.fuente, "
+                # La primera que no es futura: con varias adjudicaciones, contar desde la
+                # última daría una fecha posterior al fin del plazo de la primera.
+                f"(SELECT MIN({fecha}) {de_adjudicaciones} "
                 f"   AND {iso_guard('a.fecha_adjudicacion')} AND {fecha} <= %s) AS adjudicada_el, "
                 f"ARRAY(SELECT a.nif {de_adjudicaciones}) AS adjudicatarios_nif, "
                 "(SELECT e.payload_json FROM pursuit_events e "
