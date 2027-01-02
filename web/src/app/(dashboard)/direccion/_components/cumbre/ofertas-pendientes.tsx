@@ -11,6 +11,7 @@
 import Link from "next/link";
 import { Check } from "lucide-react";
 
+import { enlaceTablero } from "@/app/(dashboard)/oportunidades/_lib/filtros-tablero";
 import { medidas } from "@/lib/medidas";
 import { cn, formatNumber } from "@/lib/utils";
 import { dinero, preguntaOfertas, sinOfertasQueDibujar, type Montana, type Oferta } from "../../_lib/cumbre";
@@ -59,9 +60,9 @@ export function BloquesOfertas(supuesto: Supuesto) {
   );
 }
 
-const aOportunidades = (texto: string) => (
+const aOportunidades = (texto: string, filtros: Parameters<typeof enlaceTablero>[0] = {}) => (
   <>
-    <Link href="/oportunidades" className="hover:text-foreground underline underline-offset-2">
+    <Link href={enlaceTablero(filtros)} className="hover:text-foreground underline underline-offset-2">
       {texto}
     </Link>
     {". "}
@@ -86,6 +87,7 @@ function Resto({
             n + montana.ofertas.length > 0
               ? `A ${formatNumber(sinImporte)} más ${les} falta el importe`
               : `Pon${les} el importe`,
+            { importe: "presentadas_sin_importe" },
           )
         : null}
       {despues > 0 ? `${formatNumber(despues)} se ${despues === 1 ? "sabrá" : "sabrán"} en ${anio + 1}.` : null}
@@ -116,7 +118,10 @@ export function OfertasPendientes({
 }: Pendientes) {
   const suelos = apilar({ montana, elegidas });
   const marcadas = montana.ofertas.filter((oferta) => elegidas.has(oferta.pursuit_id));
-  const total = montana.ofertas.reduce((n, oferta) => n + oferta.n, montana.resto.n);
+  const total = montana.ofertas.reduce(
+    (suma, oferta) => ({ n: suma.n + oferta.n, importe: suma.importe + oferta.importe_eur }),
+    montana.resto,
+  );
   return (
     <section
       aria-label="Ofertas sin resultado"
@@ -124,7 +129,7 @@ export function OfertasPendientes({
     >
       <div className="lg:pr-6 lg:pl-4">
         <p aria-live="polite" className="font-display text-tf-title min-h-12 font-semibold text-balance">
-          {total > 0 ? preguntaOfertas(total, ganado, objetivo, marcadas) : sinOfertasQueDibujar(sinImporte)}
+          {total.n > 0 ? preguntaOfertas(total, ganado, objetivo, marcadas) : sinOfertasQueDibujar(sinImporte)}
         </p>
         <div className="lg:pointer-events-auto">
           <Resto montana={montana} despues={despues} sinImporte={sinImporte} anio={anio} />

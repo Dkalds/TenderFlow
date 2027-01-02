@@ -5,14 +5,16 @@ La lógica del servicio, con dobles, está en ``test_unit_organization_settings_
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 import pytest
 
 from db.database import connect_read
 from db.repositories.organizations import OrganizationRepository
-from services.organizations import get_settings
+from services.organizations import get_settings, objetivo_del_anio
 from shared.audit_events import ORG_SETTINGS_UPDATED
+from shared.dates import hoy_peninsular
 from tests.recorridos import exigir
 from tests.usuarios import autenticado_como, crear_usuario, principal_de_sesion
 
@@ -98,6 +100,39 @@ def test_vaciar_una_clave_es_mandarla_vacia(equipo) -> None:
     leida = equipo.leer()
     assert (leida["tecnologias"], leida["objetivo_anual_eur"]) == ([], None)
     assert leida["cpvs"] == ["72"]
+
+
+def test_el_objetivo_de_un_anio_no_pisa_el_del_anterior(equipo, monkeypatch) -> None:
+    """Dirección dice si el año pasado se cumplió: hace falta el objetivo que tenía entonces."""
+
+    def en(anio: int, objetivo: float | None) -> None:
+        monkeypatch.setattr("services.organizations.hoy_peninsular", lambda: date(anio, 1, 2))
+        equipo.guardar(objetivo_anual_eur=objetivo)
+
+    def de(anio: int) -> float | None:
+        return objetivo_del_anio(OrganizationRepository().get_settings(equipo.org), anio)
+
+    # Guardado antes de llevar la cuenta por año: vale para cualquiera.
+    OrganizationRepository().update_settings(equipo.org, {"objetivo_anual_eur": 2_500_000})
+    assert (de(2026), de(2027)) == (2_500_000, 2_500_000)
+
+    en(2027, 3_000_000)
+    en(2027, 3_200_000)  # corregir el de este año no toca el pasado
+    assert (de(2026), de(2027)) == (2_500_000, 3_200_000)
+    # Nadie ha puesto el de 2028: sigue el último. Y quitarlo no borra lo anterior.
+    assert de(2028) == 3_200_000
+    en(2028, None)
+    assert (de(2027), de(2028)) == (3_200_000, None)
+    # Y no se cuela en lo que lee el equipo.
+    assert "objetivos_por_anio" not in equipo.leer()
+
+
+def test_sin_objetivo_antes_no_se_inventa_el_del_anio_pasado(equipo) -> None:
+    equipo.guardar(objetivo_anual_eur=1_000_000)
+    guardado = OrganizationRepository().get_settings(equipo.org)
+    este = hoy_peninsular().year
+    assert objetivo_del_anio(guardado, este) == 1_000_000
+    assert objetivo_del_anio(guardado, este - 1) is None
 
 
 def test_un_extremo_del_rango_se_compara_con_el_otro_guardado(equipo) -> None:

@@ -215,6 +215,16 @@ def carga_del_equipo(
             for tarea in carga.plan.tareas:
                 tarea.oportunidad = titulos[tarea.pursuit_id]
             carga.proxima = carga_proxima(
-                carga.plan, carga.hoy, {f["pursuit_id"]: (f["titulo"], f["organo"]) for f in filas}
+                carga.plan,
+                carga.hoy,
+                {
+                    f["pursuit_id"]: (
+                        f["titulo"],
+                        f["organo"],
+                        f["responsible_user_id"],
+                        f["version"],
+                    )
+                    for f in filas
+                },
             )
         return carga

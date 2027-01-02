@@ -37,6 +37,8 @@ export const DIANA_MINIMA = 24;
 const OFERTAS_VISIBLES = 6;
 /** Parte del ancho que ocupa el año hasta hoy. Lo demás es el sitio de lo que falta por saber. */
 const ANCHO_HASTA_HOY = 76;
+/** El de un año que ya acabó: no queda nada por saber. */
+export const ANCHO_CERRADO = 100;
 
 /** «800.000 €» o «4,4 M €»: los millones, abreviados; por debajo, el importe entero. */
 export function dinero(valor: number): string {
@@ -119,7 +121,7 @@ export function escalaPara(techo: number, bajoLaCifra: number): number {
 }
 
 /** Coloca lo ganado, el objetivo y lo que falta por saber en la misma escala. */
-export function levantarMontana(cumbre: Cumbre, objetivo: number | null): Montana {
+export function levantarMontana(cumbre: Cumbre, objetivo: number | null, anchoHastaHoy = ANCHO_HASTA_HOY): Montana {
   const ganadas = cumbre.ganadas ?? [];
   const presentadas = cumbre.presentadas ?? [];
   const hoy = Math.max(fraccionDelAnio(cumbre.hoy), 1 / 366);
@@ -135,7 +137,7 @@ export function levantarMontana(cumbre: Cumbre, objetivo: number | null): Montan
   const techo = Math.max(objetivo ?? 0, ganado + suma(caben(presentadas) ? presentadas : candidatas), 1);
   const escala = escalaPara(
     techo,
-    suma(ganadas.filter((c) => c.fecha != null && (fraccionDelAnio(c.fecha) / hoy) * ANCHO_HASTA_HOY < 50)),
+    suma(ganadas.filter((c) => c.fecha != null && (fraccionDelAnio(c.fecha) / hoy) * anchoHastaHoy < 50)),
   );
 
   let suelo = 0;
@@ -180,9 +182,12 @@ export function siGanas(ganado: number, objetivo: number | null, elegidas: reado
   return { total, falta: objetivo == null ? null : Math.max(0, objetivo - total) };
 }
 
-/** La pregunta sobre las ofertas pendientes, o su respuesta al marcar alguna. */
+/**
+ * La pregunta sobre las ofertas pendientes, o su respuesta al marcar alguna. Solo
+ * «deciden el año» si ganándolas todas se llega al objetivo.
+ */
 export function preguntaOfertas(
-  total: number,
+  { n: total, importe }: { n: number; importe: number },
   ganado: number,
   objetivo: number | null,
   elegidas: readonly Oferta[],
@@ -193,7 +198,7 @@ export function preguntaOfertas(
     const cola = falta == null ? "" : falta === 0 ? " ¡Llegas!" : ` Faltarían ${dinero(falta)}.`;
     return `${con}, ${dinero(acabaria)}.${cola}`;
   }
-  const enJuego = objetivo != null && ganado < objetivo;
+  const enJuego = objetivo != null && ganado < objetivo && ganado + importe >= objetivo;
   if (total === 1) return enJuego ? "Una oferta decide el año. ¿La ganas?" : "Una oferta espera resultado. ¿La ganas?";
   const cuantas = mayuscula(enPalabras(total));
   return `${cuantas} ofertas ${enJuego ? "deciden el año" : "esperan resultado"}. ¿Cuáles ganas?`;
@@ -220,8 +225,9 @@ export function fraseDelAnio(objetivo: Objetivo, cumbre: Cumbre, sinBase = false
 
   const delta = cumbre.delta_eur;
   const anterior = objetivo.anio - 1;
+  // En enero, cero contra cero no es ir igual: aún no hay nada que comparar.
   const ritmo =
-    delta == null
+    delta == null || (delta === 0 && objetivo.ganado_eur === 0)
       ? null
       : delta === 0
         ? `Vas igual que en ${anterior}`
@@ -241,6 +247,19 @@ export function fraseDelAnio(objetivo: Objetivo, cumbre: Cumbre, sinBase = false
   else if (ritmo) partes.push(`${ritmo}.`);
   else if (previsto) partes.push(`${mayuscula(previsto)}.`);
   return partes.join(" ");
+}
+
+/** La de un año que ya acabó: si se llegó, cuánto faltó y cómo quedó frente al anterior. */
+export function fraseDelAnioCerrado(objetivo: Objetivo, cumbre: Cumbre): string {
+  const { anio, objetivo_eur: meta, falta_eur: falta } = objetivo;
+  const inicio =
+    meta == null
+      ? `ganados en ${anio}.`
+      : `ganados de ${dinero(meta)} en ${anio}${falta ? `. Faltaron ${dinero(falta)}.` : ": objetivo cumplido."}`;
+  const delta = cumbre.delta_eur;
+  return delta
+    ? `${inicio} Ganaste ${dinero(Math.abs(delta))} ${delta > 0 ? "más" : "menos"} que en ${anio - 1}.`
+    : inicio;
 }
 
 /** «desde marzo», o «desde marzo de 2025» si no es de este año. */

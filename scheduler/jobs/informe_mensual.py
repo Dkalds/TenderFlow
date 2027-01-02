@@ -505,15 +505,13 @@ def _fichas() -> list[Metrica]:
 
 
 def _gasto_llm(cierre: datetime) -> list[Metrica]:
-    """El acumulado mensual de Redis, que caduca a los 40 días: por eso el día 2."""
+    """El acumulado del mes cerrado, con el reloj del contador puesto en ``cierre``."""
     from llm.budget import BudgetGuard
 
     tope = settings.LLM_BUDGET_USD_MONTHLY
-    gasto = 0.0
-    if settings.REDIS_URL:
-        gasto = BudgetGuard(daily_limit_usd=0, monthly_limit_usd=0, clock=cierre.timestamp).spent(
-            "monthly"
-        )
+    gasto = BudgetGuard(daily_limit_usd=0, monthly_limit_usd=0, clock=cierre.timestamp).spent(
+        "monthly"
+    )
     medido = gasto > 0
     return [
         Metrica(
@@ -523,10 +521,8 @@ def _gasto_llm(cierre: datetime) -> list[Metrica]:
             "USD",
             f"≤ {tope:.0f} USD",
             gasto <= tope if medido else None,
-            # Con Redis caído o vaciado también sale 0: no se afirma que fuera gratis.
-            "sin el etiquetado de scrape-daily, que no comparte Redis"
-            if medido
-            else "sin acumulado en Redis",
+            # Si no se pudo leer también sale 0: no se afirma que fuera gratis.
+            "" if medido else "no consta ningún gasto",
         )
     ]
 

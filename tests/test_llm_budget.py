@@ -7,9 +7,9 @@ hand-rolled (sin fakeredis) para determinismo total.
 from __future__ import annotations
 
 import threading
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import suppress
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -25,7 +25,7 @@ from llm.budget import (
     IAApagada,
     LLMBudgetExceeded,
     get_budget_guard,
-    queda_medio_mes,
+    queda_medio_presupuesto,
     reset_budget_guard,
 )
 from llm.client import _record_usage, stream_llm_response
@@ -83,10 +83,48 @@ def notify(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     return doble
 
 
-def _esperar_avisos() -> None:
+def _esperar(nombre: str) -> None:
     for hilo in threading.enumerate():
-        if hilo.name == "llm-aviso-tope":
+        if hilo.name == nombre:
             hilo.join(timeout=5)
+
+
+def _esperar_avisos() -> None:
+    _esperar("llm-aviso-tope")
+
+
+class LibroFalso:
+    """Lo que hace ``gasto_ia_diario``: sumar por día y devolver el total del día y del mes."""
+
+    def __init__(self) -> None:
+        self.filas: dict[date, float] = {}
+        self.llamadas: list[dict[date, float]] = []
+        self.caido = False
+        self.sin_atasco = threading.Event()
+        self.sin_atasco.set()
+
+    def __call__(self, gastos: Mapping[date, float], hoy: date) -> tuple[float, float]:
+        self.sin_atasco.wait(5)
+        self.llamadas.append(dict(gastos))
+        if self.caido:
+            raise ConnectionError("postgres down")
+        for dia, usd in gastos.items():
+            self.filas[dia] = self.filas.get(dia, 0.0) + usd
+        del_mes = sum(u for d, u in self.filas.items() if d.replace(day=1) == hoy.replace(day=1))
+        return self.filas.get(hoy, 0.0), del_mes
+
+
+@pytest.fixture
+def libro(monkeypatch: pytest.MonkeyPatch) -> LibroFalso:
+    doble = LibroFalso()
+    monkeypatch.setattr(budget_mod, "_libro_de_gasto", doble)
+    monkeypatch.setattr(settings, "REDIS_URL", "", raising=False)
+    return doble
+
+
+def _gastar(guardia: BudgetGuard, usd: float) -> None:
+    guardia.record(usd)
+    _esperar("llm-libro-de-gasto")
 
 
 # ── record / spent ────────────────────────────────────────────────────────────
@@ -259,12 +297,10 @@ def test_avisa_una_vez_al_80_y_otra_al_agotarse(notify):
     assert "80 % del tope del día" in cerca.args[1]
     assert "agotado el tope del día" in agotado.args[1]
     assert "0,80 USD de 1,00" in cerca.args[2]
-    # El cierre de cada carga corre sin Redis: el tope no lo para, y apagar la IA sí.
+    # Desde que el gasto consta en Postgres, el tope para también el cierre de cada carga.
     for correo in (cerca, agotado):
-        se_para, sigue = correo.args[2].split("se paran hasta mañana")
-        assert "etiquetado" not in se_para and "consenso" not in se_para
-        assert "El etiquetado y el consenso que corren con cada carga de datos siguen" in sigue
-        assert "solo se paran apagando la IA" in sigue
+        se_para, _ = correo.args[2].split("se paran hasta mañana")
+        assert "el etiquetado de cada carga de datos" in se_para
     dia = datetime.fromtimestamp(FrozenClock.t, tz=UTC).date().isoformat()
     assert cerca.kwargs["dedup_key"] == f"llm:budget:daily:{dia}:cerca"
     # La ventana del aviso no puede acabar antes que la del tope: se repetiría.
@@ -372,11 +408,134 @@ def test_sin_redis_cae_a_memoria_y_sigue_contando(monkeypatch, cliente):
 )
 def test_solo_queda_medio_mes_si_consta_en_redis(monkeypatch, cliente, gasto, tope, queda):
     monkeypatch.setattr(settings, "REDIS_URL", "", raising=False)
+    monkeypatch.setattr(settings, "LLM_BUDGET_USD_DAILY", 0.0)
     monkeypatch.setattr(settings, "LLM_BUDGET_USD_MONTHLY", tope)
     guardia = _guard(redis_client=cliente)
     guardia.record(gasto)
     monkeypatch.setattr("llm.budget.get_budget_guard", lambda: guardia)
-    assert queda_medio_mes() is queda
+    assert queda_medio_presupuesto() is queda
+
+
+@pytest.mark.parametrize(("hoy", "queda"), [(2.4, True), (2.5, False)])
+def test_con_medio_dia_gastado_el_resto_es_del_asistente(monkeypatch, hoy, queda):
+    monkeypatch.setattr(settings, "LLM_BUDGET_USD_DAILY", 5.0)
+    monkeypatch.setattr(settings, "LLM_BUDGET_USD_MONTHLY", 50.0)
+    clock = FrozenClock()
+    guardia = _guard(clock=clock)
+    guardia.record(hoy)
+    monkeypatch.setattr("llm.budget.get_budget_guard", lambda: guardia)
+    assert queda_medio_presupuesto() is queda
+    clock.t += _DAY
+    assert queda_medio_presupuesto()
+
+
+# ── El gasto que consta en Postgres ───────────────────────────────────────────
+
+
+def test_un_trabajo_sin_redis_ve_lo_que_gastan_los_demas_y_el_tope_lo_para(libro):
+    """Lo que no pasaba en GitHub Actions: cada trabajo empezaba de cero."""
+    api, trabajo = _guard(), _guard(redis_client=None)
+    _gastar(api, 0.6)
+    assert trabajo.compartido()
+    trabajo.check()
+
+    _gastar(trabajo, 0.5)
+
+    # Cada gasto cuenta una vez, aunque el de la API esté además en Redis.
+    assert sum(libro.filas.values()) == pytest.approx(1.1)
+    assert trabajo.spent("daily") == pytest.approx(1.1)
+    with pytest.raises(LLMBudgetExceeded):
+        trabajo.check()
+    # Y la API ve lo del trabajo, que en Redis no está.
+    api._clock.t += 60
+    assert api.spent("monthly") == pytest.approx(1.1)
+    gasto = api.gasto_compartido()
+    assert gasto is not None
+    assert (gasto.hoy, gasto.mes) == (pytest.approx(1.1), pytest.approx(1.1))
+
+
+@pytest.mark.parametrize(("gasto", "queda"), [(4.9, True), (5.0, False)])
+def test_sin_redis_queda_medio_mes_si_consta_en_postgres(monkeypatch, libro, gasto, queda):
+    monkeypatch.setattr(settings, "LLM_BUDGET_USD_DAILY", 0.0)
+    monkeypatch.setattr(settings, "LLM_BUDGET_USD_MONTHLY", 10.0)
+    _gastar(_guard(), gasto)
+    trabajo = _guard(redis_client=None)
+    monkeypatch.setattr("llm.budget.get_budget_guard", lambda: trabajo)
+    assert queda_medio_presupuesto() is queda
+
+
+def test_sin_redis_la_consola_ensena_el_total_y_no_inventa_el_reparto(libro):
+    guardia = _guard(redis_client=None)
+    guardia.record(0.3, "7", "3")
+    gasto = guardia.gasto_compartido(organizaciones=[3], usuarios=[7])
+    assert gasto is not None
+    assert (gasto.hoy, gasto.organizaciones, gasto.usuarios) == (pytest.approx(0.3), None, None)
+
+
+def test_apuntar_no_hace_esperar_y_lo_que_llega_mientras_va_junto(libro):
+    guardia = _guard(redis_client=None)
+    libro.sin_atasco.clear()
+    for _ in range(5):
+        guardia.record(0.1)  # vuelve con Postgres todavía sin contestar
+    assert libro.llamadas == []
+    libro.sin_atasco.set()
+    _esperar("llm-libro-de-gasto")
+
+    # Una si el hilo no llegó a recoger el primero antes que los demás.
+    assert len(libro.llamadas) <= 2
+    assert sum(libro.filas.values()) == pytest.approx(0.5)
+    assert guardia.spent("daily") == pytest.approx(0.5)
+
+
+def test_sin_hilos_libres_el_gasto_espera_al_siguiente(libro, monkeypatch):
+    guardia = _guard(redis_client=None)
+    with monkeypatch.context() as m:
+        m.setattr(threading.Thread, "start", MagicMock(side_effect=RuntimeError("no threads")))
+        guardia.record(0.2)
+    _gastar(guardia, 0.1)
+    assert sum(libro.filas.values()) == pytest.approx(0.3)
+
+
+def test_si_postgres_cae_no_se_pierde_ni_se_duplica_y_deja_de_constar(libro):
+    clock = FrozenClock()
+    guardia = _guard(redis_client=None, clock=clock)
+    _gastar(guardia, 0.2)
+    libro.caido = True
+    for _ in range(3):
+        _gastar(guardia, 0.1)
+    # Un solo intento fallido: recién caído no se insiste con cada gasto.
+    assert len(libro.llamadas) == 2
+    assert guardia.spent("daily") == pytest.approx(0.5)
+    assert guardia.compartido(), "un corte breve no cambia nada"
+
+    clock.t += 301
+    assert not guardia.compartido()
+    assert guardia.gasto_compartido() is None
+    assert guardia.spent("daily") == pytest.approx(0.5), "lo último que se supo sigue contando"
+
+    libro.caido = False
+    clock.t += 30
+    assert guardia.compartido()
+    assert sum(libro.filas.values()) == pytest.approx(0.5)
+    assert guardia.spent("daily") == pytest.approx(0.5)
+
+
+def test_los_totales_se_leen_una_vez_por_minuto_y_rotan_con_el_dia(libro):
+    clock = FrozenClock()
+    guardia = _guard(redis_client=None, clock=clock)
+    _gastar(guardia, 0.4)
+    libro.llamadas.clear()
+    for _ in range(50):
+        guardia.check()
+    assert libro.llamadas == []
+    clock.t += 60
+    for _ in range(50):
+        guardia.check()
+    assert libro.llamadas == [{}]
+
+    clock.t += _DAY
+    assert guardia.spent("daily") == 0.0
+    assert guardia.spent("monthly") == pytest.approx(0.4)
 
 
 def test_budget_guard_se_recupera_tras_caida_temporal_y_vuelca_gasto():

@@ -37,7 +37,7 @@ function avisosDeCarga(horizonte: number): {
   /** `null` si el tablero no tiene un filtro que cuente lo mismo. */
   filtro: Partial<FiltrosEnUrl> | null;
 }[] {
-  const plazo = PLAZOS.find((opcion) => opcion.value === `${horizonte}d`)?.value;
+  const plazo = PLAZOS.find((valor) => valor === `${horizonte}d`);
   return [
     {
       campo: "plazos_proximos",

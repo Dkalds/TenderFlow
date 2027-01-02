@@ -6,6 +6,10 @@ RFC 2026-06-30 (llm-dependencia-gestionada): el RFC de tokens cerró la
 - :class:`BudgetGuard` acumula el gasto por ventana (día/mes) en Redis
   (``INCRBYFLOAT`` + TTL, consistente con ADR-006) con fallback in-memory si
   Redis no está disponible.
+- El gasto global consta además en Postgres (``gasto_ia_diario``), que es lo único
+  que comparten la API y los trabajos de GitHub Actions. Manda el mayor de los dos:
+  ambos cuentan lo mismo y a cada uno le puede faltar algo, así que sumarlos
+  contaría dos veces.
 - ``check()`` se llama antes de iniciar un stream LLM. Si una ventana está
   agotada: en modo ``enforce`` (default) lanza :class:`LLMBudgetExceeded` (que
   ``/ask`` traduce a 429); en modo ``monitor`` solo sube la métrica
@@ -34,10 +38,10 @@ from __future__ import annotations
 import math
 import threading
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, Literal, Protocol
 
 from observability.logging import get_logger
@@ -63,6 +67,12 @@ _REDIS_BREAKER_S = 30.0
 _MAX_PENDIENTES_SYNC = 256
 #: Cada cuánto se vuelve a leer si la IA está apagada (segundos).
 _TTL_APAGADA_S = 60.0
+#: Cada cuánto se vuelven a leer los totales de Postgres sin gasto propio que apuntar.
+_TTL_LIBRO_S = 60.0
+#: Enfriamiento tras un fallo de Postgres antes de volver a intentarlo.
+_REINTENTO_LIBRO_S = 30.0
+#: Sin lectura buena en este rato ya no consta lo que han gastado los demás.
+_LIBRO_VIGENTE_S = 300.0
 #: Parte de un tope global que avisa antes de llegar a él.
 _PARTE_AVISO = 0.8
 #: Si el correo del aviso no salió, cuánto se espera para repetirlo (segundos).
@@ -91,6 +101,20 @@ def register_lector_ia_apagada(lector: Callable[[], bool] | None) -> Callable[[]
     """
     global _lector_ia_apagada
     anterior, _lector_ia_apagada = _lector_ia_apagada, lector
+    return anterior
+
+
+#: Suma ``{día UTC: USD}`` a lo apuntado en la base y devuelve los totales ``(del día,
+#: de su mes)`` de la fecha que se le pasa. Con ``{}`` solo lee.
+LibroDeGasto = Callable[[Mapping[date, float], date], tuple[float, float]]
+
+_libro_de_gasto: LibroDeGasto | None = None
+
+
+def register_libro_de_gasto(libro: LibroDeGasto | None) -> LibroDeGasto | None:
+    """Registra dónde consta el gasto en la base, como :func:`register_lector_ia_apagada`."""
+    global _libro_de_gasto
+    anterior, _libro_de_gasto = _libro_de_gasto, libro
     return anterior
 
 
@@ -184,12 +208,15 @@ class IAApagada(LLMBudgetExceeded):
 
 @dataclass(frozen=True)
 class GastoCompartido:
-    """Lo gastado según Redis, en USD. Los repartos son de hoy y solo traen a quien gastó."""
+    """Lo gastado, en USD. Los repartos son de hoy y solo traen a quien gastó.
+
+    ``None`` en los repartos = sin dato: solo los lleva Redis.
+    """
 
     hoy: float
     mes: float
-    organizaciones: dict[int, float]
-    usuarios: dict[int, float]
+    organizaciones: dict[int, float] | None
+    usuarios: dict[int, float] | None
 
 
 class BudgetGuard:
@@ -231,6 +258,16 @@ class BudgetGuard:
         self._releer_apagada_en = 0.0
         #: Avisos de tope ya lanzados: clave -> desde cuándo se puede repetir.
         self._avisos: dict[str, float] = {}
+        # Gasto propio que aún no consta en Postgres, por día: sin enviar y enviándose.
+        self._por_apuntar: dict[date, float] = {}
+        self._apuntandose: dict[date, float] = {}
+        self._apuntador_en_marcha = False
+        self._libro_lock = threading.Lock()
+        #: Lo último que dijo Postgres: (día de la lectura, total del día, total del mes).
+        self._libro: tuple[date, float, float] | None = None
+        self._libro_leido_en = 0.0
+        self._releer_libro_en = 0.0
+        self._libro_en_pausa_hasta = 0.0
 
     # ── Backend ──────────────────────────────────────────────────────────
 
@@ -327,10 +364,108 @@ class BudgetGuard:
             return None
         return client
 
+    # ── Libro en Postgres ────────────────────────────────────────────────
+
+    def _apuntar(self, cost_usd: float) -> None:
+        """Deja el gasto para Postgres sin hacer esperar a quien pregunta.
+
+        Un solo hilo por proceso: lo que llega mientras escribe va junto en la
+        escritura siguiente. No es ``daemon`` para que un trabajo que termina no se
+        lleve el último gasto sin apuntar.
+
+        shortcut: si Postgres falla justo en la última escritura, ese gasto no consta;
+        reintentar al salir si el correo de tope llega tarde alguna vez.
+        """
+        if _libro_de_gasto is None:
+            return
+        hoy = self._ahora().date()
+        with self._lock:
+            self._por_apuntar[hoy] = self._por_apuntar.get(hoy, 0.0) + cost_usd
+            if self._apuntador_en_marcha:
+                return
+            self._apuntador_en_marcha = True
+        try:
+            threading.Thread(target=self._vaciar_por_apuntar, name="llm-libro-de-gasto").start()
+        except RuntimeError as exc:  # sin hilos libres: lo apunta el siguiente gasto o lectura
+            log.warning("llm_budget_libro_error", error=str(exc)[:200])
+            with self._lock:
+                self._apuntador_en_marcha = False
+
+    def _vaciar_por_apuntar(self) -> None:
+        sigue = True
+        while sigue:
+            # Recién caída no se insiste: lo pendiente espera al siguiente gasto o lectura.
+            escrito = self._clock() >= self._libro_en_pausa_hasta and self._sincronizar_libro()
+            with self._lock:
+                sigue = escrito and bool(self._por_apuntar)
+                self._apuntador_en_marcha = sigue
+
+    def _sincronizar_libro(self) -> bool:
+        """Apunta lo pendiente y se trae los totales, en un solo viaje. ¿Ha contestado?"""
+        libro = _libro_de_gasto
+        if libro is None:
+            return False
+        with self._libro_lock:
+            hoy = self._ahora().date()
+            with self._lock:
+                self._apuntandose, self._por_apuntar = self._por_apuntar, {}
+            try:
+                del_dia, del_mes = libro(self._apuntandose, hoy)
+            except Exception as exc:
+                log.warning("llm_budget_libro_error", error=str(exc)[:200])
+                with self._lock:
+                    for dia, usd in self._apuntandose.items():
+                        self._por_apuntar[dia] = self._por_apuntar.get(dia, 0.0) + usd
+                    self._apuntandose = {}
+                self._libro_en_pausa_hasta = self._clock() + _REINTENTO_LIBRO_S
+                self._releer_libro_en = self._libro_en_pausa_hasta
+                return False
+            with self._lock:
+                self._libro = (hoy, del_dia, del_mes)
+                self._apuntandose = {}
+            self._libro_leido_en = self._clock()
+            self._releer_libro_en = self._clock() + _TTL_LIBRO_S
+            return True
+
+    def _gasto_en_libro(self, window: str) -> float:
+        """Lo que consta en Postgres de la ventana, más lo propio que aún no ha llegado."""
+        if _libro_de_gasto is None:
+            return 0.0
+        if self._clock() >= self._releer_libro_en:
+            # Antes de leer: mientras, los demás hilos siguen con lo que sabían.
+            self._releer_libro_en = self._clock() + _TTL_LIBRO_S
+            self._sincronizar_libro()
+        hoy = self._ahora().date()
+
+        def _en_ventana(dia: date) -> bool:
+            return (
+                dia == hoy if window == "daily" else (dia.year, dia.month) == (hoy.year, hoy.month)
+            )
+
+        with self._lock:
+            propio = sum(
+                usd
+                for pendientes in (self._por_apuntar, self._apuntandose)
+                for dia, usd in pendientes.items()
+                if _en_ventana(dia)
+            )
+            if self._libro is None:
+                return propio
+            leido, del_dia, del_mes = self._libro
+            if not _en_ventana(leido):
+                return propio
+            return propio + (del_dia if window == "daily" else del_mes)
+
+    def _libro_vigente(self) -> bool:
+        return self._libro is not None and self._clock() - self._libro_leido_en <= _LIBRO_VIGENTE_S
+
     # ── Claves por ventana ───────────────────────────────────────────────
 
+    def _ahora(self) -> datetime:
+        return datetime.fromtimestamp(self._clock(), tz=UTC)
+
     def _key(self, window: str, scope_key: str | None = None) -> str:
-        now = datetime.fromtimestamp(self._clock(), tz=UTC)
+        now = self._ahora()
         stamp = now.strftime("%Y-%m-%d") if window == "daily" else now.strftime("%Y-%m")
         if scope_key:
             return f"{_KEY_PREFIX}:u:{scope_key}:{window}:{stamp}"
@@ -372,8 +507,14 @@ class BudgetGuard:
     # ── API pública ──────────────────────────────────────────────────────
 
     def spent(self, window: str, scope_key: str | None = None) -> float:
-        """Gasto acumulado (USD) de la ventana actual, global o del sujeto."""
-        key = self._key(window, scope_key)
+        """Gasto acumulado (USD) de la ventana actual, global o del sujeto.
+
+        El global es el mayor entre Redis y Postgres; el de un sujeto, solo de Redis.
+        """
+        en_redis = self._en_redis_o_memoria(self._key(window, scope_key))
+        return en_redis if scope_key else max(en_redis, self._gasto_en_libro(window))
+
+    def _en_redis_o_memoria(self, key: str) -> float:
         client = self._preparar_redis()
         if client is not None:
             try:
@@ -386,9 +527,9 @@ class BudgetGuard:
         return self._mem_get(key)
 
     def compartido(self) -> bool:
-        """¿Cuenta ahora mismo en Redis? En memoria solo sabe del gasto de este proceso."""
+        """¿Consta en Redis o en Postgres? En memoria solo sabe del gasto de este proceso."""
         self.spent("monthly")
-        return self._get_redis() is not None
+        return self._get_redis() is not None or self._libro_vigente()
 
     def _incr(self, key: str, cost_usd: float, ttl: int) -> None:
         client = self._preparar_redis()
@@ -429,6 +570,7 @@ class BudgetGuard:
         for scope in (self._subject(scope_key), self._org(org_key)):
             if scope:
                 self._incr(self._key("daily", scope), cost_usd, _TTL_SECONDS["daily"])
+        self._apuntar(cost_usd)
 
     def ia_apagada(self) -> bool:
         """Si el administrador apagó la IA. Se relee cada minuto.
@@ -450,12 +592,15 @@ class BudgetGuard:
     ) -> GastoCompartido | None:
         """El gasto global y el de hoy de esas cuentas, en un solo viaje a Redis.
 
-        ``None`` sin Redis o con él caído, a diferencia de :meth:`spent`: la memoria
-        del proceso solo sabe de lo suyo, y enseñarla sería dar por medido lo que no lo está.
+        Sin Redis, solo el global, de Postgres; sin ninguno, ``None``, a diferencia de
+        :meth:`spent`: la memoria del proceso solo sabe de lo suyo, y enseñarla sería dar
+        por medido lo que no lo está.
         """
+        hoy_pg, mes_pg = self._gasto_en_libro("daily"), self._gasto_en_libro("monthly")
+        sin_reparto = GastoCompartido(hoy_pg, mes_pg, None, None) if self._libro_vigente() else None
         client = self._preparar_redis()
         if client is None:
-            return None
+            return sin_reparto
         cuentas = [(True, i, f"org:{i}") for i in organizaciones]
         cuentas += [(False, i, str(i)) for i in usuarios]
         claves = [self._key("daily"), self._key("monthly")]
@@ -464,12 +609,12 @@ class BudgetGuard:
             hoy, mes, *resto = (float(str(v or 0)) for v in client.mget(claves))
         except Exception as exc:
             self._registrar_fallo_redis("mget", exc)
-            return None
+            return sin_reparto
         self._breaker.registrar_exito()
         gastado = list(zip(cuentas, resto, strict=True))
         return GastoCompartido(
-            hoy=hoy,
-            mes=mes,
+            hoy=max(hoy, hoy_pg),
+            mes=max(mes, mes_pg),
             organizaciones={i: usd for (es_org, i, _), usd in gastado if es_org and usd > 0},
             usuarios={i: usd for (es_org, i, _), usd in gastado if not es_org and usd > 0},
         )
@@ -506,10 +651,8 @@ class BudgetGuard:
         else:
             efecto = (
                 f"{'El' if agotado else 'Al llegar al tope, el'} asistente, los resúmenes, los "
-                f"guiones y la lectura de pliegos y actas se paran hasta {vuelve} (00:00 UTC). "
-                # El cierre de una carga corre sin Redis: no ve lo que han gastado los demás.
-                "El etiquetado y el consenso que corren con cada carga de datos siguen: solo se "
-                "paran apagando la IA."
+                "guiones, la lectura de pliegos y actas y el etiquetado de cada carga de datos se "
+                f"paran hasta {vuelve} (00:00 UTC)."
             )
         titulo = "agotado el tope" if agotado else "gastado más del 80 % del tope"
         resultado = notify(
@@ -603,23 +746,25 @@ def get_budget_guard() -> BudgetGuard:
 
 
 def medio_mes_gastado() -> bool:
-    """¿Se ha ido ya la mitad del presupuesto LLM del mes? El resto es del asistente.
-
-    Sin ``REDIS_URL`` solo cuenta lo de este proceso: hay que preguntarlo donde la haya.
-    """
+    """¿Se ha ido ya la mitad del presupuesto LLM del mes? El resto es del asistente."""
     from config import settings
 
     tope = settings.LLM_BUDGET_USD_MONTHLY / 2
     return tope > 0 and get_budget_guard().spent("monthly") >= tope
 
 
-def queda_medio_mes() -> bool:
-    """¿Consta que no se ha gastado la mitad del mes? Sin Redis o sin tope mensual, no."""
+def queda_medio_presupuesto() -> bool:
+    """¿Consta que no se ha gastado la mitad del día ni del mes?
+
+    Sin contador compartido, o sin tope del mes, no.
+    """
     from config import settings
 
+    medio_dia = settings.LLM_BUDGET_USD_DAILY / 2
     return (
         settings.LLM_BUDGET_USD_MONTHLY > 0
         and not medio_mes_gastado()
+        and not (medio_dia > 0 and get_budget_guard().spent("daily") >= medio_dia)
         and get_budget_guard().compartido()
     )
 

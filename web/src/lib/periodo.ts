@@ -14,11 +14,12 @@
  * estable mientras dure la sesión y la respuesta se cachea.
  */
 
-export type PeriodoClave = "12m" | "anio" | "historico";
+export type PeriodoClave = "12m" | "anio" | "anio_pasado" | "historico";
 
 export const PERIODOS = [
   { clave: "12m", label: "12 meses" },
   { clave: "anio", label: "Este año" },
+  { clave: "anio_pasado", label: "Año pasado" },
   { clave: "historico", label: "Histórico" },
 ] as const satisfies readonly { clave: PeriodoClave; label: string }[];
 
@@ -45,7 +46,7 @@ export function periodoDeUrl(
 export interface RangoPeriodo {
   /** `period_from` en ISO, o `null` para no acotar por abajo. */
   desde: string | null;
-  /** `period_to` en ISO, o `null` para no acotar por arriba. */
+  /** `period_to` en ISO, sin incluirlo, o `null` para no acotar por arriba. */
   hasta: string | null;
 }
 
@@ -56,8 +57,9 @@ function inicioDelDiaUtc(año: number, mes: number, dia: number): string {
 /**
  * La ventana que se le pide al backend.
  *
- * `hasta` va siempre a `null`: el extremo de arriba es «ahora», y fijarlo al
- * inicio del día de hoy dejaría fuera lo que ha pasado esta mañana.
+ * `hasta` va a `null` salvo en el año pasado, que ya acabó: el extremo de arriba
+ * es «ahora», y fijarlo al inicio del día de hoy dejaría fuera lo que ha pasado
+ * esta mañana.
  */
 export function rangoDePeriodo(clave: PeriodoClave, ahora: Date): RangoPeriodo {
   const año = ahora.getUTCFullYear();
@@ -70,6 +72,8 @@ export function rangoDePeriodo(clave: PeriodoClave, ahora: Date): RangoPeriodo {
       return { desde: inicioDelDiaUtc(año, mes - 12, dia), hasta: null };
     case "anio":
       return { desde: inicioDelDiaUtc(año, 0, 1), hasta: null };
+    case "anio_pasado":
+      return { desde: inicioDelDiaUtc(año - 1, 0, 1), hasta: inicioDelDiaUtc(año, 0, 1) };
     case "historico":
       return { desde: null, hasta: null };
   }
@@ -82,6 +86,8 @@ export function etiquetaPeriodo(clave: PeriodoClave): string {
       return "Últimos 12 meses";
     case "anio":
       return "Desde el 1 de enero";
+    case "anio_pasado":
+      return "El año pasado, de enero a diciembre";
     case "historico":
       return "Histórico completo de la organización activa";
   }

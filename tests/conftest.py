@@ -115,9 +115,12 @@ def pytest_configure(config):
     import db.connection
     import db.job_locks  # noqa: F401
     import shared.outbound_http  # noqa: F401
+    from llm.budget import register_libro_de_gasto
     from scheduler.worker import registrar_colaboradores_extraccion
 
     registrar_colaboradores_extraccion()
+    # Cada gasto abriría un hilo contra la base: lo registra el test que lo prueba.
+    register_libro_de_gasto(None)
 
 
 def _ruta_relativa(item: pytest.Item, raiz: Path) -> str:

@@ -133,9 +133,11 @@ export function estadoDe(columna: Columna): string {
 const sinTrabajo = ({ personas, sin_asignar }: Proxima) =>
   sin_asignar.length === 0 && personas.every(({ ofertas }) => ofertas.length === 0);
 
+/** Nadie ha puesto sus horas: no se sabe a quién le sobra trabajo. */
+export const sinHorasDeNadie = ({ personas }: Proxima) => personas.every(({ disponibles }) => disponibles == null);
+
 /** Ni horas de nadie ni trabajo estimado: no hay cubos que dibujar. */
-export const sinEmpezar = (proxima: Proxima) =>
-  sinTrabajo(proxima) && proxima.personas.every(({ disponibles }) => disponibles == null);
+export const sinEmpezar = (proxima: Proxima) => sinTrabajo(proxima) && sinHorasDeNadie(proxima);
 
 export function fraseEquipo(proxima: Proxima): string {
   const { personas, sin_asignar: sinAsignar, semanas } = proxima;

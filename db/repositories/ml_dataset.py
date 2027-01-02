@@ -223,7 +223,7 @@ def _sql_agregado(hasta: str | None) -> tuple[str, list[Any]]:
                    LEAST(substr(l.fecha_publicacion, 1, 10),
                          substr(adj.fecha_adjudicacion, 1, 10)) AS fecha_anchor,
                    l.fecha_publicacion, l.fecha_limite,
-                   l.organo_contratacion AS organo,
+                   l.organo_contratacion AS organo, l.titulo,
                    l.cpv, l.ccaa, l.provincia, l.tipo_contrato, l.fuente,
                    l.importe, l.duracion_valor, l.duracion_unidad,
                    l.procedimiento, l.tramitacion, l.peso_precio_pct,
@@ -312,6 +312,7 @@ def _sql_por_lote(hasta: str | None) -> tuple[str, list[Any]]:
                          substr(adj.fecha_adjudicacion, 1, 10)) AS fecha_anchor,
                    l.fecha_publicacion, l.fecha_limite,
                    l.organo_contratacion AS organo,
+                   CONCAT_WS(' ', l.titulo, lo.titulo) AS titulo,
                    -- El CPV del lote cuando existe: en un expediente mixto
                    -- (obra + mantenimiento) el CPV del expediente es el del
                    -- conjunto y no describe la unidad que se puja.
@@ -548,7 +549,7 @@ class MlDatasetRepository:
         """
         poblacion, params = _poblacion_abierta(estados_cerrados, limit, desde)
         sql = f"""
-            SELECT l.id_externo, l.organo_contratacion AS organo,
+            SELECT l.id_externo, l.organo_contratacion AS organo, l.titulo,
                    l.cpv, l.ccaa, l.provincia, l.tipo_contrato, l.fuente, l.importe,
                    l.fecha_publicacion, l.fecha_limite,
                    l.duracion_valor, l.duracion_unidad,
@@ -588,6 +589,7 @@ class MlDatasetRepository:
         sql = f"""
             WITH abiertas AS (SELECT l.id_externo {poblacion})
             SELECT l.id_externo, l.organo_contratacion AS organo,
+                   CONCAT_WS(' ', l.titulo, lo.titulo) AS titulo,
                    COALESCE(lo.cpv, l.cpv) AS cpv,
                    l.ccaa, l.provincia, l.tipo_contrato, l.fuente, l.importe,
                    lo.importe AS importe_lote,

@@ -269,6 +269,13 @@ class _GitHub:
 
 @pytest.fixture
 def github(monkeypatch: pytest.MonkeyPatch) -> Iterator[_GitHub]:
+    # Los runs llevan la hora de `_AHORA`: con el reloj real, a los días salen atrasados.
+    class Reloj(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return _AHORA.astimezone(tz)
+
+    monkeypatch.setattr(tareas, "datetime", Reloj)
     tareas.olvidar_lectura()
     yield _GitHub(monkeypatch)
     tareas.olvidar_lectura()

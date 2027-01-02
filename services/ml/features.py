@@ -32,6 +32,9 @@ observación entregaba antes ese valor a cara descubierta. El HHI del segmento
 usa ventana expansiva (todo el histórico estricto anterior al ancla) en lugar
 de 24 meses móviles -- misma garantía anti-fuga, coste O(1) por fila.
 
+``baja_edicion_anterior`` no es una media: es la baja del contrato ya adjudicado
+del mismo órgano y división CPV cuyo título más se parece (:class:`_EdicionAnterior`).
+
 Sin dependencias nuevas: dict/deque de stdlib, más el normalizador de fechas
 canónico (``shared.dates.to_iso_date``); numpy solo aparece en los módulos de
 modelo.
@@ -47,6 +50,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from db.repositories.ml_dataset import MlDatasetRepository
+from services.ml.titulos import Titulos
 from shared.cpv import cpv4 as _cpv4
 from shared.dates import to_iso_date
 from shared.estados import ESTADOS_CERRADOS
@@ -64,6 +68,13 @@ _VENTANA_CORTA_MESES = 6
 # con n observaciones, la media publicada es (n*media + k*prior) / (n + k).
 # k = 10 significa "hasta ~10 observaciones confío más en el segmento padre".
 _SHRINKAGE_K_DEFECTO = 10.0
+
+# Parecido mínimo del título para contar como edición anterior. Más laxo que el de
+# retención (0,85): allí un falso par es una etiqueta mala, aquí una feature más
+# ruidosa. Medido el 2027-01-02 en 514 contratos servidos: con 0,5 la tienen 111 y
+# mezclarla al 25 % con p50 baja su error de 13,6 a 12,4 puntos; entre 0,35 y 0,85
+# mejora siempre.
+_UMBRAL_EDICION = 0.5
 
 # Plazo de presentación admisible (días). Fuera de rango son errores de fuente
 # (fecha límite anterior a la publicación, o plazos de años).
@@ -87,7 +98,9 @@ _UNIDAD_A_MESES = {"ANN": 12.0, "MON": 1.0, "DAY": 1.0 / 30.0}
 _CLAVE_GLOBAL = "__global__"
 
 # Orden canónico de columnas del dataset (el modelo depende de él y
-# ``BajaModel.predict`` lo verifica contra el que se serializó).
+# ``BajaModel.predict`` lo verifica contra el que se serializó). Una columna nueva
+# se añade sin retirar la versión activa, que sigue leyendo las suyas; quitar o
+# reordenar una sí la invalida.
 FEATURE_COLUMNS: tuple[str, ...] = (
     # categóricas
     "cpv2",
@@ -121,6 +134,7 @@ FEATURE_COLUMNS: tuple[str, ...] = (
     "n_ofertas_media_cpv4",
     "n_ofertas_media_organo_cpv4",
     "hhi_segmento",
+    "baja_edicion_anterior",
 )
 CATEGORICAL_COLUMNS: tuple[str, ...] = FEATURE_COLUMNS[:10]
 
@@ -147,6 +161,8 @@ class _Evento:
     cpv4: str | None
     baja: float
     n_ofertas: float | None
+    licitacion_id: str
+    titulo: str | None
 
 
 @dataclass
@@ -347,10 +363,46 @@ class _HhiExpansivo:
         self._totales[segmento] += importe
 
 
+class _EdicionAnterior:
+    """La baja del contrato anterior con el título más parecido, por órgano y división CPV.
+
+    Otro lote del mismo expediente no es una edición anterior. Un contrato gemelo
+    adjudicado semanas antes sí cuenta: con título idéntico y menos de 90 días son el
+    0,3 % de las filas (2027-01-02), y los hay también entre los que se puntúan.
+
+    El peso de cada palabra sale de todos los títulos, también los posteriores. No
+    filtra ninguna baja, pero el parecido de una fila vieja puede moverse al reentrenar.
+    """
+
+    def __init__(self, titulos: Titulos) -> None:
+        self._titulos = titulos
+        self._previos: dict[tuple[str, str], list[_Evento]] = defaultdict(list)
+
+    def baja(
+        self, licitacion_id: str, organo: str | None, cpv4: str | None, titulo: str | None
+    ) -> float | None:
+        if not organo or not cpv4:
+            return None
+        mejor, baja = _UMBRAL_EDICION, None
+        # Los eventos llegan por fecha: con ``>=``, a igual parecido gana el más reciente.
+        for previo in self._previos.get((organo, cpv4[:2]), ()):
+            if previo.licitacion_id == licitacion_id:
+                continue
+            parecido = self._titulos.parecido(titulo, previo.titulo)
+            if parecido >= mejor:
+                mejor, baja = parecido, previo.baja
+        return baja
+
+    def agregar(self, evento: _Evento) -> None:
+        if evento.organo and evento.cpv4:
+            self._previos[evento.organo, evento.cpv4[:2]].append(evento)
+
+
 @dataclass
 class _Acumuladores:
     """Estado histórico compartido entre dataset de entrenamiento y scoring."""
 
+    edicion_anterior: _EdicionAnterior
     por_organo: _MediaMovil = field(default_factory=_MediaMovil)
     por_cpv4: _MediaMovil = field(default_factory=_MediaMovil)
     por_organo_cpv4: _MediaMovil = field(default_factory=_MediaMovil)
@@ -367,7 +419,14 @@ class _Acumuladores:
     global_: _MediaMovil = field(default_factory=_MediaMovil)
 
     def features_historicas(
-        self, *, organo: str | None, cpv4: str | None, ccaa: str | None, fecha: datetime
+        self,
+        *,
+        licitacion_id: str,
+        organo: str | None,
+        cpv4: str | None,
+        ccaa: str | None,
+        titulo: str | None,
+        fecha: datetime,
     ) -> dict[str, float | None]:
         """Agregados del segmento vistos desde ``fecha``, suavizados.
 
@@ -400,6 +459,9 @@ class _Acumuladores:
             "n_ofertas_media_cpv4": self.ofertas_cpv4.media(cpv4, fecha),
             "n_ofertas_media_organo_cpv4": self.ofertas_organo_cpv4.media(clave_oc, fecha),
             "hhi_segmento": self.hhi.hhi(segmento),
+            "baja_edicion_anterior": self.edicion_anterior.baja(
+                licitacion_id, organo, cpv4, titulo
+            ),
         }
 
     def incorporar(self, evento: _Evento) -> None:
@@ -416,6 +478,7 @@ class _Acumuladores:
             if clave_oc:
                 self.ofertas_organo_cpv4.agregar(clave_oc, evento.fecha, evento.n_ofertas)
         self.global_.agregar(_CLAVE_GLOBAL, evento.fecha, evento.baja)
+        self.edicion_anterior.agregar(evento)
 
     def incorporar_cuota(self, cuota: _Cuota) -> None:
         """Añade la cuota de una empresa al HHI de su segmento."""
@@ -505,6 +568,8 @@ def _eventos_de_pares(pares: list[dict[str, Any]]) -> list[_Evento]:
                     if row.get("n_ofertas_media") is not None
                     else None
                 ),
+                licitacion_id=str(row["id_externo"]),
+                titulo=row.get("titulo"),
             )
         )
     eventos.sort(key=lambda e: e.fecha)
@@ -558,9 +623,11 @@ def _procesar(
     primero todos los eventos **estrictamente anteriores** a su ancla y solo
     después se leen las features: ninguna fila ve su propio resultado ni
     ninguno posterior a su publicación. Los tres punteros solo avanzan, así que
-    el coste total es lineal.
+    el coste es lineal, salvo la edición anterior: compara cada título con los
+    ya vistos de su órgano y división (unos 5 s con 33.855 filas).
     """
-    acum = _Acumuladores()
+    titulos = Titulos([*(row.get("titulo") for row, *_ in filas), *(e.titulo for e in eventos)])
+    acum = _Acumuladores(_EdicionAnterior(titulos))
     i_ev = 0
     i_cu = 0
     out: list[FilaDataset] = []
@@ -575,9 +642,11 @@ def _procesar(
         features = _features_estaticas(row, ancla)
         features.update(
             acum.features_historicas(
+                licitacion_id=str(row["id_externo"]),
                 organo=row.get("organo"),
                 cpv4=_cpv4(row.get("cpv")),
                 ccaa=row.get("ccaa"),
+                titulo=row.get("titulo"),
                 fecha=ancla,
             )
         )

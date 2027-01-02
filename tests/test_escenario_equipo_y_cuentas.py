@@ -353,3 +353,38 @@ def test_cu24_direccion_ve_la_carga_y_la_actividad_del_equipo(client, api_db):
     # El cuadro de Dirección es para quien dirige: una miembro no entra.
     exigir(tecnica.get("/pursuits/direccion", params=en), 403)
     exigir(tecnica.get("/pursuits/direccion/carga", params=en), 403)
+
+
+def test_cu24_pasar_una_oferta_no_pisa_a_quien_la_movio(client, api_db):
+    """CU-24 — la oferta pasa con sus tareas, y con un reparto viejo se dice en vez de pisar."""
+    cierre = f"{hoy_peninsular() + timedelta(days=10)}T10:00:00+00:00"
+    sembrar_licitacion("EXP-PASA", "Soporte SAP", fecha_limite=cierre)
+    jefa = abrir_sesion("jefa@example.com", client, nombre="Julia Jefa")
+    tecnica = abrir_sesion("tecnica@example.com", nombre="Teresa Técnica")
+    oid = crear_equipo(jefa, "Equipo de Dirección", member=tecnica)
+    en = {"organization_id": oid}
+    pid = abrir_oportunidad(jefa, "EXP-PASA", oid)["id"]
+    tarea = {"titulo": "Memoria", "horas_estimadas": 8, "responsable_user_id": jefa.user_id}
+    exigir(jefa.post(f"/pursuits/{pid}/tasks", params=en, json=tarea), 201)
+
+    def ofertas() -> dict[int, dict]:
+        proxima = exigir(jefa.get("/pursuits/direccion/carga", params=en))["proxima"]
+        return {p["user_id"]: o for p in proxima["personas"] for o in p["ofertas"]}
+
+    [(de, vista)] = ofertas().items()
+    assert (de, vista["responsable_user_id"]) == (jefa.user_id, jefa.user_id)
+
+    # Mientras Dirección la mira, la técnica le pone el precio: lo que hay en pantalla ya es viejo.
+    mover(tecnica, pid, oid=oid, offer_price_eur=90_000)
+    pasar = {"responsible_user_id": tecnica.user_id}
+    mover(jefa, pid, 409, oid=oid, **pasar, expected_version=vista["version"])
+
+    # Con el reparto pedido otra vez, pasa: la tarea y, al final, quien la lleva.
+    [vista] = ofertas().values()
+    suya = {"responsable_user_id": tecnica.user_id}
+    for tarea_id in vista["tareas"]:
+        exigir(jefa.patch(f"/pursuits/{pid}/tasks/{tarea_id}", params=en, json=suya))
+    pasada = mover(jefa, pid, oid=oid, **pasar, expected_version=vista["version"])
+    [(quien, tras)] = ofertas().items()
+    assert (quien, tras["responsable_user_id"]) == (tecnica.user_id, tecnica.user_id)
+    assert tras["version"] == pasada["version"]

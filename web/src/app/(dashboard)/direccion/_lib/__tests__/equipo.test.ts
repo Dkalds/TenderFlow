@@ -19,6 +19,7 @@ import {
 
 const oferta = (pursuit_id: number, horas: number, dias = 10): Oferta => ({
   pursuit_id,
+  version: 1,
   titulo: `Oferta ${pursuit_id}`,
   cliente: `Cliente ${pursuit_id}`,
   horas,

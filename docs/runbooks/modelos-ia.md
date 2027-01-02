@@ -55,7 +55,7 @@ degradado, lo confirma todo.
 | «La lectura nueva trae menos criterios y con otro reparto» en el log | No se pudo juntar con la guardada, que se conserva. A la tercera se deja |
 | `fact_sheet_hechos_rescatados` en el log | La lectura nueva se dejó hechos que la guardada tenía y siguen en el pliego; se han añadido |
 | Un job de «Reprocesar» con `conservada: true` en su resultado | La lectura nueva falló y sigue la ficha que había. El motivo está en el log |
-| La relectura aplaza fichas con tiempo de sobra | Se ha gastado la mitad de `LLM_BUDGET_USD_MONTHLY`. Sigue el mes que viene |
+| La relectura aplaza fichas con tiempo de sobra | Se ha gastado la mitad de `LLM_BUDGET_USD_DAILY` o de `LLM_BUDGET_USD_MONTHLY`. Sigue al día o al mes siguiente |
 | `pliegos.yml` corta la fase de fichas con «no hay segundo lector que lo confirme» | Además el titular está degradado: no se hacen fichas nuevas y las guardadas siguen igual hasta que haya otro apto |
 | El informe mensual marca la medida de las fichas | Bajó más de 5 puntos de una semana a otra. `por_lector` dice con qué pregunta y modelo; `contradicciones`, qué hechos chocan con el anuncio (no se enseñan, pero siguen guardados) |
 
