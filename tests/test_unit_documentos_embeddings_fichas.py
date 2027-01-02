@@ -27,6 +27,7 @@ from scheduler.jobs.documentos_embeddings import (
     report_cli,
     run_cli,
 )
+from services.puntuaciones_acta import EXTRACTION_VERSION
 
 _MODELO = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 _RECHAZO = "El proveedor rechazó la API key (HTTP 401) para m: hay que rotarla"
@@ -390,32 +391,59 @@ def test_si_no_consta_el_gasto_avisa_sin_poner_en_rojo(compartido: bool) -> None
     ("fallo", "compartido", "pide", "counts"),
     [
         # Sin gasto en Redis, solo el lote; un acta que falla no frena a las demás.
-        (RuntimeError("PDF roto"), False, 2, {"error": 1, "ok": 2, "aplazados": 0}),
-        (RuntimeError("PDF roto"), True, 5, {"error": 1, "ok": 2, "aplazados": 0}),
+        (RuntimeError("PDF roto"), False, 3, {"error": 1, "ok": 2, "aplazados": 0}),
+        (RuntimeError("PDF roto"), True, 6, {"error": 1, "ok": 2, "aplazados": 0}),
         # Esto les pasaría igual a todas.
-        (LLMAuthError(model="m", status_code=401), False, 2, {"error": 1, "aplazados": 2}),
-        (LLMBudgetExceeded("day", 1.0, 1.0), False, 2, {"sin_presupuesto": 1, "aplazados": 2}),
+        (LLMAuthError(model="m", status_code=401), False, 3, {"error": 1, "aplazados": 2}),
+        (LLMBudgetExceeded("day", 1.0, 1.0), False, 3, {"sin_presupuesto": 1, "aplazados": 2}),
     ],
     ids=["suelto", "con-margen", "credencial", "presupuesto"],
 )
 def test_la_fase_de_actas_solo_se_corta_por_lo_que_afecta_a_todas(
     fichas: MagicMock,
-    monkeypatch: pytest.MonkeyPatch,
+    actas: MagicMock,
     fallo: Exception,
     compartido: bool,
     pide: int,
     counts: dict[str, int],
 ) -> None:
     fichas.guardia.compartido.return_value = compartido
+    with patch("services.puntuaciones_acta.extraer_puntuaciones", side_effect=[fallo, "ok", "ok"]):
+        assert documentos_embeddings._run_actas_phase(limit=3) == counts
+    # A la hora en que corre, la PSCP pide que no se le descargue nada.
+    actas.assert_called_once_with(
+        extraction_version=EXTRACTION_VERSION, limit=pide, sin_prefijo="https://pscp.example/"
+    )
+
+
+@pytest.fixture
+def actas(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """Lo que da ``actas_de_mercado``, con un extra de tres y la PSCP fuera de su horario."""
     monkeypatch.setattr(settings, "PLIEGO_ACTAS_EXTRA", 3)
+    monkeypatch.setattr(
+        "scraper.actas_plataforma.prefijo_en_pausa", lambda: "https://pscp.example/"
+    )
     repo = MagicMock()
     repo.actas_de_mercado.return_value = ["A", "B", "C"]
     monkeypatch.setattr(
         "db.repositories.puntuaciones_acta.PuntuacionesActaRepository", lambda: repo
     )
-    with patch("services.puntuaciones_acta.extraer_puntuaciones", side_effect=[fallo, "ok", "ok"]):
-        assert documentos_embeddings._run_actas_phase(limit=2) == counts
-    repo.actas_de_mercado.assert_called_once_with(limit=pide)
+    return repo.actas_de_mercado
+
+
+def test_las_actas_de_mas_paran_a_medio_mes_y_las_de_siempre_no(
+    fichas: MagicMock, actas: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "PLIEGO_FETCH_HILOS", 1)
+    monkeypatch.setattr(settings, "LLM_BUDGET_USD_MONTHLY", 50.0)
+    fichas.guardia.compartido.return_value = True
+
+    def _lee(*_: Any, **__: Any) -> str:
+        fichas.guardia.spent.return_value = 25.0
+        return "ok"
+
+    with patch("services.puntuaciones_acta.extraer_puntuaciones", side_effect=_lee):
+        assert documentos_embeddings._run_actas_phase(limit=2) == {"ok": 2, "aplazados": 1}
 
 
 # ── Ramas degradadas del informe y del mapa de páginas ──────────────────────

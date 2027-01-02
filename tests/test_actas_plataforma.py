@@ -16,10 +16,12 @@ import pytest
 from db.database import connect
 from db.repositories.documentos import TIPO_ACTA, DocumentosRepository
 from db.repositories.puntuaciones_acta import (
+    ActaStatus,
     LoteDelExpediente,
     Portal,
     PuntuacionesActaRepository,
 )
+from scheduler.reprocesos import _buscar_actas
 from scraper import actas_plataforma as ap
 from services.puntuaciones_acta import EXTRACTION_VERSION, puntuaciones_de_licitacion
 from tests.escenarios import sembrar_licitacion
@@ -218,6 +220,20 @@ def test_una_oferta_que_no_cuadra_con_lo_adjudicado_no_se_ensena(adjudicado: flo
     assert {f["oferta"] for f in filas} == {None}
 
 
+def test_el_nif_que_el_portal_escribe_en_el_nombre_no_se_guarda() -> None:
+    ficha = ap.Ficha(
+        url="https://x",
+        source_hash="x",
+        presentados=[
+            ap.Presentado("MARÍA EJEMPLO PÉREZ (NIF 12.345.678-Z)"),
+            ap.Presentado("ALFA SISTEMES, S.L. - B12345674"),
+        ],
+    )
+    texto, filas = ap.filas_de(ficha, "euskadi", [])
+    assert [f["licitador_normalizado"] for f in filas] == ["MARIA EJEMPLO PEREZ", "ALFA SISTEMES"]
+    assert texto.splitlines()[1:] == ["MARÍA EJEMPLO PÉREZ", "ALFA SISTEMES, S.L."]
+
+
 def test_euskadi_casa_sus_lotes_por_el_titulo() -> None:
     ficha = ap.leer_euskadi(_URL_EUSKADI, _servir({"expjaso700001": _EUSKADI}))
     assert ficha is not None
@@ -255,6 +271,11 @@ _REPO = PuntuacionesActaRepository()
 def _leer(portal: Portal, respuestas: dict[str, Any], **opciones: Any) -> ap.ResumenActas:
     opciones = {"ahora": _NOCHE, "pausa_s": 0, **opciones}
     return ap.completar_actas(portal, obtener=_servir(respuestas), **opciones)
+
+
+def _de_mercado(**opciones: Any) -> list[str]:
+    """Los expedientes cuyas actas en PDF le tocan al modelo."""
+    return _REPO.actas_de_mercado(extraction_version=EXTRACTION_VERSION, limit=10, **opciones)
 
 
 @pytest.fixture
@@ -299,14 +320,14 @@ def test_lo_publicado_se_guarda_con_su_cita_y_no_se_vuelve_a_pedir() -> None:
 def test_con_solo_actas_en_pdf_queda_para_el_modelo() -> None:
     assert _leer("andalucia", {"/apl/": _ANDALUCIA}).con_actas == 1
     assert _REPO.get_extraccion("agregada:andalucia") is None
-    assert _REPO.actas_de_mercado(limit=10) == ["agregada:andalucia"]
+    assert _de_mercado() == ["agregada:andalucia"]
     assert _leer("andalucia", {}).candidatas == 0
 
 
 @pytest.mark.usefixtures("_bd")
 def test_con_los_nombres_y_sin_cifras_tambien_lo_lee_el_modelo() -> None:
     _leer("euskadi", {"expjaso700001": _EUSKADI})
-    assert _REPO.actas_de_mercado(limit=10) == ["agregada:euskadi"]
+    assert _de_mercado() == ["agregada:euskadi"]
     # La del portal no gasta modelo al cambiar de versión: la relee el portal.
     ids = _REPO.expedientes_pendientes(extraction_version="otra", limit=10)
     assert ids == []
@@ -331,17 +352,60 @@ def test_una_ficha_que_falla_vuelve_otro_dia() -> None:
     resumen = _leer("pscp", {})
     assert (resumen.candidatas, resumen.fallidas) == (1, 1)
     assert _leer("pscp", {}).candidatas == 0
+    _pasa_un_dia()
+    assert _leer("pscp", {}).candidatas == 1
+
+
+def _pasa_un_dia() -> None:
     ayer = datetime.now(UTC) - timedelta(days=1)
     with connect() as conn:
         conn.execute("UPDATE acta_extracciones SET updated_at = %s", (ayer,))
-    assert _leer("pscp", {}).candidatas == 1
+
+
+@pytest.mark.usefixtures("_bd")
+@pytest.mark.parametrize(
+    ("status", "version"), [("error", EXTRACTION_VERSION), ("sin_acta", "otra"), ("ok", "otra")]
+)
+def test_una_ficha_que_ya_solo_enlaza_actas_no_se_pide_sin_fin(
+    status: ActaStatus, version: str
+) -> None:
+    """Lo que constaba de ella se va: la lee el modelo, y el portal no vuelve a pedirla."""
+    _REPO.guardar(
+        "agregada:andalucia",
+        status=status,
+        extraction_version=version,
+        model="andalucia",
+        documentos_leidos=0,
+        error_detail=None,
+        filas=[],
+    )
+    _pasa_un_dia()
+    assert _leer("andalucia", {"/apl/": _ANDALUCIA}).con_actas == 1
+    assert _leer("andalucia", {"/apl/": _ANDALUCIA}).candidatas == 0
+    assert _REPO.get_extraccion("agregada:andalucia") is None
+    assert _de_mercado() == ["agregada:andalucia"]
+
+
+_DE_DIA = datetime(2027, 1, 4, 12, tzinfo=UTC)
 
 
 @pytest.mark.usefixtures("_bd")
 def test_la_pscp_solo_se_lee_en_el_horario_que_pide() -> None:
-    de_dia = datetime(2027, 1, 4, 12, tzinfo=UTC)
-    assert _leer("pscp", {}, ahora=de_dia).candidatas == 0
-    assert _leer("euskadi", {"expjaso700001": _EUSKADI}, ahora=de_dia).candidatas == 1
+    assert _leer("pscp", {}, ahora=_DE_DIA).candidatas == 0
+    assert _leer("euskadi", {"expjaso700001": _EUSKADI}, ahora=_DE_DIA).candidatas == 1
+
+
+@pytest.mark.usefixtures("_bd")
+def test_de_dia_el_modelo_tampoco_baja_las_actas_de_la_pscp() -> None:
+    acta = {"docs": [{"id": 300001, "titol": "Acta.pdf", "hash": _HUELLA}]}
+    con_solo_actas = _fase(1008286, 300000002, informesActesMesesContractacio=acta)
+    del con_solo_actas["navegacioFases"]
+    assert _leer("pscp", {"/300000002": con_solo_actas}).con_actas == 1
+    _leer("andalucia", {"/apl/": _ANDALUCIA})
+
+    assert ap.prefijo_en_pausa(_NOCHE) is None
+    assert sorted(_de_mercado()) == ["agregada:andalucia", "pscp:1"]
+    assert _de_mercado(sin_prefijo=ap.prefijo_en_pausa(_DE_DIA)) == ["agregada:andalucia"]
 
 
 @pytest.mark.usefixtures("_bd")
@@ -349,20 +413,46 @@ def test_el_atraso_termina_cuando_no_queda_ninguna_ficha() -> None:
     """``buscar-actas`` no se da por hecho mientras la PSCP esté fuera de su horario."""
     todo = {**_PSCP, "expjaso700001": _EUSKADI, "/apl/": _ANDALUCIA}
     buscar = partial(ap.buscar_actas_atrasadas, obtener=_servir(todo), pausa_s=0)
-    de_dia = datetime(2027, 1, 4, 12, tzinfo=UTC)
-    assert buscar(ahora=de_dia) == (False, True, {"pscp": 0, "euskadi": 1, "andalucia": 1})
-    assert buscar(ahora=de_dia)[:2] == (False, True)
-    assert buscar(ahora=_NOCHE) == (False, False, {"pscp": 1, "euskadi": 0, "andalucia": 0})
+    # Mientras otro portal tenga trabajo, la PSCP no para la noche.
+    assert buscar(ahora=_DE_DIA) == (False, False, {"pscp": 0, "euskadi": 1, "andalucia": 1}, [])
+    assert buscar(ahora=_DE_DIA)[:2] == (False, True)
+    assert buscar(ahora=_NOCHE) == (False, False, {"pscp": 1, "euskadi": 0, "andalucia": 0}, [])
     assert buscar(ahora=_NOCHE)[:2] == (True, False)
+
+
+def _sembrar_ocho_de_la_pscp() -> None:
+    for n in range(2, 9):
+        sembrar_licitacion(f"pscp:{n}", "Soporte", url=_URL_PSCP, fuente="pscp", estado="ADJ")
+        sembrar_adjudicacion(f"pscp:{n}", "ALFA SISTEMES, S.L.", n_ofertas_recibidas=3)
 
 
 @pytest.mark.usefixtures("_bd")
 def test_un_portal_caido_no_gasta_los_intentos_de_todos() -> None:
-    for n in range(2, 9):
-        sembrar_licitacion(f"pscp:{n}", "Soporte", url=_URL_PSCP, fuente="pscp", estado="ADJ")
-        sembrar_adjudicacion(f"pscp:{n}", "ALFA SISTEMES, S.L.", n_ofertas_recibidas=3)
+    _sembrar_ocho_de_la_pscp()
     resumen = _leer("pscp", {})
     assert (resumen.fallidas, resumen.cortada) == (5, True)
+
+
+@pytest.mark.usefixtures("_bd")
+def test_un_portal_caido_no_para_a_los_demas(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ni gasta cinco intentos más en cada trozo: el cursor recuerda que hoy no responde."""
+    _sembrar_ocho_de_la_pscp()
+    todo = {"expjaso700001": _EUSKADI, "/apl/": _ANDALUCIA}
+    monkeypatch.setattr(
+        ap,
+        "buscar_actas_atrasadas",
+        partial(ap.buscar_actas_atrasadas, obtener=_servir(todo), pausa_s=0, ahora=_NOCHE),
+    )
+    primero = _buscar_actas("")
+    assert (primero.terminado, primero.pausa) == (False, False)
+    assert primero.contadores == {"pscp": 5, "euskadi": 1, "andalucia": 1}
+
+    segundo = _buscar_actas(primero.cursor)
+    assert (segundo.terminado, segundo.pausa) == (False, True)
+    assert segundo.contadores == {"euskadi": 0, "andalucia": 0}
+
+    # Otro día se vuelve a probar: quedaban tres de las ocho.
+    assert _buscar_actas("2026-01-01 pscp").contadores["pscp"] == 3
 
 
 @pytest.mark.usefixtures("_bd")
@@ -391,6 +481,9 @@ def test_solo_entran_las_adjudicadas_con_mas_de_una_oferta() -> None:
             "VALUES ('pscp:3', 'pscp:1', 'expediente', 1, 'confirmed')"
         )
     assert [f["licitacion_id"] for f in por_leer()] == ["pscp:1"]
+    # La ficha no promete leer las que no entran.
+    faltan = [lic for lic in ("pscp:1", "pscp:2", "pscp:3") if _REPO.falta_leer_su_ficha(lic)]
+    assert faltan == ["pscp:1"]
 
 
 @pytest.mark.usefixtures("_bd")

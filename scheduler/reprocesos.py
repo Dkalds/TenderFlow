@@ -300,11 +300,13 @@ def _relectura_pscp(cursor: str) -> Avance:
 
 
 def _buscar_actas(cursor: str) -> Avance:
-    """Las fichas pendientes salen de la base, así que no necesita cursor."""
+    """Las fichas pendientes salen de la base: el cursor solo apunta qué portales no van hoy."""
     from scraper.actas_plataforma import buscar_actas_atrasadas
 
-    terminado, cortadas, leidas = buscar_actas_atrasadas()
-    return Avance(cursor, terminado, leidas, pausa=cortadas)
+    hoy = datetime.now(UTC).date().isoformat()
+    dia, *caidos = cursor.split() or [""]
+    terminado, pausa, leidas, caidos = buscar_actas_atrasadas(caidos=caidos if dia == hoy else [])
+    return Avance(" ".join([hoy, *caidos]), terminado, leidas, pausa=pausa)
 
 
 def _etiquetas_galicia(cursor: str) -> Avance:

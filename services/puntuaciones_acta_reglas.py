@@ -24,7 +24,7 @@ from typing import Annotated
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
 
 from db.repositories.documentos import PaginaConCita
-from db.repositories.puntuaciones_acta import PuntuacionNueva
+from db.repositories.puntuaciones_acta import LoteDelExpediente, PuntuacionNueva
 from services.normalization import fold_text, normalize_company
 from services.rag._fact_sheet_parsing import (
     _ELIPSIS_RE,
@@ -33,6 +33,7 @@ from services.rag._fact_sheet_parsing import (
     cita_literal_en_texto,
 )
 from shared.dto.pursuits import PursuitOutcomeReasonCode
+from shared.normalization import NIF_PERSONAL_RE, sin_nif
 from shared.numeric import sin_apostrofos
 from shared.tender_facts import EvidenceRef
 
@@ -195,8 +196,8 @@ def es_precio_de(
 _NOMBRE_CON_PUNTUACIONES_RE = re.compile(r"(?<![a-z])acta|valoraci|criterios autom")
 
 
-#: PLACSP sirve así la ficha del anuncio, y su ``robots.txt`` y su cortafuegos no la
-#: dejan descargar: no puede quitarle el turno a un acta que sí se sirve.
+#: PLACSP sirve así la ficha del anuncio, y su cortafuegos no la deja descargar: no puede
+#: quitarle el turno a un acta que sí se sirve.
 _RUTA_QUE_NO_SE_SIRVE = "contrataciondelestado.es/wps/wcm/"
 
 
@@ -298,8 +299,6 @@ def seleccionar_paginas(
 
 _CIFRA_RE = re.compile(r"\d+(?:[.,]\d+)*")
 _CON_MILLARES_RE = re.compile(r"\d{1,3}(?:[.,]\d{3})+")
-#: DNI o NIE de un licitador persona física: se valida contra el acta, pero no se guarda.
-_DNI_RE = re.compile(r"\b(?:\d{8}|[XYZ][- ]?\d{7})[- ]?[A-Z]\b")
 #: Un nombre más corto está dentro de otras palabras («ICA», en «informática»).
 _MIN_NOMBRE_PARTIDO = 6
 #: «No», con hasta dos auxiliares: «no ha sido», «no se ha», «non foi», «no resulta».
@@ -458,7 +457,7 @@ def _filas_de(
     criterios_pliego: Sequence[Mapping[str, object]],
 ) -> list[PuntuacionNueva]:
     """Las filas que salen de una fila del acta; ninguna si su cita no se sostiene."""
-    licitador = " ".join(fila.licitador.split())
+    licitador = sin_nif(" ".join(fila.licitador.split()))
     normalizado = normalize_company(licitador)
     if not normalizado:
         return []
@@ -497,7 +496,8 @@ def _filas_de(
             "excluida": fila.excluida,
             "documento_id": cita.documento_id,
             "pagina": cita.page_number,
-            "cita": _DNI_RE.sub("***", cita.quote),
+            # Se valida contra el acta entera, pero el DNI de una persona no se guarda.
+            "cita": NIF_PERSONAL_RE.sub("***", cita.quote),
         }
 
     por_criterio = [
@@ -547,6 +547,35 @@ def filas_validadas(
                     vistas.add(clave)
                     filas.append(nueva)
     return filas
+
+
+#: Lo que se admite entre la oferta publicada y lo adjudicado sin IVA: redondeos.
+_MARGEN_OFERTA = 0.005
+
+
+def ofertas_sin_iva(
+    ofertas: Iterable[float | None], lote_numero: str | None, lotes: Sequence[LoteDelExpediente]
+) -> bool:
+    """¿Es alguna oferta del lote lo que se adjudicó en él, sin IVA?
+
+    El portal y el acta dan a veces el importe con IVA, o los puntos, sin decirlo. Si
+    ninguna cuadra con lo adjudicado, o no se sabe cuánto fue, no vale la de nadie.
+    """
+    adjudicado: dict[str | None, list[float]] = {}
+    for lote in lotes:
+        if lote["adjudicado"]:
+            adjudicado.setdefault(normalizar_lote(lote["numero"]), []).append(lote["adjudicado"])
+    importes = (
+        adjudicado.get(lote_numero) or adjudicado.get(None) or []
+        if lote_numero
+        else [importe for todos in adjudicado.values() for importe in todos]
+    )
+    return any(
+        abs(oferta - importe) <= importe * _MARGEN_OFERTA
+        for oferta in ofertas
+        if oferta
+        for importe in importes
+    )
 
 
 # --- Fila ganadora, fila propia, diferencia y motivo ---------------------------

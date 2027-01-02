@@ -26,7 +26,7 @@ import hashlib
 import json
 import re
 import time
-from collections import Counter, defaultdict
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
@@ -38,6 +38,7 @@ from lxml import html as lxml_html
 from db.repositories.documentos import TIPO_ACTA, DocumentosRepository
 from db.repositories.puntuaciones_acta import (
     PORTALES,
+    PREFIJOS,
     ActaStatus,
     LoteDelExpediente,
     Portal,
@@ -49,7 +50,6 @@ from observability import get_logger
 from scraper.documentos_plataforma import (
     _API_ANDALUCIA,
     _FALLOS_SEGUIDOS_MAX,
-    _HOST_ANDALUCIA,
     _HOST_PSCP,
     HOST_EUSKADI,
     _expedientes_andalucia,
@@ -60,19 +60,14 @@ from scraper.documentos_plataforma import (
     url_api_pscp,
     urls_de_fase_pscp,
 )
-from shared.normalization import fold_text, normalize_company
-from shared.numeric import numero_publicado
+from shared.normalization import fold_text, normalize_company, sin_nif
+from shared.numeric import formatear_numero, numero_publicado
 
 log = get_logger(__name__)
 
 #: Pide *url* al portal: GET, o POST si lleva cuerpo JSON.
 Pedir = Callable[..., bytes]
 
-_PREFIJOS: Final[dict[Portal, str]] = {
-    "pscp": f"https://{_HOST_PSCP}/",
-    "euskadi": f"https://{HOST_EUSKADI}/",
-    "andalucia": f"https://{_HOST_ANDALUCIA}/",
-}
 _NOMBRE_DEL_PORTAL: Final[dict[Portal, str]] = {
     "pscp": "la Plataforma de Serveis de Contractació Pública",
     "euskadi": "la Plataforma de Contratación Pública en Euskadi",
@@ -316,9 +311,6 @@ _LECTORES: Final[dict[Portal, Callable[[str, Pedir], Ficha | None]]] = {
 
 # ── De la ficha a las filas ──────────────────────────────────────────────────
 
-#: Lo que se admite entre la oferta publicada y lo adjudicado sin IVA: redondeos.
-_MARGEN_OFERTA = 0.005
-
 
 def _numero_del_lote(
     etiqueta: str | None, ficha: Ficha, lotes: Sequence[LoteDelExpediente]
@@ -344,15 +336,11 @@ def filas_de(
 
     ``documento_id`` queda a 0: lo pone quien guarda el documento.
     """
-    from services.puntuaciones_acta_reglas import normalizar_lote
-
-    adjudicado: dict[str | None, list[float]] = defaultdict(list)
-    for lote in lotes:
-        if lote["adjudicado"]:
-            adjudicado[normalizar_lote(lote["numero"])].append(lote["adjudicado"])
+    from services.puntuaciones_acta_reglas import ofertas_sin_iva
 
     por_lote: dict[str | None, dict[str, Presentado]] = {}
-    for presentado in ficha.presentados:
+    for publicado in ficha.presentados:
+        presentado = replace(publicado, nombre=sin_nif(publicado.nombre))
         normalizado = normalize_company(presentado.nombre)
         if normalizado:
             por_lote.setdefault(presentado.lote, {}).setdefault(normalizado, presentado)
@@ -362,18 +350,7 @@ def filas_de(
     vistas: set[tuple[str | None, str]] = set()
     for etiqueta, licitadores in por_lote.items():
         numero = _numero_del_lote(etiqueta, ficha, lotes)
-        importes = (
-            adjudicado.get(numero) or adjudicado.get(None)
-            if numero
-            else [importe for todos in adjudicado.values() for importe in todos]
-        )
-        # El campo de la oferta trae a veces el importe con IVA y a veces los puntos: solo
-        # vale si la de alguien es lo que se adjudicó.
-        con_oferta = any(
-            p.oferta and abs(p.oferta - importe) <= importe * _MARGEN_OFERTA
-            for p in licitadores.values()
-            for importe in importes or []
-        )
+        con_oferta = ofertas_sin_iva((p.oferta for p in licitadores.values()), numero, lotes)
         # Una columna a cero para todos es un criterio que este contrato no tenía.
         puntuados = Counter(
             criterio for p in licitadores.values() for criterio, _, puntos in p.criterios if puntos
@@ -427,8 +404,7 @@ def filas_de(
 
 def _cifra(valor: float) -> str:
     """Como la escribiría un acta: «52.406» o «88,33»."""
-    entero, _, decimales = f"{valor:,.2f}".partition(".")
-    return entero.replace(",", ".") + (f",{decimales}" if decimales != "00" else "")
+    return formatear_numero(valor, decimales=2).removesuffix(",00")
 
 
 # ── El paso ──────────────────────────────────────────────────────────────────
@@ -457,23 +433,39 @@ def _en_horario(portal: Portal, ahora: datetime) -> bool:
     return portal != "pscp" or not 7 <= ahora.hour < 18
 
 
+def prefijo_en_pausa(ahora: datetime | None = None) -> str | None:
+    """La dirección de la que a esta hora no se descarga nada, si hay alguna."""
+    return None if _en_horario("pscp", ahora or datetime.now(UTC)) else PREFIJOS["pscp"]
+
+
 def buscar_actas_atrasadas(
     presupuesto_s: float = 30.0,
     *,
+    caidos: Sequence[str] = (),
     pausa_s: float = 1.0,
     obtener: Pedir | None = None,
     ahora: datetime | None = None,
-) -> tuple[bool, bool, dict[str, int]]:
-    """Un rato de cada portal: ``(terminado, por hoy no más, fichas leídas de cada uno)``."""
+) -> tuple[bool, bool, dict[str, int], list[str]]:
+    """Un rato de cada portal: ``(terminado, por hoy no más, fichas leídas de cada uno, caídos)``.
+
+    Un portal parado no para a los demás. El que no responde sale en los caídos, y quien
+    llama los devuelve en *caidos* para no gastar otros cinco intentos en el trozo siguiente.
+    """
     resumenes = {
         portal: completar_actas(
             portal, presupuesto_s=presupuesto_s, pausa_s=pausa_s, obtener=obtener, ahora=ahora
         )
         for portal in PORTALES
+        if portal not in caidos
     }
-    cortadas = any(r.cortada for r in resumenes.values())
-    leidas: dict[str, int] = {portal: r.candidatas for portal, r in resumenes.items()}
-    return not cortadas and not any(leidas.values()), cortadas, leidas
+    sin_acabar = bool(caidos) or any(r.cortada for r in resumenes.values())
+    quedan = any(r.candidatas and not r.cortada for r in resumenes.values())
+    return (
+        not quedan and not sin_acabar,
+        not quedan and sin_acabar,
+        {portal: r.candidatas for portal, r in resumenes.items()},
+        [*caidos, *(portal for portal, r in resumenes.items() if r.cortada and r.fallidas)],
+    )
 
 
 def completar_actas(
@@ -530,7 +522,7 @@ def completar_actas(
 
     fallos_seguidos = 0
     for pendiente in repo.fichas_por_leer(
-        portal, prefijo=_PREFIJOS[portal], extraction_version=EXTRACTION_VERSION, limit=limite
+        portal, prefijo=PREFIJOS[portal], extraction_version=EXTRACTION_VERSION, limit=limite
     ):
         if presupuesto_s - (reloj() - inicio) <= 0:
             resumen.sin_presupuesto = True
@@ -555,7 +547,10 @@ def completar_actas(
                     fila["documento_id"] = documento_id
                 guardar(licitacion_id, "ok", filas)
                 resumen.con_licitadores += 1
-            elif not ficha or not ficha.actas:
+            elif ficha and ficha.actas:
+                # Le toca al modelo. Lo que constara de otra lectura la traería aquí cada día.
+                repo.olvidar(licitacion_id)
+            else:
                 guardar(licitacion_id, "sin_acta")
                 resumen.sin_nada += 1
         except Exception as e:

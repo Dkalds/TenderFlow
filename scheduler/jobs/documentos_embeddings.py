@@ -745,21 +745,32 @@ def _run_actas_phase(limit: int, max_seconds: float | None = None) -> dict[str, 
 
     Es todo el mercado: las de los expedientes que alguien sigue van antes, por la cola
     (``services.puntuaciones_acta.encolar_pendientes``). Como las fichas, sin que conste el
-    gasto se leen ``limit``, de una en una; con margen se suman
-    ``PLIEGO_ACTAS_EXTRA`` y van ``PLIEGO_FETCH_HILOS`` a la vez, que es lo que se le
-    descarga a la vez a una misma plataforma.
+    gasto se leen ``limit``, de una en una; con margen se suman ``PLIEGO_ACTAS_EXTRA``,
+    que se dejan para otro día al llegar a medio presupuesto, y van
+    ``PLIEGO_FETCH_HILOS`` a la vez, que es lo que se le descarga a la vez a una misma
+    plataforma.
+
+    shortcut: las actas en PDF de la PSCP solo se leen si la fase cae en su horario de
+    robots (18:00-07:00 UTC), y ``pliegos.yml`` corre de día; bajarlas en la pasada de
+    ``scraper.actas_plataforma`` si se quieren esas actas.
     """
     from config import settings
     from db.repositories.puntuaciones_acta import PuntuacionesActaRepository
     from llm.budget import LLMBudgetExceeded, queda_medio_presupuesto
     from llm.providers import LLMAuthError, LLMModelUnavailableError
     from scheduler.worker import registrar_colaboradores_extraccion
-    from services.puntuaciones_acta import extraer_puntuaciones
+    from scraper.actas_plataforma import prefijo_en_pausa
+    from services.puntuaciones_acta import EXTRACTION_VERSION, extraer_puntuaciones
 
     registrar_colaboradores_extraccion()
     con_margen = queda_medio_presupuesto()
-    extra = settings.PLIEGO_ACTAS_EXTRA if con_margen else 0
-    cola = deque(PuntuacionesActaRepository().actas_de_mercado(limit=limit + extra))
+    pendientes = PuntuacionesActaRepository().actas_de_mercado(
+        extraction_version=EXTRACTION_VERSION,
+        limit=limit + (settings.PLIEGO_ACTAS_EXTRA if con_margen else 0),
+        sin_prefijo=prefijo_en_pausa(),
+    )
+    cola = deque(pendientes)
+    condicionadas = set(pendientes[limit:])
     counts: Counter[str] = Counter()
     cortado = threading.Event()
     inicio = time.monotonic()
@@ -784,6 +795,9 @@ def _run_actas_phase(limit: int, max_seconds: float | None = None) -> dict[str, 
             try:
                 licitacion_id = cola.popleft()
             except IndexError:  # otro hilo se llevó la última
+                break
+            if licitacion_id in condicionadas and not queda_medio_presupuesto():
+                cola.appendleft(licitacion_id)
                 break
             resultados.append(_leer(licitacion_id))
         return resultados

@@ -39,8 +39,10 @@ def test_cu63_de_una_adjudicacion_que_nadie_sigue_a_quien_perdio(client, api_db)
     sesion = abrir_sesion("licitadores@example.com", client)
     ficha = "/licitaciones/CAT-1/licitadores"
 
-    # Antes de leer la ficha del portal no se inventa nada.
-    assert exigir(sesion.get(ficha)) == {"estado": "sin_acta", "lotes": []}
+    # Antes de leer la ficha del portal no se dice que no haya acta: nadie la ha buscado.
+    assert exigir(sesion.get(ficha)) == {"estado": "pendiente", "lotes": []}
+    # Lo que PLACSP no enlaza en su feed sí se ha buscado.
+    assert exigir(sesion.get("/licitaciones/SIN-ACTA/licitadores"))["estado"] == "sin_acta"
 
     completar_actas(
         "pscp", obtener=_servir(_PSCP), pausa_s=0, ahora=datetime(2027, 1, 4, 20, tzinfo=UTC)
