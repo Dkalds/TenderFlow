@@ -109,6 +109,24 @@ class AdjudicatarioOut(BaseModel):
     lote_titulo: str | None = None
 
 
+class FondosPublicados(BaseModel):
+    """Lo que el anuncio dice de con qué se financia el contrato (v250)."""
+
+    #: ``None`` si solo nombra un programa nacional, autonómico o local.
+    europeos: bool | None = None
+    #: En palabras: «FEDER (desarrollo regional)».
+    programas: list[str] = Field(default_factory=list)
+    #: El texto del anuncio: la ayuda, su código o el nombre del programa.
+    descripcion: str | None = None
+
+
+class ContactoPublicado(BaseModel):
+    """A quién preguntar por el contrato, según el anuncio. Puede ser el de una persona."""
+
+    email: str | None = None
+    telefono: str | None = None
+
+
 class LicitacionDetail(LicitacionSummary):
     descripcion: str | None = None
     tipo_contrato: str | None = None
@@ -158,6 +176,18 @@ class LicitacionDetail(LicitacionSummary):
     # C1.4 — los lotes del expediente. Lista vacía = lote único implícito,
     # que es el caso mayoritario; no significa «no medido».
     lotes: list[LoteOut] = Field(default_factory=list)
+    #: A cuántos lotes puede presentarse una empresa y cuántos puede llevarse
+    #: (v250). ``None`` si el anuncio no lo dice. Muchos anuncios publican el
+    #: total de lotes, que no limita nada.
+    max_lotes_oferta: int | None = None
+    max_lotes_adjudicacion: int | None = None
+    fondos: FondosPublicados | None = Field(
+        default=None, description="`null`: el anuncio no lo dice, que no es «sin fondos»."
+    )
+    contacto: ContactoPublicado | None = Field(
+        default=None,
+        description="Solo con sesión: con una clave de API va siempre a `null`, lo haya o no.",
+    )
     # El desenlace del expediente. Lista vacía = la ingesta no conoce ninguna
     # adjudicación, que es lo normal mientras está abierto; no significa que se
     # declarara desierto (eso lo dice `estado`).

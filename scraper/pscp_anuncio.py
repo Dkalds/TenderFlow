@@ -19,6 +19,7 @@ from db.upsert import (
     ClaseSolvencia,
     CondicionesCodice,
     CondicionesDeAviso,
+    ContactoOrgano,
     CriterioAdjudicacion,
     GarantiaExigida,
     Lote,
@@ -28,6 +29,7 @@ from db.upsert import (
 # `_escala_pct` es la regla que decide si un peso es un porcentaje: la misma
 # para CODICE, para eForms y para la PSCP.
 from scraper.codice_parser import _escala_pct, peso_precio_de_criterios
+from shared.fondos_ue import CON_FONDOS_UE, SIN_FONDOS_UE
 from shared.numeric import importes_en_texto, numero_publicado
 from shared.texto import sin_controles
 
@@ -325,4 +327,23 @@ def leer_anuncio(id_externo: str, publicacion: _Nodo) -> CondicionesDeAviso:
         else peso_precio_de_criterios(
             (c.peso, c.es_precio) for c in condiciones.criterios if c.padre_orden is None
         ),
+        fondos_codigos=_fondos(publicacion),
     )
+
+
+def _fondos(publicacion: _Nodo) -> str | None:
+    """Si el anuncio dice que hay fondos europeos, que no, o nada. El programa lo da el dataset."""
+    datos = _nodo(publicacion.get("dadesPublicacio"))
+    dicho = datos.get("contracteRelacionatFinanciatFonsUnioEuropea")
+    if not isinstance(dicho, bool):
+        return None
+    return CON_FONDOS_UE if dicho else SIN_FONDOS_UE
+
+
+def contacto_del_organo(organ: object) -> ContactoOrgano:
+    """El correo y el teléfono de ``dades.organ``, los generales del órgano.
+
+    ``personesContacte`` trae además el nombre, el cargo y el correo de una persona: no se lee.
+    """
+    datos = _nodo(organ)
+    return ContactoOrgano(email=_texto(datos, "email"), telefono=_texto(datos, "telefon"))

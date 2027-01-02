@@ -7,6 +7,7 @@ pre-computadas, y todas las funciones de upsert, historial y FTS.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field, fields
 from typing import TYPE_CHECKING, Any, Literal, TypeAlias, TypeVar
@@ -52,6 +53,8 @@ ERRORES_DE_VALOR = (
     UnicodeError,
     ArithmeticError,
 )
+
+_CORREO = re.compile(r"[^\s@<>,;:?&\"]+@[^\s@<>,;:?&\"]+\.[^\s@<>,;:?&\"]+")
 
 _T = TypeVar("_T")
 
@@ -268,6 +271,25 @@ class CondicionesDeAviso:
     procedimiento: str | None = None
     peso_precio_pct: float | None = None
     marco_ref: str | None = None
+    #: Como `Licitacion.fondos_codigos`. Solo entra si no había.
+    fondos_codigos: str | None = None
+    contacto: ContactoOrgano | None = None
+
+
+@dataclass
+class ContactoOrgano:
+    """El correo y el teléfono que el anuncio da para preguntar.
+
+    Sin el nombre: cuando es de una persona no hace falta para escribir al órgano.
+    """
+
+    email: str | None = None
+    telefono: str | None = None
+
+    def __post_init__(self) -> None:
+        # Lo escribe un tercero y acaba en un enlace `mailto:`.
+        if self.email and not _CORREO.fullmatch(self.email):
+            self.email = None
 
 
 @dataclass
@@ -350,6 +372,15 @@ class Licitacion:
     #: fuente que lo publica como dato; PLACSP no lo hace. Puede no existir en
     #: ``licitaciones``: el marco no es de TI, o es anterior a lo ingerido.
     marco_ref: str | None = None
+    #: A cuántos lotes puede presentarse una empresa y cuántos puede llevarse
+    #: (v250). ``None`` = el anuncio no lo dice.
+    max_lotes_oferta: int | None = None
+    max_lotes_adjudicacion: int | None = None
+    #: Códigos de ``FundingProgramCode`` en CSV (v250): ``"EU,FEDER"``. Ver
+    #: ``shared/fondos_ue.py``. ``None`` = la fuente no lo dice, no «sin fondos».
+    fondos_codigos: str | None = None
+    #: El texto del programa, tal como lo escribe el anuncio.
+    fondos_programa: str | None = None
     # Fuente de ingesta (ADR-009): 'placsp', 'ted', 'pscp'… Las fuentes
     # nuevas namespacean ademas su id_externo como "{fuente}:{id_natural}".
     fuente: str = "placsp"
@@ -370,6 +401,10 @@ class Licitacion:
     #: = el camino que construyó la licitación no lee CODICE (TED, PSCP…), y
     #: entonces el upsert no toca lo que hubiera.
     condiciones: CondicionesCodice | None = None
+    #: A quién preguntar por el contrato, **parse-only**: va a
+    #: ``licitacion_contacto`` (v250) y no aquí, porque el correo puede ser de
+    #: una persona y ``licitaciones`` la leen los listados y las exportaciones.
+    contacto: ContactoOrgano | None = None
     fecha_extraccion: str = field(default_factory=now_utc_iso)
     #: Primer avistamiento del expediente (v100): solo entra en el INSERT
     #: (``_LIC_INSERT_ONLY_FIELDS``), así que una re-ingesta no lo mueve. Sin
@@ -406,10 +441,10 @@ class DocumentoReferencia:
 # Fragmentos SQL pre-computados (evitan recálculo por fila)
 # ---------------------------------------------------------------------------
 
-# `organo_dir3` y `condiciones` son parse-only (ver sus docstrings): nunca son
-# columnas de `licitaciones`, así que se excluyen de las columnas del INSERT.
-# Mismo patrón que `lote_numero_raw` en `Adjudicacion`.
-_LIC_PARSE_ONLY_FIELDS = frozenset({"organo_dir3", "condiciones"})
+# `organo_dir3`, `condiciones` y `contacto` son parse-only (ver sus docstrings):
+# nunca son columnas de `licitaciones`, así que se excluyen de las columnas del
+# INSERT. Mismo patrón que `lote_numero_raw` en `Adjudicacion`.
+_LIC_PARSE_ONLY_FIELDS = frozenset({"organo_dir3", "condiciones", "contacto"})
 _LIC_KEYS = tuple(f.name for f in fields(Licitacion) if f.name not in _LIC_PARSE_ONLY_FIELDS)
 
 # Campos donde una re-ingesta que no trae el dato NO debe borrar un valor ya
@@ -472,6 +507,10 @@ _LIC_COALESCE_UPDATE_FIELDS = frozenset(
         # dejó de ser un marco.
         "sistema_contratacion",
         "marco_ref",
+        # Los de v250: un camino que no los lee no los conoce.
+        "max_lotes_oferta",
+        "max_lotes_adjudicacion",
+        "fondos_codigos",
         # ── Linaje de inclusión ──
         "filter_version",
         "classifier_model_version",
@@ -503,8 +542,17 @@ _LIC_COALESCE_UPDATE_FIELDS = frozenset(
 # Esas filas las rellena una migración, no la ingesta.
 _LIC_INSERT_ONLY_FIELDS: frozenset[str] = frozenset({"primera_extraccion"})
 
+# El texto del programa va con sus códigos: si llegan códigos nuevos sin texto, el
+# de antes hablaba de otros fondos.
+_LIC_FONDOS_PROGRAMA = (
+    "fondos_programa=CASE WHEN excluded.fondos_codigos IS NULL "
+    "THEN licitaciones.fondos_programa ELSE excluded.fondos_programa END"
+)
+
 _LIC_UPDATES = ", ".join(
-    f"{k}=COALESCE(excluded.{k}, licitaciones.{k})"
+    _LIC_FONDOS_PROGRAMA
+    if k == "fondos_programa"
+    else f"{k}=COALESCE(excluded.{k}, licitaciones.{k})"
     if k in _LIC_COALESCE_UPDATE_FIELDS
     else f"{k}=excluded.{k}"
     for k in _LIC_KEYS
@@ -649,6 +697,26 @@ def _replace_condiciones(
         marcadores = ", ".join("%s" for _ in range(len(columnas) + 2))
         # Nombres de tabla y columna salen de constantes de este módulo.
         c.executemany(f"INSERT INTO {tabla} ({nombres}) VALUES ({marcadores})", filas_sql)
+
+
+def _guardar_contactos(c: _PgConnAdapter, lics: Iterable[Licitacion | CondicionesDeAviso]) -> None:
+    """El contacto de cada licitación que lo trae; las demás conservan el que tuvieran.
+
+    Se cambia entero: el teléfono de antes con el correo de ahora sería de nadie.
+    """
+    filas = [
+        (lic.id_externo, lic.contacto.email, lic.contacto.telefono)
+        for lic in lics
+        if lic.contacto and (lic.contacto.email or lic.contacto.telefono)
+    ]
+    if filas:
+        c.executemany(
+            "INSERT INTO licitacion_contacto AS t (licitacion_id, email, telefono) "
+            "VALUES (%s, %s, %s) ON CONFLICT (licitacion_id) DO UPDATE "
+            "SET email = excluded.email, telefono = excluded.telefono "
+            "WHERE (t.email, t.telefono) IS DISTINCT FROM (excluded.email, excluded.telefono)",
+            filas,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1083,11 +1151,17 @@ def guardar_condiciones_de_avisos(avisos: Sequence[CondicionesDeAviso]) -> None:
     replace_lotes_batch({a.id_externo: a.lotes for a in avisos if a.lotes})
     with connect() as c:
         _replace_condiciones(c, avisos)
+        _guardar_contactos(c, avisos)
         c.executemany(
             "UPDATE licitaciones SET procedimiento = COALESCE(%s, procedimiento), "
             "peso_precio_pct = COALESCE(%s, peso_precio_pct), "
-            "marco_ref = COALESCE(%s, marco_ref) WHERE id_externo = %s",
-            [(a.procedimiento, a.peso_precio_pct, a.marco_ref, a.id_externo) for a in avisos],
+            "marco_ref = COALESCE(%s, marco_ref), "
+            # Al revés que los demás: el dataset nombra el programa y el aviso, no.
+            "fondos_codigos = COALESCE(fondos_codigos, %s) WHERE id_externo = %s",
+            [
+                (a.procedimiento, a.peso_precio_pct, a.marco_ref, a.fondos_codigos, a.id_externo)
+                for a in avisos
+            ],
         )
 
 
@@ -1295,8 +1369,9 @@ def _upsert_chunk(
             )
         if lic_rows:
             c.executemany(_SQL_UPSERT_LICITACIONES, lic_rows)
-        # v148: en la misma transacción, después de las licitaciones (FK).
+        # v148 y v250: en la misma transacción, después de las licitaciones (FK).
         _replace_condiciones(c, chunk)
+        _guardar_contactos(c, chunk)
 
     return result
 

@@ -40,6 +40,21 @@ export const TRAMITE = {
     comunes: true,
     sueltos: { ninguno: ["sin acuerdo marco ni sistema dinámico", "con acuerdo marco o sistema dinámico"] },
   },
+  fondos: {
+    clase: "valores",
+    nombre: "Fondos europeos",
+    familia: "como",
+    ancho: "w-48",
+    lee: (lic) => (lic.fondos_ue == null ? null : lic.fondos_ue ? "si" : "no"),
+    sinDato: "sin dato de fondos europeos",
+    union: ["con", "sin contar las que van", "o"],
+    rotulo: deTabla({ si: "Con fondos europeos", no: "Sin fondos europeos" }),
+    comunes: true,
+    sueltos: {
+      si: ["con fondos europeos", "sin fondos europeos"],
+      no: ["sin fondos europeos", "con fondos europeos"],
+    },
+  },
   lotes: {
     clase: "tramo",
     nombre: "Lotes",

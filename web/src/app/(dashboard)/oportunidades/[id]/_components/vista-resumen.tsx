@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { PanelLoading } from "@/components/console/panel";
+import { Aviso, PanelLoading } from "@/components/console/panel";
 import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
 import { EtiquetasEditorDiferido } from "@/components/etiquetas/etiquetas-diferidas";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
@@ -9,6 +9,7 @@ import { usePuedeEscribir } from "@/hooks/use-organization";
 import { usePursuitChecklist } from "@/hooks/use-pursuit-checklist";
 import { resumenKit, usePursuitKit } from "@/hooks/use-pursuit-kit";
 import type { Pursuit } from "@/hooks/use-pursuits";
+import type { Schemas } from "@/lib/api-types";
 import { frenteDe } from "../_lib/fases-ficha";
 import { fraseDeFase } from "../_lib/frase-fase";
 import { perfilDe } from "../_lib/rio-ficha";
@@ -51,6 +52,19 @@ function Etiquetas({ pursuit }: { pursuit: Pursuit }) {
   );
 }
 
+/** Solo llega si la organización va a más lotes del expediente de los que deja el anuncio. */
+function LotesDeMas({ abiertas, max_oferta: maxOferta, max_adjudicacion: maxGanar }: Schemas["LimiteLotesSuperado"]) {
+  const deMas = maxOferta != null && abiertas > maxOferta;
+  const tope = deMas
+    ? `el anuncio solo deja presentarse a ${maxOferta}`
+    : `el anuncio deja ganar ${maxGanar} como mucho`;
+  return (
+    <Aviso tone={deMas ? "warning" : "info"} role="note">
+      Tienes oportunidades abiertas para {abiertas} lotes de este expediente y {tope}.
+    </Aviso>
+  );
+}
+
 /** Dónde está la oportunidad, qué toca y con qué se decide. */
 export function VistaResumen() {
   const { pursuit } = useFicha();
@@ -81,6 +95,7 @@ export function VistaResumen() {
         estrecho={<FasesEnVertical pursuit={pursuit} />}
       />
       <Detalle>
+        {pursuit.limite_lotes ? <LotesDeMas {...pursuit.limite_lotes} /> : null}
         {/* Solo cuando la ingesta ya conoce una adjudicación de este expediente. */}
         {pursuit.adjudicacion ? <AdjudicacionDetectada pursuit={pursuit} /> : null}
         <div className={DOS_COLUMNAS}>{decidiendo ? bloques.toReversed() : bloques}</div>

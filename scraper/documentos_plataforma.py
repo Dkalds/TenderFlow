@@ -102,12 +102,13 @@ from db.repositories.documentos import (
 from db.upsert import (
     CondicionesCodice,
     CondicionesDeAviso,
+    ContactoOrgano,
     DocumentoReferencia,
     escribir_aislando,
     guardar_condiciones_de_avisos,
 )
 from observability import get_logger
-from scraper.pscp_anuncio import leer_anuncio, marco_referenciado
+from scraper.pscp_anuncio import contacto_del_organo, leer_anuncio, marco_referenciado
 from shared.identidad_placsp import tramos_expediente
 from shared.outbound_http import pinned_https_request
 
@@ -263,6 +264,7 @@ class DetallePscp:
     anuncio: dict[str, object] = field(default_factory=dict)
     #: ``id_externo`` del marco del que cuelga, si es un contrato basado que lo cita.
     marco_ref: str | None = None
+    contacto: ContactoOrgano | None = None
 
 
 def url_api_pscp(url_ficha: str | None) -> str | None:
@@ -299,7 +301,8 @@ def parse_detalle_pscp(datos: Any) -> DetallePscp:
     la ficha como si fueran pliego, y pueden citar avisos que no son del contrato.
     """
     dades = datos.get("dades") if isinstance(datos, dict) else None
-    publicacion = dades.get("publicacio") if isinstance(dades, dict) else None
+    dades = dades if isinstance(dades, dict) else {}
+    publicacion = dades.get("publicacio")
     if not isinstance(publicacion, dict) or not _es_anunci_pscp(datos):
         return DetallePscp(documentos=[], anuncios_ted=[])
 
@@ -327,6 +330,7 @@ def parse_detalle_pscp(datos: Any) -> DetallePscp:
         documentos=documentos,
         anuncios_ted=numeros_ted_citados(publicacion),
         anuncio=publicacion,
+        contacto=contacto_del_organo(dades.get("organ")),
     )
 
 
@@ -474,6 +478,7 @@ def documentos_de_pscp(
             documentos=detalle.documentos + del_anunci.documentos,
             anuncios_ted=list(dict.fromkeys(detalle.anuncios_ted + del_anunci.anuncios_ted)),
             anuncio=del_anunci.anuncio,
+            contacto=del_anunci.contacto,
         )
     return replace(detalle, marco_ref=marco_ref)
 
@@ -1147,6 +1152,7 @@ def completar_documentos_pscp(
             except Exception as e:
                 resumen.errores.append(f"{id_externo}: {e}")
             else:
+                leido.contacto = detalle.contacto
                 familias = leido.condiciones
                 if familias.criterios or familias.garantias or familias.solvencia or leido.lotes:
                     aviso = leido

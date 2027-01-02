@@ -599,7 +599,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
     # leer años de anuncios lo decide quien lo hace, y entonces sube la versión.
     Reproceso(
         nombre="relectura-ted",
-        version=1,
+        version=2,
         hecha_al_estrenar=0,
         trozo=_relectura_ted,
         regla=(),
@@ -617,7 +617,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
     ),
     Reproceso(
         nombre="relectura-placsp",
-        version=1,
+        version=2,
         hecha_al_estrenar=0,
         trozo=_relectura_placsp,
         regla=(),
@@ -627,7 +627,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
     ),
     Reproceso(
         nombre="relectura-pscp",
-        version=1,
+        version=2,
         hecha_al_estrenar=0,
         trozo=_relectura_pscp,
         regla=(),

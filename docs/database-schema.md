@@ -6,9 +6,9 @@ tags: [database, schema, generado]
 
 <!-- generado por scripts/gen_schema_doc.py — no editar a mano -->
 
-Generado: 2026-12-31
+Generado: 2027-01-02
 
-Revisión Alembic aplicada: `v243_perfil_y_entrega`.
+Revisión Alembic aplicada: `v250_lotes_fondos_y_contacto`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -24,7 +24,7 @@ migración que los declara— y, por supuesto, cualquier dato.
 
 | Familia | Tablas | Columnas | Índices |
 |---|---:|---:|---:|
-| Licitaciones y fuente | 15 | 210 | 69 |
+| Licitaciones y fuente | 16 | 217 | 69 |
 | Documentos y pliegos | 7 | 78 | 12 |
 | Empresas y mercado | 5 | 31 | 10 |
 | Organizaciones y oportunidades | 21 | 212 | 38 |
@@ -33,7 +33,7 @@ migración que los declara— y, por supuesto, cualquier dato.
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 36 | 309 | 49 |
-| **Total** | **129** | **1247** | **268** |
+| **Total** | **130** | **1254** | **268** |
 
 ## Licitaciones y fuente
 
@@ -145,6 +145,16 @@ Claves: `PRIMARY KEY (id)`
 | `updated_at` | `text` | no |
 
 Claves: `PRIMARY KEY (source)`
+
+### `licitacion_contacto`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `licitacion_id` | `text` | no |
+| `email` | `text` | sí |
+| `telefono` | `text` | sí |
+
+Claves: `PRIMARY KEY (licitacion_id)`
 
 ### `licitacion_criterios_adjudicacion`
 
@@ -268,6 +278,10 @@ Claves: `PRIMARY KEY (id)`
 | `sistema_contratacion` | `text` | sí |
 | `marco_ref` | `text` | sí |
 | `documentos_comprobado_at` | `timestamp with time zone` | sí |
+| `max_lotes_oferta` | `integer` | sí |
+| `max_lotes_adjudicacion` | `integer` | sí |
+| `fondos_codigos` | `text` | sí |
+| `fondos_programa` | `text` | sí |
 
 Claves: `PRIMARY KEY (id_externo)`
 
