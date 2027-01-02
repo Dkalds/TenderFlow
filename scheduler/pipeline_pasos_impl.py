@@ -334,6 +334,13 @@ def _run_tecnologias_auto() -> str:
     return _run_periodic("tecnologias_auto", _SEGUNDOS_SEMANA, ejecutar)
 
 
+def _run_registro_ens() -> str:
+    """Lee los certificados ENS del registro del CCN (una vez por semana)."""
+    from scraper.registro_ens import actualizar
+
+    return _run_periodic("registro_ens", _SEGUNDOS_SEMANA, actualizar)
+
+
 def _run_organos_resolve() -> str:
     """Resuelve ``organo_id`` de las grafías nuevas (ADR-032 §C, 2026-09-14).
 

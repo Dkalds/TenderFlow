@@ -1,7 +1,7 @@
 import { getJSON, setJSON } from "@/lib/storage";
 
 /**
- * Descarte explícito de la banda de primeros pasos.
+ * Descarte explícito de la banda de primeros pasos y de la pregunta del NIF.
  *
  * Esto **sí** puede vivir en `localStorage` sin romper el invariante 2 de
  * `web/AGENTS.md` («el estado de usuario es server-side»): no es estado de
@@ -22,6 +22,7 @@ import { getJSON, setJSON } from "@/lib/storage";
 
 /** Sin las palabras que `check_frontend_invariants` vigila: aquí no hay reglas ni favoritos. */
 const CLAVE_DESCARTE = "onboarding-primeros-pasos-oculto";
+const CLAVE_NIF = "onboarding-nif-oculto";
 
 const oyentes = new Set<() => void>();
 
@@ -47,6 +48,19 @@ export function suscribirDescarte(alCambiar: () => void): () => void {
 }
 
 export function marcarDescartado(): void {
-  setJSON(CLAVE_DESCARTE, true);
+  descartar(CLAVE_DESCARTE);
+}
+
+/** «Ahora no» a la pregunta del NIF: los primeros pasos siguen ofreciendo crear la empresa. */
+export function nifDescartado(): boolean {
+  return getJSON<boolean>(CLAVE_NIF, false) === true;
+}
+
+export function descartarNif(): void {
+  descartar(CLAVE_NIF);
+}
+
+function descartar(clave: string): void {
+  setJSON(clave, true);
   for (const oyente of oyentes) oyente();
 }

@@ -3,15 +3,15 @@
  * empresa escribe con endpoints que reemplazan listas enteras, así que lo que
  * se fija es que lo que la organización ya tenía sigue en el cuerpo del PUT.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import type { Schemas } from "@/lib/api-types";
 import { organizationKeys } from "@/lib/query-keys";
+import { toast } from "@/lib/toast";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
 import { escrituras, servir } from "@/test/respuesta-api";
-import type { EmpresaRow } from "../../../competencia/_hooks/use-maestro";
-import { construirPropuestaEmpresa, useImportarEmpresa, type PropuestaImportacion } from "../use-importar-empresa";
+import { DEL_CCN, propuesta } from "../../__tests__/propuesta";
+import { deLaPropuesta, useImportarEmpresa, type PropuestaImportacion } from "../use-importar-empresa";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/hooks/use-organization", () => ({ useActiveOrganizationId: () => 7 }));
@@ -39,7 +39,7 @@ const CAPACIDAD = {
   referencias: [PREVIA],
 };
 
-const VACIA: PropuestaImportacion = { nif: null, tecnologias: [], cpvs: [], ccaas: [], referencias: [] };
+const VACIA: PropuestaImportacion = { nif: null, tecnologias: [], referencias: [] };
 
 const NIF_PREVIO = { nif: "B12345678", razon_social: "Acme SL", principal: true }; // pragma: allowlist secret
 const RESPUESTAS: Record<string, object> = {
@@ -57,25 +57,21 @@ async function importar(propuesta: Partial<PropuestaImportacion>, cliente = crea
 }
 
 describe("useImportarEmpresa", () => {
-  it("suma tecnologías, CPV y comunidades a las que ya había, y conserva el resto del ámbito", async () => {
-    const escrito = await importar({ tecnologias: ["ORACLE", "SAP"], cpvs: ["48"], ccaas: ["Aragón"] });
-
-    expect(escrito).toEqual([
-      [
-        "PUT",
-        "/api/v1/organizations/7/settings",
-        {
-          tecnologias: ["SAP", "ORACLE"],
-          cpvs: ["72", "48"],
-          ccaas: ["Madrid", "Aragón"],
-          importe_min: 30_000,
-          importe_max: 500_000,
-          procedimientos_excluidos: ["6"],
-          tipos_organo: ["universidad"],
-          datos_licitador: AJUSTES.datos_licitador,
-        },
-      ],
+  it("suma las tecnologías a las que había y no toca nada más del ámbito", async () => {
+    expect(await importar({ tecnologias: ["ORACLE", "SAP"] })).toEqual([
+      ["PUT", "/api/v1/organizations/7/settings", { tecnologias: ["SAP", "ORACLE"] }],
     ]);
+    expect(vi.mocked(toast.success).mock.lastCall?.[1]?.description).toBe("2 tecnologías y alerta diaria lista.");
+  });
+
+  it("lo demás que se marcó va en el mismo PUT, también sin ninguna tecnología", async () => {
+    const marcado = { ccaas: ["Aragón"], importe_min: 40_000, datos_licitador: { pyme: false } };
+    expect(await importar(marcado)).toEqual([["PUT", "/api/v1/organizations/7/settings", marcado]]);
+  });
+
+  it("sin tecnologías no dice que haya una alerta", async () => {
+    await importar({ nif: "B87654321" }); // pragma: allowlist secret
+    expect(vi.mocked(toast.success).mock.lastCall?.[1]?.description).toBe("NIF B87654321.");
   });
 
   it("añade las referencias nuevas sin perder el resto del perfil de capacidad", async () => {
@@ -117,6 +113,38 @@ describe("useImportarEmpresa", () => {
     expect(await importar({ referencias: [PREVIA] })).toEqual([]);
   });
 
+  it("los certificados van con las referencias en un solo PUT, y lo dice", async () => {
+    const { certificaciones } = DEL_CCN;
+    const escrito = await importar({ certificaciones, referencias: [NUEVA] });
+    expect(escrito).toEqual([
+      [
+        "PUT",
+        "/api/v1/organizations/7/capabilities",
+        {
+          certificaciones: [...CAPACIDAD.certificaciones, ...certificaciones],
+          facturacion: CAPACIDAD.facturacion,
+          perfiles_equipo: CAPACIDAD.perfiles_equipo,
+          referencias: [PREVIA, NUEVA],
+        },
+      ],
+    ]);
+    expect(vi.mocked(toast.success).mock.lastCall?.[1]?.description).toBe("1 referencias · ENS, categoría media.");
+  });
+
+  it("un ENS que ya estaba declarado no se repite", async () => {
+    const { certificaciones } = DEL_CCN;
+    RESPUESTAS.capabilities = { ...CAPACIDAD, certificaciones };
+    try {
+      expect(await importar({ certificaciones })).toEqual([]);
+      // Renovado: otra caducidad es otro certificado.
+      const renovado = { ...certificaciones[0], vigente_hasta: "2030-12-17" };
+      const [[, , cuerpo]] = await importar({ certificaciones: [renovado] });
+      expect(cuerpo).toMatchObject({ certificaciones: [...certificaciones, renovado] });
+    } finally {
+      RESPUESTAS.capabilities = CAPACIDAD;
+    }
+  });
+
   it("da por viejo lo que muestran los paneles de la pestaña: guardarlo borraría lo importado", async () => {
     const cliente = crearQueryClientDePrueba();
     const claves = [organizationKeys.nifs(7), organizationKeys.capabilities(7), organizationKeys.settings(7)];
@@ -128,44 +156,13 @@ describe("useImportarEmpresa", () => {
   });
 });
 
-describe("construirPropuestaEmpresa", () => {
-  type Adjudicacion = Schemas["CompetitiveCompanyAwardDTO"];
-
-  // Solo el reloj: «los tres últimos años» se cuentan desde hoy.
-  beforeEach(() => void vi.useFakeTimers({ now: new Date("2026-06-15T12:00:00Z"), toFake: ["Date"] }));
-
-  function adjudicacion(id: string, fecha: string | null): Adjudicacion {
-    return {
-      licitacion_id: id,
-      fecha_adjudicacion: fecha,
-      organo_contratacion: "AEAT",
-      importe_adjudicado: 90_000,
-      tecnologia: "SAP,ORACLE",
-      cpv: "72000000",
-      ccaa: "Madrid",
-    };
-  }
-
-  it("propone como referencia lo adjudicado en los últimos tres años, una vez por expediente", () => {
-    const empresa = { nif_canonico: " B12345678 ", nombre_canonico: "ACME SL" } as EmpresaRow;
-    const propuesta = construirPropuestaEmpresa(empresa, [
-      adjudicacion("RECIENTE", "2026-02-01"),
-      adjudicacion("RECIENTE", "2026-02-01"),
-      adjudicacion("JUSTA", "2023-01-10"),
-      adjudicacion("VIEJA", "2022-12-31"),
-      adjudicacion("SIN-FECHA", null),
-    ]);
-
-    expect(propuesta).toEqual({
-      nif: "B12345678", // pragma: allowlist secret
-      razon_social: "ACME SL",
-      tecnologias: ["SAP", "ORACLE"],
-      cpvs: ["72"],
-      ccaas: ["Madrid"],
-      referencias: [
-        { organo: "AEAT", importe_eur: 90_000, anio: 2026, tecnologia: "SAP", expediente_id: "RECIENTE" },
-        { organo: "AEAT", importe_eur: 90_000, anio: 2023, tecnologia: "SAP", expediente_id: "JUSTA" },
-      ],
-    });
+it("de la propuesta lleva todas sus tecnologías, y ni comunidades ni CPV", () => {
+  const siete = ["SAP", "ORACLE", "CRM", "ERP", "GIS", "IBM", "SAGE"];
+  const de = propuesta({ tecnologias: siete.map((tecnologia) => ({ tecnologia, contratos: 1 })) });
+  expect(deLaPropuesta(de)).toEqual({
+    nif: de.nif,
+    razon_social: "ACME SERVICIOS SL",
+    tecnologias: siete,
+    referencias: de.referencias,
   });
 });

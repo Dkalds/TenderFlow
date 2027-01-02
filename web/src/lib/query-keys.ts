@@ -653,6 +653,8 @@ export const perfilKeys = {
   repasos: ["me", "profile", "calculado", "repaso"] as const,
   /** Perfil propuesto desde los contratos de una empresa (`GET /me/profile/propuesta`). */
   propuesta: (empresaId: number) => ["propuesta-de-perfil", empresaId] as const,
+  /** La misma, pedida con su NIF: `null` si no la conocemos. */
+  propuestaPorNif: (nif: string) => ["propuesta-de-perfil", "nif", nif] as const,
   /** Empresas por nombre o NIF, para elegir la tuya. */
   empresas: (texto: string) => ["propuesta-de-perfil", "empresas", texto] as const,
 };

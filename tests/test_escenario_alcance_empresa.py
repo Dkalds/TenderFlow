@@ -6,10 +6,12 @@ from datetime import timedelta
 
 import pytest
 
+from db.repositories.certificados_ens import reemplazar
 from services.pdf_tabular import construir_pdf_tabular
 from shared.dates import hoy_peninsular
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 from tests.recorridos import crear_equipo, exigir, hecho, sembrar_documento, sembrar_ficha
+from tests.test_registro_ens import certificado
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
@@ -57,6 +59,29 @@ def test_cu52_que_acreditacion_abre_mas_concursos(client, api_db):
     assert "teléfono" in faltan["deuc"]
 
     exigir(ajena.get(ruta), 403)
+
+
+def test_cu53_el_ens_que_dice_el_ccn_cuenta_desde_el_primer_dia(client, api_db):
+    """CU-53 — sin contratos ganados, el NIF basta para traer el ENS y llegar a quien lo pide."""
+    hoy = hoy_peninsular()
+    reemplazar([certificado(1, caduca_en=hoy + timedelta(days=365))])
+    cierra = (hoy + timedelta(days=20)).isoformat()
+    sembrar_licitacion("EXP-ENS", "Soporte", fecha_limite=cierra, tecnologia="SAP")
+    pide = "ENS categoría media"
+    sembrar_ficha("EXP-ENS", certifications=[hecho(sembrar_documento("EXP-ENS"), pide, name=pide)])
+
+    duena = abrir_sesion("alta-duena@example.com", client)
+    sabemos = exigir(duena.get("/me/profile/propuesta", params={"nif": "B12345674"}))
+    assert (sabemos["contratos"], sabemos["domicilio"]) == (0, "CALLE SOL, 1, GRANADA")
+
+    oid = crear_equipo(duena, sabemos["empresa"])
+    ajustes = {"tecnologias": ["SAP"], "datos_licitador": {"domicilio": sabemos["domicilio"]}}
+    exigir(duena.put(f"/organizations/{oid}/settings", json=ajustes))
+    capacidad = {"certificaciones": sabemos["certificaciones"]}
+    exigir(duena.put(f"/organizations/{oid}/capabilities", json=capacidad))
+
+    alcance = exigir(duena.get(f"/organizations/{oid}/alcance"))
+    assert (alcance["total"], alcance["cumple"]) == (1, 1)
 
 
 def test_cu10_cambiar_el_ambito_del_equipo_cambia_el_radar_en_el_momento(client, api_db):

@@ -257,6 +257,13 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
     ("empresa_review_queue", _C, _EMP, "Cola de revisión de coincidencias dudosas de empresas."),
     ("grupos_empresariales", _V, _EMP, "Grupos empresariales a los que pertenecen las empresas."),
     ("ute_miembros", _V, _EMP, "Empresas miembro de cada UTE."),
+    (
+        "certificados_ens",
+        _V,
+        _EMP,
+        "Certificados ENS de empresas en el registro público del CCN, uno por sistema. Se "
+        "sustituyen enteros cada semana; los hay caducados (`caduca_en`).",
+    ),
     ("organos", _V, _EMP, "Órganos de contratación canónicos (DIR3, CCAA, tipo, perfil)."),
     (
         "organo_aliases",

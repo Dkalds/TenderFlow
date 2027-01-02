@@ -128,13 +128,19 @@ Fila = dict[str, Any]
 class ContratoDeEmpresa(TypedDict):
     """Un expediente ganado, con lo que dice de a qué se dedica quien lo ganó."""
 
+    id_externo: str
     titulo: str | None
     organo_contratacion: str | None
     ccaa: str | None
     cpv: str | None
+    #: Códigos separados por comas, como en ``licitaciones.tecnologia``.
+    tecnologia: str | None
     presupuesto: float | None
     adjudicado: float
     fecha: str | None
+    #: 0 o 1, de su adjudicación más reciente que lo diga, y la fecha de esa.
+    es_pyme: int | None
+    fecha_pyme: str | None
 
 
 class Alcance(NamedTuple):
@@ -773,13 +779,18 @@ def contratos_de_empresa(alcance: Alcance) -> list[ContratoDeEmpresa]:
     with connect_read() as c:
         cur = c.execute(
             f"""
-            SELECT l.titulo, l.organo_contratacion, l.ccaa, l.cpv, l.importe AS presupuesto,
+            SELECT l.id_externo, l.titulo, l.organo_contratacion, l.ccaa, l.cpv, l.tecnologia,
+                   l.importe AS presupuesto,
                    COALESCE(SUM(a.importe_adjudicado), 0) AS adjudicado,
-                   MIN(a.fecha_adjudicacion) FILTER (WHERE a.fecha_adjudicacion >= %s) AS fecha
+                   MIN(a.fecha_adjudicacion) FILTER (WHERE a.fecha_adjudicacion >= %s) AS fecha,
+                   (ARRAY_AGG(a.es_pyme ORDER BY a.fecha_adjudicacion DESC NULLS LAST)
+                        FILTER (WHERE a.es_pyme IS NOT NULL))[1] AS es_pyme,
+                   MAX(a.fecha_adjudicacion) FILTER (WHERE a.es_pyme IS NOT NULL) AS fecha_pyme
             FROM adjudicaciones a
             {_LICITACION_DE_CADA_ADJUDICACION}
             WHERE {where}
-            GROUP BY l.id_externo, l.titulo, l.organo_contratacion, l.ccaa, l.cpv, l.importe
+            GROUP BY l.id_externo, l.titulo, l.organo_contratacion, l.ccaa, l.cpv, l.tecnologia,
+                     l.importe
             """,
             [f"{ANIO_MINIMO_PLAUSIBLE:04d}-01-01", *params],
         )

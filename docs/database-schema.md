@@ -32,8 +32,8 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Seguimiento y notificaciones | 15 | 184 | 47 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
-| Otras | 39 | 324 | 50 |
-| **Total** | **134** | **1283** | **272** |
+| Otras | 40 | 334 | 51 |
+| **Total** | **135** | **1293** | **273** |
 
 ## Licitaciones y fuente
 
@@ -1841,6 +1841,25 @@ Claves: `PRIMARY KEY (id)`
 Claves: `PRIMARY KEY (id)`
 
 Índices: `idx_asistente_feedback_created`, `idx_asistente_feedback_hash`
+
+### `certificados_ens`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `certificado_id` | `text` | no |
+| `nif` | `text` | no |
+| `nombre` | `text` | no |
+| `domicilio` | `text` | sí |
+| `localidad` | `text` | sí |
+| `web` | `text` | sí |
+| `categoria` | `text` | no |
+| `concedido_en` | `date` | no |
+| `caduca_en` | `date` | no |
+| `leido_en` | `timestamp with time zone` | no |
+
+Claves: `PRIMARY KEY (certificado_id)`
+
+Índices: `idx_certificados_ens_nif`
 
 ### `client_errors`
 

@@ -133,6 +133,7 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.perfilKeys.encaje, ['{"organization_id":1}', "ES-1"], ['{"organization_id":2}', "ES-1"], ["{}", "ES-2"]),
   muestra(k.perfilKeys.repaso, [1], [2]),
   muestra(k.perfilKeys.propuesta, [7], [8]),
+  muestra(k.perfilKeys.propuestaPorNif, ["B12345674"], ["A12345674"]),
   muestra(k.perfilKeys.empresas, ["indra"], ["ibermatica"]),
   muestra(k.feedbackKeys.queue, ["uncertainty"], ["random"]),
   muestra(k.webhookKeys.deEquipo, [3], [4]),

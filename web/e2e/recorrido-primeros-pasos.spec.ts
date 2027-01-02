@@ -23,10 +23,17 @@ test("los primeros pasos llevan a crear la organización, la alerta y la primera
   // CU-34
   test.setTimeout(PRESUPUESTO_RECORRIDO_MS);
 
-  // ── Una cuenta nueva ve los pasos y adónde lleva cada uno ────────────────
+  // ── A una cuenta nueva se le pregunta el NIF, y nada más ─────────────────
   await page.goto("/resumen");
+  const pregunta = page.getByRole("heading", { level: 1, name: /¿Cuál es el NIF de tu empresa\?/ });
   const pasos = page.getByRole("region", { name: "Primeros pasos" });
   const paso = (titulo: string) => pasos.getByRole("listitem").filter({ hasText: titulo });
+  await expect(pregunta).toBeVisible({ timeout: 20_000 });
+  await expect(pasos).toHaveCount(0);
+
+  // ── Con «Ahora no» ve los pasos y adónde lleva cada uno ──────────────────
+  await page.getByRole("button", { name: "Ahora no" }).click();
+  await expect(pregunta).toHaveCount(0);
   await expect(pasos.getByRole("heading", { name: "Primeros pasos" })).toBeVisible({ timeout: 20_000 });
   await expect(pasos.getByRole("listitem")).toHaveCount(3);
   for (const [titulo, destino] of [
