@@ -1135,7 +1135,10 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Dice qué recurso cabe contra la adjudicación, por qué, hasta qué día y con qué
   artículos. Si con lo publicado no se sabe, lo dice y cuenta el plazo más corto.
 - El plazo cuenta desde la notificación, y esa fecha la pone la empresa. Hasta
-  entonces es una estimación desde la adjudicación publicada, y así se ve.
+  entonces es una estimación desde la primera adjudicación publicada, y así se ve. Si
+  el expediente solo está en TED no se estima: su fecha es posterior a la notificación.
+- Con fondos europeos cuenta 10 días naturales en vez de 15 hábiles. Si no consta si
+  los lleva, avisa de que el plazo podría ser ese.
 - Descarga en Word la solicitud de acceso al expediente, rellena con los datos de la
   empresa, del órgano y del expediente. Outvey no la envía.
 - El plazo sale en la agenda, avisa como los del pliego (CU-42) y entra en el
@@ -1147,7 +1150,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   ficha del contrato, y Agenda.
 - Ve el último día en que el órgano puede avisar de la prórroga para que obligue, y
   qué pasa si avisa antes y si no: dos meses antes del fin, o lo que pida el pliego si
-  es más.
+  es más. Si no se ha encontrado ese plazo en el pliego, lo dice para que lo compruebe.
 - Ve de dónde sale la prórroga, con su página del pliego, y cuándo no vale la regla.
 - Esa fecha sale en la agenda, avisa y entra en el calendario, hasta que pasa.
 - Si no consta que haya prórroga o cuándo acaba el contrato, no se dice nada.
@@ -1300,7 +1303,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-54** Ver cómo está el mercado de tu tecnología | [test_escenario_mercado.py](../tests/test_escenario_mercado.py) | — | — |
 | **CU-55** Saber a cuántos lotes ir, si hay fondos europeos y a quién preguntar | [test_escenario_lotes_y_fondos.py](../tests/test_escenario_lotes_y_fondos.py) | — | — |
 | **CU-56** Encontrar las licitaciones con poca competencia y que te avise | [test_escenario_poca_competencia.py](../tests/test_escenario_poca_competencia.py) | — | — |
-| **CU-57** Saber qué hacer al perder | [test_escenario_recurso_y_prorroga.py](../tests/test_escenario_recurso_y_prorroga.py) (x2) | — | [test_unit_documentos_kit.py](../tests/test_unit_documentos_kit.py)<br>[test_unit_recurso_adjudicacion.py](../tests/test_unit_recurso_adjudicacion.py)<br>[agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[recurso-adjudicacion.test.tsx](../web/src/components/pursuits/__tests__/recurso-adjudicacion.test.tsx) |
+| **CU-57** Saber qué hacer al perder | [test_escenario_recurso_y_prorroga.py](../tests/test_escenario_recurso_y_prorroga.py) (x3) | — | [test_unit_documentos_kit.py](../tests/test_unit_documentos_kit.py)<br>[test_unit_recurso_adjudicacion.py](../tests/test_unit_recurso_adjudicacion.py)<br>[agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[recurso-adjudicacion.test.tsx](../web/src/components/pursuits/__tests__/recurso-adjudicacion.test.tsx) |
 | **CU-58** Saber hasta cuándo te pueden imponer una prórroga | [test_escenario_recurso_y_prorroga.py](../tests/test_escenario_recurso_y_prorroga.py) | — | [test_unit_preaviso_prorroga.py](../tests/test_unit_preaviso_prorroga.py)<br>[cartera-view.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/cartera-view.test.tsx) |
 | **CU-59** Importar las ofertas pasadas desde su Excel | [test_escenario_importar_historico.py](../tests/test_escenario_importar_historico.py) | — | [test_unit_historico_reglas.py](../tests/test_unit_historico_reglas.py)<br>[importar-historico.test.tsx](../web/src/components/pursuits/__tests__/importar-historico.test.tsx) |
 | **CU-60** Saber cuánto tarda en pagar la administración | [test_escenario_pago_administracion.py](../tests/test_escenario_pago_administracion.py) | — | — |

@@ -93,6 +93,9 @@ _ANUAL_RE = re.compile(r"\banual(?:es|mente)?\b|\bano a ano\b")
 _AVISO_ANTES_RE = re.compile(
     r"avis|antelaci|anticipaci|notific|comunic|denuncia|ultimos|minim|garantia|[<>]"
 )
+# «Preaviso de la prórroga: 3 meses» es con cuánto se avisa; «preaviso de la prórroga de 12
+# meses», lo que dura.
+_PREAVISO_DE_RE = re.compile(r"\bpre[ -]?avis\w* (?:de|para) (?:(?:la|las|su|una) )?$")
 _AVISO_DETRAS_RE = re.compile(r"\s*(?:de )?(?:antelaci|anticipaci|preaviso|aviso|antes|inicial)")
 # Salvo «prórroga por un total de 24 meses», que sí lo es.
 _TOTAL_ANTES_RE = re.compile(
@@ -155,7 +158,7 @@ def _es_la_prorroga(frase: str, inicio: int, fin: int, anterior: int) -> bool:
     if _NEGADA_RE.search(previo):
         return False
     antes = frase[max(anterior, mencion.end()) : inicio]
-    if _AVISO_ANTES_RE.search(antes):
+    if _AVISO_ANTES_RE.search(antes) or (_PREAVISO_DE_RE.search(previo) and antes != " de "):
         return False
     if _CADA_UNA_RE.match(detras):
         return True

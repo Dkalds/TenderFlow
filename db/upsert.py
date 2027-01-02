@@ -271,7 +271,7 @@ class CondicionesDeAviso:
     procedimiento: str | None = None
     peso_precio_pct: float | None = None
     marco_ref: str | None = None
-    #: Como `Licitacion.fondos_codigos`. Solo entra si no había.
+    #: Como `Licitacion.fondos_codigos`. No pisa un programa ya guardado.
     fondos_codigos: str | None = None
     contacto: ContactoOrgano | None = None
 
@@ -548,10 +548,11 @@ _LIC_COALESCE_UPDATE_FIELDS = frozenset(
 _LIC_INSERT_ONLY_FIELDS: frozenset[str] = frozenset({"primera_extraccion"})
 
 # El texto del programa va con sus códigos: si llegan códigos nuevos sin texto, el
-# de antes hablaba de otros fondos.
+# de antes hablaba de otros fondos. Un texto que llega sin códigos sí se guarda.
 _LIC_FONDOS_PROGRAMA = (
     "fondos_programa=CASE WHEN excluded.fondos_codigos IS NULL "
-    "THEN licitaciones.fondos_programa ELSE excluded.fondos_programa END"
+    "THEN COALESCE(excluded.fondos_programa, licitaciones.fondos_programa) "
+    "ELSE excluded.fondos_programa END"
 )
 
 _LIC_UPDATES = ", ".join(
@@ -1161,8 +1162,11 @@ def guardar_condiciones_de_avisos(avisos: Sequence[CondicionesDeAviso]) -> None:
             "UPDATE licitaciones SET procedimiento = COALESCE(%s, procedimiento), "
             "peso_precio_pct = COALESCE(%s, peso_precio_pct), "
             "marco_ref = COALESCE(%s, marco_ref), "
-            # Al revés que los demás: el dataset nombra el programa y el aviso, no.
-            "fondos_codigos = COALESCE(fondos_codigos, %s) WHERE id_externo = %s",
+            # Al revés que los demás: un programa ya guardado (lo nombra el dataset)
+            # vale más que lo que da el aviso. Un «sí» o un «no» a secas los
+            # corrige el aviso siguiente.
+            "fondos_codigos = COALESCE(NULLIF(NULLIF(fondos_codigos, 'EU'), 'NO-EU'), %s, "
+            "fondos_codigos) WHERE id_externo = %s",
             [
                 (a.procedimiento, a.peso_precio_pct, a.marco_ref, a.fondos_codigos, a.id_externo)
                 for a in avisos

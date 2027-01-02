@@ -59,6 +59,53 @@ def _preaviso(clausula: ClausulaProrroga | None, **cambios: Any) -> PreavisoPror
             date(2027, 4, 30),
             "ley",
         ),
+        (
+            "Prórroga de 12 meses. El adjudicatario comunicará con 4 meses de antelación si no "
+            "quiere continuar",
+            date(2027, 4, 30),
+            "ley",
+        ),
+        # Con cuánto tiempo se empieza a tramitar no es con cuánto se avisa.
+        (
+            "Prórroga de 12 meses, que se empezará a tramitar con 6 meses de antelación",
+            date(2027, 4, 30),
+            "ley",
+        ),
+        (
+            "La prórroga se comunicará al contratista con una antelación mínima de tres meses",
+            date(2027, 3, 30),
+            "pliego",
+        ),
+        (
+            "Prorrogable por 12 meses, avisando al contratista con al menos cuatro meses de "
+            "antelación",
+            date(2027, 2, 28),
+            "pliego",
+        ),
+        (
+            "Se notificará la prórroga con una anticipación no inferior a 3 meses",
+            date(2027, 3, 30),
+            "pliego",
+        ),
+        ("Plazo de preaviso de la prórroga: 3 meses", date(2027, 3, 30), "pliego"),
+        ("Plazo de preaviso de la prórroga: 2 meses", date(2027, 4, 30), "ley"),
+        (
+            "El preaviso de la prórroga de 12 meses será de 3 meses",
+            date(2027, 3, 30),
+            "pliego",
+        ),
+        (
+            "Prórroga de 12 meses. El preaviso a la empresa adjudicataria deberá ser de 4 meses",
+            date(2027, 2, 28),
+            "pliego",
+        ),
+        (
+            "Preaviso de prórroga: cuatro meses. Prórroga de 12 meses",
+            date(2027, 2, 28),
+            "pliego",
+        ),
+        # Los 12 son lo que dura la prórroga.
+        ("Preaviso de la prórroga de 12 meses: el de la ley", date(2027, 4, 30), "ley"),
     ],
 )
 def test_la_fecha_es_la_de_la_ley_o_la_del_pliego_si_pide_mas(
@@ -67,6 +114,27 @@ def test_la_fecha_es_la_de_la_ley_o_la_del_pliego_si_pide_mas(
     preaviso = _preaviso(_clausula(texto))
     assert preaviso is not None
     assert (preaviso.fecha_limite, preaviso.origen) == (limite, origen)
+
+
+@pytest.mark.parametrize(
+    ("texto", "meses"),
+    [
+        ("Plazo de preaviso de la prórroga: 3 meses", None),
+        ("Preaviso de prórroga: cuatro meses. Prórroga de 12 meses", 12),
+        ("Preaviso de prórroga: 4 meses, prórroga: 12 meses", 12),
+    ],
+)
+def test_el_preaviso_no_se_lee_como_lo_que_dura_la_prorroga(texto: str, meses: int | None) -> None:
+    clausula = _clausula(texto)
+    assert clausula is not None
+    assert clausula.meses_prorroga == meses
+
+
+def test_el_preaviso_vale_aunque_el_pliego_lo_diga_aparte_de_la_prorroga() -> None:
+    hechos = [_hecho("Prórroga de 12 meses"), _hecho("Se avisará con 4 meses de antelación")]
+    clausula = clausula_de_prorroga(hechos, None, "EXP-1")
+    assert clausula is not None
+    assert (clausula.texto, clausula.meses_preaviso) == ("Prórroga de 12 meses", 4)
 
 
 @pytest.mark.parametrize(
@@ -135,4 +203,24 @@ def test_avisa_de_lo_que_puede_cambiar_la_fecha() -> None:
         "Ya se ha prorrogado una vez",
         "El fin del contrato está calculado con su duración",
     ]
-    assert len(firme.salvedades) == 2
+    # Los dos meses son el mínimo de la ley: si el pliego pide más, la fecha es anterior.
+    assert len(firme.salvedades) == 3
+    assert firme.salvedades[0] == calculado.salvedades[2]
+    assert "salvo que el pliego pida más antelación" in firme.salvedades[0]
+    del_pliego = _preaviso(_clausula("Prórroga de 12 meses, con un preaviso de 3 meses"))
+    assert del_pliego is not None and len(del_pliego.salvedades) == 2
+
+
+def test_la_agenda_dice_lo_que_puede_cambiar_esa_fecha_y_no_lo_demas() -> None:
+    def explicacion(**cambios: Any) -> str:
+        preaviso = _preaviso(_clausula("Prórroga de 12 meses"), **cambios)
+        assert preaviso is not None
+        hito = hito_de_preaviso(preaviso, "2027-06-30")
+        assert hito is not None and hito.explicacion is not None
+        return hito.explicacion
+
+    firme, prorrogado = explicacion(), explicacion(prorrogas_aplicadas=1)
+    assert "salvo que el pliego pida más antelación" in firme
+    assert "queda otra" not in firme and "queda otra" in prorrogado
+    # Lo general (pagos atrasados, continuidad) se lee en el contrato.
+    assert "198.6" not in firme

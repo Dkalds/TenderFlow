@@ -176,6 +176,8 @@ def _hito_del_recurso(fila: PlazoLegalPursuitRow, hoy: date) -> HitoPliego | Non
             nuts_code=fila["nuts_code"],
             tramitacion=fila["tramitacion"],
             sistema_contratacion=fila["sistema_contratacion"],
+            fondos_codigos=fila["fondos_codigos"],
+            fuente=fila["fuente"],
             adjudicada_el=a_fecha(fila["adjudicada_el"]),
             estado=estado_guardado(fila["recurso_json"]),
             hoy=hoy,

@@ -151,6 +151,39 @@ def test_cu57_al_perder_dice_que_recurso_cabe_hasta_cuando_y_pide_el_expediente(
     assert ajeno.status_code in (403, 404)
 
 
+@pytest.mark.parametrize(
+    ("campos", "dias"),
+    [({"fondos_codigos": "EU,PRTR"}, 10), ({"fondos_codigos": "EU,PRTR", "fuente": "ted"}, None)],
+    ids=["fondos-europeos", "ted"],
+)
+def test_cu57_la_estimacion_nunca_se_pasa_de_tarde(sesion, campos, dias):
+    """CU-57 — cuenta la primera adjudicación publicada, 10 días con fondos europeos y TED no vale."""
+    hoy = hoy_peninsular()
+    sembrar_licitacion(
+        "EXP-UE", "Soporte SAP", estado="ADJ", tipo_contrato="2", valor_estimado=250_000.0, **campos
+    )
+    declarar_nif(sesion, _PROPIO)
+    pid = abrir_oportunidad(sesion, "EXP-UE")["id"]
+    presentar(sesion, pid, offer_price_eur=200_000)
+    primera, ultima = hoy - timedelta(days=5), hoy - timedelta(days=1)
+    for dia in (ultima, primera):
+        sembrar_adjudicacion("EXP-UE", "RIVAL SA", nif=_RIVAL, fecha_adjudicacion=dia.isoformat())
+
+    ficha = exigir(sesion.get(f"/pursuits/{pid}"))
+    recurso = ficha["recurso_adjudicacion"]
+    # La fecha que enseña la ficha sigue siendo la última.
+    assert ficha["adjudicacion"]["fecha_adjudicacion"] == ultima.isoformat()
+    assert recurso["plazo"] == "10 días naturales"
+    if dias is None:
+        assert (recurso["vence"], recurso["estimado"]) == (None, False)
+        assert _plazos_legales(sesion) == {}
+        return
+    vence = (primera + timedelta(days=dias)).isoformat()
+    assert (recurso["desde"], recurso["vence"]) == (primera.isoformat(), vence)
+    [fila] = _plazos_legales(sesion).values()
+    assert fila["due_date"] == vence
+
+
 def test_cu57_sin_adjudicacion_publicada_dice_el_recurso_y_no_inventa_la_fecha(sesion):
     """CU-57 — por debajo del umbral quedan los ordinarios; sin fechas, no hay plazo que recordar."""
     sembrar_licitacion(
