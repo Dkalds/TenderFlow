@@ -418,6 +418,14 @@ def test_si_cambia_el_modelo_de_una_tarea_llega_un_correo_y_si_no_ninguno(mundo:
     assert f"antes, {_A} (apto, nota del 90%); ahora, {_C} (apto, nota del 98%)" in correo["texto"]
 
 
+def test_un_relevo_en_la_primera_pasada_de_todas_tambien_se_avisa(mundo: _Mundo) -> None:
+    mundo.evaluado(_A, titular_desde=_AHORA)
+    mundo.evaluado(_C)
+    mundo.retirados = {_A}
+    modelos_ia.main([])
+    assert mundo.correos and f"antes, {_A} (" in mundo.correos[0]["texto"]
+
+
 def test_si_el_correo_no_sale_se_vuelve_a_intentar_en_la_pasada_siguiente(mundo: _Mundo) -> None:
     _con_titular(mundo, _C)
     mundo.retirados = {_A}

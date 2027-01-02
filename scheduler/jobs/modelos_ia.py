@@ -331,7 +331,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-minutos", type=float, default=70.0)
     args = parser.parse_args(argv)
     configure_logging()
-    _avisar_de_cambios()  # Lo que la pasada anterior no llegó a avisar.
+    # Fija desde dónde contar la primera vez; después, avisa de lo que ayer no salió.
+    _avisar_de_cambios()
     avisar = run(max_segundos=args.max_minutos * 60)["avisar"]
     _avisar_de_cambios()
     return int(avisar)
