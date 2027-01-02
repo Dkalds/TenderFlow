@@ -66,7 +66,7 @@ export function Diferido<P extends object>({
   const [Real, setReal] = React.useState<React.ComponentType<P & MontajeDiferido> | null>(null);
   const [montaje, setMontaje] = React.useState<MontajeDiferido>({});
   const [pedido, setPedido] = React.useState(false);
-  // Con el botón apretado no se cambia: si el nodo desaparece entre apretar y
+  // Con el ratón o el Espacio apretados no se cambia: si el nodo desaparece entre apretar y
   // soltar, el navegador no emite el clic y la pulsación se pierde.
   const [apretado, setApretado] = React.useState(false);
   const traer = React.useCallback(() => setPedido(true), []);
@@ -109,12 +109,17 @@ export function Diferido<P extends object>({
       setMontaje((previo) => ({ ...previo, enfocarAlMontar: true }));
       traer();
     },
-    onBlur: () => setMontaje((previo) => ({ ...previo, enfocarAlMontar: false })),
+    onBlur: () => {
+      setApretado(false);
+      setMontaje((previo) => ({ ...previo, enfocarAlMontar: false }));
+    },
     // Un clic sin puntero (`detail` 0) es Intro o Espacio sobre el botón, o el
     // clic virtual de un lector de pantalla.
     onClick: (event) => abrir(event.detail === 0 ? "teclado" : "puntero"),
     onKeyDown: (event) => {
-      if (abreCon === "pulsar" && ["Enter", " ", "ArrowDown"].includes(event.key)) {
+      // El Espacio hace clic al soltarlo, como el ratón; el Intro, al apretarlo.
+      if (abreCon === "clic") setApretado(event.key === " ");
+      else if (["Enter", " ", "ArrowDown"].includes(event.key)) {
         event.preventDefault();
         abrir("teclado");
       }

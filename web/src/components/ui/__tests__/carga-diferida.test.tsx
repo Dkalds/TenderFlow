@@ -54,6 +54,16 @@ describe("Diferido", () => {
     expect(await real()).toHaveAttribute("data-con", "puntero");
   });
 
+  it("lo mismo con el Espacio, que hace clic al soltarlo", async () => {
+    const provisional = montar("clic");
+    act(() => provisional.focus());
+    fireEvent.keyDown(provisional, { key: " " });
+    await act(async () => void (await cargar()));
+    expect(provisional).toBeInTheDocument();
+    fireEvent.click(provisional, { detail: 0 });
+    expect(await real()).toHaveAttribute("data-con", "teclado");
+  });
+
   it("si se suelta fuera, no abre", async () => {
     const provisional = montar("clic");
     fireEvent.pointerDown(provisional, { button: 0 });

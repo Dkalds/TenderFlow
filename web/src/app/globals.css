@@ -652,12 +652,12 @@
 
 /*
  * El rail en un portátil: con 640 px de alto caben los trece destinos de una
- * cuenta de empresa, y con 768 los quince de quien administra. A 48 px cada uno
- * pedía 792, y Equipo y Mi perfil quedaban por debajo sin nada que lo dijera.
+ * cuenta de empresa, y con 680 los catorce de quien administra. A 48 px cada uno
+ * pedían 792 y 840 (52,5 rem), y los últimos quedaban por debajo sin nada que lo
+ * dijera.
  */
 @utility rail-bajo {
-  @media (max-height: 50rem) {
-    padding-block: 0.5rem;
+  @media (max-height: 52.5rem) {
     & > a {
       margin-bottom: 0.25rem;
     }
@@ -1066,8 +1066,10 @@
   ):not(svg *) {
     forced-color-adjust: none;
     background: Highlight;
+    border-color: Highlight;
     color: HighlightText;
-    & * {
+    /* Menos el pulgar del interruptor, que tiene su color abajo. */
+    & :not([role="switch"] > span) {
       background: transparent;
       color: inherit;
     }
@@ -1077,6 +1079,10 @@
   }
   [role="switch"][aria-checked="true"] > span {
     background: HighlightText;
+  }
+  /* El color de una etiqueta: el elegido lleva anillo. Un borde transparente aquí se pinta. */
+  [role="radio"][aria-checked="false"] {
+    border-color: Canvas;
   }
   :is(a, button):is(.bg-primary, .bg-destructive, .bg-secondary) {
     border: 1px solid ButtonText;

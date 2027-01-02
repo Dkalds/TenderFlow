@@ -60,7 +60,7 @@ export function CalendarioSuscripcion() {
         </TooltipTrigger>
         <TooltipContent>Tus plazos en tu calendario</TooltipContent>
       </Tooltip>
-      <PopoverContent aria-label="Calendario" align="end" className="w-[360px] space-y-2">
+      <PopoverContent aria-label="Suscríbete a tus plazos" align="end" className="w-[360px] space-y-2">
         <h3 className="text-tf-body font-semibold">Suscríbete a tus plazos</h3>
 
         {error ? (

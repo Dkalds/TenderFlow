@@ -33,7 +33,12 @@ export function SelectorOrganizacion({
         {!organizations.data?.length && <SelectItem value="personal">Organización personal</SelectItem>}
         {organizations.data?.map((organization) => (
           <SelectItem key={organization.id} value={String(organization.id)}>
-            {organization.name} · {ROLE_LABELS[organization.role]}
+            {/* Lo elegido se pinta también en el botón: si no cabe, se corta el nombre y no el rol.
+                En móvil el botón lleva solo el nombre. */}
+            <span className="flex gap-1">
+              <span className="truncate">{organization.name}</span>{" "}
+              <span className="flex-none max-md:in-[button]:hidden">· {ROLE_LABELS[organization.role]}</span>
+            </span>
           </SelectItem>
         ))}
       </SelectContent>
