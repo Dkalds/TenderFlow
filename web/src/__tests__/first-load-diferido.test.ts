@@ -29,10 +29,12 @@ const PRIMEROS_PASOS = "@/app/(dashboard)/resumen/_components/primeros-pasos-ban
 
 const PREGUNTA_NIF = "@/app/(dashboard)/resumen/_components/pregunta-nif";
 
+const PEDIR_TECNOLOGIAS = "@/app/(dashboard)/equipo/_components/pedir-tecnologias";
+
 const PERIODO = "@/components/console/periodo-selector";
 const PESTANAS_PANEL = "@/components/console/panel-tabs";
 
-const CUENTA_NUEVA = [PRIMEROS_PASOS, PREGUNTA_NIF];
+const CUENTA_NUEVA = [PRIMEROS_PASOS, PREGUNTA_NIF, PEDIR_TECNOLOGIAS];
 const DE_UNA_VISTA = [CIERRE_ASISTIDO, EDITOR_ETIQUETAS, PERIODO, PESTANAS_PANEL];
 const SUELTOS = [SELECT, SHEET, DIALOG, EDITOR_AMBITO, COMPARADOR, ...DE_UNA_VISTA, ...CUENTA_NUEVA];
 const LIBRERIAS = ["recharts", "react-markdown", "cmdk", "sonner"];
@@ -88,7 +90,11 @@ describe("First Load del dashboard: lo que se carga al usarse", { timeout: 60_00
       () => import("@/app/(dashboard)/oportunidades/page"),
       [SELECT, DIALOG, EDITOR_ETIQUETAS, PERIODO, PESTANAS_PANEL, "@radix-ui/react-dropdown-menu"],
     ],
-    ["/radar", () => import("@/app/(dashboard)/radar/_components/radar-view"), [...BANDEJAS, SHEET, DIALOG]],
+    [
+      "/radar",
+      () => import("@/app/(dashboard)/radar/_components/radar-view"),
+      [...BANDEJAS, SHEET, DIALOG, PEDIR_TECNOLOGIAS],
+    ],
     ["/mi-watchlist", () => import("@/app/(dashboard)/mi-watchlist/page"), [EDITOR_ETIQUETAS, SHEET, DIALOG]],
     // El diálogo de «cambios sin guardar» llega con el primer cambio.
     ["/mi-perfil", () => import("@/app/(dashboard)/mi-perfil/page"), [...MENUS, SELECT, SHEET, DIALOG]],

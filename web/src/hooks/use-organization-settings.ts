@@ -13,7 +13,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiMutate, fetchWithAuth } from "@/lib/api-client";
 import type { OrganizationSettings, OrganizationSettingsOut } from "@/lib/api-types";
 import { type OrganizacionActiva } from "@/hooks/use-organization";
-import { organizationKeys, perfilKeys, pursuitKeys, radarKeys } from "@/lib/query-keys";
+import { organizationKeys, perfilKeys, pursuitKeys, radarKeys, watchlistKeys } from "@/lib/query-keys";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
 /** Alias histórico; la fábrica canónica es `organizationKeys` de `lib/query-keys`. */
@@ -62,6 +62,8 @@ export function useUpdateOrganizationSettings(organizationId: OrganizacionActiva
         queryClient.invalidateQueries({ queryKey: organizationKeys.all }),
         queryClient.invalidateQueries({ queryKey: radarKeys.scoring }),
         queryClient.invalidateQueries({ queryKey: perfilKeys.calculado }),
+        // Sin ninguna regla, guardar las tecnologías crea la alerta diaria.
+        queryClient.invalidateQueries({ queryKey: watchlistKeys.rules }),
         queryClient.invalidateQueries({ queryKey: pursuitKeys.metrics }),
         // El objetivo anual y las probabilidades se leen en Dirección.
         queryClient.invalidateQueries({ queryKey: pursuitKeys.direccionTodos }),

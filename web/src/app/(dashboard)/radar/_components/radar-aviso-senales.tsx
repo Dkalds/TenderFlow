@@ -1,10 +1,27 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import * as React from "react";
-import { AvisoSinPerfil, faltaPerfil } from "@/components/aviso-sin-perfil";
-import { Aviso, EnlaceIr } from "@/components/console/panel";
-import type { ScoringSignals } from "@/hooks/use-radar";
+import { Aviso } from "@/components/console/panel";
+import { faltaPerfil, type ScoringSignals } from "@/hooks/use-radar";
 import { cn } from "@/lib/utils";
+
+/** Solo lo descarga quien lo ve. Sin `ssr: false`, al cargarse volvería el esqueleto de la pantalla entera. */
+const PedirTecnologias = dynamic(
+  () => import("../../equipo/_components/pedir-tecnologias").then((m) => m.PedirTecnologias),
+  { ssr: false },
+);
+
+interface Props {
+  signals: ScoringSignals | null | undefined;
+}
+
+/** Mientras la puntuación no mida el encaje, qué vende la empresa se pregunta encima de la lista. */
+export function RadarPidePerfil({ signals, onGuardado }: Props & { onGuardado: () => void }) {
+  if (!faltaPerfil(signals)) return null;
+  // Abierto, si no cabe se desplaza por dentro: la lista cede primero.
+  return <PedirTecnologias onGuardado={onGuardado} className="min-h-11 overflow-y-auto" />;
+}
 
 /**
  * Qué se le dice al usuario cuando el ranking avisa de que el score va cojo.
@@ -33,15 +50,10 @@ const AVISOS = {
     corto: "sin tasa de anulación",
     detalle: "no se pudo leer la tasa de anulación por órgano: ningún expediente lleva esa penalización",
   },
-  encaje: {
-    corto: "no mide tu encaje",
-    detalle: "no nos consta a qué se dedica tu empresa: no mide si el trabajo encaja con lo que haces",
-  },
 } as const;
 
 function avisosDe(signals: ScoringSignals): (keyof typeof AVISOS)[] {
   const avisos: (keyof typeof AVISOS)[] = [];
-  if (faltaPerfil(signals)) avisos.push("encaje");
   if (signals.competencia !== "ok") avisos.push("competencia");
   if (signals.margen !== "ok") avisos.push("margen");
   if (signals.percentiles_fuente !== "universo_vivo") avisos.push("percentiles");
@@ -52,19 +64,15 @@ function avisosDe(signals: ScoringSignals): (keyof typeof AVISOS)[] {
 }
 
 /**
- * Todo lo que matiza la puntuación, en **una sola banda** bajo los controles.
- * Eran dos (señales caídas y perfil sin declarar) más la de calidad, y a 1440 px
- * empujaban la primera licitación 110 px. Sin nada que avisar no hay banda.
+ * Todo lo que no funcionó al puntuar, en **una sola banda** bajo los controles:
+ * varias empujaban la primera licitación 110 px a 1440. Sin nada que avisar no hay
+ * banda. Que falte el perfil no es una avería: lo pide `RadarPidePerfil`, encima.
  */
-export function RadarAvisoSenales({ signals }: { signals: ScoringSignals | null | undefined }) {
+export function RadarAvisoSenales({ signals }: Props) {
   const [entero, setEntero] = React.useState(false);
   const listaId = React.useId();
   const avisos = signals ? avisosDe(signals) : [];
   if (avisos.length === 0) return null;
-  // Solo falta el perfil: no hay avería que contar, es la misma nota de la ficha.
-  if (avisos.length === 1 && avisos[0] === "encaje") {
-    return <AvisoSinPerfil signals={signals} variant="banda" className="flex-none md:px-3.5" />;
-  }
 
   const varios = avisos.length > 1;
   return (
@@ -80,22 +88,15 @@ export function RadarAvisoSenales({ signals }: { signals: ScoringSignals | null 
       )}
       action={
         varios && (
-          <div className="flex items-center gap-4 md:-my-1">
-            <button
-              type="button"
-              aria-expanded={entero}
-              aria-controls={listaId}
-              onClick={() => setEntero((valor) => !valor)}
-              className="text-primary min-h-6 cursor-pointer font-medium hover:underline"
-            >
-              {entero ? "Ocultar detalle" : "Ver detalle"}
-            </button>
-            {avisos.includes("encaje") && (
-              <EnlaceIr href="/mi-perfil" className={cn(!entero && "max-md:hidden")}>
-                Completar mi perfil
-              </EnlaceIr>
-            )}
-          </div>
+          <button
+            type="button"
+            aria-expanded={entero}
+            aria-controls={listaId}
+            onClick={() => setEntero((valor) => !valor)}
+            className="text-primary min-h-6 cursor-pointer font-medium hover:underline md:-my-1"
+          >
+            {entero ? "Ocultar detalle" : "Ver detalle"}
+          </button>
         )
       }
     >

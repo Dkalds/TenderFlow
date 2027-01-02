@@ -8,8 +8,8 @@ import { useAmbitoEquipo } from "@/hooks/use-ambito-equipo";
 import { useRolActivo } from "@/hooks/use-organization";
 import { useDensity } from "@/lib/density";
 import { useFilters } from "@/lib/filters";
-import { cn, formatNumber } from "@/lib/utils";
-import { RadarAvisoSenales } from "./radar-aviso-senales";
+import { cn } from "@/lib/utils";
+import { RadarAvisoSenales, RadarPidePerfil } from "./radar-aviso-senales";
 import { RadarControles } from "./radar-controles";
 import { RadarDescartes } from "./radar-descartes";
 import { RadarEsqueleto } from "./radar-esqueleto";
@@ -90,6 +90,7 @@ export function RadarView() {
   const modo = useModoInspector();
   const soloLee = useRolActivo() === "viewer";
   const [fichaAbierta, setFichaAbierta] = React.useState(false);
+  const seccion = React.useRef<HTMLElement>(null);
 
   const listRef = useRadarTeclado({
     active: consola.active,
@@ -133,28 +134,15 @@ export function RadarView() {
   const { tecnologias } = useFilters();
   const ambitoEquipo = delRanking && !conAlertas && tecnologias.length === 0 ? acotaElEquipo : null;
 
-  const statusLine = enProximas
-    ? consola.proximas.error
-      ? "No se pudo cargar"
-      : consola.proximas.total == null
-        ? "Cargando próximas…"
-        : `${formatNumber(consola.proximas.total)} anunciadas · ${consola.proximas.conFechaPrevista ?? 0} con fecha prevista`
-    : enSubcontratas
-      ? consola.subcontratas.error
-        ? "No se pudo cargar"
-        : consola.subcontratas.data
-          ? `${formatNumber(consola.subcontratas.data.total)} ${consola.subcontratas.data.total === 1 ? "contrato" : "contratos"}`
-          : "Cargando subcontratas…"
-      : consola.isLoading
-        ? "Cargando ámbito…"
-        : consola.error
-          ? "No se pudo cargar"
-          : `${formatNumber(consola.rows.length)} ${consola.rows.length === 1 ? "fila" : "filas"}`;
-
   return (
     <div className="flex h-full min-h-0">
       {/* El borde derecho solo separa de algo cuando el inspector existe. */}
-      <section className={cn("flex min-w-0 flex-1 flex-col", !aTodoElAncho && "xl:border-divider xl:border-r")}>
+      <section
+        ref={seccion}
+        tabIndex={-1}
+        aria-label="Radar"
+        className={cn("flex min-w-0 flex-1 flex-col outline-none", !aTodoElAncho && "xl:border-divider xl:border-r")}
+      >
         <RadarControles
           segment={consola.segment}
           onSegment={consola.setSegment}
@@ -187,9 +175,15 @@ export function RadarView() {
         ) : (
           <>
             {/* Entre los controles y la lista cabe **una** banda, la que matiza la
-                puntuación. Lo que habla de una señal va en su inspector; lo que
-                habla de los descartes, en su bandeja; el resto, en el pie. */}
+                puntuación, y la que pide el perfil hasta que lo haya. Lo que habla de
+                una señal va en su inspector; lo que habla de los descartes, en su
+                bandeja; el resto, en el pie. */}
             {enDescartadas && <RadarDescartes key={consola.organizationId} consola={consola} />}
+            <RadarPidePerfil
+              key={`perfil-${consola.organizationId}`}
+              signals={consola.signals}
+              onGuardado={() => seccion.current?.focus({ preventScroll: true })}
+            />
             <RadarAvisoSenales signals={consola.signals} />
 
             <RadarCabecera />
@@ -237,7 +231,7 @@ export function RadarView() {
         )}
 
         <RadarPie
-          statusLine={statusLine}
+          consola={consola}
           ranking={!aTodoElAncho}
           soloLee={soloLee}
           alcance={

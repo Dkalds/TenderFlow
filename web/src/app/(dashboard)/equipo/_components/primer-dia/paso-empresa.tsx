@@ -29,12 +29,15 @@ export function PasoEmpresa({ dia }: { dia: PrimerDiaEnCurso }) {
   const [nombre, setNombre] = React.useState(propuesta?.empresa ?? "");
   const [marcas, setMarcas] = React.useState(() => marcasDe(propuesta));
   const marcar = (cambio: Partial<Marcas>) => setMarcas((antes) => ({ ...antes, ...cambio }));
+  // Si la lista no carga y la propuesta no trae ninguna, no hay qué elegir, y no bloquea.
+  const faltaElegir = !marcas.tecnologias.length && (!dia.disponibles.error || !!propuesta?.tecnologias.length);
+  const empezar = () => void dia.empezar(nombre.trim(), marcas);
   return (
     <form
       className="space-y-5"
       onSubmit={(evento) => {
         evento.preventDefault();
-        void dia.empezar(nombre.trim(), marcas);
+        empezar();
       }}
     >
       {propuesta ? (
@@ -56,13 +59,23 @@ export function PasoEmpresa({ dia }: { dia: PrimerDiaEnCurso }) {
       <QueVendes dia={dia} marcas={marcas} marcar={marcar} />
       {propuesta ? <LoQueSabemos propuesta={propuesta} marcas={marcas} marcar={marcar} /> : null}
       <div className="flex gap-2">
-        <Button type="submit" className="h-11 flex-1" disabled={!nombre.trim() || dia.ocupada}>
+        <Button type="submit" className="h-11 flex-1" disabled={!nombre.trim() || faltaElegir || dia.ocupada}>
           {dia.ocupada ? "Creando tu equipo…" : propuesta ? "Sí, es mi empresa" : "Crear mi equipo"}
         </Button>
         <Button type="button" variant="outline" className="h-11" disabled={dia.ocupada} onClick={dia.volver}>
           {propuesta ? "No es" : "Volver"}
         </Button>
       </div>
+      {faltaElegir ? (
+        <button
+          type="button"
+          className={cn(ENLACE, "diana-tactil cursor-pointer disabled:cursor-not-allowed disabled:opacity-50")}
+          disabled={!nombre.trim() || dia.ocupada}
+          onClick={empezar}
+        >
+          Lo elijo luego
+        </button>
+      ) : null}
     </form>
   );
 }
@@ -77,7 +90,9 @@ function QueVendes({ dia: { propuesta, disponibles }, marcas, marcar }: ConMarca
   const familias = suyas.length
     ? suyas
     : (disponibles.data?.tecnologias_disponibles ?? []).map((tecnologia) => ({ tecnologia }));
-  const alerta = textoAlerta(marcas.tecnologias.length);
+  const alerta =
+    textoAlerta(marcas.tecnologias.length) ??
+    (familias.length ? "Marca al menos una: con eso sabemos qué licitaciones te encajan." : null);
   return (
     <Apartado titulo="Qué vendes" de={suyas.length ? DE_CONTRATOS : undefined}>
       {familias.length ? (

@@ -239,7 +239,7 @@ describe("con el NIF", () => {
     expect(apartados).toEqual(["Qué vendes", "Qué acreditas", "Tus datos"]);
 
     fireEvent.click(await casilla("CALLE SOL, 1, GRANADA"));
-    await pulsar("Sí, es mi empresa");
+    await pulsar("Lo elijo luego");
     await titular(/^Tu equipo está creado/);
     expect(escrituras(fetchMock).map(([, url]) => url)).toEqual([
       "/api/v1/organizations",
@@ -274,7 +274,7 @@ describe("con el NIF", () => {
     await pulsar("Seguir solo con el nombre");
     await titular("¿Cómo se llama tu empresa? No se pudo buscar tu NIF.");
     await escribir("Nombre de tu empresa", "Acme");
-    await pulsar("Crear mi equipo");
+    await pulsar("Lo elijo luego");
     await titular(/^Tu equipo está creado/);
     const [[, contada]] = vi.mocked(registrarEvento).mock.calls;
     expect(contada).toEqual({ primera_vez: "si", nivel: "organizacion", alta_desde: "equipo" });
@@ -317,24 +317,58 @@ describe("con el NIF", () => {
   });
 });
 
-it("sin dar el NIF basta el nombre, y no supone que no haya ganado nada", async () => {
+it("sin dar el NIF pide al menos una tecnología, y no supone que no haya ganado nada", async () => {
   pintar();
   await pulsar("Seguir solo con el nombre");
   await titular("¿Cómo se llama tu empresa? El NIF lo puedes añadir luego.");
   await escribir("Nombre de tu empresa", "Acme");
-  await pulsar("Crear mi equipo");
+  const sap = await casilla("SAP");
+  const crear = screen.getByRole("button", { name: "Crear mi equipo" });
+  expect(crear).toBeDisabled();
+  expect(screen.getByText(/^Marca al menos una/)).toBeInTheDocument();
+
+  fireEvent.click(sap);
+  expect(screen.queryByRole("button", { name: "Lo elijo luego" })).not.toBeInTheDocument();
+  fireEvent.click(crear);
+  await titular(/^Tu equipo está creado/);
+  expect(escrituras(fetchMock)).toEqual([
+    ["POST", "/api/v1/organizations", { name: "Acme" }],
+    ["PUT", `${NUEVA}/settings`, { tecnologias: ["SAP"] }],
+  ]);
+});
+
+it("«Lo elijo luego» la crea solo con el nombre, y sin nombre no", async () => {
+  pintar();
+  await pulsar("Seguir solo con el nombre");
+  await casilla("SAP");
+  expect(screen.getByRole("button", { name: "Lo elijo luego" })).toBeDisabled();
+  await escribir("Nombre de tu empresa", "Acme");
+  await pulsar("Lo elijo luego");
   await titular(/^Tu equipo está creado/);
   expect(escrituras(fetchMock)).toEqual([["POST", "/api/v1/organizations", { name: "Acme" }]]);
 });
 
 describe("si algo falla", () => {
+  it("la lista general no hace falta con lo que traen sus contratos: se sigue pidiendo marcar una", async () => {
+    api["GET /api/v1/organizations/1/settings"] = respuesta(500, { detail: "fallo" });
+    pintar();
+    await buscar();
+    fireEvent.click(await casilla("SAP · 2 contratos"));
+    fireEvent.click(await casilla("Oracle · 1 contrato"));
+    await waitFor(() => expect(pedidas(fetchMock, "/organizations/1/settings").length).toBeGreaterThan(0));
+    expect(await screen.findByRole("button", { name: "Lo elijo luego" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Sí, es mi empresa" })).toBeDisabled();
+  });
+
   it("al crearla no se pierde lo escrito", async () => {
     api["POST /api/v1/organizations"] = respuesta(500, { detail: "fallo" });
     pintar();
     await pulsar("Seguir solo con el nombre");
     await escribir("Nombre de tu empresa", "Acme");
+    fireEvent.click(await casilla("SAP"));
     await pulsar("Crear mi equipo");
     await waitFor(() => expect(screen.getByRole("button", { name: "Crear mi equipo" })).toBeEnabled());
+    expect(await casilla("SAP")).toBeChecked();
     expect(screen.getByLabelText("Nombre de tu empresa")).toHaveValue("Acme");
   });
 
@@ -360,7 +394,7 @@ describe("con quién trabajas", () => {
     pintar();
     await pulsar("Seguir solo con el nombre");
     await escribir("Nombre de tu empresa", "Acme");
-    await pulsar("Crear mi equipo");
+    await pulsar("Lo elijo luego");
   };
 
   it("invita a varias personas, y la que falla se queda para corregirla", async () => {
@@ -496,7 +530,7 @@ describe("por dónde se sigue", () => {
     await buscar();
     fireEvent.click(await casilla("SAP · 2 contratos"));
     fireEvent.click(await casilla("Oracle · 1 contrato"));
-    await pulsar("Sí, es mi empresa");
+    await pulsar("Lo elijo luego");
     await pulsar("Ahora no");
     await pulsar(/^Elige qué vendes/);
     expect(window.location.hash).toBe("#tecnologias");

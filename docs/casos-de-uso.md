@@ -288,6 +288,11 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   orden y la fila que dejó.
 - Si su equipo acota el Radar, lee a qué; si eso lo deja vacío, no le dice que
   esté al día, sino dónde cambiarlo. El cambio se ve en el momento.
+- Mientras su puntuación no mida el encaje, porque no consta qué vende ni en su perfil
+  ni en el de la empresa, el Radar y el Resumen lo dicen y se lo preguntan. Quien
+  administra el equipo lo elige ahí mismo, sin nada marcado de antemano, y la lista
+  cambia sin recargar. Los demás leen a quién pedirle que lo elija en Equipo; un miembro
+  puede además completar su propio perfil, que cuenta solo para esa persona.
 - La siguiente acción explica el plazo, la banda o el riesgo que la motiva.
   Puede contrastar los requisitos, los cierres que coinciden en la agenda y
   posibles socios. La puntuación no acredita solvencia ni disponibilidad.
@@ -1164,7 +1169,11 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   no haya ganado nada.
 - Antes de confirmar lee qué correos le van a llegar.
 - Si con ese NIF no hay contratos ganados ni ENS, o no quiere darlo, basta el nombre.
-  Lo que vende lo elige de una lista, o lo deja para luego.
+  Lo que vende lo elige de una lista.
+- Se le pide al menos una tecnología. Con «Lo elijo luego» crea el equipo sin ninguna y
+  al acabar se le ofrece elegirlas. Si tampoco guarda ninguna referencia, se lo vuelven
+  a preguntar el Radar y el Resumen (CU-10). Si la lista no carga, lo dice y no le impide
+  seguir.
 - Invita ahí mismo a su equipo pegando los correos, o lo deja para luego. Si uno
   falla, dice por qué y se queda para corregirlo.
 - Si algo de lo suyo no se puede guardar, lo dice y se reintenta sin crear la
@@ -1365,7 +1374,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-07** Preparar la oferta con tareas | [test_escenario_capacidad.py](../tests/test_escenario_capacidad.py)<br>[test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [precio-lib.test.ts](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/precio-lib.test.ts)<br>[precio.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/precio.test.tsx)<br>[resumen.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/resumen.test.tsx) |
 | **CU-08** Vigilar la cartera y preparar la renovación | [test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) | — | [agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx) |
 | **CU-09** Guardar una vista del ámbito | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | — |
-| **CU-10** Priorizar con el Radar | [test_escenario_alcance_empresa.py](../tests/test_escenario_alcance_empresa.py)<br>[test_escenario_campana.py](../tests/test_escenario_campana.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x2) | [recorrido-radar.spec.ts](../web/e2e/recorrido-radar.spec.ts) (x3) | [test_fichas_del_radar_integracion.py](../tests/test_fichas_del_radar_integracion.py)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx) (x4)<br>[radar-inspector-acciones.test.tsx](../web/src/app/(dashboard)/radar/__tests__/radar-inspector-acciones.test.tsx)<br>[use-radar-consola.test.tsx](../web/src/app/(dashboard)/radar/_hooks/__tests__/use-radar-consola.test.tsx) (x2)<br>[use-radar.test.tsx](../web/src/hooks/__tests__/use-radar.test.tsx) |
+| **CU-10** Priorizar con el Radar | [test_escenario_alcance_empresa.py](../tests/test_escenario_alcance_empresa.py)<br>[test_escenario_campana.py](../tests/test_escenario_campana.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x2) | [recorrido-primer-dia.spec.ts](../web/e2e/recorrido-primer-dia.spec.ts)<br>[recorrido-radar.spec.ts](../web/e2e/recorrido-radar.spec.ts) (x3) | [test_fichas_del_radar_integracion.py](../tests/test_fichas_del_radar_integracion.py)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[pedir-tecnologias.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/pedir-tecnologias.test.tsx)<br>[page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx) (x4)<br>[radar-inspector-acciones.test.tsx](../web/src/app/(dashboard)/radar/__tests__/radar-inspector-acciones.test.tsx)<br>[use-radar-consola.test.tsx](../web/src/app/(dashboard)/radar/_hooks/__tests__/use-radar-consola.test.tsx) (x2)<br>[use-radar.test.tsx](../web/src/hooks/__tests__/use-radar.test.tsx) |
 | **CU-11** Seguir a un órgano | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-organos.spec.ts](../web/e2e/recorrido-organos.spec.ts) | — |
 | **CU-12** Trabajar en equipo con roles | [test_escenario_acceso_automatico.py](../tests/test_escenario_acceso_automatico.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) (x3) | [recorrido-equipo.spec.ts](../web/e2e/recorrido-equipo.spec.ts)<br>[recorrido-solo-lectura.spec.ts](../web/e2e/recorrido-solo-lectura.spec.ts) | [personas-view.test.tsx](../web/src/app/(dashboard)/equipo/_components/personas/__tests__/personas-view.test.tsx) |
 | **CU-13** Mantener separados los datos de cada organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py)<br>[test_escenario_revision_documento.py](../tests/test_escenario_revision_documento.py) | — | — |

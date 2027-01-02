@@ -27,6 +27,11 @@ const LIMITE_ALERTAS = 100;
 /** De qué señales está hecho el score que se está mostrando. */
 export type ScoringSignals = ScoringSignalsHealth;
 
+/** Con `perfil: "error"` calla: de eso ya avisa el Radar. */
+export function faltaPerfil(signals: ScoringSignals | null | undefined): boolean {
+  return signals?.afinidad_origen === "ninguno" && signals.perfil === "ok";
+}
+
 function refrescarTriaje(qc: QueryClient) {
   for (const queryKey of [
     radarKeys.scoring,

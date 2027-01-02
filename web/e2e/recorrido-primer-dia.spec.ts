@@ -65,3 +65,29 @@ test("al acabar, lo primero es ver lo que encaja, y lo suyo ya no se le vuelve a
   await expect(page.getByRole("region", { name: "Primeros pasos" })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByLabel("NIF")).toHaveCount(0);
 });
+
+test("quien deja para luego qué vende lo contesta en el Radar, que se queda con eso sin recargar", async ({ page }) => {
+  // CU-10
+  test.setTimeout(PRESUPUESTO_RECORRIDO_MS);
+  const alta = page.getByRole("group", { name: TITULARES });
+  await page.goto("/equipo?tab=organizacion");
+  await alta.getByRole("button", { name: "Seguir solo con el nombre" }).click();
+  await alta.getByLabel("Nombre de tu empresa").fill("Empresa Que Lo Deja");
+  await expect(alta.getByRole("checkbox", { name: "SAP", exact: true })).toBeVisible();
+  await expect(alta.getByRole("button", { name: "Crear mi equipo" })).toBeDisabled();
+  await alta.getByRole("button", { name: "Lo elijo luego" }).click();
+  await expect(alta.getByRole("heading", { name: /¿Con quién trabajas\?/ })).toBeVisible();
+
+  await page.goto("/radar");
+  const nota = page.getByRole("note").filter({ hasText: "No nos consta a qué se dedica tu empresa" });
+  await expect(nota).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(SEED_LICITACION.titulo).first()).toBeVisible();
+  await nota.getByRole("button", { name: "Elegir qué vendes" }).click();
+  await page.getByRole("checkbox", { name: /^ERP/ }).check();
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+
+  await expect(nota).toHaveCount(0);
+  await expect(page.getByText(SEED_LICITACION.tituloRadar).first()).toBeVisible();
+  await expect(page.getByText(SEED_LICITACION.titulo)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Radar" })).toBeFocused();
+});
