@@ -10,7 +10,8 @@ export * from "@playwright/test";
  * una petición caída al lado, y sin esto pasaba en verde. Se engancha a los
  * contextos del navegador y no a `page` para cubrir también los que un test abre
  * a mano (la segunda persona de un recorrido). Los 4xx no cuentan: varios specs
- * los provocan para comprobar qué se enseña.
+ * los provocan para comprobar qué se enseña. Tampoco lo que no pide el navegador:
+ * las llamadas de `page.request` y las de Next a la API al renderizar.
  */
 export const test = base.extend<{ sinErrores: void }>({
   sinErrores: [

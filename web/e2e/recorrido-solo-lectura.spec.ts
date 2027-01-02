@@ -51,6 +51,8 @@ async function recorrer(page: Page, oportunidad: number, puede: boolean) {
   await page.goto("/radar");
   const fila = await seleccionarFilaDelRadar(page, SIN_ABRIR.titulo);
   await seOfrece(fila.getByRole("button", { name: `Descartar ${SIN_ABRIR.titulo}` }));
+  // El inspector llega en un trozo aparte: sin él a la vista, su botón faltaría siempre.
+  await expect(page.locator('[data-slot="radar-inspector-acciones"]')).toBeVisible();
   await seOfrece(abrirOportunidadDelInspector(page));
 
   await page.goto(`/detalle?lic=${SIN_ABRIR.id}`);

@@ -226,7 +226,7 @@ test.describe("Accesibilidad básica con sesión", () => {
       await expect(page.locator("main#main-content")).toBeVisible({ timeout: 20_000 });
       // `main` ya se ve con la pantalla a medio cargar: se miraría un esqueleto, y en
       // Equipo la pestaña marcada aún cambia al saberse el rol.
-      await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0, { timeout: 20_000 });
+      await expect(page.locator("main .tf-shimmer")).toHaveCount(0, { timeout: 20_000 });
       await expectBasicAccessibility(page);
     });
   }
