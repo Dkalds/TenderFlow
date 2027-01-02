@@ -83,6 +83,24 @@ test.describe("Con sesión", () => {
     }
   });
 
+  // El marco responde antes de que hidrate la pantalla. Lo que falla aquí es la
+  // vigilancia de `base.ts`: un error de hidratación no se nota en lo que se ve.
+  // Varias pantallas de partida porque la carrera no sale en todas las cargas.
+  for (const partida of ["/resumen", "/mi-pipeline", "/equipo", "/mercado"]) {
+    test(`se puede ir de ${partida} a Radar mientras aún carga`, async ({ page }) => {
+      // Pulsado antes de que hidrate el marco, el enlace recarga la página y no hay
+      // carrera que probar: se vuelve a empezar.
+      await expect(async () => {
+        await page.goto(partida, { waitUntil: "commit" });
+        await page.getByRole("navigation", { name: "Espacios" }).getByRole("link", { name: "Radar" }).click();
+        await expect(page).toHaveURL(/\/radar/);
+        const documento = await page.evaluate(() => performance.getEntriesByType("navigation")[0].name);
+        expect(new URL(documento).pathname, "navegó recargando la página").toBe(partida);
+      }).toPass({ timeout: 20_000 });
+      await expect(page.getByRole("button", { name: `Seleccionar ${SEED_LICITACION.tituloRadar}` })).toBeVisible();
+    });
+  }
+
   // CU-43: los avisos y correos ya enviados apuntan a Mercado.
   test("el enlace de un aviso antiguo abre Renovaciones en la Agenda, con su filtro", async ({ page }) => {
     await page.goto("/mercado?vista=renovaciones&tecnologia=SAP");

@@ -1453,6 +1453,18 @@ describe("EnPlazoView: abiertas, cerradas o todas", () => {
     expect(campoDeFiltro()).toHaveFocus();
   });
 
+  it("lo que no se entiende al llegar las cerradas vuelve al campo, y lo dice", async () => {
+    const enUrl = pintar();
+    await titular(/^3 /);
+    campoDeFiltro().focus();
+    fireEvent.change(campoDeFiltro(), { target: { value: "SAP cerradas sin mantenimiento" } });
+    fireEvent.submit(campoDeFiltro());
+    await enUrl("tecnologia=SAP&plazo=cerradas");
+    await waitFor(() => expect(campoDeFiltro()).toHaveValue("sin mantenimiento"));
+    expect(screen.getByText("No entiendo:", { exact: false })).toBeInTheDocument();
+    expect(campoDeFiltro()).toHaveFocus();
+  });
+
   it("un órgano que solo tiene abiertas sigue siendo ese órgano al llegar las cerradas", async () => {
     enPlazo = () => ({ items: [{ ...ITEMS[0], organo_contratacion: "Ayuntamiento de Madrid" }], total: 1 });
     fuera = () => fueraDePlazo(CERRADAS.map((item) => ({ ...item, organo_contratacion: "Otro" })));

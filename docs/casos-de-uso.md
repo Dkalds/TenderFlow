@@ -70,7 +70,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   las filtra, ordena y agrupa por ello. Un filtro que ellas no traen, como el Score, se lo
   dice en vez de dejarle la lista vacía.
 - Abre la ficha de uno por su enlace permanente; uno que no existe no rompe la
-  página.
+  página, y en el sitio de la ficha se lo dice.
 - Desde cualquier lista de la consola (Watchlist, Competencia, Órganos,
   Mercado…) abre la ficha en un panel lateral sin salir de la
   pantalla, y sigue pulsando otras; Ctrl/⌘-clic la abre en `/detalle`.

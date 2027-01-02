@@ -49,6 +49,7 @@ from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
+from pydantic import TypeAdapter
 
 from config import settings
 from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
@@ -81,6 +82,7 @@ from services.analytics.scoring_signals import (
     load_importe_percentiles,
     load_margen_stats,
 )
+from services.precalculo import Precalculo
 from shared.dto import OrganizationSettings
 
 # Los tipos que `api/` y `scheduler/` importan de aquí junto a las funciones.
@@ -96,13 +98,31 @@ _repo = AggregateRepository()
 # ---------------------------------------------------------------------------
 
 
+def _senal_de_las_abiertas() -> dict[str, float | None]:
+    hoy_iso = pd.Timestamp.now("UTC").strftime("%Y-%m-%d")
+    ids = [str(fila["id_externo"]) for fila in _repo.scoring_candidates(hoy_iso=hoy_iso)]
+    senal = _repo.tech_signal_by_ids(ids)
+    # ``None`` si no tiene ninguna: así se distingue de la que aún no estaba.
+    return {i: senal.get(i) for i in ids}
+
+
+#: La señal sin filtro de tecnología de todo lo puntuable. En frío son 2.500 bloques de
+#: disco: 1,6 s en producción (2027-01-02), en el Radar y en la lista.
+SENAL_TECNICA = Precalculo(
+    "sc_senal_tecnica", TypeAdapter(dict[str, float | None]), _senal_de_las_abiertas
+)
+
+
 def _load_tech_signal(df: pd.DataFrame, tecnologia: str | None) -> dict[str, float] | None:
     """Fuerza de la señal técnica por id, o None si la consulta falla."""
     if "id_externo" not in df.columns or df.empty:
         return {}
     ids = [str(value) for value in df["id_externo"].tolist()]
+    leido = None if tecnologia else SENAL_TECNICA.leer()
+    hecha = leido[1] if leido else {}
     try:
-        return _repo.tech_signal_by_ids(ids, tecnologia=tecnologia)
+        senal = _repo.tech_signal_by_ids([i for i in ids if i not in hecha], tecnologia=tecnologia)
+        return senal | {i: f for i in ids if (f := hecha.get(i)) is not None}
     except Exception as exc:
         log.warning("scoring_signals_tecnica_error", error=str(exc))
         return None
