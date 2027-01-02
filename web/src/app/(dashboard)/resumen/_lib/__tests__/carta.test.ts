@@ -51,7 +51,7 @@ const enPares = (xy: readonly number[]) =>
 
 /** Lo que pinta `marca.tsx`: la figura y, a su lado o debajo, el rótulo. */
 function cajaDelNombre({ id, x, y, lado }: MarcaColocada, marcas: readonly MarcaPorColocar[]): Caja[] {
-  const { ancho, alto } = marcas.find((m) => m.id === id)!.rotulo!;
+  const { ancho, alto } = marcas.find((m) => m.id === id)!.rotulo;
   if (!lado) return [];
   if (lado === "abajo") return [{ x0: x - ancho / 2, y0: y + 19, x1: x + ancho / 2, y1: y + 19 + alto }];
   const x0 = lado === "der" ? x + SEPARACION_ROTULO : x - SEPARACION_ROTULO - ancho;
@@ -124,6 +124,33 @@ describe("los puntos", () => {
     const { porPunto, puntos } = colocar({ ...TELEFONO, ocupado: TELEFONO_TAPADO, marcas: MARCAS, cierres });
     expect(porPunto).toBeGreaterThan(1);
     expect(cuantos(puntos)).toEqual(sinNombre(MARCAS).map((n) => Math.ceil(n / porPunto)));
+  });
+
+  // Las que recomienda el Radar además de las tres primeras, como mucho, repartidas por el mes.
+  const SUELTAS = Array.from({ length: 21 }, (_, i) => ({ id: `s${i}`, dias: [13, 14, 8, 4, 9, 20, 27][i % 7] }));
+
+  it.each([
+    ["un portátil", { ...PORTATIL, ocupado: PORTATIL_TAPADO }, 21],
+    ["un teléfono", { ...TELEFONO, ocupado: TELEFONO_TAPADO }, 11],
+  ])("en %s las marcas sin nombre no hacen que cada uno valga por más", (_nombre, pantalla, alMenos) => {
+    const solas = colocar({ ...pantalla, marcas: MARCAS, cierres, contar: "b" });
+    const juntas = colocar({ ...pantalla, marcas: MARCAS, sueltas: SUELTAS, cierres, contar: "b" });
+    expect(juntas.porPunto).toBe(solas.porPunto);
+    expect(juntas.marcas.slice(0, MARCAS.length)).toEqual(solas.marcas);
+
+    const sueltas = juntas.marcas.slice(MARCAS.length);
+    expect(sueltas.length).toBeGreaterThanOrEqual(alMenos);
+    // La que no cabe se queda contada en los puntos de su día.
+    const sinMarca = [...MARCAS, ...SUELTAS.filter(({ id }) => sueltas.some((m) => m.id === id))];
+    expect(cuantos(juntas.puntos)).toEqual(
+      DENSIDAD.map((n, dia) => Math.ceil((n - sinMarca.filter(({ dias }) => dias === dia).length) / solas.porPunto)),
+    );
+    // Entre ellas, lo que pide el dedo; con los puntos, que no se monten.
+    const dedos = sueltas.map(({ x, y }) => alrededor(x, y, 12));
+    expect(dedos.filter((caja, i) => chocan(caja, dedos.slice(0, i)))).toEqual([]);
+    const figuras = sueltas.map(({ x, y }) => alrededor(x, y, 7));
+    const puntos = [...juntas.puntos.values()].flatMap(enPares).map(([x, y]) => alrededor(x, y, 4));
+    expect(puntos.filter((punto) => chocan(punto, figuras))).toEqual([]);
   });
 
   it("la que se queda sin sitio para su marca vuelve a contar en los puntos", () => {

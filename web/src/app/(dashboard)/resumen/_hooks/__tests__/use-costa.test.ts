@@ -379,6 +379,11 @@ describe("cada puerta va por su cuenta", () => {
     });
   });
 
+  it("Licitaciones espera a saber cuántas son nuevas: su cifra no cambia ya pintada", async () => {
+    const { result } = montar({ [NOVEDADES]: SIN_RESPUESTA });
+    await waitFor(() => expect(comoVan(result.current)).toEqual({ ...ABIERTAS, Licitaciones: "pendiente" }));
+  });
+
   it("sin las novedades, Licitaciones dice su cifra sin las nuevas", async () => {
     const { result, client, peticiones } = montar({ [NOVEDADES]: FALLO });
     await listo(result);

@@ -127,6 +127,6 @@ export function puertaLicitaciones(
     destino: "Licitaciones",
     href: `${todas}&fecha_desde=${desde}`,
     numero: formatNumber(nuevas),
-    texto: `${palabra(nuevas, "nueva", "nuevas")} ${cuando}, de ${formatNumber(enPlazo)} en plazo`,
+    texto: `${palabra(nuevas, "nueva", "nuevas")} ${cuando}${nuevas < enPlazo ? `, de ${formatNumber(enPlazo)} en plazo` : ""}`,
   };
 }

@@ -144,6 +144,13 @@ describe("Licitaciones", () => {
     });
   });
 
+  it("si todas las que están en plazo son nuevas no repite la cifra", () => {
+    expect(puertaLicitaciones(27, HOY, el18(27), "2026-12-19")).toMatchObject({
+      numero: "27",
+      texto: "nuevas desde el 19 de diciembre",
+    });
+  });
+
   // La fecha de publicación no trae hora: lo publicado el mismo día de la marca no cuenta.
   it.each([
     ["varias", el18(27), null, "27", "nuevas desde el 19 de diciembre, de 12.345 en plazo", "2026-12-19"],

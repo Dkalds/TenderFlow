@@ -191,7 +191,7 @@ describe("lo recomendado", () => {
     ["el importe máximo", { importeMax: 50_000 }, ["BARATA", "OTRA"]],
     ["los dos importes", { importeMin: 20_000, importeMax: 60_000 }, ["OTRA"]],
     ["desde qué día se publicó", { publicadas: { desde: "2026-12-20", hasta: null } }, ["CARA", "OTRA"]],
-    ["hasta qué día se publicó", { publicadas: { desde: null, hasta: "2026-12-20" } }, ["BARATA", "CARA"]],
+    ["hasta qué día se publicó", { publicadas: { desde: null, hasta: "2026-12-20" } }, ["BARATA"]],
   ])("comprueba %s del ámbito, y lo que no trae el dato se queda fuera", (_filtro, ambito, esperadas) => {
     const radar = [
       enRadar("BARATA", { ccaa: "Madrid", importe: 10_000, fecha_publicacion: "2026-12-01" }),

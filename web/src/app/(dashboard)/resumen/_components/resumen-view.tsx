@@ -153,7 +153,7 @@ export function ResumenView() {
               <Mapa
                 plano={plano}
                 tramo={tramo}
-                descripcion={`${cuantas(mercado.total)} en los próximos 30 días. Cada curva es un día más y cada punto, ${cadaPunto}. Las que llevan nombre y las demás calientes del Radar se pueden elegir; los días se recorren con las flechas de la ficha.`}
+                descripcion={`${cuantas(mercado.total)} en los próximos 30 días. Cada curva es un día más y cada punto, ${cadaPunto}. Las que llevan marca se pueden elegir; los días se recorren con las flechas de la ficha.`}
                 filtro={filtroVigente}
                 seleccion={seleccion}
                 onSeleccionar={elegir}

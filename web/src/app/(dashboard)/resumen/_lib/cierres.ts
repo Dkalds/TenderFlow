@@ -153,7 +153,8 @@ export function paraTiDe(
       if (ccaas.length > 0 && !ccaas.includes(item.ccaa ?? "")) return [];
       if (importeMin != null && (item.importe == null || item.importe < importeMin)) return [];
       if (importeMax != null && (item.importe == null || item.importe > importeMax)) return [];
-      const publicada = item.fecha_publicacion?.slice(0, 10);
+      // Como texto, igual que la API: así el mapa y «Para ti» cuentan las mismas.
+      const publicada = item.fecha_publicacion;
       if (publicadas.desde && (!publicada || publicada < publicadas.desde)) return [];
       if (publicadas.hasta && (!publicada || publicada > publicadas.hasta)) return [];
       return [

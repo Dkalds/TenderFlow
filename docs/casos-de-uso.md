@@ -1059,8 +1059,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Los filtros del ámbito acotan el mapa. Lo suyo sigue siendo suyo con ellos puestos.
 - Debajo, cuatro puertas con su cifra: Agenda, Radar, Oportunidades y Licitaciones. A
   una cuenta nueva, en su lugar, los primeros pasos (CU-34).
-- La de Licitaciones dice cuántas hay nuevas y desde qué día, y abre esas mismas; si no
-  hay ninguna, todas las que están en plazo.
+- La de Licitaciones dice cuántas hay nuevas y desde qué día, y abre la lista desde ese
+  día, ya sin las que hayan cerrado hoy; si no hay ninguna, todas las que están en plazo.
 
 ### CU-52 — Saber a cuántos concursos llega tu empresa
 

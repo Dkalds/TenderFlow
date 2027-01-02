@@ -116,10 +116,6 @@ export function planificar({
       altura: ancha ? 0.82 : 0.86,
     });
   }
-  // Las que van sin nombre, al final y entre los puntos de su día: no le quitan el sitio a ningún rótulo.
-  for (const { id, dias, sinNombre } of marcas) {
-    if (sinNombre) porColocar.push({ id, dias, altura: ancha ? 0.56 : 0.45, esCierre: true });
-  }
 
   const cierres = new Map(dias.map(({ dia, count }) => [dia, count]));
   const { rumbo, ...colocacion } = colocar({
@@ -128,6 +124,7 @@ export function planificar({
     alto,
     ocupado: cajas,
     marcas: porColocar,
+    sueltas: marcas.filter(({ sinNombre }) => sinNombre),
     cierres,
     contar,
   });

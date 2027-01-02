@@ -190,9 +190,11 @@ export function useCosta() {
       {
         destino: "Licitaciones",
         href: "/detalle",
-        puerta: mercado
-          ? puertaLicitaciones(mercado.kpis.en_plazo, hoy, hidratado ? novedades.data : undefined, rango.desde)
-          : null,
+        // Las nuevas son su cifra: se espera a saberlas, y solo si fallan dice el total.
+        puerta:
+          hidratado && mercado && !novedades.isPending
+            ? puertaLicitaciones(mercado.kpis.en_plazo, hoy, novedades.data, rango.desde)
+            : null,
         falla: cierres.isError,
       },
     ],

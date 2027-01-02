@@ -448,7 +448,8 @@ conservan su scroll interno.
 - **El Resumen es un mapa** (`resumen/_components/resumen-view.tsx`): la orilla es
   hoy, cada curva un día más y cada punto una licitación en plazo. Lo del Radar va en
   su cota: las tres primeras con nombre y puntuación, y las demás calientes con la
-  figura del filtro, sin rótulo. Encima, un
+  figura del filtro, sin rótulo. Estas no cambian lo que vale un punto: en un
+  teléfono, la que no cabe se queda contada en los de su día. Encima, un
   titular con un botón, el filtro que hace de leyenda y la ficha de lo elegido;
   debajo, cuatro puertas (Agenda, Radar, Oportunidades y Licitaciones), y los
   primeros pasos de una cuenta que empieza, que ocupan el sitio de las puertas
