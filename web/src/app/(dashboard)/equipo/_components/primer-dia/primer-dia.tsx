@@ -13,7 +13,7 @@ import { MARCO } from "@/components/layout/marco";
 import type { Organization } from "@/hooks/use-organization";
 import { useSession } from "@/lib/auth";
 import { llevarA } from "@/lib/llevar-a";
-import { cn, formatCompactCurrency } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { type EnMarcha, type Paso, type PrimerDiaEnCurso, usePrimerDia } from "../../_hooks/use-primer-dia";
 import { titularDeAlcance } from "../../_lib/alcance";
 import { contarInvitadas } from "../../_lib/correos";
@@ -113,13 +113,13 @@ export function PrimerDia({
 }
 
 function titularDe(dia: PrimerDiaEnCurso): React.ComponentProps<typeof FraseBanda> {
-  const { paso, empresa, invitadas, alcance, nif } = dia;
+  const { paso, propuesta, invitadas, alcance, nif } = dia;
   if (paso === "nif")
     return { primera: "¿Cuál es el NIF de tu empresa?", segunda: "Con eso montamos casi todo.", espera: true };
-  if (paso === "empresa" && empresa)
+  if (paso === "empresa" && propuesta)
     return {
       primera: "¿Es esta tu empresa?",
-      segunda: loGanado(empresa.n_adjudicaciones, formatCompactCurrency(empresa.importe_total)),
+      segunda: loGanado(propuesta.contratos, propuesta.importe_adjudicado),
       espera: true,
     };
   if (paso === "nombre")

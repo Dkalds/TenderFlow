@@ -1,13 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { useAdjudicacionesEmpresa } from "@/hooks/use-empresa-competencia";
 import { type Organization, useCreateOrganization } from "@/hooks/use-organization";
-import { useEmpresasList } from "../../competencia/_hooks/use-maestro";
+import { usePropuestaPorNif } from "../../mi-perfil/_hooks/use-propuesta";
 import { ponerAncla } from "../_lib/ancla";
-import { nifLimpio, TOPE_CONTRATOS } from "../_lib/primer-dia";
 import type { Invitadas } from "./use-invitations";
-import { construirPropuestaEmpresa, type PropuestaImportacion, useImportarEmpresa } from "./use-importar-empresa";
+import { deLaPropuesta, type PropuestaImportacion, useImportarEmpresa } from "./use-importar-empresa";
 import { useAlcance } from "./use-organization-capacidad";
 
 export type Paso = "nif" | "empresa" | "nombre" | "equipo" | "hecho";
@@ -46,22 +44,8 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
   const cambiar = (nuevo: Partial<Estado>) => setEstado((antes) => ({ ...antes, ...nuevo }));
   const { nif, sinContratos, ocupada, creada, porTraer, invitadas } = estado;
 
-  const busqueda = useEmpresasList({
-    search: nif ?? "",
-    page: 0,
-    sort: "contratos",
-    order: "desc",
-    enabled: nif !== null,
-  });
-  const buscando = nif !== null && (busqueda.isPending || busqueda.isPlaceholderData);
-  const empresa =
-    nif && !buscando
-      ? busqueda.data?.items.find(({ nif_canonico }) => nifLimpio(nif_canonico ?? "") === nif)
-      : undefined;
-  const historial = useAdjudicacionesEmpresa(empresa?.empresa_id ?? 0, `limit=${TOPE_CONTRATOS}&sort=fecha_desc`, {
-    enabled: empresa !== undefined,
-  });
-  const contratos = empresa && !historial.isPlaceholderData ? historial.data : undefined;
+  const busqueda = usePropuestaPorNif(nif);
+  const propuesta = busqueda.data ?? null;
   const alcance = useAlcance(ocupada ? null : creada);
   const crear = useCreateOrganization();
   const importar = useImportarEmpresa();
@@ -73,9 +57,9 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
         : "equipo"
       : sinContratos
         ? "nombre"
-        : empresa
+        : propuesta
           ? "empresa"
-          : nif && !buscando && !busqueda.isLoadingError
+          : busqueda.data === null
             ? "nombre"
             : "nif";
 
@@ -109,9 +93,7 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
     cambiar({ creada: id });
     // Ya existe: recargar aquí no puede volver a ofrecer crearla.
     ponerAncla("");
-    const suyo = empresa
-      ? construirPropuestaEmpresa(empresa, contratos?.items ?? [])
-      : { nif, razon_social: nombre, tecnologias: [], referencias: [] };
+    const suyo = propuesta ? deLaPropuesta(propuesta) : { nif, razon_social: nombre, tecnologias: [], referencias: [] };
     const entro = suyo.nif === null || (await traer(id, suyo));
     setEstado((antes) => (antes.creada === id ? { ...antes, ocupada: false, porTraer: entro ? null : suyo } : antes));
   };
@@ -119,12 +101,10 @@ export function usePrimerDia(organizacion: Organization, onMarcha: (nueva: EnMar
   return {
     paso,
     nif,
-    empresa,
-    contratos,
-    historial,
+    propuesta,
     alcance,
-    buscando,
-    noSePudoBuscar: nif !== null && busqueda.isLoadingError,
+    buscando: nif !== null && busqueda.isPending,
+    noSePudoBuscar: busqueda.isError,
     ocupada,
     creada,
     invitadas,

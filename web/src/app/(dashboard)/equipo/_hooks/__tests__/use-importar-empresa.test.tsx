@@ -3,16 +3,15 @@
  * empresa escribe con endpoints que reemplazan listas enteras, así que lo que
  * se fija es que lo que la organización ya tenía sigue en el cuerpo del PUT.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import type { Schemas } from "@/lib/api-types";
 import { organizationKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
 import { escrituras, servir } from "@/test/respuesta-api";
-import type { EmpresaRow } from "../../../competencia/_hooks/use-maestro";
-import { construirPropuestaEmpresa, useImportarEmpresa, type PropuestaImportacion } from "../use-importar-empresa";
+import { propuesta } from "../../__tests__/propuesta";
+import { deLaPropuesta, useImportarEmpresa, type PropuestaImportacion } from "../use-importar-empresa";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/hooks/use-organization", () => ({ useActiveOrganizationId: () => 7 }));
@@ -120,48 +119,13 @@ describe("useImportarEmpresa", () => {
   });
 });
 
-describe("construirPropuestaEmpresa", () => {
-  type Adjudicacion = Schemas["CompetitiveCompanyAwardDTO"];
-
-  // Solo el reloj: «los tres últimos años» se cuentan desde hoy.
-  beforeEach(() => void vi.useFakeTimers({ now: new Date("2026-06-15T12:00:00Z"), toFake: ["Date"] }));
-
-  function adjudicacion(id: string, fecha: string | null): Adjudicacion {
-    return {
-      licitacion_id: id,
-      fecha_adjudicacion: fecha,
-      organo_contratacion: "AEAT",
-      importe_adjudicado: 90_000,
-      tecnologia: "SAP,ORACLE",
-      cpv: "72000000",
-      ccaa: "Madrid",
-    };
-  }
-
-  it("propone como referencia lo adjudicado en los últimos tres años, una vez por expediente", () => {
-    const empresa = { nif_canonico: " B12345678 ", nombre_canonico: "ACME SL" } as EmpresaRow;
-    const propuesta = construirPropuestaEmpresa(empresa, [
-      adjudicacion("RECIENTE", "2026-02-01"),
-      adjudicacion("RECIENTE", "2026-02-01"),
-      adjudicacion("JUSTA", "2023-01-10"),
-      adjudicacion("VIEJA", "2022-12-31"),
-      adjudicacion("SIN-FECHA", null),
-    ]);
-
-    expect(propuesta).toEqual({
-      nif: "B12345678", // pragma: allowlist secret
-      razon_social: "ACME SL",
-      tecnologias: ["SAP", "ORACLE"],
-      referencias: [
-        { organo: "AEAT", importe_eur: 90_000, anio: 2026, tecnologia: "SAP", expediente_id: "RECIENTE" },
-        { organo: "AEAT", importe_eur: 90_000, anio: 2023, tecnologia: "SAP", expediente_id: "JUSTA" },
-      ],
-    });
-  });
-
-  it("propone todas sus tecnologías, también pasada la quinta", () => {
-    const siete = ["SAP", "ORACLE", "CRM", "ERP", "GIS", "IBM", "SAGE"];
-    const contratos = siete.map((tecnologia) => ({ ...adjudicacion(tecnologia, "2026-02-01"), tecnologia }));
-    expect(construirPropuestaEmpresa({} as EmpresaRow, contratos).tecnologias).toEqual(siete);
+it("de la propuesta lleva todas sus tecnologías, y ni comunidades ni CPV", () => {
+  const siete = ["SAP", "ORACLE", "CRM", "ERP", "GIS", "IBM", "SAGE"];
+  const de = propuesta({ tecnologias: siete.map((tecnologia) => ({ tecnologia, contratos: 1 })) });
+  expect(deLaPropuesta(de)).toEqual({
+    nif: de.nif,
+    razon_social: "ACME SERVICIOS SL",
+    tecnologias: siete,
+    referencias: de.referencias,
   });
 });

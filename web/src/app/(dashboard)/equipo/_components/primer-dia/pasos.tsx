@@ -2,14 +2,11 @@
 
 /** Lo que pide la ficha blanca de El primer día en cada paso. */
 import * as React from "react";
-import { PanelError } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/lib/auth";
-import { medidas } from "@/lib/medidas";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { useFormCorreos } from "../../_hooks/use-form-correos";
 import type { Invitadas } from "../../_hooks/use-invitations";
 import type { PrimerDiaEnCurso } from "../../_hooks/use-primer-dia";
@@ -19,8 +16,6 @@ import { CampoCorreos } from "../personas/campo-correos";
 import { ENLACE } from "../personas/ficha-persona";
 
 const ALTO = "h-11 w-full";
-/** Los que se enseñan para reconocerse; importar, se importan todos. */
-const SE_ENSENAN = 4;
 
 export function PasoNif({ dia }: { dia: PrimerDiaEnCurso }) {
   const [texto, setTexto] = React.useState(dia.escrito);
@@ -71,59 +66,20 @@ export function PasoNif({ dia }: { dia: PrimerDiaEnCurso }) {
 }
 
 export function PasoEmpresa({ dia }: { dia: PrimerDiaEnCurso }) {
-  const { empresa, historial, contratos } = dia;
-  const ultimos = contratos?.items?.slice(0, SE_ENSENAN) ?? [];
-  const mayor = Math.max(1, ...ultimos.map(({ importe_adjudicado }) => importe_adjudicado ?? 0));
-  if (!empresa) return null;
+  const { propuesta } = dia;
+  if (!propuesta) return null;
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="font-display text-tf-title font-semibold text-balance">{empresa.nombre_canonico}</h3>
-        <p className="text-tf-body text-muted-foreground tf-tnum">{empresa.nif_canonico}</p>
+        <h3 className="font-display text-tf-title font-semibold text-balance">{propuesta.empresa}</h3>
+        <p className="text-tf-body text-muted-foreground tf-tnum">{propuesta.nif}</p>
       </div>
-      {historial.isLoadingError ? (
-        <PanelError
-          variant="inline"
-          title="No se pudieron cargar sus contratos"
-          error={historial.error}
-          onRetry={() => void historial.refetch()}
-        />
-      ) : !contratos ? (
-        <Skeleton className="h-44 w-full rounded-md" />
-      ) : ultimos.length ? (
-        <section aria-labelledby="ultimos-contratos" className="space-y-2">
-          <h4 id="ultimos-contratos" className="text-tf-body font-semibold">
-            {/* El titular los cuenta todos; esta lista, solo los de tecnología. */}
-            {contratos.total > ultimos.length ? "Lo último que ha ganado" : "Lo que ha ganado"} en tecnología
-          </h4>
-          <ul className="text-tf-body space-y-2">
-            {ultimos.map(({ licitacion_id, organo_contratacion, titulo, importe_adjudicado }, i) => (
-              // Un mismo expediente puede traer varios lotes suyos.
-              <li key={`${licitacion_id}:${i}`} className="space-y-1">
-                <span className="flex justify-between gap-3">
-                  <span className="truncate">{organo_contratacion ?? titulo ?? licitacion_id}</span>{" "}
-                  <span className="tf-tnum flex-none">
-                    {importe_adjudicado == null ? "sin importe" : formatCurrency(importe_adjudicado)}
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  ref={medidas({ width: `${((importe_adjudicado ?? 0) / mayor) * 100}%` })}
-                  className="bg-estrato-3 dark:bg-primary-ramp-3 block h-2 rounded-sm"
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
       <Nombrar
         dia={dia}
-        nombre={empresa.nombre_canonico}
+        nombre={propuesta.empresa}
         etiqueta="Así se llamará tu equipo"
         si="Sí, es mi empresa"
         no="No es"
-        // Sin sus contratos se crearía sin ámbito ni referencias. Si no llegan, se puede seguir igual.
-        espera={!contratos && !historial.isLoadingError}
       />
     </div>
   );
@@ -140,14 +96,12 @@ function Nombrar({
   etiqueta,
   si,
   no,
-  espera = false,
 }: {
   dia: PrimerDiaEnCurso;
   nombre: string;
   etiqueta: string;
   si: string;
   no: string;
-  espera?: boolean;
 }) {
   const [nombre, setNombre] = React.useState(deEntrada);
   return (
@@ -169,7 +123,7 @@ function Nombrar({
         />
       </Field>
       <div className="flex gap-2">
-        <Button type="submit" className="h-11 flex-1" disabled={!nombre.trim() || espera || dia.ocupada}>
+        <Button type="submit" className="h-11 flex-1" disabled={!nombre.trim() || dia.ocupada}>
           {dia.ocupada ? "Creando tu equipo…" : si}
         </Button>
         <Button type="button" variant="outline" className="h-11" disabled={dia.ocupada} onClick={dia.volver}>

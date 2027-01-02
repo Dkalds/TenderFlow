@@ -6,11 +6,7 @@ import { apiMutate, fetchWithAuth } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { organizationKeys, perfilKeys, pursuitKeys, radarKeys, watchlistKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
-import type { EmpresaRow } from "../../competencia/_hooks/use-maestro";
 import { claveReferencia } from "../_lib/borrador";
-import { torresDe } from "../_lib/primer-dia";
-
-type Adjudicacion = Schemas["CompetitiveCompanyAwardDTO"];
 
 export interface PropuestaImportacion {
   nif: string | null;
@@ -23,34 +19,18 @@ export interface PropuestaImportacion {
 /** Las que admite el ámbito de una organización (`OrganizationSettings`). */
 const TOPE_TECNOLOGIAS = 30;
 
-/** Construye la propuesta de perfil desde el histórico real de adjudicaciones. Pura. */
-export function construirPropuestaEmpresa(empresa: EmpresaRow, historial: Adjudicacion[]): PropuestaImportacion {
-  const anioActual = new Date().getUTCFullYear();
-  const vistos = new Set<string>();
-  const referencias: PropuestaImportacion["referencias"] = [];
-  for (const fila of historial) {
-    const anio = fila.fecha_adjudicacion ? Number.parseInt(fila.fecha_adjudicacion.slice(0, 4), 10) : Number.NaN;
-    if (!Number.isFinite(anio) || anio < anioActual - 3 || anio > anioActual) continue;
-    const organo = fila.organo_contratacion?.trim();
-    if (!organo) continue;
-    const clave = fila.licitacion_id || `${organo}:${anio}`;
-    if (vistos.has(clave)) continue;
-    vistos.add(clave);
-    referencias.push({
-      organo,
-      importe_eur: fila.importe_adjudicado ?? null,
-      anio,
-      tecnologia: fila.tecnologia?.split(",")[0]?.trim() || null,
-      expediente_id: fila.licitacion_id ?? null,
-    });
-  }
-  return {
-    nif: empresa.nif_canonico?.trim() || null,
-    razon_social: empresa.nombre_canonico,
-    tecnologias: torresDe(historial).map(({ tecnologia }) => tecnologia),
-    referencias: referencias.slice(0, 20),
-  };
-}
+/** De lo que propone el servidor, lo que se guarda en la organización. */
+export const deLaPropuesta = ({
+  nif,
+  empresa,
+  tecnologias,
+  referencias,
+}: Schemas["PropuestaDePerfil"]): PropuestaImportacion => ({
+  nif,
+  razon_social: empresa,
+  tecnologias: tecnologias.map(({ tecnologia }) => tecnologia),
+  referencias,
+});
 
 /**
  * Importación en un clic confirmado desde el histórico de una empresa del maestro.
