@@ -20,6 +20,7 @@ import { etiquetaEtapa } from "@/lib/pipeline-ponderado";
 import { cn, formatNumber } from "@/lib/utils";
 import { dinero } from "../../_lib/cumbre";
 import { BOTON_TINTA, ENLACE_CAPA, Muestra } from "./capa";
+import { MesAMes } from "./mes-a-mes";
 
 type Cuadro = Schemas["CuadroDireccion"];
 type Etapa = Schemas["ProbabilidadEtapa"];
@@ -168,21 +169,24 @@ export function Previsto({ cuadro }: { cuadro: Cuadro }) {
   const etapas = cuadro.probabilidades_etapa ?? [];
   const mayor = Math.max(...etapas.flatMap((etapa) => [etapa.usada, etapa.observada ?? 0]), 1);
   return (
-    <div className="grid gap-x-14 gap-y-7 xl:grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)]">
-      <div>
-        <h3 id="detalle-etapas" className="text-tf-body mb-3 font-semibold">
-          De cada 100 que pasan por la etapa, cuántas ganas
-        </h3>
-        <ul
-          aria-labelledby="detalle-etapas"
-          className="text-tf-body grid gap-x-1 gap-y-3 md:auto-cols-fr md:grid-flow-col"
-        >
-          {etapas.map((etapa) => (
-            <BarraEtapa key={etapa.etapa} etapa={etapa} mayor={mayor} />
-          ))}
-        </ul>
+    <>
+      <div className="grid gap-x-14 gap-y-7 xl:grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)]">
+        <div>
+          <h3 id="detalle-etapas" className="text-tf-body mb-3 font-semibold">
+            De cada 100 que pasan por la etapa, cuántas ganas
+          </h3>
+          <ul
+            aria-labelledby="detalle-etapas"
+            className="text-tf-body grid gap-x-1 gap-y-3 md:auto-cols-fr md:grid-flow-col"
+          >
+            {etapas.map((etapa) => (
+              <BarraEtapa key={etapa.etapa} etapa={etapa} mayor={mayor} />
+            ))}
+          </ul>
+        </div>
+        {cuadro.cumbre && cuadro.objetivo ? <FinDeAnio cumbre={cuadro.cumbre} objetivo={cuadro.objetivo} /> : null}
       </div>
-      {cuadro.cumbre && cuadro.objetivo ? <FinDeAnio cumbre={cuadro.cumbre} objetivo={cuadro.objetivo} /> : null}
-    </div>
+      <MesAMes cuadro={cuadro} />
+    </>
   );
 }

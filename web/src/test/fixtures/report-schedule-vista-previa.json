@@ -8,5 +8,11 @@
   "importe_ganado": 0,
   "perdidas": 0,
   "desiertas": 0,
+  "presentadas_sin_resultado": 3,
+  "anio": 2027,
+  "objetivo_eur": 900000,
+  "ganado_anio_eur": 210000,
+  "ganadas_sin_importe": 0,
+  "fin_previsto_eur": 640000,
   "vacio": false
 }

@@ -13,7 +13,7 @@ export type Cumbre = Schemas["CumbreAnual"];
 export type Contrato = Schemas["ContratoCumbre"];
 type Objetivo = Schemas["ObjetivoAnual"];
 
-const MESES = [
+export const MESES = [
   "enero",
   "febrero",
   "marzo",
@@ -210,6 +210,10 @@ export function sinOfertasQueDibujar(sinImporte: number): string {
   if (sinImporte === 1) return "Una oferta espera resultado y no tiene importe.";
   return `${mayuscula(enPalabras(sinImporte))} ofertas esperan resultado y no tienen importe.`;
 }
+
+/** Lo ganado que no está en la cifra porque nadie apuntó su importe. */
+export const ganadasSinImporte = (n: number): string =>
+  n === 1 ? "1 ganada no tiene importe y no suma." : `${formatNumber(n)} ganadas no tienen importe y no suman.`;
 
 /**
  * La frase bajo la cifra: cuánto era, cómo va frente a hace un año y en qué

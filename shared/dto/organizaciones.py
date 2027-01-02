@@ -309,8 +309,27 @@ class VistaInformeOut(BaseModel):
     importe_ganado: float = Field(ge=0)
     perdidas: int = Field(ge=0)
     desiertas: int = Field(ge=0)
+    #: Presentadas que nadie ha cerrado todavía, de cualquier fecha.
+    presentadas_sin_resultado: int = Field(ge=0)
+    #: El año natural en curso, frente al objetivo de la organización si lo tiene.
+    anio: int
+    objetivo_eur: float | None = Field(default=None, gt=0)
+    ganado_anio_eur: float = Field(ge=0)
+    #: Ganadas del año sin importe apuntado: no están en ``ganado_anio_eur``.
+    ganadas_sin_importe: int = Field(ge=0)
+    #: Lo ganado más lo previsto hasta diciembre. ``None`` si el correo no lo dice.
+    fin_previsto_eur: float | None = Field(default=None, ge=0)
     #: Sin nada que contar: esa semana no se envía.
     vacio: bool
+
+
+class OrganizationSettingsIn(OrganizationSettings):
+    """Lo que se cambia, y de qué año es el objetivo."""
+
+    #: De qué año es ``objetivo_anual_eur``: este o el pasado. Sin él, el que corre.
+    #: Va en el cuerpo para que una API que no lo conozca lo rechace: en la query lo
+    #: ignoraría, y corregir el año pasado cambiaría el objetivo de este.
+    objetivo_anio: int | None = Field(default=None, ge=1)
 
 
 class OrganizationSettingsOut(OrganizationSettings):

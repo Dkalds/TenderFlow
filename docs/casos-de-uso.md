@@ -544,7 +544,10 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   lo previsto. Marca una oferta presentada y ve cuánto le faltaría si la gana. Si
   ganando como hasta ahora no llega, ve cuánto más tiene que presentar.
 - Pasa al año anterior y lo ve cerrado: lo ganado, y si cumplió el objetivo que
-  tenía entonces. Cambiar el objetivo de un año no toca el de los anteriores.
+  tenía entonces. Lo corrige, o lo pone si nunca lo fijó. Cambiar el objetivo de
+  un año no toca el de los demás.
+- Al final ve cuántos contratos se le acaban antes de seis meses, por cuánto, y
+  cuántos no tienen la renovación preparada, y pasa a ellos.
 - Debajo, cuánto, dónde y por qué no gana en el periodo, sin contar como pérdida
   lo que no ganó nadie. Cada fila abre su pregunta en **Detalle**.
 - El primer día elige el objetivo a partir de lo que su NIF ganó el año pasado,
@@ -554,8 +557,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - **Detalle** responde seis preguntas, una abierta cada vez y con su enlace: si
   el previsto es fiable, dónde gana, por qué no salen, si acierta el Radar, cuánto
   cuesta ofertar y qué pasó con cada cierre. Decide si el previsto usa las
-  probabilidades de su histórico, y puede deshacerlo. De un motivo de pérdida pasa
-  a los cierres que lo sostienen, y de cada cierre a su oportunidad.
+  probabilidades de su histórico, y puede deshacerlo. Ve también lo que decía el
+  previsto cada mes, frente a cómo acabó el año. De un motivo de pérdida pasa a
+  los cierres que lo sostienen, y de cada cierre a su oportunidad.
 - El gasto en preventa se reparte según cómo acabó cada oferta y dice a cuántas
   les falta el coste. El margen solo cuenta los contratos con importe y coste de
   ejecución conocidos.
@@ -569,6 +573,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   nadie ha puesto sus horas.
 - Se lleva el cuadro en CSV, con el margen y el saldo ponderados y los cierres uno
   a uno. Distingue datos ausentes de ceros registrados.
+- Si programa el informe semanal en Equipo, el correo dice también cómo va el año
+  frente al objetivo y cuántas presentadas siguen sin resultado.
 - La actividad reciente está en Equipo › Actividad.
 
 ### CU-25 — Proteger mi cuenta con la verificación en dos pasos
@@ -1341,7 +1347,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-21** Descubrir el producto en la web pública | — | [seo.spec.ts](../web/e2e/seo.spec.ts) | — |
 | **CU-22** Leer el pliego con la cita delante | [test_escenario_pliego_rectificado.py](../tests/test_escenario_pliego_rectificado.py) | [pagina-cita.spec.ts](../web/e2e/pagina-cita.spec.ts) | — |
 | **CU-23** Preguntar al Investigador en lenguaje natural | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x2) | [recorrido-investigador.spec.ts](../web/e2e/recorrido-investigador.spec.ts) (x3) | [dibujos.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/dibujos.test.tsx)<br>[pasos.test.ts](../web/src/app/(dashboard)/investigador/__tests__/pasos.test.ts)<br>[preguntas-componentes.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/preguntas-componentes.test.tsx)<br>[use-preguntas.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/use-preguntas.test.tsx) |
-| **CU-24** Ver el trabajo del equipo desde Dirección | [test_escenario_capacidad.py](../tests/test_escenario_capacidad.py)<br>[test_escenario_documentos_oferta.py](../tests/test_escenario_documentos_oferta.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) (x2) | [recorrido-direccion.spec.ts](../web/e2e/recorrido-direccion.spec.ts) | [test_pursuits_filtros_tablero.py](../tests/test_pursuits_filtros_tablero.py) (x2)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[use-cuadro-direccion.test.tsx](../web/src/app/(dashboard)/direccion/_hooks/__tests__/use-cuadro-direccion.test.tsx) |
+| **CU-24** Ver el trabajo del equipo desde Dirección | [test_escenario_capacidad.py](../tests/test_escenario_capacidad.py)<br>[test_escenario_documentos_oferta.py](../tests/test_escenario_documentos_oferta.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) (x3) | [recorrido-direccion.spec.ts](../web/e2e/recorrido-direccion.spec.ts) | [test_informes_programados.py](../tests/test_informes_programados.py)<br>[test_pursuits_filtros_tablero.py](../tests/test_pursuits_filtros_tablero.py) (x2)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[use-cuadro-direccion.test.tsx](../web/src/app/(dashboard)/direccion/_hooks/__tests__/use-cuadro-direccion.test.tsx) |
 | **CU-25** Proteger mi cuenta con la verificación en dos pasos | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | [recorrido-segundo-paso.spec.ts](../web/e2e/recorrido-segundo-paso.spec.ts) | [segundo-paso.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/segundo-paso.test.tsx) |
 | **CU-26** Salir, traspasar o borrar una organización | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | [recorrido-organizacion.spec.ts](../web/e2e/recorrido-organizacion.spec.ts) | [ciclo-organizacion.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/ciclo-organizacion.test.tsx) |
 | **CU-27** Guardar la propuesta del equipo en la oportunidad | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py) (x2) | [recorrido-adjuntos.spec.ts](../web/e2e/recorrido-adjuntos.spec.ts) | [adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx) |

@@ -110,6 +110,7 @@ _NO_IDENTIFICAN: dict[str, str] = {
     "PUT /api/v1/organizations/{organization_id}/capabilities expediente_id": (
         "texto de una referencia propia"
     ),
+    "PUT /api/v1/organizations/{organization_id}/settings objetivo_anio": "un año",
     "PUT /api/v1/organizations/{organization_id}/settings probabilidades_etapa": "porcentajes",
     "PUT /api/v1/pursuits/{pursuit_id}/kit/control revision": "versión del control",
     "PUT /api/v1/watchlist/rules/{rule_id}/equipo ultimo_aviso": (
