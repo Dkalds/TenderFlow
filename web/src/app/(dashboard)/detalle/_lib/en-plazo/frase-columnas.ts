@@ -124,18 +124,18 @@ export function leerColumnas(comer: Comer, filtros: Filtros, plazo: Plazo): Filt
     acotar("duracion", !niega && numero(a) > 0 && [enMeses(a, unidad), enMeses(b, unidad)]),
   );
   const PCT = `(?:un |el )?${NUMERO} ?(?:%|por ciento)`;
-  const baja = (cual = plazo === "abiertas" ? " esperada" : " real"): Magnitud =>
+  const CUAL = "(?:( esperada| estimada| real)(?: central)?)?";
+  const baja = (cual = plazo === "abiertas" ? " estimada" : " real"): Magnitud =>
     cual === " real" ? "baja_real" : "baja";
   for (const conLimite of LIMITES) {
     comer(`${DURA}${conLimite}${NUMERO} ${MESES}${COLA}(?: de duracion)?`, (niega, limite, n, unidad, cola) =>
       // Las hay de 24,5 meses: «más de 2 años» empieza justo después de los 24.
       acotar("duracion", tramoDe(enMeses(n, unidad), { niega, limite, cola }, 0.01)),
     );
-    comer(
-      `(?:con |de )?(?:una )?bajas?( esperada| real)?(?: del?)? ${conLimite}${PCT}${COLA}`,
-      (niega, cual, limite, n, cola) => acotar(baja(cual), tramoDe(numero(n), { niega, limite, cola })),
+    comer(`(?:con |de )?(?:una )?bajas?${CUAL}(?: del?)? ${conLimite}${PCT}${COLA}`, (niega, cual, limite, n, cola) =>
+      acotar(baja(cual), tramoDe(numero(n), { niega, limite, cola })),
     );
-    comer(`(?:con )?${conLimite}${PCT}${COLA} de baja( esperada| real)?`, (niega, limite, n, cola, cual) =>
+    comer(`(?:con )?${conLimite}${PCT}${COLA} de baja${CUAL}`, (niega, limite, n, cola, cual) =>
       acotar(baja(cual), tramoDe(numero(n), { niega, limite, cola })),
     );
   }
