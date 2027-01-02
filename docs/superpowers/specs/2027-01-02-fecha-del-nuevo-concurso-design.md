@@ -192,4 +192,7 @@ Precisadas al construirlo:
 11. **Pasado el margen se dice «no consta todavía»**, no que no haya salido: un concurso
     con otro título no se reconoce.
 12. La tabla vale siete días, no las doce horas de los demás precálculos. Sin ella, los
-    contratos en prórroga saldrían de la Agenda y de las cifras de Cartera.
+    contratos en prórroga saldrían de la Agenda y de las cifras de Cartera. Eso cubre una
+    ingesta parada; si falla solo este cálculo, no hay tabla hasta la pasada siguiente.
+13. Si el concurso siguiente es un sistema dinámico y su plazo ya pasó, se enlaza sin
+    fecha: se entra mientras dura.

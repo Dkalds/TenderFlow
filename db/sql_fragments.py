@@ -351,7 +351,8 @@ def en_prorroga_sql(dia: str = "CURRENT_DATE") -> str:
     WHERE vida.fin < {dia} AND vida.meses BETWEEN 6 AND 60 AND vida.cociente <= 6
       AND round((queda.meses / vida.meses)::numeric, 2) >= 0.15
       AND queda.meses * 30.4375 >= {dia} - vida.fin AND vida.sistema = 'ninguno'
-      AND vida.titulo !~* '\\m(sda|cbam)\\M|sistema din[aáÁ]mico|acuerdo marco|\\mcontratos? (basado|derivado)'
+      AND {fold_expr("vida.titulo")}
+          !~ '\\m(sda|cbam)\\M|sistema dinamico|acuerdo marco|\\mcontratos? (basado|derivado)'
 ))
 """
 

@@ -87,6 +87,12 @@ _PUBLICADO: dict[str, dict[str, Any]] = {
     "sin-sistema": {"sistema_contratacion": "ninguno"},
     "titulo-marco": {"titulo": "ACUERDO MARCO de soporte"},
     "titulo-sda": {"titulo": "Soporte en el SISTEMA DINÁMICO de adquisición"},
+    "titulo-sda-catalan": {"titulo": "Suport del SISTEMA DINÀMICO de adquisición"},
+    # Empezó un año más tarde de lo que dice su duración, y el importe no cuenta prórroga.
+    "acaba-antes": {
+        "valor_estimado": 100_000.0,
+        "fecha_inicio": (HOY - timedelta(days=10 + 365)).isoformat(),
+    },
     "titulo-basado": {"titulo": "Contrato basado en el lote 2"},
 }
 
