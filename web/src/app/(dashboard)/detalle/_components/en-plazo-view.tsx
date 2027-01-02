@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { PanelError } from "@/components/console/panel";
 import { FranjaFuentesParadas } from "@/components/layout/franja-fuentes-paradas";
-import { useAnnounceOnChange } from "@/components/live-region";
+import { useAnnounce, useAnnounceOnChange } from "@/components/live-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDataFreshness } from "@/hooks/use-data-freshness";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -61,6 +61,18 @@ function SaltarALaLista() {
       Saltar a la lista
     </button>
   );
+}
+
+/** Solo al marcar o desmarcar: si cambia porque se pasa a las cerradas, taparía cuántas hay. */
+function useAnunciarSeleccion(marcadas: ReadonlySet<string>, cuantas: number) {
+  const anunciar = useAnnounce();
+  const decirlo = useEffectEvent(() => anunciar(contar(cuantas, "seleccionada", "seleccionadas")));
+  const dichas = useRef(marcadas);
+  useEffect(() => {
+    if (dichas.current === marcadas) return;
+    dichas.current = marcadas;
+    decirlo();
+  }, [marcadas]);
 }
 
 /**
@@ -139,7 +151,7 @@ export function EnPlazoView() {
 
   const sinCuenta = mesa.cargando || mesa.buscando || mesa.error != null || mesa.volverABuscar != null;
   useAnnounceOnChange(sinCuenta ? null : contar(filtradas.length));
-  useAnnounceOnChange(contar(filasMarcadas.length, "seleccionada", "seleccionadas"));
+  useAnunciarSeleccion(marcadas, filasMarcadas.length);
   useBusquedaListado(estado, sinCuenta ? null : filtradas.length);
   // Si la lista de antes estaba vacía, mientras se busca no se puede decir que ninguna casa.
   const esperando = mesa.cargando || (mesa.buscando && filtradas.length === 0);

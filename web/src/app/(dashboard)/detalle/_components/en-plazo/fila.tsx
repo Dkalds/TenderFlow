@@ -134,6 +134,8 @@ export const FilaEnPlazo = memo(function FilaEnPlazo({
               prefetch={false}
               // La parada del tabulador es la fila.
               tabIndex={-1}
+              // Y el foco, también: Intro, Espacio y las flechas son suyos.
+              onFocus={(event) => event.currentTarget.closest("tr")?.focus({ preventScroll: true })}
               onClick={(event) => {
                 if (esDelNavegador(event)) event.stopPropagation();
                 else event.preventDefault();

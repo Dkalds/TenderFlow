@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bookmark, Check, ChevronDown, Columns3, Download, Plus, Redo2, Rows3, Undo2, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Segmented } from "@/components/console/panel";
@@ -123,12 +123,13 @@ function Mando({
   icono: Icono,
   nombre,
   menu,
-  conFicha,
   className,
   ...props
-}: React.ComponentProps<typeof Button> & { icono: LucideIcon; nombre: string; menu?: boolean; conFicha: boolean }) {
+}: React.ComponentProps<typeof Button> & { icono: LucideIcon; nombre: string; menu?: boolean }) {
+  const texto = useRef<HTMLSpanElement>(null);
+  const [aLaVista, setALaVista] = useState(false);
   return (
-    <Tooltip>
+    <Tooltip onOpenChange={(abre) => abre && setALaVista(texto.current!.offsetWidth > 1)}>
       <TooltipTrigger asChild>
         <Button
           variant="ghost"
@@ -137,14 +138,14 @@ function Mando({
           {...props}
         >
           <Icono aria-hidden="true" />
-          <span className="flex items-center gap-1.5 @max-5xl/banda:sr-only">
+          <span ref={texto} className="flex items-center gap-1.5 @max-5xl/banda:sr-only">
             {nombre}
             {menu && <ChevronDown aria-hidden="true" />}
           </span>
         </Button>
       </TooltipTrigger>
       {/* Con el nombre a la vista sobra. */}
-      <TooltipContent className={cn(!conFicha && "hidden")}>{nombre}</TooltipContent>
+      <TooltipContent className={cn(aLaVista && "hidden")}>{nombre}</TooltipContent>
     </Tooltip>
   );
 }
@@ -185,7 +186,6 @@ export function Banda({
           <Mando
             icono={Plus}
             nombre="Añadir filtro"
-            conFicha={conFicha}
             aria-haspopup="dialog"
             disabled={cargando}
             onClick={(event) => abrir(event.currentTarget, { tipo: "anadir" })}
@@ -194,7 +194,6 @@ export function Banda({
             <Mando
               icono={X}
               nombre="Quitar todos"
-              conFicha={conFicha}
               onClick={() => {
                 enfocarTitular();
                 filtrar(SIN_FILTROS);
@@ -208,7 +207,6 @@ export function Banda({
             icono={Rows3}
             nombre={estado.grupo ? `Por ${enFrase(estado.grupo)}` : "Agrupar"}
             menu
-            conFicha={conFicha}
             className="ml-auto"
             aria-haspopup="dialog"
             onClick={(event) => abrir(event.currentTarget, { tipo: "agrupar" })}
@@ -217,14 +215,12 @@ export function Banda({
             icono={Columns3}
             nombre="Columnas"
             menu
-            conFicha={conFicha}
             aria-haspopup="dialog"
             onClick={(event) => abrir(event.currentTarget, { tipo: "columnas" })}
           />
           <Mando
             icono={Download}
             nombre="Exportar"
-            conFicha={conFicha}
             aria-label="Exportar la lista"
             disabled={!cuantas || buscando || volverABuscar != null}
             onClick={onExportar}

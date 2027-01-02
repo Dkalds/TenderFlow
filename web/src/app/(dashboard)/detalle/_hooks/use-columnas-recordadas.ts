@@ -13,8 +13,13 @@ export const useColumnasRecordadas = create<ColumnasRecordadas>(() => ({}));
 export const cargarColumnas = () =>
   useColumnasRecordadas.setState(getJSON<ColumnasRecordadas>(CLAVE, {}), /* replace */ true);
 
-/** Con `null`, las de siempre: no hay nada que recordar. */
-export function recordarColumnas(plazo: Plazo, cols: string | null) {
-  useColumnasRecordadas.setState({ [plazo]: cols ?? undefined });
-  setJSON(CLAVE, useColumnasRecordadas.getState());
+/** Deja recordadas justo estas: lo que pide deshacer. */
+export function restaurarColumnas(recordadas: ColumnasRecordadas) {
+  if (recordadas === useColumnasRecordadas.getState()) return;
+  useColumnasRecordadas.setState(recordadas, /* replace */ true);
+  setJSON(CLAVE, recordadas);
 }
+
+/** Con `null`, las de siempre: no hay nada que recordar. */
+export const recordarColumnas = (plazo: Plazo, cols: string | null) =>
+  restaurarColumnas({ ...useColumnasRecordadas.getState(), [plazo]: cols ?? undefined });

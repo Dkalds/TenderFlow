@@ -27,6 +27,7 @@ const ANCHO_CON_FICHA: Partial<Record<Columna, string>> = {
   cierre: "w-32",
   publicacion: "w-32",
   score: "w-30",
+  estado: "w-32",
 };
 /** El ancho de una columna; lo que sobra es para «Licitación». */
 export const anchoDe = (columna: Columna, conFicha: boolean): string =>

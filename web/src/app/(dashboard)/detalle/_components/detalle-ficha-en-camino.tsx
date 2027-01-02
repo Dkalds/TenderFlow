@@ -1,5 +1,6 @@
 "use client";
 
+import { useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { PanelError, PanelLoading, StatCell, StatStrip } from "@/components/console/panel";
 import { FichaOrgano } from "@/components/ficha/ficha-cabecera";
@@ -26,8 +27,18 @@ export function DetalleFichaEnCamino({
   onReintentar: () => void;
   onClose: () => void;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  // Al llegar la ficha, o al reintentar, se quita lo que tenía el foco: pasa a lo que la sustituye.
+  useLayoutEffect(() => {
+    const suyo = panel.current!;
+    return () => {
+      if (!suyo.contains(document.activeElement)) return;
+      queueMicrotask(() => document.querySelector<HTMLElement>('[aria-label="Cerrar ficha"]')?.focus());
+    };
+  }, []);
   return (
     <aside
+      ref={panel}
       aria-label="Ficha de la licitación"
       aria-busy={!error}
       className="bg-card flex min-h-0 min-w-0 flex-1 flex-col"

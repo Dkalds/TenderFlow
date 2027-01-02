@@ -60,6 +60,33 @@ export interface Trozo extends Puesto {
   texto: string;
 }
 
+/** Lo que mide un texto a 20 px de letra, tirando por lo alto: hace falta antes de pintarlo. */
+const medida = (texto: string) =>
+  [...texto].reduce((suma, c) => suma + (/[mw]/i.test(c) ? 21 : c === c.toLowerCase() ? 11 : 16), 0);
+/** Los huecos y la «×» de un trozo. */
+const ADORNOS = 42;
+/** «y 12 más», detrás de los que caben. */
+const RESTO = 72;
+
+/**
+ * Cuántos trozos caben en dos líneas de `ancho` píxeles detrás de `inicio`: cada uno salta de
+ * línea entero, y si no cabe en una se recorta. Uno cabe siempre.
+ */
+export function trozosQueCaben(lista: readonly Trozo[], inicio: string, ancho: number): number {
+  let linea = 1;
+  let libre = ancho - medida(inicio);
+  const sobra = lista.findIndex(({ union, texto }, i) => {
+    const suyo = Math.min(medida(union + texto) + ADORNOS, ancho - RESTO);
+    if (suyo > libre) {
+      linea++;
+      libre = ancho;
+    }
+    libre -= suyo;
+    return linea > 2 || (linea === 2 && libre < RESTO && i < lista.length - 1);
+  });
+  return sobra < 0 ? lista.length : sobra;
+}
+
 /** `Intl` pone «u» y «e» donde tocan: «Salesforce u Oracle». */
 const LISTAS = {
   o: new Intl.ListFormat("es", { type: "disjunction" }),

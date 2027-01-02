@@ -53,6 +53,8 @@ export function DetalleInspectorPanel({
     <DetailInspector key={licitacion.id_externo} licitacion={licitacion} onClose={onClose} onExpandir={onExpandir} />
   ) : (
     <DetalleFichaEnCamino
+      // Otra al fallar y al reintentar: así recoge el foco del botón que se quita.
+      key={error ? "caida" : "en-camino"}
       idExterno={idExterno}
       fila={fila}
       error={error}

@@ -5,7 +5,7 @@ import { EJEMPLOS } from "../ejemplos";
 import { estadoDeConsulta } from "../estado";
 import { leerFrase, sumarLectura } from "../frase";
 import { completar, terminosDe } from "../terminos";
-import { enCorto, quitarEnPalabras, tramoEnPalabras, trozos } from "../titular";
+import { enCorto, quitarEnPalabras, tramoEnPalabras, trozos, trozosQueCaben } from "../titular";
 import { HOY, rotulo } from "./fixtures";
 
 const uno = (valor: string, nombre = valor) => ({ valor, nombre });
@@ -1115,6 +1115,26 @@ describe("sumar a lo que ya había", () => {
 });
 
 describe("el titular", () => {
+  const caben = (ancho: number, consulta: string, inicio = "62 licitaciones abiertas") =>
+    trozosQueCaben(trozos(estadoDeConsulta(consulta).filtros, rotulo, HOY), inicio, ancho);
+
+  it("solo lleva los filtros que caben en dos líneas, contando con que cada uno salta entero", () => {
+    expect(caben(440, "tecnologia=SAP&ccaa=Madrid")).toBe(2);
+    // El importe también cabría, pero no el «y 1 más» de detrás.
+    expect(caben(440, "tecnologia=SAP&ccaa=Madrid&importe_min=100000")).toBe(3);
+    expect(caben(440, "tecnologia=SAP&ccaa=Madrid&importe_min=100000&score_min=60")).toBe(2);
+    expect(caben(900, "tecnologia=SAP&ccaa=Madrid&importe_min=100000&score_min=60")).toBe(4);
+    // El arranque también ocupa.
+    expect(caben(440, "ccaa=Cataluña&importe_min=100000", "3 licitaciones abiertas")).toBe(2);
+    expect(caben(300, "ccaa=Cataluña&importe_min=100000", "45.227 licitaciones cerradas")).toBe(1);
+  });
+
+  it("uno que no cabe en una línea sale igual, y detrás queda sitio para decir cuántos faltan", () => {
+    const largo = "organo=JUNTA DE GOBIERNO DEL AYUNTAMIENTO DE SANTA CRUZ DE TENERIFE";
+    expect(caben(440, largo)).toBe(1);
+    expect(caben(440, `${largo}&score_min=60`)).toBe(1);
+  });
+
   it("dice menos de lo que se arrastra y hasta lo que se escribe", () => {
     expect(enPalabras(conTramo(SIN_FILTROS, "importe", [null, 199_999.99]))).toBe("de menos de 200 mil €");
     expect(enPalabras(conTramo(SIN_FILTROS, "importe", [123_456, null]))).toBe("de 123.456 € o más");

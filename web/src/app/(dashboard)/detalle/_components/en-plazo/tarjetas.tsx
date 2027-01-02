@@ -58,8 +58,8 @@ function Tarjeta({
     <li
       data-detalle-row={cursor ? "cursor" : undefined}
       className={cn(
-        // `scroll-mt-14`: lo que mide `BarraMovil`, que se queda arriba.
-        "border-divider-subtle relative flex scroll-mt-14 gap-2 border-b py-3 pr-4 pl-2",
+        // Lo que mide `BarraMovil`, que se queda arriba: por debajo de 352 px, dos líneas.
+        "border-divider-subtle relative flex scroll-mt-15 gap-2 border-b py-3 pr-4 pl-2 max-[22rem]:scroll-mt-28",
         // Las que no se ven no se maquetan: con «Ver 50 más» pueden ser cientos.
         "[contain-intrinsic-size:auto_7rem] [content-visibility:auto]",
         abierta ? "bg-primary-selected" : marcada && "bg-primary-hover",
@@ -146,8 +146,13 @@ export function TarjetasEnPlazo({
 }: PropsLista) {
   return (
     // `isolate`: la casilla y la estrella van por encima de su tarjeta, no de la barra que se queda arriba al bajar.
-    // `scroll-mt-20`: lo que recibe el foco al retroceder no se queda debajo de ella.
-    <div className={cn("bg-card isolate [&_:is(button,a)]:scroll-mt-20", mesa.buscando && "opacity-60")}>
+    // `scroll-mt`: lo que recibe el foco al retroceder no se queda debajo de ella.
+    <div
+      className={cn(
+        "bg-card isolate [&_:is(button,a)]:scroll-mt-20 max-[22rem]:[&_:is(button,a)]:scroll-mt-32",
+        mesa.buscando && "opacity-60",
+      )}
+    >
       {lista.tramos.map((tramo) => (
         <section key={tramo.grupo?.clave ?? ""}>
           {tramo.grupo && (

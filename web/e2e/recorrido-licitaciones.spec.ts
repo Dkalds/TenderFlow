@@ -34,6 +34,25 @@ test("de las abiertas se pasa a las cerradas con los filtros puestos, y «Atrás
   await expect(titular).toHaveText(/^\d+ licitaciones abiertas de 1000\s€ o más$/);
 });
 
+// El titular dice los filtros: si pasara de dos líneas, cada uno que se pone bajaría la tabla.
+for (const ancho of [768, 1280]) {
+  test(`a ${ancho} px, poner filtros no mueve la tabla`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: 800 });
+    const debajo = page.getByRole("searchbox", { name: "Filtrar escribiendo" });
+    const alto = async (consulta: string, dice: RegExp) => {
+      await page.goto(`/detalle${consulta}`);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(dice, { timeout: 20_000 });
+      await page.evaluate(() => document.fonts.ready);
+      return (await debajo.boundingBox())!.y;
+    };
+    const deSiempre = await alto("", /^\d+ licitaciones abiertas$/);
+    expect(await alto("?tecnologia=SAP&ccaa=Madrid", /SAP.*Madrid/)).toBe(deSiempre);
+    expect(
+      await alto("?tecnologia=SAP&ccaa=Madrid&importe_min=100000&score_min=60&cierre_hasta=2099-01-01", /y \d más$/),
+    ).toBe(deSiempre);
+  });
+}
+
 test.describe("en el móvil", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 

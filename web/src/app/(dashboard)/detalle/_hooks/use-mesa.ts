@@ -14,6 +14,7 @@ import {
   loQueAplica,
   PARAMETROS,
   sinRecordadas,
+  type ColumnasRecordadas,
   type Estado,
   type Params,
 } from "../_lib/en-plazo/estado";
@@ -28,7 +29,7 @@ import {
 } from "../_lib/en-plazo/filtros";
 import { PARAMETROS_FILTROS } from "../_lib/en-plazo/filtros-url";
 import type { RotuloValor } from "../_lib/en-plazo/orden";
-import { cargarColumnas, recordarColumnas, useColumnasRecordadas } from "./use-columnas-recordadas";
+import { cargarColumnas, recordarColumnas, restaurarColumnas, useColumnasRecordadas } from "./use-columnas-recordadas";
 import { useEnPlazo, type EnPlazo } from "./use-en-plazo";
 
 /** Lo que se abre junto a un control: uno a la vez en toda la pantalla. */
@@ -83,6 +84,11 @@ export interface Mesa extends EnPlazo {
 }
 
 const PARSERS = Object.fromEntries(PARAMETROS.map((p) => [p, parseAsString]));
+/** Lo que se deshace: la vista y las columnas que se recordaban entonces. */
+interface Paso {
+  vista: Params;
+  suyas: ColumnasRecordadas;
+}
 const PASOS = 40;
 /** Varios filtros seguidos son un solo paso del historial: «Atrás» no los desanda de uno en uno. */
 const SEGUIDOS_MS = 800;
@@ -128,7 +134,7 @@ export function useMesa(): Mesa {
   const deLaUrl = useMemo(() => leerEstado((p) => params[p], recordadas), [params, recordadas]);
   const estado = useMemo(() => loQueAplica(deLaUrl), [deLaUrl]);
   const [prueba, probar] = useState<Filtros | null>(null);
-  const [{ antes, despues }, setPasos] = useState<{ antes: readonly Params[]; despues: readonly Params[] }>({
+  const [{ antes, despues }, setPasos] = useState<{ antes: readonly Paso[]; despues: readonly Paso[] }>({
     antes: [],
     despues: [],
   });
@@ -162,9 +168,13 @@ export function useMesa(): Mesa {
       const previo = escribirEstado(alDia.current);
       const siguiente = escribirEstado({ ...alDia.current, ...parcial });
       if (mismos(previo, siguiente)) return;
-      setPasos((pasos) => ({ antes: [...pasos.antes, previo].slice(-PASOS), despues: [] }));
-      // Solo las que se eligen: las que trae una vista guardada vienen con sus filtros, y son de esa vista.
-      if (parcial.columnas && !parcial.filtros) recordarColumnas(alDia.current.plazo, siguiente.cols);
+      const { plazo } = alDia.current;
+      const suyas = useColumnasRecordadas.getState();
+      setPasos(({ antes }) => ({ antes: [...antes, { vista: previo, suyas }].slice(-PASOS), despues: [] }));
+      // Solo las que se eligen partiendo de las propias: las de una vista guardada o un enlace son de ellos,
+      // y retocarlas no borra las de uno.
+      if (parcial.columnas && !parcial.filtros && previo.cols === (suyas[plazo] ?? null))
+        recordarColumnas(plazo, siguiente.cols);
       ir(siguiente, parcial.filtros != null);
     },
     [ir],
@@ -204,16 +214,14 @@ export function useMesa(): Mesa {
   }, []);
 
   // «Atrás» ya ha podido volver a un paso: ese no cuenta como algo que deshacer.
-  const actual = escribirEstado(deLaUrl);
-  const ultimo = antes.findLastIndex((paso) => !mismos(paso, actual));
-  const proximo = despues.findIndex((paso) => !mismos(paso, actual));
-  const volverA = (paso: Params) => {
+  const actual = { vista: escribirEstado(deLaUrl), suyas: recordadas };
+  const ultimo = antes.findLastIndex((paso) => !mismos(paso.vista, actual.vista));
+  const proximo = despues.findIndex((paso) => !mismos(paso.vista, actual.vista));
+  const volverA = ({ vista, suyas }: Paso) => {
     // Deshacer no se junta con lo que deshace: dejaría dos entradas iguales en el historial.
     apuntado.current = -Infinity;
-    const filtra = otrosFiltros(paso, actual);
-    // Si lo que se deshace es haberlas elegido, tampoco se recuerdan.
-    if (!filtra && actual.cols === (recordadas[deLaUrl.plazo] ?? null)) recordarColumnas(deLaUrl.plazo, paso.cols);
-    ir(paso, filtra);
+    restaurarColumnas(suyas);
+    ir(vista, otrosFiltros(vista, actual.vista));
   };
   const deshacer =
     ultimo < 0

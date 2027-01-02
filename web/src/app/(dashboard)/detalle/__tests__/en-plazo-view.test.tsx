@@ -189,6 +189,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-12-31T10:00:00+01:00"));
   h.modo = "anclado";
   conPantalla(1280);
+  // jsdom no mide: lo que tiene el titular a 1440 px, para que lleve sus filtros.
+  Object.defineProperty(HTMLHeadingElement.prototype, "clientWidth", { configurable: true, value: 600 });
   h.seguir.mockReset();
   h.dejar.mockClear();
   h.seguidas = new Set();
@@ -991,6 +993,32 @@ describe("EnPlazoView: ordenar, agrupar y columnas", () => {
       await titular(/^3 /);
       expect(columnas()).toHaveLength(5);
     });
+
+    it("retocar las de un enlace no borra las propias", async () => {
+      pintar();
+      await titular(/^3 /);
+      await ocultar("Tecnología");
+      volverAEntrar("?cols=organo,importe");
+      await titular(/^3 /);
+      await ocultar("Importe");
+      expect(columnas()).toEqual(["Menú de Órgano"]);
+      volverAEntrar();
+      await titular(/^3 /);
+      expect(columnas()).toEqual(SIN_TECNOLOGIA);
+    });
+
+    it("deshacer no deja recordadas las de un enlace", async () => {
+      pintar("?cols=organo");
+      await titular(/^3 /);
+      await pulsar("Columnas");
+      await pulsar("Volver a las de siempre");
+      await waitFor(() => expect(columnas()).toHaveLength(5));
+      await pulsar("Deshacer");
+      await waitFor(() => expect(columnas()).toEqual(["Menú de Órgano"]));
+      volverAEntrar();
+      await titular(/^3 /);
+      expect(columnas()).toHaveLength(5);
+    });
   });
 
   it("la fila con el foco es la del cursor, y otro orden empieza arriba y por la primera", async () => {
@@ -1108,10 +1136,12 @@ describe("EnPlazoView: fichas, selección y exportar", () => {
     ],
     ["en una pantalla ancha, una más", "", 1920, ["Tecnología", "Importe", "Cierre", "Score"]],
     ["sin ninguna elegida, ninguna", "?cols=titulo", 1280, []],
+    ["en «Todas», la que ordena quita sitio al estado", "?plazo=todas", 1280, ["Importe", "Publicación", "Cierre"]],
+    ["y si es una de las tres, están las tres", "?plazo=todas&orden=importe", 1280, ["Importe", "Cierre", "Estado"]],
   ])("con la ficha al lado, %s", async (_caso, url, ancho, nombres) => {
     conPantalla(ancho);
     pintar(url);
-    await titular(/^3 /);
+    await titular(/^\d /);
     fireEvent.click(filaDe("Redes"));
     await screen.findByRole("complementary", { name: "Inspector" });
     const cabeceras = screen.getAllByRole("columnheader").slice(2);
@@ -1174,6 +1204,24 @@ describe("EnPlazoView: fichas, selección y exportar", () => {
 
     fireEvent.click(enlace);
     expect(await screen.findByRole("complementary", { name: "Inspector" })).toHaveTextContent(REDES);
+    // Pulsarlo le da el foco, y las teclas son de la fila.
+    enlace.focus();
+    expect(filaDe("Redes")).toHaveFocus();
+  });
+
+  it("al pasar a las cerradas se anuncia cuántas hay, y no que lo marcado ya no está", async () => {
+    render(<LiveRegion />);
+    pintar();
+    await titular(/^3 /);
+    fireEvent.click(screen.getByRole("checkbox", { name: `Seleccionar ${REDES}` }));
+    const anuncio = document.querySelector("[aria-live]")!;
+    await waitFor(() => expect(anuncio).toHaveTextContent("1 seleccionada"));
+    await pulsar("Cerradas", screen.getAllByRole("group", { name: "Qué licitaciones se ven" })[0]);
+    await titular(/^2 licitaciones cerradas/);
+    await waitFor(() => expect(anuncio).toHaveTextContent(/^2 licitaciones$/));
+    await pulsar("Abiertas", screen.getAllByRole("group", { name: "Qué licitaciones se ven" })[0]);
+    await titular(/^3 /);
+    expect(anuncio).toHaveTextContent(/^3 licitaciones$/);
   });
 
   it("marcar se anuncia, y desde la fila marcada se salta a la barra con lo que se puede hacer", async () => {

@@ -1,10 +1,15 @@
 /** CU-02 — el inspector de Licitaciones desde el clic: mientras llega la ficha y cuando no llega. */
 import type { ComponentProps } from "react";
 import { expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("@/components/detail-inspector", () => ({
-  DetailInspector: ({ licitacion }: { licitacion: { titulo: string } }) => <h2>Entera: {licitacion.titulo}</h2>,
+  DetailInspector: ({ licitacion }: { licitacion: { titulo: string } }) => (
+    <>
+      <h2>Entera: {licitacion.titulo}</h2>
+      <button aria-label="Cerrar ficha" />
+    </>
+  ),
 }));
 
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
@@ -20,7 +25,7 @@ const FILA = licitacion({
 
 function pintar(props: Partial<ComponentProps<typeof DetalleInspectorPanel>> = {}) {
   const fns = { onReintentar: vi.fn(), onClose: vi.fn(), onExpandir: vi.fn() };
-  render(
+  const panel = (otras: typeof props) => (
     <DetalleInspectorPanel
       modo="anclado"
       idExterno="a"
@@ -28,10 +33,11 @@ function pintar(props: Partial<ComponentProps<typeof DetalleInspectorPanel>> = {
       licitacion={null}
       error={null}
       {...fns}
-      {...props}
-    />,
+      {...otras}
+    />
   );
-  return fns;
+  const { rerender } = render(panel(props));
+  return { ...fns, pasarA: (otras: typeof props) => rerender(panel(otras)) };
 }
 const ficha = () => within(screen.getByRole("complementary", { name: "Ficha de la licitación" }));
 
@@ -52,6 +58,24 @@ it("si falla lo dice al lado de la lista, con qué licitación era y cómo reint
   expect(ficha().getByRole("alert")).toHaveTextContent("No se pudo cargar la licitación");
   fireEvent.click(ficha().getByRole("button", { name: "Reintentar" }));
   expect(onReintentar).toHaveBeenCalledOnce();
+});
+
+it("el foco que estaba dentro se queda en la ficha al reintentar y al llegar; el que estaba en la lista no se mueve", async () => {
+  const ENTERA = { licitacion: { id_externo: "a", titulo: "Soporte SAP" } as LicitacionDetail };
+  const { pasarA } = pintar({ error: new Error("500") });
+  const cerrar = () => screen.getByRole("button", { name: "Cerrar ficha" });
+  ficha().getByRole("button", { name: "Reintentar" }).focus();
+  pasarA({});
+  await waitFor(() => expect(cerrar()).toHaveFocus());
+  pasarA(ENTERA);
+  expect(screen.getByRole("heading", { name: "Entera: Soporte SAP" })).toBeInTheDocument();
+  await waitFor(() => expect(cerrar()).toHaveFocus());
+
+  cerrar().blur();
+  pasarA({});
+  pasarA(ENTERA);
+  await Promise.resolve();
+  expect(document.body).toHaveFocus();
 });
 
 it("de un enlace a una que no está en la lista, dice su expediente", () => {

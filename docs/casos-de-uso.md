@@ -59,7 +59,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   puede dejar dentro las que no la publican, o ver solo esas. Al volver, las columnas son
   las que dejó.
 - Pulsa una fila y su ficha se abre al lado, con lo que ya sabía la lista mientras llega;
-  con Ctrl/⌘ o el botón central, en otra pestaña. Si no llega, lo dice ahí y la reintenta.
+  con Ctrl/⌘, o con el botón central en su título, en otra pestaña. Si no llega, lo dice
+  ahí y la reintenta.
 - Ordena por varias columnas, agrupa, deshace —también con «Atrás»— y guarda la vista con
   un nombre; la dirección la lleva entera y se comparte.
 - Marca varias, o un grupo entero, y las exporta con las columnas que ve o las sigue
