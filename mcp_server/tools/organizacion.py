@@ -98,7 +98,8 @@ _buscar_en_pliegos = _adaptada(
     buscar_en_pliegos,
     "Recupera los fragmentos de los pliegos (administrativo y técnico) más relevantes para una "
     "pregunta: plazos, penalidades, solvencia, criterios, requisitos.\n\n"
-    "Con ``id_externo`` busca en los pliegos de ese expediente; sin él, en todos. Cada "
+    "Con ``id_externo`` busca en los pliegos de ese expediente; sin él, en todos los que "
+    "cumplan ``ccaa``, ``tecnologia``, ``desde``/``hasta`` y ``admite_ofertas``. Cada "
     "fragmento dice de qué documento y página sale: cítalos. Sin pliegos indexados, la lista "
     f"viene vacía con un ``aviso``.\n\n{_NO_CONFIABLE}",
 )

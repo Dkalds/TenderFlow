@@ -1,6 +1,6 @@
-"""Un solo criterio de coincidencia: Investigador, alertas, listado y asistente.
+"""Un solo criterio de coincidencia: Investigador, alertas, listado, asistente y MCP.
 
-Las cuatro superficies corren contra las mismas filas. Cuando cada una tenía el
+Las cinco superficies corren contra las mismas filas. Cuando cada una tenía el
 suyo, «mantenimiento sap» eran 522 expedientes en la lista y 11 en su alerta
 (producción, 2026-12-26).
 """
@@ -18,6 +18,7 @@ from db.repositories.aggregates.filtros import LicitacionesFilters
 from db.repositories.licitaciones import LicitacionRepository
 from db.terminos_busqueda import es_literal
 from db.upsert import Licitacion, upsert_licitaciones
+from mcp_server.tools.dominio import buscar_licitaciones
 from services.investigador import cifras
 from services.investigador.busqueda import Resultado, buscar_por_texto, preparar
 from services.investigador.cifras import cifras_para_ask
@@ -111,6 +112,32 @@ def test_la_lista_la_alerta_el_listado_y_el_recuento_dicen_lo_mismo(corpus):
     assert _buscar(frase).total == total == resumen["total"] == 4
     # La alerta casa las mismas y calla las que ya no están a tiempo (#908).
     assert _avisa_de(WatchlistRule(keyword=frase)) == {"SAP-JUNTAS", "SAP-ORGANO"}
+
+
+@pytest.mark.parametrize(
+    "frase",
+    [
+        "mantenimiento sap",  # en SAP-ORGANO, «mantenimiento» solo está en el órgano
+        "manteniment sap",  # catalán: lo casa el grupo de equivalencias
+        "nacional policia",  # solo en el órgano, y sin la tilde
+        "sap 2",
+        "SAP-JUNTAS",
+        'sap -adjudicado "licencias sap"',
+    ],
+)
+def test_el_mcp_encuentra_lo_mismo_que_el_listado(corpus, frase):
+    listado, total = LicitacionRepository().list_paginated(FiltrosLicitacion(q=frase))
+    mcp = buscar_licitaciones(frase)
+
+    assert {f["id_externo"] for f in mcp["resultados"]} == {f["id_externo"] for f in listado}
+    assert mcp["total"] == total
+
+
+def test_el_mcp_pone_delante_lo_que_lleva_las_palabras_en_el_titulo(corpus):
+    """Por fecha irían primero SAP-SEPARADAS y SAP-ORGANO."""
+    ids = [f["id_externo"] for f in buscar_licitaciones("mantenimiento sap")["resultados"]]
+
+    assert set(ids[:2]) == {"SAP-JUNTAS", "ADJUDICADA"}
 
 
 @pytest.mark.parametrize("frase", ["sap b", "sap 2"])

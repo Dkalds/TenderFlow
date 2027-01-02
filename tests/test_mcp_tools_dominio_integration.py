@@ -67,15 +67,20 @@ def expedientes(tmp_db: Any) -> None:
     )
 
 
+def _indexar_pliego(id_externo: str, trozos: list[str], paginas: list[int] | None = None) -> None:
+    repo = DocumentosRepository()
+    uri = f"https://x/{id_externo}/pcap.pdf"
+    repo.upsert_meta(id_externo, [DocumentoReferencia(tipo="legal", uri=uri)])
+    (doc,) = repo.list_pendientes()
+    repo.mark_extracted(doc["id"], texto="pliego", sha256=id_externo, filename="PCAP.pdf")
+    repo.replace_chunks(doc["id"], trozos, paginas=paginas)
+
+
 @pytest.fixture()
 def pliego(expedientes: None, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("services.embeddings.embeddings_available", lambda: False)
-    repo = DocumentosRepository()
-    repo.upsert_meta(ID, [DocumentoReferencia(tipo="legal", uri="https://x/pcap.pdf")])
-    doc = repo.list_pendientes()[0]
-    repo.mark_extracted(doc["id"], texto="pliego", sha256="h", filename="PCAP.pdf")
-    repo.replace_chunks(
-        doc["id"],
+    _indexar_pliego(
+        ID,
         [
             "Plazo de ejecución de veinticuatro meses",
             "Solvencia económica: volumen anual de negocios",
@@ -233,6 +238,59 @@ def test_buscar_en_pliegos_sin_expediente_encuentra_clausulas_ausentes_del_titul
     primero = buscar_en_pliegos("volumen anual de negocios")["fragmentos"][0]
     assert primero["id_externo"] == ID
     assert "volumen anual" in primero["texto"].lower()
+
+
+@pytest.mark.parametrize(
+    ("filtro", "esperado"),
+    [
+        ({"ccaa": ["comunidad de madrid"]}, ID),
+        ({"tecnologia": ["oracle"]}, "EXP-MCP-2"),
+        ({"desde": "2026-01-01"}, ID),
+        ({"hasta": "2025-12-31"}, "EXP-MCP-2"),
+        ({"admite_ofertas": True}, "EXP-ABIERTA"),
+    ],
+    ids=str,
+)
+def test_buscar_en_pliegos_acota_el_corpus(
+    pliego: None, filtro: dict[str, Any], esperado: str
+) -> None:
+    plazo = (datetime.now(UTC).date() + timedelta(days=5)).isoformat()
+    upsert_licitaciones(
+        [
+            Licitacion(
+                id_externo="EXP-ABIERTA",
+                titulo="Red wifi",
+                estado="PUB",
+                ccaa="Murcia",
+                fecha_limite=plazo,
+            )
+        ]
+    )
+    _indexar_pliego("EXP-MCP-2", ["Solvencia económica de dos ejercicios"])
+    _indexar_pliego("EXP-ABIERTA", ["Solvencia económica y técnica"])
+
+    assert len({f["id_externo"] for f in buscar_en_pliegos("solvencia")["fragmentos"]}) == 3
+    acotado = buscar_en_pliegos("solvencia", **filtro)
+    assert {f["id_externo"] for f in acotado["fragmentos"]} == {esperado}
+
+
+def test_buscar_en_pliegos_tampoco_sale_del_filtro_al_buscar_por_el_anuncio(pliego: None) -> None:
+    """Nada del pliego dice «SAP»: los fragmentos salen del anuncio, que es de Madrid."""
+    assert buscar_en_pliegos("soporte sap", ccaa=["Madrid"])["fragmentos"]
+    assert buscar_en_pliegos("soporte sap", ccaa=["Galicia"])["fragmentos"] == []
+
+
+def test_buscar_en_pliegos_avisa_si_no_puntuo_todo_lo_que_casa(pliego: None) -> None:
+    _indexar_pliego("EXP-MCP-2", [f"Garantía definitiva {i}" for i in range(2_001)])
+
+    assert "acota" in buscar_en_pliegos("garantía definitiva")["aviso"].lower()
+    assert "aviso" not in buscar_en_pliegos("garantía definitiva", id_externo="EXP-MCP-2")
+    assert "aviso" not in buscar_en_pliegos("veinticuatro meses")
+
+
+def test_buscar_en_pliegos_rechaza_un_filtro_que_no_existe(tmp_db: Any) -> None:
+    with pytest.raises(ErrorHerramienta, match="tecnologia"):
+        buscar_en_pliegos("solvencia", tecnologia=["cobol"])
 
 
 def test_buscar_en_pliegos_recorta_el_fragmento_a_1500(pliego: None) -> None:

@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
-from functools import partial
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Text, UnaryExpression, and_, cast, func, literal_column, or_, text
+from sqlalchemy import (
+    ColumnElement,
+    Text,
+    UnaryExpression,
+    and_,
+    cast,
+    func,
+    literal_column,
+    or_,
+    text,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, array
 
 from db.database import connect_read
@@ -28,8 +37,17 @@ from db.sql_fragments import (
     fecha_valida_sql,
     tecnologia_tokens_sql,
 )
-from db.terminos_busqueda import a_core, patron_literal, texto_libre_sql
+from db.terminos_busqueda import (
+    a_core,
+    alguno_de,
+    patron_literal,
+    terminos_de,
+    texto_libre_sql,
+)
 from shared.estados import abierta_core
+
+if TYPE_CHECKING:
+    from db.repositories.investigador import Ambito
 
 
 def _orden_busqueda(sort: str | None) -> UnaryExpression[object]:
@@ -67,7 +85,7 @@ class BusquedaMixin:
         incluir_ml_tecnologia: bool = False,
         excluir_duplicados: bool = False,
         excluir_agregadas: bool = False,
-        usar_fts: bool = False,
+        por_relevancia: bool = False,
         solo_abiertas: bool = False,
         cierre_desde: str | None = None,
         cierre_hasta: str | None = None,
@@ -83,8 +101,9 @@ class BusquedaMixin:
         sus valores por defecto intactos) y por la tool MCP
         ``buscar_licitaciones`` (que desactiva ``solo_con_tecnologia`` y activa
         ``incluir_ml_tecnologia``, ``excluir_duplicados``, ``excluir_agregadas``
-        y ``usar_fts``). ``cpv`` casa por prefijo y ``organo`` por subcadena
-        plegada, como en el listado.
+        y ``por_relevancia``). ``cpv`` casa por prefijo y ``organo`` por subcadena
+        plegada, como en el listado. ``q`` casa con ``texto_libre_sql``, el criterio del
+        listado; ``por_relevancia`` solo cambia el orden, cuando no se pide ``sort``.
         """
         order = _orden_busqueda(sort)
         base_clauses: list[Clausula] = []
@@ -142,35 +161,30 @@ class BusquedaMixin:
                 or_(*[licitaciones.c.cpv.like(f"{escape_like(codigo)}%") for codigo in cpv])
             )
 
-        ejecutar = partial(
-            pagina,
+        # El id desempata: muchas filas comparten fecha, y sin él dos páginas podían solaparse.
+        orden: list[ColumnElement[Any]] = [order, licitaciones.c.id_externo]  # Any: como `pagina`
+        if texto_q := q.strip() if q else "":
+            base_clauses.append(a_core(*texto_libre_sql("licitaciones", texto_q)))
+            if por_relevancia and not sort:
+                tsq = func.websearch_to_tsquery("spanish", alguno_de(terminos_de(texto_q)))
+                puntos = func.ts_rank_cd(literal_column("licitaciones.search_vector"), tsq)
+                orden.insert(0, puntos.desc().nulls_last())
+        return pagina(
             LicitacionBusquedaRow,
             [*_columnas_resumen(), licitaciones.c.importe_tipo],
+            base_clauses,
+            *orden,
             limit=limit,
             offset=offset,
             with_total=with_total,
         )
-        # El id desempata: muchas filas comparten fecha, y sin él dos páginas podían solaparse.
-        desempate = licitaciones.c.id_externo
-        texto_q = q.strip() if q else ""
-        if texto_q and usar_fts:
-            tsq = func.websearch_to_tsquery("spanish", texto_q)
-            fts_clause = literal_column("licitaciones.search_vector").op("@@")(tsq)
-            fts_order = (
-                order
-                if sort
-                else func.ts_rank_cd(literal_column("licitaciones.search_vector"), tsq).desc()
-            )
-            items, total = ejecutar([*base_clauses, fts_clause], fts_order, desempate)
-            if total > 0 or (not with_total and items):
-                return items, total
 
-        if texto_q:
-            base_clauses.append(a_core(*texto_libre_sql("licitaciones", texto_q)))
-        return ejecutar(base_clauses, order, desempate)
-
-    def search_fts_docs(self, query: str, *, limit: int = 20) -> list[dict[str, Any]]:
+    def search_fts_docs(
+        self, query: str, *, limit: int = 20, ambito: Ambito | None = None
+    ) -> list[dict[str, Any]]:
         """Búsqueda por ``search_vector`` con metadatos completos (para el MCP y el RAG)."""
+        clausulas, valores = ambito.sql("l") if ambito is not None else ([], [])
+        en_ambito = "".join(f"AND {clausula} " for clausula in clausulas)
         cols = (
             "l.id_externo, l.titulo, l.organo_contratacion, l.importe, "
             "l.descripcion, l.url, l.fecha_publicacion, l.ccaa, l.estado, l.tecnologia"
@@ -179,8 +193,9 @@ class BusquedaMixin:
             cur = c.execute(
                 f"SELECT {cols} FROM licitaciones l "
                 "WHERE l.search_vector @@ websearch_to_tsquery('spanish', %s) "
+                f"{en_ambito}"
                 "ORDER BY ts_rank_cd(l.search_vector, websearch_to_tsquery('spanish', %s)) DESC "
                 "LIMIT %s",
-                (query, query, limit),
+                (query, *valores, query, limit),
             )
             return rows_to_dicts(cur)

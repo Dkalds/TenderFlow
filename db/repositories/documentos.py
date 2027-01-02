@@ -43,6 +43,7 @@ from shared.sistema_contratacion import BASADOS
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
+    from db.repositories.investigador import Ambito
 
 log = get_logger(__name__)
 
@@ -2541,6 +2542,7 @@ class DocumentosRepository:
         max_por_expediente: int = 3,
         limit: int = 20,
         limite_candidatos: int = 2000,
+        ambito: Ambito | None = None,
     ) -> list[dict[str, object]]:
         """Busca directamente en ``documento_chunks.search_vector`` (índice GIN de v56).
 
@@ -2551,6 +2553,11 @@ class DocumentosRepository:
         no disparen el ``statement_timeout``), excluye duplicados de presentación
         y toma a lo sumo ``max_por_expediente`` chunks por expediente para que un
         solo pliego largo no acapare toda la respuesta.
+
+        Los candidatos no se ordenan antes de acotarlos: obliga a leer todas las
+        coincidencias del GIN (medido en ``investigador.licitaciones_con_pasaje``). Por
+        eso cada fila dice en ``recortado`` si casaban más de los que se puntuaron, y
+        ``ambito`` filtra **antes** del tope. Con ``licitacion_id`` no se aplica ninguno.
         """
         limpia = query.strip()
         if not limpia:
@@ -2579,6 +2586,11 @@ class DocumentosRepository:
             por_exp = max(1, min(int(max_por_expediente), tope))
             cand_tope = max(tope, min(int(limite_candidatos), 5000))
             excl_dup = exclude_duplicados_presentacion_sql("d.licitacion_id")
+            clausulas, valores = ambito.sql("l") if ambito is not None else ([], [])
+            join_ambito = (
+                "  JOIN licitaciones l ON l.id_externo = d.licitacion_id " if clausulas else ""
+            )
+            en_ambito = "".join(f"    AND {clausula} " for clausula in clausulas)
             cur = c.execute(
                 "WITH q AS (SELECT websearch_to_tsquery('spanish', %s) AS tsq), "
                 "candidatos AS MATERIALIZED ( "
@@ -2587,12 +2599,14 @@ class DocumentosRepository:
                 "         ts_rank_cd(dc.search_vector, q.tsq) AS rank "
                 "  FROM documento_chunks dc "
                 "  JOIN documentos d ON d.id = dc.documento_id "
+                f"{join_ambito}"
                 "  CROSS JOIN q "
                 "  WHERE d.tipo <> 'acta' AND d.retirado_at IS NULL "
                 "    AND COALESCE(dc.texto, '') <> '' "
                 "    AND numnode(q.tsq) > 0 "
                 "    AND dc.search_vector @@ q.tsq "
                 f"    AND {excl_dup} "
+                f"{en_ambito}"
                 "  LIMIT %s "
                 "), "
                 "numerados AS ( "
@@ -2603,12 +2617,14 @@ class DocumentosRepository:
                 "  FROM candidatos "
                 ") "
                 "SELECT licitacion_id, documento_id, tipo, filename, "
-                "       chunk_index, texto, page_number, rank "
+                "       chunk_index, texto, page_number, rank, "
+                "       (SELECT count(*) FROM candidatos) > %s AS recortado "
                 "FROM numerados "
                 "WHERE puesto <= %s "
                 "ORDER BY puesto, rank DESC, licitacion_id, documento_id, chunk_index "
                 "LIMIT %s",
-                (limpia, cand_tope, por_exp, tope),
+                # Uno más que el tope: así se sabe si sobraban.
+                (limpia, *valores, cand_tope + 1, cand_tope, por_exp, tope),
             )
             return rows_to_dicts(cur)
 

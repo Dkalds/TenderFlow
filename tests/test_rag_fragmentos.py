@@ -41,7 +41,9 @@ class _LicitacionesFalso:
         self.solo_con = ""
         self.llamadas: list[tuple[str, int]] = []
 
-    def search_fts_docs(self, query: str, *, limit: int = 20) -> list[dict[str, Any]]:
+    def search_fts_docs(
+        self, query: str, *, limit: int = 20, ambito: object = None
+    ) -> list[dict[str, Any]]:
         self.llamadas.append((query, limit))
         return [{"id_externo": i} for i in self.ids[:limit] if self.solo_con in query]
 
@@ -68,7 +70,7 @@ def test_fragmentos_con_expediente_ordena_por_pregunta(docs: _DocumentosFalso) -
         _chunk(1, 1, "Requisitos de solvencia económica y técnica del licitador"),
         _chunk(1, 2, "Penalidades por incumplimiento"),
     ]
-    res = fragmentos_de_pliego("solvencia técnica", id_externo="EXP-1", limite=3)
+    res = fragmentos_de_pliego("solvencia técnica", id_externo="EXP-1", limite=3).fragmentos
     assert len(res) == 3
     assert isinstance(res[0], Fragmento)
     assert "solvencia" in res[0].texto
@@ -82,7 +84,7 @@ def test_fragmentos_sin_expediente_mezcla_y_respeta_limite(
     for n, i in enumerate("ABC"):
         docs.chunks[i] = [_chunk(n, k, f"texto {i} {k} solvencia") for k in range(6)]
     lics.ids = [*"ABCDEF"]
-    res = fragmentos_de_pliego("solvencia", limite=10)
+    res = fragmentos_de_pliego("solvencia", limite=10).fragmentos
     assert len(res) == 10
     assert lics.llamadas == [("solvencia", 5)]
     # Mezcla por rango: los tres expedientes aportan antes de que ninguno aporte su 4.º chunk.
@@ -94,7 +96,7 @@ def test_fragmentos_sin_chunks_devuelve_lista_vacia(
     lics: _LicitacionesFalso, id_externo: str | None
 ) -> None:
     lics.ids = ["A"]
-    assert fragmentos_de_pliego("lo que sea", id_externo=id_externo) == []
+    assert fragmentos_de_pliego("lo que sea", id_externo=id_externo).fragmentos == []
 
 
 def test_fragmentos_sin_coincidencia_completa_reintenta_con_cualquier_termino(
@@ -103,7 +105,7 @@ def test_fragmentos_sin_coincidencia_completa_reintenta_con_cualquier_termino(
     docs.chunks["A"] = [_chunk(1, 0, "penalidades por retraso")]
     lics.ids, lics.solo_con = ["A"], " or "
 
-    res = fragmentos_de_pliego("penalidades por retraso en la entrega", limite=3)
+    res = fragmentos_de_pliego("penalidades por retraso en la entrega", limite=3).fragmentos
 
     assert [f.id_externo for f in res] == ["A"]
     (primera, _), (segunda, _) = lics.llamadas
@@ -112,13 +114,13 @@ def test_fragmentos_sin_coincidencia_completa_reintenta_con_cualquier_termino(
 
 
 def test_fragmentos_con_una_sola_palabra_clave_no_reintenta(lics: _LicitacionesFalso) -> None:
-    assert fragmentos_de_pliego("penalidades") == []
+    assert fragmentos_de_pliego("penalidades").fragmentos == []
     assert len(lics.llamadas) == 1
 
 
 def test_fragmentos_recorta_el_texto_a_1500_e_ignora_los_vacios(docs: _DocumentosFalso) -> None:
     docs.chunks["EXP-1"] = [_chunk(1, 0, "   "), _chunk(1, 1, "solvencia " * 400)]
-    [fragmento] = fragmentos_de_pliego("solvencia", id_externo="EXP-1")
+    [fragmento] = fragmentos_de_pliego("solvencia", id_externo="EXP-1").fragmentos
     assert len(fragmento.texto) == 1500
 
 
@@ -132,14 +134,19 @@ def test_fragmentos_prioriza_fts_directo_sobre_documento_chunks(
 
     class _DocsConFts(_DocumentosFalso):
         def search_chunks_fts(
-            self, query: str, *, licitacion_id: str | None = None, limit: int = 20
+            self,
+            query: str,
+            *,
+            licitacion_id: str | None = None,
+            limit: int = 20,
+            ambito: object = None,
         ) -> list[dict[str, Any]]:
             consultas.append((query, licitacion_id, limit))
             return [primero, segundo] if " or " in query else [primero]
 
     monkeypatch.setattr(modulo, "_repo_documentos", _DocsConFts)
 
-    res = fragmentos_de_pliego("penalidad por retraso", limite=5)
+    res = fragmentos_de_pliego("penalidad por retraso", limite=5).fragmentos
 
     assert [f.id_externo for f in res] == ["EXP-P1", "EXP-P2"]
     assert lics.llamadas == []  # no necesitó caer a búsqueda por anuncio

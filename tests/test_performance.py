@@ -11,6 +11,7 @@ Van marcados ``slow`` porque escriben 10 000 filas: quedan fuera de ``make check
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
+from collections.abc import Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
@@ -18,6 +19,7 @@ from typing import Any
 import pytest
 
 from db.database import Licitacion, count_licitaciones, upsert_licitaciones
+from db.terminos_busqueda import texto_libre_sql
 
 pytestmark = pytest.mark.slow
 
@@ -136,7 +138,7 @@ def test_un_feed_de_5_mb_pasa_entero_por_el_parser():
     assert leidas == esperadas
 
 
-def _indices_del_plan(db_mod: Any, sql: str) -> set[str]:
+def _indices_del_plan(db_mod: Any, sql: str, params: Sequence[object] = ()) -> set[str]:
     """Índices que usa el plan de ``sql`` con el recorrido secuencial vetado.
 
     Vetarlo hace la respuesta determinista: cuando casi todas las filas casan el
@@ -145,7 +147,7 @@ def _indices_del_plan(db_mod: Any, sql: str) -> set[str]:
     """
     with db_mod.connect() as c:
         c.execute("SET LOCAL enable_seqscan = off")
-        (plan,) = c.execute("EXPLAIN (FORMAT JSON) " + sql).fetchone()
+        (plan,) = c.execute("EXPLAIN (FORMAT JSON) " + sql, params).fetchone()
 
     def _nodos(nodo: dict[str, Any]):
         yield nodo
@@ -175,19 +177,19 @@ def test_la_busqueda_encuentra_lo_escrito_y_puede_ir_por_su_indice(tmp_db):
 
     def buscar(q: str) -> tuple[int, int]:
         filas, total = LicitacionRepository().search_advanced(
-            q=q, limit=20, solo_con_tecnologia=False, usar_fts=True
+            q=q, limit=20, solo_con_tecnologia=False, por_relevancia=True
         )
         return len(filas), total
 
     assert buscar("SAP HANA") == (20, 10_000)
     assert buscar("finanzas") == (20, 5_000)
     assert buscar("oracle") == (0, 0)
-    # Palabras sueltas y en otro orden: solo las encuentra ``search_vector``. Con
-    # cero resultados se cae a un LIKE, que con las consultas de arriba da lo mismo.
+    # Palabras sueltas y en otro orden: no es una subcadena.
     assert buscar("finanzas implantación") == (20, 5_000)
-    # El mismo predicado que usa `search_advanced` con `usar_fts`.
+    # El predicado que emite `search_advanced`: sin índice en una de sus ramas no usaría ninguno.
+    condicion, params = texto_libre_sql("licitaciones", "SAP HANA")
     assert "idx_licitaciones_search_vector" in _indices_del_plan(
         tmp_db[0],
-        "SELECT COUNT(*) FROM licitaciones "
-        "WHERE search_vector @@ websearch_to_tsquery('spanish', 'SAP HANA')",
+        f"SELECT COUNT(*) FROM licitaciones WHERE {condicion}",  # noqa: S608 - lo escribe `db/`
+        params,
     )
