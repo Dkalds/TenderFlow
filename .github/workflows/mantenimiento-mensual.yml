@@ -114,7 +114,7 @@ jobs:
           LOG_FORMAT: json
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
-          # El acumulado del gasto LLM lo comparten la API y `pliegos.yml` en Redis.
+          # El gasto LLM del mes sale de Postgres; con Redis se toma el mayor de los dos.
           REDIS_URL: ${{ secrets.REDIS_URL }}
           REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
           ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}

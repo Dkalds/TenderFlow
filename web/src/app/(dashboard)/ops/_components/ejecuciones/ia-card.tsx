@@ -191,9 +191,8 @@ export function IaCard() {
               />
             </StatStrip>
             <p className="text-tf-meta text-muted-foreground mt-3 max-w-prose">
-              Es un importe de referencia para limitar el uso: NVIDIA no lo factura. El etiquetado y el consenso que
-              corren con cada carga de datos ni suman aquí ni se cortan con el tope: solo se paran apagando la IA. El
-              día y el mes empiezan a medianoche UTC.
+              Es un importe de referencia para limitar el uso: NVIDIA no lo factura. El día y el mes empiezan a
+              medianoche UTC.
             </p>
           </div>
 
@@ -211,7 +210,8 @@ export function IaCard() {
             {ia.trabajos_automaticos_hoy_usd != null && (
               <p className="md:col-span-2">
                 Trabajos automáticos: <span className="tf-tnum">{usd(ia.trabajos_automaticos_hoy_usd)}</span>. Es lo de
-                hoy que no es de ninguna organización ni persona, como leer pliegos de noche o examinar modelos.
+                hoy que no es de ninguna organización ni persona, como leer pliegos, etiquetar tecnologías o examinar
+                modelos.
               </p>
             )}
           </div>

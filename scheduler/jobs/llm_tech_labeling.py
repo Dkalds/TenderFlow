@@ -43,10 +43,8 @@ Contratos de fallo (importantes para no corromper el estado):
   canónico lanza, de forma que ``_run_periodic`` suelte la ventana diaria y la
   siguiente pasada reintente en vez de dar el día por consumido.
 
-Caveat de presupuesto (mismo que la fase de facts): los runners de Actions no
-propagan ``REDIS_URL``, así que el acumulador del ``BudgetGuard`` arranca de 0
-en cada corrida. El tope real de gasto por corrida es
-``LLM_TECH_LABELING_BATCH``, no la ventana diaria.
+Presupuesto: los runners de Actions no tienen Redis, pero el gasto consta en
+Postgres (``llm/budget.py``). Este lote suma y los topes del día y del mes lo paran.
 
 Los dos carriles de ingesta (``scrape-daily.yml`` y ``scrape-bulk.yml``) llevan
 ``NVIDIA_API_KEY`` y los flags en el ``env:`` de su step, porque ambos ejecutan

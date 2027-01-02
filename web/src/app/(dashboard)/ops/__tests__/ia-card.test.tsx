@@ -60,15 +60,22 @@ describe("IaCard", () => {
     expect(screen.getByText(/NVIDIA no lo factura/)).toBeInTheDocument();
   });
 
-  it("dice qué parte de hoy no es de nadie, y qué no para el tope", async () => {
+  it("dice qué parte de hoy no es de nadie, con el etiquetado dentro", async () => {
     montar({ trabajos_automaticos_hoy_usd: 0.7 });
 
     const linea = await screen.findByText(/^Trabajos automáticos/);
     expect(linea).toHaveTextContent("0,70 US$");
-    expect(linea).toHaveTextContent("no es de ninguna organización ni persona");
-    expect(screen.getByText(/etiquetado y el consenso que corren con cada carga de datos/)).toHaveTextContent(
-      "ni suman aquí ni se cortan con el tope: solo se paran apagando la IA",
-    );
+    expect(linea).toHaveTextContent(/no es de ninguna organización ni persona.*etiquetar tecnologías/);
+    // Desde que su gasto consta en Postgres, el tope sí lo para.
+    expect(screen.queryByText(/se cortan con el tope/)).not.toBeInTheDocument();
+  });
+
+  it("sin el contador por cuenta enseña el total y no dice que nadie la use", async () => {
+    montar({ organizaciones: null, usuarios: null });
+
+    expect(await screen.findByText("3,20 US$")).toBeInTheDocument();
+    expect(screen.getAllByText("Sin dato.")).toHaveLength(2);
+    expect(screen.queryByText(/ha gastado hoy|^Trabajos automáticos/)).not.toBeInTheDocument();
   });
 
   it("si solo gasta gente en su organización personal, no dice que no haya gastado nadie", async () => {
