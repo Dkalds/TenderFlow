@@ -27,6 +27,8 @@ export interface Cierre {
   score?: number;
   banda?: string;
   publicada?: string | null;
+  /** Va en la carta sin rótulo ni puntuación: cuál es lo dice la ficha. */
+  sinNombre?: boolean;
 }
 
 /** Cuántas marcas con nombre lleva la carta: con más, los rótulos se comen el mapa. */
@@ -124,17 +126,22 @@ export interface AmbitoRadar {
   ccaas: readonly string[];
   importeMin: number | null;
   importeMax: number | null;
+  /** Entre qué días se publicaron, los dos incluidos. */
+  publicadas: { desde: string | null; hasta: string | null };
   /** Hay un filtro que no se puede comprobar con lo que trae el Radar. */
   incomprobable: boolean;
 }
 
-/** Lo mejor del Radar que está en plazo, en su orden y sin lo que el equipo ya tiene o tú sigues, como su bandeja. */
+/**
+ * Lo mejor del Radar que está en plazo, en su orden y sin lo que el equipo ya tiene o tú
+ * sigues, como su bandeja: todas las calientes o, si no llegan a tres, las tres primeras.
+ */
 export function paraTiDe(
   items: readonly ScoredOpportunity[],
   delEquipo: ReadonlySet<string>,
   seguidas: ReadonlySet<string>,
   hoy: string,
-  { ccaas, importeMin, importeMax, incomprobable }: AmbitoRadar,
+  { ccaas, importeMin, importeMax, publicadas, incomprobable }: AmbitoRadar,
   ahora = Date.now(),
 ): Cierre[] {
   if (incomprobable) return [];
@@ -146,6 +153,10 @@ export function paraTiDe(
       if (ccaas.length > 0 && !ccaas.includes(item.ccaa ?? "")) return [];
       if (importeMin != null && (item.importe == null || item.importe < importeMin)) return [];
       if (importeMax != null && (item.importe == null || item.importe > importeMax)) return [];
+      // Como texto, igual que la API: así el mapa y «Para ti» cuentan las mismas.
+      const publicada = item.fecha_publicacion;
+      if (publicadas.desde && (!publicada || publicada < publicadas.desde)) return [];
+      if (publicadas.hasta && (!publicada || publicada > publicadas.hasta)) return [];
       return [
         {
           ...identidad(item.organo_contratacion, item.titulo, item.id_externo),
@@ -159,7 +170,7 @@ export function paraTiDe(
         },
       ];
     })
-    .slice(0, MAX_PARA_TI);
+    .filter(({ banda }, i) => i < MAX_PARA_TI || banda === "Caliente");
 }
 
 /** Con pocas licitaciones en plazo cada una lleva su nombre. Las del equipo no son del mercado, ni ya despachadas. */
@@ -189,10 +200,18 @@ export function otrasDe(
   });
 }
 
-/** Lo que va con nombre, en el orden en que elige sitio: lo tuyo, lo del Radar y el resto. */
-export const marcasDe = (tuyas: readonly Cierre[], paraTi: readonly Cierre[], otras: readonly Cierre[]) => [
+/**
+ * Lo que se puede elegir en la carta, en el orden en que elige sitio: lo tuyo, lo del Radar
+ * y el resto. De lo del Radar solo llevan nombre las primeras, salvo con `pocas` en plazo.
+ */
+export const marcasDe = (
+  tuyas: readonly Cierre[],
+  paraTi: readonly Cierre[],
+  otras: readonly Cierre[],
+  pocas = false,
+): Cierre[] => [
   ...tuyas.slice(0, MAX_TUYAS),
-  ...paraTi,
+  ...paraTi.map((cierre, i) => ({ ...cierre, sinNombre: !pocas && i >= MAX_PARA_TI })),
   ...otras,
 ];
 

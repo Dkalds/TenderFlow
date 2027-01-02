@@ -602,7 +602,7 @@ class PreviewResult(TotalCount):
     regla: WatchlistRule | None = None
     #: Lo que la frase dice y una regla no sabe guardar, en palabras.
     sin_guardar: list[str] = Field(default_factory=list)
-    #: Con ``frase``: las últimas publicadas de las ``total``.
+    #: Con ``frase``: las más recientes de las ``total``.
     muestra: list[WatchlistRuleMatch] = Field(default_factory=list)
 
 

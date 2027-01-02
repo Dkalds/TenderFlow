@@ -5,8 +5,8 @@ import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
 /**
  * Licitaciones en plazo publicadas desde tu última visita, en el ámbito de la
- * barra (`GET /analytics/resumen/novedades`): las nuevas de la puerta
- * Licitaciones, contadas entre las mismas que su cifra.
+ * barra (`GET /analytics/resumen/novedades`): la cifra de la puerta
+ * Licitaciones, que dice el día desde el que se cuentan.
  *
  * La última visita es la misma marca que la de la banda de Mi Watchlist, y la
  * clave empieza por `analyticsKeys.novedades`, que es lo que invalida allí

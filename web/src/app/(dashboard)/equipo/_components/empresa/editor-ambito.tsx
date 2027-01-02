@@ -14,9 +14,9 @@
  */
 
 import * as React from "react";
+import { AvisoCambiosSinGuardar, type Guardia } from "@/components/aviso-cambios-sin-guardar";
 import { PanelEmpty, PanelError } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Field } from "@/components/ui/field";
 import { InputImporte } from "@/components/ui/input-importe";
 import { MultiSelect } from "@/components/ui/multi-select";
@@ -25,13 +25,14 @@ import { ambitoEnTexto } from "@/hooks/use-ambito-equipo";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { useOrganizationSettings, useUpdateOrganizationSettings } from "@/hooks/use-organization-settings";
 import type { OrganizationSettingsOut } from "@/lib/api-types";
-import { nombreTecnologia } from "@/lib/tecnologias";
 import { toast } from "@/lib/toast";
+import { CasillasTecnologia } from "../casillas-tecnologia";
 
 interface Props {
   organizationId: number;
   canManage: boolean;
   onGuardado: () => void;
+  guardia?: Guardia;
 }
 
 const SIN_LO_DEMAS = { cpvs: [], importe_max: null, tipos_organo: [], procedimientos_excluidos: [] };
@@ -66,13 +67,23 @@ export function EditorAmbito(props: Props) {
   );
 }
 
-function Formulario({ organizationId, canManage, onGuardado, ajustes }: Props & { ajustes: OrganizationSettingsOut }) {
+function Formulario({
+  organizationId,
+  canManage,
+  onGuardado,
+  guardia,
+  ajustes,
+}: Props & { ajustes: OrganizationSettingsOut }) {
   const guardar = useUpdateOrganizationSettings(organizationId);
   const catalogo = useMetaFilters();
   const [tecnologias, setTecnologias] = React.useState(ajustes.tecnologias ?? []);
   const [ccaas, setCcaas] = React.useState(ajustes.ccaas ?? []);
   const [importeMin, setImporteMin] = React.useState(ajustes.importe_min ?? null);
   const [quitarLoDemas, setQuitarLoDemas] = React.useState(false);
+  const sucio =
+    quitarLoDemas ||
+    JSON.stringify([tecnologias, ccaas, importeMin]) !==
+      JSON.stringify([ajustes.tecnologias ?? [], ajustes.ccaas ?? [], ajustes.importe_min ?? null]);
   const demas = ambitoEnTexto(loDemas(ajustes));
   const id = React.useId();
   const disponibles = ajustes.tecnologias_disponibles ?? [];
@@ -98,6 +109,7 @@ function Formulario({ organizationId, canManage, onGuardado, ajustes }: Props & 
 
   return (
     <form className="space-y-6" noValidate onSubmit={enviar}>
+      <AvisoCambiosSinGuardar activo={sucio} guardia={guardia} />
       <fieldset className="space-y-3" disabled={!canManage}>
         <legend className="text-tf-body font-semibold">Tus tecnologías</legend>
         {disponibles.length === 0 ? (
@@ -107,21 +119,12 @@ function Formulario({ organizationId, canManage, onGuardado, ajustes }: Props & 
             hint="El Radar puntúa todas las licitaciones mientras no haya familias entre las que elegir."
           />
         ) : (
-          <div className="grid gap-x-4 sm:grid-cols-2">
-            {disponibles.map((familia) => (
-              <label key={familia} className="text-tf-body flex min-h-9 cursor-pointer items-center gap-2">
-                <Checkbox
-                  checked={tecnologias.includes(familia)}
-                  disabled={!canManage}
-                  onCheckedChange={(marcada) =>
-                    setTecnologias(marcada ? [...tecnologias, familia] : tecnologias.filter((f) => f !== familia))
-                  }
-                  aria-label={nombreTecnologia(familia)}
-                />
-                {nombreTecnologia(familia)}
-              </label>
-            ))}
-          </div>
+          <CasillasTecnologia
+            familias={disponibles.map((tecnologia) => ({ tecnologia }))}
+            elegidas={tecnologias}
+            onElegir={setTecnologias}
+            disabled={!canManage}
+          />
         )}
       </fieldset>
       <Field label="Dónde" htmlFor={`${id}-ccaa`} hint="Sin ninguna elegida, en toda España.">

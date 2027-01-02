@@ -21,8 +21,11 @@ export function Invitar({
   equipo: readonly OrganizationMember[];
   /** Solo quien tiene la propiedad puede invitar administradores. */
   posibles: readonly RolAsignable[];
-  /** Con `quedan`, el formulario sigue abierto con las que no salieron; `undefined` si ya no estaba. */
-  onHecho: (texto: string, quedan: boolean | undefined) => void;
+  /**
+   * `aviso`, si algo no salió. Con `quedan`, el formulario sigue abierto con las que no
+   * salieron; `undefined` si ya no estaba.
+   */
+  onHecho: (texto: string, aviso: boolean, quedan: boolean | undefined) => void;
   onCancelar: () => void;
 }) {
   const [role, setRole] = React.useState<RolAsignable>("member");
@@ -36,9 +39,11 @@ export function Invitar({
     const envio = await form.enviar(role);
     if (!envio) return;
     const contado = contarInvitadas(envio.resultado);
+    const { fallos, sinCorreo } = envio.resultado;
     // Si mientras tanto se cerró el formulario, lo que falló ya no está escrito en él.
-    const texto = campo.current ? contado : `${contado} ${contarFallos(envio.resultado.fallos)}`.trim();
-    if (texto) onHecho(texto, campo.current ? envio.quedan : undefined);
+    const texto = campo.current ? contado : `${contado} ${contarFallos(fallos)}`.trim();
+    const aviso = sinCorreo.length > 0 || (!campo.current && fallos.length > 0);
+    if (texto) onHecho(texto, aviso, campo.current ? envio.quedan : undefined);
   };
 
   return (

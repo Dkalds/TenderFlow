@@ -267,12 +267,6 @@ export function destinoDe(item: PipelineAgendaItem): string {
 }
 
 /**
- * Días que se pospone una señal desde la agenda: una semana de trabajo. Vive
- * aquí y no en el componente porque el gesto (el hook) y el botón lo comparten.
- */
-export const DIAS_POSPONER = 7;
-
-/**
  * Qué filas de un tramo van pegadas a su oportunidad: los plazos del pliego y
  * las tareas que siguen, sin nada en medio, a su fila. La API las ordena juntas
  * (`_ordenar_agenda`); aquí solo se mira si lo están.

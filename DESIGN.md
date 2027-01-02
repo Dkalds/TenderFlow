@@ -446,7 +446,11 @@ conservan su scroll interno.
 - **Un foco por pantalla**: lo primero que se lee es más grande que lo demás. Una
   rejilla de paneles iguales no tiene foco.
 - **El Resumen es un mapa** (`resumen/_components/resumen-view.tsx`): la orilla es
-  hoy, cada curva un día más y cada punto una licitación en plazo. Encima, un
+  hoy, cada curva un día más y cada punto una licitación en plazo. Lo del Radar va en
+  su cota: las tres primeras con nombre y puntuación, y las demás calientes con la
+  figura del filtro, sin rótulo. Estas no cambian lo que vale un punto: la que no
+  cabe, casi siempre en un teléfono, no lleva marca y sigue contada con las demás.
+  Encima, un
   titular con un botón, el filtro que hace de leyenda y la ficha de lo elegido;
   debajo, cuatro puertas (Agenda, Radar, Oportunidades y Licitaciones), y los
   primeros pasos de una cuenta que empieza, que ocupan el sitio de las puertas

@@ -1,39 +1,65 @@
 import { PRESUPUESTO_RECORRIDO_MS, test, expect } from "./cuenta-desechable";
+import { SEED_LICITACION } from "./fixtures";
 
 /**
- * De una cuenta recién creada a una empresa con su NIF, sin salir de Equipo › Empresa.
+ * De una cuenta recién creada a las licitaciones que le encajan, empezando por su NIF.
  *
- * El seed no tiene maestro de empresas: es el camino de quien aún no ha ganado
- * ningún contrato. El de quien sí, con sus tecnologías y sus referencias, lo
- * cubre `primer-dia.test.tsx`.
+ * El seed no tiene maestro de empresas: es el camino de quien no está en los
+ * contratos públicos y dice él qué vende. El de quien sí, con sus tecnologías y
+ * sus referencias, lo cubre `primer-dia.test.tsx`.
  */
 
 const NIF = "B12345674"; // pragma: allowlist secret
 
-test("con el NIF y el nombre queda creada la empresa, y sigue activa al recargar", async ({ page }) => {
+test("del NIF en el Resumen a la empresa creada y a las licitaciones que encajan", async ({ page }) => {
   // CU-53
   test.setTimeout(PRESUPUESTO_RECORRIDO_MS);
+  const visitadas: string[] = [];
+  page.on("framenavigated", (marco) => visitadas.push(marco.url()));
   const alta = page.getByRole("group", { name: /empresa\?|Tu equipo/ });
 
-  await page.goto("/equipo?tab=organizacion");
-  await alta.getByLabel("NIF").fill("b-12.345.674");
-  await alta.getByRole("button", { name: "Buscar", exact: true }).click();
+  // ── El Resumen lo pregunta, y Equipo llega con la búsqueda hecha ─────────
+  await page.goto("/resumen");
+  await page.getByLabel("NIF").fill("b-12.345.674");
+  await page.getByLabel("NIF").press("Enter");
+  await page.waitForURL(/\/equipo\?tab=organizacion/);
 
-  // ── Sin contratos ganados, basta el nombre ───────────────────────────────
+  // ── Sin contratos ganados, pone el nombre y elige qué vende ──────────────
   await expect(alta.getByRole("heading", { name: /Con ese NIF no vemos contratos ganados/ })).toBeVisible();
   await alta.getByLabel("Nombre de tu empresa").fill("Empresa del Primer Día");
+  await alta.getByRole("checkbox", { name: "SAP", exact: true }).check();
   await alta.getByRole("button", { name: "Crear mi equipo" }).click();
 
   // ── Crearla la hace activa, y el alta sigue ──────────────────────────────
   await expect(alta.getByRole("heading", { name: /¿Con quién trabajas\?/ })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Organización activa" })).toContainText("Empresa del Primer Día");
-  await alta.getByRole("button", { name: "Ahora no" }).click();
-  await alta.getByRole("button", { name: /Suma tus papeles/ }).click();
 
-  // ── Ya en Empresa, y también al volver ───────────────────────────────────
+  // ── Quedó guardada: también al recargar ──────────────────────────────────
+  await page.reload();
   // Exacto: el aviso de que ya está creada también lo nombra.
   await expect(page.getByText(NIF, { exact: true })).toBeVisible();
-  await page.reload();
-  await expect(page.getByText(NIF, { exact: true })).toBeVisible();
   await expect(alta).toHaveCount(0);
+  expect(visitadas.filter((url) => url.toUpperCase().includes(NIF))).toEqual([]);
+});
+
+test("al acabar, lo primero es ver lo que encaja, y lo suyo ya no se le vuelve a preguntar", async ({ page }) => {
+  // CU-53
+  test.setTimeout(PRESUPUESTO_RECORRIDO_MS);
+  const alta = page.getByRole("group", { name: /empresa\?|Tu equipo/ });
+
+  await page.goto("/equipo?tab=organizacion");
+  await alta.getByRole("button", { name: "Seguir solo con el nombre" }).click();
+  await alta.getByLabel("Nombre de tu empresa").fill("Empresa Que Empieza");
+  await alta.getByRole("checkbox", { name: /^ERP/ }).check();
+  await alta.getByRole("button", { name: "Crear mi equipo" }).click();
+  await alta.getByRole("button", { name: "Ahora no" }).click();
+  await alta.getByRole("link", { name: /Mira las licitaciones que encajan/ }).click();
+
+  await page.waitForURL((url) => url.pathname === "/radar");
+  await expect(page.getByText(SEED_LICITACION.tituloRadar).first()).toBeVisible({ timeout: 20_000 });
+
+  await page.goto("/resumen");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Primeros pasos" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByLabel("NIF")).toHaveCount(0);
 });

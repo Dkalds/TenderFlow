@@ -21,9 +21,13 @@ const ICONOS: ToasterProps["icons"] = {
   info: <Info className="text-info h-4 w-4" aria-hidden="true" />,
 };
 
-/** Márgenes de abajo: en móvil, encima de la barra de navegación (ver la nota de `Toaster`). */
+/**
+ * Márgenes de abajo: en móvil, encima de la barra de navegación (ver la nota de `Toaster`).
+ * El izquierdo es para los avisos con `position: "bottom-left"` (los del Radar): salen junto
+ * al menú lateral (92 px), no encima.
+ */
 const ABAJO = {
-  offset: { bottom: "calc(24px + var(--alto-barra-inferior))" },
+  offset: { bottom: "calc(24px + var(--alto-barra-inferior))", left: 92 + 24 },
   mobileOffset: { bottom: "calc(16px + var(--alto-barra-inferior))" },
 } as const;
 
@@ -54,6 +58,7 @@ export function Toaster() {
       theme={resolvedTheme === "light" ? "light" : "dark"}
       position="bottom-right"
       icons={ICONOS}
+      toastOptions={{ closeButtonAriaLabel: "Cerrar el aviso" }}
       {...ABAJO}
     />
   );

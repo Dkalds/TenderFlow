@@ -83,7 +83,10 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   una adjudicación, un documento nuevo) y qué oportunidades ha movido su equipo, desde
   la última vez que lo dio por visto y como mucho desde hace 14 días. La fecha se dice,
   y al marcarlo visto el Resumen también vuelve a contar desde ahí.
-- Su lista es suya: otra persona no la ve. Dejar de seguir lo quita.
+- Cada fila dice quién convoca y, si sigue a tiempo, se abre como oportunidad desde
+  ahí; lo que ya lo es lleva a ella.
+- Su lista es suya: otra persona no la ve. Dejar de seguir lo quita, con «Deshacer»;
+  volver a seguirlo sin recargar la página recupera también su nota.
 
 ### CU-04 — Vigilar el mercado con una alerta
 
@@ -122,12 +125,14 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   entra durante un año desde su publicación.
 - Le avisa de todo lo que entra y cumple, sin tope por pasada, también de lo que
   la fuente publicó hace semanas y llega hoy si sigue en plazo.
-- Lo publicado esta semana que no ha guardado, descartado ni abierto como
+- Lo publicado o llegado esta semana que no ha guardado, descartado ni abierto como
   oportunidad le espera de una en una, lo que antes cierra primero; al resolver
   una sale la siguiente. Debajo están todos los resultados, por el plazo que
   queda, con la regla que trajo cada uno.
 - Desde los dos sitios los guarda en favoritos, los descarta (también del Radar,
-  con «Deshacer») o los abre como oportunidad; lo que ya lo es lleva a ella.
+  con «Deshacer») o los abre como oportunidad; lo que ya lo es lleva a ella. La que
+  espera también se pospone siete días, si no cierra antes, y vuelve a esperarle; lo
+  que recupera tras un día descartado o pospuesto, también.
 - Ve además los contratos adjudicados que encajan en sus reglas y vencen en doce
   meses, con quién los tiene. Una fecha de fin calculada se dice que lo es.
 - La afina, y un expediente nuevo que cumple aparece sin tocar la regla.
@@ -696,6 +701,10 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - **Quién:** quien entra en una organización recién creada. **Dónde:**
   `/resumen`, «Primeros pasos», debajo del mapa de cierres; la búsqueda por
   empresa o por criterios, en `/equipo?tab=organizacion`.
+- A quien solo tiene su espacio personal, sin oportunidades ni alertas, el Resumen le
+  pregunta antes el NIF de su empresa, y «Buscar» sigue en CU-53 con la búsqueda
+  hecha. Con «Ahora no» ve los primeros pasos, y no se le vuelve a preguntar en ese
+  navegador.
 - Los tres pasos enlazan con encontrar la primera oportunidad, crear o revisar la
   alerta y completar la capacidad (NIF, certificaciones y facturación). La
   organización personal no declara nada de eso: su paso es crear una de equipo.
@@ -1057,12 +1066,16 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 - **Quién:** cualquier usuario. **Dónde:** Resumen.
 - El titular dice qué le espera, y el mapa coloca lo que está en plazo por los días
-  que le quedan: lo suyo y lo que el Radar le recomienda, con nombre.
+  que le quedan: lo suyo y lo mejor del Radar, con nombre; las demás calientes, sin él.
 - Elige una licitación o un día, lee lo justo para situarla y sale desde ahí a donde
-  se trabaja: Oportunidades, el Radar o Licitaciones.
+  se trabaja: Oportunidades, el Radar o Licitaciones. De un día lee qué se compra,
+  quién y por cuánto en las de más importe.
 - Los filtros del ámbito acotan el mapa. Lo suyo sigue siendo suyo con ellos puestos.
 - Debajo, cuatro puertas con su cifra: Agenda, Radar, Oportunidades y Licitaciones. A
-  una cuenta nueva, en su lugar, los primeros pasos (CU-34).
+  una cuenta nueva, en su lugar, los primeros pasos; y si aún no tiene empresa, la
+  pregunta por su NIF en el sitio del titular (CU-34).
+- La de Licitaciones dice cuántas hay nuevas y desde qué día, y abre la lista desde ese
+  día, ya sin las que hayan cerrado hoy; si no hay ninguna, todas las que están en plazo.
 
 ### CU-52 — Saber a cuántos concursos llega tu empresa
 
@@ -1083,15 +1096,23 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 - **Quién:** quien solo tiene su espacio personal, o quiere otra organización.
   **Dónde:** Equipo › Empresa.
-- Escribe el NIF y ve el nombre de la empresa y lo que ha ganado. Hasta que la
-  confirma no se crea nada; el nombre se puede cambiar antes, no después.
-- Al confirmarla, la organización nace con ese NIF y, de sus contratos, con sus
-  tecnologías, sus comunidades y sus referencias.
-- Si con ese NIF no hay contratos ganados, o no quiere darlo, basta el nombre.
+- Escribe el NIF y ve el nombre de la empresa y lo que ha ganado en tecnología.
+  Hasta que la confirma no se crea nada; el nombre se puede cambiar antes, no después.
+- Ve qué vende, qué puede limitar, qué acredita y sus datos, cada cosa con su
+  casilla y de dónde sale. Se guarda solo lo marcado. Las comunidades y el importe
+  llegan sin marcar: dejarían fuera licitaciones que podría ganar.
+- Si tiene el ENS en vigor, ve su categoría, su caducidad y su domicilio, con un
+  enlace al registro del CCN, de donde salen. Con eso basta para reconocerla aunque
+  no haya ganado nada.
+- Antes de confirmar lee qué correos le van a llegar.
+- Si con ese NIF no hay contratos ganados ni ENS, o no quiere darlo, basta el nombre.
+  Lo que vende lo elige de una lista, o lo deja para luego.
 - Invita ahí mismo a su equipo pegando los correos, o lo deja para luego. Si uno
   falla, dice por qué y se queda para corregirlo.
-- Si los contratos no se pueden guardar, lo dice y se reintenta sin crear la
+- Si algo de lo suyo no se puede guardar, lo dice y se reintenta sin crear la
   organización otra vez.
+- Al acabar, lo primero que se le ofrece es ver las licitaciones que encajan; si no
+  eligió ninguna tecnología, elegirla.
 
 ### CU-54 — Ver cómo está el mercado de tu tecnología
 
@@ -1125,7 +1146,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 |---|---|---|---|
 | **CU-01** Entrar y salir de la consola | — | [login.spec.ts](../web/e2e/login.spec.ts) | — |
 | **CU-02** Buscar un expediente y abrir su ficha | [test_escenario_ficha_y_filtros.py](../tests/test_escenario_ficha_y_filtros.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [detail-permalink.spec.ts](../web/e2e/detail-permalink.spec.ts)<br>[recorrido-licitaciones.spec.ts](../web/e2e/recorrido-licitaciones.spec.ts) | [en-plazo-view.test.tsx](../web/src/app/(dashboard)/detalle/__tests__/en-plazo-view.test.tsx)<br>[enlace-ficha.test.tsx](../web/src/components/ficha/__tests__/enlace-ficha.test.tsx)<br>[ficha-flotante.test.tsx](../web/src/components/ficha/__tests__/ficha-flotante.test.tsx) |
-| **CU-03** Seguir un expediente y anotarlo | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | [test_user_id_cambio_email_integration.py](../tests/test_user_id_cambio_email_integration.py)<br>[favoritos-nota.test.tsx](../web/src/app/(dashboard)/mi-watchlist/__tests__/favoritos-nota.test.tsx)<br>[use-watchlist-items.test.ts](../web/src/hooks/__tests__/use-watchlist-items.test.ts) |
+| **CU-03** Seguir un expediente y anotarlo | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts)<br>[recorrido-alerta.spec.ts](../web/e2e/recorrido-alerta.spec.ts) | [test_user_id_cambio_email_integration.py](../tests/test_user_id_cambio_email_integration.py)<br>[favoritos-nota.test.tsx](../web/src/app/(dashboard)/mi-watchlist/__tests__/favoritos-nota.test.tsx)<br>[use-watchlist-items.test.ts](../web/src/hooks/__tests__/use-watchlist-items.test.ts) |
 | **CU-04** Vigilar el mercado con una alerta | [test_escenario_campana.py](../tests/test_escenario_campana.py)<br>[test_escenario_feed_alertas.py](../tests/test_escenario_feed_alertas.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x4) | [recorrido-alerta.spec.ts](../web/e2e/recorrido-alerta.spec.ts) | [test_avisos_perfil_integracion.py](../tests/test_avisos_perfil_integracion.py)<br>[test_resumen_diario_integracion.py](../tests/test_resumen_diario_integracion.py)<br>[test_user_id_cambio_email_integration.py](../tests/test_user_id_cambio_email_integration.py)<br>[test_watchlist_rules_api.py](../tests/test_watchlist_rules_api.py)<br>[test_watchlist_rules_maquina_property.py](../tests/test_watchlist_rules_maquina_property.py)<br>[triaje-resumen.test.tsx](../web/src/app/(dashboard)/detalle/__tests__/triaje-resumen.test.tsx) |
 | **CU-05** Llevar una oportunidad del expediente al cierre | [test_escenario_coste_oferta.py](../tests/test_escenario_coste_oferta.py)<br>[test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) (x4) | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [test_pursuit_maquina_property.py](../tests/test_pursuit_maquina_property.py)<br>[test_pursuits_filtros_tablero.py](../tests/test_pursuits_filtros_tablero.py)<br>[resumen.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/resumen.test.tsx) |
 | **CU-06** Decidir GO o NO-GO frente a lo que pide el pliego | [test_escenario_gobierno_organizacion.py](../tests/test_escenario_gobierno_organizacion.py) (x3)<br>[test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) (x2) | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [test_pursuit_maquina_property.py](../tests/test_pursuit_maquina_property.py)<br>[test_s2_go_no_go.py](../tests/test_s2_go_no_go.py)<br>[metodo-view.test.tsx](../web/src/app/(dashboard)/equipo/_components/metodo/__tests__/metodo-view.test.tsx)<br>[agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[encaje.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/encaje.test.tsx)<br>[resumen.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/resumen.test.tsx)<br>[dialogo-cierre.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/dialogo-cierre.test.tsx)<br>[adjudicacion-detectada.test.tsx](../web/src/components/pursuits/__tests__/adjudicacion-detectada.test.tsx) |
@@ -1173,9 +1194,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-48** Preguntar al órgano lo que no cuadra | [test_escenario_preguntas_organo.py](../tests/test_escenario_preguntas_organo.py) | — | [test_unit_dudas_pliego.py](../tests/test_unit_dudas_pliego.py)<br>[test_unit_preguntas_organo.py](../tests/test_unit_preguntas_organo.py)<br>[preguntas-organo.test.tsx](../web/src/components/pursuits/__tests__/preguntas-organo.test.tsx) |
 | **CU-49** Cumplir las obligaciones del contrato ganado | [test_escenario_obligaciones.py](../tests/test_escenario_obligaciones.py) | — | [agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[obligaciones-contrato.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/obligaciones-contrato.test.tsx) |
 | **CU-50** Preguntar por tu trabajo desde tu propio asistente | [test_escenario_asistente_propio.py](../tests/test_escenario_asistente_propio.py) | — | [test_mcp_perfil_cliente.py](../tests/test_mcp_perfil_cliente.py)<br>[test_mcp_perfil_cliente_integration.py](../tests/test_mcp_perfil_cliente_integration.py)<br>[conexiones.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/conexiones.test.tsx) |
-| **CU-51** Ver al entrar qué cierra y qué es mío | — | [recorrido-primeros-pasos.spec.ts](../web/e2e/recorrido-primeros-pasos.spec.ts) | — |
+| **CU-51** Ver al entrar qué cierra y qué es mío | — | [recorrido-primeros-pasos.spec.ts](../web/e2e/recorrido-primeros-pasos.spec.ts) | [pregunta-nif.test.tsx](../web/src/app/(dashboard)/resumen/_components/__tests__/pregunta-nif.test.tsx) |
 | **CU-52** Saber a cuántos concursos llega tu empresa | [test_escenario_alcance_empresa.py](../tests/test_escenario_alcance_empresa.py) | — | [empresa-view.test.tsx](../web/src/app/(dashboard)/equipo/_components/empresa/__tests__/empresa-view.test.tsx)<br>[alcance.test.ts](../web/src/app/(dashboard)/equipo/_lib/__tests__/alcance.test.ts) |
-| **CU-53** Dar de alta tu empresa con su NIF | — | [recorrido-primer-dia.spec.ts](../web/e2e/recorrido-primer-dia.spec.ts) | [primer-dia.test.tsx](../web/src/app/(dashboard)/equipo/_components/primer-dia/__tests__/primer-dia.test.tsx) |
+| **CU-53** Dar de alta tu empresa con su NIF | [test_escenario_alcance_empresa.py](../tests/test_escenario_alcance_empresa.py) | [recorrido-primer-dia.spec.ts](../web/e2e/recorrido-primer-dia.spec.ts) (x2) | [test_propuesta_de_perfil.py](../tests/test_propuesta_de_perfil.py)<br>[primer-dia.test.tsx](../web/src/app/(dashboard)/equipo/_components/primer-dia/__tests__/primer-dia.test.tsx) |
 | **CU-54** Ver cómo está el mercado de tu tecnología | [test_escenario_mercado.py](../tests/test_escenario_mercado.py) | — | — |
 | **CU-56** Encontrar las licitaciones con poca competencia y que te avise | [test_escenario_poca_competencia.py](../tests/test_escenario_poca_competencia.py) | — | — |
 

@@ -11,6 +11,7 @@ import { EditorCapacidad } from "../empresa/editor-capacidad";
 import { EditorNifs } from "../empresa/editor-nifs";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 vi.mock("@/hooks/use-organization", () => ({ useActiveOrganizationId: () => 7 }));
 
 const referencia = (organo: string, anio: number) => ({
@@ -25,13 +26,7 @@ const NIF_IMPORTADO = "A87654321"; // pragma: allowlist secret
 
 function Importar() {
   const importar = useImportarEmpresa();
-  const propuesta = {
-    nif: NIF_IMPORTADO,
-    tecnologias: [],
-    cpvs: [],
-    ccaas: [],
-    referencias: [referencia("SESCAM", 2025)],
-  };
+  const propuesta = { nif: NIF_IMPORTADO, tecnologias: [], referencias: [referencia("SESCAM", 2025)] };
   return <button onClick={() => importar.mutate(propuesta)}>Importar</button>;
 }
 

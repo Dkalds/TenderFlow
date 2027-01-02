@@ -10,7 +10,7 @@ import { SEED_ADJUDICATARIAS } from "./fixtures";
  *
  * El seed trae tres adjudicaciones y ningún maestro de empresas. Por eso el
  * resumen que se abre es el de una adjudicataria «sin identidad»: sus cifras
- * del ámbito y la salida a Empresas, sin qué se le acaba, cómo le ha ido contra ti
+ * del ámbito, sin qué se le acaba, cómo le ha ido contra ti
  * ni análisis completo, que piden una empresa resuelta. Lo que se afirma es lo
  * que hay.
  */
@@ -47,11 +47,9 @@ test("el mapa dice quién gana, y al pulsar una empresa enseña su resumen", asy
   await expect(resumen.getByRole("heading", { level: 3, name: SEGUNDA })).toBeVisible();
   await expect(resumen.getByText(/^N\.º 2 de 3 por importe/)).toBeVisible();
   await expect(resumen.getByText("Adjudicado", { exact: true })).toBeVisible();
-  // Empresas es una vista de este mismo espacio desde 2026-10.
-  await expect(resumen.getByRole("link", { name: "Buscarla en Empresas" })).toHaveAttribute(
-    "href",
-    `/competencia?vista=empresas&q=${encodeURIComponent(SEED_ADJUDICATARIAS[1])}`,
-  );
+  // Empresas solo tiene las del maestro: mandar allí a buscarla no la encontraría.
+  await expect(resumen.getByText(/aún no está resuelta/)).toBeVisible();
+  await expect(resumen.getByRole("link")).toHaveCount(0);
 
   // ── Frente a otra ────────────────────────────────────────────────────────
   await resumen.getByRole("button", { name: "Comparar" }).click();

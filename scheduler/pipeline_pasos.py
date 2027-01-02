@@ -34,6 +34,7 @@ CANONICAL_STEPS: list[str] = [
     "llm_tech_labeling",
     "llm_consenso",
     "tecnologias_auto",
+    "registro_ens",
     "reportes_dato",
     "empresas_dudosas_resolve",
     "organos_resolve",
@@ -100,6 +101,9 @@ STEP_TIER: dict[str, StepTier] = {
     # advisory: añade y retira términos del diccionario una vez por semana. Si
     # falla, el diccionario sigue como estaba.
     "tecnologias_auto": "advisory",
+    # advisory: el registro es de un tercero. Si no responde o llega a medias se
+    # queda la lectura anterior, y la pasada siguiente lo reintenta.
+    "registro_ens": "advisory",
     # advisory: un reporte que no se contraste hoy sigue abierto y se reintenta
     # mañana. Va antes de resolver órganos y de los precomputes porque puede
     # corregir la fila.

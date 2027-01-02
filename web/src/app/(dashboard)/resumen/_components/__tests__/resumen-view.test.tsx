@@ -259,6 +259,22 @@ describe("un día con un cierre tuyo", () => {
   });
 });
 
+it("las calientes que van sin nombre se eligen como las demás, y «Para ti» las deja encendidas", async () => {
+  const sinSitio = ["Puerto de Gijón", "Aguas de Huelva"].map((organo, i) =>
+    recomendada(`EXP-2${i}`, organo, "2027-01-15", 80 - i),
+  );
+  montar({ [RADAR]: [200, { opportunities: [JAEN, CANAL, ...sinSitio], total_scored: 400 }] });
+  const huelva = await marca(/^Aguas de Huelva\. Para ti, Score 79\./);
+  expect(huelva).toHaveTextContent("");
+
+  fireEvent.click(boton("Para ti"));
+  expect(huelva).not.toHaveAttribute("aria-disabled");
+  fireEvent.click(huelva);
+  expect(huelva).toHaveAttribute("aria-pressed", "true");
+  expect(ficha().getByText("79 de 100, caliente")).toBeInTheDocument();
+  expect(ficha().getByRole("link", { name: "Abrir en Radar" })).toHaveAttribute("href", "/radar?fila=EXP-21");
+});
+
 it("lo que ya sigues no se te recomienda, ni en el mapa ni en la puerta del Radar", async () => {
   montar({ [SEGUIDAS]: [200, { items: [{ id: 1, id_externo: "EXP-3" }] }] });
   expect(await marca(/^84 Canal de Isabel II\. Para ti/)).toBeInTheDocument();
@@ -375,7 +391,7 @@ describe("lo que dice el mapa", () => {
     const { promise, resolve } = Promise.withResolvers<void>();
     const api = montar({ [CIERRES]: [200, { ...cierres(), despues: 0 }] }, "", promise);
     // Los cierres ya están; el titular, su botón y la ficha esperan a la agenda.
-    await screen.findByRole("link", { name: /^183 en plazo/ });
+    await screen.findByRole("link", { name: /de 183 en plazo/ });
     resolve();
     await carta();
     expect(sinMirar()).toEqual([]);
@@ -515,7 +531,7 @@ it("con pocas en plazo cada una lleva su nombre y su ficha lleva a Licitaciones"
 it("las cuatro puertas dicen su cifra y a dónde llevan", async () => {
   montar();
   const puertas = within(screen.getByRole("navigation", { name: "Sigue en" }));
-  await puertas.findByText("en plazo, 8 nuevas desde tu última visita");
+  await puertas.findByText("nuevas desde el 30 de diciembre, de 183 en plazo");
   await puertas.findByText("calientes por revisar");
   await puertas.findByText(/^oportunidades, 1,2/);
   const leidas = puertas.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")]);
@@ -527,7 +543,10 @@ it("las cuatro puertas dicen su cifra y a dónde llevan", async () => {
     // Todas las que llegan son calientes y hay más puntuadas: puede haber más.
     [expect.stringMatching(/^2\+ calientes por revisar/), "/radar"],
     [expect.stringMatching(/^3 oportunidades, 1,2.*ponderados/), "/oportunidades"],
-    [expect.stringMatching(/^183 en plazo/), "/detalle?solo_abiertas=true&cierre_desde=2026-12-31"],
+    [
+      expect.stringMatching(/^8 nuevas desde el 30 de diciembre/),
+      "/detalle?solo_abiertas=true&cierre_desde=2026-12-31&fecha_desde=2026-12-30",
+    ],
   ]);
   for (const destino of ["Agenda", "Radar", "Oportunidades", "Licitaciones"]) {
     expect(puertas.getByRole("link", { name: new RegExp(`${destino}$`) })).toBeInTheDocument();
@@ -574,7 +593,7 @@ describe("cuando algo falla", () => {
     expect(puertas.getAllByText(/^No se pudo cargar/)).toHaveLength(1);
     expect(puertas.getByRole("link", { name: "Oportunidades" })).toHaveAttribute("href", "/oportunidades");
     expect(await puertas.findByRole("link", { name: /^2\+ calientes por revisar/ })).toBeInTheDocument();
-    expect(await puertas.findByRole("link", { name: /^183 en plazo/ })).toBeInTheDocument();
+    expect(await puertas.findByRole("link", { name: /de 183 en plazo/ })).toBeInTheDocument();
 
     api.respuestas[METRICAS] = RESPUESTAS()[METRICAS];
     pulsar(reintentar);

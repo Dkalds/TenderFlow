@@ -101,10 +101,32 @@ def test_con_que_casa_una_regla(corpus, criterios, esperadas):
     casan = list_matches(regla)
     assert sorted(r["id_externo"] for r in casan) == esperadas
     assert {"titulo", "importe"} <= set(casan[0])
+    # Con ella la pantalla marca como nuevo lo mismo que avisa el job.
+    assert casan[0]["primera_extraccion"] == "2026-06-01T00:00:00+00:00"
     assert count_matches(regla) == len(esperadas)
     assert count_matches_bounded([regla]) == [len(esperadas)]
     # El job de alertas usa `matches_since`: se comprueba aparte, no por delegación.
     assert sorted(r["id_externo"] for r in matches_since(regla, "2025-12-31")) == esperadas
+
+
+def test_lo_que_llega_tarde_no_se_queda_detras_del_corte(corpus):
+    """Por fecha de publicación salía la última, y con un tope no llegaba a la pantalla."""
+    sembrar_licitacion(
+        "TARDE",
+        "Publicada antes y cargada hoy",
+        fecha_publicacion="2025-12-01",
+        fecha_limite="2999-12-31",
+        primera_extraccion="2026-06-02T00:00:00+00:00",
+    )
+    sembrar_licitacion(
+        "RECIENTE",
+        "Publicada después de todas",
+        fecha_publicacion="2026-06-03",
+        fecha_limite="2999-12-31",
+        primera_extraccion=None,
+    )
+    primeras = list_matches(WatchlistRule(), limit=2)
+    assert [r["id_externo"] for r in primeras] == ["RECIENTE", "TARDE"]
 
 
 @pytest.mark.parametrize(

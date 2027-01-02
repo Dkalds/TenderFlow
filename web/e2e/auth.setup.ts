@@ -13,11 +13,14 @@
  * un spec cualquiera con un error incomprensible.
  */
 
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { test as setup, expect } from "@playwright/test";
 import { ADMIN_USER, DEMO_USER, STORAGE_STATE_ADMIN, STORAGE_STATE_USER } from "./fixtures";
 
 async function login(
   request: import("@playwright/test").APIRequestContext,
+  baseURL: string,
   credentials: { email: string; password: string },
   storagePath: string,
 ) {
@@ -35,13 +38,20 @@ async function login(
   const sessionCookie = state.cookies.find((c) => c.name === "session");
   expect(sessionCookie, "El login no dejó cookie `session`: el resto de specs no estarían autenticados.").toBeDefined();
 
-  await request.storageState({ path: storagePath });
+  // Ya dijeron «Ahora no» al NIF: el Resumen que miran estos specs es el de después.
+  // La pregunta se prueba con cuentas nuevas.
+  state.origins.push({
+    origin: new URL(baseURL).origin,
+    localStorage: [{ name: "lsap:v1:onboarding-nif-oculto", value: "true" }],
+  });
+  await mkdir(path.dirname(storagePath), { recursive: true });
+  await writeFile(storagePath, JSON.stringify(state));
 }
 
-setup("autenticar usuario demo", async ({ request }) => {
-  await login(request, DEMO_USER, STORAGE_STATE_USER);
+setup("autenticar usuario demo", async ({ request, baseURL }) => {
+  await login(request, baseURL!, DEMO_USER, STORAGE_STATE_USER);
 });
 
-setup("autenticar usuario admin", async ({ request }) => {
-  await login(request, ADMIN_USER, STORAGE_STATE_ADMIN);
+setup("autenticar usuario admin", async ({ request, baseURL }) => {
+  await login(request, baseURL!, ADMIN_USER, STORAGE_STATE_ADMIN);
 });

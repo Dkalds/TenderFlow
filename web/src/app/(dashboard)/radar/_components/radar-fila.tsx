@@ -12,7 +12,7 @@ import { cn, formatCompactCurrency } from "@/lib/utils";
 import type { RadarTender } from "@/hooks/use-radar";
 import { RadarAcciones } from "./radar-acciones";
 import { accionRadar } from "./radar-decision";
-import type { Descarte } from "./radar-descarte-motivo";
+import { type Descarte, yaDescartada } from "./radar-descarte-motivo";
 import { RadarScore } from "./radar-score";
 import { RADAR_GRID } from "./radar-shared";
 import type { ModoInspector } from "../_hooks/use-media-query";
@@ -80,6 +80,8 @@ export function RadarFila({
   const tech = nombreTecnologia(tender.tecnologia ?? tender.ml_tech_principal);
   const quien = Boolean(tender.organo_contratacion || tender.ccaa);
   const { accion, generica } = accionRadar(tender, plazo?.dias ?? null, plazo);
+  const fuera = yaDescartada(tender.id_externo, descarte);
+  const nota = fuera?.texto ?? (generica ? null : accion);
   // A menos de 56 px no caben dos líneas de título y la de datos.
   const compacta = rowHeight < 56;
 
@@ -193,9 +195,9 @@ export function RadarFila({
               códigos hacen lo mismo detrás; en la ficha llevan su propia línea. */}
           <div className="text-tf-meta text-muted-foreground mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-1 lg:h-[1lh] lg:overflow-hidden">
             <span className="flex h-[1lh] max-w-full min-w-0 flex-wrap items-baseline gap-x-1 overflow-hidden">
-              {!generica && (
+              {nota && (
                 <>
-                  <span className="text-foreground flex-none font-medium">{accion}</span>
+                  <span className="text-foreground flex-none font-medium">{nota}</span>
                   {(quien || tech) && <span className="flex-none">·</span>}
                 </>
               )}
@@ -267,6 +269,7 @@ export function RadarFila({
           isActive={isActive}
           inerte={enTabla && !isActive}
           modo={modo}
+          fuera={fuera}
           onDismiss={() => onDismiss(tender)}
           onFollowed={(ahoraSigue) => onFollowed(tender, ahoraSigue)}
           onOpenPursuit={() => onOpenPursuit(tender)}

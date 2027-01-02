@@ -9,7 +9,7 @@ import { cn, formatDia, formatNumber } from "@/lib/utils";
 import { useCosta, type Costa } from "../_hooks/use-costa";
 import { useMedidas } from "../_hooks/use-medidas";
 import { diaTras } from "../_lib/cierres";
-import { CARTA, LIENZO, MAPA, RAIZ } from "../_lib/marco";
+import { CARTA, LIENZO, MAPA, PORTADA, RAIZ } from "../_lib/marco";
 import { planificar, type Tramo } from "../_lib/plano";
 import type { Accion, Seleccion } from "../_lib/titular";
 import { FichaLicitacion } from "./ficha";
@@ -17,7 +17,7 @@ import { cuantas, FichaCierres, Flechas } from "./ficha-cierres";
 import { Mapa, type Filtro } from "./mapa";
 import { cuandoCierra } from "./marca";
 import { Portada } from "./portada";
-import { PrimerosPasos, usePrimerosPasos } from "./primeros-pasos";
+import { PreguntaNif, PrimerosPasos, usePrimerosPasos } from "./primeros-pasos";
 import { Puertas } from "./puertas";
 
 const CLASE = { tuyas: "tuya", parati: "parati" } as const;
@@ -82,6 +82,8 @@ export function ResumenView() {
   const [elegida, setElegida] = useState<Seleccion | null>(null);
   const [filtro, setFiltro] = useState<Filtro>("todo");
   const { mercado, titular, marcas, dias, tramo, hoy, sonPocas } = costa;
+  // Un fallo se dice antes que preguntar nada: detrás no habría cierres.
+  const preguntar = pasos.preguntarNif && costa.error == null;
 
   // Un cambio de ámbito puede llevarse lo elegido: se vuelve a lo del titular.
   const sigue =
@@ -102,7 +104,7 @@ export function ResumenView() {
   const hayPuntos = mercado != null && mercado.total > 0;
   const medidas = useMedidas(
     lienzo,
-    [titular != null, seleccion != null, opciones.length > 1, hayPuntos, lejos].join(),
+    [titular != null, preguntar, seleccion != null, opciones.length > 1, hayPuntos, lejos].join(),
   );
   const contar = titular?.contar;
   const plano = useMemo(
@@ -147,13 +149,20 @@ export function ResumenView() {
         <div className={MAPA}>
           {/* El sitio de la barra de ámbito, que desde `md` flota sobre el mapa. */}
           <div data-ocupa="" className="pointer-events-none absolute inset-x-0 top-0 h-9 max-md:hidden" />
-          <Portada titular={titular} fallo={costa.error != null} onAccion={actuar} />
+          {preguntar ? (
+            // La caja se mide entera: lo de dentro llega después, con su chunk.
+            <div data-ocupa="" className={PORTADA}>
+              <PreguntaNif onDescartar={alPrincipio} />
+            </div>
+          ) : (
+            <Portada titular={titular} fallo={costa.error != null} onAccion={actuar} />
+          )}
           <div ref={lienzo} className={LIENZO}>
             {plano && mercado && (
               <Mapa
                 plano={plano}
                 tramo={tramo}
-                descripcion={`${cuantas(mercado.total)} en los próximos 30 días. Cada curva es un día más y cada punto, ${cadaPunto}. Las que llevan nombre se pueden elegir; los días se recorren con las flechas de la ficha.`}
+                descripcion={`${cuantas(mercado.total)} en los próximos 30 días. Cada curva es un día más y cada punto, ${cadaPunto}. Las que llevan marca se pueden elegir; los días se recorren con las flechas de la ficha.`}
                 filtro={filtroVigente}
                 seleccion={seleccion}
                 onSeleccionar={elegir}
@@ -231,7 +240,7 @@ export function ResumenView() {
       {!pasos.enLugarDePuertas && (
         <Puertas puertas={costa.puertas} esperar={pasos.comprobando} onReintentar={() => actuar("reintentar")} />
       )}
-      {pasos.banda && <PrimerosPasos {...pasos.banda} onDescartar={alPrincipio} />}
+      {pasos.banda && !preguntar && <PrimerosPasos {...pasos.banda} onDescartar={alPrincipio} />}
     </div>
   );
 }

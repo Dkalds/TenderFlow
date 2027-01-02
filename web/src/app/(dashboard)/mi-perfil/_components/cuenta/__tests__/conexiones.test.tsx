@@ -199,6 +199,8 @@ describe("Claves: crear", () => {
     await crear("ERP");
     const aviso = await screen.findByRole("alert");
     expect(within(aviso).getByText("tf_creada")).toBeInTheDocument();
+    // Es la única vez que se ve: el foco va a copiarla.
+    expect(within(aviso).getByRole("button", { name: "Copiar" })).toHaveFocus();
     expect(api.llamadas(CREAR)[0].cuerpo).toEqual({ name: "ERP" });
     pulsar(aviso, "Ya la he guardado");
     expect(screen.queryByText("tf_creada")).not.toBeInTheDocument();

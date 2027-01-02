@@ -52,6 +52,7 @@ def test_marcar_dos_veces_es_un_solo_favorito(e):
     esperado = {
         "id_externo": "L1",
         "titulo": "Expediente L1",
+        "organo_contratacion": "Ayuntamiento de Pruebas",
         "importe": 100_000.0,
         "estado": "ABIERTO",
         "fecha_publicacion": "2026-09-01",

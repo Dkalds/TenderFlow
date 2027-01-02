@@ -2,6 +2,8 @@
 
 /** Lo que se cambia de la empresa, un tema por hoja. Se descarga al abrir la primera. */
 
+import * as React from "react";
+import type { Guardia } from "@/components/aviso-cambios-sin-guardar";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { Editor } from "../../_lib/editores";
 import { Biblioteca } from "./biblioteca";
@@ -61,9 +63,12 @@ export function Hoja({
   onCerrar: () => void;
 }) {
   const { titulo, ayuda } = TEXTOS[editor];
-  const comunes = { organizationId, canManage, onGuardado: onCerrar };
+  // Escape, la X y pulsar fuera cierran la hoja: con cambios a medias, el editor pregunta antes.
+  const guardia: Guardia = React.useRef(null);
+  const cerrar = () => (guardia.current ? guardia.current(onCerrar) : onCerrar());
+  const comunes = { organizationId, canManage, onGuardado: onCerrar, guardia };
   return (
-    <Sheet open onOpenChange={(abierta) => !abierta && onCerrar()}>
+    <Sheet open onOpenChange={(abierta) => !abierta && cerrar()}>
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
         <SheetHeader className="mb-5 pr-6 text-left">
           <SheetTitle className="font-display text-tf-title">{titulo}</SheetTitle>
@@ -76,9 +81,9 @@ export function Hoja({
         ) : editor === "ambito" ? (
           <EditorAmbito {...comunes} />
         ) : editor === "biblioteca" ? (
-          <Biblioteca organizationId={organizationId} />
+          <Biblioteca organizationId={organizationId} guardia={guardia} />
         ) : (
-          <EditorCapacidad organizationId={organizationId} familia={editor} onGuardado={onCerrar} />
+          <EditorCapacidad organizationId={organizationId} familia={editor} onGuardado={onCerrar} guardia={guardia} />
         )}
       </SheetContent>
     </Sheet>

@@ -17,11 +17,12 @@ const chatInicial = {
   send: vi.fn(),
   resumir: vi.fn(),
   regenerarResumen: vi.fn(),
+  reintentar: vi.fn(),
   stop: vi.fn(),
   reset: vi.fn(),
 };
 let chatState = chatInicial;
-const { send, resumir, regenerarResumen, stop, reset } = chatInicial;
+const { send, resumir, regenerarResumen, reintentar, stop, reset } = chatInicial;
 
 vi.mock("@/hooks/use-ask", () => ({ useChat: () => chatState }));
 // Los pulgares de cada turno votan con una mutación; su envío lo prueba `chat-thread.test.tsx`.
@@ -189,6 +190,8 @@ describe("AsistentePanel", { timeout: 30_000 }, () => {
     expect(await screen.findByRole("alert", {}, ESPERA_HILO)).toHaveTextContent(
       "Error del servidor. Vuelve a intentarlo en unos segundos.",
     );
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(reintentar).toHaveBeenCalledOnce();
   });
 
   it("pinta los turnos y enlaza los id_externo de la respuesta a su ficha", async () => {
@@ -225,12 +228,29 @@ describe("AsistentePanel", { timeout: 30_000 }, () => {
     expect(screen.getByText(/PCAP\.pdf/)).toBeInTheDocument();
   });
 
-  it("avisa del modo degradado con las licitaciones encontradas", async () => {
-    conTurno({ degraded: { reason: "provider_error", docs: [{ id_externo: "LIC-1", titulo: "Licitación uno" }] } });
+  it("sin respuesta da las licitaciones encontradas, con su órgano y su plazo, y deja reintentar", async () => {
+    const docs = [
+      { id_externo: "LIC-1", titulo: "Licitación uno", organo_contratacion: "AEAT", fecha_limite: "2026-11-20" },
+      { id_externo: "LIC-2", titulo: "Licitación dos", organo_contratacion: null, fecha_limite: null },
+    ];
+    conTurno({ degraded: { reason: "provider_error", docs } });
     render(<AsistentePanel />);
 
     expect(await screen.findByRole("status", {}, ESPERA_HILO)).toHaveTextContent("El asistente no está disponible");
     expect(screen.getByRole("link", { name: "Licitación uno" })).toHaveAttribute("href", "/detalle?lic=LIC-1");
+    expect(screen.getByText(/^AEAT, plazo: 20 nov/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Licitación dos" }).closest("li")).toHaveTextContent(/^Licitación dos$/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(reintentar).toHaveBeenCalledOnce();
+    expect(screen.getByRole("textbox", { name: "Pregunta al asistente" })).toHaveFocus();
+  });
+
+  it("con un fallo debajo de una respuesta que no salió, solo hay un «Reintentar»: el del fallo", async () => {
+    conTurno({ degraded: { reason: "provider_error", docs: [] } }, { error: new ApiError(503, "caída") });
+    render(<AsistentePanel />);
+    await screen.findByRole("alert", {}, ESPERA_HILO);
+    expect(screen.getAllByRole("button", { name: "Reintentar" })).toHaveLength(1);
   });
 
   it("«Regenerar» de un resumen rehace ese turno", async () => {

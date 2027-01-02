@@ -17,18 +17,20 @@ import { cn, formatCompactCurrency, formatDate, formatNumber } from "@/lib/utils
 import { FECHAS_ESTIMADAS, SIN_AGREGADAS } from "../_lib/meses";
 import { ListaEsqueleto } from "./lista-esqueleto";
 
+// En tableta quedan las cuatro primeras, y las fijas miden lo que piden su rótulo y su botón.
 const COLUMNAS: { clave: OrdenOrganos; rotulo: string; ancho: string }[] = [
-  { clave: "nombre", rotulo: "Órgano", ancho: "w-[40%]" },
-  { clave: "licitaciones", rotulo: "Licitaciones", ancho: "w-[10%]" },
-  { clave: "importe", rotulo: "Importe", ancho: "w-[10%]" },
-  { clave: "abiertas", rotulo: "Abiertas", ancho: "w-[8%]" },
-  { clave: "vencen", rotulo: "Vencen en 12 meses", ancho: "w-[10%]" },
-  { clave: "publicacion", rotulo: "Publicó", ancho: "w-[10%]" },
+  { clave: "nombre", rotulo: "Órgano", ancho: "lg:w-[40%]" },
+  { clave: "licitaciones", rotulo: "Licitaciones", ancho: "w-32 lg:w-[10%]" },
+  { clave: "importe", rotulo: "Importe", ancho: "w-28 lg:w-[10%]" },
+  { clave: "abiertas", rotulo: "Abiertas", ancho: "w-28 lg:w-[8%]" },
+  { clave: "vencen", rotulo: "Vencen en 12 meses", ancho: "max-lg:hidden lg:w-[10%]" },
+  { clave: "publicacion", rotulo: "Publicó", ancho: "max-lg:hidden lg:w-[10%]" },
 ];
 
 const CELDA = "border-divider-subtle border-b px-3";
 // La cifra acaba donde su rótulo, que deja a su derecha el sitio de la flecha de orden.
 const CIFRA = cn(CELDA, "pr-7 text-right max-md:hidden");
+const CIFRA_ANCHA = cn(CIFRA, "max-lg:hidden");
 
 const cuantas = (n: number, una: string, varias: string) => `${formatNumber(n)} ${n === 1 ? una : varias}`;
 
@@ -64,8 +66,8 @@ function Fila({ fila, cuenta }: { fila: OrganoFila; cuenta: Cuenta | undefined }
       <td className={CIFRA}>{formatNumber(fila.licitaciones)}</td>
       <td className={CIFRA}>{formatCompactCurrency(fila.importe)}</td>
       <td className={cn(CIFRA, fila.abiertas === 0 && "text-muted-foreground")}>{formatNumber(fila.abiertas)}</td>
-      <td className={cn(CIFRA, fila.vencen === 0 && "text-muted-foreground")}>{formatNumber(fila.vencen)}</td>
-      <td className={cn(CIFRA, "text-muted-foreground")}>{formatDate(fila.ultima_publicacion)}</td>
+      <td className={cn(CIFRA_ANCHA, fila.vencen === 0 && "text-muted-foreground")}>{formatNumber(fila.vencen)}</td>
+      <td className={cn(CIFRA_ANCHA, "text-muted-foreground")}>{formatDate(fila.ultima_publicacion)}</td>
       <td className={cn(CELDA, "text-right max-md:flex-none max-md:border-0 max-md:p-0 md:pr-5")}>
         <BotonSeguirOrgano organo={fila.organo} organoNorm={fila.organo_norm} alcance="organo" />
       </td>
@@ -161,7 +163,7 @@ export default function Todos({ buscar, onQuitarBusqueda }: { buscar: string; on
                   className={cn(ancho, "[&>button]:text-inherit")}
                 />
               ))}
-              <Th className="w-[12%]">
+              <Th className="w-36 lg:w-[12%]">
                 <span className="sr-only">Seguimiento</span>
               </Th>
             </tr>
@@ -195,7 +197,7 @@ export default function Todos({ buscar, onQuitarBusqueda }: { buscar: string; on
         <p className="w-full text-center text-pretty">
           {SIN_AGREGADAS}
           {/* En estrecho la lista no dice lo que vence. */}
-          <span className="max-md:hidden"> {FECHAS_ESTIMADAS}</span>
+          <span className="max-lg:hidden"> {FECHAS_ESTIMADAS}</span>
         </p>
       </div>
     </div>

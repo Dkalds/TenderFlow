@@ -11,6 +11,7 @@
 import * as React from "react";
 import { NotebookPen, Trash2 } from "lucide-react";
 import { SUPERFICIE_PANEL } from "@/components/console/panel";
+import { plazoVisual } from "@/components/pursuits/pursuit-presenters";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -19,12 +20,17 @@ import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
 import { EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { usePuedeEscribir } from "@/hooks/use-organization";
-import { useRemoveWatchlistItem, type WatchlistItem } from "@/hooks/use-watchlist-items";
+import { useLicitacionesConPursuit } from "@/hooks/use-pursuits";
+import { useAddWatchlistItem, useRemoveWatchlistItem, type WatchlistItem } from "@/hooks/use-watchlist-items";
+import { estaCerrada } from "@/lib/estados";
+import { toast } from "@/lib/toast";
 import { cn, formatNumber, truncate } from "@/lib/utils";
+import { useAccionesResultado } from "../_hooks/use-acciones-resultado";
 import { porPlazo } from "../_hooks/watchlist-matches";
 import { CabeceraLista, type OrdenLista } from "./cabecera-lista";
 import { enfocarVecina, FilaLicitacion } from "./fila-licitacion";
 import { NotaFavorito } from "./nota-favorito";
+import { OportunidadDeFila } from "./oportunidad-de-fila";
 
 export function ListaFavoritos({
   ref,
@@ -35,7 +41,20 @@ export function ListaFavoritos({
   items: WatchlistItem[];
 }) {
   const lista = React.useRef<HTMLUListElement>(null);
-  const removeItem = useRemoveWatchlistItem();
+  const baja = useRemoveWatchlistItem();
+  const alta = useAddWatchlistItem();
+  const { puede, abrir, abriendo } = useAccionesResultado();
+  const enJuego = useLicitacionesConPursuit();
+  // Con la promesa: quitar la última se lleva esta lista, y el aviso con ella.
+  const quitar = ({ id_externo, titulo }: WatchlistItem) =>
+    void baja.mutateAsync(id_externo).then(
+      () =>
+        toast("Quitada de favoritos", {
+          description: titulo ?? undefined,
+          action: { label: "Deshacer", onClick: () => alta.mutate(id_externo) },
+        }),
+      () => undefined,
+    );
   // Seguir y anotar son de cada uno; las etiquetas, del equipo.
   const puedeEtiquetar = usePuedeEscribir();
   const [orden, setOrden] = React.useState<OrdenLista>("plazo");
@@ -70,6 +89,12 @@ export function ListaFavoritos({
       <ul ref={lista} className={cn(SUPERFICIE_PANEL, "divide-divider divide-y")}>
         {filas.map((item, indice) => {
           const titulo = item.titulo ?? item.id_externo;
+          const plazo = plazoVisual(item.fecha_limite);
+          // Sin título, el expediente ya no está en la base; en evaluación y sin fecha, el plazo ha acabado.
+          const admiteOferta =
+            item.titulo != null &&
+            !estaCerrada(item.estado) &&
+            (plazo ? plazo.banda !== "pasado" : item.estado !== "EV");
           return (
             <FilaLicitacion
               key={item.id_externo}
@@ -116,7 +141,7 @@ export function ListaFavoritos({
                         aria-label={`Quitar de favoritos: ${titulo}`}
                         data-quitar-favorito
                         onClick={() => {
-                          removeItem.mutate(item.id_externo);
+                          quitar(item);
                           enfocarVecina(lista.current, "[data-quitar-favorito]", indice);
                         }}
                       >
@@ -125,9 +150,22 @@ export function ListaFavoritos({
                     </TooltipTrigger>
                     <TooltipContent>Quitar de favoritos</TooltipContent>
                   </Tooltip>
+                  <OportunidadDeFila
+                    licitacion={item}
+                    pursuit={enJuego.data?.get(item.id_externo)}
+                    // Hasta saber cuáles están en juego no se ofrece abrirlas.
+                    sePuedeAbrir={puede && !enJuego.isLoading && admiteOferta}
+                    abriendo={abriendo}
+                    onAbrir={abrir}
+                  />
                 </>
               }
             >
+              {item.organo_contratacion && (
+                <p className="text-tf-meta text-muted-foreground mt-1 line-clamp-2 sm:line-clamp-1">
+                  {item.organo_contratacion}
+                </p>
+              )}
               <EtiquetaChips etiquetas={etiquetas[item.id_externo]} className="mt-1" />
               <NotaFavorito
                 idExterno={item.id_externo}

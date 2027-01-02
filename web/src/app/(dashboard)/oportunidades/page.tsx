@@ -11,7 +11,6 @@ import { usePursuitMetrics } from "@/hooks/use-pursuits";
 import { CONSOLE_SPACES } from "@/lib/console-spaces";
 import { perdidasAnteOtro } from "@/lib/motivos-perdida";
 import { formatNumber } from "@/lib/utils";
-import { RendimientoAcciones } from "./_components/rendimiento-acciones";
 import { TableroAcciones } from "./_components/tablero-acciones";
 import TableroView from "./_components/tablero-view";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
@@ -48,6 +47,12 @@ const VIEWS: Record<string, React.ComponentType> = {
   cartera: dynamic(() => import("./_components/cartera-view"), { loading }),
   rendimiento: dynamic(() => import("./_components/rendimiento-view"), { loading }),
 };
+
+// Llega con «Resultados», su única vista; mientras, la cabecera guarda su alto.
+const RendimientoAcciones = dynamic(
+  () => import("./_components/rendimiento-acciones").then((modulo) => modulo.RendimientoAcciones),
+  { loading: () => <div data-fila-propia="" className="h-11 md:h-7" /> },
+);
 
 const SPACE = CONSOLE_SPACES.find((space) => space.key === "oportunidades")!;
 

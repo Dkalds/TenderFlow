@@ -8,7 +8,7 @@ import { CompararBoton } from "@/components/pliego/comparar-boton";
 import { Button } from "@/components/ui/button";
 import { useRolActivo } from "@/hooks/use-organization";
 import type { AccionAplazar, RadarTender } from "@/hooks/use-radar";
-import { DescarteConMotivoBoton, type Descarte } from "./radar-descarte-motivo";
+import { DescarteConMotivoBoton, type Descarte, yaDescartada } from "./radar-descarte-motivo";
 
 /**
  * Barra de acciones del inspector, fija al pie, en dos filas con pesos
@@ -57,6 +57,7 @@ export function InspectorAcciones({
   const selectId = React.useId();
   // Con el rol de solo lectura quedan seguir, comparar y la oportunidad que el equipo ya tenga.
   const soloLee = useRolActivo() === "viewer";
+  const fuera = yaDescartada(tender.id_externo, descarte);
 
   return (
     <div
@@ -93,7 +94,7 @@ export function InspectorAcciones({
           }}
           onAlternar={onFollowed}
         />
-        {!soloLee && (
+        {soloLee ? null : !fuera ? (
           <div className="flex flex-none">
             <button
               type="button"
@@ -105,7 +106,17 @@ export function InspectorAcciones({
             {/* La `key` cierra el formulario al cambiar de señal: lo escrito era de la otra. */}
             <DescarteConMotivoBoton key={tender.id_externo} tender={tender} descarte={descarte} />
           </div>
-        )}
+        ) : fuera.restaurar ? (
+          <Button
+            type="button"
+            variant="outline"
+            aria-label={fuera.boton}
+            onClick={fuera.restaurar}
+            className="text-tf-body h-9 flex-none px-3"
+          >
+            Restaurar
+          </Button>
+        ) : null}
       </div>
       {/* `-mx-2`: el texto de los botones sin caja se alinea con las cajas de arriba. */}
       <div className="-mx-2 flex items-center justify-between">
@@ -116,7 +127,9 @@ export function InspectorAcciones({
           titulo={tender.titulo}
           className={`${SECUNDARIA} aria-pressed:text-primary`}
         />
-        {!soloLee && (
+        {fuera ? (
+          <p className="text-tf-micro text-muted-foreground px-2">{fuera.texto}</p>
+        ) : soloLee ? null : (
           <div role="group" aria-label="Más tarde" className="flex flex-none items-center">
             <button type="button" onClick={() => onAplazar("silenciar", DIAS_SILENCIO)} className={SECUNDARIA}>
               Silenciar {DIAS_SILENCIO} días

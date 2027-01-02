@@ -21,6 +21,7 @@ import { cambioDeRetirada, type CausaRetirada } from "@/components/pursuits/sele
 import { MOTIVOS_PERDIDA, type MotivoPerdida } from "@/lib/motivos-perdida";
 import { usePursuit, type Pursuit, type PursuitStatus, type UpdatePursuitInput } from "@/hooks/use-pursuits";
 import type { Resultado } from "../_lib/flujo";
+import { dondeSigue } from "../_lib/foco";
 
 const RESULTADOS: { key: Resultado; etiqueta: string; clase: string }[] = [
   { key: "won", etiqueta: "Ganada", clase: "border-success/50 bg-success/10 text-success" },
@@ -141,7 +142,7 @@ export function DialogoCierre({
 
   return (
     <Dialog open onOpenChange={(abierto) => (abierto ? undefined : onCancelar())}>
-      <DialogContent className="w-[440px] max-w-[calc(100vw-2rem)] p-5">
+      <DialogContent sinOrigen={() => dondeSigue(pursuit.id)} className="w-[440px] max-w-[calc(100vw-2rem)] p-5">
         <DialogTitle>{soloRetirar ? "Retirar la oportunidad" : "Cerrar la oportunidad"}</DialogTitle>
         <DialogDescription className="mt-1 mb-4">
           {pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`}
