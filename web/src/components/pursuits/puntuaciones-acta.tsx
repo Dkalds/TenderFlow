@@ -13,76 +13,31 @@
  *
  * La fila propia la propone la API por el nombre y la confirma una persona: la
  * tarjeta pregunta, no afirma. Confirmada, deja de ofrecer cambiarla.
+ *
+ * La ficha de una licitación adjudicada pinta la misma tabla sin fila propia
+ * (`FichaLicitadores`, CU-63). Ahí un portal puede dar solo los nombres: las
+ * columnas de puntos y de oferta salen si alguna empresa los tiene.
  */
 import { Fragment, useState } from "react";
 import { PaginaPliegoDialog } from "@/components/pliego/pagina-pliego-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { Pursuit } from "@/hooks/use-pursuits";
 import type { EvidenceRef, Schemas } from "@/lib/api-types";
-import type { MotivoPerdida } from "@/lib/motivos-perdida";
-import { cn, formatNumber } from "@/lib/utils";
+import { cn, formatCurrency, formatNumber } from "@/lib/utils";
+import { columnasDe, paginasDe, textoDiferencia, type Fila } from "./puntuaciones-acta-datos";
 
 export type Puntuaciones = Schemas["PuntuacionesActa"];
 export type FilaActaRef = Schemas["FilaActaRef"];
 type Lote = Schemas["PuntuacionesLote"];
-type Fila = Schemas["FilaPuntuacion"];
-type Diferencia = Schemas["DiferenciaCriterio"];
 
-/** Los estados sin tabla, con las palabras del spec §6.5. */
+/** Los estados sin tabla. */
 const TEXTO_ESTADO: Record<Exclude<Puntuaciones["estado"], "ok">, string> = {
-  pendiente: "Leyendo el acta de la mesa",
-  sin_acta: "PLACSP no publicó acta de mesa para este expediente",
-  sin_tabla: "El acta no trae puntuaciones por licitador",
-  error: "No se pudo leer el acta de la mesa; puedes consultarla en PLACSP",
+  pendiente: "El acta de la mesa está publicada y pendiente de leer",
+  sin_acta: "No hemos encontrado el acta de la mesa de este expediente",
+  sin_tabla: "El acta de la mesa no dice quién se presentó",
+  error: "No se pudo leer el acta de la mesa; puedes consultarla en el portal del organismo",
 };
-
-/**
- * El motivo de pérdida que proponen los puntos del acta, o `null`.
- *
- * Sale del lote que contiene la fila propia (confirmada o propuesta). El lote de
- * la oportunidad no se compara aquí: la API ya acota `lotes` al suyo cuando el
- * acta lo nombra, y el número de la oportunidad llega crudo mientras el del acta
- * llega normalizado. Si la fila propia está en varios lotes y sus motivos no
- * coinciden, ninguno: proponer el de un lote sería proponer el de otro contrato.
- */
-export function motivoSugeridoDe(pursuit: Pursuit): MotivoPerdida | null {
-  const lotes = pursuit.adjudicacion?.puntuaciones?.lotes ?? [];
-  const motivos = new Set(
-    lotes.flatMap((lote) => (lote.fila_propia != null && lote.motivo_sugerido ? [lote.motivo_sugerido] : [])),
-  );
-  return motivos.size === 1 ? [...motivos][0] : null;
-}
-
-/** «−18,5», «+2», «0»: el menos tipográfico, no el guion. */
-function conSigno(valor: number): string {
-  const cifra = formatNumber(Math.abs(valor));
-  if (valor < 0) return `−${cifra}`;
-  if (valor > 0) return `+${cifra}`;
-  return cifra;
-}
-
-/** «Precio −18,5 de 65», o «Total −20,5» (criterio `null`). */
-function textoDiferencia(diferencia: Diferencia): string {
-  const nombre = diferencia.criterio ?? "Total";
-  const sobre = diferencia.maximo != null ? ` de ${formatNumber(diferencia.maximo)}` : "";
-  return `${nombre} ${conSigno(diferencia.diferencia)}${sobre}`;
-}
-
-/**
- * Las columnas de criterio, en el orden en que el acta los da. Cada fila trae
- * los suyos, y una excluida puede no traer ninguno: la cabecera es la unión.
- */
-function columnasDe(filas: Fila[]): { nombre: string; maximo: number | null }[] {
-  const columnas = new Map<string, number | null>();
-  for (const fila of filas) {
-    for (const criterio of fila.criterios) {
-      if (columnas.get(criterio.nombre) == null) columnas.set(criterio.nombre, criterio.maximo);
-    }
-  }
-  return [...columnas].map(([nombre, maximo]) => ({ nombre, maximo }));
-}
 
 function TablaLote({
   lote,
@@ -96,6 +51,9 @@ function TablaLote({
   onVerPagina: (cita: EvidenceRef) => void;
 }) {
   const columnas = columnasDe(lote.filas);
+  const conPuntos = lote.filas.some((fila) => fila.total != null);
+  const conOferta = lote.filas.some((fila) => fila.oferta != null);
+  const paginas = paginasDe(lote.filas);
   const preguntar = onConfirmarFila && !lote.fila_propia_confirmada;
   // Sin adjudicatario publicado que case con una fila, la de más puntos no es
   // «la ganadora»: es lo único que se sabe, y se dice así.
@@ -109,11 +67,24 @@ function TablaLote({
           desplaza en su caja y la página no gana scroll lateral en móvil. */}
       <Table>
         <TableCaption className="text-foreground mt-0 mb-1.5 caption-top text-left font-medium">
-          Puntuaciones del acta de la mesa{lote.lote_numero ? ` · Lote ${lote.lote_numero}` : ""}
+          {conPuntos || columnas.length > 0 ? "Puntuaciones del acta de la mesa" : "Empresas presentadas"}
+          {lote.lote_numero ? ` · Lote ${lote.lote_numero}` : ""}
         </TableCaption>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead scope="col">Licitador</TableHead>
+            {/* Total y oferta van antes que los criterios: en móvil es lo que se
+                ve sin desplazar la tabla. */}
+            {conPuntos && (
+              <TableHead scope="col" className="text-right">
+                Total
+              </TableHead>
+            )}
+            {conOferta && (
+              <TableHead scope="col" className="h-auto py-1 text-right">
+                Oferta <span className="block font-normal tracking-normal normal-case">sin IVA</span>
+              </TableHead>
+            )}
             {columnas.map((columna, indice) => (
               <TableHead key={`${indice}-${columna.nombre}`} scope="col" className="h-auto py-1 text-right">
                 {columna.nombre}
@@ -127,9 +98,6 @@ function TablaLote({
                 )}
               </TableHead>
             ))}
-            <TableHead scope="col" className="text-right">
-              Total
-            </TableHead>
             {preguntar && (
               <TableHead scope="col">
                 <span className="sr-only">Tu empresa</span>
@@ -152,9 +120,9 @@ function TablaLote({
                 )}
               >
                 <TableCell className="min-w-40">
-                  <span className={cn(esGanadora && "font-semibold")}>{fila.licitador}</span>
+                  <span className={cn("mr-1.5", esGanadora && "font-semibold")}>{fila.licitador}</span>
                   {(esGanadora || (esPropia && lote.fila_propia_confirmada) || fila.excluida) && (
-                    <span className="ml-1.5 inline-flex flex-wrap gap-1 align-middle">
+                    <span className="inline-flex flex-wrap gap-1 align-middle">
                       {esGanadora && (
                         <Badge size="sm" variant="outline">
                           {lote.ganadora_es_mayor_puntuacion ? "Mayor puntuación" : "Ganadora"}
@@ -173,14 +141,21 @@ function TablaLote({
                     </span>
                   )}
                 </TableCell>
+                {conPuntos && (
+                  <TableCell numeric className="font-semibold whitespace-nowrap">
+                    {formatNumber(fila.total)}
+                  </TableCell>
+                )}
+                {conOferta && (
+                  <TableCell numeric className="whitespace-nowrap">
+                    {formatCurrency(fila.oferta)}
+                  </TableCell>
+                )}
                 {columnas.map((columna, indiceColumna) => (
                   <TableCell key={`${indiceColumna}-${columna.nombre}`} numeric className="whitespace-nowrap">
                     {formatNumber(puntos.get(columna.nombre))}
                   </TableCell>
                 ))}
-                <TableCell numeric className="font-semibold whitespace-nowrap">
-                  {formatNumber(fila.total)}
-                </TableCell>
                 {preguntar && (
                   <TableCell className="text-right whitespace-nowrap">
                     {esPropia ? (
@@ -250,18 +225,35 @@ function TablaLote({
         <p className="text-tf-meta text-muted-foreground mt-1.5">
           Marca tu empresa para ver qué puntos te separan de {ganadora}.
         </p>
+      ) : paginas.length > 0 ? (
+        <p className="text-tf-meta mt-1.5">
+          <span className="text-muted-foreground">Sale de </span>
+          {paginas.map((cita, indice) => (
+            <Fragment key={`${cita.documento_id}-${cita.page_number}`}>
+              {indice > 0 && ", "}
+              <Button
+                variant="link"
+                size="sm"
+                className="inline h-auto px-0 align-baseline md:h-auto"
+                onClick={() => onVerPagina(cita)}
+              >
+                la página {cita.page_number}
+              </Button>
+            </Fragment>
+          ))}
+        </p>
       ) : null}
     </div>
   );
 }
 
 export function PuntuacionesActa({
-  pursuit,
+  licitacionId,
   puntuaciones,
   onConfirmarFila,
   confirmando = false,
 }: {
-  pursuit: Pursuit;
+  licitacionId: string;
   puntuaciones: Puntuaciones;
   /** Sin ella, las puntuaciones solo se leen. */
   onConfirmarFila?: (fila: FilaActaRef) => void;
@@ -289,7 +281,7 @@ export function PuntuacionesActa({
       {/* El visor de las citas de la ficha, montado solo con una página abierta. */}
       {paginaAbierta && (
         <PaginaPliegoDialog
-          licitacionId={pursuit.licitacion_id}
+          licitacionId={licitacionId}
           cita={paginaAbierta}
           nombreDocumento="Acta de la mesa"
           onClose={() => setPaginaAbierta(null)}

@@ -68,6 +68,7 @@ from db.repositories.documentos import TIPO_ACTA, DocumentosRepository, PaginaCo
 from db.repositories.puntuaciones_acta import (
     PORTALES,
     ActaStatus,
+    PresentacionRow,
     PuntuacionDeLicitador,
     PuntuacionesActaRepository,
     PuntuacionNueva,
@@ -80,6 +81,7 @@ from services.normalization import fold_text, normalize_company
 from shared.dto import (
     CompetitiveCompanyActaCriterioDTO,
     CompetitiveCompanyActaScoresDTO,
+    CompetitiveCompanyPerdidaDTO,
     CriterioPuntuado,
     DiferenciaCriterio,
     FilaActaRef,
@@ -504,9 +506,17 @@ def puntuaciones_de_pursuit(
 def puntuaciones_de_licitacion(licitacion_id: str) -> PuntuacionesActa | None:
     """Quién se presentó al expediente, lo siga alguien o no: es dato de mercado.
 
-    Como :func:`puntuaciones_de_pursuit`, con todos los lotes y sin fila propia.
+    Como :func:`puntuaciones_de_pursuit`, con todos los lotes y sin fila propia. Un acta
+    que PLACSP no deja descargar y nadie sigue no está «pendiente»: no se va a leer.
     """
-    return _tablas(licitacion_id, lote_pursuit=None, propia=lambda: (set(), {}))
+    tablas = _tablas(licitacion_id, lote_pursuit=None, propia=lambda: (set(), {}))
+    if (
+        tablas is not None
+        and tablas.estado == "pendiente"
+        and not PuntuacionesActaRepository().tiene_actas(licitacion_id, descargables=True)
+    ):
+        return PuntuacionesActa(estado="error", lotes=[])
+    return tablas
 
 
 def _tablas(
@@ -640,6 +650,11 @@ def _ordenadas(licitadores: list[_Licitador]) -> list[_Licitador]:
     return [*activas, *(lic for lic in licitadores if lic.excluida)]
 
 
+def _vale_para_el_lote(adjudicado: str | None, lote: str | None) -> bool:
+    """Un adjudicatario sin lote vale para todos; un acta sin lotes, también para cualquiera."""
+    return adjudicado is None or lote is None or adjudicado == lote
+
+
 def _lote(
     lote: str | None,
     licitadores: list[_Licitador],
@@ -667,11 +682,10 @@ def _lote(
         )
         for lic in filas
     ]
-    # Un adjudicatario sin lote vale para todos; un acta sin lotes, también para cualquiera.
     de_este_lote = {
         nombre
         for lote_adjudicado, nombre in adjudicatarios
-        if lote_adjudicado is None or lote is None or lote_adjudicado == lote
+        if _vale_para_el_lote(lote_adjudicado, lote)
     }
     ganadora, es_mayor_puntuacion = fila_ganadora(calculos, de_este_lote)
 
@@ -760,6 +774,10 @@ def _diferencia_dto(calculo: DiferenciaCalculo, ganadora: _Licitador) -> Diferen
 #: dos, la cifra describe un concurso, no a la empresa (ADR-014).
 MIN_ACTAS_PERFIL: Final = 3
 
+#: Las perdidas que enseña el dossier, y las presentaciones entre las que se buscan.
+_MAX_PERDIDAS: Final = 10
+_PRESENTACIONES_A_MIRAR: Final = 200
+
 
 def perfil_por_criterio(empresa_ids: Sequence[int]) -> CompetitiveCompanyActaScoresDTO | None:
     """Dónde puntúa una empresa del maestro en las actas leídas; ``None`` si no figura."""
@@ -767,9 +785,59 @@ def perfil_por_criterio(empresa_ids: Sequence[int]) -> CompetitiveCompanyActaSco
     normalizados = sorted(
         {n for nombre in repo.nombres_de_empresas(empresa_ids) if (n := normalize_company(nombre))}
     )
-    return resumir_por_criterio(
+    resumen = resumir_por_criterio(
         repo.puntuaciones_de_licitadores(normalizados, extraction_version=EXTRACTION_VERSION)
     )
+    if resumen is not None:
+        resumen.ultimas_perdidas = perdidas(
+            repo.presentaciones_de_licitadores(
+                normalizados,
+                extraction_version=EXTRACTION_VERSION,
+                limit=_PRESENTACIONES_A_MIRAR,
+            ),
+            set(normalizados),
+        )[:_MAX_PERDIDAS]
+    return resumen
+
+
+def perdidas(
+    presentaciones: Sequence[PresentacionRow], propios: Set[str]
+) -> list[CompetitiveCompanyPerdidaDTO]:
+    """Las presentaciones que ganó otra de las del acta. Pura.
+
+    Si la adjudicataria no figura en el acta con ese nombre no se da por perdida: puede ser
+    la misma empresa escrita de otra forma, o una UTE en la que va.
+    """
+    from services.puntuaciones_acta_reglas import normalizar_lote
+
+    resultado = []
+    vistas = set()
+    for fila in presentaciones:
+        clave = (fila["licitacion_id"], fila["lote_numero"])
+        del_lote = [
+            a
+            for a in fila["adjudicaciones"]
+            if a["nombre"]
+            and _vale_para_el_lote(normalizar_lote(a["lote_numero"]), fila["lote_numero"])
+        ]
+        normalizadas = {normalize_company(a["nombre"]) for a in del_lote}
+        if clave in vistas or normalizadas & propios or not normalizadas & {*fila["presentados"]}:
+            continue
+        vistas.add(clave)
+        resultado.append(
+            CompetitiveCompanyPerdidaDTO(
+                licitacion_id=fila["licitacion_id"],
+                titulo=fila["titulo"],
+                organo=fila["organo"],
+                lote_numero=fila["lote_numero"],
+                fecha_adjudicacion=max((a["fecha"] for a in del_lote if a["fecha"]), default=None),
+                ganadoras=list(dict.fromkeys(a["nombre"] for a in del_lote if a["nombre"])),
+                oferta=fila["oferta"],
+                importe_adjudicado=del_lote[0]["importe"] if len(del_lote) == 1 else None,
+                excluida=fila["excluida"],
+            )
+        )
+    return resultado
 
 
 def resumir_por_criterio(

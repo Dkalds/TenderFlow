@@ -234,13 +234,15 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "acta_extracciones",
         _V,
         _DOC,
-        "Estado de la lectura del acta de la mesa de cada expediente con oportunidad.",
+        "Estado de la lectura del acta de la mesa de cada expediente adjudicado. Sin fila no se "
+        "ha leído: no quiere decir que no haya acta.",
     ),
     (
         "acta_puntuaciones",
         _V,
         _DOC,
-        "Puntos por licitador, criterio y lote leídos del acta de la mesa, con su cita.",
+        "Quién se presentó a cada lote y con qué puntos, leído del acta de la mesa, con su cita. "
+        "criterio NULL es el total del licitador; esa fila trae lo que ofertó, sin IVA.",
     ),
     # ── Empresas y mercado ─────────────────────────────────────────────────
     ("empresas", _V, _EMP, "Empresas canónicas (NIF y nombre normalizado), con marca UTE y pyme."),

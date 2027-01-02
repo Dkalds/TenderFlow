@@ -223,6 +223,9 @@ describe("puntuaciones del acta", () => {
     licitador,
     licitador_normalizado: licitador.toLowerCase(),
     total,
+    oferta: null,
+    documento_id: 50,
+    pagina: 3,
     excluida: total === null,
     criterios,
   });
@@ -338,10 +341,10 @@ describe("puntuaciones del acta", () => {
   });
 
   it.each([
-    ["pendiente", "Leyendo el acta de la mesa"],
-    ["sin_acta", "PLACSP no publicó acta de mesa para este expediente"],
-    ["sin_tabla", "El acta no trae puntuaciones por licitador"],
-    ["error", "No se pudo leer el acta de la mesa; puedes consultarla en PLACSP"],
+    ["pendiente", "El acta de la mesa está publicada y pendiente de leer"],
+    ["sin_acta", "No hemos encontrado el acta de la mesa de este expediente"],
+    ["sin_tabla", "El acta de la mesa no dice quién se presentó"],
+    ["error", "No se pudo leer el acta de la mesa; puedes consultarla en el portal del organismo"],
   ] as const)("estado %s", (estado, texto) => {
     montar({ puntuaciones: { estado, lotes: [] } });
     expect(screen.getByText(texto)).toBeInTheDocument();

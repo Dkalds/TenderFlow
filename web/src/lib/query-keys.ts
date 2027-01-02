@@ -89,6 +89,8 @@ export const licitacionKeys = {
   historialPropio: (id: string) => ["licitacion", id, "historial-propio"] as const,
   /** `GET /licitaciones/{id}/marco`. */
   marco: (id: string) => ["licitacion", id, "marco"] as const,
+  /** `GET /licitaciones/{id}/licitadores`. */
+  licitadores: (id: string) => ["licitacion", id, "licitadores"] as const,
 };
 
 export const licitacionesKeys = {

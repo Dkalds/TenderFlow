@@ -548,7 +548,7 @@ def _referencia_andalucia(doc: Any) -> DocumentoReferencia | None:
     return None if _NO_PLIEGO_ANDALUCIA.search(categoria) else referencia
 
 
-def documento_andalucia(doc: Any) -> tuple[str, DocumentoReferencia] | None:
+def documento_andalucia(doc: object) -> tuple[str, DocumentoReferencia] | None:
     """La categoría y la referencia de un documento del expediente, sea o no pliego."""
     if not isinstance(doc, dict) or doc.get("estado") != "Activo":
         return None

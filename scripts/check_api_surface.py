@@ -87,6 +87,13 @@ NUEVAS: dict[str, str] = {
         "/security/csp-report, que solo escribe. csp_violations no tenía ninguna ruta de "
         "lectura (backlog P3 «Las violaciones de CSP se guardan y nadie las lee»)."
     ),
+    "GET /api/v1/licitaciones/{id_externo:path}/licitadores": (
+        "Se miró GET /pursuits/{id}, que trae la misma tabla del acta pero exige haber abierto "
+        "una oportunidad sobre ese contrato; GET /licitaciones/{id}, cuyos adjudicatarios son "
+        "solo quien ganó y cuántas ofertas hubo, y que se pide en cada ficha; y "
+        "/competencia-esperada, que estima rivales por segmento. Ninguna dice quién se presentó "
+        "a un contrato cualquiera ya adjudicado y quedó fuera (CU-63)."
+    ),
     "GET /api/v1/licitaciones/{id_externo:path}/marco": (
         "Se miró GET /licitaciones/{id}, que ya trae los adjudicatarios y la duración de "
         "un acuerdo marco, pero fila a fila por lote y sin organización: no puede decir "

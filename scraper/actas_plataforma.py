@@ -27,7 +27,7 @@ import json
 import re
 import time
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Final
@@ -38,6 +38,7 @@ from lxml import html as lxml_html
 from db.repositories.documentos import TIPO_ACTA, DocumentosRepository
 from db.repositories.puntuaciones_acta import (
     PORTALES,
+    ActaStatus,
     LoteDelExpediente,
     Portal,
     PuntuacionesActaRepository,
@@ -165,7 +166,7 @@ def leer_pscp(url: str, pedir: Pedir) -> Ficha | None:
     return ficha
 
 
-def _actas_pscp(datos: dict[str, Any]) -> list[DocumentoReferencia]:
+def _actas_pscp(datos: Mapping[str, object]) -> list[DocumentoReferencia]:
     referencias = {
         referencia.uri: replace(referencia, tipo=TIPO_ACTA)
         for apartado, referencia in referencias_por_apartado_pscp(datos.get("dades"))
@@ -253,15 +254,14 @@ def leer_euskadi(url: str, pedir: Pedir) -> Ficha | None:
     )
 
 
-# Any: `lxml` no publica tipos.
-def _pares_euskadi(pagina: Any, pestana: str) -> Iterable[tuple[str, str]]:
+def _pares_euskadi(pagina: lxml_html.HtmlElement, pestana: str) -> Iterable[tuple[str, str]]:
     for fila in pagina.xpath(f"//*[@id='{pestana}']//{_FILA_EUSKADI}"):
         columnas = [_limpio(c.text_content()) for c in fila.xpath("./div")]
         if len(columnas) == 2:
             yield columnas[0], columnas[1]
 
 
-def _actas_euskadi(pagina: Any) -> list[DocumentoReferencia]:
+def _actas_euskadi(pagina: lxml_html.HtmlElement) -> list[DocumentoReferencia]:
     referencias: dict[str, DocumentoReferencia] = {}
     for enlace in pagina.xpath("//a[contains(@onclick, 'descargarFichero')]"):
         fichero = _FICHERO_EUSKADI.search(str(enlace.get("onclick")))
@@ -458,11 +458,17 @@ def _en_horario(portal: Portal, ahora: datetime) -> bool:
 
 
 def buscar_actas_atrasadas(
-    presupuesto_s: float = 30.0, **opciones: Any
+    presupuesto_s: float = 30.0,
+    *,
+    pausa_s: float = 1.0,
+    obtener: Pedir | None = None,
+    ahora: datetime | None = None,
 ) -> tuple[bool, bool, dict[str, int]]:
     """Un rato de cada portal: ``(terminado, por hoy no más, fichas leídas de cada uno)``."""
     resumenes = {
-        portal: completar_actas(portal, presupuesto_s=presupuesto_s, **opciones)
+        portal: completar_actas(
+            portal, presupuesto_s=presupuesto_s, pausa_s=pausa_s, obtener=obtener, ahora=ahora
+        )
         for portal in PORTALES
     }
     cortadas = any(r.cortada for r in resumenes.values())
@@ -499,19 +505,27 @@ def completar_actas(
     inicio = reloj()
     base = obtener or _obtener_con_tope(lambda: presupuesto_s - (reloj() - inicio))
 
-    def pedir(*peticion: Any) -> bytes:
+    def pedir(*peticion: object) -> bytes:
         try:
             return base(*peticion)
         finally:
             if pausa_s:
                 time.sleep(pausa_s)
 
-    def guardar(licitacion_id: str, **lectura: Any) -> None:
+    def guardar(
+        licitacion_id: str,
+        status: ActaStatus,
+        filas: Sequence[PuntuacionNueva] = (),
+        error_detail: str | None = None,
+    ) -> None:
         repo.guardar(
             licitacion_id,
+            status=status,
             extraction_version=EXTRACTION_VERSION,
             model=portal,
-            **{"documentos_leidos": 0, "error_detail": None, "filas": [], **lectura},
+            documentos_leidos=1 if filas else 0,
+            error_detail=error_detail,
+            filas=filas,
         )
 
     fallos_seguidos = 0
@@ -539,16 +553,16 @@ def completar_actas(
             if filas:
                 for fila in filas:
                     fila["documento_id"] = documento_id
-                guardar(licitacion_id, status="ok", documentos_leidos=1, filas=filas)
+                guardar(licitacion_id, "ok", filas)
                 resumen.con_licitadores += 1
             elif not ficha or not ficha.actas:
-                guardar(licitacion_id, status="sin_acta")
+                guardar(licitacion_id, "sin_acta")
                 resumen.sin_nada += 1
         except Exception as e:
             fallos_seguidos += 1
             resumen.fallidas += 1
             resumen.errores.append(f"{licitacion_id}: {e}")
-            guardar(licitacion_id, status="error", error_detail=str(e)[:500])
+            guardar(licitacion_id, "error", error_detail=str(e)[:500])
         else:
             fallos_seguidos = 0
     log.info("actas_de_portal", portal=portal, **resumen.as_dict())

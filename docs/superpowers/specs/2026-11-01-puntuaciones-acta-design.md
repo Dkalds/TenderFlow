@@ -4,6 +4,10 @@
 - **Estado:** implementado (pendiente de CI y merge). Aprobado por secciones en
   el brainstorming del 2026-11-01 y el spec escrito el mismo día
 - **Rama:** `claude/licitadores-puntuaciones-adjudicacion-cd972a`
+- **Ampliado el 2027-01-02:** ya no se leen solo los expedientes con oportunidad.
+  Se lee todo lo adjudicado con más de una oferta, también de la ficha de la PSCP,
+  Euskadi y Andalucía, y con lo que ofertó cada empresa (CU-63 de
+  [casos-de-uso.md](../../casos-de-uso.md)).
 - **Justificación en el plan de foco:**
   [plan 2026-10](../../plans/2026-10-plan-foco-piloto.md), B6 («cerrar el
   resultado sin trabajo manual»): el motivo de pérdida sale propuesto a partir

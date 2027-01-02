@@ -113,8 +113,10 @@ cortafuegos («Request Rejected»): el último extraído es del 2026-11-02. Medi
 el 2026-12-25: 17.856 `pending`, 6.217 de ellos pliegos, y solo dos tienen copia
 por el otro enlace. Tienen circuito propio (`placsp_wcm_breaker`) para no parar
 al resto; cada noche se prueban unos pocos, así que bajarán solos si PLACSP los
-abre. Todas las actas de la mesa van por ese enlace: las baja solo el job
-`puntuaciones_acta`, que las vuelve a pedir una vez por pasada. Contarlos:
+abre. Las actas de la mesa guardadas hasta el 2027-01-02 van todas por ese enlace:
+las baja solo el job `puntuaciones_acta`, que las vuelve a pedir una vez por pasada,
+y la ficha dice que esa acta no se pudo leer. La lectura de todo el mercado no las
+elige; sí las que lleguen por el otro enlace. Contarlos:
 
 ```sql
 SELECT status, count(*), max(fetched_at_ts) FROM documentos

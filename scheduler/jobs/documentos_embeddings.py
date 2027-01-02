@@ -738,7 +738,7 @@ def facts_failed_systemically(counts: Mapping[str, object]) -> bool:
     return bool(counts.get("error")) and not counts.get("procesadas")
 
 
-def _run_actas_phase(limit: int, max_seconds: float | None = None) -> dict[str, Any]:
+def _run_actas_phase(limit: int, max_seconds: float | None = None) -> dict[str, int]:
     """Lee las actas en PDF que nadie ha leído y guarda quién se presentó (fail-open por acta).
 
     Es todo el mercado: las de los expedientes que alguien sigue van antes, por la cola
@@ -1041,7 +1041,7 @@ def run() -> dict[str, Any]:
     memoria_result = _run_memoria_organizacion_phase()
     calidad_result = _run_calidad_phase()
     # Si las fichas se cortaron porque el proveedor no sirve, las actas fallarían igual.
-    actas_result: dict[str, Any] = {"omitida": 1}
+    actas_result = {"omitida": 1}
     if not (facts_result.get("disabled") or facts_failed_systemically(facts_result)):
         actas_result = _run_actas_phase(
             limit=settings.PLIEGO_ACTAS_BATCH, max_seconds=settings.PLIEGO_ACTAS_MAX_SECONDS

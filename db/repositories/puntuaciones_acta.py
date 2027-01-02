@@ -110,6 +110,29 @@ class PuntuacionDeLicitador(TypedDict):
     excluida: bool
 
 
+class AdjudicacionDeLote(TypedDict):
+    """Una adjudicación del expediente dentro de :class:`PresentacionRow`."""
+
+    lote_numero: str | None
+    nombre: str | None
+    importe: float | None
+    fecha: str | None
+
+
+class PresentacionRow(TypedDict):
+    """Un lote al que se presentó un licitador, con a quién se adjudicó el expediente."""
+
+    licitacion_id: str
+    titulo: str | None
+    organo: str | None
+    lote_numero: str | None
+    oferta: float | None
+    excluida: bool
+    #: Los nombres normalizados de todos los del lote, también el suyo.
+    presentados: list[str]
+    adjudicaciones: list[AdjudicacionDeLote]
+
+
 class AdjudicatarioLote(TypedDict):
     """A quién se adjudicó un lote (``lote_numero`` ``None`` = sin lote resuelto)."""
 
@@ -248,6 +271,8 @@ _CON_COMPETENCIA_SQL = (
     "         WHERE a.licitacion_id = l.id_externo AND a.n_ofertas_recibidas > 1)"
 )
 _SEGUIDA_SQL = "EXISTS (SELECT 1 FROM pursuits p WHERE p.licitacion_id = l.id_externo)"
+# PLACSP no deja descargar las de ``/wps/wcm/`` (``prioridad_de_acta``).
+_DESCARGABLE_SQL = "strpos(d.uri, 'contrataciondelestado.es/wps/wcm/') = 0"
 # Un fallo se reintenta otro día, no en la pasada siguiente.
 _TOCA_REINTENTAR_SQL = (
     "(x.attempts = 0 "
@@ -279,8 +304,7 @@ _PENDIENTES_PORTAL_SQL = (
 # Las actas en PDF del mercado que lee el modelo de noche, las siga alguien o no: las
 # que nadie ha leído y las de un expediente cuyo portal dio los nombres y ningún dato
 # más (``documentos_leidos = 1``: solo su ficha). Un ``sin_tabla`` vuelve si le queda
-# un acta por descargar, como en ``_PENDIENTES_SQL``. Las fallidas, detrás. Fuera las
-# que PLACSP no deja descargar (``/wps/wcm/``, ``prioridad_de_acta``).
+# un acta por descargar, como en ``_PENDIENTES_SQL``. Las fallidas, detrás.
 _PENDIENTES_MERCADO_SQL = (
     "SELECT l.id_externo "
     "  FROM licitaciones l "
@@ -290,7 +314,7 @@ _PENDIENTES_MERCADO_SQL = (
     "                  AND (d.status = 'pending' OR (d.status = 'extracted' "
     "                       AND COALESCE(x.status, 'error') IN ('error', 'sin_acta'))) "
     "                  AND d.retirado_at IS NULL "
-    "                  AND strpos(d.uri, 'contrataciondelestado.es/wps/wcm/') = 0) "
+    f"                 AND {_DESCARGABLE_SQL}) "
     f"  AND {_CON_COMPETENCIA_SQL} "
     f"  AND ({_SEGUIDA_SQL} OR {exclude_duplicados_sql('l.id_externo')}) "
     "   AND (x.licitacion_id IS NULL "
@@ -357,11 +381,15 @@ class PuntuacionesActaRepository:
             filas = typed_rows(ActaExtraccionRow, rows_to_dicts(cur))
         return filas[0] if filas else None
 
-    def tiene_actas(self, licitacion_id: str) -> bool:
-        """Si el expediente tiene al menos un documento de tipo ``acta``."""
+    def tiene_actas(self, licitacion_id: str, *, descargables: bool = False) -> bool:
+        """Si el expediente tiene al menos un documento de tipo ``acta``.
+
+        ``descargables`` deja fuera las que PLACSP no sirve (:data:`_DESCARGABLE_SQL`).
+        """
         with connect_read() as conn:
             fila = conn.execute(
-                "SELECT EXISTS (SELECT 1 FROM documentos WHERE licitacion_id = %s AND tipo = %s)",
+                "SELECT EXISTS (SELECT 1 FROM documentos d WHERE d.licitacion_id = %s "
+                f"AND d.tipo = %s{f' AND {_DESCARGABLE_SQL}' if descargables else ''})",
                 (licitacion_id, TIPO_ACTA),
             ).fetchone()
         return bool(fila[0]) if fila else False
@@ -594,6 +622,42 @@ class PuntuacionesActaRepository:
                 (list(normalizados), extraction_version),
             )
             return typed_rows(PuntuacionDeLicitador, rows_to_dicts(cur))
+
+    def presentaciones_de_licitadores(
+        self, normalizados: Sequence[str], *, extraction_version: str, limit: int
+    ) -> list[PresentacionRow]:
+        """Los lotes adjudicados a los que se presentaron, lo último adjudicado primero.
+
+        Si los ganó o no lo decide el servicio, que es quien normaliza los nombres. Usa
+        ``idx_acta_puntuaciones_licitador`` (v193).
+        """
+        if not normalizados:
+            return []
+        with connect_read() as conn:
+            cur = conn.execute(
+                "SELECT p.licitacion_id, l.titulo, l.organo_contratacion AS organo, "
+                "       p.lote_numero, p.oferta, p.excluida, adj.adjudicaciones, "
+                "       ARRAY(SELECT q.licitador_normalizado FROM acta_puntuaciones q "
+                "              WHERE q.licitacion_id = p.licitacion_id AND q.criterio IS NULL "
+                "                AND q.lote_numero IS NOT DISTINCT FROM p.lote_numero"
+                "       ) AS presentados "
+                "FROM acta_puntuaciones p "
+                "JOIN acta_extracciones x ON x.licitacion_id = p.licitacion_id "
+                "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
+                "JOIN LATERAL ("
+                "  SELECT max(a.fecha_adjudicacion) AS ultima, json_agg(json_build_object("
+                "    'lote_numero', lo.numero, 'nombre', a.nombre, "
+                "    'importe', a.importe_adjudicado, 'fecha', a.fecha_adjudicacion) ORDER BY a.id"
+                "  ) AS adjudicaciones "
+                "  FROM adjudicaciones a LEFT JOIN lotes lo ON lo.id = a.lote_id "
+                "  WHERE a.licitacion_id = p.licitacion_id"
+                ") adj ON adj.adjudicaciones IS NOT NULL "
+                "WHERE p.licitador_normalizado = ANY(%s) AND p.criterio IS NULL "
+                "  AND x.extraction_version = %s "
+                "ORDER BY adj.ultima DESC NULLS LAST, p.id LIMIT %s",
+                (list(normalizados), extraction_version, limit),
+            )
+            return typed_rows(PresentacionRow, rows_to_dicts(cur))
 
     def nombres_de_organizacion(self, organization_id: int) -> list[str]:
         """Los nombres con que la organización puede figurar en un acta, sin normalizar.

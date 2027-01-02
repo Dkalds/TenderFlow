@@ -3575,6 +3575,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/licitaciones/{id_externo}/licitadores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Quién se presentó a una licitación, con sus puntos y su oferta
+         * @description CU-63: los licitadores de cada lote, según el acta de la mesa o la ficha del portal.
+         *
+         *     Sin acta publicada, ``estado`` es ``sin_acta`` y no hay lotes. Un anuncio TED del mismo
+         *     contrato enseña el acta de su canónica, como sus pliegos.
+         */
+        get: operations["get_licitadores_api_v1_licitaciones__id_externo__licitadores_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/licitaciones/{id_externo}/marco": {
         parameters: {
             query?: never;
@@ -9635,10 +9658,10 @@ export interface components {
         };
         /**
          * CompetitiveCompanyActaScoresDTO
-         * @description Dónde puntúa la empresa según las actas de la mesa leídas (v170).
+         * @description Dónde puntúa la empresa y qué pierde según las actas de la mesa leídas (v170).
          *
-         *     Sobre todas las actas leídas en que figura, sin los filtros del dossier: hoy
-         *     solo se leen las de expedientes adjudicados que alguna organización sigue.
+         *     Sobre todas las actas leídas en que figura, sin los filtros del dossier. No son
+         *     todas las que hay: unas plataformas no las publican o no dejan descargarlas.
          */
         CompetitiveCompanyActaScoresDTO: {
             /**
@@ -9658,6 +9681,11 @@ export interface components {
             min_actas: number;
             precio: components["schemas"]["CompetitiveCompanyActaCriterioDTO"];
             tecnica: components["schemas"]["CompetitiveCompanyActaCriterioDTO"];
+            /**
+             * Ultimas Perdidas
+             * @description Las últimas a las que se presentó y no ganó.
+             */
+            ultimas_perdidas?: components["schemas"]["CompetitiveCompanyPerdidaDTO"][];
         };
         /**
          * CompetitiveCompanyAwardDTO
@@ -9872,6 +9900,42 @@ export interface components {
             nif?: string | null;
             /** Nombre */
             nombre: string;
+        };
+        /**
+         * CompetitiveCompanyPerdidaDTO
+         * @description Un lote al que la empresa se presentó y que se adjudicó a otra.
+         */
+        CompetitiveCompanyPerdidaDTO: {
+            /**
+             * Excluida
+             * @default false
+             */
+            excluida: boolean;
+            /** Fecha Adjudicacion */
+            fecha_adjudicacion?: string | null;
+            /**
+             * Ganadoras
+             * @description A quién se adjudicó, como se publicó.
+             */
+            ganadoras: string[];
+            /**
+             * Importe Adjudicado
+             * @description Por cuánto se adjudicó; nulo si hay varias ganadoras.
+             */
+            importe_adjudicado?: number | null;
+            /** Licitacion Id */
+            licitacion_id: string;
+            /** Lote Numero */
+            lote_numero?: string | null;
+            /**
+             * Oferta
+             * @description Lo que ofertó, sin IVA; nulo si el acta no lo dice.
+             */
+            oferta?: number | null;
+            /** Organo */
+            organo?: string | null;
+            /** Titulo */
+            titulo?: string | null;
         };
         /**
          * CompetitiveCompanyPositionDTO
@@ -13403,12 +13467,18 @@ export interface components {
         FilaPuntuacion: {
             /** Criterios */
             criterios: components["schemas"]["CriterioPuntuado"][];
+            /** Documento Id */
+            documento_id: number | null;
             /** Excluida */
             excluida: boolean;
             /** Licitador */
             licitador: string;
             /** Licitador Normalizado */
             licitador_normalizado: string;
+            /** Oferta */
+            oferta: number | null;
+            /** Pagina */
+            pagina: number | null;
             /** Total */
             total: number | null;
         };
@@ -33690,6 +33760,59 @@ export interface operations {
             };
             /** @description No encontrado */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_licitadores_api_v1_licitaciones__id_externo__licitadores_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                id_externo: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PuntuacionesActa"];
+                };
+            };
+            /** @description Autenticación inválida */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
