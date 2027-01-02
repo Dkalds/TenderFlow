@@ -3,7 +3,7 @@
 import { EnlaceIr, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { TituloLicitacion } from "@/components/titulo-licitacion";
-import { hrefHistorico } from "@/lib/enlaces-licitaciones";
+import { hrefTodas } from "@/lib/plazo-licitaciones";
 import { cn, formatDate } from "@/lib/utils";
 import { enFrase, euros, filtrosDe, POCAS, type Ambito } from "../_lib/cifras";
 
@@ -46,7 +46,7 @@ export function Pocas({ ambito }: { ambito: Ambito }) {
           </li>
         ))}
       </ul>
-      <EnlaceIr href={hrefHistorico(filtrosDe(ambito))} className="mt-3">
+      <EnlaceIr href={hrefTodas(filtrosDe(ambito))} className="mt-3">
         {recientes.length === 1 ? "Verla" : "Verlas"} en Licitaciones
       </EnlaceIr>
     </section>

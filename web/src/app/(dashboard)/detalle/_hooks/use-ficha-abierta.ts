@@ -10,7 +10,6 @@ import { conPuntuacion, type LicitacionDetail } from "@/lib/licitacion-detail";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { licitacionKeys } from "@/lib/query-keys";
 import { truncate } from "@/lib/utils";
-import type { ScoringItem, ScoringResponse } from "./detalle-table-model";
 
 /** Un título publicado puede pasar de 300 caracteres, y el expediente va detrás. */
 const LARGO_TITULO_PESTANA = 60;
@@ -30,27 +29,10 @@ export interface FichaAbierta {
 }
 
 /**
- * La ficha abierta con su puntuación, y su nombre en la pestaña del navegador.
- *
- * El score sale de la página de la tabla si la fila está en ella (`enPagina`): es el que
- * se acaba de leer ahí. Si no, se pide el suyo, sin que la ficha lo espere. Mientras la
- * página carga (`esperar`) no se sabe cuál de los dos toca.
+ * La ficha abierta con su puntuación, que no la espera, y su nombre en la pestaña del navegador.
+ * `errorEnLinea`: la ficha completa está en pantalla y dice ella misma si falla.
  */
-export function useFichaAbierta(
-  detailId: string | null,
-  {
-    errorEnLinea,
-    enPagina = null,
-    signals,
-    esperar = false,
-  }: {
-    /** La ficha completa está en pantalla y dice ella misma si la ficha falla. */
-    errorEnLinea: boolean;
-    enPagina?: Map<string, ScoringItem> | null;
-    signals?: ScoringResponse["signals"];
-    esperar?: boolean;
-  },
-): FichaAbierta {
+export function useFichaAbierta(detailId: string | null, { errorEnLinea }: { errorEnLinea: boolean }): FichaAbierta {
   const { data, error, refetch } = useQuery({
     queryKey: licitacionKeys.detail(detailId ?? ""),
     queryFn: ({ signal }) =>
@@ -60,13 +42,11 @@ export function useFichaAbierta(
     // El inspector no tiene dónde pintarlo: ahí se queda el toast.
     meta: errorEnLinea ? META_ERROR_EN_LINEA : undefined,
   });
-  const suelta = usePuntuacion(esperar || enPagina ? null : detailId).data;
+  const puntuacion = usePuntuacion(detailId).data;
   useTituloPestana(data && tituloDePestana(data));
-  const licitacion = useMemo<LicitacionDetail | null>(() => {
-    if (!data) return null;
-    return enPagina
-      ? conPuntuacion(data, enPagina.get(data.id_externo), signals)
-      : conPuntuacion(data, suelta?.puntuada, suelta?.signals);
-  }, [data, enPagina, signals, suelta]);
+  const licitacion = useMemo(
+    () => (data ? conPuntuacion(data, puntuacion?.puntuada, puntuacion?.signals) : null),
+    [data, puntuacion],
+  );
   return { licitacion, error, reintentar: () => void refetch() };
 }

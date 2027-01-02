@@ -11,11 +11,6 @@ export function mediana(valores: number[]): number | null {
   return ordenados.length % 2 === 0 ? (ordenados[mitad - 1] + ordenados[mitad]) / 2 : ordenados[mitad];
 }
 
-/** Add/remove a value from a multi-select filter array (toggle semantics). */
-export function toggleValue(value: string, current: string[]): string[] {
-  return current.includes(value) ? current.filter((v) => v !== value) : [...current, value];
-}
-
 /**
  * Extract a string field from a Recharts click-handler argument.
  * Recharts may pass the datum directly or wrapped as `{ payload: datum }`.

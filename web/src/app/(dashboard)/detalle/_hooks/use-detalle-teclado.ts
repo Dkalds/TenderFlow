@@ -15,7 +15,7 @@ function acercar(fila: HTMLElement) {
 }
 
 export interface DetalleTeclado {
-  /** Fila sobre la que actúan los atajos, recortada al tamaño de la página. */
+  /** Fila sobre la que actúan los atajos. Puede pasarse de la última si la lista ha menguado. */
   cursor: number;
   setCursor: React.Dispatch<React.SetStateAction<number>>;
   /** La fila que ha recibido el foco pasa a ser la del cursor. Ya está a la vista: no se desplaza nada. */
@@ -124,7 +124,7 @@ export function useDetalleTeclado({
         toggleFavorite(current.id_externo);
       } else if (event.key === "Enter") {
         // ⏎ sobre un enlace o un botón (el rail, «Ver en PLACSP», «Cerrar
-        // ficha», la paginación) es de ese control: escuchando en `window`, el
+        // ficha», «Ver más») es de ese control: escuchando en `window`, el
         // `preventDefault` lo cancelaba y abría la fila del cursor.
         if (target?.closest('a, button, select, [role="button"]')) return;
         event.preventDefault();

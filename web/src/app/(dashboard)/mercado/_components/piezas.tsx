@@ -7,8 +7,8 @@ import Link from "next/link";
 import { FraseBanda } from "@/components/layout/banda";
 import { claseVistaMarco } from "@/components/layout/marco";
 import { Button } from "@/components/ui/button";
-import { hrefEnPlazo } from "@/lib/enlaces-licitaciones";
 import { medidas } from "@/lib/medidas";
+import { hrefAbiertas } from "@/lib/plazo-licitaciones";
 import { cn } from "@/lib/utils";
 import { filtrosDe, POCAS, procedencia, verEnPlazo, type Ambito, type Mercado } from "../_lib/cifras";
 import { exportarMercado, type VistaMercado } from "../_lib/exportar";
@@ -49,7 +49,7 @@ export function Frase({ titular: { primera, segunda, detalle } }: { titular: Tit
 export function BotonEnPlazo({ ambito, ccaa, cuantas }: { ambito: Ambito; ccaa?: string; cuantas: number }) {
   return (
     <Button asChild size="lg" className="px-5 max-md:h-12 max-md:w-full">
-      <Link href={hrefEnPlazo(filtrosDe(ambito, ccaa))}>
+      <Link href={hrefAbiertas(filtrosDe(ambito, ccaa))}>
         {verEnPlazo(cuantas)}
         <ArrowRight aria-hidden="true" />
       </Link>

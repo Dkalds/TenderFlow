@@ -1,53 +1,31 @@
 "use client";
 
-/**
- * F1.1 — `busqueda_realizada` desde el listado, con cuántos filtros llevaba.
- *
- * El catálogo ya declaraba `superficie: "listado"` y `filtros`, pero nadie lo
- * emitía: sólo medían la paleta y el Investigador. Sin esta pieza la pregunta
- * de F1.1 —¿se usan los filtros nuevos, o la gente sigue buscando por texto?—
- * no tenía respuesta.
- *
- * Una vez por combinación de filtros con respuesta, no por página ni por
- * orden: paginar es seguir leyendo la misma búsqueda. Sin ningún filtro no hay
- * búsqueda que medir (es abrir la tabla). Nunca viaja qué filtros: sólo cuántos,
- * en tramos (`tramoDeFiltros`).
- */
-
 import { useEffect, useRef } from "react";
 import { registrarEvento, tramoDeFiltros } from "@/lib/analytics";
+import type { Estado } from "../_lib/en-plazo/estado";
+import { puestos } from "../_lib/en-plazo/filtros";
+import { escribirFiltros } from "../_lib/en-plazo/filtros-url";
 
 /**
- * Filtros activos contados como los ve el usuario: el periodo es uno aunque
- * viaje en dos parámetros, y `organization_id` no es ninguno —solo dice de
- * quién es la etiqueta que lo acompaña—.
+ * F1.1 — `busqueda_realizada` desde el listado, con cuántos filtros llevaba: ¿se usan, o
+ * la gente sigue buscando por texto?
+ *
+ * Una vez por combinación de filtros con respuesta, no por orden ni por página. Sin ningún
+ * filtro no hay búsqueda que medir (es abrir la tabla). Nunca viaja qué filtros: solo
+ * cuántos, en tramos (`tramoDeFiltros`). `cuantas`, `null` mientras no se sabe.
  */
-export function contarFiltros(params: Record<string, string>): number {
-  const claves = new Set(Object.keys(params).filter((clave) => params[clave] !== ""));
-  if (claves.has("fecha_desde") && claves.has("fecha_hasta")) claves.delete("fecha_hasta");
-  claves.delete("organization_id");
-  return claves.size;
-}
-
-export function useBusquedaListado(
-  filtros: Record<string, string>,
-  // El listado por cursor sólo trae `total` si se pidió (`with_total`); sin
-  // él, la página cargada basta para decir si hubo resultados.
-  resultado: { total?: number | null; items?: readonly unknown[] } | undefined,
-  cargando: boolean,
-): void {
+export function useBusquedaListado({ filtros, plazo }: Pick<Estado, "filtros" | "plazo">, cuantas: number | null) {
   const ultima = useRef<string | null>(null);
   useEffect(() => {
-    if (cargando || !resultado) return;
-    const n = contarFiltros(filtros);
-    if (n === 0) return;
-    const clave = JSON.stringify(Object.entries(filtros).sort());
+    const n = puestos(filtros).length;
+    if (cuantas == null || n === 0) return;
+    const clave = JSON.stringify([plazo, escribirFiltros(filtros)]);
     if (ultima.current === clave) return;
     ultima.current = clave;
     registrarEvento("busqueda_realizada", {
       superficie: "listado",
-      con_resultados: (resultado.total ?? resultado.items?.length ?? 0) > 0 ? "si" : "no",
+      con_resultados: cuantas > 0 ? "si" : "no",
       filtros: tramoDeFiltros(n),
     });
-  }, [filtros, resultado, cargando]);
+  }, [filtros, plazo, cuantas]);
 }

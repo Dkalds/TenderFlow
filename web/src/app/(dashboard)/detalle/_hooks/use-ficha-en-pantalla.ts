@@ -8,10 +8,7 @@ import { PARAMETRO_FICHA } from "../_lib/prefetch";
 import { useFichaCompleta } from "./use-ficha-completa";
 import { useTriajeResumen } from "./use-triaje-resumen";
 
-/**
- * La licitación abierta y cómo se entra y se sale de ella: lo mismo en la lista en
- * plazo y en el histórico. Lo pinta `DetalleEspacio`.
- */
+/** La licitación abierta y cómo se entra y se sale de ella. Lo pinta `DetalleEspacio`. */
 export function useFichaEnPantalla() {
   // Permalink de la ficha: ?lic=<id_externo>, con push al historial (atrás
   // cierra el inspector) y URL compartible desde cualquier fila.

@@ -126,11 +126,11 @@ describe("las cifras", () => {
     const cifras = within(screen.getByRole("region", { name: "Cifras" }));
     expect(cifras.getByText("169")).toBeInTheDocument();
     expect(cifras.getByText("93%")).toBeInTheDocument();
-    // La lista cuenta también las agregadas: se ofrece como búsqueda, no detrás de la cifra.
+    // La lista busca por el nombre, que no es la misma cuenta: se ofrece como búsqueda, no detrás de la cifra.
     expect(cifras.queryByRole("link", { name: /Licitaciones/ })).toBeNull();
     expect(screen.getByRole("link", { name: "Buscar sus licitaciones" })).toHaveAttribute(
       "href",
-      `/detalle?${new URLSearchParams({ q: "Aena. Dirección de Contratación", historico: "1" })}`,
+      `/detalle?${new URLSearchParams({ q: "Aena. Dirección de Contratación", plazo: "todas" })}`,
     );
   });
 

@@ -4,9 +4,10 @@ import { useState } from "react";
 import { ArrowLeft, Ban, ChevronsDownUp, ChevronsUpDown, ListFilter, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useEtiquetas } from "@/hooks/use-etiquetas";
-import { COLUMNAS, type Opcion } from "../../_lib/en-plazo/catalogo";
+import type { Plazo } from "@/lib/plazo-licitaciones";
+import { aplica, COLUMNAS, type Opcion } from "../../_lib/en-plazo/catalogo";
 import { conValor, filtrada, type Dimension } from "../../_lib/en-plazo/filtros";
-import { GRUPOS, type AgruparPor } from "../../_lib/en-plazo/orden";
+import { gruposDe, type AgruparPor } from "../../_lib/en-plazo/grupos";
 import { NOMBRE_COLUMNA, NOMBRE_GRUPO } from "../../_lib/en-plazo/titular";
 import type { ListaEnPlazo } from "../../_hooks/use-lista-en-plazo";
 import type { Mesa } from "../../_hooks/use-mesa";
@@ -75,17 +76,17 @@ export function MenuEtiqueta({ mesa }: { mesa: Mesa }) {
   );
 }
 
-/** Lo que se puede filtrar: todas las columnas y, si la empresa tiene alguna, sus etiquetas. */
-export function useFiltrables(): readonly Opcion[] {
+/** Lo que se puede filtrar: todas las columnas de lo que se enseña y, si la empresa tiene alguna, sus etiquetas. */
+export function useFiltrables(plazo: Plazo): readonly Opcion[] {
   const hayEtiquetas = (useEtiquetas().data ?? []).length > 0;
-  return hayEtiquetas ? [...COLUMNAS, "etiqueta"] : COLUMNAS;
+  return [...COLUMNAS.filter((c) => aplica(c, plazo)), ...(hayEtiquetas ? (["etiqueta"] as const) : [])];
 }
 
 /** «Añadir filtro»: se elige la columna, esté o no en la tabla, y se filtra ahí mismo. */
 export function MenuAnadir({ mesa }: { mesa: Mesa }) {
   const [elegida, setElegida] = useState<Opcion | null>(null);
-  const filtrables = useFiltrables();
-  const { filtros, columnas } = mesa.estado;
+  const { filtros, columnas, plazo } = mesa.estado;
+  const filtrables = useFiltrables(plazo);
   if (elegida) {
     return (
       <div>
@@ -119,10 +120,20 @@ export function MenuAnadir({ mesa }: { mesa: Mesa }) {
   );
 }
 
-const GRUPOS_USADOS: readonly AgruparPor[] = ["cierre", "importe", "tecnologia", "ccaa", "organo", "score"];
+const GRUPOS_USADOS: readonly AgruparPor[] = [
+  "cierre",
+  "importe",
+  "tecnologia",
+  "ccaa",
+  "organo",
+  "adjudicatario",
+  "score",
+];
 
 export function MenuAgrupar({ mesa, lista }: { mesa: Mesa; lista: ListaEnPlazo }) {
   const { estado, cambiar, cerrar } = mesa;
+  const grupos = gruposDe(estado.plazo);
+  const usados = GRUPOS_USADOS.filter((grupo) => grupos.includes(grupo));
   const plegar = (plegado: boolean) => {
     cerrar();
     lista.plegarTodos(plegado);
@@ -161,7 +172,7 @@ export function MenuAgrupar({ mesa, lista }: { mesa: Mesa; lista: ListaEnPlazo }
         </>
       )}
       <FileteMenu />
-      <Familias opciones={GRUPOS} primero={{ nombre: "Lo más usado", opciones: GRUPOS_USADOS }} buscar="un dato">
+      <Familias opciones={grupos} primero={{ nombre: "Lo más usado", opciones: usados }} buscar="un dato">
         {(grupo) => opcion(grupo, NOMBRE_GRUPO[grupo])}
       </Familias>
     </div>

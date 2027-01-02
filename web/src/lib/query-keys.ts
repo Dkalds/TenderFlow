@@ -98,6 +98,8 @@ export const licitacionesKeys = {
   cierres: (params: Record<string, string>) => ["licitaciones", "cierres", params] as const,
   /** Cuáles de unas licitaciones dadas cumplen los filtros (la misma ruta, con `ids`). */
   enAmbito: (consulta: string) => ["licitaciones", "en-ambito", consulta] as const,
+  /** Todo lo que ya no está en plazo (`GET /licitaciones/fuera-de-plazo`). Sin Score: es lo mismo para todos. */
+  fueraDePlazo: ["licitaciones", "fuera-de-plazo"] as const,
 };
 
 export const documentosKeys = {

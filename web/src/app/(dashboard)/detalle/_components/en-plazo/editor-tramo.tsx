@@ -8,7 +8,7 @@ import { InputImporte } from "@/components/ui/input-importe";
 import { useValorDiferido } from "@/hooks/use-valor-diferido";
 import { cn, formatNumber } from "@/lib/utils";
 import { atajosDe } from "../../_lib/en-plazo/atajos";
-import { MAGNITUD } from "../../_lib/en-plazo/catalogo";
+import { ladoVacio, MAGNITUD } from "../../_lib/en-plazo/catalogo";
 import type { Unidad } from "../../_lib/en-plazo/columna";
 import { conSinDato, conTramo, diaDeNumero, diaNumero, pasa, type Magnitud } from "../../_lib/en-plazo/filtros";
 import { minuscula } from "../../_lib/en-plazo/titular";
@@ -22,6 +22,7 @@ const NUMEROS: Partial<Record<Unidad, { tope?: number; medida?: string }>> = {
   pct: { tope: 100, medida: "%" },
   meses: { medida: "meses" },
   lotes: {},
+  ofertas: {},
 };
 
 /** Un año a medio escribir («0002» camino de 2027) es una fecha válida para el navegador. */
@@ -31,19 +32,19 @@ function Extremo({
   m,
   rotulo,
   valor,
-  hoy,
+  mesa: { hoy, estado },
   onCambiar,
 }: {
   m: Magnitud;
   rotulo: "Desde" | "Hasta";
   valor: number | null;
-  hoy: number;
+  mesa: Mesa;
   onCambiar: (valor: number | null) => void;
 }) {
   const id = useId();
-  const { unidad, nada } = MAGNITUD[m];
-  // En plazo nada cierra antes de hoy: aplicarlo cambiaría esta lista por la de las cerradas.
-  const desdeHoy = nada === "antes de hoy";
+  const { unidad } = MAGNITUD[m];
+  // Ninguna abierta cierra antes de hoy: aplicarlo dejaría la lista vacía.
+  const desdeHoy = ladoVacio(m, estado.plazo) === "antes de hoy";
   const primero = desdeHoy ? hoy : unidad === "dia" ? PRIMER_DIA : 0;
   // Al dejar de teclear: por tecla, «100000» eran seis filtros y seis pasos que deshacer.
   const campo = useValorDiferido(valor, (v) => (v == null || v >= primero ? onCambiar(v) : undefined), 400);
@@ -120,7 +121,7 @@ export function EditorTramo({ mesa, m, className }: { mesa: Mesa; m: Magnitud; c
     <div className={cn("space-y-3 px-1", className)}>
       <PerfilTramo mesa={mesa} m={m} holgado />
       <div className="flex flex-wrap gap-1.5">
-        {atajosDe(m, hoy).map(([nombre, atajo]) => {
+        {atajosDe(m, hoy, estado.plazo).map(([nombre, atajo]) => {
           const puesto = atajo[0] === desde && atajo[1] === hasta;
           return (
             <Button
@@ -141,14 +142,14 @@ export function EditorTramo({ mesa, m, className }: { mesa: Mesa; m: Magnitud; c
         <Extremo
           m={m}
           rotulo="Desde"
-          hoy={hoy}
+          mesa={mesa}
           valor={desde}
           onCambiar={(v) => filtrar(conTramo(estado.filtros, m, [v, hasta]))}
         />
         <Extremo
           m={m}
           rotulo="Hasta"
-          hoy={hoy}
+          mesa={mesa}
           valor={hasta}
           onCambiar={(v) => filtrar(conTramo(estado.filtros, m, [desde, v]))}
         />

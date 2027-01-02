@@ -6,7 +6,7 @@ import { IndicadorOrden } from "@/components/ui/indicador-orden";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MARCO } from "@/components/layout/marco";
 import { cn } from "@/lib/utils";
-import { esCifra } from "../../_lib/en-plazo/catalogo";
+import { ENTRADA, esCifra } from "../../_lib/en-plazo/catalogo";
 import { esDimension, filtrada, type Columna, type Fila } from "../../_lib/en-plazo/filtros";
 import { alPulsar, type ColumnaTabla } from "../../_lib/en-plazo/orden";
 import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
@@ -16,7 +16,7 @@ import { PerfilValores } from "./perfil-valores";
 
 function Titulo({ mesa, columna, ultima }: { mesa: Mesa; columna: ColumnaTabla; ultima: boolean }) {
   const { estado, cambiar, abrir, emergente } = mesa;
-  const { orden } = estado;
+  const { orden, plazo } = estado;
   const puesto = orden.findIndex((o) => o.por === columna);
   const direccion = puesto < 0 ? null : orden[puesto].desc ? "desc" : "asc";
   const nombre = NOMBRE_COLUMNA[columna];
@@ -38,8 +38,8 @@ function Titulo({ mesa, columna, ultima }: { mesa: Mesa; columna: ColumnaTabla; 
       <div className={cn("flex items-center gap-0.5", esCifra(columna) && "flex-row-reverse")}>
         <button
           type="button"
-          onClick={(event) =>
-            cambiar({ orden: alPulsar(orden, columna, event.shiftKey || event.metaKey || event.ctrlKey) })
+          onClick={({ shiftKey, metaKey, ctrlKey }) =>
+            cambiar({ orden: alPulsar(orden, columna, shiftKey || metaKey || ctrlKey, plazo) })
           }
           className={cn(
             "group text-tf-meta hover:text-foreground flex h-6 min-w-0 items-center gap-1 rounded-sm px-1 font-medium transition-colors",
@@ -48,7 +48,7 @@ function Titulo({ mesa, columna, ultima }: { mesa: Mesa; columna: ColumnaTabla; 
             esCifra(columna) ? "-mr-1 flex-row-reverse" : "-ml-1",
           )}
         >
-          <span className="truncate">{nombre}</span>
+          <span className="truncate">{(columna !== "titulo" && ENTRADA[columna].corto) || nombre}</span>
           <IndicadorOrden direccion={direccion} />
           {orden.length > 1 && puesto >= 0 && <span className="tf-tnum text-tf-micro">{puesto + 1}</span>}
         </button>

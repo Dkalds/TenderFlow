@@ -21,7 +21,7 @@ const LARGO = 16;
 export function PerfilValores({ mesa, d }: { mesa: Mesa; d: Dimension }) {
   const { todas, casan, filtros, rotulo, filtrar, estado, abrir } = mesa;
   const valores = useMemo(() => valoresDe(todas, filtros, d, casan), [todas, filtros, d, casan]);
-  const maximo = Math.max(1, ...valores.map((v) => v.total));
+  const maximo = valores.reduce((mayor, v) => Math.max(mayor, v.total), 1);
   const hayElegidos = valores.some((v) => v.dentro);
 
   return (

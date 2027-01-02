@@ -1,27 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { EnlaceIr, PanelEmpty } from "@/components/console/panel";
+import { PanelEmpty } from "@/components/console/panel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { useDataFreshness } from "@/hooks/use-data-freshness";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
-import { hrefHistorico } from "@/lib/enlaces-licitaciones";
+import type { Plazo } from "@/lib/plazo-licitaciones";
 import { formatNumber } from "@/lib/utils";
-import { SHORTCUTS } from "../detalle-columnas";
-import { avisoDeCerradas, paramsComunes } from "../../_lib/en-plazo/estado";
+import { paramsComunes } from "../../_lib/en-plazo/estado";
 import { pasa, puestos, SIN_FILTROS, sinPuesto, type Filtros } from "../../_lib/en-plazo/filtros";
 import { escribirFiltros } from "../../_lib/en-plazo/filtros-url";
 import { cuantas as contar } from "../../_lib/en-plazo/orden";
-import { quitarEnPalabras } from "../../_lib/en-plazo/titular";
+import { NOMBRE_PLAZO, quitarEnPalabras } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { enfocarTitular, useTrozos } from "./titular";
 
-/** Debajo de la lista: hasta dónde llega, de cuándo es y dónde están las que ya cerraron. */
+const ATAJOS = [
+  { key: "J K", label: "recorrer" },
+  { key: "⏎", label: "abrir ficha" },
+  { key: "S", label: "seguir" },
+  { key: "Esc", label: "cerrar" },
+  { key: "?", label: "ayuda" },
+];
+
+/** Debajo de la lista: hasta dónde llega y de cuándo es. */
 export function PieEnPlazo({ mesa, visibles, cuantas }: { mesa: Mesa; visibles: number; cuantas: number }) {
   const { relative } = useDataFreshness();
-  // Con la lista vacía ya lo dice el vacío, junto a su propio enlace.
-  const aviso = cuantas > 0 && avisoDeCerradas(mesa.estado.filtros, mesa.comunidadDe);
   return (
     <footer className="text-tf-meta text-muted-foreground border-divider bg-background flex flex-none flex-wrap items-center gap-x-4 gap-y-1 border-t px-4 py-2 md:px-6">
       <span className="tf-tnum">
@@ -33,12 +38,12 @@ export function PieEnPlazo({ mesa, visibles, cuantas }: { mesa: Mesa; visibles: 
             : `Las ${formatNumber(visibles)} primeras de ${formatNumber(cuantas)}`}
       </span>
       {relative && <span>Actualizado {relative}</span>}
-      <EnlaceIr href={hrefHistorico(paramsComunes(mesa.estado.filtros, mesa.comunidadDe))}>
-        Buscar también en las cerradas
-      </EnlaceIr>
-      {aviso && <span>{aviso}</span>}
+      {/* El estado `AGR`: avisos que agrupan contratos ya celebrados y nunca se pudieron licitar. */}
+      {mesa.estado.plazo !== "abiertas" && <span>Sin las publicaciones agregadas de Cataluña</span>}
+      {/* Ni se puede ofertar ya ni consta que se haya dejado de poder: por eso suman más que abiertas y cerradas. */}
+      {mesa.estado.plazo === "todas" && <span>Con anuncios previos y las sin plazo</span>}
       <span className="ml-auto flex items-center gap-3 max-lg:hidden">
-        {[...SHORTCUTS, { key: "?", label: "ayuda" }].map(({ key, label }) => (
+        {ATAJOS.map(({ key, label }) => (
           <span key={label} className="flex items-center gap-1">
             <Kbd>{key}</Kbd> {label}
           </span>
@@ -53,13 +58,14 @@ const DE_UN_AVISO = new Set(["q", "tecnologia", "ccaa", "provincia", "procedimie
 
 const ALTO_MOVIL = "max-md:h-11";
 
-/** Ninguna casa: se dice qué filtro quitar y cuántas saldrían, y se ofrece un aviso o mirar en las cerradas. */
+/** Ninguna casa: se dice qué filtro quitar y cuántas saldrían, y se ofrece un aviso o mirar en todas. */
 export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
   const { filtros, todas, filas } = mesa;
+  const { plazo } = mesa.estado;
   const { data: meta } = useMetaFilters();
-  const filtrar = (nuevos: Filtros) => {
+  const filtrar = (nuevos: Filtros, enOtro?: Plazo) => {
     enfocarTitular();
-    mesa.filtrar(nuevos);
+    mesa.filtrar(nuevos, enOtro);
   };
   const salidas = useTrozos(mesa)
     .map((trozo) => {
@@ -87,11 +93,18 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
     return (
       <PanelEmpty
         className="py-16"
-        title="Hoy no hay ninguna licitación abierta"
+        title={`${plazo === "abiertas" ? "Hoy no" : "No"} hay ninguna ${NOMBRE_PLAZO[plazo][0]}`}
         action={
-          <Link href={hrefHistorico({})} className={buttonVariants({ variant: "outline", size: "sm" })}>
-            Ver las cerradas
-          </Link>
+          plazo !== "todas" && (
+            <Button
+              variant="outline"
+              size="sm"
+              className={ALTO_MOVIL}
+              onClick={() => filtrar(mesa.estado.filtros, "todas")}
+            >
+              Ver todas
+            </Button>
+          )
         }
       />
     );
@@ -99,15 +112,8 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
   return (
     <PanelEmpty
       className="py-16"
-      title="Ninguna licitación abierta cumple todo eso"
-      hint={
-        [
-          salidas.some(({ n }) => n) && "Quitando uno de los filtros sí hay.",
-          avisoDeCerradas(mesa.estado.filtros, mesa.comunidadDe),
-        ]
-          .filter(Boolean)
-          .join(" ") || undefined
-      }
+      title={`Ninguna ${NOMBRE_PLAZO[plazo][0]} cumple todo eso`}
+      hint={salidas.some(({ n }) => n) ? "Quitando uno de los filtros sí hay." : undefined}
       action={
         <div className="flex flex-wrap justify-center gap-2">
           {salidas.map(({ trozo, n }) => (
@@ -134,12 +140,16 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
               Avísame cuando salga una
             </Link>
           )}
-          <Link
-            href={hrefHistorico(comunes)}
-            className={buttonVariants({ variant: "outline", size: "sm", className: ALTO_MOVIL })}
-          >
-            Buscar en las cerradas
-          </Link>
+          {plazo !== "todas" && (
+            <Button
+              variant="outline"
+              size="sm"
+              className={ALTO_MOVIL}
+              onClick={() => filtrar(mesa.estado.filtros, "todas")}
+            >
+              Buscar en todas
+            </Button>
+          )}
         </div>
       }
     />

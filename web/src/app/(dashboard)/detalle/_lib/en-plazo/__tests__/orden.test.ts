@@ -1,19 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { PLAZOS } from "@/lib/plazo-licitaciones";
+import { finDeSemana } from "../calendario";
+import { DE_ENTRADA } from "../entrada";
 import { estadoDeConsulta } from "../estado";
 import { diaNumero, pasa } from "../filtros";
-import {
-  agrupar,
-  alPulsar,
-  escribirOrden,
-  finDeSemana,
-  leerOrden,
-  mediana,
-  ordenar,
-  ORDEN_INICIAL,
-  semanaDeCierre,
-} from "../orden";
+import { agrupar, gruposDe, mediana, semanaDeCierre } from "../grupos";
+import { alPulsar, escribirOrden, leerOrden, ordenar } from "../orden";
 import { fila, FILAS, HOY, ids, LUGARES, rotulo } from "./fixtures";
 
+const ORDEN_INICIAL = DE_ENTRADA.abiertas.orden;
 const dia = (iso: string) => diaNumero(iso)!;
 
 describe("ordenar", () => {
@@ -56,12 +51,42 @@ describe("ordenar", () => {
   });
 
   it("cada clic: su sentido natural, el contrario y vuelta al de siempre", () => {
-    const uno = alPulsar(ORDEN_INICIAL, "importe", false);
+    const uno = alPulsar(ORDEN_INICIAL, "importe", false, "abiertas");
     expect(escribirOrden(uno)).toBe("importe.desc");
-    const dos = alPulsar(uno, "importe", false);
+    const dos = alPulsar(uno, "importe", false, "abiertas");
     expect(escribirOrden(dos)).toBe("importe");
-    expect(alPulsar(dos, "importe", false)).toBe(ORDEN_INICIAL);
-    expect(escribirOrden(alPulsar(uno, "cierre", true))).toBe("importe.desc,cierre");
+    expect(alPulsar(dos, "importe", false, "abiertas")).toBe(ORDEN_INICIAL);
+    expect(alPulsar(dos, "importe", false, "cerradas")).toBe(DE_ENTRADA.cerradas.orden);
+    expect(escribirOrden(alPulsar(uno, "cierre", true, "abiertas"))).toBe("importe.desc,cierre");
+  });
+
+  it.each(PLAZOS)("entre las %s, un clic en la columna que ya ordena de entrada cambia el orden", (plazo) => {
+    const [{ por }] = DE_ENTRADA[plazo].orden;
+    expect(alPulsar(DE_ENTRADA[plazo].orden, por, false, plazo)).toEqual([{ por, desc: false }]);
+  });
+
+  it("entre las cerradas, a igualdad, lo que cerró hace menos", () => {
+    const pasadas = [
+      fila("v", { ccaa: "Aragón", fecha_limite: "2025-03-01" }),
+      fila("s", { ccaa: "Aragón", fecha_limite: null }),
+      fila("n", { ccaa: "Aragón", fecha_limite: "2026-11-01" }),
+    ];
+    expect(ids(ordenar(pasadas, [{ por: "ccaa", desc: false }], rotulo, "cerradas"))).toBe("nvs");
+    expect(ids(ordenar(pasadas, DE_ENTRADA.cerradas.orden, rotulo, "cerradas"))).toBe("nvs");
+  });
+
+  it("los textos que solo cambian en tildes o mayúsculas empatan, y decide lo que viene detrás", () => {
+    const iguales = [
+      fila("a", { organo_contratacion: "ÁLAVA", importe: 2 }),
+      fila("b", { organo_contratacion: "Álava", importe: 3 }),
+      fila("c", { organo_contratacion: "Zamora", importe: 9 }),
+      fila("d", { organo_contratacion: "alava", importe: 1 }),
+    ];
+    const orden = [
+      { por: "organo", desc: false },
+      { por: "importe", desc: true },
+    ] as const;
+    expect(ids(ordenar(iguales, orden, rotulo))).toBe("badc");
   });
 
   it("la URL ignora las columnas que no existen", () => {
@@ -69,7 +94,8 @@ describe("ordenar", () => {
       { por: "importe", desc: true },
       { por: "cierre", desc: false },
     ]);
-    expect(leerOrden("nada", ["importe"])).toBe(ORDEN_INICIAL);
+    expect(leerOrden("nada", ["importe"])).toEqual([]);
+    expect(leerOrden(null, ["importe"])).toEqual([]);
   });
 });
 
@@ -100,6 +126,41 @@ describe("agrupar", () => {
     expect(semanaDeCierre(dia("2027-01-28"), dia("2027-01-10"))[1]).toBe("Del 25 al 31 ene");
     expect(semanaDeCierre(dia("2027-02-26"), dia("2027-02-10"))[1]).toBe("Del 22 al 28 feb");
     expect(semanaDeCierre(dia("2027-03-31"), dia("2027-03-10"))[1]).toBe("Del 29 mar al 4 abr");
+  });
+
+  it("las cerradas, por cierre: lo último antes, por meses, y por años lo de hace más", () => {
+    const pasadas = ["2024-06-01", "2026-12-20", "2025-05-02", null, "2026-12-31", "2026-02-10", "2023-01-15"].map(
+      (fecha_limite, i) => fila(String(i), { fecha_limite, estado: "RES" }),
+    );
+    const grupos = agrupar(pasadas, "cierre", HOY, rotulo, "cerradas");
+    expect(grupos.map((g) => g.titulo)).toEqual([
+      "Cerraron hoy",
+      "Cerraron en diciembre",
+      "Cerraron en febrero",
+      "Cerraron en mayo de 2025",
+      "Cerraron en 2024",
+      "Cerraron en 2023",
+      "Sin fecha de cierre",
+    ]);
+    const { solo, filas } = grupos[1];
+    expect(pasadas.filter((f) => pasa(f, solo!(estadoDeConsulta("").filtros)))).toEqual(filas);
+  });
+
+  it("un grupo solo anuncia el próximo cierre de lo que sigue abierto", () => {
+    const mezcladas = [
+      fila("p", { ccaa: "Aragón", fecha_limite: "2026-01-10" }),
+      fila("r", { ccaa: "Aragón", fecha_limite: "2027-01-02", estado: "RES" }),
+      fila("q", { ccaa: "Aragón", fecha_limite: "2027-01-09" }),
+    ];
+    expect(agrupar(mezcladas, "ccaa", HOY, rotulo, "todas")[0].primerCierre).toBe(dia("2027-01-09"));
+    expect(agrupar(mezcladas, "ccaa", HOY, rotulo, "cerradas")[0].primerCierre).toBeNull();
+  });
+
+  it("solo se agrupa por lo que trae lo que se enseña", () => {
+    expect(gruposDe("abiertas")).toContain("score");
+    expect(gruposDe("abiertas")).not.toContain("adjudicatario");
+    expect(gruposDe("cerradas")).toContain("adjudicatario");
+    expect(gruposDe("cerradas")).not.toContain("score");
   });
 
   it("una licitación con dos tecnologías sale en las dos, y lo que no la tiene al final", () => {

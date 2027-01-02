@@ -12,15 +12,12 @@ import { KeyboardHelp } from "@/components/keyboard-help";
 beforeEach(() => useUiStore.setState({ shortcutsHelpOpen: true }));
 
 it.each([
-  ["/radar", false, false],
-  ["/detalle", true, true],
-  // El histórico no tiene campo de frases ni orden por varias columnas.
-  ["/detalle?historico=1", true, false],
-])("en %s", (url, conFilas, conFrases) => {
+  ["/radar", false],
+  ["/detalle", true],
+])("en %s", (url, enLicitaciones) => {
   irA(url);
   render(<KeyboardHelp />);
-  expect(screen.queryByText("Bajar a la siguiente") != null).toBe(conFilas);
-  for (const texto of ["Ordenar también por esa columna", ...EJEMPLOS.map((e) => `«${e}»`)])
-    expect(screen.queryByText(texto) != null).toBe(conFrases);
+  for (const texto of ["Bajar a la siguiente", "Ordenar también por esa columna", ...EJEMPLOS.map((e) => `«${e}»`)])
+    expect(screen.queryByText(texto) != null).toBe(enLicitaciones);
   expect(screen.getByText("Ir a Radar")).toBeInTheDocument();
 });

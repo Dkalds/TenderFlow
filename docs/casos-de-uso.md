@@ -59,8 +59,11 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   un nombre; la dirección la lleva entera y se comparte.
 - Marca varias, o un grupo entero, y las exporta con las columnas que ve o las sigue
   (hasta 50 de una vez); si alguna no se guarda, se lo dice.
-- En el histórico busca en todo lo publicado, cerradas incluidas: filtra por texto,
-  comunidad e importe, y obtiene solo expedientes clasificados con tecnología.
+- Pasa de las abiertas a las cerradas, o a todas, en la misma tabla y con los filtros que
+  lleva. «Todas» suma además los anuncios previos y las que no dicen su plazo, y el pie lo
+  dice. Si entre las que mira no hay ninguna, busca en todas de un toque. De las cerradas ve quién ganó, por cuánto, con qué baja y contra cuántas ofertas, y
+  las filtra, ordena y agrupa por ello. Un filtro que ellas no traen, como el Score, se lo
+  dice en vez de dejarle la lista vacía.
 - Abre la ficha de uno por su enlace permanente; uno que no existe no rompe la
   página.
 - Desde cualquier lista de la consola (Watchlist, Competencia, Órganos,
@@ -593,8 +596,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - **Quién:** comercial y responsable de oportunidades. **Dónde:** `/detalle`,
   `/oportunidades`.
 - Filtra los expedientes por una etiqueta de su organización y obtiene todos
-  los etiquetados, con su total, no solo los de la página cargada: los que están en
-  plazo o, en el histórico, todos.
+  los etiquetados, con su total: los abiertos, los cerrados o todos.
 - En el tablero filtra por texto, etiqueta, responsable —o sin él—, próxima
   acción —sin ella o vencida— y plazo de presentación —vencido, 7, 14 o 30
   días— sobre todas las oportunidades. Salvo el texto, los filtros van en la
@@ -1132,7 +1134,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-25** Proteger mi cuenta con la verificación en dos pasos | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | [recorrido-segundo-paso.spec.ts](../web/e2e/recorrido-segundo-paso.spec.ts) | [segundo-paso.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/segundo-paso.test.tsx) |
 | **CU-26** Salir, traspasar o borrar una organización | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | — | [ciclo-organizacion.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/ciclo-organizacion.test.tsx) |
 | **CU-27** Guardar la propuesta del equipo en la oportunidad | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py) (x2) | [recorrido-adjuntos.spec.ts](../web/e2e/recorrido-adjuntos.spec.ts) | [adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx) |
-| **CU-28** Acotar Licitaciones y el tablero por etiqueta, responsable y plazo | [test_escenario_coste_oferta.py](../tests/test_escenario_coste_oferta.py)<br>[test_escenario_ficha_y_filtros.py](../tests/test_escenario_ficha_y_filtros.py) | [recorrido-etiquetas-y-plazos.spec.ts](../web/e2e/recorrido-etiquetas-y-plazos.spec.ts) | [use-etiqueta-listado.test.tsx](../web/src/app/(dashboard)/detalle/__tests__/use-etiqueta-listado.test.tsx)<br>[tablero-view.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/tablero-view.test.tsx) |
+| **CU-28** Acotar Licitaciones y el tablero por etiqueta, responsable y plazo | [test_escenario_coste_oferta.py](../tests/test_escenario_coste_oferta.py)<br>[test_escenario_ficha_y_filtros.py](../tests/test_escenario_ficha_y_filtros.py) | [recorrido-etiquetas-y-plazos.spec.ts](../web/e2e/recorrido-etiquetas-y-plazos.spec.ts) | [tablero-view.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/tablero-view.test.tsx) |
 | **CU-29** Enterarme de lo que me concierne desde la campana | [test_escenario_campana.py](../tests/test_escenario_campana.py) (x3) | [recorrido-campana.spec.ts](../web/e2e/recorrido-campana.spec.ts) | [use-mi-watchlist.test.tsx](../web/src/app/(dashboard)/mi-watchlist/_hooks/__tests__/use-mi-watchlist.test.tsx)<br>[notification-bell.test.tsx](../web/src/components/__tests__/notification-bell.test.tsx)<br>[ver-todas-sheet.test.tsx](../web/src/components/campana/__tests__/ver-todas-sheet.test.tsx) |
 | **CU-30** Tener al día la documentación acreditativa | [test_escenario_documentacion.py](../tests/test_escenario_documentacion.py) | — | [test_unit_referencias_sugeridas.py](../tests/test_unit_referencias_sugeridas.py)<br>[page.test.tsx](../web/src/app/(dashboard)/equipo/__tests__/page.test.tsx)<br>[capacidad-documento.test.tsx](../web/src/app/(dashboard)/equipo/_components/empresa/__tests__/capacidad-documento.test.tsx)<br>[editor-capacidad.test.tsx](../web/src/app/(dashboard)/equipo/_components/empresa/__tests__/editor-capacidad.test.tsx)<br>[empresa-view.test.tsx](../web/src/app/(dashboard)/equipo/_components/empresa/__tests__/empresa-view.test.tsx)<br>[hojas.test.tsx](../web/src/app/(dashboard)/equipo/_components/empresa/__tests__/hojas.test.tsx)<br>[referencias-sugeridas.test.tsx](../web/src/app/(dashboard)/equipo/_components/empresa/__tests__/referencias-sugeridas.test.tsx)<br>[papeles.test.ts](../web/src/app/(dashboard)/equipo/_lib/__tests__/papeles.test.ts)<br>[vigencia.test.ts](../web/src/lib/__tests__/vigencia.test.ts) |
 | **CU-31** Pedir acceso, recibirlo y crearme la cuenta | [test_escenario_acceso_automatico.py](../tests/test_escenario_acceso_automatico.py) (x2)<br>[test_escenario_alta_tras_concesion.py](../tests/test_escenario_alta_tras_concesion.py) | [recorrido-alta.spec.ts](../web/e2e/recorrido-alta.spec.ts) | — |

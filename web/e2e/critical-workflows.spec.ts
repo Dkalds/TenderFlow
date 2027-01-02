@@ -99,7 +99,7 @@ test.describe("Flujos de trabajo críticos", () => {
     // en un portátil rápido casi siempre ganaba la descarga, en el Chromium
     // headless de CI casi siempre perdía y el fichero no llegaba nunca. La
     // revocación pasa al siguiente tick (2026-09-08, C7.1).
-    await page.goto("/detalle?tecnologia=SAP&historico=1");
+    await page.goto("/competencia?tecnologia=SAP");
     await page.getByRole("button", { name: "Exportar ámbito" }).click();
 
     const [response, download] = await Promise.all([

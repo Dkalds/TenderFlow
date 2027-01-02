@@ -3,9 +3,9 @@
 import type { ReactNode } from "react";
 import dynamic from "next/dynamic";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
-import type { MergedRow } from "../_hooks/detalle-table-model";
 import { pasosDeFicha } from "../_hooks/use-ficha-completa";
 import type { FichaEnPantalla } from "../_hooks/use-ficha-en-pantalla";
+import type { Licitacion } from "../_lib/en-plazo/filtros";
 
 // El inspector no pinta nada hasta que se abre una fila, y arrastra los once
 // bloques de la ficha (IA, documentos, eventos). Fuera del First Load de la
@@ -31,9 +31,6 @@ const TriajeResumen = dynamic(() => import("./triaje-resumen").then((modulo) => 
 /**
  * El sitio de la lista y de la licitación abierta: la lista con el inspector al lado, o
  * la ficha completa en su lugar. Encima, la barra de selección y el comparador.
- *
- * La lista (`children`) es la de lo que está en plazo o la del histórico; lo demás es
- * igual en las dos.
  */
 export function DetalleEspacio({
   pantalla,
@@ -48,7 +45,6 @@ export function DetalleEspacio({
   onExportar,
   onSeguir,
   onLimpiar,
-  entera = false,
   children,
 }: {
   pantalla: FichaEnPantalla;
@@ -59,15 +55,14 @@ export function DetalleEspacio({
   /** Las de la lista, en su orden: de ellas salen la anterior y la siguiente. */
   filas: ReadonlyArray<{ id_externo: string }>;
   onIr: (indice: number, id: string) => void;
-  seleccionadas: MergedRow[];
+  seleccionadas: readonly Licitacion[];
   todasMarcadas: boolean;
   onAlternarTodas: () => void;
   /** Exporta las seleccionadas. */
   onExportar: () => void;
   onSeguir: (ids: string[]) => void;
   onLimpiar: () => void;
-  /** `filas` es la lista entera, no una página. */
-  entera?: boolean;
+  /** La lista. */
   children: ReactNode;
 }) {
   const { detailId, ficha, intencion, comparando, dejarDeComparar } = pantalla;
@@ -88,7 +83,6 @@ export function DetalleEspacio({
             error={error}
             onReintentar={onReintentar}
             pasos={pasosDeFicha(filas, detailId)}
-            enPagina={!entera}
             onIr={(paso) => onIr(paso.indice, paso.id)}
             rotuloVolver={ficha.vuelta?.rotulo}
             onVolver={pantalla.volver}
@@ -107,8 +101,8 @@ export function DetalleEspacio({
 
         <DetalleSeleccion
           seleccionadas={seleccionadas.length}
-          todasLaPagina={todasMarcadas}
-          onAlternarPagina={onAlternarTodas}
+          todasMarcadas={todasMarcadas}
+          onAlternarTodas={onAlternarTodas}
           onComparar={pantalla.comparar}
           onExportar={onExportar}
           onSeguir={() => {

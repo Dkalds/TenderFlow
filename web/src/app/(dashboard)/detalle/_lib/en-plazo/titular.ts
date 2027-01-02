@@ -1,6 +1,16 @@
 /** El filtro dicho en palabras: los trozos que se pulsan en el titular. Funciones puras, sin React. */
+import type { Plazo } from "@/lib/plazo-licitaciones";
 import { formatCompactCurrency, formatCurrency, formatDia, formatNumber } from "@/lib/utils";
-import { COLUMNAS, DIMENSION, ENTRADA, MAGNITUD, type Columna, type Dimension, type Magnitud } from "./catalogo";
+import {
+  COLUMNAS,
+  DIMENSION,
+  ENTRADA,
+  ladoVacio,
+  MAGNITUD,
+  type Columna,
+  type Dimension,
+  type Magnitud,
+} from "./catalogo";
 import type { EntradaDimension, Unidad } from "./columna";
 import {
   diaDeNumero,
@@ -12,7 +22,8 @@ import {
   type Puesto,
   type Tramo,
 } from "./filtros";
-import type { AgruparPor, ColumnaTabla, RotuloValor } from "./orden";
+import type { AgruparPor } from "./grupos";
+import type { ColumnaTabla, RotuloValor } from "./orden";
 
 /** Nombre de cada columna en los menús y en el titular de la tabla. */
 export const NOMBRE_COLUMNA = {
@@ -20,8 +31,20 @@ export const NOMBRE_COLUMNA = {
   ...Object.fromEntries(COLUMNAS.map((c) => [c, ENTRADA[c].nombre])),
 } as Readonly<Record<ColumnaTabla, string>>;
 
-/** Y el de cada forma de agrupar: por cierre, los grupos son semanas. */
-export const NOMBRE_GRUPO: Readonly<Record<AgruparPor, string>> = { ...NOMBRE_COLUMNA, cierre: "Semana de cierre" };
+/** Lo que se enseña, una y varias. */
+export const NOMBRE_PLAZO: Readonly<Record<Plazo, readonly [string, string]>> = {
+  abiertas: ["licitación abierta", "licitaciones abiertas"],
+  cerradas: ["licitación cerrada", "licitaciones cerradas"],
+  todas: ["licitación", "licitaciones"],
+};
+export const TITULO_PLAZO: Readonly<Record<Plazo, string>> = {
+  abiertas: "Licitaciones abiertas",
+  cerradas: "Licitaciones cerradas",
+  todas: "Licitaciones",
+};
+
+/** Y el de cada forma de agrupar: por cierre, los grupos son semanas, meses o años. */
+export const NOMBRE_GRUPO: Readonly<Record<AgruparPor, string>> = { ...NOMBRE_COLUMNA, cierre: "Fecha de cierre" };
 
 /** Un nombre dentro de una frase: «grupo CPV», pero «ENS» tal cual. */
 export const minuscula = (texto: string) => texto.replace(/^\p{Lu}(?=\p{Ll})/u, (letra) => letra.toLowerCase());
@@ -61,6 +84,7 @@ const UNIDADES: Readonly<Record<Exclude<Unidad, "dia" | "euros">, readonly [stri
   pct: ["%", "%"],
   meses: [" mes", " meses"],
   lotes: [" lote", " lotes"],
+  ofertas: [" oferta", " ofertas"],
 };
 
 /** Una cifra con su unidad: «12 meses», «7,5%», «100 mil €». Tal cual: redondear un filtro diría otra cosa. */
@@ -85,12 +109,13 @@ function rango([desde, hasta]: Tramo, hoy: number): string {
 const SIN_LOTES = "sin lotes";
 
 /** Un tramo en palabras: «100 mil € o más», «del 4 ene al 10 ene», «entre 6 y 12 meses». */
-export function tramoEnPalabras(m: Magnitud, tramo: Tramo, hoy: number): string {
+export function tramoEnPalabras(m: Magnitud, tramo: Tramo, hoy: number, plazo: Plazo = "abiertas"): string {
   const [desde, hasta] = tramo;
-  const { unidad, nada } = MAGNITUD[m];
+  const { unidad } = MAGNITUD[m];
   if (desde == null && hasta == null) return "sin acotar";
   if (unidad === "dia") {
-    // Aquí nada cierra antes de hoy: «hasta hoy» es hoy.
+    const nada = ladoVacio(m, plazo);
+    // Ninguna abierta cierra antes de hoy: «hasta hoy» es hoy.
     if (nada === "antes de hoy" && hasta === hoy) return "hoy";
     // Nada se publica mañana: con un «desde», llegar hasta hoy es no tener tope.
     const sinTope = nada === "después de hoy" && desde != null && hasta != null && hasta >= hoy;
@@ -116,13 +141,16 @@ export const enSingular = (union: string): string =>
   union
     .replace(/^(que(?: no)?) son\b/, "$1 es")
     .replace(/^(que(?: no)? \p{L}+)n(?=\s|$)/u, "$1")
-    .replace(/^(publicada|llegada)s/, "$1");
+    .replace(/^(publicada|llegada|adjudicada)s/, "$1");
+
+/** Las cuentas que se dicen con lo que cuentan: «2 lotes o más». */
+const SE_EXPLICAN: readonly Unidad[] = ["lotes", "ofertas"];
 
 /** Un trozo suelto, sin la frase que lo explica: «Score 50 o más», «sin Cataluña», «con los pliegos leídos». */
 export const enCorto = ({ de, fuera, union, texto }: Trozo): string => {
   if (de === "q" || de === "etiqueta") return texto;
-  // «2 lotes o más» ya dice de qué habla, y «Cataluña» también; «leídos», no.
-  if (!esDimension(de)) return MAGNITUD[de].unidad === "lotes" ? texto : `${NOMBRE_COLUMNA[de]} ${texto}`;
+  if (!esDimension(de)) return SE_EXPLICAN.includes(MAGNITUD[de].unidad) ? texto : `${NOMBRE_COLUMNA[de]} ${texto}`;
+  // «Cataluña» ya dice de qué habla; «leídos», no.
   return `${fuera || !DIMENSION[de].seEscribe ? union : ""} ${texto}`.trim();
 };
 
@@ -210,12 +238,14 @@ export function trozos(
   rotulo: RotuloValor,
   hoy: number,
   comunidadDe: ReadonlyMap<string, string> = NINGUNA,
+  plazo: Plazo = "abiertas",
 ): Trozo[] {
   const frase = COLUMNAS.filter((de) => filtrada(filtros, de)).flatMap((de: Columna): Trozo[] => {
     if (esDimension(de)) return trozosDeValores(de, filtros, rotulo, comunidadDe);
-    const tramo = tramoEnPalabras(de, filtros.tramos[de], hoy);
-    const texto = filtros.conSinDato.includes(de) ? `${tramo}, o ${minuscula(MAGNITUD[de].vacio)}` : tramo;
-    return [{ de, union: tramo === SIN_LOTES ? "" : MAGNITUD[de].union, texto }];
+    const { vacio, union, unionConCerradas = union } = MAGNITUD[de];
+    const tramo = tramoEnPalabras(de, filtros.tramos[de], hoy, plazo);
+    const texto = filtros.conSinDato.includes(de) ? `${tramo}, o ${minuscula(vacio)}` : tramo;
+    return [{ de, union: tramo === SIN_LOTES ? "" : plazo === "abiertas" ? union : unionConCerradas, texto }];
   });
   // Detrás del sustantivo y antes de los plazos se entendería peor: el texto va al final.
   if (filtros.q) frase.push({ de: "q", union: "que hablan de", texto: `«${filtros.q}»` });

@@ -35,16 +35,16 @@ export interface PasoDeFicha {
 }
 
 export interface PasosDeFicha {
-  /** Posición de la abierta en la página; `null` si no está en ella (permalink). */
+  /** Posición de la abierta en la lista; `null` si no está en ella (permalink). */
   posicion: { indice: number; total: number } | null;
   anterior: PasoDeFicha | null;
   siguiente: PasoDeFicha | null;
 }
 
 /**
- * La anterior y la siguiente de la licitación abierta, en el orden de la página
- * de la tabla. Una ficha abierta por permalink que no está en la página no
- * tiene vecinas: no se inventa un orden que la tabla no enseña.
+ * La anterior y la siguiente de la licitación abierta, en el orden de la lista. Una
+ * ficha abierta por permalink que no está en ella no tiene vecinas: no se inventa un
+ * orden que la lista no enseña.
  */
 export function pasosDeFicha(filas: ReadonlyArray<{ id_externo: string }>, detailId: string | null): PasosDeFicha {
   const indice = detailId ? filas.findIndex((fila) => fila.id_externo === detailId) : -1;

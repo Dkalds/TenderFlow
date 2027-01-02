@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Plazo } from "@/lib/plazo-licitaciones";
 import { conTramo, conValor, diaDeNumero, MAGNITUDES, SIN_DATO, SIN_FILTROS, type Filtros } from "../filtros";
 import { EJEMPLOS } from "../ejemplos";
 import { estadoDeConsulta } from "../estado";
@@ -43,6 +44,7 @@ describe("leer una frase", () => {
     expect(tecnologia).toEqual({ si: [], no: ["SAP", "ORACLE", "MICROSOFT"] });
     expect(ccaa).toEqual({ si: ["Cataluña"], no: [] });
     expect(lee("SAP pero no Oracle").filtros.cortes.tecnologia).toEqual({ si: ["SAP"], no: ["ORACLE"] });
+    expect(lee("SAP pero no Oracle").filtros.q).toBe("");
   });
 
   it.each([
@@ -83,6 +85,10 @@ describe("leer una frase", () => {
     ["importe superior a 2 millones", "de 2 M € o más"],
     ["de 100 a 300 mil euros", "de entre 100 mil € y 300 mil €"],
     ["por debajo de 50 mil", "de hasta 50 mil €"],
+    ["no más de 100 mil euros", "de hasta 100 mil €"],
+    ["no menos de 100 mil euros", "de 100 mil € o más"],
+    ["menos las de más de 100 mil euros", "de hasta 100 mil €"],
+    ["menos las calientes", "con Score de hasta 74"],
   ])("«%s»", (frase, esperado) => expect(dicho(frase)).toBe(esperado));
 
   it("un año no es un importe, y un importe que parece un año sí lo es si dice su moneda", () => {
@@ -114,6 +120,23 @@ describe("leer una frase", () => {
     ["cierran en no más de 15 días", [null, "2027-01-15"]],
     ["no menos de 15 días", ["2027-01-15", null]],
     ["que no cierren en menos de 15 días", ["2027-01-15", null]],
+    ["no cierran en 15 días", ["2027-01-16", null]],
+    ["que no cierran antes del 20 de enero", ["2027-01-20", null]],
+    ["que no cierren este mes", ["2027-01-01", null]],
+    ["menos las que cierran esta semana", ["2027-01-04", null]],
+    ["no quiero ver las que cierran en menos de 10 días", ["2027-01-10", null]],
+    ["cierran en al menos 15 días", ["2027-01-15", null]],
+    ["menos las de esta semana", ["2027-01-04", null]],
+    ["menos las de menos de 15 días", ["2027-01-15", null]],
+    ["cierran desde mañana", ["2027-01-01", null]],
+    ["cierran hasta mañana", [null, "2027-01-01"]],
+    ["cierran hoy o mañana", [null, "2027-01-01"]],
+    ["cierran pasado mañana", ["2027-01-02", "2027-01-02"]],
+    ["cierran antes del mes que viene", [null, "2026-12-31"]],
+    // Dos límites de la misma fecha se cruzan.
+    ["cierran desde hoy hasta el 15 de enero", ["2026-12-31", "2027-01-15"]],
+    ["cierran la semana que viene, antes del viernes", ["2027-01-04", "2027-01-07"]],
+    ["cierran en 15 días, antes del 10 de enero", [null, "2027-01-09"]],
     ["este mes", [null, "2026-12-31"]],
     ["en febrero", ["2027-02-01", "2027-02-28"]],
     ["desde el 3 de enero hasta el 9 de enero", ["2027-01-03", "2027-01-09"]],
@@ -136,9 +159,30 @@ describe("leer una frase", () => {
     ["entre el lunes 4 de enero y el viernes 8 de enero", ["2027-01-04", "2027-01-08"]],
     ["entre el 3 y el 9 de enero", ["2027-01-03", "2027-01-09"]],
     ["del 28 de diciembre al 8 de enero", ["2026-12-28", "2027-01-08"]],
-  ])("el plazo de «%s»", (frase, esperado) => expect(cierre(frase)).toEqual(esperado));
+    ["antes del 20 de enero de 2028", [null, "2028-01-19"]],
+    ["del 28 de diciembre de 2027 al 8 de enero de 2028", ["2027-12-28", "2028-01-08"]],
+  ])("el plazo de «%s»", (frase, esperado) => {
+    expect(cierre(frase)).toEqual(esperado);
+    expect(lee(frase).filtros.q).toBe("");
+  });
 
-  it.each(["en menos de 15 días SAP", "en 15 días o menos SAP"])(
+  it.each([
+    // Todos los días menos uno no es un tramo.
+    ["que no cierren el viernes", [null, null], "viernes"],
+    ["que no cierren entre el 3 y el 9 de enero", [null, null], "3 9 enero"],
+    ["que no cierren entre el lunes y el viernes", [null, null], "lunes viernes"],
+    ["cierran en enero, cierran en marzo", ["2027-01-01", "2027-01-31"], "marzo"],
+    ["servicios en 2027", [null, null], "2027"],
+  ])("lo que no cabe en un tramo se queda como texto: «%s»", (frase, esperado, q) => {
+    expect(cierre(frase)).toEqual(esperado);
+    expect(lee(frase).filtros.q).toBe(q);
+  });
+
+  it("el «o menos» de un importe no niega el plazo que lleva detrás", () => {
+    expect(cierre("100 mil euros o menos en 15 días")).toEqual([null, "2027-01-15"]);
+  });
+
+  it.each(["en menos de 15 días SAP", "en 15 días o menos SAP", "no en 15 días SAP"])(
     "el «menos» de un plazo no deja fuera lo que viene detrás: «%s»",
     (frase) => {
       expect(lee(frase).filtros).toMatchObject({ q: "", cortes: { tecnologia: { si: ["SAP"], no: [] } } });
@@ -146,7 +190,305 @@ describe("leer una frase", () => {
   );
 
   it("entiende los ejemplos que se enseñan: solo el último se busca como texto", () => {
-    expect(EJEMPLOS.map((ejemplo) => lee(ejemplo).filtros.q)).toEqual(["", "", "", "mantenimiento aplicaciones"]);
+    expect(EJEMPLOS.map((ejemplo) => lee(ejemplo).filtros.q)).toEqual(["", "", "", "", "mantenimiento aplicaciones"]);
+  });
+
+  describe("abiertas o cerradas", () => {
+    const entre = (frase: string, plazo: Plazo) => {
+      const leida = leerFrase(frase, TERMINOS, HOY, plazo);
+      return leida.filtros.tramos.cierre.map((d) => d && diaDeNumero(d));
+    };
+
+    it.each([
+      ["SAP cerradas en 2025", "abiertas", "cerradas"],
+      ["SAP abiertas", "cerradas", "abiertas"],
+      ["adjudicadas este año", "abiertas", "cerradas"],
+      // Entre todas ya están las adjudicadas; «cerradas» sí pide quitar las demás.
+      ["adjudicadas este año", "todas", null],
+      ["las cerradas de Aragón", "todas", "cerradas"],
+      ["SAP en Madrid", "cerradas", null],
+      // De las abiertas no cerró ninguna entonces.
+      ["SAP en diciembre de 2024", "abiertas", "cerradas"],
+      ["SAP en diciembre de 2024", "todas", null],
+      ["SAP no cerradas", "todas", "abiertas"],
+      ["SAP abiertas y cerradas", "abiertas", "todas"],
+      ["SAP, también las cerradas", "abiertas", "todas"],
+      ["abiertas, no cerradas", "todas", "abiertas"],
+      // Se niega la fecha, no que hayan cerrado.
+      ["SAP menos las cerradas este año", "cerradas", null],
+      ["SAP menos las cerradas este año", "todas", null],
+      // Son los procedimientos.
+      ["procedimientos abiertos", "cerradas", null],
+    ] as const)("«%s», mirando las %s, pide %s", (frase, actual, pedido) => {
+      expect(leerFrase(frase, TERMINOS, HOY, actual).plazo).toBe(pedido);
+    });
+
+    it("«adjudicadas» acota por su fecha, y pide que haya ganadora", () => {
+      const { filtros } = lee("SAP adjudicadas en los últimos 90 días");
+      expect(filtros.q).toBe("");
+      expect(filtros.cortes.adjudicatario).toEqual({ si: [], no: [SIN_DATO] });
+      expect(filtros.tramos.adjudicacion).toEqual([HOY - 90, null]);
+      expect(filtros.tramos.cierre).toEqual([null, null]);
+    });
+
+    it.each([
+      ["SAP cerradas en 2025", ["2025-01-01", "2025-12-31"]],
+      ["cerradas en los últimos 30 días", ["2026-12-01", "2026-12-31"]],
+      ["cerradas este año", ["2026-01-01", "2026-12-31"]],
+      ["que cerraron ayer", ["2026-12-30", "2026-12-30"]],
+      ["cerradas hace más de 15 días", [null, "2026-12-15"]],
+      ["cerradas de SAP en los últimos 30 días", ["2026-12-01", "2026-12-31"]],
+      ["cerradas desde el 1 de enero de 2024", ["2024-01-01", null]],
+      ["cerradas del 1 de marzo al 3 de abril de 2025", ["2025-03-01", "2025-04-03"]],
+      ["cerradas desde el 1 de octubre hasta hoy", ["2026-10-01", "2026-12-31"]],
+      ["cerradas este año hasta el 30 de junio", ["2026-01-01", "2026-06-30"]],
+      ["cerradas antes de este año", [null, "2025-12-31"]],
+      ["que no cerraron este mes", [null, "2026-11-30"]],
+    ])("el cierre de «%s»", (frase, esperado) => {
+      expect(entre(frase, "abiertas")).toEqual(esperado);
+      expect(lee(frase).filtros.q).toBe("");
+    });
+
+    it.each([
+      ["adjudicadas en diciembre", "adjudicacion", ["2026-12-01", "2026-12-31"]],
+      ["que se adjudicaron en enero", "adjudicacion", ["2026-01-01", "2026-01-31"]],
+      ["adjudicadas desde el 15 de marzo", "adjudicacion", ["2026-03-15", null]],
+      ["adjudicadas desde el 15 de marzo hasta el 1 de junio", "adjudicacion", ["2026-03-15", "2026-06-01"]],
+      ["adjudicadas antes del 1 de junio", "adjudicacion", [null, "2026-05-31"]],
+      ["adjudicadas entre el 3 y el 9 de enero", "adjudicacion", ["2026-01-03", "2026-01-09"]],
+      ["adjudicadas en diciembre de 2024", "adjudicacion", ["2024-12-01", "2024-12-31"]],
+      ["adjudicadas el lunes", "adjudicacion", ["2026-12-28", "2026-12-28"]],
+      ["adjudicadas hace menos de 30 días", "adjudicacion", ["2026-12-02", null]],
+      // Aunque el verbo no vaya pegado a la fecha.
+      ["adjudicadas de SAP en diciembre", "adjudicacion", ["2026-12-01", "2026-12-31"]],
+      ["adjudicadas de SAP en los últimos 90 días", "adjudicacion", ["2026-10-02", null]],
+      ["adjudicadas de SAP en 2025", "adjudicacion", ["2025-01-01", "2025-12-31"]],
+      ["adjudicadas de SAP este año", "adjudicacion", ["2026-01-01", "2026-12-31"]],
+      ["adjudicadas de SAP ayer", "adjudicacion", ["2026-12-30", "2026-12-30"]],
+      ["que no se publicaron en los últimos 7 días", "publicacion", [null, "2026-12-23"]],
+      ["publicadas en noviembre", "publicacion", ["2026-11-01", "2026-11-30"]],
+      ["publicadas desde el 1 de octubre hasta el 9 de octubre", "publicacion", ["2026-10-01", "2026-10-09"]],
+      ["publicadas ayer", "publicacion", ["2026-12-30", "2026-12-30"]],
+      ["publicadas desde ayer", "publicacion", ["2026-12-30", null]],
+      ["publicadas hasta ayer", "publicacion", [null, "2026-12-30"]],
+      ["publicadas antes de este mes", "publicacion", [null, "2026-11-30"]],
+      ["publicadas desde el 1 de diciembre hasta hoy", "publicacion", ["2026-12-01", "2026-12-31"]],
+      ["publicadas este año hasta el 30 de junio", "publicacion", ["2026-01-01", "2026-06-30"]],
+      ["adjudicadas de SAP desde el 1 de diciembre hasta hoy", "adjudicacion", ["2026-12-01", "2026-12-31"]],
+      ["en 2025 adjudicadas", "adjudicacion", ["2025-01-01", "2025-12-31"]],
+    ] as const)("«%s» es su fecha de %s, y mira atrás aunque se miren todas", (frase, fecha, esperado) => {
+      for (const plazo of ["abiertas", "todas", "cerradas"] as const) {
+        const { q, tramos } = leerFrase(frase, TERMINOS, HOY, plazo).filtros;
+        expect(tramos[fecha].map((dia) => dia && diaDeNumero(dia))).toEqual(esperado);
+        expect(tramos.cierre).toEqual([null, null]);
+        expect(q).toBe("");
+      }
+    });
+
+    describe("«adjudicadas a» una empresa", () => {
+      const empresas = [
+        "INDRA SISTEMAS, S.A.",
+        "Indra Soluciones, S.L.",
+        "Indragás",
+        "NTT DATA SPAIN, S.L.",
+        "Uno, S.L.",
+        "Oracle Ibérica, S.R.L.",
+        "El Corte Inglés, S.A.",
+        "GMV, Soluciones Globales, S.A.",
+        "Compañía de Servicios de Madrid, S.L.",
+        "Informática Graddo, S.L.",
+      ];
+      const [indra, ntt, uno_, oracle, corte, gmv, compania] = [
+        empresas.slice(0, 2),
+        ...empresas.slice(3).map((empresa) => [empresa]),
+      ];
+      const grupos = Array.from({ length: 30 }, (_, i) => `Grupo ${i}`);
+      const suyos = [
+        ...TERMINOS,
+        ...terminosDe(
+          "adjudicatario",
+          [...empresas, ...grupos].map((nombre) => uno(nombre)),
+        ),
+      ];
+      const leida = (frase: string) => leerFrase(frase, suyos, HOY, "cerradas");
+
+      it.each([
+        ["adjudicadas a Indra", indra, ""],
+        ["adjudicadas en 2025 a Indra en Aragón", indra, ""],
+        ["adjudicadas en Madrid a Indra", indra, ""],
+        ["SAP adjudicadas a indra, sin Madrid", indra, ""],
+        ["adjudicadas a la empresa Indra", indra, ""],
+        ["adjudicadas a NTT Data para sanidad", ntt, "sanidad"],
+        ["adjudicadas a Indra sistemas", empresas.slice(0, 1), ""],
+        ["adjudicadas a Indra Sistemas SA", empresas.slice(0, 1), ""],
+        ["adjudicadas a Uno, S.L.", uno_, ""],
+        // Ni la tecnología ni la comunidad: lo que sigue a la «a» es de quien ganó.
+        ["adjudicadas a Oracle Ibérica", oracle, ""],
+        ["adjudicadas a Compañía de Servicios de Madrid", compania, ""],
+        ["adjudicadas a El Corte Inglés", corte, ""],
+        ["adjudicadas al Corte Inglés", corte, ""],
+        ["adjudicadas a GMV Soluciones Globales", gmv, ""],
+        ["adjudicadas a Indra o a NTT Data", [...indra, ...ntt], ""],
+        ["adjudicadas a Indra, NTT Data y Uno", [...indra, ...ntt, ...uno_], ""],
+        ["adjudicadas a Indra, Uno y NTT Data", [...indra, ...uno_, ...ntt], ""],
+        ["adjudicadas solo a Oracle Ibérica", oracle, ""],
+        ["adjudicadas en Madrid, a Indra", indra, ""],
+        ["adjudicadas de mantenimiento a Indra", indra, "mantenimiento"],
+        ["adjudicadas con migración a la nube a Indra", indra, "migración nube"],
+        // También empieza así el nombre de una empresa.
+        ["adjudicadas a Indra, informática", indra, "informática"],
+      ])("«%s»: las que se llaman así", (frase, quienes, q) => {
+        const { filtros } = leida(frase);
+        expect(filtros.cortes.adjudicatario).toEqual({ si: quienes, no: [] });
+        expect(filtros.cortes.tecnologia.si).toEqual(frase.startsWith("SAP") ? ["SAP"] : []);
+        expect(filtros.q).toBe(q);
+      });
+
+      it("tras una coma, lo que ya es otra cosa no es una empresa", () => {
+        const { cortes } = leida("adjudicadas a Indra, Oracle, Aragón").filtros;
+        expect([cortes.adjudicatario.si, cortes.tecnologia.si, cortes.ccaa.si]).toEqual([
+          indra,
+          ["ORACLE"],
+          ["Aragón"],
+        ]);
+      });
+
+      it.each([
+        ["no adjudicadas a Indra", { si: [], no: indra }],
+        ["SAP menos las adjudicadas a Indra", { si: [], no: indra }],
+        ["sin contar las adjudicadas a Indra ni a NTT Data", { si: [], no: [...indra, ...ntt] }],
+        ["adjudicadas pero no a Indra", { si: [], no: [...indra, SIN_DATO] }],
+        ["no adjudicadas", { si: [SIN_DATO], no: [] }],
+        ["SAP que no se adjudicaron a Indra", { si: [], no: indra }],
+      ])("«%s» las deja fuera", (frase, esperado) => {
+        const { filtros } = leida(frase);
+        expect(filtros.cortes.adjudicatario).toEqual(esperado);
+        expect(filtros.q).toBe("");
+      });
+
+      it("«no adjudicadas» no niega lo que lleva detrás", () => {
+        const { ccaa, tecnologia, adjudicatario } = leida("no adjudicadas de SAP en Madrid").filtros.cortes;
+        expect([tecnologia, ccaa]).toEqual([
+          { si: ["SAP"], no: [] },
+          { si: ["Comunidad de Madrid"], no: [] },
+        ]);
+        expect(adjudicatario).toEqual({ si: [SIN_DATO], no: [] });
+      });
+
+      it.each(["SAP menos las adjudicadas este año a Indra", "SAP menos las adjudicadas a Indra este año"])(
+        "«%s» son dos cosas a la vez: la fecha se queda como texto",
+        (frase) => {
+          const { cortes, tramos, q } = leida(frase).filtros;
+          expect(cortes.adjudicatario).toEqual({ si: [], no: indra });
+          expect([tramos.adjudicacion, q]).toEqual([[null, null], "año"]);
+        },
+      );
+
+      it("la «a» de otra cosa no nombra a nadie", () => {
+        const { filtros } = leida("migración a Indra adjudicadas");
+        expect(filtros).toMatchObject({ q: "migración Indra", cortes: { adjudicatario: { si: [], no: [SIN_DATO] } } });
+      });
+
+      it.each(["adjudicadas a Grupo", "adjudicadas a Nadie"])("«%s» no dice cuál: se busca como texto", (frase) => {
+        const { filtros } = leida(frase);
+        expect(filtros.cortes.adjudicatario).toEqual({ si: [], no: [SIN_DATO] });
+        expect(filtros.q).toBe(frase.split(" ").at(-1));
+      });
+
+      it("dicho después de «adjudicadas», ya no hace falta pedir que haya alguna", () => {
+        const antes = leida("adjudicadas").filtros;
+        expect(antes.cortes.adjudicatario.no).toEqual([SIN_DATO]);
+        const { adjudicatario } = sumarLectura(antes, leida("adjudicadas a Indra")).cortes;
+        expect(adjudicatario).toEqual({ si: empresas.slice(0, 2), no: [] });
+      });
+    });
+
+    it("cada fecha, la de su verbo", () => {
+      const { tramos } = lee("SAP publicadas en los últimos 7 días que cierren antes del 20 de enero").filtros;
+      expect(tramos.publicacion).toEqual([HOY - 7, null]);
+      expect(tramos.cierre.map((d) => d && diaDeNumero(d))).toEqual([null, "2027-01-19"]);
+      const sinVerbo = lee("publicadas en los últimos 7 días, antes del 20 de enero").filtros.tramos;
+      expect(sinVerbo.cierre.map((d) => d && diaDeNumero(d))).toEqual([null, "2027-01-19"]);
+      const iguales = lee("publicadas en noviembre que cierran en enero").filtros.tramos;
+      expect([...iguales.publicacion, ...iguales.cierre].map((d) => d && diaDeNumero(d))).toEqual([
+        "2026-11-01",
+        "2026-11-30",
+        "2027-01-01",
+        "2027-01-31",
+      ]);
+    });
+
+    it.each(["abiertas", "cerradas", "todas"] as const)(
+      "entre las %s, una fecha negada pide lo contrario o se queda como texto, y lo de alrededor no la cambia",
+      (plazo) => {
+        const FECHAS = [
+          ...["hoy", "ayer", "mañana", "desde ayer", "hasta mañana", "esta semana", "este mes", "antes de este mes"],
+          ...["en 2025", "en 15 días", "en más de 15 días", "en los últimos 30 días", "el viernes", "en enero"],
+          ...["entre el lunes y el viernes", "del 3 al 9 de enero", "antes del 20 de enero", "desde el 20 de enero"],
+          ...["desde el 3 de enero hasta el 9 de enero", "desde el 1 de diciembre hasta hoy"],
+          "este año hasta el 30 de junio",
+        ];
+        const leer = (frase: string) => leerFrase(frase, TERMINOS, HOY, plazo).filtros;
+        for (const verbo of ["cierran", "cerradas", "publicadas", "adjudicadas", ""]) {
+          for (const frase of FECHAS.map((fecha) => `${verbo} ${fecha}`.trim())) {
+            const { q, tramos } = leer(frase);
+            expect(leer(`SAP ${frase} en Madrid`), frase).toMatchObject({ q, tramos });
+            const negada = leer(`que no ${frase}`);
+            for (const m of ["cierre", "publicacion", "adjudicacion"] as const) {
+              const [[a, b], [c, d]] = [tramos[m], negada.tramos[m]];
+              if ((a ?? b) == null || (c ?? d) == null) continue;
+              const comun = Math.min(b ?? Infinity, d ?? Infinity) - Math.max(a ?? -Infinity, c ?? -Infinity);
+              expect(comun, `«que no ${frase}» repite días`).toBeLessThan(0);
+            }
+            const acota = Object.values(negada.tramos).some((tramo) => tramo.some((dia) => dia != null));
+            expect(acota || negada.q !== "", `«que no ${frase}» se pierde`).toBe(true);
+          }
+        }
+      },
+    );
+
+    it("un límite que no cabe se queda entero como texto: «el 30 de junio» no es «hasta el 30 de junio»", () => {
+      const { q, tramos } = leerFrase(
+        "adjudicadas este año hasta el 30 de junio",
+        TERMINOS,
+        HOY + 1,
+        "cerradas",
+      ).filtros;
+      expect([q, tramos.cierre]).toEqual(["30 junio", [null, null]]);
+    });
+
+    it("un verbo con su propia fecha detrás no se la da a la de antes", () => {
+      const { q, tramos } = leerFrase("SAP en 2025 publicadas en diciembre", TERMINOS, HOY, "cerradas").filtros;
+      expect([tramos.cierre, tramos.publicacion].map((t) => t.map((d) => d && diaDeNumero(d)))).toEqual([
+        ["2025-01-01", "2025-12-31"],
+        ["2026-12-01", "2026-12-31"],
+      ]);
+      expect(q).toBe("");
+    });
+
+    it("«que no cierren en 15 días», entre todas, son las que cierran después", () => {
+      expect(entre("que no cierren en 15 días", "todas")).toEqual(["2027-01-16", null]);
+    });
+
+    it("«menos las cerradas este año», entre todas, no cabe en un tramo: se busca como texto", () => {
+      const { q, tramos } = leerFrase("SAP menos las cerradas este año", TERMINOS, HOY, "todas").filtros;
+      expect([q, tramos.cierre]).toEqual(["año", [null, null]]);
+    });
+
+    it.each([
+      ["en enero", ["2026-01-01", "2026-01-31"]],
+      // El último que hubo es este.
+      ["en diciembre", ["2026-12-01", "2026-12-31"]],
+      ["en 30 días", ["2026-12-01", "2026-12-31"]],
+      ["hace más de 15 días", [null, "2026-12-15"]],
+      ["desde el 15 de marzo", ["2026-03-15", null]],
+      ["antes del 1 de junio", [null, "2026-05-31"]],
+      ["del 28 de diciembre al 8 de enero", ["2025-12-28", "2026-01-08"]],
+      ["el lunes", ["2026-12-28", "2026-12-28"]],
+      ["desde el lunes hasta el miércoles", ["2026-12-28", "2026-12-30"]],
+      ["esta semana", ["2026-12-28", "2027-01-03"]],
+      ["este mes", ["2026-12-01", "2026-12-31"]],
+    ])("entre las cerradas, «%s» mira atrás", (frase, esperado) => expect(entre(frase, "cerradas")).toEqual(esperado));
   });
 
   it("lo que no entiende se busca como texto, con sus tildes", () => {
