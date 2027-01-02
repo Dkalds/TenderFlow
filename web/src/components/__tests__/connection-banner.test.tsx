@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, act } from "@testing-library/react";
 import { ConnectionBanner, hayReintentosEnVuelo, type QueryObservable } from "@/components/connection-banner";
+import { ApiError } from "@/lib/api-client";
 
 let queriesDelCache: QueryObservable[] = [];
 const oyentes = new Set<() => void>();
@@ -46,6 +47,11 @@ describe("hayReintentosEnVuelo", () => {
     ["una primera carga normal", [query("fetching", 0)], false],
     ["una query terminada, aunque fallara antes", [query("idle", 3)], false],
     ["una query en pausa (offline), que no es reconectar", [query("paused", 2)], false],
+    [
+      "un 500 de la API, que está en pie",
+      [{ state: { ...query("fetching", 1).state, fetchFailureReason: new ApiError(500, "Internal", "tipo") } }],
+      false,
+    ],
     ["el caché vacío", [], false],
   ])("%s", (_caso, queries, esperado) => {
     expect(hayReintentosEnVuelo(queries)).toBe(esperado);

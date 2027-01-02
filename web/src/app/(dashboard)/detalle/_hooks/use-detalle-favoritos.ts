@@ -24,7 +24,8 @@ function getWatchlist(): string[] {
 export interface DetalleFavoritos {
   /** Sello de la última visita: alimenta el punto de «nueva» de cada fila. */
   lastViewed: number;
-  toggleFavorite: (id: string) => void;
+  /** El atajo «S»: lo dice en un aviso, porque se pulsa sin estar en la estrella. */
+  toggleFavorite: (id: string, titulo?: string | null) => void;
   /** La barra de selección sigue en bloque: lo dice en un aviso, desde el que se deshace. Devuelve las que no se guardaron. */
   seguirVarias: (ids: readonly string[]) => Promise<readonly string[]>;
 }
@@ -89,15 +90,25 @@ export function useDetalleFavoritos(): DetalleFavoritos {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- migración única al montar
   }, []);
 
+  // Deshacer no puede quitar las que ya se seguían, que además perderían su nota. Sin la lista
+  // de favoritos no se sabe cuáles son, y no se ofrece.
+  const sabeQueSigues = () => queryClient.getQueryData(watchlistKeys.items) !== undefined;
+
   return {
     lastViewed,
-    toggleFavorite: (id: string) => {
-      alternar(id);
+    toggleFavorite: (id, titulo) => {
+      const seSabe = sabeQueSigues();
+      const ahoraSigue = alternar(id);
+      toast(ahoraSigue ? "Añadida a seguimiento" : "Dejaste de seguir", {
+        description: titulo,
+        // Explícito: alternar desde el aviso leería un estado ya cambiado.
+        ...(seSabe && {
+          action: { label: "Deshacer", onClick: () => void (ahoraSigue ? dejar(id) : seguir(id)) },
+        }),
+      });
     },
     seguirVarias: async (ids) => {
-      // Solo las nuevas: deshacer no puede quitar las que ya se seguían, que además perderían su nota. Sin
-      // la lista de favoritos no se sabe cuáles son, y no se ofrece.
-      const seSabe = queryClient.getQueryData(watchlistKeys.items) !== undefined;
+      const seSabe = sabeQueSigues();
       const nuevas = ids.filter((id) => !sigue(id));
       if (!nuevas.length) {
         toast.info(ids.length === 1 ? "Ya la seguías" : "Ya las seguías todas");

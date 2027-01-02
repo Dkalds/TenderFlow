@@ -178,7 +178,7 @@ export function DecidirGoNoGo({
                   ? "Con «Otro», escribe el motivo para poder guardar."
                   : "La oportunidad se retira y sale de la agenda. No se puede reabrir."
                 : decision === "go"
-                  ? `Pasa a «${statusLabel("preparing")}».`
+                  ? `${texto ? "" : "Escribe el motivo para guardar. "}Pasa a «${statusLabel("preparing")}».`
                   : "El GO y el NO-GO exigen motivo."}
             </p>
             <Button type="submit" size="sm" disabled={!tomada || guardando}>
