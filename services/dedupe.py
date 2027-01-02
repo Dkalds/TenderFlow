@@ -43,6 +43,10 @@ por las referencias que el propio aviso TED publica del expediente original
 (``idEvl`` del deeplink de PLACSP y BT-22). En ese par la canónica es **siempre**
 la otra fuente: TED republica, no origina.
 
+**Cuarto caso, varios perfiles de PLACSP.** La central de contratación publica cada
+compra con su propio expediente, y el organismo que la paga, con el suyo:
+:func:`detect_contratos_en_varios_perfiles`.
+
 El SQL de esos detectores vive en ``db/repositories/dedupe.py`` (ADR-022). Aquí
 se queda la lógica de dominio: construir la clave, agrupar y elegir canónica.
 
@@ -55,6 +59,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from itertools import groupby
 from typing import TYPE_CHECKING
 from urllib.parse import unquote, urlparse
 
@@ -62,7 +67,7 @@ from prometheus_client import Counter
 
 from db.database import get_cursor, set_cursor
 from db.repositories import dedupe as dedupe_repo
-from db.repositories.dedupe import FilaDedupe
+from db.repositories.dedupe import FilaAdjudicada, FilaDedupe
 from db.repositories.dedupe_revision import adjudicatarios_de
 from db.sql_fragments import periodo_canonico, plegar_organo
 from observability.logging import get_logger
@@ -76,7 +81,9 @@ from shared.identidad_placsp import (
     FUENTE_AGREGADAS,
     FUENTE_CONSULTAS,
     FUENTE_EUSKADI,
+    ORGANO_CENTRAL_DE_CONTRATACION,
     UUID_FICHA_EN_URL_RE,
+    descomponer_clave_placsp,
     es_fuente_placsp,
     expediente_comparable,
     expediente_natural,
@@ -1139,11 +1146,12 @@ def detect_duplicados_por_referencia(
     por_id_evl, por_procedimiento, por_expediente, por_valor = _indexar_candidatas(
         fuente, utiles.values(), filas
     )
-    # Un idEvl sin fila visible puede ser el de un expediente anulado y republicado:
-    # su pareja es la republicación. Nunca desplaza a una fila que lo lleve ella misma.
+    # Un idEvl sin fila visible puede ser el de un expediente anulado y republicado, o el
+    # de otro perfil del mismo contrato: su pareja es la canónica. Nunca desplaza a una
+    # fila que lo lleve ella misma.
     sueltos = sorted({ref.id_evl for ref in utiles.values() if ref.id_evl} - por_id_evl.keys())
-    for evl, republicacion in dedupe_repo.republicaciones_de_anuladas(fuente, sueltos).items():
-        por_id_evl[evl] = [republicacion]
+    for evl, canonica in dedupe_repo.canonicas_de_id_evl_escondidos(fuente, sueltos).items():
+        por_id_evl[evl] = [canonica]
 
     marcas: list[tuple[str, str, str, float, str]] = []
     sin_pareja: list[str] = []
@@ -1213,6 +1221,71 @@ def detect_duplicados_euskadi() -> DedupeResult:
     dedupe_repo.marcar_duplicados_por_referencia(marcas)
     if result.confirmados:
         log.info("dedupe_euskadi_detected", **result.as_dict())
+    return result
+
+
+def _es_de_la_central(fila: FilaAdjudicada) -> bool:
+    clave = descomponer_clave_placsp(fila["id_externo"])
+    return clave is not None and clave.organo == ORGANO_CENTRAL_DE_CONTRATACION
+
+
+def _mismo_contrato(filas: Sequence[FilaAdjudicada]) -> list[list[FilaAdjudicada]]:
+    """Los grupos de ``filas``, adjudicadas todas igual, que son un solo contrato.
+
+    Que ganador, importe, fecha y base coincidan no basta: tres casinos del mismo grupo
+    adjudican a la vez tres contratos idénticos. Hace falta además una razón para que el
+    contrato salga en dos perfiles: que el expediente sea el mismo, o que uno de los
+    dos perfiles sea el de la central de contratación. Las ya decididas no entran en
+    ningún grupo, pero la de la central sigue contando como la compra de ese contrato.
+    """
+    por_expediente: dict[str, list[FilaAdjudicada]] = {}
+    de_la_central = [f for f in filas if _es_de_la_central(f)]
+    for fila in filas:
+        if not _es_de_la_central(fila) and not fila["decidida"]:
+            por_expediente.setdefault(expediente_natural(fila["id_externo"]), []).append(fila)
+    contratos = list(por_expediente.values())
+    # Con dos compras iguales del mismo día no se sabe cuál es cuál.
+    if len(de_la_central) == 1 and not de_la_central[0]["decidida"] and len(contratos) == 1:
+        contratos[0] += de_la_central
+    return [c for c in contratos if len(c) > 1]
+
+
+def detect_contratos_en_varios_perfiles() -> DedupeResult:
+    """Marca el contrato que PLACSP publica en el perfil de varios órganos.
+
+    La renovación de licencias de Defensa de 2026 (73,6 M€) está tres veces: en el perfil
+    del órgano que la tramitó, en el de la subdirección que lo sustituyó y en el de la
+    central de contratación. Cada uno tiene su identificador de órgano, así que para los
+    demás detectores son expedientes distintos.
+
+    La canónica es la del organismo que compra, no la de la central; entre varias,
+    :func:`_rango_canonico`. Marca ``confirmed``: la cola de revisión rechaza por
+    sistema dos filas de PLACSP con órgano distinto. Medido el 2027-01-02: 299 contratos,
+    305 filas de más y 297 M€; de unas 130 parejas leídas, ninguna era de dos contratos.
+    """
+    result = DedupeResult(fuente="placsp")
+    marcas: list[tuple[str, str, str, float, str]] = []
+    iguales = dedupe_repo.adjudicadas_igual_en_varios_perfiles()
+    for _, filas in groupby(iguales, key=lambda f: f["adjudicacion"]):
+        for contrato in _mismo_contrato(list(filas)):
+            result.evaluadas += len(contrato)
+            canonica = min(
+                (f for f in contrato if f["visible"]),
+                key=lambda f: (_es_de_la_central(f), _rango_canonico(f)),
+                default=None,
+            )
+            if canonica is None:
+                continue
+            marcas += [
+                result.anotar(
+                    f, canonica, f"{dedupe_repo.CLAVE_MISMA_ADJUDICACION}{canonica['id_externo']}"
+                )
+                for f in contrato
+                if f is not canonica and not _tapa_a_una_licitacion(canonica, f)
+            ]
+    dedupe_repo.marcar_duplicados_por_referencia(marcas)
+    if result.confirmados:
+        log.info("dedupe_varios_perfiles_detected", **result.as_dict())
     return result
 
 

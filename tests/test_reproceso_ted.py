@@ -22,15 +22,15 @@ from tests.empresas_comun import filas
 from tests.escenarios import sembrar_licitacion
 from tests.test_placsp_esperadas_por_ted import _DEEPLINK, _entry_fuera_de_la_puerta
 
-_ID_PLACSP = "placsp:10000000000001:2026-JARDIN"
+_ID_PLACSP = "placsp:10000000000001:2026-JORNADAS"
 _ID_TED = "ted:500000-2026"
-_TITULO = "Servicio de limpieza de jardines municipales"
+_TITULO = "Organización de jornadas municipales"
 _DEL_ATOM = "Versión del ATOM"
 
 
 @pytest.fixture()
 def zip_falso(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, int]]:
-    """El ZIP de cualquier mes trae la entry de jardinería; devuelve los meses pedidos."""
+    """El ZIP de cualquier mes trae la entry de las jornadas; devuelve los meses pedidos."""
     pedidos: list[tuple[int, int]] = []
 
     def fetch(self: PlacspBulkConnector, cursor: Any) -> Any:
@@ -56,13 +56,13 @@ def guardados(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 def _parsear(objetivo: str) -> tuple[BulkEsperadasPorTed, Any]:
     conector = BulkEsperadasPorTed(2026, 10, frozenset({objetivo}))
-    conector._core.esperadas = EsperadasPorTed(cargar=lambda: [f"{_DEEPLINK}JARDIN%3D%3D"])
+    conector._core.esperadas = EsperadasPorTed(cargar=lambda: [f"{_DEEPLINK}JORNADAS%3D%3D"])
     (parsed,) = [conector.parse(raw) for raw in conector.fetch(None)]
     return conector, parsed
 
 
 def test_parsea_la_entry_que_espera_un_aviso_ted(zip_falso, guardados):
-    conector, parsed = _parsear("JARDIN==")
+    conector, parsed = _parsear("JORNADAS==")
 
     lic = parsed.licitacion
     assert (lic.id_externo, lic.inclusion_reason, lic.fuente) == (
@@ -82,7 +82,7 @@ def test_ignora_la_entry_que_no_espera_ninguno(zip_falso):
 def test_no_pisa_una_fila_que_ya_existe(zip_falso, guardados):
     """El ZIP no trae ``<updated>``: su versión puede ser más vieja que la guardada."""
     guardados.append(_ID_PLACSP)
-    conector, parsed = _parsear("JARDIN==")
+    conector, parsed = _parsear("JORNADAS==")
 
     assert parsed is None
     assert (conector.candidatas, conector.ya_existian, conector.escribibles) == (1, 1, 0)
@@ -98,9 +98,9 @@ def test_una_entry_sin_clave_previa_se_mira_al_parsearla(guardados):
 
 def test_recorre_los_meses_del_mas_nuevo_al_mas_viejo(zip_falso, guardados, monkeypatch):
     """Así la primera versión escrita es la más reciente y las viejas la encuentran."""
-    monkeypatch.setattr(reproceso_ted, "id_evls_esperados", lambda: frozenset({"JARDIN=="}))
+    monkeypatch.setattr(reproceso_ted, "id_evls_esperados", lambda: frozenset({"JORNADAS=="}))
     monkeypatch.setattr(
-        "scraper.connectors.placsp._urls_ted_con_id_evl", lambda: [f"{_DEEPLINK}JARDIN%3D%3D"]
+        "scraper.connectors.placsp._urls_ted_con_id_evl", lambda: [f"{_DEEPLINK}JORNADAS%3D%3D"]
     )
 
     resumen = reprocesar("2026-08", "2026-10", aplicar=False)
@@ -128,7 +128,7 @@ def aviso_ted(tmp_db) -> None:
         organo_contratacion="Ayuntamiento de Prueba",
         importe=90000.0,
         cpv=None,
-        url=f"{_DEEPLINK}JARDIN%3d%3d",
+        url=f"{_DEEPLINK}JORNADAS%3d%3d",
         fecha_publicacion=dia(-30),
         fecha_limite=dia(20),
         estado="PUB",

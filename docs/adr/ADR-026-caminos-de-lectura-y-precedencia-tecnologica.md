@@ -635,3 +635,84 @@ y su análisis, 41.
 - La comunidad del ranking pasa a ser la del contrato. `adjudicaciones.ccaa` es la sede de
   quien gana: filtrar por Andalucía daba las empresas andaluzas, no quién gana allí. Vale
   también para `/competitive/partners`; la pestaña UTE sigue filtrando por la sede.
+
+## Addendum 2027-01-02 — Un CPV principal de otro sector pesa más que una palabra
+
+Los dos mayores adjudicatarios de 2026 eran Airbus Defence and Space (1.438 M€) y Airbus
+Helicopters (830 M€): «desarrollo evolutivo de plataformas aéreas» casa con una keyword
+firme, y una firme bastaba con cualquier CPV. TED dejaba entrar además todo aviso con un
+CPV 48/72/32 en cualquier posición: los autobuses de Santiago (119 M€).
+
+- `es_de_otro_sector` (`scraper/puerta_tecnologica.py`) descarta el aviso cuyo CPV
+  **principal** es de una división ajena (`CPV_PREFIXES_OTRO_SECTOR`), salvo que el título
+  (en TED, también la descripción) diga que se compra informática. Lo dicen la palabra
+  «software», «programari» o «SW», aunque no sea una keyword; un trabajo en SAP
+  («implantación de SAP», no «Cod SAP 17301001»); y cualquier keyword que no sea ambigua ni
+  nombre otra cosa con ese CPV. Esas últimas están en `_NOMBRAN_OTRA_COSA`: el «sistema de
+  almacenamiento» es de combustible y el centro de datos se climatiza con cualquiera de
+  estos CPV; la ciberseguridad es un edificio en una obra y lo asegurado en un seguro; los
+  equipos informáticos se mudan en un transporte. Ante la duda, no se descarta. Que esta
+  regla no lo descarte no lo admite: en PLACSP, un aviso que solo dice «software» y no lleva
+  ningún CPV de TI sigue sin pasar la puerta tecnológica, porque no es una keyword.
+- Las divisiones mixtas no están en la lista: 30 a 32, 33 salvo la 336, 35, 38, 44, 50 en
+  parte, 51, 635, 64, 71, 73, 75, 79, 80, 92 y 98.
+- Lo preguntan PLACSP, sus agregadas y consultas, y TED. PSCP y los contratos menores no:
+  allí el CPV no es fiable.
+- **En PLACSP y sus consultas basta con que otro CPV del proyecto sea 48 o 72.** La fila solo
+  guarda el principal, así que entra con `inclusion_reason = 'otro_cpv_ti'` y el reproceso lo
+  respeta. En TED no: su consulta pide justo esos CPV, y los lleva casi cualquier aviso.
+  Volverían 192 de los 267 que salen, con los autobuses y la zona azul de Zaragoza (949 M€).
+  El principal es el primero de la lista en 276 de 276 avisos preguntados a su API.
+- **Si TED y PLACSP no dicen el mismo CPV, manda el de TED.** El expediente de un aviso TED
+  que no es de otro sector entra y se queda aunque su propio CPV lo sea: el aviso está
+  escondido detrás y sin él no quedaría ninguno de los dos. Vale para cualquier fila del
+  radar escondida detrás de otra, sea de TED, de Euskadi o de otro perfil. Si los dos son de
+  otro sector, fuera los dos, aunque el expediente hubiera entrado por `referencia_ted`. Si
+  solo lo es el aviso y el expediente ya está en el radar, se quedan los dos: el que entró
+  por su aviso solo se refresca mientras este siga.
+- **Lo que una persona tiene entre manos no sale:** lo que se sigue, lo que es una
+  oportunidad, lo que ya se le notificó a un cliente y lo que alguien revisó como
+  tecnología. Fuera del radar dejaría de actualizarse sin avisar. Tampoco sale el aviso TED
+  escondido detrás ni, en TED, otra versión de la misma convocatoria (BT-04): cada
+  rectificación llega con otro número. La ingesta lo pregunta solo cuando la regla va a
+  descartar, y si no puede saberlo el aviso va a la DLQ. Los contratos de los órganos de una
+  cuenta (`cuenta_organos`) no se protegen: lo de otro sector sale también para ella.
+- Lo guardado sale del radar con el reproceso protegido `otro-sector`, sin borrarse, con
+  `analysis_universe = 'cpv_otro_sector'`: ensayo la primera noche y el resto la segunda.
+  Son como mucho 738 filas y 4.309 M€. Es lo medido en producción con la regla anterior, que
+  salvaba menos, y sin restar lo que alguien tiene entre manos; con la actual no se ha
+  medido. Lo de PLACSP que lleve otro CPV 48 o 72 sale también, porque no consta, y vuelve
+  cuando la fuente lo publique de nuevo.
+- **Efecto sobre lo legítimo:** se pierden sobre todo una plataforma tarifaria de 4 M€, una
+  de reservas y CRM de 0,35 M€, cuyos títulos no llevan ninguna keyword firme, y el
+  mantenimiento de los CPD, que casi siempre es de climatización o SAI. A cambio se queda
+  ruido: teleconsultas médicas, TPV con «sede electrónica», obras con cableado dentro (la
+  Escuela Judicial, 5,6 M€) y compras de organismos con «inteligencia artificial» o
+  «ciberseguridad» en el nombre.
+- No cubre los transformadores y celdas que entran por «GIS» (subestaciones aisladas en
+  gas) con un CPV de la división 31: dos contratos, 10,4 M€.
+
+## Addendum 2027-01-02 — El mismo contrato en varios perfiles de PLACSP cuenta una vez
+
+Cada compra que pasa por la central de contratación del Estado sale en PLACSP dos veces: en
+el perfil de la central, con un expediente `CEA…` propio, y en el del organismo que la paga.
+Y cuando un órgano sustituye a otro, sus expedientes vivos salen en los dos. La clave de
+PLACSP va acotada por órgano ([ADR-038](ADR-038-clave-de-placsp-acotada-por-organo.md)), así
+que ningún detector los juntaba.
+
+- `detect_contratos_en_varios_perfiles` exige la adjudicación entera igual (los mismos NIF,
+  importes al céntimo y fechas, sin que falte ninguno), el mismo presupuesto base y la
+  misma división CPV. Y
+  además una razón para que salga en dos perfiles: el mismo número de expediente, o que uno
+  sea la central. Sin esa razón son contratos distintos: tres casinos del mismo grupo
+  adjudican el mismo día tres contratos idénticos.
+- Con dos compras iguales el mismo día en la central no se marca ninguna: no se sabe cuál
+  es cuál. Si la segunda llega después de emparejar la primera, se marca solo la primera.
+  El 2027-01-02 no había ningún caso.
+- La canónica es la del organismo que compra. Marca `confirmed` sin pasar por la cola,
+  que rechaza dos filas de PLACSP con órgano distinto. El aviso TED que enlace por `idEvl`
+  el perfil escondido va también a la canónica.
+- **Medido el 2027-01-02:** 299 contratos, 305 filas de más y 297 M€ contados de más, 260
+  de ellos en 2026. Se leyeron unas 130 parejas, empezando por las de título menos
+  parecido y las de más importe, y ninguna era de dos contratos.
+- No ve los que difieren en la fecha o en un céntimo, ni los del mismo órgano.

@@ -319,6 +319,20 @@ def relanzamientos_avisados(licitacion_ids: Collection[str]) -> list[tuple[str, 
     return [(str(nueva), str(anterior), organizacion) for nueva, anterior, organizacion in filas]
 
 
+def casaron_con_una_alerta(licitacion_ids: Collection[str]) -> set[str]:
+    """Las que alguna regla de un cliente ya encontró: su aviso enlaza a ellas."""
+    if not licitacion_ids:
+        return set()
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT DISTINCT l FROM domain_events, "
+            "jsonb_array_elements_text(payload_json::jsonb -> 'licitaciones') l "
+            "WHERE event_type = 'watchlist_rule.matched' AND l = ANY(%s)",
+            (list(licitacion_ids),),
+        ).fetchall()
+    return {str(f[0]) for f in filas}
+
+
 def vencimientos_contados_por_cuentas(
     organization_ids: Collection[int], licitacion_ids: Collection[str]
 ) -> set[tuple[int, int, str, str]]:

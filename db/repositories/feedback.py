@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any, TypedDict, cast
 
 from db.database import connect, connect_read, now_utc_iso
@@ -329,6 +330,17 @@ class FeedbackRepository:
                 (FUENTE_REVISION_TI,),
             )
             return typed_rows(FilaRevisionTi, rows_to_dicts(cur))
+
+    def revisadas_como_ti(self, ids: Sequence[str]) -> set[str]:
+        """De ``ids``, los expedientes cuya última revisión humana dice que son tecnología."""
+        with connect_read() as c:
+            filas = c.execute(
+                "SELECT DISTINCT ON (f.expediente) f.expediente, f.relevante FROM ml_feedback f "
+                "WHERE f.source = %s AND f.expediente = ANY(%s) "
+                "ORDER BY f.expediente, f.created_at DESC, f.id DESC",
+                (FUENTE_REVISION_TI, list(ids)),
+            ).fetchall()
+        return {str(f[0]) for f in filas if f[1]}
 
     def revision_ti_desde(self, desde_iso: str) -> list[tuple[Any, ...]]:
         """``(expediente, relevante, titulo, descripcion, cpv, importe)`` revisados desde ``desde_iso``.

@@ -405,6 +405,22 @@ def test_check_valida_la_primera_pagina_sin_escribir(
     assert volcado.read_bytes() == contenido
 
 
+def test_check_cuenta_la_entry_que_falla_y_sigue(monkeypatch):
+    """Sin base de datos falla la de otro sector, y la URL se valida igual."""
+    contenido = (SINDICACIONES / "consultas_1403.atom").read_bytes()
+    registro = MagicMock()
+    monkeypatch.setattr(sindicacion_placsp, "log", registro)
+    monkeypatch.setattr(
+        "scraper.atom_live.fetch_atom_page", MagicMock(return_value=MagicMock(content=contenido))
+    )
+    parse = MagicMock(side_effect=[RuntimeError("sin DATABASE_URL"), None, None, None, MagicMock()])
+    monkeypatch.setattr(consultas.PlacspConsultasConnector, "parse", parse)
+
+    assert consultas.main(["--check"]) == 0
+    [informe] = [c.kwargs for c in registro.info.call_args_list if c.args == ("sindicacion_check",)]
+    assert (informe["entradas"], informe["admitidas"], informe["errores"]) == (5, 1, 1)
+
+
 # ── Recorrido real contra Postgres ───────────────────────────────────────────
 
 

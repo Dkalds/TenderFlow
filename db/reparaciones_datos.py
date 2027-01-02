@@ -9,13 +9,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from decimal import Decimal
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, NamedTuple
 
 from db.database import connect_read
 from db.diario_reparaciones import borrar, cambiar
 from db.sql_fragments import (
     UNIVERSO_AVISO_MODIFICACION,
     UNIVERSO_FICHA_RETIRADA,
+    technology_observed_sql,
     universo_producto_sql,
 )
 
@@ -109,6 +110,36 @@ def por_retirar(universo: str) -> list[str]:
             (universo,),
         ).fetchall()
     return [str(f[0]) for f in filas]
+
+
+class AvisoConCpv(NamedTuple):
+    """Lo que mira ``scraper.puerta_tecnologica.es_de_otro_sector`` de una fila guardada."""
+
+    id_externo: str
+    cpv: str
+    titulo: str | None
+    #: Solo en TED: en PLACSP es «Id; Órgano; Importe; Estado» y la puerta no la lee.
+    descripcion: str | None
+    #: ``inclusion_reason``: por qué entró.
+    motivo: str | None
+
+
+def avisos_con_cpv_principal(prefijos: Sequence[str]) -> list[AvisoConCpv]:
+    """Los avisos del radar de PLACSP y TED cuyo CPV principal empieza por uno de ``prefijos``.
+
+    Quedan fuera las fuentes donde el CPV no es fiable, que entran con otro universo, y los
+    contratos de empresas vigiladas, que no están en el radar por lo que se compra.
+    """
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT l.id_externo, l.cpv, l.titulo, "
+            "CASE WHEN l.fuente = 'ted' THEN l.descripcion END, l.inclusion_reason "
+            f"FROM licitaciones l WHERE {technology_observed_sql('l')} "
+            "AND l.fuente NOT IN ('pscp', 'placsp_menores') AND l.cpv LIKE ANY(%s) "
+            "ORDER BY l.id_externo",
+            ([f"{p}%" for p in prefijos],),
+        ).fetchall()
+    return [AvisoConCpv(str(f[0]), str(f[1]), f[2], f[3], f[4]) for f in filas]
 
 
 def retirar(conn: _PgConnAdapter, ids: Sequence[str], universo: str) -> int:

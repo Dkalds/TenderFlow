@@ -60,6 +60,7 @@ from db.repositories.documentos import _vigente_sql
 # detector volvería a proponer canónicas que la superficie no publica.
 from db.repositories.publico import _publicable_sql, _sustancia_sql
 from db.sql_fragments import (
+    UNIVERSO_OTRO_SECTOR,
     # Privado a propósito: el orden con el que la vista de canónicas elige, no una copia.
     _rango_canonico_sql,
     anuncio_previo_sql,
@@ -153,6 +154,9 @@ _UUID_FICHA_SQL = f"substring(l.url from '{UUID_FICHA_EN_URL_RE}')"
 #: Con qué empieza la ``clave_match`` de un aviso TED emparejado por su valor estimado
 #: (``services.dedupe._gemela_por_valor``), la más débil de las referencias.
 CLAVE_POR_VALOR = "valor_estimado:"
+#: La de un contrato que PLACSP publica en varios perfiles
+#: (``services.dedupe.detect_contratos_en_varios_perfiles``).
+CLAVE_MISMA_ADJUDICACION = "misma_adjudicacion:"
 
 
 def _por_valor_sql(alias: str) -> str:
@@ -421,16 +425,17 @@ def iter_candidatas_por_referencia(
     yield from _iter_dicts(sql, tuple(params))
 
 
-def republicaciones_de_anuladas(fuente: str, id_evls: Sequence[str]) -> dict[str, FilaDedupe]:
-    """``idEvl`` → fila de la republicación, para los de expedientes anulados.
+def canonicas_de_id_evl_escondidos(fuente: str, id_evls: Sequence[str]) -> dict[str, FilaDedupe]:
+    """``idEvl`` de un expediente escondido → la fila que lo representa.
 
     Un órgano que anula un expediente y lo publica de nuevo deja dos ``idEvl``,
     y el aviso TED puede enlazar el viejo: FUNDAE publicó
     ``2020/3120014888/204`` en vez de ``2026/…``, lo anuló y lo republicó, y
-    sus dos avisos TED siguieron sin pareja (2026-12-26).
-    :func:`iter_candidatas_por_referencia` no devuelve la anulada porque ya
-    está marcada detrás de la republicación; aquí se devuelve esa
-    republicación, con el mismo filtro de visibilidad.
+    sus dos avisos TED siguieron sin pareja (2026-12-26). Y el contrato que sale en
+    varios perfiles de PLACSP tiene un ``idEvl`` en cada uno: el aviso puede enlazar el
+    del perfil que no es la canónica.
+    :func:`iter_candidatas_por_referencia` no devuelve la escondida; aquí se devuelve
+    su canónica, con el mismo filtro de visibilidad.
 
     Solo cuenta una marca ``confirmed`` (la del detector o la que confirma una
     persona en la cola de revisión): una ``pending`` de republicación es una coincidencia de órgano, CPV, mes y
@@ -440,15 +445,16 @@ def republicaciones_de_anuladas(fuente: str, id_evls: Sequence[str]) -> dict[str
     """
     if not id_evls:
         return {}
-    id_evl_anulada = _ID_EVL_SQL.replace("l.url", "a.url")
+    id_evl_escondido = _ID_EVL_SQL.replace("l.url", "a.url")
     with connect_read() as c:
         filas = c.execute(
-            f"SELECT DISTINCT {id_evl_anulada}, l.id_externo FROM licitaciones a "
+            f"SELECT DISTINCT {id_evl_escondido}, l.id_externo FROM licitaciones a "
             "JOIN licitaciones_duplicados d ON d.licitacion_id = a.id_externo "
             "AND d.status = 'confirmed' "
+            f"AND (a.estado = 'ANUL' OR starts_with(d.clave_match, '{CLAVE_MISMA_ADJUDICACION}')) "
             "JOIN licitaciones l ON l.id_externo = d.canonical_id "
-            "WHERE a.estado = 'ANUL' AND a.fuente <> %s AND l.fuente <> %s "
-            f"AND {id_evl_anulada} = ANY(%s) "
+            "WHERE a.fuente <> %s AND l.fuente <> %s "
+            f"AND {id_evl_escondido} = ANY(%s) "
             f"AND {_publicable_sql('l')} "
             f"AND {exclude_duplicados_presentacion_sql('l.id_externo')} "
             "ORDER BY 1, 2",
@@ -515,6 +521,61 @@ def gemelas_euskadi_en_agregadas() -> list[GemelaEuskadi]:
         GemelaEuskadi(duplicada=str(f[0]), canonica=str(f[1]), estado=f[2], fuente=str(f[3]))
         for f in filas
     ]
+
+
+class FilaAdjudicada(FilaDedupe):
+    """Una fila de :func:`adjudicadas_igual_en_varios_perfiles`."""
+
+    #: Igual en todas las que tienen los mismos ganadores, importes, fechas, base y
+    #: división CPV.
+    adjudicacion: str
+    #: Se publica y nada la esconde: puede ser la canónica de otra.
+    visible: bool
+    #: Ya tiene una marca que no se reescribe (``_DECIDIDA``).
+    decidida: bool
+
+
+def adjudicadas_igual_en_varios_perfiles() -> list[FilaAdjudicada]:
+    """Las filas de PLACSP cuya adjudicación, entera, está repetida en otra fila.
+
+    «Igual» es el mismo conjunto de NIF, importe al céntimo y fecha, el mismo presupuesto
+    base y la misma división CPV; si a un adjudicatario le falta uno de los tres, la fila
+    no entra. Si dos de ellas son el mismo contrato lo decide
+    ``services.dedupe.detect_contratos_en_varios_perfiles``.
+
+    Coste: agrega las adjudicaciones de PLACSP enteras, unos 3 s en producción
+    (2027-01-02). No se acota a lo nuevo porque la pareja puede llegar meses después.
+    """
+    igual = "concat_ws('|', f.firma, l.importe, left(l.cpv, 2))"
+    sql = f"""
+        WITH firmadas AS (
+            SELECT a.licitacion_id,
+                   string_agg(upper(a.nif) || ':' || a.importe_adjudicado || ':'
+                              || a.fecha_adjudicacion, ';'
+                              ORDER BY upper(a.nif), a.importe_adjudicado, a.fecha_adjudicacion
+                   ) AS firma
+            FROM adjudicaciones a
+            JOIN licitaciones l ON l.id_externo = a.licitacion_id
+            WHERE ({es_placsp_sql("l")}) AND l.importe > 0 AND l.cpv IS NOT NULL
+            GROUP BY a.licitacion_id
+            HAVING bool_and(COALESCE(a.importe_adjudicado, 0) > 0 AND a.nif IS NOT NULL
+                            AND a.fecha_adjudicacion IS NOT NULL)
+        ),
+        iguales AS (
+            SELECT {_COLUMNAS}, {igual} AS adjudicacion,
+                   count(*) OVER (PARTITION BY {igual}) AS veces,
+                   ({_publicable_sql("l")}
+                    AND {exclude_duplicados_presentacion_sql("l.id_externo")}) AS visible,
+                   EXISTS (SELECT 1 FROM licitaciones_duplicados d
+                           WHERE d.licitacion_id = l.id_externo AND {_DECIDIDA}) AS decidida
+            FROM firmadas f
+            JOIN licitaciones l ON l.id_externo = f.licitacion_id
+            WHERE f.firma IN (SELECT firma FROM firmadas GROUP BY firma HAVING count(*) > 1)
+        )
+        SELECT * FROM iguales WHERE veces > 1 ORDER BY adjudicacion, id_externo
+    """
+    with connect_read() as c:
+        return typed_rows(FilaAdjudicada, rows_to_dicts(c.execute(sql)))
 
 
 def ted_sin_pareja_con_id_evl() -> list[TedConDeeplink]:
@@ -596,7 +657,9 @@ def ted_esperando_placsp(antes_de: str) -> list[TedEsperandoPlacsp]:
     existiera el aviso y solo la trae ``scraper.reproceso_ted``; con él, el
     reproceso se la salta y lo que falla es el emparejamiento (la fila de
     PLACSP marcada como duplicada de otra, o no publicable). «Vigente» y
-    «decidida», las de :func:`ted_vigentes_sin_pareja`.
+    «decidida», las de :func:`ted_vigentes_sin_pareja`. Un aviso de otro sector no espera
+    a nadie: :func:`urls_ted_con_id_evl` tampoco lo cuenta, así que su expediente puede
+    no entrar nunca.
 
     Coste: decenas de avisos sobre ``idx_lic_fuente`` y, si hay alguno, un
     recorrido de las filas con ``idEvl`` en la URL, como el de
@@ -609,12 +672,12 @@ def ted_esperando_placsp(antes_de: str) -> list[TedEsperandoPlacsp]:
                 f"SELECT l.id_externo, l.fecha_publicacion, {_ID_EVL_SQL} AS id_evl "
                 "FROM licitaciones l "
                 "WHERE l.fuente = 'ted' AND l.estado IN ('PUB', 'PRE') "
-                f"AND {_vigente_sql()} "
+                f"AND {_vigente_sql()} AND l.analysis_universe IS DISTINCT FROM %s "
                 f"AND l.url ILIKE %s AND {primera} < {param_instante_sql()} "
                 "AND NOT EXISTS (SELECT 1 FROM licitaciones_duplicados d "
                 f"    WHERE d.licitacion_id = l.id_externo AND {_DECIDIDA}) "
                 f"ORDER BY {primera}, l.id_externo",
-                ("%idevl=%", antes_de),
+                (UNIVERSO_OTRO_SECTOR, "%idevl=%", antes_de),
             )
         )
         if not filas:
@@ -644,16 +707,68 @@ def urls_ted_con_id_evl() -> list[str]:
     que un aviso TED enlaza entra aunque la puerta tecnológica lo descarte, y
     tiene que seguir entrando **después** del emparejamiento, o sus
     actualizaciones (adjudicación, rectificaciones) se perderían. Del orden del
-    millar de filas, sobre ``idx_lic_fuente``.
+    millar de filas, sobre ``idx_lic_fuente``. No cuenta el aviso retirado por ser de
+    otro sector: si lo es, su expediente también.
     """
     with connect_read() as c:
         return [
             str(fila[0])
             for fila in c.execute(
-                "SELECT url FROM licitaciones WHERE fuente = 'ted' AND url ILIKE %s",
-                ("%idevl=%",),
+                "SELECT url FROM licitaciones WHERE fuente = 'ted' AND url ILIKE %s "
+                "AND analysis_universe IS DISTINCT FROM %s",
+                ("%idevl=%", UNIVERSO_OTRO_SECTOR),
             ).fetchall()
         ]
+
+
+def tapan_un_aviso_del_radar(ids: Sequence[str]) -> set[str]:
+    """De ``ids``, las que tienen escondida detrás una fila del radar que no está en ``ids``.
+
+    Por la marca de duplicado, sea de TED, de Euskadi o de otro perfil de PLACSP, o porque
+    un aviso TED las enlaza por ``idEvl`` (los de :func:`urls_ted_con_id_evl`). Quien saca
+    filas del radar deja estas: sin ellas, el contrato desaparecería entero.
+    """
+    evl_ted = _ID_EVL_SQL.replace("l.url", "t.url")
+    lista = list(ids)
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT d.canonical_id FROM licitaciones_duplicados d "
+            "JOIN licitaciones t ON t.id_externo = d.licitacion_id "
+            "WHERE d.canonical_id = ANY(%s) AND d.status IN ('confirmed', 'pending') "
+            f"AND {universo_producto_sql('t')} AND NOT (t.id_externo = ANY(%s)) "
+            "UNION SELECT l.id_externo FROM licitaciones l "
+            f"JOIN licitaciones t ON {evl_ted} = {_ID_EVL_SQL} "
+            "WHERE l.id_externo = ANY(%s) AND l.fuente <> 'ted' AND l.url ILIKE %s "
+            "AND t.fuente = 'ted' AND t.url ILIKE %s "
+            "AND t.analysis_universe IS DISTINCT FROM %s AND NOT (t.id_externo = ANY(%s))",
+            (lista, lista, lista, "%idevl=%", "%idevl=%", UNIVERSO_OTRO_SECTOR, lista),
+        ).fetchall()
+    return {str(f[0]) for f in filas}
+
+
+def tapadas_por_un_aviso_del_radar(ids: Sequence[str]) -> set[str]:
+    """De ``ids``, las escondidas detrás de una fila del radar que no está en ``ids``.
+
+    El revés de :func:`tapan_un_aviso_del_radar`, con los mismos dos enlaces. Que sigan no
+    enseña nada de más, y el expediente de PLACSP que entró por su aviso TED solo se
+    refresca mientras el aviso siga (:func:`urls_ted_con_id_evl`).
+    """
+    evl_ted = _ID_EVL_SQL.replace("l.url", "t.url")
+    lista = list(ids)
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT d.licitacion_id FROM licitaciones_duplicados d "
+            "JOIN licitaciones l ON l.id_externo = d.canonical_id "
+            "WHERE d.licitacion_id = ANY(%s) AND d.status IN ('confirmed', 'pending') "
+            f"AND {universo_producto_sql('l')} AND NOT (l.id_externo = ANY(%s)) "
+            "UNION SELECT t.id_externo FROM licitaciones t "
+            f"JOIN licitaciones l ON {_ID_EVL_SQL} = {evl_ted} "
+            "WHERE t.id_externo = ANY(%s) AND t.fuente = 'ted' AND t.url ILIKE %s "
+            "AND l.fuente <> 'ted' AND l.url ILIKE %s "
+            f"AND {universo_producto_sql('l')} AND NOT (l.id_externo = ANY(%s))",
+            (lista, lista, lista, "%idevl=%", "%idevl=%", lista),
+        ).fetchall()
+    return {str(f[0]) for f in filas}
 
 
 def es_canonica_visible(id_externo: str) -> bool:
@@ -1114,8 +1229,10 @@ def borrar_marcas_rechazadas_por(resolved_by: str) -> int:
 
 
 __all__ = [
+    "CLAVE_MISMA_ADJUDICACION",
     "CLAVE_POR_VALOR",
     "borrar_marcas_rechazadas_por",
+    "canonicas_de_id_evl_escondidos",
     "convocatorias_ted_desde",
     "es_canonica_visible",
     "filas_nuevas_de_fuente",
@@ -1132,12 +1249,13 @@ __all__ = [
     "pendientes_count",
     "pendientes_de_revision",
     "publicables_sin_mirar_marcas",
-    "republicaciones_de_anuladas",
     "resolver_pendiente",
     "retirar_marcas_por_valor",
     "retirar_marcas_que_tapan_una_licitacion",
     "retirar_marcas_reciprocas",
     "revisables_count",
+    "tapadas_por_un_aviso_del_radar",
+    "tapan_un_aviso_del_radar",
     "ted_esperando_placsp",
     "ted_sin_pareja_con_id_evl",
     "urls_ted_con_id_evl",

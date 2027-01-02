@@ -17,16 +17,26 @@ from db import diario_reparaciones
 from db.connection import _PgConnAdapter
 from db.database import connect
 from db.diario_reparaciones import Deshecho, borrar, cambiar
-from db.reparaciones_datos import eventos_de_primer_plazo, por_retirar, siguen_en_el_radar
+from db.events import append_domain_event
+from db.reparaciones_datos import eventos_de_primer_plazo, siguen_en_el_radar
+from db.repositories.dedupe import marcar_duplicados
+from db.repositories.feedback import FUENTE_REVISION_TI, FeedbackRepository
 from db.repositories.ml_dataset import filas_pendientes_ml_tecnologias, guardar_scores_tecnologia
 from db.repositories.tecnologia_pliego import TecnologiaPliegoRepository
 from db.retention import purgar_por_fecha
-from db.sql_fragments import UNIVERSO_AVISO_MODIFICACION, UNIVERSO_FICHA_RETIRADA
+from db.sql_fragments import (
+    UNIVERSO_AVISO_MODIFICACION,
+    UNIVERSO_FICHA_RETIRADA,
+    UNIVERSO_OTRO_SECTOR,
+)
 from scheduler import reparacion_protegida
 from scheduler.reparacion_protegida import DiarioCaducado, Protegida
 from scheduler.reprocesos import main, protegidas
+from scraper.puerta_tecnologica import MOTIVO_OTRO_CPV_TI
+from tests.recorridos import insertar
 from tests.test_reparacion_protegida import noche, noches
 from tests.test_ruido_importe_pg import _A, _evento, _historial, _sembrar, _snapshot
+from tests.usuarios import crear_organizacion
 
 TABLAS = {
     "licitaciones": "id_externo",
@@ -36,6 +46,7 @@ TABLAS = {
     "licitacion_tecnologia_score": "licitacion_id, tecnologia",
 }
 AVISO, FICHA = "ted:786-2026", "pscp:vieja"
+HELICOPTEROS = "placsp:10000140086701:2026SP0339010200000566"
 
 
 def filas(sql: str, *parametros: object) -> list[tuple[Any, ...]]:
@@ -102,6 +113,17 @@ def sembrado(tmp_db: object) -> dict[str, int]:
         _licitacion(c, FICHA, "pscp", None)
         _licitacion(c, "pscp:viva", "pscp", None, "2026-01-02")
         _licitacion(c, "pscp:negativa", "pscp", "sap_training_negatives")
+        for id_externo, fuente, cpv, titulo in (
+            (HELICOPTEROS, "placsp", "50212000", "Modernización y desarrollo evolutivo NH90"),
+            ("placsp:1:licencias", "placsp", "39000000", "95 licencias Microsoft 365 Business"),
+            ("placsp:1:software", "placsp", "72267000", "Desarrollo evolutivo de la web"),
+            ("placsp_menores:1:web", "placsp_menores", "45259000", "Hosting de la web"),
+        ):
+            _licitacion(c, id_externo, fuente, "technology_observed")
+            c.execute(
+                "UPDATE licitaciones SET cpv = %s, titulo = %s WHERE id_externo = %s",
+                (cpv, titulo, id_externo),
+            )
     return ids
 
 
@@ -128,6 +150,7 @@ SIMULACROS = {
     "eventos-plazo": _borra_de_mas,
     "pscp-huerfanas": _pierde_el_importe,
     "avisos-modificacion": _la_deja_en_el_radar,
+    "otro-sector": _la_deja_en_el_radar,
 }
 
 
@@ -173,7 +196,7 @@ def test_pasados_los_30_dias_se_deshace_entera_o_se_niega(nombre: str, dia: list
         c.execute("UPDATE diario_reparaciones SET registrado_at = now() - interval '31 days'")
     purgar_por_fecha([("diario_reparaciones", "registrado_at", 30)], dlq_days=0, apply=True)
 
-    if nombre in ("pscp-huerfanas", "avisos-modificacion"):
+    if nombre in ("pscp-huerfanas", "avisos-modificacion", "otro-sector"):
         # De lo que se cambió en la fila ya no hay copia: tampoco vuelve su etiqueta.
         with pytest.raises(DiarioCaducado):
             operacion.deshacer()
@@ -294,11 +317,161 @@ def test_un_plazo_ampliado_conserva_su_evento(dia: list[str]) -> None:
     ]
 
 
+def _de_otro_sector(*ids: str) -> None:
+    """Filas del radar que la regla sacaría si nada las sostuviera."""
+    with connect() as c:
+        for id_externo in ids:
+            _licitacion(c, id_externo, id_externo.split(":")[0], "technology_observed")
+            c.execute(
+                "UPDATE licitaciones SET cpv = '60112000', titulo = 'Desarrollo evolutivo' "
+                "WHERE id_externo = %s",
+                (id_externo,),
+            )
+
+
+def test_lo_que_una_persona_sigue_o_reviso_como_ti_no_sale() -> None:
+    """Fuera del radar dejaría de actualizarse sin avisar a nadie."""
+    con_trabajo = (
+        *("placsp:1:seguida", "placsp:1:oportunidad", "placsp:1:revisada", "ted:1-2026"),
+        "placsp:1:avisada",
+    )
+    _de_otro_sector(*con_trabajo, "placsp:1:corregida", "ted:de-la-seguida")
+    with connect() as c:
+        c.execute(
+            "INSERT INTO follows (user_key, target_type, target_id, kind) VALUES "
+            "('uk', 'licitacion', 'placsp:1:seguida', 'seguir'), "
+            "('uk', 'licitacion', 'ted:1-2026', 'seguir')"
+        )
+    organizacion = crear_organizacion("otro-sector")
+    append_domain_event(
+        "watchlist_rule.matched",
+        1,
+        "watchlist_rule",
+        {
+            "rule_id": 1,
+            "user_key": "uk",
+            "total_matches": 2,
+            "licitaciones": ["placsp:1:otra", "placsp:1:avisada"],
+        },
+        organization_id=organizacion,
+    )
+    insertar(
+        "pursuits",
+        organization_id=organizacion,
+        licitacion_id="placsp:1:oportunidad",
+        status="identified",
+        created_at="2026-09-01",
+        updated_at="2026-09-01",
+    )
+    for expediente, relevante in (
+        ("placsp:1:revisada", True),
+        ("placsp:1:corregida", True),
+        ("placsp:1:corregida", False),  # Vale la última revisión.
+    ):
+        FeedbackRepository().insert(
+            expediente=expediente, relevante=relevante, nota="", source=FUENTE_REVISION_TI
+        )
+    # El aviso escondido detrás de la seguida es lo que la mantiene al día.
+    marcar_duplicados([("ted:de-la-seguida", "placsp:1:seguida", "idEvl:S", 1.0, "confirmed")])
+    assert protegidas()["otro-sector"].pendientes() == [HELICOPTEROS, "placsp:1:corregida"]
+
+
+def test_la_que_tapa_a_otra_del_radar_no_sale_sea_de_la_fuente_que_sea() -> None:
+    _de_otro_sector("placsp_agregadas:1:a", "placsp:1:b", "placsp:1:c", "placsp:1:d")
+    with connect() as c:
+        euskadi = "euskadi_rss_recent_technology_observed"
+        _licitacion(c, "euskadi_rss:exp1", "euskadi_rss", euskadi)
+        _licitacion(c, "pscp:1", "pscp", None)
+    marcar_duplicados(
+        [
+            ("euskadi_rss:exp1", "placsp_agregadas:1:a", "carpeta_euskadi:exp1", 1.0, "confirmed"),
+            ("pscp:1", "placsp:1:b", "expediente:b", 1.0, "pending"),
+            # Las dos son de otro sector: salen juntas.
+            ("placsp:1:d", "placsp:1:c", "misma_adjudicacion:placsp:1:c", 1.0, "confirmed"),
+        ]
+    )
+    assert protegidas()["otro-sector"].pendientes() == [HELICOPTEROS, "placsp:1:c", "placsp:1:d"]
+
+
+def test_el_aviso_escondido_detras_de_una_que_se_queda_no_sale() -> None:
+    """Es quien refresca a la canónica, que entró por él y no es de otro sector."""
+    evl = "https://contrataciondelestado.es/wps/poc?idEvl="
+    _de_otro_sector("ted:por-marca", "ted:por-evl", "ted:de-una-retirada")
+    with connect() as c:
+        for id_externo in ("placsp:1:por-marca", "placsp:1:por-evl", "placsp:1:retirada"):
+            _licitacion(c, id_externo, "placsp", "technology_observed")
+            c.execute(
+                "UPDATE licitaciones SET cpv = '79952000', tecnologia = NULL, "
+                "inclusion_reason = 'referencia_ted' WHERE id_externo = %s",
+                (id_externo,),
+            )
+        c.execute(
+            "UPDATE licitaciones SET analysis_universe = %s WHERE id_externo = 'placsp:1:retirada'",
+            (UNIVERSO_OTRO_SECTOR,),
+        )
+        c.execute(
+            "DELETE FROM licitacion_tecnologia_score WHERE licitacion_id = 'placsp:1:retirada'"
+        )
+        for id_externo, url in (
+            ("ted:por-evl", f"{evl}A%2fB%3d"),
+            ("placsp:1:por-evl", f"{evl}A%2FB%3D"),
+        ):
+            c.execute("UPDATE licitaciones SET url = %s WHERE id_externo = %s", (url, id_externo))
+    marcar_duplicados(
+        [
+            ("ted:por-marca", "placsp:1:por-marca", "idEvl:M", 1.0, "confirmed"),
+            ("ted:de-una-retirada", "placsp:1:retirada", "idEvl:R", 1.0, "confirmed"),
+        ]
+    )
+    assert protegidas()["otro-sector"].pendientes() == [HELICOPTEROS, "ted:de-una-retirada"]
+
+
+def test_la_que_entro_por_otro_cpv_de_informatica_no_sale() -> None:
+    """La fila solo guarda el principal: lo que la sostiene es el motivo."""
+    _de_otro_sector("placsp:1:varios-cpv")
+    with connect() as c:
+        c.execute(
+            "UPDATE licitaciones SET inclusion_reason = %s WHERE id_externo = %s",
+            (MOTIVO_OTRO_CPV_TI, "placsp:1:varios-cpv"),
+        )
+    assert protegidas()["otro-sector"].pendientes() == [HELICOPTEROS]
+
+
+def test_el_expediente_de_un_aviso_ted_que_se_queda_no_sale() -> None:
+    """El aviso está escondido detrás: sin el expediente no quedaría ninguna de las dos."""
+    evl = "https://contrataciondelestado.es/wps/poc?idEvl="
+    ajeno, propio = "50711000", "72267000"
+    with connect() as c:
+        for id_externo, cpv, url in (
+            ("placsp:1:por-marca", ajeno, None),
+            ("ted:por-marca", propio, None),
+            ("placsp:1:por-evl", ajeno, f"{evl}A%2FB%3D"),
+            ("ted:por-evl", propio, f"{evl}A%2fB%3d"),
+            # Estas dos salen juntas: el aviso es del mismo sector que su expediente.
+            ("placsp:1:sale", ajeno, f"{evl}C"),
+            ("ted:sale", ajeno, f"{evl}C"),
+        ):
+            _licitacion(c, id_externo, id_externo.split(":")[0], "technology_observed")
+            c.execute(
+                "UPDATE licitaciones SET cpv = %s, url = %s, titulo = 'Desarrollo evolutivo' "
+                "WHERE id_externo = %s",
+                (cpv, url, id_externo),
+            )
+    marcar_duplicados(
+        [
+            ("ted:por-marca", "placsp:1:por-marca", "expediente:1", 1.0, "confirmed"),
+            ("ted:sale", "placsp:1:sale", "idEvl:C", 1.0, "confirmed"),
+        ]
+    )
+    assert protegidas()["otro-sector"].pendientes() == [HELICOPTEROS, "placsp:1:sale", "ted:sale"]
+
+
 @pytest.mark.parametrize(
     ("nombre", "retirada", "universo"),
     [
         ("avisos-modificacion", AVISO, UNIVERSO_AVISO_MODIFICACION),
         ("pscp-huerfanas", FICHA, UNIVERSO_FICHA_RETIRADA),
+        ("otro-sector", HELICOPTEROS, UNIVERSO_OTRO_SECTOR),
     ],
 )
 def test_la_retirada_no_vuelve_al_radar(
@@ -307,7 +480,7 @@ def test_la_retirada_no_vuelve_al_radar(
     universo: str,
     dia: list[str],
 ) -> None:
-    assert por_retirar(universo) == [retirada]
+    assert protegidas()[nombre].pendientes() == [retirada]
     noches(protegidas()[nombre], dia)
     assert filas(
         "SELECT id_externo, ml_tecnologias, importe FROM licitaciones WHERE analysis_universe = %s",
