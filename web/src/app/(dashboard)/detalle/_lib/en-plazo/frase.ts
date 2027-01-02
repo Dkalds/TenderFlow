@@ -51,7 +51,8 @@ function plazoDicho(texto: string, hoy: number, actual: Plazo): Plazo | null {
     if (!niega && ADEMAS.test(antes)) return "todas";
     return (dicho === "abiertas") !== niega ? "abiertas" : "cerradas";
   });
-  return dichos.includes("abiertas") && dichos.includes("cerradas") ? "todas" : (dichos[0] ?? null);
+  const lasDos = dichos.includes("abiertas") && dichos.includes("cerradas");
+  return lasDos || dichos.includes("todas") ? "todas" : (dichos[0] ?? null);
 }
 
 function importe(cifra: string, unidad: string | undefined): number {
