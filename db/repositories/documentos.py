@@ -2361,16 +2361,21 @@ class DocumentosRepository:
     def abiertos_sin_trocear(self, antes_de: str) -> int:
         """Pliegos de expedientes con el plazo abierto, extraídos antes de
         *antes_de* (ISO) y que el buscador en pliegos sigue sin ver.
+
+        ``MATERIALIZED`` para abrir el texto solo de los que no tienen chunks, un
+        puñado: con todo junto, Postgres leía antes el de los miles que sí.
         """
         with connect_read() as c:
             row = c.execute(
-                "SELECT COUNT(*) FROM documentos d "
+                "WITH sin_trocear AS MATERIALIZED ("
+                "SELECT d.id FROM documentos d "
                 "JOIN licitaciones l ON l.id_externo = d.licitacion_id "
                 "WHERE d.status = 'extracted' AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
                 f"AND {_PLAZO_ABIERTO_SQL} AND d.updated_at < %s "
+                "AND NOT EXISTS (SELECT 1 FROM documento_chunks dc WHERE dc.documento_id = d.id)) "
+                "SELECT COUNT(*) FROM sin_trocear s JOIN documentos d ON d.id = s.id "
                 # Un documento en blanco no tendrá chunks nunca.
-                "AND btrim(d.texto, E' \\t\\r\\n\\f') <> '' "
-                "AND NOT EXISTS (SELECT 1 FROM documento_chunks dc WHERE dc.documento_id = d.id)",
+                "WHERE btrim(d.texto, E' \\t\\r\\n\\f') <> ''",
                 (antes_de,),
             ).fetchone()
             return int(row[0] if row else 0)

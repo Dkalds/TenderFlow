@@ -52,6 +52,14 @@ describe("filtrar", () => {
     expect(conTramo(conSin, "importe", [null, null])).toEqual(SIN_FILTROS);
   });
 
+  it("sin acotar, solo las que no traen el importe; al acotarlo, dejan de ser solo esas", () => {
+    const solo = conSinDato(SIN_FILTROS, "importe", true);
+    expect(quedan(solo)).toBe("c");
+    expect(puestos(solo)).toEqual([{ de: "importe" }]);
+    expect(sinPuesto(solo, { de: "importe" })).toEqual(SIN_FILTROS);
+    expect(quedan(conTramo(solo, "importe", [5_000, 100_000]))).toBe("ad");
+  });
+
   it("el cierre cuenta el día de Madrid, no el de UTC", () => {
     // Las 22:30 UTC del 31 son las 23:30 en Madrid: todavía hoy.
     expect(quedan(conTramo(SIN_FILTROS, "cierre", [null, HOY]))).toBe("d");
@@ -127,6 +135,8 @@ describe("la URL", () => {
     f = conTramo(f, "cierre", [HOY, HOY + 7]);
     f = conSinDato(conTramo(f, "importe", [null, 199_999.99]), "importe", true);
     f = { ...f, q: "licencias", etiqueta: "7" };
+    const sinImporte = conSinDato(SIN_FILTROS, "importe", true);
+    expect(leerFiltros((p) => escribirFiltros(sinImporte)[p])).toEqual(sinImporte);
     const params = escribirFiltros(f);
     expect(Object.keys(params).sort()).toEqual([...PARAMETROS_FILTROS].sort());
     expect(params).toMatchObject({ ccaa: null, vacios: "ccaa", sin_ccaa: "Madrid", cierre_hasta: "2027-01-07" });

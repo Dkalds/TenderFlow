@@ -6,8 +6,11 @@ El ciclo de vida en cualquier orden, y el matching contra un oráculo, están en
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
+from db.database import connect_read
 from db.repositories import watchlist_rules as watchlist_rules_repo
 from services.watchlist_rules import (
     WatchlistRule,
@@ -20,6 +23,7 @@ from services.watchlist_rules import (
     matches_since,
     update_rule,
 )
+from shared.estados import ESTADOS_CERRADOS
 from tests.escenarios import sembrar_licitacion
 from tests.usuarios import crear_usuario
 
@@ -150,6 +154,15 @@ def test_count_matches_bounded_satura_en_el_tope(corpus, monkeypatch):
     """Por encima del techo se queda en el tope (la UI lo pinta «999+»)."""
     monkeypatch.setattr(watchlist_rules_repo, "MATCH_COUNT_CAP", 2)
     assert count_matches_bounded([WatchlistRule(), WatchlistRule(cpv="45")]) == [2, 1]
+
+
+def test_el_indice_de_lo_abierto_sin_plazo_filtra_por_los_mismos_estados(tmp_db):
+    """Con otra lista, Postgres deja de usarlo y cada recuento vuelve a leer el histórico."""
+    with connect_read() as c:
+        definicion = c.execute(
+            "SELECT pg_get_indexdef('idx_lic_abiertas_sin_plazo'::regclass)"
+        ).fetchone()[0]
+    assert tuple(re.findall(r"'([A-Z]+)'::text", definicion)) == ESTADOS_CERRADOS
 
 
 def test_count_matches_bounded_lista_vacia_no_pide_conexion(monkeypatch):

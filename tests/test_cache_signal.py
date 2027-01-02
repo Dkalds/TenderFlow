@@ -65,7 +65,7 @@ def test_kpi_precompute_avisa_despues_de_persistir(monkeypatch):
 
     kpis.run_kpi_precompute()
 
-    assert orden == ["persistir", "ofertas esperadas", "avisar"]
+    assert orden == ["ofertas esperadas", "persistir", "avisar"]
 
 
 def test_aggregates_precompute_avisa_despues_de_refrescar(monkeypatch):

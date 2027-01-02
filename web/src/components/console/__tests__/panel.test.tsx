@@ -14,7 +14,6 @@ import {
   PanelEmpty,
   PanelError,
   PanelLoading,
-  PanelTabs,
   PanelTitle,
   ROTULO_DATO,
   SectionTitle,
@@ -22,8 +21,8 @@ import {
   StatCell,
   StatStrip,
   TONO_PANEL,
-  panelDePestana,
 } from "@/components/console/panel";
+import { PanelTabs, panelDePestana } from "@/components/console/panel-tabs";
 import { ApiError } from "@/lib/api-client";
 import { formatCompactCurrency, formatCurrency } from "@/lib/utils";
 
