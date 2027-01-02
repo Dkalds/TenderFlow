@@ -266,6 +266,8 @@ def test_cada_reproceso_registrado_corre_hasta_terminar(db, reproceso: Reproceso
     with (
         patch("scheduler.reprocesos.notify"),
         patch("scraper.pago_administraciones.descargar", return_value=libro.read_bytes()),
+        # De día la PSCP no se lee y ``buscar-actas`` queda en pausa: aquí siempre es de noche.
+        patch("scraper.actas_plataforma._en_horario", return_value=True),
     ):
         assert _correr(registro, rehacer=reproceso.nombre, carril=reproceso.carril)
     fila = db.get_cursor(f"reproceso_{reproceso.nombre}")
