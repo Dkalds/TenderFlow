@@ -54,6 +54,7 @@ def _detectar(
     with (
         patch.object(mod._adj_repo, "list_for_licitacion", return_value=filas),
         patch.object(mod._lic_repo, "get_by_id", return_value={"estado": "ADJ"}),
+        patch.object(mod._repo, "es_anticipada", return_value=False),
         patch.object(mod, "_puntuaciones", return_value=None),
         patch.object(awards._nif_repo, "nifs", nifs or Mock(return_value=[_NIF_PROPIO])),
         patch.object(awards._nif_repo, "empresa_ids", return_value=[]),
@@ -77,6 +78,13 @@ def test_la_ficha_propone_el_resultado_calculado_por_nif(
 ) -> None:
     detectada = _detectar([_adjudicada(nif_publicado)], nifs=Mock(return_value=declarados))
     assert detectada.resultado_sugerido == esperado
+
+
+@pytest.mark.parametrize("status", ["preparing", "submitted", "won"])
+@pytest.mark.parametrize("sda_vivo", [True, False])
+def test_las_admitidas_en_un_sda_vivo_no_son_un_resultado(status: str, sda_vivo: bool) -> None:
+    detectada = _detectar([_adjudicada(_NIF_AJENO)], status=status, admite_empresas=sda_vivo)
+    assert (detectada is None) is sda_vivo
 
 
 def test_sin_organizacion_resuelta_no_se_consulta_la_identidad() -> None:

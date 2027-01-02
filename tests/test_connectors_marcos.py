@@ -60,6 +60,14 @@ def test_avisos_reales(numero: str, sistema: str | None, marco_ref: str | None) 
     assert (lic.sistema_contratacion, lic.marco_ref) == (sistema, marco_ref)
 
 
+@pytest.mark.parametrize(("procedimiento", "sistema"), [("restricted", "sda"), ("open", None)])
+def test_un_abierto_que_usa_un_sda_no_lo_establece(procedimiento: str, sistema: str | None) -> None:
+    """549939-2026 y 797644-2026 son contratos específicos con ``dps-nlist`` y procedimiento abierto."""
+    aviso = {"dps-usage-lot": ["dps-nlist"], "procedure-type": procedimiento}
+
+    assert _sistema_y_marco(aviso, "cn-standard") == (sistema, None)
+
+
 def test_la_adjudicacion_de_un_marco_guarda_a_todos_sus_admitidos() -> None:
     parsed = _parsear("649072-2024")
 

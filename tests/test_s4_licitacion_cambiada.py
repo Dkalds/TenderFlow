@@ -17,6 +17,7 @@ from db.events import count_pending_events, pending_events
 from scheduler.jobs import event_dispatch
 from services import contract_events
 from services.contract_events import derive_new_events
+from services.novedades import _novedades_de_ficha
 from shared.events import CATALOGO
 from shared.identity import user_key_from_email
 from tests.escenarios import sembrar_licitacion
@@ -116,6 +117,30 @@ def test_un_cambio_de_plazo_en_expediente_seguido_avisa_una_vez(ana):
     pendientes = count_pending_events()
     derive_new_events()
     assert count_pending_events() == pendientes
+
+
+@pytest.mark.parametrize(
+    ("sistema", "titulo"),
+    [("sda", "Ya hay empresas admitidas"), ("marco", "Expediente adjudicado")],
+)
+def test_un_sda_vivo_no_se_avisa_como_adjudicado(ana, sistema, titulo):
+    """Se publica adjudicado al admitir a las primeras empresas, y se sigue pudiendo entrar."""
+    sembrar_licitacion(
+        "S4-SDA",
+        "Sistema de software",
+        estado="ADJ",
+        sistema_contratacion=sistema,
+        fecha_limite="2026-10-01",
+        fecha_fin="2099-12-31",
+    )
+    ana.seguir("S4-SDA")
+    _historial("S4-SDA", estado="PUB")
+
+    derive_new_events()
+
+    [evento] = _eventos_de_cambio()
+    [novedad] = _novedades_de_ficha("S4-SDA", desde_iso="2026-09-01", limit=5)
+    assert (evento["payload"]["aviso_titulo"], novedad.titulo) == (titulo, titulo)
 
 
 @pytest.mark.parametrize("borde", ["9999-12-31T23:30:00+00:00", "0001-01-01T00:30:00+02:00"])

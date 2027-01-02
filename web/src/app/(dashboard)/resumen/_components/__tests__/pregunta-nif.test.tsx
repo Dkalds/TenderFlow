@@ -29,11 +29,11 @@ const RESPUESTAS = {
       desde: "2026-12-31",
       hasta: "2027-01-29",
       total: 12,
-      despues: 63,
+      abiertas_despues: 63,
       dias: [{ fecha: "2027-01-08", count: 12, importe: 0 }],
       dia_pico: { fecha: "2027-01-08", count: 12, importe: 0 },
       tramo_pico: { desde: "2027-01-08", hasta: "2027-01-12", count: 12 },
-      kpis: { hoy: "2026-12-31", en_plazo: 183, vencen_hoy: 0, vencen_7d: 0, vencen_resto_mes: 0 },
+      kpis: { hoy: "2026-12-31", abiertas: 183, vencen_hoy: 0, vencen_7d: 0, vencen_resto_mes: 0 },
     },
   ],
   "GET /api/v1/pursuits/agenda": [

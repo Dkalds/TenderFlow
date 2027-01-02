@@ -150,6 +150,7 @@ export function TablaEnPlazo({
               columnas={columnas}
               fuera={fuera}
               compacta={compacta}
+              sinNegocio={mesa.faltan.includes("basados")}
               abierta={fila.id === detailId}
               marcada={marcadas.has(fila.id)}
               cursor={tramo.desde + i === Math.min(cursor, ultima)}

@@ -127,7 +127,7 @@ describe("Oportunidades", () => {
 
 describe("Licitaciones", () => {
   const HOY = "2026-12-31";
-  const TODAS = "/detalle?solo_abiertas=true&cierre_desde=2026-12-31";
+  const TODAS = "/detalle?solo_abiertas=true";
   const el18 = (count: number) => ({ count, desde: "2026-12-18T09:30:00+00:00" });
 
   it.each([

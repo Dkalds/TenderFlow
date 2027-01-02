@@ -92,6 +92,14 @@ describe("la frase", () => {
     expect(frase("preparing", plazo, k)).toBe(esperada);
   });
 
+  it("en un sistema dinámico vivo no echa en falta el plazo, y si aún corre lo cuenta", () => {
+    const sda = { admite_empresas: true };
+    expect(frase("preparing", null, kit(2), sda)).toBe(
+      "Faltan 5 documentos. Se puede entrar mientras dure el sistema.",
+    );
+    expect(frase("preparing", "2027-01-08", kit(2), sda)).toBe("Faltan 5 documentos. Quedan 7 días de trabajo.");
+  });
+
   it("en sábado, dice si queda un día de trabajo o ninguno", () => {
     const sabado = Date.parse("2027-01-02T11:00:00Z");
     const segunda = (tender_deadline: string) =>

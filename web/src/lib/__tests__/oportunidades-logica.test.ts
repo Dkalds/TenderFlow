@@ -1,15 +1,9 @@
 /** Lo que se decide antes de pintar motivos de pérdida, previsión, adjudicación y cartera: funciones puras. */
 import { describe, expect, it } from "vitest";
 import type { PursuitMetrics, Schemas } from "@/lib/api-types";
-import {
-  MOTIVOS_PERDIDA,
-  errorDeCierre,
-  esMotivoPerdida,
-  etiquetaMotivo,
-  pideCodificar,
-  repartoPerdidas,
-  repartoRetiradas,
-} from "@/lib/motivos-perdida";
+import { repartoPerdidas, repartoRetiradas } from "@/app/(dashboard)/oportunidades/_lib/embudo";
+import { MOTIVOS_PERDIDA, etiquetaMotivo } from "@/lib/motivos-perdida";
+import { errorDeCierre, esMotivoPerdida, pideCodificar } from "@/lib/validar-cierre";
 import { textoAdjudicacion } from "@/lib/adjudicacion-explicada";
 import { fechaCorta } from "@/lib/adjudicacion-prevista";
 import { origenFin, plazoRestante, urgenciaCartera } from "@/lib/cartera";

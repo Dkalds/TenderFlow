@@ -265,7 +265,7 @@ export const oportunidad = esquemaDeDto("PursuitUpdate")(
     awarded_amount_eur: importeOpcional,
     outcome_reason: textoOpcional(4000),
     // F3.1: vacío = sin elegir. La regla «perdida exige motivo» cruza campos y
-    // vive en `errorDeCierre` (lib/motivos-perdida.ts), que el editor aplica
+    // vive en `errorDeCierre` (lib/validar-cierre.ts), que el editor aplica
     // al guardar.
     outcome_reason_code: z.union([z.enum(CODIGOS_MOTIVO_CIERRE), z.literal("")]),
     // `AAAA-MM-DD` o vacío. Que no sean futuras ni estén cambiadas de orden cruza

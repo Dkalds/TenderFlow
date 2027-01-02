@@ -7,7 +7,7 @@
  * suman lo identificado.
  */
 import type { PursuitMetrics } from "@/hooks/use-pursuits";
-import { perdidasAnteOtro, repartoPerdidas } from "@/lib/motivos-perdida";
+import { perdidasAnteOtro } from "@/lib/motivos-perdida";
 import { formatNumber } from "@/lib/utils";
 import { resumenEnJuego } from "./en-juego";
 
@@ -39,6 +39,29 @@ export function embudoDe(metrics: PursuitMetrics): Embudo {
     perdidas: perdidasAnteOtro(metrics),
     desiertas: metrics.pursuits_desiertas,
   };
+}
+
+export type RepartoPerdidas =
+  | { estado: "publicable"; filas: NonNullable<PursuitMetrics["perdidas_por_motivo"]> }
+  | { estado: "insuficiente"; perdidas: number; minimo: number };
+
+/**
+ * El reparto tal como se puede pintar. El mínimo lo aplica el backend —por
+ * debajo devuelve la lista vacía—; aquí sólo se distingue «vacío porque no
+ * llega» de «hay reparto», para decir cuántas faltan en vez de un hueco mudo.
+ */
+export function repartoPerdidas(metrics: PursuitMetrics): RepartoPerdidas {
+  return reparto(metrics.perdidas_por_motivo, perdidasAnteOtro(metrics), metrics.perdidas_n_minimo);
+}
+
+/** Lo mismo para las retiradas, con el mismo mínimo. */
+export function repartoRetiradas(metrics: PursuitMetrics): RepartoPerdidas {
+  const retiradas = metrics.oportunidades_por_estado?.find((estado) => estado.estado === "withdrawn")?.n ?? 0;
+  return reparto(metrics.retiradas_por_motivo, retiradas, metrics.perdidas_n_minimo);
+}
+
+function reparto(filas: PursuitMetrics["perdidas_por_motivo"] = [], perdidas: number, minimo: number): RepartoPerdidas {
+  return filas.length > 0 ? { estado: "publicable", filas } : { estado: "insuficiente", perdidas, minimo };
 }
 
 /** Los motivos que se pueden decir en la frase; «otro» y los cierres sin motivo no explican nada. */

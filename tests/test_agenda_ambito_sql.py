@@ -359,6 +359,32 @@ def test_anticipar_es_abrir_la_oportunidad_con_el_contrato_ya_adjudicado(
     assert len(_avisos_de_cierre(escenario)) == avisos
 
 
+@pytest.mark.parametrize(
+    ("status", "acaba_en", "admite", "avisos"),
+    [
+        pytest.param("identified", 900, True, 0, id="aun_se_entra"),
+        # El aviso sale una vez: con las que ya entraron, se perdería el del resultado propio.
+        pytest.param("submitted", 900, True, 0, id="solicitud_presentada"),
+        pytest.param("submitted", -1, False, 1, id="acabado"),
+    ],
+)
+def test_de_un_sda_vivo_no_se_avisa_que_ya_esta_adjudicado(
+    escenario: _Escenario, status: str, acaba_en: int, admite: bool, avisos: int
+) -> None:
+    _adjudicar(("Indra", None))
+    fin = (hoy_peninsular() + timedelta(days=acaba_en)).isoformat()
+    with connect() as conn:
+        conn.execute(
+            "UPDATE licitaciones SET sistema_contratacion = 'sda', estado = 'ADJ', fecha_fin = %s "
+            "WHERE id_externo = %s",
+            (fin, _SAP),
+        )
+        conn.execute("UPDATE pursuits SET status = %s WHERE licitacion_id = %s", (status, _SAP))
+
+    assert escenario.pursuits()[_SAP]["admite_empresas"] is admite
+    assert len(_avisos_de_cierre(escenario)) == avisos
+
+
 def test_el_importe_del_aviso_no_suma_una_ute_por_miembro(escenario: _Escenario) -> None:
     """La fuente repite el importe íntegro en la fila de cada miembro de la UTE."""
     _adjudicar(("Accenture", "1"), ("Socia SA", "1"), ("Indra", "2"), importe=100_000)

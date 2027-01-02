@@ -37,7 +37,7 @@ from services.pursuit_awards import identidad_fiscal_o_vacia, sugerir_resultado
 from services.pursuits_agenda import (
     _banda_de_pursuit,
     _campos_pursuit,
-    _expediente_cerrado,
+    _plazo_del_expediente,
     _urgencia,
 )
 from services.recurso_adjudicacion import (
@@ -46,7 +46,7 @@ from services.recurso_adjudicacion import (
     perdida_ante_otra,
     recurso_contra_adjudicacion,
 )
-from shared.dates import a_fecha, plazo_presentacion
+from shared.dates import a_fecha
 from shared.dto import AgendaBanda, AgendaHito, PipelineAgendaItem, PursuitAdjudicatario
 from shared.tender_facts import DeadlineFact
 
@@ -169,6 +169,9 @@ def _hito_del_preaviso(
 
 
 def _hito_del_recurso(fila: PlazoLegalPursuitRow, hoy: date) -> HitoPliego | None:
+    # En un SDA vivo, la adjudicación es de las empresas que ya entraron.
+    if fila["admite_empresas"]:
+        return None
     hito = hito_de_recurso(
         recurso_contra_adjudicacion(
             tipo_contrato=fila["tipo_contrato"],
@@ -225,10 +228,9 @@ def _hitos_de_fila(
     retirados: frozenset[int],
     hoy: date,
 ) -> list[HitoDePursuit]:
-    plazo = plazo_presentacion(fila["tender_deadline"], hoy=hoy)
+    plazo, cerrado = _plazo_del_expediente(fila, hoy)
     limite = plazo.fecha
     dias = (limite - hoy).days if limite is not None else None
-    cerrado = _expediente_cerrado(fila["tender_estado"], fila["adjudicatarios"])
     estado = fila["status"]
     banda: AgendaBanda = (
         "sin_fecha"
@@ -238,9 +240,10 @@ def _hitos_de_fila(
     hitos = hitos_del_pliego(
         _hechos_validos(expediente, crudos),
         Anclas(
-            presentacion=limite,
+            presentacion=a_fecha(fila["plazo_publicado"]),
             publicacion=fecha_del_anuncio(fila["fecha_publicacion"], fila["tipos_anuncio"]),
-            adjudicacion=a_fecha(fila["fecha_adjudicacion"]),
+            # En un SDA vivo es la de las empresas que ya entraron, no la de esta.
+            adjudicacion=None if fila["admite_empresas"] else a_fecha(fila["fecha_adjudicacion"]),
         ),
         documentos_retirados=retirados,
     )

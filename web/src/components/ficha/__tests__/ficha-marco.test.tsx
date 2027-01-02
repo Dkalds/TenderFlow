@@ -90,6 +90,49 @@ describe("FichaMarco", () => {
     expect(screen.getByText("Son los 1 más recientes de 14.")).toBeInTheDocument();
   });
 
+  it("en un SDA separa lo que la fuente enlaza de lo que adjudicó su órgano, y dice que se puede entrar", async () => {
+    montar("sda", {
+      ...SIN_ADMITIDOS,
+      admite_empresas: true,
+      basados_total: 3,
+      basados: [],
+      negocio_enlazado: { contratos: 1, importe: 20000 },
+      negocio_del_organo: { contratos: 6, importe: 751386 },
+      ultimos_del_organo: [
+        {
+          licitacion_id: "B-1",
+          titulo: "Licencias de ofimática",
+          importe_adjudicado: 120000,
+          fecha_adjudicacion: "2026-11-20",
+        },
+      ],
+    });
+
+    expect(await screen.findByText(/^Admite empresas nuevas mientras dure/)).toBeInTheDocument();
+    expect(screen.getByText(/^Adjudicado en 12 meses: 20\.000\s€ en 1 contrato\. Solo los que/)).toBeInTheDocument();
+    expect(screen.getByText("Contratos basados en sistemas dinámicos de este órgano, en 12 meses")).toBeInTheDocument();
+    expect(screen.getByText(/^751\.386\s€ en 6 contratos$/)).toBeInTheDocument();
+    expect(screen.getByText(/La fuente no dice si salen de este sistema dinámico o de otro/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Licencias de ofimática" })).toHaveAttribute("href", "/detalle?lic=B-1");
+    expect(screen.getByText(/^120\.000\s€ · adjudicado el /)).toBeInTheDocument();
+    expect(screen.getByText("Son los 1 más recientes de 6.")).toBeInTheDocument();
+  });
+
+  it("sin nada adjudicado por su órgano dice sin dato, no cero", async () => {
+    montar("marco", { ...SIN_ADMITIDOS, negocio_enlazado: null, negocio_del_organo: null });
+
+    expect(await screen.findByText("No hay aquí ninguno adjudicado en ese tiempo.")).toBeInTheDocument();
+    expect(screen.queryByText(/Admite empresas nuevas/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/0\s€|0 contratos/)).not.toBeInTheDocument();
+  });
+
+  it("sin saber qué órgano es no dice que no haya ninguno: no se ha podido contar", async () => {
+    montar("sda", { ...SIN_ADMITIDOS, negocio_enlazado: null, negocio_del_organo: null, sin_organo: true });
+
+    expect(await screen.findByText(/^Su órgano no está identificado/)).toBeInTheDocument();
+    expect(screen.queryByText(/No hay aquí ninguno/)).not.toBeInTheDocument();
+  });
+
   it("un marco que aún se licita enseña la duración publicada, no «sin dato»", async () => {
     montar("marco", {
       ...SIN_ADMITIDOS,

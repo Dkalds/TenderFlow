@@ -106,7 +106,10 @@ _UNIVERSO_OPORTUNIDADES = "Oportunidades de tu organización sobre expedientes d
 
 AMBITO_ABIERTAS = AmbitoCifra(
     universo=_UNIVERSO_LICITACIONES,
-    ventana="Plazo de ofertas abierto hoy y expediente no cerrado.",
+    ventana=(
+        "Plazo de ofertas abierto hoy y expediente no cerrado, o sistema dinámico en el que "
+        "todavía se puede entrar."
+    ),
 )
 AMBITO_ULTIMA_PUBLICACION = AmbitoCifra(
     universo=_UNIVERSO_LICITACIONES,

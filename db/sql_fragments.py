@@ -242,13 +242,23 @@ def universo_organos_sql(alias: str = "l") -> str:
 
 
 def abierta_hoy_sql(alias: str = "l") -> str:
-    """Plazo de ofertas abierto hoy: estado no terminal y fecha límite no pasada.
+    """Se puede entrar hoy: estado no terminal y fecha límite no pasada, o un SDA que sigue vivo.
 
-    Sin la fecha, «abierta» contaría expedientes de 2019 que nadie cerró.
+    Sin la fecha, «abierta» contaría expedientes de 2019 que nadie cerró. Sin los SDA
+    (:data:`SDA_VIVOS_SQL`), un número menor que el de la lista que abre.
     """
+    hoy = "to_char(now() AT TIME ZONE 'Europe/Madrid', 'YYYY-MM-DD')"
     return (
-        f"({abierta_sql(f'{alias}.estado')} "
-        f"AND substr({alias}.fecha_limite, 1, 10) >= to_char(CURRENT_DATE, 'YYYY-MM-DD'))"
+        f"(({abierta_sql(f'{alias}.estado')} AND substr({alias}.fecha_limite, 1, 10) >= {hoy}) "
+        f"OR {alias}.id_externo IN ({SDA_VIVOS_SQL.replace('%s', hoy)}))"
+    )
+
+
+def admite_empresas_sql(alias: str = "l") -> str:
+    """Es un SDA en el que hoy se entra, diga lo que diga su estado o su fecha límite."""
+    return (
+        f"(({alias}.sistema_contratacion = 'sda' AND {alias}.fuente <> 'ted' "
+        f"AND {abierta_hoy_sql(alias)}) IS TRUE)"
     )
 
 
@@ -358,6 +368,60 @@ ORIGENES_FECHA_FIN: tuple[str, ...] = (
 def fecha_fin_origen_sql() -> str:
     """Accessor de :data:`FECHA_FIN_ORIGEN_SQL`, simétrico a :func:`fecha_fin_sql`."""
     return FECHA_FIN_ORIGEN_SQL
+
+
+# Lo que dice que un SDA aún no admite empresas (anuncio previo, consulta) o que ya no las
+# admite. ``ADJ`` no está: es como se publican las primeras admitidas, y se entra después.
+_SDA_SIN_ENTRADA_SQL = ", ".join(
+    f"'{estado}'" for estado in (*ESTADOS_CERRADOS, *ESTADOS_PRE_LICITACION) if estado != "ADJ"
+)
+
+#: Los ``id_externo`` de los SDA que duran al menos hasta un día (su único marcador).
+#:
+#: En un SDA se entra mientras dura (LCSP, art. 224), así que ni la fecha de la primera fase
+#: ni las primeras empresas admitidas lo cierran. Sin fecha de fin publicada, la duración se
+#: cuenta desde el inicio o, si falta, desde la publicación: el sistema empieza después, y la
+#: cuenta se queda corta en vez de darlo por vivo de más. Sin ninguna de las dos no sale.
+#:
+#: TED queda fuera: su aviso no distingue el sistema de un contrato específico suyo, y trae
+#: su propio plazo de solicitudes en ``fecha_limite``.
+SDA_VIVOS_SQL = f"""
+SELECT l.id_externo FROM licitaciones l
+CROSS JOIN LATERAL (SELECT l.fecha_publicacion AS fecha_adjudicacion) a
+WHERE l.sistema_contratacion = 'sda' AND l.fuente <> 'ted'
+  AND (l.estado IS NULL OR l.estado NOT IN ({_SDA_SIN_ENTRADA_SQL}))
+  AND {FECHA_FIN_SQL} >= %s
+"""
+
+
+def en_plazo_sql(
+    alias: str = "l", *, solo_abiertas: bool = True, tipada: bool | None = None
+) -> str:
+    """:func:`abierta_hoy_sql` para filtrar la tabla, con el día en sus dos marcadores.
+
+    El array lo calcula una initplan y se busca por la clave primaria: con un ``IN`` dentro
+    del ``OR``, Postgres leería la tabla entera.
+    """
+    limite = columna_nucleo_sql("fecha_limite", alias, tipada=tipada)
+    con_plazo = f"{fecha_valida_sql('fecha_limite', alias, tipada=tipada)} AND {limite} >= %s"
+    if solo_abiertas:
+        con_plazo = f"{abierta_sql(f'{alias}.estado')} AND {con_plazo}"
+    return f"(({con_plazo}) OR {alias}.id_externo = ANY(ARRAY({SDA_VIVOS_SQL})))"
+
+
+def cierre_sql(alias: str = "l") -> str:
+    """Hasta cuándo se puede entrar en lo que da :func:`en_plazo_sql`, con los mismos marcadores.
+
+    Es su fecha límite, salvo en el SDA que sigue vivo el día en que pasa: la suya, si tenía,
+    era la de la primera fase. Ese cierra cuando acaba, y sin fin publicado es ``NULL``.
+    """
+    limite, fin = f"{alias}.fecha_limite", f"substr({alias}.fecha_fin, 1, 10)"
+    dia = f"COALESCE(substr({limite}, 1, 10), '')"
+    # Muchos órganos ponen de plazo el propio fin, y el plazo trae además la hora.
+    return (
+        f"(CASE WHEN {alias}.id_externo = ANY(ARRAY({SDA_VIVOS_SQL})) AND {dia} <= %s "
+        f"AND ({fin} IS NULL OR {fin} > {dia}) THEN {fin} ELSE {limite} END)"
+    )
 
 
 def fecha_referencia_abierta_sql(alias: str = "l") -> str:

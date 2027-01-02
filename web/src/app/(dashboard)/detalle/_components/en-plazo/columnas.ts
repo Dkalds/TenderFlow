@@ -2,6 +2,7 @@ import { ENTRADA } from "../../_lib/en-plazo/catalogo";
 import { DE_ENTRADA } from "../../_lib/en-plazo/entrada";
 import type { Estado } from "../../_lib/en-plazo/estado";
 import type { Columna } from "../../_lib/en-plazo/filtros";
+import { DE_MARCOS } from "../../_lib/en-plazo/vistas";
 
 /**
  * Las casillas y «Licitación» se quedan a la vista al desplazar la tabla de lado. Solo
@@ -33,13 +34,16 @@ export const ANCHO_MINIMO =
 /**
  * Las que en una tableta (`max-lg`) no caben: con las cinco de entrada, la que ordena quedaba
  * fuera. Se quedan tantas como con la ficha al lado: las que ordenan, por su prioridad, y detrás
- * las de la ficha. Elegidas a mano salen todas.
+ * las de la ficha. Con las del atajo «Marcos y SDA», más anchas, la primera que ordena y las
+ * suyas: con las dos de basados, el cierre se cortaba. Elegidas a mano salen todas.
  */
 export function noCaben({ plazo, columnas, orden }: Estado): readonly Columna[] {
-  const { columnas: deEntrada, conFicha } = DE_ENTRADA[plazo];
-  if (columnas.join() !== deEntrada.join()) return [];
+  const puestas = (fijas: readonly Columna[]) => fijas.join() === columnas.join();
+  const deMarcos = DE_MARCOS.columnas.some(puestas);
+  if (!deMarcos && !puestas(DE_ENTRADA[plazo].columnas)) return [];
+  const primero = deMarcos ? DE_MARCOS.enTableta : DE_ENTRADA[plazo].conFicha;
   const ordenan = orden.flatMap(({ por }) => columnas.filter((c) => c === por));
-  const caben = [...new Set([...ordenan, ...conFicha])].slice(0, conFicha.length);
+  const caben = [...new Set([...(deMarcos ? ordenan.slice(0, 1) : ordenan), ...primero])].slice(0, primero.length);
   return columnas.filter((c) => !caben.includes(c));
 }
 

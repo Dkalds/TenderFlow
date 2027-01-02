@@ -132,7 +132,7 @@ class ResumenMixin:
         *,
         desde_iso: str,
         sample_limit: int,
-        cierre_desde_iso: str | None = None,
+        en_plazo_iso: str | None = None,
     ) -> tuple[int, list[NovedadFila]]:
         """(total, muestra) de licitaciones publicadas después de ``desde_iso``.
 
@@ -140,20 +140,18 @@ class ResumenMixin:
         serían diez cualesquiera, y no las mismas entre llamadas.
 
         ``filters`` acota al ámbito con el mismo ``WHERE`` que el resto de
-        agregados; sin él cuenta el mercado entero. ``cierre_desde_iso`` deja
-        solo las que cierran ese día o después, con el universo de
+        agregados; sin él cuenta el mercado entero. ``en_plazo_iso`` deja solo
+        las que están en plazo ese día, con el universo de
         :meth:`vencimientos_kpis`: son parte de las que cuenta su ``en_plazo``.
         """
-        filtro, params = _build_where(filters or LicitacionesFilters(), presentacion=True)
+        filtro, params = _build_where(
+            filters or LicitacionesFilters(), presentacion=True, en_plazo=en_plazo_iso
+        )
         guard = iso_guard("fecha_publicacion")
         where = f"{filtro} AND {guard} AND fecha_publicacion > %s"
         params.append(desde_iso)
-        if cierre_desde_iso is not None:
-            where += (
-                f" AND {iso_guard('fecha_limite')} AND fecha_limite >= %s"
-                f" AND {universo_producto_sql('licitaciones')}"
-            )
-            params.append(cierre_desde_iso)
+        if en_plazo_iso is not None:
+            where += f" AND {universo_producto_sql('licitaciones')}"
         with connect_read() as c:
             row = c.execute(f"SELECT COUNT(*) FROM licitaciones WHERE {where}", params).fetchone()
             count = int(row[0]) if row and row[0] is not None else 0

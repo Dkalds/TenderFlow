@@ -456,7 +456,11 @@ def test_la_ficha_y_el_resumen_cuentan_lo_que_ensena_el_producto(e: Equipo) -> N
 def test_un_organo_dice_lo_mismo_en_la_lista_de_todos_que_en_seguidos(
     e: Equipo, corpus: Corpus
 ) -> None:
+    # Un sistema dinámico adjudicado que sigue vivo también está abierto.
+    sda = {"estado": "ADJ", "sistema_contratacion": "sda", "fecha_fin": _dentro_de(900)}
+    _lic("SDA-VIVO", _ECONOMIA, **sda)
     [fila] = e.viewer.pedir("GET", "/resumen")["filas"]
+    assert fila["abiertas"] == 3
     todos = listar_organos(
         OrganosFilters(organo_q="ayuntamiento de madrid"),
         orden="nombre",
@@ -467,7 +471,7 @@ def test_un_organo_dice_lo_mismo_en_la_lista_de_todos_que_en_seguidos(
 
     assert {o.organo for o in todos} >= {_ECONOMIA, _INFORMATICA}
     suyos = [o for o in todos if o.organo in (_ECONOMIA, _INFORMATICA)]
-    assert sum(o.abiertas for o in suyos) == fila["abiertas"] > 0
+    assert sum(o.abiertas for o in suyos) == fila["abiertas"]
     assert sum(o.vencen for o in suyos) == fila["vencen"] > 0
 
 

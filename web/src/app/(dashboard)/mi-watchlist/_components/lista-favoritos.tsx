@@ -26,7 +26,7 @@ import { estaCerrada } from "@/lib/estados";
 import { toast } from "@/lib/toast";
 import { cn, formatNumber, truncate } from "@/lib/utils";
 import { useAccionesResultado } from "../_hooks/use-acciones-resultado";
-import { porPlazo } from "../_hooks/watchlist-matches";
+import { comoAbierta, porPlazo } from "../_hooks/watchlist-matches";
 import { CabeceraLista, type OrdenLista } from "./cabecera-lista";
 import { enfocarVecina, FilaLicitacion } from "./fila-licitacion";
 import { NotaFavorito } from "./nota-favorito";
@@ -60,7 +60,7 @@ export function ListaFavoritos({
   const [orden, setOrden] = React.useState<OrdenLista>("plazo");
   // La API los da por fecha de marcado, los últimos primero.
   const filas = React.useMemo(
-    () => (orden === "plazo" ? [...items].sort((a, b) => porPlazo(a, b)) : items),
+    () => (orden === "plazo" ? [...items].sort((a, b) => porPlazo(comoAbierta(a), comoAbierta(b))) : items),
     [items, orden],
   );
   // Una nota abierta a la vez: dos editores abiertos son dos borradores que
@@ -89,16 +89,17 @@ export function ListaFavoritos({
       <ul ref={lista} className={cn(SUPERFICIE_PANEL, "divide-divider divide-y")}>
         {filas.map((item, indice) => {
           const titulo = item.titulo ?? item.id_externo;
-          const plazo = plazoVisual(item.fecha_limite);
+          const licitacion = comoAbierta(item);
+          const plazo = plazoVisual(licitacion.fecha_limite);
           // Sin título, el expediente ya no está en la base; en evaluación y sin fecha, el plazo ha acabado.
           const admiteOferta =
             item.titulo != null &&
-            !estaCerrada(item.estado) &&
-            (plazo ? plazo.banda !== "pasado" : item.estado !== "EV");
+            !estaCerrada(licitacion.estado) &&
+            (plazo ? plazo.banda !== "pasado" : licitacion.estado !== "EV");
           return (
             <FilaLicitacion
               key={item.id_externo}
-              licitacion={item}
+              licitacion={licitacion}
               estado={item.estado && <StatusBadge value={item.estado} kind="estado" />}
               acciones={
                 <>

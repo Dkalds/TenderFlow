@@ -226,7 +226,7 @@ vigila.
 
 | Evento | Cuándo sale | Campos que siempre trae |
 |---|---|---|
-| `licitacion.cambiada` | Cambia estado, importe, plazo, fin, duración, CPV o URL de un expediente que sigue el equipo: un favorito compartido con la organización o una oportunidad abierta. Lo que solo es favorito privado de alguien no sale al equipo. | `id_externo`, `changed_fields`, `valores` (`{campo: {antes, despues}}`), `history_id`, `subtipo`, `aviso_titulo` |
+| `licitacion.cambiada` | Cambia estado, importe, plazo, fin, duración, CPV o URL de un expediente que sigue el equipo: un favorito compartido con la organización o una oportunidad abierta. Lo que solo es favorito privado de alguien no sale al equipo. | `id_externo`, `changed_fields`, `valores` (`{campo: {antes, despues}}`, menos en `basado_nuevo`), `history_id`, `subtipo`, `aviso_titulo` |
 | `licitacion.documento_nuevo` | Aparece un adjunto nuevo en un expediente que sigue el equipo, con el mismo criterio que `licitacion.cambiada`. El mismo pliego con el token de la URL rotado **no** cuenta (identidad por `source_hash`). | `id_externo`, `documento_id`, `tipo` (`legal`, `technical`, `additional`), `filename` |
 | `competidor.adjudicacion_en_mi_segmento` | Una empresa que alguien vigila y comparte con la organización gana en un órgano de una de las cuentas de la organización, o en un CPV (4 dígitos) donde tiene oportunidades abiertas. Uno por organización, empresa y expediente; si solo se vigila en privado, no sale al equipo. Con `motivo=cuenta`, `referencia` es el nombre de la cuenta. | `id_externo`, `empresa_id`, `empresa`, `motivo` (`cuenta` u `oportunidad_abierta`), `referencia` |
 | `cuenta.publicacion_nueva` | Entra en el corpus un expediente de cualquiera de los órganos de una cuenta objetivo de la organización. | `id_externo`, `organo`, `cuenta_id`, `cuenta_nombre` |
@@ -250,10 +250,16 @@ en una cuenta no avisa de todo lo que publique en PSCP.
 **`subtipo` y `aviso_titulo`.** Los avisos de `licitacion.*` traen el nombre
 de lo que pasó, calculado por `services/avisos.py`: `subtipo` es uno de
 `anulado`, `desierto`, `plazo_ampliado`, `plazo_acortado`,
-`importe_corregido`, `adjudicado`, `documento_nuevo` o `cambio` (el
-genérico, cuando el cambio no encaja en ninguno), y `aviso_titulo` es el
+`importe_corregido`, `adjudicado`, `documento_nuevo`, `basado_nuevo` o `cambio`
+(el genérico, cuando el cambio no encaja en ninguno), y `aviso_titulo` es el
 titular legible («Plazo ampliado al 12/10/2026»). Son campos **añadidos**: el
 resto del payload de `licitacion.cambiada` no cambia de forma.
+
+**`basado_nuevo`.** Ha aparecido un contrato basado que su fuente enlaza con un
+acuerdo marco o un sistema dinámico que sigue el equipo. Sale como
+`licitacion.cambiada` del marco, con `changed_fields: ["contrato_basado"]`,
+`history_id` nulo y un campo más, `basado_id`, que es el expediente nuevo. No trae
+`valores`: en el marco no ha cambiado ningún dato.
 
 **`seguidores`.** El despachador usa a quién avisa la campana (`user_id`,
 `organization_id` y, en los favoritos antiguos, una clave opaca derivada del

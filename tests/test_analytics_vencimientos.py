@@ -95,6 +95,8 @@ def repo(monkeypatch) -> MagicMock:
         "resto_mes": 9,
         "tras_ventana": 3,
         "en_plazo": 12,
+        "abiertas_tras_ventana": 5,
+        "abiertas": 15,
     }
     monkeypatch.setattr(v_mod, "_repo", doble)
     return doble

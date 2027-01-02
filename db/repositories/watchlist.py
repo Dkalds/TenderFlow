@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, TypedDict
 
 from db.database import connect, connect_read
 from db.repositories.base import ColaDeCorreo, rows_to_dicts, typed_rows
+from db.sql_fragments import admite_empresas_sql
 from observability.logging import get_logger
 
 if TYPE_CHECKING:
@@ -565,7 +566,7 @@ class WatchlistRepository:
             "       CASE WHEN wi.user_id = %s OR (wi.user_id IS NULL "
             "       AND wi.user_key = clave_legada_de_usuario(%s)) THEN wi.nota END AS nota, "
             "       l.titulo, l.organo_contratacion, l.importe, l.estado, l.fecha_publicacion, "
-            "       l.fecha_limite "
+            f"       l.fecha_limite, {admite_empresas_sql()} AS admite_empresas "
             "FROM watchlist_items wi "
             "LEFT JOIN licitaciones l ON l.id_externo = wi.id_externo "
             + self._ITEMS_SCOPE_WHERE

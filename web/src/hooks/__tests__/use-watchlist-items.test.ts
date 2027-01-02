@@ -37,6 +37,7 @@ const item = (id: number): WatchlistItem => ({
   estado: "PUB",
   fecha_publicacion: `2024-01-0${id}`,
   fecha_limite: null,
+  admite_empresas: false,
 });
 const ITEMS = [item(1), item(2)];
 

@@ -19,7 +19,7 @@ import { registrarEvento } from "@/lib/analytics";
 import { estaCerrada } from "@/lib/estados";
 import { daysLeft, formatNumber } from "@/lib/utils";
 import { useDesdeUltimaVisita } from "../_hooks/use-desde-ultima-visita";
-import { porPlazo } from "../_hooks/watchlist-matches";
+import { comoAbierta, porPlazo } from "../_hooks/watchlist-matches";
 import { cuantosCambios, deQuienSon, puntoDe } from "../_lib/vigilancia";
 import { type Cambio, CambiosFavoritos } from "./cambios-favoritos";
 import { BandaFaro } from "./faro/banda-faro";
@@ -97,7 +97,8 @@ export function FavoritosPanel() {
   const cambiadas = new Set(cambios.map(({ licitacion_id: id }) => id));
   // En el faro, lo que sigue a tiempo: lo vencido o adjudicado ya no se acerca a nada.
   const vivas = (items ?? [])
-    .filter((item) => (daysLeft(item.fecha_limite) ?? -1) >= 0 && !estaCerrada(item.estado))
+    .map(comoAbierta)
+    .filter((item) => item.admite_empresas || ((daysLeft(item.fecha_limite) ?? -1) >= 0 && !estaCerrada(item.estado)))
     .sort((a, b) => porPlazo(a, b));
 
   return (

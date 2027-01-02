@@ -68,6 +68,7 @@ const favorito = (over: Record<string, unknown> = {}) => ({
   importe: 1000,
   estado: "PUB",
   fecha_publicacion: "2026-09-01",
+  admite_empresas: false,
   ...over,
 });
 
@@ -290,6 +291,26 @@ describe("Lista de favoritos", () => {
       "href",
       "/oportunidades/7",
     );
+  });
+
+  it("un sistema dinámico en el que aún se entra no está vencido ni cerrado, y se abre como oportunidad", () => {
+    const sda = { ...queVence("SDA de nube", -60, "ADJ"), admite_empresas: true };
+    pintar(queVence("Vencida", -3), sda, queVence("Cercana", 2), {
+      ...queVence("SDA en primera fase", 9, "ADJ"),
+      admite_empresas: true,
+    });
+
+    // Detrás de lo que cierra y delante de lo vencido; con la primera fase abierta, con su plazo.
+    expect(titulos()).toEqual(["Cercana", "SDA en primera fase", "SDA de nube", "Vencida"]);
+    const fila = within(lista().getByRole("link", { name: "SDA de nube" }).closest("li")!);
+    expect(fila.getByText("Admite empresas")).toBeInTheDocument();
+    expect(fila.queryByText(/^Venció/)).toBeNull();
+    // Su estado es el que publicó la fuente.
+    expect(fila.getByText("Adjudicada")).toBeInTheDocument();
+    pulsar("Abrir oportunidad: SDA de nube");
+    expect(abrir).toHaveBeenCalledWith(sda);
+    const enElFaro = screen.getAllByRole("button", { hidden: true }).filter((boton) => boton.tabIndex === -1);
+    expect(enElFaro).toHaveLength(3);
   });
 
   it("hasta saber cuáles están en juego no ofrece abrirlas otra vez", () => {

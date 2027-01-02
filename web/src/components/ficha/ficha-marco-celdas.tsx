@@ -7,6 +7,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { Fact } from "@/components/console/panel";
 import { FechaFinOrigenBadge } from "@/components/pursuits/fecha-fin-origen-badge";
 import type { MarcoDeLicitacion } from "@/lib/api-types";
@@ -85,6 +86,39 @@ export function ListaDeAdmitidos({ marco }: { marco: MarcoDeLicitacion }) {
       {total > admitidos.length ? (
         <p className="text-muted-foreground mt-1">
           Y {contar(total - admitidos.length, "empresa más", "empresas más")}, por orden alfabético.
+        </p>
+      ) : null}
+    </details>
+  );
+}
+
+/** Unos contratos con enlace a su ficha, plegados; si no están todos, dice cuántos son. */
+export function ListaDeContratos({
+  resumen,
+  contratos,
+  total,
+}: {
+  resumen: string;
+  contratos: readonly { id: string; titulo: string; detalle: readonly (string | null | undefined)[] }[];
+  total: number | null | undefined;
+}) {
+  if (contratos.length === 0) return null;
+  return (
+    <details className="text-tf-meta mt-2">
+      <summary className={DESPLEGABLE}>{resumen}</summary>
+      <ul className="divide-divider mt-1 divide-y">
+        {contratos.map(({ id, titulo, detalle }) => (
+          <li key={id} className="py-2">
+            <EnlaceFicha idExterno={id} className="text-tf-body hover:text-primary font-medium text-pretty">
+              {titulo}
+            </EnlaceFicha>
+            <p className="text-muted-foreground text-pretty">{detalle.filter(Boolean).join(" · ")}</p>
+          </li>
+        ))}
+      </ul>
+      {total != null && total > contratos.length ? (
+        <p className="text-muted-foreground mt-1">
+          Son los {formatNumber(contratos.length)} más recientes de {formatNumber(total)}.
         </p>
       ) : null}
     </details>

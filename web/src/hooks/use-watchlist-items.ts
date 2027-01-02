@@ -42,6 +42,7 @@ function buildOptimisticItem(idExterno: string): WatchlistItem {
     estado: null,
     fecha_publicacion: null,
     fecha_limite: null,
+    admite_empresas: false,
     // Con su nota y sin esperar a la lista, si se acababa de quitar.
     ...quitados.get(idExterno),
     id: -Date.now(),

@@ -6,8 +6,9 @@
  * nada, ADR-014).
  *
  * En un marco o un SDA: cuántas empresas están admitidas, si la tuya es una de
- * ellas, hasta cuándo está vivo —la misma fecha que en Renovaciones— y los
- * contratos basados que lo citan.
+ * ellas, hasta cuándo está vivo —la misma fecha que en Renovaciones—, los
+ * contratos basados que lo citan y, aparte, los que ha adjudicado su órgano sin
+ * que la fuente diga de cuál de sus marcos salen.
  *
  * En un contrato basado: los admitidos de su marco, que son los que compiten.
  * Solo si la fuente publica cuál es su marco y ese marco está aquí; si no, van
@@ -21,8 +22,8 @@ import * as React from "react";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import {
   Admitidos,
-  DESPLEGABLE,
   ListaDeAdmitidos,
+  ListaDeContratos,
   NOTA,
   REJILLA,
   SinDato,
@@ -32,14 +33,20 @@ import {
 } from "@/components/ficha/ficha-marco-celdas";
 import { Fact, PanelError, PanelLoading, PanelTitle, SectionTitle } from "@/components/console/panel";
 import { useMarco } from "@/hooks/use-licitacion";
-import type { MarcoDeLicitacion } from "@/lib/api-types";
+import type { MarcoDeLicitacion, Schemas } from "@/lib/api-types";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { ETIQUETA_SISTEMA, esMarco, sistemaRotulado, type SistemaRotulado } from "@/lib/sistema-contratacion";
-import { formatCurrency, formatDate, formatNumber } from "@/lib/utils";
+import { formatCurrency, formatDate } from "@/lib/utils";
 
 /** «acuerdo marco» o «sistema dinámico», para hablar del marco de cualquiera de los cuatro. */
 function nombreCorto(sistema: SistemaRotulado): string {
   return sistema === "sda" || sistema === "basado_sda" ? "sistema dinámico" : "acuerdo marco";
+}
+
+/** «1.200.000 € en 4 contratos»; sin ningún importe publicado, solo cuántos. */
+function adjudicado({ contratos, importe }: Schemas["NegocioDelMarco"]): string {
+  const cuantos = contar(contratos, "contrato", "contratos");
+  return importe == null ? `${cuantos}, sin importe publicado` : `${formatCurrency(importe)} en ${cuantos}`;
 }
 
 /** En el panel lateral el título es un rótulo de sección, como el de sus vecinos. */
@@ -105,8 +112,15 @@ function Bloque({
 
 function Marco({ marco, sistema }: { marco: MarcoDeLicitacion; sistema: SistemaRotulado }) {
   const basados = marco.basados ?? [];
+  const { negocio_enlazado: enlazado, negocio_del_organo: delOrgano } = marco;
+  const enPlural = sistema === "sda" ? "sistemas dinámicos" : "acuerdos marco";
   return (
     <>
+      {marco.admite_empresas ? (
+        <p className="text-tf-body mb-3 text-pretty">
+          Admite empresas nuevas mientras dure, aunque pase la fecha límite de la primera fase.
+        </p>
+      ) : null}
       <div className={REJILLA}>
         <Admitidos marco={marco} label="Empresas admitidas" esSda={sistema === "sda"} />
         <TuOrganizacion marco={marco} />
@@ -117,7 +131,10 @@ function Marco({ marco, sistema }: { marco: MarcoDeLicitacion; sistema: SistemaR
             marco.basados_total != null ? (
               <>
                 <span className="tf-tnum">{contar(marco.basados_total, "contrato lo cita", "contratos lo citan")}</span>
-                <span className={NOTA}>Solo los que su fuente enlaza con el {nombreCorto(sistema)}.</span>
+                <span className={NOTA}>
+                  {enlazado ? `Adjudicado en 12 meses: ${adjudicado(enlazado)}. ` : null}
+                  Solo los que su fuente enlaza con el {nombreCorto(sistema)}.
+                </span>
               </>
             ) : (
               <SinDato>
@@ -127,41 +144,53 @@ function Marco({ marco, sistema }: { marco: MarcoDeLicitacion; sistema: SistemaR
             )
           }
         />
+        <Fact
+          label={`Contratos basados en ${enPlural} de este órgano, en 12 meses`}
+          value={
+            delOrgano ? (
+              <>
+                <span className="tf-tnum">{adjudicado(delOrgano)}</span>
+                <span className={NOTA}>
+                  La fuente no dice si salen de este {nombreCorto(sistema)} o de otro del mismo órgano. Los de otros
+                  órganos no se cuentan.
+                </span>
+              </>
+            ) : (
+              <SinDato>
+                {marco.sin_organo
+                  ? "Su órgano no está identificado, así que no se han podido contar."
+                  : "No hay aquí ninguno adjudicado en ese tiempo."}
+              </SinDato>
+            )
+          }
+        />
       </div>
       <ListaDeAdmitidos marco={marco} />
-      {marco.basados_total != null && basados.length > 0 ? (
-        <details className="text-tf-meta mt-2">
-          <summary className={DESPLEGABLE}>
-            Ver {marco.basados_total === 1 ? "el contrato basado" : "los contratos basados"}
-          </summary>
-          <ul className="divide-divider mt-1 divide-y">
-            {basados.map((basado) => (
-              <li key={basado.licitacion_id} className="py-2">
-                <EnlaceFicha
-                  idExterno={basado.licitacion_id}
-                  className="text-tf-body hover:text-primary font-medium text-pretty"
-                >
-                  {basado.titulo}
-                </EnlaceFicha>
-                <p className="text-muted-foreground text-pretty">
-                  {[
-                    basado.organo_contratacion,
-                    basado.importe != null ? formatCurrency(basado.importe) : null,
-                    basado.fecha_publicacion ? `publicado el ${formatDate(basado.fecha_publicacion)}` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              </li>
-            ))}
-          </ul>
-          {marco.basados_total > basados.length ? (
-            <p className="text-muted-foreground mt-1">
-              Son los {formatNumber(basados.length)} más recientes de {formatNumber(marco.basados_total)}.
-            </p>
-          ) : null}
-        </details>
-      ) : null}
+      <ListaDeContratos
+        resumen={`Ver ${marco.basados_total === 1 ? "el contrato basado" : "los contratos basados"}`}
+        total={marco.basados_total}
+        contratos={basados.map((basado) => ({
+          id: basado.licitacion_id,
+          titulo: basado.titulo,
+          detalle: [
+            basado.organo_contratacion,
+            basado.importe != null ? formatCurrency(basado.importe) : null,
+            basado.fecha_publicacion ? `publicado el ${formatDate(basado.fecha_publicacion)}` : null,
+          ],
+        }))}
+      />
+      <ListaDeContratos
+        resumen={`Ver los últimos basados en ${enPlural} de este órgano`}
+        total={delOrgano?.contratos}
+        contratos={(marco.ultimos_del_organo ?? []).map((basado) => ({
+          id: basado.licitacion_id,
+          titulo: basado.titulo,
+          detalle: [
+            basado.importe_adjudicado != null ? formatCurrency(basado.importe_adjudicado) : "Sin importe",
+            `adjudicado el ${formatDate(basado.fecha_adjudicacion)}`,
+          ],
+        }))}
+      />
     </>
   );
 }

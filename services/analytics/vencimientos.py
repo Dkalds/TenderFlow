@@ -78,6 +78,13 @@ class VencimientosKpis(BaseModel):
         default=0, description="Cierres de hoy al último día del mes en curso, ambos incluidos."
     )
     en_plazo: int = Field(default=0, description="Cierres de hoy en adelante, sin límite.")
+    abiertas: int = Field(
+        default=0,
+        description=(
+            "Las que enseña `/licitaciones/en-plazo`: las de `en_plazo` y los sistemas dinámicos "
+            "que siguen vivos, que no están en `dias`."
+        ),
+    )
 
 
 class VencimientosTramo(BaseModel):
@@ -111,6 +118,10 @@ class VencimientosResult(BaseModel):
     )
     despues: int = Field(
         default=0, description="Cierres posteriores a `hasta` que aún no han llegado."
+    )
+    abiertas_despues: int = Field(
+        default=0,
+        description="Las de `kpis.abiertas` que acaban después de `hasta`.",
     )
     kpis: VencimientosKpis
 
@@ -218,12 +229,14 @@ def get_vencimientos(
         dia_pico=dia_pico(dias),
         tramo_pico=tramo_pico(dias),
         despues=kpis["tras_ventana"],
+        abiertas_despues=kpis["abiertas_tras_ventana"],
         kpis=VencimientosKpis(
             hoy=hoy_iso,
             vencen_hoy=kpis["hoy"],
             vencen_7d=kpis["proximos_7d"],
             vencen_resto_mes=kpis["resto_mes"],
             en_plazo=kpis["en_plazo"],
+            abiertas=kpis["abiertas"],
         ),
     )
     log.info("analytics_vencimientos_done", dias=len(dias), total=result.total)

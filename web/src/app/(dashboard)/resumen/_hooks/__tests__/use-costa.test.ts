@@ -23,11 +23,12 @@ const LICITACIONES = "/api/v1/licitaciones/cursor";
 
 const FALLO = respuesta(500, { detail: "boom" });
 
-const cierres = (en_plazo = 183): Schemas["VencimientosResult"] => ({
+const cierres = (abiertas = 183): Schemas["VencimientosResult"] => ({
   desde: "2026-12-31",
   hasta: "2027-01-29",
   total: 40,
-  despues: 63,
+  despues: 61,
+  abiertas_despues: 63,
   dias: [
     { fecha: "2026-12-31", count: 4, importe: 0 },
     { fecha: "2027-01-08", count: 12, importe: 0 },
@@ -35,7 +36,7 @@ const cierres = (en_plazo = 183): Schemas["VencimientosResult"] => ({
   dia_pico: { fecha: "2027-01-08", count: 12, importe: 0 },
   tramo_pico: { desde: "2027-01-08", hasta: "2027-01-12", count: 21 },
   // Las tres distintas: el titular solo habla de las de hoy.
-  kpis: { hoy: "2026-12-31", en_plazo, vencen_hoy: 4, vencen_7d: 9, vencen_resto_mes: 6 },
+  kpis: { hoy: "2026-12-31", en_plazo: 180, abiertas, vencen_hoy: 4, vencen_7d: 9, vencen_resto_mes: 6 },
 });
 
 const agenda = (...items: Partial<PipelineAgendaItem>[]) => ({
@@ -183,10 +184,11 @@ describe("«Para ti» no sale del ámbito", () => {
 
 describe("con pocas en plazo cada una lleva su nombre", () => {
   it.each([1, 12])("con %i se piden todas y no se marca el tramo con más cierres", async (enPlazo) => {
-    const { result, peticiones } = montar({ [CIERRES]: cierres(enPlazo) });
+    const items = Array.from({ length: enPlazo }, (_, i) => ({ ...OTRA, id_externo: `OTRA-${i}` }));
+    const { result, peticiones } = montar({ [CIERRES]: cierres(enPlazo), [LICITACIONES]: { items } });
     await listo(result);
     expect(result.current.sonPocas).toBe(true);
-    expect(marcas(result.current, "otra")).toEqual(["OTRA"]);
+    expect(marcas(result.current, "otra")).toEqual(items.map(({ id_externo }) => id_externo));
     expect(result.current.tramo).toBeNull();
     const [[, query]] = peticiones(LICITACIONES).map(partida);
     expect(query).toMatchObject({ cierre_desde: "2026-12-31", limit: "12" });
@@ -201,9 +203,17 @@ describe("con pocas en plazo cada una lleva su nombre", () => {
     expect(peticiones(LICITACIONES)).toEqual([]);
   });
 
+  it("si falta alguna no cree que estén todas: un sistema dinámico en plazo no es un cierre", async () => {
+    const { result } = montar({ [CIERRES]: cierres(2), [LICITACIONES]: { items: [OTRA] } });
+    await listo(result);
+    expect(result.current.sonPocas).toBe(false);
+    expect(marcas(result.current, "otra")).toEqual([]);
+    expect(result.current.tramo).toMatchObject({ de: 8, a: 12 });
+  });
+
   it("el mapa las espera: al llegar después, sus nombres moverían los demás", async () => {
     const lista = retenida({ items: [OTRA] });
-    const { result } = montar({ [CIERRES]: cierres(12), [AGENDA]: agenda(TUYA), [LICITACIONES]: lista.promesa });
+    const { result } = montar({ [CIERRES]: cierres(1), [AGENDA]: agenda(TUYA), [LICITACIONES]: lista.promesa });
     await waitFor(() => expect(comoVan(result.current)).toEqual(ABIERTAS));
     expect(result.current.titular).not.toBeNull();
     expect(result.current.mapaListo).toBe(false);
@@ -214,7 +224,7 @@ describe("con pocas en plazo cada una lleva su nombre", () => {
   });
 
   it("si fallan sus nombres se queda en puntos, con el tramo por elegir, y reintentar los trae", async () => {
-    const { result, api } = montar({ [CIERRES]: cierres(12), [LICITACIONES]: FALLO });
+    const { result, api } = montar({ [CIERRES]: cierres(1), [LICITACIONES]: FALLO });
     await listo(result);
     expect(result.current.sonPocas).toBe(false);
     expect(result.current.tramo).toMatchObject({ de: 8, a: 12 });
@@ -338,7 +348,7 @@ describe("lo tuyo, con un filtro que la agenda no aplica", () => {
     ["de un expediente ya cerrado", { banda: "plazo_pasado", expediente_cerrado: true }],
   ])("la ficha de su día no llama tuya a una %s, y el mapa tampoco la recomienda", async (_caso, cambios) => {
     const { result } = montar({
-      [CIERRES]: cierres(12),
+      [CIERRES]: cierres(1),
       [AGENDA]: agenda({ ...TUYA, ...cambios }),
       [LICITACIONES]: { items: [{ id_externo: TUYA.licitacion_id, titulo: "ERP", fecha_limite: TUYA.due_date }] },
     });

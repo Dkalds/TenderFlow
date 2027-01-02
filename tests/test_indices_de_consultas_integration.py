@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
+from datetime import date
 from unittest.mock import MagicMock
 
 import pytest
@@ -67,6 +68,36 @@ def test_una_pagina_publica_recorre_su_indice_ya_ordenada(
     assert indice in obtenido
     assert "Sort" not in obtenido
     assert obtenido.startswith("Nested Loop")
+
+
+def test_lo_que_mueve_un_marco_no_lee_la_tabla_de_licitaciones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Los basados de sus órganos salen de ``idx_lic_basados_organo``, que solo los tiene a ellos."""
+    from db.repositories import marcos
+
+    with connect() as c:
+        espia = MagicMock(wraps=c)
+        monkeypatch.setattr(marcos, "connect_read", lambda: nullcontext(espia))
+        marcos.negocio(["SDA-1", "SDA-2"], desde=date(2026, 1, 1), hasta=date(2026, 12, 31))
+    obtenido = plan(*espia.execute.call_args.args)
+    assert "idx_lic_basados_organo" in obtenido
+    assert "Seq Scan on licitaciones " not in obtenido
+
+
+def test_lo_que_cierra_en_mercado_no_lee_la_tabla_de_licitaciones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Los sistemas dinámicos que siguen abiertos salen de ``idx_lic_sda``."""
+    from db.repositories.aggregates import AggregateRepository, mercado
+
+    with connect() as c:
+        espia = MagicMock(wraps=c)
+        monkeypatch.setattr(mercado, "connect_read", lambda: nullcontext(espia))
+        AggregateRepository().mercado_en_plazo(date(2026, 1, 1), pronto=date(2026, 1, 16))
+    obtenido = plan(*espia.execute.call_args.args)
+    assert "idx_lic_sda" in obtenido
+    assert "Seq Scan on licitaciones " not in obtenido
 
 
 def test_el_indice_de_la_analitica_es_uno_valido_y_lleva_sus_columnas() -> None:

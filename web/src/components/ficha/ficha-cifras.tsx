@@ -7,6 +7,7 @@ import { StatCell, StatStrip } from "@/components/console/panel";
 import { plazoVisual, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
 import { Badge } from "@/components/ui/badge";
 import { useCompetenciaEsperada } from "@/hooks/use-competencia-esperada";
+import { useMarco } from "@/hooks/use-licitacion";
 import { usePrediccionBaja } from "@/hooks/use-prediccion-baja";
 import { usePriceScenarios } from "@/hooks/use-price-scenarios";
 import { adjudicacionesDeCohorte } from "@/lib/cohorte-precio";
@@ -174,6 +175,9 @@ export function FichaCifras({
   onBajas?: () => void;
 }) {
   const plazo = plazoVisual(l.fecha_limite);
+  const { data: marco } = useMarco(l.sistema_contratacion === "sda" ? l.id_externo : null);
+  // En un SDA la fecha límite es la de la primera fase: «Vencida» diría que ya no se puede entrar.
+  const sigueAbierto = marco?.admite_empresas && (!plazo || plazo.banda === "pasado");
 
   const celdas = [
     <StatCell key="importe" label="Importe" value={formatCurrency(l.importe)} hint={pieDeImporte(l)} />,
@@ -187,7 +191,13 @@ export function FichaCifras({
         ) : undefined
       }
       // El color de la rampa nunca va solo: lo acompaña el texto con los días.
-      hint={plazo ? <span className={cn("font-medium", tonoPlazo(plazo))}>{plazo.texto}</span> : undefined}
+      hint={
+        sigueAbierto ? (
+          "Sigue admitiendo empresas"
+        ) : plazo ? (
+          <span className={cn("font-medium", tonoPlazo(plazo))}>{plazo.texto}</span>
+        ) : undefined
+      }
     />,
     <CifraBaja key="baja" licitacionId={l.id_externo} onBajas={onBajas} />,
     <CifraOfertas key="ofertas" licitacionId={l.id_externo} />,

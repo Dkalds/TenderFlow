@@ -20,14 +20,14 @@ from db.repositories.aggregates.filtros import _AgregadosBase
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import (
     bajas_por_lote_sql,
-    columna_nucleo_sql,
+    cierre_sql,
+    en_plazo_sql,
     es_placsp_sql,
     exclude_duplicados_presentacion_sql,
-    fecha_valida_sql,
     organo_normalizado_sql,
     tecnologia_tokens_sql,
 )
-from shared.estados import ESTADOS_PRE_LICITACION, abierta_sql
+from shared.estados import ESTADOS_PRE_LICITACION
 
 #: El ámbito con todas las tecnologías.
 TODO: Final = "TODO"
@@ -324,20 +324,22 @@ ORDER BY codigo, ccaa NULLS FIRST, puesto"""
             return typed_rows(OtrasPlataformasFila, rows_to_dicts(c.execute(sql, params)))
 
     def mercado_en_plazo(self, hoy: date, *, pronto: date) -> list[EnPlazoFila]:
-        """Las de tecnología que enseña ``list_en_plazo``, de cualquier fuente, por ámbito."""
-        limite = columna_nucleo_sql("fecha_limite")
+        """Las de tecnología que enseña ``list_en_plazo``, de cualquier fuente, por ámbito.
+
+        ``pronto``, las que según esa lista cierran antes de ese día.
+        """
         sql = f"""
 SELECT a.codigo, NULLIF(btrim(l.ccaa), '') AS ccaa, COUNT(*) AS licitaciones,
-       COUNT(*) FILTER (WHERE {limite} < %s) AS pronto
+       COUNT(*) FILTER (WHERE {cierre_sql()} < %s) AS pronto
 FROM licitaciones l,
      unnest({tecnologia_tokens_sql("l.tecnologia")} || ARRAY['{TODO}', left(l.cpv, 8)])
          AS a(codigo)
-WHERE {_de_tecnologia_sql("l")} AND {abierta_sql("l.estado")}
-  AND {fecha_valida_sql("fecha_limite")} AND {limite} >= %s
+WHERE {_de_tecnologia_sql("l")} AND {en_plazo_sql()}
   AND {exclude_duplicados_presentacion_sql()} AND a.codigo <> ''
 GROUP BY 1, 2"""
+        dia = hoy.isoformat()
         with connect_read() as c:
-            filas = c.execute(sql, [pronto.isoformat(), hoy.isoformat()])
+            filas = c.execute(sql, [dia, dia, pronto.isoformat(), dia, dia])
             return typed_rows(EnPlazoFila, rows_to_dicts(filas))
 
     def mercado_recientes(
