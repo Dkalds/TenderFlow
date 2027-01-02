@@ -6,7 +6,7 @@ import { esBandaConocida } from "@/components/console/chip-banda";
 import { Aviso } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { usePuntuacion } from "@/hooks/use-licitacion";
-import { useOrganizationStore } from "@/hooks/use-organization";
+import { useOrganizationStore, usePuedeEscribir } from "@/hooks/use-organization";
 import { useCreatePursuit } from "@/hooks/use-pursuits";
 import { useDismissRadarTender, useRestoreRadarTender } from "@/hooks/use-radar";
 import type { IntencionTriaje } from "../_lib/triaje-resumen";
@@ -47,6 +47,8 @@ export function TriajeResumen({
   const setActiveOrganizationId = useOrganizationStore((state) => state.setActiveOrganizationId);
   const bandaConocida = esBandaConocida(banda) ? banda : null;
   const ocupado = createPursuit.isPending || dismissTender.isPending;
+  // Las dos decisiones escriben: a quien solo lee no le queda nada que decidir aquí.
+  if (!usePuedeEscribir()) return null;
 
   const abrir = async () => {
     try {

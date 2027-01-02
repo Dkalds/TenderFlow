@@ -17,10 +17,13 @@ const SHORTCUTS = [
 export function RadarPie({
   statusLine,
   ranking = true,
+  soloLee = false,
   alcance,
 }: {
   statusLine: string;
   ranking?: boolean;
+  /** Con el rol de solo lectura no se descarta. */
+  soloLee?: boolean;
   /** En las bandejas del ranking: cuántas hay, cuántas han llegado y qué lista es. */
   alcance?: { total: number; cargadas: number; deMisAlertas: boolean; paraTi: boolean; conOportunidad: boolean };
 }) {
@@ -57,7 +60,7 @@ export function RadarPie({
       <div className="flex-1" />
       {/* En Próximas no hay fila seleccionada: ninguna de estas teclas hace nada. */}
       {ranking &&
-        SHORTCUTS.map((shortcut) => (
+        SHORTCUTS.filter(({ key }) => !(soloLee && key === "X")).map((shortcut) => (
           <span key={shortcut.key} className="hidden flex-none items-center gap-1.5 whitespace-nowrap md:inline-flex">
             <Kbd>{shortcut.key}</Kbd>
             {shortcut.label}

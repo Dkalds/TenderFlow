@@ -84,7 +84,7 @@ export function Bloque({
           <span className={cn(esHoy && "bg-sol text-sol-foreground -ml-2 inline-block rounded-md px-2")}>{titulo}</span>
         </h3>
         {detalle && <p className="text-tf-meta text-muted-foreground @3xl:mt-0.5">{detalle}</p>}
-        {tipo === "responder" && filas.length > 1 && (
+        {agenda.editable && tipo === "responder" && filas.length > 1 && (
           <Button
             type="button"
             variant="outline"

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { AdjudicacionDetectada } from "@/components/pursuits/adjudicacion-detectada";
 import type { Pursuit } from "@/hooks/use-pursuits";
@@ -15,6 +15,12 @@ vi.mock("@/components/pliego/pagina-pliego-dialog", () => ({
       </div>
     ) : null,
 }));
+
+const rol = vi.hoisted(() => ({ activo: "member" }));
+vi.mock("@/hooks/use-organization", () => ({ useRolActivo: () => rol.activo }));
+beforeEach(() => {
+  rol.activo = "member";
+});
 
 const mutateAsync = vi.fn().mockResolvedValue({});
 vi.mock("@/hooks/use-pursuits", async (importOriginal) => ({
@@ -311,6 +317,15 @@ describe("puntuaciones del acta", () => {
     expect(screen.getAllByRole("button", { name: /^Esta es mi empresa/ })).toHaveLength(3);
     pulsar("Esta es mi empresa: Mi Empresa SL");
     expect(enviado()).toMatchObject(FILA_ACTA);
+  });
+
+  it("con el rol de solo lectura se ve lo publicado y quién tiene que cerrarla, sin nada que pulsar", () => {
+    rol.activo = "viewer";
+    montarActa([lote({ ...SIN_FILA_PROPIA, diferencia: [] })]);
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getByText("Falta que tu equipo cierre la oportunidad.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Cerrar como|Esta es mi empresa/ })).toBeNull();
+    expect(screen.queryByText(/Marca tu empresa/)).toBeNull();
   });
 
   it("con propuesta sin confirmar pregunta «¿Es esta tu empresa?»", () => {

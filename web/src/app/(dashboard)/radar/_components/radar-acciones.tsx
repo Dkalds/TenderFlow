@@ -6,6 +6,7 @@ import type * as React from "react";
 import { SeguirBoton } from "@/components/seguir-boton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { useRolActivo } from "@/hooks/use-organization";
 import type { RadarTender } from "@/hooks/use-radar";
 import type { ModoInspector } from "../_hooks/use-media-query";
 
@@ -66,6 +67,9 @@ export function RadarAcciones({
   onOpenFicha: () => void;
 }) {
   const titulo = tender.titulo ?? tender.id_externo;
+  const soloLee = useRolActivo() === "viewer";
+  // A quien solo lee le queda leerla: ni la descarta ni la abre para el equipo.
+  const paraLeer = modo === "anclado" || (soloLee && tender.pursuit_id == null);
   const verFicha = (event: React.MouseEvent) => {
     event.stopPropagation();
     onOpenFicha();
@@ -89,25 +93,27 @@ export function RadarAcciones({
         !isActive && "lg:pointer-events-none lg:opacity-0",
       )}
     >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            aria-label={`Descartar ${titulo}`}
-            onClick={(event) => {
-              event.stopPropagation();
-              onDismiss();
-            }}
-            // 36×36 en móvil. Los 26 px de la consola cumplen el
-            // mínimo de WCAG 2.5.8 (24×24) pero se fallan con el
-            // pulgar, y aquí el error cuesta una señal descartada.
-            className="tf-pressable border-border bg-card text-muted-foreground hover:border-destructive/50 hover:text-destructive grid h-9 w-9 flex-none place-items-center rounded-md border lg:h-6.5 lg:w-6.5"
-          >
-            <X className="h-4 w-4 lg:h-3 lg:w-3" aria-hidden="true" />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>Descartar · X</TooltipContent>
-      </Tooltip>
+      {!soloLee && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={`Descartar ${titulo}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                onDismiss();
+              }}
+              // 36×36 en móvil. Los 26 px de la consola cumplen el
+              // mínimo de WCAG 2.5.8 (24×24) pero se fallan con el
+              // pulgar, y aquí el error cuesta una señal descartada.
+              className="tf-pressable border-border bg-card text-muted-foreground hover:border-destructive/50 hover:text-destructive grid h-9 w-9 flex-none place-items-center rounded-md border lg:h-6.5 lg:w-6.5"
+            >
+              <X className="h-4 w-4 lg:h-3 lg:w-3" aria-hidden="true" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Descartar · X</TooltipContent>
+        </Tooltip>
+      )}
       <Tooltip>
         <TooltipTrigger asChild>
           {/* El control único de ADR-031 §C, con la piel de la fila: los
@@ -129,7 +135,7 @@ export function RadarAcciones({
         </TooltipTrigger>
         <TooltipContent>Seguir · S</TooltipContent>
       </Tooltip>
-      {modo === "sheet" && (
+      {modo === "sheet" && !paraLeer && (
         <Tooltip>
           <TooltipTrigger asChild>
             <button
@@ -144,7 +150,8 @@ export function RadarAcciones({
           <TooltipContent>Ver ficha</TooltipContent>
         </Tooltip>
       )}
-      {modo === "anclado" ? (
+      {/* En móvil la ficha ya la abre tocar la fila. */}
+      {paraLeer && modo === "tarjeta" ? null : paraLeer ? (
         <button type="button" aria-label={`Ver ficha de ${titulo}`} onClick={verFicha} className={PRINCIPAL}>
           Ver ficha
         </button>

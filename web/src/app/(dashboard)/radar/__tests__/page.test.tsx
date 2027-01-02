@@ -40,10 +40,13 @@ vi.mock("@/hooks/use-watchlist-items", () => ({
   useWatchlistItems: () => ({ data: watchedItems }),
 }));
 
+const rol = vi.hoisted(() => ({ activo: "member" }));
 vi.mock("@/hooks/use-organization", () => ({
   useOrganizationStore: (selector: (s: unknown) => unknown) => selector({ setActiveOrganizationId: vi.fn() }),
   useActiveOrganizationId: () => null,
   organizacionResuelta: (id: number | null | undefined) => id !== undefined,
+  useRolActivo: () => rol.activo,
+  usePuedeEscribir: () => rol.activo !== "viewer",
 }));
 vi.mock("@/hooks/use-etiquetas", () => ({
   useEtiquetas: () => ({ data: [] }),
@@ -213,6 +216,7 @@ function conAnchoDePantalla(ancho: number) {
 }
 
 beforeEach(() => {
+  rol.activo = "member";
   setDismissed([]);
   decisiones = undefined;
   radarState.data = { items: [tender()], signals: SIGNALS_SANAS };
@@ -530,6 +534,35 @@ describe("RadarPage", () => {
 
     expect(removeWatchlist).toHaveBeenCalledWith("LIC-1");
     expect(addWatchlist).not.toHaveBeenCalled();
+  });
+
+  it("con el rol de solo lectura se lee y se sigue, pero ni se descarta ni se abre, tampoco con su tecla", () => {
+    rol.activo = "viewer";
+    conAnchoDePantalla(1024);
+    renderRadar();
+    for (const nombre of [ABRIR, "Descartar Mantenimiento SAP"])
+      expect(screen.queryByRole("button", { name: nombre })).toBeNull();
+    expect(screen.queryByText("descartar")).toBeNull();
+    for (const nombre of ["Ver ficha de Mantenimiento SAP", "Seguir Mantenimiento SAP"])
+      expect(screen.getByRole("button", { name: nombre })).toBeInTheDocument();
+
+    fireEvent.keyDown(document.body, { key: "x" });
+    expect(dismissMutate).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "s" });
+    expect(addWatchlist).toHaveBeenCalledTimes(1);
+  });
+
+  it("con el rol de solo lectura, en el móvil la fila abre la ficha y la puntuación no deja descartar", () => {
+    rol.activo = "viewer";
+    decisiones = { ids: [], puede_decidir_equipo: false, historial: [] };
+    renderRadar();
+    pulsar("87 Caliente: ver de qué está hecha la puntuación");
+    expect(screen.getByText("Cómo se compone esta puntuación")).toBeInTheDocument();
+    expect(screen.queryByText("Descartar con motivo")).toBeNull();
+
+    // Uno solo: la fila entera ya es ese botón.
+    fireEvent.click(screen.getByRole("button", { name: "Ver ficha de Mantenimiento SAP", hidden: true }));
+    expect(fichaEnUrl()).toBe("LIC-1");
   });
 
   it("descartar sella el score que estaba en pantalla y se deshace en línea", () => {

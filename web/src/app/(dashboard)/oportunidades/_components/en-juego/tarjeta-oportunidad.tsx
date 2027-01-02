@@ -25,10 +25,10 @@ const BOTON = "h-11 xl:h-9";
  * Lo que se puede hacer con una oportunidad desde el tablero, según su fase: la
  * decisión en «Decisión», presentar en «Preparando oferta» y, en las demás, el
  * paso siguiente. El menú lleva todo lo que el flujo permite. Mientras un cambio
- * viaja no se ofrece otro.
+ * viaja no se ofrece otro, y a quien solo lee, ninguno.
  */
 export function accionesDe(pursuit: Pursuit, tablero: Tablero) {
-  if (esTerminal(pursuit.status) || tablero.estadoDe(pursuit) !== pursuit.status) return {};
+  if (!tablero.editable || esTerminal(pursuit.status) || tablero.estadoDe(pursuit) !== pursuit.status) return {};
   const titulo = tituloDe(pursuit);
   const menu = <MoverMenu pursuit={pursuit} onMover={(destino) => tablero.moverA(pursuit, destino)} />;
 
@@ -108,16 +108,17 @@ export function TarjetaOportunidad({
   tablero: Tablero;
   arrastrable?: boolean;
 }) {
-  const estado = tablero.estadoDe(pursuit);
+  // Arrastrar es otra forma de moverla: se puede cuando el menú también la mueve.
+  const acciones = accionesDe(pursuit, tablero);
   return (
     <PursuitCard
-      pursuit={estado === pursuit.status ? pursuit : { ...pursuit, status: estado }}
+      pursuit={{ ...pursuit, status: tablero.estadoDe(pursuit) }}
       etiquetas={etiquetas}
       elegida={tablero.elegidaId === pursuit.id}
       arrastrando={tablero.arrastrandoId === pursuit.id}
-      onArrastrar={arrastrable && !esTerminal(pursuit.status) ? () => tablero.empezarArrastre(pursuit) : undefined}
+      onArrastrar={arrastrable && acciones.menu ? () => tablero.empezarArrastre(pursuit) : undefined}
       onSoltar={tablero.terminarArrastre}
-      {...accionesDe(pursuit, tablero)}
+      {...acciones}
     />
   );
 }

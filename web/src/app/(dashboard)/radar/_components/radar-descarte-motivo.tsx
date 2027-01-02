@@ -4,6 +4,7 @@ import * as React from "react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useRolActivo } from "@/hooks/use-organization";
 import type { OpcionesDescarte, RadarTender } from "@/hooks/use-radar";
 import type { RadarConsola } from "../_hooks/use-radar-consola";
 
@@ -113,7 +114,8 @@ export function DescarteConMotivoBoton({ tender, descarte }: { tender: RadarTend
 
 /** La misma opción en móvil, donde no hay inspector: plegada en el desglose de la fila. */
 export function DescarteConMotivoPlegado({ tender, descarte }: { tender: RadarTender; descarte: Descarte }) {
-  if (!sePuedeDescartar(tender, descarte.decisiones)) return null;
+  const soloLee = useRolActivo() === "viewer";
+  if (soloLee || !sePuedeDescartar(tender, descarte.decisiones)) return null;
   return (
     <details className="mt-2">
       <summary className="text-tf-meta text-primary cursor-pointer py-1.5 font-medium">Descartar con motivo</summary>

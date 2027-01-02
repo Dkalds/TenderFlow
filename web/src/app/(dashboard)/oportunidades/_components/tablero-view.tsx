@@ -127,13 +127,14 @@ export default function TableroView({ filtros, onLimpiar }: { filtros: FiltrosTa
     // Si lo único que hay está cerrado, es lo que se busca: se abre solo.
     foco: foco === undefined && !abiertasALaVista && porFase.get("cerrada")?.length ? "cerrada" : foco,
     irAFase,
-    decidir: pursuits.error
-      ? null
-      : () => {
-          // La frase cuenta las de toda la organización: si un filtro las esconde, se quita.
-          if (filtrando && !porFase.get("go_no_go")?.length) onLimpiar();
-          irAFase("go_no_go");
-        },
+    decidir:
+      pursuits.error || !tablero.editable
+        ? null
+        : () => {
+            // La frase cuenta las de toda la organización: si un filtro las esconde, se quita.
+            if (filtrando && !porFase.get("go_no_go")?.length) onLimpiar();
+            irAFase("go_no_go");
+          },
     irATarjeta: (id) => {
       const suya = items.find((item) => item.id === id);
       tablero.elegir(id);
@@ -240,7 +241,7 @@ export interface DatosEnJuego {
   vacioDe: (fase: Fase) => string;
   foco: FaseKey | null | undefined;
   irAFase: (fase: FaseKey | null) => void;
-  /** Lleva a las que esperan decisión. `null` si la lista falló: no hay a dónde ir. */
+  /** Lleva a las que esperan decisión. `null` si la lista falló (no hay a dónde ir) o si no puede decidir. */
   decidir: (() => void) | null;
   irATarjeta: (id: number) => void;
   boyaDe: (pursuit: Pursuit) => Boya;

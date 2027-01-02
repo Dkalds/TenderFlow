@@ -83,7 +83,7 @@ export function useAgenda() {
   const filtroDias: FiltroDias | null = esFiltroDias(pedido) ? pedido : null;
 
   const acciones = useAgendaAcciones();
-  const { abrir, completarTarea, descartar, seguir } = acciones;
+  const { abrir, completarTarea, descartar, editable, seguir } = acciones;
 
   const { todos, contratosLejanos } = React.useMemo(() => {
     const recibidos = data?.items ?? [];
@@ -185,6 +185,8 @@ export function useAgenda() {
       } else if (key === "k" || event.key === "ArrowUp") {
         event.preventDefault();
         setSelected((current) => Math.max(current - 1, 0));
+      } else if (!editable && ["s", "x", "c"].includes(key)) {
+        return;
       } else if (key === "s") {
         event.preventDefault();
         if (active && (active.kind === "senal" || active.kind === "renovacion")) void seguir(active);
@@ -210,7 +212,7 @@ export function useAgenda() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [abrir, active, completarTarea, conSeleccion, descartar, editarAccion, items.length, seguir]);
+  }, [abrir, active, completarTarea, conSeleccion, descartar, editable, editarAccion, items.length, seguir]);
 
   return {
     ...acciones,

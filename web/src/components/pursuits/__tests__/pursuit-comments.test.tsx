@@ -12,8 +12,10 @@ const h = vi.hoisted(() => ({
   publicar: vi.fn(),
   borrar: vi.fn(),
   refetch: vi.fn(),
+  puedeEscribir: true,
 }));
 
+vi.mock("@/hooks/use-organization", () => ({ usePuedeEscribir: () => h.puedeEscribir }));
 vi.mock("@/hooks/use-pursuit-comments", () => ({
   usePursuitComments: () => ({ ...h.hilo, isSuccess: !h.hilo.error, refetch: h.refetch }),
   useAddPursuitComment: () => ({ mutateAsync: h.publicar, isPending: false }),
@@ -44,6 +46,7 @@ const pulsar = (name: string | RegExp) => fireEvent.click(screen.getByRole("butt
 
 beforeEach(() => {
   vi.resetAllMocks();
+  h.puedeEscribir = true;
   conComentarios([]);
 });
 
@@ -66,6 +69,15 @@ describe("PursuitCommentsThread", () => {
     }
     expect(screen.getAllByText("Tú")).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: "Borrar comentario" })).toHaveLength(1);
+  });
+
+  it("lets a viewer read the thread, without writing in it or deleting what they wrote as a member", () => {
+    h.puedeEscribir = false;
+    conComentarios([{ ...COMENTARIO, can_delete: true }]);
+    montar();
+    expect(screen.getByText("Primer comentario")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Borrar comentario" })).toBeNull();
   });
 
   it("says how many comments are not shown when the thread is longer than the page", () => {

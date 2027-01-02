@@ -10,6 +10,7 @@ import Link from "next/link";
 import { SeguirBoton } from "@/components/seguir-boton";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useAbrirOportunidad } from "@/hooks/use-abrir-oportunidad";
+import { useRolActivo } from "@/hooks/use-organization";
 import { useLicitacionesConPursuit } from "@/hooks/use-pursuits";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +30,7 @@ function OportunidadAccion({ licitacionId }: { licitacionId: string }) {
   // Una sola consulta para toda la lista: la clave es la misma en cada tarjeta.
   const { data: conOportunidad } = useLicitacionesConPursuit();
   const { abrir, abriendo } = useAbrirOportunidad(licitacionId);
+  const soloLee = useRolActivo() === "viewer";
   const existente = conOportunidad?.get(licitacionId);
 
   if (existente != null) {
@@ -38,6 +40,7 @@ function OportunidadAccion({ licitacionId }: { licitacionId: string }) {
       </Button>
     );
   }
+  if (soloLee) return null;
   return (
     <Button
       type="button"

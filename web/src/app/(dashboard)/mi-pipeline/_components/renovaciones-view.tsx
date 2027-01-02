@@ -24,6 +24,7 @@
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PanelError } from "@/components/console/panel";
+import { usePuedeEscribir } from "@/hooks/use-organization";
 import { HORIZONTES, useRenovaciones } from "../_hooks/use-renovaciones";
 import { RenovacionesCartera } from "./renovaciones/renovaciones-cartera";
 import { RenovacionesKpis } from "./renovaciones/renovaciones-kpis";
@@ -33,6 +34,7 @@ import { TitularRenovaciones } from "./renovaciones/titular-renovaciones";
 
 export default function RenovacionesView() {
   const renovaciones = useRenovaciones();
+  const puedeEscribir = usePuedeEscribir();
   const siguiente = HORIZONTES[HORIZONTES.findIndex((h) => h.value === renovaciones.meses) + 1];
 
   if (renovaciones.error) {
@@ -97,7 +99,7 @@ export default function RenovacionesView() {
             onAmpliar: () => renovaciones.setMeses(siguiente.value),
           }
         }
-        onAnticipar={(licitacionId) => void renovaciones.anticipar(licitacionId)}
+        onAnticipar={puedeEscribir ? (licitacionId) => void renovaciones.anticipar(licitacionId) : undefined}
         onAbrirDetalle={renovaciones.abrirDetalle}
       />
 
