@@ -29,6 +29,13 @@ describe("rangoDePeriodo", () => {
     expect(rangoDePeriodo(periodo, new Date("2026-09-21T15:42:07.123Z"))).toEqual({ desde, hasta: null });
   });
 
+  it("el año pasado va entero y se cierra el 1 de enero, también mirado ese mismo día", () => {
+    const entero = { desde: "2026-01-01T00:00:00.000Z", hasta: "2027-01-01T00:00:00.000Z" };
+    for (const ahora of ["2027-01-01T08:00:00.000Z", "2027-09-21T15:42:07.123Z"]) {
+      expect(rangoDePeriodo("anio_pasado", new Date(ahora))).toEqual(entero);
+    }
+  });
+
   it("dos instantes del mismo día dan la misma ventana", () => {
     // Entra en la `queryKey`: al milisegundo, React Query pediría en cada render.
     const manana = new Date("2026-09-21T06:00:00.000Z");
@@ -41,6 +48,7 @@ describe("etiquetaPeriodo", () => {
   it("cada clave dice de qué universo habla", () => {
     expect(etiquetaPeriodo("12m")).toBe("Últimos 12 meses");
     expect(etiquetaPeriodo("anio")).toBe("Desde el 1 de enero");
+    expect(etiquetaPeriodo("anio_pasado")).toBe("El año pasado, de enero a diciembre");
     expect(etiquetaPeriodo("historico")).toContain("Histórico completo");
   });
 });

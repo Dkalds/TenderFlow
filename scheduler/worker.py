@@ -94,7 +94,7 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
 
     La que se pide por adelantado para el Radar (``services/fichas_del_radar.py``) se
     deja si otro la hizo mientras esperaba o si el mes ya gastó la mitad. Se mira aquí
-    porque la pasada que la encola corre sin Redis y no conoce el gasto. Una
+    porque las dos cosas pueden pasar mientras está en la cola. Una
     ``relectura`` (``scripts/releer_fichas.py``) va igual, pero solo la da por hecha si
     la ficha es posterior al encargo; se intenta una vez y deja los pesos de antes y de
     después en su resultado.

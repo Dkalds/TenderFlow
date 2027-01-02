@@ -84,6 +84,21 @@ def _run_periodic(name: str, ttl_seconds: int, fn: Any) -> str:
     return "ok"
 
 
+def _sin_ia_para_hoy() -> bool:
+    """¿Está la IA apagada o agotado el presupuesto del día o del mes?
+
+    Se mira antes de abrir la ventana de un paso diario: gastaría la del día sin haber
+    leído nada, y el presupuesto vuelve a medianoche.
+    """
+    from llm.budget import IAApagada, LLMBudgetExceeded, get_budget_guard
+
+    try:
+        get_budget_guard().check()
+    except (IAApagada, LLMBudgetExceeded):
+        return True
+    return False
+
+
 def _run_ml_scoring() -> str:
     """Puntúa lo recién ingerido (``ml_proba`` vacía) con el modelo «es TI» activo.
 
@@ -237,12 +252,10 @@ def _run_llm_tech_labeling() -> str:
     dejarlos sin correr (#581).
     """
     from config import settings as _settings
-    from llm.budget import get_budget_guard
     from scheduler.jobs.llm_tech_labeling import batch_failed_systemically
     from scheduler.jobs.llm_tech_labeling import run as run_llm_tech_labeling
 
-    # Antes de la ventana: apagada un rato, gastaría la del día sin haber leído nada.
-    if get_budget_guard().ia_apagada():
+    if _sin_ia_para_hoy():
         return STEP_SKIPPED
 
     def _run_and_check() -> None:
@@ -294,11 +307,9 @@ def _run_llm_consenso() -> str:
     lo reintente. Regla y calibración en ``services.consenso_llm``.
     """
     from config import settings as _settings
-    from llm.budget import get_budget_guard
     from services.consenso_llm import ejecutar
 
-    # Con la IA apagada, igual que arriba: la ventana del día se guarda.
-    if not _settings.LLM_CONSENSO_ENABLED or get_budget_guard().ia_apagada():
+    if not _settings.LLM_CONSENSO_ENABLED or _sin_ia_para_hoy():
         return STEP_SKIPPED
 
     def _leer_y_comprobar() -> None:

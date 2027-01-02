@@ -31,7 +31,7 @@ copian aquí.
 | Lo mide el informe | Con qué | Si falta |
 |---|---|---|
 | Tamaño de la base y cuánto creció | la propia base | — |
-| Gasto LLM del mes contra `LLM_BUDGET_USD_MONTHLY` | el acumulado de Redis (`REDIS_URL`). No incluye el etiquetado del cierre de `scrape-daily`, que corre sin Redis | «sin medir» |
+| Gasto LLM del mes contra `LLM_BUDGET_USD_MONTHLY` | lo que consta en la base (`gasto_ia_diario`) o en Redis, lo mayor (§5) | «sin medir» |
 | Reloj de los workflows programados | la API de Actions | «sin medir» |
 | Factura de Vercel | secrets `VERCEL_TOKEN` y `VERCEL_TEAM_ID` | «sin medir» |
 
@@ -122,18 +122,23 @@ avisan. La regla `LLMBudgetExceeded` de `observability/alert_rules.yml` no manda
 mientras Prometheus siga sin desplegar
 ([observability-alerts.md](runbooks/observability-alerts.md)).
 
-Cuenta lo que se apunta en el Redis compartido. El etiquetado y el consenso que corren
-al cerrar `scrape-daily` no lo tienen: ni suman ni ven lo gastado por los demás, así que
-el tope no los para y apagar la IA sí. A quien topa, la API le dice qué límite es y hasta
-cuándo, sin importes: esos van al log (`llm_budget_exceeded`).
+El gasto de la plataforma consta en dos sitios, y manda el mayor: la tabla
+`gasto_ia_diario` (una fila por día UTC) y el Redis de la API, que GitHub Actions no
+alcanza. Con uno de los dos basta, así que suman y se paran también los trabajos de
+Actions, incluidos el etiquetado y el consenso que corren al cerrar `scrape-daily`. Se
+apunta aparte, sin que espere quien pregunta, y cada proceso relee lo de los demás como mucho
+una vez por minuto: varios a la vez pueden pasarse del tope en lo que gasten en ese minuto.
+Si Postgres no contesta en cinco minutos y tampoco hay Redis, el gasto deja de constar y cada
+proceso cuenta solo lo suyo. El reparto por usuario y por organización sigue solo en Redis.
+Empezó a constar en Postgres en enero de 2027: lo de antes no está. A quien topa, la API le
+dice qué límite es y hasta cuándo, sin importes: esos van al log (`llm_budget_exceeded`).
 
 **Verlo y apagarla**: Ops › Ejecuciones › «Inteligencia artificial» enseña lo gastado
 hoy y este mes contra cada tope, quién gasta más hoy, cuánto de hoy es de trabajos
 automáticos y qué modelo hace cada tarea, y tiene el botón que apaga la IA para todos.
-Es la bandera `ia_apagada`: queda en la auditoría, corta también en `monitor` y en los
-trabajos sin Redis, y tarda como mucho un minuto, sin desplegar. Mientras, los trabajos
-por lotes se saltan sin gastar los intentos de ningún expediente, y siguen donde estaban
-al encenderla.
+Es la bandera `ia_apagada`: queda en la auditoría, corta también en `monitor`, y tarda como
+mucho un minuto, sin desplegar. Mientras, los trabajos por lotes se saltan sin gastar los
+intentos de ningún expediente, y siguen donde estaban al encenderla.
 
 ### 5.1 Ficha nocturna del pliego (D52 del plan 2026-10)
 
@@ -151,20 +156,19 @@ y cada factor sale de algo que el código ya mide o declara:
 
 | Factor | De dónde sale | Cómo leerlo |
 |---|---|---|
-| Fichas por noche | Tope: `PLIEGO_FACTS_BATCH` (25), más `PLIEGO_FACTS_EXTRA` (75) con el gasto en Redis, y `PLIEGO_FACTS_MAX_SECONDS` (1800 s), una corrida al día (`cron: "37 9 * * *"`). Real: `counts["procesadas"]` del log del job, o la tabla | `SELECT left(updated_at::text, 10) AS dia, count(*) FROM tender_fact_sheets WHERE updated_at::text >= to_char(now() - interval '30 days', 'YYYY-MM-DD') GROUP BY 1 ORDER BY 1` |
-| Coste por ficha | `llm/client.py::_record_usage`: tokens de entrada y salida × `_PRICE_PER_MTOK[modelo]`. Lo mismo alimenta `llm_cost_usd_total` y el acumulador del `BudgetGuard` | Con `REDIS_URL` en `pliegos.yml`: diferencia de la clave `llm:budget:daily:<AAAA-MM-DD>` antes y después de la corrida, dividida entre `procesadas`. Sin Redis el acumulador arranca de cero en cada corrida y no sirve para medir |
+| Fichas por noche | Tope: `PLIEGO_FACTS_BATCH` (25), más `PLIEGO_FACTS_EXTRA` (75) si consta el gasto y no llega a la mitad del día ni del mes, y `PLIEGO_FACTS_MAX_SECONDS` (1800 s), una corrida al día (`cron: "37 9 * * *"`). Real: `counts["procesadas"]` del log del job, o la tabla | `SELECT left(updated_at::text, 10) AS dia, count(*) FROM tender_fact_sheets WHERE updated_at::text >= to_char(now() - interval '30 days', 'YYYY-MM-DD') GROUP BY 1 ORDER BY 1` |
+| Coste por ficha | `llm/client.py::_record_usage`: tokens de entrada y salida × `_PRICE_PER_MTOK[modelo]`. Lo mismo alimenta `llm_cost_usd_total` y el acumulador del `BudgetGuard` | `SELECT dia, usd FROM gasto_ia_diario ORDER BY dia`: lo que sube durante la corrida, dividido entre `procesadas`. Es de toda la plataforma: a esa hora también pueden gastar la API y el etiquetado |
 | Cota superior por ficha | `services/rag/fact_sheet.py`: `_MAX_CONTEXT_CHARS` (56 000) + la plantilla de extracción (≤ `MAX_INTERNAL_QUESTION_LEN`, 12 000) de entrada, ≤ `_MAX_OUTPUT_TOKENS` (8 000) de salida; más la pasada de documentos, `_DOC_MAX_CONTEXT_CHARS` (32 000), y la de criterios, `_CRITERIA_MAX_CONTEXT_CHARS` (24 000), cada una con ≤ `_DEDICADA_MAX_OUTPUT_TOKENS` (4 000) de salida | Con `nvidia/nemotron-3.5-super-vl-120b-a12b` a su precio **nocional** (0,20 / 0,80 USD por millón): ~20 000 tokens de entrada y 8 000 de salida dan ≤ 0,011 USD; las pasadas de documentos (~9 000 y 4 000) y de criterios (~8 000 y 4 000) suman ≤ 0,005 cada una: **≤ 0,021 USD por ficha** |
 
 Medido el 2026-10-26 (MCP de solo lectura): del 2026-09-26 al 2026-10-19 salieron
 25 fichas por noche, casi siempre el lote entero; del 20 al 26 de octubre, entre 1
-y 17. Con el tope actual son ≤ 750 fichas al mes y, con la cota de arriba,
-**≤ 16 USD nocionales al mes** (750 × 0,021). Con el modelo anterior, retirado por
+y 17. Las 25 de siempre son ≤ 750 fichas al mes y, con la cota de arriba,
+**≤ 16 USD nocionales al mes** (750 × 0,021); el extra va aparte, más abajo. Con el modelo anterior, retirado por
 NVIDIA el 2026-12-20, la cota era de 56 USD y superaba los 50 de
 `LLM_BUDGET_USD_MONTHLY`. NVIDIA no factura el free tier, así que el
 **facturado es 0 mientras se use ese modelo**; el nocional cuenta igual contra
-`LLM_BUDGET_USD_MONTHLY` (50 USD, compartido con `/ask` y el resto) si
-`pliegos.yml` y la API comparten Redis, y en modo `enforce` un lote grande puede
-dejar sin presupuesto al asistente ese mes.
+`LLM_BUDGET_USD_MONTHLY` (50 USD, compartido con `/ask` y el resto), y en modo `enforce`
+un lote grande puede dejar sin presupuesto al asistente ese mes.
 
 Desde el 2026-12-30 el modelo lo elige el examen semanal
 ([ADR-044](adr/ADR-044-modelos-de-ia-que-se-relevan-solos.md)), así que el precio puede
@@ -199,15 +203,22 @@ según lo que tarde el modelo esa noche), frente a 25. Sin probar aún en produc
 |---|---|---|---|
 | Fichas por noche | 17-25 | hasta 100 | 31 |
 | USD nocionales por noche | 0,23 | 1,17 | 0,36 |
-| USD nocionales en 30 noches | 7 | 35 | 11 |
+| USD nocionales en 30 noches | 7 | 28 | 11 |
 
-Con el segundo lector a la cota de arriba (0,032 por ficha), la noche llena son 3,20 USD. El
-extra y la relectura paran cuando el mes lleva gastada la mitad de `LLM_BUDGET_USD_MONTHLY`
-(25 USD); las 25 de siempre siguen, como se decidió el 2026-10-30. **Solo se activan si el
-gasto cuenta en Redis.** Del 22 al 30 de diciembre no contaba: el secret `REDIS_URL` de
-GitHub lleva a `localhost`, el acumulado empezaba de cero cada noche y ningún tope mensual
-frenaba. Mientras siga así se leen las 25, de una en una, no hay relectura y sale un aviso
-por semana. Cómo arreglarlo: [SECURITY.md](SECURITY.md#redis-redis_password-y-redis_url).
+Las 30 noches llenas son 28 y no 35 porque el extra y la relectura paran cuando el mes lleva
+gastada la mitad de `LLM_BUDGET_USD_MONTHLY` (25 USD, a las 22 noches); las 25 de siempre
+siguen, como se decidió el 2026-10-30. Paran también con la mitad de `LLM_BUDGET_USD_DAILY`
+(2,50 USD), para no dejar ese día sin asistente: con el segundo lector a la cota de arriba
+(0,032 por ficha), una noche se queda en unas 78 fichas. **Solo se activan si consta el gasto
+del mes** (§5). Hasta enero de 2027 solo constaba en Redis, y el secret
+`REDIS_URL` de GitHub lleva a `localhost`: se leían las 25, de una en una y sin relectura.
+Si un día no consta ni en Postgres ni en Redis vuelve a pasar eso, y sale un aviso por semana.
+
+**Para ponerse al día** (simulado el 2027-01-02 sobre producción, sin el reparto por
+organización): 142 abiertas de informática con texto y sin leer, 18 de ellas por un fallo del
+modelo retirado, y 29 fichas que rehacer, 28 por un documento leído después. Son 171 y unas 31
+nuevas al día: las 142 se leen en dos noches llenas y lo demás en la tercera, por unos 3 USD
+nocionales (0,0117 por ficha) y 8 como mucho (0,032). A 25 por noche no se alcanzaba nunca.
 
 **Decisión del propietario (2026-10-30):** se acepta que la cota de
 `tender-facts-v7` supere `LLM_BUDGET_USD_MONTHLY`, sin subir ese presupuesto ni
@@ -228,6 +239,13 @@ por versión del extractor, cuando cambian los documentos si el fallo era de
 ellos, o cada `PLIEGO_FACTS_REINTENTO_DIAS` (3) si era del proveedor. Oportunidades,
 favoritos y reglas se reparten por turnos de organización: en cada ronda, lo primero
 de cada una. Cambia qué fichas se pagan, no cuántas.
+
+Desde enero de 2027, entre lo abierto que nadie sigue va antes lo que cierra antes, y por
+este orden: las de tecnología sin leer (también las que falló el proveedor), las de
+tecnología que toca rehacer, las que no llevan ninguna y, al final, las que cierran hoy y las
+repetidas de otro anuncio. Toca rehacerla también cuando se lee un documento nuevo que puede
+darle algo ([ADR-046](adr/ADR-046-ficha-del-pliego-sin-a-revisar.md), revisión del
+2027-01-02). Ese día eran 28 de las 433 abiertas de informática con ficha.
 
 Desde el 2026-12-30 el cierre de cada pasada pide además la ficha de lo que
 saldrá en el resumen diario y aún no la tiene
@@ -276,7 +294,7 @@ minutos de PR.
 | Ámbito | Umbral | Qué se hace al superarlo |
 |---|---|---|
 | LLM, del día y del mes | 80 % de `LLM_BUDGET_USD_DAILY` y de `LLM_BUDGET_USD_MONTHLY` | un correo por ventana (§5); se decide si bajar trabajo o dejarlo llegar |
-| LLM, del día y del mes | 100 % de cada uno | otro correo; con `enforce`, las peticiones nuevas reciben 429 y los lotes que ven el contador (§5) se paran hasta que cambia el día o el mes (UTC) |
+| LLM, del día y del mes | 100 % de cada uno | otro correo; con `enforce`, las peticiones nuevas reciben 429 y los lotes se paran hasta que cambia el día o el mes (UTC) |
 | Total mensual de la plataforma | **por fijar** tras la primera medición | revisión del mantenedor en la revisión mensual |
 
 El umbral total no se fija con una cifra inventada. Se fija en la primera

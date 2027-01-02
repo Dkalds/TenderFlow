@@ -11,6 +11,7 @@
 import * as React from "react";
 import Link from "next/link";
 
+import { enlaceTablero } from "@/app/(dashboard)/oportunidades/_lib/filtros-tablero";
 import { Button } from "@/components/ui/button";
 import { useUpdateOrganizationSettings } from "@/hooks/use-organization-settings";
 import type { Schemas } from "@/lib/api-types";
@@ -153,7 +154,7 @@ export function PrevistoLateral({ cuadro }: { cuadro: Cuadro }) {
         Cambiarlas a mano
       </Link>
       {cuadro.pipeline_sin_importe > 0 ? (
-        <Link href="/oportunidades" className={ENLACE_CAPA}>
+        <Link href={enlaceTablero({ importe: "sin_importe" })} className={ENLACE_CAPA}>
           {cuadro.pipeline_sin_importe === 1
             ? "1 abierta sin importe no suma"
             : `${formatNumber(cuadro.pipeline_sin_importe)} abiertas sin importe no suman`}

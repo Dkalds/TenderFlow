@@ -622,6 +622,13 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "`correo_nuevo` cuenta los correos con algún clic (`resumen` o `aviso`) y "
         "`resumen_enlace` y `aviso_enlace`, los clics por enlace.",
     ),
+    (
+        "gasto_ia_diario",
+        _V,
+        _OPS,
+        "Lo que gastó la IA de toda la plataforma cada día UTC, en USD. Nocional con los "
+        "modelos de NVIDIA, que no se facturan. Empieza el 2027-01.",
+    ),
 )
 
 #: Columnas de las tablas ``COLUMNAS_EXCLUIDAS``: ``(permitidas, excluidas)``.

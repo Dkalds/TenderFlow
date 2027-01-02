@@ -27,6 +27,7 @@ import {
   fraseEquipo,
   horasDelDibujo,
   sinEmpezar,
+  sinHorasDeNadie,
   type Proxima,
 } from "../_lib/equipo";
 import { ENLACE_CAPA } from "./detalle/capa";
@@ -145,7 +146,8 @@ function Desplegable({
 
 export function CargaEquipoView({ organizationId }: { organizationId: OrganizacionActiva }) {
   const { data, isPending, isError, error, refetch } = useCargaEquipo(organizationId);
-  // `null` es «nadie lo ha tocado»: cerrado bajo el reparto y abierto si el reparto no llegó.
+  // `null` es «nadie lo ha tocado»: cerrado bajo el reparto y abierto si el reparto no
+  // llegó. Los avisos, también si nadie ha puesto sus horas: el reparto aún no dice nada.
   const [avisos, setAvisos] = React.useState<boolean | null>(null);
   const [plan, setPlan] = React.useState<boolean | null>(null);
   const [persona, setPersona] = React.useState<number>();
@@ -197,7 +199,7 @@ export function CargaEquipoView({ organizationId }: { organizationId: Organizaci
       ) : null}
       <Desplegable
         titulo={`${formatNumber(abiertas)} ${abiertas === 1 ? "oportunidad abierta" : "oportunidades abiertas"} hoy, persona a persona`}
-        abierto={avisos ?? sinReparto}
+        abierto={avisos ?? (!data.proxima || sinHorasDeNadie(data.proxima))}
         onAlternar={setAvisos}
       >
         <AvisosPersona carga={data} />

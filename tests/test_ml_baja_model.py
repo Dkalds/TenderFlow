@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 from datetime import datetime
 from pathlib import Path
@@ -18,6 +19,7 @@ from services.ml.baja_model import (
     CATEGORIA_OTRAS,
     MAX_CATEGORIAS,
     MODEL_NAME,
+    QUANTILES,
     BajaModel,
     FeatureSchemaMismatch,
     _codificar,
@@ -289,6 +291,42 @@ def test_validar_fuera_de_la_poblacion_servida_no_promociona(historico, monkeypa
     assert "validación fuera de la población servida" in resumen["promotion_reason"]
 
 
+@pytest.mark.parametrize(
+    ("n_folds", "medido", "motivo"),
+    [
+        # Las cifras de la v12: gana un 4 % al baseline, cuatro veces su dispersión.
+        pytest.param(2, {}, None, id="mejora_pequena_y_centrada"),
+        pytest.param(2, {"sobre_p50": 0.58, "bajo_p50": 0.42}, "por encima de p50", id="corta"),
+        pytest.param(2, {"sobre_p50": 0.40, "bajo_p50": 0.60}, "por debajo de p50", id="larga"),
+        pytest.param(2, {"mae_p50": 0.1260}, "< dispersion entre folds", id="dentro_del_ruido"),
+        # Con un fold la desviación sale 0 sin que nadie haya medido el ruido.
+        pytest.param(1, {}, "sin dispersion medida", id="un_solo_fold"),
+    ],
+)
+def test_el_gate_pide_mejora_sobre_el_ruido_y_una_mediana_centrada(
+    historico, monkeypatch, tmp_path, n_folds, medido, motivo
+):
+    _entrenar_barato(monkeypatch)
+    monkeypatch.setattr(settings, "ML_BAJA_FOLDS", n_folds)
+    original = baja_model_mod._metricas_fold
+    desvios = itertools.cycle((-0.00133, 0.00133))
+
+    def _como_la_v12(*args, **kwargs):
+        fold = original(*args, **kwargs)
+        fold |= dict.fromkeys((c for c in fold if c.startswith("fallo_")), 0.10)
+        fold |= {"mae_baseline": 0.1266, "mae_p50": 0.1215, "sobre_p50": 0.52, "bajo_p50": 0.48}
+        fold |= medido
+        fold["mae_p50"] += next(desvios)
+        return fold
+
+    monkeypatch.setattr(baja_model_mod, "_metricas_fold", _como_la_v12)
+    resumen = entrenar(activar=False, valid_meses=5, model_path=tmp_path / "baja.pkl")
+
+    assert resumen["n_folds"] == n_folds
+    assert resumen["cumple_criterios"] is (motivo is None), resumen["promotion_reason"]
+    assert motivo is None or motivo in resumen["promotion_reason"]
+
+
 # Comparación del candidato con la versión activa
 
 
@@ -307,7 +345,7 @@ def test_el_candidato_se_compara_con_la_activa_sobre_el_mismo_valid(
     historico, monkeypatch, tmp_path
 ):
     """Solo sobre lo posterior a la activa, y contra el candidato ajustado con lo
-    mismo que ella vio. Un candidato que no la mejora no pasa."""
+    mismo que ella vio. El empate pasa; uno peor, no."""
     primero = _entrenar_y_activar(monkeypatch, tmp_path, hasta="2025-09-30")
     segundo = entrenar(activar=False, model_path=tmp_path / "b.pkl")
 
@@ -317,8 +355,14 @@ def test_el_candidato_se_compara_con_la_activa_sobre_el_mismo_valid(
     assert segundo["n_comparacion_activa"] == 40
     # Mismo dato, mismo entrenamiento determinista.
     assert segundo["mejora_sobre_activa"] == pytest.approx(0.0, abs=1e-9)
-    assert segundo["cumple_criterios"] is False
-    assert "no mejora a la versión activa" in segundo["promotion_reason"]
+    assert "versión activa" not in segundo["promotion_reason"]
+
+    monkeypatch.setitem(baja_model_mod._HIPER_BASE, "max_iter", 1)
+    tercero = entrenar(activar=False, model_path=tmp_path / "c.pkl")
+
+    assert tercero["mejora_sobre_activa"] < 0
+    assert tercero["cumple_criterios"] is False
+    assert "es peor que la versión activa" in tercero["promotion_reason"]
 
 
 def test_sin_adjudicaciones_posteriores_a_la_activa_no_se_promociona(
@@ -447,6 +491,7 @@ def test_scoring_degrada_a_baseline_si_el_activo_no_se_puede_servir(
     ("metadata", "motivo"),
     [
         ({"feature_columns": ["cpv2", "n_ofertas"]}, "otras columnas"),
+        ({"feature_columns": ["cpv4", "cpv2"]}, "otro orden"),
         ({}, "no registra feature_columns"),
     ],
 )
@@ -454,6 +499,23 @@ def test_predict_rechaza_un_artefacto_con_otro_layout(metadata, motivo):
     """Falla cerrado: los árboles recibirían otras columnas en las mismas posiciones."""
     with pytest.raises(FeatureSchemaMismatch, match=motivo):
         BajaModel(modelos={}, categorias={}, metadata=metadata).predict([fila_sintetica()])
+
+
+@pytest.mark.parametrize("clave_extra", [{}, {"feature_columns_usadas": ["cpv2", "mes"]}])
+def test_anadir_una_feature_no_deja_sin_servir_al_modelo_anterior(clave_extra):
+    """La activa predice con sus columnas; si no, cada feature nueva la degrada al baseline."""
+    metadata = {"feature_columns": ["cpv2", "mes", "trimestre"], **clave_extra}
+    suyas = clave_extra.get("feature_columns_usadas", metadata["feature_columns"])
+    filas = [fila_sintetica(**{c: float(i) for c in suyas[1:]}) for i in range(40)]
+    X, categorias = _codificar(filas)
+    X = X[:, [FEATURE_COLUMNS.index(c) for c in suyas]]
+    est = HistGradientBoostingRegressor(max_iter=20, min_samples_leaf=5).fit(
+        X, np.linspace(0.0, 0.4, 40)
+    )
+
+    modelo = BajaModel(dict.fromkeys(QUANTILES, est), categorias, metadata=metadata)
+
+    assert [p.p50 for p in modelo.predict(filas)] == pytest.approx(est.predict(X), abs=1e-4)
 
 
 def test_api_prediccion_baja(client, auth):

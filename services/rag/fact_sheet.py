@@ -121,6 +121,8 @@ log = get_logger(__name__)
 # simulador marcaba «Temeraria» desde el 25 % cuando puede serlo antes. El bump
 # reencola las fichas guardadas sin saber sobre qué se mide su umbral.
 EXTRACTION_VERSION = "tender-facts-v10"
+#: Un anexo sin ninguno no puede dar criterios a una ficha ya hecha: no la rehace.
+TERMINOS_DE_CRITERIOS = _CRITERIA_TERMS
 _MAX_OUTPUT_TOKENS = 8000
 # Tope total de cada llamada al modelo, no por lectura. La ficha hace dos tandas (la
 # general; la de criterios y la de documentos, a la vez), y una más si algo quedó en

@@ -126,6 +126,34 @@ def test_cada_cifra_de_la_carga_abre_en_el_tablero_las_mismas(equipo) -> None:
     assert (ana["plazos_vencidos"], ana["plazos_proximos"], ana["acciones_vencidas"]) == (1, 1, 1)
 
 
+def test_las_que_direccion_no_puede_sumar_se_abren_en_el_tablero(equipo) -> None:
+    """CU-24: «3 abiertas sin importe no suman» enlaza al tablero con esas tres."""
+    ids = equipo.pursuits
+    with connect() as conn:
+        # Con base sin IVA solo una; otra tiene precio ofertado y una tercera está cerrada.
+        conn.execute(
+            "UPDATE licitaciones SET importe_base_sin_iva = 90000, importe_tipo = 'sin_iva' "
+            "WHERE id_externo = 'EXP-TB-MES'"
+        )
+        conn.execute(
+            "UPDATE pursuits SET offer_price_eur = 80000 WHERE id = %s", (ids["EXP-TB-LEJOS"],)
+        )
+    sembrar_licitacion("EXP-TB-CERRADA", "Ya perdida")
+    cerrada = abrir_oportunidad(equipo.ana, "EXP-TB-CERRADA", equipo.oid)["id"]
+    with connect() as conn:
+        conn.execute(
+            "UPDATE pursuits SET status = 'lost', outcome = 'lost' WHERE id = %s", (cerrada,)
+        )
+
+    # La del plazo vencido no está: Dirección la deja fuera por eso, no por el importe.
+    sin_importe = equipo.tablero(sin_importe=True)
+    assert sin_importe == ({"EXP-TB-PRESENTADA", "EXP-TB-SEMANA"}, 2)
+    cuadro = exigir(equipo.ana.get("/pursuits/direccion", params={"organization_id": equipo.oid}))
+    assert cuadro["pipeline_sin_importe"] == sin_importe[1]
+    assert cuadro["pipeline_plazo_vencido"] == 1
+    assert equipo.tablero(sin_importe=True, plazo="7d") == ({"EXP-TB-SEMANA"}, 1)
+
+
 def test_etiqueta_de_la_organizacion(equipo) -> None:
     en = {"organization_id": equipo.oid}
     nueva = {"nombre": "Prioritaria", "color": "#059669"}

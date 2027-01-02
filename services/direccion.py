@@ -70,7 +70,14 @@ from db.repositories.pursuits import MetricRow, PursuitRepository
 from db.sql_fragments import plegar_organo
 from observability.logging import get_logger
 from services.coste_oferta import importes_de
-from services.direccion_cumbre import CumbreAnual, GastoPreventa, cumbre_anual, gasto_preventa
+from services.direccion_cumbre import (
+    AnioCerrado,
+    CumbreAnual,
+    GastoPreventa,
+    anio_cerrado,
+    cumbre_anual,
+    gasto_preventa,
+)
 from services.direccion_prevision import (
     ANIOS_HISTORIAL,
     MUESTRA_ANIO,
@@ -87,6 +94,7 @@ from services.organizations import (
     OrganizationPermissionError,
     ajustes_guardados,
     alcance_resuelto,
+    objetivo_del_anio,
 )
 from services.pursuits_metricas import (
     MINIMO_PERDIDAS_POR_MOTIVO,
@@ -485,6 +493,9 @@ class CuadroDireccion(BaseModel):
     objetivo: ObjetivoAnual | None = None
     #: Ese año contrato a contrato, y las ofertas que todavía lo pueden cambiar.
     cumbre: CumbreAnual | None = None
+    #: El año pasado entero, con el objetivo que tenía entonces. ``None`` si no se
+    #: cerró ninguna oportunidad en él.
+    anio_anterior: AnioCerrado | None = None
     #: Lo que costó preparar lo cerrado en la ventana. Solo con sesión personal.
     gasto_preventa: GastoPreventa | None = None
     #: La probabilidad que se usa en cada etapa frente a la que se observa en
@@ -1088,8 +1099,10 @@ def _radar_ordena_bien(calidad: RadarQuality | None) -> bool | None:
     return True if gana_mas(bandas[0], bandas[-1]) else None
 
 
-def _ajustes(organization_id: int) -> OrganizationSettings:
-    """Configuración de la organización, con los defaults de D34 si falla la lectura.
+def _ajustes(organization_id: int, hoy: date) -> tuple[OrganizationSettings, float | None]:
+    """Configuración de la organización y el objetivo que tenía el año pasado.
+
+    Con los defaults de D34 si falla la lectura.
 
     Fail-open como en `get_metrics`: la cifra sigue siendo correcta y
     declarada (`probabilidades_etapa_usadas`), sólo que sin personalizar.
@@ -1097,12 +1110,14 @@ def _ajustes(organization_id: int) -> OrganizationSettings:
     try:
         # Lectura tolerante: el blob guarda claves que no son campos del modelo
         # (`alerta_por_defecto`) y `model_validate` las rechazaba enteras.
-        return ajustes_guardados(
-            OrganizationRepository().get_settings(organization_id), organization_id
+        guardado = OrganizationRepository().get_settings(organization_id)
+        return (
+            ajustes_guardados(guardado, organization_id),
+            objetivo_del_anio(guardado, hoy.year - 1),
         )
     except Exception as exc:
         log.warning("direccion_settings_error", error=str(exc)[:200])
-        return OrganizationSettings()
+        return OrganizationSettings(), None
 
 
 def _preventa(
@@ -1188,6 +1203,7 @@ def construir_cuadro(
     esfuerzos: Mapping[int, pursuit_reviews.Esfuerzo] | None = None,
     costes: Mapping[int, Decimal] | None = None,
     descartes: Mapping[str, int] | None = None,
+    objetivo_anio_pasado: float | None = None,
 ) -> CuadroDireccion:
     """El cuadro entero a partir de las filas y la configuración."""
     momento = ahora or datetime.now(UTC)
@@ -1214,7 +1230,7 @@ def construir_cuadro(
     motivos = _perdidas_por_motivo(retiradas, outcome="cancelled")
 
     cerradas_antes = _cerradas(filas, anterior) if anterior else None
-    objetivo = objetivo_anual(filas, ajustes, pipeline.prevision, hoy)
+    objetivo = objetivo_anual(filas, ajustes.objetivo_anual_eur, pipeline.prevision, hoy)
     probabilidades = probabilidades_observadas(filas, etapas_de_retirada or {}, ajustes)
     # Una sola identidad de cliente para la montaña y la lista de cierres.
     organo = _clasificador_organo(filas)
@@ -1271,6 +1287,7 @@ def construir_cuadro(
         pipeline_plazo_vencido=pipeline.plazo_vencido,
         objetivo=objetivo,
         cumbre=cumbre_anual(filas, objetivo, pipeline.abiertas, probabilidades, hoy, cliente),
+        anio_anterior=anio_cerrado(filas, objetivo_anio_pasado, hoy.year - 1, cliente),
         gasto_preventa=gasto_preventa(en_ventana, esfuerzos or {}, minimo=MINIMO_POR_CORTE),
         probabilidades_etapa=probabilidades,
         historial_publico=historial,
@@ -1352,7 +1369,7 @@ def cuadro_de_direccion(
                 _, directo, indirecto = importes_de(lineas)
                 if directo > 0:
                     costes[pid] = directo + indirecto
-            ajustes = _ajustes(resuelta)
+            ajustes, objetivo_anio_pasado = _ajustes(resuelta, hoy_peninsular())
             etapas = repo.etapas_de_retirada(resuelta)
             # Sólo cuando la pantalla aún no tiene cierres propios que enseñar:
             # con base, lo publicado no aporta nada.
@@ -1368,6 +1385,7 @@ def cuadro_de_direccion(
             esfuerzos=pursuit_reviews.esfuerzos(resuelta),
             costes=costes,
             descartes=radar_dismissals.descartes_por_banda(resuelta),
+            objetivo_anio_pasado=objetivo_anio_pasado,
         )
 
 

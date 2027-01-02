@@ -1,7 +1,7 @@
-"""v246: los certificados ENS de empresas, del registro público del CCN.
+"""v247: los certificados ENS de empresas, del registro público del CCN.
 
-Revision ID: v246_certificados_ens
-Revises: v245_ofertas_esperadas
+Revision ID: v247_certificados_ens
+Revises: v246_gasto_ia_diario
 Create Date: 2027-01-02
 
 ``certificados_ens``: una fila por sistema certificado, sustituidas enteras en cada
@@ -13,8 +13,8 @@ ni entidades públicas.
 
 from alembic import op
 
-revision = "v246_certificados_ens"
-down_revision = "v245_ofertas_esperadas"
+revision = "v247_certificados_ens"
+down_revision = "v246_gasto_ia_diario"
 branch_labels = None
 depends_on = None
 
