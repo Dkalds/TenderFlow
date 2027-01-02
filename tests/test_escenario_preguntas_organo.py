@@ -98,8 +98,11 @@ def _ok(respuesta: Any) -> dict[str, Any]:
     return cuerpo
 
 
-def test_cu48_de_la_contradiccion_a_la_respuesta(client, api_db):
+def test_cu48_de_la_contradiccion_a_la_respuesta(client, api_db, monkeypatch):
     """CU-48: la duda se adopta, se envía fuera, se responde y queda en el historial."""
+    # Fijo: si la medianoche cae a mitad del test, «mañana» pasa a ser hoy y se acepta.
+    hoy = hoy_peninsular()
+    monkeypatch.setattr(preguntas_organo, "hoy_peninsular", lambda: hoy)
     ana = abrir_sesion("preguntas@example.com", client)
     ruta = _preparar(ana)
 
@@ -130,7 +133,6 @@ def test_cu48_de_la_contradiccion_a_la_respuesta(client, api_db):
 
     # La envía la persona: hace falta la fecha, y no puede ser futura.
     una = f"{ruta}/{pregunta['clave']}"
-    hoy = hoy_peninsular()
     assert ana.patch(una, json={"estado": "enviada"}).status_code == 422
     futura = {"estado": "enviada", "enviada_el": str(hoy + timedelta(days=1))}
     assert ana.patch(una, json=futura).status_code == 422
