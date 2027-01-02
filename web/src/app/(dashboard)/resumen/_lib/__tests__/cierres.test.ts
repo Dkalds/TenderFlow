@@ -54,7 +54,7 @@ describe("lo tuyo", () => {
         enAgenda("DESCARTADA", HOY, { decision: "no_go" }),
         enAgenda("TAREA", "2027-01-02", { kind: "tarea" }),
         enAgenda("CONTRATO", "2027-01-02", { kind: "contrato" }),
-        // Su fecha es la de la ventana en la que se espera la siguiente licitación.
+        // Su fecha es la de empezar a preparar la siguiente licitación.
         enAgenda("RELICITACIÓN", "2027-01-02", { due_kind: "relicitacion" }),
       ],
       HOY,

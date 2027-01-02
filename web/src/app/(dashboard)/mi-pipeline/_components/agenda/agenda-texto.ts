@@ -8,10 +8,18 @@
  */
 
 import { separarFormula } from "@/lib/formula-titulo";
+import { mesYAnio, seEspera } from "@/lib/relicitacion";
 import { EMPTY, formatDate, formatDiaCorto, truncate } from "@/lib/utils";
 import { statusLabel } from "@/components/pursuits/pursuit-presenters";
 import type { PipelineAgendaItem, PursuitStatus } from "@/hooks/use-pursuits";
-import { bandaDe, esAnticipada, esRevisionDeContrato, esVentanaAbierta } from "./agenda-meta";
+import {
+  bandaDe,
+  claseDeIcono,
+  conConcursoEnPlazo,
+  esAnticipada,
+  esRevisionDeContrato,
+  yaTocaPrepararse,
+} from "./agenda-meta";
 
 /**
  * La oportunidad sigue viva y nadie ha decidido si se va a por ella.
@@ -92,21 +100,28 @@ function chipDeCierre(item: PipelineAgendaItem): string | null {
   return CIERRE_POR_ESTADO[item.expediente_estado ?? ""]?.chip ?? "cerrada";
 }
 
+const PLAZO_DEL_NUEVO = "Plazo del nuevo concurso";
+
 /**
  * Qué es la fecha que la fila enseña. Es la mitad del rediseño: un chip de «3 d»
- * sin esto no dice si lo que vence es la licitación, una tarea propia o la
- * ventana en la que se espera la relicitación de un contrato ya ganado.
+ * sin esto no dice si lo que vence es la licitación, una tarea propia o el día
+ * de empezar a preparar el nuevo concurso de un contrato ya adjudicado.
  */
 export function tipoDeFecha(item: PipelineAgendaItem): string {
   switch (item.due_kind) {
     case "plazo":
-      return "Plazo de presentación";
+      return conConcursoEnPlazo(item) ? PLAZO_DEL_NUEVO : "Plazo de presentación";
     case "accion":
       return "Acción";
     case "fin_contrato":
       return "Fin de contrato";
     case "relicitacion":
-      return "Ventana de relicitación";
+      if (item.relicitacion_licitacion_id) return item.due_date ? PLAZO_DEL_NUEVO : "El nuevo concurso ya ha salido";
+      if (item.due_date) return "Preparar el nuevo concurso";
+      // Sin día en el que moverse: o no se estima, o pasó su margen sin que saliera.
+      return item.relicitacion_hasta
+        ? `Se esperaba el nuevo concurso hasta ${mesYAnio(item.relicitacion_hasta)}`
+        : "Nuevo concurso sin estimar";
     case "hito_pliego":
       return "Plazo del pliego";
     case "plazo_legal":
@@ -140,14 +155,12 @@ export function origenFechaFin(origen: string | null | undefined): string | null
   return origen ? (ORIGEN_FECHA_FIN[origen] ?? null) : null;
 }
 
-/**
- * Cuándo acaba el contrato cuya relicitación se espera o, si no se sabe, por
- * qué. Con fecha de fin y sin ventana, el contrato ya terminó: lo decide la API.
- */
-function finDelContrato(item: PipelineAgendaItem): string | null {
-  return item.fecha_fin_efectiva
-    ? `contrato ${item.due_date ? "vence" : "venció"} el ${formatDate(item.fecha_fin_efectiva)}`
+/** El fin va sin verbo: pasado el día puede seguir en prórroga, y «venció» diría que no. */
+function delNuevoConcurso(item: PipelineAgendaItem): string {
+  const fin = item.fecha_fin_efectiva
+    ? `fin del contrato, ${formatDate(item.fecha_fin_efectiva)}`
     : origenFechaFin(item.fecha_fin_origen);
+  return [item.due_date && seEspera(item), fin].filter(Boolean).join(" · ");
 }
 
 /** El título de la fila. En una tarea, lo que hay que hacer — no el expediente. */
@@ -177,7 +190,7 @@ export function plazoChip(item: PipelineAgendaItem): string {
     return chipDeCierre(item) ?? EMPTY;
   }
   if (item.dias_restantes == null) return EMPTY;
-  if (esVentanaAbierta(item)) return "abierta";
+  if (yaTocaPrepararse(item)) return "toca ya";
   if (item.urgencia === "hoy") return item.due_hora ? `hoy ${item.due_hora}` : "hoy";
   if (item.dias_restantes < 0) return `−${Math.abs(item.dias_restantes)} d`;
   return `${item.dias_restantes} d`;
@@ -226,17 +239,12 @@ export function origenDelHito(hito: NonNullable<PipelineAgendaItem["hito"]>): st
  * quién es, que es lo que tiene encima.
  */
 export function metaLinea(item: PipelineAgendaItem, { anidada = false } = {}): string {
-  const partes: string[] = [
-    esVentanaAbierta(item)
-      ? `${tipoDeFecha(item)} abierta hace ${Math.abs(item.dias_restantes ?? 0)} d`
-      : tipoDeFecha(item),
-  ];
+  const partes: string[] = [tipoDeFecha(item)];
 
   if (item.kind === "pursuit") {
     if (esAnticipada(item)) {
       if (item.adjudicatario) partes.push(`lo tiene ${truncate(item.adjudicatario, 32)}`);
-      const fin = finDelContrato(item);
-      if (fin) partes.push(fin);
+      partes.push(delNuevoConcurso(item));
     }
     if (item.due_hora) partes[0] = `${partes[0]} a las ${item.due_hora}`;
     // Delante de todo, antes incluso que la clase de fecha: si la licitación
@@ -253,7 +261,7 @@ export function metaLinea(item: PipelineAgendaItem, { anidada = false } = {}): s
     }
     if (item.responsible_name) partes.push(item.responsible_name);
     if (item.organo) partes.push(truncate(item.organo, 40));
-    return partes.join(" · ");
+    return partes.filter(Boolean).join(" · ");
   }
   if (item.hito) {
     const origen = origenDelHito(item.hito);
@@ -283,9 +291,8 @@ export function metaLinea(item: PipelineAgendaItem, { anidada = false } = {}): s
   }
   if (item.organo) partes.push(truncate(item.organo, 40));
   if (item.kind === "contrato") {
-    partes.push(
-      (item.due_kind === "relicitacion" ? finDelContrato(item) : origenFechaFin(item.fecha_fin_origen)) ?? "",
-    );
+    const seRelicita = claseDeIcono(item) === "relicitacion";
+    partes.push(seRelicita ? delNuevoConcurso(item) : (origenFechaFin(item.fecha_fin_origen) ?? ""));
   }
   return partes.filter(Boolean).join(" · ");
 }

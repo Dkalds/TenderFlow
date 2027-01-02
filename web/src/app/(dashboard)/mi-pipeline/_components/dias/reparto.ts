@@ -57,19 +57,20 @@ export function pasa(item: PipelineAgendaItem, filtro: FiltroDias | null): boole
 }
 
 /**
- * Primero el contrato que antes acaba. El que ya acabó o no dice cuándo llega sin
- * `dias_restantes` y va detrás: no puede tapar a uno que aún se renueva.
+ * Primero el que ya tiene el nuevo concurso en plazo, y los demás por su fecha: cuándo
+ * prepararlo o, con la renovación hecha, el fin. El que no tiene día que esperar, detrás.
  */
-const ordenDeFin = (item: PipelineAgendaItem) =>
-  `${item.dias_restantes == null ? 1 : 0} ${item.fecha_fin_efectiva ?? "9999"}`;
-const porFin = (a: PipelineAgendaItem, b: PipelineAgendaItem) => ordenDeFin(a).localeCompare(ordenDeFin(b));
+const ordenDeLoQueToca = ({ due_date: dia, relicitacion_limite: limite }: PipelineAgendaItem) =>
+  `${dia && dia === limite ? 0 : 1} ${dia ?? "9999"}`;
+const porLoQueToca = (a: PipelineAgendaItem, b: PipelineAgendaItem) =>
+  ordenDeLoQueToca(a).localeCompare(ordenDeLoQueToca(b));
 
 export function repartir(items: readonly PipelineAgendaItem[]) {
   const de = (clase: Clase) => items.filter((item) => claseDeFila(item) === clase);
   return {
     principal: items.filter((item) => !["esperar", "renovar"].includes(claseDeFila(item))),
     presentadas: de("esperar"),
-    renovar: de("renovar").sort(porFin),
+    renovar: de("renovar").sort(porLoQueToca),
   };
 }
 

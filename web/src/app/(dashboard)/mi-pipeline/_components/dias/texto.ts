@@ -10,8 +10,9 @@
 import { cuandoToca } from "@/components/pursuits/pursuit-presenters";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
 import { separarFormula } from "@/lib/formula-titulo";
+import { seEspera } from "@/lib/relicitacion";
 import { diaISO, diaISOEnDias, formatCompactCurrency, formatDia, formatNumber, truncate } from "@/lib/utils";
-import { esRevisionDeContrato } from "../agenda/agenda-meta";
+import { claseDeIcono, esRevisionDeContrato } from "../agenda/agenda-meta";
 import { cierreDelExpediente, origenDelHito, origenFechaFin, tituloDe } from "../agenda/agenda-texto";
 import { type Bloque, claseDeFila, contar, delDia, DIAS_TIRA } from "./reparto";
 
@@ -242,22 +243,29 @@ export function momentoDeFila(item: PipelineAgendaItem): string | null {
 export function finDeContrato(item: PipelineAgendaItem, ahora: Date): string | null {
   const fin = item.fecha_fin_efectiva;
   if (!fin) return null;
-  return `${fin.slice(0, 10) < diaISO(ahora) ? "Acabó" : "Acaba"} el ${diaYMes(fin, ahora)}`;
+  // «Debía» y no «acabó»: puede seguir en prórroga sin que se haya publicado.
+  return `${fin.slice(0, 10) < diaISO(ahora) ? "Debía acabar" : "Acaba"} el ${diaYMes(fin, ahora)}`;
 }
 
-/** La línea de un contrato por renovar: cuándo acaba, si la fecha es estimada, y desde cuándo toca moverse. */
-export function contextoDeContrato(item: PipelineAgendaItem, ahora: Date): string {
+/** Lo que toca con el nuevo concurso de un contrato, y cuándo; `null` si no hay día que esperar. */
+function delNuevoConcurso(item: PipelineAgendaItem, ahora: Date): string | null {
   const dias = item.dias_restantes;
-  const ventana =
-    item.due_kind !== "relicitacion" || dias == null
-      ? null
-      : dias > 0
-        ? `ventana desde ${cuando(item, ahora)}`
-        : `ventana abierta ${cuandoToca(dias)}`;
+  if (claseDeIcono(item) !== "relicitacion") return null;
+  if (item.relicitacion_licitacion_id) {
+    return `El nuevo concurso ya ha salido${dias == null ? "" : ` y cierra ${cuando(item, ahora)}`}`;
+  }
+  if (dias == null) return null;
+  const preparar = dias > 0 ? `Prepáralo desde ${cuando(item, ahora)}` : "Toca prepararlo ya";
+  const espera = seEspera(item, diaISO(ahora));
+  return espera ? `El nuevo concurso ${espera} · ${preparar}` : preparar;
+}
+
+/** La línea de un contrato por renovar: qué toca con el nuevo concurso, cuándo acaba y si la fecha es estimada. */
+export function contextoDeContrato(item: PipelineAgendaItem, ahora: Date): string {
   return [
+    delNuevoConcurso(item, ahora),
     finDeContrato(item, ahora),
     item.fecha_fin_origen !== "publicada" && item.fecha_fin_origen !== "real" && origenFechaFin(item.fecha_fin_origen),
-    ventana,
     item.kind !== "contrato" && item.adjudicatario && `Lo tiene ${truncate(item.adjudicatario, 48)}`,
   ]
     .filter(Boolean)

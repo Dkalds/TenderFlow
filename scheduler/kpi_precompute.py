@@ -60,6 +60,7 @@ def _filas_de_servicios() -> list[kpi_db.FilaSnapshot]:
     from services.ml.calibration import CALIBRACION_BAJA
     from services.ml.pricing_scenarios import HISTORICO
     from services.precalculo import filas_precalculadas
+    from services.relicitacion import RELICITACION
     from services.source_health import LATENCIA
     from services.vencimientos_de_reglas import VENTANA
     from services.verdad_dominio import VERDAD
@@ -88,6 +89,7 @@ def _filas_de_servicios() -> list[kpi_db.FilaSnapshot]:
             PREVISION,
             RENOVACIONES,
             CARTERA,
+            RELICITACION,
             VENTANA,
             TOTAL_LISTADO,
             DE_OTRAS_TABLAS,

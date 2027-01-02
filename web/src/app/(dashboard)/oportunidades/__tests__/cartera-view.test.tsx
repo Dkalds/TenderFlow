@@ -66,8 +66,12 @@ const contratos = [
     prorrogas_aplicadas: 0,
     renovacion_pursuit_id: null,
     meses_restantes: 4,
+    relicitacion_preparar: "2026-04-01",
     relicitacion_desde: "2026-07-01",
+    relicitacion_central: "2026-08-20",
     relicitacion_hasta: "2026-10-01",
+    relicitacion_grupo: "ninguna",
+    relicitacion_n: 156,
   },
 ];
 
@@ -182,6 +186,48 @@ describe("Contratos · elegido", () => {
     for (const evento of ["Contrato formalizado", "Ampliación de alcance", /\+12 mil €/]) {
       expect(ficha().getByText(evento)).toBeInTheDocument();
     }
+    expect(ficha().getByText(/es una estimación\. No le queda prórroga prevista\. De 156 contratos/)).toBeVisible();
+  });
+
+  const conConcurso = (datos: object) => {
+    servidor.cartera = { ...servidor.cartera, data: [{ ...contratos[1], ...datos }] };
+    pintar();
+    return within(ficha().getByRole("list", { name: "Vida del contrato" }))
+      .getAllByRole("listitem")
+      .map((paso) => paso.textContent);
+  };
+
+  it("con prórroga el nuevo concurso va detrás del fin, con su margen", () => {
+    expect(
+      conConcurso({
+        relicitacion_preparar: "2027-02-01",
+        relicitacion_desde: "2027-05-01",
+        relicitacion_central: "2027-10-15",
+        relicitacion_hasta: "2028-03-01",
+      }),
+    ).toEqual([
+      expect.stringContaining("Empezó"),
+      expect.stringMatching(/^Termina.*1 ene 2027/),
+      expect.stringMatching(/^Nuevo concurso.*hacia oct 2027.*entre may 2027 y mar 2028/),
+    ]);
+    expect(fila("Ayuntamiento")).toHaveTextContent("Concurso hacia oct 2027");
+  });
+
+  it("si ya ha salido lleva a él, y la renovación se prepara con su expediente puesto", () => {
+    const pasos = conConcurso({
+      relicitacion_desde: null,
+      relicitacion_central: null,
+      relicitacion_hasta: null,
+      relicitacion_grupo: null,
+      relicitacion_n: null,
+      relicitacion_licitacion_id: "LIC-BIS",
+      relicitacion_limite: "2026-09-10",
+    });
+    expect(pasos[1]).toContain("Ya ha salido: ver el concurso");
+    expect(pasos[1]).toContain("Cierra el 10 sept 2026");
+    expect(ficha().queryByText(/es una estimación/)).toBeNull();
+    fireEvent.click(ficha().getByRole("button", { name: "Preparar renovación" }));
+    expect(screen.getByLabelText("Expediente de la relicitación")).toHaveValue("LIC-BIS");
   });
 
   it.each([

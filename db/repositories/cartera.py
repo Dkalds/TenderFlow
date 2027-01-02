@@ -14,6 +14,8 @@ from typing import Any, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.relicitacion import DatosProrroga
+from db.sql_fragments import DATOS_PRORROGA_SQL
 
 __all__ = [
     "CarteraRepository",
@@ -47,13 +49,21 @@ class FilaCartera(TypedDict):
     updated_at: str
 
 
-class ContratoCarteraRow(FilaCartera):
+class ContratoCarteraRow(DatosProrroga):
     """Una fila de :meth:`CarteraRepository.list_for_organization`: con la licitación."""
 
-    titulo: str
+    id: int
+    organization_id: int
+    pursuit_id: int
+    fecha_fin_efectiva: str | None
+    fecha_fin_origen: str | None
+    importe_adjudicado: float | None
+    prorrogas_aplicadas: int
+    renovacion_pursuit_id: int | None
+    created_at: str
+    updated_at: str
     organo_contratacion: str | None
     tecnologia: str | None
-    cpv: str | None
     ccaa: str | None
     url: str | None
     prorroga_descripcion: str | None
@@ -123,7 +133,7 @@ class CarteraRepository:
                 "       c.importe_adjudicado, c.prorrogas_aplicadas, "
                 "       c.renovacion_pursuit_id, c.created_at, c.updated_at, "
                 "       l.titulo, l.organo_contratacion, l.tecnologia, l.cpv, "
-                "       l.ccaa, l.url, l.prorroga_descripcion "
+                f"       l.ccaa, l.url, l.prorroga_descripcion, {DATOS_PRORROGA_SQL} "
                 "FROM contratos_cartera c "
                 "JOIN licitaciones l ON l.id_externo = c.licitacion_id "
                 "WHERE c.organization_id = %s "

@@ -239,18 +239,22 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - **Quién:** responsable de cuenta. **Dónde:** Oportunidades › Contratos y Agenda ›
   Pendiente.
 - La oportunidad ganada pasa sola a la cartera con su importe, y se ve cuándo
-  acaba y desde cuándo se espera su nuevo concurso.
+  acaba y cuándo se espera su nuevo concurso: una estimación con su margen y con
+  los contratos parecidos en los que se apoya. Con prórrogas cae después del fin,
+  y el contrato sigue vivo hasta entonces.
+- Si el nuevo concurso ya ha salido, se dice, con su último día y el enlace.
 - Pone a mano la fecha de fin que la fuente no publicó, y queda dicho que es
   manual.
 - Prepara la oportunidad de la relicitación, una sola vez y sobre otro
-  expediente.
-- En la Agenda solo sale el contrato que ya pide algo: con la ventana de
-  relicitación abierta o a 30 días de abrirse, a 30 días de acabar si la
-  renovación está preparada, o sin fecha de fin. Los demás se cuentan al pie,
-  con un enlace a la cartera entera.
-- Esos contratos van al lado de los días, en «Contratos por renovar», el que antes
-  acaba primero y con «Preparar renovación» a mano. Los que no tienen fecha de fin
-  van los últimos, y ahí se les pone.
+  expediente: el del nuevo concurso ya viene puesto si se ha encontrado.
+- En la Agenda solo sale el contrato que ya pide algo: con su nuevo concurso en
+  plazo, a tres meses de que se espere o a 30 días de llegar a ese punto, a 30
+  días de acabar si la renovación está preparada, o sin fecha de fin. Los demás
+  se cuentan al pie, con un enlace a la cartera entera.
+- Esos contratos van al lado de los días, en «Contratos por renovar», con
+  «Preparar renovación» a mano: primero los que ya tienen el concurso publicado y
+  después los que antes toca preparar. Los que no tienen fecha de fin van los
+  últimos, y ahí se les pone.
 
 ### CU-09 — Guardar una vista del ámbito
 

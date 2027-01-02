@@ -157,9 +157,30 @@ const CONTRATO_VENTANA = item({
   cartera_id: 5,
   fecha_fin_efectiva: "2027-03-12",
   fecha_fin_origen: "duracion",
-  relicitacion_desde: "2026-09-01",
-  relicitacion_hasta: "2026-12-01",
+  relicitacion_preparar: "2026-09-01",
+  relicitacion_desde: "2026-12-01",
+  relicitacion_central: "2027-05-01",
+  relicitacion_hasta: "2027-08-01",
+  relicitacion_grupo: "una",
+  relicitacion_n: 91,
   prorrogas_aplicadas: 1,
+});
+
+/** El mismo, con su nuevo concurso ya publicado y 45 días para presentarse. */
+const CONTRATO_PUBLICADO = item({
+  ...CONTRATO_VENTANA,
+  urgencia: "despues",
+  due_kind: "plazo",
+  due_date: "2026-09-27",
+  dias_restantes: 45,
+  relicitacion_preparar: null,
+  relicitacion_desde: null,
+  relicitacion_central: null,
+  relicitacion_hasta: null,
+  relicitacion_grupo: null,
+  relicitacion_n: null,
+  relicitacion_licitacion_id: "CON-1-BIS",
+  relicitacion_limite: "2026-09-27",
 });
 
 const CONTRATO_RENOVADO = item({
@@ -180,7 +201,7 @@ const CONTRATO_RENOVADO = item({
   prorrogas_aplicadas: 0,
 });
 
-/** Contrato propio al que le quedan años: su ventana de relicitación no se acerca. */
+/** Contrato propio al que le quedan años: aún no toca preparar su nuevo concurso. */
 const CONTRATO_LEJANO = item({
   ...CONTRATO_VENTANA,
   urgencia: "despues",
@@ -294,8 +315,12 @@ const ANTICIPADA = item({
   status: "identified",
   decision: "pending",
   cuenta_en: ["sin_paso"],
-  relicitacion_desde: "2026-08-01",
-  relicitacion_hasta: "2026-11-01",
+  relicitacion_preparar: "2026-08-01",
+  relicitacion_desde: "2026-11-01",
+  relicitacion_central: "2027-03-01",
+  relicitacion_hasta: "2027-07-01",
+  relicitacion_grupo: "parcial",
+  relicitacion_n: 35,
   fecha_fin_efectiva: "2027-02-01",
   fecha_fin_origen: "estimada_inicio",
 });
@@ -390,6 +415,8 @@ function conPantalla(ancho: "escritorio" | "movil") {
 }
 
 beforeEach(() => {
+  // El día desde el que están contados los `dias_restantes` de arriba.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-08-13T09:00:00Z") });
   rol.activo = "member";
   conPantalla("escritorio");
   moverAsync.mockReset().mockResolvedValue({});
@@ -557,9 +584,13 @@ describe("AgendaView — una fila por clase de compromiso", () => {
     // Tarea: el título es lo que hay que hacer, y la meta dice de quién y de qué es.
     expect(screen.getByText("Pedir el certificado de solvencia")).toBeInTheDocument();
     expect(screen.getByText("Acción · Junta de Andalucía · En cualificación · Mantenimiento S/4")).toBeInTheDocument();
-    // Contrato con ventana abierta: cuándo se espera la relicitación y cuándo
-    // vence de verdad el contrato — dos fechas distintas.
-    expect(screen.getByText(/Ventana de relicitación · SESCAM · contrato vence el/)).toBeInTheDocument();
+    // Contrato por renovar: el chip es cuándo prepararse, y la línea dice cuándo
+    // se espera el nuevo concurso y cuándo acaba el contrato — tres fechas.
+    expect(
+      screen.getByText(
+        "Preparar el nuevo concurso · SESCAM · se espera hacia may 2027 · fin del contrato, 12 mar 2027",
+      ),
+    ).toBeInTheDocument();
     // Contrato ya renovado: la fecha es el fin efectivo, con su origen.
     expect(screen.getByText("Fin de contrato · AEAT · fecha publicada")).toBeInTheDocument();
 
@@ -668,14 +699,23 @@ describe("AgendaView — una fila por clase de compromiso", () => {
     expect(filas().getByText(texto)).toBeInTheDocument();
   });
 
-  it("una ventana de relicitación ya abierta no se cuenta como retraso", () => {
+  it("si ya toca preparar el nuevo concurso no se cuenta como retraso", () => {
     pintar({ items: [{ ...CONTRATO_VENTANA, urgencia: "vencida", dias_restantes: -12 }] });
 
-    expect(filas().getByText("abierta")).toBeInTheDocument();
+    expect(filas().getByText("toca ya")).toBeInTheDocument();
     expect(filas().queryByText("−12 d")).toBeNull();
-    expect(
-      filas().getByText(/Ventana de relicitación abierta hace 12 d · SESCAM · contrato vence el/),
-    ).toBeInTheDocument();
+    expect(filas().getByText(/^Preparar el nuevo concurso · SESCAM · se espera hacia/)).toBeInTheDocument();
+  });
+
+  it("con el nuevo concurso ya publicado manda su plazo, y la renovación sale con su expediente puesto", () => {
+    pintar({ items: [CONTRATO_PUBLICADO] });
+
+    expect(filas().getByText("Plazo del nuevo concurso · SESCAM · fin del contrato, 12 mar 2027")).toBeInTheDocument();
+    expect(filas().getByText("45 d")).toBeInTheDocument();
+    expect(inspector().getByText("Ya ha salido: ver el concurso")).toBeInTheDocument();
+    expect(inspector().getByText("último día para presentarse, 27 sept 2026")).toBeInTheDocument();
+    pulsar("Preparar renovación", filas());
+    expect(screen.getByLabelText("Expediente de la relicitación")).toHaveValue("CON-1-BIS");
   });
 
   it("sin la base sin IVA enseña el importe publicado, y el detalle dice que es ese", () => {
@@ -863,11 +903,11 @@ describe("AgendaView — inspector", () => {
     );
   });
 
-  it("el contrato enseña fin efectivo, prórrogas, ventana y sus dos enlaces, y deja corregir su fecha", () => {
+  it("el contrato enseña fin efectivo, prórrogas, nuevo concurso y sus dos enlaces, y deja corregir su fecha", () => {
     pintar();
     fireEvent.click(filaDe("Mantenimiento BW AEAT"));
 
-    for (const rotulo of ["Fin efectivo", "Prórrogas aplicadas", "Ventana de relicitación"]) {
+    for (const rotulo of ["Fin efectivo", "Prórrogas aplicadas", "Nuevo concurso"]) {
       expect(inspector().getByText(rotulo)).toBeInTheDocument();
     }
     expect(inspector().getByText(/alertas de este contrato salen a 6, 3 y 1 mes/)).toBeInTheDocument();
@@ -876,6 +916,10 @@ describe("AgendaView — inspector", () => {
     expect(enlace("Renovación preparada")).toHaveAttribute("href", "/oportunidades/123");
 
     fireEvent.click(filaDe("Soporte SAP SESCAM"));
+    // La estimación va con su margen y con los casos en los que se apoya.
+    expect(inspector().getByText("se espera hacia may 2027")).toBeInTheDocument();
+    expect(inspector().getByText("entre dic 2026 y ago 2027")).toBeInTheDocument();
+    expect(inspector().getByText(/Admite prórroga\. De 91 contratos parecidos que volvieron a salir/)).toBeVisible();
     pulsar("Cambiar la fecha de fin", inspector());
     // Parte de la fecha que hay: corregir un día no obliga a teclearla entera.
     expect(screen.getByLabelText("Fecha de fin del contrato")).toHaveValue("2027-03-12");
@@ -1237,10 +1281,11 @@ describe("AgendaView — los contratos propios que aún no piden nada (CU-08)", 
     expect(cartera()).toHaveAttribute("href", "/oportunidades?vista=cartera");
   });
 
-  it("los que ya piden algo siguen ahí: ventana abierta, a menos de un mes y sin fecha de fin", () => {
-    pintar({ items: [{ ...CONTRATO_VENTANA, urgencia: "vencida" }, CONTRATO_RENOVADO, CONTRATO_SIN_FIN] });
+  it("los que ya piden algo siguen ahí: por preparar, publicado, a menos de un mes y sin fecha de fin", () => {
+    const publicado = { ...CONTRATO_PUBLICADO, licitacion_id: "CON-5", cartera_id: 10 };
+    pintar({ items: [{ ...CONTRATO_VENTANA, urgencia: "vencida" }, publicado, CONTRATO_RENOVADO, CONTRATO_SIN_FIN] });
 
-    expect(filas().getAllByRole("button", { name: /^(Contrato|Relicitación): / })).toHaveLength(3);
+    expect(filas().getAllByRole("button", { name: /^(Contrato|Nuevo concurso): / })).toHaveLength(4);
     expect(screen.queryByText(/aún no piden? nada/)).toBeNull();
   });
 
@@ -1263,21 +1308,23 @@ describe("AgendaView — la renovación anticipada no es un plazo perdido (CU-43
   it("dice cuándo toca moverse y quién lo tiene, y ofrece apuntar la acción", () => {
     pintar({ items: [ANTICIPADA] });
 
-    const linea = /^Ventana de relicitación abierta hace 12 d · lo tiene Indra · contrato vence el 1 feb 2027 · /;
+    const linea =
+      /^Preparar el nuevo concurso · lo tiene Indra · se espera hacia mar 2027 · fin del contrato, 1 feb 2027 · /;
     expect(filas().getByText(linea)).toBeInTheDocument();
-    expect(filas().getByText("abierta")).toBeInTheDocument();
+    expect(filas().getByText("toca ya")).toBeInTheDocument();
     expect(filas().queryByText(/Adjudicada a/)).toBeNull();
     expect(filas().getByRole("button", { name: /^Renovación anticipada: Servicio de CAU/ })).toBeInTheDocument();
     expect(filas().getByRole("button", { name: "Apuntar acción" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "No nos presentamos" })).toBeNull();
   });
 
-  it("el inspector enseña la ventana y el fin del contrato, no una presentación", () => {
+  it("el inspector enseña cuándo se espera el concurso y el fin del contrato, no una presentación", () => {
     pintar({ items: [ANTICIPADA] });
 
     expect(inspector().queryByText("Presentación")).toBeNull();
-    expect(inspector().getByText("Relicitación")).toBeInTheDocument();
-    expect(inspector().getByText("hasta el 1 nov 2026")).toBeInTheDocument();
+    expect(inspector().getByText("Nuevo concurso")).toBeInTheDocument();
+    expect(inspector().getByText("se espera hacia mar 2027")).toBeInTheDocument();
+    expect(inspector().getByText("entre nov 2026 y jul 2027")).toBeInTheDocument();
     expect(inspector().getByText("Fin del contrato")).toBeInTheDocument();
     expect(inspector().getByText("fecha estimada por duración")).toBeInTheDocument();
     // Quién lo tiene, sí; que «la licitación» esté adjudicada es de la vez pasada.
@@ -1285,23 +1332,49 @@ describe("AgendaView — la renovación anticipada no es un plazo perdido (CU-43
     expect(inspector().queryByText("Licitación")).toBeNull();
   });
 
-  it("su tarea tampoco llama «Presentación» a la ventana", () => {
+  it("si el nuevo concurso ya ha salido, da su último día y lleva a él", () => {
+    const publicado = { relicitacion_licitacion_id: "EXP-8-BIS", relicitacion_limite: "2026-08-25" };
+    pintar({ items: [{ ...ANTICIPADA, ...publicado, due_date: "2026-08-25", dias_restantes: 12 }] });
+
+    expect(filas().getByText(/^Plazo del nuevo concurso · lo tiene Indra · fin del contrato, /)).toBeInTheDocument();
+    expect(inspector().getByText("25 ago 2026")).toBeInTheDocument();
+    expect(inspector().getByText("Ya ha salido: ver el concurso")).toBeInTheDocument();
+    expect(inspector().queryByText(/se espera/)).toBeNull();
+  });
+
+  it("dentro del margen dice que se espera ya, no un mes que puede haber pasado", () => {
+    vi.setSystemTime(new Date("2027-04-10T09:00:00Z"));
+    pintar({ items: [ANTICIPADA] });
+
+    expect(filas().getByText(/ · se espera ya · /)).toBeInTheDocument();
+    expect(inspector().getByText("se espera ya")).toBeInTheDocument();
+    expect(screen.queryByText(/hacia mar 2027/)).toBeNull();
+  });
+
+  it("su tarea tampoco llama «Presentación» al nuevo concurso", () => {
     pintar({ items: [{ ...TAREA, pursuit_id: 20 }, ANTICIPADA] });
 
     expect(inspector().getByRole("heading", { name: /Pedir el certificado/ })).toBeInTheDocument();
     expect(inspector().queryByText("Presentación")).toBeNull();
-    expect(inspector().getByText("Relicitación")).toBeInTheDocument();
+    expect(inspector().getByText("Nuevo concurso")).toBeInTheDocument();
   });
 
   it.each([
-    ["sin fecha de fin lo dice", null, "sin fecha de fin publicada"],
-    ["con el contrato terminado no dice que vence", "2026-07-31", "contrato venció el 31 jul 2026"],
-  ])("%s, en vez de una ventana sin día", (_caso, fecha_fin_efectiva, dice) => {
-    const sinVentana = { due_date: null, dias_restantes: null, relicitacion_desde: null, relicitacion_hasta: null };
-    const fin = { fecha_fin_efectiva, fecha_fin_origen: fecha_fin_efectiva ? "real" : "desconocida" };
-    pintar({ items: [{ ...ANTICIPADA, ...sinVentana, ...fin, urgencia: "sin_fecha", banda: "sin_fecha" }] });
+    [
+      "sin fecha de fin",
+      { fecha_fin_efectiva: null, fecha_fin_origen: "desconocida", relicitacion_hasta: null },
+      "Nuevo concurso sin estimar · lo tiene Indra · sin fecha de fin publicada",
+    ],
+    [
+      "con el margen pasado",
+      { fecha_fin_efectiva: "2026-05-31", fecha_fin_origen: "real", relicitacion_hasta: "2026-07-01" },
+      "Se esperaba el nuevo concurso hasta jul 2026 · lo tiene Indra · fin del contrato, 31 may 2026",
+    ],
+  ])("%s lo dice, en vez de quedarse sin día", (_caso, datos, dice) => {
+    const sinDia = { due_date: null, dias_restantes: null, urgencia: "sin_fecha", banda: "sin_fecha" } as const;
+    pintar({ items: [{ ...ANTICIPADA, ...sinDia, ...datos }] });
 
-    expect(filas().getByText(new RegExp(`^Ventana de relicitación · lo tiene Indra · ${dice} · `))).toBeInTheDocument();
+    expect(filas().getByText(new RegExp(`^${dice} · `))).toBeInTheDocument();
   });
 
   it("«Retirar las N» no se la lleva por delante", () => {

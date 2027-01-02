@@ -132,7 +132,7 @@ _METRICAS_VARIANTE: Final = (OV_KPIS, OV_TASA_ANULACION)
 # Tres ciclos de pipeline perdidos. Pasado eso el snapshot se ignora y se
 # vuelve al cálculo en vivo: es lento, pero servir cifras de ayer como si
 # fueran de hoy es peor que tardar.
-_DEFAULT_MAX_AGE_S: Final = 12 * 3600
+DEFAULT_MAX_AGE_S: Final = 12 * 3600
 
 _OVERVIEW_METRICAS: Final = (
     OV_KPIS,
@@ -428,7 +428,7 @@ def compute_overview_snapshot_rows(conn: _PgConnAdapter) -> list[FilaOverview]:
 def _read_metricas(
     metricas: tuple[str, ...],
     *,
-    max_age_seconds: int = _DEFAULT_MAX_AGE_S,
+    max_age_seconds: int = DEFAULT_MAX_AGE_S,
     dimension: str = _DIMENSION,
     opcionales: tuple[str, ...] = (),
 ) -> tuple[str, dict[str, tuple[float | None, str | None]]] | None:
@@ -562,7 +562,7 @@ def _json_con_forma[T](raw: str | None, forma: TypeAdapter[T], *, metrica: str) 
         return None
 
 
-def read_overview_snapshot(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> OverviewSnapshot | None:
+def read_overview_snapshot(*, max_age_seconds: int = DEFAULT_MAX_AGE_S) -> OverviewSnapshot | None:
     """Devuelve el snapshot del overview, o ``None`` si no hay uno utilizable.
 
     ``None`` significa "calculalo en vivo", nunca un error: falta de datos,
@@ -600,7 +600,7 @@ def read_overview_snapshot(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> Over
 
 
 def read_adj_indicadores_snapshot(
-    *, max_age_seconds: int = _DEFAULT_MAX_AGE_S
+    *, max_age_seconds: int = DEFAULT_MAX_AGE_S
 ) -> dict[str, float | None] | None:
     """Los indicadores de adjudicaciones precalculados, **con o sin filtros**.
 
@@ -681,9 +681,10 @@ def leer_con_fecha[T](
     forma: TypeAdapter[T],
     *,
     dimension: str = _DIMENSION,
+    max_age_seconds: int = DEFAULT_MAX_AGE_S,
 ) -> tuple[str, T] | None:
     """``(computed_at, valor)`` de una métrica JSON, o ``None`` para calcularla en vivo."""
-    leido = _read_metricas((metrica,), dimension=dimension)
+    leido = _read_metricas((metrica,), dimension=dimension, max_age_seconds=max_age_seconds)
     if leido is None:
         return None
     computed_at, valores = leido
@@ -762,7 +763,7 @@ def read_lead_time_snapshot(organos: list[str]) -> dict[str, LeadTimeOrgano] | N
     except Exception:
         log.warning("kpi_snapshot_read_failed", exc_info=True)
         return None
-    if fila is None or not _vigente(str(fila[0]), _DEFAULT_MAX_AGE_S):
+    if fila is None or not _vigente(str(fila[0]), DEFAULT_MAX_AGE_S):
         return None
     return _json_con_forma(fila[1], _LEAD_TIME, metrica=LT_ORGANOS)
 

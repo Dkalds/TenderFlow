@@ -12,8 +12,10 @@ from db.connection import _PgConnAdapter
 from db.database import connect, connect_read, now_utc_iso
 from db.events import append_domain_event
 from db.repositories.base import ambito_agenda_sql, rows_to_dicts, typed_rows
+from db.repositories.relicitacion import DatosProrroga
 from db.sql_fragments import (
     BASE_DECLARADA_SQL,
+    DATOS_PRORROGA_SQL,
     FECHA_FIN_ORIGEN_SQL,
     FECHA_FIN_SQL,
     FOLD_TABLE,
@@ -170,7 +172,8 @@ _AGENDA_COLUMNAS = (
     " WHERE " + _ADJUDICACION_DEL_PURSUIT_SQL + ") AS adjudicatarios, "
     f"{admite_empresas_sql()} AS admite_empresas, "
     "anticipado.origen IS NOT NULL AS anticipada, "
-    "anticipado.fin AS contrato_fin, anticipado.origen AS contrato_fin_origen "
+    "anticipado.fin AS contrato_fin, anticipado.origen AS contrato_fin_origen, "
+    f"l.cpv, l.fecha_inicio, {DATOS_PRORROGA_SQL} "
 )
 _AGENDA_FROM = (
     "FROM pursuits p "
@@ -275,12 +278,10 @@ class LoteRow(TypedDict):
     titulo: str | None
 
 
-class AgendaPursuitRow(TypedDict):
+class AgendaPursuitRow(DatosProrroga):
     """Una fila de ``_AGENDA_SELECT``."""
 
     pursuit_id: int
-    licitacion_id: str
-    titulo: str
     tender_deadline: str | None
     importe_eur: float | None
     importe_publicado: float | None

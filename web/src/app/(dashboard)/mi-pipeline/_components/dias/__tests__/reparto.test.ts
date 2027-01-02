@@ -103,20 +103,23 @@ describe("repartir y filtrar", () => {
     item(4, { kind: "tarea" }),
     item(0, { banda: "plazo_pasado" }),
     item(null, { banda: "en_resolucion" }),
-    item(-5, { kind: "contrato", due_kind: "relicitacion", fecha_fin_efectiva: null }),
-    item(-5, { kind: "contrato", due_kind: "relicitacion", fecha_fin_efectiva: "2027-03-01" }),
+    item(null, { kind: "contrato", due_kind: "fin_contrato", due_date: null }),
+    item(-5, { kind: "contrato", due_kind: "relicitacion", due_date: "2027-03-01" }),
   ];
 
-  it("saca de los días lo presentado y lo que se renueva, primero lo que antes acaba", () => {
+  it("saca de los días lo presentado y lo que se renueva", () => {
     const { principal, presentadas, renovar } = repartir(TODOS);
-    expect([principal.length, presentadas.length]).toEqual([4, 1]);
-    expect(renovar.map(({ fecha_fin_efectiva }) => fecha_fin_efectiva)).toEqual(["2027-03-01", null]);
+    expect([principal.length, presentadas.length, renovar.length]).toEqual([4, 1, 2]);
   });
 
-  it("un contrato que ya acabó va detrás de los que aún se renuevan", () => {
-    const acabado = item(null, { due_kind: "relicitacion", fecha_fin_efectiva: "2026-10-01" });
-    const vivo = item(-5, { kind: "contrato", due_kind: "relicitacion", fecha_fin_efectiva: "2027-02-12" });
-    expect(repartir([acabado, vivo]).renovar).toEqual([vivo, acabado]);
+  it("de lo que se renueva, primero lo ya publicado, luego lo que antes toca y al final lo que no tiene día", () => {
+    const contrato = (due_date: string | null, datos: Partial<PipelineAgendaItem> = {}) =>
+      item(null, { kind: "contrato", due_kind: "relicitacion", due_date, ...datos });
+    const acabado = contrato(null, { fecha_fin_efectiva: "2026-10-01" });
+    const despues = contrato("2027-06-01", { fecha_fin_efectiva: "2027-02-12" });
+    const antes = contrato("2027-01-10", { fecha_fin_efectiva: "2028-02-12" });
+    const publicado = contrato("2027-02-20", { due_kind: "plazo", relicitacion_limite: "2027-02-20" });
+    expect(repartir([acabado, despues, antes, publicado]).renovar).toEqual([publicado, antes, despues, acabado]);
   });
 
   it("los tres filtros cubren la lista entera sin repetir", () => {

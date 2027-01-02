@@ -12,16 +12,18 @@
  * Ahora la API manda las dos por separado y esta caja las presenta como lo
  * que son: una externa y una interna.
  *
- * En una renovación anticipada todavía no hay pliego: la fecha externa es la
- * ventana en la que se espera la relicitación, y detrás el fin del contrato del
- * que sale.
+ * En una renovación anticipada todavía no hay pliego: la fecha externa es cuándo
+ * se espera el nuevo concurso —o su plazo, si ya ha salido—, y detrás el fin del
+ * contrato del que sale.
  */
 
 import type * as React from "react";
 import { cn, EMPTY, formatDate } from "@/lib/utils";
 import { SectionTitle } from "@/components/console/panel";
+import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { Badge } from "@/components/ui/badge";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
+import { entreCuando, seEspera } from "@/lib/relicitacion";
 import { claseChip, esAnticipada, FORMA_CHIP_PLAZO } from "./agenda-meta";
 import { origenFechaFin, plazoChip } from "./agenda-texto";
 import { NextActionEditor } from "./next-action-editor";
@@ -35,8 +37,9 @@ function Fecha({
 }: {
   label: string;
   duenno: "Externo" | "Interna";
+  /** Ya escrito: una estimación va por meses y no como una fecha. */
   valor: string | null | undefined;
-  detalle?: string | null;
+  detalle?: React.ReactNode;
   /** El chip de los días, junto a la fecha. */
   children?: React.ReactNode;
 }) {
@@ -47,7 +50,7 @@ function Fecha({
         <Badge size="sm">{duenno}</Badge>
       </dt>
       <dd className="min-w-0 text-right">
-        {children} <span className="tf-tnum">{valor ? formatDate(valor) : EMPTY}</span>
+        {children} <span className="tf-tnum">{valor ?? EMPTY}</span>
         {detalle && <span className="text-tf-micro text-muted-foreground block truncate">{detalle}</span>}
       </dd>
     </div>
@@ -74,6 +77,8 @@ export function AgendaFechas({
   const textoAccion = esTarea ? (item.tarea_texto ?? item.next_action) : item.next_action;
   const externa = esTarea ? oportunidad : item;
   const anticipada = externa != null && esAnticipada(externa);
+  const estimado = anticipada && !externa.relicitacion_licitacion_id;
+  const dia = (fecha: string | null | undefined) => (fecha ? formatDate(fecha) : null);
 
   return (
     <div>
@@ -83,11 +88,20 @@ export function AgendaFechas({
             línea se omite, que un «—» diría que no tiene. */}
         {externa && (!esTarea || externa.due_date) && (
           <Fecha
-            label={anticipada ? "Relicitación" : "Presentación"}
+            label={anticipada ? "Nuevo concurso" : "Presentación"}
             duenno="Externo"
-            valor={externa.due_date}
+            valor={estimado ? seEspera(externa) : dia(anticipada ? externa.relicitacion_limite : externa.due_date)}
             detalle={
-              anticipada && externa.relicitacion_hasta ? `hasta el ${formatDate(externa.relicitacion_hasta)}` : null
+              estimado ? (
+                entreCuando(externa)
+              ) : anticipada && externa.relicitacion_licitacion_id ? (
+                <EnlaceFicha
+                  idExterno={externa.relicitacion_licitacion_id}
+                  className="text-primary font-medium underline underline-offset-4"
+                >
+                  Ya ha salido: ver el concurso
+                </EnlaceFicha>
+              ) : null
             }
           >
             {esTarea && <span className={cn(FORMA_CHIP_PLAZO, claseChip(externa))}>{plazoChip(externa)}</span>}
@@ -97,11 +111,11 @@ export function AgendaFechas({
           <Fecha
             label="Fin del contrato"
             duenno="Externo"
-            valor={externa.fecha_fin_efectiva}
+            valor={dia(externa.fecha_fin_efectiva)}
             detalle={origenFechaFin(externa.fecha_fin_origen)}
           />
         )}
-        {!soloPlazo && <Fecha label="Próxima acción" duenno="Interna" valor={accion} detalle={textoAccion} />}
+        {!soloPlazo && <Fecha label="Próxima acción" duenno="Interna" valor={dia(accion)} detalle={textoAccion} />}
       </dl>
       {/* El editor a mano solo sale en la fila de una acción escrita a mano
           (`tarea_id` nulo). En las demás, la próxima acción sale de las tareas

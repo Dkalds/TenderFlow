@@ -113,6 +113,12 @@ _BASADO = re.compile(
     r"\bsda\b|sistema dinamico|acuerdo marco|\bcontratos? (?:basado|derivado)|\bcbam\b"
 )
 
+
+def es_de_marco(titulo: str | None) -> bool:
+    """Si el título dice que es un acuerdo marco, un SDA o un contrato basado en ellos."""
+    return _BASADO.search(fold_text(titulo or "")) is not None
+
+
 # Margen, en días, que la ventana de scoring suma por encima del horizonte
 # (:func:`ventana_vencimientos`). La vista de Renovaciones recalcula su ventana
 # en cada petición (``CURRENT_DATE``), pero el batch la fija una vez al día y el
@@ -515,7 +521,7 @@ def _emparejar(
             for distancia, i in candidatas
             if (parecido := titulos.parecido(titulo, segmento[i].get("titulo"))) >= UMBRAL_TITULO
         ]
-        if not claras or _BASADO.search(fold_text(titulo or "")):
+        if not claras or es_de_marco(titulo):
             continue
         adj_dt = _fecha_dt(fecha_adj)
         a_la_vez = orden[

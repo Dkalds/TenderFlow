@@ -95,9 +95,14 @@ const CHIP_POR_BANDA: Record<AgendaBanda, string> = {
   sin_fecha: CHIP_NEUTRO,
 };
 
-/** Una ventana de relicitación que ya empezó: está abierta, no llega tarde. */
-export function esVentanaAbierta(item: PipelineAgendaItem): boolean {
+/** Ya toca preparar el nuevo concurso: el día de empezar pasó, pero no se llega tarde a nada. */
+export function yaTocaPrepararse(item: PipelineAgendaItem): boolean {
   return item.due_kind === "relicitacion" && item.dias_restantes != null && item.dias_restantes < 0;
+}
+
+/** El contrato propio cuyo nuevo concurso ya ha salido: su fecha es el plazo de ese concurso. */
+export function conConcursoEnPlazo(item: PipelineAgendaItem): boolean {
+  return item.kind === "contrato" && item.due_kind === "plazo";
 }
 
 /**
@@ -112,10 +117,11 @@ export function esAnticipada(item: PipelineAgendaItem): boolean {
 /**
  * Un contrato propio al que le queda más de un mes para su próxima fecha. No hay
  * nada que hacer con él y vive en Cartera: uno que acaba en 2029 no es un
- * compromiso, y listarlo enterraba los que sí.
+ * compromiso, y listarlo enterraba los que sí. Con el nuevo concurso publicado
+ * sí lo es, por lejos que quede su plazo: la oferta se prepara desde hoy.
  */
 export function aunNoPideNada(item: PipelineAgendaItem): boolean {
-  return item.kind === "contrato" && bandaDe(item) === "despues";
+  return item.kind === "contrato" && !conConcursoEnPlazo(item) && bandaDe(item) === "despues";
 }
 
 /**
@@ -135,7 +141,7 @@ export const FORMA_CHIP_PLAZO =
 
 /** Color del aviso de la fila. */
 export function claseChip(item: PipelineAgendaItem): string {
-  if (esVentanaAbierta(item)) return CHIP_AMBAR;
+  if (yaTocaPrepararse(item)) return CHIP_AMBAR;
   // Un plazo del pliego sin fecha va en el tramo de su oportunidad: heredar
   // también su color diría que vence, y eso es lo que no se sabe.
   if (item.kind === "hito" && item.due_date == null) return CHIP_NEUTRO;
@@ -188,9 +194,9 @@ export function esContador(valor: string | null): valor is AgendaContador {
 
 /**
  * El contrato tiene dos iconos: `Briefcase` cuando lo que vence es el contrato
- * y `RefreshCcw` cuando lo que se abre es su ventana de relicitación — es otra
- * cosa la que hay que hacer, y el icono lo dice antes que el texto. El segundo
- * lo comparte con la renovación anticipada, que espera lo mismo de otro.
+ * y `RefreshCcw` cuando lo que toca es su nuevo concurso — es otra cosa la que
+ * hay que hacer, y el icono lo dice antes que el texto. El segundo lo comparte
+ * con la renovación anticipada, que espera lo mismo de otro.
  *
  * `anidada` es la tarea que va justo debajo de su oportunidad: la flecha dice
  * de quién es sin repetir el título.
@@ -215,7 +221,7 @@ export const ICONOS: Record<IconoAgenda, LucideIcon> = {
 };
 
 export function claseDeIcono(item: PipelineAgendaItem): IconoAgenda {
-  return item.due_kind === "relicitacion" ? "relicitacion" : item.kind;
+  return item.due_kind === "relicitacion" || conConcursoEnPlazo(item) ? "relicitacion" : item.kind;
 }
 
 const ETIQUETA_POR_KIND: Record<AgendaKind, string> = {
@@ -229,7 +235,7 @@ const ETIQUETA_POR_KIND: Record<AgendaKind, string> = {
 
 export function etiquetaKind(item: PipelineAgendaItem): string {
   if (esAnticipada(item)) return "Renovación anticipada";
-  if (item.due_kind === "relicitacion") return "Relicitación";
+  if (claseDeIcono(item) === "relicitacion") return "Nuevo concurso";
   if (item.due_kind === "plazo_legal") return "Plazo legal";
   return ETIQUETA_POR_KIND[item.kind];
 }

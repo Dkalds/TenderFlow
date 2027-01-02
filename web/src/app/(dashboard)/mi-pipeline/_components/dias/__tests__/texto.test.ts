@@ -167,19 +167,37 @@ describe("cada fila", () => {
     expect(momentoDeFila(item(3))).toBeNull();
   });
 
-  it("un contrato dice cuándo acaba, si la fecha es estimada y su ventana", () => {
-    const contrato = (dias: number, fin: string | null) =>
-      item(dias, {
-        kind: "contrato",
-        due_kind: "relicitacion",
-        fecha_fin_efectiva: fin,
-        fecha_fin_origen: fin ? "duracion" : null,
-      });
-    expect(contextoDeContrato(contrato(-60, "2027-02-12"), AHORA)).toBe(
-      "Acaba el 12 de febrero · fecha estimada por duración · ventana abierta hace 60 días",
+  it("un contrato dice qué toca con su nuevo concurso, cuándo acaba y si la fecha es estimada", () => {
+    const contrato = (dias: number | null, fin: string | null, datos: Partial<PipelineAgendaItem> = {}) =>
+      contextoDeContrato(
+        item(dias, {
+          kind: "contrato",
+          due_kind: "relicitacion",
+          fecha_fin_efectiva: fin,
+          fecha_fin_origen: fin ? "duracion" : null,
+          ...datos,
+        }),
+        AHORA,
+      );
+    const margen = {
+      relicitacion_desde: "2027-02-01",
+      relicitacion_central: "2027-05-20",
+      relicitacion_hasta: "2027-08-10",
+    };
+    expect(contrato(-60, "2027-02-12", margen)).toBe(
+      "El nuevo concurso se espera hacia may 2027 · Toca prepararlo ya · Acaba el 12 de febrero · fecha estimada por duración",
     );
-    expect(contextoDeContrato(contrato(20, "2028-07-19"), AHORA)).toContain("Acaba el 19 de julio de 2028");
-    expect(contextoDeContrato(contrato(20, "2028-07-19"), AHORA)).toContain("ventana desde el 21 de enero");
-    expect(contextoDeContrato(contrato(-5, null), AHORA)).toBe("ventana abierta hace 5 días");
+    expect(contrato(-60, "2027-02-12", { ...margen, relicitacion_desde: "2026-12-10" })).toContain(
+      "El nuevo concurso se espera ya · Toca prepararlo ya",
+    );
+    expect(contrato(20, "2028-07-19")).toContain("Prepáralo desde el 21 de enero · Acaba el 19 de julio de 2028");
+    expect(contrato(-5, null)).toBe("Toca prepararlo ya");
+    // Pasada la fecha de fin puede seguir en prórroga: no se dice que acabó.
+    expect(contrato(-5, "2026-12-01")).toContain("Debía acabar el 1 de diciembre");
+    const publicado = { relicitacion_licitacion_id: "BIS", fecha_fin_origen: "publicada" };
+    expect(contrato(20, "2027-02-12", { ...publicado, due_kind: "plazo" })).toBe(
+      "El nuevo concurso ya ha salido y cierra el 21 de enero · Acaba el 12 de febrero",
+    );
+    expect(contrato(null, "2027-02-12", publicado)).toBe("El nuevo concurso ya ha salido · Acaba el 12 de febrero");
   });
 });

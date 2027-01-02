@@ -7,7 +7,9 @@ from unittest.mock import patch
 
 import pytest
 
+from db.database import connect
 from db.repositories.documentos import TIPO_ACTA, DocumentosRepository
+from scheduler.kpi_precompute import run_kpi_precompute
 from services.normalization import normalize_company
 from services.puntuaciones_acta import extraer_puntuaciones
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
@@ -18,6 +20,11 @@ from tests.recorridos import (
     presentar,
     sembrar_adjudicacion,
     sembrar_documento,
+)
+from tests.relicitacion_comun import (
+    CASOS,
+    UNA_PRORROGA,
+    sembrar_contratos_que_volvieron_a_salir,
 )
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
@@ -101,7 +108,9 @@ def test_cu05_cu06_cu07_oportunidad_ganada_de_punta_a_punta(client, api_db):
 
 def test_cu08_cartera_fecha_de_fin_y_renovacion(client, api_db):
     """CU-08 — del contrato ganado a la oportunidad de su relicitación."""
-    sembrar_licitacion("EXP-ESC-CONTRATO", "Soporte SAP 2026")
+    sembrar_contratos_que_volvieron_a_salir()
+    run_kpi_precompute()
+    sembrar_licitacion("EXP-ESC-CONTRATO", "Soporte SAP 2026", **UNA_PRORROGA)
     sembrar_licitacion("EXP-ESC-RELICITA", "Soporte SAP 2028")
     sesion = abrir_sesion("cartera@example.com", client)
     pid = abrir_oportunidad(sesion, "EXP-ESC-CONTRATO")["id"]
@@ -116,6 +125,19 @@ def test_cu08_cartera_fecha_de_fin_y_renovacion(client, api_db):
     con_fin = exigir(sesion.patch(ruta, json={"fecha_fin": "2028-06-30"}))
     assert con_fin["fecha_fin_efectiva"].startswith("2028-06-30")
     assert con_fin["fecha_fin_origen"] == "manual"
+
+    # Sin inicio publicado, una fecha puesta a mano no dice qué prórroga queda: no se estima.
+    assert con_fin["relicitacion_desde"] is None
+    with connect() as c:
+        c.execute("UPDATE contratos_cartera SET fecha_inicio = '2026-07-01'")
+    (contrato,) = sesion.get("/pursuits/cartera").json()
+    assert (contrato["relicitacion_grupo"], contrato["relicitacion_n"]) == ("una", CASOS)
+    assert "2029-04" <= contrato["relicitacion_desde"] < contrato["relicitacion_hasta"] < "2029-08"
+
+    # Y la agenda pide prepararla tres meses antes de ese margen.
+    (fila,) = exigir(sesion.get("/pursuits/agenda"))["items"]
+    assert (fila["kind"], fila["due_kind"]) == ("contrato", "relicitacion")
+    assert "2029-01" <= fila["due_date"] < "2029-03"
 
     resumen = sesion.get("/pursuits/cartera/resumen").json()
     assert (resumen["contratos_vivos"], resumen["importe_en_ejecucion_eur"]) == (1, 90_000)
