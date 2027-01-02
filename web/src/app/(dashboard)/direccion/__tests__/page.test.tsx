@@ -813,12 +813,12 @@ describe("Dirección › Equipo", () => {
       fireEvent.click(within(screen.getByRole("group", { name: "Pasar esta oferta a" })).getByText("Irene"));
       await waitFor(() => expect(exito).toHaveBeenCalledWith("Renfe: ahora la lleva Irene", expect.anything()));
       expect(apiMutate.mock.calls.map(([metodo, ruta]) => `${metodo} ${ruta.split("?")[0]}`)).toEqual([
-        "PATCH /api/v1/pursuits/5",
         "PATCH /api/v1/pursuits/5/tasks/51",
         "PATCH /api/v1/pursuits/5/tasks/52",
+        "PATCH /api/v1/pursuits/5",
       ]);
-      expect(apiMutate.mock.calls[0][2]).toEqual({ responsible_user_id: 3, expected_version: 4 });
-      expect(apiMutate.mock.calls[1][2]).toMatchObject({ responsable_user_id: 3 });
+      expect(apiMutate.mock.calls[0][2]).toMatchObject({ responsable_user_id: 3 });
+      expect(apiMutate.mock.calls[2][2]).toEqual({ responsible_user_id: 3, expected_version: 4 });
       expect(await screen.findByRole("button", { name: /^Renfe.*La lleva Irene$/ })).toHaveAttribute(
         "aria-pressed",
         "true",
@@ -828,8 +828,29 @@ describe("Dirección › Equipo", () => {
       exito.mock.calls[0][1].action.onClick();
       await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(3));
       // Con la versión que dejó el cambio: si alguien la ha movido después, no se pisa.
-      expect(apiMutate.mock.calls[0][2]).toEqual({ responsible_user_id: 1, expected_version: 5 });
-      expect(apiMutate.mock.calls[2][2]).toMatchObject({ responsable_user_id: 1 });
+      expect(apiMutate.mock.calls[2][2]).toEqual({ responsible_user_id: 1, expected_version: 5 });
+      expect(apiMutate.mock.calls[0][2]).toMatchObject({ responsable_user_id: 1 });
+    });
+
+    it("varias pequeñas pasan juntas, y deshacer sigue con las demás aunque una ya no se pueda", async () => {
+      const pequenas = [oferta(11, "Soria", 2, 9, [111], [3], 1), oferta(12, "Teruel", 2, 9, [121], [3], 2)];
+      apiGet.mockResolvedValue(conReparto([persona(1, "Ana", 100, [adif, ...pequenas]), marta, irene]));
+      apiMutate.mockResolvedValue({ version: 5 });
+      renderPage();
+
+      fireEvent.click(await screen.findByRole("button", { name: /^Otras 2,/ }));
+      // Una la lleva Ana y la otra Marta: no se dice que las lleve Ana.
+      expect(screen.getByText(/^Sus tareas son de Ana\./)).toBeInTheDocument();
+      fireEvent.click(within(screen.getByRole("group", { name: "Pasar esta oferta a" })).getByText("Irene"));
+      await waitFor(() => expect(exito).toHaveBeenCalledWith("2 ofertas pequeñas: pasan a Irene", expect.anything()));
+      const rutas = ["/api/v1/pursuits/11/tasks/111", "/api/v1/pursuits/12/tasks/121", "/api/v1/pursuits/11"];
+      expect(apiMutate.mock.calls.map(([, ruta]) => ruta.split("?")[0])).toEqual(rutas);
+
+      apiMutate.mockClear();
+      apiMutate.mockRejectedValueOnce(new ApiError(404, "Not Found"));
+      exito.mock.calls[0][1].action.onClick();
+      await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(3));
+      expect(apiMutate.mock.calls.map(([, ruta]) => ruta.split("?")[0])).toEqual(rutas);
     });
 
     it("si la oferta la lleva otra persona, lo dice y solo pasan las tareas", async () => {
@@ -847,13 +868,15 @@ describe("Dirección › Equipo", () => {
       ]);
     });
 
-    it("si algo no pasa, para ahí y no lo da por hecho", async () => {
+    it("si algo no pasa, para ahí, no lo da por hecho y vuelve a pedir el reparto", async () => {
       apiGet.mockResolvedValue(conReparto([ana, irene]));
-      apiMutate.mockRejectedValue(new ApiError(409, "Conflict"));
+      apiMutate.mockRejectedValue(new ApiError(404, "Not Found"));
       renderPage();
 
       fireEvent.click(within(await screen.findByRole("group", { name: "Pasar esta oferta a" })).getByText("Irene"));
+      const pedidos = apiGet.mock.calls.length;
       await waitFor(() => expect(apiMutate).toHaveBeenCalled());
+      await waitFor(() => expect(apiGet.mock.calls.length).toBeGreaterThan(pedidos));
       await waitFor(() =>
         expect(
           within(screen.getByRole("group", { name: "Pasar esta oferta a" }))
@@ -865,20 +888,29 @@ describe("Dirección › Equipo", () => {
       expect(exito).not.toHaveBeenCalled();
     });
 
-    it("si falla a medias, deja la oferta como estaba", async () => {
-      apiGet.mockResolvedValue(conReparto([ana, irene]));
-      // Pasan el responsable y la primera tarea; la segunda la ha borrado alguien.
-      apiMutate.mockResolvedValueOnce({ version: 5 }).mockResolvedValueOnce({});
-      apiMutate.mockRejectedValueOnce(new ApiError(404, "Not Found")).mockResolvedValue({ version: 6 });
+    it("si falla a medias, deja la oferta como estaba, y el segundo intento va con la versión nueva", async () => {
+      apiGet.mockResolvedValueOnce(conReparto([ana, irene]));
+      // Pasan las tareas; el responsable no, porque alguien ha tocado la oferta entretanto.
+      const movida = { ...renfe, version: 7 };
+      apiGet.mockResolvedValue(conReparto([persona(1, "Ana", 100, [adif, movida]), irene]));
+      apiMutate.mockResolvedValueOnce({}).mockResolvedValueOnce({});
+      apiMutate.mockRejectedValueOnce(new ApiError(409, "Conflict")).mockResolvedValue({ version: 8 });
       renderPage();
 
-      fireEvent.click(within(await screen.findByRole("group", { name: "Pasar esta oferta a" })).getByText("Irene"));
+      const aIrene = () => within(screen.getByRole("group", { name: "Pasar esta oferta a" })).getByText("Irene");
+      await screen.findByRole("group", { name: "Pasar esta oferta a" });
+      fireEvent.click(aIrene());
       await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(5));
       expect(apiMutate.mock.calls.slice(3).map(([, ruta, cuerpo]) => [ruta.split("?")[0], cuerpo])).toEqual([
-        ["/api/v1/pursuits/5", { responsible_user_id: 1, expected_version: 5 }],
         ["/api/v1/pursuits/5/tasks/51", expect.objectContaining({ responsable_user_id: 1 })],
+        ["/api/v1/pursuits/5/tasks/52", expect.objectContaining({ responsable_user_id: 1 })],
       ]);
       expect(exito).not.toHaveBeenCalled();
+
+      await waitFor(() => expect(aIrene().closest("button")).toBeEnabled());
+      fireEvent.click(aIrene());
+      await waitFor(() => expect(exito).toHaveBeenCalled());
+      expect(apiMutate.mock.calls[7][2]).toEqual({ responsible_user_id: 3, expected_version: 7 });
     });
 
     it("lo que no lleva nadie va primero, y deshacer lo deja sin nadie otra vez", async () => {
@@ -898,8 +930,19 @@ describe("Dirección › Equipo", () => {
       apiMutate.mockClear();
       exito.mock.calls[0][1].action.onClick();
       await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(3));
-      expect(apiMutate.mock.calls[0][2]).toMatchObject({ responsible_user_id: null });
-      expect(apiMutate.mock.calls[1][2]).toMatchObject({ limpiar_responsable: true });
+      expect(apiMutate.mock.calls[0][2]).toMatchObject({ limpiar_responsable: true });
+      expect(apiMutate.mock.calls[2][2]).toMatchObject({ responsible_user_id: null });
+    });
+
+    it.each([
+      [null, true],
+      [100, false],
+    ])("con trabajo y estas horas puestas: %s, los avisos salen abiertos: %s", async (disponibles, abiertos) => {
+      apiGet.mockResolvedValue(conReparto([persona(1, "Ana", disponibles, [renfe])]));
+      renderPage();
+
+      const avisos = (await screen.findByText(/oportunidades abiertas hoy, persona a persona$/)).closest("details");
+      expect(avisos?.hasAttribute("open")).toBe(abiertos);
     });
 
     it("a quien no ha puesto sus horas se le abren sin buscarlas, y dice qué tareas no suman", async () => {

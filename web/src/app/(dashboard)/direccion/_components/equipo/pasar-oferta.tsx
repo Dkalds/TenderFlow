@@ -18,20 +18,6 @@ import { cabe, cierra, horas, nombreOferta, type Bloque, type Columna, type Pers
 /** Un cambio. Sin `destino`, vuelve a quien lo tenía; a quien ya no está en el equipo no se puede. */
 type Paso = (destino?: number) => Promise<unknown>;
 
-/** Da los pasos en orden hasta que uno falle y dice cuántos dio. El fallo lo avisa el global de mutaciones. */
-async function dar(pasos: Paso[], destino?: number): Promise<number> {
-  let hechos = 0;
-  try {
-    for (const paso of pasos) {
-      await paso(destino);
-      hechos += 1;
-    }
-  } catch {
-    return hechos;
-  }
-  return hechos;
-}
-
 export function PasarOferta({
   bloque,
   columna,
@@ -58,17 +44,8 @@ export function PasarOferta({
   const ajenas = ofertas.filter(deOtra).length;
   const deQuien = columna.user_id == null ? "no son de nadie" : `son de ${columna.nombre}`;
 
-  /** Lo que hay que cambiar en una oferta, petición a petición. */
-  const pasosDe = (oferta: Bloque["ofertas"][number]): Paso[] => {
-    const { pursuit_id: pursuitId, responsable_user_id: antes = null, tareas } = oferta;
-    let { version } = oferta;
-    const responsable: Paso = async (destino) => {
-      // Con la versión no se pisa a quien la haya movido mientras tanto, tampoco al deshacer.
-      const cambio = { responsible_user_id: destino ?? antes, expected_version: version };
-      ({ version } = await mover.mutateAsync({ id: pursuitId, ...cambio }));
-    };
-    // shortcut: una petición por tarea, hasta que haya ofertas con decenas; entonces, un endpoint que las pase de una vez.
-    const deTareas = tareas.map<Paso>(
+  const pasosDeTareas = ({ pursuit_id: pursuitId, tareas }: Bloque["ofertas"][number]) =>
+    tareas.map<Paso>(
       (taskId) =>
         (destino = columna.user_id ?? undefined) =>
           actualizar.mutateAsync({
@@ -77,15 +54,38 @@ export function PasarOferta({
             ...(destino == null ? { limpiar_responsable: true } : { responsable_user_id: destino }),
           }),
     );
-    return deOtra(oferta) ? deTareas : [responsable, ...deTareas];
+  const pasoDeResponsable = ({
+    pursuit_id: id,
+    responsable_user_id: antes = null,
+    version,
+  }: Bloque["ofertas"][number]): Paso => {
+    let actual = version;
+    return async (destino) => {
+      // Con la versión no se pisa a quien la haya movido mientras tanto, tampoco al deshacer.
+      const cambio = { responsible_user_id: destino ?? antes, expected_version: actual };
+      ({ version: actual } = await mover.mutateAsync({ id, ...cambio }));
+    };
+  };
+  /** Si una cosa no se puede devolver, sigue con las demás. */
+  const devolver = async (pasos: Paso[]) => {
+    for (const paso of pasos) await paso().catch(() => undefined);
+    // Un fallo no vuelve a pedir el reparto, y con la versión vieja fallaría siempre.
+    await mover.invalidar();
   };
   const pasarA = (persona: Persona) =>
     pasar(async () => {
-      const pasos = ofertas.flatMap(pasosDe);
-      const hechos = await dar(pasos, persona.user_id);
-      if (hechos < pasos.length) {
-        // O pasa entera o se queda como estaba.
-        await dar(pasos.slice(0, hechos));
+      // shortcut: una petición por cambio, y un corte de red a mitad puede dejarla repartida; si llega a pasar, un
+      // endpoint que la pase de una vez. El responsable va al final: cambiarlo avisa a esa persona, y devolverlo, a la otra.
+      const pasos = [...ofertas.flatMap(pasosDeTareas), ...ofertas.filter((o) => !deOtra(o)).map(pasoDeResponsable)];
+      let hechos = 0;
+      try {
+        for (const paso of pasos) {
+          await paso(persona.user_id);
+          hechos += 1;
+        }
+      } catch {
+        // El fallo lo avisa el global de mutaciones. O pasa entera o se queda como estaba.
+        await devolver(pasos.slice(0, hechos));
         return;
       }
       onPasada(persona.user_id);
@@ -98,7 +98,7 @@ export function PasarOferta({
             ? "sus tareas pasan a"
             : "pasan a";
       toast.success(`${nombre}: ${hecho} ${persona.nombre}`, {
-        action: { label: "Deshacer", onClick: () => void dar(pasos) },
+        action: { label: "Deshacer", onClick: () => void devolver(pasos) },
       });
     });
 
