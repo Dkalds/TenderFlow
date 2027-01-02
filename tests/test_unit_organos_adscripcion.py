@@ -103,6 +103,11 @@ def test_ministerio(cadena: tuple[str, ...], esperado: str | None) -> None:
         ("Jefatura de Asuntos Económicos de la Guardia Civil", (), (3, 4, 5, 2), "seguridad"),
         # El nombre de quien lleva varias cosas, o de quien las investiga, no lo aclara.
         ("Consejería de Agua, Agricultura y Pesca", (), (1,), "administracion_general"),
+        ("Dirección General de Industria, Energía y Minas", (), (4,), "economia"),
+        ("Delegación de Agricultura, Pesca, Agua y Desarrollo Rural", (), (), None),
+        ("Gerencia de EMAYA, Empresa Municipal d'Aigües i Clavegueram", LOCAL, (), "agua"),
+        # Lo que declara puede ser otra cosa: así consta la de Almería.
+        ("Presidencia de la Autoridad Portuaria de Almería", (), (4,), "transporte"),
         ("Ayuntamiento de Aguas Nuevas", LOCAL, (1, 9), None),
         ("Consorcio de residuos, aguas y servicios", (), (), None),
         ("Institut Català de Recerca de l'Aigua", (), (), None),

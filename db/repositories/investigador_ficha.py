@@ -785,12 +785,18 @@ _ANIO_DEL_CONTRATO = {
 
 def _hechos(ficha: Ficha) -> str:
     """Lo que suma cada contrato, ``id, anio, valor``, sobre :func:`_contables`. Uno con
-    adjudicaciones de varios años cuenta en el primero."""
+    adjudicaciones de varios años cuenta en el primero, salvo al sumarlas: cada una en el suyo."""
     anio = _ANIO_DEL_CONTRATO[bool(ficha.adjudicada_desde or ficha.adjudicada_hasta)]
     if ficha.salida in ("suma_adjudicado", "media_adjudicado"):
-        return (
+        adjudicado = (
             "SELECT id, min(anio) AS anio, importe AS valor FROM ganadas "
             "WHERE importe IS NOT NULL GROUP BY id, lote_id, importe"
+        )
+        if ficha.salida == "suma_adjudicado":
+            return adjudicado
+        # La media es por contrato, con todos sus lotes.
+        return (
+            f"SELECT id, min(anio) AS anio, sum(valor) AS valor FROM ({adjudicado}) a GROUP BY id"
         )
     if ficha.salida == "media_ofertas":
         # Una por lote. Adjudicado con cero ofertas es un dato mal puesto.
@@ -821,8 +827,7 @@ def cifras(
     valor = {
         "baja_media": "avg(h.valor)",
         "media_ofertas": "avg(h.valor)::float8",
-        # Por contrato, con todos sus lotes.
-        "media_adjudicado": "sum(h.valor) / NULLIF(count(DISTINCT h.id), 0)",
+        "media_adjudicado": "avg(h.valor)",
         "recuento": "count(DISTINCT h.id)::float8",
     }.get(ficha.salida, "sum(h.valor)")
     grupo = "h.anio" if ficha.por_anio else "NULL::int"

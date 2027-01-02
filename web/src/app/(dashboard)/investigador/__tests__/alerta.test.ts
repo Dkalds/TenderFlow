@@ -18,7 +18,6 @@ describe("alertaDeFicha", () => {
     const ficha: Ficha = {
       tecnologias: ["SAP"],
       texto: ["nóminas"],
-      cpv: ["72"],
       provincia: ["Toledo"],
       procedimiento: ["1"],
       situacion: "admite_ofertas",
@@ -31,7 +30,6 @@ describe("alertaDeFicha", () => {
     expect(regla(ficha)).toEqual({
       tecnologia: "SAP",
       keyword: "nóminas",
-      cpv: "72",
       provincia: "Toledo",
       procedimiento: "1",
       plazo_min_dias: "0",
@@ -61,6 +59,11 @@ describe("alertaDeFicha", () => {
   it("un organismo se guarda por su nombre, y se dice que los que dependen de él no entran", () => {
     expect(regla({ organos: ["Junta de Andalucía"] })).toEqual({ organo: "Junta de Andalucía" });
     expect(alerta({ organos: ["Junta de Andalucía"] })!.aviso).toMatch(/no de los que dependen de él/);
+  });
+
+  it("un CPV se guarda, y se dice que los secundarios del contrato no cuentan", () => {
+    expect(regla({ cpv: ["72"] })).toEqual({ cpv: "72" });
+    expect(alerta({ cpv: ["72"] })!.aviso).toBe("Del CPV mira solo el principal de cada contrato.");
   });
 
   it("si no cabe ningún filtro no se ofrece: avisaría de todo el mercado", () => {

@@ -114,7 +114,7 @@ de una lista cerrada, para contar qué se pide sin guardar la frase.
 | Dinero | presupuesto, adjudicado, baja %, tarifa €/hora y perfil (mín. y máx.) |
 | Fechas | publicación, adjudicación, fin de plazo de ofertas, vencimiento y duración del contrato |
 | Competencia | ofertas recibidas, peso del precio, procedimiento |
-| Qué devuelve | listado, ranking de empresas o de órganos (por contratos o importe), recuento, suma adjudicada, suma de presupuesto; baja, importe adjudicado, presupuesto y ofertas recibidas, de media; por año opcional |
+| Qué devuelve | listado, ranking de empresas o de órganos (por contratos o importe), recuento, suma adjudicada, suma de presupuesto; baja, importe adjudicado y ofertas recibidas, de media; por año opcional |
 | Orden | recientes, importe, baja, plazo, vencimiento |
 
 Reglas fijas:
@@ -131,8 +131,8 @@ Reglas fijas:
 - **Lo que la ficha no mira se dice.** Una lista sin la condición que se pidió parece
   buena y está mal. El código busca en la frase una lista cerrada de condiciones sin
   filtro (requisitos del pliego, UTE, pymes, lotes, cuota…) y la respuesta avisa de las
-  que trae. También por palabras, y solo sobre la última frase: lo que no esté en la
-  lista no se avisa.
+  que trae. También por palabras: lo que no esté en la lista no se avisa. De las frases
+  anteriores solo se recuerda lo que no tiene ningún filtro; lo demás se ha podido quitar.
 - **Una pregunta completa empieza de cero.** «Proyectos SAP de prestaciones
   sociales» tras «SAP en defensa» no es SAP en defensa: a la IA le llega sola, sin
   ficha ni frases anteriores. Lo decide el código por cómo empieza y qué nombra la
@@ -288,8 +288,8 @@ Con la pregunta real del propietario y los datos de hoy:
 - **Decidido al construirla:**
   - La alerta se ofrece siempre que la regla guarde al menos un filtro, y dice cuáles
     no guarda. Avisa de lo nuevo que se publique: no de lo ya adjudicado. Del organismo
-    casa el nombre, no los que dependen de él, y de la tecnología, solo la etiqueta del
-    texto.
+    casa el nombre, no los que dependen de él; del CPV, el principal; y de la tecnología,
+    solo la etiqueta del texto.
   - El asistente lee los primeros contratos de la lista, no los que más se parezcan a
     su pregunta; las cuentas son de todos. Con expedientes marcados, responde de esos.
   - La conversación entera (frase, frases anteriores y ficha) va en la dirección:

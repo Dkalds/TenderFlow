@@ -150,6 +150,18 @@ def test_el_importe_medio_es_por_contrato_con_todos_sus_lotes() -> None:
     assert contar(Ficha(salida="media_adjudicado"), FIRMES, hoy=HOY, plazo_ms=5_000) == 3
 
 
+def test_el_importe_medio_por_anio_no_parte_un_contrato() -> None:
+    """Con lotes de dos años cuenta entero en el primero; su suma sí va por años."""
+    _con_lotes(
+        "dos",
+        _ganado("A", 100.0, lote="1", fecha_adjudicacion="2025-07-01"),
+        _ganado("B", 300.0, lote="2", fecha_adjudicacion="2026-07-01"),
+    )
+    assert _cifras(salida="media_adjudicado", por_anio=True) == [(2025, 400.0, 1)]
+    por_anio = [(2025, 100.0, 1), (2026, 300.0, 1)]
+    assert _cifras(salida="suma_adjudicado", por_anio=True) == por_anio
+
+
 def test_las_ofertas_de_media_son_por_lote() -> None:
     _con_lotes(
         "dos",

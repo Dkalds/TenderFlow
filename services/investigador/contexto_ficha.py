@@ -11,6 +11,7 @@ import time
 from collections.abc import Sequence
 from datetime import date
 
+from db.connection import techo_de_sentencia
 from db.repositories import investigador_ficha as repo
 from observability.logging import get_logger
 from services.investigador.busqueda import documentos_por_id
@@ -111,7 +112,10 @@ def contexto_de_ficha(
     else:
         medidas, avisos = _medir(ficha, firmes, hoy)
         lineas += medidas
-    lineas += [f"- {a.n} {_AVISOS[a.tipo]}" for a in avisos]
+    avisos = [*avisos, *repo.sin_duracion(ficha, firmes, hoy=hoy)]
+    lineas += [f"- {_aviso(a, en_lista=ficha.salida == 'listado')}" for a in avisos]
+    if sin_resolver := repo.nombres_sin_resolver(ficha):
+        lineas.append(f"- No aparecen en ningún contrato: {', '.join(sin_resolver)}")
     if encontrado.total:
         lineas += _lo_demas(ficha, firmes, hoy)
     if muestra:
@@ -138,19 +142,32 @@ def _documentos(contratos: Sequence[ContratoEncontrado], pregunta: str) -> list[
 def _lo_demas(ficha: Ficha, firmes: repo.Firmes, hoy: date) -> list[str]:
     """Lo que se suele preguntar después de ver la lista, mientras haya tiempo."""
     limite = time.monotonic() + _PLAZO_CIFRAS_S
+    en_lista = ficha.salida == "listado"
     lineas: list[str] = []
     try:
         if ficha.situacion is None:
+            # Con la cuenta de la lista si es lo que se ha dicho antes: las cifras cuentan
+            # también los posibles repetidos, y saldrían más abiertos que contratos.
+            salida = "listado" if en_lista else "recuento"
             abiertos = ficha.model_copy(
-                update={"situacion": "admite_ofertas", "salida": "recuento", "por_anio": False}
+                update={"situacion": "admite_ofertas", "salida": salida, "por_anio": False}
             )
             n = repo.contar(abiertos, firmes, hoy=hoy, plazo_ms=int(_PLAZO_CIFRAS_S * 1000))
             lineas += [f"- De ellos, admiten ofertas hoy: {n}"] if n is not None else []
         for salida in ("suma_adjudicado", *_RANKINGS):
-            if salida == ficha.salida or time.monotonic() > limite:
+            queda_ms = int((limite - time.monotonic()) * 1000)
+            if salida == ficha.salida or queda_ms <= 0:
                 continue
             otra = ficha.model_copy(update={"salida": salida, "por_anio": False})
-            lineas += _medir(otra, firmes, hoy, filas=_MAX_RANKING)[0]
+            with techo_de_sentencia(queda_ms):
+                medidas, avisos = _medir(otra, firmes, hoy, filas=_MAX_RANKING)
+            lineas += medidas
+            if en_lista and salida == "suma_adjudicado":
+                lineas += [
+                    f"- En esa suma y en los rankings, {_aviso(a, en_lista=False)}"
+                    for a in avisos
+                    if a.tipo in ("posibles_repetidos", "avisos_agregados")
+                ]
     except Exception:
         # Suman, no sostienen: sin ellas quedan la cuenta y la muestra.
         log.warning("investigador.cifras_de_ficha_failed", exc_info=True)
@@ -175,6 +192,14 @@ def _medir(
         de = "" if ficha.salida == "recuento" else f" ({c.contratos} contratos)"
         lineas.append(f"- {_CIFRAS[ficha.salida]}{cuando}: {_valor(ficha.salida, c.valor)}{de}")
     return lineas, avisos
+
+
+def _aviso(aviso: AvisoInvestigador, *, en_lista: bool) -> str:
+    dicho = f"{aviso.n} {_AVISOS[aviso.tipo]}"
+    if aviso.tipo == "posibles_repetidos":
+        # La lista los aparta; las cifras y los rankings, no.
+        dicho += " y no se cuentan" if en_lista else " y sí se cuentan"
+    return dicho
 
 
 def _valor(salida: str, valor: float | None) -> str:

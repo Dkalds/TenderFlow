@@ -446,6 +446,7 @@ def test_se_quita_lo_que_la_ia_pone_sin_que_se_pida(
         ("cuántas ofertas hay de media en SAP", {"salida": "media_ofertas"}),
         ("licitaciones del CPV 72000000", {"cpv": ["72000000"]}),
         ("licitaciones del 72212000", {"cpv": ["72212000"]}),
+        ("contratos del código 7221", {"cpv": ["7221"]}),
     ],
 )
 def test_lo_que_se_pide_se_queda(ia: _Ia, frase: str, dicho: dict[str, object]) -> None:
@@ -457,6 +458,13 @@ def test_un_cpv_que_nadie_ha_escrito_se_quita(ia: _Ia) -> None:
     """La IA lo deduce de la tecnología, y quien no escribe el código no lo ha pedido."""
     ia.eligira = Eleccion("buscar", {"tecnologias": ["SAP"], "cpv": ["48000000"]})
     assert _traducir("licitaciones de SAP").ficha == Ficha(tecnologias=("SAP",))
+
+
+@pytest.mark.parametrize("frase", ["quítalo y enséñame todos", "ahora sin lo del 72"])
+def test_quitar_el_cpv_lo_quita_aunque_no_se_nombre(ia: _Ia, frase: str) -> None:
+    ia.eligira = Eleccion("buscar", {"tecnologias": ["SAP"]})
+    vigente = Ficha(tecnologias=("SAP",), cpv=("72",))
+    assert _traducir(frase, ficha=vigente).ficha == Ficha(tecnologias=("SAP",))
 
 
 def test_lo_que_ya_estaba_en_pantalla_o_en_las_frases_se_queda(ia: _Ia) -> None:

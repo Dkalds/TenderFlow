@@ -304,6 +304,21 @@ def test_duracion() -> None:
     assert sin_duracion(Ficha(), FIRMES, hoy=HOY) == []
 
 
+@pytest.mark.parametrize(
+    ("desde", "hasta", "meses"),
+    [
+        ("2025-01-01", "2027-12-31", 36),
+        ("2026-01-01", "2027-06-30", 18),
+        ("2026-01-01", "2026-06-30", 6),
+        ("2026-02-01", "2026-02-28", 1),
+        ("2025-01-01", "2028-01-01", 36),
+    ],
+)
+def test_la_duracion_por_fechas_cuenta_el_ultimo_dia(desde: str, hasta: str, meses: int) -> None:
+    contrato("x", fecha_inicio=desde, fecha_fin=hasta)
+    assert _ids(duracion_min=meses, duracion_max=meses) == {"x"}
+
+
 def test_cpv() -> None:
     contrato("grupo", cpv="72000000-5")
     contrato("dentro", cpv="72260000")

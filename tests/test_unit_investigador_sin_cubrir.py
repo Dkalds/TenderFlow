@@ -39,6 +39,12 @@ from shared.dto import Ficha, SinCubrir
         ("tarifa media de un consultor SAP", "media"),
         ("presupuesto medio de las licitaciones de SAP", "media"),
         ("licitaciones con CPV 72000000", "cpv"),
+        ("contratos del código 7221 en Madrid", "cpv"),
+        ("que pidan la ISO/IEC 27001", "requisitos"),
+        ("contratos que cumplan con el ENS", "requisitos"),
+        ("contratos de SAP de 4 años", "duracion"),
+        ("contratos de 4 años", "duracion"),
+        ("empresas que han vencido a Indra", "competidores"),
     ],
 )
 def test_avisa(frase: str, aviso: str) -> None:
@@ -65,6 +71,18 @@ def test_cada_aviso_sale_con_alguna_frase() -> None:
         "contratos del Ministerio de Medio Ambiente",
         "mantenimiento de medios audiovisuales",
         "contratos que me interesan de SAP",
+        "contratos que vencen a 31 de diciembre de 2027",
+        "contratos que vencen a fin de año",
+        "quién gana a menudo en SAP",
+        "mantenimiento de líneas de media y baja tensión",
+        "centros de enseñanza media de Madrid",
+        "servicios de certificación electrónica",
+        "formación obligatoria en prevención",
+        "competencia digital docente",
+        "contratos adjudicados a Durán",
+        "quita el filtro del CPV 72",
+        "ahora sin el grupo 72",
+        "sin límite de duración",
     ],
 )
 def test_no_avisa_de_mas(frase: str) -> None:
@@ -82,10 +100,24 @@ def test_no_avisa_de_mas(frase: str) -> None:
         ("licitaciones con CPV 72000000", {"cpv": ("72000000",)}),
         ("contratos sin competencia", {"ofertas_max": 1}),
         ("compras de la Agencia Vasca de la Competencia", {"organos": ("Competencia",)}),
+        ("auditorías de certificación forestal", {"texto": ("certificación forestal",)}),
     ],
 )
 def test_no_avisa_de_lo_que_la_ficha_lleva(frase: str, lleva: dict[str, Any]) -> None:
     assert sin_cubrir(frase, (), Ficha.model_validate(lleva)) == []
+
+
+@pytest.mark.parametrize(
+    "frase",
+    [
+        "¿cuál es la media del presupuesto de licitación de SAP?",
+        "¿qué presupuesto de media tienen los contratos de SAP?",
+        "¿cuál es el precio medio por hora de un consultor SAP?",
+        "importe medio de licitación en SAP",
+    ],
+)
+def test_otra_media_no_la_sustituye_la_de_lo_adjudicado(frase: str) -> None:
+    assert sin_cubrir(frase, (), Ficha(salida="media_adjudicado")) == ["media"]
 
 
 def test_ganar_a_una_empresa_no_es_que_gane_ella() -> None:

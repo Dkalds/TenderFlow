@@ -43,6 +43,7 @@ export function alertaDeFicha(f: Ficha, nombreProcedimiento: (codigo: string) =>
   const avisos = [
     fuera.length > 0 && `Una alerta avisa de licitaciones nuevas y no guarda ${fuera.join(", ")}.`,
     prefill.organo && "Del organismo avisa por su nombre, no de los que dependen de él.",
+    prefill.cpv && "Del CPV mira solo el principal de cada contrato.",
   ].filter(Boolean);
   return {
     href: `/mi-watchlist?prefill=${encodeURIComponent(JSON.stringify(prefill))}`,

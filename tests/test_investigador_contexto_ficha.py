@@ -11,7 +11,7 @@ from services.investigador import contexto_ficha
 from services.investigador.contexto_ficha import contexto_de_ficha
 from services.investigador.preguntas import FORMA, responder, traducir
 from shared.dto import AvisoInvestigador, Ficha, PreguntaIn
-from tests.semilla_ficha import HOY, contrato, sap
+from tests.semilla_ficha import HOY, contrato, duplicado, sap
 
 
 def _contexto(top_k: int = 5, **campos: Any) -> tuple[list[dict[str, Any]], list[str]]:
@@ -102,6 +102,40 @@ class TestLosMismosQueLaLista:
 
         assert len(docs) == 3
         assert "- Contratos que lo cumplen: 3" in cifras
+
+
+@pytest.mark.usefixtures("tmp_db")
+class TestLasCuentasCuadran:
+    def test_no_salen_mas_abiertos_que_contratos(self):
+        """La lista aparta los posibles repetidos y las cifras no: se dice dónde cuentan."""
+        for id_ in ("uno", "dos"):
+            sap(
+                id_,
+                fecha_limite="2099-01-15T10:00:00+00:00",
+                adjudicaciones=[{"importe_adjudicado": 100.0}],
+            )
+        duplicado("dos", "uno", "pending")
+        _, cifras = _contexto(tecnologias=["SAP"])
+
+        assert "- Contratos que lo cumplen: 1" in cifras
+        assert "- 1 pueden estar repetidos y no se cuentan" in cifras
+        assert "- De ellos, admiten ofertas hoy: 1" in cifras
+        assert "- Suma de lo adjudicado: 200 € (2 contratos)" in cifras
+        assert "- En esa suma y en los rankings, 1 pueden estar repetidos y sí se cuentan" in cifras
+
+    def test_dice_cuantos_no_publican_su_duracion(self):
+        sap("largo", duracion_valor=48.0, duracion_unidad="MON")
+        sap("no-lo-dice")
+        _, cifras = _contexto(tecnologias=["SAP"], duracion_min=36)
+
+        assert "- Contratos que lo cumplen: 1" in cifras
+        assert "- 1 cumplen lo demás y no publican cuánto duran" in cifras
+
+    def test_dice_el_nombre_que_no_encuentra(self):
+        sap("uno", organo_contratacion="INTA")
+        _, cifras = _contexto(organos=["INTA", "Nadie"])
+
+        assert "- No aparecen en ningún contrato: Nadie" in cifras
 
 
 class TestEnPalabras:
