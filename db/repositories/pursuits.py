@@ -375,6 +375,8 @@ class MetricRow(TypedDict):
     pursuit_id: int
     licitacion_id: str
     titulo: str
+    #: Entró desde una hoja de ofertas pasadas (CU-59): no consta por qué etapas pasó.
+    importada: bool
 
 
 class ClosedScoredRow(TypedDict):
@@ -1247,7 +1249,9 @@ class PursuitRepository:
                 "p.id AS pursuit_id, p.licitacion_id, "
                 "CASE WHEN p.lote_numero IS NULL THEN l.titulo "
                 "     ELSE COALESCE(l.titulo, p.licitacion_id) || ' · Lote ' || p.lote_numero "
-                "END AS titulo "
+                "END AS titulo, "
+                "EXISTS (SELECT 1 FROM pursuit_events i WHERE i.pursuit_id = p.id "
+                "        AND i.event_type = 'pursuit.imported') AS importada "
                 "FROM pursuits p "
                 "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
                 + _LOTE_DEL_PURSUIT_JOIN

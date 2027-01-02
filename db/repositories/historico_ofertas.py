@@ -36,6 +36,10 @@ class ExpedienteRow(TypedDict):
     estado: str | None
     fecha_publicacion: str | None
     fecha_limite: str | None
+    fecha_inicio: str | None
+    fecha_fin: str | None
+    duracion_valor: float | None
+    duracion_unidad: str | None
 
 
 class AdjudicacionRow(TypedDict):
@@ -101,7 +105,7 @@ def buscar_expedientes(
         condiciones.append(f"{_UUID_FICHA_SQL} = ANY(%s)")
         params.append(list(fichas))
     casan = [
-        f"SELECT l.id_externo AS pedido, l.url, l.id_externo AS id FROM licitaciones l WHERE {c}"
+        f"SELECT l.id_externo, l.url, l.id_externo FROM licitaciones l WHERE {c}"
         for c in condiciones
     ]
     if ids:
@@ -117,9 +121,10 @@ def buscar_expedientes(
         return []
     with connect_read() as conn:
         cur = conn.execute(
-            f"WITH casan AS ({' UNION '.join(casan)}) "
+            f"WITH casan (pedido, url, id) AS ({' UNION '.join(casan)}) "
             "SELECT casan.pedido, casan.url AS pedido_url, l.id_externo, l.titulo, "
-            "       l.organo_contratacion, l.estado, l.fecha_publicacion, l.fecha_limite "
+            "       l.organo_contratacion, l.estado, l.fecha_publicacion, l.fecha_limite, "
+            "       l.fecha_inicio, l.fecha_fin, l.duracion_valor, l.duracion_unidad "
             "FROM casan "
             "LEFT JOIN LATERAL (SELECT d.canonical_id FROM licitaciones_duplicados d "
             "  WHERE d.licitacion_id = casan.id AND d.status = 'confirmed' "
@@ -167,16 +172,28 @@ def adjudicaciones_de(ids: Sequence[str]) -> list[AdjudicacionRow]:
 
 
 def existentes(organization_id: int, ids: Sequence[str]) -> dict[tuple[str, str | None], int]:
-    """Las oportunidades que la organización ya tiene de esos expedientes, por lote."""
+    """Las oportunidades que la organización ya tiene de esos expedientes, por lote.
+
+    Cuenta también la que se abrió desde un duplicado confirmado suyo (el anuncio de TED):
+    la hoja casa con el canónico, y sin esto la misma oferta entraría dos veces.
+    """
     if not ids:
         return {}
     with connect_read() as conn:
         filas = conn.execute(
-            "SELECT licitacion_id, lote_numero, id FROM pursuits "
-            "WHERE organization_id = %s AND licitacion_id = ANY(%s)",
-            (organization_id, list(ids)),
+            # La del propio expediente, la última: es la que manda si están las dos.
+            "SELECT d.canonical_id, p.lote_numero, p.id, 0 AS orden FROM pursuits p "
+            "JOIN licitaciones_duplicados d "
+            "  ON d.licitacion_id = p.licitacion_id AND d.status = 'confirmed' "
+            "WHERE p.organization_id = %(org)s AND d.canonical_id = ANY(%(ids)s) "
+            "UNION ALL SELECT licitacion_id, lote_numero, id, 1 FROM pursuits "
+            "WHERE organization_id = %(org)s AND licitacion_id = ANY(%(ids)s) "
+            "ORDER BY orden",
+            {"org": organization_id, "ids": list(ids)},
         ).fetchall()
-    return {(str(lic), None if lote is None else str(lote)): int(id_) for lic, lote, id_ in filas}
+    return {
+        (str(lic), None if lote is None else str(lote)): int(id_) for lic, lote, id_, _ in filas
+    }
 
 
 def importar(

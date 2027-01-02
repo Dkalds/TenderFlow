@@ -50,12 +50,19 @@ export const RESULTADOS: ReadonlyArray<{ valor: Resultado; etiqueta: string }> =
 
 export type Columnas = Partial<Record<Campo, number>>;
 
+const LISTA = new Intl.ListFormat("es");
+
+/** «las pestañas «2023» y «2024»». */
+export const nombrarPestanas = (pestanas: readonly string[]) =>
+  `${pestanas.length === 1 ? "la pestaña" : "las pestañas"} ${LISTA.format(pestanas.map((nombre) => `«${nombre}»`))}`;
+
 /** Las filas de la hoja con cada columna en su sitio y el expediente elegido de las que lo tienen. */
 export function filasParaRevisar(hoja: Hoja, columnas: Columnas, elegidos: ReadonlyMap<number, string>): Fila[] {
-  return hoja.filas.map(({ n, celdas }) => {
+  return hoja.filas.map(({ n, donde, celdas }) => {
     const celda = (campo: Campo) => celdas[columnas[campo] ?? -1] ?? "";
     return {
       n,
+      donde,
       enlace: celda("enlace"),
       expediente: celda("expediente"),
       organo: celda("organo"),
@@ -125,7 +132,7 @@ export function tablaDeFuera(hoja: Hoja, revision: Revision): string[][] {
     ...revision.filas
       .filter((fila) => !["importar", "tienes"].includes(GRUPO[fila.situacion]))
       .map((fila) => [
-        String(fila.n),
+        fila.donde ?? String(fila.n),
         ...hoja.cabeceras.map((_, i) => celdas.get(fila.n)?.[i] ?? ""),
         fila.nota ?? ROTULO_GRUPO[GRUPO[fila.situacion]],
       ]),

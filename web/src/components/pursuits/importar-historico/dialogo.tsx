@@ -8,9 +8,17 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { useLeerHistorico, useRefrescarAlCerrar, useRevisarHistorico } from "@/hooks/use-importar-historico";
 import { detalleTecnico, getErrorMessage } from "@/lib/query-feedback";
 import { cn, formatNumber } from "@/lib/utils";
-import { ElegirColumnas } from "./elegir-columnas";
+import { ElegirColumnas, PestanasSinLeer } from "./elegir-columnas";
 import { ElegirFichero } from "./elegir-fichero";
-import { filasParaRevisar, tablaDeFuera, type Columnas, type Hoja, type Resultado, type Revision } from "./historico";
+import {
+  filasParaRevisar,
+  nombrarPestanas,
+  tablaDeFuera,
+  type Columnas,
+  type Hoja,
+  type Resultado,
+  type Revision,
+} from "./historico";
 import { FilasPorGrupo, PalabrasDelResultado, QueHaCambiado } from "./vista-previa";
 
 const SIN_ELEGIR: ReadonlyMap<number, string> = new Map();
@@ -135,7 +143,7 @@ export function DialogoImportarHistorico({ onCerrar }: { onCerrar: () => void })
                   ? `Ninguna de las ${formatNumber(revision.filas.length)} filas se puede importar todavía.`
                   : `De ${formatNumber(revision.filas.length)} filas se ${cuantas === 1 ? "importará" : "importarán"} ${formatNumber(cuantas)}. Todavía no se ha guardado nada.`
                 : hoja
-                  ? `Hemos leído ${formatNumber(hoja.filas.length)} filas. Repasa que cada dato salga de su columna.`
+                  ? `Hemos leído ${formatNumber(hoja.filas.length)} filas${hoja.pestanas.length > 0 ? ` de ${nombrarPestanas(hoja.pestanas)}` : ""}. Repasa que cada dato salga de su columna.`
                   : "Sube la hoja con las ofertas que tu empresa ya ha presentado. Antes de guardar nada verás qué pasa con cada una."}
           </DialogDescription>
         </div>
@@ -144,7 +152,10 @@ export function DialogoImportarHistorico({ onCerrar }: { onCerrar: () => void })
           {!hoja ? (
             <ElegirFichero leyendo={leer.isPending} onFichero={(fichero) => void abrirHoja(fichero)} />
           ) : !revision ? (
-            <ElegirColumnas hoja={hoja} columnas={columnas} onCambiar={setColumnas} />
+            <>
+              <PestanasSinLeer pestanas={hoja.pestanas_sin_leer} />
+              <ElegirColumnas hoja={hoja} columnas={columnas} onCambiar={setColumnas} />
+            </>
           ) : (
             <>
               {revision.confirmada ? (

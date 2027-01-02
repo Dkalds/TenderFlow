@@ -6183,7 +6183,9 @@ export interface paths {
          * @description Lee un .xlsx o un .csv y dice qué columna parece ser cada dato. **No guarda nada.**
          *
          *     El fichero viaja como cuerpo de la petición. Las filas vuelven tal como están
-         *     escritas: qué significan se decide en `POST /pursuits/historico`.
+         *     escritas: qué significan se decide en `POST /pursuits/historico`. De un Excel con varias
+         *     pestañas se juntan las que tienen las mismas cabeceras, hasta diez; `pestanas_sin_leer`
+         *     nombra las demás.
          */
         post: operations["post_historico_lectura_api_v1_pursuits_historico_lectura_post"];
         delete?: never;
@@ -13752,6 +13754,8 @@ export interface components {
          * @description Una fila de la hoja con cada columna en su sitio, tal como está escrita.
          */
         FilaHistorico: {
+            /** Donde */
+            donde?: string | null;
             /**
              * Enlace
              * @default
@@ -13814,6 +13818,8 @@ export interface components {
         FilaHoja: {
             /** Celdas */
             celdas: string[];
+            /** Donde */
+            donde?: string | null;
             /** N */
             n: number;
         };
@@ -13857,6 +13863,8 @@ export interface components {
         FilaRevisada: {
             /** Candidatos */
             candidatos?: components["schemas"]["ExpedienteHistorico"][];
+            /** Donde */
+            donde?: string | null;
             expediente?: components["schemas"]["ExpedienteHistorico"] | null;
             /** Fecha Cierre */
             fecha_cierre?: string | null;
@@ -14747,6 +14755,10 @@ export interface components {
             };
             /** Filas */
             filas: components["schemas"]["FilaHoja"][];
+            /** Pestanas */
+            pestanas: string[];
+            /** Pestanas Sin Leer */
+            pestanas_sin_leer: string[];
         };
         /** HoyCounters */
         HoyCounters: {

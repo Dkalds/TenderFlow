@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Segmented } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
-import { formatDate, formatNumber } from "@/lib/utils";
+import { cn, formatDate, formatNumber } from "@/lib/utils";
 import {
   agrupar,
   CLASE_SELECT,
@@ -73,7 +73,12 @@ export function QueHaCambiado({ filas }: { filas: Revision["filas"] }) {
   return (
     <ul className="text-tf-body max-w-prose list-disc space-y-1 pl-5">
       {cerradas ? <li>Las cerradas ya cuentan en Resultados y en Dirección, cada una en su fecha.</li> : null}
-      {fases.has("won") ? <li>Las ganadas aparecerán en Contratos en un día.</li> : null}
+      {fases.has("won") ? (
+        <>
+          <li>Las ganadas aparecerán en Contratos en un día.</li>
+          <li>Las ganadas con el contrato en vigor quedan a tu nombre, para avisarte antes de que se acabe.</li>
+        </>
+      ) : null}
       {fases.has("submitted") || fases.has("preparing") ? (
         <li>Las que siguen en curso están en el tablero, a tu nombre.</li>
       ) : null}
@@ -96,9 +101,17 @@ function FilaDeLaLista({
   const { expediente } = fila;
   const candidatos = fila.candidatos ?? [];
   const importado = queSeImporta(fila);
+  const donde = fila.donde ?? `fila ${fila.n}`;
   return (
     <li className="border-divider flex gap-3 border-b py-3 last:border-0">
-      <span className="text-tf-meta text-muted-foreground tf-tnum w-14 flex-none pt-0.5">Fila {fila.n}</span>
+      <span
+        className={cn(
+          "text-tf-meta text-muted-foreground tf-tnum flex-none pt-0.5 break-words first-letter:uppercase",
+          fila.donde ? "w-20" : "w-14",
+        )}
+      >
+        {donde}
+      </span>
       <div className="min-w-0 flex-1 space-y-1">
         <p className="text-tf-body font-medium break-words">
           {expediente ? (expediente.titulo ?? expediente.expediente) : escrito || "Sin expediente ni enlace"}
@@ -119,7 +132,7 @@ function FilaDeLaLista({
         ) : null}
         {onElegir && fila.situacion === "elegir" ? (
           <select
-            aria-label={`Expediente de la fila ${fila.n}`}
+            aria-label={`Expediente de la ${donde}`}
             value={elegido ?? ""}
             onChange={({ target }) => onElegir(target.value || undefined)}
             className={CLASE_SELECT}

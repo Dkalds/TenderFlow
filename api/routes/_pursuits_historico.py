@@ -31,7 +31,9 @@ async def post_historico_lectura(
     """Lee un .xlsx o un .csv y dice qué columna parece ser cada dato. **No guarda nada.**
 
     El fichero viaja como cuerpo de la petición. Las filas vuelven tal como están
-    escritas: qué significan se decide en `POST /pursuits/historico`.
+    escritas: qué significan se decide en `POST /pursuits/historico`. De un Excel con varias
+    pestañas se juntan las que tienen las mismas cabeceras, hasta diez; `pestanas_sin_leer`
+    nombra las demás.
     """
     await resolve_organization_ctx(ctx, organization_id, write=True)
     return await run_pdf(leer_historico, await request.body())
