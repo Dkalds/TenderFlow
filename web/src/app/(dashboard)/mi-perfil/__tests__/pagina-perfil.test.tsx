@@ -113,10 +113,12 @@ const ENCAJE: Schemas["EncajeLicitacion"] = {
 
 const PROPUESTA: Schemas["PropuestaDePerfil"] = {
   empresa: "Consultora Norte",
+  nif: "B12345674", // pragma: allowlist secret
   contratos: 38,
   organismos: 12,
   importe_adjudicado: 9_400_000,
   desde: 2019,
+  tecnologias: [{ tecnologia: "SAP", contratos: 21 }],
   palabras: [
     { termino: "sap", contratos: 21, marcada: true },
     { termino: "formación", contratos: 3, marcada: false },
@@ -125,6 +127,10 @@ const PROPUESTA: Schemas["PropuestaDePerfil"] = {
   comunidades: [{ ccaa: "Galicia", contratos: 30, marcada: true }],
   importe_min: 50_000,
   importe_max: 2_000_000,
+  es_pyme: true,
+  referencias: [],
+  certificaciones: [],
+  domicilio: null,
 };
 
 let api: ReturnType<typeof apiDoble>;

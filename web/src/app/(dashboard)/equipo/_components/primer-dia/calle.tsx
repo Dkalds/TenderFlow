@@ -2,25 +2,32 @@
 
 /** La calle de El primer día: solares que se levantan con lo que ha ganado la empresa y, al lado, su gente. */
 import { useMediaQuery } from "@/hooks/use-media-query";
+import type { Schemas } from "@/lib/api-types";
 import { nombreTecnologia } from "@/lib/tecnologias";
-import { cn, formatNumber } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import type { PrimerDiaEnCurso } from "../../_hooks/use-primer-dia";
 import { fachadaDe } from "../../_lib/alcance";
 import { deCorreo, inicial } from "../../_lib/personas";
-import { torresDe } from "../../_lib/primer-dia";
+import { contratosEnTexto } from "../../_lib/primer-dia";
 import { Ciudad, Edificio, escalaDe } from "../empresa/ciudad";
 
 const PIE = "text-tf-body flex h-14 flex-col justify-center pr-2";
 /** Los círculos que caben junto a la ciudad; con más, el último dice cuántas faltan. */
 const CABEN = 4;
+/** Las torres que caben junto al equipo: las de más contratos. */
+const TORRES = 5;
 
 export function Calle({ dia, yo }: { dia: PrimerDiaEnCurso; yo: string }) {
-  const { alcance, creada, contratos, invitadas } = dia;
+  const { alcance, creada, propuesta, invitadas } = dia;
   const correos = invitadas ? [...invitadas.entran, ...invitadas.invitados] : [];
   return (
     <div className="flex min-w-max items-end gap-6 md:gap-10">
       {/* Sin concursos abiertos hoy, los edificios saldrían apagados: se queda lo ganado. */}
-      {creada !== null && alcance.data?.total ? <Ciudad alcance={alcance.data} /> : <Ganadas contratos={contratos} />}
+      {creada !== null && alcance.data?.total ? (
+        <Ciudad alcance={alcance.data} />
+      ) : (
+        <Ganadas tecnologias={propuesta?.tecnologias ?? []} />
+      )}
       <div className="flex-none">
         <ul className="flex max-w-64 flex-wrap gap-2 pb-3">
           <Persona nombre={yo} />
@@ -41,16 +48,14 @@ export function Calle({ dia, yo }: { dia: PrimerDiaEnCurso; yo: string }) {
 }
 
 /** Una torre por tecnología y una ventana por contrato ganado. */
-function Ganadas({ contratos }: { contratos: PrimerDiaEnCurso["contratos"] }) {
+function Ganadas({ tecnologias }: { tecnologias: Schemas["TecnologiaDeContratos"][] }) {
   const ancha = useMediaQuery("(min-width: 48rem)");
-  const torres = torresDe(contratos?.items ?? []).map((torre) => ({ ...torre, fachada: fachadaDe(torre.contratos) }));
-  if (!contratos || !torres.length) return <Solares />;
+  const torres = tecnologias.slice(0, TORRES).map((torre) => ({ ...torre, fachada: fachadaDe(torre.contratos) }));
+  if (!torres.length) return <Solares />;
   const escala = escalaDe(
     torres.map(({ fachada }) => fachada),
     ancha,
   );
-  // Con más contratos de los que se piden, cada torre cuenta solo los últimos.
-  const deLosUltimos = contratos.total > (contratos.items?.length ?? 0);
   return (
     <ul className="tf-stagger pointer-events-none flex items-end gap-3 overflow-hidden md:gap-6">
       {torres.map(({ tecnologia, contratos: ganados, fachada }, i) => (
@@ -63,13 +68,7 @@ function Ganadas({ contratos }: { contratos: PrimerDiaEnCurso["contratos"] }) {
           />
           <span className={PIE}>
             <span className="font-semibold">{nombreTecnologia(tecnologia)}</span>{" "}
-            <span className="text-rail-muted tf-tnum">
-              {deLosUltimos
-                ? `${formatNumber(ganados)} de los últimos ${contratos.items?.length}`
-                : ganados === 1
-                  ? "1 contrato"
-                  : `${formatNumber(ganados)} contratos`}
-            </span>
+            <span className="text-rail-muted tf-tnum">{contratosEnTexto(ganados)}</span>
           </span>
         </li>
       ))}

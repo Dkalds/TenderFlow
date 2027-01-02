@@ -13,16 +13,19 @@ import { MARCO } from "@/components/layout/marco";
 import type { Organization } from "@/hooks/use-organization";
 import { useSession } from "@/lib/auth";
 import { llevarA } from "@/lib/llevar-a";
-import { cn, formatCompactCurrency } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { type EnMarcha, type Paso, type PrimerDiaEnCurso, usePrimerDia } from "../../_hooks/use-primer-dia";
 import { titularDeAlcance } from "../../_lib/alcance";
+import { reconocidaPor } from "../../_lib/confirmar";
 import { contarInvitadas } from "../../_lib/correos";
-import { ANCLA_NUEVA } from "../../_lib/editores";
+import { ponerAncla } from "../../_lib/ancla";
+import { ANCLA_NUEVA, anclaDe } from "../../_lib/editores";
 import { nombreCorto } from "../../_lib/personas";
 import { comoQueda, loGanado } from "../../_lib/primer-dia";
 import { ENLACE } from "../personas/ficha-persona";
 import { Calle } from "./calle";
-import { PasoEmpresa, PasoEquipo, PasoHecho, PasoNif, PasoNombre } from "./pasos";
+import { PasoEmpresa } from "./paso-empresa";
+import { PasoEquipo, PasoHecho, PasoNif, SinGuardar } from "./pasos";
 
 const TITULO = "primer-dia-titulo";
 const VA_POR: Record<Paso, number> = { nif: 0, empresa: 1, nombre: 1, equipo: 2, hecho: 3 };
@@ -81,17 +84,22 @@ export function PrimerDia({
       <div className="z-10 px-3 pt-4 pb-4 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:pt-3 xl:pr-6 xl:pl-0">
         <div className={cn(SUPERFICIE_PANEL, "space-y-4 p-5.5")}>
           <Avance hechos={VA_POR[paso]} />
+          {dia.faltaTraer ? <SinGuardar dia={dia} /> : null}
           {paso === "nif" ? (
             <PasoNif dia={dia} />
-          ) : paso === "empresa" ? (
+          ) : paso === "empresa" || paso === "nombre" ? (
             <PasoEmpresa key={dia.nif} dia={dia} />
-          ) : paso === "nombre" ? (
-            <PasoNombre dia={dia} />
           ) : paso === "equipo" && creada !== null ? (
             <PasoEquipo dia={dia} organizationId={creada} />
           ) : (
             <PasoHecho
               resultado={dia.invitadas ? contarInvitadas(dia.invitadas) : ""}
+              faltaTraer={dia.faltaTraer}
+              vende={dia.vende}
+              onTecnologias={() => {
+                onSalir();
+                ponerAncla(anclaDe("ambito"));
+              }}
               onEmpresa={onSalir}
               onPersonas={onPersonas}
             />
@@ -113,19 +121,26 @@ export function PrimerDia({
 }
 
 function titularDe(dia: PrimerDiaEnCurso): React.ComponentProps<typeof FraseBanda> {
-  const { paso, empresa, invitadas, alcance, nif } = dia;
+  const { paso, propuesta, invitadas, alcance, nif } = dia;
   if (paso === "nif")
     return { primera: "¿Cuál es el NIF de tu empresa?", segunda: "Con eso montamos casi todo.", espera: true };
-  if (paso === "empresa" && empresa)
+  if (paso === "empresa" && propuesta)
     return {
       primera: "¿Es esta tu empresa?",
-      segunda: loGanado(empresa.n_adjudicaciones, formatCompactCurrency(empresa.importe_total)),
+      segunda:
+        reconocidaPor(nif, propuesta) === "ccn"
+          ? "Está en el registro del CCN."
+          : loGanado(propuesta.contratos, propuesta.importe_adjudicado),
       espera: true,
     };
   if (paso === "nombre")
     return {
       primera: "¿Cómo se llama tu empresa?",
-      segunda: nif ? "Con ese NIF no vemos contratos ganados." : "El primer contrato está por llegar.",
+      segunda: !nif
+        ? "El NIF lo puedes añadir luego."
+        : dia.sinBuscar
+          ? "No se pudo buscar tu NIF."
+          : "Con ese NIF no vemos contratos ganados.",
       espera: true,
     };
   if (paso === "equipo")

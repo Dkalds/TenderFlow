@@ -4287,7 +4287,7 @@ export interface paths {
         };
         /**
          * Un perfil sacado de los contratos que ha ganado una empresa
-         * @description Palabras, CPV, comunidades e importes de sus contratos públicos de tecnología.
+         * @description Lo que dicen de ella sus contratos públicos de tecnología.
          */
         get: operations["propuesta_de_perfil_api_v1_me_profile_propuesta_get"];
         put?: never;
@@ -19145,6 +19145,11 @@ export interface components {
          * @description Un perfil sacado de los contratos públicos que una empresa ha ganado.
          */
         PropuestaDePerfil: {
+            /**
+             * Certificaciones
+             * @description ENS en vigor según el registro del CCN, uno por categoría. Solo por NIF.
+             */
+            certificaciones: components["schemas"]["OrganizationCertification"][];
             /** Comunidades */
             comunidades: components["schemas"]["ComunidadDeContratos"][];
             /**
@@ -19159,18 +19164,40 @@ export interface components {
              * @description Año de la primera adjudicación que consta.
              */
             desde: number | null;
+            /**
+             * Domicilio
+             * @description Del mismo registro. Solo por NIF.
+             */
+            domicilio: string | null;
             /** Empresa */
             empresa: string;
+            /**
+             * Es Pyme
+             * @description Lo que dice su contrato más reciente que lo diga; null si ninguno.
+             */
+            es_pyme: boolean | null;
             /** Importe Adjudicado */
             importe_adjudicado: number;
             /** Importe Max */
             importe_max: number | null;
             /** Importe Min */
             importe_min: number | null;
+            /** Nif */
+            nif: string | null;
             /** Organismos */
             organismos: number;
             /** Palabras */
             palabras: components["schemas"]["PalabraDeContratos"][];
+            /**
+             * Referencias
+             * @description Las de más importe de los tres últimos años, diez como mucho.
+             */
+            referencias: components["schemas"]["OrganizationReferencia"][];
+            /**
+             * Tecnologias
+             * @description Todas las que admite el ámbito de una organización, de más a menos contratos.
+             */
+            tecnologias: components["schemas"]["TecnologiaDeContratos"][];
         };
         /**
          * ProvinciaDeFiltro
@@ -22797,6 +22824,13 @@ export interface components {
             cumple: number;
             /** Licitaciones */
             licitaciones: components["schemas"]["LicitacionAlcance"][];
+            /** Tecnologia */
+            tecnologia: string;
+        };
+        /** TecnologiaDeContratos */
+        TecnologiaDeContratos: {
+            /** Contratos */
+            contratos: number;
             /** Tecnologia */
             tecnologia: string;
         };
@@ -35544,8 +35578,10 @@ export interface operations {
     };
     propuesta_de_perfil_api_v1_me_profile_propuesta_get: {
         parameters: {
-            query: {
-                empresa_id: number;
+            query?: {
+                empresa_id?: number | null;
+                /** @description En lugar de `empresa_id`. */
+                nif?: string | null;
             };
             header?: {
                 "X-CSRF-Token"?: string | null;

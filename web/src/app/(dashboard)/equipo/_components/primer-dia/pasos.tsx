@@ -2,25 +2,21 @@
 
 /** Lo que pide la ficha blanca de El primer día en cada paso. */
 import * as React from "react";
-import { PanelError } from "@/components/console/panel";
+import Link from "next/link";
+import { NIF_NO_CUADRA, nifLimpio } from "@/components/onboarding/nif-de-entrada";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/lib/auth";
-import { medidas } from "@/lib/medidas";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { useFormCorreos } from "../../_hooks/use-form-correos";
 import type { Invitadas } from "../../_hooks/use-invitations";
 import type { PrimerDiaEnCurso } from "../../_hooks/use-primer-dia";
 import { sumarInvitadas } from "../../_lib/correos";
-import { nifLimpio } from "../../_lib/primer-dia";
 import { CampoCorreos } from "../personas/campo-correos";
 import { ENLACE } from "../personas/ficha-persona";
 
 const ALTO = "h-11 w-full";
-/** Los que se enseñan para reconocerse; importar, se importan todos. */
-const SE_ENSENAN = 4;
 
 export function PasoNif({ dia }: { dia: PrimerDiaEnCurso }) {
   const [texto, setTexto] = React.useState(dia.escrito);
@@ -28,7 +24,7 @@ export function PasoNif({ dia }: { dia: PrimerDiaEnCurso }) {
   const buscar = (evento: React.FormEvent) => {
     evento.preventDefault();
     const nif = nifLimpio(texto);
-    setError(nif ? null : "Ese NIF no cuadra. Revisa que esté entero.");
+    setError(nif ? null : NIF_NO_CUADRA);
     if (nif) dia.buscar(nif);
   };
   const fallo = error ?? (dia.noSePudoBuscar ? "No se pudo buscar. Inténtalo otra vez." : null);
@@ -37,7 +33,7 @@ export function PasoNif({ dia }: { dia: PrimerDiaEnCurso }) {
       <Field
         label="NIF"
         htmlFor="primer-nif"
-        hint="Buscamos en los contratos públicos, donde ya están tu nombre y lo que has ganado."
+        hint="Buscamos en los contratos públicos y en el registro del ENS: lo que has ganado y lo que acreditas."
         error={fallo}
       >
         <Input
@@ -62,120 +58,10 @@ export function PasoNif({ dia }: { dia: PrimerDiaEnCurso }) {
         type="button"
         className={cn(ENLACE, "diana-tactil cursor-pointer")}
         disabled={dia.buscando}
-        onClick={dia.sinContratos}
+        onClick={dia.seguirSinBuscar}
       >
-        Aún no hemos ganado ninguno
+        Seguir solo con el nombre
       </button>
-    </form>
-  );
-}
-
-export function PasoEmpresa({ dia }: { dia: PrimerDiaEnCurso }) {
-  const { empresa, historial, contratos } = dia;
-  const ultimos = contratos?.items?.slice(0, SE_ENSENAN) ?? [];
-  const mayor = Math.max(1, ...ultimos.map(({ importe_adjudicado }) => importe_adjudicado ?? 0));
-  if (!empresa) return null;
-  return (
-    <div className="space-y-4">
-      <div>
-        <h3 className="font-display text-tf-title font-semibold text-balance">{empresa.nombre_canonico}</h3>
-        <p className="text-tf-body text-muted-foreground tf-tnum">{empresa.nif_canonico}</p>
-      </div>
-      {historial.isLoadingError ? (
-        <PanelError
-          variant="inline"
-          title="No se pudieron cargar sus contratos"
-          error={historial.error}
-          onRetry={() => void historial.refetch()}
-        />
-      ) : !contratos ? (
-        <Skeleton className="h-44 w-full rounded-md" />
-      ) : ultimos.length ? (
-        <section aria-labelledby="ultimos-contratos" className="space-y-2">
-          <h4 id="ultimos-contratos" className="text-tf-body font-semibold">
-            {/* El titular los cuenta todos; esta lista, solo los de tecnología. */}
-            {contratos.total > ultimos.length ? "Lo último que ha ganado" : "Lo que ha ganado"} en tecnología
-          </h4>
-          <ul className="text-tf-body space-y-2">
-            {ultimos.map(({ licitacion_id, organo_contratacion, titulo, importe_adjudicado }, i) => (
-              // Un mismo expediente puede traer varios lotes suyos.
-              <li key={`${licitacion_id}:${i}`} className="space-y-1">
-                <span className="flex justify-between gap-3">
-                  <span className="truncate">{organo_contratacion ?? titulo ?? licitacion_id}</span>{" "}
-                  <span className="tf-tnum flex-none">
-                    {importe_adjudicado == null ? "sin importe" : formatCurrency(importe_adjudicado)}
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  ref={medidas({ width: `${((importe_adjudicado ?? 0) / mayor) * 100}%` })}
-                  className="bg-estrato-3 dark:bg-primary-ramp-3 block h-2 rounded-sm"
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      <Nombrar
-        dia={dia}
-        nombre={empresa.nombre_canonico}
-        etiqueta="Así se llamará tu equipo"
-        si="Sí, es mi empresa"
-        no="No es"
-        // Sin sus contratos se crearía sin ámbito ni referencias. Si no llegan, se puede seguir igual.
-        espera={!contratos && !historial.isLoadingError}
-      />
-    </div>
-  );
-}
-
-export function PasoNombre({ dia }: { dia: PrimerDiaEnCurso }) {
-  return <Nombrar dia={dia} nombre="" etiqueta="Nombre de tu empresa" si="Crear mi equipo" no="Volver" />;
-}
-
-/** El nombre se decide aquí: después no se cambia. */
-function Nombrar({
-  dia,
-  nombre: deEntrada,
-  etiqueta,
-  si,
-  no,
-  espera = false,
-}: {
-  dia: PrimerDiaEnCurso;
-  nombre: string;
-  etiqueta: string;
-  si: string;
-  no: string;
-  espera?: boolean;
-}) {
-  const [nombre, setNombre] = React.useState(deEntrada);
-  return (
-    <form
-      className="space-y-4"
-      onSubmit={(evento) => {
-        evento.preventDefault();
-        void dia.empezar(nombre.trim());
-      }}
-    >
-      <Field label={etiqueta} htmlFor="primer-nombre">
-        <Input
-          id="primer-nombre"
-          value={nombre}
-          maxLength={200}
-          autoComplete="organization"
-          className="h-11"
-          onChange={(evento) => setNombre(evento.target.value)}
-        />
-      </Field>
-      <div className="flex gap-2">
-        <Button type="submit" className="h-11 flex-1" disabled={!nombre.trim() || espera || dia.ocupada}>
-          {dia.ocupada ? "Creando tu equipo…" : si}
-        </Button>
-        <Button type="button" variant="outline" className="h-11" disabled={dia.ocupada} onClick={dia.volver}>
-          {no}
-        </Button>
-      </div>
     </form>
   );
 }
@@ -194,52 +80,63 @@ export function PasoEquipo({ dia, organizationId }: { dia: PrimerDiaEnCurso; org
     else dia.terminar(total);
   };
   return (
-    <div className="space-y-4">
-      {dia.faltaTraer ? (
-        <div role="alert" className="bg-sol/25 text-tf-body space-y-1 rounded-md p-3">
-          <p>Tu equipo está creado, pero no se pudo guardar lo que ha ganado tu empresa.</p>
-          <button
-            type="button"
-            className={cn(ENLACE, "diana-tactil cursor-pointer")}
-            disabled={dia.trayendo}
-            onClick={() => void dia.reintentar()}
-          >
-            {dia.trayendo ? "Guardando…" : "Intentarlo otra vez"}
-          </button>
-        </div>
-      ) : null}
-      <form onSubmit={(evento) => void enviar(evento)} noValidate className="space-y-4">
-        <CampoCorreos
-          {...form.campo}
-          id="primer-correos"
-          etiqueta="Correos de tu equipo"
-          ayuda="Verán las mismas ofertas que tú. Luego puedes cambiar lo que puede hacer cada persona."
-        />
-        <div className="flex gap-2">
-          <Button type="submit" className="h-11 flex-1" disabled={form.enviando || form.vacio}>
-            {form.enviando ? "Enviando…" : form.cuantos > 1 ? `Invitar a ${form.cuantos}` : "Invitar"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11"
-            disabled={form.enviando}
-            onClick={() => dia.terminar(hechas)}
-          >
-            Ahora no
-          </Button>
-        </div>
-      </form>
-    </div>
+    <form onSubmit={(evento) => void enviar(evento)} noValidate className="space-y-4">
+      <CampoCorreos
+        {...form.campo}
+        id="primer-correos"
+        etiqueta="Correos de tu equipo"
+        ayuda="Verán las mismas ofertas que tú. Luego puedes cambiar lo que puede hacer cada persona."
+      />
+      <div className="flex gap-2">
+        <Button type="submit" className="h-11 flex-1" disabled={form.enviando || form.vacio}>
+          {form.enviando ? "Enviando…" : form.cuantos > 1 ? `Invitar a ${form.cuantos}` : "Invitar"}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11"
+          disabled={form.enviando}
+          onClick={() => dia.terminar(hechas)}
+        >
+          Ahora no
+        </Button>
+      </div>
+    </form>
   );
 }
 
+/** Con el equipo ya creado, lo que no entró se dice hasta que entre: también en el último paso. */
+export const SinGuardar = ({ dia }: { dia: PrimerDiaEnCurso }) => (
+  <div role="alert" className="bg-sol/25 text-tf-body space-y-1 rounded-md p-3">
+    <p>Tu equipo está creado, pero no se pudo guardar todo lo de tu empresa.</p>
+    <button
+      type="button"
+      className={cn(ENLACE, "diana-tactil cursor-pointer")}
+      disabled={dia.trayendo}
+      onClick={() => void dia.reintentar()}
+    >
+      {dia.trayendo ? "Guardando…" : "Intentarlo otra vez"}
+    </button>
+  </div>
+);
+
+const SALIDA =
+  "bg-muted hover:bg-accent text-tf-body block w-full cursor-pointer rounded-md px-4 py-3 text-left transition-colors";
+
 export function PasoHecho({
   resultado,
+  faltaTraer,
+  vende,
+  onTecnologias,
   onEmpresa,
   onPersonas,
 }: {
   resultado: string;
+  /** Con algo sin guardar no se sabe si sus tecnologías entraron: ni se promete ni se pide. */
+  faltaTraer: boolean;
+  /** Sin tecnologías nada puede encajar: lo primero es elegirlas. */
+  vende: boolean;
+  onTecnologias: () => void;
   onEmpresa: () => void;
   onPersonas: () => void;
 }) {
@@ -247,20 +144,27 @@ export function PasoHecho({
     <div className="space-y-3">
       {resultado ? <p className="text-tf-body wrap-anywhere">{resultado}</p> : null}
       <h3 className="font-display text-tf-title font-semibold">¿Por dónde sigues?</h3>
-      {[
-        { titulo: "Suma tus papeles", detalle: "Puede que llegues a más concursos", ir: onEmpresa },
-        { titulo: "Mira a tu equipo", detalle: "Quién está y qué puede hacer", ir: onPersonas },
-      ].map(({ titulo, detalle, ir }) => (
-        <button
-          key={titulo}
-          type="button"
-          onClick={ir}
-          className="bg-muted hover:bg-accent text-tf-body block w-full cursor-pointer rounded-md px-4 py-3 text-left transition-colors"
-        >
-          <span className="block font-semibold">{titulo}</span>{" "}
-          <span className="text-muted-foreground block">{detalle}</span>
+      {faltaTraer ? null : vende ? (
+        <Link href="/radar" className={SALIDA}>
+          <Salida titulo="Mira las licitaciones que encajan" detalle="Las abiertas de lo que vendes, en el Radar" />
+        </Link>
+      ) : (
+        <button type="button" onClick={onTecnologias} className={SALIDA}>
+          <Salida titulo="Elige qué vendes" detalle="Con eso sabemos qué licitaciones te encajan" />
         </button>
-      ))}
+      )}
+      <button type="button" onClick={onEmpresa} className={SALIDA}>
+        <Salida titulo="Completa lo que falta" detalle="Facturación y otros certificados. Los puedes soltar en PDF" />
+      </button>
+      <button type="button" onClick={onPersonas} className={SALIDA}>
+        <Salida titulo="Mira a tu equipo" detalle="Quién está y qué puede hacer" />
+      </button>
     </div>
   );
 }
+
+const Salida = ({ titulo, detalle }: { titulo: string; detalle: string }) => (
+  <>
+    <span className="block font-semibold">{titulo}</span> <span className="text-muted-foreground block">{detalle}</span>
+  </>
+);

@@ -199,7 +199,7 @@ function DesdeEmpresa({ empresa, canManage }: { empresa: EmpresaRow; canManage: 
       ) : !items?.length ? (
         <p role="status">No hay adjudicaciones disponibles. Elige los criterios a mano.</p>
       ) : null}
-      {canManage && <ImportarEmpresaBanda empresa={empresa} historial={items ?? []} />}
+      {canManage && <ImportarEmpresaBanda empresaId={empresa.empresa_id} />}
       <CriteriosBusqueda historial={items} />
     </>
   );

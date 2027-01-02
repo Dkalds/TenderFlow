@@ -1,28 +1,33 @@
 "use client";
 
 import { useState } from "react";
+import { PanelError } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { useOrganizacionPersonal } from "@/hooks/use-organization";
-import type { Schemas } from "@/lib/api-types";
 import { nombreTecnologia } from "@/lib/tecnologias";
-import type { EmpresaRow } from "../../competencia/_hooks/use-maestro";
-import { construirPropuestaEmpresa, useImportarEmpresa } from "../_hooks/use-importar-empresa";
+import { usePropuesta } from "../../mi-perfil/_hooks/use-propuesta";
+import { deLaPropuesta, useImportarEmpresa } from "../_hooks/use-importar-empresa";
 
-type Adjudicacion = Schemas["CompetitiveCompanyAwardDTO"];
-
-export function ImportarEmpresaBanda({ empresa, historial }: { empresa: EmpresaRow; historial: Adjudicacion[] }) {
+export function ImportarEmpresaBanda({ empresaId }: { empresaId: number }) {
   const importar = useImportarEmpresa();
   const [importado, setImportado] = useState(false);
   const esPersonal = useOrganizacionPersonal();
-  const completa = construirPropuestaEmpresa(empresa, historial);
+  const { data, error, refetch } = usePropuesta(empresaId);
+  if (error)
+    return (
+      <PanelError
+        variant="inline"
+        title="No se pudo preparar el perfil de esta empresa"
+        error={error}
+        onRetry={() => void refetch()}
+      />
+    );
+  if (!data) return null;
+  const completa = deLaPropuesta(data);
   // La personal no declara NIF ni capacidad: guardados ahí, no se verían en ninguna pantalla.
   const propuesta = esPersonal ? { ...completa, nif: null, referencias: [] } : completa;
   const quedaFuera = esPersonal && (completa.nif !== null || completa.referencias.length > 0);
-  const hayPropuesta =
-    propuesta.nif !== null ||
-    propuesta.tecnologias.length > 0 ||
-    propuesta.cpvs.length > 0 ||
-    propuesta.referencias.length > 0;
+  const hayPropuesta = propuesta.nif !== null || propuesta.tecnologias.length > 0 || propuesta.referencias.length > 0;
   if (!hayPropuesta) return null;
 
   return (
@@ -35,7 +40,6 @@ export function ImportarEmpresaBanda({ empresa, historial }: { empresa: EmpresaR
             propuesta.nif && `NIF ${propuesta.nif}`,
             propuesta.tecnologias.length > 0 &&
               `Tecnologías: ${propuesta.tecnologias.map(nombreTecnologia).join(", ")}`,
-            propuesta.cpvs.length > 0 && `CPV: ${propuesta.cpvs.join(", ")}`,
             propuesta.referencias.length > 0 && `${propuesta.referencias.length} referencias recientes`,
           ]
             .filter(Boolean)
@@ -49,7 +53,7 @@ export function ImportarEmpresaBanda({ empresa, historial }: { empresa: EmpresaR
       </div>
       {importado ? (
         <span role="status" className="text-success font-medium">
-          Perfil guardado y alerta diaria activada
+          {propuesta.tecnologias.length > 0 ? "Perfil guardado y alerta diaria activada" : "Perfil guardado"}
         </span>
       ) : (
         <Button

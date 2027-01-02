@@ -1,8 +1,10 @@
 /** «Encuentra licitaciones para tu empresa»: de un nombre, un NIF o unos criterios a licitaciones que seguir. */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { useOrganizationStore } from "@/lib/organization-store";
 import { conProveedores } from "@/test/proveedores";
 import { escrituras, pedidas, respuesta, servir } from "@/test/respuesta-api";
+import { propuesta } from "../../__tests__/propuesta";
 import Descubrir from "../descubrir";
 
 const NIF = "B12345678"; // pragma: allowlist secret
@@ -14,6 +16,7 @@ const RESPUESTAS: Record<string, unknown> = {
   [HISTORICO]: {
     items: [{ tecnologia: "SAP,ERP", ccaa: "Madrid", organo_contratacion: "Ayuntamiento", cpv: "72210000" }],
   },
+  "/api/v1/me/profile/propuesta": propuesta(),
   "/api/v1/meta/filters": { tecnologia: ["SAP", "ERP"], ccaa: ["Madrid"] },
   "/api/v1/licitaciones/cursor": { items: [{ id_externo: "EXP/1", titulo: "Soporte de aplicaciones" }] },
   "/api/v1/analytics/scoring": { opportunities: [] },
@@ -112,12 +115,35 @@ it.each([
 ])("guardar la empresa en la organización: %s", async (_caso, canManage, veces) => {
   pintar({}, canManage);
   await elegirEmpresa("Acme");
-  // Las sugerencias salen del mismo histórico que la propuesta: con ellas pintadas, ya se vería.
   fireEvent.click(await screen.findByRole("button", { name: "Madrid" }));
-  expect(screen.queryAllByRole("button", { name: "Configurar mi organización" })).toHaveLength(veces);
+  if (canManage) await screen.findByRole("button", { name: "Configurar mi organización" });
   expect(screen.queryAllByText(/Importa este perfil/)).toHaveLength(veces);
   pulsar("Ver licitaciones");
   expect(await screen.findByRole("button", SEGUIR)).toBeInTheDocument();
+});
+
+it("importa lo que propone el servidor, no lo que se ve en la lista", async () => {
+  useOrganizationStore.setState({ activeOrganizationId: 1 });
+  const ajustes = "/api/v1/organizations/1/settings";
+  const api = pintar({
+    "/api/v1/me/profile/propuesta": propuesta({ nif: null, referencias: [] }),
+    [ajustes]: { tecnologias: [] },
+  });
+  await elegirEmpresa("Acme");
+  expect(await screen.findByText("Tecnologías: SAP, Oracle")).toBeInTheDocument();
+  pulsar("Configurar mi organización");
+  expect(await screen.findByText("Perfil guardado y alerta diaria activada")).toBeInTheDocument();
+  expect(escrituras(api)).toEqual([["PUT", ajustes, { tecnologias: ["SAP", "ORACLE"] }]]);
+});
+
+it("si la propuesta falla, lo dice y se puede reintentar", async () => {
+  const cambios: Record<string, unknown> = { "/api/v1/me/profile/propuesta": respuesta(500, {}) };
+  pintar(cambios);
+  await elegirEmpresa("Acme");
+  expect(await screen.findByText("No se pudo preparar el perfil de esta empresa")).toBeInTheDocument();
+  delete cambios["/api/v1/me/profile/propuesta"];
+  pulsar("Reintentar");
+  expect(await screen.findByRole("button", { name: "Configurar mi organización" })).toBeInTheDocument();
 });
 
 it("si buscar empresas falla, lo dice y se puede reintentar", async () => {
