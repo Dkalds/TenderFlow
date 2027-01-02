@@ -23,7 +23,7 @@ const TANDA = 20;
 /** Con margen para una API que arranca en frío: agotarlo busca por palabras aunque estén encendidas. */
 const PLAZO_ESTADO_MS = 10_000;
 
-/** Con `frase`, la lee la IA; solo con `ficha`, no. */
+/** Con `frase`, la lee la IA; con `ficha` y sin `frase`, no. */
 export interface PeticionPregunta {
   frase?: string;
   anteriores?: string[];

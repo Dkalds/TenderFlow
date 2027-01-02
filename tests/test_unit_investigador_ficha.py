@@ -33,6 +33,9 @@ def test_los_sectores_son_los_que_se_guardan() -> None:
         {"empresas": ["x" * 121]},
         {"texto": ["x"] * 21},
         {"organos": ["INTA\x00"]},
+        {"cpv": ["informática"]},
+        {"cpv": ["7"]},
+        {"duracion_min": 36, "duracion_max": 12},
     ],
 )
 def test_ficha_rechaza(mala: dict[str, object]) -> None:
@@ -54,6 +57,15 @@ def test_ficha_acepta_lo_que_escribe_la_ia() -> None:
     assert (ficha.tecnologias, ficha.baja_min, ficha.empresas) == (("SAP",), 20.0, ())
     assert ficha.adjudicada_desde == date(2025, 1, 1)
     assert (ficha.salida, ficha.orden, ficha.medida) == ("listado", "recientes", "contratos")
+
+
+def test_un_cpv_se_queda_en_su_grupo() -> None:
+    assert Ficha(cpv=("72000000-5", "72212000", "30", "90000000")).cpv == (
+        "72",
+        "72212",
+        "30",
+        "90",
+    )
 
 
 def test_el_minimo_puede_ser_igual_al_maximo() -> None:

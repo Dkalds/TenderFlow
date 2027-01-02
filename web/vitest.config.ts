@@ -97,15 +97,14 @@ export default defineConfig({
       // 69.31 / 61.2 en ese mismo run. Se reproduce su número antes de fiarse
       // del que no se puede contrastar.
       //
-      // 2026-12-28: los pisos llevaban desde el 2026-09-18 sin subir y se podían
-      // perder 30 puntos sin que CI lo notara. `npm run test:coverage` completo
-      // (468 ficheros, 5.206 tests) mide, y de ahí salen con el margen de siempre:
+      // 2027-01-02: medido en CI sobre la suite entera (511 ficheros, 7.148 tests).
+      // Los pisos de abajo son esto menos tres puntos:
       //
-      //   global            86.40 stmts / 79.60 branches / 81.29 funcs / 87.51 lines
-      //   src/app/**        83.32 / 76.49 / 77.38 / 84.34
-      //   src/lib/**        96.29 / 92.48 / 96.73 / 97.40
-      //   src/hooks/**      90.40 / 79.34 / 88.73 / 90.93
-      //   src/components/** 87.86 / 82.55 / 82.08 / 89.55
+      //   global            92.92 stmts / 85.84 branches / 89.59 funcs / 93.63 lines
+      //   src/app/**        92.78 / 85.29 / 89.17 / 93.29
+      //   src/lib/**        97.03 / 93.91 / 98.06 / 98.33
+      //   src/hooks/**      94.24 / 85.05 / 93.60 / 95.06
+      //   src/components/** 91.39 / 86.14 / 86.91 / 92.73
       //
       // Con `--shard` corre un trozo de la suite, que no puede llegar a los pisos
       // de la suite entera: se exigen al juntar las partes (`--merge-reports`,
@@ -113,17 +112,17 @@ export default defineConfig({
       thresholds: process.argv.some((arg) => arg.startsWith("--shard"))
         ? undefined
         : {
-            statements: 84,
-            branches: 77,
-            functions: 79,
-            lines: 85,
-            "src/lib/**": { statements: 94, branches: 90, functions: 94, lines: 95 },
-            "src/hooks/**": { statements: 88, branches: 77, functions: 86, lines: 88 },
-            "src/components/**": { statements: 85, branches: 80, functions: 80, lines: 87 },
+            statements: 89,
+            branches: 82,
+            functions: 86,
+            lines: 90,
+            "src/lib/**": { statements: 94, branches: 90, functions: 95, lines: 95 },
+            "src/hooks/**": { statements: 91, branches: 82, functions: 90, lines: 92 },
+            "src/components/**": { statements: 88, branches: 83, functions: 83, lines: 89 },
             // Solo sube: `src/app/**` es donde viven las páginas cliente que durante
             // meses estuvieron fuera del denominador, y este piso es lo que impide
             // que vuelvan a salirse sin que nadie lo decida.
-            "src/app/**": { statements: 81, branches: 74, functions: 75, lines: 82 },
+            "src/app/**": { statements: 89, branches: 82, functions: 86, lines: 90 },
           },
       reporter: ["text", "text-summary", "lcov"],
     },

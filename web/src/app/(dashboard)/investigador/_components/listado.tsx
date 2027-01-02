@@ -7,6 +7,7 @@ import { cn, formatNumber } from "@/lib/utils";
 import { useCriba } from "../_hooks/use-criba";
 import { useLimite } from "../_hooks/use-limite";
 import { useNombreProcedimiento } from "../_hooks/use-nombre-procedimiento";
+import { alertaDeFicha } from "../_lib/alerta";
 import { estadoDe, limiteQueDaAlguno, masCercano, visibles, type Limites } from "../_lib/bajas";
 import { repartoPorSector, type Criba } from "../_lib/criba";
 import { bajaMinima, chipsDeFicha, compactar, quitarDeFicha } from "../_lib/ficha";
@@ -16,6 +17,7 @@ import { DibujoCriba } from "./dibujo-criba";
 import { DibujoCribaCompacto } from "./dibujo-criba-compacto";
 import type { PropsCriba } from "./limite-baja";
 import { Dudosos, Herramientas, ListaContratos, MostrarMas } from "./lista-contratos";
+import { CrearAlerta } from "./resultados-herramientas";
 import { EnEstrecho, Papel, Titulo, useAncho, Vacio, type PropsRespuesta } from "./respuesta-comun";
 import { SiSueltas, type Salida } from "./si-sueltas";
 import { Banda } from "./sobre-banda";
@@ -138,13 +140,21 @@ export function Listas({
   ...marcado
 }: PropsRespuesta & { salidas?: Salida[] }) {
   const lista = { limite: bajaMinima(ficha), ...marcado };
+  const alerta = alertaDeFicha(vigente, useNombreProcedimiento(vigente));
+  const loQueNoHara = alerta?.aviso && (
+    <p className="text-tf-meta text-muted-foreground min-w-0 basis-full">{alerta.aviso}</p>
+  );
   const herramientas = (
-    <Herramientas
-      ficha={vigente}
-      corregir={corregir}
-      ordenable={Math.max(total, dudosos.length) > 1}
-      contratos={[...contratos, ...dudosos]}
-    />
+    <>
+      <Herramientas
+        ficha={vigente}
+        corregir={corregir}
+        ordenable={Math.max(total, dudosos.length) > 1}
+        contratos={[...contratos, ...dudosos]}
+        alerta={alerta && <CrearAlerta href={alerta.href} />}
+      />
+      {loQueNoHara}
+    </>
   );
   return (
     <Papel arriba={arriba} pie={pie}>
@@ -178,6 +188,13 @@ export function Listas({
         />
       )}
       {contratos.length + dudosos.length + cercanos.length === 0 && <Vacio />}
+      {/* Que hoy no haya ninguno es cuando más sirve. */}
+      {alerta && contratos.length + dudosos.length === 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <CrearAlerta href={alerta.href} />
+          {loQueNoHara}
+        </div>
+      )}
     </Papel>
   );
 }

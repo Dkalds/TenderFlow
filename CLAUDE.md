@@ -53,7 +53,7 @@ merge, `/cerrar`.
   en [docs/AGENT_PLAYBOOK.md](docs/AGENT_PLAYBOOK.md) §2.2.
 - Si la sesión exporta configuración de la app (`DATABASE_URL`, `ENV=prod`), gana
   sobre `.env` y un script apuntaría a esa base. Tests y scripts se lanzan con
-  el entorno limpio:
-  `env -i PATH="$PATH" HOME="$HOME" ENV=dev make test-unit`.
+  el entorno limpio y el `.venv` delante, si lo hay:
+  `env -i PATH="$PWD/.venv/bin:$PATH" HOME="$HOME" ENV=dev make test-unit`.
 - En una sesión remota no hay `graphify`: se navega con
   `python scripts/code_map.py`.

@@ -199,7 +199,12 @@ export type FiltrosCorpus = Pick<Schemas["AskRequest"], CampoFiltroCorpus> &
 // booleano con valor por defecto, y quien no lo manda quiere justo ese valor.
 type CampoLecturaCorpus = "interpretar" | "omitir";
 export type OpcionesCorpus = FiltrosCorpus &
-  Partial<Pick<Schemas["AskRequest"], CampoLecturaCorpus> & Pick<Schemas["SemanticSearchRequest"], CampoLecturaCorpus>>;
+  Partial<
+    Pick<Schemas["AskRequest"], CampoLecturaCorpus> & Pick<Schemas["SemanticSearchRequest"], CampoLecturaCorpus>
+  > & {
+    /** Solo de `/ask`: los filtros de una pregunta del Investigador, que mandan sobre los demás. */
+    ficha?: Partial<Schemas["Ficha"]>;
+  };
 
 // Búsqueda del Investigador (`POST /search/semantic`).
 export type SemanticSearchResponse = Schemas["SemanticSearchResponse"];

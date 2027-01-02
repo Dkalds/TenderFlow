@@ -278,6 +278,29 @@ describe("el listado", () => {
     expect(screen.getByText("Hemos leído 1560 pliegos; 84 traen precio por hora.")).toBeInTheDocument();
   });
 
+  it("lo que no se ha tenido en cuenta se ve y se oye, también en un ranking", () => {
+    const dicho = "No se ha tenido en cuenta si son pymes.";
+    const sin_cubrir: ["pymes"] = ["pymes"];
+    verRespuesta(preguntas({ respuesta: respuesta({ sin_cubrir, total: 1 }), contratos: [contrato()] }));
+    expect(screen.getByText(dicho)).toBeInTheDocument();
+    expect(screen.getAllByRole("status")[0]).toHaveTextContent(`Respuesta: 1 contrato. ${dicho}`);
+    cleanup();
+    verRespuesta(preguntas({ ficha: { salida: "ranking_empresas" }, respuesta: respuesta({ sin_cubrir }) }));
+    expect(screen.getByText(dicho)).toBeInTheDocument();
+  });
+
+  it("de la pregunta sale una alerta, también sin resultados, y dice qué no guarda", () => {
+    const ficha: Ficha = { tecnologias: ["SAP"], baja_min: 20 };
+    for (const contratos of [[contrato()], []]) {
+      verRespuesta(preguntas({ ficha, respuesta: respuesta({ total: contratos.length }), contratos }));
+      expect(screen.getAllByRole("link", { name: "Crear alerta" })).toHaveLength(1);
+      expect(screen.getByText(/^Una alerta avisa de licitaciones nuevas y no guarda «Baja/)).toBeInTheDocument();
+      cleanup();
+    }
+    verRespuesta(preguntas({ ficha: { baja_min: 20 }, respuesta: respuesta({ total: 1 }), contratos: [contrato()] }));
+    expect(screen.queryByRole("link", { name: "Crear alerta" })).toBeNull();
+  });
+
   it("la tarifa se comprueba en la página del pliego", async () => {
     verRespuesta(
       preguntas({
@@ -430,6 +453,20 @@ describe("rankings y cifras", () => {
     expect(screen.getByText("De 40 contratos")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Ver los contratos" }));
     expect(p.corregir).toHaveBeenCalledWith({ baja_min: -100 });
+  });
+
+  it.each([
+    ["media_adjudicado", 526619, /^526,6 mil € de media\s*en 178 contratos\.$/, { adjudicado_min: 0.01 }],
+    ["media_ofertas", 4.26, /^4,3 ofertas de media\s*en 178 contratos\.$/, { ofertas_min: 1 }],
+  ] as const)("una media se dice con su base: %s", (salida, valor, dicho, detras) => {
+    const p = preguntas({
+      ficha: { salida },
+      respuesta: respuesta({ cifras: [{ anio: null, valor, contratos: 178 }] }),
+    });
+    verRespuesta(p);
+    expect(titular()).toMatch(dicho);
+    fireEvent.click(screen.getByRole("button", { name: "Ver los contratos" }));
+    expect(p.corregir).toHaveBeenCalledWith(detras);
   });
 
   it("dice qué más sale al abrir una fila del ranking", () => {

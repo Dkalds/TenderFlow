@@ -1,6 +1,7 @@
 /** Las fechas de una frase: «que cierren antes del 20 de enero», «adjudicadas en 2025». Funciones puras, sin React. */
 import type { Plazo } from "@/lib/plazo-licitaciones";
 import {
+  DE_CUANDO,
   DIA_SEMANA,
   diaDeLaSemana,
   diaDelMes,
@@ -9,6 +10,7 @@ import {
   numeroMes,
   periodos,
   primerDiaDeMes,
+  TIEMPO,
   UNIDAD,
 } from "./calendario";
 import { diaDeNumero, type Tramo } from "./filtros";
@@ -154,7 +156,7 @@ export function leerFechas(
   const [anio, mesActual] = diaDeNumero(hoy).split("-").map(Number);
   // «La última semana de enero» no es la que acaba de pasar.
   comer(
-    `${VERBO}(?:en |de |durante )?(?:el |la |los |las )?ultim[oa]s? (?:${NUMERO} )?${UNIDAD}(?! del? ${MES})`,
+    `${VERBO}(?:en |de |durante )?(?:el |la |los |las )?ultim[oa]s? (?:${NUMERO} )?${UNIDAD}(?!${DE_CUANDO})`,
     (verbo, n, unidad) => {
       const fecha = fechaDicha(verbo, "publicacion");
       return poner(fecha, hoy - diasDe(n ? numero(n) : 1, unidad), hastaHoy(fecha));
@@ -168,7 +170,7 @@ export function leerFechas(
     return poner(fecha, primerDiaDeMes(Number(cual)), primerDiaDeMes(Number(cual) + 1) - 1);
   });
   comer(
-    `${VERBO}(en |hace |dentro de )?(no (?=mas|menos))?` +
+    `${VERBO}(en |hace |dentro de |de aqui a |antes de )?(no (?=mas|menos))?` +
       "(?:(mas de|menos de|al menos|minimo|desde|a partir de) )?" +
       `(?:los |las )?(proxim[oa]s )?${NUMERO} ${UNIDAD}( y medi[oa])?( o mas| o menos)?`,
     (verbo, cuando, no, limite, proximos, n, unidad, yMedio, o) => {
@@ -176,11 +178,13 @@ export function leerFechas(
       const esCierto = !/^una?$/.test(n) || limite;
       if (!verbo && !cuando && !proximos && !(esCierto && /^(?:dia|semana)/.test(unidad))) return null;
       const fecha = fechaDicha(verbo, cuando === "hace " && plazo !== "cerradas" ? "publicacion" : "cierre");
+      // «Publicadas antes de un mes» no dice si hace más o menos.
+      if (cuando === "antes de " && miraAtras(fecha)) return false;
       const dia = hoy + diasDe(numero(n) + (yMedio ? 0.5 : 0), unidad);
       // Por dónde se corta y si se queda lo de después; un «no» se queda con el otro lado.
       let [corte, despues] = [dia + 1, false];
       if (limite === "mas de") despues = true;
-      else if (limite === "menos de") corte = dia;
+      else if (limite === "menos de" || cuando === "antes de ") corte = dia;
       else if (limite || o === " o mas") [corte, despues] = [dia, true];
       if (no) despues = !despues;
       if (miraAtras(fecha)) {
@@ -255,6 +259,9 @@ export function leerFechas(
         enlazada = { fecha, cerro: yaFue };
         return poner(fecha, limite.startsWith("despues") ? hasta + 1 : desde, null);
       }
+      // «Publicadas el fin de semana», un jueves, es el que pasó.
+      if (miraAtras(fecha) && desde > hoy && cuando.endsWith("fin de semana"))
+        return poner(fecha, desde - 7, hasta - 7);
       const esAhora = desde <= hoy && hasta >= hoy;
       if (esAhora && verbo && miraAtras(fecha)) return poner(fecha, desde, hastaHoy(fecha));
       return poner(fecha, esAhora ? desdeEl(fecha, desde) : desde, hasta);
@@ -276,5 +283,8 @@ export function leerFechas(
     const enAnio = cual ? Number(cual) : suAnio;
     return poner(fecha, primerDiaDeMes(enAnio, m), primerDiaDeMes(enAnio, m + 1) - 1);
   });
+  // Un día sin mes, «antes del 15», tampoco se sabe de cuándo es.
+  const TOPE = "(?:antes|despues|hasta|desde|a partir)";
+  comer(`${VERBO}(?:${TOPE} )?(?:(?:del?|el) )*${TIEMPO}|${VERBO}${TOPE} (?:del|el) \\d{1,2}(?! ?[%€])`, () => false);
   return { resto, tramos, noCaben, conFecha: (donde) => resto[donde] !== texto[donde] };
 }

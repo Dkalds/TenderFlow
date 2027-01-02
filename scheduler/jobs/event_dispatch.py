@@ -47,6 +47,7 @@ from db.events import (
     pending_events,
     registrar_entrega,
     release_channel,
+    sellar_sin_canal,
 )
 from db.repositories.notification_settings import Entrega
 from observability.logging import get_logger
@@ -55,6 +56,7 @@ from shared.cache import invalidate_organization_scoped
 from shared.events import (
     CATALOGO,
     CLAVES_INTERNAS,
+    TIPOS,
     TIPOS_SIN_CADUCIDAD,
     Canal,
     EspecificacionEvento,
@@ -1467,8 +1469,9 @@ def dispatch_pending(
     """Reparte un lote de eventos pendientes. Devuelve el desglose de la pasada.
 
     Antes de repartir caduca lo que supera la antigüedad máxima
-    (:func:`caducar_viejos`): así el lote de la pasada nunca se gasta en
-    eventos que no se van a entregar.
+    (:func:`caducar_viejos`) y sella los eventos de log (``cache.invalidated``, la
+    señal de tecnología…), que no tienen canal: así el lote de la pasada nunca se
+    gasta en eventos que no se van a entregar.
 
     Con ``continuar`` reparte el lote que sigue al que dejó ese resultado, y
     suma en él. Los que fallaron quedan atrás: no se reintentan hasta la pasada
@@ -1477,6 +1480,7 @@ def dispatch_pending(
     if continuar is None:
         resultado = ResultadoDespacho()
         resultado.caducados = caducar_viejos(max_age_hours)
+        resultado.ignorados = sellar_sin_canal(TIPOS)
     else:
         resultado = continuar
     limite = _limite_de_entrega(max_age_hours)
@@ -1490,10 +1494,7 @@ def dispatch_pending(
             resultado.intentados.add(event_id)
             spec = CATALOGO.get(str(evento.get("event_type") or ""))
             if spec is None:
-                # Eventos de log (``cache.invalidated``, la señal de tecnología, lo
-                # que escriban los tests): no tienen canal, así que se marcan y
-                # salen de la cola. Sin esto, `domain_events_pending` crecería para
-                # siempre por filas que nadie va a repartir nunca.
+                # Un evento de log escrito después de `sellar_sin_canal`.
                 mark_dispatched(event_id)
                 resultado.ignorados += 1
                 continue

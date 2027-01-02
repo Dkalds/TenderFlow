@@ -70,9 +70,9 @@ export default function InvestigadorPage() {
   };
   const asistente = (
     <InvestigadorAsistente
-      // A una pregunta ya responde la lista: el asistente no la repite con otra cifra.
+      // A una pregunta ya responde la lista: el asistente no la repite, sigue desde ella.
       consulta={enPregunta ? "" : inv.consulta}
-      filtros={inv.filtros}
+      corpus={inv.corpus}
       seleccion={inv.seleccion}
       onPreguntar={inv.preguntar}
       onQuitar={inv.quitarSeleccion}

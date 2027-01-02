@@ -1,7 +1,9 @@
 /** La ficha en palabras: lo que se enseña y lo que se puede quitar. */
 
 import { describe, expect, it } from "vitest";
-import { chipsDeFicha, compactar, contratosDetras, leerFicha, quitarDeFicha, textoAviso } from "../_lib/ficha";
+import { textoAviso, textoSinCubrir } from "../_lib/avisos";
+import { chipsDeFicha, compactar, contratosDetras, leerFicha, quitarDeFicha } from "../_lib/ficha";
+import { respuesta } from "./datos";
 
 const SIN_ETIQUETA = (codigo: string) => codigo;
 const textos = (ficha: Parameters<typeof chipsDeFicha>[0]) =>
@@ -37,6 +39,15 @@ describe("chipsDeFicha", () => {
     ]);
   });
 
+  it("la duración va en años si son justos, y el CPV con sus ocho cifras", () => {
+    expect(textos({ cpv: ["72", "72212"], duracion_min: 37 })).toEqual([
+      "CPV: 72000000 o 72212000",
+      "Duración: desde 37 meses",
+    ]);
+    expect(textos({ duracion_min: 24, duracion_max: 48 })).toEqual(["Duración: entre 2 años y 4 años"]);
+    expect(textos({ duracion_max: 12 })).toEqual(["Duración: hasta 1 año"]);
+  });
+
   it("un límite de cero es un filtro; un campo vacío, no", () => {
     expect(textos({ baja_max: 0, ofertas_max: 0, baja_min: null, texto: [] })).toEqual([
       "Baja: hasta 0%",
@@ -48,6 +59,7 @@ describe("chipsDeFicha", () => {
     const ficha = {
       tecnologias: ["SAP"],
       texto: ["nóminas"],
+      cpv: ["72"],
       ministerio: "Ministerio de Defensa",
       sector: "sanidad",
       organos: ["INTA"],
@@ -70,6 +82,8 @@ describe("chipsDeFicha", () => {
       ofertas_max: 2,
       peso_precio_min: 1,
       peso_precio_max: 2,
+      duracion_min: 1,
+      duracion_max: 2,
       publicada_desde: "2026-01-01",
       publicada_hasta: "2026-02-01",
       adjudicada_desde: "2026-01-01",
@@ -141,11 +155,33 @@ describe("contratosDetras", () => {
     const adjudicado = contratosDetras({ salida: "suma_adjudicado" });
     expect(adjudicado).toEqual({ adjudicado_min: 0.01 });
     expect(textos(adjudicado)).toEqual(["Con importe adjudicado"]);
+    expect(contratosDetras({ salida: "media_adjudicado" })).toEqual(adjudicado);
+    expect(contratosDetras({ salida: "media_ofertas", por_anio: true }, { anio: 2026 })).toEqual({
+      ofertas_min: 1,
+      adjudicada_desde: "2026-01-01",
+      adjudicada_hasta: "2026-12-31",
+    });
   });
 
   it("los límites pedidos no se tocan", () => {
     expect(contratosDetras({ salida: "baja_media", baja_max: 10 })).toEqual({ baja_max: 10 });
     expect(contratosDetras({ salida: "suma_adjudicado", adjudicado_min: 5000 })).toEqual({ adjudicado_min: 5000 });
+  });
+});
+
+describe("textoSinCubrir", () => {
+  it("dice todo lo que no se ha mirado en una frase, y nada si no falta nada", () => {
+    expect(textoSinCubrir(respuesta(), {})).toBeNull();
+    expect(textoSinCubrir(respuesta({ sin_cubrir: ["pymes"] }), {})).toBe("No se ha tenido en cuenta si son pymes.");
+    expect(textoSinCubrir(respuesta({ sin_cubrir: ["ute", "lotes", "cuota"] }), {})).toBe(
+      "No se ha tenido en cuenta si la ganadora es una UTE, cómo se divide en lotes ni la cuota de mercado.",
+    );
+  });
+
+  it("si los requisitos se buscan como palabras, dice dónde", () => {
+    const pide = respuesta({ sin_cubrir: ["requisitos"] });
+    expect(textoSinCubrir(pide, {})).not.toMatch(/título/);
+    expect(textoSinCubrir(pide, { texto: ["ISO 27001"] })).toMatch(/en el título y la descripción, no en los pliegos/);
   });
 });
 

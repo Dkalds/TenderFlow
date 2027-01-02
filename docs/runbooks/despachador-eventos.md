@@ -53,6 +53,9 @@ minutos (`SCHEDULER_EVENT_DISPATCH_INTERVAL_MINUTES`).
    `EVENT_DISPATCH_MAX_AGE_HOURS` si ya se intentó o avisa de algo que vence mañana o
    antes (`vence` en su payload), y lo demás que no tiene ningún canal reclamado, a los
    siete días (`ANTIGUEDAD_SIN_INTENTO_H`).
+   Detrás, `sellar_sin_canal` saca de una vez los eventos de log
+   (`cache.invalidated`, la señal de tecnología): no tienen canal y se cuentan en
+   `ignorados`.
 4. `dispatch_pending` — en lotes de 200, hasta vaciar la cola o gastar cinco
    minutos (`PRESUPUESTO_PASADA_S`); lo que no entre queda para la pasada
    siguiente y se ve como `quedan=true` en `event_dispatch_done`. Cada lote va por

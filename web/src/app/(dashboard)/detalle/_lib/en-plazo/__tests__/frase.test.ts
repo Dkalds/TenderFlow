@@ -125,6 +125,15 @@ describe("leer una frase", () => {
     ["SAP que no están en plazo", "no están en plazo"],
     ["SAP que no sean abiertos", "no sean abiertos"],
     ["SAP que no duren 2 años", "no duren 2 años"],
+    // Ni lo que lleva detrás, aunque a solas sea un filtro, ni el resto de la lista.
+    ["SAP sin licencias de Microsoft", "sin licencias de Microsoft"],
+    ["SAP que no incluyan licencias de Oracle o Microsoft", "no incluyan licencias de Oracle o Microsoft"],
+    ["SAP sin experiencia en Oracle y soporte", "sin experiencia en Oracle y soporte"],
+    ["SAP que no paguen más de 100 mil euros", "no paguen más de 100 mil euros"],
+    ["SAP sin separación en lotes", "sin separación en lotes"],
+    ["SAP sin mantenimiento, soporte ni formación", "sin mantenimiento, soporte ni formación"],
+    ["SAP sin mantenimiento, soporte y formación", "sin mantenimiento, soporte y formación"],
+    ['SAP sin "alta disponibilidad"', 'sin "alta disponibilidad"'],
     // A medio escribir, o sin negar nada, no hay nada que no se entienda.
     ["SAP sin", ""],
     ["SAP nada más", ""],
@@ -138,28 +147,107 @@ describe("leer una frase", () => {
     },
   );
 
-  it("nada de lo que se niega da lo mismo que sin negar, ni se busca", () => {
+  it("nada de lo que se niega da lo mismo que sin negar, ni se busca, ni se cuela un trozo", () => {
     const QUE = [
       ...["SAP", "Madrid", "servicios", "más de 100 mil euros", "calientes", "15 días", "el viernes", "este trimestre"],
       ...["lotes", "3 lotes", "más de 3 lotes", "lote único", "2 años", "más de 2 años", "una sola oferta", "ofertas"],
       ...["competencia", "baja de más del 20%", "prórroga", "acuerdo marco", "importe", "adjudicatario", "adjudicadas"],
       ...["mantenimiento", "soporte 24 horas", "finales de mes", "2027", "3 técnicos", "S/4HANA", "100.000"],
     ];
+    const DIRECTOS = ["sin", "que no sean de", "menos las de", "excepto", "nada de", "fuera de", "que no tengan"];
+    // Con una palabra que no se conoce entre medias, y al final de una lista.
+    const LEJOS = [
+      "que no exijan",
+      "sin ninguna exigencia de",
+      "sin SAP ni",
+      "sin SAP, prórroga ni",
+      "sin mantenimiento o",
+    ];
+    // «Sin mantenimiento de más de 100 mil» y «sin mantenimiento en Madrid» no niegan el importe ni Madrid.
+    const SUYOS = /^(?:Madrid|más de|baja|2 años|15 días|el viernes|este trimestre|finales|adjudicadas|calientes)/;
     for (const plazo of ["abiertas", "cerradas", "todas"] as const) {
-      for (const no of ["sin", "que no sean de", "menos las de", "excepto", "nada de", "fuera de", "que no tengan"]) {
+      for (const no of [...DIRECTOS, ...LEJOS]) {
         for (const que of QUE) {
+          if (LEJOS.includes(no) && SUYOS.test(que)) continue;
           const [si, negada] = [que, `${no} ${que}`].map((frase) => leerFrase(frase, TERMINOS, HOY, plazo));
-          expect(negada.filtros.q, `«${no} ${que}» se busca`).toBe("");
-          expect(negada, `«${no} ${que}» es «${que}»`).not.toEqual(si);
+          const dice = `«${no} ${que}»`;
+          expect(negada.filtros.q, `${dice} se busca`).toBe("");
+          expect(negada, `${dice} es «${que}»`).not.toEqual(si);
+          for (const [d, { si: pide }] of Object.entries(si.filtros.cortes)) {
+            const suyos = negada.filtros.cortes[d as keyof Filtros["cortes"]].si;
+            expect(
+              suyos.filter((v) => pide.includes(v)),
+              dice,
+            ).toEqual([]);
+          }
+          for (const m of MAGNITUDES) {
+            const [[a, b], [c, d]] = [si.filtros.tramos[m], negada.filtros.tramos[m]];
+            if ((a ?? b) == null || (c ?? d) == null) continue;
+            const comun = Math.min(b ?? Infinity, d ?? Infinity) - Math.max(a ?? -Infinity, c ?? -Infinity);
+            expect(comun, `${dice} repite ${m}`).toBeLessThanOrEqual(0);
+          }
         }
       }
     }
   });
 
+  it("el «no» es de toda la lista, aunque cada cosa sea de una columna", () => {
+    const leida = (frase: string) => {
+      const { cortes, tramos, q } = lee(frase).filtros;
+      return [cortes.sistema, cortes.prorroga.si, tramos.lotes, q];
+    };
+    const [MARCO, NADA] = [
+      { si: [], no: ["marco"] },
+      { si: [], no: [] },
+    ];
+    expect(leida("sin lotes y/o prórroga")).toEqual([NADA, ["no"], [null, 0], ""]);
+    expect(leida("sin lotes, prórroga ni acuerdo marco")).toEqual([MARCO, ["no"], [null, 0], ""]);
+    expect(lee("excepto acuerdos marco y sistemas dinámicos").filtros.cortes.sistema.no).toEqual(["marco", "sda"]);
+    // Lo que empieza de otra manera ya es otra cosa.
+    expect(leida("sin lotes y con prórroga")).toEqual([NADA, ["si"], [null, 0], ""]);
+    expect(lee("sin lotes y más de 100 mil euros").filtros.tramos.importe).toEqual([100_000, null]);
+    expect(lee("sin SAP de Madrid y Aragón").filtros.cortes.ccaa.si).toEqual(["Comunidad de Madrid", "Aragón"]);
+    // Y un nombre con «y» no es una lista.
+    expect(lee("sin RRHH y nómina").filtros.cortes.tecnologia.no).toEqual(["RRHH_NOMINA"]);
+  });
+
+  it.each([
+    ["sin Oracle o soporte", "ni soporte"],
+    ["sin Oracle y mantenimiento", "ni mantenimiento"],
+  ])("«%s»: lo que no se entiende de la lista se queda negado para corregirlo", (frase, noEntiendo) => {
+    const leida = lee(frase);
+    expect(leida).toMatchObject({ noEntiendo, filtros: { q: "", cortes: { tecnologia: { si: [], no: ["ORACLE"] } } } });
+    expect(lee(noEntiendo)).toMatchObject({ noEntiendo, filtros: { q: "" } });
+  });
+
+  it.each([
+    ['"personas sin hogar"', '"personas sin hogar"', []],
+    ["SAP «mantenimiento de 2 años» urgente", '"mantenimiento de 2 años" urgente', ["SAP"]],
+    ["“no docente” SAP", '"no docente"', ["SAP"]],
+  ])("lo que va entre comillas se busca tal cual: %s", (frase, q, tecnologia) => {
+    const { filtros, noEntiendo } = lee(frase);
+    expect([filtros.q, filtros.cortes.tecnologia.si, filtros.tramos, noEntiendo]).toEqual([
+      q,
+      tecnologia,
+      SIN_FILTROS.tramos,
+      "",
+    ]);
+  });
+
   it.each([
     ["sin lotes", "sin lotes"],
     ["no divididos en lotes", "sin lotes"],
+    ["sin división en lotes", "sin lotes"],
+    ["que no se divida en lotes", "sin lotes"],
     ["con lotes", "con 1 lote o más"],
+    ["que no superen los 3 lotes", "con hasta 3 lotes"],
+    ["un solo lote", "con hasta 1 lote"],
+    ["que no superen los 2 años", "que duran hasta 24 meses"],
+    ["que no excedan de 2 años", "que duran hasta 24 meses"],
+    ["duración mínima de 2 años", "que duran 24 meses o más"],
+    ["que no superen el 20% de baja", "con baja esperada de hasta 20%"],
+    ["que no superen los 100 mil euros", "de hasta 100 mil €"],
+    ["que superen los 100 mil euros", "de 100 mil € o más"],
     ["lote único", "con hasta 1 lote"],
     ["más de 3 lotes", "con 4 lotes o más"],
     ["no más de 3 lotes", "con hasta 3 lotes"],
@@ -184,7 +272,9 @@ describe("leer una frase", () => {
   it("las columnas de opciones y las de las cerradas", () => {
     const cortes = (frase: string) => leerFrase(frase, TERMINOS, HOY, "cerradas").filtros.cortes;
     expect(cortes("SAP con prórroga").prorroga).toEqual({ si: ["si"], no: [] });
-    expect(cortes("SAP sin prórroga").prorroga).toEqual({ si: ["no"], no: [] });
+    for (const sin of ["sin", "sin ninguna", "sin posibilidad de", "que no permitan", "que no prevean"]) {
+      expect(cortes(`SAP ${sin} prórroga`).prorroga, sin).toEqual({ si: ["no"], no: [] });
+    }
     expect(cortes("acuerdo marco").sistema).toEqual({ si: ["marco"], no: [] });
     expect(cortes("sin acuerdo marco").sistema).toEqual({ si: [], no: ["marco"] });
     expect(cortes("basados en un acuerdo marco").sistema.si).toEqual(["basado_marco"]);
@@ -210,9 +300,19 @@ describe("leer una frase", () => {
     "escuelas infantiles de 0-3 años",
     "garantía de 3 años",
     "3 años de garantía",
+    "garantía mínima de 3 años",
+    "garantía de al menos 3 años",
+    "ampliación de garantía a 3 años",
+    "experiencia de más de 5 años",
+    "niños de 3 a 12 años",
+    "personas de más de 65 años",
+    "inspección cada 2 años",
+    "suministro de un lote de mobiliario",
+    "una oferta formativa",
     "sistema dinámico de riego",
     "una semana cultural",
     "centro de día",
+    "limpieza en fines de semana",
   ])("«%s» no es una columna ni un plazo", (frase) => {
     const { filtros, noEntiendo } = lee(frase);
     expect([filtros.tramos, filtros.cortes, noEntiendo]).toEqual([SIN_FILTROS.tramos, SIN_FILTROS.cortes, ""]);
@@ -224,6 +324,7 @@ describe("leer una frase", () => {
     ["fuera de la provincia de Huesca", "provincia", { si: [], no: ["Huesca"] }],
     ["en la comunidad autónoma de Aragón", "ccaa", { si: ["Aragón"], no: [] }],
     ["ciudad de Huesca", "provincia", { si: ["Huesca"], no: [] }],
+    ["fuera de Madrid y Huesca", "provincia", { si: [], no: ["Huesca"] }],
   ] as const)("«%s» es el lugar, sin buscar la palabra", (frase, d, esperado) => {
     const { filtros } = leerFrase(frase, [...TERMINOS, ...terminosDe("provincia", [uno("Huesca")])], HOY);
     expect([filtros.cortes[d], filtros.q]).toEqual([esperado, ""]);
@@ -325,6 +426,8 @@ describe("leer una frase", () => {
     ["antes del 20 de enero de 2028", [null, "2028-01-19"]],
     ["del 28 de diciembre de 2027 al 8 de enero de 2028", ["2027-12-28", "2028-01-08"]],
     ["cierran en un mes", [null, "2027-01-30"]],
+    ["de aquí a un mes", [null, "2027-01-30"]],
+    ["cierran antes de un mes", [null, "2027-01-29"]],
     ["dentro de dos semanas", [null, "2027-01-14"]],
     ["en más de dos meses", ["2027-03-03", null]],
     ["próximas tres semanas", [null, "2027-01-21"]],
@@ -348,6 +451,16 @@ describe("leer una frase", () => {
     ["a finales de mes", [null, null]],
     ["el primer trimestre de 2027", [null, null]],
     ["la última semana de enero", [null, null]],
+    ["la última semana del año", [null, null]],
+    ["el último día del mes", [null, null]],
+    ["publicadas en el último trimestre de 2025", [null, null]],
+    ["los últimos 3 meses de 2026", [null, null]],
+    ["a fin de mes", [null, null]],
+    ["cierran antes de fin de mes", [null, null]],
+    ["cierran antes del 15", [null, null]],
+    ["en un par de semanas", [null, null]],
+    ["en unos días", [null, null]],
+    ["publicadas antes de un mes", [null, null]],
   ])("un plazo que no cabe en un tramo se dice, y no se busca: «%s»", (frase, esperado, noEntiendo = frase) => {
     expect(cierre(frase)).toEqual(esperado);
     expect(lee(frase)).toMatchObject({ noEntiendo, filtros: { q: "" } });
@@ -462,6 +575,8 @@ describe("leer una frase", () => {
       ["publicadas en noviembre", "publicacion", ["2026-11-01", "2026-11-30"]],
       ["publicadas desde el 1 de octubre hasta el 9 de octubre", "publicacion", ["2026-10-01", "2026-10-09"]],
       ["publicadas ayer", "publicacion", ["2026-12-30", "2026-12-30"]],
+      ["publicadas el fin de semana", "publicacion", ["2026-12-26", "2026-12-27"]],
+      ["publicadas el fin de semana pasado", "publicacion", ["2026-12-26", "2026-12-27"]],
       ["publicadas desde ayer", "publicacion", ["2026-12-30", null]],
       ["publicadas hasta ayer", "publicacion", [null, "2026-12-30"]],
       ["publicadas antes de este mes", "publicacion", [null, "2026-11-30"]],
