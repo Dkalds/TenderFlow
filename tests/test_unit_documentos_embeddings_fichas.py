@@ -17,7 +17,7 @@ import pytest
 
 from config import settings
 from llm import disponibilidad
-from llm.budget import IAApagada, LLMBudgetExceeded
+from llm.budget import BudgetGuard, IAApagada, LLMBudgetExceeded
 from llm.providers import LLMAuthError, LLMModelUnavailableError
 from scheduler.jobs import documentos_embeddings
 from scheduler.jobs.documentos_embeddings import (
@@ -270,10 +270,30 @@ def test_el_extra_para_a_medio_mes_y_el_lote_de_siempre_no(
     assert (counts["procesadas"], counts["aplazados"]) == (2, 1)
 
 
-def test_sin_redis_el_lote_no_crece(fichas: MagicMock) -> None:
+def test_si_el_gasto_no_consta_el_lote_no_crece(fichas: MagicMock) -> None:
     fichas.list_pending_licitaciones.return_value = []
     assert _run_facts_phase(limit=3)["presupuesto_compartido"] is False
     assert fichas.list_pending_licitaciones.call_args.kwargs["limit"] == 3
+
+
+@pytest.mark.parametrize(
+    ("del_dia", "del_mes", "extra"), [(0.0, 24.9, 75), (0.0, 25.0, 0), (2.5, 2.5, 0)]
+)
+def test_sin_redis_el_lote_crece_si_el_gasto_consta_en_postgres(
+    fichas: MagicMock, monkeypatch: pytest.MonkeyPatch, del_dia: float, del_mes: float, extra: int
+) -> None:
+    """El caso de GitHub Actions: no alcanza el Redis de la API, pero sí la base."""
+    monkeypatch.setattr(settings, "REDIS_URL", "")
+    monkeypatch.setattr(settings, "LLM_BUDGET_USD_DAILY", 5.0)
+    monkeypatch.setattr(settings, "LLM_BUDGET_USD_MONTHLY", 50.0)
+    monkeypatch.setattr(settings, "PLIEGO_FACTS_EXTRA", 75)
+    monkeypatch.setattr("llm.budget._libro_de_gasto", lambda _gastos, _hoy: (del_dia, del_mes))
+    guardia = BudgetGuard(daily_limit_usd=5.0, monthly_limit_usd=50.0)
+    monkeypatch.setattr("llm.budget.get_budget_guard", lambda: guardia)
+    fichas.list_pending_licitaciones.return_value = []
+
+    assert _run_facts_phase(limit=25)["presupuesto_compartido"] is True
+    assert fichas.list_pending_licitaciones.call_args.kwargs["limit"] == 25 + extra
 
 
 @pytest.mark.parametrize(
@@ -300,6 +320,7 @@ def test_el_selector_recibe_lo_que_casa_con_reglas_y_la_espera_entre_reintentos(
 
     kwargs = fichas.list_pending_licitaciones.call_args.kwargs
     assert (kwargs["casan_regla"], kwargs["limit"], kwargs["reintento_dias"]) == (llegan, 3, 3)
+    assert "puntos" in kwargs["terminos_de_criterios"], "sin ellos un anexo no rehace la ficha"
     assert counts["casan_regla"] == len(llegan)
     assert facts_failed_systemically(counts) is False
 
@@ -347,7 +368,7 @@ def test_el_workflow_sale_en_rojo_y_la_alerta_dice_por_que(
 
 
 @pytest.mark.parametrize("compartido", [True, False])
-def test_el_presupuesto_sin_redis_avisa_sin_poner_en_rojo(compartido: bool) -> None:
+def test_si_no_consta_el_gasto_avisa_sin_poner_en_rojo(compartido: bool) -> None:
     facts = _facts(procesadas=25, presupuesto_compartido=compartido)
     with (
         patch("db.database.init_db"),
@@ -357,7 +378,7 @@ def test_el_presupuesto_sin_redis_avisa_sin_poner_en_rojo(compartido: bool) -> N
         patch("observability.alerts.notify") as notify,
     ):
         assert run_cli() == 0
-    assert ["REDIS_URL" in c.args[2] for c in notify.call_args_list] == (
+    assert ["gasto_ia_diario" in c.args[2] for c in notify.call_args_list] == (
         [] if compartido else [True]
     )
 

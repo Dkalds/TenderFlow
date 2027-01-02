@@ -30,9 +30,8 @@ class LlmSettings(BaseSettings):
     # tenga ningún modelo apto en `llm_modelos` (ADR-044), y cambiarlo no vuelve
     # a etiquetar nada: eso lo hace cambiar la pregunta.
     LLM_TECH_LABELING_MODEL: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
-    # Licitaciones clasificadas por corrida. Mismo caveat que PLIEGO_*_BATCH:
-    # sin REDIS_URL en el runner, el presupuesto LLM arranca de 0 en cada
-    # corrida y el tope real de gasto es este tamaño de lote (~$0.07 por 200).
+    # Licitaciones clasificadas por corrida (~$0.07 por 200). El gasto consta en
+    # Postgres (`gasto_ia_diario`), así que los topes de arriba también lo paran.
     LLM_TECH_LABELING_BATCH: int = 200
     # Tope de reloj del lote dentro del cierre de la pasada (#581). El step de
     # cierre de scrape-daily tiene 20 min y el resto de pasos tarda ~5; con el

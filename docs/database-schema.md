@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2027-01-02
 
-Revisión Alembic aplicada: `v245_ofertas_esperadas`.
+Revisión Alembic aplicada: `v246_gasto_ia_diario`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -32,8 +32,8 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Seguimiento y notificaciones | 14 | 174 | 44 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
-| Otras | 37 | 313 | 49 |
-| **Total** | **130** | **1252** | **268** |
+| Otras | 38 | 315 | 49 |
+| **Total** | **131** | **1254** | **268** |
 
 ## Licitaciones y fuente
 
@@ -2096,6 +2096,15 @@ Claves: `PRIMARY KEY (id)`
 Claves: `PRIMARY KEY (id)`
 
 Índices: `idx_follows_hasta`, `idx_follows_organization`, `idx_follows_target`, `idx_follows_user`, `idx_follows_user_id`, `uq_follows_descarte` (único), `uq_follows_user_id` (único), `uq_follows_user_key` (único)
+
+### `gasto_ia_diario`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `dia` | `date` | no |
+| `usd` | `numeric` | no |
+
+Claves: `PRIMARY KEY (dia)`
 
 ### `go_no_go_scores`
 

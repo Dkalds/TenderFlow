@@ -14,6 +14,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from config.settings import jobs_cierre_por_cola
+from llm.budget import IAApagada, LLMBudgetExceeded
 from scheduler import pipeline_cierre, pipeline_pasos_impl
 from scheduler.pipeline_cierre import _run_post_ingestion_steps
 from scheduler.pipeline_pasos import STEP_ERROR_CORREO, EnvioDeCorreoFallido
@@ -121,9 +122,17 @@ def test_si_no_sale_ningun_resumen_se_avisa_sin_poner_la_ingesta_en_rojo() -> No
 
 
 @pytest.mark.parametrize("paso", ["llm_tech_labeling", "llm_consenso"])
-def test_con_la_ia_apagada_no_se_gasta_la_ventana_del_dia(monkeypatch, paso: str) -> None:
+@pytest.mark.parametrize(
+    "motivo", [IAApagada(), LLMBudgetExceeded("daily", 5.0, 5.0)], ids=["apagada", "agotado"]
+)
+def test_sin_ia_para_hoy_no_se_gasta_la_ventana_del_dia(
+    monkeypatch: pytest.MonkeyPatch, paso: str, motivo: LLMBudgetExceeded
+) -> None:
+    """Agotado a las 18:00, a las 20:23 no abre la ventana: a medianoche ya se puede leer."""
     monkeypatch.setattr("config.settings.LLM_CONSENSO_ENABLED", True)
-    monkeypatch.setattr("llm.budget.get_budget_guard", lambda: MagicMock(ia_apagada=lambda: True))
+    guardia = MagicMock(ia_apagada=lambda: isinstance(motivo, IAApagada))
+    guardia.check.side_effect = motivo
+    monkeypatch.setattr("llm.budget.get_budget_guard", lambda: guardia)
     periodico = MagicMock()
     monkeypatch.setattr(pipeline_pasos_impl, "_run_periodic", periodico)
 

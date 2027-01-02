@@ -2,7 +2,9 @@
 
 ``list_pending_licitaciones`` ordena: oportunidad abierta, favorito, abierta con
 plazo que casa con una regla de vigilancia, la que encaja con las tecnologías de
-alguna organización, el resto de lo abierto con plazo y, al final, lo cerrado.
+alguna organización, el resto de lo abierto con plazo y, al final, lo cerrado. Entre lo
+abierto va antes lo que nadie ha leído, luego lo que toca rehacer, y lo que menos aporta
+al final.
 Una ficha ``failed`` solo vuelve si su licitación sigue abierta (o tiene
 favorito u oportunidad) y el fallo puede no repetirse.
 """
@@ -102,6 +104,18 @@ def _fallida(licitacion_id: str, *, version: str = _VIGENTE, error: str = "boom"
         field_count=0,
         evidence_count=0,
         error_detail=error,
+    )
+
+
+def _extraida(licitacion_id: str, *, version: str = _VIGENTE) -> None:
+    TenderFactSheetsRepository().upsert(
+        licitacion_id=licitacion_id,
+        status="extracted",
+        extraction_version=version,
+        model="m",
+        facts={},
+        field_count=1,
+        evidence_count=1,
     )
 
 
@@ -326,6 +340,145 @@ class TestEncajeTecnologico:
         _organizacion("sap", tecnologias=["SAP"])
 
         assert _pendientes()[:3] == ["ENC-SAP", "ENC-ML", "ENC-OTRA"]
+
+
+@pytest.mark.usefixtures("tmp_db")
+class TestOrdenDeLasAbiertas:
+    def test_va_antes_la_que_cierra_antes_y_al_final_lo_que_aporta_menos(self):
+        _sembrar("A-SIN-TECNOLOGIA")
+        _sembrar("B-REPETIDA", tecnologia="SAP")
+        _sembrar("C-CIERRA-HOY", tecnologia="SAP", fecha_limite=_HOY.isoformat())
+        _sembrar("D-CON-FICHA-VIEJA", tecnologia="SAP")
+        _sembrar("E-CIERRA-TARDE", tecnologia="SAP")
+        _sembrar(
+            "F-CIERRA-PRONTO",
+            tecnologia="SAP",
+            fecha_limite=(_HOY + timedelta(days=3)).isoformat(),
+        )
+        _sembrar("G-CERRADA", tecnologia="SAP", estado="ADJ")
+        _extraida("D-CON-FICHA-VIEJA", version=_ANTERIOR)
+        with connect() as c:
+            c.execute(
+                "INSERT INTO licitaciones_duplicados "
+                "(licitacion_id, canonical_id, clave_match, confianza, status) "
+                "VALUES ('B-REPETIDA', 'E-CIERRA-TARDE', 'k', 0.9, 'pending')"
+            )
+
+        orden = [
+            "F-CIERRA-PRONTO",
+            "E-CIERRA-TARDE",
+            "D-CON-FICHA-VIEJA",
+            "A-SIN-TECNOLOGIA",
+            "C-CIERRA-HOY",
+            "B-REPETIDA",
+            "G-CERRADA",
+        ]
+        assert _pendientes() == orden
+        # Que encaje con una organización no cuela lo que menos aporta ni lo ya leído.
+        _organizacion("sap", tecnologias=["SAP"])
+        assert _pendientes() == orden
+
+    def test_las_que_fallo_el_proveedor_van_con_las_que_nadie_ha_leido(self):
+        """El 2026-12-20 un modelo retirado dejó 23 abiertas con una respuesta vacía."""
+        for lic, dias in (("FALLO-PROVEEDOR", 5), ("NUEVA", 9), ("FALLO-JSON", 2)):
+            _sembrar(lic, tecnologia="SAP", fecha_limite=(_HOY + timedelta(days=dias)).isoformat())
+        _fallida("FALLO-PROVEEDOR", error="El modelo m devolvió una respuesta vacía")
+        _fallida("FALLO-JSON", version=_ANTERIOR, error="JSON roto")
+
+        assert _pendientes() == ["NUEVA", "FALLO-JSON"], "el proveedor tiene su espera"
+        despues = datetime.now(UTC) + timedelta(days=1)
+        assert _pendientes(reintento_dias=1, ahora=despues) == [
+            "FALLO-PROVEEDOR",
+            "NUEVA",
+            "FALLO-JSON",
+        ]
+
+
+@pytest.mark.usefixtures("tmp_db")
+class TestAnexoLeidoDespues:
+    """Un documento que se lee con la ficha ya hecha: muchas veces trae los criterios."""
+
+    _CRITERIOS = ("puntos", "criterios de adjudicación")
+
+    def _ids(self, **kwargs: object) -> list[str]:
+        return _pendientes(terminos_de_criterios=self._CRITERIOS, **kwargs)
+
+    @staticmethod
+    def _llega(lic: str, tipo: str, texto: str, *, sha256: str = "nuevo") -> None:
+        repo = DocumentosRepository()
+        uri = f"https://example.test/{lic}-{sha256}-{tipo}.pdf"
+        repo.upsert_meta(lic, [DocumentoReferencia(tipo=tipo, uri=uri)])
+        doc = next(d for d in repo.list_by_licitacion(lic) if d["uri"] == uri)
+        repo.mark_extracted(int(doc["id"]), texto=texto, sha256=sha256, pages=[texto])
+
+    @pytest.mark.parametrize(
+        ("tipo", "texto", "sha256", "vuelve"),
+        [
+            ("additional", "Precio: hasta 60 PUNTOS", "nuevo", True),
+            ("legal", "Pliego rectificado", "nuevo", True),
+            ("additional", "Se amplía el plazo de presentación", "nuevo", False),
+            ("legal", "pliego", "ANEXO", False),
+            ("acta", "Precio: 60 puntos", "nuevo", False),
+        ],
+        ids=["anexo-con-criterios", "otro-pliego", "anexo-sin-nada", "repetido", "acta"],
+    )
+    def test_rehace_la_ficha_solo_si_puede_darle_algo(self, tipo, texto, sha256, vuelve):
+        _sembrar("ANEXO")
+        _extraida("ANEXO")
+        assert self._ids() == []
+
+        self._llega("ANEXO", tipo, texto, sha256=sha256)
+
+        assert self._ids() == (["ANEXO"] if vuelve else [])
+
+    def test_una_copia_que_nadie_pudo_leer_no_cuenta_como_leida(self):
+        """El mismo pliego escaneado: primero sin texto, y luego leído como otro documento."""
+        _sembrar("ANEXO")
+        self._llega("ANEXO", "technical", "", sha256="escaneado")
+        with connect() as c:
+            c.execute("UPDATE documentos SET status = 'sin_texto' WHERE sha256 = 'escaneado'")
+        _extraida("ANEXO")
+
+        self._llega("ANEXO", "legal", "Solvencia exigida", sha256="escaneado")
+
+        assert self._ids() == ["ANEXO"]
+
+    def test_se_rehace_una_vez(self):
+        _sembrar("ANEXO")
+        _extraida("ANEXO")
+        self._llega("ANEXO", "additional", "60 puntos")
+        assert self._ids() == ["ANEXO"]
+
+        _extraida("ANEXO")
+        assert self._ids() == []
+
+    def test_si_falla_espera_y_al_tercer_fallo_se_deja(self):
+        _sembrar("ANEXO")
+        _extraida("ANEXO")
+        self._llega("ANEXO", "additional", "60 puntos")
+        for _ in range(3):
+            _fallida("ANEXO", error="JSON roto")
+            assert self._ids() == [], "no vuelve cada noche"
+        despues = datetime.now(UTC) + timedelta(days=8)
+        assert self._ids(ahora=despues, max_intentos=4) == ["ANEXO"]
+        assert self._ids(ahora=despues, max_intentos=3) == []
+
+    @pytest.mark.parametrize("cierre", [{"estado": "ADJ"}, {"fecha_limite": _AYER}])
+    def test_cerrada_no_se_rehace(self, cierre):
+        _sembrar("ANEXO", **cierre)
+        _extraida("ANEXO")
+        self._llega("ANEXO", "additional", "60 puntos")
+
+        assert self._ids() == []
+
+    def test_leer_una_por_primera_vez_va_antes_que_rehacer(self):
+        _organizacion("sap", tecnologias=["SAP"])
+        for lic in ("A-ANEXO", "B-NUEVA"):
+            _sembrar(lic, tecnologia="SAP")
+        _extraida("A-ANEXO")
+        self._llega("A-ANEXO", "additional", "60 puntos")
+
+        assert self._ids() == ["B-NUEVA", "A-ANEXO"]
 
 
 @pytest.mark.usefixtures("tmp_db")
