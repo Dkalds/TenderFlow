@@ -16,7 +16,7 @@ const MENOS = String.raw`(?<!(?:^|\s)(?:o|al|lo)\s+)menos`;
 const NO = `sin|${MENOS}|excepto|exceptuando|salvo|fuera|quita(?:r|ndo)?|exclu(?:ye|yendo|ir)|tampoco|ni|no|nada`;
 /** Lo que cabe entre el «no» y lo que niega: «no quiero ver nada de», «que no hayan sido». «Menos de 15 días» es un tope. */
 const ENTRE_MEDIAS =
-  "de(?! \\d)|en|del|al?|l[ao]s?|el|una?s?|unos|con|por|para|nada|que|se|me|tambien|quiero|busco|ver|contar|interesan?|" +
+  "de(?! \\d)|en|del|al?|l[ao]s?|el|una?s?|unos|con|por|para|ni|tampoco|nada|que|se|me|tambien|quiero|busco|ver|contar|interesan?|" +
   "inclu(?:ir|y[ae][ns]?)|sean?|son|est[ae]n?|han?|hayan?|sido|fue|fueron|licitacion(?:es)?|concursos?|contratos?";
 /** Lo que niega a lo que lleve detrás. */
 export const NO_A = `(?<![a-z])(?:${NO}) +(?:(?:${ENTRE_MEDIAS}) +)*`;
@@ -235,7 +235,7 @@ export function leerFechas(
         return poner(fecha, elDia(a, mesDeA || mesDeB, anioDeA, hasta - 364), hasta);
       },
     );
-  entreDias("(?:desde el|del)", "hasta el");
+  entreDias("desde el", "(?:hasta el|al)");
   conDia("(?:desde el|a partir del|despues del)", (fecha, dia) => {
     enlazada = { fecha, cerro: yaFue };
     return poner(fecha, dia, null);
@@ -268,7 +268,7 @@ export function leerFechas(
   enEstos("este mes", primeroDe(0), primeroDe(1) - 1);
   enEstos("(?:mes que viene|proximo mes)", primeroDe(1), primeroDe(2) - 1);
   enEstos("este ano", primerDiaDeMes(anio), primerDiaDeMes(anio + 1) - 1);
-  entreDias("(?:entre el|del)", "(?:y el|al)");
+  entreDias("(?:entre el|del)", "(?:y el|al|hasta el)");
   comer(`${VERBO}(?:entre el|del) ${DIA_SEMANA} (?:y el|al) ${DIA_SEMANA}`, (verbo, a, b) => {
     const fecha = fechaDicha(verbo);
     const desde = diaDeLaSemana(a, miraAtras(fecha) ? hoy - 6 : hoy);

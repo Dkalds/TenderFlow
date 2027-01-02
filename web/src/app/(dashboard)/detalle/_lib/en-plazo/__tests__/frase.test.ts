@@ -104,6 +104,14 @@ describe("leer una frase", () => {
     });
   });
 
+  it.each(["no quiero ni SAP ni Oracle", "que no sean ni de SAP ni de Oracle", "no quiero SAP ni tampoco Oracle"])(
+    "«%s» deja fuera las dos, y no busca el «no»",
+    (frase) => {
+      const { cortes, q } = lee(frase).filtros;
+      expect([cortes.tecnologia, q]).toEqual([{ si: [], no: ["SAP", "ORACLE"] }, ""]);
+    },
+  );
+
   it("«que no hayan sido publicadas por» un órgano lo deja fuera", () => {
     const { cortes, q } = lee("que no hayan sido publicadas por el Ayuntamiento de Madrid").filtros;
     expect([cortes.organo, q]).toEqual([{ si: [], no: ["Ayuntamiento de Madrid"] }, ""]);
@@ -113,6 +121,10 @@ describe("leer una frase", () => {
     ["SAP excluyendo mantenimiento", "excluyendo mantenimiento"],
     ["SAP sin mantenimiento", "sin mantenimiento"],
     ["SAP sin adjudicar", "sin adjudicar"],
+    ["SAP sin importe", "sin importe"],
+    ["SAP fuera de plazo", "fuera plazo"],
+    ["SAP que no están en plazo", "no plazo"],
+    ["SAP que no sean abiertos", "no abiertos"],
     // A medio escribir, o sin negar nada, no se busca.
     ["SAP sin", ""],
     ["SAP nada más", ""],
@@ -302,6 +314,9 @@ describe("leer una frase", () => {
       ["cerradas desde el 1 de octubre hasta el 31 de diciembre de 2025", ["2025-10-01", "2025-12-31"]],
       ["cerradas desde el 1 de enero de 2024 hasta el 30 de junio", ["2024-01-01", "2024-06-30"]],
       ["cerradas del 1 de diciembre de 2024 al 15 de enero", ["2024-12-01", "2025-01-15"]],
+      ["cerradas desde el 1 de enero al 31 de marzo", ["2026-01-01", "2026-03-31"]],
+      ["cerradas desde el 1 de marzo al 30 de junio de 2025", ["2025-03-01", "2025-06-30"]],
+      ["cerradas del 1 de enero hasta el 31 de marzo", ["2026-01-01", "2026-03-31"]],
       // Las abiertas también, que cierran después.
       ["también las cerradas este mes", ["2026-12-01", null]],
       ["abiertas y cerradas desde el 1 de octubre hasta hoy", ["2026-10-01", null]],

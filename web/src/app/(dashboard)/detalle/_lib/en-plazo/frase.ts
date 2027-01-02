@@ -66,6 +66,8 @@ const esImporte = (v: number, unidad: string | undefined) => Number.isFinite(v) 
 const PALABRA = /[^\s,;]+/g;
 const ADJUDICADAS = /(?<![a-z])adjudic(?:ad[ao]s|aron)(?![a-z])/;
 const NO_AL_PLAZO = new RegExp(`${NO_A}(?=(?:abiertas|cerrad[ao]s|cerraron|adjudicad[ao]s|adjudicaron)(?![a-z]))`, "g");
+/** «Sin importe», «fuera de plazo»: solas no dicen nada, pero negadas sí. */
+const NEGADA = new RegExp(`${NO_A}(?=(?:plazo|presupuesto|importe|valor|procedimiento|abiertos)(?![a-z]))`, "g");
 /** Lo que puede ir entre dos nombres de una misma lista: «sin SAP, Oracle ni Sage». */
 const ENLACE = /^[\s,;]*(?:(?:y|e|o|u|ni|de|del|al?|la|el|los|las|en)[\s,;]+)*$/;
 
@@ -184,8 +186,11 @@ export function leerFrase(
   const dice = ([p]: RegExpExecArray) => !PALABRAS_VACIAS.has(p) && /[a-z\d]/.test(p);
   // «SAP excluyendo mantenimiento»: un «no» que no ha negado nada se queda a la vista, salvo que aún no siga nada.
   const ultima = [...plegada.matchAll(PALABRA)].findLast(dice)?.index ?? 0;
-  const sueltos = new Set([...resto.matchAll(NO_SUELTO)].map(({ index }) => index));
-  const palabras = [...resto.matchAll(PALABRA)].filter((m) => dice(m) || (sueltos.has(m.index) && m.index < ultima));
+  const aLaVista = new Set([
+    ...[...resto.matchAll(NO_SUELTO)].map(({ index }) => index).filter((donde) => donde < ultima),
+    ...[...resto.matchAll(NEGADA)].flatMap(({ 0: no, index }) => [index, index + no.length]),
+  ]);
+  const palabras = [...resto.matchAll(PALABRA)].filter((m) => dice(m) || aLaVista.has(m.index));
   // Una letra rara puede cambiar de largo al plegarla: entonces no se puede volver a la original.
   const fuente = original.length === resto.length ? original : resto;
   // «En diciembre de 2024»: de las abiertas no cerró ninguna.
