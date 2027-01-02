@@ -381,6 +381,9 @@ class Licitacion:
     fondos_codigos: str | None = None
     #: El texto del programa, tal como lo escribe el anuncio.
     fondos_programa: str | None = None
+    #: Lo que el anuncio dice sobre subcontratar (v254): el porcentaje, si lo trae,
+    #: y su texto. Solo lo lee el parser CODICE.
+    subcontratacion: str | None = None
     # Fuente de ingesta (ADR-009): 'placsp', 'ted', 'pscp'… Las fuentes
     # nuevas namespacean ademas su id_externo como "{fuente}:{id_natural}".
     fuente: str = "placsp"
@@ -511,6 +514,8 @@ _LIC_COALESCE_UPDATE_FIELDS = frozenset(
         "max_lotes_oferta",
         "max_lotes_adjudicacion",
         "fondos_codigos",
+        # `subcontratacion` (v254): cuelga de `cac:TenderingTerms`, como el peso del precio.
+        "subcontratacion",
         # ── Linaje de inclusión ──
         "filter_version",
         "classifier_model_version",

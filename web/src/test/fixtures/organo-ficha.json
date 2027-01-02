@@ -51,6 +51,14 @@
       "dias_adjudicar": null
     }
   ],
+  "pagos": [
+    {
+      "administracion": "Ayuntamiento de Getafe",
+      "dias": 32.53,
+      "periodo": "2026-10",
+      "fuente_url": "https://www.hacienda.gob.es/cdi/pmp/publicacion-pmp-2026-10.xlsx"
+    }
+  ],
   "plazos": [
     {
       "licitacion_id": "DIN-2026-1",

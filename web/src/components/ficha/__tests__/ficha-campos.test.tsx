@@ -58,4 +58,24 @@ describe("FichaCampos", () => {
     pintar({ contacto: null });
     expect(campo("Contacto del órgano")).toHaveTextContent("No consta");
   });
+
+  it("dice a cuántos días paga la administración, y sin dato no dice nada", () => {
+    const pago = (dias: number) => ({
+      administracion: "Ayuntamiento de Getafe",
+      dias,
+      periodo: "2026-10",
+      fuente_url: "https://www.hacienda.gob.es/cdi/pmp/publicacion-pmp-2026-10.xlsx",
+    });
+    const sinDato = pintar({});
+    expect(screen.queryByText("Pago a proveedores")).toBeNull();
+    sinDato.unmount();
+
+    const conDato = pintar({ pago: pago(32.53) });
+    expect(screen.getByText("Paga a 33 días")).toBeInTheDocument();
+    conDato.unmount();
+
+    // 0,35 días es una cifra de verdad: redondeada sería un cero.
+    pintar({ pago: pago(0.35) });
+    expect(screen.getByText("Paga en menos de un día")).toBeInTheDocument();
+  });
 });

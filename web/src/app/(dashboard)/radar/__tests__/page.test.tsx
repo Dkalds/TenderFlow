@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act, within } from "@testing-library/react";
 import { withNuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import type { RadarTender, ScoringSignals } from "@/hooks/use-radar";
-import { fetchWithAuth } from "@/lib/api-client";
+import { apiGet, fetchWithAuth } from "@/lib/api-client";
 import { diaISOEnDias } from "@/lib/utils";
 import { conProveedores } from "@/test/proveedores";
 import { accionRadar, RadarDecision } from "../_components/radar-decision";
@@ -146,6 +146,15 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
     }
     return {};
   }),
+  // Aquí solo la usa «Subcontratas»: el ranking va doblado en `use-radar`.
+  apiGet: vi.fn(async () => ({
+    items: [],
+    total: 0,
+    terminos_perfil: 1,
+    identidad_conocida: true,
+    importe_minimo: 300000,
+    dias: 90,
+  })),
 }));
 
 const ambito = vi.hoisted(() => ({ tecnologias: [] as string[], equipo: null as string | null | undefined }));
@@ -762,6 +771,20 @@ describe("RadarPage", () => {
     expect(screen.queryByRole("combobox", { name: "Orden" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Selecciona una señal/)).not.toBeInTheDocument();
     expect(await screen.findByText(/todavía\s+no han salido a licitación/)).toBeInTheDocument();
+  });
+
+  it("CU-61: «Subcontratas» no se pide hasta abrirla, y ocupa el sitio de la lista y del inspector", async () => {
+    const pedidas = () => vi.mocked(apiGet).mock.calls.filter(([ruta]) => ruta === "/api/v1/radar/subcontratas");
+    renderRadar();
+    expect(pedidas()).toHaveLength(0);
+    pulsar(/^Subcontratas\s*—$/);
+
+    expect(await screen.findByText(/más de 300\.000 € que ha ganado otra empresa/)).toBeInTheDocument();
+    expect(pedidas()).toHaveLength(1);
+    expect(screen.getByText("0 contratos")).toBeInTheDocument();
+    expect(screen.queryByText("Mantenimiento SAP")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Selecciona una señal/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Orden" })).not.toBeInTheDocument();
   });
 
   it("dice que no hay fecha límite cuando el anuncio no la trae", async () => {

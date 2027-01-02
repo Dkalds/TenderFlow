@@ -99,6 +99,8 @@ licitaciones = Table(
     Column("max_lotes_adjudicacion", Integer),
     Column("fondos_codigos", Text),
     Column("fondos_programa", Text),
+    # v254_pago_y_subcontratacion: lo que dice el anuncio, tal cual.
+    Column("subcontratacion", Text),
     # v133_nucleo_tipado_sombra (T2): sombras tipadas. Nadie proyecta la tabla
     # entera con `select(licitaciones)`; están aquí para que el listado y el
     # cursor filtren y ordenen por ellas vía `db.sql_fragments.columna_nucleo`

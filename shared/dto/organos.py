@@ -69,6 +69,21 @@ class OrganoCifras(BaseModel):
     dias_adjudicar: float | None
 
 
+class PagoAdministracion(BaseModel):
+    """Periodo medio de pago a proveedores que Hacienda publica de una administración.
+
+    Es de toda la entidad que nombra, no de un órgano suyo ni de un contrato.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    administracion: str
+    dias: float
+    #: Mes del dato, ``AAAA-MM``.
+    periodo: str
+    fuente_url: str
+
+
 class PlazoOrgano(BaseModel):
     """Una licitación abierta cuyo plazo de ofertas cierra en los próximos 12 meses."""
 
@@ -90,6 +105,8 @@ class FichaOrgano(BaseModel):
     #: ``None`` si tu organización no lo sigue.
     cuenta: CuentaObjetivo | None
     organos: list[OrganoCifras]
+    #: Uno por administración, sin repetir. Vacío si de ninguna consta.
+    pagos: list[PagoAdministracion]
     plazos: list[PlazoOrgano]
     vencimientos: BloqueVencimientosCuenta
     oportunidades: BloqueOportunidadesCuenta

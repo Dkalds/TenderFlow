@@ -33,6 +33,7 @@ tiene que contestar: si cambia lo que se escribe, sube también `version`.
 | `reproceso-ted` | cambia el enlace TED-PLACSP; además se repite solo, como mucho cada semana, si hay avisos de TED con más de 72 h sin su expediente |
 | `rectificaciones-ted` | cambia qué versión de una convocatoria rectificada es la vigente |
 | `adscripcion-organos` | cambia cómo se deduce el ministerio o el sector de un organismo |
+| `pago-administraciones` | cambia cómo se lee el periodo medio de pago que publica Hacienda; además se repite solo cada semana, con los cinco últimos meses, porque trae datos nuevos en vez de arreglar los guardados |
 | `fechas-ts` | cambia cómo se traduce una fecha a su columna con zona; además se repite solo, como mucho cada semana, si la medición diaria encuentra filas que no coinciden |
 | `nombres-normalizados` | cambia cómo se normaliza el nombre o el NIF de un adjudicatario |
 | `historial-importe` | cambia qué diferencia de importe es solo redondeo |

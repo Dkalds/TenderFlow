@@ -38,6 +38,7 @@ on:
           - reproceso-ted
           - rectificaciones-ted
           - adscripcion-organos
+          - pago-administraciones
           - fechas-ts
           - nombres-normalizados
           - historial-importe

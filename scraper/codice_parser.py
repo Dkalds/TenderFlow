@@ -949,6 +949,17 @@ def _contacto(entry: etree._Element, cfs: str) -> ContactoOrgano:
     )
 
 
+def _subcontratacion(entry: etree._Element, cfs: str) -> str | None:
+    """Lo que el anuncio dice sobre subcontratar: «30 %. Según el apartado 12 del PCAP»."""
+    terminos = f"{cfs}/cac:TenderingTerms/cac:AllowedSubcontractTerms"
+    porcentaje = _float(entry, f"{terminos}/cbc:Rate")
+    partes = (
+        f"{porcentaje:g} %".replace(".", ",") if porcentaje else None,
+        " ".join((_text(entry, f"{terminos}/cbc:Description") or "").split()),
+    )
+    return ". ".join(parte for parte in partes if parte) or None
+
+
 # Un criterio de adjudicación se reconoce por su tipo cuando la fuente lo
 # codifica en texto (UBL 2.1 / eForms usan `PRICE` y `COST`).
 _TIPOS_CRITERIO_PRECIO = frozenset({"price", "cost"})
@@ -1723,6 +1734,7 @@ def _parse_entry_base(entry: etree._Element, *, aplicar_filtro: bool) -> Licitac
             entry.xpath(f"{cfs}/cac:TenderingTerms/cbc:FundingProgramCode/text()", namespaces=NS)
         ),
         fondos_programa=_text(entry, f"{cfs}/cac:TenderingTerms/cbc:FundingProgram"),
+        subcontratacion=_subcontratacion(entry, cfs),
         condiciones=_condiciones_o_none(entry),
         contacto=_contacto(entry, cfs),
     )

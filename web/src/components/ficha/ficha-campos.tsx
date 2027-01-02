@@ -2,6 +2,7 @@
 
 import { Fact, REJILLA_DATOS, ROTULO_DATO } from "@/components/console/panel";
 import { CodigoLegible } from "@/components/codigo-legible";
+import { PagoAdministracion } from "@/components/pago-administracion";
 import { tonoPlazo } from "@/components/pursuits/pursuit-presenters";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { nombreTecnologia } from "@/lib/tecnologias";
@@ -75,6 +76,9 @@ export function FichaCampos({
       />
       <Fact label="Fondos europeos" value={<Fondos fondos={l.fondos} />} className="col-span-2" />
       <Fact label="Contacto del órgano" value={<Contacto contacto={l.contacto} />} className="col-span-2" />
+      {l.pago && (
+        <Fact label="Pago a proveedores" value={<PagoAdministracion pago={l.pago} />} className="col-span-full" />
+      )}
     </div>
   );
 }

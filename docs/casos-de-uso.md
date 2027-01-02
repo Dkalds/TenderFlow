@@ -1168,6 +1168,27 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Repetir la misma hoja no duplica ni cambia lo que el equipo ya tenga escrito.
 - Los pesos propuestos del Radar no se mueven: no se sabe qué puntuaba aquel día.
 
+### CU-60 — Saber cuánto tarda en pagar la administración
+
+- **Quién:** comercial o dirección, antes de decidir si ir. **Dónde:** la ficha del
+  expediente y la del órgano.
+- Lee a cuántos días paga, de qué administración es el dato y de qué mes, con el enlace
+  a Hacienda y los 30 días de referencia.
+- El dato es de la entidad entera (el ayuntamiento, la comunidad), no de ese órgano ni
+  de ese contrato, y lo dice.
+- Un órgano que no se puede atribuir con seguridad a una administración no lleva dato:
+  ni un cero ni el de otra que se le parezca.
+
+### CU-61 — Encontrar a quién ofrecerte como subcontrata
+
+- **Quién:** comercial o desarrollo de negocio. **Dónde:** Radar › Subcontratas.
+- Ve los contratos grandes de su perfil que acaba de ganar otra empresa: quién, por
+  cuánto, para qué órgano, cuándo y por cuánto tiempo.
+- Lee qué dicen el anuncio y el pliego de subcontratar o, si no dicen nada, «No consta».
+- No salen los suyos, los de una UTE en la que va, ni los acuerdos marco. Sin el NIF de
+  su empresa declarado, avisa de que no puede apartar lo propio.
+- Del ganador pasa a su ficha.
+
 ### CU-62 — Recibir los avisos en el móvil y el ordenador
 
 - **Quién:** cualquier usuario. **Dónde:** Mi perfil › Avisos › «En este dispositivo».
@@ -1282,10 +1303,12 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-57** Saber qué hacer al perder | [test_escenario_recurso_y_prorroga.py](../tests/test_escenario_recurso_y_prorroga.py) (x2) | — | [test_unit_documentos_kit.py](../tests/test_unit_documentos_kit.py)<br>[test_unit_recurso_adjudicacion.py](../tests/test_unit_recurso_adjudicacion.py)<br>[agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[recurso-adjudicacion.test.tsx](../web/src/components/pursuits/__tests__/recurso-adjudicacion.test.tsx) |
 | **CU-58** Saber hasta cuándo te pueden imponer una prórroga | [test_escenario_recurso_y_prorroga.py](../tests/test_escenario_recurso_y_prorroga.py) | — | [test_unit_preaviso_prorroga.py](../tests/test_unit_preaviso_prorroga.py)<br>[cartera-view.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/cartera-view.test.tsx) |
 | **CU-59** Importar las ofertas pasadas desde su Excel | [test_escenario_importar_historico.py](../tests/test_escenario_importar_historico.py) | — | [test_unit_historico_reglas.py](../tests/test_unit_historico_reglas.py)<br>[importar-historico.test.tsx](../web/src/components/pursuits/__tests__/importar-historico.test.tsx) |
+| **CU-60** Saber cuánto tarda en pagar la administración | [test_escenario_pago_administracion.py](../tests/test_escenario_pago_administracion.py) | — | — |
+| **CU-61** Encontrar a quién ofrecerte como subcontrata | [test_escenario_subcontratas.py](../tests/test_escenario_subcontratas.py) | — | [page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx)<br>[radar-subcontratas.test.tsx](../web/src/app/(dashboard)/radar/__tests__/radar-subcontratas.test.tsx) |
 | **CU-62** Recibir los avisos en el móvil y el ordenador | [test_escenario_avisos_push.py](../tests/test_escenario_avisos_push.py) | — | [sw.test.ts](../web/src/__tests__/sw.test.ts)<br>[este-dispositivo.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/avisos/__tests__/este-dispositivo.test.tsx) |
 | **CU-63** Ver quién se presentó y quién perdió | [test_escenario_licitadores.py](../tests/test_escenario_licitadores.py) (x2) | — | [ficha-licitadores.test.tsx](../web/src/components/ficha/__tests__/ficha-licitadores.test.tsx) |
 | **CU-64** Revisar un documento de la oferta antes de presentarlo | [test_escenario_revision_documento.py](../tests/test_escenario_revision_documento.py) | — | [test_unit_revision_oferta.py](../tests/test_unit_revision_oferta.py)<br>[oferta.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/oferta.test.tsx) |
 
-**62 casos**, 62 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**64 casos**, 64 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

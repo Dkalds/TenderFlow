@@ -21,10 +21,10 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field, model_validator
 
-from api.concurrency import run_db
+from api.concurrency import run_cpu, run_db
 from api.identidad import id_vigente, resolver_id_externo
 from api.pagination import PageParams, pagina
 from api.routes._cabeceras import IdempotencyKeyConRespuesta
@@ -37,8 +37,9 @@ from db.idempotency import scope as idem_scope
 from db.repositories.licitaciones import LicitacionRepository
 from observability.logging import get_logger
 from services.classification import ESTADOS_PRE_LICITACION
+from services.subcontratas import bandeja as bandeja_subcontratas
 from shared.cache import ainvalidate_organization_scoped, ainvalidate_user_scoped
-from shared.dto import RadarBanda, SafeStr
+from shared.dto import BandejaSubcontratas, RadarBanda, SafeStr
 from shared.identity import Principal
 
 log = get_logger(__name__)
@@ -431,4 +432,28 @@ async def get_proximas(
         limit=page.limit,
         offset=page.offset,
         estados=list(ESTADOS_PRE_LICITACION),
+    )
+
+
+# ── /radar/subcontratas — a quién ofrecerte como subcontrata ──────────────
+
+
+@router.get(
+    "/subcontratas",
+    summary="Bandeja «Subcontratas»: lo grande de tu perfil que acaba de ganar otra empresa",
+    responses={
+        200: {"description": "Adjudicaciones recientes, de la más nueva a la más antigua"},
+        401: {"description": "No autenticado"},
+    },
+)
+async def get_subcontratas(
+    limit: int = Query(default=100, ge=1, le=200, description="Cuántas, de las más recientes"),
+    ctx: Principal = Depends(require_organization()),
+) -> BandejaSubcontratas:
+    """Sin lo que ha ganado tu organización, sola o en UTE, ni los acuerdos marco."""
+    return await run_cpu(
+        bandeja_subcontratas,
+        int(ctx["organization_id"]),
+        _user_id(ctx),
+        limit=limit,
     )

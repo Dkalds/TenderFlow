@@ -66,6 +66,8 @@ export interface LicitacionDetail {
   adjudicatarios?: Adjudicatario[];
   /** Modificaciones publicadas (art. 207.3 LCSP); solo la manda `GET /licitaciones/{id}`. */
   modificaciones?: ModificacionesDeLicitacion;
+  /** A cuántos días paga la administración; sin dato de Hacienda, `null`. */
+  pago?: Schemas["PagoAdministracion"] | null;
   score?: number;
   /** Banda del scoring (`Caliente|Atractiva|Tibia|Descarte`), si ya llegó. */
   band?: string | null;

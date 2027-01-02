@@ -24,7 +24,7 @@ migración que los declara— y, por supuesto, cualquier dato.
 
 | Familia | Tablas | Columnas | Índices |
 |---|---:|---:|---:|
-| Licitaciones y fuente | 16 | 217 | 69 |
+| Licitaciones y fuente | 16 | 218 | 69 |
 | Documentos y pliegos | 7 | 79 | 12 |
 | Empresas y mercado | 5 | 31 | 10 |
 | Organizaciones y oportunidades | 21 | 213 | 38 |
@@ -32,8 +32,8 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Seguimiento y notificaciones | 15 | 184 | 47 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
-| Otras | 37 | 313 | 49 |
-| **Total** | **132** | **1271** | **271** |
+| Otras | 38 | 322 | 50 |
+| **Total** | **133** | **1281** | **272** |
 
 ## Licitaciones y fuente
 
@@ -282,6 +282,7 @@ Claves: `PRIMARY KEY (id)`
 | `max_lotes_adjudicacion` | `integer` | sí |
 | `fondos_codigos` | `text` | sí |
 | `fondos_programa` | `text` | sí |
+| `subcontratacion` | `text` | sí |
 
 Claves: `PRIMARY KEY (id_externo)`
 
@@ -2343,6 +2344,24 @@ Claves: `PRIMARY KEY (id)`
 Claves: `PRIMARY KEY (organo_id)`
 
 Índices: `idx_organos_ccaa`, `idx_organos_dir3` (único), `idx_organos_nombre_norm` (único)
+
+### `pago_administraciones`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `clave` | `text` | no |
+| `padre` | `text` | sí |
+| `alcance` | `text` | no |
+| `comunidad` | `text` | no |
+| `nombres` | `ARRAY` | no |
+| `nombre` | `text` | no |
+| `periodo` | `text` | no |
+| `dias` | `numeric` | sí |
+| `updated_at` | `text` | no |
+
+Claves: `PRIMARY KEY (clave)`
+
+Índices: `idx_pago_administraciones_nombres`
 
 ### `plantillas_aplicadas`
 

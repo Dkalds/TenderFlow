@@ -1,7 +1,7 @@
 """v255: avisos en el móvil y en el escritorio (Web Push).
 
 Revision ID: v255_avisos_push
-Revises: v251_revision_documento
+Revises: v254_pago_y_subcontratacion
 Create Date: 2027-01-02
 
 - ``push_subscriptions``: un navegador de una persona que pidió los avisos.
@@ -24,7 +24,7 @@ from __future__ import annotations
 from alembic import op
 
 revision: str = "v255_avisos_push"
-down_revision: str | None = "v251_revision_documento"
+down_revision: str | None = "v254_pago_y_subcontratacion"
 branch_labels: str | tuple[str, ...] | None = None
 depends_on: str | tuple[str, ...] | None = None
 
