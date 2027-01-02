@@ -183,8 +183,8 @@ Los callbacks de Claude (`claude.ai`, `claude.com`) y el loopback (`localhost`,
 > existe (404).
 
 El mismo servicio atiende un segundo servidor MCP para clientes en
-`https://<host>/equipo/mcp`: seis herramientas de lectura sobre **una**
-organización, sin SQL ni esquema. Caso de uso: CU-50.
+`https://<host>/equipo/mcp`: herramientas de lectura sobre **una** organización y
+sobre el mercado, sin SQL ni esquema. Caso de uso: CU-50.
 
 0. **El paso 6, hecho** (lo está desde el 2026-12-30). En prod, con un rol que se salta la RLS, el servicio no
    arranca con `MCP_CLIENTES_ENABLED` encendido.
@@ -193,7 +193,8 @@ organización, sin SQL ni esquema. Caso de uso: CU-50.
    `/.well-known/oauth-protected-resource/equipo/mcp`.
 2. Conectar una cuenta propia **que no sea admin** y ver que el asistente lista
    `mi_agenda`, `mis_oportunidades`, `vencimientos_cartera`, `buscar_licitaciones`,
-   `buscar_en_pliegos` y `ficha_licitacion`, y ninguna más.
+   `buscar_en_pliegos`, `ficha_licitacion`, `similares`, `ficha_empresa`,
+   `ficha_organo` y `vencimientos_mercado`, y ninguna más.
 3. Solo entonces, en `tenderflow-api`: `MCP_CLIENTES_ENABLED=true` y
    `MCP_PUBLIC_URL` (la misma del MCP). Desde ese momento sale en Mi perfil › Mi
    cuenta, Conexiones.
@@ -447,6 +448,9 @@ lo que está sin marcar sigue pendiente:
 - [ ] Desde que hay una séptima, `consultar_sql_clientes`: el conector la lista, y
       `SELECT count(*) FROM users` da `42501` por `consultar_sql` y un número por ella.
       No marcar «permitir siempre» en esa: el permiso por llamada es su función.
+- [ ] Desde el 2027-01-02 lista también `similares`, `ficha_empresa`, `ficha_organo` y
+      `vencimientos_mercado`, y las respuestas de mercado traen `datos_hasta`. Mirar en
+      «Medir el uso» el P95 de `buscar_licitaciones` antes y después: el criterio cambió.
 - [x] Un `consultar_sql` real devuelve filas y corre como `tenderflow_mcp` con
       `transaction_read_only = on`; uno muy lento corta a los 15 s con `57014`.
 - [ ] Su fila `mcp.consultar_sql` aparece en `mcp_audit_log` con el SQL.
@@ -465,12 +469,26 @@ lo que está sin marcar sigue pendiente:
 - [ ] Probar `mcp_revocar.py` con la cuenta de prueba: el siguiente refresh del
       cliente falla y vuelve a pedir login.
 
-### Pasar la evaluación (`mcp_server/evaluacion.xml`)
+### Pasar la evaluación
 
-Diez preguntas con respuesta verificada sobre datos de producción. Se pasan
-tras cambiar el glosario, la descripción de una tool o lo que devuelve, y se
-comparan con la pasada anterior. Es un informe, no un gate, y cuesta llamadas al
-modelo.
+Tras cambiar el glosario, la descripción de una tool o lo que devuelve. Son dos, las
+dos a mano: informan, no bloquean, y cuestan llamadas al modelo.
+
+**Las herramientas de cliente**, sobre una organización inventada en el Postgres de
+pruebas. No hace falta token ni despliegue:
+
+```bash
+make eval-mcp-cliente                            # el modelo del producto
+make eval-mcp-cliente MODELO=claude-haiku-5-5    # u otro de Claude u OpenAI
+```
+
+Un cliente conecta Claude o ChatGPT, no el modelo del producto: antes de abrirlo, se
+pasa con uno de cada. Piden `ANTHROPIC_API_KEY` (y `pip install "anthropic<2"`) u
+`OPENAI_API_KEY`, y se pagan. CI comprueba sin modelo que las respuestas siguen saliendo
+de las herramientas (`tests/eval/test_eval_mcp_cliente.py`).
+
+**Las de administración** (`mcp_server/evaluacion.xml`): diez preguntas con respuesta
+verificada sobre datos de producción, que se comparan con la pasada anterior.
 
 1. Sacar un access token (vale una hora) con el MCP Inspector, como en la lista de
    arriba, con un admin: aparece en el panel de autenticación.
@@ -481,7 +499,8 @@ modelo.
    ```
 
    Tras desplegar el cambio, con `--contra antes.json`: sale con 1 si falla una
-   pregunta que antes acertaba. Usa el modelo del producto (NVIDIA NIM) y no le da
+   pregunta que antes acertaba. Usa el modelo del producto (NVIDIA NIM), o el de
+   `--model`, y no le da
    `consultar_sql_clientes`: al proveedor solo le llegan datos de mercado. El modelo
    no contesta siempre igual: una pregunta que cambia se repite antes de tocar nada.
 

@@ -14,7 +14,9 @@ related:
 
 > **Aprobado por el propietario el 2027-01-01**, con la revisión de ADR-036. Sigue
 > apagado: no hace nada mientras `MCP_CLIENTES_ENABLED` no valga `true`, y encenderlo
-> espera a la cuestión 2.
+> espera a la cuestión 2. Desde el 2027-01-02 las herramientas son diez: cuatro más, solo
+> con datos públicos del mercado ([ADR-036](../adr/ADR-036-acceso-interno-por-mcp.md),
+> última revisión).
 
 ## Contexto
 
