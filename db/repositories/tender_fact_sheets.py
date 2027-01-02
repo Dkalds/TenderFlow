@@ -186,25 +186,31 @@ class TenderFactSheetsRepository:
         reintento_dias: int = 7,
         max_intentos: int = 3,
         max_cerradas: int | None = None,
+        terminos_de_criterios: Sequence[str] = (),
         ahora: datetime | None = None,
     ) -> list[str]:
         """Licitaciones con páginas persistidas y pendientes de una ficha
         vigente. "Pendiente" cubre tres casos, en este orden de prioridad
-        (el lote LLM es el caro, así que nunca-intentadas van primero):
+        (el lote LLM es el caro, así que lo que nadie ha leído va primero):
 
         1. Sin fila en ``tender_fact_sheets`` -- nunca se procesó. Dentro de
            este grupo, tech-relevantes primero (mismo criterio que
-           ``DocumentosRepository.list_pendientes``).
-        2. Fila con ``extraction_version`` distinta a la vigente y
-           ``status != 'failed'`` -- un bump del extractor (ej. la pregunta
-           añadió ``technologies`` en v2) la deja stale. Tras un intento fallido
-           espera ``reintento_dias``, y con ``max_intentos`` se deja como está;
-           ninguna de las dos cosas si cambian sus documentos.
-        3. ``status = 'failed'`` que **merece otro intento**, por
-           ``updated_at ASC``. Solo si la licitación sigue abierta con plazo
-           o tiene oportunidad o favorito (demanda 0-1): cerrada y sin nadie
-           mirándola, otra ficha fallida no la va a abrir nadie. Y solo si el
-           fallo puede no repetirse:
+           ``DocumentosRepository.list_pendientes``). Las que falló el
+           **proveedor** van aquí cuando les toca: tampoco las ha leído nadie.
+        2. Fila con ``status != 'failed'`` que se ha quedado vieja. Tras un
+           intento fallido espera ``reintento_dias``, y con ``max_intentos`` se deja
+           como está; ninguna de las dos cosas si cambian sus documentos. Lo está si:
+
+           - su ``extraction_version`` no es la vigente (un bump del extractor);
+           - la fuente retiró un documento después de hacerla;
+           - sigue abierta con plazo y después de hacerla se leyó un documento que
+             puede darle algo: un pliego, o un anexo con alguno de
+             ``terminos_de_criterios``. Uno con el mismo contenido que otro ya
+             leído no cuenta. Rehecha, la condición se apaga.
+        3. ``status = 'failed'`` que **merece otro intento**. Solo si la
+           licitación sigue abierta con plazo o tiene oportunidad o favorito
+           (demanda 0-1): cerrada y sin nadie mirándola, otra ficha fallida no
+           la va a abrir nadie. Y solo si el fallo puede no repetirse:
 
            - de los documentos (:data:`FALLOS_DE_DOCUMENTOS`: sin pliego
              descargable, PLACSP aún no lo ha publicado…): cuando algún
@@ -225,11 +231,18 @@ class TenderFactSheetsRepository:
            cambio en sus documentos le da otra oportunidad.
 
         Por encima de esos tres casos manda la **demanda**: en preparación
-        (-1), otra oportunidad abierta (0), favorito (1), ``casan_regla`` (2), abierta con plazo que
-        encaja con las tecnologías de alguna organización (3), abierta con
-        plazo (4) y el resto (5). ``casan_regla`` son los ``id_externo``
-        abiertos con plazo vigente que casan con alguna regla de vigilancia
-        activa (D52 del plan 2026-10), con las organizaciones de esas reglas.
+        (-1), otra oportunidad abierta (0), favorito (1), ``casan_regla`` (2),
+        abierta con plazo sin leer que encaja con las tecnologías de alguna
+        organización (3), otra abierta con plazo (4) y el resto (5).
+
+        En el 4, por este orden y, dentro de cada uno, por fecha de cierre: las de
+        tecnología sin leer, las de tecnología que toca rehacer y las que no llevan
+        ninguna. Al final, lo que menos aporta: las que cierran hoy y las repetidas
+        de otro anuncio.
+
+        ``casan_regla`` son los ``id_externo`` abiertos con plazo vigente que casan
+        con alguna regla de vigilancia activa (D52 del plan 2026-10), con las
+        organizaciones de esas reglas.
         Llegan ya calculados porque el casado vive en
         ``services/watchlist_rules.py`` y ``db/`` no puede importarlo: aquí solo
         se ordena con ellos.
@@ -266,6 +279,11 @@ class TenderFactSheetsRepository:
             "AND d.tipo <> 'acta' AND k.intentada_at < "
             "GREATEST(nucleo_iso_a_timestamptz(d.updated_at), d.retirado_at))"
         )
+        abierta = (
+            f"({abierta_sql('l.estado')} AND {iso_guard('l.fecha_limite')} "
+            "AND l.fecha_limite >= %s)"
+        )
+        del_proveedor = _patrones_like(FALLOS_DEL_PROVEEDOR)
         casan_regla = casan_regla or {}
         with connect_read() as c:
             cola = (
@@ -285,21 +303,25 @@ class TenderFactSheetsRepository:
                 "    AS t(codigo) "
                 "  WHERE o.settings_json LIKE '%%\"tecnologias\"%%'"
                 "), candidatos AS ("
-                "  SELECT DISTINCT d.licitacion_id FROM documento_pages dp "
                 # Un expediente con solo páginas de acta no tiene pliego que
                 # extraer (spec de las puntuaciones del acta, §3.3).
-                "  JOIN documentos d ON d.id = dp.documento_id AND d.tipo <> 'acta' "
-                "  AND d.retirado_at IS NULL"
+                "  SELECT DISTINCT d.licitacion_id FROM documentos d "
+                "  WHERE d.tipo <> 'acta' AND d.retirado_at IS NULL "
+                "  AND EXISTS (SELECT 1 FROM documento_pages dp WHERE dp.documento_id = d.id)"
                 "), base AS ("
-                "  SELECT c.licitacion_id, l.tecnologia, l.ml_tecnologias, "
+                "  SELECT c.licitacion_id, l.tecnologia, l.ml_tecnologias, l.fecha_limite, "
                 "  tf.licitacion_id IS NULL AS sin_ficha, tf.status, "
+                "  (tf.licitacion_id IS NULL OR (tf.status = 'failed' "
+                "    AND COALESCE(tf.error_detail, '') LIKE ANY(%s::text[]))) AS sin_leer, "
                 "  tf.extraction_version, COALESCE(tf.error_detail, '') AS error_detail, "
                 "  tf.updated_at, COALESCE(tf.attempts, 0) AS attempts, tf.relectura_intentada_at, "
                 # Un fallo no mueve la fecha de la ficha buena que se conserva.
                 "  GREATEST(nucleo_iso_a_timestamptz(tf.updated_at), tf.relectura_intentada_at) "
                 "    AS intentada_at, "
-                f"  ({abierta_sql('l.estado')} AND {iso_guard('l.fecha_limite')} "
-                "    AND l.fecha_limite >= %s) AS abierta "
+                f"  {abierta} AS abierta, "
+                # La ficha de una repetida la da su canónica: la suya no se enseña.
+                "  (left(l.fecha_limite, 10) <= %s "
+                f"   OR NOT {exclude_duplicados_presentacion_sql('c.licitacion_id')}) AS aporta_poco "
                 "  FROM candidatos c "
                 "  JOIN licitaciones l ON l.id_externo = c.licitacion_id "
                 "  LEFT JOIN tender_fact_sheets tf ON tf.licitacion_id = c.licitacion_id "
@@ -309,7 +331,21 @@ class TenderFactSheetsRepository:
                 # La fuente retiró un documento después de hacerse la ficha: se
                 # rehace sin él (v194). Una vez rehecha, la condición se apaga.
                 "     OR EXISTS (SELECT 1 FROM documentos d WHERE d.licitacion_id = c.licitacion_id "
-                "        AND d.retirado_at > nucleo_iso_a_timestamptz(tf.updated_at))"
+                "        AND d.retirado_at > nucleo_iso_a_timestamptz(tf.updated_at)) "
+                # Se leyó después un documento que puede darle algo. Los criterios van
+                # muchas veces en un anexo que llega días más tarde que el pliego.
+                f"     OR ({abierta} AND EXISTS (SELECT 1 FROM documentos d "
+                "        WHERE d.licitacion_id = c.licitacion_id AND d.status = 'extracted' "
+                "        AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
+                "        AND nucleo_iso_a_timestamptz(d.fetched_at) "
+                "          > nucleo_iso_a_timestamptz(tf.updated_at) "
+                "        AND NOT EXISTS (SELECT 1 FROM documentos o "
+                "          WHERE o.licitacion_id = d.licitacion_id AND o.id <> d.id "
+                "          AND o.sha256 = d.sha256 AND nucleo_iso_a_timestamptz(o.fetched_at) "
+                "            <= nucleo_iso_a_timestamptz(tf.updated_at)) "
+                "        AND (d.tipo IN ('legal', 'technical') OR EXISTS ("
+                "          SELECT 1 FROM documento_pages p WHERE p.documento_id = d.id "
+                "          AND p.texto ILIKE ANY(%s::text[])))))"
                 "), clasificados AS ("
                 "  SELECT b.*, "
                 "  CASE "
@@ -341,7 +377,7 @@ class TenderFactSheetsRepository:
                 # Lo abierto que el Radar de alguna organización le enseña por
                 # su ámbito tecnológico: con una regla por organización como
                 # mucho, el nivel 2 casi siempre está vacío.
-                "       WHEN b.abierta AND ("
+                "       WHEN b.abierta AND b.sin_leer AND NOT b.aporta_poco AND ("
                 f"         (b.tecnologia IS NOT NULL AND {tokens_tec} && tec_org.codigos) "
                 f"         OR (b.ml_tecnologias IS NOT NULL AND {tokens_ml} && tec_org.codigos)"
                 "       ) THEN 3 "
@@ -351,15 +387,21 @@ class TenderFactSheetsRepository:
                 "       ELSE 5 END AS demanda "
                 "  FROM base b CROSS JOIN tecnologias_org tec_org"
                 ") "
-                # tech_priority solo desempata dentro del tier 0 (nunca-intentadas):
-                # en tier 1/2 debe ser updated_at ASC puro, o un backlog de failed/
-                # stale tech-relevantes por encima del límite del batch deja
-                # bloqueadas para siempre justo las licitaciones sin ninguna señal
-                # de tecnología todavía -- las que este selector existe para descubrir.
+                # tech_priority solo desempata entre lo que nadie ha leído: en lo demás,
+                # un backlog de failed/stale tech-relevantes por encima del límite del
+                # batch deja bloqueadas para siempre justo las licitaciones sin ninguna
+                # señal de tecnología todavía -- las que este selector existe para descubrir.
                 # `demanda` va antes que el tier: una ficha stale de una oportunidad
                 # abierta importa más que una nunca intentada que nadie mira.
-                "SELECT licitacion_id, demanda, row_number() OVER (ORDER BY demanda, tier, "
-                "  CASE WHEN tier = 0 THEN tech_priority ELSE 0 END, updated_at ASC, "
+                "SELECT licitacion_id, demanda, row_number() OVER (ORDER BY demanda, "
+                "  demanda = 4 AND aporta_poco, "
+                # En el Radar, rehacer una de tecnología va antes que leer una que no
+                # lleva ninguna: es de las que se abren.
+                "  CASE WHEN sin_leer AND (demanda <> 4 OR tech_priority < 2) THEN 0 "
+                "       WHEN tier = 1 AND tech_priority < 2 THEN 1 "
+                "       WHEN sin_leer THEN 2 WHEN tier = 1 THEN 3 ELSE 4 END, "
+                "  CASE WHEN sin_leer THEN tech_priority ELSE 0 END, "
+                "  CASE WHEN abierta THEN fecha_limite END, updated_at ASC NULLS FIRST, "
                 "  licitacion_id) AS puesto "
                 "FROM clasificados k "
                 # Con fallo de documentos, o con el tope de intentos alcanzado
@@ -376,14 +418,18 @@ class TenderFactSheetsRepository:
                 "SELECT licitacion_id, demanda "
                 f"FROM (WITH cola AS ({cola}), {POR_TURNOS_SQL}) lote ORDER BY salida",
                 (
+                    del_proveedor,
+                    hoy_iso,
                     hoy_iso,
                     extraction_version,
+                    hoy_iso,
+                    _patrones_like(terminos_de_criterios),
                     list(casan_regla),
                     _patrones_like(FALLOS_DE_DOCUMENTOS),
                     max(1, int(max_intentos)),
                     corte_reintento,
                     extraction_version,
-                    _patrones_like(FALLOS_DEL_PROVEEDOR),
+                    del_proveedor,
                     corte_reintento,
                     *parametros_de_turnos(casan_regla, max(1, min(int(limit), 200))),
                 ),

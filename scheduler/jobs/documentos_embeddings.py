@@ -565,7 +565,7 @@ def _run_facts_phase(
     más repite, por fecha de cierre (``list_relecturas``), y para al gastar medio
     presupuesto del mes.
 
-    Mientras el gasto conste en Redis y no llegue a ese medio mes
+    Mientras el gasto conste en Postgres o en Redis y no llegue a ese medio mes
     (``queda_medio_mes``), se leen ``PLIEGO_FACTS_HILOS`` a la vez y el lote suma
     ``PLIEGO_FACTS_EXTRA`` abiertas. Si no consta, solo ``limit``, de una en una,
     y ninguna relectura: el tope mensual no frenaría nada.
@@ -591,6 +591,7 @@ def _run_facts_phase(
     from llm.providers import LLMAuthError, LLMModelUnavailableError
     from services.modelos_llm import modelo_para
     from services.rag.fact_sheet import (
+        TERMINOS_DE_CRITERIOS,
         RespuestaVaciaError,
         SinSegundoLectorError,
         extract_fact_sheet,
@@ -615,6 +616,7 @@ def _run_facts_phase(
             casan_regla=casan_regla,
             reintento_dias=settings.PLIEGO_FACTS_REINTENTO_DIAS,
             max_cerradas=limit,
+            terminos_de_criterios=TERMINOS_DE_CRITERIOS,
         )
     cola = deque(pendientes)
     # Solo se leen con medio presupuesto del mes por delante.
@@ -633,7 +635,7 @@ def _run_facts_phase(
             except IndexError:  # otro hilo se llevó la última
                 return
             if licitacion_id in condicionadas and not queda_medio_mes():
-                # shortcut: un corte puntual de Redis retira este hilo, reintentar si pasa a menudo
+                # shortcut: 5 min sin Postgres ni Redis retiran este hilo, reintentar si pasa a menudo
                 cola.appendleft(licitacion_id)
                 return
             try:
@@ -1094,21 +1096,21 @@ def _alertar_fichas_fallidas(facts: Mapping[str, object]) -> None:
     )
 
 
-def _alertar_presupuesto_sin_redis() -> None:
-    """Avisa, una vez por semana, de que el tope de gasto de IA no acumula entre noches.
+def _alertar_gasto_sin_constancia() -> None:
+    """Avisa, una vez por semana, de que no se sabe cuánto lleva gastado la IA este mes.
 
-    Del 22 al 29 de diciembre de 2026, al menos, el secret ``REDIS_URL`` llevaba a
-    ``localhost`` y solo lo decía un warning del log, con el run en verde.
+    Del 22 de diciembre de 2026 al 2 de enero de 2027 solo constaba en Redis, que los
+    runners no alcanzaban, y el lote se quedó en el mínimo todas las noches.
     """
     from observability.alerts import notify
 
     notify(
         "warn",
-        "Pliegos: el gasto de IA no llega a Redis",
-        "El presupuesto del mes empieza de cero en cada pasada, así que hoy solo se ha "
-        "leído el lote mínimo de fichas y ninguna relectura. Revisa los secrets REDIS_URL "
-        "y REDIS_PASSWORD de GitHub Actions: tienen que ser los mismos que usa la API.",
-        dedup_key="pliegos:presupuesto_sin_redis",
+        "Pliegos: no consta el gasto de IA del mes",
+        "No se ha podido leer ni en la base (tabla gasto_ia_diario) ni en Redis, así que hoy "
+        "solo se ha leído el lote mínimo de fichas y ninguna relectura. El motivo está en el "
+        "log del run, en `llm_budget_libro_error`.",
+        dedup_key="pliegos:gasto_sin_constancia",
         cooldown_s=7 * 86400,
     )
 
@@ -1168,7 +1170,7 @@ def run_cli() -> int:
         _alertar_fichas_fallidas(facts)
         fallo = True
     if facts.get("presupuesto_compartido") is False:
-        _alertar_presupuesto_sin_redis()
+        _alertar_gasto_sin_constancia()
 
     return 1 if fallo else 0
 

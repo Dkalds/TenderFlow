@@ -172,3 +172,18 @@ perdía con la página delante; por no elegir la página, un 7 %.
 - La versión del extractor no cambia, para no releer en masa las fichas ya hechas. Las
   guardadas mejoran cuando se releen por otro motivo. La medida semanal las mezcla bajo la
   misma versión: para ver este cambio hay que mirar las fichas por fecha.
+
+## Revisión 2027-01-02: un documento que llega después rehace la ficha
+
+Una ficha se hacía con lo leído hasta ese día. Si luego se leía un anexo —muchas veces el que
+trae los criterios— no se rehacía: el 2027-01-02, en 44 expedientes en plazo.
+
+- **Se rehace si el documento puede darle algo:** es otro pliego, o un anexo que habla de cómo
+  se puntúa. No cuenta uno con el mismo contenido que otro ya leído, ni un acta. De esos 44
+  quedan 30, dos de ellos repetidos de otro anuncio.
+- **Solo en lo que admite ofertas,** en el lote nocturno, con sus topes y detrás de lo que
+  nadie ha leído todavía.
+- **Una vez por documento.** Rehecha, su fecha pasa a ser posterior. Si falla, espera y se
+  deja al tercer fallo, como cualquier otra. Lo ya confirmado no se pierde: rige el punto 4.
+- **La condición del punto 8 no cambia, lo que cambia es dónde se lee:** el gasto del mes
+  consta también en Postgres (`gasto_ia_diario`), que GitHub Actions sí alcanza.

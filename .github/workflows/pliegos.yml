@@ -23,7 +23,7 @@ on:
         description: "Licitaciones a procesar en la fase de fichas LLM (facts); vacío, como el programado"
         required: false
       facts_extra:
-        description: "Fichas de más, solo de abiertas y con el gasto de IA en Redis (0 = ninguna; vacío, como el programado)"
+        description: "Fichas de más, solo de abiertas y sin pasar de medio presupuesto de IA del mes (0 = ninguna; vacío, como el programado)"
         required: false
       tech_signal_batch:
         description: "Licitaciones a puntuar en la fase de señal de tecnología (tech_signal); vacío, como el programado"
@@ -288,11 +288,11 @@ jobs:
           DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
           # Redis compartido con la API. Lo necesita la pre-generación del
           # resumen IA (el resumen tiene que caer en la caché que lee la API,
-          # no en la memoria de un runner que muere al terminar) y, de paso,
-          # el BudgetGuard del LLM: con Redis el presupuesto es el acumulado de
-          # verdad; sin él, arranca de 0 en cada corrida. No es obligatorio:
-          # sin el secret llegan vacíos, que es el default del código, y la
-          # fase de resumen se salta sola.
+          # no en la memoria de un runner que muere al terminar). Para el
+          # presupuesto de IA no hace falta: el gasto consta también en
+          # Postgres (`gasto_ia_diario`). No es obligatorio: sin el secret
+          # llegan vacíos, que es el default del código, y la fase de resumen
+          # se salta sola.
           REDIS_URL: ${{ secrets.REDIS_URL }}
           REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}

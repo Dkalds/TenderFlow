@@ -47,10 +47,6 @@ class PliegosSettings(BaseSettings):
     # fichas en `llm_modelos` (ADR-044).
     PLIEGO_FACTS_MODEL: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
     # Tamaños de lote por fase del job scheduler/jobs/documentos_embeddings.py.
-    # pliegos.yml propaga REDIS_URL desde el secret del mismo nombre; si el
-    # secret no está definido, el gate de presupuesto LLM arranca de 0 en cada
-    # corrida y el tope real del batch de facts es este tamaño de lote, no un
-    # presupuesto acumulado (documentado, no un bug).
     #
     # El de descarga es holgado a propósito: quien corta la fase es su tope de
     # reloj. Con 300, el 2026-12-25 los anuncios de TED que su cortafuegos
@@ -68,8 +64,8 @@ class PliegosSettings(BaseSettings):
     PLIEGO_EMBED_BATCH: int = 5000
     PLIEGO_FACTS_BATCH: int = 25
     # Fichas de más por noche, solo de licitaciones abiertas (o con oportunidad o
-    # favorito) y solo mientras el gasto cuente en Redis y no llegue a medio
-    # `LLM_BUDGET_USD_MONTHLY`. El 2026-12-31 entraban unas 31 abiertas de informática
+    # favorito) y solo mientras conste el gasto del mes (en Postgres o en Redis) y no
+    # llegue a medio `LLM_BUDGET_USD_MONTHLY`. El 2026-12-31 entraban unas 31 abiertas de informática
     # al día y había 185 con texto sin leer. 0 = solo el lote de arriba.
     PLIEGO_FACTS_EXTRA: int = 75
     # Fichas que se leen a la vez con esa misma condición; sin ella, de una en una.
