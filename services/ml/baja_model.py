@@ -33,16 +33,18 @@ no mejora el error (medido el 2026-12-25 sobre una muestra del 37 % de los pares
 igual que bajarles el peso o añadir más medias históricas de competencia; lo que
 sí ayudaría, el número de ofertas del propio expediente, no existe al predecir).
 
-**Criterio de honestidad del RFC**: si el MAE(p50) no mejora el baseline ≥10%
-relativo, la versión se registra pero NO se activa, y el serving sigue siendo
-el baseline.
-
-**Y el criterio que faltaba (S6.4)**: además de la mejora relativa, la mejora
-**absoluta** tiene que superar la dispersión de ``mae_p50`` entre folds
-(``services.ml.promotion.evaluar_promocion_predictiva``). Con v2 esa cuenta
-salía 0.005 contra 0.0129: una mejora dos veces y media menor que su propio
-error de medición. El motivo, con su número, queda en
+**Criterio de activación**: la mejora del MAE(p50) sobre el baseline supera la
+dispersión de ``mae_p50`` entre folds
+(``services.ml.promotion.evaluar_promocion_predictiva``), no es peor que la versión
+activa sobre los mismos expedientes, y tanto las colas como la mediana están
+calibradas (:func:`motivos_cobertura`, :func:`motivos_mediana`). Si no, la versión
+se registra pero NO se activa. El motivo, con su número, queda en
 ``model_versions.notes`` como ``promotion_reason``.
+
+El 10 % de mejora relativa del RFC se retiró el 2027-01-02, por decisión del
+propietario. Se fijó cuando se validaba también con los publicados ya adjudicados;
+con los que de verdad se puntúan, v9 a v12 mejoran entre un 3,5 y un 4 % y
+congelaban la v8, que es igual de precisa y está descentrada.
 
 Los intervalos se **conformalizan** (split-CQR asimétrico, un offset por
 extremo) sobre un bloque temporal que el ajuste no vio: cada cola del 10 % pasa
@@ -126,8 +128,6 @@ _BASELINE_ANCHO_RELATIVO = 0.4
 # extremo superior porque el inferior no puede bajar de 0. Ver
 # :func:`offset_conformal_baseline`.
 _FRACCION_NEGATIVA_TOLERADA = 0.05
-# Criterios de activación (acceptance del RFC).
-MEJORA_MINIMA_RELATIVA = 0.10
 # Cobertura nominal del intervalo servido (p10..p90).
 _COBERTURA_NOMINAL = 0.80
 # Lo que cada extremo puede dejar fuera: un 10 % por debajo de p10 y otro por
@@ -138,7 +138,7 @@ _COBERTURA_NOMINAL = 0.80
 # rechazó la v5 (cobertura 0,875) con una mejora del 15 %. Ver
 # :func:`motivos_cobertura`.
 _COLA_NOMINAL = (1.0 - _COBERTURA_NOMINAL) / 2
-_TOLERANCIA_COLA = 0.05
+_TOLERANCIA_COLA = 0.05  # también la de la mediana (:func:`motivos_mediana`)
 # Por debajo de este umbral la baja cuenta como "sin baja": adjudicado al
 # presupuesto (redondeo incluido). En PLACSP es el 28 % de los pares, casi
 # siempre con un único licitador.
@@ -183,13 +183,13 @@ _REJILLA: dict[str, list[int | float | None]] = {
 
 
 class FeatureSchemaMismatch(RuntimeError):
-    """El artefacto se entrenó con otro conjunto (u orden) de columnas.
+    """El artefacto se entrenó con columnas que ya no existen o van en otro orden.
 
     ``BajaModel.predict`` construye la matriz con el ``FEATURE_COLUMNS`` del
-    módulo, no con el que vio el ajuste. Si el ``.pkl`` activo es anterior a un
-    cambio de features, sus árboles reciben columnas distintas en las mismas
-    posiciones y devuelven números sin significado, en silencio. El serving
-    trata esta excepción degradando al baseline (``services.ml.scoring``).
+    módulo, recortada a las que vio el ajuste. Si alguna se retiró o cambió de
+    sitio, los árboles reciben columnas distintas en las mismas posiciones y
+    devuelven números sin significado, en silencio. El serving trata esta
+    excepción degradando al baseline (``services.ml.scoring``).
     """
 
 
@@ -375,7 +375,11 @@ class BajaModel:
         return [float(p) for p in clf.predict_proba(X)[:, 1]]
 
     def verificar_features(self) -> None:
-        """Comprueba que el artefacto se entrenó con las columnas actuales.
+        """Comprueba que las columnas del artefacto siguen existiendo, en su orden.
+
+        Una columna añadida después no lo invalida: ``mascara_features`` la
+        recorta. Exigir igualdad dejaba sin servir la versión activa cada vez que
+        se probaba una feature, hasta que otra pasara el gate.
 
         Falla cerrado: un ``.pkl`` sin ``feature_columns`` en su metadata no se
         puede validar, y servir predicciones de un layout equivocado es peor
@@ -388,13 +392,11 @@ class BajaModel:
                 f"El artefacto de {MODEL_NAME} no registra feature_columns; "
                 "no se puede verificar contra el layout actual"
             )
-        if tuple(registradas) != tuple(FEATURE_COLUMNS):
-            faltan = sorted(set(FEATURE_COLUMNS) - set(registradas))
-            sobran = sorted(set(registradas) - set(FEATURE_COLUMNS))
+        if [col for col in FEATURE_COLUMNS if col in registradas] != list(registradas):
+            retiradas = sorted(set(registradas) - set(FEATURE_COLUMNS))
             raise FeatureSchemaMismatch(
                 f"El artefacto de {MODEL_NAME} se entrenó con otras columnas "
-                f"(faltan={faltan}, sobran={sobran}, n={len(registradas)} vs "
-                f"{len(FEATURE_COLUMNS)}): reentrená antes de servirlo"
+                f"(retiradas={retiradas}, o en otro orden): reentrená antes de servirlo"
             )
 
     @property
@@ -405,10 +407,9 @@ class BajaModel:
         ajustar (:func:`_columnas_observadas`), así que la matriz de predicción
         tiene que recortarse igual o los árboles recibirían otras columnas en
         las mismas posiciones. Los artefactos anteriores a este cambio no
-        registran la lista: para ellos la máscara es "todas", que es
-        exactamente lo que hacían.
+        registran la lista: para ellos son todas las de su layout.
         """
-        usadas = self.metadata.get("feature_columns_usadas")
+        usadas = self.metadata.get("feature_columns_usadas") or self.metadata.get("feature_columns")
         if not usadas:
             return [True] * len(FEATURE_COLUMNS)
         conjunto = {str(col) for col in usadas}
@@ -885,6 +886,21 @@ def motivos_cobertura(metricas: Mapping[str, float]) -> list[str]:
     return motivos
 
 
+def motivos_mediana(metricas: Mapping[str, float]) -> list[str]:
+    """Motivo de rechazo si p50 no parte en dos las bajas reales.
+
+    El MAE no lo ve: con la v8 el 58 % de las reales quedaba por encima de p50 y
+    su error era el de otra versión centrada. Los empates no cuentan en ningún
+    lado, por la masa de bajas exactamente 0.
+    """
+    techo = 0.5 + _TOLERANCIA_COLA
+    return [
+        f"mediana descentrada: {metricas[clave]:.4f} de las bajas {lado} de p50 > {techo:.2f}"
+        for clave, lado in (("sobre_p50", "por encima"), ("bajo_p50", "por debajo"))
+        if metricas[clave] > techo
+    ]
+
+
 def _cuantil_conformal(scores: npt.NDArray[np.float64], cobertura: float) -> float:
     """Cuantil ``⌈(n+1)·cobertura⌉/n`` de los scores de conformidad.
 
@@ -950,6 +966,8 @@ def _metricas_fold(
         "fallo_inferior_con_empates": float(np.mean(y <= p10)),
         "fallo_superior": float(np.mean(y > p90)),
         "fallo_superior_con_empates": float(np.mean(y >= p90)),
+        "sobre_p50": float(np.mean(y > pred[0.50])),
+        "bajo_p50": float(np.mean(y < pred[0.50])),
         "prevalencia_sin_baja": float(sin_baja.mean()),
         # El clasificador frente a predecir siempre la prevalencia del train.
         "brier_sin_baja": float(brier_score_loss(sin_baja, prob, pos_label=1)),
@@ -1201,7 +1219,6 @@ def _resumir_y_decidir(
     medias = {clave: _media(clave) for clave in por_fold[0]}
     mae_p50_std = _desv("mae_p50")
     cobertura_std = _desv("cobertura_intervalo_80")
-    mejora = medias["mejora_relativa"]
     # P(sin baja) solo se sirve si bate a la prevalencia en la media de folds:
     # una probabilidad peor que la constante engaña más que no darla. No
     # gatea el intervalo: es una salida aparte.
@@ -1254,44 +1271,39 @@ def _resumir_y_decidir(
         **comparacion,
     }
 
-    # Gate de promoción (S6.4). Los dos criterios del RFC —mejora relativa y
-    # cobertura en rango— siguen siendo condición necesaria y entran como
-    # `motivos_extra`; lo que añade `evaluar_promocion_predictiva` es la
-    # comparación que faltaba: la mejora absoluta contra la dispersión de
-    # `mae_p50` entre folds. Sin ella, v2 mejoraba 0.005 con una dispersión de
-    # 0.0129 y "mejora un 3,3%" sonaba a resultado.
-    motivos_rfc: list[str] = []
+    # Gate de promoción (S6.4). La comparación con la activa y la calibración
+    # entran como `motivos_extra`; `evaluar_promocion_predictiva` añade que la
+    # mejora sobre el baseline supere la dispersión de `mae_p50` entre folds: v2
+    # mejoraba 0.005 con una dispersión de 0.0129 y "un 3,3%" sonaba a resultado.
+    motivos: list[str] = []
     mejora_activa = comparacion.get("mejora_sobre_activa")
     mae_activa = comparacion.get("mae_p50_activa")
-    if isinstance(mejora_activa, int | float) and mejora_activa <= 0:
+    if isinstance(mejora_activa, int | float) and mejora_activa < 0:
         mae_activa_fmt = (
             f"{mae_activa:.5f}" if isinstance(mae_activa, int | float) else str(mae_activa)
         )
-        motivos_rfc.append(
-            f"no mejora a la versión activa sobre los mismos expedientes "
+        motivos.append(
+            f"es peor que la versión activa sobre los mismos expedientes "
             f"(mae_p50 {comparacion.get('mae_p50_candidato')} vs {mae_activa_fmt})"
         )
     sin_comparar = comparacion.get("comparacion_activa")
     if isinstance(sin_comparar, str) and sin_comparar.startswith(("error", "solo ")):
-        motivos_rfc.append(f"no se pudo comparar con la versión activa ({sin_comparar})")
+        motivos.append(f"no se pudo comparar con la versión activa ({sin_comparar})")
     if n_valid_servida < len(valid_final):
-        motivos_rfc.append(
+        motivos.append(
             f"validación fuera de la población servida: solo {n_valid_servida} de "
             f"{len(valid_final)} expedientes estaban abiertos al publicarse"
         )
-    if mejora < MEJORA_MINIMA_RELATIVA:
-        motivos_rfc.append(
-            f"mejora relativa {mejora:.4f} < {MEJORA_MINIMA_RELATIVA} (criterio RFC 20260611-2)"
-        )
-    motivos_rfc.extend(motivos_cobertura(medias))
+    motivos += [*motivos_cobertura(medias), *motivos_mediana(medias)]
 
     decision = evaluar_promocion_predictiva(
         metrica=medias["mae_p50"],
         baseline=medias["mae_baseline"],
-        dispersion=mae_p50_std,
+        # Con un solo fold la desviación es 0, que no es ruido nulo: es no haberlo medido.
+        dispersion=mae_p50_std if len(por_fold) > 1 else None,
         nombre_metrica="mae_p50",
         mejor_es_mayor=False,
-        motivos_extra=motivos_rfc,
+        motivos_extra=motivos,
     )
     metricas.update(decision.as_dict())
     return metricas, decision, prob_util
@@ -1397,11 +1409,12 @@ def entrenar(
     de validación más el de calibración). Los offsets se conservan, porque solo
     se pueden aprender fuera de muestra.
 
-    El gate (``promocionable``) pide batir el baseline ≥10% relativo en MAE y que
-    cada extremo del intervalo deje fuera su 10 % con ±5 puntos de tolerancia
-    (:func:`motivos_cobertura`). Pasarlo no activa: el artefacto aún no está
-    publicado, y sin publicar el scoring no lo encuentra. ``activar=True`` lo
-    fuerza, para uso local. Devuelve el resumen con métricas (clave ``activado``).
+    El gate (``promocionable``) pide batir al baseline por encima del ruido, no ser
+    peor que la versión activa y que los tres cuantiles dejen a cada lado lo que dicen, con
+    5 puntos de tolerancia (:func:`motivos_cobertura`, :func:`motivos_mediana`).
+    Pasarlo no activa: el artefacto aún no está publicado, y sin publicar el scoring
+    no lo encuentra. ``activar=True`` lo fuerza, para uso local. Devuelve el resumen
+    con métricas (clave ``activado``).
 
     ``por_lote=True`` entrena el modelo **por lote** sobre
     ``construir_dataset_baja(por_lote=True)`` y lo registra como
@@ -1516,8 +1529,8 @@ def _comparar_con_activa(
     a los dos lados, la diferencia es de receta. Las activas anteriores no
     llevan la marca y se miden en el bloque de validación, que no vieron.
 
-    Una activa que esta instalación no puede servir —sin artefacto, de otro
-    layout de features o de otra versión de scikit-learn— no se compara y no
+    Una activa que esta instalación no puede servir —sin artefacto, con features
+    que ya no existen o de otra versión de scikit-learn— no se compara y no
     bloquea: lo que se está sirviendo es el baseline, contra el que el gate ya
     mide. Un fallo inesperado (``error: …``) o muy pocas adjudicaciones nuevas
     (``solo N pares…``) sí bloquean, porque la activa puede estar sirviéndose
