@@ -59,17 +59,26 @@ from services import auth as svc_auth
 
 pytestmark = pytest.mark.anyio
 
-_LIMITES = [("mcp:min:7", 60, 60), ("mcp:dia:7", 1000, 86400)]
+_LIMITES = [
+    ("mcp:min:7", 60, 60),
+    ("mcp:dia:7:c", 1_000, 86_400),
+    ("mcp:dia:7", 3_000, 86_400),
+]
 
 
 class LimiterFalso:
     def __init__(self) -> None:
         self.deniega: str | None = None
+        self.segundos: float | None = 30.0
         self.llamadas: list[tuple[str, int, float]] = []
 
     def check(self, key: str, *, max_calls: int = 120, window_seconds: float = 60.0) -> bool:
         self.llamadas.append((key, max_calls, window_seconds))
-        return key.split(":")[1] != self.deniega
+        return key != self.deniega
+
+    def espera(self, key: str, *, max_calls: int, window_seconds: float) -> float | None:
+        assert (key, max_calls, window_seconds) == self.llamadas[-1]
+        return self.segundos
 
 
 @pytest.fixture(autouse=True)
@@ -174,27 +183,57 @@ async def test_audita_tambien_el_error(
 
 
 @pytest.mark.parametrize(
-    ("ventana", "pista"), [("min", "espera 60 s"), ("dia", "inténtalo mañana")]
+    ("cuota", "segundos", "pista"),
+    [
+        ("mcp:min:7", 12.2, "60 por minuto. La siguiente cabe dentro de 13 s."),
+        ("mcp:dia:7:c", 11_530.0, "con este asistente. La siguiente cabe dentro de 3 h 13 min."),
+        ("mcp:dia:7", 600.0, "entre todos tus asistentes. La siguiente cabe dentro de 10 min."),
+        ("mcp:dia:7", 0.0, "La siguiente ya cabe: reintenta."),
+        ("mcp:dia:7", None, "Espera un minuto y reintenta."),
+    ],
 )
 async def test_rate_limit(
     monkeypatch: pytest.MonkeyPatch,
     limiter: LimiterFalso,
     auditoria: MagicMock,
     servidor: Any,
-    ventana: str,
+    cuota: str,
+    segundos: float | None,
     pista: str,
 ) -> None:
-    limiter.deniega = ventana
+    """Dice qué cupo se llenó y cuándo cabe otra: la ventana es deslizante, no un día natural."""
+    limiter.deniega, limiter.segundos = cuota, segundos
     ejecutar = MagicMock()
     monkeypatch.setattr(consulta, "ejecutar_select", ejecutar)
 
     error = await _error(servidor.call_tool("consultar_sql", {"sql": "SELECT 1"}))
 
-    assert error == f"Límite de uso alcanzado\nPista: {pista}"
+    assert error.startswith("Límite de uso alcanzado\nPista: ") and error.endswith(pista)
     ejecutar.assert_not_called()
     accion, detalle = _auditado(auditoria)
     assert accion == "mcp.consultar_sql"
     assert "Límite de uso" in detalle["error"]
+
+
+async def test_cada_asistente_tiene_su_cupo_del_dia(
+    monkeypatch: pytest.MonkeyPatch, limiter: LimiterFalso, servidor: Any
+) -> None:
+    """Agotar el de Claude no deja sin consultas a ChatGPT; el conjunto sí los frena a los dos."""
+    monkeypatch.setattr(consulta, "ejecutar_select", MagicMock(side_effect=RuntimeError))
+    limiter.deniega = "mcp:dia:7:claude"
+
+    async def error_con(client_id: str) -> str:
+        acceso = AccessToken(
+            token="t", client_id=client_id, scopes=["tenderflow:leer"], expires_at=None, subject="7"
+        )
+        monkeypatch.setattr(envoltura, "get_access_token", lambda: acceso)
+        return await _error(servidor.call_tool("consultar_sql", {"sql": "SELECT 1"}))
+
+    assert "Límite de uso" in await error_con("claude")
+    assert "Límite de uso" not in await error_con("chatgpt")
+    limiter.deniega = "mcp:dia:7"
+    assert "Límite de uso" in await error_con("claude")
+    assert "Límite de uso" in await error_con("chatgpt")
 
 
 async def test_denegaciones_por_limite_se_auditan_una_vez_por_minuto(
@@ -204,15 +243,15 @@ async def test_denegaciones_por_limite_se_auditan_una_vez_por_minuto(
     reloj = [1_000.0]
     monkeypatch.setattr(envoltura, "_reloj", lambda: reloj[0])
 
-    async def filas_tras_denegar(ventana: str) -> int:
-        limiter.deniega = ventana
+    async def filas_tras_denegar(cuota: str) -> int:
+        limiter.deniega = cuota
         await _error(servidor.call_tool("describir_esquema", {}))
         return auditoria.call_count
 
-    assert [await filas_tras_denegar("min") for _ in range(5)] == [1] * 5
-    assert await filas_tras_denegar("dia") == 2  # otra ventana: su propia fila
+    assert [await filas_tras_denegar("mcp:min:7") for _ in range(5)] == [1] * 5
+    assert await filas_tras_denegar("mcp:dia:7") == 2  # otra ventana: su propia fila
     reloj[0] += 61
-    assert await filas_tras_denegar("min") == 3
+    assert await filas_tras_denegar("mcp:min:7") == 3
 
 
 async def test_sql_enorme_rechazado_se_audita_recortado_y_cuenta(

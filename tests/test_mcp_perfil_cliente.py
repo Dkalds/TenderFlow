@@ -386,6 +386,9 @@ class _LimiterFalso:
         self.claves.append((key, max_calls, window_seconds))
         return key not in self.negadas
 
+    def espera(self, key: str, *, max_calls: int, window_seconds: float) -> float:
+        return 5_400.0
+
 
 @pytest.fixture()
 def limiter(monkeypatch: pytest.MonkeyPatch) -> _LimiterFalso:
@@ -561,14 +564,14 @@ async def test_agotar_la_cuota_de_la_organizacion_corta_y_se_audita_una_vez(
     _con_token(monkeypatch, "cliente")
     limiter.negadas = {"mcp:organizacion:dia:10"}
     for _ in range(3):
-        with pytest.raises(ToolError, match="tu organización ha agotado"):
+        with pytest.raises(ToolError, match=r"tu organización.*dentro de 1 h 30 min"):
             await servidor_cliente.call_tool("mi_agenda", {})
     assert len(auditado) == 1
     # A otra organización no le afecta.
     _con_token(monkeypatch, "cliente", OTRA)
     with pytest.raises(ToolError) as exc:
         await servidor_cliente.call_tool("mi_agenda", {"dias": "x"})
-    assert "agotado" not in str(exc.value)
+    assert "Límite de uso" not in str(exc.value)
 
 
 async def test_un_fallo_interno_no_cuenta_nada_al_cliente(

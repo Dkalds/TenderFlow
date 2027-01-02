@@ -99,6 +99,10 @@ class RateLimiter(Protocol):
         """
         ...
 
+    def espera(self, key: str, *, max_calls: int, window_seconds: float) -> float | None:
+        """Segundos hasta que vuelva a caber una llamada; ``None`` si no se pudo mirar."""
+        ...
+
 
 # ── Implementaciones ─────────────────────────────────────────────────────────
 
@@ -122,6 +126,11 @@ class DbRateLimiter:
             window_seconds=window_seconds,
             abierto_si_falla=abierto_si_falla,
         )
+
+    def espera(self, key: str, *, max_calls: int, window_seconds: float) -> float | None:
+        from db.rate_limits import segundos_hasta_hueco
+
+        return segundos_hasta_hueco(key, max_calls=max_calls, window_seconds=window_seconds)
 
 
 class RedisRateLimiter:
@@ -151,6 +160,16 @@ class RedisRateLimiter:
             window_seconds=window_seconds,
             abierto_si_falla=abierto_si_falla,
         )
+
+    def espera(self, key: str, *, max_calls: int, window_seconds: float) -> float | None:
+        from services.rate_limit_redis import segundos_hasta_hueco_redis
+
+        segundos = segundos_hasta_hueco_redis(
+            key, max_calls=max_calls, window_seconds=window_seconds
+        )
+        if segundos is not None:
+            return segundos
+        return DbRateLimiter().espera(key, max_calls=max_calls, window_seconds=window_seconds)
 
 
 # ── Factory ──────────────────────────────────────────────────────────────────
