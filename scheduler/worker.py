@@ -184,9 +184,10 @@ def ejecutar_despacho_eventos(job: Job) -> dict[str, object]:
     cursores. Lo que se adelanta aquí es la entrega de lo que una persona
     acaba de provocar.
     """
-    from scheduler.jobs.event_dispatch import dispatch_pending
+    from scheduler.jobs.event_dispatch import dispatch_pending, pedir_envio_push
 
     resultado = dispatch_pending()
+    pedir_envio_push()
     return {
         "motivo": str(job.payload.get("motivo") or ""),
         "procesados": resultado.procesados,
@@ -201,6 +202,13 @@ def ejecutar_resumen_a_su_hora(job: Job) -> dict[str, object]:
     from scheduler.watchlist_alerts import enviar_resumenes_a_su_hora
 
     return {"turno": job.payload.get("turno"), "enviados": enviar_resumenes_a_su_hora()}
+
+
+def ejecutar_avisos_push(job: Job) -> dict[str, object]:
+    """Lo pendiente de mandar a los dispositivos. Repetirlo no manda otro."""
+    from services.avisos_push import enviar_pendientes
+
+    return {"turno": job.payload.get("turno"), "avisadas": enviar_pendientes()}
 
 
 def ejecutar_puntuaciones_acta(job: Job) -> dict[str, str]:

@@ -4,7 +4,8 @@ Plan de arquitectura 2026-09 v2, S4.1. La mutación escribe **un** evento en su
 propia transacción (``db.events.append_domain_event``) y este job lo abanica
 después hacia los cuatro sitios donde el producto se entera de algo:
 
-    domain_events ──┬─→ user_notifications   (la campana de la consola)
+    domain_events ──┬─→ user_notifications   (la campana de la consola y, con
+                    │                         ella, el aviso a los dispositivos)
                     ├─→ pending_digests      (el correo agrupado)
                     ├─→ webhook_deliveries   (Slack, Teams, integraciones)
                     └─→ señal de caché       (invalidación entre procesos)
@@ -36,6 +37,7 @@ import time
 from collections.abc import Iterable, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 
 from db.database import now_utc, now_utc_iso
 from db.events import (
@@ -637,6 +639,26 @@ def _webhook_apagado_por_todos(evento: EventoPendiente, spec: EspecificacionEven
     )
 
 
+def _titulo_push(evento: EventoPendiente, spec: EspecificacionEvento) -> str | None:
+    """Lo que dirán los dispositivos, o ``None`` si este aviso se queda en la campana.
+
+    De un plazo, solo cuando queda una semana o menos, y con su fecha: de noche espera a
+    la mañana, y un «mañana» ya no sería verdad.
+    """
+    from services.email_digest import DIAS_CIERRE_PROXIMO
+    from shared.dates import hoy_peninsular
+
+    if spec.push is None or not spec.es_plazo:
+        return spec.push
+    vence = (evento.get("payload") or {}).get("vence")
+    if not vence:
+        return None
+    dia = date.fromisoformat(str(vence))
+    if (dia - hoy_peninsular()).days > DIAS_CIERRE_PROXIMO:
+        return None
+    return f"{spec.push} · {dia:%d/%m}"
+
+
 def _canal_in_app(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
     from db.notifications import insert_user_notification
 
@@ -648,13 +670,21 @@ def _canal_in_app(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
     # A la persona en pausa también: la campana lo anota todo.
     siguen = _destinatarios_de_evento(evento)
     con_aviso = {d.user_id for d in siguen}
-    relevos = {r.user_id: r for r in _relevos(evento, spec).values() if r.user_id not in con_aviso}
+    relevados = _relevos(evento, spec)
+    relevos = {r.user_id: r for r in relevados.values() if r.user_id not in con_aviso}
+    push = _titulo_push(evento, spec)
     for destinatario in [*siguen, *relevos.values()]:
         if not destinatario.organization_id:
             continue
         if _frecuencia_en_ajustes(destinatario, spec, "in_app") == "off":
             continue
+        # En pausa no suena nada, salvo un plazo que nadie releva: como el correo.
+        callado = push is not None and (
+            destinatario in relevados
+            or (not spec.es_plazo and _en_pausa(destinatario.user_id) is not None)
+        )
         if insert_user_notification(
+            push_titulo=None if callado else push,
             user_key=destinatario.user_key,
             user_id=destinatario.user_id,
             type_=tipo,
@@ -1121,8 +1151,14 @@ def _campana_de_regla(
             (lic_id, f"{lic.get('titulo') or '?'} | {lic.get('organo_contratacion') or '?'}")
         )
     raw_user_id = regla.get("user_id")
+    urgentes = [i for i in licitaciones if cierra_pronto(textos.get(i, {}))]
+    push = CATALOGO["watchlist_rule.matched"].push
+    # De una regla semanal, al dispositivo solo lo que no llega a su resumen.
+    push_solo = urgentes if regla.get("frequency") == "weekly" else None
     try:
         nuevas = insert_user_notifications(
+            push_titulo=push,
+            push_solo=push_solo,
             type_="rule_match",
             title=_titulo_de_regla(regla, len(licitaciones)),
             filas=filas,
@@ -1144,7 +1180,9 @@ def _campana_de_regla(
             created_at=created_at,
             titulo=f"Alerta de equipo · {regla.get('nombre') or regla.get('keyword') or rule_id}",
             filas=filas,
-            urgentes=[i for i in licitaciones if cierra_pronto(textos.get(i, {}))],
+            urgentes=urgentes,
+            push_titulo=push,
+            push_solo=push_solo,
         )
     return nuevas
 
@@ -1379,8 +1417,6 @@ def _despachar_canal(
 
 def _limite_de_entrega(max_age_hours: int | None) -> str:
     """La marca ISO antes de la cual un evento supera la antigüedad máxima."""
-    from datetime import timedelta
-
     from config.settings import event_dispatch_max_age_hours
 
     horas = max_age_hours if max_age_hours is not None else event_dispatch_max_age_hours()
@@ -1428,8 +1464,6 @@ def caducar_viejos(max_age_hours: int | None = None) -> int:
     perdería las coincidencias; salen tarde, salvo por webhook
     (:func:`_webhook_fuera_de_plazo`).
     """
-    from datetime import timedelta
-
     from db.events import caducar_pendientes
     from shared.dates import hoy_peninsular
 
@@ -1532,6 +1566,29 @@ def dispatch_pending(
     return resultado
 
 
+def pedir_envio_push() -> None:
+    """Encola el envío a los dispositivos de lo que acaba de entrar en la campana.
+
+    Lo hace la API, la única con la clave (``services/avisos_push.py``). De noche espera a
+    la franja en que salen los resúmenes por correo. Si no se puede encolar, lo recoge la
+    pasada siguiente: la campana ya está escrita.
+    """
+    from db.notifications import hay_push_pendiente
+    from scheduler.pipeline_pasos_impl import _es_ventana_de_entrega, _segundos_hasta_la_entrega
+    from services.jobs import TIPO_AVISOS_PUSH, enqueue
+
+    try:
+        if not hay_push_pendiente():
+            return
+        turno = now_utc()
+        if not _es_ventana_de_entrega(turno):
+            hoy, manana = (_segundos_hasta_la_entrega(dias, turno) for dias in (0, 1))
+            turno += timedelta(seconds=hoy if hoy > 0 else manana)
+        enqueue(TIPO_AVISOS_PUSH, {"turno": turno.isoformat(timespec="minutes")}, run_after=turno)
+    except Exception:
+        log.warning("avisos_push_sin_encolar", exc_info=True)
+
+
 def run() -> int:
     """Entry point del scheduler. Devuelve cuántos eventos quedaron despachados.
 
@@ -1572,6 +1629,7 @@ def run() -> int:
     resultado = dispatch_pending()
     while resultado.quedan and time.monotonic() < limite:
         dispatch_pending(continuar=resultado)
+    pedir_envio_push()
     if resultado.procesados or resultado.fallidos or resultado.ignorados or resultado.caducados:
         log.info(
             "event_dispatch_done",

@@ -54,6 +54,7 @@ from typing import Any
 
 from config.settings import settings
 from db.database import connect, connect_read, now_utc_iso
+from db.repositories import push_subscriptions
 from db.repositories.base import rows_to_dicts
 from observability.logging import get_logger
 from shared.dates import instante_utc
@@ -317,11 +318,14 @@ def revoke_session(token: str) -> None:
             "UPDATE sessions SET revoked = 1, revoked_at = %s WHERE token_hash = %s",
             (now_utc_iso(), token_hash),
         )
+        # Quien cierra la sesión en un equipo deja de recibir ahí sus avisos.
+        c.execute("DELETE FROM push_subscriptions WHERE session_hash = %s", (token_hash,))
 
 
 def revoke_all_sessions(user_id: int) -> int:
     """Revoca todas las sesiones activas de un usuario (logout-all). Devuelve N."""
     with connect() as c:
+        push_subscriptions.dar_de_baja(c, user_id)
         cur = c.execute(
             "UPDATE sessions SET revoked = 1, revoked_at = %s WHERE user_id = %s AND revoked = 0",
             (now_utc_iso(), user_id),
@@ -333,6 +337,7 @@ def revoke_other_sessions(user_id: int, token_hash_actual: str) -> int:
     """Revoca las sesiones del usuario menos la de ``token_hash_actual``. Devuelve N."""
     now = now_utc_iso()
     with connect() as c:
+        push_subscriptions.dar_de_baja(c, user_id, token_hash_actual)
         return int(
             c.execute(
                 "UPDATE sessions SET revoked = 1, revoked_at = %s "
@@ -394,6 +399,10 @@ def revoke_session_by_public_id(user_id: int, public_id: str) -> bool:
     if not public_id or len(public_id) < SESSION_PUBLIC_ID_LEN:
         return False
     with connect() as c:
+        c.execute(
+            "DELETE FROM push_subscriptions WHERE user_id = %s AND left(session_hash, %s) = %s",
+            (user_id, SESSION_PUBLIC_ID_LEN, public_id),
+        )
         cur = c.execute(
             "UPDATE sessions SET revoked = 1, revoked_at = %s "
             "WHERE user_id = %s AND revoked = 0 AND left(token_hash, %s) = %s",

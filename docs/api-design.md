@@ -99,7 +99,7 @@ Los scopes los resuelve `api/scopes.py::required_scope_for_request` a partir del
 | `licitaciones:write` | POST | `/licitaciones`, `/licitaciones/comparar` |
 | `models:read` | GET/POST | `/models` |
 | `notifications:read` | GET | `/me/notification-preferences`, `/notifications`, `/notifications/alerts`, `/notifications/baja` |
-| `notifications:write` | POST/PUT | `/me/notification-preferences`, `/notifications/alerts`, `/notifications/baja`, `/notifications/read` |
+| `notifications:write` | POST/PUT/DELETE | `/me/notification-preferences`, `/notifications/alerts`, `/notifications/baja`, `/notifications/read` |
 | `organizations:manage` | todos | `/organizations`, `/organizations/invitations` |
 | `profile:read` | GET | `/me/profile` |
 | `profile:write` | POST/PUT/DELETE | `/me/profile` |

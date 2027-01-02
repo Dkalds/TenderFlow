@@ -120,6 +120,7 @@ def test_los_tipos_a_demanda_son_los_declarados() -> None:
         jobs.TIPO_CERRAR_ROTACION_SMOKE,
         jobs.TIPO_AUDITAR_AUTOMATICAS,
         jobs.TIPO_RESUMEN_A_SU_HORA,
+        jobs.TIPO_AVISOS_PUSH,
     }
 
 

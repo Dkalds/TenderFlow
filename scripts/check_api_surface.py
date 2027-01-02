@@ -127,6 +127,21 @@ NUEVAS: dict[str, str] = {
         "organización: ninguna ruta manda un correo de avisos a petición de quien lo va a "
         "recibir, y sin él no se sabe cómo llega el resumen hasta que llega (CU-19)."
     ),
+    "PUT /api/v1/me/notification-preferences/push": (
+        "Se miró PUT /me/notification-preferences, que guarda tipo, canal y frecuencia de la "
+        "persona: un dispositivo es de una sesión, trae la dirección y las claves de su "
+        "navegador, y se da de baja al cerrarla. La clave pública va en el GET que ya había "
+        "(CU-62)."
+    ),
+    "DELETE /api/v1/me/notification-preferences/push": (
+        "Se miró PUT /me/notification-preferences, que apaga un tipo de aviso en todas partes: "
+        "esto deja de avisar en este dispositivo y en los demás sigue igual (CU-62)."
+    ),
+    "POST /api/v1/me/notification-preferences/push/prueba": (
+        "Se miró POST /me/notification-preferences/prueba, que compone y manda un resumen por "
+        "correo de la organización: un push va a un solo dispositivo, no lleva nada del mercado "
+        "y su fallo se arregla volviendo a activarlo (CU-62)."
+    ),
     "GET /api/v1/me/consultas-recientes": (
         "Se miró GET /saved-filters, que guarda instantáneas del ámbito (comunidades, "
         "tecnologías, fechas) para que otras pantallas las restauren, no frases; y GET "

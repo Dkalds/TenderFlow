@@ -16,6 +16,7 @@ from db.audit import contar_en_24h, log_event, registrar_evento
 from db.connection import _PgConnAdapter
 from db.database import connect, connect_read, now_utc_iso
 from db.mcp_oauth import revocar_de_usuario_en
+from db.repositories import push_subscriptions
 from db.repositories.base import rows_to_dicts, typed_rows
 from shared.audit_events import (
     ACCESS_GRANT_GRANTED,
@@ -490,6 +491,7 @@ def _cerrar_a_quien_ya_no_entra(connection: _PgConnAdapter, grant: AccessGrant) 
             "UPDATE sessions SET revoked = 1, revoked_at = %s WHERE user_id = %s AND revoked = 0",
             (now_utc_iso(), user_id),
         )
+        push_subscriptions.dar_de_baja(connection, int(user_id))
         revocar_de_usuario_en(connection, int(user_id))
         cerradas += 1
     return cerradas

@@ -207,10 +207,11 @@ _RUTAS_PERSONALES: tuple[str, ...] = (
 #: adjunto también lo sacaría). Con ``pursuits:read`` las leerían claves creadas
 #: antes de que existieran, sin que nadie lo hubiera decidido. Tampoco el enlace del
 #: calendario, que abre sin credencial: sobrevive a la clave que lo pidiera, y revocarla
-#: no lo cerraría.
+#: no lo cerraría. Los avisos push son del navegador que los activa, y una clave no lo es.
 _SOLO_SESION_PATTERN: re.Pattern[str] = re.compile(
     r"^/api/v1/(?:pursuits/[^/]+/(?:costes|kit/(?:documentos|control)|adjuntos/desde-biblioteca)"
-    r"|organizations/[^/]+/documentos|exports/calendario/enlace)(?:/|$)"
+    r"|organizations/[^/]+/documentos|exports/calendario/enlace"
+    r"|me/notification-preferences/push)(?:/|$)"
 )
 
 #: Los enlaces de comité también abren sin credencial, pero solo crearlos pide sesión: la

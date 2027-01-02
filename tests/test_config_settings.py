@@ -63,6 +63,12 @@ def test_un_valor_fuera_del_rango_falla(campo: str, valor: Any, mensaje: str) ->
         Settings(**{campo: valor})
 
 
+def test_una_clave_vapid_a_medio_copiar_no_arranca_ni_sale_en_el_error() -> None:
+    with pytest.raises(ValidationError, match="VAPID_PRIVATE_KEY") as error:
+        Settings(VAPID_PRIVATE_KEY="a-medio-copiar")  # pragma: allowlist secret
+    assert "a-medio-copiar" not in str(error.value)
+
+
 @pytest.mark.parametrize(
     "variable",
     ["OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_SAMPLE_RATIO", "SECRETS_CACHE_TTL_SECONDS"],
