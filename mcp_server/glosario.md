@@ -2,7 +2,7 @@
 
 Base: Postgres, solo lectura, 500 filas por consulta y 15 s por sentencia. Para contar, sumar o listar contratos, `FROM licitaciones_unicas` (§1). `licitaciones`, la tabla de debajo, es grande (su tamaño actual es `filas_aprox` en `describir_esquema`): filtra siempre (fecha, `estado`, `fuente`, órgano) y agrega en SQL en vez de traer filas. Cada ejemplo de abajo es válido contra el esquema visible.
 
-Las respuestas sobre el mercado llevan `datos_hasta` (la última vez que entró un anuncio, de cualquier fuente) y, solo si las hay, `fuentes_paradas` (las que llevan demasiado sin traer nada, con su `ultimo_dato`): si salen, di que puede faltar lo publicado desde entonces.
+Las respuestas sobre el mercado llevan `datos_hasta` (la última vez que se leyó un anuncio, nuevo o ya conocido, de cualquier fuente) y, solo si las hay, `fuentes_paradas` (las que llevan demasiado sin traer nada nuevo, con su `ultimo_dato`): si salen, di que puede faltar lo publicado desde entonces. Si no viene `datos_hasta`, no se ha podido comprobar: no digas que están al día.
 
 ## 1. Duplicados entre fuentes: cuenta solo la canónica
 
@@ -206,7 +206,7 @@ ORDER BY mes
 ## 8. Otros consejos
 
 - Texto libre: `search_vector @@ websearch_to_tsquery('spanish', 'mantenimiento sap')` usa índice; `titulo ILIKE '%…%'` recorre la tabla entera. La búsqueda por `search_vector` casa palabras enteras (con raíz): «automatización» no encuentra «hiperautomatización». Si no da nada, prueba `titulo ILIKE '%raíz%'` acotado por fecha u órgano.
-- `buscar_licitaciones` cubre ya toda la tabla `licitaciones` (incluye `ml_tecnologias` y no clasificadas) con el criterio del buscador de la web: todas las palabras, con sus equivalentes, en título, descripción u órgano (`search_vector` no lleva el órgano), excluyendo duplicados confirmados y `AGR` salvo filtro explícito. Filtra también por órgano, CPV y fin de plazo; para «qué está abierto ahora», `admite_ofertas=true` y `orden='cierre'`. Para agregados o cruces usa `consultar_sql`.
+- `buscar_licitaciones` busca en lo que enseña el listado de la web y con su criterio: todas las palabras, con sus equivalentes, en título, descripción u órgano (`search_vector` no lleva el órgano). Deja fuera las republicaciones (`confirmed` y `pending`; en `licitaciones_unicas` las `pending` sí están), los avisos retirados (`analysis_universe` `ted_contract_modification`, `pscp_ficha_retirada` o `cpv_otro_sector`) y, salvo filtro explícito, `AGR`. Su filtro de tecnología casa también con `ml_tecnologias`. Filtra también por órgano, CPV y fin de plazo; para «qué está abierto ahora», `admite_ofertas=true` y `orden='cierre'`. Para agregados o cruces usa `consultar_sql`.
 - Criterios de adjudicación (`licitacion_criterios_adjudicacion`): `es_precio` y `licitaciones.peso_precio_pct` se deducen del texto del criterio y fallan con las etiquetas genéricas de PLACSP. «…mera aplicación de fórmulas, diferentes al precio» sale como `es_precio = true` y el criterio de precio real, no. El criterio de precio es el de `subtipo_codigo = '1'`; el nombre concreto del criterio suele estar en `nota`, no en `descripcion`. Ante la duda, lee los tres campos antes de dar el peso del precio.
 - Fondos europeos: `licitaciones.fondos_codigos` es un CSV de códigos de CODICE (`EU,FEDER`, `NO-EU`). `NULL` es que el anuncio no lo dice, no que no los haya.
 - `round(x, n)` solo existe para `numeric`: los importes son `double precision`, así que `round(x::numeric, 2)` (como en los ejemplos).

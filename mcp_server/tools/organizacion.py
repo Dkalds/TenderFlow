@@ -36,7 +36,7 @@ from mcp_server.tools.dominio import (
     buscar_licitaciones,
     ficha_licitacion,
 )
-from mcp_server.tools.mercado import TOOLS_MERCADO, _solo
+from mcp_server.tools.mercado import CAMPOS_RELICITACION, TOOLS_MERCADO, _solo
 from services.cartera import cartera_de_usuario
 from services.pursuits import PursuitNotFoundError, get_pursuit, list_pursuits
 from services.pursuits_agenda_montaje import get_agenda
@@ -86,16 +86,23 @@ _buscar_licitaciones = _adaptada(
     "herramientas. Para «qué está abierto ahora», ``admite_ofertas=true`` y "
     "``orden='cierre'``. Devuelve ``total`` y una página de ``resultados``; pide la siguiente "
     "con ``desplazamiento``. Cada ``importe`` lleva su ``importe_tipo`` (con o sin IVA, o "
-    f"desconocido): no compares importes de bases distintas.\n\n{_NO_CONFIABLE}",
-    aviso="No incluye anuncios duplicados ni agregados.",
+    "desconocido): no compares importes de bases distintas.\n\n"
+    "Busca en lo mismo que el listado de la web: contratación de tecnología. De otros "
+    "sectores no hay datos: cero resultados no es que no se publicara nada. Dos diferencias "
+    "con él: ``tecnologia`` casa también con las que asigna el clasificador, y las "
+    "publicaciones agregadas (listas de contratos ya celebrados) solo salen si se piden con "
+    f"``estado=['AGR']``.\n\n{_NO_CONFIABLE}",
+    aviso="Solo contratación de tecnología, sin las republicaciones de un mismo anuncio ni, "
+    "salvo que pidas ese estado, las publicaciones agregadas.",
 )
 _buscar_en_pliegos = _adaptada(
     buscar_en_pliegos,
     "Recupera los fragmentos de los pliegos (administrativo y técnico) más relevantes para una "
     "pregunta: plazos, penalidades, solvencia, criterios, requisitos.\n\n"
     "Con ``id_externo`` busca en los pliegos de ese expediente; sin él, en todos los que "
-    "cumplan ``ccaa``, ``tecnologia``, ``desde``/``hasta`` y ``admite_ofertas``. Cada "
-    "fragmento dice de qué documento y página sale: cítalos. Sin pliegos indexados, la lista "
+    "cumplan ``ccaa``, ``tecnologia`` (solo la que se reconoce por las palabras del anuncio), "
+    "``desde``/``hasta`` y ``admite_ofertas``. Cada fragmento dice de qué documento y página "
+    "sale: cítalos. Sin pliegos indexados, la lista "
     f"viene vacía con un ``aviso``.\n\n{_NO_CONFIABLE}",
 )
 _ficha_licitacion = _adaptada(
@@ -292,11 +299,7 @@ _CAMPOS_CONTRATO: Mapping[str, str] = {
     "fecha_fin_efectiva": "fecha_fin",
     "fecha_fin_origen": "origen_de_la_fecha",
     "meses_restantes": "meses_restantes",
-    "relicitacion_desde": "relicitacion_desde",
-    "relicitacion_hasta": "relicitacion_hasta",
-    "relicitacion_n": "contratos_parecidos",
-    "relicitacion_licitacion_id": "concurso_nuevo",
-    "relicitacion_limite": "plazo_del_concurso_nuevo",
+    **CAMPOS_RELICITACION,
 }
 
 

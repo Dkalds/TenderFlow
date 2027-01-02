@@ -12,10 +12,12 @@ from typing import Any
 
 import pytest
 
+from db.database import connect
 from db.repositories import investigador as repo
 from db.repositories.aggregates import AggregateRepository
 from db.repositories.aggregates.filtros import LicitacionesFilters
 from db.repositories.licitaciones import LicitacionRepository
+from db.sql_fragments import UNIVERSOS_RETIRADOS
 from db.terminos_busqueda import es_literal
 from db.upsert import Licitacion, upsert_licitaciones
 from mcp_server.tools.dominio import buscar_licitaciones
@@ -24,6 +26,7 @@ from services.investigador.busqueda import Resultado, buscar_por_texto, preparar
 from services.investigador.cifras import cifras_para_ask
 from services.watchlist_rules import WatchlistRule, count_matches, list_matches
 from shared.dto import FiltrosLicitacion
+from tests.dedupe_comun import marcar
 
 _HOY = datetime.now(UTC).date()
 _FUTURO = (_HOY + timedelta(days=20)).isoformat()
@@ -131,6 +134,44 @@ def test_el_mcp_encuentra_lo_mismo_que_el_listado(corpus, frase):
 
     assert {f["id_externo"] for f in mcp["resultados"]} == {f["id_externo"] for f in listado}
     assert mcp["total"] == total
+
+
+@pytest.mark.parametrize("estado", ["pending", "confirmed"])
+def test_el_mcp_tampoco_ensena_las_republicaciones(corpus, estado):
+    marcar("SAP-ORGANO", "SAP-JUNTAS", estado)
+    listado, total = LicitacionRepository().list_paginated(FiltrosLicitacion(q="mantenimiento sap"))
+    mcp = buscar_licitaciones("mantenimiento sap")
+
+    assert {f["id_externo"] for f in mcp["resultados"]} == {f["id_externo"] for f in listado}
+    assert mcp["total"] == total == 3
+
+
+@pytest.mark.parametrize("universo", UNIVERSOS_RETIRADOS)
+def test_el_mcp_tampoco_ensena_lo_que_se_retiro_del_radar(corpus, universo):
+    """Un aviso retirado conserva su estado y su plazo: saldría como si siguiera abierto."""
+    with connect() as conn:
+        conn.execute(  # lo que escribe `db.reparaciones_datos.retirar`
+            "UPDATE licitaciones SET analysis_universe = %s, inclusion_reason = NULL, "
+            "tecnologia = NULL WHERE id_externo = 'SAP-ORGANO'",
+            (universo,),
+        )
+    listado, total = LicitacionRepository().list_paginated(FiltrosLicitacion(q="mantenimiento sap"))
+    mcp = buscar_licitaciones("mantenimiento sap")
+
+    assert {f["id_externo"] for f in mcp["resultados"]} == {f["id_externo"] for f in listado}
+    assert mcp["total"] == total == 3
+
+
+def test_el_mcp_solo_ensena_las_agregadas_si_se_piden(corpus):
+    """Una de las dos diferencias queridas con el listado, que sí las enseña."""
+    with connect() as conn:
+        conn.execute("UPDATE licitaciones SET estado = 'AGR' WHERE id_externo = 'ADJUDICADA'")
+    listado, _ = LicitacionRepository().list_paginated(FiltrosLicitacion(q="mantenimiento sap"))
+    en_mcp = {f["id_externo"] for f in buscar_licitaciones("mantenimiento sap")["resultados"]}
+    pedidas = buscar_licitaciones("mantenimiento sap", estado=["AGR"])["resultados"]
+
+    assert {f["id_externo"] for f in listado} - en_mcp == {"ADJUDICADA"}
+    assert [f["id_externo"] for f in pedidas] == ["ADJUDICADA"]
 
 
 def test_el_mcp_pone_delante_lo_que_lleva_las_palabras_en_el_titulo(corpus):

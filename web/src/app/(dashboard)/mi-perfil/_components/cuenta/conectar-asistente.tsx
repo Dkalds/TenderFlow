@@ -68,9 +68,9 @@ export function ConectarAsistente({ conectar }: { conectar: Conexion }) {
         </>
       )}
       <p className="text-tf-body text-muted-foreground max-w-[62ch] text-pretty">
-        Lo que consultes sale de Outvey hacia el proveedor de tu asistente: licitaciones, oportunidades, agenda y
-        contratos de la cartera. No salen los precios de tus ofertas, los motivos de las decisiones, los comentarios ni
-        los documentos.
+        Lo que consultes sale de Outvey hacia el proveedor de tu asistente: licitaciones, empresas, órganos,
+        oportunidades, agenda y contratos de la cartera. No salen los precios de tus ofertas, los motivos de las
+        decisiones, los comentarios ni los documentos.
       </p>
     </div>
   );

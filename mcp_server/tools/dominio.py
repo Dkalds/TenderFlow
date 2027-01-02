@@ -363,18 +363,18 @@ def buscar_licitaciones(
     Úsala para localizar expedientes concretos y obtener su ``id_externo``;
     para agregar, contar o cruzar tablas usa ``consultar_sql``.
 
-    Cubre toda la tabla ``licitaciones`` (con tecnología por palabras clave,
-    clasificadas por ML en ``ml_tecnologias`` y no clasificadas). Excluye por
-    defecto los duplicados confirmados y las publicaciones agregadas (``AGR``,
-    salvo que pidas ``estado=['AGR']``).
+    Busca en lo mismo que el listado de la web: contratación de tecnología, sin
+    republicaciones (``pending`` ni ``confirmed``) ni avisos retirados. De otros
+    sectores no hay datos: cero resultados no es que no se publicara nada. Dos
+    diferencias con él: ``tecnologia`` casa también contra ``ml_tecnologias``, y las
+    publicaciones agregadas (``AGR``) solo salen si pides ``estado=['AGR']``.
 
     ``texto`` casa como el buscador de la web: cada palabra, con su raíz y sus
     equivalentes (catalán, siglas, con o sin tilde), en el título, la descripción
     o el órgano; o la frase tal cual, que encuentra un número de expediente.
     Con texto ordena por relevancia; sin él, lo más reciente primero. ``estado``, ``ccaa`` y ``tecnologia`` admiten el código o
     el nombre, sin distinguir mayúsculas ni acentos; uno que no existe es un error
-    que lista los válidos (``tecnologia`` casa contra ``tecnologia`` y
-    ``ml_tecnologias``). ``desde``/``hasta`` acotan la publicación y
+    que lista los válidos. ``desde``/``hasta`` acotan la publicación y
     ``cierre_desde``/``cierre_hasta``, el fin de plazo. Para «qué está abierto
     ahora», ``admite_ofertas=true`` y ``orden='cierre'``. ``desplazamiento``
     salta los primeros resultados para pedir la página siguiente.
@@ -426,19 +426,19 @@ def buscar_licitaciones(
         offset=e.desplazamiento,
         solo_con_tecnologia=False,
         incluir_ml_tecnologia=True,
-        excluir_duplicados=True,
+        como_listado=True,
         excluir_agregadas=not e.estado,
         por_relevancia=True,
     )
     salida = _como_dict(serializar_valor({"total": total, "resultados": filas}))
     salida["aviso"] = (
-        "Sin coincidencias (excluye duplicados confirmados y publicaciones agregadas AGR salvo "
-        "que pidas estado=['AGR']). Prueba términos más amplios o consulta licitaciones con "
-        "consultar_sql."
+        "Sin coincidencias en la contratación de tecnología (sin republicaciones, avisos "
+        "retirados ni, salvo que pidas estado=['AGR'], publicaciones agregadas). Prueba "
+        "términos más amplios o consulta licitaciones con consultar_sql."
         if total == 0
-        else "Cubre toda la tabla licitaciones (incluye ml_tecnologias y no clasificadas; excluye "
-        "duplicados confirmados y AGR salvo filtro explícito). Para agregados o cruces usa "
-        "consultar_sql."
+        else "Cubre la contratación de tecnología, también la etiquetada solo en "
+        "ml_tecnologias; sin republicaciones, avisos retirados ni, salvo filtro explícito, AGR. "
+        "Para agregados o cruces usa consultar_sql."
     )
     return salida
 

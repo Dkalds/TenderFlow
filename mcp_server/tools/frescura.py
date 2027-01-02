@@ -35,7 +35,7 @@ class _FuenteParada(TypedDict):
 class SalidaDeMercado(TypedDict):
     """Lo que puede llevar, además de lo suyo, cualquier respuesta con datos del mercado."""
 
-    #: La última vez que entró un anuncio, de la fuente que sea.
+    #: La última vez que la ingesta leyó un anuncio, nuevo o ya conocido, de la fuente que sea.
     datos_hasta: NotRequired[str]
     #: Solo si las hay: fuentes que llevan demasiado sin traer datos nuevos.
     fuentes_paradas: NotRequired[list[_FuenteParada]]
@@ -48,6 +48,7 @@ def olvidar() -> None:
 
 
 def _frescura() -> dict[str, JSONValue]:
+    """Las dos lecturas o ninguna: la fecha sola diría que no hay fuentes paradas."""
     with _cerrojo:
         guardada = _reciente.get("")
     if guardada is not None:

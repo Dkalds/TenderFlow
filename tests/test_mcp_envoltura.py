@@ -487,6 +487,7 @@ def test_la_salida_declarada_se_publica_como_output_schema() -> None:
     [
         ("buscar_en_pliegos", {"fragmentos": [{}, {}, {}]}, 3),
         ("buscar_licitaciones", {"total": 9, "resultados": [{}]}, 1),
+        ("similares", {"contrato_anterior": None, "similares": [{}, {}]}, 2),
         ("ficha_licitacion", {"licitacion": {}}, None),
     ],
 )

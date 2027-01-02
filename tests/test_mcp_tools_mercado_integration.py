@@ -22,10 +22,15 @@ from mcp_server.tools.mercado import (
     similares,
     vencimientos_mercado,
 )
+from services.competitive.renovaciones import FiltrosRenovaciones, listado_renovaciones
 from services.entity_resolution import resolve_unlinked_adjudicaciones
+from services.relicitacion import ConcursoPublicado
 from tests.empresas_comun import OTRA_SL, SL, filas
+from tests.relicitacion_comun import tabla_de_ejemplo
 
 ORGANO = "Consejería de Hacienda"
+#: Lo que pide la pantalla de Renovaciones, a doce meses.
+_RENOVACIONES = FiltrosRenovaciones(months=12)
 
 
 def _en_dias(dias: int) -> str:
@@ -128,6 +133,16 @@ def test_ficha_empresa_con_filtros_y_por_su_numero(mercado: None) -> None:
     assert ficha["totales"]["contratos"] == 1
     ficha = ficha_empresa(SL, desde="2026-02-15", hasta="2026-03-31")["ficha"]
     assert [c["licitacion_id"] for c in ficha["contratos_recientes"]] == ["M-2"]
+
+
+def test_ficha_empresa_no_se_deja_los_ultimos_anos(tmp_db: Any) -> None:
+    """Diez filas por desglose, pero los años van del más antiguo al más reciente."""
+    for anio in range(2015, 2027):
+        _contrato(f"A-{anio}", gana=("ALFA CONSULTORIA SL", SL), adjudicado=f"{anio}-06-01")
+    resolve_unlinked_adjudicaciones()
+
+    ficha = ficha_empresa(SL)["ficha"]
+    assert [a["anio"] for a in ficha["por_anio"]] == list(range(2015, 2027))
 
 
 def test_ficha_empresa_ambigua_da_las_candidatas_y_no_elige(mercado: None) -> None:
@@ -274,6 +289,40 @@ def test_vencimientos_mercado_ordena_por_fecha_y_da_los_totales(mercado: None) -
         ("ALFA CONSULTORIA SL", 2),
     ]
     json.dumps(salida)
+
+
+def test_vencimientos_mercado_no_trae_los_que_ya_acabaron(mercado: None) -> None:
+    """Renovaciones enseña también los que pueden seguir en prórroga; «vencen» no es eso."""
+    _contrato(
+        "M-PRORROGA",
+        gana=("ALFA CONSULTORIA SL", SL),
+        fecha_inicio=_en_dias(-760),
+        fecha_fin=_en_dias(-30),
+        duracion_valor=2,
+        duracion_unidad="ANN",
+        importe_base_sin_iva=100_000.0,
+        valor_estimado=200_000.0,
+    )
+    assert "M-PRORROGA" in {f.licitacion_id for f in listado_renovaciones(_RENOVACIONES).items}
+
+    salida = vencimientos_mercado(meses=12, tecnologia=["SAP"], limite=50)
+    assert salida["total"] == len(salida["resultados"]) == 3
+
+
+def test_vencimientos_mercado_dice_cuando_se_espera_el_concurso(
+    mercado: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hasta = datetime.now(UTC).date() + timedelta(days=12)
+    publicado = ConcursoPublicado(licitacion_id="M-5", limite=hasta)
+    tabla = tabla_de_ejemplo(publicados={"M-4": publicado})
+    monkeypatch.setattr("services.competitive.renovaciones.tabla_vigente", lambda: tabla)
+
+    ya_salio, por_salir, _ = vencimientos_mercado(meses=12, tecnologia=["SAP"])["resultados"]
+    assert ya_salio["concurso_nuevo"] == "M-5"
+    assert ya_salio["plazo_del_concurso_nuevo"] == hasta.isoformat()
+    assert por_salir["concurso_nuevo"] is None
+    assert por_salir["relicitacion_desde"] < por_salir["relicitacion_hasta"]
+    assert por_salir["contratos_parecidos"] == 120
 
 
 def test_vencimientos_mercado_acota_y_pagina(mercado: None) -> None:

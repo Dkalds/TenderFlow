@@ -346,7 +346,7 @@ def _contar_filas(resultado: Mapping[str, JSONValue]) -> int | None:
     n = resultado.get("n_filas")
     if isinstance(n, int) and not isinstance(n, bool):
         return n
-    for clave in ("resultados", "fragmentos"):
+    for clave in ("resultados", "fragmentos", "similares"):
         lista = resultado.get(clave)
         if isinstance(lista, list):
             return len(lista)

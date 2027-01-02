@@ -22,6 +22,8 @@ from db.repositories.base import dia_siguiente, rows_to_dicts
 from db.repositories.licitaciones.filas import LicitacionBusquedaRow
 from db.repositories.licitaciones.filtros import (
     _DATE_RE,
+    _SIN_REPUBLICACIONES,
+    _UNIVERSO_PRODUCTO,
     Clausula,
     _columnas_resumen,
     _nucleo,
@@ -32,7 +34,6 @@ from db.repositories.licitaciones.filtros import (
 from db.repositories.licitaciones.listado import pagina
 from db.sql_fragments import (
     escape_like,
-    exclude_duplicados_sql,
     fecha_valida_sql,
     tecnologia_tokens_sql,
 )
@@ -82,7 +83,7 @@ class BusquedaMixin:
         with_total: bool = True,
         solo_con_tecnologia: bool = True,
         incluir_ml_tecnologia: bool = False,
-        excluir_duplicados: bool = False,
+        como_listado: bool = False,
         excluir_agregadas: bool = False,
         por_relevancia: bool = False,
         solo_abiertas: bool = False,
@@ -99,10 +100,12 @@ class BusquedaMixin:
         :func:`tecnologia_en_csv`). Usada por POST /licitaciones/search (con
         sus valores por defecto intactos) y por la tool MCP
         ``buscar_licitaciones`` (que desactiva ``solo_con_tecnologia`` y activa
-        ``incluir_ml_tecnologia``, ``excluir_duplicados``, ``excluir_agregadas``
-        y ``por_relevancia``). ``cpv`` casa por prefijo y ``organo`` por subcadena
-        plegada, como en el listado. ``q`` casa con ``texto_libre_sql``, el criterio del
-        listado; ``por_relevancia`` solo cambia el orden, cuando no se pide ``sort``.
+        ``incluir_ml_tecnologia``, ``como_listado``, ``excluir_agregadas`` y
+        ``por_relevancia``). ``como_listado`` esconde lo que el listado esconde: las
+        republicaciones y lo que no es del universo del producto, como los avisos
+        retirados. ``cpv`` casa por prefijo y ``organo`` por subcadena plegada, como en el
+        listado. ``q`` casa con ``texto_libre_sql``, el criterio del listado;
+        ``por_relevancia`` solo cambia el orden, cuando no se pide ``sort``.
         """
         order = _orden_busqueda(sort)
         base_clauses: list[Clausula] = []
@@ -113,8 +116,8 @@ class BusquedaMixin:
                     licitaciones.c.tecnologia != "",
                 )
             )
-        if excluir_duplicados:
-            base_clauses.append(text(exclude_duplicados_sql("licitaciones.id_externo")))
+        if como_listado:
+            base_clauses += [_SIN_REPUBLICACIONES, _UNIVERSO_PRODUCTO]
         if estado:
             base_clauses.append(licitaciones.c.estado.in_(estado))
         elif excluir_agregadas:

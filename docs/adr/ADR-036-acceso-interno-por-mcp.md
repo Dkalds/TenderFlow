@@ -354,21 +354,28 @@ forma de saberlo. Donde el texto de arriba diga otra cosa, manda esto:
    del listado: todas las palabras, con sus equivalentes, en título, descripción u órgano.
    Antes miraba solo el índice de texto, que no cubre ni el órgano ni los equivalentes, y
    no pasaba al criterio de la web salvo que no saliera nada: una búsqueda con pocos
-   resultados parecía completa sin serlo. La
-   relevancia ya solo ordena. `buscar_en_pliegos` sin expediente se puede acotar con los
-   mismos filtros, y avisa si casaban más fragmentos de los que puntúa.
+   resultados parecía completa sin serlo. La relevancia ya solo ordena. Y busca en lo
+   mismo que el listado (`universo_producto_sql`), no en toda la tabla: así no salen como
+   vigentes los avisos retirados del radar, que conservan su estado y su plazo, ni las
+   republicaciones `pending`. Quedan dos diferencias queridas, que las descripciones
+   dicen: las publicaciones agregadas (`AGR`) solo salen si se piden, y la tecnología se
+   filtra también por la del clasificador. `buscar_en_pliegos` sin expediente se puede
+   acotar por comunidad, tecnología, publicación y plazo, y avisa si casaban más
+   fragmentos de los que puntúa.
 2. **Cuatro herramientas de mercado, en los dos perfiles:** `ficha_empresa`,
    `ficha_organo`, `similares` y `vencimientos_mercado`. No calculan nada: llaman a los
    servicios y repositorios de las pantallas de Competencia, Órganos, la ficha y
    Renovaciones, y solo dan datos públicos del mercado, los mismos que un cliente ya ve en
    la web. Como las demás tools de dominio, leen con la `DATABASE_URL` del servicio y SQL
-   fijo.
+   fijo. Dos diferencias, que también dicen: Competencia suma las identidades que parecen
+   la misma empresa sin estar fusionadas y `ficha_empresa` da una sola; y
+   `vencimientos_mercado` no trae los contratos acabados que pueden seguir en prórroga.
 3. **Cupo diario por asistente.** En administración, 1.000 llamadas en 24 h con cada
    `client_id` y 3.000 entre todos los de una persona: una tarea automática desde un
    asistente dejaba sin consultas a los demás. El tope común existe porque volver a
    conectar puede dar otro `client_id`. El límite por minuto y los cupos de clientes no
    cambian. El error dice qué cupo se llenó y cuándo cabe la siguiente: la ventana es
    deslizante, y «inténtalo mañana» no era verdad.
-4. **Hasta cuándo llegan los datos.** Las respuestas de mercado llevan `datos_hasta` y, si
-   las hay, `fuentes_paradas`. Sin ello, «no hay nada nuevo» se decía igual con la
-   ingesta parada.
+4. **Hasta cuándo llegan los datos.** Las respuestas de mercado llevan `datos_hasta` (la
+   última lectura de la ingesta) y, si las hay, `fuentes_paradas`. Sin ello, «no hay nada
+   nuevo» se decía igual con la ingesta parada.
